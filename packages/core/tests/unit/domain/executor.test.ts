@@ -164,11 +164,23 @@ describe('执行策略、能力隔离与原生回收', () => {
     expect(kill).toHaveBeenCalled()
     expect(dispose).toHaveBeenCalledTimes(1)
     const broken = new MxcExecutor(async () => {
-      throw new Error('合成私有正文')
+      throw Object.assign(new Error('合成私有正文'), { name: 'MxcError', nativeCode: '0x80070005' })
     })
     await expect(
       broken.execute(executionPolicy(request, grant, capabilities)),
-    ).rejects.toThrow('原生执行失败')
+    ).rejects.toMatchObject({ code: 'native_failure',
+      message: '原生执行失败（隔离执行器启动原生进程时异常，系统状态 0x80070005）。执行结果未知，勿重复执行该操作。' })
+    const lostResult = new MxcExecutor(async () => ({
+      standardOutput: null,
+      standardError: null,
+      kill,
+      dispose,
+      wait: async () => { throw new Error('合成私有正文') },
+    }))
+    await expect(
+      lostResult.execute(executionPolicy(request, grant, capabilities)),
+    ).rejects.toMatchObject({ code: 'native_failure',
+      message: '原生执行失败（隔离执行器等待原生进程结果时异常）。执行结果未知，勿重复执行该操作。' })
     const cleanup = new MxcExecutor(async () => ({
       standardOutput: null,
       standardError: null,

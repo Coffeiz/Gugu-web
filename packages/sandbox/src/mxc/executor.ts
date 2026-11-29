@@ -128,7 +128,12 @@ export class MxcExecutor implements ExecutionBackend {
     } catch (error) {
       cancel()
       if (error instanceof ExecutionError) throw error
-      throw new ExecutionError('native_failure', '原生执行失败（隔离执行器异常），执行结果未知；未申请宿主机权限，也未自动重试。需要宿主机执行时，请明确选择宿主工作目录并发起授权确认，勿重复执行结果未知的操作')
+      const phase = child ? '等待原生进程结果时异常' : '启动原生进程时异常'
+      // 只保留 Windows 原生状态编号，SDK 消息可能包含命令和本机路径。
+      const nativeCode = error instanceof Error && error.name === 'MxcError' && 'nativeCode' in error
+        && typeof error.nativeCode === 'string' && /^0x[\da-f]{8}$/i.test(error.nativeCode) ? error.nativeCode : undefined
+      throw new ExecutionError('native_failure',
+        `原生执行失败（隔离执行器${phase}${nativeCode ? `，系统状态 ${nativeCode}` : ''}）。执行结果未知，勿重复执行该操作。`)
     } finally {
       signal?.removeEventListener('abort', cancel)
       child?.standardOutput?.off('data', stdout)

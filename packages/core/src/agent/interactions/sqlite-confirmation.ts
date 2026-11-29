@@ -126,8 +126,13 @@ export function createSqliteToolConfirmation(
         const action = trash.kind === 'trash'
           ? `${label}，将以下目标移入系统废纸篓：\n${trash.paths.join('\n')}`
           : `${label}`
-        summary = [action, cwd && `工作目录：${cwd}`, `命令：${command}`, description && `操作说明：${description}`,
-          cwd && isAbsolute(cwd) && trash.kind !== 'trash' && '若本次在宿主机执行，确认后此会话可在未来 30 分钟复用宿主机授权。'].filter(Boolean).join('\n')
+        const executionScope = snapshot.targetsDigest.startsWith('host:')
+          ? '执行范围：宿主机。确认后此会话可在未来 30 分钟复用宿主机授权。'
+          : snapshot.targetsDigest.startsWith('sandbox:')
+            ? '执行范围：隔离环境。确认仅允许本次隔离执行，网络仍受隔离策略限制。'
+            : undefined
+        summary = [action, executionScope, cwd && `工作目录：${cwd}`, `命令：${command}`,
+          description && `操作说明：${description}`].filter(Boolean).join('\n')
       } else if (action === 'view_image') {
         if (!input || typeof input !== 'object' || !('path' in input) || typeof input.path !== 'string' || !isAbsolute(input.path))
           throw new CoreError('invalid_request', '本机图片路径无效')

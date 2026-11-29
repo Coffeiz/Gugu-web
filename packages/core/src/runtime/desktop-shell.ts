@@ -100,9 +100,10 @@ export async function createDesktopShellTool(
       system: false, isolatedWorkspace, approvalPolicy: access.automaticMode ? 'never' : 'ask', hasResolution: scope.resolution !== null,
     })
     if (mode === 'stale') return fail('命令确认对应的权限已变化')
+    const targetsDigest = digest(trash ?? (sharedRoot ? [directory, sharedRoot.identity] : hostCwd ?? 'desktop-shell-temporary-directory'))
     const snapshot = {
       targetIds: {},
-      targetsDigest: digest(trash ?? (sharedRoot ? [directory, sharedRoot.identity] : hostCwd ?? 'desktop-shell-temporary-directory')),
+      targetsDigest: trash ? targetsDigest : `${system ? 'host' : 'sandbox'}:${targetsDigest}`,
       versionsDigest: digest([platform.id, access.shellEnabled, access.dangerousEnabled]),
     }
     const argsDigest = digest(input)
@@ -217,7 +218,8 @@ async function executeDesktopSandboxShell(input: AgentShellInput, options: {
     } }
   } catch (error) {
     if (!(error instanceof ExecutionError)) throw error
-    return { kind: 'completed', successful: false, executed: true, mutated: false, value: { error: error.message } }
+    return { kind: 'completed', successful: false, executed: true, mutated: false,
+      value: { error: error.message, error_code: error.code, scope: 'sandbox' } }
   }
 }
 
