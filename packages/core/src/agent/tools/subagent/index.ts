@@ -49,8 +49,8 @@ export function createSubagentServiceTools(service: ReturnType<typeof createSuba
       (input, scope, id) => input.action === 'spawn'
         ? service.spawn(scope.identity, id, input.agentId, { task: input.task, resourceRefs: input.resourceRefs, allowBackgroundReport: input.allowBackgroundReport }, scope.signal)
         : service.send(scope.identity, id, input.childId, input.message, scope.signal)),
-    tool('agent_inbox', '检查当前会话的未读子 Agent 消息和报告。立即返回，收件箱为空时也不会等待。', z.strictObject({}), 'read',
-      (_input, scope) => service.waitInbox(scope.identity, scope.signal)),
+    tool('agent_wait', '等待指定子 Agent 完成并获取结果。需要子任务结果才能继续时，使用 spawn 返回的 childId 等待；运行器会暂停当前 Run，结果就绪后恢复。', childInput, 'read',
+      (input, scope) => service.wait(scope.identity, input.childId, scope.signal)),
     tool('agent_cancel', '请求取消指定子运行。', childInput, 'write',
       (input, scope) => service.cancel(scope.identity, input.childId)),
     tool('agent_inspect', '列出子运行，或查看指定子运行的当前活动。可用 round 精查单轮，或用 lastRounds 查看最近 1 至 5 轮。', inspectInput, 'read',

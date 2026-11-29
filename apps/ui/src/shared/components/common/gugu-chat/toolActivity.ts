@@ -54,6 +54,12 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
       run.last = msg
       if (msg.role === 'user') run.user = msg
     }
+    // 部分模型会在工具轮次产生只有空白的助手占位，保留事件但不创建消息行。
+    if (msg.role === 'ai' && !msg.text.trim() && !msg.html?.trim()
+      && !msg.files?.length && !msg.linkButtons?.buttons.length && !msg.references?.length) {
+      rowIndexByMessageIndex.push(Math.max(0, rows.length - 1))
+      continue
+    }
     if (msg.role === 'tool') {
       const output = readSubagentOutput(msg)
       if (msg.toolName === 'subagent_result') {
@@ -84,9 +90,7 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
     } else {
       rowIndexByMessageIndex.push(rows.length)
       rows.push({ msg, messageIndex })
-      const emptyReply = msg.role === 'ai' && msg.streaming && !msg.text.trim()
-        && !msg.files?.length && !msg.linkButtons?.buttons.length
-      if (!emptyReply) openGroupIndex = undefined
+      openGroupIndex = undefined
     }
   }
   for (const { user, last, lastToolRow } of runs.values()) {

@@ -123,7 +123,7 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       const serialCallIds = calls.filter(call => {
         const tool = entries.get(canonicalAgentToolName(call.name))
         return !tool || !enabled(canonicalAgentToolName(call.name)) || tool.destructive || tool.requiresInteraction
-          || call.name === 'ask_user' || call.name === 'manage_mcp_servers' || call.parseError || !record(call.input)
+          || call.name === 'agent_wait' || call.name === 'ask_user' || call.name === 'manage_mcp_servers' || call.parseError || !record(call.input)
       }).map(call => call.id)
       if (serialCallIds.length === calls.length) return { mode: 'serial' }
       // 同一模型轮次表达并发意图，不靠读写属性推断跨调用冲突。

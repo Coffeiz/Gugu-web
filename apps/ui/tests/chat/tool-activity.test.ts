@@ -25,6 +25,17 @@ it('确认卡与助手正文按时序切开活动组，相邻工具仍合并', (
   expect(projectChatRows([message(1, 'tool', { runId: 'a' }), message(2, 'tool', { runId: 'b' })]).rows).toHaveLength(2)
 })
 
+it('工具前的空白助手占位不产生气泡，链接按钮和后续正文仍显示', () => {
+  const projection = projectChatRows([
+    message(1, 'ai', { text: '\n  ' }), message(2, 'tool'),
+    message(3, 'ai', { text: '\n', streaming: false }), message(4, 'tool'),
+    message(5, 'ai', { linkButtons: { message: '', buttons: [{ id: 'link', label: '链接', url: 'https://example.com' }] } }),
+    message(6, 'ai', { text: '正文' }),
+  ])
+  expect(projection.rows.map(row => row.msg.id)).toEqual([2, 5, 6])
+  expect(projection.rows[0]?.tools?.map(tool => tool.id)).toEqual([2, 4])
+})
+
 it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状态', async () => {
   const tools = reactive([
     message(1, 'tool', { toolLabel: '检索甲', toolStatus: 'running', toolDurationMs: 400, toolDetailsAvailable: true,
@@ -122,7 +133,7 @@ it('只在最后一个工具组显示同轮消息到回复完成的实际间隔'
   const runId = 'sample-run'
   const user = message(1, 'user', { runId, _createdAt: '2026-11-22T00:00:00Z' })
   const firstTool = message(2, 'tool', { runId, toolDurationMs: 100 })
-  const intermediate = message(3, 'ai', { runId, _updatedAt: '2026-11-22T00:00:02Z' })
+  const intermediate = message(3, 'ai', { text: '中途回复', runId, _updatedAt: '2026-11-22T00:00:02Z' })
   const secondTool = message(4, 'tool', { runId, toolDurationMs: 300 })
   const final = message(5, 'ai', { runId, _updatedAt: '2026-11-22T00:00:09Z' })
   const series = [user, firstTool, intermediate, secondTool]

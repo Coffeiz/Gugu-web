@@ -31,13 +31,13 @@
       </button>
     </template>
   </div>
-  <GuguChatCitations v-if="msg.role === 'ai' && (msg.text?.trim() || msg.streaming)"
+  <GuguChatCitations v-if="msg.role === 'ai' && (msg.text?.trim() || msg.html?.trim())"
     :html="assistantHtml" :text="displayed" :presenting="presenting" :sources="sources"
     :snapshot-message="sessionId && msg.dbId ? JSON.stringify([sessionId, msg.dbId, msg._createdAt ?? '']) : undefined"
     @body-click="onBodyClick" />
   <!-- 用户消息也走 MD 渲染（sanitize 后），和 AI 气泡同一条链路；样式差异由
        .user-md 在 GuguChat.vue 里按紫底气泡重映射。输入框侧保持纯文本不渲染。 -->
-  <div v-else-if="(!msg.subagentOutput || subagentExpanded) && !isQqAttachmentPlaceholder && (msg.text || msg.references?.length)" class="msg-bubble" :class="msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
+  <div v-else-if="(!msg.subagentOutput || subagentExpanded) && !isQqAttachmentPlaceholder && (msg.text?.trim() || msg.references?.length)" class="msg-bubble" :class="msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
     <MarkdownView :html="msg.html ?? renderChatMd(displayQQFaces(visibleUserText), msg.references)" :text="visibleUserText" chat render-math />
   </div>
   <div v-if="msg.role === 'user' && msg.runOutcome" class="msg-run-outcome" role="status">

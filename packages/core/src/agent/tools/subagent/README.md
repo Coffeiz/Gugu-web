@@ -20,11 +20,11 @@
 
 输入为 `messageInput`，执行类型为 `write`。见 [工具定义](./index.ts#L48)。
 
-### `agent_inbox`
+### `agent_wait`
 
-检查当前会话的未读子 Agent 消息和报告。立即返回，收件箱为空时也不会等待。
+传入 spawn 返回的 `childId`。子任务仍在运行时，主 Run 持久化等待并释放执行资源；子任务完成后恢复。该工具仅向父 Agent 开放。
 
-输入为 `z.strictObject({})`，执行类型为 `read`。见 [工具定义](./index.ts#L52)。
+子 Agent 的消息与报告由运行器注入主 Run，上下文无需通过信箱工具轮询。
 
 ### `agent_cancel`
 
