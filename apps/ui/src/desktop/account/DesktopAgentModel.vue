@@ -77,7 +77,7 @@ function preset(input: Draft): DesktopAgentModel & { apiKey: string } {
     apiKey: input.value ?? input.api_key ?? '',
     maxTokens: input.max_tokens ?? undefined,
     contextTokens: input.context_tokens ?? undefined,
-    thinkingMode: input.reasoning_effort ?? input.thinking ?? 'default',
+    thinkingMode: input.thinking === 'disabled' ? 'disabled' : (input.reasoning_effort || input.thinking || 'default'),
     webSearchEnabled: input.web_search_enabled,
     image: input.image, video: input.video, audio: input.audio,
     localRuntime: local_runtime === 'llama.cpp' || local_runtime === 'vllm' || local_runtime === 'other' ? local_runtime : undefined,
