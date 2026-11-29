@@ -76,7 +76,6 @@ export async function createDesktopShellTool(
       fullUserSandboxWrite: false, adminDangerousEnabled: true, userDangerousEnabled: access.dangerousEnabled || deletion.kind === 'trash',
     }, { isolatedWorkspaceWrite: isolatedWorkspace })
     if (!decision.allowed) return fail(decision.reason)
-    if (deletion.kind === 'blocked') return fail('整条命令未执行，也未发起权限确认。请把写入和删除拆成两次调用。删除请用独立的 rm 命令和明确路径；Windows 也支持独立的 Remove-Item -LiteralPath 加单个盘符绝对路径。')
     let trash: Awaited<ReturnType<typeof desktopTrashTarget>>[] | undefined
     let trashCwd = directory
     if (deletion.kind === 'trash') {

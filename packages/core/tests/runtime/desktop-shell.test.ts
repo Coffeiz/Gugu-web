@@ -48,6 +48,11 @@ it('隔离不可用时拒绝隔离命令，宿主命令仍须明确确认', asyn
   expect(prepare).toHaveBeenCalledOnce()
   expect(platform.createExecutor).not.toHaveBeenCalled()
 
+  prepare.mockClear()
+  const mixedInput = { command: 'echo prepare; rm ./synthetic-target', cwd: tmpdir() }
+  expect(await tool!.execute(mixedInput, scope, { ...call, input: mixedInput })).toMatchObject({ kind: 'waiting' })
+  expect(prepare).toHaveBeenCalledOnce()
+
   const automaticInput = {
     ...hostInput,
     command: process.platform === 'win32'

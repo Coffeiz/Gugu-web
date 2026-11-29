@@ -2,8 +2,6 @@ import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-const deletion = /\b(?:rm|rmdir|unlink|del|erase|remove-item|clear-content|shred|srm|rimraf|rd)\b|\b(?:find|git)\b[^\n]*(?:-delete|-exec|\bclean\b)/iu
-
 /** 只接受静态路径，原命令不会交给 Shell 展开或执行。 */
 export function parseDesktopTrashCommand(command: string, platform = process.platform) {
   const value = command.trim()
@@ -12,25 +10,25 @@ export function parseDesktopTrashCommand(command: string, platform = process.pla
     const literal = /^Remove-Item[ \t]+-LiteralPath[ \t]+(?:'([^'\r\n]+)'|"([^"\r\n]+)"|([^\s'"]+))$/iu.exec(value)
     const path = literal?.[1] ?? literal?.[2] ?? literal?.[3]
     if (!path || !/^[A-Za-z]:[\\/]/u.test(path) || /[$`*?\[\];|&<>%\x00-\x1f]/u.test(path))
-      return { kind: 'blocked' as const }
+      return { kind: 'other' as const }
     return { kind: 'trash' as const, paths: [path] }
   }
   const tokens = value.match(/'[^'\r\n]*'|"[^"\r\n]*"|[^\s'"]+/gu) ?? []
   if (!/^(?:\/bin\/|\/usr\/bin\/)?(?:rm|rmdir|unlink)$/u.test(tokens[0] ?? ''))
-    return deletion.test(value) ? { kind: 'blocked' as const } : { kind: 'other' as const }
+    return { kind: 'other' as const }
   const standalone = /^(?:'[^'\r\n]*'|"[^"$`\\\r\n]*"|[^\s'"$&|;()<>`*?\[\]{}~\\!#]+)(?:[ \t]+(?:'[^'\r\n]*'|"[^"$`\\\r\n]*"|[^\s'"$&|;()<>`*?\[\]{}~\\!#]+))*$/u
-  if (!standalone.test(value)) return { kind: 'blocked' as const }
+  if (!standalone.test(value)) return { kind: 'other' as const }
   const paths: string[] = []
   let flags = true
   for (const token of tokens.slice(1)) {
     if (flags && token === '--') { flags = false; continue }
     if (flags && token.startsWith('-')) {
-      if (!/^-[rfR]+$/u.test(token)) return { kind: 'blocked' as const }
+      if (!/^-[rfR]+$/u.test(token)) return { kind: 'other' as const }
       continue
     }
     paths.push(/^['"]/u.test(token) ? token.slice(1, -1) : token)
   }
-  return paths.length && paths.length <= 32 ? { kind: 'trash' as const, paths } : { kind: 'blocked' as const }
+  return paths.length && paths.length <= 32 ? { kind: 'trash' as const, paths } : { kind: 'other' as const }
 }
 
 function contains(root: string, target: string) {
