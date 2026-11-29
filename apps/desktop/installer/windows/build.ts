@@ -45,8 +45,10 @@ export async function configureWindowsInstaller(input: {
       targets: createTargets([Platform.WINDOWS], 'nsis', arch),
       config: {
         // electron-builder 会自动加载仓库配置，这里只传安装器专用覆盖项。
+        electronVersion: JSON.parse(readFileSync(join(resolve(stage, '..', '..'), 'package.json'), 'utf8')).devDependencies.electron,
         asarUnpack: seaConfig.asarUnpack,
         directories: seaConfig.directories,
+        win: seaConfig.win,
         nsis: { include },
         ...(feed ? { publish: seaConfig.publish, forceCodeSigning: true, win: {
           signExecutable: true, publisherName: seaConfig.win.publisherName,
