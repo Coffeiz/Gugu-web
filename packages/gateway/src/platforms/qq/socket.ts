@@ -1,33 +1,40 @@
 import { Agent } from 'node:https'
 import type { LookupFunction } from 'node:net'
 import WebSocket, { type ClientOptions, type RawData } from 'ws'
-import { resolvePinnedTarget, type AddressResolver } from '@gugu/core/providers/node'
+import { openProxyTunnel, resolvePinnedTarget, type AddressResolver, type ProxyEndpoint } from '@gugu/core/providers/node'
 import type { QqSocket } from './connection.js'
+import { createProxyTunnelAgent } from '../../network/proxy-agent.js'
 
-/** 每次握手单独校验并固定DNS；代理部署须注入另一个经过验收的连接工厂。 */
+/** 每次握手单独校验并固定DNS；桌面代理由可信Host注入解析器。 */
 export function createQqSocketFactory(options: {
   allowDirect: true
   resolve?: AddressResolver
+  resolveProxy?: (url: URL, signal: AbortSignal) => Promise<ProxyEndpoint | undefined>
   createSocket?(url: string, options: ClientOptions): WebSocket
 }) {
   if (options.allowDirect !== true) throw new Error('QQ 长连接网络策略未配置')
   return async (value: string, signal: AbortSignal): Promise<QqSocket> => {
     let url: URL
+    let destination: URL
     let target: Awaited<ReturnType<typeof resolvePinnedTarget>>['target']
+    let proxy: ProxyEndpoint | undefined
     try {
       if (/[\x00-\x20\x7f\\]/.test(value)) throw new Error()
       url = new URL(value)
       if (url.protocol !== 'wss:' || !['api.sgroup.qq.com', 'sandbox.api.sgroup.qq.com'].includes(url.hostname)
         || !/^\/websocket\/?$/.test(url.pathname) || url.port || url.username || url.password || url.search || url.hash) throw new Error()
-      const destination = new URL(url); destination.protocol = 'https:'
-      target = (await resolvePinnedTarget(destination.href, { signal, resolve: options.resolve })).target
+      destination = new URL(url); destination.protocol = 'https:'
+      proxy = await options.resolveProxy?.(new URL(destination.origin), signal)
+      target = (await resolvePinnedTarget(destination.href, { signal, resolve: options.resolve, proxyResolved: !!proxy })).target
     } catch { throw new Error('QQ 长连接目标校验失败') }
     const lookup: LookupFunction = (hostname, settings, callback) => {
       if (hostname !== url.hostname || signal.aborted) { callback(new Error('QQ 长连接目标无效'), '', 4); return }
       if (settings.all) callback(null, [{ address: target.address, family: target.family }])
       else callback(null, target.address, target.family)
     }
-    const agent = new Agent({ lookup, keepAlive: false, maxSockets: 1 })
+    const agent = proxy
+      ? createProxyTunnelAgent(() => openProxyTunnel(proxy!, target!, destination!, signal, { useHostname: true }))
+      : new Agent({ lookup, keepAlive: false, maxSockets: 1 })
     let socket: WebSocket
     try {
       signal.throwIfAborted()

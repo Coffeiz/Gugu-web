@@ -8,6 +8,7 @@ import { resolveImActor } from '@gugu/core/im/access'
 import { defaultUserBotGroupSettings, updateUserBotGroupTools, userBotGroupFileToolsAllowed } from '@gugu/core/im/user-bots'
 import { createHash } from 'node:crypto'
 import { desktopTransportOptions } from '@gugu/core/providers/node'
+import type { NodeProviderTransportOptions } from '@gugu/core/providers/node'
 import { isExplicitImCancel, parseImControlCommand } from '@gugu/core/im/shortcut'
 import { describeQqMedia, type QqMediaRequirement, createQqInboundPreparation, createQqFaceResolver, processQqMedia, handleQqBinding, parseQqMessage, QqMediaIngressError } from '@gugu/gateway/qq'
 import { createImMediaBudget, createGatewaySupervisor, imSemanticText, qqInteractionEventId, readImReceivedMessage, parseImReceivedMessage, IM_MEDIA_BATCH_BYTES, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'
@@ -32,7 +33,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
   admit: ReturnType<typeof createDesktopImInbox>, dispatch: ReturnType<typeof createDesktopImDispatch>,
   transport: () => Transport, connect = createQqConnection, callback?: ReturnType<typeof createDesktopImCallback>,
   report?: (code: string, error?: unknown) => void, runtime?: ProjectionRuntime, notice?: DesktopGroupDisabledNotice,
-  consumeGroupText?: DesktopImTextConsumer) {
+  consumeGroupText?: DesktopImTextConsumer, resolveProxy?: NodeProviderTransportOptions['resolveProxy']) {
   const { resolve } = desktopTransportOptions()
   let ready = false
   const supervisor = createGatewaySupervisor({
@@ -230,7 +231,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
       const handle = connect({
         getAccessToken: signal => client.getAccessToken(signal),
         getGateway: (_token, signal) => client.getGateway(signal),
-        openSocket: createQqSocketFactory({ allowDirect: true, resolve }),
+        openSocket: createQqSocketFactory({ allowDirect: true, resolve, resolveProxy }),
         onReadyChange(connected) {
           ready = connected
           if (connected && !recovery)

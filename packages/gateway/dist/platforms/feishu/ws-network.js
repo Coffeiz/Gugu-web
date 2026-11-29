@@ -1,23 +1,36 @@
 import { Agent } from 'node:https';
-import { resolvePinnedTarget } from '@gugu/core/providers/node';
+import { openProxyTunnel, resolvePinnedTarget } from '@gugu/core/providers/node';
 /** 官方SDK只支持HTTPS Agent注入；每个Bot独立实例，不把会话ticket写入日志。 */
 export function createFeishuWsNetwork(options) {
     if (options.allowDirect !== true)
         throw new Error('飞书长连接网络策略未配置');
     const targets = new Map();
+    const lifetime = new AbortController();
     let closed = false;
     const lookup = (hostname, lookupOptions, callback) => {
-        const target = targets.get(hostname.toLowerCase());
-        if (closed || !target) {
+        const route = targets.get(hostname.toLowerCase());
+        if (closed || !route) {
             callback(new Error('飞书长连接目标未经校验'), '', 4);
             return;
         }
         if (lookupOptions.all)
-            callback(null, [{ address: target.address, family: target.family }]);
+            callback(null, [{ address: route.target.address, family: route.target.family }]);
         else
-            callback(null, target.address, target.family);
+            callback(null, route.target.address, route.target.family);
     };
     const agent = new Agent({ lookup, keepAlive: false, maxSockets: 1, timeout: 30_000 });
+    const directCreateConnection = agent.createConnection.bind(agent);
+    agent.createConnection = (requestOptions, callback) => {
+        const hostname = String(requestOptions.servername ?? requestOptions.host ?? '').toLowerCase();
+        const route = targets.get(hostname);
+        if (route?.proxy) {
+            const destination = new URL(`https://${hostname}`);
+            void openProxyTunnel(route.proxy, route.target, destination, lifetime.signal, { useHostname: true })
+                .then(socket => callback?.(null, socket), () => callback?.(new Error('飞书代理连接失败'), undefined));
+            return undefined;
+        }
+        return directCreateConnection(requestOptions, callback);
+    };
     return {
         agent,
         async validateEndpoint(value, signal) {
@@ -29,16 +42,17 @@ export function createFeishuWsNetwork(options) {
                     || url.username || url.password || url.hash || url.pathname !== '/ws/v2')
                     throw new Error();
                 url.protocol = 'https:';
-                const pinned = await resolvePinnedTarget(url.href, { resolve: options.resolve, signal });
+                const proxy = await options.resolveProxy?.(new URL(url.origin), signal);
+                const pinned = await resolvePinnedTarget(url.href, { resolve: options.resolve, signal, proxyResolved: !!proxy });
                 if (closed)
                     throw new Error();
-                targets.set(pinned.url.hostname, pinned.target);
+                targets.set(pinned.url.hostname, { target: pinned.target, ...(proxy ? { proxy } : {}) });
             }
             catch {
                 throw new Error('飞书长连接目标校验失败');
             }
         },
         async close() { if (closed)
-            return; closed = true; targets.clear(); agent.destroy(); },
+            return; closed = true; lifetime.abort(); targets.clear(); agent.destroy(); },
     };
 }

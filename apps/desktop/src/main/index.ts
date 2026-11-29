@@ -25,13 +25,11 @@ import { createDesktopQqPairing } from './im/connect/platforms/qq/index.js'
 import { createDesktopFeishuPairing } from './im/connect/platforms/feishu/index.js'
 import { createDesktopWechatPairing } from './im/connect/platforms/wechat/index.js'
 import { openStreamedAgentGet } from '@gugu/core/tools'
-import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
 import { createDesktopImDispatch } from './im/gateway/delivery/dispatch.js'
 import { startDesktopPreviewAgent } from './preview-agent.js'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
 import { createRemoteByokClient } from '@gugu/core/byok/client'
-import { directDesktopFetch } from './network.js'
-import { resolveDesktopSystemProxy } from './proxy.js'
+import { createDesktopEgress } from './network/egress.js'
 import { createDesktopImInbox } from './im/gateway/inbound/inbox.js'
 import { createDesktopImPendingAskStore } from './im/gateway/inbound/pending-asks.js'
 import { createDesktopTelegramGateway } from './im/gateway/platforms/telegram/index.js'
@@ -240,18 +238,15 @@ else {
       const host = lifecycle
       const systemProxy = session.fromPartition('gugu-system-proxy')
       await systemProxy.setProxy({ mode: 'system' })
-      const resolveSystemProxy = (origin: unknown) =>
-        resolveDesktopSystemProxy(origin, url => systemProxy.resolveProxy(url))
       const networkPreferences = await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
       let useSystemProxy = networkPreferences.useSystemProxy === true
+      const egress = createDesktopEgress({ session: systemProxy, enabled: () => useSystemProxy })
       let keepGatewayOnline = networkPreferences.keepGatewayOnline !== false
       let suspended = false
       let sleepGeneration = 0
       let fileOpenPreference = networkPreferences.fileOpenPreference
-      const resolveModelProxy = async (url: URL) => useSystemProxy ? resolveSystemProxy(url.origin) : undefined
-      const remoteFetch: typeof fetch = (input, init) => useSystemProxy
-        ? systemProxy.fetch(input instanceof URL ? input.href : input, init)
-        : directDesktopFetch(input, init)
+      const resolveModelProxy = egress.resolveProxy
+      const remoteFetch: typeof fetch = (input, init) => egress.fetch(input, init)
       const getDeviceId = () => getDesktopDeviceId(dataDirectory)
       const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
@@ -289,7 +284,7 @@ else {
         (...args) => consumeDesktopImText(host, agentModel, ...args)
       const gateway = telegram = createDesktopTelegramGateway(dataDirectory, safeStorage,
         undefined, resolveModelProxy, admitIm, dispatchIm, callbackIm, imVoice, host, pendingImAsks, groupDisabledNotice, consumeGroupText)
-      const newImTransport = () => createNodeProviderTransport(desktopTransportOptions(false, resolveModelProxy))
+      const newImTransport = () => egress.createTransport()
       // 扫码任务只在本进程有效，使用本次启动的本地身份隔离。
       const wechatPairing = createDesktopWechatPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), async () => { wechat?.refresh(); await wechat?.settled() })
       const wechatReach = createDesktopWechatReach(dataDirectory, safeStorage)
@@ -301,12 +296,12 @@ else {
       })
       const feishuGateway = feishu = createDesktopFeishuGateway(feishuPairing, admitIm, dispatchIm, newImTransport,
         undefined, callbackIm, imVoice, { host, encryption: safeStorage }, pendingImAsks,
-        code => report('gateway.degraded', { code }), groupDisabledNotice, consumeGroupText)
+        code => report('gateway.degraded', { code }), groupDisabledNotice, consumeGroupText, resolveModelProxy)
       const qqPairing = createDesktopQqPairing(dataDirectory, safeStorage, randomUUID(), newImTransport(), () => qq?.refresh())
       const qqGateway = qq = createDesktopQqGateway(qqPairing, admitIm, dispatchIm, newImTransport,
         undefined, callbackIm,
         (code, error) => report('gateway.degraded', { code, error }), { host, encryption: safeStorage, dataDirectory, voice: imVoice, observeUpload: uploadMetrics => report('gateway.qq_upload_timing', { uploadMetrics }), references: createDesktopQqReferences(dataDirectory, safeStorage) }, groupDisabledNotice,
-        consumeGroupText)
+        consumeGroupText, resolveModelProxy)
       const scheduledIm = bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing, wechatReach, telegram: gateway, transport: newImTransport,
         async readScheduledGroup(params, signal) {
           const reader = params.platform === 'qq' ? qqGateway : params.platform === 'feishu' ? feishuGateway : params.platform === 'telegram' ? gateway : null
@@ -420,7 +415,7 @@ else {
           return agentModel.resolveReflectionModel(params.modelIdentity, params.modelId)
         if (method === 'agent.memory.resolveEmbedding' && Object.keys(params).length === 0)
           return await resolveEmbedding() ?? null
-        if (method === 'network.resolveProxy') return await resolveSystemProxy(params.origin) ?? null
+        if (method === 'network.resolveProxy') return await egress.resolveOriginProxy(params.origin) ?? null
         if (isDesktopPaidSearchMethod(method)) return paidSearch(method, params, signal)
         if (method === 'agent.files.globalSearch') {
           const { queries, mode, perType } = params
@@ -804,10 +799,16 @@ else {
           files.changeProjectDirectory(id, 'purge', () => host.request('projects.board.purge', { id }), readLifecycleProject),
         [DESKTOP_CHANNELS.updateAppearance]: async (patch: unknown) => {
           const updated = await host.request<DesktopAppearancePreferences>('preferences.desktop.update', { patch })
+          const proxyChanged = useSystemProxy !== (updated.useSystemProxy === true)
           useSystemProxy = updated.useSystemProxy === true
           fileOpenPreference = updated.fileOpenPreference
           keepGatewayOnline = updated.keepGatewayOnline !== false
           gatewayPower?.update()
+          if (proxyChanged) {
+            // QQ/飞书长连接在握手时选定代理，切换系统代理后重连以应用新路由。
+            feishu?.refresh()
+            qq?.refresh()
+          }
           return updated
         },
         ...resourceHandlers(host, resolveModelProxy, createDesktopClawHubInstaller({

@@ -16,6 +16,7 @@ import type { safeStorage } from 'electron'
 import { DesktopError } from '../../../../core-host.js'
 import { transcribeDesktopImFile, type DesktopImVoice } from '../../inbound/voice.js'
 import { createHash } from 'node:crypto'
+import type { NodeProviderTransportOptions } from '@gugu/core/providers/node'
 import { FeishuMediaIngressError, parseFeishuEvent, processFeishuMedia, readFeishuQuote } from '@gugu/gateway/feishu'
 import { createGatewaySupervisor, createImGroupAttentionGate, readImReceivedMessage, type ImGroupAttentionHistory,
   type ImPendingAskStore, IM_MEDIA_BATCH_BYTES, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'
@@ -38,7 +39,7 @@ export function createDesktopFeishuGateway(pairing: Pick<ReturnType<typeof creat
   transport: () => Transport, connect = createFeishuConnection, callback?: ReturnType<typeof createDesktopImCallback>, voice?: DesktopImVoice,
   projection?: { host: IpcHost; encryption: Pick<typeof safeStorage, 'encryptStringAsync' | 'decryptStringAsync'> }, pendingAsks?: ImPendingAskStore,
   report?: (code: 'feishu-reaction-rejected' | 'feishu-reaction-unknown') => void, notice?: DesktopGroupDisabledNotice,
-  consumeGroupText?: DesktopImTextConsumer) {
+  consumeGroupText?: DesktopImTextConsumer, resolveProxy?: NodeProviderTransportOptions['resolveProxy']) {
   const supervisor = createGatewaySupervisor({
     async read() {
       const bot = await pairing.read()
@@ -142,7 +143,7 @@ export function createDesktopFeishuGateway(pairing: Pick<ReturnType<typeof creat
         }, { botId: bot.appId, ownerId: connection.ownerId, appId: bot.appId, botOpenId, nowMs: Date.now() })
         const handle = await connect({
           appId: bot.appId, appSecret: bot.appSecret, signal: active, transport: transport(),
-          wsNetwork: createFeishuWsNetwork({ allowDirect: true }),
+          wsNetwork: createFeishuWsNetwork({ allowDirect: true, resolveProxy }),
           async onMessage(data, messageSignal) {
             if (!object(data) || !await authorize()) return
             const parsed = parse(data, 'im.message.receive_v1')

@@ -1,13 +1,16 @@
 import { Agent } from 'node:https';
 import WebSocket from 'ws';
-import { resolvePinnedTarget } from '@gugu/core/providers/node';
-/** 每次握手单独校验并固定DNS；代理部署须注入另一个经过验收的连接工厂。 */
+import { openProxyTunnel, resolvePinnedTarget } from '@gugu/core/providers/node';
+import { createProxyTunnelAgent } from '../../network/proxy-agent.js';
+/** 每次握手单独校验并固定DNS；桌面代理由可信Host注入解析器。 */
 export function createQqSocketFactory(options) {
     if (options.allowDirect !== true)
         throw new Error('QQ 长连接网络策略未配置');
     return async (value, signal) => {
         let url;
+        let destination;
         let target;
+        let proxy;
         try {
             if (/[\x00-\x20\x7f\\]/.test(value))
                 throw new Error();
@@ -15,9 +18,10 @@ export function createQqSocketFactory(options) {
             if (url.protocol !== 'wss:' || !['api.sgroup.qq.com', 'sandbox.api.sgroup.qq.com'].includes(url.hostname)
                 || !/^\/websocket\/?$/.test(url.pathname) || url.port || url.username || url.password || url.search || url.hash)
                 throw new Error();
-            const destination = new URL(url);
+            destination = new URL(url);
             destination.protocol = 'https:';
-            target = (await resolvePinnedTarget(destination.href, { signal, resolve: options.resolve })).target;
+            proxy = await options.resolveProxy?.(new URL(destination.origin), signal);
+            target = (await resolvePinnedTarget(destination.href, { signal, resolve: options.resolve, proxyResolved: !!proxy })).target;
         }
         catch {
             throw new Error('QQ 长连接目标校验失败');
@@ -32,7 +36,9 @@ export function createQqSocketFactory(options) {
             else
                 callback(null, target.address, target.family);
         };
-        const agent = new Agent({ lookup, keepAlive: false, maxSockets: 1 });
+        const agent = proxy
+            ? createProxyTunnelAgent(() => openProxyTunnel(proxy, target, destination, signal, { useHostname: true }))
+            : new Agent({ lookup, keepAlive: false, maxSockets: 1 });
         let socket;
         try {
             signal.throwIfAborted();
