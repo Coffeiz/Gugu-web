@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
 type PackageRequire = NodeRequire
@@ -13,6 +14,9 @@ export async function configureWindowsInstaller(input: {
 }) {
   const { stage, feed, options, seaConfig, packageRequire, prepackaged } = input
   seaConfig.asarUnpack = seaConfig.asarUnpack.filter((path: string) => path !== 'dist/cli/gugu.cjs')
+  const desktopRoot = resolve(stage, '..', '..')
+  const windowsConfig = { ...seaConfig.win, icon: join(desktopRoot, 'assets/icon.ico') }
+  seaConfig.win = windowsConfig
   let builtWindowsInstaller = false
   if (!options.includes('--dir')) {
     const arch = options.includes('--arm64') ? 'arm64' : 'x64'
@@ -45,17 +49,31 @@ export async function configureWindowsInstaller(input: {
       targets: createTargets([Platform.WINDOWS], 'nsis', arch),
       config: {
         // electron-builder 会自动加载仓库配置，这里只传安装器专用覆盖项。
-        electronVersion: JSON.parse(readFileSync(join(resolve(stage, '..', '..'), 'package.json'), 'utf8')).devDependencies.electron,
+        electronVersion: JSON.parse(readFileSync(join(desktopRoot, 'package.json'), 'utf8')).devDependencies.electron,
         asarUnpack: seaConfig.asarUnpack,
         directories: seaConfig.directories,
-        win: seaConfig.win,
+        win: windowsConfig,
         nsis: { include },
         ...(feed ? { publish: seaConfig.publish, forceCodeSigning: true, win: {
-          signExecutable: true, publisherName: seaConfig.win.publisherName,
+          ...windowsConfig, signExecutable: true, publisherName: windowsConfig.publisherName,
         } } : {}),
         afterPack: ({ appOutDir }: { appOutDir: string }) => {
+          const appInfo = JSON.parse(readFileSync(join(desktopRoot, 'package.json'), 'utf8'))
+          const appExecutable = join(appOutDir, `${appInfo.productName}.exe`)
+          const appBuilderRequire = createRequire(packageRequire.resolve('app-builder-lib'))
+          const { Data, NtExecutable, NtExecutableResource, Resource } = appBuilderRequire('resedit')
+          const executable = NtExecutable.from(readFileSync(appExecutable))
+          const resources = NtExecutableResource.from(executable)
+          const iconGroup = Resource.IconGroupEntry.fromEntries(resources.entries)
+            .find((entry: { id: number }) => entry.id === 1)
+          if (!iconGroup) throw new Error('Windows 应用 EXE 缺少主图标资源')
+          const icon = Data.IconFile.from(readFileSync(windowsConfig.icon))
+          Resource.IconGroupEntry.replaceIconsForResource(resources.entries, 1, iconGroup.lang,
+            icon.icons.map((item: { data: Uint8Array }) => item.data))
+          resources.outputResource(executable)
+          writeFileSync(appExecutable, Buffer.from(executable.generate()))
           const packedManifest = join(appOutDir, 'resources/core-sidecar/manifest.json')
-          const builtManifest = resolve('resources/core-sidecar-sea/manifest.json')
+          const builtManifest = join(desktopRoot, 'resources/core-sidecar-sea/manifest.json')
           if (!readFileSync(packedManifest).equals(readFileSync(builtManifest)))
             throw new Error('Windows 安装包的 Core 与本次构建不一致')
           packedDirectory = appOutDir

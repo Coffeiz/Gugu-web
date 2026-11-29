@@ -2,7 +2,7 @@ import { classifyShellCommandRisk, type ShellCommandRisk } from './shell-command
 import type { RunIdentity } from '../models.js'
 import { actionApprovalMode, type ActionApprovalPolicy } from '../tools/confirmation.js'
 
-export function createHostShellGrants(durationMs: number, now = Date.now) {
+export function createSessionShellGrants(durationMs: number, now = Date.now) {
   const grants = new Map<string, { expiresAt: number; authorization: string }>()
   const key = ({ ownerId, sessionId }: RunIdentity) => JSON.stringify([ownerId, sessionId])
   return {
@@ -22,6 +22,11 @@ export function createHostShellGrants(durationMs: number, now = Date.now) {
       grants.set(key(identity), { expiresAt: time + durationMs, authorization })
     },
   }
+}
+
+/** 保留宿主机授权的既有入口；宿主机与隔离环境应使用各自独立的授权实例。 */
+export function createHostShellGrants(durationMs: number, now = Date.now) {
+  return createSessionShellGrants(durationMs, now)
 }
 
 

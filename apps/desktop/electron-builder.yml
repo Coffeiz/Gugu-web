@@ -14,6 +14,7 @@ files:
   - '!dist/gateway/**'
   - '!dist/**/*.map'
   - assets/icon.png
+  - assets/icon.ico
   - assets/icon-win-*.ico
   - assets/trayTemplate*.png
   - ui/**

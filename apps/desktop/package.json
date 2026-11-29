@@ -29,6 +29,7 @@
   "files": [
     "dist",
     "assets/icon.png",
+    "assets/icon.ico",
     "assets/icon-win-light.ico",
     "assets/icon-win-dark.ico",
     "assets/trayTemplate.png",

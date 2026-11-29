@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createHostShellGrants, evaluateSandboxShell, shellConfirmationMode } from '../agent/security/shell-policy.js'
+import { createHostShellGrants, createSessionShellGrants, evaluateSandboxShell, shellConfirmationMode } from '../agent/security/shell-policy.js'
 import { isIsolatedWorkspaceWrite } from '../agent/security/workspace-write.js'
 import { mkdtemp, realpath, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -17,6 +17,7 @@ import type { createSqliteToolConfirmation } from '../agent/interactions/sqlite-
 import type { ToolResult } from '../agent/models.js'
 
 const hostGrants = createHostShellGrants(30 * 60 * 1000)
+const sandboxGrants = createSessionShellGrants(30 * 60 * 1000)
 type DesktopHostAccess = { automaticMode: boolean; shellEnabled: boolean; dangerousEnabled: boolean }
 
 export function desktopHostAuthorization(access: DesktopHostAccess, identity: import('../agent/models.js').RunIdentity, digest: (value: unknown) => string) {
@@ -27,6 +28,17 @@ export function desktopHostAuthorization(access: DesktopHostAccess, identity: im
     version,
     permits: () => access.automaticMode || hostGrants.permits(identity, version),
     approve: () => hostGrants.approve(identity, version),
+  }
+}
+
+function desktopSandboxAuthorization(access: DesktopHostAccess, identity: import('../agent/models.js').RunIdentity,
+  digest: (value: unknown) => string, scope: unknown) {
+  const platform = desktopShellPlatform()
+  if (!platform || !access.shellEnabled) return null
+  const version = digest(['sandbox-shell', platform.id, platform.method, access.shellEnabled, access.dangerousEnabled, scope])
+  return {
+    permits: () => access.automaticMode || sandboxGrants.permits(identity, version),
+    approve: () => sandboxGrants.approve(identity, version),
   }
 }
 
@@ -92,12 +104,15 @@ export async function createDesktopShellTool(
       if (new Set(trash.map(target => target.path)).size !== trash.length) return fail('废纸篓目标重复')
     }
     const authorization = desktopHostAuthorization(access, permissionIdentity ?? scope.identity, digest)
+    const sandboxAuthorization = desktopSandboxAuthorization(access, permissionIdentity ?? scope.identity, digest,
+      sharedRoot ? ['workspace', sharedRoot.identity, workspacePath] : ['temporary'])
     const systemMode = () => actionApprovalMode(
       authorization?.permits() ? 'never' : 'ask',
       true, scope.resolution !== null,
     )
+    const sandboxApprovalPolicy = sandboxAuthorization?.permits() ? 'never' : 'ask'
     const mode = trash ? actionApprovalMode(access.automaticMode ? 'never' : 'ask', true, scope.resolution !== null) : system ? systemMode() : shellConfirmationMode(decision, {
-      system: false, isolatedWorkspace, approvalPolicy: access.automaticMode ? 'never' : 'ask', hasResolution: scope.resolution !== null,
+      system: false, isolatedWorkspace, approvalPolicy: access.automaticMode || sandboxApprovalPolicy === 'never' ? 'never' : 'ask', hasResolution: scope.resolution !== null,
     })
     if (mode === 'stale') return fail('命令确认对应的权限已变化')
     const targetsDigest = digest(trash ?? (sharedRoot ? [directory, sharedRoot.identity] : hostCwd ?? 'desktop-shell-temporary-directory'))
@@ -161,16 +176,18 @@ export async function createDesktopShellTool(
       if (digest(access) !== digest(currentAccess) || (readSharedWorkspace && digest(await readSharedWorkspace()) !== digest(sharedRoot))) return fail('Shell 执行权限已变化')
       if (confirmed && !await db.transaction().execute(tx => confirmation.claim(tx, confirmed.value, scope.signal)))
         return fail('Shell 确认已使用或已失效')
+      if (confirmed) sandboxAuthorization?.approve()
       const writable = isolatedWorkspace || decision.risk !== 'safe'
       return await executeDesktopSandboxShell(input, {
         backend, platform, cwd, root: workspacePath ?? cwd, displayCwd: fromRoot || '.',
-        writable, destructive: decision.needsConfirmation, confirmed: Boolean(confirmed) || access.automaticMode,
+        writable, destructive: decision.needsConfirmation,
+        confirmed: Boolean(confirmed) || Boolean(sandboxAuthorization?.permits()) || access.automaticMode,
         requestId: confirmed?.value.operationId, signal: scope.signal, persistent: Boolean(sharedRoot),
       })
     } finally {
       if (!sharedRoot) await rm(cwd, { recursive: true, force: true }).catch(() => {})
     }
-  }, (process.platform === 'win32' ? 'Windows 工作区隔离命令使用 CMD（UTF-8），使用 & 或 && 连接命令；严格隔离不支持 PowerShell 5.1，勿在其中反复启动 PowerShell。显式指定工作区外的宿主目录并获授权后使用 UTF-8 Windows PowerShell 5.1，多个语句用分号。宿主系统信息使用 Get-CimInstance，不使用已移除的 wmic。' : '') + (readSharedWorkspace ? '省略 cwd 时从已绑定的会话工作区根目录执行。cwd 可指定工作区内的子目录。工作区内使用隔离执行，显式指定工作区外的本机绝对目录时按宿主权限规则确认。' : '未绑定工作区时，省略 cwd 使用隔离临时目录。处理用户指定的本机项目或目录时，将该目录的绝对路径作为 cwd，普通模式首次授权后同一会话可执行 30 分钟。自动模式可直接执行宿主机命令。隔离空间不联网且临时文件不跨调用保存。') + ' 删除持久文件时请使用独立的 rm 命令。未绑定工作区时请提供目标绝对路径或指定绝对工作目录。符合条件的目标将移入系统废纸篓。', false)
+  }, (process.platform === 'win32' ? 'Windows 工作区隔离命令使用 CMD（UTF-8），使用 & 或 && 连接命令；严格隔离不支持 PowerShell 5.1，勿在其中反复启动 PowerShell。显式指定工作区外的宿主目录并获授权后使用 UTF-8 Windows PowerShell 5.1，多个语句用分号。宿主系统信息使用 Get-CimInstance，不使用已移除的 wmic。' : '') + (readSharedWorkspace ? '省略 cwd 时从已绑定的会话工作区根目录执行。cwd 可指定工作区内的子目录。工作区内使用隔离执行，显式指定工作区外的本机绝对目录时按宿主权限规则确认。' : '未绑定工作区时，省略 cwd 使用隔离临时目录。处理用户指定的本机项目或目录时，将该目录的绝对路径作为 cwd，普通模式首次授权后同一会话可执行 30 分钟。自动模式可直接执行宿主机命令。隔离空间不联网且临时文件不跨调用保存。') + ' 普通模式下，隔离范围内的高风险或写入命令首次确认后，同一会话可复用授权 30 分钟；网络仍受隔离策略限制。删除持久文件时请使用独立的 rm 命令。未绑定工作区时请提供目标绝对路径或指定绝对工作目录。符合条件的目标将移入系统废纸篓。', false)
 }
 
 

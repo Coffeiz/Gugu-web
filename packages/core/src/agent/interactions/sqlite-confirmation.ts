@@ -129,7 +129,7 @@ export function createSqliteToolConfirmation(
         const executionScope = snapshot.targetsDigest.startsWith('host:')
           ? '执行范围：宿主机。确认后此会话可在未来 30 分钟复用宿主机授权。'
           : snapshot.targetsDigest.startsWith('sandbox:')
-            ? '执行范围：隔离环境。确认仅允许本次隔离执行，网络仍受隔离策略限制。'
+            ? '执行范围：隔离环境。确认后此会话可在未来 30 分钟复用当前隔离范围授权，网络仍受隔离策略限制。'
             : undefined
         summary = [action, executionScope, cwd && `工作目录：${cwd}`, `命令：${command}`,
           description && `操作说明：${description}`].filter(Boolean).join('\n')
