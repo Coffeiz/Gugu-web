@@ -1,5 +1,6 @@
 import { DesktopBridgeError } from '@desktop/bridge/bridge'
 import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
+import { parseAgentCommand } from '@gugu/core/agent/commands/menu'
 import type { DesktopAgentHistoryPage } from '@gugu/core/desktop'
 import {
   requestDesktopAgentSessions,
@@ -158,6 +159,7 @@ export function createDesktopChatEventStream(
       let confirmedRunId = command.action === 'resume' ? command.runId : undefined
       let sessionConfirmed = false
       let errorSent = false
+      let contentReceived = false
       let terminal: Record<string, unknown> | undefined
       let terminalForwarded = false
       const push = (event: Record<string, unknown>) => {
@@ -178,7 +180,10 @@ export function createDesktopChatEventStream(
         try {
           const messages = await streamDesktopAgentMessage(
             command,
-            text => push({ type: 'content', text }),
+            text => {
+              contentReceived = true
+              push({ type: 'content', text })
+            },
             connection,
             event => {
               sessionConfirmed = true
@@ -213,6 +218,17 @@ export function createDesktopChatEventStream(
             ...(persistedUser ? { user_message_id: persistedUser.id, client_message_id: persistedUser.clientMessageId } : {}),
             ...(runId ? { run_id: runId } : {}) })
           if (terminal) return
+          // 原生 IPC 的回复和推送走不同通道。短命令已落库时，用同一条发送回执确认完成。
+          if (!runId && !errorSent && persistedUser && command.action === 'send'
+            && !command.attachments?.length && !command.references?.length
+            && parseAgentCommand(command.text)?.name === 'workspace') {
+            const reply = messages[messages.indexOf(persistedUser) + 1]
+            if (reply?.role === 'assistant' && !reply.runId && reply.text.trim()) {
+              if (!contentReceived) push({ type: 'content', text: reply.text })
+              terminal = { type: 'done', command_reply: true }
+              return
+            }
+          }
           const outcome = runId ? messages.findLast(message => message.runId === runId && message.runOutcome)?.runOutcome : undefined
           if (!waitingForInteraction && !outcome && !errorSent)
             throw new DesktopBridgeError('closed', '聊天事件连接已中断，可重新打开会话查看')

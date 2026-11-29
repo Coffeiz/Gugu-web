@@ -53,6 +53,12 @@ for (const id of [3, 4, 5]) {
 }
 console.log(JSON.stringify({ checks: ['sqlite-write', 'sqlite-restart', 'mermaid', 'zenuml', 'math'] }))
 
+const terminal = run([{ id: 6, method: 'desktop.terminal',
+  params: { action: 'open', terminalId: randomUUID(), root: temp, cols: 80, rows: 24 } }])
+const terminalReply = terminal.find(frame => frame.id === 6)
+assert.equal(terminalReply?.result?.exited, false, JSON.stringify(terminalReply?.error))
+console.log(JSON.stringify({ check: 'desktop-terminal-open' }))
+
 const png = Buffer.from(checks.find(frame => frame.id === 3).result, 'base64')
 const imageOptions = JSON.stringify({ original: true, maxPixels: 64_000_000, maxOutputBytes: 8 * 1024 * 1024 })
 const mediaOptions = { cwd: temp, timeout: 30_000, windowsHide: true }

@@ -1,8 +1,11 @@
 import { homedir, userInfo } from 'node:os'
+import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import type { IPty } from 'node-pty'
 import { CoreError, type Fields } from '../contracts/index.js'
 import type { DesktopTerminalResult } from '../contracts/desktop.js'
+
+const loadLocalModule = createRequire(import.meta.url)
 
 type Session = { pty: IPty; output: string; exited: boolean }
 const sessions = new Map<string, Session>()
@@ -46,7 +49,8 @@ async function open(id: string, cwd: string, size: { cols: number; rows: number 
       env[key] = value
   }
   try {
-    const { spawn } = await import('node-pty')
+    // Windows 内嵌 Core 需要从磁盘入口解析原生依赖。
+    const { spawn } = loadLocalModule('node-pty') as typeof import('node-pty')
     const pty = spawn(shell, windows ? [] : ['-l', '-i'], { name: 'xterm-256color', cwd, ...size, env })
     const session: Session = { pty, output: '', exited: false }
     pty.onData(data => { session.output = (session.output + data).slice(-8192) })

@@ -420,6 +420,42 @@ it('桌面技能读取本机资源目录的全部 MCP 工具分页', async () =>
 })
 
 
+it.each([false, true])('桌面 /workspace 缺少完成推送时从持久回复结束，已收到正文 %s', async receivedContent => {
+  const operationId = crypto.randomUUID()
+  const clientMessageId = 'workspace-client'
+  const reply = '可选工作区：个人文件'
+  let receive: ((event: DesktopAgentChatEvent) => void) | undefined
+  vi.stubGlobal('guguDesktop', {
+    onAgentChatEvent(listener: (event: DesktopAgentChatEvent) => void) {
+      receive = listener
+      return () => {}
+    },
+    async agentSessions() {
+      if (receivedContent) {
+        receive?.({ type: 'session_id', operationId, session_id: 12, user_message_id: 11, client_message_id: clientMessageId })
+        receive?.({ type: 'content', operationId, text: reply })
+      }
+      return { ok: true, result: [
+        { id: 11, role: 'user', text: '/workspace', clientMessageId },
+        { id: 12, role: 'assistant', text: reply },
+      ] }
+    },
+  })
+  try {
+    const stream = createDesktopChatEventStream({
+      action: 'send', id: 12, text: '/workspace', operationId, clientMessageId,
+    }, new AbortController().signal)
+    const wire = await new Response(stream).text()
+    expect(wire.split('\n\n').filter(Boolean).map(frame => JSON.parse(frame.slice(6)))).toEqual([
+      { type: 'session_id', session_id: 12, user_message_id: 11, client_message_id: clientMessageId },
+      { type: 'content', text: reply },
+      { type: 'done', command_reply: true },
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('桌面流丢失终态时提示连接中断，保留持久发送回执', async () => {
   const operationId = crypto.randomUUID()
   const runId = 'current-run'
