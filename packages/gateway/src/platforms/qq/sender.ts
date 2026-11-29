@@ -21,6 +21,8 @@ export interface QqTarget {
   chatType: 'c2c' | 'group'
   messageId?: string
   messageFormat?: 'compat' | 'markdown'
+  /** 中间通知只在原始入站消息的安全窗口和预留最终答复额度内发送。 */
+  processNotice?: { receivedAtMs?: number }
   mentionUserId?: string
   mentionUserName?: string
   /** 仅接受Host从当前群授权资料读取的名单。 */
@@ -28,7 +30,7 @@ export interface QqTarget {
 }
 export interface QqSequencePort {
   /** Host必须Redis原子INCR+仅首次EXPIRE；普通消息、媒体和流首帧共用同一键。 */
-  nextPassive(input: { botId: string; messageId: string; ttlSeconds: 4200 }): Promise<number>
+  nextPassive(input: { botId: string; messageId: string; ttlSeconds: 4200; maxReplies?: number }): Promise<number | null>
   /** 没有被动msg_id的独立流使用共享持久计数，禁止本地时间戳兜底。 */
   nextStream(input: { botId: string; ttlSeconds: 600 }): Promise<number>
 }
@@ -102,11 +104,14 @@ export function formatQqInteractionFallback(prompt: QqInteractionPrompt): string
   return `${prefix}${title}\n${body}\n请在网页中填写后提交。`
 }
 const reject = (): QqReceipt => ({ outcome: 'rejected', platformMessageIds: [] })
+class QqProcessNoticeSuppressed extends Error {}
+const processNoticeMaxAgeMs = (target: QqTarget) => target.chatType === 'group' ? 270_000 : 30 * 60_000
 const valid = (value: string): boolean => /^[A-Za-z0-9_-]{1,256}$/.test(value)
 const passiveRejected = (error: unknown): boolean => error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' &&
   [40034005, 40034024, 40034031, 40034128].includes(error.errorCode ?? 0)
 const markdownBlocked = (error: unknown): boolean => error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' && [50056, 40034012].includes(error.errorCode ?? 0)
-const outcome = (error: unknown): Outcome => error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' ? 'rejected' : 'unknown'
+const outcome = (error: unknown): Outcome => error instanceof QqProcessNoticeSuppressed
+  || error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' ? 'rejected' : 'unknown'
 function messageId(response: Record<string, unknown>, stream = false): string | null {
   const id = stream ? response.stream_msg_id || response.id : response.id || response.message_id
   return typeof id === 'string' && id.trim() ? id : null
@@ -143,8 +148,15 @@ export function createQqSender(options: {
 }) {
   if (!options.botId) throw new Error('QQ Bot身份无效')
   async function sequence(target: QqTarget, stream = false): Promise<number> {
-    const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200 })
+    if (target.processNotice) {
+      const now = Date.now(), receivedAtMs = target.processNotice.receivedAtMs
+      if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs! <= 0 || receivedAtMs! > now
+        || now - receivedAtMs! >= processNoticeMaxAgeMs(target)) throw new QqProcessNoticeSuppressed()
+    }
+    const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200,
+      ...(target.processNotice ? { maxReplies: 4 } : {}) })
       : stream ? await options.sequences.nextStream({ botId: options.botId, ttlSeconds: 600 }) : 1
+    if (value === null) throw new QqProcessNoticeSuppressed()
     if (!Number.isSafeInteger(value) || value <= 0) throw new Error('QQ 回复序号无效')
     return value
   }
@@ -165,7 +177,11 @@ export function createQqSender(options: {
   }
   async function withPassiveFallback<T>(target: QqTarget, work: (target: QqTarget) => Promise<T>): Promise<T> {
     try { return await work(target) }
-    catch (error) { if (!target.messageId || !passiveRejected(error)) throw error; return work({ ...target, messageId: undefined }) }
+    catch (error) {
+      if (target.processNotice && passiveRejected(error)) throw new QqProcessNoticeSuppressed()
+      if (!target.messageId || !passiveRejected(error)) throw error
+      return work({ ...target, messageId: undefined })
+    }
   }
   async function postKeyboard(target: QqTarget, text: string, keyboard: Record<string, unknown>, signal?: AbortSignal,authorize?:()=>Promise<boolean>): Promise<QqReceipt> {
     if (!validTarget(target)) return reject()

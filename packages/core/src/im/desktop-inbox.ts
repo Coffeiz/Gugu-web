@@ -580,9 +580,10 @@ export function desktopImProjection(db: Kysely<Database>, ownerId: string, field
 
 /** 被动与主动流分别以 QQ 的去重窗口持久分配序号。 */
 export function nextDesktopQqSequence(db: Kysely<Database>, ownerId: string, fields: Fields) {
-  const { botId, messageId } = fields
+  const { botId, messageId, maxReplies } = fields
   if (typeof botId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(botId)
-    || (messageId !== undefined && (typeof messageId !== 'string' || !messageId || messageId.length > 2048 || /[\r\n\0]/.test(messageId))))
+    || (messageId !== undefined && (typeof messageId !== 'string' || !messageId || messageId.length > 2048 || /[\r\n\0]/.test(messageId)))
+    || (maxReplies !== undefined && (!Number.isSafeInteger(maxReplies) || Number(maxReplies) < 1 || Number(maxReplies) > 5)))
     throw new CoreError('invalid_request', 'QQ 序号作用域无效')
   const key = createHash('sha256').update(JSON.stringify([ownerId, botId, messageId ?? null])).digest('hex')
   const now = Date.now()
@@ -590,8 +591,11 @@ export function nextDesktopQqSequence(db: Kysely<Database>, ownerId: string, fie
     await sql`DELETE FROM desktop_qq_sequences WHERE expires_ms <= ${now}`.execute(tx)
     const result = await sql<{ value: number }>`INSERT INTO desktop_qq_sequences(sequence_key,value,expires_ms)
       VALUES (${key},1,${now + (messageId === undefined ? 600_000 : 4_200_000)})
-      ON CONFLICT(sequence_key) DO UPDATE SET value=value+1 RETURNING value`.execute(tx)
+      ON CONFLICT(sequence_key) DO UPDATE SET value=value+1
+      WHERE ${maxReplies === undefined ? sql`TRUE` : sql`desktop_qq_sequences.value < ${Number(maxReplies)}`}
+      RETURNING value`.execute(tx)
     const value = result.rows[0]?.value
+    if (value === undefined && maxReplies !== undefined) return null
     if (!value || !Number.isSafeInteger(value)) throw new CoreError('storage_error', 'QQ 持久序号不可用')
     return value
   })

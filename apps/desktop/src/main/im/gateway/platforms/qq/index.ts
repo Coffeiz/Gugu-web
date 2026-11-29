@@ -47,8 +47,9 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
       const client = createQqClient({ appId: bot.appId, appSecret: bot.appSecret, sandbox: false, transport: transport(), resolveGateway: resolve })
       const sender = createQqSender({ botId: bot.appId, client, sanitizeText: text => text,
         sequences: {
-          async nextPassive({ messageId }) {
-            return runtime ? runtime.host.request<number>('im.qq.sequence', { botId: bot.appId, messageId }) : 1
+          async nextPassive({ messageId, maxReplies }) {
+            return runtime ? runtime.host.request<number | null>('im.qq.sequence', { botId: bot.appId, messageId,
+              ...(maxReplies === undefined ? {} : { maxReplies }) }) : maxReplies === undefined ? 1 : null
           },
           async nextStream() {
             if (!runtime) throw new Error('本机 QQ 流式序号不可用')
@@ -144,7 +145,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
             const current = await readActive()
             if (!reply.originalMessageId || current?.userId !== userId) return 'rejected'
             const receipt = await sender.text({ id: reply.recipient, chatType: 'c2c', messageId: reply.originalMessageId,
-              messageFormat: current.privateMessageFormat },
+              messageFormat: current.privateMessageFormat, ...(reply.processNotice ? { processNotice: reply.processNotice } : {}) },
               reply.text, active, authorize)
             if (receipt.outcome === 'accepted') await rememberReply({ platformMessageIds: receipt.platformMessageIds, text: sender.prepareText(reply.text) })
             return receipt.outcome
@@ -194,6 +195,7 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
               const ambiguous = senderName && members && [...members].some(([id, name]) =>
                 id !== reply.scope.platformUserId && name === senderName)
               return (await sender.text({ id: groupId, chatType: 'group', messageId: reply.originalMessageId,
+                ...(reply.processNotice ? { processNotice: reply.processNotice } : {}),
                 mentionUserId: reply.scope.platformUserId, mentionUserName: ambiguous ? undefined : senderName,
                 knownMemberIds: [...(members?.keys() ?? [])],
                 messageFormat: current.groupMessageFormat ?? 'compat' }, reply.text, active, authorize)).outcome

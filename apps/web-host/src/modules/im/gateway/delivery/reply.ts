@@ -59,7 +59,7 @@ export async function createImRunSender(options: ArtifactOptions & {
   const source = await proof.read()
   const format = scope.platform === 'qq' ? await qqFormat() : null
   const guard = async () => { try { await proof.read(); return format === null || await qqFormat() === format } catch { return false } }
-  async function text(input: Parameters<ImRunDeliveryPorts<unknown>['sender']['text']>[0], extraAuthorize?: () => Promise<boolean>, kind: 'text' | 'interaction' | 'tool' | 'compaction' = 'text'): ReturnType<ImRunDeliveryPorts<unknown>['sender']['text']> {
+  async function text(input: Parameters<ImRunDeliveryPorts<unknown>['sender']['text']>[0], extraAuthorize?: () => Promise<boolean>, kind: 'text' | 'interaction' | 'tool' | 'compaction' | 'intermediate' = input.noticeKind ?? 'text'): ReturnType<ImRunDeliveryPorts<unknown>['sender']['text']> {
     try {
       if (!same(input.identity, identity)) return 'rejected'
       const sourceMessage = scope.platform === 'qq' ? payload.message_id : payload.platform_message_id ?? payload.message_id
@@ -77,8 +77,8 @@ export async function createImRunSender(options: ArtifactOptions & {
           ...(typeof original === 'string' ? { replyToMessageId: original } : {}) }, text, { authorize })
         if (wire.platform === 'feishu') return wire.sender.text(recipient, text, undefined, authorize)
         if (wire.platform === 'qq') {
-          const target = kind === 'tool' || kind === 'compaction'
-            ? resolveQqNoticeTarget(kind, original) : undefined
+          const target = kind === 'tool' || kind === 'compaction' || kind === 'intermediate'
+            ? resolveQqNoticeTarget(kind, original, typeof payload.event_received_ms === 'number' ? payload.event_received_ms : undefined) : undefined
           if (target?.mode === 'rejected') return { outcome: 'rejected' }
           const members = scope.chatType === 'group' && /[@＠]/u.test(text)
             ? await options.pool.query<{ id: string; name: string | null }>(`SELECT id,name FROM (
@@ -95,6 +95,7 @@ export async function createImRunSender(options: ArtifactOptions & {
           const mentionUserName = name && members.filter(member => member.name === name).length === 1 ? name : undefined
           return wire.sender.text({ id: recipient, chatType: scope.chatType,
             messageFormat: format!, messageId: target?.mode === 'active' ? undefined : original,
+            ...(target?.mode === 'passive' && 'processNotice' in target ? { processNotice: target.processNotice } : {}),
             ...(scope.chatType === 'group' ? { mentionUserId: actor.platformUserId, mentionUserName,
               knownMemberIds: members.map(member => member.id) } : {}) }, text, undefined, authorize)
         }
@@ -105,7 +106,8 @@ export async function createImRunSender(options: ArtifactOptions & {
         ? await sendImGroupReplyCharts({ platform: wire, scope, text: reply.text, authorize, renderCharts: options.renderCharts, sendText })
         : { ...await sendText(reply.text), text: reply.text }
       return kind === 'tool' || kind === 'compaction' ? presentation.outcome
-        : imAcceptedEvidence({ scope, source, recipient, kind, text: presentation.text, receipt: presentation })
+        : imAcceptedEvidence({ scope, source, recipient, kind: kind === 'intermediate' ? 'text' : kind,
+          text: presentation.text, receipt: presentation })
     } catch { return 'unknown' }
   }
   return {

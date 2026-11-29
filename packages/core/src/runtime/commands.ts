@@ -53,7 +53,7 @@ export function isMutation(method: string): boolean {
 }
 const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.chart.render': ['type', 'source'],
-  'im.qq.sequence': ['botId', 'messageId'],
+  'im.qq.sequence': ['botId', 'messageId', 'maxReplies'],
   'im.inbox.projection': ['platform', 'connectionId', 'eventKey', 'runId', 'action', 'key', 'fingerprint', 'version', 'state', 'outcome', 'uploadId', 'part', 'total', 'chunk'],
   'im.inbox.delivery': ['platform', 'connectionId', 'eventKey', 'runId', 'action', 'noticeKey', 'replyFact'],
   'im.inbox.prompt': ['platform', 'connectionId', 'action', 'promptId', 'messageId', 'eventKey', 'runId', 'initiator'],

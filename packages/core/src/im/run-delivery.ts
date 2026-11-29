@@ -95,7 +95,7 @@ export interface ImRunDeliveryPorts<C> {
   readonly toolLocale?: string | null
   readonly stream?: { project(input: { identity: RunIdentity; deliveryId: string; event: RunEvent }): Promise<ImDeliveryAcknowledgement> }
   readonly sender: {
-    text(input: { identity: RunIdentity; deliveryId: string; text: string }): Promise<ImDeliveryAcknowledgement>
+    text(input: { identity: RunIdentity; deliveryId: string; text: string; noticeKind?: 'intermediate' }): Promise<ImDeliveryAcknowledgement>
     compactionNotice?(input: { identity: RunIdentity; deliveryId: string; text: string }): Promise<ImDeliveryAcknowledgement>
     toolNotice?(input: { identity: RunIdentity; deliveryId: string; text: string }): Promise<ImDeliveryAcknowledgement>
     artifact(input: { identity: RunIdentity; deliveryId: string; artifact: PortableValue }): Promise<ImDeliveryAcknowledgement>
@@ -217,7 +217,8 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
       }
     }
     if (!ports.stream && ports.showIntermediateReplies !== false && event.type === 'round_end' && text) {
-      await deliver(identity, `round:${event.round}:text`, text, deliveryId => ports.sender.text({ identity, deliveryId, text }), signal, fact)
+      await deliver(identity, `round:${event.round}:text`, text,
+        deliveryId => ports.sender.text({ identity, deliveryId, text, noticeKind: 'intermediate' }), signal, fact)
     } else if (event.type === 'interaction_required') {
       if (typeof event.payload.interactionId !== 'string' || !event.payload.interactionId ||
         !['question', 'confirmation', 'credential'].includes(String(event.payload.kind)) ||

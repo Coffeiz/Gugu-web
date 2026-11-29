@@ -340,9 +340,9 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 ? callRpc<boolean>('im.inbox.delivery', { ...target, action, ...(noticeKey ? { noticeKey } : {}) })
                 : inbox.settleInbound({ eventKey: target.eventKey, runId: target.runId, action, ...(replyFact ? { replyFact } : {}) })
             const preferences = options.group ? undefined : await readPreferences?.()
-            const makeReply = (text: string, deliveryId: string, originalMessageId?: string) =>
+            const makeReply = (text: string, deliveryId: string, originalMessageId?: string, processNotice?: { receivedAtMs?: number }) =>
               createImRequestedReply(event.scope, { ownerId: connection.ownerId, deliveryId, text },
-                originalMessageId ?? (connection.platform === 'qq' ? event.eventId : event.platformMessageId))
+                originalMessageId ?? (connection.platform === 'qq' ? event.eventId : event.platformMessageId), processNotice)
             async function sendReply(reply: NonNullable<ReturnType<typeof makeReply>>, trackAcceptedFact = false, active = false): Promise<{ outcome: Outcome; replyFact?: AcceptedReplyFact }> {
               if (!await options.authorize() || options.group && !await options.group.authorizeMessage(event!)) return { outcome: 'rejected' }
               try {
@@ -365,11 +365,11 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
             }
             async function sendNotice(key: string, text: string, kind: QqNoticeKind = 'reply') {
               const noticeKey = createHash('sha256').update(JSON.stringify([clientId, key])).digest('hex')
-              const qq = connection.platform === 'qq' ? resolveQqNoticeTarget(kind, event!.eventId) : undefined
+              const qq = connection.platform === 'qq' ? resolveQqNoticeTarget(kind, event!.eventId, event!.eventReceivedMs) : undefined
               if (qq?.mode === 'rejected') return 'rejected'
               const reply = qq?.mode === 'active' || connection.platform === 'telegram' && kind !== 'reply'
                 ? createImRequestedReply(event!.scope, { ownerId: connection.ownerId, deliveryId: noticeKey, text })
-                : makeReply(text, noticeKey, qq?.messageId)
+                : makeReply(text, noticeKey, qq?.messageId, qq?.mode === 'passive' && 'processNotice' in qq ? qq.processNotice : undefined)
               if (!reply || !await options.authorize()) return
               if (!await update('begin', noticeKey)) return
               const { outcome } = await sendReply(reply, false, qq?.mode === 'active')
@@ -410,7 +410,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 if (entry.type === 'round_start') current.sentRound = undefined
                 if (entry.type === 'im_round_end' && typeof entry.sequence === 'number' && typeof entry.text === 'string' && entry.text.trim()
                   && !current.stream && preferences?.showIntermediateReplies) {
-                  const outcome = await sendNotice(`round:${entry.sequence}`, entry.text)
+                  const outcome = await sendNotice(`round:${entry.sequence}`, entry.text, 'intermediate')
                   current.sentRound = { text: entry.text, outcome: outcome ?? 'unknown' }
                 }
                 if (entry.type === 'im_final_text' && typeof entry.text === 'string') current.finalText = entry.text
@@ -461,7 +461,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               current.prompt = undefined
             }
             if (status === 'waiting' && options.group && item.hasPending) {
-              await sendNotice('waiting-queued', '已收到新消息，上一轮正在等待回答或确认。完成上一轮后会继续处理队列。')
+              await sendNotice('waiting-queued', '已收到新消息，上一轮正在等待回答或确认。完成上一轮后会继续处理队列。', 'intermediate')
             }
             if (['completed', 'failed', 'startup_failed', 'cancelled', 'unknown'].includes(status)) {
               const messages = [...current.messages.values()].filter(message => message.trim())

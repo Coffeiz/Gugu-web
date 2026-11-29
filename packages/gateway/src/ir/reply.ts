@@ -4,6 +4,7 @@ export function createImRequestedReply(
   scope: ImConversationScope,
   input: { ownerId: string; deliveryId: string; text: string },
   originalMessageId?: string,
+  processNotice?: { receivedAtMs?: number },
 ) {
   if (!scope.ownerId || scope.ownerId !== input.ownerId || !scope.botId || !scope.platformUserId
     || !input.deliveryId || typeof input.text !== 'string' || !input.text) return null
@@ -17,5 +18,6 @@ export function createImRequestedReply(
     text: input.text,
     recipient,
     originalMessageId,
+    ...(processNotice ? { processNotice: Object.freeze({ ...processNotice }) } : {}),
   })
 }
