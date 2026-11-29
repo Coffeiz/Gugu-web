@@ -223,14 +223,20 @@ export function createSqliteAgentRunLeasePort(
         AND token=${lease.token} AND fence=${lease.fence} ${active} RETURNING fence`.execute(db)
   }
 
-  function renew(identity: RunIdentity, lease: Lease) {
+  function renew(identity: RunIdentity, lease: Lease, expiresAt: number) {
     const timer = setTimeout(() => {
-      void update(identity, lease, now() + ttlMs, true).then(result => {
+      const nextExpiry = now() + ttlMs
+      void update(identity, lease, nextExpiry, true).then(result => {
         if (timers.get(lease.token) !== timer) return
-        if (result.rows.length) renew(identity, lease)
+        if (result.rows.length) renew(identity, lease, nextExpiry)
         else timers.delete(lease.token)
-      }).catch(() => {
-        if (timers.get(lease.token) === timer) timers.delete(lease.token)
+      }).catch((error: unknown) => {
+        if (timers.get(lease.token) !== timer) return
+        const code = error instanceof Error && 'code' in error ? error.code : null
+        // SQLite 短暂争用可在旧租约到期前重试，续期语句仍校验原 token 和 fence。
+        if ((code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED') && now() + renewIntervalMs < expiresAt)
+          renew(identity, lease, expiresAt)
+        else timers.delete(lease.token)
       })
     }, renewIntervalMs)
     timer.unref()
@@ -271,7 +277,7 @@ export function createSqliteAgentRunLeasePort(
       if (!row) return null
       if (!Number.isSafeInteger(row.fence)) throw new RangeError('Agent run fencing 序号超出安全范围')
       const lease = { token, fence: row.fence }
-      renew(identity, lease)
+      renew(identity, lease, at + ttlMs)
       return lease
     },
     assert: (identity, lease) => assertLease(db, identity, lease, now()),

@@ -4,7 +4,7 @@ import { mkdtemp, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/agent/sessions/desktop.js'
 import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
@@ -30,6 +30,42 @@ import { prepareSqliteHistorySummary, writeSqliteAgentHistory } from '../../../s
 import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
 import { ProviderStreamSanitizer, stripThinking } from '../../../src/agent/providers/index.js'
 import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '../../../src/agent/models.js'
+
+it('SQLite 续期遇到一次写争用后仍能维持原运行的租约', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-lease-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+      const identity = { ownerId, sessionId: String(session.id), runId: 'lease-renewal' }
+      let busy = false
+      const db = runtime.db.withPlugin({
+        transformQuery({ node }) {
+          if (busy && node.kind === 'RawNode') {
+            busy = false
+            throw Object.assign(new Error('合成 SQLite 写争用'), { code: 'SQLITE_BUSY' })
+          }
+          return node
+        },
+        async transformResult({ result }) { return result },
+      })
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      const leases = createSqliteAgentRunLeasePort(db, { ttlMs: 300, renewIntervalMs: 100 })
+      const lease = (await leases.acquire(identity))!
+      try {
+        busy = true
+        await vi.advanceTimersByTimeAsync(325)
+        expect(busy).toBe(false)
+        await leases.assert(identity, lease)
+      } finally {
+        await leases.release(identity, lease)
+        vi.useRealTimers()
+      }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
 
 it('SQLite Agent Run 加密重读，阻止跨用户、过期租约与重复确认，失败时回滚事件和历史', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-run-'))

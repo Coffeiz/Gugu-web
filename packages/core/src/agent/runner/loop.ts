@@ -86,8 +86,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       try {
         await ports.leases.assert(identity, lease)
       }
-      catch {
-        throw new AgentRunError('lease_lost', '运行租约已失效')
+      catch (error) {
+        try { ports.diagnose('run_failed', { identity, phase: state.phase, error }) }
+        catch { /* 诊断失败不能改变租约判定。 */ }
+        if (error instanceof AgentRunError && error.code === 'lease_lost') throw error
+        throw new AgentRunError('persistence_unknown', '无法确认运行租约，请重新查询状态', { cause: error })
       }
       let displayTimeline = patch.displayTimeline ?? state.displayTimeline
       const now = ports.clock.now()
