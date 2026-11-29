@@ -168,6 +168,8 @@ type MicrophonePermission = {
 }
 
 const microphoneWindows = new WeakMap<Electron.WebContents, MicrophonePermission>()
+// 应用自身创建的窗口；HTML 全屏只对这些窗口放行，其余一律拒绝。
+const securedWindows = new WeakSet<Electron.WebContents>()
 
 function microphoneFor(contents: Electron.WebContents | null, isMainFrame: boolean | undefined) {
   if (!contents || !isMainFrame || contents.isDestroyed()) return
@@ -209,8 +211,14 @@ export function secureWindow(window: BrowserWindow, openExternal?: (url: string)
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault())
   const session = window.webContents.session
+  securedWindows.add(window.webContents)
   if (microphone) microphoneWindows.set(window.webContents, microphone)
   session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    // 视频控件里的全屏按钮走 HTML 全屏，未放行会让点击完全没有反应。
+    if (permission === 'fullscreen') {
+      callback(!!contents && securedWindows.has(contents))
+      return
+    }
     const access = permission === 'media' && microphoneFor(contents, details?.isMainFrame)
     const media = (details as MediaAccessPermissionRequest | undefined)?.mediaTypes
     if (!access || details.requestingUrl !== access.uiUrl || media?.length !== 1 || media[0] !== 'audio') {
@@ -223,6 +231,7 @@ export function secureWindow(window: BrowserWindow, openExternal?: (url: string)
     )
   })
   session.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
+    if (permission === 'fullscreen') return !!contents && securedWindows.has(contents)
     const access = permission === 'media' && microphoneFor(contents, details?.isMainFrame)
     return !!access && details.mediaType === 'audio'
       && mediaOrigin(requestingOrigin) === mediaOrigin(access.uiUrl) && access.isGranted()

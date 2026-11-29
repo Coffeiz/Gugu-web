@@ -1,5 +1,7 @@
 import {
   RiAddLine,
+  RiPictureInPictureLine,
+  RiPictureInPictureExitLine,
   RiAtLine,
   RiAlarmLine,
   RiAppsLine,
@@ -203,6 +205,8 @@ export const iconRegistry = {
   'media.play-fill': RiPlayFill,
   'media.skip-left': RiSkipLeftFill,
   'media.skip-right': RiSkipRightFill,
+  'media.picture-in-picture': RiPictureInPictureLine,
+  'media.picture-in-picture-exit': RiPictureInPictureExitLine,
   'media.speaker-high': RiVolumeUpLine,
   'media.speaker-low': RiVolumeDownLine,
   'media.speaker-off': RiVolumeMuteLine,
