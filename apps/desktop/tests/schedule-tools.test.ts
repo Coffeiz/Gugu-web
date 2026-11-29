@@ -32,6 +32,13 @@ it('桌面会话可以恢复指令任务，改渠道时保留模式和原指令'
       roundId: 'schedule-round', signal: new AbortController().signal, resolution: null,
       async execute() { throw new Error('定时任务工具不调用 Shell') },
     }
+    const created = await registry.tools.dispatch({
+      id: 'create-inherited-shell', name: 'create_scheduled_task',
+      input: { schedule_name: '合成宿主机任务', instruction: '检查报告', schedule_kind: 'cron',
+        cron: '0 9 * * *', channels: ['web'], enabled: false, filesystem_authorized: true },
+    }, scope)
+    expect(created).toMatchObject({ successful: true, value: { execution_mode: 'instruction' } })
+
     const update = (id: string, input: object) => registry.tools.dispatch({
       id, name: 'update_scheduled_task', input: { task_id: task.id, ...input },
     }, scope)

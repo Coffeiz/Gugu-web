@@ -49,7 +49,7 @@ const props = defineProps({
   popupClass: { type: String, default: '' },
   autoFlip: { type: Boolean, default: false },
   preferredPlacement: { type: String as PropType<'top' | 'bottom'>, default: undefined },
-  horizontalAlign: { type: String as PropType<'start' | 'center'>, default: 'start' },
+  horizontalAlign: { type: String as PropType<'start' | 'center'>, default: 'center' },
   ariaLabel: { type: String, default: '' },
   ariaLabelledby: { type: String, default: '' },
 })

@@ -72,6 +72,10 @@ test('Host read_knowledge dispatch reads the owner FS and searches the persisten
     assert.equal(search.kind === 'completed' && (search.value as { entries: Array<{ content: string }> }).entries[0]?.content,
       '发布回滚\n发布；关键词：发布、回滚；回滚边界\n保留上一版本')
 
+    const all = await tools.tools.dispatch({ id: 'search-all', name: 'read_knowledge',
+      input: { keyword: '发布 回滚', scope: 'all' } }, scope)
+    assert.deepEqual(all.kind === 'completed' && all.successful && all.value, search.kind === 'completed' && search.value)
+
     // Python read_knowledge 固定使用 BM25；不能因为 Host 可选 embedding 已配置
     // 就暗中改成 hybrid 或发起额外 Provider 请求。
     assert.equal(vectorReads, 0)

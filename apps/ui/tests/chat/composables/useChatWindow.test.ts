@@ -3,7 +3,7 @@ import { computed, createApp, defineComponent, nextTick, ref } from 'vue'
 import { useChatWindow } from '@/components/common/gugu-chat/composables/useChatWindow'
 import { LAST_WINDOW_MODE_KEY } from '@/components/common/gugu-chat/chatConstants'
 
-vi.mock('@/stores/audio', () => ({ useAudioStore: () => ({ file: null }) }))
+vi.mock('@/stores/audio', () => ({ audioTrackKey: () => null, useAudioStore: () => ({ file: null }) }))
 vi.mock('@/stores/ui', () => ({ useUiStore: () => ({}) }))
 vi.mock('@/composables/core/windowz', () => ({ nextZ: () => 1, raisePopoversAbove: vi.fn() }))
 vi.mock('@/services/sfx', () => ({ playGuguSfx: vi.fn() }))
@@ -49,6 +49,8 @@ describe('聊天窗口尺寸切换的底部锚点', () => {
     contentHeight = 0
     el = document.createElement('div')
     shell = document.createElement('div')
+    shell.getBoundingClientRect = () => new DOMRect(0, 0, 400, height)
+    shell.animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation)
     spacer = document.createElement('div')
     spacer.className = 'msg-virtual-spacer'
     el.append(spacer)
@@ -98,6 +100,13 @@ describe('聊天窗口尺寸切换的底部锚点', () => {
     rowStart = 540
     rowHeight = 100
     frame()
+    expect(shell.animate).toHaveBeenCalledWith(
+      [
+        { transformOrigin: 'top left', transform: `translate(0px, 0px) scale(1, ${200 / 350})` },
+        { transformOrigin: 'top left', transform: 'none' },
+      ],
+      expect.objectContaining({ duration: 220 }),
+    )
     expect(el.scrollTop + height).toBe(rowStart + rowHeight / 2)
     height = 120
     rowStart = 360

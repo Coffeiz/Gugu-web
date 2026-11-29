@@ -234,7 +234,7 @@ export function createKnowledgeWriteTools(port: KnowledgeWritePort, now: () => n
 const schema = z.object({
   knowledge_id: z.string().optional(),
   keyword: z.string().optional(),
-  scope: z.string().optional(),
+  scope: z.string().trim().toLowerCase().pipe(z.enum(['', 'owner', 'all'])).optional(),
   limit: z.number().int().optional(),
 }).passthrough()
 
@@ -245,7 +245,7 @@ export function createKnowledgeReadTool(port: KnowledgeReadPort): ToolDefinition
       name: 'read_knowledge',
       description: '按 knowledge_id 精确读取知识，或用 keyword 通过 BM25 搜索知识条目。',
       parameters: { type: 'object', properties: {
-        knowledge_id: { type: 'string' }, keyword: { type: 'string' }, scope: { type: 'string' },
+        knowledge_id: { type: 'string' }, keyword: { type: 'string' }, scope: { type: 'string', enum: ['owner', 'all'], description: 'all 搜索当前身份有权访问的全部知识。个人知识工具中与 owner 等效。' },
         limit: { type: 'integer', minimum: 1, maximum: 25 },
       } },
     } } }, effect: 'read', validate: input => schema.safeParse(input),
@@ -263,7 +263,8 @@ export function createKnowledgeReadTool(port: KnowledgeReadPort): ToolDefinition
       if (!keyword) return { kind: 'completed', successful: false, mutated: false, executed: true, value: { error: '请提供 keyword 进行 BM25 检索，或提供 knowledge_id 精确读取完整条目' } }
       const limit = args.limit || 5
       if (limit < 1 || limit > 25) return { kind: 'completed', successful: false, mutated: false, executed: true, value: { error: 'limit 必须是 1 到 25 的整数' } }
-      const recall = await port.search(scope.identity, keyword, args.scope?.trim().toLowerCase() ?? '', limit, scope.signal)
+      const requestedScope = args.scope === 'all' ? 'owner' : (args.scope ?? '')
+      const recall = await port.search(scope.identity, keyword, requestedScope, limit, scope.signal)
       scope.signal.throwIfAborted()
       const grouped = new Map<string, KnowledgeSearchHit>()
       for (const hit of recall.results) {

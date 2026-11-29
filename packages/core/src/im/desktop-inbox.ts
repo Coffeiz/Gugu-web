@@ -605,7 +605,7 @@ export async function desktopImAttachmentDelivery(
   const owner = identity.ownerId.toLowerCase().replaceAll('-', '')
   const session = Number(identity.sessionId)
   const attachId = /^[0-9a-f]{32}$/u.test(source) ? source : null
-  const filePath = source.length <= 2048 && /^\/(personal|project|workspace)\/[^\x00-\x1f\x7f\\]+$/u.test(source) ? source : null
+  const filePath = source.length <= 2048 && /^(?:\/|[a-z]:[\\/])[^\x00-\x1f\x7f]+$/iu.test(source) ? source : null
   const url = source.length <= 4096 && /^https?:\/\//iu.test(source) ? source : null
   if (!Number.isSafeInteger(session) || session <= 0 || (!attachId && !filePath && !url)) return null
   const noticeKey = createHash('sha256').update(JSON.stringify(['im-attachment', identity.runId, source])).digest('hex')

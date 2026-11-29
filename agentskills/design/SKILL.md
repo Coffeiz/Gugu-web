@@ -44,6 +44,7 @@ description: 产品设计规范摘要。Glassmorphism 视觉风格、色板系�
   技能卡共用这一份——发现两张卡片 hover 表现不一致时，先查是不是有人又写了本地 `.link`。
 - 输入框：`--control-bg` 背景，focus 时 `--input-border-focus` 高亮描边
 - 单选下拉：统一使用 `apps/ui/src/shared/components/common/controls/SelectPopup.vue`；Admin 普通选项通过 `AdminSelect` 使用，Provider 分组等特殊场景在其基础上扩展，不使用页面专用原生 `<select>` 或重复绘制列表弹窗；保存中或不可用时使用公共组件的 `disabled` 状态。
+- 按钮触发的列表弹层统一以触发按钮的水平中心定位，向上或向下展开都遵循同一规则。空间不足时才向视口内平移，保留公共弹层的安全边距。使用 `PopupMenu` 的默认锚点定位。右键菜单沿用点击坐标，子菜单沿用父菜单项的级联定位。
 - 卡片：`--surface-card-solid` 或静态半透明 tint，圆角 12-16px；常驻内容卡默认不做背景模糊
 - 侧边栏：200px 固定宽度，主站和 Admin 共用 `--sidebar-width`，使用半透明背景、边框与主题 blur
 

@@ -32,6 +32,7 @@ export function createDesktopAttachmentTools(options: {
     attachmentScope, resolveOwnedAttachment, hostRequest, digest } = options
   const sendPort: ImSendFilePort = {
     allowFilePath,
+    allowHostAbsolutePath: true,
     allowRemoteImage: true,
     async send({ identity, attachId, filePath, url, signal }) {
       const source = attachId ?? filePath ?? url

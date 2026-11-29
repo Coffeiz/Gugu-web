@@ -10,6 +10,7 @@
  * messagesEl（消息容器 ref，由 useChatConversation 通过 messageListRef.el 提供）。
  */
 import { ref, computed, watch, onMounted, onUnmounted, type ComputedRef, type Ref } from 'vue'
+import { animateChatBounds } from './animateChatBounds'
 import { audioTrackKey, useAudioStore } from '@/stores/audio'
 import { useUiStore } from '@/stores/ui'
 import { nextZ, raisePopoversAbove } from '@/composables/core/windowz'
@@ -45,15 +46,12 @@ export function useChatWindow(options: UseChatWindowOptions) {
   })
 
   // ── 大/小窗位形过渡生命周期 ────────────────────────────
-  // viewport resize 与模式切换是两种不同事务：前者必须当帧跟随窗口，后者才允许 0.42s 缓动。
-  // 如果用户恰好在模式动画期间拖浏览器边缘，真实 window.resize 会直接结束模式动画，
-  // 让 is-layout-resizing class 在同一 Vue patch 中撤掉，避免新的 viewport 几何继续吃旧 transition。
-  let _resizeTimer: ReturnType<typeof setTimeout> | null = null
+  let resizeAnimation: Animation | null = null
+  let previousBounds: DOMRect | null = null
   let _resizeScrollFrame: number | null = null
   let _resizeObserver: ResizeObserver | null = null
   let _resizeAnchor: { index: string; fraction: number } | null = null
   let _resizeAtBottom = false
-  let _onResizeTransitionEnd: ((e: TransitionEvent) => void) | null = null
   function restoreResizeAnchor() {
     const el = options.messagesEl.value
     if (!el) return
@@ -65,17 +63,28 @@ export function useChatWindow(options: UseChatWindowOptions) {
     const row = el.querySelector<HTMLElement>(`.msg-virtual-row[data-index="${_resizeAnchor.index}"]`)
     if (!row) return
     const rect = row.getBoundingClientRect()
-    el.scrollTop += rect.top + rect.height * _resizeAnchor.fraction - el.getBoundingClientRect().bottom
+    const viewport = el.getBoundingClientRect()
+    const scaleY = resizeAnimation && el.offsetHeight ? viewport.height / el.offsetHeight : 1
+    el.scrollTop += (rect.top + rect.height * _resizeAnchor.fraction - viewport.bottom) / (scaleY || 1)
   }
   function observeResizeAnchor() {
     _resizeScrollFrame = null
     const el = options.messagesEl.value
     if (!resizing.value || !el) return
+    const shell = options.windowRef.value
+    const from = previousBounds
+    previousBounds = null
+    const to = shell?.getBoundingClientRect()
+    if (shell && from && to && !shell.classList.contains('chat-window--standalone')) {
+      resizeAnimation = animateChatBounds(shell, from, to)
+    }
     _resizeObserver = new ResizeObserver(restoreResizeAnchor)
     _resizeObserver.observe(el)
     const spacer = el.querySelector('.msg-virtual-spacer')
     if (spacer) _resizeObserver.observe(spacer)
     restoreResizeAnchor()
+    if (resizeAnimation) resizeAnimation.onfinish = () => finishResizing()
+    else finishResizing()
   }
   function finishResizing(fitTextarea = true) {
     _resizeObserver?.disconnect()
@@ -86,10 +95,9 @@ export function useChatWindow(options: UseChatWindowOptions) {
     _resizeAnchor = null
     _resizeAtBottom = false
     resizing.value = false
-    if (_resizeTimer) { clearTimeout(_resizeTimer); _resizeTimer = null }
-    const w = options.windowRef.value
-    if (w && _onResizeTransitionEnd) w.removeEventListener('transitionend', _onResizeTransitionEnd)
-    _onResizeTransitionEnd = null
+    previousBounds = null
+    resizeAnimation?.cancel()
+    resizeAnimation = null
     if (fitTextarea) options.composerRef.value?.fitTextarea?.()
   }
 
@@ -138,17 +146,13 @@ export function useChatWindow(options: UseChatWindowOptions) {
     })
   }, { flush: 'post' })
 
-  // ── 标记 resizing：监听 chat-window 自己的 transitionend，结束后清掉。
-  // 用真实 transitionend 结束 resizing，而不是硬编码 420ms——CSS 过渡在性能不足时
-  // 会被拖慢，定时器却按固定墙钟时间准点触发，导致 backdrop-filter/跟随在过渡还没
-  // 走完时就被重新打开，看起来「闪一下」。定时器保留作兜底（万一属性没变、不会触发
-  // transitionend），加了缓冲、不再和过渡时长完全对齐。
+  // 先记录旧位置，下个绘制帧读取目标布局，通过变换还原旧窗口边界，再过渡到目标布局。
   function markResizing() {
+    previousBounds = options.windowRef.value?.getBoundingClientRect() ?? null
+    resizeAnimation?.cancel()
+    resizeAnimation = null
     _resizeObserver?.disconnect()
     _resizeObserver = null
-    if (_resizeTimer) clearTimeout(_resizeTimer)
-    const w = options.windowRef.value
-    if (w && _onResizeTransitionEnd) w.removeEventListener('transitionend', _onResizeTransitionEnd)
     const el = options.messagesEl.value
     _resizeAtBottom = !!el && el.scrollHeight - el.scrollTop - el.clientHeight <= 2
     _resizeAnchor = null
@@ -166,13 +170,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     // 不能逐帧轮询：rAF 可能先于虚拟行测量，导致上一帧的高度被拿来滚动。
     if (_resizeScrollFrame !== null) cancelAnimationFrame(_resizeScrollFrame)
     _resizeScrollFrame = requestAnimationFrame(observeResizeAnchor)
-    _onResizeTransitionEnd = (e: TransitionEvent) => {
-      if (e.target !== w) return
-      if (!['top', 'left', 'right', 'bottom'].includes(e.propertyName)) return
-      finishResizing()
-    }
-    w?.addEventListener('transitionend', _onResizeTransitionEnd)
-    _resizeTimer = setTimeout(() => finishResizing(), 600)
+
   }
 
   // ── 窗口层级 ────────────────────────────────────────────
@@ -187,9 +185,6 @@ export function useChatWindow(options: UseChatWindowOptions) {
   const fabZ = computed(() => (open.value || chatClosing.value) ? chatZ.value - 1 : 99999)
 
   // ── 位置样式 ────────────────────────────────────────────
-  // 几何值只负责给出当前真实位置；是否做 0.42s 缓动由 GuguChatWindow 的
-  // is-layout-resizing class 单独决定。这样 viewport resize 永远直接跟随，而动画参数
-  // 仍只有组件 CSS 一个 owner，不在 JS 再复制 transition。
   const windowStyle = computed(() => {
     if (expanded.value) {
       const left = Math.max(SIDEBAR_W + 12, vw.value * 0.4 - 12)

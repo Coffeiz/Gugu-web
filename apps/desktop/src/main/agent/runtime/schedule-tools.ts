@@ -75,6 +75,7 @@ export function createDesktopScheduleTools(options: {
   }
   const scheduleWrites = core.receipts ? createScheduledTaskWriteTools(core, {
     supportedChannels: ['web', ...desktopScheduleImPlatforms],
+    inheritsSystemShell: true,
     capabilities: { workspaceSupported: false, filesystemAuthorizationEnabled: false },
     async authorize(tx, identity, input, signal) {
       if (input.workspace_id !== undefined || input.email_attachment_file_paths !== undefined || input.authorized_tools !== undefined

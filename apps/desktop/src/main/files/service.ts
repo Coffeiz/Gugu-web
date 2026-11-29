@@ -839,6 +839,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const exactPaths = terms.length > 0 && terms.every(isAbsolute) ? [...new Set(terms)] : null
     const budget = { remaining: maxEntries }
     let truncated = false
+    let partial = false
+    function skipUnavailableRoot(error: unknown) {
+      signal?.throwIfAborted()
+      if (!['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'forbidden', 'conflict', 'not_found'].includes(
+        (error as NodeJS.ErrnoException | null)?.code ?? '',
+      )) throw error
+      partial = true
+      return null
+    }
     type Item = { id: string; title: string; subtitle: string; path_file: {
       directoryId: DesktopFileDirectory; directoryName: string; relativePath: string; location: { kind: 'host_absolute'; value: string }
     } }
@@ -880,7 +889,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           path_file: { directoryId, directoryName: name, relativePath: '', location: { kind: 'host_absolute', value: absolute } },
         }, hits, rank: title === terms[0] ? 0 : 1 })
       } catch (error) {
-        if (!['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'forbidden', 'conflict', 'not_found'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+        skipUnavailableRoot(error)
       }
     }
 
@@ -931,7 +940,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           }, hits, rank })
         }
       } catch (error) {
-        if (!['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'forbidden', 'conflict', 'not_found'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+        skipUnavailableRoot(error)
       }
     }
     const boundProjects = new Set<number>()
@@ -948,9 +957,10 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         }
       }
       if (budget.remaining <= 0) continue
-      const files = await scope(id)
+      const files = await scope(id).catch(skipUnavailableRoot)
       if (files) {
-        const root = await files.locate([])
+        const root = await files.locate([]).catch(skipUnavailableRoot)
+        if (root === null) continue
         if (scannedRoots.has(root)) continue
         scannedRoots.add(root)
         await collect(files, name, async relativePath => ({ directoryId: id, relativePath }))
@@ -959,8 +969,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     if (readProject && budget.remaining > 0) {
       const { project } = await workspaces.managedRoots()
       const projectFiles = workspaceFiles('personal', async () => project)
-      const projectRoot = await projectFiles.locate([])
-      if (!scannedRoots.has(projectRoot)) await collect(projectFiles, '项目文件', projectSearchTarget(readProject), async path => {
+      const projectRoot = await projectFiles.locate([]).catch(skipUnavailableRoot)
+      if (projectRoot !== null && !scannedRoots.has(projectRoot)) await collect(projectFiles, '项目文件', projectSearchTarget(readProject), async path => {
         const match = /^(?:\d{4}\/\d{2}\/)?([^/]+) #([1-9]\d*)$/u.exec(path)
         if (!match) return
         const id = Number(match[2])
@@ -974,15 +984,14 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     }
     const folderItems = await Promise.all(groups.folder.results.map(async ({ item }) => {
       const { directoryId, relativePath } = item.path_file
-      const files = await scope(directoryId)
+      const files = await scope(directoryId).catch(skipUnavailableRoot)
       const reference = await files?.reference(relativePath, undefined, 'folder').catch(error => {
-        if (['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'not_found', 'forbidden'].includes(error.code)) return null
-        throw error
+        return skipUnavailableRoot(error)
       })
       return { ...item, ...(reference ? { link: 'gugu://open-object/folder/' + reference.id } : {}) }
     }))
     return {
-      partial: budget.remaining === 0,
+      partial: partial || budget.remaining === 0,
       truncated,
       groups: Object.values(groups).filter(group => group.results.length)
         .map(({ type, label, results }) => ({ type, label, items: type === 'folder' ? folderItems : results.map(({ item }) => item) })),
@@ -1050,10 +1059,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     throw new DesktopError('forbidden', '文件夹不在已授权的文件目录内')
   }
 
-  async function resolveHostPresentation(path: string, identity: string) {
-    if (!isAbsolute(path) || await realpath(path) !== path) throw new DesktopError('not_found', '本机文件已移动或替换')
-    const info = await lstat(path, { bigint: true })
-    if (!info.isFile() || identityOf(info) !== identity) throw new DesktopError('not_found', '本机文件已移动或替换')
+  async function resolveAuthorizedAbsoluteFile(path: string, identity?: string) {
+    if (!isAbsolute(path) || path.split(/[\\/]/u).some(part => part === '.' || part === '..')) return undefined
     const beneath = (root: string) => {
       const local = relative(root, path)
       return local && !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep) ? local.split(sep).join('/') : null
@@ -1069,7 +1076,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const projectPath = beneath((await workspaces.managedRoots()).project)
     if (!projectPath) return undefined
     const file = await resolveAgentFile('/project/' + projectPath)
-    return file?.previewFile.workspaceFile.identity === identity ? file.previewFile : undefined
+    return file && (identity === undefined || file.previewFile.workspaceFile.identity === identity)
+      ? file.previewFile : undefined
+  }
+
+  async function resolveHostPresentation(path: string, identity: string) {
+    if (!isAbsolute(path) || await realpath(path) !== path) throw new DesktopError('not_found', '本机文件已移动或替换')
+    const info = await lstat(path, { bigint: true })
+    if (!info.isFile() || identityOf(info) !== identity) throw new DesktopError('not_found', '本机文件已移动或替换')
+    return resolveAuthorizedAbsoluteFile(path, identity)
   }
 
   async function resolvePresentation(path: string, referenceId?: string) {
@@ -1794,11 +1809,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     },
     async agentReadSendFile(path: string, signal: AbortSignal, maxBytes = maxUpload) {
       signal.throwIfAborted()
-      const resolved = await resolveAgentFile(path)
+      const resolve = async () => /^\/(personal|project|workspace)\//u.test(path)
+        ? (await resolveAgentFile(path))?.previewFile
+        : resolveAuthorizedAbsoluteFile(path)
+      const resolved = await resolve()
       if (!resolved) return null
-      const source = resolved.previewFile.workspaceFile
+      const source = resolved.workspaceFile
       const files = await scope(source.directoryId)
       if (!files) return null
+      const root = await files.locate([])
       const { handle, size, type, name } = await files.read(source.relativePath, source.identity)
       try {
         if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes) return null
@@ -1820,10 +1839,13 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           async authorize() {
             if (signal.aborted) return false
             try {
-              const current = await resolveAgentFile(path)
-              return !signal.aborted && current?.root === resolved.root
-                && current.previewFile.workspaceFile.identity === source.identity
-                && current.previewFile.sizeBytes === size
+              const current = await resolve()
+              return !signal.aborted && current?.workspaceFile.directoryId === source.directoryId
+                && current.workspaceFile.relativePath === source.relativePath
+                && current.workspaceFile.identity === source.identity
+                && current.sizeBytes === size
+                && await (await scope(source.directoryId))?.locate([]) === root
+                && !signal.aborted
             } catch (error) {
               if (['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'not_found', 'forbidden'].includes((error as NodeJS.ErrnoException).code ?? '')) return false
               throw error

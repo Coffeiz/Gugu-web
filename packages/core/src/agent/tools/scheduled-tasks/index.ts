@@ -243,6 +243,7 @@ type TaskWriteRequest = WriteCoordinates & ({ name: 'create_scheduled_task'; arg
 export interface ScheduledTaskWriteRuntime {
   capabilities: ScheduledTaskCapabilities
   reminderOnly?: boolean
+  inheritsSystemShell?: boolean
   supportedChannels?: readonly NonNullable<TaskInput['channels']>[number][]
   filesystemRevocation?: TaskFilesystemRevokeEffects
   emailAuthorization?: Partial<Record<TaskWriteName, ScheduledTaskConfirmation>>
@@ -293,7 +294,9 @@ export function createScheduledTaskWriteTools(core: SqlDataRuntime, runtime: Sch
   async function apply(request: TaskWriteRequest, scope: ToolScope, call: ToolCall): Promise<ToolResult> {
     const { signal } = scope
     signal.throwIfAborted()
-    const { args, identity } = request
+    const { identity } = request
+    const args = { ...request.args }
+    if (runtime.inheritsSystemShell && request.name === 'create_scheduled_task') delete args.filesystem_authorized
     if (runtime.reminderOnly && args.execution_mode === 'instruction')
       return fail({ error: '此端仅支持提醒模式' })
     if (args.filesystem_authorized === true)
@@ -442,7 +445,9 @@ export function createScheduledTaskWriteTools(core: SqlDataRuntime, runtime: Sch
     const schema = taskWriteSchemas[name].safeExtend({ channels: deliveryChannels })
     return {
       definition: { name, schema: { type: 'function', function: {
-        name, description: descriptions[name] + (runtime.emailAuthorization?.[name] ? '预授权 send_email 需要用户确认。' : ''), parameters: z.toJSONSchema(schema) as Record<string, Json>,
+        name, description: descriptions[name] + (runtime.inheritsSystemShell && name === 'create_scheduled_task'
+          ? '宿主机 Shell 跟随主 Agent 设置，使用 scope=system 和绝对 cwd，无需填写 filesystem_authorized。' : '')
+          + (runtime.emailAuthorization?.[name] ? '预授权 send_email 需要用户确认。' : ''), parameters: z.toJSONSchema(schema) as Record<string, Json>,
       } } },
       effect: 'write', strictArrayFields: ['channels', 'authorized_tools', 'email_attachment_file_paths', 'task_ids'],
       validate: input => schema.safeParse(input),

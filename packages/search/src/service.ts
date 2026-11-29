@@ -9,6 +9,7 @@ export const GLOBAL_SEARCH_ORDER: readonly GlobalSearchType[] = [
 export interface GlobalSearchSource {
   readonly type: GlobalSearchType
   readonly label: string
+  searchCoverage?(query: GlobalSearchQuery): Promise<{ partial: boolean; truncated: boolean }>
   search(ownerId: string, query: GlobalSearchQuery, signal?: AbortSignal): Promise<readonly Record<string, unknown>[]>
 }
 export interface GlobalSearchOperations {
@@ -41,7 +42,7 @@ export function createGlobalSearchOperations(sources: readonly GlobalSearchSourc
     if (!GLOBAL_SEARCH_TYPES.includes(source.type) || registered.has(source.type) || typeof source.search !== 'function'
       || typeof source.label !== 'string' || !source.label)
       throw new SearchError('invalid_request', '搜索来源无效或重复')
-    registered.set(source.type, Object.freeze({ type: source.type, label: source.label, search: source.search.bind(source) }))
+    registered.set(source.type, Object.freeze({ type: source.type, label: source.label, search: source.search.bind(source), searchCoverage: source.searchCoverage?.bind(source) }))
   }
   if (registered.size === 0) throw new SearchError('conflict', '当前平台未装配搜索后端')
   const ordered = GLOBAL_SEARCH_ORDER.flatMap(type => registered.has(type) ? [registered.get(type)!] : [])
@@ -60,14 +61,20 @@ export function createGlobalSearchOperations(sources: readonly GlobalSearchSourc
         return { query: stripSearchWhitespace(query.q), queries: [], mode: query.mode, total: 0, groups: [] }
       if (wanted === null && missingTypes.length) throw new GlobalSearchUnavailableError(missingTypes)
       const groups: Array<{ type: GlobalSearchType; label: string; items: readonly Record<string, unknown>[] }> = []
+      let partial = false
+      let truncated = false
       for (const source of ordered) {
         if (wanted && !wanted.has(source.type)) continue
         signal?.throwIfAborted()
         const items = await source.search(ownerId, query, signal).finally(() => signal?.throwIfAborted())
+        const coverage = await source.searchCoverage?.(query)
+        partial ||= coverage?.partial === true
+        truncated ||= coverage?.truncated === true
         if (items.length) groups.push({ type: source.type, label: source.label, items })
       }
       return { query: stripSearchWhitespace(query.q) || query.queries.join(' '), queries: query.queries, mode: query.mode,
-        total: groups.reduce((sum, group) => sum + group.items.length, 0), groups }
+        total: groups.reduce((sum, group) => sum + group.items.length, 0), groups,
+        ...(partial ? { partial } : {}), ...(truncated ? { truncated } : {}) }
     },
   }
 }

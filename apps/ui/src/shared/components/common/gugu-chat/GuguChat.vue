@@ -507,25 +507,45 @@ useRuntimeAction(async action => {
   await composerRef.value?.handleRuntimeReferenceDrop?.(objectIds)
 })
 
-// 已打开的小窗保留滚动锚点；从悬浮球打开时直接挂载大窗。
+let expandFollowupFrame: number | null = null
+function cancelExpandFollowup() {
+  if (expandFollowupFrame === null) return
+  cancelAnimationFrame(expandFollowupFrame)
+  expandFollowupFrame = null
+}
+onUnmounted(cancelExpandFollowup)
+
+// 已打开的小窗先完成视觉切换，下一次绘制后再启动刷新与输入框聚焦。
 async function enterExpanded() {
   const opening = !open.value
+  cancelExpandFollowup()
   if (!opening) markResizing()
   expanded.value = true
   open.value = true
   if (opening) props.trackChatEvent?.('chat_open')
-  else loadBots()
-  // 真实输入框此时仍在从小窗宽度过渡到大窗宽度，输入高度统一在过渡结束后校准，
-  // 避免用中间态宽度测量导致窗口先撑高再回落。
   await nextTick()
-  props.trackChatEvent?.('chat_expanded')
-  void fetchSessions()
-  if (opening) await scrollBottom(true)
-  composerRef.value?.focus?.()
+  if (!open.value || !expanded.value) return
+  if (opening) {
+    props.trackChatEvent?.('chat_expanded')
+    void fetchSessions()
+    await scrollBottom(true)
+    composerRef.value?.focus?.()
+    return
+  }
+  expandFollowupFrame = requestAnimationFrame(() => {
+    expandFollowupFrame = requestAnimationFrame(() => {
+      expandFollowupFrame = null
+      if (!open.value || !expanded.value) return
+      props.trackChatEvent?.('chat_expanded')
+      void loadBots()
+      void fetchSessions()
+      composerRef.value?.focus?.()
+    })
+  })
 }
 
-// 收起期间保留底部锚点，尺寸过渡结束后重新测量。
 function exitExpanded() {
+  cancelExpandFollowup()
   markResizing()
   expanded.value = false
 }

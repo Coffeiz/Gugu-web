@@ -3,10 +3,7 @@
        按钮、消息列表与输入框的唯一 DOM 所有权收在这里；GuguChatBindDialog 与
        GuguChatSidebar 通过插槽由父组件填充（它们的 ref 由父组件持有，供 useChatImConnect
        使用）。 -->
-  <!-- top/left/right/bottom 的 0.42s 过渡只属于用户主动的大窗↔小窗切换。
-       浏览器 viewport resize、流式小窗增高和其它普通几何更新不带 is-layout-resizing，
-       因而直接跟随 layout；避免滚动容器/原生 scrollbar 追着旧几何缓动。 -->
-  <div class="chat-window" :class="{ 'is-layout-resizing': resizing }" :style="windowStyle" ref="windowEl"
+  <div class="chat-window" :style="windowStyle" ref="windowEl"
     @mousedown.capture="onRaiseChat"
     @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop"
     @pointerover="onRefPointerOver" @pointerleave="refDropHover = false">
@@ -142,8 +139,7 @@ import Icon from '@/components/common/icons/Icon.vue'
  * 不拥有任何业务状态——messages / inputText / 附件 / 录音 / 流式 / 会话全部由父组件
  * 传入（props）或通过回调（onXxx）通知父组件。
  *
- * 内部持有三个 DOM/组件引用：windowEl（chat-window 本体，供 markResizing 监听
- * transitionend）、messageListRef（GuguChatMessageList 实例，暴露 el/scrollToIndex）、
+ * 内部持有三个 DOM/组件引用：windowEl（chat-window 本体，供窗口位形动画测量）、messageListRef（GuguChatMessageList 实例，暴露 el/scrollToIndex）、
  * composerRef（GuguChatComposer 实例，暴露 focus/fitTextarea/resetHeight）。通过
  * defineExpose 暴露给父组件，父组件再注入 useChatWindow / useChatConversation。
  */
@@ -347,15 +343,6 @@ defineExpose({
   background: var(--gugu-chat-main-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-}
-
-/* 只有用户主动大/小窗切换才做几何缓动；普通 viewport resize 直接同步 layout。 */
-.chat-window.is-layout-resizing:not(.chat-window--standalone) {
-  will-change: top, left, right, bottom;
-  transition: top 0.42s cubic-bezier(0.16, 1, 0.3, 1),
-              left 0.42s cubic-bezier(0.16, 1, 0.3, 1),
-              right 0.42s cubic-bezier(0.16, 1, 0.3, 1),
-              bottom 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Web 和桌面端共用从右下角展开和收起的过渡。 */

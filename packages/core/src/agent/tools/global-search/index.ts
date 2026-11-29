@@ -45,7 +45,7 @@ export function createGlobalSearchTool(search: GlobalSearchOperations, useAvaila
       // 分组类型属于搜索元数据。媒体块的 type 保留给持久化编解码器。
       const groups = value.groups.map(({ type, ...group }) => ({ ...group, source_type: type }))
       return { kind: 'completed', successful: true, mutated: false,
-        value: { ...value, groups, ...('total' in value && value.total === 0 ? { note: browseFiles && !query.queries.length ? '当前范围没有可访问的文件或文件夹' : noMatches } : {}) } }
+        value: { ...value, groups, ...('total' in value && value.total === 0 ? { note: 'partial' in value && value.partial === true ? '搜索范围不完整，已搜索的目录中没有匹配项' : browseFiles && !query.queries.length ? '当前范围没有可访问的文件或文件夹' : noMatches } : {}) } }
     },
   }
 }

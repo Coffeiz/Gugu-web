@@ -393,6 +393,12 @@ it('工具搜索支持 AND、本机绝对路径和工作区边界', async () => 
   expect(exact.groups[0]?.items).toHaveLength(1)
   expect(exact.groups[0]?.items[0]?.path_file.relativePath).toBe('样本目录/会议.txt')
   expect((await files.globalFileSearch([join(directory, '样本会议.txt')])).groups).toEqual([])
+  const signal = new AbortController().signal
+  const candidate = found.groups[0]!.items[0]!.path_file.location.value
+  const delivery = await files.agentReadSendFile(candidate, signal)
+  expect(delivery?.data.toString()).toBe('合成内容')
+  await expect(delivery?.authorize()).resolves.toBe(true)
+  await expect(files.agentReadSendFile(join(directory, '样本会议.txt'), signal)).resolves.toBeNull()
 })
 
 it('保存已授权聊天附件时原子写入、保留同名文件并恢复重复调用', async () => {

@@ -78,6 +78,7 @@ export interface ImSendFileInput { identity: RunIdentity; roundId: string; toolC
 export interface ImSendFilePort {
   /** 附件和文件路径由 Host 逐次核对授权。 */
   readonly allowFilePath?: boolean
+  readonly allowHostAbsolutePath?: boolean
   readonly allowRemoteImage?: boolean
   send(input: ImSendFileInput & {signal:AbortSignal}): Promise<'sent'|'failed'|'unknown'>
   recover(input: ImSendFileInput): Promise<'sent'|'failed'|'unknown'>
@@ -88,7 +89,9 @@ const output=(status:'sent'|'failed'|'unknown'):ToolResult=>status==='unknown'?{
 /** 由宿主声明可投递的来源，并在实际发送前再次校验。 */
 export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
   const attach = z.string().min(1).max(256).refine(value => !/[\x00-\x1f\x7f]/u.test(value))
-  const path = z.string().max(2048).regex(/^\/(personal|project|workspace)\/[^\x00-\x1f\x7f\\]+$/u)
+  const path = z.string().max(2048).regex(port.allowHostAbsolutePath
+    ? /^(?:\/|[a-z]:[\\/])[^\x00-\x1f\x7f]+$/iu
+    : /^\/(personal|project|workspace)\/[^\x00-\x1f\x7f\\]+$/u)
   const schema = z.strictObject({
     attach_id: attach.optional(),
     ...(port.allowRemoteImage ? { url: z.string().trim().min(1).max(4096).regex(/^https?:\/\//iu).optional() } : {}),
@@ -103,7 +106,7 @@ export function createImSendFileTool(port:ImSendFilePort):ToolDefinition {
   const properties = {
     ...(port.allowRemoteImage ? { url: { type: 'string', description: '仅填 HTTP(S) 公网图片直链。PDF、本地路径、file:// 和 gugu:// 均不支持。' } } : {}),
     ...(port.allowFilePath ? {
-      path: { type: 'string', description: '文件库逻辑路径，例如 /personal/示例.pdf' },
+      path: { type: 'string', description: port.allowHostAbsolutePath ? '文件库逻辑路径，或搜索返回的已授权本机绝对路径。' : '文件库逻辑路径，例如 /personal/示例.pdf' },
     } : {}),
     attach_id: { type: 'string', minLength: 1, maxLength: 256, description: '当前会话已授权附件的 ID，从近期附件结果中获取。' },
   }
