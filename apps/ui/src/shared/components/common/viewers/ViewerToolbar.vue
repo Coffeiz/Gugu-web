@@ -51,7 +51,7 @@
     </button>
     <template v-if="showFit">
       <span class="iv-toolbar-separator" aria-hidden="true"></span>
-      <button class="iv-tb-btn" :class="{ active: fitActive }" type="button" :title="fitLabel" @click="$emit('fit')">
+      <button class="iv-tb-btn" :class="{ active: fitActive }" type="button" :title="fitLabel" :aria-label="fitLabel" :aria-pressed="fitActive" @click="$emit('fit')">
         <Icon :name="fitIcon" :size="12" />
       </button>
     </template>

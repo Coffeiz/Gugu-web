@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { asciiDecimalDigits, isDecimalDigits } from '@gugu/core/shared/unicode-decimal';
 import { QqApiError } from './client.js';
-export const QQ_ATTACHMENT_MAX_BYTES = 30 * 1024 * 1024;
+export const QQ_ATTACHMENT_MAX_BYTES = 100 * 1024 * 1024;
+export const QQ_IMAGE_MAX_BYTES = 30 * 1024 * 1024;
+const QQ_VOICE_MAX_BYTES = 20 * 1024 * 1024;
 const prefixBytes = 10_002_432;
 export class QqMediaUploadError extends Error {
     stage;
@@ -39,7 +41,8 @@ export function createQqMediaUploader(options) {
     const tasks = new Set();
     let transport = options.transport, opening;
     async function run(input) {
-        if (!['users', 'groups'].includes(input.target) || !/^[A-Za-z0-9_-]{1,256}$/.test(input.openid) || ![1, 2, 3, 4].includes(input.fileType) || !(input.data instanceof Uint8Array) || !input.data.byteLength || input.data.byteLength > QQ_ATTACHMENT_MAX_BYTES || !input.fileName || /[\r\n\0]/.test(input.fileName))
+        const maxBytes = input.fileType === 1 ? QQ_IMAGE_MAX_BYTES : input.fileType === 3 ? QQ_VOICE_MAX_BYTES : QQ_ATTACHMENT_MAX_BYTES;
+        if (!['users', 'groups'].includes(input.target) || !/^[A-Za-z0-9_-]{1,256}$/.test(input.openid) || ![1, 2, 3, 4].includes(input.fileType) || !(input.data instanceof Uint8Array) || !input.data.byteLength || input.data.byteLength > maxBytes || !input.fileName || /[\r\n\0]/.test(input.fileName))
             throw new QqMediaUploadError('input', 'FAILED_CONFIRMED');
         // 固定本次上传快照；调用方改变原数组不能破坏hash与分块内容一致性。
         const started = performance.now();

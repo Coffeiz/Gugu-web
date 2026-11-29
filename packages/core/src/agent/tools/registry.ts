@@ -40,6 +40,8 @@ function withInputAdaptations(result: ToolResult, adaptations: readonly string[]
 export function createToolRegistry(options: ToolRegistryOptions): {
   tools: ToolPort
   capabilities(identity: RunIdentity): Promise<PreparedToolDefinition[]>
+  registrations(exclude?: ReadonlySet<string>): Pick<ToolRegistryOptions,
+    'tools' | 'preauthorizedDestructiveTools' | 'confirmationGatedDestructiveTools'>
   definitionVersion(): string
   catalog(): { name: string; description: string; category: string; enabled: boolean; source: 'builtin' }[]
   register(tool: ToolDefinition): void
@@ -202,7 +204,14 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       return { kind: 'unknown' }
     },
   }
-  return { tools, register, registerGroup, configure, catalog() {
+  return { tools, register, registerGroup, configure, registrations(exclude) {
+    const available = [...entries.values()].filter(tool => !exclude?.has(tool.definition.name))
+    return {
+      tools: available.filter(tool => !blocked(tool) && !preauthorizedEntries.has(tool) && !confirmedEntries.has(tool)),
+      preauthorizedDestructiveTools: available.filter(tool => preauthorizedEntries.has(tool)),
+      confirmationGatedDestructiveTools: available.filter(tool => confirmedEntries.has(tool)),
+    }
+  }, catalog() {
     return [...entries].map(([name, tool]) => {
       const schema = tool.definition.schema
       const fn = record(schema.function) ? schema.function : null

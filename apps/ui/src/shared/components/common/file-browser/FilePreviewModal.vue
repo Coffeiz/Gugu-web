@@ -74,7 +74,7 @@ import VideoViewer from '@/components/common/viewers/VideoViewer.vue'
 import PdfViewer   from '@/components/common/viewers/PdfViewer.vue'
 
 import { CLIENT_ID, filesApi } from '@/services/api'
-import { useImageFileWatch } from '@/composables/files/useImageFileWatch'
+import { usePreviewFileWatch } from '@/composables/files/usePreviewFileWatch'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { isUnauthorizedResponse } from '@/services/authSession'
 import { isImageExt, isTextExt, isVideoExt, isPreviewAffectedByFileEvent, type PreviewFile } from '@/stores/preview'
@@ -305,7 +305,7 @@ watch(() => [props.show, props.file] as const, ([show, file]) => {
   else revoke()
 }, { immediate: true })
 
-useImageFileWatch(pathFilesApi, () => props.show && isImage.value ? props.file?.workspaceFile : undefined,
+usePreviewFileWatch(pathFilesApi, () => props.show && isImage.value ? props.file?.workspaceFile : undefined,
   () => { if (props.file) return load(props.file, true) })
 
 const liveStore = useLiveStore()

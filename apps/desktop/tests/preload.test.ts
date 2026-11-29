@@ -120,6 +120,12 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:agent:sessions', { action: 'list' })
   await bridge.agentAttachment!({ action: 'deleteDraft', attachId: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' })
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:agent:attachment', { action: 'deleteDraft', attachId: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' })
+  const clipboardImage = new File([new Uint8Array([1, 2, 3])], 'image.png', { type: 'image/png' })
+  spies.getPathForFile.mockReturnValueOnce('')
+  await bridge.uploadAgentAttachment!(clipboardImage, { name: clipboardImage.name, mime: clipboardImage.type, voice: false })
+  expect(spies.invoke).toHaveBeenLastCalledWith('gugu:agent:attachment', {
+    action: 'upload', name: 'image.png', mime: 'image/png', voice: false, data: new Uint8Array([1, 2, 3]),
+  })
   await bridge.clearAgentMemory()
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:preferences:memory:clear')
   await bridge.clearAgentAttachments()

@@ -76,7 +76,9 @@ async function renderDocx(buffer: ArrayBuffer, container: HTMLElement) {
     // 保留 Word 写入的分页标记，避免多页文档被拼成一个连续页面。
     ignoreLastRenderedPageBreak: false,
     breakPages: true,
-    experimental: false,
+    // docx-preview 的制表位（右对齐制表位、点线前导符）只在 experimental 模式下生效。
+    // 目录页码、靠右对齐的制表内容都依赖它；该开关在库内仅影响 renderTab 与 refreshTabStops。
+    experimental: true,
   })
   normalizeDocxBullets(container)
   paginateDocx(container)
@@ -96,6 +98,54 @@ function normalizeDocxBullets(container: HTMLElement) {
   )) {
     paragraph.classList.add('docx-bullet-normalized')
   }
+}
+
+// Word 的 PAGE / NUMPAGES / TOC 域由 Word 在打开时求值，docx-preview 不计算域，
+// 只渲染域的缓存结果。结果是页脚永远显示同一个页码，目录只剩占位文字。
+// 这里在渲染后按真实分页结果回填：域缓存里预置 §P<bookmark>§ 标记的，
+// 用目标书签所在页号替换；页脚的 PAGE / NUMPAGES 直接按当前页与总页数替换。
+const DOCX_PAGE_MARKER = /^§P(\d+)§$/
+const DOCX_CURRENT_PAGE_MARKER = /^§PAGE§$/
+const DOCX_TOTAL_PAGE_MARKER = /^§TOTAL§$/
+
+function resolveDocxFields(container: HTMLElement, totalPages: number) {
+  const pages = Array.from(container.querySelectorAll<HTMLElement>(':scope > .docx-wrapper > section.docx'))
+  if (!pages.length) return
+
+  // 书签 → 页号：先建立映射，再回填目录条目。
+  const bookmarkPage = new Map<string, number>()
+  pages.forEach((page, index) => {
+    for (const anchor of page.querySelectorAll<HTMLElement>('[id^="_Toc"]')) {
+      if (!bookmarkPage.has(anchor.id)) bookmarkPage.set(anchor.id, index + 1)
+    }
+  })
+
+  const replaceText = (root: ParentNode, pattern: RegExp, resolve: (match: RegExpMatchArray) => string | null) => {
+    for (const node of Array.from(root.querySelectorAll<HTMLElement>('*'))) {
+      if (node.children.length) continue
+      const text = node.textContent
+      if (!text) continue
+      const matched = pattern.exec(text)
+      if (!matched) continue
+      const value = resolve(matched)
+      if (value === null) continue
+      node.textContent = text.replace(pattern, value)
+    }
+  }
+
+  pages.forEach((page, index) => {
+    // 目录条目页码
+    replaceText(page, DOCX_PAGE_MARKER, (matched) => {
+      const anchor = '_Toc' + matched[1]
+      const target = bookmarkPage.get(anchor)
+      return target === undefined ? null : String(target)
+    })
+    // 页眉页脚里的当前页 / 总页数
+    for (const part of Array.from(page.querySelectorAll<HTMLElement>('header, footer'))) {
+      replaceText(part, DOCX_CURRENT_PAGE_MARKER, () => String(index + 1))
+      replaceText(part, DOCX_TOTAL_PAGE_MARKER, () => String(totalPages))
+    }
+  })
 }
 
 // docx-preview 只处理 DOCX 中的显式分页标记，不会模拟 Word 根据纸张高度
@@ -118,13 +168,15 @@ function paginateDocx(container: HTMLElement) {
     // 但每个原始 section 仍对应一个 article。先恢复这层分页边界。
     for (const sourceArticle of sourceArticles) {
       const sectionPage = page.cloneNode(false) as HTMLElement
+      const article = sourceArticle.cloneNode(true) as HTMLElement
+      // 正文必须排在页眉/页脚之前。docx-preview 用负 margin（footer - bottom）把页脚压到纸张
+      // 底部，这个负值只在页脚位于正文之后时才成立；顺序颠倒会让页脚叠在正文上方。
+      sectionPage.appendChild(article)
       for (const child of Array.from(page.children)) {
         if (child !== sourceArticle && !child.matches('article')) {
           sectionPage.appendChild(child.cloneNode(true))
         }
       }
-      const article = sourceArticle.cloneNode(true) as HTMLElement
-      sectionPage.appendChild(article)
       // cloneNode 创建的页面尚未参与布局，必须先挂回 wrapper 才能测量真实纸张高度。
       wrapper.appendChild(sectionPage)
 
@@ -174,9 +226,11 @@ function paginateDocx(container: HTMLElement) {
           ? article
           : (article.cloneNode(false) as HTMLElement)
         if (index > 0) {
+          nextPage.appendChild(nextArticle)
           for (const child of Array.from(sectionPage.children)) {
-            if (child === article) nextPage.appendChild(nextArticle)
-            else nextPage.appendChild(child.cloneNode(true))
+            if (child !== article && !child.matches('article')) {
+              nextPage.appendChild(child.cloneNode(true))
+            }
           }
         }
         for (const block of currentBlocks) nextArticle.appendChild(block)
@@ -188,6 +242,7 @@ function paginateDocx(container: HTMLElement) {
   wrapper.replaceChildren(...generatedPages)
   docxPageCount.value = generatedPages.length
   docxPageIndex.value = 0
+  resolveDocxFields(container, generatedPages.length)
 }
 
 function updateDocxPage() {

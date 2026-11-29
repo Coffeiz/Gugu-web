@@ -15,7 +15,7 @@
       :zoom-out-label="t('viewerUi.zoomOut')"
       :reset-zoom-label="t('viewerUi.resetZoom')"
       :zoom-in-label="t('viewerUi.zoomIn')"
-      :fit-label="t('viewerUi.pptxFit')"
+      :fit-label="t(pptxFitMode === 'contain' ? 'viewerUi.docxActualSize' : 'viewerUi.pptxFit')"
       @previous-page="changePptxSlide(-1)"
       @next-page="changePptxSlide(1)"
       @go-to-page="goToPptxPage"
@@ -199,7 +199,8 @@ async function resetPptxZoom() {
 }
 
 async function fitPptx() {
-  if (!pptxViewer) return
+  if (!pptxViewer || pptxZooming.value) return
+  if (pptxFitMode.value === 'contain') return resetPptxZoom()
   const scrollContainer = pptxContainerRef.value?.parentElement
   const currentSlide = pptxViewer.currentSlideIndex
   pptxFitMode.value = 'contain'

@@ -65,7 +65,7 @@
       <!-- 真实内容（在下层） -->
       <ImageViewer v-if="isImg" v-show="!error" :blobUrl="blobUrl ?? undefined" :upscale="isVector" @loaded="onImageLoaded" />
       <VideoViewer v-else-if="isVid && videoSrc" :src="videoSrc ?? undefined" :refresh-src="!win.file.attach_id ? refreshVideoSource : undefined" :fullscreen="Boolean(nativeState?.fullscreen)" />
-      <OfficeViewer v-else-if="isOffice && (!isCsv || !csvTextMode) && (blobUrl || (isXlsx && typeof win.file.filePath === 'string'))" :blobUrl="blobUrl ?? undefined" :ext="win.file.ext ?? ''" :file-path="typeof win.file.filePath === 'string' ? win.file.filePath : undefined" :file-version="win.file.version" @content-size="onOfficeContentSize" @csv-render-failed="onCsvRenderFailed" />
+      <OfficeViewer v-else-if="isOffice && (!isCsv || !csvTextMode) && (blobUrl || (isXlsx && typeof win.file.filePath === 'string'))" :blobUrl="blobUrl ?? undefined" :ext="win.file.ext ?? ''" :file-path="typeof win.file.filePath === 'string' ? win.file.filePath : undefined" :file-version="win.file.version" :content-revision="officeContentRevision" :workspace-file="win.file.workspaceFile" @content-size="onOfficeContentSize" @csv-render-failed="onCsvRenderFailed" />
       <TextViewer  v-else-if="isText && (!isCsv || csvTextMode) && (blobUrl || isVirtual)" :blobUrl="blobUrl ?? undefined" :source-text="win.sourceText" :save-source="win.saveSource" :read-only="(!!win.textFallback && !win.file.workspaceFile?.identity) || !!win.file.contentUrl" :ext="win.file.ext" :fontSize="textFontSize" :fileKey="win.file.workspaceFile ? JSON.stringify(win.file.workspaceFile) : win.file.filePath ?? (win.file.attach_id == null ? undefined : String(win.file.attach_id))" :fileContext="win.file" @content-saved="onTextContentSaved" @refresh="refreshHtmlPreview" />
       <div v-if="loading && !placeholderReady" class="fpw-status fpw-loading">
         <div class="fpw-spinner"></div>
@@ -137,7 +137,7 @@ import VideoViewer from '@/components/common/viewers/VideoViewer.vue'
 import TextViewer  from '@/components/common/viewers/TextViewer.vue'
 import OfficeViewer from '@/components/common/viewers/OfficeViewer.vue'
 import { CLIENT_ID, filesApi } from '@/services/api'
-import { useImageFileWatch } from '@/composables/files/useImageFileWatch'
+import { usePreviewFileWatch } from '@/composables/files/usePreviewFileWatch'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { isUnauthorizedResponse } from '@/services/authSession'
 import { isImageExt, isVideoExt, isTextExt, isOfficeExt, isCsvExt, isPreviewReloadRequested, isPreviewAffectedByFileEvent, isTextFallbackCandidate, normalizeTextBlob, usePreviewStore } from '@/stores/preview'
@@ -262,6 +262,7 @@ const EXT_COLORS: Record<string, string> = {
 const extColor = computed(() => EXT_COLORS[(props.win.file.ext ?? '').toUpperCase()] ?? '#7b7fb2')
 
 // ── 内容加载 ─────────────────────────────────────────────────────────────────
+const officeContentRevision = ref(0)
 const blobUrl         = ref<string | null>(null)
 const videoSrc        = ref<string | null>(null)
 const loading         = ref(false)
@@ -493,7 +494,7 @@ async function load(f: PreviewFile, refresh = false) {
   error.value          = null
   // XLSX 的窗口尺寸要等后端表格结构渲染完成后才能确定，先隐藏窗口，
   // 避免先按默认尺寸显示再突然跳到自然尺寸。
-  if (isSpreadsheet.value && f.filePath && !f.attach_id) ready.value = false
+  if (!refresh && isSpreadsheet.value && f.filePath && !f.attach_id) ready.value = false
   placeholderReady.value = false
   imageReady.value       = false
   placeholderSrc.value   = null
@@ -516,7 +517,13 @@ async function load(f: PreviewFile, refresh = false) {
   props.win.streamUrl = undefined
   const getStreamUrl = async () => {
     if (f.contentUrl) return { url: f.contentUrl }
-    if (f.workspaceFile) return { url: pathFilesApi.contentUrl(f.workspaceFile) }
+    if (f.workspaceFile) {
+      // Office 预览跟随原路径；外部保存可能原子替换该路径上的文件。
+      const target = refresh && isOfficeExt(f.ext) ? {
+        directoryId: f.workspaceFile.directoryId, relativePath: f.workspaceFile.relativePath,
+      } : f.workspaceFile
+      return { url: pathFilesApi.contentUrl(target) }
+    }
     if (initialStreamUrl) {
       const url = initialStreamUrl
       initialStreamUrl = undefined
@@ -611,6 +618,7 @@ async function load(f: PreviewFile, refresh = false) {
         }
       }
       if (isXlsx.value && f.filePath && !f.attach_id) {
+        if (refresh) officeContentRevision.value = Date.now()
         // XLSX 表格正文和图片都由后端按需提供，不再先下载整个压缩包。
         blobUrl.value = null
         currentCacheKey.value = ''
@@ -745,13 +753,18 @@ watch(
   ([file, reloadToken], previous) => load(
     file,
     isPreviewReloadRequested(reloadToken, previous?.[1])
-      || (!!file.workspaceFile && isImageExt(file.ext) && !!pathFilesApi.fileRevision),
+      || (!!file.workspaceFile && (isImageExt(file.ext) || isOfficeExt(file.ext)) && !!pathFilesApi.fileRevision),
   ),
   { immediate: true },
 )
 
-useImageFileWatch(pathFilesApi, () => isImg.value ? props.win.file.workspaceFile : undefined,
-  () => load(props.win.file, true))
+const watchedPreviewFile = computed(() => {
+  const target = props.win.file.workspaceFile
+  if (!target || props.win.file.attach_id) return undefined
+  if (isOffice.value) return { directoryId: target.directoryId, relativePath: target.relativePath }
+  return isImg.value ? target : undefined
+})
+usePreviewFileWatch(pathFilesApi, () => watchedPreviewFile.value, () => load(props.win.file, true))
 
 function onTextContentSaved(content: string, fileKey: string | number | null, version?: number) {
   // 保存成功后当前 TextViewer 已经持有最新文本；这里只替换会话 cache，避免把新的

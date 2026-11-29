@@ -1,13 +1,13 @@
 <template>
-  <div v-if="pendingAtt.length || attUploading" class="chat-att-row">
-    <div v-for="a in pendingAtt" :key="a.attach_id" class="chat-att-chip">
-      <span class="chat-att-name">{{ a.name }}.{{ a.ext }}</span>
-        <button class="chat-att-x" @click="onRemoveAtt(a)" :title="t('chat.remove')">×</button>
-    </div>
-    <span v-if="attUploading" class="chat-att-chip att-up">{{ t('common.status.processing') }}</span>
-  </div>
   <div v-if="previewOnly" class="chat-preview-status" role="status">{{ t('chatUi.desktopPreview') }}</div>
   <div :inert="previewOnly" ref="inputRowEl" class="chat-input-row" :class="{ 'is-expanded': expanded, 'has-command-menu': commandMenuVisible && filteredCommands.length }">
+    <div v-if="pendingAtt.length || attUploading" class="chat-att-row">
+      <div v-for="a in pendingAtt" :key="a.attach_id" class="chat-att-chip">
+        <span class="chat-att-name">{{ a.name }}.{{ a.ext }}</span>
+        <button class="chat-att-x" @click="onRemoveAtt(a)" :title="t('chat.remove')">×</button>
+      </div>
+      <span v-if="attUploading" class="chat-att-chip att-up">{{ t('common.status.processing') }}</span>
+    </div>
     <Transition name="chat-command-pop">
       <div v-if="commandMenuVisible && filteredCommands.length" class="chat-command-menu" role="listbox" :aria-label="t('chat.commandList')">
         <button
@@ -641,12 +641,12 @@ defineExpose({
 
 .chat-preview-status { padding: var(--space-xs) var(--space-md); color: var(--content-secondary); font-size: 12px; }
 .chat-input-row[inert] { opacity: .6; }
-.chat-att-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 6px; }
+.chat-att-row { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .chat-att-chip { display: flex; align-items: center; gap: 5px; max-width: 180px;
   padding: 3px 8px; border-radius: 8px; font-size: 11px; color: var(--color-primary);
   background: color-mix(in srgb, var(--action-primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--action-primary) 20%, transparent); }
-.chat-att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-att-x { background: none; border: none; cursor: pointer; color: var(--color-primary);
+.chat-att-name { min-width: 0; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-att-x { flex-shrink: 0; background: none; border: none; cursor: pointer; color: var(--color-primary);
   font-size: 13px; line-height: 1; padding: 0; opacity: 0.6; }
 .chat-att-x:hover { opacity: 1; }
 .chat-att-chip.att-up { color: var(--text-secondary); background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.08); }

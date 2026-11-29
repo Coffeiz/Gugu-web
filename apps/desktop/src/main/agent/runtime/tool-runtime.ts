@@ -98,9 +98,11 @@ export function createDesktopToolRuntime(options: {
     ...(sendFile ? [sendFile] : []),
   ]
   const groupNames = new Set(groupDefinitions.map(tool => tool.definition.name))
-  const groupRegistry = groupChat ? createToolRegistry({
+  const inherited = groupChat ? registry.registrations(groupNames) : undefined
+  const groupRegistry = inherited ? createToolRegistry({
+    ...inherited,
     unavailableTool: imUnavailableTool,
-    tools: [...groupDefinitions, ...registry.definitions.filter(tool => !groupNames.has(tool.definition.name))],
+    tools: [...groupDefinitions, ...(inherited.tools ?? [])],
     async authorize(identity, name) {
       if (!(await configuredAgentTools([name])).length || !await authorizeGroupTool(identity, name)) return false
       if (['list_scheduled_tasks', 'create_scheduled_task', 'update_scheduled_task'].includes(name))

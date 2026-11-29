@@ -1,6 +1,6 @@
 import type { ImConversationScope } from '../ir/inbound.js'
 import type { createFeishuSender } from '../platforms/feishu/sender.js'
-import { QqMediaUploadError, type createQqMediaUploader } from '../platforms/qq/media-upload.js'
+import { QQ_ATTACHMENT_MAX_BYTES, QQ_IMAGE_MAX_BYTES, QqMediaUploadError, type createQqMediaUploader } from '../platforms/qq/media-upload.js'
 import type { createQqSender } from '../platforms/qq/sender.js'
 import type { createTelegramSender } from '../platforms/telegram/sender.js'
 import type { createWechatSender } from '../platforms/wechat/sender.js'
@@ -13,7 +13,7 @@ type MediaSender =
   | { platform: 'wechat'; sender: Pick<ReturnType<typeof createWechatSender>, 'image' | 'file'> }
 
 export const imOutboundMediaLimits = Object.freeze({
-  qq: 30 * 1024 * 1024,
+  qq: QQ_ATTACHMENT_MAX_BYTES,
   wechat: 20 * 1024 * 1024,
   telegram: 50_000_000,
   feishu: 100 * 1024 * 1024,
@@ -140,6 +140,7 @@ export async function sendImGroupReplyCharts(input: Pick<ImMediaInput, 'platform
 
 async function prepareQqMedia(input: QqMediaInput, recipient: string, name: string, image: boolean, partConcurrencyLimit?: 5) {
   const { platform, scope, bytes, signal, authorize } = input
+  image = image && bytes.byteLength <= QQ_IMAGE_MAX_BYTES
   let media
   try {
     media = await platform.mediaUpload.upload({ target: scope.chatType === 'group' ? 'groups' : 'users', openid: recipient,

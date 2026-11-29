@@ -4,7 +4,7 @@ import type { PathFileAccess } from '@/services/pathFileAccess'
 import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import { useFileWatch } from './useFileWatch'
 
-export function useImageFileWatch(
+export function usePreviewFileWatch(
   access: PathFileAccess,
   currentFile: () => PathFileRef | undefined,
   refresh: () => void | Promise<void>,

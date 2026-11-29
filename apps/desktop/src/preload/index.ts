@@ -145,12 +145,14 @@ const bridge: DesktopBridge = Object.freeze({
     if (Object.hasOwn(command, 'sourcePath')) throw new Error('请通过文件选择器上传本机附件')
     return ipcRenderer.invoke(DESKTOP_CHANNELS.agentAttachment, command)
   },
-  // 大附件不走整块 IPC：在这里把用户挑定的 File 解析成本机路径，主进程流式落盘。
-  uploadAgentAttachment: (file: File, options: { name: string; mime: string | null; voice: boolean }) =>
-    ipcRenderer.invoke(DESKTOP_CHANNELS.agentAttachment, {
-      action: 'upload', name: options.name, mime: options.mime, voice: options.voice,
-      sourcePath: webUtils.getPathForFile(file),
-    }),
+  // 本机文件按可信路径落盘，剪贴板和录音等内存文件走字节上传。
+  uploadAgentAttachment: async (file: File, options: { name: string; mime: string | null; voice: boolean }) => {
+    const sourcePath = webUtils.getPathForFile(file)
+    const source = sourcePath ? { sourcePath } : { data: new Uint8Array(await file.arrayBuffer()) }
+    return ipcRenderer.invoke(DESKTOP_CHANNELS.agentAttachment, {
+      action: 'upload', name: options.name, mime: options.mime, voice: options.voice, ...source,
+    })
+  },
   resources: (command: Parameters<DesktopBridge['resources']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.resources, command),
   scheduleTask: (command: Parameters<DesktopBridge['scheduleTask']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.scheduleTask, command),
   onScheduleChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.scheduleChanged, callback),

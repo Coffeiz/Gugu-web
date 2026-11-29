@@ -1,6 +1,7 @@
 import type { ProviderTransport } from '@gugu/core/providers';
 import type { createQqClient } from './client.js';
 export declare const QQ_ATTACHMENT_MAX_BYTES: number;
+export declare const QQ_IMAGE_MAX_BYTES: number;
 type Stage = 'input' | 'prepare' | 'part' | 'finish' | 'complete' | 'close';
 export declare class QqMediaUploadError extends Error {
     readonly stage: Stage;

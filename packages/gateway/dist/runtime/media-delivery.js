@@ -1,7 +1,7 @@
-import { QqMediaUploadError } from '../platforms/qq/media-upload.js';
+import { QQ_ATTACHMENT_MAX_BYTES, QQ_IMAGE_MAX_BYTES, QqMediaUploadError } from '../platforms/qq/media-upload.js';
 import { createImChartParser } from './chart-parser.js';
 export const imOutboundMediaLimits = Object.freeze({
-    qq: 30 * 1024 * 1024,
+    qq: QQ_ATTACHMENT_MAX_BYTES,
     wechat: 20 * 1024 * 1024,
     telegram: 50_000_000,
     feishu: 100 * 1024 * 1024,
@@ -116,6 +116,7 @@ export async function sendImGroupReplyCharts(input) {
 }
 async function prepareQqMedia(input, recipient, name, image, partConcurrencyLimit) {
     const { platform, scope, bytes, signal, authorize } = input;
+    image = image && bytes.byteLength <= QQ_IMAGE_MAX_BYTES;
     let media;
     try {
         media = await platform.mediaUpload.upload({ target: scope.chatType === 'group' ? 'groups' : 'users', openid: recipient,

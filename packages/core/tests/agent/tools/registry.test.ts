@@ -310,3 +310,29 @@ describe('dispatch首个异步边界前保存可移植输入快照', () => {
     expect(JSON.stringify(result)).not.toMatch(/synthetic-private-value|tool_input_invalid|schema_recovery|issues/)
   })
 })
+
+it('派生注册器保留确认型工具和普通工具，并重新检查调用者权限', async () => {
+  const regular = setup()
+  const confirmed = setup('write', true)
+  const shell: ToolDefinition = {
+    ...confirmed.tool,
+    definition: { name: 'shell', schema: { type: 'function', function: { name: 'shell', parameters: { type: 'object', properties: {} } } } },
+    requiresInteraction: true,
+    confirmationReplay: true,
+  }
+  confirmed.execute.mockResolvedValue({ kind: 'waiting', interaction: { id: 'synthetic-confirmation' } } as Awaited<ReturnType<ToolDefinition['execute']>>)
+  const source = createToolRegistry({ tools: [regular.tool], confirmationGatedDestructiveTool: shell, authorize: async () => true })
+  const derived = createToolRegistry({
+    ...source.registrations(),
+    authorize: async (actor, name) => actor.ownerId === identity.ownerId || name === 'example',
+  })
+  const shellCall = { ...confirmed.call, name: 'shell' }
+  const member = { ...regular.scope, identity: { ...identity, ownerId: 'member' } }
+
+  expect((await derived.capabilities(identity)).map(tool => tool.name)).toEqual(['example', 'shell'])
+  expect((await derived.capabilities(member.identity)).map(tool => tool.name)).toEqual(['example'])
+  expect(await derived.tools.dispatch(shellCall, member)).toMatchObject({ successful: false, executed: false })
+  expect(confirmed.execute).not.toHaveBeenCalled()
+  expect(await derived.tools.dispatch(shellCall, confirmed.scope)).toMatchObject({ kind: 'waiting' })
+  expect(await derived.tools.dispatch(regular.call, member)).toMatchObject({ successful: true })
+})

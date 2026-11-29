@@ -17,7 +17,7 @@
       @zoom-in="changeSheetZoom(10)"
     />
     <div class="office-container">
-      <div ref="containerRef" class="office-content-surface" :style="{ zoom: sheetZoom / 100 }"></div>
+      <div ref="containerRef" class="office-content-surface" :data-office-sheet="activeSheet" :style="{ zoom: sheetZoom / 100 }"></div>
     </div>
     <div v-if="notice" class="office-notice" role="note">{{ notice }}</div>
   </div>
@@ -30,7 +30,7 @@ import { filesApi } from '@/services/api'
 import { readSpreadsheetZoom, saveSpreadsheetZoom } from '@/utils/spreadsheetZoomPreference'
 import ViewerToolbar from '../ViewerToolbar.vue'
 
-const props = defineProps<{ blobUrl?: string; ext: string; filePath?: string; fileVersion?: number }>()
+const props = defineProps<{ blobUrl?: string; ext: string; filePath?: string; fileVersion?: number; contentRevision?: number }>()
 const emit = defineEmits<{
   (e: 'content-size', width: number, height: number): void
   (e: 'csv-render-failed'): void
@@ -73,7 +73,7 @@ function resetSheetZoom() {
 }
 
 async function renderXlsx(buffer: ArrayBuffer | null) {
-  const cacheKey = `${props.ext.toLowerCase()}:${props.filePath != null ? `file:${props.filePath}:${props.fileVersion ?? 0}` : props.blobUrl}`
+  const cacheKey = `${props.ext.toLowerCase()}:${props.filePath != null ? `file:${props.filePath}:${props.contentRevision || props.fileVersion || 0}` : props.blobUrl}`
   const cached = xlsxRenderCache.get(cacheKey)
   if (cached) {
     sheetHtml = cached.sheetHtml
@@ -129,13 +129,14 @@ function buildSheetHtmlFromData(
   if (!rowCount || !cols) return '<div class="xlsx-empty">（空工作表）</div>'
   const esc = (value: unknown) => String(value ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  const cellValue = (r: number, c: number) => {
+  const cellAddress = (r: number, c: number) => {
     let column = ''
     for (let value = c + 1; value > 0; value = Math.floor((value - 1) / 26)) {
       column = String.fromCharCode(65 + ((value - 1) % 26)) + column
     }
-    return data.cells?.[`${column}${r + 1}`] ?? ''
+    return `${column}${r + 1}`
   }
+  const cellValue = (r: number, c: number) => data.cells?.[cellAddress(r, c)] ?? ''
   const merges = (data.merges ?? []).filter(merge => (
     merge.s < rowCount && merge.c < cols && merge.e >= 0 && merge.d >= 0
   ))
@@ -166,7 +167,7 @@ function buildSheetHtmlFromData(
         const size = image.width ? ` style="width:${image.width}px;${image.height ? `height:${image.height}px;` : ''}"` : ''
         return `<img class="xlsx-embedded-image" data-xlsx-image-id="${image.id}" alt=""${size} />`
       }).join('')
-      cells.push(`<td${attributes}>${esc(cellValue(r, c))}${embeddedImages}</td>`)
+      cells.push(`<td data-office-cell="${cellAddress(r, c)}"${attributes}>${esc(cellValue(r, c))}${embeddedImages}</td>`)
     }
     const height = data.rowHeights?.[String(r)]
     renderedRows.push(`<tr${height ? ` style="height:${height}px"` : ''}>${cells.join('')}</tr>`)
@@ -234,7 +235,7 @@ function buildSheetHtml(
           return `<img class="xlsx-embedded-image" data-xlsx-image-id="${image.id}" alt=""${size} />`
         })
         .join('')
-      cells.push(`<td${attributes}>${esc(cellValue(r, c))}${embeddedImages}</td>`)
+      cells.push(`<td data-office-cell="${XLSX.utils.encode_cell({ r, c })}"${attributes}>${esc(cellValue(r, c))}${embeddedImages}</td>`)
     }
     const height = sheet['!rows']?.[r]?.hpx
     renderedRows.push(`<tr${height ? ` style="height:${Math.round(height)}px"` : ''}>${cells.join('')}</tr>`)
@@ -272,7 +273,7 @@ let xlsxImageScrollHandler: (() => void) | null = null
 async function loadXlsxImage(image: HTMLImageElement, imageId: number) {
   const filePath = props.filePath
   if (filePath == null) return
-  const cacheKey = `file:${filePath}:${props.fileVersion ?? 0}:image:${imageId}`
+  const cacheKey = `file:${filePath}:${props.contentRevision || props.fileVersion || 0}:image:${imageId}`
   const cached = xlsxImageUrls.get(cacheKey)
   if (cached) {
     image.src = cached
@@ -285,7 +286,7 @@ async function loadXlsxImage(image: HTMLImageElement, imageId: number) {
     if (url) image.src = url
     return
   }
-  const load = filesApi.xlsxPreviewImage(filePath, imageId, props.fileVersion ?? 0).then(blob => {
+  const load = filesApi.xlsxPreviewImage(filePath, imageId, props.contentRevision || props.fileVersion || 0).then(blob => {
     const url = URL.createObjectURL(blob)
     xlsxImageUrls.set(cacheKey, url)
     while (xlsxImageUrls.size > XLSX_IMAGE_CACHE_MAX) {
@@ -330,7 +331,7 @@ function observeXlsxImages(container: HTMLElement) {
   }
   for (const image of container.querySelectorAll<HTMLImageElement>('img[data-xlsx-image-id]')) {
     const imageId = Number(image.dataset.xlsxImageId)
-    const cacheKey = `file:${props.filePath}:${props.fileVersion ?? 0}:image:${imageId}`
+    const cacheKey = `file:${props.filePath}:${props.contentRevision || props.fileVersion || 0}:image:${imageId}`
     const cached = xlsxImageUrls.get(cacheKey)
     if (cached) image.src = cached
     else xlsxImageObserver?.observe(image)
@@ -377,7 +378,7 @@ async function render() {
   }
 }
 
-watch(() => [props.blobUrl, props.ext] as const, () => { void render() })
+watch(() => [props.blobUrl, props.ext, props.fileVersion, props.contentRevision] as const, () => { void render() })
 onMounted(() => { void render() })
 watch(activeSheet, (name) => {
   const container = containerRef.value

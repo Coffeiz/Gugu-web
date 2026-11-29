@@ -34,3 +34,22 @@ test('多图同时上传，按原顺序发送，上传失败可继续且未知�
   assert.deepEqual((await results).map(item => item.outcome), ['accepted', 'unknown', 'rejected', 'accepted'])
   assert.deepEqual(sent, ['1.png', '2.png', '4.png'])
 })
+
+test('QQ 私聊和群聊可投递 100 MiB 普通文件，超过上限时不上传', async () => {
+  const { sendImMedia, imOutboundMediaLimits } = await import('../dist/runtime/media-delivery.js')
+  const uploads = []
+  const platform = { platform: 'qq',
+    mediaUpload: { async upload(input) { uploads.push([input.target, input.fileType, input.data.byteLength]); return { file_info: 'synthetic' } } },
+    sender: { async media() { return { outcome: 'accepted' } } },
+  }
+  const limit = 100 * 1024 * 1024
+  assert.equal(imOutboundMediaLimits.qq, limit)
+  const bytes = new Uint8Array(limit + 1)
+  const input = { platform, file: { name: 'sample', ext: 'mov', mime: 'video/quicktime' }, authorize: async () => true }
+  for (const chatType of ['c2c', 'group']) {
+    const scope = { platform: 'qq', chatType, chatId: 'synthetic', platformUserId: 'owner' }
+    await sendImMedia({ ...input, scope, bytes: bytes.subarray(0, limit) })
+    await sendImMedia({ ...input, scope, bytes })
+  }
+  assert.deepEqual(uploads, [['users', 4, limit], ['groups', 4, limit]])
+})
