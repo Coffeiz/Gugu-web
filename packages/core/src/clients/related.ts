@@ -10,8 +10,9 @@ export interface ClientRelatedItem {
   updatedAt: string
 }
 
-export async function readDesktopClientRelated(db: Kysely<Database>, rawOwner: string, id: number): Promise<ClientRelatedItem[]> {
-  const owner = dataContext(rawOwner).ownerId.replaceAll('-', '')
+export async function readClientRelated(db: Kysely<Database>, rawOwner: string, id: number, backend: 'sqlite' | 'postgres'): Promise<ClientRelatedItem[]> {
+  const ownerId = dataContext(rawOwner).ownerId
+  const owner = backend === 'sqlite' ? ownerId.replaceAll('-', '') : ownerId
   const contact = await db.selectFrom('clients').select('name')
     .where('user_id', '=', owner).where('id', '=', id).executeTakeFirst()
   if (!contact) return []
@@ -43,5 +44,5 @@ export async function readDesktopClientRelated(db: Kysely<Database>, rawOwner: s
       type: 'note' as const, id: Number(row.id), title: row.title || '无标题笔记', updatedAt: row.updatedAt,
     })),
     ...relatedCanvases.values(),
-  ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+  ].map(row => ({ ...row, updatedAt: new Date(row.updatedAt).toISOString() })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)) || b.id - a.id)
 }

@@ -2,7 +2,7 @@
  * 旧 API 兼容入口。新调用方按领域从 `@/api/*` 导入。
  */
 import type { CanvasReferenceData } from '@gugu/core/desktop'
-import type { ClientFields, ClientSummary } from '@gugu/core'
+import type { ClientFields, ClientSummary, ClientRelatedItem } from '@gugu/core'
 import type { components } from '@/types/api'
 import { BASE_URL, CLIENT_ID, UNDO_CONTEXT_ID, del, get, getCookieValue, getCsrfHeaders, patch, post, put, request, upload, uploadWithProgress } from '@/api/client'
 import type { RequestMeta } from '@/api/client'
@@ -486,6 +486,8 @@ export interface MindCanvasNoteCreate {
 export const clientsApi = {
   list: () => get<ClientSummary[]>('/clients'),
   create: (data: ClientFields) => post<ClientSummary>('/clients', data),
+  update: (id: number, data: ClientFields) => request<ClientSummary>('PATCH', `/clients/${id}`, data),
+  related: (id: number) => get<ClientRelatedItem[]>(`/clients/${id}/related`),
   delete: (id: number) => del(`/clients/${id}`),
 }
 

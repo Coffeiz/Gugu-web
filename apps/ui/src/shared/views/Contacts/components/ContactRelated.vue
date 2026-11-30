@@ -2,13 +2,12 @@
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { desktopData } from '@desktop/bridge/bridge'
+import type { ClientRelatedItem as Item } from '@gugu/core'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { RiLinksLine } from '@remixicon/vue'
 import Icon from '@/components/common/icons/Icon.vue'
 
-const props = defineProps({ contactId: { type: Number, required: true } })
-type Item = Awaited<ReturnType<typeof desktopData.clientRelated>>[number]
+const props = defineProps<{ contactId: number; readRelated: (id: number) => Promise<Item[]> }>()
 const types = {
   project: { label: 'pageUi.project', icon: 'file.folder-chart' },
   note: { label: 'pageUi.note', icon: 'canvas.note' },
@@ -28,7 +27,7 @@ const router = useRouter()
 const { openMindRef } = useMindRefActions()
 
 onMounted(async () => {
-  try { items.value = await desktopData.clientRelated(props.contactId) }
+  try { items.value = await props.readRelated(props.contactId) }
   catch { failed.value = true }
   finally { loading.value = false }
 })

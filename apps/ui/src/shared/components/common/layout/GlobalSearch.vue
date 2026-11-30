@@ -60,7 +60,6 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { createPressOutsideGuard } from '@/composables/shared/pressOutsideClose'
 import { nextZ } from '@/composables/core/windowz'
 import { useRouter } from 'vue-router'
-import { Message } from '@arco-design/web-vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import SearchInput from '@/components/common/controls/SearchInput.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -202,8 +201,7 @@ function go(type: string, it: SearchItem) {
   } else if (type === 'conversation') {
     uiStore.requestChatNavigation(numericId, it.message_id || null)
   } else if (type === 'client') {
-    if (props.desktop) void router.push({ path: '/contacts', query: { object_id: String(numericId) } })
-    else Message.info('联系人页面还在开发中，先在项目里看吧～')
+    void router.push({ path: '/contacts', query: { object_id: String(numericId) } })
   } else if (type === 'note') {
     router.push({ path: '/notes', query: { object_id: String(numericId) } })
   } else if (type === 'canvas_note') {

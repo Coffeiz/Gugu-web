@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RiMailLine, RiMapPinLine, RiPhoneLine, RiStickyNoteLine } from '@remixicon/vue'
-import type { DesktopClientFields } from '@gugu/core/desktop'
+import type { ClientFields } from '@gugu/core'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { isMailRecipient } from '@/api/mailLinks'
 
 defineProps<{ editing: boolean; busy: boolean }>()
-const fields = defineModel<DesktopClientFields>({ required: true })
+const fields = defineModel<ClientFields>({ required: true })
 const emit = defineEmits<{ save: []; cancel: [] }>()
 const rows = [
   { key: 'email', label: 'pageUi.mail', type: 'email', limit: 300, icon: RiMailLine },

@@ -1,5 +1,5 @@
 import { prepareDesktopOwnerFiles } from './desktop-owner-files.js'
-import { readDesktopClientRelated } from '../clients/related.js'
+import { readClientRelated } from '../clients/related.js'
 import { matchesScheduledGroup, readDesktopScheduledGroups, readHostedScheduledGroups } from './desktop-schedules/desktop-group-targets.js'
 import { createFileSkillSearchSource } from '../agent/skills/search.js'
 import { cutoverLegacySkillBundles } from '../agent/skills/migration.js'
@@ -885,7 +885,7 @@ try {
           const id = job.params.id
           if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
             throw new CoreError('invalid_request', '联系人标识无效')
-          result = await readDesktopClientRelated(runtime.db, ownerId, id)
+          result = await readClientRelated(runtime.db, ownerId, id, 'sqlite')
         } else if (job.method === 'desktop.search') {
           validateCommandParams(job.method, job.params)
           const query = parseGlobalSearchQuery(job.params)

@@ -38,6 +38,14 @@ function makeApp() {
         calls.push(['create', ownerId, input])
         return { id: 13, name: input.name, email: null, phone: null, notes: input.notes ?? '' }
       },
+      async update(ownerId, id, input) {
+        calls.push(['update', ownerId, id, input])
+        return { id, name: input.name, email: null, phone: null, notes: input.notes }
+      },
+      async related(ownerId, id) {
+        calls.push(['related', ownerId, id])
+        return [{ type: 'note', id: 25, title: '合成笔记', updatedAt: '2026-01-01T00:00:00Z' }]
+      },
       async delete(ownerId, id) {
         calls.push(['delete', ownerId, id])
         if (id !== 13) throw new CoreError('not_found', '联系人不存在')
@@ -123,6 +131,27 @@ test('client delete accepts signed integer IDs and matches Python for nonpositiv
     assert.deepEqual(negativeMissing.json(), { detail: '联系人不存在' })
     assert.deepEqual(zeroMissing.json(), { detail: '联系人不存在' })
     assert.deepEqual(calls, [['delete', userId, 13]])
+  } finally {
+    await app.close()
+  }
+})
+
+test('联系人编辑与关联读取使用认证账号，并拒绝匿名请求', async () => {
+  const { app, calls } = makeApp()
+  try {
+    const url = '/api/v1/clients/12'
+    const relatedUrl = url + '/related'
+    const payload = { name: '小北', notes: '' }
+    assert.equal((await app.inject({ method: 'PATCH', url, payload })).statusCode, 401)
+    assert.equal((await app.inject({ method: 'GET', url: relatedUrl })).statusCode, 401)
+    assert.equal((await app.inject({ method: 'PATCH', url, headers: auth, payload: { ...payload, ownerId: 'other' } })).statusCode, 422)
+    const updated = await app.inject({ method: 'PATCH', url, headers: auth, payload })
+    assert.equal(updated.statusCode, 200)
+    assert.equal(updated.json().name, '小北')
+    const related = await app.inject({ method: 'GET', url: relatedUrl, headers: auth })
+    assert.equal(related.statusCode, 200)
+    assert.equal(related.json()[0].id, 25)
+    assert.deepEqual(calls, [['update', userId, 12, payload], ['related', userId, 12]])
   } finally {
     await app.close()
   }

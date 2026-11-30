@@ -26,7 +26,7 @@
       <div class="nav-section">
         <span class="nav-label">{{ t('navigation.collaboration') }}</span>
         <NavItem to="/mail" icon="admin.mail">{{ t('navigation.mail') }}<template v-if="unreadTotal" #badge>{{ unreadTotal }}</template></NavItem>
-        <div class="nav-item soon-item"><Icon name="communication.customer" class="nav-icon" size="sm" /><span class="nav-label-text">{{ t('navigation.customers') }}</span><span class="soon-badge">{{ t('common.states.comingSoon') }}</span></div>
+        <NavItem to="/contacts" icon="communication.customer">{{ t('navigation.customers') }}</NavItem>
         <div class="nav-item soon-item"><Icon name="communication.team" class="nav-icon" size="sm" /><span class="nav-label-text">{{ t('navigation.team') }}</span><span class="soon-badge">{{ t('common.states.comingSoon') }}</span></div>
       </div>
 

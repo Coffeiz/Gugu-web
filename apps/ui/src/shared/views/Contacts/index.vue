@@ -7,21 +7,22 @@ import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vu
 import SearchInput from '@/components/common/controls/SearchInput.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { pinyin } from 'pinyin-pro'
-import type { DesktopClientFields } from '@gugu/core/desktop'
+import type { ClientFields, ClientSummary as ClientRow, ClientRelatedItem } from '@gugu/core'
 import FileListSortArrow from '@/views/Files/components/FileListSortArrow.vue'
 import ContactInformation from './components/ContactInformation.vue'
-import type { ClientRow } from '@desktop/bridge/bridge'
 
 const props = defineProps<{
   clients: ClientRow[]
   busy: boolean
-  saveContact: (fields: DesktopClientFields, id?: number) => Promise<ClientRow | undefined>
+  readRelated: (id: number) => Promise<ClientRelatedItem[]>
+  starredKey: string
+  saveContact: (fields: ClientFields, id?: number) => Promise<ClientRow | undefined>
 }>()
 const emit = defineEmits<{ remove: [client: ClientRow] }>()
 const route = useRoute()
 const router = useRouter()
 const editingId = ref<number>()
-const draft = ref<DesktopClientFields>({ name: '' })
+const draft = ref<ClientFields>({ name: '' })
 const nameInput = ref<HTMLInputElement>()
 const descending = ref(false)
 const collator = new Intl.Collator('zh-CN', { sensitivity: 'base', numeric: true })
@@ -36,7 +37,7 @@ function readIds(key: string): number[] {
   } catch { return [] }
 }
 
-const starredKey = 'gugu.desktop.contacts.starred'
+const starredKey = props.starredKey
 const starred = ref(readIds(starredKey))
 watch(starred, favorites => {
   try {
@@ -225,7 +226,7 @@ watch(selected, client => {
             </div>
             <ContactInformation v-if="creating || editingId === selected?.id" v-model="draft" editing :busy="busy" @save="save" @cancel="cancelEdit" />
             <ContactInformation v-else-if="selected" :model-value="selected" :editing="false" :busy="busy" />
-            <ContactRelated v-if="selected && !creating && editingId !== selected.id" :key="selected.id" :contact-id="selected.id" />
+            <ContactRelated v-if="selected && !creating && editingId !== selected.id" :key="selected.id" :contact-id="selected.id" :read-related="readRelated" />
           </template>
           <FirstUseEmptyState v-else :title="$t('pageUi.contactDetails')" :description="$t('pageUi.chooseContact')">
             <template #icon><RiUser3Line size="22px" /></template>
@@ -236,7 +237,7 @@ watch(selected, client => {
   </section>
 </template>
 
-<style scoped src="../../shared/views/Mail/mail-layout.css"></style>
+<style scoped src="../Mail/mail-layout.css"></style>
 <style scoped>
 .contacts-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); }
 .contacts-toolbar h2, .contacts-profile h2 { margin: 0; font-size: var(--font-size-title); overflow-wrap: anywhere; }

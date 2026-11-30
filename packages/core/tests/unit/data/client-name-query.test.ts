@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resolveDesktopChatReferences } from '../../../src/agent/sessions/desktop-references.js'
-import { readDesktopClientRelated } from '../../../src/clients/related.js'
+import { readClientRelated } from '../../../src/clients/related.js'
 import { createSqlMindRefNodeCreateRuntime } from '../../../src/mind/ref-node-create-sql.js'
 import { CoreError, dataContext } from '../../../src/contracts/index.js'
 import { ClientService, ClientValidationError } from '../../../src/clients/service.js'
@@ -46,7 +46,7 @@ describe('真实临时SQLite联系人名称查询', () => {
     ]).execute()
     const refs = createSqlMindRefNodeCreateRuntime(runtime.db, 'sqlite', async () => {})
     const card = await refs.transaction(owner, tx => tx.create(owner, 'client', contact.id))
-    await expect(refs.transaction(other, tx => tx.create(other, 'client', contact.id))).rejects.toMatchObject({ statusCode: 404 })
+    await expect(refs.transaction(other, tx => tx.create(other, 'client', contact.id, 'sqlite'))).rejects.toMatchObject({ statusCode: 404 })
     const canvas = await runtime.db.insertInto('mind_maps').values({
       user_id: owned, title: '合作画布', data_json: '{}', created_at: stamp, updated_at: stamp,
     }).returning('id').executeTakeFirstOrThrow()
@@ -54,13 +54,13 @@ describe('真实临时SQLite联系人名称查询', () => {
       user_id: owned, canvas_id: canvas.id, node_id: Number(card.node.id), x: 0, y: 0, z: 1,
       collapsed: 0, data_json: '{}', created_at: stamp, updated_at: stamp,
     }).execute()
-    expect(await readDesktopClientRelated(runtime.db, owner, contact.id)).toEqual(expect.arrayContaining([
+    expect(await readClientRelated(runtime.db, owner, contact.id, 'sqlite')).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'project', title: '合作项目' }),
       expect.objectContaining({ type: 'note', title: '项目笔记' }),
       expect.objectContaining({ type: 'canvas', title: '合作画布' }),
     ]))
-    expect(await readDesktopClientRelated(runtime.db, owner, contact.id)).toHaveLength(3)
-    expect(await readDesktopClientRelated(runtime.db, other, contact.id)).toEqual([])
+    expect(await readClientRelated(runtime.db, owner, contact.id, 'sqlite')).toHaveLength(3)
+    expect(await readClientRelated(runtime.db, other, contact.id, 'sqlite')).toEqual([])
   })
 
   it('字段错误保留来源类型，ID 与仓储同码错误不冒充字段验证', async () => {

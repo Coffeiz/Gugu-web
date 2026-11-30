@@ -87,6 +87,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'navigation.files' },
       },
       {
+        path: 'contacts',
+        name: 'contacts',
+        component: () => import('../views/ContactsView.vue'),
+        meta: { title: 'navigation.customers' },
+      },
+      {
         path: 'mail',
         name: 'mail',
         component: () => import('@/views/Mail/index.vue'),

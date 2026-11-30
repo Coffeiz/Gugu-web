@@ -183,6 +183,8 @@ export type ClientCreateInput = ClientFields & { notes: string }
 export interface ClientOptions {
   list: (ownerId: string) => Promise<ClientResponse[]>
   create: (ownerId: string, input: ClientCreateInput) => Promise<ClientResponse>
+  update?: (ownerId: string, clientId: number, input: ClientCreateInput) => Promise<ClientResponse>
+  related?: (ownerId: string, clientId: number) => Promise<import('@gugu/core').ClientRelatedItem[]>
   delete: (ownerId: string, clientId: number) => Promise<void>
 }
 

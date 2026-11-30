@@ -26,7 +26,7 @@ import { setUserTimezone } from '@/utils/userTimezone'
 import { usePreferencesStore } from '@/stores/preferences'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import ProjectsPage from '../projects/index.vue'
-import ContactsPage from '../contacts/index.vue'
+import ContactsPage from '@/views/Contacts/index.vue'
 import DesktopPersonalSettings from '../account/DesktopPersonalSettings.vue'
 import WorkspaceRouteSkeleton from '@/components/common/feedback/skeleton/WorkspaceRouteSkeleton.vue'
 import { useRouteSkeleton } from '@/composables/core/useRouteSkeleton'
@@ -310,6 +310,8 @@ onMounted(() => perform(async () => {
       :clients="clients"
       :busy="busy"
       :save-contact="contactsPanel.save"
+      :read-related="desktopData.clientRelated"
+      starred-key="gugu.desktop.contacts.starred"
       @remove="contactsPanel.remove"
     />
     <section v-if="activeSection === 'calendar'" id="desktop-calendar" class="desktop-calendar-page" :aria-label="$t('pageUi.calendar')">

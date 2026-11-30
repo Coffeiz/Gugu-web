@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { Pool } from 'pg'
+import { createPostgresMindReferenceSuggestionPorts } from '../../src/modules/mind/references.js'
 import { createApp } from '../../src/app.js'
 import { signedUserToken } from '../helpers/auth.js'
 
@@ -49,4 +51,19 @@ test('Mind reference suggestions authenticate, bind the verified owner, and vali
   } finally {
     await app.close()
   }
+})
+
+test('空查询的 Web 引用候选包含当前账号的联系人', async () => {
+  const pool = {
+    async query(sql: string, params: unknown[]) {
+      assert.deepEqual(params, [userId, 6])
+      if (sql.includes('FROM clients')) {
+        assert.match(sql, /WHERE user_id=\$1/)
+        return { rows: [{ id: '12', name: '小北' }] }
+      }
+      return { rows: [] }
+    },
+  } as unknown as Pool
+  const recent = await createPostgresMindReferenceSuggestionPorts(pool).recent(userId, 6)
+  assert.deepEqual(recent, [{ type: 'client', id: 12, label: '小北', subtitle: null }])
 })
