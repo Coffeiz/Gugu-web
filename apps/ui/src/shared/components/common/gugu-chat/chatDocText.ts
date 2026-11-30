@@ -18,7 +18,7 @@ function inlineToChatMd(nodes: MindDocNode[] = []): string {
 
 function renderBlocks(nodes: MindDocNode[], indent = ''): string[] {
   const out: string[] = []
-  for (const node of nodes) {
+  for (const [index, node] of nodes.entries()) {
     const type = node.type ?? ''
     if (type === 'heading') {
       out.push(indent + '# ' + inlineToChatMd(node.content))
@@ -33,6 +33,9 @@ function renderBlocks(nodes: MindDocNode[], indent = ''): string[] {
       for (const p of node.content ?? []) {
         for (const line of inlineToChatMd(p.content).split('\n')) out.push(indent + '> ' + line)
       }
+      // 空行结束引用，避免 Markdown 把下一段回复当成引用续行。
+      const next = nodes[index + 1]
+      if (next && (next.type !== 'paragraph' || next.content?.length)) out.push('')
     } else if (type === 'bulletList') {
       for (const item of node.content ?? []) {
         // 条目自身不带缩进；续行由列表层补缩进，嵌套列表/多段落才能正确嵌进条目下

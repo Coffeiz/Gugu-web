@@ -294,11 +294,42 @@ function referencesFromDoc(doc: MindDocNode | null | undefined): ChatReference[]
   return result
 }
 
+function quoteParagraph(text: string): MindDocNode {
+  return { type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }
+}
+
 function chatDoc(text: string, references: ChatReference[]): MindDocNode {
-  return {
-    type: 'doc',
-    content: text.split('\n').map(line => ({ type: 'paragraph', content: chatInlineNodes(line, references) })),
+  const content: MindDocNode[] = []
+  let quote: MindDocNode | undefined
+  for (const line of text.split('\n')) {
+    if (line.startsWith('> ')) {
+      if (!quote) {
+        quote = { type: 'blockquote', content: [] }
+        content.push(quote)
+      }
+      quote.content!.push(quoteParagraph(line.slice(2)))
+    } else {
+      quote = undefined
+      content.push({ type: 'paragraph', content: chatInlineNodes(line, references) })
+    }
   }
+  return { type: 'doc', content }
+}
+
+function insertMessageQuote(text: string) {
+  const editor = chatEditor.value
+  if (!editor || props.previewOnly || props.recording || !text.trim()) return
+  const characters = Array.from(text.trim())
+  const excerpt = characters.slice(0, 1500).join('') + (characters.length > 1500 ? '…' : '')
+  const quote = {
+    type: 'blockquote',
+    content: [quoteParagraph(t('chatUi.quotedGugu')), ...excerpt.split(/\r?\n/).map(quoteParagraph)],
+  }
+  const { doc } = editor.state
+  const appendAt = doc.lastChild?.type.name === 'paragraph' && !doc.lastChild.content.size
+    ? doc.content.size - doc.lastChild.nodeSize : doc.content.size
+  editor.chain().insertContentAt({ from: appendAt, to: doc.content.size }, [quote, { type: 'paragraph' }])
+    .focus('end').run()
 }
 
 function commandsForValue(value: string) {
@@ -629,6 +660,7 @@ defineExpose({
   focusEnd: () => chatEditor.value?.commands.focus('end'),
   handleRuntimeReferenceDrop,
   insertReferenceChip,
+  insertMessageQuote,
   fitTextarea,
   resetHeight: () => { if (chatEditor.value) chatEditor.value.view.dom.style.height = 'auto' },
 })
@@ -812,6 +844,19 @@ defineExpose({
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
 }
 .chat-input-editor :deep(.ProseMirror p) { margin: 0; }
+.chat-input-editor :deep(.ProseMirror blockquote) {
+  margin: var(--space-xs) 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-inline-start: 2px solid var(--action-primary);
+  border-radius: var(--space-xs);
+  background: var(--gugu-chat-quoted-chip-bg);
+  color: var(--content-secondary);
+  overflow-wrap: anywhere;
+}
+.chat-input-editor :deep(.ProseMirror blockquote > p:first-child) {
+  font-weight: 600;
+  color: var(--content-primary);
+}
 .chat-input-editor :deep(.ProseMirror p.is-editor-empty:first-child::before) {
   content: attr(data-placeholder);
   float: left;

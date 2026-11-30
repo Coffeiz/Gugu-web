@@ -79,7 +79,7 @@
         :expanded="expanded" :resizing="resizing" :streaming="streaming" :status-kind="statusKind" :status-typed="statusTyped"
         :session-settling="sessionSettling"
         :history-state="historyState" :on-load-history="onLoadHistory"
-        @copy="onCopy" @toggle-voice="onToggleVoice"
+        @copy="onCopy" @quote="quoteMessage" @toggle-voice="onToggleVoice"
         @open-file="onOpenFile" @download="onDownload" @action-click="onActionClick"
         @interaction-select="onInteractionSelect" @interaction-text-submit="onInteractionTextSubmit"
         @secret-submit="onSecretSubmit" @secret-cancel="onSecretCancel" @reference-click="onReferenceClick"
@@ -294,6 +294,10 @@ window.addEventListener('pointerup', onRefPointerUp, true)
 window.addEventListener('pointerup', onRefPointerUp)
 const messageListRef = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
 const composerRef = ref<InstanceType<typeof GuguChatComposer> | null>(null)
+
+function quoteMessage(msg: ChatMessage) {
+  composerRef.value?.insertMessageQuote(msg.text)
+}
 
 defineExpose({
   el: windowEl,
@@ -1490,7 +1494,7 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
   cursor: pointer; padding: 0; opacity: 0;
   transition: opacity 0.12s, background 0.12s, color 0.12s;
 }
-:deep(.msg:hover .msg-copy-btn) { opacity: 1; }
+:deep(.msg:hover .msg-copy-btn), :deep(.msg-copy-btn:focus-visible) { opacity: 1; }
 :deep(.msg-copy-btn:hover) { background: var(--gugu-chat-copy-hover-bg); color: var(--action-primary); }
 :deep(.msg-copy-btn svg) { display: block; }
 

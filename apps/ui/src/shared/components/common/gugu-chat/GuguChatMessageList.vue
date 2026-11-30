@@ -31,7 +31,7 @@
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
             :msg="msg" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
             :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
-            @copy="$emit('copy', $event)" @toggle-voice="$emit('toggleVoice', $event)"
+            @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @toggle-voice="$emit('toggleVoice', $event)"
             @open-file="$emit('openFile', $event)" @download="$emit('download', $event)" @action-click="$emit('actionClick', $event)"
             @interaction-select="(selectedMsg, option) => $emit('interactionSelect', selectedMsg, option)"
             @interaction-text-submit="(selectedMsg, text) => $emit('interactionTextSubmit', selectedMsg, text)"
@@ -112,6 +112,7 @@ const props = defineProps<{
 
 defineEmits<{
   copy: [msg: ChatMessage]
+  quote: [msg: ChatMessage]
   toggleVoice: [file: ChatFile]
   openFile: [file: ChatFile]
   download: [file: ChatFile]

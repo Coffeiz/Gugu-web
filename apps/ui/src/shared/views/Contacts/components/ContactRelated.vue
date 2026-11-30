@@ -102,7 +102,7 @@ h3 {
 .related-types {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--option-gap);
+  gap: var(--space-xs);
   margin-block-end: var(--space-sm);
 }
 button { color: var(--content-primary); font: inherit; cursor: pointer; }

@@ -120,10 +120,15 @@
       <Icon name="status.success" v-if="copiedId === msg.id" :size="11" />
       <Icon name="action.copy"  v-else :size="11" />
     </button>
+    <button v-if="showCopy && msg.role === 'ai' && !msg.streaming" type="button" class="msg-copy-btn"
+            :title="t('chatUi.quoteMessage')" :aria-label="t('chatUi.quoteMessage')" @click="$emit('quote', msg)">
+      <RiReplyLine size="12px" aria-hidden="true" />
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { RiReplyLine } from '@remixicon/vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -244,6 +249,7 @@ const runOutcomeDetail = computed(() => {
 const emit = defineEmits<{
   toggleSubagent: []
   copy: [msg: ChatMessage]
+  quote: [msg: ChatMessage]
   toggleVoice: [file: ChatFile]
   openFile: [file: ChatFile]
   download: [file: ChatFile]
