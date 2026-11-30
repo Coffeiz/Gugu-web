@@ -91,7 +91,7 @@ async def test_compaction_checks_output_without_a_minimum_retention_ratio(
     kind, source_count, retry_count, tmp_path, monkeypatch,
 ):
     monkeypatch.setattr(store, "get_storage", lambda: LocalStorageBackend(tmp_path))
-    user_id = "u1"
+    user_id = f"u1-{tmp_path.name}"
     item = {"type": "preference", "text": "偏好简洁回复"}
     if kind == "pattern":
         item = {"id": "p0", "kind": "observed", "text": "习惯先做小范围验证"}
