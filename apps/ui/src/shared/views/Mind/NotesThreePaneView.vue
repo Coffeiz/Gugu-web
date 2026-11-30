@@ -157,7 +157,7 @@
               ></textarea>
             </div>
             <div class="rp-divider"></div>
-            <NoteEditor :selection-source="selected.id > 0 ? { id: selected.id, label: selectedTitle || t('mindThreePane.titleOnly'), revision: selected.updatedAt, version: selected.version } : undefined" ref="noteEditorRef" v-model="editMd" :autofocus="!focusEditTitle" :expand-drawers="true" class="rp-editor" @submit="finishEdit">
+            <NoteEditor :selection-source="selected.id > 0 ? { id: selected.id, label: selectedTitle || t('mindThreePane.titleOnly'), revision: selected.updatedAt, version: selected.version } : undefined" ref="noteEditorRef" v-model="editMd" :autofocus="!focusEditTitle" :expand-drawers="!compactNoteToolbar" pane-toolbar class="rp-editor" @submit="finishEdit">
               <template #foot-actions>
                 <ActionButton variant="primary" fit class="rp-foot-action" @click="finishEdit">
                   <PhCheck :size="14" weight="bold" /> {{ t('mindUi.editDone') }}
@@ -487,6 +487,15 @@ const editMd = ref('')
 const titleInputRef = ref<HTMLTextAreaElement | null>(null)
 const noteEditorRef = ref<InstanceType<typeof NoteEditor> | null>(null)
 const readingRef = ref<HTMLElement | null>(null)
+const compactNoteToolbar = ref(true)
+watch(readingRef, (pane, _, onCleanup) => {
+  if (!pane) return
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) compactNoteToolbar.value = entry.contentRect.width < 650
+  })
+  observer.observe(pane)
+  onCleanup(() => observer.disconnect())
+})
 
 function onReadingFileDragOver(event: DragEvent) {
   if (!createDroppedReference || !event.dataTransfer?.types.includes('Files')) return
@@ -979,8 +988,7 @@ onBeforeUnmount(() => {
   flex: 1; min-width: 0; min-height: 0;
   display: flex; flex-direction: column; overflow-y: auto; padding: var(--page-content-inset);
 }
-/* 编辑工具栏自带底部留白，扣除该间距以对齐阅读态。 */
-.ntp-reading.editing { overflow: hidden; padding-block-end: calc(var(--page-content-inset) - var(--space-xs)); }
+.ntp-reading.editing { overflow: hidden; padding-block-end: 0; container-type: inline-size; }
 .ntp-detail.empty .ntp-reading { display: grid; place-items: center; }
 .ntp-detail-empty { max-width: 320px; --empty-description-width: 260px; }
 .ntp-detail-empty.ntp-loading { flex-direction: column; gap: var(--space-sm); text-align: center; }
@@ -991,9 +999,8 @@ onBeforeUnmount(() => {
   display: block; width: 100%; padding: 0; border: 0; background: transparent;
   color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: text;
 }
-/* 阅读态的滚动区紧贴分割线，编辑态保留输入区间距。 */
+/* 两种模式的正文滚动区都贴着标题分割线。 */
 .rp-divider { border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent); margin: var(--space-md) 0 0; }
-.ntp-reading.editing .rp-divider { margin-block-end: var(--space-xs); }
 /* 编辑态复用阅读态标题行与分割线结构；显式覆盖全局输入框控件高度，避免通用
    表单尺寸和下边距把标题基线与分割线间距挤偏。 */
 .rp-title-input {
@@ -1013,12 +1020,19 @@ onBeforeUnmount(() => {
 }
 .rp-empty-note { margin-top: var(--space-md); color: var(--text-secondary); font-size: 13px; }
 .rp-body { font-size: 14px; margin-top: var(--space-md); }
-.rp-divider ~ .rp-body-wrap :is(.rp-body, .rp-empty-note) { margin-top: 0; }
+.rp-divider + .rp-body-wrap,
+.rp-divider + .rp-editor :deep(.ne-body) {
+  /* 留白随正文一起滚动，滚动视口仍贴着分割线。 */
+  padding-block-start: var(--space-xs);
+}
+.rp-divider + .rp-body-wrap :is(.rp-body, .rp-empty-note) { margin-top: 0; }
 .ntp-reading:has(> .rp-foot) { padding-block-end: 0; }
-.rp-foot {
+.rp-foot,
+.rp-editor :deep(.ne-toolbar.app-card-actions) {
   --card-actions-inset: var(--page-content-inset);
   --card-actions-control-height: 38px;
-  padding-inline: var(--page-content-inset);
+  gap: var(--space-xs);
+  padding: calc(var(--card-actions-padding-block) + 1px) var(--page-content-inset) var(--card-actions-padding-block);
 }
 .rp-foot .app-action-button.is-secondary,
 .rp-editor :deep(.app-action-button.is-secondary) {
@@ -1039,8 +1053,6 @@ html[data-theme='dark'] .rp-editor :deep(.app-action-button.is-secondary) {
    小节标题对齐只读视图的 15px；工具栏图标比卡片编辑态大一档（阅读窗格宽、密度低）；
    工具栏/完成取消钉底，底部只留 12px 呼吸空间 */
 .rp-editor { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-/* 取消按钮与只读态删除按钮右缘对齐：抵消工具栏自身的 2px 右内边距 */
-.rp-editor :deep(.ne-toolbar) { padding-right: 0; }
 .rp-editor :deep(.ne-body) { flex: 1; min-height: 0; overflow-y: auto; }
 .rp-editor :deep(.ProseMirror) { font-size: 14px; }
 /* 宽笔记窗格的工具按钮整体放大，尺寸与间距由 NoteEditor 统一消费，避免主工具和抽屉
@@ -1058,6 +1070,11 @@ html[data-theme='dark'] .rp-editor :deep(.app-action-button.is-secondary) {
 .rp-editor :deep(.ne-tool svg),
 .rp-editor :deep(.ne-style-item svg) { width: 16px; height: 16px; }
 .rp-editor :deep(.ne-toolbar-actions) { display: inline-flex; align-items: center; gap: var(--space-xs); }
+@container (width < 650px) {
+  .rp-editor :deep(.ne-toolbar.app-card-actions) { --ne-tool-size: 26px; }
+  .rp-editor :deep(.ne-toolbar-main) { flex: 1 0 200px; min-width: min(100%, 200px); flex-wrap: wrap; }
+  .rp-editor :deep(.ne-toolbar-link-open .ne-toolbar-main) { flex-basis: 275px; }
+}
 
 .ntp-ref-chip {
   appearance: none;

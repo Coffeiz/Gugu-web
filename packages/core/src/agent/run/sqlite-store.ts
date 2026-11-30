@@ -42,6 +42,7 @@ export function createSqliteAgentRunStore<C>(
   secret: string,
   options: {
     now?: () => number
+    onSubagentWaitCommitted?(identity: RunIdentity, deadline: number): void
     onSubagentDeliveryCommitted?(parent: RunIdentity): void | Promise<void>
     applyPreparedContext?: (tx: Transaction<Database>, identity: RunIdentity, context: C) => Promise<void>
     persistPrivateContext?: (tx: Transaction<Database>, identity: RunIdentity, next: RunCheckpoint<C>, previous: RunCheckpoint<C> | null) => Promise<void | boolean>
@@ -181,6 +182,8 @@ export function createSqliteAgentRunStore<C>(
             WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}`.execute(tx)
         }
       })
+      if (change.subagentWaitChildId && checkpoint.subagentWaitDeadline != null)
+        options.onSubagentWaitCommitted?.(identity, checkpoint.subagentWaitDeadline)
       if (change.subagentTerminalDelivery && options.onSubagentDeliveryCommitted) {
         try { await options.onSubagentDeliveryCommitted(change.subagentTerminalDelivery.parent) }
         catch { /* 持久等待由本机恢复流程补查。 */ }

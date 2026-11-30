@@ -221,7 +221,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     activeRunDone: sessionId => running.get(sessionId)?.done,
     resumeCheckpoint: (checkpoint, signal) => sessionRuns.resumeCheckpoint(checkpoint, signal),
   })
-  const { scheduleSubagentWake } = subagentWake
+  const { scheduleSubagentWake, scheduleSubagentDeadline } = subagentWake
   const subagentRuntime = createDesktopSubagentRuntime({
     db, ownerId, databasePath, signal: subagentWakeAbort.signal, running, runTasks,
     scheduleSubagentWake, agentWorkspaces, digest, runModel: (sessionId, runId) => sessionRuns.runModel(sessionId, runId),
@@ -990,7 +990,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const agent = createSqliteAgentRuntime({
       observation,
       settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
-      db, secret, history: { persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake }, admission: {
+      db, secret, history: { persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
         onCommitted: identity => notify(Number(identity.sessionId), identity.runId),
         async bindRun(tx, identity, input) {
           if (input.queueClaim) await createSqlAgentPendingQueue(db, 'sqlite', {}).consumeClaim(
@@ -1184,7 +1184,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       let childSecret: string | undefined
       await settleExclusiveSqliteAgentRuns(db, databasePath, ownerId, (call, identity) =>
         signal.aborted ? Promise.resolve({ kind: 'unknown' }) : recovery.tools.reconcile(call, identity),
-      checkpoint => sessionRuns.resumeCheckpoint(checkpoint, signal), async (identity, source) => {
+      checkpoint => {
+        if (checkpoint.subagentWaitChildId && checkpoint.subagentWaitDeadline != null) {
+          scheduleSubagentDeadline(checkpoint.identity, checkpoint.subagentWaitDeadline)
+          scheduleSubagentWake(checkpoint.identity)
+          return Promise.resolve(true)
+        }
+        return sessionRuns.resumeCheckpoint(checkpoint, signal)
+      }, async (identity, source) => {
         if (source !== 'subagent') return false
         childSecret ??= await loadSqliteAgentRunSecret(db, databasePath)
         await dispatchAdmittedChild(childSecret, identity)

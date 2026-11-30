@@ -74,11 +74,15 @@ export function formatQqInteractionFallback(prompt) {
     return `${prefix}${title}\n${body}\n请在网页中填写后提交。`;
 }
 const reject = () => ({ outcome: 'rejected', platformMessageIds: [] });
+class QqProcessNoticeSuppressed extends Error {
+}
+const processNoticeMaxAgeMs = (target) => target.chatType === 'group' ? 270_000 : 30 * 60_000;
 const valid = (value) => /^[A-Za-z0-9_-]{1,256}$/.test(value);
 const passiveRejected = (error) => error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' &&
     [40034005, 40034024, 40034031, 40034128].includes(error.errorCode ?? 0);
 const markdownBlocked = (error) => error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' && [50056, 40034012].includes(error.errorCode ?? 0);
-const outcome = (error) => error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' ? 'rejected' : 'unknown';
+const outcome = (error) => error instanceof QqProcessNoticeSuppressed
+    || error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' ? 'rejected' : 'unknown';
 function messageId(response, stream = false) {
     const id = stream ? response.stream_msg_id || response.id : response.id || response.message_id;
     return typeof id === 'string' && id.trim() ? id : null;
@@ -108,8 +112,17 @@ export function createQqSender(options) {
     if (!options.botId)
         throw new Error('QQ Bot身份无效');
     async function sequence(target, stream = false) {
-        const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200 })
+        if (target.processNotice) {
+            const now = Date.now(), receivedAtMs = target.processNotice.receivedAtMs;
+            if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs <= 0 || receivedAtMs > now
+                || now - receivedAtMs >= processNoticeMaxAgeMs(target))
+                throw new QqProcessNoticeSuppressed();
+        }
+        const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200,
+            ...(target.processNotice ? { maxReplies: 4 } : {}) })
             : stream ? await options.sequences.nextStream({ botId: options.botId, ttlSeconds: 600 }) : 1;
+        if (value === null)
+            throw new QqProcessNoticeSuppressed();
         if (!Number.isSafeInteger(value) || value <= 0)
             throw new Error('QQ 回复序号无效');
         return value;
@@ -140,6 +153,8 @@ export function createQqSender(options) {
             return await work(target);
         }
         catch (error) {
+            if (target.processNotice && passiveRejected(error))
+                throw new QqProcessNoticeSuppressed();
             if (!target.messageId || !passiveRejected(error))
                 throw error;
             return work({ ...target, messageId: undefined });

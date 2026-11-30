@@ -1,3 +1,4 @@
+import { waitInput } from '../tools/subagent/index.js'
 import { ProviderError, providerFailureFields } from '../providers/errors.js'
 import { mergeUsage } from '../context/budget.js'
 import type { DisplayItem,DispatchOutcome,InteractionResolution,Lease,ProviderCursor,ReplyChoice,ReplyGateCall,RunCheckpoint,RunEvent,AgentRunner,RunIdentity,SanitizerCheckpoint,ToolCall,ToolPlan,ToolResult } from '../models.js'
@@ -293,12 +294,23 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && typeof result.value === 'object' && 'childId' in result.value && typeof result.value.childId === 'string'
         && 'status' in result.value && ['completed', 'partial', 'failed', 'cancelled'].includes(String(result.value.status))
         && !('alreadyDelivered' in result.value) ? result.value.childId : undefined
+      const backgroundChildId = startedSubagent && call.input && typeof call.input === 'object'
+        && 'allowBackgroundReport' in call.input && call.input.allowBackgroundReport === true
+        && result.value && typeof result.value === 'object' && 'run' in result.value
+        && result.value.run && typeof result.value.run === 'object' && 'childId' in result.value.run
+        && typeof result.value.run.childId === 'string' ? result.value.run.childId : undefined
+      const timedOutChildId = call.name === 'agent_wait' && result.value && typeof result.value === 'object'
+        && 'timedOut' in result.value && result.value.timedOut === true && 'childId' in result.value
+        && typeof result.value.childId === 'string' ? result.value.childId : undefined
+      const releasedChildId = backgroundChildId || timedOutChildId
       const crossRunDelivery = childId && result.value && typeof result.value === 'object'
         && 'deliveryRunId' in result.value && typeof result.value.deliveryRunId === 'string' ? result.value.deliveryRunId : undefined
       const consumedSubagent = crossRunDelivery ? `run:${crossRunDelivery}` : state.acceptsSubagentFinals ? childId : undefined
       const presented = projectPersistentToolResult(await ports.presentToolResult(result.value, { identity, round: state.round, call }), true)
       return (await commit({
         context,
+        ...(releasedChildId ? { backgroundSubagentIds: [...new Set([...(state.backgroundSubagentIds ?? []), releasedChildId])] } : {}),
+        ...(call.name === 'agent_wait' ? { subagentWaitDeadline: null } : {}),
         ...(startedSubagent && ports.store.readSubagentFinals ? { acceptsSubagentFinals: true } : {}),
         queuedInteractions: state.queuedInteractions.filter((item) => item.id !== consumeInteractionId),
         inflightCall: null,
@@ -413,14 +425,19 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             continue
           }
           const input = call.input
-          const childId = state.acceptsSubagentFinals && call.name === 'agent_wait' && !call.parseError
-            && input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length === 1
-            && 'childId' in input && typeof input.childId === 'string' && /^[a-f0-9]{8}$/.test(input.childId)
-            ? input.childId : null
-          if (childId && !serialWaiting && !controller.signal.aborted && !state.inflightCall
-            && await ports.store.isSubagentPending?.(identity, childId)) {
+          const wait = state.acceptsSubagentFinals && call.name === 'agent_wait' && !call.parseError
+            ? waitInput.safeParse(input) : null
+          if (wait?.success && !serialWaiting && !controller.signal.aborted && !state.inflightCall
+            && await ports.store.isSubagentPending?.(identity, wait.data.childId)) {
             await checkCancellation()
-            await commit({ status: 'waiting', subagentWaitChildId: childId })
+            const { childId, timeout } = wait.data
+            if (state.subagentWaitDeadline != null && state.subagentWaitDeadline <= Date.parse(ports.clock.now())) {
+              yield await applyTool(call, { kind: 'completed', successful: true, mutated: false,
+                value: { childId, status: 'running', timedOut: true } })
+              continue
+            }
+            await commit({ status: 'waiting', subagentWaitChildId: childId,
+              subagentWaitDeadline: timeout === undefined ? null : Date.parse(ports.clock.now()) + timeout * 1000 })
             return
           }
           if ((state.acceptsSubagentFinals || ports.acceptsAgentInbox) && call.name === 'agent_wait' && !call.parseError
@@ -563,14 +580,15 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             throw new AgentRunError('conflict', '收件箱等待状态不匹配')
           if (state.phase === 'decision') {
             // 子任务已结束时，即使回执已被同会话后续运行读走，也要继续收尾。
-            if (await ports.store.hasPendingSubagents?.(identity)) return state
+            if (await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds)) return state
           } else if (!await agentInboxReady()) return state
           yield (await commit({ status: 'running', agentInboxWaiting: false }, 'run_resumed'))!
         } else if (state.status === 'waiting' && state.subagentWaitChildId) {
           await checkCancellation()
           if (resolution || !ports.store.isSubagentPending)
             throw new AgentRunError('conflict', '子任务等待状态不匹配')
-          if (await ports.store.isSubagentPending(identity, state.subagentWaitChildId)) return state
+          if ((state.subagentWaitDeadline == null || state.subagentWaitDeadline > Date.parse(ports.clock.now()))
+            && await ports.store.isSubagentPending(identity, state.subagentWaitChildId)) return state
           yield (await commit({ status: 'running', subagentWaitChildId: null }, 'run_resumed'))!
         } else {
           if (state.status === 'waiting') { const stopped = yield* resumeWaitingRun(scope, resolution); if (stopped) return state }
@@ -715,7 +733,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         }
         if (state.phase === 'decision') {
           if ((state.acceptsSubagentFinals || ports.acceptsAgentInbox) && (state.maxRounds === null || state.round < state.maxRounds)) {
-            if (state.acceptsSubagentFinals && await ports.store.hasPendingSubagents?.(identity)) {
+            if (state.acceptsSubagentFinals && await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds)) {
               await checkCancellation()
               yield (await commit({ status: 'waiting', agentInboxWaiting: true }, 'run_waiting'))!
               return state

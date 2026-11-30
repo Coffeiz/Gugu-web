@@ -22,6 +22,7 @@ export interface AgentDispatchWorkerPorts<C, L extends AgentDispatchRuntimeLease
     renew(lease: L): Promise<boolean>
     cancellationRequested(lease: L): Promise<boolean>
     finish(lease: L): Promise<boolean>
+    subagentWaitDelay?(identity: RunIdentity): Promise<number | null>
     settleExpired(owner: string, session: string): Promise<boolean>
     setReconstructionStatus(lease: L, reason: 'unavailable' | 'version_conflict' | null): Promise<boolean>
   }
@@ -44,6 +45,7 @@ export function createAgentDispatchWorker<C, L extends AgentDispatchRuntimeLease
   if (!Number.isSafeInteger(interval) || interval < 10) throw new RangeError('调度续期间隔无效')
   const running = new Map<string, { wake: boolean; task: Promise<void> }>()
   const tasks = new Set<Promise<unknown>>()
+  const waitTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const cancellations = new Set<() => Promise<void>>()
   let closing: Promise<void> | undefined
   let cancelPending = false
@@ -110,7 +112,23 @@ export function createAgentDispatchWorker<C, L extends AgentDispatchRuntimeLease
       return 'unavailable'
     }
     if (failed && !await ports.failStart(lease)) throw failed.error
-    return await ports.dispatch.finish(lease) ? 'settled' : 'unsettled'
+    if (!await ports.dispatch.finish(lease)) return 'unsettled'
+    const key = JSON.stringify([owner, session])
+    const previousWait = waitTimers.get(key)
+    if (previousWait) clearTimeout(previousWait)
+    waitTimers.delete(key)
+    try {
+      const delay = await ports.dispatch.subagentWaitDelay?.(lease.identity)
+      if (delay != null && !closing) {
+        const wake = setTimeout(() => {
+          waitTimers.delete(key)
+          void worker.kick(owner, session).catch(() => { /* 持久截止时间仍由宿主扫描恢复。 */ })
+        }, delay)
+        wake.unref?.()
+        waitTimers.set(key, wake)
+      }
+    } catch { /* 已提交的等待由宿主扫描恢复。 */ }
+    return 'settled'
   }
   const worker = {
     runOnce(owner: string, session: string): Promise<'idle' | 'unavailable' | 'settled' | 'unsettled'> {
@@ -127,6 +145,8 @@ export function createAgentDispatchWorker<C, L extends AgentDispatchRuntimeLease
     close(): Promise<void> {
       if (closing) return closing
       generation++
+      for (const timer of waitTimers.values()) clearTimeout(timer)
+      waitTimers.clear()
       closing = drainAgentRuns([...tasks], async () => {
         cancelPending = true
         await Promise.allSettled([...cancellations].map(cancel => cancel()))

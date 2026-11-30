@@ -1,4 +1,4 @@
-export function createImRequestedReply(scope, input, originalMessageId) {
+export function createImRequestedReply(scope, input, originalMessageId, processNotice) {
     if (!scope.ownerId || scope.ownerId !== input.ownerId || !scope.botId || !scope.platformUserId
         || !input.deliveryId || typeof input.text !== 'string' || !input.text)
         return null;
@@ -13,5 +13,6 @@ export function createImRequestedReply(scope, input, originalMessageId) {
         text: input.text,
         recipient,
         originalMessageId,
+        ...(processNotice ? { processNotice: Object.freeze({ ...processNotice }) } : {}),
     });
 }

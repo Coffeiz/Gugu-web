@@ -56,7 +56,7 @@
          屏幕哪，跟"谁移动了它"无关，不用另外去接相机变化的事件。 -->
     <Teleport to="body" :disabled="!floatToolbar">
       <div class="ne-toolbar" ref="toolbarRef" v-if="editor"
-           :class="{ 'ne-toolbar-floating': floatToolbar, 'ne-toolbar-link-open': linkInputOpen, pending: floatToolbar && !editReady }">
+           :class="{ 'app-card-actions': paneToolbar, 'ne-toolbar-floating': floatToolbar, 'ne-toolbar-link-open': linkInputOpen, pending: floatToolbar && !editReady }">
         <div class="ne-toolbar-main">
         <button class="ne-tool" :class="{ on: isFocused && editor.isActive('taskList') }"
                 @mousedown.prevent="editor.chain().focus().toggleTaskList().run()" :title="t('mindEditorUi.task')">
@@ -208,6 +208,7 @@ const props = withDefaults(defineProps<{
   // 样式/插入抽屉保持展开（默认收起）。宽版阅读窗格（三栏笔记原型）空间足够，
   // 不自动折叠；窄卡片场景维持默认交互。
   expandDrawers?: boolean
+  paneToolbar?: boolean
 }>(), { compact: false, autofocus: false, floatToolbar: false, editReady: true, expandDrawers: false })
 
 const emit = defineEmits<{
@@ -354,7 +355,7 @@ const isFocused = ref(false)
 // 「样式」抽屉：加粗/斜体/删除线/行内代码/链接，2026-07-11 加。菜单里的按钮都是
 // mousedown.prevent（不失焦，同待办/列表），链接输入框例外——它得真的拿到焦点才能打字，
 // 所以点开输入框那一刻编辑器会失焦，靠 linkInputOpen 挡住 onBlur 里顺手关抽屉的逻辑。
-const stylesOpen = ref(props.expandDrawers === true)
+const stylesOpen = ref(false)
 const linkInputOpen = ref(false)
 const linkUrl = ref('')
 const linkInputRef = ref<HTMLInputElement | null>(null)
@@ -417,7 +418,7 @@ function cancelLink() {
 
 // 「插入」抽屉：代码块/引用块/有序列表/分割线，2026-07-11 加（中等成本那档，块级
 // 元素）。都是一次性动作，选完就自己收起抽屉——不像样式那档可能要连续切换好几个。
-const insertOpen = ref(props.expandDrawers === true)
+const insertOpen = ref(false)
 
 const hasAnyBlock = computed(() => {
   const ed = editor.value

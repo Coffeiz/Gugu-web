@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import SQLite from 'better-sqlite3'
@@ -314,15 +314,66 @@ describe('共享 SQL 数据契约', () => {
     await expect(openSqliteRuntime(path)).rejects.toMatchObject({ code: 'storage_error' })
   })
 
-  it('旧迁移版本在检查与应用时均被拒绝且保留原版本', async () => {
+  it('桌面升级失败时回滚并保留一份备份，重试成功后清理自动备份', async () => {
+    const path = file()
+    await initializeSqlite(path)
+    const initial = await openSqliteRuntime(path)
+    await initial.runtime.transaction(dataContext(initial.ownerId), data => data.projects.create({ name: '保留计划' }))
+    await initial.runtime.close()
+
+    const db = new SQLite(path)
+    db.exec(`
+      UPDATE core_runtime_meta SET value='0001_initialize' WHERE key='migration_revision';
+      DELETE FROM gugu_logical_migrations WHERE id='0056_desktop_im_reflection_job_columns';
+      DROP INDEX desktop_im_reflection_jobs_pending;
+      CREATE INDEX desktop_im_reflection_jobs_pending ON projects(name);
+    `)
+    db.close()
+
+    expect(await migrateSqlite(path, 'check')).toBe('pending')
+    const olderBackups = ['01', '02', '03'].map(day => `${path}.before-upgrade-2000-01-${day}T00-00-00.000Z-Abc123.bak`)
+    const manualBackup = `${path}.before-upgrade-manual.bak`
+    for (const previous of [...olderBackups, manualBackup]) writeFileSync(previous, '备份')
+    const backups = () => readdirSync(dirname(path)).filter(name => name.startsWith(`${basename(path)}.before-upgrade-`))
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(openSqliteRuntime(path, { exclusive: true })).rejects.toThrow('already exists')
+      expect(await migrateSqlite(path, 'check')).toBe('pending')
+      expect(backups()).toHaveLength(2)
+    }
+    for (const old of olderBackups) expect(existsSync(old)).toBe(false)
+    const created = backups().filter(name => name !== basename(manualBackup))
+    expect(created).toHaveLength(1)
+    const backupPath = join(dirname(path), created[0]!)
+    expect(await migrateSqlite(backupPath, 'check')).toBe('pending')
+    for (const filename of [backupPath, path]) {
+      const copy = new SQLite(filename, { readonly: true })
+      try {
+        expect(copy.prepare('SELECT name FROM projects').pluck().all()).toEqual(['保留计划'])
+        expect(copy.prepare("SELECT name FROM sqlite_schema WHERE name='desktop_im_reflection_jobs'").pluck().get())
+          .toBe('desktop_im_reflection_jobs')
+      } finally { copy.close() }
+    }
+    const repair = new SQLite(path)
+    try { repair.exec('DROP INDEX desktop_im_reflection_jobs_pending') } finally { repair.close() }
+    const opened = await openSqliteRuntime(path, { exclusive: true })
+    expect(opened.ownerId).toBe(initial.ownerId)
+    await opened.runtime.close()
+    expect(await migrateSqlite(path, 'check')).toBe('applied')
+    expect(await migrateSqlite(path, 'apply')).toBe('unchanged')
+    expect(backups()).toEqual([basename(manualBackup)])
+  })
+
+  it('未知数据库版本在检查与应用时均被拒绝且保留原版本', async () => {
     const path = file()
     await initializeSqlite(path)
     const db = new SQLite(path)
     try {
-      db.prepare("UPDATE core_runtime_meta SET value='0001_initialize' WHERE key='migration_revision'").run()
+      db.prepare("UPDATE core_runtime_meta SET value='9999' WHERE key='schema_version'").run()
       await expect(migrateSqlite(path, 'check')).rejects.toMatchObject({ code: 'schema_upgrade_required' })
       await expect(migrateSqlite(path, 'apply')).rejects.toMatchObject({ code: 'schema_upgrade_required' })
-      expect(db.prepare("SELECT value FROM core_runtime_meta WHERE key='migration_revision'").pluck().get()).toBe('0001_initialize')
+      await expect(openSqliteRuntime(path)).rejects.toMatchObject({ code: 'schema_upgrade_required' })
+      expect(db.prepare("SELECT value FROM core_runtime_meta WHERE key='schema_version'").pluck().get()).toBe('9999')
+      expect(readdirSync(dirname(path)).some(name => name.endsWith('.bak'))).toBe(false)
     } finally { db.close() }
   })
 

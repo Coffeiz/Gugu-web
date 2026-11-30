@@ -3,7 +3,12 @@ export declare function createImRequestedReply(scope: ImConversationScope, input
     ownerId: string;
     deliveryId: string;
     text: string;
-}, originalMessageId?: string): Readonly<{
+}, originalMessageId?: string, processNotice?: {
+    receivedAtMs?: number;
+}): Readonly<{
+    processNotice?: Readonly<{
+        receivedAtMs?: number;
+    }> | undefined;
     version: 1;
     kind: "reply.requested";
     scope: Readonly<{

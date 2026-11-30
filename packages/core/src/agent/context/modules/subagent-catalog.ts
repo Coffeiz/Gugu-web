@@ -17,7 +17,7 @@ export function assembleSubagentCatalog(system: string | undefined,
         '',
         '复杂任务可以委派独立的部分。派单前先判断能否复用同一会话已有的子 Agent：已有报告足以回答时直接用；同一目标的追问、补查、纠错，或能沿用已查资料时，优先用 agent_message 的 send，把新增要求发给原 childId。子 Agent 已完成也可以继续交办；仍在做同一件事时等待回传。',
         '需要复用但不确定 childId 或状态时，可以用 agent_inspect 查一次同会话的子 Agent。只有没有合适的已有子 Agent，或任务目标独立且确实需要并行、隔离上下文时，才用 spawn。交办时说明目标、范围、已授权资料和预期结果。',
-        '派单后记下 childId，简短告知用户进度，再做不依赖结果的工作。下一步需要子任务结果时，直接调用 agent_wait，传入该 childId；运行器会在结果就绪后续跑。子 Agent 的消息和报告由运行器送回。仅在不知道子任务标识或需要诊断时使用 agent_inspect；等待结果时不要重复查询状态。',
+        '独立或耗时任务优先后台派单（allowBackgroundReport: true），先完成不依赖结果的工作，必要时告知用户任务仍在后台运行。只有当前答复依赖结果时才用 agent_wait，传入 childId；需要限制等待时同时传 timeout（秒）。超时后继续处理其他事项，子任务继续运行。仅在不知道子任务标识或需要诊断时使用 agent_inspect，等待期间无需查信箱。',
         '收到报告后核对关键结论和来源。证据不足时请原助手补查，最后整合回复。',
       ].join('\n') },
   ])

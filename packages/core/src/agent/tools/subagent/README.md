@@ -22,7 +22,7 @@
 
 ### `agent_wait`
 
-传入 spawn 返回的 `childId`。子任务仍在运行时，主 Run 持久化等待并释放执行资源；子任务完成后恢复。该工具仅向父 Agent 开放。
+传入 spawn 返回的 `childId`。子任务仍在运行时，主 Run 持久化等待并释放执行资源，子任务完成后恢复。可选的 `timeout` 是 1 到 600 的整数秒数。到期时若子任务仍在运行，主 Run 恢复并收到 `status: running` 和 `timedOut: true`，子任务继续执行。独立任务可在派单时设置 `allowBackgroundReport: true`，让主 Run 先结束当前回复。该工具仅向父 Agent 开放。
 
 子 Agent 的消息与报告由运行器注入主 Run，上下文无需通过信箱工具轮询。
 

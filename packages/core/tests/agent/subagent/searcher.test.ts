@@ -214,8 +214,11 @@ it('父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前�
   expect(texts[2]?.split(finalMessage)).toHaveLength(2)
 })
 
-it.each(['指定子终态', '空参数收件箱'] as const)('父 Run 等待 %s 时释放租约，结果就绪后续跑一次', async mode => {
+it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'] as const)('父 Run 的子任务处理：%s', async mode => {
   const any = mode === '空参数收件箱'
+  const timed = mode === '等待超时'
+  const background = mode === '后台派单'
+  let now = Date.parse('2026-01-01T00:00:00.000Z')
   const childId = '01234567'
   const finalMessage = '合成持久等待结果'
   let ready = false
@@ -241,8 +244,12 @@ it.each(['指定子终态', '空参数收件箱'] as const)('父 Run 等待 %s �
   const options = runtime(registry.tools, {
     async *stream({ round, context }) {
       if (round === 1) yield* events('', [{ id: 'start', name: 'agent_message',
-        input: { action: 'spawn', agentId: 'builtin:searcher', task: '合成研究' } }])
-      else if (round === 2) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { childId } }])
+        input: { action: 'spawn', agentId: 'builtin:searcher', task: '合成研究', ...(background ? { allowBackgroundReport: true } : {}) } }])
+      else if (round === 2 && !background) yield* events('', [{ id: 'wait', name: 'agent_wait', input: any ? {} : { childId, ...(timed ? { timeout: 10 } : {}) } }])
+      else if (background || timed) {
+        if (timed) expect(JSON.stringify(context.prepared.area.entries)).toContain('timedOut')
+        yield* events('继续处理其他事务')
+      }
       else {
         expect(JSON.stringify(context.prepared.area.entries).split(finalMessage)).toHaveLength(2)
         yield* events('已收到子任务结果')
@@ -255,8 +262,10 @@ it.each(['指定子终态', '空参数收件箱'] as const)('父 Run 等待 %s �
       capabilities: { tools, toolNames: tools.map(item => item.name) } }
   })
   const store = options.runtime.store
-  const binding = { ...options, runtime: { ...options.runtime, store: {
+  const binding = { ...options, runtime: { ...options.runtime,
+    clock: { ...options.runtime.clock, now: () => new Date(now).toISOString() }, store: {
     ...store,
+    async hasPendingSubagents(_id: RunIdentity, excluded?: readonly string[]) { return !ready && !excluded?.includes(childId) },
     async readAgentInbox() { return [] },
     async isSubagentPending(_id: RunIdentity, child: string) { return child === childId && !ready },
     async readSubagentFinals() { return ready && !consumed.length ? [{ childId, status: 'completed' as const, finalMessage }] : [] },
@@ -265,10 +274,26 @@ it.each(['指定子终态', '空参数收件箱'] as const)('父 Run 等待 %s �
       consumed.push(...change.subagentFinalIds ?? [])
     },
   } } }
-  expect((await collect(createCanonicalRunner(binding).start(identity))).state).toMatchObject({ status: 'waiting', ...(any ? { agentInboxWaiting: true } : { subagentWaitChildId: childId }) })
+  const started = (await collect(createCanonicalRunner(binding).start(identity))).state
+  if (background) {
+    expect(started).toMatchObject({ status: 'completed', text: '继续处理其他事务' })
+    expect(waitCalls).toBe(0)
+    return
+  }
+  expect(started).toMatchObject({ status: 'waiting', ...(any ? { agentInboxWaiting: true } : { subagentWaitChildId: childId }) })
   const restarted = createCanonicalRunner(binding)
   expect((await collect(restarted.resume(identity))).state.status).toBe('waiting')
   expect(waitCalls).toBe(0)
+  if (timed) {
+    expect(started.subagentWaitDeadline).toBe(now + 10_000)
+    now += 10_000
+    expect((await collect(restarted.resume(identity))).state).toMatchObject({
+      status: 'completed', text: '继续处理其他事务', subagentWaitDeadline: null,
+    })
+    expect(waitCalls).toBe(0)
+    expect(consumed).toEqual([])
+    return
+  }
   ready = true
   expect((await collect(restarted.resume(identity))).state).toMatchObject({ status: 'completed', ...(any ? { agentInboxWaiting: false } : { subagentWaitChildId: null }) })
   expect(waitCalls).toBe(1)

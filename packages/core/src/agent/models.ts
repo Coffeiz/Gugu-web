@@ -821,6 +821,8 @@ export interface RunCheckpoint<C> {
   /** 只有成功创建子 Run 的父 Run 才读取交付队列。 */
   readonly acceptsSubagentFinals?: boolean
   readonly subagentWaitChildId?: string | null
+  readonly subagentWaitDeadline?: number | null
+  readonly backgroundSubagentIds?: readonly string[]
   readonly agentInboxWaiting?: boolean
   readonly identity: RunIdentity
   readonly version: number

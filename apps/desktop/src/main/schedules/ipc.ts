@@ -8,9 +8,16 @@ type Deliver = (task: Reminder) => Promise<string>
 
 export async function runScheduledInstruction(host: IpcHost, id: number, fireAt?: number, signal?: AbortSignal) {
   await host.request('schedules.instruction.start', { id, ...(fireAt === undefined ? {} : { fireAt }) })
+  let consecutiveBusy = 0
   for (;;) {
     await delay(500, undefined, { signal })
     const result = await host.request<{ text: string; status: 'success' | 'failed' } | null>('schedules.instruction.result', { id })
+      .catch((error: unknown) => {
+        if (!(error instanceof DesktopError) || error.code !== 'busy' || ++consecutiveBusy > 3) throw error
+        return undefined
+      })
+    if (result === undefined) continue
+    consecutiveBusy = 0
     if (!result) continue
     if (result.status === 'failed') throw new DesktopError('schedule_failed', result.text)
     return result.text

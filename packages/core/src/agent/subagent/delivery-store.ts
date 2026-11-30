@@ -209,9 +209,10 @@ export function createSubagentDeliveryStore(db: Kysely<Database>, secret: string
           AND child.user_id=${sessionOwner(parent)} AND child.source='subagent'`.execute(db)
       return rows.map(row => ({ ownerId: parent.ownerId, sessionId: String(row.child_session_id), runId: row.child_run_id }))
     },
-    async hasPending(parent: RunIdentity) {
+    async hasPending(parent: RunIdentity, excluded: readonly string[] = []) {
       const { rows } = await sql`SELECT 1 FROM agent_subagent_deliveries
-        WHERE ${scope(parent)} AND status IN ('queued','running') LIMIT 1`.execute(db)
+        WHERE ${scope(parent)} AND status IN ('queued','running')
+          ${excluded.length ? sql`AND child_id NOT IN (${sql.join(excluded)})` : sql``} LIMIT 1`.execute(db)
       return rows.length > 0
     },
     async isPending(parent: RunIdentity, childId: string) {

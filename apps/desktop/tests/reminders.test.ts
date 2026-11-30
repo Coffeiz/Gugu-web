@@ -3,7 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { IpcHost } from '../src/main/ipc/types.js'
 import { createDesktopScheduledIm } from '../src/main/schedules/im.js'
-import { scheduleHandlers } from '../src/main/schedules/ipc.js'
+import { runScheduledInstruction, scheduleHandlers } from '../src/main/schedules/ipc.js'
+import { DesktopError } from '../src/main/core-host.js'
 import { deliverLocalReminder } from '../src/main/schedules/reminders.js'
 
 const notification = vi.hoisted(() => ({ show: vi.fn() }))
@@ -18,6 +19,20 @@ vi.mock('electron', async () => {
 })
 
 const task = { id: 1, name: '合成提醒', payload: '合成内容', execution_mode: 'reminder', channels: ['web'] }
+
+it('已启动的定时指令遇到结果查询繁忙时继续读取，且只启动一次', async () => {
+  const replies = [new DesktopError('busy', '本地队列繁忙'), { status: 'success', text: '合成结果' }]
+  const request = vi.fn(async (method: string) => {
+    if (method === 'schedules.instruction.start') return null
+    const reply = replies.shift()
+    if (reply instanceof Error) throw reply
+    return reply
+  })
+  await expect(runScheduledInstruction({ request } as unknown as IpcHost, 1, 1000)).resolves.toBe('合成结果')
+  expect(request.mock.calls.map(([method]) => method)).toEqual([
+    'schedules.instruction.start', 'schedules.instruction.result', 'schedules.instruction.result',
+  ])
+})
 const host = { request: vi.fn(async () => task) } as unknown as IpcHost
 const run = () => scheduleHandlers(host, deliverLocalReminder)[DESKTOP_CHANNELS.scheduleTask]!({ action: 'run', id: 1 })
 

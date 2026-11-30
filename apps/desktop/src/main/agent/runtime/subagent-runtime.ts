@@ -423,6 +423,24 @@ export function createDesktopSubagentWake(options: {
 }) {
   const { db, databasePath, ownerId, signal, notify, activeRunDone, resumeCheckpoint } = options
   const subagentWakes = new Map<string, Promise<void>>()
+  const deadlineTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  signal.addEventListener('abort', () => {
+    for (const timer of deadlineTimers.values()) clearTimeout(timer)
+    deadlineTimers.clear()
+  }, { once: true })
+
+  function scheduleSubagentDeadline(identity: RunIdentity, deadline: number) {
+    if (signal.aborted) return
+    const key = JSON.stringify([identity.sessionId, identity.runId])
+    const previous = deadlineTimers.get(key)
+    if (previous) clearTimeout(previous)
+    const timer = setTimeout(() => {
+      deadlineTimers.delete(key)
+      scheduleSubagentWake(identity)
+    }, Math.max(0, deadline - Date.now()))
+    timer.unref()
+    deadlineTimers.set(key, timer)
+  }
 
   async function attemptSubagentWake(parent: RunIdentity): Promise<void> {
     const sessionId = Number(parent.sessionId)
@@ -451,9 +469,10 @@ export function createDesktopSubagentWake(options: {
       throw new AgentRunError('conflict', '会话正在执行')
     }
     const ready = checkpoint.subagentWaitChildId
-      ? !await store.isSubagentPending(recipient, checkpoint.subagentWaitChildId)
+      ? (checkpoint.subagentWaitDeadline != null && checkpoint.subagentWaitDeadline <= Date.now())
+        || !await store.isSubagentPending(recipient, checkpoint.subagentWaitChildId)
       : checkpoint.agentInboxWaiting && (checkpoint.phase === 'decision'
-        ? !await store.hasPendingSubagents?.(recipient)
+        ? !await store.hasPendingSubagents?.(recipient, checkpoint.backgroundSubagentIds)
         : Boolean((await store.readAgentInbox?.(recipient))?.length || (await store.readSubagentFinals?.(recipient))?.length))
     if (!ready) return
     await resumeCheckpoint(checkpoint, AbortSignal.any([signal, AbortSignal.timeout(SUBAGENT_WAKE_RESUME_TIMEOUT_MS)]))
@@ -492,7 +511,7 @@ export function createDesktopSubagentWake(options: {
   }
 
   return {
-    scheduleSubagentWake,
+    scheduleSubagentWake, scheduleSubagentDeadline,
     async drain() { await Promise.allSettled([...subagentWakes.values()]) },
   }
 }

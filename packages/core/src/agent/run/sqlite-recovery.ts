@@ -184,9 +184,9 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
         await settleCancelledSqliteSubagentWait(db, path, identity)
       } else {
         const ready = previous.subagentWaitChildId
-          ? !await store.isSubagentPending(identity, previous.subagentWaitChildId)
+          ? previous.subagentWaitDeadline != null || !await store.isSubagentPending(identity, previous.subagentWaitChildId)
           : previous.phase === 'decision'
-            ? !await store.hasPendingSubagents?.(identity)
+            ? !await store.hasPendingSubagents?.(identity, previous.backgroundSubagentIds)
             : Boolean((await store.readAgentInbox?.(identity))?.length || (await store.readSubagentFinals?.(identity))?.length)
         if (ready) {
           // 会话被同会话的其他运行占用时保持等待，由子代理交付后的唤醒继续，不中断整体恢复。

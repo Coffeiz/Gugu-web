@@ -5,6 +5,7 @@ import type { ToolDefinition, ToolScope } from '../contracts.js'
 
 const childId = z.string().regex(/^[0-9a-f]{8}$/u)
 const childInput = z.strictObject({ childId })
+export const waitInput = childInput.extend({ timeout: z.number().int().min(1).max(600).optional().describe('最多等待的秒数') })
 const inspectInput = z.union([z.strictObject({}), z.strictObject({ childId, round: z.number().int().min(1) }),
   z.strictObject({ childId, lastRounds: z.number().int().min(1).max(5).optional() })])
 const text = (limit: number) => z.string().trim().min(1).max(limit)
@@ -49,7 +50,7 @@ export function createSubagentServiceTools(service: ReturnType<typeof createSuba
       (input, scope, id) => input.action === 'spawn'
         ? service.spawn(scope.identity, id, input.agentId, { task: input.task, resourceRefs: input.resourceRefs, allowBackgroundReport: input.allowBackgroundReport }, scope.signal)
         : service.send(scope.identity, id, input.childId, input.message, scope.signal)),
-    tool('agent_wait', '等待指定子 Agent 完成并获取结果。需要子任务结果才能继续时，使用 spawn 返回的 childId 等待；运行器会暂停当前 Run，结果就绪后恢复。', childInput, 'read',
+    tool('agent_wait', '等待指定子 Agent 完成并获取结果。需要子任务结果才能继续时，使用 spawn 返回的 childId 等待；运行器会暂停当前 Run，结果就绪后恢复。timeout 是最多等待的秒数，超时后子任务继续。', waitInput, 'read',
       (input, scope) => service.wait(scope.identity, input.childId, scope.signal)),
     tool('agent_cancel', '请求取消指定子运行。', childInput, 'write',
       (input, scope) => service.cancel(scope.identity, input.childId)),

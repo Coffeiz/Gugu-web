@@ -19,7 +19,7 @@ export const hasReadySubagentWait = (owner: string, session: string, run: string
   SELECT 1 FROM agent_subagent_waits w
   JOIN agent_subagent_deliveries f USING (owner_id,parent_session_id,parent_run_id,child_id)
   WHERE w.owner_id=${owner} AND w.parent_session_id=${session} AND w.parent_run_id=${run}
-    AND f.payload IS NOT NULL)`
+    AND (f.payload IS NOT NULL OR w.deadline_ms <= extract(epoch FROM clock_timestamp()) * 1000))`
 
 export const hasReadyAgentInbox = (owner: string, session: string, run: string) => `EXISTS (
   SELECT 1 FROM agent_inbox_waits w WHERE w.owner_id=${owner} AND w.session_id=${session} AND w.run_id=${run}
@@ -422,6 +422,15 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
       })
     },
     /** 仅已提交终态或等待交互的运行可释放，且不覆盖任何活跃 Core 租约。 */
+    async subagentWaitDelay(identity: RunIdentity): Promise<number | null> {
+      if (!options.subagentWaits) return null
+      const result = await pool.query<{ delay: number }>(`SELECT
+        greatest(0, ceil(deadline_ms - extract(epoch FROM clock_timestamp()) * 1000))::int AS delay
+        FROM agent_subagent_waits
+        WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND deadline_ms IS NOT NULL`,
+      [identity.ownerId, identity.sessionId, identity.runId])
+      return result.rows[0]?.delay ?? null
+    },
     async finish(lease: AgentDispatchLease): Promise<boolean> {
       return withPostgresTransaction(pool, async client => {
         const id = lease.identity

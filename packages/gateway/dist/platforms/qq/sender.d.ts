@@ -13,6 +13,10 @@ export interface QqTarget {
     chatType: 'c2c' | 'group';
     messageId?: string;
     messageFormat?: 'compat' | 'markdown';
+    /** 中间通知只在原始入站消息的安全窗口和预留最终答复额度内发送。 */
+    processNotice?: {
+        receivedAtMs?: number;
+    };
     mentionUserId?: string;
     mentionUserName?: string;
     /** 仅接受Host从当前群授权资料读取的名单。 */
@@ -24,7 +28,8 @@ export interface QqSequencePort {
         botId: string;
         messageId: string;
         ttlSeconds: 4200;
-    }): Promise<number>;
+        maxReplies?: number;
+    }): Promise<number | null>;
     /** 没有被动msg_id的独立流使用共享持久计数，禁止本地时间戳兜底。 */
     nextStream(input: {
         botId: string;

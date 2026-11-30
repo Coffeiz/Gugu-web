@@ -148,11 +148,12 @@ export function createPostgresAgentRunStore<C>(
   }
 
   return {
-    async hasPendingSubagents(identity) {
+    async hasPendingSubagents(identity, excluded = []) {
       validateIdentity(identity)
       const result = await pool.query(`SELECT 1 FROM agent_subagent_deliveries
-        WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND status IN ('queued','running') LIMIT 1`,
-      [identity.ownerId, identity.sessionId, identity.runId])
+        WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3 AND status IN ('queued','running')
+          AND NOT (child_id=ANY($4::text[])) LIMIT 1`,
+      [identity.ownerId, identity.sessionId, identity.runId, excluded])
       return result.rowCount === 1
     },
     async isSubagentPending(identity, childId) {
@@ -278,9 +279,9 @@ export function createPostgresAgentRunStore<C>(
         if (change.subagentWaitChildId === null) await client.query(`DELETE FROM agent_subagent_waits
           WHERE owner_id=$1 AND parent_session_id=$2 AND parent_run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
         else if (change.subagentWaitChildId !== undefined) await client.query(`
-          INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id) VALUES($1,$2,$3,$4)
-          ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id`,
-        [identity.ownerId, identity.sessionId, identity.runId, change.subagentWaitChildId])
+          INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id,deadline_ms) VALUES($1,$2,$3,$4,$5)
+          ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id, deadline_ms=excluded.deadline_ms`,
+        [identity.ownerId, identity.sessionId, identity.runId, change.subagentWaitChildId, change.checkpoint.subagentWaitDeadline ?? null])
         const delivered = [...new Set(change.subagentFinalIds ?? [])]
         if (delivered.length) {
           const consumed = await client.query(`UPDATE agent_subagent_deliveries
