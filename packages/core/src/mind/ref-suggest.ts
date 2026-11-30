@@ -2,7 +2,7 @@ import { CoreError, dataContext } from '../contracts/index.js'
 import { searchSnippet, type GlobalSearchOperations, type GlobalSearchType } from '@gugu/search'
 
 export const MIND_REFERENCE_SUGGESTION_TYPES: readonly GlobalSearchType[] = Object.freeze([
-  'project', 'client', 'file', 'folder', 'event', 'canvas_note', 'skill', 'mcp', 'scheduled_task',
+  'project', 'client', 'file', 'folder', 'event', 'note', 'canvas_note', 'skill', 'mcp', 'scheduled_task',
 ])
 
 export interface MindReferenceSuggestionItem {
@@ -51,10 +51,10 @@ function searchItems(result: unknown): MindReferenceSuggestionItem[] {
       const id = normalizeId(group.type, item.id)
       if (id === null) continue
       items.push({
-        type: group.type,
+        type: group.type === 'note' ? 'canvas_note' : group.type,
         id,
         label: item.title,
-        subtitle: item.subtitle === undefined || item.subtitle === null ? null : String(item.subtitle),
+        subtitle: group.type === 'note' ? '笔记' : item.subtitle === undefined || item.subtitle === null ? null : String(item.subtitle),
       })
     }
   }

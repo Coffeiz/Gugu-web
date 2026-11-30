@@ -307,7 +307,8 @@ async function install(skill: ClawHubSkill) {
 @keyframes clawhub-loading { 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .clawhub-page-state[aria-busy='true'] :deep(.first-use-empty__icon) { animation: none; } }
 .clawhub-popular { flex: 1; display: flex; flex-direction: column; }
-.clawhub-search { display: flex; gap: var(--space-sm); }
+.clawhub-search { display: flex; gap: var(--space-xs); }
+.clawhub-search .app-action-button { height: var(--input-control-height); min-height: var(--control-height-md); }
 .clawhub-search input { flex: 1; min-width: 0; }
 .clawhub-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-xs); }
 .clawhub-card { display: flex; flex-direction: column; min-width: 0; --card-actions-inset: var(--space-md); padding: var(--card-actions-inset) var(--card-actions-inset) 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--file-card-bg); box-shadow: var(--card-shadow); }
@@ -318,8 +319,8 @@ async function install(skill: ClawHubSkill) {
 .clawhub-card-head span, .clawhub-card p, .clawhub-status { color: var(--content-secondary); font-size: var(--font-size-sm); line-height: var(--line-height-body); }
 .clawhub-card-head span { overflow-wrap: anywhere; }
 .clawhub-card p { margin: var(--space-xs) 0 var(--space-md); overflow-wrap: anywhere; }
-.clawhub-actions {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm);
+.clawhub-actions.app-card-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs);
   margin-top: auto;
 }
 .clawhub-section-heading { display:flex; align-items:baseline; gap:var(--space-md); margin-bottom:var(--space-md); }

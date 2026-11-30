@@ -1,3 +1,4 @@
+import { mindPreviewText } from '@/utils/mindReferences'
 import type { MindCanvas, MindCanvasItem, MindNote, MindRefSuggestItem, MindRelation } from '@/services/api'
 import type { MindAccess } from '@/services/mindAccess'
 import { desktopData, requestDesktopFile } from '../bridge/bridge'
@@ -17,14 +18,21 @@ export const desktopMindAccess: MindAccess = {
   deleteNote: desktopData.deleteNote,
   async refSuggest(text, limit = 6) {
     const query = text.trim().toLocaleLowerCase()
-    const [clients, projects, events, files, skills] = await Promise.all([
+    const [notes, clients, projects, events, files, skills] = await Promise.all([
+      desktopData.notes(),
       desktopData.clients(),
       query ? desktopData.projects() : [],
       query ? desktopData.calendar() : [],
       query ? requestDesktopFile({ action: 'search', query }) as Promise<MindRefSuggestItem[]> : [],
       desktopSkillsApi.list(),
     ])
+    const matchingNotes = notes.flatMap(note => {
+      const body = mindPreviewText(note.contentMd ?? '')
+      if (note.deletedAt || ![note.title, body].some(value => value?.toLocaleLowerCase().includes(query))) return []
+      return [{ type: 'canvas_note' as const, id: note.id, label: note.title?.trim() || body.slice(0, 60) || '笔记', subtitle: '笔记' }]
+    })
     return [
+      ...matchingNotes.slice(0, limit),
       ...clients.filter(item => [item.name, item.email, item.phone].some(value => value?.toLocaleLowerCase().includes(query)))
         .map(item => ({ type: 'client' as const, id: item.id, label: item.name })),
       ...projects.filter(item => item.name.toLocaleLowerCase().includes(query)).map(item => ({ type: 'project' as const, id: item.id, label: item.name })),
@@ -32,7 +40,7 @@ export const desktopMindAccess: MindAccess = {
       ...skills.skills.filter(item => [item.name, item.description_short].some(value => value?.toLocaleLowerCase().includes(query)))
         .map(item => ({ type: 'skill' as const, id: item.id, label: item.name, subtitle: item.description_short })),
       ...events.filter(item => item.title.toLocaleLowerCase().includes(query)).map(item => ({ type: 'event' as const, id: item.id, label: item.title, subtitle: item.date })),
-    ].slice(0, limit)
+    ].slice(0, limit + Math.min(matchingNotes.length, limit))
   },
   async canvasNoteLocation(id) {
     const location = await desktopData.canvasNoteLocation(id)

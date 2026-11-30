@@ -178,10 +178,10 @@ defineExpose({ listRef })
 /* .rename-sizer/.rename-ghost/.rename-input-inline 用 global.css 全站共用的那份
    （宽度随文字自适应），这里不再重新定义一套固定宽度的输入框——之前各画各的，
    跟文件库/项目卡的重命名输入框手感对不上（2026-07-17 复现：画布重命名样式跟别处不一致）。 */
-.canvas-list { --canvas-row-height: 32px; display: flex; flex-direction: column; min-height: 0; }
+.canvas-list { --canvas-row-height: 32px; display: flex; flex-direction: column; gap: var(--option-gap); min-height: 0; }
 .canvas-track { flex: 1 1 auto; box-sizing: border-box; padding-inline: 9px; overflow: hidden auto; scrollbar-gutter: auto; }
 .canvas-item { display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; min-height: var(--canvas-row-height); padding: 0 4px 0 8px; border-radius: 6px; background: none; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
-.canvas-item + .canvas-item { margin-top: 1px; }
+.canvas-item + .canvas-item { margin-top: var(--option-gap); }
 .ci-select { width: 16px; height: 16px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--action-outline); border-radius: 4px; background: var(--control-bg); color: var(--content-secondary); cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
 .canvas-item.selected .ci-select { border-color: var(--action-primary); background: var(--action-primary); color: var(--content-on-accent); }
 .canvas-item:hover { background: var(--sidebar-item-hover); }
@@ -192,14 +192,14 @@ defineExpose({ listRef })
    flex:1 顶开剩余空间，行为对齐 .ci-title（2026-07-17 复现：进入重命名后图标跟着文字跑）。
    .rename-input-inline 本身不再本地覆盖，直接用 global.css 那份文件卡同款样式。 */
 .canvas-item .rename-sizer { flex: 1; min-width: 0; }
-.ci-actions { display: flex; flex-shrink: 0; gap: 2px; opacity: 0; transition: opacity .15s; }
+.ci-actions { display: flex; flex-shrink: 0; gap: var(--option-gap); opacity: 0; transition: opacity .15s; }
 .canvas-item:hover .ci-actions { opacity: 1; }
 .canvas-item:has(.rename-sizer) .ci-actions { opacity: 1; }
 .ci-btn { display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border: 0; border-radius: 5px; background: none; color: var(--text-secondary); cursor: pointer; }
 .ci-btn:hover { background: var(--action-soft-hover); color: var(--action-primary); }
 .ci-delete:hover { background: var(--status-danger-bg); color: var(--status-danger); }
-.canvas-drawer-footer { flex: 0 0 auto; padding: 0 9px 9px; }
-.canvas-selection-actions { display: flex; align-items: center; width: 100%; gap: 6px; padding: 7px 4px 0; }
+.canvas-drawer-footer { display: flex; flex-direction: column; gap: var(--option-gap); flex: 0 0 auto; padding: 0 9px 9px; }
+.canvas-selection-actions { display: flex; align-items: center; width: 100%; gap: var(--option-gap); }
 .ci-batch-delete, .ci-clear-selection { display: inline-flex; align-items: center; justify-content: center; flex: 1 1 0; gap: 4px; min-height: 26px; padding: 4px 9px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); font: 600 11px var(--font-sans); cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
 .ci-batch-delete { color: var(--status-danger); background: var(--status-danger-bg); border-color: color-mix(in srgb, var(--status-danger) 30%, var(--border-subtle)); }
 .ci-batch-delete:hover { background: color-mix(in srgb, var(--status-danger) 14%, var(--surface-soft)); border-color: var(--status-danger); }

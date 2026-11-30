@@ -64,7 +64,16 @@ export function createDesktopAddressResolver(system: AddressResolver, local: Add
 
 const resolveDesktopAddress = createDesktopAddressResolver(resolveAddresses, queryLocalDns)
 
-export function desktopTransportOptions(allowLocal = false, resolveProxy?: NodeProviderTransportOptions['resolveProxy']): NodeProviderTransportOptions {
+export function desktopTransportOptions(allowLocal = false, resolveProxy?: NodeProviderTransportOptions['resolveProxy'], useProxy?: boolean): NodeProviderTransportOptions {
+  if (useProxy === false) resolveProxy = undefined
+  if (useProxy === true) {
+    const resolveConfiguredProxy = resolveProxy
+    resolveProxy = async (url, signal) => {
+      const proxy = await resolveConfiguredProxy?.(url, signal)
+      if (!proxy) throw new ProviderError('unsupported', { transportCode: 'proxy_unavailable' })
+      return proxy
+    }
+  }
   return { allowLocal, trustEnvironment: false, resolve: resolveDesktopAddress, ...(allowLocal ? {} : { ca: bundledCa, resolveProxy }) }
 }
 

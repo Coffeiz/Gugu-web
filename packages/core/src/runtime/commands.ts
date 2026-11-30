@@ -1,3 +1,4 @@
+import { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSchema } from '../contracts/agent-chat.js'
 import { desktopShellPlatform } from '@gugu/sandbox/desktop'
 import { parseAgentCommand } from '../agent/commands/menu.js'
 import { isAgentCommandHelpArgument } from '../agent/commands/help.js'
@@ -286,7 +287,7 @@ export function validateCommandParams(method: string, params: Fields): void {
       if (typeof params.queueClaim.token !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(params.queueClaim.token))
         throw new CoreError('invalid_request', '队列认领参数无效')
     }
-    if ((params.locale !== undefined && params.locale !== 'zh-CN' && params.locale !== 'ja-JP' && params.locale !== 'en-US')
+    if ((params.locale !== undefined && !agentChatLocaleSchema.safeParse(params.locale).success)
       || (params.interactive !== undefined && typeof params.interactive !== 'boolean')
       || (params.resumePassiveMessage !== undefined && typeof params.resumePassiveMessage !== 'boolean')
       || (params.modelId !== undefined && (typeof params.modelId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(params.modelId)))
@@ -303,7 +304,7 @@ export function validateCommandParams(method: string, params: Fields): void {
           || !(typeof (ref as Record<string, unknown>).id === 'number' && Number.isSafeInteger((ref as Record<string, unknown>).id)
             || typeof (ref as Record<string, unknown>).id === 'string' && String((ref as Record<string, unknown>).id).length <= 24000)
           || typeof (ref as Record<string, unknown>).label !== 'string' || String((ref as Record<string, unknown>).label).length > 255)))
-      || typeof params.clientId !== 'string' || !/^[A-Za-z0-9:_-]{1,64}$/.test(params.clientId)
+      || !agentChatClientMessageIdSchema.safeParse(params.clientId).success
       || typeof params.model.model !== 'string' || !params.model.model.trim() || params.model.model.length > 200
       || typeof params.model.base_url !== 'string' || params.model.base_url.length > 500)
       throw new CoreError('invalid_request', '运行启动参数无效')
@@ -454,7 +455,7 @@ export function validateCommandParams(method: string, params: Fields): void {
       throw new CoreError('invalid_request', 'IM 投递事件查询参数无效')
     if (params.stateOnly !== undefined && (params.stateOnly !== true || params.after !== undefined))
       throw new CoreError('invalid_request', '运行状态查询参数无效')
-    if ((method !== 'agent.sessions.events' || params.runId !== undefined) && (typeof params.runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/.test(params.runId)))
+    if ((method !== 'agent.sessions.events' || params.runId !== undefined) && !agentChatRunIdSchema.safeParse(params.runId).success)
       throw new CoreError('invalid_request', '运行 ID 无效')
   }
   if (['undo.preview', 'undo.apply', 'undo.redo'].includes(method)) {

@@ -1101,9 +1101,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
 
   function publicReadEgress(resolveProxy?: NodeProviderTransportOptions['resolveProxy']) {
     return {
-      async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>): Promise<T> {
+      async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T> {
         signal.throwIfAborted()
-        const transport = createNodeProviderTransport({ ...desktopTransportOptions(false, resolveProxy),
+        const transport = createNodeProviderTransport({ ...desktopTransportOptions(false, resolveProxy, useProxy),
           connectTimeoutMs: 10_000, writeTimeoutMs: 10_000 })
         try { return await execute(transport) }
         finally { await transport.close() }

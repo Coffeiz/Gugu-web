@@ -15,12 +15,12 @@ export function formatAgentReferenceBlock(
   location?: ResolvedObjectPath,
 ): string {
   if (location) fields = { ...fields, 路径: location.value, 路径类型: location.kind }
-  const lines = [`【引用对象】`, `【类型】${labels[object.kind]}`, `【ID】${JSON.stringify(object.id)}`]
+  const lines = [`[引用对象]`, `[类型]${labels[object.kind]}`, `[ID]${JSON.stringify(object.id)}`]
   for (const [label, value] of Object.entries(fields)) {
     if (value === undefined) continue
     const encoded = JSON.stringify(value)
-    if (encoded !== undefined) lines.push(`【${label}】${encoded}`)
+    if (encoded !== undefined) lines.push(`[${label}]${encoded}`)
   }
-  lines.push('【/引用对象】')
+  lines.push('[/引用对象]')
   return lines.join('\n')
 }

@@ -1,20 +1,20 @@
 <template>
   <div ref="cardRef" class="note-card"
-       :class="{ editing, 'search-highlight': highlight, 'nc-edit-pending': editing && !editReady, 'canvas-mode': canvasMode, 'hover-card-fx': canvasMode && !editing, connecting, 'connection-target': !!connectionTargetSide, 'palette-tint': !!noteAccent }"
+       :class="{ editing, 'search-highlight': highlight, 'nc-edit-pending': !canvasMode && editing && !editReady, 'canvas-mode': canvasMode, 'hover-card-fx': canvasMode && !editing, connecting, 'connection-target': !!connectionTargetSide, 'palette-tint': !!noteAccent }"
        :style="{ '--note-palette-accent': noteAccent, height: canvasMode && canvasHeight != null ? `${canvasHeight}px` : cardHeight }"
-       @mouseenter="isHovering = true" @mouseleave="isHovering = false" @wheel.stop>
+       @mouseenter="isHovering = true" @mouseleave="isHovering = false" @wheel.stop @keydown.meta.s.prevent="flushSave" @keydown.ctrl.s.prevent="flushSave">
     <!-- 编辑态：跟只读态一样按区域分标题区/正文区（不是靠"标题"文字样式段落类型），
          就地展开（跨两列由父级 grid-column 控制）；自动保存，主要退出方式是点卡外面
          （先补一次保存再退出）——但"点外面"这个出口不够显眼（画布上尤其容易让人以为
          点哪都在编辑器范围内，找不到退出的地方），补一个常驻的"完成"按钮兜底。 -->
-    <template v-if="editing">
+    <template v-if="editing || canvasMode">
       <div class="nc-edit-head">
         <input
-          ref="titleInputRef" @pointerdown.stop
+          ref="titleInputRef" @pointerdown.stop @focus="activateCanvasEditor"
           v-model="draftTitle" class="nc-title-input" :placeholder="t('mindUi.optionalTitle')"
           @keydown.enter.prevent="bodyEditorRef?.focus()"
         />
-        <ColorSwatches :model-value="note.color" :allow-none="!canvasMode" @update:model-value="c => emit('color', c)" />
+        <ColorSwatches v-if="editing" :model-value="note.color" :allow-none="!canvasMode" @update:model-value="c => emit('color', c)" />
       </div>
       <!-- pendingFocus 有具体目标（标题/某一行）时不让编辑器自己 autofocus:'end'——它内部的
            自动聚焦是异步触发的，晚于下面 watch 里 nextTick 后的手动定位，会把光标又抢回文档
@@ -22,12 +22,24 @@
            @pointerdown.stop：画布贴纸场景下这张卡的根节点是可拖拽的（见 NoteSticker.vue），
            在编辑器里点字/选字/点工具栏不该被外层拖拽阈值判定拦截——列表页没有拖拽，加这个
            不影响原有行为。 -->
-      <NoteEditor :selection-source="note.id > 0 ? { id: note.id, label: title || String(note.id), revision: note.updatedAt, version: note.version } : undefined" ref="bodyEditorRef" v-model="draftBody" :autofocus="pendingFocus === null"
-                  :float-toolbar="canvasMode" :edit-ready="editReady"
-                  @submit="finishEditing" @pointerdown.stop @wheel.stop>
+      <NoteEditor :selection-source="note.id > 0 ? { id: note.id, label: title || String(note.id), revision: note.updatedAt, version: note.version } : undefined" ref="bodyEditorRef" v-model="draftBody" :autofocus="!canvasMode && pendingFocus === null"
+                  :float-toolbar="canvasMode" :edit-ready="editReady" :show-toolbar="!canvasMode || editing" @focus="activateCanvasEditor" @update:model-value="activateCanvasEditor"
+                  @submit="persistDraft ? flushSave() : finishEditing()" @pointerdown.stop @wheel.stop>
         <template #foot-actions>
-          <span v-if="conflict" class="nc-conflict">{{ t('mindUi.conflictRefreshed') }}</span>
-          <button class="nc-done-btn" @pointerdown.stop @click.stop="finishEditing" :title="t('mindUi.editDone')">
+          <template v-if="conflict">
+            <span class="nc-conflict" role="status">{{ t('mindUi.conflictRefreshed') }}</span>
+            <button v-if="persistDraft" type="button" class="nc-done-btn" @click.stop="discardDraft">
+              {{ t('mindEditorUi.discardDraft') }}
+            </button>
+          </template>
+          <button v-else-if="draftSaveFailed" type="button" class="nc-done-btn" :disabled="savingDraft" @click.stop="flushSave">
+            {{ t('mindEditorUi.retrySave') }}
+          </button>
+          <button v-if="canvasMode" type="button" class="nc-done-btn" :title="t('mindUi.delete')"
+                  :aria-label="t('mindUi.delete')" :disabled="savingDraft" @click.stop="emit('delete')">
+            <PhTrash :size="12" weight="bold" />
+          </button>
+          <button v-if="!persistDraft" class="nc-done-btn" @pointerdown.stop @click.stop="finishEditing" :title="t('mindUi.editDone')">
             <PhCheck :size="12" weight="bold" /> {{ t('mindUi.editDone') }}
           </button>
         </template>
@@ -83,10 +95,12 @@
 import SelectionToolbar from '@/components/common/selection/SelectionToolbar.vue'
 import { readRenderedSelection } from '@/components/common/selection/selectionDraft'
 
+import { onBeforeRouteLeave } from 'vue-router'
+import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PhCheck, PhPencilSimple, PhTrash } from '@phosphor-icons/vue'
-import { combineTitleBody, mdToPreviewHtml, splitMindTitleBody } from '@/composables/mind/useMindEditor'
+import { readMindPreviewCaret, combineTitleBody, mdToPreviewHtml, splitMindTitleBody } from '@/composables/mind/useMindEditor'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import type { MindNote } from '@/services/api'
 import CardAffordances from '@/components/common/mind/CardAffordances.vue'
@@ -120,6 +134,7 @@ const props = defineProps<{
   editing: boolean
   highlight: boolean
   conflict: boolean
+  persistDraft?: (md: string, version: number) => Promise<number | false>
   // 画布便签（NoteSticker.vue）用这个把材质换回纸感——不透明的纸色/纯色淡染，跟笔记页
   // 时间流里半透明的玻璃质感（.note-card 默认背景）刻意区分开：无限画布上贴纸叠贴纸的
   // 场合，半透明会互相透出底下别的贴纸内容，看着很乱；便签本来就该是"不透明的实体小卡片"
@@ -183,9 +198,15 @@ const titleInputRef = ref<HTMLInputElement | null>(null)
 // 点哪进编辑态光标就落在哪：'title' 落标题框，数字落正文对应行（跟 mdToPreviewHtml 的
 // data-line-unit 对应），null 就随 NoteEditor 自己的 autofocus:'end'（默认落文档末尾）。
 const pendingFocus = ref<'title' | number | null>(null)
-function startEditAt(target: 'title' | number | null) {
+let pendingFocusOffset: number | undefined
+function startEditAt(target: 'title' | number | null, offset?: number) {
+  pendingFocusOffset = offset
   pendingFocus.value = target
   emit('edit')
+}
+
+function activateCanvasEditor() {
+  if (props.canvasMode && !props.editing) emit('edit')
 }
 
 function serializeDraft(): string {
@@ -195,19 +216,73 @@ function serializeDraft(): string {
 /** 自动保存：停顿 AUTOSAVE_MS 没再改就存一次；不再有手动「保存」这个动作。 */
 const AUTOSAVE_MS = 900
 let saveTimer: ReturnType<typeof setTimeout> | null = null
-function flushSave() {
+const savingDraft = ref(false)
+const draftSaveFailed = ref(false)
+let savedDraft = ''
+let draftVersion = 0
+let draftSave: Promise<boolean> | undefined
+async function flushSave(): Promise<boolean> {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
-  const md = serializeDraft()
-  if (md !== props.note.contentMd) emit('save', md)
+  if (!props.persistDraft) {
+    const md = serializeDraft()
+    if (md !== props.note.contentMd) emit('save', md)
+    return true
+  }
+  while (draftSave) if (!await draftSave) return false
+  if (props.conflict) return false
+  while (serializeDraft() !== savedDraft) {
+    const md = serializeDraft()
+    const persist = props.persistDraft
+    savingDraft.value = true
+    draftSave = (async () => {
+      try {
+        const version = await persist(md, draftVersion)
+        draftSaveFailed.value = version === false
+        if (version === false) return false
+        savedDraft = md
+        draftVersion = version
+        return true
+      } catch {
+        draftSaveFailed.value = true
+        return false
+      } finally {
+        savingDraft.value = false
+        draftSave = undefined
+      }
+    })()
+    if (!await draftSave) return false
+  }
+  return true
 }
+if (props.persistDraft) onBeforeRouteLeave(() => !props.editing || flushSave())
+
+async function discardDraft() {
+  if (!await confirmDialog({
+    title: t('mindEditorUi.discardDraft'), message: t('mindEditorUi.discardDraftMessage'),
+    confirmText: t('mindEditorUi.discardDraft'), tone: 'danger',
+  })) return
+  clearTimeout(saveTimer ?? undefined)
+  saveTimer = null
+  closedByFinish = true
+  draftTitle.value = _split.value.titleRaw
+  draftBody.value = _split.value.body
+  emit('close')
+}
+
 function scheduleSave() {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(flushSave, AUTOSAVE_MS)
 }
 watch([draftTitle, draftBody], () => { if (props.editing) scheduleSave() })
-watch(() => props.note.contentMd, () => {
-  if (!props.editing) pendingPreviewMd.value = null
-})
+watch(() => props.note.contentMd, md => {
+  if (props.editing) return
+  pendingPreviewMd.value = null
+  if (props.canvasMode) {
+    const parts = splitMindTitleBody(md)
+    draftTitle.value = parts.titleMarkdown
+    draftBody.value = parts.body
+  }
+}, { immediate: true })
 
 /** 点卡片外面：先补一次保存，再退出编辑态（不再是「取消」，没有可丢弃的东西）。
  *  NoteEditor 的「样式」「插入」抽屉是原地展开、卡片的真实 DOM 后代，点里面的按钮天然
@@ -229,9 +304,9 @@ function onDocDown(e: MouseEvent) {
 // 一次会拿同一份 draft、同一个旧 version 再发一次 PATCH——自己把自己撞出 409。这个标记
 // 就是防止同一次关闭被 flush 两遍。
 let closedByFinish = false
-function finishEditing() {
+async function finishEditing() {
+  if (!await flushSave()) return
   closedByFinish = true
-  flushSave()
   emit('close')
 }
 
@@ -317,12 +392,19 @@ watch(() => props.editing, async (v, prev) => {
   if (v) {
     closedByFinish = false
     editReady.value = false
-    draftTitle.value = _split.value.titleRaw
-    draftBody.value = _split.value.body
+    if (!props.canvasMode) {
+      draftTitle.value = _split.value.titleRaw
+      draftBody.value = _split.value.body
+    }
+    const stored = splitMindTitleBody(props.note.contentMd)
+    savedDraft = props.canvasMode ? combineTitleBody(stored.titleMarkdown, stored.body) : serializeDraft()
+    if (props.canvasMode && serializeDraft() !== savedDraft) scheduleSave()
+    draftVersion = props.note.version
+    draftSaveFailed.value = false
     document.addEventListener('mousedown', onDocDown, true)
     await nextTick()   // 等 NoteEditor 挂载、自己的 autofocus:'end' 先跑完，这里再改写光标位置
     if (pendingFocus.value === 'title') titleInputRef.value?.focus()
-    else if (typeof pendingFocus.value === 'number') bodyEditorRef.value?.focusAtLineUnit(pendingFocus.value)
+    else if (typeof pendingFocus.value === 'number') bodyEditorRef.value?.focusAtLineUnit(pendingFocus.value, pendingFocusOffset)
     pendingFocus.value = null
     editReady.value = true   // 光标真正落定了，这时候才让卡片显形
   } else {
@@ -342,7 +424,7 @@ watch(() => props.editing, async (v, prev) => {
   // offsetHeight 强制回流，让浏览器先"确认"这个旧高度，下一帧再改成目标值才会真的触发
   // 过渡（不这么做，同一帧内连续两次赋值可能被合并、直接跳到终值不播动画）。动画播完
   // 恢复 auto，不然后续内容变化（继续打字撑高、预览态点"展开"）会被钉死在这个旧 px 值上。
-  if (el && startH != null) {
+  if (!props.canvasMode && el && startH != null) {
     cardHeight.value = 'auto'
     await nextTick()
     const endH = el.offsetHeight
@@ -360,6 +442,7 @@ watch(() => props.editing, async (v, prev) => {
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocDown, true)
   if (heightResetTimer) clearTimeout(heightResetTimer)
+  if (saveTimer) clearTimeout(saveTimer)
 })
 
 /** 标题只在首行真是 `#` 标题格式时才从正文摘出来单独展示；纯正文/待办/列表开头的便签
@@ -427,8 +510,8 @@ function onBodyClick(e: MouseEvent) {
   // 还是会照常触发，不额外拦住的话选完文字会立刻被拽进编辑态，选区也跟着没了。
   const sel = window.getSelection()
   if (sel && !sel.isCollapsed && sel.toString().length > 0) return
-  const lineEl = t.closest<HTMLElement>('[data-line-unit]')
-  startEditAt(lineEl ? Number(lineEl.dataset.lineUnit) : null)
+  const caret = readMindPreviewCaret(e)
+  startEditAt(caret?.unit ?? null, caret?.offset)
 }
 
 // 画布便签（NoteSticker.vue）复用这个组件本体做展示/编辑，拖拽克隆需要这张卡真实的根
@@ -497,7 +580,7 @@ defineExpose({ rootEl: cardRef })
 .note-card.editing {
   display: flex; flex-direction: column;
 }
-.note-card.editing :deep(.note-editor) {
+.note-card:is(.editing, .canvas-mode) :deep(.note-editor) {
   flex: 1; display: flex; flex-direction: column; min-height: 0;
 }
 /* 工具栏模糊淡入：卡片本身通过 nc-edit-pending 这层 opacity 整卡显形是瞬间的（光标定位
@@ -513,7 +596,7 @@ defineExpose({ rootEl: cardRef })
 .note-card.editing :deep(.ne-body) {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
 }
-.note-card.canvas-mode.editing :deep(.ne-body) { overflow: auto; }
+.note-card.canvas-mode :deep(.ne-body) { flex: 1; min-height: 0; overflow: auto; }
 .note-card.editing :deep(.ne-body .ProseMirror) {
   flex: 1; min-height: 0;
 }

@@ -520,7 +520,7 @@ export const useMindStore = defineStore('mind', () => {
     return item
   }
 
-  async function updateCanvasNote(nodeId: number, fields: { title?: string; contentMd?: string; color?: string | null }) {
+  async function updateCanvasNote(nodeId: number, fields: { title?: string; contentMd?: string; color?: string | null }, expectedVersion?: number) {
     const item = canvasItems.value.find(current => current.nodeId === nodeId)
     if (!item) return
 
@@ -536,7 +536,7 @@ export const useMindStore = defineStore('mind', () => {
       rollback: () => { item.node = previous },
       request: async mutation => {
         try {
-          return await mindApi.updateCanvasNote(nodeId, { ...fields, version: previous.version }, { mutationId: mutation.mutationId })
+          return await mindApi.updateCanvasNote(nodeId, { ...fields, version: expectedVersion ?? previous.version }, { mutationId: mutation.mutationId })
         } catch (e: any) {
           if (e?.status === 409) throw new MindConflictError()
           throw e

@@ -90,7 +90,7 @@ export async function resolveAgentChatReferences(client: Pick<PoolClient, 'query
         client: 'SELECT name,email,phone,address,notes FROM clients WHERE id=$1 AND user_id=$2',
         project: 'SELECT id,name,status,contact_name,progress,current_stage,summary,start_date,deadline FROM projects WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL',
         event: 'SELECT id,title,date,time,description FROM calendar_events WHERE id=$1 AND user_id=$2',
-        canvas_note: "SELECT id,title,content_plain,kind FROM mind_nodes WHERE id=$1 AND user_id=$2 AND kind IN ('note','canvas_note') AND deleted_at IS NULL",
+        canvas_note: "SELECT id,title,kind FROM mind_nodes WHERE id=$1 AND user_id=$2 AND kind IN ('note','canvas_note') AND deleted_at IS NULL",
         scheduled_task: 'SELECT id,name,enabled,cron,payload FROM scheduled_tasks WHERE id=$1 AND user_id=$2',
       }
       row = (await client.query(queries[kind]!, [id, owner])).rows[0]
@@ -112,7 +112,7 @@ export async function resolveAgentChatReferences(client: Pick<PoolClient, 'query
       标题: row.title, 日期: row.date, 时间: fallback(row.time, '全天'), 描述: fallback(row.description, '无'),
     }))
     else if (kind === 'canvas_note') blocks.push(formatAgentReferenceBlock({ kind: 'canvas_note', id: id }, {
-      对象类别: row.kind, 标题: fallback(row.title, '无标题'), 正文: ref.selection ? undefined : clip(row.content_plain, 900),
+      对象类别: row.kind, 标题: fallback(row.title, '无标题'),
       ...selectionReferenceFields(ref.selection),
     }))
     else if (kind === 'conversation') blocks.push(formatAgentReferenceBlock({ kind: 'conversation', id: id }, {

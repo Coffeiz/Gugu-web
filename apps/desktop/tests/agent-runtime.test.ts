@@ -275,18 +275,25 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成前缀回归'))
     const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
     async function send(text: string, clientId: string) {
-      const { run_id: runId } = await runs.start(session.id, text, clientId, {
+      const receipt = await runs.start(session.id, text, clientId, {
         provider: 'local', api_format: 'anthropic', base_url: `http://127.0.0.1:${address.port}/v1`,
         api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
       })
-      await expect.poll(async () => (await read(session.id, runId, 0)).status).toBe('completed')
+      await expect.poll(async () => (await read(session.id, receipt.run_id, 0)).status).toBe('completed')
+      return receipt
     }
     function prefix(requestIndex: number) {
       const message = requests[requestIndex]?.messages.find(message => JSON.stringify(message.content).includes('[system-reminder]'))
       expect(message).toBeDefined()
       return message
     }
-    await send('合成记忆写入', 'synthetic-remember-run')
+    const first = await send('合成记忆写入', 'synthetic-remember-run')
+    const retried = await send('合成记忆写入', 'synthetic-remember-run')
+    expect(retried.run_id).toBe(first.run_id)
+    expect(retried.user_message_id).toBe(first.user_message_id)
+    const messages = await sql`SELECT id FROM conversation_messages
+      WHERE session_id=${session.id} AND role='user' AND client_message_id='synthetic-remember-run'`.execute(runtime.db)
+    expect(messages.rows).toEqual([{ id: first.user_message_id }])
     expect(requests).toHaveLength(2)
     const memory = await readSqliteAgentMemory(runtime.db, ownerId, '', new AbortController().signal)
     expect(memory.memory.pattern).toContain(rememberText)

@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { openStreamedAgentGet } from '@gugu/core/tools'
+import { ProviderError } from '@gugu/core/providers'
 import type { ProviderTransport } from '@gugu/core/providers'
 import { createNodeProviderTransport } from '@gugu/core/providers/node'
 import type { SafeEgressReadSettings } from '@gugu/core/preferences/safe-egress'
@@ -96,9 +97,11 @@ async function resolveThroughProxy(proxy: SafeEgressProxy, hostname: string, sig
 
 /** 公网 Agent 请求使用当前管理员出站策略，DNS 解析和实际连接固定同一个公网 IP。 */
 export function createPublicAgentEgress(readSettings: () => SafeEgressReadSettings, secretKey: string) {
-  function transportFor(signal: AbortSignal) {
+  function transportFor(signal: AbortSignal, useProxy?: boolean) {
     signal.throwIfAborted()
     const proxy = configuredProxy(readSettings(), secretKey)
+    if (useProxy === false && proxy) throw new ProviderError('unsupported', { transportCode: 'proxy_required' })
+    if (useProxy === true && !proxy) throw new ProviderError('unsupported', { transportCode: 'proxy_unavailable' })
     const proxyHostname = proxy ? new URL(proxy.url).hostname : null
     return createNodeProviderTransport({
       allowLocal: false, trustEnvironment: false, connectTimeoutMs: 10_000, writeTimeoutMs: 10_000,
@@ -119,8 +122,8 @@ export function createPublicAgentEgress(readSettings: () => SafeEgressReadSettin
   }
   return {
     assertConfigured() { configuredProxy(readSettings(), secretKey) },
-    async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>): Promise<T> {
-      const transport = transportFor(signal)
+    async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T> {
+      const transport = transportFor(signal, useProxy)
       try { return await execute(transport) }
       finally { await transport.close() }
     },

@@ -9,7 +9,7 @@ const HTTP_GET_RETRY_DELAYS = [1000, 2000] as const
 
 /** 通过宿主授权的公网传输执行有界 GET；重定向由工具逐跳重新校验。 */
 export function createAgentHttpGetPort(egress: {
-  withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>): Promise<T>
+  withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T>
 }): HttpGetPort {
   return { async get(input, callerSignal) {
     const deadline = AbortSignal.timeout(HTTP_GET_TIMEOUT_MS)
@@ -42,7 +42,7 @@ export function createAgentHttpGetPort(egress: {
             }
             return { status: response.status, headers: response.headers, body: Buffer.concat(chunks, size) }
           } finally { await Promise.resolve(response.cancel()).catch(() => undefined) }
-        })
+        }, input.useProxy)
         checkDeadline()
         return result
       } catch (error) {

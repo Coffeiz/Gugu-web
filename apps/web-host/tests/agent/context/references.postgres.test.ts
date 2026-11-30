@@ -24,8 +24,8 @@ test('显式引用只读取 owner 对象，保留目录及消息锚点且不混�
       const input = { message: '用户问题', references: [{ type: 'file', id: 2, label: '展示标签' }, { type: 'file', id: 3 }, { type: 'file', id: 4 }, { type: 'conversation', id: 6 }] }
       const content = await resolveAgentChatReferences(client, owner, input)
       const text = String((content![0] as { text: string }).text)
-      assert.match(text, /【类型】对话\n【ID】6/)
-      assert.doesNotMatch(text, /【类型】文件|展示标签/)
+      assert.match(text, /\[类型\]对话\n\[ID\]6/)
+      assert.doesNotMatch(text, /\[类型\]文件|展示标签/)
       assert.deepEqual(content![1], { type: 'text', text: '用户问题' })
       assert.equal(await resolveAgentChatReferences(client, other, { message: '', references: [{ type: 'file', id: 2 }, { type: 'conversation', id: 6 }] }), null)
     } finally { client.release() }
@@ -58,8 +58,8 @@ test('磁盘文件引用和正文组装在同一条消息中，沙盒路径从�
     const content = await resolveAgentChatReferences(db, owner, { message, references: [{ ...reference, id }] }, root)
     assert.ok(content)
     assert.equal(content.length, 2)
-    assert.match((content[0] as { text: string }).text, /【路径】"\/personal\/资料\/会议记录\.md"/)
-    assert.match((content[0] as { text: string }).text, /【相对路径】"资料\/会议记录\.md"/)
+    assert.match((content[0] as { text: string }).text, /\[路径\]"\/personal\/资料\/会议记录\.md"/)
+    assert.match((content[0] as { text: string }).text, /\[相对路径\]"资料\/会议记录\.md"/)
     assert.doesNotMatch(JSON.stringify(content), /客户端伪造|个人文件/)
     assert.match((content[0] as { text: string }).text, /gugu:\/\/open-object\/file\/path-/)
     assert.deepEqual(content[1], { type: 'text', text: message })

@@ -239,14 +239,13 @@ const todayStr = computed(() => {
 }
 
 .topbar {
-  position: absolute;
-  top: var(--web-workspace-top-inset);
-  left: 20px;
-  right: 24px;
+  position: relative;
+  flex: none;
+  margin-inline: 20px 24px;
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  gap: var(--space-sm);
   padding: var(--space-lg);
   background: var(--glass-card-background);
   overflow: visible;  /* 按钮外发阴影不能被顶栏裁掉 */
@@ -334,11 +333,20 @@ html[data-theme='dark'] .topbar-actions .topbar-upload-button {
 
 .route-page-host { display: contents; }
 
+.layout-main:not(.full-bleed) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-top: var(--web-workspace-top-inset);
+}
+
 .page-content {
+  flex: 1;
   height: 100%;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: auto;
-  padding: 128px 34px var(--space-xl) 30px;
+  padding: 0 34px var(--space-xl) 30px;
   box-sizing: border-box;
 }
 

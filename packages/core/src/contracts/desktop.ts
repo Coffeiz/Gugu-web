@@ -1,3 +1,4 @@
+import type { AgentChatEvent, AgentChatSessionReceipt } from './agent-chat.js'
 export const DESKTOP_CALENDAR_UNDO_CONTEXT = 'desktop-calendar'
 import type { ClientFields, ClientSummary } from './index.js'
 import type { DisplayItem } from '../agent/models.js'
@@ -423,15 +424,15 @@ export interface DesktopAgentImportedQueue { queueId: string; items: DesktopAgen
 export interface DesktopAgentEventPage {
   executionState?: string
   runId: string | null
-  events: { type: string; [key: string]: unknown }[]
+  events: AgentChatEvent[]
   cursor: number
   status: string
   hasMore: boolean
 }
 export type DesktopAgentChatEvent =
-  | { type: 'session_id'; operationId: string; session_id: number; user_message_id?: number; run_id?: string; client_message_id?: string }
+  | (AgentChatSessionReceipt & { operationId: string })
   | { type: 'content'; operationId: string; text: string }
-  | { type: 'projected'; operationId: string; event: { type: string; [key: string]: unknown } }
+  | { type: 'projected'; operationId: string; event: AgentChatEvent }
 
 
 export type DesktopAgentSessionCommand =

@@ -1,16 +1,17 @@
+import { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSchema } from '@gugu/core/contracts'
 import { selectionSnapshotSchema } from '@gugu/core/agent'
 import { Readable } from 'node:stream'
 import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import type { AgentChatService as CoreAgentChatService } from '@gugu/core/agent'
+import type { AgentChatEvent, AgentChatService as CoreAgentChatService } from '@gugu/core/agent'
 import { z } from 'zod'
 import { parsePythonInteger } from '../../../http/request.js'
 
 const chatBody = z.object({
   message: z.string(),
-  client_message_id: z.string().max(64).regex(/^[A-Za-z0-9:_-]+$/).nullish(),
+  client_message_id: agentChatClientMessageIdSchema.nullish(),
   credential_id: z.number().int().positive().max(2147483647).nullable().optional(),
-  locale: z.enum(['zh-CN', 'ja-JP', 'en-US']).nullish(),
+  locale: agentChatLocaleSchema.nullish(),
   session_id: z.number().int().safe().nullish(),
   pending_queue_id: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).nullish(),
   pending_queue_item_key: z.number().int().positive().safe().nullish(),
@@ -26,7 +27,7 @@ const chatBody = z.object({
 })
 
 export type AgentChatInput = z.infer<typeof chatBody>
-export type AgentChatEvent = { type: string; [key: string]: unknown }
+export type { AgentChatEvent } from '@gugu/core/agent'
 
 /** Core 定义生命周期契约；HTTP route 仅提供认证后的输入适配。 */
 export type AgentChatService = CoreAgentChatService<AgentChatInput>
@@ -85,12 +86,12 @@ export function registerAgentChatRoutes(app: FastifyInstance, options: AgentChat
   })
   app.get<{ Params: { session_id: string }; Querystring: { run_id?: unknown } }>('/api/v1/agent/sessions/:session_id/stream', { preHandler: options.requireUser }, async (request, reply) => {
     const id = parsePythonInteger(request.params.session_id)
-    const runId = request.query.run_id
-    if (id == null || (runId !== undefined && (typeof runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/.test(runId))))
+    const runId = agentChatRunIdSchema.optional().safeParse(request.query.run_id)
+    if (id == null || !runId.success)
       return reply.code(422).send({ detail: '会话或运行 ID 无效' })
     const connection = requestStreamSignal(request, reply)
     let events: AsyncIterable<AgentChatEvent> | null
-    try { events = await options.service.resume(options.userIdFromRequest(request), id, connection.signal, runId) }
+    try { events = await options.service.resume(options.userIdFromRequest(request), id, connection.signal, runId.data) }
     catch (error) { connection.cleanup(); throw error }
     if (!events) { connection.cleanup(); return reply.code(404).send({ detail: '对话不存在' }) }
     return stream(reply, events)

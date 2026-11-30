@@ -30,7 +30,10 @@ const digest = (value: unknown) => createHash('sha256').update(stableJson(value)
 const encode = (text: string) => new TextEncoder().encode(text)
 async function* collectSource<T>(values: readonly T[]) { yield* values }
 async function all(source: AsyncIterable<ProviderEvent>) { const result: ProviderEvent[] = []; for await (const event of source) result.push(event); return result }
-function setup(scripts: readonly (string | { status: number; body: JsonObject })[], options: { config?: ProviderConfig; history?: CanonicalMessage[]; requestPrefix?: CanonicalMessage[]; systemPrompt?: string; probeSink?: ProviderProbeSink; observation?: AgentObservationPort; extraReminder?: string; initialImage?: boolean; now?: () => number; coordinator?: PrefixCoordinator; diagnose?: (code: string, error: unknown) => void; sourceLoad?: CanonicalContextPorts['load']; scopeHash?: string; log?: AgentRunnerPorts<CanonicalRunContext>['log'] } = {}) {
+type ProviderScript = string | { status: number; body: JsonObject }
+  | ((signal: AbortSignal) => Promise<string>)
+
+function setup(scripts: readonly ProviderScript[], options: { config?: ProviderConfig; history?: CanonicalMessage[]; requestPrefix?: CanonicalMessage[]; systemPrompt?: string; probeSink?: ProviderProbeSink; observation?: AgentObservationPort; extraReminder?: string; initialImage?: boolean; now?: () => number; coordinator?: PrefixCoordinator; diagnose?: (code: string, error: unknown) => void; sourceLoad?: CanonicalContextPorts['load']; scopeHash?: string; log?: AgentRunnerPorts<CanonicalRunContext>['log'] } = {}) {
   let id = 0, index = 0
   const sent: ProviderHttpRequest[] = []
   const currentContent: Json = options.initialImage ? [{ type: 'text', text: '读取合成信息' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aW5pdGlhbA==' } }] : '读取合成信息'
@@ -48,10 +51,11 @@ function setup(scripts: readonly (string | { status: number; body: JsonObject })
     if (hydrate && value.type === 'attachment_ref' && typeof value.attach_id === 'string' && media.has(value.attach_id)) return structuredClone(media.get(value.attach_id)!)
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mediaCodec(item, hydrate)]))
   }
-  const transport: ProviderTransport = { request: vi.fn(async request => {
+  const transport: ProviderTransport = { request: vi.fn(async (request, signal) => {
     const { onTiming: _onTiming, ...wire } = request
     sent.push(structuredClone(wire))
-    const text = scripts[index++]
+    const script = scripts[index++]
+    const text = typeof script === 'function' ? await script(signal) : script
     if (text === undefined) throw new Error('协议请求超出合成脚本范围')
     return { status: typeof text === 'string' ? 200 : text.status, headers: {}, body: collectSource([encode(typeof text === 'string' ? text : JSON.stringify(text.body))]), cancel: vi.fn() }
   }) }
@@ -794,4 +798,71 @@ it('日历回执展示事件标识、时间、提醒与批量结果', () => {
   expect(failure).toContain(' · 失败 · 事件标题重名\n[候选事件]')
   expect(failure).toContain('[事件 ID]7')
   expect(failure).not.toContain('[原因]')
+})
+
+describe('首轮标题生成', () => {
+  const completion: Parameters<CanonicalContextPorts['finalization']['complete']>[0] = {
+    identity, modelIdentity: 'model-a', text: '这是首轮回复。', accessScopeHash: digest(identity),
+    request: null, projection: null, requestSystemPrompt: '', requestTools: [],
+    providerContextInput: null, providerCompacted: false, hadTools: false,
+  }
+
+  it('模型未在截止前响应时，记录失败且交不出候选标题', async () => {
+    const diagnose = vi.fn()
+    const value = setup([signal => new Promise<string>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })], { diagnose })
+    const updateTitle = vi.fn()
+    value.provider.scheduleSessionTitle(completion, async (_input, complete) => {
+      updateTitle(await complete('生成标题'))
+    })
+    await value.provider.close()
+    expect(value.sent).toHaveLength(1)
+    expect(updateTitle).not.toHaveBeenCalled()
+    expect(diagnose).toHaveBeenCalledWith('session_title_failed', expect.any(Error))
+  }, 25_000)
+
+  it('模型超过旧的五秒期限后仍能返回候选标题', async () => {
+    const response = JSON.stringify({ choices: [{ message: { content: '办公文件测试' }, finish_reason: 'stop' }] })
+    const value = setup([async signal => {
+      await new Promise(resolve => setTimeout(resolve, 5_100))
+      signal.throwIfAborted()
+      return response
+    }])
+    const updateTitle = vi.fn()
+    value.provider.scheduleSessionTitle(completion, async (_input, complete) => {
+      updateTitle(await complete('生成标题'))
+    })
+    await value.provider.close()
+    expect(updateTitle).toHaveBeenCalledWith('办公文件测试')
+  }, 10_000)
+
+  it('Anthropic 使用协议必填的模型预算而非标题专用预算', async () => {
+    const response = JSON.stringify({ content: [{ type: 'text', text: '办公文件测试' }], stop_reason: 'end_turn' })
+    const value = setup([response], { config: { provider: 'anthropic', model: 'synthetic-model', max_tokens: 2048 } })
+    const updateTitle = vi.fn()
+    value.provider.scheduleSessionTitle(completion, async (_input, complete) => {
+      updateTitle(await complete('生成标题'))
+    })
+    await value.provider.close()
+    expect(value.sent[0]?.body).toMatchObject({ max_tokens: 2048 })
+    expect(updateTitle).toHaveBeenCalledWith('办公文件测试')
+  })
+
+  it.each([
+    { content: '办公文件测试', finishReason: 'stop', expected: '办公文件测试' },
+    { content: '', finishReason: 'length', expected: '' },
+  ])('按模型返回处理标题（$finishReason）', async ({ content, finishReason, expected }) => {
+    const value = setup([JSON.stringify({
+      choices: [{ message: { content }, finish_reason: finishReason }],
+      usage: { prompt_tokens: 12, completion_tokens: finishReason === 'length' ? 40 : 6 },
+    })])
+    const result = vi.fn()
+    value.provider.scheduleSessionTitle(completion, async (_input, complete) => {
+      result(await complete('生成标题'))
+    })
+    await value.provider.close()
+    expect(value.sent[0]?.body).not.toHaveProperty('max_tokens')
+    expect(result).toHaveBeenCalledWith(expected)
+  })
 })

@@ -109,3 +109,25 @@ corepack pnpm --filter @gugu/webui migrate check
 Node 单元/HTTP 回归不读用户 `.env` 或真实数据库。要额外运行 PostgreSQL 集成回归，设置 `GUGU_WEBUI_TEST_DATABASE_URL` 指向可创建临时 schema 的测试数据库；测试仅使用随机 schema 和合成用户，并在结束时删除自己创建的 schema。
 
 用户记忆正文位于用户存储目录下的 `.agent/memories/`，IM 记忆按平台及会话范围存于其 `im/` 子目录。开发版直接使用新路径。
+
+### Node 生产 Compose 与旧版切换
+
+仓库根目录的 `docker-compose.node.prod.yml` 把 Node Web Host 和前端静态资源部署为一个应用镜像，配套 PostgreSQL 18 和 Redis。该镜像关闭 Agent Shell 和网页终端的执行后端。需要这些能力时，使用专用非 root 账号运行原生 Linux Web Host，并按 [Bubblewrap 部署说明](deploy/bubblewrap/README.md) 安装和检查隔离环境。前面的单应用 Compose 仍可用于开发验收。生产配置可从根目录的 `.env.node.prod.example` 复制到 `.env.node.prod`，填入现有部署的 JWT 密钥、管理员配置和连接参数。
+
+生产 Compose 默认沿用旧版的宿主数据目录、数据库卷、Redis 卷、配置卷和日志卷。所有命名卷都必须预先存在。升级时核对实际卷名、数据库版本及 Redis 镜像版本，使用原卷；全新部署显式创建数据库、Redis、配置和日志卷。保留 `/data/byok/.byok-master-key` 原文件，并检查镜像中的 `node` 用户能读取密钥和配置、写入用户目录和日志。已有配置文件需要可写，配置目录需要允许原子替换。全新部署若需通过 Admin 保存配置，在配置卷中预先创建内容为 `{}` 的 `config.override.json`。
+
+生产模式下，连接和本地存储路径由环境管理。完整的 `GUGU_WEBUI_DATABASE_URL` 和 `GUGU_WEBUI_REDIS_URL` 优先于旧的分项连接变量，分项密码由部署入口编码。此模式下调整连接需修改部署环境并重建容器。完整 URL 只控制应用连接，Compose 配套服务仍使用分项变量；已初始化的数据库应使用现有账号和密码。若数据库和 Redis 都由外部提供，可用单应用 Compose，或给生产 Compose 的 Web 启动和迁移命令加 `--no-deps`。
+
+1. 提前构建镜像。切换时先停止旧应用、Worker 和 IM Gateway。使用已有的备份流程保存 PostgreSQL、Redis、用户目录、配置和原密钥。复用卷时，两套 Compose 的数据库和 Redis 容器也不能同时运行。
+2. 从仓库根目录执行下列命令。数据库检查返回 2 表示有待执行的迁移；若报结构漂移或旧 schema 不兼容，先在恢复的副本上完成迁移排查再切换。
+3. 启动后检查 readiness、旧用户文件和管理员配置，确认已有 BYOK 凭据可用。重建 Web 容器后重复检查。若需回滚且 schema 已变化，使用升级前的备份恢复对应数据库，再启动旧版。
+4. 默认仅绑定回环地址。生产由宿主反向代理提供域名和 TLS，代理应保留 Host、支持 SSE 并关闭流式响应缓冲。通过 `GUGU_ADMIN_ALLOWED_HOSTS` 配置 Admin 允许的域名。
+
+```sh
+docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml build web
+docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml up -d --wait postgres redis
+docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml run --rm --no-deps web apps/web-host/dist/migrate.js check
+# 已备份且确认需要迁移时执行 apply，然后重新执行 check。
+docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml run --rm --no-deps web apps/web-host/dist/migrate.js apply
+docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml up -d --wait web
+```

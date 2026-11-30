@@ -134,6 +134,7 @@ it('Desktop SSE 事件通过 Web 聊天流协议转发并输出终态', async ()
       if (command.action !== 'send') throw new Error('预期发送命令')
       expect(structuredClone(command).references).toEqual([reference])
       expect(command.locale).toBe('ja-JP')
+      for (const listener of listeners) listener({ type: 'session_id', operationId, session_id: 0 })
       for (const listener of listeners) listener({ type: 'session_id', operationId, session_id: 12,
         user_message_id: 11, run_id: 'synthetic-run', client_message_id: 'synthetic-client' })
       for (const listener of listeners) listener({ type: 'projected', operationId,

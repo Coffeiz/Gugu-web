@@ -145,10 +145,10 @@ export async function resolveDesktopChatReferences(
         SELECT title,date,time,description FROM calendar_events WHERE id=${id} AND user_id=${owner} AND deleted_at IS NULL`.execute(db)).rows[0]
       if (row) blocks.push(formatAgentReferenceBlock({ kind: 'event', id: id }, { 标题: row.title, 日期: row.date, 时间: text(row.time, '全天'), 描述: text(row.description, '无') }))
     } else if (ref.type === 'canvas_note') {
-      const row = (await sql<{ title: string | null; content_plain: string | null; kind: string }>`
-        SELECT title,content_plain,kind FROM mind_nodes WHERE id=${id} AND user_id=${owner}
+      const row = (await sql<{ title: string | null; kind: string }>`
+        SELECT title,kind FROM mind_nodes WHERE id=${id} AND user_id=${owner}
           AND kind IN ('canvas_note','note') AND deleted_at IS NULL`.execute(db)).rows[0]
-      if (row) blocks.push(formatAgentReferenceBlock({ kind: 'canvas_note', id: id }, { 对象类别: row.kind, 标题: text(row.title, '无标题'), 正文: ref.selection ? undefined : clip(row.content_plain, 900), ...selectionReferenceFields(ref.selection) }))
+      if (row) blocks.push(formatAgentReferenceBlock({ kind: 'canvas_note', id: id }, { 对象类别: row.kind, 标题: text(row.title, '无标题'), ...selectionReferenceFields(ref.selection) }))
     } else if (ref.type === 'conversation') {
       const row = (await sql<{ content: string; session_id: number; title: string }>`
         SELECT m.content,m.session_id,s.title FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id

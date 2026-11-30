@@ -185,7 +185,7 @@ function openNewWithStatus(status) {
 
 <style scoped>
 .projects-page {
-  height: calc(100vh - 152px);
+  height: 100%;
 }
 
 .kanban {
@@ -193,7 +193,7 @@ function openNewWithStatus(status) {
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-lg);
+  gap: var(--space-md);
   height: 100%;
   align-items: stretch;
 }

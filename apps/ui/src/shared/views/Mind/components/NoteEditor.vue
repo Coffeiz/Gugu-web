@@ -55,7 +55,7 @@
          状态——不管画布怎么平移/缩放，工具栏跟着卡片走这件事只取决于卡片此刻真实在
          屏幕哪，跟"谁移动了它"无关，不用另外去接相机变化的事件。 -->
     <Teleport to="body" :disabled="!floatToolbar">
-      <div class="ne-toolbar" ref="toolbarRef" v-if="editor"
+      <div class="ne-toolbar" ref="toolbarRef" v-if="editor && showToolbar"
            :class="{ 'app-card-actions': paneToolbar, 'ne-toolbar-floating': floatToolbar, 'ne-toolbar-link-open': linkInputOpen, pending: floatToolbar && !editReady }">
         <div class="ne-toolbar-main">
         <button class="ne-tool" :class="{ on: isFocused && editor.isActive('taskList') }"
@@ -110,17 +110,23 @@
             </div>
           </div>
           <!-- expandDrawers（宽窗格常开）模式：抽屉永久展开，开合按钮没有存在意义 -->
-          <button v-if="!expandDrawers" class="ne-tool" :class="{ on: stylesOpen || (isFocused && hasAnyMark) }"
-                  @mousedown.prevent="toggleStylesMenu" :title="t('mindEditorUi.textStyle')">
+          <button v-if="!expandDrawers" type="button" class="ne-tool ne-drawer-toggle" :class="{ on: stylesOpen || (isFocused && hasAnyMark) }"
+                  :aria-expanded="stylesOpen" @mousedown.prevent @click="toggleStylesMenu" :title="t('mindEditorUi.textStyle')">
             <PhTextAa :size="13" weight="bold" />
+            <PhCaretLeft class="ne-drawer-caret" :size="8" weight="bold" aria-hidden="true" />
           </button>
         </div>
         <!-- 「插入」抽屉：代码块/引用块/分割线，2026-07-11 加。有序列表挪到主工具栏跟
              无序列表放一起了，不算在这里头。普通模式下是一次性动作、执行后收起；宽窗格
              常开模式保持抽屉展开，便于连续编辑。
              代码块不给手动选语言——交给 highlightAuto 自动识别。 -->
-        <div class="ne-drawer" :class="{ open: expandDrawers || insertOpen }">
+        <div class="ne-drawer ne-insert-drawer" :class="{ open: expandDrawers || insertOpen }">
           <div class="ne-drawer-items">
+            <button v-for="level in ([2, 3] as const)" :key="level" type="button" class="ne-style-item ne-heading-item"
+                    :class="{ on: editor.isActive('heading', { level }) }"
+                    :aria-pressed="editor.isActive('heading', { level })"
+                    :title="t('mindEditorUi.headingLevel', { level })"
+                    @mousedown.prevent @click="toggleBodyHeading(level)">H{{ level }}</button>
             <button class="ne-style-item" @mousedown.prevent="insertHorizontalRule" :title="t('mindEditorUi.divider')">
               <PhMinus :size="13" weight="bold" />
             </button>
@@ -136,9 +142,10 @@
               <PhTable :size="13" weight="bold" />
             </button>
           </div>
-          <button v-if="!expandDrawers" class="ne-tool" :class="{ on: insertOpen || (isFocused && hasAnyBlock) }"
-                  @mousedown.prevent="toggleInsertMenu" :title="t('mindEditorUi.insert')">
-          <PhNoteBlank :size="13" weight="bold" />
+          <button v-if="!expandDrawers" type="button" class="ne-tool ne-drawer-toggle" :class="{ on: insertOpen || (isFocused && hasAnyBlock) }"
+                  :aria-expanded="insertOpen" @mousedown.prevent @click="toggleInsertMenu" :title="t('mindEditorUi.insert')">
+            <PhPlus :size="13" weight="bold" />
+            <PhCaretLeft class="ne-drawer-caret" :size="8" weight="bold" aria-hidden="true" />
           </button>
         </div>
         </div>
@@ -168,7 +175,7 @@ async function deleteCurrentTable() {
     if (!target.isDestroyed) target.chain().focus().setTextSelection(selection.from).deleteTable().run()
   }
 }
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
@@ -178,10 +185,10 @@ import { RiAddLine, RiSubtractLine } from '@remixicon/vue'
 import { findParentNodeClosestToPos, type Editor } from '@tiptap/core'
 import PopupMenu from '@/components/common/overlays/PopupMenu.vue'
 import {
-  PhAt, PhCheckSquare, PhCode, PhCodeBlock, PhLink, PhListBullets, PhListNumbers,
-  PhMinus, PhNoteBlank, PhQuotes, PhTable, PhTextAa, PhTextB, PhTextItalic, PhTextStrikethrough,
+  PhAt, PhCaretLeft, PhCheckSquare, PhCode, PhCodeBlock, PhLink, PhListBullets, PhListNumbers,
+  PhMinus, PhPlus, PhQuotes, PhTable, PhTextAa, PhTextB, PhTextItalic, PhTextStrikethrough,
 } from '@phosphor-icons/vue'
-import { docToMarkdown, markdownToDoc, mindExtensions } from '@/composables/mind/useMindEditor'
+import { docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions } from '@/composables/mind/useMindEditor'
 import { useMindObjectPicker } from '@/composables/mind/useMindObjectPicker'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import ReferenceSuggestMenu from '@/components/common/content/ReferenceSuggestMenu.vue'
@@ -209,11 +216,13 @@ const props = withDefaults(defineProps<{
   // 不自动折叠；窄卡片场景维持默认交互。
   expandDrawers?: boolean
   paneToolbar?: boolean
-}>(), { compact: false, autofocus: false, floatToolbar: false, editReady: true, expandDrawers: false })
+  showToolbar?: boolean
+}>(), { compact: false, autofocus: false, floatToolbar: false, editReady: true, expandDrawers: false, showToolbar: true })
 
 const emit = defineEmits<{
   (e: 'update:modelValue', md: string): void
   (e: 'submit'): void
+  (e: 'focus'): void
 }>()
 
 function readNoteSelection() {
@@ -265,7 +274,10 @@ function updateFloatToolbarPos() {
   bar.style.top = `${top}px`
   bar.classList.toggle('flipped', flipped)
 }
-onMounted(() => { if (props.floatToolbar) updateFloatToolbarPos() })
+watch(toolbarRef, bar => {
+  cancelAnimationFrame(floatRaf)
+  if (bar && props.floatToolbar) updateFloatToolbarPos()
+})
 onBeforeUnmount(() => { if (floatRaf) cancelAnimationFrame(floatRaf) })
 
 const { items, loading, active, search, reset, move } = useMindObjectPicker()
@@ -366,13 +378,9 @@ const hasAnyMark = computed(() => {
     || ed.isActive('code') || ed.isActive('link')
 })
 
-// 「样式」「插入」互斥：只留一个展开（两个抽屉都拉开，卡片宽度装不下）。切换到另一个
-// 抽屉时不能两个同时动——先让当前这个收起动画走完（DRAWER_CLOSE_MS）再开另一个，不然
-// 两条抽屉一伸一缩挤在一起会看着很乱。收起动画不是单纯的宽度过渡了：图标要从右到左依次
-// 抹掉（见 CSS .ne-style-item 的 --stagger-delay），最右边图标先淡出、最左边最后淡出，
-// 总时长 = 最大 stagger（4 个间隔 × 30ms）+ 单个图标自己的淡出时长 150ms = 270ms，
-// 这个常量必须跟 CSS 里的这两个数字保持一致。
-const DRAWER_CLOSE_MS = 270
+// 切换抽屉时先完成收起。六个按钮的最大延迟为 5 × 30ms，淡出耗时 150ms。
+const DRAWER_CLOSE_MS = 300
+const drawerTransitionDuration = `${DRAWER_CLOSE_MS}ms`
 let drawerSwitchTimer: ReturnType<typeof setTimeout> | null = null
 function clearDrawerSwitchTimer() {
   if (drawerSwitchTimer) { clearTimeout(drawerSwitchTimer); drawerSwitchTimer = null }
@@ -424,6 +432,7 @@ const hasAnyBlock = computed(() => {
   const ed = editor.value
   if (!ed) return false
   return ed.isActive('codeBlock') || ed.isActive('blockquote')
+    || ed.isActive('heading', { level: 2 }) || ed.isActive('heading', { level: 3 })
 })
 
 function toggleInsertMenu() {
@@ -441,6 +450,10 @@ function toggleInsertMenu() {
 // 代码块不给手动选语言，统一交给 highlightAuto 自动识别（见 useMindEditor.ts）——
 // 跟下面两个插入动作一样，点了就直接生效，不弹二次确认。
 function insertCodeBlock() { editor.value?.chain().focus().toggleCodeBlock().run(); insertOpen.value = false }
+function toggleBodyHeading(level: 2 | 3) {
+  editor.value?.chain().focus().toggleHeading({ level }).run()
+  insertOpen.value = false
+}
 function insertBlockquote() { editor.value?.chain().focus().toggleBlockquote().run(); insertOpen.value = false }
 function insertTable() {
   if (editor.value?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()) {
@@ -492,8 +505,11 @@ function onTablePointerDown(event: PointerEvent) {
   tableToolbarDismissed.value = !table || !rootRef.value?.contains(table)
 }
 
-onMounted(() => document.addEventListener('pointerdown', onTablePointerDown, true))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onTablePointerDown, true))
+watch(tableAnchor, (anchor, _, onCleanup) => {
+  if (!anchor) return
+  document.addEventListener('pointerdown', onTablePointerDown, true)
+  onCleanup(() => document.removeEventListener('pointerdown', onTablePointerDown, true))
+})
 
 function syncTableAnchor(ed: Editor) {
   const table = findParentNodeClosestToPos(ed.state.selection.$from, node => node.type.name === 'table')
@@ -503,14 +519,21 @@ function syncTableAnchor(ed: Editor) {
 
 const editor = useEditor({
   content: markdownToDoc(props.modelValue) as any,
-  extensions: mindExtensions(props.placeholder ?? t('mindEditorUi.bodyPlaceholder')) as any,
+  extensions: [...mindExtensions(props.placeholder ?? t('mindEditorUi.bodyPlaceholder')), LiveMindMarkdown] as any,
   // TipTap 的 autofocus:true 默认落在文档开头；便签/捕捉条打开编辑器都是接着写，光标要落在
   // 文字最后面，跟 defineExpose 里那个 focus('end') 保持一致
   autofocus: props.autofocus ? 'end' : false,
-  // 无 Markdown 输入规则（2026-07-10 定）：行首 #/- 不触发格式转换，格式只走工具栏——
-  // 所见即所得里"看到的是排版、却要敲语法改排版"是自相矛盾的
   enableInputRules: false,
   editorProps: {
+    handlePaste(_view, event) {
+      const clipboard = event.clipboardData
+      const text = clipboard?.getData('text/plain')
+      if (!text || clipboard?.getData('text/html') || !text.includes('\n')
+        || !/^[ \t]*(?:#{1,6}[^#]|-\s*\S|\d+\.\s+|>|```|\|)/mu.test(text)) return false
+      event.preventDefault()
+      editor.value?.commands.insertContent(markdownToDoc(text).content ?? [])
+      return true
+    },
     handleDrop(view, event) {
       const files = Array.from(event.dataTransfer?.files ?? [])
       if (!files.length || !createDroppedReference) return false
@@ -529,7 +552,9 @@ const editor = useEditor({
       }
       if (picker.open && event.key === 'Escape') { closePicker(); return true }
       // Cmd/Ctrl+Enter 保存（下拉没开时）
-      if (!picker.open && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      if (!picker.open && (event.key === 'Enter' || event.key.toLowerCase() === 's') && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        event.stopPropagation()
         emit('submit'); return true
       }
       return false
@@ -544,6 +569,7 @@ const editor = useEditor({
   },
   onTransaction({ editor: ed }) { syncTableAnchor(ed) },
   onFocus({ editor: ed }) {
+    emit('focus')
     isFocused.value = true
     syncTableAnchor(ed)
   },
@@ -580,22 +606,26 @@ watch(() => props.modelValue, (md) => {
  *  一层 paragraph（或纯文本），会被重复计数。blockquote 反过来不在这个集合里，故意让它
  *  继续往里钻：一段引用可以有好几行（好几个 paragraph 子节点），每行都要能单独点中，
  *  跟 mdToPreviewHtml 给引用块每段各分一个 data-line-unit 是对应的。 */
-function focusAtLineUnit(unitIdx: number) {
+function focusAtLineUnit(unitIdx: number, offset?: number) {
   const ed = editor.value
   // useEditor（tiptap v3）在 onMounted 才真正 new Editor：从只读态点进编辑的头几拍
   // editor 还不存在。挂起这次定位，实例就绪后补放光标，否则调用方拿到的就是静默落空
-  if (!ed) { pendingLineUnit = unitIdx; return }
+  if (!ed) { pendingLineUnit = { unitIdx, offset }; return }
   const LEAF_TYPES = new Set(['paragraph', 'heading', 'taskItem', 'listItem', 'orderedListItem', 'codeBlock', 'table'])
   let count = 0
   let target: number | null = null
   ed.state.doc.descendants((node: any, pos: number) => {
     if (target !== null) return false
     if (!LEAF_TYPES.has(node.type.name)) return true
-    if (count === unitIdx) { target = node.type.name === 'table' ? pos + 4 : pos + node.nodeSize - 1; return false }
+    if (count === unitIdx) {
+      target = node.type.name === 'table' ? pos + 4
+        : pos + 1 + Math.min(offset ?? node.content.size, node.content.size)
+      return false
+    }
     count++
     return false
   })
-  ed.commands.focus(target ?? 'end')
+  ed.commands.focus(target ?? 'end', { scrollIntoView: offset === undefined })
   // 从只读态点进编辑态这一刻，卡片高度动画（NoteCard.vue）还没跑完，编辑器这时候量到的
   // coordsAtPos 可能是旧布局下的坐标（比如卡片还锁着收起前的高度）——如果光标落点后面
   // 恰好跟着字面 `@xxx`（没真正选过、不是引用节点）会顺带触发下拉，位置就可能算错，
@@ -603,12 +633,12 @@ function focusAtLineUnit(unitIdx: number) {
   requestAnimationFrame(() => { if (editor.value) syncPicker(editor.value) })
 }
 
-let pendingLineUnit: number | null = null
+let pendingLineUnit: { unitIdx: number; offset?: number } | null = null
 watch(editor, (ed) => {
   if (!ed || pendingLineUnit === null) return
   const unit = pendingLineUnit
   pendingLineUnit = null
-  focusAtLineUnit(unit)
+  focusAtLineUnit(unit.unitIdx, unit.offset)
 })
 
 defineExpose({
@@ -682,8 +712,19 @@ onBeforeUnmount(() => {
   font-family: var(--font-sans);
   transition: background 0.15s, color 0.15s;
 }
-.ne-tool:hover:not(:disabled) { background: color-mix(in srgb, var(--action-primary) 10%, transparent); color: var(--color-primary); }
-.ne-tool.on { background: color-mix(in srgb, var(--action-primary) 16%, transparent); color: var(--color-primary); }
+.ne-tool:hover:not(:disabled) { background: var(--action-soft); }
+.ne-tool.on { background: var(--selection-bg); color: var(--text-primary); }
+.ne-drawer-toggle {
+  flex: 0 0 auto;
+  width: auto;
+  gap: calc(var(--space-xs) / 2);
+  padding-inline: calc(var(--space-xs) / 2);
+}
+.ne-drawer-caret {
+  flex: none;
+  pointer-events: none;
+}
+.ne-drawer-toggle[aria-expanded='true'] .ne-drawer-caret { transform: rotate(180deg); }
 /* 消费方（便签卡的取消/保存等）塞进来的按钮，跟格式工具栏同一行——原来这里还兜着
    "输入 @ 引用…" 提示的 margin-left:auto，提示挪到 CaptureBar 自己的 cb-foot 里了 */
 .ne-toolbar-actions { margin-left: 0; flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-xs); }
@@ -712,36 +753,17 @@ onBeforeUnmount(() => {
 .ne-body { font-size: 13px; line-height: 1.6; color: var(--text-primary); }
 .note-editor.compact .ne-body { min-height: 48px; }
 
-/* 「样式」「插入」抽屉：不是弹层——items 在 DOM 里排在 Aa/+ 按钮前面，收起时 0 宽不占
-   位置，按钮就停在原地；展开时 items 从 0 宽长开、天然把按钮"挤"到右边，按钮自己就是
-   收起入口（同一个 toggle 函数），不用额外的收起按钮。items 内部 gap 跟主工具栏的按钮
-   间距跟随 --ne-toolbar-gap，看着是同一排按钮在长出来，不是两套间距。
-   .ne-drawer 只有展开时才添加间隔（items／按钮之间）——收起时 items 是 0 宽的空盒子，
-   这条间距不加，否则按钮会带着一个看不见的空隙、平时收起态的位置就跟以前对不上。
-   宽度用 max-width（不能直接转 width:auto）——220px 比实际内容（5 个 26px 图标）留了余量，
-   动画时长按这个上限走，多出来的空间不影响观感。
-   缓动统一用 cubic-bezier(0.65,0,0.35,1)——标准的缓入缓出（开头/结尾都慢，中段快），
-   不是之前那条 1.2 振幅的回弹曲线（会有一点"冲过头再弹回来"的感觉，跟"抽屉平滑拉开"
-   的直觉不太搭）。
-   图标本身的淡入淡出挪到每个 .ne-style-item 自己身上（不再是 .ne-drawer-items 整体一起
-   淡），配合 --stagger-delay 做逐个先后：展开时从左到右依次冒出来（nth-child 数第几个，
-   跟视觉顺序一致），收起时从右到左依次抹掉（nth-last-child 数倒数第几个，最右边的先淡
-   出）。--stagger-delay 只挂在 opacity/filter 这两个 transition 分量上，不影响 hover 的
-   background/color——那两个得保持即时反馈，不能被这层延迟拖慢。
-   宽度动画时长（.ne-drawer-items 默认态，收起时用这条）要盖住"最慢那个图标"的淡出总时长
-   （4 个间隔 × 30ms + 图标自身 150ms = 270ms）——容器缩太快会在图标还没淡完的时候把它
-   硬裁掉，看起来是硬切而不是淡出。这个 270ms 也是 script 里 DRAWER_CLOSE_MS 的来源，
-   两边必须对上。 */
+/* 抽屉横向伸缩，按钮展开时从左到右淡入，收起时从右到左淡出。 */
 .ne-drawer {
   display: inline-flex; flex-shrink: 0; align-items: center; gap: 0;
-  transition: gap 0.27s cubic-bezier(0.65,0,0.35,1);
+  transition: gap v-bind(drawerTransitionDuration) cubic-bezier(0.65,0,0.35,1);
 }
 .ne-drawer.open { gap: var(--ne-toolbar-gap, var(--space-xs)); }
 .ne-drawer-items {
   display: flex; align-items: center; gap: var(--ne-toolbar-gap, var(--space-xs));
   overflow: hidden; white-space: nowrap;
   max-width: 0;
-  transition: max-width 0.27s cubic-bezier(0.65,0,0.35,1);
+  transition: max-width v-bind(drawerTransitionDuration) cubic-bezier(0.65,0,0.35,1);
 }
 .ne-drawer.open .ne-drawer-items { max-width: var(--ne-drawer-max-width, 220px); }
 /* 链接表单比格式图标组宽，展开时须为输入框和确认按钮同时留出空间。 */
@@ -758,21 +780,27 @@ onBeforeUnmount(() => {
               filter 0.15s ease-in-out var(--stagger-delay),
               background 0.15s, color 0.15s;
 }
+.ne-toolbar .ne-insert-drawer.open .ne-drawer-items {
+  max-width: calc(6 * var(--ne-tool-size) + 5 * var(--ne-toolbar-gap));
+}
+.ne-heading-item { font: 600 var(--font-size-xs)/1 var(--font-sans); }
 .ne-drawer.open .ne-style-item { opacity: 1; filter: blur(0); }
-.ne-style-item:hover { background: color-mix(in srgb, var(--action-primary) 10%, transparent); color: var(--color-primary); }
-.ne-style-item.on { background: color-mix(in srgb, var(--action-primary) 16%, transparent); color: var(--color-primary); }
+.ne-style-item:hover:not(:disabled) { background: var(--action-soft); }
+.ne-style-item.on { background: var(--selection-bg); color: var(--text-primary); }
 /* 展开：从左到右依次出现（nth-child 数正数第几个）*/
 .ne-drawer.open .ne-style-item:nth-child(1) { --stagger-delay: 0s; }
 .ne-drawer.open .ne-style-item:nth-child(2) { --stagger-delay: 0.03s; }
 .ne-drawer.open .ne-style-item:nth-child(3) { --stagger-delay: 0.06s; }
 .ne-drawer.open .ne-style-item:nth-child(4) { --stagger-delay: 0.09s; }
 .ne-drawer.open .ne-style-item:nth-child(5) { --stagger-delay: 0.12s; }
+.ne-drawer.open .ne-style-item:nth-child(6) { --stagger-delay: 0.15s; }
 /* 收起：从右到左依次消失（nth-last-child 数倒数第几个，最右边=倒数第 1 先淡出）*/
 .ne-style-item:nth-last-child(1) { --stagger-delay: 0s; }
 .ne-style-item:nth-last-child(2) { --stagger-delay: 0.03s; }
 .ne-style-item:nth-last-child(3) { --stagger-delay: 0.06s; }
 .ne-style-item:nth-last-child(4) { --stagger-delay: 0.09s; }
 .ne-style-item:nth-last-child(5) { --stagger-delay: 0.12s; }
+.ne-style-item:nth-last-child(6) { --stagger-delay: 0.15s; }
 .ne-link-input { display: flex; flex: none; align-items: center; gap: 4px; }
 .ne-link-input input {
   width: 160px; height: 24px; padding: 0 8px; box-sizing: border-box;

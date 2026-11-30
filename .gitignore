@@ -178,3 +178,7 @@ apps/ui/.check-mermaid.mjs
 
 # 构建产物
 /packages/users/dist/
+
+# Node Web 生产配置
+/.env.node.prod*
+!/.env.node.prod.example

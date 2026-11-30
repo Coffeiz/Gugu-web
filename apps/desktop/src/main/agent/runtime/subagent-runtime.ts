@@ -196,9 +196,9 @@ export function createDesktopSubagentRuntime(options: {
     const preferences = await createDesktopAppearanceService(createKyselyPreferenceDocumentStore(db, 'sqlite')).get(ownerId)
     const resolveProxy = preferences.useSystemProxy ? scheduledAgentProxy : undefined
     const egress = {
-      async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>): Promise<T> {
+      async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T> {
         signal.throwIfAborted()
-        const transport = createNodeProviderTransport(desktopTransportOptions(false, resolveProxy))
+        const transport = createNodeProviderTransport(desktopTransportOptions(false, resolveProxy, useProxy))
         try { return await execute(transport) }
         finally { await transport.close() }
       },

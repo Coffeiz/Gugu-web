@@ -28,9 +28,14 @@
 
 .md-preview h1,
 .ne-body .ProseMirror h1 {
-  font-size: 15px; font-weight: 700;
+  font-size: var(--font-size-lg); font-weight: 700;
 }
 
+
+.md-preview h2,
+.ne-body .ProseMirror h2 { font-size: var(--font-size-md); font-weight: 700; }
+.md-preview h3,
+.ne-body .ProseMirror h3 { font-size: var(--font-size-sm); font-weight: 600; }
 
 /* 待办列表：TipTap 用 [data-type="taskList"]，只读预览用 .np-tasks class，选择器不同
    但数值要一致。TipTap 的 TaskItem 内容会多包一层 <p>，要清零，不然行距比预览宽

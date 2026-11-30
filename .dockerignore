@@ -66,3 +66,8 @@ apps/ui/.env.*.local
 apps/desktop/resources
 apps/desktop/dist
 apps/desktop/release
+
+# 新版生产部署环境文件和本地配置不进入镜像。
+.env.node.prod*
+!.env.node.prod.example
+apps/web-host/config.override.json*

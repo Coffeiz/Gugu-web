@@ -179,8 +179,8 @@ export function anthropicRequest(input: ProviderInvocation, streaming: boolean):
   const parameters = input.policy.parameters(input.config, 'anthropic', input.purpose)
   const json = input.outputMode === 'json' && !input.hasHistory ? input.policy.structuredOutput(input.config) : {}
   // Python追加分支以32768表达None；Anthropic协议本身必填有限max_tokens。
-  if (input.maxOutputTokens === null && input.purpose !== 'branch') throw new ProviderError('unsupported')
-  const maxTokens = input.maxOutputTokens === null ? 32768 : input.maxOutputTokens ?? input.config.max_tokens ?? 8192
+  if (input.maxOutputTokens === null && input.purpose !== 'branch' && input.purpose !== 'standalone') throw new ProviderError('unsupported')
+  const maxTokens = input.maxOutputTokens === null && input.purpose === 'branch' ? 32768 : input.maxOutputTokens ?? input.config.max_tokens ?? 8192
   const tools = toolSchemas(input)
   return {
     url: endpoint(input.policy.baseUrl(input.config), input.policy.baseUrl(input.config).endsWith('/v1') ? 'messages' : 'v1/messages'), method: 'POST',

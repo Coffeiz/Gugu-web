@@ -1,10 +1,7 @@
+import type { AgentChatEvent, AgentChatRunReceipt } from '../contracts/agent-chat.js'
+export type { AgentChatEvent } from '../contracts/agent-chat.js'
 import type { RunEvent, AgentRunner, RunIdentity } from './models.js'
 import type { CancellationPort } from './ports.js'
-
-export interface AgentChatEvent {
-  type: string
-  [key: string]: unknown
-}
 
 export interface AgentChatEventBus {
   open(identity: RunIdentity, afterSequence?: number, signal?: AbortSignal, onCaughtUp?: () => void): Promise<AsyncIterable<RunEvent>>
@@ -91,9 +88,10 @@ export function createAgentChatService<C, I>(ports: AgentChatServicePorts<C, I>)
       }
       else if (!replay) void drive(identity, userMessageId, goalMode).catch(() => {})
       return (async function* () {
-        yield { type: 'session_id', session_id: Number(identity.sessionId), user_message_id: userMessageId, run_id: identity.runId,
+        const receipt: AgentChatRunReceipt = { type: 'session_id', session_id: Number(identity.sessionId), user_message_id: userMessageId, run_id: identity.runId,
           ...(typeof input === 'object' && input !== null && 'client_message_id' in input && typeof input.client_message_id === 'string'
             ? { client_message_id: input.client_message_id } : {}) }
+        yield receipt
         yield* subscription
       })()
     },

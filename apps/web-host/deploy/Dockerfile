@@ -56,6 +56,8 @@ COPY --from=build --chown=node:node /workspace/packages/loopscope/ ./packages/lo
 COPY --from=build --chown=node:node /workspace/apps/ui/dist ./apps/ui/dist
 RUN mkdir -p /data/users /data/keys && chown -R node:node /data && chmod 700 /data/keys
 
+COPY --from=build --chown=node:node /workspace/apps/web-host/deploy/production-entry.mjs ./apps/web-host/deploy/production-entry.mjs
+
 USER node
 EXPOSE 9595
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

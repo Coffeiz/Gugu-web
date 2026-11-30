@@ -38,9 +38,13 @@ function rowItem(type: string, row: Row, label: unknown, subtitle?: unknown, id:
 }
 
 async function recent(pool: Pool, ownerId: string, limit: number, dataRoot?: string): Promise<MindReferenceSuggestionItem[]> {
-  const [projects, events, canvasNotes, mcpServers, tasks, fileSkills] = await Promise.all([
+  const [projects, events, notes, canvasNotes, mcpServers, tasks, fileSkills] = await Promise.all([
     pool.query<Row>('SELECT id, name, contact_name AS client FROM projects WHERE user_id=$1 AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT $2', [ownerId, limit]),
     pool.query<Row>('SELECT id, title, date FROM calendar_events WHERE user_id=$1 AND deleted_at IS NULL ORDER BY date DESC LIMIT $2', [ownerId, limit]),
+    pool.query<Row>(
+      "SELECT id, title, left(content_plain, 60) AS excerpt FROM mind_nodes WHERE user_id=$1 AND kind='note' AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT $2",
+      [ownerId, limit],
+    ),
     pool.query<Row>(
       `SELECT n.id, n.title, ci.canvas_id FROM mind_nodes n
        JOIN mind_canvas_items ci ON ci.node_id=n.id
@@ -64,6 +68,7 @@ async function recent(pool: Pool, ownerId: string, limit: number, dataRoot?: str
   return [
     ...projects.rows.map(row => rowItem('project', row, row.name, row.client)),
     ...events.rows.map(row => rowItem('event', row, row.title, row.date)),
+    ...notes.rows.map(row => rowItem('canvas_note', row, row.title || row.excerpt || '笔记', '笔记')),
     ...canvasNotes.rows.map(row => rowItem('canvas_note', row, row.title || '无标题画布便签', `画布 ${row.canvas_id}`)),
     ...fileSkills.skills.slice(0, limit).map(skill => rowItem('skill', {}, skill.name, skill.description_short, skill.id)),
     ...mcpServers.rows.map(row => rowItem('mcp', row, row.name, row.transport, String(row.id))),

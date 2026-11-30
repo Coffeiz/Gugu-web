@@ -29,9 +29,9 @@
       :canvas-height="renderedSize.h"
       :connecting="connecting"
       :connection-target-side="connectionTargetSide"
-      @edit="editing = true"
+      @edit="conflict = false; editing = true"
       @close="editing = false"
-      @save="onSaveMd"
+      :persist-draft="onSaveMd"
       @delete="emit('remove', item)"
       @color="onColor"
       @toggle-task="onToggleTask"
@@ -190,15 +190,17 @@ onBeforeUnmount(() => {
   emit('hover', props.item, false)
 })
 
-async function onSaveMd(md: string) {
+async function onSaveMd(md: string, version?: number) {
   try {
-    await store.updateCanvasNote(props.item.nodeId, { contentMd: md })
+    const updated = await store.updateCanvasNote(props.item.nodeId, { contentMd: md }, version)
     conflict.value = false
+    return updated?.version ?? false
   } catch (e) {
     if (e instanceof MindConflictError) {
       conflict.value = true
-      await store.loadCanvas(props.item.canvasId)   // 拉这张画布的最新数据，别覆盖别人的改动
+      await store.loadCanvas(props.item.canvasId).catch(() => {})
     }
+    return false as const
   }
 }
 async function onToggleTask(idx: number) {

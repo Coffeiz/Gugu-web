@@ -1,0 +1,98 @@
+name: gugu-web-node
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${GUGU_DB_USER:-gugu}
+      POSTGRES_DB: ${GUGU_DB_NAME:-gugu}
+      POSTGRES_PASSWORD: ${GUGU_DB_PASSWORD:?请设置 GUGU_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: ${GUGU_REDIS_IMAGE:-redis:8}
+    restart: unless-stopped
+    environment:
+      GUGU_REDIS_PASSWORD: ${GUGU_REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -n "$$GUGU_REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --appendfsync everysec --requirepass "$$GUGU_REDIS_PASSWORD"
+        fi
+        exec redis-server --appendonly yes --appendfsync everysec
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$GUGU_REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: ${GUGU_NODE_WEB_IMAGE:-gugu-node-web:local}
+    build:
+      context: .
+      dockerfile: apps/web-host/deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    env_file:
+      - ./.env.node.prod
+    environment:
+      GUGU_WEBUI_HOST: 0.0.0.0
+      GUGU_WEBUI_PORT: "9595"
+      GUGU_WEBUI_DEPLOYMENT_ENV_FIRST: "true"
+      GUGU_DB_HOST: ${GUGU_DB_HOST:-postgres}
+      GUGU_DB_PORT: ${GUGU_DB_PORT:-5432}
+      GUGU_DB_USER: ${GUGU_DB_USER:-gugu}
+      GUGU_DB_NAME: ${GUGU_DB_NAME:-gugu}
+      GUGU_DB_PASSWORD: ${GUGU_DB_PASSWORD:?请设置 GUGU_DB_PASSWORD}
+      GUGU_REDIS_HOST: ${GUGU_REDIS_HOST:-redis}
+      GUGU_REDIS_PORT: ${GUGU_REDIS_PORT:-6379}
+      GUGU_REDIS_PASSWORD: ${GUGU_REDIS_PASSWORD:-}
+      ADMIN_ALLOWED_HOSTS: ${GUGU_ADMIN_ALLOWED_HOSTS:-}
+      GUGU_WEBUI_STATIC_DIR: /app/apps/ui/dist
+      STORAGE__LOCAL_PATH: /data/users
+      GUGU_CONFIG_OVERRIDE_FILE: /config/config.override.json
+      GUGU_LOG_FILE: /app/logs/gugu.log
+      CREDENTIALS_MASTER_KEY_FILE: /data/byok/.byok-master-key
+      # 此镜像用于 Web 服务，Bubblewrap 由原生 Linux Web Host 提供。
+      GUGU_BUBBLEWRAP_ROOTFS: ""
+      AGENT__SHELL_ENABLED: "false"
+      AGENT__SHELL_SYSTEM_ENABLED: "false"
+    entrypoint: ["node", "apps/web-host/deploy/production-entry.mjs"]
+    command: ["apps/web-host/dist/main.js"]
+    ports:
+      - "${GUGU_HTTP_BIND:-127.0.0.1}:${GUGU_HTTP_PORT:-9595}:9595"
+    volumes:
+      - type: bind
+        source: ${GUGU_DATA_HOST_DIR:-./Gugu-data}
+        target: /data
+        bind:
+          create_host_path: false
+      - gugu_config:/config
+      - gugu_logs:/app/logs
+
+volumes:
+  pgdata:
+    external: true
+    name: ${GUGU_PG_VOLUME:-gugu-web-compose_pgdata}
+  redisdata:
+    external: true
+    name: ${GUGU_REDIS_VOLUME:-gugu-web-compose_redisdata}
+  gugu_config:
+    external: true
+    name: ${GUGU_CONFIG_VOLUME:-gugu-web-compose_gugu_config}
+  gugu_logs:
+    external: true
+    name: ${GUGU_LOG_VOLUME:-gugu-web-compose_gugu_logs}

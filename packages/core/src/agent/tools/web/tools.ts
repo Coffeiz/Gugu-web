@@ -10,6 +10,7 @@ import type { ToolDefinition, ToolScope } from '../contracts.js'
 const schema = z.object({
   url: z.string().optional(),
   urls: z.array(z.string().min(1)).min(1).max(5).optional(),
+  use_proxy: z.boolean().optional(),
   max_chars: z.number().int().optional(),
   headers: z.unknown().optional(),
 }).passthrough().superRefine((value, context) => {
@@ -21,7 +22,7 @@ const schema = z.object({
 
 export interface HttpGetPort {
   /** Host 必须固定并校验公网 DNS 目标、拒绝重定向，且在 2 MiB 内返回原始正文。 */
-  get(input: { ownerId: string; url: string; maxChars: number; headers?: Record<string, string> }, signal: AbortSignal): Promise<{
+  get(input: { ownerId: string; url: string; maxChars: number; useProxy?: boolean; headers?: Record<string, string> }, signal: AbortSignal): Promise<{
     status: number; headers: Readonly<Record<string, string>>; body: Uint8Array
   }>
 }
@@ -151,15 +152,21 @@ async function httpGetResult(url: string, maxChars: number, response: Awaited<Re
   return { status: response.status, url, content_type: contentType, body: text.slice(0, maxChars), truncated: text.length > maxChars, total_chars: text.length }
 }
 
-async function fetchOne(port: HttpGetPort, ownerId: string, url: string, maxChars: number, headers: Record<string, string>, signal: AbortSignal) {
+async function fetchOne(port: HttpGetPort, ownerId: string, url: string, maxChars: number, headers: Record<string, string>, signal: AbortSignal, useProxy?: boolean) {
   try {
-    const response = await port.get({ ownerId, url, maxChars, ...(Object.keys(headers).length ? { headers } : {}) }, signal)
+    const response = await port.get({ ownerId, url, maxChars, ...(useProxy === undefined ? {} : { useProxy }), ...(Object.keys(headers).length ? { headers } : {}) }, signal)
     signal.throwIfAborted()
     return await httpGetResult(url, maxChars, response, signal)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof ProviderError) {
       switch (error.code) {
+        case 'unsupported':
+          if (error.options.transportCode === 'proxy_required')
+            return { error_code: 'proxy_required', error: '管理员要求网页请求使用出站代理' }
+          if (error.options.transportCode === 'proxy_unavailable')
+            return { error_code: 'proxy_unavailable', error: '当前目标没有可用的出站代理' }
+          break
         case 'timeout':
           return { error_code: 'timeout', error: error.options.timeoutPhase === 'connect'
             ? '连接目标网站超时，请改用其他来源'
@@ -183,6 +190,7 @@ export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
       description: '读取公网 URL 正文；单次最多并行读取 5 个 URL，不跟随重定向。',
       parameters: { type: 'object', properties: {
         url: { type: 'string' }, urls: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 5, uniqueItems: true },
+        use_proxy: { type: 'boolean', description: '本次读取是否使用宿主授权的代理；省略时沿用宿主设置。' },
         max_chars: { type: 'integer' }, headers: { type: 'object', additionalProperties: { type: 'string' } },
       }, anyOf: [{ required: ['url'], not: { required: ['urls'] } }, { required: ['urls'], not: { required: ['url'] } }] },
     } } },
@@ -212,7 +220,7 @@ export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
           if ('error' in normalized) return normalized
           const headerResult = validateRequestHeaders(args.headers, normalized.url)
           if ('error' in headerResult) return headerResult
-          return fetchOne(port, scope.identity.ownerId, normalized.url, maxChars, headerResult.headers, scope.signal)
+          return fetchOne(port, scope.identity.ownerId, normalized.url, maxChars, headerResult.headers, scope.signal, args.use_proxy)
         }))
         scope.signal.throwIfAborted()
         return { kind: 'completed', successful: true, mutated: false, value: { results } }
@@ -221,7 +229,7 @@ export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
       if ('error' in normalized) return { kind: 'completed', successful: true, mutated: false, value: normalized }
       const headerResult = validateRequestHeaders(args.headers, normalized.url)
       if ('error' in headerResult) return { kind: 'completed', successful: true, mutated: false, value: headerResult }
-      const result = await fetchOne(port, scope.identity.ownerId, normalized.url, maxChars, headerResult.headers, scope.signal)
+      const result = await fetchOne(port, scope.identity.ownerId, normalized.url, maxChars, headerResult.headers, scope.signal, args.use_proxy)
       return { kind: 'completed', successful: true, mutated: false, value: result }
     },
   }

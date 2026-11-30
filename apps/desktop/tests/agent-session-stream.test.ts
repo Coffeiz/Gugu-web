@@ -167,3 +167,35 @@ it('原生聊天 IPC 在请求结束前向对应窗口发送文本和工具事�
     await result
   }
 })
+
+it('桌面发送回执后断开，再续看同一个 Run，不重新提交或取消', async () => {
+  const runId = 'synthetic-run'
+  let completed = false
+  const request = vi.fn(async <T,>(method: string, _params?: unknown): Promise<T> => {
+    if (method === 'agent.sessions.startRun') return { run_id: runId, session_id: 7, user_message_id: 41 } as T
+    if (method === 'agent.sessions.events') return {
+      runId, events: completed ? [{ type: 'done', run_id: runId }] : [],
+      cursor: completed ? 1 : 0, status: completed ? 'completed' : 'running', hasMore: false,
+    } as DesktopAgentEventPage as T
+    return [] as T
+  })
+  const model = { resolveRunModelSelection: async () => ({ id: 'model-1', config: {} }) } as unknown as ReturnType<typeof createDesktopAgentModelService>
+  const handler = agentSessionHandlers({ request }, model)[DESKTOP_CHANNELS.agentSessions]
+  const operationId = '00000000-0000-4000-8000-000000000010'
+  const received = vi.fn()
+  const sent = handler({ action: 'send', id: 7, text: '你好', operationId, stream: true }, received)
+  const disconnected = expect(sent).rejects.toMatchObject({ code: 'closed' })
+  await vi.waitFor(() => {
+    expect(received).toHaveBeenCalledWith(expect.objectContaining({ type: 'session_id', run_id: runId, user_message_id: 41 }))
+    expect(request).toHaveBeenCalledWith('agent.sessions.events', { id: 7, runId, after: 0 })
+  })
+  await handler({ action: 'disconnect', operationId })
+  await disconnected
+
+  completed = true
+  const resumed = vi.fn()
+  await handler({ action: 'resume', id: 7, runId, operationId: '00000000-0000-4000-8000-000000000011' }, resumed)
+  expect(resumed).toHaveBeenCalledWith(expect.objectContaining({ type: 'projected', event: { type: 'done', run_id: runId } }))
+  expect(request.mock.calls.filter(([method]) => method === 'agent.sessions.startRun')).toHaveLength(1)
+  expect(request.mock.calls.some(([method]) => method === 'agent.sessions.cancelRun')).toBe(false)
+})

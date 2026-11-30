@@ -13,12 +13,11 @@ export { MIND_REF_RE } from '@/utils/mindReferences'
  * 不认 `_..._` 下划线写法——笔记里下划线常见于 snake_case 变量名/文件名，会被误判成斜体。
  * **代码块/引用块/有序列表/分割线 2026-07-11 起支持**（块级元素，见「格式扩展」一节）：
  * 走「插入」二级菜单，不走 `/` 菜单（`/` 已预留给呼唤咕咕）。
- * **无 Markdown 输入规则**：行首打 `#`/`-` 不触发格式转换，格式只走工具栏
- * （NoteEditor 里 `enableInputRules: false`）。
+ * 行首标题支持 Markdown 快捷输入，其他格式仍可通过工具栏应用。
  *
  * Markdown 是便签的**存储格式**（后端 content_md），不是用户要写的东西：
  * 页面永远所见即所得，序列化只发生在保存/加载这一层。
- * 解析时标题 level 显式 clamp 成单级（存量便签里的 `##` 编辑保存时被规整，不批量迁移）；
+ * 解析和保存时保留 Markdown 标题层级；
  * `- [ ]` 必须先于 `- ` 匹配，否则待办会被当成普通列表。
  *
  * 对象引用存成 `[[project:7|某项目]]`——type+id 是稳定锚点（业务对象改名/重名都不指错），
@@ -26,6 +25,7 @@ export { MIND_REF_RE } from '@/utils/mindReferences'
  * UI 触发键是 `@`（原 `[[`，2026-07-10 改），只是触发键，写进存储的仍是 `[[...]]`。
  */
 import { Extension, Node, mergeAttributes } from '@tiptap/core'
+import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { TableKit } from '@tiptap/extension-table'
 import { Lexer } from 'marked'
 import { Blockquote } from '@tiptap/extension-blockquote'
@@ -227,8 +227,8 @@ export function docToMarkdown(doc: MindDocNode | null | undefined): string {
 
     let blockStr: string
     if (b.type === 'heading') {
-      // 标题单级：不管 doc 里是什么 level，序列化一律单 '#'
-      blockStr = '# ' + inlineToMd(b.content)
+      const level = Number(b.attrs?.level)
+      blockStr = '#'.repeat(Number.isInteger(level) && level >= 1 && level <= 6 ? level : 1) + ' ' + inlineToMd(b.content)
     } else if (b.type === 'taskList') {
       // 整个待办列表是一个块，条目之间只隔单换行
       blockStr = (b.content ?? []).map(item => {
@@ -415,13 +415,13 @@ export function markdownToDoc(md: string | null | undefined): MindDocNode {
       tasks.push({ type: 'taskItem', attrs: { checked: task[1].toLowerCase() === 'x' }, content: [para] })
       continue
     }
-    const bullet = /^\s*-\s+(.*)$/.exec(line)
+    const bullet = /^\s*-(?:[ \t]+|(?=[\p{L}]))(.*)$/u.exec(line)
     if (bullet) {
       flushTasks(); flushOrders(); flushQuotes()
       bullets.push({ type: 'listItem', content: [block('paragraph', bullet[1])] })
       continue
     }
-    const ordered = /^\s*\d+\.\s+(.*)$/.exec(line)
+    const ordered = /^\s*\d+\.(?:[ \t]+|(?=[\p{L}]))(.*)$/u.exec(line)
     if (ordered) {
       flushTasks(); flushBullets(); flushQuotes()
       orders.push({ type: 'orderedListItem', content: [block('paragraph', ordered[1])] })
@@ -441,9 +441,8 @@ export function markdownToDoc(md: string | null | undefined): MindDocNode {
     // 那样会先被上面的无序列表正则吃掉）
     if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { content.push({ type: 'horizontalRule' }); continue }
 
-    // 标题：不依赖 TipTap 对越界 level 的默认降级行为，解析时显式 clamp 成单级
-    const h = /^(#{1,6})\s+(.*)$/.exec(line)
-    if (h) { content.push(block('heading', h[2], { level: 1 })); continue }
+    const h = /^(#{1,6})(?!#)[ \t]*(\S.*)$/u.exec(line)
+    if (h) { content.push(block('heading', h[2], { level: h[1]!.length })); continue }
 
     content.push(block('paragraph', line))
   }
@@ -540,6 +539,19 @@ function inlineToHtml(text: string): string {
  *  每个可点行（段落/标题/待办项/列表项）都带 data-line-unit——跟 markdownToDoc 按同样
  *  顺序、同样分类规则数的"第几个可点单元"对应，点哪行进编辑态就能把光标定到哪行后面
  *  （见 NoteEditor.vue 的 focusAtLineUnit）。 */
+export function readMindPreviewCaret(event: MouseEvent) {
+  const block = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-line-unit]') : null
+  if (!block) return null
+  const unit = Number(block.dataset.lineUnit)
+  const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY)
+  if (!caret || !block.matches('p,h1,h2,h3,h4,h5,h6') || block.querySelector('.mind-ref, br')
+    || !block.contains(caret.startContainer)) return { unit }
+  const prefix = document.createRange()
+  prefix.selectNodeContents(block)
+  prefix.setEnd(caret.startContainer, caret.startOffset)
+  return { unit, offset: prefix.toString().length }
+}
+
 export function mdToPreviewHtml(md: string | null | undefined): string {
   const out: string[] = []
   let tasks: string[] = []
@@ -633,7 +645,7 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
       )
       continue
     }
-    const bullet = /^\s*-\s+(.*)$/.exec(line)
+    const bullet = /^\s*-(?:[ \t]+|(?=[\p{L}]))(.*)$/u.exec(line)
     if (bullet) {
       flushTasks(); flushOrders(); flushQuotes()
       // 跟待办同一套 flex+固定宽度标记结构（.mind-dot），文字起点才能跟 checkbox 后的文字对齐——
@@ -641,7 +653,7 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
       bullets.push(`<li data-line-unit="${lineUnit++}"><span class="mind-dot">•</span><span>${inlineToHtml(bullet[1])}</span></li>`)
       continue
     }
-    const ordered = /^\s*\d+\.\s+(.*)$/.exec(line)
+    const ordered = /^\s*\d+\.(?:[ \t]+|(?=[\p{L}]))(.*)$/u.exec(line)
     if (ordered) {
       flushTasks(); flushBullets(); flushQuotes()
       // 数字不在这里手算，交给 CSS counter（见 mind-content.css），JS 侧不用关心当前排第几
@@ -658,8 +670,12 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
 
     if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { out.push('<hr class="np-hr">'); continue }
 
-    const h = /^(#{1,6})\s+(.*)$/.exec(line)
-    if (h) { out.push(`<h1 data-line-unit="${lineUnit++}">${inlineToHtml(h[2])}</h1>`); continue }
+    const h = /^(#{1,6})(?!#)[ \t]*(\S.*)$/u.exec(line)
+    if (h) {
+      const tag = `h${h[1]!.length}`
+      out.push(`<${tag} data-line-unit="${lineUnit++}">${inlineToHtml(h[2])}</${tag}>`)
+      continue
+    }
 
     out.push(`<p data-line-unit="${lineUnit++}">${inlineToHtml(line)}</p>`)
   }
@@ -683,8 +699,8 @@ export function splitMindTitleBody(markdown: string | null | undefined) {
   const titleIndex = lines.findIndex(line => line.trim())
   if (titleIndex < 0) return { titleRaw: '', titleMarkdown: '', body: '' }
   const titleLine = lines[titleIndex].trim()
-  if (!/^#{1,6}\s+/.test(titleLine)) return { titleRaw: '', titleMarkdown: '', body: md }
-  const titleMarkdown = titleLine.replace(/^#{1,6}\s+/, '')
+  if (!/^#\s+/.test(titleLine)) return { titleRaw: '', titleMarkdown: '', body: md }
+  const titleMarkdown = titleLine.replace(/^#\s+/, '')
   return { titleRaw: mindReferenceLabels(titleMarkdown), titleMarkdown, body: lines.slice(titleIndex + 1).join('\n').replace(/^\n+/, '') }
 }
 
@@ -723,6 +739,94 @@ const ScopedHistory = Extension.create({
   },
 })
 
+/** 将正在输入的 Markdown 原地转换为编辑器节点，保留光标及原事务的撤销记录。 */
+export const LiveMindMarkdown = Extension.create({
+  name: 'liveMindMarkdown',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(transactions, previous, state) {
+        if (!transactions.some(transaction => transaction.docChanged)) return null
+        const transaction = state.tr
+        let skipUntil = 0
+        state.doc.forEach((node, position, index) => {
+          if (position < skipUntil) return
+          const next = index + 1 < state.doc.childCount ? state.doc.child(index + 1) : null
+          if (node.type.name === 'paragraph' && next?.type.name === 'paragraph') {
+            const after = state.doc.maybeChild(index + 2)
+            const table = next.textContent.trimEnd().endsWith('|') || (after?.type.name === 'paragraph' && !after.content.size)
+              ? readTable([node.textContent, next.textContent], 0) : undefined
+            const fence = /^\s*```([^\s`]+)?\s*$/.test(node.textContent) && !next.content.size
+            if (table || fence) {
+              const parsed = markdownToDoc(table ? node.textContent + '\n' + next.textContent : node.textContent).content?.[0]
+              if (parsed) {
+                skipUntil = position + node.nodeSize + next.nodeSize
+                const from = transaction.mapping.map(position)
+                const to = transaction.mapping.map(skipUntil)
+                const caret = transaction.selection.head
+                transaction.replaceWith(from, to, state.schema.nodeFromJSON(parsed))
+                if (caret > from && caret < to)
+                  transaction.setSelection(TextSelection.near(transaction.doc.resolve(from + 1), 1))
+                return
+              }
+            }
+          }
+          if (node.type.name === 'codeBlock' && /\n```$/.test(node.textContent)) {
+            const end = transaction.mapping.map(position + node.nodeSize)
+            const inside = transaction.selection.head === end - 1
+            transaction.delete(end - 5, end - 1)
+            if (inside) {
+              const after = end - 4
+              if (after === transaction.doc.content.size)
+                transaction.insert(after, state.schema.nodes.paragraph!.create())
+              transaction.setSelection(TextSelection.near(transaction.doc.resolve(after), 1))
+            }
+            return
+          }
+          if (node.type.name !== 'paragraph') return
+          if (node.childCount !== 1 || !node.firstChild?.isText || node.firstChild.marks.length) return
+          if (position < previous.doc.content.size && previous.doc.nodeAt(position)?.eq(node)) return
+          const text = node.textContent
+          if (index > 0 && state.doc.child(index - 1).textContent.includes('|') && /^\s*:?[-:]+\s*$/.test(text)) return
+          if (/^\s*(?:-|\d+\.|-\s+\[[ xX]?|-\s+\[[ xX]\])\s*$/.test(text)) return
+          if (/^\s*```/.test(text) || !/[#*_`~[>.-]/.test(text)) return
+          const parsed = markdownToDoc(text).content?.[0]
+          // 正文的行内格式在下面单独处理，避免用块解析器规整用户正在输入的行尾空格。
+          if (!parsed || parsed.type === 'paragraph') return
+          const formatted = state.schema.nodeFromJSON(parsed)
+          if (formatted.eq(node)) return
+          const from = transaction.mapping.map(position)
+          const to = transaction.mapping.map(position + node.nodeSize)
+          const oldCaret = transaction.selection.head
+          const inParagraph = transaction.selection.empty && oldCaret > from && oldCaret < to
+          const tail = to - oldCaret - 1
+          transaction.replaceWith(from, to, formatted)
+          if (inParagraph) {
+            const end = from + formatted.nodeSize
+            const last = TextSelection.near(transaction.doc.resolve(end), -1)
+            const target = Math.max(from + 1, last.head - tail)
+            transaction.setSelection(TextSelection.near(transaction.doc.resolve(target), -1))
+          }
+        })
+        state.doc.descendants((node, position) => {
+          if (node.type.name !== 'paragraph' && node.type.name !== 'heading') return true
+          if (!transaction.doc.nodeAt(transaction.mapping.map(position, -1))?.eq(node)) return false
+          node.forEach((text, offset) => {
+            const value = text.text
+            if (!value || text.marks.length || !/[*_`~[]/.test(value)) return
+            const original = position + 1 + offset
+            if (original < previous.doc.content.size && previous.doc.nodeAt(original)?.eq(text)) return
+            const formatted = state.schema.nodeFromJSON(block('paragraph', value)).content
+            if (formatted.eq(state.schema.nodes.paragraph!.create(null, text).content)) return
+            transaction.replaceWith(transaction.mapping.map(original), transaction.mapping.map(original + text.nodeSize), formatted)
+          })
+          return false
+        })
+        return transaction.docChanged ? transaction : null
+      },
+    })]
+  },
+})
+
 export function mindExtensions(placeholder = '写点什么…') {
   return [
     StarterKit.configure({
@@ -733,8 +837,8 @@ export function mindExtensions(placeholder = '写点什么…') {
       codeBlock: false,
       blockquote: false,       // 用下面 MindBlockquote 换掉——收窄 schema，禁止嵌套列表
       underline: false,
-      link: { openOnClick: false, autolink: false, defaultProtocol: 'https' },
-      heading: { levels: [1] },
+      link: { openOnClick: true, autolink: false, defaultProtocol: 'https' },
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       listItem: false,        // 用下面 BulletListItem 的自定义渲染（手绘圆点，对齐待办缩进）
       orderedList: { itemTypeName: 'orderedListItem' },   // 数字跟圆点不能共用一个节点渲染
     }),

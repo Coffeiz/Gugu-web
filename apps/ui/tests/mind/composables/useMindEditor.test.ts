@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mindPreviewText } from '@/utils/mindReferences'
 import { Editor } from '@tiptap/core'
 import {
-  docToMarkdown, markdownToDoc, mindExtensions, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, splitMindTitleBody,
+  docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, splitMindTitleBody,
 } from '@/composables/mind/useMindEditor'
 import type { MindDocNode } from '@/composables/mind/useMindEditor'
 
@@ -10,7 +10,7 @@ import type { MindDocNode } from '@/composables/mind/useMindEditor'
 // `_..._` 下划线写法（避免 snake_case 被误判成斜体），也不支持标记嵌套。
 
 // Mind 便签的 Markdown ⇄ doc 序列化是存储层的核心不变量（P1 落地记录声称"往返无损且幂等"）。
-// 窄口径：正文 / 单级标题 / 待办 / 无序列表 / 对象引用 [[type:id|label]]。这里钉死往返、幂等、
+// 窄口径：正文 / 多级标题 / 待办 / 无序列表 / 对象引用 [[type:id|label]]。这里钉死往返、幂等、
 // 引用保真、待办勾选、以及只读预览的转义（GPT 说 Mind 预览安全，一并锁死）。
 
 const roundTrip = (md: string) => docToMarkdown(markdownToDoc(md))
@@ -140,11 +140,90 @@ describe('Mind md⇄doc 往返：行内标记不误伤普通文本', () => {
 })
 
 describe('Mind md⇄doc 往返：规整与幂等', () => {
-  it('多级标题 clamp 成单级', () => {
-    expect(roundTrip('### 三级')).toBe('# 三级')
+  it.each([
+    ['##123', 'heading', '## 123'],
+    ['###三级', 'heading', '### 三级'],
+    ['-列表', 'bulletList', '- 列表'],
+    ['1.列表', 'orderedList', '1. 列表'],
+    ['- [ ] 待办', 'taskList', '- [ ] 待办'],
+    ['**加粗**', 'paragraph', '**加粗**'],
+  ])('输入 Markdown %s 后立即呈现并保持光标', (source, kind, markdown) => {
+    const editor = new Editor({ extensions: [...mindExtensions(), LiveMindMarkdown], enableInputRules: false })
+    try {
+      for (const character of source) editor.view.dispatch(editor.state.tr.insertText(character))
+      expect(editor.getJSON().content?.[0]?.type).toBe(kind)
+      expect(docToMarkdown(editor.getJSON() as MindDocNode).trimEnd()).toBe(markdown)
+      expect(editor.state.selection.$head.parentOffset).toBe(editor.state.selection.$head.parent.content.size)
+    } finally { editor.destroy() }
+  })
+  it('带有 Markdown 符号的普通正文仍能在末尾输入空格', () => {
+    const editor = new Editor({ extensions: [...mindExtensions(), LiveMindMarkdown], enableInputRules: false })
+    try {
+      editor.view.dispatch(editor.state.tr.insertText('313213-312313-331231'))
+      editor.view.dispatch(editor.state.tr.insertText(' '))
+      expect(editor.state.doc.textContent).toBe('313213-312313-331231 ')
+      expect(editor.state.selection.$head.parentOffset).toBe(editor.state.doc.firstChild?.content.size)
+    } finally { editor.destroy() }
+  })
+
+  it('输入表头与分隔行后直接生成表格', () => {
+    const editor = new Editor({ extensions: [...mindExtensions(), LiveMindMarkdown], enableInputRules: false })
+    try {
+      editor.view.dispatch(editor.state.tr.insertText('| 名称 | 数量 |'))
+      editor.commands.splitBlock()
+      for (const character of '| --- | --- |') editor.view.dispatch(editor.state.tr.insertText(character))
+      expect(editor.state.doc.firstChild?.type.name).toBe('table')
+      expect(editor.state.doc.firstChild?.textContent).toBe('名称数量')
+    } finally { editor.destroy() }
+  })
+
+  it('在已有粗体的段落继续输入行内代码时保留两种格式', () => {
+    const editor = new Editor({
+      extensions: [...mindExtensions(), LiveMindMarkdown],
+      content: '<p><strong>已有</strong> 和</p>',
+      enableInputRules: false,
+    })
+    try {
+      const end = editor.state.doc.content.size - 1
+      editor.view.dispatch(editor.state.tr.insertText(' `代码`', end))
+      expect(docToMarkdown(editor.getJSON() as MindDocNode)).toBe('**已有** 和 `代码`')
+    } finally { editor.destroy() }
+  })
+
+  it('代码围栏允许先写语言，闭合后回到正文', () => {
+    const editor = new Editor({ extensions: [...mindExtensions(), LiveMindMarkdown], enableInputRules: false })
+    try {
+      editor.view.dispatch(editor.state.tr.insertText('```js'))
+      expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      editor.commands.splitBlock()
+      expect(editor.state.doc.firstChild).toMatchObject({ attrs: { language: 'js' } })
+      editor.view.dispatch(editor.state.tr.insertText('const value = 1\n```'))
+      expect(editor.state.doc.firstChild?.textContent).toBe('const value = 1')
+      expect(editor.state.selection.$head.parent.type.name).toBe('paragraph')
+    } finally { editor.destroy() }
+  })
+  it('实时转换的列表按回车后新增一项', () => {
+    const editor = new Editor({ extensions: [...mindExtensions(), LiveMindMarkdown], enableInputRules: false })
+    try {
+      editor.view.dispatch(editor.state.tr.insertText('- 列表'))
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      editor.view.someProp('handleKeyDown', handle => handle(editor.view, enter))
+      expect(editor.getJSON().content?.[0]?.content?.map(item => item.type)).toEqual(['listItem', 'listItem'])
+      expect(editor.state.selection.$head.parent.textContent).toBe('')
+    } finally { editor.destroy() }
+  })
+  it('正文首行的二级标题不会被当成笔记主标题', () => {
+    expect(splitMindTitleBody('## 小节')).toMatchObject({ titleMarkdown: '', body: '## 小节' })
+  })
+  it('编辑并保存时保留不同级别的标题', () => {
+    const headings = '# 标题\n\n## 二级\n\n### 三级\n\n###### 六级'
+    expect(roundTrip(headings)).toBe(headings)
+    const preview = mdToPreviewHtml(headings)
+    expect(preview).toContain('<h2 data-line-unit="1">二级</h2>')
+    expect(preview).toContain('<h3 data-line-unit="2">三级</h3>')
   })
   it('f(f(x)) === f(x)（幂等）', () => {
-    const once = roundTrip('## 二级会被规整\n\n正文 [[file:9|报告]]\n\n- [x] 做完了')
+    const once = roundTrip('## 二级标题\n\n正文 [[file:9|报告]]\n\n- [x] 做完了')
     expect(roundTrip(once)).toBe(once)
   })
   it('空输入 → doc 至少一个空段落，序列化回空串', () => {

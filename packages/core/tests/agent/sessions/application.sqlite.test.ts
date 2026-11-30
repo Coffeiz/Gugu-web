@@ -29,7 +29,7 @@ test('正式 SQLite 会话改名、消息定位和 owner 隔离', async () => {
       for (const id of [2, 3, 4, 5]) assert.equal(await app.locate(ownerId, id), null)
       const references = [2, 3, 6].map(id => ({ type: 'conversation', id, label: '合成引用' }))
       const context = await resolveDesktopChatReferences(runtime.db, ownerId, references, '合成请求')
-      assert.match(context, /【消息内容】"合成引用"/u)
+      assert.match(context, /\[消息内容\]"合成引用"/u)
       assert.doesNotMatch(context, /合成隐藏模型消息|合成内部摘要/u)
       assert.equal(await resolveDesktopChatReferences(runtime.db, randomUUID(), references, '合成请求'), '合成请求')
       await sql`INSERT INTO mind_nodes(id,user_id,kind,title,content_md,content_plain,origin,version,captured_at,created_at,updated_at)
@@ -37,8 +37,8 @@ test('正式 SQLite 会话改名、消息定位和 owner 隔离', async () => {
       const noteRef = { type: 'canvas_note', id: 9, label: '合成普通笔记' }
       const selected = { ...noteRef, selection: { location: '合成段落', content: '正文选区', version: 3 } }
       const noteContext = await resolveDesktopChatReferences(runtime.db, ownerId, [selected], '修改一下')
-      assert.match(noteContext, /【引用对象】[\s\S]*【ID】9[\s\S]*【选区原文】"正文选区"[\s\S]*【\/引用对象】/u)
-      assert.match(await resolveDesktopChatReferences(runtime.db, ownerId, [noteRef], '修改一下'), /【正文】"正文选区"/u)
+      assert.match(noteContext, /\[引用对象\][\s\S]*\[ID\]9[\s\S]*\[选区原文\]"正文选区"[\s\S]*\[\/引用对象\]/u)
+      assert.doesNotMatch(await resolveDesktopChatReferences(runtime.db, ownerId, [noteRef], '修改一下'), /\[正文\]"正文选区"/u)
       assert.equal(await resolveDesktopChatReferences(runtime.db, randomUUID(), [selected], '修改一下'), '修改一下')
     } finally { await runtime.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }

@@ -45,23 +45,26 @@ test('聊天流保持前端事件顺序，异常不泄露原文，续看和取�
 test('客户端断开聊天 SSE 会释放订阅，但不取消已入队的后台 Run', async () => {
   const app = Fastify()
   let subscriptionSignal: AbortSignal | undefined
-  let runQueued = false
+  let starts = 0
   let cancelCalled = false
   let closeSubscription!: () => void
   const subscriptionClosed = new Promise<void>(resolve => { closeSubscription = resolve })
   const service: AgentChatService = {
     async start(_owner, _body, _origin, signal) {
       subscriptionSignal = signal
-      runQueued = true
+      starts++
       return (async function* () {
         try {
-          yield { type: 'session_id', session_id: 7 }
+          yield { type: 'session_id', session_id: 7, run_id: 'synthetic-run' }
           if (signal?.aborted) return
           await new Promise<void>(resolve => signal?.addEventListener('abort', () => resolve(), { once: true }))
         } finally { closeSubscription() }
       })()
     },
-    async resume() { return null },
+    async *resume(owner, id, _signal, runId) {
+      assert.deepEqual([owner, id, runId], ['owner-a', 7, 'synthetic-run'])
+      yield { type: 'done', run_id: runId }
+    },
     async cancel() { cancelCalled = true; return { ok: true } },
   }
   registerAgentChatRoutes(app, {
@@ -71,10 +74,10 @@ test('客户端断开聊天 SSE 会释放订阅，但不取消已入队的后台
   await app.listen({ host: '127.0.0.1', port: 0 })
   const port = (app.server.address() as AddressInfo).port
   try {
-    await new Promise<void>((resolve, reject) => {
+    const receipt = await new Promise<string>((resolve, reject) => {
       const req = httpRequest({ host: '127.0.0.1', port, path: '/api/v1/agent/chat', method: 'POST',
         headers: { authorization: 'test', 'content-type': 'application/json' } }, response => {
-        response.once('data', () => { req.destroy(); resolve() })
+        response.once('data', chunk => { req.destroy(); resolve(chunk.toString()) })
         response.once('error', reject)
       })
       req.once('error', error => { if ((error as NodeJS.ErrnoException).code !== 'ECONNRESET') reject(error) })
@@ -82,9 +85,49 @@ test('客户端断开聊天 SSE 会释放订阅，但不取消已入队的后台
     })
     await Promise.race([subscriptionClosed, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('SSE 订阅未及时释放')), 2_000))])
     assert.equal(subscriptionSignal?.aborted, true)
-    assert.equal(runQueued, true)
+    assert.match(receipt, /"run_id":"synthetic-run"/)
+    const resumed = await app.inject({
+      url: '/api/v1/agent/sessions/7/stream?run_id=synthetic-run',
+      headers: { authorization: 'test' },
+    })
+    assert.equal(resumed.statusCode, 200)
+    assert.deepEqual(JSON.parse(resumed.body.trim().slice(6)), { type: 'done', run_id: 'synthetic-run' })
+    assert.equal(starts, 1)
     assert.equal(cancelCalled, false)
   } finally {
     await app.close()
+  }
+})
+
+test('Web 聊天与 Desktop Core RPC 接受相同的显式消息标识和语言', async t => {
+  const { validateCommandParams } = await import('@gugu/core/transport')
+  const app = Fastify()
+  t.after(() => app.close())
+  registerAgentChatRoutes(app, {
+    requireUser: async () => {},
+    userIdFromRequest: () => 'owner-a',
+    service: {
+      async *start() { yield { type: 'done' } },
+      async resume() { return null },
+      async cancel() { return { ok: true, outcome: 'requested' } },
+    },
+  })
+  for (const [clientId, locale, valid] of [
+    ['a'.repeat(64), 'ja-JP', true],
+    ['a'.repeat(65), 'ja-JP', false],
+    ['', 'en-US', false],
+    ['device:message_1', 'zh-CN', true],
+    ['device:message_1', 'zh-TW', false],
+  ] as const) {
+    const response = await app.inject({
+      method: 'POST', url: '/api/v1/agent/chat',
+      payload: { message: '你好', client_message_id: clientId, locale },
+    })
+    assert.equal(response.statusCode, valid ? 200 : 422, JSON.stringify({ clientId, locale }))
+    const validate = () => validateCommandParams('agent.sessions.startRun', {
+      id: 1, text: '你好', clientId, locale, model: { model: 'test-model', base_url: 'https://example.com' },
+    })
+    if (valid) assert.doesNotThrow(validate)
+    else assert.throws(validate, { code: 'invalid_request' })
   }
 })

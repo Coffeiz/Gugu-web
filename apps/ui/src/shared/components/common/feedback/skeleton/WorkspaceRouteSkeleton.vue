@@ -102,7 +102,7 @@ const { t } = useI18n()
 }
 .route-calendar-grid { position: relative; min-width: 0; overflow: hidden; }
 .route-panel { flex: 1; min-width: 0; min-height: 0; display: grid; align-content: start; gap: var(--space-lg); padding: var(--page-content-inset); overflow: hidden; }
-.projects-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); height: calc(100vh - 152px); }
+.projects-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); height: 100%; }
 .notes-route {
   box-sizing: border-box;
   display: grid;

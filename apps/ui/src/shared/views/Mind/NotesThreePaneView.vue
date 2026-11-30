@@ -88,11 +88,17 @@
             </div>
           </template>
         </div>
-        <!-- 新建先进入本地草稿；完成编辑后才创建服务端记录 -->
-        <ActionButton variant="secondary" fit class="ntp-new" @click="createNew">
-          <PhPlus :size="14" weight="bold" />
-          {{ t('mindThreePane.new') }}
-        </ActionButton>
+        <div class="ntp-list-actions">
+          <ActionButton variant="secondary" fit @click="createNew">
+            <PhPlus :size="14" weight="bold" />
+            {{ t('mindThreePane.new') }}
+          </ActionButton>
+          <ActionButton variant="secondary" fit :title="t('mindThreePane.importMarkdown')"
+            :aria-label="t('mindThreePane.importMarkdown')" :disabled="importing" @click="markdownInput?.click()">
+            <PhUploadSimple :size="14" weight="bold" />
+          </ActionButton>
+          <input ref="markdownInput" type="file" accept=".md,.markdown" hidden @change="importMarkdown">
+        </div>
       </div>
     </section>
 
@@ -105,69 +111,41 @@
       <SkeletonGate v-if="!selected && initialLoading">
         <NoteDetailSkeleton />
       </SkeletonGate>
-      <div v-else ref="readingRef" class="ntp-reading" :class="{ editing }">
+      <div v-else ref="readingRef" class="ntp-reading" :class="{ editing: selected }" @keydown.meta.s.prevent="saveCurrentEdit" @keydown.ctrl.s.prevent="saveCurrentEdit">
         <template v-if="selected">
-          <template v-if="!editing">
-            <!-- 标题行（引用 chip 并排）+ 固定分割线：间距与编辑态标题 h1 的
-                 padding/margin 完全同值，两种模式标题→分割线→正文的节奏一致 -->
-            <div v-if="selectedTitle || nodeRef" class="rp-title-row">
-              <h1 v-if="selectedTitle" class="rp-title">
-                <button type="button" class="rp-title-button" @click="startEdit('title')">{{ selectedTitle }}</button>
-              </h1>
-              <button v-if="nodeRef" type="button" class="mind-ref ntp-ref-chip" :title="refTypeLabel(nodeRef.type)" @click="openNodeRef(nodeRef)">
-                <ReferenceTypeIcon :type="nodeRef.type" :size="12" class="mind-ref-icon" />
-                <span class="mind-ref-label">{{ nodeRef.label }}</span>
-              </button>
-            </div>
-            <div v-if="selectedTitle || nodeRef" class="rp-divider"></div>
-            <!-- 只读正文复用 NoteCard 同一套 mdToPreviewHtml + 全局 .md-preview 样式：
-                 待办勾选、引用 chip、代码块、引用块的行为和主题适配免费拿到 -->
-            <div class="rp-body-wrap scroll-surface scroll-surface--editor" @click="onBodyClick" @dragover="onReadingFileDragOver" @drop="onReadingFileDrop">
-              <SelectionToolbar v-if="selectedBody && selected.id > 0" :read="readPreviewSelection" />
-              <article v-if="selectedBody" ref="previewBody" class="rp-body md-preview" v-mind-preview="previewHtml"></article>
-              <div v-else class="rp-empty-note">
-                {{ selectedTitle ? t('mindThreePane.titleOnly') : t('mindThreePane.emptyNote') }}
-              </div>
-            </div>
-            <!-- 底部操作区：与编辑态 Done/Cancel 同一位置；删除带文字，四个按钮统一形态 -->
-            <div class="rp-foot app-card-actions">
-              <ActionButton variant="secondary" fit class="rp-foot-action" @click="startEdit()">
-                <PhPencilSimple :size="14" weight="bold" />
-                {{ t('mindUi.edit') }}
+          <div class="rp-title-row">
+            <textarea
+              ref="titleInputRef"
+              v-model="editTitle"
+              class="rp-title-input"
+              rows="1"
+              :aria-label="t('mind.titleOptional')"
+              :placeholder="t('mind.titleOptional')"
+              @input="resizeTitleInput"
+              @keydown.enter.prevent="noteEditorRef?.focus()"
+            ></textarea>
+            <button v-if="nodeRef" type="button" class="mind-ref ntp-ref-chip" :title="refTypeLabel(nodeRef.type)" @click="openNodeRef(nodeRef)">
+              <ReferenceTypeIcon :type="nodeRef.type" :size="12" class="mind-ref-icon" />
+              <span class="mind-ref-label">{{ nodeRef.label }}</span>
+            </button>
+          </div>
+          <div class="rp-divider"></div>
+          <NoteEditor :selection-source="selected.id > 0 ? { id: selected.id, label: selectedTitle || t('mindThreePane.titleOnly'), revision: selected.updatedAt, version: selected.version } : undefined" ref="noteEditorRef" v-model="editMd" :expand-drawers="!compactNoteToolbar" pane-toolbar class="rp-editor" @submit="saveCurrentEdit">
+            <template #foot-actions>
+              <ActionButton v-if="editSaveFailed && !editConflict" variant="secondary" fit class="rp-foot-action" :disabled="committingEdit" @click="saveCurrentEdit">
+                {{ t('mindEditorUi.retrySave') }}
               </ActionButton>
-              <ActionButton variant="danger" fit class="rp-foot-action" @click="onDelete(selected)">
-                <PhTrash :size="14" weight="bold" />
-                {{ t('mindUi.delete') }}
-              </ActionButton>
-            </div>
-          </template>
-          <!-- 编辑态：标题独占输入位（无标题便签也有地方写标题，且永久保留标题位），
-               正文进 NoteEditor；完成时 combineTitleBody 拼回 contentMd，与卡片编辑同一约定 -->
-          <template v-else>
-            <div class="rp-title-row">
-              <textarea
-                ref="titleInputRef"
-                v-model="editTitle"
-                class="rp-title-input"
-                rows="1"
-                :aria-label="t('mind.titleOptional')"
-                :placeholder="t('mind.titleOptional')"
-                @input="resizeTitleInput"
-                @keydown.enter.prevent
-              ></textarea>
-            </div>
-            <div class="rp-divider"></div>
-            <NoteEditor :selection-source="selected.id > 0 ? { id: selected.id, label: selectedTitle || t('mindThreePane.titleOnly'), revision: selected.updatedAt, version: selected.version } : undefined" ref="noteEditorRef" v-model="editMd" :autofocus="!focusEditTitle" :expand-drawers="!compactNoteToolbar" pane-toolbar class="rp-editor" @submit="finishEdit">
-              <template #foot-actions>
-                <ActionButton variant="primary" fit class="rp-foot-action" @click="finishEdit">
-                  <PhCheck :size="14" weight="bold" /> {{ t('mindUi.editDone') }}
-                </ActionButton>
+              <template v-else-if="editConflict">
+                <span role="status">{{ t('mind.updatedElsewhere') }}</span>
                 <ActionButton variant="secondary" fit class="rp-foot-action" @click="cancelEdit">
-                  <PhX :size="14" weight="bold" /> {{ t('common.actions.cancel') }}
+                  {{ t('mindEditorUi.discardDraft') }}
                 </ActionButton>
               </template>
-            </NoteEditor>
-          </template>
+              <ActionButton variant="danger" fit class="rp-foot-action" @click="onDelete(selected)">
+                <PhTrash :size="14" weight="bold" /> {{ t('mindUi.delete') }}
+              </ActionButton>
+            </template>
+          </NoteEditor>
         </template>
         <FirstUseEmptyState v-else class="ntp-empty-state ntp-detail-empty"
           :title="store.timeline.length ? t('mindThreePane.chooseNote') : t('mindThreePane.detailEmptyTitle')"
@@ -176,6 +154,10 @@
         </FirstUseEmptyState>
       </div>
       <aside v-if="selected" class="ntp-info">
+        <ActionButton variant="secondary" class="info-export" @click="exportSelected">
+          <PhDownloadSimple :size="14" weight="bold" />
+          {{ t('mindThreePane.exportMarkdown') }}
+        </ActionButton>
         <div class="info-sec">
           <div class="info-title">{{ t('mindThreePane.info') }}</div>
           <div class="kv kv-record-date">
@@ -216,8 +198,6 @@
 
 <script setup lang="ts">
 import ReferenceTypeIcon from '@/components/common/icons/ReferenceTypeIcon.vue'
-import SelectionToolbar from '@/components/common/selection/SelectionToolbar.vue'
-import { readRenderedSelection } from '@/components/common/selection/selectionDraft'
 
 import { NOTE_COLOR_OPTIONS, notePaletteAccent, notePaletteOption } from '@/utils/projectColors'
 import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
@@ -228,7 +208,7 @@ import { flashNoteTarget } from './utils/flashNoteTarget'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { PhCheck, PhCheckSquare, PhNotePencil, PhPencilSimple, PhPlus, PhTrash, PhX } from '@phosphor-icons/vue'
+import { PhCheckSquare, PhDownloadSimple, PhNotePencil, PhPlus, PhTrash, PhUploadSimple } from '@phosphor-icons/vue'
 import { showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { MindConflictError, useMindStore } from '@/stores/mind'
@@ -238,12 +218,11 @@ import { useFilesCacheStore } from '@/stores/filesCache'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { canLeaveNoteEditor, commitNoteEdit } from '@/composables/mind/noteEditCommit'
 import { mindPreviewText, mindReferenceLabels } from '@/utils/mindReferences'
-import { mdToPreviewHtml, splitMindTitleBody, toggleTaskInMd, combineTitleBody, MIND_REF_RE } from '@/composables/mind/useMindEditor'
-import { vMindPreview } from './directives/mindPreview'
+import { splitMindTitleBody, combineTitleBody, MIND_REF_RE } from '@/composables/mind/useMindEditor'
 import { localDateTimeToUtcIso, localDayKey, parseUtc } from '@/utils/dateAttribution'
 import type { MindNote } from '@/services/api'
+import { useNoteMarkdownTransfer } from '@/composables/mind/useNoteMarkdownTransfer'
 import { persistMindNoteDraft } from './utils/noteDraft'
-import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import NoteEditor from './components/NoteEditor.vue'
 import MindToolbar from './components/MindToolbar.vue'
 import DateIndex from './components/DateIndex.vue'
@@ -258,7 +237,6 @@ const router = useRouter()
 const projectStore = useProjectStore()
 const filesCache = useFilesCacheStore()
 const { t } = useI18n()
-const createDroppedReference = useFileOpenAccess()?.createDroppedReference
 const { openMindRef } = useMindRefActions()
 const initialLoading = computed(() => store.loading && !store.loaded && !store.notes.length)
 
@@ -284,7 +262,7 @@ onBeforeUnmount(() => {
   if (draft) {
     const content = editing.value ? combineTitleBody(editTitle.value.trim(), editMd.value) : draft.contentMd
     if (!content.trim()) removeEmptyDraft(draft)
-    else if (editing.value) void applyEdit(draft)
+    else if (editing.value) void saveDraft(draft)
   }
   document.removeEventListener('click', closeColorPicker)
 })
@@ -292,15 +270,6 @@ onBeforeUnmount(() => {
 // 当前选中的便签。数据刷新（勾待办 / 其他端改动）后 store.notes 是同引用替换，
 // 这里按 id 重新 find，保证读到的是最新字段。
 const selected = computed(() => store.notes.find(n => n.id === selectedId.value) ?? null)
-const previewBody = ref<HTMLElement | null>(null)
-function readPreviewSelection() {
-  const note = selected.value
-  const snapshot = readRenderedSelection(previewBody.value)
-  if (!note || note.id <= 0 || !snapshot) return null
-  const label = selectedTitle.value || String(note.id)
-  return { ...snapshot, location: label, version: note.version,
-    resolve: () => ({ type: 'canvas_note' as const, id: note.id, label }) }
-}
 const selectedRecordDate = computed(() => selected.value ? localDayKey(parseUtc(selected.value.capturedAt)) : '')
 const recordDateSaving = ref(false)
 
@@ -358,7 +327,7 @@ const refreshAfterEdit = ref(false)
 const committingEdit = ref(false)
 let restoringSelection = false
 watch(() => liveStore.rev.mind, () => {
-  if (editing.value || committingEdit.value) refreshAfterEdit.value = true
+  if (committingEdit.value || (editing.value && serializeEdit() !== savedDraft)) refreshAfterEdit.value = true
   else void store.fetchNotes()
 })
 async function flushLiveRefresh() {
@@ -381,8 +350,6 @@ function previewOf(note: MindNote) {
 }
 // ── 阅读窗格 ──
 const selectedTitle = computed(() => (selected.value ? titleOf(selected.value) : ''))
-const selectedBody = computed(() => (selected.value ? partsOf(selected.value).body.trim() : ''))
-const previewHtml = computed(() => mdToPreviewHtml(selectedBody.value))
 
 /** 正文字数：剥掉 md 语法与引用锚点后按非空白字符计（中文口径） */
 const wordCount = computed(() => {
@@ -424,35 +391,6 @@ function refLabel(type: string, id: number | string): string | null {
 function refTypeLabel(type: string) { return t(`mindEditorUi.referenceTypes.${type}`, t('mindUi.object')) }
 function openNodeRef(ref: NtpNodeRef) { void openMindRef(ref.type, ref.id) }
 
-// 正文点击：待办勾选走与卡片同一条乐观锁保存路径；引用 chip 打开对应对象；
-// 其余位置直接进编辑，光标落在被点的那个块（data-line-unit 与编辑器叶块同序，复用
-// NoteCard 同一套契约），没有序号（正文外空白）就随 NoteEditor autofocus 落文档末尾。
-function onBodyClick(e: MouseEvent) {
-  const target = e.target as HTMLElement
-  const note = selected.value
-  if (!note) return
-  if (target instanceof HTMLInputElement && target.dataset.taskIdx !== undefined) {
-    if (note.id < 0) { e.preventDefault(); void onSave(note, toggleTaskInMd(note.contentMd, Number(target.dataset.taskIdx))); return }
-    // 保留原生勾选，乐观正文原位同步状态；失败时 Store 负责回滚。
-    const idx = Number(target.dataset.taskIdx)
-    void onSave(note, toggleTaskInMd(note.contentMd, idx))
-    return
-  }
-  const refEl = target.closest<HTMLElement>('.mind-ref')
-  if (refEl) {
-    const refType = refEl.dataset.refType
-    const refId = refEl.dataset.refId
-    if (refType && refId) void openMindRef(refType, refId)
-    return
-  }
-  if (target.closest('a')) return
-  // 拖选文字松手时 click 仍会触发：有非空选区说明在复制文字，别拽进编辑态
-  const sel = window.getSelection()
-  if (sel && !sel.isCollapsed && sel.toString().length > 0) return
-  const lineEl = target.closest<HTMLElement>('[data-line-unit]')
-  void startEdit(lineEl ? Number(lineEl.dataset.lineUnit) : null)
-}
-
 async function onSave(note: MindNote, md: string, title?: string | null) {
   if (note.id < 0) {
     store.notes = store.notes.map(item => item.id === note.id
@@ -468,6 +406,7 @@ async function onSave(note: MindNote, md: string, title?: string | null) {
     })
   } catch (e) {
     if (e instanceof MindConflictError) {
+      editConflict.value = true
       await store.fetchNotes()
       showAppNotice(t('mind.updatedElsewhere'))
       return false
@@ -482,10 +421,63 @@ async function onSave(note: MindNote, md: string, title?: string | null) {
 // ── 阅读窗格编辑态：标题独占输入位 + 正文进 NoteEditor（与卡片编辑同一台 TipTap）──
 const editing = ref(false)
 const editTitle = ref('')
-const focusEditTitle = ref(false)
 const editMd = ref('')
-const titleInputRef = ref<HTMLTextAreaElement | null>(null)
+const editSaveFailed = ref(false)
+const editConflict = ref(false)
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+let editSave: Promise<boolean> | undefined
+let savedDraft = ''
+let editVersion = 0
+let editNoteId: number | null = null
+const serializeEdit = () => combineTitleBody(editTitle.value.trim(), editMd.value)
+watch([editTitle, editMd], () => {
+  clearTimeout(saveTimer)
+  if (!editing.value || editConflict.value || serializeEdit() === savedDraft) return
+  saveTimer = setTimeout(() => { void saveCurrentEdit() }, 900)
+})
+onBeforeUnmount(() => clearTimeout(saveTimer))
+
+async function saveDraft(note: MindNote, closing = false): Promise<boolean> {
+  clearTimeout(saveTimer)
+  while (editSave) if (!await editSave) return false
+  if (editConflict.value) return false
+  do {
+    const md = serializeEdit()
+    if (md === savedDraft) {
+      if (closing && pendingNewId.value === note.id && !md) removeEmptyDraft(note)
+      return true
+    }
+    const current = store.notes.find(item => item.id === editNoteId)
+    if (!current) return false
+    committingEdit.value = true
+    editSave = (async () => {
+      try {
+        const ok = await applyEdit({ ...current, version: editVersion })
+        editSaveFailed.value = !ok
+        if (ok) {
+          savedDraft = md
+          editVersion = store.notes.find(item => item.id === editNoteId)?.version ?? editVersion
+        }
+        return ok
+      } catch {
+        editSaveFailed.value = true
+        return false
+      } finally {
+        committingEdit.value = false
+        editSave = undefined
+      }
+    })()
+    if (!await editSave) return false
+  } while (serializeEdit() !== savedDraft)
+  return true
+}
+
+function saveCurrentEdit() {
+  if (editing.value && selected.value) return saveDraft(selected.value)
+}
+
 const noteEditorRef = ref<InstanceType<typeof NoteEditor> | null>(null)
+const titleInputRef = ref<HTMLTextAreaElement | null>(null)
 const readingRef = ref<HTMLElement | null>(null)
 const compactNoteToolbar = ref(true)
 watch(readingRef, (pane, _, onCleanup) => {
@@ -497,22 +489,6 @@ watch(readingRef, (pane, _, onCleanup) => {
   onCleanup(() => observer.disconnect())
 })
 
-function onReadingFileDragOver(event: DragEvent) {
-  if (!createDroppedReference || !event.dataTransfer?.types.includes('Files')) return
-  event.preventDefault()
-  event.dataTransfer.dropEffect = 'copy'
-}
-
-async function onReadingFileDrop(event: DragEvent) {
-  if (!createDroppedReference) return
-  const files = Array.from(event.dataTransfer?.files ?? [])
-  if (!files.length || !selected.value) return
-  event.preventDefault()
-  const noteId = selected.value.id
-  await startEdit()
-  if (selected.value?.id === noteId && editing.value) await noteEditorRef.value?.insertDroppedFiles(files)
-}
-
 function resizeTitleInput() {
   const el = titleInputRef.value
   if (!el) return
@@ -522,37 +498,36 @@ function resizeTitleInput() {
   el.style.height = `${lineCount * lineHeight}px`
 }
 
-/** 进编辑态后把窗格和页面级滚动都归零：TipTap autofocus 的 scrollIntoView 会把
- *  overflow:hidden 窗格的滚动意图转嫁给 .page-content 祖先，表现为整页上跳、顶部区域变窄 */
-function settleReadingScroll() {
-  const el = readingRef.value
-  if (!el) return
-  el.scrollTop = 0
-  el.closest<HTMLElement>('.page-content')?.scrollTo({ top: 0 })
-}
-
-async function startEdit(target: number | 'title' | null = null) {
-  if (!selected.value) return
-  const parts = splitMindTitleBody(selected.value.contentMd)
-  editTitle.value = parts.titleMarkdown || selected.value.title || ''
+async function startEdit(focusTitle = false) {
+  const note = selected.value
+  if (!note) {
+    editing.value = false
+    editNoteId = null
+    return
+  }
+  const parts = splitMindTitleBody(note.contentMd)
+  editTitle.value = parts.titleMarkdown || note.title || ''
   editMd.value = parts.body
-  focusEditTitle.value = target === 'title' || (target === null && !editTitle.value)
+  savedDraft = serializeEdit()
+  editNoteId = note.id
+  editVersion = note.version
+  editSaveFailed.value = false
+  editConflict.value = false
   editing.value = true
   await nextTick()
   resizeTitleInput()
-  await new Promise(resolve => requestAnimationFrame(resolve))
-  settleReadingScroll()
-  // 从正文点进来的：光标落到被点的块（NoteEditor 的 focusAtLineUnit 会顺带重算补全下拉）；
-  // 工具栏入口且无标题便签：光标落标题位，引导先写标题
-  if (typeof target === 'number') noteEditorRef.value?.focusAtLineUnit(target)
-  else if (focusEditTitle.value) titleInputRef.value?.focus()
+  if (focusTitle) titleInputRef.value?.focus()
 }
-function cancelEdit() {
+async function cancelEdit() {
+  if (!await confirmDialog({
+    title: t('mindEditorUi.discardDraft'), message: t('mindEditorUi.discardDraftMessage'),
+    confirmText: t('mindEditorUi.discardDraft'), tone: 'danger',
+  })) return
   const note = selected.value
   editing.value = false
   // 新建笔记尚未落库，取消时只丢弃本地草稿。
   if (note && pendingNewId.value === note.id) removeEmptyDraft(note)
-  void flushLiveRefresh()
+  void flushLiveRefresh().then(() => startEdit())
 }
 
 /** 新建草稿尚未落库，删除只影响当前前端状态。 */
@@ -564,6 +539,20 @@ function removeEmptyDraft(note: MindNote) {
 const pendingNewId = ref<number | null>(null)
 
 onBeforeRouteLeave(() => canLeaveNoteEditor(editing.value, finishEdit))
+
+const { markdownInput, importing, importMarkdown, downloadMarkdown } = useNoteMarkdownTransfer(async data => {
+  if (editing.value && !await finishEdit()) return
+  const note = await store.createNote(data)
+  store.filterQ = ''
+  selectedId.value = note.id
+})
+
+function exportSelected() {
+  const note = selected.value
+  if (!note) return
+  const draft = editNoteId === note.id ? serializeEdit() : savedDraft
+  downloadMarkdown(draft === savedDraft ? note.contentMd : draft, selectedTitle.value)
+}
 
 async function createNew() {
   if (editing.value && !(await finishEdit())) return
@@ -599,21 +588,23 @@ defineExpose({ openNewDraft })
 async function selectAndEdit(id: number) {
   selectedId.value = id
   await nextTick()
-  await startEdit()
+  if (!editing.value || editNoteId !== id) await startEdit(true)
+  else titleInputRef.value?.focus()
 }
 
 async function finishEdit() {
   const note = selected.value
   if (!note) return false
-  const saved = await commitNoteEdit(editing, committingEdit, () => applyEdit(note))
+  const saved = await commitNoteEdit(editing, committingEdit, () => saveDraft(note, true))
   if (saved) {
     await flushLiveRefresh()
   }
   return saved
 }
 
-function selectNote(id: number) {
-  if (committingEdit.value && id !== selectedId.value) return
+async function selectNote(id: number) {
+  if (id === selectedId.value) return
+  if (editing.value && !await finishEdit()) return
   selectedId.value = id
 }
 
@@ -629,8 +620,12 @@ async function applyEdit(note: MindNote): Promise<boolean> {
     try {
       const created = await persistMindNoteDraft(note, md, title, data => store.createNote(data))
       if (!created) return false
+      editNoteId = created.id
       store.notes = store.notes.filter(item => item.id !== note.id)
-      if (selectedId.value === note.id) selectedId.value = created.id
+      if (selectedId.value === note.id) {
+        restoringSelection = true
+        selectedId.value = created.id
+      }
       pendingNewId.value = null
     } catch {
       showAppError(t('mind.recordFailed'))
@@ -649,23 +644,24 @@ async function applyEdit(note: MindNote): Promise<boolean> {
   return await onSave(note, md, title)
 }
 
-// 切换选中便签即退出编辑；除显式「取消」外所有退出路径默认保存。此时 selected 已指向
-// 新条目，按 oldId 从 notes 里找回被切走的那条再收尾；保存失败时保留草稿以便重试。
-watch(selectedId, async (_newId, oldId) => {
+watch(selectedId, async (id, oldId) => {
   if (restoringSelection) {
     restoringSelection = false
     return
   }
-  if (!editing.value) return
-  const prev = oldId == null ? null : store.notes.find(n => n.id === oldId) ?? null
-  if (!prev) return
-  const saved = await commitNoteEdit(editing, committingEdit, () => applyEdit(prev))
-  if (saved) {
-    await flushLiveRefresh()
-  } else if (oldId != null) {
+  if (id === editNoteId) return
+  const prev = oldId == null ? null : store.notes.find(n => n.id === oldId)
+  if (prev && editing.value && !await saveDraft(prev, true)) {
     restoringSelection = true
     selectedId.value = oldId
+    return
   }
+  if (selectedId.value === id) await startEdit()
+}, { immediate: true })
+
+watch(() => selected.value?.version, () => {
+  if (selected.value?.id === editNoteId && !committingEdit.value && !editConflict.value
+    && serializeEdit() === savedDraft) void startEdit()
 })
 
 // ── 颜色：卡片上的颜色球，点击弹出选择（含默认纸色），选完球即新色 ──
@@ -703,7 +699,12 @@ async function onDelete(note: MindNote | null | undefined) {
     tone: 'danger',
     confirmText: t('mindUi.delete'),
   })) return
+  if (note.id === editNoteId) {
+    clearTimeout(saveTimer)
+    if (editSave) await editSave
+  }
   if (note.id < 0) {
+    if (pendingNewId.value === note.id) pendingNewId.value = null
     store.notes = store.notes.filter(n => n.id !== note.id)
     return
   }
@@ -969,8 +970,8 @@ onBeforeUnmount(() => {
 .pop-dot.none { background: repeating-conic-gradient(#dcdce2 0% 25%, #fff 0% 50%) 0 0 / 6px 6px; }
 .ni-task { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 11px; color: var(--text-secondary); }
 
-/* 新建笔记：列表底部整宽胶囊，标准 ActionButton 只接管几何宽度 */
-.ntp-new { width: 100%; height: 38px; min-height: 38px; flex: none; margin-top: var(--space-sm); }
+.ntp-list-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; flex: none; gap: var(--space-xs); margin-top: var(--space-sm); }
+.ntp-list-actions > button { min-height: 38px; }
 
 /* ── 栏 2+3：阅读 + 信息同一块玻璃 ── */
 .ntp-detail {
@@ -1014,39 +1015,26 @@ onBeforeUnmount(() => {
 }
 .rp-title-input::placeholder { color: var(--text-secondary); opacity: 0.55; font-weight: 500; }
 .ntp-reading.editing .rp-title-row:focus-within + .rp-divider { border-bottom-color: color-mix(in srgb, var(--color-primary) 40%, transparent); }
-/* 正文区自占剩余高度滚动，底部操作区（编辑/删除）钉在窗格底部，与编辑态 Done/Cancel 同位 */
-.rp-body-wrap {
-  flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
-}
-.rp-empty-note { margin-top: var(--space-md); color: var(--text-secondary); font-size: 13px; }
-.rp-body { font-size: 14px; margin-top: var(--space-md); }
-.rp-divider + .rp-body-wrap,
 .rp-divider + .rp-editor :deep(.ne-body) {
   /* 留白随正文一起滚动，滚动视口仍贴着分割线。 */
   padding-block-start: var(--space-xs);
 }
-.rp-divider + .rp-body-wrap :is(.rp-body, .rp-empty-note) { margin-top: 0; }
-.ntp-reading:has(> .rp-foot) { padding-block-end: 0; }
-.rp-foot,
 .rp-editor :deep(.ne-toolbar.app-card-actions) {
   --card-actions-inset: var(--page-content-inset);
   --card-actions-control-height: 38px;
   gap: var(--space-xs);
   padding: calc(var(--card-actions-padding-block) + 1px) var(--page-content-inset) var(--card-actions-padding-block);
 }
-.rp-foot .app-action-button.is-secondary,
 .rp-editor :deep(.app-action-button.is-secondary) {
   --action-secondary-bg: var(--surface-card-solid);
 }
-html[data-theme='dark'] .rp-foot .app-action-button.is-secondary,
-html[data-theme='dark'] .rp-editor :deep(.app-action-button.is-secondary) {
+html[data-theme='dark'] html[data-theme='dark'] .rp-editor :deep(.app-action-button.is-secondary) {
   --action-secondary-border: color-mix(in srgb, var(--content-primary) 24%, transparent);
   --action-secondary-border-hover: color-mix(in srgb, var(--content-primary) 40%, transparent);
 }
 .rp-foot-action { height: 38px; min-height: 38px; }
 /* 宽窗格顶层块间距统一锁 3px：mind-content 的 0.2em 是 em 口径，15px 标题算 3px、
    14px 正文算 2.8px 混着不齐；窗格字号已锁 14/15px，间距钉成同值，两模式同源一致 */
-.rp-body > * + *,
 .rp-editor :deep(.ProseMirror > * + *) { margin-top: var(--space-xs); }
 /* 编辑态：排版与只读预览完全同口径——mind-content 基础 13px 是窄卡片口径，宽窗格
    两边一起抬到 14px；标题行与只读大标题同字号（ne-body h1 默认 15px 是卡片口径）；
@@ -1060,14 +1048,7 @@ html[data-theme='dark'] .rp-editor :deep(.app-action-button.is-secondary) {
 .rp-editor :deep(.ne-toolbar) {
   --ne-tool-size: 30px; --ne-toolbar-gap: var(--space-xs); --ne-drawer-max-width: 180px;
 }
-/* 编辑器把所有 md 标题级别折叠成 h1（markdownToDoc level:1）：其余 h1 一律 15px
-   对齐 .md-preview h1（笔记标题改由独立的标题输入位承担，不再依赖首块 h1 字号）。
-   不写 margin——顶层块间距归 mind-content 的 owl selector 统一管，写了 0 会压过它，
-   标题与上下文的间距就比阅读态小 */
-.rp-editor :deep(.ProseMirror h1) { font-size: 15px; font-weight: 700; }
-.rp-editor :deep(.ProseMirror h2),
-.rp-editor :deep(.ProseMirror h3) { font-size: 15px; font-weight: 700; }
-.rp-editor :deep(.ne-tool svg),
+.rp-editor :deep(.ne-tool svg:not(.ne-drawer-caret)),
 .rp-editor :deep(.ne-style-item svg) { width: 16px; height: 16px; }
 .rp-editor :deep(.ne-toolbar-actions) { display: inline-flex; align-items: center; gap: var(--space-xs); }
 @container (width < 650px) {
@@ -1092,6 +1073,7 @@ html[data-theme='dark'] .rp-editor :deep(.app-action-button.is-secondary) {
   padding: var(--page-content-inset);
   border-left: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
+.info-export { width: 100%; margin-bottom: var(--space-md); }
 .info-sec + .info-sec {
   margin-top: var(--space-md); padding-top: var(--space-md);
   border-top: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);

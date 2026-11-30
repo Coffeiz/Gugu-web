@@ -102,13 +102,14 @@ export function loadConfig(env: NodeJS.ProcessEnv, configOverridePath: string | 
   const agentOverride = section(override, 'agent')
   const filesyncOverride = section(override, 'filesync')
   const smtpOverride = section(override, 'smtp')
+  const deploymentEnvFirst = env.GUGU_WEBUI_DEPLOYMENT_ENV_FIRST === 'true'
   let envDatabasePassword = ''
   try {
     const envDatabaseUrl = env.GUGU_WEBUI_DATABASE_URL?.trim()
     if (envDatabaseUrl && /^postgres(?:ql)?:\/\//i.test(envDatabaseUrl))
       envDatabasePassword = decodeURIComponent(new URL(envDatabaseUrl).password)
   } catch { /* The main validation below reports malformed database URLs without exposing credentials. */ }
-  const databaseUrl = typeof dbOverride.host === 'string'
+  const databaseUrl = (!deploymentEnvFirst || !env.GUGU_WEBUI_DATABASE_URL?.trim()) && typeof dbOverride.host === 'string'
     ? `postgresql://${encodeURIComponent(String(dbOverride.user ?? 'gugu'))}:${encodeURIComponent(String(dbOverride.password || envDatabasePassword))}@${String(dbOverride.host)}:${Number(dbOverride.port ?? 5432)}/${encodeURIComponent(String(dbOverride.name ?? 'gugu_web'))}`
     : env.GUGU_WEBUI_DATABASE_URL?.trim()
   if (!databaseUrl) throw new Error('必须配置 GUGU_WEBUI_DATABASE_URL 或 config.override.json 数据库地址')
@@ -131,7 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, configOverridePath: string | 
     if (envRedisUrl) envRedisPassword = decodeURIComponent(new URL(envRedisUrl).password)
   } catch { /* Redis URL validation below reports malformed values. */ }
   const redisPassword = env.GUGU_WEBUI_REDIS_PASSWORD || String(redisOverride.password || envRedisPassword)
-  const rawRedisUrl = typeof redisOverride.host === 'string'
+  const rawRedisUrl = (!deploymentEnvFirst || !env.GUGU_WEBUI_REDIS_URL?.trim()) && typeof redisOverride.host === 'string'
     ? `redis://${redisPassword ? `:${encodeURIComponent(redisPassword)}@` : ''}${String(redisOverride.host)}:${Number(redisOverride.port ?? 6379)}/0`
     : env.GUGU_WEBUI_REDIS_URL?.trim()
   let redisUrl: string | null = null
@@ -142,7 +143,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, configOverridePath: string | 
         throw new Error()
       if (parsed.pathname && !/^\/(?:\d+)?$/.test(parsed.pathname)) throw new Error()
       const password = env.GUGU_WEBUI_REDIS_PASSWORD
-      if (password !== undefined && password !== '') parsed.password = password
+      if (password !== undefined && password !== '') parsed.password = encodeURIComponent(password)
       redisUrl = parsed.toString()
     } catch {
       throw new Error('GUGU_WEBUI_REDIS_URL 必须是有效的 Redis 连接地址')
@@ -269,7 +270,8 @@ export function loadConfig(env: NodeJS.ProcessEnv, configOverridePath: string | 
       enumerable: false,
     },
     storageLocalPath: {
-      value: resolve(String(storageOverride.local_path ?? env.STORAGE__LOCAL_PATH?.trim() ?? '../Gugu-data/users')),
+      value: resolve(String((deploymentEnvFirst ? env.STORAGE__LOCAL_PATH?.trim() : undefined)
+        ?? storageOverride.local_path ?? env.STORAGE__LOCAL_PATH?.trim() ?? '../Gugu-data/users')),
       enumerable: false,
     },
     filesyncEnabled: {

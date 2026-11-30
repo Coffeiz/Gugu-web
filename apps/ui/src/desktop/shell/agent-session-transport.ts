@@ -1,3 +1,4 @@
+import { agentChatSessionReceiptSchema } from '@gugu/core/contracts'
 import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
 import type { DesktopAgentChatEvent, DesktopAgentMessage, DesktopAgentSession, DesktopBridge, DesktopReply } from '@gugu/core/desktop'
 import { getLocale } from '@/i18n'
@@ -127,7 +128,10 @@ export async function streamDesktopAgentMessage(
   let structuredAssistant = false
   const consume = (event: DesktopAgentChatEvent) => {
     if (event?.operationId !== command.operationId) return
-    if (event.type === 'session_id') onSession?.(event)
+    if (event.type === 'session_id') {
+      const receipt = agentChatSessionReceiptSchema.safeParse(event)
+      if (receipt.success) onSession?.({ ...receipt.data, operationId: event.operationId })
+    }
     if (event.type === 'projected') onProjected?.(event.event)
     if (event.type === 'content' && typeof event.text === 'string' && !structuredAssistant) onText(event.text)
     if (event.type === 'projected' && event.event.type === 'display_event'

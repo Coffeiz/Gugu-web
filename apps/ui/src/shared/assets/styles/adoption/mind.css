@@ -90,11 +90,7 @@ html[data-theme][data-family] .note-card.canvas-mode::after { box-shadow: none; 
 html[data-theme][data-family] .nc-title-input,
 html[data-theme][data-family] .nc-head:has(+ .nc-body) { border-bottom-color: var(--note-divider); }
 html[data-theme][data-family] .nc-icon:hover,
-html[data-theme][data-family] .nc-done-btn:hover,
-html[data-theme][data-family] .ne-tool:hover,
-html[data-theme][data-family] .ne-style-item:hover { background: var(--action-soft); }
-html[data-theme][data-family] .ne-tool.on,
-html[data-theme][data-family] .ne-style-item.on { background: var(--selection-bg); }
+html[data-theme][data-family] .nc-done-btn:hover { background: var(--action-soft); }
 html[data-theme='dark'][data-family] .cs-none {
   background: repeating-conic-gradient(var(--surface-soft) 0% 25%,var(--surface-raised) 0% 50%) 0 0 / 6px 6px;
 }

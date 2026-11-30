@@ -530,7 +530,7 @@ function submit() {
 .im-delivery-field :deep(.select-popup-trigger) { width: 100%; box-sizing: border-box; }
 :global(.im-target-popup) { max-height: 260px; overflow-y: auto; }
 .form-err { color: var(--status-danger); font-size: 12px; margin-bottom: var(--space-sm); }
-.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-md); align-items: center; margin-top: var(--space-xs); }
+.modal-actions.app-card-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); align-items: center; margin-top: var(--space-xs); }
 .modal-actions > button { width: 64px; min-height: 34px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
 @media (max-width: 760px) {
   .sched-form-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); overflow-y: auto; overscroll-behavior: contain; }

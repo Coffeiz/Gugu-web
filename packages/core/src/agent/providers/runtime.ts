@@ -611,9 +611,9 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
   }
   scheduleSessionTitle(input: Parameters<CanonicalContextPorts['finalization']['complete']>[0], write: NonNullable<CanonicalContextPorts['writeSessionTitle']>): void {
     if (!input.text.trim()) return
-    const signal = AbortSignal.timeout(5_000)
+    const signal = AbortSignal.timeout(20_000)
     const task = Promise.resolve().then(() => write(input, prompt =>
-      this.completeText(input.identity, input.modelIdentity, prompt, 40, signal)))
+      this.completeText(input.identity, input.modelIdentity, prompt, null, signal)))
       .catch(error => { this.#diagnose('session_title_failed', error) })
       .finally(() => { this.#titleTasks.delete(task) })
     this.#titleTasks.add(task)
