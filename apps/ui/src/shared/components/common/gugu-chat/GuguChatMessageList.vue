@@ -9,7 +9,7 @@
         {{ t(historyState.loading ? 'chatUi.loadingEarlier' : historyState.error ? 'chatUi.loadEarlierFailed' : 'chatUi.loadEarlier') }}
       </button>
     </div>
-    <div class="msg-virtual-spacer" :style="{ height: virtualTotalSize + 'px' }">
+    <div class="msg-virtual-spacer" :style="{ height: Math.max(0, virtualTotalSize - statusHeight) + 'px' }">
       <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
            子树重新生成——虚拟列表已经把同时挂载的行数摁在个位数附近，这里收益比之前小，
            但仍能省掉一趟不必要的 vnode diff。 -->
@@ -44,7 +44,7 @@
         </div>
       </div>
     </div>
-    <div v-if="statusKind && !(streaming && projection.openGroupIndex !== undefined)" class="chat-generation-status">
+    <div v-if="statusKind && !(streaming && projection.openGroupIndex !== undefined)" ref="statusEl" class="chat-generation-status">
       <GuguChatActivityLine :label="statusTyped || t('chatUi.preparingReply')"
         :indicator="statusKind === 'dots' ? 'dots' : 'running'" />
     </div>
@@ -248,17 +248,19 @@ function cancelScroll() {
 }
 
 function scrollToBottom(behavior: 'auto' | 'smooth' = 'auto') {
-  const element = messagesEl.value
-  if (!element || !projection.value.rows.length) return
-  if (behavior === 'smooth' || !cancelVirtualScroll()) virtualizer.value.scrollToEnd({ behavior })
-  else element.scrollTo({ top: element.scrollHeight, behavior: 'instant' })
+  if (!messagesEl.value || !projection.value.rows.length) return
+  // 新消息和准备状态测量期间，底部位置仍会变化，由虚拟列表持续校准。
+  virtualizer.value.scrollToEnd({ behavior })
 }
 
 // 消息高度不定长（纯文本/代码块/文件卡片/语音条差异很大），measureElement 首次挂载
 // 后用真实高度回填、并自带 ResizeObserver 持续纠偏（图片/缩略图迟一拍加载导致变高也能跟上）。
 const msgsPadTop = computed(() => props.expanded ? 20 : 12)
+const statusEl = ref<HTMLElement | null>(null)
+const statusHeight = ref(0)
 const virtualizer = useVirtualizer({
   get paddingStart() { return msgsPadTop.value },
+  get paddingEnd() { return statusHeight.value },
   get count() { return projection.value.rows.length },
   // 复用虚拟库的稳定 key 锚定，插入旧页时保留当前消息及其视口内偏移。
   get anchorTo() { return props.resizing ? 'start' as const : 'end' as const },
@@ -395,6 +397,22 @@ watch(virtualRows, (rows) => {
 })
 // 行高的贴底和视口锚点由虚拟列表统一处理。
 watch(virtualTotalSize, updateScrollPosition, { flush: 'post' })
+watch(statusEl, (status, _, onCleanup) => {
+  if (!status) {
+    statusHeight.value = 0
+    return
+  }
+  const update = () => {
+    const element = messagesEl.value
+    const atBottom = element && virtualizer.value.getTotalSize() - element.scrollTop - element.clientHeight <= 2
+    statusHeight.value = status.offsetHeight
+    if (atBottom && !props.resizing && !switchBuffered.value) void nextTick(() => scrollToBottom())
+  }
+  update()
+  const observer = new ResizeObserver(update)
+  observer.observe(status)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 
 function captureScrollAnchor(): SessionScrollAnchor | null | undefined {
   const el = messagesEl.value
