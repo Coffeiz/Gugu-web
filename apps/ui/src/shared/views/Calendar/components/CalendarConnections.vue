@@ -10,7 +10,7 @@
       <h2>外部日历</h2>
       <p v-if="provider === null" class="calendar-hint">选择要连接的日历来源</p>
       <div v-if="provider === null" class="calendar-providers" aria-label="日历来源">
-        <ProviderOption @choose="provider = 'google'">
+        <ProviderOption @choose="openProvider('google')">
           <template #icon>
           <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
             <path fill="#4285f4" d="M43.6 24.5c0-1.4-.1-2.7-.4-4H24v7.6h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.9-3.6 6.1-8.7 6.1-14.8Z"/>
@@ -21,11 +21,11 @@
           </template>
           Google 日历
         </ProviderOption>
-        <ProviderOption @choose="provider = 'ics'">
+        <ProviderOption @choose="openProvider('ics')">
           <template #icon><Icon name="navigation.calendar-add" :size="18" /></template>
           其他日历
         </ProviderOption>
-        <ProviderOption v-if="eventKitEnabled" @choose="provider = 'eventkit'">
+        <ProviderOption v-if="eventKitEnabled" @choose="openProvider('eventkit')">
           <template #icon><Icon name="navigation.calendar" :size="18" /></template>
           Apple 系统日历
         </ProviderOption>
@@ -33,56 +33,58 @@
       <div v-else class="calendar-selected-provider">
         <Icon :name="provider === 'google' ? 'navigation.calendar' : 'navigation.calendar-add'" :size="18" />
         <strong>{{ provider === 'google' ? 'Google 日历' : provider === 'eventkit' ? 'Apple 系统日历' : '其他日历' }}</strong>
-        <ActionButton fit variant="secondary" type="button" :disabled="busy" @click="changeProvider">更换</ActionButton>
+        <ActionButton fit variant="secondary" type="button" :disabled="busy" @click="changeProvider">返回</ActionButton>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
       <section v-if="provider === 'google'" class="calendar-group">
         <p v-if="!googleEnabled" class="calendar-hint">当前环境尚未启用 Google 授权。</p>
-        <button type="button" class="calendar-primary" :disabled="busy || !googleEnabled" @click="run(authorize)">连接 Google 日历</button>
+        <ActionButton type="button" fit :disabled="busy || !googleEnabled" @click="run(authorize, '正在连接 Google 日历…')">连接 Google 日历</ActionButton>
       </section>
-      <section v-if="provider === 'eventkit'" class="calendar-group">
-        <button type="button" class="calendar-primary" :disabled="busy" @click="run(connectEventKit)">连接系统日历</button>
+      <section v-if="provider === 'eventkit' && !providerConnections.length" class="calendar-group">
+        <ActionButton type="button" fit :disabled="busy" @click="run(connectEventKit, '正在连接系统日历…')">连接系统日历</ActionButton>
       </section>
       <p v-if="provider === 'ics'" class="calendar-hint">Apple 日历、滴答清单等来源可使用其提供的 ICS 订阅链接。</p>
       <p v-if="provider === 'ics' && !icsEnabled" class="calendar-hint">当前环境尚未启用 ICS 订阅。</p>
-      <form v-if="provider === 'ics' && icsEnabled" class="calendar-group" @submit.prevent="run(subscribe)">
+      <form v-if="provider === 'ics' && icsEnabled" class="calendar-group" @submit.prevent="run(subscribe, '正在添加订阅…')">
         <h3>ICS 订阅</h3>
         <span :id="feedLabelId" class="calendar-field-title">订阅名称</span>
         <input v-model="feedLabel" class="form-input" :aria-labelledby="feedLabelId" required maxlength="120" :disabled="busy" />
         <span :id="feedUrlId" class="calendar-field-title">ICS 订阅地址</span>
         <input v-model="feedUrl" class="form-input" :aria-labelledby="feedUrlId" type="password" required maxlength="4096" autocomplete="off" :disabled="busy" />
-        <button type="submit" class="calendar-primary" :disabled="busy">添加 ICS 订阅</button>
+        <ActionButton type="submit" fit :disabled="busy">添加 ICS 订阅</ActionButton>
       </form>
       <CalendarIcsImport v-if="show && provider === 'ics'" :import-ics="access.importIcs" />
-      <section v-for="account in provider === null ? connections : []" :key="account.id" class="calendar-group">
+      <section v-for="account in providerConnections" :key="account.id" class="calendar-group">
         <h3>{{ account.label }}</h3>
+        <p v-if="account.provider !== 'ics'" class="calendar-hint">仅同步已选择的日历，日程可在日历视图中查看。</p>
         <div class="calendar-actions">
-          <button v-if="account.provider !== 'ics'" type="button" :disabled="busy" @click="run(() => loadCalendars(account.id, true))">选择日历</button>
-          <button type="button" :disabled="busy" @click="disconnect(account.id)">{{ account.provider === 'ics' ? '取消订阅' : '断开' }}</button>
+          <ActionButton v-if="account.provider !== 'ics'" fit variant="secondary" type="button" :disabled="busy" @click="run(() => loadCalendars(account.id, true))">选择日历</ActionButton>
+          <ActionButton fit variant="secondary" type="button" :disabled="busy" @click="disconnect(account.id)">{{ account.provider === 'ics' ? '取消订阅' : '断开' }}</ActionButton>
         </div>
         <template v-for="calendar in calendars[account.id]?.available" :key="calendar.id">
-          <button v-if="!calendars[account.id]?.selected.some(item => item.calendar_id === calendar.id)"
-            type="button" :disabled="busy" @click="run(() => select(account.id, calendar.id))">
-            同步 {{ calendar.label }}
-          </button>
+          <ActionButton v-if="!calendars[account.id]?.selected.some(item => item.calendar_id === calendar.id)"
+            fit variant="secondary" type="button" :disabled="busy"
+            @click="run(() => select(account.id, calendar.id), '正在同步日历…', key(account.id, calendar.id))">
+            {{ busyCalendar === key(account.id, calendar.id) ? '同步中…' : '同步' }} {{ calendar.label }}
+          </ActionButton>
         </template>
         <section v-for="calendar in calendars[account.id]?.selected" :key="calendar.calendar_id" class="calendar-source">
           <strong v-if="account.provider !== 'ics'">{{ calendar.label }}</strong>
-          <span v-if="calendar.synced_at" class="calendar-hint">上次同步：{{ new Date(calendar.synced_at).toLocaleString() }}</span>
-          <button type="button" :disabled="busy" @click="run(() => refresh(account.id, calendar.calendar_id))">立即同步</button>
-          <ul>
-            <li v-for="event in dayEvents(account.id, calendar.calendar_id)" :key="event.id">
-              <details>
-                <summary>{{ event.title }}</summary>
-                <div>{{ timeLabel(event.start) }} → {{ timeLabel(event.end) }}</div>
-                <div v-if="event.location">{{ event.location }}</div>
-                <p v-if="event.description">{{ event.description }}</p>
-              </details>
-            </li>
-          </ul>
+          <span class="calendar-hint" role="status">
+            {{ calendar.synced_at ? '已同步' : '待同步' }}
+            <template v-if="calendar.synced_at"> · {{ new Date(calendar.synced_at).toLocaleString() }}</template>
+          </span>
+          <div class="calendar-actions">
+            <ActionButton fit variant="secondary" :disabled="busy"
+              @click="run(() => refresh(account.id, calendar.calendar_id), '正在同步日历…', key(account.id, calendar.calendar_id))">
+              {{ busyCalendar === key(account.id, calendar.calendar_id) && loadingLabel === '正在同步日历…' ? '同步中…' : '立即同步' }}
+            </ActionButton>
+            <ActionButton v-if="account.provider !== 'ics'" fit variant="secondary" :disabled="busy"
+              @click="unselect(account.id, calendar.calendar_id)">{{ busyCalendar === key(account.id, calendar.calendar_id) && loadingLabel === t('calendarUi.cancellingSync') ? loadingLabel : t('calendarUi.cancelSync') }}</ActionButton>
+          </div>
         </section>
       </section>
-      <p v-if="busy" role="status">正在读取日历…</p>
+      <PageLoadingState v-if="busy && !busyCalendar && !providerConnections.length" class="calendar-loading" role="status" :label="loadingLabel" />
     </section>
     </BaseModal>
   </template>
@@ -90,11 +92,12 @@
 
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { ExternalCalendarEvent } from '@/api/calendar'
 import { calendarSyncAccessKey, type CalendarSyncAccess } from '@/services/calendarSyncAccess'
-import { browserDayKey } from '@/utils/dateAttribution'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { useLiveStore } from '@/stores/live'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ProviderOption from '@/components/common/controls/ProviderOption.vue'
@@ -104,7 +107,6 @@ import type { CalendarRenderItem } from '../domain/calendarTypes'
 
 import CalendarIcsImport from './CalendarIcsImport.vue'
 
-const props = defineProps<{ date?: string | null }>()
 const access = inject(calendarSyncAccessKey)
 const api = access?.api
 const live = useLiveStore()
@@ -115,10 +117,13 @@ const emit = defineEmits<{ events: [items: CalendarRenderItem[]] }>()
 const projected = computed(() => Object.entries(calendars.value).flatMap(([id, model]) =>
   model.selected.flatMap(calendar => {
     const identity = key(id, calendar.calendar_id)
-    return externalEventRows(mirrors.value[identity] ?? [], calendar.label, identity)
+    return externalEventRows(mirrors.value[identity] ?? [], calendar.label, identity, connections.value.find(account => account.id === id)?.provider)
   })))
 watch(projected, items => emit('events', items))
+const { t } = useI18n()
 const busy = ref(false)
+const busyCalendar = ref<string>()
+const loadingLabel = ref('')
 const enabled = ref(false)
 const googleEnabled = ref(false)
 const icsEnabled = ref(false)
@@ -127,6 +132,9 @@ const feedLabel = ref('')
 const feedUrl = ref('')
 const show = ref(false)
 const provider = ref<'google' | 'ics' | 'eventkit' | null>(null)
+const providerConnections = computed(() => provider.value === null
+  ? []
+  : connections.value.filter(account => account.provider === provider.value))
 const feedLabelId = useId()
 const feedUrlId = useId()
 const error = ref('')
@@ -134,28 +142,17 @@ let refreshPending = false
 let unsubscribeChanged: (() => void) | undefined
 
 const key = (connectionId: string, calendarId: string) => JSON.stringify([connectionId, calendarId])
-const day = (time: ExternalCalendarEvent['start']) => 'date' in time ? time.date : browserDayKey(new Date(time.dateTime))
-const timeLabel = (time: ExternalCalendarEvent['start']) => 'date' in time ? time.date : new Date(time.dateTime).toLocaleString()
-
-function dayEvents(connectionId: string, calendarId: string) {
-  const date = props.date
-  if (!date) return []
-  return (mirrors.value[key(connectionId, calendarId)] ?? []).filter(event => {
-    const endDay = day(event.end)
-    const exclusiveEnd = 'date' in event.end || new Date(event.end.dateTime).getHours() === 0 &&
-      new Date(event.end.dateTime).getMinutes() === 0 && endDay !== day(event.start)
-    return day(event.start) <= date && (exclusiveEnd ? endDay > date : endDay >= date)
-  })
-}
-
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<void>, label = '正在读取日历…', calendarKey?: string) {
   if (busy.value) return
+  busyCalendar.value = calendarKey
+  loadingLabel.value = label
   busy.value = true
   error.value = ''
   try { await action() }
   catch (reason) { error.value = reason instanceof Error ? reason.message : '外部日历操作失败' }
   finally {
     busy.value = false
+    busyCalendar.value = undefined
     if (refreshPending) {
       refreshPending = false
       void run(loadMirrors)
@@ -197,6 +194,23 @@ async function select(id: string, calendarId: string) {
   if (!api) return
   await api.select(id, calendarId)
   await loadCalendars(id)
+}
+
+async function unselect(id: string, calendarId: string) {
+  if (!api || busy.value) return
+  const title = t('calendarUi.cancelSync')
+  if (!await confirmDialog({ title, message: t('calendarUi.cancelSyncDescription'), confirmText: title, tone: 'danger' })) return
+  await run(async () => {
+    await api.unselect(id, calendarId)
+    const model = calendars.value[id]
+    if (model) {
+      const removed = model.selected.find(item => item.calendar_id === calendarId)
+      if (removed && !model.available.some(item => item.id === calendarId))
+        model.available.push({ id: calendarId, label: removed.label })
+      model.selected = model.selected.filter(item => item.calendar_id !== calendarId)
+    }
+    delete mirrors.value[key(id, calendarId)]
+  }, t('calendarUi.cancellingSync'), key(id, calendarId))
 }
 
 async function refresh(id: string, calendarId: string) {
@@ -242,15 +256,19 @@ async function subscribe() {
   feedLabel.value = ''
   connections.value = await access.api.connections()
   await loadCalendars(id)
-  provider.value = null
 }
 
 async function connectEventKit() {
   if (!access?.authorizeEventKit) return
   const { id } = await access.authorizeEventKit()
+  loadingLabel.value = '正在读取日历…'
   await loadConnections()
   await loadCalendars(id, true)
-  provider.value = null
+}
+
+function openProvider(next: NonNullable<typeof provider.value>) {
+  provider.value = next
+  error.value = ''
 }
 
 function changeProvider() {
@@ -268,8 +286,8 @@ async function authorize() {
   const { authorizationUrl } = await access.api.authorize()
   if (authorizationUrl) await access.openAuthorization(authorizationUrl)
   else {
+    loadingLabel.value = '正在读取日历…'
     await loadConnections()
-    provider.value = null
   }
 }
 
@@ -302,8 +320,9 @@ onMounted(() => {
       show.value = true
       const { state, code } = authorization
       if (!code) throw new Error('Google 日历授权未完成')
+      loadingLabel.value = '正在连接 Google 日历…'
       await api.complete(code, state)
-      provider.value = null
+      loadingLabel.value = '正在读取日历…'
     }
     await loadConnections()
     await refreshStaleCalendars()
@@ -319,6 +338,7 @@ watch(() => live.rev.calendar, onSyncChanged)
 </script>
 
 <style scoped>
+.calendar-loading { min-height: 96px; height: auto; }
 .external-calendar {
   padding: var(--space-lg);
   max-height: 75vh;
@@ -339,7 +359,7 @@ watch(() => live.rev.calendar, onSyncChanged)
 .calendar-group button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .calendar-hint { margin-block: var(--space-sm); font-size: var(--font-size-xs); color: var(--text-secondary); }
 .calendar-group h3 { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: 600; overflow-wrap: anywhere; }
-.calendar-group button, .calendar-entry {
+.calendar-group button:not(.app-action-button), .calendar-entry {
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
@@ -365,31 +385,21 @@ watch(() => live.rev.calendar, onSyncChanged)
 }
 .calendar-entry-text { flex: 1; min-width: 0; font-weight: 600; }
 .calendar-entry-arrow { color: var(--text-secondary); }
-.external-calendar .calendar-primary {
-  min-height: 40px;
-  padding: var(--space-sm) var(--space-md);
-  font-weight: 600;
-  background: var(--action-primary);
-  color: var(--content-on-accent);
-  transition: background-color .15s, border-color .15s;
-}
-.external-calendar .calendar-primary:hover:enabled { background: var(--action-primary-hover); }
-.external-calendar .calendar-primary:disabled {
-  background: var(--surface-soft);
-  color: var(--text-secondary);
-  opacity: 1;
-}
 .calendar-entry:active { transform: translateY(1px); }
 .calendar-entry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .calendar-entry { transition: none; }
   .calendar-entry:active { transform: none; }
 }
-.external-calendar button:disabled { opacity: .55; cursor: default; }
+.external-calendar button:not(.app-action-button):disabled { opacity: .55; cursor: default; }
 .calendar-group, .calendar-source { display: grid; gap: var(--space-xs); margin-top: var(--space-sm); }
 .calendar-group + .calendar-group { border-block-start: 1px solid var(--content-divider); padding-block-start: var(--space-sm); }
-.calendar-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-.calendar-source ul { margin: 0; padding-inline-start: var(--space-xl); }
+.calendar-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+.calendar-actions > :only-child { grid-column: 1 / -1; }
 .calendar-source p { overflow-wrap: anywhere; white-space: pre-wrap; }
 .calendar-field-title { font-size: var(--font-size-sm); color: var(--content-secondary); font-weight: var(--font-weight-semibold); }
 .calendar-group input {

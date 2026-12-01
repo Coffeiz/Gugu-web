@@ -49,6 +49,14 @@ export function registerCalendarSyncRoutes(app: FastifyInstance, user: UserFromR
       status: await google.selectCalendar(ownerId, connectionId, calendarId, signal),
     }), AbortSignal.timeout(90_000))
   })
+  app.post(`${base}/connections/:connectionId/unselect`, async request => {
+    const ownerId = owner(request)
+    const changed = await sync.store.unselectCalendar({
+      ownerId, connectionId: field(request.params, 'connectionId'), calendarId: field(request.body, 'calendarId'),
+    })
+    if (changed) await sync.publish(ownerId).catch(() => {})
+    return { changed }
+  })
   app.post(`${base}/connections/:connectionId/refresh`, async request => {
     const ownerId = owner(request)
     const id = field(request.params, 'connectionId')

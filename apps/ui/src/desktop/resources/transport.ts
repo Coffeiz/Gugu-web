@@ -26,6 +26,7 @@ export const desktopCalendarSyncAccess: CalendarSyncAccess = {
     connections: () => request({ domain: 'calendar-sync', action: 'connections' }),
     calendars: (connectionId, discover) => request({ domain: 'calendar-sync', action: 'calendars', connectionId, discover }),
     select: (connectionId, calendarId) => request({ domain: 'calendar-sync', action: 'select', connectionId, calendarId }),
+    unselect: (connectionId, calendarId) => request({ domain: 'calendar-sync', action: 'unselect', connectionId, calendarId }),
     refresh: (connectionId, calendarId) => request({ domain: 'calendar-sync', action: 'refresh', connectionId, calendarId }),
     events: (connectionId, calendarId, after) => request({ domain: 'calendar-sync', action: 'events', connectionId, calendarId, after }),
     disconnect: connectionId => request({ domain: 'calendar-sync', action: 'disconnect', connectionId }),

@@ -3,14 +3,37 @@
     <div class="sidebar-top">
       <div class="sidebar-date-label">{{ selectedDateLabel }}</div>
     </div>
-    <CalendarConnections :date="selectedDate" @events="$emit('external-events', $event)" />
+    <CalendarConnections @events="$emit('external-events', $event)" />
     <BaseModal :show="!!externalDetail" width="440px" background="var(--surface-card-solid)" teleport-to="body" @close="$emit('close-external-detail')">
       <section v-if="externalDetail" class="external-event-detail">
-        <h2>{{ externalDetail.name }}</h2>
-        <p>{{ externalDetail.external?.source }} · 只读</p>
-        <p>{{ externalDetail.date }} {{ externalDetail.time }}<template v-if="externalDetail.endTime"> – {{ externalDetail.endTime }}</template></p>
-        <p v-if="externalDetail.external?.location">{{ externalDetail.external.location }}</p>
-        <p v-if="externalDetail.description">{{ externalDetail.description }}</p>
+        <header class="external-event-header">
+          <span class="external-event-badge">同步日程 · 只读</span>
+          <h2>{{ externalDetail.name }}</h2>
+        </header>
+        <dl class="external-event-facts">
+          <div v-if="externalDetail.external?.provider">
+            <dt>同步来源</dt>
+            <dd>{{ externalProviderLabels[externalDetail.external.provider] }}</dd>
+          </div>
+          <div v-if="externalDetail.external?.source">
+            <dt>日历</dt>
+            <dd>{{ externalDetail.external.source }}</dd>
+          </div>
+          <div>
+            <dt>时间</dt>
+            <dd>{{ externalDetail.date }} · {{ externalDetail.time || '全天' }}<template v-if="externalDetail.endTime"> – {{ externalDetail.endTime }}</template></dd>
+          </div>
+          <div v-if="externalDetail.external?.location">
+            <dt>地点</dt>
+            <dd>{{ externalDetail.external.location }}</dd>
+          </div>
+        </dl>
+        <section v-if="externalDetail.description" class="external-event-description scroll-surface">
+          <h3>说明</h3>
+          <p><template v-for="(part, index) in externalDescriptionParts" :key="index"><a
+            v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer"
+          >{{ part.text }}</a><template v-else>{{ part.text }}</template></template></p>
+        </section>
       </section>
     </BaseModal>
 
@@ -120,6 +143,14 @@ defineEmits<{
 
 const addButton = ref<HTMLElement | null>(null)
 const { t } = useI18n()
+const externalDescriptionParts = computed(() =>
+  (props.externalDetail?.description ?? '').split(/(https?:\/\/[^\s<>"']+)/gi).map((text, index) => {
+    if (index % 2 === 0) return { text }
+    const href = text.replace(/[.,;!?，。；！？)）]+$/u, '')
+    return { text: href, href, suffix: text.slice(href.length) }
+  }).flatMap(part => part.suffix ? [part, { text: part.suffix, href: undefined }] : [part]),
+)
+
 const selectedProjects = computed(() => props.selectedEvents.filter(item => item.calendarType === 'project'))
 const selectedDayEvents = computed(() => props.selectedEvents.filter(item => item.calendarType === 'event'))
 
@@ -134,6 +165,12 @@ function notePreview(note: MindNote) {
 }
 
 const notesAvailable = inject('gugu-calendar-notes', true)
+
+const externalProviderLabels = {
+  google: 'Google 日历',
+  eventkit: 'Apple 系统日历',
+  ics: 'ICS 订阅',
+}
 </script>
 
 <style scoped>
@@ -142,7 +179,17 @@ const notesAvailable = inject('gugu-calendar-notes', true)
 .cal-done-mark { display: inline-flex; vertical-align: middle; margin-left: var(--space-xs); color: #6f7098; }
 .cal-sidebar { padding: var(--page-content-inset); display: flex; flex-direction: column; gap: 0; overflow-y: auto; min-height: 0; scrollbar-gutter: auto; }
 .sidebar-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md); }
-.external-event-detail { padding: var(--space-lg); overflow-wrap: anywhere; white-space: pre-wrap; }
+.external-event-detail { display: grid; gap: var(--space-lg); padding: var(--space-xl); overflow-wrap: anywhere; }
+.external-event-header { display: grid; gap: var(--space-sm); }
+.external-event-badge { justify-self: start; color: var(--text-secondary); font-size: var(--font-size-xs); }
+.external-event-facts { display: grid; gap: var(--space-sm); margin: 0; padding: var(--space-md); border-radius: var(--radius-xs); background: var(--surface-soft); }
+.external-event-facts > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--space-sm); font-size: var(--font-size-sm); }
+.external-event-facts dt { color: var(--text-secondary); }
+.external-event-facts dd { margin: 0; }
+.external-event-description { max-height: 40vh; overflow-y: auto; }
+.external-event-description h3 { margin: 0 0 var(--space-sm); font-size: var(--font-size-sm); }
+.external-event-description a { color: var(--color-primary); text-decoration: underline; }
+.external-event-description p { margin: 0; color: var(--text-secondary); line-height: 1.6; white-space: pre-wrap; }
 .external-event-detail h2 { margin: 0; font-size: var(--font-size-lg); }
 .sidebar-date-label { font-size: 13px; font-weight: 700; color: var(--text-primary); }
 .add-event-btn { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm); border-radius: 8px; border: 1px solid color-mix(in srgb, var(--action-primary) 30%, transparent); background: color-mix(in srgb, var(--action-primary) 8%, transparent); font-size: 11px; font-weight: 600; cursor: pointer; color: var(--color-primary); font-family: var(--font-sans); transition: all 0.15s; }

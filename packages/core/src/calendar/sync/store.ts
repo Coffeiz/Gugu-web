@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely'
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { dataContext } from '../../contracts/index.js'
 import type { CalendarSyncProvider, CalendarSyncStore, CalendarSyncTarget, ExternalCalendarEvent } from './contracts.js'
 
@@ -92,12 +92,22 @@ export function createCalendarSyncStore<DB>(db: Kysely<DB>) {
     },
     async selectCalendar(target: CalendarSyncTarget, label: string) {
       const owner = dataContext(target.ownerId).ownerId
-      const result = await sql<{ calendar_id: string }>`INSERT INTO calendar_sync_calendars(owner_id, connection_id, calendar_id, label)
-        SELECT owner_id, id, ${target.calendarId}, ${label} FROM calendar_sync_connections
+      // 重新启用时使用新的初始版本，避免已取消的抓取覆盖新选择。
+      const result = await sql<{ calendar_id: string }>`INSERT INTO calendar_sync_calendars(owner_id, connection_id, calendar_id, label, revision)
+        SELECT owner_id, id, ${target.calendarId}, ${label}, ${randomInt(1, 2 ** 30)} FROM calendar_sync_connections
         WHERE owner_id = ${owner} AND id = ${target.connectionId}
         ON CONFLICT (owner_id, connection_id, calendar_id) DO UPDATE SET label = excluded.label
         RETURNING calendar_id`.execute(db)
       return result.rows.length > 0
+    },
+    async unselectCalendar(target: CalendarSyncTarget) {
+      const { rows } = await sql<{ calendar_id: string }>`DELETE FROM calendar_sync_calendars
+        WHERE ${scope(target)} AND EXISTS (
+          SELECT 1 FROM calendar_sync_connections
+          WHERE owner_id = ${dataContext(target.ownerId).ownerId} AND id = ${target.connectionId}
+            AND provider IN ('google', 'eventkit')
+        ) RETURNING calendar_id`.execute(db)
+      return rows.length > 0
     },
     async listCalendars(ownerId: string, connectionId: string) {
       const owner = dataContext(ownerId).ownerId

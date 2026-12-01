@@ -161,7 +161,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
       return rpc('subscribe', { label, url, sealedGrant: safeStorage.encryptString(url).toString('base64') })
     }
     if (typeof connectionId !== 'string' || !/^[0-9a-f-]{36}$/u.test(connectionId) ||
-        !['calendars', 'select', 'refresh', 'events', 'disconnect'].includes(String(action)))
+        !['calendars', 'select', 'unselect', 'refresh', 'events', 'disconnect'].includes(String(action)))
       throw new DesktopError('invalid_request', '日历同步操作无效')
     const connections = await rpc<Array<{ id: string; provider: string }>>('connections')
     const source = connections.find(item => item.id === connectionId)
@@ -217,7 +217,7 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
       }, AbortSignal.timeout(120_000), automatic)
     }
     const result = await executeCommand(command)
-    if (action === 'subscribe' || action === 'disconnect') publish()
+    if (action === 'subscribe' || action === 'disconnect' || action === 'unselect') publish()
     return result
   }
   return (command: Record<string, unknown>) => dispatch(command)

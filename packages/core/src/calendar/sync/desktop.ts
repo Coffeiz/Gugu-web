@@ -84,6 +84,7 @@ export async function desktopCalendarSync<DB>(db: Kysely<DB>, rawOwner: string, 
   }
   const calendarId = field('calendarId')
   const target = { ownerId, connectionId, calendarId }
+  if (params.action === 'unselect') return { changed: await store.unselectCalendar(target) }
   if (params.action === 'events') return store.listEvents(target, params.after === undefined ? undefined : field('after'))
   if (params.action === 'prepare-eventkit' || params.action === 'save-eventkit') {
     const connection = (await store.listConnections(ownerId)).find(item => item.id === connectionId)

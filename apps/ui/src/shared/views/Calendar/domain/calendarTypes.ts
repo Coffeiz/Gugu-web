@@ -39,7 +39,7 @@ export type CalendarItem = EventCalendarItem | ProjectCalendarItem
  * 它不是领域模型，布局回填字段只允许停留在这一层。
  */
 export interface CalendarRenderItem {
-  external?: { source: string; location?: string }
+  external?: { source: string; provider?: 'google' | 'eventkit' | 'ics'; location?: string }
   id: string | number
   _uid?: string
   name: string

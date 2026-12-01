@@ -29,12 +29,13 @@ export const calendarSyncApi = {
   status: () => get<{ google: boolean; ics?: boolean; eventkit?: boolean }>(`${syncBase}/status`),
   authorize: () => post<{ authorizationUrl: string }>(`${syncBase}/google/authorize`, {}),
   complete: (code: string, state: string) => post<{ id: string }>(`${syncBase}/google/complete`, { code, state }),
-  connections: () => get<Array<{ id: string; label: string; provider?: string }>>(`${syncBase}/connections`),
+  connections: () => get<Array<{ id: string; label: string; provider: 'google' | 'eventkit' | 'ics' }>>(`${syncBase}/connections`),
   calendars: (id: string, discover = false) => get<{
     selected: Array<{ calendar_id: string; label: string; synced_at: string | null }>
     available: Array<{ id: string; label: string }>
   }>(`${connection(id)}/calendars${discover ? '?discover=1' : ''}`),
   select: (id: string, calendarId: string) => post(`${connection(id)}/select`, { calendarId }),
+  unselect: (id: string, calendarId: string) => post<{ changed: boolean }>(`${connection(id)}/unselect`, { calendarId }),
   refresh: (id: string, calendarId: string) => post(`${connection(id)}/refresh`, { calendarId }),
   disconnect: (id: string) => del(connection(id)),
   events: (id: string, calendarId: string, after?: string) => get<{ events: ExternalCalendarEvent[]; nextPage: string | null }>(
