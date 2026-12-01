@@ -11,7 +11,7 @@ export function canonicalAgentToolName(name: string): string {
 
 const CONFIGURED_AGENT_TOOL_NAMES = new Set([
   'shell', 'view_image', 'open_item', 'send_item', 'save_attachment', 'list_recent_attachments', 'delete_file', 'delete_item', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete',
-  'search_conversations', 'search_memory', 'group_context_search', 'remember', 'read_conversation', 'get_current_time', 'get_upcoming',
+  'search_conversations', 'search_memory', 'group_context_search', 'remember', 'read_conversation', 'list_pins', 'unpin_message', 'get_current_time', 'get_upcoming',
   'list_events', 'list_scheduled_tasks', 'create_scheduled_task', 'update_scheduled_task', 'delete_scheduled_task', 'list_workspaces', 'get_workspace',
   'list_contacts', 'create_contact', 'update_contact', 'list_projects', 'get_project', 'create_project', 'update_project', 'delete_project', 'delete_contact',
   'set_color', 'archive_project', 'add_stage', 'remove_stage', 'rename_stage', 'set_stages', 'update_stage',

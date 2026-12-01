@@ -133,6 +133,7 @@ import ContextMenu from '@/components/common/overlays/ContextMenu.vue'
 import type { SelectionSnapshot } from '../selection/selectionDraft'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Node } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import { chatCommandCatalogKey, chatModelCatalogKey } from './chatPresentationAccess'
@@ -144,7 +145,7 @@ import { useReferenceSuggest } from '@/composables/mind/useReferenceSuggest'
 import { loadChatCommands, type ChatCommandOption } from './chatCommands'
 import { mindExtensions, type MindDocNode } from '@/composables/mind/useMindEditor'
 import { LAST_SESSION_KEY } from './chatConstants'
-import { chatTextFromDoc } from './chatDocText'
+import { chatTextFromDoc, isChatMessageQuoteLabel } from './chatDocText'
 import { parseChatClipboardText, pastePlainTextClipboard } from './chatPaste'
 import { useRuntimeAction } from '@/interaction/runtime/vue'
 import { useFilesCacheStore } from '@/stores/filesCache'
@@ -294,6 +295,18 @@ function referencesFromDoc(doc: MindDocNode | null | undefined): ChatReference[]
   return result
 }
 
+const MessageQuote = Node.create({
+  name: 'messageQuote',
+  group: 'block',
+  atom: true,
+  addAttributes: () => ({ label: { default: '' }, excerpt: { default: '' } }),
+  renderHTML: ({ node }) => [
+    'blockquote', { contenteditable: 'false' },
+    ['p', {}, String(node.attrs.label)],
+    ['p', {}, String(node.attrs.excerpt)],
+  ],
+})
+
 function quoteParagraph(text: string): MindDocNode {
   return { type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }
 }
@@ -313,17 +326,23 @@ function chatDoc(text: string, references: ChatReference[]): MindDocNode {
       content.push({ type: 'paragraph', content: chatInlineNodes(line, references) })
     }
   }
-  return { type: 'doc', content }
+  return { type: 'doc', content: content.map(block => {
+    if (block.type !== 'blockquote') return block
+    const [label, ...lines] = (block.content ?? []).map(paragraph => paragraph.content?.[0]?.text ?? '')
+    return label && isChatMessageQuoteLabel(label) && lines.length
+      ? { type: 'messageQuote', attrs: { label, excerpt: lines.join('\n') } }
+      : block
+  }) }
 }
 
-function insertMessageQuote(text: string) {
+function insertMessageQuote(text: string, ownMessage: boolean) {
   const editor = chatEditor.value
   if (!editor || props.previewOnly || props.recording || !text.trim()) return
   const characters = Array.from(text.trim())
   const excerpt = characters.slice(0, 1500).join('') + (characters.length > 1500 ? '…' : '')
   const quote = {
-    type: 'blockquote',
-    content: [quoteParagraph(t('chatUi.quotedGugu')), ...excerpt.split(/\r?\n/).map(quoteParagraph)],
+    type: 'messageQuote',
+    attrs: { label: t(ownMessage ? 'chatUi.quotedSelf' : 'chatUi.quotedGugu'), excerpt },
   }
   const { doc } = editor.state
   const appendAt = doc.lastChild?.type.name === 'paragraph' && !doc.lastChild.content.size
@@ -470,7 +489,7 @@ function onEditorClick(event: MouseEvent) {
 }
 
 const chatEditor = useEditor({
-  extensions: mindExtensions(t('chat.placeholder')),
+  extensions: [...mindExtensions(t('chat.placeholder')), MessageQuote],
   content: chatDoc(props.modelValue, props.references),
   // 聊天输入框不做 md 渲染：**加粗**/`代码`/# 标题等保持字面文本发出去，
   // 由消息气泡端 renderChatMd 统一渲染（产品要求：只气泡渲染，输入框不转）。
@@ -484,6 +503,19 @@ const chatEditor = useEditor({
     handleKeyDown: (_view, event) => {
       onKeydown(event)
       if (event.defaultPrevented) return true
+      if (event.key === 'Backspace' && !event.isComposing) {
+        const { selection, doc, tr } = _view.state
+        const { $from } = selection
+        if (selection.empty && $from.depth === 1 && $from.parentOffset === 0) {
+          const end = $from.before()
+          const previous = doc.resolve(end).nodeBefore
+          if (previous?.type.name === 'messageQuote') {
+            event.preventDefault()
+            _view.dispatch(tr.delete(end - previous.nodeSize, end))
+            return true
+          }
+        }
+      }
       if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
         event.preventDefault()
         props.onSend()

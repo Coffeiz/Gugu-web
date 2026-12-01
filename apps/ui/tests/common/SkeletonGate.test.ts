@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, ref } from 'vue'
+import { createI18n } from 'vue-i18n'
 import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
 import { skeletonDeadlineKey } from '@/composables/core/useDelayedSkeleton'
 
@@ -25,6 +26,7 @@ function mount(deadline?: number) {
         : h('section', '内容')
     },
   })
+  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { common: { status: { loading: '加载中' } } } } }))
   app.mount(host)
   return { host, loading }
 }
@@ -46,7 +48,8 @@ it('慢加载在 150 ms 展示骨架，加载结束立即替换', async () => {
   await vi.advanceTimersByTimeAsync(149)
   expect(host.textContent).toBe('')
   await vi.advanceTimersByTimeAsync(1)
-  expect(host.textContent).toBe('骨架')
+  expect(host.textContent).toContain('加载中')
+  expect(host.querySelector('section')).not.toBeNull()
   loading.value = false
   await nextTick()
   expect(host.textContent).toBe('内容')
@@ -59,5 +62,6 @@ it('路由已使用的时间计入首批数据的等待门槛', async () => {
   await vi.advanceTimersByTimeAsync(49)
   expect(host.textContent).toBe('')
   await vi.advanceTimersByTimeAsync(1)
-  expect(host.textContent).toBe('骨架')
+  expect(host.textContent).toContain('加载中')
+  expect(host.querySelector('section')).not.toBeNull()
 })

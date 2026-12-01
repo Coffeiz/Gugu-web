@@ -284,6 +284,10 @@ function onVisibility(visible: boolean) {
     }
   } else chatFabHost?.setChatVisible(visible)
 }
+function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions').ConversationPinCommand) {
+  return requestDesktopAgentSessions({ action: 'pins', id, command })
+}
+
 </script>
 
 <template>
@@ -293,7 +297,7 @@ function onVisibility(visible: boolean) {
     :im-access="imAccess"
     :greeting-access="greetingAccess"
     :read-ui-labels="readUiLabels"
-    :session-access="sessionAccess"
+    :session-access="sessionAccess" :pin-access="desktopPinAccess"
     local-session-badges
     :automatic-mode-access="automaticModeAccess"
     :resolve-chat-command="resolveChatCommand"

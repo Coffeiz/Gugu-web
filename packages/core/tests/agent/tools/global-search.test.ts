@@ -7,9 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dataContext } from '../../../src/contracts/index.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../../src/data/runtime.js'
-import { createGlobalSearchOperations } from '../../../src/search/global-search.js'
+import { createFileSearchSources, createGlobalSearchOperations } from '@gugu/search'
 import { createKyselySqliteGlobalSearchSources } from '../../../src/search/sqlite.js'
-import { createDesktopFileSearchSources } from '../../../src/search/desktop-files.js'
 import { createGlobalSearchTool } from '../../../src/agent/tools/global-search/index.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 import type { ToolResult } from '../../../src/agent/models.js'
@@ -86,7 +85,7 @@ it('桌面默认查询所有可用来源，文件与文件夹只扫描一次', a
     { type: 'folder', items: [{ id: '2', title: '样本目录' }] },
   ] }))
   registry = createToolRegistry({
-    tools: [createGlobalSearchTool(createGlobalSearchOperations(createDesktopFileSearchSources(host)), true)],
+    tools: [createGlobalSearchTool(createGlobalSearchOperations(createFileSearchSources(host)), true)],
     authorize: async () => true,
   })
   const result = value(await dispatch({ queries: ['样本', '资料'], mode: 'AND' }))
@@ -138,7 +137,7 @@ it('显式指定文件和文件夹时可以无关键词浏览，其他范围仍�
     { type: 'folder', items: [{ id: '2', title: '样本目录' }] },
   ] }))
   registry = createToolRegistry({
-    tools: [createGlobalSearchTool(createGlobalSearchOperations(createDesktopFileSearchSources(host)), true)],
+    tools: [createGlobalSearchTool(createGlobalSearchOperations(createFileSearchSources(host)), true)],
     authorize: async () => true,
   })
   expect(value(await dispatch({ types: ['file', 'folder'] })).total).toBe(2)

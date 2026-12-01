@@ -13,7 +13,7 @@ export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
 ]
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
-export const CHUNKED_AGENT_METHODS = ['mind.notes.list', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render'] as const
+export const CHUNKED_AGENT_METHODS = ['mind.notes.list', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render'] as const
 export const DESKTOP_METHODS = [
   'core.info',
   'im.inbox.admit',
@@ -45,6 +45,7 @@ export const DESKTOP_METHODS = [
   'agent.sessions.resetImContext',
   'agent.sessions.messages',
   'agent.sessions.history',
+  'agent.sessions.pins',
   'agent.sessions.messageLocation',
   'agent.sessions.toolDetails',
   'agent.sessions.subagentSnapshot',
@@ -436,6 +437,7 @@ export type DesktopAgentChatEvent =
 
 
 export type DesktopAgentSessionCommand =
+  | { action: 'pins'; id: number; command: import('../agent/sessions/pins.js').ConversationPinCommand }
   | { action: 'readMemory' }
   | { action: 'greeting'; locale: 'zh-CN' | 'ja-JP' | 'en-US' }
   | { action: 'goal'; id: number; goalAction: 'status' | 'pause' | 'cancel' | 'resume' }

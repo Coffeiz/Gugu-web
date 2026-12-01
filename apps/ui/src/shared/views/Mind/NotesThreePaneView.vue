@@ -482,6 +482,9 @@ const readingRef = ref<HTMLElement | null>(null)
 const compactNoteToolbar = ref(true)
 watch(readingRef, (pane, _, onCleanup) => {
   if (!pane) return
+  const style = getComputedStyle(pane)
+  const contentWidth = pane.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  compactNoteToolbar.value = contentWidth < 650
   const observer = new ResizeObserver(([entry]) => {
     if (entry) compactNoteToolbar.value = entry.contentRect.width < 650
   })

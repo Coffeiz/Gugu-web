@@ -81,6 +81,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.delete': ['id'],
   'agent.sessions.messages': ['id'],
   'agent.sessions.messageLocation': ['messageId'],
+  'agent.sessions.pins': ['id', 'command'],
   'agent.sessions.history': ['id', 'before'],
   'agent.sessions.toolDetails': ['id', 'messageId', 'index'],
   'agent.sessions.subagentSnapshot': ['id', 'runId', 'childId'],

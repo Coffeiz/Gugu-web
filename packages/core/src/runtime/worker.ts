@@ -25,6 +25,7 @@ import type { DesktopAgentRuntimeModule } from './desktop-agent-port.js'
 import type { RagQueryEmbeddingSettings } from '../agent/rag/query-embedding.js'
 import type { ProviderConfig } from '../agent/providers/contracts.js'
 import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
+import { applyConversationPinCommand, createConversationPins } from '../agent/sessions/pins.js'
 import { createSqlAgentPendingQueue } from '../agent/sessions/pending-queue.js'
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
 import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../agent/sessions/tool-event-details.js'
@@ -565,6 +566,10 @@ try {
                 job.params.queue_id as string, safeInteger(job.params.key), job.params.claim_token as string)
               break
             }
+            case 'agent.sessions.pins':
+              result = await applyConversationPinCommand(createConversationPins(runtime.db, 'sqlite'), ownerId,
+                safeInteger(job.params.id), job.params.command)
+              break
             case 'agent.sessions.messages':
               result = await readDesktopAgentMessages(runtime.db, ownerId, safeInteger(job.params.id))
               break

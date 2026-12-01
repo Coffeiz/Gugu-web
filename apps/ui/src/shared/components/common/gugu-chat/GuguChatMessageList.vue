@@ -26,12 +26,14 @@
           />
         </div>
         <div v-else :class="['msg', msg.role]" :data-db-id="msg.dbId || ''"
-           v-memo="[timestamp, msg.role, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id), msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
+           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id), msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
           <GuguChatMessageRow
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
             :msg="msg" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
             :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
-            @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @toggle-voice="$emit('toggleVoice', $event)"
+            @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @pin="$emit('pin', $event)"
+            :can-pin="canPin && Boolean(msg.dbId) && (msg.role === 'user' || msg._syncKey === `message:${msg.dbId}` || Boolean(msg._syncKey?.startsWith('event:')))"
+            :pinned="Boolean(pinnedMessages?.has(messagePinKey(msg)))"  @toggle-voice="$emit('toggleVoice', $event)"
             @open-file="$emit('openFile', $event)" @download="$emit('download', $event)" @action-click="$emit('actionClick', $event)"
             @interaction-select="(selectedMsg, option) => $emit('interactionSelect', selectedMsg, option)"
             @interaction-text-submit="(selectedMsg, text) => $emit('interactionTextSubmit', selectedMsg, text)"
@@ -93,6 +95,8 @@ import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from
 import { renderMd } from './markdown'
 
 const props = defineProps<{
+  canPin?: boolean
+  pinnedMessages?: ReadonlySet<string>
   messages: ChatMessage[]
   sessionId: number | null
   isGroupSession: boolean
@@ -113,6 +117,7 @@ const props = defineProps<{
 defineEmits<{
   copy: [msg: ChatMessage]
   quote: [msg: ChatMessage]
+  pin: [msg: ChatMessage]
   toggleVoice: [file: ChatFile]
   openFile: [file: ChatFile]
   download: [file: ChatFile]
@@ -420,6 +425,10 @@ function restoreScrollAnchor(messageIndex: number, offset: number): boolean {
   if (Math.abs(target - el.scrollTop) <= 1) return false
   virtualizer.value.scrollToOffset(target)
   return true
+}
+
+function messagePinKey(msg: ChatMessage) {
+  return msg._syncKey?.startsWith('event:') ? msg._syncKey : `message:${msg.dbId}`
 }
 
 defineExpose({

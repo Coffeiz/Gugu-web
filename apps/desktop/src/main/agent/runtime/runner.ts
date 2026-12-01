@@ -1,3 +1,5 @@
+import { createUnpinMessageTool } from '#core-source/agent/tools/conversations/pins.js'
+import { createConversationPins } from '#core-source/agent/sessions/pins.js'
 import { imAskUserPolicy } from '#core-source/agent/interactions/prompt-description.js'
 import { createCurrentTurnImageReferences } from '#core-source/agent/attachments/current-turn.js'
 import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES } from '@gugu/gateway/media/image'
@@ -625,6 +627,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       signal.throwIfAborted()
       return rows.length === 1
     }
+    const unpinConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'unpin_message',
+      async (_tx, _identity, _input) => '取消置顶这条消息，原消息会保留。')
     const confirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_scheduled_task')
     const canvasConfirmations = {
       canvas_batch: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_batch'),
@@ -699,6 +703,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       }) : undefined
       : createWebLinkButtonDeliveryPort(authorize)
     const registry = createOwnerToolRegistry({
+      ...(sessionId !== null ? { conversationPins: createConversationPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
       ...(listMail ? { listMail } : {}),
       ...(sendEmail ? { sendEmail } : {}),
       ...(saveAttachment ? { saveAttachment } : {}),
@@ -952,6 +957,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           : request.toolCall.name === 'delete_event' ? calendarConfirmation
           : request.toolCall.name === 'manage_mcp_servers'
             ? mcpAction === 'add' ? mcpAddConfirmation : mcpAction === 'update' ? mcpUpdateConfirmation : mcpRemoveConfirmation
+          : request.toolCall.name === 'unpin_message' ? unpinConfirmation
           : request.toolCall.name === 'delete_knowledge' ? knowledgeConfirmation
           : request.toolCall.name === 'delete_skill' ? skillDeleteConfirmation
           : canonicalAgentToolName(request.toolCall.name) === 'delete_contact' ? clientDeleteConfirmation : confirmation

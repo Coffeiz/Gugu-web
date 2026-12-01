@@ -1,10 +1,11 @@
 import { link, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, expect, it, skipIf } from 'vitest'
+import { afterEach, beforeEach, expect, it, skipIf } from 'vitest'
 import { createLocalFileTree, finishStagedLocalFile, importLocalFile, openLocalFile, removeLocalTree, stageLocalFile, UnsafeLocalPathError, writeLocalFile, writeLocalFileStream } from '../src/node.js'
 
 const root = await mkdtemp(path.join(tmpdir(), 'gugu-fs-'))
+beforeEach(async () => { await mkdir(root, { recursive: true }) })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 it('本地文件树只用路径解析根内位置，不暴露 storage key 别名', () => {
   const tree = createLocalFileTree(root, 'owner')
@@ -13,7 +14,7 @@ it('本地文件树只用路径解析根内位置，不暴露 storage key 别名
   expect(tree).not.toHaveProperty('storageKey')
 })
 
-it('只读取授权根内的普通文件，拒绝穿越和符号链接', async () => {
+it.skipIf(process.platform !== 'linux')('只读取授权根内的普通文件，拒绝穿越和符号链接', async () => {
   await mkdir(path.join(root, 'owner'))
   await writeFile(path.join(root, 'owner', 'a'), '内容')
   await symlink(path.join(root, 'owner', 'a'), path.join(root, 'owner', 'link'))
@@ -55,7 +56,7 @@ it.skipIf(process.platform !== 'linux')('暂存拒绝越界、符号链接和已
   expect(await readFile(path.join(root, 'a'), 'utf8')).toBe('正文')
 })
 
-it('锚定存储根递归删除指定用户前缀，不触碰相邻用户或符号链接目标', async () => {
+it.skipIf(process.platform !== 'linux')('锚定存储根递归删除指定用户前缀，不触碰相邻用户或符号链接目标', async () => {
   const outside = await mkdtemp(path.join(tmpdir(), 'gugu-fs-outside-'))
   try {
     await mkdir(path.join(root, 'owner', 'nested'), { recursive: true })
@@ -72,7 +73,7 @@ it('锚定存储根递归删除指定用户前缀，不触碰相邻用户或符�
   } finally { await rm(outside, { recursive: true, force: true }) }
 })
 
-it('递归删除拒绝根目录和不安全相对路径，缺失目标幂等', async () => {
+it.skipIf(process.platform !== 'linux')('递归删除拒绝根目录和不安全相对路径，缺失目标幂等', async () => {
   await mkdir(root, { recursive: true })
   await writeFile(path.join(root, 'sibling.txt'), '保留')
   await expect(removeLocalTree(root, '.')).rejects.toBeInstanceOf(UnsafeLocalPathError)

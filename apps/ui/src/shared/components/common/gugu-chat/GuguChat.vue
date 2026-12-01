@@ -73,7 +73,7 @@
       :current-session-goal-status="currentSessionGoalStatus"
       :filesystem-authorized="sessionFilesystemAuthorized"
       :filesystem-authorization-enabled="currentSessionFilesystemAuthorizationEnabled"
-      :session-id="sessionId"
+      :session-id="sessionId" :pin-access="pinAccess ?? (badgeAuth.user ? agentApi.pins : undefined)" :pin-account-key="localSessionBadges ? 'desktop-local' : badgeAuth.user?.id" :on-reveal-pin="(id, eventId) => conversation._revealMessage(id, eventId)"
       :interaction-answer-mode="interactionAnswerMode"
       :presence-kind="presenceKind" :presence-text="presenceText" :presence-title="presenceTitle"
       :messages="messages" :is-group-session="isGroupSession"
@@ -179,6 +179,7 @@ import { useChatAttachments } from './composables/useChatAttachments'
 import { useChatActions } from './composables/useChatActions'
 import { copyTextToClipboard } from './composables/copyTextToClipboard'
 import type { ReadHistoryThroughMessage } from './composables/sessionMessageSync'
+import type { ConversationPin, ConversationPinCommand } from '@gugu/core/agent-sessions'
 import { useChatConversation, type ChatConversationAccess, type ChatGreetingAccess } from './composables/useChatConversation'
 import { useWebSessionBadges } from './composables/useWebSessionBadges'
 import { useAuthStore } from '@/stores/auth'
@@ -306,6 +307,7 @@ const props = defineProps<{
   readQuota?: () => Promise<QuotaInfo>
   trackMessageSent?: (turn: number) => void
   trackChatEvent?: (event: 'chat_open' | 'chat_expanded') => void
+  pinAccess?: (id: number, command: ConversationPinCommand) => Promise<{ items: ConversationPin[] }>
   sessionAccess?: ChatConversationAccess
   localSessionBadges?: boolean
   httpStream?: ChatHttpStreamAccess

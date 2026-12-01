@@ -6,6 +6,7 @@
 // 输入框里排好的加粗发出去就没了。mindRef 保持聊天口径 @label（笔记存储用的
 // [[type:id|label]] 语法不进聊天文本）。输入框本体不做 md 渲染，保持富文本编辑。
 import type { MindDocNode } from '@/composables/mind/useMindEditor'
+import { chatUi } from '@/i18n/sections/chat'
 import { wrapMd } from '@/composables/mind/useMindEditor'
 
 function inlineToChatMd(nodes: MindDocNode[] = []): string {
@@ -29,7 +30,11 @@ function renderBlocks(nodes: MindDocNode[], indent = ''): string[] {
       out.push(indent + '```' + lang)
       for (const line of code.split('\n')) out.push(indent + line)
       out.push(indent + '```')
-    } else if (type === 'blockquote') {
+    } else if (type === 'blockquote' || type === 'messageQuote') {
+      if (type === 'messageQuote') {
+        out.push(indent + '> ' + String(node.attrs?.label ?? ''))
+        for (const line of String(node.attrs?.excerpt ?? '').split(/\r?\n/)) out.push(indent + '> ' + line)
+      }
       for (const p of node.content ?? []) {
         for (const line of inlineToChatMd(p.content).split('\n')) out.push(indent + '> ' + line)
       }
@@ -72,4 +77,39 @@ function renderBlocks(nodes: MindDocNode[], indent = ''): string[] {
 
 export function chatTextFromDoc(doc: MindDocNode | null | undefined): string {
   return doc?.content ? renderBlocks(doc.content).join('\n') : ''
+}
+
+const messageQuoteLabels = new Set<string>(Object.values(chatUi).flatMap(messages => [messages.quotedGugu, messages.quotedSelf]))
+
+export function isChatMessageQuoteLabel(label: string): boolean {
+  return messageQuoteLabels.has(label)
+}
+
+/** 从历史消息的 Markdown 中提取点击「引用消息」插入的预览。 */
+export function splitChatMessageQuotes(text: string): { body: string; quotes: string[] } {
+  const quotes: string[] = []
+  const lines = text.split(/\r?\n/)
+  const body: string[] = []
+  let fence = ''
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (marker) {
+      if (!fence) fence = marker
+      else if (marker.startsWith(fence) && line.trim() === marker) fence = ''
+      body.push(line)
+      continue
+    }
+    if (fence || !line.startsWith('> ') || !isChatMessageQuoteLabel(line.slice(2)) || !lines[index + 1]?.startsWith('> ')) {
+      body.push(line)
+      continue
+    }
+    const excerpt: string[] = []
+    while (lines[index + 1]?.startsWith('> ') && !isChatMessageQuoteLabel(lines[index + 1]!.slice(2))) {
+      excerpt.push(lines[++index]!.slice(2))
+    }
+    if (excerpt.length) quotes.push(excerpt.join('\n'))
+    else body.push(line)
+  }
+  return { body: quotes.length ? body.join('\n').trim() : text, quotes }
 }

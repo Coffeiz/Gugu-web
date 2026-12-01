@@ -880,6 +880,8 @@ export const notificationsApi = {
 }
 
 export const agentApi = {
+  pins: (id: number, command: import('@gugu/core/agent-sessions').ConversationPinCommand) =>
+    post<{ items: import('@gugu/core/agent-sessions').ConversationPin[] }>(`/agent/sessions/${id}/pins`, command),
   rebuildSandbox: () => post<{ ok: boolean; operation: string; root_ready: boolean; reclaimed_containers: number }>('/agent/sandbox/rebuild'),
   listSessions:    ()                  => get('/agent/sessions'),
   listCommands:    ()                  => get<{ commands: Array<{ command: string; label: string; description: string; insert: string }> }>('/agent/commands'),

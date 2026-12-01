@@ -19,16 +19,29 @@ RUN npm install --global pnpm@10.15.0
 # pnpm store 走 cache mount，lockfile 变更时只下载增量。
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/ui/package.json ./apps/ui/package.json
+COPY packages/auth/package.json ./packages/auth/package.json
+COPY packages/cli/package.json ./packages/cli/package.json
+COPY packages/core/package.json ./packages/core/package.json
+COPY packages/database/package.json ./packages/database/package.json
 COPY packages/desktop-contracts/package.json ./packages/desktop-contracts/package.json
+COPY packages/email/package.json ./packages/email/package.json
+COPY packages/fs/package.json ./packages/fs/package.json
+COPY packages/gateway/package.json ./packages/gateway/package.json
+COPY packages/log/package.json ./packages/log/package.json
+COPY packages/loopscope/package.json ./packages/loopscope/package.json
+COPY packages/sandbox/package.json ./packages/sandbox/package.json
+COPY packages/scheduler/package.json ./packages/scheduler/package.json
+COPY packages/search/package.json ./packages/search/package.json
+COPY packages/users/package.json ./packages/users/package.json
 COPY packages/charts/package.json ./packages/charts/package.json
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store \
-    && pnpm install --filter gugu-web --frozen-lockfile
+    && pnpm install --filter gugu-web... --frozen-lockfile
 
 COPY apps/ui/ ./apps/ui/
-COPY packages/desktop-contracts/ ./packages/desktop-contracts/
-COPY packages/charts/ ./packages/charts/
-RUN cd apps/ui && pnpm build
+COPY packages/ ./packages/
+RUN pnpm --filter @gugu/core... build \
+    && cd apps/ui && pnpm build
 
 # ── Stage 1.5：图表渲染 Worker 运行时依赖 ───────────────────────────────────
 FROM node:26-trixie AS chart-runtime
@@ -246,7 +259,6 @@ COPY backend/scripts/runtime/wait_embedded_redis.sh /usr/local/bin/gugu-wait-emb
 RUN mkdir -p /opt/gugu \
     && cp /opt/gugu/image-app/updater/app_bundle_runtime.py /opt/gugu/app_bundle_runtime.py \
     && chmod 0555 /opt/gugu/app_bundle_runtime.py
-COPY squid/egress.conf /opt/gugu/egress.conf
 RUN chmod 0755 /usr/local/bin/gugu-sandbox-egress-init.sh /usr/local/bin/gugu-start-embedded-sandbox-manager.sh /usr/local/bin/dockerd-rootless.sh
 RUN set -eux; \
     useradd --uid 1000 --user-group --create-home --home-dir /var/lib/gugu-rootless --shell /usr/sbin/nologin gugu-rootless; \

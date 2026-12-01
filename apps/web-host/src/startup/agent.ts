@@ -1,3 +1,5 @@
+import { createUnpinMessageTool } from '@gugu/core/tools'
+import { createConversationPins } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
 import { sceneAllowsPrompt } from '@gugu/core/agent'
@@ -462,7 +464,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorize: authorization.authorize,
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
-          if (action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
+          if (action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
             || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
@@ -956,9 +958,11 @@ export async function createAgentServices(options: AgentDependencies) {
       observation: loopScopeTrace?.observation,
       source,
       rag: {
+        conversationPins: createConversationPins(core.db, 'postgres'),
         core, pool, storageRoot: config.storageLocalPath,
         enabled: () => ragEnabled && canRebuildAgentMemoryIndex(),
         async toolPorts(lease, _binding, context) {
+          const unpinConfirmation = makeConfirmation(lease, 'unpin_message')
           const mcpAuthorization = createWebAgentConfirmationAuthorization({
             pool, lease, accessVersion: identity => providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined),
           })
@@ -980,6 +984,7 @@ export async function createAgentServices(options: AgentDependencies) {
             } catch { /* 当前 Host 的公网出站能力不可用。 */ }
           }
           return {
+            ...(unpinConfirmation ? { unpinMessage: createUnpinMessageTool(core.db, 'postgres', unpinConfirmation) } : {}),
             askUser: createWebAgentAskUserAuthorization({
               pool, lease,
               enabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,

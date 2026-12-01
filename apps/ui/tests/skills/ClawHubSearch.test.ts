@@ -16,7 +16,7 @@ it('搜索后可安装对应技能并向当前宿主提交来源', async () => {
   const install = vi.fn().mockResolvedValue({ id: 'demo' })
   const host = document.createElement('div')
   document.body.append(host)
-  const app = createApp(ClawHubSearch)
+  const app = createApp(ClawHubSearch, { installedSlugs: new Set<string>() })
   app.provide(skillAccessKey, { api: { ...userSkillsApi, searchClawHub: search, installClawHub: install }, configureWithChat: false })
   app.mount(host)
   cleanup = () => { app.unmount(); host.remove() }

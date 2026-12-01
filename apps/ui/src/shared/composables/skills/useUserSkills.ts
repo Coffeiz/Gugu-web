@@ -1,16 +1,27 @@
 import { skillAccessKey } from '@/services/resourceAccess'
-import { inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { inject, onBeforeUnmount, onMounted, ref, type InjectionKey } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { userSkillsApi, type FileSkillPatch, type UserSkillItem, type UserSkillWrite } from '@/services/api'
 import { RESOURCE_REFRESH_EVENTS } from '@/services/resourceRefreshEvents'
 import { useSkillToolCatalog } from './useSkillToolCatalog'
+import { useAuthStore } from '@/stores/auth'
+
+type SkillAccess = typeof skillAccessKey extends InjectionKey<infer Access> ? Access : never
+const skillLists = new WeakMap<SkillAccess['api'], Map<string, UserSkillItem[]>>()
 
 export function useUserSkills() {
   const { t } = useI18n()
-  const api = inject(skillAccessKey, null)?.api ?? userSkillsApi
-  const skills = ref<UserSkillItem[]>([])
+  const access = inject(skillAccessKey, null)
+  const api = access?.api ?? userSkillsApi
+  const auth = useAuthStore()
+  const ownerKey = () => access ? 'local' : auth.user ? `user:${auth.user.id}` : undefined
+  const cache = skillLists.get(api) ?? new Map<string, UserSkillItem[]>()
+  skillLists.set(api, cache)
+  const owner = ownerKey()
+  const cached = owner === undefined ? undefined : cache.get(owner)
+  const skills = ref<UserSkillItem[]>(cached ?? [])
   const toolCatalog = useSkillToolCatalog()
-  const loaded = ref(false)
+  const loaded = ref(cached !== undefined)
   const loading = ref(false)
   const saving = ref(false)
   const error = ref('')
@@ -23,10 +34,13 @@ export function useUserSkills() {
   onBeforeUnmount(() => window.removeEventListener(RESOURCE_REFRESH_EVENTS.mcp, onMcpChanged))
 
   async function load() {
+    const owner = ownerKey()
     loading.value = true
     error.value = ''
     try {
       const data = await api.list()
+      if (owner !== ownerKey()) return
+      if (owner !== undefined) cache.set(owner, data.skills)
       skills.value = data.skills
       loaded.value = true
     } catch (err) {

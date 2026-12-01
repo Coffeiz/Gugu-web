@@ -1,3 +1,4 @@
+import { applyConversationPinCommand } from '@gugu/core/agent-sessions'
 import { registerAgentSessionStateRoute } from './sessions/read.js'
 import { registerAgentSessionDeleteRoute } from './sessions/delete.js'
 import { type FastifyInstance, type FastifyRequest } from 'fastify'
@@ -22,7 +23,7 @@ import type { WebUiOptions } from '../../http/options.js'
 import { registerProtectedDomain } from '../../http/user.js'
 
 export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions, options: WebUiOptions) {
-  if (options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
+  if (options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
     || options.agentPendingQueueReads || options.agentPendingQueuePatch || options.agentPendingQueueReplace || options.agentPendingQueueClaims
     || options.renameAgentSession || options.deleteAgentSession || options.listAgentMessages || options.locateAgentMessage
     || options.readAgentToolEventDetails || options.agentFilesystemAuthorization || options.agentMisc) {
@@ -30,6 +31,10 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
       {
         const requireUser = async (request: FastifyRequest) => { void userFromRequest(request) }
         const userIdFromRequest = (request: FastifyRequest) => userFromRequest(request).requestContext.data.ownerId
+        const pins = options.agentPins
+        if (pins) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/pins',
+          { preHandler: requireUser }, request => applyConversationPinCommand(pins, userIdFromRequest(request),
+            Number(request.params.sessionId), request.body))
         if (options.agentChat) registerAgentChatRoutes(routes, { requireUser, userIdFromRequest, service: options.agentChat })
         if (options.agentInteractionRespond) registerAgentInteractionRespondRoute(routes, { requireUser, userIdFromRequest, service: options.agentInteractionRespond })
         if (options.agentSecretInteraction) registerAgentSecretInteractionRoutes(routes, { requireUser, userIdFromRequest, service: options.agentSecretInteraction })

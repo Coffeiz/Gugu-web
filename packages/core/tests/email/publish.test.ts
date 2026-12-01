@@ -1,11 +1,10 @@
-import assert from 'node:assert/strict'
-import test from 'node:test'
+import { expect, it } from 'vitest'
 import { deliverAdminEmailBulk } from '../../src/email/publish.js'
 
 const draft={subject:'主题',title:'标题',body:'正文',translations:{'ja-JP':{subject:'件名',title:'見出し',body:'本文'}}}
 const settings={host:'smtp.example.test',port:465,user:'sender@example.test',password:'secret',from_addr:'咕咕',to_addr:'',test_to_addr:'',use_ssl:true}
 
-test('批量发布使用目标语言内容，隔离单封失败并限制并发',async()=>{
+it('批量发布使用目标语言内容，隔离单封失败并限制并发',async()=>{
  let active=0,maxActive=0
  const deliveries:Array<{to:string;subject:string;body:string}>=[]
  const metrics:Array<{status:string;elapsed_ms:number;error_code?:string}> = []
@@ -17,12 +16,12 @@ test('批量发布使用目标语言内容，隔离单封失败并限制并发',
    if(delivery.toAddress==='zh2@example.test')throw new Error('synthetic SMTP failure')
   }finally{active--}
  },2,metric=>metrics.push(metric))
- assert.deepEqual(result,{recipient_count:4,sent:3,failed:1,locale_counts:{'zh-CN':2,'ja-JP':1,'en-US':1}})
- assert.equal(maxActive,2)
- assert.deepEqual(deliveries.map(item=>item.subject),['主题','主题','件名','主题'])
- assert.equal(deliveries.find(item=>item.to==='ja@example.test')?.body,'本文')
- assert.doesNotMatch(JSON.stringify(result),/@example\.test/)
- assert.deepEqual(metrics.map(item=>item.status).sort(),['failed','sent','sent','sent'])
- assert.equal(metrics.find(item=>item.status==='failed')?.error_code,'smtp_delivery_error')
- assert.doesNotMatch(JSON.stringify(metrics),/@example\.test/)
+ expect(result).toEqual({recipient_count:4,sent:3,failed:1,locale_counts:{'zh-CN':2,'ja-JP':1,'en-US':1}})
+ expect(maxActive).toBe(2)
+ expect(deliveries.map(item=>item.subject)).toEqual(['主题','主题','件名','主题'])
+ expect(deliveries.find(item=>item.to==='ja@example.test')?.body).toBe('本文')
+ expect(JSON.stringify(result)).not.toMatch(/@example\.test/)
+ expect(metrics.map(item=>item.status).sort()).toEqual(['failed','sent','sent','sent'])
+ expect(metrics.find(item=>item.status==='failed')?.error_code).toBe('smtp_delivery_error')
+ expect(JSON.stringify(metrics)).not.toMatch(/@example\.test/)
 })

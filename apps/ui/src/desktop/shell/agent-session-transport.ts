@@ -8,6 +8,7 @@ import { agentSessionPreviewPath } from '@gugu/desktop-contracts'
 
 type DesktopWindow = Window & { guguDesktop?: DesktopBridge }
 
+export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'pins' }>): Promise<{ items: import('@gugu/core/agent-sessions').ConversationPin[] }>
 export function requestDesktopAgentSessions(command: { action: 'forgetMemory'; query: string; revision?: string }): Promise<{ count: number; revision: string }>
 export function requestDesktopAgentSessions(command: Extract<import('@gugu/core/desktop').DesktopAgentSessionCommand, { action: 'goal' }>): Promise<{ text: string }>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'greeting' }>): Promise<{ text: string }>

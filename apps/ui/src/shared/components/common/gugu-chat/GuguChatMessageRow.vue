@@ -15,6 +15,9 @@
     <FlipChevron :open="subagentExpanded" aria-hidden="true" />
   </button>
   <div v-else-if="memberSpeaker" class="msg-speaker">{{ memberSpeaker }}</div>
+  <div v-for="(quote, index) in userMessage.quotes" :key="`message-quote:${index}`" class="msg-quoted" :title="quote">
+    {{ displayQQFaces(quote) }}
+  </div>
   <!-- IM 引用/回复：单独一条浅色预览条，跟真正打的话分开显示，别把引用原文
        （可能带 markdown 表格等）直接摊平混进正文气泡（devlog 2026-07-10）。 -->
   <div v-if="msg.role !== 'ai' && (msg.quotedText || msg.files?.some(f => f.quoted))" class="msg-quoted" :title="msg.quotedText || t('chat.quotedMessage')">
@@ -37,8 +40,8 @@
     @body-click="onBodyClick" />
   <!-- 用户消息也走 MD 渲染（sanitize 后），和 AI 气泡同一条链路；样式差异由
        .user-md 在 GuguChat.vue 里按紫底气泡重映射。输入框侧保持纯文本不渲染。 -->
-  <div v-else-if="(!msg.subagentOutput || subagentExpanded) && !isQqAttachmentPlaceholder && (msg.text?.trim() || msg.references?.length)" class="msg-bubble" :class="msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
-    <MarkdownView :html="msg.html ?? renderChatMd(displayQQFaces(visibleUserText), msg.references)" :text="visibleUserText" chat render-math />
+  <div v-else-if="(!msg.subagentOutput || subagentExpanded) && !isQqAttachmentPlaceholder && (visibleUserText.trim() || msg.references?.length)" class="msg-bubble" :class="msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
+    <MarkdownView :html="(!userMessage.quotes.length ? msg.html : undefined) ?? renderChatMd(displayQQFaces(visibleUserText), msg.references)" :text="visibleUserText" chat render-math />
   </div>
   <div v-if="msg.role === 'user' && msg.runOutcome" class="msg-run-outcome" role="status">
     <span class="msg-run-outcome-label">
@@ -120,7 +123,10 @@
       <Icon name="status.success" v-if="copiedId === msg.id" :size="11" />
       <Icon name="action.copy"  v-else :size="11" />
     </button>
-    <button v-if="showCopy && msg.role === 'ai' && !msg.streaming" type="button" class="msg-copy-btn"
+    <button v-if="canPin && canQuoteMessage" type="button" class="msg-copy-btn"
+            :aria-pressed="pinned" :title="t(pinned ? 'chatUi.unpin' : 'chatUi.pin')" :aria-label="t(pinned ? 'chatUi.unpin' : 'chatUi.pin')"
+            @click="$emit('pin', msg)"><RiPushpinLine size="12px" aria-hidden="true" /></button>
+    <button v-if="canQuoteMessage" type="button" class="msg-copy-btn"
             :title="t('chatUi.quoteMessage')" :aria-label="t('chatUi.quoteMessage')" @click="$emit('quote', msg)">
       <RiReplyLine size="12px" aria-hidden="true" />
     </button>
@@ -128,12 +134,13 @@
 </template>
 
 <script setup lang="ts">
-import { RiReplyLine } from '@remixicon/vue'
+import { RiPushpinLine, RiReplyLine } from '@remixicon/vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useI18n } from 'vue-i18n'
 import { computed, inject, ref } from 'vue'
+import { splitChatMessageQuotes } from './chatDocText'
 import { selectionMessageText } from '../selection/selectionDraft'
 import { translateAgentError } from '@/i18n'
 /**
@@ -158,6 +165,8 @@ import { makeLazyThumbDirective } from './lazyThumbDirective'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
 import { formatToolDuration } from './toolActivity'
 const props = defineProps<{
+  canPin?: boolean
+  pinned?: boolean
   msg: ChatMessage
   emailTool?: { status: ChatMessage['toolStatus']; result: unknown }
   timestamp?: string
@@ -171,13 +180,18 @@ const props = defineProps<{
   voicePlayingId: string | null
   voiceBars: number[]
 }>()
-const visibleUserText = computed(() => selectionMessageText(props.msg.text ?? '', props.msg.references))
+const userMessage = computed(() => {
+  const body = selectionMessageText(props.msg.text ?? '', props.msg.references)
+  return props.msg.role === 'user' && !props.msg.quotedText ? splitChatMessageQuotes(body) : { body, quotes: [] }
+})
+const visibleUserText = computed(() => userMessage.value.body)
 const isQqAttachmentPlaceholder = computed(() =>
   (props.msg.role === 'user' || props.msg.role === 'member')
   && props.msg.text?.trim() === '[QQ 附件]'
   && !props.msg.references?.length
   && props.msg.files?.some(file => !file.quoted),
 )
+const canQuoteMessage = computed(() => (props.msg.role === 'ai' || props.msg.role === 'user') && !props.msg.streaming && Boolean(props.msg.text?.trim()))
 const showCopy = computed(() => props.msg.role !== 'tool' && props.msg.role !== 'interaction' && Boolean(props.msg.text?.trim()))
 const { displayed, presenting } = useStreamText(() => ({
   key: `${props.sessionId}:${props.msg._syncKey ?? props.msg.id}`,
@@ -250,6 +264,7 @@ const emit = defineEmits<{
   toggleSubagent: []
   copy: [msg: ChatMessage]
   quote: [msg: ChatMessage]
+  pin: [msg: ChatMessage]
   toggleVoice: [file: ChatFile]
   openFile: [file: ChatFile]
   download: [file: ChatFile]

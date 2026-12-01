@@ -1,3 +1,4 @@
+import { createConversationPins } from '@gugu/core/agent-sessions'
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
 import { hasProjectExpiryJournalSchema, purgeDeletedProject } from '../modules/projects/lifecycle/expiry.js'
@@ -1374,6 +1375,7 @@ export async function createWebUiApp(
       ? im.removeSession(ownerId, sessionId, sessionDeletePorts, () => legacySessionDelete.remove(ownerId, sessionId))
       : legacySessionDelete.remove(ownerId, sessionId) },
     lookupAgentInteractionSession: createInteractionSessionLookup(pool).get,
+    agentPins: createConversationPins(core.db, 'postgres'),
     listAgentMessages,
     locateAgentMessage: createPostgresAgentMessageLocator(pool),
     agentPendingQueueReads: {

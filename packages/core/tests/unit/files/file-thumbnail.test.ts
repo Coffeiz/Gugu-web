@@ -1,31 +1,30 @@
-import assert from 'node:assert/strict'
-import test from 'node:test'
+import { expect, it } from 'vitest'
 import { planFileThumbnail } from '../../../src/files/read.js'
 
-test('File thumbnail keeps full images and SVG unchanged, including MIME normalization', () => {
-  assert.deepEqual(planFileThumbnail('image/jpg', 'PNG', 'full'), {
+it('File thumbnail keeps full images and SVG unchanged, including MIME normalization', () => {
+  expect(planFileThumbnail('image/jpg', 'PNG', 'full')).toEqual({
     kind: 'raw',
     mimeType: 'image/jpeg',
   })
-  assert.deepEqual(planFileThumbnail('image/svg+xml', null, 'card'), {
+  expect(planFileThumbnail('image/svg+xml', null, 'card')).toEqual({
     kind: 'raw',
     mimeType: 'image/svg+xml',
   })
 })
 
-test('File thumbnail accepts generic MIME only when image content identifies a supported format', () => {
-  assert.deepEqual(planFileThumbnail('application/octet-stream', 'png', 'tiny'), {
+it('File thumbnail accepts generic MIME only when image content identifies a supported format', () => {
+  expect(planFileThumbnail('application/octet-stream', 'png', 'tiny')).toEqual({
     kind: 'resize',
     mimeType: 'image/png',
     maxDimension: 20,
     quality: 75,
   })
-  assert.equal(planFileThumbnail('application/octet-stream', null, 'tiny'), null)
-  assert.equal(planFileThumbnail('text/plain', 'PNG', 'tiny'), null)
+  expect(planFileThumbnail('application/octet-stream', null, 'tiny')).toBeNull()
+  expect(planFileThumbnail('text/plain', 'PNG', 'tiny')).toBeNull()
 })
 
-test('File thumbnail card profile bounds the longest edge to 768 pixels', () => {
-  assert.deepEqual(planFileThumbnail('image/webp', null, 'card'), {
+it('File thumbnail card profile bounds the longest edge to 768 pixels', () => {
+  expect(planFileThumbnail('image/webp', null, 'card')).toEqual({
     kind: 'resize',
     mimeType: 'image/webp',
     maxDimension: 768,

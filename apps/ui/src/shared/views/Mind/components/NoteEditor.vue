@@ -56,7 +56,7 @@
          屏幕哪，跟"谁移动了它"无关，不用另外去接相机变化的事件。 -->
     <Teleport to="body" :disabled="!floatToolbar">
       <div class="ne-toolbar" ref="toolbarRef" v-if="editor && showToolbar"
-           :class="{ 'app-card-actions': paneToolbar, 'ne-toolbar-floating': floatToolbar, 'ne-toolbar-link-open': linkInputOpen, pending: floatToolbar && !editReady }">
+           :class="{ 'app-card-actions': paneToolbar, 'ne-toolbar-floating': floatToolbar, 'ne-toolbar-link-open': linkInputOpen, 'ne-toolbar-expanded': expandDrawers, pending: floatToolbar && !editReady }">
         <div class="ne-toolbar-main">
         <button class="ne-tool" :class="{ on: isFocused && editor.isActive('taskList') }"
                 @mousedown.prevent="editor.chain().focus().toggleTaskList().run()" :title="t('mindEditorUi.task')">
@@ -780,11 +780,13 @@ onBeforeUnmount(() => {
               filter 0.15s ease-in-out var(--stagger-delay),
               background 0.15s, color 0.15s;
 }
-.ne-toolbar .ne-insert-drawer.open .ne-drawer-items {
-  max-width: calc(6 * var(--ne-tool-size) + 5 * var(--ne-toolbar-gap));
+.ne-insert-drawer {
+  --ne-drawer-max-width: calc(6 * var(--ne-tool-size) + 5 * var(--ne-toolbar-gap, var(--space-xs)));
 }
 .ne-heading-item { font: 600 var(--font-size-xs)/1 var(--font-sans); }
 .ne-drawer.open .ne-style-item { opacity: 1; filter: blur(0); }
+.ne-toolbar-expanded :is(.ne-drawer, .ne-drawer-items) { transition: none; }
+.ne-toolbar-expanded .ne-style-item { transition: background 0.15s, color 0.15s; }
 .ne-style-item:hover:not(:disabled) { background: var(--action-soft); }
 .ne-style-item.on { background: var(--selection-bg); color: var(--text-primary); }
 /* 展开：从左到右依次出现（nth-child 数正数第几个）*/

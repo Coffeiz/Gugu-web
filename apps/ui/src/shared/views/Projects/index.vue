@@ -2,9 +2,10 @@
   <div class="projects-page">
     <slot name="toolbar" :open-archived="openArchived" :open-deleted="openDeleted" />
     <div class="kanban">
-      <SkeletonGate v-if="projectStore.loading && !projectStore.projectsLoaded && !projectStore.projects.length" preserve-shell v-slot="{ visible }">
-        <ProjectsSkeleton :show-content="visible" />
-      </SkeletonGate>
+      <template v-if="projectStore.loading && !projectStore.projectsLoaded && !projectStore.projects.length">
+        <ProjectsSkeleton :show-content="false" />
+        <SkeletonGate class="kanban-loading" />
+      </template>
       <template v-else>
         <KanbanColumn
           v-for="col in nonDoneColumns"
@@ -192,9 +193,15 @@ function openNewWithStatus(status) {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-md);
   height: 100%;
   align-items: stretch;
+}
+
+.kanban-loading {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 </style>

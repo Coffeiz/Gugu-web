@@ -11,4 +11,6 @@ import { desktopImReflectionJobColumns } from './0056_desktop_im_reflection_job_
 
 import { subagentWaitDeadline } from './0057_subagent_wait_deadline.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline] as const
+import { conversationPins } from './0058_conversation_pins.js'
+
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins] as const

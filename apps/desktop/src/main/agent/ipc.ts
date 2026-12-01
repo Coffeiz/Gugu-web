@@ -91,6 +91,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
   return {
     [DESKTOP_CHANNELS.agentSessions]: async (command, responseSink, connection) => {
       if (command && typeof command === 'object' && 'action' in command) {
+        if (command.action === 'pins' && 'id' in command && typeof command.id === 'number' && 'command' in command)
+          return host.request('agent.sessions.pins', { id: command.id, command: command.command })
         if (command.action === 'disconnect' && 'operationId' in command && typeof command.operationId === 'string') {
           opening.get(command.operationId)?.abort()
           observers.get(command.operationId)?.abort()

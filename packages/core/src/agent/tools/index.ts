@@ -35,6 +35,7 @@ export type { ReadFilePorts, OwnedTextFile, OwnedTextAttachment, FileDeletePort,
 export { createListEventsTool, createCalendarEventCreateTool, createCalendarEventCreatePort, createCalendarEventUpdateTool, createCalendarEventUpdatePort, createCalendarDeleteTool, createCalendarDeletePort } from './calendar/index.js'
 export type { CalendarEventCreateToolPort, CalendarEventUpdateToolPort, CalendarEventUpdateTargetPort, CalendarReminderTargetPort, CalendarDeletePort, CalendarDeleteConfirmationPort } from './calendar/index.js'
 export { createAgentHttpGetPort } from './web/http-get.js'
+export { createUnpinMessageTool } from './conversations/pins.js'
 export { createHttpGetTool, createWebDownloadTool, resolveWebDownloadLocation } from './web/index.js'
 export type { DeepResearchPort, SimilarImageSearchPort } from './search/index.js'
 export type { HttpGetPort, WebDownloadPort } from './web/index.js'

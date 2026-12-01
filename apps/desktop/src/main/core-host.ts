@@ -78,15 +78,15 @@ export async function verifyArtifact(
   const files = Object.entries(manifest.files) as [string, string][]
   const actual = options.integrity === false ? null : new Set<string>()
   if (actual) {
-    async function inventory(path: string) {
+    async function inventory(path: string, files: Set<string>) {
       for (const item of await readdir(path, { withFileTypes: true })) {
         const file = join(path, item.name)
-        if (item.isDirectory()) await inventory(file)
-        else if (item.isFile()) actual.add(relative(root, file).split(sep).join('/'))
+        if (item.isDirectory()) await inventory(file, files)
+        else if (item.isFile()) files.add(relative(root, file).split(sep).join('/'))
         else throw new DesktopError('artifact_invalid', 'Node 制品包含链接或特殊资源')
       }
     }
-    await inventory(root)
+    await inventory(root, actual)
     actual.delete('manifest.json')
     if (actual.size !== files.length)
       throw new DesktopError('artifact_invalid', 'Node 制品资源集合不匹配')

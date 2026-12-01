@@ -47,6 +47,7 @@ const uiStore = useUiStore()
   .desktop-projects-page :deep(.projects-page) { grid-template-rows: auto auto; height: auto; }
   .desktop-projects-page :deep(.kanban) { height: auto; grid-template-columns: 1fr; }
   .desktop-projects-page :deep(.column),
+  .desktop-projects-page :deep(.projects-loading-column),
   .desktop-projects-page :deep(.done-col) { min-height: 240px; }
 }
 </style>

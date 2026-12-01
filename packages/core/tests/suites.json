@@ -5,6 +5,7 @@
   "tests/im/desktop-inbox.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/agent/attachments/desktop-store.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/agent/attachments/recent.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/agent/attachments/limits.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/runtime/desktop-data-export.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/runtime/desktop-data-inventory.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/runtime/desktop-greeting.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},

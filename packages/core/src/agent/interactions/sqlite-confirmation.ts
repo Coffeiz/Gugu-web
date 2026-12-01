@@ -20,7 +20,7 @@ import type { AgentPromptSpec } from './prompt-description.js'
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'view_image' | 'send_email' | keyof typeof canvasConfirmationLabels,
+  action: 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'view_image' | 'send_email' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -154,6 +154,10 @@ export function createSqliteToolConfirmation(
         summary = await describeCalendarDeleteTargets({ db: tx, backend: 'sqlite' }, identity.ownerId, input, snapshot)
       } else if (action === 'delete_client') {
         summary = await describeClientDeleteTargets(services(tx, owner(identity), 'sqlite', nowUtc), input, snapshot)
+      } else if (action === 'unpin_message') {
+        if (!describeTarget) throw new CoreError('conflict', '置顶确认不可用')
+        const description = await describeTarget(tx, identity, input, snapshot)
+        summary = typeof description === 'string' ? description : description.body
       } else if (action === 'delete_skill') {
         if (!describeTarget) throw new CoreError('conflict', '文件技能删除确认不可用')
         summary = await describeTarget(tx, identity, input, snapshot).then(value => typeof value === 'string' ? value : value.body)

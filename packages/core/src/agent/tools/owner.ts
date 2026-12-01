@@ -1,3 +1,4 @@
+import { createListPinsTool } from './conversations/pins.js'
 import { createProjectWorkspaceBindingTool, type ProjectWorkspaceBindingPort } from './workspaces/index.js'
 import { CoreError } from '../../contracts/index.js'
 import { agentProjectDispatchKey } from './projects/creation-port.js'
@@ -40,6 +41,8 @@ export interface OwnerToolOptions {
   /** 可信权限服务；模型输出不得决定此权限。 */
   authorize(identity: RunIdentity, name: AuthorizedToolName | 'send_link_buttons' | 'ask_user' | 'restore_file' | 'restore_folder' | 'read_conversation' | 'search_conversations' | 'search_memory' | 'read_knowledge' | 'save_knowledge' | 'update_knowledge'): Promise<boolean>
   /** 历史正文读取必须限定可信 owner；缺少共享读取服务时不开放。 */
+  unpinMessage?: import('./contracts.js').ToolDefinition
+  conversationPins?: import('../sessions/pins.js').ConversationPins
   conversations?: ConversationReadPort
   /** 必须同时提供 owner 限定的 RAG 与会话定位能力。 */
   conversationSearch?: ConversationSearchPort
@@ -155,6 +158,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
     : null
   const clientDelete = options.clientDelete?.confirmation ? createClientDeleteTool(options.clientDelete) : undefined
   const groups: import('./contracts.js').ToolGroupDefinition[] = [
+      ...(options.conversationPins ? [{ id: 'conversation_pins', name: '会话置顶', tools: [createListPinsTool(options.conversationPins)] }] : []),
       ...(options.subagentTools ? [{ id: 'subagents', name: '子 Agent', tools: options.subagentTools }] : []),
       { id: 'files', name: '文件和附件', tools: [
         ...(options.viewImage ? [options.viewImage] : []),
@@ -243,6 +247,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
   const registry: ReturnType<typeof createToolRegistry> = createToolRegistry({
     confirmationGatedDestructiveTool: options.shell,
     confirmationGatedDestructiveTools: [
+      ...(options.unpinMessage ? [options.unpinMessage] : []),
       ...(options.diskTrashTools?.filter(tool => tool.destructive) ?? []),
       ...(options.knowledgeDelete?.destructive ? [options.knowledgeDelete] : []),
       ...(options.skillDelete?.destructive ? [options.skillDelete] : []),

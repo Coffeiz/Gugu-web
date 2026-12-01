@@ -71,6 +71,47 @@
         </div>
       </div>
 
+      <div v-if="pinAccess && sessionId && pins.length && !previewOnly" class="chat-pin-float"
+        @keydown.esc="closePinsPanel($event)">
+        <button ref="pinTrigger" type="button" class="chat-pins-toggle"
+          :title="t('chatUi.pins')" :aria-label="t('chatUi.pins')"
+          :aria-expanded="pinsOpen" @click="togglePinsPanel">
+          <RiPushpinLine size="16px" aria-hidden="true" />
+        </button>
+        <Transition name="chat-pin-pop">
+          <section v-if="pinsOpen" class="chat-pin-panel" :aria-label="t('chatUi.pins')">
+            <header class="chat-pin-panel-header">
+              <h2>{{ t('chatUi.pins') }}</h2>
+              <button type="button" class="popup-icon-btn"
+                :title="t('common.actions.close')" :aria-label="t('common.actions.close')" @click="closePinsPanel()">
+                <Icon name="action.close" :size="14" />
+              </button>
+            </header>
+            <div class="chat-pin-list scroll-surface">
+              <p v-if="pinError" class="chat-pin-status" role="status">{{ t('chatUi.pinFailed') }}</p>
+              <article v-for="pin in pins" :key="pin.pin_id">
+                <div class="chat-pin-heading">
+                  <strong>{{ t(pin.message.role === 'user' ? 'chatUi.pinSelf' : 'chatUi.gugu') }}</strong>
+                  <time :datetime="pin.message.created_at">{{ new Date(pin.message.created_at).toLocaleString() }}</time>
+                </div>
+                <div class="chat-pin-body">
+                  <MarkdownView :text="pin.message.content" :html="renderChatMd(pin.message.content)" chat render-math />
+                </div>
+                <div class="chat-pin-actions">
+                  <button type="button" @click="pinsOpen = false; onRevealPin?.(pin.message_id, pin.event_id || undefined)">
+                    <RiArrowRightUpLine size="12px" aria-hidden="true" />
+                    {{ t('chatUi.pinSource') }}
+                  </button>
+                  <button type="button" :disabled="pinBusy" @click="unpin(pin.pin_id)">
+                    <RiUnpinLine size="12px" aria-hidden="true" />
+                    {{ t('chatUi.unpin') }}
+                  </button>
+                </div>
+              </article>
+            </div>
+          </section>
+        </Transition>
+      </div>
       <GuguChatMessageList
         ref="messageListRef"
         :messages="messages" :session-id="sessionId" :is-group-session="isGroupSession"
@@ -79,7 +120,8 @@
         :expanded="expanded" :resizing="resizing" :streaming="streaming" :status-kind="statusKind" :status-typed="statusTyped"
         :session-settling="sessionSettling"
         :history-state="historyState" :on-load-history="onLoadHistory"
-        @copy="onCopy" @quote="quoteMessage" @toggle-voice="onToggleVoice"
+        :can-pin="Boolean(pinAccess && sessionId && !previewOnly)" :pinned-messages="pinnedMessages"
+        @pin="toggleMessagePin" @copy="onCopy"  @quote="quoteMessage" @toggle-voice="onToggleVoice"
         @open-file="onOpenFile" @download="onDownload" @action-click="onActionClick"
         @interaction-select="onInteractionSelect" @interaction-text-submit="onInteractionTextSubmit"
         @secret-submit="onSecretSubmit" @secret-cancel="onSecretCancel" @reference-click="onReferenceClick"
@@ -128,6 +170,12 @@
 </template>
 
 <script setup lang="ts">
+import type { ConversationPin, ConversationPinCommand } from '@gugu/core/agent-sessions'
+import { RiArrowRightUpLine, RiPushpinLine, RiUnpinLine } from '@remixicon/vue'
+import MarkdownView from '@/components/common/content/MarkdownView.vue'
+import { renderChatMd } from './markdown'
+import { showAppError } from '@/composables/core/useAppToast'
+import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import GuguChatDropOverlay from './GuguChatDropOverlay.vue'
 import type { ChatHistoryState } from './composables/useChatHistoryPagination'
 import { ref, computed, onUnmounted, watch } from 'vue'
@@ -182,6 +230,9 @@ const props = defineProps<{
   presenceText: string
   presenceTitle: string
   // 消息列表
+  onRevealPin?: (id: number, eventId?: string) => Promise<boolean>
+  pinAccountKey?: string | number
+  pinAccess?: (id: number, command: ConversationPinCommand) => Promise<{ items: ConversationPin[] }>
   messages: ChatMessage[]
   isGroupSession: boolean
   copiedId: number | null
@@ -295,8 +346,80 @@ window.addEventListener('pointerup', onRefPointerUp)
 const messageListRef = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
 const composerRef = ref<InstanceType<typeof GuguChatComposer> | null>(null)
 
+const pins = ref<ConversationPin[]>([])
+const pinsOpen = ref(false)
+const pinTrigger = ref<HTMLButtonElement | null>(null)
+const pinError = ref(false)
+const pinBusy = ref(false)
+const pinnedMessages = computed(() => new Set(pins.value.map(pin => pin.event_id ? `event:${pin.event_id}` : `message:${pin.message_id}`)))
+let pinRevision = 0
+
+async function updatePins(command: ConversationPinCommand) {
+  const id = props.sessionId
+  if (!id || !props.pinAccess || props.previewOnly) return
+  const revision = ++pinRevision
+  pinBusy.value = true
+  pinError.value = false
+  try {
+    const result = await props.pinAccess(id, command)
+    if (revision === pinRevision) {
+      pins.value = result.items
+      if (!result.items.length) pinsOpen.value = false
+    }
+  } catch {
+    if (revision === pinRevision) {
+      pinError.value = true
+      if (command.operation !== 'list') showAppError(t('chatUi.pinFailed'))
+    }
+  } finally {
+    if (revision === pinRevision) pinBusy.value = false
+  }
+}
+
+watch(() => [props.sessionId, props.pinAccountKey, props.pinAccess] as const, () => {
+  pinRevision++
+  pins.value = []
+  pinsOpen.value = false
+  pinError.value = false
+  pinBusy.value = false
+  void updatePins({ operation: 'list' })
+}, { immediate: true })
+
+function closePinsPanel(event?: KeyboardEvent) {
+  if (!pinsOpen.value) return
+  event?.stopPropagation()
+  pinsOpen.value = false
+  pinTrigger.value?.focus()
+}
+
+function togglePinsPanel() {
+  pinsOpen.value = !pinsOpen.value
+  if (pinsOpen.value && !pinBusy.value) void updatePins({ operation: 'list' })
+}
+
+watch(() => props.streaming, (streaming, wasStreaming) => {
+  if (wasStreaming && !streaming && !pinBusy.value) void updatePins({ operation: 'list' })
+})
+
+async function unpin(pinId: string) {
+  const id = props.sessionId
+  const revision = pinRevision
+  if (pinBusy.value || !await confirmDialog({
+    title: t('chatUi.unpin'), message: t('chatUi.unpinConfirm'), confirmText: t('chatUi.unpin'),
+  })) return
+  if (id === props.sessionId && revision === pinRevision && !pinBusy.value) await updatePins({ operation: 'unpin', pinId })
+}
+
+function toggleMessagePin(msg: ChatMessage) {
+  if (!msg.dbId || pinBusy.value) return
+  const eventId = msg._syncKey?.startsWith('event:') ? msg._syncKey.slice(6) : ''
+  const pin = pins.value.find(item => item.message_id === msg.dbId && item.event_id === eventId)
+  if (pin) void unpin(pin.pin_id)
+  else void updatePins({ operation: 'pin', messageId: msg.dbId, ...(eventId ? { eventId } : {}) })
+}
+
 function quoteMessage(msg: ChatMessage) {
-  composerRef.value?.insertMessageQuote(msg.text)
+  composerRef.value?.insertMessageQuote(msg.text, msg.role === 'user')
 }
 
 defineExpose({
@@ -307,6 +430,109 @@ defineExpose({
 </script>
 
 <style scoped>
+.chat-pin-float {
+  position: absolute;
+  inset-block-start: calc(var(--gugu-chat-header-height) + var(--space-md));
+  inset-inline: var(--space-md);
+  z-index: calc(var(--scrollbar-overlay-z-index) + 1);
+  pointer-events: none;
+  display: grid;
+  justify-items: end;
+}
+.chat-pins-toggle {
+  pointer-events: auto;
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border: 1px solid var(--gugu-chat-assistant-border);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--content-secondary);
+  box-shadow: var(--elevation-card);
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+.chat-pins-toggle:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--surface-raised) 92%, var(--action-primary));
+  color: var(--action-primary);
+}
+.chat-pin-panel {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-xs));
+  inset-inline-end: 0;
+  inline-size: min(340px, 100%);
+  box-sizing: border-box;
+  pointer-events: auto;
+  overflow: hidden;
+  border: 1px solid var(--gugu-chat-assistant-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-card);
+  color: var(--content-primary);
+}
+.chat-pin-panel-header, .chat-pin-heading, .chat-pin-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.chat-pin-panel-header {
+  justify-content: space-between;
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--gugu-chat-header-border);
+}
+.chat-pin-panel-header h2 { margin: 0; font-size: 14px; font-weight: 650; }
+.chat-pin-list {
+  display: grid;
+  gap: var(--space-sm);
+  max-block-size: min(42vh, 360px);
+  padding: var(--space-sm);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface-base);
+}
+.chat-pin-list article {
+  min-inline-size: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--gugu-chat-assistant-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+.chat-pin-status { margin: 0; padding: var(--space-sm); font-size: 12px; }
+.chat-pin-heading strong { font-size: 12px; font-weight: 600; }
+.chat-pin-heading time { color: var(--content-secondary); font-size: 11px; }
+.chat-pin-body { margin-block: var(--space-sm); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.chat-pin-body :deep(.md-view) { font-size: inherit; line-height: inherit; }
+.chat-pin-body :deep(.md-view > :first-child) { margin-block-start: 0; }
+.chat-pin-body :deep(.md-view > :last-child) { margin-block-end: 0; }
+.chat-pin-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  padding-block-start: var(--space-xs);
+  border-top: 1px solid var(--gugu-chat-header-border);
+}
+.chat-pin-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--space-xs);
+  background: transparent;
+  color: var(--content-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.chat-pin-actions button:hover:not(:disabled) { background: var(--gugu-chat-quoted-chip-bg-hover); color: var(--action-primary); }
+.chat-pin-pop-enter-active, .chat-pin-pop-leave-active { transition: opacity 150ms ease, transform 150ms ease; }
+.chat-pin-pop-enter-from, .chat-pin-pop-leave-to { opacity: 0; transform: translateY(calc(-1 * var(--space-xs))); }
+@media (prefers-reduced-motion: reduce) {
+  .chat-pin-pop-enter-active, .chat-pin-pop-leave-active, .chat-pins-toggle, .chat-pin-actions button { transition: none; }
+}
 /* ── 单一聊天窗口 ── */
 .chat-window {
   position: fixed;
@@ -366,7 +592,7 @@ defineExpose({
 
 /* ── 单一布局 ── */
 .chat-window { display: flex; }
-.chat-main { --chat-assistant-bubble-max-width: 100%; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.chat-main { position: relative; --chat-assistant-bubble-max-width: 100%; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 .chat-header {
   min-height: var(--gugu-chat-header-height);
@@ -1494,7 +1720,8 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
   cursor: pointer; padding: 0; opacity: 0;
   transition: opacity 0.12s, background 0.12s, color 0.12s;
 }
-:deep(.msg:hover .msg-copy-btn), :deep(.msg-copy-btn:focus-visible) { opacity: 1; }
+:deep(.msg:hover .msg-copy-btn), :deep(.msg-copy-btn:focus-visible), :deep(.msg-copy-btn[aria-pressed="true"]) { opacity: 1; }
+:deep(.msg-copy-btn[aria-pressed="true"]) { color: var(--action-primary); }
 :deep(.msg-copy-btn:hover) { background: var(--gugu-chat-copy-hover-bg); color: var(--action-primary); }
 :deep(.msg-copy-btn svg) { display: block; }
 

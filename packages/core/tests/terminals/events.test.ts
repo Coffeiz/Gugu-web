@@ -202,12 +202,12 @@ test('未绑定 Workspace 时 Shell 快照跟踪 owner 的默认目录目标', a
   const db = new Kysely<Record<string, never>>({ dialect: new SqliteDialect({ database: native }) })
   native.exec(`CREATE TABLE terminal_sessions(id TEXT,owner_id TEXT,session_id INTEGER,workspace_id INTEGER,closed_at TEXT);
     CREATE TABLE conversation_sessions(id INTEGER,user_id TEXT,workspace_id INTEGER);
-    CREATE TABLE workspaces(id INTEGER,user_id TEXT,name TEXT,kind TEXT,project_id INTEGER,directory_id INTEGER,enabled INTEGER);
+    CREATE TABLE workspaces(id INTEGER,user_id TEXT,name TEXT,kind TEXT,project_id INTEGER,directory_id INTEGER,enabled INTEGER,is_default INTEGER);
     CREATE TABLE workspace_directories(id INTEGER,user_id TEXT,directory_name TEXT,deleted_at TEXT,is_default INTEGER,name TEXT);
     CREATE TABLE user_preferences(user_id TEXT,data_json TEXT);
     INSERT INTO terminal_sessions VALUES('mine','${owner.replaceAll('-', '')}',1,NULL,NULL);
     INSERT INTO conversation_sessions VALUES(1,'${owner.replaceAll('-', '')}',NULL);
-    INSERT INTO workspaces VALUES(2,'${owner.replaceAll('-', '')}','默认工作区','directory',NULL,NULL,3,1);
+    INSERT INTO workspaces VALUES(2,'${owner.replaceAll('-', '')}','默认工作区','directory',NULL,3,1,0);
     INSERT INTO workspace_directories VALUES(3,'${owner.replaceAll('-', '')}','个人目录',NULL,1,'默认目录');
     INSERT INTO user_preferences VALUES('${owner.replaceAll('-', '')}','{}');`)
   try {

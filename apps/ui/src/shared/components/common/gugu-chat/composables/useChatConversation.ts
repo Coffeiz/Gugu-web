@@ -304,8 +304,11 @@ export function useChatConversation(options: {
   // 会话内定位到某条历史消息（全局搜索跳转用）：先按 dbId 找到下标，用虚拟列表的
   // scrollToIndex 滚过去（数据本来就在 messages 里，不用管它当前有没有挂 DOM），
   // 等它挂载出来再交给 _flashChatMessage 做高亮。
-  async function _revealMessage(dbId: number) {
-    let idx = findSessionMessageIndex(messages.value, dbId)
+  async function _revealMessage(dbId: number, eventId?: string) {
+    const locate = () => eventId
+      ? messages.value.findIndex(message => message.dbId === dbId && message._syncKey === `event:${eventId}`)
+      : findSessionMessageIndex(messages.value, dbId)
+    let idx = locate()
     if (idx === -1 && sessionId.value != null) {
       const sessionIdAtRequest = sessionId.value
       const generationAtRequest = getViewGeneration()
@@ -327,7 +330,7 @@ export function useChatConversation(options: {
       } catch {
         return false
       }
-      idx = findSessionMessageIndex(messages.value, dbId)
+      idx = locate()
     }
     if (idx === -1 || !options.messageListRef.value) return false
     stick.value = false   // 跳去的多半是历史消息，不该被当成「回到底部」处理

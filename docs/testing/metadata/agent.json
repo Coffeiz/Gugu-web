@@ -1418,8 +1418,8 @@
   "packages/core/tests/agent/tools/global-search.test.ts": {
     "domain": "agent-tools",
     "layer": "L1",
-    "owner": "packages/core/src/agent/tools",
-    "productionEntry": "packages/core/src/agent/tools/global-search.ts",
+    "owner": "packages/core/src/agent/tools/global-search",
+    "productionEntry": "packages/core/src/agent/tools/global-search/index.ts",
     "keyBehavior": "真实注册器与SQLite验证owner隔离、固定20条、AND归一、缺来源、撤权、取消、错误脱敏及Agent续轮",
     "ci": "core-node"
   },
