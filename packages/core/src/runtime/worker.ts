@@ -44,7 +44,8 @@ import { execute, isMutation, validateCommandParams } from './commands.js'
 import { applyUndoInTransaction, createRuntimeUndoTransactionPort, createUndoStateMachine, UndoError } from '../undo/state-machine.js'
 import { createCalendarEvent, EventCreateError } from '../calendar/application/event-create.js'
 import { createCalendarEventReader } from '../calendar/application/event-read.js'
-import { createBorrowedCalendarCreateStore } from '../calendar/create-store.js'
+import { importCalendarFile } from '../calendar/application/ics-import.js'
+import { createKyselyCalendarCreateStore, createBorrowedCalendarCreateStore } from '../calendar/create-store.js'
 import { createKyselyCalendarReadPort } from '../calendar/read-store.js'
 import { desktopCalendarSync } from '../calendar/sync/desktop.js'
 import { createBorrowedKyselyCalendarMutationStores } from '../calendar/mutation-store.js'
@@ -985,6 +986,16 @@ try {
         } else if (job.method === 'calendar.list') {
           validateCommandParams(job.method, job.params)
           result = await createCalendarEventReader(createKyselyCalendarReadPort(runtime.db, runtime.backend)).list(ownerId)
+        } else if (job.method === 'calendar.import-ics') {
+          validateCommandParams(job.method, job.params)
+          if (job.params.preview === true) {
+            result = await importCalendarFile(createKyselyCalendarCreateStore(runtime.db, runtime.backend, async () => {}), ownerId, job.params)
+          } else {
+            if (!job.operationId) throw new CoreError('invalid_request', '日历写入必须提供稳定操作标识')
+            const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
+              tx => importCalendarFile(createBorrowedCalendarCreateStore(tx, runtime.backend), ownerId, job.params), { signal })
+            result = outcome.result
+          }
         } else if (job.method === 'calendar.create') {
           validateCommandParams(job.method, job.params)
           if (!job.operationId) throw new CoreError('invalid_request', '日历写入必须提供稳定操作标识')

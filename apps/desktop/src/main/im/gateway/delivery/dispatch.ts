@@ -3,7 +3,7 @@ import { sendImGroupReplyCharts, type ImLinkButtonWire } from '@gugu/gateway'
 import { createDesktopImChartRenderer } from './projection.js'
 import { runDesktopWorkspaceExtra, type DesktopWorkspaceCommands } from '../../../agent/workspace-command.js'
 import type { DesktopImMediaRoute } from './attachments.js'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { safeStorage } from 'electron'
 import { deliverImPrompt, projectImChoiceButtons, formatImToolReceipt, replyToImMemoryCommand, readImAddressedCommand, createImRequestedReply, parseImReceivedMessage, type ImConnectionIdentity, type ImInboundConsumption, type ImReceivedMessage } from '@gugu/gateway'
@@ -363,16 +363,16 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 return { outcome: 'unknown' }
               }
             }
-            async function sendNotice(key: string, text: string, kind: QqNoticeKind = 'reply') {
+            async function sendNotice(key: string, text: string, kind: QqNoticeKind = 'reply', standalone = false) {
               const noticeKey = createHash('sha256').update(JSON.stringify([clientId, key])).digest('hex')
-              const qq = connection.platform === 'qq' ? resolveQqNoticeTarget(kind, event!.eventId, event!.eventReceivedMs) : undefined
+              const qq = connection.platform === 'qq' && !standalone ? resolveQqNoticeTarget(kind, event!.eventId, event!.eventReceivedMs) : undefined
               if (qq?.mode === 'rejected') return 'rejected'
-              const reply = qq?.mode === 'active' || connection.platform === 'telegram' && kind !== 'reply'
+              const reply = standalone || qq?.mode === 'active' || connection.platform === 'telegram' && kind !== 'reply'
                 ? createImRequestedReply(event!.scope, { ownerId: connection.ownerId, deliveryId: noticeKey, text })
                 : makeReply(text, noticeKey, qq?.messageId, qq?.mode === 'passive' && 'processNotice' in qq ? qq.processNotice : undefined)
               if (!reply || !await options.authorize()) return
               if (!await update('begin', noticeKey)) return
-              const { outcome } = await sendReply(reply, false, qq?.mode === 'active')
+              const { outcome } = await sendReply(reply, false, standalone || qq?.mode === 'active')
               await update(outcome, noticeKey)
               return outcome
             }
@@ -415,10 +415,11 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 }
                 if (entry.type === 'im_final_text' && typeof entry.text === 'string') current.finalText = entry.text
                 if (entry.type === 'interaction_required' && entry.resolved !== true
-                  && Array.isArray(entry.secret_fields) && !entry.secret_fields.length
-                  && typeof entry.prompt_id === 'number' && Array.isArray(entry.options)) {
-                  const prompt = projectImChoiceButtons(entry as unknown as Prompt, true)
-                  if (prompt) current.prompt = prompt
+                  && typeof entry.prompt_id === 'number' && Array.isArray(entry.secret_fields)) {
+                  if (!entry.secret_fields.length && Array.isArray(entry.options)) {
+                    const prompt = projectImChoiceButtons(entry as unknown as Prompt, true)
+                    if (prompt) current.prompt = prompt
+                  }
                 }
                 if (entry.type !== 'display_event' || !entry.item || typeof entry.item !== 'object') continue
                 const message = entry.item as { kind?: string; eventId?: string; text?: string
@@ -444,18 +445,41 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
             if (!keepTyping || typing?.runId !== item.runId) await stopTyping()
             if (keepTyping && !typing && replyContext && options.startTyping)
               typing = { runId: item.runId, stop: options.startTyping(replyContext) }
+            let secretButtonToken: string | undefined
+            if ((status === 'waiting' || status === 'running') && !options.group && !current.prompt) {
+              const pending = await callRpc<{ pending: boolean; runId?: string; promptId?: number; field?: string | null; awaiting?: number }>(
+                'im.inbox.prompt', { ...scope, action: 'has-private-secret' },
+              )
+              if (pending?.pending && pending.runId === item.runId && typeof pending.promptId === 'number' && !pending.awaiting) {
+                const id = pending.promptId
+                const singleField = Boolean(pending.field)
+                if (singleField && options.sendPrompt && options.userId) {
+                  secretButtonToken = randomBytes(24).toString('base64url')
+                  current.prompt = { prompt_id: id, title: '补全 MCP 凭据', body: '点击「输入凭据」，然后发送一条纯文本凭据。',
+                    options: [{ id: 'input_credentials', label: '输入凭据', token: secretButtonToken }] }
+                } else await sendNotice(`secret-start:${id}`, singleField
+                  ? '任务正在等待 MCP 凭据。请先在此私聊发送「输入凭据」，然后单独发送一条纯文本凭据。'
+                  : '任务正在等待 MCP 凭据。请在咕咕桌面端打开此会话，在凭据表单中安全保存后继续。', 'reply', true)
+              }
+            }
             const prompt = current.prompt
             const sendPrompt = prompt && (options.group
               ? options.sendGroupPrompt && (() => options.sendGroupPrompt!(prompt, event))
               : options.sendPrompt && options.userId && (() => options.sendPrompt!(prompt, options.userId!)))
-            if (status === 'waiting' && prompt && sendPrompt) {
+            if ((status === 'waiting' || secretButtonToken !== undefined) && prompt && sendPrompt) {
               const request = { ...target, promptId: prompt.prompt_id }
               await deliverImPrompt<string | null>({
-                reserve: () => callRpc<boolean>('im.inbox.prompt', { ...request, action: 'begin' }),
+                reserve: () => callRpc<boolean>('im.inbox.prompt', {
+                  ...request, action: 'begin', ...(secretButtonToken ? { token: secretButtonToken } : {}),
+                }),
                 authorize: async () => await options.authorize()
                   && (!options.group || await options.group.authorizeMessage(event)),
                 send: sendPrompt,
-                async settle(messageId) { await callRpc('im.inbox.prompt', { ...request, action: 'settle', messageId }) },
+                async settle(messageId) {
+                  await callRpc('im.inbox.prompt', { ...request, action: 'settle', messageId })
+                  if (!messageId && secretButtonToken)
+                    await sendNotice(`secret-text:${prompt.prompt_id}`, '请先在此私聊发送「输入凭据」，然后单独发送一条纯文本凭据。', 'reply', true)
+                },
                 rejected: null,
               })
               current.prompt = undefined

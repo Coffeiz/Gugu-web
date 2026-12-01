@@ -902,7 +902,7 @@ else {
             ready()
             app.quit()
           }, signal),
-          listener => host.onAgentRunChanged(listener),
+          listener => host.onAgentRunChanged((sessionId, _runId, interactionChanged) => listener(sessionId, interactionChanged)),
           devNode ? signal => host.whenIdle(async () => {
             if (closing) throw new DesktopError('closed', '桌面应用正在退出')
             stopReminders?.()

@@ -35,6 +35,21 @@ export function createSqliteInteractionActivator(
       const now = Date.now()
       const createdAt = new Date(now).toISOString()
       const { expiry, options, context, schema } = prepareAgentInteractionPrompt(spec, request, now)
+      // 绑定随提示一起提交。宿主重启或投递游标丢失后，入站仍可直接定位凭据会话。
+      const binding = request.kind === 'credential'
+        ? (await sql<{ platform: string; connection_id: string; session_id: number; run_id: string }>`
+          SELECT i.platform,i.connection_id,i.session_id,i.run_id FROM desktop_im_inbox i
+          JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
+          WHERE i.owner_id=${owner} AND i.state='running'
+            AND COALESCE(s.chat_type,'c2c')='c2c'
+            AND ((i.session_id=${identity.sessionId} AND i.run_id=${identity.runId})
+              OR EXISTS(SELECT 1 FROM agent_subagent_deliveries d
+                JOIN agent_subagent_executions x USING(child_run_id)
+                WHERE d.owner_id=${identity.ownerId} AND d.parent_session_id=CAST(i.session_id AS TEXT)
+                  AND d.parent_run_id=i.run_id AND x.child_session_id=${identity.sessionId}
+                  AND x.child_run_id=${identity.runId} AND d.status IN ('queued','running')))
+          LIMIT 1`.execute(tx)).rows[0]
+        : undefined
       const body = request.kind === 'confirmation' && request.toolCall.name === 'shell'
         ? spec.body : spec.body.slice(0, 1000)
       const expiresAt = expiry.toISOString()
@@ -43,7 +58,8 @@ export function createSqliteInteractionActivator(
       const { rows: [prompt] } = await sql<{ id: number }>`
         INSERT INTO interaction_prompts (user_id, session_id, kind, title, body, schema_json, status, expires_at, created_at)
         VALUES (${owner}, ${identity.sessionId}, ${spec.kind}, ${spec.title.slice(0, 120)}, ${body},
-          ${JSON.stringify(schema)}, 'active', ${expiresAt}, ${createdAt}) RETURNING id`.execute(tx)
+          ${JSON.stringify(binding ? { ...schema, desktop_im_secret_scope: binding } : schema)},
+          'active', ${expiresAt}, ${createdAt}) RETURNING id`.execute(tx)
       for (const option of options) {
         const tokenHash = createHash('sha256').update(randomBytes(24).toString('base64url')).digest('hex')
         await sql`INSERT INTO interaction_actions (prompt_id, token_hash, action_type, option_id, context_json, status, expires_at, created_at)

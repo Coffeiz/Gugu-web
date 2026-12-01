@@ -29,10 +29,53 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
   dataDirectory?: string, model?: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModel'>) {
   return async (connection: ImConnectionIdentity, connectionId: string, event: ImReceivedMessage, replyContext?: string,
     media?: { files: DesktopImFile[]; sourceMessageId?: string; recordOnly?: boolean; ownerPlatformUserId?: string;
-      sourceAttentionKind?: string; authorize(): Promise<boolean>; onAccepted?(ids: readonly string[]): Promise<void> }): Promise<boolean> => {
+      sourceAttentionKind?: string; authorize(): Promise<boolean>; onAccepted?(ids: readonly string[]): Promise<void>
+      onCredentialStatus?(status: 'not_started' | 'awaiting' | 'saved' | 'cancelled' | 'unconfirmed'): Promise<void> }): Promise<boolean> => {
     const receipt = await receiveMessage(connection, event, {
       async recordInbound(event) {
         const eventKey = desktopImEventKey(event)
+        if (event.scope.chatType === 'c2c') {
+          const text = event.text.trim()
+          const start = text === '输入凭据'
+          const secret = await host.request<{ pending: boolean; awaiting?: number; replayed?: number; field?: string | null;
+            sessionId: number; runId: string; promptId: number }>('im.inbox.prompt', {
+            action: 'has-private-secret', platform: event.scope.platform, connectionId, eventKey,
+          })
+          if (secret?.pending) {
+            if (secret.replayed) return { status: 'duplicate' }
+            if (!model || !secret.field || !text || text.length > 4096 || media?.files.length ||
+                media?.recordOnly || media && !await media.authorize()) return { status: 'ignored' }
+            if (!secret.awaiting) {
+              if (!start) {
+                await media?.onCredentialStatus?.('not_started')
+                return { status: 'ignored' }
+              }
+              const armed = await host.request<boolean>('im.inbox.prompt', {
+                action: 'start-private-secret', platform: event.scope.platform, connectionId, eventKey,
+              })
+              if (armed) await media?.onCredentialStatus?.('awaiting')
+              return { status: armed ? 'recorded' : 'ignored' }
+            }
+            if (start) return { status: 'ignored' }
+            const cancel = text === '取消' || text.toLowerCase() === 'cancel'
+            const { sessionId: id, runId, promptId } = secret
+            try {
+              const modelId = await host.request<string | null>('agent.sessions.runModel', { id, runId })
+              const config = await model.resolveRunModel(modelId ?? undefined)
+              if (media && !await media.authorize()) return { status: 'ignored' }
+              await host.request('agent.sessions.respond', {
+                id, runId, promptId, eventId: `im-secret:${eventKey.slice(0, 54)}`,
+                secrets: cancel ? null : { [secret.field]: text }, model: config,
+              })
+            } catch {
+              await media?.onCredentialStatus?.('unconfirmed')
+              return { status: 'ignored' }
+            }
+            await media?.onCredentialStatus?.(cancel ? 'cancelled' : 'saved')
+            return { status: 'recorded' }
+          }
+          if (start) return { status: 'ignored' }
+        }
         if (model && event.scope.chatType === 'c2c' && !media?.recordOnly && !media?.files.length && event.text.trim() && !parseImControlCommand(event.text.trim())) {
           if (media && !await media.authorize()) return { status: 'ignored' }
           const answer = await consumeDesktopImText(host, model, event, connectionId, eventKey, media?.authorize ?? (async () => true))

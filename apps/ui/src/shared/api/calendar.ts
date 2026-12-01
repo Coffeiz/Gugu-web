@@ -13,6 +13,15 @@ export interface ExternalCalendarEvent {
   end: EventTime
 }
 
+export interface CalendarImportRequest { source: string; timeZone: string; preview: boolean }
+export interface CalendarImportResult {
+  count: number
+  from: string | null
+  to: string | null
+  imported: number
+  skipped: number
+}
+
 const syncBase = '/calendar/sync'
 const connection = (id: string) => `${syncBase}/connections/${encodeURIComponent(id)}`
 export const calendarSyncApi = {
@@ -34,6 +43,7 @@ export const calendarSyncApi = {
 }
 
 export const eventsApi = {
+  importIcs: (input: CalendarImportRequest) => post<CalendarImportResult>('/events/import-ics', input),
   list: (year: number, month: number) => get<Schemas['EventResponse'][]>(`/events?year=${year}&month=${month}`),
   get: (id: number) => get<Schemas['EventResponse']>(`/events/${id}`),
   create: (data: Schemas['EventCreate'], idempotencyKey?: string) =>

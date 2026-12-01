@@ -1,4 +1,5 @@
 export * from './application/event-create.js'
+export * from './application/ics-import.js'
 export * from './application/event-update.js'
 export * from './application/event-delete.js'
 export * from './application/event-read.js'

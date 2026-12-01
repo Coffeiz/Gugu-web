@@ -386,7 +386,19 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
               if (event.text.trim() || event.quotedText) await admit(connection, connectionId, event, undefined, { files: [], recordOnly, ownerPlatformUserId: current.userId, authorize })
             } else if (group) {
               await admit(connection, connectionId, event, undefined, { files: [], authorize })
-            } else await admit(connection, connectionId, event)
+            } else await admit(connection, connectionId, event, undefined, {
+              files: [], authorize,
+              async onCredentialStatus(status) {
+                const messages = {
+                  not_started: '凭据尚未提交。请点击「输入凭据」或发送「输入凭据」，再单独发送一条纯文本凭据。',
+                  awaiting: '请发送凭据值。发送「取消」可退出输入。',
+                  saved: '凭据已安全保存，任务继续。',
+                  cancelled: '已取消凭据输入。',
+                  unconfirmed: '凭据提交结果尚未确认，请打开桌面会话检查表单状态。',
+                }
+                await sender.text({ id: userId, chatType: 'c2c', messageFormat: 'compat' }, messages[status], signal, authorize)
+              },
+            })
             return
           }
           if (!mediaTransport) return

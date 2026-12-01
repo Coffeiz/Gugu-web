@@ -47,7 +47,7 @@ html[data-theme='dark'][data-family] .cal-toolbar .today-btn {
   background: var(--surface-soft);
   border-color: var(--input-border);
 }
-html[data-theme='dark'][data-family] .cal-toolbar .today-btn:hover {
+html[data-theme='dark'][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .calendar-entry):hover {
   background: var(--surface-soft-hover);
   border-color: var(--input-border-hover);
   color: var(--content-primary);

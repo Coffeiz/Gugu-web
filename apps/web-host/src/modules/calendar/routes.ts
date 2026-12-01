@@ -23,6 +23,9 @@ export function registerEventRoutes(
     return { google: Boolean(events.sync?.google), ics: Boolean(events.sync?.ics) }
   })
   if (events.sync) registerCalendarSyncRoutes(app, userFromRequest, events.sync)
+  const importIcs = events.importIcs
+  if (importIcs) app.post('/api/v1/events/import-ics', { bodyLimit: 256 * 1024 }, async request =>
+    importIcs(userFromRequest(request).requestContext, request.body))
   if (events.create) {
     app.post('/api/v1/events', async (request, reply) => {
       const user = userFromRequest(request)

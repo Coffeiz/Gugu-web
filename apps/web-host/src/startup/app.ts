@@ -282,7 +282,7 @@ import { createCalendarEventPostCommitPublisher, createCalendarMutationPostCommi
 import { createWebGoogleCalendarOAuth } from '../modules/calendar/sync/google-oauth.js'
 import { createWebCalendarFeeds } from '../modules/calendar/sync/ics.js'
 import { createCalendarSyncCoordinator, createCalendarSyncStore, createGoogleCalendarConnection, startCalendarSyncScheduler } from '@gugu/core/calendar'
-import { createCalendarEventReader, createKyselyCalendarReadPort, createKyselyCalendarCreateStore, createKyselyCalendarMutationStores } from '@gugu/core/calendar'
+import { importCalendarFile, createCalendarEventReader, createKyselyCalendarReadPort, createKyselyCalendarCreateStore, createKyselyCalendarMutationStores } from '@gugu/core/calendar'
 import { deleteCalendarEvent } from '@gugu/core/calendar'
 import { updateCalendarEvent } from '@gugu/core/calendar'
 import {
@@ -1256,6 +1256,7 @@ export async function createWebUiApp(
     clients: createClientOperations(core),
     events: {
       sync: calendarSync,
+      importIcs: (context, input) => importCalendarFile(eventStore, context.data.ownerId, input),
       ...createCalendarEventReader(createKyselyCalendarReadPort(core.db, 'postgres')),
       create: async (context, input, metadata) => (await eventCreate(context, input, metadata)).event,
       delete: async (context, eventId, version, metadata) => deleteCalendarEvent(eventDeleteStore, {

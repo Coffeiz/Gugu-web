@@ -87,13 +87,14 @@ export function subscribeDesktopAgentRunChanges(listener: (sessionId?: number, i
           const { done, value } = await reader.read()
           if (done || connection.signal.aborted) break
           for (const raw of decoder.push(value)) {
-            const event = JSON.parse(raw) as { type?: string; session_id?: number }
+            const event = JSON.parse(raw) as { type?: string; session_id?: number; interaction_changed?: boolean }
             if (event.type === 'ready') {
               delay = 1000
               listener()
             }
             if (event.type === 'run_changed' && typeof event.session_id === 'number'
-              && Number.isSafeInteger(event.session_id) && event.session_id > 0) listener(event.session_id)
+              && Number.isSafeInteger(event.session_id) && event.session_id > 0)
+              listener(event.session_id, event.interaction_changed === true ? true : undefined)
           }
         }
       } finally {

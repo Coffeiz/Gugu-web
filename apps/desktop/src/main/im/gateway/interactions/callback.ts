@@ -16,11 +16,15 @@ export function createDesktopImCallback(host: IpcHost, model: Pick<ReturnType<ty
       ...(groupId ? { initiator: action.operator } : {}),
     })
     if (!target) return { accepted: false }
+    const eventId = createHash('sha256').update(JSON.stringify([connectionId, action.eventId])).digest('hex')
+    if (!groupId && await host.request<boolean>('im.inbox.prompt', {
+      action: 'start-private-secret', platform: connection.platform, connectionId,
+      promptId: action.promptId, token: action.token, eventKey: eventId,
+    })) return { accepted: true, awaitingText: true }
     const { sessionId: id, runId } = target
     const modelId = await host.request<string | null>('agent.sessions.runModel', { id, runId })
     const config = await model.resolveRunModel(modelId ?? undefined)
     if (!await authorize()) return { accepted: false }
-    const eventId = createHash('sha256').update(JSON.stringify([connectionId, action.eventId])).digest('hex')
     const result = await host.request<{ awaitingText: boolean }>('agent.sessions.respond', { id, runId, eventId, promptId: action.promptId, token: action.token, model: config })
     return { accepted: true, awaitingText: result?.awaitingText === true }
   }

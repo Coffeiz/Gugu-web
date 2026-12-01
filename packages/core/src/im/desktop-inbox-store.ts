@@ -20,7 +20,7 @@ export function createSqliteInboundStore(tx: Kysely<Database>) {
   }
 
   async function readHead({ ownerId: owner, platform, connectionId }: Connection, state: 'pending' | 'running') {
-    const entry = await tx.selectFrom('desktop_im_inbox').select(['event_key', 'sealed_event', 'run_id', 'session_id'])
+    const entry = await tx.selectFrom('desktop_im_inbox').select(['event_key', 'sealed_event', 'run_id', 'session_id', 'received_at'])
       .where('owner_id', '=', owner).where('platform', '=', platform)
       .where('connection_id', '=', connectionId).where('state', '=', state)
       .orderBy('received_at').orderBy(sql`rowid`).limit(1).executeTakeFirst()

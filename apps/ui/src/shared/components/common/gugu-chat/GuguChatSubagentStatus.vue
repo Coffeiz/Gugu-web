@@ -205,7 +205,7 @@ function onFocusOut(event: FocusEvent) {
         <div class="subagent-heading">{{ selected.name || t('chatUi.subagent') }} <code>{{ selected.id }}</code></div>
         <template v-if="selectedSnapshot?.task">
           <strong>{{ t('chatUi.subagentTask') }}</strong>
-          <p class="subagent-task">{{ selectedSnapshot.task }}</p>
+          <MarkdownView class="subagent-task" :text="selectedSnapshot.task" render-math />
         </template>
         <div v-if="displayedRound" class="subagent-round">
           <strong>{{ t('chatUi.subagentRound', { number: displayedRound.number }) }}</strong>
@@ -262,7 +262,7 @@ li { color: var(--theme-content-tertiary); }
 .subagent-preview {
   max-block-size: min(320px, 36dvh); overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: none;
 }
-.subagent-task { white-space: pre-wrap; overflow-wrap: anywhere; }
+.subagent-task { margin-block-start: var(--space-xs); }
 .subagent-round { margin-block: var(--space-sm); }
 .subagent-tools { padding-inline-start: 1.25em; margin-block: var(--space-xs); list-style: disc; }
 .subagent-preview > p { margin: 4px 0; }

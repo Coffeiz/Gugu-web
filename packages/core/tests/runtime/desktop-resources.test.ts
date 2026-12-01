@@ -39,6 +39,15 @@ it('桌面 MCP 写入本地数据库，配置密文和重放收据互不泄露',
       const { rows: receipts } = await sql`SELECT result_json FROM core_operation_receipts`.execute(runtime.db)
       expect(JSON.stringify(receipts)).not.toContain(config.credential_values.token)
       await expect(mcp.write(id, { transport: 'stdio' })).rejects.toMatchObject({ code: 'invalid_request' })
+      await mcp.write(id, { timeout_seconds: 42, enabled: false })
+      await mcp.write(id, { name: '更新名称' })
+      await expect(mcp.config(id)).resolves.toMatchObject({
+        endpoint: config.endpoint, credential_slots: config.credential_slots,
+        credential_values: config.credential_values, timeout_seconds: 42,
+      })
+      await expect(mcp.list()).resolves.toMatchObject({ items: [{ id, enabled: false, has_credentials: true }] })
+      await mcp.write(id, { credential_slots: [], credential_values: {} })
+      await expect(mcp.config(id)).resolves.toMatchObject({ credential_slots: [], credential_values: {} })
       await mcp.remove(id)
       await expect(mcp.config(id)).rejects.toMatchObject({ code: 'not_found' })
       for (let index = 0; index < 6; index++) {

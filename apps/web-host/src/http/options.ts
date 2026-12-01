@@ -189,6 +189,7 @@ export interface ClientOptions {
 }
 
 export interface EventOptions {
+  importIcs?: (context: RequestContext, input: unknown) => Promise<unknown>
   sync?: import('../modules/calendar/sync/routes.js').WebCalendarSync
   list: (ownerId: string, year?: number, month?: number) => Promise<unknown[]>
   get: (ownerId: string, eventId: number) => Promise<unknown | null>

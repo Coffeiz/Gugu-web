@@ -16,6 +16,7 @@ export const desktopCalendarSyncAccess: CalendarSyncAccess = {
     const bridge = (window as Window & { guguDesktop?: { onCalendarSyncChanged?(callback: () => void): () => void } }).guguDesktop
     return bridge?.onCalendarSyncChanged?.(listener)
   },
+  importIcs: input => request({ domain: 'calendar-sync', action: 'import-ics', ...input }),
   authorizeEventKit: () => request({ domain: 'calendar-sync', action: 'authorize-eventkit' }),
   subscribeFeed: (label, url) => request({ domain: 'calendar-sync', action: 'subscribe', label, url }),
   refreshOnFocus: true,

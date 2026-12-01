@@ -52,10 +52,101 @@ it('微信回复凭据随事件加密，数据库索引只使用摘要', async (
   expect(request.mock.calls[0]?.[1]).not.toMatchObject({ eventKey: desktopImEventKey(otherSender) })
   expect(JSON.parse(encryptStringAsync.mock.calls[0]![0])).toEqual({ event, replyContext: 'synthetic-context' })
   await expect(admit({ ...event.scope, botId: 'other-bot' }, 'connection', event)).rejects.toThrow('连接范围不匹配')
-  expect(request).toHaveBeenCalledTimes(2)
+  expect(request.mock.calls.filter(([method]) => method === 'im.inbox.admit')).toHaveLength(2)
   expect(request).toHaveBeenCalledWith('im.inbox.admit', {
     platform: 'wechat', connectionId: 'connection', eventKey: expect.stringMatching(/^[a-f0-9]{64}$/), sealedEvent: 'AQ==',
   })
+})
+
+it('桌面 IM 等待 MCP 凭据时在普通收件入队前拦截私聊输入', async () => {
+  const { createDesktopImInbox } = await import('../src/main/im/gateway/inbound/inbox.js')
+  const request = vi.fn(async () => ({ pending: true }))
+  const encryptStringAsync = vi.fn()
+  const admit = createDesktopImInbox({ request: request as IpcHost['request'] }, {
+    encryptStringAsync, async isAsyncEncryptionAvailable() { return true },
+  })
+  const connection = { platform: 'telegram', botId: 'bot', ownerId: 'desktop' } as const
+  const event = { version: 1, kind: 'message.received', eventId: 'synthetic', text: '合成凭据测试值',
+    quotedText: null, botMentioned: false,
+    scope: { ...connection, chatType: 'c2c', chatId: null, platformUserId: 'user' } } as const
+  const connectionId = 'a'.repeat(64)
+  expect(await admit(connection, connectionId, event)).toBe(false)
+  expect(request).toHaveBeenCalledExactlyOnceWith('im.inbox.prompt', {
+    action: 'has-private-secret', platform: 'telegram', connectionId, eventKey: desktopImEventKey(event),
+  })
+  expect(encryptStringAsync).not.toHaveBeenCalled()
+})
+
+it.each([true, false])('单字段 MCP 凭据表单发卡，交互事件可见 %s', async projected => {
+  const controller = new AbortController()
+  const connection = { platform: 'telegram', botId: 'bot', ownerId: 'desktop' } as const
+  const event = { version: 1, kind: 'message.received', eventId: 'synthetic', platformMessageId: '42',
+    text: '测试', quotedText: null, botMentioned: false,
+    scope: { ...connection, chatType: 'c2c', chatId: null, platformUserId: 'user' } } as const
+  const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prepare') return { sessionId: 8, runId: 'run',
+      eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', clientId: 'client' }
+    if (method === 'agent.sessions.events') return { status: projected ? 'waiting' : 'running', cursor: 1, hasMore: false, events: projected ? [
+      { type: 'interaction_required', prompt_id: 7, secret_fields: [{ name: 'key' }], options: [] },
+    ] : [] }
+    if (method === 'im.inbox.prompt' && params?.action === 'has-private-secret')
+      return { pending: true, runId: 'run', promptId: 7, field: 'key' }
+    return true
+  })
+  const send = vi.fn(async () => {
+    controller.abort()
+    return 'accepted' as const
+  })
+  const sendPrompt = vi.fn(async () => {
+    controller.abort()
+    return 'platform-prompt'
+  })
+  const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
+    async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
+  }, { resolveRunModelSelection: vi.fn() })
+  await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
+    authorize: async () => true, send, sendPrompt })
+  expect(send).not.toHaveBeenCalled()
+  expect(sendPrompt).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    options: [expect.objectContaining({ label: '输入凭据', token: expect.stringMatching(/^[A-Za-z0-9_-]{32}$/u) })],
+  }), 'user')
+})
+
+it.each([
+  { text: '合成值', value: '合成值' },
+  { text: '合成服务凭据 example-value', value: '合成服务凭据 example-value' },
+])('私聊凭据只走敏感表单入口，重放时不再提交', async ({ text, value }) => {
+  const { createDesktopImInbox } = await import('../src/main/im/gateway/inbound/inbox.js')
+  let replayed = 0
+  const target = { pending: true, awaiting: 1, field: 'key', sessionId: 8, runId: 'run', promptId: 7 }
+  const request = vi.fn(async (method: string) => {
+    if (method === 'im.inbox.prompt') return { ...target, replayed }
+    if (method === 'agent.sessions.runModel') return 'model-id'
+    if (method === 'agent.sessions.respond') return { runId: 'run' }
+    throw new Error('不应进入普通收件入口')
+  })
+  const encryptStringAsync = vi.fn()
+  const model = { base_url: 'https://example.test', model: 'synthetic' }
+  const admit = createDesktopImInbox({ request: request as IpcHost['request'] }, {
+    encryptStringAsync, async isAsyncEncryptionAvailable() { return true },
+  }, undefined, { resolveRunModel: vi.fn().mockResolvedValue(model) })
+  const connection = { platform: 'qq', botId: 'bot', ownerId: 'desktop' } as const
+  const event = { version: 1, kind: 'message.received', eventId: 'synthetic', text,
+    quotedText: null, botMentioned: false,
+    scope: { ...connection, chatType: 'c2c', chatId: null, platformUserId: 'user' } } as const
+  const onCredentialStatus = vi.fn(async () => {})
+  const media = { files: [], authorize: async () => true, onCredentialStatus }
+  expect(await admit(connection, 'a'.repeat(64), event, undefined, media)).toBe(true)
+  expect(onCredentialStatus).toHaveBeenCalledExactlyOnceWith('saved')
+  expect(request).toHaveBeenCalledWith('agent.sessions.respond', {
+    id: 8, runId: 'run', promptId: 7, eventId: `im-secret:${desktopImEventKey(event).slice(0, 54)}`,
+    secrets: { key: value }, model,
+  })
+  replayed = 1
+  request.mockClear()
+  expect(await admit(connection, 'a'.repeat(64), event)).toBe(false)
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(encryptStringAsync).not.toHaveBeenCalled()
 })
 
 it('等待运行恢复时从上次游标续读并保留先前的回复正文', async () => {
@@ -328,6 +419,7 @@ it('桌面 QQ 运行通知立即唤醒当前投递，结束时解除订阅', asy
   let notify: ((sessionId: number, runId: string) => void) | undefined
   const request = (async (method: string, params?: Record<string, unknown>) => {
     if (method === 'im.inbox.prepare') return { sessionId: 1, runId: 'run', eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', clientId: 'client' }
+    if (method === 'im.inbox.prompt' && params?.action === 'has-private-secret') return { pending: false }
     if (method !== 'agent.sessions.events') throw new Error('请求无效')
     if (params?.after === 0) {
       // 模拟通知早于当前读取返回，游标仍只前进到已读事件。
@@ -365,6 +457,7 @@ it('桌面 QQ 重复附件收件只清理本次文件，并将原附件交给 Ag
     scope: { ...connection, chatType: 'c2c', chatId: null, platformUserId: 'user' } } as const
   let sealedEvent: string | undefined
   const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prompt') return { pending: false }
     if (method === 'im.inbox.admit') {
       if (sealedEvent) return false
       sealedEvent = params?.sealedEvent as string

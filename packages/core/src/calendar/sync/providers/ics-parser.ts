@@ -38,6 +38,15 @@ export function parseCalendarFeed(source: string, options: {
   const from = options.from.getTime(), to = options.to.getTime()
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 400 * 86_400_000)
     throw new CoreError('invalid_request', '订阅日历读取范围无效')
+  return parseEvents(source, options, { from, to })
+}
+
+export function parseCalendarImport(source: string, timeZone: string): ExternalCalendarEvent[] {
+  return parseEvents(source, { timeZone })
+}
+
+function parseEvents(source: string, options: { timeZone: string; signal?: AbortSignal },
+  window?: { from: number; to: number }): ExternalCalendarEvent[] {
   const output = new Map<string, ExternalCalendarEvent>()
   const check = () => options.signal?.throwIfAborted()
   try {
@@ -55,11 +64,16 @@ export function parseCalendarFeed(source: string, options: {
       groups.set(uid, group)
     }
     const stamp = (time: ExternalEventTime) => Date.parse('date' in time ? time.date : time.dateTime)
-    function add(uid: string, item: IcalEvent, start: IcalTime, end: IcalTime, occurrence?: number) {
+    const occurrenceKey = (time: IcalTime, tzid?: string) =>
+      !window && time.zone.tzid === 'floating' && !tzid
+        ? time.toString()
+        : stamp(eventTime(time, options.timeZone, tzid))
+    function add(uid: string, item: IcalEvent, start: IcalTime, end: IcalTime, occurrence?: number | string) {
       if (item.component.getFirstPropertyValue('status') === 'CANCELLED') return
       const startTime = eventTime(start, options.timeZone, zone(item.component, 'dtstart'))
       const endTime = eventTime(end, options.timeZone, zone(item.component, 'dtend') ?? zone(item.component, 'dtstart'))
-      if (stamp(startTime) >= to || (stamp(endTime) <= from && stamp(startTime) < from)) return
+      if (window && (stamp(startTime) >= window.to ||
+        (stamp(endTime) <= window.from && stamp(startTime) < window.from))) return
       const id = JSON.stringify([uid, occurrence ?? null])
       output.set(id, {
         id, start: startTime, end: endTime,
@@ -77,7 +91,7 @@ export function parseCalendarFeed(source: string, options: {
           if (component.getFirstPropertyValue('status') === 'CANCELLED') continue
           const item = new ICAL.Event(component)
           add(uid, item, item.startDate, item.endDate,
-            stamp(eventTime(item.recurrenceId, options.timeZone, zone(component, 'recurrence-id'))))
+            occurrenceKey(item.recurrenceId, zone(component, 'recurrence-id')))
         }
         continue
       }
@@ -95,19 +109,23 @@ export function parseCalendarFeed(source: string, options: {
         continue
       }
       const iterator = item.iterator()
+      // 导入时以系列开始时间为基准，保证同一文件的预览及重试范围稳定。
+      const recurrenceEnd = window?.to ?? stamp(eventTime(item.startDate, options.timeZone, zone(master, 'dtstart'))) + 366 * 86_400_000
       for (let occurrence = iterator.next(); occurrence; occurrence = iterator.next()) {
         check()
         if (++iterations > 150_000) throw invalid()
         const occurrenceStamp = stamp(eventTime(occurrence, options.timeZone, zone(master, 'dtstart')))
-        if (occurrenceStamp >= to) break
+        if (occurrenceStamp >= recurrenceEnd) break
         if (cancelled.has(occurrenceStamp)) continue
         const detail = item.getOccurrenceDetails(occurrence)
-        add(uid, detail.item, detail.startDate, detail.endDate, occurrenceStamp)
+        add(uid, detail.item, detail.startDate, detail.endDate, occurrenceKey(occurrence, zone(master, 'dtstart')))
       }
       for (const component of liveExceptions) {
         const exception = new ICAL.Event(component)
-        add(uid, exception, exception.startDate, exception.endDate,
-          stamp(eventTime(exception.recurrenceId, options.timeZone, zone(component, 'recurrence-id') ?? zone(master, 'dtstart'))))
+        const tzid = zone(component, 'recurrence-id') ?? zone(master, 'dtstart')
+        const occurrence = stamp(eventTime(exception.recurrenceId, options.timeZone, tzid))
+        if (window || occurrence < recurrenceEnd)
+          add(uid, exception, exception.startDate, exception.endDate, occurrenceKey(exception.recurrenceId, tzid))
       }
     }
     return [...output.values()]

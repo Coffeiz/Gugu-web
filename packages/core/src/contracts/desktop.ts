@@ -173,6 +173,7 @@ export const DESKTOP_MUTATIONS: readonly string[] = [
   'clients.update',
   'clients.delete',
   'calendar.create',
+  'calendar.import-ics',
   'calendar.update',
   'calendar.delete',
   'preferences.desktop.update',
@@ -722,6 +723,7 @@ export interface DesktopOnboardingState {
 export type DesktopResourceCommand =
   | { domain: 'citation'; action: 'site-name'; url: string }
   | { domain: 'calendar-sync'; action: 'status' | 'authorize' | 'connections' }
+  | { domain: 'calendar-sync'; action: 'import-ics'; source: string; timeZone: string; preview: boolean }
   | { domain: 'calendar-sync'; action: 'subscribe'; label: string; url: string }
   | { domain: 'calendar-sync'; action: 'authorize-eventkit' }
   | { domain: 'calendar-sync'; action: 'calendars' | 'select' | 'refresh' | 'events' | 'disconnect'; connectionId: string; calendarId?: string; after?: string; discover?: boolean }

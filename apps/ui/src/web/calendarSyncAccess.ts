@@ -1,7 +1,8 @@
-import { calendarSyncApi } from '@/api/calendar'
+import { calendarSyncApi, eventsApi } from '@/api/calendar'
 import type { CalendarSyncAccess } from '@/services/calendarSyncAccess'
 
 export const webCalendarSyncAccess: CalendarSyncAccess = {
+  importIcs: eventsApi.importIcs,
   subscribeFeed: calendarSyncApi.subscribeFeed,
   api: calendarSyncApi,
   openAuthorization(value) {

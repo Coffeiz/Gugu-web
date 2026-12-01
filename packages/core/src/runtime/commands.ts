@@ -57,7 +57,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.qq.sequence': ['botId', 'messageId', 'maxReplies'],
   'im.inbox.projection': ['platform', 'connectionId', 'eventKey', 'runId', 'action', 'key', 'fingerprint', 'version', 'state', 'outcome', 'uploadId', 'part', 'total', 'chunk'],
   'im.inbox.delivery': ['platform', 'connectionId', 'eventKey', 'runId', 'action', 'noticeKey', 'replyFact'],
-  'im.inbox.prompt': ['platform', 'connectionId', 'action', 'promptId', 'messageId', 'eventKey', 'runId', 'initiator'],
+  'im.inbox.prompt': ['platform', 'connectionId', 'action', 'promptId', 'messageId', 'eventKey', 'runId', 'initiator', 'token'],
   'im.inbox.reject': ['platform', 'connectionId', 'eventKey'],
   'im.inbox.recordGroup': ['platform', 'connectionId', 'eventKey', 'text', 'quotedText', 'attachments', 'platformUserId', 'platformUserName', 'ownerPlatformUserId', 'platformBotUserId', 'otherBotNames', 'platformSentMs', 'eventReceivedMs'],
   'im.inbox.groupAttentionHistory': ['platform', 'connectionId'],
@@ -146,6 +146,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'undo.apply': ['context_id', 'undo_id'],
   'undo.redo': ['context_id', 'undo_id'],
   'calendar.list': [],
+  'calendar.import-ics': ['source', 'timeZone', 'preview'],
   'calendar.sync': ['action', 'connectionId', 'calendarId', 'after', 'discover', 'accessToken', 'sealedGrant', 'url', 'label', 'events', 'revision'],
   'calendar.create': ['title', 'date', 'time', 'endTime', 'description'],
   'calendar.update': ['id', 'body'],
@@ -230,7 +231,7 @@ export async function desktopFrame(
       throw new CoreError('invalid_request', '协议版本不兼容')
     id = request.id
     if (
-      (!(DESKTOP_METHODS as readonly string[]).includes(request.method) && !(protocol === 2 && ['undo.preview', 'undo.apply', 'undo.redo', 'calendar.list', 'calendar.create', 'calendar.update', 'calendar.delete', 'mind.notes.list', 'mind.notes.create', 'mind.notes.update', 'mind.notes.delete', 'mind.canvases.list', 'mind.canvases.items.list', 'mind.canvases.relations.list', 'mind.canvases.items.add', 'mind.canvases.items.bring-to-front', 'mind.canvases.relations.create', 'mind.canvases.relations.delete', 'mind.ref.create', 'mind.canvas-note.location', 'mind.canvases.create', 'mind.canvases.update', 'mind.canvases.delete', 'mind.canvases.notes.create', 'mind.canvases.notes.update', 'mind.canvases.items.update', 'mind.canvases.items.delete'].includes(request.method))) ||
+      (!(DESKTOP_METHODS as readonly string[]).includes(request.method) && !(protocol === 2 && ['undo.preview', 'undo.apply', 'undo.redo', 'calendar.list', 'calendar.import-ics', 'calendar.create', 'calendar.update', 'calendar.delete', 'mind.notes.list', 'mind.notes.create', 'mind.notes.update', 'mind.notes.delete', 'mind.canvases.list', 'mind.canvases.items.list', 'mind.canvases.relations.list', 'mind.canvases.items.add', 'mind.canvases.items.bring-to-front', 'mind.canvases.relations.create', 'mind.canvases.relations.delete', 'mind.ref.create', 'mind.canvas-note.location', 'mind.canvases.create', 'mind.canvases.update', 'mind.canvases.delete', 'mind.canvases.notes.create', 'mind.canvases.notes.update', 'mind.canvases.items.update', 'mind.canvases.items.delete'].includes(request.method))) ||
       (protocol === 1 && request.method === 'operations.get')
     )
       throw new CoreError('invalid_request', '此能力不可用')

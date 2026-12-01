@@ -211,6 +211,7 @@ export function createDesktopSessionRuns(options: {
           running.set(sessionId, { runId, cancel: () => agent.service.cancel(ownerId, sessionId), done })
           runTasks.add(done)
           void done.finally(() => runTasks.delete(done)).catch(() => {})
+          notify(sessionId, runId, true)
           return { runId, awaitingText: false }
         } catch (error) {
           await agent.close()

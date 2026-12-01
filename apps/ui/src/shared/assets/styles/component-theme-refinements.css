@@ -152,7 +152,7 @@ html[data-theme][data-family] .cal-toolbar .today-btn {
   border-color: var(--input-border);
   box-shadow: none;
 }
-html[data-theme][data-family] .cal-toolbar .today-btn:hover {
+html[data-theme][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .calendar-entry):hover {
   color: var(--control-fg-strong);
   background: var(--control-bg-hover);
   border-color: var(--input-border-hover);
@@ -160,7 +160,7 @@ html[data-theme][data-family] .cal-toolbar .today-btn:hover {
 html[data-theme='light'][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .add-event-btn:not(.add-proj-btn)) {
   border-color: var(--action-secondary-border);
 }
-html[data-theme='light'][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .add-event-btn:not(.add-proj-btn)):hover {
+html[data-theme='light'][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .calendar-entry, .cal-sidebar .add-event-btn:not(.add-proj-btn)):hover {
   border-color: var(--action-secondary-border-hover);
 }
 html[data-theme][data-family] .cal-toolbar .view-toggle {

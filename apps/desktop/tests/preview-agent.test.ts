@@ -15,7 +15,7 @@ it('同一桌面宿主向受信预览返回模型和会话，拒绝未授权连�
   let server: ReturnType<typeof createServer> | undefined
   const secret = 'synthetic-preview-secret'
   let reloads = 0
-  let emitRunChange: ((sessionId: number) => void) | undefined
+  let emitRunChange: ((sessionId: number, interactionChanged?: true) => void) | undefined
   const stopRunChanges = vi.fn()
   const mail = vi.fn(async () => [{ email: 'synthetic@example.test' }])
   let useSystemProxy = false
@@ -136,9 +136,11 @@ it('同一桌面宿主向受信预览返回模型和会话，拒绝未授权连�
           received += chunk
           if (!announced && received.includes('"type":"ready"')) {
             announced = true
-            emitRunChange?.(42)
+            emitRunChange?.(42, true)
           }
           if (received.includes('"type":"run_changed","session_id":42')) {
+            expect(JSON.parse(received.split('\n').find(line => line.includes('"type":"run_changed"'))!.slice('data: '.length)))
+              .toEqual({ type: 'run_changed', session_id: 42, interaction_changed: true })
             res.destroy()
             resolve()
           }

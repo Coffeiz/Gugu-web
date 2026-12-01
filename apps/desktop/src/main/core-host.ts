@@ -401,7 +401,7 @@ export class CoreHost {
       return Promise.reject(new DesktopError('closed', 'Core 已停止，请重新启动应用'))
     const undoWrite = method === 'undo.apply' || method === 'undo.redo'
     const undoMethod = undoWrite || method === 'undo.preview'
-    const calendarMethod = method === 'calendar.list' || method === 'calendar.create' || method === 'calendar.update' || method === 'calendar.delete'
+    const calendarMethod = method === 'calendar.list' || method === 'calendar.import-ics' || method === 'calendar.create' || method === 'calendar.update' || method === 'calendar.delete'
     const notesMethod = method.startsWith('mind.notes.')
     const canvasesMethod = method.startsWith('mind.canvases.')
     if (calendarMethod && !this.calendarAvailable)

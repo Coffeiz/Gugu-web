@@ -1,12 +1,14 @@
 import type {FastifyInstance,FastifyRequest,preHandlerHookHandler} from 'fastify'
 import {CoreError} from '@gugu/core'
 import {z} from 'zod'
-import {normalizeMcpServerName,validateMcpCommon,validateMcpEndpoint,normalizeMcpSlots,validateMcpCredentialValues} from '@gugu/core/mcp/server-config'
+import {mcpServerCreateBody,mcpServerWriteBody,normalizeMcpServerName,validateMcpCommon,validateMcpEndpoint,normalizeMcpSlots,validateMcpCredentialValues} from '@gugu/core/mcp/server-config'
 import {isPublicAddress} from '@gugu/core/providers/node'
 import type {McpServerCreateInput} from '@gugu/core/mcp/server-create'
 
-const createBody=z.object({name:z.string().min(1).max(64),transport:z.enum(['http','stdio']).default('http'),endpoint:z.string().max(1000).default(''),command:z.string().max(1000).default(''),credential_slots:z.array(z.record(z.string(),z.unknown())).max(16).default([]),credential_values:z.record(z.string(),z.string()).default({}),enabled:z.boolean().default(true),confirm_mode:z.string().default('confirm_all'),timeout_seconds:z.number().int().default(30),tool_allowlist:z.array(z.string()).default([])})
-const patchBody=z.object({name:z.string().min(1).max(64).nullable().optional(),transport:z.enum(['http','stdio']).nullable().optional(),endpoint:z.string().max(1000).nullable().optional(),command:z.string().max(1000).nullable().optional(),credential_slots:z.array(z.record(z.string(),z.unknown())).max(16).nullable().optional(),credential_values:z.record(z.string(),z.string()).nullable().optional(),enabled:z.boolean().nullable().optional(),confirm_mode:z.string().nullable().optional(),timeout_seconds:z.number().int().nullable().optional(),tool_allowlist:z.array(z.string()).nullable().optional()})
+const createBody = mcpServerCreateBody
+const patchBody = z.object(Object.fromEntries(
+ Object.entries(mcpServerWriteBody.shape).map(([key, field]) => [key, field.nullable().optional()]),
+))
 export interface McpServerConfigOperations {
  list(owner:string):Promise<unknown>
  create(owner:string,input:Record<string,unknown>):Promise<unknown>

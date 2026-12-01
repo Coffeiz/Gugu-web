@@ -23,7 +23,7 @@
         </ProviderOption>
         <ProviderOption @choose="provider = 'ics'">
           <template #icon><Icon name="navigation.calendar-add" :size="18" /></template>
-          其他日历（ICS 订阅）
+          其他日历
         </ProviderOption>
         <ProviderOption v-if="eventKitEnabled" @choose="provider = 'eventkit'">
           <template #icon><Icon name="navigation.calendar" :size="18" /></template>
@@ -32,7 +32,7 @@
       </div>
       <div v-else class="calendar-selected-provider">
         <Icon :name="provider === 'google' ? 'navigation.calendar' : 'navigation.calendar-add'" :size="18" />
-        <strong>{{ provider === 'google' ? 'Google 日历' : provider === 'eventkit' ? 'Apple 系统日历' : '其他日历（ICS 订阅）' }}</strong>
+        <strong>{{ provider === 'google' ? 'Google 日历' : provider === 'eventkit' ? 'Apple 系统日历' : '其他日历' }}</strong>
         <ActionButton fit variant="secondary" type="button" :disabled="busy" @click="changeProvider">更换</ActionButton>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -53,6 +53,7 @@
         <input v-model="feedUrl" class="form-input" :aria-labelledby="feedUrlId" type="password" required maxlength="4096" autocomplete="off" :disabled="busy" />
         <button type="submit" class="calendar-primary" :disabled="busy">添加 ICS 订阅</button>
       </form>
+      <CalendarIcsImport v-if="show && provider === 'ics'" :import-ics="access.importIcs" />
       <section v-for="account in provider === null ? connections : []" :key="account.id" class="calendar-group">
         <h3>{{ account.label }}</h3>
         <div class="calendar-actions">
@@ -100,6 +101,8 @@ import ProviderOption from '@/components/common/controls/ProviderOption.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { externalEventRows } from '../domain/externalEvents'
 import type { CalendarRenderItem } from '../domain/calendarTypes'
+
+import CalendarIcsImport from './CalendarIcsImport.vue'
 
 const props = defineProps<{ date?: string | null }>()
 const access = inject(calendarSyncAccessKey)
@@ -354,7 +357,11 @@ watch(() => live.rev.calendar, onSyncChanged)
   padding: var(--space-sm) var(--space-md);
   margin-bottom: var(--space-md);
   background: var(--surface-card-solid);
-  transition: background-color .15s, border-color .15s, box-shadow .15s, transform .15s;
+  transition:
+    background-color var(--hover-motion-control),
+    border-color var(--hover-motion-control),
+    color var(--hover-motion-control),
+    transform var(--hover-motion-control);
 }
 .calendar-entry-text { flex: 1; min-width: 0; font-weight: 600; }
 .calendar-entry-arrow { color: var(--text-secondary); }
@@ -371,11 +378,6 @@ watch(() => live.rev.calendar, onSyncChanged)
   background: var(--surface-soft);
   color: var(--text-secondary);
   opacity: 1;
-}
-.calendar-entry:hover {
-  background: color-mix(in srgb, var(--action-soft), var(--surface-card-solid));
-  border-color: var(--action-primary);
-  box-shadow: var(--elevation-card);
 }
 .calendar-entry:active { transform: translateY(1px); }
 .calendar-entry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

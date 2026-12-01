@@ -5,10 +5,11 @@ import { IM_REFLECTION_IDLE_SECONDS, IM_REFLECTION_PASSIVE_THRESHOLD } from '../
 import { isAttentionSourceKind } from './attention/directive.js'
 import type { RunIdentity } from '../agent/models.js'
 import { createHash } from 'node:crypto'
+import { readDelegatedPromptBindings } from '../agent/sessions/interaction-history.js'
 import { createDesktopAgentSession } from '../agent/sessions/desktop.js'
 import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
-import { CoreError, type Fields } from '../contracts/index.js'
+import { CoreError, dataContext, type Fields } from '../contracts/index.js'
 import { databaseTime, nowUtc } from '../data/codec.js'
 import type { Database } from '../data/schema.js'
 
@@ -282,28 +283,41 @@ export function prepareDesktopImEvent(db: Kysely<Database>, ownerId: string, fie
   return db.transaction().execute(async tx => {
     const storage = createSqliteInboundStore(tx)
     const scope = { ownerId: owner, platform, connectionId }
-    // 每个连接先续接已有 Run，避免较新的收件抢占原回复。
-    const event = await storage.resumeDelivery(scope) ?? await storage.claimInbound(scope)
-    if (!event) return null
-    const sessionId = await ensureDesktopImSession(tx, ownerId, owner, platform, connectionId, chatType, fields.ownerPlatformUserId)
-    if (event.session_id !== null && event.session_id !== sessionId)
-      throw new CoreError('conflict', '本机 IM 收件与会话不匹配')
-    const clientId = imClientId(platform, connectionId, event.event_key)
-    // Agent 准入已提交但收件还未登记运行时，按同一客户端消息标识找回原 Run。
-    let runId = event.run_id
-    if (!runId) {
-      const admitted = (await sql<{ run_id: string }>`
-        SELECT a.run_id FROM agent_run_admissions a
-        JOIN conversation_messages m ON m.session_id=a.session_id AND m.id=a.user_message_id
-        WHERE a.user_id=${owner} AND a.session_id=${sessionId} AND m.client_message_id=${clientId}`.execute(tx)).rows[0]
-      if (admitted) {
-        runId = admitted.run_id
-        await storage.settleInbound({ ownerId: owner, platform, connectionId, eventKey: event.event_key, sessionId, runId })
+    for (;;) {
+      // 每个连接先续接已有 Run，避免较新的收件抢占原回复。
+      const event = await storage.resumeDelivery(scope) ?? await storage.claimInbound(scope)
+      if (!event) return null
+      const sessionId = await ensureDesktopImSession(tx, ownerId, owner, platform, connectionId, chatType, fields.ownerPlatformUserId)
+      if (event.session_id !== null && event.session_id !== sessionId)
+        throw new CoreError('conflict', '本机 IM 收件与会话不匹配')
+      const clientId = imClientId(platform, connectionId, event.event_key)
+      // Agent 准入已提交但收件还未登记运行时，按同一客户端消息标识找回原 Run。
+      let runId = event.run_id
+      if (!runId) {
+        const admitted = (await sql<{ run_id: string }>`
+          SELECT a.run_id FROM agent_run_admissions a
+          JOIN conversation_messages m ON m.session_id=a.session_id AND m.id=a.user_message_id
+          WHERE a.user_id=${owner} AND a.session_id=${sessionId} AND m.client_message_id=${clientId}`.execute(tx)).rows[0]
+        if (admitted) {
+          runId = admitted.run_id
+          await storage.settleInbound({ ownerId: owner, platform, connectionId, eventKey: event.event_key, sessionId, runId })
+        } else if (chatType === 'c2c') {
+          const prompt = await desktopImPrompt(tx, ownerId, {
+            platform, connectionId, action: 'has-private-secret', queuedAt: event.received_at,
+          }) as { pending: boolean }
+          if (prompt.pending) {
+            // 早先误排队的私聊内容可能是凭据。按表单时间窗口隔离，避免取消后把它交给模型。
+            await sql`UPDATE desktop_im_inbox SET state='rejected',sealed_event=X'00'
+              WHERE owner_id=${owner} AND platform=${platform} AND connection_id=${connectionId}
+                AND event_key=${event.event_key} AND state='pending' AND run_id IS NULL`.execute(tx)
+            continue
+          }
+        }
       }
+      const hasPending = chatType === 'group' && runId !== null && (await storage.claimInbound(scope)) !== null
+      return { sessionId, runId, eventKey: event.event_key, ...(hasPending ? { hasPending: true } : {}),
+        sealedEvent: event.sealed_event.toString('base64'), clientId }
     }
-    const hasPending = chatType === 'group' && runId !== null && (await storage.claimInbound(scope)) !== null
-    return { sessionId, runId, eventKey: event.event_key, ...(hasPending ? { hasPending: true } : {}),
-      sealedEvent: event.sealed_event.toString('base64'), clientId }
   })
 }
 
@@ -421,10 +435,32 @@ export function updateDesktopImDelivery(db: Kysely<Database>, ownerId: string, f
 }
 
 /** 确认提示独立于最终回复登记，绑定收件与同一 Run 的持久提示。 */
-export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fields: Fields) {
+export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fields: Fields): Promise<unknown> {
   const owner = ownerId.toLowerCase().replaceAll('-', '')
   const { platform, connectionId } = connectionScope(fields)
   const { action, promptId, messageId, eventKey, runId } = fields
+  if (action === 'begin' && fields.token !== undefined) {
+    const unavailable = new Error('凭据提示尚未就绪')
+    try {
+      return await db.transaction().execute(async tx => {
+        const existing = await sql`SELECT 1 FROM desktop_im_prompts WHERE owner_id=${owner}
+          AND platform=${platform} AND connection_id=${connectionId} AND prompt_id=${promptId}`.execute(tx)
+        if (existing.rows.length) return false
+        const issued = await desktopImPrompt(tx, ownerId, { ...fields, action: 'issue-private-secret' })
+        if (issued !== true) throw unavailable
+        const reserved = await sql`INSERT INTO desktop_im_prompts (owner_id,platform,connection_id,event_key,prompt_id,state)
+          SELECT owner_id,platform,connection_id,event_key,${promptId},'sending' FROM desktop_im_inbox
+          WHERE owner_id=${owner} AND platform=${platform} AND connection_id=${connectionId}
+            AND event_key=${eventKey} AND run_id=${runId} AND state='running'
+          ON CONFLICT(owner_id,platform,connection_id,prompt_id) DO NOTHING RETURNING prompt_id`.execute(tx)
+        if (!reserved.rows.length) throw unavailable
+        return true
+      })
+    } catch (error) {
+      if (error === unavailable) return false
+      throw error
+    }
+  }
   const initiator = fields.initiator
   if (initiator !== undefined && (typeof initiator !== 'string' || !initiator || initiator.length > 256)) return null
   const matchInitiator = initiator === undefined ? sql`` : sql`AND EXISTS (
@@ -432,6 +468,80 @@ export async function desktopImPrompt(db: Kysely<Database>, ownerId: string, fie
     JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
     WHERE a.user_id=i.owner_id AND a.session_id=i.session_id AND a.run_id=i.run_id AND m.platform_user_id=${initiator}
   )`
+  if (action === 'has-private-secret' || action === 'start-private-secret' || action === 'issue-private-secret') {
+    const { rows: [mapped] } = await sql<{ session_id: number; delivery_run_id: string | null }>`
+      SELECT i.session_id,(SELECT e.run_id FROM desktop_im_inbox e
+        WHERE e.owner_id=i.owner_id AND e.platform=i.platform AND e.connection_id=i.connection_id
+          AND e.session_id=i.session_id AND e.state='running'
+        ORDER BY e.received_at,e.rowid LIMIT 1) AS delivery_run_id
+      FROM desktop_im_sessions i JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
+      WHERE i.owner_id=${owner} AND i.platform=${platform} AND i.connection_id=${connectionId}
+        AND coalesce(s.chat_type,'c2c')='c2c'`.execute(db)
+    if (!mapped) return action === 'has-private-secret' ? { pending: false } : false
+    const delegated = await readDelegatedPromptBindings(db, 'sqlite', dataContext(ownerId).ownerId, mapped.session_id)
+    const authorized = delegated.filter(binding => binding.authorized && binding.run_id === mapped.delivery_run_id)
+      .map(binding => binding.prompt_id)
+    const delegatedIds = delegated.map(binding => binding.prompt_id)
+    const queuedAt = typeof fields.queuedAt === 'string' ? fields.queuedAt : null
+    const secretEvent = typeof eventKey === 'string' && /^[a-f0-9]{64}$/u.test(eventKey) ? `im-secret:${eventKey.slice(0, 54)}` : null
+    const { rows: [target] } = await sql<{ sessionId: number; runId: string; promptId: number; field: string | null; replayed: number; awaiting: number }>`
+      SELECT i.session_id AS sessionId, COALESCE(json_extract(q.schema_json,'$.desktop_im_secret_scope.run_id'),
+        CASE WHEN b.session_id=i.session_id THEN b.run_id ELSE ${mapped.delivery_run_id} END) AS runId, q.id AS promptId,
+        CASE WHEN json_array_length(q.schema_json,'$.secret_fields')=1
+          THEN json_extract(q.schema_json,'$.secret_fields[0].name') END AS field,
+        (json_type(q.schema_json,'$.desktop_secret_start_event') IS NOT NULL) AS awaiting,
+        CASE WHEN ${secretEvent} IN (json_extract(q.schema_json,'$.desktop_secret_event_id'), json_extract(q.schema_json,'$.desktop_secret_start_event')) THEN 1 ELSE 0 END AS replayed
+      FROM desktop_im_sessions i
+      JOIN conversation_sessions s ON s.id=i.session_id AND s.user_id=i.owner_id
+      JOIN agent_interaction_bindings b ON b.user_id=i.owner_id
+      JOIN interaction_prompts q ON q.id=b.prompt_id AND q.user_id=b.user_id AND q.session_id=b.session_id
+      LEFT JOIN agent_run_checkpoints r ON r.user_id=b.user_id AND r.session_id=b.session_id AND r.run_id=b.run_id
+      WHERE i.owner_id=${owner} AND i.platform=${platform} AND i.connection_id=${connectionId}
+        AND coalesce(s.chat_type,'c2c')='c2c' AND q.kind='form'
+        AND ((json_extract(q.schema_json,'$.desktop_im_secret_scope.platform')=i.platform
+          AND json_extract(q.schema_json,'$.desktop_im_secret_scope.connection_id')=i.connection_id
+          AND json_extract(q.schema_json,'$.desktop_im_secret_scope.session_id')=i.session_id)
+          OR (json_type(q.schema_json,'$.desktop_im_secret_scope') IS NULL AND (b.session_id=i.session_id
+            ${delegatedIds.length ? sql`OR b.prompt_id IN (${sql.join(delegatedIds)})` : sql``})))
+        AND json_extract(q.schema_json,'$.source')='agent'
+        AND json_extract(q.schema_json,'$.context.secret_target.kind')='mcp_credentials'
+        AND ${queuedAt ? sql`(julianday(q.created_at)<=julianday(${queuedAt})
+          AND julianday(${queuedAt})<=julianday(COALESCE(q.resolved_at,q.expires_at))
+          AND json_array_length(q.schema_json,'$.secret_fields')>0)` : sql`(${secretEvent} IN (json_extract(q.schema_json,'$.desktop_secret_event_id'), json_extract(q.schema_json,'$.desktop_secret_start_event'))
+          OR (((json_extract(q.schema_json,'$.desktop_im_secret_scope.run_id')=${mapped.delivery_run_id}
+                AND r.status IN ('running','waiting'))
+            OR ((${mapped.delivery_run_id}=b.run_id
+            ${authorized.length ? sql`OR b.prompt_id IN (${sql.join(authorized)})` : sql``})
+            AND r.status='waiting')) AND q.status='active'
+            AND julianday(q.expires_at)>julianday('now') AND json_array_length(q.schema_json,'$.secret_fields')>0))`}
+      ORDER BY replayed DESC, q.id DESC
+      LIMIT 1`.execute(db)
+    const token = fields.token
+    const tokenHash = typeof token === 'string' && /^[A-Za-z0-9_-]{32}$/u.test(token)
+      ? createHash('sha256').update(token).digest('hex') : null
+    if (action === 'issue-private-secret') {
+      if (!db.isTransaction || typeof runId !== 'string' || !target?.field ||
+          target.awaiting || target.promptId !== promptId || target.runId !== runId || !tokenHash) return false
+      const result = await sql`UPDATE interaction_prompts
+        SET schema_json=json_set(schema_json,'$.desktop_secret_button_hash',${tokenHash})
+        WHERE id=${target.promptId} AND user_id=${owner} AND status='active'
+          AND julianday(expires_at)>julianday('now') RETURNING id`.execute(db)
+      return result.rows.length === 1
+    }
+    if (action === 'start-private-secret') {
+      if (token !== undefined && (!tokenHash || target?.promptId !== promptId)) return false
+      if (!target?.field || target.replayed || target.awaiting || !secretEvent) return false
+      const result = await sql`UPDATE interaction_prompts
+        SET schema_json=json_set(schema_json,'$.desktop_secret_start_event',${secretEvent})
+        WHERE id=${target.promptId} AND user_id=${owner} AND status='active'
+          AND julianday(expires_at)>julianday('now')
+          AND json_type(schema_json,'$.desktop_secret_start_event') IS NULL
+          ${tokenHash ? sql`AND json_extract(schema_json,'$.desktop_secret_button_hash')=${tokenHash}` : sql``}
+        RETURNING id`.execute(db)
+      return result.rows.length === 1
+    }
+    return target ? { pending: true, ...target } : { pending: false }
+  }
   if (action === 'lookup-text') {
     if (typeof eventKey !== 'string' || !/^[a-f0-9]{64}$/u.test(eventKey)) return null
     const { rows } = await sql<{ sessionId: number; runId: string; promptId: number; replayed: number; schema_json: string }>`

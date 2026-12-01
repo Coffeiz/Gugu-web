@@ -7,10 +7,49 @@ import SQLite from 'better-sqlite3'
 import { Pool } from 'pg'
 import { describe, expect, it } from 'vitest'
 import { createCalendarEvent } from '../../src/calendar/application/event-create.js'
+import { importCalendarFile } from '../../src/calendar/application/ics-import.js'
 import { createBorrowedCalendarCreateStore, createKyselyCalendarCreateStore } from '../../src/calendar/create-store.js'
 import { tablesSql } from '../../src/data/schema.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { dataContext } from '../../src/contracts/index.js'
+
+it('ICS 预览不写入，确认后生成普通活动，重复导入按所有者去重', async () => {
+  const db = new Kysely({ dialect: new SqliteDialect({ database: new SQLite(':memory:') }) })
+  try {
+    const schema = tablesSql('sqlite')
+    for (const statement of [schema.projects, schema.calendarEvents, schema.ragJobs]) await sql.raw(statement).execute(db)
+    const owner = randomUUID(), other = randomUUID()
+    const store = createKyselyCalendarCreateStore(db, 'sqlite', async () => {})
+    const source = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT', 'UID:synthetic-timed',
+      'DTSTART:20261120T160000Z', 'DTEND:20261120T170000Z',
+      'RRULE:FREQ=DAILY;COUNT=2', 'SUMMARY:测试活动', 'LOCATION:测试地点', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:synthetic-all-day', 'DTSTART;VALUE=DATE:20261124',
+      'DTEND;VALUE=DATE:20261126', 'SUMMARY:测试全天活动', 'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n')
+    const input = { source, timeZone: 'Asia/Hong_Kong', preview: true }
+    const rows = () => sql`SELECT date,time,end_time,description FROM calendar_events ORDER BY date`.execute(db).then(result => result.rows)
+    expect(await importCalendarFile(store, owner, input)).toEqual({
+      count: 4, from: '2026-11-21', to: '2026-11-25', imported: 0, skipped: 0,
+    })
+    expect(await rows()).toEqual([])
+    const commit = { ...input, preview: false }
+    expect(await importCalendarFile(store, owner, commit)).toMatchObject({ imported: 4, skipped: 0 })
+    expect(await importCalendarFile(store, owner, commit)).toMatchObject({ imported: 0, skipped: 4 })
+    expect(await rows()).toEqual([
+      { date: '2026-11-21', time: '00:00', end_time: '01:00', description: '地点：测试地点' },
+      { date: '2026-11-22', time: '00:00', end_time: '01:00', description: '地点：测试地点' },
+      { date: '2026-11-24', time: null, end_time: null, description: null },
+      { date: '2026-11-25', time: null, end_time: null, description: null },
+    ])
+    expect(await importCalendarFile(store, other, commit)).toMatchObject({ imported: 4 })
+    expect(await rows()).toHaveLength(8)
+  } finally {
+    await db.destroy()
+  }
+})
 
 it('借用正式 SQLite 事务使活动、索引、撤销和操作收据原子提交', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'gugu-calendar-receipt-')), path = join(folder, 'core.db')

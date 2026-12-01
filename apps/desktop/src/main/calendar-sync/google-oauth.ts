@@ -132,6 +132,10 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
 
   async function executeCommand(command: Record<string, unknown>): Promise<unknown> {
     const { action, connectionId, calendarId, after, discover } = command
+    if (action === 'import-ics') {
+      const { source, timeZone, preview } = command
+      return host.request('calendar.import-ics', { source, timeZone, preview })
+    }
     if (action === 'status') return { google: enabled(), ics: secureStorage(), eventkit: process.platform === 'darwin' }
     if (action === 'authorize-eventkit') {
       if (!(await eventKit.authorize(AbortSignal.timeout(90_000))).authorized)
@@ -216,5 +220,5 @@ export function createDesktopCalendarSync(host: IpcHost, env = process.env, publ
     if (action === 'subscribe' || action === 'disconnect') publish()
     return result
   }
-  return command => dispatch(command)
+  return (command: Record<string, unknown>) => dispatch(command)
 }

@@ -5,8 +5,9 @@ import { createDesktopGroupContextSearch } from '../../src/im/desktop-group-cont
 import { createDesktopChatAttachmentStore } from '../../src/agent/attachments/desktop-store.js'
 import { createDesktopImProjectionTransfer } from '../../src/runtime/desktop-im-projection-transfer.js'
 import { createSqliteAgentAdmission } from '../../src/agent/run/sqlite-admission.js'
+import { createSqliteInteractionActivator } from '../../src/agent/interactions/sqlite-activate.js'
 import { resetAgentSessionContext } from '../../src/agent/sessions/delete-data.js'
-import { clearDesktopWorkspaceBindings, manageDesktopSessionGoal, readDesktopAgentHistoryPage } from '../../src/agent/sessions/desktop.js'
+import { clearDesktopWorkspaceBindings, createDesktopAgentSession, manageDesktopSessionGoal, readDesktopAgentHistoryPage } from '../../src/agent/sessions/desktop.js'
 import { createSqliteAgentSessionSource } from '../../src/agent/context/sqlite-source.js'
 import { selectSessionHistory } from '../../src/agent/context/history/ordering.js'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -98,9 +99,34 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
       VALUES (1,${owner},${first.sessionId},'form','','','{}','active','2027-01-01 00:00:00','2026-11-21 00:00:00')`.execute(db)
     await sql`INSERT INTO agent_interaction_bindings VALUES
       (${owner},${first.sessionId},${key.runId},'interaction','tool',1)`.execute(db)
+    // 等待交互期间会话指针可能清空，IM 收件仍持有对原运行的绑定。
+    await sql`UPDATE conversation_sessions SET active_run_id=NULL WHERE id=${first.sessionId}`.execute(db)
+    const secretLookup = { ...connection, action: 'has-private-secret' }
+    expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toEqual({ pending: false })
+    await sql`UPDATE interaction_prompts SET schema_json=${JSON.stringify({
+      source: 'agent', secret_fields: [{ name: 'key' }], context: { secret_target: { kind: 'mcp_credentials' } },
+    })}, expires_at=datetime('now','+1 hour') WHERE id=1`.execute(db)
+    expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toMatchObject({ pending: true, field: 'key', promptId: 1 })
+    const token = 'a'.repeat(32)
     const prompt = { ...key, promptId: 1 }
+    expect(await desktopImPrompt(db, opened.ownerId, { ...prompt, action: 'begin', token: '无效令牌' })).toBe(false)
+    expect(await desktopImPrompt(db, opened.ownerId, { ...prompt, action: 'begin', token })).toBe(true)
+    const start = { ...secretLookup, action: 'start-private-secret', eventKey: '3'.repeat(64), promptId: 1, token }
+    expect(await desktopImPrompt(db, opened.ownerId, { ...start, token: 'b'.repeat(32) })).toBe(false)
+    expect(await desktopImPrompt(db, opened.ownerId, start)).toBe(true)
+    expect(await desktopImPrompt(db, opened.ownerId, start)).toBe(false)
+    expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toMatchObject({ awaiting: 1 })
+    expect(await desktopImPrompt(db, opened.ownerId, { ...secretLookup, connectionId: 'c'.repeat(64) })).toEqual({ pending: false })
+    const secretEventKey = '1'.repeat(64)
+    await sql`UPDATE interaction_prompts SET status='resolved',schema_json=${JSON.stringify({
+      source: 'agent', context: { secret_target: { kind: 'mcp_credentials' } },
+      desktop_secret_event_id: `im-secret:${secretEventKey.slice(0, 54)}`,
+    })} WHERE id=1`.execute(db)
+    expect(await desktopImPrompt(db, opened.ownerId, { ...secretLookup, eventKey: secretEventKey }))
+      .toMatchObject({ pending: true, replayed: 1, promptId: 1 })
+    expect(await desktopImPrompt(db, opened.ownerId, { ...secretLookup, eventKey: '2'.repeat(64) })).toEqual({ pending: false })
+    await sql`UPDATE interaction_prompts SET status='active' WHERE id=1`.execute(db)
     expect(await desktopImPrompt(db, opened.ownerId, { ...prompt, runId: 'other', action: 'begin' })).toBe(false)
-    expect(await desktopImPrompt(db, opened.ownerId, { ...prompt, action: 'begin' })).toBe(true)
     expect(await desktopImPrompt(db, opened.ownerId, { ...prompt, action: 'begin' })).toBe(false)
     const lookup = { ...connection, action: 'lookup', promptId: 1, messageId: 'platform-message' }
     expect(await desktopImPrompt(db, opened.ownerId, lookup)).toBeNull()
@@ -123,6 +149,7 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     expect(await desktopImPrompt(db, opened.ownerId, { ...textLookup, connectionId: 'c'.repeat(64) })).toBeNull()
     await sql`UPDATE interaction_prompts SET status='resolved',
       schema_json=${JSON.stringify({ ...choiceSchema, desktop_text_event_id: textKey })} WHERE id=1`.execute(db)
+    expect(await desktopImPrompt(db, opened.ownerId, secretLookup)).toEqual({ pending: false })
     expect(await desktopImPrompt(db, opened.ownerId, textLookup)).toMatchObject({ replayed: 1 })
     expect(await desktopImPrompt(db, opened.ownerId, { ...textLookup, eventKey: 'e'.repeat(64) })).toBeNull()
     const projection = { ...key, key: 'qq:0:1:1:frame', fingerprint: 'a'.repeat(64) }
@@ -178,6 +205,32 @@ it('重启后为同一收件恢复原会话和消息标识，隔离其他连接'
     await admitDesktopImEvent(opened.runtime.db, opened.ownerId, { ...event, eventKey: 'next' })
     expect(await rejectDesktopImEvent(opened.runtime.db, opened.ownerId, { ...connection, eventKey: 'invalid' })).toBe(true)
     expect(await prepareDesktopImEvent(opened.runtime.db, opened.ownerId, connection)).toMatchObject({ eventKey: 'next' })
+    const activeDb = opened.runtime.db
+    const child = await activeDb.transaction().execute(tx => createDesktopAgentSession(tx, opened!.ownerId, '合成子任务'))
+    await sql`UPDATE agent_run_checkpoints SET status='running' WHERE user_id=${owner} AND run_id=${key.runId}`.execute(activeDb)
+    await sql`INSERT INTO agent_run_checkpoints (user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+      VALUES (${owner},${child.id},'child-run',1,0,'running','interaction',X'00',X'00')`.execute(activeDb)
+    await sql`INSERT INTO agent_subagent_executions(child_run_id,child_session_id) VALUES ('child-run',${child.id})`.execute(activeDb)
+    await sql`INSERT INTO agent_subagent_deliveries(owner_id,parent_session_id,parent_run_id,call_id,child_id,child_run_id,request_digest,status,updated_at)
+      VALUES (${opened.ownerId},${String(first.sessionId)},${key.runId},'call','child','child-run','digest','running',CURRENT_TIMESTAMP)`.execute(activeDb)
+    const activator = createSqliteInteractionActivator(activeDb, { async describe() {
+      return { kind: 'form', title: '合成凭据', body: '', options: [],
+        secretFields: [{ name: 'key', label: '密钥', type: 'secret' }],
+        context: { secret_target: { kind: 'mcp_credentials', server_id: 'synthetic-server' } } }
+    } })
+    // 从正常激活入口创建表单，此时子任务尚未提交 waiting 检查点。
+    await sql`UPDATE desktop_im_inbox SET state='running' WHERE event_key=${key.eventKey}`.execute(activeDb)
+    await activator.activate({ ownerId: opened.ownerId, sessionId: String(child.id), runId: 'child-run' }, {
+      id: 'child-interaction', kind: 'credential', toolCall: { id: 'tool', name: 'manage_mcp_servers', input: {} },
+    }, new AbortController().signal)
+    expect(await desktopImPrompt(activeDb, opened.ownerId, secretLookup)).toMatchObject({
+      pending: true, sessionId: first.sessionId, runId: key.runId, promptId: 2, field: 'key',
+    })
+    await sql`UPDATE desktop_im_inbox SET state='completed' WHERE event_key=${key.eventKey}`.execute(activeDb)
+    await sql`UPDATE interaction_prompts SET status='resolved',created_at=datetime('now','-1 hour'),resolved_at=datetime('now','+1 second') WHERE id=2`.execute(activeDb)
+    expect(await prepareDesktopImEvent(activeDb, opened.ownerId, connection)).toBeNull()
+    const blocked = await sql`SELECT state,hex(sealed_event) AS payload FROM desktop_im_inbox WHERE event_key='next'`.execute(activeDb)
+    expect(blocked.rows).toEqual([{ state: 'rejected', payload: '00' }])
   } finally {
     await opened?.runtime.close()
     await rm(directory, { recursive: true, force: true })

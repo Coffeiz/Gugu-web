@@ -1,7 +1,8 @@
 import type { InjectionKey } from 'vue'
-import type { calendarSyncApi } from '@/api/calendar'
+import type { calendarSyncApi, eventsApi } from '@/api/calendar'
 
 export interface CalendarSyncAccess {
+  importIcs: typeof eventsApi.importIcs
   refreshOnFocus?: boolean
   onChanged?(listener: () => void): (() => void) | undefined
   subscribeFeed?(label: string, url: string): Promise<{ id: string }>

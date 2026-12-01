@@ -18,7 +18,12 @@ export function sqliteMcpCredentialVersion(row: McpStoredServer): string {
 
 async function consumeSecretInTransaction(tx: Transaction<Database>, prompt: InteractionPromptRecord,
   owner: string, runId: string, interactionId: string, values: Record<string, string> | null,
-  encrypt: McpEnvelopeCrypto['encrypt']) {
+  encrypt: McpEnvelopeCrypto['encrypt'], eventId: string) {
+  const imEvent = /^im-secret:[a-f0-9]{54}$/u.test(eventId) ? eventId : null
+  if (imEvent && prompt.status === 'resolved' && prompt.schema.desktop_secret_event_id === imEvent)
+    return { result: readSavedAnswer(prompt) }
+  if (imEvent && typeof prompt.schema.desktop_secret_start_event !== 'string')
+    throw new CoreError('conflict', '尚未开启 IM 凭据输入')
   const bound = sql`user_id=${owner} AND session_id=${prompt.sessionId}
     AND run_id=${runId} AND interaction_id=${interactionId}`
   const { rows: [intent] } = await sql<{ server_id: string; configuration_version: string }>`
@@ -48,10 +53,10 @@ async function consumeSecretInTransaction(tx: Transaction<Database>, prompt: Int
         await sql`DELETE FROM user_mcp_tool_schema_snapshots WHERE user_id=${owner}`.execute(tx)
       },
       async resolvePrompt(_prompt, schema, at) {
-        prompt.schema = schema
+        prompt.schema = imEvent ? { ...schema, desktop_secret_event_id: imEvent } : schema
         prompt.status = 'resolved'
         prompt.resolvedAt = at
-        await sql`UPDATE interaction_prompts SET status='resolved',schema_json=${JSON.stringify(schema)},
+        await sql`UPDATE interaction_prompts SET status='resolved',schema_json=${JSON.stringify(prompt.schema)},
           resolved_at=${at.toISOString()} WHERE id=${prompt.id} AND user_id=${owner}`.execute(tx)
       },
       async clearSecretStaging() {
@@ -122,7 +127,7 @@ export async function consumeSqliteInteraction(
       ? Promise.resolve({ result: readSavedAnswer(prompt) })
       : 'secrets' in reply
       ? encryptSecret
-        ? consumeSecretInTransaction(tx, prompt, owner, identity.runId, row.interaction_id, reply.secrets, encryptSecret)
+        ? consumeSecretInTransaction(tx, prompt, owner, identity.runId, row.interaction_id, reply.secrets, encryptSecret, eventId)
         : Promise.reject(new CoreError('conflict', '凭据提交不可用'))
       : 'text' in reply
       ? retry && retry.text === reply.text.trim()

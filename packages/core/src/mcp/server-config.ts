@@ -61,3 +61,30 @@ export function validateMcpCredentialValues(slots:readonly McpCredentialSlot[],v
  }
  return cleaned
 }
+import { z } from 'zod'
+
+// 更新必须保留字段是否出现的语义，默认值只应用于创建。
+export const mcpServerWriteBody = z.object({
+  name: z.string().min(1).max(64),
+  transport: z.enum(['http', 'stdio']),
+  endpoint: z.string().max(1000),
+  command: z.string().max(1000),
+  credential_slots: z.array(z.record(z.string(), z.unknown())).max(16),
+  credential_values: z.record(z.string(), z.string()),
+  enabled: z.boolean(),
+  confirm_mode: z.string(),
+  timeout_seconds: z.number().int(),
+  tool_allowlist: z.array(z.string()),
+})
+
+export const mcpServerCreateBody = mcpServerWriteBody.extend({
+  transport: mcpServerWriteBody.shape.transport.default('http'),
+  endpoint: mcpServerWriteBody.shape.endpoint.default(''),
+  command: mcpServerWriteBody.shape.command.default(''),
+  credential_slots: mcpServerWriteBody.shape.credential_slots.default([]),
+  credential_values: mcpServerWriteBody.shape.credential_values.default({}),
+  enabled: mcpServerWriteBody.shape.enabled.default(true),
+  confirm_mode: mcpServerWriteBody.shape.confirm_mode.default('confirm_all'),
+  timeout_seconds: mcpServerWriteBody.shape.timeout_seconds.default(30),
+  tool_allowlist: mcpServerWriteBody.shape.tool_allowlist.default([]),
+})
