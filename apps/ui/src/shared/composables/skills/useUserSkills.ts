@@ -25,6 +25,7 @@ export function useUserSkills() {
   const loading = ref(false)
   const saving = ref(false)
   const error = ref('')
+  let loadVersion = 0
 
   const onMcpChanged = () => {
     void load()
@@ -34,19 +35,21 @@ export function useUserSkills() {
   onBeforeUnmount(() => window.removeEventListener(RESOURCE_REFRESH_EVENTS.mcp, onMcpChanged))
 
   async function load() {
+    const version = ++loadVersion
     const owner = ownerKey()
+    const isCurrent = () => version === loadVersion && owner === ownerKey()
     loading.value = true
     error.value = ''
     try {
       const data = await api.list()
-      if (owner !== ownerKey()) return
+      if (!isCurrent()) return
       if (owner !== undefined) cache.set(owner, data.skills)
       skills.value = data.skills
       loaded.value = true
     } catch (err) {
-      error.value = err instanceof Error ? err.message : t('skills.loadFailed')
+      if (isCurrent()) error.value = err instanceof Error ? err.message : t('skills.loadFailed')
     } finally {
-      loading.value = false
+      if (version === loadVersion) loading.value = false
     }
   }
 

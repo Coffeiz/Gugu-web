@@ -10,7 +10,7 @@ import { showAppError } from '@/composables/core/useAppToast'
 import type { ChatMessage, ChatFile, ChatSession, ChatReference, QueuedMessagePayload } from '../chatTypes'
 import { renderMd } from '../markdown'
 import { chatHttpStream, type ChatHttpStreamAccess } from '../chatHttpStream'
-import { FILE_TOOLS, PROJECT_TOOLS, CALENDAR_TOOLS, MCP_TOOLS, MIND_WRITE_TOOLS } from './useChatActions'
+import { FILE_TOOLS, PROJECT_TOOLS, CALENDAR_TOOLS, MCP_TOOLS, MIND_WRITE_TOOLS, SKILL_TOOLS } from './useChatActions'
 import { notifyResourceChanged } from '@/services/resourceRefreshEvents'
 import type GuguChatComposer from '../GuguChatComposer.vue'
 import { createPendingQueueKey, getDraftPendingQueueId, getSessionPendingQueueId, setPendingQueueRecoveryNeeded } from './chatPendingQueueStorage'
@@ -718,6 +718,7 @@ export function useChatStream(options: {
             if (FILE_TOOLS.has(evt.name)) liveStore.bump('files')
             else if (PROJECT_TOOLS.has(evt.name)) liveStore.bump('projects')
             else if (CALENDAR_TOOLS.has(evt.name)) liveStore.bump('calendar')
+            else if (evt.status === 'success' && SKILL_TOOLS.has(evt.name)) notifyResourceChanged('skills')
             else if (MCP_TOOLS.has(evt.name)) notifyResourceChanged('mcp')
             else if (evt.status === 'success' && MIND_WRITE_TOOLS.has(evt.name)) liveStore.bump('mind')
           } else if (evt.type === 'interaction_required') {
