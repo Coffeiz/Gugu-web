@@ -41,6 +41,8 @@ nsis:
   allowElevation: true
   selectPerMachineByDefault: false
   allowToChangeInstallationDirectory: true
+dmg:
+  icon: assets/icon-dmg.icns
 mac:
   extraResources:
     - from: resources/core-sidecar

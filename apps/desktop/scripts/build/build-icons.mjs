@@ -10,6 +10,7 @@ const desktop = fileURLToPath(new URL('../../', import.meta.url))
 const master = join(desktop, 'assets/icon-macos.svg')
 const target = join(desktop, 'assets/icon.icns')
 const preview = join(desktop, 'assets/icon-macos.png')
+const volumeIcon = join(desktop, 'assets/icon-dmg.icns')
 
 // Apple 的 iconset 规格：@2x 表示两倍像素尺寸，iconutil 按这些文件名写入对应类型。
 const representations = [
@@ -42,7 +43,7 @@ export function buildDesktopIcons({ platform = process.platform } = {}) {
     for (const item of representations)
       execFileSync('sips', ['-z', String(item.size), String(item.size), png, '--out', join(iconset, item.file)], { stdio: 'ignore' })
     execFileSync('iconutil', ['-c', 'icns', iconset, '-o', target], { stdio: 'ignore' })
-    // 开发模式用 PNG 直接设置 Dock 图标，预先绘制带留白的圆角底板。
+    // Dock 预览和 Finder 挂载卷直接显示图稿，使用带透明留白的圆角底板。
     const dockSvg = join(staging, 'dock.svg')
     const artwork = readFileSync(master, 'utf8').replace(
       '<path fill="#ffffff" d="M0 0H168V168H0Z"/>',
@@ -50,6 +51,9 @@ export function buildDesktopIcons({ platform = process.platform } = {}) {
     )
     writeFileSync(dockSvg, artwork)
     execFileSync('sips', ['-s', 'format', 'png', '-z', '1024', '1024', dockSvg, '--out', preview], { stdio: 'ignore' })
+    for (const item of representations)
+      execFileSync('sips', ['-z', String(item.size), String(item.size), preview, '--out', join(iconset, item.file)], { stdio: 'ignore' })
+    execFileSync('iconutil', ['-c', 'icns', iconset, '-o', volumeIcon], { stdio: 'ignore' })
     return { generated: true, target, sizes: representations.map(item => item.size) }
   } finally {
     rmSync(staging, { recursive: true, force: true })

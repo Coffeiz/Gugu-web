@@ -166,7 +166,7 @@ if (fast) {
   ]
   const iconKey = fingerprintPaths(iconInputs, `${toolchain}:mac=${buildMacIcons}:win=${buildWindowsIcons}`)
   const iconOutputs = [
-    ...(buildMacIcons ? [join(desktop, 'assets/icon.icns')] : []),
+    ...(buildMacIcons ? [join(desktop, 'assets/icon.icns'), join(desktop, 'assets/icon-dmg.icns')] : []),
     ...(buildWindowsIcons ? [join(desktop, 'assets/icon-win-light.ico'), join(desktop, 'assets/icon-win-dark.ico')] : []),
   ]
   await runCachedStep('desktop-icons', iconKey, iconOutputs, () => {
