@@ -52,14 +52,18 @@ export async function configureWindowsInstaller(input: {
         electronVersion: JSON.parse(readFileSync(join(desktopRoot, 'package.json'), 'utf8')).devDependencies.electron,
         asarUnpack: seaConfig.asarUnpack,
         directories: seaConfig.directories,
-        win: windowsConfig,
+        // 资源列表由仓库配置加载，重复传入会并发复制到同一路径。
+        win: {
+          icon: windowsConfig.icon,
+          ...(feed ? { signExecutable: true, publisherName: windowsConfig.publisherName } : {}),
+        },
         nsis: { include },
-        ...(feed ? { publish: seaConfig.publish, forceCodeSigning: true, win: {
-          ...windowsConfig, signExecutable: true, publisherName: windowsConfig.publisherName,
-        } } : {}),
-        afterPack: ({ appOutDir }: { appOutDir: string }) => {
-          const appInfo = JSON.parse(readFileSync(join(desktopRoot, 'package.json'), 'utf8'))
-          const appExecutable = join(appOutDir, `${appInfo.productName}.exe`)
+        ...(feed ? { publish: seaConfig.publish, forceCodeSigning: true } : {}),
+        afterPack: ({ appOutDir, packager }: {
+          appOutDir: string
+          packager: { appInfo: { productFilename: string } }
+        }) => {
+          const appExecutable = join(appOutDir, `${packager.appInfo.productFilename}.exe`)
           const appBuilderRequire = createRequire(packageRequire.resolve('app-builder-lib'))
           const { Data, NtExecutable, NtExecutableResource, Resource } = appBuilderRequire('resedit')
           const executable = NtExecutable.from(readFileSync(appExecutable))
