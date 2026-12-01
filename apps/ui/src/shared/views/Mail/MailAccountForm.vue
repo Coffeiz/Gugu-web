@@ -5,6 +5,7 @@ import { mailPresets, type MailAccountSummary, type MailOAuthProvider } from '@g
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
+import ProviderOption from '@/components/common/controls/ProviderOption.vue'
 import MailProviderIcon from './MailProviderIcon.vue'
 import { mailProviderForAccount, mailProviders, type MailProvider } from './providers'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
@@ -113,11 +114,10 @@ async function save() {
     <h2>{{ $t('pageUi.addMailbox') }}</h2>
     <p class="mail-form-hint">{{ $t('pageUi.chooseProvider') }}</p>
     <div class="mail-provider-options">
-      <button v-for="option in mailProviders" :key="option.id" type="button" class="mail-provider-option" @click="chooseProvider(option.id)">
-        <MailProviderIcon :src="option.icon" />
-        <span>{{ option.label }}</span>
-        <FlipChevron aria-hidden="true" />
-      </button>
+      <ProviderOption v-for="option in mailProviders" :key="option.id" @choose="chooseProvider(option.id)">
+        <template #icon><MailProviderIcon :src="option.icon" /></template>
+        {{ option.label }}
+      </ProviderOption>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="mail-form-actions app-card-actions">
@@ -200,17 +200,16 @@ form.mail-account-form > span,
 }
 .mail-account-form [role="alert"] { margin: 0; color: var(--status-danger); }
 .mail-provider-options { display: grid; gap: var(--option-gap); }
-.mail-selected-provider, .mail-provider-option, .mail-disclosure {
+.mail-selected-provider, .mail-disclosure {
   display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm);
   border: 1px solid var(--border-hairline); border-radius: var(--radius-xs);
   background: var(--surface-soft); color: var(--content-primary); font: inherit; text-align: left;
 }
-.mail-provider-option { border-color: transparent; background: transparent; }
-.mail-provider-option, .mail-disclosure { cursor: pointer; }
-.mail-provider-option:hover, .mail-disclosure:hover { background: var(--option-bg-hover); }
-.mail-provider-option span, .mail-selected-provider strong { flex: 1; min-width: 0; }
+.mail-disclosure { cursor: pointer; }
+.mail-disclosure:hover { background: var(--option-bg-hover); }
+.mail-selected-provider strong { flex: 1; min-width: 0; }
 .mail-disclosure { width: 100%; color: var(--content-secondary); }
 .mail-server-settings { min-width: 0; }
-.mail-provider-option:focus-visible, .mail-disclosure:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.mail-disclosure:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .mail-form-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
 </style>

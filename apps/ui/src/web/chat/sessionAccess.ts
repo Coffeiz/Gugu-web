@@ -15,6 +15,7 @@ export const webChatSessionAccess: ChatConversationAccess = {
     replace: agentApi.updatePendingQueue,
     patch: agentApi.patchPendingQueue,
     claim: agentApi.claimPendingQueueItem,
+    steer: agentApi.steerPendingQueueItem,
     release: agentApi.releasePendingQueueItem,
   },
 }

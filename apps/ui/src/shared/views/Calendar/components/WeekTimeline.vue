@@ -32,7 +32,7 @@
                :data-calendar-edit-event="it.calendarType === 'event' ? it.id : undefined"
                :style="{ left: `calc(${ci / 7 * 100}% + 6px)`, right: `calc(${(6 - ci) / 7 * 100}% + 6px)`, top: ((wvShownRows + ii) * 20) + 'px', background: it.calendarType === 'project' ? capBg(it.accent, it.progress) : it.accent + '28', color: darkenHex(it.accent), borderColor: it.accent + '70' }"
                @click.stop="it.calendarType === 'project' ? emit('open-project', it) : emit('edit-event', it, $event)" :title="it.name">
-            <span class="chip-proj-tag" :class="{ 'chip-ev-tag': it.calendarType !== 'project' }">{{ it.calendarType === 'project' ? t('calendar.project') : t('calendar.event') }}</span>
+            <span class="chip-proj-tag" :class="{ 'chip-ev-tag': it.calendarType !== 'project' }">{{ it.external?.source ?? (it.calendarType === 'project' ? t('calendar.project') : t('calendar.event')) }}</span>
             <span v-if="it.calendarType === 'project'" class="bar-status-dot" :class="'bsd-' + it.status"></span>{{ it.name }}
           </div>
           <button v-if="weekMoreFor(ci).length" class="chip-more-btn cal-chip wv-more"
@@ -63,9 +63,12 @@
           <div v-for="b in timedLayoutFor(d.iso)" :key="b.ev._uid" class="wv-ev cal-chip"
                :data-calendar-edit-event="b.ev.id"
                :style="{ top: b.top + 'px', height: b.height + 'px', left: 'calc(' + b.leftPct + '% + 1px)', width: 'calc(' + b.widthPct + '% - 2px)', background: b.ev.accent + '2e', borderColor: b.ev.accent + '85', color: darkenHex(b.ev.accent) }"
-               @mousedown.stop="emit('event-down', b.ev, $event)" @mousemove="emit('event-hover', $event)" :title="b.ev.name">
+               @mousedown.stop="!b.ev.external && emit('event-down', b.ev, $event)"
+               @mousemove="!b.ev.external && emit('event-hover', $event)"
+               @click.stop="b.ev.external && emit('edit-event', b.ev, $event)"
+               :title="b.ev.external ? b.ev.name + ' · ' + b.ev.external.source : b.ev.name">
             <span class="wv-ev-t">{{ b.ev.time }}{{ b.ev.endTime ? '–' + b.ev.endTime : '' }}</span>
-            <span class="wv-ev-n"><span class="chip-proj-tag chip-ev-tag">{{ t('calendar.event') }}</span>{{ b.ev.name }}</span>
+            <span class="wv-ev-n"><span class="chip-proj-tag chip-ev-tag">{{ b.ev.external?.source ?? t('calendar.event') }}</span>{{ b.ev.name }}</span>
             <span v-if="b.ev.description" class="wv-ev-d">{{ b.ev.description }}</span>
           </div>
         </div>

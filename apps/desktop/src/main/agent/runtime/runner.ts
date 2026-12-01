@@ -1,7 +1,8 @@
 import { createUnpinMessageTool } from '#core-source/agent/tools/conversations/pins.js'
 import { createConversationPins } from '#core-source/agent/sessions/pins.js'
 import { imAskUserPolicy } from '#core-source/agent/interactions/prompt-description.js'
-import { createCurrentTurnImageReferences } from '#core-source/agent/attachments/current-turn.js'
+import { createCurrentTurnImageReferences, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, type CurrentTurnAttachment } from '#core-source/agent/attachments/current-turn.js'
+import { readDesktopChatAttachmentDrafts } from '#core-source/agent/attachments/desktop-store.js'
 import { createImImageProcessor, IM_IMAGE_MAX_INPUT_BYTES } from '@gugu/gateway/media/image'
 import { createDesktopFileTools } from './file-tools.js'
 import { createDesktopSessionRuns } from './session-runs.js'
@@ -52,7 +53,7 @@ import { createAgentCalendarReader } from '#core-source/calendar/application/eve
 import { createKyselyCalendarAgentReadPort, createKyselyCalendarReadPort } from '#core-source/calendar/read-store.js'
 import { createAgentPlaceableSearch, createSqlMindCanvasReader } from '#core-source/mind/canvas-read.js'
 import { createAgentWorkspaceQueries } from '#core-source/workspaces/workspace-list.js'
-import { createDesktopWorkspaceReadPort } from '../workspace-queries.js'
+import { createDesktopWorkspaceReadPort, desktopWorkspaceId } from '../workspace-queries.js'
 import { readAgentSessionContext } from '#core-source/agent/sessions/list.js'
 import { createAgentMindReader } from '#core-source/mind/note-read.js'
 import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '#core-source/tasks/task-list.js'
@@ -190,10 +191,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
       WHERE a.user_id=${owner} AND a.attach_id=${attachId} AND a.state='attached'
         ${scope === 'owner' ? sql`` : sql`AND s.id=${session}`}
-        ${scope !== 'turn' ? sql`` : sql`AND EXISTS (
+        ${scope !== 'turn' ? sql`` : sql`AND (m.run_id=${identity.runId} OR EXISTS (
           SELECT 1 FROM agent_run_admissions r WHERE r.user_id=a.user_id AND r.user_message_id=a.message_id
             AND r.session_id=s.id AND r.run_id=${identity.runId}
-        )`}
+        ))`}
       LIMIT 1`.execute(db)
     signal.throwIfAborted()
     const attachment = rows[0]
@@ -803,6 +804,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       workspaces: agentWorkspaces,
       ...(interactive ? { projectWorkspaceBinding: async (identity, input, signal) => {
         signal.throwIfAborted()
+        if (typeof input.workspace_id !== 'string' || !desktopWorkspaceId.test(input.workspace_id))
+          throw new CoreError('invalid_request', '请先用 list_workspaces 查询桌面工作区，并使用返回的 workspace_id')
         if (!await authorize(identity)) throw new CoreError('conflict', '工作区操作授权已失效')
         const result = await hostRequest('agent.files.projectWorkspaceBinding', {
           projectId: input.project_id, directoryId: input.workspace_id, bound: input.bound,
@@ -856,9 +859,17 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       : (imageOverride ?? (protocol !== 'ollama' && adapter.capabilities(config).image)) === true
     const imageLimits = adapter.mediaLimits(config)
     const fittedImages = new Map<string, { stamp: string; image: NonNullable<Awaited<ReturnType<typeof imageProcessor.fit>>> }>()
+    const steeredDrafts = new Map<string, number>()
     const imageReferences = createCurrentTurnImageReferences(async (identity, id, signal, expectedSize) => {
       if (!supportsImages) return null
-      const file = await resolveOwnedAttachment(identity, id, signal)
+      const draftSize = steeredDrafts.get(id)
+      let file = await resolveOwnedAttachment(identity, id, signal)
+      if (!file && draftSize !== undefined && await authorizeSearchRecovery(identity)) {
+        const [card] = await readDesktopChatAttachmentDrafts(db, identity.ownerId, [id])
+        if (card?.size_bytes === draftSize && card.kind === 'image')
+          file = { attach_id: id, name: card.name, kind: card.kind, extension: card.ext,
+            size_bytes: draftSize, root: join(dirname(databasePath), 'agent-attachments'), relativePath: id }
+      }
       if (!file || file.kind !== 'image' || file.size_bytes > IM_IMAGE_MAX_INPUT_BYTES
         || (expectedSize !== undefined && file.size_bytes !== expectedSize)) return null
       const handle = await openFile(join(file.root, file.relativePath), fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
@@ -1012,6 +1023,34 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         ...runContext,
         preparation: { buildRag },
         references: withViewImageReferences(imageReferences.codec),
+        resolveSteeredReferences: sessionSource.resolveSteeredReferences,
+        async resolveSteeredAttachments(identity, text, ids, signal) {
+          signal?.throwIfAborted()
+          if (!await authorizeSearchRecovery(identity)) throw new CoreError('not_found', '引导附件不可用')
+          const cards = await readDesktopChatAttachmentDrafts(db, identity.ownerId, ids)
+          const files: CurrentTurnAttachment[] = cards.map(card => ({ ...card, size: card.size_bytes }))
+          const prepared = await resolveCurrentTurnTextAttachments(text, files, async attachment => {
+            const handle = await openFile(join(dirname(databasePath), 'agent-attachments', attachment.attach_id),
+              fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
+            try {
+              const stat = await handle.stat()
+              if (!stat.isFile() || stat.size !== Number(attachment.size)) throw new CoreError('not_found', '引导附件不可用')
+              return await handle.readFile({ encoding: 'utf8', signal })
+            } finally { await handle.close() }
+          })
+          const images = await resolveCurrentTurnImages(files, supportsImages ? {
+            maxInputBytes: IM_IMAGE_MAX_INPUT_BYTES,
+            async readImage(attachment, signal) {
+              steeredDrafts.set(attachment.attach_id, Number(attachment.size))
+              try { return await imageReferences.readImage(identity, attachment.attach_id, signal, Number(attachment.size)) }
+              finally { steeredDrafts.delete(attachment.attach_id) }
+            },
+          } : undefined, signal)
+          const other = files.filter(file => file.kind !== 'text' && file.kind !== 'image'
+            && !(file.kind === 'voice' && file.transcript?.trim()))
+          return { text: [prepared.rawText, images.notice, ...other.map(file =>
+            `用户附上了文件（attach_id：${file.attach_id}）。`)].filter(Boolean).join('\n\n'), blocks: images.blocks }
+        },
         async writeSessionTitle(input, complete) {
           const owner = dataContext(input.identity.ownerId).ownerId.replaceAll('-', '')
           const { rows: [admission] } = await sql<{ user_message_id: number }>`

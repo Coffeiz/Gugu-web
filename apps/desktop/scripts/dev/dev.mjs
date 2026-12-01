@@ -48,10 +48,13 @@ async function findAvailablePort() {
       return candidate
     } catch (error) {
       if (server.listening) server.close()
-      if (error?.code !== 'EADDRINUSE') throw error
+      // Windows 上已绑定或保留的端口也可能返回 EACCES。
+      const unavailable = error?.code === 'EADDRINUSE' ||
+        (process.platform === 'win32' && error?.code === 'EACCES' && error.syscall === 'listen')
+      if (!unavailable) throw error
     }
   }
-  throw new Error(`桌面开发端口 ${preferredPort}-${lastPort} 均被占用，请关闭不需要的开发服务后重试`)
+  throw new Error(`桌面开发端口 ${preferredPort}-${lastPort} 均无法监听，请检查端口占用或系统保留范围`)
 }
 
 const port = await findAvailablePort()
@@ -79,16 +82,25 @@ let pending = 0
 const watchers = []
 
 async function waitForVite() {
-  const deadline = Date.now() + 20_000
-  while (Date.now() < deadline) {
-    if (vite.exitCode !== null) throw new Error('Vite 开发服务器提前退出')
+  const startupTimeoutMs = 60_000
+  const deadline = Date.now() + startupTimeoutMs
+  let lastStatus
+  while (!stopping && Date.now() < deadline) {
+    if (vite.exitCode !== null || vite.signalCode !== null) throw new Error('Vite 开发服务器提前退出')
     try {
-      const response = await fetch(devUrl)
+      const response = await fetch(devUrl, {
+        signal: AbortSignal.timeout(Math.max(1, Math.min(5_000, deadline - Date.now()))),
+      })
+      lastStatus = response.status
+      await response.body?.cancel()
       if (response.ok) return
     } catch { /* Vite 正在启动 */ }
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 200))
   }
-  throw new Error('等待 Vite 开发服务器超时')
+  if (!stopping) {
+    const status = lastStatus === undefined ? '' : `，最近一次响应为 HTTP ${lastStatus}`
+    throw new Error(`等待 Vite 开发服务器超时（${startupTimeoutMs / 1000} 秒，${devUrl}${status}）`)
+  }
 }
 
 async function waitForDesktopPreview() {

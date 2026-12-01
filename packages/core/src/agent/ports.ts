@@ -57,6 +57,8 @@ export interface PreparationPorts extends ContextServices {
 }
 
 export interface CanonicalContextPorts extends ContextServices {
+  resolveSteeredReferences?(identity: RunIdentity, text: string, references: readonly unknown[]): Promise<Json>
+  resolveSteeredAttachments?(identity: RunIdentity, text: string, ids: readonly string[], signal?: AbortSignal): Promise<{ text: string; blocks?: Block[] }>
   /** Optional LoopScope-only observations; never participates in context preparation or authorization. */
   readonly observation?: AgentObservationPort
   /** 独立子 Run 只保留最新压缩候选，旧版本消息由自身 checkpoint 替换。 */
@@ -267,6 +269,7 @@ export interface StreamSanitizer {
 export type SubagentFinal = { childId: string; deliveryRunId?: string } & import('./subagent/contracts.js').DelegatedAgentOutcome
 
 export interface RunStore<C> {
+  readSteeredInput?(identity: RunIdentity): Promise<readonly { key: number; text: string; attachments: readonly unknown[]; references: readonly unknown[] }[]>
   readAgentInbox?(identity: RunIdentity): Promise<readonly { id: string; message: string }[]>
   hasPendingSubagents?(identity: RunIdentity, excluded?: readonly string[]): Promise<boolean>
   isSubagentPending?(identity: RunIdentity, childId: string): Promise<boolean>
@@ -295,6 +298,7 @@ export interface RunStore<C> {
     /** 与父 checkpoint 同一事务消费的子 Run 交付。 */
     readonly subagentFinalIds?: readonly string[]
     readonly inboxMessageIds?: readonly string[]
+    readonly steeredInputKeys?: readonly number[]
     readonly agentInboxWaiting?: boolean
     readonly subagentTerminalDelivery?: { parent: RunIdentity; outcome: import('./subagent/contracts.js').DelegatedAgentOutcome }
     readonly subagentWaitChildId?: string | null
@@ -365,6 +369,7 @@ export interface ContextPort<C> {
     readonly reason?: 'below_threshold' | 'retry_deferred' | 'failed' | 'no_change' | 'applied' | 'not_applied'
   }>
   appendReminder?(context: C, prompt: string): Promise<C>
+  appendSteeredInput?(context: C, input: NonNullable<Awaited<ReturnType<NonNullable<RunStore<C>['readSteeredInput']>>>>, signal?: AbortSignal): Promise<C>
   release?(identity: RunIdentity): Promise<void>
   /**
    * 成功提交后捕获本进程主请求快照并安排标题/摘要/反思；不得重跑业务写入。
@@ -487,7 +492,7 @@ export interface RunCoordination<C> {
     readonly outcome: 'success' | 'interruption' | 'silent'
     readonly context: C
     readonly text: string
-  } | null, interactionReceipt?: string | null, subagentFinalIds?: readonly string[], inboxMessageIds?: readonly string[]): Promise<RunEvent | null>
+  } | null, interactionReceipt?: string | null, subagentFinalIds?: readonly string[], inboxMessageIds?: readonly string[], steeredInputKeys?: readonly number[]): Promise<RunEvent | null>
   checkCancellation(): Promise<void>
   finish(status: 'completed' | 'cancelled' | 'failed' | 'unknown', code: string | null, text: string, silent?: boolean): Promise<RunEvent>
   executeTool(call: ToolCall, resolving: InteractionResolution | null, signal?: AbortSignal, waitForCleanup?: boolean): Promise<ToolResult>

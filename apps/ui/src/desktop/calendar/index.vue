@@ -89,7 +89,9 @@ const { viewMode, periodLabel, prev, next, goToday, setView, pickerOpen, pickerY
 
 watch(todayIso, (_today, previous) => { if (selectedDate.value === previous) goToday() })
 const weekdays = computed(() => weekDays.value.map(day => day.cn))
-const renderEvents = computed<CalendarRenderItem[]>(() => props.events.map(event => ({
+const externalEvents = ref<CalendarRenderItem[]>([])
+const externalDetail = ref<CalendarRenderItem | null>(null)
+const renderEvents = computed<CalendarRenderItem[]>(() => [...props.events.map((event): CalendarRenderItem => ({
   id: event.id,
   _uid: `desktop-event-${event.id}`,
   calendarType: 'event',
@@ -100,7 +102,7 @@ const renderEvents = computed<CalendarRenderItem[]>(() => props.events.map(event
   description: event.description ?? undefined,
   accent: '#7b7fb2',
   version: event.version,
-})))
+})), ...externalEvents.value])
 const weekHeights = reactive<Record<number, number>>({})
 const { selectedNotes, loading: notesLoading, failed: notesFailed } = useCalendarNotes(selectedDate)
 const selectedDateLabel = computed(() => selectedDate.value
@@ -311,6 +313,10 @@ function openEditEvent(
   event?: MouseEvent,
   anchor = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null,
 ) {
+  if (item.external) {
+    externalDetail.value = item
+    return
+  }
   const row = eventFor(item)
   if (!row) return
   if (event && eventFormOpen.value && editingEvent.value?.id === row.id) {
@@ -639,6 +645,10 @@ onUnmounted(() => {
     </section>
     <aside ref="calendarSidebar" class="desktop-cal-info">
       <CalendarSidebar
+        :external-detail="externalDetail"
+        @external-events="externalEvents = $event"
+        @close-external-detail="externalDetail = null"
+        :selected-date="selectedDate"
         :selected-date-label="selectedDateLabel"
         :selected-events="selectedEvents"
         :selected-notes="selectedNotes"

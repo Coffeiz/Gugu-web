@@ -27,7 +27,8 @@ import '@arco-design/web-vue/dist/arco.css'
 import '@/assets/styles/global.css'
 import { projectWindowBridge, projectWindowResult } from './projects/projectWindowBridge'
 import { openPlatformPreview, previewWindowBridge } from './files/previewWindowBridge'
-import { desktopMcpApi, desktopSkillsApi, readDesktopCitationSite } from './resources/transport'
+import { desktopCalendarSyncAccess, desktopMcpApi, desktopSkillsApi, readDesktopCitationSite } from './resources/transport'
+import { calendarSyncAccessKey } from '@/services/calendarSyncAccess'
 import { mcpAccessKey, skillAccessKey } from '@/services/resourceAccess'
 import { canOpenDesktopFile, getDesktopFileOpenPreference, openDesktopFile } from './files/fileOpen'
 import { useProjectStore } from '@/stores/projects'
@@ -83,6 +84,7 @@ export async function mountDesktop() {
   app.provide(pathFileAccessKey, desktopPathFileAccess)
   app.provide(scheduleAccessKey, desktopScheduleAccess)
   app.provide(chatCalendarEventsKey, desktopData.calendar)
+  app.provide(calendarSyncAccessKey, desktopCalendarSyncAccess)
   app.provide(chatCitationSiteKey, readDesktopCitationSite)
   app.provide(projectAccessKey, desktopProjectAccess)
   app.provide(mindAccessKey, desktopMindAccess)

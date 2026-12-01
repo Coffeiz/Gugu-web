@@ -6,6 +6,27 @@ import { skillBundleDirectory } from './bundle.js'
 import { skillPackageDigest } from './package-digest.js'
 import type { SkillPackageUndoStorage } from './undo-adapter.js'
 
+/** 调用方须持有技能写入锁。Windows 不支持以目录替换已有的空目录。 */
+export async function moveSkillPackageToNewDirectory(source: string, target: string) {
+  if (process.platform === 'win32') {
+    try {
+      await lstat(target)
+      throw new CoreError('conflict', '目标技能目录已存在')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    await rename(source, target)
+    return
+  }
+  try { await mkdir(target, { mode: 0o700 }) }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new CoreError('conflict', '目标技能目录已存在')
+    throw error
+  }
+  try { await rename(source, target) }
+  catch (error) { await rmdir(target).catch(() => {}); throw error }
+}
+
 /** 技能包在所属用户的活动目录与操作专属撤销目录之间移动，并返回反向补偿。 */
 export function createLocalSkillPackageMover(dataRoot: string): Pick<SkillPackageUndoStorage, 'move'> {
   return {
@@ -27,13 +48,7 @@ export function createLocalSkillPackageMover(dataRoot: string): Pick<SkillPackag
         }
         if (!info.isDirectory() || info.isSymbolicLink() || await realpath(from) !== from
           || await skillPackageDigest(from) !== digest) throw new CoreError('conflict', '技能文件已变化，无法撤销或重做')
-        try { await mkdir(to, { mode: 0o700 }) }
-        catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new CoreError('conflict', '目标技能目录已存在')
-          throw error
-        }
-        try { await rename(from, to) }
-        catch (error) { await rmdir(to).catch(() => {}); throw error }
+        await moveSkillPackageToNewDirectory(from, to)
       }
       await transfer(source, target)
       return () => transfer(target, source)

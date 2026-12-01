@@ -580,7 +580,7 @@ export function useChatConversation(options: {
     onOpenItem: options.onOpenItem,
   })
   const {
-    streaming, abortCtrl, pendingQueue, removeQueued, resetSessionTurn, clearPendingQueue,
+    streaming, abortCtrl, pendingQueue, removeQueued, steerQueued, resetSessionTurn, clearPendingQueue,
     restorePendingQueueForSession, restorePendingQueueForDraft, drainPendingQueue,
     waitForPendingQueueWrites,
     send, stopStreaming, resumeStream,
@@ -827,7 +827,7 @@ export function useChatConversation(options: {
     stick,
     fetchSessions, loadSession, newSession, deleteSession, renameSession, resolveSpeaker,
     send, stopStreaming, resumeStream,
-    pendingQueue, removeQueued, restorePendingQueueForDraft,
+    pendingQueue, removeQueued, steerQueued, restorePendingQueueForDraft,
     restorePendingQueueForSession, drainPendingQueue,
     waitForPendingQueueWrites,
     waitForSessionSettlement: (id: number) => waitForSessionSettlement(sessionId, sessionSettling, id),

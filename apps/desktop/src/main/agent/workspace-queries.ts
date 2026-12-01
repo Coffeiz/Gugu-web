@@ -1,10 +1,11 @@
 import { CoreError } from '../../../../../packages/core/src/contracts/index.js'
 import type { WorkspaceAgentReadPort } from '../../../../../packages/core/src/workspaces/workspace-list.js'
+import { win32 } from 'node:path'
 
 type HostRequest = (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
 type WorkspaceDirectory = { id: string; name: string; available?: boolean; location?: { kind: 'host_absolute'; value: string } }
 
-const desktopWorkspaceId = /^desktop:[0-9a-f-]{36}$/u
+export const desktopWorkspaceId = /^desktop:[0-9a-f-]{36}$/u
 
 function directories(value: unknown): WorkspaceDirectory[] {
   if (!Array.isArray(value)) throw new CoreError('storage_error', '桌面工作区列表无效')
@@ -19,7 +20,8 @@ function directories(value: unknown): WorkspaceDirectory[] {
     const location = item.location
     const path = location && typeof location === 'object' && 'kind' in location
       && location.kind === 'host_absolute' && 'value' in location ? location.value : undefined
-    if (location !== undefined && (typeof path !== 'string' || !/^(?:\/|[a-z]:[\\/])/iu.test(path)
+    if (location !== undefined && (typeof path !== 'string' || !(path.startsWith('/') ||
+      (win32.isAbsolute(path) && (/^[a-z]:/iu.test(path) || /^\\\\[^\\]+\\[^\\]+/u.test(path))))
       || path.includes('\0') || path.split(/[\\/]/u).some(segment => segment === '.' || segment === '..')))
       throw new CoreError('storage_error', '桌面工作区路径无效')
     return [{ id: item.id, name: item.name,

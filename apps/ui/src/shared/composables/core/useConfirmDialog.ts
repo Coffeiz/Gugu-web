@@ -15,30 +15,30 @@ export interface ActiveConfirmDialog extends Required<ConfirmDialogOptions> {
   resolve: (value: boolean) => void
 }
 
-const active = shallowRef<ActiveConfirmDialog | null>(null)
-const queue: ActiveConfirmDialog[] = []
-let closing = false
+export function createConfirmDialogScope() {
+  const active = shallowRef<ActiveConfirmDialog | null>(null)
+  const queue: ActiveConfirmDialog[] = []
+  let closing = false
 
-function showNext() {
-  if (active.value || closing) return
-  active.value = queue.shift() ?? null
-}
+  function showNext() {
+    if (active.value || closing) return
+    active.value = queue.shift() ?? null
+  }
 
-export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
-  return new Promise(resolve => {
-    queue.push({
-      title: options.title,
-      message: options.message,
-      tone: options.tone ?? 'neutral',
-      confirmText: options.confirmText ?? i18n.global.t('common.actions.confirm'),
-      cancelText: options.cancelText ?? i18n.global.t('common.actions.cancel'),
-      resolve,
+  function confirm(options: ConfirmDialogOptions): Promise<boolean> {
+    return new Promise(resolve => {
+      queue.push({
+        title: options.title,
+        message: options.message,
+        tone: options.tone ?? 'neutral',
+        confirmText: options.confirmText ?? i18n.global.t('common.actions.confirm'),
+        cancelText: options.cancelText ?? i18n.global.t('common.actions.cancel'),
+        resolve,
+      })
+      showNext()
     })
-    showNext()
-  })
-}
+  }
 
-export function useConfirmDialog() {
   function settle(value: boolean) {
     const request = active.value
     if (!request) return
@@ -51,5 +51,14 @@ export function useConfirmDialog() {
     }, 240)
   }
 
-  return { active, settle }
+  function cancelAll() {
+    for (const request of queue.splice(0)) request.resolve(false)
+    settle(false)
+  }
+
+  return { active, settle, confirm, cancelAll }
 }
+
+const globalScope = createConfirmDialogScope()
+export const confirmDialog = globalScope.confirm
+export const useConfirmDialog = () => globalScope

@@ -25,6 +25,7 @@ export function useCalendarDrag({ drag, dragOverIso, isoFromPoint, daysBetween, 
   const cleanups = new Set<() => void>()
 
   function startDrag(type: CalendarDragType, item: CalendarRenderItem, e: MouseEvent, offsetDays = 0, onActivate: (() => void) | null = null) {
+    if (item.external) return
     const startX = e.clientX
     const startY = e.clientY
     let activated = false

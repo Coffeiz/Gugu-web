@@ -59,6 +59,7 @@ function attachPersistedIdentity(
 }
 
 export interface QueuedMessage extends QueuedMessagePayload {
+  steeringRunId?: string
   queueId: string
   sessionId: number | null
   viewGeneration: number
@@ -79,6 +80,7 @@ export interface QueuedMessage extends QueuedMessagePayload {
 type QueuePayload = Pick<QueuedMessagePayload, 'key' | 'text' | 'attachments' | 'references' | 'modelId'>
 
 export interface ChatQueueAccess {
+  steer?: (queueId: string, sessionId: number, key: number, runId: string) => Promise<{ accepted: boolean }>
   replace: (queueId: string, items: QueuePayload[]) => Promise<unknown>
   patch: (queueId: string, sessionId: number, items: QueuePayload[], removedKeys?: number[]) => Promise<unknown>
   claim: (queueId: string, sessionId: number, key: number) => Promise<{ claim_token: string | null; reason?: string }>
@@ -265,6 +267,7 @@ export function useChatStream(options: {
     replace: agentApi.updatePendingQueue,
     patch: agentApi.patchPendingQueue,
     claim: agentApi.claimPendingQueueItem,
+    steer: agentApi.steerPendingQueueItem,
     release: agentApi.releasePendingQueueItem,
   }
 
@@ -314,17 +317,19 @@ export function useChatStream(options: {
   }
 
   function restorePendingQueueForScope(targetSessionId: number | null, serverItems: QueuedMessagePayload[]) {
+    const previousItems = pendingQueue.value.filter(item => item.sessionId === targetSessionId)
+    const steeringRunIds = new Map(previousItems.map(item => [queueIdentity(item), item.steeringRunId]))
     const restored = (Array.isArray(serverItems) ? serverItems : [])
       .filter(item => targetSessionId == null ? item.session_id == null : item.session_id === targetSessionId)
       .map(item => ({
         ...item,
         queueId: item.queue_id,
         sessionId: targetSessionId,
+        steeringRunId: steeringRunIds.get(queueIdentity({ queueId: item.queue_id, key: item.key })),
         // 恢复后绑定当前会话视图；队列归属仍以 sessionId 为准。
         viewGeneration: options.getViewGeneration(),
       }))
     const restoredIdentities = new Set(restored.map(queueIdentity))
-    const previousItems = pendingQueue.value.filter(item => item.sessionId === targetSessionId)
     const unsavedLocalItems = previousItems.filter(item =>
       item.sessionId === targetSessionId
       && !persistedQueueItems.has(queueIdentity(item))
@@ -355,9 +360,30 @@ export function useChatStream(options: {
     restorePendingQueueForScope(null, items)
   }
 
+  async function steerQueued(queueId: string, key: number) {
+    const item = pendingQueue.value.find(value => value.queueId === queueId && value.key === key)
+    const controller = abortCtrl.value
+    const runId = controller && runIds.get(controller)
+    if (!queueAccess.steer || !item || item.sessionId == null || item.sessionId !== sessionId.value || !runId) return
+    if (item.steeringRunId) return
+    item.steeringRunId = runId
+    try {
+      await ensureQueueItemPersisted(item)
+      const result = await queueAccess.steer(queueId, item.sessionId, key, runId)
+      if (!result.accepted) throw new Error('引导未接收')
+      if (abortCtrl.value === controller)
+        options.setStatus({ kind: 'text', label: i18n.global.t('chatUi.steerAccepted') })
+    } catch {
+      if (item.steeringRunId === runId) delete item.steeringRunId
+      if (sessionId.value === item.sessionId)
+        options.setStatus({ kind: 'text', label: i18n.global.t('chatUi.pendingQueueDispatchConflict') })
+    }
+  }
+
   function removeQueued(queueId: string, key: number) {
     const index = pendingQueue.value.findIndex(item => item.queueId === queueId && item.key === key)
     if (index !== -1) {
+      if (pendingQueue.value[index]?.steeringRunId) return
       const [item] = pendingQueue.value.splice(index, 1)
       const identity = queueIdentity(item)
       persistedQueueItems.delete(identity)
@@ -666,6 +692,20 @@ export function useChatStream(options: {
           } else if (evt.type === 'round_start') {
             currentRunId = String(evt.core_run_id || evt.run_id || currentRunId)
             currentRoundId = String(evt.round_id || 'round')
+            if (live() && sid != null && Array.isArray(evt.steered)) {
+              for (const entry of evt.steered) {
+                if (!Number.isSafeInteger(entry?.key) || typeof entry?.text !== 'string') continue
+                const queueId = getSessionPendingQueueId(sid)
+                const queued = pendingQueue.value.find(item => item.queueId === queueId && item.key === entry.key)
+                pendingQueue.value = pendingQueue.value.filter(item => item.queueId !== queueId || item.key !== entry.key)
+                persistedQueueItems.delete(queueIdentity({ queueId, key: entry.key }))
+                const syncKey = `client:steer:${currentRunId}:${entry.key}`
+                if (!messages.value.some(message => message._syncKey === syncKey))
+                  messages.value.push({ id: mkid(), role: 'user', runId: currentRunId, text: entry.text, time: now(), _syncKey: syncKey,
+                    ...(queued?.attachments?.length ? { files: queued.attachments } : {}),
+                    ...(queued?.references?.length ? { references: queued.references } : {}) })
+              }
+            }
             if (options.runAccess && runController && sid != null && currentRunId)
               bindRunId(runController, sid, currentRunId)
             if (live() && sid != null) options.updateSidebarRun?.(sid, currentRunId, true)
@@ -783,6 +823,10 @@ export function useChatStream(options: {
               options.setStatus({ kind: 'text', label: evt.message })
             }
           } else if (evt.type === 'done') {
+            for (const item of pendingQueue.value) {
+              if (item.sessionId === sid && item.steeringRunId === String(evt.run_id || currentRunId))
+                delete item.steeringRunId
+            }
             if (evt.command_reply === true) receivedAssistantContent = true
             // 等待确认只结束本次观察；运行内的展示还未写入终态历史。
             if (evt.waiting_for_interaction === true) {
@@ -1323,7 +1367,7 @@ export function useChatStream(options: {
   }
 
   return {
-    streaming, abortCtrl, pendingQueue, removeQueued,
+    streaming, abortCtrl, pendingQueue, removeQueued, steerQueued,
     resetSessionTurn, clearPendingQueue, resolvePendingSession,
     restorePendingQueueForSession, restorePendingQueueForDraft, drainPendingQueue,
     waitForPendingQueueWrites: () => pendingQueueWrite.catch(() => {}),

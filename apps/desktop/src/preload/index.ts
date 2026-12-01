@@ -156,6 +156,7 @@ const bridge: DesktopBridge = Object.freeze({
   resources: (command: Parameters<DesktopBridge['resources']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.resources, command),
   scheduleTask: (command: Parameters<DesktopBridge['scheduleTask']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.scheduleTask, command),
   onScheduleChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.scheduleChanged, callback),
+  onCalendarSyncChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.calendarSyncChanged, callback),
   readLogs: (kind: Parameters<DesktopBridge['readLogs']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.readLogs, kind),
   applyBusinessArchive: (id: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.applyBusinessArchive, id),
   preflightBusinessArchive: () => ipcRenderer.invoke(DESKTOP_CHANNELS.preflightBusinessArchive),

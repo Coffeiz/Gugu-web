@@ -10,6 +10,7 @@ const levels = new Map(Object.entries({
   'host.core_worker_exit': 'error',
   'host.stop_failed': 'error', 'host.database_unavailable': 'warn', 'host.rag_unavailable': 'warn',
   'scheduled_tasks.check_failed': 'warn',
+  'calendar.sync_failed': 'warn',
   'web_push.failed': 'warn',
   'host.trash_purge_unavailable': 'warn', 'host.search_usage_unavailable': 'warn',
   'gateway.started': 'info', 'gateway.stopped': 'info', 'gateway.start_failed': 'error',

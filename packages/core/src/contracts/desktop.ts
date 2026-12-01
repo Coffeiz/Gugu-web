@@ -13,8 +13,9 @@ export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
 ]
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
-export const CHUNKED_AGENT_METHODS = ['mind.notes.list', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render'] as const
+export const CHUNKED_AGENT_METHODS = ['calendar.sync', 'mind.notes.list', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render'] as const
 export const DESKTOP_METHODS = [
+  'calendar.sync',
   'core.info',
   'im.inbox.admit',
   'im.inbox.status',
@@ -236,6 +237,7 @@ export const DESKTOP_CHANNELS = {
   wechatPairing: 'gugu:im:wechat:pairing',
   scheduleTask: 'gugu:schedules:request',
   scheduleChanged: 'gugu:schedules:changed',
+  calendarSyncChanged: 'gugu:calendar-sync:changed',
   appearance: 'gugu:preferences:appearance:get',
   readLogs: 'gugu:logs:read',
   updateAppearance: 'gugu:preferences:appearance:update',
@@ -465,6 +467,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'queue'; operationId: string; queueAction: 'patch'; queueId: string; sessionId: number; items: Record<string, unknown>[]; removedKeys: number[] }
   | { action: 'queue'; operationId?: string; queueAction: 'claim'; queueId: string; sessionId: number; key: number }
   | { action: 'queue'; operationId?: string; queueAction: 'release'; queueId: string; sessionId: number; key: number; claimToken: string }
+  | { action: 'queue'; operationId?: string; queueAction: 'steer'; queueId: string; sessionId: number; key: number; expectedRunId: string }
   | { action: 'send'; stream?: boolean; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
 
 export interface DesktopAgentModelOptions {
@@ -600,6 +603,7 @@ export interface DesktopBridge {
   resources(command: DesktopResourceCommand): Promise<DesktopReply<unknown>>
   scheduleTask(command: DesktopScheduleCommand): Promise<DesktopReply<DesktopScheduleResult>>
   onScheduleChanged(callback: () => void): () => void
+  onCalendarSyncChanged?(callback: () => void): () => void
   createDroppedFileReference?(file: File, allowFolder?: boolean): Promise<DesktopReply<{ type: 'file' | 'folder'; id: string; label: string }>>
   openDroppedFileReference?(id: string): Promise<DesktopReply<null>>
   agentUsage(): Promise<DesktopReply<DesktopAgentUsage>>
@@ -717,6 +721,10 @@ export interface DesktopOnboardingState {
 
 export type DesktopResourceCommand =
   | { domain: 'citation'; action: 'site-name'; url: string }
+  | { domain: 'calendar-sync'; action: 'status' | 'authorize' | 'connections' }
+  | { domain: 'calendar-sync'; action: 'subscribe'; label: string; url: string }
+  | { domain: 'calendar-sync'; action: 'authorize-eventkit' }
+  | { domain: 'calendar-sync'; action: 'calendars' | 'select' | 'refresh' | 'events' | 'disconnect'; connectionId: string; calendarId?: string; after?: string; discover?: boolean }
   | { domain: 'skills'; action: 'tools'; offset?: number }
   | { domain: 'skills'; action: 'clawhub-search'; query: string }
   | { domain: 'skills'; action: 'clawhub-trending' }

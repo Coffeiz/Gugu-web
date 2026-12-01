@@ -9,7 +9,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { agentDownloadsLimit } from '@gugu/core/tools'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
-import { createLocalSkillPackageMover, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
+import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
 import { scanFilesystem } from '@gugu/search'
 import { DesktopError } from '../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
@@ -1708,9 +1708,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         if (!categoryInfo.isDirectory() || categoryInfo.isSymbolicLink() || await realpath(categoryRoot) !== categoryRoot)
           throw new DesktopError('forbidden', '技能来源目录无效')
         const target = join(categoryRoot, slug)
-        await mkdir(target, { mode: 0o700 })
-        try { await rename(stagedDirectory, target) }
-        catch (error) { await rmdir(target).catch(() => {}); throw error }
+        await moveSkillPackageToNewDirectory(stagedDirectory, target)
         const files = await scope('skill-packages')
         await recordHistory('skill-packages', { ...await describeHistoryPath(files!, `${storageSource}/${slug}`), created: true, packageDigest })
         return { path: target }

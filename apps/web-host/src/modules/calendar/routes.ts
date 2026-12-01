@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { RequestContext } from '@gugu/core'
 import type { EventOptions, UserFromRequest, WriteRequestMetadata } from '../../app.js'
 import { parsePythonInteger, writeRequestMetadata } from '../../http/request.js'
+import { registerCalendarSyncRoutes } from './sync/routes.js'
 
 export interface EventUpdateRouteOptions {
   update?: (
@@ -17,6 +18,11 @@ export function registerEventRoutes(
   userFromRequest: UserFromRequest,
   events: EventOptions & EventUpdateRouteOptions,
 ): void {
+  app.get('/api/v1/calendar/sync/status', async request => {
+    userFromRequest(request)
+    return { google: Boolean(events.sync?.google), ics: Boolean(events.sync?.ics) }
+  })
+  if (events.sync) registerCalendarSyncRoutes(app, userFromRequest, events.sync)
   if (events.create) {
     app.post('/api/v1/events', async (request, reply) => {
       const user = userFromRequest(request)

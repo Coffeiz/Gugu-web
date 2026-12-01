@@ -27,7 +27,7 @@ function truncateText(text: string, maximum: number): string {
 export interface CurrentMessageAttachment extends CurrentTurnAttachment {
   readonly storage_key: string
 }
-type CurrentMessageAttachmentRow = QueryResultRow & CurrentMessageAttachment & { state: 'attached'; message_id: string | number; extra: Record<string, unknown> | null }
+type CurrentMessageAttachmentRow = QueryResultRow & CurrentMessageAttachment & { message_id: string | number | null; extra: Record<string, unknown> | null }
 
 /**
  * 当前消息附件必须同时属于认证 owner、当前消息且已经在发送事务中 claim。
@@ -36,23 +36,28 @@ type CurrentMessageAttachmentRow = QueryResultRow & CurrentMessageAttachment & {
 export function createCurrentMessageAttachmentReader(options: CurrentMessageAttachmentReaderOptions) {
   if (!options.storageRoot?.trim()) throw new TypeError('聊天附件存储根目录未配置')
 
-  return async function read(owner: string, messageId: string, cards: unknown): Promise<{
+  return async function read(owner: string, messageId: string | null, cards: unknown): Promise<{
     attachments: CurrentMessageAttachment[]
     readText(attachment: CurrentTurnAttachment): Promise<string>
   }> {
-    if (!owner || !/^[1-9]\d*$/.test(messageId) || !Number.isSafeInteger(Number(messageId))) throw new TypeError('聊天附件身份无效')
+    if (!owner || (messageId !== null && (!/^[1-9]\d*$/.test(messageId) || !Number.isSafeInteger(Number(messageId))))) throw new TypeError('聊天附件身份无效')
     const orderedCards = Array.isArray(cards) ? cards.flatMap(item => {
       if (!item || typeof item !== 'object' || typeof (item as Record<string, unknown>).attach_id !== 'string') return []
       return [item as Record<string, unknown>]
     }) : []
-    const result = await options.pool.query<CurrentMessageAttachmentRow>(`SELECT attach_id,name,ext,mime,size,storage_key,kind,duration,img_width,img_height,extra,state,message_id
+    const result = messageId === null
+      ? await options.pool.query<CurrentMessageAttachmentRow>(`SELECT attach_id,name,ext,mime,size,storage_key,kind,duration,img_width,img_height,extra,state,message_id
+        FROM chat_attachments WHERE user_id=$1 AND state='draft' AND message_id IS NULL AND attach_id=ANY($2::text[])`,
+      [owner, orderedCards.map(card => card.attach_id)])
+      : await options.pool.query<CurrentMessageAttachmentRow>(`SELECT attach_id,name,ext,mime,size,storage_key,kind,duration,img_width,img_height,extra,state,message_id
       FROM chat_attachments WHERE user_id=$1 AND message_id=$2 AND state='attached'`, [owner, Number(messageId)])
     const byId = new Map(result.rows.map(row => [row.attach_id, row]))
     const attachments: CurrentMessageAttachment[] = orderedCards.flatMap(card => {
       const row = byId.get(card.attach_id as string)
-      if (!row || row.message_id !== Number(messageId)) return []
+      if (!row || (messageId !== null && Number(row.message_id) !== Number(messageId))) return []
       return [{ ...row, qq_face: card.qq_face === true, quoted: card.quoted === true }]
     })
+    if (messageId === null && attachments.length !== orderedCards.length) throw new Error('引导附件已失效')
 
     async function readText(input: CurrentTurnAttachment): Promise<string> {
       const attachment = attachments.find(item => item.attach_id === input.attach_id)

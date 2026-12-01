@@ -3,6 +3,16 @@
     <div class="sidebar-top">
       <div class="sidebar-date-label">{{ selectedDateLabel }}</div>
     </div>
+    <CalendarConnections :date="selectedDate" @events="$emit('external-events', $event)" />
+    <BaseModal :show="!!externalDetail" width="440px" background="var(--surface-card-solid)" teleport-to="body" @close="$emit('close-external-detail')">
+      <section v-if="externalDetail" class="external-event-detail">
+        <h2>{{ externalDetail.name }}</h2>
+        <p>{{ externalDetail.external?.source }} · 只读</p>
+        <p>{{ externalDetail.date }} {{ externalDetail.time }}<template v-if="externalDetail.endTime"> – {{ externalDetail.endTime }}</template></p>
+        <p v-if="externalDetail.external?.location">{{ externalDetail.external.location }}</p>
+        <p v-if="externalDetail.description">{{ externalDetail.description }}</p>
+      </section>
+    </BaseModal>
 
     <section class="sidebar-group" :aria-label="t('calendar.project')">
       <div class="sidebar-section-head">
@@ -38,9 +48,9 @@
             <span v-if="ev.time" class="sidebar-ev-time" :class="{ 'has-end-time': ev.endTime }">{{ ev.time }}{{ ev.endTime ? '–' + ev.endTime : '' }}<span v-if="isNextDay(ev.time, ev.endTime)" class="nextday-mini">{{ t('calendar.nextDay') }}</span></span>
             {{ ev.name }}
           </div>
-          <div class="sidebar-ev-desc"><span v-if="ev.description">{{ ev.description }}</span></div>
+          <div class="sidebar-ev-desc"><span v-if="ev.external">{{ ev.external.source }} · 只读</span><span v-else-if="ev.description">{{ ev.description }}</span></div>
         </div>
-        <button type="button" class="ev-del-btn app-hover-action" @click.stop="$emit('delete-event', ev)" :title="t('calendar.deleteEvent')"><Icon name="action.delete" :size="12" /></button>
+        <button v-if="!ev.external" type="button" class="ev-del-btn app-hover-action" @click.stop="$emit('delete-event', ev)" :title="t('calendar.deleteEvent')"><Icon name="action.delete" :size="12" /></button>
       </div>
       <div v-if="!selectedDayEvents.length" class="sidebar-group-empty">{{ t('calendar.noEvents') }}</div>
     </section>
@@ -78,6 +88,8 @@
 import { computed, inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
+import CalendarConnections from './CalendarConnections.vue'
+import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import { isNextDay } from '@/composables/calendar/useEventEditForm'
 import { capBg, hexAlpha, darkenHex } from '@/utils/calendarColors'
 import { mindPreviewText, mindReferenceLabels } from '@/utils/mindReferences'
@@ -85,6 +97,8 @@ import type { MindNote } from '@/services/api'
 import type { CalendarRenderItem } from '../domain/calendarTypes'
 
 const props = defineProps<{
+  selectedDate?: string | null
+  externalDetail?: CalendarRenderItem | null
   selectedDateLabel: string
   selectedEvents: CalendarRenderItem[]
   selectedNotes: MindNote[]
@@ -94,6 +108,8 @@ const props = defineProps<{
 }>()
 
 defineEmits<{
+  'external-events': [items: CalendarRenderItem[]]
+  'close-external-detail': []
   'add-project': []
   'add-event': [anchor: HTMLElement | null]
   'open-project': [item: CalendarRenderItem]
@@ -126,6 +142,8 @@ const notesAvailable = inject('gugu-calendar-notes', true)
 .cal-done-mark { display: inline-flex; vertical-align: middle; margin-left: var(--space-xs); color: #6f7098; }
 .cal-sidebar { padding: var(--page-content-inset); display: flex; flex-direction: column; gap: 0; overflow-y: auto; min-height: 0; scrollbar-gutter: auto; }
 .sidebar-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md); }
+.external-event-detail { padding: var(--space-lg); overflow-wrap: anywhere; white-space: pre-wrap; }
+.external-event-detail h2 { margin: 0; font-size: var(--font-size-lg); }
 .sidebar-date-label { font-size: 13px; font-weight: 700; color: var(--text-primary); }
 .add-event-btn { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm); border-radius: 8px; border: 1px solid color-mix(in srgb, var(--action-primary) 30%, transparent); background: color-mix(in srgb, var(--action-primary) 8%, transparent); font-size: 11px; font-weight: 600; cursor: pointer; color: var(--color-primary); font-family: var(--font-sans); transition: all 0.15s; }
 .add-event-btn:hover { background: color-mix(in srgb, var(--action-primary) 15%, transparent); border-color: color-mix(in srgb, var(--action-primary) 50%, transparent); }

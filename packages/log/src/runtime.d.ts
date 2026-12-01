@@ -7,6 +7,7 @@ export type RuntimeEvent =
   | 'host.core_worker_exit'
   | 'host.database_unavailable' | 'host.rag_unavailable'
   | 'scheduled_tasks.check_failed'
+  | 'calendar.sync_failed'
   | 'web_push.failed'
   | 'host.trash_purge_unavailable' | 'host.search_usage_unavailable'
   | 'gateway.started' | 'gateway.stopped' | 'gateway.start_failed' | 'gateway.stop_failed' | 'gateway.degraded'

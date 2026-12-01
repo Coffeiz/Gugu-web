@@ -146,6 +146,10 @@ export async function releaseDesktopChatQueueItem(queueId: string, sessionId: nu
   return requestDesktopAgentSessions({ action: 'queue', queueAction: 'release', queueId, sessionId, key, claimToken })
 }
 
+export async function steerDesktopChatQueueItem(queueId: string, sessionId: number, key: number, expectedRunId: string) {
+  return await requestDesktopAgentSessions({ action: 'queue', queueAction: 'steer', queueId, sessionId, key, expectedRunId }) as { accepted: boolean }
+}
+
 export function createDesktopChatEventStream(
   command: Extract<Parameters<typeof streamDesktopAgentMessage>[0], { action: 'send' | 'resume' }>,
   signal: AbortSignal,

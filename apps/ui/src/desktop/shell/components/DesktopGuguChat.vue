@@ -31,7 +31,7 @@ import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-avai
 import { createAgentUiLabels, DEFAULT_AGENT_STATE_LABELS } from '@gugu/core/agent/sessions/ui-labels'
 import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '@gugu/core/agent/sessions/state-labels'
 import {
-  claimDesktopChatQueueItem, patchDesktopChatQueue, releaseDesktopChatQueueItem, replaceDesktopChatQueue,
+  claimDesktopChatQueueItem, patchDesktopChatQueue, releaseDesktopChatQueueItem, replaceDesktopChatQueue, steerDesktopChatQueueItem,
   createDesktopChatEventStream, createDesktopChatSession, cancelDesktopChatSession, deleteDesktopChatSession, getDesktopChatHistory, getDesktopChatHistoryThroughMessage,
   getDesktopRunState, listDesktopChatSessions, readDesktopChatQueue, readDesktopChatToolDetails, readDesktopImportedChatQueues, renameDesktopChatSession,
 } from '../agent-chat'
@@ -142,6 +142,7 @@ const sessionAccess: ChatConversationAccess = {
     replace: replaceDesktopChatQueue,
     patch: patchDesktopChatQueue,
     claim: claimDesktopChatQueueItem,
+    steer: steerDesktopChatQueueItem,
     release: releaseDesktopChatQueueItem,
   },
   listSessions: listDesktopChatSessions,

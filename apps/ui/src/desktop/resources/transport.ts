@@ -1,6 +1,7 @@
 import type { DesktopResourceCommand } from '@gugu/core/desktop'
 import type { ClawHubPreview, FileSkillPatch, McpServerItem, SkillToolItem, UserSkillItem, UserSkillWrite } from '@/services/api'
 import { callDesktopBridge, DesktopBridgeError } from '@desktop/bridge/bridge'
+import type { CalendarSyncAccess } from '@/services/calendarSyncAccess'
 
 function request<T>(command: DesktopResourceCommand): Promise<T> {
   return callDesktopBridge(bridge => {
@@ -8,6 +9,29 @@ function request<T>(command: DesktopResourceCommand): Promise<T> {
       throw new DesktopBridgeError('desktop_update_required', '请更新并重启咕咕后管理本地资源')
     return bridge.resources(JSON.parse(JSON.stringify(command)))
   }) as Promise<T>
+}
+
+export const desktopCalendarSyncAccess: CalendarSyncAccess = {
+  onChanged: listener => {
+    const bridge = (window as Window & { guguDesktop?: { onCalendarSyncChanged?(callback: () => void): () => void } }).guguDesktop
+    return bridge?.onCalendarSyncChanged?.(listener)
+  },
+  authorizeEventKit: () => request({ domain: 'calendar-sync', action: 'authorize-eventkit' }),
+  subscribeFeed: (label, url) => request({ domain: 'calendar-sync', action: 'subscribe', label, url }),
+  refreshOnFocus: true,
+  api: {
+    status: () => request({ domain: 'calendar-sync', action: 'status' }),
+    authorize: () => request({ domain: 'calendar-sync', action: 'authorize' }),
+    connections: () => request({ domain: 'calendar-sync', action: 'connections' }),
+    calendars: (connectionId, discover) => request({ domain: 'calendar-sync', action: 'calendars', connectionId, discover }),
+    select: (connectionId, calendarId) => request({ domain: 'calendar-sync', action: 'select', connectionId, calendarId }),
+    refresh: (connectionId, calendarId) => request({ domain: 'calendar-sync', action: 'refresh', connectionId, calendarId }),
+    events: (connectionId, calendarId, after) => request({ domain: 'calendar-sync', action: 'events', connectionId, calendarId, after }),
+    disconnect: connectionId => request({ domain: 'calendar-sync', action: 'disconnect', connectionId }),
+    complete: async () => { throw new DesktopBridgeError('invalid_request', '请在系统浏览器完成桌面日历授权') },
+  },
+  openAuthorization() {},
+  consumeAuthorization() { return undefined },
 }
 
 export const readDesktopCitationSite = (url: string) => request<{ name: string | null }>({ domain: 'citation', action: 'site-name', url })

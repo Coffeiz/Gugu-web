@@ -598,6 +598,29 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
       })
       return save(state, prepared)
     },
+    async appendSteeredInput(state, input, signal) {
+      if (input.some(item => (item.attachments.length && !ports.resolveSteeredAttachments) || (item.references.length && !ports.resolveSteeredReferences)))
+        throw new AgentRunError('invalid_state', '引导消息尚未完成媒体或引用解析')
+      const prepared = await restore(state, signal)
+      for (const item of input) {
+        const attachments: { text: string; blocks?: Block[] } = item.attachments.length ? await ports.resolveSteeredAttachments!(
+          state.identity, item.text, item.attachments.map(attachment => {
+            const id = (attachment as { attach_id?: unknown })?.attach_id
+            if (typeof id !== 'string' || !id) throw new AgentRunError('invalid_state', '引导附件标识无效')
+            return id
+          }), signal,
+        ) : { text: item.text }
+        let content = item.references.length
+          ? await ports.resolveSteeredReferences!(state.identity, attachments.text, item.references)
+          : attachments.text
+        if (attachments.blocks?.length)
+          content = [...(Array.isArray(content) ? content : [{ type: 'text', text: String(content) }]), ...attachments.blocks]
+        prepared.area.append({ role: 'user', content }, {
+          source: 'user', persistencePolicy: 'already_persisted',
+        })
+      }
+      return save(state, prepared, signal)
+    },
     async recoverOverflow(state, attempt, signal) {
       if (attempt !== 1)
         return { context: state, applied: false }

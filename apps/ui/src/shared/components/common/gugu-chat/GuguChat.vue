@@ -81,7 +81,7 @@
       :status-kind="statusKind" :status-typed="statusTyped"
       :session-settling="sessionSettling"
       :history-state="historyState" :on-load-history="loadOlderHistory"
-      :pending-queue="visiblePendingQueue" @remove-queued="removeQueued"
+      :pending-queue="visiblePendingQueue" @remove-queued="removeQueued" @steer-queued="steerQueued"
       v-model:input-text="inputText"
       :references="inputReferences" @update:references="inputReferences = $event"
       :pending-att="pendingAtt" :att-uploading="attUploading"
@@ -693,7 +693,7 @@ const {
   restorePendingQueueForDraft,
   fetchSessions, loadSession, newSession, deleteSession, renameSession,
   send, stopStreaming, resumeStream,
-  pendingQueue, removeQueued,
+  pendingQueue, removeQueued, steerQueued,
   scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition,
   animateGreeting,
 } = conversation

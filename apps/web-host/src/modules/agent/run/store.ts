@@ -1,7 +1,9 @@
 import type { Pool, PoolClient } from 'pg'
 import { createAgentInboxDecoder, type AgentInboxRow, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/core/agent/run/codec'
-import { withBorrowedPostgresQuery } from '@gugu/core/data'
+import { withBorrowedAgentPostgres, withBorrowedPostgresQuery } from '@gugu/core/data'
+import { createPostgresAgentPendingQueue } from '@gugu/core/agent-sessions'
+import { AgentAttachmentClaimError, claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from '../chat/attachments.js'
 import type { Lease, RunCheckpoint, RunEvent, RunIdentity, RunStore } from '@gugu/core/agent'
 import { agentRunStartupFailed, lockAgentRunSession } from './start.js'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
@@ -128,6 +130,7 @@ export function createPostgresAgentRunStore<C>(
   options: AgentRunStoreOptions<C>,
 ): RunStore<C> & { readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]>; readForUpdate(client: PoolClient, identity: RunIdentity): Promise<RunCheckpoint<C> | null> } {
   const codec = createAgentRunCodec(secretKey)
+  const pendingQueue = createPostgresAgentPendingQueue(pool, {})
   const decodeInbox = createAgentInboxDecoder(secretKey)
   const encodeSubagentOutcome = createSubagentOutcomeEncoder(secretKey)
   const decodeSubagentOutcome = createSubagentOutcomeDecoder(secretKey)
@@ -148,6 +151,7 @@ export function createPostgresAgentRunStore<C>(
   }
 
   return {
+    readSteeredInput: identity => pendingQueue.readSteered(identity.ownerId, sessionNumber(identity.sessionId), identity.runId),
     async hasPendingSubagents(identity, excluded = []) {
       validateIdentity(identity)
       const result = await pool.query(`SELECT 1 FROM agent_subagent_deliveries
@@ -293,6 +297,15 @@ export function createPostgresAgentRunStore<C>(
           if (consumed.rowCount !== delivered.length) throw new RunStoreRejected('conflict')
         }
         const messages = [...new Set(change.inboxMessageIds ?? [])]
+        const steeredInputKeys = change.steeredInputKeys
+        if (steeredInputKeys?.length) await withBorrowedAgentPostgres(client, tx =>
+          pendingQueue.consumeSteered(tx, identity.ownerId, sessionNumber(identity.sessionId), identity.runId, steeredInputKeys,
+            async (messageId, ids) => {
+              const rows = await readOwnedChatAttachments(client, identity.ownerId, [...new Set(ids)])
+              if (rows.length !== new Set(ids).size) throw new AgentAttachmentClaimError()
+              await claimOwnedChatAttachments(client, identity.ownerId, messageId, ids)
+              return rows.map(projectOwnedChatAttachment)
+            }))
         if (messages.length) {
           const consumed = await client.query(`UPDATE agent_inbox_messages SET consumed_checkpoint_version=$4
             WHERE owner_id=$1 AND recipient_session_id=$2

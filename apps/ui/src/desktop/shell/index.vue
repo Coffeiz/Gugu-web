@@ -383,9 +383,8 @@ onMounted(() => perform(async () => {
 .topbar-search :deep(.search-input) { height: 36px; min-height: 36px; }
 
 .desktop-workbench {
-  /* 内层圆角按与窗口边缘的距离逐层收小。 */
+  /* 工作区外框按与窗口边缘的距离收小圆角。 */
   --desktop-l2-corner: max(0px, calc(var(--desktop-shell-corner, var(--radius-md)) - var(--desktop-workspace-edge)));
-  --desktop-l3-corner: max(var(--space-xs), calc(var(--desktop-l2-corner) - var(--desktop-workspace-inset) - 1px));
   /* L2 的底色和边界独立于 Mono 材质和品牌配色，保留系统底层透出的空间。 */
   --desktop-workspace-surface: light-dark(#fafafa, var(--palette-page-mid));
   --desktop-workspace-border: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 7%));
@@ -407,15 +406,6 @@ onMounted(() => perform(async () => {
 .desktop-workbench:has(.desktop-calendar-page) { display: flex; flex-direction: column; }
 .desktop-workbench:has(.desktop-mind-page) { display: flex; overflow: hidden; }
 .desktop-workbench.is-canvas-workspace { --desktop-workspace-inset: 0px; }
-.desktop-workbench :deep(
-  .kanban > .glass-card,
-  .desktop-calendar-page > .glass-card,
-  .mail-columns > .glass-card,
-  .desktop-workbench > .desktop-file-panel,
-  .desktop-coming-soon
-) {
-  border-bottom-right-radius: var(--desktop-l3-corner);
-}
 .desktop-route-host { display: contents; }
 .desktop-workbench :deep(.page-toolbar :is(button, .seg-control)) {
   box-sizing: border-box;

@@ -81,7 +81,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
     const uncertainExecutions = new Set<string>()
     const dispatchKey = (call: ToolCall) => `${state?.round ?? 0}:${call.id}`
     async function commit(...args: Parameters<RunCoordination<C>['commit']>): Promise<RunEvent | null> {
-      const [patch, type, payload = {}, history = null, interactionReceipt = null, subagentFinalIds, inboxMessageIds] = args
+      const [patch, type, payload = {}, history = null, interactionReceipt = null, subagentFinalIds, inboxMessageIds, steeredInputKeys] = args
       if (!state || !lease)
         throw new AgentRunError('invalid_state', '运行尚未建立')
       try {
@@ -178,6 +178,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         const subagentTerminalDelivery = terminalRunStates.has(next.status) ? ports.subagentTerminalDelivery?.(next) : undefined
         await ports.store.commit({ identity, expectedVersion: state.version, lease, checkpoint: next, events: event ? [event] : [], history, interactionReceipt, ...(subagentFinalIds?.length ? { subagentFinalIds } : {}),
           ...(inboxMessageIds?.length ? { inboxMessageIds } : {}),
+          ...(steeredInputKeys?.length ? { steeredInputKeys } : {}),
           ...(subagentTerminalDelivery ? { subagentTerminalDelivery } : {}),
           ...(patch.agentInboxWaiting !== undefined ? { agentInboxWaiting: patch.agentInboxWaiting } : {}),
           ...(patch.subagentWaitChildId !== undefined ? { subagentWaitChildId: patch.subagentWaitChildId } : {}) })
@@ -598,6 +599,15 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       let queuedInbox: Awaited<ReturnType<NonNullable<typeof ports.store.readAgentInbox>>> | undefined
       let queuedFinals: Awaited<ReturnType<NonNullable<typeof ports.store.readSubagentFinals>>> | undefined
       while (!terminalRunStates.has(state.status) && state.status !== 'waiting') {
+        if (state.phase === 'decision'
+          && ports.context.appendSteeredInput && ports.store.readSteeredInput
+          && (state.maxRounds === null || state.round < state.maxRounds)) {
+          const input = await ports.store.readSteeredInput(identity)
+          if (input.length) {
+            await commit({ phase: 'idle' })
+            continue
+          }
+        }
         if (state.phase === 'tools') {
           try {
             await checkCancellation()
@@ -881,6 +891,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               await commit({ context: adjusted.context })
           }
           let nextContext: C = state.context
+          const steered = ports.context.appendSteeredInput
+            ? await ports.store.readSteeredInput?.(identity) ?? [] : []
           const finals = queuedFinals ?? (state.acceptsSubagentFinals ? await ports.store.readSubagentFinals?.(identity) : undefined) ?? []
           queuedFinals = undefined
           const messages = queuedInbox ?? ((state.acceptsSubagentFinals || ports.acceptsAgentInbox ? await ports.store.readAgentInbox?.(identity) : undefined) ?? [])
@@ -891,6 +903,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             nextContext = await ports.context.appendReminder!(nextContext, `【Agent 消息】\n${message}`)
           for (const { deliveryRunId: _deliveryRunId, ...result } of finals)
             nextContext = await ports.context.appendReminder!(nextContext, `【子任务结果】\n${JSON.stringify(result)}`)
+          if (steered.length) {
+            nextContext = await ports.context.appendSteeredInput!(nextContext, steered, controller.signal)
+            await checkCancellation()
+          }
           let displayTimeline = state.displayTimeline
           for (const { deliveryRunId, ...result } of finals) {
             displayTimeline = updateDisplayItem(displayTimeline, {
@@ -902,7 +918,8 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           }
           yield (await commit({ context: nextContext, displayTimeline, phase: 'provider', round: state.round + 1, text: '', usage: emptyRunUsage, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' } }, 'round_start', {
             ...(finals.length ? { subagentDisplays: displayTimeline.slice(state.displayTimeline.length) } : {}),
-          }, null, null, finals.map(result => result.deliveryRunId ? `run:${result.deliveryRunId}` : result.childId), messages.map(item => item.id)))!
+            ...(steered.length ? { steered: steered.map(({ key, text }) => ({ key, text })) } : {}),
+          }, null, null, finals.map(result => result.deliveryRunId ? `run:${result.deliveryRunId}` : result.childId), messages.map(item => item.id), steered.map(item => item.key)))!
           providerRecovery = false
         }
         const providerLifetime = providerStreamLifetime(controller.signal)

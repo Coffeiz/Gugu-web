@@ -95,6 +95,10 @@
 
       <!-- 侧栏 -->
       <CalendarSidebar
+        :external-detail="externalDetail"
+        @external-events="externalEvents = $event"
+        @close-external-detail="externalDetail = null"
+        :selected-date="selectedDate"
         :selected-date-label="selectedDateLabel"
         :selected-events="selectedEvents"
         :selected-notes="selectedNotes"
@@ -688,7 +692,10 @@ const {
   doneMode: () => prefsStore.calendarDoneMode,
 })
 
-function singleEvents(iso: string) { return visibleEvents.value.filter(e => e.date === iso) }
+const externalEvents = ref<CalItem[]>([])
+const externalDetail = ref<CalItem | null>(null)
+const viewEvents = computed(() => [...visibleEvents.value, ...externalEvents.value])
+function singleEvents(iso: string) { return viewEvents.value.filter(e => e.date === iso) }
 
 function openProject(bar: CalItem) {
   const pid = Number(String(bar.id).replace(/^p/, ''))
@@ -707,7 +714,7 @@ const effectiveProjectTimelines = computed<CalItem[]>(() => {
 })
 
 const effectiveExtraEvents = computed<CalItem[]>(() => {
-  const base = visibleEvents.value
+  const base = viewEvents.value
   const range = dragOverRange.value
   if (!drag.active || drag.type !== 'event' || !range || !drag.item) return base
   const evId = drag.item.id
@@ -818,11 +825,11 @@ function handleWeekSlotSelected(slot: WvSelectedSlot, previous: WvSelectedSlot |
 }
 
 function timedLayoutFor(iso: string) {
-  return calculateTimedLayout(visibleEvents.value, iso, HOUR_H)
+  return calculateTimedLayout(viewEvents.value, iso, HOUR_H)
 }
 
 // 某天「无时间」的活动 → 全天行
-function allDayEventsFor(iso: string) { return visibleEvents.value.filter(e => e.date === iso && !e.time) }
+function allDayEventsFor(iso: string) { return viewEvents.value.filter(e => e.date === iso && !e.time) }
 // 单日项目（startDate===endDate）：weekBars 只收跨天条，这类在全天行当单天条目显示（同月视图把它当 chip）
 function singleDayProjectsFor(iso: string): CalItem[] {
   return effectiveProjectTimelines.value
@@ -1139,7 +1146,11 @@ function clampPopupIntoView(elRef: { value: HTMLElement | null }, styleRef: { va
   const top = Math.max(SAFE_GAP, Math.min(cur, maxTop))
   if (Math.abs(top - cur) > 0.5) styleRef.value = { ...styleRef.value, top: top + 'px' }
 }
-function openEditForm(ev: Pick<CalItem, 'id' | 'name' | 'date' | 'time' | 'endTime' | 'description' | 'version' | '_uid'>, _nativeEv: MouseEvent, _useMousePos = false) {
+function openEditForm(ev: Pick<CalItem, 'id' | 'name' | 'date' | 'time' | 'endTime' | 'description' | 'version' | '_uid'> & Partial<CalItem>, _nativeEv: MouseEvent, _useMousePos = false) {
+  if (ev.external) {
+    externalDetail.value = ev as CalItem
+    return
+  }
   showAddForm.value = false
   if (typeof ev.id !== 'number') return
   if (eventModalStore.floating && eventModalStore.openEventId === ev.id) {

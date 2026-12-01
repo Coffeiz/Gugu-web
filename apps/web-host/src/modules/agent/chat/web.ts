@@ -3,7 +3,7 @@ import type { AgentObservationPort } from '@gugu/core/agent'
 import type { AgentChatInput } from './routes.js'
 import { resolveAgentChatReferences } from '../context/references.js'
 import { bindAgentChatPendingQueue } from './draft.js'
-import { claimOwnedChatAttachments, readOwnedChatAttachments } from './attachments.js'
+import { claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from './attachments.js'
 import { createPostgresAgentChatPreparation, createPostgresWebChatSession } from './prepare.js'
 import { enqueueAgentRunLocked } from '../run/dispatch.js'
 import { registerAgentRunStartupLocked } from '../run/start.js'
@@ -28,23 +28,7 @@ export function createPostgresWebAgentChatPreparation(
     async resolveAttachments(client: PoolClient, ownerId: string, input: AgentChatInput) {
       const rows = await readOwnedChatAttachments(client, ownerId, input.attachments ?? [])
       return {
-        cards: rows.map(row => {
-          const extra = row.extra ?? {}
-          return {
-            attach_id: row.attach_id,
-            name: row.name,
-            ext: row.ext,
-            size_bytes: row.size,
-            kind: row.kind,
-            mime: row.mime,
-            qq_face: extra.qq_face === true,
-            quoted: extra.quoted === true,
-            upload: true,
-            duration: row.duration,
-            img_width: row.img_width,
-            img_height: row.img_height,
-          }
-        }),
+        cards: rows.map(projectOwnedChatAttachment),
         attachIds: rows.map(row => row.attach_id),
       }
     },

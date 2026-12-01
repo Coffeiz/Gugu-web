@@ -10,6 +10,7 @@ export interface AgentPendingQueueClaimRouteOptions {
     claimToken: string | null; reason?: 'session_active'
   }>
   release(ownerId: string, sessionId: number, queueId: string, itemKey: number, claimToken: string): Promise<boolean>
+  steer?(ownerId: string, sessionId: number, queueId: string, itemKey: number, expectedRunId: string): Promise<boolean>
   publishChanged(ownerId: string, sessionId: number, origin?: string): Promise<void>
 }
 
@@ -26,6 +27,33 @@ export function registerAgentPendingQueueClaimRoutes(
   options: AgentPendingQueueClaimRouteOptions,
 ): void {
   const common = { preHandler: options.requireUser }
+  const steer = options.steer
+  if (steer) app.post<{ Params: { queue_id: string; item_key: string }; Body: { session_id?: number; expected_run_id?: string } }>(
+    '/api/v1/agent/pending-queues/:queue_id/items/:item_key/steer', common,
+    async (request, reply) => {
+      const queueId = request.params.queue_id
+      const key = parsePositiveInt(request.params.item_key)
+      const session = request.body?.session_id
+      const run = request.body?.expected_run_id
+      if (queueId.length > 64 || !pathIdPattern.test(queueId) || !key
+        || typeof session !== 'number' || !Number.isSafeInteger(session) || session < 1
+        || typeof run !== 'string' || !run || run.length > 128
+        || Object.keys(request.body).some(field => field !== 'session_id' && field !== 'expected_run_id'))
+        return reply.code(422).send({ detail: '引导参数无效' })
+      try {
+        const owner = options.userIdFromRequest(request)
+        if (!await steer(owner, session, queueId, key, run))
+          return reply.code(409).send({ detail: '消息无法引导当前轮，请刷新队列后重试' })
+        return { accepted: true }
+      } catch (error) {
+        if (error instanceof AgentPendingQueueSessionNotFoundError)
+          return reply.code(404).send({ detail: '对话不存在' })
+        if (error instanceof AgentPendingQueueConflictError)
+          return reply.code(409).send({ detail: error.message })
+        throw error
+      }
+    },
+  )
   app.post<{ Params: { queue_id: string; item_key: string }; Body: { session_id?: number } }>(
     '/api/v1/agent/pending-queues/:queue_id/items/:item_key/claim', common,
     async (request, reply) => {
@@ -91,5 +119,5 @@ export function createPostgresAgentPendingQueueClaims(
   options: Pick<Parameters<typeof createPostgresAgentPendingQueue>[1], 'isSessionActive' | 'nowSeconds' | 'createToken'>,
 ) {
   const service = createPostgresAgentPendingQueue(pool, options)
-  return { claim: service.claim, release: service.release }
+  return { claim: service.claim, release: service.release, steer: service.steer }
 }

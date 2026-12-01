@@ -279,6 +279,9 @@ import {
 } from '../modules/projects/lifecycle/storage.js'
 import { createCalendarEvent } from '@gugu/core/calendar'
 import { createCalendarEventPostCommitPublisher, createCalendarMutationPostCommitPublisher } from '../modules/calendar/publish.js'
+import { createWebGoogleCalendarOAuth } from '../modules/calendar/sync/google-oauth.js'
+import { createWebCalendarFeeds } from '../modules/calendar/sync/ics.js'
+import { createCalendarSyncCoordinator, createCalendarSyncStore, createGoogleCalendarConnection, startCalendarSyncScheduler } from '@gugu/core/calendar'
 import { createCalendarEventReader, createKyselyCalendarReadPort, createKyselyCalendarCreateStore, createKyselyCalendarMutationStores } from '@gugu/core/calendar'
 import { deleteCalendarEvent } from '@gugu/core/calendar'
 import { updateCalendarEvent } from '@gugu/core/calendar'
@@ -1071,6 +1074,32 @@ export async function createWebUiApp(
     digest: (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
     imageStorageRoot: config.storageLocalPath,
   }
+  const calendarSync = (() => {
+    const clientId = env.GUGU_GOOGLE_CALENDAR_CLIENT_ID
+    const clientSecret = env.GUGU_GOOGLE_CALENDAR_CLIENT_SECRET
+    const redirectUri = env.GUGU_GOOGLE_CALENDAR_REDIRECT_URI
+    const store = createCalendarSyncStore(core.db)
+    const publishCalendarSync = (ownerId: string) => publisher.publishResourceChanged({ ownerId, resource: 'calendar', operation: 'refresh' })
+    const base = {
+      store,
+      coordinator: createCalendarSyncCoordinator(target => publishCalendarSync(target.ownerId)),
+      ics: createWebCalendarFeeds(store, config.secretKey, (url, signal) => attachmentEgress.open(url.toString(), signal)),
+      async publish(ownerId: string) {
+        await publishCalendarSync(ownerId)
+      },
+    }
+    if (!clientId || !clientSecret || !redirectUri) return { ...base, oauth: undefined, google: undefined }
+    const redirect = new URL(redirectUri)
+    if (redirect.protocol !== 'https:' || redirect.username || redirect.password || redirect.hash)
+      throw new Error('Google 日历 Web 回调地址无效')
+    const request = (url: URL, init: RequestInit) => fetch(url, { ...init, redirect: 'error' })
+    const oauth = createWebGoogleCalendarOAuth({ db: core.db, clientId, clientSecret, redirectUri, secretKey: config.secretKey, request })
+    return {
+      ...base,
+      oauth,
+      google: createGoogleCalendarConnection({ store, token: oauth.token, request }),
+    }
+  })()
   const app = createApp({
     appName: config.appName,
     publicSiteConfig: config.publicSiteConfig,
@@ -1226,6 +1255,7 @@ export async function createWebUiApp(
       }),
     clients: createClientOperations(core),
     events: {
+      sync: calendarSync,
       ...createCalendarEventReader(createKyselyCalendarReadPort(core.db, 'postgres')),
       create: async (context, input, metadata) => (await eventCreate(context, input, metadata)).event,
       delete: async (context, eventId, version, metadata) => deleteCalendarEvent(eventDeleteStore, {
@@ -1889,6 +1919,33 @@ export async function createWebUiApp(
   })
   if (agentRunLifecycle)
     app.addHook('preClose', async () => { await shutdownStep(runtimeLog, 'agent_runs', () => agentRunLifecycle.close()) })
+  if (calendarSync && !schedulerOnly) {
+    const calendarSchedulers: ReturnType<typeof startCalendarSyncScheduler>[] = []
+    app.addHook('onReady', async () => {
+      for (const provider of ['ics', 'google'] as const) {
+      if (provider === 'google' && !calendarSync.google) continue
+      calendarSchedulers.push(startCalendarSyncScheduler({
+        scan: after => calendarSync.store.scanSelectedCalendars(provider, after),
+        async sync(target, signal) {
+          const account = await pool.query("SELECT 1 FROM users WHERE id = $1 AND is_active = TRUE AND account_status = 'active'", [target.ownerId])
+          if (!account.rows.length) return 'disconnected'
+          signal.throwIfAborted()
+          const result = await calendarSync.coordinator.run(target, async abort => ({
+            status: provider === 'ics'
+              ? await calendarSync.ics.refresh(target.ownerId, target.connectionId, abort)
+              : await calendarSync.google?.syncCalendar(target.ownerId, target.connectionId, target.calendarId, abort) ?? 'disconnected',
+          }), signal, true)
+          return result.status
+        },
+        publish: async () => {},
+        report: error => runtimeLog('calendar.sync_failed', { error }),
+      }))
+      }
+    })
+    app.addHook('preClose', async () => {
+      await Promise.all([calendarSync.coordinator.close(), ...calendarSchedulers.map(scheduler => scheduler.close())])
+    })
+  }
   app.addHook('onClose', async () => {
     if (webPush) await shutdownStep(runtimeLog, 'web_push', () => webPush.close())
     if (accountMemoryCleanup) await shutdownStep(runtimeLog, 'account_memory', () => accountMemoryCleanup.close())

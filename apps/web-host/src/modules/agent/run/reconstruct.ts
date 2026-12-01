@@ -5,6 +5,8 @@ import type { AgentObservationPort, AgentProviderAuxiliaryPorts, AgentRunBinding
 import { adapterFor, type ProviderRuntimeOptions } from '@gugu/core/providers'
 import { createProviderReasoningPersistence } from './reasoning/active.js'
 import type { OwnedCurrentMessage } from '../context/source.js'
+import type { AgentChatInput } from '../chat/routes.js'
+import { resolveAgentChatReferences } from '../context/references.js'
 import { createPostgresCurrentTurnReader, createWebAgentSourceLoader } from '../context/source.js'
 import { createPersistentAgentRuntime, type PersistentAgentRuntimeOptions } from './runtime.js'
 import { createPostgresAgentRunStore } from './store.js'
@@ -333,6 +335,12 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
         },
         observation: options.observation,
         context: { ...resources.context,
+          async resolveSteeredReferences(identity, text, references) {
+            const resolved = await resolveAgentChatReferences(options.pool, identity.ownerId, {
+              message: text, references: references as AgentChatInput['references'],
+            }, resources.source.skillDataRoot)
+            return (resolved ?? text) as import('@gugu/core/agent').Json
+          },
           ...(authorize ? { async initializeContinuation(context, signal, areaDigest) {
             return (await reasoningFor(signal)).initialize(context, signal, areaDigest)
           } } : {}),

@@ -56,8 +56,14 @@ export function createSqliteAgentSessionSource(
     readProjectPath?(id: number, signal?: AbortSignal): Promise<string | null>
     skillDataRoot?: string
   } = {},
-): Pick<ContextSourcePorts, 'historyReader' | 'readSnapshot' | 'currentTurn'> {
+): Pick<ContextSourcePorts, 'historyReader' | 'readSnapshot' | 'currentTurn'> & {
+  resolveSteeredReferences(identity: RunIdentity, text: string, references: readonly unknown[]): Promise<string>
+} {
   return {
+    resolveSteeredReferences(identity, text, references) {
+      return resolveDesktopChatReferences(db, identity.ownerId, references as Parameters<typeof resolveDesktopChatReferences>[2], text,
+        options.readReferencedFile, false, options.readProjectPath, options.skillDataRoot)
+    },
     historyReader: {
       async read(identity, signal) {
         signal?.throwIfAborted()

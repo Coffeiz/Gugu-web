@@ -8,6 +8,13 @@ import { applyProfileToolSection } from './profileTool'
 type LocaleMessages = Record<string, any>
 
 export function applyLocalePatches(messages: Record<'zh-CN' | 'ja-JP' | 'en-US', LocaleMessages>) {
+  const steerLabels = {
+    'zh-CN': { steerQueued: '引导', steerAccepted: '已交给当前轮，等待读取' },
+    'ja-JP': { steerQueued: '軌道修正', steerAccepted: '現在のターンへの反映を待っています' },
+    'en-US': { steerQueued: 'Steer', steerAccepted: 'Accepted by the current turn' },
+  }
+  for (const locale of ['zh-CN', 'ja-JP', 'en-US'] as const)
+    Object.assign((messages[locale] as Record<string, any>).chatUi, steerLabels[locale])
 Object.assign(messages['zh-CN'], { clawhub: { alreadyInstalled: '已安装', sourceLabel: '来源', versionLabel: '版本', updatedLabel: '更新日期', licenseLabel: '许可证', downloadLabel: '下载次数', installLabel: '安装次数', starsLabel: '收藏数', mySkills: '我的技能', searchSkills: '搜索 ClawHub 技能', search: '搜索', searching: '搜索中…', searchFailed: '搜索暂时不可用，请稍后重试。', noResults: '没有找到匹配的技能。', popularSkills: '热门技能', popularHint: '按 ClawHub 热度排序', popularFailed: '热门技能暂时无法加载。', downloads: '下载 {count} 次', viewDetails: '查看详情', install: '安装', installing: '安装中…', installed: '已安装「{name}」', installFailed: '安装失败，请稍后重试。' } })
 Object.assign(messages['en-US'], { clawhub: { alreadyInstalled: 'Installed', sourceLabel: 'Source', versionLabel: 'Version', updatedLabel: 'Updated', licenseLabel: 'License', downloadLabel: 'Downloads', installLabel: 'Installs', starsLabel: 'Stars', mySkills: 'My skills', searchSkills: 'Search ClawHub skills', search: 'Search', searching: 'Searching…', searchFailed: 'Search is temporarily unavailable. Please try again.', noResults: 'No matching skills found.', popularSkills: 'Popular skills', popularHint: 'Ranked by ClawHub trending', popularFailed: 'Popular skills are temporarily unavailable.', downloads: '{count} downloads', viewDetails: 'View details', install: 'Install', installing: 'Installing…', installed: 'Installed “{name}”', installFailed: 'Installation failed. Please try again.' } })
 Object.assign(messages['ja-JP'], { clawhub: { alreadyInstalled: 'インストール済み', sourceLabel: '提供元', versionLabel: 'バージョン', updatedLabel: '更新日', licenseLabel: 'ライセンス', downloadLabel: 'ダウンロード数', installLabel: 'インストール数', starsLabel: 'スター数', mySkills: 'マイスキル', searchSkills: 'ClawHub のスキルを検索', search: '検索', searching: '検索中…', searchFailed: '検索を利用できません。しばらくしてからお試しください。', noResults: '該当するスキルが見つかりません。', popularSkills: '人気スキル', popularHint: 'ClawHub のトレンド順', popularFailed: '人気スキルを読み込めません。', downloads: 'ダウンロード {count} 件', viewDetails: '詳細を見る', install: 'インストール', installing: 'インストール中…', installed: '「{name}」をインストールしました', installFailed: 'インストールできませんでした。もう一度お試しください。' } })

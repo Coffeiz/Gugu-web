@@ -86,7 +86,7 @@ import { createAgentKnowledgeOverviewLoader } from '../modules/agent/tools/knowl
 import { createLocalAgentKnowledgeDeletePort, createLocalAgentKnowledgeWritePort } from '../modules/agent/tools/knowledge/write.js'
 import { createAgentImChannelLoader } from '../modules/agent/context/channels.js'
 import { createLocalPreferenceTextFiles } from '../modules/preferences/persistence/personality-files.js'
-import { createWebCurrentMessageMaterializer } from '../modules/agent/context/message.js'
+import { createWebCurrentMessageMaterializer, createWebSteeredAttachmentResolver } from '../modules/agent/context/message.js'
 import { formatAgentHistoryMessageTime } from '../modules/agent/context/time.js'
 import { createWebAgentReconstructor, createWebAgentRagResources } from '../modules/agent/run/reconstruct.js'
 import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
@@ -1092,6 +1092,9 @@ export async function createAgentServices(options: AgentDependencies) {
               return { ...brief, mcpReminder: enabled ? mcpServiceReminder(await mcpSkillTools.services(identity.ownerId)) : '' }
             },
           },
+          resolveSteeredAttachments: createWebSteeredAttachmentResolver({
+            pool, storageRoot: config.storageLocalPath, extractDocumentText: extractOfficeText,
+          }),
           formatPrefix({ original }: { original: import('@gugu/core/agent').PrepareContextInput }) { return original.fixedPrefix },
         },
         materialize: createWebCurrentMessageMaterializer(pool, {

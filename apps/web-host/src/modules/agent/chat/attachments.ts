@@ -10,6 +10,12 @@ export class AgentAttachmentClaimError extends Error {
   constructor() { super('附件已失效，请重新发送') }
 }
 
+export function projectOwnedChatAttachment(row: AgentAttachmentMetadata) {
+  return { attach_id: row.attach_id, name: row.name, ext: row.ext, size_bytes: row.size,
+    kind: row.kind, mime: row.mime, qq_face: row.extra?.qq_face === true, quoted: row.extra?.quoted === true,
+    upload: true, duration: row.duration, img_width: row.img_width, img_height: row.img_height }
+}
+
 /** 按用户查询，不可从调用方传入 storage_key；未找到的 ID 按现有聊天行为忽略。 */
 export async function readOwnedChatAttachments(client: PoolClient, owner: string, ids: readonly string[]): Promise<AgentAttachmentMetadata[]> {
   if (!owner) throw new TypeError('用户身份无效')

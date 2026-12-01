@@ -91,8 +91,8 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
   }
 }
 
-export async function claimDesktopChatAttachments(
-  tx: Kysely<Database>, ownerId: string, messageId: number, attachIds: readonly string[],
+export async function readDesktopChatAttachmentDrafts(
+  tx: Kysely<Database>, ownerId: string, attachIds: readonly string[],
   sessionId?: number, clientId?: string,
 ): Promise<Record<string, unknown>[]> {
   const owner = ownerKey(ownerId)
@@ -105,6 +105,7 @@ export async function claimDesktopChatAttachments(
       json_extract(extra,'$.quoted') AS quoted
     FROM chat_attachments
     WHERE user_id=${owner} AND state='draft' AND attach_id IN (${sql.join(unique)})
+      AND storage_key='agent-attachments/' || attach_id
       AND (json_extract(extra,'$.im') IS NULL OR (
         json_extract(extra,'$.im.clientId')=${clientId ?? null} AND EXISTS (
           SELECT 1 FROM desktop_im_sessions s WHERE s.owner_id=${owner} AND s.session_id=${sessionId ?? null}
@@ -113,11 +114,6 @@ export async function claimDesktopChatAttachments(
         )
       )) ORDER BY rowid`.execute(tx)
   if (rows.length !== unique.length) throw new CoreError('not_found', '附件已失效，请重新添加')
-  for (const id of unique) {
-    const { rows: claimed } = await sql`UPDATE chat_attachments SET state='attached',message_id=${messageId},attached_at=${databaseTime(nowUtc(), 'sqlite')}
-      WHERE user_id=${owner} AND attach_id=${id} AND state='draft' RETURNING attach_id`.execute(tx)
-    if (!claimed.length) throw new CoreError('conflict', '附件已被其他消息使用')
-  }
   return unique.map(id => {
     const row = rows.find(item => item.attach_id === id)!
     return { attach_id: row.attach_id, name: row.name, ext: row.ext, mime: row.mime, size_bytes: row.size,
@@ -125,4 +121,18 @@ export async function claimDesktopChatAttachments(
       ...(row.quoted === 1 ? { quoted: true } : {}),
       ...(typeof row.transcript === 'string' && row.transcript.trim() ? { transcript: row.transcript } : {}) }
   })
+}
+
+export async function claimDesktopChatAttachments(
+  tx: Kysely<Database>, ownerId: string, messageId: number, attachIds: readonly string[],
+  sessionId?: number, clientId?: string,
+): Promise<Record<string, unknown>[]> {
+  const cards = await readDesktopChatAttachmentDrafts(tx, ownerId, attachIds, sessionId, clientId)
+  const owner = ownerKey(ownerId)
+  for (const { attach_id: id } of cards) {
+    const { rows } = await sql`UPDATE chat_attachments SET state='attached',message_id=${messageId},attached_at=${databaseTime(nowUtc(), 'sqlite')}
+      WHERE user_id=${owner} AND attach_id=${id} AND state='draft' RETURNING attach_id`.execute(tx)
+    if (!rows.length) throw new CoreError('conflict', '附件已被其他消息使用')
+  }
+  return cards
 }

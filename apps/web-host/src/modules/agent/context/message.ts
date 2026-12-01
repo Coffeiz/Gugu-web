@@ -12,6 +12,20 @@ export class UnsupportedWebAgentMessageError extends Error {
   }
 }
 
+export function createWebSteeredAttachmentResolver(options: CurrentMessageAttachmentReaderOptions) {
+  const read = createCurrentMessageAttachmentReader(options)
+  return async (identity: RunIdentity, text: string, ids: readonly string[], signal?: AbortSignal) => {
+    signal?.throwIfAborted()
+    const resolved = await read(identity.ownerId, null, ids.map(attach_id => ({ attach_id })))
+    const prepared = await resolveCurrentTurnTextAttachments(text, resolved.attachments, resolved.readText)
+    signal?.throwIfAborted()
+    const other = resolved.attachments.filter(attachment => attachment.kind !== 'text')
+    return { text: [prepared.rawText, ...other.map(attachment => attachment.kind === 'image'
+      ? `用户上传了图片，可用 view_image 查看（attach_id：${attachment.attach_id}）。`
+      : `用户附上了文件（attach_id：${attachment.attach_id}）。`)].filter(Boolean).join('\n\n') }
+  }
+}
+
 /** 快照只读取服务端发送事务写入的消息，调用方提供的消息字段不作为引用来源。 */
 export function createWebCurrentMessageMaterializer(pool: Pick<Pool, 'query'>, attachmentOptions?: Omit<CurrentMessageAttachmentReaderOptions, 'pool'>) {
   const readAttachments = attachmentOptions ? createCurrentMessageAttachmentReader({ pool, ...attachmentOptions }) : null
@@ -23,34 +37,46 @@ export function createWebCurrentMessageMaterializer(pool: Pick<Pool, 'query'>, a
     signal?.throwIfAborted()
     const stored = result.rows[0]
     if (!stored || typeof stored.content !== 'string') throw new Error('用户消息不存在')
-    if (stored.files != null && !Array.isArray(stored.files)) throw new UnsupportedWebAgentMessageError('content')
-    if (parseAgentCommand(stored.content)?.recognized) throw new UnsupportedWebAgentMessageError('command')
-    if (stored.references_json != null && !Array.isArray(stored.references_json)) throw new UnsupportedWebAgentMessageError('content')
-    const references = (stored.references_json ?? []) as unknown[]
-    if (stored.content_json != null) {
-      const blocks = stored.content_json
-      if (!Array.isArray(blocks) || blocks.length !== 2 || !references.length
-        || !blocks[0] || typeof blocks[0] !== 'object' || blocks[0].type !== 'knowledge-context' || blocks[0].scope !== 'explicit-reference' || typeof blocks[0].text !== 'string'
-        || !blocks[1] || typeof blocks[1] !== 'object' || blocks[1].type !== 'text' || blocks[1].text !== stored.content)
-        throw new UnsupportedWebAgentMessageError('content')
-    }
-    let rawText = stored.content
-    let content: Json = stored.content_json != null ? stored.content_json as Json : stored.content
-    const cards = Array.isArray(stored.files) ? stored.files : []
-    if (cards.length) {
+    return materializeOwnedWebMessage(stored, ids => {
       if (!readAttachments) throw new UnsupportedWebAgentMessageError('attachment')
-      const resolved = await readAttachments(identity.ownerId, message.id, cards)
-      signal?.throwIfAborted()
-      if (resolved.attachments.some(attachment => attachment.kind !== 'text')) throw new UnsupportedWebAgentMessageError('attachment')
-      const materialized = await resolveCurrentTurnTextAttachments(stored.content, resolved.attachments, resolved.readText)
-      rawText = materialized.rawText
-      if (stored.content_json != null && Array.isArray(stored.content_json)) {
-        const blocks = structuredClone(stored.content_json) as Array<Record<string, unknown>>
-        const textBlock = blocks[1]
-        if (textBlock && textBlock.type === 'text' && textBlock.text === stored.content) textBlock.text = rawText
-        content = blocks as Json
-      } else content = rawText
-    }
-    return { currentUser: { persistedMessageId: message.id, rawText, message: { role: 'user', content } } }
+      return readAttachments(identity.ownerId, message.id, ids)
+    }, message.id, signal)
   }
+}
+
+/** 内容必须来自已校验归属的消息，附件读取由调用方绑定同一 owner 和消息。 */
+export async function materializeOwnedWebMessage(
+  stored: { content: string; content_json: unknown; files: unknown; references_json: unknown },
+  readAttachments: (cards: unknown[]) => ReturnType<ReturnType<typeof createCurrentMessageAttachmentReader>>,
+  messageId: string,
+  signal?: AbortSignal,
+): Promise<CurrentTurnSources> {
+  if (stored.files != null && !Array.isArray(stored.files)) throw new UnsupportedWebAgentMessageError('content')
+  if (parseAgentCommand(stored.content)?.recognized) throw new UnsupportedWebAgentMessageError('command')
+  if (stored.references_json != null && !Array.isArray(stored.references_json)) throw new UnsupportedWebAgentMessageError('content')
+  const references = (stored.references_json ?? []) as unknown[]
+  if (stored.content_json != null) {
+    const blocks = stored.content_json
+    if (!Array.isArray(blocks) || blocks.length !== 2 || !references.length
+      || !blocks[0] || typeof blocks[0] !== 'object' || blocks[0].type !== 'knowledge-context' || blocks[0].scope !== 'explicit-reference' || typeof blocks[0].text !== 'string'
+      || !blocks[1] || typeof blocks[1] !== 'object' || blocks[1].type !== 'text' || blocks[1].text !== stored.content)
+      throw new UnsupportedWebAgentMessageError('content')
+  }
+  let rawText = stored.content
+  let content: Json = stored.content_json != null ? stored.content_json as Json : stored.content
+  const cards = Array.isArray(stored.files) ? stored.files : []
+  if (cards.length) {
+    const resolved = await readAttachments(cards)
+    signal?.throwIfAborted()
+    if (resolved.attachments.some(attachment => attachment.kind !== 'text')) throw new UnsupportedWebAgentMessageError('attachment')
+    const materialized = await resolveCurrentTurnTextAttachments(stored.content, resolved.attachments, resolved.readText)
+    rawText = materialized.rawText
+    if (stored.content_json != null && Array.isArray(stored.content_json)) {
+      const blocks = structuredClone(stored.content_json) as Array<Record<string, unknown>>
+      const textBlock = blocks[1]
+      if (textBlock && textBlock.type === 'text' && textBlock.text === stored.content) textBlock.text = rawText
+      content = blocks as Json
+    } else content = rawText
+  }
+  return { currentUser: { persistedMessageId: messageId, rawText, message: { role: 'user', content } } }
 }

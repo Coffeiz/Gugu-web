@@ -12,5 +12,7 @@ import { desktopImReflectionJobColumns } from './0056_desktop_im_reflection_job_
 import { subagentWaitDeadline } from './0057_subagent_wait_deadline.js'
 
 import { conversationPins } from './0058_conversation_pins.js'
+import { calendarSync } from './0059_calendar_sync.js'
+import { calendarSyncOAuth } from './0060_calendar_sync_oauth.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins] as const
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth] as const

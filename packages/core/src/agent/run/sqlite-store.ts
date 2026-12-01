@@ -6,6 +6,8 @@ import { RunStoreRejected, type Lease, type RunCheckpoint, type RunEvent, type R
 import { terminalRunStates } from './lifecycle.js'
 import type { LeasePort, RunStore } from '../ports.js'
 import { createAgentInbox } from '../subagent/inbox.js'
+import { createSqlAgentPendingQueue } from '../sessions/pending-queue.js'
+import { claimDesktopChatAttachments } from '../attachments/desktop-store.js'
 import { createSubagentDeliveryStore } from '../subagent/delivery-store.js'
 import { assertRunCheckpoint, assertRunEventTransition, assertRunIdentity, createAgentRunCodec } from './codec.js'
 
@@ -52,6 +54,7 @@ export function createSqliteAgentRunStore<C>(
   const codec = createAgentRunCodec(secret)
   const deliveries = createSubagentDeliveryStore(db, secret)
   const inbox = createAgentInbox(db, secret)
+  const pendingQueue = createSqlAgentPendingQueue(db, 'sqlite', {})
   const now = options.now ?? Date.now
 
   async function transaction(work: (tx: Transaction<Database>) => Promise<void>) {
@@ -96,6 +99,7 @@ export function createSqliteAgentRunStore<C>(
   return {
     readSubagentFinals: deliveries.pending,
     readAgentInbox: inbox.pending,
+    readSteeredInput: identity => pendingQueue.readSteered(identity.ownerId, Number(identity.sessionId), identity.runId),
     isSubagentPending: deliveries.isPending,
     hasPendingSubagents: deliveries.hasPending,
     async read(identity) {
@@ -142,6 +146,9 @@ export function createSqliteAgentRunStore<C>(
           WHERE user_id=${owner} AND session_id=${session} AND run_id=${run} AND version=${expectedVersion}
           RETURNING version`.execute(tx)
         if (!updated.rows.length) throw new RunStoreRejected('conflict')
+        if (change.steeredInputKeys?.length)
+          await pendingQueue.consumeSteered(tx, identity.ownerId, Number(identity.sessionId), run, change.steeredInputKeys,
+            (messageId, ids) => claimDesktopChatAttachments(tx, identity.ownerId, messageId, ids, Number(identity.sessionId)))
         if (change.agentInboxWaiting === true) await sql`
           INSERT INTO agent_inbox_waits(owner_id,session_id,run_id) VALUES(${identity.ownerId},${identity.sessionId},${run})
           ON CONFLICT(owner_id,session_id,run_id) DO NOTHING`.execute(tx)

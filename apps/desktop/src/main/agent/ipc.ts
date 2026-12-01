@@ -242,6 +242,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           const queueCommand = command as Extract<import('@gugu/core/desktop').DesktopAgentSessionCommand, { action: 'queue' }>
           const { operationId, queueAction } = queueCommand
           const params: Record<string, unknown> = { action: queueAction }
+          if (queueCommand.queueAction === 'steer') params.expected_run_id = queueCommand.expectedRunId
           if ('queueId' in queueCommand) params.queue_id = queueCommand.queueId
           if ('sessionId' in queueCommand) params.session_id = queueCommand.sessionId
           if ('items' in queueCommand) params.items = queueCommand.items

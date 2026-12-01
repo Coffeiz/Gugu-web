@@ -102,7 +102,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.runModel': ['id', 'runId'],
   'agent.sessions.respond': ['id', 'runId', 'promptId', 'eventId', 'token', 'selectedOptionIds', 'customAnswer', 'text', 'secrets', 'model', 'embedding'],
   'agent.sessions.append': ['id', 'text', 'reply', 'clientId'],
-  'agent.sessions.queue': ['action', 'queue_id', 'session_id', 'items', 'removed_keys', 'key', 'claim_token'],
+  'agent.sessions.queue': ['action', 'queue_id', 'session_id', 'items', 'removed_keys', 'key', 'claim_token', 'expected_run_id'],
   'skills.tools': ['offset'],
   'mcp.list': ['offset'],
   'mcp.config': ['id'],
@@ -146,6 +146,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'undo.apply': ['context_id', 'undo_id'],
   'undo.redo': ['context_id', 'undo_id'],
   'calendar.list': [],
+  'calendar.sync': ['action', 'connectionId', 'calendarId', 'after', 'discover', 'accessToken', 'sealedGrant', 'url', 'label', 'events', 'revision'],
   'calendar.create': ['title', 'date', 'time', 'endTime', 'description'],
   'calendar.update': ['id', 'body'],
   'calendar.delete': ['id', 'version'],
@@ -323,7 +324,7 @@ export function validateCommandParams(method: string, params: Fields): void {
   if (method === 'agent.attachments.forSession') safeInteger(params.id)
   if (method === 'agent.sessions.queue') {
     const action = params.action
-    if (!['read', 'imports', 'replace', 'patch', 'claim', 'release'].includes(String(action)))
+    if (!['read', 'imports', 'replace', 'patch', 'claim', 'release', 'steer'].includes(String(action)))
       throw new CoreError('invalid_request', '队列操作无效')
     if (action === 'imports') onlyFields(params, ['action'])
     else {
@@ -337,11 +338,14 @@ export function validateCommandParams(method: string, params: Fields): void {
           throw new CoreError('invalid_request', '队列项目无效')
         if (action === 'patch') safeInteger(params.session_id)
       } else {
-        onlyFields(params, action === 'claim'
-          ? ['action', 'queue_id', 'session_id', 'key']
-          : ['action', 'queue_id', 'session_id', 'key', 'claim_token'])
+        const fields = ['action', 'queue_id', 'session_id', 'key']
+        if (action === 'release') fields.push('claim_token')
+        if (action === 'steer') fields.push('expected_run_id')
+        onlyFields(params, fields)
         safeInteger(params.session_id)
         safeInteger(params.key)
+        if (action === 'steer' && (typeof params.expected_run_id !== 'string' || !params.expected_run_id || params.expected_run_id.length > 128))
+          throw new CoreError('invalid_request', '引导参数无效')
         if (action === 'release' && (typeof params.claim_token !== 'string' || params.claim_token.length < 1 || params.claim_token.length > 128))
           throw new CoreError('invalid_request', '队列认领参数无效')
       }

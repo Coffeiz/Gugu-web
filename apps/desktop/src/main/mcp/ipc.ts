@@ -36,7 +36,8 @@ export function resourceHandlers(host: IpcHost, resolveProxy?: Parameters<typeof
   updateFileSkill?: (id: string, expectedDigest: string, patch: SkillDocumentPatch, source: 'user' | 'clawhub') => Promise<{ id: string }>,
   deleteFileSkill?: (id: string, expectedDigest: string, source: 'user' | 'clawhub') => Promise<{ id: string }>,
   skillHistory?: (mode: 'undo' | 'redo') => Promise<{ changed: boolean }>,
-  createFileSkill?: (fields: { name: string; description_short: string; description_long: string | null; category: string; body: string; related_tools: string[]; enabled?: boolean }) => Promise<{ id: string }>): IpcHandlers {
+  createFileSkill?: (fields: { name: string; description_short: string; description_long: string | null; category: string; body: string; related_tools: string[]; enabled?: boolean }) => Promise<{ id: string }>,
+  calendarSync?: (command: Record<string, unknown>) => Promise<unknown>): IpcHandlers {
   const tested = new Map<string, { digest: string; result: Awaited<ReturnType<typeof testMcp>> }>()
   const citationSite = createCitationSiteLookup({
     async withTransport(signal, execute) {
@@ -51,6 +52,7 @@ export function resourceHandlers(host: IpcHost, resolveProxy?: Parameters<typeof
       if (!command || typeof command !== 'object' || !('domain' in command) || !('action' in command))
         throw new DesktopError('invalid_request', '资源操作无效')
       const { domain, action } = command
+      if (domain === 'calendar-sync' && calendarSync) return calendarSync(command as Record<string, unknown>)
       if (domain === 'citation' && action === 'site-name' && 'url' in command)
         return { name: await citationSite(command.url) }
       if (domain !== 'skills' && domain !== 'mcp') throw new DesktopError('invalid_request', '资源类型无效')

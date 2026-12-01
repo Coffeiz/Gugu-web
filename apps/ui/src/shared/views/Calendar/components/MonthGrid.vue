@@ -41,7 +41,7 @@
               class="event-chip cal-chip"
               :data-calendar-edit-event="ev.calendarType === 'event' ? ev.id : undefined"
               :class="{ 'chip-proj': ev.calendarType === 'project', 'chip-ev-click': ev.calendarType === 'event', 'cal-done': ev.calendarType === 'project' && ev.status === 'done' }"
-              :style="{ background: ev.accent + '28', color: darkenHex(ev.accent), borderColor: ev.accent + '70', cursor: ev.calendarType === 'project' && ev.status === 'done' ? 'pointer' : (ev.calendarType ? 'grab' : 'default') }"
+              :style="{ background: ev.accent + '28', color: darkenHex(ev.accent), borderColor: ev.accent + '70', cursor: ev.external || ev.calendarType === 'project' && ev.status === 'done' ? 'pointer' : (ev.calendarType ? 'grab' : 'default') }"
               @click.left.stop="ev.calendarType === 'project' ? emit('open-project', ev) : (ev.calendarType === 'event' && emit('edit-event', ev, $event))"
               @contextmenu.prevent.stop="ev.calendarType === 'event' && emit('edit-event', ev, $event)"
               @mousedown.stop="ev.calendarType === 'project' ? emit('start-project-chip-drag', ev, $event) : (ev.calendarType === 'event' && emit('start-event-drag', ev, $event))"
@@ -51,7 +51,7 @@
                 <div class="bar-rh bar-rh-right" @click.stop @mousedown.left.stop.prevent="emit('start-bar-resize', ev, 'end', $event)"></div>
               </template>
               <span v-if="ev.calendarType === 'project'" class="chip-proj-tag">{{ t('calendar.project') }}</span>
-              <span v-else class="chip-proj-tag chip-ev-tag">{{ t('calendar.event') }}</span>
+              <span v-else class="chip-proj-tag chip-ev-tag">{{ ev.external?.source ?? t('calendar.event') }}</span>
               <span v-if="ev.calendarType === 'project'" class="bar-status-dot" :class="'bsd-' + ev.status"></span>
               <span class="chip-label">{{ ev.name }}</span>
             </div>

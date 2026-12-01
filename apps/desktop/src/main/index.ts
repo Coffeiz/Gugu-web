@@ -83,6 +83,7 @@ import {
   DesktopError,
 } from './core-host.js'
 import { workspaceHandlers } from './workspace/ipc.js'
+import { createDesktopCalendarSync } from './calendar-sync/google-oauth.js'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
 import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from './agent/paid-search-host.js'
 import { createDesktopMailService } from './mail/index.js'
@@ -827,6 +828,8 @@ else {
             }
             return names
           },
+        }), createDesktopCalendarSync(host, process.env, () => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.calendarSyncChanged)
         })),
         ...agentSessionHandlers(host, agentModel, undefined, resolveEmbedding,
           attachIds => removeDesktopAgentAttachmentFiles(dataDirectory, attachIds), workspaceCommands),

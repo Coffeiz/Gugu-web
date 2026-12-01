@@ -19,7 +19,7 @@ export { createClawHubSearch, createClawHubSearchWithTransport, createClawHubTre
 export { createClawHubDownload, createClawHubPreview, readClawHubArchive } from './clawhub-download.js'
 export { stageSkillPackage } from './package-stage.js'
 export { skillPackageDigest } from './package-digest.js'
-export { createLocalSkillPackageMover } from './package-move.js'
+export { createLocalSkillPackageMover, moveSkillPackageToNewDirectory } from './package-move.js'
 export { createSkillPackageUndoAdapter } from './undo-adapter.js'
 export type { SkillPackageUndoStorage } from './undo-adapter.js'
 export { ensureSkillDirectory } from './safe-directory.js'

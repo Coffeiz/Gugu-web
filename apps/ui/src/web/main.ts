@@ -1,4 +1,6 @@
 import { installMailLinks, openMailComposer } from '@/api/mailLinks'
+import { calendarSyncAccessKey } from '@/services/calendarSyncAccess'
+import { webCalendarSyncAccess } from './calendarSyncAccess'
 import { pathFileAccessKey } from '@/services/pathFileAccess'
 import { pathFilesApi } from '@/services/api'
 import { scheduleAccessKey } from '@/services/scheduleAccess'
@@ -41,6 +43,7 @@ setupInteractionRuntime()
 const app = createApp(App)
 
 app.provide(searchAccessKey, webSearchAccess)
+app.provide(calendarSyncAccessKey, webCalendarSyncAccess)
 app.provide(mailAccessKey, webMailAccess)
 app.provide(pathFileAccessKey, pathFilesApi)
 app.provide(scheduleAccessKey, webScheduleAccess)

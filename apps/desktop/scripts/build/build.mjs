@@ -99,6 +99,15 @@ if (process.platform === 'darwin') {
     '-framework', 'AppKit', '-I', resolve(dirname(process.execPath), '../include/node'),
     resolve(root, 'native/macos/chat-fab-glass.mm'), '-o', resolve(nativeDir, 'chat-fab-glass.node')],
   { stdio: 'inherit' })
+  const calendarSource = resolve(root, 'src/main/calendar-sync/eventkit/CalendarBridge.swift')
+  const calendarPlist = resolve(root, 'src/main/calendar-sync/eventkit/Info.plist')
+  for (const arch of ['arm64', 'x86_64']) {
+    execFileSync('xcrun', ['swiftc', '-parse-as-library', '-target', `${arch}-apple-macosx13.5`,
+      '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT', '-Xlinker', '__info_plist', '-Xlinker', calendarPlist,
+      calendarSource, '-o', resolve(nativeDir, `calendar-bridge-${arch}`)], { stdio: 'inherit' })
+  }
+  execFileSync('xcrun', ['lipo', '-create', resolve(nativeDir, 'calendar-bridge-arm64'),
+    resolve(nativeDir, 'calendar-bridge-x86_64'), '-output', resolve(nativeDir, 'calendar-bridge')], { stdio: 'inherit' })
 }
 await copyFile(resolve(root, '../../packages/core/src/agent/subagent/searcher/prompt.md'), resolve(root, 'dist/main/prompt.md'))
 await buildDesktopAgentRuntime()

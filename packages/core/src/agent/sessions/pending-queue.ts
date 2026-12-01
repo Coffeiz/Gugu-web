@@ -42,7 +42,7 @@ export function mergePendingQueueItems(existing: unknown, incoming: Item[], remo
 export function visiblePendingQueueItems(queueId: string, sessionId: number | null, items: unknown, now: number, trustedProjection = false) {
   return (Array.isArray(items) ? items : []).flatMap((item: unknown) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return []
-    const { _claim_token: token, _claim_until: until, claimed, ...visible } = item as Item
+    const { _claim_token: token, _claim_until: until, _steer_run_id: _steerRunId, claimed, ...visible } = item as Item
     return [{ ...visible, queue_id: queueId, session_id: sessionId, claimed: trustedProjection ? claimed === true : Boolean(token && typeof until === 'number' && until > now) }]
   })
 }
@@ -91,7 +91,7 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
     const result = await sql<{ session_id: number | null; items: unknown }>`SELECT session_id,items FROM conversation_pending_queues WHERE user_id=${owner} AND queue_id=${queueId}${suffix}`.execute(tx)
     return row(result.rows[0])
   }
-  async function write(tx: Transaction<any>, owner: string, queueId: string, session: number | null, items: Item[]) {
+  async function write(tx: Db, owner: string, queueId: string, session: number | null, items: Item[]) {
     if (!items.length) { await sql`DELETE FROM conversation_pending_queues WHERE user_id=${owner} AND queue_id=${queueId}`.execute(tx); return }
     const data = JSON.stringify(items), value = dialect === 'postgres' ? sql`${data}::jsonb` : sql`${data}`
     const timestamp = dialect === 'postgres' ? sql`CURRENT_TIMESTAMP` : sql`${databaseTime((options.clock ?? nowUtc)(), 'sqlite')}`
@@ -99,6 +99,75 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       ON CONFLICT(user_id,queue_id) DO UPDATE SET session_id=excluded.session_id,items=excluded.items,updated_at=excluded.updated_at`.execute(tx)
   }
   return {
+    async steer(ownerId: string, session: number, queueId: string, key: number, expectedRunId: string) {
+      if (!Number.isSafeInteger(key) || key < 1 || typeof expectedRunId !== 'string' || !expectedRunId || expectedRunId.length > 128)
+        throw new TypeError('引导参数无效')
+      const owner = ownerKey(ownerId)
+      return transaction(owner, queueId, async tx => {
+        await owned(tx, owner, session, queueId)
+        const current = await read(tx, owner, queueId, true)
+        const items = current?.sessionId === session && Array.isArray(current.items) ? current.items as Item[] : []
+        const item = items.find(value => value?.key === key)
+        if (!item || item._claim_token && Number(item._claim_until) > now()) return false
+        const { text, attachments, references } = pendingQueueItemSchema.parse({
+          key, text: item.text, attachments: item.attachments, references: item.references,
+        })
+        if ((!text.trim() && !references.length && !attachments.length)
+          || attachments.some(attachment => !attachment.attach_id)) return false
+        const suffix = dialect === 'postgres' ? sql` FOR UPDATE` : sql``
+        const run = await sql`SELECT run_id FROM agent_run_checkpoints
+          WHERE user_id=${owner} AND session_id=${session} AND run_id=${expectedRunId}
+          AND status='running' AND phase<>'decision'${suffix}`.execute(tx)
+        if (!run.rows.length) return false
+        if (item._steer_run_id === expectedRunId) return true
+        await write(tx, owner, queueId, session, items.map(value => value === item ? { ...item, _steer_run_id: expectedRunId } : value))
+        return true
+      }, session)
+    },
+    async readSteered(ownerId: string, session: number, runId: string) {
+      const current = await read(db, ownerKey(ownerId), `session-${session}`)
+      const items = current?.sessionId === session && Array.isArray(current.items) ? current.items as Item[] : []
+      return items.filter(item => item?._steer_run_id === runId).map(item => {
+        const { key, text, attachments, references } = item
+        return pendingQueueItemSchema.parse({ key, text, attachments, references })
+      })
+    },
+    // 调用方持有运行提交事务，并已锁定会话及 checkpoint。
+    async consumeSteered(tx: Db, ownerId: string, session: number, runId: string, keys: readonly number[],
+      claimAttachments?: (messageId: number, ids: readonly string[]) => Promise<readonly Record<string, unknown>[]>) {
+      const owner = ownerKey(ownerId), queueId = `session-${session}`
+      const current = await read(tx, owner, queueId, true)
+      const items = current?.sessionId === session && Array.isArray(current.items) ? current.items as Item[] : []
+      const selected = new Set(keys)
+      const remaining = items.filter(item => item?._steer_run_id !== runId || !selected.has(item.key as number))
+      if (items.length - remaining.length !== selected.size) throw new CoreError('conflict', '引导消息已变更')
+      const at = dialect === 'postgres' ? sql`CURRENT_TIMESTAMP` : sql`${databaseTime((options.clock ?? nowUtc)(), 'sqlite')}`
+      for (const key of selected) {
+        const item = items.find(value => value.key === key && value._steer_run_id === runId)!
+        const allocation = await sql<{ last_message_seq: number | string }>`UPDATE conversation_sessions
+          SET last_message_seq=last_message_seq+1,updated_at=${at}
+          WHERE id=${session} AND user_id=${owner} RETURNING last_message_seq`.execute(tx)
+        if (!allocation.rows.length) throw new QueueSessionNotFound()
+        const references = JSON.stringify(item.references ?? [])
+        const referenceValue = dialect === 'postgres' ? sql`${references}::jsonb` : sql`${references}`
+        const inserted = await sql<{ id: number | string }>`INSERT INTO conversation_messages
+          (session_id,conversation_seq,role,content,client_message_id,run_id,references_json,created_at,sent_at)
+          VALUES(${session},${allocation.rows[0]!.last_message_seq},'user',${String(item.text)},${`steer:${runId}:${key}`},${runId},${referenceValue},${at},${at})
+          RETURNING id`.execute(tx)
+        const attachments = z.array(pendingQueueAttachmentSchema).parse(item.attachments ?? [])
+        if (attachments.length) {
+          const ids = attachments.map(attachment => attachment.attach_id)
+          if (!claimAttachments || ids.some(id => !id)) throw new CoreError('invalid_request', '引导附件不可用')
+          const messageId = Number(inserted.rows[0]?.id)
+          if (!Number.isSafeInteger(messageId) || messageId < 1) throw new CoreError('storage_error', '引导消息写入失败')
+          const cards = await claimAttachments(messageId, ids as string[])
+          const encoded = JSON.stringify(cards)
+          const files = dialect === 'postgres' ? sql`${encoded}::jsonb` : sql`${encoded}`
+          await sql`UPDATE conversation_messages SET files=${files} WHERE session_id=${session} AND id=${messageId}`.execute(tx)
+        }
+      }
+      await write(tx, owner, queueId, session, remaining)
+    },
     async consumeClaim(tx: Transaction<any>, ownerId: string, session: number, key: number, claimToken: string) {
       const owner = ownerKey(ownerId), queueId = `session-${session}`
       await owned(tx, owner, session, queueId)
@@ -127,7 +196,20 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       await owned(tx, owner, session, queueId)
       const current = await read(tx, owner, queueId, true)
       if (!current && !items.length) return
-      await write(tx, owner, queueId, session, mergePendingQueueItems(current?.items, items, removed))
+      const existing = Array.isArray(current?.items) ? current.items as Item[] : []
+      const reserved = existing.filter(item => typeof item?._steer_run_id === 'string')
+      const protectedKeys = new Set<unknown>()
+      if (reserved.length) {
+        const running = await sql<{ run_id: string }>`SELECT run_id FROM agent_run_checkpoints
+          WHERE user_id=${owner} AND session_id=${session} AND status IN ('running','waiting','preparing')`.execute(tx)
+        const active = new Set<unknown>(running.rows.map(row => row.run_id))
+        for (const item of reserved) {
+          if (active.has(item._steer_run_id)) protectedKeys.add(item.key)
+          else delete item._steer_run_id
+        }
+      }
+      await write(tx, owner, queueId, session, mergePendingQueueItems(existing,
+        items.filter(item => !protectedKeys.has(item.key)), removed.filter(key => !protectedKeys.has(key))))
     }, session) },
     claim: async (owner: string, session: number, queueId: string, key: number) => { owner = ownerKey(owner); if (!Number.isSafeInteger(key) || key < 1) throw new TypeError('队列项目无效'); return transaction(owner, queueId, async tx => {
       await owned(tx, owner, session, queueId)
@@ -138,7 +220,8 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       const time = now()
       if (!item || item._claim_token && typeof item._claim_until === 'number' && item._claim_until > time) return { claimToken: null }
       const claimToken = token()
-      await write(tx, owner, queueId, session, items.map(value => value === item ? { ...item, _claim_token: claimToken, _claim_until: time + 60 } : value))
+      const { _steer_run_id: _steerRunId, ...ordinary } = item
+      await write(tx, owner, queueId, session, items.map(value => value === item ? { ...ordinary, _claim_token: claimToken, _claim_until: time + 60 } : value))
       return { claimToken }
     }, session) },
     release: (owner: string, session: number, queueId: string, key: number, claimToken: string) => { owner = ownerKey(owner); if (!Number.isSafeInteger(key) || key < 1 || typeof claimToken !== 'string' || !claimToken || claimToken.length > 128) throw new TypeError('认领参数无效'); return transaction(owner, queueId, async tx => {

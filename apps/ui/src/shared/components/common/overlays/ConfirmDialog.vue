@@ -2,6 +2,7 @@
   <BaseModal
     :show="Boolean(active)"
     :teleport-to="teleportTo"
+    :contained="Boolean(scope)"
     width="var(--confirm-dialog-width)"
     background="var(--confirm-dialog-bg)"
     @close="settle(false)"
@@ -29,8 +30,8 @@ import BaseModal from './BaseModal.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
 
-defineProps<{ teleportTo?: string }>()
-const { active, settle } = useConfirmDialog()
+const props = defineProps<{ teleportTo?: string; scope?: ReturnType<typeof useConfirmDialog> }>()
+const { active, settle } = props.scope ?? useConfirmDialog()
 </script>
 
 <style scoped>

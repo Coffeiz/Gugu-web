@@ -46,6 +46,7 @@ import { createCalendarEvent, EventCreateError } from '../calendar/application/e
 import { createCalendarEventReader } from '../calendar/application/event-read.js'
 import { createBorrowedCalendarCreateStore } from '../calendar/create-store.js'
 import { createKyselyCalendarReadPort } from '../calendar/read-store.js'
+import { desktopCalendarSync } from '../calendar/sync/desktop.js'
 import { createBorrowedKyselyCalendarMutationStores } from '../calendar/mutation-store.js'
 import { updateCalendarEvent, EventUpdateError } from '../calendar/application/event-update.js'
 import { deleteCalendarEvent, EventDeleteError } from '../calendar/application/event-delete.js'
@@ -562,6 +563,10 @@ try {
                 const sessionId = safeInteger(job.params.session_id)
                 await settleSessionInteraction(sessionId)
                 result = await pendingQueue.claim(ownerId, sessionId, job.params.queue_id as string, safeInteger(job.params.key))
+              } else if (action === 'steer') {
+                const accepted = await pendingQueue.steer(ownerId, safeInteger(job.params.session_id),
+                  job.params.queue_id as string, safeInteger(job.params.key), job.params.expected_run_id as string)
+                result = { accepted }
               } else result = await pendingQueue.release(ownerId, safeInteger(job.params.session_id),
                 job.params.queue_id as string, safeInteger(job.params.key), job.params.claim_token as string)
               break
@@ -974,6 +979,9 @@ try {
             tx => applyUndoInTransaction(tx, runtime.backend, ownerId, job.params.context_id as string, job.params.undo_id as string, job.method === 'undo.apply' ? 'undo' : 'redo', { adapters: { calendar: createCalendarUndoAdapter(runtime.backend) } }), { signal })
           if (outcome.error) throw new UndoError(outcome.error.code, outcome.error.message, outcome.error.statusCode)
           result = replayed ? { ...outcome.result!, events: [] } : outcome.result
+        } else if (job.method === 'calendar.sync') {
+          validateCommandParams(job.method, job.params)
+          result = await desktopCalendarSync(runtime.db, ownerId, job.params, signal)
         } else if (job.method === 'calendar.list') {
           validateCommandParams(job.method, job.params)
           result = await createCalendarEventReader(createKyselyCalendarReadPort(runtime.db, runtime.backend)).list(ownerId)

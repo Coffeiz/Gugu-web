@@ -18,6 +18,7 @@ const events = new Map(Object.entries({
   'gateway.start_failed': '消息网关启动失败',
   'gateway.stop_failed': '消息网关停止失败',
   'gateway.degraded': '消息网关运行异常',
+  'calendar.sync_failed': '外部日历自动同步失败',
   'gateway.rag_timeout': '消息知识检索超时',
   'gateway.rag_late_completion': '消息知识检索超时后完成',
   'sandbox.probe_failed': '沙箱探测失败',

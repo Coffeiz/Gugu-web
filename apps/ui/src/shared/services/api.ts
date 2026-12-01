@@ -915,6 +915,8 @@ export const agentApi = {
     request('PATCH', `/agent/pending-queues/${encodeURIComponent(queueId)}`, { session_id: sessionId, items, remove_keys: removeKeys }),
   claimPendingQueueItem: (queueId: string, sessionId: number, key: number) =>
     post<{ claim_token: string | null; reason?: string }>(`/agent/pending-queues/${encodeURIComponent(queueId)}/items/${key}/claim`, { session_id: sessionId }),
+  steerPendingQueueItem: (queueId: string, sessionId: number, key: number, runId: string) =>
+    post<{ accepted: boolean }>(`/agent/pending-queues/${encodeURIComponent(queueId)}/items/${key}/steer`, { session_id: sessionId, expected_run_id: runId }),
   releasePendingQueueItem: (queueId: string, sessionId: number, key: number, claimToken: string) =>
     post<{ released: boolean }>(`/agent/pending-queues/${encodeURIComponent(queueId)}/items/${key}/release`, { session_id: sessionId, claim_token: claimToken }),
   getSessionState: (sessionId: string) => get<{ executionState: string; pendingMessageCount: number; active: boolean }>(`/agent/sessions/${sessionId}/state`),

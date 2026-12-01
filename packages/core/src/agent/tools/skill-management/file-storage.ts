@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, rename, rm, rmdir } from 'node:fs/promises'
+import { lstat, open, rename, rm } from 'node:fs/promises'
+import { moveSkillPackageToNewDirectory } from '../../skills/package-move.js'
 import { dirname, join } from 'node:path'
 import type { Transaction } from 'kysely'
 import { CoreError, dataContext } from '../../../contracts/index.js'
@@ -117,10 +118,8 @@ export function createLocalAgentSkillMutationAdapter(options: {
                 await ensureSkillDirectory(options.dataRoot, dirname(targetDirectory))
                 await writeJournal(loc.journal, { version: 1, fingerprint: loc.fingerprint, action: 'create', slug: loc.slug,
                   before: null, after, packageDigest })
-                try { await mkdir(targetDirectory, { mode: 0o700 }) }
-                catch (error) { if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw conflict(); throw error }
-                try { await rename(stagedDirectory, targetDirectory); written = true }
-                catch (error) { await rmdir(targetDirectory).catch(() => {}); throw error }
+                await moveSkillPackageToNewDirectory(stagedDirectory, targetDirectory)
+                written = true
                 await options.record(tx, { ...input.identity, ownerId: loc.owner, operationId: input.operationId,
                   slug: loc.slug, action: 'install', before: null, after, packageDigest })
               } })

@@ -182,7 +182,12 @@ export function fileWorkspaces(root: string, registry?: string, protectedRoot?: 
         if (bound) {
           if (selected === current) return false
           if (selected) {
-            await resolveRoot(selected)
+            try { await resolveRoot(selected) }
+            catch (error) {
+              if (error instanceof DesktopError && ['workspace_unavailable', 'forbidden'].includes(error.code))
+                throw new DesktopError('conflict', '工作区不可用，请重新连接或定位后再关联')
+              throw error
+            }
             selected.projectIds = [...new Set([...(selected.projectIds ?? []), projectId])]
             selected.activeProjectIds = [...(selected.activeProjectIds ?? []), projectId]
           }

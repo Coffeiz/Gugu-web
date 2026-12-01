@@ -9,6 +9,7 @@
     @pointerover="onRefPointerOver" @pointerleave="refDropHover = false">
     <!-- 用透明全窗锚点接收 Runtime 落地，避免把聊天窗口自身当作项目卡的 morph 目标。 -->
     <div ref="chatRefTargetEl" class="chat-ref-target" aria-hidden="true"></div>
+    <ConfirmDialog :scope="chatConfirm" />
 
     <Transition name="chat-drop-fade">
       <GuguChatDropOverlay v-if="isChatDragging && !dropFilesAsReferences" kind="attachment" />
@@ -133,10 +134,16 @@
         <div v-for="item in pendingQueue" :key="`${item.queueId}:${item.key}`" class="chat-pending-item" role="listitem">
           <span class="chat-pending-state">
             <Icon name="status.loading" :size="11" class="chat-pending-spin" />
-            <span>{{ t('chatUi.pendingQueue') }}</span>
+            <span>{{ t(item.steeringRunId ? 'chatUi.steerAccepted' : 'chatUi.pendingQueue') }}</span>
           </span>
           <span class="chat-pending-text" :title="item.text">{{ item.text || t('chatUi.pendingQueue') }}</span>
-          <button class="chat-pending-remove" :title="t('chatUi.removeQueued')" :aria-label="t('chatUi.removeQueued')" @click="emit('removeQueued', item.queueId, item.key)">
+          <button v-if="streaming && !item.steeringRunId && item.sessionId != null
+            && (item.text.trim() || item.references?.length || item.attachments?.length)
+            && (!item.attachments?.length || item.attachments.every(attachment => attachment.attach_id))"
+            type="button" class="chat-pending-remove chat-pending-steer" @click="emit('steerQueued', item.queueId, item.key)">
+            {{ t('chatUi.steerQueued') }}
+          </button>
+          <button v-if="!item.steeringRunId" class="chat-pending-remove" :title="t('chatUi.removeQueued')" :aria-label="t('chatUi.removeQueued')" @click="emit('removeQueued', item.queueId, item.key)">
             <Icon name="action.close" :size="12" />
           </button>
         </div>
@@ -175,7 +182,9 @@ import { RiArrowRightUpLine, RiPushpinLine, RiUnpinLine } from '@remixicon/vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { renderChatMd } from './markdown'
 import { showAppError } from '@/composables/core/useAppToast'
-import { confirmDialog } from '@/composables/core/useConfirmDialog'
+import { createConfirmDialogScope } from '@/composables/core/useConfirmDialog'
+import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+const chatConfirm = createConfirmDialogScope()
 import GuguChatDropOverlay from './GuguChatDropOverlay.vue'
 import type { ChatHistoryState } from './composables/useChatHistoryPagination'
 import { ref, computed, onUnmounted, watch } from 'vue'
@@ -292,6 +301,7 @@ const emit = defineEmits<{
   'update:inputText': [value: string]
   'update:references': [value: ChatReference[]]
   removeQueued: [queueId: string, key: number]
+  steerQueued: [queueId: string, key: number]
 }>()
 
 // inputText 是 props（只读），用 computed 包装成可写的 v-model 桥，把输入变化
@@ -329,6 +339,7 @@ watch(chatRefTargetEl, (element, previous) => {
   runtime.targets.setElement(`${CHAT_REF_SURFACE_ID}:target`, element)
 }, { flush: 'post' })
 onUnmounted(() => {
+  chatConfirm.cancelAll()
   runtime.targets.unregister(`${CHAT_REF_SURFACE_ID}:target`, chatRefTargetGeneration)
   runtime.surfaces.unregister(CHAT_REF_SURFACE_ID, chatRefSurfaceGeneration)
   window.removeEventListener('pointerup', onRefPointerUp)
@@ -404,7 +415,7 @@ watch(() => props.streaming, (streaming, wasStreaming) => {
 async function unpin(pinId: string) {
   const id = props.sessionId
   const revision = pinRevision
-  if (pinBusy.value || !await confirmDialog({
+  if (pinBusy.value || !await chatConfirm.confirm({
     title: t('chatUi.unpin'), message: t('chatUi.unpinConfirm'), confirmText: t('chatUi.unpin'),
   })) return
   if (id === props.sessionId && revision === pinRevision && !pinBusy.value) await updatePins({ operation: 'unpin', pinId })
@@ -750,6 +761,7 @@ defineExpose({
   cursor: pointer; transition: background 0.12s, color 0.12s;
 }
 .chat-pending-remove svg { display: block; }
+.chat-pending-steer { width: auto; padding-inline: var(--space-xs); white-space: nowrap; }
 .chat-pending-remove:hover { background: color-mix(in srgb, var(--content-primary) 9%, transparent); color: var(--content-primary); }
 
 /* 收起按钮（窗口头部，不在侧栏里） */
