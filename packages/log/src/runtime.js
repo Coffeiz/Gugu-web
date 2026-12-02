@@ -33,6 +33,8 @@ const conditions = new Set((
   'secret_wake_pending session_delete_cleanup_pending session_delete_notification_pending ' +
   'shortcut_notification_pending shortcut_read_unavailable start stop typing poll-unavailable ' +
   'config-unavailable listener-unavailable connection-failed cleanup-failed post-commit-pending qface-unavailable ' +
+  'im_command_reply_failed im_reply_send_failed pending_ask_dispatch ' +
+  'qq_reference_write qq_group_dispatch qq_group_recovery qq_cancel_reply qq_media_stage wechat-schedule-reach-unavailable ' +
   'im_delivery_policy_changed im_dispatch_order_unavailable im_preferences_unavailable im_model_unavailable ' +
   'platform-unavailable admission-pending admission-unknown admission-unavailable callback-cleanup-pending ' +
   'telegram-poll-unavailable telegram-cleanup-failed telegram-media-notice-failed wechat-voice-notice-failed wechat-cleanup-failed wechat-poll-unavailable wechat-sender-unmatched wechat-start-notify-unavailable wechat-stop-notify-unavailable wechat-typing-ticket-unavailable wechat-typing-unavailable wechat-typing-revoked wechat-typing-stop-unavailable ' +

@@ -1725,6 +1725,8 @@ html[data-theme='light'] .chat-window :deep(.chat-smart-layout-view :is(progress
   margin-top: 3px; padding: 0 3px;
 }
 :deep(.msg-time) { font-size: 10px; color: var(--text-secondary); }
+:deep(.msg.user .msg-footer) { padding-inline-end: 0; }
+:deep(.msg.user .msg-footer > .msg-time) { order: 1; }
 :deep(.msg-copy-btn) {
   width: 18px; height: 18px; border-radius: 4px; border: none;
   background: none; color: var(--text-secondary);

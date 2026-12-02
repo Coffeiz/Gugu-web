@@ -388,10 +388,14 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
     if (error instanceof MissingContentBlock) {
       observe(() => dependencies.diagnose?.('anthropic_missing_content_block', { eventType: error.eventType, index: error.index, blockCount: error.blockCount }))
     }
-    // 已显示正文时，仅允许为缺失的结束事件恢复纯文本，且必须匹配已显示的前缀。
-    const recoverVisible = !!visible && error instanceof MissingContentBlock && error.eventType === 'content_block_stop'
+    const missingBlock = error instanceof MissingContentBlock
+    const connectionReset = error instanceof ProviderError && error.code === 'network'
+      && error.options.stage === 'stream' && error.options.status === 200
+      && error.options.transportCode === 'ECONNRESET'
+    // 已显示正文时只恢复纯文本，并核对前缀。出现工具块或思考块时保留原失败。
+    const recoverVisible = Boolean(visible) && (connectionReset || (missingBlock && error.eventType === 'content_block_stop'))
       && [...blocks.values()].every(({ block }) => block.type === 'text')
-    if (error instanceof MissingContentBlock && ((!visible && !partialOutput) || recoverVisible)) {
+    if ((missingBlock && !visible && !partialOutput) || recoverVisible) {
       try {
         const message = await requestJson(dependencies, anthropicRequest(input, false), input.signal)
         if (recoverVisible && (!Array.isArray(message.content)

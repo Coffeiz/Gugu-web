@@ -21,7 +21,7 @@ const blockStart = (index: number, content_block: unknown) => ({ type: 'content_
 const delta = (index: number, value: unknown) => ({ type: 'content_block_delta', index, delta: value })
 const stop = (index: number) => ({ type: 'content_block_stop', index })
 const end = { type: 'message_stop' }
-function fixture(responses: readonly (({ events: readonly unknown[] } | { json: unknown }) & { status?: number })[]) {
+function fixture(responses: readonly (({ events: readonly unknown[] } | { json: unknown }) & { status?: number; reset?: boolean })[]) {
   const requests: ProviderHttpRequest[] = [], closed: number[] = []
   const dependencies: ProviderDriverDependencies = {
     digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'), diagnose: vi.fn(),
@@ -31,7 +31,7 @@ function fixture(responses: readonly (({ events: readonly unknown[] } | { json: 
       if (!response) throw new Error('不应有额外模型请求')
       const body = 'events' in response ? response.events.map(event => `event: ${String(record(event).type)}\ndata: ${JSON.stringify(event)}\n\n`).join('') : JSON.stringify(response.json)
       return { status: response.status ?? 200, headers: { 'content-type': 'events' in response ? 'text/event-stream' : 'application/json' },
-        body: (async function* () { const bytes = new TextEncoder().encode(body); for (let i = 0; i < bytes.length; i += 7) yield bytes.slice(i, i + 7) })(),
+        body: (async function* () { const bytes = new TextEncoder().encode(body); for (let i = 0; i < bytes.length; i += 7) yield bytes.slice(i, i + 7); if (response.reset) throw Object.assign(new Error('合成连接重置'), { code: 'ECONNRESET' }) })(),
         cancel: () => { if (!closed.includes(index)) closed.push(index) } }
     }) },
   }
@@ -147,6 +147,35 @@ describe('Anthropic真实HTTP协议边界', () => {
     expect(events.filter(event => event.type === 'token').map(event => event.text)).toEqual(['已输出', '后续'])
     expect(final(events)).toMatchObject({ text: '已输出后续', calls: [] })
     expect(f.requests).toHaveLength(2)
+  })
+
+  it('HTTP 200 已输出纯文本后连接重置，只追加匹配前缀的正文', async () => {
+    const f = fixture([{ events: [start(), blockStart(0, { type: 'text', text: '已输出' })], reset: true },
+      { json: { content: [{ type: 'text', text: '已输出后续' }], stop_reason: 'end_turn' } }])
+    const events = await collect(invocation(), f.dependencies)
+    expect(events.filter(event => event.type === 'token').map(event => event.text)).toEqual(['已输出', '后续'])
+    expect(final(events)).toMatchObject({ text: '已输出后续', calls: [] })
+    expect(f.requests.map(request => record(request.body).stream)).toEqual([true, undefined])
+    expect(f.closed).toEqual([0, 1])
+  })
+
+  it.each([
+    [{ type: 'text', text: '不同的正文' }],
+    [{ type: 'text', text: '已输出' }, { type: 'tool_use', id: 'synthetic', name: 'lookup', input: {} }],
+  ].map(content => ({ content })))('断线恢复拒绝前缀不一致或新增工具调用', async ({ content }) => {
+    const f = fixture([{ events: [start(), blockStart(0, { type: 'text', text: '已输出' })], reset: true },
+      { json: { content, stop_reason: 'end_turn' } }])
+    await expect(collect(invocation(), f.dependencies)).rejects.toMatchObject({
+      code: 'protocol', options: { protocolDetail: 'recovery_content_mismatch', retryable: false },
+    })
+    expect(f.requests).toHaveLength(2)
+  })
+
+  it('连接重置时已收到工具块，保留错误且不重新请求', async () => {
+    const f = fixture([{ events: [start(), blockStart(0, { type: 'text', text: '已输出' }), stop(0),
+      blockStart(1, { type: 'tool_use', id: 'synthetic', name: 'lookup', input: {} })], reset: true }])
+    await expect(collect(invocation(), f.dependencies)).rejects.toMatchObject({ code: 'network', options: { outputStarted: true } })
+    expect(f.requests).toHaveLength(1)
   })
 
   it('EOF不能冒充空成功，正常空message_stop保留空答供Harness重试', async () => {

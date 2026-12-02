@@ -41,10 +41,18 @@ export async function executeDesktopHostShell(command: string, cwd: string, time
   if (signal.aborted) stop()
   try {
     const exitCode = await new Promise<number | null>((resolve, reject) => {
-      child.once('error', () => reject(new Error('桌面宿主机 Shell 启动失败')))
+      child.once('error', error => {
+        // spawn 失败时没有 PID，命令未执行；已有 PID 的异常仍保留结果未知语义。
+        if (child.pid === undefined) resolve(null)
+        else reject(error)
+      })
       child.once('close', resolve)
     })
     signal.throwIfAborted()
+    if (child.pid === undefined) return {
+      ok: false, stdout: '', stderr: '', exit_code: null, timed_out: false, truncated: false,
+      error: '桌面宿主机 Shell 启动失败', error_code: 'shell_spawn_failed', cwd, scope: 'system', network_access: 'host',
+    }
     const output = (stream: 'stdout' | 'stderr') => {
       const text = Array.from(Buffer.concat(outputs[stream]).toString('utf8'))
       truncated ||= text.length > limit

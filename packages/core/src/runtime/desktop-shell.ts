@@ -165,7 +165,8 @@ export async function createDesktopShellTool(
         return fail('宿主机 Shell 授权已过期')
       }
       const value = await executeDesktopHostShell(input.command, hostCwd, input.timeout, input.max_output_chars, scope.signal)
-      return { kind: 'completed', successful: value.ok, executed: true, mutated: true, value }
+      const started = value.error_code !== 'shell_spawn_failed'
+      return { kind: 'completed', successful: value.ok, executed: started, mutated: started, value }
     }
 
     const backend = await platform.createExecutor().catch(() => null)
