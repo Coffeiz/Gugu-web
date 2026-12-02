@@ -31,6 +31,7 @@ export function createMermaidThemeConfig(
   themeCSS: string
   themeVariables: MermaidThemeColors & {
     fontFamily: string
+    cScale8: string
     nodeTextColor: string
     textColor: string
   }

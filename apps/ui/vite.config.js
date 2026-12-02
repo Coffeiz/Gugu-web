@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'node:path'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import Components from 'unplugin-vue-components/vite'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -82,6 +82,22 @@ const devSourceUrls = {
     if (Object.hasOwn(devSourceEntries, id)) return resolve(__dirname, devSourceEntries[id])
   },
   configureServer(server) {
+    // 保留无中文的模块 URL，同时监听 workspace 源文件。node_modules 下的链接不会触发热更新。
+    const chartSources = new Map(Object.entries(devSourceEntries)
+      .filter(([id]) => id.startsWith('@gugu/charts/'))
+      .map(([, path]) => {
+        const id = resolve(__dirname, path)
+        return [realpathSync(id), id]
+      }))
+    server.watcher.add([...chartSources.keys()])
+    server.watcher.on('change', file => {
+      const id = chartSources.get(file)
+      if (!id) return
+      const module = server.moduleGraph.getModuleById(id)
+      if (!module) return
+      server.moduleGraph.invalidateModule(module)
+      server.ws.send({ type: 'full-reload' })
+    })
     server.middlewares.use(async (req, res, next) => {
       if (req.method !== 'GET' || (req.url ?? '').split('?')[0] !== '/@vite/client') return next()
       try {

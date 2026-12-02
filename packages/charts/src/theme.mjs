@@ -152,6 +152,8 @@ export function createMermaidThemeConfig(colors, fontFamily) {
     ].join('\n'),
     themeVariables: {
       ...colors,
+      // 时间线的 section-7 使用 cScale8。Mermaid 的默认值会大幅提高亮度。
+      cScale8: colors.primaryColor,
       // Flowchart 节点使用 nodeTextColor，而不是所有图表都直接读取 primaryTextColor。
       // 显式同步可避免自定义 classDef 节点回退到 Mermaid 默认深色文字。
       nodeTextColor: colors.primaryTextColor,
