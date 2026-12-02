@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { ref, type Ref } from 'vue'
 import { preferencesApi } from '@/services/api'
 import { getLocale, isSupportedLocale, setLocale, type SupportedLocale } from '@/i18n'
-import { applyThemePalette, applyServerTheme } from '@/composables/core/useTheme'
+import { applyThemePalette, applyThemePreference, applyServerTheme } from '@/composables/core/useTheme'
 import { InteractionSync } from '@/interaction/sync/InteractionSync'
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import type { DesktopAgentPreference, DesktopAgentPreferenceKind, DesktopAgentPreferencePatch, DesktopAppearancePreferences } from '@gugu/core/desktop'
@@ -96,6 +96,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     projectSort.value = data.projectSort ?? 'default'
     locale.value = isSupportedLocale(data.locale) ? data.locale : null
     if (locale.value) setLocale(locale.value, true)
+    applyThemePreference(data.theme)
     applyThemePalette(data.palette)
   }
 

@@ -22,7 +22,7 @@
     <p class="data-muted">{{ t('profileDataUi.credentialsHint') }}</p>
 
     <div class="data-actions">
-      <button class="pm-save-btn" :disabled="creating || loading || (desktop && (!inventory || !local?.exportBusinessArchive))" @click="createExport">
+      <button type="button" class="pm-save-btn" :disabled="creating || loading || (desktop && (!inventory || !local?.exportBusinessArchive))" @click="createExport">
         {{ creating ? t('profileDataUi.creating') : t('profileDataUi.createExport') }}
       </button>
     </div>
@@ -153,6 +153,7 @@ import { useDesktopProfile } from './desktopProfile'
 import { computed, onMounted, onUnmounted, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { dataPortabilityApi, type DataExportJob, type DataImportJob } from '@/services/api'
 

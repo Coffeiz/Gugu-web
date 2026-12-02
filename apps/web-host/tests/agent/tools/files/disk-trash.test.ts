@@ -1,5 +1,5 @@
 import { createOwnerFileTools } from '../../../../src/modules/agent/tools/owner.js'
-import { createViewImageTool } from '../../../../src/modules/agent/tools/files/image.js'
+import { createViewMediaTool } from '../../../../src/modules/agent/tools/files/media.js'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -37,7 +37,7 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
   let authorizationFailure = false
   let abortDuringAuthorization: AbortController | null = null
   const ownerTools = createOwnerFileTools({
-    viewImage: createViewImageTool({ authorize: async () => false, supportsImage: async () => false, mount: async () => null,
+    viewMedia: createViewMediaTool({ authorize: async () => false, supportsImage: async () => false, mount: async () => null,
       async open() { throw new Error('本测试不读取图片') } }),
     async read() { return null },
     async mounts() { throw new Error('回收站不得创建 Shell 挂载') },

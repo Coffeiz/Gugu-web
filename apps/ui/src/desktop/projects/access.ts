@@ -7,6 +7,7 @@ import { showAppNotice } from '@/composables/core/useAppToast'
 
 export const desktopProjectAccess: ProjectAccess = {
   listContacts: () => desktopData.clients(),
+  createContact: fields => desktopData.createClient(fields),
   pickWorkspace: async (name) => {
     if ('guguDesktop' in window) {
       if (name) return (await requestDesktopFile({ action: 'workspace-create', name }) as { id: `desktop:${string}` }).id

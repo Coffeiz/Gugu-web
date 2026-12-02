@@ -10,6 +10,8 @@ import { pinyin } from 'pinyin-pro'
 import type { ClientFields, ClientSummary as ClientRow, ClientRelatedItem } from '@gugu/core'
 import FileListSortArrow from '@/views/Files/components/FileListSortArrow.vue'
 import ContactInformation from './components/ContactInformation.vue'
+import NewContactModal from './components/NewContactModal.vue'
+import { normalizeContactFields } from './contactFields'
 
 const props = defineProps<{
   clients: ClientRow[]
@@ -23,6 +25,7 @@ const route = useRoute()
 const router = useRouter()
 const editingId = ref<number>()
 const draft = ref<ClientFields>({ name: '' })
+const newDraft = ref<ClientFields>({ name: '' })
 const nameInput = ref<HTMLInputElement>()
 const descending = ref(false)
 const collator = new Intl.Collator('zh-CN', { sensitivity: 'base', numeric: true })
@@ -100,11 +103,12 @@ watch([() => route.query.object_id, () => props.clients], ([target, clients]) =>
 }, { immediate: true })
 
 function startCreate() {
+  newDraft.value = { name: '' }
   creating.value = true
-  reading.value = true
-  editingId.value = undefined
-  draft.value = { name: '' }
-  void nextTick(() => nameInput.value?.focus())
+}
+
+function closeCreate() {
+  if (!props.busy) creating.value = false
 }
 
 function startEdit({ id, name, email, phone, address, notes }: ClientRow) {
@@ -115,23 +119,15 @@ function startEdit({ id, name, email, phone, address, notes }: ClientRow) {
 }
 
 function cancelEdit() {
-  if (creating.value) reading.value = false
-  creating.value = false
   editingId.value = undefined
 }
 
-async function save() {
-  const fields = draft.value
+async function save(isNew: boolean) {
+  const source = isNew ? newDraft : draft
+  const fields = source.value
   if (props.busy || !fields.name.trim()) return
-  const isNew = creating.value
-  const saved = await props.saveContact({
-    name: fields.name.trim(),
-    email: fields.email?.trim() || null,
-    phone: fields.phone?.trim() || null,
-    address: fields.address?.trim() || null,
-    notes: fields.notes ?? '',
-  }, editingId.value)
-  if (!saved || draft.value !== fields || (isNew ? !creating.value : editingId.value !== saved.id)) return
+  const saved = await props.saveContact(normalizeContactFields(fields), isNew ? undefined : editingId.value)
+  if (!saved || source.value !== fields || (isNew ? !creating.value : editingId.value !== saved.id)) return
   if (isNew) {
     filter.value = 'all'
     query.value = ''
@@ -202,20 +198,20 @@ watch(selected, client => {
       </section>
 
       <section class="glass-card mail-content contacts-detail" data-overlay-scrollbar-owner :aria-label="$t('pageUi.contactDetails')">
-        <div class="contacts-scroll scroll-surface" :class="{ 'empty-state-viewport': !creating && !selected }">
+        <div class="contacts-scroll scroll-surface" :class="{ 'empty-state-viewport': !selected }">
           <ActionButton class="contacts-back" fit variant="secondary" @click="reading = false; cancelEdit()">
             <RiArrowLeftLine size="16px" aria-hidden="true" /> {{ $t('pageUi.backToList') }}
           </ActionButton>
-          <template v-if="creating || selected">
+          <template v-if="selected">
             <div class="contacts-profile">
-              <span v-if="!creating && selected" class="contacts-avatar contacts-avatar--large" aria-hidden="true">{{ Array.from(selected.name.trim())[0] }}</span>
+              <span class="contacts-avatar contacts-avatar--large" aria-hidden="true">{{ Array.from(selected.name.trim())[0] }}</span>
               <div class="contacts-identity">
-                <input v-if="creating || editingId === selected?.id" ref="nameInput" v-model="draft.name"
+                <input v-if="editingId === selected.id" ref="nameInput" v-model="draft.name"
                   class="form-input contact-name-input" form="contact-details-form" :aria-label="$t('pageUi.contactName')"
                   :placeholder="$t('pageUi.enterContactName')" required maxlength="200" :disabled="busy" />
                 <h2 v-else>{{ selected?.name }}</h2>
               </div>
-              <div v-if="!creating && selected" class="contacts-profile-actions">
+              <div class="contacts-profile-actions">
                 <ActionButton fit variant="secondary" :aria-label="favoriteIds.has(selected.id) ? $t('pageUi.unstar') : $t('pageUi.star')" :aria-pressed="favoriteIds.has(selected.id)" @click="toggleStar(selected.id)">
                   <RiStarFill v-if="favoriteIds.has(selected.id)" size="18px" aria-hidden="true" />
                   <RiStarLine v-else size="18px" aria-hidden="true" />
@@ -224,9 +220,9 @@ watch(selected, client => {
                 <ActionButton fit variant="secondary" :aria-label="$t('pageUi.deleteContact')" :disabled="busy" @click="emit('remove', selected)"><RiDeleteBinLine size="18px" aria-hidden="true" /></ActionButton>
               </div>
             </div>
-            <ContactInformation v-if="creating || editingId === selected?.id" v-model="draft" editing :busy="busy" @save="save" @cancel="cancelEdit" />
+            <ContactInformation v-if="editingId === selected.id" v-model="draft" editing :busy="busy" @save="save(false)" @cancel="cancelEdit" />
             <ContactInformation v-else-if="selected" :model-value="selected" :editing="false" :busy="busy" />
-            <ContactRelated v-if="selected && !creating && editingId !== selected.id" :key="selected.id" :contact-id="selected.id" :read-related="readRelated" />
+            <ContactRelated v-if="editingId !== selected.id" :key="selected.id" :contact-id="selected.id" :read-related="readRelated" />
           </template>
           <FirstUseEmptyState v-else :title="$t('pageUi.contactDetails')" :description="$t('pageUi.chooseContact')">
             <template #icon><RiUser3Line size="22px" /></template>
@@ -234,6 +230,7 @@ watch(selected, client => {
         </div>
       </section>
     </div>
+    <NewContactModal v-model="newDraft" :show="creating" :busy="busy" @close="closeCreate" @save="save(true)" />
   </section>
 </template>
 

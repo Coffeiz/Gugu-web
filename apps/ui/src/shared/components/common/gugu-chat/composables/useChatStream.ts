@@ -577,9 +577,13 @@ export function useChatStream(options: {
       outcome: ChatMessage['runOutcome'],
       targetUserMessageId = outcomeMessageDbId,
     ) => {
-      if (!outcome || !targetUserMessageId) return
-      const target = messages.value.find(message => message.dbId === targetUserMessageId)
-      if (target?.role === 'user') target.runOutcome = outcome
+      if (!outcome) return false
+      const target = targetUserMessageId
+        ? messages.value.find(message => message.role === 'user' && message.dbId === targetUserMessageId)
+        : undefined
+      if (!target) return false
+      target.runOutcome = outcome
+      return true
     }
     const syncAiIndex = () => {
       aiIdx = aiMessageId == null
@@ -879,14 +883,16 @@ export function useChatStream(options: {
               options.clearStatus()
               playGuguSfx('error')
               if (evt.run_outcome && typeof evt.run_outcome === 'object') {
-                applyRunOutcome(
+                const applied = applyRunOutcome(
                   evt.run_outcome as ChatMessage['runOutcome'],
                   Number.isInteger(eventUserMessageId) && eventUserMessageId > 0
                     ? eventUserMessageId
                     : undefined,
                 )
-                await options.scrollBottom()
-                continue
+                if (applied) {
+                  await options.scrollBottom()
+                  continue
+                }
               }
               const messageKey = typeof evt.message_key === 'string' ? evt.message_key : ''
               const params = (evt.message_params && typeof evt.message_params === 'object')

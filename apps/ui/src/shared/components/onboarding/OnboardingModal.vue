@@ -115,6 +115,7 @@
                 <ThemeSwitcher
                   :model-value="preference"
                   :family="family"
+                  :fixed-mono="fixedMono"
                   :palette="palette"
                   @update:model-value="setTheme"
                   @update:family="setFamily"
@@ -137,7 +138,7 @@
                 </div>
                 <div class="complete-option-row">
                   <span class="complete-option-mark"><RiCheckFill /></span>
-                  <div><b>{{ t('onboardingUi.steps.style') }}</b><small>{{ palette }} · {{ family }} · {{ preference }}</small></div>
+                  <div><b>{{ t('onboardingUi.steps.style') }}</b><small>{{ t(`preferences.paletteNames.${palette}`) }} · {{ family === 'glass' ? 'Aero' : 'Mono' }} · {{ t(preference === 'system' ? 'layout.followSystemOption' : `layout.${preference}`) }}</small></div>
                 </div>
                 <div class="complete-option-row">
                   <span class="complete-option-mark"><RiCheckFill /></span>
@@ -204,7 +205,7 @@ import ProfileByokPane from '@/components/common/profile/ProfileByokPane.vue'
 import ThemeSwitcher from '@/views/Design/components/ThemeSwitcher.vue'
 import { usePreferencesStore } from '@/stores/preferences'
 import { getLocale, type SupportedLocale } from '@/i18n'
-import { useTheme } from '@/composables/core/useTheme'
+import { useTheme, type ThemePreferenceWriter } from '@/composables/core/useTheme'
 import {
   flushOnboardingGuideProgress,
   onboardingGuideState,
@@ -212,11 +213,11 @@ import {
   setOnboardingGuideState,
 } from '@/composables/onboarding/useOnboardingGuide'
 
-const props = defineProps<{ show: boolean }>()
+const props = defineProps<{ show: boolean; fixedMono?: boolean; writeAppearance?: ThemePreferenceWriter }>()
 const emit = defineEmits<{ (event: 'close'): void }>()
 const { t } = useI18n()
 const preferences = usePreferencesStore()
-const { preference, family, palette, setTheme, setFamily, setPalette } = useTheme()
+const { preference, family, palette, setTheme, setFamily, setPalette } = useTheme(props.writeAppearance)
 
 const steps = ['locale', 'features', 'style', 'model', 'im', 'complete'] as const
 type Step = typeof steps[number]

@@ -294,7 +294,7 @@ export const filesApi = {
     }>
   }>(filePathUrl('xlsx-preview', path)),
   xlsxPreviewImage: async (path: string, imageId: number, version: number) => {
-    const res = await fetch(`${BASE_URL}/files/by-path/xlsx-preview-image/${imageId}?${new URLSearchParams({ path, v: String(version) })}`, {
+    const res = await fetch(`${BASE_URL}/files/by-path/xlsx-preview-media/${imageId}?${new URLSearchParams({ path, v: String(version) })}`, {
       credentials: 'include',
       headers: getCsrfHeaders(),
     })

@@ -85,7 +85,7 @@ export async function resolveDesktopChatReferences(
         父目录: dirname(file.path),
         相对路径: file.relativePath,
         说明: imageFilename.test(file.name)
-          ? 'view_image 使用绝对路径。宿主 Shell 使用父目录作为 cwd。'
+          ? 'view_media 使用绝对路径。宿主 Shell 使用父目录作为 cwd。'
           : '宿主 Shell 使用父目录作为 cwd。',
         ...selectionReferenceFields(ref.selection),
         正文节选: !ref.selection && file.text ? clip(file.text, 3000) : undefined,

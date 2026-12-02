@@ -659,7 +659,7 @@ export async function prepareRunCapabilities(input: {
     '浏览目录、查找文件、读取文本和普通文件操作用 shell。当前挂载、只读范围和写入确认规则照常生效；遇到权限限制先走正常授权流程。',
     ...(ports.workspaceSupported && names.includes('get_project') ? ['查询项目后优先用 get_project 返回的 location.value（kind 为 sandbox） 定位项目目录。'] : []),
     ...(!ports.workspaceSupported && names.includes('get_project') ? ['get_project 返回的 location.value（kind 为 host_absolute） 是 Desktop 文件服务确认的本机绝对路径；沙箱 Shell 无法访问，必须使用获得授权的宿主机 Shell，并把该字段用作 cwd。历史消息中的 /project/... 是旧逻辑地址，不能当作本机路径；没有返回 location 时不得根据项目名推导路径。'] : []),
-    ...(names.includes('view_image') ? ['找到图片后用 view_image 的 path 查看图片内容。'] : []),
+    ...(names.includes('view_media') ? ['找到媒体文件后可用 view_media 的 path 查看内容。'] : []),
     ...(names.includes('delete_item') ? ['删除文件或文件夹时优先用 delete_item 移入回收站。'] : []),
   ].join('\n')
   const shellReminder = shellState === null ? '' : catalog?.fixedAdapter

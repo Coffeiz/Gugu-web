@@ -11,11 +11,11 @@ export function createOwnerFileTools(options: {
   mounts: ShellOptions['mounts']
   shell?: Omit<ShellOptions, 'read' | 'mounts'>
   trash?: TrashOptions
-  viewImage: NonNullable<AgentToolRegistryOptions['viewImage']>
-}): Pick<AgentToolRegistryOptions, 'shell' | 'diskTrashTools' | 'viewImage'> {
-  const { shell, trash, viewImage, read, mounts } = options
+  viewMedia: NonNullable<AgentToolRegistryOptions['viewMedia']>
+}): Pick<AgentToolRegistryOptions, 'shell' | 'diskTrashTools' | 'viewMedia'> {
+  const { shell, trash, viewMedia, read, mounts } = options
   return {
-    viewImage,
+    viewMedia,
     ...(shell ? { shell: createWebAgentShell({ ...shell, read, mounts }) } : {}),
     ...(trash ? { diskTrashTools: createAgentDiskTrashTools(trash) } : {}),
   }

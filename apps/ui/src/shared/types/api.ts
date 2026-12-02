@@ -728,7 +728,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/files/{fid}/xlsx-preview-image/{image_id}": {
+    "/api/v1/files/{fid}/xlsx-preview-media/{image_id}": {
         parameters: {
             query?: never;
             header?: never;

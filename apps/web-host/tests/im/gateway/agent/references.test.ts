@@ -7,7 +7,7 @@ import test from 'node:test'
 import type { Pool } from 'pg'
 import { assertDurableCanonical, type CanonicalMessage, type MessageEntry } from '@gugu/core/agent'
 import { createImContextReferenceCodec, ImContextReferenceError } from '../../../../src/modules/im/gateway/agent/references.js'
-import { withViewImageReferences } from '../../../../src/modules/agent/tools/files/image.js'
+import { withViewMediaReferences } from '../../../../src/modules/agent/tools/files/media.js'
 import { createImMessageMaterializer } from '../../../../src/modules/im/gateway/inbound/message.js'
 import { imAttachmentScopeKey, type ImAttachmentScope } from '../../../../src/modules/im/gateway/inbound/attachments.js'
 
@@ -104,7 +104,7 @@ test('真实materializer+正式codec：本地PNG进入Canonical，持久引用�
     const materializer = createImMessageMaterializer({ ...f.options, storageRoot: directory, messageIds: ['11'], timezone: 'UTC', formatMessageTime: () => '合成时间' })
     const current = await materializer.materialize(identity, { id: '11', content: '', contentJson: null, files: [], references: [] })
     const codec = materializer.references(createImContextReferenceCodec(f.options))
-    const [durable] = await withViewImageReferences(codec).dehydrateBatch!([entry(current.currentUser!.message)], identity)
+    const [durable] = await withViewMediaReferences(codec).dehydrateBatch!([entry(current.currentUser!.message)], identity)
     assert.ok(durable)
     assertDurableCanonical(durable)
     assert.doesNotMatch(JSON.stringify(durable), new RegExp(png.toString('base64').slice(0, 16)))

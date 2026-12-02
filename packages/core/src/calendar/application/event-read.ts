@@ -3,13 +3,22 @@ import { calendarEventResponse } from '../event-projection.js'
 import type { CalendarEventProjectionInput } from '../event-projection.js'
 import type { EventUpdateReminderRecord } from './event-update.js'
 import { utc } from '../../data/codec.js'
+import type { ExternalCalendarEvent } from '../sync/contracts.js'
 
 export interface CalendarReadOptions { readonly signal?: AbortSignal }
-export interface AgentEventQuery { from?: string; to?: string; type?: string; limit: number }
+export interface AgentEventQuery { from?: string; to?: string; type?: string; limit: number; subscription?: string }
+export interface AgentSubscriptionEvent {
+  event: ExternalCalendarEvent
+  subscriptionId: string
+  label: string
+  localStart: string
+  localEnd: string
+}
 export interface CalendarAgentReadPort {
   list(ownerId: string, query: AgentEventQuery, signal?: AbortSignal): Promise<{
     events: readonly CalendarEventProjectionInput[]
     reminders: ReadonlyMap<number, readonly EventUpdateReminderRecord[]>
+    subscriptions?: readonly AgentSubscriptionEvent[]
   }>
   getById?(ownerId: string, eventId: number, signal?: AbortSignal): Promise<CalendarEventProjectionInput | null>
   findByTitle?(ownerId: string, title: string, signal?: AbortSignal): Promise<readonly CalendarEventProjectionInput[]>
@@ -54,7 +63,22 @@ export function createAgentCalendarReader(port: CalendarAgentReadPort) {
     signal?.throwIfAborted()
     const result = await port.list(dataContext(rawOwner).ownerId, query, signal)
     signal?.throwIfAborted()
-    return result.events.map(event => agentCalendarEventResponse(event, result.reminders.get(event.id) ?? []))
+    const local = result.events.map(event => agentCalendarEventResponse(event, result.reminders.get(event.id) ?? []))
+    if (!result.subscriptions?.length) return local
+    const external = result.subscriptions.map(({ event, subscriptionId, label, localStart, localEnd }) => {
+      const allDay = 'date' in event.start
+      const start = 'date' in event.start ? event.start.date : event.start.dateTime
+      const end = 'date' in event.end ? event.end.date : event.end.dateTime
+      return {
+        id: null, title: event.title, type: 'event', date: localStart.slice(0, 10),
+        time: allDay ? null : localStart.slice(11, 16), end_time: allDay ? null : localEnd.slice(11, 16),
+        project_id: null, description: event.description ?? null, reminders: [],
+        start, end, timezone: allDay ? null : 'Asia/Shanghai', all_day: allDay, read_only: true,
+        source: { provider: 'ics', subscription_id: subscriptionId, label },
+      }
+    })
+    const merged = [...local, ...external].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''))
+    return query.limit < 0 ? merged : merged.slice(0, query.limit)
   }
 }
 export interface CalendarEventReadPort {

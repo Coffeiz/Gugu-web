@@ -27,7 +27,7 @@
       const saved = localStorage.getItem('gugu-theme')
       const theme = saved === 'dark' || saved === 'light'
         ? saved
-        : (saved === 'system' && systemTheme.matches ? 'dark' : 'light')
+        : (systemTheme.matches ? 'dark' : 'light')
       document.documentElement.dataset.theme = theme
       document.documentElement.style.colorScheme = theme
     })()

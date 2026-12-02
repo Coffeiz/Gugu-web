@@ -50,9 +50,16 @@ export async function uploadMiniMaxVideo(source: VendorMediaSource, config: Prov
       url: `${url.origin}/v1/files/upload`, method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': `multipart/form-data; boundary=${boundary}` }, timeoutMs: 180_000,
       body: multipartBody({ purpose }, { name: source.name, mime: source.mime || 'application/octet-stream', source: bounded }, boundary, signal),
-    }, signal)
+    }, signal, source => JSON.parse(source, (key: string, value: unknown, context?: { source?: string }) => {
+      if (key !== 'file_id' || typeof value !== 'number') return value
+      // 文件 ID 是十进制标识。超过 JS 安全整数范围时必须保留响应中的原始数字。
+      const raw = context?.source
+      return raw && /^\d+$/u.test(raw) ? raw : Number.isSafeInteger(value) && value >= 0 ? String(value) : null
+    }))
+    const status = record(data.base_resp).status_code
+    if (status !== undefined && status !== 0) return null
     const fileId = record(data.file).file_id
-    return typeof fileId === 'string' && fileId ? fileId : typeof fileId === 'number' && Number.isFinite(fileId) ? String(fileId) : null
+    return typeof fileId === 'string' && fileId ? fileId : null
   } catch (error) {
     throwIfCancelled(signal)
     observe(() => dependencies.diagnose?.('minimax_media_upload_failed', error))

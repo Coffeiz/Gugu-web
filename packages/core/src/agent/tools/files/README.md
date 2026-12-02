@@ -66,13 +66,14 @@
 | `file` | 否 | `type='string'`，`minLength=1`，`maxLength=2048`，`description='/personal、/project 或 /workspace 文件库逻辑路径'` |
 | `files` | 否 | `type='array'`，`minItems=1`，`maxItems=50`，`items={ type: 'string', minLength: 1, maxLength: 2048 }` |
 
-### `view_image`
+### `view_media`
 
+读取图片、视频或音频，三种来源参数只传一个。视频使用主模型原生输入，音频原生格式不可用时使用已配置的语音转写。媒体二进制只在当前 Run 中通过短期引用传输。图片上限 4 MiB，音频上限 25 MiB，视频工具上限 90 MiB 并受当前 Provider 限制。视频使用 ffprobe 探测时长，必要时用 ffmpeg 转码。Windows x64 和 macOS（Apple Silicon、Intel）桌面安装包提供两者。macOS 使用目标架构的构建环境，源码构建需要 Xcode Command Line Tools 和 pkg-config。
 
-
-实现与返回契约见 [createViewImageTool](./view-image.ts#L123)。执行类型为 `read`。
+实现与返回契约见 [createViewMediaTool](./view-media.ts)。执行类型为 `read`。
 
 | 参数 | 必填 | 类型与约束 |
 | --- | --- | --- |
-| `path` | 否 | `type='string'`，`minLength=1`，`maxLength=2048`，`description='会话沙箱中的图片路径'` |
-| `url` | 否 | `type='string'`，`minLength=1`，`maxLength=2048`，`description='公网 HTTP(S) 图片直链'` |
+| `path` | 否 | `type='string'`，`minLength=1`，`maxLength=2048`，`description='会话沙箱中的媒体路径'` |
+| `url` | 否 | `type='string'`，`minLength=1`，`maxLength=2048`，`description='公网 HTTP(S) 媒体直链'` |
+| `attach_id` | 否 | 具备附件读取权限时可用，16 位或 32 位小写十六进制 ID |

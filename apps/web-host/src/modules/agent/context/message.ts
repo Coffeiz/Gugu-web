@@ -20,8 +20,8 @@ export function createWebSteeredAttachmentResolver(options: CurrentMessageAttach
     const prepared = await resolveCurrentTurnTextAttachments(text, resolved.attachments, resolved.readText)
     signal?.throwIfAborted()
     const other = resolved.attachments.filter(attachment => attachment.kind !== 'text')
-    return { text: [prepared.rawText, ...other.map(attachment => attachment.kind === 'image'
-      ? `用户上传了图片，可用 view_image 查看（attach_id：${attachment.attach_id}）。`
+    return { text: [prepared.rawText, ...other.map(attachment => ['image', 'video', 'audio', 'voice'].includes(attachment.kind)
+      ? `用户上传了媒体，可用 view_media 查看（attach_id：${attachment.attach_id}）。`
       : `用户附上了文件（attach_id：${attachment.attach_id}）。`)].filter(Boolean).join('\n\n') }
   }
 }

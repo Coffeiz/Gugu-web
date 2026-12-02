@@ -149,8 +149,8 @@ export async function resolveCurrentTurnImages(
   }
   const notice = [
     formatQuotedImageNotice(blocks.length, quotedPositions) || (blocks.length ? `用户上传了 ${blocks.length} 张图片。` : ''),
-    deferredQuotes.length ? `引用消息中的图片可用 view_image 查看（attach_id：${deferredQuotes.join('、')}）。` : '',
-    deferred.length ? `用户上传了图片，可用 view_image 查看（attach_id：${deferred.join('、')}）。` : '',
+    deferredQuotes.length ? `引用消息中的图片可用 view_media 查看（attach_id：${deferredQuotes.join('、')}）。` : '',
+    deferred.length ? `用户上传了图片，可用 view_media 查看（attach_id：${deferred.join('、')}）。` : '',
   ].filter(Boolean).join('\n\n')
   return { blocks, notice }
 }
@@ -202,7 +202,7 @@ export function createCurrentTurnImageReferences(
         if (block && typeof block === 'object' && !Array.isArray(block) && block.type === 'attachment_ref'
           && block.kind === 'image' && typeof block.attach_id === 'string') {
           const image = await readImage(identity, block.attach_id, signal)
-          content.push(image ? imageBlock(image) : { type: 'text', text: `图片未能重新载入，可用 view_image 查看（attach_id：${block.attach_id}）。` })
+          content.push(image ? imageBlock(image) : { type: 'text', text: `图片未能重新载入，可用 view_media 查看（attach_id：${block.attach_id}）。` })
         } else content.push(block)
       }
       return { ...message, content }

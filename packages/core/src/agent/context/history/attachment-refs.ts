@@ -428,7 +428,7 @@ export async function hydrateResultForRun<C>(scope: RunCoordination<C>, call: To
   return hydrated
 }
 
-export async function cacheResultForRun<C>(scope: RunCoordination<C>, call: ToolCall, result: ToolResult, replay = false): Promise<ToolResult> {
+export async function cacheResultForRun<C>(scope: RunCoordination<C>, call: ToolCall, result: ToolResult, mode?: 'replay' | 'subagent_timeout'): Promise<ToolResult> {
   const snapshot = snapshotToolResult(result, call)
   if (snapshot.kind === 'waiting' && scope.state!.toolResults.some((item) => item.callId !== call.id && item.result.kind === 'waiting' && item.result.interaction.id === snapshot.interaction.id))
     throw new AgentRunError('invalid_state', '交互请求身份重复')
@@ -443,7 +443,8 @@ export async function cacheResultForRun<C>(scope: RunCoordination<C>, call: Tool
   }
   await scope.commit({
     toolResults: [...scope.state!.toolResults.filter((item) => item.callId !== call.id), { callId: call.id, result: encoded }],
-    ...(replay ? { replayResultReady: true } : {}),
+    ...(mode === 'replay' ? { replayResultReady: true } : {}),
+    ...(mode === 'subagent_timeout' ? { subagentWaitDeadline: null } : {}),
     inflightCall: scope.state!.inflightCall?.id === call.id ? null : scope.state!.inflightCall,
     inflightCalls: scope.state!.inflightCalls.filter((item) => item.id !== call.id),
     mutated: scope.state!.mutated || (snapshot.kind === 'completed' && snapshot.mutated),

@@ -62,7 +62,7 @@ test('PostgreSQL preferences Host route persists partial updates per authenticat
         method: 'GET', url: '/api/v1/preferences', headers: { authorization: ownerAuthorization },
       })
       assert.equal(initial.statusCode, 200)
-      assert.equal(initial.json().theme, 'light')
+      assert.equal(initial.json().theme, 'system')
       assert.equal(initial.json().shellEnabled, true)
 
       const first = await app.inject({
@@ -87,7 +87,7 @@ test('PostgreSQL preferences Host route persists partial updates per authenticat
         method: 'GET', url: '/api/v1/preferences', headers: { authorization: otherAuthorization },
       })
       assert.equal(other.statusCode, 200)
-      assert.equal(other.json().theme, 'light')
+      assert.equal(other.json().theme, 'system')
       assert.equal(other.json().locale, null)
 
       const rows = await pool.query<{ user_id: string; data_json: string } & Record<string, unknown>>(

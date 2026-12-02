@@ -70,7 +70,7 @@ test('GET requires authentication and returns Python defaults with unsupported p
     assert.deepEqual(owners, [trustedOwner])
     const body = response.json()
     assert.equal(body.locale, null)
-    assert.equal(body.theme, 'light')
+    assert.equal(body.theme, 'system')
     assert.equal(body.themeFamily, 'glass')
     assert.equal(body.palette, 'neutral')
     assert.deepEqual(body.lastStages, [])

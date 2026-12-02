@@ -2,6 +2,7 @@ import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import type { CalendarEventReadPort } from './application/event-read.js'
 import { calendarEventRecord } from './event-projection.js'
+import { listAgentIcsSubscriptionEvents } from './sync/store.js'
 
 async function read<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   signal?.throwIfAborted()
@@ -45,8 +46,8 @@ export function createKyselyCalendarAgentReadPort<DB>(db: Kysely<DB>, backend: '
       const start = query.from ? sql` AND date >= ${query.from}` : sql``
       const end = query.to ? sql` AND date <= ${query.to}` : sql``
       const type = query.type ? sql` AND type = ${query.type}` : sql``
-      const rows = (await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version
-        FROM calendar_events WHERE user_id=${owner} AND deleted_at IS NULL${start}${end}${type} ORDER BY date LIMIT ${query.limit}`.execute(tx)).rows
+      const rows = query.subscription ? [] : (await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version
+        FROM calendar_events WHERE user_id=${owner} AND deleted_at IS NULL${start}${end}${type} ORDER BY date, COALESCE(time, ''), id LIMIT ${query.limit}`.execute(tx)).rows
       const events = rows.map(row => calendarEventRecord(row, Number(row.version ?? 1)))
       const reminders = new Map<number, import('./application/event-update.js').EventUpdateReminderRecord[]>()
       if (events.length) {
@@ -63,7 +64,9 @@ export function createKyselyCalendarAgentReadPort<DB>(db: Kysely<DB>, backend: '
           reminders.set(id, group)
         }
       }
-      return { events, reminders }
+      const subscriptions = query.type === 'deadline' || query.limit === 0 ? []
+        : await listAgentIcsSubscriptionEvents(tx, backend, normalized, query)
+      return { events, reminders, subscriptions }
     }), signal)
   }, async findByTitle(rawOwner, title, signal) {
     signal?.throwIfAborted()

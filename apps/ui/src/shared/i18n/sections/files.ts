@@ -71,7 +71,7 @@ Object.assign(filesUi['zh-CN'], {
   dragDesktopFileFailed: '无法拖出文件',
   workspaceDisconnected: '工作区暂不可用', workspaceReconnectHint: '请检查共享目录是否已连接，或在 Finder 中挂载后重试。', workspaceReconnect: '重新连接',
   localWorkspaceType: "本地文件夹", managedWorkspaceType: "沙盒目录", chooseWorkspaceFolder: "选择文件夹", localWorkspaceHint: "选择设备上的文件夹，将其添加到文件库。",
-  addDesktopWorkspace: '添加工作区', addDesktopWorkspaceNative: '请在咕咕桌面应用中选择文件夹并添加工作区。', revealDesktopFile: '在系统中显示', revealPreviewFolder: '打开所在目录', relinkDesktopWorkspace: '重新定位',
+  addDesktopWorkspace: '添加工作区', addDesktopWorkspaceNative: '请在咕咕桌面应用中选择文件夹并添加工作区。', revealDesktopFile: '在系统中显示', revealPreviewFolder: '打开所在文件夹', relinkDesktopWorkspace: '重新定位',
   unbindDesktopWorkspace: '解除绑定', unbindDesktopWorkspaceMessage: '解除「{name}」的绑定？原目录和文件将保留。',
   saveDesktopWorkspaceName: '保存', desktopNoProjectFolders: '暂无项目文件夹',
 })
@@ -99,18 +99,18 @@ Object.assign(filesUi['en-US'], {
 Object.assign(filesUi['zh-CN'], {
   workEnvironment: '工作环境', desktopFileOpenPreference: '文件打开方式',
   desktopFileSettings: '文件', preferGuguPreview: '优先使用咕咕预览',
-  previewInGugu: '在咕咕中预览', openInSystem: '使用系统默认应用打开',
+  openFile: '打开', previewInGugu: '在咕咕中预览', openInSystem: '使用系统默认应用打开',
   desktopPreviewUnsupported: '咕咕暂不支持预览此文件格式。',
 })
 Object.assign(filesUi['en-US'], {
   workEnvironment: 'Work environment', desktopFileOpenPreference: 'File opening method',
   desktopFileSettings: 'Files', preferGuguPreview: 'Prefer Gugu preview',
-  previewInGugu: 'Preview in Gugu', openInSystem: 'Open in default app',
+  openFile: 'Open', previewInGugu: 'Preview in Gugu', openInSystem: 'Open in default app',
   desktopPreviewUnsupported: 'Gugu cannot preview this file format yet.',
 })
 Object.assign(filesUi['ja-JP'], {
   workEnvironment: '作業環境', desktopFileOpenPreference: 'ファイルの開き方',
   desktopFileSettings: 'ファイル', preferGuguPreview: '咕咕のプレビューを優先',
-  previewInGugu: '咕咕でプレビュー', openInSystem: '既定のアプリで開く',
+  openFile: '開く', previewInGugu: '咕咕でプレビュー', openInSystem: '既定のアプリで開く',
   desktopPreviewUnsupported: 'このファイル形式は咕咕でプレビューできません。',
 })

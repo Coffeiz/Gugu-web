@@ -1,21 +1,19 @@
 <template>
-  <div class="theme-controls" aria-label="主题切换">
+  <div class="theme-controls" :aria-label="t('layout.switchTheme')">
     <div class="control-cluster">
-      <span class="control-label">配色</span>
+      <span class="control-label">{{ t('preferences.palette') }}</span>
+      <ThemePalettePicker :model-value="palette" @update:model-value="$emit('update:palette', $event)" />
+    </div>
+    <div v-if="!fixedMono" class="control-cluster">
+      <span class="control-label">{{ t('preferences.theme') }}</span>
       <div class="segmented">
-        <button v-for="item in palettes" :key="item.value" :class="{ active: palette === item.value }" @click="$emit('update:palette', item.value)">{{ item.label }}</button>
+        <button v-for="item in families" :key="item" class="family-choice" :class="{ active: family === item }" :aria-pressed="family === item" @click="$emit('update:family', item)">{{ item === 'glass' ? 'Aero' : 'Mono' }}</button>
       </div>
     </div>
     <div class="control-cluster">
-      <span class="control-label">主题</span>
+      <span class="control-label">{{ t('onboardingUi.style.mode') }}</span>
       <div class="segmented">
-        <button v-for="item in families" :key="item.value" class="family-choice" :class="{ active: family === item.value }" @click="$emit('update:family', item.value)">{{ item.label }}</button>
-      </div>
-    </div>
-    <div class="control-cluster">
-      <span class="control-label">模式</span>
-      <div class="segmented">
-        <button v-for="item in themes" :key="item.value" :class="{ active: modelValue === item.value }" @click="$emit('update:modelValue', item.value)">{{ item.label }}</button>
+        <button v-for="item in themes" :key="item" :class="{ active: modelValue === item }" :aria-pressed="modelValue === item" @click="$emit('update:modelValue', item)">{{ t(item === 'system' ? 'layout.followSystemOption' : `layout.${item}`) }}</button>
       </div>
     </div>
   </div>
@@ -23,19 +21,14 @@
 
 <script setup lang="ts">
 import type { ThemeFamily, ThemePalette, ThemePreference } from '@/composables/core/useTheme'
+import { useI18n } from 'vue-i18n'
+import ThemePalettePicker from '@/components/common/controls/ThemePalettePicker.vue'
 
-defineProps<{ modelValue: ThemePreference; family: ThemeFamily; palette: ThemePalette }>()
+defineProps<{ modelValue: ThemePreference; family: ThemeFamily; palette: ThemePalette; fixedMono?: boolean }>()
 defineEmits<{ 'update:modelValue': [value: ThemePreference]; 'update:family': [value: ThemeFamily]; 'update:palette': [value: ThemePalette] }>()
-const families: Array<{ value: ThemeFamily; label: string }> = [
-  { value: 'glass', label: 'Aero' }, { value: 'mono', label: 'Mono' },
-]
-const themes: Array<{ value: ThemePreference; label: string }> = [
-  { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' },
-]
-const palettes: Array<{ value: ThemePalette; label: string }> = [
-  { value: 'neutral', label: 'Ink' }, { value: 'cafe', label: 'Cafe' },
-  { value: 'red', label: 'Terra' }, { value: 'blue', label: 'Harbor' }, { value: 'green', label: 'Grove' },
-]
+const { t } = useI18n()
+const families: ThemeFamily[] = ['glass', 'mono']
+const themes: ThemePreference[] = ['light', 'dark', 'system']
 </script>
 
 <style scoped>

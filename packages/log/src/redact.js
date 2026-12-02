@@ -23,6 +23,7 @@ const enums = new Map(Object.entries({
 }).map(([key, values]) => [key, new Set(values)]))
 
 const counters = new Set([
+  'videoWireTopLevel', 'videoWireNested', 'videoWireFileRefs', 'videoWireInline', 'videoWireToolResults', 'videoWireUnmatched',
   'retryAttempt', 'attempt', 'maxRetries', 'nextRetryMs', 'elapsedMs', 'durationMs', 'isolatedInvalid',
   'calls', 'succeeded', 'failed', 'cancelled', 'deferred', 'waiting', 'unknown',
   'used', 'limit', 'toolCallCount', 'toolCallsUsed', 'outputTokens', 'count', 'revision', 'contextInput',

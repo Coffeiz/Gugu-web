@@ -3,7 +3,7 @@
        内的消息 DOM，其余用下面这段按测量/估算高度撑出来的占位空间代替，滚动条始终代表
        整个会话的真实长度。messagesEl 是真实可滚动容器，虚拟列表只管它内部挂多少 DOM。 -->
   <div class="chat-message-viewport" data-markdown-table-overlay-host>
-  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="updateScrollPosition" @pointerdown.capture="onSelectionPointerDown">
+  <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="updateScrollPosition" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu">
     <div v-if="historyState?.hasMore && nearHistoryTop && !sessionSettling" class="chat-history-status">
       <button type="button" :disabled="historyState.loading" @click="onLoadHistory?.()">
         {{ t(historyState.loading ? 'chatUi.loadingEarlier' : historyState.error ? 'chatUi.loadEarlierFailed' : 'chatUi.loadEarlier') }}
@@ -49,6 +49,14 @@
         :indicator="statusKind === 'dots' ? 'dots' : 'running'" />
     </div>
   </div>
+    <FileBrowserContextMenu :show="Boolean(fileMenu)" :x="fileMenu?.x" :y="fileMenu?.y" @close="fileMenu = undefined">
+      <button type="button" class="popup-menu-item" @click="runFileMenu(false)">
+        <Icon name="action.expand" :size="13" />{{ t('filesUi.openFile') }}
+      </button>
+      <button v-if="fileMenu?.file || fileMenu?.libraryHref || fileMenu?.attachmentPath" type="button" class="popup-menu-item" @click="runFileMenu(true)">
+        <Icon name="file.folder-open" :size="13" />{{ t('filesUi.revealPreviewFolder') }}
+      </button>
+    </FileBrowserContextMenu>
     <div v-if="showSwitchLoading" class="chat-switch-loading" role="status">{{ t('viewerUi.loading') }}</div>
     <Transition name="chat-scroll-to-bottom-fade">
       <button
@@ -93,6 +101,10 @@ import GuguChatMessageRow from './GuguChatMessageRow.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from './chatTypes'
 import { renderMd } from './markdown'
+import FileBrowserContextMenu from '@/components/common/file-browser/FileBrowserContextMenu.vue'
+import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
+import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
+import { libraryLinkPattern, useChatFileTargets } from './composables/useChatFileTargets'
 
 const props = defineProps<{
   canPin?: boolean
@@ -130,6 +142,43 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { canResolveLibraryLink, resolveLibraryTarget, resolveAttachmentTarget, decodeFile } = useChatFileTargets()
+const openContainingFolder = useOpenContainingFolder()
+const fileMenu = ref<{ x: number; y: number; button: HTMLElement; file?: NonNullable<ReturnType<typeof decodeFile>>; libraryHref?: string; attachmentPath?: string }>()
+watch(() => props.sessionId, () => { fileMenu.value = undefined })
+
+function openChatFileMenu(event: MouseEvent) {
+  const button = event.target instanceof Element ? event.target.closest<HTMLElement>(
+    'a[href^="gugu://open-object/file/"], a[href^="gugu://resolve-library-link/"], .chat-reference[data-ref-type="file"], button.chat-object-card[data-object-type="file"]',
+  ) : null
+  if (!button) return
+  const href = button.getAttribute('href') ?? ''
+  const reference = button.dataset.refId ?? button.dataset.chatFileReference ?? href.replace(/^gugu:\/\/open-object\/file\//u, '')
+  const file = decodeFile(reference)
+  const libraryHref = canResolveLibraryLink && libraryLinkPattern.test(href) ? href : undefined
+  const attachment = button.dataset.chatFileReference
+  const attachmentPath = canResolveLibraryLink && attachment && /^\/(?:personal|project|workspace)\//u.test(attachment) ? attachment : undefined
+  event.preventDefault()
+  event.stopPropagation()
+  fileMenu.value = { x: event.clientX, y: event.clientY, button, file: file ?? undefined, libraryHref, attachmentPath }
+}
+
+async function runFileMenu(containingFolder: boolean) {
+  const menu = fileMenu.value
+  fileMenu.value = undefined
+  if (!menu) return
+  if (!containingFolder) {
+    menu.button.click()
+    return
+  }
+  try {
+    const target = menu.libraryHref ? await resolveLibraryTarget(menu.libraryHref)
+      : menu.attachmentPath ? await resolveAttachmentTarget(menu.attachmentPath) : undefined
+    const file = menu.file ?? (target?.kind === 'file' ? decodeFile(target.id) : null)
+    if (file) await openContainingFolder(file)
+    else showAppNotice(t('mindUi.referenceMissing'))
+  } catch (error) { showAppError(errorMessage(error)) }
+}
 const messagesEl = ref<HTMLElement | null>(null)
 const switchBuffered = ref(false)
 const showSwitchLoading = useDelayedSkeleton(() => switchBuffered.value)

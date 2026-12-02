@@ -7,8 +7,8 @@ export async function readSessionToolAttachments(
 ) {
   const session = ids && allowCrossSession ? null : Number(identity.sessionId)
   if (session !== null && (!Number.isInteger(session) || session < 1 || session > 2_147_483_647)) return []
-  const { rows } = await pool.query<{ attach_id: string; kind: string; size: string | number }>(
-    `SELECT a.attach_id,a.kind,a.size FROM chat_attachments a
+  const { rows } = await pool.query<{ attach_id: string; kind: string; size: string | number; ext?: string; name?: string }>(
+    `SELECT a.attach_id,a.kind,a.size,a.ext,a.name FROM chat_attachments a
       JOIN conversation_messages m ON m.id=a.message_id
       JOIN conversation_sessions s ON s.id=m.session_id AND s.user_id=a.user_id
       WHERE a.user_id=$1 AND ($2::integer IS NULL OR s.id=$2) AND a.state='attached'

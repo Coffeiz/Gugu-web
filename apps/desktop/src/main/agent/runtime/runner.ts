@@ -1,3 +1,6 @@
+import { desktopMediaTools } from '../media-tools.js'
+import { stageDesktopToolAudio } from '../media-transcription.js'
+import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media'
 import { createUnpinMessageTool } from '#core-source/agent/tools/conversations/pins.js'
 import { createConversationPins } from '#core-source/agent/sessions/pins.js'
 import { imAskUserPolicy } from '#core-source/agent/interactions/prompt-description.js'
@@ -135,7 +138,7 @@ import { settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '#co
 import { loadSqliteAgentRunSecret } from '#core-source/agent/run/sqlite-secret.js'
 import { openLocalFile } from '@gugu/fs/node'
 import { canonicalAgentToolName, filterConfiguredAgentTools } from '#core-source/agent/index.js'
-import { createViewImageTool, withViewImageReferences } from '#core-source/agent/tools/files/view-image.js'
+import { createViewMediaTool, withViewMediaReferences } from '#core-source/agent/tools/files/view-media.js'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 const reflectionModelIdentity = (config: ProviderConfig) =>
@@ -504,7 +507,20 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         }
       },
     }
-    const viewImage = createViewImageTool({
+    const viewMedia = createViewMediaTool({
+      model: async () => config,
+      async video(selected, run) {
+        const transport = createNodeProviderTransportFactory(desktopModelTransportOptions(selected, resolveProxy)).snapshot(selected).create()
+        try {
+          return await run({ ...desktopVideoPorts, transport,
+            digest })
+        } finally { await transport.close() }
+      },
+      async transcribe(identity, input, signal) {
+        if (!await authorize(identity)) return null
+        const result = await stageDesktopToolAudio(input, params => hostRequest('agent.media.transcribe', params, signal))
+        return typeof result === 'string' && await authorize(identity) ? result : null
+      },
       requiresHostConfirmation: true,
       authorize: async (identity, signal) => { signal.throwIfAborted(); return authorize(identity) },
       supportsImage: async (_identity, signal) => {
@@ -513,9 +529,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
       async openAttachment(identity, attachId, signal) {
         const file = await resolveOwnedAttachment(identity, attachId, signal, await attachmentScope(identity, signal))
-        if (file?.kind !== 'image') return null
+        if (!file || !['image', 'video', 'audio', 'voice'].includes(file.kind)) return null
         const opened = await openLocalFile(file.root, file.relativePath)
-        if (!opened || opened.size === file.size_bytes) return opened
+        if (!opened) return null
+        if (opened.size === file.size_bytes) return { ...opened, name: file.name }
         await opened.handle.close()
         return null
       },
@@ -529,16 +546,19 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           for (const ref of candidates) {
             if (ref?.type !== 'file' || typeof ref.id !== 'string' || (!droppedFileReferenceId.test(ref.id) && !workspaceFileReferenceId.test(ref.id))) continue
             const file = await resolveReferencedFile(ref.id, signal)
-            if (!scope.resolution && file && (slot || file.path === path)) return openDroppedFile(file.path, file.fileIdentity, signal)
+            if (!scope.resolution && file && (slot || file.path === path)) {
+              const opened = await openDroppedFile(file.path, file.fileIdentity, signal)
+              return opened ? { ...opened, name: file.path } : null
+            }
           }
           if (path.startsWith('/references/')) return null
           if (isHostFilePath(path)) {
-            const result = await authorizeHostFile(path, { path }, scope, call, viewImageConfirmation)
+            const result = await authorizeHostFile(path, { path }, scope, call, viewMediaConfirmation)
             if (!('target' in result)) return result
             return openDroppedFile(result.target.path, result.target.identity, signal)
           }
         }
-        if (scope.resolution) return { error: '图片目标或授权已变化，请重新发起操作' }
+        if (scope.resolution) return { error: '媒体目标或授权已变化，请重新发起操作' }
         const file = await fileSources.resolveFilePath(identity, path, signal)
         return file ? openLocalFile(file.root, file.relativePath) : null
       },
@@ -547,7 +567,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         ...desktopTransportOptions(false, resolveProxy), connectTimeoutMs: 10_000, writeTimeoutMs: 10_000,
       }), url, signal),
       report(error, identity) {
-        agentLog.diagnose('view_image_failed', { identity, phase: 'read', error })
+        agentLog.diagnose('view_media_failed', { identity, phase: 'read', error })
       },
     })
     let runMemoryRebuild: MemoryRebuild | undefined
@@ -662,7 +682,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         : Boolean(await desktopPrivateImOwner(identity)))),
     })
     const { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
-      presentConfirmation, sendItemConfirmation, viewImageConfirmation } = await createDesktopFileTools({
+      presentConfirmation, sendItemConfirmation, viewMediaConfirmation } = await createDesktopFileTools({
       db, interactive, authorize, authorizeWrite, hostRequest, digest,
       workspaceDirectoryId: typeof workspaceBinding?.directory_id === 'string' ? workspaceBinding.directory_id : undefined,
       readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash,
@@ -725,7 +745,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       }),
       deepResearch: researchAvailable === true ? deepResearch : undefined,
       similarImageSearch: imageSearchAvailable === true ? similarImageSearch : undefined,
-      skills, skillMetadata, callTool: true, knowledge, viewImage,
+      skills, skillMetadata, callTool: true, knowledge, viewMedia,
       ...(knowledgeDeletePort ? { knowledgeDelete: createKnowledgeDeleteTool(knowledgeDeletePort) } : {}),
       knowledgeWrites: createLocalAgentKnowledgeWritePort(core, knowledgeRoot, knowledgeStore, publishDesktopKnowledgeFile),
       presentFile,
@@ -964,7 +984,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           : request.toolCall.name === 'delete_item' ? deleteItemConfirmation
           : request.toolCall.name === 'send_item' ? sendItemConfirmation
           : request.toolCall.name === 'open_item' ? presentConfirmation
-          : request.toolCall.name === 'view_image' ? viewImageConfirmation
+          : request.toolCall.name === 'view_media' ? viewMediaConfirmation
           : request.toolCall.name === 'delete_event' ? calendarConfirmation
           : request.toolCall.name === 'manage_mcp_servers'
             ? mcpAction === 'add' ? mcpAddConfirmation : mcpAction === 'update' ? mcpUpdateConfirmation : mcpRemoveConfirmation
@@ -1022,7 +1042,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         digest, nextId: randomUUID,
         ...runContext,
         preparation: { buildRag },
-        references: withViewImageReferences(imageReferences.codec),
+        references: withViewMediaReferences(imageReferences.codec),
         resolveSteeredReferences: sessionSource.resolveSteeredReferences,
         async resolveSteeredAttachments(identity, text, ids, signal) {
           signal?.throwIfAborted()
@@ -1266,3 +1286,5 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     },
   }
 }
+
+const desktopVideoPorts = videoProcessorPorts(createImVideoProcessor(desktopMediaTools(process.env.GUGU_DESKTOP_MEDIA_TOOLS)))

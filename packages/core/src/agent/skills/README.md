@@ -9,7 +9,7 @@
 name: 资料搜索
 description: 用户需要查找或核对资料时使用。
 category: search
-related_tools: global_search, view_image
+related_tools: global_search, view_media
 source: builtin
 ---
 

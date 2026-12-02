@@ -3,6 +3,7 @@ import type { ProjectAccess } from '@/api/projects'
 
 export const webProjectAccess: ProjectAccess = {
   listContacts: () => get('/clients'),
+  createContact: fields => post('/clients', fields),
   storesProjectsLocally: false,
   listWorkspaceBindings: id => get(`/projects/${id}/workspace-selection`),
   selectWorkspace(id, directoryId, workspaceId) {

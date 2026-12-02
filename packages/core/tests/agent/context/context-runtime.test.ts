@@ -300,7 +300,7 @@ describe('Canonical上下文与Run运行时组合', () => {
       hydrate: async entry => ({ ...entry.message, content: replace(entry.message.content, true) }),
     }
     const context = createCanonicalContextPort(ports)
-    const call = { id: 'view', name: 'view_image', input: {} }
+    const call = { id: 'view', name: 'view_media', input: {} }
     let state = await context.prepare(identity, signal())
     state = await context.afterRound(state, { text: '', calls: [call] }, 1)
     state = await context.afterTool(state, call, {

@@ -144,8 +144,6 @@
         <button v-if="contextEntry.kind === 'directory' && viewMode === 'list'" type="button" class="ctx-item popup-menu-item"
           @click="runContext(entry => emit('openDirectory', entry))"><Icon name="file.folder-open" :size="13" />{{ t('filesViewUi.enterFolder') }}</button>
         <template v-if="!isDownloads(contextEntry)">
-          <button v-if="contextEntry.kind === 'file'" type="button" class="ctx-item popup-menu-item"
-            @click="runContext(openInfo)"><Icon name="status.info" :size="13" />{{ t('sharedUi.info') }}</button>
           <template v-if="contextEntry.kind === 'file' && fileOpenAccess?.canOpenInSystem(fileTarget(contextEntry))">
             <button type="button" class="ctx-item popup-menu-item" @click="runContext(previewFile)">
               <Icon name="action.expand" :size="13" />{{ t('filesUi.previewInGugu') }}
@@ -156,6 +154,15 @@
           </template>
           <button v-if="!fileOpenAccess && contextEntry.kind === 'file'" type="button" class="ctx-item popup-menu-item"
             @click="runContext(download)"><Icon name="action.download" :size="13" />{{ t('sharedUi.download') }}</button>
+          <template v-if="contextEntry.kind === 'file'">
+            <button type="button" class="ctx-item popup-menu-item" @click="runContext(entry => openContainingFolder(fileTarget(entry)))">
+              <Icon name="file.folder-open" :size="13" />{{ t('filesUi.revealPreviewFolder') }}
+            </button>
+            <button type="button" class="ctx-item popup-menu-item" @click="runContext(openInfo)">
+              <Icon name="status.info" :size="13" />{{ t('sharedUi.info') }}
+            </button>
+          </template>
+          <div v-if="contextEntry.kind === 'file' || viewMode === 'list'" class="popup-menu-sep" role="separator" />
           <button v-if="pathFilesApi.extractArchive && isArchive(contextEntry)" type="button" class="ctx-item popup-menu-item"
             @click="runContext(openExtraction)"><Icon name="action.archive" :size="13" />{{ t('filesViewUi.extractTo') }}</button>
           <button v-if="pathFilesApi.compressArchive" type="button" class="ctx-item popup-menu-item"
@@ -164,6 +171,7 @@
             @click="runContext(startRename)"><Icon name="action.edit" :size="13" />{{ t('sharedUi.rename') }}</button>
           <button type="button" class="ctx-item popup-menu-item"
             @click="runContext(entry => emit('cut', entry))"><Icon name="action.cut" :size="13" />{{ t('sharedUi.cut') }}</button>
+          <div class="popup-menu-sep" role="separator" />
           <button type="button" class="ctx-item popup-menu-item danger"
             @click="runContext(entry => emit('trash', entry))"><Icon name="action.delete" :size="13" />{{ t('sharedUi.moveToTrash') }}</button>
         </template>
@@ -217,6 +225,7 @@ import { usePathFileAccess } from '@/services/pathFileAccess'
 import { isPreviewable, usePreviewStore } from '@/stores/preview'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
+import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import { fmtBytes } from '@/utils/fileSize'
 import { splitName } from '@/utils/fileParse'
@@ -249,6 +258,7 @@ const emit = defineEmits<{
 }>()
 const fileOpenAccess = useFileOpenAccess()
 const { t } = useI18n()
+const openContainingFolder = useOpenContainingFolder()
 const { folderListIcon, folderAccentColor } = useFileLibraryFolderPresentation()
 const directoryIcon = folderListIcon({ type: 'folder' })
 const directoryAccent = folderAccentColor({ type: 'folder' })

@@ -1,6 +1,7 @@
 import { hasInjectionContext, inject, type InjectionKey } from 'vue'
 import type { components } from '@/types/api'
 import type { RequestMeta } from '@/api/client'
+import type { ClientFields } from '@gugu/core'
 
 type Schemas = components['schemas']
 type ProjectResponse = Schemas['ProjectResponse']
@@ -16,6 +17,7 @@ export interface ProjectWorkspaceBinding {
 
 export interface ProjectAccess {
   listContacts?(): Promise<{ name: string }[]>
+  createContact?(fields: ClientFields): Promise<{ name: string }>
   pickWorkspace?(name?: string): Promise<`desktop:${string}` | null>
   listWorkspaceBindings?(id: number): Promise<ProjectWorkspaceBinding[]>
   selectWorkspace?(id: number, directoryId: `project:${number}` | ProjectWorkspaceBinding['id'], workspaceId?: number): Promise<unknown>

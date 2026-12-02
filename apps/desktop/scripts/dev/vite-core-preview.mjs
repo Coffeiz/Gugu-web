@@ -1,3 +1,7 @@
+import { desktopMediaTools, desktopMediaToolsDirectory } from '../../src/main/agent/media-tools.ts'
+import { createDesktopVoiceTranscriber } from '../../src/main/agent/auxiliary-model.ts'
+import { transcribeDesktopToolAudio } from '../../src/main/agent/media-transcription.ts'
+import { createImAudioProcessor } from '@gugu/gateway/media/audio'
 import { bindDesktopScheduledIm } from '../../src/main/schedules/im.ts'
 import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from '../../src/main/agent/paid-search-host.ts'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
@@ -89,6 +93,7 @@ function desktopScheduledImRequest(method, params, signal) {
 }
 
 export function desktopCorePreview(desktopRoot) {
+  const mediaToolsDirectory = desktopMediaToolsDirectory(join(desktopRoot, 'resources'), false)
   const artifactRoot = join(desktopRoot, 'resources', process.platform === 'win32' ? 'core-sidecar-sea' : 'core-sidecar')
   let lifecycle
   const gateways = []
@@ -107,7 +112,7 @@ export function desktopCorePreview(desktopRoot) {
         })
         await mkdir(directory, { recursive: true, mode: 0o700 })
         const host = await CoreHost.launch(artifact.node, artifact.entry, join(directory, 'core.db'),
-          artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule)
+          artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule, undefined, mediaToolsDirectory)
         host.setHostRequestHandler(async ({ method, params, signal }) => {
           if (method === 'agent.log.append' && params.diagnostic === true && typeof params.line === 'string'
             && /^\{"event":"scheduled_instruction_failed","phase":"(?:targets|execution)","category":"[a-z_]{1,32}"\}\n$/u.test(params.line)) {
@@ -156,6 +161,10 @@ export function desktopCorePreview(desktopRoot) {
           if (method === 'agent.files.resolveWorkspaceReference' && Object.keys(params).length === 1 && typeof params.id === 'string')
             return files.resolveWorkspaceReference(params.id)
           if (method === 'agent.files.resolveDroppedReference') return null
+          if (method === 'agent.media.transcribe')
+            return transcribeDesktopToolAudio(params, signal, (input, requestSignal) => transcribeToolAudio({
+              type: 'audio', raw: input.bytes, mime: input.mime, ext: input.ext,
+            }, requestSignal))
           if (method === 'network.resolveProxy') return previewProxy(new URL(params.origin)) ?? null
           throw new DesktopError('unsupported', '浏览器预览未配置此宿主能力')
         })
@@ -212,6 +221,7 @@ export function desktopCorePreview(desktopRoot) {
         const settings = await lifecycle.request('preferences.desktop.get')
         return settings.useSystemProxy ? previewProxy(url) : undefined
       }
+      const transcribeToolAudio = createDesktopVoiceTranscriber(credentialDirectory, encryption, createImAudioProcessor(desktopMediaTools(mediaToolsDirectory)), resolveModelProxy)
       const model = createDesktopAgentModelService(createDesktopAgentModelStore(credentialDirectory, encryption), resolveModelProxy)
       const host = { async request(method, params) {
         await startCore()

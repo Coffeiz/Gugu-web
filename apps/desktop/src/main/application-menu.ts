@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, shell, type MenuItemConstructorOptions } from 'electron'
-import type { ApplicationEditAction, ApplicationMenuCommand } from '@gugu/desktop-contracts'
+import { desktopMenuLabel, type ApplicationEditAction, type ApplicationMenuCommand } from '@gugu/desktop-contracts'
 import { dispatchWindowEdit } from './windows.js'
 
 type MenuOptions = {
+  locale: string
   mac: boolean
   canUpdate: boolean
   checkForUpdates: () => Promise<void>
@@ -10,19 +11,20 @@ type MenuOptions = {
 }
 
 const separator = { type: 'separator' } as const
-const editItems: Array<{ action: ApplicationEditAction; label: string; accelerator: string }> = [
-  { action: 'undo', label: '撤销', accelerator: 'Command+Z' },
-  { action: 'redo', label: '重做', accelerator: 'Command+Shift+Z' },
-  { action: 'cut', label: '剪切', accelerator: 'Command+X' },
-  { action: 'copy', label: '复制', accelerator: 'Command+C' },
-  { action: 'paste', label: '粘贴', accelerator: 'Command+V' },
-  { action: 'selectAll', label: '全选', accelerator: 'Command+A' },
+const editItems: Array<{ action: ApplicationEditAction; accelerator: string }> = [
+  { action: 'undo', accelerator: 'Command+Z' },
+  { action: 'redo', accelerator: 'Command+Shift+Z' },
+  { action: 'cut', accelerator: 'Command+X' },
+  { action: 'copy', accelerator: 'Command+C' },
+  { action: 'paste', accelerator: 'Command+V' },
+  { action: 'selectAll', accelerator: 'Command+A' },
 ]
 
-function editItem(item: typeof editItems[number], mac: boolean): MenuItemConstructorOptions {
-  if (!mac) return { role: item.action }
+function editItem(item: typeof editItems[number], mac: boolean, locale: string): MenuItemConstructorOptions {
+  const label = desktopMenuLabel(locale, item.action)
+  if (!mac) return { role: item.action, label }
   return {
-    label: item.label,
+    label,
     accelerator: item.accelerator,
     click: (_item, window) => {
       if (window instanceof BrowserWindow) dispatchWindowEdit(window.webContents, item.action)
@@ -30,105 +32,107 @@ function editItem(item: typeof editItems[number], mac: boolean): MenuItemConstru
   }
 }
 
-async function openHelp(url: string) {
+async function openHelp(url: string, locale: string) {
   try {
     await shell.openExternal(url)
   } catch {
-    await dialog.showMessageBox({ type: 'error', message: '无法打开链接' })
+    await dialog.showMessageBox({ type: 'error', message: desktopMenuLabel(locale, 'linkError') })
   }
 }
 
-export function buildApplicationMenu({ mac, canUpdate, checkForUpdates, sendCommand }: MenuOptions): MenuItemConstructorOptions[] {
+export function buildApplicationMenu({ locale, mac, canUpdate, checkForUpdates, sendCommand }: MenuOptions): MenuItemConstructorOptions[] {
+  const t = (key: Parameters<typeof desktopMenuLabel>[1]) => desktopMenuLabel(locale, key)
   function command(label: string, action: ApplicationMenuCommand, accelerator?: string): MenuItemConstructorOptions {
     return { label, accelerator, click: () => sendCommand(action) }
   }
 
-  const update = { label: '检查更新', enabled: canUpdate, click: checkForUpdates }
-  const quit = { label: mac ? '退出咕咕' : '退出', role: 'quit' } as const
-  const editing = editItems.map(item => editItem(item, mac))
+  const update = { label: t('update'), enabled: canUpdate, click: checkForUpdates }
+  const quit = { label: mac ? t('quitApp') : t('quit'), role: 'quit' } as const
+  const editing = editItems.map(item => editItem(item, mac, locale))
   editing.splice(2, 0, separator)
-  const edit = { label: '编辑', submenu: editing }
+  const edit = { id: 'menu-edit', label: t('edit'), submenu: editing }
   if (!mac) return [
-    { label: '文件', submenu: [
-      command('新建项目', 'new-project', 'Control+N'),
-      command('新建笔记', 'new-note', 'Control+Shift+N'), separator,
-      command('设置…', 'settings', 'Control+,'), separator, quit,
+    { id: 'menu-file', label: t('file'), submenu: [
+      command(t('newProject'), 'new-project', 'Control+N'),
+      command(t('newNote'), 'new-note', 'Control+Shift+N'), separator,
+      command(t('settings'), 'settings', 'Control+,'), separator, quit,
     ] },
     edit,
-    { label: '前往', submenu: [
-      command('全局搜索', 'search', 'Control+K'), separator,
-      command('项目', 'projects'), command('日历', 'calendar'),
-      command('笔记', 'notes'), command('画布', 'canvases'), command('文件库', 'files'),
+    { id: 'menu-go', label: t('go'), submenu: [
+      command(t('search'), 'search', 'Control+K'), separator,
+      command(t('projects'), 'projects'), command(t('calendar'), 'calendar'),
+      command(t('notes'), 'notes'), command(t('canvases'), 'canvases'), command(t('files'), 'files'),
     ] },
-    { label: '窗口', submenu: [
-      { role: 'minimize', label: '最小化' },
-      { role: 'togglefullscreen', label: '切换全屏' },
+    { id: 'menu-window', label: t('window'), submenu: [
+      { role: 'minimize', label: t('minimize') },
+      { role: 'togglefullscreen', label: t('fullscreen') },
     ] },
-    { label: '帮助', submenu: [update] },
+    { id: 'menu-help', label: t('help'), submenu: [update] },
   ]
   return [
     {
-      label: '咕咕',
+      label: t('application'),
       submenu: [
-        { role: 'about', label: '关于咕咕' }, update,
-        command('设置…', 'settings', 'Command+,'), separator,
-        { role: 'hide', label: '隐藏咕咕' }, separator, quit,
+        { role: 'about', label: t('about') }, update,
+        command(t('settings'), 'settings', 'Command+,'), separator,
+        { role: 'hide', label: t('hide') }, separator, quit,
       ],
     },
     {
-      label: '文件',
+      id: 'menu-file', label: t('file'),
       submenu: [
-        command('新建项目', 'new-project', 'Command+N'),
-        command('新建笔记', 'new-note', 'Command+Shift+N'),
-        separator, { role: 'close', label: '关闭当前窗口' },
+        command(t('newProject'), 'new-project', 'Command+N'),
+        command(t('newNote'), 'new-note', 'Command+Shift+N'),
+        separator, { role: 'close', label: t('close') },
       ],
     },
     edit,
     {
-      label: '前往',
+      id: 'menu-go', label: t('go'),
       submenu: [
-        command('全局搜索', 'search', 'Command+K'), separator,
-        command('项目', 'projects'), command('日历', 'calendar'),
-        command('笔记', 'notes'), command('画布', 'canvases'), command('文件库', 'files'),
+        command(t('search'), 'search', 'Command+K'), separator,
+        command(t('projects'), 'projects'), command(t('calendar'), 'calendar'),
+        command(t('notes'), 'notes'), command(t('canvases'), 'canvases'), command(t('files'), 'files'),
       ],
     },
     {
-      label: '窗口',
+      id: 'menu-window', label: t('window'),
       submenu: [
-        { role: 'minimize', label: '最小化' },
-        { role: 'togglefullscreen', label: '切换全屏' },
-        separator, { role: 'front', label: '全部置于顶层' }, separator, { role: 'window' },
+        { role: 'minimize', label: t('minimize') },
+        { role: 'togglefullscreen', label: t('fullscreen') },
+        separator, { role: 'front', label: t('front') }, separator, { role: 'window', label: t('window') },
       ],
     },
     {
-      label: '帮助', role: 'help',
+      id: 'menu-help', label: t('help'), role: 'help',
       submenu: [
         {
-          label: '快捷键速查',
+          label: t('shortcuts'),
           click: () => dialog.showMessageBox({
-            title: '快捷键速查',
-            message: '咕咕快捷键',
+            title: t('shortcuts'),
+            message: t('shortcutTitle'),
             detail: [
-              '设置 ⌘,　　全局搜索 ⌘K',
-              '新建项目 ⌘N　　新建笔记 ⌘⇧N',
-              '撤销 ⌘Z　　重做 ⌘⇧Z',
-              '剪切 ⌘X　　复制 ⌘C　　粘贴 ⌘V　　全选 ⌘A',
-              '⌘ 点击逐项选择　　⇧ 点击选择范围',
-              '关闭窗口 ⌘W　　最小化 ⌘M　　隐藏 ⌘H　　退出 ⌘Q',
+              `${t('settings')} ⌘,　　${t('search')} ⌘K`,
+              `${t('newProject')} ⌘N　　${t('newNote')} ⌘⇧N`,
+              `${t('undo')} ⌘Z　　${t('redo')} ⌘⇧Z`,
+              `${t('cut')} ⌘X　　${t('copy')} ⌘C　　${t('paste')} ⌘V　　${t('selectAll')} ⌘A`,
+              t('selectionShortcuts'),
+              `${t('close')} ⌘W　　${t('minimize')} ⌘M　　${t('hide')} ⌘H　　${t('quit')} ⌘Q`,
             ].join('\n'),
           }),
         },
-        { label: '使用文档', click: () => openHelp('https://github.com/Coffeiz/Gugu-web#readme') },
-        { label: '问题反馈', click: () => openHelp('https://github.com/Coffeiz/Gugu-web/issues') },
+        { label: t('docs'), click: () => openHelp('https://github.com/Coffeiz/Gugu-web#readme', locale) },
+        { label: t('feedback'), click: () => openHelp('https://github.com/Coffeiz/Gugu-web/issues', locale) },
       ],
     },
   ]
 }
 
-export function buildStatusMenu(mac: boolean, openWindow: () => void, newNote: () => void): MenuItemConstructorOptions[] {
+export function buildStatusMenu(locale: string, mac: boolean, openWindow: () => void, newNote: () => void): MenuItemConstructorOptions[] {
+  const t = (key: Parameters<typeof desktopMenuLabel>[1]) => desktopMenuLabel(locale, key)
   return [
-    { label: '打开咕咕', click: openWindow },
-    ...(mac ? [{ label: '快速记笔记', click: newNote }, separator] : []),
-    { label: '退出咕咕', click: () => app.quit() },
+    { label: t('open'), click: openWindow },
+    ...(mac ? [{ label: t('quickNote'), click: newNote }, separator] : []),
+    { label: t('quitApp'), click: () => app.quit() },
   ]
 }

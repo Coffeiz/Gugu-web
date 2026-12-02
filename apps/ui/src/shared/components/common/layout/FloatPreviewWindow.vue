@@ -127,7 +127,7 @@ const isWindowsHost = /Windows/i.test(navigator.userAgent)
 import { ref, computed, watch, onUnmounted , type PropType} from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
-import { useRouter } from 'vue-router'
+import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import Icon from '@/components/common/icons/Icon.vue'
 import FileInfoPopup from '@/components/common/file-browser/FileInfoPopup.vue'
 import type { PreviewFile, PreviewWindow } from '@/stores/preview'
@@ -145,7 +145,6 @@ import { getCachedThumb, getThumb } from '@/composables/shared/useThumbCache'
 import { usePreviewBlobCache, withPreviewCacheBust as withCacheBust } from '@/composables/shared/usePreviewBlobCache'
 import { useWindowDrag } from '@/composables/core/useWindowDrag'
 import { useLiveStore } from '@/stores/live'
-import { useUiStore } from '@/stores/ui'
 import { registerEsc, registerArrowNav } from '@/composables/core/windowz'
 import { accountBoundaryEpoch, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { readPreviewWindowSize, savePreviewWindowSize } from '@/utils/previewWindowSize'
@@ -169,10 +168,9 @@ function closePreview() {
   else previewStore.closeWindow(props.win.id)
 }
 const { t } = useI18n()
-const router = useRouter()
+const openContainingFolder = useOpenContainingFolder()
 const previewStore = usePreviewStore()
 const filesCache = useFilesCacheStore()
-const uiStore = useUiStore()
 const previewBlobCache = usePreviewBlobCache()
 const mountAccountEpoch = getAccountBoundaryEpoch()
 let recentlySavedText: { filePath: string; content: string; savedAt: number } | null = null
@@ -342,11 +340,7 @@ function openInfo() {
 
 function navigateToFileDirectory(file?: PreviewFile) {
   if (!file?.workspaceFile || file.attach_id) return
-  uiStore.pendingFileTarget = {
-    kind: 'file',
-    pathFile: { ...file.workspaceFile, directoryName: '' },
-  }
-  void router.push('/files')
+  void openContainingFolder(file.workspaceFile, false)
 }
 
 

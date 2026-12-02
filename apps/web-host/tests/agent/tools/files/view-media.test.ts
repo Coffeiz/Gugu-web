@@ -7,7 +7,7 @@ import test from 'node:test'
 import { createToolRegistry } from '@gugu/core/tools'
 import { createToolResultCheckpoint, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
 import { renderOpenaiHistory } from '../../../../../../packages/core/src/agent/providers/openai/history.js'
-import { createViewImageTool, withViewImageReferences } from '../../../../src/modules/agent/tools/files/image.js'
+import { createViewMediaTool, withViewMediaReferences } from '../../../../src/modules/agent/tools/files/media.js'
 
 const identity = { ownerId: 'synthetic-owner', sessionId: '1', runId: 'synthetic-run' }
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvt0AAAAASUVORK5CYII=', 'base64')
@@ -18,18 +18,18 @@ const scope = { identity, roundId: '1', signal: new AbortController().signal, re
 const base: ContextReferenceCodec = { async hydrate(entry) { return entry.message }, async dehydrate(entry) { return entry.message } }
 
 for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gif', 'image/gif', gif, 2]] as const) {
-  test(`view_image 将原始 ${extension} 送给 Provider，检查点只保存 Run 引用`, async () => {
-    const tool = createViewImageTool({
+  test(`view_media 将原始 ${extension} 送给 Provider，检查点只保存 Run 引用`, async () => {
+    const tool = createViewMediaTool({
       authorize: async () => true, supportsImage: async () => true, mount: async () => null,
       async open() { return { status: 200, headers: {}, body: (async function* () { yield bytes })(), cancel() {} } },
     })
     const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
-    const call = { id: 'image', name: 'view_image', input: { url: `https://example.test/image.${extension}` } }
+    const call = { id: 'image', name: 'view_media', input: { url: `https://example.test/image.${extension}` } }
     const result = await registry.tools.dispatch(call, scope)
     assert.equal(result.kind, 'completed')
     if (result.kind !== 'completed') return
     assert.deepEqual(result.value, { mime, width: size, height: size })
-    const codec = withViewImageReferences(base)
+    const codec = withViewMediaReferences(base)
     const checkpoint = createToolResultCheckpoint(codec, { digest: value => createHash('sha256').update(stableJson(value)).digest('hex') })
     const coordinate = { identity, round: 1, call }
     const stored = await checkpoint.checkpointToolResult(coordinate, result)
@@ -43,17 +43,23 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
     }] }])
     assert.ok(stableJson(body).includes(`data:${mime};base64,${bytes.toString('base64')}`))
     const entry = { message: { role: 'user', content: result.modelValue }, source: 'tool_round' } as Parameters<ContextReferenceCodec['hydrate']>[0]
-    const foreign = await codec.hydrate(entry, { ...identity, runId: 'another-run' })
-    assert.match(stableJson(foreign), /图片已过期/u)
+    const hydrated = await codec.hydrate(entry, identity)
+    const reordered = JSON.parse(stableJson(hydrated)) as typeof hydrated
+    const dehydrated = await codec.dehydrate({ ...entry, message: reordered }, identity)
+    assert.match(stableJson(dehydrated), /view-media-ref/u)
+    assert.ok(!stableJson(dehydrated).includes(bytes.toString('base64')))
+    const foreignIdentity = { ...identity, runId: 'another-run' }
+    const foreign = await codec.hydrate(entry, foreignIdentity)
+    assert.match(stableJson(foreign), /媒体已过期/u)
   })
 }
 
-test('view_image 从已固定的会话挂载读取，拒绝符号链接及范围外路径', { skip: process.platform !== 'linux' }, async () => {
-  const root = await mkdtemp(join(tmpdir(), 'gugu-view-image-'))
+test('view_media 从已固定的会话挂载读取，拒绝符号链接及范围外路径', { skip: process.platform !== 'linux' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-view-media-'))
   try {
     await writeFile(join(root, 'image.gif'), gif)
     await symlink(join(root, 'image.gif'), join(root, 'link.png'))
-    const registry = createToolRegistry({ authorize: async () => true, tools: [createViewImageTool({
+    const registry = createToolRegistry({ authorize: async () => true, tools: [createViewMediaTool({
       authorize: async () => true, supportsImage: async () => true,
       async mount() {
         const anchor = await open(root, 'r')
@@ -63,13 +69,13 @@ test('view_image 从已固定的会话挂载读取，拒绝符号链接及范围
       },
       async open() { throw new Error('路径查看不请求网络') },
     })] })
-    const call = (path: string) => registry.tools.dispatch({ id: 'image', name: 'view_image', input: { path } }, scope)
+    const call = (path: string) => registry.tools.dispatch({ id: 'image', name: 'view_media', input: { path } }, scope)
     const valid = await call('/workspace/image.gif')
     assert.equal(valid.kind === 'completed' && valid.successful, true)
     if (valid.kind === 'completed') {
       assert.deepEqual(valid.value, { mime: 'image/gif', width: 2, height: 2 })
       const entry = { message: { role: 'user', content: valid.modelValue }, source: 'tool_round' } as Parameters<ContextReferenceCodec['hydrate']>[0]
-      const restored = await withViewImageReferences(base).hydrate(entry, identity)
+      const restored = await withViewMediaReferences(base).hydrate(entry, identity)
       assert.ok(stableJson(restored).includes(gif.toString('base64')))
     }
     for (const path of ['/workspace/link.png', '/workspace/../image.png', '/unmounted/image.png']) {
@@ -79,17 +85,17 @@ test('view_image 从已固定的会话挂载读取，拒绝符号链接及范围
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('view_image 对无视觉模型、混用输入和重定向分别拒绝', async () => {
+test('view_media 对无视觉模型、混用输入和重定向分别拒绝', async () => {
   let supports = false
   let requests = 0
-  const registry = createToolRegistry({ authorize: async () => true, tools: [createViewImageTool({
+  const registry = createToolRegistry({ authorize: async () => true, tools: [createViewMediaTool({
     authorize: async () => true, supportsImage: async () => supports, mount: async () => null,
     async open() {
       requests++
       return { status: 302, headers: { location: 'https://example.test/next' }, body: (async function* () { yield png })(), cancel() {} }
     },
   })] })
-  const call = { id: 'image', name: 'view_image', input: { url: 'https://example.test/image.png' } }
+  const call = { id: 'image', name: 'view_media', input: { url: 'https://example.test/image.png' } }
   const unsupported = await registry.tools.dispatch(call, scope)
   assert.match(stableJson(unsupported), /当前模型不支持图片输入/u)
   supports = true
@@ -101,14 +107,14 @@ test('view_image 对无视觉模型、混用输入和重定向分别拒绝', asy
   assert.equal(requests, 1)
 })
 
-test('view_image 已授权 owner 可凭精确 ID 跨会话查看附件，其他 owner 无法打开', async () => {
+test('view_media 已授权 owner 可凭精确 ID 跨会话查看附件，其他 owner 无法打开', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-view-history-'))
   const attachId = 'a'.repeat(16)
   const path = join(root, 'image.png')
   try {
     await writeFile(path, png)
     let opened = 0
-    const registry = createToolRegistry({ authorize: async () => true, tools: [createViewImageTool({
+    const registry = createToolRegistry({ authorize: async () => true, tools: [createViewMediaTool({
       authorize: async () => true, supportsImage: async () => true, mount: async () => null,
       async open() { throw new Error('历史附件不请求网络') },
       attachments: {
@@ -119,7 +125,7 @@ test('view_image 已授权 owner 可凭精确 ID 跨会话查看附件，其他 
         async download() { opened++; return { handle: await open(path, 'r') } },
       },
     })] })
-    const call = { id: 'history-image', name: 'view_image', input: { attach_id: attachId } }
+    const call = { id: 'history-image', name: 'view_media', input: { attach_id: attachId } }
     const valid = await registry.tools.dispatch(call, { ...scope, identity: { ...identity, sessionId: '2' } })
     assert.equal(valid.kind === 'completed' && valid.successful, true)
     const denied = await registry.tools.dispatch(call, { ...scope, identity: { ...identity, ownerId: 'other-owner' } })
@@ -128,18 +134,85 @@ test('view_image 已授权 owner 可凭精确 ID 跨会话查看附件，其他 
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('view_image 对非 200 图片直链给出明确状态并把内部失败交给宿主诊断', async () => {
+test('view_media 对非 200 图片直链给出明确状态并把内部失败交给宿主诊断', async () => {
   const reported: unknown[] = []
-  const tool = createViewImageTool({
+  const tool = createViewMediaTool({
     authorize: async () => true, supportsImage: async () => true, mount: async () => null,
     async open() { return { status: 400, headers: {}, body: (async function* () { yield Buffer.from('<html/>') })(), cancel() {} } },
     report(error) { reported.push(error) },
   })
   const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
-  const result = await registry.tools.dispatch({ id: 'image', name: 'view_image', input: { url: 'https://example.test/denied.jpg' } }, scope)
+  const result = await registry.tools.dispatch({ id: 'image', name: 'view_media', input: { url: 'https://example.test/denied.jpg' } }, scope)
   assert.equal(result.kind, 'completed')
   if (result.kind !== 'completed') return
   assert.equal(result.successful, false)
   assert.match(stableJson(result.value), /HTTP 400/u)
   assert.equal(reported.length, 1)
+})
+
+test('音频以原生块返回，或交给语音模型转写', async () => {
+  const wav = Buffer.from('RIFF0000WAVE')
+  let native = true
+  let transcriptions = 0
+  const tool = createViewMediaTool({
+    authorize: async () => true, supportsImage: async () => false, mount: async () => null,
+    model: async () => native ? { model: 'test-audio', api_format: 'openai', audio: true,
+      capability_overrides: { audio: true } } : null,
+    async transcribe(_identity, input) {
+      assert.equal(input.mime, 'audio/wav')
+      assert.deepEqual(input.bytes, wav)
+      transcriptions++
+      return '示例转写'
+    },
+    async open() { return { status: 200, headers: {}, body: (async function* () { yield wav })(), cancel() {} } },
+  })
+  const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+  const call = { id: 'audio', name: 'view_media', input: { url: 'https://example.test/media' } }
+  const result = await registry.tools.dispatch(call, scope)
+  assert.equal(result.kind, 'completed')
+  if (result.kind !== 'completed') return
+  assert.equal(result.successful, true)
+  assert.equal(transcriptions, 0)
+  assert.ok(!stableJson(result).includes(wav.toString('base64')))
+  const entry = { message: { role: 'user', content: result.modelValue }, source: 'tool_round' } as Parameters<ContextReferenceCodec['hydrate']>[0]
+  const restored = await withViewMediaReferences(base).hydrate(entry, identity)
+  const request = renderOpenaiHistory([{ role: 'user', content: [{
+    type: 'tool_result', tool_call_id: call.id, content: restored.content,
+  }] }])
+  assert.ok(stableJson(request).includes(`data:audio/wav;base64,${wav.toString('base64')}`))
+  native = false
+  const transcript = await registry.tools.dispatch(call, scope)
+  assert.match(stableJson(transcript), /示例转写/u)
+  assert.equal(transcriptions, 1)
+})
+
+test('视频用 Provider 媒体规则生成原生内容，纯文本模型明确拒绝', async () => {
+  const bytes = Buffer.from('0000ftyp0000')
+  let enabled = true
+  const tool = createViewMediaTool({
+    authorize: async () => true, supportsImage: async () => false, mount: async () => null,
+    model: async () => ({ model: 'test-video', api_format: 'openai', video: enabled, capability_overrides: { video: true } }),
+    video: async (_config, run) => run({
+      transport: { async request() { throw new Error('内联视频无需上传') } },
+      digest: () => 'video',
+      async probeVideo() { return { duration: 1 } },
+    }),
+    async open() { return { status: 200, headers: {}, body: (async function* () { yield bytes })(), cancel() {} } },
+  })
+  const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+  const call = { id: 'video', name: 'view_media', input: { url: 'https://example.test/test.mp4' } }
+  const result = await registry.tools.dispatch(call, scope)
+  assert.equal(result.kind, 'completed')
+  if (result.kind !== 'completed') return
+  assert.equal(result.successful, true)
+  const entry = { message: { role: 'user', content: result.modelValue }, source: 'tool_round' } as Parameters<ContextReferenceCodec['hydrate']>[0]
+  const restored = await withViewMediaReferences(base).hydrate(entry, identity)
+  const request = renderOpenaiHistory([{ role: 'user', content: [{
+    type: 'tool_result', tool_call_id: call.id, content: restored.content,
+  }] }])
+  assert.ok(stableJson(request).includes(`data:video/mp4;base64,${bytes.toString('base64')}`))
+  assert.ok(!stableJson(result).includes(bytes.toString('base64')))
+  enabled = false
+  const rejected = await registry.tools.dispatch(call, scope)
+  assert.match(stableJson(rejected), /未开启受支持的视频输入/u)
 })

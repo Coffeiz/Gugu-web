@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { RiMailLine, RiMapPinLine, RiPhoneLine, RiStickyNoteLine } from '@remixicon/vue'
 import type { ClientFields } from '@gugu/core'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { isMailRecipient } from '@/api/mailLinks'
 
-defineProps<{ editing: boolean; busy: boolean }>()
+defineProps<{ editing: boolean; busy: boolean; formId?: string }>()
+const fieldPrefix = useId()
 const fields = defineModel<ClientFields>({ required: true })
 const emit = defineEmits<{ save: []; cancel: [] }>()
 const rows = [
@@ -24,22 +25,22 @@ const visibleRows = computed(() => rows.flatMap(row => {
     const number = value.replace(/[\s().-]/g, '')
     if (/^\+?[0-9]{1,32}$/.test(number)) href = 'tel:' + number
   } else if (row.key === 'address') {
-    href = 'https://maps.apple.com/?' + new URLSearchParams({ q: value })
+    href = 'https://www.google.com/maps/search/?' + new URLSearchParams({ api: '1', query: value })
   }
   return [{ ...row, value, href }]
 }))
 </script>
 
 <template>
-  <form v-if="editing" id="contact-details-form" class="contact-information contact-form" @submit.prevent="emit('save')">
+  <form v-if="editing" :id="formId ?? 'contact-details-form'" class="contact-information contact-form" @submit.prevent="emit('save')">
     <h3 class="contact-section-title">{{ $t('pageUi.contactInfo') }}</h3>
     <div v-for="row in rows" :key="row.key" class="contact-field">
-      <span :id="'contact-title-' + row.key" class="contact-field-title">
+      <span :id="fieldPrefix + '-title-' + row.key" class="contact-field-title">
         <component :is="row.icon" size="16px" aria-hidden="true" />{{ $t(row.label) }}
       </span>
-      <textarea v-if="row.key === 'notes'" :id="'contact-field-' + row.key" v-model="fields.notes" :aria-labelledby="'contact-title-' + row.key" class="form-input control-resizable" rows="3" :disabled="busy" />
-      <input v-else :id="'contact-field-' + row.key" v-model="fields[row.key]" class="form-input"
-        :aria-labelledby="'contact-title-' + row.key" :type="row.type" :maxlength="row.limit" :disabled="busy" />
+      <textarea v-if="row.key === 'notes'" v-model="fields.notes" :aria-labelledby="fieldPrefix + '-title-' + row.key" class="form-input control-resizable" rows="3" :disabled="busy" />
+      <input v-else v-model="fields[row.key]" class="form-input"
+        :aria-labelledby="fieldPrefix + '-title-' + row.key" :type="row.type" :maxlength="row.limit" :disabled="busy" />
     </div>
     <div class="contact-actions">
       <ActionButton fit variant="secondary" :disabled="busy" @click="emit('cancel')">{{ $t('common.actions.cancel') }}</ActionButton>

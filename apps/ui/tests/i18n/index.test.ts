@@ -26,6 +26,16 @@ describe('i18n locale policy', () => {
     expect(messages['ja-JP'].layout.followSystemOption).toBe('システムに従う')
     expect(messages['en-US'].layout.followSystemOption).toBe('Follow system')
   })
+  it.each([
+    ['zh-CN', '待开始', '作品集', '港湾蓝'],
+    ['ja-JP', '未着手', 'ポートフォリオ', '港の青'],
+    ['en-US', 'Backlog', 'Portfolio', 'Harbor'],
+  ])('共享语言包能渲染 %s 的引导预览和配色', (locale, backlog, portfolio, palette) => {
+    const { global } = createI18n({ legacy: false, locale, messages, fallbackLocale: false })
+    expect(global.t('onboardingUi.demo.board.backlog')).toBe(backlog)
+    expect(global.t('onboardingUi.demo.board.portfolio')).toBe(portfolio)
+    expect(global.t('preferences.paletteNames.blue')).toBe(palette)
+  })
   it('自动模式名称在各语言界面中保持一致', () => {
     const zhProfile = (messages['zh-CN'] as unknown as {
       profileWorkspacesUi: { automaticMode: string }

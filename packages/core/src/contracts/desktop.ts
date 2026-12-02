@@ -378,7 +378,7 @@ export interface DesktopAgentMessage {
   references?: DesktopAgentChatReference[]
   clientMessageId?: string
   runId?: string
-  runOutcome?: { status: 'failed' | 'interrupted'; runId: string }
+  runOutcome?: { status: 'failed' | 'interrupted'; runId: string; errorCode?: string; message?: string }
   platformUserId?: string
   platformUserName?: string
   toolTimeline?: DisplayItem[]

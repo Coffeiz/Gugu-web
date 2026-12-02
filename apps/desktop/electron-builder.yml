@@ -21,6 +21,7 @@ files:
   - assets/trayTemplate*.png
   - ui/**
   - node_modules/**
+  - '!**/*.tsbuildinfo'
   - package.json
   - LICENSE
 publish: null
@@ -28,6 +29,8 @@ win:
   extraResources:
     - from: resources/core-sidecar-sea
       to: core-sidecar
+    - from: resources/media-tools/win32/${arch}
+      to: media-tools
   extraFiles:
     - from: assets/cli-win
       to: cli
@@ -49,6 +52,8 @@ mac:
   extraResources:
     - from: resources/core-sidecar
       to: core-sidecar
+    - from: resources/media-tools/darwin/${arch}
+      to: media-tools
   target: [dmg, zip]
   icon: assets/icon.icns
   category: public.app-category.productivity

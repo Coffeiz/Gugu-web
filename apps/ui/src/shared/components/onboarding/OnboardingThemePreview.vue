@@ -14,8 +14,8 @@
         <span class="preview-nav-item"><Icon name="file.folder" size="sm" />{{ t('navigation.files') }}</span>
       </nav>
       <div class="preview-user">
-        <span class="preview-avatar">C</span>
-        <span><b>Coffeiz</b><small>Creator</small></span>
+        <span class="preview-avatar">G</span>
+        <span><b>{{ t('onboardingUi.brand') }}</b><small>{{ t('onboardingUi.demo.board.creator') }}</small></span>
       </div>
     </aside>
 
@@ -34,12 +34,12 @@
         <section v-for="column in columns" :key="column.title" class="preview-column">
           <header class="preview-column-head">
             <span class="preview-column-dot" />
-            <b>{{ column.title }}</b>
+            <b>{{ t(`onboardingUi.demo.board.${column.title}`) }}</b>
             <small>{{ column.cards.length }}</small>
           </header>
           <article v-for="card in column.cards" :key="card.title" class="preview-card">
-            <div class="preview-card-title"><b>{{ card.title }}</b><span>★</span></div>
-            <small>{{ card.meta }}</small>
+            <div class="preview-card-title"><b>{{ t(`onboardingUi.demo.board.${card.title}`) }}</b><span>★</span></div>
+            <small>{{ t(`onboardingUi.demo.board.${card.meta}`) }}</small>
             <div class="preview-progress"><i v-for="n in 4" :key="n" :class="{ done: n <= card.done }" /></div>
           </article>
           <button type="button" class="preview-add">＋ {{ t('common.actions.createProject') }}</button>
@@ -95,9 +95,9 @@ const calendarPeriod = computed(() => new Intl.DateTimeFormat(locale.value, { ye
 const weekdayLabels = computed(() => Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale.value, { weekday: 'narrow' }).format(new Date(2026, 7, 10 + index))))
 const calendarDays = [27, 28, 29, 30, 31, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 1, 2, 3, 4, 5, 6]
 const columns = [
-  { title: 'Backlog', cards: [{ title: 'Portfolio', meta: 'Illustration', done: 2 }, { title: 'Website', meta: 'Personal', done: 1 }] },
-  { title: 'Doing', cards: [{ title: 'Gugu', meta: 'Product', done: 3 }, { title: 'Artwork', meta: 'Commission', done: 2 }] },
-  { title: 'Done', cards: [{ title: 'Release', meta: 'Archive', done: 4 }] },
+  { title: 'backlog', cards: [{ title: 'portfolio', meta: 'illustration', done: 2 }, { title: 'website', meta: 'personal', done: 1 }] },
+  { title: 'doing', cards: [{ title: 'workspace', meta: 'product', done: 3 }, { title: 'artwork', meta: 'commission', done: 2 }] },
+  { title: 'done', cards: [{ title: 'release', meta: 'archive', done: 4 }] },
 ]
 </script>
 

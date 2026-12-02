@@ -14,7 +14,7 @@
     "prepare:sidecar": "node scripts/build/prepare-sidecar.mjs",
     "smoke:sidecar": "node scripts/verify/smoke-sidecar.mjs",
     "dev": "node scripts/dev/dev.mjs",
-    "dev:prepare": "node scripts/build/prepare-sidecar.mjs && node scripts/build/build.mjs",
+    "dev:prepare": "node scripts/build/prepare-media-tools.ts && node scripts/build/prepare-sidecar.mjs && node scripts/build/build.mjs",
     "dev:web": "node scripts/dev/dev.mjs --open",
     "build": "node scripts/package/package.ts",
     "build:fast": "node scripts/package/package.ts --fast --dir",

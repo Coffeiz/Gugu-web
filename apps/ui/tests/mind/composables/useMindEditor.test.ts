@@ -190,6 +190,14 @@ describe('Mind md⇄doc 往返：规整与幂等', () => {
     } finally { editor.destroy() }
   })
 
+  it('闭合反引号后继续输入普通正文', () => {
+    const editor = new Editor({ extensions: [...mindExtensions(), LiveMindMarkdown], enableInputRules: false })
+    try {
+      for (const character of '`123132`正文') editor.view.dispatch(editor.state.tr.insertText(character))
+      expect(docToMarkdown(editor.getJSON() as MindDocNode)).toBe('`123132`正文')
+    } finally { editor.destroy() }
+  })
+
   it('代码围栏允许先写语言，闭合后回到正文', () => {
     const editor = new Editor({ extensions: [...mindExtensions(), LiveMindMarkdown], enableInputRules: false })
     try {

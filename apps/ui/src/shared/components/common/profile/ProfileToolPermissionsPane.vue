@@ -26,7 +26,7 @@
         <Checkbox v-model="smtp.enabled" class="smtp-enabled">{{ t('profileToolUi.smtpEnabled') }}</Checkbox>
         <Checkbox v-model="smtp.useSsl" class="smtp-ssl">{{ t('profileToolUi.smtpSsl') }}</Checkbox>
         <button class="pm-style-chip" :disabled="smtp.testing || !smtp.host" @click="testSmtp">{{ smtp.testing ? t('profileToolUi.testing') : t('profileToolUi.smtpTest') }}</button>
-        <button class="pm-style-chip" :disabled="smtp.saving || !smtp.host" @click="saveSmtp">{{ smtp.saving ? t('sharedUi.saving') : t('sharedUi.save') }}</button>
+        <button type="button" class="pm-save-btn" :disabled="smtp.saving || !smtp.host" @click="saveSmtp">{{ smtp.saving ? t('sharedUi.saving') : t('sharedUi.save') }}</button>
       </div>
       <div v-if="smtpMessage" class="pm-msg" :class="smtpMessageType">{{ smtpMessage }}</div>
     </div>
@@ -36,7 +36,7 @@
       <p class="pm-field-hint">{{ t(desktop ? 'profileToolUi.desktopCapabilityHint' : 'profileToolUi.capabilityHint') }}</p>
       <div v-for="item in capabilityItems" :key="item.capability" class="pm-field-row capability-row">
         <div class="pm-field-desc"><span class="pm-field-name">{{ t(item.labelKey) }}</span><span class="pm-field-hint">{{ t(item.hintKey) }}</span></div>
-        <div class="capability-editor"><AdminSelect v-model="item.provider" :options="providersFor(item.capability)" :placeholder="t('profileToolUi.selectProvider')" /><input v-model="item.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileToolUi.keepKeyPlaceholder')" /><button class="pm-style-chip" :disabled="item.saving || !item.provider || item.provider === serverDefault || (!item.value && (!item.id || item.savedProvider !== item.provider)) || testingCapability !== null" :title="item.provider === serverDefault ? t('profileToolUi.defaultCannotTest') : t('profileToolUi.testCurrent')" @click="testCapability(item)">{{ testingCapability === (item.id ?? -1) ? t('profileToolUi.testing') : t('common.actions.test') }}</button><button class="pm-style-chip" :disabled="item.saving || !item.provider" @click="saveCapability(item)">{{ item.saving ? t('sharedUi.saving') : item.id ? t('common.actions.update') : t('sharedUi.save') }}</button></div>
+        <div class="capability-editor"><AdminSelect v-model="item.provider" :options="providersFor(item.capability)" :placeholder="t('profileToolUi.selectProvider')" /><input v-model="item.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileToolUi.keepKeyPlaceholder')" /><button class="pm-style-chip" :disabled="item.saving || !item.provider || item.provider === serverDefault || (!item.value && (!item.id || item.savedProvider !== item.provider)) || testingCapability !== null" :title="item.provider === serverDefault ? t('profileToolUi.defaultCannotTest') : t('profileToolUi.testCurrent')" @click="testCapability(item)">{{ testingCapability === (item.id ?? -1) ? t('profileToolUi.testing') : t('common.actions.test') }}</button><button type="button" class="pm-save-btn" :disabled="item.saving || !item.provider" @click="saveCapability(item)">{{ item.saving ? t('sharedUi.saving') : item.id ? t('common.actions.update') : t('sharedUi.save') }}</button></div>
       </div>
       <div v-if="capabilityMessage" class="pm-msg" :class="capabilityMessageType">{{ capabilityMessage }}</div>
     </div>

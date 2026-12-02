@@ -503,7 +503,7 @@ export interface RunCoordination<C> {
   parallelBatch(calls: readonly ToolCall[], limit: number): AsyncGenerator<RunEvent, readonly DispatchOutcome<ToolResult>[]>
   encodeResult(call: ToolCall, result: ToolResult, round?: number): Promise<ToolResult>
   hydrateResult(call: ToolCall, result: ToolResult): Promise<ToolResult>
-  cacheResult(call: ToolCall, result: ToolResult, replay?: boolean): Promise<ToolResult>
+  cacheResult(call: ToolCall, result: ToolResult, mode?: 'replay' | 'subagent_timeout'): Promise<ToolResult>
   stoppedResult(call: ToolCall, status: 'cancelled' | 'deferred'): ToolResult
   closeTools(currentStatus: 'cancelled' | 'error', remainingStatus: 'cancelled' | 'deferred'): AsyncGenerator<RunEvent>
 }

@@ -61,7 +61,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, onUnmounted, nextTick, type PropType } from 'vue'
-import { useRouter } from 'vue-router'
+import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -83,7 +83,6 @@ import { usePreviewBlobCache, withPreviewCacheBust as withCacheBust } from '@/co
 import { useI18n } from 'vue-i18n'
 import { readPreviewWindowSize, savePreviewWindowSize } from '@/utils/previewWindowSize'
 import { accountBoundaryEpoch, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
-import { useUiStore } from '@/stores/ui'
 
 const pathFilesApi = usePathFileAccess()
 
@@ -92,8 +91,7 @@ const props = defineProps({
   file: { type: Object as PropType<PreviewFile>, default: undefined },
 })
 const { t } = useI18n()
-const router = useRouter()
-const uiStore = useUiStore()
+const openContainingFolder = useOpenContainingFolder()
 const emit = defineEmits(['close'])
 const fileOpenAccess = useFileOpenAccess()
 const desktopFile = computed(() => !!fileOpenAccess && !!props.file?.workspaceFile)
@@ -393,11 +391,7 @@ async function openInfo() {
 
 function navigateToFileDirectory(target?: PreviewFile) {
   if (!target?.workspaceFile || target.attach_id) return
-  uiStore.pendingFileTarget = {
-    kind: 'file',
-    pathFile: { ...target.workspaceFile, directoryName: '' },
-  }
-  void router.push('/files')
+  void openContainingFolder(target.workspaceFile, false)
 }
 
 

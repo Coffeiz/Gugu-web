@@ -73,7 +73,7 @@ export { projectPersistentToolResult,projectProviderDiagnostic,redactToolError,s
 export { createCapabilityCatalog } from './capabilities/catalog.js'
 export type { CapabilitySkillMetadata, CapabilityToolMetadata } from './capabilities/catalog.js'
 export { canonicalAgentToolName, filterConfiguredAgentTools } from './tools/configuration.js'
-export { createViewImageTool, withViewImageReferences } from './tools/files/view-image.js'
+export { createViewMediaTool, withViewMediaReferences } from './tools/files/view-media.js'
 
 export { applyOwnerReflectionOutput } from './memory/owner-reflection.js'
 export { prepareAgentInteractionPrompt } from './interactions/prompt-preparation.js'

@@ -76,7 +76,7 @@ export async function createDesktopFileTools(options: {
   }
   const presentConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'open_item')
   const sendItemConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'send_item')
-  const viewImageConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'view_image')
+  const viewMediaConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'view_media')
   const readHostAccess = async (scope: ToolScope) => {
     if (!interactive || !await authorizeWrite(db, scope.identity, scope.signal)) return null
     return readDesktopShellPreferences()
@@ -175,5 +175,5 @@ export async function createDesktopFileTools(options: {
     },
   }
   return { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
-    presentConfirmation, sendItemConfirmation, viewImageConfirmation }
+    presentConfirmation, sendItemConfirmation, viewMediaConfirmation }
 }

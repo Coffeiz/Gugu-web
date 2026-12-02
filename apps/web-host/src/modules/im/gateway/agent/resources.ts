@@ -25,7 +25,7 @@ import type { ImAgentDispatchInput } from '../../../agent/run/dispatch.js'
 import { createMcpAgentToolPorts, type AgentMcpToolPortsOptions } from '../../../agent/tools/mcp/ports.js'
 import type { createMcpRuntime } from '../../../mcp/runtime.js'
 import { createAgentToolRegistry, type ImOwnerToolFactory } from '../../../agent/tools/registry.js'
-import { withViewImageReferences } from '../../../agent/tools/files/image.js'
+import { withViewMediaReferences } from '../../../agent/tools/files/media.js'
 import { createProjectFileOverviewPort } from '../../../agent/tools/overview.js'
 import { agentContextSnapshotPrefix } from '@gugu/core/agent'
 import { createRedisAgentCancellationCommands, createRedisEventPublisher } from '../../../../adapters/cache/redis-events.js'
@@ -328,7 +328,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
         }
         catch { options.diagnose('im_runtime_event_pending') }
       } })
-    const references = withViewImageReferences(materializer.references(createImContextReferenceCodec({ pool: options.pool, identity, scope, authorize: authorizeCurrent })))
+    const references = withViewMediaReferences(materializer.references(createImContextReferenceCodec({ pool: options.pool, identity, scope, authorize: authorizeCurrent })))
     const configuration: CanonicalRunPreparationPorts['configuration'] = async (candidate, signal) => {
       signal.throwIfAborted()
       if (!same(candidate, identity) || !await authorizeCurrent()) throw unavailable()

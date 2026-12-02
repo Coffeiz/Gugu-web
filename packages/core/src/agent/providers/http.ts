@@ -47,12 +47,13 @@ async function readBody(result: ProviderHttpResponse, signal: AbortSignal, maxBy
   return value + decoder.decode()
 }
 
-export async function requestJson(deps: ProviderDriverDependencies, request: ProviderHttpRequest, signal: AbortSignal): Promise<Record<string, unknown>> {
+export async function requestJson(deps: ProviderDriverDependencies, request: ProviderHttpRequest, signal: AbortSignal,
+  parse: (source: string) => unknown = JSON.parse): Promise<Record<string, unknown>> {
   const result = await response(deps, request, signal)
   const cancel = () => { void result.cancel() }
   signal.addEventListener('abort', cancel, { once: true })
   try {
-    const body: unknown = JSON.parse(await readBody(result, signal, 64 * 1024 * 1024))
+    const body = parse(await readBody(result, signal, 64 * 1024 * 1024))
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ProviderError('protocol')
     return record(body)
   } catch (error) {

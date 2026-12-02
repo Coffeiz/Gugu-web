@@ -47,7 +47,7 @@ test('生产 Host 使用 Core 偏好存储并隔离用户', { skip: !databaseUrl
     assert.equal(mine.json().theme, 'dark')
     const theirs = await host.app.inject({ url: '/api/v1/preferences', headers: headers(other) })
     assert.equal(theirs.json().palette, 'neutral')
-    assert.equal(theirs.json().theme, 'light')
+    assert.equal(theirs.json().theme, 'system')
     const rows = await pool.query('SELECT user_id,data_json FROM user_preferences')
     assert.equal(rows.rowCount, 1)
     assert.equal(rows.rows[0].user_id, owner)

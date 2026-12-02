@@ -160,9 +160,9 @@ it('历史终端操作使用当前语言的默认名，并区分无匹配结果'
   expect(toolHasNoMatches(tool)).toBe(true)
   expect(toolActivityLabel(tool, (key, values) => i18n.global.t(key, values ?? {}, { locale: 'en-US' }), key => i18n.global.te(key, 'en-US')))
     .toBe('Run terminal operation')
-  expect(toolActivityLabel(message(2, 'tool', { toolName: 'view_image' }),
+  expect(toolActivityLabel(message(2, 'tool', { toolName: 'view_media' }),
     key => i18n.global.t(key, {}, { locale: 'ja-JP' }), key => i18n.global.te(key, 'ja-JP')))
-    .toBe('画像を表示')
+    .toBe('メディアを表示')
 })
 
 it('终端运行状态使用描述，历史调用使用默认名', () => {

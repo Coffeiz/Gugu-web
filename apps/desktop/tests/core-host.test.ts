@@ -672,7 +672,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
             const reading = round < 2
             const delta = reading
               ? { tool_calls: [{ index: 0, id: `desktop-image-view-${round}`, type: 'function', function: {
-                name: 'view_image', arguments: JSON.stringify(localImageReference
+                name: 'view_media', arguments: JSON.stringify(localImageReference
                   ? { path: round === 0 ? unreferencedImage : localImageReference }
                   : round === 0 ? { attach_id: uploadedImageId } : { path: '/personal/synthetic.png' }),
               } }] }
@@ -875,12 +875,12 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       }, (event: unknown) => photoEvents.push(event))
       expect(photoEvents).toEqual(expect.arrayContaining([
         expect.objectContaining({ type: 'session_id', session_id: photoSession.id }),
-        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_image', status: 'success' }) }),
+        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'success' }) }),
       ]))
       expect(photoEvents.filter(event => {
         const frame = event as { type?: string; event?: { type?: string; name?: string; status?: string } }
         return frame.type === 'projected' && frame.event?.type === 'tool_done'
-          && frame.event.name === 'view_image' && frame.event.status === 'success'
+          && frame.event.name === 'view_media' && frame.event.status === 'success'
       })).toHaveLength(2)
       expect(photoMessages).toEqual(expect.arrayContaining([
         expect.objectContaining({ role: 'user', text: '', files: [expect.objectContaining({ attach_id: uploadedImageId })] }),
@@ -904,8 +904,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         action: 'send', id: referencePhotoSession.id, text: '', references: [photoReference], operationId: randomUUID(), stream: true,
       }, (event: unknown) => referenceEvents.push(event))
       expect(referenceEvents).toEqual(expect.arrayContaining([
-        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_image', status: 'error' }) }),
-        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_image', status: 'success' }) }),
+        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'error' }) }),
+        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'success' }) }),
       ]))
       expect(providerBodies[referenceRequestIndex]).toContain(pathInProviderBody(localImageReference))
       expect(providerBodies[referenceRequestIndex]).not.toContain('/references/1')
@@ -921,7 +921,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(providerBodies[followUpIndex]).toContain('最近明确引用的图片')
       expect(providerBodies[followUpIndex + 2]).toContain(`data:image/png;base64,${png.toString('base64')}`)
       expect(followUpEvents).toContainEqual(expect.objectContaining({ type: 'projected',
-        event: expect.objectContaining({ type: 'tool_done', name: 'view_image', status: 'success' }) }))
+        event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'success' }) }))
 
 
       searchScenario = 'http-get'
@@ -1426,7 +1426,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
           return
         }
         const tool = crossSession ? [
-          { name: 'view_image', arguments: JSON.stringify({ attach_id: attachId }) },
+          { name: 'view_media', arguments: JSON.stringify({ attach_id: attachId }) },
           { name: 'save_attachment', arguments: JSON.stringify({ attach_id: attachId }) },
           { name: 'save_attachment', arguments: JSON.stringify({ source: 'latest' }) },
         ][round++] : undefined
@@ -1473,7 +1473,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         (event: DesktopAgentChatEvent) => events.push(event))
       const toolDone = (name: string, status: string) => expect.objectContaining({ type: 'projected',
         event: expect.objectContaining({ type: 'tool_done', name, status }) })
-      expect(events).toContainEqual(toolDone('view_image', 'success'))
+      expect(events).toContainEqual(toolDone('view_media', 'success'))
       expect(events).toContainEqual(toolDone('save_attachment', 'success'))
       expect(events).toContainEqual(toolDone('save_attachment', 'error'))
       expect(writes).toBe(1)

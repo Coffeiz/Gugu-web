@@ -95,6 +95,7 @@
     </button>
     <div v-else class="chat-file-card-actions chat-attachment-card">
       <button type="button" class="chat-object-card" data-object-type="file"
+              :data-chat-file-reference="f.file_path"
               :title="canPreview(f) ? t('chat.preview') : t('chat.download')"
               @click="$emit('openFile', f)">
         <span class="chat-object-file-identity">
@@ -256,7 +257,7 @@ const runOutcomeDetail = computed(() => {
   const outcome = props.msg.runOutcome
   if (outcome?.status !== 'failed') return ''
   if (outcome.errorCode === 'tool_result_unknown') return t('chatUi.toolResultUnknown')
-  if (!outcome.messageKey) return ''
+  if (!outcome.messageKey) return outcome.message ?? ''
   return translateAgentError(outcome.messageKey, outcome.messageParams)
 })
 

@@ -33,16 +33,20 @@ describe('主题令牌状态', () => {
     expect(theme.resolved.value).toBe('dark')
   })
 
-  it('system 偏好根据媒体查询解析，并注册变化监听', async () => {
+  it.each(['web', 'desktop'])('%s 未保存偏好时默认跟随系统，并注册变化监听', async surface => {
     installMatchMedia(true)
-    localStorage.setItem('gugu-theme', 'system')
-    const { initializeTheme, useTheme } = await import('@/composables/core/useTheme')
+    const { initializeDesktopTheme, initializeTheme, useTheme } = await import('@/composables/core/useTheme')
 
-    initializeTheme()
+    if (surface === 'desktop') initializeDesktopTheme()
+    else initializeTheme()
 
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(useTheme().preference.value).toBe('system')
     expect(window.matchMedia).toHaveBeenCalledWith('(prefers-color-scheme: dark)')
+    if (surface === 'desktop') {
+      await useTheme().setFamily('glass')
+      expect(document.documentElement.dataset.family).toBe('mono')
+    }
   })
 
   it('主题状态在初始化时读取，避免入口版本门之后仍使用旧缓存', async () => {

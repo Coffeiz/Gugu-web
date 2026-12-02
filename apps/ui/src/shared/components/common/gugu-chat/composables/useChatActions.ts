@@ -1,6 +1,7 @@
 import { decodeMindFileReference, folderLinkReference } from '@/composables/mind/fileReference'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
+import { libraryLinkPattern, useChatFileTargets } from './useChatFileTargets'
 import { useProjectStore } from '@/stores/projects'
 import { useLiveStore } from '@/stores/live'
 import { useUiStore } from '@/stores/ui'
@@ -45,6 +46,7 @@ export function useChatActions(options: {
   const uiStore = useUiStore()
   const { openMindRef } = useMindRefActions()
   const pathFiles = usePathFileAccess()
+  const { resolveLibraryTarget } = useChatFileTargets()
   const desktopFileOpen = useFileOpenAccess()
 
   async function refreshAfterTools(usedTools: Set<string>) {
@@ -133,10 +135,9 @@ export function useChatActions(options: {
     if (!a) return
     e.preventDefault()
     const href = a.getAttribute('href') || ''
-    const libraryLink = /^gugu:\/\/resolve-library-link\/([^/?#]{1,50000})$/u.exec(href)
-    if (libraryLink) {
+    if (libraryLinkPattern.test(href)) {
       try {
-        const target = await pathFiles.resolveLibraryLink?.(decodeURIComponent(libraryLink[1]!))
+        const target = await resolveLibraryTarget(href)
         if (!target || !await openMindRef(target.kind, target.id, { revealUnsupportedFile: true }))
           showAppNotice(i18n.global.t('mindUi.referenceMissing'))
       } catch (error) { showAppError(errorMessage(error)) }

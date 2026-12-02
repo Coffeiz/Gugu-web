@@ -80,6 +80,13 @@ export async function configureWindowsInstaller(input: {
           const builtManifest = join(desktopRoot, 'resources/core-sidecar-sea/manifest.json')
           if (!readFileSync(packedManifest).equals(readFileSync(builtManifest)))
             throw new Error('Windows 安装包的 Core 与本次构建不一致')
+          if (arch === 'x64') {
+            for (const file of ['ffmpeg.exe', 'ffprobe.exe', 'LICENSE', 'README.txt', 'SOURCE.txt']) {
+              const packed = readFileSync(join(appOutDir, 'resources', 'media-tools', file))
+              if (!packed.equals(readFileSync(join(desktopRoot, 'resources', 'media-tools', 'win32', arch, file))))
+                throw new Error('Windows 安装包的媒体工具与本次构建不一致')
+            }
+          }
           packedDirectory = appOutDir
         },
       },

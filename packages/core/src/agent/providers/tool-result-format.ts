@@ -61,6 +61,8 @@ const calendarLabels: Readonly<Record<string, string>> = {
   id: '事件 ID', event_id: '事件 ID', project_id: '项目 ID', deleted_event_id: '已删除的事件 ID',
   time: '时间', end_time: '结束时间', weekday: '星期', datetime: '日期时间', timezone: '时区',
   description: '描述', reminders: '提醒', lead_minutes: '提前分钟数', channels: '提醒渠道',
+  source: '订阅来源', subscription_id: '订阅 ID', provider: '来源类型', label: '名称', read_only: '只读',
+  start: '原始开始时间', end: '原始结束时间', all_day: '全天',
   enabled: '已启用', delivery_mode: '投递方式', deleted_reminders: '已删除的提醒',
   success: '操作成功', results: '操作结果', deleted_count: '删除数量', candidates: '候选事件',
   idempotent_replay: '复用已有执行结果',

@@ -1,6 +1,6 @@
 import { createI18n } from 'vue-i18n'
 import { detectBrowserLocale, isSupportedLocale, type SupportedLocale } from './types'
-import { localeRegistry } from './registry'
+import { localeRegistry, supportedLocales } from './registry'
 
 const LOCALE_KEY = 'gugu-locale'
 const storedLocale = typeof localStorage !== 'undefined' ? localStorage.getItem(LOCALE_KEY) : null
@@ -14,6 +14,13 @@ export const i18n = createI18n({
   missingWarn: import.meta.env.DEV,
   fallbackWarn: import.meta.env.DEV,
 })
+
+if (import.meta.hot) {
+  import.meta.hot.accept('./registry', (updated) => {
+    if (!updated) return
+    for (const locale of supportedLocales) i18n.global.setLocaleMessage(locale, updated.localeRegistry[locale])
+  })
+}
 
 if (typeof document !== 'undefined') document.documentElement.lang = initialLocale
 

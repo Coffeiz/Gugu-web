@@ -102,7 +102,7 @@ function normalizePreferences(
 
   return {
     locale: oneOf(locale, ['zh-CN', 'ja-JP', 'en-US']) ? locale : null,
-    theme: oneOf(theme, ['light', 'dark', 'system']) ? theme : 'light',
+    theme: oneOf(theme, ['light', 'dark', 'system']) ? theme : 'system',
     themeFamily: oneOf(themeFamily, ['glass', 'mono']) ? themeFamily : 'glass',
     palette: normalizeThemePalette(readField(data, 'palette')),
     lastStages: Array.isArray(stages) && stages.every((item) => typeof item === 'string') ? stages : [],

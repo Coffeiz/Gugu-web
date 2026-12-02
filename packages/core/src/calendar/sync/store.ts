@@ -2,6 +2,33 @@ import { sql, type Kysely } from 'kysely'
 import { randomInt, randomUUID } from 'node:crypto'
 import { dataContext } from '../../contracts/index.js'
 import type { CalendarSyncProvider, CalendarSyncStore, CalendarSyncTarget, ExternalCalendarEvent } from './contracts.js'
+import type { AgentEventQuery, AgentSubscriptionEvent } from '../application/event-read.js'
+
+export async function listAgentIcsSubscriptionEvents<DB>(db: Kysely<DB>, backend: 'sqlite' | 'postgres', owner: string, query: AgentEventQuery): Promise<AgentSubscriptionEvent[]> {
+  const field = (section: 'start' | 'end', key: 'date' | 'dateTime') => backend === 'postgres'
+    ? sql`e.event_json::jsonb -> ${section}::text ->> ${key}::text`
+    : sql`json_extract(e.event_json, ${`$.${section}.${key}`})`
+  // 与咕咕普通活动和提醒使用同一个日历日期边界。
+  const localTime = (section: 'start' | 'end') => backend === 'postgres'
+    ? sql`to_char((${field(section, 'dateTime')})::timestamptz AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')`
+    : sql`datetime(${field(section, 'dateTime')}, '+8 hours')`
+  const start = sql`COALESCE(${field('start', 'date')}, ${localTime('start')})`
+  const endDate = field('end', 'date')
+  const endTime = localTime('end')
+  const from = query.from ? sql`AND (${endDate} > ${query.from} OR ${endTime} > ${query.from + ' 00:00:00'} OR SUBSTR(${start}, 1, 10) >= ${query.from})` : sql``
+  const to = query.to ? sql`AND SUBSTR(${start}, 1, 10) <= ${query.to}` : sql``
+  const source = query.subscription ? sql`AND (c.id = ${query.subscription} OR c.label = ${query.subscription})` : sql``
+  const limit = query.limit < 0 ? sql`` : sql`LIMIT ${query.limit}`
+  const { rows } = await sql<{ event_json: string; subscription_id: string; label: string; local_start: string; local_end: string }>`
+    SELECT e.event_json, c.id AS subscription_id, c.label, ${start} AS local_start, COALESCE(${endDate}, ${endTime}) AS local_end
+    FROM calendar_sync_events e
+    JOIN calendar_sync_calendars s ON s.owner_id = e.owner_id AND s.connection_id = e.connection_id AND s.calendar_id = e.calendar_id
+    JOIN calendar_sync_connections c ON c.owner_id = e.owner_id AND c.id = e.connection_id
+    WHERE e.owner_id = ${owner} AND c.provider = 'ics' ${source} ${from} ${to}
+    ORDER BY local_start, c.id, e.event_id ${limit}`.execute(db)
+  return rows.map(row => ({ event: JSON.parse(row.event_json) as ExternalCalendarEvent, subscriptionId: row.subscription_id, label: row.label,
+    localStart: row.local_start, localEnd: row.local_end }))
+}
 
 function scope(target: CalendarSyncTarget) {
   const owner = dataContext(target.ownerId).ownerId

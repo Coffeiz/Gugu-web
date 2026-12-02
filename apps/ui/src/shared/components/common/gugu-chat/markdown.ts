@@ -11,6 +11,21 @@ import { renderSmartDsl } from './chatSmartDsl'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, prepareLatexCodeForMath } from '@/utils/chart/math'
 
+function renderLocalPathLine(tokens: Tokens.Paragraph['tokens']): string | undefined {
+  if (tokens.some(token => token.type !== 'text' && token.type !== 'escape')) return
+  const path = tokens.map(token => (token as Tokens.Text | Tokens.Escape).text).join('').trim()
+  if (path.length > 4096 || /[\u0000-\u001f<>"|?*`]/u.test(path)) return
+  const windows = /^[a-z]:[\\/]/i.test(path)
+  if (!windows && !path.startsWith('/Users/')) return
+  const normalized = windows ? path.replaceAll('\\', '/') : path
+  const parts = (windows ? normalized.slice(3) : normalized.slice(1)).split('/')
+  if (parts.some(part => !part || part === '.' || part === '..')) return
+  const filename = parts.at(-1)!
+  if (!/\.[\p{L}\d]{1,16}$/u.test(filename)) return
+  const url = `file:///${windows ? normalized.slice(0, 2) + '/' : ''}${parts.map(part => encodeURIComponent(part)).join('/')}`
+  return `<a href="gugu://resolve-library-link/${encodeURIComponent(url)}" title="${escapeHtml(path)}">${escapeHtml(filename)}</a>`
+}
+
 marked.use({
   breaks: true, gfm: true,
   renderer: (() => {
@@ -26,8 +41,16 @@ marked.use({
     }
     const renderParagraph = r.paragraph
     r.paragraph = function (token: Tokens.Paragraph) {
-      return renderObjectCardParagraph(token.tokens, tokens => this.parser.parseInline(tokens))
-        ?? renderParagraph.call(this, token)
+      const cards = renderObjectCardParagraph(token.tokens, tokens => this.parser.parseInline(tokens))
+      if (cards !== undefined) return cards
+      const lines: Tokens.Paragraph['tokens'][] = [[]]
+      for (const item of token.tokens) {
+        if (item.type === 'br') lines.push([])
+        else lines.at(-1)!.push(item)
+      }
+      const paths = lines.map(renderLocalPathLine)
+      if (paths.some(Boolean)) return `<p>${lines.map((line, index) => paths[index] ?? this.parser.parseInline(line)).join('<br>')}</p>\n`
+      return renderParagraph.call(this, token)
     }
     // 关掉删除线渲染：口语里 ~ 很常见（好的~、稍等~），~~ 叠出来会被 GFM 当删除线；
     // 伙伴语气几乎不需要真删除线，把 ~~x~~ 直接渲染成纯文本 x（保留表格等其它 GFM 能力）。

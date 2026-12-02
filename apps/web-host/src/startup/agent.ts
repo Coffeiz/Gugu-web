@@ -1,3 +1,6 @@
+import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
+import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
+import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
 import { createUnpinMessageTool } from '@gugu/core/tools'
 import { createConversationPins } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
@@ -115,7 +118,7 @@ import { createPostgresSecretInteraction } from '../modules/agent/interactions/s
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
 import { createAgentConversationReadPort } from '../modules/agent/tools/conversations.js'
-import { createViewImageTool, withViewImageReferences } from '../modules/agent/tools/files/image.js'
+import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
 import { adapterFor, type ProviderRuntimeOptions } from '@gugu/core/providers'
 import { createMindFileReferenceResolver, createMindFileReferences } from '../modules/mind/file-references.js'
 import { createWebAgentFilePresentPort } from '../modules/agent/tools/files/present.js'
@@ -660,10 +663,28 @@ export async function createAgentServices(options: AgentDependencies) {
         )) } : {}),
       }
     }
-    function imageTool(lease: AgentDispatchLease, resolve: ProviderRuntimeOptions['resolve'], modelIdentity: string | null | undefined,
+    const videoPorts = videoProcessorPorts()
+    const audioProcessor = createImAudioProcessor()
+    function mediaTool(lease: AgentDispatchLease, resolve: ProviderRuntimeOptions['resolve'], modelIdentity: string | null | undefined,
       authorize?: () => Promise<boolean>, verifiedOwner = false) {
       const egress = createPublicAgentEgress(createSafeEgressSettingsReader(env, overridePath), config.secretKey)
-      return createViewImageTool({
+      const transportFactory = createNodeProviderTransportFactory({ environment: () => env })
+      const authorizeOwner = async () => await dispatch.isCurrent(lease) && (!authorize || await authorize())
+      const voice = createImVoiceSelection({ pool, document: () => readConfigOverride(overridePath), environment: env,
+        authorize: ownerId => ownerId === lease.identity.ownerId ? authorizeOwner() : Promise.resolve(false),
+      })
+      const transcriber = createImVoiceTranscriber<ImVoiceInput>({
+        ownerId: lease.identity.ownerId, voice, authorize: authorizeOwner, provider: { transportFactory },
+        audio: audioProcessor, diagnose() {},
+      })
+      return createViewMediaTool({
+        model: async (identity, signal) => modelIdentity ? (await resolve(identity, modelIdentity, signal)).config : null,
+        async video(selected, run) {
+          const transport = transportFactory.snapshot(selected).create()
+          try { return await run({ ...videoPorts, transport, digest }) }
+          finally { await transport.close() }
+        },
+        transcribe: (_identity, input, signal) => transcriber.transcribe(input, signal),
         async authorize(identity, signal) {
           signal.throwIfAborted()
           return identity.ownerId === lease.identity.ownerId && identity.sessionId === lease.identity.sessionId && identity.runId === lease.identity.runId
@@ -683,7 +704,7 @@ export async function createAgentServices(options: AgentDependencies) {
         ...(lease.input.source === 'web' || verifiedOwner ? { attachments: { pool, download: options.downloadAttachment } } : {}),
         open: egress.open,
         report(error, identity) {
-          try { agentLog.diagnose('view_image_failed', { identity, phase: 'read', error }) } catch { /* 诊断不得影响工具结果。 */ }
+          try { agentLog.diagnose('view_media_failed', { identity, phase: 'read', error }) } catch { /* 诊断不得影响工具结果。 */ }
         },
       })
     }
@@ -733,7 +754,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const restoreFolder = allowsConfirmation && makeConfirmation(lease, 'restore_folder', authorize)
       const purgeFile = allowsConfirmation && makeConfirmation(lease, 'permanent_delete', authorize)
       return createOwnerFileTools({
-        shell, read, mounts: shellMounts, viewImage: imageTool(lease, binding.resolve, binding.selection.modelIdentity, authorize, verifiedOwner),
+        shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize, verifiedOwner),
         ...(process.platform === 'linux' && deleteFile && restoreFile && restoreFolder && purgeFile ? { trash: {
           pool, storageRoot: config.storageLocalPath,
           async authorize(identity, signal) {
@@ -780,7 +801,7 @@ export async function createAgentServices(options: AgentDependencies) {
       digest,
       nextId: randomUUID,
       finalization: { async complete() {} },
-      references: withViewImageReferences({
+      references: withViewMediaReferences({
         async dehydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
         async hydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
       }),

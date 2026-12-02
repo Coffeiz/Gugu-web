@@ -190,6 +190,7 @@ export class CoreHost {
     workerEntry?: string,
     agentRuntimeModule?: string,
     report?: RuntimeLog,
+    mediaToolsDirectory?: string,
   ): Promise<CoreHost> {
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
@@ -199,6 +200,8 @@ export class CoreHost {
           ),
       ),
     )
+    delete env.GUGU_DESKTOP_MEDIA_TOOLS
+    if (mediaToolsDirectory) env.GUGU_DESKTOP_MEDIA_TOOLS = mediaToolsDirectory
     delete env.GUGU_DESKTOP_MEMORY_ROOT
     if (memoryRoot) env.GUGU_DESKTOP_MEMORY_ROOT = memoryRoot
     const entryArg = manifest?.runtimeMode === 'sea' ? '--core' : entry

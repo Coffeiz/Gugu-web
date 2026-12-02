@@ -6,7 +6,7 @@ import type { ImAgentReconstructionResources } from '../agent/reconstruct.js'
 import type { ImAudioInput } from '../inbound/message.js'
 import type { createImVoiceSelection, ImVoiceSelection } from './config.js'
 import { createImAudioProcessor, createImVoiceAccess, createImVoiceTranscriber as createSharedImVoiceTranscriber,
-  IM_VOICE_MAX_NATIVE_BYTES, ImAudioCleanupError, ImVoiceRuntimeError } from '@gugu/gateway/media'
+  IM_VOICE_MAX_NATIVE_BYTES, ImAudioCleanupError, ImVoiceRuntimeError, type ImVoiceInput } from '@gugu/gateway/media'
 import { strip } from '@gugu/core/shared/values'
 import { ImVoiceCacheError } from './cache.js'
 
@@ -14,15 +14,15 @@ export interface ImNativeVoiceTranscript { text: string | null; status: 'complet
 export { ImVoiceRuntimeError }
 
 /** Web Host 注入账号选择、授权、传输和可选复用；转写执行策略由 Gateway 共用。 */
-export interface ImVoiceTranscriberOptions {
+export interface ImVoiceTranscriberOptions<TInput extends ImVoiceInput = ImAudioInput> {
   ownerId: string; voice: ReturnType<typeof createImVoiceSelection>
   authorize(): Promise<boolean>; provider: ImAgentReconstructionResources['provider']
   diagnose(code: 'im_voice_failed'): void
   audio?: Pick<AsrDependencies, 'toWav' | 'probeAudioDuration'>
-  reuse?(input: ImAudioInput, selected: ImVoiceSelection, signal: AbortSignal): Promise<{ text: string } | null>
+  reuse?(input: TInput, selected: ImVoiceSelection, signal: AbortSignal): Promise<{ text: string } | null>
 }
 
-function createVoiceTransport(options: ImVoiceTranscriberOptions, config: ProviderConfig) {
+function createVoiceTransport(options: Pick<ImVoiceTranscriberOptions, 'provider'>, config: ProviderConfig) {
   const supplied = options.provider
   if (supplied.transport) return { transport: supplied.transport }
   const owned = supplied.transportFactory ? supplied.transportFactory.snapshot(config).create()
@@ -30,7 +30,7 @@ function createVoiceTransport(options: ImVoiceTranscriberOptions, config: Provid
   return { transport: owned, close: () => owned.close() }
 }
 
-function sharedTranscriberOptions(options: ImVoiceTranscriberOptions, audio: ImVoiceTranscriberOptions['audio'], raiseErrors = false) {
+function sharedTranscriberOptions<TInput extends ImVoiceInput>(options: ImVoiceTranscriberOptions<TInput>, audio: ImVoiceTranscriberOptions['audio'], raiseErrors = false) {
   return {
     ownerId: options.ownerId, voice: options.voice, authorize: options.authorize, diagnose: options.diagnose,
     audio, reuse: options.reuse, sleep: options.provider.clock?.sleep,
@@ -39,8 +39,8 @@ function sharedTranscriberOptions(options: ImVoiceTranscriberOptions, audio: ImV
   }
 }
 
-export function createImVoiceTranscriber(options: ImVoiceTranscriberOptions) {
-  return createSharedImVoiceTranscriber<ImAudioInput>(sharedTranscriberOptions(options, options.audio))
+export function createImVoiceTranscriber<TInput extends ImVoiceInput = ImAudioInput>(options: ImVoiceTranscriberOptions<TInput>) {
+  return createSharedImVoiceTranscriber<TInput>(sharedTranscriberOptions(options, options.audio))
 }
 
 /** 原生音频只依赖实际冻结主模型；独立ASR损坏/未配置不阻断主模型原生听音频。 */

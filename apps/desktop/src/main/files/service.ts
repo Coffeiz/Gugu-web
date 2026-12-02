@@ -1179,8 +1179,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     try {
       switch (command.action) {
         case 'resolve-library-link': {
-          if (!('url' in command) || typeof command.url !== 'string' || command.url.length > 16384
-            || !/^file:\/\/\/(?!\/)/i.test(command.url)) return null
+          if (!('url' in command) || typeof command.url !== 'string' || command.url.length > 16384) return null
+          if (/^\/(?:personal|project|workspace)\//u.test(command.url)) {
+            const resolved = await resolveAgentFile(command.url)
+            if (!resolved) return null
+            const { directoryId, relativePath, identity } = resolved.previewFile.workspaceFile
+            const reference = await (await scope(directoryId))?.reference(relativePath, identity, 'file')
+            return reference ? { id: reference.id, kind: 'file' } : null
+          }
+          if (!/^file:\/\/\/(?!\/)/i.test(command.url)) return null
           let localPath: string
           try {
             const url = new URL(command.url)

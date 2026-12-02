@@ -4,7 +4,7 @@ const windowsChrome = (window as Window & { guguWindowChrome?: { platform: strin
 import OnboardingModal from '@/components/onboarding/OnboardingModal.vue'
 import { configureOnboardingGuideSave, onboardingGuideState, setOnboardingGuideState, shouldShowOnboarding } from '@/composables/onboarding/useOnboardingGuide'
 import DesktopAgentModel from '../account/DesktopAgentModel.vue'
-import ImConnectPane from '@/im/connect/ImConnectPane.vue'
+import OnboardingImSetup from '@/components/onboarding/OnboardingImSetup.vue'
 import { desktopImSettingsAdapter } from '../im/connect/adapter'
 import { provideMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
 import DesktopBackdropDefinitions from '../shared/components/DesktopBackdropDefinitions.vue'
@@ -340,9 +340,11 @@ onMounted(() => perform(async () => {
       <FloatPreviewWindow v-for="win in previewStore.windows" :key="win.id" :win="win" />
     </Teleport>
     <DesktopGuguChat />
-    <OnboardingModal v-if="shouldShowOnboarding" :show="true" @close="closeOnboarding">
+    <OnboardingModal v-if="shouldShowOnboarding" :show="true" fixed-mono
+      :write-appearance="patch => desktopData.updateAppearance(patch).catch(error => showAppError(errorMessage(error)))"
+      @close="closeOnboarding">
       <template #model><DesktopAgentModel onboarding /></template>
-      <template #im><ImConnectPane :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectOnboardingTelegram" /></template>
+      <template #im><OnboardingImSetup :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectOnboardingTelegram" /></template>
     </OnboardingModal>
     <ConfirmDialog teleport-to="body" />
     <AppToast />

@@ -10,19 +10,19 @@ export type ThemePreferencePatch = {
   themeFamily?: ThemeFamily
   palette?: ThemePalette
 }
-type ThemePreferenceWriter = (patch: ThemePreferencePatch) => Promise<unknown>
+export type ThemePreferenceWriter = (patch: ThemePreferencePatch) => Promise<unknown>
 
 // 偏好必须在版本门执行后再读取，避免模块导入顺序让旧 localStorage 状态进入内存。
-const preference = ref<ThemePreference>('light')
+const preference = ref<ThemePreference>('system')
 const resolved = ref<ResolvedTheme>('light')
 const family = ref<ThemeFamily>('glass')
 const palette = ref<ThemePalette>('neutral')
 let hydrated = false
+let fixedMono = false
 let mediaQuery: MediaQueryList | null = null
 
-function readPreference(): ThemePreference {
-  const value = localStorage.getItem('gugu-theme')
-  return value === 'dark' || value === 'system' ? value : 'light'
+function normalizePreference(value: unknown): ThemePreference {
+  return value === 'light' || value === 'dark' ? value : 'system'
 }
 
 function readFamily(): ThemeFamily {
@@ -72,7 +72,7 @@ function watchSystem() {
 
 function hydrate() {
   if (hydrated) return
-  preference.value = readPreference()
+  preference.value = normalizePreference(localStorage.getItem('gugu-theme'))
   resolved.value = resolve(preference.value)
   family.value = readFamily()
   palette.value = readPalette()
@@ -95,7 +95,7 @@ export function initializeTheme(forcedTheme?: ResolvedTheme, forcedFamily?: Them
 
 export function initializeDesktopTheme() {
   hydrate()
-  preference.value = 'system'
+  fixedMono = true
   family.value = 'mono'
   apply()
   watchSystem()
@@ -107,28 +107,31 @@ export function applyThemePalette(nextPalette: unknown) {
   apply()
 }
 
+export function applyThemePreference(nextTheme: unknown) {
+  preference.value = normalizePreference(nextTheme)
+  localStorage.setItem('gugu-theme', preference.value)
+  apply()
+  watchSystem()
+}
+
 export function applyServerTheme(nextTheme: unknown, nextFamily: unknown, nextPalette: unknown) {
   hydrate()
-  preference.value = nextTheme === 'dark' || nextTheme === 'system' ? nextTheme : 'light'
-  family.value = nextFamily === 'mono' ? 'mono' : 'glass'
-  localStorage.setItem('gugu-theme', preference.value)
+  family.value = fixedMono || nextFamily === 'mono' ? 'mono' : 'glass'
   localStorage.setItem('gugu-theme-family', family.value)
   applyThemePalette(nextPalette)
-  watchSystem()
+  applyThemePreference(nextTheme)
 }
 
 export function useTheme(writePreference?: ThemePreferenceWriter) {
   function setTheme(value: ThemePreference) {
-    preference.value = value
-    localStorage.setItem('gugu-theme', value)
-    apply()
-    watchSystem()
+    applyThemePreference(value)
     return writePreference
       ? writePreference({ theme: value })
       : preferencesApi.update({ theme: value } as any).catch(() => {})
   }
 
   function setFamily(value: ThemeFamily) {
+    if (fixedMono) return Promise.resolve()
     family.value = value
     localStorage.setItem('gugu-theme-family', value)
     apply()

@@ -1,3 +1,5 @@
+import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-tools.js'
+import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
 import { nativeTheme } from 'electron'
 import { desktopPlatform } from './platform/index.js'
 import { randomBytes as cliRandomBytes } from 'node:crypto'
@@ -5,7 +7,7 @@ import { publishCliConnection, registerMacCli } from './cli-install.js'
 import { startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
 import { matchFolderSearchHits } from '@gugu/search'
 import { desktopTrashTarget } from '../../../../packages/core/src/runtime/desktop-shell-trash.js'
-import { applicationMenuChannels, type ApplicationMenuCommand } from '@gugu/desktop-contracts'
+import { applicationMenuChannels, desktopMenuLocale, type ApplicationMenuCommand } from '@gugu/desktop-contracts'
 import { buildApplicationMenu, buildStatusMenu } from './application-menu.js'
 import { createNativeFileDialogs } from './native-file-dialogs.js'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
@@ -215,6 +217,7 @@ else {
         : await verifyArtifact(join(resource, devCoreSea ? 'core-sidecar-sea' : 'core-sidecar'), { integrity: false })
       if (devCoreSea && runtime.manifest?.runtimeMode !== 'sea') throw new Error('开发测试制品不是 SEA')
 
+      const mediaToolsDirectory = desktopMediaToolsDirectory(resource, app.isPackaged)
       mkdirSync(dataDirectory, { recursive: true })
       const filesRoot = join(smoke ? dataDirectory : app.getPath('documents'), 'Gugu-data')
       let filesOwner: string | undefined
@@ -225,7 +228,7 @@ else {
           runtime.entry,
           join(dataDirectory, 'core.db'),
           runtime.manifest,
-          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report,
+          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory,
         )
         if (!core.ownerId || filesOwner && filesOwner !== core.ownerId) {
           await core.close()
@@ -240,6 +243,7 @@ else {
       const systemProxy = session.fromPartition('gugu-system-proxy')
       await systemProxy.setProxy({ mode: 'system' })
       const networkPreferences = await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
+      let menuLocale = desktopMenuLocale(networkPreferences.locale ?? app.getLocale())
       let useSystemProxy = networkPreferences.useSystemProxy === true
       const egress = createDesktopEgress({ session: systemProxy, enabled: () => useSystemProxy })
       let keepGatewayOnline = networkPreferences.keepGatewayOnline !== false
@@ -274,7 +278,7 @@ else {
           const resolveMedia = createRequire(devNode ? join(app.getAppPath(), 'package.json') : resolve(runtime.entry, '../../../../package.json'))
           const url = pathToFileURL(resolveMedia.resolve('@gugu/gateway/media/audio')).href
           const { createImAudioProcessor } = await import(url) as typeof import('@gugu/gateway/media/audio')
-          return createDesktopImVoiceTranscriber(dataDirectory, safeStorage, createImAudioProcessor({ nodePath: runtime.node }),
+          return createDesktopImVoiceTranscriber(dataDirectory, safeStorage, createImAudioProcessor({ ...desktopMediaTools(mediaToolsDirectory), nodePath: runtime.node }),
             resolveModelProxy, code => report('gateway.degraded', { code }))
         })().catch(error => { imTranscriber = undefined; throw error })
         return (await imTranscriber).transcribe(input, signal, authorize)
@@ -416,6 +420,9 @@ else {
           return agentModel.resolveReflectionModel(params.modelIdentity, params.modelId)
         if (method === 'agent.memory.resolveEmbedding' && Object.keys(params).length === 0)
           return await resolveEmbedding() ?? null
+        if (method === 'agent.media.transcribe')
+          return transcribeDesktopToolAudio(params, signal, (input, requestSignal) =>
+            transcribeImVoice(input, requestSignal, async () => !requestSignal.aborted))
         if (method === 'network.resolveProxy') return await egress.resolveOriginProxy(params.origin) ?? null
         if (isDesktopPaidSearchMethod(method)) return paidSearch(method, params, signal)
         if (method === 'agent.files.globalSearch') {
@@ -800,6 +807,11 @@ else {
           files.changeProjectDirectory(id, 'purge', () => host.request('projects.board.purge', { id }), readLifecycleProject),
         [DESKTOP_CHANNELS.updateAppearance]: async (patch: unknown) => {
           const updated = await host.request<DesktopAppearancePreferences>('preferences.desktop.update', { patch })
+          const nextMenuLocale = desktopMenuLocale(updated.locale ?? app.getLocale())
+          if (nextMenuLocale !== menuLocale) {
+            menuLocale = nextMenuLocale
+            refreshApplicationMenus()
+          }
           const proxyChanged = useSystemProxy !== (updated.useSystemProxy === true)
           useSystemProxy = updated.useSystemProxy === true
           fileOpenPreference = updated.fileOpenPreference
@@ -1057,12 +1069,23 @@ else {
           })
         }
       }
-      Menu.setApplicationMenu(Menu.buildFromTemplate(buildApplicationMenu({
-        mac: desktopPlatform().mac,
-        canUpdate: updater.status().state !== 'disabled',
-        checkForUpdates,
-        sendCommand: runMenuCommand,
-      })))
+      function refreshTrayMenu() {
+        if (!tray || tray.isDestroyed()) return
+        tray.setContextMenu(Menu.buildFromTemplate(buildStatusMenu(
+          menuLocale, desktopPlatform().mac, openMainWindow, () => runMenuCommand('new-note'),
+        )))
+      }
+      function refreshApplicationMenus() {
+        Menu.setApplicationMenu(Menu.buildFromTemplate(buildApplicationMenu({
+          locale: menuLocale,
+          mac: desktopPlatform().mac,
+          canUpdate: updater.status().state !== 'disabled',
+          checkForUpdates,
+          sendCommand: runMenuCommand,
+        })))
+        refreshTrayMenu()
+      }
+      refreshApplicationMenus()
       if (process.platform === 'win32') {
         ipcMain.on('gugu:window-chrome', (event, action: unknown) => {
           if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame?.parent !== null) return
@@ -1072,7 +1095,7 @@ else {
             else mainWindow.maximize()
           } else if (action === 'close') mainWindow.close()
           else if (typeof action === 'string') {
-            const menu = Menu.getApplicationMenu()?.items.find(item => item.label === action)?.submenu
+            const menu = Menu.getApplicationMenu()?.items.find(item => item.id === action)?.submenu
             menu?.popup({ window: mainWindow, y: 52 })
           }
         })
@@ -1114,7 +1137,7 @@ else {
         if (chatFab.hasVisibleDetachedWindow()) return
         openMainWindow()
       })
-      const { tray: trayPlatform, mac } = desktopPlatform()
+      const { tray: trayPlatform } = desktopPlatform()
       if (trayPlatform) {
         tray = new Tray(trayPlatform.icon(app, join(app.getAppPath(), 'assets')))
         if (process.platform === 'win32') {
@@ -1126,9 +1149,7 @@ else {
           })
         }
         tray.setToolTip('咕咕')
-        tray.setContextMenu(Menu.buildFromTemplate(buildStatusMenu(
-          mac, openMainWindow, () => runMenuCommand('new-note'),
-        )))
+        refreshTrayMenu()
         if (trayPlatform.openOnClick) tray.on('click', openMainWindow)
       }
       if (mainWindow) await mainWindowLoad

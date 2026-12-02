@@ -5,6 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { configureWindowsInstaller } from '../../installer/windows/build.ts'
+import { prepareDesktopMediaTools } from '../build/prepare-media-tools.ts'
 import { fingerprintPaths, workspaceFingerprintPaths } from './cache.ts'
 
 const desktop = fileURLToPath(new URL('../..', import.meta.url)),
@@ -90,6 +91,7 @@ async function runCachedStep(name: string, key: string, outputs: string[], actio
 }
 
 const workspaceInputs = workspaceFingerprintPaths(root)
+await prepareDesktopMediaTools(desktop, targetArch)
 const toolchain = `${process.platform}:${process.arch}:${process.versions.node}:${process.versions.modules}`
 const pnpmVersion = fast ? execFileSync(node, [pnpm, '--version'], { encoding: 'utf8' }).trim() : ''
 const sidecarTarget = join(desktop, 'resources', sea ? 'core-sidecar-sea' : 'core-sidecar')
@@ -304,6 +306,9 @@ try {
     `--config.directories.app=${stage}`,
     '--publish',
     'never',
+    ...(fast && process.platform === 'win32' && sea
+      ? [`--config.electronDist=${join(dirname(require.resolve('electron/package.json')), 'dist')}`,
+        '--config.directories.output=release/fast'] : []),
     ...releaseOptions,
     ...options,
   ])

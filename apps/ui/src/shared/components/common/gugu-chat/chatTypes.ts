@@ -74,6 +74,7 @@ export interface ChatMessage {
     status: 'failed' | 'interrupted'
     runId?: string
     errorCode?: string
+    message?: string
     messageKey?: string
     messageParams?: Record<string, string | number | boolean>
     completedAt?: string

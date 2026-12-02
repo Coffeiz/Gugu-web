@@ -45,7 +45,7 @@ test('Main 工具白名单保留已接入的业务工具组名称，并过滤未
     'remove_stage', 'rename_stage', 'set_stages', 'update_stage', 'create_workspace', 'update_workspace', 'set_project_workspace', 'undo_last_action', 'delete_folder', 'delete_file', 'compress_files', 'extract_files', 'global_search',
     'canvas_list', 'canvas_focus_node', 'canvas_search_placeable', 'canvas_create_note', 'canvas_delete', 'note_undo', 'call_tool', 'create_skill', 'update_skill', 'delete_skill',
     'note_create', 'note_update', 'delete_scheduled_task', 'web_search', 'similar_image_search', 'deep_research',
-    'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment', 'view_image', 'delete_folder', 'save_attachment', 'mcp_demo_lookup', 'unlink_workspace', 'delete_workspace_directory', 'untrusted_tool', 'mcp_demo_../lookup',
+    'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment', 'view_media', 'delete_folder', 'save_attachment', 'mcp_demo_lookup', 'unlink_workspace', 'delete_workspace_directory', 'untrusted_tool', 'mcp_demo_../lookup',
   ]
   const retired = new Set(['unlink_workspace', 'delete_workspace_directory', 'delete_folder', 'compress_files', 'extract_files', 'grep', 'read_file', 'save_uploaded_file', 'save_im_attachment'])
   assert.deepEqual(filterConfiguredWebAgentTools(configured), [...new Set(configured.slice(0, -2).filter(name => !retired.has(name)))])

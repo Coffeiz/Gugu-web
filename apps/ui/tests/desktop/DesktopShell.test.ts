@@ -260,7 +260,7 @@ it('桌面外观跟随系统配色模式，配色经本机桥保存后可在重�
     expect(theme.dataset.family).toBe('mono')
 
     await clickButton(first.host, '打开偏好设置')
-    await clickButton(document, 'Harbor')
+    await clickButton(document, i18n.global.t('preferences.paletteNames.blue'))
     await vi.waitFor(() => expect(updateAppearance).toHaveBeenCalledExactlyOnceWith({ palette: 'blue' }))
     expect(theme.dataset.palette).toBe('blue')
   } finally {

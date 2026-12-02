@@ -433,8 +433,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             await checkCancellation()
             const { childId, timeout } = wait.data
             if (state.subagentWaitDeadline != null && state.subagentWaitDeadline <= Date.parse(ports.clock.now())) {
-              yield await applyTool(call, { kind: 'completed', successful: true, mutated: false,
-                value: { childId, status: 'running', timedOut: true } })
+              // 恢复时可能还有本轮其他工具的收据，超时结果也必须按原调用顺序消费。
+              const cached = await cacheResult(call, { kind: 'completed', successful: true, mutated: false,
+                value: { childId, status: 'running', timedOut: true } }, 'subagent_timeout')
+              if (inline) yield await applyTool(call, cached)
               continue
             }
             await commit({ status: 'waiting', subagentWaitChildId: childId,
@@ -662,7 +664,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
             }
             else if (state.inflightCall) {
               result = await ports.tools.reconcile(call, { ...identity, roundId: `${identity.runId}:${state.round}` })
-              await cacheResult(call, result, true)
+              await cacheResult(call, result, 'replay')
             }
             else {
               yield (await commit({ inflightCall: call }, 'tool_call', { toolCallId: call.id, name: call.name, status: 'running' }))!
@@ -676,7 +678,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
                 logRun(identity, 'error', 'agent.interaction.confirm_replay_failed', state.round)
                 result = { kind: 'completed', value: { status: 'error', code: ports.presentError(error).code }, successful: false, mutated: false }
               }
-              await cacheResult(call, result, true)
+              await cacheResult(call, result, 'replay')
             }
             const received = snapshotToolResult(result, call)
             yield await applyTool(call, received, false)

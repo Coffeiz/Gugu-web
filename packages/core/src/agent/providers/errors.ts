@@ -12,6 +12,7 @@ export type ProviderFailureStage = 'prepare' | 'transport' | 'http' | 'decode' |
 export class ProviderError extends Error {
   constructor(readonly code: ProviderErrorCode, readonly options: {
     readonly status?: number
+    readonly videoWireProbe?: { topLevel: number; nested: number; fileRefs: number; inline: number; toolResults: number; unmatched: number }
     readonly upstreamCode?: string
     readonly upstreamType?: string
     readonly stage?: ProviderFailureStage
@@ -37,6 +38,10 @@ export class ProviderError extends Error {
 
 /** 连接测试与本机聊天共用固定错误文案，只附带已校验的 HTTP 状态。 */
 export function providerErrorMessage(error: ProviderError): string {
+  const video = error.options.videoWireProbe
+  if (error.code === 'input_rejected' && error.options.status === 400 && video
+    && video.topLevel + video.nested > 0)
+    return '模型拒绝了含视频的请求（HTTP 400）。服务未说明具体原因，可尝试重新导出视频后再试。'
   if (error.code === 'network' && error.options.transportCode
     && certificateErrors.has(error.options.transportCode))
     return '模型连接的 TLS 证书校验失败'
@@ -72,8 +77,12 @@ function safeUpstreamLabel(value: unknown): string | undefined {
 
 export function providerFailureFields(error: unknown) {
   const { code, options } = classifyProviderError(error)
+  const probe = options.videoWireProbe
   return {
     providerErrorCode: code,
+    ...(probe ? { videoWireTopLevel: probe.topLevel, videoWireNested: probe.nested,
+      videoWireFileRefs: probe.fileRefs, videoWireInline: probe.inline, videoWireToolResults: probe.toolResults,
+      videoWireUnmatched: probe.unmatched } : {}),
     ...(options.status !== undefined && Number.isInteger(options.status) && options.status >= 100 && options.status <= 599 ? { httpStatus: options.status } : {}),
     ...(safeUpstreamLabel(options.upstreamCode) ? { upstreamCode: options.upstreamCode } : {}),
     ...(safeUpstreamLabel(options.upstreamType) ? { upstreamType: options.upstreamType } : {}),

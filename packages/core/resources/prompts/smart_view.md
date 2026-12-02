@@ -10,7 +10,11 @@
 
 ## 输出格式
 
-用 `gugu-ui` 围栏输出合法 JSON，结构为 `{"version":1,"layout":{…}}`。
+围栏的开头必须是三个反引号紧接 `gugu-ui`，下一行直接写 JSON，最后单独一行写三个反引号。围栏语言只能是 `gugu-ui`，不要标成 `css`、`json` 或 `markdown`，也不要在 JSON 前单独写一行 `gugu-ui` 或套一层代码块。
+
+```gugu-ui
+{"version":1,"layout":{"type":"stack","children":[{"type":"text","text":"本轮结果"}]}}
+```
 
 ## 组件
 

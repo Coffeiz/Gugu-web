@@ -864,7 +864,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(JSON.stringify(events)).not.toContain('synthetic-private-media')
   })
 
-  it.each(['shell', 'view_image', 'read_file'])('%s 工具卡片保留各层路径并清除凭据', async (name) => {
+  it.each(['shell', 'view_media', 'read_file'])('%s 工具卡片保留各层路径并清除凭据', async (name) => {
     const cwd = '/Users/synthetic/00000000-0000-4000-8000-000000000000'
     const call = { ...toolCall, name, input: {
       command: 'ls "/Users/synthetic/合成目录"; TOKEN=synthetic-secret-123456789',

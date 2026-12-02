@@ -68,7 +68,7 @@ function createPreviewBridge(): DesktopBridge | undefined {
   if (!import.meta.env.DEV || new URLSearchParams(location.search).get('desktopPreview') !== '1') return undefined
   if (previewBridge) return previewBridge
   const defaults = {
-    appearance: { theme: 'light', themeFamily: 'glass', palette: 'neutral' },
+    appearance: { theme: 'system', themeFamily: 'mono', palette: 'neutral' },
     sandboxStatus: { supported: false, methods: [], checkAvailable: false, reason: '浏览器预览模式' },
   }
   previewBridge = new Proxy({} as DesktopBridge, {

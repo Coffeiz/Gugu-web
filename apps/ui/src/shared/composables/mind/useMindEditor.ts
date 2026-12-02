@@ -817,7 +817,12 @@ export const LiveMindMarkdown = Extension.create({
             if (original < previous.doc.content.size && previous.doc.nodeAt(original)?.eq(text)) return
             const formatted = state.schema.nodeFromJSON(block('paragraph', value)).content
             if (formatted.eq(state.schema.nodes.paragraph!.create(null, text).content)) return
-            transaction.replaceWith(transaction.mapping.map(original), transaction.mapping.map(original + text.nodeSize), formatted)
+            const from = transaction.mapping.map(original)
+            const caret = transaction.selection.head
+            const closesCode = transaction.selection.empty && caret === from + text.nodeSize
+              && value.endsWith('`') && formatted.lastChild?.marks.some(mark => mark.type.name === 'code')
+            transaction.replaceWith(from, transaction.mapping.map(original + text.nodeSize), formatted)
+            if (closesCode) transaction.setStoredMarks(transaction.selection.$head.marks().filter(mark => mark.type.name !== 'code'))
           })
           return false
         })

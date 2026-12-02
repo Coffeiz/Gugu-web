@@ -7,3 +7,5 @@ export type { DesktopAccountBridge, DesktopBridge } from './account.ts'
 
 export const chatPanelContentGutter = 4
 export * from './update.ts'
+
+export * from './menu-labels.ts'

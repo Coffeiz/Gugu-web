@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { dataContext } from '../../src/contracts/index.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import type { SqlDataRuntime } from '../../src/data/runtime.js'
-import { createCalendarEventReader } from '../../src/calendar/application/event-read.js'
-import { createKyselyCalendarReadPort } from '../../src/calendar/read-store.js'
+import { createAgentCalendarReader, createCalendarEventReader } from '../../src/calendar/application/event-read.js'
+import { createKyselyCalendarAgentReadPort, createKyselyCalendarReadPort } from '../../src/calendar/read-store.js'
+import { createCalendarSyncStore } from '../../src/calendar/sync/store.js'
 
 let directory: string, runtime: SqlDataRuntime, owner: string, other: string
 let queries: number, projectId: number
@@ -42,6 +43,29 @@ beforeEach(async () => {
 afterEach(async () => { await runtime?.close(); if (directory) await rm(directory, { recursive: true, force: true }) })
 
 describe('日历公共读取用例与正式临时SQLite schema', () => {
+  it('Agent 合并本地与 ICS 镜像，并按来源、日期和 owner 限定只读活动', async () => {
+    const store = createCalendarSyncStore(runtime.db)
+    const event = { id: 'sample', title: '订阅活动', start: { dateTime: '2026-11-13T17:00:00Z' }, end: { dateTime: '2026-11-13T18:00:00Z' } }
+    const { id } = await store.addFeed(owner, '公开排期', '合成密文', [event])
+    await store.addFeed(other, '公开排期', '合成密文', [{ ...event, title: '其他用户活动' }])
+    const { id: allDayId } = await store.addFeed(owner, '全天订阅', '合成密文', [{
+      id: 'all-day', title: '跨日活动', start: { date: '2026-11-13' }, end: { date: '2026-11-15' },
+    }])
+    const list = createAgentCalendarReader(createKyselyCalendarAgentReadPort(runtime.db, 'sqlite'))
+    const range = { from: '2026-11-14', to: '2026-11-14', limit: 10 }
+    expect((await list(owner, { ...range, subscription: allDayId })).map(row => row.title)).toEqual(['跨日活动'])
+    expect(await list(owner, { from: '2026-11-15', limit: 10, subscription: allDayId })).toEqual([])
+    expect((await list(owner, range)).map(row => row.title)).toEqual(['跨日活动', '订阅活动', '事件2'])
+    const expected = [{ id: null, date: '2026-11-14', time: '01:00', read_only: true,
+      source: { provider: 'ics', subscription_id: id, label: '公开排期' } }]
+    expect(await list(owner, { ...range, subscription: id })).toMatchObject(expected)
+    expect(await list(owner, { ...range, subscription: '公开排期' })).toMatchObject(expected)
+    expect(await list(owner, { ...range, subscription: '不存在' })).toEqual([])
+    expect(await list(owner, { ...range, type: 'deadline' })).toEqual([])
+    expect((await list(owner, { ...range, limit: 1 })).map(row => row.title)).toEqual(['跨日活动'])
+    await store.removeConnection(owner, id)
+    expect(await list(owner, { ...range, subscription: id })).toEqual([])
+  })
   it('owner/软删过滤、日期升序和完整null/version/联系人投影', async () => {
     expect(await reader.list(owner.toUpperCase())).toEqual([
       { id: 2, title: '事件2', date: '2026-11-14', time: '10:00', endTime: '11:00', type: 'event', client: '小北', projectId, description: '讨论事项', version: 7 },

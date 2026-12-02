@@ -14,7 +14,7 @@ export { createOwnerToolRegistry as createAgentToolRegistry }
 
 export type SharedOwnerToolOptions = Pick<AgentToolRegistryOptions,
   'projects' | 'projectMutations' | 'search' | 'conversations' | 'workspaces' | 'workspaceMutations'
-  | 'viewImage' | 'fileOverview' | 'canvases' | 'canvasPlaceableSearch' | 'canvasCreation'
+  | 'viewMedia' | 'fileOverview' | 'canvases' | 'canvasPlaceableSearch' | 'canvasCreation'
   | 'canvasEdits' | 'canvasPlacements' | 'canvasRelations' | 'notes' | 'noteWrites' | 'noteLifecycle'
   | 'scheduledTasks' | 'scheduledTaskWrites' | 'calendar' | 'events' | 'calendarCreate' | 'calendarUpdate' | 'calendarDelete'
   | 'knowledge' | 'knowledgeWrites' | 'skillMetadata' | 'skillManagement'>

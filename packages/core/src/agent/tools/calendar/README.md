@@ -10,7 +10,7 @@
 
 ### `list_events`
 
-查询日历事件，可按日期范围和类型筛选；from/to 传日期字符串。每个活动都会带 reminders 数组，元素可直接用于 update_event 的完整提醒配置。用户查看日程且结果跨至少 3 个日期并有至少 4 项活动时，首轮答复默认附 Mermaid timeline；单日或少量活动用清单，图表日期和时间必须来自查询结果。
+查询本地活动和已启用的 ICS 订阅镜像，按日期、类型和订阅来源筛选。`from` 和 `to` 包含当天。跨日订阅活动与范围重叠时返回一次。订阅项的 `date`、`time` 和 `end_time` 使用咕咕日历时区，`start` 和 `end` 保留镜像时间，全天活动的 `end` 为排他日期。本地活动的 `reminders` 可提交给 `update_event`。订阅项带 `source`，只读且无本地活动 ID。
 
 实现与返回契约见 [createListEventsTool](./index.ts#L28)。执行类型为 `read`。
 
@@ -19,6 +19,36 @@
 | `from` | 否 | `type='string'` |
 | `to` | 否 | `type='string'` |
 | `type` | 否 | `type='string'`，`enum=['event', 'deadline']` |
+| `subscription` | 否 | 订阅名称或订阅 ID，精确匹配。提供时只返回 ICS 订阅活动 |
+
+成功结果的内部 `ToolResult` 包裹示例。`value` 是活动数组，同时包含本地活动与匹配的订阅活动。模型侧将它格式化为 `[工具结果]查询日历事件（list_events） · 成功 · N 项` 及活动正文。
+
+```json
+{
+  "kind": "completed",
+  "successful": true,
+  "mutated": false,
+  "value": [
+    {
+      "id": null,
+      "title": "发布排期",
+      "type": "event",
+      "date": "2026-12-04",
+      "time": "09:00",
+      "end_time": "10:00",
+      "project_id": null,
+      "description": null,
+      "reminders": [],
+      "start": "2026-12-04T01:00:00Z",
+      "end": "2026-12-04T02:00:00Z",
+      "timezone": "Asia/Shanghai",
+      "all_day": false,
+      "read_only": true,
+      "source": { "provider": "ics", "subscription_id": "e9674451-9e9b-4eaa-a840-8e8ad4770500", "label": "活动排期" }
+    }
+  ]
+}
+```
 
 ### `create_event`
 

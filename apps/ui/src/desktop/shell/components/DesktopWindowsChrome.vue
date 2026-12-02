@@ -1,18 +1,21 @@
 <script setup lang="ts">
+import { desktopMenuLabel, windowsMenuIds } from '@gugu/desktop-contracts'
+import { useI18n } from 'vue-i18n'
+
 const chrome = (window as Window & { guguWindowChrome?: { platform: string; command(action: string): void } }).guguWindowChrome
 const enabled = chrome?.platform === 'win32'
-const menus = ['文件', '编辑', '前往', '窗口', '帮助']
+const { locale } = useI18n()
 </script>
 
 <template>
   <div v-if="enabled" class="windows-chrome">
-    <nav class="windows-menus" aria-label="应用菜单">
-      <button v-for="menu in menus" :key="menu" type="button" aria-haspopup="menu" @click="chrome?.command(menu)">{{ menu }}</button>
+    <nav class="windows-menus" :aria-label="desktopMenuLabel(locale, 'menu')">
+      <button v-for="menu in windowsMenuIds" :key="menu" type="button" aria-haspopup="menu" @click="chrome?.command('menu-' + menu)">{{ desktopMenuLabel(locale, menu) }}</button>
     </nav>
     <div class="windows-controls">
-      <button type="button" aria-label="最小化" @click="chrome?.command('minimize')"><svg viewBox="0 0 12 12"><path d="M1 6h10" /></svg></button>
-      <button type="button" aria-label="最大化或还原" @click="chrome?.command('maximize')"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" /></svg></button>
-      <button type="button" class="close" aria-label="关闭窗口" @click="chrome?.command('close')"><svg viewBox="0 0 12 12"><path d="m1 1 10 10M11 1 1 11" /></svg></button>
+      <button type="button" :aria-label="desktopMenuLabel(locale, 'minimize')" @click="chrome?.command('minimize')"><svg viewBox="0 0 12 12"><path d="M1 6h10" /></svg></button>
+      <button type="button" :aria-label="desktopMenuLabel(locale, 'maximize')" @click="chrome?.command('maximize')"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" /></svg></button>
+      <button type="button" class="close" :aria-label="desktopMenuLabel(locale, 'close')" @click="chrome?.command('close')"><svg viewBox="0 0 12 12"><path d="m1 1 10 10M11 1 1 11" /></svg></button>
     </div>
   </div>
 </template>

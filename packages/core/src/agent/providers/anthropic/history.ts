@@ -111,6 +111,26 @@ export function projectAnthropicHistory(messages: readonly CanonicalMessage[], c
   return sanitizeAnthropicHistory(output)
 }
 
+/** MiniMax 的视频是用户内容块。先保留完整的工具结果组，再附上该组的视频。 */
+export function projectMiniMaxToolVideos(history: readonly JsonObject[]): JsonObject[] {
+  return history.map(message => {
+    if (message.role !== 'user' || !Array.isArray(message.content)) return message
+    const videos: Json[] = []
+    const content = message.content.map(value => {
+      const block = record(value)
+      if (block.type !== 'tool_result' || !Array.isArray(block.content)) return value
+      const result = (block.content as Json[]).filter(part => {
+        if (record(part).type !== 'video') return true
+        videos.push(part)
+        return false
+      })
+      return result.length === block.content.length ? value
+        : { ...object(block), content: result.length ? result : '工具已返回视频。' }
+    })
+    return videos.length ? { ...message, content: [...content, ...videos] } : message
+  })
+}
+
 /** 原生wire的完整工具单元；不经Canonical重投影，异常配对必须明确失败。 */
 function anthropicWireUnits(messages: readonly JsonObject[]): number[][] {
   const blockIds = (message: JsonObject, kind: 'tool_use' | 'tool_result'): string[] => array(message.content).flatMap(value => {

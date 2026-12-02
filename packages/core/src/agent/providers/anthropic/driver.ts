@@ -4,7 +4,7 @@ import { createPolicy, DEFAULT_CAPABILITIES, DEFAULT_REASONING, genericThinkingP
 import type { JsonObject, ProviderCompletion, ProviderConfig, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation, ProtocolDriver, ReasoningCapabilities } from '../contracts.js'
 import { classifyProviderError, ProviderError } from '../errors.js'
 import { endpoint, requestEvents, requestJson } from '../http.js'
-import { projectAnthropicHistory, sanitizeAnthropicHistory, transformAnthropicWireHistory } from './history.js'
+import { projectAnthropicHistory, projectMiniMaxToolVideos, sanitizeAnthropicHistory, transformAnthropicWireHistory } from './history.js'
 import { parsePartialAnthropicObject } from './json.js'
 import { abort, array, clone, finite, object, record, reportUsage, text } from '../values.js'
 
@@ -182,12 +182,13 @@ export function anthropicRequest(input: ProviderInvocation, streaming: boolean):
   if (input.maxOutputTokens === null && input.purpose !== 'branch' && input.purpose !== 'standalone') throw new ProviderError('unsupported')
   const maxTokens = input.maxOutputTokens === null && input.purpose === 'branch' ? 32768 : input.maxOutputTokens ?? input.config.max_tokens ?? 8192
   const tools = toolSchemas(input)
+  const history = sanitizeAnthropicHistory(restoreThinking(input.history, input))
   return {
     url: endpoint(input.policy.baseUrl(input.config), input.policy.baseUrl(input.config).endsWith('/v1') ? 'messages' : 'v1/messages'), method: 'POST',
     headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...(input.config.api_key ? { 'x-api-key': input.config.api_key } : {}), ...input.policy.headers(input.config) },
     body: { ...parameters, ...json, model: input.config.model, max_tokens: maxTokens,
       ...(input.wireSystem !== undefined || system || input.purpose === 'chat' ? { system } : {}),
-      messages: sanitizeAnthropicHistory(restoreThinking(input.history, input)),
+      messages: input.policy.name === 'minimax' ? projectMiniMaxToolVideos(history) : history,
       ...(tools.length || input.purpose === 'chat' ? { tools } : {}), ...(streaming ? { stream: true } : {}) },
     timeoutMs: input.config.timeout_ms,
     allowLocal: ['local', 'ollama'].includes(input.config.provider?.trim().toLowerCase() ?? ''),
@@ -252,14 +253,49 @@ const diagnosticStreamEvents = new Set([
 const diagnosticBlockTypes = new Set(['text', 'tool_use', 'thinking', 'redacted_thinking'])
 const diagnosticDeltaTypes = new Set(['text_delta', 'input_json_delta', 'thinking_delta', 'signature_delta', 'citations_delta'])
 
+/** 临时探针只统计最终请求结构，禁止返回媒体内容或标识。 */
+function videoWireProbe(body: unknown) {
+  const probe = { topLevel: 0, nested: 0, fileRefs: 0, inline: 0, toolResults: 0, unmatched: 0 }
+  const pending = new Set<string>()
+  function count(value: unknown, nested: boolean) {
+    const block = record(value)
+    if (block.type !== 'video') return
+    if (nested) probe.nested++
+    else probe.topLevel++
+    const source = record(block.source)
+    if (source.type === 'base64') probe.inline++
+    if (source.type === 'url' && text(source.url).startsWith('mm_file://')) probe.fileRefs++
+  }
+  for (const message of array(record(body).messages)) {
+    const row = record(message)
+    if (row.role === 'assistant') {
+      probe.unmatched += pending.size
+      pending.clear()
+    }
+    for (const value of array(row.content)) {
+      const block = record(value)
+      if (row.role === 'assistant' && block.type === 'tool_use') pending.add(text(block.id))
+      if (block.type === 'tool_result') {
+        probe.toolResults++
+        if (!pending.delete(text(block.tool_use_id))) probe.unmatched++
+        for (const child of array(block.content)) count(child, true)
+      } else count(value, false)
+    }
+  }
+  probe.unmatched += pending.size
+  return probe
+}
+
 async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDependencies): AsyncGenerator<ProviderEvent> {
   const blocks = new Map<number, { block: JsonObject; raw: string; closed: boolean }>()
   let started = false, stopped = false, visible = '', partialOutput = false, finishReason: string | null = null
   let usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null }
   let rawUsage: unknown = null
   let streamEvent: string | undefined, streamBlockIndex: number | undefined
+  let request: ProviderHttpRequest | undefined
   try {
-    for await (const item of requestEvents(dependencies, anthropicRequest(input, true), input.signal)) {
+    request = anthropicRequest(input, true)
+    for await (const item of requestEvents(dependencies, request, input.signal)) {
       abort(input.signal)
       const event = record(item.data), type = text(event.type) || item.event
       if (type === 'ping') continue
@@ -377,6 +413,8 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
       }
     }
     if (error instanceof ProviderError) throw new ProviderError(error.code, { ...error.options, outputStarted: error.options.outputStarted || !!visible || partialOutput,
+      ...(error.options.status === 400 && input.policy.name === 'minimax' && request
+        ? { videoWireProbe: videoWireProbe(request.body) } : {}),
       ...(error.code === 'protocol' && !error.options.stage ? { streamEvent, streamBlockIndex } : {}) })
     observe(() => dependencies.diagnose?.('anthropic_stream_protocol_failure', error))
     throw new ProviderError('protocol', { requestStarted: started, outputStarted: !!visible || partialOutput, retryable: false,

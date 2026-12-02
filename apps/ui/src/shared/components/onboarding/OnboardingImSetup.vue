@@ -1,6 +1,6 @@
 <template>
   <div class="onboarding-im-setup" v-bind="$attrs">
-    <article v-for="platform in platforms" :key="platform.key" class="onboarding-im-card" :class="{ 'is-connected': botsOf(platform.key).length, 'is-open': connect?.platform === platform.key }">
+    <article v-for="platform in platforms" :key="platform.key" class="onboarding-im-card" :class="{ 'is-connected': connected(platform.key), 'is-open': connect?.platform === platform.key }">
       <div class="onboarding-im-card-head">
         <span class="onboarding-im-icon">
           <RiChat1Fill v-if="platform.key === 'feishu'" />
@@ -9,8 +9,8 @@
           <RiWechatFill v-else />
         </span>
         <div class="onboarding-im-copy"><strong>{{ platformName(platform.key) }}</strong></div>
-        <button v-if="!botsOf(platform.key).length" type="button" class="onboarding-im-connect" :disabled="connecting === platform.key" @click="startConnect(platform)">{{ connecting === platform.key ? t('profileImUi.generating') : t('profileImUi.scanToConnect') }}</button>
-        <span v-else class="onboarding-im-connected-label">{{ t('profileImUi.enabled') }}</span>
+        <span v-if="connected(platform.key)" class="onboarding-im-connected-label">{{ t('profileImUi.enabled') }}</span>
+        <button v-else type="button" class="onboarding-im-connect" :disabled="Boolean(connecting)" @click="startConnect(platform)">{{ connecting === platform.key ? t('profileImUi.generating') : t('profileImUi.scanToConnect') }}</button>
       </div>
     </article>
   </div>
@@ -42,21 +42,31 @@ import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import TelegramTokenDialog from '@/components/common/gugu-chat/TelegramTokenDialog.vue'
 import { feishuConnectApi, qqConnectApi, telegramConnectApi, userBotsApi, wechatConnectApi } from '@/services/api'
 import { useI18n } from 'vue-i18n'
+import { useLiveStore } from '@/stores/live'
+import type { DesktopImPairingApi, DesktopImPlatformKey, DesktopImSettingsAdapter } from '@/im/connect/desktopAdapter'
 
 defineOptions({ inheritAttrs: false })
 
-interface Bot { id: number; platform: string }
-type Platform = { key: string; api: typeof feishuConnectApi | null }
+type Platform = { key: DesktopImPlatformKey | 'telegram'; api: Pick<DesktopImPairingApi, 'start' | 'poll'> | null }
+
+const props = defineProps<{ desktopImAdapter?: DesktopImSettingsAdapter; connectTelegram?: (token: string) => Promise<void> }>()
 
 const { t } = useI18n()
-const platforms: Platform[] = [
+const liveStore = useLiveStore()
+const webPlatforms: Platform[] = [
   { key: 'feishu', api: feishuConnectApi },
   { key: 'qq', api: qqConnectApi },
   { key: 'wechat', api: wechatConnectApi },
   { key: 'telegram', api: null },
 ]
+const adapter = props.desktopImAdapter
+const platforms = adapter ? webPlatforms.flatMap((platform): Platform[] => {
+  if (platform.key === 'telegram') return props.connectTelegram ? [platform] : []
+  const api = adapter.pairings[platform.key]
+  return api ? [{ ...platform, api }] : []
+}) : webPlatforms
 const platformName = (key: string) => key === 'qq' ? 'QQ' : t(`chatUi.${key}`)
-const bots = ref<Bot[]>([])
+const connectedPlatforms = ref<string[]>([])
 const connecting = ref('')
 const telegramDialogOpen = ref(false)
 const telegramError = ref('')
@@ -69,16 +79,24 @@ const connectCanvas = ref<HTMLCanvasElement | null>(null)
 let poll: ReturnType<typeof setInterval> | null = null
 let closeTimer: ReturnType<typeof setTimeout> | null = null
 
-const botsOf = (platform: string) => bots.value.filter(bot => bot.platform === platform)
+const connected = (platform: string) => connectedPlatforms.value.includes(platform)
 async function loadBots() {
+  if (adapter) {
+    const statuses = await Promise.allSettled(platforms.map(async ({ key }) => {
+      const api = key === 'telegram' ? adapter.telegram : adapter.pairings[key]
+      return (await api?.status())?.configured ? key : null
+    }))
+    connectedPlatforms.value = statuses.flatMap(status => status.status === 'fulfilled' && status.value ? [status.value] : [])
+    return
+  }
   try {
     const result = await userBotsApi.list()
-    bots.value = result.items || []
-  } catch { bots.value = [] }
+    connectedPlatforms.value = (result.items || []).map(bot => bot.platform)
+  } catch { connectedPlatforms.value = [] }
 }
 async function startConnect(platform: Platform) {
   // 已连接的 IM 不允许从新手引导重新生成二维码；解绑/换绑统一在个人设置中完成。
-  if (botsOf(platform.key).length) return
+  if (connected(platform.key) || connecting.value) return
   if (platform.key === 'telegram') {
     telegramError.value = ''
     telegramDialogOpen.value = true
@@ -88,7 +106,10 @@ async function startConnect(platform: Platform) {
   connecting.value = platform.key; connectErr.value = ''
   try {
     if (closeTimer) { clearTimeout(closeTimer); closeTimer = null }
-    const result = await platform.api.start(); modalPlatform.value = platform; connect.value = { platform: platform.key, id: result.poll_id || result.task_id }; modalVisible.value = true
+    const result = await platform.api.start()
+    const id = result.poll_id || result.task_id
+    if (!id) throw new Error(t('profileImUi.qrGenerateFailed'))
+    modalPlatform.value = platform; connect.value = { platform: platform.key, id }; modalVisible.value = true
     connectHint.value = t(`profileImUi.${platform.key}ConnectHint`); await nextTick()
     await QRCode.toCanvas(connectCanvas.value, result.scan_url, { width: 168, margin: 1 }); startPoll(platform)
   } catch (error) { connectErr.value = error instanceof Error ? error.message : t('profileImUi.qrGenerateFailed'); connect.value = null }
@@ -99,7 +120,9 @@ async function submitTelegramToken(token: string) {
   connecting.value = 'telegram'
   telegramError.value = ''
   try {
-    await telegramConnectApi.connect(token)
+    if (props.connectTelegram) await props.connectTelegram(token)
+    else await telegramConnectApi.connect(token)
+    if (adapter) liveStore.bump('im_channels')
     telegramDialogOpen.value = false
     await loadBots()
   } catch {
@@ -116,7 +139,11 @@ function startPoll(platform: Platform) {
     tries++; if (!connect.value) return
     try {
       const result = await api.poll(connect.value.id)
-      if (result.status === 'success') { cancelConnect(); await loadBots() }
+      if (result.status === 'success') {
+        cancelConnect()
+        if (adapter) liveStore.bump('im_channels')
+        await loadBots()
+      }
       else if (result.status === 'expired') { connectErr.value = t('profileImUi.qrExpired'); cancelConnect() }
       else if (result.status === 'fail') { connectErr.value = t('profileImUi.connectionFailedWithReason', { reason: result.reason || t('profileImUi.unknownError') }); cancelConnect() }
     } catch { /* 网络抖动时保留二维码，下一轮继续 */ }

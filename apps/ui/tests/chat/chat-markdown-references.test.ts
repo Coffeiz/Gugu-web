@@ -26,6 +26,18 @@ import { projectDeadlinePresentation } from '@/composables/shared/useProjectCard
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 
+it('把独占一行的本机文件路径转成可打开的聊天链接', () => {
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(renderChatMd([
+    '渲染输出', String.raw`D:\workspace\镜头\舞台.blend`, '/Users/demo/Render Output/场景.png',
+    '普通文字 /Users/demo/ignore.png', '`/Users/demo/inline.png`', '', '```', '/Users/demo/block.png', '```',
+  ].join('\n')))
+  const links = Array.from(host.querySelectorAll('a'))
+  expect(links.map(link => link.textContent)).toEqual(['舞台.blend', '场景.png'])
+  expect(decodeURIComponent(links[0]!.getAttribute('href')!.split('/').at(-1)!))
+    .toBe('file:///D:/workspace/%E9%95%9C%E5%A4%B4/%E8%88%9E%E5%8F%B0.blend')
+})
+
 function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = [],
   overrides: Partial<InstanceType<typeof GuguChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>) {
   const onReferenceClick = vi.fn()
