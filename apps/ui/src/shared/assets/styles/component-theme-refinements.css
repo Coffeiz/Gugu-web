@@ -103,17 +103,13 @@ html[data-theme][data-family] .cal-page .month-cell.range-start.is-weekend,
 html[data-theme][data-family] .cal-page .month-cell.range-end.is-weekend {
   background: var(--calendar-weekend-selected-bg) !important;
 }
+html[data-theme][data-family] .cal-page .month-cell.is-today.in-range {
+  background: var(--calendar-range-cell-bg);
+}
 html[data-theme][data-family] .cal-page .month-cell.is-today.is-selected,
-html[data-theme][data-family] .cal-page .month-cell.is-today.in-range,
 html[data-theme][data-family] .cal-page .month-cell.is-today.range-start,
 html[data-theme][data-family] .cal-page .month-cell.is-today.range-end {
-  background: var(--calendar-today-cell-bg) !important;
-}
-html[data-theme][data-family] .cal-page .month-cell.is-today.is-selected.is-weekend,
-html[data-theme][data-family] .cal-page .month-cell.is-today.in-range.is-weekend,
-html[data-theme][data-family] .cal-page .month-cell.is-today.range-start.is-weekend,
-html[data-theme][data-family] .cal-page .month-cell.is-today.range-end.is-weekend {
-  background: var(--calendar-weekend-bg) !important;
+  background: var(--calendar-selected-cell-bg);
 }
 html[data-theme][data-family] .cal-page .month-cell.is-selected:not(.is-today).is-weekend .cell-num,
 html[data-theme][data-family] .cal-page .month-cell.range-start.is-weekend .cell-num,

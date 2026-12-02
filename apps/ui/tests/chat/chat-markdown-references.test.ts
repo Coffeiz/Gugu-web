@@ -84,9 +84,9 @@ it('后台运行时发送区可以中断，同时保留草稿的发送入口', (
   }
 })
 
-it('Web 模型选择保留配置默认、显式服务端默认和固定模型', async () => {
+it('Web 打开聊天时采用配置默认模型，手动切换仅作用于当前窗口', async () => {
   const key = 'gugu:chat-model:42'
-  localStorage.removeItem(key)
+  localStorage.setItem(key, 'server')
   const list = vi.spyOn(byokApi, 'list').mockResolvedValue({
     enabled: true,
     items: [
@@ -114,7 +114,7 @@ it('Web 模型选择保留配置默认、显式服务端默认和固定模型', 
     expect(localStorage.getItem(key)).toBe('server')
     await select('备用模型')
     expect(composer.value?.selectedCredentialId()).toBe(8)
-    expect(localStorage.getItem(key)).toBe('8')
+    expect(localStorage.getItem(key)).toBe('server')
   } finally {
     app.unmount()
     host.remove()

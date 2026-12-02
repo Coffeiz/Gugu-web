@@ -118,8 +118,7 @@ export function createQqSender(options) {
                 || now - receivedAtMs >= processNoticeMaxAgeMs(target))
                 throw new QqProcessNoticeSuppressed();
         }
-        const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200,
-            ...(target.processNotice ? { maxReplies: 4 } : {}) })
+        const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200 })
             : stream ? await options.sequences.nextStream({ botId: options.botId, ttlSeconds: 600 }) : 1;
         if (value === null)
             throw new QqProcessNoticeSuppressed();

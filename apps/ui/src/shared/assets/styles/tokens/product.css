@@ -7,6 +7,9 @@ html[data-theme][data-family] .sidebar {
   box-shadow: inset -1px 0 0 var(--sidebar-highlight);
   color: var(--content-primary);
 }
+html[data-theme][data-family='glass'] .sidebar {
+  background: var(--chrome-glass-bg);
+}
 html[data-theme][data-family] .sidebar .logo-icon { background: transparent; }
 html[data-theme][data-family] .sidebar .nav-label { color: var(--sidebar-label-fg); }
 /* 公共导航与 Admin 导航共享同一组选中态；两者只在基础几何和容器布局上保持差异。 */

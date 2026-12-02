@@ -13,7 +13,7 @@ export interface QqTarget {
     chatType: 'c2c' | 'group';
     messageId?: string;
     messageFormat?: 'compat' | 'markdown';
-    /** 中间通知只在原始入站消息的安全窗口和预留最终答复额度内发送。 */
+    /** 中间通知只在原始入站消息的安全窗口内发送。 */
     processNotice?: {
         receivedAtMs?: number;
     };

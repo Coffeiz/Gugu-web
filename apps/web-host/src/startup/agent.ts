@@ -1068,7 +1068,12 @@ export async function createAgentServices(options: AgentDependencies) {
         diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思队列不可用'),
       },
       remaining: {
-        context: baseContext,
+        context: {
+          ...baseContext,
+          resolveSteeredAttachments: createWebSteeredAttachmentResolver({
+            pool, storageRoot: config.storageLocalPath, extractDocumentText: extractOfficeText,
+          }),
+        },
         preparation: {
           capabilities: {
             workspaceSupported: false,
@@ -1092,9 +1097,6 @@ export async function createAgentServices(options: AgentDependencies) {
               return { ...brief, mcpReminder: enabled ? mcpServiceReminder(await mcpSkillTools.services(identity.ownerId)) : '' }
             },
           },
-          resolveSteeredAttachments: createWebSteeredAttachmentResolver({
-            pool, storageRoot: config.storageLocalPath, extractDocumentText: extractOfficeText,
-          }),
           formatPrefix({ original }: { original: import('@gugu/core/agent').PrepareContextInput }) { return original.fixedPrefix },
         },
         materialize: createWebCurrentMessageMaterializer(pool, {

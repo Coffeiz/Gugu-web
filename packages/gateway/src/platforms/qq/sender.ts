@@ -21,7 +21,7 @@ export interface QqTarget {
   chatType: 'c2c' | 'group'
   messageId?: string
   messageFormat?: 'compat' | 'markdown'
-  /** 中间通知只在原始入站消息的安全窗口和预留最终答复额度内发送。 */
+  /** 中间通知只在原始入站消息的安全窗口内发送。 */
   processNotice?: { receivedAtMs?: number }
   mentionUserId?: string
   mentionUserName?: string
@@ -153,8 +153,7 @@ export function createQqSender(options: {
       if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs! <= 0 || receivedAtMs! > now
         || now - receivedAtMs! >= processNoticeMaxAgeMs(target)) throw new QqProcessNoticeSuppressed()
     }
-    const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200,
-      ...(target.processNotice ? { maxReplies: 4 } : {}) })
+    const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200 })
       : stream ? await options.sequences.nextStream({ botId: options.botId, ttlSeconds: 600 }) : 1
     if (value === null) throw new QqProcessNoticeSuppressed()
     if (!Number.isSafeInteger(value) || value <= 0) throw new Error('QQ 回复序号无效')

@@ -353,7 +353,7 @@ onMounted(() => {
 .canvas-panel { display: flex; flex-direction: column; width: 190px; }
 .projects-panel { width: 284px; }
 .cd-list { box-sizing: border-box; max-height: none; overflow: visible; padding: 0 9px 9px; }
-.project-list { display: flex; flex-direction: column; width: 284px; height: 100%; min-height: 0; gap: 0; }
+.project-list { display: flex; flex-direction: column; width: 284px; min-height: 0; gap: 0; }
 .project-list-scroll { flex: 1 1 auto; max-height: none; overflow-y: auto; min-height: 0; padding-bottom: 9px; scrollbar-gutter: auto; }
 
 .project-search {
@@ -371,13 +371,13 @@ onMounted(() => {
   pointer-events: none;
 }
 .project-groups, .project-group-cards { display: flex; flex-direction: column; gap: 6px; }
-.project-groups { gap: 9px; }
+.project-groups { gap: var(--space-xs); }
 .project-group { display: flex; flex-direction: column; gap: 0; }
 /* 组内容常驻 DOM，开合高度和卡片出现状态由 Runtime 事务控制。 */
 .project-group-content { min-height: 0; overflow: hidden; }
 .project-group-content[data-layout-open="false"]:not([data-runtime-group-animating="true"]) {
   height: 0 !important;
-  overflow: hidden;
+  overflow: clip;
 }
 .project-group-content[data-layout-open="true"]:not([data-runtime-group-animating="true"]) {
   overflow: visible;

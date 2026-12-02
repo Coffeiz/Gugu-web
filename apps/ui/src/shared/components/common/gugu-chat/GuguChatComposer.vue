@@ -626,6 +626,7 @@ const modelKey = computed(() => {
 function readModel(key: string) {
   const current = modelSelections.value.get(key)
   if (current !== undefined) return current
+  if (supportsServerDefault) return ''
   try {
     const saved = localStorage.getItem(key)
     if (saved !== null) return saved
@@ -649,6 +650,7 @@ const modelChoice = computed({
     if (!supportsServerDefault && value === catalogDefaultId.value) value = ''
     if (supportsServerDefault && value === '') value = serverModelSelection
     modelSelections.value.set(key, value)
+    if (supportsServerDefault) return
     try { localStorage.setItem(key, value) }
     catch { /* 存储不可用时仍可在当前页面选择。 */ }
   },
