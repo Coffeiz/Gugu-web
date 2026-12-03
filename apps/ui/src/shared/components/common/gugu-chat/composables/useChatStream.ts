@@ -257,8 +257,15 @@ export function useChatStream(options: {
     return {
       key: item.key,
       text: item.text,
-      attachments: item.attachments,
-      references: item.references,
+      // 只发送可持久化的附件字段，预览 URL 和响应式对象留在当前页面。
+      attachments: item.attachments.map(({
+        attach_id, file_path, name, ext, size, size_bytes, kind, mime,
+        qq_face, quoted, upload, duration, img_width, img_height, transcript,
+      }) => ({
+        attach_id, ...(attach_id ? {} : { file_path }), name, ext, size, size_bytes,
+        kind, mime, qq_face, quoted, upload, duration, img_width, img_height, transcript,
+      })),
+      references: JSON.parse(JSON.stringify(item.references)) as ChatReference[],
       ...(item.modelId ? { modelId: item.modelId } : {}),
     }
   }
@@ -734,7 +741,7 @@ export function useChatStream(options: {
                     shellActivity: item.shellActivity, shellDescription: item.shellDescription,
                   }) }
                 : options.thinkingItem())
-            } else {
+            } else if (item.kind === 'assistant') {
               receivedAssistantContent = true
               options.clearStatus()
             }
@@ -930,7 +937,7 @@ export function useChatStream(options: {
         }
       }
     }
-    return { aiIdx, usedTools, detached, sid, aborted, interactionPaused, receivedAssistantContent,
+    return { aiIdx, usedTools, detached, sid, aborted, interactionPaused, receivedAssistantContent, sawStreamError,
       cancelledTerminal: sawCancelledTerminal, interruptedDelivery }
   }
 
@@ -1210,6 +1217,7 @@ export function useChatStream(options: {
     const greetingForSession = (ownerSid == null && _g0?._greeting) ? (_g0._greetFull || _g0.text || '') : ''
 
     let serviceUnavailable = false
+    let httpFailureMessage: string | undefined
     let interruptedDelivery: Awaited<ReturnType<typeof consumeStream>>['interruptedDelivery']
     try {
       let streamBody: ReadableStream<Uint8Array>
@@ -1235,7 +1243,13 @@ export function useChatStream(options: {
         }, requestController.signal)
         if (isUnauthorizedResponse(res)) return
         serviceUnavailable = res.status === 502 || res.status === 503 || res.status === 504
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        if (!res.ok) {
+          const payload = await res.json().catch(() => null)
+          httpFailureMessage = typeof payload?.detail === 'string' && payload.detail.trim()
+            ? payload.detail
+            : i18n.global.t('errors.http', { status: res.status })
+          throw new Error(httpFailureMessage)
+        }
         if (!res.body) throw new Error('empty response body')
         streamBody = res.body
       }
@@ -1279,7 +1293,7 @@ export function useChatStream(options: {
       // 用户中途切走了 → 别把兜底气泡塞进当前别的会话视图（回复已在后端，切回会重载）
       if (viewGeneration === options.getViewGeneration() && sessionId.value === resolvedSid
         && abortCtrl.value === requestController
-        && !interruptedDelivery && aiIdx === -1 && !r.receivedAssistantContent && !r.detached && !r.aborted && !r.interactionPaused) {
+        && !interruptedDelivery && aiIdx === -1 && !r.receivedAssistantContent && !r.sawStreamError && !r.detached && !r.aborted && !r.interactionPaused) {
         messages.value.push({ id: mkid(), role: 'ai', text: i18n.global.t('chatUi.noReply'), time: now() })
         await options.scrollBottom()
       }
@@ -1294,7 +1308,13 @@ export function useChatStream(options: {
             if (message) message.runOutcome = { status: 'failed' }
           }
           showAppError(i18n.global.t('chatUi.serviceUnavailable'))
-        } else {
+        } else if (httpFailureMessage && optimisticUserMessage) {
+          const message = messages.value.find(item => item.id === optimisticUserMessage?.id)
+          if (message) message.runOutcome = { status: 'failed', message: httpFailureMessage }
+          else showAppError(httpFailureMessage)
+        } else if (!optimisticUserMessage || !messages.value.some(item =>
+          (item.id === optimisticUserMessage?.id || (item.dbId != null && item.dbId === optimisticUserMessage?.dbId)) && item.runOutcome
+        )) {
           messages.value.push({ id: mkid(), role: 'ai', text: i18n.global.t('chatUi.networkError'), time: now() })
         }
         await options.scrollBottom()

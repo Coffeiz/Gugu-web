@@ -31,7 +31,7 @@ defineEmits(['update:modelValue'])
 }
 
 .field-input {
-  padding: 9px 12px;
+  padding: 9px var(--space-md);
   border-radius: 9px;
   font-size: 13px;
   font-family: var(--font-sans);

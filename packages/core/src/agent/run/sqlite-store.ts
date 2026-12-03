@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { registerBackgroundWait } from '../subagent/background-wait.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import type { Database } from '../../data/schema.js'
@@ -8,7 +9,7 @@ import type { LeasePort, RunStore } from '../ports.js'
 import { createAgentInbox } from '../subagent/inbox.js'
 import { createSqlAgentPendingQueue } from '../sessions/pending-queue.js'
 import { claimDesktopChatAttachments } from '../attachments/desktop-store.js'
-import { createSubagentDeliveryStore } from '../subagent/delivery-store.js'
+import { markSubagentExecutionRunning, createSubagentDeliveryStore } from '../subagent/delivery-store.js'
 import { assertRunCheckpoint, assertRunEventTransition, assertRunIdentity, createAgentRunCodec } from './codec.js'
 
 type RunCommit<C> = Parameters<RunStore<C>['commit']>[0]
@@ -20,7 +21,7 @@ class AgentSessionOccupiedError extends Error {
     this.name = 'AgentSessionOccupiedError'
   }
 }
-interface CheckpointRow { version: number; sequence: number; nonce: Buffer; payload: Buffer }
+interface CheckpointRow { status: string; version: number; sequence: number; nonce: Buffer; payload: Buffer }
 interface EventRow { event_id: string; sequence: number; nonce: Buffer; payload: Buffer }
 
 export function sqliteAgentRunScope(identity: RunIdentity) {
@@ -43,6 +44,8 @@ export function createSqliteAgentRunStore<C>(
   db: Kysely<Database>,
   secret: string,
   options: {
+    backgroundWaitEnabled?: boolean
+    trackSubagentExecution?: boolean
     now?: () => number
     onSubagentWaitCommitted?(identity: RunIdentity, deadline: number): void
     onSubagentDeliveryCommitted?(parent: RunIdentity): void | Promise<void>
@@ -52,7 +55,7 @@ export function createSqliteAgentRunStore<C>(
   },
 ): RunStore<C> & Required<Pick<RunStore<C>, 'isSubagentPending'>> & { readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]> } {
   const codec = createAgentRunCodec(secret)
-  const deliveries = createSubagentDeliveryStore(db, secret)
+  const deliveries = createSubagentDeliveryStore(db, secret, undefined, options.backgroundWaitEnabled ? 'sqlite' : undefined)
   const inbox = createAgentInbox(db, secret)
   const pendingQueue = createSqlAgentPendingQueue(db, 'sqlite', {})
   const now = options.now ?? Date.now
@@ -69,7 +72,7 @@ export function createSqliteAgentRunStore<C>(
 
   async function readRow(conn: Kysely<Database>, identity: RunIdentity) {
     const { owner, session, run } = sqliteAgentRunScope(identity)
-    return (await sql<CheckpointRow>`SELECT version,sequence,nonce,payload FROM agent_run_checkpoints
+    return (await sql<CheckpointRow>`SELECT status,version,sequence,nonce,payload FROM agent_run_checkpoints
       WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(conn)).rows[0]
   }
 
@@ -98,6 +101,7 @@ export function createSqliteAgentRunStore<C>(
 
   return {
     readSubagentFinals: deliveries.pending,
+    ...(options.backgroundWaitEnabled ? { readBackgroundWaitTarget: deliveries.readBackgroundWaitTarget } : {}),
     readAgentInbox: inbox.pending,
     readSteeredInput: identity => pendingQueue.readSteered(identity.ownerId, Number(identity.sessionId), identity.runId),
     isSubagentPending: deliveries.isPending,
@@ -146,6 +150,10 @@ export function createSqliteAgentRunStore<C>(
           WHERE user_id=${owner} AND session_id=${session} AND run_id=${run} AND version=${expectedVersion}
           RETURNING version`.execute(tx)
         if (!updated.rows.length) throw new RunStoreRejected('conflict')
+        if (options.trackSubagentExecution && current.status === 'preparing' && checkpoint.status === 'running')
+          await markSubagentExecutionRunning(tx, identity, new Date(now()).toISOString())
+        if (checkpoint.status === 'completed')
+          for (const wait of checkpoint.backgroundWaits ?? []) await registerBackgroundWait(tx, identity, wait)
         if (change.steeredInputKeys?.length)
           await pendingQueue.consumeSteered(tx, identity.ownerId, Number(identity.sessionId), run, change.steeredInputKeys,
             (messageId, ids) => claimDesktopChatAttachments(tx, identity.ownerId, messageId, ids, Number(identity.sessionId)))
@@ -191,6 +199,10 @@ export function createSqliteAgentRunStore<C>(
       })
       if (change.subagentWaitChildId && checkpoint.subagentWaitDeadline != null)
         options.onSubagentWaitCommitted?.(identity, checkpoint.subagentWaitDeadline)
+      if (checkpoint.status === 'completed' && checkpoint.backgroundWaits?.length && options.onSubagentDeliveryCommitted) {
+        try { await options.onSubagentDeliveryCommitted(identity) }
+        catch { /* 后台等待记录已提交，可在启动时恢复。 */ }
+      }
       if (change.subagentTerminalDelivery && options.onSubagentDeliveryCommitted) {
         try { await options.onSubagentDeliveryCommitted(change.subagentTerminalDelivery.parent) }
         catch { /* 持久等待由本机恢复流程补查。 */ }

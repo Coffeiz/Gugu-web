@@ -50,3 +50,31 @@ export async function readDesktopAgentUsage(db: Kysely<Database>, databasePath: 
     cache_write: values.map(day => day.cacheWrite),
   }
 }
+
+/** 只投影已落库的最终用量，正文和工具输入不离开运行时。 */
+export async function readDesktopAgentRunUsage(
+  db: Kysely<Database>, databasePath: string, ownerId: string, sessionId: unknown, runId: unknown,
+) {
+  if (typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId) || sessionId < 1 ||
+      typeof runId !== 'string' || !runId || runId.length > 128) return null
+  const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
+  const { rows: [row] } = await sql<{ sequence: number; event_id: string; nonce: Uint8Array; payload: Uint8Array }>`
+    SELECT e.sequence,e.event_id,e.nonce,e.payload
+    FROM agent_run_checkpoints c JOIN agent_run_events e
+      ON e.user_id=c.user_id AND e.session_id=c.session_id AND e.run_id=c.run_id AND e.sequence=c.sequence
+    WHERE c.user_id=${owner} AND c.session_id=${sessionId} AND c.run_id=${runId}
+      AND c.status IN ('completed','failed','cancelled')
+  `.execute(db)
+  if (!row) return null
+  const codec = createAgentRunCodec(await loadSqliteAgentRunSecret(db, databasePath))
+  const event = codec.decryptEvent({ ownerId, sessionId: String(sessionId), runId },
+    row.event_id, row.sequence, row.nonce, row.payload)
+  if (event.type !== 'final' || !event.payload.usage || typeof event.payload.usage !== 'object') return null
+  const usage = event.payload.usage as Record<string, unknown>
+  const count = (key: string) => {
+    const value = usage[key]
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 2147483647 ? value : 0
+  }
+  const counters = { input: count('input'), output: count('output'), cacheRead: count('cacheRead'), cacheWrite: count('cacheWrite') }
+  return Object.values(counters).some(Boolean) ? { eventId: row.event_id, ...counters } : null
+}

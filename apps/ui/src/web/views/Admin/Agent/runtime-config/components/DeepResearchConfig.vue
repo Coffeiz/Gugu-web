@@ -49,10 +49,10 @@ const { t } = useI18n()
   background: rgba(255,255,255,0.05);
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 16px;
-  padding: 22px 24px;
+  padding: 22px var(--space-xl);
   box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06);
 }
-.deep-research-card .card-head { display:flex; align-items:center; gap:13px; margin-bottom:20px; }
+.deep-research-card .card-head { display:flex; align-items:center; gap:13px; margin-bottom:calc(var(--space-lg) + var(--space-xs)); }
 .deep-research-card .card-icon { width:38px; height:38px; border-radius:11px; background:var(--ic); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
 .deep-research-card .card-icon svg { width:18px; height:18px; color:var(--stroke); }
 .deep-research-card .card-title-block { flex:1; min-width:0; }
@@ -77,7 +77,7 @@ const { t } = useI18n()
 .deep-research-card .btn-ghost { padding:6px 14px; border-radius:9px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.06); color:rgba(255,255,255,0.45); font-size:13px; cursor:pointer; transition:all .15s; }
 .deep-research-card .btn-ghost:hover { background:rgba(255,255,255,0.1); color:rgba(255,255,255,0.7); }
 .deep-research-card .btn-ghost:disabled { opacity:.5; cursor:default; }
-.deep-research-card .btn-primary { padding:6px 16px; border-radius:9px; border:none; background:linear-gradient(135deg,var(--action-primary),var(--action-primary-hover)); color:#fff; font-size:13px; font-weight:600; cursor:pointer; transition:opacity .15s; }
+.deep-research-card .btn-primary { padding:6px var(--space-lg); border-radius:9px; border:none; background:linear-gradient(135deg,var(--action-primary),var(--action-primary-hover)); color:#fff; font-size:13px; font-weight:600; cursor:pointer; transition:opacity .15s; }
 .deep-research-card .btn-primary:disabled { opacity:.5; cursor:default; }
 @media (max-width: 760px) {
   .deep-research-card .behavior-item { align-items:flex-start; flex-direction:column; }

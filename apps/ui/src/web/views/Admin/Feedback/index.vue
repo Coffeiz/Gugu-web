@@ -98,7 +98,7 @@ onMounted(load)
 <style scoped>
 .feedback-page {
   min-height: 100%;
-  padding: 32px 36px;
+  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md));
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -107,7 +107,7 @@ onMounted(load)
 /* ── 页头 ── */
 .page-header {
   display: flex; align-items: flex-start; justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: calc(var(--space-lg) + var(--space-xs));
 }
 .page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
@@ -115,7 +115,7 @@ onMounted(load)
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
 /* ── 分类过滤 ── */
-.feedback-tabs { margin-bottom: 16px; }
+.feedback-tabs { margin-bottom: var(--space-lg); }
 
 /* ── 反馈列表 ── */
 .feedback-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }
@@ -161,11 +161,11 @@ onMounted(load)
 
 /* ── 分页 ── */
 .pagination {
-  display: flex; align-items: center; gap: 12px;
-  justify-content: center; margin-top: 20px;
+  display: flex; align-items: center; gap: var(--space-md);
+  justify-content: center; margin-top: calc(var(--space-lg) + var(--space-xs));
 }
 .page-btn {
-  font-size: 12px; font-weight: 500; padding: 6px 16px; border-radius: 8px;
+  font-size: 12px; font-weight: 500; padding: 6px var(--space-lg); border-radius: 8px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
   color: rgba(255,255,255,0.45); cursor: pointer; transition: all 0.15s;
   font-family: var(--font-sans, sans-serif);

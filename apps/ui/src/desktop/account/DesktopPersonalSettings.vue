@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { callDesktopBridge, hasDesktopTelegramGateway, requestDesktopTelegram, type DesktopTelegramSnapshot } from '@desktop/bridge/bridge'
 import DesktopTelegramGateway from '../im/connect/platforms/telegram/DesktopTelegramGateway.vue'
 import DesktopAgentModel from './DesktopAgentModel.vue'
+import DesktopTrackSettings from './DesktopTrackSettings.vue'
 import DesktopFileOpenSettings from './DesktopFileOpenSettings.vue'
 import DesktopWorkspaceSettings from './DesktopWorkspaceSettings.vue'
 import RemoteAccountPane from './index.vue'
@@ -77,6 +78,7 @@ onMounted(async () => {
       <div v-if="hasDesktopAgentModelBridge() && hasDesktopAuxiliaryModelBridge()" class="pm-sep" aria-hidden="true"></div>
       <DesktopAuxiliaryModels />
     </template>
+    <template #desktop-privacy><DesktopTrackSettings /></template>
     <template #desktop-file-settings><DesktopFileOpenSettings /></template>
     <template #desktop-workspaces><DesktopWorkspaceSettings /></template>
     <template #desktop-logs><DesktopLogs /></template>

@@ -537,7 +537,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(summary).not.toHaveBeenCalled()
   })
 
-  it('用量压缩在等摘要之前发布开始事件，失败时也结束压缩状态', async () => {
+  it.each([true, false])('用量压缩等待摘要并且只在应用时保存聊天提示（%s）', async (applied) => {
     const f = fixture([
       [{ type: 'usage', usage }, { type: 'complete', text: '', calls: [toolCall] }],
       [{ type: 'complete', text: '合成回复', calls: [] }],
@@ -547,7 +547,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     f.ports.context.afterUsage = vi.fn(async (context, _usage, _signal, onStart) => {
       await onStart?.()
       await summary.promise
-      return { context, applied: false }
+      return { context, applied }
     })
     const events: RunEvent[] = []
     const consuming = (async () => {
@@ -564,9 +564,12 @@ describe('Harness Run生命周期与持久化边界', () => {
       summary.resolve()
       await consuming
     }
+    const markers = f.records.get(f.idKey(identity))!.displayTimeline.filter(item => item.kind === 'context_compacted')
+    expect(markers).toHaveLength(applied ? 1 : 0)
     expect(events.filter(event => event.type === 'compaction').map(event => event.payload)).toEqual([
       { phase: 'started', reason: 'usage_threshold' },
-      { phase: 'completed', reason: 'not_applied', applied: false },
+      applied ? { phase: 'completed', reason: 'usage', applied, display: markers[0] }
+        : { phase: 'completed', reason: 'not_applied', applied },
     ])
     expect(events.at(-1)?.type).toBe('final')
   })

@@ -12,7 +12,7 @@ export const MINIMAX_M3_MEDIA_LIMITS: MediaLimits = Object.freeze({
   image_max_bytes: 10_000_000, image_mimes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
   image_extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'], preserve_image_source: true,
   transcode_video: false, video_mimes: ['video/mp4', 'video/x-msvideo', 'video/quicktime', 'video/x-matroska'],
-  base64_max: 4 * 1024 * 1024, prefer_file_upload: true,
+  base64_max: 4 * 1024 * 1024, prefer_file_upload: true, video_fps: 2,
 })
 export const minimaxSupportsImage = (model: string) => model.toLowerCase().startsWith('minimax-m3')
 export const minimaxSupportsVideo = (model: string) => model.toLowerCase().includes('m3')

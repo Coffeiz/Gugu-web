@@ -105,6 +105,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'navigation.mcp' },
       },
       {
+        path: 'notifications',
+        name: 'Notifications',
+        component: () => import('@/views/Notifications/index.vue'),
+        meta: { title: 'navigation.notifications' },
+      },
+      {
         path: 'skills',
         name: 'Skills',
         component: () => import('@/views/Skills/index.vue'),

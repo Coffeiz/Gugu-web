@@ -99,6 +99,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       let changed
       let artifactDisplay
       let sealedTools: readonly DisplayItem[] = []
+      if (type === 'compaction' && payload.phase === 'completed' && payload.applied === true) {
+        displayTimeline = updateDisplayItem(displayTimeline, { kind: 'context_compacted', runId: identity.runId, roundId },
+          { anchorMessageId: state.anchorMessageId, now })
+        changed = displayTimeline.at(-1)
+      }
       if (type === 'token' || type === 'round_end') {
         const active = [...displayTimeline].reverse().find((item) => item.kind === 'assistant' && item.runId === identity.runId && item.roundId === roundId)
         const text = type === 'token' ? (active?.text ?? '') + String(payload.text ?? '') : String(payload.text ?? '')
@@ -291,10 +296,6 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && typeof call.input === 'object' && 'action' in call.input
         && (call.input.action === 'spawn' || Boolean(result.value && typeof result.value === 'object'
           && 'started' in result.value && result.value.started === true))
-      const childId = result.successful && call.name === 'agent_wait' && result.value
-        && typeof result.value === 'object' && 'childId' in result.value && typeof result.value.childId === 'string'
-        && 'status' in result.value && ['completed', 'partial', 'failed', 'cancelled'].includes(String(result.value.status))
-        && !('alreadyDelivered' in result.value) ? result.value.childId : undefined
       const backgroundChildId = startedSubagent && call.input && typeof call.input === 'object'
         && 'allowBackgroundReport' in call.input && call.input.allowBackgroundReport === true
         && result.value && typeof result.value === 'object' && 'run' in result.value
@@ -304,12 +305,18 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         && 'timedOut' in result.value && result.value.timedOut === true && 'childId' in result.value
         && typeof result.value.childId === 'string' ? result.value.childId : undefined
       const releasedChildId = backgroundChildId || timedOutChildId
-      const crossRunDelivery = childId && result.value && typeof result.value === 'object'
-        && 'deliveryRunId' in result.value && typeof result.value.deliveryRunId === 'string' ? result.value.deliveryRunId : undefined
-      const consumedSubagent = crossRunDelivery ? `run:${crossRunDelivery}` : state.acceptsSubagentFinals ? childId : undefined
+      const wait = call.name === 'agent_wait' && result.successful && !call.parseError
+        && ports.store.readBackgroundWaitTarget && state.subagentWaitDeadline == null
+        ? waitInput.safeParse(call.input) : null
+      const target = wait?.success && await ports.store.readBackgroundWaitTarget?.(identity, wait.data.childId)
+      const backgroundWait = wait?.success && target ? {
+        toolCallId: call.id, childId: wait.data.childId, childParentRunId: target.parentRunId,
+        deadlineMs: wait.data.timeout === undefined ? null : Date.parse(ports.clock.now()) + wait.data.timeout * 1000,
+      } : null
       const presented = projectPersistentToolResult(await ports.presentToolResult(result.value, { identity, round: state.round, call }), true)
       return (await commit({
         context,
+        ...(backgroundWait ? { backgroundWaits: [...(state.backgroundWaits ?? []), backgroundWait] } : {}),
         ...(releasedChildId ? { backgroundSubagentIds: [...new Set([...(state.backgroundSubagentIds ?? []), releasedChildId])] } : {}),
         ...(call.name === 'agent_wait' ? { subagentWaitDeadline: null } : {}),
         ...(startedSubagent && ports.store.readSubagentFinals ? { acceptsSubagentFinals: true } : {}),
@@ -323,7 +330,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         files: artifact === undefined || isDisplayOnlyArtifact ? state.files : [...state.files, artifact],
         emptyRetries: result.successful ? 0 : state.emptyRetries,
         replyState: toolReplyProgress(state.replyState, result.successful),
-      }, 'tool_done', { toolCallId: call.id, name: call.name, status: resultStatus, result: presented, ...(artifact === undefined ? {} : { artifact }) }, null, null, consumedSubagent ? [consumedSubagent] : undefined))!
+      }, 'tool_done', { toolCallId: call.id, name: call.name, status: resultStatus, result: presented, ...(artifact === undefined ? {} : { artifact }) }))!
     }
     async function agentInboxReady() {
       return Boolean((await ports.store.readAgentInbox?.(identity))?.length
@@ -428,7 +435,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const input = call.input
           const wait = state.acceptsSubagentFinals && call.name === 'agent_wait' && !call.parseError
             ? waitInput.safeParse(input) : null
-          if (wait?.success && !serialWaiting && !controller.signal.aborted && !state.inflightCall
+          if (wait?.success && !serialWaiting && (!ports.store.readBackgroundWaitTarget || state.subagentWaitDeadline != null) && !controller.signal.aborted && !state.inflightCall
             && await ports.store.isSubagentPending?.(identity, wait.data.childId)) {
             await checkCancellation()
             const { childId, timeout } = wait.data
@@ -722,6 +729,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           if (state.pending)
             return state
           if (state.callIndex >= state.calls.length) {
+            if (state.backgroundWaits?.length) {
+              yield await finish('completed', null, '')
+              return state
+            }
             if (state.calls.length > 0) {
               const transitionAt = observedAt()
               const nextRound = state.round + 1

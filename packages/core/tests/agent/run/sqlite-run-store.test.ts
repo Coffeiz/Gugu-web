@@ -1,3 +1,5 @@
+import { flushBackgroundWaits, registerBackgroundWait } from '../../../src/agent/subagent/background-wait.js'
+import { createAgentInbox } from '../../../src/agent/subagent/inbox.js'
 import { desktopFileReferenceKey, readDesktopTurnReferences, resolveDesktopChatReferences } from '../../../src/agent/sessions/desktop-references.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rename, rm, stat } from 'node:fs/promises'
@@ -16,7 +18,7 @@ import { applyRememberEdit } from '../../../src/agent/memory/remember.js'
 import { settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '../../../src/agent/run/sqlite-recovery.js'
 import { loadSqliteAgentRunSecret } from '../../../src/agent/run/sqlite-secret.js'
 import { createSqliteAgentPersistence, createSqliteAgentRuntime } from '../../../src/agent/run/sqlite-runtime.js'
-import { createSqliteAgentAdmission } from '../../../src/agent/run/sqlite-admission.js'
+import { admitSqliteBackgroundWake, createSqliteAgentAdmission } from '../../../src/agent/run/sqlite-admission.js'
 import { createSqliteAgentRunCoordination } from '../../../src/agent/run/sqlite-coordination.js'
 import { applySqliteAgentSnapshot, createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
 import { prepareContext } from '../../../src/agent/context/assemble.js'
@@ -30,6 +32,28 @@ import { prepareSqliteHistorySummary, writeSqliteAgentHistory } from '../../../s
 import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
 import { ProviderStreamSanitizer, stripThinking } from '../../../src/agent/providers/index.js'
 import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '../../../src/agent/models.js'
+
+it('SQLite 自动回滚后保留原始错误，并允许下一次运行写入', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-rollback-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      await sql`CREATE TEMP TABLE rollback_probe (id INTEGER PRIMARY KEY)`.execute(db)
+      await expect(db.transaction().execute(async tx => {
+        await sql`INSERT INTO rollback_probe VALUES (1)`.execute(tx)
+        await sql`INSERT OR ROLLBACK INTO rollback_probe VALUES (1)`.execute(tx)
+      })).rejects.toMatchObject({ code: 'SQLITE_CONSTRAINT_PRIMARYKEY' })
+      await db.transaction().execute(tx => sql`INSERT INTO rollback_probe VALUES (1)`.execute(tx))
+    } finally {
+      await runtime.close()
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 it('SQLite 续期遇到一次写争用后仍能维持原运行的租约', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-lease-'))
@@ -453,7 +477,7 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
           digest, nextId: randomUUID,
           async load(identity, signal) {
             const loaded = await source.load(identity, signal)
-            return { ...loaded, capabilities: { toolNames: [], tools: [] } }
+            return { ...loaded, capabilities: { toolNames: ['agent_wait'], tools: [{ name: 'agent_wait', schema: { type: 'function', function: { name: 'agent_wait', parameters: { type: 'object' } } } }] } }
           },
           preparation: { buildRag: async () => ({ tail: [] }) },
           prepareRequest: async () => ({ prefix: [], dynamicTail: [] }),
@@ -490,7 +514,7 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
       try {
         const first = await collect(await agent.service.start(ownerId, { session_id: session.id, message: '第一条合成提问' }, undefined))
         expect(first.at(-1)).toMatchObject({ type: 'done' })
-        expect(first.some(event => event.type === 'error')).toBe(false)
+        expect(first.filter(event => event.type === 'error')).toEqual([])
         const second = await collect(await agent.service.start(ownerId, { session_id: session.id, message: '第二条合成提问' }, undefined))
         expect(second.at(-1)).toMatchObject({ type: 'done' })
         expect(second.some(event => event.type === 'error')).toBe(false)
@@ -499,13 +523,31 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
         expect(requests.at(-1)).toContain('合成模型回复')
         expect(requests.at(-1)).toContain('第二条合成提问')
         const replay = await agent.service.resume(ownerId, session.id, undefined, String(first[0]?.run_id))
-        expect(replay && await collect(replay)).toEqual(first.slice(1))
+        const replayed = first.slice(1).map(event => event.type === 'display_event' ? { ...event, replayed: true } : event)
+        expect(replay && await collect(replay)).toEqual(replayed)
         const readEvents = createDesktopAgentEventReader(runtime.db, path, ownerId)
         const runId = String(first[0]?.run_id)
         const page = await readEvents(session.id, runId, 0)
         expect(page).toMatchObject({ runId, events: first.slice(1), status: 'completed', hasMore: false })
         expect(await readEvents(session.id, runId, page.cursor)).toMatchObject({ events: [], cursor: page.cursor, hasMore: false })
         await expect(readEvents(session.id, 'unknown-run', 0)).rejects.toMatchObject({ code: 'not_found' })
+        const parent = { ownerId, sessionId: String(session.id), runId }
+        const deliveries = createSubagentDeliveryStore(runtime.db, secret, undefined, 'sqlite')
+        const child = await deliveries.admit(parent, '合成后台调用', '合成请求', {
+          input: { task: '合成任务' }, modelIdentity: selection.modelIdentity,
+        })
+        await runtime.db.transaction().execute(tx => registerBackgroundWait(tx, parent, {
+          toolCallId: '合成等待调用', childParentRunId: parent.runId, childId: child.childId, deadlineMs: 1,
+        }))
+        const inbox = createAgentInbox(runtime.db, secret)
+        expect(await flushBackgroundWaits(runtime.db, ownerId, Date.now(), inbox.enqueueBackgroundWait)).toBe(1)
+        const wake = { ...parent, runId: randomUUID() }
+        const wakeAnchor = await runtime.db.transaction().execute(tx => admitSqliteBackgroundWake(tx, wake))
+        expect(wakeAnchor).not.toBeNull()
+        const wakeEvents = await collect(agent.harness.start(wake))
+        expect(wakeEvents.at(-1)).toMatchObject({ type: 'final', payload: { status: 'completed' } })
+        expect(requests.at(-1)).toContain('timedOut')
+        expect(await inbox.pending(wake)).toEqual([])
         const admission = createSqliteAgentAdmission(runtime.db)
         const next = await admission.prepare(ownerId, { session_id: session.id, message: '待取消的合成消息' })
         const store = createSqliteAgentRunStore(runtime.db, secret, { async writeHistory() {} })

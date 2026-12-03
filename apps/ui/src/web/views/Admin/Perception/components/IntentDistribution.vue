@@ -58,7 +58,7 @@ function rateClass(value: number) {
 .legend-main { background: var(--action-primary); }
 .legend-misread { background: var(--status-danger); }
 .intent-row { display: grid; gap: 5px; }
-.intent-meta { display: grid; grid-template-columns: minmax(72px, 1fr) auto auto auto; align-items: baseline; column-gap: 12px; }
+.intent-meta { display: grid; grid-template-columns: minmax(72px, 1fr) auto auto auto; align-items: baseline; column-gap: var(--space-md); }
 .intent-name { color: var(--content-secondary); font-size: 12px; font-weight: 650; }
 .intent-sample { color: var(--content-tertiary); font-size: 10.5px; }
 .intent-share { color: var(--content-primary); font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -248,7 +248,7 @@ import { createScheduledTaskQqDelivery } from '../modules/scheduled-tasks/delive
 import { createScheduledTaskTelegramDelivery } from '../modules/scheduled-tasks/delivery/telegram.js'
 import { createPostgresScheduledTaskTestEmailDelivery, smtpSettings } from '../modules/scheduled-tasks/delivery/email.js'
 import { createSmtpTestDelivery } from '../adapters/email/smtp-test-delivery.js'
-import { createKyselyNotificationOperations } from '@gugu/core/notifications'
+import { createKyselyNotificationOperations, withNotificationRetention } from '@gugu/core/notifications'
 import { createKyselySmtpStore, createUserSmtpSettings } from '@gugu/core/smtp'
 import { encryptEncryptedString as encryptSmtpPassword } from '../adapters/security/encrypted-string.js'
 import { createPostgresProjectDeleteJournal, createLocalProjectUndoJournalStorage } from '../modules/undo/journal.js'
@@ -984,7 +984,9 @@ export async function createWebUiApp(
       downloadGenerated: downloadAttachment,
     }),
   }
-  const scheduledResultDelivery = createPostgresScheduledTaskResultDelivery(pool, publishScheduledNotification, scheduledDeliveryOptions)
+  const scheduledResultDelivery = createPostgresScheduledTaskResultDelivery(pool, publishScheduledNotification, {
+    ...scheduledDeliveryOptions, notificationPool: pool,
+  })
   const scheduledRunNow = config.redisUrl ? createScheduledTaskRunNowRuntime({
     db: core.db, backend: 'postgres', storageRoot: config.storageLocalPath,
     redis: createRedisScheduledTaskCommands(config.redisUrl),
@@ -1253,7 +1255,7 @@ export async function createWebUiApp(
         undoContextId: metadata.undoContextId,
         clientId: metadata.clientId,
       }),
-    clients: createClientOperations(core),
+    clients: createClientOperations(core, ownerId => publisher.publishResourceChanged({ ownerId, resource: 'clients', operation: 'refresh' })),
     events: {
       sync: calendarSync,
       importIcs: (context, input) => importCalendarFile(eventStore, context.data.ownerId, input),
@@ -1290,7 +1292,7 @@ export async function createWebUiApp(
     scheduledTaskDeliveryTargets: createScheduledTaskDeliveryTargets(pool),
     ...(scheduledRunNow ? { scheduledTaskRunNow: scheduledRunNow } : {}),
     scheduledTaskTestNotify: createScheduledTaskTestNotifier(createPostgresScheduledTaskTestDelivery(
-      pool, publishScheduledNotification, scheduledDeliveryOptions,
+      pool, publishScheduledNotification, { ...scheduledDeliveryOptions, notificationPool: pool },
     )),
     scheduledTaskWrites: createPostgresTaskWrites(pool, scheduledTaskWriteOptions),
     mindNotes: createSqlMindNoteReader(core.db, 'postgres'),
@@ -1638,7 +1640,8 @@ export async function createWebUiApp(
     adminSystemLogs: { ...createSystemLogReader((sql, values) => pool.query(sql, values)) },
     adminAnalytics: { query: (sql, values) => pool.query(sql, values) },
     adminAuditLog: { read: createAdminAuditLogReader((sql, values) => pool.query(sql, values)) },
-    notificationBroadcast: { broadcast: createNotificationBroadcaster((sql, values) => pool.query(sql, values), config.redisUrl ? createRedisNotificationPublisher(config.redisUrl) : async () => false) },
+    notificationBroadcast: { broadcast: createNotificationBroadcaster((sql, values) => withPostgresTransaction(pool, client =>
+      withNotificationRetention(client, String(values[3]), 'system', connection => connection.query(sql, values))), config.redisUrl ? createRedisNotificationPublisher(config.redisUrl) : async () => false) },
     notificationAdminHistory: createNotificationAdminHistory(core.db, 'postgres'),
     adminUserSettings: {
       transaction: createPostgresAdminSettingsTransaction(pool),

@@ -1,6 +1,8 @@
+import { withBorrowedAgentPostgres } from '@gugu/core/data'
+import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
 import { createSerialWorker, type SerialWorker } from '../../../workers/admission.js'
 import { randomUUID } from 'node:crypto'
-import { createAgentDispatchRuntime, createAgentRunStateReader, createSubagentDeliveryStore } from '@gugu/core/agent'
+import { createAgentDispatchRuntime, createAgentInbox, createAgentRunStateReader, createSubagentDeliveryStore, flushBackgroundWaits, readBackgroundWakeCandidates, readNextBackgroundWaitDeadline, writeBackgroundWakeAnchor } from '@gugu/core/agent'
 import type { AgentObservationPort, CanonicalRunContext, RunIdentity } from '@gugu/core/agent'
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
@@ -9,10 +11,10 @@ import { createRedisAgentCancellationCommands } from '../../../adapters/cache/re
 import { createRedisLiveSubscription } from '../../../adapters/cache/redis-live-subscription.js'
 import type { AgentChatInput, AgentChatService } from '../chat/routes.js'
 import { createAgentRunEventStream } from './stream.js'
-import { createPostgresAgentDispatch, type AgentDispatchLease, type RunModelPin } from './dispatch.js'
+import { createPostgresAgentDispatch, enqueueAgentRunLocked, type AgentDispatchLease, type RunModelPin } from './dispatch.js'
 import { createRedisAgentRunCancellationPort } from './cancel.js'
 import { createPostgresAgentRunStore } from './store.js'
-import { createPostgresAgentRunStartupStore, migrateWebSubagentStartups } from './start.js'
+import { createPostgresAgentRunStartupStore, migrateWebSubagentStartups, registerAgentRunStartupLocked } from './start.js'
 import { createPostgresWebAgentChatPreparation } from '../chat/web.js'
 
 /**
@@ -64,6 +66,35 @@ export function createWebAgentRunLifecycle(options: {
     const result = await options.pool.query("SELECT 1 FROM conversation_sessions WHERE user_id=$1 AND id=$2 AND source='subagent'", [owner, session])
     return result.rowCount === 1
   }
+  const backgroundWaitDb = options.db
+  const backgroundInbox = backgroundWaitDb ? createAgentInbox(backgroundWaitDb, options.secretKey) : null
+  async function enqueueWake(parent: RunIdentity) {
+    const identity = { ...parent, runId: randomUUID() }
+    const pin = await options.pin?.(identity)
+    const accessVersion = pin?.accessVersion ?? await options.accessVersion(identity)
+    await withPostgresTransaction(options.pool, async client => {
+      const session = await client.query<{ last_message_seq: string }>(`SELECT last_message_seq FROM conversation_sessions
+        WHERE user_id=$1 AND id=$2 AND source='web' AND execution_state='idle' AND active_run_id IS NULL
+        FOR UPDATE`, [identity.ownerId, identity.sessionId])
+      if (!session.rows[0]) return
+      const pending = await client.query(`SELECT 1 FROM agent_run_dispatch
+        WHERE user_id=$1 AND session_id=$2 AND state IN ('queued','selected') LIMIT 1`, [identity.ownerId, identity.sessionId])
+      if (pending.rowCount) return
+      const sequence = Number(session.rows[0].last_message_seq) + 1
+      const anchor = await withBorrowedAgentPostgres(client, async tx => {
+        if (!(await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId)).length) return null
+        return writeBackgroundWakeAnchor(tx, identity, sequence, new Date().toISOString(), 'postgres')
+      })
+      if (anchor === null) return
+      await client.query('UPDATE conversation_sessions SET last_message_seq=$3 WHERE user_id=$1 AND id=$2',
+        [identity.ownerId, identity.sessionId, sequence])
+      if (!await registerAgentRunStartupLocked(client, identity)) throw new Error('后台唤醒启动登记失败')
+      await enqueueAgentRunLocked(client, options.secretKey, identity, {
+        v: 2, source: 'web', userMessageId: anchor, locale: null, origin: null, accessVersion,
+        ...(pin ? { model: { modelIdentity: pin.modelIdentity, accessScopeHash: pin.accessScopeHash } } : {}),
+      }, options.dispatchTtlSeconds)
+    })
+  }
   const lifecycle = createAgentDispatchRuntime<CanonicalRunContext, AgentDispatchLease, AgentChatInput>({
     dispatch,
     worker: {
@@ -76,6 +107,17 @@ export function createWebAgentRunLifecycle(options: {
       },
     },
     supervisor: {
+      async nextScanDeadline() {
+        return backgroundWaitDb ? readNextBackgroundWaitDeadline(backgroundWaitDb, null) : null
+      },
+      async scanReady(signal) {
+        if (!backgroundWaitDb || !backgroundInbox || signal.aborted) return
+        await flushBackgroundWaits(backgroundWaitDb, null, Date.now(), backgroundInbox.enqueueBackgroundWait)
+        for (const candidate of await readBackgroundWakeCandidates(backgroundWaitDb, null)) {
+          if (signal.aborted) break
+          try { await enqueueWake(candidate) } catch { options.diagnose('scan_failed') }
+        }
+      },
       concurrency: options.reconstructChild ? 8 : 1, publish: redis.publish, subscribe, diagnose: options.diagnose,
     },
     chat: {

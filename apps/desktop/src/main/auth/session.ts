@@ -23,6 +23,7 @@ export function createRemoteAccountHandlers(
   async function connected(session: RemoteSession, user: RemoteUser): Promise<RemoteAccountState> {
     const state = { state: 'connected' as const, origin: session.origin, user }
     if (session.provider !== 'official-saas') return state
+    void client.recordSaasDesktopActivity(session).catch(() => { /* 活跃统计不影响账号连接。 */ })
     try {
       return { ...state, provider: session.provider, projects: await client.saasProjects(session) }
     } catch {

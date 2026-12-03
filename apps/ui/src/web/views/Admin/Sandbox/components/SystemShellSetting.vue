@@ -36,5 +36,5 @@ async function save(enabled: boolean) {
 <style scoped>
 .system-shell-copy { min-width: 0; }
 .system-shell-copy > span { color: var(--content-tertiary); font-size: 12px; }
-.system-shell-copy > small { display: block; margin-top: 4px; color: var(--content-tertiary); font-size: 11px; line-height: 1.4; }
+.system-shell-copy > small { display: block; margin-top: var(--space-xs); color: var(--content-tertiary); font-size: 11px; line-height: 1.4; }
 </style>

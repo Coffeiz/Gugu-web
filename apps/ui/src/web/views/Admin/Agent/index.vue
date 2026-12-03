@@ -701,13 +701,13 @@ onMounted(async () => {
 .agent-page { min-height: 100%; display: flex; flex-direction: column; }
 
 .page-header {
-  padding: 32px 36px 0;
+  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0;
   flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
 }
-.page-header-actions { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: 4px; }
+.page-header-actions { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: var(--space-xs); }
 .page-header-actions > .data-header-control { height: 32px; box-sizing: border-box; }
 .page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
@@ -715,28 +715,28 @@ onMounted(async () => {
 /* ── 标签栏 ── */
 .agent-tabs, .behavior-tabs {
   align-self: flex-start;
-  margin: 18px 36px 0;
+  margin: 18px calc(var(--space-xl) + var(--space-md)) 0;
 }
 
 /* ── 面板区 ── */
 .panels-wrap {
   flex: 1;
-  padding: 14px 36px 32px;
+  padding: 14px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-md);
 }
 
 .config-card {
   background: rgba(255,255,255,0.05);
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 16px;
-  padding: 22px 24px;
+  padding: 22px var(--space-xl);
   box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06);
 }
 
 .card-head {
-  display: flex; align-items: center; gap: 13px; margin-bottom: 20px;
+  display: flex; align-items: center; gap: 13px; margin-bottom: calc(var(--space-lg) + var(--space-xs));
 }
 .card-icon {
   width: 38px; height: 38px; border-radius: 11px; background: var(--ic);

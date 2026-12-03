@@ -147,11 +147,11 @@ onMounted(load)
 </script>
 
 <style scoped>
-.ops-page { padding: 28px 32px; color: rgba(255,255,255,0.9); }
+.ops-page { padding: 28px calc(var(--space-xl) + var(--space-sm)); color: rgba(255,255,255,0.9); }
 .ops-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; }
 .ops-title { font-size: 18px; font-weight: 700; margin: 0; }
-.ops-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: 4px 0 0; }
-.ops-head-right { display: flex; align-items: center; gap: 12px; }
+.ops-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: var(--space-xs) 0 0; }
+.ops-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .ops-range { display: flex; gap: 2px; background: rgba(255,255,255,0.05); border-radius: 9px; padding: 3px; }
 .range-btn {
   font-size: 12px; padding: 5px 11px; border-radius: 7px; border: none;
@@ -160,19 +160,19 @@ onMounted(load)
 .range-btn:hover { color: rgba(255,255,255,0.8); }
 .range-btn.active { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.95); font-weight: 600; }
 
-.ops-err { color: #e08a8a; font-size: 13px; margin-bottom: 12px; }
+.ops-err { color: #e08a8a; font-size: 13px; margin-bottom: var(--space-md); }
 
 /* 安全横幅 */
 .sec-banner {
   display: flex; align-items: center; gap: 10px;
-  padding: 12px 16px; border-radius: 12px; margin-bottom: 18px;
+  padding: var(--space-md) var(--space-lg); border-radius: 12px; margin-bottom: 18px;
   font-size: 13px;
 }
 .sec-banner.ok { background: rgba(90,180,120,0.1); border: 1px solid rgba(90,180,120,0.25); color: #7fc99a; }
 .sec-banner.alert { background: rgba(210,80,80,0.12); border: 1px solid rgba(210,80,80,0.35); color: #e58a8a; }
 .sec-txt b { font-weight: 700; }
 .sec-chip {
-  display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 20px;
+  display: inline-block; margin-left: 6px; padding: 1px var(--space-sm); border-radius: 20px;
   background: rgba(210,80,80,0.2); font-size: 12px; font-weight: 600;
 }
 .sec-chip.crit { background: rgba(210,50,50,0.4); color: #ffb0b0; }
@@ -181,18 +181,18 @@ onMounted(load)
 .ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-bottom: 22px; }
 .ops-card {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 14px; padding: 16px 18px;
+  border-radius: 14px; padding: var(--space-lg) 18px;
 }
 .ops-card.warn { border-color: rgba(210,150,60,0.4); background: rgba(210,150,60,0.08); }
-.oc-label { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 8px; }
+.oc-label { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: var(--space-sm); }
 .oc-value { font-size: 26px; font-weight: 700; line-height: 1; }
 .oc-value i { font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.5); margin-left: 2px; font-style: normal; }
 .oc-hint { font-size: 11px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 /* section */
-.ops-section { margin-bottom: 24px; }
-.sec-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7); margin-bottom: 12px; }
-.ops-empty { font-size: 13px; color: rgba(255,255,255,0.3); padding: 16px 0; }
+.ops-section { margin-bottom: var(--space-xl); }
+.sec-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7); margin-bottom: var(--space-md); }
+.ops-empty { font-size: 13px; color: rgba(255,255,255,0.3); padding: var(--space-lg) 0; }
 
 /* 延迟分布 */
 .lat-bars { display: flex; flex-direction: column; gap: 6px; }
@@ -206,10 +206,10 @@ onMounted(load)
 .ops-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ops-table th {
   text-align: left; font-weight: 600; color: rgba(255,255,255,0.4);
-  padding: 8px 12px; border-bottom: 1px solid var(--panel-divider); font-size: 12px;
+  padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--panel-divider); font-size: 12px;
 }
 .ops-table th.num, .ops-table td.num { text-align: right; }
-.ops-table td { padding: 9px 12px; border-bottom: 1px solid var(--panel-divider); }
+.ops-table td { padding: 9px var(--space-md); border-bottom: 1px solid var(--panel-divider); }
 .tool-name { font-family: var(--font-mono, monospace); color: rgba(255,255,255,0.85); }
 .ops-table td.bad { color: #e58a8a; font-weight: 600; }
 .ops-table td.warn { color: #d9a94e; }

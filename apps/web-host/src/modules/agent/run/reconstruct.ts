@@ -1,4 +1,4 @@
-import { appendWorkspaceAgentInstructions, assembleSubagentCatalog, builtinSubagentCatalog } from '@gugu/core/agent'
+import { appendWorkspaceAgentInstructions, assembleSubagentCatalog, backgroundWaitAnchorKind, builtinSubagentCatalog } from '@gugu/core/agent'
 import { canonicalAgentToolName } from '@gugu/core/agent'
 import { AgentRunReconstructionVersionError as AgentReconstructionVersionError, createAgentCompactionPort, createAgentRunReconstructor, createAgentRunToolPorts, createLazyAgentCompactionPort, restoreAgentRequestPrefix } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, AgentRunBinding, AgentRuntimeOptions, CanonicalContextPorts, CanonicalRunContext, CanonicalRunPreparationPorts, ContextDataPorts, ContextSourcePorts, CurrentTurnSources, RunIdentity, HistoryIdentity } from '@gugu/core/agent'
@@ -97,6 +97,7 @@ export function createWebAgentToolPorts(
   })
 }
 export interface WebAgentReconstructorOptions {
+  publishBackgroundRun?(identity: RunIdentity, status: 'running' | 'completed' | 'failed'): Promise<void>
   authorizeReasoning?(lease: AgentDispatchLease): Promise<boolean>
   subagentTools?(lease: AgentDispatchLease): Pick<ReturnType<typeof createAgentToolRegistry>, 'tools' | 'capabilities' | 'catalog'>
   readWorkspaceInstructions?(lease: AgentDispatchLease, signal?: AbortSignal): Promise<string | undefined>
@@ -270,7 +271,9 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
     acceptsInput: acceptsWebAgentDispatchInput,
     async hasAnchor(identity, userMessageId) {
       const anchor = await options.pool.query(`SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
-        WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.role='user'`, [identity.ownerId, identity.sessionId, userMessageId])
+        WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3
+          AND (m.role='user' OR (m.role='system' AND m.run_id=$4 AND m.content_json->>'kind'=$5))`,
+      [identity.ownerId, identity.sessionId, userMessageId, identity.runId, backgroundWaitAnchorKind])
       return anchor.rowCount === 1
     },
     readCheckpoint: store.read,
@@ -326,7 +329,7 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
       }
       const history = options.historyForBinding?.(lease, binding) ?? createWebAgentBindingHistory(lease, binding,
         authorize ? async (client, _identity, context) => (await reasoningFor()).commitSuccess(client, context) : undefined)
-      const instance = createPersistentAgentRuntime({ pool: options.pool, secretKey: options.secretKey, redis: options.redis, subscribe: options.subscribe, history: { ...history,
+      const instance = createPersistentAgentRuntime({ pool: options.pool, secretKey: options.secretKey, redis: options.redis, subscribe: options.subscribe, history: { ...history, backgroundWaitEnabled: Boolean(delegation),
           ...(authorize ? { async persistPrivateContext(client, identity, next, previous) {
             await history.persistPrivateContext?.(client, identity, next, previous)
             if (next.context?.continuationRef || previous?.context?.continuationRef)
@@ -358,7 +361,18 @@ export function createWebAgentReconstructor(options: WebAgentReconstructorOption
             if (instructions) loaded.input.systemPrompt = appendWorkspaceAgentInstructions(loaded.input.systemPrompt ?? '', instructions)
             return loaded
           } }, runPreparation: preparation,
-        runtime: { ...resources.runtime, tools }, executor: resources.executor,
+        runtime: { ...resources.runtime, tools,
+          async publish(event, signal) {
+            await resources.runtime.publish(event, signal)
+            if (!options.publishBackgroundRun || (event.type !== 'run_started' && event.type !== 'final')) return
+            const anchor = await options.pool.query(`SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+              WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.run_id=$4
+                AND m.role='system' AND m.content_json->>'kind'=$5`,
+            [id.ownerId, id.sessionId, lease.input.userMessageId, id.runId, backgroundWaitAnchorKind])
+            if (anchor.rowCount === 1) await options.publishBackgroundRun(id,
+              event.type === 'run_started' ? 'running' : event.payload.status === 'completed' ? 'completed' : 'failed')
+          },
+        }, executor: resources.executor,
         provider: { ...resources.provider, resolve: binding.resolve,
           ...(authorize ? {
             async ensureContinuation(context, signal) { await (await reasoningFor(signal)).ensure(context, signal) },

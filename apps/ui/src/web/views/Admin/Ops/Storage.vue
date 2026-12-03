@@ -134,26 +134,26 @@ onMounted(() => load())
 </script>
 
 <style scoped>
-.ops-page { padding: 28px 32px; color: rgba(255,255,255,0.9); }
+.ops-page { padding: 28px calc(var(--space-xl) + var(--space-sm)); color: rgba(255,255,255,0.9); }
 .ops-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; }
 .ops-title { font-size: 18px; font-weight: 700; margin: 0; }
-.ops-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: 4px 0 0; }
-.ops-err { color: #e08a8a; font-size: 13px; margin-bottom: 12px; }
-.ops-empty { font-size: 13px; color: rgba(255,255,255,0.3); padding: 16px 0; }
+.ops-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: var(--space-xs) 0 0; }
+.ops-err { color: #e08a8a; font-size: 13px; margin-bottom: var(--space-md); }
+.ops-empty { font-size: 13px; color: rgba(255,255,255,0.3); padding: var(--space-lg) 0; }
 
 .ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 22px; }
 .ops-card {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 14px; padding: 16px 18px;
+  border-radius: 14px; padding: var(--space-lg) 18px;
 }
 .ops-card.warn { border-color: rgba(210,150,60,0.4); background: rgba(210,150,60,0.08); }
-.oc-label { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 8px; }
+.oc-label { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: var(--space-sm); }
 .oc-value { font-size: 24px; font-weight: 700; line-height: 1; }
 .oc-value i { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.5); margin-left: 2px; font-style: normal; }
 .oc-hint { font-size: 11px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
-.ops-section { margin-bottom: 24px; }
-.sec-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7); margin-bottom: 12px; }
+.ops-section { margin-bottom: var(--space-xl); }
+.sec-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7); margin-bottom: var(--space-md); }
 .chart-wrap { height: 180px; }
 
 .icon-btn {

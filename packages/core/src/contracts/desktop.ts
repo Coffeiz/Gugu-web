@@ -81,6 +81,8 @@ export const DESKTOP_METHODS = [
   'mcp.create',
   'mcp.update',
   'mcp.delete',
+  'notifications.list',
+  'notifications.read',
   'schedules.list',
   'schedules.get',
   'schedules.create',
@@ -113,6 +115,7 @@ export const DESKTOP_METHODS = [
   'preferences.desktop.get',
   'preferences.agent',
   'preferences.agentUsage',
+  'preferences.agentRunUsage',
   'preferences.dataInventory',
   'preferences.exportBusinessArchive',
   'preferences.preflightBusinessArchive',
@@ -237,6 +240,7 @@ export const DESKTOP_CHANNELS = {
   feishuPairing: 'gugu:im:feishu:pairing',
   wechatPairing: 'gugu:im:wechat:pairing',
   scheduleTask: 'gugu:schedules:request',
+  clientsChanged: 'gugu:clients:changed',
   scheduleChanged: 'gugu:schedules:changed',
   calendarSyncChanged: 'gugu:calendar-sync:changed',
   appearance: 'gugu:preferences:appearance:get',
@@ -603,6 +607,7 @@ export interface DesktopBridge {
   mail(command: import('@gugu/email/contracts').MailCommand | import('@gugu/email/contracts').MailOAuthCommand): Promise<DesktopReply<unknown>>
   resources(command: DesktopResourceCommand): Promise<DesktopReply<unknown>>
   scheduleTask(command: DesktopScheduleCommand): Promise<DesktopReply<DesktopScheduleResult>>
+  onClientsChanged?(callback: () => void): () => void
   onScheduleChanged(callback: () => void): () => void
   onCalendarSyncChanged?(callback: () => void): () => void
   createDroppedFileReference?(file: File, allowFolder?: boolean): Promise<DesktopReply<{ type: 'file' | 'folder'; id: string; label: string }>>
@@ -664,14 +669,25 @@ export interface DesktopBridge {
   sandboxStatus(): Promise<DesktopReply<SandboxStatus>>
 }
 export type DesktopScheduledTask = ReturnType<typeof import('../tasks/task-list.js').projectScheduledTaskForWeb>
+export interface DesktopNotification {
+  id: number
+  title: string
+  content: string
+  unread: boolean
+  time: string
+  source?: string
+}
+
 export type DesktopScheduleCommand =
+  | { action: 'list-notifications'; before?: number; unreadOnly?: boolean }
+  | { action: 'read-notifications'; ids: number[] }
   | { action: 'channels' }
   | { action: 'targets'; platform: string }
   | { action: 'list'; before?: number; eventId?: number }
   | { action: 'create'; fields: Record<string, unknown>; eventId?: number }
   | { action: 'update'; id: number; fields: Record<string, unknown>; eventId?: number }
   | { action: 'delete' | 'run'; id: number; eventId?: number }
-export type DesktopScheduleResult = { groups: { chat_id: string; title: string }[]; private_available: boolean } | { channels: string[] } | { tasks: DesktopScheduledTask[]; nextBefore: number | null } | DesktopScheduledTask | { msg: string } | null
+export type DesktopScheduleResult = DesktopNotification[] | { marked: number } | { groups: { chat_id: string; title: string }[]; private_available: boolean } | { channels: string[] } | { tasks: DesktopScheduledTask[]; nextBefore: number | null } | DesktopScheduledTask | { msg: string } | null
 
 export interface DesktopAgentUsage {
   labels: string[]
@@ -701,6 +717,7 @@ export interface DesktopAppearancePreferences {
   fileOpenPreference?: 'preview' | 'system'
   useSystemProxy?: boolean
   keepGatewayOnline?: boolean
+  shareUsageStatistics?: boolean
   automaticModeEnabled?: boolean
   theme: 'light' | 'dark' | 'system'
   themeFamily: 'glass' | 'mono'

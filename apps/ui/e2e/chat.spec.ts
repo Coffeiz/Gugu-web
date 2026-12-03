@@ -215,6 +215,67 @@ test.describe('GuguChat 悬浮窗', () => {
     }
   })
 
+  test('后台等待唤醒后自动续流并显示回复', async ({ page }) => {
+    await page.addInitScript(() => {
+      document.cookie = 'gugu_user_csrf_token=synthetic-e2e; path=/'
+    })
+    await page.route('**/api/v1/**', route => route.fulfill({ json: {} }))
+    await page.route('**/api/v1/auth/me', route => route.fulfill({ json: {
+      id: 'synthetic-background-user', username: 'synthetic', displayName: '合成用户',
+      timezone: 'Asia/Shanghai', imChannels: [],
+    } }))
+    const id = 880003
+    const runId = 'synthetic-background-wake'
+    const createdAt = '2026-10-22T10:02:00Z'
+    const session = { id, title: '后台等待会话', source: 'web', chatType: 'private', updatedAt: createdAt, createdAt }
+    const reply = { kind: 'assistant', runId, roundId: 'round-1', eventId: 'synthetic-reply',
+      messageId: 2, text: '合成后台结果', sequence: 1, timelineOrder: '2000000', createdAt, updatedAt: createdAt }
+    let complete = false
+    let publishWake!: () => void
+    const opened = new Promise<void>(resolve => { publishWake = resolve })
+    await page.route('**/api/v1/agent/sessions', route => route.fulfill({ json: [session] }))
+    await page.route(`**/api/v1/agent/sessions/${id}/messages*`, route => {
+      const query = new URL(route.request().url()).searchParams
+      const delta = query.has('after_id') || query.has('run_id')
+      return route.fulfill({ json: {
+        session, active: false, executionState: 'idle', pendingMessageCount: 0, pendingQueue: [],
+        pagination: { limit: 50, hasMore: false, hasNewer: false, oldestId: 1, newestId: complete ? 2 : 1 },
+        messages: delta ? [] : [
+          { id: 1, role: 'user', content: '合成等待请求', files: [], references: [], createdAt, timelineOrder: 1000000 },
+        ],
+        timelineEvents: complete ? [reply] : [], toolEvents: [],
+      } })
+    })
+    await page.route(`**/api/v1/agent/sessions/${id}/interactions`, route => route.fulfill({ json: { items: [] } }))
+    await page.route(`**/api/v1/agent/sessions/${id}/pins`, route => route.fulfill({ json: { items: [] } }))
+    await page.route('**/api/v1/live/stream', async route => {
+      await opened
+      const event = { protocol_version: 'live-event-v1', event_id: 'evt-background-start',
+        type: 'agent.run.changed', session_id: id, run_id: runId, status: 'running', created_at: createdAt }
+      await route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` })
+    })
+    await page.route(`**/api/v1/agent/sessions/${id}/stream?run_id=${runId}`, route => {
+      complete = true
+      const events = [
+        { type: 'display_event', item: reply },
+        { type: 'done', run_id: runId },
+      ]
+      return route.fulfill({ contentType: 'text/event-stream',
+        body: events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') })
+    })
+    await page.goto('/')
+    await page.locator('.ai-fab').click()
+    const chatWindow = page.locator('.chat-window')
+    await chatWindow.locator('.popup-icon-btn[title="展开"]').click()
+    await page.locator(`.exp-session-item[data-session-id="${id}"] .exp-session-title`).click()
+    await expect(chatWindow.getByText('合成等待请求')).toBeVisible()
+    const resumed = page.waitForRequest(request => request.url().includes(`/sessions/${id}/stream?run_id=${runId}`))
+    publishWake()
+    await resumed
+    await expect(chatWindow.locator(AI_REPLY).filter({ hasText: '合成后台结果' })).toHaveCount(1)
+    await expect(chatWindow.locator('.msg.user')).toHaveCount(1)
+  })
+
   test('点击侧栏会话标题区域能切换会话', async ({ page }) => {
     // 回归 PR #9 引入的 bug：SessionTitleEdit 侧边栏模式外层曾用 @click.stop 阻止冒泡，
     // 导致点击会话标题区域（占 session item 大部分宽度）无法触发 onLoadSession 切换会话，

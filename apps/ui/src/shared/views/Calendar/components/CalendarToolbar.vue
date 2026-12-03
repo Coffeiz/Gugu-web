@@ -9,24 +9,22 @@
       <button class="nav-btn" @click="$emit('next')"><Icon name="action.next" :size="14" /></button>
     </div>
     <div class="toolbar-right">
-      <SegmentedControl class="view-toggle" :active-index="viewMode === 'month' ? 0 : 1" style="--pill-radius: 7px">
-        <button :class="{ on: viewMode === 'month' }" @click="$emit('set-view', 'month')">{{ t('calendar.month') }}</button>
-        <button :class="{ on: viewMode === 'week' }" @click="$emit('set-view', 'week')">{{ t('calendar.week') }}</button>
-      </SegmentedControl>
+      <SegmentedTabs :model-value="viewMode" :tabs="viewTabs" :aria-label="t('navigation.calendar')" size="compact"
+        @update:model-value="setView" />
       <button class="today-btn" @click="$emit('today')">{{ t('calendar.today') }}</button>
     </div>
   </PageToolbar>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PageToolbar from '@/components/common/layout/PageToolbar.vue'
-import SegmentedControl from '@/components/common/controls/SegmentedControl.vue'
+import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 defineProps<{ periodLabel: string; viewMode: 'month' | 'week'; pickerOpen: boolean }>()
-defineEmits<{
+const emit = defineEmits<{
   prev: []
   next: []
   today: []
@@ -36,10 +34,17 @@ defineEmits<{
 
 const periodButton = ref<HTMLElement | null>(null)
 const { t } = useI18n()
+const viewTabs = computed(() => [
+  { key: 'month', label: t('calendar.month') },
+  { key: 'week', label: t('calendar.week') },
+])
+function setView(key: string) {
+  if (key === 'month' || key === 'week') emit('set-view', key)
+}
 </script>
 
 <style>
-.cal-toolbar :is(.nav-btn, .period-btn, .today-btn, .view-toggle) {
+.cal-toolbar :is(.nav-btn, .period-btn, .today-btn) {
   box-sizing: border-box;
   height: var(--toolbar-compact-control-height);
 }
@@ -51,8 +56,4 @@ const { t } = useI18n()
 .cal-toolbar .today-btn { padding: var(--space-xs) var(--space-md); border-radius: 8px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.56); font-size: 12px; font-weight: 600; cursor: pointer; color: var(--text-secondary); font-family: var(--font-sans); transition: all 0.15s; }
 .cal-toolbar .today-btn:hover { background: rgba(255,255,255,0.82); color: var(--text-primary); }
 .cal-toolbar .toolbar-right { display: flex; align-items: center; gap: var(--space-xs); }
-.cal-toolbar .view-toggle { gap: var(--space-xs); padding: var(--space-xs); border-radius: 9px; background: color-mix(in srgb, var(--action-primary) 10%, transparent); }
-.cal-toolbar .view-toggle button { border: none; background: none; padding: var(--space-xs) var(--space-md); border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--text-secondary); cursor: pointer; font-family: var(--font-family-ui); transition: color 0.15s; }
-.cal-toolbar .view-toggle button.on { color: #5a5e86; }
-.cal-toolbar .view-toggle > button { align-self: stretch; padding-block: 0; }
 </style>

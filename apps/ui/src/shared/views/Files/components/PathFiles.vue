@@ -31,6 +31,7 @@
             :runtime-surface-id="runtimeSurfaceId"
             :runtime-abilities="isDownloads(entry) ? [] : ['move']"
             :runtime-target="entryDropTarget(entry)"
+            @pointerdown="beginCardDrag(entry, $event)"
             @click.stop="openListEntry(entry, $event)" @contextmenu.prevent.stop="openContext(entry, $event)">
             <span class="lr-name-cell">
               <Icon v-if="entry.kind === 'directory' && openPaths.has(entry.relativePath)"

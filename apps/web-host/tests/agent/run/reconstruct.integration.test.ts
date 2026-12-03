@@ -27,7 +27,7 @@ import { createAuthorizedWebAgentProductionRagRunPorts } from '../../../src/modu
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL, redis = process.env.GUGU_WEBUI_TEST_REDIS_URL
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 
-test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信运行作用域恢复', { skip: !(url && redis) && '需要隔离 PG 和 Redis', timeout: 30000 }, async () => {
+test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信运行作用域恢复', { skip: !(url && redis) && '需要隔离 PG 和 Redis', timeout: 30000 }, async t => {
   const schema = `web_rebuild_${randomUUID().replaceAll('-', '')}`, admin = new Pool({ connectionString: url })
   const temporary = await mkdtemp(join(tmpdir(), 'gugu-web-agent-rag-run-'))
   const owner = randomUUID()
@@ -42,6 +42,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text);
       CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid NOT NULL,mode text NOT NULL,status text NOT NULL,updated_at timestamptz NOT NULL);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,source text NOT NULL,title text,summary text,bot_id text,chat_id text,chat_type text,updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0,context_epoch integer NOT NULL DEFAULT 0,session_context jsonb,snapshot_hash text,session_info_hash text,snapshot_expires_at timestamptz,baseline_message_seq bigint NOT NULL DEFAULT 0,baseline_message_hash text);
+      CREATE TABLE conversation_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb NOT NULL DEFAULT '[]'::jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id));
       CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,files jsonb,references_json jsonb,conversation_seq bigint,history_anchor_seq bigint,covers_until_seq bigint,run_id text,round_id text,canonical_batch_id bigint,im_platform_sent_ms bigint,im_event_received_ms bigint,created_at timestamptz,sent_at timestamptz,quoted_text text,platform_user_id text,platform_user_name text,chat_type text);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
@@ -81,7 +82,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     let available = false, wrongModel = false, releases = 0, calls = 0, ragQueries = 0, providerBindings = 0
     let changedPrefix = false
     const runErrors: string[] = []
-    const reconstruct = createWebAgentReconstructor({ pool, secretKey: 'synthetic-key', redis: createRedisAgentCancellationCommands(redis!), subscribe: createRedisLiveSubscription(redis!), readReconstructionStatus: dispatch.readReconstructionStatus, history: { async writeHistory() {} },
+    const wakeEvents: string[] = []
+    const reconstruct = createWebAgentReconstructor({ async publishBackgroundRun(identity, status) { wakeEvents.push(identity.runId + ':' + status) }, pool, secretKey: 'synthetic-key', redis: createRedisAgentCancellationCommands(redis!), subscribe: createRedisLiveSubscription(redis!), readReconstructionStatus: dispatch.readReconstructionStatus, history: { async writeHistory() {} },
       historyForBinding: () => ({ async writeHistory() {} }),
       async bind(lease, checkpoint) {
         const selection = { modelIdentity: wrongModel ? 'different-model' : checkpoint?.modelIdentity ?? 'synthetic-model', contextWindow: 10000, locale: 'zh-CN', groupChat: false, contextScopeKey: accessVersion, workspaceBinding: null, contextPolicy: { loadOwnerContext: true, memoryEnabled: true } }
@@ -115,7 +117,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
           materialize: async (_id, message) => ({ currentUser: { persistedMessageId: message.id, message: { role: 'user', content: message.content } } }),
           executor: { authorize: async () => { throw new Error('不应执行') }, executor: { execute: async () => { throw new Error('不应执行') } } },
           runtime: { clock: { now: () => new Date().toISOString() }, interactions: { activate: async (_id, value) => value }, sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(), presentError(error) { runErrors.push(String(error)); return { code: 'failed', text: '失败' } }, presentToolResult: async value => value, publish: async () => {}, diagnose: () => {} },
-          provider: { transport: { async request(request) { calls++; callsForRun++; assert.doesNotMatch(JSON.stringify(request.body), /异主内容不可见/); assert.match(JSON.stringify(request.body), /持久合成问题/); if (lease.identity.sessionId === '1' && callsForRun === 1) {
+          provider: { transport: { async request(request) { calls++; callsForRun++; assert.doesNotMatch(JSON.stringify(request.body), /异主内容不可见/); assert.match(JSON.stringify(request.body), /持久合成问题/); if (lease.identity.sessionId === '30') assert.match(JSON.stringify(request.body), /子任务等待回执/); if (lease.identity.sessionId === '1' && callsForRun === 1) {
               assert.match(JSON.stringify(request.body), /knowledge-context/)
               assert.match(JSON.stringify(request.body), /"name":"call_tool"/u)
               const toolCalls = [{
@@ -172,6 +174,31 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       },
     })
     const worker = createAgentDispatchWorker({ dispatch, reconstruct, async failStart() { return false } })
+    await t.test('系统锚点触发模型续跑并发布运行通知', async () => {
+      await pool.query("INSERT INTO conversation_sessions(id,user_id,source) VALUES (30,$1,'web')", [owner])
+      await pool.query(`INSERT INTO conversation_messages(id,session_id,role,content,content_json,conversation_seq,run_id)
+        VALUES (110,30,'user','持久合成问题',NULL,1,NULL),
+          (111,30,'system','','{"kind":"subagent_background_wake"}',2,'synthetic-wake')`)
+      const wake = { ownerId: owner, sessionId: '30', runId: 'synthetic-wake' }
+      await withPostgresTransaction(pool, async client => {
+        assert.equal(await lockAgentRunSession(client, wake), true)
+        await enqueueAgentRunLocked(client, 'synthetic-key', wake, { userMessageId: 111, locale: 'zh-CN',
+          origin: null, accessVersion, v: 2, source: 'web' }, 60)
+      })
+      available = true
+      try {
+        assert.equal(await worker.runOnce(owner, '30'), 'settled')
+        assert.deepEqual(runErrors, [])
+        assert.equal(calls, 1)
+        assert.equal((await pool.query("SELECT status FROM agent_run_checkpoints WHERE run_id='synthetic-wake'")).rows[0].status, 'completed')
+        assert.deepEqual(wakeEvents, ['synthetic-wake:running', 'synthetic-wake:completed'])
+      } finally {
+        available = false
+        releases = calls = ragQueries = providerBindings = 0
+        runErrors.length = 0
+      }
+    })
+
     assert.equal(await worker.runOnce(owner, '1'), 'unavailable'); assert.equal(calls, 0); assert.equal(releases, 1)
     await pool.query("UPDATE agent_run_dispatch SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE run_id='run'")
     available = true

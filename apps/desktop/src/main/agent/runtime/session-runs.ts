@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { admitSqliteBackgroundWake } from '#core-source/agent/run/sqlite-admission.js'
 import type { createSqliteAgentAdmission, DesktopGroupSender } from '#core-source/agent/run/sqlite-admission.js'
 import type { DesktopAgentChatReference } from '#core-source/contracts/desktop.js'
 import { createDesktopMcpCrypto } from '#core-source/mcp/desktop-crypto.js'
@@ -96,8 +98,61 @@ export function createDesktopSessionRuns(options: {
     return true
   }
 
+  async function startBackgroundWake(parent: RunIdentity, signal: AbortSignal) {
+    const sessionId = Number(parent.sessionId)
+    if (running.has(sessionId) || responding.has(sessionId) || signal.aborted) return false
+    const secret = await loadSqliteAgentRunSecret(db, databasePath)
+    const store = createSqliteAgentRunStore<CanonicalRunContext>(db, secret, { async writeHistory() {} })
+    const previous = await store.read(parent)
+    if (previous?.status !== 'completed' || !previous.context) return false
+    const modelId = await runModel(sessionId, parent.runId)
+    const config = await hostRequest('agent.memory.resolveReflectionModel', {
+      modelIdentity: previous.context.modelIdentity, modelId,
+    }, signal) as ProviderConfig | null
+    if (!config || reflectionModelIdentity(config) !== previous.context.modelIdentity) return false
+    const embedding = await hostRequest('agent.memory.resolveEmbedding', {}, signal) as RagQueryEmbeddingSettings | null
+    signal.throwIfAborted()
+    const identity = { ...parent, runId: randomUUID() }
+    const { agent, drainReflections } = await createRunRuntime(sessionId, config, embedding ?? undefined, true,
+      undefined, modelId ?? undefined, undefined, true)
+    try {
+      const anchor = await db.transaction().execute(async tx => {
+        const value = await admitSqliteBackgroundWake(tx, identity)
+        if (value !== null && modelId) await sql`INSERT INTO desktop_agent_run_models(user_id,session_id,run_id,model_id)
+          VALUES(${dataContext(ownerId).ownerId.replaceAll('-', '')},${sessionId},${identity.runId},${modelId})`.execute(tx)
+        return value
+      })
+      if (anchor === null) {
+        await agent.close()
+        return false
+      }
+    } catch (error) {
+      await agent.close()
+      throw error
+    }
+    const done = (async () => {
+      try {
+        for await (const _event of agent.harness.start(identity)) notify(sessionId, identity.runId)
+        await drainReflections()
+      } catch (error) {
+        await settleStoppedSqliteAgentRun(db, databasePath, identity)
+        throw error
+      } finally {
+        try { await agent.close() }
+        finally {
+          if (running.get(sessionId)?.runId === identity.runId) running.delete(sessionId)
+          notify(sessionId, identity.runId)
+        }
+      }
+    })()
+    running.set(sessionId, { runId: identity.runId, cancel: () => agent.service.cancel(ownerId, sessionId), done })
+    runTasks.add(done)
+    void done.finally(() => runTasks.delete(done)).catch(() => {})
+    return true
+  }
+
   return {
-    resumeCheckpoint,
+    resumeCheckpoint, startBackgroundWake,
     async start(sessionId: number, text: string, clientId: string, config: ProviderConfig, embedding?: RagQueryEmbeddingSettings, interactive = false, modelId?: string,
       attachments: string[] = [], references: DesktopAgentChatReference[] = [], queueClaim?: { key: number; token: string }, locale?: string,
       groupSender?: DesktopGroupSender, resumePassiveMessage = false, quotedText?: string) {

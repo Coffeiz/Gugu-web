@@ -192,35 +192,35 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.sandbox-page { min-height: 100%; padding-bottom: 32px; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 32px 36px 0; }
+.sandbox-page { min-height: 100%; padding-bottom: calc(var(--space-xl) + var(--space-sm)); }
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-xl); padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; }
 .page-title-block { display: flex; flex-direction: column; }
 .page-title { margin: 0; color: var(--content-primary); font-size: 22px; font-weight: 700; line-height: 1.2; }
 .page-desc { margin-top: 6px; color: var(--content-tertiary); font-size: 12px; }
-.sandbox-config-section { min-width: 0; padding: 20px 36px 0; }
+.sandbox-config-section { min-width: 0; padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
 .sandbox-config-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; min-width: 0; margin-bottom: 10px; }
 .sandbox-config-section__label { flex: 0 0 auto; color: var(--content-primary); font-size: 13px; font-weight: 600; }
 .sandbox-config-section__desc { flex: 1 1 280px; min-width: 0; color: var(--content-tertiary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.panel-card { padding: 22px 24px; border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); box-shadow: var(--elevation-card); color: var(--content-primary); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
+.panel-card { padding: 22px var(--space-xl); border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); box-shadow: var(--elevation-card); color: var(--content-primary); backdrop-filter: var(--panel-glass-blur); -webkit-backdrop-filter: var(--panel-glass-blur); }
 .config-row span { display: block; color: var(--content-tertiary); font-size: 12px; }
-.config-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--panel-divider); }
+.config-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: 13px 0; border-bottom: 1px solid var(--panel-divider); }
 .config-row:last-of-type { border-bottom: 0; }
 .config-row strong { color: var(--content-secondary); font-size: 12px; font-weight: 600; }
 .config-row-switch { align-items: center; }
 /* 保存期间仍禁止重复点击，但保留开关的即时状态，不用 disabled 的半透明效果覆盖反馈。 */
 .config-row-switch :deep(.toggle-switch:disabled) { opacity: 1; }
 .config-row-copy { min-width: 0; }
-.config-row-copy small { display: block; margin-top: 4px; color: var(--content-tertiary); font-size: 11px; line-height: 1.4; }
+.config-row-copy small { display: block; margin-top: var(--space-xs); color: var(--content-tertiary); font-size: 11px; line-height: 1.4; }
 .config-row code { max-width: 72%; overflow: hidden; color: var(--content-secondary); font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.quota-editor { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--panel-divider); }
+.quota-editor { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--panel-divider); }
 .terminal-mode-row + .quota-editor { margin-top: 0; border-top: 0; }
-.quota-editor .quota-field { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; color: var(--content-secondary); font-size: 12px; }
+.quota-editor .quota-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: var(--space-sm) 0; color: var(--content-secondary); font-size: 12px; }
 .quota-editor input { width: 150px; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-primary); outline: none; }
 .quota-editor input:focus { border-color: var(--action-primary); }
-.quota-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.quota-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: var(--space-md); }
 .action-message { margin-right: auto; color: var(--status-success); font-size: 12px; }
 .action-message.error { color: var(--status-danger); }
-.error-message { margin: 16px 36px 0; color: var(--status-danger); font-size: 12px; }
-@media (max-width: 760px) { .page-header { padding-left: 20px; padding-right: 20px; } .section-wrap, .sandbox-config-section { padding-left: 20px; padding-right: 20px; } .error-message { margin-left: 20px; margin-right: 20px; } }
-@media (max-width: 520px) { .page-header { flex-direction: column; gap: 12px; } .page-header .app-action-button { align-self: flex-start; } }
+.error-message { margin: var(--space-lg) calc(var(--space-xl) + var(--space-md)) 0; color: var(--status-danger); font-size: 12px; }
+@media (max-width: 760px) { .page-header { padding-left: calc(var(--space-lg) + var(--space-xs)); padding-right: calc(var(--space-lg) + var(--space-xs)); } .section-wrap, .sandbox-config-section { padding-left: calc(var(--space-lg) + var(--space-xs)); padding-right: calc(var(--space-lg) + var(--space-xs)); } .error-message { margin-left: calc(var(--space-lg) + var(--space-xs)); margin-right: calc(var(--space-lg) + var(--space-xs)); } }
+@media (max-width: 520px) { .page-header { flex-direction: column; gap: var(--space-md); } .page-header .app-action-button { align-self: flex-start; } }
 </style>

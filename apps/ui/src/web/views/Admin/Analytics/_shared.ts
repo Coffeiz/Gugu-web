@@ -1,5 +1,6 @@
 /** Admin 分析页面共用：图表配置、格式化、排除开发者与 BYOK 筛选。 */
 import { ref, watch } from 'vue'
+import type { Chart } from 'chart.js'
 // fmtTok 实现在公共 utils（个人面板趋势图也用）；必须先 import 建立本地绑定再导出——
 // 纯 `export { x } from` 转发不创建本地绑定，本模块内部的引用会运行时 ReferenceError。
 import { cssVar, fmtTok, lineChartOptions, chartThemeKey } from '@/utils/chartKit'
@@ -55,14 +56,16 @@ export function convRate(prev: number, curr: number): string {
 // ── Chart.js ────────────────────────────────────────────────────────────────
 export const crosshairPlugin = {
   id: 'crosshair',
-  afterDraw(chart: any) {
-    if (!chart.tooltip?._active?.length) return
-    const { ctx, scales: { y } } = chart
-    const x = chart.tooltip._active[0].element.x
+  beforeDatasetsDraw(chart: Chart<'line'>) {
+    const active = chart.tooltip?.getActiveElements()[0]
+    if (!active) return
+    const { ctx, chartArea } = chart
+    const { x } = active.element
+    if (!Number.isFinite(x) || x < chartArea.left || x > chartArea.right) return
     ctx.save()
     ctx.beginPath()
-    ctx.moveTo(x, y.top)
-    ctx.lineTo(x, y.bottom)
+    ctx.moveTo(x, chartArea.top)
+    ctx.lineTo(x, chartArea.bottom)
     ctx.lineWidth = 1
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'
     ctx.setLineDash([])

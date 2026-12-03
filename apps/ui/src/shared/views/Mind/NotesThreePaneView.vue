@@ -850,7 +850,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ntp-layout {
-  display: grid; grid-template-columns: 316px minmax(0, 1fr);
+  --notes-list-width: 316px;
+  --notes-list-border-width: 1px;
+  --mind-filter-width: calc(var(--notes-list-width) - 2 * (var(--page-content-inset) + var(--notes-list-border-width)));
+  display: grid; grid-template-columns: var(--notes-list-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-md);
   height: 100%; min-height: 0;
@@ -868,6 +871,7 @@ onBeforeUnmount(() => {
   flex: 1; min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
   padding: var(--page-content-inset);
+  border-width: var(--notes-list-border-width);
 }
 .ntp-list-surface > .ntp-date-index {
   flex: none; position: relative; z-index: 2;

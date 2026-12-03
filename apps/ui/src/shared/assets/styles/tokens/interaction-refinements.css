@@ -29,8 +29,7 @@
    玻璃宿主保持静态，只有内部控件提供 hover 反馈。 */
 html[data-theme][data-family] .cal-toolbar .nav-btn,
 html[data-theme][data-family] .cal-toolbar .period-btn,
-html[data-theme][data-family] .cal-toolbar .today-btn,
-html[data-theme][data-family] .cal-toolbar .view-toggle button {
+html[data-theme][data-family] .cal-toolbar .today-btn {
   transition:
     background-color var(--hover-motion-control),
     border-color var(--hover-motion-control),
@@ -64,13 +63,6 @@ html[data-theme][data-family] .seg-control .seg-pill.ready {
     width var(--motion-hover-card) var(--motion-ease-emphasis),
     background-color var(--hover-motion-control),
     box-shadow var(--hover-motion-control);
-}
-html[data-theme='dark'][data-family] .cal-toolbar .view-toggle {
-  background: color-mix(in srgb,var(--surface-soft) 86%,transparent);
-  border: 1px solid var(--border-subtle);
-}
-html[data-theme='dark'][data-family] .cal-toolbar .view-toggle button.on {
-  color: var(--content-primary);
 }
 
 /* ── Calendar cells / capsules ── */

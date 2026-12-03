@@ -4,7 +4,7 @@ import type { MxcDiagnostics } from '@gugu/sandbox/platform'
 
 
 
-import { mutateConfigOverride,type ConfigOverrideLock } from '../../adapters/config/config-override-file.js'
+import { MissingConfigOverrideError, mutateConfigOverride,type ConfigOverrideLock } from '../../adapters/config/config-override-file.js'
 
 import { createPosixConfigFileLock } from '../../adapters/config/posix-config-lock.js'
 
@@ -38,8 +38,14 @@ export interface SandboxDisableRouteOptions {
 
 /** Shell 命令每秒复核 Shell 策略；先提交停用配置即可在 Host 所有实例撤销运行中授权。 */
 export function registerSandboxDisableRoute(app: FastifyInstance, options: SandboxDisableRouteOptions): void {
-  app.post('/api/v1/admin/sandbox/disable', { preHandler: options.requireAdmin }, async () => {
-    await options.updateDisabled()
+  app.post('/api/v1/admin/sandbox/disable', { preHandler: options.requireAdmin }, async (_request, reply) => {
+    try {
+      await options.updateDisabled()
+    } catch (error) {
+      if (error instanceof MissingConfigOverrideError)
+        return reply.code(409).send({ detail: 'Web Host 运行配置文件不存在，请配置有效的覆盖文件后再关闭沙盒。' })
+      throw error
+    }
     await options.publishTerminalRefresh()
     const [settings, runtime] = await Promise.all([options.readSettings(), options.readiness()])
     return projectSandboxStatus(settings, runtime)

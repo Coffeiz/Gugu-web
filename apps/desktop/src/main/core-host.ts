@@ -151,6 +151,7 @@ export class CoreHost {
   private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private stopListeners = new Set<() => void>()
+  captureFeatureUsage?: (method: string, params: Record<string, unknown>, eventId: string) => (() => Promise<void>) | undefined
   private hostRequestHandler?: DesktopCoreHostRequestHandler
   private waiting?: Waiting
   private buffered = Buffer.alloc(0)
@@ -446,6 +447,7 @@ export class CoreHost {
         if (!this.healthy) throw new DesktopError('closed', 'Core 已停止，请重新启动应用')
         const id = ++this.sequence,
           operationId = callerOperationId ?? (DESKTOP_MUTATIONS.includes(method) || undoWrite ? randomUUID() : undefined)
+        const recordUsage = operationId ? this.captureFeatureUsage?.(method, snapshot, operationId) : undefined
         const acceptChunks = this.agentChunksAvailable && (CHUNKED_AGENT_METHODS as readonly string[]).includes(method)
         const request =
           JSON.stringify({
@@ -523,6 +525,7 @@ export class CoreHost {
             try { listener(snapshot.platform, snapshot.connectionId) } catch { /* 已提交的收件不受监听回调影响。 */ }
           }
         }
+        void recordUsage?.().catch(() => { /* 统计失败不影响本地业务操作。 */ })
         return response.result as T
       })
       .finally(() => {

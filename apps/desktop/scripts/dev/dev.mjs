@@ -255,7 +255,7 @@ async function rebuild() {
     console.log(level === 2 ? '检测到共享包改动，正在重建桌面 Core' : '检测到宿主改动，正在重建 Electron')
     try {
       if (level === 2) await buildWorkspace()
-      await runBuild([resolve(desktop, 'scripts/build/build.mjs')])
+      await runBuild([resolve(desktop, 'scripts/build/build.mjs'), '--native-calendar'])
     }
     catch (error) {
       if (!stopping) console.error(error.message + '，保留当前桌面进程，等待下次修改')
@@ -324,7 +324,7 @@ function watchSource(path, level) {
 
 try {
   await buildWorkspace()
-  await runBuild([resolve(desktop, 'scripts/build/build.mjs')])
+  await runBuild([resolve(desktop, 'scripts/build/build.mjs'), '--native-calendar'])
   if (stopping) throw new Error('桌面开发已停止')
   vite = spawn(process.execPath, viteArgs, {
     cwd: ui,

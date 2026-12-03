@@ -33,7 +33,7 @@ import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
 import { createTerminalWorkspaceMounts, sandboxTarget } from '../modules/terminals/sandbox/mounts.js'
 import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, stableJson } from '@gugu/core/agent'
-import { ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderError, ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
 import { createPostgresTaskExternal } from '../modules/scheduled-tasks/store.js'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
@@ -316,6 +316,7 @@ export async function createAgentServices(options: AgentDependencies) {
       (await authorization.authorizeInTransaction(tx, identity, signal))?.endsWith(`:${lease.input.accessVersion}`) === true
     return {
       ...ownerResources,
+      publishClientsChanged: ownerId => publisher.publishResourceChanged({ ownerId, resource: 'clients', operation: 'refresh' }),
       skillMetadata: lease.input.source === 'web' && skillMetadataReady ? withFileSkillMetadata({
         dataRoot: config.storageLocalPath, list: await skillMetadataReady,
         mapPath: (_path, slug, source = 'user') => `/skills/${source}/${slug}`,
@@ -860,6 +861,8 @@ export async function createAgentServices(options: AgentDependencies) {
       sanitizeText: stripThinking,
       createStreamSanitizer: () => new ProviderStreamSanitizer(),
       presentError(error: unknown) {
+        if (error instanceof ProviderError && error.code === 'authentication')
+          return { code: error.code, text: '模型服务拒绝了当前凭据，请检查所选模型的 API Key 和服务地址。' }
         return error instanceof AgentRunError
           ? { code: error.code, text: '本轮运行未能完成，请稍后重试。' }
           : { code: 'internal_error', text: '生成失败，请稍后重试。' }
@@ -1245,6 +1248,7 @@ export async function createAgentServices(options: AgentDependencies) {
             && Boolean(await readSubagentParent(parent)) && (!imBinding || await imBinding.authorize()) && await workspaceCurrent(),
         })
         const store = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
+          trackSubagentExecution: true,
           onSubagentDeliveryCommitted: notifySubagent,
           async writeHistory(client, candidate, _history, checkpoint) {
             await recordAgentUsage(client, candidate, checkpoint.totalUsage, binding.usageConfig, [], [])
@@ -1288,9 +1292,12 @@ export async function createAgentServices(options: AgentDependencies) {
       } catch (error) { binding.release(); throw error }
     }
     const reconstruct = createWebAgentReconstructor({
+      async publishBackgroundRun(identity, status) {
+        await publisher.publishAgentRunChanged({ ownerId: identity.ownerId, sessionId: Number(identity.sessionId), runId: identity.runId, status })
+      },
       authorizeReasoning: lease => dispatch.isCurrent(lease),
       subagentTools: lease => createToolRegistry({
-        tools: createSubagentServiceTools(subagents),
+        tools: createSubagentServiceTools(subagents, 'parent', true),
         authorize: async (candidate) => candidate.ownerId === lease.identity.ownerId
           && candidate.sessionId === lease.identity.sessionId && candidate.runId === lease.identity.runId
           && lease.input.source === 'web' && dispatch.isCurrent(lease),

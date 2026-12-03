@@ -290,6 +290,10 @@ describe('Harness 流式协调、背压与事件顺序', () => {
     expect(requests).toBe(scenario.requests)
     expect(state.status).toBe(scenario.accepted ? 'completed' : 'failed')
     expect(events.filter((event) => event.type === 'compaction' && event.payload.phase === 'completed').map((event) => event.payload.applied)).toEqual([scenario.accepted])
+    const markers = state.displayTimeline.filter(item => item.kind === 'context_compacted')
+    expect(markers).toHaveLength(scenario.accepted ? 1 : 0)
+    const completion = events.find(event => event.type === 'compaction' && event.payload.phase === 'completed')
+    expect(completion?.payload.display).toEqual(markers[0])
     expect(state.overflowRecoveryPending).toBe(false)
   })
 

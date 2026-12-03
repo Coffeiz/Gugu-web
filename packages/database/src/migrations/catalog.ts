@@ -15,4 +15,6 @@ import { conversationPins } from './0058_conversation_pins.js'
 import { calendarSync } from './0059_calendar_sync.js'
 import { calendarSyncOAuth } from './0060_calendar_sync_oauth.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth] as const
+import { subagentBackgroundWaits } from './0061_subagent_background_waits.js'
+
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits] as const

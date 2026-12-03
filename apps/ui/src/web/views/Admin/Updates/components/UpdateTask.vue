@@ -69,11 +69,11 @@ function formatTime(value: string) {
 </script>
 
 <style scoped>
-.update-card { padding: 22px 24px; border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); color: var(--content-primary); box-shadow: var(--elevation-card); }
-.section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.update-card { padding: 22px var(--space-xl); border: 1px solid var(--panel-glass-border); border-radius: var(--card-radius); background: var(--panel-glass-bg); color: var(--content-primary); box-shadow: var(--elevation-card); }
+.section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-lg); }
 .section-head h3 { margin: 0; font-size: 14px; }
 .section-head p { margin: 5px 0 0; color: var(--content-tertiary); font-size: 12px; }
-.btn-ghost, .btn-danger { min-height: 30px; padding: 5px 12px; border-radius: var(--radius-xs); font-size: 12px; cursor: pointer; }
+.btn-ghost, .btn-danger { min-height: 30px; padding: 5px var(--space-md); border-radius: var(--radius-xs); font-size: 12px; cursor: pointer; }
 .btn-ghost { border: 1px solid var(--border-subtle); background: var(--surface-glass); color: var(--content-secondary); }
 .btn-danger { border: 1px solid color-mix(in srgb, var(--status-danger) 45%, transparent); background: color-mix(in srgb, var(--status-danger) 15%, transparent); color: var(--status-danger); }
 .btn-ghost:disabled, .btn-danger:disabled { cursor: default; opacity: .5; }
@@ -84,12 +84,12 @@ function formatTime(value: string) {
 .task-message { overflow: hidden; margin-left: auto; color: var(--content-tertiary); text-overflow: ellipsis; white-space: nowrap; }
 .progress-line { height: 7px; overflow: hidden; margin: 14px 0 10px; border-radius: 8px; background: var(--surface-glass); }
 .progress-line span { display: block; height: 100%; border-radius: inherit; background: var(--action-primary-bg); transition: width .25s ease; }
-.task-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--content-tertiary); font-size: 11px; }
+.task-meta { display: flex; flex-wrap: wrap; gap: var(--space-sm) calc(var(--space-lg) + var(--space-xs)); color: var(--content-tertiary); font-size: 11px; }
 .task-meta b { margin-left: 5px; color: var(--content-secondary); font-weight: 500; }
-.rollback-hint { margin: 14px 0 8px; color: var(--status-warning); font-size: 12px; line-height: 1.5; }
+.rollback-hint { margin: 14px 0 var(--space-sm); color: var(--status-warning); font-size: 12px; line-height: 1.5; }
 .history { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--panel-divider); }
 .history h4 { margin: 0 0 10px; font-size: 12px; }
-.history-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--panel-divider); color: var(--content-secondary); font-size: 11px; }
+.history-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--panel-divider); color: var(--content-secondary); font-size: 11px; }
 .history-row:last-child { border-bottom: 0; }
 .history-status { color: var(--content-tertiary); }
 .history-row time { color: var(--content-tertiary); text-align: right; }

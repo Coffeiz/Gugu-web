@@ -107,3 +107,9 @@ export { selectionReferenceFields, selectionSnapshotSchema, type SelectionSnapsh
 
 export { describeQuestionBatch, describeAskUserPrompt, imAskUserPolicy } from './interactions/prompt-description.js'
 export { questionBatchText, questionStepOptionId, readQuestionBatch, type AskQuestion, type AskQuestionAnswer } from './interactions/question-batch.js'
+
+export { registerBackgroundWait, claimBackgroundWait, readReadyBackgroundWaits, dispatchBackgroundWait, flushBackgroundWaits, readNextBackgroundWaitDeadline, readBackgroundWakeCandidates, type BackgroundWaitWake, type BackgroundWait } from './subagent/background-wait.js'
+
+export { backgroundWaitAnchorKind, writeBackgroundWakeAnchor } from './subagent/wake-anchor.js'
+
+export { markSubagentExecutionRunning } from './subagent/delivery-store.js'

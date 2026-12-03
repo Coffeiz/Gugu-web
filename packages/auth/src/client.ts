@@ -138,6 +138,15 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       }
       throw new RemoteAuthError('unavailable', '云端项目超过当前读取范围')
     },
+    async recordSaasDesktopActivity(session: RemoteSession) {
+      if (session.provider !== 'official-saas') return
+      const send = bindRemoteSession(request)(session)
+      if (!send) return
+      const response = await send('/api/v1/auth/desktop-activity', {
+        method: 'POST', signal: AbortSignal.timeout(3000),
+      })
+      await response.body?.cancel()
+    },
     async logoutSaas(session: RemoteSession) {
       const send = bindRemoteSession(request)(session)
       if (!send || session.provider !== 'official-saas') throw new RemoteAuthError('invalid_request', '需要 SaaS 会话')

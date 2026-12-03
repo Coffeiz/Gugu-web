@@ -171,7 +171,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
 
   function applyLiveDisplay(current: ChatMessage[], item: NonNullable<DesktopAgentMessage['toolTimeline']>[number], legacyId: number) {
     const cards = timelineCards([item])
-    if (item.kind === 'tool') return mergeSessionMessageDelta(current, cards)
+    if (item.kind !== 'assistant') return mergeSessionMessageDelta(current, cards)
     const next = current.filter(message => message.id !== legacyId)
     for (const message of next) if (message.runId === item.runId) message.streaming = false
     for (const card of cards) card.streaming = Boolean(card.text)

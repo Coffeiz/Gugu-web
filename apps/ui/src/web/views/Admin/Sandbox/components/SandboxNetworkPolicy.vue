@@ -100,11 +100,11 @@ defineExpose({ draft, reset, commit })
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: var(--space-sm) var(--space-lg);
 }
 .network-policy__row + .network-policy__row,
-.network-policy__fields { margin-top: 12px; }
-.network-policy__copy { display: grid; flex: 1 1 220px; gap: 4px; min-width: 0; }
+.network-policy__fields { margin-top: var(--space-md); }
+.network-policy__copy { display: grid; flex: 1 1 220px; gap: var(--space-xs); min-width: 0; }
 .network-policy__fields { display: grid; gap: 6px; }
 .network-policy small { color: var(--content-tertiary); font-size: 11px; line-height: 1.4; }
 .network-policy__rules { width: 100%; box-sizing: border-box; }

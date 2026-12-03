@@ -7,7 +7,7 @@
       </div>
     </div>
 
-    <div class="content-grid">
+    <div class="content-grid admin-page-panels">
       <!-- 编辑区 -->
       <div class="compose-card">
         <div class="compose-title">{{ t('adminNotifications.compose') }}</div>
@@ -187,7 +187,7 @@ onMounted(loadHistory)
 .notif-page { min-height: 100%; padding-bottom: 56px; font-family: var(--font-sans, sans-serif); }
 
 .page-header {
-  padding: 32px 36px 0;
+  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0;
   display: flex; align-items: flex-start; justify-content: space-between;
 }
 .page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
@@ -195,7 +195,7 @@ onMounted(loadHistory)
 
 .content-grid {
   display: grid; grid-template-columns: 380px minmax(0, 1fr);
-  gap: 20px; padding: 24px 36px; align-items: start;
+  gap: calc(var(--space-lg) + var(--space-xs)); padding: var(--space-xl) calc(var(--space-xl) + var(--space-md)); align-items: start;
 }
 
 .compose-card, .history-card {
@@ -207,7 +207,7 @@ onMounted(loadHistory)
   margin-bottom: 18px;
 }
 
-.field { margin-bottom: 16px; }
+.field { margin-bottom: var(--space-lg); }
 .field label {
   display: block; font-size: 11px; font-weight: 600;
   color: rgba(255,255,255,0.35); text-transform: uppercase; letter-spacing: 0.06em;
@@ -217,7 +217,7 @@ onMounted(loadHistory)
 .text-input {
   width: 100%; box-sizing: border-box;
   background: var(--input-bg); border: 1px solid var(--input-border);
-  border-radius: 10px; padding: 9px 12px;
+  border-radius: 10px; padding: 9px var(--space-md);
   font-size: 13px; color: var(--input-fg); font-family: inherit;
   outline: none; caret-color: var(--input-caret-color);
   box-shadow: var(--input-hover-shadow), 0 0 0 0 transparent;
@@ -229,9 +229,9 @@ onMounted(loadHistory)
 .textarea { resize: none; line-height: 1.6; }
 
 /* 发布渠道选择 */
-.channel-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.channel-row { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
 .channel-chip {
-  padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-family: inherit;
+  padding: 6px var(--space-md); border-radius: 8px; cursor: pointer; font-size: 12px; font-family: inherit;
   background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
   color: rgba(255,255,255,0.6); transition: all 0.12s; outline: none;
 }
@@ -247,7 +247,7 @@ onMounted(loadHistory)
 }
 /* 与用户端 NotificationBubble 1:1 一致的玻璃气泡：纵向布局、✕ 右上角、内容占满整宽 */
 .preview-bubble {
-  display: flex; flex-direction: column; gap: 4px;
+  display: flex; flex-direction: column; gap: var(--space-xs);
   padding: 13px 15px 15px;
   background: rgba(255,255,255,0.9);
   backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
@@ -263,7 +263,7 @@ onMounted(loadHistory)
   cursor: default; pointer-events: none;
 }
 .pv-close svg { display: block; }
-.pv-head { display: flex; align-items: center; gap: 8px; padding-right: 28px; }
+.pv-head { display: flex; align-items: center; gap: var(--space-sm); padding-right: 28px; }
 .pv-dot {
   width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
   background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
@@ -278,28 +278,28 @@ onMounted(loadHistory)
 .md-nb :deep(> :last-child)  { margin-bottom: 0; }
 .md-nb :deep(p) { margin: 0 0 6px; }
 .md-nb :deep(h1), .md-nb :deep(h2), .md-nb :deep(h3),
-.md-nb :deep(h4), .md-nb :deep(h5), .md-nb :deep(h6) { margin: 8px 0 4px; font-weight: 700; line-height: 1.3; color: #2b2d3c; }
+.md-nb :deep(h4), .md-nb :deep(h5), .md-nb :deep(h6) { margin: var(--space-sm) 0 var(--space-xs); font-weight: 700; line-height: 1.3; color: #2b2d3c; }
 .md-nb :deep(h1) { font-size: 14px; } .md-nb :deep(h2) { font-size: 13.5px; } .md-nb :deep(h3) { font-size: 13px; }
 .md-nb :deep(h4), .md-nb :deep(h5), .md-nb :deep(h6) { font-size: 12px; }
 .md-nb :deep(strong) { font-weight: 700; color: #2b2d3c; }
 .md-nb :deep(em) { font-style: italic; }
 .md-nb :deep(a) { color: #6266c4; text-decoration: underline; text-underline-offset: 2px; }
-.md-nb :deep(ul), .md-nb :deep(ol) { margin: 4px 0 6px; padding-left: 18px; }
+.md-nb :deep(ul), .md-nb :deep(ol) { margin: var(--space-xs) 0 6px; padding-left: 18px; }
 .md-nb :deep(li) { margin: 2px 0; }
 .md-nb :deep(li > p) { margin: 0; }
 .md-nb :deep(pre) { margin: 6px 0; padding: 9px 11px; border-radius: 9px; background: rgba(20,22,40,0.07); overflow-x: auto; }
 .md-nb :deep(pre code) { font-family: var(--font-family-mono); background: none; color: #2b2d3c; padding: 0; font-size: 11px; line-height: 1.5; }
 .md-nb :deep(blockquote) { margin: 6px 0; padding: 2px 0 2px 10px; border-left: 2.5px solid color-mix(in srgb, var(--action-primary) 45%, transparent); color: rgba(40,44,62,0.5); }
-.md-nb :deep(hr) { border: none; border-top: 1px solid var(--content-divider); margin: 8px 0; }
+.md-nb :deep(hr) { border: none; border-top: 1px solid var(--content-divider); margin: var(--space-sm) 0; }
 .md-nb :deep(table) { border-collapse: collapse; margin: 6px 0; font-size: 11px; width: 100%; }
-.md-nb :deep(th), .md-nb :deep(td) { border: 1px solid rgba(0,0,0,0.14); padding: 4px 7px; text-align: left; }
+.md-nb :deep(th), .md-nb :deep(td) { border: 1px solid rgba(0,0,0,0.14); padding: var(--space-xs) 7px; text-align: left; }
 .md-nb :deep(th) { background: color-mix(in srgb, var(--action-primary) 12%, transparent); font-weight: 600; }
-.md-nb :deep(img) { max-width: 100%; border-radius: 8px; margin: 4px 0; }
+.md-nb :deep(img) { max-width: 100%; border-radius: 8px; margin: var(--space-xs) 0; }
 
-.err-msg { color: #e07070; font-size: 12px; margin-bottom: 12px; }
+.err-msg { color: #e07070; font-size: 12px; margin-bottom: var(--space-md); }
 
 .send-btn {
-  width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
   padding: 10px 0; border: none; border-radius: 10px;
   background: var(--action-primary-bg); color: var(--content-on-accent);
   font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
@@ -309,20 +309,20 @@ onMounted(loadHistory)
 .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* 历史 */
-.history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-lg); }
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
-.empty-hint { font-size: 12px; color: rgba(255,255,255,0.2); padding: 16px 0; }
+.empty-hint { font-size: 12px; color: rgba(255,255,255,0.2); padding: var(--space-lg) 0; }
 
 .history-list { display: flex; flex-direction: column; gap: 10px; }
 .history-row {
   display: flex; align-items: flex-start; gap: 10px;
-  padding: 12px 14px; border-radius: 10px;
+  padding: var(--space-md) 14px; border-radius: 10px;
   background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
   transition: background 0.12s;
 }
 .history-row:hover { background: rgba(255,255,255,0.06); }
-.hr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 4px; background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover)); }
+.hr-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: var(--space-xs); background: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover)); }
 .hr-body { flex: 1; min-width: 0; }
 .hr-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.75); }
 .hr-content { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

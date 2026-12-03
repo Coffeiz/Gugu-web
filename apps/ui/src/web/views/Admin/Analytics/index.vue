@@ -348,40 +348,40 @@ onMounted(load)
 
 /* ── header ── */
 .page-header {
-  padding: 32px 36px 0;
+  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0;
   display: flex; align-items: flex-start; justify-content: space-between;
 }
 .page-title-block { display: flex; flex-direction: column; }
 .page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
-.header-right { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: 4px; }
+.header-right { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: var(--space-xs); }
 .header-right > .data-header-control { height: 32px; box-sizing: border-box; }
 
 /* 排除开发者开关 */
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
 /* ── states ── */
-.state-msg { padding: 60px 36px; text-align: center; color: rgba(255,255,255,0.3); font-size: 14px; }
+.state-msg { padding: 60px calc(var(--space-xl) + var(--space-md)); text-align: center; color: rgba(255,255,255,0.3); font-size: 14px; }
 .state-msg.err { color: #e07070; }
 
 /* ── section label ── */
 .section-label {
   font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em;
   color: rgba(255,255,255,0.3); text-transform: uppercase;
-  padding: 28px 36px 10px;
+  padding: 28px calc(var(--space-xl) + var(--space-md)) 10px;
   display: flex; align-items: baseline; gap: 10px;
 }
 .sl-hint { font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,0.22); }
 
 /* ── funnel ── */
 .funnel-strip {
-  display: flex; align-items: center; padding: 0 36px; overflow-x: auto; gap: 0;
+  display: flex; align-items: center; padding: 0 calc(var(--space-xl) + var(--space-md)); overflow-x: auto; gap: 0;
 }
 .funnel-box {
   flex: 1; min-width: 110px;
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 12px; padding: 16px 12px 12px;
+  border-radius: 12px; padding: var(--space-lg) var(--space-md) var(--space-md);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 .f-num  { font-size: 26px; font-weight: 700; color: rgba(255,255,255,0.88); line-height: 1; }
@@ -393,14 +393,14 @@ onMounted(load)
 }
 .funnel-arr { flex-shrink: 0; color: rgba(255,255,255,0.18); padding: 0 6px; }
 .funnel-extra {
-  flex-shrink: 0; margin-left: 20px; padding: 0 16px;
+  flex-shrink: 0; margin-left: calc(var(--space-lg) + var(--space-xs)); padding: 0 var(--space-lg);
   font-size: 12px; color: rgba(255,255,255,0.35); white-space: nowrap;
 }
 .funnel-extra strong { color: rgba(255,255,255,0.7); font-weight: 600; }
 
 /* ── cards ── */
 .cards-grid {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 0 36px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); padding: 0 calc(var(--space-xl) + var(--space-md));
 }
 .cards-grid.col3 { grid-template-columns: repeat(3, 1fr); }
 
@@ -411,7 +411,7 @@ onMounted(load)
 .card-icon {
   width: 28px; height: 28px; border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-md);
 }
 .ic-blue  { background: color-mix(in srgb, var(--action-primary) 18%, transparent); color: rgba(150,155,210,0.9); }
 .ic-muted { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.4); }
@@ -430,7 +430,7 @@ onMounted(load)
 
 /* ── charts ── */
 .charts-grid {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 0 36px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); padding: 0 calc(var(--space-xl) + var(--space-md));
 }
 .charts-grid.one { grid-template-columns: minmax(0, 1fr); }
 .chart-card {
@@ -439,7 +439,7 @@ onMounted(load)
 }
 .chart-header {
   display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 12px; margin-bottom: 14px; flex-wrap: wrap;
+  gap: var(--space-md); margin-bottom: 14px; flex-wrap: wrap;
 }
 .chart-title {
   display: flex; align-items: center; gap: 6px;

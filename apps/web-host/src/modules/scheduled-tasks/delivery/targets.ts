@@ -50,6 +50,7 @@ export function registerScheduledTaskDeliveryTargets(app: FastifyInstance, userF
 }
 
 export type ScheduledTaskDeliveryPlan = ScheduledTaskTestNotificationPlan & {
+  keepNotice?: boolean
   plainText?: boolean
   fixedTargets?: Readonly<Record<string, unknown>>
   artifacts?: readonly unknown[]

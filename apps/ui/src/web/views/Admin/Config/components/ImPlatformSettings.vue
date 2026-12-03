@@ -66,16 +66,16 @@ function update(key: PlatformKey, value: boolean) {
 .platform-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-md);
 }
 
 .platform-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-md);
   min-height: 52px;
-  padding: 9px 12px;
+  padding: 9px var(--space-md);
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
   background: var(--control-bg);

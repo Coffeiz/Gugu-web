@@ -1,3 +1,5 @@
+import { readBackgroundWakeCandidates } from '../subagent/background-wait.js'
+import { writeBackgroundWakeAnchor } from '../subagent/wake-anchor.js'
 import { selectionSnapshotSchema } from '../sessions/selection-reference.js'
 import { agentChatReceiptKey, readAgentChatReceipt, writeAgentChatReceipt } from './chat-receipt.js'
 import { parseAgentCommand, parseAgentGoalArgument } from '../commands/menu.js'
@@ -113,6 +115,22 @@ export async function registerSqliteAgentRun(tx: Transaction<Database>, identity
     VALUES(${owner},${session},${identity.runId},${userMessageId})`.execute(tx)
   await sql`UPDATE conversation_sessions SET active_run_id=${identity.runId},execution_state='running',
     last_message_seq=${sequence},updated_at=${timestamp} WHERE id=${session} AND user_id=${owner}`.execute(tx)
+}
+
+/**
+ * 为已入箱的后台等待回执占用空闲会话。调用方在同一事务绑定模型等启动信息。
+ */
+export async function admitSqliteBackgroundWake(tx: Transaction<Database>, identity: RunIdentity) {
+  const { owner, session } = sessionScope(identity.ownerId, Number(identity.sessionId))
+  const current = await readSession(tx, owner, session)
+  if (!current || current.active_run_id !== null || current.execution_state !== 'idle') return null
+  if (!(await readBackgroundWakeCandidates(tx, identity.ownerId, identity.sessionId)).length) return null
+  const now = nowUtc()
+  const sequence = current.last_message_seq + 1
+  const messageId = await writeBackgroundWakeAnchor(tx, identity, sequence, now, 'sqlite')
+  if (messageId === null) return null
+  await registerSqliteAgentRun(tx, identity, messageId, sequence, databaseTime(now, 'sqlite'))
+  return messageId
 }
 
 /** SQLite 会话与用户消息同事务登记。执行器只接收已经提交的可信运行身份。 */

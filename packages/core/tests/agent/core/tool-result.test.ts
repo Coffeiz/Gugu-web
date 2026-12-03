@@ -1,5 +1,29 @@
 import { describe,expect,it } from 'vitest'
+import { projectPersistentToolInput } from "../../../src/agent/runner/tool-projection.js"
 import { projectPersistentToolResult,redactToolError } from "../../../src/agent/index.js"
+
+describe('网页抓取输入的会话展示', () => {
+  it('只公开指定请求头，清理引用地址并保留原始参数', () => {
+    const referer = 'https://synthetic:synthetic@example.test/watch?token=synthetic#section'
+    const input = { headers: { rEfErEr: referer, 'User-Agent': 'Mozilla/5.0', Authorization: 'secret',
+      Cookie: 'secret', 'X-Unknown': 'secret' }, nested: { headers: { 'User-Agent': 'hidden' } } }
+    expect(projectPersistentToolInput(input, 'http_get')).toEqual({
+      headers: { rEfErEr: 'https://example.test/watch', 'User-Agent': 'Mozilla/5.0',
+        Authorization: '[已隐藏]', Cookie: '[已隐藏]', 'X-Unknown': '[已隐藏]' },
+      nested: { headers: { 'User-Agent': '[已隐藏]' } },
+    })
+    expect(input.headers.rEfErEr).toBe(referer)
+    expect(projectPersistentToolInput(input, 'other')).toMatchObject({
+      headers: { rEfErEr: '[已隐藏]', 'User-Agent': '[已隐藏]' },
+    })
+  })
+
+  it('隐藏非 HTTP 引用地址和含换行的请求头', () => {
+    expect(projectPersistentToolInput({ headers: {
+      Referer: 'file:///tmp/example', 'User-Agent': 'Mozilla/5.0\r\nCookie: secret',
+    } }, 'http_get')).toEqual({ headers: { Referer: '[已隐藏]', 'User-Agent': '[已隐藏]' } })
+  })
+})
 
 describe('工具结果持久化与展示通用投影', () => {
   it.each([['image', '图片'], ['video', '视频'], ['audio', '音频']] as const)('%s媒体在任意嵌套位置用占位替代，不把原始载荷写入展示/历史', (type, label) => {

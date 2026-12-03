@@ -97,6 +97,7 @@ export function initializeDesktopTheme() {
   hydrate()
   fixedMono = true
   family.value = 'mono'
+  preference.value = 'system'
   apply()
   watchSystem()
 }
@@ -108,6 +109,7 @@ export function applyThemePalette(nextPalette: unknown) {
 }
 
 export function applyThemePreference(nextTheme: unknown) {
+  if (fixedMono) return
   preference.value = normalizePreference(nextTheme)
   localStorage.setItem('gugu-theme', preference.value)
   apply()
@@ -124,6 +126,7 @@ export function applyServerTheme(nextTheme: unknown, nextFamily: unknown, nextPa
 
 export function useTheme(writePreference?: ThemePreferenceWriter) {
   function setTheme(value: ThemePreference) {
+    if (fixedMono) return Promise.resolve()
     applyThemePreference(value)
     return writePreference
       ? writePreference({ theme: value })

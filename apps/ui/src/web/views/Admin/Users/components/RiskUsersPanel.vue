@@ -125,22 +125,22 @@ onMounted(load)
 </script>
 
 <style scoped>
-.risk-panel { margin: 18px 36px 32px; }
-.risk-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.risk-panel { margin: 18px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm)); }
+.risk-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md); }
 .risk-summary, .risk-time, .event-muted { color: rgba(255,255,255,0.42); font-size: 12px; }
-.risk-list { display: flex; flex-direction: column; gap: 8px; }
-.risk-row { display: grid; grid-template-columns: minmax(190px, 1.5fr) 90px 70px 120px auto; gap: 14px; align-items: center; padding: 14px 16px; border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; background: rgba(255,255,255,0.035); }
+.risk-list { display: flex; flex-direction: column; gap: var(--space-sm); }
+.risk-row { display: grid; grid-template-columns: minmax(190px, 1.5fr) 90px 70px 120px auto; gap: 14px; align-items: center; padding: 14px var(--space-lg); border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; background: rgba(255,255,255,0.035); }
 .risk-row:hover { border-color: rgba(150,170,220,0.42); background: rgba(255,255,255,0.06); }
 .risk-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .avatar-circle { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto; background: rgba(130,145,190,0.32); color: rgba(255,255,255,0.8); }
 .risk-user-text { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
 .risk-user-text strong { color: rgba(255,255,255,0.82); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .risk-user-text small { color: rgba(255,255,255,0.35); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.risk-status { width: max-content; padding: 3px 8px; border-radius: 6px; font-size: 11px; color: #e4c47b; background: rgba(210,165,70,0.14); }
+.risk-status { width: max-content; padding: 3px var(--space-sm); border-radius: 6px; font-size: 11px; color: #e4c47b; background: rgba(210,165,70,0.14); }
 .risk-status.suspended { color: #ef9a9a; background: rgba(220,80,80,0.14); }
 .risk-count { color: rgba(255,255,255,0.68); font-size: 12px; }
 .risk-actions { display: flex; gap: 6px; justify-content: flex-end; }
-.action-btn { padding: 4px 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.65); cursor: pointer; font-size: 12px; }
+.action-btn { padding: var(--space-xs) 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.65); cursor: pointer; font-size: 12px; }
 .action-btn:hover { border-color: rgba(150,170,220,0.5); background: rgba(255,255,255,0.1); }
 .action-btn.danger { color: #e99a9a; border-color: rgba(220,80,80,0.25); }
 .event-detail { grid-column: 1 / -1; padding: 10px 0 0 40px; border-top: 1px solid var(--panel-divider); }
@@ -149,10 +149,10 @@ onMounted(load)
 .event-item time { color: rgba(255,255,255,0.35); }
 .state-empty { padding: 60px; text-align: center; color: rgba(255,255,255,0.25); font-size: 13px; }
 .confirm-mask { position: fixed; inset: 0; z-index: 9100; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); backdrop-filter: blur(4px); }
-.confirm-box { width: 360px; padding: 24px; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; background: rgba(24,25,42,0.97); box-shadow: 0 12px 42px rgba(0,0,0,0.35); }
+.confirm-box { width: 360px; padding: var(--space-xl); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; background: rgba(24,25,42,0.97); box-shadow: 0 12px 42px rgba(0,0,0,0.35); }
 .confirm-box h3 { margin: 0 0 10px; color: rgba(255,255,255,0.9); font-size: 16px; }
 .confirm-box p { margin: 0 0 22px; color: rgba(255,255,255,0.5); font-size: 13px; line-height: 1.6; }
-.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
 .btn-cancel, .btn-confirm { padding: 7px 14px; border-radius: 7px; cursor: pointer; font-size: 12px; }
 .btn-cancel { border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.6); }
 .btn-confirm { border: 0; background: rgba(180,82,92,0.85); color: white; }

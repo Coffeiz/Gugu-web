@@ -12,7 +12,7 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   event.waitUntil((async () => {
-    const target = new URL('/projects?notifications=open', self.location.origin).href
+    const target = new URL('/notifications', self.location.origin).href
     const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const page = pages.find(item => item.url === target)
     if (page) {

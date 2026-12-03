@@ -201,7 +201,7 @@ async function handleLogout() {
 .sidebar-rule {
   height: 1px;
   background: linear-gradient(90deg, transparent 0%, var(--border-subtle) 30%, var(--border-subtle) 70%, transparent 100%);
-  margin: 0 4px;
+  margin: 0 var(--space-xs);
 }
 
 /* ── 导航 ── */
@@ -284,6 +284,26 @@ async function handleLogout() {
 }
 
 /* ── 主内容区 ── */
+.admin-main {
+  --admin-page-header-gap: calc(var(--space-lg) + var(--space-xs));
+}
+
+/* 正文容器自身负责水平与底部留白，页头统一提供顶部间距。 */
+.admin-main :deep(.page-header:has(+ .admin-page-panels)) {
+  margin-block-end: var(--admin-page-header-gap);
+}
+.admin-main :deep(.page-header + .admin-page-panels) {
+  padding-block-start: 0;
+}
+
+/* 页头下方的一级标签共用间距，页头内的筛选和二级标签沿用各自布局。 */
+.admin-main :deep(.page-header:has(+ .segment-tabs)) {
+  margin-block-end: 0;
+}
+.admin-main :deep(.page-header + .segment-tabs) {
+  margin-block-start: var(--admin-page-header-gap);
+}
+
 .admin-main {
   flex: 1;
   background: var(--surface-page);

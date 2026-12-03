@@ -13,7 +13,7 @@ function notificationLimit(query: Record<string, unknown>): number | null {
   if (!/^[+-]?\d+$/.test(normalized)) return null
   const parsed = BigInt(normalized)
   if (parsed < 1n) return 1
-  if (parsed > 100n) return 100
+  if (parsed > 2000n) return 2000
   return Number(parsed)
 }
 

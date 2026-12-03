@@ -190,14 +190,14 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 <style scoped>
 .quota-page { min-height: 100%; }
 
-.page-header { padding: 32px 36px 0; }
+.page-header { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; }
 .page-title-block { display: flex; flex-direction: column; }
 .page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
-.section-wrap { padding: 20px 36px 0; }
+.section-wrap { padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
 .section-head {
-  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-md);
 }
 .section-label {
   font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
@@ -212,14 +212,14 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; overflow: hidden;
-  padding: 20px 22px 16px;
+  padding: calc(var(--space-lg) + var(--space-xs)) 22px var(--space-lg);
 }
 .quota-fields {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space-lg) + var(--space-xs));
 }
-.quota-field { display: flex; flex-direction: column; gap: 8px; }
+.quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
 .qf-label {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: var(--space-sm);
   font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.4);
   letter-spacing: 0.04em;
 }
@@ -227,9 +227,9 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.2);
   letter-spacing: 0; text-transform: none;
 }
-.qf-input-row { display: flex; align-items: center; gap: 8px; }
+.qf-input-row { display: flex; align-items: center; gap: var(--space-sm); }
 .qf-input {
-  flex: 1; height: 34px; padding: 0 12px; border-radius: 9px;
+  flex: 1; height: 34px; padding: 0 var(--space-md); border-radius: 9px;
   font-size: 13px; outline: none;
 }
 .qf-unit { font-size: 12px; color: rgba(255,255,255,0.3); white-space: nowrap; }
@@ -274,7 +274,7 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .ut-head {
   display: grid;
   grid-template-columns: 200px 1fr 80px 120px;
-  padding: 9px 16px;
+  padding: 9px var(--space-lg);
   font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
   color: rgba(255,255,255,0.25);
   border-bottom: 1px solid var(--panel-divider);
@@ -282,7 +282,7 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .ut-row {
   display: grid;
   grid-template-columns: 200px 1fr 80px 120px;
-  padding: 10px 16px; align-items: center;
+  padding: 10px var(--space-lg); align-items: center;
   border-bottom: 1px solid var(--panel-divider);
   font-size: 13px; transition: background 0.12s;
 }
@@ -316,14 +316,14 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 .usage-text { font-size: 12px; color: rgba(255,255,255,0.4); }
 
 .quota-badge {
-  display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600;
+  display: inline-block; padding: 2px var(--space-sm); border-radius: 20px; font-size: 11px; font-weight: 600;
 }
 .quota-badge.custom  { background: rgba(140,100,200,0.12); color: rgba(170,130,230,0.9); }
 .quota-badge.default { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.3); }
 
 .col-action { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .action-btn {
-  height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; cursor: pointer;
+  height: 28px; padding: 0 var(--space-md); border-radius: 8px; font-size: 12px; cursor: pointer;
   border: 1px solid rgba(255,255,255,0.12);
   background: rgba(255,255,255,0.07);
   color: rgba(255,255,255,0.65); transition: all 0.15s; white-space: nowrap;
@@ -338,5 +338,5 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 }
 
 /* 最后一行下边距 */
-.section-wrap:last-child { padding-bottom: 32px; }
+.section-wrap:last-child { padding-bottom: calc(var(--space-xl) + var(--space-sm)); }
 </style>

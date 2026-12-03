@@ -18,8 +18,20 @@ export function redactToolError(text: string, keepPaths = false): string {
     .trim()
 }
 
+/** 网页抓取详情允许查看两个普通请求头。 */
+function projectHttpGetHeader(name: string, value: Json): Json {
+  if (typeof value !== 'string' || /[\r\n]/u.test(value)) return '[已隐藏]'
+  if (name.toLowerCase() === 'user-agent') return value
+  if (name.toLowerCase() === 'referer') {
+    const url = URL.parse(value)
+    if (url && (url.protocol === 'https:' || url.protocol === 'http:'))
+      return url.origin + url.pathname
+  }
+  return '[已隐藏]'
+}
+
 /** 工具参数只投影到 owner 可读的展示时间线，清理凭据和过大的输入。 */
-export function projectPersistentToolInput(value: unknown, _toolName?: string): PortableValue {
+export function projectPersistentToolInput(value: unknown, toolName?: string): PortableValue {
   function redact(input: Json): Json {
     if (typeof input === 'string') return redactToolCredentials(input)
     if (Array.isArray(input)) return input.map(child => redact(child))
@@ -29,7 +41,8 @@ export function projectPersistentToolInput(value: unknown, _toolName?: string): 
     ]))
     return input
   }
-  const input = redact(redactToolRequestHeaders(stripHistoryMedia(portableSnapshot(value) as Json)))
+  const input = redact(redactToolRequestHeaders(stripHistoryMedia(portableSnapshot(value) as Json),
+    toolName === 'http_get' ? projectHttpGetHeader : undefined))
   return JSON.stringify(input).length <= 16_000 ? input : '[输入过长，已隐藏]'
 }
 

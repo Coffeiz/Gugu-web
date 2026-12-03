@@ -142,21 +142,21 @@ function save() {
 }
 .modal-box {
   background: rgba(18,20,36,0.96); border: 1px solid rgba(255,255,255,0.12);
-  border-radius: 16px; padding: 28px 28px 24px; width: 420px;
+  border-radius: 16px; padding: 28px 28px var(--space-xl); width: 420px;
   box-shadow: 0 8px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
 }
 .modal-title { font-size: 16px; font-weight: 700; color: rgba(255,255,255,0.92); margin-bottom: 6px; }
 .modal-subtitle { font-size: 13px; color: rgba(255,255,255,0.35); }
 .quota-fields { display: grid; }
-.quota-fields--single { grid-template-columns: 1fr; gap: 16px; }
-.quota-field { display: flex; flex-direction: column; gap: 8px; }
+.quota-fields--single { grid-template-columns: 1fr; gap: var(--space-lg); }
+.quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
 .qf-label {
-  display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
+  display: flex; align-items: center; gap: var(--space-sm); font-size: 12px; font-weight: 600;
   color: rgba(255,255,255,0.4); letter-spacing: 0.04em;
 }
 .qf-hint { font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.2); letter-spacing: 0; }
-.qf-input-row { display: flex; align-items: center; gap: 8px; }
-.qf-input { flex: 1; height: 34px; padding: 0 12px; border-radius: 9px; font-size: 13px; outline: none; }
+.qf-input-row { display: flex; align-items: center; gap: var(--space-sm); }
+.qf-input { flex: 1; height: 34px; padding: 0 var(--space-md); border-radius: 9px; font-size: 13px; outline: none; }
 .qf-input:disabled { opacity: 0.55; }
 .qf-unit { font-size: 12px; color: rgba(255,255,255,0.3); white-space: nowrap; }
 .qf-presets { display: flex; gap: 6px; flex-wrap: wrap; }

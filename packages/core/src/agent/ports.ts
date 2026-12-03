@@ -272,6 +272,11 @@ export interface RunStore<C> {
   readSteeredInput?(identity: RunIdentity): Promise<readonly { key: number; text: string; attachments: readonly unknown[]; references: readonly unknown[] }[]>
   readAgentInbox?(identity: RunIdentity): Promise<readonly { id: string; message: string }[]>
   hasPendingSubagents?(identity: RunIdentity, excluded?: readonly string[]): Promise<boolean>
+  /** 仅在宿主已接通后台等待唤醒时提供。 */
+  readBackgroundWaitTarget?(identity: RunIdentity, childId: string): Promise<{
+    parentRunId: string
+    status: 'queued' | 'running'
+  } | null>
   isSubagentPending?(identity: RunIdentity, childId: string): Promise<boolean>
   readSubagentFinals?(identity: RunIdentity): Promise<readonly SubagentFinal[]>
 

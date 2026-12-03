@@ -10,7 +10,7 @@
 
 ### `list_contacts`
 
-列出当前用户的所有联系人。
+列出当前用户的所有联系人，结果包含地址。
 
 [字段契约](./index.ts#L23) · 见定义。
 
@@ -18,7 +18,7 @@
 
 ### `create_contact`
 
-新建联系人，记录名称、邮箱、电话、备注。
+新建联系人，记录名称、邮箱、电话、地址、备注。
 
 [字段契约](./index.ts#L24) · 见定义。
 
@@ -27,11 +27,12 @@
 | `name` | `z.string()` |
 | `email` | `z.string().optional()` |
 | `phone` | `z.string().optional()` |
+| `address` | 可选，最多 500 字符，传 `null` 清空地址 |
 | `notes` | `z.string().optional()` |
 
 ### `update_contact`
 
-按联系人的 ID 或现有名称定位记录，修改名称、邮箱、电话或备注。
+按联系人的 ID 或现有名称定位记录，修改名称、邮箱、电话、地址或备注。
 
 [字段契约](./index.ts#L25) · 见定义。
 
@@ -42,6 +43,7 @@
 | `name` | `z.string().optional()` |
 | `email` | `z.string().optional()` |
 | `phone` | `z.string().optional()` |
+| `address` | 可选，最多 500 字符，传 `null` 清空地址 |
 | `notes` | `z.string().optional()` |
 
 ### `delete_contact`

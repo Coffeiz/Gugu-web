@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../data/schema.js'
 import type { RunIdentity } from '../models.js'
+import type { BackgroundWaitWake } from './background-wait.js'
 import { assertRunIdentity, createAgentRunCodec } from '../run/codec.js'
 
 export type AgentInboxTarget = { childId: string } | { parent: true }
@@ -27,12 +28,28 @@ export function createAgentInbox(db: Kysely<Database>, secret: string, options: 
   const codec = createAgentRunCodec(secret)
   const decode = createAgentInboxDecoder(secret)
   return {
+    async enqueueBackgroundWait(tx: Kysely<Database>, wake: BackgroundWaitWake) {
+      const { identity, toolCallId, childId, status, timedOut } = wake
+      assertRunIdentity(identity)
+      const messageId = randomUUID()
+      const { nonce, payload } = codec.encryptContinuation(cipherIdentity(identity, {
+        message_id: messageId, sender_session_id: identity.sessionId, sender_run_id: identity.runId,
+      }), reference, {
+        target: { parent: true },
+        message: `【子任务等待回执】${JSON.stringify({ childId, status, timedOut })}`,
+      })
+      await sql`INSERT INTO agent_inbox_messages
+        (owner_id,sender_session_id,sender_run_id,recipient_session_id,recipient_run_id,call_id,message_id,nonce,payload)
+        VALUES(${identity.ownerId},${identity.sessionId},${identity.runId},${identity.sessionId},${identity.runId},
+          ${'background-wait:' + toolCallId},${messageId},${nonce},${payload})
+        ON CONFLICT(owner_id,sender_session_id,sender_run_id,call_id) DO NOTHING`.execute(tx)
+    },
     async pending(recipient: RunIdentity) {
       assertRunIdentity(recipient)
       const { rows } = await sql<AgentInboxRow & { recipient_run_id: string }>`
         SELECT message_id,sender_session_id,sender_run_id,recipient_run_id,nonce,payload
         FROM agent_inbox_messages m WHERE owner_id=${recipient.ownerId} AND recipient_session_id=${recipient.sessionId}
-          AND consumed_checkpoint_version IS NULL AND (recipient_run_id=${recipient.runId} OR EXISTS (
+          AND consumed_checkpoint_version IS NULL AND (recipient_run_id=${recipient.runId} OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND call_id LIKE 'background-wait:%') OR EXISTS (
             SELECT 1 FROM agent_subagent_deliveries d WHERE d.owner_id=m.owner_id
               AND d.parent_session_id=m.recipient_session_id AND d.parent_run_id=m.recipient_run_id
               AND d.child_run_id=m.sender_run_id

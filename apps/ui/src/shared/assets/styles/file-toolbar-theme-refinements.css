@@ -10,13 +10,6 @@ html[data-theme][data-family] .file-browser-toolbar {
   --file-toolbar-font-size: var(--font-size-sm);
   --file-toolbar-font-weight: var(--font-weight-semibold);
 
-  --file-view-toggle-inset: 2px;
-  --file-view-toggle-item-size: calc(var(--file-toolbar-control-height) - 2 * var(--file-view-toggle-inset));
-  --file-view-toggle-track-radius: 8px;
-  --file-view-toggle-pill-radius: 6px;
-  --pill-bg: var(--segmented-pill-bg);
-  --pill-radius: var(--file-view-toggle-pill-radius);
-  --pill-shadow: var(--segmented-pill-shadow);
   color: var(--file-toolbar-fg);
 }
 
@@ -98,46 +91,6 @@ html[data-theme][data-family] .file-browser-toolbar .pm-nav-hist-btn > svg {
 }
 html[data-theme][data-family] .file-browser-toolbar .sort-dir-icon {
   color: inherit;
-  flex-shrink: 0;
-}
-
-html[data-theme][data-family] .file-browser-toolbar .view-toggle {
-  box-sizing: border-box;
-  height: var(--file-toolbar-control-height);
-  padding: var(--file-view-toggle-inset);
-  gap: var(--space-xs);
-  flex-shrink: 0;
-  border-radius: var(--file-view-toggle-track-radius);
-  background: var(--segmented-track-bg);
-}
-html[data-theme][data-family] .file-browser-toolbar .view-toggle button {
-  box-sizing: border-box;
-  width: var(--file-view-toggle-item-size);
-  height: var(--file-view-toggle-item-size);
-  padding: 0;
-  border: none;
-  border-radius: var(--file-view-toggle-pill-radius);
-  background: transparent;
-  color: var(--file-toolbar-fg);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    color var(--motion-hover-control) var(--motion-ease-standard),
-    background-color var(--motion-hover-control) var(--motion-ease-standard);
-}
-html[data-theme][data-family] .file-browser-toolbar .view-toggle button:hover,
-html[data-theme][data-family] .file-browser-toolbar .view-toggle button.on {
-  color: var(--file-toolbar-fg);
-}
-html[data-theme][data-family] .file-browser-toolbar .view-toggle button:not(.on):hover {
-  background: var(--action-soft);
-}
-html[data-theme][data-family] .file-browser-toolbar .view-toggle button > svg {
-  width: var(--file-toolbar-icon-size);
-  height: var(--file-toolbar-icon-size);
   flex-shrink: 0;
 }
 

@@ -32,7 +32,7 @@ export async function createConfiguredWebAgentProviderBinding(options: {
   readWorkspaceBinding?(identity: RunIdentity): Promise<ContextSourceSelection['workspaceBinding']>
 }) {
   if (!options.permissionIdentity.trim() || typeof options.contextPolicy !== 'function') throw new TypeError('Web Agent 权限或上下文策略未配置')
-  const credentialsMasterKeys = await readConfiguredByokMasterKeys(options.environment)
+  const initialMasterKeys = await readConfiguredByokMasterKeys(options.environment)
   const readSystemPrompt = () => Object.values(readAgentPromptSet(options.promptRoot)).join('\n\n---\n\n')
   if (!readSystemPrompt().trim()) throw new Error('Web Agent 提示词不可用')
   let compactionInstruction: string
@@ -52,7 +52,7 @@ export async function createConfiguredWebAgentProviderBinding(options: {
     policies.set(key, frozen)
     return frozen
   }
-  const binding = createWebAgentProviderBinding({
+  const createBinding = (credentialsMasterKeys: Readonly<Record<string, string>>) => createWebAgentProviderBinding({
     pool: options.pool,
     configPath: options.configPath,
     versionSecret: options.versionSecret,
@@ -82,25 +82,38 @@ export async function createConfiguredWebAgentProviderBinding(options: {
       return capabilitySnapshot({ provider, api_format: format, model: 'web-agent-default-url', api_key: '', base_url: '' }).default_base_url
     },
   })
+  let binding = createBinding(initialMasterKeys)
+  let hasMasterKeys = Object.keys(initialMasterKeys).length > 0
+  async function bind(...args: Parameters<typeof binding.bind>) {
+    // 首次保存 BYOK 可能在 Host 启动之后才创建主密钥。每个绑定保留其版本和解密共用的密钥快照。
+    if (!hasMasterKeys) {
+      const keys = await readConfiguredByokMasterKeys(options.environment)
+      if (!hasMasterKeys && Object.keys(keys).length) {
+        binding = createBinding(keys)
+        hasMasterKeys = true
+      }
+    }
+    return binding.bind(...args)
+  }
   return {
     async pin(identity: RunIdentity, credentialId?: number | null) {
       let bound: Awaited<ReturnType<typeof binding.bind>> | undefined
       try {
-        bound = await binding.bind(identity, new AbortController().signal, undefined, credentialId)
+        bound = await bind(identity, new AbortController().signal, undefined, credentialId)
         return { accessVersion: bound.contextScopeKey, modelIdentity: bound.modelIdentity, accessScopeHash: bound.accessScopeHash }
       } finally { policies.delete(runKey(identity)); bound?.release() }
     },
     async accessVersion(identity: RunIdentity, pin?: { modelIdentity: string; accessScopeHash: string }): Promise<string> {
       let bound: Awaited<ReturnType<typeof binding.bind>> | undefined
       try {
-        bound = await binding.bind(identity, new AbortController().signal, pin && { identity, ...pin })
+        bound = await bind(identity, new AbortController().signal, pin && { identity, ...pin })
         return bound.contextScopeKey
       } finally { policies.delete(runKey(identity)); bound?.release() }
     },
     async bind(identity: RunIdentity, signal: AbortSignal,
       recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }) {
       try {
-        const bound = await binding.bind(identity, signal, recovery)
+        const bound = await bind(identity, signal, recovery)
         return { ...bound, resolve: async (...args: Parameters<typeof bound.resolve>) => {
           try { return await bound.resolve(...args) }
           finally { policies.delete(runKey(identity)) }
@@ -111,7 +124,7 @@ export async function createConfiguredWebAgentProviderBinding(options: {
       recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }) {
       const policy = contextPolicy(identity)
       let bound: Awaited<ReturnType<typeof binding.bind>>
-      try { bound = await binding.bind(identity, new AbortController().signal, recovery) }
+      try { bound = await bind(identity, new AbortController().signal, recovery) }
       catch (error) { policies.delete(runKey(identity)); throw error }
       const selectedLocale = locale ?? 'zh-CN'
       if (!['zh-CN', 'ja-JP', 'en-US'].includes(selectedLocale)) {

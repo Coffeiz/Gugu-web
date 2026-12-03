@@ -80,8 +80,8 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
-.similar-image-card { background: rgba(255,255,255,0.05); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,0.09); border-radius: 16px; padding: 22px 24px; box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06); }
-.similar-image-card .card-head { display:flex; align-items:center; gap:13px; margin-bottom:20px; }
+.similar-image-card { background: rgba(255,255,255,0.05); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border: 1px solid rgba(255,255,255,0.09); border-radius: 16px; padding: 22px var(--space-xl); box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06); }
+.similar-image-card .card-head { display:flex; align-items:center; gap:13px; margin-bottom:calc(var(--space-lg) + var(--space-xs)); }
 .similar-image-card .card-icon { width:38px; height:38px; border-radius:11px; background:var(--ic); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
 .similar-image-card .card-icon svg { width:18px; height:18px; color:var(--stroke); }
 .similar-image-card .card-title-block { flex:1; min-width:0; }

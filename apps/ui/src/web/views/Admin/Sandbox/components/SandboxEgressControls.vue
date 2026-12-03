@@ -102,18 +102,18 @@ async function validateEgressProxy() {
 </script>
 
 <style scoped>
-.config-row, .offline-settings { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--panel-divider); }
+.config-row, .offline-settings { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); padding: 13px 0; border-bottom: 1px solid var(--panel-divider); }
 .config-row-copy { min-width: 0; color: var(--content-tertiary); font-size: 12px; }
-.config-row-copy small { display: block; margin-top: 4px; font-size: 11px; line-height: 1.4; }
+.config-row-copy small { display: block; margin-top: var(--space-xs); font-size: 11px; line-height: 1.4; }
 .action-message { color: var(--status-success); font-size: 12px; }
 .action-message.error { color: var(--status-danger); }
 .offline-settings .section-note { margin: 0; min-width: 0; }
 .section-note { margin: 10px 0 0; color: var(--content-tertiary); font-size: 12px; line-height: 1.6; }
-.egress-editor { padding: 14px 0 4px; border-bottom: 1px solid var(--panel-divider); }
-.egress-label { display: block; margin-bottom: 8px; color: var(--content-secondary); font-size: 12px; font-weight: 600; }
-.egress-input-row { display: flex; align-items: center; gap: 8px; }
+.egress-editor { padding: 14px 0 var(--space-xs); border-bottom: 1px solid var(--panel-divider); }
+.egress-label { display: block; margin-bottom: var(--space-sm); color: var(--content-secondary); font-size: 12px; font-weight: 600; }
+.egress-input-row { display: flex; align-items: center; gap: var(--space-sm); }
 .egress-input { min-width: 0; flex: 1; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-primary); font-family: var(--font-mono); font-size: 12px; outline: none; }
 .egress-input:focus { border-color: var(--input-border-focus); }
-.egress-note { margin: 8px 0 0; color: var(--content-tertiary); font-size: 11px; line-height: 1.5; }
+.egress-note { margin: var(--space-sm) 0 0; color: var(--content-tertiary); font-size: 11px; line-height: 1.5; }
 @media (max-width: 620px) { .egress-input-row { align-items: stretch; flex-wrap: wrap; } .egress-input { flex-basis: 100%; } }
 </style>

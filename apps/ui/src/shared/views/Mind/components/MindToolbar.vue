@@ -63,7 +63,7 @@ function jumpToDate(date: string) {
 }
 .mind-cal-picker :deep(.dp-input span) { display: none; }
 .mind-bar .mind-filter {
-  width: 224px;
+  width: var(--mind-filter-width, 224px);
   min-width: 0;
   height: var(--toolbar-compact-control-height);
   min-height: var(--toolbar-compact-control-height);

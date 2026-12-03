@@ -38,7 +38,7 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
-.registration-verification-card { display: flex; flex-direction: column; gap: 12px; }
+.registration-verification-card { display: flex; flex-direction: column; gap: var(--space-md); }
 .registration-verification-card .card-head { display: flex; align-items: center; gap: 13px; margin: 0; }
 .registration-verification-card .card-icon { width: 38px; height: 38px; border-radius: 11px; background: color-mix(in srgb, var(--status-info) 14%, transparent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .registration-verification-card .card-icon :deep(svg) { width: 18px; height: 18px; color: var(--status-info); }

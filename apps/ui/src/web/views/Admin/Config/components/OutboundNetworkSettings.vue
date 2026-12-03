@@ -157,13 +157,13 @@ onMounted(load)
 .card-title-block h3 { margin: 0; color: var(--content-primary); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .card-title-block p { margin: 2px 0 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
 .scope-note { margin: 0; color: var(--content-secondary); font-size: 12px; line-height: 1.5; }
-.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field-label { color: var(--content-secondary); font-size: 12px; line-height: 1.4; }
 .field .form-input { width: 100%; min-width: 0; }
 .span2 { grid-column: span 2; }
-.actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.proxy-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--content-secondary); font-size: 12px; white-space: nowrap; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); flex-wrap: wrap; }
+.proxy-toggle { display: inline-flex; align-items: center; gap: var(--space-sm); color: var(--content-secondary); font-size: 12px; white-space: nowrap; }
 .result { margin-right: auto; color: var(--status-success); font-size: 12px; line-height: 1.45; }
 .result.error { color: var(--status-danger); }
 @media (max-width: 640px) { .field-grid { grid-template-columns: 1fr; } .span2 { grid-column: auto; } .actions { justify-content: flex-start; } .result { flex-basis: 100%; } }

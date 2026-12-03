@@ -6,6 +6,7 @@ import { playGuguSfx } from '@/services/sfx'
 
 // 导航栏通知中心的持久条目（time 在前端归一成 Date）
 interface NotifItem {
+  source?: 'scheduled_task' | 'system'
   id: number | null
   title?: string
   content?: string
@@ -106,12 +107,13 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   // 登录后拉一次（含离线漏掉的）；DefaultLayout onMounted 调
-  async function fetchNotifications() {
+  async function fetchNotifications(limit = 2000) {
     try {
       const { notificationsApi } = await import('@/services/api')
-      const list = await notificationsApi.list() as NotifInput[]
+      const list = await notificationsApi.list(limit) as NotifInput[]
       notifications.value = list.map((n): NotifItem => ({
         id: n.id ?? null, title: n.title, content: n.content, color: n.color,
+        source: n.source === 'scheduled_task' ? 'scheduled_task' : 'system',
         unread: n.unread !== false, time: n.time ? new Date(n.time) : new Date(),
       }))
     } catch { /* 后端未就绪等：静默 */ }
@@ -126,10 +128,13 @@ export const useUiStore = defineStore('ui', () => {
     if (persist) {
       const item: NotifItem = {
         id: n.id ?? null, title: n.title, content: n.content,
+        source: n.source === 'scheduled_task' ? 'scheduled_task' : 'system',
         color: n.color || '#7b7fb2', unread: true, time: new Date(),
       }
       if (item.id == null || !notifications.value.some(x => x.id === item.id)) {
         notifications.value.unshift(item)
+        const overflow = notifications.value.filter(entry => entry.source === item.source).slice(1000)
+        if (overflow.length) notifications.value = notifications.value.filter(entry => !overflow.includes(entry))
       }
     }
     if (bubble) {
@@ -179,9 +184,11 @@ export const useUiStore = defineStore('ui', () => {
       await notificationsApi.markRead(ids)
     } catch { /* 落库失败不影响本地态 */ }
   }
-  function markAllRead() {
-    notifications.value.forEach(n => { n.unread = false })
-    _persistRead(null)   // 全部已读
+  function markAllRead(source?: NotifItem['source']) {
+    const items = notifications.value.filter(n => n.unread && (!source || n.source === source))
+    const ids = items.flatMap(n => n.id == null ? [] : [n.id])
+    items.forEach(n => { n.unread = false })
+    if (!source || ids.length) void _persistRead(source ? ids : null)   // 全部已读
   }
   function markRead(id: number) {
     const n = notifications.value.find(x => x.id === id)

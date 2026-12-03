@@ -25,5 +25,5 @@ const tabs = computed(() => [{ key: 'maintenance', label: t('adminExtraUi.mainte
 </script>
 
 <style scoped>
-.agent-memory-page{min-height:100%;display:flex;flex-direction:column}.page-header{padding:32px 36px 0}.page-title{font-size:22px;font-weight:700;color:var(--content-primary);line-height:1}.page-desc{margin-top:6px;font-size:12px;color:var(--content-tertiary)}.memory-tabs{align-self:flex-start;margin:18px 36px 0}.panels-wrap{flex:1;padding:24px 36px 48px;width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
+.agent-memory-page{min-height:100%;display:flex;flex-direction:column}.page-header{padding:calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0}.page-title{font-size:22px;font-weight:700;color:var(--content-primary);line-height:1}.page-desc{margin-top:6px;font-size:12px;color:var(--content-tertiary)}.memory-tabs{align-self:flex-start;margin:18px calc(var(--space-xl) + var(--space-md)) 0}.panels-wrap{flex:1;padding:var(--space-xl) calc(var(--space-xl) + var(--space-md)) 48px;width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 </style>

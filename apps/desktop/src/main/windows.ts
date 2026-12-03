@@ -182,7 +182,7 @@ function mediaOrigin(value: string) {
   return url ? `${url.protocol}//${url.host}` : undefined
 }
 
-export function secureWindow(window: BrowserWindow, openExternal?: (url: string) => void, microphone?: MicrophonePermission) {
+export function secureWindow(window: BrowserWindow, openExternal?: (url: string, fallbackUrl?: string) => void, microphone?: MicrophonePermission) {
   window.webContents.ipc.on(nativeEditingChannel, (event, focus: unknown) => {
     if (event.senderFrame !== window.webContents.mainFrame) return
     if (focus === 'page' || focus === 'native' || focus === 'editor') editingFocus.set(window.webContents, focus)
@@ -199,6 +199,20 @@ export function secureWindow(window: BrowserWindow, openExternal?: (url: string)
   window.webContents.setWindowOpenHandler(({ url, postBody, frameName }) => {
     if (openExternal && !postBody) {
       const target = URL.parse(url)
+      if (frameName === 'gugu-contact-map' && target && !target.username && !target.password) {
+        const macAddress = process.platform === 'darwin' && target.origin === 'https://maps.apple.com'
+          && target.pathname === '/' ? target.searchParams.get('q') : null
+        const windowsAddress = process.platform === 'win32' && target.origin === 'https://www.google.com'
+          && target.pathname === '/maps/search/' ? target.searchParams.get('query') : null
+        if (macAddress && macAddress.length <= 500) {
+          openExternal(`maps://?${new URLSearchParams({ q: macAddress })}`)
+          return { action: 'deny' }
+        }
+        if (windowsAddress && windowsAddress.length <= 500) {
+          openExternal(`bingmaps:?where=${encodeURIComponent(windowsAddress)}`, target.href)
+          return { action: 'deny' }
+        }
+      }
       const contactLink = frameName === 'gugu-contact-handler' && (
         /^tel:\+?[0-9]{1,32}$/.test(url) ||
         /^mailto:(?:[a-z0-9_.!~*'()%-]+)@(?:[a-z0-9_.!~*'()%-]+)$/i.test(url) && url.length <= 1024

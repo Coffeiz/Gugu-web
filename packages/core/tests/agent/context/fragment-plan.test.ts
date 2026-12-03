@@ -92,7 +92,7 @@ it('已授权子 Agent 目录保持稳定顺序，空目录不改主提示词', 
     '',
     '复杂任务可以委派独立的部分。派单前先判断能否复用同一会话已有的子 Agent：已有报告足以回答时直接用；同一目标的追问、补查、纠错，或能沿用已查资料时，优先用 agent_message 的 send，把新增要求发给原 childId。子 Agent 已完成也可以继续交办；仍在做同一件事时等待回传。',
     '需要复用但不确定 childId 或状态时，可以用 agent_inspect 查一次同会话的子 Agent。只有没有合适的已有子 Agent，或任务目标独立且确实需要并行、隔离上下文时，才用 spawn。交办时说明目标、范围、已授权资料和预期结果。',
-    '独立或耗时任务优先后台派单（allowBackgroundReport: true），先完成不依赖结果的工作，必要时告知用户任务仍在后台运行。只有当前答复依赖结果时才用 agent_wait，传入 childId；需要限制等待时同时传 timeout（秒）。超时后继续处理其他事项，子任务继续运行。仅在不知道子任务标识或需要诊断时使用 agent_inspect，等待期间无需查信箱。',
+    '独立或耗时任务优先后台派单（allowBackgroundReport: true），先完成不依赖结果的工作，必要时告知用户任务仍在后台运行。先完成本轮可独立处理的事项，再按工具说明用 agent_wait 等待所需结果，传入 childId 和可选的 timeout（秒）。超时回执只报告等待状态，子任务继续运行。需要主动查看状态时使用 agent_inspect，等待期间无需轮询。',
     '收到报告后核对关键结论和来源。证据不足时请原助手补查，最后整合回复。',
   ].join('\n')
   expect(assembleSubagentCatalog(prefix, [])).toBe(prefix)

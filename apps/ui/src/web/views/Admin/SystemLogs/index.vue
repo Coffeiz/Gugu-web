@@ -178,18 +178,18 @@ onMounted(load)
 <style scoped>
 .syslog-page { min-height: 100%; display: flex; flex-direction: column; }
 
-.page-header { padding: 32px 36px 0; flex-shrink: 0; }
+.page-header { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0; }
 .page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 .toolbar {
   display: flex; align-items: center; gap: var(--space-xs);
-  padding: 18px 36px 0; flex-shrink: 0;
+  padding: 18px calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0;
 }
-.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: 4px; }
+.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: var(--space-xs); }
 .load-error {
-  margin: 12px 36px 0;
-  padding: 9px 12px;
+  margin: var(--space-md) calc(var(--space-xl) + var(--space-md)) 0;
+  padding: 9px var(--space-md);
   border: 1px solid rgba(220, 100, 100, 0.28);
   border-radius: 8px;
   background: rgba(220, 80, 80, 0.1);
@@ -198,7 +198,7 @@ onMounted(load)
 }
 
 .log-table-wrap {
-  flex: 1; padding: 14px 36px 0; overflow: hidden;
+  flex: 1; padding: 14px calc(var(--space-xl) + var(--space-md)) 0; overflow: hidden;
 }
 .log-table {
   background: rgba(255,255,255,0.04);
@@ -210,7 +210,7 @@ onMounted(load)
 .lt-head {
   display: grid;
   grid-template-columns: 150px 80px 200px 1fr;
-  padding: 10px 16px;
+  padding: 10px var(--space-lg);
   font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
   color: rgba(255,255,255,0.25);
   border-bottom: 1px solid var(--panel-divider);
@@ -233,7 +233,7 @@ onMounted(load)
 .lt-main {
   display: grid;
   grid-template-columns: 150px 80px 200px 1fr 18px;
-  padding: 10px 16px;
+  padding: 10px var(--space-lg);
   align-items: center;
   gap: 0;
   font-size: 12px;
@@ -259,7 +259,7 @@ onMounted(load)
 .expand-icon.open { transform: rotate(0deg); color: rgba(255,255,255,0.5); }
 
 .lt-traceback {
-  padding: 0 16px 14px 16px;
+  padding: 0 var(--space-lg) 14px var(--space-lg);
   position: relative;
 }
 .tb-copy {
@@ -271,7 +271,7 @@ onMounted(load)
 }
 .tb-copy:hover { background: rgba(255,255,255,0.16); color: rgba(255,255,255,0.95); }
 .lt-traceback pre {
-  margin: 0; padding: 12px 14px; border-radius: 8px;
+  margin: 0; padding: var(--space-md) 14px; border-radius: 8px;
   background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.07);
   font-family: var(--font-family-mono);
   font-size: 11px; line-height: 1.6;
@@ -280,8 +280,8 @@ onMounted(load)
 }
 
 .pagination {
-  display: flex; align-items: center; justify-content: center; gap: 12px;
-  padding: 16px 36px 24px;
+  display: flex; align-items: center; justify-content: center; gap: var(--space-md);
+  padding: var(--space-lg) calc(var(--space-xl) + var(--space-md)) var(--space-xl);
 }
 .pg-btn {
   width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;

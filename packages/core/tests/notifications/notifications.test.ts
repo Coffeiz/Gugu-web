@@ -65,3 +65,31 @@ describe.each(['sqlite', 'postgres'] as const)('通知中心 %s', backend => {
     }
   })
 })
+
+it('桌面任务结果裁剪到 1000 条，系统通知和其他用户保持独立', async () => {
+  const owner = randomUUID(), other = randomUUID()
+  const db = new Kysely<{}>({ dialect: new SqliteDialect({ database: new SQLite(':memory:') }) })
+  try {
+    const schema = tablesSql('sqlite')
+    for (const statement of [schema.siteNotifications, schema.notificationReads, schema.notificationDismissals])
+      await sql.raw(statement).execute(db)
+    await sql`WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM rows WHERE n<1001)
+      INSERT INTO site_notifications(title,content,color,target,bubble,persist,created_by,created_at)
+      SELECT '任务','内容','#abc',${owner},FALSE,TRUE,'scheduled_task','2026-01-01 00:00:00' FROM rows`.execute(db)
+    await sql`INSERT INTO site_notifications(title,content,color,target,bubble,persist,created_by,created_at) VALUES
+      ('系统','公告','#abc','all',FALSE,TRUE,'admin','2026-01-01 00:00:00'),
+      ('其他用户','内容','#abc',${other},FALSE,TRUE,'scheduled_task','2026-01-01 00:00:00')`.execute(db)
+    const { recordLocalTaskNotice } = await import('../../src/notifications/notifications.js')
+    await db.transaction().execute(tx => recordLocalTaskNotice(tx, owner, '最新任务', '结果'))
+    const ops = createKyselyNotificationOperations(db, 'sqlite')
+    const notices = await ops.list(owner, '2025-01-01T00:00:00Z', 2000)
+    expect(notices[0]).toMatchObject({ source: 'scheduled_task', title: '最新任务', content: '结果' })
+    expect(notices.filter(item => item.source === 'scheduled_task')).toHaveLength(1000)
+    expect(notices.filter(item => item.source === 'system')).toHaveLength(1)
+    const foreign = (await ops.list(other, '2025-01-01T00:00:00Z', 20)).find(item => item.source === 'scheduled_task')!
+    expect(await ops.markRead(owner, '2025-01-01T00:00:00Z', [foreign.id], true)).toBe(0)
+    expect((await sql`SELECT id FROM site_notifications WHERE target=${owner}`.execute(db)).rows).toHaveLength(1000)
+  } finally {
+    await db.destroy()
+  }
+})

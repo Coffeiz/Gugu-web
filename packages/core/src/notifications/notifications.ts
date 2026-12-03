@@ -2,8 +2,10 @@ import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc, utc, type Clock } from '../data/codec.js'
 
+export const NOTIFICATION_HISTORY_LIMIT = 1000
+
 type Backend = 'sqlite' | 'postgres'
-type Notice = { id: number; title: string; content: string; color: string; created_at: string; unread?: boolean | number }
+type Notice = { source?: string; id: number; title: string; content: string; color: string; created_at: string; unread?: boolean | number }
 const columns = sql`n.id,n.title,n.content,n.color`
 const iso = (value: string) => utc(value).replace(' ', 'T')
 
@@ -15,19 +17,26 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
       registered: databaseTime(registered instanceof Date ? registered.toISOString() : registered, backend) }
   }
   const now = () => databaseTime(clock(), backend)
+  const newest = backend === 'sqlite' ? sql`id DESC` : sql`created_at DESC,id DESC`
   // PG 驱动默认将 timestamptz 转成 Date，会丢失毫秒之后的精度。
   const createdAt = backend === 'postgres'
     ? sql`to_char(n.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00:00'`
     : sql`n.created_at`
   return {
-    async list(rawOwner: string, registered: Date | string, limit: number) {
+    async list(rawOwner: string, registered: Date | string, limit: number, before?: number, unreadOnly = false) {
       const v = viewer(rawOwner, registered)
-      const result = await sql<Notice>`SELECT ${columns},${createdAt} AS created_at,(r.id IS NULL) AS unread FROM site_notifications n
+      const result = await sql<Notice>`SELECT * FROM (SELECT ${columns},${createdAt} AS created_at,(r.id IS NULL) AS unread,
+        CASE WHEN n.created_by='scheduled_task' THEN 'scheduled_task' ELSE 'system' END AS source,
+        ROW_NUMBER() OVER (PARTITION BY (n.created_by='scheduled_task') ORDER BY n.created_at DESC,n.id DESC) AS rank
+        FROM site_notifications n
         LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_id=${v.storedOwner}
         LEFT JOIN notification_dismissals d ON d.notification_id=n.id AND d.user_id=${v.storedOwner}
         WHERE (n.target='all' OR n.target=${v.owner}) AND n.created_at>=${v.registered} AND n.persist=TRUE AND d.id IS NULL
-        ORDER BY n.created_at DESC LIMIT ${Math.max(1, Math.min(limit, 100))}`.execute(db)
-      return result.rows.map(row => ({ id: Number(row.id), title: row.title, content: row.content, color: row.color, time: iso(row.created_at), unread: Boolean(row.unread) }))
+        ) history WHERE rank<=${NOTIFICATION_HISTORY_LIMIT}
+        ${before === undefined ? sql`` : sql`AND id<${before}`}
+        ${unreadOnly ? sql`AND unread=TRUE` : sql``}
+        ORDER BY ${newest} LIMIT ${Math.max(1, Math.min(limit, NOTIFICATION_HISTORY_LIMIT * 2))}`.execute(db)
+      return result.rows.map(row => ({ id: Number(row.id), source: row.source, title: row.title, content: row.content, color: row.color, time: iso(row.created_at), unread: Boolean(row.unread) }))
     },
     async latestBubble(rawOwner: string, registered: Date | string) {
       const v = viewer(rawOwner, registered)
@@ -40,8 +49,16 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
       const row = result.rows[0]
       return { bubble: row ? { id: Number(row.id), title: row.title, content: row.content, color: row.color } : null }
     },
-    async markRead(rawOwner: string, registered: Date | string, ids: number[] | null) {
+    async markRead(rawOwner: string, registered: Date | string, ids: number[] | null, visibleOnly = false) {
       const v = viewer(rawOwner, registered), timestamp = now()
+      if (visibleOnly && ids?.length) {
+        const result = await sql`INSERT INTO notification_reads(user_id,notification_id,read_at)
+          SELECT ${v.storedOwner},n.id,${timestamp} FROM site_notifications n
+          WHERE (n.target='all' OR n.target=${v.owner}) AND n.created_at>=${v.registered}
+            AND n.persist=TRUE AND n.id IN (${sql.join(ids)})
+          ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
+        return result.rows.length
+      }
       // 兼容既有 Python/Host：显式 ID 只约束当前用户的 read 行，不筛选通知可见性。
       const result = ids?.length
         ? await sql`INSERT INTO notification_reads(user_id,notification_id,read_at) VALUES ${sql.join(ids.map(id => sql`(${v.storedOwner},${id},${timestamp})`))} ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
@@ -58,4 +75,26 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
       return result.rows.length
     },
   }
+}
+
+/** 调用方在 SQLite 写事务内同时保存提醒与清理旧记录。 */
+export async function recordLocalTaskNotice<DB>(tx: import('kysely').Transaction<DB>, rawOwner: string, title: string, content: string) {
+  const owner = dataContext(rawOwner).ownerId
+  await sql`INSERT INTO site_notifications(title,content,color,target,bubble,persist,created_by,created_at)
+    VALUES(${title.slice(0, 200)},${content},'#7b7fb2',${owner},FALSE,TRUE,'scheduled_task',${databaseTime(nowUtc(), 'sqlite')})`.execute(tx)
+  await sql`DELETE FROM site_notifications WHERE id IN (
+    SELECT id FROM site_notifications WHERE target=${owner} AND created_by='scheduled_task'
+    ORDER BY id DESC LIMIT -1 OFFSET ${NOTIFICATION_HISTORY_LIMIT})`.execute(tx)
+}
+
+/** PostgreSQL 每个目标与分类串行写入，保留最新记录及相应的已读状态。 */
+export async function withNotificationRetention<T, Client extends {
+  query(text: string, values: unknown[]): Promise<unknown>
+}>(client: Client, target: string, source: 'system' | 'scheduled_task', write: (client: Client) => Promise<T>) {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [target, source])
+  const result = await write(client)
+  await client.query(`DELETE FROM site_notifications WHERE id IN (
+    SELECT id FROM site_notifications WHERE target=$1 AND persist=TRUE AND (created_by='scheduled_task')=$2
+    ORDER BY created_at DESC,id DESC OFFSET $3)`, [target, source === 'scheduled_task', NOTIFICATION_HISTORY_LIMIT])
+  return result
 }

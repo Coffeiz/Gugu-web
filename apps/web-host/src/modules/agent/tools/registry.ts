@@ -17,7 +17,7 @@ export type SharedOwnerToolOptions = Pick<AgentToolRegistryOptions,
   | 'viewMedia' | 'fileOverview' | 'canvases' | 'canvasPlaceableSearch' | 'canvasCreation'
   | 'canvasEdits' | 'canvasPlacements' | 'canvasRelations' | 'notes' | 'noteWrites' | 'noteLifecycle'
   | 'scheduledTasks' | 'scheduledTaskWrites' | 'calendar' | 'events' | 'calendarCreate' | 'calendarUpdate' | 'calendarDelete'
-  | 'knowledge' | 'knowledgeWrites' | 'skillMetadata' | 'skillManagement'>
+  | 'knowledge' | 'knowledgeWrites' | 'skillMetadata' | 'skillManagement' | 'publishClientsChanged'>
 
 export type ImOwnerToolFactory = (lease: AgentDispatchLease, timezone: string, authorize: () => Promise<boolean>, binding: Pick<AgentRunBinding, 'selection' | 'resolve'>, verifiedOwner?: boolean) => Promise<{
   tools: SharedOwnerToolOptions & Pick<AgentToolRegistryOptions,

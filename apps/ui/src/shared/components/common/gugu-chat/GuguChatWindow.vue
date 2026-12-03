@@ -132,18 +132,20 @@
            排水真正发送时才作为用户气泡落入对话，后面跟本轮回复。 -->
       <div v-if="pendingQueue.length" class="chat-pending-strip" role="list" :aria-label="t('chatUi.pendingQueue')">
         <div v-for="item in pendingQueue" :key="`${item.queueId}:${item.key}`" class="chat-pending-item" role="listitem">
-          <span class="chat-pending-state">
-            <Icon name="status.loading" :size="11" class="chat-pending-spin" />
-            <span>{{ t(item.steeringRunId ? 'chatUi.steerAccepted' : 'chatUi.pendingQueue') }}</span>
-          </span>
-          <span class="chat-pending-text" :title="item.text">{{ item.text || t('chatUi.pendingQueue') }}</span>
-          <button v-if="streaming && !item.steeringRunId && item.sessionId != null
-            && (item.text.trim() || item.references?.length || item.attachments?.length)
-            && (!item.attachments?.length || item.attachments.every(attachment => attachment.attach_id))"
-            type="button" class="chat-pending-remove chat-pending-steer" @click="emit('steerQueued', item.queueId, item.key)">
-            {{ t('chatUi.steerQueued') }}
-          </button>
-          <button v-if="!item.steeringRunId" class="chat-pending-remove" :title="t('chatUi.removeQueued')" :aria-label="t('chatUi.removeQueued')" @click="emit('removeQueued', item.queueId, item.key)">
+          <div class="chat-pending-actions">
+            <span class="chat-pending-state">
+              <Icon name="status.loading" :size="11" class="chat-pending-spin" />
+              <span>{{ t(item.steeringRunId ? 'chatUi.steerAccepted' : 'chatUi.pendingQueue') }}</span>
+            </span>
+            <button v-if="streaming && !item.steeringRunId && item.sessionId != null
+              && (item.text.trim() || item.references?.length || item.attachments?.length)
+              && (!item.attachments?.length || item.attachments.every(attachment => attachment.attach_id))"
+              type="button" class="chat-pending-remove chat-pending-steer" @click="emit('steerQueued', item.queueId, item.key)">
+              {{ t('chatUi.steerQueued') }}
+            </button>
+          </div>
+          <span class="chat-pending-text" :title="item.text">{{ item.text || item.attachments?.[0]?.name || t('chatUi.pendingQueue') }}</span>
+          <button v-if="!item.steeringRunId" type="button" class="chat-pending-remove" :title="t('chatUi.removeQueued')" :aria-label="t('chatUi.removeQueued')" @click="emit('removeQueued', item.queueId, item.key)">
             <Icon name="action.close" :size="12" />
           </button>
         </div>
@@ -491,6 +493,7 @@ defineExpose({
 .chat-pin-panel-header {
   justify-content: space-between;
   padding: var(--space-sm) var(--space-md);
+  background: var(--surface-card-solid);
   border-bottom: 1px solid var(--gugu-chat-header-border);
 }
 .chat-pin-panel-header h2 { margin: 0; font-size: 14px; font-weight: 650; }
@@ -721,7 +724,7 @@ defineExpose({
 .chat-main.is-expanded .chat-pending-strip { padding-inline: 24px; }
 .chat-pending-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 24px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   width: fit-content;
@@ -761,7 +764,16 @@ defineExpose({
   cursor: pointer; transition: background 0.12s, color 0.12s;
 }
 .chat-pending-remove svg { display: block; }
-.chat-pending-steer { width: auto; padding-inline: var(--space-xs); white-space: nowrap; }
+.chat-pending-actions { display: flex; align-items: center; gap: var(--space-xs); }
+.chat-pending-steer {
+  width: auto;
+  padding-inline: var(--space-sm);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--action-secondary-border);
+  background: var(--action-secondary-bg);
+  color: var(--action-secondary-fg);
+  white-space: nowrap;
+}
 .chat-pending-remove:hover { background: color-mix(in srgb, var(--content-primary) 9%, transparent); color: var(--content-primary); }
 
 /* 收起按钮（窗口头部，不在侧栏里） */

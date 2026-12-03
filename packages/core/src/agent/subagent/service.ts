@@ -24,7 +24,7 @@ function startInputKey(agentId: string, input: DelegatedAgentInput): string {
 /** 父子通信只读写持久记录，执行归普通 Agent 调度。 */
 export function createSubagentService(ports: {
   deliveries: Pick<ReturnType<typeof createSubagentDeliveryStore>, 'admit' | 'read' | 'childIdentity' | 'readLaunch' | 'pending'
-    | 'resolveConversation' | 'list' | 'listConversations' | 'continueConversation' | 'activeExecutions'>
+    | 'resolveConversation' | 'resolveWaitTarget' | 'list' | 'listConversations' | 'continueConversation' | 'activeExecutions'>
   inbox: Pick<ReturnType<typeof createAgentInbox>, 'send' | 'pending'>
   childCheckpoints: Pick<RunStore<unknown>, 'read'>
   requestCancellation(identity: RunIdentity): Promise<void>
@@ -42,6 +42,15 @@ export function createSubagentService(ports: {
   async function notifySchedule() {
     try { await ports.schedule() }
     catch { /* 派单已提交，普通调度可以重新扫描。 */ }
+  }
+
+  async function childCheckpoint(parent: RunIdentity, runId: string) {
+    const identity = await ports.deliveries.childIdentity(parent, runId)
+    return identity ? ports.childCheckpoints.read(identity) : null
+  }
+
+  function inspectStatus(saved: string, checkpoint: Awaited<ReturnType<typeof childCheckpoint>>, outcome = checkpoint ? delegatedTerminalOutcome(checkpoint) : null) {
+    return outcome?.status ?? (checkpoint?.status === 'running' || checkpoint?.status === 'waiting' ? checkpoint.status : saved)
   }
 
   return {
@@ -100,22 +109,10 @@ export function createSubagentService(ports: {
     },
     async wait(parent: RunIdentity, childId: string, signal: AbortSignal) {
       await binding(parent)
-      let deliveryRunId: string | undefined
-      let saved = await ports.deliveries.read(parent, childId)
-      if (!saved) {
-        const conversation = await ports.deliveries.resolveConversation(parent, childId)
-        if (conversation) {
-          const launch = await ports.deliveries.readLaunch(conversation.parent, conversation.delivery.runId, true)
-          if (launch?.input.allowBackgroundReport) {
-            saved = conversation.delivery
-            deliveryRunId = saved.runId
-          }
-        }
-      }
+      const saved = (await ports.deliveries.resolveWaitTarget(parent, childId))?.delivery
       signal.throwIfAborted()
-      if (!saved?.outcome) throw new SubagentServiceError(saved ? 'AGENT_UNAVAILABLE' : 'RUN_NOT_FOUND')
-      return saved.consumed ? { childId, status: saved.outcome.status, alreadyDelivered: true as const }
-        : { ...saved.outcome, ...(deliveryRunId ? { deliveryRunId } : {}) }
+      if (!saved) throw new SubagentServiceError('RUN_NOT_FOUND')
+      return { childId, status: saved.status }
     },
     async cancel(parent: RunIdentity, childId: string) {
       await binding(parent)
@@ -132,16 +129,20 @@ export function createSubagentService(ports: {
       await binding(parent)
       if (childId === undefined) {
         const runs = await ports.deliveries.listConversations(parent) ?? await ports.deliveries.list(parent)
-        return { view: 'list' as const, runs: runs.map(({ runId: _runId, ...run }) => ({ ...run, agentId: searcherDefinition.id })) }
+        const entries = await Promise.all(runs.map(async ({ parentRunId, runId, ...run }) => {
+          const checkpoint = run.status === 'queued' || run.status === 'running'
+            ? await childCheckpoint({ ...parent, runId: parentRunId }, runId) : null
+          return { ...run, status: inspectStatus(run.status, checkpoint), agentId: searcherDefinition.id }
+        }))
+        return { view: 'list' as const, runs: entries }
       }
       const conversation = await ports.deliveries.resolveConversation(parent, childId)
       const origin = conversation?.parent ?? parent
       const saved = conversation?.delivery ?? await ports.deliveries.read(parent, childId)
       if (!saved) throw new SubagentServiceError('RUN_NOT_FOUND')
-      const identity = await ports.deliveries.childIdentity(origin, saved.runId)
-      const checkpoint = identity && await ports.childCheckpoints.read(identity)
+      const checkpoint = await childCheckpoint(origin, saved.runId)
       const outcome = saved.outcome ?? (checkpoint ? delegatedTerminalOutcome(checkpoint) : null)
-      const status = outcome?.status ?? (checkpoint?.status === 'running' || checkpoint?.status === 'waiting' ? checkpoint.status : saved.status)
+      const status = inspectStatus(saved.status, checkpoint, outcome)
       const finalMessage = presentation && outcome && 'finalMessage' in outcome
         ? outcome.finalMessage?.trim() : undefined
       const run = { childId, agentId: searcherDefinition.id, status, updatedAt: saved.updatedAt }

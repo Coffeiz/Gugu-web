@@ -52,12 +52,12 @@ function percent(value: number | null | undefined) {
 }
 </script>
 <style scoped>
-header { margin-bottom: 16px; min-width: 0; }
+header { margin-bottom: var(--space-lg); min-width: 0; }
 h3 { margin: 0; font-size: 14px; color: var(--text-primary); }
-p { margin: 4px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
+p { margin: var(--space-xs) 0 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
 .scenario-scroll { overflow-x: auto; }
 table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px; }
-th, td { padding: 10px 8px; text-align: right; border-bottom: 1px solid var(--panel-divider); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+th, td { padding: 10px var(--space-sm); text-align: right; border-bottom: 1px solid var(--panel-divider); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 th:first-child { min-width: 100px; text-align: left; }
 thead th { font-size: 11px; font-weight: 500; }
 tbody th { font-weight: 400; color: var(--text-primary); }

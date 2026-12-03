@@ -45,6 +45,7 @@
         <div class="pm-content-body" ref="pmBodyRef">
           <slot v-if="desktop && activeNav === 'byok' && $slots['desktop-model']" name="desktop-model" />
           <slot v-else-if="desktop && activeNav === 'workspaces' && $slots['desktop-workspaces']" name="desktop-workspaces" />
+          <slot v-else-if="desktop && activeNav === 'privacy'" name="desktop-privacy" />
           <slot v-else-if="desktop && activeNav === 'logs'" name="desktop-logs" />
           <template v-else>
             <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
@@ -132,11 +133,12 @@ const { t } = useI18n()
 const displayLabel = computed(() => authStore.user?.displayName || authStore.user?.username || '—')
 const initial = computed<string>(() => (displayLabel.value.charAt(0) || '?').toUpperCase())
 
-type ProfileNavItem = { key?: string; label?: string; icon?: string; divider?: boolean }
-const webNavItems: ProfileNavItem[] = [
+type ProfileNavItem = { key?: string; label?: string; icon?: string; divider?: boolean; desktopOnly?: boolean }
+const profileNavItems: ProfileNavItem[] = [
   { key: 'info', label: 'sharedUi.personalInfo', icon: 'user.default' },
   { key: 'account', label: 'sharedUi.accountSecurity', icon: 'user.security' },
   { key: 'prefs', label: 'desktopSettings.general', icon: 'user.settings' },
+  { key: 'privacy', label: 'pageUi.desktopPrivacy', icon: 'user.security', desktopOnly: true },
   { key: 'data', label: 'profileDataUi.nav', icon: 'user.data' },
   { divider: true },
   { key: 'gugu', label: 'sharedUi.guguSettings', icon: 'user.gugu' },
@@ -144,10 +146,9 @@ const webNavItems: ProfileNavItem[] = [
   { key: 'byok', label: 'sharedUi.modelConfigNav', icon: 'user.security' },
   { key: 'tools', label: 'sharedUi.capabilityConfig', icon: 'admin.wrench' },
   { key: 'workspaces', label: 'filesUi.workEnvironment', icon: 'admin.folder' },
+  { key: 'logs', label: 'desktopSettings.logs', icon: 'admin.wrench', desktopOnly: true },
 ]
-const navItems = computed(() => props.desktop
-  ? [...webNavItems, { key: 'logs', label: 'desktopSettings.logs', icon: 'admin.wrench' }]
-  : webNavItems)
+const navItems = computed(() => profileNavItems.filter(item => props.desktop || !item.desktopOnly))
 const activeNav = ref(props.initialNav || 'info')
 function navLabel(item?: ProfileNavItem) {
   return item?.label ? t(item.label) : ''

@@ -1,3 +1,4 @@
+import { createSubagentDeliveryStore, markSubagentExecutionRunning, registerBackgroundWait } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'
 import { createAgentInboxDecoder, type AgentInboxRow, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/core/agent/run/codec'
@@ -16,6 +17,8 @@ export interface AgentRunHistoryWrite<C> {
 }
 
 export interface AgentRunStoreOptions<C> {
+  backgroundWaitEnabled?: boolean
+  trackSubagentExecution?: boolean
   /** 仅在子交付成功提交后提示调度器检查持久等待。 */
   onSubagentDeliveryCommitted?(parent: RunIdentity): void | Promise<void>
   /** 私有Provider状态与每次checkpoint CAS同事务；只允许当前client与内存，不得执行网络或另借连接。 */
@@ -172,12 +175,23 @@ export function createPostgresAgentRunStore<C>(
       const { rows } = await pool.query<AgentInboxRow & { recipient_run_id: string }>(`
         SELECT message_id,sender_session_id,sender_run_id,recipient_run_id,nonce,payload
         FROM agent_inbox_messages m WHERE owner_id=$1 AND recipient_session_id=$2 AND consumed_checkpoint_version IS NULL
-          AND (recipient_run_id=$3 OR EXISTS (SELECT 1 FROM agent_subagent_deliveries d
+          AND (recipient_run_id=$3
+            OR (sender_session_id=recipient_session_id AND sender_run_id=recipient_run_id AND call_id LIKE 'background-wait:%')
+            OR EXISTS (SELECT 1 FROM agent_subagent_deliveries d
             WHERE d.owner_id=m.owner_id AND d.parent_session_id=m.recipient_session_id
               AND d.parent_run_id=m.recipient_run_id AND d.child_run_id=m.sender_run_id))
         ORDER BY sequence LIMIT 16`, [identity.ownerId, identity.sessionId, identity.runId])
       return rows.map(row => decodeInbox({ ...identity, runId: row.recipient_run_id }, row))
     },
+    ...(options.backgroundWaitEnabled ? {
+      async readBackgroundWaitTarget(identity: RunIdentity, childId: string) {
+        const client = await pool.connect()
+        try {
+          return await withBorrowedAgentPostgres(client, db =>
+            createSubagentDeliveryStore(db, secretKey, undefined, 'postgres').readBackgroundWaitTarget(identity, childId))
+        } finally { client.release() }
+      },
+    } : {}),
     async readSubagentFinals(identity) {
       validateIdentity(identity)
       const { rows } = await pool.query<SubagentDeliveryRow & { parent_run_id: string }>(`
@@ -240,8 +254,8 @@ export function createPostgresAgentRunStore<C>(
         // 与租约获取和释放保持一致的 session → lease → checkpoint 锁顺序。
         if (!await lockAgentRunSession(client, identity)) throw new RunStoreRejected('lease_lost')
         await assertLease(client, identity, change.lease)
-        const current = await client.query<{ version: string | number; sequence: string | number; nonce: Buffer; payload: Buffer }>(
-          `SELECT version, sequence, nonce, payload FROM agent_run_checkpoints
+        const current = await client.query<{ status: string; version: string | number; sequence: string | number; nonce: Buffer; payload: Buffer }>(
+          `SELECT status, version, sequence, nonce, payload FROM agent_run_checkpoints
            WHERE user_id = $1 AND session_id = $2 AND run_id = $3
            FOR UPDATE`,
           [identity.ownerId, sessionNumber(identity.sessionId), identity.runId],
@@ -286,6 +300,12 @@ export function createPostgresAgentRunStore<C>(
           INSERT INTO agent_subagent_waits(owner_id,parent_session_id,parent_run_id,child_id,deadline_ms) VALUES($1,$2,$3,$4,$5)
           ON CONFLICT(owner_id,parent_session_id,parent_run_id) DO UPDATE SET child_id=excluded.child_id, deadline_ms=excluded.deadline_ms`,
         [identity.ownerId, identity.sessionId, identity.runId, change.subagentWaitChildId, change.checkpoint.subagentWaitDeadline ?? null])
+        if (options.trackSubagentExecution && current.rows[0].status === 'preparing' && change.checkpoint.status === 'running')
+          await withBorrowedAgentPostgres(client, tx => markSubagentExecutionRunning(tx, identity, new Date().toISOString()))
+        const waits = change.checkpoint.backgroundWaits
+        if (change.checkpoint.status === 'completed' && waits?.length) await withBorrowedAgentPostgres(client, async tx => {
+          for (const wait of waits) await registerBackgroundWait(tx, identity, wait)
+        })
         const delivered = [...new Set(change.subagentFinalIds ?? [])]
         if (delivered.length) {
           const consumed = await client.query(`UPDATE agent_subagent_deliveries
@@ -336,6 +356,10 @@ export function createPostgresAgentRunStore<C>(
         if (change.history !== null)
           await options.writeHistory(client, identity, change.history, change.checkpoint)
       }, (error) => isPostgresUniqueViolation(error) ? new RunStoreRejected('conflict') : error)
+      if (change.checkpoint.status === 'completed' && change.checkpoint.backgroundWaits?.length && options.onSubagentDeliveryCommitted) {
+        try { await options.onSubagentDeliveryCommitted(identity) }
+        catch { /* 等待已提交，调度循环会重新扫描。 */ }
+      }
       if (change.subagentTerminalDelivery && options.onSubagentDeliveryCommitted) {
         try { await options.onSubagentDeliveryCommitted(change.subagentTerminalDelivery.parent) }
         catch { /* 通知丢失由调度扫描补偿，事务已提交。 */ }

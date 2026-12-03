@@ -88,6 +88,12 @@ export function mapSessionMessageDelta(
         _completedAt: event.completedAt, _updatedAt: event.updatedAt,
         _syncKey: displayEventKey(event),
       }
+    : event.kind === 'context_compacted'
+      ? {
+          id: mkid(), role: 'context_compacted', text: '', runId: event.runId, roundId: event.roundId,
+          time: displayTime(event.createdAt), _timelineOrder: event.timelineOrder, _createdAt: event.createdAt,
+          _syncKey: displayEventKey(event),
+        }
     : {
         id: mkid(), role: 'tool', text: '', toolCallId: event.toolCallId,
         _replayedTool: true,

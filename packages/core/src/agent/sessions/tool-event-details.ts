@@ -33,7 +33,7 @@ export function createSqlAgentToolEventDetails(db: Kysely<any>, backend: 'postgr
       const details: Record<string, unknown> = {}
       for (const key of ['toolInput', 'toolResult']) if (key in event) details[key] = event[key]
       if (getRunSecret && typeof event.runId === 'string'
-        && (event.toolName === 'agent_wait' || event.toolName === 'subagent_result')) {
+        && event.toolName === 'subagent_result') {
         const result = detailRecord(event.toolResult)
         const childId = detailRecord(result.run).childId ?? result.childId ?? detailRecord(event.toolInput).childId
         if (typeof childId === 'string' && /^[a-f0-9]{8}$/.test(childId)) {

@@ -613,4 +613,8 @@ Object.assign(messages['ja-JP'], { projectContactUi: { none: 'なし' } })
 Object.assign(messages['zh-CN'].viewerUi, { videoPlay: '播放', videoPause: '暂停', videoProgress: '播放进度', videoVolume: '音量', enterPictureInPicture: '画中画', exitPictureInPicture: '退出画中画' })
 Object.assign(messages['ja-JP'].viewerUi, { videoPlay: '再生', videoPause: '一時停止', videoProgress: '再生位置', videoVolume: '音量', enterPictureInPicture: 'ピクチャーインピクチャー', exitPictureInPicture: 'ピクチャーインピクチャーを終了' })
 Object.assign(messages['en-US'].viewerUi, { videoPlay: 'Play', videoPause: 'Pause', videoProgress: 'Playback position', videoVolume: 'Volume', enterPictureInPicture: 'Picture in picture', exitPictureInPicture: 'Exit picture in picture' })
+
+Object.assign(messages['zh-CN'], { notificationCenter: { system: '系统通知', unread: '未读通知', markRead: '标为已读', more: '加载更多' } })
+Object.assign(messages['en-US'], { notificationCenter: { system: 'System notifications', unread: 'Unread notifications', markRead: 'Mark as read', more: 'Load more' } })
+Object.assign(messages['ja-JP'], { notificationCenter: { system: 'システム通知', unread: '未読通知', markRead: '既読にする', more: 'もっと見る' } })
 }

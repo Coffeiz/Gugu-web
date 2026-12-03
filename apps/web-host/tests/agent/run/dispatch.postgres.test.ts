@@ -1,3 +1,4 @@
+import { createPostgresCurrentTurnReader } from '../../../src/modules/agent/context/source.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -99,7 +100,7 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,phase text DEFAULT 'idle');
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
@@ -275,6 +276,16 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
     assert.equal((await pool.query('SELECT count(*)::int AS count FROM conversation_messages WHERE id IN (9,10)')).rows[0].count, 2)
     await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (3,$1)', [owner])
     await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (12,3,'user'),(13,3,'user')")
+    await pool.query(`UPDATE conversation_messages SET role='system',run_id='expired',
+      content_json='{"kind":"subagent_background_wake"}'::jsonb WHERE id=12`)
+    const readWake = createPostgresCurrentTurnReader(pool, '12', async () => {
+      throw new Error('内部唤醒不能经过用户消息解析')
+    })
+    const wakeIdentity = { ownerId: owner, sessionId: '3', runId: 'expired' }
+    assert.match((await readWake(wakeIdentity)).extraReminder ?? '', /子任务/)
+    await assert.rejects(readWake({ ...wakeIdentity, runId: 'unrelated-run' }))
+    await assert.rejects(readWake({ ...wakeIdentity, ownerId: randomUUID() }))
+
     await pool.query("INSERT INTO agent_run_startups VALUES ($1,3,'expired','pending',now()),($1,3,'after-expired','pending',now())", [owner])
     for (const [runId, userMessageId] of [['expired', 12], ['after-expired', 13]] as const) {
       const id = { ownerId: owner, sessionId: '3', runId }
@@ -319,7 +330,7 @@ test('旧调度载荷在 Harness 活跃时不标记，释放后阻塞且保留�
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
@@ -352,7 +363,7 @@ for (const prompt of [
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz DEFAULT clock_timestamp());
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);

@@ -17,6 +17,7 @@ import { downloadMarkdownMathPng, toggleMarkdownMathSource } from '@/utils/chart
 // 工具名 → 受影响数据域，咕咕操作后据此刷新前端，免手动刷新页面。
 // 与后端 RESOURCE_BY_TOOL（app/core/events.py）保持一致——漏了哪个工具，对应视图就不会实时刷新。
 // consumeStream() 的 tool_done 分支也要按同一份集合即时 bump 对应资源，故导出。
+const CONTACT_TOOLS = new Set(['create_contact', 'update_contact', 'delete_contact'])
 export const PROJECT_TOOLS = new Set(['create_project','update_project','delete_project','archive_project','update_stage','set_priority','set_color','add_stage','remove_stage','rename_stage','set_stages'])
 export const CALENDAR_TOOLS = new Set(['create_event','update_event','delete_event'])
 export const FILE_TOOLS = new Set(['edit_file','create_file','rename_file','move_items','copy_file','create_folder','delete_file','rename_folder','delete_folder','save_attachment','restore_file','permanent_delete'])
@@ -53,6 +54,7 @@ export function useChatActions(options: {
     if (!usedTools.size) return
     const has = (set: Set<string>) => [...usedTools].some(t => set.has(t))
     try {
+      if (has(CONTACT_TOOLS)) liveStore.bump('clients')
       if (has(PROJECT_TOOLS)) await projectStore.fetchProjects()
       if (has(CALENDAR_TOOLS)) { calendarSignal.value++; projectStore.fetchUpcomingCalEvents?.() }
       // 文件：刷文件管理器（uploadSignal）+ 确定性 bump rev.files 让打开的预览窗重载。

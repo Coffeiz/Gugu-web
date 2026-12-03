@@ -12,7 +12,11 @@ const baseline = definePostgresMigration({
   tables: postgresBaselineTables,
   functions: postgresBaselineFunctions,
   downstreamIndexes: [conversationRoleSequenceIndex],
-  downstreamStages: [{ revision: '0052_contact_address', addedFields: ['clients.address'] }],
+  downstreamStages: [
+    { revision: '0052_contact_address', addedFields: ['clients.address'] },
+    { revision: '0054_im_group_disabled_notices', addedFields: ['user_bots.group_disabled_epoch'] },
+    { revision: '0057_subagent_wait_deadline', addedFields: ['agent_subagent_waits.deadline_ms'] },
+  ],
 })
 
 export const checkPostgresBaseline = baseline.check

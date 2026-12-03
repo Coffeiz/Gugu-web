@@ -114,9 +114,6 @@ html[data-theme][data-family] .cal-toolbar .today-btn:hover {
   background: var(--control-bg-hover);
   border-color: var(--input-border-hover);
 }
-html[data-theme][data-family] .cal-toolbar .view-toggle { background: var(--action-soft); }
-html[data-theme][data-family] .cal-toolbar .view-toggle button { color: var(--content-secondary); }
-html[data-theme][data-family] .cal-toolbar .view-toggle button.on { color: var(--selection-fg); }
 
 html[data-theme][data-family] .cal-sidebar .add-event-btn {
   color: var(--action-primary);

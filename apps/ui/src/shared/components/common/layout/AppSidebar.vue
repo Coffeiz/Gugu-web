@@ -33,11 +33,7 @@
       <div class="nav-divider"></div>
       <div class="nav-section">
         <span class="nav-label">{{ t('navigation.notifications') }}</span>
-        <div class="notif-anchor" ref="notifBtnRef">
-          <button class="nav-item notif-btn" :class="{ 'notif-active': notifOpen }" @click.stop="toggleNotif">
-            <Icon name="admin.bell" class="nav-icon" size="sm" tone="inherit" /><span class="nav-label-text">{{ t('navigation.notifications') }}</span><span v-if="uiStore.notifCount" class="badge">{{ uiStore.notifCount }}</span>
-          </button>
-        </div>
+        <NavItem to="/notifications" icon="admin.bell">{{ t('navigation.notifications') }}<template v-if="uiStore.notifCount" #badge>{{ uiStore.notifCount }}</template></NavItem>
       </div>
     </nav>
 
@@ -74,37 +70,12 @@
         <button class="settings-menu-item danger" @click="handleLogout"><Icon name="user.sign-out" size="sm" tone="inherit" />{{ t('layout.logout') }}</button>
       </div>
     </Transition>
-    <Transition name="notif-pop">
-      <div v-if="notifOpen" class="notif-popup" ref="notifPopupRef" :style="notifStyle" @click.stop>
-        <div class="notif-popup-surface">
-          <div class="notif-header">
-            <span class="notif-title">{{ t('navigation.notifications') }}</span>
-            <div class="notif-header-actions">
-              <button v-if="pushAvailable" class="notif-mark-all" :disabled="pushBusy"
-                @click="changePush">{{ pushEnabled ? $t('pageUi.disablePush') : $t('pageUi.enablePush') }}</button>
-              <button class="notif-mark-all" @click="markAllRead">{{ t('layout.markAllRead') }}</button>
-              <button class="notif-mark-all notif-clear" :disabled="!notifications.length || clearingNotifications" @click="clearNotifications">{{ t('layout.clearNotifications') }}</button>
-            </div>
-          </div>
-          <div class="notif-list scroll-surface scroll-surface--compact">
-            <div v-for="n in notifications" :key="n.id ?? ''" class="notif-item" :class="{ unread: n.unread }" @click="n.id != null && uiStore.markRead(n.id)">
-              <span class="notif-dot" :style="{ background: n.color }"></span>
-              <div class="notif-body"><div v-if="n.title" class="notif-msg">{{ n.title }}</div><div class="notif-meta" :class="{ 'as-title': !n.title }"><MarkdownView :text="n.content || n.meta || ''" /></div></div>
-              <span v-if="n.unread" class="notif-badge"></span>
-            </div>
-          </div>
-          <div v-if="notifications.length === 0" class="notif-empty">{{ t('layout.noNotifications') }}</div>
-        </div>
-      </div>
-    </Transition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
 import { useMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
-import { createPressOutsideGuard } from '@/composables/shared/pressOutsideClose'
-import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/projects'
 import { useUiStore } from '@/stores/ui'
@@ -120,18 +91,10 @@ import { canAccessTerminals, mcpApi, workspacesApi } from '@/services/api'
 import { RESOURCE_REFRESH_EVENTS } from '@/services/resourceRefreshEvents'
 import { SUPPORT_ALIPAY_QR_URL, SUPPORT_KOFI_URL, SUPPORT_WECHAT_QR_URL } from '@/config/support'
 import { useI18n } from 'vue-i18n'
-import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { showAppError } from '@/composables/core/useAppToast'
-
-import { browserReminderControls, toggleBrowserPush } from '@/composables/schedules/browserNotifications'
 
 const router = useRouter()
 const route = useRoute()
-const { pushAvailable, pushEnabled, pushBusy } = browserReminderControls
-function changePush() {
-  const ownerId = authStore.user?.id
-  if (ownerId) void toggleBrowserPush(ownerId, () => authStore.user?.id === ownerId)
-}
 const projectStore = useProjectStore()
 const uiStore = useUiStore()
 const authStore = useAuthStore()
@@ -192,13 +155,6 @@ async function refreshTerminalVisibility() {
 const settingsOpen = ref(false)
 const userCardRef = ref<HTMLElement | null>(null)
 const settingsStyle = ref<Record<string, string>>({})
-const notifOpen = ref(false)
-const notifBtnRef = ref<HTMLElement | null>(null)
-const notifPopupRef = ref<HTMLElement | null>(null)
-const notifStyle = ref({})
-const notifications = computed(() => uiStore.notifications)
-const clearingNotifications = ref(false)
-
 function updateSettingsPosition() {
   if (!settingsOpen.value) return
   const rect = userCardRef.value?.getBoundingClientRect()
@@ -217,64 +173,19 @@ function toggleSettings() {
   if (settingsOpen.value) nextTick(updateSettingsPosition)
 }
 
-function toggleNotif() {
-  if (notifOpen.value) { notifOpen.value = false; return }
-  notifOpen.value = true
-  nextTick(() => {
-    const rect = notifBtnRef.value?.getBoundingClientRect()
-    if (!rect) return
-    const gap = 16, MIN = 240
-    let top = rect.top
-    let maxHeight = window.innerHeight - top - gap
-    if (maxHeight < MIN) { top = Math.max(gap, window.innerHeight - gap - MIN); maxHeight = window.innerHeight - top - gap }
-    notifStyle.value = { position:'fixed', top:top+'px', left:(rect.right+10)+'px', width:'300px', maxHeight:maxHeight+'px', zIndex:1000 }
-  })
-}
+function openNotifications() { void router.push('/notifications') }
 function handlePushClick(event: MessageEvent) {
-  if (event.data?.type === 'gugu:open-notifications' && !notifOpen.value) toggleNotif()
+  if (event.data?.type === 'gugu:open-notifications') openNotifications()
 }
-
-onMounted(() => navigator.serviceWorker?.addEventListener('message', handlePushClick))
-onUnmounted(() => navigator.serviceWorker?.removeEventListener('message', handlePushClick))
 
 watch(() => route.query.notifications, value => {
-  if (value === 'open' && !notifOpen.value) toggleNotif()
-}, { immediate: true, flush: 'post' })
+  if (value === 'open') void router.replace('/notifications')
+}, { immediate: true })
 
-function markAllRead() { uiStore.markAllRead() }
-async function clearNotifications() {
-  if (!notifications.value.length || clearingNotifications.value) return
-  const confirmed = await confirmDialog({
-    title: t('layout.clearNotificationsTitle'),
-    message: t('layout.clearNotificationsMessage'),
-    tone: 'danger',
-    confirmText: t('layout.clearNotifications'),
-  })
-  if (!confirmed) return
-  clearingNotifications.value = true
-  try {
-    await uiStore.clearNotifications()
-  } catch {
-    showAppError(t('layout.clearNotificationsFailed'))
-  } finally {
-    clearingNotifications.value = false
-  }
-}
-// 拖选保护：弹层内拖选文字移出后松开，click 落在外面，不能因此误关
-const pressGuard = createPressOutsideGuard((t: Node) => {
-  if (t instanceof HTMLElement && t.closest('.nb-stack')) return true
-  return !!(notifPopupRef.value?.contains(t) || notifBtnRef.value?.contains(t))
-})
-function onSidebarPress(e: MouseEvent) { pressGuard.notePress(e) }
+function closeAll() { settingsOpen.value = false }
 
-function closeAll(e: MouseEvent) {
-  if (!pressGuard.shouldCloseOn(e)) return
-  if ((e?.target as HTMLElement | null)?.closest?.('.nb-stack')) return
-  settingsOpen.value = false
-  if (notifPopupRef.value && !notifPopupRef.value.contains(e?.target as Node) && !notifBtnRef.value?.contains(e?.target as Node)) notifOpen.value = false
-}
 onMounted(() => {
-  document.addEventListener('mousedown', onSidebarPress, true)
+  navigator.serviceWorker?.addEventListener('message', handlePushClick)
   document.addEventListener('click', closeAll)
 })
 watch(() => liveStore.resourceEvent, (event) => {
@@ -291,7 +202,7 @@ onMounted(() => {
   window.addEventListener('scroll', updateSettingsPosition, true)
 })
 onUnmounted(() => {
-  document.removeEventListener('mousedown', onSidebarPress, true)
+  navigator.serviceWorker?.removeEventListener('message', handlePushClick)
   document.removeEventListener('click', closeAll)
   window.removeEventListener('focus', refreshTerminalVisibility)
   window.removeEventListener('resize', updateSettingsPosition)
@@ -350,52 +261,4 @@ onUnmounted(() => {
 .settings-popup .settings-menu-item.danger:hover:not(:disabled)::before { opacity:1; }
 .settings-popup .settings-menu-sep { height:1px; background:var(--settings-popup-divider,rgba(0,0,0,.06)); margin:3px 0; pointer-events:none; }
 
-.notif-popup { position:fixed; z-index:var(--scrollbar-overlay-z-index); overflow:visible; display:flex; flex-direction:column; }
-.notif-popup-surface {
-  background:var(--popup-surface-bg);
-  backdrop-filter:var(--popup-surface-blur);
-  -webkit-backdrop-filter:var(--popup-surface-blur);
-  border:1px solid var(--popup-surface-border);
-  border-radius:var(--popup-surface-radius);
-  box-shadow:var(--popup-surface-shadow);
-  overflow:hidden; display:flex; flex-direction:column; min-height:0; height:100%;
-}
-.notif-header {
-  display:flex; align-items:center; justify-content:space-between; padding:13px 14px 10px;
-  border-bottom:1px solid var(--popup-divider);
-}
-.notif-header-actions { display:flex; align-items:center; gap:4px; }
-.notif-title { font-size:13px; font-weight:700; color:var(--content-primary); }
-.notif-mark-all {
-  font-size:11px; font-weight:500; color:var(--popup-item-fg-muted); background:none; border:none;
-  cursor:pointer; font-family:var(--font-family-ui); padding:2px 6px; border-radius:6px;
-  transition:background .12s;
-}
-.notif-mark-all:hover { background:var(--popup-item-bg-hover); }
-.notif-mark-all:disabled { opacity:.45; cursor:default; }
-.notif-mark-all:disabled:hover { background:none; }
-.notif-clear { color:var(--status-danger); }
-.notif-list {
-  padding:6px; display:flex; flex-direction:column; gap:2px; flex:1; min-height:0; overflow-y:auto;
-}
-.notif-item {
-  display:flex; align-items:flex-start; gap:10px; padding:9px 10px; border-radius:10px; cursor:pointer;
-  transition:background .12s; position:relative;
-}
-.notif-item:hover { background:var(--popup-item-bg-hover); }
-.notif-item.unread { background:var(--color-accent-faint); }
-.notif-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; margin-top:4px; opacity:.8; }
-.notif-body { flex:1; min-width:0; }
-.notif-msg { font-size:12px; font-weight:500; color:var(--content-primary); line-height:1.4; }
-.notif-item.unread .notif-msg { font-weight:600; }
-.notif-meta {
-  font-size:11px; color:var(--content-tertiary); margin-top:3px; line-height:1.55;
-  word-break:break-word; overflow-wrap:break-word;
-}
-.notif-meta.as-title { color:var(--content-primary); font-size:12px; margin-top:0; }
-.notif-badge {
-  width:7px; height:7px; border-radius:50%; background:var(--action-primary); flex-shrink:0; margin-top:5px;
-}
-.notif-empty { padding:24px; text-align:center; font-size:12px; color:var(--content-tertiary); }
-.notif-pop-enter-active { transition:opacity .16s,transform .18s cubic-bezier(.34,1.2,.64,1); }.notif-pop-leave-active { transition:opacity .12s,transform .12s ease-in; }.notif-pop-enter-from { opacity:0; transform:translateX(-8px) scale(.97); }.notif-pop-leave-to { opacity:0; transform:translateX(-6px) scale(.97); }
 </style>

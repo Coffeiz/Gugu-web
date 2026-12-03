@@ -224,6 +224,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const subagentWakeAbort = new AbortController()
   const subagentWake = createDesktopSubagentWake({
     db, databasePath, ownerId, signal: subagentWakeAbort.signal, notify,
+    startBackgroundWake: (parent, signal) => sessionRuns.startBackgroundWake(parent, signal),
     activeRunDone: sessionId => running.get(sessionId)?.done,
     resumeCheckpoint: (checkpoint, signal) => sessionRuns.resumeCheckpoint(checkpoint, signal),
   })
@@ -724,6 +725,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       }) : undefined
       : createWebLinkButtonDeliveryPort(authorize)
     const registry = createOwnerToolRegistry({
+      publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
       ...(sessionId !== null ? { conversationPins: createConversationPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
       ...(listMail ? { listMail } : {}),
       ...(sendEmail ? { sendEmail } : {}),
@@ -870,7 +872,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         mcpCrypto, resolveProxy, authorize, hostRequest, configuredAgentTools, desktopPrivateImOwner, skills,
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
         deepResearch, similarImageSearch, webSearch, httpGet, sendFile, memberSendFile,
-        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret)),
+        delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', desktopChat && !imSession),
       })
     const adapter = adapterFor(config)
     const imageOverride = config.capability_overrides?.image ?? config.image
@@ -1027,7 +1029,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const agent = createSqliteAgentRuntime({
       observation,
       settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
-      db, secret, history: { persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
+      db, secret, history: { backgroundWaitEnabled: desktopChat && !imSession, persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
         onCommitted: identity => notify(Number(identity.sessionId), identity.runId),
         async bindRun(tx, identity, input) {
           if (input.queueClaim) await createSqlAgentPendingQueue(db, 'sqlite', {}).consumeClaim(
@@ -1262,6 +1264,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         await dispatchAdmittedChild(childSecret, identity)
         return true
       })
+      await subagentWake.scanBackgroundWaits()
     },
     resumeReflections,
     invalidateEmbedding() {

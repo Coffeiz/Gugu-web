@@ -30,11 +30,12 @@ describe('共享Provider视频决策，媒体端口明确替身',()=>{
  })
  it('MiniMax1800秒可用、超过拒绝，超过4MiB调用正式注入上传端口且不转码',async()=>{
   const c={...config,provider:'minimax',model:'MiniMax-M3',api_format:'anthropic'},d=deps(1800)
+  expect(await prepareProviderVideo(source,c,deps(0.879367),signal)).toMatchObject({type:'video',source:{type:'base64',fps:2}})
   expect((await prepareProviderVideo(source,c,d,signal)).type).toBe('video')
   await expect(prepareProviderVideo(source,c,deps(1800.1),signal)).rejects.toMatchObject({reason:'duration_limit'})
   d.transcodeVideo=async()=>{throw Error('M3不转码')};let uploads=0
   d.uploadVideo=async(s,selected)=>{uploads++;expect(s.size).toBe(4*1024*1024+1);expect(selected.api_format).toBe('anthropic');return'synthetic-id'}
-  expect(await prepareProviderVideo({...source,bytes:undefined,size:4*1024*1024+1,stream:async function*(){throw Error('由上传端口消费，不重复聚合')}},c,d,signal)).toMatchObject({type:'video',source:{type:'url',url:'mm_file://synthetic-id',fps:1}})
+  expect(await prepareProviderVideo({...source,bytes:undefined,size:4*1024*1024+1,stream:async function*(){throw Error('由上传端口消费，不重复聚合')}},c,d,signal)).toMatchObject({type:'video',source:{type:'url',url:'mm_file://synthetic-id',fps:2}})
   expect(uploads).toBe(1)
  })
  it('声明大小与真实源不一致拒绝，取消不回显取消原因',async()=>{

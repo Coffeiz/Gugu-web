@@ -40,9 +40,17 @@
     @body-click="onBodyClick" />
   <!-- 用户消息也走 MD 渲染（sanitize 后），和 AI 气泡同一条链路；样式差异由
        .user-md 在 GuguChat.vue 里按紫底气泡重映射。输入框侧保持纯文本不渲染。 -->
-  <div v-else-if="(!msg.subagentOutput || subagentExpanded) && !isQqAttachmentPlaceholder && (visibleUserText.trim() || msg.references?.length)" class="msg-bubble" :class="msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
-    <MarkdownView :html="(!userMessage.quotes.length ? msg.html : undefined) ?? renderChatMd(displayQQFaces(visibleUserText), msg.references)" :text="visibleUserText" chat render-math />
-  </div>
+  <template v-else-if="!isQqAttachmentPlaceholder && (visibleUserText.trim() || msg.references?.length)">
+    <Transition name="subagent-expand" :css="Boolean(msg.subagentOutput)">
+      <div v-if="!msg.subagentOutput || subagentExpanded" class="message-body-reveal" :class="{ 'is-subagent': msg.subagentOutput }">
+        <div class="message-body-reveal-inner">
+          <div class="msg-bubble" :class="msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
+            <MarkdownView :html="(!userMessage.quotes.length ? msg.html : undefined) ?? renderChatMd(displayQQFaces(visibleUserText), msg.references)" :text="visibleUserText" chat render-math />
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </template>
   <div v-if="msg.role === 'user' && msg.runOutcome" class="msg-run-outcome" role="status">
     <span class="msg-run-outcome-label">
       {{ t(msg.runOutcome.status === 'interrupted' ? 'chatUi.runInterrupted' : 'chatUi.runFailed') }}
@@ -343,6 +351,20 @@ function onBodyClick(event: MouseEvent) {
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.message-body-reveal, .message-body-reveal-inner { display: contents; }
+.message-body-reveal.is-subagent { display: grid; grid-template-rows: 1fr; max-width: 100%; min-width: 0; }
+.is-subagent > .message-body-reveal-inner { display: block; min-height: 0; min-width: 0; }
+.subagent-expand-enter-active, .subagent-expand-leave-active {
+  transition: grid-template-rows var(--motion-hover-card) var(--motion-ease-emphasis),
+    opacity var(--motion-hover-card) var(--motion-ease-standard);
+}
+.subagent-expand-enter-active > .message-body-reveal-inner,
+.subagent-expand-leave-active > .message-body-reveal-inner { overflow: clip; }
+.subagent-expand-enter-from, .subagent-expand-leave-to { grid-template-rows: 0fr; opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .subagent-expand-enter-active, .subagent-expand-leave-active { transition: none; }
 }
 
 .msg-run-outcome {

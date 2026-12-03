@@ -91,6 +91,7 @@ import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from './agent/
 import { createDesktopMailService } from './mail/index.js'
 import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
 import { registerDesktopIpc } from './ipc/register.js'
+import { createDesktopTrack } from './auth/track.js'
 import { createRemoteSessionStore } from './auth/store.js'
 
 
@@ -222,6 +223,7 @@ else {
       const filesRoot = join(smoke ? dataDirectory : app.getPath('documents'), 'Gugu-data')
       let filesOwner: string | undefined
       let releaseSkillLocks = () => {}
+      let desktopTrack: ReturnType<typeof createDesktopTrack> | undefined
       lifecycle = new DesktopLifecycle(async () => {
         const core = await CoreHost.launch(
           runtime.node,
@@ -234,6 +236,7 @@ else {
           await core.close()
           throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')
         }
+        core.captureFeatureUsage = (...args) => desktopTrack?.capture(...args)
         filesOwner = core.ownerId
         core.onStopped(() => releaseSkillLocks())
         return core
@@ -254,6 +257,8 @@ else {
       const remoteFetch: typeof fetch = (input, init) => egress.fetch(input, init)
       const getDeviceId = () => getDesktopDeviceId(dataDirectory)
       const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
+      desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
+      app.once('will-quit', desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
       const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy)
@@ -406,6 +411,10 @@ else {
         }
         if (method === 'agent.tools.policy' && Object.keys(params).length === 0)
           return desktopAgentToolPolicy()
+        if (method === 'agent.clients.changed' && Object.keys(params).length === 0) {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.clientsChanged)
+          return null
+        }
         if (method === 'agent.log.append') {
           if (typeof params.diagnostic !== 'boolean' || typeof params.line !== 'string'
             || params.line.length > 16_384 || !/^[^\r\n]+\n$/.test(params.line))
@@ -684,7 +693,10 @@ else {
           mainWindow.webContents.send(DESKTOP_CHANNELS.telegramConnectionChanged)
         chatFab.sendToPanel(DESKTOP_CHANNELS.telegramConnectionChanged)
       })
-      host.onAgentRunChanged((sessionId, _runId, interactionChanged) => {
+      host.onAgentRunChanged((sessionId, runId, interactionChanged) => {
+        if (runId) void desktopTrack?.uploadAgentUsage(
+          () => host.request('preferences.agentRunUsage', { sessionId, runId }),
+        )
         if (mainWindow && !mainWindow.isDestroyed())
           mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
         chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
@@ -709,8 +721,11 @@ else {
           mainWindow = undefined
           mainWindowLoad = undefined
         })
-        secureWindow(window, url => {
-          void shell.openExternal(url).catch(() => { console.warn('无法打开外部链接') })
+        secureWindow(window, (url, fallbackUrl) => {
+          void shell.openExternal(url).catch(error => {
+            if (fallbackUrl) return shell.openExternal(fallbackUrl)
+            throw error
+          }).catch(() => { console.warn('无法打开外部链接') })
         }, {
           uiUrl: trustedUiUrl,
           ...desktopPlatform().microphone,
@@ -816,6 +831,7 @@ else {
           useSystemProxy = updated.useSystemProxy === true
           fileOpenPreference = updated.fileOpenPreference
           keepGatewayOnline = updated.keepGatewayOnline !== false
+          desktopTrack?.setEnabled(updated.shareUsageStatistics === true)
           gatewayPower?.update()
           if (proxyChanged) {
             // QQ/飞书长连接在握手时选定代理，切换系统代理后重连以应用新路由。

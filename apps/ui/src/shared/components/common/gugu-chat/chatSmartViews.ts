@@ -70,7 +70,14 @@ function completedLayout(source: string): { view: Fields; complete: boolean } | 
   for (const item of broken.reverse()) {
     if (item.end <= end) prefix = prefix.slice(0, item.start) + 'null' + prefix.slice(item.end)
   }
-  try { return { view: object(JSON.parse(prefix + suffix)), complete: !suffix && !source.slice(end).trim() } } catch { return undefined }
+  const tail = source.slice(end).replace(/\s/gu, '')
+  // 末尾多闭合了一组 children 数组和容器，已有组件完整，按正常围栏渲染。
+  const extraClosure = suffix.length > 0 && tail.length === suffix.length + 2
+    && [...tail.matchAll(/\]\}/gu)].some(({ index }) =>
+      tail.slice(0, index) + tail.slice(index + 2) === suffix)
+  try {
+    return { view: object(JSON.parse(prefix + suffix)), complete: tail === suffix || extraClosure }
+  } catch { return undefined }
 }
 
 export function renderSmartView(source: string, unclosedFence = false) {

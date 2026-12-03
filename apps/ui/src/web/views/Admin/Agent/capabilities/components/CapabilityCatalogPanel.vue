@@ -60,17 +60,17 @@ onMounted(() => { void refresh() })
 
 <style scoped>
 .capability-catalog-card { min-height: calc(100vh - 230px); }
-.capability-catalog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.capability-catalog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
 .capability-catalog-title { margin: 0; color: rgba(255,255,255,0.88); font-size: 14px; font-weight: 700; line-height: 1.3; }
 .capability-catalog-desc { margin: 3px 0 0; color: rgba(255,255,255,0.38); font-size: 12px; line-height: 1.5; }
 .capability-refresh-btn { flex: 0 0 auto; padding: 6px 14px; border: 1px solid rgba(255,255,255,0.1); border-radius: 9px; background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.58); font-size: 13px; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
 .capability-refresh-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.82); border-color: rgba(255,255,255,0.16); }
 .capability-refresh-btn:disabled { opacity: .5; cursor: default; }
-.mcp-platform-setting { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; padding:14px 16px; border:1px solid rgba(255,255,255,0.08); border-radius:10px; background:rgba(255,255,255,0.035); }
+.mcp-platform-setting { display:flex; align-items:center; justify-content:space-between; gap:var(--space-lg); margin-bottom:18px; padding:14px var(--space-lg); border:1px solid rgba(255,255,255,0.08); border-radius:10px; background:rgba(255,255,255,0.035); }
 .mcp-platform-setting strong { color:rgba(255,255,255,0.88); font-size:13px; }
-.mcp-platform-setting p { margin:4px 0 0; color:rgba(255,255,255,0.42); font-size:12px; }
-.mcp-platform-saved { margin:-8px 0 14px; color:#77c99b; font-size:12px; }
-.capability-catalog-summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; color: rgba(255,255,255,0.58); font-size: 12px; }
+.mcp-platform-setting p { margin:var(--space-xs) 0 0; color:rgba(255,255,255,0.42); font-size:12px; }
+.mcp-platform-saved { margin:calc(-1 * var(--space-sm)) 0 14px; color:#77c99b; font-size:12px; }
+.capability-catalog-summary { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: 18px; color: rgba(255,255,255,0.58); font-size: 12px; }
 .capability-catalog-summary span { padding: 5px 9px; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; background: rgba(255,255,255,0.035); }
 .capability-catalog-warning { color: #f2be7e; }
 </style>

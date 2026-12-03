@@ -24,7 +24,17 @@ struct CalendarBridge {
         } else {
             guard status == .authorized else { return }
         }
-        for await _ in NotificationCenter.default.notifications(named: .EKEventStoreChanged, object: store) {
+        let center = NotificationCenter.default
+        let (changes, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let observer = center.addObserver(forName: .EKEventStoreChanged, object: store, queue: nil) { _ in
+            continuation.yield(())
+        }
+        defer {
+            center.removeObserver(observer)
+            continuation.finish()
+            withExtendedLifetime(store) {}
+        }
+        for await _ in changes {
             FileHandle.standardOutput.write(Data("changed\n".utf8))
         }
     }

@@ -7,6 +7,8 @@ import { isMailRecipient } from '@/api/mailLinks'
 
 defineProps<{ editing: boolean; busy: boolean; formId?: string }>()
 const fieldPrefix = useId()
+const desktopMac = document.documentElement.dataset.desktopShell === 'true' && /Macintosh/.test(navigator.userAgent)
+const nativeMap = (desktopMac || /Windows/.test(navigator.userAgent)) && 'guguDesktop' in window
 const fields = defineModel<ClientFields>({ required: true })
 const emit = defineEmits<{ save: []; cancel: [] }>()
 const rows = [
@@ -25,7 +27,9 @@ const visibleRows = computed(() => rows.flatMap(row => {
     const number = value.replace(/[\s().-]/g, '')
     if (/^\+?[0-9]{1,32}$/.test(number)) href = 'tel:' + number
   } else if (row.key === 'address') {
-    href = 'https://www.google.com/maps/search/?' + new URLSearchParams({ api: '1', query: value })
+    href = desktopMac
+      ? 'https://maps.apple.com/?' + new URLSearchParams({ q: value })
+      : 'https://www.google.com/maps/search/?' + new URLSearchParams({ api: '1', query: value })
   }
   return [{ ...row, value, href }]
 }))
@@ -53,7 +57,7 @@ const visibleRows = computed(() => rows.flatMap(row => {
       <div v-for="row in visibleRows" :key="row.key" class="contact-method">
         <dt><component :is="row.icon" size="var(--icon-size-sm)" aria-hidden="true" />{{ $t(row.label) }}</dt>
         <dd :class="{ 'contact-value--phone': row.key === 'phone' }">
-          <a v-if="row.href" class="contact-link" :href="row.href" :target="row.key === 'address' ? '_blank' : 'gugu-contact-handler'" :rel="row.key === 'address' ? 'noopener noreferrer' : undefined" data-system-contact-link>{{ row.value }}</a>
+          <a v-if="row.href" class="contact-link" :href="row.href" :target="row.key === 'address' ? (nativeMap ? 'gugu-contact-map' : '_blank') : 'gugu-contact-handler'" :rel="row.key === 'address' && !nativeMap ? 'noopener noreferrer' : undefined" data-system-contact-link>{{ row.value }}</a>
           <template v-else>{{ row.value }}</template>
         </dd>
       </div>

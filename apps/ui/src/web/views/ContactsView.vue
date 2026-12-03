@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ClientFields, ClientSummary } from '@gugu/core'
 import ContactsPage from '@/views/Contacts/index.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { clientsApi } from '@/services/api'
+import { useLiveStore } from '@/stores/live'
 import { useAuthStore } from '@/stores/auth'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 
 const { t } = useI18n()
 const auth = useAuthStore()
+const live = useLiveStore()
 const clients = ref<ClientSummary[]>([])
 const loading = ref(true)
 const failed = ref(false)
@@ -54,6 +56,12 @@ async function remove(client: ClientSummary) {
 }
 
 onMounted(load)
+watch(() => live.rev.clients, async () => {
+  try {
+    clients.value = await clientsApi.list()
+    failed.value = false
+  } catch (error) { showAppError(errorMessage(error)) }
+})
 </script>
 
 <template>

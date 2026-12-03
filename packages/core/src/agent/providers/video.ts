@@ -27,6 +27,7 @@ export async function prepareProviderVideo(source:VendorMediaSource,config:Provi
   if(typeof duration!=='number'||!Number.isFinite(duration)||duration<=0)throw new VideoMediaError('duration_unknown')
   if(limits.duration_limit_inclusive===true?duration>=maximum:duration>maximum)throw new VideoMediaError('duration_limit')
  }
+ const fps=number(limits,'video_fps',protocol==='anthropic'?1:2)
  let payload:VendorMediaSource={...source,...(typeof duration==='number'?{duration}:{})}
  if(protocol==='anthropic'){
   const maximum=number(limits,'max_size_bytes',90*1024*1024),dimension=number(limits,'compress_max_dim',1920),trigger=number(limits,'compress_trigger_bitrate',16*1024*1024)
@@ -41,7 +42,7 @@ export async function prepareProviderVideo(source:VendorMediaSource,config:Provi
   if(payload.size>maximum)throw new VideoMediaError('size')
   if(policy.name==='minimax'&&minimaxSupportsVideo(config.model)){
    const media=await prepareMiniMaxVideo(payload,config,deps,signal);throwIfCancelled(signal)
-   return {type:'video',source:media.mode==='file'?{type:'url',url:media.uri,fps:1}:{type:'base64',media_type:media.mime,data:media.data,fps:1}}
+   return {type:'video',source:media.mode==='file'?{type:'url',url:media.uri,fps}:{type:'base64',media_type:media.mime,data:media.data,fps}}
   }
   if(payload.size>number(limits,'base64_max',45*1024*1024))throw new VideoMediaError('upload')
  }else if(payload.size>number(limits,'inline_max_bytes',36*1024*1024))throw new VideoMediaError('size')
@@ -53,6 +54,6 @@ export async function prepareProviderVideo(source:VendorMediaSource,config:Provi
  const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length}
  let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
  const encoded=btoa(binary)
- return protocol==='anthropic'?{type:'video',source:{type:'base64',media_type:payload.mime,data:encoded,fps:1}}:
-  {type:'video_url',video_url:{url:`data:${payload.mime};base64,${encoded}`},fps:2,media_resolution:'default'}
+ return protocol==='anthropic'?{type:'video',source:{type:'base64',media_type:payload.mime,data:encoded,fps}}:
+  {type:'video_url',video_url:{url:`data:${payload.mime};base64,${encoded}`},fps,media_resolution:'default'}
 }

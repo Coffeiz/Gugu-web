@@ -1,5 +1,7 @@
 import { sendProactiveIm } from '../../im/gateway/delivery/proactive.js'
 import type { Pool } from 'pg'
+import { withNotificationRetention } from '@gugu/core/notifications'
+import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
 import type { ScheduledTaskTestNotificationPlan } from '@gugu/scheduler/tasks'
 import type { ScheduledTaskExecutionPorts } from '@gugu/core/agent/scenes/task'
 import type { AssertScheduledTaskLease } from '@gugu/scheduler'
@@ -31,6 +33,7 @@ type DeliveryOptions = {
   telegram?: ReturnType<typeof createScheduledTaskTelegramDelivery>
   recordImPush?: ImPushHistory
   webPushKey?: string
+  notificationPool?: Pick<Pool, 'connect'>
 }
 
 async function deliverEmail(
@@ -62,32 +65,36 @@ export function createPostgresScheduledTaskTestDelivery(
       await assertLease?.()
       result['邮件'] = await deliverEmail(plan, options.email, plan.emailAttachments)
     }
-    if (selected.has('web') || selected.has('chat')) {
+    const notifyWeb = selected.has('web') || selected.has('chat')
+    if (notifyWeb || (options.notificationPool && plan.keepNotice)) {
       await assertLease?.()
       let notification: NotificationRow | undefined
       try {
         const insertNotification = `INSERT INTO site_notifications(title,content,color,target,bubble,persist,bubble_expire_at,created_by,created_at)
-           VALUES($1,$2,$3,$4,TRUE,TRUE,NULL,'scheduled_task',NOW())
+           VALUES($1,$2,$3,$4,${notifyWeb ? 'TRUE' : 'FALSE'},TRUE,NULL,'scheduled_task',NOW())
            RETURNING id,title,content,color,bubble,persist`
-        const values = [plan.title, plan.text, '#7b7fb2', plan.ownerId]
-        const inserted = options.webPushKey
-          ? await pool.query<NotificationRow>(`WITH notice AS (${insertNotification}), queued AS (
+        const values = [plan.title.slice(0, 200), plan.text, '#7b7fb2', plan.ownerId]
+        const write = (connection: Pick<Pool, 'query'>) => notifyWeb && options.webPushKey
+          ? connection.query<NotificationRow>(`WITH notice AS (${insertNotification}), queued AS (
               INSERT INTO web_push_outbox(subscription_id, notification_id)
               SELECT s.id, notice.id FROM notice CROSS JOIN web_push_subscriptions s
               WHERE s.owner_id=$4::uuid AND s.vapid_key=$5
             )
             SELECT * FROM notice`, [...values, options.webPushKey])
-          : await pool.query<NotificationRow>(insertNotification, values)
+          : connection.query<NotificationRow>(insertNotification, values)
+        const inserted = options.notificationPool
+          ? await withPostgresTransaction(options.notificationPool, client => withNotificationRetention(client, plan.ownerId, 'scheduled_task', write))
+          : await write(pool)
         notification = inserted.rows[0]
       } catch { /* 数据库不可用时仍尝试投递到其他已配置渠道。 */ }
       if (notification) {
         await assertLease?.()
         let published = false
         try { published = await publish(plan.ownerId, { ...notification, source: 'scheduled_task' }) } catch { /* 持久通知仍可在通知中心读取。 */ }
-        result['web 通知'] = published ? '已发送' : '已保存（实时提示失败）'
+        result[notifyWeb ? 'web 通知' : '通知中心'] = published ? '已发送' : '已保存（实时提示失败）'
         if (plan.artifacts?.length) result['web 通知'] += '（网页通知不支持附件，图片未随通知显示）'
       } else {
-        result['web 通知'] = '发送失败（通知中心不可用）'
+        result[notifyWeb ? 'web 通知' : '通知中心'] = '发送失败（通知中心不可用）'
       }
     }
     const send = async (platform: 'qq' | 'feishu' | 'wechat' | 'telegram', deliver?: PreparedScheduledImDelivery) => {
@@ -127,6 +134,7 @@ export function createPostgresScheduledTaskResultDelivery(
   function resultPlan(task: Task, outcome: Parameters<ResultDelivery>[1]): ScheduledTaskDeliveryPlan {
     return {
       ownerId: task.ownerId,
+      keepNotice: true,
       channels: [...task.channels],
       title: outcome.status === 'failed' ? `${task.name}（执行失败）` : task.name,
       text: outcome.text,

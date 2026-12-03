@@ -631,7 +631,7 @@ export interface AgentRunner<C> {
 
 export interface DisplayItem {
   readonly eventId: string
-  readonly kind: 'assistant' | 'tool'
+  readonly kind: 'assistant' | 'tool' | 'context_compacted'
   readonly runId: string
   readonly roundId: string
   readonly sequence: number
@@ -822,6 +822,7 @@ export interface RunCheckpoint<C> {
   readonly acceptsSubagentFinals?: boolean
   readonly subagentWaitChildId?: string | null
   readonly subagentWaitDeadline?: number | null
+  readonly backgroundWaits?: readonly import('./subagent/background-wait.js').BackgroundWait[]
   readonly backgroundSubagentIds?: readonly string[]
   readonly agentInboxWaiting?: boolean
   readonly identity: RunIdentity

@@ -191,6 +191,25 @@ function scheduleFields(data: Record<string, unknown>) {
     .filter(([, value]) => value !== undefined))
 }
 
+export const desktopNotifications = {
+  async hasUnread() {
+    const items = await requestSchedule({ action: 'list-notifications', unreadOnly: true })
+    return Array.isArray(items) && items.length > 0
+  },
+  async list() {
+    const items: import('@gugu/core/desktop').DesktopNotification[] = []
+    let before: number | undefined
+    for (;;) {
+      const page = await requestSchedule({ action: 'list-notifications', ...(before === undefined ? {} : { before }) }) as typeof items
+      items.push(...page)
+      if (page.length < 20 || items.length >= 2000) return items
+      before = page.at(-1)!.id
+    }
+  },
+  markRead: (ids: number[]) => requestSchedule({ action: 'read-notifications', ids }),
+  onChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onScheduleChanged?.(listener),
+}
+
 export const desktopSchedules = {
   listDeliveryTargets: (platform: string) => requestSchedule({ action: 'targets', platform }) as Promise<{ groups: { chat_id: string; title: string }[]; private_available: boolean }>,
   channels: () => requestSchedule({ action: 'channels' }) as Promise<{ channels: string[] }>,
@@ -256,6 +275,7 @@ export const desktopData = {
     return bridge.purgeBoardProject(id)
   }),
   restoreBoardProject: (id: number) => callProjectBoard(bridge => bridge.restoreBoardProject(id)),
+  onClientsChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onClientsChanged?.(listener),
   clients: () => call(bridge => bridge.clients()),
   clientRelated: (id: number) => call(bridge => bridge.clientRelated(id)),
   createClient: (fields: Parameters<DesktopBridge['createClient']>[0]) => call(bridge => bridge.createClient(fields)),

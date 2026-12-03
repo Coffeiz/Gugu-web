@@ -337,13 +337,13 @@ onUnmounted(() => {
 <style scoped>
 .debug-page { min-height: 100%; display: flex; flex-direction: column; }
 
-.page-header { padding: 32px 36px 0; flex-shrink: 0; }
+.page-header { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0; }
 .page-title  { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc   { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 .toolbar {
   display: flex; align-items: center; gap: var(--space-xs);
-  padding: 18px 36px 0; flex-shrink: 0;
+  padding: 18px calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0;
 }
 .toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); }
 .debug-search {
@@ -367,7 +367,7 @@ onUnmounted(() => {
 .live-dot.connected { background: rgba(100,200,160,0.9); box-shadow: 0 0 6px rgba(100,200,160,0.5); }
 
 .log-table-wrap {
-  flex: 1; padding: 14px 36px 24px; overflow-y: auto; min-height: 0;
+  flex: 1; padding: 14px calc(var(--space-xl) + var(--space-md)) var(--space-xl); overflow-y: auto; min-height: 0;
 }
 .log-table {
   background: rgba(255,255,255,0.04);
@@ -377,7 +377,7 @@ onUnmounted(() => {
 
 .lt-head {
   display: grid; grid-template-columns: 72px 128px 1fr;
-  padding: 10px 16px;
+  padding: 10px var(--space-lg);
   font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
   color: rgba(255,255,255,0.25);
   border-bottom: 1px solid var(--panel-divider);
@@ -393,7 +393,7 @@ onUnmounted(() => {
 
 .lt-main {
   display: grid; grid-template-columns: 72px 128px 1fr;
-  padding: 6px 16px; align-items: baseline; gap: 0;
+  padding: 6px var(--space-lg); align-items: baseline; gap: 0;
   font-size: 12px; font-family: var(--font-family-mono);
 }
 

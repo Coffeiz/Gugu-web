@@ -11,24 +11,30 @@
       :key="tab.key"
       type="button"
       class="segment-tab"
-      :class="{ active: modelValue === tab.key }"
+      :class="{ active: modelValue === tab.key, 'is-icon-only': iconOnly }"
       role="tab"
       :aria-selected="modelValue === tab.key"
+      :aria-label="iconOnly ? tab.label : undefined"
+      :title="iconOnly ? tab.label : undefined"
       @click="emit('update:modelValue', tab.key)"
-    >{{ tab.label }}</button>
+    >
+      <Icon v-if="tab.icon" :name="tab.icon" :size="14" /><span v-if="!iconOnly">{{ tab.label }}</span>
+    </button>
   </SegmentedControl>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import Icon from '../icons/Icon.vue'
 import SegmentedControl from './SegmentedControl.vue'
 
-interface TabItem { key: string; label: string }
+interface TabItem { key: string; label: string; icon?: string }
 
 const props = withDefaults(defineProps<{
   tabs: TabItem[]
   modelValue: string
   ariaLabel?: string
+  iconOnly?: boolean
   size?: 'default' | 'compact'
 }>(), { ariaLabel: '页面分类', size: 'default' })
 
@@ -50,8 +56,13 @@ const activeIndex = computed(() => Math.max(0, props.tabs.findIndex(tab => tab.k
   --pill-bg: var(--segmented-pill-bg);
   --pill-shadow: var(--segmented-pill-shadow);
 }
+:global(html[data-family='mono']) .segment-tabs { --pill-shadow: inset 0 0 0 1px var(--border-subtle); }
 .segment-tabs::-webkit-scrollbar { display: none; }
 .segment-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
   flex: 0 0 auto;
   padding: 7px 14px;
   border: 0;
@@ -77,4 +88,5 @@ const activeIndex = computed(() => Math.max(0, props.tabs.findIndex(tab => tab.k
   padding: 0 12px;
   border-radius: var(--radius-compact);
 }
+.segment-tabs.compact .segment-tab.is-icon-only { width: 26px; padding: 0; }
 </style>

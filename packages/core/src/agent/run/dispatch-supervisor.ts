@@ -5,6 +5,7 @@ export interface AgentDispatchSubscription {
 
 export interface AgentDispatchSupervisorPorts {
   scanReady?(signal: AbortSignal): Promise<void>
+  nextScanDeadline?(): Promise<number | null>
   listReady(limit?: number): Promise<Array<{ ownerId: string; sessionId: string }>>
   kick(ownerId: string, sessionId: string): Promise<void>
   publish(channel: string, value: string): Promise<number>
@@ -46,10 +47,15 @@ export function createAgentDispatchSupervisor(ports: AgentDispatchSupervisorPort
             if (!live) {
               try { live = await ports.subscribe([agentDispatchReadyChannel]) } catch { ports.diagnose('subscription_failed') }
             }
+            let delay = interval
+            try {
+              const deadline = await ports.nextScanDeadline?.()
+              if (deadline != null) delay = Math.min(interval, Math.max(100, deadline - Date.now()))
+            } catch { ports.diagnose('scan_failed') }
             const wait = new AbortController(), abort = () => wait.abort()
             controller.signal.addEventListener('abort', abort, { once: true })
             if (controller.signal.aborted) wait.abort()
-            const timer = setTimeout(() => wait.abort(), interval)
+            const timer = setTimeout(() => wait.abort(), delay)
             try {
               if (live) {
                 const message = await live.next(wait.signal)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createAgentDispatchRuntime, createAgentDispatchSupervisor } from '../../../src/agent/index.js'
 
 describe('Core Agent dispatch recovery supervisor', () => {
@@ -29,6 +29,42 @@ describe('Core Agent dispatch recovery supervisor', () => {
     expect(subscriptions).toBe(2)
     expect(closed).toBe(1)
     expect(diagnostics).toEqual(['subscription_failed'])
+  })
+
+  it('按持久期限唤醒扫描，无需等常规恢复间隔', async () => {
+    vi.useFakeTimers()
+    const deadline = Date.now() + 1000
+    let scans = 0
+    const running = await createAgentDispatchSupervisor({
+      async scanReady() { scans++ },
+      async nextScanDeadline() { return scans === 1 ? deadline : null },
+      async listReady() { return [] },
+      async kick() {},
+      async publish() { return 0 },
+      async subscribe() {
+        return {
+          next(signal) {
+            return new Promise<null>(resolve => {
+              if (signal.aborted) resolve(null)
+              else signal.addEventListener('abort', () => resolve(null), { once: true })
+            })
+          },
+          async close() {},
+        }
+      },
+      diagnose(code) { throw new Error(code) },
+      recoveryIntervalMs: 30_000,
+    }).start()
+    try {
+      await vi.advanceTimersByTimeAsync(999)
+      expect(scans).toBe(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(scans).toBe(2)
+    } finally {
+      await running.stop()
+      await running.drain()
+      vi.useRealTimers()
+    }
   })
 
   it('并发启动只创建一个订阅，启动过程中关闭也释放订阅', async () => {

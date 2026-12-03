@@ -83,6 +83,10 @@ async function definitions(
       WHERE (m.relname=ANY($1::text[]) OR m.relname||'.'||c.conname=ANY($5::text[]))
         AND NOT (m.relname||'.'||c.conname=ANY($6::text[]))
         AND NOT ($8::boolean AND (m.relname||'.'||c.conname)=ANY($10::text[]))
+        AND NOT ($14::boolean AND c.contype='n' AND EXISTS (
+          SELECT 1 FROM pg_attribute a WHERE a.attrelid=m.oid AND c.conkey=ARRAY[a.attnum]
+            AND m.relname||'.'||a.attname=ANY($15::text[])
+        ))
     UNION ALL
     SELECT 'index',c.relname,jsonb_build_array(pg_get_indexdef(c.oid),i.indisvalid,i.indisready)::text
       FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace

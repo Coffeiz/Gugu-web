@@ -3,7 +3,9 @@ import type { ContextData, ContextLoadPolicy, Json } from '../models.js'
 
 /** 提示词字段由可信 Host 提供，不从用户正文推导工具权限。 */
 export interface AgentStaticPromptInput {
-  base: string; persona: string; skills: string; policy: string; skillIndex: string
+  /** 默认人格模板。所有对话及任务场景统一在这里传入模板，由共享构建器按当前会话范围选择人格。 */
+  persona: string
+  base: string; skills: string; policy: string; skillIndex: string
   smartView?: string
   chatFileWorkspace?: { name: string; space: string; projectId?: number } | null
   afterBasePrompt?: string; locale?: string; groupChat?: boolean; scene?: AgentScene

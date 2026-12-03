@@ -3,6 +3,7 @@ const fixedMethods = new Set([
   'agent.memory.resolveReflectionModel',
   'agent.memory.resolveEmbedding',
   'agent.log.append',
+  'agent.clients.changed',
   'agent.tools.policy',
   'agent.shell.trash',
   'agent.schedules.model',

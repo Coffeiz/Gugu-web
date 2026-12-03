@@ -317,7 +317,7 @@ export async function readDesktopAgentHistoryPage(
     const timeline = row.timeline === null ? [] : projectAgentTimelineEvents([{
       id: row.id, displayTimeline: JSON.parse(row.timeline),
     }]) as NonNullable<DesktopAgentMessage['toolTimeline']>
-    const toolTimeline = timeline.filter(item => item.kind === 'tool')
+    const toolTimeline = timeline.filter(item => item.kind === 'tool' || item.kind === 'context_compacted')
     const assistantTimeline = timeline.filter(item => item.kind === 'assistant' && (item.text || item.files?.length || item.linkButtons))
     const interactions = row.role === 'user' && row.run_id ? promptsByRun.get(row.run_id) : undefined
     const body = row.quoted_text ? { text: row.text!, quotedText: row.quoted_text }

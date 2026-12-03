@@ -1,13 +1,14 @@
 import { bindRemoteSession } from '@gugu/auth/client'
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createRemoteByokClient as createRemoteByokClientWithTransport } from '@gugu/core/byok/client'
 import { createRemoteAuthClient, RemoteAuthError } from '@gugu/auth/client'
 import type { RemoteSession, RemoteUser } from '@gugu/auth/contracts'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
+import { createDesktopTrack } from '../src/main/auth/track.js'
 import { createRemoteSessionStore } from '../src/main/auth/store.js'
 import { createRemoteAccountHandlers } from '../src/main/auth/session.js'
 import { getDesktopDeviceId } from '../src/main/auth/device-id.js'
@@ -163,4 +164,83 @@ it('专项能力用远程账号的当前凭据，草稿测试不创建凭据', a
     { path: '/api/v1/byok/test-preview', method: 'POST' },
     { path: '/api/v1/byok', method: 'POST' },
   ])
+})
+
+it('功能使用事件离线重启后只随原服务器和账号补传，且不发送业务字段', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-feature-usage-'))
+  dirs.push(directory)
+  const secureStorage = encryption()
+  const sessions = createRemoteSessionStore(directory, secureStorage)
+  const original = { ...session, provider: 'official-saas' as const }
+  await sessions.write(original)
+  const eventId = randomUUID()
+  const offline = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }))
+  let usage = createDesktopTrack(directory, secureStorage, sessions, offline, true)
+  try {
+    await usage.capture('mind.notes.update', { id: 10, fields: { contentMd: '仅本地保存的正文' } }, eventId)!()
+    await usage.capture('mind.notes.update', { id: 10 }, randomUUID())!()
+    await vi.waitFor(() => expect(offline).toHaveBeenCalled())
+    usage.stop()
+
+    const online = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
+    await sessions.write({ ...original, accountId: randomUUID(), token: 'second-account' })
+    usage = createDesktopTrack(directory, secureStorage, sessions, online, true)
+    const secondEventId = randomUUID()
+    await usage.capture('calendar.create', {}, secondEventId)!()
+    await vi.waitFor(() => expect(online).toHaveBeenCalledTimes(1))
+    const second = online.mock.calls[0]!
+    expect(JSON.parse(String(second[1]?.body)).events).toEqual([
+      { eventId: secondEventId, feature: 'calendar', operation: 'create', occurredAt: expect.any(String) },
+    ])
+    usage.stop()
+
+    await sessions.write({ ...original, token: 'renewed-original' })
+    usage = createDesktopTrack(directory, secureStorage, sessions, online, true)
+    await vi.waitFor(() => expect(online).toHaveBeenCalledTimes(2))
+    const first = online.mock.calls[1]!
+    expect(new Headers(first[1]?.headers).get('Authorization')).toBe('Bearer renewed-original')
+    expect(JSON.parse(String(first[1]?.body)).events).toEqual([
+      { eventId, feature: 'note', operation: 'update', occurredAt: expect.any(String) },
+    ])
+  } finally {
+    usage.stop()
+  }
+})
+
+it('桌面统计默认关闭，撤回授权后停止两类上传并清除离线事件', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-track-consent-'))
+  dirs.push(directory)
+  const secureStorage = encryption()
+  const sessions = createRemoteSessionStore(directory, secureStorage)
+  await sessions.write({ ...session, provider: 'official-saas' })
+  const offline = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }))
+  const track = createDesktopTrack(directory, secureStorage, sessions, offline)
+  const loadUsage = vi.fn(async () => ({ eventId: randomUUID(), input: 1 }))
+
+  try {
+    expect(track.capture('calendar.create', {}, randomUUID())).toBeUndefined()
+    await track.uploadAgentUsage(loadUsage)
+    expect(loadUsage).not.toHaveBeenCalled()
+
+    track.setEnabled(true)
+    const queued = track.capture('calendar.create', {}, randomUUID())!
+    await queued()
+    await track.uploadAgentUsage(loadUsage)
+    await vi.waitFor(() => expect(offline).toHaveBeenCalledTimes(2))
+
+    const pendingCapture = track.capture('calendar.create', {}, randomUUID())!
+    track.setEnabled(false)
+    await pendingCapture()
+    await track.uploadAgentUsage(loadUsage)
+    expect(loadUsage).toHaveBeenCalledTimes(1)
+    expect(offline.mock.calls.every(([, options]) => options?.signal?.aborted)).toBe(true)
+
+    track.setEnabled(true)
+    await track.capture('calendar.create', {}, randomUUID())!()
+    await vi.waitFor(() => expect(offline).toHaveBeenCalledTimes(3))
+    const events = JSON.parse(String(offline.mock.calls[2]?.[1]?.body)).events
+    expect(events).toHaveLength(1)
+  } finally {
+    track.stop()
+  }
 })

@@ -5,6 +5,7 @@ export const chatUi = {
 } as const
 
 Object.assign(chatUi['zh-CN'], {
+  contextCompacted: '上下文已压缩',
   providerInputTooLarge: '这次发给模型的内容太长。请缩短消息、减少附件，或分段发送。',
   sessionRunning: '运行中', sessionUnread: '有未读回复',
   minimaxProviderError: 'MiniMax 请求失败（上游 {tag}，错误码 {minimax_code} / {minimax_error_type}：{minimax_message}）。诊断编号 {diagnostic_id}；MiniMax 请求 ID：{minimax_request_id}',
@@ -49,6 +50,7 @@ Object.assign(chatUi['zh-CN'], {
   playbackMode: { none: '无循环', single: '单曲循环', list: '列表循环', shuffle: '随机播放' },
 })
 Object.assign(chatUi['ja-JP'], {
+  contextCompacted: 'コンテキストを圧縮しました',
   providerInputTooLarge: 'モデルに送った内容が長すぎます。メッセージを短くするか、添付を減らすか、分けて送信してください。',
   sessionRunning: '実行中', sessionUnread: '未読の返信',
   minimaxProviderError: 'MiniMax リクエスト失敗（上流 {tag}、エラーコード {minimax_code} / {minimax_error_type}：{minimax_message}）。診断 ID {diagnostic_id}。MiniMax リクエスト ID：{minimax_request_id}',
@@ -93,6 +95,7 @@ Object.assign(chatUi['ja-JP'], {
   playbackMode: { none: 'リピートなし', single: '1曲リピート', list: '全曲リピート', shuffle: 'シャッフル' },
 })
 Object.assign(chatUi['en-US'], {
+  contextCompacted: 'Context compacted',
   providerInputTooLarge: 'The input was too large for the model. Shorten the message, remove attachments, or send it in parts.',
   sessionRunning: 'Running', sessionUnread: 'Unread reply',
   minimaxProviderError: 'MiniMax request failed (upstream {tag}, error code {minimax_code} / {minimax_error_type}: {minimax_message}). Diagnostic ID {diagnostic_id}; MiniMax request ID: {minimax_request_id}',

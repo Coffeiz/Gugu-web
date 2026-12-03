@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url'
 
 export type ConfigDocument = Record<string, unknown>
 
+export class MissingConfigOverrideError extends Error {
+  constructor() { super('用户运行配置不存在，拒绝创建') }
+}
+
 export function resolveConfigOverridePath(env: NodeJS.ProcessEnv): string {
   const configured = env.GUGU_CONFIG_OVERRIDE_FILE?.trim()
   return configured ? resolve(configured) : fileURLToPath(new URL('../../config.override.json', import.meta.url))
@@ -73,7 +77,7 @@ function writeConfigOverrideLocked(path: string, patch: ConfigDocument, replaceD
 export async function mutateConfigOverride<T>(path:string,mutate:(document:ConfigDocument)=>T,lock:ConfigOverrideLock):Promise<T> {
   if(!lock || typeof lock.withExclusive!=='function')throw new Error('配置跨进程锁不可用')
   return lock.withExclusive(join(dirname(path),`.${basename(path)}.lock`),async()=>{
-    if(!existsSync(path))throw new Error('用户运行配置不存在，拒绝创建')
+    if(!existsSync(path))throw new MissingConfigOverrideError()
     const document=readConfigOverride(path),result=mutate(document)
     writeConfigOverrideLocked(path,document,true)
     return result

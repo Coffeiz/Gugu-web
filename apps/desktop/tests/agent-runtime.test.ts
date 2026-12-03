@@ -1322,9 +1322,11 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
+  const timed = mode === '后台等待超时后交付'
+  const detached = timed || mode === '后台等待释放会话'
   const privateIm = mode === '主人 IM 私聊交付'
   const confirmation = mode === '父会话确认'
   const hostShell = (mode === '正常交付' || confirmation) && process.platform === 'darwin'
@@ -1410,7 +1412,10 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
         if (!row) throw new Error('派单未持久化')
         block = mode === '收件箱等待' && parentRequests === 2
           ? { type: 'tool_use', id: 'check-inbox', name: 'agent_inbox', input: {} }
+          : detached ? { type: 'tool_use', id: 'background-wait', name: 'agent_wait', input: { childId: row.child_id, ...(timed ? { timeout: 1 } : {}) } }
           : { type: 'text', text: '已派单，助手正在处理。' }
+      } else if (timed && JSON.stringify(body.messages).includes('timedOut') && !JSON.stringify(body.messages).includes('合成子任务已经完成')) {
+        block = { type: 'text', text: '合成等待已超时，子任务继续运行' }
       } else {
         if (!JSON.stringify(body.messages).includes('合成子任务已经完成')) throw new Error('父请求缺少 final')
         block = { type: 'text', text: '合成主回复已汇总子任务' }
@@ -1539,9 +1544,30 @@ process.stdin.resume()
     }
     runs = openRuns()
     const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
-    const start = await runs.start(session.id, '合成研究', 'synthetic-subagent', config, undefined, !privateIm, undefined, [],
+    const start = await runs.start(session.id, '合成研究', detached ? randomUUID() : 'synthetic-subagent', config, undefined, !privateIm, undefined, [],
       fileMode ? [{ type: 'file', id: fileId, label: '合成证据.txt' }] : [])
     runId = start.run_id
+    if (detached) {
+      await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8000 }).toBe('completed')
+      expect(parentTools).toContain('agent_wait')
+      await expect.poll(() => childRequests).toBe(1)
+      const next = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)
+      await expect.poll(async () => (await read(session.id, next.run_id, 0)).status).toBe('completed')
+      if (timed) {
+        await expect.poll(async () => (await sql`SELECT 1 FROM conversation_messages
+          WHERE session_id=${session.id} AND role='assistant' AND canonical_batch_id IS NULL
+            AND content='合成等待已超时，子任务继续运行'`.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
+        expect((await sql`SELECT status FROM agent_subagent_deliveries`.execute(runtime.db)).rows)
+          .toEqual([{ status: 'running' }])
+      }
+      finishSearcher()
+      await expect.poll(async () => (await sql`SELECT 1 FROM conversation_messages
+        WHERE session_id=${session.id} AND role='assistant' AND content='合成主回复已汇总子任务'`.execute(runtime.db)).rows.length,
+      { timeout: 8000 }).toBe(1)
+      expect((await sql`SELECT content FROM conversation_messages WHERE session_id=${session.id} AND role='user'
+        AND canonical_batch_id IS NULL ORDER BY conversation_seq`.execute(runtime.db)).rows).toEqual([{ content: '合成研究' }, { content: '合成后续提问' }])
+      return
+    }
     await expect.poll(async () => (await sql`SELECT 1 FROM agent_inbox_waits WHERE run_id=${runId}`.execute(runtime.db)).rows.length).toBe(1)
     expect(await read(session.id, runId, 0)).toMatchObject({ runId, status: 'running' })
     expect(await read(session.id, undefined, 0, true)).toMatchObject({ runId, status: 'running' })

@@ -116,6 +116,7 @@
                   :model-value="preference"
                   :family="family"
                   :fixed-mono="fixedMono"
+                  :fixed-system-theme="fixedSystemTheme"
                   :palette="palette"
                   @update:model-value="setTheme"
                   @update:family="setFamily"
@@ -213,7 +214,7 @@ import {
   setOnboardingGuideState,
 } from '@/composables/onboarding/useOnboardingGuide'
 
-const props = defineProps<{ show: boolean; fixedMono?: boolean; writeAppearance?: ThemePreferenceWriter }>()
+const props = defineProps<{ show: boolean; fixedMono?: boolean; fixedSystemTheme?: boolean; writeAppearance?: ThemePreferenceWriter }>()
 const emit = defineEmits<{ (event: 'close'): void }>()
 const { t } = useI18n()
 const preferences = usePreferencesStore()

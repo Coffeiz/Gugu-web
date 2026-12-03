@@ -13,14 +13,8 @@
       @click.stop="emit('toggle-selection')" :title="t('sharedUi.selectionMode')">
       <Icon name="status.check-square" :size="13" />
     </ActionButton>
-    <SegmentedControl v-if="showViewToggle" class="view-toggle" :active-index="viewMode === 'grid' ? 0 : 1">
-      <button :class="{ on: viewMode === 'grid' }" @click="emit('update:view-mode', 'grid')" :title="t('sharedUi.gridView')">
-        <Icon name="file.function" :size="13" />
-      </button>
-      <button :class="{ on: viewMode === 'list' }" @click="emit('update:view-mode', 'list')" :title="t('sharedUi.listView')">
-        <Icon name="navigation.list" :size="13" />
-      </button>
-    </SegmentedControl>
+    <SegmentedTabs v-if="showViewToggle" :model-value="viewMode" :tabs="viewTabs"
+      :aria-label="t('navigation.files')" size="compact" icon-only @update:model-value="setViewMode" />
     <ActionButton v-if="showNewFolderButton && !showNewFolder" variant="secondary" fit @click.stop="emit('update:show-new-folder', true)">
       <Icon name="file.folder-add" :size="13" />{{ t('sharedUi.createFolder') }}
     </ActionButton>
@@ -42,17 +36,24 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, onUpdated, ref, watch, type PropType } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, onUpdated, ref, watch, type PropType } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import SortMenu from '@/components/common/controls/SortMenu.vue'
 import FilePasteButton from '@/components/common/file-browser/FilePasteButton.vue'
-import SegmentedControl from '@/components/common/controls/SegmentedControl.vue'
+import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
 import GlassBg from '@/components/common/layout/GlassBg.vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
+const viewTabs = computed(() => [
+  { key: 'grid', label: t('sharedUi.gridView'), icon: 'file.function' },
+  { key: 'list', label: t('sharedUi.listView'), icon: 'navigation.list' },
+])
+function setViewMode(key: string) {
+  if (key === 'grid' || key === 'list') emit('update:view-mode', key)
+}
 
 const props = defineProps({
   canPaste: Boolean,

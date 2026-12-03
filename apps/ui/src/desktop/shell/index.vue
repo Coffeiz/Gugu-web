@@ -23,6 +23,7 @@ import { undoShortcutMode } from '@/interaction/undo/UndoManager'
 import { desktopSkillsApi } from '../resources/transport'
 import { notifyResourceChanged } from '@/services/resourceRefreshEvents'
 import { setUserTimezone } from '@/utils/userTimezone'
+import { useLiveStore } from '@/stores/live'
 import { usePreferencesStore } from '@/stores/preferences'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import ProjectsPage from '../projects/index.vue'
@@ -42,6 +43,8 @@ import { projectWindowBridge, projectWindowResult } from '../projects/projectWin
 import ProjectModal from '@/views/Projects/components/ProjectModal.vue'
 import GlobalSearch from '@/components/common/layout/GlobalSearch.vue'
 import DesktopCalendar from '../calendar/index.vue'
+import NotificationsPage from '@/views/Notifications/index.vue'
+import { desktopNotifications } from '@desktop/bridge/bridge'
 import DesktopSchedules from '@/views/Schedules/index.vue'
 import DesktopSkills from '@/views/Skills/index.vue'
 import DesktopMcp from '@/views/Mcp/index.vue'
@@ -88,6 +91,20 @@ const connected = ref(false)
 const pendingOperation = ref('')
 const contentArea = ref<HTMLElement | null>(null)
 const previewStore = usePreviewStore()
+const unreadNotifications = ref(false)
+let stopNotificationUpdates: (() => void) | undefined
+let notificationRevision = 0
+async function refreshUnreadNotifications() {
+  const current = ++notificationRevision
+  const unread = await desktopNotifications.hasUnread().catch(() => undefined)
+  if (unread !== undefined && current === notificationRevision) unreadNotifications.value = unread
+}
+onMounted(() => {
+  stopNotificationUpdates = desktopNotifications.onChanged(() => { void refreshUnreadNotifications() })
+  void refreshUnreadNotifications()
+})
+onUnmounted(() => { notificationRevision++; stopNotificationUpdates?.() })
+
 const activeSection = computed(() => String(route.name ?? 'home'))
 const pendingSkeleton = computed(() => skeletonRoute.value?.name === 'notes' ? 'MindNotes' : skeletonRoute.value?.name === 'canvases' ? 'MindCanvas' : undefined)
 const visibleSection = computed(() => String(skeletonRoute.value?.name ?? activeSection.value))
@@ -207,7 +224,28 @@ async function refresh() {
   connected.value = true
 }
 
+const live = useLiveStore()
+let stopClientsChanged: (() => void) | undefined
+function refreshVisibleContacts() {
+  if (connected.value && activeSection.value === 'contacts') void refreshContacts()
+}
+onMounted(() => {
+  stopClientsChanged = desktopData.onClientsChanged(() => live.bump('clients'))
+  window.addEventListener('focus', refreshVisibleContacts)
+})
+onUnmounted(() => {
+  stopClientsChanged?.()
+  window.removeEventListener('focus', refreshVisibleContacts)
+})
+
+async function refreshContacts() {
+  try { await contactsPanel.setRows(await desktopData.clients()) }
+  catch (error) { showAppError(errorMessage(error)) }
+}
+watch(() => live.rev.clients, () => { if (connected.value) void refreshContacts() })
+
 watch(activeSection, section => {
+  if (section === 'contacts' && connected.value) void refreshContacts()
   if (contentArea.value) contentArea.value.scrollTop = 0
   if (section === 'calendar' && connected.value) void perform(calendarPanel.refresh)
 })
@@ -272,6 +310,7 @@ onMounted(() => perform(async () => {
     <div v-if="!windowsChrome" class="desktop-window-drag-region" aria-hidden="true"></div>
     <DesktopSidebar
       :active-section="visibleSection"
+      :unread-notifications="unreadNotifications"
       :compact="sidebarCompact"
       :width="sidebarWidth"
       :min-width="sidebarMinWidth"
@@ -322,6 +361,7 @@ onMounted(() => perform(async () => {
         <component :is="Component" ref="routedPage" />
       </RouterView>
     </section>
+    <NotificationsPage v-if="activeSection === 'notifications'" :desktop="desktopNotifications" @read="refreshUnreadNotifications" />
     <DesktopSchedules v-if="activeSection === 'schedules'" />
     <DesktopSkills v-if="activeSection === 'skills'" />
     <DesktopMcp v-if="activeSection === 'mcp'" />
@@ -340,7 +380,7 @@ onMounted(() => perform(async () => {
       <FloatPreviewWindow v-for="win in previewStore.windows" :key="win.id" :win="win" />
     </Teleport>
     <DesktopGuguChat />
-    <OnboardingModal v-if="shouldShowOnboarding" :show="true" fixed-mono
+    <OnboardingModal v-if="shouldShowOnboarding" :show="true" fixed-mono fixed-system-theme
       :write-appearance="patch => desktopData.updateAppearance(patch).catch(error => showAppError(errorMessage(error)))"
       @close="closeOnboarding">
       <template #model><DesktopAgentModel onboarding /></template>

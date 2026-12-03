@@ -25,6 +25,9 @@
             @toggle="toggleActivity(msg.id)" @detail="setToolExpanded"
           />
         </div>
+        <div v-else-if="msg.role === 'context_compacted'" class="chat-context-compacted">
+          {{ t('chatUi.contextCompacted') }}
+        </div>
         <div v-else :class="['msg', msg.role]" :data-db-id="msg.dbId || ''"
            v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id), msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
           <GuguChatMessageRow
@@ -516,6 +519,12 @@ defineExpose({
 .chat-messages { overflow-anchor: none; }
 .chat-messages.is-switch-buffered { visibility: hidden; }
 .chat-switch-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--content-secondary); font-size: var(--font-size-sm); }
+.chat-context-compacted {
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
 .chat-history-status { position: sticky; top: 0; height: 0; z-index: 1; text-align: center; }
 .chat-history-status button { position: relative; margin-top: var(--space-xs); padding: var(--space-xs) var(--space-sm); border: 1px solid var(--input-border); border-radius: var(--radius-sm); background: var(--surface-base); color: var(--text-secondary); font: inherit; cursor: pointer; }
 .chat-scroll-to-bottom {

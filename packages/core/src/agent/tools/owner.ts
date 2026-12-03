@@ -89,6 +89,7 @@ export interface OwnerToolOptions {
   scheduledTaskWrites?: readonly ToolDefinition[]
   scheduledTaskDelete?: ToolDefinition
   /** 联系人删除需可信确认意图、事务 claim 与持久收据。 */
+  publishClientsChanged?: (ownerId: string) => Promise<unknown>
   clientDelete?: ClientDeletePort
   /** 复用共享搜索服务，来源能力由可信 Host 明确装配。 */
   search?: GlobalSearchOperations
@@ -156,7 +157,17 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
       },
     })
     : null
-  const clientDelete = options.clientDelete?.confirmation ? createClientDeleteTool(options.clientDelete) : undefined
+  function publishContactMutation(tool: import('./contracts.js').ToolDefinition): import('./contracts.js').ToolDefinition {
+    if (!options.publishClientsChanged || tool.effect !== 'write') return tool
+    return { ...tool, async execute(input, scope, call) {
+      const result = await tool.execute(input, scope, call)
+      if (result.kind === 'completed' && result.successful && result.mutated)
+        await Promise.resolve().then(() => options.publishClientsChanged!(scope.identity.ownerId)).catch(() => {})
+      return result
+    } }
+  }
+  const clientDelete = options.clientDelete?.confirmation
+    ? publishContactMutation(createClientDeleteTool(options.clientDelete)) : undefined
   const groups: import('./contracts.js').ToolGroupDefinition[] = [
       ...(options.conversationPins ? [{ id: 'conversation_pins', name: '会话置顶', tools: [createListPinsTool(options.conversationPins)] }] : []),
       ...(options.subagentTools ? [{ id: 'subagents', name: '子 Agent', tools: options.subagentTools }] : []),
@@ -169,7 +180,7 @@ export function createOwnerToolRegistry(options: OwnerToolOptions) {
         ...(options.sendFile ? [options.sendFile] : options.sendItemCards && options.presentFile ? [createPresentFileTool(options.presentFile, 'send_item')] : []),
       ] },
       ...(options.diskTrashTools ? [{ id: 'trash', name: '磁盘回收站', tools: options.diskTrashTools.filter(tool => !tool.destructive) }] : []),
-      { id: 'clients', name: '联系人', tools: [...createClientTools(options.core), ...(clientDelete && !clientDelete.destructive ? [clientDelete] : [])] },
+      { id: 'clients', name: '联系人', tools: [...createClientTools(options.core).map(publishContactMutation), ...(clientDelete && !clientDelete.destructive ? [clientDelete] : [])] },
       ...(options.conversations || options.conversationSearch ? [{ id:'conversations', name:'历史对话', tools:[...(options.conversations?[createConversationReadTool(options.conversations)]:[]),...(options.conversationSearch?[createConversationSearchTool(options.conversationSearch)]:[])] }] : []),
       ...(options.memorySearch || options.remember ? [{ id: 'memory', name: '记忆', tools: [
         ...(options.memorySearch ? [createMemorySearchTool(options.memorySearch)] : []),

@@ -5,5 +5,6 @@ export const subagentWaitDeadline = {
   targets: ['postgres'],
   prerequisites: ['agent_subagent_waits'],
   tables: ['agent_subagent_waits'],
+  createdObjects: [],
   build: db => [db.schema.alterTable('agent_subagent_waits').addColumn('deadline_ms', 'bigint')],
 } as const satisfies LogicalMigration

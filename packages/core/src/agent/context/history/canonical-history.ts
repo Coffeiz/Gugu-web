@@ -559,7 +559,7 @@ export function renderCanonicalEvents(messages: readonly CanonicalMessage[]): Ca
 }
 
 /** 只用于历史/诊断副本，不改真实dispatch参数；无header变更时保留原始JSON字节串。 */
-export function redactToolRequestHeaders(value: Json): Json {
+export function redactToolRequestHeaders(value: Json, projectHeader?: (name: string, value: Json) => Json): Json {
   if (typeof value === 'string') {
     let parsed: Json
     try {
@@ -572,7 +572,7 @@ export function redactToolRequestHeaders(value: Json): Json {
     return redacted === parsed ? value : JSON.stringify(redacted)
   }
   if (Array.isArray(value)) {
-    const result = value.map(redactToolRequestHeaders)
+    const result = value.map(item => redactToolRequestHeaders(item))
     return result.some((item, index) => item !== value[index]) ? result : value
   }
   if (!value || typeof value !== 'object')
@@ -582,8 +582,10 @@ export function redactToolRequestHeaders(value: Json): Json {
   for (const [key, item] of Object.entries(value)) {
     if (key.toLowerCase() === 'headers') {
       if (item && typeof item === 'object' && !Array.isArray(item)) {
-        result[key] = Object.fromEntries(Object.keys(item).map(name => [name, '[已隐藏]']))
-        changed ||= Object.values(item).some(header => header !== '[已隐藏]')
+        const headers = Object.fromEntries(Object.entries(item).map(([name, header]) =>
+          [name, projectHeader ? projectHeader(name, header) : '[已隐藏]']))
+        result[key] = headers
+        changed ||= Object.entries(item).some(([name, header]) => headers[name] !== header)
       }
       else {
         result[key] = '[已隐藏]'

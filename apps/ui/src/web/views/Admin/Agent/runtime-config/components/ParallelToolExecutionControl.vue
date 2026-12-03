@@ -44,12 +44,12 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
-.behavior-item { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 0; border-bottom:1px solid var(--panel-divider); }
+.behavior-item { display:flex; align-items:center; justify-content:space-between; gap:var(--space-lg); padding:14px 0; border-bottom:1px solid var(--panel-divider); }
 .behavior-label { display:flex; flex-direction:column; gap:3px; min-width:0; }
 .behavior-label>span:first-child { font-size:13px; font-weight:500; color:var(--content-primary); }
 .behavior-desc { color:var(--content-tertiary); font-size:12px; line-height:1.5; }
 .control-status { display:flex; align-items:center; gap:10px; flex-shrink:0; }
-.limit-control { display:flex; align-items:center; gap:8px; color:var(--content-secondary); font-size:12px; white-space:nowrap; }
-.limit-control .limit-input { width:64px; min-height:32px; padding:5px 8px; text-align:center; }
+.limit-control { display:flex; align-items:center; gap:var(--space-sm); color:var(--content-secondary); font-size:12px; white-space:nowrap; }
+.limit-control .limit-input { width:64px; min-height:32px; padding:5px var(--space-sm); text-align:center; }
 @media(max-width:720px) { .behavior-item { align-items:flex-start; } }
 </style>

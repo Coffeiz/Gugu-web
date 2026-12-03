@@ -90,8 +90,8 @@ export function useBrowserReminderPermission() {
   }, { immediate: true })
 }
 
-export async function showBrowserReminder(value: { source?: string; id?: number; title?: string; content?: string }) {
-  if (!supported() || Notification.permission !== 'granted' || value.source !== 'scheduled_task'
+export async function showBrowserReminder(value: { source?: string; id?: number; title?: string; content?: string; bubble?: boolean }) {
+  if (!supported() || Notification.permission !== 'granted' || value.source !== 'scheduled_task' || value.bubble === false
     || pushSubscriptionId(useAuthStore().user?.id) || !Number.isSafeInteger(value.id) || !value.title) return
   const tag = `gugu:reminder:${value.id}`
   function show() {

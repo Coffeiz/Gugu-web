@@ -96,17 +96,17 @@ async function confirmAndStartRollback() {
 </script>
 
 <style scoped>
-.updates-page { display: flex; flex-direction: column; gap: 16px; padding: 28px 32px; color: var(--content-primary); }
-.page-title-block { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.updates-page { display: flex; flex-direction: column; gap: var(--space-lg); padding: 28px calc(var(--space-xl) + var(--space-sm)); color: var(--content-primary); }
+.page-title-block { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-lg); }
 .page-title { margin: 0; color: var(--content-primary); font-size: 22px; font-weight: 700; line-height: 1.2; }
 .page-description { margin: 6px 0 0; color: var(--content-tertiary); font-size: 12px; line-height: 1.55; }
 .icon-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-secondary); cursor: pointer; }
 .icon-refresh:disabled { opacity: .5; cursor: default; }
 .scope-note, .error-note { padding: 11px 14px; border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); background: var(--panel-glass-bg); color: var(--content-secondary); font-size: 12px; line-height: 1.55; }
-.deployment-note { display: flex; flex-direction: column; gap: 4px; }
+.deployment-note { display: flex; flex-direction: column; gap: var(--space-xs); }
 .deployment-note strong { color: var(--content-primary); }
-.error-note { display: flex; flex-direction: column; gap: 4px; border-color: color-mix(in srgb, var(--status-danger) 32%, transparent); background: color-mix(in srgb, var(--status-danger) 8%, var(--panel-glass-bg)); color: var(--status-danger); }
+.error-note { display: flex; flex-direction: column; gap: var(--space-xs); border-color: color-mix(in srgb, var(--status-danger) 32%, transparent); background: color-mix(in srgb, var(--status-danger) 8%, var(--panel-glass-bg)); color: var(--status-danger); }
 .error-note span { color: var(--content-secondary); overflow-wrap: anywhere; }
 .error-note.secondary { display: block; }
-@media (max-width: 720px) { .updates-page { padding: 20px 16px; } }
+@media (max-width: 720px) { .updates-page { padding: calc(var(--space-lg) + var(--space-xs)) var(--space-lg); } }
 </style>

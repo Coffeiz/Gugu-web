@@ -7,6 +7,7 @@ import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS } from '#core-source
 import { sql, type Kysely } from 'kysely'
 import { readAgentSessionContext } from '#core-source/agent/sessions/list.js'
 import { createSubagentDeliveryStore } from '#core-source/agent/subagent/delivery-store.js'
+import { flushBackgroundWaits, readBackgroundWakeCandidates, readNextBackgroundWaitDeadline } from '#core-source/agent/subagent/background-wait.js'
 import { createAgentInbox } from '#core-source/agent/subagent/inbox.js'
 import { createSubagentService } from '#core-source/agent/subagent/service.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '#core-source/agent/run/sqlite-store.js'
@@ -169,6 +170,7 @@ export function createDesktopSubagentRuntime(options: {
 
   function createDesktopChildRunStore(secret: string, persistPrivateContext?: ReturnType<typeof createDesktopContinuationStore>['persist']) {
     return createSqliteAgentRunStore<CanonicalRunContext>(db, secret, {
+      trackSubagentExecution: true,
       persistPrivateContext,
       onSubagentDeliveryCommitted(parent) {
         scheduleSubagentWake(parent)
@@ -418,13 +420,46 @@ export function createDesktopSubagentWake(options: {
   ownerId: string
   signal: AbortSignal
   notify: (sessionId: number, runId: string) => void
+  startBackgroundWake: (parent: RunIdentity, signal: AbortSignal) => Promise<boolean>
   activeRunDone: (sessionId: number) => Promise<void> | undefined
   resumeCheckpoint: (checkpoint: RunCheckpoint<CanonicalRunContext>, signal: AbortSignal) => Promise<boolean>
 }) {
-  const { db, databasePath, ownerId, signal, notify, activeRunDone, resumeCheckpoint } = options
+  const { db, databasePath, ownerId, signal, notify, activeRunDone, resumeCheckpoint, startBackgroundWake } = options
   const subagentWakes = new Map<string, Promise<void>>()
+  let backgroundTimer: ReturnType<typeof setTimeout> | undefined
+  let backgroundScan = Promise.resolve()
+  function scanBackgroundWaits() {
+    if (signal.aborted) return backgroundScan
+    backgroundScan = backgroundScan.catch(() => {}).then(async () => {
+      if (signal.aborted) return
+      clearTimeout(backgroundTimer)
+      try {
+        const secret = await loadSqliteAgentRunSecret(db, databasePath)
+        const inbox = createAgentInbox(db, secret)
+        const count = await flushBackgroundWaits(db, ownerId, Date.now(), inbox.enqueueBackgroundWait)
+        const pendingRuns = await readBackgroundWakeCandidates(db, ownerId)
+        for (const identity of pendingRuns) {
+          if (signal.aborted) break
+          await startBackgroundWake(identity, signal)
+        }
+        const deadline = await readNextBackgroundWaitDeadline(db, ownerId)
+        if (!signal.aborted && (deadline !== null || count === 64 || pendingRuns.length > 0)) {
+          backgroundTimer = setTimeout(() => { void scanBackgroundWaits() },
+            count === 64 ? 0 : Math.min(pendingRuns.length ? 1000 : Infinity, deadline === null ? Infinity : Math.max(0, deadline - Date.now())))
+          backgroundTimer.unref()
+        }
+      } catch {
+        if (!signal.aborted) {
+          backgroundTimer = setTimeout(() => { void scanBackgroundWaits() }, 1000)
+          backgroundTimer.unref()
+        }
+      }
+    })
+    return backgroundScan
+  }
   const deadlineTimers = new Map<string, ReturnType<typeof setTimeout>>()
   signal.addEventListener('abort', () => {
+    clearTimeout(backgroundTimer)
     for (const timer of deadlineTimers.values()) clearTimeout(timer)
     deadlineTimers.clear()
   }, { once: true })
@@ -480,6 +515,7 @@ export function createDesktopSubagentWake(options: {
 
   function scheduleSubagentWake(parent: RunIdentity) {
     if (parent.ownerId !== ownerId || signal.aborted) return
+    void scanBackgroundWaits()
     const key = parent.sessionId
     const previous = subagentWakes.get(key)
     const wake = Promise.resolve(previous).then(async () => {
@@ -511,7 +547,7 @@ export function createDesktopSubagentWake(options: {
   }
 
   return {
-    scheduleSubagentWake, scheduleSubagentDeadline,
-    async drain() { await Promise.allSettled([...subagentWakes.values()]) },
+    scheduleSubagentWake, scheduleSubagentDeadline, scanBackgroundWaits,
+    async drain() { await Promise.allSettled([backgroundScan, ...subagentWakes.values()]) },
   }
 }

@@ -19,7 +19,7 @@ import { createConfirmationGate, type ConfirmationClaimReference, type Confirmat
 import type { Database } from '../../../data/schema.js'
 import type { Transaction } from 'kysely'
 
-const fields = { name: z.string().optional(), email: z.string().optional(), phone: z.string().optional(), notes: z.string().optional() }
+const fields = { name: z.string().optional(), email: z.string().optional(), phone: z.string().optional(), address: z.string().max(500).nullable().optional(), notes: z.string().optional() }
 const singleNameField = (input: Record<string, unknown>) => !Object.hasOwn(input, 'contact')
 const singleNameIssue = { path: ['contact'], message: '联系人只使用 name 字段' }
 const validators = {
@@ -28,7 +28,7 @@ const validators = {
   update_contact: z.object({ contact_id: z.number().int().safe().optional(), contact_query: z.string().optional(), ...fields }).passthrough().refine(singleNameField, singleNameIssue)
     .refine(input => !Object.hasOwn(input, 'contact_ids'), { path: ['contact_ids'], message: '每次只能更新一个联系人' }),
 }
-const descriptions = { list_contacts: '列出当前用户的所有联系人。', create_contact: '新建联系人，记录名称、邮箱、电话、备注。', update_contact: '按联系人的 ID 或现有名称定位记录，修改名称、邮箱、电话或备注。' }
+const descriptions = { list_contacts: '列出当前用户的所有联系人。', create_contact: '新建联系人，记录名称、邮箱、电话、地址、备注。', update_contact: '按联系人的 ID 或现有名称定位记录，修改名称、邮箱、电话、地址或备注。' }
 function completed(value: unknown, successful = true, mutated = false): ToolResult {
   return { kind: 'completed', value, successful, mutated }
 }
@@ -51,7 +51,7 @@ export function createClientTools(runtime: SqlDataRuntime): ToolDefinition[] {
             if (name === 'list_contacts') return completed((await data.clients.list()).map(clientSummary))
             if (name === 'create_contact') {
               if (!args.name) return failed('联系人名称必填')
-              const row = await data.clients.create({ name: args.name, email: args.email ?? null, phone: args.phone ?? null, notes: args.notes ?? '' })
+              const row = await data.clients.create({ name: args.name, email: args.email ?? null, phone: args.phone ?? null, address: args.address ?? null, notes: args.notes ?? '' })
               return completed({ success: true, contact_id: row.id, name: row.name }, true, true)
             }
             let row: ClientRecord | null | undefined
@@ -67,7 +67,7 @@ export function createClientTools(runtime: SqlDataRuntime): ToolDefinition[] {
             } else return failed('需提供 contact_id 或联系人名 contact_query')
             const changes: Fields = {}
             for (const key of Object.keys(fields)) if (Object.hasOwn(args, key)) changes[key] = args[key]
-            if (!Object.keys(changes).length) return failed('没提供要修改的字段（name/email/phone/notes），未改动。')
+            if (!Object.keys(changes).length) return failed('没提供要修改的字段（name/email/phone/address/notes），未改动。')
             const updated = await data.clients.update(row!.id, changes)
             return completed({ success: true, contact_id: updated.id, name: updated.name }, true, true)
           } catch (error) { callbackError = error; throw error }
@@ -152,7 +152,7 @@ async function resolveClientDeleteRows(data: DataServices, args: ClientDeleteReq
   const snapshot: ConfirmationTargetSnapshot = {
     targetIds: { client_id: targetIds },
     targetsDigest: digest({ clientIds: targetIds }),
-    versionsDigest: digest(rows.map(row => ({ id: row.id, name: row.name, email: row.email, phone: row.phone, notes: row.notes, created_at: row.created_at }))),
+    versionsDigest: digest(rows.map(row => ({ id: row.id, name: row.name, email: row.email, phone: row.phone, address: row.address, notes: row.notes, created_at: row.created_at }))),
   }
   return { rows, snapshot } as const
 }

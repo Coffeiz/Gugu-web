@@ -34,6 +34,7 @@ export function createPostgresCanonicalHistoryReader(pool: Pick<Pool, 'query' | 
                 m.files, m.platform_user_id, m.platform_user_name, s.source, m.chat_type,
                 (SELECT b.owner_platform_user_id FROM user_bots b WHERE b.user_id=s.user_id AND b.platform=s.source AND b.id::text=s.bot_id) AS owner_platform_user_id
            FROM conversation_sessions s LEFT JOIN conversation_messages m ON m.session_id = s.id
+           AND NOT (m.role='system' AND coalesce(m.content_json->>'kind','')='subagent_background_wake')
           WHERE s.user_id = $1 AND s.id = $2`, [identity.ownerId, identity.sessionId])
       signal?.throwIfAborted()
       if (!result.rows.length) throw new Error('Agent 会话不存在')

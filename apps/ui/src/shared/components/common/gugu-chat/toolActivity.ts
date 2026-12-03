@@ -4,9 +4,9 @@ import type { ChatMessage } from './chatTypes'
 
 export function formatToolDuration(elapsed?: number) {
   if (elapsed == null || !Number.isFinite(elapsed) || elapsed < 0) return ''
-  if (elapsed < 1000) return `${Math.round(elapsed)}ms`
-  if (elapsed < 60_000) return `${(elapsed / 1000).toFixed(1)}s`
+  if (elapsed < 1000) return `${Math.min(999, Math.round(elapsed))}ms`
   const totalSeconds = Math.round(elapsed / 1000)
+  if (totalSeconds < 60) return `${totalSeconds}s`
   const hours = Math.floor(totalSeconds / 3600)
   const minutes = Math.floor(totalSeconds / 60) % 60
   const seconds = String(totalSeconds % 60).padStart(2, '0')

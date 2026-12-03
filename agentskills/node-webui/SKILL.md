@@ -69,6 +69,11 @@ description: Node.js/Fastify Web Host 与共享后端开发约定，涵盖 Core�
 
 新增稳定复用入口时，在本节补充契约与路径；删除或迁移入口时同步更新，避免清单过期。
 
+## Agent 场景人格
+
+- 对话与定时任务场景通过 Core 的 `buildAgentStaticPrompt` 组装人格。Host 传入默认 `persona.md` 和已授权的用户偏好。私聊使用启用且有正文的个人自定义人格，群聊使用启用且有正文的群聊自定义人格，其余情况使用默认人格。
+- 新增场景时，把人格作为由共享组装入口解析的变量。场景提示只写任务、输出和渠道规则，需要指代身份时引用本轮人格设定。
+
 ## Desktop 出站网络
 
 - Desktop 内由应用发起的外部工具请求和链接读取统一使用 `@gugu/core/providers/node` 的 `desktopTransportOptions`。代理关闭时由该入口禁用环境代理，正常使用系统 DNS。macOS 的默认解析全为 Fake IP 时，改用活动物理网卡的 DHCP DNS。没有真实结果时返回网络错误。

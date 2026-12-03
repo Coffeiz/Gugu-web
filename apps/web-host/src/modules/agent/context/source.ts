@@ -1,4 +1,4 @@
-import { createCanonicalSourceLoader } from '@gugu/core/agent'
+import { backgroundWaitAnchorKind, createCanonicalSourceLoader } from '@gugu/core/agent'
 import type { AgentObservationPort, ContextSourcePorts, CurrentTurnSources, Json, RunIdentity, SessionSnapshotState } from '@gugu/core/agent'
 import type { Pool } from 'pg'
 import { createPostgresCanonicalHistoryReader } from '../chat/canonical.js'
@@ -36,12 +36,15 @@ export function createPostgresCurrentTurnReader(pool: Pick<Pool, 'query'>, messa
   if (!/^[1-9]\d*$/.test(messageId) || !Number.isSafeInteger(Number(messageId))) throw new TypeError('消息锚点无效')
   return async (identity, signal) => {
     valid(identity); signal?.throwIfAborted()
-    const result = await pool.query<{ id: string; content: string; content_json: unknown; files: unknown; references_json: unknown; created_at: string | null }>(`SELECT m.id::text,m.content,m.content_json,m.files,m.references_json,m.created_at::text
+    const result = await pool.query<{ id: string; role: string; content: string; content_json: unknown; files: unknown; references_json: unknown; created_at: string | null }>(`SELECT m.id::text,m.role,m.content,m.content_json,m.files,m.references_json,m.created_at::text
       FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
-      WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.role='user'`, [identity.ownerId, identity.sessionId, messageId])
+      WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3
+        AND (m.role='user' OR (m.role='system' AND m.run_id=$4 AND m.content_json->>'kind'=$5))`,
+    [identity.ownerId, identity.sessionId, messageId, identity.runId, backgroundWaitAnchorKind])
     signal?.throwIfAborted()
     const row = result.rows[0]
-    if (!row) throw new Error('用户消息不存在')
+    if (!row) throw new Error('运行消息锚点不存在')
+    if (row.role === 'system') return { extraReminder: '处理本轮收到的子任务等待回执和结果，并在需要时向用户汇报。' }
     const current = await materialize(identity, { id: row.id, content: row.content, contentJson: row.content_json, files: row.files, references: row.references_json }, signal)
     const users = current.currentUsers?.length ? current.currentUsers : current.currentUser ? [current.currentUser] : []
     if (current.currentUser && current.currentUsers?.length || !users.length || users.at(-1)?.persistedMessageId !== messageId

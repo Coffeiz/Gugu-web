@@ -17,7 +17,7 @@ const messageInput = z.union([
 ])
 
 /** 按可信父 Run 注册。工具输入不携带 owner 或父 Run 身份。 */
-export function createSubagentServiceTools(service: ReturnType<typeof createSubagentService>, audience: 'parent' | 'child' = 'parent'): ToolDefinition[] {
+export function createSubagentServiceTools(service: ReturnType<typeof createSubagentService>, audience: 'parent' | 'child' = 'parent', backgroundWait = false): ToolDefinition[] {
   function tool<T>(name: string, description: string, schema: z.ZodType<T>, effect: 'read' | 'write',
     invoke: (input: T, scope: ToolScope, callId: string) => Promise<unknown>): ToolDefinition {
     const { $schema: _version, ...inputSchema } = z.toJSONSchema(schema, { io: 'input' })
@@ -50,7 +50,9 @@ export function createSubagentServiceTools(service: ReturnType<typeof createSuba
       (input, scope, id) => input.action === 'spawn'
         ? service.spawn(scope.identity, id, input.agentId, { task: input.task, resourceRefs: input.resourceRefs, allowBackgroundReport: input.allowBackgroundReport }, scope.signal)
         : service.send(scope.identity, id, input.childId, input.message, scope.signal)),
-    tool('agent_wait', '等待指定子 Agent 完成并获取结果。需要子任务结果才能继续时，使用 spawn 返回的 childId 等待；运行器会暂停当前 Run，结果就绪后恢复。timeout 是最多等待的秒数，超时后子任务继续。', waitInput, 'read',
+    tool('agent_wait', backgroundWait
+      ? '等待指定子 Agent。传入 childId，工具立即返回当前状态。若子任务尚未完成，当前 Run 会结束，完成或超时时会重新唤醒；超时后子任务继续。正文通过子任务结果回投。'
+      : '等待指定子 Agent 完成并返回状态。传入 childId，当前 Run 暂停并在完成或超时时恢复；超时后子任务继续。正文通过子任务结果回投。', waitInput, 'read',
       (input, scope) => service.wait(scope.identity, input.childId, scope.signal)),
     tool('agent_cancel', '请求取消指定子运行。', childInput, 'write',
       (input, scope) => service.cancel(scope.identity, input.childId)),

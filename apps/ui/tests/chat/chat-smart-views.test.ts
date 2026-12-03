@@ -588,6 +588,14 @@ it('保留列表详情和正文中未转义的引号，并渲染较长的列表�
   expect(host.querySelector('.chat-smart-text')?.textContent).toContain('"直接引语"')
 })
 
+it('布局末尾多出一组闭合符时完整渲染评分且不显示失败提示', () => {
+  const source = '{"version":1,"layout":{"type":"stack","children":[{"type":"metric","label":"可用性","value":"3 / 5"}]}]}}'
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(renderMd(['```gugu-ui', source, '```'].join('\n')))
+  expect(host.textContent).toContain('3 / 5')
+  expect(host.querySelector('.chat-smart-view-notice')).toBeNull()
+})
+
 it('围栏未闭合时逐个显示完整组件，失败组件不阻挡后续组件', () => {
   const start = '~~~gugu-ui\n{"version":1,"layout":{"type":"stack","children":['
   const first = '{"type":"text","text":"已完成"}'

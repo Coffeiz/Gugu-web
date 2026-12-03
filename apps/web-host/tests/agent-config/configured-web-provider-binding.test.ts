@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import type { Pool } from 'pg'
 import { createConfiguredWebAgentProviderBinding } from '../../src/modules/agent/llm/configured.js'
+import { encryptByokEnvelope } from '../../src/modules/byok/crypto.js'
 import { readAgentPrompt } from '@gugu/core/agent/context/prompts'
 
 function pool(): Pick<Pool, 'connect'> {
@@ -82,4 +83,43 @@ test('configured Web provider runs the platform model when BYOK is enabled but n
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+test('Host 启动后保存首条 BYOK 凭据即可显式绑定该模型', async () => {
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'configured-web-provider-first-key-'))
+  const keyFile = join(directory, 'master.key')
+  const masterKey = 'synthetic-first-master-key'
+  const identity = { ownerId: 'synthetic-owner', sessionId: '25', runId: 'synthetic-first-key' }
+  try {
+    const envelope = encryptByokEnvelope('synthetic-api-key', masterKey, 1)
+    const credential = {
+      id: 1, revision: '1', provider: 'minimax', api_format: 'anthropic',
+      base_url: 'https://provider.example.test', model: 'synthetic-flash',
+      encrypted_value: envelope.ciphertext, nonce: envelope.nonce,
+      encrypted_data_key: envelope.encryptedDataKey, key_version: envelope.keyVersion,
+    }
+    const client = {
+      async query(query: string) {
+        return { rows: query.includes('FROM user_provider_credentials') ? [credential] : [] }
+      },
+      release() {},
+    }
+    const provider = await createConfiguredWebAgentProviderBinding({
+      pool: { async connect() { return client } } as unknown as Pick<Pool, 'connect'>,
+      configPath: join(directory, 'config.override.json'),
+      promptRoot: directory,
+      versionSecret: 'synthetic-version-secret',
+      environment: { CREDENTIALS_MASTER_KEY_FILE: keyFile },
+      permissionIdentity: 'synthetic-permissions',
+      contextPolicy: () => ({ loadOwnerContext: true, memoryEnabled: true }),
+      defaultLimit6h: null,
+    })
+    await writeFile(keyFile, masterKey, { mode: 0o600 })
+    const pinned = await provider.pin(identity, 1)
+    const bound = await provider.bindRun(identity, 'zh-CN', { identity, ...pinned })
+    try {
+      assert.equal(bound.usageConfig.model, 'synthetic-flash')
+      assert.equal(bound.usageConfig.isByok, true)
+    } finally { bound.release() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })

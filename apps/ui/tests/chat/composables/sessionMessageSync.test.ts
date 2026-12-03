@@ -11,6 +11,16 @@ const message = (id: number, key: string, text: string): ChatMessage => ({
 })
 
 describe('mergeSessionMessageDelta', () => {
+  it('将实时和历史中的压缩提示合并成同一条系统记录', () => {
+    const event = { kind: 'context_compacted', eventId: 'run-a:display:2', runId: 'run-a',
+      roundId: 'run-a:1', timelineOrder: '10000002', createdAt: '2026-12-02T10:00:00Z' }
+    const live = mapSessionMessageDelta({ timelineEvents: [event] }, () => 1, role => ({ role }))
+    const history = mapSessionMessageDelta({ timelineEvents: [{ ...event, messageId: 11 }] }, () => 2, role => ({ role }))
+    expect(mergeSessionMessageDelta(live, history)).toEqual([
+      expect.objectContaining({ id: 1, role: 'context_compacted', _syncKey: 'event:run-a:display:2' }),
+    ])
+  })
+
   it('claims the local user bubble atomically when final history gains a run identity', () => {
     const local: ChatMessage = { ...message(1, 'client:request-a', '测试'), role: 'user', clientMessageId: 'request-a' }
     const persisted: ChatMessage = { ...local, id: 2, dbId: 10, runId: 'run-a' }

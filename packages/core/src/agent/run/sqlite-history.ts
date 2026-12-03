@@ -1,3 +1,4 @@
+import { backgroundWaitAnchorKind } from '../subagent/wake-anchor.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { databaseTime, nowUtc } from '../../data/codec.js'
 import type { Database } from '../../data/schema.js'
@@ -63,14 +64,16 @@ export async function writeSqliteAgentHistory(
 ) {
   const projection = projectCanonicalRunHistory(identity, history, checkpoint)
   const { owner, session, run } = sqliteAgentRunScope(identity)
-  const { rows } = await sql<{ last_message_seq: number; user_message_id: number; anchor_sequence: number }>`
-    SELECT s.last_message_seq,a.user_message_id,m.conversation_seq AS anchor_sequence
+  const { rows } = await sql<{ last_message_seq: number; user_message_id: number; anchor_sequence: number; anchor_role: string }>`
+    SELECT s.last_message_seq,a.user_message_id,m.conversation_seq AS anchor_sequence,m.role AS anchor_role
     FROM conversation_sessions s
     JOIN agent_run_admissions a ON a.session_id=s.id AND a.user_id=s.user_id AND a.run_id=${run}
-    JOIN conversation_messages m ON m.session_id=s.id AND m.id=a.user_message_id AND m.role='user'
+    JOIN conversation_messages m ON m.session_id=s.id AND m.id=a.user_message_id
+      AND (m.role='user' OR (m.role='system' AND m.run_id=a.run_id
+        AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind}))
     WHERE s.user_id=${owner} AND s.id=${session} AND s.active_run_id=${run}`.execute(tx)
   const current = rows[0]
-  if (!current || String(current.user_message_id) !== projection.anchorEntry?.persistedMessageId)
+  if (!current || current.anchor_role === 'user' && String(current.user_message_id) !== projection.anchorEntry?.persistedMessageId)
     throw new Error('Agent 历史锚点不存在或不匹配')
   const at = databaseTime(nowUtc(), 'sqlite')
   await sql`INSERT INTO conversation_batches(session_id,version,run_id,round_id,digest,created_at)

@@ -1,0 +1,136 @@
+<template>
+  <ScrollableCardLayout class="notifications-page" :aria-label="t('navigation.notifications')">
+    <template #actions>
+      <div class="notifications-toolbar">
+        <div class="notification-actions">
+          <ActionButton v-if="!desktop && pushAvailable" fit variant="secondary" :disabled="pushBusy" @click="changePush">
+            {{ t(pushEnabled ? 'pageUi.disablePush' : 'pageUi.enablePush') }}
+          </ActionButton>
+          <ActionButton fit variant="secondary" :disabled="!visible.some(item => item.unread)" @click="markAllRead">
+            {{ t('layout.markAllRead') }}
+          </ActionButton>
+        </div>
+        <SegmentedTabs class="notification-tabs" :model-value="category" :tabs="tabs" :aria-label="t('navigation.notifications')"
+          size="compact" @update:model-value="selectCategory" />
+      </div>
+    </template>
+    <template v-if="!loading && !failed && !visible.length" #empty>
+      <FirstUseEmptyState :title="t('layout.noNotifications')">
+        <template #icon><Icon name="admin.bell" :size="24" /></template>
+      </FirstUseEmptyState>
+    </template>
+    <PageLoadingState v-if="loading" />
+    <p v-else-if="failed" role="alert">{{ t('errors.requestFailed') }}</p>
+    <div v-else class="notifications-list">
+      <article v-for="notice in visible.slice(0, shown)" :key="notice.id" class="notification-entry glass-card">
+        <header>
+          <strong>{{ notice.title }}</strong>
+          <time :datetime="notice.time.toISOString()">{{ notice.time.toLocaleString(locale) }}</time>
+          <ActionButton v-if="notice.unread && notice.id != null" fit variant="secondary" @click="markRead(notice.id)">
+            {{ t('notificationCenter.markRead') }}
+          </ActionButton>
+        </header>
+        <MarkdownView :text="notice.content || ''" />
+      </article>
+      <ActionButton v-if="shown < visible.length" class="notifications-more" fit variant="secondary" @click="shown += 30">
+        {{ t('notificationCenter.more') }}
+      </ActionButton>
+    </div>
+  </ScrollableCardLayout>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
+import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
+import Icon from '@/components/common/icons/Icon.vue'
+import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
+import ScrollableCardLayout from '@/components/common/layout/ScrollableCardLayout.vue'
+import MarkdownView from '@/components/common/content/MarkdownView.vue'
+import { browserReminderControls, toggleBrowserPush } from '@/composables/schedules/browserNotifications'
+import { useAuthStore } from '@/stores/auth'
+import { useUiStore } from '@/stores/ui'
+
+interface Notice { id: number | null; title?: string; content?: string; unread: boolean; time: Date; source?: string }
+const props = defineProps<{
+  desktop?: { list(): Promise<Array<Omit<Notice, 'time'> & { time: string }>>; markRead(ids: number[]): Promise<unknown>; onChanged(listener: () => void): (() => void) | undefined }
+}>()
+const emit = defineEmits<{ read: [] }>()
+const loading = ref(true)
+const { t, locale } = useI18n()
+const categories = ['system', 'scheduled_task'] as const
+const category = ref<typeof categories[number]>(props.desktop ? 'scheduled_task' : 'system')
+const tabs = computed(() => categories.map(key => ({
+  key, icon: key === 'system' ? 'admin.bell' : 'admin.alarm', label: t(key === 'system' ? 'notificationCenter.system' : 'navigation.schedules'),
+})))
+function selectCategory(key: string) {
+  if (key === 'system' || key === 'scheduled_task') category.value = key
+}
+const shown = ref(30)
+const failed = ref(false)
+const local = ref<Notice[]>([])
+const ui = useUiStore()
+const auth = useAuthStore()
+const { pushAvailable, pushEnabled, pushBusy } = browserReminderControls
+const visible = computed(() => (props.desktop ? local.value : ui.notifications).filter(item =>
+  (item.source ?? 'system') === category.value))
+
+watch(category, () => { shown.value = 30 })
+let unsubscribe: (() => void) | undefined
+let revision = 0
+async function reloadLocal() {
+  if (!props.desktop) return
+  const current = ++revision
+  try {
+    const items = await props.desktop.list()
+    if (current !== revision) return
+    local.value = items.map(item => ({ ...item, time: new Date(item.time) }))
+    failed.value = false
+  } catch { if (current === revision) failed.value = true }
+  finally { if (current === revision) loading.value = false }
+}
+onMounted(() => {
+  if (props.desktop) {
+    unsubscribe = props.desktop.onChanged(() => { void reloadLocal() })
+    void reloadLocal()
+  } else void ui.fetchNotifications().finally(() => { loading.value = false })
+})
+onUnmounted(() => { revision++; unsubscribe?.() })
+
+async function markRead(id: number) {
+  if (!props.desktop) { ui.markRead(id); return }
+  try { await props.desktop.markRead([id]); emit('read'); await reloadLocal() }
+  catch { failed.value = true }
+}
+async function markAllRead() {
+  if (!props.desktop) { ui.markAllRead(category.value); return }
+  const ids = visible.value.flatMap(item => item.unread && item.id != null ? [item.id] : [])
+  if (!ids.length) return
+  try { await props.desktop.markRead(ids); emit('read'); await reloadLocal() }
+  catch { failed.value = true }
+}
+function changePush() {
+  const ownerId = auth.user?.id
+  if (ownerId) void toggleBrowserPush(ownerId, () => auth.user?.id === ownerId)
+}
+</script>
+
+<style scoped>
+.notifications-page { height: 100%; }
+.notifications-toolbar, .notification-entry header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.notifications-toolbar { width: 100%; }
+.notification-tabs { margin-inline-start: auto; }
+.notification-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.notifications-list { display: grid; gap: var(--space-xs); }
+.notification-entry { display: grid; gap: var(--space-sm); padding: var(--space-md); overflow-wrap: anywhere; }
+.notification-entry time { color: var(--content-secondary); font-size: var(--font-size-sm); margin-inline-start: auto; }
+.notifications-more { justify-self: center; margin-block-start: var(--space-sm); }
+</style>

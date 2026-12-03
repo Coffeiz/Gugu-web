@@ -84,7 +84,13 @@ html[data-theme][data-family] .chat-window::after {
   border-radius: var(--gugu-chat-radius);
   box-shadow: none;
 }
-html[data-theme][data-family] .chat-window .chat-main { background: var(--gugu-chat-main-bg); }
+/* Aero 浮窗由外壳为侧栏提供模糊，右侧对话区覆盖实色主题背景。 */
+html[data-theme][data-family='glass'] .chat-window:not(.chat-window--standalone) {
+  background: color-mix(in srgb, var(--gugu-chat-main-bg) 72%, transparent);
+  backdrop-filter: var(--popup-blur);
+  -webkit-backdrop-filter: var(--popup-blur);
+}
+html[data-theme][data-family='glass'] .chat-window .chat-main { background: var(--theme-chat-main-bg); }
 html[data-theme][data-family] .chat-window .chat-header { border-bottom-color: var(--gugu-chat-header-border); }
 html[data-theme][data-family] .chat-window .exp-sidebar {
   background: var(--gugu-chat-sidebar-bg);

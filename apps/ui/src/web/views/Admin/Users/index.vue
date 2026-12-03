@@ -260,9 +260,9 @@ onMounted(load)
 <style scoped>
 .users-page { min-height: 100%; }
 
-.user-tabs { margin: 22px 36px 0; }
+.user-tabs { margin: 22px calc(var(--space-xl) + var(--space-md)) 0; }
 
-.page-header      { padding: 32px 36px 0; }
+.page-header      { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; }
 .page-title-block { display: flex; flex-direction: column; }
 .page-title       { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc        { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
@@ -277,17 +277,17 @@ onMounted(load)
 
 .toolbar {
   display: flex; align-items: center; gap: var(--space-xs);
-  padding: 18px 36px 0;
+  padding: 18px calc(var(--space-xl) + var(--space-md)) 0;
 }
 .search-input {
-  height: 34px; padding: 0 12px; border-radius: 9px;
+  height: 34px; padding: 0 var(--space-md); border-radius: 9px;
   font-size: 13px; outline: none; width: 220px;
 }
-.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: 4px; }
+.toolbar-count { font-size: 12px; color: rgba(255,255,255,0.3); margin-left: var(--space-xs); }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
-.table-wrap { margin: 14px 36px 32px; }
+.table-wrap { margin: 14px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm)); }
 
 .state-empty {
   padding: 60px; text-align: center;
@@ -303,7 +303,7 @@ onMounted(load)
 .ut-head {
   display: grid;
   grid-template-columns: 200px 180px 96px 1fr 62px 178px;
-  padding: 10px 16px;
+  padding: 10px var(--space-lg);
   font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
   color: rgba(255,255,255,0.25);
   border-bottom: 1px solid var(--panel-divider);
@@ -312,7 +312,7 @@ onMounted(load)
 .ut-row {
   display: grid;
   grid-template-columns: 200px 180px 96px 1fr 62px 178px;
-  padding: 10px 16px;
+  padding: 10px var(--space-lg);
   align-items: center;
   border-bottom: 1px solid var(--panel-divider);
   font-size: 13px;
@@ -339,7 +339,7 @@ onMounted(load)
 .col-email {
   font-size: 12px; color: rgba(255,255,255,0.45);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding-right: 8px;
+  padding-right: var(--space-sm);
 }
 .col-reg  { font-size: 12px; color: rgba(255,255,255,0.3); }
 
@@ -365,7 +365,7 @@ onMounted(load)
 }
 
 .status-tag {
-  display: inline-block; padding: 2px 8px; border-radius: 20px;
+  display: inline-block; padding: 2px var(--space-sm); border-radius: 20px;
   font-size: 11px; font-weight: 600;
 }
 .status-tag.active { background: rgba(80,180,140,0.12); color: rgba(100,200,160,0.9); }
@@ -393,8 +393,8 @@ onMounted(load)
 }
 
 .pagination {
-  display: flex; align-items: center; justify-content: center; gap: 12px;
-  padding: 14px 16px; border-top: 1px solid var(--panel-divider);
+  display: flex; align-items: center; justify-content: center; gap: var(--space-md);
+  padding: 14px var(--space-lg); border-top: 1px solid var(--panel-divider);
 }
 .pg-btn {
   width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
@@ -416,7 +416,7 @@ onMounted(load)
   background: rgba(18,20,36,0.96);
   border: 1px solid rgba(255,255,255,0.12);
   border-radius: 16px;
-  padding: 28px 28px 24px;
+  padding: 28px 28px var(--space-xl);
   width: 360px;
   box-shadow: 0 8px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06);
 }
@@ -426,7 +426,7 @@ onMounted(load)
 }
 .confirm-desc {
   font-size: 13px; color: rgba(255,255,255,0.45); line-height: 1.6;
-  margin-bottom: 24px;
+  margin-bottom: var(--space-xl);
 }
 .confirm-desc strong { color: rgba(255,255,255,0.75); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }

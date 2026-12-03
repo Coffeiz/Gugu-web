@@ -14,6 +14,7 @@ import { createChatAttachmentDraftClearer } from '../agent/attachments/clear-dra
 import { clearSqliteAgentMemory, forgetSqliteAgentMemory, readSqliteAgentMemory } from '../agent/memory/sqlite.js'
 import { loadSqliteAgentRunSecret } from '../agent/run/sqlite-secret.js'
 import { readDesktopImAttachmentReference, nextDesktopQqSequence, recordDesktopImGroupMessage, readDesktopImGroupAttentionHistory, resumeDesktopImPendingAsk, readPendingDesktopImConnection, desktopImProjection, rejectDesktopImEvent, desktopImPrompt, admitDesktopImEvent, prepareDesktopImEvent, readDesktopImCancellationTarget, readDesktopImSessionId, updateDesktopImDelivery } from '../im/desktop-inbox.js'
+import { createKyselyNotificationOperations, recordLocalTaskNotice } from '../notifications/notifications.js'
 import { DESKTOP_CALENDAR_UNDO_CONTEXT, MAX_AGENT_RESPONSE } from '../contracts/desktop.js'
 import { createDesktopMemoryFiles } from '../agent/memory/desktop-files.js'
 import { settleClosedSqliteInteraction } from '../agent/run/sqlite-recovery.js'
@@ -90,7 +91,7 @@ import { importDesktopBusinessArchive } from '../data-portability/desktop-import
 import { exportDesktopBusinessArchive } from '../data-portability/desktop-export.js'
 import { readDesktopDataInventory } from '../data-portability/desktop-inventory.js'
 import { buildDesktopGreetingPrompt } from './desktop-greeting.js'
-import { readDesktopAgentUsage } from './desktop-agent-usage.js'
+import { readDesktopAgentUsage, readDesktopAgentRunUsage } from './desktop-agent-usage.js'
 import { desktopAgentPreference } from '../preferences/desktop-agent.js'
 import { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
 import { normalizeImChartAppearance } from '../preferences/palette.js'
@@ -714,6 +715,20 @@ try {
               result = outcome.result
             }
           }
+        } else if (job.method === 'notifications.list' || job.method === 'notifications.read') {
+          validateCommandParams(job.method, job.params)
+          const notifications = createKyselyNotificationOperations(runtime.db, 'sqlite')
+          const registered = '1970-01-01T00:00:00.000Z'
+          if (job.method === 'notifications.list') {
+            const before = job.params.before === undefined ? undefined : safeInteger(job.params.before)
+            const unreadOnly = job.params.unreadOnly === true
+            result = await notifications.list(ownerId, registered, unreadOnly ? 1 : 20, before, unreadOnly)
+          } else {
+            const ids = job.params.ids
+            if (!Array.isArray(ids) || !ids.length || ids.length > 1000 || !ids.every(id => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))
+              throw new CoreError('invalid_request', '通知标识无效')
+            result = { marked: await notifications.markRead(ownerId, registered, ids, true) }
+          }
         } else if (job.method.startsWith('schedules.')) {
           validateCommandParams(job.method, job.params)
           const eventId = job.params.eventId === undefined ? null : desktopScheduledTaskId(job.params.eventId)
@@ -749,7 +764,13 @@ try {
           else if (job.method === 'schedules.claim') {
             pruneScheduledRuns()
             const now = Date.now()
-            const claims = await runtime.db.transaction().execute(tx => desktopScheduledTasks<Database>(tx, ownerId).claim(now, new Set(scheduledRuns.keys())))
+            const claims = await runtime.db.transaction().execute(async tx => {
+              const claimed = await desktopScheduledTasks<Database>(tx, ownerId).claim(now, new Set(scheduledRuns.keys()))
+              for (const item of claimed) {
+                if (item.mode === 'reminder') await recordLocalTaskNotice(tx, ownerId, item.name, item.payload)
+              }
+              return claimed
+            })
             for (const [id, claim] of scheduledImReminderClaims) {
               if (claim.fireAt < now - 120_000) scheduledImReminderClaims.delete(id)
             }
@@ -803,7 +824,14 @@ try {
                   ? error.message : phase === 'targets' ? '无法校验定时任务的投递目标' : '桌面定时任务指令执行失败' }
               } finally {
                 const failed = run.result?.status !== 'success'
-                if (fireAt !== undefined) await tasks.finishInstruction(id, fireAt, failed)
+                if (fireAt !== undefined) {
+                  const outcome = run.result
+                  await runtime.db.transaction().execute(async tx => {
+                    await desktopScheduledTasks<Database>(tx, ownerId).finishInstruction(id, fireAt, failed)
+                    if (outcome) await recordLocalTaskNotice(
+                      tx, ownerId, failed ? `${task.name}（执行失败）` : task.name, outcome.text)
+                  })
+                }
                 run.expiresAt = Date.now() + 60_000
               }
             })().catch(() => { scheduledRuns.delete(id) })
@@ -927,6 +955,9 @@ try {
           result = null
         } else if (job.method === 'preferences.dataInventory') {
           result = await readDesktopDataInventory(runtime.db, ownerId, memoryFiles, memoryRoot ?? dirname(config.database))
+        } else if (job.method === 'preferences.agentRunUsage') {
+          validateCommandParams(job.method, job.params)
+          result = await readDesktopAgentRunUsage(runtime.db, config.database, ownerId, job.params.sessionId, job.params.runId)
         } else if (job.method === 'preferences.agentUsage') {
           validateCommandParams(job.method, job.params)
           result = await readDesktopAgentUsage(runtime.db, config.database, ownerId)

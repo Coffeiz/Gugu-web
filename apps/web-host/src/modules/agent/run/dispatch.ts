@@ -1,3 +1,4 @@
+import { backgroundWaitAnchorKind } from '@gugu/core/agent'
 import { stableJson } from '@gugu/core/agent'
 import type { ImPlatform, ImChatType } from '@gugu/core/im/access'
 import { parseImAttentionRecord, type ImAttentionRecord } from '@gugu/core/im/attention/directive'
@@ -136,7 +137,10 @@ export { decrypt as decryptAgentDispatchInput }
 export async function enqueueAgentRunLocked(client: AgentDispatchQuery, secret: string, identity: RunIdentity, input: AgentDispatchInput, ttlSeconds: number): Promise<void> {
   if (!identity.ownerId || !identity.runId || identity.runId.length > 128 || !/^[1-9]\d*$/.test(identity.sessionId)) throw new TypeError('运行身份无效')
   if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 604800) throw new RangeError('调度保存期限无效')
-  const owned = await client.query("SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3 AND m.role='user'", [identity.ownerId, identity.sessionId, input.userMessageId])
+  const owned = await client.query(`SELECT 1 FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+    WHERE s.user_id=$1 AND s.id=$2 AND m.id=$3
+      AND (m.role='user' OR (m.role='system' AND m.run_id=$4 AND m.content_json->>'kind'=$5))`,
+  [identity.ownerId, identity.sessionId, input.userMessageId, identity.runId, backgroundWaitAnchorKind])
   if (owned.rowCount !== 1) throw new Error('调度消息不存在')
   const encrypted = encrypt(secret, identity, input)
   const inserted = await client.query(`INSERT INTO agent_run_dispatch(user_id,session_id,run_id,state,nonce,payload,request_expires_at,message_id)
@@ -523,8 +527,10 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
           return false
         }
         const outcome = { status: 'failed', runId: row.run_id, completedAt: new Date().toISOString(), errorCode: 'dispatch_expired' }
-        const message = await client.query(`UPDATE conversation_messages m SET run_outcome=$4::jsonb WHERE m.id=$3 AND m.session_id=$2 AND m.role='user' AND m.run_outcome IS NULL
-          AND EXISTS (SELECT 1 FROM conversation_sessions s WHERE s.id=m.session_id AND s.user_id=$1)`, [ownerId, sessionId, row.message_id, JSON.stringify(outcome)])
+        const message = await client.query(`UPDATE conversation_messages m SET run_outcome=$4::jsonb WHERE m.id=$3 AND m.session_id=$2 AND m.run_outcome IS NULL
+          AND (m.role='user' OR (m.role='system' AND m.run_id=$5 AND m.content_json->>'kind'=$6))
+          AND EXISTS (SELECT 1 FROM conversation_sessions s WHERE s.id=m.session_id AND s.user_id=$1)`,
+        [ownerId, sessionId, row.message_id, JSON.stringify(outcome), row.run_id, backgroundWaitAnchorKind])
         if (message.rowCount !== 1) throw new Error('调度消息终态无法保存')
         const startup = await client.query("UPDATE agent_run_startups SET status='failed',updated_at=clock_timestamp() WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND status='pending'", [ownerId, sessionId, row.run_id])
         if (startup.rowCount !== 1) throw new Error('调度启动状态已变化')

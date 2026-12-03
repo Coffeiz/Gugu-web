@@ -8,6 +8,26 @@ import { createApp } from '../../../src/app.js'
 import { registerSandboxDisableRoute } from '../../../src/modules/admin/sandbox.js'
 import { createSandboxRuntimeUpdater } from '../../../src/modules/admin/sandbox.js'
 
+test('缺少运行配置时停用请求返回明确冲突并且不创建配置', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-sandbox-missing-'))
+  const path = join(directory, 'config.override.json')
+  const app = Fastify()
+  const update = createSandboxRuntimeUpdater(path, { withExclusive: async (_path, work) => work() })
+  registerSandboxDisableRoute(app, {
+    async requireAdmin() {},
+    updateDisabled: () => update(false),
+    async publishTerminalRefresh() { assert.fail('失败的更新不应发布刷新') },
+    async readSettings() { assert.fail('失败的更新不应读取状态') },
+    async readiness() { assert.fail('失败的更新不应探测状态') },
+  })
+  try {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/disable' })
+    assert.equal(response.statusCode, 409)
+    assert.match(response.json().detail, /运行配置文件不存在/)
+    await assert.rejects(readFile(path), { code: 'ENOENT' })
+  } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
+})
+
 test('停用 MXC Shell 原子关闭后续权限且保留无关配置', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sandbox-disable-'))
   const path = join(directory, 'config.override.json')

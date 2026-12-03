@@ -57,7 +57,7 @@ export function useDesktopFileDrag() {
         window.addEventListener('pointerdown', clearDragClickGuard, true)
         if (!card.hasPointerCapture(pointerId)) card.setPointerCapture(pointerId)
         const proxy = runtime.getVisualProxy(sessionId)?.element
-        const cardSelector = '.fc-card, .folder-card'
+        const cardSelector = '.fc-card, .folder-card, .list-row'
         const visual = proxy?.matches(cardSelector) ? proxy : proxy?.querySelector<HTMLElement>(cardSelector)
         preview = toPng(visual ?? card, {
           pixelRatio: 1,

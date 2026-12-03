@@ -1,3 +1,4 @@
+import { backgroundWaitAnchorKind } from '../subagent/wake-anchor.js'
 import { parseAgentCommand } from '../commands/menu.js'
 import { GOAL_DONE_MARKER } from '../run/lifecycle.js'
 import { readAgentSessionContext, projectAgentSessionGoal } from '../sessions/list.js'
@@ -74,6 +75,7 @@ export function createSqliteAgentSessionSource(
             m.run_id,m.round_id,m.canonical_batch_id,coalesce(anchor.created_at,m.created_at) AS created_at,
             m.sent_at,m.quoted_text,m.files,m.im_platform_sent_ms,m.im_event_received_ms,s.chat_type,m.platform_user_id,m.platform_user_name,s.platform_user_id AS owner_platform_user_id
           FROM conversation_sessions s LEFT JOIN conversation_messages m ON m.session_id=s.id
+            AND NOT (m.role='system' AND coalesce(json_extract(m.content_json,'$.kind'),'')=${backgroundWaitAnchorKind})
           LEFT JOIN conversation_messages anchor ON anchor.session_id=s.id AND anchor.conversation_seq=m.history_anchor_seq
             AND anchor.role='user' AND anchor.run_id=m.run_id
           WHERE s.user_id=${owner} AND s.id=${session} AND (s.source IS NULL OR s.source='web')`.execute(db)
@@ -126,18 +128,21 @@ export function createSqliteAgentSessionSource(
     async currentTurn(identity, signal) {
       signal?.throwIfAborted()
       const { owner, session } = scope(identity.ownerId, identity.sessionId)
-      const { rows } = await sql<{ id: number; content: string; files: string | null; session_context: string | null; created_at: string; chat_type: string | null;
+      const { rows } = await sql<{ id: number; role: string; content: string; files: string | null; session_context: string | null; created_at: string; chat_type: string | null;
         platform_user_id: string | null; platform_user_name: string | null; owner_platform_user_id: string | null; quoted_text: string | null;
         im_platform_sent_ms: number | null; im_event_received_ms: number | null }>`
-        SELECT m.id,m.content,m.files,s.session_context,m.created_at,s.chat_type,m.platform_user_id,m.platform_user_name,m.quoted_text,m.im_platform_sent_ms,m.im_event_received_ms,
+        SELECT m.id,m.role,m.content,m.files,s.session_context,m.created_at,s.chat_type,m.platform_user_id,m.platform_user_name,m.quoted_text,m.im_platform_sent_ms,m.im_event_received_ms,
           s.platform_user_id AS owner_platform_user_id FROM agent_run_admissions a
         JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
-        JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=s.id AND m.role='user'
+        JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=s.id
+          AND (m.role='user' OR (m.role='system' AND m.run_id=a.run_id
+            AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind}))
         WHERE a.user_id=${owner} AND a.session_id=${session} AND a.run_id=${identity.runId}
           AND (s.source IS NULL OR s.source='web')`.execute(db)
       signal?.throwIfAborted()
       const row = rows[0]
-      if (!row) throw new Error('用户消息不存在')
+      if (!row) throw new Error('运行消息锚点不存在')
+      if (row.role === 'system') return { extraReminder: '处理本轮收到的子任务等待回执和结果，并在需要时向用户汇报。' }
       const cards = row.files === null ? [] : json(row.files)
       if (!Array.isArray(cards)) throw new Error('当前消息附件格式无效')
       const files = cards.map(value => {

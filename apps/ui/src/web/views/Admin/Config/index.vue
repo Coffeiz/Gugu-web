@@ -14,7 +14,7 @@
       </span>
     </div>
 
-    <div class="cards-wrap">
+    <div class="cards-wrap admin-page-panels">
 
       <OutboundNetworkSettings />
       <ImPlatformSettings v-model="draft.im" />
@@ -387,7 +387,7 @@ async function testSmtp() {
 /* ── 页面标题 ── */
 .page-header {
   display: flex; align-items: flex-start; justify-content: space-between;
-  padding: 32px 36px 0; flex-shrink: 0;
+  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0;
 }
 .page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
 .page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
@@ -395,24 +395,24 @@ async function testSmtp() {
   display: flex; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 600; color: #5ab899;
   background: rgba(90,184,153,0.1); border: 1px solid rgba(90,184,153,0.2);
-  padding: 5px 12px; border-radius: 20px; white-space: nowrap;
+  padding: 5px var(--space-md); border-radius: 20px; white-space: nowrap;
 }
 
 /* ── 卡片区 ── */
-.cards-wrap { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px 36px 32px; }
+.cards-wrap { flex: 1; display: flex; flex-direction: column; gap: var(--space-md); padding: 18px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm)); }
 
 .config-card {
   background: rgba(255,255,255,0.05);
   backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 16px;
-  padding: 22px 24px;
+  padding: 22px var(--space-xl);
   box-shadow: 0 4px 24px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.06);
   transition: border-color 0.2s;
 }
 .config-card:hover { border-color: rgba(255,255,255,0.13); }
 
 .card-head,
-#sec-storage :deep(.card-head) { display: flex; align-items: center; gap: 13px; margin-bottom: 20px; }
+#sec-storage :deep(.card-head) { display: flex; align-items: center; gap: 13px; margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
 .card-icon,
 #sec-storage :deep(.card-icon) {
   width: 38px; height: 38px; border-radius: 11px; background: var(--ic);
@@ -428,13 +428,13 @@ async function testSmtp() {
 #sec-storage :deep(.card-title-block p)  { font-size: 12px; color: rgba(255,255,255,0.38); margin-top: 2px; }
 
 .field-grid,
-#sec-storage :deep(.field-grid) { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#sec-storage :deep(.field-grid) { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
 .field-grid :deep(.span2),
 #sec-storage :deep(.field-grid .span2) { grid-column: span 2; }
 
 #sec-storage :deep(.config-card-note) { margin: 0; color: rgba(255,255,255,0.35); font-size: 12px; line-height: 1.5; text-align: right; }
 
-.toggle-group { display: flex; gap: 6px; margin-bottom: 16px; }
+.toggle-group { display: flex; gap: 6px; margin-bottom: var(--space-lg); }
 .provider-grid { flex-wrap: wrap; }
 .toggle-btn {
   padding: 6px 18px; border-radius: 9px;
@@ -454,8 +454,8 @@ async function testSmtp() {
 /* ── 卡片底栏 ── */
 .card-footer {
   display: flex; align-items: center; justify-content: space-between;
-  margin-top: 16px; padding-top: 14px;
-  border-top: 1px solid var(--panel-divider); gap: 12px;
+  margin-top: var(--space-lg); padding-top: 14px;
+  border-top: 1px solid var(--panel-divider); gap: var(--space-md);
 }
 .conn-preview {
   font-size: 11px; color: rgba(255,255,255,0.25);
@@ -465,7 +465,7 @@ async function testSmtp() {
 .test-area { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .test-result {
   display: flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 20px;
+  font-size: 12px; font-weight: 500; padding: var(--space-xs) 10px; border-radius: 20px;
 }
 .test-result.ok   { color: #5ab899; background: rgba(90,184,153,0.1); border: 1px solid rgba(90,184,153,0.15); }
 .test-result.fail { color: #e07878; background: rgba(224,120,120,0.1); border: 1px solid rgba(224,120,120,0.15); }
@@ -480,7 +480,7 @@ async function testSmtp() {
 
 /* ── 保存栏 ── */
 .save-bar {
-  display: flex; align-items: center; gap: 10px; padding: 14px 20px;
+  display: flex; align-items: center; gap: 10px; padding: 14px calc(var(--space-lg) + var(--space-xs));
   background: rgba(255,255,255,0.05);
   backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid rgba(255,255,255,0.09); border-radius: 14px;
@@ -492,7 +492,7 @@ async function testSmtp() {
 .save-hint.error { color: #e07878; }
 
 .btn-ghost {
-  padding: 7px 16px; border-radius: 9px;
+  padding: 7px var(--space-lg); border-radius: 9px;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
   color: rgba(255,255,255,0.45); font-size: 13px; cursor: pointer; transition: all 0.15s;
 }

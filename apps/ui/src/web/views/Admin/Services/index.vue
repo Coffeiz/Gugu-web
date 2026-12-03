@@ -131,22 +131,22 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
 
 <style scoped>
-.svc-page { padding: 28px 32px; color: rgba(255,255,255,0.9); }
-.svc-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
+.svc-page { padding: 28px calc(var(--space-xl) + var(--space-sm)); color: rgba(255,255,255,0.9); }
+.svc-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
 .svc-title { font-size: 18px; font-weight: 700; margin: 0; }
-.svc-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: 4px 0 0; }
-.svc-head-right { display: flex; align-items: center; gap: 12px; }
+.svc-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: var(--space-xs) 0 0; }
+.svc-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .svc-deps { display: flex; gap: 6px; }
 .dep { font-size: 11px; padding: 3px 9px; border-radius: 6px; }
 .dep.ok { color: #74c69d; background: rgba(116,198,157,0.12); }
 .dep.bad { color: #e08a8a; background: rgba(224,138,138,0.14); }
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
-.svc-err { color: #e08a8a; font-size: 13px; margin-bottom: 12px; }
+.svc-err { color: #e08a8a; font-size: 13px; margin-bottom: var(--space-md); }
 
 .svc-queue {
   display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 12px; padding: 12px 18px; margin-bottom: 16px;
+  border-radius: 12px; padding: var(--space-md) 18px; margin-bottom: var(--space-lg);
 }
 .q-label { font-size: 12px; color: rgba(255,255,255,0.4); }
 .q-stat { display: flex; align-items: baseline; gap: 6px; cursor: help; }
@@ -158,10 +158,10 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .svc-card {
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 14px; padding: 16px 18px;
+  border-radius: 14px; padding: var(--space-lg) 18px;
   display: flex; flex-direction: column;   /* 等高卡片内按钮顶到底部 */
 }
-.svc-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.svc-card-top { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); }
 .svc-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .svc-dot.online { background: #4ade80; box-shadow: 0 0 8px rgba(74,222,128,0.6); }
 .svc-dot.stale { background: #fbbf24; box-shadow: 0 0 8px rgba(251,191,36,0.6); }
@@ -172,7 +172,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .svc-status.stale { color: #fbbf24; }
 .svc-status.offline { color: #f87171; }
 
-.svc-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: rgba(255,255,255,0.7); }
+.svc-meta { display: flex; flex-wrap: wrap; gap: 6px var(--space-lg); font-size: 12px; color: rgba(255,255,255,0.7); }
 .svc-meta div span { color: rgba(255,255,255,0.35); margin-right: 6px; }
 
 .svc-gateways { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 5px; }
@@ -193,6 +193,6 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .svc-restart:hover:not(:disabled) { background: rgba(224,138,138,0.18); }
 .svc-restart:disabled { opacity: 0.5; cursor: default; }
 .svc-self { font-size: 11px; color: rgba(255,255,255,0.3); }
-.svc-msg { margin-top: 8px; font-size: 11.5px; color: #74c69d; }
+.svc-msg { margin-top: var(--space-sm); font-size: 11.5px; color: #74c69d; }
 .svc-msg.bad { color: #e08a8a; }
 </style>

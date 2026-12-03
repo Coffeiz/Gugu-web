@@ -4,10 +4,8 @@
       <template #actions>
         <div class="skills-actions">
           <ActionButton class="page-toolbar__action" fit @click="openCreate"><Icon name="action.add" :size="14" />{{ t('skills.create') }}</ActionButton>
-          <div class="skills-tabs" role="tablist" :aria-label="t('clawhub.mySkills')">
-            <ActionButton class="page-toolbar__action" fit variant="secondary" role="tab" :aria-selected="tab === 'local'" @click="tab = 'local'"><Icon name="resource.skill" :size="14" />{{ t('clawhub.mySkills') }}</ActionButton>
-            <ActionButton class="page-toolbar__action" fit variant="secondary" role="tab" :aria-selected="tab === 'clawhub'" @click="tab = 'clawhub'"><Icon name="resource.marketplace" :size="14" />ClawHub</ActionButton>
-          </div>
+          <SegmentedTabs :model-value="tab" :tabs="skillTabs" :aria-label="t('navigation.skills')"
+            size="compact" @update:model-value="selectTab" />
         </div>
       </template>
       <ClawHubSearch v-if="tab === 'clawhub'" :installed-slugs="installedClawHubSlugs" />
@@ -76,6 +74,7 @@ import { inject, computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
+import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import ScrollableCardLayout from '@/components/common/layout/ScrollableCardLayout.vue'
@@ -104,6 +103,14 @@ const uiStore = useUiStore()
 const route = useRoute()
 const router = useRouter()
 const tab = ref<'local' | 'clawhub'>('local')
+const skillTabs = computed(() => [
+  { key: 'local', label: t('clawhub.mySkills'), icon: 'resource.skill' },
+  { key: 'clawhub', label: 'ClawHub', icon: 'resource.marketplace' },
+])
+function selectTab(key: string) {
+  if (key === 'local' || key === 'clawhub') tab.value = key
+}
+
 const formOpen = ref(false)
 const formKey = ref(0)
 const editing = ref<UserSkillItem | null>(null)
@@ -146,16 +153,6 @@ async function removeSkill(skill: UserSkillItem) {
 
 <style scoped>
 .skills-actions { display: flex; width: 100%; box-sizing: border-box; align-items: center; justify-content: space-between; gap: var(--space-md); }
-.skills-tabs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); }
-.skills-tabs :deep(.app-action-button.is-secondary:hover:not(:disabled)) {
-  border-color: var(--action-secondary-border);
-  filter: none;
-}
-.skills-tabs :deep(.app-action-button.is-secondary[aria-selected="true"]),
-.skills-tabs :deep(.app-action-button.is-secondary[aria-selected="true"]:hover:not(:disabled)) {
-  color: var(--content-on-accent);
-  background: var(--action-primary-bg);
-}
 .skills-home { min-height:0; height:100%; display:flex; flex-direction:column; }
 .skill-group + .skill-group { margin-top:var(--space-xl); padding-top:var(--space-lg); border-top:1px solid var(--content-divider); }
 .skill-group-title { margin:0 0 var(--space-md); color:var(--text-primary); font-size:14px; font-weight:600; }
