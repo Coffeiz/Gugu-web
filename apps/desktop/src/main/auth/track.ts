@@ -65,6 +65,8 @@ export function createDesktopTrack(
   let consent = enabled ? new AbortController() : undefined
   let hasEvents = true
   let needsCleanup = false
+  let lastAiActivity: string | undefined
+  const aiActivityInFlight = new Set<string>()
 
   function withQueue<T>(action: (queue: QueuedEvent[]) => Promise<T>) {
     const result = pending.then(async () => {
@@ -145,24 +147,31 @@ export function createDesktopTrack(
         consent?.abort()
         consent = undefined
         recentEdits.clear()
+        lastAiActivity = undefined
         clearQueue()
       }
     },
-    async uploadAgentUsage(load: () => Promise<unknown>) {
+    async uploadAiActivity(didUseAi: () => Promise<boolean>) {
       const signal = consent?.signal
       if (!signal) return
       try {
         const session = await sessions.read()
         if (session?.provider !== 'official-saas' || signal.aborted) return
-        const usage = await load()
-        if (!usage || (await sessions.read())?.token !== session.token || signal.aborted) return
-        const response = await bindRemoteSession(request)(session)?.('/api/v1/auth/desktop-agent-usage', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(usage),
-          signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
-        })
-        await response?.body?.cancel()
+        const key = JSON.stringify([session.origin, session.accountId, new Date().toISOString().slice(0, 10)])
+        if (key === lastAiActivity || aiActivityInFlight.has(key)) return
+        if (!await didUseAi() || (await sessions.read())?.token !== session.token || signal.aborted ||
+            key === lastAiActivity || aiActivityInFlight.has(key)) return
+        aiActivityInFlight.add(key)
+        try {
+          const response = await bindRemoteSession(request)(session)?.('/api/v1/auth/desktop-ai-activity', {
+            method: 'POST',
+            signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+          })
+          if (response?.ok && !signal.aborted) lastAiActivity = key
+          await response?.body?.cancel()
+        } finally {
+          aiActivityInFlight.delete(key)
+        }
       } catch { /* 统计请求失败不影响 Agent 运行。 */ }
     },
     capture(method: string, params: Record<string, unknown>, eventId: string) {

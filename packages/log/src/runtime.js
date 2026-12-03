@@ -87,6 +87,10 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }) {
     const allowedCodes = event === 'gateway.degraded' ? conditions : migrationEvents.has(event) ? migrationConditions : null
     const lifecycle = event.startsWith('host.shutdown_') || event === 'host.started' || event === 'host.stopped' || event === 'host.stop_failed'
     const dispatchFailure = event === 'gateway.degraded' && code === 'dispatch_unavailable'
+    const busyPhase = error?.code === 'busy' && (dispatchFailure || event === 'scheduled_tasks.check_failed')
+      ? error.message === '本地数据队列等待超时，请重试' ? 'queue_wait'
+        : error.message === '本地请求暂时超时，请重试' ? 'execution' : undefined
+      : undefined
     const errorCode = incident ? dispatchFailure && error instanceof Error && dispatchErrorCodes.has(error.code)
       ? error.code : failureCode(error) : undefined
     const mediaStatus = (code === 'qq-event-failed' && ['qq_media_address', 'qq_media_download'].includes(errorCode)
@@ -117,6 +121,7 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }) {
       ...(lifecycle && Number.isSafeInteger(pid) && pid > 0 ? { pid } : {}),
       ...(allowedCodes && code !== undefined ? { code: allowedCodes.has(code) ? code : 'unknown' } : {}),
       ...(errorCode ? { errorCode } : {}),
+      ...(busyPhase ? { busyPhase } : {}),
       ...(dispatchFailure && dispatchRpcMethods.has(rpcMethod) ? { rpcMethod } : {}),
       ...iLinkDetails,
       ...(Number.isInteger(mediaStatus) && mediaStatus >= 100 && mediaStatus <= 599 ? { httpStatus: mediaStatus } : {}),

@@ -215,8 +215,16 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         await publish(event, controller.signal)
       return event
     }
+    const canSteer = () => Boolean(state && ports.context.appendSteeredInput && ports.store.readSteeredInput
+      && (state.maxRounds === null || state.round < state.maxRounds))
+    const steerPending = async () => canSteer() && Boolean((await ports.store.readSteeredInput!(identity)).length)
     const executeTool = bindToolExecution(ports, identity, controller.signal, {
       readState: () => state!, dispatchKey, dispatchedCalls, uncertainExecutions, observation,
+      assertCurrentRun: async () => {
+        if (!lease) throw new AgentRunError('invalid_state', '运行尚未建立')
+        await ports.leases.assert(identity, lease)
+      },
+      skipBeforeDispatch: async call => await steerPending() ? stoppedResult(call, 'deferred') : null,
     })
     async function rejectPendingOverflow() {
       if (!state?.overflowRecoveryPending)
@@ -430,6 +438,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           if (previous) {
             if (call.name === 'shell' && previous.kind === 'waiting' && previous.interaction.kind === 'confirmation') return
             serialWaiting ||= previous.kind === 'waiting' || previous.kind === 'unknown'
+            continue
+          }
+          if (!state.inflightCall && await steerPending()) {
+            const cached = await cacheResult(call, stoppedResult(call, 'deferred'))
+            if (inline) yield await applyTool(call, cached)
             continue
           }
           const input = call.input
@@ -1007,18 +1020,28 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         let pendingTokenCursor: ProviderCursor | null = null
         let complete = false
         let overflow = false
+        let preempted = false
+        let nextSteerCheck = Date.now() + 500
         try {
           while (true) {
+            if (canSteer() && Date.now() >= nextSteerCheck) {
+              nextSteerCheck = Date.now() + 500
+              if (await steerPending()) {
+                preempted = true
+                break
+              }
+            }
             pendingRead ??= cancellable(iterator.next(), controller.signal)
             let timer: ReturnType<typeof setTimeout> | undefined
-            const next = await (pendingToken ? Promise.race([
+            const tokenDelay = pendingToken ? TOKEN_FLUSH_MS - (observedAt() - pendingTokenSince) : Infinity
+            const steerDelay = canSteer() ? nextSteerCheck - Date.now() : Infinity
+            const delay = Math.min(tokenDelay, steerDelay)
+            const next = await (Number.isFinite(delay) ? Promise.race([
               pendingRead,
-              new Promise<null>(resolve => {
-                timer = setTimeout(() => resolve(null), Math.max(0, TOKEN_FLUSH_MS - (observedAt() - pendingTokenSince)))
-              }),
+              new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), Math.max(0, delay)) }),
             ]) : pendingRead).finally(() => clearTimeout(timer))
             if (next === null) {
-              yield* flushPendingToken(pendingTokenCursor)
+              if (tokenDelay <= steerDelay) yield* flushPendingToken(pendingTokenCursor)
               continue
             }
             pendingRead = undefined
@@ -1244,6 +1267,23 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         // 合作式 Provider 会在取消后直接结束流；这仍然是取消，不能误判续轮截断。
         if (controller.signal.aborted)
           throw new AgentRunError('cancelled', '当前任务已取消')
+        if (preempted) {
+          await checkCancellation()
+          yield* flushPendingToken(pendingTokenCursor)
+          const text = state.text.trim()
+          const visible = !state.goalMode && !state.replyState.guardPending && state.replyChoice === 'disabled'
+          const context = visible && text
+            ? await ports.context.afterRound(state.context, { text, calls: [], contextInput: state.usage.contextInput }, state.round)
+            : state.context
+          const event = await commit({
+            phase: 'idle', context, providerCursor: null, sanitizerCheckpoint: { kind: 'clean' },
+            roundTexts: visible && text ? [...state.roundTexts, text] : state.roundTexts,
+            ...(state.usageAppliedRound !== state.round
+              ? { totalUsage: mergeUsage(state.totalUsage, state.usage), usageAppliedRound: state.round } : {}),
+          }, visible && text ? 'round_end' : undefined, { text })
+          if (event) yield event
+          continue
+        }
         if (overflow) {
           yield (await commit({ overflowRecoveryPending: true }, 'compaction', { phase: 'started', reason: 'provider_overflow' }))!
           await checkCancellation()

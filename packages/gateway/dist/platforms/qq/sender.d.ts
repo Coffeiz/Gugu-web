@@ -1,7 +1,7 @@
 import { type QqLinkButton } from '@gugu/core/im/qq-text';
 import { type createQqClient } from './client.js';
 import { z } from 'zod';
-/** 只提前发送不会被后续链接、围栏或 Markdown 标记重写的纯文本部分。 */
+/** 普通 Markdown 可随正文刷新，可能被链接清理或图表解析改写的尾部继续等待。 */
 export declare function qqStreamPrefix(text: string): string;
 type Outcome = 'accepted' | 'rejected' | 'unknown';
 export interface QqReceipt {

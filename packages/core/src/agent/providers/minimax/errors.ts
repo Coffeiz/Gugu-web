@@ -9,6 +9,7 @@ const messages: Readonly<Record<string, string>> = {
   '2013': '请求参数错误，请检查模型、接口格式和请求参数', '20132': '语音克隆样本或 voice_id 参数错误', '2037': '语音克隆样本时长不符合要求',
   '2038': '语音克隆功能未启用，需完成账户认证', '2039': 'voice_id 已存在，请修改后重试', '2042': '当前账户无权访问该 voice_id',
   '2045': '请求频率增长过快，请避免请求量骤增骤减', '2048': '语音克隆提示音频过长', '2049': 'API Key 无效，请检查 API Key', '2056': '已达到 M Plan 资源限制，请等待资源恢复后重试',
+  '2066': '请求处理超时，请稍后重试',
 }
 const httpMessages: Readonly<Record<string, string>> = { '400': '请求参数不合法，例如音频时长超过接口限制', '401': 'API Key 缺失或无效', '402': '账户余额或资源包不足', '413': '请求体超过 50 MB 限制', '422': '音频内容触发敏感内容检查', '429': '请求触发限流，请稍后重试', '500': 'MiniMax 服务端错误，请稍后重试' }
 // 与Python预算模块的窄窗口清单保持一致；体量/参数错误不能给用户定性成窗口超限。
@@ -53,7 +54,7 @@ export function minimaxErrorDetails(input: { readonly body?: unknown; readonly u
   return {
     code, error_type: errorType, request_id: requestId, context_overflow: contextOverflow,
     summary: contextOverflow ? '输入上下文超出模型上下文窗口，请缩短消息、减少附件或工具输出' : messages[code] || httpMessages[code] || 'MiniMax 未返回已收录的错误码，请使用诊断编号排查',
-    description_key: contextOverflow ? 'chatUi.minimaxErrorCodes.contextOverflow' : messages[code] ? `chatUi.minimaxErrorCodes.code${code}` : httpMessages[code] ? `chatUi.minimaxErrorCodes.http${code}` : 'chatUi.minimaxErrorCodes.unknown',
-    retryable: errorType === 'api_error' && ['1000', '1001', '1002', '1024', '1033'].includes(code),
+    description_key: contextOverflow ? 'chatUi.minimaxErrorCodes.contextOverflow' : messages[code] ? `chatUi.minimaxErrorCodes.code${code === '2066' ? '1001' : code}` : httpMessages[code] ? `chatUi.minimaxErrorCodes.http${code}` : 'chatUi.minimaxErrorCodes.unknown',
+    retryable: errorType === 'api_error' && ['1000', '1001', '1002', '1024', '1033', '2066'].includes(code),
   }
 }

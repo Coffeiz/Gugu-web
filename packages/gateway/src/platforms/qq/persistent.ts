@@ -255,7 +255,7 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
     if(state.round!==event.round){await finishSource();await close();state.round=event.round;state.rawRound=''}
     await closeText(typeof event.payload.text==='string'?event.payload.text:undefined)
    }
-   else if(event.type==='tool_call'||(event.type==='compaction'&&event.payload.phase==='started')||event.type==='run_waiting'||event.type==='interaction_required'){
+   else if(event.type==='tool_call'||event.type==='tool_done'||(event.type==='compaction'&&event.payload.phase==='started')||event.type==='run_waiting'||event.type==='interaction_required'){
     await closeText();if(event.type==='interaction_required')state.stage='paused'
    }else if(event.type==='final'){
     if(state.round!==event.round){await finishSource();await close();state.round=event.round;state.rawRound=''}

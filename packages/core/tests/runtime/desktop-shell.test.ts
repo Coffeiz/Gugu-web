@@ -60,10 +60,18 @@ it('隔离不可用时拒绝隔离命令，宿主命令仍须明确确认', asyn
       : `echo desktop-host-shell-start\n# ${'x'.repeat(1500)}\necho desktop-host-shell-end`,
   }
   let automaticMode = true
-  const autoTool = await createDesktopShellTool(db, confirmation, digest, async () => ({ ...await access(), automaticMode }))
-  expect(await autoTool!.execute(automaticInput, scope, { ...call, input: automaticInput })).toMatchObject({
+  let leaseCurrent = false
+  const assertCurrentRun = vi.fn(async () => { leaseCurrent = true })
+  const autoTool = await createDesktopShellTool(db, confirmation, digest, async () => {
+    if (!leaseCurrent && automaticMode) return null
+    // 模拟两次访问检查之间错过续租。
+    leaseCurrent = false
+    return { ...await access(), automaticMode }
+  })
+  expect(await autoTool!.execute(automaticInput, { ...scope, assertCurrentRun }, { ...call, input: automaticInput })).toMatchObject({
     kind: 'completed', successful: true, value: { scope: 'system', stdout: expect.stringMatching(/desktop-host-shell-start *\r?\ndesktop-host-shell-end/u) },
   })
+  expect(assertCurrentRun).toHaveBeenCalledTimes(2)
   expect(prepare).toHaveBeenCalledOnce()
   await expect(autoTool!.execute(call.input, scope, call)).resolves.toMatchObject({ executed: false })
   expect(prepare).toHaveBeenCalledOnce()

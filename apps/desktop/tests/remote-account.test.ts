@@ -215,23 +215,26 @@ it('桌面统计默认关闭，撤回授权后停止两类上传并清除离线�
   await sessions.write({ ...session, provider: 'official-saas' })
   const offline = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }))
   const track = createDesktopTrack(directory, secureStorage, sessions, offline)
-  const loadUsage = vi.fn(async () => ({ eventId: randomUUID(), input: 1 }))
+  const loadUsage = vi.fn(async () => true)
 
   try {
     expect(track.capture('calendar.create', {}, randomUUID())).toBeUndefined()
-    await track.uploadAgentUsage(loadUsage)
+    await track.uploadAiActivity(loadUsage)
     expect(loadUsage).not.toHaveBeenCalled()
 
     track.setEnabled(true)
     const queued = track.capture('calendar.create', {}, randomUUID())!
     await queued()
-    await track.uploadAgentUsage(loadUsage)
+    await track.uploadAiActivity(loadUsage)
     await vi.waitFor(() => expect(offline).toHaveBeenCalledTimes(2))
+    const aiRequest = offline.mock.calls.find(([url]) => String(url).endsWith('/desktop-ai-activity'))
+    expect(aiRequest?.[1]?.method).toBe('POST')
+    expect(aiRequest?.[1]?.body).toBeUndefined()
 
     const pendingCapture = track.capture('calendar.create', {}, randomUUID())!
     track.setEnabled(false)
     await pendingCapture()
-    await track.uploadAgentUsage(loadUsage)
+    await track.uploadAiActivity(loadUsage)
     expect(loadUsage).toHaveBeenCalledTimes(1)
     expect(offline.mock.calls.every(([, options]) => options?.signal?.aborted)).toBe(true)
 

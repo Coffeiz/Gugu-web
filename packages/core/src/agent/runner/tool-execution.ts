@@ -10,6 +10,8 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
   dispatchKey: (call: ToolCall) => string
   dispatchedCalls: Set<string>
   uncertainExecutions: Set<string>
+  assertCurrentRun: () => Promise<void>
+  skipBeforeDispatch?: (call: ToolCall) => Promise<ToolResult | null>
   observation: ReturnType<typeof createRunnerObservation<C>>
 }) {
   const { readState, dispatchKey, dispatchedCalls, uncertainExecutions, observation } = options
@@ -33,6 +35,14 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
       })
       return { kind: 'completed', value: { error: '工具参数不是合法的 JSON 对象，请修正参数后重试', code: call.parseError }, executed: false, successful: false, mutated: false }
     }
+    const context = readState().context
+    const loadedSkills = call.name !== 'use_skill' || context === null ? undefined : await ports.context.loadedSkills?.(context)
+    // 唤醒后可能已错过续租，在派发副作用前确认当前持有者。
+    await options.assertCurrentRun()
+    // 异步准备先完成，再检查引导；检查返回后同步调用工具端口。
+    const skipped = !resolving && await options.skipBeforeDispatch?.(call)
+    if (skipped) return skipped
+    if (signal.aborted) throw new AgentRunError('cancelled', '当前任务已取消')
     dispatchedCalls.add(dispatchKey(call))
     const toolSpanId = `${identity.runId}:round:${round}:tool:${call.id}`
     recordAgentObservation(ports.observation, {
@@ -46,13 +56,17 @@ export function bindToolExecution<C>(ports: AgentRunnerPorts<C>, identity: RunId
     const executions = new Set<Promise<ExecutionResult>>()
     let dispatched
     try {
-      const context = readState().context
       dispatched = ports.tools.dispatch(call, {
         identity,
-        loadedSkills: call.name !== 'use_skill' || context === null ? undefined : await ports.context.loadedSkills?.(context),
+        loadedSkills,
         roundId: `${identity.runId}:${round}`,
         signal,
         resolution: resolving,
+        assertCurrentRun: async () => {
+          signal.throwIfAborted()
+          await options.assertCurrentRun()
+          signal.throwIfAborted()
+        },
         execute: (request) => {
           if (closed)
             return Promise.reject(new AgentRunError('invalid_state', '工具派发生命周期已结束'))

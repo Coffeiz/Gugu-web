@@ -1,3 +1,5 @@
+import { isCloudModelId } from './cloud-model-id.js'
+import type { createDesktopCloudModels } from './cloud-models.js'
 import { stableJson } from '@gugu/core/agent'
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS, isMiniMaxAnthropicEndpointMigration } from '@gugu/core/contracts'
 import { createHash, randomUUID } from 'node:crypto'
@@ -166,6 +168,7 @@ export function createDesktopAgentModelStore(directory: string, encryption: Encr
 
 export function createDesktopAgentModelService(store: ReturnType<typeof createDesktopAgentModelStore>,
   resolveProxy?: ReturnType<typeof desktopModelTransportOptions>['resolveProxy'],
+  cloud?: ReturnType<typeof createDesktopCloudModels>,
 ) {
   let testing = false
   let writes: Promise<unknown> = Promise.resolve()
@@ -253,11 +256,19 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
   }
 
   async function resolveRunModelSelection(modelId?: string) {
+    if (isCloudModelId(modelId)) {
+      if (!cloud) throw new DesktopError('model_unavailable', '咕咕云模型不可用')
+      return cloud.resolve(modelId)
+    }
     const selected = await selectChatPreset(modelId)
     return { id: selected.id, config: { ...providerConfig(selected.preset), timeout_ms: 90_000 } }
   }
 
   return {
+    async listForChat() {
+      const state = listSummary(await read())
+      return { defaultId: state.defaultId, items: [...state.items, ...(await cloud?.list() ?? [])] }
+    },
     capabilities(model: unknown) {
       const input = model && typeof model === 'object' ? { ...model, apiKey: '' } : model
       const preset = parsePreset(input, 'capabilities')
@@ -331,6 +342,12 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
     async resolveReflectionModel(modelIdentity: unknown, modelId: unknown) {
       if (typeof modelIdentity !== 'string' || !/^[0-9a-f]{64}$/u.test(modelIdentity)) return null
       if (modelId !== null && (typeof modelId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/u.test(modelId))) return null
+      if (isCloudModelId(modelId)) {
+        const resolved = await cloud?.resolve(modelId).catch(() => null)
+        const config = resolved?.config
+        return config && createHash('sha256').update(stableJson([config.provider, config.api_format, config.base_url, config.model])).digest('hex') === modelIdentity
+          ? config : null
+      }
       const candidates = (await read()).items.filter(item => modelId === null || item.id === modelId)
         .map(item => providerConfig(item.preset)).filter(config =>
           createHash('sha256').update(stableJson([config.provider, config.api_format, config.base_url, config.model])).digest('hex') === modelIdentity)

@@ -94,7 +94,7 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
 export async function readDesktopChatAttachmentDrafts(
   tx: Kysely<Database>, ownerId: string, attachIds: readonly string[],
   sessionId?: number, clientId?: string,
-): Promise<Record<string, unknown>[]> {
+) {
   const owner = ownerKey(ownerId)
   const unique = [...new Set(attachIds)]
   if (unique.length > 32 || unique.some(id => !/^[0-9a-f]{32}$/.test(id))) throw new CoreError('invalid_request', '附件列表无效')

@@ -17,6 +17,14 @@ const HTML_PREVIEW_CSP = [
  * `about:srcdoc` as the base keeps fragment-only links inside the uploaded
  * document instead of resolving them against the Gugu page URL.
  */
-export function createHtmlPreviewDocument(source: string): string {
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}"><base href="about:srcdoc">${source}`
+export function createHtmlPreviewDocument(source: string, position?: { left: number; top: number }): string {
+  const scrollBridge = position ? `<script>
+    window.addEventListener('load', () => {
+      window.scrollTo(${JSON.stringify(position.left)}, ${JSON.stringify(position.top)});
+      window.addEventListener('scroll', () => {
+        parent.postMessage({ type: 'gugu-html-preview-scroll', left: window.scrollX, top: window.scrollY }, '*');
+      }, { passive: true });
+    }, { once: true });
+  </script>` : ''
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}"><base href="about:srcdoc">${scrollBridge}${source}`
 }

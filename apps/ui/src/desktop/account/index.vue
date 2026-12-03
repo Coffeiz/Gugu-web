@@ -36,6 +36,7 @@ async function perform(action: () => Promise<RemoteAccountState>) {
   try {
     const result = await action()
     account.value = result
+    window.dispatchEvent(new Event('gugu-chat-models-changed'))
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : t('pageUi.remoteOperationFailed')
   } finally {

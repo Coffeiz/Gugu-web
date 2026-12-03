@@ -486,7 +486,7 @@ export class CoreHost {
           )
         }
         if (Object.hasOwn(response, 'error')) {
-          const error = response.error as { code?: unknown } | null
+          const error = response.error as { code?: unknown; message?: unknown } | null
           if (!error || typeof error.code !== 'string') {
             this.fail()
             throw new DesktopError(
@@ -511,6 +511,9 @@ export class CoreHost {
           }
           if (undoWrite && (error.code === 'storage_error' || error.code === 'closed'))
             throw new DesktopError('unknown_result', '撤销结果未确认，请查询操作收据或重新读取数据，勿重复提交', operationId)
+          if (error.code === 'busy' && (error.message === '本地数据队列等待超时，请重试'
+            || error.message === '本地请求暂时超时，请重试'))
+            throw new DesktopError('busy', error.message)
           if (Object.hasOwn(messages, error.code))
             throw new DesktopError(error.code, messages[error.code]!, undefined)
           throw new DesktopError(

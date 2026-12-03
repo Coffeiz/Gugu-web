@@ -118,6 +118,43 @@ it('HTTP 200 流已输出后遇到非法 SSE JSON，按 Run 记录安全的解�
   expect(JSON.stringify(logged)).not.toContain('SYNTHETIC_PRIVATE_BODY')
 })
 
+it.each([
+  ['正文前缀匹配', false, '匹配', 'completed', 2],
+  ['正文前缀不匹配', false, '不匹配', 'failed', 2],
+  ['流已开始输出工具调用', true, '匹配', 'failed', 1],
+] as const)('Anthropic 流输出正文后返回 api_error：%s', async (_case, withTool, recovery, status, requests) => {
+  const write = vi.fn()
+  const partial = '已收到的合成正文。'
+  const response = [
+    { type: 'message_start', message: { content: [] } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: partial } },
+    ...(withTool ? [{ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'synthetic-call', name: 'lookup', input: {} } }] : []),
+    { type: 'error', error: { type: 'api_error', message: 'SYNTHETIC_PRIVATE_BODY' } },
+  ].map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('')
+  const remainder = '补全的尾部。'
+  const recoveredText = recovery === '匹配' ? partial + remainder : '另一份回答。'
+  const value = setup([response, { status: 200, body: {
+    content: [{ type: 'text', text: recoveredText }], stop_reason: 'end_turn',
+  } }], { config: { provider: 'anthropic', model: 'synthetic-model' }, log: { write } })
+
+  const result = await collect(value.harness.start(identity))
+
+  expect(result.state.status).toBe(status)
+  expect(result.events.filter(event => event.type === 'token').map(event => event.payload.text).join(''))
+    .toBe(status === 'completed' ? partial + remainder : partial)
+  expect(value.sent).toHaveLength(requests)
+  expect(value.sent.map(request => request.body?.stream === true)).toEqual(requests === 2 ? [true, false] : [true])
+  expect(result.events.some(event => event.type === 'tool_call')).toBe(false)
+  const logged = write.mock.calls.map(([entry]) => entry).find(entry => entry.event === 'agent.provider.error')
+  if (status === 'failed') {
+    expect(logged?.attributes).toMatchObject(withTool
+      ? { upstreamType: 'api_error', providerErrorCode: 'upstream', outputStarted: true, retryable: false }
+      : { protocolDetail: 'recovery_content_mismatch', outputStarted: true, retryable: false })
+  }
+  expect(JSON.stringify({ events: result.events, logged })).not.toContain('SYNTHETIC_PRIVATE_BODY')
+})
+
 function chat(data: JsonObject) { return `data: ${JSON.stringify(data)}\n\ndata: [DONE]\n\n` }
 const tool = (raw: string) => chat({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-a', function: { name: 'lookup', arguments: raw } }] }, finish_reason: 'tool_calls' }] })
 const final = chat({ choices: [{ delta: { content: '已整理合成结果。' }, finish_reason: 'stop' }], usage: { prompt_tokens: 7, completion_tokens: 3 } })

@@ -82,7 +82,7 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
           ? event.payload.display as Record<string, unknown> : undefined
         const toolDisplay = display?.kind === 'tool' && display.toolCallId === toolCallId ? display : undefined
         const details = imFeishuToolDetails ? toolDisplay : undefined
-        projected.push({ type: 'im_stream', runEvent: {
+        const streamEntry: DesktopAgentEventPage['events'][number] = { type: 'im_stream', runEvent: {
           id: event.id, identity: event.identity, sequence: event.sequence, round: event.round, type: event.type,
           payload: { ...(['token', 'text_end', 'round_end', 'final'].includes(event.type) && typeof text === 'string' ? { text } : {}),
             ...((event.type === 'final' || tool) && typeof status === 'string' ? { status } : {}),
@@ -91,7 +91,10 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
             ...(typeof toolDisplay?.toolDurationMs === 'number' ? { toolDurationMs: toolDisplay.toolDurationMs } : {}),
             ...(details?.toolInput === undefined ? {} : { input: projectPersistentToolInput(details.toolInput) }),
             ...(details?.toolResult === undefined ? {} : { result: projectPersistentToolInput(details.toolResult) }) },
-        } })
+        } }
+        // 工具结果通知必须在正文流完成后才能发送。
+        if (event.type === 'tool_done') projected.unshift(streamEntry)
+        else projected.push(streamEntry)
       }
       const bytes = Buffer.byteLength(JSON.stringify(projected))
       if (size + bytes > MAX_AGENT_RESPONSE - 512) {

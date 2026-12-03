@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, h } from 'vue'
+import { createApp, h, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { i18n } from '@/i18n'
 import { filesApi, pathFilesApi } from '@/services/api'
@@ -167,4 +167,34 @@ it('路径预览直接解析相对图片', async () => {
     expect(locate).toHaveBeenCalledWith('/personal/笔记/计划.md')
     expect(resolve).toHaveBeenCalledWith({ directoryId: 'personal', relativePath: '笔记/计划.md' }, ['image.png'])
   } finally { app.unmount(); host.remove() }
+})
+
+
+it('Markdown 同文件换用新 blob 后保留实时滚动位置，换文件从顶部开始', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response('# ' + url.slice(5))))
+  const documentUrl = ref('blob:原始内容')
+  const fileKey = ref('first.md')
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({ render: () => h(TextViewer, { blobUrl: documentUrl.value, ext: 'md', fileKey: fileKey.value }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  const scrollRoot = () => host.querySelector<HTMLElement>('.tv-scroll')!
+  try {
+    await vi.waitFor(() => expect(scrollRoot().textContent).toContain('原始内容'))
+    scrollRoot().scrollTop = 760
+    documentUrl.value = 'blob:刷新内容'
+    await vi.waitFor(() => {
+      expect(scrollRoot().textContent).toContain('刷新内容')
+      expect(scrollRoot().scrollTop).toBe(760)
+    })
+    fileKey.value = 'second.md'
+    documentUrl.value = 'blob:另一份文件'
+    await vi.waitFor(() => {
+      expect(scrollRoot().textContent).toContain('另一份文件')
+      expect(scrollRoot().scrollTop).toBe(0)
+    })
+  } finally {
+    app.unmount()
+    host.remove()
+  }
 })

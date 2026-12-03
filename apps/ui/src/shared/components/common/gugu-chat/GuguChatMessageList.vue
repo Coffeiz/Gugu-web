@@ -21,7 +21,7 @@
           <GuguChatToolActivity
             class="msg tool" :data-db-id="msg.dbId || ''" :tools="tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
             :expanded="expandedActivityIds.has(msg.id)" :expanded-tools="expandedToolMessageIds"
-            :awaiting-reply="streaming && row.index === projection.openGroupIndex" :elapsed-ms="elapsedMs"
+            :awaiting-reply="streaming && statusKind !== 'compaction' && row.index === projection.openGroupIndex" :elapsed-ms="elapsedMs"
             @toggle="toggleActivity(msg.id)" @detail="setToolExpanded"
           />
         </div>
@@ -47,7 +47,7 @@
         </div>
       </div>
     </div>
-    <div v-if="statusKind && !(streaming && projection.openGroupIndex !== undefined)" ref="statusEl" class="chat-generation-status">
+    <div v-if="statusKind && (statusKind === 'compaction' || !(streaming && projection.openGroupIndex !== undefined))" ref="statusEl" class="chat-generation-status">
       <GuguChatActivityLine :label="statusTyped || t('chatUi.preparingReply')"
         :indicator="statusKind === 'dots' ? 'dots' : 'running'" />
     </div>

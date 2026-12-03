@@ -115,7 +115,7 @@ export const DESKTOP_METHODS = [
   'preferences.desktop.get',
   'preferences.agent',
   'preferences.agentUsage',
-  'preferences.agentRunUsage',
+  'preferences.agentRunUsedAi',
   'preferences.dataInventory',
   'preferences.exportBusinessArchive',
   'preferences.preflightBusinessArchive',
@@ -488,6 +488,7 @@ export interface DesktopAgentModelOptions {
 }
 export interface DesktopAgentModel extends DesktopAgentModelOptions { baseUrl: string; model: string; provider: string; apiFormat: string }
 export interface DesktopAgentModelEntry extends DesktopAgentModel { id: string }
+export interface DesktopChatModelList { items: Array<{ id: string; model: string }>; defaultId: string | null }
 export interface DesktopAgentModelList { items: DesktopAgentModelEntry[]; defaultId: string | null }
 type DesktopAgentModelDraft = DesktopAgentModel & { apiKey: string }
 export type DesktopAgentMediaDimension = 'image' | 'audio' | 'video'
@@ -501,7 +502,7 @@ export interface DesktopAgentModelCapabilities {
   generic_thinking_toggle_supported: boolean
 }
 export type DesktopAgentModelCommand =
-  | { action: 'get' | 'list' }
+  | { action: 'get' | 'list' | 'chat_list' }
   | { action: 'save'; preset: DesktopAgentModelDraft }
   | { action: 'put'; id: string | null; preset: DesktopAgentModelDraft }
   | { action: 'models'; id?: string | null; preset: DesktopAgentModelDraft }
@@ -587,7 +588,7 @@ export interface DesktopBridge {
   wechatPairing(command: DesktopQrPairingCommand): Promise<DesktopReply<DesktopQrPairingResult>>
   telegramGateway(command: DesktopTelegramCommand): Promise<DesktopReply<DesktopTelegramSnapshot>>
   auxiliaryModel(command: DesktopAuxiliaryModelCommand): Promise<DesktopReply<DesktopAuxiliaryModelResult>>
-  agentModel(command: DesktopAgentModelCommand): Promise<DesktopReply<DesktopAgentModel | DesktopAgentModelList | DesktopAgentMediaResult | DesktopAgentModelCapabilities | string[] | null>>
+  agentModel(command: DesktopAgentModelCommand): Promise<DesktopReply<DesktopAgentModel | DesktopAgentModelList | DesktopChatModelList | DesktopAgentMediaResult | DesktopAgentModelCapabilities | string[] | null>>
   agentSessions(command: DesktopAgentSessionCommand): Promise<DesktopReply<DesktopAgentSession[] | DesktopAgentSession | DesktopAgentMessage[] | DesktopAgentHistoryPage | DesktopAgentEventPage | DesktopAgentRunCancellation | DesktopAgentInteractionReply | DesktopAgentQueueSnapshot | DesktopAgentImportedQueue[] | Record<string, unknown> | boolean | null>>
   agentAttachment?(command: DesktopAgentAttachmentCommand): Promise<DesktopReply<DesktopAgentAttachment | DesktopAgentAttachmentDownload | null>>
   /** 大附件上传：由 preload 把用户挑定的 File 解析成本机路径后流式落盘，不整块过桥接。 */

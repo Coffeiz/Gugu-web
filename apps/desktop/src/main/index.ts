@@ -40,6 +40,7 @@ import { desktopTerminalHandlers } from './terminal/ipc.js'
 import { encodeWorkspaceFileReferenceId } from './files/service.js'
 import { desktopFiles } from './files/ipc.js'
 import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImVoiceTranscriber } from './agent/auxiliary-model.js'
+import { createDesktopCloudModels } from './agent/cloud-models.js'
 import { agentModelHandlers, agentSessionHandlers } from './agent/ipc.js'
 import { desktopAgentAttachmentHandlers, readDesktopAgentAttachment, removeDesktopAgentAttachmentFiles } from './agent/attachments.js'
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from './agent/model.js'
@@ -149,7 +150,12 @@ if (smoke) {
 }
 mkdirSync(dataDirectory, { recursive: true })
 app.setPath('userData', dataDirectory)
-if (!app.requestSingleInstanceLock()) app.quit()
+if (!app.requestSingleInstanceLock()) {
+  if (previewSocket) {
+    console.error('已有桌面实例占用数据目录，请退出旧实例后再启动桌面开发预览')
+    app.exit(1)
+  } else app.quit()
+}
 else {
   const report = createDesktopRuntimeLog(dataDirectory)
   let lifecycle: DesktopLifecycle | undefined,
@@ -261,7 +267,8 @@ else {
       app.once('will-quit', desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
-      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy)
+      const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
+      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy, cloudModels)
       const admitIm = createDesktopImInbox(host, safeStorage, dataDirectory, agentModel)
       const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, safeStorage)
       const imAttachments = createDesktopImAttachmentSender(dataDirectory, safeStorage, error =>
@@ -425,6 +432,7 @@ else {
         }
         if (method.startsWith('agent.schedules.im.')) return scheduledIm(method, params, signal)
         if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return agentModel.resolveRunModel()
+        if (method === 'agent.cloud.authorize') return cloudModels.authorize(params.modelId, params.url)
         if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)
           return agentModel.resolveReflectionModel(params.modelIdentity, params.modelId)
         if (method === 'agent.memory.resolveEmbedding' && Object.keys(params).length === 0)
@@ -694,8 +702,8 @@ else {
         chatFab.sendToPanel(DESKTOP_CHANNELS.telegramConnectionChanged)
       })
       host.onAgentRunChanged((sessionId, runId, interactionChanged) => {
-        if (runId) void desktopTrack?.uploadAgentUsage(
-          () => host.request('preferences.agentRunUsage', { sessionId, runId }),
+        if (runId) void desktopTrack?.uploadAiActivity(
+          () => host.request<boolean>('preferences.agentRunUsedAi', { sessionId, runId }),
         )
         if (mainWindow && !mainWindow.isDestroyed())
           mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
@@ -1129,10 +1137,9 @@ else {
         sleepGeneration++
         gatewayPower?.release()
         stopReminders?.()
-        const draining = Promise.all(gateways.map(gateway => gateway.suspend()))
+        // 系统休眠保留 Core，唤醒后仍由原运行持有者校验租约。
         sleepTransition = sleepTransition.then(async () => {
-          await draining
-          if (!closing) await host.pause()
+          if (!closing) await Promise.all(gateways.map(gateway => gateway.suspend()))
         }).catch(error => report('host.stop_failed', { error }))
       })
       powerMonitor.on('resume', () => {
@@ -1141,6 +1148,7 @@ else {
         void sleepTransition.then(async () => {
           if (closing || generation !== sleepGeneration || !suspended) return
           await host.start()
+          await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
           gatewayPower?.update()

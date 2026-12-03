@@ -45,9 +45,11 @@ export function providerErrorMessage(error: ProviderError): string {
   if (error.code === 'network' && error.options.transportCode
     && certificateErrors.has(error.options.transportCode))
     return '模型连接的 TLS 证书校验失败'
-  const status = error.options.status
-  return status !== undefined && Number.isInteger(status) && status >= 400 && status <= 599
-    ? `${error.message}（HTTP ${status}）` : error.message
+  const { status, upstreamCode } = error.options
+  const details: string[] = []
+  if (status !== undefined && Number.isInteger(status) && status >= 400 && status <= 599) details.push(`HTTP ${status}`)
+  if (upstreamCode && /^\d{1,8}$/u.test(upstreamCode) && upstreamCode !== String(status)) details.push(`上游错误码 ${upstreamCode}`)
+  return details.length ? `${error.message}（${details.join('，')}）` : error.message
 }
 
 /** AbortSignal.reason可能包含用户正文，只暴露固定取消错误。 */
@@ -144,7 +146,7 @@ export function classifyProviderError(error: unknown, options: ConstructorParame
     ...(transportCode ? { transportCode } : {}) }
   const vendor = minimaxErrorDetails({ body: own(error, 'body') ?? error, url: providerUrl, status })
   if (vendor && (vendor.context_overflow || /^\d{4,}$/.test(vendor.code))) {
-    const code = vendor.context_overflow ? 'context_overflow' : vendor.code === '1001' ? 'timeout' : vendor.code === '1002' ? 'rate_limit'
+    const code = vendor.context_overflow ? 'context_overflow' : ['1001', '2066'].includes(vendor.code) ? 'timeout' : vendor.code === '1002' ? 'rate_limit'
       : ['1004', '2049'].includes(vendor.code) ? 'authentication' : vendor.retryable ? 'busy' : 'input_rejected'
     return new ProviderError(code, { ...flags, upstreamCode: safeUpstreamLabel(vendor.code) ?? upstreamCode, protocolIncompatible: vendor.context_overflow ? false : flags.protocolIncompatible, retryable: vendor.retryable && !vendor.context_overflow })
   }

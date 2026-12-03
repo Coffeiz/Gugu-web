@@ -76,8 +76,7 @@ function releasePptxNavigationTarget() {
 }
 // PPTX 由渲染器监听容器宽度并自动重绘；这里只在首次打开时上报窗口的自然比例，
 // 后续外部缩放由渲染器自己适配，避免再次触发窗口尺寸振荡。
-async function renderPptx(buffer: ArrayBuffer, container: HTMLElement, scrollContainer: HTMLElement) {
-  container.innerHTML = ''
+async function renderPptx(buffer: ArrayBuffer, container: HTMLElement, scrollContainer: HTMLElement, sequence: number) {
   const [{ PptxViewer, RECOMMENDED_ZIP_LIMITS, parseZipLazyMedia, buildPresentation }, JSZipModule] = await Promise.all([
     import('@aiden0z/pptx-renderer'),
     import('jszip'),
@@ -101,24 +100,37 @@ async function renderPptx(buffer: ArrayBuffer, container: HTMLElement, scrollCon
 
   normalizePptxRoundRectAdjustments([files.slides, files.slideLayouts, files.slideMasters])
 
-  pptxViewer = new PptxViewer(container, {
-    fitMode: 'contain',
+  if (sequence !== renderSequence) return
+  const position = pptxViewer && { slide: pptxSlideIndex.value, zoom: pptxZoom.value, fit: pptxFitMode.value }
+  destroyViewer()
+  pptxNavigationTarget.value = null
+  container.replaceChildren()
+  const viewer = new PptxViewer(container, {
+    fitMode: position?.fit ?? 'contain',
     scrollContainer,
     zipLimits,
     lazyMedia: true,
     lazySlides: true,
   })
-  pptxViewer.load(buildPresentation(files, { lazySlides: true }))
-  await pptxViewer.renderList({ windowed: true, initialSlides: 4, batchSize: 4 })
-  pptxViewer.on('slidechange', onPptxSlideChange)
-  pptxSlideCount.value = pptxViewer.slideCount
-  pptxSlideIndex.value = pptxViewer.currentSlideIndex
-  pptxZoom.value = pptxViewer.zoomPercent
-  pptxFitMode.value = pptxViewer.fitMode
+  pptxViewer = viewer
+  viewer.load(buildPresentation(files, { lazySlides: true }))
+  await viewer.renderList({ windowed: true, initialSlides: 4, batchSize: 4 })
+  if (sequence !== renderSequence) return
+  if (position && viewer.slideCount) {
+    if (position.zoom !== viewer.zoomPercent) await viewer.setZoom(position.zoom)
+    if (sequence !== renderSequence) return
+    await viewer.goToSlide(Math.min(position.slide, viewer.slideCount - 1), { behavior: 'auto', block: 'center' })
+    if (sequence !== renderSequence) return
+  }
+  viewer.on('slidechange', onPptxSlideChange)
+  pptxSlideCount.value = viewer.slideCount
+  pptxSlideIndex.value = viewer.currentSlideIndex
+  pptxZoom.value = viewer.zoomPercent
+  pptxFitMode.value = viewer.fitMode
   // 窗口高度按第一页适配（其余页由同一滚动容器承载），宽度留出内边距余量。
   const width = container.clientWidth || Math.max(480, Math.min(Math.round(window.innerWidth * 0.72) - 16, 1200))
-  const ratio = pptxViewer.slideHeight > 0 && pptxViewer.slideWidth > 0
-    ? pptxViewer.slideHeight / pptxViewer.slideWidth
+  const ratio = viewer.slideHeight > 0 && viewer.slideWidth > 0
+    ? viewer.slideHeight / viewer.slideWidth
     : 9 / 16
   emit('content-size', width + 24, Math.round(width * ratio) + 24)
 }
@@ -221,17 +233,9 @@ async function render() {
   const sequence = ++renderSequence
   const container = pptxContainerRef.value
   if (!container) return
-  destroyViewer()
   notice.value = ''
-  pptxSlideIndex.value = 0
-  pptxSlideCount.value = 0
-  pptxNavigationTarget.value = null
-  pptxZoom.value = 100
-  pptxFitMode.value = 'contain'
-  pptxZooming.value = false
-  container.replaceChildren()
   try {
-    await renderPptx(await fetchBuffer(), container, scrollContainerRef.value ?? container)
+    await renderPptx(await fetchBuffer(), container, scrollContainerRef.value ?? container, sequence)
   } catch (cause) {
     if (sequence !== renderSequence) return
     console.warn('[office-viewer] PPTX render failed', cause)

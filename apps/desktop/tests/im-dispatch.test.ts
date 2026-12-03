@@ -336,6 +336,46 @@ it('运行期间发送已结束的中间轮和慢工具，最终正文单独投�
   expect(sent).toEqual(['阶段回复', '✅ 查询项目列表完成', '最终正文'])
 })
 
+it('QQ 过期的中间回复不吞掉同文最终回复，回执繁忙时只补写回执', async () => {
+  const controller = new AbortController()
+  const connection = { platform: 'qq', botId: 'bot', ownerId: 'desktop' } as const
+  const event = {
+    version: 1, kind: 'message.received', eventId: 'trigger', platformMessageId: 'trigger', text: '合成收件',
+    scope: { ...connection, chatType: 'c2c', chatId: null, platformUserId: 'user' },
+    quotedText: null, botMentioned: false,
+  } as const
+  let finalSettlements = 0
+  const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prepare') return {
+      sessionId: 1, runId: 'run', eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', clientId: 'client',
+    }
+    if (method === 'agent.sessions.events') return { status: 'completed', cursor: 2, hasMore: false,
+      events: params?.after ? [] : [
+        { type: 'im_round_end', sequence: 1, text: '最终正文' },
+        { type: 'im_final_text', text: '最终正文' },
+      ] }
+    if (method !== 'im.inbox.delivery') throw new Error('请求无效')
+    if (params?.action === 'accepted' && !params.noticeKey) {
+      if (++finalSettlements === 1) throw new DesktopError('busy', '测试队列繁忙')
+      controller.abort()
+    }
+    return true
+  })
+  const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
+    async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
+  }, { resolveRunModelSelection: vi.fn() }, async () => ({
+    theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: true,
+  }))
+  const send = vi.fn(async (reply: { processNotice?: unknown }) => reply.processNotice ? 'rejected' as const : 'accepted' as const)
+  await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
+    authorize: async () => !controller.signal.aborted, send })
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send.mock.calls[1]?.[0]).not.toHaveProperty('processNotice')
+  expect(finalSettlements).toBe(2)
+  expect(request.mock.calls.filter(([method, params]) =>
+    method === 'im.inbox.delivery' && params?.action === 'begin' && !params.noticeKey)).toHaveLength(1)
+})
+
 it('微信仅在运行中显示输入状态，并在回复前结束', async () => {
   const controller = new AbortController()
   const connection = { platform: 'wechat', botId: 'bot', ownerId: 'desktop' } as const

@@ -107,7 +107,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
       ...mediaRoute, media: options.media, linkMedia: linkMedia as ImLinkButtonWire, authorize: options.authorize,
     })
     const scope = { platform: connection.platform, connectionId }
-    let projection: { runId: string; sessionId: number; cursor: number; messages: Map<string, string>; sentRound?: { text: string; outcome: Outcome }; finalText?: string; prompt?: Prompt; stream?: DesktopImStream; streamOutcome?: Outcome; streamFinal?: boolean } | undefined
+    let projection: { runId: string; sessionId: number; cursor: number; messages: Map<string, string>; sentRound?: { text: string; outcome: Outcome }; finalText?: string; prompt?: Prompt; stream?: DesktopImStream; streamOutcome?: Outcome; streamFinal?: boolean; finalReceipt?: { outcome: Outcome; replyFact?: AcceptedReplyFact } } | undefined
     let change = 0
     let pendingWake: AbortController | undefined
     function wakeDispatch() {
@@ -491,11 +491,18 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               const messages = [...current.messages.values()].filter(message => message.trim())
               const text = preferences || options.group ? current.finalText ?? messages.at(-1) ?? '' : messages.join('\n\n')
               if (!await options.authorize()) return
+              const settleFinal = async (outcome: Outcome, replyFact?: AcceptedReplyFact) => {
+                // 投递后 Core 繁忙时保留回执，下一轮只补写状态。
+                current.finalReceipt = { outcome, replyFact }
+                await update(outcome, undefined, replyFact)
+              }
               if (current.stream) await current.stream.close()
-              if (!await update('begin')) await update('unknown')
+              if (current.finalReceipt) await settleFinal(current.finalReceipt.outcome, current.finalReceipt.replyFact)
+              else if (!await update('begin')) await update('unknown')
               else {
-                if (current.stream) await update(current.streamOutcome === 'accepted' && !current.streamFinal ? 'unknown' : current.streamOutcome ?? 'unknown')
-                else if (status === 'completed' && current.sentRound?.text === text) await update(current.sentRound.outcome)
+                if (current.stream) await settleFinal(current.streamOutcome === 'accepted' && !current.streamFinal ? 'unknown' : current.streamOutcome ?? 'unknown')
+                else if (status === 'completed' && current.sentRound?.text === text && current.sentRound.outcome !== 'rejected')
+                  await settleFinal(current.sentRound.outcome)
                 else {
                   const reply = makeReply(text, item.clientId)
                   if (reply && status === 'completed') {
@@ -512,15 +519,15 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                         },
                       })
                       const ids = sent.platformMessageIds
-                      await update(sent.outcome, undefined, sent.outcome === 'accepted' && ids?.length ? {
+                      await settleFinal(sent.outcome, sent.outcome === 'accepted' && ids?.length ? {
                         platformMessageIds: [...ids], recipientSenderId: event.scope.platformUserId, sentAtMs: Date.now(),
                         ...(envelope?.sourceAttentionKind ? { sourceAttentionKind: envelope.sourceAttentionKind } : {}),
                       } : undefined)
                     } else {
                       const sent = await sendReply(reply, Boolean(group))
-                      await update(sent.outcome, undefined, sent.replyFact)
+                      await settleFinal(sent.outcome, sent.replyFact)
                     }
-                  } else await update('rejected')
+                  } else await settleFinal('rejected')
                 }
               }
               projection = undefined

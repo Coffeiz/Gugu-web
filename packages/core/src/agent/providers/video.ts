@@ -15,7 +15,8 @@ const number=(limits:MediaLimits,key:string,fallback:number)=>{const value=limit
 /** 共享聊天/工具的视频决策；Host只提供授权字节、探测、转码及实际上传。 */
 export async function prepareProviderVideo(source:VendorMediaSource,config:ProviderConfig,deps:VendorMediaDependencies,signal:AbortSignal):Promise<Block>{
  throwIfCancelled(signal)
- const policy=adapterFor(config),protocol=policy.protocol(config),declared=config.capability_overrides?.video??policy.capabilities(config).video
+ const policy=adapterFor(config),protocol=policy.protocol(config)
+ const declared=config.capability_overrides?.video??(protocol==='anthropic'?config.video:policy.capabilities(config).video)
  if(config.video!==true||declared!==true||!['openai','anthropic'].includes(protocol)||!policy.supportedApiFormats(config).includes(protocol))throw new VideoMediaError('unsupported')
  const limits={...DEFAULT_MEDIA_LIMITS,...policy.mediaLimits(config)},mimes=limits.video_mimes
  if(!Number.isSafeInteger(source.size)||source.size<1||source.size>number(limits,'video_source_max_bytes',500*1024*1024))throw new VideoMediaError('source_size')

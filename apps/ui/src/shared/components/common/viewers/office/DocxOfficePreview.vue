@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ViewerToolbar from '../ViewerToolbar.vue'
 
@@ -56,6 +56,7 @@ const docxScale = ref(1)
 const docxPageIndex = ref(0)
 const docxPageCount = ref(0)
 let docxViewRequest = 0
+let renderSequence = 0
 let docxPageScrollRoot: HTMLElement | null = null
 let docxPageScrollHandler: (() => void) | null = null
 let resizeObserver: ResizeObserver | null = null
@@ -67,8 +68,6 @@ async function fetchBuffer(): Promise<ArrayBuffer> {
 }
 
 async function renderDocx(buffer: ArrayBuffer, container: HTMLElement) {
-  const old = container.querySelector('.docx-wrapper')
-  if (old) old.remove()
   const { renderAsync } = await import('docx-preview')
   await renderAsync(buffer, container, undefined, {
     inWrapper: true,
@@ -80,11 +79,6 @@ async function renderDocx(buffer: ArrayBuffer, container: HTMLElement) {
     // 目录页码、靠右对齐的制表内容都依赖它；该开关在库内仅影响 renderTab 与 refreshTabStops。
     experimental: true,
   })
-  normalizeDocxBullets(container)
-  paginateDocx(container)
-  await nextTick()
-  bindDocxPageTracking(container)
-  scheduleDocxView()
 }
 
 // Word 默认项目符号使用 Symbol 字体的 U+F0B7；浏览器缺少该字体时会显示成方框。
@@ -381,13 +375,16 @@ function scheduleDocxView(anchor: DocxZoomAnchor | null = null) {
     if (request !== docxViewRequest) return
     if (containerRef.value) {
       applyDocxView(containerRef.value)
-      if (anchor && docxPageScrollRoot) {
-        const viewport = docxPageScrollRoot
-        viewport.scrollLeft = Math.max(0, anchor.x * docxScale.value - viewport.clientWidth / 2)
-        viewport.scrollTop = Math.max(0, anchor.y * docxScale.value - viewport.clientHeight / 2)
-      }
+      restoreDocxZoomAnchor(anchor)
     }
   })
+}
+
+function restoreDocxZoomAnchor(anchor: DocxZoomAnchor | null) {
+  const viewport = docxPageScrollRoot
+  if (!anchor || !viewport) return
+  viewport.scrollLeft = Math.max(0, anchor.x * docxScale.value - viewport.clientWidth / 2)
+  viewport.scrollTop = Math.max(0, anchor.y * docxScale.value - viewport.clientHeight / 2)
 }
 
 function onDocxModeChange(mode: string) {
@@ -411,15 +408,28 @@ function changeDocxScale(delta: number) {
 async function render() {
   const container = containerRef.value
   if (!container) return
-  const request = ++docxViewRequest
-  docxPageCount.value = 0
-  docxPageIndex.value = 0
+  const sequence = ++renderSequence
   notice.value = ''
-  container.replaceChildren()
   try {
-    await renderDocx(await fetchBuffer(), container)
+    const staged = document.createElement('div')
+    await renderDocx(await fetchBuffer(), staged)
+    if (sequence !== renderSequence) return
+    // 在交换文档前采样，刷新期间继续滚动也能保留最新位置。
+    const anchor = getDocxZoomAnchor()
+    const atTop = !docxPageScrollRoot?.scrollTop
+    const atLeft = !docxPageScrollRoot?.scrollLeft
+    docxViewRequest++
+    container.replaceChildren(...staged.childNodes)
+    normalizeDocxBullets(container)
+    paginateDocx(container)
+    bindDocxPageTracking(container)
+    applyDocxView(container)
+    restoreDocxZoomAnchor(anchor)
+    if (docxPageScrollRoot && atTop) docxPageScrollRoot.scrollTop = 0
+    if (docxPageScrollRoot && atLeft) docxPageScrollRoot.scrollLeft = 0
+    updateDocxPage()
   } catch (cause) {
-    if (request !== docxViewRequest) return
+    if (sequence !== renderSequence) return
     console.warn('[office-viewer] DOCX render failed', cause)
     notice.value = t('files.officeRenderFailed')
   }
@@ -434,6 +444,7 @@ onMounted(() => {
   resizeObserver.observe(container)
 })
 onBeforeUnmount(() => {
+  renderSequence++
   docxViewRequest++
   resizeObserver?.disconnect()
   resizeObserver = null

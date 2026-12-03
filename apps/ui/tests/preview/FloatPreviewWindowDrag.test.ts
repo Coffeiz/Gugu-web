@@ -11,7 +11,9 @@ vi.mock('@/stores/live', () => ({ useLiveStore: () => reactive({ resourceEvent: 
 vi.mock('@/components/common/viewers/TextViewer.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/common/viewers/ImageViewer.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/common/viewers/VideoViewer.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/common/viewers/OfficeViewer.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/common/viewers/OfficeViewer.vue', () => ({
+  default: { props: ['blobUrl'], render() { return h('div', { 'data-office-url': this.blobUrl }) } },
+}))
 
 import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vue'
 
@@ -111,4 +113,39 @@ it('手动调整后打开另一种格式，保留窗口尺寸', async () => {
   const next = await mountPreview('PNG')
   expect(parseFloat(next.root.style.width)).toBe(initialWidth + 60)
   expect(parseFloat(next.root.style.height)).toBe(initialHeight - 24)
+})
+
+
+it('同一 Word 文件更新时浮窗复用预览组件，切换文件时重新挂载', async () => {
+  let finishRefresh: (blob: Blob) => void = () => {}
+  const readContent = vi.fn()
+    .mockResolvedValueOnce(new Blob(['旧版']))
+    .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve }))
+  const win = reactive({
+    id: 7,
+    file: { displayName: '第一份', ext: 'DOCX', filePath: 'first.docx', contentUrl: '/synthetic/first', readContent },
+    x: 0, y: 0, w: 480, h: 320, zIndex: 1, _idx: 0, reloadToken: 0, siblings: [],
+  })
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp({ render: () => h(FloatPreviewWindow, { win }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  const viewer = () => host?.querySelector<HTMLElement>('[data-office-url]')
+  await vi.waitFor(() => expect(viewer()?.dataset.officeUrl).toMatch(/^blob:/))
+  const original = viewer()!
+  const originalUrl = original.dataset.officeUrl
+  win.reloadToken++
+  await vi.waitFor(() => expect(readContent).toHaveBeenCalledTimes(2))
+  expect(viewer()).toBe(original)
+  finishRefresh(new Blob(['新版']))
+  await vi.waitFor(() => expect(viewer()?.dataset.officeUrl).not.toBe(originalUrl))
+  expect(viewer()).toBe(original)
+
+  const refreshedUrl = original.dataset.officeUrl
+  win.file = { ...win.file, filePath: 'second.docx', readContent: vi.fn().mockResolvedValue(new Blob(['另一份'])) }
+  await vi.waitFor(() => {
+    expect(viewer()?.dataset.officeUrl).toMatch(/^blob:/)
+    expect(viewer()?.dataset.officeUrl).not.toBe(refreshedUrl)
+  })
+  expect(viewer()).not.toBe(original)
 })

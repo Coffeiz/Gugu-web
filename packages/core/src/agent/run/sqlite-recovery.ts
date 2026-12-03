@@ -7,7 +7,7 @@ import type { CanonicalRunContext, RunCheckpoint, RunEvent, RunIdentity, ToolCal
 import { projectPersistentToolResult, sealDisplayTimeline } from '../core.js'
 import { terminalRunStates } from './lifecycle.js'
 import { createSqliteAgentRunCoordination } from './sqlite-coordination.js'
-import { writeSqliteAgentHistory } from './sqlite-history.js'
+import { SqliteAgentHistoryAnchorMismatch, writeSqliteAgentHistory } from './sqlite-history.js'
 import { loadSqliteAgentRunSecret } from './sqlite-secret.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from './sqlite-store.js'
 
@@ -159,7 +159,16 @@ export async function settleExclusiveSqliteAgentRuns(db: Kysely<Database>, path:
   if (!stoppedRun) for (const { identity } of active) await sql`UPDATE agent_run_leases SET expires_at_ms=0
     WHERE user_id=${owner} AND session_id=${identity.sessionId} AND run_id=${identity.runId}`.execute(db)
   const secret = await loadSqliteAgentRunSecret(db, path)
-  const store = createSqliteAgentRunStore<CanonicalRunContext>(db, secret, { writeHistory: writeSqliteAgentHistory })
+  const store = createSqliteAgentRunStore<CanonicalRunContext>(db, secret, {
+    async writeHistory(tx, identity, history, checkpoint) {
+      try {
+        await writeSqliteAgentHistory(tx, identity, history, checkpoint)
+      } catch (error) {
+        // 锚点检查发生在历史写入之前，旧检查点仍可提交中断终态。
+        if (stoppedRun || history.outcome !== 'interruption' || !(error instanceof SqliteAgentHistoryAnchorMismatch)) throw error
+      }
+    },
+  })
   const leases = createSqliteAgentRunLeasePort(db)
   const { failStart } = createSqliteAgentRunCoordination(db, store)
   for (const { identity, source } of active) {

@@ -7,7 +7,7 @@ import { isUnauthorizedResponse } from '@/services/authSession'
 import { useLiveStore } from '@/stores/live'
 import { playGuguSfx } from '@/services/sfx'
 import { showAppError } from '@/composables/core/useAppToast'
-import type { ChatMessage, ChatFile, ChatSession, ChatReference, QueuedMessagePayload } from '../chatTypes'
+import type { ChatMessage, ChatFile, ChatSession, ChatReference, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
 import { renderMd } from '../markdown'
 import { chatHttpStream, type ChatHttpStreamAccess } from '../chatHttpStream'
 import { FILE_TOOLS, PROJECT_TOOLS, CALENDAR_TOOLS, MCP_TOOLS, MIND_WRITE_TOOLS, SKILL_TOOLS } from './useChatActions'
@@ -23,7 +23,6 @@ import {
   replaceRunHistory,
 } from './sessionMessageSync'
 
-interface StatusItem { kind: 'text' | 'dots' | 'hide'; label?: string }
 
 const RESUMED_HISTORY_EVENTS = new Set([
   'display_event', 'interaction_required', 'error',
@@ -118,10 +117,10 @@ export function useChatStream(options: {
   bindNewSessionId: (id: number) => void
   pendingAtt: Ref<ChatFile[]>
   composerRef: Ref<InstanceType<typeof GuguChatComposer> | null>
-  setStatus: (item: StatusItem) => void
+  setStatus: (item: ChatStatusItem) => void
   clearStatus: () => void
-  thinkingItem: () => StatusItem
-  contextCompactingItem: () => StatusItem
+  thinkingItem: () => ChatStatusItem
+  contextCompactingItem: () => ChatStatusItem
   scrollBottom: (force?: boolean) => Promise<void>
   fetchSessions: () => Promise<void>
   updateSidebarRun?: (sessionId: number, runId: string, running: boolean) => void
@@ -368,21 +367,32 @@ export function useChatStream(options: {
   }
 
   async function steerQueued(queueId: string, key: number) {
-    const item = pendingQueue.value.find(value => value.queueId === queueId && value.key === key)
+    const findItem = () => pendingQueue.value.find(value => value.queueId === queueId && value.key === key)
+    const item = findItem()
     const controller = abortCtrl.value
     const runId = controller && runIds.get(controller)
     if (!queueAccess.steer || !item || item.sessionId == null || item.sessionId !== sessionId.value || !runId) return
     if (item.steeringRunId) return
+    const viewGeneration = options.getViewGeneration()
+    const sameView = () => viewGeneration === options.getViewGeneration() && sessionId.value === item.sessionId
     item.steeringRunId = runId
     try {
       await ensureQueueItemPersisted(item)
       const result = await queueAccess.steer(queueId, item.sessionId, key, runId)
       if (!result.accepted) throw new Error('引导未接收')
-      if (abortCtrl.value === controller)
-        options.setStatus({ kind: 'text', label: i18n.global.t('chatUi.steerAccepted') })
+      const syncKey = `client:steer:${runId}:${key}`
+      if (sameView() && findItem()?.steeringRunId === runId
+        && !messages.value.some(message => message._syncKey === syncKey)) {
+        messages.value.push({ id: mkid(), role: 'user', runId, text: item.text, time: now(), _syncKey: syncKey,
+          ...(item.attachments.length ? { files: item.attachments } : {}),
+          ...(item.references?.length ? { references: item.references } : {}) })
+        void options.scrollBottom(true)
+      }
     } catch {
-      if (item.steeringRunId === runId) delete item.steeringRunId
-      if (sessionId.value === item.sessionId)
+      const current = findItem()
+      if (current?.steeringRunId !== runId) return
+      delete current.steeringRunId
+      if (sameView())
         options.setStatus({ kind: 'text', label: i18n.global.t('chatUi.pendingQueueDispatchConflict') })
     }
   }
@@ -666,7 +676,7 @@ export function useChatStream(options: {
             if (typeof evt.run_id === 'string' && evt.run_id) currentRunId = evt.run_id
             if (runController) {
               runSessionIds.set(runController, acceptedSessionId)
-              if (options.runAccess && currentRunId) bindRunId(runController, acceptedSessionId, currentRunId)
+              if (currentRunId) bindRunId(runController, acceptedSessionId, currentRunId)
             }
             onSessionId?.(acceptedSessionId, (outcomeMessageDbId ?? 0) * 1_000_000,
               outcomeMessageDbId ?? undefined)
@@ -717,7 +727,7 @@ export function useChatStream(options: {
                     ...(queued?.references?.length ? { references: queued.references } : {}) })
               }
             }
-            if (options.runAccess && runController && sid != null && currentRunId)
+            if (runController && sid != null && currentRunId)
               bindRunId(runController, sid, currentRunId)
             if (live() && sid != null) options.updateSidebarRun?.(sid, currentRunId, true)
             if (live() && !(runController && cancelRequestedControllers.has(runController))) {
@@ -835,8 +845,11 @@ export function useChatStream(options: {
             }
           } else if (evt.type === 'done') {
             for (const item of pendingQueue.value) {
-              if (item.sessionId === sid && item.steeringRunId === String(evt.run_id || currentRunId))
+              if (item.sessionId === sid && item.steeringRunId === String(evt.run_id || currentRunId)) {
+                const syncKey = `client:steer:${item.steeringRunId}:${item.key}`
+                if (live()) messages.value = messages.value.filter(message => message.dbId || message._syncKey !== syncKey)
                 delete item.steeringRunId
+              }
             }
             if (evt.command_reply === true) receivedAssistantContent = true
             // 等待确认只结束本次观察；运行内的展示还未写入终态历史。
@@ -1135,13 +1148,16 @@ export function useChatStream(options: {
       }
       if (!mayContinue()) return
     }
+    // IM 或其他客户端发起的 Run 可能已在会话列表标记运行中，但本页尚未订阅回复流。
+    const shouldQueue = streaming.value || (fromInput && sessionId.value !== null
+      && options.sessions.value.some(session => session.id === sessionId.value && session.isRunning))
     if (fromInput) {
       const isNewCommand = /^\/new\s*$/i.test(text)
       _sessionTurn++
-      if (isNewCommand && !streaming.value) {
+      if (isNewCommand && !shouldQueue) {
         // /new 本身是控制命令，不成为新上下文的一部分；后端也会删除它的持久消息。
         messages.value = []
-      } else if (!streaming.value) {
+      } else if (!shouldQueue) {
         optimisticUserMessage = { id: mkid(), role: 'user', text, time: now(),
           clientMessageId, _syncKey: `client:${clientMessageId}`,
           // 首条用户消息的本地时间早于服务端保存问候的时间，等历史回填后再参与时间排序。
@@ -1156,7 +1172,7 @@ export function useChatStream(options: {
       options.composerRef.value?.resetHeight()
       options.trackMessageSent?.(_sessionTurn)
     }
-    if (streaming.value) {
+    if (shouldQueue) {
       if (queuedItemKey !== undefined) return
       // 等待状态对齐期间，新对话可能已经拿到正式会话 ID。
       // 入队时从同一个会话状态生成队列标识和归属。
@@ -1175,6 +1191,7 @@ export function useChatStream(options: {
       setPendingQueueRecoveryNeeded(true)
       try {
         await persistQueueItem(item)
+        if (!streaming.value && mayContinue()) void drainPendingQueue().catch(() => {})
       } catch (error) {
         options.onQueuePersistenceError?.(error)
       }

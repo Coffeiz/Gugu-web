@@ -120,19 +120,28 @@ defineProps<{
   onNewSession: () => void
 }>()
 
+// 侧栏展开时会一次性渲染多条会话，格式化器按语言和时区复用。
+const sessionTimeFormatters = computed(() => {
+  const timeZone = effectiveTimezone()
+  const language = locale.value
+  return {
+    dayKey: new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }),
+    time: new Intl.DateTimeFormat(language, { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }),
+    monthDay: new Intl.DateTimeFormat(language, { month: 'numeric', day: 'numeric' }),
+    fullDate: new Intl.DateTimeFormat(language, { year: 'numeric', month: 'numeric', day: 'numeric' }),
+  }
+})
+
 function formatSessionTime(raw?: string) {
   if (!raw) return ''
   const date = new Date(raw)
   if (Number.isNaN(date.getTime())) return ''
   const now = new Date()
-  const parts = (value: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: effectiveTimezone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(value)
-  const sameDay = parts(date) === parts(now)
-  if (sameDay) return date.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: effectiveTimezone() })
+  const { dayKey, time, monthDay, fullDate } = sessionTimeFormatters.value
+  if (dayKey.format(date) === dayKey.format(now)) return time.format(date)
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
   if (date.getFullYear() === yesterday.getFullYear() && date.getMonth() === yesterday.getMonth() && date.getDate() === yesterday.getDate()) return t('chatUi.yesterday')
-  return new Intl.DateTimeFormat(locale.value, date.getFullYear() === now.getFullYear()
-    ? { month: 'numeric', day: 'numeric' }
-    : { year: 'numeric', month: 'numeric', day: 'numeric' }).format(date)
+  return (date.getFullYear() === now.getFullYear() ? monthDay : fullDate).format(date)
 }
 
 const imConnectRef = ref<InstanceType<typeof GuguChatImConnect> | null>(null)

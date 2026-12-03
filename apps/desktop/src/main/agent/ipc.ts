@@ -309,6 +309,7 @@ export function agentModelHandlers(model: ReturnType<typeof createDesktopAgentMo
           case 'get': return model.get()
           case 'save': return model.save(preset)
           case 'list': return model.list()
+          case 'chat_list': return model.listForChat()
           case 'put':
             if (id === null || typeof id === 'string') return model.put(preset, id)
             break

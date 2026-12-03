@@ -237,28 +237,29 @@ export function createSqliteAgentRunLeasePort(
     throw new RangeError('Agent run 租约时间配置无效')
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
-  function update(identity: RunIdentity, lease: Lease, expiresAt: number, mustBeActive: boolean) {
+  function update(conn: Kysely<Database>, identity: RunIdentity, lease: Lease, expiresAt: number, minimumExpiry: number) {
     const { owner, session, run } = sqliteAgentRunScope(identity)
-    const active = mustBeActive ? sql`AND expires_at_ms > ${now()}` : sql``
-    return sql`UPDATE agent_run_leases SET expires_at_ms=${expiresAt}
+    return sql`UPDATE agent_run_leases SET expires_at_ms=MAX(expires_at_ms,${expiresAt})
       WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}
-        AND token=${lease.token} AND fence=${lease.fence} ${active} RETURNING fence`.execute(db)
+        AND token=${lease.token} AND fence=${lease.fence} AND expires_at_ms > ${minimumExpiry}
+        AND EXISTS(SELECT 1 FROM conversation_sessions
+          WHERE user_id=${owner} AND id=${session} AND active_run_id=${run} AND execution_state='running')
+      RETURNING fence`.execute(conn)
   }
 
   function renew(identity: RunIdentity, lease: Lease, expiresAt: number) {
     const timer = setTimeout(() => {
-      const nextExpiry = now() + ttlMs
-      void update(identity, lease, nextExpiry, true).then(result => {
+      const at = now()
+      const nextExpiry = at + ttlMs
+      void update(db, identity, lease, nextExpiry, at).then(result => {
         if (timers.get(lease.token) !== timer) return
         if (result.rows.length) renew(identity, lease, nextExpiry)
-        else timers.delete(lease.token)
       }).catch((error: unknown) => {
         if (timers.get(lease.token) !== timer) return
         const code = error instanceof Error && 'code' in error ? error.code : null
         // SQLite 短暂争用可在旧租约到期前重试，续期语句仍校验原 token 和 fence。
         if ((code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED') && now() + renewIntervalMs < expiresAt)
           renew(identity, lease, expiresAt)
-        else timers.delete(lease.token)
       })
     }, renewIntervalMs)
     timer.unref()
@@ -302,7 +303,24 @@ export function createSqliteAgentRunLeasePort(
       renew(identity, lease, at + ttlMs)
       return lease
     },
-    assert: (identity, lease) => assertLease(db, identity, lease, now()),
+    async assert(identity, lease) {
+      try {
+        await assertLease(db, identity, lease, now())
+      } catch (error) {
+        if (!(error instanceof RunStoreRejected) || error.code !== 'lease_lost' || !timers.has(lease.token)) throw error
+        // 定时续租可能晚于工具回执。仅在同一个本机持有者尚未被接管或撤销时原子续期。
+        const expiry = await db.transaction().execute(async tx => {
+          if (!timers.has(lease.token)) return null
+          const nextExpiry = now() + ttlMs
+          const renewed = await update(tx, identity, lease, nextExpiry, 0)
+          return renewed.rows.length ? nextExpiry : null
+        })
+        const timer = timers.get(lease.token)
+        if (expiry === null || !timer) throw error
+        clearTimeout(timer)
+        renew(identity, lease, expiry)
+      }
+    },
     async release(identity, lease) {
       const timer = timers.get(lease.token)
       if (timer) clearTimeout(timer)

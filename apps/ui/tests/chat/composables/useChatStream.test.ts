@@ -61,6 +61,24 @@ describe('useChatStream 展示事件与生命周期', () => {
   })
 
 
+  it('后台运行尚未订阅回复流时仍将消息写入当前会话队列', async () => {
+    const options = createOptions([])
+    options.sessions.value.push({ id: 42, isRunning: true } as typeof options.sessions.value[number])
+    options.inputText.value = '排队消息'
+    const patch = vi.fn(async () => {})
+    options.queueAccess = {
+      patch, replace: vi.fn(), release: vi.fn(),
+      claim: vi.fn(async () => ({ claim_token: null })),
+    }
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const stream = useChatStream(options)
+    await stream.send()
+    expect(patch).toHaveBeenCalledWith('session-42', 42, [expect.objectContaining({ text: '排队消息' })])
+    expect(options.messages.value).toEqual([])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('发送时在等待滚动和网络前同时显示用户气泡与准备状态', async () => {
     const options = createOptions([])
     options.inputText.value = '测试消息'
@@ -104,6 +122,46 @@ describe('useChatStream 展示事件与生命周期', () => {
       await running
     }
     expect(options.messages.value[0]).toMatchObject({ text: '第一段，新文字', streaming: false })
+  })
+
+  it.each([false, true])('引导与模型读入回执乱序时只显示一条消息（%s）', async readFirst => {
+    const options = createOptions([])
+    const body = new TransformStream<Uint8Array>()
+    const writer = body.writable.getWriter()
+    const write = (event: object) => writer.write(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`))
+    options.httpStream = {
+      resume: async () => new Response(body.readable),
+      send: vi.fn(),
+    }
+    const receipt = Promise.withResolvers<{ accepted: boolean }>()
+    const steer = vi.fn(() => receipt.promise)
+    options.queueAccess = { steer, patch: vi.fn(), replace: vi.fn(), claim: vi.fn(), release: vi.fn() }
+    const stream = useChatStream(options)
+    const running = stream.resumeStream(42, 'run-a')
+    try {
+      await write({ type: 'round_start', run_id: 'run-a', round_id: 'r1' })
+      stream.restorePendingQueueForSession(42, [{
+        key: 1, queue_id: 'session-42', session_id: 42, text: '调整方向', attachments: [], references: [],
+      }])
+      const steering = stream.steerQueued('session-42', 1)
+      const read = () => write({ type: 'round_start', run_id: 'run-a', round_id: 'r2', steered: [{ key: 1, text: '调整方向' }] })
+      await vi.waitFor(() => expect(steer).toHaveBeenCalledOnce())
+      if (readFirst) {
+        await read()
+        await vi.waitFor(() => expect(stream.pendingQueue.value).toEqual([]))
+      }
+      receipt.resolve({ accepted: true })
+      await steering
+      expect(steer).toHaveBeenCalledWith('session-42', 42, 1, 'run-a')
+      expect(options.messages.value).toMatchObject([{ role: 'user', text: '调整方向' }])
+      if (!readFirst) await read()
+      await vi.waitFor(() => expect(stream.pendingQueue.value).toEqual([]))
+      expect(options.messages.value).toHaveLength(1)
+      await write({ type: 'done', run_id: 'run-a' })
+    } finally {
+      await writer.close()
+      await running
+    }
   })
 
   it('桌面待发模型不可用时释放未消费的认领并保留消息', async () => {

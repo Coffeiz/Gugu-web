@@ -1,5 +1,6 @@
 const fixedMethods = new Set([
   'network.resolveProxy',
+  'agent.cloud.authorize',
   'agent.memory.resolveReflectionModel',
   'agent.memory.resolveEmbedding',
   'agent.log.append',

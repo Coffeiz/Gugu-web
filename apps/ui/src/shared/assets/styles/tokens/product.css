@@ -84,16 +84,25 @@ html[data-theme][data-family] .chat-window::after {
   border-radius: var(--gugu-chat-radius);
   box-shadow: none;
 }
-/* Aero 浮窗由外壳为侧栏提供模糊，右侧对话区覆盖实色主题背景。 */
-html[data-theme][data-family='glass'] .chat-window:not(.chat-window--standalone) {
-  background: color-mix(in srgb, var(--gugu-chat-main-bg) 72%, transparent);
-  backdrop-filter: var(--popup-blur);
-  -webkit-backdrop-filter: var(--popup-blur);
+/* 浮窗与常驻控件使用静态主题面，避免滚动时逐帧采样背后内容。 */
+html[data-theme][data-family] :is(
+  .fpw-root,
+  .fpw-root .iv-toolbar,
+  .fpw-root .fpw-nav
+) {
+  background: var(--surface-floating);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-theme][data-family] .chat-window:not(.chat-window--standalone) {
+  background: var(--theme-chat-main-bg);
 }
 html[data-theme][data-family='glass'] .chat-window .chat-main { background: var(--theme-chat-main-bg); }
 html[data-theme][data-family] .chat-window .chat-header { border-bottom-color: var(--gugu-chat-header-border); }
 html[data-theme][data-family] .chat-window .exp-sidebar {
-  background: var(--gugu-chat-sidebar-bg);
+  background: var(--surface-floating);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-right: 1px solid var(--gugu-chat-header-border);
 }
 html[data-theme][data-family] .chat-window .chat-input-row {

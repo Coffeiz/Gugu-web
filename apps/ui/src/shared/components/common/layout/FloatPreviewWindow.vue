@@ -65,9 +65,9 @@
       <!-- 真实内容（在下层） -->
       <ImageViewer v-if="isImg" v-show="!error" :blobUrl="blobUrl ?? undefined" :upscale="isVector" @loaded="onImageLoaded" />
       <VideoViewer v-else-if="isVid && videoSrc" :src="videoSrc ?? undefined" :refresh-src="!win.file.attach_id ? refreshVideoSource : undefined" :fullscreen="Boolean(nativeState?.fullscreen)" />
-      <OfficeViewer v-else-if="isOffice && (!isCsv || !csvTextMode) && (blobUrl || (isXlsx && typeof win.file.filePath === 'string'))" :blobUrl="blobUrl ?? undefined" :ext="win.file.ext ?? ''" :file-path="typeof win.file.filePath === 'string' ? win.file.filePath : undefined" :file-version="win.file.version" :content-revision="officeContentRevision" :workspace-file="win.file.workspaceFile" @content-size="onOfficeContentSize" @csv-render-failed="onCsvRenderFailed" />
-      <TextViewer  v-else-if="isText && (!isCsv || csvTextMode) && (blobUrl || isVirtual)" :blobUrl="blobUrl ?? undefined" :source-text="win.sourceText" :save-source="win.saveSource" :read-only="(!!win.textFallback && !win.file.workspaceFile?.identity) || !!win.file.contentUrl" :ext="win.file.ext" :fontSize="textFontSize" :fileKey="win.file.workspaceFile ? JSON.stringify(win.file.workspaceFile) : win.file.filePath ?? (win.file.attach_id == null ? undefined : String(win.file.attach_id))" :fileContext="win.file" @content-saved="onTextContentSaved" @refresh="refreshHtmlPreview" />
-      <div v-if="loading && !placeholderReady" class="fpw-status fpw-loading">
+      <OfficeViewer :key="documentViewerKey" v-else-if="isOffice && (!isCsv || !csvTextMode) && (blobUrl || (isXlsx && typeof win.file.filePath === 'string'))" :blobUrl="blobUrl ?? undefined" :ext="win.file.ext ?? ''" :file-path="typeof win.file.filePath === 'string' ? win.file.filePath : undefined" :file-version="win.file.version" :content-revision="officeContentRevision" :workspace-file="win.file.workspaceFile" @content-size="onOfficeContentSize" @csv-render-failed="onCsvRenderFailed" />
+      <TextViewer :key="documentViewerKey" v-else-if="isText && (!isCsv || csvTextMode) && (blobUrl || isVirtual)" :blobUrl="blobUrl ?? undefined" :source-text="win.sourceText" :save-source="win.saveSource" :read-only="(!!win.textFallback && !win.file.workspaceFile?.identity) || !!win.file.contentUrl" :ext="win.file.ext" :fontSize="textFontSize" :fileKey="previewDocumentKey(win.file)" :fileContext="win.file" @content-saved="onTextContentSaved" @refresh="refreshHtmlPreview" />
+      <div v-if="loading && !placeholderReady && !((isOffice || isText) && blobUrl)" class="fpw-status fpw-loading">
         <div class="fpw-spinner"></div>
         <span>{{ t('viewerUi.loading') }}</span>
       </div>
@@ -140,7 +140,7 @@ import { CLIENT_ID, filesApi } from '@/services/api'
 import { usePreviewFileWatch } from '@/composables/files/usePreviewFileWatch'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { isUnauthorizedResponse } from '@/services/authSession'
-import { isImageExt, isVideoExt, isTextExt, isOfficeExt, isCsvExt, isPreviewReloadRequested, isPreviewAffectedByFileEvent, isTextFallbackCandidate, normalizeTextBlob, usePreviewStore } from '@/stores/preview'
+import { isImageExt, isVideoExt, isTextExt, isOfficeExt, isCsvExt, isPreviewReloadRequested, isPreviewAffectedByFileEvent, isTextFallbackCandidate, normalizeTextBlob, previewDocumentKey, samePreviewFile, usePreviewStore } from '@/stores/preview'
 import { getCachedThumb, getThumb } from '@/composables/shared/useThumbCache'
 import { usePreviewBlobCache, withPreviewCacheBust as withCacheBust } from '@/composables/shared/usePreviewBlobCache'
 import { useWindowDrag } from '@/composables/core/useWindowDrag'
@@ -261,6 +261,8 @@ const extColor = computed(() => EXT_COLORS[(props.win.file.ext ?? '').toUpperCas
 
 // ── 内容加载 ─────────────────────────────────────────────────────────────────
 const officeContentRevision = ref(0)
+const documentViewerKey = ref(0)
+let loadedFile: PreviewFile | undefined
 const blobUrl         = ref<string | null>(null)
 const videoSrc        = ref<string | null>(null)
 const loading         = ref(false)
@@ -429,12 +431,12 @@ function fitSpreadsheetWindow(contentW: number, contentH: number) {
 
 function onOfficeContentSize(width: number, height: number) {
   if (isSpreadsheet.value) {
-    fitSpreadsheetWindow(width, height)
+    if (!ready.value) fitSpreadsheetWindow(width, height)
     contentSize.value = `${width} × ${height}`
     return
   }
   // pptx：按真实幻灯片宽高比适配窗口（首屏高度，多页靠滚动）。
-  fitWindow(width, height)
+  if (!ready.value) fitWindow(width, height)
   contentSize.value = `${width} × ${height}`
 }
 
@@ -480,9 +482,15 @@ async function load(f: PreviewFile, refresh = false) {
   const sequence = ++loadSequence
   const accountEpoch = getAccountBoundaryEpoch()
   if (accountEpoch !== mountAccountEpoch) return
-  previewBlobCache.release(currentCacheKey.value, blobUrl.value)
-  blobUrl.value = null
-  currentCacheKey.value = ''
+  const sameFile = loadedFile != null && loadedFile.ext === f.ext && samePreviewFile(loadedFile, f)
+  const keepDocument = sameFile && (isOffice.value || isText.value) && !!blobUrl.value
+  if (!sameFile) documentViewerKey.value++
+  loadedFile = f
+  if (!keepDocument) {
+    previewBlobCache.release(currentCacheKey.value, blobUrl.value)
+    blobUrl.value = null
+    currentCacheKey.value = ''
+  }
   videoSrc.value       = null
   loading.value        = true
   error.value          = null
@@ -512,8 +520,8 @@ async function load(f: PreviewFile, refresh = false) {
   const getStreamUrl = async () => {
     if (f.contentUrl) return { url: f.contentUrl }
     if (f.workspaceFile) {
-      // Office 预览跟随原路径；外部保存可能原子替换该路径上的文件。
-      const target = refresh && isOfficeExt(f.ext) ? {
+      // 文档预览跟随原路径；外部保存可能原子替换该路径上的文件。
+      const target = refresh && (isOfficeExt(f.ext) || isText.value) ? {
         directoryId: f.workspaceFile.directoryId, relativePath: f.workspaceFile.relativePath,
       } : f.workspaceFile
       return { url: pathFilesApi.contentUrl(target) }
@@ -596,14 +604,15 @@ async function load(f: PreviewFile, refresh = false) {
       const expectsText = !isOfficeExt(f.ext) && (isTextExt(f.ext, f.mimeType) || !!props.win.textFallback)
       const bust = refresh ? `?_t=${Date.now()}` : ''   // 刷新时绕开浏览器缓存，确保拿到改后的新内容
       const key = previewBlobCache.keyOf(f)
-      currentCacheKey.value = bust ? '' : key
       if (!bust) {
         const cached = previewBlobCache.get(key)
         if (cached) {
           // 缓存只返回仍由缓存持有的 object URL，直接复用即可。
           // 再 fetch/blob/解码会让命中缓存后仍完整读取一次正文。
           if (expectsText) f.mimeType = 'text/plain'
+          if (blobUrl.value !== cached) previewBlobCache.release(currentCacheKey.value, blobUrl.value)
           blobUrl.value = cached
+          currentCacheKey.value = key
           if (isDocx.value) ready.value = true
           else if (!ready.value && !isPptx.value && !isOffice.value) {
             fitWindow(Math.round(window.innerWidth * 0.44), Math.round(window.innerHeight * 0.86))
@@ -644,6 +653,7 @@ async function load(f: PreviewFile, refresh = false) {
         URL.revokeObjectURL(url)
         return
       }
+      previewBlobCache.release(currentCacheKey.value, blobUrl.value)
       blobUrl.value = url
       // 强制刷新也要替换同一 key 的旧 blob，避免关闭后再次打开回到旧内容。
       if (key) previewBlobCache.put(key, url, accountEpoch)
@@ -755,7 +765,7 @@ watch(
 const watchedPreviewFile = computed(() => {
   const target = props.win.file.workspaceFile
   if (!target || props.win.file.attach_id) return undefined
-  if (isOffice.value) return { directoryId: target.directoryId, relativePath: target.relativePath }
+  if (isOffice.value || isText.value) return { directoryId: target.directoryId, relativePath: target.relativePath }
   return isImg.value ? target : undefined
 })
 usePreviewFileWatch(pathFilesApi, () => watchedPreviewFile.value, () => load(props.win.file, true))

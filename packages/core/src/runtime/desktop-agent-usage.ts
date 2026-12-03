@@ -51,12 +51,12 @@ export async function readDesktopAgentUsage(db: Kysely<Database>, databasePath: 
   }
 }
 
-/** 只投影已落库的最终用量，正文和工具输入不离开运行时。 */
-export async function readDesktopAgentRunUsage(
+/** 只判断已落库的最终事件是否包含实际模型用量。 */
+export async function hasDesktopAgentRunUsage(
   db: Kysely<Database>, databasePath: string, ownerId: string, sessionId: unknown, runId: unknown,
 ) {
   if (typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId) || sessionId < 1 ||
-      typeof runId !== 'string' || !runId || runId.length > 128) return null
+      typeof runId !== 'string' || !runId || runId.length > 128) return false
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   const { rows: [row] } = await sql<{ sequence: number; event_id: string; nonce: Uint8Array; payload: Uint8Array }>`
     SELECT e.sequence,e.event_id,e.nonce,e.payload
@@ -65,16 +65,14 @@ export async function readDesktopAgentRunUsage(
     WHERE c.user_id=${owner} AND c.session_id=${sessionId} AND c.run_id=${runId}
       AND c.status IN ('completed','failed','cancelled')
   `.execute(db)
-  if (!row) return null
+  if (!row) return false
   const codec = createAgentRunCodec(await loadSqliteAgentRunSecret(db, databasePath))
   const event = codec.decryptEvent({ ownerId, sessionId: String(sessionId), runId },
     row.event_id, row.sequence, row.nonce, row.payload)
-  if (event.type !== 'final' || !event.payload.usage || typeof event.payload.usage !== 'object') return null
+  if (event.type !== 'final' || !event.payload.usage || typeof event.payload.usage !== 'object') return false
   const usage = event.payload.usage as Record<string, unknown>
-  const count = (key: string) => {
+  return ['input', 'output', 'cacheRead', 'cacheWrite'].some(key => {
     const value = usage[key]
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 2147483647 ? value : 0
-  }
-  const counters = { input: count('input'), output: count('output'), cacheRead: count('cacheRead'), cacheWrite: count('cacheWrite') }
-  return Object.values(counters).some(Boolean) ? { eventId: row.event_id, ...counters } : null
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+  })
 }

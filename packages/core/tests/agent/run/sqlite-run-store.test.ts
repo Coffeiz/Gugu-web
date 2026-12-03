@@ -91,6 +91,51 @@ it('SQLite 续期遇到一次写争用后仍能维持原运行的租约', async 
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
+it('本机续租回调延迟后可保存结果，已接管或撤销的租约仍被拒绝', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-lease-delay-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+      const identity = { ownerId, sessionId: String(session.id), runId: 'delayed-renewal' }
+      let now = 1_000
+      const clock = { now: () => now }
+      const leases = createSqliteAgentRunLeasePort(db, { ...clock, ttlMs: 30_000 })
+      const contender = createSqliteAgentRunLeasePort(db, { ...clock, ttlMs: 30_000 })
+      const store = createSqliteAgentRunStore(db, '合成密钥', { ...clock, writeHistory: async () => {} })
+      const initial = { identity, version: 0, sequence: 0, status: 'running', phase: 'tools', context: null } as RunCheckpoint<unknown>
+      const first = (await leases.acquire(identity))!
+      try {
+        await store.create(initial, first, [])
+        // 模拟时钟已经超过租约，但同进程续租回调尚未执行。
+        now += 30_001
+        const change = { identity, expectedVersion: 0, checkpoint: { ...initial, version: 1 }, events: [], interactionReceipt: null, history: null }
+        await expect(store.commit({ ...change, lease: first })).rejects.toMatchObject({ code: 'lease_lost' })
+        await leases.assert(identity, first)
+        await store.commit({ ...change, lease: first })
+        expect((await store.read(identity))?.version).toBe(1)
+        expect(await contender.acquire(identity)).toBeNull()
+
+        now += 30_001
+        const next = (await contender.acquire(identity))!
+        try {
+          expect(next.fence).toBe(first.fence + 1)
+          await expect(leases.assert(identity, first)).rejects.toMatchObject({ code: 'lease_lost' })
+          await sql`UPDATE agent_run_leases SET expires_at_ms=0 WHERE token=${next.token}`.execute(db)
+          await expect(contender.assert(identity, next)).rejects.toMatchObject({ code: 'lease_lost' })
+        } finally {
+          await contender.release(identity, next)
+        }
+      } finally {
+        await leases.release(identity, first)
+      }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
 it('SQLite Agent Run 加密重读，阻止跨用户、过期租约与重复确认，失败时回滚事件和历史', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-run-'))
   const path = join(directory, 'core.db')

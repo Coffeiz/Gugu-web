@@ -33,7 +33,7 @@ import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
 import { createTerminalWorkspaceMounts, sandboxTarget } from '../modules/terminals/sandbox/mounts.js'
 import { AgentRunError, agentPromptPreferenceFields, createFirstTurnTitleWriter, stableJson } from '@gugu/core/agent'
-import { ProviderError, ProviderStreamSanitizer, stripThinking } from '@gugu/core/providers'
+import { ProviderError, ProviderStreamSanitizer, providerErrorMessage, stripThinking } from '@gugu/core/providers'
 import { createPostgresTaskExternal } from '../modules/scheduled-tasks/store.js'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
@@ -861,8 +861,9 @@ export async function createAgentServices(options: AgentDependencies) {
       sanitizeText: stripThinking,
       createStreamSanitizer: () => new ProviderStreamSanitizer(),
       presentError(error: unknown) {
-        if (error instanceof ProviderError && error.code === 'authentication')
+        if (error instanceof ProviderError && error.code === 'authentication' && !error.options.upstreamCode)
           return { code: error.code, text: '模型服务拒绝了当前凭据，请检查所选模型的 API Key 和服务地址。' }
+        if (error instanceof ProviderError) return { code: error.code, text: providerErrorMessage(error) }
         return error instanceof AgentRunError
           ? { code: error.code, text: '本轮运行未能完成，请稍后重试。' }
           : { code: 'internal_error', text: '生成失败，请稍后重试。' }

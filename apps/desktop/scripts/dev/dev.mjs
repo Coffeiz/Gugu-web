@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, watch } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, watch } from 'node:fs'
 import { request } from 'node:http'
 import { once } from 'node:events'
-import { tmpdir } from 'node:os'
-import { spawn } from 'node:child_process'
+import { homedir, hostname, tmpdir } from 'node:os'
+import { execFileSync, spawn } from 'node:child_process'
 import { createConnection, createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
@@ -25,6 +25,34 @@ const hostOutputs = [
 if (!existsSync(viteCli) || !existsSync(electronCli) || !existsSync(tsc))
   throw new Error('桌面开发依赖未安装')
 
+function checkExitingDesktopInstance() {
+  if (process.platform !== 'darwin') return
+  let lock
+  try {
+    lock = readlinkSync(resolve(homedir(), 'Library/Application Support/com.gugu.desktop.preview/SingletonLock'))
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'EINVAL') return
+    throw error
+  }
+  const prefix = hostname() + '-'
+  if (!lock.startsWith(prefix)) return
+  const pid = lock.slice(prefix.length)
+  if (!/^[1-9]\d*$/u.test(pid)) return
+  let state
+  try {
+    state = execFileSync('/bin/ps', ['-p', pid, '-o', 'state='], { encoding: 'utf8' }).trim()
+  } catch (error) {
+    if (error.status === 1) return
+    throw error
+  }
+  // Chromium 等待旧实例处理单实例请求时，退出中的进程可能一直不响应。
+  if (state.includes('E')) {
+    console.error('旧桌面实例仍在退出并占用数据目录（PID ' + pid + '）。请等进程退出后重试，若持续卡住请重启 macOS。')
+    process.exit(1)
+  }
+}
+
+checkExitingDesktopInstance()
 prepareDesktopPty(resolve(root, 'packages/core/package.json'))
 
 const coreSea = process.argv.includes('--core-sea')

@@ -5,7 +5,7 @@ import { i18n } from '@/i18n'
 import { useLiveStore } from '@/stores/live'
 import { accountBoundaryEpoch, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { pickGreetingFallback } from '@/utils/greetingText'
-import type { ChatMessage, ChatFile, ChatSession, ChatReference, QueuedMessagePayload } from '../chatTypes'
+import type { ChatMessage, ChatFile, ChatSession, ChatReference, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
 import { renderMd } from '../markdown'
 import { SESSION_KEY, LAST_SESSION_KEY } from '../chatConstants'
 import { ensureSessionMessageLoaded, findSessionMessageIndex, mapSessionMessageDelta, type ReadHistoryThroughMessage } from './sessionMessageSync'
@@ -19,7 +19,6 @@ import { useChatHistoryPagination } from './useChatHistoryPagination'
 import type GuguChatComposer from '../GuguChatComposer.vue'
 import type GuguChatMessageList from '../GuguChatMessageList.vue'
 
-interface StatusItem { kind: 'text' | 'dots' | 'hide'; label?: string }
 
 /**
  * 对话引擎的编排层：消息数据、状态气泡、滚动跟随、当前会话身份（sessionId/
@@ -133,17 +132,17 @@ export function useChatConversation(options: {
   const STATUS_ENTER_MS = 300
   let statusShownAt = 0
   let statusSwitchTimer: ReturnType<typeof setTimeout> | null = null
-  let pendingStatus: StatusItem | null = null
+  let pendingStatus: ChatStatusItem | null = null
 
-  function _thinkingItem(): StatusItem {
+  function _thinkingItem(): ChatStatusItem {
     // 「思考中」：设了自定义文案就随机取一条；否则三个点。
     const c = thinkingLabels.value
     return c.length ? { kind: 'text', label: c[Math.floor(Math.random() * c.length)] } : { kind: 'dots' }
   }
 
-  function _contextCompactingItem(): StatusItem {
+  function _contextCompactingItem(): ChatStatusItem {
     const c = contextCompactingLabels.value
-    return { kind: 'text', label: c.length ? c[Math.floor(Math.random() * c.length)] : i18n.global.t('chatUi.contextCompacting') }
+    return { kind: 'compaction', label: c.length ? c[Math.floor(Math.random() * c.length)] : i18n.global.t('chatUi.contextCompacting') }
   }
 
   function cancelPendingStatus() {
@@ -152,9 +151,9 @@ export function useChatConversation(options: {
     pendingStatus = null
   }
 
-  function applyStatus(item: StatusItem) {
+  function applyStatus(item: ChatStatusItem) {
     statusKind.value = item.kind
-    statusTyped.value = item.kind === 'text' ? (item.label || '') : ''
+    statusTyped.value = item.label ?? ''
     statusShownAt = performance.now()
     scrollBottom()
   }
@@ -165,13 +164,13 @@ export function useChatConversation(options: {
     statusKind.value = ''; statusTyped.value = ''
   }
 
-  function setStatus(item: StatusItem) {
+  function setStatus(item: ChatStatusItem) {
     if (item.kind === 'hide') { clearStatus(); return }
-    const label = item.kind === 'text' ? (item.label || '') : ''
+    const label = item.label ?? ''
     if (statusKind.value === item.kind && statusTyped.value === label) return
 
     const remaining = STATUS_ENTER_MS - (performance.now() - statusShownAt)
-    if (!statusKind.value || remaining <= 0) {
+    if (item.kind === 'compaction' || statusKind.value === 'compaction' || !statusKind.value || remaining <= 0) {
       cancelPendingStatus()
       applyStatus(item)
       return

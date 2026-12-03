@@ -384,7 +384,7 @@ export function createPersistentQqProjection(options) {
                 }
                 await closeText(typeof event.payload.text === 'string' ? event.payload.text : undefined);
             }
-            else if (event.type === 'tool_call' || (event.type === 'compaction' && event.payload.phase === 'started') || event.type === 'run_waiting' || event.type === 'interaction_required') {
+            else if (event.type === 'tool_call' || event.type === 'tool_done' || (event.type === 'compaction' && event.payload.phase === 'started') || event.type === 'run_waiting' || event.type === 'interaction_required') {
                 await closeText();
                 if (event.type === 'interaction_required')
                     state.stage = 'paused';

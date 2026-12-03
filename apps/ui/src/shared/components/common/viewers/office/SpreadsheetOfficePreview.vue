@@ -24,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { filesApi } from '@/services/api'
 import { readSpreadsheetZoom, saveSpreadsheetZoom } from '@/utils/spreadsheetZoomPreference'
@@ -72,7 +72,7 @@ function resetSheetZoom() {
   sheetZoom.value = saveSpreadsheetZoom(100)
 }
 
-async function renderXlsx(buffer: ArrayBuffer | null) {
+async function renderXlsx(buffer: ArrayBuffer | null, current: () => boolean) {
   const cacheKey = `${props.ext.toLowerCase()}:${props.filePath != null ? `file:${props.filePath}:${props.contentRevision || props.fileVersion || 0}` : props.blobUrl}`
   const cached = xlsxRenderCache.get(cacheKey)
   if (cached) {
@@ -82,6 +82,7 @@ async function renderXlsx(buffer: ArrayBuffer | null) {
     return
   }
   const preview = props.filePath != null && !isCsv.value ? await filesApi.xlsxPreview(props.filePath) : null
+  if (!current()) return
   const previewData = preview?.sheets.map(sheet => sheet.data)
   if (previewData?.some(data => data?.cells)) {
     sheetHtml = {}
@@ -99,6 +100,7 @@ async function renderXlsx(buffer: ArrayBuffer | null) {
   const workbook = isCsv.value
     ? (await import('@/utils/csvPreview')).readCsvWorkbook(XLSX, buffer)
     : XLSX.read(buffer, { type: 'array', cellStyles: true })
+  if (!current()) return
   sheetHtml = {}
   const tabs: string[] = []
   for (const [index, name] of workbook.SheetNames.entries()) {
@@ -360,13 +362,23 @@ async function render() {
   const container = containerRef.value
   if (!container) return
   notice.value = ''
-  sheetTabs.value = []
-  container.replaceChildren()
   const ext = props.ext.toLowerCase()
   try {
-    await renderXlsx(props.filePath != null && ext !== 'csv' ? null : await fetchBuffer())
+    const buffer = props.filePath != null && ext !== 'csv' ? null : await fetchBuffer()
+    const current = () => sequence === renderSequence
+    if (!current()) return
+    const viewport = container.parentElement
+    const sheet = activeSheet.value
+    await renderXlsx(buffer, current)
+    if (!current()) return
+    const position = viewport && { top: viewport.scrollTop, left: viewport.scrollLeft }
     if (ext === 'csv') sheetTabs.value = []
     renderSheet(activeSheet.value, container)
+    await nextTick()
+    if (current() && sheet === activeSheet.value && viewport && position) {
+      viewport.scrollTop = position.top
+      viewport.scrollLeft = position.left
+    }
   } catch (cause) {
     if (sequence !== renderSequence) return
     console.warn('[office-viewer] spreadsheet render failed', cause)

@@ -91,7 +91,7 @@ import { importDesktopBusinessArchive } from '../data-portability/desktop-import
 import { exportDesktopBusinessArchive } from '../data-portability/desktop-export.js'
 import { readDesktopDataInventory } from '../data-portability/desktop-inventory.js'
 import { buildDesktopGreetingPrompt } from './desktop-greeting.js'
-import { readDesktopAgentUsage, readDesktopAgentRunUsage } from './desktop-agent-usage.js'
+import { readDesktopAgentUsage, hasDesktopAgentRunUsage } from './desktop-agent-usage.js'
 import { desktopAgentPreference } from '../preferences/desktop-agent.js'
 import { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
 import { normalizeImChartAppearance } from '../preferences/palette.js'
@@ -955,9 +955,9 @@ try {
           result = null
         } else if (job.method === 'preferences.dataInventory') {
           result = await readDesktopDataInventory(runtime.db, ownerId, memoryFiles, memoryRoot ?? dirname(config.database))
-        } else if (job.method === 'preferences.agentRunUsage') {
+        } else if (job.method === 'preferences.agentRunUsedAi') {
           validateCommandParams(job.method, job.params)
-          result = await readDesktopAgentRunUsage(runtime.db, config.database, ownerId, job.params.sessionId, job.params.runId)
+          result = await hasDesktopAgentRunUsage(runtime.db, config.database, ownerId, job.params.sessionId, job.params.runId)
         } else if (job.method === 'preferences.agentUsage') {
           validateCommandParams(job.method, job.params)
           result = await readDesktopAgentUsage(runtime.db, config.database, ownerId)

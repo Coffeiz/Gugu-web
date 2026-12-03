@@ -5,7 +5,7 @@ import { canonicalToolRound } from '../../../src/agent/context/history/canonical
 import { anthropicDriver, anthropicPolicy, anthropicRequest, anthropicUsage, parseAnthropicToolInput } from '../../../src/agent/providers/anthropic/driver.js'
 import { projectAnthropicHistory, sanitizeAnthropicHistory, transformAnthropicWireHistory } from '../../../src/agent/providers/anthropic/history.js'
 import type { JsonObject, ProviderDriverDependencies, ProviderHttpRequest, ProviderInvocation } from '../../../src/agent/providers/contracts.js'
-import { ProviderError } from '../../../src/agent/providers/errors.js'
+import { ProviderError, providerErrorMessage } from '../../../src/agent/providers/errors.js'
 import { record } from '../../../src/agent/providers/values.js'
 import { minimaxPolicy } from '../../../src/agent/providers/minimax/policy.js'
 import { streamWithRetry } from '../../../src/agent/providers/retry.js'
@@ -303,11 +303,39 @@ describe('Anthropic真实HTTP协议边界', () => {
     catch (error) { expect(error).toMatchObject({ code: 'busy' }); expect(JSON.stringify(error)).not.toContain('私有') }
   })
 
-  it.each([['1000', 'busy', true], ['1001', 'timeout', true], ['1002', 'rate_limit', true], ['1024', 'busy', true], ['1033', 'busy', true], ['2013', 'input_rejected', false], ['1004', 'authentication', false]] as const)('MiniMax Anthropic HTTP200 SSE业务码%s按真实厂商策略分类而不泄漏错误正文', async (code, expected, retryable) => {
+  it.each([['1000', 'busy', true], ['1001', 'timeout', true], ['2066', 'timeout', true], ['1002', 'rate_limit', true], ['1024', 'busy', true], ['1033', 'busy', true], ['2013', 'input_rejected', false], ['1004', 'authentication', false]] as const)('MiniMax Anthropic HTTP200 SSE业务码%s按真实厂商策略分类而不泄漏错误正文', async (code, expected, retryable) => {
     const f = fixture([{ events: [{ type: 'error', error: { type: 'api_error', message: `私有上游正文 (${code})` } }] }])
     const input = invocation({ config: { provider: 'minimax', model: 'MiniMax-M3', api_key: 'synthetic-key' }, policy: minimaxPolicy })
     await expect(collect(input, f.dependencies)).rejects.toMatchObject({ code: expected, options: { retryable } })
     expect(f.requests[0]!.url).toBe('https://api.minimax.cn/anthropic/v1/messages')
+  })
+
+  it.each([false, true])('MiniMax SSE 2066 仅在正文输出之前重试（已输出 %s）', async outputStarted => {
+    const input = invocation({ config: { provider: 'minimax', model: 'MiniMax-M3', api_key: 'synthetic-key' }, policy: minimaxPolicy })
+    const f = fixture([
+      { events: [start(), ...(outputStarted ? [blockStart(0, { type: 'text', text: '合成正文' })] : []),
+        { type: 'error', error: { type: 'api_error', message: 'SYNTHETIC_PRIVATE_BODY' }, base_resp: { status_code: 2066 } }] },
+      { events: [start(), blockStart(0, { type: 'text', text: '重试成功' }), stop(0), end] },
+    ])
+    const seen: ProviderEvent[] = []
+    const run = async () => {
+      for await (const event of streamWithRetry(() => anthropicDriver.stream(input, f.dependencies), input.signal, {
+        clock: { now: () => 0, sleep: async () => {} },
+      })) seen.push(event)
+    }
+
+    if (!outputStarted) {
+      await run()
+      expect(final(seen).text).toBe('重试成功')
+      expect(f.requests).toHaveLength(2)
+      return
+    }
+
+    const error: unknown = await run().catch(error => error)
+    expect(error).toMatchObject({ code: 'timeout', options: { upstreamCode: '2066', outputStarted: true } })
+    expect(providerErrorMessage(error as ProviderError)).toBe('模型请求超时（上游错误码 2066）')
+    expect(seen).toContainEqual({ type: 'token', text: '合成正文' })
+    expect(f.requests).toHaveLength(1)
   })
 
   it('非流式分支原样使用带签名wire，既有history的JSON分支不改变主请求参数或工具', async () => {

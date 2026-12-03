@@ -13,12 +13,17 @@ export type PreviewFile = Partial<FileMeta> & { virtualKey?: string; workspaceFi
 
 export const openPlatformPreviewKey: InjectionKey<(file: PreviewFile) => boolean> = Symbol()
 
-function samePreviewFile(left: PreviewFile, right: PreviewFile): boolean {
+export function samePreviewFile(left: PreviewFile, right: PreviewFile): boolean {
   if (left.workspaceFile || right.workspaceFile)
     return left.workspaceFile?.directoryId === right.workspaceFile?.directoryId
       && left.workspaceFile?.relativePath === right.workspaceFile?.relativePath
   if (left.attach_id || right.attach_id) return left.attach_id === right.attach_id
   return left.filePath === right.filePath && left.virtualKey === right.virtualKey
+}
+
+export function previewDocumentKey(file: PreviewFile | null | undefined): string | undefined {
+  if (file?.workspaceFile) return JSON.stringify([file.workspaceFile.directoryId, file.workspaceFile.relativePath])
+  return file?.filePath ?? (file?.attach_id == null ? file?.virtualKey : String(file.attach_id))
 }
 
 export interface PreviewWindow {

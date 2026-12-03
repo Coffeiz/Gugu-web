@@ -211,18 +211,30 @@ function refreshTableControls() {
   tableControls.refresh()
 }
 
-// 滚动位置持久化到 localStorage：实时刷新会把 blobUrl 置空、整组件销毁重建，内存变量留不住，
-// 只有 localStorage 跨重建（甚至跨整页刷新）还在。按 fileKey 存，渲染完读回。
+// 关闭后重开仍可使用旧的阅读记录；同次刷新优先使用当前视口的实时位置。
 const _posKey = () => (props.fileKey != null ? 'tvpos:' + props.fileKey : null)
 let _saveQueued = false
+let loadRevision = 0
+let pendingScroll: { top: number; left: number } | undefined
+let hasLoadedText = false
+
 function onScroll() {
-  if (_saveQueued) return
+  const viewport = tvScroll.value
+  const key = _posKey()
+  if (!key || !viewport || _saveQueued) return
   _saveQueued = true
   requestAnimationFrame(() => {
     _saveQueued = false
-    const k = _posKey()
-    if (k && tvScroll.value) { try { localStorage.setItem(k, String(Math.round(tvScroll.value.scrollTop))) } catch {} }
+    if (viewport !== tvScroll.value || key !== _posKey()) return
+    try { localStorage.setItem(key, String(Math.round(viewport.scrollTop))) } catch {}
   })
+}
+
+function restoreTextScroll(viewport: HTMLElement | null | undefined) {
+  if (!viewport || !pendingScroll) return
+  viewport.scrollTop = pendingScroll.top
+  viewport.scrollLeft = pendingScroll.left
+  pendingScroll = undefined
 }
 
 // highlight.js 按需注册的语言
@@ -367,7 +379,16 @@ const htmlCanvasFrameStyle = computed(() => {
     transform: `scale(${htmlCanvasScale.value})`,
   }
 })
-const htmlPreviewDocument = computed(() => createHtmlPreviewDocument(editText.value))
+let htmlScroll = { left: 0, top: 0 }
+const htmlPreviewDocument = computed(() => createHtmlPreviewDocument(editText.value, htmlScroll))
+
+function onHtmlScroll(event: MessageEvent) {
+  const frame = htmlPreview.value?.querySelector('iframe')
+  if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return
+  const { type, left, top } = event.data ?? {}
+  if (type === 'gugu-html-preview-scroll' && Number.isFinite(left) && Number.isFinite(top))
+    htmlScroll = { left, top }
+}
 function onHtmlPreviewLoad() {
   htmlPreviewLoaded.value = true
 }
@@ -459,6 +480,10 @@ function readFileSelection() {
 
 function onCmReady({ view }: { view: any }) {
   cmView.value = view
+  const revision = loadRevision
+  requestAnimationFrame(() => {
+    if (revision === loadRevision && cmView.value === view) restoreTextScroll(view.scrollDOM)
+  })
 }
 
 // 代码文件自动保存（防抖，改一下等 800ms 没有新改动再存，不是敲一个字符存一次）。fileKey/待存
@@ -835,18 +860,21 @@ async function onMdClick(e: MouseEvent) {
 
 // 把一段文本渲染成 mdHtml（首次加载、md 编辑保存后重渲都走这条）。txt/代码类扩展名不在这里
 // 处理——它们直接显示 CodeMirror，没有只读渲染，见 isCodeExt。
-async function processText(text: string, ext: string) {
-  mdHtml.value  = null
-  rawText.value = text
-  if ((ext || '').toUpperCase() === 'MD') {
+async function processText(text: string, ext: string, current = () => true) {
+  if (/^(md|markdown)$/i.test(ext || '')) {
     const { body, bodyStartLine, entries } = splitYamlFrontmatter(text)
-    markdownBodyStartLine = bodyStartLine
     const frontmatterHtml = entries.length
       ? `<table class="md-frontmatter"><tbody>${entries.map(({ key, value }) => `<tr><th>${escHtml(key)}</th><td>${escHtml(value)}</td></tr>`).join('')}</tbody></table>`
       : ''
-    mdHtml.value = makeTasksInteractive(`${sanitizeHtml(frontmatterHtml)}${await renderMarkdown(body)}`)
+    const html = await renderMarkdown(body)
+    if (!current()) return
+    markdownBodyStartLine = bodyStartLine
+    rawText.value = text
+    mdHtml.value = makeTasksInteractive(`${sanitizeHtml(frontmatterHtml)}${html}`)
     await renderMermaidBlocks()
-  } else {
+  } else if (current()) {
+    rawText.value = text
+    mdHtml.value = null
     markdownBodyStartLine = 0
   }
 }
@@ -899,13 +927,29 @@ async function resolveMdRelativeImages() {
   return
 }
 
-watch(() => [props.blobUrl, props.ext, props.sourceText], async ([url, ext, sourceText]) => {
+watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const, async ([url, ext, sourceText, fileKey], previous) => {
+  const revision = ++loadRevision
+  const current = () => revision === loadRevision
   if (!url && sourceText === null) return
+  const sameFile = hasLoadedText && fileKey === previous?.[3] && ext === previous?.[1]
+  if (!sameFile) {
+    pendingScroll = undefined
+    htmlScroll = { left: 0, top: 0 }
+  }
+  const viewport = sameFile ? tvScroll.value ?? cmView.value?.scrollDOM : null
+  if (viewport) pendingScroll = { top: viewport.scrollTop, left: viewport.scrollLeft }
+  if (!hasLoadedText) {
+    const key = _posKey()
+    try {
+      const top = key ? Number(localStorage.getItem(key)) : 0
+      if (top > 0) pendingScroll = { top, left: 0 }
+    } catch {}
+  }
   loading.value   = true
   htmlPreviewLoaded.value = false
   error.value     = null
   editing.value   = false   // 切换文件/重新加载时退出编辑态，别把上一份文件的编辑框留着
-  htmlMode.value  = 'preview'
+  if (!sameFile) htmlMode.value = 'preview'
   taskCheckboxStates = null
   cmLoadSeq++
   mdEditorReady.value = false
@@ -921,26 +965,24 @@ watch(() => [props.blobUrl, props.ext, props.sourceText], async ([url, ext, sour
       const buf  = await res.arrayBuffer()
       text = new TextDecoder('utf-8', { fatal: false }).decode(buf)
     }
-    await processText(text, ext)
-    if (isCodeExt.value) {
+    if (!current()) return
+    await processText(text, ext, current)
+    if (!current()) return
+    if (isCodeExt.value || isHtmlFile.value) {
       // 代码类扩展名没有单独的只读渲染，CodeMirror 直接从 editText 显示——加载完就把内容和
       // 对应语言扩展准备好，不用等用户点什么「编辑」
       editText.value = text
       await loadCmExtensions(ext)
     }
   } catch (e) {
-    error.value = '读取失败：' + (e instanceof Error ? e.message : e)
+    if (current()) error.value = '读取失败：' + (e instanceof Error ? e.message : e)
   } finally {
-    loading.value = false
+    if (current()) loading.value = false
   }
-  // 渲染完从 localStorage 还原该文件的滚动位置（新内容更短时浏览器自动夹到底部）——只对 md/txt
-  // 的 .tv-scroll 有意义，代码文件走 CodeMirror 自己的视图，这段对它是 no-op（tvScroll 是 null）
-  const k = _posKey()
-  const saved = k ? parseInt(localStorage.getItem(k) || '0', 10) : 0
-  if (saved > 0) {
-    await nextTick()
-    requestAnimationFrame(() => { if (tvScroll.value) tvScroll.value.scrollTop = saved })
-  }
+  if (!current()) return
+  hasLoadedText = !error.value
+  await nextTick()
+  if (current()) restoreTextScroll(tvScroll.value)
 }, { immediate: true })
 
 watch([htmlMode, loading], async ([mode, isLoading]) => {
@@ -961,6 +1003,7 @@ watch([htmlMode, loading], async ([mode, isLoading]) => {
 }, { flush: 'post' })
 
 onMounted(() => {
+  window.addEventListener('message', onHtmlScroll)
   // 首次文件加载可能发生在组件挂载前，此时 mdRoot 尚未存在；挂载后补一次 Mermaid 渲染。
   renderMarkdownMath(mdRoot.value, createMathLabels())
   renderMermaidBlocks()
@@ -986,6 +1029,8 @@ watch([mdHtml, loading, mdRoot], ([html, isLoading]) => {
 }, { flush: 'post' })
 
 onBeforeUnmount(() => {
+  loadRevision++
+  window.removeEventListener('message', onHtmlScroll)
   htmlPreviewObserver?.disconnect()
   htmlPreviewObserver = null
   themeObserver?.disconnect()

@@ -6,12 +6,13 @@ import { z } from 'zod'
 import {createHash} from 'node:crypto'
 import { packButtonRows } from '../button-rows.js'
 
-/** 只提前发送不会被后续链接、围栏或 Markdown 标记重写的纯文本部分。 */
+/** 普通 Markdown 可随正文刷新，可能被链接清理或图表解析改写的尾部继续等待。 */
 export function qqStreamPrefix(text: string): string {
   const lines = completeQqLines(text)
   const tail = text.slice(lines.length)
-  const plain = /^[\p{L}\p{N} ，。！？、；：…（）《》「」]+/u.exec(tail)?.[0] ?? ''
-  return lines + plain.replace(/[A-Za-z0-9]+$/u, '')
+  if (/^ {0,3}(?:[`~]{3}|[`~]{1,2}$)/u.test(tail)) return lines
+  const boundary = tail.search(/[\[<]|(?<![\p{L}\p{N}_])[A-Za-z][A-Za-z0-9+.-]*(?::(?:\/|$)|$)/u)
+  return lines + (boundary === -1 ? tail : tail.slice(0, boundary))
 }
 
 type Outcome = 'accepted' | 'rejected' | 'unknown'

@@ -4,7 +4,7 @@ import { showAppError } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { agentApi } from '@/services/api'
 import { accountBoundaryEpoch, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
-import type { ChatMessage, ChatSession, QueuedMessagePayload } from '../chatTypes'
+import type { ChatMessage, ChatSession, QueuedMessagePayload, ChatStatusItem } from '../chatTypes'
 import type GuguChatComposer from '../GuguChatComposer.vue'
 import { createSessionMessageSynchronizer, mapSessionMessageDelta, mergeSessionMessageDelta } from './sessionMessageSync'
 import type { SessionScrollAnchor } from './sessionScrollLayout'
@@ -76,8 +76,8 @@ export function useChatSessions(options: {
   restorePendingQueue: (id: number, items?: QueuedMessagePayload[]) => void
   drainPendingQueue: () => Promise<void>
   clearStatus: () => void
-  setStatus: (item: { kind: 'text' | 'dots' | 'hide'; label?: string }) => void
-  contextCompactingItem: () => { kind: 'text' | 'dots' | 'hide'; label?: string }
+  setStatus: (item: ChatStatusItem) => void
+  contextCompactingItem: () => ChatStatusItem
   scrollBottom: (force?: boolean) => Promise<void>
   captureScrollAnchor: () => SessionScrollAnchor | null | undefined
   restoreScrollPosition: (anchor: SessionScrollAnchor | null, waitForLayout?: boolean) => Promise<void>
@@ -266,7 +266,18 @@ export function useChatSessions(options: {
 
   const pendingDeletes = new Map<number, number>()
   const hiddenSessions = new Map<number, number>()
-  let loadingView: { id: number; generation: number } | undefined
+  let loadingView: {
+    id: number
+    generation: number
+    accountEpoch: number
+    previous: {
+      id: number | null
+      messages: ChatMessage[]
+      ownerPlatformUserId: string | null
+      isGroupSession: boolean
+      scrollAnchor: ReturnType<typeof options.captureScrollAnchor>
+    }
+  } | undefined
 
   function isSessionHidden(id: number) {
     return hiddenSessions.get(id) === getAccountBoundaryEpoch()
@@ -280,15 +291,21 @@ export function useChatSessions(options: {
       await options.waitForSessionSettlement(id)
       return sessionId.value === id ? 'loaded' : 'superseded'
     }
-    const viewGeneration = options.bumpViewGeneration()
-    loadingView = { id, generation: viewGeneration }
     const accountEpoch = getAccountBoundaryEpoch()
-    const previousSessionId = sessionId.value
-    const previousMessages = messages.value
-    const previousOwnerPlatformUserId = options.ownerPlatformUserId.value
-    const previousIsGroupSession = options.isGroupSession.value
-    const previousScrollAnchor = options.captureScrollAnchor()
-    if (previousSessionId != null && previousMessages.length) {
+    const pending = loadingView?.generation === options.getViewGeneration() && loadingView.accountEpoch === accountEpoch
+      ? loadingView : undefined
+    const previous = pending?.previous ?? {
+      id: sessionId.value,
+      messages: messages.value,
+      ownerPlatformUserId: options.ownerPlatformUserId.value,
+      isGroupSession: options.isGroupSession.value,
+      scrollAnchor: options.captureScrollAnchor(),
+    }
+    const viewGeneration = options.bumpViewGeneration()
+    loadingView = { id, generation: viewGeneration, accountEpoch, previous }
+    const { id: previousSessionId, messages: previousMessages, ownerPlatformUserId: previousOwnerPlatformUserId,
+      isGroupSession: previousIsGroupSession, scrollAnchor: previousScrollAnchor } = previous
+    if (!pending && previousSessionId != null && previousMessages.length) {
       cacheSessionSnapshot(
         previousSessionId,
         previousMessages,
@@ -304,12 +321,12 @@ export function useChatSessions(options: {
     // 先展示目标会话的稳定历史，运行和队列状态仍以本次读取结果为准。
     options.clearStatus()
     messages.value = cachedSnapshot ? [...cachedSnapshot.messages] : []
+    sessionId.value = id
+    options.ownerPlatformUserId.value = cachedSnapshot?.ownerPlatformUserId ?? null
+    options.isGroupSession.value = cachedSnapshot?.isGroupSession ?? (sessions.value.find(session => session.id === id)?.chatType === 'group')
     if (cachedSnapshot) {
-      sessionId.value = id
-      options.ownerPlatformUserId.value = cachedSnapshot.ownerPlatformUserId
-      options.isGroupSession.value = cachedSnapshot.isGroupSession
       options.onHistoryLoaded?.(cachedSnapshot.pagination)
-    }
+    } else options.onHistoryReset?.()
     try {
       const platformHistory = options.historyAccess && !options.historyAccess.readFirstPage
         ? await readPlatformHistory(options.historyAccess, id, cachedSnapshot?.messages ?? [],
@@ -388,7 +405,11 @@ export function useChatSessions(options: {
         options.ownerPlatformUserId.value = restoredSnapshot.ownerPlatformUserId
         options.isGroupSession.value = restoredSnapshot.isGroupSession
         options.onHistoryLoaded?.(restoredSnapshot.pagination)
-      } else if (sessionId.value === null && previousSessionId !== null) {
+      } else if (previousSessionId !== null && isSessionHidden(previousSessionId)) {
+        sessionId.value = null
+        messages.value = []
+        options.ownerPlatformUserId.value = null
+        options.isGroupSession.value = false
         options.onHistoryReset?.()
       } else {
         messages.value = previousMessages

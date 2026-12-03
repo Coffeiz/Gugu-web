@@ -131,7 +131,7 @@
       <!-- 排队条：生成中发出的消息不进对话流，在这里排队展示（可单条移除）；
            排水真正发送时才作为用户气泡落入对话，后面跟本轮回复。 -->
       <div v-if="pendingQueue.length" class="chat-pending-strip" role="list" :aria-label="t('chatUi.pendingQueue')">
-        <div v-for="item in pendingQueue" :key="`${item.queueId}:${item.key}`" class="chat-pending-item" role="listitem">
+        <div v-for="item in pendingQueue" :key="`${item.queueId}:${item.key}`" v-show="!item.steeringRunId || !messages.some(message => message._syncKey === `client:steer:${item.steeringRunId}:${item.key}`)" class="chat-pending-item" role="listitem">
           <div class="chat-pending-actions">
             <span class="chat-pending-state">
               <Icon name="status.loading" :size="11" class="chat-pending-spin" />

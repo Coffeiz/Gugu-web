@@ -46,7 +46,7 @@ export async function createDesktopShellTool(
   db: Kysely<Database>,
   confirmation: ReturnType<typeof createSqliteToolConfirmation>,
   digest: (value: unknown) => string,
-  readAccess: (scope: import('../agent/tools/contracts.js').ToolScope) => Promise<DesktopHostAccess | null>,
+  resolveAccess: (scope: import('../agent/tools/contracts.js').ToolScope) => Promise<DesktopHostAccess | null>,
   readSharedWorkspace?: () => Promise<{ path: string; identity: string } | null>,
   permissionIdentity?: import('../agent/models.js').RunIdentity,
   moveToTrash?: (target: Awaited<ReturnType<typeof desktopTrashTarget>>, cwd: string, workspace: string | undefined, signal: AbortSignal) => Promise<unknown>,
@@ -57,12 +57,16 @@ export async function createDesktopShellTool(
   const fail = (error: string): ToolResult => ({
     kind: 'completed', successful: false, executed: false, mutated: false, value: { error },
   })
+  async function readAccess(scope: import('../agent/tools/contracts.js').ToolScope) {
+    await scope.assertCurrentRun?.()
+    return resolveAccess(scope)
+  }
 
   return createAgentShellTool(async (input, scope, call) => {
     if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]|\r(?!\n)/u.test(input.command))
       return fail('Shell 命令包含无法安全显示的控制字符')
     const access = await readAccess(scope)
-    if (!access) return fail('当前会话没有可用的 Shell 执行范围')
+    if (!access) return fail('当前运行没有 Shell 执行资格，请检查运行是否已中断或被替换')
     if (/[\p{Cc}\p{Cf}]/u.test(input.cwd)) return fail('工作目录无效')
     const sharedRoot = await readSharedWorkspace?.()
     if (readSharedWorkspace && !sharedRoot) return fail('会话绑定的工作区已失效')

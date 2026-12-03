@@ -59,7 +59,8 @@ async function readUiLabels() {
 if (hasDesktopAgentModelBridge()) {
   provide(chatModelCatalogKey, {
     selectionKey: 'gugu:desktop:chat-model',
-    list: () => requestDesktopAgentModel({ action: 'list' }),
+    list: () => requestDesktopAgentModel({ action: 'chat_list' })
+      .catch(() => requestDesktopAgentModel({ action: 'list' })),
   })
 }
 

@@ -1,3 +1,4 @@
+import { cloudModelPresetId } from '../cloud-model-id.js'
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media'
@@ -287,7 +288,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   }
   const ragWorker = startDesktopRagWorker(db, ownerId, ragSources, () => embeddingGeneration)
 
-  const stopRetention = startDesktopAgentRetention(db)
+  const stopRetention = startDesktopAgentRetention(db, () => runTasks.size > 0)
 
   const scheduledImContext = createDesktopScheduledImContext({ db, ownerId, memoryFiles, hostRequest })
   const currentScheduledIm = scheduledImContext.authorizeIm
@@ -1026,6 +1027,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         }
       },
     })
+    const cloudModel = cloudModelPresetId(modelId)
+    const loopbackCloud = cloudModel && /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//.test(config?.base_url ?? '')
+    const transportFactory = createNodeProviderTransportFactory(loopbackCloud ? desktopTransportOptions(true) : desktopModelTransportOptions(config, resolveProxy))
     const agent = createSqliteAgentRuntime({
       observation,
       settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
@@ -1138,7 +1142,31 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           }
           return { modelIdentity: selection.modelIdentity, accessScopeHash: runAccessScope(identity), config, systemPrompt: contextState.systemPrompt }
         },
-        transportFactory: createNodeProviderTransportFactory(desktopModelTransportOptions(config, resolveProxy)),
+        transportFactory: cloudModel ? {
+          snapshot(selected) {
+            const snapshot = transportFactory.snapshot(selected)
+            return {
+              networkIdentity: snapshot.networkIdentity,
+              create() {
+                const transport = snapshot.create()
+                return {
+                  close: () => transport.close(),
+                  async request(request, signal) {
+                    const token = await hostRequest('agent.cloud.authorize', { modelId, url: request.url }, signal)
+                    if (typeof token !== 'string' || !request.body || request.body instanceof Uint8Array ||
+                        Symbol.asyncIterator in request.body) throw new ProviderError('input_rejected')
+                    const headers = Object.fromEntries(Object.entries(request.headers)
+                      .filter(([name]) => !['authorization', 'x-api-key', 'api-key'].includes(name.toLowerCase())))
+                    return transport.request({
+                      ...request, body: { ...request.body, model: cloudModel },
+                      headers: { ...headers, Authorization: 'Bearer ' + token }, allowLocal: Boolean(loopbackCloud),
+                    }, signal)
+                  },
+                }
+              },
+            }
+          },
+        } : transportFactory,
       },
     })
     provider = agent.provider

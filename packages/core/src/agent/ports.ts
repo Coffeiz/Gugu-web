@@ -409,6 +409,8 @@ export interface ToolPort {
     readonly roundId: string
     readonly signal: AbortSignal
     readonly execute: (request: ExecutionRequest) => Promise<ExecutionResult>
+    /** 由运行器绑定原租约，工具在异步准备后可再次校验。 */
+    readonly assertCurrentRun?: () => Promise<void>
     readonly resolution: InteractionResolution | null
     readonly loadedSkills?: Readonly<Record<string, { digest: string; source: 'builtin' | 'user'; ownerFingerprint?: string }>>
     readonly discoverRelatedTools?: (lookup?: import('../mcp/tool-directory.js').McpToolLookup) => Promise<readonly PreparedToolDefinition[]>

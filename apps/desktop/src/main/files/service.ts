@@ -1184,7 +1184,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             const resolved = await resolveAgentFile(command.url)
             if (!resolved) return null
             const { directoryId, relativePath, identity } = resolved.previewFile.workspaceFile
-            const reference = await (await scope(directoryId))?.reference(relativePath, identity, 'file')
+            const reference = await (await scope(directoryId))?.reference(relativePath, undefined, 'file', identity)
             return reference ? { id: reference.id, kind: 'file' } : null
           }
           if (!/^file:\/\/\/(?!\/)/i.test(command.url)) return null

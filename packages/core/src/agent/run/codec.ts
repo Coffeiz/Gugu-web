@@ -23,11 +23,12 @@ function deriveKey(secretKey: string): Buffer {
 /** 与既有 Web RunStore 密文格式兼容；密钥及原始异常不进入日志。 */
 export function createAgentRunCodec(secretKey: string) {
   if (!secretKey) throw new TypeError('Agent run 加密密钥不能为空')
+  const key = deriveKey(secretKey)
   function encrypt(identity: RunIdentity, kind: 'checkpoint' | 'event' | 'continuation', id: string, value: unknown) {
     assertRunIdentity(identity)
     const json = JSON.stringify(value)
     if (json === undefined) throw new TypeError('Agent run 状态无法序列化')
-    const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', deriveKey(secretKey), nonce)
+    const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce)
     cipher.setAAD(aad(identity, kind, id))
     return { nonce, payload: Buffer.concat([cipher.update(json, 'utf8'), cipher.final(), cipher.getAuthTag()]) }
   }
@@ -35,9 +36,11 @@ export function createAgentRunCodec(secretKey: string) {
     assertRunIdentity(identity)
     if (nonce.length !== 12 || payload.length < 16) throw new Error('Agent run 状态密文无效')
     try {
-      const input = Buffer.from(payload), decipher = createDecipheriv('aes-256-gcm', deriveKey(secretKey), nonce)
+      const input = Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength), decipher = createDecipheriv('aes-256-gcm', key, nonce)
       decipher.setAAD(aad(identity, kind, id)); decipher.setAuthTag(input.subarray(-16))
-      return JSON.parse(Buffer.concat([decipher.update(input.subarray(0, -16)), decipher.final()]).toString('utf8')) as T
+      const plaintext = decipher.update(input.subarray(0, -16))
+      decipher.final() // GCM 校验通过后才能解析明文。
+      return JSON.parse(plaintext.toString('utf8')) as T
     } catch { throw new Error('Agent run 状态无法安全解密') }
   }
   return {

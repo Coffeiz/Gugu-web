@@ -137,6 +137,34 @@ test('QQ 节流期间缓冲的完整行无需下一条事件即可刷新', { tim
  } finally {await projection.close?.();await p.client.close()}
 })
 
+test('QQ 带 Markdown 的未换行正文按节流时间续写，工具结果到达时结束同一个气泡', { timeout: 3000 }, async () => {
+ const p = platform(), m = memory()
+ const projection = createPersistentQqProjection({
+  identity, target, policyVersion: 'charts', receipts: m.receipts, sender: p.sender, authorize: p.authorize,
+  renderCharts: async () => [],
+  async sendChart() { assert.fail('普通 Markdown 不应上传图表') },
+ })
+ const push = (sequence: number, type: RunEvent['type'], payload: RunEvent['payload'] = {}) =>
+  projection.project({ identity, deliveryId: `d-${sequence}`, event: event(sequence, type, payload) })
+ try {
+  await push(1, 'token', { text: '封面' })
+  const refresh = Promise.withResolvers<void>()
+  p.setHandler(frame => { if (frame.index === 1) refresh.resolve() })
+  await push(2, 'token', { text: '：**已更新**，改用`新标题`。' })
+  const timeout = setTimeout(() => refresh.reject(new Error('未收到定时续写帧')), 2000)
+  try { await refresh.promise } finally { clearTimeout(timeout) }
+  assert.equal(await push(3, 'tool_done', { name: 'read_file' }), 'accepted')
+  assert.deepEqual(p.requests.map(frame => [frame.input_state, frame.index, frame.stream_msg_id, frame.content_raw]), [
+   [1, 0, undefined, '封面'],
+   [1, 1, 'stream_1', '封面：**已更新**，改用`新标题`。'],
+   [10, 2, 'stream_1', '封面：**已更新**，改用`新标题`。\n'],
+  ])
+ } finally {
+  await projection.close?.()
+  await p.client.close()
+ }
+})
+
 test('QQ 回执等待计入同段发送间隔', async () => {
  const p=platform(),m=memory();let time=1000
  const stream=createPersistentQqProjection({identity,target,policyVersion:'v1',receipts:m.receipts,sender:p.sender,authorize:p.authorize,now:()=>time})

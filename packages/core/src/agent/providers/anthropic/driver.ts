@@ -311,7 +311,7 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
         if (text(received.text) || ['tool_use', 'thinking', 'redacted_thinking'].includes(text(received.type))) partialOutput = true
       }
       if (type === 'error') {
-        const failure = classifyProviderError({ body: { error: event.error } }, { requestStarted: true, stage: 'stream', providerUrl: input.policy.baseUrl(input.config) })
+        const failure = classifyProviderError({ body: event }, { requestStarted: true, stage: 'stream', providerUrl: input.policy.baseUrl(input.config) })
         observe(() => dependencies.diagnose?.('anthropic_sse_error', failure))
         throw failure
       }
@@ -392,8 +392,10 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
     const connectionReset = error instanceof ProviderError && error.code === 'network'
       && error.options.stage === 'stream' && error.options.status === 200
       && error.options.transportCode === 'ECONNRESET'
+    const serverStreamError = error instanceof ProviderError && error.code === 'upstream'
+      && error.options.stage === 'stream' && error.options.upstreamType === 'api_error'
     // 已显示正文时只恢复纯文本，并核对前缀。出现工具块或思考块时保留原失败。
-    const recoverVisible = Boolean(visible) && (connectionReset || (missingBlock && error.eventType === 'content_block_stop'))
+    const recoverVisible = Boolean(visible) && (connectionReset || serverStreamError || (missingBlock && error.eventType === 'content_block_stop'))
       && [...blocks.values()].every(({ block }) => block.type === 'text')
     if ((missingBlock && !visible && !partialOutput) || recoverVisible) {
       try {

@@ -31,7 +31,7 @@
 
           <!-- 内容区 -->
           <div class="fp-body">
-            <div v-if="loading" class="fp-status">
+            <div v-if="loading && !blobUrl" class="fp-status">
               <div class="fp-spinner"></div>
               <span>{{ t('files.loading') }}</span>
             </div>
@@ -44,9 +44,9 @@
               <span>{{ error }}</span>
             </div>
             <template v-else-if="blobUrl || videoSrc">
-              <PdfViewer v-if="isPdf" :blobUrl="blobUrl ?? undefined" />
+              <PdfViewer v-if="isPdf" :key="previewDocumentKey(file)" :blobUrl="blobUrl ?? undefined" />
               <ImageViewer v-else-if="isImage"      :blobUrl="blobUrl ?? undefined" :upscale="isVectorImage" />
-              <TextViewer  v-else-if="isText"       :blobUrl="blobUrl ?? undefined" :ext="file?.ext" :fileKey="file?.workspaceFile ? JSON.stringify(file.workspaceFile) : file?.filePath ?? (file?.attach_id == null ? undefined : String(file.attach_id))" :fileContext="file ?? null" @refresh="refreshTextPreview" />
+              <TextViewer  v-else-if="isText" :key="previewDocumentKey(file)"       :blobUrl="blobUrl ?? undefined" :ext="file?.ext" :fileKey="previewDocumentKey(file)" :fileContext="file ?? null" @refresh="refreshTextPreview" />
               <VideoViewer v-else-if="isVideo"      :src="videoSrc ?? undefined" :refresh-src="refreshVideoSource" />
 
             </template>
@@ -77,7 +77,7 @@ import { CLIENT_ID, filesApi } from '@/services/api'
 import { usePreviewFileWatch } from '@/composables/files/usePreviewFileWatch'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { isUnauthorizedResponse } from '@/services/authSession'
-import { isImageExt, isTextExt, isVideoExt, isPreviewAffectedByFileEvent, type PreviewFile } from '@/stores/preview'
+import { previewDocumentKey, samePreviewFile, isImageExt, isTextExt, isVideoExt, isPreviewAffectedByFileEvent, type PreviewFile } from '@/stores/preview'
 import { nextZ, registerEsc } from '@/composables/core/windowz'
 import { usePreviewBlobCache, withPreviewCacheBust as withCacheBust } from '@/composables/shared/usePreviewBlobCache'
 import { useI18n } from 'vue-i18n'
@@ -208,6 +208,7 @@ function revoke() {
 }
 
 let loadSequence = 0
+let loadedFile: PreviewFile | undefined
 async function refreshVideoSource(): Promise<string> {
   const workspaceFile = props.file?.workspaceFile
   if (workspaceFile) return pathFilesApi.contentUrl(workspaceFile)
@@ -228,8 +229,13 @@ watch(accountBoundaryEpoch, () => {
 async function load(file: PreviewFile, refresh = false) {
   const sequence = ++loadSequence
   const accountEpoch = getAccountBoundaryEpoch()
-  revoke()
-  currentCacheKey.value = ''   // 先按旧 key 判定上一个 blob 是否在缓存里，再清掉防串位
+  const keepDocument = loadedFile && loadedFile.ext === file.ext && samePreviewFile(loadedFile, file)
+    && (isText.value || isPdf.value)
+  loadedFile = file
+  if (!keepDocument) {
+    revoke()
+    currentCacheKey.value = ''
+  }
   loading.value    = true
   error.value      = null
   extColor.value   = EXT_COLORS[(file.ext ?? '').toUpperCase()] ?? '#7b7fb2'
@@ -251,12 +257,19 @@ async function load(file: PreviewFile, refresh = false) {
     } else {
       const bust = refresh ? `?_t=${Date.now()}` : ''   // 刷新时绕开浏览器缓存，确保拿到改后的新内容
       const key = previewBlobCache.keyOf(file)
-      currentCacheKey.value = bust ? '' : key
       if (!bust) {
         const cached = previewBlobCache.get(key)
-        if (cached) { blobUrl.value = cached; return }
+        if (cached) {
+          if (blobUrl.value !== cached) previewBlobCache.release(currentCacheKey.value, blobUrl.value)
+          blobUrl.value = cached
+          currentCacheKey.value = key
+          return
+        }
       }
-      const dlUrl = file.workspaceFile ? pathFilesApi.contentUrl(file.workspaceFile)
+      const workspaceFile = refresh && file.workspaceFile && (isText.value || isPdf.value)
+        ? { directoryId: file.workspaceFile.directoryId, relativePath: file.workspaceFile.relativePath }
+        : file.workspaceFile
+      const dlUrl = workspaceFile ? pathFilesApi.contentUrl(workspaceFile)
         : file.contentUrl ? `${file.contentUrl}${bust}`
           : (file.attach_id ? `${BASE_URL}/agent/attachment/${file.attach_id}/download`
             : typeof file.filePath === 'string' ? `${BASE_URL}/files/by-path/download?${new URLSearchParams({ path: file.filePath })}` : '') + bust
@@ -276,6 +289,7 @@ async function load(file: PreviewFile, refresh = false) {
         URL.revokeObjectURL(url)
         return
       }
+      previewBlobCache.release(currentCacheKey.value, blobUrl.value)
       blobUrl.value = url
       // 强制刷新也要替换同一 key 的旧 blob，避免关闭后再次打开回到旧内容。
       if (key) previewBlobCache.put(key, url, accountEpoch)
@@ -298,12 +312,18 @@ function refreshTextPreview() {
 }
 
 watch(() => [props.show, props.file] as const, ([show, file]) => {
-  if (show && file) load(file, isImageExt(file.ext) && !!file.workspaceFile
+  if (show && file) load(file, (isImage.value || isText.value || isPdf.value) && !!file.workspaceFile
     && !!pathFilesApi.fileRevision)
-  else revoke()
+  else { loadSequence++; loadedFile = undefined; revoke() }
 }, { immediate: true })
 
-usePreviewFileWatch(pathFilesApi, () => props.show && isImage.value ? props.file?.workspaceFile : undefined,
+const watchedPreviewFile = computed(() => {
+  const target = props.show ? props.file?.workspaceFile : undefined
+  if (!target) return undefined
+  if (isText.value || isPdf.value) return { directoryId: target.directoryId, relativePath: target.relativePath }
+  return isImage.value ? target : undefined
+})
+usePreviewFileWatch(pathFilesApi, () => watchedPreviewFile.value,
   () => { if (props.file) return load(props.file, true) })
 
 const liveStore = useLiveStore()

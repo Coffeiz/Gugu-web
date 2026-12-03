@@ -57,6 +57,8 @@ export async function prepareSqliteHistorySummary(
   return summary ? { prefixHash: canonicalBaselineHash(plan.covered), baseline: plan.baseline, previous: plan.previous, summary } : undefined
 }
 
+export class SqliteAgentHistoryAnchorMismatch extends Error {}
+
 /** 在 RunStore 终态事务中保存续聊批次和用户可见的回复。 */
 export async function writeSqliteAgentHistory(
   tx: Transaction<Database>, identity: RunIdentity, history: CanonicalRunHistory, checkpoint: RunCheckpoint<CanonicalRunContext>,
@@ -74,7 +76,7 @@ export async function writeSqliteAgentHistory(
     WHERE s.user_id=${owner} AND s.id=${session} AND s.active_run_id=${run}`.execute(tx)
   const current = rows[0]
   if (!current || current.anchor_role === 'user' && String(current.user_message_id) !== projection.anchorEntry?.persistedMessageId)
-    throw new Error('Agent 历史锚点不存在或不匹配')
+    throw new SqliteAgentHistoryAnchorMismatch('Agent 历史锚点不存在或不匹配')
   const at = databaseTime(nowUtc(), 'sqlite')
   await sql`INSERT INTO conversation_batches(session_id,version,run_id,round_id,digest,created_at)
     VALUES(${session},'finalize-v1',${run},'round-1',${projection.receipt},${at})`.execute(tx)

@@ -14,6 +14,57 @@ import type { Context } from './fixtures.js'
 import { collect,deferred,fixture,identity,replyFacts,stream,toolCall,usage } from './fixtures.js'
 
 describe('Harness Run生命周期与持久化边界', () => {
+  it('引导提前结束慢模型输出，并在同一运行的下一轮读入', async () => {
+    const f = fixture()
+    const input = { key: 1, text: '调整方向', attachments: [], references: [] }
+    let queued = false
+    let aborted = false
+    f.ports.store.readSteeredInput = async () => queued ? [input] : []
+    f.ports.context.appendSteeredInput = async (context, items) => {
+      queued = false
+      return [...context, ...items.map(item => item.text)]
+    }
+    f.ports.provider.stream = vi.fn(request => ({
+      async *[Symbol.asyncIterator]() {
+        if (request.round === 1) {
+          const stopped = deferred<void>()
+          request.signal.addEventListener('abort', () => { aborted = true; stopped.resolve() }, { once: true })
+          yield { type: 'token', text: '原正文' } as const
+          queued = true
+          await stopped.promise
+          return
+        }
+        expect(request.context).toContain('调整方向')
+        yield { type: 'complete', text: '调整后回复', calls: [] } as const
+      },
+    }))
+    const result = await collect(f.harness.start(identity))
+    expect(aborted).toBe(true)
+    expect(result.state.status).toBe('completed')
+    expect(result.events.filter(event => event.type === 'round_start').at(-1)?.payload.steered)
+      .toEqual([{ key: 1, text: '调整方向' }])
+    expect(result.events.some(event => event.type === 'round_end' && event.payload.text === '原正文')).toBe(true)
+  })
+
+  it.each(['serial', 'parallel'] as const)('引导保留已派发工具的结果，跳过其余调用（%s）', async mode => {
+    const f = fixture([
+      [{ type: 'complete', text: '', calls: [toolCall, { ...toolCall, id: 'second' }] }],
+      [{ type: 'complete', text: '调整后回复', calls: [] }],
+    ])
+    if (mode === 'parallel') f.ports.tools.plan = async () => ({ mode, maxConcurrency: 1 })
+    let queued = false
+    f.ports.store.readSteeredInput = async () => queued ? [{ key: 1, text: '调整方向', attachments: [], references: [] }] : []
+    f.ports.context.appendSteeredInput = async context => { queued = false; return [...context, '调整方向'] }
+    f.ports.tools.dispatch = vi.fn(async () => {
+      queued = true
+      return { kind: 'completed', value: '真实结果', successful: true, mutated: false }
+    })
+    const result = await collect(f.harness.start(identity))
+    expect(f.ports.tools.dispatch).toHaveBeenCalledTimes(1)
+    expect(result.events.find(event => event.type === 'tool_done' && event.payload.toolCallId === toolCall.id)?.payload.status).toBe('success')
+    expect(result.state.status).toBe('completed')
+  })
+
   it('为上下文准备和用量压缩记录带耗时的LoopScope阶段事件', async () => {
     const f = fixture([
       [{ type: 'usage', usage }, { type: 'complete', text: '', calls: [toolCall] }],

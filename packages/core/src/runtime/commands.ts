@@ -156,7 +156,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'preferences.desktop.get': [],
   'preferences.agent': ['kind', 'patch'],
   'preferences.agentUsage': [],
-  'preferences.agentRunUsage': ['sessionId', 'runId'],
+  'preferences.agentRunUsedAi': ['sessionId', 'runId'],
   'preferences.dataInventory': [],
   'preferences.exportBusinessArchive': ['path'],
   'preferences.preflightBusinessArchive': ['path'],

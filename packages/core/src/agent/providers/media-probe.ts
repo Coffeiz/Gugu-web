@@ -48,12 +48,7 @@ function label(dim: ByokMediaDimension): string { return dim === 'image' ? '图�
 
 function knownCapability(config: ReturnType<typeof providerSelection>['config'], protocol: string, dim: ByokMediaDimension) {
   const capabilities = vendorMediaCapabilities(config)
-  if (config.provider === 'minimax' && protocol === 'anthropic' && dim === 'video') {
-    return capabilities.supports_video === true
-      ? { supported: true, status: 200, detail: 'MiniMax M3 原生支持视频块' }
-      : { supported: false, status: 200, detail: 'Anthropic 路当前仅 MiniMax M3 支持视频块' }
-  }
-  if (config.provider === 'mimo' && (dim === 'audio' || dim === 'video')) {
+  if (config.provider === 'mimo' && (dim === 'audio' || (dim === 'video' && protocol !== 'anthropic'))) {
     const supported = capabilities[dim === 'audio' ? 'supports_audio' : 'supports_video'] === true
     if (supported) return { supported: true, status: 200, detail: `MiMo 原生支持${label(dim)}输入` }
   }
@@ -64,10 +59,11 @@ function requestBody(dim: ByokMediaDimension, protocol: string, model: string): 
   const text = dim === 'image' ? '这张图是什么颜色？用一个词回答。'
     : dim === 'audio' ? '这段音频说了什么？用一个词回答。' : '这段视频里发生了什么？用一个词回答。'
   if (protocol === 'anthropic') {
-    if (dim === 'video') return null
-    const media = dim === 'image'
+    const media: JsonObject = dim === 'image'
       ? { type: 'image', source: { type: 'base64', media_type: 'image/png', data: imagePng } }
-      : { type: 'input_audio', source: { type: 'base64', media_type: 'audio/wav', data: silentWavBase64() } }
+      : dim === 'video'
+        ? { type: 'video', source: { type: 'base64', media_type: 'video/mp4', data: videoSample, fps: 1 } }
+        : { type: 'input_audio', source: { type: 'base64', media_type: 'audio/wav', data: silentWavBase64() } }
     return { model, max_tokens: 16, messages: [{ role: 'user', content: [{ type: 'text', text }, media] }] }
   }
   if (protocol === 'responses') {
