@@ -15,6 +15,7 @@ const viteCli = resolve(ui, 'node_modules/vite/bin/vite.js')
 const electronCli = resolve(desktop, 'node_modules/electron/cli.js')
 const root = resolve(desktop, '../..')
 const tsc = resolve(desktop, 'node_modules/typescript/bin/tsc')
+const desktopBuild = [resolve(desktop, 'scripts/build/build.mjs'), '--native-calendar', '--dev-cli']
 const compiledPackages = ['scheduler', 'sandbox', 'database', 'email', 'auth', 'fs', 'search', 'core', 'gateway']
 const hostOutputs = [
   resolve(desktop, 'dist/main/index.cjs'),
@@ -283,7 +284,7 @@ async function rebuild() {
     console.log(level === 2 ? '检测到共享包改动，正在重建桌面 Core' : '检测到宿主改动，正在重建 Electron')
     try {
       if (level === 2) await buildWorkspace()
-      await runBuild([resolve(desktop, 'scripts/build/build.mjs'), '--native-calendar'])
+      await runBuild(desktopBuild)
     }
     catch (error) {
       if (!stopping) console.error(error.message + '，保留当前桌面进程，等待下次修改')
@@ -352,7 +353,7 @@ function watchSource(path, level) {
 
 try {
   await buildWorkspace()
-  await runBuild([resolve(desktop, 'scripts/build/build.mjs'), '--native-calendar'])
+  await runBuild(desktopBuild)
   if (stopping) throw new Error('桌面开发已停止')
   vite = spawn(process.execPath, viteArgs, {
     cwd: ui,
@@ -374,6 +375,7 @@ try {
     for (const source of ['main', 'preload'])
       watchSource(resolve(desktop, 'src', source), 1)
     watchSource(resolve(root, 'packages/desktop-contracts/src'), 1)
+    watchSource(resolve(root, 'packages/cli/src'), 1)
     for (const pkg of ['scheduler', 'core', 'database', 'email', 'auth', 'fs', 'search', 'gateway', 'log', 'loopscope', 'sandbox', 'charts']) {
       const directory = resolve(desktop, '../../packages', pkg)
       if (pkg === 'loopscope') watchSource(directory, 2)

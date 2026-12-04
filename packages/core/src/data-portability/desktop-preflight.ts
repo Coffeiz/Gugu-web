@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { constants, createWriteStream } from 'node:fs'
+import { constants, createReadStream, createWriteStream } from 'node:fs'
 import { mkdtemp, open, rm, statfs } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,8 +23,9 @@ const paths = {
   'records/conversations/batches.jsonl': { category: 'conversations', type: 'conversation_batch' },
   'records/conversations/messages.jsonl': { category: 'conversations', type: 'message' },
   'records/scheduled_tasks.jsonl': { category: 'scheduled_tasks', type: 'scheduled_task' },
+  'records/conversations/attachments.jsonl': { category: 'conversations', type: 'chat_attachment' },
+  'assets/chat/chat_attachment.bin': { category: 'conversations', type: null },
   'records/conversations/drafts.jsonl': { category: 'drafts', type: 'pending_queue' },
-  'records/feedback.jsonl': { category: 'feedback', type: 'feedback' },
   'records/clients.jsonl': { category: 'clients', type: 'client' },
 } as const
 
@@ -35,6 +36,7 @@ const memoryPaths = [
   'memory/legacy/summary.md', 'memory/legacy/summary.ts',
 ]
 const skippedPaths = {
+  'records/feedback.jsonl': 'feedback',
   'records/workspaces/directories.jsonl': 'workspaces',
   'records/workspaces/bindings.jsonl': 'workspaces',
   'records/connections/providers.jsonl': 'connections',
@@ -43,8 +45,6 @@ const skippedPaths = {
   'records/connections/mcp.jsonl': 'connections',
   'records/files/files.jsonl': 'files',
   'assets/files/file.bin': 'files',
-  'records/conversations/attachments.jsonl': 'conversations',
-  'assets/chat/chat_attachment.bin': 'conversations',
   'records/memory/entries.jsonl': 'im_memory',
   'records/memory/sources.jsonl': 'im_memory',
 } as const
@@ -55,6 +55,8 @@ const archivePaths = new Map<string, { category: string; type: (typeof paths)[ke
   ...Object.entries(skippedPaths).map(([path, category]) => [path, { category, type: null }] as const),
 ])
 function archivePath(path: string) {
+  if (/^assets\/skills\/(?:user|clawhub)\/[a-z0-9-]+(?:\/[a-zA-Z0-9_.!~*'()%\-]+)+$/u.test(path))
+    return { category: 'skills', type: null } as const
   return archivePaths.get(path) ?? (imIndexPaths.includes(path)
     || /^memory\/im\/scopes\/[a-f0-9]{32}\/(?:profile\.json|pattern\.json|summary\.json|daily\.md|memory\.md|members\.json)$/u.test(path)
     ? { category: 'im_memory', type: null } as const : undefined)
@@ -85,7 +87,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true })
 const allowedCategories = new Set([
   'account', 'preferences', 'projects', 'clients', 'files', 'calendar', 'mind',
   'feedback', 'workspaces', 'scheduled_tasks', 'conversations', 'drafts', 'connections',
-  'owner_memory', 'im_memory', 'archive_docs',
+  'owner_memory', 'im_memory', 'skills', 'archive_docs',
 ])
 
 type ZipEntry = Awaited<ReturnType<typeof Open.file>>['files'][number]
@@ -238,12 +240,17 @@ async function* verifiedRecords(
   }
 }
 
+export interface DesktopArchiveAssets {
+  readAttachment(offset: number, size: number): AsyncIterable<Uint8Array>
+  skills(): Iterable<{ path: string; size: number; read(): AsyncIterable<Uint8Array> }>
+}
+
 /** 暂存本次选定文件的快照，后续校验与数据写入读取相同字节。 */
 export async function withDesktopBusinessArchive<T>(
   path: string,
   expectedDigest: string | undefined,
   signal: AbortSignal | undefined,
-  work: (archive: { origin: string; digest: string; records: AsyncIterable<PortableRecord>; readOwnerMemory(): Promise<Map<string, string>>; readImMemory(): AsyncIterable<{ path: string; body: string; records: number }>; skippedFiles: number }) => Promise<T>,
+  work: (archive: { origin: string; digest: string; records: AsyncIterable<PortableRecord>; assets: DesktopArchiveAssets; readOwnerMemory(): Promise<Map<string, string>>; readImMemory(): AsyncIterable<{ path: string; body: string; records: number }>; skippedFiles: number }) => Promise<T>,
 ): Promise<T> {
   const root = await mkdtemp(join(tmpdir(), 'gugu-desktop-import-'))
   const snapshot = join(root, 'archive.zip')
@@ -274,7 +281,25 @@ export async function withDesktopBusinessArchive<T>(
       try { yield* records }
       catch (error) { signal?.throwIfAborted(); if (error instanceof CoreError) throw error; invalidArchive() }
     }
-    return await work({ origin: archive.manifest.origin_id.toLowerCase(), digest, records: checkedRecords(),
+    const assetPath = 'assets/chat/chat_attachment.bin'
+    const stagedAssets = join(root, 'attachments.bin')
+    let staged: Promise<void> | undefined
+    return await work({ assets: {
+      async *readAttachment(offset, size) {
+        const entry = archive.files.get(assetPath)
+        if (!entry || offset > entry.uncompressedSize - size) invalidArchive()
+        if (!size) return
+        staged ??= pipeline(readEntry(entry, signal), createWriteStream(stagedAssets, { flags: 'wx', mode: 0o600 }), { signal })
+        await staged
+        yield* createReadStream(stagedAssets, { start: offset, end: offset + size - 1, signal })
+      },
+      *skills() {
+        for (const item of archive.manifest.entries) {
+          if (item.category !== 'skills') continue
+          yield { path: item.path, size: item.size, read: () => readEntry(archive.files.get(item.path)!, signal) }
+        }
+      },
+    }, origin: archive.manifest.origin_id.toLowerCase(), digest, records: checkedRecords(),
       skippedFiles: archive.manifest.entries.filter(item => Object.hasOwn(skippedPaths, item.path))
         .reduce((count, item) => count + (item.records ?? 0), 0),
       async *readImMemory() {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
-import { terminalUi } from '@/i18n/sections/terminal'
+import { terminalUi } from '@/i18n/sections/workspace/terminal'
 import InteractivePtyTerminal from '@/views/Terminals/components/InteractivePtyTerminal.vue'
 
 vi.mock('xterm', () => ({ Terminal: class {

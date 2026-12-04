@@ -193,13 +193,6 @@ import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import { getDraftPendingQueueId, isPendingQueueRecoveryNeeded, setPendingQueueRecoveryNeeded } from './composables/chatPendingQueueStorage'
 const { t } = useI18n()
 
-interface QuotaInfo {
-  limit_6h?: number | null
-  used_6h?: number
-  limit_weekly?: number | null
-  used_weekly?: number
-}
-
 const audioStore    = useAudioStore()
 const uiStore       = useUiStore()
 const preferencesStore = usePreferencesStore()
@@ -304,7 +297,6 @@ const props = defineProps<{
   standalone?: boolean
   greetingAccess?: ChatGreetingAccess
   readInteractionSession?: (promptId: number) => Promise<{ session_id: number }>
-  readQuota?: () => Promise<QuotaInfo>
   trackMessageSent?: (turn: number) => void
   trackChatEvent?: (event: 'chat_open' | 'chat_expanded') => void
   pinAccess?: (id: number, command: ConversationPinCommand) => Promise<{ items: ConversationPin[] }>
@@ -563,7 +555,7 @@ onMounted(() => {
   }).finally(() => {
     automaticModeStatusLoaded.value = true
   })
-  window.addEventListener('gugu-quota-changed', onQuotaChanged)
+  window.addEventListener('gugu-model-settings-changed', loadVoiceAvailability)
   stopModelConfigRefresh = subscribeModelConfigChanged(() => { void loadVoiceAvailability() })
   window.addEventListener('beforeunload', saveProgress)
   // 小窗也需要会话权限摘要，避免只有展开聊天窗口后才知道当前 Session 的授权状态。
@@ -623,7 +615,7 @@ async function openSecretPromptLink() {
 }
 onUnmounted(() => {
   stopPendingQueueRecovery = true
-  window.removeEventListener('gugu-quota-changed', onQuotaChanged)
+  window.removeEventListener('gugu-model-settings-changed', loadVoiceAvailability)
   stopModelConfigRefresh?.()
   window.removeEventListener('beforeunload', saveProgress)
 })
@@ -673,7 +665,7 @@ const conversation = useChatConversation({
   cancelSession: props.cancelSession,
   readHistoryThroughMessage: props.readHistoryThroughMessage,
   composerRef, messageListRef, pendingAtt,
-  refreshAfterTools, loadQuota: () => loadQuota(),
+  refreshAfterTools,
   trackMessageSent: props.trackMessageSent,
   onAutomaticModeCommand: () => refreshAutomaticMode().catch(() => {}),
   playIncomingMessageSfx: () => playIncomingMessageSfx(),
@@ -1110,7 +1102,7 @@ watch([open, expanded], ([visible, expandedMode]) => {
 // 任何打开路径（FAB / 通知点开 / 展开）都触发一次
 watch(open, (v) => {
   emit('visibility', v)
-  if (v) { loadBots(); loadQuota(); loadVoiceAvailability(); pickOfflineLabel() }
+  if (v) { loadBots(); loadVoiceAvailability(); pickOfflineLabel() }
 })
 
 // ── 展开/收起 ────────────────────────────────────────────
@@ -1134,12 +1126,6 @@ const {
 })
 const imSessionsOf = (platform: ImPlatformKey) => imSessions.value.filter(s => s.source === platform)
 
-// ── 顶部状态：休息中（精力耗尽）> 在线（任意 IM 启用）> 随机离线 ──
-const quota = ref<QuotaInfo | null>(null)
-async function loadQuota() {
-  if (!props.readQuota) return
-  try { quota.value = await props.readQuota() } catch {}
-}
 const voiceInputAvailable = ref(false)
 let voiceAvailabilityRequest = 0
 async function loadVoiceAvailability() {
@@ -1151,22 +1137,13 @@ async function loadVoiceAvailability() {
     if (request === voiceAvailabilityRequest) voiceInputAvailable.value = false
   }
 }
-function onQuotaChanged() { loadQuota(); loadVoiceAvailability() }
-const energyExhausted = computed(() => {
-  const q = quota.value
-  if (!q) return false
-  return (q.limit_6h != null && (q.used_6h ?? 0) >= q.limit_6h) ||
-         (q.limit_weekly != null && (q.used_weekly ?? 0) >= q.limit_weekly)
-})
 // 离线时随机显示「QQ/微信/飞书 离线」之一（每次打开换一个，暗示这些渠道还没接上）
 const _OFFLINE_LABEL_KEYS = ['qqOffline', 'wechatOffline', 'feishuOffline', 'telegramOffline'] as const
 const offlineLabel = ref('离线')
 function pickOfflineLabel() { offlineLabel.value = t(`chatUi.${_OFFLINE_LABEL_KEYS[Math.floor(Math.random() * _OFFLINE_LABEL_KEYS.length)]}`) }
-const presenceKind  = computed(() => energyExhausted.value ? 'resting' : (imOnline.value ? 'online' : 'offline'))
-const presenceText  = computed(() => presenceKind.value === 'resting' ? t('chatUi.resting')
-                                   : presenceKind.value === 'online'  ? t('chatUi.online') : offlineLabel.value)
-const presenceTitle = computed(() => presenceKind.value === 'resting' ? t('chatUi.restingHint')
-                                   : presenceKind.value === 'online'  ? t('chatUi.onlineHint')
+const presenceKind  = computed(() => imOnline.value ? 'online' : 'offline')
+const presenceText  = computed(() => imOnline.value ? t('chatUi.online') : offlineLabel.value)
+const presenceTitle = computed(() => imOnline.value ? t('chatUi.onlineHint')
                                    : t('chatUi.offlineHint'))
 
 </script>

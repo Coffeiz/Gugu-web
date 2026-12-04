@@ -31,7 +31,7 @@ async function fixture(){
     ...(next.usage===null?{}:{usage:next.usage??{prompt_tokens:9,completion_tokens:4}})}:{error:{message:'synthetic-private-owner-provider'}}
    return{status,headers:{},body:(async function*(){yield Buffer.from(JSON.stringify(value))})(),cancel(){}}}}
  })
- const runtime:ImReflectionRuntime={provider,selection:{modelIdentity:job.modelIdentity,accessScopeHash:job.accessScopeHash,contextWindow:job.contextWindow},usageConfig:{defaultLimit6h:null,byokEnabled:false,localDeployment:true,model:'synthetic',provider:'openai',isByok:false},release:()=>provider.close()}
+ const runtime:ImReflectionRuntime={provider,selection:{modelIdentity:job.modelIdentity,accessScopeHash:job.accessScopeHash,contextWindow:job.contextWindow},usageConfig:{model:'synthetic',provider:'openai',isByok:false},release:()=>provider.close()}
  const prompt=await readFile(new URL('../../../../../../backend/agent/prompts/memory_compress.md',import.meta.url),'utf8')
  return{job,files,runtime,requests,memoryPath,dailyPath,prompt,async authorize(){if(!allowed)throw Error('synthetic-private-revocation')},
   async readReferences(query:string,signal:AbortSignal){signal.throwIfAborted();referenceCalls++;assert.ok(Array.from(query).length<=2000);referenceHook?.();if(referenceFailure)throw referenceFailure;return references},

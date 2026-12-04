@@ -28,7 +28,6 @@ export async function createConfiguredWebAgentProviderBinding(options: {
   environment: NodeJS.ProcessEnv
   permissionIdentity: string
   contextPolicy(identity: RunIdentity): ContextLoadPolicy
-  defaultLimit6h: number | null
   readWorkspaceBinding?(identity: RunIdentity): Promise<ContextSourceSelection['workspaceBinding']>
 }) {
   if (!options.permissionIdentity.trim() || typeof options.contextPolicy !== 'function') throw new TypeError('Web Agent 权限或上下文策略未配置')
@@ -56,7 +55,6 @@ export async function createConfiguredWebAgentProviderBinding(options: {
     pool: options.pool,
     configPath: options.configPath,
     versionSecret: options.versionSecret,
-    defaultLimit6h: options.defaultLimit6h,
     readConfiguration: readConfigOverride,
     resolveEffective(document, _identity: RunIdentity) {
       const settings = resolvePlatformModelSettings(document, options.environment)

@@ -40,7 +40,7 @@ it('桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补�
     setup() {
       chat = useChatConversation({
         composerRef: ref(null), messageListRef: ref(null), pendingAtt: ref([]),
-        refreshAfterTools: noOpAsync, loadQuota: noOp, playIncomingMessageSfx: noOp,
+        refreshAfterTools: noOpAsync, playIncomingMessageSfx: noOp,
         onSyncSmallH: noOp,
         sessionAccess: {
           readHistory, readRunState, deleteSession: noOpAsync, renameSession: noOpAsync,
@@ -101,7 +101,7 @@ it('Web 接入会话接口后仍补读历史并续接实时运行', async () => 
     setup() {
       chat = useChatConversation({
         composerRef: ref(null), messageListRef: ref(null), pendingAtt: ref([]),
-        refreshAfterTools: noOpAsync, loadQuota: noOp, playIncomingMessageSfx: noOp,
+        refreshAfterTools: noOpAsync, playIncomingMessageSfx: noOp,
         onSyncSmallH: noOp,
         sessionAccess: { ...webChatSessionAccess, listSessions },
         httpStream: { resume, send: async () => { throw new Error('续接不应发送新消息') } },
@@ -147,7 +147,7 @@ it('上翻立即取消待执行的贴底，回到底部后恢复跟随', async (
     setup() {
       chat = useChatConversation({
         composerRef: ref(null), messageListRef: chatList, pendingAtt: ref([]),
-        refreshAfterTools: async () => {}, loadQuota: () => {}, playIncomingMessageSfx: () => {},
+        refreshAfterTools: async () => {}, playIncomingMessageSfx: () => {},
         onSyncSmallH: () => {},
       })
       return () => null

@@ -15,11 +15,12 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
   files?: Parameters<typeof servePreviewFile>[2],
   scheduledIm?: ReturnType<typeof import('./schedules/im.js').bindDesktopScheduledIm>,
   subscribeProjects?: (notify: () => void) => () => void,
+  subscribeNotifications?: (notify: () => void) => () => void,
 ) {
   const expected = Buffer.from(secret)
   const channels = new Map<string, ReadonlyMap<string, string>>([
     ['/__desktop-preview/im', new Map([['qqPairing', DESKTOP_CHANNELS.qqPairing], ['feishuPairing', DESKTOP_CHANNELS.feishuPairing], ['wechatPairing', DESKTOP_CHANNELS.wechatPairing], ['telegramGateway', DESKTOP_CHANNELS.telegramGateway]])],
-    ['/__desktop-preview/preferences', new Map([['appearance', DESKTOP_CHANNELS.appearance], ['updateAppearance', DESKTOP_CHANNELS.updateAppearance], ['onboarding', DESKTOP_CHANNELS.onboarding], ['agentPreference', DESKTOP_CHANNELS.agentPreference], ['deviceInfo', DESKTOP_CHANNELS.deviceInfo], ['remoteAccount', DESKTOP_CHANNELS.remoteAccount], ['projectSyncRevision', DESKTOP_CHANNELS.projectSyncRevision], ['remoteLogin', DESKTOP_CHANNELS.remoteLogin], ['remoteLogout', DESKTOP_CHANNELS.remoteLogout], ['remoteByok', DESKTOP_CHANNELS.remoteByok], ['agentUsage', DESKTOP_CHANNELS.agentUsage], ['dataInventory', DESKTOP_CHANNELS.dataInventory], ['exportBusinessArchive', DESKTOP_CHANNELS.exportBusinessArchive], ['preflightBusinessArchive', DESKTOP_CHANNELS.preflightBusinessArchive], ['applyBusinessArchive', DESKTOP_CHANNELS.applyBusinessArchive], ['clearAgentMemory', DESKTOP_CHANNELS.clearAgentMemory], ['clearAgentAttachments', DESKTOP_CHANNELS.clearAgentAttachments]])],
+    ['/__desktop-preview/preferences', new Map([['appearance', DESKTOP_CHANNELS.appearance], ['updateAppearance', DESKTOP_CHANNELS.updateAppearance], ['onboarding', DESKTOP_CHANNELS.onboarding], ['agentPreference', DESKTOP_CHANNELS.agentPreference], ['deviceInfo', DESKTOP_CHANNELS.deviceInfo], ['remoteAccount', DESKTOP_CHANNELS.remoteAccount], ['remoteNotifications', DESKTOP_CHANNELS.remoteNotifications], ['remoteFeedback', DESKTOP_CHANNELS.remoteFeedback], ['projectSyncRevision', DESKTOP_CHANNELS.projectSyncRevision], ['remoteLogin', DESKTOP_CHANNELS.remoteLogin], ['remoteLogout', DESKTOP_CHANNELS.remoteLogout], ['remoteByok', DESKTOP_CHANNELS.remoteByok], ['agentUsage', DESKTOP_CHANNELS.agentUsage], ['dataInventory', DESKTOP_CHANNELS.dataInventory], ['exportBusinessArchive', DESKTOP_CHANNELS.exportBusinessArchive], ['preflightBusinessArchive', DESKTOP_CHANNELS.preflightBusinessArchive], ['applyBusinessArchive', DESKTOP_CHANNELS.applyBusinessArchive], ['clearAgentMemory', DESKTOP_CHANNELS.clearAgentMemory], ['clearAgentAttachments', DESKTOP_CHANNELS.clearAgentAttachments]])],
     ['/__desktop-preview/logs', new Map([['readLogs', DESKTOP_CHANNELS.readLogs]])],
     ...[filesPreviewRoute, mailPreviewRoute, resourcesPreviewRoute, ...workspacePreviewRoutes].map(({ endpoint, methods }) => [endpoint,
       new Map<string, string>(methods.map(method => [method, DESKTOP_CHANNELS[method]])),
@@ -100,13 +101,15 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
       const command = call.args[0]
       if (channel === DESKTOP_CHANNELS.files && (!files || ['open', 'reveal', 'download', 'trash', 'move-dropped', 'workspace-add', 'workspace-relink'].includes(command?.action)))
         throw new DesktopError('unsupported', '请在桌面应用中执行此文件操作')
-      if (streaming && command?.action === 'watchProjects' && channel === DESKTOP_CHANNELS.agentSessions && subscribeProjects) {
+      const subscribe = command?.action === 'watchProjects' ? subscribeProjects :
+        command?.action === 'watchNotifications' ? subscribeNotifications : undefined
+      if (streaming && channel === DESKTOP_CHANNELS.agentSessions && subscribe) {
         if (connection.signal.aborted) return null
         res.setHeader('X-Accel-Buffering', 'no')
         await new Promise<void>(resolve => {
-          const unsubscribe = subscribeProjects(() => {
+          const unsubscribe = subscribe(() => {
             if (res.writableLength >= 65_536) res.destroy()
-            else emit({ type: 'projects_changed' })
+            else emit({ type: command.action === 'watchProjects' ? 'projects_changed' : 'notifications_changed' })
           })
           res.once('close', () => { unsubscribe(); resolve() })
           emit({ type: 'ready' })

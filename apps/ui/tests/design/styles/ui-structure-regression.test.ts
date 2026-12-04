@@ -694,22 +694,17 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(cssBlock(chatIm, '.im-plat-head:hover {')).toContain('background:var(--sidebar-item-hover);')
   })
 
-  it('项目已完成年组引导线与箭头中心严格对齐，并给月组保留安全间距', () => {
-    const root = cssBlock(doneColumn, '.done-col {')
-    expect(root).toContain('--done-year-chevron-center:10px')
-    expect(root).toContain('--done-year-content-indent:20px')
+  it('项目年组由箭头尺寸和行内边距计算锚点，并使用共享引导线', () => {
+    const anchor = 'calc(var(--project-year-row-inset) + var(--project-year-chevron-size) / 2)'
+    expect(cssBlock(doneColumn, '.done-col {')).toContain(anchor)
+    expect(cssBlock(archivedProjects, '.ap-body {')).toContain(anchor)
 
-    const folder = cssBlock(doneColumn, '.done-col .year-folder {')
-    expect(folder).toContain('position:relative')
-    expect(folder).toContain('padding:0 0 0 var(--done-year-content-indent)')
-    expect(folder).not.toContain('border-left')
-
-    const guide = cssBlock(doneColumn, '.done-col .year-folder::before {')
-    expect(guide).toContain("content:''")
-    expect(guide).toContain('left:var(--done-year-chevron-center)')
-    expect(guide).toContain('transform:translateX(-50%)')
-    expect(guide).toContain('width:1px')
-    expect(guide).toContain('background:var(--done-group-border)')
+    const guide = cssBlock(globalStyles, '[data-layout-content][data-layout-guide]::before,')
+    expect(guide).toContain('inset-inline-start: calc(var(--tree-guide-anchor) - var(--tree-guide-width) / 2)')
+    expect(cssBlock(doneColumn, '.done-col .year-folder {')).toContain('--tree-guide-anchor:var(--done-year-chevron-center)')
+    expect(cssBlock(archivedProjects, '.year-body {')).toContain('--tree-guide-anchor: var(--ap-year-chevron-center)')
+    expect(doneColumn).not.toContain('.year-folder::before')
+    expect(archivedProjects).not.toContain('.year-body::before')
   })
 
   it('项目已完成列的归档入口使用明亮控制色，删除入口保留危险色', () => {

@@ -111,3 +111,27 @@ test('系统 Shell 开关保存后可重新读取，其他 Agent 字段拒绝写
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('管理配置仅公开和保存搜索限额，保留桌面限额原值', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'admin-search-limit-'))
+  const path = join(root, 'override.json')
+  const original = { default_token_limit_6h: 1000, default_token_limit_weekly: 5000, default_search_limit_daily: 25 }
+  await writeFile(path, JSON.stringify({ quota: original }))
+  const app = Fastify()
+  registerAdminConfigRoutes(app, { path, env: {}, requireAdmin: async () => {} })
+  const url = '/api/v1/admin/config'
+  try {
+    assert.deepEqual((await app.inject({ url })).json().data.quota, { default_search_limit_daily: 25 })
+    const rejected = await app.inject({ method: 'PATCH', url, payload: { patch: {
+      quota: { default_token_limit_6h: 42, default_search_limit_daily: 15 },
+    } } })
+    assert.equal(rejected.statusCode, 422)
+    assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).quota, original)
+    const saved = await app.inject({ method: 'PATCH', url, payload: { patch: { quota: { default_search_limit_daily: 15 } } } })
+    assert.equal(saved.statusCode, 200)
+    assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).quota, { ...original, default_search_limit_daily: 15 })
+  } finally {
+    await app.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})

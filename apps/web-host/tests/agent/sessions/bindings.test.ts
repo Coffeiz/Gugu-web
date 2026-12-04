@@ -12,8 +12,7 @@ const digest = (value: unknown) => createHash('sha256').update(stableJson(value)
 test('Web 绑定历史 writer 使用同一 Provider 快照记账并拒绝身份漂移', async () => {
   const identity = { ownerId: 'synthetic-owner', sessionId: '19', runId: 'synthetic-run' }
   const lease = { identity } as AgentDispatchLease
-  const usageConfig = { defaultLimit6h: 64_000, byokEnabled: true, localDeployment: false,
-    model: 'synthetic-model', provider: 'synthetic-provider', isByok: true }
+  const usageConfig = { model: 'synthetic-model', provider: 'synthetic-provider', isByok: true }
   const binding = { selection: { modelIdentity: 'signed-model-identity' }, usageConfig } as WebAgentBinding
   const area = new MessageArea({ digest, nextId: randomUUID })
   const context = { identity, modelIdentity: binding.selection.modelIdentity, prepared: { area: area.snapshot() },
@@ -25,7 +24,7 @@ test('Web 绑定历史 writer 使用同一 Provider 快照记账并拒绝身份�
   const client = { async query(sql: string) {
     if (sql.includes('last_message_seq')) return { rows: [{ last_message_seq: '0' }], rowCount: 1 }
     if (sql.includes('INSERT INTO conversation_batches')) return { rows: [{ id: 1 }], rowCount: 1 }
-    if (sql.includes('SELECT u.token_limit_6h')) return { rows: [{ token_limit_6h: null, quota_window_started_at: null }], rowCount: 1 }
+    if (sql.includes('SELECT 1 FROM users u')) return { rows: [{}], rowCount: 1 }
     throw new Error(`意外 SQL: ${sql}`)
   } }
   const observed = createWebAgentBindingHistory(lease, { ...binding,

@@ -96,6 +96,7 @@ import { readDesktopAgentUsage, hasDesktopAgentRunUsage } from './desktop-agent-
 import { desktopAgentPreference } from '../preferences/desktop-agent.js'
 import { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
 import { normalizeImChartAppearance } from '../preferences/palette.js'
+import { desktopTaskNoticeSync } from '../notifications/desktop-sync.js'
 import { desktopWorkspaceSync } from '../workspace-sync/desktop.js'
 import { desktopProjectSync } from '../projects/desktop-sync.js'
 import { createProjectCreator } from '../projects/project-create.js'
@@ -944,7 +945,9 @@ try {
         } else if (job.method === 'preferences.preflightBusinessArchive') {
           validateCommandParams(job.method, job.params)
           if (typeof job.params.path !== 'string') throw new CoreError('invalid_request', '归档路径无效')
-          result = await importDesktopBusinessArchive(runtime.db, ownerId, job.params.path, undefined, signal, memoryFiles)
+          result = await importDesktopBusinessArchive(runtime.db, ownerId, job.params.path, undefined, signal, memoryFiles, {
+            attachmentRoot: dirname(config.database), skillRoot: memoryRoot,
+          })
         } else if (job.method === 'preferences.applyBusinessArchive') {
           validateCommandParams(job.method, job.params)
           const { path, digest } = job.params
@@ -953,7 +956,9 @@ try {
           const skillOperation = memoryRoot ? randomUUID() : undefined
           if (skillOperation) await hostRequest('agent.files.acquireSkillLock', { operationId: skillOperation }, signal)
           try {
-            result = await importDesktopBusinessArchive(runtime.db, ownerId, path, digest, signal, memoryFiles)
+            result = await importDesktopBusinessArchive(runtime.db, ownerId, path, digest, signal, memoryFiles, {
+              attachmentRoot: dirname(config.database), skillRoot: memoryRoot,
+            })
             if (memoryRoot) await cutoverLegacySkillBundles({ db: runtime.db, backend: 'sqlite', dataRoot: memoryRoot, ownerId })
             await memoryFiles?.flush()
             await memoryFiles?.flushImportedIm()
@@ -962,8 +967,13 @@ try {
           }
         } else if (job.method === 'preferences.exportBusinessArchive') {
           validateCommandParams(job.method, job.params)
-          if (typeof job.params.path !== 'string') throw new CoreError('invalid_request', '归档路径无效')
-          await exportDesktopBusinessArchive(runtime.db, ownerId, job.params.path, signal)
+          const { path, includeDrafts, includeImMemory } = job.params
+          if (typeof path !== 'string' || (includeDrafts !== undefined && typeof includeDrafts !== 'boolean')
+            || (includeImMemory !== undefined && typeof includeImMemory !== 'boolean'))
+            throw new CoreError('invalid_request', '归档参数无效')
+          await exportDesktopBusinessArchive(runtime.db, ownerId, path, signal, memoryFiles, {
+            includeDrafts, includeImMemory, attachmentRoot: dirname(config.database), skillRoot: memoryRoot,
+          })
           result = null
         } else if (job.method === 'preferences.dataInventory') {
           result = await readDesktopDataInventory(runtime.db, ownerId, memoryFiles, memoryRoot ?? dirname(config.database))
@@ -987,6 +997,8 @@ try {
           const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
             tx => createDesktopAppearanceService(createKyselyPreferenceDocumentStore(tx, runtime.backend)).update(ownerId, job.params.patch), { signal })
           result = outcome.result
+        } else if (job.method === 'notifications.sync.desktop') {
+          result = await desktopTaskNoticeSync(runtime.db, ownerId, job.params)
         } else if (job.method === 'workspace.sync.desktop') {
           result = await desktopWorkspaceSync(runtime.db, ownerId, job.params)
         } else if (job.method === 'projects.sync.desktop') {

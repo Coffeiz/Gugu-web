@@ -16,7 +16,6 @@ export interface RecoverableModelSnapshot {
   accessScopeHash: string
   byokEnabled: boolean
   localDeployment: boolean
-  defaultLimit6h: number | null
   config: ProviderConfig
   credential: ByokCredential | null
   systemPrompt: string
@@ -112,9 +111,7 @@ export async function bindRecoverableProvider(identity: RunIdentity, services: R
     const payload = Buffer.from(JSON.stringify(binding)).toString('base64url')
     const modelIdentity = recovery?.modelIdentity ?? `gugu-model-v1.${payload}.${sign(payload, secret).toString('base64url')}`
     let released = false
-    const usageConfig: AgentUsageConfig = { defaultLimit6h: snapshot.defaultLimit6h, byokEnabled: snapshot.byokEnabled,
-      localDeployment: snapshot.localDeployment, model: config.model, provider: config.provider, isByok: snapshot.credential !== null }
-    if (usageConfig.defaultLimit6h !== null && (!Number.isSafeInteger(usageConfig.defaultLimit6h) || usageConfig.defaultLimit6h < 0)) throw new Error('Agent 用量配置无效')
+    const usageConfig: AgentUsageConfig = { model: config.model, provider: config.provider, isByok: snapshot.credential !== null }
     return { modelIdentity, contextScopeKey: binding.contextScopeKey, accessScopeHash: binding.accessScopeHash, contextWindow, usageConfig, release: () => { if (!released) { released = true; snapshot.release() } },
       resolve: async (requested, model, requestSignal) => {
         requestSignal.throwIfAborted()

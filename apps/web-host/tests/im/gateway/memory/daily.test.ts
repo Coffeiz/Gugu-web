@@ -27,7 +27,7 @@ async function fixture(){
    return{status,headers:{},body:(async function*(){yield Buffer.from(JSON.stringify(value))})(),cancel(){}}}}
  })
  const runtime:ImReflectionRuntime={provider,selection:{modelIdentity:job.modelIdentity,accessScopeHash:job.accessScopeHash,contextWindow:32000},
-  usageConfig:{defaultLimit6h:null,byokEnabled:false,localDeployment:true,model:'synthetic',provider:'openai',isByok:false},release:()=>provider.close()}
+  usageConfig:{model:'synthetic',provider:'openai',isByok:false},release:()=>provider.close()}
  async function write(memory:string,daily:string){await mkdir(dirname(memoryPath),{recursive:true});await writeFile(memoryPath,memory);await writeFile(dailyPath,daily)}
  const prompt=await readFile(new URL('../../../../../../backend/agent/prompts/im/group_compress.md',import.meta.url),'utf8')
  const authorize=async()=>{assertions++;if(!allowed)throw Error('synthetic-private-authorization')}

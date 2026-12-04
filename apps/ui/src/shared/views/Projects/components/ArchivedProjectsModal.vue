@@ -238,7 +238,9 @@ function formatDate(value: string | null | undefined): string {
 .ap-retention { font-size:11px; color:var(--content-tertiary); }
 
 .ap-body {
-  --ap-year-chevron-center: 10px;
+  --project-year-row-inset: 6px;
+  --project-year-chevron-size: 9px;
+  --ap-year-chevron-center: calc(var(--project-year-row-inset) + var(--project-year-chevron-size) / 2);
   --ap-year-content-indent: 20px;
   flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 16px;
 }
@@ -248,11 +250,15 @@ function formatDate(value: string | null | undefined): string {
 .year-group { margin-bottom: 4px; }
 .year-row {
   display: flex; align-items: center; gap: 6px;
-  width: 100%; padding: 4px 6px;
+  width: 100%; padding: 4px var(--project-year-row-inset);
   border: none; background: none;
   border-radius: 6px; cursor: pointer;
   font-family: var(--font-sans); text-align: left;
   transition: background 0.12s;
+}
+.year-row > .flip-chevron {
+  inline-size: var(--project-year-chevron-size);
+  block-size: var(--project-year-chevron-size);
 }
 .year-row:hover { background: var(--surface-soft-hover); }
 .year-label { font-size: 12px; font-weight: 700; color: var(--content-primary); flex: 1; letter-spacing: 0.03em; }

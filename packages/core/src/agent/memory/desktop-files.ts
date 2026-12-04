@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, lstat, open, rename, unlink } from 'node:fs/promises'
+import { mkdir, lstat, open, readdir, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openLocalFile, UnsafeLocalPathError } from '@gugu/fs/node'
 import { sql, type Kysely } from 'kysely'
@@ -154,6 +154,45 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
     } finally { await file.handle.close() }
   }
 
+  async function* listImMemoryFiles(connection: Kysely<Database> = db) {
+    async function directories(...parts: string[]) {
+      const path = join(root, ...parts)
+      const stat = await lstat(path).catch(error => {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+        throw error
+      })
+      if (!stat) return []
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new UnsafeLocalPathError()
+      return (await readdir(path, { withFileTypes: true })).filter(entry => entry.isDirectory())
+        .map(entry => entry.name).sort()
+    }
+
+    const tombstones = await sql<{ platform: string; bot_id: string; scope_type: string; scope_id: string }>`
+      SELECT platform,bot_id,scope_type,scope_id FROM desktop_im_memory_tombstones WHERE owner_id=${owner}`.execute(connection)
+    const deleted = new Set(tombstones.rows.map(row => JSON.stringify([row.platform, row.bot_id, row.scope_type, row.scope_id])))
+    // 校验每级目录，读正文仍通过现有受限文件入口。
+    const base = [encodeURIComponent(ownerId), '.agent', 'memories', 'im']
+    for (let length = 1; length < base.length; length++) await directories(...base.slice(0, length))
+    for (const platform of ['qq', 'feishu', 'wechat', 'telegram'] as const) {
+      for (const bot of await directories(...base, platform)) {
+        for (const [branch, scope_type] of [['groups', 'group'], ['platform-users', 'platform-user']] as const) {
+          for (const name of await directories(...base, platform, bot, branch)) {
+            const bot_id = decodeURIComponent(bot), scope_id = decodeURIComponent(name)
+            if (deleted.has(JSON.stringify([platform, bot_id, scope_type, scope_id]))) continue
+            const scope = { owner_user_id: ownerId, platform, bot_id, scope_type, scope_id }
+            const filenames = scope_type === 'group'
+              ? ['profile.json', 'summary.json', 'daily.md', 'memory.md', 'members.json']
+              : ['profile.json', 'pattern.json', 'summary.json', 'daily.md', 'memory.md']
+            for (const filename of filenames) {
+              const body = await readImScope(scope, filename)
+              if (body !== null) yield { platform, bot_id, scope_type, scope_id, filename, body }
+            }
+          }
+        }
+      }
+    }
+  }
+
   return {
     ownerId, initialize, flush,
     async clear() {
@@ -197,7 +236,7 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
       const name = filename(target)
       return name ? read(name) : undefined
     },
-    readImScope, flushImportedIm,
+    readImScope, listImMemoryFiles, flushImportedIm,
     writeImScope: publishImScope,
   }
 }

@@ -16,7 +16,7 @@ export interface LocalCapabilityAccess {
 export interface LocalPreferencesAccess {
   preflightBusinessArchive?(): Promise<{ id: string; added: number; skipped: number } | null>
   applyBusinessArchive?(id: string): Promise<{ added: number; skipped: number }>
-  exportBusinessArchive?(): Promise<null>
+  exportBusinessArchive?(options?: { includeDrafts: boolean; includeImMemory: boolean }): Promise<null>
   dataInventory?(): Promise<Record<string, number>>
   capabilities?(): LocalCapabilityAccess
   appearance(): Promise<DesktopAppearancePreferences>

@@ -30,7 +30,7 @@ import { registerPreferencesRoutes } from '../modules/preferences/preferences.js
 import { registerProfileRoute } from '../modules/auth/account/profile.js'
 import { registerPasswordResetRoutes } from '../modules/auth/password-reset.js'
 import { registerEmailChangeUserRoutes, registerEmailChangeVerifyRoute } from '../modules/auth/email-change.js'
-import { registerUserQuotaRoute } from '../modules/auth/quota/routes.js'
+import { registerUserUsageTrendsRoute } from '../modules/auth/usage-trends.js'
 import { registerLiveRoutes } from '../modules/live/live.js'
 import { registerUserAvatarReadRoute, registerUserAvatarUploadRoute } from '../modules/auth/account/avatar.js'
 import { registerProjectRoutes } from '../modules/projects/routes.js'
@@ -105,12 +105,12 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
       })
     })
   }
-  if (auth.getQuota) {
+  if (auth.getUsageTrends) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) => {
-      registerUserQuotaRoute(routes, {
+      registerUserUsageTrendsRoute(routes, {
         requireUser: async (request) => { void userFromRequest(request) },
         ownerIdFromRequest: (request) => userFromRequest(request).requestContext.data.ownerId,
-        get: auth.getQuota!,
+        get: auth.getUsageTrends!,
       })
     })
   }

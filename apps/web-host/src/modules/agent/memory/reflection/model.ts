@@ -44,7 +44,6 @@ export function createOwnerReflectionExtractor(options: {
   pool: Pick<Pool, 'connect'>
   context: Pick<ProviderRuntimeOptions, 'digest' | 'nextId' | 'references' | 'prepareRequest'> & { observation?: AgentObservationPort }
   transport(config: Awaited<ReturnType<Bind>>['usageConfig']): ProviderRuntimeOptions['transportFactory']
-  canSpend(ownerId: string): Promise<boolean>
   readPrompt(): Promise<string>
   timezone: string
   diagnose(): void
@@ -67,7 +66,6 @@ export function createOwnerReflectionExtractor(options: {
       throw error
     }
     try {
-      if (!await options.canSpend(batch.ownerId)) return { kind: 'defer' }
       const system = (await options.readPrompt()).trim()
       if (!system) throw new Error('个人记忆反思提示词不可用')
       const source = await options.source(batch, signal)
@@ -98,7 +96,7 @@ export function createOwnerReflectionExtractor(options: {
       let condensedEvidence = false
       const branch = async (prompt: string, evidence: string, outputMode: 'json' | 'text', maxOutputTokens: number) => {
         deadline.throwIfAborted()
-        if (!await options.canSpend(batch.ownerId) || !await batch.isCurrent()) return null
+        if (!await batch.isCurrent()) return null
         const observationIdentity: RunIdentity = { ...identity, runId: `reflection-${options.context.nextId()}` }
         const startedAt = Date.now()
         const result = await runPrivateReflection({ ...identity, stableSystem: prompt, delta: evidence, scope: model.accessScopeHash }, {

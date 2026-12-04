@@ -6,6 +6,7 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 const props = defineProps({
   sync: { type: Object as PropType<ProjectSyncStatus>, required: true },
   busy: Boolean,
+  taskNoticesEnabled: Boolean,
 })
 const emit = defineEmits<{ enable: []; refresh: [] }>()
 const unavailable = computed(() => Boolean(props.sync.unavailable || props.sync.workspace?.unavailable))
@@ -31,7 +32,7 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
     <h4>{{ $t('pageUi.projectSyncHeading') }}</h4>
     <p v-if="sync.blocked" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
     <template v-else>
-      <template v-if="!sync.automatic || !sync.workspace?.canvasEnabled">
+      <template v-if="!sync.automatic || !sync.workspace?.canvasEnabled || !taskNoticesEnabled">
         <p>{{ $t('pageUi.projectSyncConsent') }}</p>
         <ActionButton fit variant="secondary" :disabled="busy" @click="emit('enable')">{{ $t('pageUi.projectSyncBind') }}</ActionButton>
       </template>

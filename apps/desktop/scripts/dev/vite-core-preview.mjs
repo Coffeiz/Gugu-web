@@ -7,6 +7,10 @@ import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from '../../sr
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
 import { createDesktopMailService } from '../../src/main/mail/index.ts'
 import { createDesktopProjectSync, createProjectSyncSchedule } from '../../src/main/auth/project-sync.ts'
+import { createRemoteNotificationHandlers } from '../../src/main/auth/notifications.ts'
+import { createDesktopSyncEvents } from '../../src/main/auth/sync-events.ts'
+import { createTaskNoticeSync } from '../../src/main/auth/task-notice-sync.ts'
+import { startDesktopPresence } from '../../src/main/auth/presence.ts'
 import { createRemoteAccountHandlers } from '../../src/main/auth/session.ts'
 import { getDesktopDeviceId } from '../../src/main/auth/device-id.ts'
 import { createRemoteSessionStore } from '../../src/main/auth/store.ts'
@@ -98,6 +102,7 @@ export function desktopCorePreview(desktopRoot) {
   const artifactRoot = join(desktopRoot, 'resources', process.platform === 'win32' ? 'core-sidecar-sea' : 'core-sidecar')
   let lifecycle
   let projectSyncSchedule
+  let stopRemoteSync
   const gateways = []
   return {
     name: 'gugu-desktop-core-preview',
@@ -262,11 +267,23 @@ export function desktopCorePreview(desktopRoot) {
       const paidSearch = createDesktopPaidSearchHost(remoteSessions, fetch, id =>
         readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
       // 有桌面进程时，由桌面宿主负责同步，预览只转发请求。
-      if (!process.env.GUGU_DESKTOP_PREVIEW_SOCKET) projectSyncSchedule = createProjectSyncSchedule()
+      const notificationListeners = new Set()
+      if (!process.env.GUGU_DESKTOP_PREVIEW_SOCKET) {
+        projectSyncSchedule = createProjectSyncSchedule()
+        const events = createDesktopSyncEvents(fetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected,
+          () => { for (const notify of notificationListeners) notify() })
+        const stopPresence = startDesktopPresence(remoteSessions, fetch)
+        let changed = false
+        const unsubscribe = remoteSessions.onChange(session => { changed = true; events.start(session) })
+        void remoteSessions.read().then(session => { if (!changed) events.start(session) }).catch(() => {})
+        stopRemoteSync = () => { changed = true; unsubscribe(); events.stop(); stopPresence() }
+      }
       const handlers = {
         [DESKTOP_CHANNELS.deviceInfo]: async () => ({ deviceId: await getDeviceId(), platform: process.platform }),
         [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
-        ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register),
+        ...createRemoteNotificationHandlers(remoteSessions),
+        ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register,
+          createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake())),
         ...desktopLogHandlers(directory),
         ...desktopMail.handlers,
         ...files.handlers,
@@ -365,6 +382,19 @@ export function desktopCorePreview(desktopRoot) {
           const handler = handlers[DESKTOP_CHANNELS[method]]
           const command = args[0]
           if (!wantsChatStream || method !== 'agentSessions') return handler(...args)
+          if (command?.action === 'watchNotifications') {
+            if (res.destroyed) return null
+            await new Promise(resolve => {
+              const notify = () => {
+                if (res.writableLength >= 65_536) res.destroy()
+                else emit({ type: 'notifications_changed' })
+              }
+              notificationListeners.add(notify)
+              res.once('close', () => { notificationListeners.delete(notify); resolve() })
+              emit({ type: 'ready' })
+            })
+            return null
+          }
           if (command?.action === 'watchRuns') {
             await streamPreviewRunChanges(res, listener => lifecycle.onAgentRunChanged(listener))
             return null
@@ -390,6 +420,7 @@ export function desktopCorePreview(desktopRoot) {
       })
     },
     async closeBundle() {
+      stopRemoteSync?.()
       projectSyncSchedule?.stop()
       try { await Promise.all(gateways.map(gateway => gateway.stop())) } finally { await lifecycle?.close() }
     },

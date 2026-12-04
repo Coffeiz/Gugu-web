@@ -1,6 +1,6 @@
 import type { PublicUserRecord } from './session/token.js'
 import type { RateLimitHandler } from './rate-limit.js'
-import type { UserQuota } from './quota/routes.js'
+import type { UserUsageTrends } from './usage-trends.js'
 
 export interface UserAuthOptions {
   secret: string
@@ -13,5 +13,5 @@ export interface UserAuthOptions {
   rateLimit?: RateLimitHandler
   revokeUserSessions?: (userId: string) => Promise<void>
   publishAuthStateChanged?: (userId: string) => Promise<unknown>
-  getQuota?: (ownerId: string) => Promise<UserQuota>
+  getUsageTrends?: (ownerId: string, days: number) => Promise<UserUsageTrends>
 }

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate'
@@ -10,6 +10,9 @@ import { readDesktopDataInventory } from '../../src/data-portability/desktop-inv
 import { DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS } from '../../src/projects/colors.js'
 import { exportDesktopBusinessArchive } from '../../src/data-portability/desktop-export.js'
 import { createDesktopMemoryFiles } from '../../src/agent/memory/desktop-files.js'
+import { createDesktopChatAttachmentStore } from '../../src/agent/attachments/desktop-store.js'
+import { skillBundleDirectory } from '../../src/agent/skills/bundle.js'
+import { createUserSkillBundle, discoverUserSkillBundles } from '../../src/agent/skills/bundle-store.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 
 it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重复导入去重', async () => {
@@ -37,6 +40,12 @@ it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重
       expect(manifest).toMatchObject({ format_version: '1.0', complete: false, categories: {
         projects: { included: true, records: 1 }, clients: { included: true, records: 1 },
       } })
+      const inventory = await readDesktopDataInventory(runtime.db, ownerId)
+      for (const category of ['feedback', 'workspaces', 'connections']) {
+        expect(inventory).not.toHaveProperty(category)
+        expect(manifest.categories).not.toHaveProperty(category)
+        expect(manifest.entries.map((entry: { category: string }) => entry.category)).not.toContain(category)
+      }
       expect(manifest.origin_id).not.toBe(ownerId)
       expect(JSON.parse(strFromU8(again['manifest.json']!)).origin_id).toBe(manifest.origin_id)
       for (const path of ['records/projects.jsonl', 'records/clients.jsonl']) {
@@ -81,7 +90,7 @@ it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重
   }
 })
 
-it('旧版归档按可移植 ID 恢复项目、日历与画布关系，并支持重复导入', async () => {
+it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包并保护重复导入', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-related-import-test-'))
   try {
     const database = join(directory, 'local.db')
@@ -127,6 +136,8 @@ it('旧版归档按可移植 ID 恢复项目、日历与画布关系，并支持
       add('records/scheduled_tasks.jsonl', 'scheduled_tasks', record('scheduled_task', 'task',
         { name: '合成提醒', payload: '提醒', cron: '0 8 * * *' }, [relation('event', 'calendar_event', 'event')]))
       add('records/feedback.jsonl', 'feedback', record('feedback', 'feedback', { category: 'other', content: '合成反馈' }))
+      add('records/workspaces/directories.jsonl', 'workspaces', record('workspace_directory', 'directory', { label: '合成工作区' }))
+      add('records/connections/providers.jsonl', 'connections', record('provider', 'provider', { name: '合成连接' }))
       add('records/preferences.json', 'preferences', JSON.stringify(record('preferences', 'preferences', { data: { locale: 'zh-CN' } })), 1)
       add('memory/owner/memory.md', 'owner_memory', '合成个人记忆')
       add('memory/owner/profile.json', 'owner_memory', JSON.stringify([{ text: '合成本地资料' }, { text: '合成归档资料' }]))
@@ -150,15 +161,16 @@ it('旧版归档按可移植 ID 恢复项目、日历与画布关系，并支持
       await writeFile(join(directory, '.agent/memories/pattern.json'), JSON.stringify([{ text: '合成本地偏好' }]))
       const plan = await importDesktopBusinessArchive(runtime.db, ownerId, file, undefined, undefined, memory)
       // 归档导入不再把旧 Skill 记录写入 SQL；用户技能统一由文件包管理。
-      expect(plan).toMatchObject({ added: 16, skipped: 1 })
+      expect(plan).toMatchObject({ added: 15, skipped: 4 })
       expect(await runtime.db.selectFrom('mind_maps').select('id').execute()).toEqual([])
       expect(JSON.parse((await memory.readTarget('profile'))!)).toEqual([{ text: '合成本地资料', weight: 1 }])
-      expect(await importDesktopBusinessArchive(runtime.db, ownerId, file, plan.digest, undefined, memory)).toMatchObject({ added: 16, skipped: 1 })
+      expect(await importDesktopBusinessArchive(runtime.db, ownerId, file, plan.digest, undefined, memory)).toMatchObject({ added: 15, skipped: 4 })
       await memory.flush()
       await memory.flushImportedIm()
       const message = (await sql<{ content: string; conversation_seq: number }>`SELECT content,conversation_seq FROM conversation_messages`.execute(runtime.db)).rows[0]
       expect(message).toEqual({ content: '合成答复', conversation_seq: 1 })
       expect((await sql`SELECT enabled FROM scheduled_tasks`.execute(runtime.db)).rows).toEqual([{ enabled: 0 }])
+      expect((await sql`SELECT id FROM feedbacks`.execute(runtime.db)).rows).toEqual([])
       expect((await sql`SELECT skill_id,enabled FROM user_skills`.execute(runtime.db)).rows).toEqual([])
       expect(await memory.readTarget('memory')).toBe('合成个人记忆')
       expect(JSON.parse((await memory.readTarget('profile'))!)).toEqual([{ text: '合成本地资料', weight: 1 }, { text: '合成归档资料' }])
@@ -176,7 +188,116 @@ it('旧版归档按可移植 ID 恢复项目、日历与画布关系，并支持
       expect(canvas.project_id).toBe(project.id)
       expect(await runtime.db.selectFrom('mind_canvas_items').select(['canvas_id', 'node_id']).executeTakeFirstOrThrow())
         .toEqual({ canvas_id: canvas.id, node_id: node.id })
-      expect(await importDesktopBusinessArchive(runtime.db, ownerId, file, plan.digest, undefined, memory)).toMatchObject({ added: 0, skipped: 17 })
+      expect(await importDesktopBusinessArchive(runtime.db, ownerId, file, plan.digest, undefined, memory)).toMatchObject({ added: 0, skipped: 19 })
+
+      const attachmentId = '1'.repeat(32)
+      const draftAttachmentId = '2'.repeat(32)
+      const draftBytes = Buffer.from([99, 0, 100])
+      const fileBytes = Buffer.from([0, 255, 17])
+      await mkdir(join(directory, 'agent-attachments'))
+      await writeFile(join(directory, 'agent-attachments', attachmentId), fileBytes)
+      const sqliteOwner = ownerId.replaceAll('-', '')
+      await sql`INSERT INTO chat_attachments(attach_id,user_id,message_id,storage_key,name,ext,kind,size,state,created_at)
+        SELECT ${attachmentId},${sqliteOwner},id,${'agent-attachments/' + attachmentId},'测试附件','bin','file',
+          ${fileBytes.length},'attached','2026-01-01 00:00:00' FROM conversation_messages`.execute(runtime.db)
+      await writeFile(join(directory, 'agent-attachments', draftAttachmentId), draftBytes)
+      await sql`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
+        VALUES(${draftAttachmentId},${sqliteOwner},${'agent-attachments/' + draftAttachmentId},'草稿附件','bin','file',
+          ${draftBytes.length},'draft','2026-01-01 00:00:00')`.execute(runtime.db)
+      await sql`UPDATE conversation_pending_queues SET items=${JSON.stringify([{
+        key: 1, text: '合成草稿', attachments: [{ attach_id: draftAttachmentId }],
+      }])}`.execute(runtime.db)
+      await createUserSkillBundle(directory, ownerId, 'sample-skill', '---\nname: sample-skill\ndescription: 合成技能\n---\n测试正文\n')
+      const skill = skillBundleDirectory(directory, ownerId, 'user', 'sample-skill')
+      await mkdir(join(skill, 'references'))
+      await writeFile(join(skill, 'references', '示例.md'), '合成参考资料')
+      const exported = join(directory, 'new.zip')
+      await exportDesktopBusinessArchive(runtime.db, ownerId, exported, undefined, memory, {
+        includeImMemory: true, attachmentRoot: directory, skillRoot: directory,
+      })
+      const zip = unzipSync(await readFile(exported))
+      expect(Buffer.from(zip['assets/chat/chat_attachment.bin']!)).toEqual(Buffer.concat([fileBytes, draftBytes]))
+      expect(strFromU8(zip['assets/skills/user/sample-skill/SKILL.md']!)).toContain('测试正文')
+      expect(zip).toHaveProperty(['records/conversations/drafts.jsonl'])
+      expect(zip).toHaveProperty(['memory/im/scopes.jsonl'])
+      const exportedManifest = JSON.parse(strFromU8(zip['manifest.json']!))
+      for (const category of ['feedback', 'workspaces', 'connections']) {
+        expect(exportedManifest.categories).not.toHaveProperty(category)
+        expect(exportedManifest.entries.map((entry: { category: string }) => entry.category)).not.toContain(category)
+      }
+      const minimal = join(directory, 'without-optionals.zip')
+      await exportDesktopBusinessArchive(runtime.db, ownerId, minimal, undefined, memory, { includeDrafts: false })
+      const minimalZip = unzipSync(await readFile(minimal))
+      expect(minimalZip).not.toHaveProperty(['records/conversations/drafts.jsonl'])
+      expect(minimalZip).not.toHaveProperty(['memory/im/scopes.jsonl'])
+
+      const targetRoot = join(directory, 'target')
+      await mkdir(targetRoot)
+      const targetDatabase = join(targetRoot, 'target.db')
+      await initializeSqlite(targetDatabase)
+      const target = await openSqliteRuntime(targetDatabase)
+      try {
+        const targetMemory = createDesktopMemoryFiles(target.runtime.db, targetRoot, target.ownerId)
+        const storage = { attachmentRoot: targetRoot, skillRoot: targetRoot }
+        const importZip = (path: string, digest?: string) =>
+          importDesktopBusinessArchive(target.runtime.db, target.ownerId, path, digest, undefined, targetMemory, storage)
+        const preview = await importZip(exported)
+        expect(preview.added).toBeGreaterThanOrEqual(18)
+        expect(await readdir(targetRoot)).not.toContain('agent-attachments')
+        expect((await discoverUserSkillBundles(targetRoot, target.ownerId)).skills).toEqual([])
+
+        const brokenZip = { ...zip }
+        const skillPath = 'assets/skills/user/sample-skill/SKILL.md'
+        const corrupt = strToU8('缺少技能元数据')
+        const originalSize = brokenZip[skillPath]!.length
+        brokenZip[skillPath] = corrupt
+        const manifest = JSON.parse(strFromU8(zip['manifest.json']!))
+        const entry = manifest.entries.find((value: { path: string }) => value.path === skillPath)
+        entry.sha256 = createHash('sha256').update(corrupt).digest('hex')
+        entry.size = corrupt.length
+        manifest.categories.skills.bytes += corrupt.length - originalSize
+        brokenZip['manifest.json'] = strToU8(JSON.stringify(manifest))
+        brokenZip['checksums.sha256'] = strToU8(manifest.entries.map(
+          (value: { sha256: string; path: string }) => value.sha256 + '  ' + value.path,
+        ).join('\n') + '\n')
+        const brokenArchive = join(directory, 'broken-skill.zip')
+        const brokenBytes = zipSync(brokenZip, { level: 0 })
+        await writeFile(brokenArchive, brokenBytes)
+        await expect(importZip(brokenArchive, createHash('sha256').update(brokenBytes).digest('hex'))).rejects.toThrow()
+        expect(await readdir(join(targetRoot, 'agent-attachments'))).toEqual([])
+        expect((await sql`SELECT attach_id FROM chat_attachments`.execute(target.runtime.db)).rows).toEqual([])
+        expect((await sql`SELECT id FROM conversation_messages`.execute(target.runtime.db)).rows).toEqual([])
+
+        expect(await importZip(exported, preview.digest)).toMatchObject({ added: preview.added })
+        const attached = await sql<{ content: string; files: string }>`SELECT content,files FROM conversation_messages`.execute(target.runtime.db)
+        const card = JSON.parse(attached.rows[0]!.files)[0]
+        expect(card).toMatchObject({ name: '测试附件', size_bytes: fileBytes.length })
+        expect(card.attach_id).not.toBe(attachmentId)
+        const download = await createDesktopChatAttachmentStore(target.runtime.db).download(target.ownerId, card.attach_id)
+        expect(await readFile(join(targetRoot, download.storageKey))).toEqual(fileBytes)
+        const drafts = await sql<{ items: string }>`SELECT items FROM conversation_pending_queues`.execute(target.runtime.db)
+        const draft = JSON.parse(drafts.rows[0]!.items)[0]
+        expect(draft).toMatchObject({ text: '合成草稿', attachments: [{ name: '草稿附件', size_bytes: draftBytes.length }] })
+        expect(await readFile(join(targetRoot, 'agent-attachments', draft.attachments[0].attach_id))).toEqual(draftBytes)
+        const importedSkills = await discoverUserSkillBundles(targetRoot, target.ownerId)
+        expect(importedSkills.skills.map(item => item.slug)).toEqual(['sample-skill'])
+        const referencePath = join(importedSkills.skills[0]!.path, 'references', '示例.md')
+        expect(await readFile(referencePath, 'utf8')).toBe('合成参考资料')
+        await writeFile(referencePath, '目标端编辑')
+        expect(await importZip(exported, preview.digest)).toMatchObject({ added: 0 })
+        expect(await readFile(referencePath, 'utf8')).toBe('目标端编辑')
+        expect(await readdir(join(targetRoot, 'agent-attachments'))).toHaveLength(2)
+        await targetMemory.flush()
+        await targetMemory.flushImportedIm()
+        expect(await targetMemory.readTarget('memory')).toBe('合成个人记忆')
+        expect((await sql`SELECT id FROM feedbacks`.execute(target.runtime.db)).rows).toEqual([])
+        expect(await targetMemory.readImScope({ ...scope, owner_user_id: target.ownerId }, 'memory.md')).toBe('合成群记忆')
+        const restored = await sql<{ content: string }>`SELECT content FROM conversation_messages`.execute(target.runtime.db)
+        expect(restored.rows).toEqual([{ content: '合成答复' }])
+        const restoredEvent = await target.runtime.db.selectFrom('calendar_events')
+          .innerJoin('projects', 'projects.id', 'calendar_events.project_id').select('projects.name').executeTakeFirstOrThrow()
+        expect(restoredEvent.name).toBe('合成_项目')
+      } finally { await target.runtime.close() }
     } finally {
       await runtime.db.destroy()
     }

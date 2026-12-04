@@ -16,6 +16,8 @@ export interface LogicalMigration {
   readonly createdObjects?: readonly string[]
   readonly indexes?: readonly string[]
   readonly triggers?: readonly string[]
+  /** 此迁移变更了这些已应用迁移所管理的 SQLite 对象。 */
+  readonly refreshSqliteDefinitions?: readonly string[]
   readonly build: Build
   readonly after?: Partial<Record<MigrationEngine, Build>>
 }

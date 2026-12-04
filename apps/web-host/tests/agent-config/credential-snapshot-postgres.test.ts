@@ -37,11 +37,11 @@ test('PG 快照按 owner 隔离并捕获密文变化，不依赖更新时间', {
       assert.equal((await readPostgresLlmCredentialSnapshot(client, '00000000-0000-4000-8000-000000000002', 'synthetic-version-key')).credential?.model, 'model-b')
       assert.equal((await readPostgresLlmCredentialSnapshot(client, '00000000-0000-4000-8000-000000000003', 'synthetic-version-key')).credential, null)
     } finally { client.release() }
-    assert.throws(() => createAtomicAgentModelSnapshot(pool, 'synthetic-key', null, null), /一致性边界不可用/)
+    assert.throws(() => createAtomicAgentModelSnapshot(pool, 'synthetic-key', null), /一致性边界不可用/)
     let locked = false, released = 0
     const select = createAtomicAgentModelSnapshot(pool, 'synthetic-key', { async withLockedConfig(work) { locked = true; try { return await work() } finally { locked = false } },
       async readLockedModel(_id, ref) { assert.equal(locked, true); return { modelRef: ref ?? 'active', configVersion: 'config-v1', config: { model: 'platform' }, systemPrompt: '', byokEnabled: true, localDeployment: false, release() { released++ } } },
-      async accessScope() { assert.equal(locked, true); return { contextScopeKey: 'b'.repeat(64), accessScopeHash: 'c'.repeat(64) } } }, null)
+      async accessScope() { assert.equal(locked, true); return { contextScopeKey: 'b'.repeat(64), accessScopeHash: 'c'.repeat(64) } } })
     const snapshot = await select({ ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }, new AbortController().signal)
     assert.equal(snapshot.credential?.model, 'model-a'); assert.equal(snapshot.configVersion, 'config-v1'); snapshot.release(); assert.equal(released, 1)
 

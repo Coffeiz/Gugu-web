@@ -58,11 +58,14 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
     },
     async markRead(rawOwner: string, registered: Date | string, ids: number[] | null, visibleOnly = false) {
       const v = viewer(rawOwner, registered), timestamp = now()
-      if (visibleOnly && ids?.length) {
+      if (visibleOnly) {
+        if (ids?.length === 0) return 0
         const result = await sql`INSERT INTO notification_reads(user_id,notification_id,read_at)
           SELECT ${v.storedOwner},n.id,${timestamp} FROM site_notifications n
           WHERE (n.target='all' OR n.target=${v.owner}) AND n.created_at>=${v.registered}
-            AND n.persist=TRUE AND n.id IN (${sql.join(ids)})
+            AND (n.persist=TRUE OR (n.bubble=TRUE AND (n.bubble_expire_at IS NULL OR n.bubble_expire_at>${timestamp})))
+            AND NOT EXISTS (SELECT 1 FROM notification_dismissals d WHERE d.user_id=${v.storedOwner} AND d.notification_id=n.id)
+            ${ids ? sql`AND n.id IN (${sql.join(ids)})` : sql``}
           ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
         return result.rows.length
       }
@@ -74,10 +77,11 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
           ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
       return result.rows.length
     },
-    async clear(rawOwner: string, registered: Date | string) {
+    async clear(rawOwner: string, registered: Date | string, id?: number) {
       const v = viewer(rawOwner, registered)
       const result = await sql`INSERT INTO notification_dismissals(user_id,notification_id,dismissed_at)
         SELECT ${v.storedOwner},n.id,${now()} FROM site_notifications n WHERE (n.target='all' OR n.target=${v.owner}) AND n.created_at>=${v.registered} AND n.persist=TRUE
+          AND n.created_by<>'scheduled_task' ${id === undefined ? sql`` : sql`AND n.id=${id}`}
         ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
       return result.rows.length
     },

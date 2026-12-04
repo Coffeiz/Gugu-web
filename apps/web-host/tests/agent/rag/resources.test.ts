@@ -165,7 +165,7 @@ test('Web RAG resource factory 将 search_conversations 与 owner read_knowledge
     const binding = {
       selection,
       async resolve() { throw new Error('本测试不调用 Provider binding') },
-      usageConfig: { defaultLimit6h: null, byokEnabled: false, localDeployment: false, model: 'synthetic', provider: 'openai', isByok: false },
+      usageConfig: { model: 'synthetic', provider: 'openai', isByok: false },
       release() {},
     }
     const resources = await resourcesForLease(lease, binding as never)

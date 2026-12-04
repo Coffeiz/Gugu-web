@@ -91,6 +91,16 @@ await build({
   external: ['electron'],
   sourcemap: true,
 })
+if (process.argv.includes('--dev-cli')) {
+  await build({
+    entryPoints: [resolve(root, '../../packages/cli/src/bin.ts')],
+    outfile: resolve(root, 'dist/cli/gugu.cjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node26',
+    format: 'cjs',
+  })
+}
 if (process.platform === 'darwin') {
   const nativeDir = resolve(root, 'dist/native')
   await mkdir(nativeDir, { recursive: true })

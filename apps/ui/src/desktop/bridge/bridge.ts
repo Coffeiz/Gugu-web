@@ -96,8 +96,10 @@ export function desktopRemoteByok(...args: Parameters<DesktopBridge['remoteByok'
 
 export const desktopRemoteAccount = {
   status: () => call(bridge => bridge.remoteAccount()),
+  profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => call(bridge => bridge.remoteAccount(action)),
   projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => call(bridge => bridge.remoteAccount(action)),
   login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => call(bridge => bridge.remoteLogin(input)),
+  feedback: (input: Parameters<DesktopBridge['remoteFeedback']>[0]) => call(bridge => bridge.remoteFeedback(input)),
   logout: () => call(bridge => bridge.remoteLogout()),
 }
 
@@ -193,6 +195,81 @@ function scheduleFields(data: Record<string, unknown>) {
     .filter(([, value]) => value !== undefined))
 }
 
+function watchPreviewChanges(action: string, eventType: string, listener: () => void) {
+  if (!createPreviewBridge()) return
+  const controller = new AbortController()
+  let retry: number | undefined
+  let delay = 1_000
+  let pending = false
+  const flush = () => {
+    if (!pending || document.visibilityState !== 'visible') return
+    pending = false
+    listener()
+  }
+  async function connect() {
+    try {
+      const response = await fetch(agentSessionPreviewPath, {
+        method: 'POST', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify({ method: 'agentSessions', args: [{ action }] }),
+      })
+      if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+        await response.body?.cancel()
+        return
+      }
+      const reader = response.body.getReader()
+      const decoder = createAgentChatSseDecoder()
+      try {
+        while (!controller.signal.aborted) {
+          const { done, value } = await reader.read()
+          if (done || controller.signal.aborted) break
+          for (const raw of decoder.push(value)) {
+            const event = JSON.parse(raw)
+            if (event.type !== 'ready' && event.type !== eventType) continue
+            delay = 1_000
+            pending = true
+            flush()
+          }
+        }
+      } finally {
+        await reader.cancel().catch(() => {})
+        reader.releaseLock()
+      }
+    } catch { /* 重连后重新读取当前数据。 */ }
+    finally {
+      if (!controller.signal.aborted) {
+        retry = window.setTimeout(() => void connect(), delay)
+        delay = Math.min(delay * 2, 30_000)
+      }
+    }
+  }
+  document.addEventListener('visibilitychange', flush)
+  void connect()
+  return () => {
+    controller.abort()
+    window.clearTimeout(retry)
+    document.removeEventListener('visibilitychange', flush)
+  }
+}
+
+export const desktopRemoteNotifications = {
+  async countUnread() {
+    const result = await call(bridge => bridge.remoteNotifications?.({ action: 'count' }) ?? Promise.resolve({ ok: true, result: null } as const))
+    return result && 'count' in result ? result.count : 0
+  },
+  async list() {
+    const result = await call(bridge => bridge.remoteNotifications?.({ action: 'list' }) ?? Promise.resolve({ ok: true, result: null } as const))
+    return result && 'notices' in result ? result : null
+  },
+  markRead: (ids: number[], scope: string) => call(bridge => bridge.remoteNotifications({ action: 'read', ids, scope })),
+  dismiss: (scope: string, id?: number) => call(bridge => bridge.remoteNotifications({ action: 'dismiss', scope, id })),
+  onChanged(listener: () => void) {
+    const native = nativeDesktopBridge()
+    if (native) return native.onRemoteNotificationsChanged?.(listener)
+    return watchPreviewChanges('watchNotifications', 'notifications_changed', listener)
+  },
+}
+
 export const desktopNotifications = {
   async countUnread() {
     const result = await requestSchedule({ action: 'count-unread-notifications' })
@@ -282,60 +359,7 @@ export const desktopData = {
   onProjectsChanged(listener: () => void) {
     const native = (window as DesktopWindow).guguDesktop
     if (native) return native.onProjectsChanged?.(listener)
-    if (!createPreviewBridge()) return
-    const controller = new AbortController()
-    let retry: number | undefined
-    let delay = 1_000
-    let pending = false
-    const flush = () => {
-      if (!pending || document.visibilityState !== 'visible') return
-      pending = false
-      listener()
-    }
-    async function connect() {
-      try {
-        const response = await fetch(agentSessionPreviewPath, {
-          method: 'POST', signal: controller.signal,
-          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-          body: JSON.stringify({ method: 'agentSessions', args: [{ action: 'watchProjects' }] }),
-        })
-        if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
-          await response.body?.cancel()
-          return
-        }
-        const reader = response.body.getReader()
-        const decoder = createAgentChatSseDecoder()
-        try {
-          while (!controller.signal.aborted) {
-            const { done, value } = await reader.read()
-            if (done || controller.signal.aborted) break
-            for (const raw of decoder.push(value)) {
-              const event = JSON.parse(raw)
-              if (event.type !== 'ready' && event.type !== 'projects_changed') continue
-              delay = 1_000
-              pending = true
-              flush()
-            }
-          }
-        } finally {
-          await reader.cancel().catch(() => {})
-          reader.releaseLock()
-        }
-      } catch { /* 重连时重新加载看板。 */ }
-      finally {
-        if (!controller.signal.aborted) {
-          retry = window.setTimeout(() => void connect(), delay)
-          delay = Math.min(delay * 2, 30_000)
-        }
-      }
-    }
-    document.addEventListener('visibilitychange', flush)
-    void connect()
-    return () => {
-      controller.abort()
-      window.clearTimeout(retry)
-      document.removeEventListener('visibilitychange', flush)
-    }
+    return watchPreviewChanges('watchProjects', 'projects_changed', listener)
   },
   onClientsChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onClientsChanged?.(listener),
   clients: () => call(bridge => bridge.clients()),

@@ -66,13 +66,17 @@ test('notification routes preserve bubble, read-count, and per-user clear respon
       payload: { ids: [11, 12] },
     })
     const cleared = await app.inject({ method: 'DELETE', url: '/api/v1/notifications', headers: auth })
+    const dismissed = await app.inject({ method: 'DELETE', url: '/api/v1/notifications/12', headers: auth })
     assert.equal(latest.statusCode, 200)
     assert.deepEqual(latest.json(), bubble)
     assert.equal(marked.statusCode, 200)
     assert.deepEqual(marked.json(), { ok: true, marked: 2 })
     assert.equal(cleared.statusCode, 200)
     assert.deepEqual(cleared.json(), { ok: true, dismissed: 3 })
-    assert.deepEqual(calls, [[userId, createdAt], [userId, createdAt, [11, 12]], [userId, createdAt]])
+    assert.equal(dismissed.statusCode, 200)
+    assert.deepEqual(dismissed.json(), { ok: true, dismissed: 3 })
+    assert.equal((await app.inject({ method: 'DELETE', url: '/api/v1/notifications/12' })).statusCode, 401)
+    assert.deepEqual(calls, [[userId, createdAt], [userId, createdAt, [11, 12]], [userId, createdAt], [userId, createdAt, 12]])
   } finally {
     await app.close()
   }

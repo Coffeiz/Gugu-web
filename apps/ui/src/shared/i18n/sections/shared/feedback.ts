@@ -1,0 +1,47 @@
+export const feedbackMessages = {
+  'zh-CN': {
+    feedback: {
+      title: '提交反馈',
+      suggestion: '建议',
+      other: '其他',
+      submit: '提交反馈',
+      submitting: '提交中…',
+      success: '感谢你的反馈！',
+      successHint: '我们会认真看的 🙂',
+      bugPlaceholder: '描述一下问题是什么、怎么复现的…',
+      suggestionPlaceholder: '说说你的想法或期望的功能…',
+      otherPlaceholder: '随便聊聊…',
+      submitFailed: '提交失败，请稍后再试',
+    },
+  },
+  'ja-JP': {
+    feedback: {
+      title: 'フィードバックを送信',
+      suggestion: '提案',
+      other: 'その他',
+      submit: 'フィードバックを送信',
+      submitting: '送信中…',
+      success: 'フィードバックありがとうございます！',
+      successHint: '大切に確認します 🙂',
+      bugPlaceholder: '問題の内容と再現方法を説明してください…',
+      suggestionPlaceholder: 'アイデアや期待する機能を教えてください…',
+      otherPlaceholder: '自由にお聞かせください…',
+      submitFailed: '送信に失敗しました。後でもう一度お試しください',
+    },
+  },
+  'en-US': {
+    feedback: {
+      title: 'Submit feedback',
+      suggestion: 'Suggestion',
+      other: 'Other',
+      submit: 'Submit',
+      submitting: 'Submitting…',
+      success: 'Thank you for your feedback!',
+      successHint: 'We will review it carefully 🙂',
+      bugPlaceholder: 'Describe the problem and how to reproduce it…',
+      suggestionPlaceholder: 'Tell us your idea or the feature you would like…',
+      otherPlaceholder: 'Tell us anything…',
+      submitFailed: 'Failed to submit. Please try again later',
+    },
+  },
+} as const

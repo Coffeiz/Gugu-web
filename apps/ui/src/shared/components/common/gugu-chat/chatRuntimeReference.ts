@@ -1,8 +1,7 @@
-import { useI18n } from 'vue-i18n'
 import { runtime } from '@/interaction/runtime'
 import { useMindStore } from '@/stores/mind'
 import { useProjectStore } from '@/stores/projects'
-import { showAppNotice } from '@/composables/core/useAppToast'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import type { ChatReference } from './chatTypes'
 import { splitMindTitleBody } from '@/composables/mind/useMindEditor'
@@ -46,7 +45,6 @@ export function useRuntimeReferenceResolver() {
   const pathFilesApi = usePathFileAccess()
   const mindStore = useMindStore()
   const projectStore = useProjectStore()
-  const { t } = useI18n()
 
   return async (objectIds: readonly string[]) => {
     const resolved = await Promise.all(objectIds.map(async objectId => {
@@ -55,7 +53,7 @@ export function useRuntimeReferenceResolver() {
       const path = file ?? folder
       if (path) {
         try { return await pathFilesApi.reference(path, folder ? 'folder' : 'file') }
-        catch { showAppNotice(t('mindUi.referenceMissing')); return null }
+        catch (error) { showAppError(errorMessage(error)); return null }
       }
 
       const element = runtime.objects.get(objectId)?.element

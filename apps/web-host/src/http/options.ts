@@ -202,7 +202,7 @@ export interface NotificationOptions {
   list: (ownerId: string, userCreatedAt: Date | string, limit: number) => Promise<unknown[]>
   latestBubble: (ownerId: string, userCreatedAt: Date | string) => Promise<unknown>
   markRead: (ownerId: string, userCreatedAt: Date | string, ids: number[] | null) => Promise<number>
-  clear: (ownerId: string, userCreatedAt: Date | string) => Promise<number>
+  clear: (ownerId: string, userCreatedAt: Date | string, id?: number) => Promise<number>
 }
 
 export interface TrackOptions {

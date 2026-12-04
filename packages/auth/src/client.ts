@@ -105,6 +105,18 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       }
       return { session, user: await restore(session) }
     },
+    async updateProfile(session: RemoteSession, displayName: string | null): Promise<RemoteUser> {
+      if (session.provider !== 'official-saas' || !bindRemoteSession(request)(session))
+        throw new RemoteAuthError('invalid_request', '需要 SaaS 会话')
+      const body = await json(session.origin, 'me', {
+        method: 'PATCH', headers: { Authorization: 'Bearer ' + session.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName }),
+      })
+      const user = remoteUserSchema.safeParse(body)
+      if (!user.success || user.data.id !== session.accountId || !user.data.isActive)
+        throw new RemoteAuthError('invalid_response', '服务器返回了无效的账号资料')
+      return user.data
+    },
     async saasProjects(session: RemoteSession) {
       const send = bindRemoteSession(request)(session)
       if (!send || session.provider !== 'official-saas') throw new RemoteAuthError('invalid_request', '需要 SaaS 会话')

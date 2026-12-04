@@ -529,9 +529,11 @@ export class CoreHost {
             try { listener(snapshot.platform, snapshot.connectionId) } catch { /* 已提交的收件不受监听回调影响。 */ }
           }
         }
-        if (operationId && (method.startsWith('projects.') || method.startsWith('calendar.') ||
-          method.startsWith('mind.notes.') || canvasesMethod || undoWrite)) {
-          try { this.onProjectWrite?.() } catch { /* 已提交的项目写入不受同步通知影响。 */ }
+        const taskNoticeChanged = (method === 'schedules.claim' && Array.isArray(response.result) && response.result.length > 0) ||
+          (method === 'schedules.instruction.result' && response.result != null)
+        if (taskNoticeChanged || (operationId && (method.startsWith('projects.') || method.startsWith('calendar.') ||
+          method.startsWith('mind.notes.') || canvasesMethod || undoWrite))) {
+          try { this.onProjectWrite?.() } catch { /* 已提交的本地写入不受同步通知影响。 */ }
         }
         void recordUsage?.().catch(() => { /* 统计失败不影响本地业务操作。 */ })
         return response.result as T

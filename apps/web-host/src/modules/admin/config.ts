@@ -28,6 +28,8 @@ const runtimeSandboxPatch = z.strictObject({
   direct_network_policy: sandboxNetworkPolicy.optional(),
 })
 
+const searchQuotaPatch = z.strictObject({ default_search_limit_daily: z.number().int().min(0).nullable() })
+
 function currentData(options: AdminConfigOptions): ConfigDocument {
   const saved = readConfigOverride(options.path)
   const dbSaved = object(saved.db)
@@ -49,7 +51,9 @@ function currentData(options: AdminConfigOptions): ConfigDocument {
     } catch { /* Node startup validates this value before mounting the routes. */ }
   }
   const sandbox = object(saved.sandbox)
+  const quota = object(saved.quota)
   const merged: ConfigDocument = {
+    quota: { default_search_limit_daily: quota.default_search_limit_daily ?? null },
     sandbox: {
       ephemeral_quota_bytes: Number(options.env.SANDBOX__EPHEMERAL_QUOTA_BYTES ?? sandbox.ephemeral_quota_bytes ?? 1024 * 1024 * 1024),
       ...(typeof sandbox.persistent_quota_bytes === 'number' ? { persistent_quota_bytes: sandbox.persistent_quota_bytes } : {}),
@@ -115,7 +119,7 @@ export function registerAdminConfigRoutes(app: FastifyInstance, options: AdminCo
     const payload = object(request.body)
     const patch = object(payload.patch)
     if (!Object.keys(patch).length) return reply.code(400).send({ detail: '配置内容无效' })
-    const allowed = new Set(['db', 'redis', 'storage', 'smtp', 'security', 'im', 'agent', 'sandbox'])
+    const allowed = new Set(['db', 'redis', 'storage', 'smtp', 'security', 'im', 'agent', 'sandbox', 'quota'])
     if (Object.keys(patch).some((key) => !allowed.has(key))) return reply.code(400).send({ detail: '配置段不受支持' })
     if (Object.hasOwn(patch, 'agent')) {
       const agent = object(patch.agent)
@@ -124,6 +128,8 @@ export function registerAdminConfigRoutes(app: FastifyInstance, options: AdminCo
     }
     if (Object.hasOwn(patch, 'sandbox') && !runtimeSandboxPatch.safeParse(patch.sandbox).success)
       return reply.code(422).send({ detail: '沙盒运行配置无效，请检查配额和网络规则' })
+    if (Object.hasOwn(patch, 'quota') && !searchQuotaPatch.safeParse(patch.quota).success)
+      return reply.code(422).send({ detail: '仅支持配置每日搜索次数上限' })
     const clean = stripUnchangedSecrets(patch)
     const storage = object(clean.storage)
     if (storage.backend !== undefined && storage.backend !== 'local')

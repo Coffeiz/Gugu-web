@@ -31,7 +31,7 @@ test('锁内读取完整配置与 PG owner 快照，内容和实际密钥变化�
       resolveEffective(document) { return { ai: document.ai as ProviderConfig, byokEnabled: true, systemPrompt: '合成系统', versionMaterial: { credentialsMasterKeys: { '1': masterKey }, permissionIdentity: incomplete ? '' : permission, environment: { apiKey: envKey } } } },
       async accessScope() { return { contextScopeKey: 'b'.repeat(64), accessScopeHash: 'c'.repeat(64) } },
     })
-    const select = createAtomicAgentModelSnapshot(pool, 'synthetic-credential-hmac', boundary, null), identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }, signal = new AbortController().signal
+    const select = createAtomicAgentModelSnapshot(pool, 'synthetic-credential-hmac', boundary), identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }, signal = new AbortController().signal
     const first = await select(identity, signal); first.release()
     const same = await select(identity, signal); same.release()
     assert.equal(first.configVersion, same.configVersion); assert.equal(first.credentialVersion, same.credentialVersion)

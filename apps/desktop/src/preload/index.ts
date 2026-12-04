@@ -9,7 +9,7 @@ import { createNativeFileDragGuard } from './native-file-drag.js'
 import { previewWindowChannels, projectWindowChannels, type PreviewWindowBridge, type ProjectWindowBridge } from '@gugu/desktop-contracts'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
-import type { ProjectSyncAction } from '@gugu/auth/contracts'
+import type { RemoteAccountAction } from '@gugu/auth/contracts'
 import type { DesktopProjectCollection } from '@gugu/core/desktop'
 import type { DesktopBridge } from '@gugu/desktop-contracts'
 import type { DesktopAppearancePreferences } from '@gugu/core/desktop'
@@ -83,8 +83,9 @@ const bridge: DesktopBridge = Object.freeze({
   },
   remoteByok: (...args: Parameters<DesktopBridge['remoteByok']>) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteByok, ...args),
   deviceInfo: () => ipcRenderer.invoke(DESKTOP_CHANNELS.deviceInfo),
-  remoteAccount: (action?: ProjectSyncAction) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteAccount, action),
+  remoteAccount: (action?: RemoteAccountAction) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteAccount, action),
   remoteLogin: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteLogin, input),
+  remoteFeedback: (input: Parameters<DesktopBridge['remoteFeedback']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteFeedback, input),
   remoteLogout: () => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteLogout),
   qqPairing: (command: Parameters<DesktopBridge['qqPairing']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.qqPairing, command),
   feishuPairing: (command: Parameters<DesktopBridge['feishuPairing']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.feishuPairing, command),
@@ -157,13 +158,15 @@ const bridge: DesktopBridge = Object.freeze({
   resources: (command: Parameters<DesktopBridge['resources']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.resources, command),
   scheduleTask: (command: Parameters<DesktopBridge['scheduleTask']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.scheduleTask, command),
   onProjectsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.projectsChanged, callback),
+  remoteNotifications: (command: Parameters<DesktopBridge['remoteNotifications']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteNotifications, command),
+  onRemoteNotificationsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.remoteNotificationsChanged, callback),
   onClientsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.clientsChanged, callback),
   onScheduleChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.scheduleChanged, callback),
   onCalendarSyncChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.calendarSyncChanged, callback),
   readLogs: (kind: Parameters<DesktopBridge['readLogs']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.readLogs, kind),
   applyBusinessArchive: (id: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.applyBusinessArchive, id),
   preflightBusinessArchive: () => ipcRenderer.invoke(DESKTOP_CHANNELS.preflightBusinessArchive),
-  exportBusinessArchive: () => ipcRenderer.invoke(DESKTOP_CHANNELS.exportBusinessArchive),
+  exportBusinessArchive: (options: Parameters<DesktopBridge['exportBusinessArchive']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.exportBusinessArchive, options),
   dataInventory: () => ipcRenderer.invoke(DESKTOP_CHANNELS.dataInventory),
   agentUsage: () => ipcRenderer.invoke(DESKTOP_CHANNELS.agentUsage),
   agentPreference: (...args: Parameters<DesktopBridge['agentPreference']>) => ipcRenderer.invoke(DESKTOP_CHANNELS.agentPreference, ...args),

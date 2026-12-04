@@ -30,7 +30,7 @@ export function createAdminUserListReader(db: Kysely<any>, now: () => Date = () 
   return async (search?: string) => {
     const users = await db.selectFrom('users').select([
       'id', 'username', 'email', 'display_name', 'is_active', 'account_status', 'suspended_until',
-      'is_developer', 'created_at', 'token_limit_6h', 'token_limit_weekly', 'search_limit_daily',
+      'is_developer', 'created_at', 'search_limit_daily',
     ]).orderBy('created_at', 'desc').execute()
     const current = now()
     const [weekRows, sixHourRows] = await Promise.all([
@@ -55,7 +55,6 @@ export function createAdminUserListReader(db: Kysely<any>, now: () => Date = () 
         suspended_until: isoTime(user.suspended_until as TimeValue), is_developer: Boolean(user.is_developer ?? false),
         created_at: isoTime(user.created_at as TimeValue), tokens_week: week.get(id) ?? 0,
         tokens_6h: sixHour.get(id) ?? 0,
-        token_limit_6h: nullableNumber(user.token_limit_6h), token_limit_weekly: nullableNumber(user.token_limit_weekly),
         search_limit_daily: nullableNumber(user.search_limit_daily),
       }
     })
@@ -106,9 +105,6 @@ export function createAdminUserRiskReader(db: Kysely<any>, now: () => Date = () 
 
 import { asciiDecimalDigits } from '@gugu/core/shared/unicode-decimal'
 
-const fields = ['token_limit_6h', 'token_limit_weekly', 'search_limit_daily'] as const
-type QuotaField = typeof fields[number]
-export type QuotaPatch = Partial<Record<QuotaField, number | null>>
 function failure(statusCode: number, message: string): Error & {statusCode: number} {
   return Object.assign(new Error(message), {statusCode})
 }
@@ -122,16 +118,13 @@ function quotaInteger(value: unknown): number {
   }
   throw failure(422, '配额必须是整数或 null')
 }
-export function parseQuotaPatch(body: Record<string, unknown>): QuotaPatch {
-  const patch: QuotaPatch = {}
-  for (const field of fields) {
-    if (!Object.hasOwn(body, field)) continue
-    if (body[field] === null) { patch[field] = null; continue }
-    const value = quotaInteger(body[field])
-    if (value < (field === 'search_limit_daily' ? 0 : -1)) throw failure(422, '配额值无效')
-    patch[field] = value
-  }
-  return patch
+export function parseSearchQuotaPatch(body: Record<string, unknown>): { search_limit_daily?: number | null } {
+  if (Object.keys(body).some(key => key !== 'search_limit_daily')) throw failure(422, '仅支持配置每日搜索次数上限')
+  if (!Object.hasOwn(body, 'search_limit_daily')) return {}
+  if (body.search_limit_daily === null) return { search_limit_daily: null }
+  const value = quotaInteger(body.search_limit_daily)
+  if (value < 0 || value > 2147483647) throw failure(422, '配额值无效')
+  return { search_limit_daily: value }
 }
 export interface AdminSettingsQuery {
   (sql: string, values: unknown[]): Promise<{rows: Record<string, unknown>[]}>
@@ -146,11 +139,11 @@ export async function updateAdminUserSettings(transaction: AdminSettingsTransact
       const row = (await query('UPDATE users SET is_developer = NOT is_developer WHERE id = $1::uuid RETURNING is_developer', [id])).rows[0]!
       return {response:{id, is_developer:Boolean(row.is_developer)}, description:`${row.is_developer ? '标记开发者' : '取消开发者标记'} ${current.username}`}
     }
-    const patch = parseQuotaPatch(change.body), keys = Object.keys(patch) as QuotaField[]
-    if (keys.length) await query(`UPDATE users SET ${keys.map((key,index)=>`${key} = $${index+2}`).join(', ')} WHERE id = $1::uuid`, [id, ...keys.map(key=>patch[key])])
-    const row = (await query(`SELECT ${fields.join(', ')} FROM users WHERE id = $1::uuid`, [id])).rows[0]!
-    const quotas = Object.fromEntries(fields.map(field => [field, row[field] === null ? null : Number(row[field])]))
-    return {response:{id, ...quotas}, description:`更新用户 ${current.username} 配额`}
+    const { search_limit_daily: limit } = parseSearchQuotaPatch(change.body)
+    const row = limit === undefined
+      ? (await query('SELECT search_limit_daily FROM users WHERE id = $1::uuid', [id])).rows[0]!
+      : (await query('UPDATE users SET search_limit_daily = $2 WHERE id = $1::uuid RETURNING search_limit_daily', [id, limit])).rows[0]!
+    return {response:{id, search_limit_daily: nullableNumber(row.search_limit_daily)}, description:`更新用户 ${current.username} 搜索配额`}
   })
 }
 

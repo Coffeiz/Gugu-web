@@ -72,8 +72,10 @@ export type ProjectSyncStatus = {
   workspace?: Pick<ProjectSyncStatus, 'bound' | 'initialized' | 'unavailable' | 'rejectedCount' | 'canvasEnabled'>
 }
 export type ProjectSyncAction = { origin: string; accountId: string; action: 'enable-auto' | 'enable-workspace' | 'enable-all' }
+export type RemoteAccountAction = ProjectSyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
+  | { origin: string; accountId: string; action: 'save-profile'; displayName: string | null }
 
 export type RemoteAccountState =
   | { state: 'signed-out' }
-  | { state: 'connected'; origin: string; user: RemoteUser; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus }
+  | { state: 'connected'; origin: string; user: RemoteUser; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean }
   | { state: 'offline' | 'expired'; origin: string }

@@ -50,7 +50,6 @@ test('Web provider binding snapshots synthetic config and credential versions an
       async resolveAccessScope() { return { contextScopeKey: 'b'.repeat(64), accessScopeHash: 'c'.repeat(64) } },
       decryptCredential() { throw new Error('credential decrypt must not run without a stored credential') },
       defaultBaseUrl() { return 'https://provider.example.test' },
-      defaultLimit6h: null,
     })
 
     const first = await provider.bind(identity, new AbortController().signal)
@@ -58,7 +57,7 @@ test('Web provider binding snapshots synthetic config and credential versions an
     assert.equal(firstResolved.config.model, 'model-a')
     assert.equal(first.contextScopeKey, 'b'.repeat(64))
     assert.equal(first.accessScopeHash, 'c'.repeat(64))
-    assert.deepEqual(first.usageConfig, { defaultLimit6h: null, byokEnabled: true, localDeployment: false, model: 'model-a', provider: 'openai', isByok: false })
+    assert.deepEqual(first.usageConfig, { model: 'model-a', provider: 'openai', isByok: false })
     assert.equal(await provider.accessVersion(identity), first.contextScopeKey)
     assert.match(first.modelIdentity, /^gugu-model-v1\./)
     assert.ok(statements.some(sql => sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'))
@@ -109,7 +108,6 @@ test('Web provider binding accepts an explicit Host default document when overri
     async resolveAccessScope() { return { contextScopeKey: 'b'.repeat(64), accessScopeHash: 'c'.repeat(64) } },
     decryptCredential() { throw new Error('credential decrypt must not run without a stored credential') },
     defaultBaseUrl() { return 'https://provider.example.test' },
-    defaultLimit6h: null,
   })
   try {
     assert.match(await provider.accessVersion(identity), /^[a-f0-9]{64}$/)
@@ -140,7 +138,6 @@ test('Web provider binding keeps queued context scope key separate from Core acc
       resolveAccessScope: async () => ({ contextScopeKey: 'b'.repeat(64), accessScopeHash: 'c'.repeat(64) }),
       decryptCredential() { throw new Error('credential decrypt must not run without a stored credential') },
       defaultBaseUrl() { return 'https://provider.example.test' },
-      defaultLimit6h: null,
     })
     const binding = await provider.bind(identity, new AbortController().signal)
     try {

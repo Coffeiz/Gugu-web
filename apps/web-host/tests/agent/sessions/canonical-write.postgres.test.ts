@@ -48,7 +48,7 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
       continuationRef: 'provider:synthetic-run', providerCacheAnchor: null } as unknown as CanonicalRunContext
     const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null }
     const checkpoint = { identity, totalUsage: zero, files: [], displayTimeline: [{ kind: 'assistant', text: '回答' }], providerRounds: [], calls: [] } as unknown as RunCheckpoint<CanonicalRunContext>
-    const writer = createCanonicalHistoryWriter(async () => ({ defaultLimit6h: null, byokEnabled: false, localDeployment: false, model: 'model', provider: 'provider', isByok: false }))
+    const writer = createCanonicalHistoryWriter(async () => ({ model: 'model', provider: 'provider', isByok: false }))
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
@@ -173,7 +173,7 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
       const reused = (await pool.query("SELECT content,covers_until_seq FROM conversation_messages WHERE session_id=1 AND role='summary'")).rows[0]
       assert.equal(reused.content, '精确复用摘要')
       assert.equal(Number(reused.covers_until_seq), 13)
-      const privateWriter=createCanonicalHistoryWriter(async()=>({defaultLimit6h:null,byokEnabled:false,localDeployment:false,model:'model',provider:'provider',isByok:false}),
+      const privateWriter=createCanonicalHistoryWriter(async()=>({model:'model',provider:'provider',isByok:false}),
         {async commitContinuation(){throw new Error('成功私有状态发布钩子')}})
       for(const outcome of ['interruption','silent'] as const){
         const stopped={...identity,runId:`synthetic-${outcome}`},empty=new MessageArea({digest,nextId:randomUUID})
@@ -201,7 +201,7 @@ test('基线或覆盖范围变化时保留旧历史并提交最终回复', async
     compactions: [{ id: 'compaction', result: { changed: true, coversUnpersisted: false, coversUntilMessageIds: ['2'] } }] } as unknown as CanonicalRunContext
   const checkpoint = { identity, status: 'completed', files: [], displayTimeline: [],
     totalUsage: { input: 9, output: 3, cacheRead: 0, cacheWrite: 0, contextInput: null }, providerRounds: [] } as unknown as RunCheckpoint<CanonicalRunContext>
-  const writer = createCanonicalHistoryWriter(async () => ({ defaultLimit6h: null, byokEnabled: false, localDeployment: false, model: 'model', provider: 'provider', isByok: false }))
+  const writer = createCanonicalHistoryWriter(async () => ({ model: 'model', provider: 'provider', isByok: false }))
   for (const conflict of ['baseline', 'prefix', 'anchor', 'database'] as const) {
     const queries: { sql: string; args: unknown[] }[] = []
     const client = { query: async (sql: string, args: unknown[] = []) => {
@@ -243,7 +243,7 @@ test('仅供本次请求的摘要不会阻止保存回复，也不会推进持�
   const identity = { ownerId: 'owner', sessionId: '1', runId: 'run' }
   const area = new MessageArea({ digest, nextId: randomUUID })
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null }
-  const writer = createCanonicalHistoryWriter(async () => ({ defaultLimit6h: null, byokEnabled: false, localDeployment: false, model: 'model', provider: 'provider', isByok: false }))
+  const writer = createCanonicalHistoryWriter(async () => ({ model: 'model', provider: 'provider', isByok: false }))
   for (const coversUnpersisted of [true, undefined]) {
     const queries: string[] = []
     const client = { query: async (sql: string) => {

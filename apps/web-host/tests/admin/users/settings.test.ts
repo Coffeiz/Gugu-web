@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseQuotaPatch } from '../../../src/modules/admin/user-management.js'
+import { parseSearchQuotaPatch } from '../../../src/modules/admin/user-management.js'
 
-test('配额遵循Python整数转换、null及各字段下界，忽略未知字段', () => {
-  assert.deepEqual(parseQuotaPatch({token_limit_6h: ' -1 ', token_limit_weekly: 4.9, search_limit_daily: true, extra: 20}), {token_limit_6h:-1, token_limit_weekly:4, search_limit_daily:1})
-  assert.deepEqual(parseQuotaPatch({search_limit_daily:'１２_３'}), {search_limit_daily:123})
-  for (const input of [{search_limit_daily:-1},{token_limit_6h:'2.5'},{token_limit_6h:[]},{token_limit_6h:''}]) assert.throws(()=>parseQuotaPatch(input), {statusCode:422})
+test('仅接受搜索配额，拒绝已移除的 Token 字段', () => {
+  assert.deepEqual(parseSearchQuotaPatch({search_limit_daily: true}), {search_limit_daily:1})
+  assert.deepEqual(parseSearchQuotaPatch({search_limit_daily:'１２_３'}), {search_limit_daily:123})
+  for (const input of [{search_limit_daily:-1},{token_limit_6h:'2.5'},{token_limit_6h:[]},{token_limit_6h:''}]) assert.throws(()=>parseSearchQuotaPatch(input), {statusCode:422})
 })
 
 import Fastify from 'fastify'
@@ -31,11 +31,12 @@ test('管理员更新配额持久化、失败不部分写入，开发者标记�
     const id=randomUUID(), other=randomUUID(), headers={authorization:'admin'}, path=`/api/v1/admin/users/${id}`
     await pool.query("INSERT INTO users(id,username,token_limit_6h) VALUES($1,'小北',20),($2,'小南',30)",[id,other])
     assert.equal((await app.inject({method:'PATCH',url:`${path}/quota`,payload:{token_limit_6h:1}})).statusCode,401)
-    assert.equal((await app.inject({method:'PATCH',url:`${path}/quota`,headers,payload:{token_limit_6h:2,search_limit_daily:-1}})).statusCode,422)
+    assert.equal((await app.inject({method:'PATCH',url:`${path}/quota`,headers,payload:{token_limit_6h:2,search_limit_daily:4}})).statusCode,422)
     assert.equal(Number((await pool.query('SELECT token_limit_6h FROM users WHERE id=$1',[id])).rows[0].token_limit_6h),20)
-    const response=await app.inject({method:'PATCH',url:`${path}/quota`,headers,payload:{token_limit_6h:'-1',search_limit_daily:4.9}})
+    const response=await app.inject({method:'PATCH',url:`${path}/quota`,headers,payload:{search_limit_daily:4.9}})
     assert.equal(response.statusCode,200)
-    assert.equal(Number(response.json().token_limit_6h),-1)
+    assert.equal(Object.hasOwn(response.json(), 'token_limit_6h'), false)
+    assert.equal(Number((await pool.query('SELECT token_limit_6h FROM users WHERE id=$1',[id])).rows[0].token_limit_6h),20)
     assert.equal(response.json().search_limit_daily,4)
     for(const expected of [true,false]) {
       const result=await app.inject({method:'PATCH',url:`${path}/developer`,headers})

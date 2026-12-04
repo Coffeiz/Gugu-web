@@ -93,7 +93,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
         return r?{binding:{ownerId:id.ownerId,botId:'91',platform:r.platform},payload:envelope.open({ownerId:id.ownerId,botId:'91',platform:r.platform},r.sealed_payload)}:null},
       async memoryEnabled(){return true},
       async resolveRuntime(job,_signal,authorizeCurrent){const provider=new ProviderRuntime({...providerOptions,transport:{async request(request,signal){assert.equal(await authorizeCurrent(),true);return providerOptions.transport!.request(request,signal)}}});return{provider,selection:{modelIdentity:job.modelIdentity,accessScopeHash:job.accessScopeHash,contextWindow:8000},
-        usageConfig:{defaultLimit6h:null,byokEnabled:false,localDeployment:false,model:'synthetic',provider:'openai',isByok:false},async release(){releases++;await provider.close()}}},
+        usageConfig:{model:'synthetic',provider:'openai',isByok:false},async release(){releases++;await provider.close()}}},
       diagnose:code=>diagnostics.push(code),leaseMs:1000,pollMs:10}
     service=createImReflectionService(options)
     async function run(session:number,group=false,sender='202',platform:'telegram'|'qq'='telegram'){
@@ -108,7 +108,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       await db.query("INSERT INTO gugu_im_inbound_receipts VALUES($1,$2,$3,$4,'dispatched',$10,'91',$5,$6,$7,$8,$9)",[owner,session,anchor,identity.runId,src.scope.chatType,receipt.scope_hash,receipt.event_hash,receipt.fingerprint,receipt.sealed_payload,platform])
       const client=await db.connect();try{await client.query('BEGIN');await enqueueAgentRunLocked(client,secret,identity,{v:3,source:'im',userMessageId:Number(anchor),locale:null,origin:null,accessVersion:'a'.repeat(64),im:{platform,botId:'91',chatType:src.scope.chatType,chatId:src.scope.chatId,platformUserId:sender}},600);await client.query('COMMIT')}finally{client.release()}
       let usageClient:PoolClient|null=null
-      const currentService=service!,writer=createCanonicalHistoryWriter(async(_id,_model,client)=>{usageClient=client;return{defaultLimit6h:null,byokEnabled:false,localDeployment:false,model:'synthetic',provider:'openai',isByok:false}},{
+      const currentService=service!,writer=createCanonicalHistoryWriter(async(_id,_model,client)=>{usageClient=client;return{model:'synthetic',provider:'openai',isByok:false}},{
         async usageSource(id,client){assert.equal(client,usageClient);await client.query('SELECT 1 FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR UPDATE',[id.ownerId,id.sessionId]);return'telegram'},
         async afterSuccess(...args){if(clearBeforeHistory){clearBeforeHistory=false;await currentService.clearOwner(owner,()=>removeLocalTree(root,`${owner}/.agent`))}
           await currentService.historyHook(...args);if(historyFail)throw Error('合成history收尾失败')},

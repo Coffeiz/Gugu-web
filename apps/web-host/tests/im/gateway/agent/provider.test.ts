@@ -103,7 +103,7 @@ test('共享配置实际读取固定提示词与 BYOK 环境主密钥，解封�
 
 test('临时配置→真实原子快照→BYOK绑定，调度版本与 bindRun 同域且可恢复原模型', posixOnly, async () => temporary(async paths => {
   const db = database(credential()), binding = await createConfiguredImAgentProviderBinding({ ...paths, ...db,
-    environment: environment(), permissionIdentity: 'synthetic-policy', versionSecret: 'synthetic-secret', defaultLimit6h: 0 })
+    environment: environment(), permissionIdentity: 'synthetic-policy', versionSecret: 'synthetic-secret', })
   const version = await binding.accessVersion(identity, actor(), bot, true)
   const initial = await binding.bindRun(identity, actor(), bot, true, 'en-US')
   assert.equal(initial.selection.contextScopeKey, version)
@@ -129,7 +129,7 @@ test('临时配置→真实原子快照→BYOK绑定，调度版本与 bindRun �
 
 test('群成员不加载 owner 上下文，模型配置与权限变更后不重新选择恢复模型', posixOnly, async () => temporary(async paths => {
   const binding = await createConfiguredImAgentProviderBinding({ ...paths, pool: database().pool,
-    environment: environment(), permissionIdentity: 'synthetic-policy', versionSecret: 'synthetic-secret', defaultLimit6h: null })
+    environment: environment(), permissionIdentity: 'synthetic-policy', versionSecret: 'synthetic-secret', })
   const member = actor({ chatType: 'group', chatId: 'synthetic-group', platformUserId: 'synthetic-member' })
   const initial = await binding.bindRun(identity, member, bot, true, null)
   assert.equal(initial.selection.groupChat, true)

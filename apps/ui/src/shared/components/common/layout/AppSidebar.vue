@@ -229,36 +229,4 @@ onUnmounted(() => {
 .soon-item { width:100%; display:flex; align-items:center; gap:9px; padding:9px 4px 9px 10px; border-radius:var(--radius-xs); font-size:13px; font-family:var(--font-sans); color:rgba(30,32,40,.28); border:1px solid transparent; cursor:default; pointer-events:none; }.soon-badge { width:max-content; min-width:0; box-sizing:border-box; margin-left:auto; margin-right:0; font-size:9px; font-weight:600; letter-spacing:.04em; color:rgba(30,32,40,.22); background:rgba(0,0,0,.06); padding:2px 7px; border-radius:20px; flex-shrink:0; text-align:center; white-space:nowrap; }
 </style>
 
-<style>
-/* Settings menu is not a generic popup-menu. It keeps its own geometry/paint contract while using
-   the shared popup blur and theme-refinements.css only remaps --settings-popup-* values. */
-.settings-popup {
-  position:fixed; overflow:hidden; box-sizing:border-box;
-  background:var(--settings-popup-bg,rgba(255,255,255,.44));
-  border:1px solid var(--settings-popup-border,rgba(255,255,255,.72));
-  border-radius:var(--radius-sm);
-  box-shadow:var(--settings-popup-shadow,inset 0 1px 0 rgba(255,255,255,.95),0 4px 16px rgba(0,0,0,.08));
-  backdrop-filter:var(--popup-surface-blur); -webkit-backdrop-filter:var(--popup-surface-blur);
-  user-select:none;
-}
-.settings-popup .settings-menu-item {
-  position:relative; z-index:0;
-  display:flex; align-items:center; gap:8px; width:100%;
-  padding:9px 12px; border:none; background:transparent; border-radius:0;
-  font-size:13px; font-family:var(--font-family-ui);
-  color:var(--settings-popup-item-fg,#1e2028); cursor:pointer; text-align:left; white-space:nowrap;
-}
-.settings-popup .settings-menu-item::before {
-  content:''; position:absolute; z-index:-1; inset:-3px 0;
-  background:var(--settings-popup-hover-bg,rgba(255,255,255,.55));
-  opacity:0; pointer-events:auto; transition:opacity .15s ease;
-}
-.settings-popup .settings-menu-item:hover:not(:disabled) { background:transparent; }
-.settings-popup .settings-menu-item:hover:not(:disabled)::before { opacity:1; }
-.settings-popup .settings-menu-item.danger { color:var(--settings-popup-danger,#c84a4a); }
-.settings-popup .settings-menu-item.danger:hover:not(:disabled) { background:transparent; }
-.settings-popup .settings-menu-item.danger::before { background:var(--settings-popup-danger-hover-bg,rgba(200,90,90,.1)); opacity:0; transition:opacity .15s ease; }
-.settings-popup .settings-menu-item.danger:hover:not(:disabled)::before { opacity:1; }
-.settings-popup .settings-menu-sep { height:1px; background:var(--settings-popup-divider,rgba(0,0,0,.06)); margin:3px 0; pointer-events:none; }
-
-</style>
+<style src="./account-popup.css"></style>

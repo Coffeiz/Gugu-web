@@ -13,7 +13,7 @@ export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
 ]
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
-export const CHUNKED_AGENT_METHODS = ['calendar.sync', 'mind.notes.list', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render'] as const
+export const CHUNKED_AGENT_METHODS = ['calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render'] as const
 export const DESKTOP_METHODS = [
   'calendar.sync',
   'core.info',
@@ -102,6 +102,7 @@ export const DESKTOP_METHODS = [
   'projects.board.list',
   'projects.sync.desktop',
   'workspace.sync.desktop',
+  'notifications.sync.desktop',
   'projects.board.get',
   'projects.board.create',
   'projects.board.update',
@@ -245,6 +246,9 @@ export const DESKTOP_CHANNELS = {
   scheduleTask: 'gugu:schedules:request',
   projectSyncRevision: 'gugu:projects:sync-revision',
   projectsChanged: 'gugu:projects:changed',
+  remoteFeedback: 'gugu:feedback:remote',
+  remoteNotifications: 'gugu:notifications:remote',
+  remoteNotificationsChanged: 'gugu:notifications:remote-changed',
   clientsChanged: 'gugu:clients:changed',
   scheduleChanged: 'gugu:schedules:changed',
   calendarSyncChanged: 'gugu:calendar-sync:changed',
@@ -622,7 +626,7 @@ export interface DesktopBridge {
   dataInventory(): Promise<DesktopReply<Record<string, number>>>
   preflightBusinessArchive(): Promise<DesktopReply<{ id: string; added: number; skipped: number } | null>>
   applyBusinessArchive(id: string): Promise<DesktopReply<{ added: number; skipped: number }>>
-  exportBusinessArchive(): Promise<DesktopReply<null>>
+  exportBusinessArchive(options?: { includeDrafts: boolean; includeImMemory: boolean }): Promise<DesktopReply<null>>
   agentPreference(kind: DesktopAgentPreferenceKind, patch?: DesktopAgentPreferencePatch): Promise<DesktopReply<DesktopAgentPreference>>
   clearAgentMemory(): Promise<DesktopReply<null>>
   clearAgentAttachments(): Promise<DesktopReply<{ deleted: number }>>

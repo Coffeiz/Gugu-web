@@ -59,7 +59,6 @@ export function useChatConversation(options: {
   messageListRef: Ref<InstanceType<typeof GuguChatMessageList> | null>
   pendingAtt: Ref<ChatFile[]>
   refreshAfterTools: (usedTools: Set<string>) => Promise<void>
-  loadQuota: () => void
   playIncomingMessageSfx: () => void
   onQueuePersistenceError?: (error: unknown) => void
   onQueueDispatchError?: (error: unknown) => void
@@ -570,7 +569,6 @@ export function useChatConversation(options: {
     scrollBottom, fetchSessions, updateSidebarRun,
     syncResumedHistory: (id) => sessionsApi.refreshSessionMessages(id),
     refreshAfterTools: options.refreshAfterTools,
-    loadQuota: options.loadQuota,
     playIncomingMessageSfx: options.playIncomingMessageSfx,
     onQueuePersistenceError: options.onQueuePersistenceError,
     onQueueDispatchError: options.onQueueDispatchError,

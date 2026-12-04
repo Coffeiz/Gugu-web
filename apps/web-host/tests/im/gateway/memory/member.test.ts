@@ -35,7 +35,7 @@ test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权
   await f.pool.query('UPDATE user_bots SET member_memory_enabled=true,group_memory_enabled=true WHERE id=$1',[f.botId])
   const access=createPostgresImAccess({query:(q,p)=>f.pool.query(q,p),supportedPlatforms:()=>['qq']})
   const model=await createConfiguredImAgentProviderBinding({pool:f.pool,configPath:f.configPath,versionSecret:f.secretKey,promptRoot:f.promptRoot,
-   environment:f.environment,permissionIdentity:'synthetic-member-reflection',defaultLimit6h:null})
+   environment:f.environment,permissionIdentity:'synthetic-member-reflection',})
   async function route(query:Pick<typeof f.pool,'query'>,id:RunIdentity){
    const rows=(await query.query(`SELECT r.sealed_payload FROM gugu_im_inbound_receipts r JOIN conversation_sessions s ON s.id=r.session_id AND s.user_id=r.user_id
     WHERE r.user_id=$1 AND r.session_id=$2 AND r.run_id=$3 AND r.platform='qq' AND r.bot_id=$4`,[id.ownerId,id.sessionId,id.runId,f.botId])).rows

@@ -59,7 +59,7 @@ import { useI18n } from 'vue-i18n'
 import { isUnauthorizedResponse } from '@/services/authSession'
 import { getCsrfHeaders } from '@/services/api'
 
-const props = defineProps({ show: Boolean })
+const props = defineProps<{ show: boolean; submitFeedback?: (category: string, content: string) => Promise<unknown> }>()
 const emit = defineEmits(['close'])
 const { t } = useI18n()
 
@@ -73,7 +73,7 @@ async function apiFeedback(category: string, content: string) {
     credentials: 'include',
     body: JSON.stringify({ category, content }),
   })
-  if (isUnauthorizedResponse(res)) return
+  if (isUnauthorizedResponse(res)) throw new Error(t('feedback.submitFailed'))
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     throw new Error(data.detail || t('feedback.submitFailed'))
@@ -103,10 +103,10 @@ watch(() => props.show, (v) => {
 })
 
 async function submit() {
-  if (!content.value.trim()) return
+  if (submitting.value || !content.value.trim()) return
   submitting.value = true; error.value = ''
   try {
-    await apiFeedback(category.value, content.value.trim())
+    await (props.submitFeedback ?? apiFeedback)(category.value, content.value.trim())
     done.value = true
   } catch (e) {
     error.value = (e instanceof Error ? e.message : '') || t('feedback.submitFailed')
@@ -137,12 +137,10 @@ async function submit() {
 }
 .cat-btn:hover { background: var(--option-bg-hover); border-color: var(--option-border-hover); }
 .cat-btn.active {
-  /* 分类胶囊不是主操作按钮：使用纯主题色，避免渐变和卡片内描边制造白色高光。 */
-  background: var(--action-primary);
-  border-color: transparent; color: var(--content-on-accent);
-  box-shadow: none;
+  background: var(--option-bg-active);
+  border-color: var(--option-border-active);
+  color: var(--option-fg-active);
 }
-.cat-btn.active:hover { background: var(--action-primary-hover); }
 
 .feedback-textarea {
   width: 100%; padding: 10px 12px; resize: none;

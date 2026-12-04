@@ -518,7 +518,7 @@ function openEditor(capability: string, item?: Item) { if (item) { if (editors.v
 function applyProviderTo(target: Editor, value: string) { applyProvider(target, value) }
 function closeNewEditor() { newEditor.value = null }
 function notifyQuotaChanged() {
-  if (!props.deviceApi) window.dispatchEvent(new Event('gugu-quota-changed'))
+  if (!props.deviceApi) window.dispatchEvent(new Event('gugu-model-settings-changed'))
   notifyModelConfigChanged()
 }
 async function saveNewEditor() { if (!newEditor.value) return; saving.value = true; const draft = newEditor.value; messageCapability.value = draft.capability; try { await modelApi.create({ provider: draft.provider, capability: draft.capability, value: draft.value, api_format: draft.api_format, base_url: draft.base_url, model: draft.model, ...deviceOptions(draft), dimensions: draft.capability === 'embedding' ? (draft.dimensions || 0) : undefined, max_tokens: draft.max_tokens, context_tokens: draft.context_tokens, thinking: draft.thinking, reasoning_effort: draft.reasoning_effort, web_search_enabled: draft.capability === 'llm' && providerWebSearchAvailable(draft) && draft.web_search_enabled, image: draft.image, video: draft.video, audio: draft.audio, image_detail: draft.image_detail }); newEditor.value = null; message.value = '模型配置已保存'; messageType.value = 'ok'; // 整表重拉：主密钥校验状态与同能力旧行的停用状态都由服务端裁决，本地拼 items 拿不到

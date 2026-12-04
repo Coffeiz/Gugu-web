@@ -16,7 +16,6 @@ export interface WebAgentProviderBindingOptions {
   resolveAccessScope(identity: RunIdentity, configVersion: string, credentialVersion: string, permissionIdentity: string): Promise<{ contextScopeKey: string; accessScopeHash: string }>
   decryptCredential(row: ByokCredential): string
   defaultBaseUrl(provider: string, format: string): string
-  defaultLimit6h: number | null
 }
 
 /**
@@ -45,7 +44,7 @@ export function createWebAgentProviderBinding(options: WebAgentProviderBindingOp
       return options.resolveAccessScope(identity, configVersion, credentialVersion, permissionIdentity)
     },
   })
-  const select = createAtomicAgentModelSnapshot(options.pool, options.versionSecret, boundary, options.defaultLimit6h)
+  const select = createAtomicAgentModelSnapshot(options.pool, options.versionSecret, boundary)
   const services: RecoverableProviderServices = {
     select,
     async verifyCredential(identity, id, version, signal) {

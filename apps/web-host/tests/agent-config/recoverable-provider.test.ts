@@ -6,7 +6,7 @@ const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }, signal 
 function setup() {
   let configuration = 'v1', credential = 'c1', scope = 'a'.repeat(64), releases = 0
   const strategy = createModelStrategy(async () => ({ ai: { provider: 'synthetic', model: 'active', context_tokens: 128_000 }, ai_presets: { strategy: 'pool', pool_mode: 'round_robin', items: [{ id: 'a', provider: 'synthetic', model: 'model-a', context_tokens: 128_000, in_pool: true }, { id: 'b', provider: 'synthetic', model: 'model-b', context_tokens: 128_000, in_pool: true }] }, byokEnabled: false, systemPrompt: 'system', contextScopeKey: 'b'.repeat(64), accessScopeHash: scope }))
-  const services: RecoverableProviderServices = { async select(id, abort, ref) { const selected = await strategy(id.ownerId, abort, ref); return { ...selected, configVersion: configuration, credentialVersion: credential, credential: null, defaultLimit6h: 0, release() { releases++; selected.release() } } }, decryptCredential: () => '', defaultBaseUrl: () => '' }
+  const services: RecoverableProviderServices = { async select(id, abort, ref) { const selected = await strategy(id.ownerId, abort, ref); return { ...selected, configVersion: configuration, credentialVersion: credential, credential: null, release() { releases++; selected.release() } } }, decryptCredential: () => '', defaultBaseUrl: () => '' }
   return { services, setConfig: (v: string) => { configuration = v }, setCredential: (v: string) => { credential = v }, setScope: (v: string) => { scope = v }, releases: () => releases }
 }
 
@@ -94,7 +94,7 @@ test('已删除的预设不能换用当前模型，暂时的配置读取故障�
 test('恢复复用最少在途预设并在版本拒绝后释放预留', async () => {
   let version = 'v1'
   const strategy = createModelStrategy(async () => ({ ai: { provider: 'synthetic', model: 'active', context_tokens: 128_000 }, ai_presets: { strategy: 'pool', pool_mode: 'least_loaded', items: [{ id: 'a', provider: 'synthetic', model: 'a', context_tokens: 128_000, in_pool: true }, { id: 'b', provider: 'synthetic', model: 'b', context_tokens: 128_000, in_pool: true }] }, byokEnabled: false, systemPrompt: '', contextScopeKey: 'b'.repeat(64), accessScopeHash: 'a'.repeat(64) }))
-  const services: RecoverableProviderServices = { async select(id, abort, ref) { const selected = await strategy(id.ownerId, abort, ref); return { ...selected, credential: null, configVersion: version, credentialVersion: 'c1', defaultLimit6h: null } }, decryptCredential: () => '', defaultBaseUrl: () => '' }
+  const services: RecoverableProviderServices = { async select(id, abort, ref) { const selected = await strategy(id.ownerId, abort, ref); return { ...selected, credential: null, configVersion: version, credentialVersion: 'c1', } }, decryptCredential: () => '', defaultBaseUrl: () => '' }
   const first = await bindRecoverableProvider(identity, services, 'synthetic-key', signal)
   version = 'v2'
   await assert.rejects(bindRecoverableProvider(identity, services, 'synthetic-key', signal, { identity, modelIdentity: first.modelIdentity, accessScopeHash: first.accessScopeHash }))

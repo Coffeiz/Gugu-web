@@ -58,7 +58,7 @@ onUnmounted(() => {
 </script>
 
 <style>
-.done-col { --done-year-chevron-center:10px; --done-year-content-indent:20px; display:flex; flex-direction:column; padding: var(--page-content-inset) var(--page-content-inset) 0; gap:var(--space-sm); min-height:0; overflow:hidden; }
+.done-col { --project-year-row-inset:var(--space-xs); --project-year-chevron-size:9px; --done-year-chevron-center:calc(var(--project-year-row-inset) + var(--project-year-chevron-size) / 2); --done-year-content-indent:20px; display:flex; flex-direction:column; padding: var(--page-content-inset) var(--page-content-inset) 0; gap:var(--space-sm); min-height:0; overflow:hidden; }
 .done-col .col-header { display:flex; align-items:center; justify-content:space-between; padding:0 var(--space-xs); flex-shrink:0; }
 .done-col .col-title { display:flex; align-items:center; gap:var(--space-sm); font-size:13px; font-weight:600; color:var(--text-primary); }
 .done-col .col-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
@@ -95,7 +95,8 @@ onUnmounted(() => {
 .done-col .recent-done .month-cards { border-left:none; margin-left:0; padding:var(--space-xs) 0; }
 .done-col .done-card-item { flex:0 0 auto; width:100%; }
 .done-col .year-row,.done-col .month-row { display:flex; align-items:center; gap:var(--space-xs); width:100%; border:0; background:none; cursor:pointer; font-family:var(--font-sans); text-align:left; transition:background .12s; }
-.done-col .year-row { padding:var(--space-xs) var(--space-xs); border-radius:6px; }
+.done-col .year-row { padding:var(--space-xs) var(--project-year-row-inset); border-radius:6px; }
+.done-col .year-row > .flip-chevron { inline-size:var(--project-year-chevron-size); block-size:var(--project-year-chevron-size); }
 .done-col .month-row { padding:var(--space-xs) var(--space-sm); border-radius:7px; }
 .done-col .year-row:hover,.done-col .month-row:hover { background:var(--surface-soft-hover); }
 /* FlipChevron 组件自带旋转动画与颜色，此处只保留行级布局样式。 */

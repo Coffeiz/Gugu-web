@@ -45,7 +45,7 @@ test('Core 管理员用户列表按 Python 窗口汇总非 BYOK 用量且不依�
     assert.deepEqual(result, { items: [{
       id: ids.alpha, username: 'Alpha', email: 'alpha@example.test', display_name: '甲', is_active: true,
       account_status: 'active', suspended_until: null, is_developer: false, created_at: '2026-02-01T10:00:00+00:00',
-      tokens_week: 7, tokens_6h: 7, token_limit_6h: 100, token_limit_weekly: 700,
+      tokens_week: 7, tokens_6h: 7,
       search_limit_daily: 20,
     }], total: 1 })
     const unfiltered = await read()

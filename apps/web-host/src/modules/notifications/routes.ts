@@ -47,6 +47,14 @@ export function registerNotificationRoutes(
     return { ok: true, marked }
   })
 
+  app.delete<{ Params: { id: string } }>('/api/v1/notifications/:id', async (request, reply) => {
+    const user = userFromRequest(request)
+    const id = Number(request.params.id)
+    if (!/^\d+$/.test(request.params.id) || !Number.isInteger(id) || id < 1 || id > 2_147_483_647)
+      return reply.code(422).send({ detail: '通知标识无效' })
+    return { ok: true, dismissed: await notifications.clear(user.id, userCreatedAt(user), id) }
+  })
+
   app.delete('/api/v1/notifications', async (request) => {
     const user = userFromRequest(request)
     const dismissed = await notifications.clear(user.id, userCreatedAt(user))

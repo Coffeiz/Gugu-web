@@ -31,6 +31,7 @@ const schemas = {
 export async function restoreDesktopRelatedRecord(
   tx: Transaction<Database>, owner: string, record: PortableRecord, created: string,
   lookup: (type: PortableRecord['type'], portableId: string) => Promise<number | null>,
+  draftAttachments: (ids: string[]) => Promise<Record<string, unknown>[]>,
 ) {
   const fields = record.fields
   const updated = record.updated_at ? databaseTime(record.updated_at, 'sqlite') : created
@@ -69,20 +70,22 @@ export async function restoreDesktopRelatedRecord(
       break
     }
     case 'pending_queue': {
-      const { items } = z.object({ items: z.array(z.object({ key: z.number().int().positive(), text: z.string().max(200_000) })).max(200) }).parse(fields)
+      const { items } = z.object({ items: z.array(z.object({
+        key: z.number().int().positive(), text: z.string().max(200_000),
+        attachments: z.array(z.object({ attachment_portable_id: z.string().min(1).max(200).optional() })).max(32).optional(),
+      })).max(200) }).parse(fields)
       const session_id = await ref('session', 'conversation')
       const queueId = session_id === null
         ? 'import-' + createHash('sha256').update(record.portable_id).digest('hex').slice(0, 32)
         : 'session-' + session_id
-      const body = JSON.stringify(items.map(item => ({ ...item, attachments: [], references: [] })))
+      const body = JSON.stringify(await Promise.all(items.map(async ({ key, text, attachments }) => ({
+        key, text,
+        attachments: await draftAttachments((attachments ?? []).flatMap(item =>
+          item.attachment_portable_id ? [item.attachment_portable_id] : [])),
+        references: [],
+      }))))
       id = (await sql<{ id: number }>`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at)
         VALUES(${owner},${queueId},${session_id},${body},${updated}) RETURNING id`.execute(tx)).rows[0]!.id
-      break
-    }
-    case 'feedback': {
-      const feedback = z.object({ category: z.string().min(1).max(32), content: z.string() }).parse(fields)
-      id = (await sql<{ id: number }>`INSERT INTO feedbacks(user_id,username,category,content,created_at)
-        VALUES(${owner},'本地用户',${feedback.category},${feedback.content},${created}) RETURNING id`.execute(tx)).rows[0]!.id
       break
     }
     case 'conversation': {

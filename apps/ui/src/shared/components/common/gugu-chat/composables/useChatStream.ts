@@ -126,7 +126,6 @@ export function useChatStream(options: {
   updateSidebarRun?: (sessionId: number, runId: string, running: boolean) => void
   syncResumedHistory?: (id: number) => Promise<void>
   refreshAfterTools: (usedTools: Set<string>) => Promise<void>
-  loadQuota: () => void
   playIncomingMessageSfx: () => void
   onQueuePersistenceError?: (error: unknown) => void
   onQueueDispatchError?: (error: unknown) => void
@@ -1369,7 +1368,6 @@ export function useChatStream(options: {
             if (!streaming.value && abortCtrl.value === null) options.clearStatus()
           }, 2400)
         }
-        options.loadQuota()   // 回复消耗精力，刷新一次——耗尽时顶部状态即时变「休息中」（不 await，原逻辑就是 fire-and-forget）
         // markdown 重渲染后内容变高，MutationObserver 此时已因 streaming=false 停止跟随，
         // 需在 nextTick 后再滚一次，否则底部时间戳会被截掉
         await options.scrollBottom()

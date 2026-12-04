@@ -112,8 +112,6 @@ export const useConfigStore = defineStore('config', () => {
       conv_compress_enabled: true,
     },
     quota: {
-      default_token_limit_6h: null,
-      default_token_limit_weekly: null,
       default_search_limit_daily: null,
     },
     search: {

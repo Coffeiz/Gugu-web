@@ -2,9 +2,8 @@ import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-too
 import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
 import { nativeTheme } from 'electron'
 import { desktopPlatform } from './platform/index.js'
-import { randomBytes as cliRandomBytes } from 'node:crypto'
-import { publishCliConnection, registerMacCli } from './cli-install.js'
-import { startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
+import { publishCliConnection, publishCliLanguage, registerMacCli } from './cli-install.js'
+import { desktopCliSettings, startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
 import { desktopTrashTarget } from '../../../../packages/core/src/runtime/desktop-shell-trash.js'
 import { applicationMenuChannels, desktopMenuLocale, type ApplicationMenuCommand } from '@gugu/desktop-contracts'
 import { buildApplicationMenu, buildStatusMenu } from './application-menu.js'
@@ -93,12 +92,16 @@ import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from './agent/
 import { createDesktopMailService } from './mail/index.js'
 import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
 import { registerDesktopIpc } from './ipc/register.js'
+import { createRemoteFeedbackHandlers } from './auth/feedback.js'
+import { createRemoteNotificationHandlers } from './auth/notifications.js'
 import { createDesktopSyncEvents } from './auth/sync-events.js'
 import { createDesktopTrack } from './auth/track.js'
 import { createRemoteSessionStore } from './auth/store.js'
 
 
 import { createDesktopProjectSync, createProjectSyncSchedule } from './auth/project-sync.js'
+import { createTaskNoticeSync } from './auth/task-notice-sync.js'
+import { startDesktopPresence } from './auth/presence.js'
 import { createRemoteAccountHandlers } from './auth/session.js'
 import { getDesktopDeviceId } from './auth/device-id.js'
 import { DesktopLifecycle } from './lifecycle.js'
@@ -258,6 +261,13 @@ else {
       await systemProxy.setProxy({ mode: 'system' })
       const networkPreferences = await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
       let menuLocale = desktopMenuLocale(networkPreferences.locale ?? app.getLocale())
+      const cliSettings = desktopCliSettings({ packaged: app.isPackaged, dev: Boolean(devUiUrl), smoke }, process.env)
+      function updateCliLanguage() {
+        if (!cliSettings?.automatic) return
+        try { publishCliLanguage(dataDirectory, menuLocale) }
+        catch { report('host.start_failed', { error: new Error('无法发布桌面 CLI 语言偏好') }) }
+      }
+      updateCliLanguage()
       let useSystemProxy = networkPreferences.useSystemProxy === true
       const egress = createDesktopEgress({ session: systemProxy, enabled: () => useSystemProxy })
       let keepGatewayOnline = networkPreferences.keepGatewayOnline !== false
@@ -279,7 +289,12 @@ else {
       wakeProjectSync = projectSyncSchedule.wake
       app.once('will-quit', projectSyncSchedule.stop)
       const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
-      const syncEvents = createDesktopSyncEvents(remoteFetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected)
+      app.once('will-quit', startDesktopPresence(remoteSessionStore, remoteFetch, () => !suspended && !closing))
+      const notificationListeners = new Set<() => void>()
+      const syncEvents = createDesktopSyncEvents(remoteFetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected, () => {
+        for (const notify of notificationListeners) notify()
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.remoteNotificationsChanged)
+      })
       let syncSessionChanged = false
       const stopSyncSession = remoteSessionStore.onChange(session => {
         syncSessionChanged = true
@@ -835,6 +850,7 @@ else {
           const nextMenuLocale = desktopMenuLocale(updated.locale ?? app.getLocale())
           if (nextMenuLocale !== menuLocale) {
             menuLocale = nextMenuLocale
+            updateCliLanguage()
             refreshApplicationMenus()
           }
           const proxyChanged = useSystemProxy !== (updated.useSystemProxy === true)
@@ -911,14 +927,24 @@ else {
             return { added, skipped }
           } finally { handlingArchive = false }
         },
-        [DESKTOP_CHANNELS.exportBusinessArchive]: async () => {
+        [DESKTOP_CHANNELS.exportBusinessArchive]: async (selection?: unknown) => {
+          let includeDrafts = true
+          let includeImMemory = false
+          if (selection !== undefined) {
+            if (typeof selection !== 'object' || selection === null
+              || !('includeDrafts' in selection) || typeof selection.includeDrafts !== 'boolean'
+              || !('includeImMemory' in selection) || typeof selection.includeImMemory !== 'boolean')
+              throw new DesktopError('invalid_request', '导出范围无效')
+            includeDrafts = selection.includeDrafts
+            includeImMemory = selection.includeImMemory
+          }
           const options = { defaultPath: `gugu-export-${randomUUID().slice(0, 12)}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] }
           const result = await fileDialogs.save(options)
           if (result.canceled || !result.filePath) return null
           const directory = await mkdtemp(join(dirname(result.filePath), '.gugu-export-'))
           const temporary = join(directory, 'archive.zip')
           try {
-            await host.request('preferences.exportBusinessArchive', { path: temporary })
+            await host.request('preferences.exportBusinessArchive', { path: temporary, includeDrafts, includeImMemory })
             await rename(temporary, result.filePath)
           } catch (error) {
             if (error instanceof DesktopError) throw error
@@ -932,7 +958,10 @@ else {
         ...scheduleHandlers(host, deliverLocalReminder, true),
         [DESKTOP_CHANNELS.deviceInfo]: async () => ({ deviceId: await getDeviceId(), platform: process.platform }),
         [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
-        ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register),
+        ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
+        ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch),
+        ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register,
+          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake)),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,
@@ -961,6 +990,9 @@ else {
           }, notify => {
             projectSyncListeners.add(notify)
             return () => { projectSyncListeners.delete(notify) }
+          }, notify => {
+            notificationListeners.add(notify)
+            return () => { notificationListeners.delete(notify) }
           })
         app.once('before-quit', () => {
           previewAgent.close()
@@ -1020,12 +1052,10 @@ else {
             projectWindows.publishUpdate(event.sender, result as Parameters<typeof projectWindows.publishUpdate>[1])
         },
       })
-      if (process.env.GUGU_DESKTOP_CLI_PORT || (app.isPackaged && !smoke)) {
-        const automatic = !process.env.GUGU_DESKTOP_CLI_PORT
-        const token = automatic ? cliRandomBytes(32).toString('base64url') : process.env.GUGU_DESKTOP_CLI_TOKEN ?? ''
-
+      if (cliSettings) {
+        const { automatic, port, token } = cliSettings
         try {
-          const cli = await startDesktopCli(Number(process.env.GUGU_DESKTOP_CLI_PORT ?? 0), token, new Map<string, DesktopCliCommand>([
+          const cli = await startDesktopCli(port, token, new Map<string, DesktopCliCommand>([
             ['projects:GET', (_id, _input, collection, offset) => host.request('projects.board.list', { collection, offset })],
             ['projects:GET/id', id => host.request('projects.board.get', { id })],
             ['projects:POST', (_id, fields) => host.request('projects.board.create', { fields })],
@@ -1066,7 +1096,8 @@ else {
           if (automatic) {
             connectionFile = await publishCliConnection(cli, dataDirectory, token)
             if (desktopPlatform().mac)
-              await registerMacCli(app.getPath('home'), process.resourcesPath, connectionFile)
+              await registerMacCli(app.getPath('home'), process.resourcesPath, connectionFile,
+                devNode ? { node: devNode, entry: join(app.getAppPath(), 'dist', 'cli', 'gugu.cjs') } : undefined)
           }
         } catch {
           report('host.start_failed', { error: new Error('桌面 CLI 入口启动失败') })

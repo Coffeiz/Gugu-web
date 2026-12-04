@@ -46,7 +46,6 @@ test('Node 反思从已提交私聊读取证据，经原模型与持久发布写
       assert.ok(!ref || ref === 'active')
       return { modelRef: 'active', configVersion: modelVersion, credentialVersion: '1',
         contextScopeKey: 'a'.repeat(64), accessScopeHash: 'b'.repeat(64),
-        byokEnabled: false, localDeployment: false, defaultLimit6h: null,
         config: { provider: 'openai', api_format: 'openai', model: 'synthetic-reflection',
           base_url: 'https://provider.example.invalid/v1', api_key: 'synthetic', context_tokens: 16_000 },
         credential: null, systemPrompt: '合成主会话提示词', release() { releases++ } }
@@ -94,7 +93,7 @@ test('Node 反思从已提交私聊读取证据，经原模型与持久发布写
     const enqueue = createRedisAgentReflectionQueue({ commands, modelScope, now: () => reflectionClock })
     const claim = createRedisAgentReflectionInbox({ commands, now: () => reflectionClock })
     const work = createOwnerReflectionWork({ claim, writer, checkSource: source,
-      extract: createOwnerReflectionExtractor({ bind, modelScope, source, pool, timezone: 'UTC', async canSpend() { return true },
+      extract: createOwnerReflectionExtractor({ bind, modelScope, source, pool, timezone: 'UTC',
         async readPrompt() { return '生成虚构记忆增量 JSON' },
         context: {
           digest: value => createHash('sha256').update(JSON.stringify(value)).digest('hex'),

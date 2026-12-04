@@ -44,7 +44,7 @@ import ProjectModal from '@/views/Projects/components/ProjectModal.vue'
 import GlobalSearch from '@/components/common/layout/GlobalSearch.vue'
 import DesktopCalendar from '../calendar/index.vue'
 import NotificationsPage from '@/views/Notifications/index.vue'
-import { desktopNotifications } from '@desktop/bridge/bridge'
+import { desktopNotifications, desktopRemoteNotifications } from '@desktop/bridge/bridge'
 import DesktopSchedules from '@/views/Schedules/index.vue'
 import DesktopSkills from '@/views/Skills/index.vue'
 import DesktopMcp from '@/views/Mcp/index.vue'
@@ -93,17 +93,22 @@ const contentArea = ref<HTMLElement | null>(null)
 const previewStore = usePreviewStore()
 const unreadNotifications = ref(0)
 let stopNotificationUpdates: (() => void) | undefined
+let stopRemoteNotificationUpdates: (() => void) | undefined
 let notificationRevision = 0
 async function refreshUnreadNotifications() {
   const current = ++notificationRevision
-  const unread = await desktopNotifications.countUnread().catch(() => undefined)
-  if (unread !== undefined && current === notificationRevision) unreadNotifications.value = unread
+  const [local, remote] = await Promise.all([
+    desktopNotifications.countUnread().catch(() => 0),
+    desktopRemoteNotifications.countUnread().catch(() => 0),
+  ])
+  if (current === notificationRevision) unreadNotifications.value = local + remote
 }
 onMounted(() => {
   stopNotificationUpdates = desktopNotifications.onChanged(() => { void refreshUnreadNotifications() })
+  stopRemoteNotificationUpdates = desktopRemoteNotifications.onChanged(() => { void refreshUnreadNotifications() })
   void refreshUnreadNotifications()
 })
-onUnmounted(() => { notificationRevision++; stopNotificationUpdates?.() })
+onUnmounted(() => { notificationRevision++; stopNotificationUpdates?.(); stopRemoteNotificationUpdates?.() })
 
 const activeSection = computed(() => String(route.name ?? 'home'))
 const pendingSkeleton = computed(() => skeletonRoute.value?.name === 'notes' ? 'MindNotes' : skeletonRoute.value?.name === 'canvases' ? 'MindCanvas' : undefined)
@@ -368,7 +373,7 @@ onMounted(() => perform(async () => {
         <component :is="Component" ref="routedPage" />
       </RouterView>
     </section>
-    <NotificationsPage v-if="activeSection === 'notifications'" :desktop="desktopNotifications" @read="refreshUnreadNotifications" />
+    <NotificationsPage v-if="activeSection === 'notifications'" :desktop="desktopNotifications" :desktop-system="desktopRemoteNotifications" @read="refreshUnreadNotifications" />
     <DesktopSchedules v-if="activeSection === 'schedules'" />
     <DesktopSkills v-if="activeSection === 'skills'" />
     <DesktopMcp v-if="activeSection === 'mcp'" />

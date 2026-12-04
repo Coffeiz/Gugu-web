@@ -82,7 +82,7 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
       await writeFile(join(promptRoot, name), '合成提示词')
     const binding = await createConfiguredWebAgentProviderBinding({
       pool, configPath: join(directory, 'test-config.json'), versionSecret: 'synthetic-version-secret', promptRoot,
-      permissionIdentity: 'scheduled-task', contextPolicy: () => ({ memoryEnabled: true, loadOwnerContext: true }), defaultLimit6h: 5,
+      permissionIdentity: 'scheduled-task', contextPolicy: () => ({ memoryEnabled: true, loadOwnerContext: true }),
       environment: { CREDENTIALS_MASTER_KEY: masterKey, BYOK__ENABLED: 'true', AI__MODEL: 'synthetic-platform-model',
         AI__API_KEY: 'synthetic-platform-key', AI__CONTEXT_TOKENS: '4096', AI__REASONING_PERSISTENCE: 'continuation' },
     })

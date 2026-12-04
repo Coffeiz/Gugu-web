@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { desktopRemoteAccount, hasRemoteAccountBridge } from '@desktop/bridge/bridge'
+import type { RemoteAccountState } from '@gugu/auth/contracts'
+import { showAppError } from '@/composables/core/useAppToast'
+import AccountPopup from '@/components/common/layout/AccountPopup.vue'
+import FeedbackModal from '@/components/common/feedback/FeedbackModal.vue'
+import BaseModal from '@/components/common/overlays/BaseModal.vue'
+import CloseButton from '@/components/common/overlays/CloseButton.vue'
+import RemoteAccountPane from '../../account/index.vue'
 import { useMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
 import Brand from '@/components/common/layout/Brand.vue'
 import Icon from '@/components/common/icons/Icon.vue'
@@ -18,6 +27,75 @@ const emit = defineEmits<{
   resizeFinish: []
   resizeKeydown: [event: KeyboardEvent]
 }>()
+
+const account = ref<RemoteAccountState>()
+const accountAvailable = hasRemoteAccountBridge()
+const loginOpen = ref(false)
+const feedbackTarget = ref<{ origin: string; accountId: string }>()
+const signingOut = ref(false)
+const connected = computed(() => account.value?.state === 'connected' ? account.value : undefined)
+const label = computed(() => connected.value?.user.displayName || connected.value?.user.username || t('navigation.localUser'))
+const accountActions = computed(() => [
+  { key: 'feedback', label: t('layout.submitFeedback'), icon: 'status.info', disabled: connected.value?.provider !== 'official-saas' || signingOut.value },
+  { key: 'profile', label: t('navigation.personalSettings'), icon: 'user.default' },
+  ...(accountAvailable ? connected.value || account.value?.state === 'offline'
+    ? [{ key: 'logout', label: t('layout.logout'), icon: 'user.sign-out', danger: true, disabled: signingOut.value }]
+    : [{ key: 'login', label: t('pageUi.saasSignIn'), icon: 'user.default' }]
+    : []),
+])
+
+let refreshId = 0
+async function refreshAccount() {
+  if (!accountAvailable || signingOut.value) return
+  const id = ++refreshId
+  try {
+    const result = await desktopRemoteAccount.status()
+    if (id === refreshId) account.value = result
+  } catch { /* 个人设置仍可打开。 */ }
+}
+
+function signedIn(result: RemoteAccountState) {
+  ++refreshId
+  account.value = result
+  loginOpen.value = false
+}
+
+function submitFeedback(category: string, content: string) {
+  const target = feedbackTarget.value
+  if (!target) throw new Error(t('feedback.submitFailed'))
+  return desktopRemoteAccount.feedback({ ...target, category, content })
+}
+
+async function selectAccountAction(action: string) {
+  if (action === 'profile') emit('openSettings')
+  if (action === 'login') loginOpen.value = true
+  if (action === 'feedback' && connected.value?.provider === 'official-saas') {
+    feedbackTarget.value = { origin: connected.value.origin, accountId: connected.value.user.id }
+  }
+  if (action !== 'logout' || signingOut.value) return
+  signingOut.value = true
+  ++refreshId
+  try {
+    account.value = await desktopRemoteAccount.logout()
+    feedbackTarget.value = undefined
+    window.dispatchEvent(new Event('gugu-chat-models-changed'))
+  } catch {
+    showAppError(t('pageUi.remoteOperationFailed'))
+  } finally {
+    signingOut.value = false
+  }
+}
+
+onMounted(() => {
+  void refreshAccount()
+  window.addEventListener('focus', refreshAccount)
+  window.addEventListener('gugu-chat-models-changed', refreshAccount)
+})
+onUnmounted(() => {
+  ++refreshId
+  window.removeEventListener('focus', refreshAccount)
+  window.removeEventListener('gugu-chat-models-changed', refreshAccount)
+})
 </script>
 
 <template>
@@ -63,15 +141,25 @@ const emit = defineEmits<{
         </button>
       </div>
     </nav>
-    <button type="button" class="sidebar-footer" :aria-label="t('navigation.personalSettings')" :title="t('navigation.personalSettings')" @click="emit('openSettings')">
+    <AccountPopup class="sidebar-footer" :label="label" :actions="accountActions" compact @select="selectAccountAction">
       <span class="settings-avatar" aria-hidden="true"><Icon name="user.default" size="sm" tone="inherit" /></span>
-      <span class="settings-label">{{ t('navigation.localUser') }}</span>
-    </button>
+      <span class="settings-label">{{ label }}</span>
+    </AccountPopup>
     <button class="sidebar-resize" type="button" role="separator" :aria-label="t('navigation.resizeSidebar')" aria-orientation="vertical" :title="t('navigation.resizeSidebarHint')" :aria-valuemin="minWidth" :aria-valuemax="maxWidth" :aria-valuenow="Math.round(width)" :aria-valuetext="compact ? t('navigation.compactSidebar') : t('navigation.sidebarWidth', { width: Math.round(width) })" @pointerdown="emit('resizeStart', $event)" @pointermove="emit('resize', $event)" @pointerup="emit('resizeFinish')" @pointercancel="emit('resizeFinish')" @keydown="emit('resizeKeydown', $event)"></button>
   </aside>
+  <BaseModal :show="loginOpen" width="420px" @close="loginOpen = false">
+    <div v-if="loginOpen" class="sidebar-login card-close-anchor">
+      <h2>{{ t('pageUi.saasSignIn') }}</h2>
+      <CloseButton card-corner :title="t('common.actions.close')" @click="loginOpen = false" />
+      <RemoteAccountPane saas-login @signed-in="signedIn" />
+    </div>
+  </BaseModal>
+  <FeedbackModal :show="!!feedbackTarget" :submit-feedback="submitFeedback" @close="feedbackTarget = undefined" />
 </template>
 
 <style scoped>
+.sidebar-login { padding: var(--space-xl); }
+.sidebar-login h2 { margin: 0 0 var(--space-md); font-size: var(--font-size-lg); }
 .desktop-sidebar {
   --sidebar-bottom-inset: calc(var(--desktop-workspace-edge) + var(--desktop-workspace-inset) + 1px);
   --sidebar-avatar-size: 32px;
@@ -98,7 +186,7 @@ const emit = defineEmits<{
 }
 .desktop-sidebar nav::-webkit-scrollbar { display: none; }
 .nav-group { position: relative; display: grid; gap: 3px; padding: 0 0 9px; }
-.nav-group::after { content: ""; position: absolute; inset: auto 4px 0; height: 1px; background: var(--divider-line); mask-image: var(--sidebar-divider-mask); pointer-events: none; }
+.nav-group:not(:last-child)::after { content: ""; position: absolute; inset: auto 4px 0; height: 1px; background: var(--divider-line); mask-image: var(--sidebar-divider-mask); pointer-events: none; }
 .nav-group-label { padding: 7px 12px 3px; color: var(--text-tertiary, var(--text-secondary)); font-size: 10px; font-weight: 650; letter-spacing: .04em; }
 .nav-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; color: var(--content-secondary, var(--text-secondary)); background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .16s ease, color .16s ease, border-color .16s ease, box-shadow .16s ease; }
 .nav-item :deep(svg) { width: 18px; height: 18px; flex: 0 0 18px; }
@@ -128,7 +216,7 @@ const emit = defineEmits<{
   text-align: center;
 }
 .soon-badge { margin-inline-start: auto; flex: 0 1 auto; min-inline-size: min-content; padding: 2px 4px; text-align: center; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--content-tertiary); font-size: 9px; font-weight: 600; letter-spacing: .04em; }
-.sidebar-footer { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: var(--sidebar-footer-inset); border: 1px solid var(--sidebar-user-border); border-radius: var(--radius-sm); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: var(--sidebar-item-active-shadow); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sidebar-footer { --account-popup-width: trigger; position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: var(--sidebar-footer-inset); border: 1px solid var(--sidebar-user-border); border-radius: var(--radius-sm); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: var(--sidebar-item-active-shadow); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .settings-avatar { display: grid; place-items: center; width: var(--sidebar-avatar-size); height: var(--sidebar-avatar-size); flex: none; border-radius: 50%; background: var(--avatar-fallback-bg); color: var(--content-on-accent); }
 .settings-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .desktop-sidebar.is-compact { --sidebar-footer-overlap: calc(var(--sidebar-avatar-size) / 2); padding-right: 7px; padding-left: 7px; }
@@ -136,7 +224,7 @@ const emit = defineEmits<{
 .desktop-sidebar.is-compact .nav-item { justify-content: center; padding-right: 0; padding-left: 0; }
 .desktop-sidebar.is-compact .nav-group { padding-bottom: 7px; }
 .desktop-sidebar.is-compact .settings-label { display: none; }
-.desktop-sidebar.is-compact .sidebar-footer { align-self: center; justify-content: center; inline-size: var(--sidebar-avatar-size); block-size: var(--sidebar-avatar-size); padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
+.desktop-sidebar.is-compact .sidebar-footer { --account-popup-width: content; align-self: center; justify-content: center; inline-size: var(--sidebar-avatar-size); block-size: var(--sidebar-avatar-size); padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
 .sidebar-resize { position: absolute; z-index: 5; top: var(--desktop-topbar-height); right: -5px; bottom: 0; width: 10px; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; }
 .sidebar-resize::after { position: absolute; top: 50%; left: 4px; width: 2px; height: 36px; border-radius: 2px; background: transparent; content: ''; transform: translateY(-50%); transition: background .15s ease; }
 .sidebar-resize:hover::after,.sidebar-resize:focus-visible::after { background: var(--primary); }
@@ -147,7 +235,7 @@ const emit = defineEmits<{
   .nav-item { justify-content: center; padding: 0; }
   .desktop-sidebar .nav-item.soon-item { padding-inline: 0; }
   .settings-label { display: none; }
-  .sidebar-footer { align-self: center; justify-content: center; inline-size: var(--sidebar-avatar-size); block-size: var(--sidebar-avatar-size); padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
+  .sidebar-footer { --account-popup-width: content; align-self: center; justify-content: center; inline-size: var(--sidebar-avatar-size); block-size: var(--sidebar-avatar-size); padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
   .sidebar-resize { display: none; }
 }
 </style>

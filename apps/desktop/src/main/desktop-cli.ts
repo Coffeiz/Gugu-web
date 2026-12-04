@@ -1,7 +1,21 @@
 import { createServer } from 'node:http'
-import { timingSafeEqual } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 
 export type DesktopCliCommand = (id: number, input: Record<string, unknown>, collection: string, offset: number) => Promise<unknown>
+
+export function desktopCliSettings(
+  mode: { packaged: boolean; dev: boolean; smoke: boolean },
+  env: Partial<Pick<NodeJS.ProcessEnv, 'GUGU_DESKTOP_CLI_PORT' | 'GUGU_DESKTOP_CLI_TOKEN'>>,
+) {
+  const configuredPort = env.GUGU_DESKTOP_CLI_PORT
+  if (mode.smoke || !(mode.packaged || mode.dev || configuredPort)) return null
+  const automatic = !configuredPort
+  return {
+    automatic,
+    port: Number(configuredPort ?? 0),
+    token: automatic ? randomBytes(32).toString('base64url') : env.GUGU_DESKTOP_CLI_TOKEN ?? '',
+  }
+}
 
 export function startDesktopCli(port: number, token: string, commands: ReadonlyMap<string, DesktopCliCommand>) {
   if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535 || !/^[A-Za-z0-9_-]{32,}$/.test(token))

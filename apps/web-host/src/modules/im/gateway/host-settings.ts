@@ -16,15 +16,6 @@ export function createImRuntimeSettings(configPath: string, environment: NodeJS.
         return pythonQueryBoolean(value === 0 || value === 1 ? Boolean(value) : value)
       } catch { throw new Error('IM 记忆配置不可用') }
     },
-    defaultLimit6h(): number | null {
-      try {
-        const document = readConfigOverride(configPath), raw = environment.QUOTA__DEFAULT_TOKEN_LIMIT_6H ?? record(document.quota).default_token_limit_6h
-        if (raw === undefined || raw === null || raw === '') return null
-        const value = Number(raw)
-        if (!Number.isSafeInteger(value) || value < 0) throw new Error()
-        return value
-      } catch { throw new Error('IM 模型配额配置不可用') }
-    },
   }
 }
 

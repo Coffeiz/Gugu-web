@@ -129,7 +129,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
       const ownerSessions = createImOwnerSessions({ pool: options.pool, secretKey: options.secretKey, supportedPlatforms })
       const retired = createImRetiredInbound({ pool: options.pool, secretKey: options.secretKey })
       const model = await createConfiguredImAgentProviderBinding({ pool: options.pool, configPath, versionSecret: options.secretKey,
-        promptRoot: options.promptRoot, environment, permissionIdentity: 'gugu-im-production-tools-v1', defaultLimit6h: settings.defaultLimit6h() })
+        promptRoot: options.promptRoot, environment, permissionIdentity: 'gugu-im-production-tools-v1' })
       const memoryEnabled = async () => settings.memoryEnabled()
       const voice = createImVoiceSelection({ pool: options.pool, document: () => readConfigOverride(configPath), environment,
         async authorize(ownerId) { return (await options.pool.query(`SELECT 1 FROM users WHERE id=$1 AND is_active IS TRUE

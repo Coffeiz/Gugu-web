@@ -88,7 +88,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       async bind(lease, checkpoint) {
         const selection = { modelIdentity: wrongModel ? 'different-model' : checkpoint?.modelIdentity ?? 'synthetic-model', contextWindow: 10000, locale: 'zh-CN', groupChat: false, contextScopeKey: accessVersion, workspaceBinding: null, contextPolicy: { loadOwnerContext: true, memoryEnabled: true } }
         const hash = contextAccessScopeHash(lease.identity, selection, digest)
-        return { selection, usageConfig: { defaultLimit6h: null, byokEnabled: false, localDeployment: false, model: 'synthetic', provider: 'openai', isByok: false }, async resolve() { return { modelIdentity: selection.modelIdentity, accessScopeHash: hash, config: { provider: 'openai', model: 'synthetic' }, systemPrompt: '系统' } }, release() { releases++ } }
+        return { selection, usageConfig: { model: 'synthetic', provider: 'openai', isByok: false }, async resolve() { return { modelIdentity: selection.modelIdentity, accessScopeHash: hash, config: { provider: 'openai', model: 'synthetic' }, systemPrompt: '系统' } }, release() { releases++ } }
       },
       async resources(lease, binding) {
         if (!available) return null
@@ -324,7 +324,7 @@ test('Web 重建器分别校验队列 contextScopeKey 与 Core checkpoint access
     subscribe: (async () => { throw new Error('不应订阅') }) as never, history: { async writeHistory() {} },
     async readReconstructionStatus() { return null },
     async bind() {
-      return { selection, usageConfig: { defaultLimit6h: null, byokEnabled: false, localDeployment: false, model: 'synthetic', provider: 'openai', isByok: false }, async resolve() { return { modelIdentity: selection.modelIdentity, accessScopeHash,
+      return { selection, usageConfig: { model: 'synthetic', provider: 'openai', isByok: false }, async resolve() { return { modelIdentity: selection.modelIdentity, accessScopeHash,
         config: { provider: 'openai', model: 'synthetic' }, systemPrompt: '合成系统' } }, release() { bindingReleases++ } }
     },
     async resources() {

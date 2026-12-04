@@ -11,14 +11,14 @@ test('运行记忆开关每次读取真实配置，override覆盖环境，读操
     const settings = createImRuntimeSettings(path, { AGENT__MEMORY_ENABLED: 'false', QUOTA__DEFAULT_TOKEN_LIMIT_6H: '1200' })
     await writeFile(path, JSON.stringify({ agent: { memory_enabled: true }, quota: { default_token_limit_6h: 2400 }, synthetic: { keep: true } }))
     const before = await readFile(path, 'utf8')
-    assert.equal(settings.memoryEnabled(), true); assert.equal(settings.defaultLimit6h(), 1200)
+    assert.equal(settings.memoryEnabled(), true)
     assert.equal(await readFile(path, 'utf8'), before)
     await writeFile(path, JSON.stringify({ agent: { memory_enabled: false } })); assert.equal(settings.memoryEnabled(), false)
     await writeFile(path, '{}'); assert.equal(settings.memoryEnabled(), false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('坏JSON与无效开关/配额不伪装默认值，固定错误不包含原始配置', async () => {
+test('坏JSON与无效开关不伪装默认值，固定错误不包含原始配置', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-im-settings-')), path = join(root, 'config.json')
   try {
     for (const value of ['{"synthetic-private":', '{"agent":{"memory_enabled":"synthetic-private"}}']) {
@@ -28,6 +28,6 @@ test('坏JSON与无效开关/配额不伪装默认值，固定错误不包含原
       })
     }
     await writeFile(path, '{"quota":{"default_token_limit_6h":"synthetic-private"}}')
-    assert.throws(() => createImRuntimeSettings(path, {}).defaultLimit6h(), { message: 'IM 模型配额配置不可用' })
+    assert.equal(createImRuntimeSettings(path, {}).memoryEnabled(), true)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

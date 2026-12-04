@@ -23,6 +23,10 @@ LoopScope 是 Gugu monorepo 中暂存的独立 AgentLoop 开发工具。它拥�
 
 Trace 正文属于受控开发诊断数据，LoopScope 允许在 Context、Input、Output 和 Tool 面板查看真实内容；凭据、登录 Token、Provider API Key 和数据库密码不得写入 Trace。
 
+## 前端文案
+
+在 `frontend/src/i18n/sections/` 按功能维护文案。每个 section 同时包含 `zh-CN` 和 `en-US`，与咕咕前端 shared i18n 使用相同的组织方式。`messages.ts` 负责组装词条，组件通过 `useLoopScopeI18n()` 读取。
+
 ## 启动
 
 ### Backend（TypeScript Collector）

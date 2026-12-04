@@ -14,8 +14,8 @@
     <p v-if="error" class="pm-msg err">{{ error }}</p>
 
     <div class="data-options">
-      <Checkbox v-model="includeDrafts" :disabled="desktop" class="data-option">{{ t('profileDataUi.includeDrafts') }}</Checkbox>
-      <Checkbox v-model="includeImMemory" :disabled="desktop" class="data-option">{{ t('profileDataUi.includeImMemory') }}</Checkbox>
+      <Checkbox v-model="includeDrafts" :disabled="creating" class="data-option">{{ t('profileDataUi.includeDrafts') }}</Checkbox>
+      <Checkbox v-model="includeImMemory" :disabled="creating" class="data-option">{{ t('profileDataUi.includeImMemory') }}</Checkbox>
     </div>
     <p class="data-muted">{{ t(desktop ? 'profileDataUi.desktopFileHint' : 'profileDataUi.fileExportHint') }}</p>
     <p class="data-warning">{{ t('profileDataUi.sensitiveHint') }}</p>
@@ -181,7 +181,7 @@ const attemptedResumeJobs = new Set<string>()
 const importing = ref(false)
 const applying = ref(false)
 const error = ref('')
-const includeDrafts = ref(!desktop)
+const includeDrafts = ref(true)
 const includeImMemory = ref(!desktop)
 let pollTimer: ReturnType<typeof setInterval> | undefined
 
@@ -199,11 +199,12 @@ function createIdempotencyKey(): string {
   return `data-portability-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+const excludedExportCategories = new Set(['archive_docs', 'files', 'feedback', 'workspaces', 'connections'])
 const visibleCategories = computed(() => Object.keys(inventory.value ?? preview.value?.categories ?? {}).filter(key =>
-  !['archive_docs', 'drafts', 'im_memory', 'files'].includes(key),
+  !excludedExportCategories.has(key) && key !== 'drafts' && key !== 'im_memory',
 ))
 const totalBytes = computed(() => Object.entries(preview.value?.categories ?? {})
-  .reduce((sum, [key, value]) => key === 'files' ? sum : sum + value.bytes, 0))
+  .reduce((sum, [key, value]) => excludedExportCategories.has(key) ? sum : sum + value.bytes, 0))
 onMounted(async () => {
   if (desktop) {
     try {
@@ -240,7 +241,7 @@ async function exportDesktopArchive() {
   creating.value = true
   error.value = ''
   try {
-    await local.exportBusinessArchive()
+    await local.exportBusinessArchive({ includeDrafts: includeDrafts.value, includeImMemory: includeImMemory.value })
   } catch {
     error.value = t('profileDataUi.exportFailed')
   } finally {
@@ -295,7 +296,7 @@ async function createExport() {
   creating.value = true
   error.value = ''
   try {
-    const categories = Object.keys(preview.value.categories).filter(key => key !== 'archive_docs' && key !== 'files'
+    const categories = Object.keys(preview.value.categories).filter(key => !excludedExportCategories.has(key)
       && (includeDrafts.value || key !== 'drafts') && (includeImMemory.value || key !== 'im_memory'))
     await dataPortabilityApi.createExport(categories, createIdempotencyKey())
     await loadJobs()

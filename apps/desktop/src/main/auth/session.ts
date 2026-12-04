@@ -5,6 +5,7 @@ import { remoteLoginInputSchema, type RemoteAccountState, type RemoteLoginInput,
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { DesktopError } from '../core-host.js'
 import type { createDesktopProjectSync } from './project-sync.js'
+import type { createTaskNoticeSync } from './task-notice-sync.js'
 import type { createRemoteSessionStore } from './store.js'
 
 export function createRemoteAccountHandlers(
@@ -14,6 +15,7 @@ export function createRemoteAccountHandlers(
   getDeviceId?: () => Promise<string>,
   projectSync?: ReturnType<typeof createDesktopProjectSync>,
   registerBackgroundSync?: (sync: () => Promise<unknown>) => void,
+  taskNotices?: ReturnType<typeof createTaskNoticeSync>,
 ) {
   // 登录切换、恢复和退出一次只执行一个，避免旧请求清掉新会话。
   let tail: Promise<unknown> = Promise.resolve()
@@ -25,8 +27,11 @@ export function createRemoteAccountHandlers(
 
   registerBackgroundSync?.(() => run(async () => {
     const session = await store.read()
-    if (session?.provider === 'official-saas' && (await projectSync?.(session))?.unavailable)
-      throw new Error('Project sync unavailable')
+    if (session?.provider !== 'official-saas') return
+    const [notices, projects] = await Promise.allSettled([taskNotices?.push(session), projectSync?.(session)])
+    if (notices.status === 'rejected') throw notices.reason
+    if (projects.status === 'rejected') throw projects.reason
+    if (projects.value?.unavailable) throw new Error('Project sync unavailable')
   }))
 
   async function connected(session: RemoteSession, user: RemoteUser, action?: Parameters<NonNullable<typeof projectSync>>[1]): Promise<RemoteAccountState> {
@@ -35,7 +40,10 @@ export function createRemoteAccountHandlers(
     void client.recordSaasDesktopActivity(session).catch(() => { /* 活跃统计不影响账号连接。 */ })
     if (projectSync) {
       const sync = await projectSync(session, action)
-      return { ...state, provider: session.provider, projectSync: sync }
+      const taskNoticesEnabled = action?.action === 'enable-all' && sync.bound && sync.workspace?.bound
+        ? await taskNotices?.configure(session, true)
+        : await taskNotices?.enabled(session)
+      return { ...state, provider: session.provider, projectSync: sync, taskNoticesEnabled }
     }
     try {
       return { ...state, provider: session.provider, projects: await client.saasProjects(session) }
@@ -63,27 +71,36 @@ export function createRemoteAccountHandlers(
     }),
     [DESKTOP_CHANNELS.remoteAccount]: (value?: unknown): Promise<RemoteAccountState> => run(async () => {
       let action: Parameters<NonNullable<typeof projectSync>>[1]
+      const input = value as { action?: unknown; displayName?: unknown } | null | undefined
+      const profile = input?.action === 'refresh-profile' || input?.action === 'save-profile'
       if (value !== undefined) {
-        const input = value as { action?: unknown } | null
         if (input?.action === 'enable-auto' || input?.action === 'enable-workspace' || input?.action === 'enable-all')
           action = { action: input.action }
-        else throw new DesktopError('invalid_request', '项目同步操作无效')
+        else if (!profile) throw new DesktopError('invalid_request', '账号操作无效')
       }
       const session = await store.read()
       if (!session) return { state: 'signed-out' }
-      if (action) {
+      if (action || profile) {
         const target = value as { origin?: unknown; accountId?: unknown }
         if (session.provider !== 'official-saas' || session.origin !== target.origin || session.accountId !== target.accountId)
           throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
       }
+      const displayName = input?.displayName
+      if (input?.action === 'save-profile' && displayName !== null &&
+          (typeof displayName !== 'string' || [...displayName].length > 100 || displayName.includes(String.fromCharCode(0))))
+        throw new DesktopError('invalid_request', '显示名称格式无效')
       try {
-        const user = await client.restore(session)
+        const user = input?.action === 'save-profile'
+          ? await client.updateProfile(session, typeof displayName === 'string' ? displayName.trim() || null : null)
+          : await client.restore(session)
+        if (profile) return { state: 'connected', origin: session.origin, user, provider: 'official-saas' }
         return connected(session, user, action)
       } catch (error) {
         if (error instanceof RemoteAuthError && error.code === 'session_expired') {
           await store.clear()
           return { state: 'expired', origin: session.origin }
         }
+        if (input?.action === 'save-profile') throw new DesktopError('storage_error', '无法保存 SaaS 账号资料')
         return { state: 'offline', origin: session.origin }
       }
     }),
@@ -94,7 +111,10 @@ export function createRemoteAccountHandlers(
     },
     [DESKTOP_CHANNELS.remoteLogout]: (): Promise<RemoteAccountState> => run(async () => {
       const session = await store.read()
-      if (session?.provider === 'official-saas') await client.logoutSaas(session)
+      if (session?.provider === 'official-saas') {
+        await taskNotices?.configure(session, false)
+        await client.logoutSaas(session)
+      }
       await store.clear()
       return { state: 'signed-out' }
     }),
@@ -104,6 +124,7 @@ export function createRemoteAccountHandlers(
     return run(async () => {
       try {
         const { session, user } = await client.login(input, await getDeviceId?.())
+        await taskNotices?.rebind(session)
         await store.write(session)
         return connected(session, user)
       } catch (error) {

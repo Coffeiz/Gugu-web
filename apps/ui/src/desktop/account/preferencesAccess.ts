@@ -6,7 +6,7 @@ import { createDesktopCapabilityAccess } from './capabilityAccess'
 export const desktopPreferencesAccess: LocalPreferencesAccess = {
   applyBusinessArchive: id => callDesktopBridge(bridge => bridge.applyBusinessArchive(id)),
   preflightBusinessArchive: () => callDesktopBridge(bridge => bridge.preflightBusinessArchive()),
-  exportBusinessArchive: () => callDesktopBridge(bridge => bridge.exportBusinessArchive()),
+  exportBusinessArchive: options => callDesktopBridge(bridge => bridge.exportBusinessArchive(options)),
   dataInventory: () => callDesktopBridge(bridge => bridge.dataInventory()),
   capabilities: createDesktopCapabilityAccess,
   appearance: desktopData.appearance,

@@ -1,4 +1,4 @@
-import { discoverUserSkillBundles } from '../agent/skills/bundle-store.js'
+import { discoverSkillBundles } from '../agent/skills/bundle-store.js'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
@@ -21,19 +21,27 @@ const sources = [
 export async function readDesktopDataInventory(db: Kysely<Database>, ownerId: string, memoryFiles?: Pick<DesktopMemoryFiles, 'readAll'>, skillDataRoot?: string) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   return db.transaction().execute(async trx => {
-    const counts: Record<string, number> = { skills: skillDataRoot ? (await discoverUserSkillBundles(skillDataRoot, ownerId)).skills.length : 0 }
+    const bundles = skillDataRoot ? await Promise.all([
+      discoverSkillBundles(skillDataRoot, ownerId, 'user'),
+      discoverSkillBundles(skillDataRoot, ownerId, 'clawhub'),
+    ]) : []
+    const counts: Record<string, number> = { skills: bundles.reduce((sum, result) => sum + result.skills.length, 0) }
     for (const [category, table] of sources) {
       const { rows } = await sql<{ count: number }>`
         SELECT COUNT(*) AS count FROM ${sql.table(table)} WHERE user_id = ${owner}
       `.execute(trx)
       counts[category] = (counts[category] ?? 0) + Number(rows[0]!.count)
     }
-    const { rows: [conversation] } = await sql<{ messages: number; batches: number }>`
+    const { rows: [conversation] } = await sql<{ messages: number; batches: number; attachments: number }>`
       SELECT (SELECT COUNT(*) FROM conversation_messages m JOIN conversation_sessions s ON s.id = m.session_id WHERE s.user_id = ${owner}) AS messages,
-             (SELECT COUNT(*) FROM conversation_batches b JOIN conversation_sessions s ON s.id = b.session_id WHERE s.user_id = ${owner}) AS batches
+             (SELECT COUNT(*) FROM conversation_batches b JOIN conversation_sessions s ON s.id = b.session_id WHERE s.user_id = ${owner}) AS batches,
+             (SELECT COUNT(*) FROM chat_attachments a JOIN conversation_messages m ON m.id = a.message_id
+              JOIN conversation_sessions s ON s.id = m.session_id WHERE a.user_id = ${owner}
+              AND s.user_id = ${owner} AND a.state = 'attached') AS attachments
     `.execute(trx)
     counts.desktop_messages = Number(conversation!.messages)
     counts.desktop_batches = Number(conversation!.batches)
+    counts.desktop_attachments = Number(conversation!.attachments)
     const queued = await sql<{ target: string; body: string }>`
       SELECT target, body FROM desktop_agent_memory WHERE user_id = ${owner}
       UNION ALL SELECT target, body FROM desktop_agent_memory_documents WHERE user_id = ${owner}

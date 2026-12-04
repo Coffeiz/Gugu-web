@@ -6,7 +6,7 @@
 // 输入框里排好的加粗发出去就没了。mindRef 保持聊天口径 @label（笔记存储用的
 // [[type:id|label]] 语法不进聊天文本）。输入框本体不做 md 渲染，保持富文本编辑。
 import type { MindDocNode } from '@/composables/mind/useMindEditor'
-import { chatUi } from '@/i18n/sections/chat'
+import { chatUi } from '@/i18n/sections/agent/chat'
 import { wrapMd } from '@/composables/mind/useMindEditor'
 
 function inlineToChatMd(nodes: MindDocNode[] = []): string {

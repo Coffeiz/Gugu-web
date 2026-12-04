@@ -62,11 +62,12 @@
         <div class="sidebar-section-title">{{ t('calendar.event') }}<span v-if="selectedDayEvents.length" class="sidebar-note-count">{{ selectedDayEvents.length }}</span></div>
         <button ref="addButton" class="add-event-btn" @click="$emit('add-event', addButton)"><Icon name="action.add" :size="13" />{{ t('calendar.addEvent') }}</button>
       </div>
-      <div v-for="ev in selectedDayEvents" :key="ev.id" class="sidebar-ev sidebar-event app-hover-actions"
+      <div v-for="ev in selectedDayEvents" :key="ev.id" class="sidebar-ev sidebar-event"
+           :class="{ 'app-hover-actions': !ev.external }"
            :data-calendar-edit-event="ev.id"
            :data-event-id="ev.id" @click.left="$emit('edit-event', { item: ev, event: $event })"
            @contextmenu.prevent="$emit('edit-event', { item: ev, event: $event })">
-        <div class="sidebar-ev-body app-hover-action-content">
+        <div class="sidebar-ev-body" :class="{ 'app-hover-action-content': !ev.external }">
           <div class="sidebar-ev-name">
             <span v-if="ev.time" class="sidebar-ev-time" :class="{ 'has-end-time': ev.endTime }">{{ ev.time }}{{ ev.endTime ? '–' + ev.endTime : '' }}<span v-if="isNextDay(ev.time, ev.endTime)" class="nextday-mini">{{ t('calendar.nextDay') }}</span></span>
             {{ ev.name }}

@@ -54,6 +54,13 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
       if (migration.prerequisites?.some(name => !definition(name)))
         throw new DatabaseError('schema_upgrade_required', 'SQLite 逻辑迁移缺少依赖对象')
       for (const { sql, parameters } of migration.statements) db.prepare(sql).run(...parameters)
+      for (const id of migration.refreshSqliteDefinitions ?? []) {
+        const previous = plans.find(plan => plan.id === id && plan.id < migration.id)
+        if (!previous) throw new DatabaseError('schema_upgrade_required', 'SQLite 迁移定义更新目标无效')
+        const updated = db.prepare('UPDATE main.gugu_logical_migrations SET definition_hash=? WHERE id=?')
+          .run(fingerprint(previous), id)
+        if (updated.changes !== 1) throw new DatabaseError('schema_upgrade_required', 'SQLite 迁移定义更新目标未应用')
+      }
       db.prepare('INSERT INTO main.gugu_logical_migrations(id,checksum,definition_hash) VALUES(?,?,?)').run(migration.id, migration.checksum, fingerprint(migration))
     }
     return 'applied'

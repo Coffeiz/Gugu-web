@@ -17,38 +17,6 @@
       <div class="global-card">
         <div class="quota-fields">
           <div class="quota-field">
-            <label class="qf-label">{{ t('adminQuota.token6h') }}
-              <span class="qf-hint">{{ t('adminQuota.burstHint') }}</span>
-            </label>
-            <div class="qf-input-row">
-              <input v-model.number="globalDraft.token6h" class="qf-input" type="number" min="0" :placeholder="t('adminQuota.unlimited')" />
-              <span class="qf-unit">tokens</span>
-            </div>
-            <div class="qf-presets">
-              <button class="preset-chip" @click="globalDraft.token6h = null">{{ t('adminQuota.unlimited') }}</button>
-              <button class="preset-chip" @click="globalDraft.token6h = 50000">50k</button>
-              <button class="preset-chip" @click="globalDraft.token6h = 100000">100k</button>
-              <button class="preset-chip" @click="globalDraft.token6h = 300000">300k</button>
-            </div>
-          </div>
-
-          <div class="quota-field">
-            <label class="qf-label">{{ t('adminQuota.tokenWeek') }}
-              <span class="qf-hint">{{ t('adminQuota.mondayReset') }}</span>
-            </label>
-            <div class="qf-input-row">
-              <input v-model.number="globalDraft.tokenWeek" class="qf-input" type="number" min="0" :placeholder="t('adminQuota.unlimited')" />
-              <span class="qf-unit">tokens</span>
-            </div>
-            <div class="qf-presets">
-              <button class="preset-chip" @click="globalDraft.tokenWeek = null">{{ t('adminQuota.unlimited') }}</button>
-              <button class="preset-chip" @click="globalDraft.tokenWeek = 200000">200k</button>
-              <button class="preset-chip" @click="globalDraft.tokenWeek = 500000">500k</button>
-              <button class="preset-chip" @click="globalDraft.tokenWeek = 1000000">1M</button>
-            </div>
-          </div>
-
-          <div class="quota-field">
             <label class="qf-label">{{ t('adminQuota.searchDaily') }}</label>
             <div class="qf-input-row">
               <input v-model.number="globalDraft.searchDaily" class="qf-input" type="number" min="0" :placeholder="t('adminQuota.unlimited')" />
@@ -93,7 +61,7 @@
         <template v-else>
           <div class="ut-head">
             <span class="col-user">{{ t('adminQuota.user') }}</span>
-            <span class="col-token">{{ t('adminQuota.weekUsage') }}</span>
+            <span class="col-token">{{ t('adminQuota.searchDaily') }}</span>
             <span class="col-action"></span>
           </div>
           <div v-for="u in overrideUsers" :key="u.id" class="ut-row">
@@ -105,14 +73,7 @@
               </span>
             </span>
             <span class="col-token">
-              <span class="quota-cell">
-                <span class="quota-used">{{ fmtTokens(u.tokens_week) }}</span>
-                <span class="quota-sep">/</span>
-                <span class="quota-limit">{{ u.token_limit_weekly === -1 ? t('adminQuota.unlimited') : (fmtTokens(u.token_limit_weekly) || '—') }}</span>
-                <span class="usage-bar-bg" v-if="u.token_limit_weekly > 0">
-                  <span class="usage-bar-fill token-fill" :style="tokenBarStyle(u)"></span>
-                </span>
-              </span>
+              <span>{{ u.search_limit_daily }}</span>
             </span>
             <span class="col-action">
               <button class="action-btn" @click="openEdit(u)">{{ t('adminQuota.edit') }}</button>
@@ -134,7 +95,7 @@
         <template v-else>
           <div class="ut-head">
             <span class="col-user">{{ t('adminQuota.user') }}</span>
-            <span class="col-token">{{ t('adminQuota.monthUsage') }}</span>
+            <span class="col-token">{{ t('adminQuota.searchDaily') }}</span>
             <span class="col-status">{{ t('adminQuota.status') }}</span>
             <span class="col-action"></span>
           </div>
@@ -147,11 +108,11 @@
               </span>
             </span>
             <span class="col-token">
-              <span class="usage-text">{{ fmtTokens(u.tokens_month) }}</span>
+              <span>{{ u.search_limit_daily ?? t('adminQuota.followGlobal') }}</span>
             </span>
             <span class="col-status">
-              <span class="quota-badge" :class="(u.token_limit_6h != null || u.token_limit_weekly != null || u.search_limit_daily != null) ? 'custom' : 'default'">
-                {{ (u.token_limit_6h != null || u.token_limit_weekly != null || u.search_limit_daily != null) ? t('adminQuota.custom') : t('adminQuota.globalDefault') }}
+              <span class="quota-badge" :class="(u.search_limit_daily != null) ? 'custom' : 'default'">
+                {{ (u.search_limit_daily != null) ? t('adminQuota.custom') : t('adminQuota.globalDefault') }}
               </span>
             </span>
             <span class="col-action">
@@ -183,7 +144,7 @@ const adminStore  = useAdminStore()
 const { t } = useI18n()
 const configStore = useConfigStore()
 const quotaAdmin = useQuotaAdmin(adminStore, configStore)
-const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing, search, onSearch, overrideUsers, allUsers, loadUsers, editTarget, editSaving, openEdit, saveEdit, clearQuota, avatarChar, avatarStyle, fmtTokens, tokenBarStyle } = quotaAdmin
+const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing, search, onSearch, overrideUsers, allUsers, loadUsers, editTarget, editSaving, openEdit, saveEdit, clearQuota, avatarChar, avatarStyle } = quotaAdmin
 
 </script>
 
@@ -303,17 +264,9 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 }
 .username-sub { font-size: 11px; color: rgba(255,255,255,0.3); }
 
-.quota-cell { display: flex; align-items: center; gap: 5px; }
 .quota-used  { font-size: 12px; color: rgba(255,255,255,0.75); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
 .quota-sep   { font-size: 12px; color: rgba(255,255,255,0.2); }
-.quota-limit { font-size: 12px; color: rgba(255,255,255,0.3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.usage-bar-bg {
-  width: 50px; height: 3px; border-radius: 2px; flex-shrink: 0;
-  background: rgba(255,255,255,0.08); overflow: hidden;
-}
-.usage-bar-fill { display: block; height: 100%; border-radius: 2px; transition: width 0.3s; }
 
-.usage-text { font-size: 12px; color: rgba(255,255,255,0.4); }
 
 .quota-badge {
   display: inline-block; padding: 2px var(--space-sm); border-radius: 20px; font-size: 11px; font-weight: 600;

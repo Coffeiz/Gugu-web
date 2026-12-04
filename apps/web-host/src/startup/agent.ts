@@ -7,7 +7,6 @@ import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/s
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
 import { sceneAllowsPrompt } from '@gugu/core/agent'
 import { createWebProjectWorkspaceBinding, webWorkspaceLocation } from '../modules/workspaces/project-links.js'
-import { createPostgresUserQuotaReader } from '../modules/auth/quota/read.js'
 import { registerWebSubagentStartup } from '../modules/agent/run/start.js'
 import { createWebAgentShell } from '../modules/agent/tools/shell/sandbox.js'
 import { createWebSearcherFileAccess } from '../modules/agent/tools/files/searcher.js'
@@ -149,7 +148,7 @@ import { createRedisAgentCancellationCommands, createRedisScheduledTaskCommands,
 import { createWebAgentLog, writeTimestampedAgentDiagnostic } from '../modules/agent/run/diagnostics.js'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import type { createMindServices } from './mind.js'
-import { booleanSetting, objectSetting, userQuotaSettings } from './settings.js'
+import { booleanSetting, objectSetting, serverTimezoneSetting } from './settings.js'
 import type { FilesystemAuthorizationConfirmationPort } from '../modules/agent/sandbox/authorization.js'
 import type { TaskWriteOptions } from '../modules/scheduled-tasks/store.js'
 import type { createWebScheduledAttachmentResources } from '../modules/scheduled-tasks/delivery/files.js'
@@ -393,7 +392,7 @@ export async function createAgentServices(options: AgentDependencies) {
     const searchSettings = objectSetting(override.search)
     const memoryEnabled = booleanSetting(undefined, agentSettings.memory_enabled, true)
     const ragEnabled = booleanSetting(undefined, searchSettings.rag_enabled, true)
-    const serverTimezone = userQuotaSettings(config, env).serverTimezone
+    const serverTimezone = serverTimezoneSetting()
     const promptRoot = webAgentPromptRoot(config.storageLocalPath)
     const readPrompts = createWebAgentPromptReader(promptRoot)
     if (Object.values(readPrompts()).some(value => !value.trim())) throw new Error('Web Agent 提示词不可用')
@@ -415,7 +414,6 @@ export async function createAgentServices(options: AgentDependencies) {
       promptRoot,
       environment: env,
       permissionIdentity: 'web-agent-owner-context-v1',
-      defaultLimit6h: userQuotaSettings(config, env).defaultLimit6h,
       async readWorkspaceBinding(identity) {
         const target = await readFileWorkspace(identity.ownerId, Number(identity.sessionId), { explicitOnly: true })
         return target ? {
@@ -832,7 +830,6 @@ export async function createAgentServices(options: AgentDependencies) {
             AND attname='compaction_through' AND NOT attisdropped) AS compaction`)
       if (schema?.available) reflectionIntervals = createPostgresWebReflectionIntervals({ pool, modelScope: reflectionModelScope, compactionEnabled: schema.compaction, secretKey: config.secretKey })
       const source = createPostgresOwnerReflectionSource(pool)
-      const quota = createPostgresUserQuotaReader(pool, userQuotaSettings(config, env))
       ownerReflectionWork = createOwnerReflectionWork({
         async claim() { return await legacyReflectionClaim() ?? await reflectionIntervals?.claim() ?? null },
         writer: createLocalOwnerReflectionWriter({
@@ -845,11 +842,6 @@ export async function createAgentServices(options: AgentDependencies) {
           transport: model => createNodeProviderTransportFactory({ allowLocal: !model.isByok, environment: () => env }),
           readPrompt: async () => readAgentPrompt('reflection.md', promptRoot),
           timezone: serverTimezone,
-          async canSpend(ownerId) {
-            const state = await quota(ownerId)
-            return (state.limit_6h === null || state.used_6h < state.limit_6h)
-              && (state.limit_weekly === null || state.used_weekly < state.limit_weekly)
-          },
           diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思分支失败'),
         }),
         diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思批次未完成'),

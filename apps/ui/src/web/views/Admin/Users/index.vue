@@ -58,15 +58,6 @@
             <span class="col-usage">
               <span class="usage-wrap">
                 <span class="usage-num">{{ fmtTokens(u.tokens_week) }}</span>
-                <template v-if="u.token_limit_weekly === -1">
-                  <span class="usage-limit">/ {{ t('adminQuota.unlimited') }}</span>
-                </template>
-                <template v-else-if="u.token_limit_weekly > 0">
-                  <span class="usage-bar-bg">
-                    <span class="usage-bar-fill" :style="tokenBarStyle(u)"></span>
-                  </span>
-                  <span class="usage-limit">/ {{ fmtTokens(u.token_limit_weekly) }}</span>
-                </template>
               </span>
             </span>
             <span class="col-status">
@@ -246,11 +237,6 @@ function fmtTokens(n: number) {
   return String(n)
 }
 
-function tokenBarStyle(u: any) {
-  const pct = u.token_limit_weekly ? Math.min(100, (u.tokens_week / u.token_limit_weekly) * 100) : 0
-  const color = pct >= 90 ? 'rgba(220,80,80,0.8)' : pct >= 70 ? 'rgba(220,160,60,0.8)' : 'rgba(80,160,200,0.7)'
-  return { width: pct + '%', background: color }
-}
 
 
 
@@ -350,18 +336,6 @@ onMounted(load)
 .usage-num {
   font-size: 12px; color: rgba(255,255,255,0.55);
   font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.usage-bar-bg {
-  flex: 1; min-width: 30px; max-width: 60px;
-  height: 3px; border-radius: 2px;
-  background: rgba(255,255,255,0.08); overflow: hidden;
-}
-.usage-bar-fill {
-  display: block; height: 100%; border-radius: 2px;
-  transition: width 0.3s ease;
-}
-.usage-limit {
-  font-size: 11px; color: rgba(255,255,255,0.25); white-space: nowrap;
 }
 
 .status-tag {

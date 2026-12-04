@@ -8,7 +8,7 @@ const url=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG：模型usage加密冻结/并发重放不覆写，冲突/跨scope/错密钥/密文篡改均拒绝，持锁client读取不争池或死锁',{skip:!url&&'需要显式隔离PG'},async()=>{
  const {Pool}=await import('pg'),schema=`im_binding_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:url}),pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:1})
  const owner=randomUUID(),other=randomUUID(),identity={ownerId:owner,sessionId:'1',runId:'synthetic-binding-run'},secret=randomUUID()
- const binding={modelIdentity:'synthetic-provider/model',accessVersion:'a'.repeat(64),usage:{byokEnabled:false,localDeployment:true,isByok:false,model:'synthetic-model',provider:'synthetic-provider',defaultLimit6h:null}}
+ const binding={modelIdentity:'synthetic-provider/model',accessVersion:'a'.repeat(64),usage:{isByok:false,model:'synthetic-model',provider:'synthetic-provider',}}
  try{
   await admin.query(`CREATE SCHEMA "${schema}"`)
   await pool.query('CREATE TABLE users(id uuid PRIMARY KEY);CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid)')

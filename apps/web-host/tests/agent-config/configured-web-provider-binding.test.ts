@@ -25,7 +25,6 @@ test('configured Web provider derives an opaque scope from synthetic Host config
       pool: pool(), configPath, versionSecret: 'synthetic-version-secret', promptRoot,
       permissionIdentity: 'web-agent-rag-read-v1:search_conversations,search_memory',
       contextPolicy: () => ({ loadOwnerContext: true, memoryEnabled: true }),
-      defaultLimit6h: 0,
     }
     const first = await createConfiguredWebAgentProviderBinding({
       ...common,
@@ -41,8 +40,7 @@ test('configured Web provider derives an opaque scope from synthetic Host config
     assert.equal(runBinding.selection.locale, 'en-US')
     assert.equal(runBinding.selection.contextPolicy.loadOwnerContext, true)
     assert.equal(runBinding.compactionInstruction, 'synthetic compress_conv.md')
-    assert.deepEqual(runBinding.usageConfig, { defaultLimit6h: 0, byokEnabled: false, localDeployment: false,
-      model: 'synthetic-model-a', provider: 'qwen', isByok: false })
+    assert.deepEqual(runBinding.usageConfig, { model: 'synthetic-model-a', provider: 'qwen', isByok: false })
     runBinding.release()
 
     await unlink(join(promptRoot, 'compress_conv.md'))
@@ -71,14 +69,12 @@ test('configured Web provider runs the platform model when BYOK is enabled but n
       environment: { AI__MODEL: 'synthetic-platform-model' },
       permissionIdentity: 'web-agent-rag-read-v1:search_conversations,search_memory',
       contextPolicy: () => ({ loadOwnerContext: true, memoryEnabled: true }),
-      defaultLimit6h: null,
     })
 
     const version = await provider.accessVersion(identity)
     assert.match(version, /^[a-f0-9]{64}$/)
     const runBinding = await provider.bindRun(identity, 'zh-CN')
-    assert.deepEqual(runBinding.usageConfig, { defaultLimit6h: null, byokEnabled: true, localDeployment: false,
-      model: 'synthetic-platform-model', provider: 'qwen', isByok: false })
+    assert.deepEqual(runBinding.usageConfig, { model: 'synthetic-platform-model', provider: 'qwen', isByok: false })
     runBinding.release()
   } finally {
     await rm(directory, { recursive: true, force: true })
@@ -112,7 +108,6 @@ test('Host 启动后保存首条 BYOK 凭据即可显式绑定该模型', async 
       environment: { CREDENTIALS_MASTER_KEY_FILE: keyFile },
       permissionIdentity: 'synthetic-permissions',
       contextPolicy: () => ({ loadOwnerContext: true, memoryEnabled: true }),
-      defaultLimit6h: null,
     })
     await writeFile(keyFile, masterKey, { mode: 0o600 })
     const pinned = await provider.pin(identity, 1)

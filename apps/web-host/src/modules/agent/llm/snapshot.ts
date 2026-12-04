@@ -12,9 +12,8 @@ export interface ModelSnapshotBoundary {
 }
 
 /** 未显式注入可跨进程协调所有写入的边界时拒绝服务，不读取任何默认路径。 */
-export function createAtomicAgentModelSnapshot(pool: Pick<Pool, 'connect'>, versionSecret: string, boundary: ModelSnapshotBoundary | null, defaultLimit6h: number | null) {
+export function createAtomicAgentModelSnapshot(pool: Pick<Pool, 'connect'>, versionSecret: string, boundary: ModelSnapshotBoundary | null) {
   if (!versionSecret || !boundary) throw new Error('模型配置一致性边界不可用')
-  if (defaultLimit6h !== null && (!Number.isSafeInteger(defaultLimit6h) || defaultLimit6h < 0)) throw new RangeError('默认 Agent 用量限制无效')
   const select = async (identity: RunIdentity, signal: AbortSignal, ref?: string, credentialId?: number | null): Promise<RecoverableModelSnapshot> => boundary.withLockedConfig(async () => {
     signal.throwIfAborted()
     const selected = await boundary.readLockedModel(identity, ref, signal)
@@ -30,7 +29,7 @@ export function createAtomicAgentModelSnapshot(pool: Pick<Pool, 'connect'>, vers
       if (!accessScope?.contextScopeKey || !/^[a-f0-9]{64}$/.test(accessScope.contextScopeKey)
         || !accessScope.accessScopeHash || !/^[a-f0-9]{64}$/.test(accessScope.accessScopeHash)) throw new Error('模型访问范围不可用')
       await client.query('COMMIT'); committed = true
-      return { ...selected, ...credentials, ...accessScope, defaultLimit6h }
+      return { ...selected, ...credentials, ...accessScope }
     } catch (error) {
       if (client && !committed) try { await client.query('ROLLBACK') } catch { discard = true }
       selected.release()

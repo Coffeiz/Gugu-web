@@ -35,7 +35,7 @@ export function freezeImAgentProviderScope(identity: RunIdentity, actor: ImActor
 /** 复用文件锁 + PG repeatable-read 快照及原有可恢复 Provider；不创建另一套模型循环。 */
 export async function createConfiguredImAgentProviderBinding(options: {
   pool: Pick<Pool, 'connect'>; configPath: string; versionSecret: string; promptRoot: string
-  environment: NodeJS.ProcessEnv; permissionIdentity: string; defaultLimit6h: number | null
+  environment: NodeJS.ProcessEnv; permissionIdentity: string
 }) {
   if (!options.permissionIdentity.trim()) throw new TypeError('IM Agent 权限版本未配置')
   const configured = await readConfiguredAgentProviderSettings(options)
@@ -43,7 +43,7 @@ export async function createConfiguredImAgentProviderBinding(options: {
   const scopes = new Map<string, ReturnType<typeof freezeImAgentProviderScope>>()
   // 一份底层绑定保留原有预设池轮询/在途计数，不为每条消息重建模型选择器。
   const binding = createWebAgentProviderBinding({ pool: options.pool, configPath: options.configPath,
-    versionSecret: options.versionSecret, defaultLimit6h: options.defaultLimit6h,
+    versionSecret: options.versionSecret,
     readConfiguration: readConfigOverride, ...configured,
     async resolveAccessScope(target, model, credentials, permissions) {
       const scope = scopes.get(key(target))

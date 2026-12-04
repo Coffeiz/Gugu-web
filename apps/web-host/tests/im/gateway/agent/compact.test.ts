@@ -13,7 +13,7 @@ test('真实当前配置/PG/Web绑定历史/静态来源→ProviderRuntime摘要
  try{
   const session=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'旧Web历史',source:'web',last_message_seq:32,execution_state:'idle'})
   for(let i=1;i<=32;i++)await f.insert('conversation_messages',{session_id:session.id,conversation_seq:i,role:i%2?'user':'assistant',content:`合成保留事实${i}`})
-  const model=await createConfiguredImAgentProviderBinding({pool:f.pool,configPath:f.configPath,versionSecret:f.secretKey,promptRoot:f.promptRoot,environment:f.environment,permissionIdentity:'synthetic-compaction',defaultLimit6h:null})
+  const model=await createConfiguredImAgentProviderBinding({pool:f.pool,configPath:f.configPath,versionSecret:f.secretKey,promptRoot:f.promptRoot,environment:f.environment,permissionIdentity:'synthetic-compaction',})
   const access=createPostgresImAccess({query:(q,p)=>f.pool.query(q,p),supportedPlatforms:()=>['telegram']})
   let calls=0,externalCloses=0;const bodies:string[]=[]
   const compact=createImProductionCompact({pool:f.pool,secretKey:f.secretKey,promptRoot:f.promptRoot,storageRoot:f.storageRoot,model,access,memoryEnabled:async()=>true,redisUrl:redisUrl!,environment:f.environment,supportedPlatforms:()=>['telegram'],readOwnerSession:async()=>Number(session.id),diagnose(){},

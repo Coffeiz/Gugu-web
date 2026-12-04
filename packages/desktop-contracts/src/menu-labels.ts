@@ -43,7 +43,7 @@ const labels = {
   quickNote: ["快速记笔记","Quick Note","クイックノート"],
 } as const
 
-export function desktopMenuLocale(locale: string | null | undefined) {
+export function desktopMenuLocale(locale: string | null | undefined): 'ja' | 'zh' | 'en' {
   const language = locale?.split('-')[0]?.toLowerCase()
   return language === 'ja' ? 'ja' : language === 'zh' ? 'zh' : 'en'
 }

@@ -13,8 +13,8 @@ export function createImRuntimeBindingStore(pool: Pick<Pool, 'query'>, secretKey
   function validate(value: unknown): asserts value is Binding {
     const binding = value as Binding, usage = binding?.usage
     if (binding?.v !== 1 || !binding.modelIdentity || !/^[a-f0-9]{64}$/.test(binding.accessVersion) || !usage
-      || typeof usage.byokEnabled !== 'boolean' || typeof usage.localDeployment !== 'boolean' || typeof usage.isByok !== 'boolean'
-      || !usage.model || !usage.provider || usage.defaultLimit6h !== null && (!Number.isSafeInteger(usage.defaultLimit6h) || usage.defaultLimit6h < 0)) throw failure()
+      || typeof usage.isByok !== 'boolean'
+      || !usage.model || !usage.provider) throw failure()
   }
   async function readOptional(identity: RunIdentity, query: Pick<PoolClient, 'query'> | Pick<Pool, 'query'> = pool): Promise<Binding | null> {
     try {

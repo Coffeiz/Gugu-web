@@ -679,10 +679,6 @@ defineExpose({
 .popup-status.is-offline .status-dot { background: var(--text-secondary); }
 .popup-status.is-offline:hover { opacity: 1; color: var(--text-primary); }
 .popup-status.is-offline:hover .status-dot { background: var(--color-warning); box-shadow: 0 0 0 3px rgba(176, 120, 88, 0.22); }
-/* 休息中（精力耗尽）：暖色、点轻微呼吸，不可点 */
-.popup-status.is-resting { color: var(--color-warning); cursor: default; }
-.popup-status.is-resting .status-dot { background: var(--color-warning); animation: restPulse 1.8s ease-in-out infinite; }
-@keyframes restPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .btn-group { display: flex; align-items: center; gap: var(--option-gap); margin-inline-start: auto; }
 .popup-status + .btn-group { margin-inline-start: 0; }
 

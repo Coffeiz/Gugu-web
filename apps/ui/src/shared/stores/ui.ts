@@ -101,22 +101,28 @@ export const useUiStore = defineStore('ui', () => {
   // 气泡（toast）专用信号：置位即弹。实时到达 + 上线补弹最近一条都走它。
   const liveNotification = ref<LiveNotif | null>(null)
   let _liveSeq = 0
+  let notificationEpoch = 0
   const _BUBBLE_SEEN_KEY = 'gugu_last_bubble_id'   // 本设备已弹过的最大气泡 id（"只弹一次"）
-  function _markBubbleSeen(id: number | null | undefined) {
-    if (id != null) { try { localStorage.setItem(_BUBBLE_SEEN_KEY, String(id)) } catch {} }
+  function _markBubbleSeen(id: number | null | undefined, key = _BUBBLE_SEEN_KEY) {
+    if (id != null) { try { localStorage.setItem(key, String(id)) } catch {} }
   }
 
   // 登录后拉一次（含离线漏掉的）；DefaultLayout onMounted 调
-  async function fetchNotifications(limit = 2000) {
+  async function fetchNotifications(limit = 2000, throwOnError = false) {
+    const epoch = notificationEpoch
     try {
       const { notificationsApi } = await import('@/services/api')
+      if (epoch !== notificationEpoch) return
       const list = await notificationsApi.list(limit) as NotifInput[]
+      if (epoch !== notificationEpoch) return
       notifications.value = list.map((n): NotifItem => ({
         id: n.id ?? null, title: n.title, content: n.content, color: n.color,
         source: n.source === 'scheduled_task' ? 'scheduled_task' : 'system',
         unread: n.unread !== false, time: n.time ? new Date(n.time) : new Date(),
       }))
-    } catch { /* 后端未就绪等：静默 */ }
+    } catch (error) {
+      if (throwOnError && epoch === notificationEpoch) throw error
+    }
   }
 
   // 实时 SSE 到达：按发布方选择的渠道分流——
@@ -145,21 +151,25 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   // 上线补弹：拉最近一条有效气泡，比本设备记录新才弹一次（过期的后端已过滤）
-  async function checkLoginBubble() {
+  async function checkLoginBubble(ownerId?: string) {
+    const epoch = notificationEpoch
+    const key = ownerId ? _BUBBLE_SEEN_KEY + ':' + ownerId : _BUBBLE_SEEN_KEY
     try {
       const { notificationsApi } = await import('@/services/api')
+      if (epoch !== notificationEpoch) return
       const { bubble } = await notificationsApi.latestBubble()
-      if (!bubble || bubble.id == null) return
-      const last = Number(localStorage.getItem(_BUBBLE_SEEN_KEY) || 0)
+      if (epoch !== notificationEpoch || !bubble || bubble.id == null) return
+      const last = Number(localStorage.getItem(key) || 0)
       if (bubble.id > last) {
         liveNotification.value = { seq: ++_liveSeq, id: bubble.id, title: bubble.title, content: bubble.content }
         playGuguSfx('notification')
-        _markBubbleSeen(bubble.id)
+        _markBubbleSeen(bubble.id, key)
       }
     } catch { /* 静默 */ }
   }
 
   function resetAccountState() {
+    notificationEpoch++
     notifications.value = []
     liveNotification.value = null
     _liveSeq = 0
@@ -179,8 +189,10 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   async function _persistRead(ids: number[] | null) {
+    const epoch = notificationEpoch
     try {
       const { notificationsApi } = await import('@/services/api')
+      if (epoch !== notificationEpoch) return
       await notificationsApi.markRead(ids)
     } catch { /* 落库失败不影响本地态 */ }
   }
@@ -195,10 +207,15 @@ export const useUiStore = defineStore('ui', () => {
     if (n) n.unread = false
     if (id != null) _persistRead([id])
   }
-  async function clearNotifications() {
+  async function clearNotifications(id?: number) {
+    const epoch = notificationEpoch
     const { notificationsApi } = await import('@/services/api')
-    await notificationsApi.clear()
-    notifications.value = []
+    if (epoch !== notificationEpoch) return
+    await notificationsApi.clear(id)
+    if (epoch === notificationEpoch) {
+      notifications.value = notifications.value.filter(item => item.source === 'scheduled_task' ||
+        (id !== undefined && item.id !== id))
+    }
   }
 
   return {

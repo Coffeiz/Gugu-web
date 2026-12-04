@@ -208,7 +208,7 @@ import { readConfigOverride, resolveConfigOverridePath } from '../adapters/confi
 import { checkDatabaseReadiness } from '../database.js'
 import { createUserRepository } from '../modules/auth/account/store.js'
 import { createRedisLiveSubscription } from '../adapters/cache/redis-live-subscription.js'
-import { createPostgresUserQuotaReader, type UserQuotaSettings } from '../modules/auth/quota/read.js'
+import { createPostgresUserUsageTrendsReader } from '../modules/auth/usage-trends.js'
 import { createPostgresUserAvatarOperations } from '../modules/auth/account/avatar-store.js'
 import { createPostgresPreferencesStore } from '../modules/preferences/persistence/postgres.js'
 import { createKyselyOnboardingStore, createOnboardingReseeder, createRegistrationSeeder } from '@gugu/core/onboarding'
@@ -335,7 +335,7 @@ import { createPostgresAdminUserStatusStore } from '../modules/admin/user-status
 import { resolveAdminDebugLogFiles } from '../modules/admin/logs.js'
 import { createSecurityEventFingerprint } from '../modules/admin/audit.js'
 import { createAdminAuth, createAdminPromptOptions } from './admin.js'
-import { booleanSetting, objectSetting, userQuotaSettings } from './settings.js'
+import { booleanSetting, objectSetting, desktopQuotaSettings, serverTimezoneSetting } from './settings.js'
 import { createMindServices } from './mind.js'
 import { createWebWorkers } from './workers.js'
 import { createAgentServices } from './agent.js'
@@ -353,14 +353,13 @@ function createUserAuth(
   tokenExpiresMinutes: number,
   redisEvents?: RedisEventPublisher,
   rateLimit = createRedisRateLimiter(null),
-  quotaSettings?: UserQuotaSettings,
 ): UserAuthOptions {
   return {
     secret,
     tokenExpiresMinutes,
     ...createUserRepository(pool),
     isDataReplacementWriteLocked: createPostgresDataReplacementWriteGate(pool),
-    ...(quotaSettings ? { getQuota: createPostgresUserQuotaReader(pool, quotaSettings) } : {}),
+    getUsageTrends: createPostgresUserUsageTrendsReader(pool, serverTimezoneSetting()),
     async revokeUserSessions(userId) {
       await revokeUserSessions(pool, userId)
     },
@@ -994,7 +993,7 @@ export async function createWebUiApp(
     filesystemAuthorizationEnabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
     execution: { attempt: scheduledAttempt ?? undefined,
       deliver: scheduledResultDelivery,
-      timeZone: userQuotaSettings(config, env).serverTimezone,
+      timeZone: serverTimezoneSetting(),
     },
     bindRecurringDelivery: scheduledResultDelivery.bindRecipients,
     recurringStopEffects: {
@@ -1071,7 +1070,7 @@ export async function createWebUiApp(
     core, pool, schemaApplied: searchUsageSchemaApplied,
     readConfig: () => readConfigOverride(resolveConfigOverridePath(env)), environment: env,
     keyForVersion: (version: number) => byokMasterKeys[String(version)] ?? '',
-    timezone: userQuotaSettings(config, env).serverTimezone,
+    timezone: serverTimezoneSetting(),
     readSafeEgress: createSafeEgressSettingsReader(env, resolveConfigOverridePath(env)),
     secretKey: config.secretKey,
     digest: (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex'),
@@ -1118,7 +1117,6 @@ export async function createWebUiApp(
       config.accessTokenExpiresMinutes,
       redisEvents,
       rateLimit,
-      userQuotaSettings(config, env),
     ),
     live: {
       subscribe: createRedisLiveSubscription(config.redisUrl),
@@ -1879,8 +1877,7 @@ export async function createWebUiApp(
       secret: config.secretKey, createTransport: attachmentEgress.createTransport,
       platform: {
         select: createDesktopPlatformModel(runtimeConfigPath, env, config.secretKey),
-        admit: createDesktopPlatformQuota(pool, userQuotaSettings(config, env)),
-        defaultLimit6h: userQuotaSettings(config, env).defaultLimit6h,
+        admit: createDesktopPlatformQuota(pool, desktopQuotaSettings(config, env)),
         createTransport: (model, signal) => ['local', 'ollama'].includes(model.provider ?? '')
           ? createNodeProviderTransport({ allowLocal: true, environment: () => env })
           : attachmentEgress.createTransport(signal),

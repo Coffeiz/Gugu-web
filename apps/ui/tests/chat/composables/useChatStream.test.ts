@@ -30,7 +30,6 @@ function createOptions(messages: ChatMessage[], sessionId = ref<number | null>(4
     scrollBottom: vi.fn(async () => {}),
     fetchSessions: vi.fn(async () => {}),
     refreshAfterTools: vi.fn(async () => {}),
-    loadQuota: vi.fn(),
     playIncomingMessageSfx: vi.fn(),
   } as unknown as Parameters<typeof useChatStream>[0]
 }

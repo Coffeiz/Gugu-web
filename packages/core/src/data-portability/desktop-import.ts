@@ -9,6 +9,8 @@ import { prepareProjectCreate } from '../projects/domain.js'
 import { safeName } from '../projects/file-paths.js'
 import { SqlProjectRepository } from '../projects/repository.js'
 import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
+import { readDesktopChatAttachmentDrafts } from '../agent/attachments/desktop-store.js'
+import { restoreArchiveAttachment, restoreArchiveSkills, type DesktopImportStorage, type ImportFileRollback } from './desktop-import-assets.js'
 import { restoreDesktopImMemory } from './desktop-im-memory.js'
 import { restoreDesktopOwnerMemory } from './desktop-owner-memory.js'
 import { restoreDesktopRelatedRecord } from './desktop-records.js'
@@ -16,12 +18,13 @@ import { withDesktopBusinessArchive, type PortableRecord } from './desktop-prefl
 
 const method = 'data-portability.desktop.import-record'
 
-export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId: string, path: string, expectedDigest?: string, signal?: AbortSignal, memoryFiles?: DesktopMemoryFiles) {
+export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId: string, path: string, expectedDigest?: string, signal?: AbortSignal, memoryFiles?: DesktopMemoryFiles, storage: DesktopImportStorage = {}) {
   signal?.throwIfAborted()
   const applying = expectedDigest !== undefined
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   const timestamp = databaseTime(nowUtc(), 'sqlite')
   const rollbackPreflight = new Error('归档预检回滚')
+  const rollback: ImportFileRollback = []
   let preview: { digest: string; added: number; skipped: number } | undefined
   const fingerprintFor = (origin: string, type: PortableRecord['type'], id: string) =>
     createHash('sha256').update(JSON.stringify([method, origin, type, id])).digest('hex')
@@ -36,11 +39,23 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
         const id = receipt && JSON.parse(receipt.result_json).targetId
         return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
       }
+      const attachmentIds = new Map<string, string>()
+      async function draftAttachments(ids: string[]) {
+        const localIds = ids.map(id => {
+          const local = attachmentIds.get(id)
+          if (!local) throw new CoreError('invalid_request', '归档草稿缺少附件')
+          return local
+        })
+        return readDesktopChatAttachmentDrafts(tx, ownerId, localIds)
+      }
       let added = 0
       let skipped = archive.skippedFiles
       for await (const record of archive.records) {
         signal?.throwIfAborted()
         const fingerprint = fingerprintFor(archive.origin, record.type, record.portable_id)
+        const attachId = record.type === 'chat_attachment'
+          ? createHash('sha256').update(owner + ':' + fingerprint).digest('hex').slice(0, 32) : undefined
+        if (attachId) attachmentIds.set(record.portable_id, attachId)
         const operationId = uuid(fingerprint.slice(0, 32))
         const previous = await tx.selectFrom('core_operation_receipts').select(['fingerprint', 'method'])
           .where('owner_id', '=', owner).where('operation_id', '=', operationId).executeTakeFirst()
@@ -59,7 +74,17 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
           skipped++
           continue
         }
-        if (record.type === 'preferences') {
+        if (attachId) {
+          if (!storage.attachmentRoot) throw new CoreError('storage_error', '桌面对话附件目录不可用')
+          const relations = record.relations ?? []
+          if (relations.length > 1 || relations.some(link => link.relation_type !== 'message' || link.target_type !== 'message'))
+            throw new CoreError('invalid_request', '归档附件关系无效')
+          const messageId = relations[0] ? await lookup('message', relations[0].target_portable_id) : null
+          if (relations.length && messageId === null)
+            throw new CoreError('invalid_request', '归档附件缺少关联消息')
+          await restoreArchiveAttachment({ tx, owner, record, created, attachId, messageId,
+            assets: archive.assets, root: storage.attachmentRoot, applying, rollback, signal })
+        } else if (record.type === 'preferences') {
           const existing = (await sql`SELECT 1 FROM user_preferences WHERE user_id=${owner}`.execute(tx)).rows.length
           if (existing) { skipped++; continue }
           const data = record.fields.data
@@ -100,7 +125,7 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
               phone: fields.phone as string | null ?? null, address: fields.address as string | null ?? null, created_at: created,
           }).execute()
         } else {
-          targetId = await restoreDesktopRelatedRecord(tx, owner, record, created, lookup)
+          targetId = await restoreDesktopRelatedRecord(tx, owner, record, created, lookup, draftAttachments)
         }
         await tx.insertInto('core_operation_receipts').values({
           owner_id: owner, operation_id: operationId, fingerprint, method, created_at: timestamp, result_json: JSON.stringify({ targetId }),
@@ -110,12 +135,20 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
       signal?.throwIfAborted()
       const memory = await restoreDesktopOwnerMemory(tx, owner, await archive.readOwnerMemory(), memoryFiles)
       const im = await restoreDesktopImMemory(tx, owner, ownerId, archive.readImMemory(), memoryFiles)
-      const result = { digest: archive.digest, added: added + memory.added + im.added, skipped: skipped + memory.skipped + im.skipped }
+      const skills = await restoreArchiveSkills(archive.assets, ownerId, storage.skillRoot, applying, rollback, signal)
+      signal?.throwIfAborted()
+      const result = { digest: archive.digest, added: added + memory.added + im.added + skills.added,
+        skipped: skipped + memory.skipped + im.skipped + skills.skipped }
       if (!applying) {
         preview = result
         throw rollbackPreflight
       }
       return result
+    }).catch(async error => {
+      const failures = await Promise.allSettled(rollback.reverse().map(undo => undo()))
+      if (failures.some(result => result.status === 'rejected'))
+        throw new CoreError('storage_error', '导入失败，部分文件未能回退')
+      throw error
     }))
   } catch (error) {
     if (error === rollbackPreflight && preview) return preview

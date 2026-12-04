@@ -49,7 +49,6 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
   platform?: {
     select: ReturnType<typeof createDesktopPlatformModel>
     admit: ReturnType<typeof createDesktopPlatformQuota>
-    defaultLimit6h: number | null
     createTransport(config: ProviderConfig, signal: AbortSignal): ProviderTransport
   }
 }) {
@@ -133,7 +132,7 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
         let wire = body
         if (platform) {
           lease = await platform.admit(owner, {
-            defaultLimit6h: platform.defaultLimit6h, byokEnabled: false, localDeployment: false, isByok: false,
+            isByok: false,
             model: metadata.model, provider: metadata.provider,
           })
           wire = platformModelWire(metadata.api_format, body, owner, Math.min(metadata.max_tokens, lease.remaining))

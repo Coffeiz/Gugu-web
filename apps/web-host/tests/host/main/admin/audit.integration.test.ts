@@ -52,7 +52,7 @@ test('生产Host鉴权后执行审计、通知历史、用户设置与引导重�
       {method:'GET' as const,url:'/api/v1/admin/audit-log'},
       {method:'GET' as const,url:'/api/v1/admin/notifications/history'},
       {method:'DELETE' as const,url:'/api/v1/admin/notifications/history/1'},
-      {method:'PATCH' as const,url:`/api/v1/admin/users/${userId}/quota`, payload:{token_limit_6h:100}},
+      {method:'PATCH' as const,url:`/api/v1/admin/users/${userId}/quota`, payload:{search_limit_daily:100}},
       {method:'PATCH' as const,url:`/api/v1/admin/users/${userId}/developer`},
     ]
     for (const endpoint of endpoints) assert.equal((await host.app.inject(endpoint)).statusCode,401)
@@ -66,12 +66,12 @@ test('生产Host鉴权后执行审计、通知历史、用户设置与引导重�
     assert.equal((await pool.query('SELECT count(*)::integer AS count FROM site_notifications')).rows[0].count,1)
     const quota = await host.app.inject({...endpoints[3]!,headers})
     assert.equal(quota.statusCode,200)
-    assert.equal(quota.json().token_limit_6h,100)
+    assert.equal(quota.json().search_limit_daily,100)
     const developer = await host.app.inject({...endpoints[4]!,headers})
     assert.equal(developer.statusCode,200)
     assert.equal(developer.json().is_developer,true)
-    const stored = (await pool.query('SELECT token_limit_6h,is_developer FROM users WHERE id=$1',[userId])).rows[0]
-    assert.equal(Number(stored.token_limit_6h),100)
+    const stored = (await pool.query('SELECT search_limit_daily,is_developer FROM users WHERE id=$1',[userId])).rows[0]
+    assert.equal(Number(stored.search_limit_daily),100)
     assert.equal(stored.is_developer,true)
     await pool.query(`ALTER TABLE users ADD COLUMN display_name text, ADD COLUMN email text DEFAULT 'synthetic@example.invalid', ADD COLUMN is_active boolean DEFAULT true, ADD COLUMN account_status text DEFAULT 'active', ADD COLUMN security_version integer DEFAULT 1, ADD COLUMN avatar text, ADD COLUMN created_at timestamptz DEFAULT CURRENT_TIMESTAMP, ADD COLUMN timezone text, ADD COLUMN email_subscribed boolean DEFAULT false, ADD COLUMN last_active_at timestamptz`)
     await pool.query('CREATE TABLE user_bots(id serial PRIMARY KEY,user_id uuid,platform text,enabled boolean)')

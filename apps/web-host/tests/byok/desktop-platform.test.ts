@@ -25,21 +25,22 @@ test('平台推理使用 Web 限额和账本，上游报告结算后拒绝下一
       return {
         async query(sql: string, values: unknown[] = []) {
           if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] }
-          if (sql.includes('SELECT u.id::text')) return { rows: [{
+          if (sql.includes('SELECT quota_window_started_at')) return { rows: [{
             quota_window_started_at: new Date(), token_limit_6h: 100, token_limit_weekly: limitWeekly,
             has_active_byok: true, timezone: 'UTC',
           }] }
           if (sql.includes('AS used_6h')) {
-            assert.equal(values[3], false)
+            assert.equal(values.length, 3)
             const used = ledger.reduce((sum, row) => sum + Number(row[2]) + Number(row[3]), 0)
             return { rows: [{ used_6h: used, used_weekly: used }] }
           }
-          if (sql.includes('SELECT u.token_limit_6h')) {
+          if (sql.includes('SELECT token_limit_6h')) {
             assert.deepEqual(values, [owner])
             return { rows: [{ token_limit_6h: 100 }] }
           }
           if (sql.includes('RETURNING quota_window_started_at')) return { rows: [{ started: new Date() }] }
           if (sql.includes('AS total')) return { rows: [{ total: 0 }] }
+          if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
           if (sql.includes('INSERT INTO agent_usage')) ledger.push(values)
           return { rows: [] }
         },
@@ -48,14 +49,14 @@ test('平台推理使用 Web 限额和账本，上游报告结算后拒绝下一
     },
   }
   const admit = createDesktopPlatformQuota(pool as never, {
-    defaultLimit6h: 100, defaultLimitWeekly: 12, byokEnabled: true, localDeployment: false, serverTimezone: 'UTC',
+    defaultLimit6h: 100, defaultLimitWeekly: 12, serverTimezone: 'UTC',
   })
   const inference = createDesktopByokInference(pool as never, {
     secret: 'synthetic-signing-key', enabled: () => true,
     async decrypt() { throw new Error('平台模型不应读取 BYOK 密钥') },
     createTransport() { throw new Error('应走平台传输') },
     platform: {
-      defaultLimit6h: 100, admit,
+      admit,
       async select() {
         return {
           ref, config: { provider: 'openai', api_format: 'openai', api_key: 'synthetic-platform-key',
@@ -175,8 +176,8 @@ test('独立 PostgreSQL 中跨连接锁定同一账号，平台用量计入 Web 
     await pool.query("INSERT INTO users VALUES ($1, now(), 10, 100, 'UTC')", [owner])
     await pool.query("INSERT INTO user_provider_credentials VALUES ($1, 'llm', true)", [owner])
     await pool.query('INSERT INTO agent_usage(user_id, tokens_in, tokens_out, is_byok, created_at) VALUES ($1,3,1,false,now()),($1,90,10,true,now())', [owner])
-    const settings = { defaultLimit6h: 10, defaultLimitWeekly: 100, byokEnabled: true, localDeployment: false, serverTimezone: 'UTC' }
-    const config = { defaultLimit6h: 10, byokEnabled: true, localDeployment: false, isByok: false, model: '合成平台模型', provider: 'openai' }
+    const settings = { defaultLimit6h: 10, defaultLimitWeekly: 100, serverTimezone: 'UTC' }
+    const config = { isByok: false, model: '合成平台模型', provider: 'openai' }
     const admit = createDesktopPlatformQuota(pool, settings)
     const secondProcess = createDesktopPlatformQuota(pool, settings)
     const lease = await admit(owner, config)

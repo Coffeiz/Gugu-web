@@ -89,7 +89,7 @@ test('Web reconstruction resources recheck the PostgreSQL lease before delegatin
     selection: { modelIdentity: 'model-v1', contextWindow: 4096, locale: 'zh-CN', groupChat: false,
       workspaceBinding: null, contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion },
     async resolve() { throw new Error('本测试不解析 Provider') },
-    usageConfig: { defaultLimit6h: null, byokEnabled: false, localDeployment: false, model: 'synthetic', provider: 'openai', isByok: false },
+    usageConfig: { model: 'synthetic', provider: 'openai', isByok: false },
     release() {},
   } as never)
 

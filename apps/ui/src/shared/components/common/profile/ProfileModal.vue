@@ -50,7 +50,7 @@
           <template v-else>
             <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
               <KeepAlive>
-                <ProfileInfoPane v-if="activeNav === 'info'" :external-message="infoMsg" :external-message-type="infoMsgType" />
+                <ProfileInfoPane v-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
                 <ProfileAccountPane v-else-if="activeNav === 'account'" />
                 <ProfileGuguPane v-else-if="activeNav === 'gugu'" />
                 <ProfileByokPane v-else-if="activeNav === 'byok'" />
@@ -67,12 +67,12 @@
               </KeepAlive>
             </div>
             <template v-if="activeNav === 'info'">
+              <slot v-if="desktop" name="remote" />
               <div class="pm-sep" aria-hidden="true" />
               <slot name="device-info"><ProfileDevicePane v-if="!desktop" /></slot>
             </template>
             <template v-if="desktop && activeNav === 'info'">
               <slot name="local-status" />
-              <slot name="remote" />
             </template>
           </template>
         </div>
@@ -333,16 +333,5 @@ async function doDeleteAccount() {
 .pm-text-link { margin-top: var(--space-sm); background: none; border: none; cursor: pointer; font-size: 12px; color: var(--content-secondary); text-decoration: underline; padding: 0; }
 .pm-text-link:hover { color: var(--action-primary); }
 .pm-qr-err { margin-top: var(--space-sm); font-size: 12px; color: var(--status-danger); }
-.pm-quota-skeleton { display: flex; flex-direction: column; gap: var(--space-md); }
-.pm-qs-pct { width: 30px; height: 13px; border-radius: 6px; background: linear-gradient(90deg,var(--surface-soft) 25%,var(--selection-bg) 50%,var(--surface-soft) 75%); background-size: 200% 100%; animation: pm-shimmer 1.4s ease-in-out infinite; }
-.pm-qs-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg,var(--surface-soft) 25%,var(--selection-bg) 50%,var(--surface-soft) 75%); background-size: 200% 100%; animation: pm-shimmer 1.4s ease-in-out infinite; }
 @keyframes pm-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.pm-quota-item { display: flex; flex-direction: column; gap: var(--space-xs); }
-.pm-quota-row { display: flex; align-items: center; justify-content: space-between; }
-.pm-quota-label { font-size: 13px; font-weight: 600; color: var(--content-primary); }
-.pm-quota-pct { font-size: 12px; font-weight: 600; color: var(--content-secondary); font-variant-numeric: tabular-nums; }
-.pm-quota-pct.pct-warn { color: var(--status-warning); }
-.pm-quota-pct.pct-danger { color: var(--status-danger); }
-.pm-quota-bar { height: 6px; border-radius: 99px; background: var(--surface-soft); overflow: hidden; }
-.pm-quota-fill { height: 100%; border-radius: 99px; transition: width .5s var(--motion-ease-enter); min-width: 2px; }
 </style>

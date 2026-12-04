@@ -22,7 +22,7 @@ import { sanitizeHtml } from '@/utils/markdown'
 import { useI18n } from 'vue-i18n'
 import AuthLanguageSwitcher from '@/components/common/auth/AuthLanguageSwitcher.vue'
 import AuthBackground from '@/components/common/auth/AuthBackground.vue'
-import { privacyPolicy } from '@/i18n/privacyPolicy'
+import { privacyPolicy } from '@/i18n/sections/account/privacyPolicy'
 
 const { t, locale } = useI18n()
 const html = computed(() => sanitizeHtml(marked(privacyPolicy[locale.value as keyof typeof privacyPolicy]) as string))

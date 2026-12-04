@@ -30,7 +30,6 @@
       :cancel-session="cancelWebChatSession"
       :respond-to-interaction="respondToHttpInteraction"
       :read-interaction-session="agentApi.getInteractionSession"
-      :read-quota="authApi.getQuota"
       :track-chat-event="trackChatEvent"
       :track-message-sent="trackMessageSent"
       :read-ui-labels="agentApi.getUiLabels"
@@ -109,7 +108,6 @@ import { respondToHttpInteraction } from '@/components/common/gugu-chat/chatInte
 import { chatHttpStream } from '@/components/common/gugu-chat/chatHttpStream'
 import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
 import { getGreeting, prefetchGreeting } from '@/composables/shared/useGreeting'
-import { authApi } from '@/api/auth'
 import { agentApi, trackApi, userBotsApi, telegramConnectApi, feishuConnectApi, qqConnectApi, wechatConnectApi } from '@/services/api'
 import type { ChatImAccess } from '@/components/common/gugu-chat/composables/useChatImConnect'
 import GlobalSearch from '@/components/common/layout/GlobalSearch.vue'

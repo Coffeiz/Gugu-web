@@ -256,18 +256,29 @@ it('项目同步仅接收当前 SaaS 账号的授权操作，退出后停止后�
   await store.write(current)
   const client = createRemoteAuthClient(async url =>
     String(url).endsWith('/me') ? Response.json(user) : new Response(null, { status: 204 }))
-  const sync = vi.fn(async () => ({ bound: true }))
+  const sync = vi.fn(async () => ({ bound: true, workspace: { bound: true } }))
+  const taskNotices = {
+    enabled: vi.fn(async () => false),
+    configure: vi.fn(async (_session, enabled: boolean) => enabled),
+    rebind: vi.fn(async () => undefined),
+    push: vi.fn(async () => {}),
+  }
   let background: (() => Promise<unknown>) | undefined
-  const handlers = createRemoteAccountHandlers(store, client, undefined, undefined, sync, callback => { background = callback })
+  const handlers = createRemoteAccountHandlers(store, client, undefined, undefined, sync, callback => { background = callback }, taskNotices)
   const target = { origin: current.origin, accountId: current.accountId }
   await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, action: 'enable-auto' }))
     .resolves.toMatchObject({ projectSync: { bound: true } })
   expect(sync).toHaveBeenLastCalledWith(current, { action: 'enable-auto' })
+  expect(taskNotices.configure).not.toHaveBeenCalled()
   await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, origin: 'https://other.example.test', action: 'enable-auto' }))
     .rejects.toMatchObject({ code: 'session_changed' })
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, action: 'enable-all' }))
+    .resolves.toMatchObject({ projectSync: { bound: true }, taskNoticesEnabled: true })
+  expect(taskNotices.configure).toHaveBeenCalledWith(current, true)
   await background?.()
-  expect(sync).toHaveBeenCalledTimes(2)
+  expect(sync).toHaveBeenCalledTimes(3)
   await handlers[DESKTOP_CHANNELS.remoteLogout]()
+  expect(taskNotices.configure).toHaveBeenLastCalledWith(current, false)
   await background?.()
-  expect(sync).toHaveBeenCalledTimes(2)
+  expect(sync).toHaveBeenCalledTimes(3)
 })

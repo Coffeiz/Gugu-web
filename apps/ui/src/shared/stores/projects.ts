@@ -434,6 +434,7 @@ export const useProjectStore = defineStore('projects', () => {
   // 近期节点日历事件缓存（在 store 里，SPA 导航不重置）
   const upcomingCalEvents = ref<EventResponse[]>([])
   async function fetchUpcomingCalEvents() {
+    if (projectsApi.storesProjectsLocally) return
     const requestEpoch = getAccountBoundaryEpoch()
     try {
       const today = new Date()

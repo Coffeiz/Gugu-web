@@ -159,7 +159,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'preferences.agentUsage': [],
   'preferences.agentRunUsedAi': ['sessionId', 'runId'],
   'preferences.dataInventory': [],
-  'preferences.exportBusinessArchive': ['path'],
+  'preferences.exportBusinessArchive': ['path', 'includeDrafts', 'includeImMemory'],
   'preferences.preflightBusinessArchive': ['path'],
   'preferences.applyBusinessArchive': ['path', 'digest'],
   'preferences.desktop.update': ['patch'],

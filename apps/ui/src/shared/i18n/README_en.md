@@ -1,41 +1,35 @@
 # i18n Directory and Writing Guide
 
-This directory owns Gugu Web interface messages, locale registration, and localization tests. Components must read messages through `vue-i18n` and must not import a specific locale directly.
+This directory owns the UI messages and locale registry shared by Gugu 2.0 Web, Desktop, and SaaS Web. SaaS Admin maintains its own messages. Components read messages through `vue-i18n`.
 
 ## Directory structure
 
 ```text
 i18n/
-├── locales/
-│   ├── zh-CN.ts          # Simplified Chinese base messages
-│   ├── ja-JP.ts          # Japanese base messages
-│   └── en-US.ts          # English base messages
 ├── sections/
-│   ├── admin/sandbox.ts # Sandbox, networking policy, and system Shell messages
-│   ├── profileTool.ts    # Profile tools and SMTP messages
-│   ├── profileAccount.ts # Profile account settings
-│   ├── canvas.ts         # Canvas messages
-│   ├── adminAgent.ts     # Admin Agent messages
-│   ├── common.ts         # Shared patches and compatibility additions
-│   └── ...               # Other page or feature sections
+│   ├── account/          # Accounts, profile, subscription, and privacy
+│   ├── admin/            # Admin navigation, configuration, and operations
+│   ├── agent/            # Chat, memory, personality, and tool labels
+│   ├── desktop/          # Desktop settings, onboarding, and developer tools
+│   ├── shared/           # Shared UI and compatibility patches
+│   └── workspace/        # Projects, files, calendar, mind, and terminal
 ├── messages.ts           # Composes all locale messages
 ├── registry.ts           # Single locale registry entry point
 ├── index.ts              # vue-i18n instance and locale APIs
-├── types.ts              # Supported locales and locale options
-└── *.test.ts             # i18n unit tests
+└── types.ts              # Supported locales and locale options
 ```
 
 ## Writing rules
 
 ### Adding messages
 
-1. Place copy in the owning `sections/<feature>.ts` file.
+1. Place copy in the owning `sections/<domain>/<feature>.ts` file.
 2. Add the same keys for `zh-CN`, `ja-JP`, and `en-US`.
 3. Keep key names and nesting identical in every locale.
 4. Keep `messages.ts` limited to importing, composing, patching, and typing messages.
-5. Put shared copy and compatibility patches in `sections/common.ts` only when they have no single feature owner.
+5. Put shared copy in `sections/shared/ui.ts`. Existing compatibility patches live in `sections/shared/compatibility.ts`.
 
-Use a language-grouped structure in a section:
+Group languages in the same section file, as in LoopScope.
 
 ```ts
 export const exampleUi = {
@@ -68,13 +62,15 @@ Components, composables, and services use `$t` or `useI18n()`. Do not import `lo
 
 ## Validation
 
+Tests live in `apps/ui/tests/i18n/` and cover registration, locale integrity, and source references. Preserve runtime keys, interpolation parameters, and compatibility override order when moving files.
+
 Run from `apps/ui/`:
 
 ```bash
-npm run i18n:scan
-npm run test:run -- src/i18n
-npm run typecheck
-npm run build
+corepack pnpm i18n:scan
+corepack pnpm test:run tests/i18n
+corepack pnpm typecheck
+corepack pnpm build
 ```
 
 Before committing, verify that locale key sets match, no user-facing copy or incorrect locale paths remain, `messages.ts` is still an assembly module, and `git diff --check` passes.
