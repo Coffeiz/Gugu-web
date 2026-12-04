@@ -40,7 +40,7 @@ const accountActions = computed(() => [
   { key: 'profile', label: t('navigation.personalSettings'), icon: 'user.default' },
   ...(accountAvailable ? connected.value || account.value?.state === 'offline'
     ? [{ key: 'logout', label: t('layout.logout'), icon: 'user.sign-out', danger: true, disabled: signingOut.value }]
-    : [{ key: 'login', label: t('pageUi.saasSignIn'), icon: 'user.sign-in' }]
+    : [{ key: 'login', label: t('auth.login'), icon: 'user.sign-in' }]
     : []),
 ])
 
@@ -149,9 +149,9 @@ onUnmounted(() => {
   </aside>
   <BaseModal :show="loginOpen" width="420px" @close="loginOpen = false">
     <div v-if="loginOpen" class="sidebar-login card-close-anchor">
-      <h2>{{ t('pageUi.saasSignIn') }}</h2>
+      <h2>{{ t('auth.login') }}</h2>
       <CloseButton card-corner :title="t('common.actions.close')" @click="loginOpen = false" />
-      <RemoteAccountPane saas-login @signed-in="signedIn" />
+      <RemoteAccountPane in-dialog @signed-in="signedIn" />
     </div>
   </BaseModal>
   <FeedbackModal :show="!!feedbackTarget" :submit-feedback="submitFeedback" @close="feedbackTarget = undefined" />

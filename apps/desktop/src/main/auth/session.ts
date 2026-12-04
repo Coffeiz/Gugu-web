@@ -27,7 +27,7 @@ export function createRemoteAccountHandlers(
 
   registerBackgroundSync?.(() => run(async () => {
     const session = await store.read()
-    if (session?.provider !== 'official-saas') return
+    if (!session || (session.provider !== 'official-saas' && !session.projectSync)) return
     const [notices, projects] = await Promise.allSettled([taskNotices?.push(session), projectSync?.(session)])
     if (notices.status === 'rejected') throw notices.reason
     if (projects.status === 'rejected') throw projects.reason
@@ -36,7 +36,16 @@ export function createRemoteAccountHandlers(
 
   async function connected(session: RemoteSession, user: RemoteUser, action?: Parameters<NonNullable<typeof projectSync>>[1]): Promise<RemoteAccountState> {
     const state = { state: 'connected' as const, origin: session.origin, user }
-    if (session.provider !== 'official-saas') return state
+    if (session.provider !== 'official-saas') {
+      if (!session.projectSync || !projectSync) return state
+      const sync = await projectSync(session, action)
+      const taskNoticesEnabled = !session.taskNoticeSync ? undefined
+        : action?.action === 'enable-all' && sync.bound && sync.workspace?.bound
+          ? await taskNotices?.configure(session, true)
+          : await taskNotices?.enabled(session)
+      return { ...state, enterpriseProjects: true, enterpriseWorkspace: session.workspaceSync,
+        enterpriseTaskNotices: session.taskNoticeSync, projectSync: sync, taskNoticesEnabled }
+    }
     void client.recordSaasDesktopActivity(session).catch(() => { /* 活跃统计不影响账号连接。 */ })
     if (projectSync) {
       const sync = await projectSync(session, action)
@@ -82,7 +91,7 @@ export function createRemoteAccountHandlers(
       if (!session) return { state: 'signed-out' }
       if (action || profile) {
         const target = value as { origin?: unknown; accountId?: unknown }
-        if (session.provider !== 'official-saas' || session.origin !== target.origin || session.accountId !== target.accountId)
+        if ((session.provider !== 'official-saas' && (profile || !session.projectSync)) || session.origin !== target.origin || session.accountId !== target.accountId)
           throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
       }
       const displayName = input?.displayName
@@ -114,6 +123,9 @@ export function createRemoteAccountHandlers(
       if (session?.provider === 'official-saas') {
         await taskNotices?.configure(session, false)
         await client.logoutSaas(session)
+      } else if (session?.projectSync) {
+        await client.logoutEnterprise(session)
+        if (session.taskNoticeSync) await taskNotices?.configure(session, false)
       }
       await store.clear()
       return { state: 'signed-out' }

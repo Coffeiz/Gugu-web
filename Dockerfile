@@ -33,6 +33,7 @@ COPY packages/sandbox/package.json ./packages/sandbox/package.json
 COPY packages/scheduler/package.json ./packages/scheduler/package.json
 COPY packages/search/package.json ./packages/search/package.json
 COPY packages/users/package.json ./packages/users/package.json
+COPY packages/sync/package.json ./packages/sync/package.json
 COPY packages/charts/package.json ./packages/charts/package.json
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store \

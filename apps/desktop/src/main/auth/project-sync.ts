@@ -14,8 +14,10 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
     let changed = false
     const markChanged = () => { changed = true }
     try {
+      if (session.provider === 'self-hosted' && session.projectSync && !session.workspaceSync)
+        return await projects(session, action?.action === 'enable-auto' || action?.action === 'enable-all', markChanged)
       if (action?.action === 'enable-all') {
-        if (session.provider !== 'official-saas' || !bindRemoteSession(request)(session))
+        if ((session.provider !== 'official-saas' && !session.workspaceSync) || !bindRemoteSession(request)(session))
           throw new DesktopError('invalid_request', '需要咕咕 SaaS 会话')
         const account = JSON.stringify([session.origin, session.accountId])
         await core.request('projects.sync.desktop', { action: 'enable-auto', account })
@@ -34,7 +36,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
 function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
   return async function synchronize(session: RemoteSession, enable: boolean, onChange: () => void): Promise<ProjectSyncStatus> {
     const send = bindRemoteSession(request)(session)
-    if (!send || session.provider !== 'official-saas') throw new DesktopError('invalid_request', '需要咕咕 SaaS 会话')
+    if (!send || (session.provider !== 'official-saas' && !(resource === 'projects' ? session.projectSync : session.workspaceSync))) throw new DesktopError('invalid_request', '需要咕咕 SaaS 会话')
     const account = JSON.stringify([session.origin, session.accountId])
     const local = <T>(params: Record<string, unknown>) => core.request<T>(resource + '.sync.desktop', { ...params, account })
     if (enable) await local({ action: 'enable-auto' })

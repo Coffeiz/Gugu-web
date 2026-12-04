@@ -21,7 +21,7 @@ export async function authenticateRequest(
       csrfHeader: typeof request.headers['x-csrf-token'] === 'string'
         ? request.headers['x-csrf-token']
         : undefined,
-    }, auth.secret, auth.lookupUser)
+    }, auth.secret, auth.lookupUser, auth.isSessionRevoked)
     await auth.markUserActive?.(user.id)
     if (auth.isDataReplacementWriteLocked && requiresDataReplacementWriteGate(request.method, request.url.split('?', 1)[0] ?? '')) {
       try {

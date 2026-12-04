@@ -1,3 +1,4 @@
+import type { WorkspaceSyncSchema } from './postgres.js'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '../data/schema.js'
@@ -14,17 +15,17 @@ type Mapping = { kind: ReferenceKind; id: number; sync_id: string }
 type Key = { item_id: number; item_key: string }
 type Edge = CanvasSyncData['edges'][number]
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
-const keysTable = (backend: Backend) => sql.table(backend === 'sqlite' ? 'workspace_canvas_keys' : 'gugu_saas.workspace_canvas_keys')
+const keysTable = (backend: Backend, schema: WorkspaceSyncSchema) => sql.table(backend === 'sqlite' ? 'workspace_canvas_keys' : schema + '.workspace_canvas_keys')
 
-async function referenceIndex(db: Kysely<Database>, backend: Backend, owner: string) {
+async function referenceIndex(db: Kysely<Database>, backend: Backend, owner: string, schema: WorkspaceSyncSchema) {
   const { rows } = backend === 'postgres' ? await sql<Mapping>`
     SELECT 'project' AS kind,project_id AS id,sync_id FROM (
-      SELECT DISTINCT ON(sync_id) project_id,sync_id,operation FROM gugu_saas.project_sync_changes
+      SELECT DISTINCT ON(sync_id) project_id,sync_id,operation FROM ${sql.table(schema + '.project_sync_changes')}
       WHERE owner_id=${owner} ORDER BY sync_id,version DESC
     ) p WHERE operation='upsert'
     UNION ALL
     SELECT CASE WHEN kind='calendar' THEN 'event' ELSE 'note' END,record_id,sync_id
-    FROM gugu_saas.workspace_sync_objects WHERE owner_id=${owner} AND data IS NOT NULL`.execute(db) :
+    FROM ${sql.table(schema + '.workspace_sync_objects')} WHERE owner_id=${owner} AND data IS NOT NULL`.execute(db) :
     await sql<Mapping>`
     SELECT 'project' AS kind,CAST(json_extract(link.value,'$.id') AS integer) AS id,link.key AS sync_id
     FROM desktop_project_sync,json_each(state_json,'$.links') AS link
@@ -41,8 +42,8 @@ async function referenceIndex(db: Kysely<Database>, backend: Backend, owner: str
   }
 }
 
-async function canvasKeys(db: Kysely<Database>, backend: Backend, owner: string, id: number) {
-  return (await sql<Key>`SELECT item_id,item_key FROM ${keysTable(backend)} WHERE owner_id=${owner} AND canvas_id=${id}`.execute(db)).rows
+async function canvasKeys(db: Kysely<Database>, backend: Backend, owner: string, id: number, schema: WorkspaceSyncSchema) {
+  return (await sql<Key>`SELECT item_id,item_key FROM ${keysTable(backend, schema)} WHERE owner_id=${owner} AND canvas_id=${id}`.execute(db)).rows
 }
 
 function canonicalEdge(a: string, b: string, edge: Omit<Edge, 'from' | 'to'>): Edge {
@@ -52,11 +53,11 @@ function canonicalEdge(a: string, b: string, edge: Omit<Edge, 'from' | 'to'>): E
   }
 }
 
-export async function readCanvasSnapshot(db: Kysely<Database>, backend: Backend, owner: string, id: number): Promise<CanvasSyncData | null> {
+export async function readCanvasSnapshot(db: Kysely<Database>, backend: Backend, owner: string, id: number, schema: WorkspaceSyncSchema = 'gugu_saas'): Promise<CanvasSyncData | null> {
   const canvas = await db.selectFrom('mind_maps').selectAll().where('user_id', '=', owner).where('id', '=', id).executeTakeFirst()
   if (!canvas || canvas.deleted_at) return null
-  const keys = new Map((await canvasKeys(db, backend, owner, id)).map(row => [row.item_id, row.item_key]))
-  const refs = await referenceIndex(db, backend, owner)
+  const keys = new Map((await canvasKeys(db, backend, owner, id, schema)).map(row => [row.item_id, row.item_key]))
+  const refs = await referenceIndex(db, backend, owner, schema)
   const rows = await db.selectFrom('mind_canvas_items as i').innerJoin('mind_nodes as n', join => join
     .onRef('n.id', '=', 'i.node_id').onRef('n.user_id', '=', 'i.user_id'))
     .select(['i.id', 'i.node_id', 'i.x', 'i.y', 'i.w', 'i.h', 'i.z', 'i.collapsed',
@@ -100,7 +101,7 @@ export async function canvasIdsForNode(db: Kysely<Database>, owner: string, node
 }
 
 export async function applyCanvasSnapshot(tx: Transaction<Database>, backend: Backend, owner: string,
-  id: number | undefined, data: CanvasSyncData | null, operatedAt: string) {
+  id: number | undefined, data: CanvasSyncData | null, operatedAt: string, schema: WorkspaceSyncSchema = 'gugu_saas') {
   const now = databaseTime(operatedAt, backend)
   if (!data) {
     if (id !== undefined) {
@@ -109,7 +110,7 @@ export async function applyCanvasSnapshot(tx: Transaction<Database>, backend: Ba
     }
     return id
   }
-  const refs = await referenceIndex(tx, backend, owner)
+  const refs = await referenceIndex(tx, backend, owner, schema)
   const project = data.project ? refs.decode('project', data.project) : null
   if (id === undefined) {
     const created = await tx.insertInto('mind_maps').values({
@@ -120,7 +121,7 @@ export async function applyCanvasSnapshot(tx: Transaction<Database>, backend: Ba
   }
   const canvasId = id
   const canvas = await tx.selectFrom('mind_maps').select('data_json').where('user_id', '=', owner).where('id', '=', canvasId).executeTakeFirstOrThrow()
-  const knownKeys = new Map((await canvasKeys(tx, backend, owner, canvasId)).map(row => [row.item_id, row.item_key]))
+  const knownKeys = new Map((await canvasKeys(tx, backend, owner, canvasId, schema)).map(row => [row.item_id, row.item_key]))
   const placements = await tx.selectFrom('mind_canvas_items').select(['id', 'node_id']).where('user_id', '=', owner).where('canvas_id', '=', canvasId).execute()
   const byKey = new Map(placements.map(row => [knownKeys.get(Number(row.id)) ?? digest([owner, canvasId, row.id].join(':')).slice(0, 32), row]))
   const nodes = new Map<string, number>()
@@ -179,9 +180,9 @@ export async function applyCanvasSnapshot(tx: Transaction<Database>, backend: Ba
       await tx.insertInto('mind_canvas_items').values({ ...geometry, user_id: owner, canvas_id: canvasId, created_at: now, data_json: '{}' })
         .returning('id').executeTakeFirstOrThrow()
     const itemId = Number(item.id)
-    await sql`DELETE FROM ${keysTable(backend)} WHERE owner_id=${owner} AND canvas_id=${canvasId}
+    await sql`DELETE FROM ${keysTable(backend, schema)} WHERE owner_id=${owner} AND canvas_id=${canvasId}
       AND item_key=${card.key} AND item_id<>${itemId}`.execute(tx)
-    await sql`INSERT INTO ${keysTable(backend)}(owner_id,canvas_id,item_id,item_key) VALUES(${owner},${canvasId},${itemId},${card.key})
+    await sql`INSERT INTO ${keysTable(backend, schema)}(owner_id,canvas_id,item_id,item_key) VALUES(${owner},${canvasId},${itemId},${card.key})
       ON CONFLICT(owner_id,canvas_id,item_id) DO UPDATE SET item_key=excluded.item_key`.execute(tx)
     nodes.set(card.key, nodeId)
     keepItems.add(itemId)

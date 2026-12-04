@@ -103,7 +103,20 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       const session: RemoteSession = {
         provider, origin, accountId: result.data.user.id, token: result.data.access_token,
       }
-      return { session, user: await restore(session) }
+      const user = await restore(session)
+      if (provider === 'self-hosted') {
+        const send = bindRemoteSession(request)(session)
+        const capabilities = await send?.('/api/v1/sync/capabilities', { signal: AbortSignal.timeout(4_000) })
+          .then(async response => {
+            if (response.ok) return readRemoteJson(response, 4096)
+            await response.body?.cancel()
+          }).catch(() => undefined)
+        const flags = capabilities as { projects?: unknown; workspace?: unknown; taskNotices?: unknown } | undefined
+        if (flags?.projects === 1) session.projectSync = true
+        if (deviceId && flags?.workspace === 1) session.workspaceSync = true
+        if (deviceId && flags?.taskNotices === 1) session.taskNoticeSync = true
+      }
+      return { session, user }
     },
     async updateProfile(session: RemoteSession, displayName: string | null): Promise<RemoteUser> {
       if (session.provider !== 'official-saas' || !bindRemoteSession(request)(session))
@@ -158,6 +171,13 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
         method: 'POST', signal: AbortSignal.timeout(3000),
       })
       await response.body?.cancel()
+    },
+    async logoutEnterprise(session: RemoteSession) {
+      const send = bindRemoteSession(request)(session)
+      if (!send || session.provider !== 'self-hosted' || !session.projectSync) return
+      const response = await send('/api/v1/sync/session/revoke', { method: 'POST', signal: AbortSignal.timeout(12_000) })
+      await response.body?.cancel()
+      if (!response.ok && response.status !== 401) throw new RemoteAuthError('invalid_response', '企业会话撤销失败')
     },
     async logoutSaas(session: RemoteSession) {
       const send = bindRemoteSession(request)(session)

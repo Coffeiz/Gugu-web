@@ -31,6 +31,9 @@ COPY --from=build --chown=node:node /workspace/packages/auth/dist ./packages/aut
 COPY --from=build --chown=node:node /workspace/packages/users/package.json ./packages/users/package.json
 COPY --from=build --chown=node:node /workspace/packages/users/dist ./packages/users/dist
 COPY --from=build --chown=node:node /workspace/packages/users/node_modules ./packages/users/node_modules
+COPY --from=build --chown=node:node /workspace/packages/sync/package.json ./packages/sync/package.json
+COPY --from=build --chown=node:node /workspace/packages/sync/src ./packages/sync/src
+COPY --from=build --chown=node:node /workspace/packages/sync/node_modules ./packages/sync/node_modules
 COPY --from=build --chown=node:node /workspace/packages/auth/node_modules ./packages/auth/node_modules
 COPY --from=build --chown=node:node /workspace/packages/scheduler/package.json ./packages/scheduler/package.json
 COPY --from=build --chown=node:node /workspace/packages/scheduler/dist ./packages/scheduler/dist

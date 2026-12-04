@@ -23,7 +23,7 @@ import { notifyLiveResourceChanged } from '@/services/resourceRefreshEvents'
 
 // live 事件与业务 API 使用同一 FastAPI owner，避免回退到已移除的 TS Live 服务。
 const LIVE_URL = '/api/v1/live/stream'
-const RESOURCES = ['projects', 'calendar', 'files', 'clients', 'sessions', 'scheduled_tasks', 'mind', 'terminals', 'im_channels', 'skills']
+const RESOURCES = ['projects', 'calendar', 'files', 'clients', 'sessions', 'scheduled_tasks', 'mind', 'terminals', 'im_channels', 'skills', 'notifications']
 
 export const useLiveStore = defineStore('live', () => {
   const showBrowserReminder = useScheduleAccess()?.showBrowserReminder
@@ -138,6 +138,7 @@ export const useLiveStore = defineStore('live', () => {
                 lastCanonicalRevision.set(canonical.resource, canonical.revision)
                 resourceEvent.value = { ...canonical, _t: ++_seq }
                 bump(canonical.resource)
+                if (canonical.resource === 'notifications') void uiStore.fetchNotifications()
                 notifyLiveResourceChanged(canonical.resource)
               }
               if (evt.notification) {

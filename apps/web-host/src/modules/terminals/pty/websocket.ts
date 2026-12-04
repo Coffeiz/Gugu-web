@@ -107,7 +107,7 @@ export function registerTerminalWebsocket(server: Server, options: TerminalWebso
       if (!credential.token || (credential.cookie && !originAllowed(request))) { reject(socket, credential.token ? 403 : 401); return }
       let identity: { userId: string; securityVersion: number }
       try {
-        const result = await authenticateUser({ method: 'GET', authorization: `Bearer ${credential.token}` }, options.auth.secret, options.auth.lookupUser)
+        const result = await authenticateUser({ method: 'GET', authorization: `Bearer ${credential.token}` }, options.auth.secret, options.auth.lookupUser, options.auth.isSessionRevoked)
         identity = result.identity
         await options.auth.markUserActive?.(identity.userId)
       } catch { reject(socket, 401); return }

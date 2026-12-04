@@ -62,6 +62,8 @@ import { registerDesktopAgentDeepResearchRoute, registerDesktopAgentSimilarImage
 import { registerAgentRoutes } from '../modules/agent/routes.js'
 import { registerFileRoutes } from '../modules/files/routes.js'
 
+import { registerEnterpriseProjectSync } from '../modules/sync/projects.js'
+
 export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) {
   const auth = options.userAuth
   if (options.userAvatar) registerUserAvatarReadRoute(app, options.userAvatar)
@@ -78,6 +80,7 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
   if (options.emailChange) registerEmailChangeVerifyRoute(app, options.emailChange)
   if (!auth) return
   registerSessionRoutes(app, auth)
+  if (options.enterpriseProjectSync) registerEnterpriseProjectSync(app, auth, options.enterpriseProjectSync)
   if (options.live) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) => {
       registerLiveRoutes(routes, {

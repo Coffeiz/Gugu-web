@@ -4,6 +4,7 @@ import type { UserUsageTrends } from './usage-trends.js'
 
 export interface UserAuthOptions {
   secret: string
+  isSessionRevoked?: (token: string) => Promise<boolean>
   tokenExpiresMinutes?: number
   lookupUser: (userId: string) => Promise<PublicUserRecord | null>
   isDataReplacementWriteLocked?: (ownerId: string) => Promise<boolean>

@@ -47,6 +47,9 @@ export const remoteLoginInputSchema = remoteLoginBodySchema.extend({
 })
 
 export const remoteSessionSchema = z.object({
+  projectSync: z.literal(true).optional(),
+  workspaceSync: z.literal(true).optional(),
+  taskNoticeSync: z.literal(true).optional(),
   provider: z.enum(['self-hosted', 'official-saas']),
   origin: z.string(),
   accountId: remoteUserSchema.shape.id,
@@ -77,5 +80,5 @@ export type RemoteAccountAction = ProjectSyncAction | { origin: string; accountI
 
 export type RemoteAccountState =
   | { state: 'signed-out' }
-  | { state: 'connected'; origin: string; user: RemoteUser; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean }
+  | { state: 'connected'; origin: string; user: RemoteUser; enterpriseProjects?: true; enterpriseWorkspace?: true; enterpriseTaskNotices?: true; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean }
   | { state: 'offline' | 'expired'; origin: string }

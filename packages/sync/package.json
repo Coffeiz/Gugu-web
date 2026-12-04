@@ -1,0 +1,26 @@
+{
+  "name": "@gugu/sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./projects": "./src/projects.ts",
+    "./protocol": "./src/protocol.ts",
+    "./events": "./src/events.ts",
+    "./postgres": "./src/postgres.ts",
+    "./workspace": "./src/workspace.ts",
+    "./task-notices": "./src/task-notices.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "@gugu/database": "workspace:*",
+    "@gugu/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  },
+  "imports": {
+    "#fields": "./src/project-fields.ts",
+    "#workspace-schema": "./src/workspace-schema.ts"
+  }
+}

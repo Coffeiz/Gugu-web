@@ -390,6 +390,9 @@ importers:
       '@gugu/search':
         specifier: workspace:*
         version: link:../../packages/search
+      '@gugu/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@gugu/users':
         specifier: workspace:*
         version: link:../../packages/users
@@ -913,6 +916,22 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  packages/sync:
+    dependencies:
+      '@gugu/core':
+        specifier: workspace:*
+        version: link:../core
+      '@gugu/database':
+        specifier: workspace:*
+        version: link:../database
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
 
   packages/users:
     dependencies:

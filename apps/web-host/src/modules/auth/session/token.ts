@@ -21,6 +21,7 @@ export class AuthenticationError extends Error {
 export interface UserIdentity {
   readonly userId: string
   readonly securityVersion: number
+  readonly deviceId?: string
 }
 
 export interface AuthenticatedUserRecord {
@@ -100,7 +101,8 @@ function identityFromClaims(claims: Record<string, unknown>, nowMs: number): Use
 
   const securityVersion = claims.sv === undefined ? 1 : Number(claims.sv)
   if (!Number.isSafeInteger(securityVersion) || securityVersion < 1) throw new Error('invalid security version')
-  return { userId: claims.sub.toLowerCase(), securityVersion }
+  return { userId: claims.sub.toLowerCase(), securityVersion,
+    ...(typeof claims.device === 'string' && uuidPattern.test(claims.device) ? { deviceId: claims.device.toLowerCase() } : {}) }
 }
 
 export function verifyUserToken(token: string, secret: string, nowMs = Date.now()): UserIdentity {
@@ -117,12 +119,15 @@ export function createUserToken(
   secret: string,
   nowMs = Date.now(),
   expiresInMinutes = 10080,
+  deviceId?: string,
 ): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
   const payload = Buffer.from(JSON.stringify({
     sub: userId,
     role: 'user',
     sv: securityVersion,
+    jti: randomBytes(16).toString('base64url'),
+    ...(deviceId ? { device: deviceId } : {}),
     exp: Math.floor(nowMs / 1000) + expiresInMinutes * 60,
   })).toString('base64url')
   const content = `${header}.${payload}`
@@ -138,9 +143,18 @@ export async function authenticateUser<T extends AuthenticatedUserRecord>(
   request: AuthRequest,
   secret: string,
   lookupUser: (userId: string) => Promise<T | null>,
+  isSessionRevoked?: (token: string) => Promise<boolean>,
 ): Promise<{ identity: UserIdentity; user: T }> {
-  const identity = verifyUserToken(extractUserToken(request), secret)
+  const token = extractUserToken(request)
+  const identity = verifyUserToken(token, secret)
+  if (await isSessionRevoked?.(token)) throw new AuthenticationError('会话已撤销')
   const user = await authenticateSession(identity, lookupUser)
   if (!user) throw new AuthenticationError('用户不存在或已停用')
   return { identity, user }
+}
+
+export function sessionExpiration(token: string, secret: string): Date {
+  const { exp } = verifySignature(token, secret)
+  if (typeof exp !== 'number' || !Number.isFinite(exp)) throw new AuthenticationError('会话缺少有效期')
+  return new Date(exp * 1000)
 }

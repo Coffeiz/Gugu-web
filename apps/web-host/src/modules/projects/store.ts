@@ -22,7 +22,8 @@ function createPathProjectFileCountReader(pool: Pick<Pool, 'query'>, storageRoot
     for (const row of rows) {
       signal?.throwIfAborted()
       const key = projectFilePath(ownerId, row.id, row.name, row.start_date, row.created_at)
-      const { total } = await readPathDirectoryOverview(storageRoot, key, signal)
+      // 安全的文件目录遍历依赖 Linux /proc；其他宿主仍可读取项目元数据。
+      const total = process.platform === 'linux' ? (await readPathDirectoryOverview(storageRoot, key, signal)).total : 0
       counts.push({ projectId: row.id, fileCount: total })
     }
     signal?.throwIfAborted()
@@ -37,7 +38,7 @@ function createPathProjectFileCountReader(pool: Pick<Pool, 'query'>, storageRoot
   }
 }
 
-export async function readProjectFileCount(pool: Pool, storageRoot: string, ownerId: string, projectId: number): Promise<number> {
+export async function readProjectFileCount(pool: Pick<Pool, 'query'>, storageRoot: string, ownerId: string, projectId: number): Promise<number> {
   const counts = await createPathProjectFileCountReader(pool, storageRoot).forProjects(ownerId, [projectId])
   return counts.get(projectId) ?? 0
 }

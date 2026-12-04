@@ -29,7 +29,7 @@ export function createRemoteNotificationHandlers(store: Pick<ReturnType<typeof c
         throw new DesktopError('invalid_request', '通知请求无效')
       const mutation = command.action === 'read' || command.action === 'dismiss'
       const session = await store.read()
-      const send = session?.provider === 'official-saas' && bindRemoteSession(request)(session)
+      const send = session && (session.provider === 'official-saas' || session.taskNoticeSync) && bindRemoteSession(request)(session)
       if (!session || !send) {
         if (mutation) throw new DesktopError('session_changed', '远程账号已切换')
         return null

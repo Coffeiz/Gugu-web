@@ -4,6 +4,7 @@ packages:
   - "packages/email"
   - "packages/auth"
   - "packages/users"
+  - "packages/sync"
   - "packages/desktop-contracts"
   - "packages/database"
   - "packages/charts"

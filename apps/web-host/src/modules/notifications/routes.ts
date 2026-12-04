@@ -44,6 +44,7 @@ export function registerNotificationRoutes(
     const result = validateDto(notificationReadBodySchema, request.body)
     if (!result.ok) return reply.code(422).send({ detail: '通知已读请求无效' })
     const marked = await notifications.markRead(user.id, userCreatedAt(user), result.value)
+    if (marked) await notifications.onChanged?.(user.id).catch(() => {})
     return { ok: true, marked }
   })
 
@@ -58,6 +59,7 @@ export function registerNotificationRoutes(
   app.delete('/api/v1/notifications', async (request) => {
     const user = userFromRequest(request)
     const dismissed = await notifications.clear(user.id, userCreatedAt(user))
+    if (dismissed) await notifications.onChanged?.(user.id).catch(() => {})
     return { ok: true, dismissed }
   })
 }

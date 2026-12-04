@@ -7,6 +7,8 @@ const props = defineProps({
   sync: { type: Object as PropType<ProjectSyncStatus>, required: true },
   busy: Boolean,
   taskNoticesEnabled: Boolean,
+  projectsOnly: Boolean,
+  withoutTaskNotices: Boolean,
 })
 const emit = defineEmits<{ enable: []; refresh: [] }>()
 const unavailable = computed(() => Boolean(props.sync.unavailable || props.sync.workspace?.unavailable))
@@ -32,13 +34,13 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
     <h4>{{ $t('pageUi.projectSyncHeading') }}</h4>
     <p v-if="sync.blocked" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
     <template v-else>
-      <template v-if="!sync.automatic || !sync.workspace?.canvasEnabled || !taskNoticesEnabled">
-        <p>{{ $t('pageUi.projectSyncConsent') }}</p>
+      <template v-if="!sync.automatic || (!projectsOnly && (!sync.workspace?.canvasEnabled || (!withoutTaskNotices && !taskNoticesEnabled)))">
+        <p>{{ $t(projectsOnly ? 'pageUi.enterpriseProjectConsent' : 'pageUi.projectSyncConsent') }}</p>
         <ActionButton fit variant="secondary" :disabled="busy" @click="emit('enable')">{{ $t('pageUi.projectSyncBind') }}</ActionButton>
       </template>
       <template v-else>
         <p v-if="unavailable" role="status">{{ $t('pageUi.projectSyncFailed') }}</p>
-        <p v-else-if="sync.initialized && sync.workspace?.initialized" role="status">{{ $t('pageUi.projectSyncEnabled') }}</p>
+        <p v-else-if="sync.initialized && (projectsOnly || sync.workspace?.initialized)" role="status">{{ $t('pageUi.projectSyncEnabled') }}</p>
         <ActionButton fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
       </template>
       <div v-if="sync.rejected?.length" role="status">

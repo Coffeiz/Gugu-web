@@ -199,6 +199,7 @@ export interface EventOptions {
 }
 
 export interface NotificationOptions {
+  onChanged?: (ownerId: string) => Promise<unknown>
   list: (ownerId: string, userCreatedAt: Date | string, limit: number) => Promise<unknown[]>
   latestBubble: (ownerId: string, userCreatedAt: Date | string) => Promise<unknown>
   markRead: (ownerId: string, userCreatedAt: Date | string, ids: number[] | null) => Promise<number>
@@ -214,6 +215,7 @@ export interface FeedbackOptions {
 }
 
 export interface WebUiOptions {
+  enterpriseProjectSync?: import('../modules/sync/projects.js').EnterpriseProjectSync
   appName: string
   publicSiteConfig?: PublicSiteConfig
   staticRoot?: string

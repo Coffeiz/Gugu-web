@@ -1,6 +1,6 @@
 import {utc} from '../shared/timestamps.js'
 
-const liveResources = new Set(['projects','calendar','files','mind','scheduled_tasks','sessions','clients','im_channels','terminals','pending_queues','skills'])
+const liveResources = new Set(['projects','calendar','files','mind','scheduled_tasks','sessions','clients','im_channels','terminals','pending_queues','skills','notifications'])
 const liveOperations = new Set(['create','update','delete','move','append','refresh'])
 
 // datetime.fromisoformat 接受紧凑日期、周日期及单个 Unicode 分隔符；不以 Date.parse 扩大输入。

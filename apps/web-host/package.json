@@ -24,6 +24,7 @@
     "@fastify/static": "10.1.5",
     "@gugu/auth": "workspace:*",
     "@gugu/charts": "workspace:*",
+    "@gugu/sync": "workspace:*",
     "@gugu/core": "workspace:*",
     "@gugu/database": "workspace:*",
     "@gugu/email": "workspace:*",

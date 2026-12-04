@@ -1,5 +1,5 @@
 export const LIVE_EVENT_PROTOCOL_VERSION = 'live-event-v1' as const
-export type LiveResource = 'projects' | 'calendar' | 'files' | 'mind' | 'scheduled_tasks' | 'sessions' | 'clients' | 'im_channels' | 'terminals' | 'pending_queues' | 'skills'
+export type LiveResource = 'projects' | 'calendar' | 'files' | 'mind' | 'scheduled_tasks' | 'sessions' | 'clients' | 'im_channels' | 'terminals' | 'pending_queues' | 'skills' | 'notifications'
 export type LiveOperation = 'create' | 'update' | 'delete' | 'move' | 'append' | 'refresh'
 
 export interface LiveEventPayload {

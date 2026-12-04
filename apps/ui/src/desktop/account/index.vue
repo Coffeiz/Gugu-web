@@ -7,7 +7,7 @@ import ProjectSync from './ProjectSync.vue'
 import { desktopRemoteAccount, hasRemoteAccountBridge, hasRemoteByokBridge } from '@desktop/bridge/bridge'
 import type { RemoteAccountState } from '@gugu/auth/contracts'
 
-const props = defineProps<{ saasLogin?: boolean }>()
+const props = defineProps<{ inDialog?: boolean }>()
 const emit = defineEmits<{ signedIn: [account: RemoteAccountState] }>()
 const available = hasRemoteAccountBridge()
 const { t } = useI18n()
@@ -16,7 +16,8 @@ const account = ref<RemoteAccountState | null>(null)
 const busy = ref(false)
 const error = ref('')
 const server = ref('')
-const saas = ref(Boolean(props.saasLogin))
+const provider = ref<'official-saas' | 'self-hosted'>('official-saas')
+const cloudOrigin = import.meta.env.VITE_GUGU_CLOUD_ORIGIN?.trim() ?? ''
 const username = ref('')
 const password = ref('')
 const displayName = ref('')
@@ -59,11 +60,11 @@ function saveProfile() {
 }
 
 async function login() {
-  if (busy.value || !server.value.trim() || !username.value.trim() || !password.value) return
-  const address = server.value.trim()
+  const address = (provider.value === 'official-saas' && cloudOrigin ? cloudOrigin : server.value).trim()
+  if (busy.value || !address || !username.value.trim() || !password.value) return
   const input = {
-    provider: saas.value ? 'official-saas' as const : 'self-hosted' as const,
-    server: saas.value && !address.includes('://') ? 'https://' + address : address,
+    provider: provider.value,
+    server: !address.includes('://') ? 'https://' + address : address,
     username: username.value.trim(), password: password.value,
   }
   password.value = ''
@@ -111,7 +112,7 @@ onUnmounted(() => {
 
 <template>
   <section v-if="available" class="pm-section account-panel" :aria-label="t('desktopSettings.login')">
-    <h3 v-if="!saasLogin" class="pm-section-label">{{ t(account?.state === 'connected' && account.provider === 'official-saas' ? 'sharedUi.info' : 'desktopSettings.login') }}</h3>
+    <h3 v-if="!props.inDialog" class="pm-section-label">{{ t(account?.state === 'connected' && account.provider === 'official-saas' ? 'sharedUi.info' : 'desktopSettings.login') }}</h3>
     <p v-if="error" class="account-error" role="alert">{{ error }}</p>
     <p v-if="!account && busy" role="status">{{ $t('pageUi.checkingRemote') }}</p>
     <ActionButton v-else-if="!account" fit variant="secondary" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.retry') }}</ActionButton>
@@ -140,7 +141,7 @@ onUnmounted(() => {
       </div>
       <ProjectSync
         v-if="account.state === 'connected' && account.projectSync"
-        :sync="account.projectSync" :busy="busy" :task-notices-enabled="account.taskNoticesEnabled"
+        :sync="account.projectSync" :busy="busy" :task-notices-enabled="account.taskNoticesEnabled" :projects-only="account.enterpriseProjects && !account.enterpriseWorkspace" :without-task-notices="account.enterpriseProjects && !account.enterpriseTaskNotices"
         @enable="enableSync()"
         @refresh="perform(desktopRemoteAccount.status)"
       />
@@ -160,10 +161,14 @@ onUnmounted(() => {
     </template>
     <form v-else class="account-login" @submit.prevent="login">
       <p v-if="account.state === 'expired'" role="status">{{ $t('pageUi.remoteExpired') }}</p>
-      <label v-if="!saasLogin"><input v-model="saas" type="checkbox" :disabled="busy"> {{ $t('pageUi.saasServer') }}</label>
-      <div class="account-login-field">
-        <span class="pm-field-name">{{ saas ? $t('pageUi.serverAddress') : t('desktopSettings.loginServer') }}</span>
-        <input v-model="server" class="form-input" :type="saas ? 'text' : 'url'" :placeholder="saas ? 'https://192.0.2.10:9595' : undefined" maxlength="2048" required :disabled="busy" :aria-label="t('desktopSettings.loginServer')" />
+      <fieldset class="account-server-choice" :disabled="busy">
+        <legend class="pm-field-name">{{ t('desktopSettings.loginServer') }}</legend>
+        <label><input v-model="provider" type="radio" value="official-saas"> {{ t('pageUi.cloudServerOption') }}</label>
+        <label><input v-model="provider" type="radio" value="self-hosted"> {{ t('pageUi.enterpriseServerOption') }}</label>
+      </fieldset>
+      <div v-if="provider === 'self-hosted' || !cloudOrigin" class="account-login-field">
+        <span class="pm-field-name">{{ $t('pageUi.serverAddress') }}</span>
+        <input v-model="server" class="form-input" type="text" inputmode="url" placeholder="https://gugu.example.com" maxlength="2048" required :disabled="busy" :aria-label="t('pageUi.serverAddress')" />
       </div>
       <div class="account-login-field">
         <span class="pm-field-name">{{ t('auth.usernameOrEmail') }}</span>
@@ -179,6 +184,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.account-server-choice { display: flex; flex-wrap: wrap; gap: var(--space-sm); border: 0; padding: 0; margin: 0; }
+.account-server-choice legend { margin-bottom: var(--space-xs); }
 .account-login { display: grid; justify-items: start; gap: var(--space-sm); }
 .account-login-field { display: grid; gap: var(--space-xs); width: min(100%, 360px); min-width: 0; }
 .account-panel p, .account-summary span { color: var(--text-secondary); font-size: 13px; }

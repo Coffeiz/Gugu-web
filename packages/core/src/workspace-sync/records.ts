@@ -1,3 +1,4 @@
+import type { WorkspaceSyncSchema } from './postgres.js'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { databaseTime, utc, uuid } from '../data/codec.js'
@@ -20,19 +21,19 @@ async function sqliteProjectLinks(db: Kysely<Database>, owner: string) {
     WHERE user_id=${owner} AND json_extract(link.value,'$.version')>0 AND json_type(link.value,'$.base')='object'`.execute(db)).rows
 }
 
-async function localProjectId(db: Kysely<Database>, backend: Backend, owner: string, syncId: string) {
+async function localProjectId(db: Kysely<Database>, backend: Backend, owner: string, syncId: string, schema: WorkspaceSyncSchema) {
   if (backend === 'sqlite') return (await sqliteProjectLinks(db, owner)).find(link => link.sync_id === syncId)?.id
   const latest = (await sql<{ project_id: number; operation: string }>`SELECT project_id,operation
-    FROM gugu_saas.project_sync_changes WHERE owner_id=${owner} AND sync_id=${syncId}
+    FROM ${sql.table(schema + '.project_sync_changes')} WHERE owner_id=${owner} AND sync_id=${syncId}
     ORDER BY version DESC LIMIT 1`.execute(db)).rows[0]
   return latest?.operation === 'upsert' ? latest.project_id : undefined
 }
 
 export async function applyWorkspaceRecord(
   db: Transaction<Database>, backend: Backend, owner: string, kind: WorkspaceKind,
-  id: number | undefined, data: WorkspaceData | null, operatedAt: string,
+  id: number | undefined, data: WorkspaceData | null, operatedAt: string, schema: WorkspaceSyncSchema = 'gugu_saas',
 ): Promise<number | undefined> {
-  if (kind === 'canvas') return applyCanvasSnapshot(db, backend, owner, id, data && workspaceData.canvas.parse(data), operatedAt)
+  if (kind === 'canvas') return applyCanvasSnapshot(db, backend, owner, id, data && workspaceData.canvas.parse(data), operatedAt, schema)
   const time = databaseTime(operatedAt, backend)
   if (!data) {
     if (id === undefined) return undefined
@@ -50,7 +51,7 @@ export async function applyWorkspaceRecord(
   }
   if (kind === 'calendar') {
     const { project_sync_id, ...calendar } = workspaceData.calendar.parse(data)
-    const projectId = typeof project_sync_id === 'string' ? await localProjectId(db, backend, owner, project_sync_id) : project_sync_id
+    const projectId = typeof project_sync_id === 'string' ? await localProjectId(db, backend, owner, project_sync_id, schema) : project_sync_id
     const fields = { ...calendar, deleted_at: null, ...(projectId !== undefined ? { project_id: projectId } : {}) }
     if (id === undefined) {
       const row = await db.insertInto('calendar_events').values({

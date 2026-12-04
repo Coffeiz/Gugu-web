@@ -1,6 +1,6 @@
 import { login, logout } from '@gugu/auth'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import type { RemoteLoginResponse } from '@gugu/auth/contracts'
+import { deviceIdSchema, type RemoteLoginResponse } from '@gugu/auth/contracts'
 import { createCsrfToken, createUserToken, type PublicUserRecord } from './token.js'
 import type { UserAuthOptions } from '../contracts.js'
 import { RateLimitError } from '../rate-limit.js'
@@ -29,11 +29,14 @@ export function registerLoginRoute(app: FastifyInstance, auth: UserAuthOptions):
       return reply.code(error.statusCode).send({ detail: error.message })
     }
 
+    const device = request.headers['x-auth-transport'] === 'bearer'
+      ? deviceIdSchema.safeParse(request.headers['x-device-id'])
+      : undefined
     const expiresMinutes = auth.tokenExpiresMinutes ?? 10080
     const outcome = await login(input, {
       authenticateCredentials,
       recordLogin,
-      issueCredential: user => createUserToken(user.id, user.securityVersion || 1, auth.secret, Date.now(), expiresMinutes),
+      issueCredential: user => createUserToken(user.id, user.securityVersion || 1, auth.secret, Date.now(), expiresMinutes, device?.success ? device.data : undefined),
     })
     if (outcome.status === 'invalid_credentials') return reply.code(401).send({ detail: '用户名或密码错误' })
     if (outcome.status !== 'authenticated')

@@ -1,3 +1,5 @@
+import { enterpriseSessionIsRevoked } from '../modules/sync/projects.js'
+import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
 import { createConversationPins } from '@gugu/core/agent-sessions'
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
@@ -1102,7 +1104,10 @@ export async function createWebUiApp(
       google: createGoogleCalendarConnection({ store, token: oauth.token, request }),
     }
   })()
+  const { rows: [projectSchema] } = await pool.query("SELECT to_regclass('public.projects') IS NOT NULL AND to_regclass('projects')=to_regclass('public.projects') AS supported")
+  if (projectSchema?.supported) await installEnterpriseProjectSync(pool)
   const app = createApp({
+    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
     appName: config.appName,
     publicSiteConfig: config.publicSiteConfig,
     staticRoot: config.staticRoot,
@@ -1111,13 +1116,13 @@ export async function createWebUiApp(
       return true
     },
     onReadinessError: () => console.error('gugu-webui PostgreSQL readiness check failed'),
-    userAuth: createUserAuth(
+    userAuth: { ...createUserAuth(
       pool,
       config.secretKey,
       config.accessTokenExpiresMinutes,
       redisEvents,
       rateLimit,
-    ),
+    ), ...(projectSchema?.supported ? { isSessionRevoked: enterpriseSessionIsRevoked(pool) } : {}) },
     live: {
       subscribe: createRedisLiveSubscription(config.redisUrl),
       async isUserActive(ownerId, expectedSecurityVersion) {
@@ -1926,7 +1931,10 @@ export async function createWebUiApp(
       remove: accountDeleter,
     },
     webPush,
-    notifications: createKyselyNotificationOperations(core.db, 'postgres'),
+    notifications: {
+      ...createKyselyNotificationOperations(core.db, 'postgres'),
+      onChanged: ownerId => publisher.publishResourceChanged({ ownerId, resource: 'notifications', operation: 'refresh' }),
+    },
     track: createTrackOperations(pool),
   })
   if (agentRunLifecycle)
