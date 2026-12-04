@@ -51,6 +51,7 @@ export const useProjectStore = defineStore('projects', () => {
   const deletedProjects = ref<Project[]>([])
   const deletedLoading  = ref(false)
   const deletedLoaded   = ref(false)
+  const deletedError    = ref<string | null>(null)
   // 每个项目只允许一个在途写入：后续操作在拿到前一次的新版本后再发送，避免快速点击时
   // 所有请求都带着同一个旧 version。confirmed 是服务端最后确认的快照，失败就从这里回滚。
   const confirmedProjects = new Map<number, Project>()
@@ -188,6 +189,7 @@ export const useProjectStore = defineStore('projects', () => {
   async function fetchDeletedProjects() {
     if (deletedLoading.value) return
     deletedLoading.value = true
+    deletedError.value = null
     const requestEpoch = getAccountBoundaryEpoch()
     try {
       // 旧后端不识别 deleted 查询参数时会返回普通项目列表；没有墓碑时间的记录
@@ -199,9 +201,9 @@ export const useProjectStore = defineStore('projects', () => {
       deletedProjects.value = nextProjects
       deletedLoaded.value = true
     } catch (e) {
-      error.value = errMsg(e)
+      if (requestEpoch === getAccountBoundaryEpoch()) deletedError.value = errMsg(e)
     } finally {
-      deletedLoading.value = false
+      if (requestEpoch === getAccountBoundaryEpoch()) deletedLoading.value = false
     }
   }
 
@@ -455,6 +457,8 @@ export const useProjectStore = defineStore('projects', () => {
     projectsLoaded.value = false
     archivedLoaded.value = false
     deletedLoaded.value = false
+    deletedLoading.value = false
+    deletedError.value = null
     modalProjectId.value = null
     error.value = null
   }
@@ -512,7 +516,7 @@ export const useProjectStore = defineStore('projects', () => {
     modalProject, openModal, loadModalProject, acceptDesktopProject, closeModal, resetAccountState,
     upcomingCalEvents, fetchUpcomingCalEvents,
     archivedProjects, archivedLoading, archivedLoaded, fetchArchivedProjects, unarchiveProject,
-    deletedProjects, deletedLoading, deletedLoaded, fetchDeletedProjects, restoreDeletedProject, canPurgeDeletedProject, purgeDeletedProject,
+    deletedProjects, deletedLoading, deletedLoaded, deletedError, fetchDeletedProjects, restoreDeletedProject, canPurgeDeletedProject, purgeDeletedProject,
     storesProjectsLocally: projectsApi.storesProjectsLocally,
   }
 })

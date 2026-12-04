@@ -231,7 +231,11 @@ function refreshVisibleContacts() {
   if (connected.value && activeSection.value === 'contacts') void refreshContacts()
 }
 onMounted(() => {
-  stopProjectsChanged = desktopData.onProjectsChanged(() => live.bump('projects'))
+  stopProjectsChanged = desktopData.onProjectsChanged(() => {
+    live.bump('projects')
+    live.bump('calendar')
+    live.bump('mind')
+  })
   stopClientsChanged = desktopData.onClientsChanged(() => live.bump('clients'))
   window.addEventListener('focus', refreshVisibleContacts)
 })

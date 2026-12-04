@@ -1,8 +1,7 @@
 import type { LocalPreferencesAccess } from '@/services/localPreferencesAccess'
-import { callDesktopBridge, desktopData, DesktopBridgeError } from '../bridge/bridge'
+import { callDesktopBridge, desktopData, DesktopBridgeError, desktopRemoteAccount } from '../bridge/bridge'
 
 import { createDesktopCapabilityAccess } from './capabilityAccess'
-import { requestDesktopAgentModel } from './agent-model-transport'
 
 export const desktopPreferencesAccess: LocalPreferencesAccess = {
   applyBusinessArchive: id => callDesktopBridge(bridge => bridge.applyBusinessArchive(id)),
@@ -12,10 +11,11 @@ export const desktopPreferencesAccess: LocalPreferencesAccess = {
   capabilities: createDesktopCapabilityAccess,
   appearance: desktopData.appearance,
   updateAppearance: desktopData.updateAppearance,
-  async agentUsage() {
-    const { items } = await requestDesktopAgentModel({ action: 'list' })
-    return items.length ? desktopData.agentUsage() : null
+  async isSaasConnected() {
+    const account = await desktopRemoteAccount.status()
+    return account.state === 'connected' && account.provider === 'official-saas'
   },
+  agentUsage: desktopData.agentUsage,
   agentPreference: desktopData.agentPreference,
   clearAgentMemory: desktopData.clearAgentMemory,
   clearAgentAttachments: desktopData.clearAgentAttachments,

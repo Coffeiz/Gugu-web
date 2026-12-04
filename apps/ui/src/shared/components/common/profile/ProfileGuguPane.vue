@@ -1,12 +1,21 @@
 <template>
   <div>
+    <template v-if="saasConnected">
+      <div class="pm-section">
+        <div class="pm-section-label">{{ t('profileGuguUi.cloudEnergy') }}</div>
+        <div class="pm-field-row">
+          <span class="pm-field-hint">{{ t('profileGuguUi.cloudEnergyPlaceholder') }}</span>
+        </div>
+      </div>
+      <div class="pm-sep"></div>
+    </template>
     <div class="pm-section">
-      <div class="pm-section-label">{{ quota.is_byok ? t('profileGuguUi.tokenUsage') : t('profileGuguUi.energy') }}</div>
+      <div class="pm-section-label">{{ desktop ? t('profileGuguUi.customModelUsage') : quota.is_byok ? t('profileGuguUi.tokenUsage') : t('profileGuguUi.energy') }}</div>
       <div v-if="quotaLoading" class="pm-quota-skeleton">
         <div v-for="label in [t('profileGuguUi.energy'), t('profileGuguUi.thisWeek')]" :key="label" class="pm-quota-item"><div class="pm-quota-row"><span class="pm-quota-label">{{ label }}</span><div class="pm-qs-pct"></div></div><div class="pm-quota-bar"><div class="pm-qs-fill"></div></div></div>
       </div>
       <template v-else>
-        <template v-if="quota.is_byok">
+        <template v-if="desktop || quota.is_byok">
           <TokenTrendChart
             :labels="trends?.labels ?? []"
             :tokens-in="trends?.tokens_in ?? []"
@@ -73,6 +82,7 @@ function setReopenResume(value: boolean) { reopenResume.value = value; localStor
 
 const quota = ref({ used_6h: 0, limit_6h: null as number | null, reset_6h_at: null as string | null, used_weekly: 0, limit_weekly: null as number | null, usage_kind: 'platform', is_byok: false, byok_tokens_today: 0, byok_tokens_month: 0, byok_cache_rate: 0 })
 const quotaLoading = ref(false)
+const saasConnected = ref(false)
 const trends = ref<{ labels: string[]; tokens_in: number[]; cache_read: number[]; cache_write: number[]; tokens_out: number[] } | null>(null)
 const recoverLabel = computed(() => {
   if (!quota.value.used_6h || !quota.value.reset_6h_at) return t('profileGuguUi.fullEnergy')
@@ -88,7 +98,6 @@ async function loadQuota() {
   try {
     if (desktop) {
       const usage = await desktop.agentUsage()
-      quota.value.is_byok = usage !== null
       trends.value = usage
     } else {
       quota.value = await authApi.getQuota()
@@ -108,7 +117,11 @@ async function clearMemory() { if (!await confirmDialog({ title: t('profileGuguU
 const attachClearing = ref(false); const attachMsg = ref(''); const attachMsgType = ref('ok')
 async function clearAttachments() { if (!await confirmDialog({ title: t('profileGuguUi.deleteAttachments'), message: t('profileGuguUi.deleteAttachmentsConfirm'), tone: 'danger', confirmText: t('profileGuguUi.deleteFiles') })) return; attachClearing.value = true; attachMsg.value = ''; try { const result = await (desktop ? desktop.clearAgentAttachments() : agentApi.clearAttachments()); attachMsg.value = result.deleted > 0 ? t('profileGuguUi.attachmentsDeleted', { count: result.deleted }) : t('profileGuguUi.noAttachments'); attachMsgType.value = 'ok' } catch (error) { attachMsg.value = (error instanceof Error ? error.message : '') || t('profileGuguUi.deleteFailed'); attachMsgType.value = 'err' } finally { attachClearing.value = false } }
 
-onActivated(() => { void loadQuota() })
+onActivated(() => {
+  void loadQuota()
+  saasConnected.value = false
+  void desktop?.isSaasConnected?.().then(connected => { saasConnected.value = connected }).catch(() => {})
+})
 onMounted(() => { reopenResume.value = localStorage.getItem('gugu_reopen_resume') !== '0'; window.addEventListener('gugu-quota-changed', onQuotaChanged) })
 onUnmounted(() => window.removeEventListener('gugu-quota-changed', onQuotaChanged))
 </script>

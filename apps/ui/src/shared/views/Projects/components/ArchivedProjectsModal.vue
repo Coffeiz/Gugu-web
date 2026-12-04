@@ -12,6 +12,10 @@
       <div ref="layoutRoot" class="ap-body">
         <!-- 只有真·首次（还没任何缓存数据）才显示加载态；已有数据后台静默刷新不再闪这个 -->
         <div v-if="loading && !loaded" class="ap-empty">{{ t('common.status.loading') }}</div>
+        <div v-else-if="isDeleted && projectStore.deletedError && !collection.length" class="ap-empty" role="alert">
+          <p>{{ projectStore.deletedError }}</p>
+          <ActionButton fit variant="secondary" @click="projectStore.fetchDeletedProjects()">{{ t('pageUi.retry') }}</ActionButton>
+        </div>
         <div v-else-if="!collection.length" class="ap-empty">{{ emptyText }}</div>
 
         <template v-else>

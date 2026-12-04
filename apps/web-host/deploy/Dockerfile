@@ -10,7 +10,8 @@ RUN --mount=type=cache,id=gugu2-pnpm-store,target=/root/.local/share/pnpm/store 
     && pnpm --filter @gugu/core build \
     && pnpm --filter gugu-web build \
     && pnpm --filter @gugu/webui build \
-    && pnpm install --filter @gugu/webui --prod --frozen-lockfile
+    && pnpm install --filter @gugu/webui --prod --frozen-lockfile \
+    && node scripts/release/strip-loopscope.mjs /workspace
 
 FROM node:26.13.1-bookworm-slim AS runtime
 
@@ -52,7 +53,6 @@ COPY --from=build --chown=node:node /workspace/packages/gateway/node_modules ./p
 COPY --from=build --chown=node:node /workspace/packages/fs/package.json ./packages/fs/package.json
 COPY --from=build --chown=node:node /workspace/packages/fs/dist ./packages/fs/dist
 COPY --from=build --chown=node:node /workspace/packages/log/ ./packages/log/
-COPY --from=build --chown=node:node /workspace/packages/loopscope/ ./packages/loopscope/
 COPY --from=build --chown=node:node /workspace/apps/ui/dist ./apps/ui/dist
 RUN mkdir -p /data/users /data/keys && chown -R node:node /data && chmod 700 /data/keys
 

@@ -71,3 +71,6 @@ apps/desktop/release
 .env.node.prod*
 !.env.node.prod.example
 apps/web-host/config.override.json*
+
+# 独立开发诊断工作区和本机采集数据不进入咕咕镜像上下文。
+loopscope

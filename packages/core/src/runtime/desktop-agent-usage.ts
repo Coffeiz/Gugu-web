@@ -23,6 +23,11 @@ export async function readDesktopAgentUsage(db: Kysely<Database>, databasePath: 
     JOIN agent_run_events e ON e.user_id=c.user_id AND e.session_id=c.session_id
       AND e.run_id=c.run_id AND e.sequence=c.sequence
     WHERE a.user_id=${owner} AND m.created_at>=${since}
+      AND NOT EXISTS (
+        SELECT 1 FROM desktop_agent_run_models model
+        WHERE model.user_id=a.user_id AND model.session_id=a.session_id AND model.run_id=a.run_id
+          AND (model.model_id GLOB 'cloud_*' OR model.model_id GLOB 'host_*')
+      )
       AND c.status IN ('completed','failed','cancelled')
   `.execute(db)
   if (rows.length) {

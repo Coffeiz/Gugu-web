@@ -16,6 +16,10 @@ export function cloudObjectUploadUrl(baseUrl: string, presetId: string) {
   return baseUrl.replace(/\/+$/, '') + '/media/object/' + presetId
 }
 
+export function cloudSearchUrl(baseUrl: string, presetId: string) {
+  return baseUrl.replace(/\/+$/, '') + '/search/' + presetId
+}
+
 export function isCloudModelId(value: unknown): value is `cloud_${string}` {
   return cloudModelPresetId(value) !== undefined
 }
@@ -50,13 +54,14 @@ export function createDesktopRunModelTransport(
               const token = await authorize(modelId, request.url, signal)
               const upload = Boolean(cloudModel && request.method === 'POST' &&
                 request.url === cloudVideoUploadUrl(config.base_url ?? '', cloudModel))
+              const search = cloudModel && request.url === cloudSearchUrl(config.base_url ?? '', cloudModel)
               const body = request.body
               if (typeof token !== 'string' || !body ||
                   (upload !== (body instanceof Uint8Array || Symbol.asyncIterator in body))) throw new ProviderError('input_rejected')
               const headers = Object.fromEntries(Object.entries(request.headers)
                 .filter(([name]) => !['authorization', 'x-api-key', 'api-key', desktopByokRefHeader].includes(name.toLowerCase())))
               return transport.request({
-                ...request, body: cloudModel && !upload ? { ...body, model: cloudModel } : body,
+                ...request, body: cloudModel && !upload && !search ? { ...body, model: cloudModel } : body,
                 headers: {
                   ...headers, Authorization: 'Bearer ' + token,
                   ...(accountRef ? { [desktopByokRefHeader]: accountRef } : {}),

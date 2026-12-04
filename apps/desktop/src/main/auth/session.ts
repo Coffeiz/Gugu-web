@@ -25,7 +25,8 @@ export function createRemoteAccountHandlers(
 
   registerBackgroundSync?.(() => run(async () => {
     const session = await store.read()
-    if (session?.provider === 'official-saas') await projectSync?.(session)
+    if (session?.provider === 'official-saas' && (await projectSync?.(session))?.unavailable)
+      throw new Error('Project sync unavailable')
   }))
 
   async function connected(session: RemoteSession, user: RemoteUser, action?: Parameters<NonNullable<typeof projectSync>>[1]): Promise<RemoteAccountState> {
@@ -64,7 +65,8 @@ export function createRemoteAccountHandlers(
       let action: Parameters<NonNullable<typeof projectSync>>[1]
       if (value !== undefined) {
         const input = value as { action?: unknown } | null
-        if (input?.action === 'enable-auto') action = { action: 'enable-auto' }
+        if (input?.action === 'enable-auto' || input?.action === 'enable-workspace' || input?.action === 'enable-all')
+          action = { action: input.action }
         else throw new DesktopError('invalid_request', '项目同步操作无效')
       }
       const session = await store.read()

@@ -213,8 +213,8 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     await desktop.close()
     desktop = await CoreHost.launch(process.execPath, entry, join(root, 'fresh.db'))
     await create('首次绑定前已有项目')
-    expect(await synchronize(other.session, { action: 'enable-auto' }))
-      .toMatchObject({ initialized: true, automatic: true })
+    expect(await synchronize(other.session, { action: 'enable-all' }))
+      .toMatchObject({ initialized: true, automatic: true, workspace: { bound: true, initialized: true } })
     const otherChanges = async () => {
       const response = await fetch(origin + '/api/v1/sync/projects/pull', {
         headers: { Authorization: 'Bearer ' + other.session.token },
@@ -239,6 +239,9 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
       await vi.waitFor(async () => {
         expect((await otherChanges()).changes.at(-1)).toMatchObject({ data: { status: 'done', progress: 100 } })
       }, { timeout: 3_000 })
+      const localDone = await desktop.request<Project & { doneAt: string }>('projects.board.get', { id: row.id })
+      const lastSnapshot = (await otherChanges()).changes.at(-1)!
+      expect(lastSnapshot.data).toMatchObject({ done_at: new Date(localDone.doneAt).toISOString() })
       const completed = (await otherChanges()).changes.at(-1)!
       const cloudEdit = await fetch(origin + '/api/v1/sync/projects/push', {
         method: 'POST',
@@ -252,6 +255,21 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
       await vi.waitFor(async () => {
         expect(await list()).toEqual(expect.arrayContaining([expect.objectContaining({ id: row.id, name: '云端后台修改', progress: 50 })]))
       }, { timeout: 8_000, interval: 150 })
+      const remembered = await fetch(origin + '/api/v1/sync/projects/push', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + other.session.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mutations: [{
+          mutation_id: randomUUID(), sync_id: randomUUID(), base_version: 0, operation: 'upsert',
+          data: { name: '历史完成日期', status: 'done', start_date: '2026-11-23', deadline: '2026-12-25',
+            done_at: '2026-11-23T10:46:15.665Z' },
+        }] }),
+      })
+      expect(await remembered.json()).toMatchObject({ results: [{ status: 'applied' }] })
+      schedule.stop()
+      await synchronize(other.session)
+      const historic = await find('历史完成日期')
+      const historicDetails = await desktop.request<{ doneAt: string }>('projects.board.get', { id: historic.id })
+      expect(new Date(historicDetails.doneAt).toISOString()).toBe('2026-11-23T10:46:15.665Z')
     } finally {
       schedule.stop()
     }

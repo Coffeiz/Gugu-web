@@ -19,7 +19,7 @@ const dataSchema = z.object({
     key: z.string(), label: z.string(),
     todos: z.array(z.object({ id: z.string(), text: z.string(), done: z.boolean() })),
   })),
-  current_stage: z.string().nullable(), archived: z.boolean(),
+  current_stage: z.string().nullable(), archived: z.boolean(), done_at: z.iso.datetime().optional(),
 })
 const cursorSchema = z.string().regex(/^(0|[1-9][0-9]{0,18})$/u)
 const idSchema = z.uuid()
@@ -59,7 +59,7 @@ type State = {
 function payload(project: ProjectRecord | null, base?: Data | null, includeDeleted = false): Data | null {
   if (!project || (project.deleted_at && !includeDeleted)) return null
   return dataSchema.parse({
-    ...project, color: base?.color === null && project.color === DEFAULT_PROJECT_COLOR ? null : projectColorKey(project.color), stages: JSON.parse(project.stages_json),
+    ...project, done_at: project.status === 'done' && project.done_at ? new Date(utc(project.done_at).replace(' ', 'T')).toISOString() : undefined, color: base?.color === null && project.color === DEFAULT_PROJECT_COLOR ? null : projectColorKey(project.color), stages: JSON.parse(project.stages_json),
   })
 }
 
@@ -69,8 +69,8 @@ function localOperationTime(row: ProjectRecord | null, link?: Link) {
 }
 
 function fields(data: Data): Fields {
-  const { stages, color, ...rest } = data
-  return { ...rest, stages_json: JSON.stringify(stages), color: projectColorValue(color) ?? DEFAULT_PROJECT_COLOR }
+  const { stages, color, done_at, ...rest } = data
+  return { ...rest, ...(done_at ? { done_at: databaseTime(done_at, 'sqlite') } : {}), stages_json: JSON.stringify(stages), color: projectColorValue(color) ?? DEFAULT_PROJECT_COLOR }
 }
 
 export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, input: Fields) {
@@ -139,7 +139,7 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
           row = await repo.get(row.id, true)
         }
         if (row) await repo.update(row.id, row.version, fields(change.data))
-        else row = await repo.create({ ...fields(change.data), done_at: change.data.status === 'done' ? nowUtc() : null })
+        else row = await repo.create({ done_at: change.data.status === 'done' ? nowUtc() : null, ...fields(change.data) })
       } else if (!ownReceipt && change.operation === 'delete') {
         const stamp = change.deleted_at ?? change.operated_at ?? undefined
         if (!link && !row && change.deleted_data && stamp && Date.parse(stamp) >= Date.now() - PROJECT_TRASH_RETENTION_MS)
@@ -175,7 +175,8 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
       let cleaned = false
       for (const [syncId, link] of Object.entries(state.links)) {
         // 清理后的链接保留云端标识，以空本地主键继续提交删除墓碑。
-        if (link.id === 0 ? link.base === null : link.dirty === false) continue
+        const missingDoneTime = link.base?.status === 'done' && link.base.done_at === undefined
+        if (link.id === 0 ? link.base === null : (link.dirty === false && !missingDoneTime)) continue
         const row = link.id === 0 ? null : await repo.get(link.id, true)
         const local = payload(row, link.base)
         const encoded = JSON.stringify(local)

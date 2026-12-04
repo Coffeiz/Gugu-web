@@ -14,6 +14,7 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
   reloadCore?: (signal: AbortSignal) => Promise<void>,
   files?: Parameters<typeof servePreviewFile>[2],
   scheduledIm?: ReturnType<typeof import('./schedules/im.js').bindDesktopScheduledIm>,
+  subscribeProjects?: (notify: () => void) => () => void,
 ) {
   const expected = Buffer.from(secret)
   const channels = new Map<string, ReadonlyMap<string, string>>([
@@ -99,6 +100,19 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
       const command = call.args[0]
       if (channel === DESKTOP_CHANNELS.files && (!files || ['open', 'reveal', 'download', 'trash', 'move-dropped', 'workspace-add', 'workspace-relink'].includes(command?.action)))
         throw new DesktopError('unsupported', '请在桌面应用中执行此文件操作')
+      if (streaming && command?.action === 'watchProjects' && channel === DESKTOP_CHANNELS.agentSessions && subscribeProjects) {
+        if (connection.signal.aborted) return null
+        res.setHeader('X-Accel-Buffering', 'no')
+        await new Promise<void>(resolve => {
+          const unsubscribe = subscribeProjects(() => {
+            if (res.writableLength >= 65_536) res.destroy()
+            else emit({ type: 'projects_changed' })
+          })
+          res.once('close', () => { unsubscribe(); resolve() })
+          emit({ type: 'ready' })
+        })
+        return null
+      }
       if (streaming && command?.action === 'watchRuns' && subscribeRunChanges) {
         await streamPreviewRunChanges(res, subscribeRunChanges)
         return null

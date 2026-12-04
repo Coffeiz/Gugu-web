@@ -62,9 +62,25 @@ export function createEncryptedDesktopStore<T>(directory: string, filename: stri
 }
 
 export function createRemoteSessionStore(directory: string, encryption: Encryption) {
-  return createEncryptedDesktopStore<RemoteSession>(directory, 'remote-session', encryption, value => {
+  const store = createEncryptedDesktopStore<RemoteSession>(directory, 'remote-session', encryption, value => {
     const session = remoteSessionSchema.parse(value)
     if (remoteServerOrigin(session.origin) !== session.origin) throw new Error('远程账号地址无效')
     return session
   })
+  const listeners = new Set<(session: RemoteSession | null) => void>()
+  return {
+    read: store.read,
+    async write(session: RemoteSession) {
+      await store.write(session)
+      for (const listener of listeners) listener(session)
+    },
+    async clear() {
+      await store.clear()
+      for (const listener of listeners) listener(null)
+    },
+    onChange(listener: (session: RemoteSession | null) => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  }
 }

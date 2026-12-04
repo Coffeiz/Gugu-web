@@ -19,6 +19,7 @@
     "./contracts": "./dist/contracts/index.js",
     "./desktop": "./dist/contracts/desktop.js",
     "./desktop/model-transport": "./dist/runtime/desktop-model-transport.js",
+    "./desktop/loopscope-worker": "./dist/runtime/desktop-loopscope-worker.js",
     "./transport": "./dist/runtime/commands.js",
     "./executor": "./dist/agent/executor/contracts.js",
     "./executor/policy": "./dist/agent/executor/policy.js",

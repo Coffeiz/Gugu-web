@@ -138,3 +138,32 @@ test('同一桌面会话的反思与对话分开查询，子代理保留父 Run 
     fs.rmSync(directory, { recursive: true, force: true })
   }
 })
+
+test('Collector 保留未变化的 span，原子替换变化的投影并清理失效项', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'loopscope-incremental-'))
+  const store = new TraceStore(path.join(directory, 'trace.db'))
+  const first = { id: 'a', kind: 'context', name: '固定内容', started_at: 1, output: { text: '保留' } }
+  const second = { id: 'b', kind: 'file', name: '可变内容', started_at: 2, output: { text: '旧版' }, usage: { input: 4 } }
+  const payload = { id: 'run', session_key: 'session', status: 'running', started_at: 1, spans: [first, second] }
+  try {
+    store.ingestRun(payload)
+    const db = store.connection.sqlite
+    db.exec("CREATE TRIGGER retain_unchanged BEFORE DELETE ON spans WHEN old.id='a' BEGIN SELECT RAISE(ABORT, '未变化的 span 被重写'); END")
+    db.exec("CREATE TRIGGER reject_changed BEFORE INSERT ON spans WHEN new.id='b' BEGIN SELECT RAISE(ABORT, '合成写入失败'); END")
+    assert.throws(() => store.ingestRun({ ...payload, spans: [first, { ...second, output: { text: '未提交' } }] }), /合成写入失败/)
+    assert.equal(db.prepare("SELECT raw_json FROM context_fragments WHERE span_id='b'").pluck().get(), '{"text":"旧版"}')
+    assert.equal(db.prepare('SELECT count(*) FROM artifacts').pluck().get(), 1)
+    db.exec('DROP TRIGGER reject_changed')
+    store.ingestRun({ ...payload, spans: [first, { ...second, kind: 'context', output: { text: '新版' }, usage: {} }] })
+    assert.deepEqual(db.prepare('SELECT span_id, raw_json FROM context_fragments ORDER BY ordinal').all(), [
+      { span_id: 'a', raw_json: '{"text":"保留"}' }, { span_id: 'b', raw_json: '{"text":"新版"}' },
+    ])
+    assert.equal(db.prepare('SELECT count(*) FROM artifacts').pluck().get(), 0)
+    assert.equal(db.prepare('SELECT count(*) FROM usage').pluck().get(), 0)
+    store.ingestRun({ ...payload, attributes: { trace_capture_unavailable: true }, spans: [first] })
+    assert.equal(db.prepare('SELECT count(*) FROM spans').pluck().get(), 1)
+  } finally {
+    store.close()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})

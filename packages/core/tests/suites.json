@@ -10,6 +10,7 @@
   "tests/runtime/desktop-data-inventory.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/runtime/desktop-greeting.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/runtime/desktop-resources.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
+  "tests/runtime/desktop-loopscope.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/runtime/local-worker-entry.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/runtime/desktop-host-method-policy.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/mcp/agent-tools.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},

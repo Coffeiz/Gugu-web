@@ -96,6 +96,7 @@ import { readDesktopAgentUsage, hasDesktopAgentRunUsage } from './desktop-agent-
 import { desktopAgentPreference } from '../preferences/desktop-agent.js'
 import { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
 import { normalizeImChartAppearance } from '../preferences/palette.js'
+import { desktopWorkspaceSync } from '../workspace-sync/desktop.js'
 import { desktopProjectSync } from '../projects/desktop-sync.js'
 import { createProjectCreator } from '../projects/project-create.js'
 import { createKyselyProjectCreateRuntime } from '../projects/create-store.js'
@@ -986,6 +987,8 @@ try {
           const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
             tx => createDesktopAppearanceService(createKyselyPreferenceDocumentStore(tx, runtime.backend)).update(ownerId, job.params.patch), { signal })
           result = outcome.result
+        } else if (job.method === 'workspace.sync.desktop') {
+          result = await desktopWorkspaceSync(runtime.db, ownerId, job.params)
         } else if (job.method === 'projects.sync.desktop') {
           result = await desktopProjectSync(runtime.db, ownerId, job.params)
         } else if (['projects.create', 'projects.rename', 'projects.update', 'projects.board.create', 'projects.board.update'].includes(job.method)) {

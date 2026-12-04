@@ -4,29 +4,65 @@ import { DesktopError } from '../core-host.js'
 
 type Core = { request<T>(method: string, params: Record<string, unknown>): Promise<T> }
 type PullPage = { changes: Array<{ cursor: string }>; next_cursor: string; has_more: boolean }
-type SyncAction = { action: 'enable-auto' }
+type SyncAction = { action: 'enable-auto' | 'enable-workspace' | 'enable-all' }
+type SyncResource = 'projects' | 'workspace'
 
 export function createDesktopProjectSync(core: Core, request: typeof fetch, onChange?: () => void) {
-  return async function synchronize(session: RemoteSession, action?: SyncAction): Promise<ProjectSyncStatus> {
+  const projects = createSync(core, request, 'projects')
+  const workspace = createSync(core, request, 'workspace')
+  return async (session: RemoteSession, action?: SyncAction): Promise<ProjectSyncStatus> => {
+    let changed = false
+    const markChanged = () => { changed = true }
+    try {
+      if (action?.action === 'enable-all') {
+        if (session.provider !== 'official-saas' || !bindRemoteSession(request)(session))
+          throw new DesktopError('invalid_request', '需要咕咕 SaaS 会话')
+        const account = JSON.stringify([session.origin, session.accountId])
+        await core.request('projects.sync.desktop', { action: 'enable-auto', account })
+        await core.request('workspace.sync.desktop', { action: 'enable-auto', account, canvas: true })
+      }
+      const projectStatus = await projects(session, action?.action === 'enable-auto', markChanged)
+      if (!projectStatus.bound) return projectStatus
+      const state = await workspace(session, action?.action === 'enable-workspace', markChanged)
+      return { ...projectStatus, workspace: state }
+    } finally {
+      if (changed) onChange?.()
+    }
+  }
+}
+
+function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
+  return async function synchronize(session: RemoteSession, enable: boolean, onChange: () => void): Promise<ProjectSyncStatus> {
     const send = bindRemoteSession(request)(session)
     if (!send || session.provider !== 'official-saas') throw new DesktopError('invalid_request', '需要咕咕 SaaS 会话')
     const account = JSON.stringify([session.origin, session.accountId])
-    const local = <T>(params: Record<string, unknown>) => core.request<T>('projects.sync.desktop', { ...params, account })
-    if (action) await local(action)
+    const local = <T>(params: Record<string, unknown>) => core.request<T>(resource + '.sync.desktop', { ...params, account })
+    if (enable) await local({ action: 'enable-auto' })
     const status = await local<ProjectSyncStatus & { cursor?: string }>({ action: 'status' })
     if (!status.bound) return status
 
     async function json(path: string, init: RequestInit = {}) {
-      const response = await send!('/api/v1/sync/projects/' + path, { ...init, signal: AbortSignal.timeout(12_000) })
+      const response = await send!('/api/v1/sync/' + resource + '/' + path, { ...init, signal: AbortSignal.timeout(12_000) })
       if (path === 'push' && (response.status === 413 || response.status === 422)) {
         await response.body?.cancel()
         return { rejected: true }
       }
       if (!response.ok) {
         await response.body?.cancel()
-        throw new DesktopError('storage_error', '项目同步失败，请稍后重试')
+        throw new DesktopError('storage_error', '同步失败，请稍后重试')
       }
       return await readRemoteJson(response, 4 * 1024 * 1024)
+    }
+
+    async function apply(action: Record<string, unknown>) {
+      const encoded = JSON.stringify(action)
+      if (resource !== 'workspace' || encoded.length <= 32_000) return local(action)
+      let changed: unknown
+      for (let offset = 0; offset < encoded.length; offset += 32_000) {
+        const chunk = encoded.slice(offset, offset + 32_000)
+        changed = await local({ action: 'transfer', offset, chunk, final: offset + chunk.length === encoded.length })
+      }
+      return changed
     }
 
     try {
@@ -35,9 +71,18 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
         for (let i = 0; i < 100; i++) {
           const mutation = await local<Record<string, unknown> | null>({ action: 'prepare' })
           if (!mutation) break
+          let body = JSON.stringify(resource === 'projects' ? { mutations: [mutation] } : mutation)
+          if (resource === 'workspace' && typeof mutation.transferLength === 'number') {
+            body = ''
+            while (body.length < mutation.transferLength) {
+              const chunk = await local<string | null>({ action: 'read-pending', offset: body.length })
+              if (!chunk) throw new DesktopError('storage_error', '同步队列分段不完整')
+              body += chunk
+            }
+          }
           const response = await json('push', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mutations: [mutation] }),
+            body,
           }) as { rejected?: boolean; results?: Array<{ mutation_id?: string }> } | null
           if (response?.rejected) {
             await local({ action: 'reject', mutationId: mutation.mutation_id })
@@ -46,18 +91,18 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
           const result = response?.results?.[0]
           if (response?.results?.length !== 1 || !result || result.mutation_id !== mutation.mutation_id)
             throw new DesktopError('storage_error', '云端项目同步回执无效')
-          if (await local({ action: 'receipt', result })) onChange?.()
+          if (await apply({ action: 'receipt', result })) onChange?.()
         }
       }
       let cursor = status.cursor ?? '0'
       for (let page = 0; page < 100; page++) {
-        const response = await json('pull?limit=20&cursor=' + encodeURIComponent(cursor)) as PullPage | null
+        const response = await json('pull?limit=' + (resource === 'projects' ? '20' : '10') + '&cursor=' + encodeURIComponent(cursor) + (resource === 'workspace' && status.canvasEnabled ? '&canvas=1' : '')) as PullPage | null
         if (!response || !Array.isArray(response.changes) || typeof response.has_more !== 'boolean')
           throw new DesktopError('storage_error', '云端项目变更无效')
         for (const change of response.changes) {
           if (!change || typeof change.cursor !== 'string' || !/^\d{1,19}$/u.test(change.cursor) ||
             BigInt(change.cursor) <= BigInt(cursor)) throw new DesktopError('storage_error', '云端项目游标无效')
-          if (await local({ action: 'change', cursor: change.cursor, change })) onChange?.()
+          if (await apply({ action: 'change', cursor: change.cursor, change })) onChange?.()
           cursor = change.cursor
         }
         if (response.next_cursor !== cursor || (response.has_more && !response.changes.length))
@@ -65,7 +110,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
         if (!response.has_more) {
           if (!status.initialized) {
             await local({ action: 'initial-complete', cursor })
-            if (status.automatic) return synchronize(session)
+            if (status.automatic) return synchronize(session, false, onChange)
           }
           return await local<ProjectSyncStatus>({ action: 'status' })
         }
@@ -81,6 +126,9 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
 export function createProjectSyncSchedule(canRun: () => boolean = () => true) {
   let sync: (() => Promise<unknown>) | undefined
   let scheduled: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let retryDelay = 5_000
+  let eventsConnected = false
   let running = false
   let pending = false
   let stopped = false
@@ -95,7 +143,17 @@ export function createProjectSyncSchedule(canRun: () => boolean = () => true) {
       scheduled = undefined
       if (stopped || !canRun() || !sync) return
       running = true
-      try { await sync() } catch { /* 下一轮重试，保留本地同步队列。 */ }
+      clearTimeout(retry)
+      try {
+        await sync()
+        retryDelay = 5_000
+      } catch {
+        if (!stopped) {
+          retry = setTimeout(wake, retryDelay)
+          retry.unref()
+          retryDelay = Math.min(retryDelay * 2, 60_000)
+        }
+      }
       finally {
         running = false
         if (pending) {
@@ -106,15 +164,17 @@ export function createProjectSyncSchedule(canRun: () => boolean = () => true) {
     }, 300)
     scheduled.unref()
   }
-  const timer = setInterval(() => { if (!running) wake() }, 5_000)
+  const timer = setInterval(() => { if (!eventsConnected && !running) wake() }, 5_000)
   timer.unref()
   return {
     register(operation: () => Promise<unknown>) { sync = operation; wake() },
     wake,
+    setEventsConnected(connected: boolean) { eventsConnected = connected },
     stop() {
       stopped = true
       clearInterval(timer)
       clearTimeout(scheduled)
+      clearTimeout(retry)
     },
   }
 }

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { and, asc, count, desc, eq, inArray, lt, not, sql } from 'drizzle-orm'
 import { TraceRunFinishSchema, TraceImPlatformSchema, TraceRunInputSchema, type TokenUsage, type TraceRunInput } from '@loopscope/contracts'
 import { artifacts, contextFragments, openDatabase, runs, sessions, spans, usage } from '@loopscope/db'
@@ -89,25 +90,24 @@ export class TraceStore {
       // 续跑可能由另一个进程上报，同一 Run 的新快照只覆盖同 ID 的 span。
       const previous = tx.select({ raw: runs.rawJson }).from(runs)
         .where(and(eq(runs.id, payload.id), eq(runs.sessionKey, payload.session_key))).get()
-      if (previous && !payload.attributes.trace_capture_unavailable) {
-        const prior = TraceRunInputSchema.safeParse(previous.raw)
-        if (prior.success) {
-          const combined = new Map(prior.data.spans.map(span => [span.id, span]))
-          payload.started_at = Math.min(payload.started_at, prior.data.started_at)
-          for (const span of payload.spans) {
-            const before = combined.get(span.id)
-            if (before && (span.kind === 'run' || span.kind === 'tool' && span.duration_ms == null)) {
-              span.started_at = Math.min(span.started_at, before.started_at)
-              if (span.kind === 'tool' && !Object.keys(record(span.input)).length) span.input = before.input
-              if (span.ended_at != null && (span.kind === 'run' || before.status === 'running' || before.duration_ms != null))
-                span.duration_ms = Math.max(0, (span.ended_at - span.started_at) * 1000)
-            }
-            combined.set(span.id, span)
+      const prior = previous ? TraceRunInputSchema.safeParse(previous.raw) : undefined
+      if (prior?.success && !payload.attributes.trace_capture_unavailable) {
+        const combined = new Map(prior.data.spans.map(span => [span.id, span]))
+        payload.started_at = Math.min(payload.started_at, prior.data.started_at)
+        for (const span of payload.spans) {
+          const before = combined.get(span.id)
+          if (before && (span.kind === 'run' || span.kind === 'tool' && span.duration_ms == null)) {
+            span.started_at = Math.min(span.started_at, before.started_at)
+            if (span.kind === 'tool' && !Object.keys(record(span.input)).length) span.input = before.input
+            if (span.ended_at != null && (span.kind === 'run' || before.status === 'running' || before.duration_ms != null))
+              span.duration_ms = Math.max(0, (span.ended_at - span.started_at) * 1000)
           }
-          payload.spans = [...combined.values()].sort((a, b) => a.started_at - b.started_at)
-          if (ended != null) payload.duration_ms = Math.max(0, (ended - payload.started_at) * 1000)
+          combined.set(span.id, span)
         }
+        payload.spans = [...combined.values()].sort((a, b) => a.started_at - b.started_at)
+        if (ended != null) payload.duration_ms = Math.max(0, (ended - payload.started_at) * 1000)
       }
+
       tx.insert(sessions).values({
         sessionKey: payload.session_key,
         externalSessionId: payload.external_session_id,
@@ -156,12 +156,26 @@ export class TraceStore {
         },
       }).run()
 
-      tx.delete(contextFragments).where(eq(contextFragments.runId, payload.id)).run()
-      tx.delete(artifacts).where(eq(artifacts.runId, payload.id)).run()
-      tx.delete(usage).where(eq(usage.runId, payload.id)).run()
-      tx.delete(spans).where(eq(spans.runId, payload.id)).run()
+      if (!prior?.success) {
+        tx.delete(contextFragments).where(eq(contextFragments.runId, payload.id)).run()
+        tx.delete(artifacts).where(eq(artifacts.runId, payload.id)).run()
+        tx.delete(usage).where(eq(usage.runId, payload.id)).run()
+        tx.delete(spans).where(eq(spans.runId, payload.id)).run()
+      } else {
+        // 顺序参与上下文和附件标识。先删除受影响的行，再写入新顺序。
+        const current = new Map(payload.spans.map((span, ordinal) => [span.id, { span, ordinal }]))
+        const removedOrChanged = prior.data.spans.flatMap((span, ordinal) => {
+          const next = current.get(span.id)
+          return next?.ordinal === ordinal && isDeepStrictEqual(span, next.span) ? [] : [span.id]
+        })
+        for (let offset = 0; offset < removedOrChanged.length; offset += 500) {
+          tx.delete(spans).where(and(eq(spans.runId, payload.id),
+            inArray(spans.id, removedOrChanged.slice(offset, offset + 500)))).run()
+        }
+      }
 
       payload.spans.forEach((span, ordinal) => {
+        if (prior?.success && isDeepStrictEqual(prior.data.spans[ordinal], span)) return
         const code = record(span.code)
         tx.insert(spans).values({
           id: span.id,
@@ -223,9 +237,10 @@ export class TraceStore {
         }
       })
 
+      if (prior?.success) tx.delete(usage).where(and(eq(usage.runId, payload.id), eq(usage.id, `${payload.id}:run`))).run()
       const runUsage = usageValues(`${payload.id}:run`, payload.id, null, 'run', payload.usage)
       if (runUsage) tx.insert(usage).values(runUsage).run()
-    })
+    }, { behavior: 'immediate' })
 
     return { ok: true, run_id: payload.id, spans: payload.spans.length }
   }
@@ -276,7 +291,7 @@ export class TraceStore {
           durationMs: sql`coalesce(${runs.durationMs}, excluded.duration_ms)`,
         },
       }).run()
-    })
+    }, { behavior: 'immediate' })
 
     return { ok: true, run_id: payload.id }
   }

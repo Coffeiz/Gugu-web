@@ -101,6 +101,7 @@ export const DESKTOP_METHODS = [
   'projects.rename',
   'projects.board.list',
   'projects.sync.desktop',
+  'workspace.sync.desktop',
   'projects.board.get',
   'projects.board.create',
   'projects.board.update',

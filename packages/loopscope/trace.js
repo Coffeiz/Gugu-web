@@ -476,10 +476,13 @@ function snapshot(run) {
   return cloneSafe(payload)
 }
 
-function unavailableTrace(run, originalBytes, maxBytes) {
-  run.attributes = { ...run.attributes, trace_capture_truncated: {
-    trace_capture_original_bytes: originalBytes, trace_capture_max_bytes: maxBytes } }
-  const payload = snapshot(run)
+const jsonByteLength = value => Buffer.byteLength(JSON.stringify(value))
+
+function truncateTrace(run, payload, originalBytes, maxBytes) {
+  const truncation = { trace_capture_original_bytes: originalBytes, trace_capture_max_bytes: maxBytes }
+  run.attributes.trace_capture_truncated = truncation
+  payload.attributes.trace_capture_truncated = truncation
+  let size = jsonByteLength(payload)
   // 保留 span 和结构化字段，优先缩短最大的正文，直到快照进入采集上限。
   const strings = []
   const visit = (value, parent, key) => {
@@ -491,12 +494,14 @@ function unavailableTrace(run, originalBytes, maxBytes) {
   visit(payload)
   strings.sort((a, b) => b.value.length - a.value.length)
   for (const item of strings) {
-    item.parent[item.key] = `${item.value.slice(0, 4096)}\n[LoopScope 正文已截短]`
-    const size = new TextEncoder().encode(JSON.stringify(payload)).byteLength
-    if (size <= maxBytes) return { payload, size }
+    const shortened = `${item.value.slice(0, 4096)}\n[LoopScope 正文已截短]`
+    const saved = jsonByteLength(item.value) - jsonByteLength(shortened)
+    if (saved <= 0) continue
+    item.parent[item.key] = shortened
+    size -= saved
+    if (size <= maxBytes) break
   }
-  const size = new TextEncoder().encode(JSON.stringify(payload)).byteLength
-  return { payload, size }
+  return size
 }
 
 /** 可信 Host 开启采集后才构造；`record` 同步入队且不等待网络 I/O。 */
@@ -527,7 +532,8 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
     try {
       while (!closed && (queue.size || terminal.size)) {
         const [id, payload] = queue.entries().next().value ?? []
-        if (id) { queue.delete(id); queuedBytes -= queueSizes.get(id) ?? 0; queueSizes.delete(id) }
+        const size = id ? queueSizes.get(id) ?? 0 : 0
+        if (id) { queue.delete(id); queuedBytes -= size; queueSizes.delete(id) }
         const finish = id ? terminal.get(id) : [...terminal.entries()][0]?.[1]
         const finishId = id && finish ? id : [...terminal.keys()][0]
         try {
@@ -548,7 +554,6 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
           // 已完成，而最后一份 trace 仍停留在 running，Final response 也会丢失。
           // 请求期间如果有更新快照入队，保留较新的那份，不用旧快照覆盖。
           if (id && !queue.has(id)) {
-            const size = new TextEncoder().encode(JSON.stringify(payload)).byteLength
             queue.set(id, payload); queueSizes.set(id, size); queuedBytes += size
           }
           if (finishId && finish) terminal.set(finishId, finish)
@@ -581,13 +586,10 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
         }
       }
       updateRun(run, event, priorRun)
-      let payload = snapshot(run)
-      let size = new TextEncoder().encode(JSON.stringify(payload)).byteLength
-      if (size > maxTraceBytes) {
-        const unavailable = unavailableTrace(run, size, maxTraceBytes)
-        payload = unavailable.payload
-        size = unavailable.size
-      }
+      if (event.attributes?.observation_queue_dropped === true) run.attributes.observation_queue_dropped = true
+      const payload = snapshot(run)
+      let size = jsonByteLength(payload)
+      if (size > maxTraceBytes) size = truncateTrace(run, payload, size, maxTraceBytes)
       queue.delete(id); queuedBytes -= queueSizes.get(id) ?? 0
       queue.set(id, payload); queueSizes.set(id, size); queuedBytes += size
       if (payload.ended_at !== null) terminal.set(id, {

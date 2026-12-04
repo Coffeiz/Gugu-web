@@ -29,7 +29,6 @@ import { createLlmPresetMutations } from '@gugu/core/agent/config/llm-preset-mut
 import { createLlmModelDirectory } from '@gugu/core/agent/config/llm-model-directory'
 import { createAdminModelDirectory } from '@gugu/core/agent/config/admin-model-directory'
 import { createNodeProviderTransport } from '@gugu/core/providers/node'
-import { defaultLoopScopeEndpoint } from '@gugu/loopscope'
 import type { ProviderConfig } from '@gugu/core/providers'
 import { createLlmStrategyFileMutator } from '../modules/admin/llm-strategy.js'
 import { createAdminMisreadReader } from '@gugu/core/perception-recent-misread'
@@ -1782,7 +1781,7 @@ export async function createWebUiApp(
       stdioClient: mcpStdioClient,
     }) },
     attentionDefaults: { read: getAttentionDefaults },
-    loopScopeProxy: { endpoint: env.LOOPSCOPE_ENDPOINT || defaultLoopScopeEndpoint, transport: loopScopeTransport },
+    loopScopeProxy: { endpoint: env.LOOPSCOPE_ENDPOINT || 'http://127.0.0.1:4320', transport: loopScopeTransport },
     attachmentDownload: { download: downloadAttachment },
     attachmentUpload: { operations: attachmentUpload },
     attachmentDelete: { remove: createChatAttachmentDraftDeleter(

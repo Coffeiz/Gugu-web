@@ -67,8 +67,11 @@ export type ProjectSyncStatus = {
   conflicts?: { id: number; name: string; deleted: boolean }[]
   unavailable?: boolean
   rejected?: { id: number; name: string }[]
+  rejectedCount?: number
+  canvasEnabled?: boolean
+  workspace?: Pick<ProjectSyncStatus, 'bound' | 'initialized' | 'unavailable' | 'rejectedCount' | 'canvasEnabled'>
 }
-export type ProjectSyncAction = { origin: string; accountId: string; action: 'enable-auto' }
+export type ProjectSyncAction = { origin: string; accountId: string; action: 'enable-auto' | 'enable-workspace' | 'enable-all' }
 
 export type RemoteAccountState =
   | { state: 'signed-out' }

@@ -21,6 +21,7 @@ export interface LocalPreferencesAccess {
   capabilities?(): LocalCapabilityAccess
   appearance(): Promise<DesktopAppearancePreferences>
   updateAppearance(patch: Partial<DesktopAppearancePreferences>): Promise<DesktopAppearancePreferences>
+  isSaasConnected?(): Promise<boolean>
   agentUsage(): Promise<DesktopAgentUsage | null>
   agentPreference(kind: DesktopAgentPreferenceKind, patch?: DesktopAgentPreferencePatch): Promise<DesktopAgentPreference>
   clearAgentMemory(): Promise<null>

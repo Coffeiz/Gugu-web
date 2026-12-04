@@ -1,5 +1,5 @@
 import { cloudAttachmentReferences, createCloudAttachmentCodec, uploadCloudVideo, usesCloudMediaUrl } from '../cloud/attachments.js'
-import { cloudModelPresetId, createDesktopRunModelTransport, isCloudModelId } from '#core-source/runtime/desktop-model-transport.js'
+import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId } from '#core-source/runtime/desktop-model-transport.js'
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media'
@@ -119,6 +119,7 @@ import { createKnowledgeDeleteTool } from '#core-source/agent/tools/knowledge/in
 import { createOwnerToolRegistry } from '#core-source/agent/tools/owner.js'
 import { createToolRegistry } from '#core-source/agent/tools/registry.js'
 import { projectRecentAttachments, type RecentAttachmentRow } from '#core-source/agent/attachments/recent.js'
+import { readSearchResponse } from '#core-source/agent/providers/search.js'
 import { createWebSearchTool } from '#core-source/agent/tools/search/index.js'
 import { createSqliteAgentAdmission } from '#core-source/agent/run/sqlite-admission.js'
 import { createSqlAgentPendingQueue } from '#core-source/agent/sessions/pending-queue.js'
@@ -416,7 +417,22 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       : undefined
     const egress = publicReadEgress(scheduled ? scheduledAgentProxy : resolveProxy)
     const httpGet = createAgentHttpGetPort(egress)
-    const webSearch = config ? createWebSearchTool(config, { ...egress, digest }) : undefined
+    const cloudPreset = cloudModelPresetId(modelId)
+    const webSearch = config ? createWebSearchTool(config, {
+      ...egress, digest,
+      ...(cloudPreset ? {
+        async searchRemote(input, signal) {
+          const transport = createDesktopRunModelTransport(config, modelId, resolveProxy, authorizeCloudModel).snapshot(config).create()
+          try {
+            const response = await transport.request({
+              url: cloudSearchUrl(config.base_url ?? '', cloudPreset), method: 'POST', timeoutMs: 90_000,
+              headers: { 'Content-Type': 'application/json' }, body: input,
+            }, signal)
+            return await readSearchResponse(response, '咕咕云联网搜索', signal)
+          } finally { await transport.close() }
+        },
+      } : {}),
+    }) : undefined
     const [researchAvailable, imageSearchAvailable] = await Promise.all([
       hostRequest('agent.search.deep_research.available', {}),
       hostRequest('agent.search.similar_image_search.available', {}),

@@ -93,6 +93,7 @@ import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from './agent/
 import { createDesktopMailService } from './mail/index.js'
 import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
 import { registerDesktopIpc } from './ipc/register.js'
+import { createDesktopSyncEvents } from './auth/sync-events.js'
 import { createDesktopTrack } from './auth/track.js'
 import { createRemoteSessionStore } from './auth/store.js'
 
@@ -268,14 +269,26 @@ else {
       const getDeviceId = () => getDesktopDeviceId(dataDirectory)
       const projectSyncEpoch = randomUUID()
       let projectSyncRevision = 0
+      const projectSyncListeners = new Set<() => void>()
       const projectSync = createDesktopProjectSync(host, remoteFetch, () => {
         projectSyncRevision++
+        for (const notify of projectSyncListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.projectsChanged)
       })
       const projectSyncSchedule = createProjectSyncSchedule(() => !suspended && !closing)
       wakeProjectSync = projectSyncSchedule.wake
       app.once('will-quit', projectSyncSchedule.stop)
       const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
+      const syncEvents = createDesktopSyncEvents(remoteFetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected)
+      let syncSessionChanged = false
+      const stopSyncSession = remoteSessionStore.onChange(session => {
+        syncSessionChanged = true
+        if (!suspended && !closing) syncEvents.start(session)
+      })
+      void remoteSessionStore.read().then(session => {
+        if (!syncSessionChanged && !suspended && !closing) syncEvents.start(session)
+      }).catch(() => {})
+      app.once('will-quit', () => { stopSyncSession(); syncEvents.stop() })
       desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
       app.once('will-quit', desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
@@ -945,6 +958,9 @@ else {
             if (method === 'agent.schedules.im.groupCatalog')
               return host.request('schedules.groupCatalog', { platform: params.platform })
             return scheduledIm(method, params, signal)
+          }, notify => {
+            projectSyncListeners.add(notify)
+            return () => { projectSyncListeners.delete(notify) }
           })
         app.once('before-quit', () => {
           previewAgent.close()
@@ -1124,6 +1140,7 @@ else {
       powerMonitor.on('suspend', () => {
         if (closing || suspended) return
         suspended = true
+        syncEvents.stop()
         sleepGeneration++
         gatewayPower?.release()
         stopReminders?.()
@@ -1141,6 +1158,8 @@ else {
           await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
+          syncEvents.start(await remoteSessionStore.read().catch(() => null))
+          projectSyncSchedule.wake()
           gatewayPower?.update()
           startReminders()
           if (!smoke) await Promise.all(gateways.map(gateway => gateway.resume()))

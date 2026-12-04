@@ -30,11 +30,11 @@ async function login() {
   await perform(() => desktopRemoteAccount.login(input))
 }
 
-function syncProjects() {
+function enableSync() {
   const current = account.value
   if (current?.state !== 'connected') return
   const target = { origin: current.origin, accountId: current.user.id }
-  return perform(() => desktopRemoteAccount.projectSync({ ...target, action: 'enable-auto' }))
+  return perform(() => desktopRemoteAccount.projectSync({ ...target, action: 'enable-all' }))
 }
 
 async function perform(action: () => Promise<RemoteAccountState>) {
@@ -77,7 +77,7 @@ onMounted(() => {
       <ProjectSync
         v-if="account.state === 'connected' && account.projectSync"
         :sync="account.projectSync" :busy="busy"
-        @enable="syncProjects()"
+        @enable="enableSync()"
         @refresh="perform(desktopRemoteAccount.status)"
       />
       <section v-else-if="account.state === 'connected' && account.provider === 'official-saas'">

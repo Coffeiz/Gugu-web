@@ -111,7 +111,7 @@ export class SqlProjectRepository implements ProjectRepository {
         ? {
             done_at:
               values.status === 'done'
-                ? sql<string>`coalesce(done_at, ${changed.updated_at})`
+                ? changed.done_at ?? sql<string>`coalesce(done_at, ${changed.updated_at})`
                 : null,
           }
         : {}

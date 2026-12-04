@@ -1,6 +1,7 @@
 // 将已固定的当前平台 Node 和生产依赖装配为自包含制品；不在用户启动时下载。
 import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
+import { stripCoreLoopScope } from '../../../../scripts/release/strip-loopscope.mjs'
 import { buildCore } from '../../../../packages/core/scripts/build.mjs'
 import { buildDesktopAgentRuntime } from './build-agent-runtime.mjs'
 import { prepareDesktopPty } from '../dev/prepare-pty.mjs'
@@ -95,6 +96,10 @@ async function prepareSidecar() {
   cpSync(host, expanded, { recursive: true, dereference: true })
   rmSync(owned(host), { recursive: true, force: true })
   renameSync(expanded, host)
+  if (!process.argv.includes('--development')) {
+    stripCoreLoopScope(host)
+    rmSync(owned(join(host, 'node_modules/@gugu/loopscope')), { recursive: true, force: true })
+  }
   // 独立 Node 运行 SILK 解码，保留共享模块的 ESM 文件布局和锁定解码依赖。
   const gateway = join(root, 'packages/gateway')
   const media = join(host, 'node_modules/@gugu/gateway')

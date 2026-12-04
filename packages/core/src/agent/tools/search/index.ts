@@ -5,57 +5,20 @@ import { CoreError, dataContext } from '../../../contracts/index.js'
 import { databaseTime } from '../../../data/codec.js'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
 import type { Database } from '../../../data/schema.js'
-import { providerSearchSchema, searchProvider, supportsProviderSearch } from '../../providers/search.js'
+import { matchesNativeSearchSchema, providerSearchSchema, searchProvider, supportsProviderSearch } from '../../providers/search.js'
 import type { RunIdentity, ToolCall, ToolResult } from '../../models.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 import { z } from 'zod'
-
-function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-/** 厂商原生搜索 Schema 只用这些关键字。公开声明与校验共用同一份快照。 */
-function matchesNativeSearchSchema(schema: unknown, value: unknown): boolean {
-  if (!object(schema)) return false
-  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return false
-  if (Array.isArray(schema.type)) return schema.type.some(type => matchesNativeSearchSchema({ ...schema, type }, value))
-  switch (schema.type) {
-    case 'null': return value === null
-    case 'object': {
-      if (!object(value)) return false
-      const properties = object(schema.properties) ? schema.properties : {}
-      if (Array.isArray(schema.required) && schema.required.some(key => typeof key !== 'string' || !Object.hasOwn(value, key))) return false
-      return Object.entries(value).every(([key, item]) => Object.hasOwn(properties, key)
-        ? matchesNativeSearchSchema(properties[key], item)
-        : schema.additionalProperties !== false)
-    }
-    case 'array': return Array.isArray(value)
-      && (typeof schema.minItems !== 'number' || value.length >= schema.minItems)
-      && (typeof schema.maxItems !== 'number' || value.length <= schema.maxItems)
-      && value.every(item => matchesNativeSearchSchema(schema.items, item))
-    case 'string': {
-      if (typeof value !== 'string') return false
-      const length = [...value].length
-      return (typeof schema.minLength !== 'number' || length >= schema.minLength)
-        && (typeof schema.maxLength !== 'number' || length <= schema.maxLength)
-        && (typeof schema.pattern !== 'string' || new RegExp(schema.pattern, 'u').test(value))
-    }
-    case 'integer': return typeof value === 'number' && Number.isInteger(value)
-      && (typeof schema.minimum !== 'number' || value >= schema.minimum)
-      && (typeof schema.maximum !== 'number' || value <= schema.maximum)
-    case 'boolean': return typeof value === 'boolean'
-    default: return false
-  }
-}
 
 /** 搜索 Schema、凭据及请求固定在同一可信运行绑定。 */
 export function createWebSearchTool(
   config: ProviderConfig,
   run: Pick<ProviderDriverDependencies, 'digest'> & {
+    searchRemote?(input: JsonObject, signal: AbortSignal): Promise<JsonObject>
     withTransport<T>(signal: AbortSignal, execute: (transport: ProviderDriverDependencies['transport']) => Promise<T>): Promise<T>
   },
 ): ToolDefinition | undefined {
-  if (config.web_search_enabled !== true || !config.api_key?.trim() || !supportsProviderSearch(config)) return undefined
+  if (config.web_search_enabled !== true || (!run.searchRemote && (!config.api_key?.trim() || !supportsProviderSearch(config)))) return undefined
   const selected = structuredClone(config)
   const parameters = providerSearchSchema(selected)
   return {
@@ -71,7 +34,8 @@ export function createWebSearchTool(
       signal.throwIfAborted()
       let value: JsonObject
       try {
-        value = await run.withTransport(signal, transport => searchProvider(selected, input as JsonObject, {
+        value = run.searchRemote ? await run.searchRemote(input as JsonObject, signal)
+          : await run.withTransport(signal, transport => searchProvider(selected, input as JsonObject, {
           transport, digest: run.digest,
         }, signal))
       } catch {

@@ -100,12 +100,13 @@ const sidecarKey = fast ? fingerprintPaths([
   join(root, 'packages'),
   join(desktop, 'package.json'),
   join(desktop, 'scripts/build'),
+  join(root, 'scripts/release/strip-loopscope.mjs'),
   join(desktop, 'electron-builder.yml'),
 ], `${toolchain}:sea=${sea}`) : ''
 await runCachedStep('core-sidecar', sidecarKey, [join(sidecarTarget, 'manifest.json')], async () => {
   run(join(desktop, 'scripts/build/prepare-sidecar.mjs'), sea ? ['--sea'] : [])
   if (fast) run(join(desktop, 'scripts/verify/smoke-sidecar.mjs'), sea ? ['--root', sidecarTarget] : [])
-})
+}, !existsSync(join(sidecarTarget, 'host/dist/runtime/desktop-loopscope-worker.js')))
 
 const desktopBuildKey = fast ? fingerprintPaths([
   join(desktop, 'src'),

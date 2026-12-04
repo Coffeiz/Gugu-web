@@ -143,6 +143,28 @@ test('大体积终态快照使用旧 Collector 可读取的 JSON，并保留模�
   assert.equal(snapshot.spans.find(span => span.name === 'Final response')?.output, '最终正文')
 })
 
+test('超限快照按实际 JSON 字节截短，保留终态与短正文', async () => {
+  const sent = []
+  const maxTraceBytes = 64 * 1024
+  const trace = createLoopScopeTrace({
+    endpoint: 'http://127.0.0.1:4320', maxTraceBytes,
+    transport: { async request(request) { sent.push(request); return response() } },
+  })
+  const longText = '中"\\\n😀'.repeat(10_000)
+  trace.record({ identity, at: tick(), kind: 'provider', name: 'request', round: 1,
+    input: { messages: [{ role: 'user', content: longText }, { role: 'assistant', content: longText }] } })
+  trace.record({ identity, at: tick(), kind: 'run', name: 'finished', status: 'completed', output: '最终正文' })
+  await trace.close()
+
+  const snapshots = sent.filter(item => item.url.endsWith('/runs')).map(item => item.body)
+  const final = snapshots.at(-1)
+  assert.equal(final?.output.text, '最终正文')
+  assert.equal(final?.attributes.trace_capture_truncated.trace_capture_max_bytes, maxTraceBytes)
+  assert.match(final?.spans.find(span => span.kind === 'llm').input.messages[0].content, /LoopScope 正文已截短/u)
+  for (const snapshot of snapshots)
+    assert.ok(Buffer.byteLength(JSON.stringify(snapshot)) <= maxTraceBytes)
+})
+
 test('首轮诊断对比同一会话上一轮运行的最后一次请求', async () => {
   const sent = []
   const trace = createLoopScopeTrace({ endpoint: 'http://127.0.0.1:4320', transport: {

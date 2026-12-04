@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@gugu/auth/contracts'
 import { createDesktopCloudModels } from '../src/main/agent/cloud/models.js'
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/agent/model.js'
+import { createWebSearchTool } from '#core-source/agent/tools/search/index.js'
 import { cloudModelPresetId } from '../src/main/agent/cloud/model-id.js'
 
 const accountId = '10000000-0000-4000-8000-000000000001'
@@ -22,7 +23,7 @@ describe('桌面咕咕云模型', () => {
       return Response.json({ models: [{
         id: presetId, name: 'Example', api_format: 'anthropic', provider: 'minimax',
         model: 'MiniMax-M3', context_tokens: 4096, max_tokens: 128,
-        thinking_mode: 'high', image: true, audio: false, video: true,
+        thinking_mode: 'high', image: true, audio: false, video: true, web_search_enabled: true,
       }] })
     })
     const cloud = createDesktopCloudModels({ read: async () => session }, request)
@@ -31,9 +32,19 @@ describe('桌面咕咕云模型', () => {
     expect(cloudModelPresetId(entry?.id)).toBe(presetId)
     const resolved = await cloud.resolve(entry!.id)
     expect(resolved.config).toMatchObject({ model: 'MiniMax-M3', provider: 'minimax', api_format: 'anthropic',
-      thinking: 'adaptive', reasoning_effort: 'high', image: true, audio: false, video: true })
+      thinking: 'adaptive', reasoning_effort: 'high', image: true, audio: false, video: true, web_search_enabled: true })
     expect(resolved.config).not.toHaveProperty('api_key')
     await expect(cloud.authorize(entry!.id, origin + path)).resolves.toBe(token)
+    const searchPath = origin + '/api/v1/desktop/inference/v1/search/'
+    await expect(cloud.authorize(entry!.id, searchPath + presetId)).resolves.toBe(token)
+    await expect(cloud.authorize(entry!.id, searchPath + accountId)).rejects.toThrow()
+    const tool = createWebSearchTool(resolved.config, {
+      digest: () => '',
+      async withTransport() { throw new Error('unexpected local transport') },
+      async searchRemote(input) { return { result: input.query ?? null } },
+    })
+    expect(tool?.validate({ query: 'probe' }).success).toBe(true)
+    expect(tool?.validate({ query: 'probe', api_key: 'unexpected' }).success).toBe(false)
     const upload = origin + '/api/v1/desktop/inference/v1/media/video/'
     await expect(cloud.authorize(entry!.id, upload + presetId)).resolves.toBe(token)
     await expect(cloud.authorize(entry!.id, upload + accountId)).rejects.toThrow()

@@ -1,7 +1,8 @@
 import type { DesktopProject, DesktopClient, DesktopCalendarEvent, DesktopCanvas, DesktopCanvasItem, DesktopNote, DesktopReply } from '@gugu/core/desktop'
 import type { DesktopAgentPreferenceKind, DesktopAgentPreferencePatch, DesktopAppearancePreferences, DesktopOnboardingState } from '@gugu/core/desktop'
 import type { DesktopProjectCollection, DesktopProjectDetails, DesktopScheduleCommand, DesktopScheduledTask } from '@gugu/core/desktop'
-import { desktopPreviewRoutes, projectBoardMethods, type DesktopBridge } from '@gugu/desktop-contracts'
+import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
+import { agentSessionPreviewPath, desktopPreviewRoutes, projectBoardMethods, type DesktopBridge } from '@gugu/desktop-contracts'
 export type { DesktopTelegramSnapshot, DesktopAgentMediaDimension, DesktopAgentModelCapabilities, DesktopAgentModel, DesktopAgentModelEntry, DesktopAgentModelList, DesktopAgentMessage, DesktopAgentSession, SandboxStatus } from '@gugu/core/desktop'
 export type ProjectRow = DesktopProject
 export type ClientRow = DesktopClient
@@ -282,30 +283,58 @@ export const desktopData = {
     const native = (window as DesktopWindow).guguDesktop
     if (native) return native.onProjectsChanged?.(listener)
     if (!createPreviewBridge()) return
-    const endpoint = previewEndpoints.get('projectSyncRevision')
-    if (!endpoint) return
-    const revisionEndpoint = endpoint
-    let revision: string | undefined
-    let running = false
-    let stopped = false
-    async function check() {
-      if (running || stopped || document.visibilityState !== 'visible') return
-      running = true
-      try {
-        const reply = await callPreviewCore(revisionEndpoint, 'projectSyncRevision', [])
-        if (stopped || !reply.ok || typeof reply.result !== 'string') return
-        if (revision !== reply.result) listener()
-        revision = reply.result
-      } catch { /* 预览重新连接后继续读取变更标记。 */ }
-      finally { running = false }
+    const controller = new AbortController()
+    let retry: number | undefined
+    let delay = 1_000
+    let pending = false
+    const flush = () => {
+      if (!pending || document.visibilityState !== 'visible') return
+      pending = false
+      listener()
     }
-    void check()
-    const timer = window.setInterval(check, 2_000)
-    document.addEventListener('visibilitychange', check)
+    async function connect() {
+      try {
+        const response = await fetch(agentSessionPreviewPath, {
+          method: 'POST', signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify({ method: 'agentSessions', args: [{ action: 'watchProjects' }] }),
+        })
+        if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+          await response.body?.cancel()
+          return
+        }
+        const reader = response.body.getReader()
+        const decoder = createAgentChatSseDecoder()
+        try {
+          while (!controller.signal.aborted) {
+            const { done, value } = await reader.read()
+            if (done || controller.signal.aborted) break
+            for (const raw of decoder.push(value)) {
+              const event = JSON.parse(raw)
+              if (event.type !== 'ready' && event.type !== 'projects_changed') continue
+              delay = 1_000
+              pending = true
+              flush()
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {})
+          reader.releaseLock()
+        }
+      } catch { /* 重连时重新加载看板。 */ }
+      finally {
+        if (!controller.signal.aborted) {
+          retry = window.setTimeout(() => void connect(), delay)
+          delay = Math.min(delay * 2, 30_000)
+        }
+      }
+    }
+    document.addEventListener('visibilitychange', flush)
+    void connect()
     return () => {
-      stopped = true
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', check)
+      controller.abort()
+      window.clearTimeout(retry)
+      document.removeEventListener('visibilitychange', flush)
     }
   },
   onClientsChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onClientsChanged?.(listener),
