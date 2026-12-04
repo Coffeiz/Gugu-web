@@ -1051,7 +1051,6 @@ export function useChatStream(options: {
     queueId: string,
     claimToken: string | null,
     clientMessageId: string,
-    credentialId: number | null | undefined,
     modelId: string | undefined,
   ) {
     if (options.runAccess) {
@@ -1075,7 +1074,7 @@ export function useChatStream(options: {
       return
     }
     const res = await (options.httpStream ?? chatHttpStream).send({
-      text, clientMessageId, sessionId, queueId, itemKey, claimToken, attachments, references, credentialId,
+      text, clientMessageId, sessionId, queueId, itemKey, claimToken, attachments, references,
     })
     if (isUnauthorizedResponse(res)) return
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -1103,8 +1102,12 @@ export function useChatStream(options: {
     const viewGeneration = queuedViewGeneration ?? options.getViewGeneration()
     const isQueuedDispatch = queuedItemKey !== undefined
     const targetSessionId = isQueuedDispatch ? (queuedSessionId ?? null) : sessionId.value
-    const credentialId = options.composerRef.value?.selectedCredentialId?.()
-    const modelId = options.runAccess ? queuedModelId ?? options.composerRef.value?.selectedModelId?.() : undefined
+    const selection = options.composerRef.value?.pendingModelSelection()
+    if (selection) {
+      const saved = await selection
+      if (!isQueuedDispatch && (!saved || viewGeneration !== options.getViewGeneration())) return
+    }
+    const modelId = queuedModelId
     const queueId = queuedQueueId || (targetSessionId == null ? draftPendingQueueId : getSessionPendingQueueId(targetSessionId))
     const queuedIdentity = queuedItemKey !== undefined ? `${queueId}:${queuedItemKey}` : ''
     const invocationIsCurrent = () => viewGeneration === options.getViewGeneration()
@@ -1130,7 +1133,7 @@ export function useChatStream(options: {
     // 当前会话的 streaming/status/messages 状态。回复已落库，切回目标会话即可恢复。
     if (isQueuedDispatch && targetSessionId != null && targetSessionId !== sessionId.value) {
       if (cancelledQueueKeys.has(queuedIdentity)) return
-      await dispatchQueuedInBackground(text, atts, refs, targetSessionId, queuedItemKey!, queueId, queuedClaimToken ?? null, clientMessageId, credentialId, modelId)
+      await dispatchQueuedInBackground(text, atts, refs, targetSessionId, queuedItemKey!, queueId, queuedClaimToken ?? null, clientMessageId, modelId)
       return
     }
     // 草稿尚未拿到真实 session_id 时不能脱离当前草稿发送，否则后端会创建/选中错误会话。
@@ -1142,7 +1145,7 @@ export function useChatStream(options: {
       await reconcileStaleStreaming(viewGeneration)
       if (isQueuedDispatch && targetSessionId != null && targetSessionId !== sessionId.value) {
         if (!cancelledQueueKeys.has(queuedIdentity)) {
-          await dispatchQueuedInBackground(text, atts, refs, targetSessionId, queuedItemKey!, queueId, queuedClaimToken ?? null, clientMessageId, credentialId, modelId)
+          await dispatchQueuedInBackground(text, atts, refs, targetSessionId, queuedItemKey!, queueId, queuedClaimToken ?? null, clientMessageId, modelId)
         }
         return
       }
@@ -1211,7 +1214,7 @@ export function useChatStream(options: {
       if (isQueuedDispatch && targetSessionId != null && !cancelledQueueKeys.has(queuedIdentity)) {
         // 会话切换方已接管全局 UI 状态；这里只释放仍指向旧请求的控制器引用。
         if (abortCtrl.value === requestController) abortCtrl.value = null
-        await dispatchQueuedInBackground(text, atts, refs, targetSessionId, queuedItemKey!, queueId, queuedClaimToken ?? null, clientMessageId, credentialId, modelId)
+        await dispatchQueuedInBackground(text, atts, refs, targetSessionId, queuedItemKey!, queueId, queuedClaimToken ?? null, clientMessageId, modelId)
         return
       }
       if (invocationIsCurrent() && abortCtrl.value === requestController) {
@@ -1255,7 +1258,7 @@ export function useChatStream(options: {
       } else {
         const res = await (options.httpStream ?? chatHttpStream).send({
           text, clientMessageId, sessionId: ownerSid, queueId, itemKey: queuedItemKey,
-          claimToken: queuedClaimToken, attachments: atts, references: refs, credentialId,
+          claimToken: queuedClaimToken, attachments: atts, references: refs,
           greeting: greetingForSession,
         }, requestController.signal)
         if (isUnauthorizedResponse(res)) return

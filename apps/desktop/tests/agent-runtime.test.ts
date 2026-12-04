@@ -46,6 +46,88 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
   const cleanups: Array<() => Promise<void>> = []
   afterEach(async () => { await Promise.all(cleanups.splice(0).map(cleanup => cleanup())) })
 
+  it('桌面运行跨过 46 轮后仍可切换会话并从中间游标补读', { timeout: 60_000 }, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-long-run-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    let closeRuns = async () => {}
+    cleanups.push(async () => {
+      try { await closeRuns() } finally {
+        await runtime.close()
+        await rm(directory, { recursive: true, force: true })
+      }
+    })
+    let round = 0
+    let releaseProvider!: () => void
+    const paused = new Promise<void>(resolve => { releaseProvider = resolve })
+    const server = createServer(async (request, response) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of request) chunks.push(Buffer.from(chunk))
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      if (!body.stream) {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ choices: [{ message: { content: '合成长任务' }, finish_reason: 'stop' }] }))
+        return
+      }
+      const current = ++round
+      if (current === 47) await paused
+      const done = current >= 50
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const send = (delta: object, finish_reason: string | null = null) =>
+        response.write(`data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}\n\n`)
+      send({ content: `第 ${current} 轮合成正文。` })
+      if (!done) send({ tool_calls: [{ index: 0, id: `time-${current}`, type: 'function',
+        function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'get_current_time', arguments: {} }) } }] })
+      send({}, done ? 'stop' : 'tool_calls')
+      response.end('data: [DONE]\n\n')
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    cleanups.push(async () => { releaseProvider(); await new Promise<void>(resolve => server.close(() => resolve())) })
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
+    const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.log.append') return null
+      if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method.endsWith('.available')) return false
+      throw new Error('未预期的宿主请求')
+    })
+    closeRuns = () => runs.close()
+    const [session, other] = await runtime.db.transaction().execute(async tx => [
+      await createDesktopAgentSession(tx, ownerId, '合成长任务'),
+      await createDesktopAgentSession(tx, ownerId, '另一个合成会话', '合成历史消息'),
+    ])
+    const { run_id: runId } = await runs.start(session.id, '连续执行合成查询', 'synthetic-long-run', {
+      provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+      api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
+    })
+    const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
+    try {
+      await expect.poll(() => round, { timeout: 45_000 }).toBe(47)
+      const [active, history, projects, appearance] = await Promise.all([
+        read(session.id, runId, 0, true),
+        readDesktopAgentHistoryPage(runtime.db, ownerId, other.id, undefined,
+          () => loadSqliteAgentRunSecret(runtime.db, path)),
+        runtime.transaction(dataContext(ownerId), data => data.projects.list()),
+        createDesktopAppearanceService(createKyselyPreferenceDocumentStore(runtime.db, 'sqlite')).get(ownerId),
+      ])
+      expect(active.status).toBe('running')
+      expect(history.messages).toContainEqual(expect.objectContaining({ text: '合成历史消息' }))
+      expect(projects).toEqual([])
+      expect(appearance).toEqual(expect.any(Object))
+      const resumed = await read(session.id, runId, active.cursor - 3)
+      expect(resumed.cursor).toBe(active.cursor)
+      expect(resumed.events).toContainEqual(expect.objectContaining({ type: 'round_start', round_id: `${runId}:47` }))
+      releaseProvider()
+      await expect.poll(async () => (await read(session.id, runId, 0, true)).status, { timeout: 10_000 }).toBe('completed')
+      expect(round).toBe(50)
+      expect(JSON.stringify(await readDesktopAgentHistoryPage(runtime.db, ownerId, session.id, undefined,
+        () => loadSqliteAgentRunSecret(runtime.db, path)))).toContain('第 50 轮合成正文。')
+    } finally { releaseProvider() }
+  })
+
   it('桌面 Agent 发现文件技能并向模型提供目录和正文', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-skill-run-'))
     const path = join(directory, 'core.db')
@@ -441,10 +523,10 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: true }
       if (method === 'agent.schedules.im.authorize') return imEnabled ? { groupMemoryEnabled } : null
       if (method === 'agent.schedules.im.deliver') { sent.push(params); return null }
-      if (method === 'agent.schedules.model') return {
+      if (method === 'agent.schedules.model') return { id: 'synthetic-model', config: {
         provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
         api_key: '', model: 'synthetic-scheduled', context_tokens: 256_000, max_tokens: 512,
-      }
+      } }
       throw new Error('未预期的宿主请求')
     }, disk)
     cleanups.push(async () => {

@@ -1,0 +1,107 @@
+import { createHash } from 'node:crypto'
+import { bindRemoteSession } from '@gugu/auth/client'
+import type { RemoteSession } from '@gugu/auth/contracts'
+import { desktopByokEndpoints, desktopByokInferenceRoot, desktopByokModelPath, desktopByokModelSchema, desktopByokModelIdPattern } from '@gugu/core/byok/desktop-inference'
+import { createRemoteByokClient, RemoteByokError } from '@gugu/core/byok/client'
+import { DesktopError } from '../core-host.js'
+
+function accountScope(session: RemoteSession) {
+  return createHash('sha256').update(JSON.stringify([session.origin, session.accountId])).digest('hex').slice(0, 20)
+}
+
+function accountPrefix(session: RemoteSession) {
+  return 'web_' + accountScope(session) + '_'
+}
+
+function modelUnavailable() {
+  return new DesktopError('model_unavailable', '无法使用账号当前模型，请检查登录状态、服务器版本和模型配置')
+}
+
+export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSession | null> }, request: typeof fetch) {
+  const bind = bindRemoteSession(request)
+  const byok = createRemoteByokClient(bind)
+  async function send(session: RemoteSession, path: string, init: RequestInit) {
+    const fetchBound = bind(session)
+    if (!fetchBound) throw modelUnavailable()
+    const response = await fetchBound(path, { ...init, signal: AbortSignal.timeout(10_000) }).catch(() => { throw modelUnavailable() })
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw modelUnavailable()
+    }
+    return response
+  }
+
+  async function requireSameAccount(session: RemoteSession) {
+    const current = await sessions.read()
+    if (!current || current.token !== session.token || current.origin !== session.origin || current.accountId !== session.accountId) throw modelUnavailable()
+  }
+
+  return {
+    async listCurrent() {
+      const session = await sessions.read()
+      if (!session || session.provider !== 'self-hosted') return null
+      const catalog = await byok(session, { action: 'list' }).catch(error => {
+        if (error instanceof RemoteByokError && error.code === 'forbidden') return null
+        throw modelUnavailable()
+      })
+      if (catalog && !('items' in catalog)) throw modelUnavailable()
+      await requireSameAccount(session)
+      const prefix = accountPrefix(session)
+      const platform = { id: prefix + 'platform', model: '服务器提供的模型' }
+      const llm = (catalog?.items ?? []).filter(item => item.capability === 'llm')
+      const current = llm.find(item => item.enabled)
+      return {
+        defaultId: current ? prefix + current.id : platform.id,
+        items: [platform, ...llm.filter(item => item.has_value).map(item => ({ id: prefix + item.id, model: item.model || item.provider }))],
+      }
+    },
+    async selectCurrent(id: string) {
+      const session = await sessions.read()
+      if (!session || session.provider !== 'self-hosted') return false
+      const prefix = accountPrefix(session)
+      const credentialId = id === prefix + 'platform' ? null
+        : id.startsWith(prefix) && /^\d{1,16}$/.test(id.slice(prefix.length)) ? Number(id.slice(prefix.length)) : 0
+      if (credentialId !== null && (!Number.isSafeInteger(credentialId) || credentialId < 1)) throw modelUnavailable()
+      await send(session, '/api/v1/byok/llm-selection', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential_id: credentialId }),
+      })
+      await requireSameAccount(session)
+      return true
+    },
+    async resolveCurrent(modelId?: string) {
+      const match = modelId === undefined ? null : desktopByokModelIdPattern.exec(modelId)
+      if (modelId !== undefined && !match) return null
+      const session = await sessions.read()
+      if (!session || session.provider !== 'self-hosted') {
+        if (match) throw new DesktopError('model_unavailable', '原账号模型不可用，请重新登录原账号')
+        return null
+      }
+      if (match && match[2] !== accountScope(session)) throw modelUnavailable()
+      const ref = match?.[1]
+      const response = await send(session, desktopByokModelPath, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref }),
+      })
+      const result = desktopByokModelSchema.safeParse(await response.json())
+      if (!result.success || (ref !== undefined && ref !== result.data.ref)) throw modelUnavailable()
+      await requireSameAccount(session)
+      const { ref: boundRef, ...model } = result.data
+      const nativeOllama = model.api_format === 'ollama'
+      return {
+        id: boundRef + '_' + accountScope(session),
+        config: {
+          ...model,
+          ...(model.provider === 'ollama' ? { ollama_api_mode: nativeOllama ? 'native' : 'openai' } : {}),
+          base_url: session.origin + desktopByokInferenceRoot + (nativeOllama ? '/api' : ''),
+          timeout_ms: 180_000, web_search_enabled: false,
+        },
+      }
+    },
+    async authorize(id: unknown, target: unknown) {
+      const session = await sessions.read()
+      const match = typeof id === 'string' ? desktopByokModelIdPattern.exec(id) : null
+      if (!session || session.provider !== 'self-hosted' || !match || match[2] !== accountScope(session) ||
+        !Object.values(desktopByokEndpoints).some(path => target === session.origin + desktopByokInferenceRoot + path)) throw modelUnavailable()
+      return session.token
+    },
+  }
+}

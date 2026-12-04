@@ -122,7 +122,7 @@ function request(input: ProviderInvocation, stream: boolean): ProviderHttpReques
   return { url: endpoint(input.policy.baseUrl(config), 'chat'), method: 'POST', body, timeoutMs: config.timeout_ms,
     allowLocal: explicitlyLocal && config.ollama_mode !== 'cloud', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...input.policy.headers(config) } }
 }
-function usage(chunk: Record<string, unknown>): Usage {
+export function normalizeOllamaUsage(chunk: Record<string, unknown>): Usage {
   const input = finite(chunk.prompt_eval_count), output = finite(chunk.eval_count)
   return { input: input ?? 0, output: output ?? 0, cacheRead: 0, cacheWrite: 0, contextInput: input }
 }
@@ -166,7 +166,7 @@ export const ollamaDriver: ProtocolDriver = {
       appendCalls(chunk, calls, wire, idPrefix)
       if (chunk.done === true) {
         finished = true
-        const normalized = usage(chunk)
+        const normalized = normalizeOllamaUsage(chunk)
         reportUsage(dependencies, rawUsage(chunk), normalized)
         yield { type: 'usage', usage: normalized }
         throwIfCancelled(input.signal)
@@ -182,7 +182,7 @@ export const ollamaDriver: ProtocolDriver = {
   async complete(input: ProviderInvocation, dependencies: ProviderDriverDependencies): Promise<ProviderCompletion> {
     const chunk = await requestJson(dependencies, request(input, false), input.signal)
     if (chunk.error || chunk.done !== true) throw new ProviderError(chunk.error ? 'upstream' : 'stream_incomplete', { requestStarted: true })
-    const normalized = usage(chunk)
+    const normalized = normalizeOllamaUsage(chunk)
     reportUsage(dependencies, rawUsage(chunk), normalized)
     return { text: text(record(chunk.message).content), usage: normalized, finishReason: text(chunk.done_reason) || null }
   },

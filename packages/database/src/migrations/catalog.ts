@@ -16,5 +16,14 @@ import { calendarSync } from './0059_calendar_sync.js'
 import { calendarSyncOAuth } from './0060_calendar_sync_oauth.js'
 
 import { subagentBackgroundWaits } from './0061_subagent_background_waits.js'
+import { desktopCheckpointContext } from './0062_desktop_checkpoint_context.js'
+import { postgresCheckpointContext } from './0063_postgres_checkpoint_context.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits] as const
+import { desktopProjectSync } from './0064_desktop_project_sync.js'
+import { desktopProjectSyncUnlink } from './0065_desktop_project_sync_unlink.js'
+
+import { desktopProjectSyncDirty } from './0066_desktop_project_sync_dirty.js'
+
+import { desktopProjectSyncDeleteTime } from './0067_desktop_project_sync_delete_time.js'
+
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime] as const

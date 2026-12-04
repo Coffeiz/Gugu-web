@@ -4,6 +4,8 @@ import type { ChatCommandOption } from './chatCommands'
 export interface ChatModelCatalog {
   selectionKey: string | (() => string | null)
   supportsServerDefault?: boolean
+  modelSource?: (id: string) => 'cloud' | 'server' | 'custom'
+  select(id: string | null): Promise<void>
   list: () => Promise<{ defaultId?: string | null; items: Array<{ id: string; model: string }> }>
 }
 

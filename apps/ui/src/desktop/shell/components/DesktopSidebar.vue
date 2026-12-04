@@ -9,7 +9,7 @@ const { t } = useI18n()
 const { unreadTotal } = useMailInboxStatus()
 const projectStore = useProjectStore()
 
-defineProps<{ activeSection: string; unreadNotifications: boolean; compact: boolean; width: number; minWidth: number; maxWidth: number }>()
+defineProps<{ activeSection: string; unreadNotifications: number; compact: boolean; width: number; minWidth: number; maxWidth: number }>()
 const emit = defineEmits<{
   navigate: [section: string]
   openSettings: []
@@ -58,8 +58,8 @@ const emit = defineEmits<{
       </div>
       <div class="nav-group">
         <span class="nav-group-label">{{ t('navigation.notifications') }}</span>
-        <button type="button" class="nav-item" :class="{ active: activeSection === 'notifications' }" :aria-label="t('navigation.notifications')" @click="emit('navigate', 'notifications')"><Icon name="admin.bell" size="sm" /><span class="nav-label">{{ t('navigation.notifications') }}</span>
-          <span v-if="unreadNotifications" class="nav-count" :aria-label="t('notificationCenter.unread')">•</span>
+        <button type="button" class="nav-item" :class="{ active: activeSection === 'notifications' }" :aria-label="unreadNotifications ? `${t('navigation.notifications')} (${unreadNotifications})` : t('navigation.notifications')" @click="emit('navigate', 'notifications')"><Icon name="admin.bell" size="sm" /><span class="nav-label">{{ t('navigation.notifications') }}</span>
+          <span v-if="unreadNotifications" class="nav-count" aria-hidden="true">{{ unreadNotifications }}</span>
         </button>
       </div>
     </nav>

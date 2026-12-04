@@ -82,6 +82,7 @@ export const DESKTOP_METHODS = [
   'mcp.update',
   'mcp.delete',
   'notifications.list',
+  'notifications.countUnread',
   'notifications.read',
   'schedules.list',
   'schedules.get',
@@ -99,6 +100,7 @@ export const DESKTOP_METHODS = [
   'projects.create',
   'projects.rename',
   'projects.board.list',
+  'projects.sync.desktop',
   'projects.board.get',
   'projects.board.create',
   'projects.board.update',
@@ -240,6 +242,8 @@ export const DESKTOP_CHANNELS = {
   feishuPairing: 'gugu:im:feishu:pairing',
   wechatPairing: 'gugu:im:wechat:pairing',
   scheduleTask: 'gugu:schedules:request',
+  projectSyncRevision: 'gugu:projects:sync-revision',
+  projectsChanged: 'gugu:projects:changed',
   clientsChanged: 'gugu:clients:changed',
   scheduleChanged: 'gugu:schedules:changed',
   calendarSyncChanged: 'gugu:calendar-sync:changed',
@@ -506,7 +510,7 @@ export type DesktopAgentModelCommand =
   | { action: 'save'; preset: DesktopAgentModelDraft }
   | { action: 'put'; id: string | null; preset: DesktopAgentModelDraft }
   | { action: 'models'; id?: string | null; preset: DesktopAgentModelDraft }
-  | { action: 'set_default' | 'delete'; id: string }
+  | { action: 'chat_select' | 'set_default' | 'delete'; id: string }
   | { action: 'test'; id?: string | null; preset?: DesktopAgentModelDraft }
   | { action: 'capabilities'; model: DesktopAgentModel }
   | { action: 'probe'; id?: string | null; preset: DesktopAgentModelDraft; dim: DesktopAgentMediaDimension }
@@ -680,6 +684,7 @@ export interface DesktopNotification {
 }
 
 export type DesktopScheduleCommand =
+  | { action: 'count-unread-notifications' }
   | { action: 'list-notifications'; before?: number; unreadOnly?: boolean }
   | { action: 'read-notifications'; ids: number[] }
   | { action: 'channels' }
@@ -688,7 +693,7 @@ export type DesktopScheduleCommand =
   | { action: 'create'; fields: Record<string, unknown>; eventId?: number }
   | { action: 'update'; id: number; fields: Record<string, unknown>; eventId?: number }
   | { action: 'delete' | 'run'; id: number; eventId?: number }
-export type DesktopScheduleResult = DesktopNotification[] | { marked: number } | { groups: { chat_id: string; title: string }[]; private_available: boolean } | { channels: string[] } | { tasks: DesktopScheduledTask[]; nextBefore: number | null } | DesktopScheduledTask | { msg: string } | null
+export type DesktopScheduleResult = DesktopNotification[] | { unreadCount: number } | { marked: number } | { groups: { chat_id: string; title: string }[]; private_available: boolean } | { channels: string[] } | { tasks: DesktopScheduledTask[]; nextBefore: number | null } | DesktopScheduledTask | { msg: string } | null
 
 export interface DesktopAgentUsage {
   labels: string[]

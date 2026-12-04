@@ -90,6 +90,6 @@ function onBlur() {
 .time-input.boxed:hover { border-color: var(--input-border-hover); background: var(--input-bg-hover); }
 .time-input.boxed:focus-within { border-color: var(--input-border-focus); background: var(--input-bg-focus); }
 .time-part { width: 22px; border: none; background: transparent; outline: none; padding: 0; text-align: center; font: 13px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-primary); }
-.time-part::placeholder { color: var(--text-secondary); opacity: .65; }
+
 .time-colon { color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 1; }
 </style>

@@ -1,5 +1,7 @@
+import { z } from 'zod'
+import { registerDesktopByokInference } from './desktop-inference-routes.js'
 import type { FastifyInstance, preHandlerHookHandler, FastifyRequest } from 'fastify'
-import { ByokEncryptionUnavailable, type createCredentialCreator, type createCredentialPatch } from './store.js'
+import { ByokEncryptionUnavailable, type createCredentialCreator, type createCredentialPatch, type createLlmSelectionWriter } from './store.js'
 import type { createByokListService } from '@gugu/core/agent/config'
 import type { createCredentialSavedTest, createCredentialTestPreview } from './checks/connection.js'
 import { testParams, createSchema, patchSchema, testSchema, modelsSchema, mediaSchema, previewSchema, type PreviewInput } from './schemas.js'
@@ -152,6 +154,9 @@ export function registerCredentialModelsPreviewRoute(app:FastifyInstance,options
  })
 }
 
+const llmSelectionSchema = z.object({ credential_id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable() }).strict()
+export type LlmSelectionWriter = ReturnType<typeof createLlmSelectionWriter>
+
 export function registerByokRoutes(app: FastifyInstance, auth: UserAuthOptions, options: WebUiOptions) {
   registerProtectedDomain(app, auth, (routes, userFromRequest) => {
     const access = {
@@ -159,6 +164,14 @@ export function registerByokRoutes(app: FastifyInstance, auth: UserAuthOptions, 
       ownerIdFromRequest: (request: FastifyRequest) => userFromRequest(request).requestContext.data.ownerId,
     }
 
+    if (options.desktopByokInference) registerDesktopByokInference(routes, access, options.desktopByokInference)
+    const selectLlm = options.selectLlm
+    if (selectLlm) routes.put('/api/v1/byok/llm-selection', { preHandler: access.requireUser }, async (request, reply) => {
+      const parsed = llmSelectionSchema.safeParse(request.body)
+      if (!parsed.success) return reply.code(422).send({ detail: '模型选择参数无效' })
+      await selectLlm(access.ownerIdFromRequest(request), parsed.data.credential_id)
+      return reply.code(204).send()
+    })
     if (options.credentialCreate) registerCredentialCreateRoute(routes, { ...options.credentialCreate, ...access })
     if (options.credentialList) registerCredentialListRoute(routes, { ...options.credentialList, ...access })
     if (options.credentialPatch) registerCredentialPatchRoute(routes, { ...options.credentialPatch, ...access })

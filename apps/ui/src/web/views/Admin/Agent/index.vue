@@ -84,6 +84,7 @@
 
         <div v-if="presetsLoading" class="presets-loading">{{ t('agent.loading') }}</div>
 
+        <p v-else-if="!presets.length" class="presets-loading">暂无模型预设</p>
         <div v-else class="preset-list">
           <div
             v-for="p in presets"
@@ -96,12 +97,11 @@
             </div>
             <div class="preset-card-body">
               <div class="preset-card-top">
-                <span class="preset-name">{{ p.name }}</span>
+                <span class="preset-name">{{ p.model || p.provider }}</span>
                 <span v-if="p.id === activePresetId" class="active-badge">{{ t('agent.current') }}</span>
                 <span class="provider-label">{{ p.provider }}</span>
               </div>
               <div class="preset-card-meta">
-                <span class="preset-model">{{ p.model }}</span>
                 <span class="preset-meta-item">out {{ p.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS }}</span>
                 <span class="preset-meta-item">ctx {{ p.context_tokens ?? DEFAULT_LLM_CONTEXT_TOKENS }}</span>
                                 <span v-if="p.thinking === 'adaptive'" class="preset-meta-item preset-meta-think"><Icon name="admin.brain" size="xs" />{{ t('agent.thinking') }}</span>
@@ -129,7 +129,7 @@
                 @click="activatePreset(p.id)"
               >{{ activatingId === p.id ? t('agent.switching') : t('agent.setCurrent') }}</button>
               <button
-                v-if="p.id !== activePresetId"
+                v-if="p.id !== activePresetId || presets.length === 1"
                 class="pca-btn pca-btn--del"
                 @click="deletePreset(p.id)"
               >{{ t('agent.delete') }}</button>
@@ -648,7 +648,7 @@ async function savePreset() {
   editSaving.value = true
   editError.value  = ''
   try {
-    const body = { ...target }
+    const body = { ...target, name: target.model.trim() || target.provider }
     let res
     if (editIsNew.value) {
       res = await adminStore.authFetch('/api/v1/admin/agent/llm-presets', {

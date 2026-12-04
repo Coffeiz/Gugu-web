@@ -220,15 +220,15 @@ export function createImMessageMaterializer(options: {
           async attachment => extracted.get(attachment.attach_id)!)).rawText
         const blocks: Block[] = []
         const quotedImagePositions: number[] = []
-        let imageCount = 0
+        const inlineImageIds: string[] = []
         const transcripts: ImNativeVoiceTranscript[] = []
         const quotedTranscripts: string[] = []
         const nativeCaptionEnabled=checked.some(item=>item.kind==='voice'&&item.extra?.quoted!==true)
         for (const attachment of checked) {
           if (attachment.kind === 'image') {
             blocks.push(await image(attachment, signal))
-            imageCount += 1
-            if (attachment.extra?.quoted === true) quotedImagePositions.push(imageCount)
+            inlineImageIds.push(attachment.attach_id)
+            if (attachment.extra?.quoted === true) quotedImagePositions.push(inlineImageIds.length)
           }
           else if (attachment.kind === 'audio' || attachment.kind === 'voice') {
             const quoted = attachment.extra?.quoted === true
@@ -279,7 +279,7 @@ export function createImMessageMaterializer(options: {
           await options.persistTranscript(id, transcript, failed?'failed':transcript?'completed':'empty', signal)
           await authorize(signal)
         }
-        const imageNotice = formatQuotedImageNotice(imageCount, quotedImagePositions)
+        const imageNotice = formatQuotedImageNotice(inlineImageIds.length, quotedImagePositions, inlineImageIds)
         if (imageNotice) text = [text, imageNotice].filter(Boolean).join('\n\n')
         const quotedText = [row.quoted_text, ...quotedTranscripts].filter(Boolean).join('\n') || null
         const content = scope.chatType === 'group'

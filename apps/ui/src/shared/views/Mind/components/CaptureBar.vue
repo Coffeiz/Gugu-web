@@ -212,7 +212,6 @@ async function save() {
   font-size: 14px; font-weight: 600; line-height: 1.35;
   color: var(--text-primary); font-family: var(--font-sans);
 }
-.cb-title-input::placeholder { color: var(--text-secondary); opacity: 0.5; font-weight: 400; }
 
 /* 固定总高度而不是指望每个子元素都精确同高——补录出现/消失时这条行绝不跟着变 size，
    矮一点的子元素大不了在这个高度里居中（align-items:center），比"调到刚好一样高"更稳。

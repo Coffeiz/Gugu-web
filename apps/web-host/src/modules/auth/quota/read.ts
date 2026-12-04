@@ -67,9 +67,10 @@ function timestamp(value: Date | string | null): Date | null {
 }
 
 export function createPostgresUserQuotaReader(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   settings: UserQuotaSettings,
   now: () => Date = () => new Date(),
+  mode: 'current' | 'platform' = 'current',
 ): UserQuotaReader {
   const reader: UserQuotaReader = async (ownerId) => {
     const users = await pool.query<UserRow>(
@@ -97,7 +98,7 @@ export function createPostgresUserQuotaReader(
       -((new Date(`${serverTodayKey}T00:00:00Z`).getUTCDay() + 6) % 7),
     )
     const weekStart = startOfDateKeyInTimeZone(serverMondayKey, serverTimezone)
-    const hasByok = Boolean(user.has_active_byok)
+    const hasByok = mode === 'current' && Boolean(user.has_active_byok)
     const usage = await pool.query<UsageRow>(
       `SELECT COALESCE(SUM(tokens_in + tokens_out) FILTER (WHERE created_at >= $2), 0) AS used_6h,
               COALESCE(SUM(tokens_in + tokens_out) FILTER (WHERE created_at >= $3), 0) AS used_weekly
@@ -152,7 +153,7 @@ export function createPostgresUserQuotaReader(
 }
 
 export function createPostgresUserUsageTrendsReader(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   settings: UserQuotaSettings,
   now: () => Date = () => new Date(),
 ): (ownerId: string, days: number) => Promise<UserUsageTrends> {

@@ -168,10 +168,10 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
             }
             if (slash?.recognized && slash.name === 'compact' && !isAgentCommandHelpArgument(slash.argument)
               && !attachments.length && !references.length) {
-              const config = await model.resolveRunModel()
+              const selection = await model.resolveRunModelSelection(modelId)
               if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
               const { operation } = await host.request<{ operation: string }>('agent.sessions.compact', {
-                id, model: config, text: text.trim(), clientId: clientMessageId ?? operationId, ...(queueClaim ? { queueClaim } : {}),
+                id, model: selection.config, modelId: selection.id, text: text.trim(), clientId: clientMessageId ?? operationId, ...(queueClaim ? { queueClaim } : {}),
               })
               active.runId = operation
               if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId: operation })
@@ -312,6 +312,9 @@ export function agentModelHandlers(model: ReturnType<typeof createDesktopAgentMo
           case 'chat_list': return model.listForChat()
           case 'put':
             if (id === null || typeof id === 'string') return model.put(preset, id)
+            break
+          case 'chat_select':
+            if (typeof id === 'string') return model.selectForChat(id)
             break
           case 'set_default':
             if (typeof id === 'string') return model.setDefault(id)

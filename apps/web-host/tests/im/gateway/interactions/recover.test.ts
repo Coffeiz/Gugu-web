@@ -1,3 +1,4 @@
+import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
@@ -29,6 +30,7 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
       CREATE UNIQUE INDEX selected_session ON agent_run_dispatch(user_id,session_id) WHERE state='selected';
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,version bigint,sequence bigint,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
       CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id text,receipt text,created_at timestamptz);
       CREATE TABLE interaction_prompts(id serial PRIMARY KEY,user_id uuid,session_id integer,kind text,title text,body text,schema_json jsonb,status text,expires_at timestamptz,created_at timestamptz,resolved_at timestamptz);

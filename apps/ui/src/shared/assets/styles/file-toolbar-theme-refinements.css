@@ -203,9 +203,6 @@ html[data-theme][data-family] .file-browser-toolbar .new-folder-input:focus {
   border-color: var(--input-border-focus);
   background: var(--input-bg-focus);
 }
-html[data-theme][data-family] .file-browser-toolbar .new-folder-input::placeholder {
-  color: var(--input-placeholder);
-}
 
 /* Storage is information, but its text still uses the toolbar foreground instead of a third grey. */
 html[data-theme][data-family] .file-browser-toolbar .storage-pill {

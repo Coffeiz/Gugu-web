@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises'
 import { agentDownloadsLimit } from '@gugu/core/tools'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
-import { scanFilesystem } from '@gugu/search'
+import { matchFolderSearchHits, scanFilesystem } from '@gugu/search'
 import { DesktopError } from '../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../platform/remote-filesystem.js'
@@ -1059,6 +1059,50 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     throw new DesktopError('forbidden', '文件夹不在已授权的文件目录内')
   }
 
+  async function openAgentFolder(query: string, signal: AbortSignal, openFolder?: (path: string) => Promise<string>) {
+    async function present({ path, name, referenceId }: { path: string; name: string; referenceId: string }) {
+      signal.throwIfAborted()
+      if (openFolder && await openFolder(path)) return { error: '无法打开文件夹' }
+      return { file: { name, ext: '', referenceId, surface: 'system', location: { kind: 'host_absolute', value: path } } }
+    }
+
+    signal.throwIfAborted()
+    if (isAbsolute(query)) {
+      try {
+        return present(await resolveAgentFolderPath(query))
+      } catch (error) {
+        if (error instanceof DesktopError && ['invalid_request', 'forbidden', 'not_found'].includes(error.code))
+          return { error: error.message }
+        if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+          return { error: '文件夹不存在或已移动' }
+        throw error
+      }
+    }
+
+    if (query && query !== '.' && query !== '..' && !/[/\\]/u.test(query)) {
+      const personal = await scope('personal')
+      const reference = await personal?.reference(query, undefined, 'folder').catch(error => {
+        if (['invalid_request', 'not_found', 'ENOENT', 'ENOTDIR'].includes(error.code)) return null
+        throw error
+      })
+      const folder = reference && await resolveWorkspaceReference(reference.id)
+      if (reference && folder?.type === 'folder')
+        return present({ path: folder.path, name: reference.label, referenceId: reference.id })
+    }
+
+    const { groups, partial } = await globalFileSearch([query], 'OR', 20, signal)
+    signal.throwIfAborted()
+    const matches = matchFolderSearchHits(query, groups.find(group => group.type === 'folder')?.items ?? [])
+    if (matches.length > 1) return { error: '找到多个同名文件夹，请提供准确路径' }
+    if (partial) return { error: '全局文件夹搜索未完成，请提供准确路径' }
+    const item = matches[0]
+    const referenceId = item && 'link' in item && typeof item.link === 'string' ? item.link.split('/').at(-1) : undefined
+    const folder = referenceId ? await resolveWorkspaceReference(referenceId) : null
+    if (!referenceId || folder?.type !== 'folder' || folder.path !== item?.path_file.location.value)
+      return { error: '未找到可确认的唯一文件夹，请提供准确路径' }
+    return present({ path: folder.path, name: item.title, referenceId })
+  }
+
   async function resolveAuthorizedAbsoluteFile(path: string, identity?: string) {
     if (!isAbsolute(path) || path.split(/[\\/]/u).some(part => part === '.' || part === '..')) return undefined
     const beneath = (root: string) => {
@@ -1861,6 +1905,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     },
     agentResolveFile: resolveAgentFile,
     resolveAgentFolderPath,
+    openAgentFolder,
     resolveWorkspaceReference,
     resolvePresentation,
     globalFileSearch,

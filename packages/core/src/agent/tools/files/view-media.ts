@@ -7,7 +7,7 @@ import { stableJson } from '../../context/history/canonical-history.js'
 import type { ContextReferenceCodec } from '../../ports.js'
 import type { ProviderHttpResponse } from '../../providers/contracts.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
-import { prepareProviderVideo, VideoMediaError } from '../../providers/video.js'
+import { prepareProviderVideo, supportsMiniMaxVideoUpload, VideoMediaError } from '../../providers/video.js'
 import { MIMO_AUDIO_NATIVE_EXTS } from '../../providers/mimo/media.js'
 import { adapterFor } from '../../providers/registry.js'
 import type { ProviderConfig } from '../../providers/contracts.js'
@@ -98,6 +98,7 @@ const formats = new Map([
 export interface ViewMediaPorts {
   model?(identity: RunIdentity, signal: AbortSignal): Promise<ProviderConfig | null>
   video?<T>(config: ProviderConfig, run: (deps: VendorMediaDependencies) => Promise<T>): Promise<T>
+  streamMiniMaxVideo?: boolean
   transcribe?(identity: RunIdentity, input: { bytes: Uint8Array; mime: string; ext: string }, signal: AbortSignal): Promise<string | null>
 }
 
@@ -183,6 +184,47 @@ export function createViewMediaTool(options: ViewMediaPorts & {
       try {
         const input = value as z.infer<typeof schema>
         if (scope.resolution && !('path' in input)) return error('媒体目标或授权已变化，请重新发起操作')
+        const success = (mime: string, description: string, block?: Json, dimensions?: { width: number; height: number }) => ({
+          kind: 'completed' as const, successful: true, mutated: false, value: { mime, ...dimensions },
+          modelValue: [{ type: 'text', text: description }, ...(block ? [{ type: 'view-media-ref', id: remember(scopeKey(identity), block) }] : [])],
+        })
+        async function prepareVideo(config: ProviderConfig, source: import('../../providers/media.js').VendorMediaSource) {
+          if (!options.video) return error('当前主模型未开启受支持的视频输入')
+          const selected = { ...config, base_url: config.base_url?.trim() || adapterFor(config).baseUrl(config) }
+          const block = await options.video(selected, deps => prepareProviderVideo(source, selected, {
+            ...deps,
+            ...(deps.uploadVideo && { async uploadVideo(payload, model, uploadSignal) {
+              if (!await authorized()) throw new VideoMediaError('upload')
+              return deps.uploadVideo!(payload, model, uploadSignal)
+            } }),
+            transport: { async request(request, requestSignal) {
+              if (!await authorized()) throw new VideoMediaError('upload')
+              return deps.transport.request(request, requestSignal)
+            } },
+          }, signal))
+          if (!await authorized()) return error('媒体查看权限已变化')
+          return success(source.mime, '视频已读取', block)
+        }
+        async function streamLocalVideo(file: OpenedMediaFile, name: string) {
+          const ext = extensionOf(name)
+          const mime = formats.get(ext)
+          if (!options.streamMiniMaxVideo || !mime?.startsWith('video/')) return null
+          let useStream = false
+          try {
+            const config = await options.model?.(identity, signal)
+            if (!config || !supportsMiniMaxVideoUpload(config)) return null
+            useStream = true
+            return await prepareVideo(config, {
+              name: 'media.' + ext, mime, size: file.size,
+              stream: () => file.handle.createReadStream({ start: 0, end: file.size - 1, autoClose: false }),
+            })
+          } catch (error) {
+            useStream = true
+            throw error
+          } finally {
+            if (useStream) await file.handle.close()
+          }
+        }
         let bytes: Buffer
         let name = ''
         let mimeHint: string | undefined
@@ -190,6 +232,8 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           const file = await options.openAttachment?.(identity, input.attach_id, signal)
           if (!file) return error('没有找到可访问的媒体附件')
           name = file.name ?? ''
+          const streamed = await streamLocalVideo(file, name)
+          if (streamed) return streamed
           bytes = await readMediaFile(file, name, signal)
         } else if ('path' in input) {
           const file = await options.openPath(identity, input.path, signal, scope, call)
@@ -199,6 +243,8 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           if ('kind' in file) return file
           if ('error' in file) return error(file.error)
           name = file.name ?? input.path
+          const streamed = await streamLocalVideo(file, name)
+          if (streamed) return streamed
           bytes = await readMediaFile(file, name, signal)
         } else {
           name = new URL(input.url).pathname
@@ -216,25 +262,10 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           : signature === 'OggS' ? 'audio/ogg'
           : signature.startsWith('ID3') ? 'audio/mpeg' : undefined
         const declared = detected ?? formats.get(ext) ?? (imageExtensions.has(ext) ? undefined : mimeHint)
-        const success = (mime: string, description: string, block?: Json, dimensions?: { width: number; height: number }) => ({
-          kind: 'completed' as const, successful: true, mutated: false, value: { mime, ...dimensions },
-          modelValue: [{ type: 'text', text: description }, ...(block ? [{ type: 'view-media-ref', id: remember(scopeKey(identity), block) }] : [])],
-        })
         if (declared?.startsWith('video/')) {
           const config = await options.model?.(identity, signal)
-          if (!config || !options.video) return error('当前主模型未开启受支持的视频输入')
-          const selected = { ...config, base_url: config.base_url?.trim() || adapterFor(config).baseUrl(config) }
-          const block = await options.video(selected, deps => prepareProviderVideo({
-            name: `media.${ext || 'mp4'}`, mime: declared, size: bytes.length, bytes,
-          }, selected, {
-            ...deps,
-            transport: { async request(request, requestSignal) {
-              if (!await authorized()) throw new Error()
-              return deps.transport.request(request, requestSignal)
-            } },
-          }, signal))
-          if (!await authorized()) return error('媒体查看权限已变化')
-          return success(declared, '视频已读取', block)
+          if (!config) return error('当前主模型未开启受支持的视频输入')
+          return await prepareVideo(config, { name: `media.${ext || 'mp4'}`, mime: declared, size: bytes.length, bytes })
         }
         if (declared?.startsWith('audio/')) {
           if (bytes.length > maxAudioBytes) return error('音频超过查看工具的大小限制')

@@ -25,7 +25,7 @@ export function remoteServerOrigin(server: string): string {
   throw new RemoteAuthError('invalid_request', '远程服务器需要 HTTPS。本机回环地址可使用 HTTP')
 }
 
-async function readJson(response: Response, maxBytes = 128 * 1024): Promise<unknown> {
+export async function readRemoteJson(response: Response, maxBytes = 128 * 1024): Promise<unknown> {
   const reader = response.body?.getReader()
   if (!reader) throw new RemoteAuthError('invalid_response', '服务器返回了无效的登录数据')
   const decoder = new TextDecoder()
@@ -64,7 +64,7 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
         if (response.status === 429) throw new RemoteAuthError('rate_limited', '登录尝试过多，请稍后再试')
         throw new RemoteAuthError('unavailable', '远程服务器暂不可用')
       }
-      return await readJson(response)
+      return await readRemoteJson(response)
     } catch (error) {
       if (error instanceof RemoteAuthError) throw error
       throw new RemoteAuthError('unavailable', '无法安全连接远程服务器，请检查地址和网络')
@@ -118,7 +118,7 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
           await response.body?.cancel()
           throw new RemoteAuthError('unavailable', '云端项目暂不可用')
         }
-        const body = await readJson(response, 4 * 1024 * 1024) as { changes?: unknown; next_cursor?: unknown; has_more?: unknown } | null
+        const body = await readRemoteJson(response, 4 * 1024 * 1024) as { changes?: unknown; next_cursor?: unknown; has_more?: unknown } | null
         if (!body || !Array.isArray(body.changes) || typeof body.has_more !== 'boolean')
           throw new RemoteAuthError('invalid_response', '云端项目响应无效')
         for (const change of body.changes) {

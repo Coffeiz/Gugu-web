@@ -108,6 +108,8 @@ test('图片读取真实字节进入Canonical，checkpoint仅稳定引用，重�
     const stored = await f.add('image', 'png', 'image/png', png)
     const materializer = f.create(), result = await materializer.materialize(identity, current())
     const message = result.currentUser!.message, serialized = JSON.stringify(message)
+    assert.match(serialized, /合成正文11/)
+    assert.ok(serialized.includes(`本条消息上传，attach_id：${stored.attach_id}`))
     assert.match(serialized, new RegExp(png.toString('base64').slice(0, 16)))
     const codec = materializer.references(pass)
     const reordered = structuredClone(message)

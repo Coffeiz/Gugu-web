@@ -1,3 +1,4 @@
+import { checkpointContextSql } from '../../../helpers/checkpoint-schema.js'
 import { agentReasoningSql } from '@gugu/database/postgres/migrations/0012_agent_reasoning'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
@@ -46,6 +47,7 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
    CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
    CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id varchar(128),token text,fence bigint,expires_at timestamptz);
    CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id varchar(128),version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
    CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id varchar(128),event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz);
    CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id varchar(128),receipt text,created_at timestamptz);
    CREATE TABLE synthetic_history(body text);
@@ -87,6 +89,13 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
    activeCipher=(await db.query('SELECT nonce,payload FROM gugu_agent_active_reasoning')).rows[0]
    assert.equal(raw.includes('synthetic-private-native'),false);assert.equal(raw.includes(ref),false)
    assert.equal((await db.query('SELECT count(*)::int AS n FROM provider_reasoning_states')).rows[0].n,0,'活动状态尚未发布成成功会话状态')
+   const probe=await db.connect()
+   try {
+    await probe.query('BEGIN')
+    await service.checkpointHook(probe,identity,{...current,version:2},current)
+    const {rows:[unchanged]}=await probe.query('SELECT nonce,payload,checkpoint_version::int AS version FROM gugu_agent_active_reasoning')
+    assert.deepEqual(unchanged,{...activeCipher,version:2})
+   } finally { await probe.query('ROLLBACK'); probe.release() }
   })
   await t.test('重启后checkpoint提交先于Provider时按精确previous续存，原ref/sourceRound/area保持；ensure后真实HTTP重放',async()=>{
    await runtime.close();runtime=provider();service=createProviderReasoningPersistence({pool:db,secretKey:'synthetic-reasoning-secret',provider:runtime,binding:binding(),authorize})

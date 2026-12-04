@@ -1,5 +1,7 @@
-import { isCloudModelId } from './cloud-model-id.js'
-import type { createDesktopCloudModels } from './cloud-models.js'
+import type { createDesktopWebByokModels } from './web-byok-models.js'
+import { resolveModelSelection } from '@gugu/core/agent/config'
+import { createDesktopRunModelTransport, isCloudModelId, isDesktopByokModelId } from '@gugu/core/desktop/model-transport'
+import type { createDesktopCloudModels } from './cloud/models.js'
 import { stableJson } from '@gugu/core/agent'
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS, isMiniMaxAnthropicEndpointMigration } from '@gugu/core/contracts'
 import { createHash, randomUUID } from 'node:crypto'
@@ -15,7 +17,7 @@ import { DesktopError } from '../core-host.js'
 
 type Preset = DesktopAgentModel & { apiKey: string }
 type StoredModel = { id: string; preset: Preset }
-type ModelStore = { items: StoredModel[]; defaultId: string | null }
+type ModelStore = { items: StoredModel[]; defaultId: string | null; cloudSelectionId?: string }
 type Encryption = Parameters<typeof createEncryptedDesktopStore>[2]
 
 function localEndpoint(url: URL) {
@@ -128,7 +130,9 @@ function parseModelStore(value: unknown): ModelStore | Preset {
   const { defaultId } = value
   if (ids.size !== items.length || (items.length === 0 ? defaultId !== null : typeof defaultId !== 'string' || !ids.has(defaultId)))
     throw new Error('默认模型配置无效')
-  return { items, defaultId: typeof defaultId === 'string' ? defaultId : null }
+  const cloudSelectionId = 'cloudSelectionId' in value ? value.cloudSelectionId : undefined
+  if (cloudSelectionId !== undefined && !isCloudModelId(cloudSelectionId)) throw new Error('云模型选择无效')
+  return { items, defaultId: typeof defaultId === 'string' ? defaultId : null, cloudSelectionId }
 }
 
 function listSummary(state: ModelStore): DesktopAgentModelList {
@@ -169,16 +173,17 @@ export function createDesktopAgentModelStore(directory: string, encryption: Encr
 export function createDesktopAgentModelService(store: ReturnType<typeof createDesktopAgentModelStore>,
   resolveProxy?: ReturnType<typeof desktopModelTransportOptions>['resolveProxy'],
   cloud?: ReturnType<typeof createDesktopCloudModels>,
+  webByok?: ReturnType<typeof createDesktopWebByokModels>,
 ) {
   let testing = false
   let writes: Promise<unknown> = Promise.resolve()
   const runMediaProbe = createByokMediaCapabilityProbeRunner(process.env, config => desktopModelTransportOptions(config, resolveProxy))
   const read = async () => (await store.read()).state
 
-  function mutate<T>(change: (state: ModelStore) => T): Promise<T> {
+  function mutate<T>(change: (state: ModelStore) => T | Promise<T>): Promise<T> {
     const result = writes.then(async () => {
       const { state, legacy } = await store.read()
-      const response = change(state)
+      const response = await change(state)
       await store.write(state, legacy)
       return response
     })
@@ -248,26 +253,52 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
     }
   }
 
-  async function selectChatPreset(modelId?: string): Promise<StoredModel> {
-    const state = await read()
-    const selected = modelId ?? state.defaultId
+  function selectLocalPreset(state: ModelStore, selected: string | null): StoredModel {
     if (selected === null) throw new DesktopError('model_unavailable', '请先在模型配置中添加模型')
     return findModel(state, selected)
   }
 
+  async function currentModelId(state: ModelStore) {
+    const cloudId = state.cloudSelectionId
+    return cloudId && await cloud?.isCurrentAccount(cloudId) ? cloudId : state.defaultId
+  }
+
   async function resolveRunModelSelection(modelId?: string) {
-    if (isCloudModelId(modelId)) {
+    const remote = await webByok?.resolveCurrent(modelId)
+    if (remote) return remote
+    const state = await read()
+    const selectedId = await resolveModelSelection(modelId, () => currentModelId(state))
+    if (isCloudModelId(selectedId)) {
       if (!cloud) throw new DesktopError('model_unavailable', '咕咕云模型不可用')
-      return cloud.resolve(modelId)
+      return cloud.resolve(selectedId)
     }
-    const selected = await selectChatPreset(modelId)
+    const selected = selectLocalPreset(state, selectedId)
     return { id: selected.id, config: { ...providerConfig(selected.preset), timeout_ms: 90_000 } }
+  }
+
+  function setLocalSelection(id: string) {
+    return mutate(async state => {
+      if (isCloudModelId(id)) {
+        if (!cloud) throw new DesktopError('model_unavailable', '咕咕云模型不可用')
+        await cloud.resolve(id)
+        state.cloudSelectionId = id
+      } else {
+        state.defaultId = findModel(state, id).id
+        delete state.cloudSelectionId
+      }
+      return listSummary(state)
+    })
   }
 
   return {
     async listForChat() {
-      const state = listSummary(await read())
-      return { defaultId: state.defaultId, items: [...state.items, ...(await cloud?.list() ?? [])] }
+      const remote = await webByok?.listCurrent()
+      if (remote) return remote
+      const state = await read()
+      return {
+        defaultId: await currentModelId(state),
+        items: [...listSummary(state).items, ...(await cloud?.list() ?? [])],
+      }
     },
     capabilities(model: unknown) {
       const input = model && typeof model === 'object' ? { ...model, apiKey: '' } : model
@@ -303,11 +334,10 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
         return listSummary(state)
       })
     },
-    setDefault(id: string) {
-      return mutate(state => {
-        state.defaultId = findModel(state, id).id
-        return listSummary(state)
-      })
+    setDefault: setLocalSelection,
+    async selectForChat(id: string) {
+      if (!await webByok?.selectCurrent(id)) await setLocalSelection(id)
+      return null
     },
     remove(id: string) {
       return mutate(state => {
@@ -342,8 +372,8 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
     async resolveReflectionModel(modelIdentity: unknown, modelId: unknown) {
       if (typeof modelIdentity !== 'string' || !/^[0-9a-f]{64}$/u.test(modelIdentity)) return null
       if (modelId !== null && (typeof modelId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/u.test(modelId))) return null
-      if (isCloudModelId(modelId)) {
-        const resolved = await cloud?.resolve(modelId).catch(() => null)
+      if (isCloudModelId(modelId) || isDesktopByokModelId(modelId)) {
+        const resolved = await resolveRunModelSelection(modelId).catch(() => null)
         const config = resolved?.config
         return config && createHash('sha256').update(stableJson([config.provider, config.api_format, config.base_url, config.model])).digest('hex') === modelIdentity
           ? config : null
@@ -358,13 +388,18 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
       return (await resolveRunModelSelection(modelId)).config
     },
     async completeGreeting(prompt: string, signal: AbortSignal) {
-      const { preset } = await selectChatPreset()
       signal.throwIfAborted()
-      const greetingId = randomUUID()
-      return withProvider(preset, (config, transport) => completeStandaloneText({
-        config, prompt, maxTokens: 180, signal,
-        identity: { ownerId: 'desktop', sessionId: 'greeting', runId: greetingId },
-      }, { transport, digest }))
+      const { id, config } = await resolveRunModelSelection()
+      signal.throwIfAborted()
+      const transport = createDesktopRunModelTransport(config, id, resolveProxy, async (modelId, url) =>
+        isDesktopByokModelId(modelId) ? webByok?.authorize(modelId, url) : cloud?.authorize(modelId, url))
+        .snapshot(config).create()
+      try {
+        return await completeStandaloneText({
+          config, prompt, maxTokens: 180, signal,
+          identity: { ownerId: 'desktop', sessionId: 'greeting', runId: randomUUID() },
+        }, { transport, digest })
+      } finally { await transport.close() }
     },
     test(id?: string | null, draft?: unknown) {
       return probe(async () => {

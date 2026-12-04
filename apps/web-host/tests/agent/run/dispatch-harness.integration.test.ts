@@ -1,3 +1,4 @@
+import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -24,6 +25,7 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
       CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id text,receipt text,created_at timestamptz);
       CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,status text);

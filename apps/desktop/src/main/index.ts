@@ -5,7 +5,6 @@ import { desktopPlatform } from './platform/index.js'
 import { randomBytes as cliRandomBytes } from 'node:crypto'
 import { publishCliConnection, registerMacCli } from './cli-install.js'
 import { startDesktopCli, type DesktopCliCommand } from './desktop-cli.js'
-import { matchFolderSearchHits } from '@gugu/search'
 import { desktopTrashTarget } from '../../../../packages/core/src/runtime/desktop-shell-trash.js'
 import { applicationMenuChannels, desktopMenuLocale, type ApplicationMenuCommand } from '@gugu/desktop-contracts'
 import { buildApplicationMenu, buildStatusMenu } from './application-menu.js'
@@ -40,7 +39,9 @@ import { desktopTerminalHandlers } from './terminal/ipc.js'
 import { encodeWorkspaceFileReferenceId } from './files/service.js'
 import { desktopFiles } from './files/ipc.js'
 import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImVoiceTranscriber } from './agent/auxiliary-model.js'
-import { createDesktopCloudModels } from './agent/cloud-models.js'
+import { createDesktopWebByokModels } from './agent/web-byok-models.js'
+import { isDesktopByokModelId } from '@gugu/core/desktop/model-transport'
+import { createDesktopCloudModels } from './agent/cloud/models.js'
 import { agentModelHandlers, agentSessionHandlers } from './agent/ipc.js'
 import { desktopAgentAttachmentHandlers, readDesktopAgentAttachment, removeDesktopAgentAttachmentFiles } from './agent/attachments.js'
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from './agent/model.js'
@@ -96,6 +97,7 @@ import { createDesktopTrack } from './auth/track.js'
 import { createRemoteSessionStore } from './auth/store.js'
 
 
+import { createDesktopProjectSync, createProjectSyncSchedule } from './auth/project-sync.js'
 import { createRemoteAccountHandlers } from './auth/session.js'
 import { getDesktopDeviceId } from './auth/device-id.js'
 import { DesktopLifecycle } from './lifecycle.js'
@@ -230,6 +232,7 @@ else {
       let filesOwner: string | undefined
       let releaseSkillLocks = () => {}
       let desktopTrack: ReturnType<typeof createDesktopTrack> | undefined
+      let wakeProjectSync: (() => void) | undefined
       lifecycle = new DesktopLifecycle(async () => {
         const core = await CoreHost.launch(
           runtime.node,
@@ -242,6 +245,7 @@ else {
           await core.close()
           throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')
         }
+        core.onProjectWrite = () => wakeProjectSync?.()
         core.captureFeatureUsage = (...args) => desktopTrack?.capture(...args)
         filesOwner = core.ownerId
         core.onStopped(() => releaseSkillLocks())
@@ -262,13 +266,23 @@ else {
       const resolveModelProxy = egress.resolveProxy
       const remoteFetch: typeof fetch = (input, init) => egress.fetch(input, init)
       const getDeviceId = () => getDesktopDeviceId(dataDirectory)
+      const projectSyncEpoch = randomUUID()
+      let projectSyncRevision = 0
+      const projectSync = createDesktopProjectSync(host, remoteFetch, () => {
+        projectSyncRevision++
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.projectsChanged)
+      })
+      const projectSyncSchedule = createProjectSyncSchedule(() => !suspended && !closing)
+      wakeProjectSync = projectSyncSchedule.wake
+      app.once('will-quit', projectSyncSchedule.stop)
       const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
       desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
       app.once('will-quit', desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
-      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy, cloudModels)
+      const webByokModels = createDesktopWebByokModels(remoteSessionStore, remoteFetch)
+      const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy, cloudModels, webByokModels)
       const admitIm = createDesktopImInbox(host, safeStorage, dataDirectory, agentModel)
       const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, safeStorage)
       const imAttachments = createDesktopImAttachmentSender(dataDirectory, safeStorage, error =>
@@ -431,8 +445,9 @@ else {
           return null
         }
         if (method.startsWith('agent.schedules.im.')) return scheduledIm(method, params, signal)
-        if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return agentModel.resolveRunModel()
-        if (method === 'agent.cloud.authorize') return cloudModels.authorize(params.modelId, params.url)
+        if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return agentModel.resolveRunModelSelection()
+        if (method === 'agent.cloud.authorize') return isDesktopByokModelId(params.modelId)
+          ? webByokModels.authorize(params.modelId, params.url) : cloudModels.authorize(params.modelId, params.url)
         if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)
           return agentModel.resolveReflectionModel(params.modelIdentity, params.modelId)
         if (method === 'agent.memory.resolveEmbedding' && Object.keys(params).length === 0)
@@ -528,33 +543,7 @@ else {
         }
         if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
           && typeof params.path === 'string' && params.path.length <= 4096 && typeof params.referenceOnly === 'boolean') {
-          const query = params.path
-          if (isAbsolute(query)) {
-            try {
-              const { path, referenceId, name } = await files.resolveAgentFolderPath(query)
-              signal.throwIfAborted()
-              if (!params.referenceOnly && await shell.openPath(path)) return { error: '无法打开文件夹' }
-              return { file: { name, ext: '', referenceId, surface: 'system', location: { kind: 'host_absolute', value: path } } }
-            } catch (error) {
-              if (error instanceof DesktopError && ['invalid_request', 'forbidden', 'not_found'].includes(error.code))
-                return { error: error.message }
-              if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
-                return { error: '文件夹不存在或已移动' }
-              throw error
-            }
-          }
-          const { groups, partial } = await files.globalFileSearch([query], 'OR', 20, signal)
-          const matches = matchFolderSearchHits(query, groups.find(group => group.type === 'folder')?.items.filter(hit => 'link' in hit && hit.link) ?? [])
-          const item = matches.length === 1 && !partial ? matches[0] : undefined
-          const referenceId = item && 'link' in item && typeof item.link === 'string' ? item.link.split('/').at(-1) : undefined
-          const folder = referenceId ? await files.resolveWorkspaceReference(referenceId) : null
-          signal.throwIfAborted()
-          if (!folder || folder.type !== 'folder' || !item || folder.path !== item.path_file.location.value) return {
-            error: matches.length > 1 ? `找到多个同名文件夹，请选择准确路径：${matches.slice(0, 5).map(hit => hit.path_file.location.value).join('、')}`
-              : '未找到可确认的唯一文件夹，请提供准确路径',
-          }
-          if (!params.referenceOnly && await shell.openPath(folder.path)) return { error: '无法打开文件夹' }
-          return { file: { name: item.title, ext: '', referenceId, surface: 'system', location: { kind: 'host_absolute', value: folder.path } } }
+          return files.openAgentFolder(params.path, signal, params.referenceOnly ? undefined : path => shell.openPath(path))
         }
         if (method === 'agent.files.present' && typeof params.path === 'string'
           && (params.referenceOnly === undefined || params.referenceOnly === true)
@@ -929,7 +918,8 @@ else {
         ...desktopTerminalHandlers(host, files.personalRoot),
         ...scheduleHandlers(host, deliverLocalReminder, true),
         [DESKTOP_CHANNELS.deviceInfo]: async () => ({ deviceId: await getDeviceId(), platform: process.platform }),
-        ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId),
+        [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
+        ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,

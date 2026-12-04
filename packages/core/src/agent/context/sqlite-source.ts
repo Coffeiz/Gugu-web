@@ -6,7 +6,7 @@ import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../../contracts/index.js'
 import { databaseTime, integer, utc } from '../../data/codec.js'
 import type { Database } from '../../data/schema.js'
-import type { CanonicalRunContext, Json, RunIdentity } from '../models.js'
+import type { Block, CanonicalRunContext, Json, RunIdentity } from '../models.js'
 import type { ContextSourcePorts } from '../ports.js'
 import { formatGroupMessage, formatQuotedContext } from './history/ordering.js'
 import { requireCanonicalSnapshotEffect } from './snapshot-effect.js'
@@ -52,6 +52,7 @@ export function createSqliteAgentSessionSource(
   db: Kysely<Database>,
   options: {
     images?: { maxInputBytes: number; readImage(identity: RunIdentity, ...args: Parameters<CurrentTurnImagePort['readImage']>): ReturnType<CurrentTurnImagePort['readImage']> }
+    mediaReferences?(files: readonly CurrentTurnAttachment[]): readonly Block[]
     readAttachmentText?(identity: RunIdentity, attachment: CurrentTurnAttachment): Promise<string>
     readReferencedFile?(id: string, signal?: AbortSignal): Promise<{ name: string; path: string; relativePath?: string; text: string | null; isFolder?: boolean } | null>
     readProjectPath?(id: number, signal?: AbortSignal): Promise<string | null>
@@ -163,6 +164,7 @@ export function createSqliteAgentSessionSource(
         maxInputBytes: imagePort.maxInputBytes,
         readImage: (attachment, imageSignal) => imagePort.readImage(identity, attachment, imageSignal),
       }, signal)
+      const media = [...blocks, ...(options.mediaReferences?.(files) ?? [])]
       const input = [prepared.rawText, notice].filter(Boolean).join('\n\n')
       const rawText = await resolveDesktopChatReferences(db, identity.ownerId, references, input,
         options.readReferencedFile ? id => options.readReferencedFile!(id, signal) : undefined, inherited,
@@ -175,7 +177,7 @@ export function createSqliteAgentSessionSource(
       return { currentUser: { persistedMessageId: String(row.id), rawText, messageTimestamp: row.im_platform_sent_ms ?? row.im_event_received_ms ?? utc(row.created_at),
         ...(row.chat_type === 'group' && row.platform_user_id ? { groupSpeaker: { id: row.platform_user_id,
           name: row.platform_user_name, owner: row.platform_user_id === row.owner_platform_user_id } } : {}),
-        message: { role: 'user', content: blocks.length ? [{ type: 'text', text: content }, ...blocks] : content }, files: prepared.cards } }
+        message: { role: 'user', content: media.length ? [{ type: 'text', text: content }, ...media] : content }, files: prepared.cards } }
     },
   }
 }

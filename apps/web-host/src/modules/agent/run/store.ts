@@ -2,6 +2,7 @@ import { createSubagentDeliveryStore, markSubagentExecutionRunning, registerBack
 import type { Pool, PoolClient } from 'pg'
 import { createAgentInboxDecoder, type AgentInboxRow, createSubagentOutcomeDecoder, createSubagentOutcomeEncoder, type SubagentDeliveryRow, RunStoreRejected } from '@gugu/core/agent'
 import { createAgentRunCodec, assertRunEventTransition, assertRunIdentity as validateIdentity, sameRunIdentity as sameIdentity, assertRunCheckpoint as assertCheckpointIdentity } from '@gugu/core/agent/run/codec'
+import { compactToken, createAgentEventReplay, type TokenCursor } from '@gugu/core/agent/run/event-delta'
 import { withBorrowedAgentPostgres, withBorrowedPostgresQuery } from '@gugu/core/data'
 import { createPostgresAgentPendingQueue } from '@gugu/core/agent-sessions'
 import { AgentAttachmentClaimError, claimOwnedChatAttachments, projectOwnedChatAttachment, readOwnedChatAttachments } from '../chat/attachments.js'
@@ -9,6 +10,7 @@ import type { Lease, RunCheckpoint, RunEvent, RunIdentity, RunStore } from '@gug
 import { agentRunStartupFailed, lockAgentRunSession } from './start.js'
 import { withPostgresTransaction } from '../../../adapters/database/postgres-transaction.js'
 import { isPostgresUniqueViolation } from '../../../adapters/database/postgres-errors.js'
+import { checkpointReadSql, createPostgresCheckpointCodec, writeCheckpointContext, type StoredCheckpoint } from './checkpoint.js'
 
 export interface AgentRunHistoryWrite<C> {
   outcome: 'success' | 'interruption' | 'silent'
@@ -34,20 +36,12 @@ export interface AgentRunStoreOptions<C> {
   ): Promise<void>
 }
 
-interface StoredCheckpoint {
-  version: string | number
-  nonce: Buffer
-  payload: Buffer
-}
-
 interface StoredEvent {
   event_id: string
   sequence: string | number
   nonce: Buffer
   payload: Buffer
 }
-const checkpointReadSql = `SELECT version, nonce, payload FROM agent_run_checkpoints
-  WHERE user_id = $1 AND session_id = $2 AND run_id = $3`
 
 function sessionNumber(sessionId: string): number {
   if (!/^[1-9]\d*$/.test(sessionId)) throw new TypeError('Agent 会话身份无效')
@@ -78,8 +72,12 @@ async function insertEvents(
   codec: ReturnType<typeof createAgentRunCodec>,
   identity: RunIdentity,
   events: readonly RunEvent[],
-): Promise<void> {
-  for (const event of events) {
+  delta?: { offset?: number; cursor?: TokenCursor },
+): Promise<TokenCursor | undefined> {
+  let cursor = delta?.cursor
+  for (const original of events) {
+    const compact = compactToken(original, delta?.offset, cursor)
+    const { event } = compact
     if (!sameIdentity(identity, event.identity) || !Number.isSafeInteger(event.sequence) || event.sequence < 1)
       throw new TypeError('Agent run event 身份或序号无效')
     const encrypted = codec.encryptEvent(identity, event)
@@ -90,7 +88,9 @@ async function insertEvents(
       [identity.ownerId, sessionNumber(identity.sessionId), identity.runId, event.id,
         event.sequence, encrypted.nonce, encrypted.payload],
     )
+    cursor = compact.cursor
   }
+  return cursor
 }
 
 /** 调度层持有会话锁，且已确认没有生效的执行租约。 */
@@ -99,10 +99,11 @@ export async function sealUnrecoverableInteraction(
 ): Promise<boolean> {
   const scope = [identity.ownerId, sessionNumber(identity.sessionId), identity.runId]
   const { rows: [row] } = await client.query<StoredCheckpoint>(`${checkpointReadSql}
-    AND status IN ('waiting','running','preparing') FOR UPDATE`, scope)
+    AND c.status IN ('waiting','running','preparing') FOR UPDATE OF c`, scope)
   if (!row) return false
   const codec = createAgentRunCodec(secret)
-  const previous = codec.decryptCheckpoint<unknown>(identity, Number(row.version), row.nonce, row.payload)
+  const snapshots = createPostgresCheckpointCodec(secret)
+  const previous = await snapshots.decode<unknown>(identity, row)
   const updatedAt = new Date().toISOString()
   const displayTimeline = previous.displayTimeline.map(item => item.kind === 'tool'
     && ['queued', 'running', 'waiting'].includes(item.toolStatus ?? '') ? { ...item, toolStatus: 'unknown' as const, updatedAt } : item)
@@ -111,9 +112,10 @@ export async function sealUnrecoverableInteraction(
   const checkpoint = { ...previous, version: previous.version + 1, sequence: previous.sequence + 1,
     status: 'unknown' as const, phase: 'idle' as const, errorCode, remoteStatusUnknown: true,
     displayTimeline, pending: null, queuedInteractions: [], resolution: null, resolutionClosure: null }
-  const encrypted = codec.encryptCheckpoint(checkpoint)
+  const encrypted = await snapshots.encode(checkpoint, row.context_version == null ? undefined : Number(row.context_version))
   await client.query(`UPDATE agent_run_checkpoints SET version=$4,sequence=$5,status='unknown',phase='idle',nonce=$6,payload=$7,updated_at=clock_timestamp()
     WHERE user_id=$1 AND session_id=$2 AND run_id=$3`, [...scope, checkpoint.version, checkpoint.sequence, encrypted.nonce, encrypted.payload])
+  if (encrypted.context) await writeCheckpointContext(client, scope, encrypted.context)
   await insertEvents(client, codec, identity, [{ id: `resume-timeout:${checkpoint.sequence}`, identity,
     sequence: checkpoint.sequence, round: checkpoint.round, type: 'final',
     payload: { status: 'unknown', errorCode, remoteStatusUnknown: true, sealedTools,
@@ -126,19 +128,33 @@ export async function sealUnrecoverableInteraction(
   return true
 }
 
-/** PostgreSQL RunStore：加密保存完整 checkpoint/outbox，并以租约 fencing + version CAS 原子写入。 */
+/** PostgreSQL RunStore 以租约 fencing 和版本 CAS 原子提交检查点、上下文和事件。 */
 export function createPostgresAgentRunStore<C>(
   pool: Pick<Pool, 'connect' | 'query'>,
   secretKey: string,
   options: AgentRunStoreOptions<C>,
-): RunStore<C> & { readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]>; readForUpdate(client: PoolClient, identity: RunIdentity): Promise<RunCheckpoint<C> | null> } {
+): RunStore<C> & { readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]>; readState(identity: RunIdentity): Promise<{status: string; sequence: number} | null>; readForUpdate(client: PoolClient, identity: RunIdentity): Promise<RunCheckpoint<C> | null> } {
   const codec = createAgentRunCodec(secretKey)
+  const snapshots = createPostgresCheckpointCodec(secretKey)
+  const replay = createAgentEventReplay(16)
+  let latest: { identity: RunIdentity; version: number; contextVersion?: number; checkpoint: WeakRef<RunCheckpoint<C>>; token?: TokenCursor } | undefined
   const pendingQueue = createPostgresAgentPendingQueue(pool, {})
   const decodeInbox = createAgentInboxDecoder(secretKey)
   const encodeSubagentOutcome = createSubagentOutcomeEncoder(secretKey)
   const decodeSubagentOutcome = createSubagentOutcomeDecoder(secretKey)
-  const decodeCheckpoint = (identity: RunIdentity, row: StoredCheckpoint | undefined): RunCheckpoint<C> | null =>
-    row ? codec.decryptCheckpoint<C>(identity, Number(row.version), row.nonce, row.payload) : null
+  function remember(checkpoint: RunCheckpoint<C>, contextVersion?: number, token?: TokenCursor) {
+    latest = { identity: checkpoint.identity, version: checkpoint.version, contextVersion, checkpoint: new WeakRef(checkpoint), token }
+  }
+
+  const decodeCheckpoint = (identity: RunIdentity, row: StoredCheckpoint | undefined) =>
+    row ? snapshots.decode<C>(identity, row) : null
+
+  async function readCheckpoint(identity: RunIdentity) {
+    validateIdentity(identity)
+    const { rows: [row] } = await pool.query<StoredCheckpoint>(checkpointReadSql,
+      [identity.ownerId, sessionNumber(identity.sessionId), identity.runId])
+    return decodeCheckpoint(identity, row)
+  }
 
   async function loadEvents(identity: RunIdentity, after: number | null): Promise<readonly RunEvent[]> {
     validateIdentity(identity)
@@ -150,7 +166,14 @@ export function createPostgresAgentRunStore<C>(
       : await pool.query<StoredEvent>(`SELECT event_id, sequence, nonce, payload FROM agent_run_events
          WHERE user_id = $1 AND session_id = $2 AND run_id = $3 AND sequence > $4
          ORDER BY sequence ASC LIMIT 256`, [identity.ownerId, sessionNumber(identity.sessionId), identity.runId, after])
-    return result.rows.map(row => codec.decryptEvent(identity, row.event_id, Number(row.sequence), row.nonce, row.payload))
+    const restore = replay(identity, result.rows,
+      row => codec.decryptEvent(identity, row.event_id, Number(row.sequence), row.nonce, row.payload),
+      async (base, previous) => (await pool.query<StoredEvent>(`SELECT event_id,sequence,nonce,payload FROM agent_run_events
+        WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND sequence BETWEEN $4 AND $5 ORDER BY sequence ASC`,
+      [identity.ownerId, sessionNumber(identity.sessionId), identity.runId, base, previous])).rows)
+    const events: RunEvent[] = []
+    for await (const event of restore) events.push(event)
+    return events
   }
 
   return {
@@ -206,17 +229,17 @@ export function createPostgresAgentRunStore<C>(
     async readForUpdate(client, identity) {
       validateIdentity(identity)
       return withBorrowedPostgresQuery(client, async query => {
-        const result = await query.query<StoredCheckpoint>(`${checkpointReadSql} FOR UPDATE`, [identity.ownerId, sessionNumber(identity.sessionId), identity.runId])
+        const result = await query.query<StoredCheckpoint>(`${checkpointReadSql} FOR UPDATE OF c`, [identity.ownerId, sessionNumber(identity.sessionId), identity.runId])
         return decodeCheckpoint(identity, result.rows[0])
       })
     },
-    async read(identity) {
+    read: readCheckpoint,
+    async readState(identity) {
       validateIdentity(identity)
-      const result = await pool.query<StoredCheckpoint>(
-        checkpointReadSql,
-        [identity.ownerId, sessionNumber(identity.sessionId), identity.runId],
-      )
-      return decodeCheckpoint(identity, result.rows[0])
+      const { rows: [row] } = await pool.query<{status: string; sequence: string | number}>(`
+        SELECT status,sequence FROM agent_run_checkpoints WHERE user_id=$1 AND session_id=$2 AND run_id=$3`,
+      [identity.ownerId, sessionNumber(identity.sessionId), identity.runId])
+      return row ? { status: row.status, sequence: Number(row.sequence) } : null
     },
 
     async create(checkpoint, lease, events) {
@@ -224,8 +247,8 @@ export function createPostgresAgentRunStore<C>(
       if (checkpoint.version !== 0) throw new TypeError('Agent run 初始 checkpoint 版本必须为 0')
       const identity = checkpoint.identity
       assertRunEventTransition(identity, 0, checkpoint.sequence, events)
-      const encrypted = codec.encryptCheckpoint(checkpoint)
-      await withPostgresTransaction(pool, async (client) => {
+      const encrypted = await snapshots.encode(checkpoint)
+      const token = await withPostgresTransaction(pool, async (client) => {
         if (!await lockAgentRunSession(client, identity) || await agentRunStartupFailed(client, identity)) throw new RunStoreRejected('conflict')
         await assertLease(client, identity, lease)
         await client.query(
@@ -236,11 +259,14 @@ export function createPostgresAgentRunStore<C>(
           [identity.ownerId, sessionNumber(identity.sessionId), identity.runId, checkpoint.version,
             checkpoint.sequence, checkpoint.status, checkpoint.phase, encrypted.nonce, encrypted.payload],
         )
-        await insertEvents(client, codec, identity, events)
+        if (encrypted.context) await writeCheckpointContext(client, [identity.ownerId, sessionNumber(identity.sessionId), identity.runId], encrypted.context)
+        const cursor = await insertEvents(client, codec, identity, events)
         if (checkpoint.context !== null && options.applyPreparedContext)
           await options.applyPreparedContext(client, identity, checkpoint.context)
         await options.persistPrivateContext?.(client,identity,checkpoint,null)
+        return cursor
       }, (error) => isPostgresUniqueViolation(error) ? new RunStoreRejected('conflict') : error)
+      remember(checkpoint, encrypted.contextVersion, token)
     },
 
     async commit(change) {
@@ -249,13 +275,19 @@ export function createPostgresAgentRunStore<C>(
         || change.checkpoint.version !== change.expectedVersion + 1)
         throw new TypeError('Agent run checkpoint CAS 版本无效')
       const identity = change.identity
-      const encrypted = codec.encryptCheckpoint(change.checkpoint)
-      await withPostgresTransaction(pool, async (client) => {
+      const scope = [identity.ownerId, sessionNumber(identity.sessionId), identity.runId]
+      const lastCommit = latest?.version === change.expectedVersion && sameIdentity(latest.identity, identity) ? latest : undefined
+      const needsPrevious = Boolean(options.persistPrivateContext || options.applyPreparedContext && change.checkpoint.context !== null)
+      const [encrypted, prior] = await Promise.all([
+        snapshots.encode(change.checkpoint, change.reuseCheckpointContext ? lastCommit?.contextVersion : undefined),
+        needsPrevious ? lastCommit?.checkpoint.deref() ?? readCheckpoint(identity) : null,
+      ])
+      const token = await withPostgresTransaction(pool, async (client) => {
         // 与租约获取和释放保持一致的 session → lease → checkpoint 锁顺序。
         if (!await lockAgentRunSession(client, identity)) throw new RunStoreRejected('lease_lost')
         await assertLease(client, identity, change.lease)
-        const current = await client.query<{ status: string; version: string | number; sequence: string | number; nonce: Buffer; payload: Buffer }>(
-          `SELECT status, version, sequence, nonce, payload FROM agent_run_checkpoints
+        const current = await client.query<{ status: string; version: string | number; sequence: string | number }>(
+          `SELECT status, version, sequence FROM agent_run_checkpoints
            WHERE user_id = $1 AND session_id = $2 AND run_id = $3
            FOR UPDATE`,
           [identity.ownerId, sessionNumber(identity.sessionId), identity.runId],
@@ -269,6 +301,12 @@ export function createPostgresAgentRunStore<C>(
           change.checkpoint.sequence,
           change.events,
         )
+        let previous = prior?.version === change.expectedVersion ? prior : null
+        if (needsPrevious && !previous) {
+          const { rows: [row] } = await client.query<StoredCheckpoint>(checkpointReadSql, scope)
+          previous = await decodeCheckpoint(identity, row)
+          if (!previous || previous.version !== change.expectedVersion) throw new RunStoreRejected('conflict')
+        }
 
         if (change.interactionReceipt !== null) {
           await client.query(
@@ -289,6 +327,9 @@ export function createPostgresAgentRunStore<C>(
             encrypted.nonce, encrypted.payload, change.expectedVersion],
         )
         if (updated.rowCount !== 1) throw new RunStoreRejected('conflict')
+        if (encrypted.context) await writeCheckpointContext(client, scope, encrypted.context)
+        else if (encrypted.contextVersion === undefined && (!lastCommit || lastCommit.contextVersion !== undefined))
+          await client.query('DELETE FROM agent_run_checkpoint_context WHERE user_id=$1 AND session_id=$2 AND run_id=$3', scope)
         if (change.agentInboxWaiting === true) await client.query(`
           INSERT INTO agent_inbox_waits(owner_id,session_id,run_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
         [identity.ownerId, identity.sessionId, identity.runId])
@@ -346,16 +387,18 @@ export function createPostgresAgentRunStore<C>(
           [parent.ownerId, parent.sessionId, parent.runId, identity.runId, outcome.status, nonce, payload, sessionNumber(identity.sessionId), new Date().toISOString()])
           if (delivery.rowCount !== 1) throw new RunStoreRejected('conflict')
         }
-        await insertEvents(client, codec, identity, change.events)
+        const cursor = await insertEvents(client, codec, identity, change.events,
+          { offset: change.displayTextOffset, cursor: lastCommit?.token })
         if (change.checkpoint.context !== null && options.applyPreparedContext) {
-          const previous = codec.decryptCheckpoint<C>(identity, Number(current.rows[0].version), current.rows[0].nonce, current.rows[0].payload)
-          if (previous.context === null)
+          if (previous?.context === null)
             await options.applyPreparedContext(client, identity, change.checkpoint.context)
         }
-        if(options.persistPrivateContext)await options.persistPrivateContext(client,identity,change.checkpoint,codec.decryptCheckpoint<C>(identity,Number(current.rows[0].version),current.rows[0].nonce,current.rows[0].payload))
+        await options.persistPrivateContext?.(client, identity, change.checkpoint, previous)
         if (change.history !== null)
           await options.writeHistory(client, identity, change.history, change.checkpoint)
+        return cursor
       }, (error) => isPostgresUniqueViolation(error) ? new RunStoreRejected('conflict') : error)
+      remember(change.checkpoint, encrypted.contextVersion, token)
       if (change.checkpoint.status === 'completed' && change.checkpoint.backgroundWaits?.length && options.onSubagentDeliveryCommitted) {
         try { await options.onSubagentDeliveryCommitted(identity) }
         catch { /* 等待已提交，调度循环会重新扫描。 */ }

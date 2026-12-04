@@ -1020,7 +1020,7 @@ onBeforeUnmount(() => {
   font: 700 23px/1.35 var(--font-sans); color: var(--text-primary);
   caret-color: var(--input-caret-color); resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.rp-title-input::placeholder { color: var(--text-secondary); opacity: 0.55; font-weight: 500; }
+
 .ntp-reading.editing .rp-title-row:focus-within + .rp-divider { border-bottom-color: color-mix(in srgb, var(--color-primary) 40%, transparent); }
 .rp-divider + .rp-editor :deep(.ne-body) {
   /* 留白随正文一起滚动，滚动视口仍贴着分割线。 */

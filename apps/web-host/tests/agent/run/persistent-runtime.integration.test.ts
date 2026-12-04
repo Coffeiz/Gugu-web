@@ -1,3 +1,4 @@
+import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -58,6 +59,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
     await pool.query(`CREATE TABLE agent_run_startups (user_id uuid, session_id integer, run_id text, status text, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id,run_id))`)
     await pool.query(`CREATE TABLE agent_run_leases (user_id uuid, session_id integer, run_id text, token text, fence bigint, expires_at timestamptz, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id))`)
     await pool.query(`CREATE TABLE agent_run_checkpoints (user_id uuid, session_id integer, run_id text, version bigint, sequence bigint, status text, phase text, nonce bytea, payload bytea, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id,run_id))`)
+    await pool.query(checkpointContextSql)
     await pool.query(`CREATE TABLE agent_run_events (user_id uuid, session_id integer, run_id text, event_id text, sequence bigint, nonce bytea, payload bytea, created_at timestamptz, acknowledged_at timestamptz, PRIMARY KEY(user_id,session_id,run_id,event_id), UNIQUE(user_id,session_id,run_id,sequence))`)
     await pool.query(`CREATE TABLE agent_run_interaction_receipts (user_id uuid, session_id integer, run_id text, receipt text, created_at timestamptz, PRIMARY KEY(user_id,session_id,run_id,receipt))`)
     await pool.query('INSERT INTO users VALUES ($1), ($2)', [owner, other])

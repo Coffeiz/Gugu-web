@@ -4,6 +4,7 @@ import { bindRemoteSession, createRemoteAuthClient, RemoteAuthError } from '@gug
 import { remoteLoginInputSchema, type RemoteAccountState, type RemoteLoginInput, type RemoteSession, type RemoteUser } from '@gugu/auth/contracts'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { DesktopError } from '../core-host.js'
+import type { createDesktopProjectSync } from './project-sync.js'
 import type { createRemoteSessionStore } from './store.js'
 
 export function createRemoteAccountHandlers(
@@ -11,6 +12,8 @@ export function createRemoteAccountHandlers(
   client = createRemoteAuthClient(),
   byok = createRemoteByokClient(bindRemoteSession()),
   getDeviceId?: () => Promise<string>,
+  projectSync?: ReturnType<typeof createDesktopProjectSync>,
+  registerBackgroundSync?: (sync: () => Promise<unknown>) => void,
 ) {
   // 登录切换、恢复和退出一次只执行一个，避免旧请求清掉新会话。
   let tail: Promise<unknown> = Promise.resolve()
@@ -20,10 +23,19 @@ export function createRemoteAccountHandlers(
     return result
   }
 
-  async function connected(session: RemoteSession, user: RemoteUser): Promise<RemoteAccountState> {
+  registerBackgroundSync?.(() => run(async () => {
+    const session = await store.read()
+    if (session?.provider === 'official-saas') await projectSync?.(session)
+  }))
+
+  async function connected(session: RemoteSession, user: RemoteUser, action?: Parameters<NonNullable<typeof projectSync>>[1]): Promise<RemoteAccountState> {
     const state = { state: 'connected' as const, origin: session.origin, user }
     if (session.provider !== 'official-saas') return state
     void client.recordSaasDesktopActivity(session).catch(() => { /* 活跃统计不影响账号连接。 */ })
+    if (projectSync) {
+      const sync = await projectSync(session, action)
+      return { ...state, provider: session.provider, projectSync: sync }
+    }
     try {
       return { ...state, provider: session.provider, projects: await client.saasProjects(session) }
     } catch {
@@ -48,12 +60,23 @@ export function createRemoteAccountHandlers(
         throw error
       }
     }),
-    [DESKTOP_CHANNELS.remoteAccount]: (): Promise<RemoteAccountState> => run(async () => {
+    [DESKTOP_CHANNELS.remoteAccount]: (value?: unknown): Promise<RemoteAccountState> => run(async () => {
+      let action: Parameters<NonNullable<typeof projectSync>>[1]
+      if (value !== undefined) {
+        const input = value as { action?: unknown } | null
+        if (input?.action === 'enable-auto') action = { action: 'enable-auto' }
+        else throw new DesktopError('invalid_request', '项目同步操作无效')
+      }
       const session = await store.read()
       if (!session) return { state: 'signed-out' }
+      if (action) {
+        const target = value as { origin?: unknown; accountId?: unknown }
+        if (session.provider !== 'official-saas' || session.origin !== target.origin || session.accountId !== target.accountId)
+          throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
+      }
       try {
         const user = await client.restore(session)
-        return connected(session, user)
+        return connected(session, user, action)
       } catch (error) {
         if (error instanceof RemoteAuthError && error.code === 'session_expired') {
           await store.clear()

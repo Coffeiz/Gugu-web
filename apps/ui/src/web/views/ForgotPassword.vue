@@ -134,7 +134,7 @@ async function handleSubmit() {
 .field input:focus {
   border-color: var(--input-border-focus);
 }
-.field input::placeholder { color: #b0b4c4; }
+
 .field input:disabled { opacity: 0.5; }
 
 .error-msg {

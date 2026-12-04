@@ -151,6 +151,7 @@ export class CoreHost {
   private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private stopListeners = new Set<() => void>()
+  onProjectWrite?: () => void
   captureFeatureUsage?: (method: string, params: Record<string, unknown>, eventId: string) => (() => Promise<void>) | undefined
   private hostRequestHandler?: DesktopCoreHostRequestHandler
   private waiting?: Waiting
@@ -527,6 +528,9 @@ export class CoreHost {
           for (const listener of this.imInboxListeners) {
             try { listener(snapshot.platform, snapshot.connectionId) } catch { /* 已提交的收件不受监听回调影响。 */ }
           }
+        }
+        if (operationId && (method.startsWith('projects.') || undoWrite)) {
+          try { this.onProjectWrite?.() } catch { /* 已提交的项目写入不受同步通知影响。 */ }
         }
         void recordUsage?.().catch(() => { /* 统计失败不影响本地业务操作。 */ })
         return response.result as T

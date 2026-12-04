@@ -70,11 +70,6 @@ html[data-theme][data-family] :is(
   border-color: var(--input-border-focus);
   box-shadow: var(--input-hover-shadow);
 }
-html[data-theme][data-family] :is(
-  .form-input, .title-edit-input, .rename-input-inline, .header-name-input,
-  .field-input, .stage-input, .tpl-name-input, .np-todo-input,
-  .bm-card .field > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color'])
-)::placeholder { color: var(--input-placeholder); opacity: .82; }
 
 /* 项目标题平时呈现为文字，悬停和编辑时沿用输入框的交互状态。 */
 html[data-theme][data-family] .header-name-input:not(:hover):not(:focus) {
@@ -117,12 +112,6 @@ html[data-theme][data-family] .admin-main :is(
   background: var(--input-bg-focus);
   border-color: var(--input-border-focus);
 }
-html[data-theme][data-family] .admin-main :is(
-  .behavior-input, .conc-input, .modal-input, .field-input, .text-input, .debug-search,
-  .filter-input, .filter-select, .search-input, .sa-input, .egress-input,
-  .qf-input, .label-input, .labels-filter, .prompt-textarea, .ctrl-grp input,
-  .quota-editor input
-)::placeholder { color: var(--input-placeholder); opacity: .82; }
 
 /* 感知诊断阈值框是紧凑控件，保留输入框契约的圆角。 */
 html[data-theme][data-family] .admin-main .ctrl-grp input {

@@ -177,7 +177,11 @@ export class NodeProviderTransport implements ProviderTransport {
       body = new TextEncoder().encode(JSON.stringify(input.body))
       if (!Object.keys(headers).some(name => name.toLowerCase() === 'content-type')) headers['content-type'] = 'application/json'
     }
+    if (input.bodyLength !== undefined &&
+        (!Number.isSafeInteger(input.bodyLength) || input.bodyLength < 0 || !body ||
+          (body instanceof Uint8Array && body.byteLength !== input.bodyLength))) throw new ProviderError('input_rejected')
     if (body instanceof Uint8Array) headers['content-length'] = String(body.byteLength)
+    else if (input.bodyLength !== undefined) headers['content-length'] = String(input.bodyLength)
     const secure = url.protocol === 'https:'
     const poolStarted = performance.now()
     const release = await this.#acquire(url.origin, signal)
@@ -278,8 +282,11 @@ export class NodeProviderTransport implements ProviderTransport {
           // DNS、池等待和明确连接超时仍通过各自的安全错误保留未发送事实。
           if (body instanceof Uint8Array) { armWriteTimeout(); requestStarted = true; request.end(body) }
           else {
+            let sentBytes = 0
             if (body) for await (const chunk of body) {
               throwIfCancelled(signal)
+              sentBytes += chunk.byteLength
+              if (input.bodyLength !== undefined && sentBytes > input.bodyLength) throw new ProviderError('input_rejected')
               requestStarted = true
               if (!request.write(chunk)) {
                 armWriteTimeout()
@@ -287,6 +294,7 @@ export class NodeProviderTransport implements ProviderTransport {
                 if (writeTimer) clearTimeout(writeTimer)
               }
             }
+            if (input.bodyLength !== undefined && sentBytes !== input.bodyLength) throw new ProviderError('input_rejected')
             armWriteTimeout()
             requestStarted = true
             request.end()

@@ -210,8 +210,7 @@ function mountAutoGrow(el: unknown) {
   /* autoGrow 脚本负责动态高度；这个上限只做兜底，超出后内部滚动。 */
   max-height: 176px; overflow-y: auto;
 }
-.popup-input::placeholder,
-.popup-textarea::placeholder { color: var(--input-placeholder); }
+
 .reminder-section {
   display: flex; flex-direction: column; gap: 6px; padding-top: 7px;
   border-top: 1px solid var(--panel-divider);

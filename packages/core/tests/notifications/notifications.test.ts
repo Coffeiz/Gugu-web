@@ -38,6 +38,7 @@ describe.each(['sqlite', 'postgres'] as const)('通知中心 %s', backend => {
       }
       const ops = createKyselyNotificationOperations(db, backend, () => '2026-01-10T00:00:00Z')
       const registered = '2026-01-02T00:00:00Z'
+      expect(await ops.countUnread(a, registered)).toBe(3)
       const visible = await ops.list(a, registered, 30)
       expect(visible.map(row => row.id)).toEqual([6, 4, 2])
       expect(visible.map(row => row.time)).toEqual(['2026-01-06T00:00:00.123456+00:00', '2026-01-04T00:00:00+00:00', '2026-01-02T00:00:00+00:00'])
@@ -48,13 +49,17 @@ describe.each(['sqlite', 'postgres'] as const)('通知中心 %s', backend => {
       const read = await Promise.all([ops.markRead(a, registered, [5, 5]), ops.markRead(a, registered, [5])])
       expect(read.reduce((sum, value) => sum + value, 0)).toBe(1)
       expect((await ops.latestBubble(a, registered)).bubble?.id).toBe(2)
+      expect(await ops.countUnread(a, registered)).toBe(3)
       const dismissed = await Promise.all([ops.clear(a, registered), ops.clear(a, registered)])
       expect(dismissed.reduce((sum, value) => sum + value, 0)).toBe(3)
       expect(await ops.list(a, registered, 30)).toEqual([])
+      expect(await ops.countUnread(a, registered)).toBe(0)
+      expect(await ops.countUnread(b, registered)).toBe(4)
       expect((await ops.latestBubble(a, registered)).bubble).toBeNull()
       expect((await ops.list(b, registered, 30)).map(row => row.id)).toEqual([6, 4, 3, 2])
       expect(await ops.markRead(b, registered, null)).toBe(4)
       expect(await ops.markRead(b, registered, [])).toBe(0)
+      expect(await ops.countUnread(b, registered)).toBe(0)
       // 显式 ID 保持 Python 兼容，写入的是调用者自己的 read 行。
       expect(await ops.markRead(a, registered, [3])).toBe(1)
       expect((await ops.list(b, registered, 30)).every(row => !row.unread)).toBe(true)

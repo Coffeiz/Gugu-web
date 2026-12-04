@@ -114,10 +114,15 @@ function imageBlock(image: { bytes: Uint8Array; mime: string }): Block {
 }
 
 /** 图片序号按本轮实际发给模型的图片块计算。 */
-export function formatQuotedImageNotice(imageCount: number, quotedPositions: readonly number[]) {
-  return quotedPositions.length
+export function formatQuotedImageNotice(imageCount: number, quotedPositions: readonly number[], inlineIds: readonly string[] = []) {
+  const summary = quotedPositions.length
     ? `随消息提供了 ${imageCount} 张图片，其中第 ${quotedPositions.join('、')} 张来自引用消息。`
-    : ''
+    : inlineIds.length ? `用户上传了 ${imageCount} 张图片。` : ''
+  if (!inlineIds.length) return summary
+  return [summary, '', '上述图片已随本条消息提供，可直接分析，无需调用工具。',
+    ...inlineIds.map((id, index) => `第 ${index + 1} 张（${quotedPositions.includes(index + 1) ? '引用消息' : '本条消息上传'}，attach_id：${id}）。`),
+    '需要重新读取时，使用本条消息对应的 attach_id。',
+  ].join('\n')
 }
 
 /** 仅构建本轮 Provider 输入，附件卡片及落库正文不包含图片字节。 */
@@ -128,6 +133,7 @@ export async function resolveCurrentTurnImages(
 ): Promise<{ blocks: Block[]; notice: string }> {
   const images = attachments.filter(file => file.kind === 'image' && /^[0-9a-f]{32}$/u.test(file.attach_id))
   const blocks: Block[] = []
+  const inlineIds: string[] = []
   const deferred: string[] = []
   const quotedPositions: number[] = []
   const deferredQuotes: string[] = []
@@ -140,6 +146,7 @@ export async function resolveCurrentTurnImages(
       signal.throwIfAborted()
       if (image?.bytes.byteLength) {
         blocks.push(imageBlock(image))
+        inlineIds.push(file.attach_id)
         if (file.quoted) quotedPositions.push(blocks.length)
         continue
       }
@@ -148,7 +155,7 @@ export async function resolveCurrentTurnImages(
     pending.push(file.attach_id)
   }
   const notice = [
-    formatQuotedImageNotice(blocks.length, quotedPositions) || (blocks.length ? `用户上传了 ${blocks.length} 张图片。` : ''),
+    formatQuotedImageNotice(blocks.length, quotedPositions, inlineIds),
     deferredQuotes.length ? `引用消息中的图片可用 view_media 查看（attach_id：${deferredQuotes.join('、')}）。` : '',
     deferred.length ? `用户上传了图片，可用 view_media 查看（attach_id：${deferred.join('、')}）。` : '',
   ].filter(Boolean).join('\n\n')

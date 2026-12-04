@@ -308,7 +308,6 @@ function removeNpTodo(origIdx: number, id: string) {
   form.stages[origIdx].todos = (form.stages[origIdx].todos ?? []).filter(t => t.id !== id)
 }
 
-
 async function startRename(t: any) {
   renamingId.value = t.id
   renameText.value = t.name
@@ -567,7 +566,7 @@ async function handleCreate() {
   background: transparent; caret-color: var(--input-caret-color);
   transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
-.header-name-input::placeholder { color: var(--text-secondary); opacity: 0.45; font-weight: 700; }
+
 .header-name-input:hover {
   border-color: var(--input-border-hover);
   background: var(--input-bg-hover);
@@ -628,7 +627,7 @@ input[type="text"], input:not([type]):not(.name-input):not(.header-name-input) {
   box-sizing: border-box;
   caret-color: var(--input-caret-color);
 }
-input:not(.name-input):not(.header-name-input)::placeholder { color: var(--input-placeholder); }
+
 input:not(.name-input):not(.header-name-input):hover:not(:disabled) {
   background: var(--input-bg-hover);
   border-color: var(--input-border-hover);
@@ -855,8 +854,6 @@ input:not(.name-input):not(.header-name-input):focus:not(:disabled) {
 /* ── 底部 ── */
 .modal-footer {
   display: flex; justify-content: flex-end; gap: 10px;
-
-
 
 }
 </style>

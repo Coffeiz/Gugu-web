@@ -96,19 +96,18 @@
         </SelectPopup>
       </div>
       <div class="chat-composer-tools__group chat-composer-tools__end">
-        <SelectPopup v-if="supportsServerDefault ? !textOnly : byokModels.length > 0" v-model="modelChoice" :options="modelOptions" preferred-placement="top" :aria-label="t('chatComposer.model')">
+        <SelectPopup ref="modelPopup" @click="modelCursor = null" @keydown="onModelKeydown" v-if="supportsServerDefault ? !textOnly : catalogModels.length > 0" v-model="modelChoice" :disabled="!modelsLoaded || selectingModel" :options="modelOptions" :placeholder="t('chatComposer.model')" preferred-placement="top" :aria-label="t('chatComposer.model')">
           <template #trigger="{ label }">
-            <span class="chat-composer-label">{{ label }}</span>
+            <span class="chat-composer-label">{{ modelsLoaded ? selectedModelLabel(label) : t('chatComposer.model') }}</span>
           </template>
           <template #options="{ select }">
-            <button v-if="supportsServerDefault" type="button" class="popup-menu-item chat-composer-option" :class="{ active: !modelChoice }" @click="select('')">
-              <span>{{ t('chatComposer.defaultModel') }}</span>
-            </button>
-            <div v-if="supportsServerDefault && byokModels.length" class="chat-model-section">{{ t('chatComposer.byok') }}</div>
-            <button v-for="model in byokModels" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
-              :class="{ active: modelChoice === model.value }" @click="select(model.value)">
-              <span>{{ model.label }}</span>
-            </button>
+            <template v-for="(group, index) in modelGroups" :key="group.key">
+              <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ t(group.key) }}</div>
+              <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
+                :class="{ active: highlightedModel === model.value }" @click="select(model.value)">
+                <span>{{ model.label }}</span>
+              </button>
+            </template>
           </template>
         </SelectPopup>
         <button v-if="voiceInputAvailable" class="att-btn" @click="onStartRecord" :title="t('chat.voiceInput')" :aria-label="t('chat.voiceInput')">
@@ -120,7 +119,7 @@
           <Icon name="action.stop-fill" :size="expanded ? 14 : 13" />
         </button>
         <button v-if="!(streaming || canStopRun) || hasDraft" type="button" class="send-btn" :class="{ 'exp-send-btn': expanded }"
-          @click="onSend()">
+          @click="sendOrChooseModel()">
           <Icon name="action.next" :size="expanded ? 14 : 13" />
         </button>
       </div>
@@ -144,7 +143,8 @@ import ReferenceSuggestMenu from '@/components/common/content/ReferenceSuggestMe
 import { useReferenceSuggest } from '@/composables/mind/useReferenceSuggest'
 import { loadChatCommands, type ChatCommandOption } from './chatCommands'
 import { mindExtensions, type MindDocNode } from '@/composables/mind/useMindEditor'
-import { LAST_SESSION_KEY } from './chatConstants'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import { notifyModelConfigChanged } from '@/services/modelConfigEvents'
 import { chatTextFromDoc, isChatMessageQuoteLabel } from './chatDocText'
 import { parseChatClipboardText, pastePlainTextClipboard } from './chatPaste'
 import { useRuntimeAction } from '@/interaction/runtime/vue'
@@ -420,9 +420,25 @@ function chooseReference(item: ChatReference) {
   resetReferences()
 }
 
+function openModelCommand() {
+  if (!modelsLoaded.value || selectingModel.value || !modelPopup.value) {
+    showAppError(t('chatUi.networkError'))
+    return
+  }
+  chatEditor.value?.commands.clearContent()
+  modelCursor.value = null
+  modelPopup.value.show()
+}
+
+function sendOrChooseModel() {
+  if (modelCatalog && /^\/model$/iu.test(props.modelValue.trim())) openModelCommand()
+  else props.onSend()
+}
+
 function chooseCommand(item: ChatCommandOption) {
   commandMenuVisible.value = false
   commandIndex.value = 0
+  if (item.command === '/model') { openModelCommand(); return }
   chatEditor.value?.commands.setContent(chatDoc(item.insert, []) as any, { emitUpdate: false })
   emit('update:modelValue', item.insert)
   requestAnimationFrame(() => chatEditor.value?.commands.focus('end'))
@@ -460,7 +476,7 @@ function onOutsidePointerdown(event: PointerEvent) {
   if (target instanceof Element && target.closest('.reference-picker')) {
     return
   }
-  if (target instanceof Node && inputRowEl.value?.contains(target)) return
+  if (target instanceof globalThis.Node && inputRowEl.value?.contains(target)) return
   commandMenuVisible.value = false
   referencePicker.value.open = false
   lastReferenceQuery = null
@@ -518,7 +534,7 @@ const chatEditor = useEditor({
       }
       if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
         event.preventDefault()
-        props.onSend()
+        sendOrChooseModel()
         return true
       }
       return false
@@ -550,7 +566,7 @@ function onInputSelection() {
     document.addEventListener('pointerdown', onOutsidePointerdown, true)
   document.addEventListener('selectionchange', onInputSelection)
   void readChatCommands().then((items) => {
-    chatCommands.value = items
+    chatCommands.value = items.filter(item => item.command !== '/model' || !!modelCatalog)
     if (chatEditor.value?.isFocused) updateCommandMenu(props.modelValue)
   }).catch(() => {
     // 命令注册表不可用时不展示过期的本地列表，避免把不存在的命令提示给用户。
@@ -609,86 +625,131 @@ const approvalOptions = computed(() => [
   { value: 'confirm', label: t('chatComposer.confirm'), icon: 'admin.shield' as const },
   { value: 'auto', label: t('chatComposer.auto'), icon: 'action.speed-fill' as const },
 ])
-const modelSelections = ref(new Map<string, string>())
-const byokModels = ref<Array<{ value: string; label: string }>>([])
+const modelPopup = ref<InstanceType<typeof SelectPopup> | null>(null)
+const modelCursor = ref<number | null>(null)
+const highlightedModel = computed(() => modelCursor.value === null
+  ? modelChoice.value : modelOptions.value[modelCursor.value]?.value)
+function onModelKeydown(event: KeyboardEvent) {
+  if (!modelPopup.value?.open || !modelOptions.value.length) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    modelCursor.value = null
+    modelPopup.value.close()
+    return
+  }
+  const options = modelOptions.value
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    const current = modelCursor.value ?? options.findIndex(option => option.value === modelChoice.value)
+    modelCursor.value = (current + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
+  } else if (event.key === 'Enter' && modelCursor.value !== null) {
+    event.preventDefault()
+    const option = options[modelCursor.value]
+    modelCursor.value = null
+    if (option) modelChoice.value = option.value
+    modelPopup.value.close()
+  }
+}
+const selectingModel = ref(false)
+const modelsLoaded = ref(false)
+let pendingModelSelection: Promise<boolean> | undefined
+const catalogModels = ref<Array<{ value: string; label: string }>>([])
 const catalogDefaultId = ref('')
-const serverModelSelection = 'server'
 const modelCatalog = inject(chatModelCatalogKey)
 const supportsServerDefault = modelCatalog?.supportsServerDefault === true
-const modelOptions = computed(() => supportsServerDefault
-  ? [{ value: '', label: t('chatComposer.defaultModel') }, ...byokModels.value]
-  : byokModels.value)
+const modelGroups = computed(() => {
+  const server = supportsServerDefault ? [{ value: '', label: t('chatComposer.defaultModel') }] : []
+  const cloud: typeof server = []
+  const custom: typeof server = []
+  for (const model of catalogModels.value) {
+    const source = modelCatalog?.modelSource?.(model.value)
+    if (source === 'cloud') {
+      cloud.push(model)
+    } else if (source === 'server') {
+      server.push({ ...model, label: t('chatComposer.defaultModel') })
+    } else {
+      custom.push(model)
+    }
+  }
+  return [
+    { key: 'chatComposer.cloudModels', options: cloud },
+    { key: 'chatComposer.serverModels', options: server },
+    { key: 'chatComposer.customModels', options: custom },
+  ].filter(group => group.options.length)
+})
+const modelOptions = computed(() => modelGroups.value.flatMap(group => group.options))
+function selectedModelLabel(label: string) {
+  return modelCatalog?.modelSource?.(catalogDefaultId.value) === 'cloud'
+    ? t('chatComposer.cloudModelLabel', { model: label })
+    : label
+}
 const modelKey = computed(() => {
   const key = modelCatalog?.selectionKey
   return typeof key === 'function' ? key() : key ?? null
 })
 
-function readModel(key: string) {
-  const current = modelSelections.value.get(key)
-  if (current !== undefined) return current
-  try {
-    const saved = localStorage.getItem(key)
-    if (saved !== null) return saved
-    if (supportsServerDefault) return ''
-    const lastSession = localStorage.getItem(LAST_SESSION_KEY)
-    const previous = lastSession ? localStorage.getItem(`${key}:${lastSession}`) ?? '' : ''
-    if (previous) localStorage.setItem(key, previous)
-    return previous
-  } catch { return '' }
-}
-
-const savedModelChoice = computed(() => modelKey.value ? readModel(modelKey.value) : '')
-const explicitModelChoice = computed(() =>
-  byokModels.value.some(model => model.value === savedModelChoice.value) ? savedModelChoice.value : '')
-const useServerModel = computed(() => supportsServerDefault && savedModelChoice.value === serverModelSelection)
-
 const modelChoice = computed({
-  get: () => useServerModel.value ? '' : explicitModelChoice.value || catalogDefaultId.value,
+  get: () => catalogDefaultId.value,
   set: value => {
     const key = modelKey.value
-    if (!key) return
-    if (!supportsServerDefault && value === catalogDefaultId.value) value = ''
-    if (supportsServerDefault && value === '') value = serverModelSelection
-    modelSelections.value.set(key, value)
-    try { localStorage.setItem(key, value) }
-    catch { /* 存储不可用时仍可在当前页面选择。 */ }
+    if (!key || !modelCatalog || !modelsLoaded.value || selectingModel.value || value === catalogDefaultId.value) return
+    selectingModel.value = true
+    modelLoadRevision++
+    pendingModelSelection = (async () => {
+      try {
+        await modelCatalog.select(value || null)
+        if (key === modelKey.value) catalogDefaultId.value = value
+        notifyModelConfigChanged()
+        return true
+      } catch (error) {
+        showAppError(errorMessage(error, t('chatUi.networkError')))
+        return false
+      } finally {
+        selectingModel.value = false
+        pendingModelSelection = undefined
+        void refreshModels()
+      }
+    })()
   },
 })
-function selectedCredentialId() {
-  if (!supportsServerDefault) return undefined
-  if (useServerModel.value) return null
-  return modelChoice.value ? Number(modelChoice.value) : undefined
-}
 let modelLoadRevision = 0
 async function refreshModels() {
   const key = modelKey.value
-  if (!modelCatalog || !key || props.previewOnly || (props.textOnly && supportsServerDefault)) return
+  if (!modelCatalog || !key || selectingModel.value || props.previewOnly || (props.textOnly && supportsServerDefault)) return
   const revision = ++modelLoadRevision
   try {
     const result = await modelCatalog.list()
     if (revision !== modelLoadRevision || key !== modelKey.value) return
     catalogDefaultId.value = result.defaultId ?? ''
-    byokModels.value = result.items.map(item => ({ value: item.id, label: item.model }))
-  } catch { /* 继续使用当前模型选项。 */ }
+    catalogModels.value = result.items.map(item => ({ value: item.id, label: item.model }))
+    modelsLoaded.value = true
+  } catch {
+    if (revision !== modelLoadRevision || key !== modelKey.value) return
+    catalogDefaultId.value = ''
+    catalogModels.value = []
+    modelsLoaded.value = false
+  }
 }
 watch(modelKey, () => {
   modelLoadRevision++
   catalogDefaultId.value = ''
-  byokModels.value = []
+  modelsLoaded.value = false
+  catalogModels.value = []
   void refreshModels()
 })
 onMounted(() => {
   void refreshModels()
   window.addEventListener('gugu-chat-models-changed', refreshModels)
+  window.addEventListener('focus', refreshModels)
 })
 onUnmounted(() => {
   modelLoadRevision++
   window.removeEventListener('gugu-chat-models-changed', refreshModels)
+  window.removeEventListener('focus', refreshModels)
 })
 
 defineExpose({
-  selectedCredentialId,
-  selectedModelId: () => explicitModelChoice.value || undefined,
+  pendingModelSelection: () => pendingModelSelection,
   focus: () => chatEditor.value?.commands.focus(),
   focusEnd: () => chatEditor.value?.commands.focus('end'),
   handleRuntimeReferenceDrop,
@@ -729,7 +790,13 @@ defineExpose({
 .chat-composer-tools__end { margin-inline-start: auto; }
 .chat-composer-tools__end > button { flex-shrink: 0; }
 .chat-composer-tools .att-btn { width: 24px; border-radius: var(--radius-xs); }
+.chat-model-group-title { font-weight: 600; }
+.chat-model-group-title--divided {
+  margin-top: 6px;
+  border-top: 1px solid var(--panel-divider);
+}
 .chat-model-section { padding: 6px 10px; color: var(--content-tertiary); font-size: 11px; }
+.chat-model-section.chat-model-group-title--divided { padding-top: 10px; }
 .chat-composer-section-divider { margin-top: 4px; border-top: 1px solid var(--panel-divider); }
 .chat-composer-option { display: flex; align-items: center; gap: 8px; }
 .chat-composer-option > span { white-space: normal; overflow-wrap: anywhere; }

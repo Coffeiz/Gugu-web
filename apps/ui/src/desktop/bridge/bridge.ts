@@ -95,6 +95,7 @@ export function desktopRemoteByok(...args: Parameters<DesktopBridge['remoteByok'
 
 export const desktopRemoteAccount = {
   status: () => call(bridge => bridge.remoteAccount()),
+  projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => call(bridge => bridge.remoteAccount(action)),
   login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => call(bridge => bridge.remoteLogin(input)),
   logout: () => call(bridge => bridge.remoteLogout()),
 }
@@ -192,9 +193,11 @@ function scheduleFields(data: Record<string, unknown>) {
 }
 
 export const desktopNotifications = {
-  async hasUnread() {
-    const items = await requestSchedule({ action: 'list-notifications', unreadOnly: true })
-    return Array.isArray(items) && items.length > 0
+  async countUnread() {
+    const result = await requestSchedule({ action: 'count-unread-notifications' })
+    if (!result || !('unreadCount' in result))
+      throw new DesktopBridgeError('invalid_response', '未收到通知未读数量')
+    return result.unreadCount
   },
   async list() {
     const items: import('@gugu/core/desktop').DesktopNotification[] = []
@@ -275,6 +278,36 @@ export const desktopData = {
     return bridge.purgeBoardProject(id)
   }),
   restoreBoardProject: (id: number) => callProjectBoard(bridge => bridge.restoreBoardProject(id)),
+  onProjectsChanged(listener: () => void) {
+    const native = (window as DesktopWindow).guguDesktop
+    if (native) return native.onProjectsChanged?.(listener)
+    if (!createPreviewBridge()) return
+    const endpoint = previewEndpoints.get('projectSyncRevision')
+    if (!endpoint) return
+    const revisionEndpoint = endpoint
+    let revision: string | undefined
+    let running = false
+    let stopped = false
+    async function check() {
+      if (running || stopped || document.visibilityState !== 'visible') return
+      running = true
+      try {
+        const reply = await callPreviewCore(revisionEndpoint, 'projectSyncRevision', [])
+        if (stopped || !reply.ok || typeof reply.result !== 'string') return
+        if (revision !== reply.result) listener()
+        revision = reply.result
+      } catch { /* 预览重新连接后继续读取变更标记。 */ }
+      finally { running = false }
+    }
+    void check()
+    const timer = window.setInterval(check, 2_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  },
   onClientsChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onClientsChanged?.(listener),
   clients: () => call(bridge => bridge.clients()),
   clientRelated: (id: number) => call(bridge => bridge.clientRelated(id)),

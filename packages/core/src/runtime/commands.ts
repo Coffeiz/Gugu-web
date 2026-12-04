@@ -73,7 +73,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.clearWorkspaceBindings': ['directoryId'],
   'agent.sessions.setWorkspace': ['id', 'action', 'directoryId', 'imPlatform', 'imConnectionId'],
   'agent.sessions.goal': ['id', 'action', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
-  'agent.sessions.compact': ['id', 'model', 'text', 'clientId', 'queueClaim', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
+  'agent.sessions.compact': ['id', 'model', 'modelId', 'text', 'clientId', 'queueClaim', 'imPlatform', 'imConnectionId', 'imGroupSenderId'],
   'agent.sessions.recoverStartup': [],
   'agent.sessions.create': ['title', 'greeting'],
   'agent.sessions.rename': ['id', 'title'],
@@ -112,6 +112,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'schedules.channels': [],
   'schedules.targets': ['platform'],
   'schedules.groupCatalog': ['platform'],
+  'notifications.countUnread': [],
   'notifications.list': ['before', 'unreadOnly'],
   'notifications.read': ['ids'],
   'schedules.list': ['before', 'eventId'],
@@ -367,6 +368,8 @@ export function validateCommandParams(method: string, params: Fields): void {
   if (method === 'agent.sessions.compact') {
     safeInteger(params.id)
     object(params.model)
+    if (params.modelId !== undefined && (typeof params.modelId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(params.modelId)))
+      throw new CoreError('invalid_request', '模型编号无效')
     if (params.imGroupSenderId !== undefined && (typeof params.imGroupSenderId !== 'string'
       || !params.imGroupSenderId.trim() || params.imGroupSenderId.length > 256 || params.imConnectionId === undefined))
       throw new CoreError('invalid_request', 'IM 群发起者无效')

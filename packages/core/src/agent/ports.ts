@@ -287,6 +287,10 @@ export interface RunStore<C> {
     readonly expectedVersion: number
     readonly lease: Lease
     readonly checkpoint: RunCheckpoint<C>
+    /** 本次状态变更沿用上一提交的不可变上下文，存储端可复用对应密文。 */
+    readonly reuseCheckpointContext?: boolean
+    /** 单个输出增量对应的累积展示正文起点，使用 JavaScript 字符串偏移。 */
+    readonly displayTextOffset?: number
     readonly events: readonly RunEvent[]
     /**
      * null只保存Run checkpoint/outbox，不物化Canonical历史或summary baseline。

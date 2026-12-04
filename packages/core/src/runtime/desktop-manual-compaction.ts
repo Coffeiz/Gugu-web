@@ -11,8 +11,7 @@ import { createSqliteAgentSessionSource, preserveSqliteSessionGoal } from '../ag
 import { projectManualHistoryCompaction, selectHistoryCompactionPrefix, summarizeHistoryPrefix, type HistoryCompactionRow } from '../agent/run/history-compaction.js'
 import { enqueueAgentRagRebuildInTransaction } from '../agent/rag/rebuild-worker.js'
 import { ProviderRuntime } from '../agent/providers/runtime.js'
-import type { ProviderConfig } from '../agent/providers/contracts.js'
-import { createNodeProviderTransportFactory, desktopModelTransportOptions, type NodeProviderTransportOptions } from '../agent/providers/transport/node.js'
+import type { ProviderConfig, ProviderTransportFactory } from '../agent/providers/contracts.js'
 import { appendDesktopAgentTurn } from '../agent/sessions/desktop.js'
 import { createSqlAgentPendingQueue } from '../agent/sessions/pending-queue.js'
 
@@ -21,7 +20,7 @@ const digest = (value: unknown) => createHash('sha256').update(stableJson(value)
 /** 摘要请求和命令回执共用会话锁，摘要提交与聊天回执原子写入。 */
 export async function compactDesktopConversation(db: Kysely<Database>, ownerId: string, id: number, config: ProviderConfig,
   command: { text: string; clientId: string; queueClaim?: { key: number; token: string }; im?: { platform: string; connectionId: string; groupSenderId?: string } },
-  operation: string, cancellation: AbortSignal, resolveProxy?: NodeProviderTransportOptions['resolveProxy']) {
+  operation: string, cancellation: AbortSignal, transportFactory: ProviderTransportFactory) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   const identity = { ownerId, sessionId: String(id), runId: operation }
   const im = command.im
@@ -87,7 +86,7 @@ export async function compactDesktopConversation(db: Kysely<Database>, ownerId: 
       resolve: async () => ({ modelIdentity, accessScopeHash, config, systemPrompt }),
       references: { dehydrate: async entry => entry.message, hydrate: async entry => entry.message },
       async prepareRequest() { throw new Error('手动压缩不发送普通对话请求') },
-      transportFactory: createNodeProviderTransportFactory(desktopModelTransportOptions(config, resolveProxy)),
+      transportFactory,
     })
     const port = createAgentCompactionPort({ identity, provider, modelIdentity, stableSystem: systemPrompt,
       scope: accessScopeHash, scopeRevision: accessScopeHash, contextTokens: typeof config.context_tokens === 'number' ? config.context_tokens : DEFAULT_LLM_CONTEXT_TOKENS,

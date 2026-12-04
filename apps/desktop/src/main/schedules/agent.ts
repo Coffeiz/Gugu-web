@@ -1,3 +1,4 @@
+import { createDesktopRunModelTransport } from '@gugu/core/desktop/model-transport'
 import { createHash, randomUUID } from 'node:crypto'
 import { CoreError, DEFAULT_LLM_CONTEXT_TOKENS } from '../../../../../packages/core/src/contracts/index.js'
 import { stableJson } from '../../../../../packages/core/src/agent/context/history/canonical-history.js'
@@ -7,7 +8,7 @@ import { createWebAgentContextBuilder } from '../../../../../packages/core/src/a
 import type { ProviderConfig } from '../../../../../packages/core/src/agent/providers/contracts.js'
 import { ProviderError, providerErrorMessage } from '../../../../../packages/core/src/agent/providers/errors.js'
 import { ProviderStreamSanitizer, stripThinking } from '../../../../../packages/core/src/agent/providers/sanitize.js'
-import { createNodeProviderTransportFactory, desktopModelTransportOptions, type NodeProviderTransportOptions } from '../../../../../packages/core/src/agent/providers/transport/node.js'
+import { type NodeProviderTransportOptions } from '../../../../../packages/core/src/agent/providers/transport/node.js'
 import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '../../../../../packages/core/src/runtime/desktop-schedules/desktop-im.js'
 import type { ScheduledTaskExecutionPlan } from '../../../../../packages/core/src/tasks/run-now-read.js'
 import type { ToolDefinition } from '../../../../../packages/core/src/agent/tools/index.js'
@@ -25,7 +26,8 @@ export function createDesktopScheduledAgent(options: {
   core: SqlDataRuntime
   promptDirectory: string
   observation?: AgentObservationPort
-  model(): Promise<ProviderConfig>
+  model(): Promise<{ id: string; config: ProviderConfig }>
+  authorizeCloudModel: Parameters<typeof createDesktopRunModelTransport>[3]
   resolveProxy?: NodeProviderTransportOptions['resolveProxy']
   contextData: Pick<Parameters<typeof createScheduledTaskContextLoader>[0]['data'], 'loadStylePreferences' | 'loadMemory' | 'loadImChannels'>
   authorizeIm(target: DesktopScheduleImTarget): Promise<{ groupMemoryEnabled: boolean; groupHistorySearchEnabled: boolean } | null>
@@ -55,7 +57,7 @@ export function createDesktopScheduledAgent(options: {
     }
     try { await assertTarget() }
     catch { return { status: 'failed', text: '无法确认定时任务的投递授权，请检查 IM 连接和投递会话' } }
-    const config = await options.model()
+    const { id: modelId, config } = await options.model()
     const modelIdentity = digest([config.provider, config.api_format, config.base_url, config.model])
     let result: { text: string; status: 'success' | 'failed' } | undefined
     const execute = createScheduledTaskExecution({
@@ -120,7 +122,7 @@ export function createDesktopScheduledAgent(options: {
           },
           provider: {
             async resolve() { return { config, modelIdentity, accessScopeHash, systemPrompt: '' } },
-            transportFactory: createNodeProviderTransportFactory(desktopModelTransportOptions(config, options.resolveProxy)),
+            transportFactory: createDesktopRunModelTransport(config, modelId, options.resolveProxy, options.authorizeCloudModel),
           },
         })
         return { identity, ...harness }

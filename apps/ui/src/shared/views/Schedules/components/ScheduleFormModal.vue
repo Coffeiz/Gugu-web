@@ -471,7 +471,7 @@ function submit() {
 .divider { height: 1px; background: var(--divider-line); margin: var(--space-xs) 0 var(--space-sm); }
 .divider-full { margin-left: 0; margin-right: 0; }
 .title-input { width: 100%; box-sizing: border-box; outline: none; font-size: 16px; font-weight: 700; color: var(--text-primary); font-family: var(--font-sans); padding: var(--space-xs) var(--space-md); margin-bottom: var(--space-sm); border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s; }
-.title-input::placeholder { color: var(--input-placeholder); font-weight: 700; }
+
 .title-input:hover { background: var(--input-bg-hover); border-color: var(--input-border-hover); }
 .title-input:focus { background: var(--input-bg-focus); border-color: var(--input-border-focus); }
 .field { display: block; margin-bottom: var(--space-md); }

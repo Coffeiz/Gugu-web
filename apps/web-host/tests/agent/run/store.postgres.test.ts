@@ -8,14 +8,18 @@ import type { Lease, RunCheckpoint, RunEvent, RunIdentity } from '@gugu/core/age
 import type { Database } from '@gugu/core/data'
 import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
 import { subagentDeliverySchema } from '../../../../../packages/database/src/shared/subagent-deliveries.js'
-import { subagentConversations } from '../../../../../packages/database/src/postgres/migrations/0033_subagent_conversations.js'
-import { subagentContinuations } from '../../../../../packages/database/src/postgres/migrations/0034_subagent_continuations.js'
-import { subagentExecutions } from '../../../../../packages/database/src/postgres/migrations/0035_subagent_executions.js'
-import { subagentSessions } from '../../../../../packages/database/src/postgres/migrations/0029_subagent_sessions.js'
+import { subagentConversations } from '../../../../../packages/database/src/postgres/test-fixtures/0033_subagent_conversations.js'
+import { subagentContinuations } from '../../../../../packages/database/src/postgres/test-fixtures/0034_subagent_continuations.js'
+import { subagentExecutions } from '../../../../../packages/database/src/postgres/test-fixtures/0035_subagent_executions.js'
+import { subagentSessions } from '../../../../../packages/database/src/postgres/test-fixtures/0029_subagent_sessions.js'
 import { agentInboxSchema } from '../../../../../packages/database/src/shared/agent-inbox.js'
-import { subagentLaunches } from '../../../../../packages/database/src/postgres/migrations/0030_subagent_launches.js'
+import { subagentLaunches } from '../../../../../packages/database/src/postgres/test-fixtures/0030_subagent_launches.js'
 import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
 import { createPostgresAgentRunStore } from '../../../src/modules/agent/run/store.js'
+import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
+import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
+import { definePostgresLogicalMigrations, runPostgresMigrations } from '../../../../../packages/database/src/postgres/migrate.js'
+import { postgresCheckpointContext } from '../../../../../packages/database/src/migrations/0063_postgres_checkpoint_context.js'
 
 const ownerId = '00000000-0000-4000-8000-000000000091'
 const identity: RunIdentity = { ownerId, sessionId: '91', runId: 'run-store-synthetic' }
@@ -49,12 +53,13 @@ function event(sequence: number): RunEvent {
 
 function fakePool() {
   type Row = { version: number; sequence: number; status: string; phase: string; nonce: Buffer; payload: Buffer }
-  const state: { checkpoint: Row | null; events: Map<string, { sequence: number; nonce: Buffer; payload: Buffer; acknowledged: boolean }>; receipts: Set<string>; history: unknown[]; leaseValid: boolean } = {
-    checkpoint: null, events: new Map(), receipts: new Set(), history: [], leaseValid: true,
+  const state: { checkpoint: Row | null; context: { context_version: number; context_nonce: Buffer; context_payload: Buffer } | null; events: Map<string, { sequence: number; nonce: Buffer; payload: Buffer; acknowledged: boolean }>; receipts: Set<string>; history: unknown[]; leaseValid: boolean } = {
+    checkpoint: null, context: null, events: new Map(), receipts: new Set(), history: [], leaseValid: true,
   }
   let snapshot: typeof state | null = null
   const copy = (): typeof state => ({
     checkpoint: state.checkpoint ? { ...state.checkpoint, nonce: Buffer.from(state.checkpoint.nonce), payload: Buffer.from(state.checkpoint.payload) } : null,
+    context: state.context,
     events: new Map([...state.events].map(([key, row]) => [key, { ...row, nonce: Buffer.from(row.nonce), payload: Buffer.from(row.payload) }])),
     receipts: new Set(state.receipts), history: [...state.history], leaseValid: state.leaseValid,
   })
@@ -65,6 +70,7 @@ function fakePool() {
       if (sql === 'ROLLBACK') {
         if (snapshot) {
           state.checkpoint = snapshot.checkpoint
+          state.context = snapshot.context
           state.events = snapshot.events
           state.receipts = snapshot.receipts
           state.history = snapshot.history
@@ -84,10 +90,18 @@ function fakePool() {
         }
         return { rows: [], rowCount: 1 }
       }
-      if (sql.includes('SELECT version, sequence, nonce, payload FROM agent_run_checkpoints'))
+      if (sql.includes('FROM agent_run_checkpoints'))
         return { rows: state.checkpoint
-          ? [{ version: state.checkpoint.version, sequence: state.checkpoint.sequence, nonce: state.checkpoint.nonce, payload: state.checkpoint.payload }]
+          ? [{ ...state.checkpoint, ...state.context }]
           : [], rowCount: state.checkpoint ? 1 : 0 }
+      if (sql.includes('INSERT INTO agent_run_checkpoint_context')) {
+        state.context = { context_version: Number(values[3]), context_nonce: Buffer.from(values[4] as Buffer), context_payload: Buffer.from(values[5] as Buffer) }
+        return { rows: [], rowCount: 1 }
+      }
+      if (sql.includes('DELETE FROM agent_run_checkpoint_context')) {
+        state.context = null
+        return { rows: [], rowCount: 1 }
+      }
       if (sql.includes('INSERT INTO agent_run_interaction_receipts')) {
         const receipt = String(values[3])
         if (state.receipts.has(receipt)) throw Object.assign(new Error('duplicate receipt'), { code: '23505' })
@@ -126,10 +140,11 @@ function fakePool() {
     async connect() { return client },
     async query(sql: string, values: unknown[] = []) {
       if (sql.includes('FROM agent_run_checkpoints')) {
-        return { rows: state.checkpoint ? [{ ...state.checkpoint }] : [], rowCount: state.checkpoint ? 1 : 0 }
+        return { rows: state.checkpoint ? [{ ...state.checkpoint, ...state.context }] : [], rowCount: state.checkpoint ? 1 : 0 }
       }
       if (sql.includes('FROM agent_run_events')) {
-        const rows = [...state.events].filter(([, row]) => sql.includes('acknowledged_at IS NULL') ? !row.acknowledged : row.sequence > Number(values[3]))
+        const rows = [...state.events].filter(([, row]) => sql.includes('acknowledged_at IS NULL') ? !row.acknowledged
+          : sql.includes('BETWEEN') ? row.sequence >= Number(values[3]) && row.sequence <= Number(values[4]) : row.sequence > Number(values[3]))
           .map(([event_id, row]) => ({ event_id, sequence: row.sequence, nonce: row.nonce, payload: row.payload }))
           .sort((left, right) => left.sequence - right.sequence)
         return { rows, rowCount: rows.length }
@@ -163,9 +178,9 @@ test('RunStore binds encrypted checkpoint data to owner and fails closed on ciph
   const store = createPostgresAgentRunStore(pool, 'synthetic-secret-key', { async writeHistory() {} })
   await store.create(checkpoint(0, 0, { secret: 'owner-bound' }), lease, [])
 
-  await assert.rejects(store.read({ ...identity, ownerId: randomUUID() }), /无法安全解密/)
+  await assert.rejects(store.read({ ...identity, ownerId: randomUUID() }), /无法安全处理/)
   state.checkpoint!.payload[state.checkpoint!.payload.length - 1] ^= 1
-  await assert.rejects(store.read(identity), /无法安全解密/)
+  await assert.rejects(store.read(identity), /无法安全处理/)
 })
 
 test('隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认证', { skip: !process.env.GUGU_WEBUI_TEST_DATABASE_URL && '需要隔离 PostgreSQL' }, async () => {
@@ -177,6 +192,7 @@ test('隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认�
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id))`)
     const otherOwner = randomUUID(), other = { ownerId: otherOwner, sessionId: '92', runId: 'other-run' }
     await pool.query("INSERT INTO conversation_sessions VALUES (91,$1),(92,$2)", [ownerId, otherOwner])
@@ -196,14 +212,14 @@ test('隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认�
     } finally { interactionClient.release(); concurrent.release() }
     await pool.query(`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload,created_at,updated_at)
       SELECT $1,92,$2,version,sequence,status,phase,nonce,payload,created_at,updated_at FROM agent_run_checkpoints WHERE user_id=$3 AND session_id=91 AND run_id=$4`, [otherOwner, other.runId, ownerId, identity.runId])
-    await assert.rejects(store.read(other), /无法安全解密/)
+    await assert.rejects(store.read(other), /无法安全处理/)
     await pool.query(`INSERT INTO agent_run_events(user_id,session_id,run_id,event_id,sequence,nonce,payload,created_at)
       SELECT $1,92,$2,event_id,sequence,nonce,payload,created_at FROM agent_run_events WHERE user_id=$3 AND session_id=91 AND run_id=$4`, [otherOwner, other.runId, ownerId, identity.runId])
     await assert.rejects(store.pendingEvents(other), /无法安全解密/)
     await pool.query("UPDATE agent_run_events SET event_id='altered' WHERE user_id=$1 AND session_id=91 AND run_id=$2", [ownerId, identity.runId])
     await assert.rejects(store.pendingEvents(identity), /无法安全解密/)
     await pool.query("UPDATE agent_run_checkpoints SET payload=set_byte(payload,0,get_byte(payload,0)#1) WHERE user_id=$1 AND session_id=91 AND run_id=$2", [ownerId, identity.runId])
-    await assert.rejects(store.read(identity), /无法安全解密/)
+    await assert.rejects(store.read(identity), /无法安全处理/)
   } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })
 
@@ -310,6 +326,84 @@ test('expired or replaced lease rejects run creation before writing a checkpoint
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
+test('PostgreSQL 长任务升级旧检查点后复用上下文，并从已确认正文的中间游标补读', { skip: !databaseUrl, timeout: 30_000 }, async () => {
+  const schema = `checkpoint_delta_${randomUUID().replaceAll('-', '')}`
+  const admin = new Pool({ connectionString: databaseUrl })
+  await admin.query(`CREATE SCHEMA "${schema}"`)
+  const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` })
+  try {
+    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid);
+      CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz);
+      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,
+        nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
+      CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,
+        created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
+      CREATE TABLE synthetic_history(body text)`)
+    await pool.query('INSERT INTO conversation_sessions VALUES (91,$1),(92,$1)', [ownerId])
+    await pool.query("INSERT INTO agent_run_leases VALUES ($1,91,$2,$3,$4,clock_timestamp()+interval '1 minute')",
+      [ownerId, identity.runId, lease.token, lease.fence])
+    const secret = 'synthetic-checkpoint-delta'
+    const old = checkpoint(0, 0, { history: '合成上下文'.repeat(60_000) })
+    const encrypted = createAgentRunCodec(secret).encryptCheckpoint(old)
+    await pool.query(`INSERT INTO agent_run_checkpoints VALUES ($1,91,$2,0,0,'running','provider',$3,$4,clock_timestamp(),clock_timestamp())`,
+      [ownerId, identity.runId, encrypted.nonce, encrypted.payload])
+    const migrations = definePostgresLogicalMigrations([postgresCheckpointContext])
+    assert.equal(await runPostgresMigrations(pool, 'apply', migrations), 'applied')
+    assert.equal(await runPostgresMigrations(pool, 'check', migrations), 'applied')
+    const store = createPostgresAgentRunStore(pool, secret, {
+      async writeHistory(client) {
+        await client.query("INSERT INTO synthetic_history VALUES ('合成历史')")
+        throw new Error('合成回滚')
+      },
+    })
+    assert.deepEqual(await store.read(identity), old)
+    let current = old
+    let lastEvents: RunEvent[] = []
+    for (let round = 1; round <= 50; round++) {
+      const context = { ...old.context as { history: string }, round }
+      let text = ''
+      lastEvents = []
+      for (const chunk of ['合成甲🙂'.repeat(40), '合成乙🙂'.repeat(40), '合成丙🙂'.repeat(40)]) {
+        const displayTextOffset = text.length
+        text += chunk
+        const sequence = current.sequence + 1
+        const display = { eventId: `合成回复-${round}`, kind: 'assistant', text }
+        const frame: RunEvent = { ...event(sequence), round, payload: { text: chunk, display } }
+        const next = { ...current, version: current.version + 1, sequence, round, context, text }
+        await store.commit({ identity, lease, expectedVersion: current.version, checkpoint: next, events: [frame],
+          reuseCheckpointContext: displayTextOffset > 0, displayTextOffset, history: null, interactionReceipt: null })
+        current = next
+        lastEvents.push(frame)
+      }
+      if (round === 47) {
+        const [run, other] = await Promise.all([store.readState(identity), pool.query('SELECT id FROM conversation_sessions WHERE id=92')])
+        assert.deepEqual(run, { status: 'running', sequence: 141 })
+        assert.deepEqual(other.rows, [{ id: 92 }])
+      }
+    }
+    const { rows: [size] } = await pool.query(`SELECT x.version::int AS version,octet_length(c.payload) AS head
+      FROM agent_run_checkpoints c JOIN agent_run_checkpoint_context x USING(user_id,session_id,run_id)`)
+    assert.equal(size.version, current.version - 2)
+    assert.ok(size.head < 8192)
+    const { rows: [header] } = await pool.query('SELECT nonce,payload FROM agent_run_checkpoints')
+    assert.throws(() => createAgentRunCodec(secret).decryptCheckpoint(identity, current.version, header.nonce, header.payload),
+      /无法安全解密/)
+    await store.acknowledgeEvents(identity, lastEvents.slice(0, 2).map(frame => frame.id))
+    const restarted = createPostgresAgentRunStore(pool, secret, { async writeHistory() {} })
+    assert.deepEqual(await restarted.read(identity), current)
+    assert.deepEqual(await restarted.readEventsAfter(identity, current.sequence - 1), lastEvents.slice(-1))
+    const attempted = { ...current, version: current.version + 1, context: { history: '回滚上下文' } }
+    await assert.rejects(store.commit({ identity, lease, expectedVersion: current.version, checkpoint: attempted, events: [],
+      history: { outcome: 'success', context: attempted.context, text: '' }, interactionReceipt: null }), /合成回滚/)
+    assert.deepEqual(await restarted.read(identity), current)
+    assert.equal((await pool.query('SELECT count(*)::int AS count FROM synthetic_history')).rows[0].count, 0)
+  } finally {
+    await pool.end()
+    await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
+    await admin.end()
+  }
+})
+
 test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoints and versioned outbox', {
   skip: !databaseUrl && 'set GUGU_WEBUI_TEST_DATABASE_URL to run isolated PostgreSQL integration',
 }, async () => {
@@ -338,6 +432,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
       created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
       PRIMARY KEY (user_id, session_id, run_id)
     )`)
+    await pool.query(checkpointContextSql)
     await pool.query(`CREATE TABLE agent_run_events (
       user_id uuid NOT NULL, session_id integer NOT NULL, run_id varchar(128) NOT NULL,
       event_id varchar(128) NOT NULL, sequence bigint NOT NULL, nonce bytea NOT NULL,
@@ -459,7 +554,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
       SELECT $1, session_id, run_id, version, sequence, status, phase, nonce, payload, created_at, updated_at
       FROM agent_run_checkpoints WHERE user_id = $2 AND session_id = $3 AND run_id = $4`,
     [secondOwner, ownerId, identity.sessionId, identity.runId])
-    await assert.rejects(store.read({ ...identity, ownerId: secondOwner }), /无法安全解密/)
+    await assert.rejects(store.read({ ...identity, ownerId: secondOwner }), /无法安全处理/)
     await store.acknowledgeEvents(identity, ['event-1'])
     assert.deepEqual((await store.pendingEvents(identity)).map((item) => item.id), ['event-2'])
   } finally {

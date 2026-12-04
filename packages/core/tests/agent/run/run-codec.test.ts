@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { createBackgroundCheckpointCodec } from '../../../src/agent/run/checkpoint-worker.js'
 import { createAgentRunCodec } from '../../../src/agent/run/codec.js'
 import type { RunCheckpoint, RunEvent, RunIdentity } from '../../../src/agent/models.js'
 
@@ -26,6 +27,22 @@ describe('Agent Run codec', () => {
     expect(JSON.parse(Buffer.concat([reader.update(fresh.payload.subarray(0, -16)), reader.final()]).toString('utf8'))).toEqual(checkpoint)
     expect(() => codec.decryptCheckpoint(identity, 3, state.nonce, state.payload)).toThrow('版本不一致')
     expect(() => codec.decryptEvent(identity, event.id, 2, stored.nonce, stored.payload)).toThrow('outbox 内容无效')
+  })
+  it('后台处理与原检查点协议互读，且不阻塞数据 Worker 处理其他请求', async () => {
+    const codec = createAgentRunCodec(secret)
+    const background = createBackgroundCheckpointCodec(secret)
+    const state = { ...checkpoint, context: { history: Array.from({ length: 1024 }, (_, id) => ({ id, text: '合成工具结果'.repeat(256) })) } }
+    const small = await background.encrypt(checkpoint)
+    expect(codec.decryptCheckpoint(identity, checkpoint.version, small.nonce, small.payload)).toEqual(checkpoint)
+    const pending = background.encrypt(state)
+    const first = await Promise.race([pending.then(() => '检查点'), new Promise(resolve => setImmediate(() => resolve('其他请求')))])
+    expect(first).toBe('其他请求')
+    const encoded = await pending
+    expect(codec.decryptCheckpoint(identity, state.version, encoded.nonce, encoded.payload)).toEqual(state)
+    const previous = codec.encryptCheckpoint(state)
+    expect(await background.decrypt(identity, state.version, previous.nonce, previous.payload)).toEqual(state)
+    await expect(background.decrypt({ ...identity, runId: '另一个运行' }, state.version, previous.nonce, previous.payload))
+      .rejects.toThrow('无法安全处理')
   })
   it('跨 owner、session、run、事件身份及密文篡改均失败，错误不泄漏正文或密钥', () => {
     const codec = createAgentRunCodec(secret), state = codec.encryptCheckpoint(checkpoint), stored = codec.encryptEvent(identity, event)

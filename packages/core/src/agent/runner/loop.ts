@@ -97,6 +97,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       const now = ports.clock.now()
       const roundId = `${identity.runId}:${patch.round ?? state.round}`
       let changed
+      let displayTextOffset: number | undefined
       let artifactDisplay
       let sealedTools: readonly DisplayItem[] = []
       if (type === 'compaction' && payload.phase === 'completed' && payload.applied === true) {
@@ -108,6 +109,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         const active = [...displayTimeline].reverse().find((item) => item.kind === 'assistant' && item.runId === identity.runId && item.roundId === roundId)
         const text = type === 'token' ? (active?.text ?? '') + String(payload.text ?? '') : String(payload.text ?? '')
         if (text) {
+          if (type === 'token') displayTextOffset = active?.text?.length ?? 0
           displayTimeline = updateDisplayItem(displayTimeline, { kind: 'assistant', runId: identity.runId, roundId, ...(active ? { eventId: active.eventId } : {}), text }, { anchorMessageId: state.anchorMessageId, now })
           changed = active ? displayTimeline.find((item) => item.eventId === active.eventId) : displayTimeline.at(-1)
         }
@@ -181,7 +183,9 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
       }) : null
       try {
         const subagentTerminalDelivery = terminalRunStates.has(next.status) ? ports.subagentTerminalDelivery?.(next) : undefined
-        await ports.store.commit({ identity, expectedVersion: state.version, lease, checkpoint: next, events: event ? [event] : [], history, interactionReceipt, ...(subagentFinalIds?.length ? { subagentFinalIds } : {}),
+        await ports.store.commit({ identity, expectedVersion: state.version, lease, checkpoint: next,
+          reuseCheckpointContext: !('context' in patch), displayTextOffset,
+          events: event ? [event] : [], history, interactionReceipt, ...(subagentFinalIds?.length ? { subagentFinalIds } : {}),
           ...(inboxMessageIds?.length ? { inboxMessageIds } : {}),
           ...(steeredInputKeys?.length ? { steeredInputKeys } : {}),
           ...(subagentTerminalDelivery ? { subagentTerminalDelivery } : {}),

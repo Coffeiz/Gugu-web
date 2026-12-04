@@ -23,8 +23,7 @@
 .byok-editor-enter-to, .byok-editor-leave-from { max-height: 420px; }
 .byok-editor .form-input { height: 34px; box-sizing: border-box; }
 .byok-editor-title { color: var(--text-primary); font-size: 12px; font-weight: 650; }
-.byok-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
-.byok-editor-actions > button { flex: 0 0 auto; white-space: nowrap; }
+.byok-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); }
 .byok-editor .multimodal-capability-row { max-width: 360px; }
 .field-label { display: block; margin-bottom: var(--space-xs); color: var(--text-secondary); font-size: 11px; }
 @media (max-width: 680px) { .byok-card-grid { grid-template-columns: 1fr; } .byok-card { align-items: flex-start; flex-wrap: wrap; } .byok-card-actions { width: 100%; } }

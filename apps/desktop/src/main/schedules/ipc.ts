@@ -31,6 +31,7 @@ export function scheduleHandlers(host: IpcHost, deliver: Deliver, canDeliverInst
         throw new DesktopError('invalid_request', '定时任务操作无效')
       const event = 'eventId' in command ? { eventId: command.eventId } : {}
       switch (command.action) {
+        case 'count-unread-notifications': return host.request('notifications.countUnread')
         case 'list-notifications': return host.request('notifications.list', {
           ...('before' in command ? { before: command.before } : {}),
           ...('unreadOnly' in command && command.unreadOnly === true ? { unreadOnly: true } : {}),

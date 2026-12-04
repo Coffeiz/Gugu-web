@@ -141,9 +141,9 @@ Object.assign(chatUi['en-US'], {
 })
 
 export const chatComposer = {
-  'zh-CN': { model: '选择模型', defaultModel: '服务器默认', confirm: '请求确认', auto: '自动批准', reference: '添加引用', byok: '我的模型（BYOK）', context: '附件和引用', skills: '技能', noSkills: '没有已启用的技能', skillsUnavailable: '技能暂不可用' },
-  'en-US': { model: 'Select model', defaultModel: 'Server default', confirm: 'Ask to confirm', auto: 'Auto-approve', reference: 'Add a reference', byok: 'My models (BYOK)', context: 'Attachments and references', skills: 'Skills', noSkills: 'No enabled skills', skillsUnavailable: 'Skills are unavailable' },
-  'ja-JP': { model: 'モデルを選択', defaultModel: 'サーバーの既定', confirm: '確認を求める', auto: '自動承認', reference: '参照を追加', byok: 'マイモデル（BYOK）', context: '添付と参照', skills: 'スキル', noSkills: '有効なスキルはありません', skillsUnavailable: 'スキルを読み込めません' },
+  'zh-CN': { model: '选择模型', defaultModel: '服务器提供的模型', confirm: '请求确认', auto: '自动批准', reference: '添加引用', cloudModels: '咕咕云', cloudModelLabel: '咕咕云 · {model}', serverModels: '服务器提供', customModels: '自定义配置', context: '附件和引用', skills: '技能', noSkills: '没有已启用的技能', skillsUnavailable: '技能暂不可用' },
+  'en-US': { model: 'Select model', defaultModel: 'Server-provided model', confirm: 'Ask to confirm', auto: 'Auto-approve', reference: 'Add a reference', cloudModels: 'Gugu Cloud', cloudModelLabel: 'Gugu Cloud · {model}', serverModels: 'Server-provided', customModels: 'Custom configurations', context: 'Attachments and references', skills: 'Skills', noSkills: 'No enabled skills', skillsUnavailable: 'Skills are unavailable' },
+  'ja-JP': { model: 'モデルを選択', defaultModel: 'サーバー提供モデル', confirm: '確認を求める', auto: '自動承認', reference: '参照を追加', cloudModels: 'Gugu Cloud', cloudModelLabel: 'Gugu Cloud · {model}', serverModels: 'サーバー提供', customModels: 'カスタム設定', context: '添付と参照', skills: 'スキル', noSkills: '有効なスキルはありません', skillsUnavailable: 'スキルを読み込めません' },
 } as const
 
 Object.assign(chatUi['zh-CN'], { pinSource: '查看原消息', pins: '置顶消息', pin: '置顶', unpin: '取消置顶', unpinConfirm: '确定取消置顶？原消息会保留。', noPins: '暂无置顶消息', pinFailed: '无法更新置顶消息' })

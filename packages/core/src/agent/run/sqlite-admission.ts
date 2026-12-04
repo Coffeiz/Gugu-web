@@ -275,7 +275,9 @@ export function createSqliteAgentAdmission(
     },
     async active(ownerId: string, sessionId: number, runId?: string) {
       const { owner, session } = sessionScope(ownerId, sessionId)
-      const current = await readSession(db, owner, session)
+      const { rows: [current] } = await sql<Pick<SessionRow, 'active_run_id' | 'execution_state'>>`
+        SELECT active_run_id,execution_state FROM conversation_sessions
+        WHERE user_id=${owner} AND id=${session} AND (source IS NULL OR source='web')`.execute(db)
       if (!current) return null
       if (runId !== undefined) {
         const existing = await sql`SELECT 1 FROM agent_run_admissions WHERE user_id=${owner} AND session_id=${session} AND run_id=${runId}`.execute(db)

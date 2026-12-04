@@ -20,6 +20,7 @@ import { createDesktopMemoryFiles } from '../agent/memory/desktop-files.js'
 import { settleClosedSqliteInteraction } from '../agent/run/sqlite-recovery.js'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
+import { createDesktopRunModelTransport } from './desktop-model-transport.js'
 import { compactDesktopConversation } from './desktop-manual-compaction.js'
 import { createDesktopLoopScope } from './desktop-loopscope.js'
 import type { DesktopAgentRuntimeModule } from './desktop-agent-port.js'
@@ -95,7 +96,12 @@ import { readDesktopAgentUsage, hasDesktopAgentRunUsage } from './desktop-agent-
 import { desktopAgentPreference } from '../preferences/desktop-agent.js'
 import { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
 import { normalizeImChartAppearance } from '../preferences/palette.js'
-import { purgeDesktopProject, setDesktopProjectDeleted } from '../projects/desktop-board.js'
+import { desktopProjectSync } from '../projects/desktop-sync.js'
+import { createProjectCreator } from '../projects/project-create.js'
+import { createKyselyProjectCreateRuntime } from '../projects/create-store.js'
+import { applyProjectUpdateInTransaction } from '../projects/project-update.js'
+import { createKyselyProjectUpdateTransaction } from '../projects/update-store.js'
+import { desktopProjectFields, purgeDesktopProject, setDesktopProjectDeleted } from '../projects/desktop-board.js'
 import { projectResponse } from '../projects/project-projection.js'
 import { projectRecord } from '../data/codec.js'
 import { createKyselyPreferenceDocumentStore } from '../preferences/document-store.js'
@@ -469,13 +475,16 @@ try {
               const resolveProxy: NodeProviderTransportOptions['resolveProxy'] = preferences.useSystemProxy
                 ? async (url, signal) => (await hostRequest('network.resolveProxy', { origin: url.origin }, signal) as ProxyEndpoint | null) ?? undefined
                 : undefined
-              const done = compactDesktopConversation(runtime.db, ownerId, id, job.params.model as ProviderConfig, {
+              const model = job.params.model as ProviderConfig
+              const transport = createDesktopRunModelTransport(model, job.params.modelId as string | undefined, resolveProxy,
+                (modelId, url, signal) => hostRequest('agent.cloud.authorize', { modelId, url }, signal))
+              const done = compactDesktopConversation(runtime.db, ownerId, id, model, {
                 text: job.params.text as string, clientId: job.params.clientId as string,
                 queueClaim: job.params.queueClaim as { key: number; token: string } | undefined,
                 im: job.params.imPlatform === undefined ? undefined
                   : { platform: String(job.params.imPlatform), connectionId: String(job.params.imConnectionId),
                       groupSenderId: job.params.imGroupSenderId as string | undefined },
-              }, operationId, controller.signal, resolveProxy)
+              }, operationId, controller.signal, transport)
                 .catch((error: unknown) => controller.signal.aborted ? new CoreError('cancelled', '操作已取消')
                   : error instanceof CoreError ? error : new CoreError('storage_error', '这次压缩没有完成，请稍后再试。'))
                 .then(value => {
@@ -715,11 +724,13 @@ try {
               result = outcome.result
             }
           }
-        } else if (job.method === 'notifications.list' || job.method === 'notifications.read') {
+        } else if (job.method === 'notifications.list' || job.method === 'notifications.countUnread' || job.method === 'notifications.read') {
           validateCommandParams(job.method, job.params)
           const notifications = createKyselyNotificationOperations(runtime.db, 'sqlite')
           const registered = '1970-01-01T00:00:00.000Z'
-          if (job.method === 'notifications.list') {
+          if (job.method === 'notifications.countUnread') {
+            result = { unreadCount: await notifications.countUnread(ownerId, registered) }
+          } else if (job.method === 'notifications.list') {
             const before = job.params.before === undefined ? undefined : safeInteger(job.params.before)
             const unreadOnly = job.params.unreadOnly === true
             result = await notifications.list(ownerId, registered, unreadOnly ? 1 : 20, before, unreadOnly)
@@ -975,6 +986,32 @@ try {
           const outcome = await runtime.operationWithTransaction(context, job.operationId, job.method, job.params,
             tx => createDesktopAppearanceService(createKyselyPreferenceDocumentStore(tx, runtime.backend)).update(ownerId, job.params.patch), { signal })
           result = outcome.result
+        } else if (job.method === 'projects.sync.desktop') {
+          result = await desktopProjectSync(runtime.db, ownerId, job.params)
+        } else if (['projects.create', 'projects.rename', 'projects.update', 'projects.board.create', 'projects.board.update'].includes(job.method)) {
+          validateCommandParams(job.method, job.params)
+          const board = job.method.startsWith('projects.board.')
+          const create = job.method === 'projects.create' || job.method === 'projects.board.create'
+          const fields = board ? desktopProjectFields(job.params.fields)
+            : job.method === 'projects.rename' ? { name: job.params.name }
+            : create ? job.params : desktopProjectFields(job.params.fields)
+          const mutate = async (tx: Transaction<Database>) => {
+            const metadata = { undoContextId: 'desktop-projects' }
+            const project = create
+              ? (await createProjectCreator(createKyselyProjectCreateRuntime({
+                db: runtime.db, transaction: tx, backend: runtime.backend, async publishProjectCreated() {},
+              }))(ownerId, fields, { ...metadata, includeAgentFields: true, publishEvent: false, signal })).project
+              : (await applyProjectUpdateInTransaction(
+                // 桌面文件服务会在读取项目目录时迁移旧目录。
+                { async renameProjectDirectory() {} },
+                createKyselyProjectUpdateTransaction(tx, runtime.backend, ownerId),
+                ownerId, safeInteger(job.params.id), { ...fields, version: safeInteger(job.params.version) }, metadata,
+              )).project
+            return board ? projectResponse(project, 0) : project
+          }
+          result = job.operationId
+            ? (await runtime.operationWithTransaction(context, job.operationId, job.method, job.params, mutate, { signal })).result
+            : await runtime.db.transaction().execute(mutate)
         } else if (job.method === 'projects.board.delete' || job.method === 'projects.board.restore' || job.method === 'projects.board.purge') {
           validateCommandParams(job.method, job.params)
           if (!job.operationId) throw new CoreError('invalid_request', '项目写入必须提供稳定操作标识')

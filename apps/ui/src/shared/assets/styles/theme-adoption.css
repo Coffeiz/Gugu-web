@@ -243,7 +243,7 @@ html[data-theme='dark'][data-family] .chat-window .chat-header,
 html[data-theme='dark'][data-family] .chat-window .chat-input-row {
   border-color: var(--gugu-chat-header-border);
 }
-html[data-theme='dark'][data-family] .chat-window .popup-icon-btn:hover,
+html[data-theme='dark'][data-family] .chat-window .popup-icon-btn:not(.chat-close-btn):hover,
 html[data-theme='dark'][data-family] .chat-window .exp-icon-btn:hover,
 html[data-theme='dark'][data-family] .chat-window .popup-close-btn:hover {
   background: var(--surface-soft-hover) !important;

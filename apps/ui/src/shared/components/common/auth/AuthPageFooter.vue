@@ -1,13 +1,9 @@
 <template>
   <div class="page-footer">
     <AuthLanguageSwitcher />
-    <div class="footer-copy">
-      <span>{{ $t('pageUi.authTagline') }}</span>
-      <template v-if="siteConfig.icpNumber">
-        <span class="footer-sep">·</span>
-        <a :href="siteConfig.icpUrl" target="_blank" rel="noopener">{{ siteConfig.icpNumber }}</a>
-      </template>
-    </div>
+    <a v-if="siteConfig.icpNumber" :href="siteConfig.icpUrl" target="_blank" rel="noopener">
+      {{ siteConfig.icpNumber }}
+    </a>
   </div>
 </template>
 
@@ -34,10 +30,8 @@ onMounted(async () => {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   pointer-events: none;
 }
-.footer-copy { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .page-footer a {
   color: rgba(100,108,130,0.55); text-decoration: none; pointer-events: auto;
 }
 .page-footer a:hover { color: rgba(100,108,130,0.85); }
-.footer-sep { opacity: 0.5; }
 </style>

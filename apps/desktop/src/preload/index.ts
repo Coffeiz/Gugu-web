@@ -9,6 +9,7 @@ import { createNativeFileDragGuard } from './native-file-drag.js'
 import { previewWindowChannels, projectWindowChannels, type PreviewWindowBridge, type ProjectWindowBridge } from '@gugu/desktop-contracts'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
+import type { ProjectSyncAction } from '@gugu/auth/contracts'
 import type { DesktopProjectCollection } from '@gugu/core/desktop'
 import type { DesktopBridge } from '@gugu/desktop-contracts'
 import type { DesktopAppearancePreferences } from '@gugu/core/desktop'
@@ -82,7 +83,7 @@ const bridge: DesktopBridge = Object.freeze({
   },
   remoteByok: (...args: Parameters<DesktopBridge['remoteByok']>) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteByok, ...args),
   deviceInfo: () => ipcRenderer.invoke(DESKTOP_CHANNELS.deviceInfo),
-  remoteAccount: () => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteAccount),
+  remoteAccount: (action?: ProjectSyncAction) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteAccount, action),
   remoteLogin: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteLogin, input),
   remoteLogout: () => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteLogout),
   qqPairing: (command: Parameters<DesktopBridge['qqPairing']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.qqPairing, command),
@@ -155,6 +156,7 @@ const bridge: DesktopBridge = Object.freeze({
   },
   resources: (command: Parameters<DesktopBridge['resources']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.resources, command),
   scheduleTask: (command: Parameters<DesktopBridge['scheduleTask']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.scheduleTask, command),
+  onProjectsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.projectsChanged, callback),
   onClientsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.clientsChanged, callback),
   onScheduleChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.scheduleChanged, callback),
   onCalendarSyncChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.calendarSyncChanged, callback),

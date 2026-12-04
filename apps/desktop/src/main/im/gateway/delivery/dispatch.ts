@@ -9,7 +9,7 @@ import type { safeStorage } from 'electron'
 import { deliverImPrompt, projectImChoiceButtons, formatImToolReceipt, replyToImMemoryCommand, readImAddressedCommand, createImRequestedReply, parseImReceivedMessage, type ImConnectionIdentity, type ImInboundConsumption, type ImReceivedMessage } from '@gugu/gateway'
 import { redactToolError, type RunEvent } from '@gugu/core/agent'
 import { immediateImCommandReply, isExplicitImCancel, normalizeImWorkspaceArgument, runImAutomaticModeCommand, runImForgetCommand } from '@gugu/core/im/shortcut'
-import { agentCommandMenu, desktopWorkspaceReply, parseAgentGoalArgument, parseDesktopWorkspaceCommand } from '@gugu/core/agent/commands/menu'
+import { agentCommandMenu, createImModelCommand, desktopWorkspaceReply, parseAgentGoalArgument, parseDesktopWorkspaceCommand } from '@gugu/core/agent/commands/menu'
 import { formatImCompactionNotice } from '@gugu/core/im/run-delivery'
 import { isAttentionSourceKind } from '@gugu/core/im/attention/directive'
 import type { DesktopAgentEventPage, DesktopAppearancePreferences } from '@gugu/core/desktop'
@@ -79,10 +79,11 @@ export async function cancelDesktopImRunFromText(host: IpcHost, event: ImReceive
 }
 
 export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof safeStorage, 'decryptStringAsync'>,
-  model: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModelSelection'>,
+  model: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModelSelection'> & Partial<Pick<ReturnType<typeof createDesktopAgentModelService>, 'listForChat' | 'selectForChat'>>,
   readPreferences?: () => Promise<DesktopAppearancePreferences>,
   report?: (code: string, error: unknown, method?: string) => void, registerMedia?: (route: DesktopImMediaRoute) => () => void,
   workspaceCommands?: DesktopWorkspaceCommands) {
+  const runModelCommand = createImModelCommand()
   return async (options: {
     connection: ImConnectionIdentity; connectionId: string; signal: AbortSignal
     createStream?(target: { eventKey: string; runId: string; sessionId: number; messageId: string; referenceMessageId?: string; preferences?: DesktopAppearancePreferences }): Promise<DesktopImStream | undefined>
@@ -203,6 +204,17 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
               const startGoal = goal === 'create' && owner && !commandReply
               if (command && !startGoal) {
                 if (!await inbox.settleInbound({ eventKey: item.eventKey })) return
+                if (!commandReply && command.name === 'model') {
+                  if (options.group || !owner) commandReply = '请由绑定用户在私聊中切换模型。'
+                  else if (model.listForChat && model.selectForChat && await options.authorize()) {
+                    const { listForChat, selectForChat } = model
+                    commandReply = await runModelCommand(JSON.stringify([event.scope.platform, options.connectionId, event.scope.chatId, event.scope.platformUserId]),
+                      command.argument, { list: listForChat, select: async id => {
+                        if (!await options.authorize()) throw new Error('模型切换授权已失效')
+                        await selectForChat(id)
+                      } }).catch(() => '模型操作失败，请重新发送 /model。')
+                  } else commandReply = '当前入口无法切换模型。'
+                }
                 if (!commandReply && command.name === 'workspace') {
                   const argument = normalizeImWorkspaceArgument(command.argument)
                   const workspace = parseDesktopWorkspaceCommand(argument)
@@ -283,9 +295,9 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                   if (options.group && event.scope.platformUserId !== options.group.ownerPlatformUserId)
                     commandReply = '只有绑定 Bot 的用户可以整理会话上下文。'
                   else try {
-                    const { config } = await model.resolveRunModelSelection()
+                    const { config, id: modelId } = await model.resolveRunModelSelection()
                     const { operation } = await callRpc<{ operation: string }>('agent.sessions.compact', {
-                      id: item.sessionId, text: semantic, model: config, clientId: item.clientId,
+                      id: item.sessionId, text: semantic, model: config, modelId, clientId: item.clientId,
                       imPlatform: connection.platform, imConnectionId: connectionId,
                       ...(options.group ? { imGroupSenderId: event.scope.platformUserId } : {}),
                     })

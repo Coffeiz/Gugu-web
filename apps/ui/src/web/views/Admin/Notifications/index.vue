@@ -225,7 +225,7 @@ onMounted(loadHistory)
 }
 .text-input:hover:not(:disabled) { background: var(--input-bg-hover); border-color: var(--input-border-hover); }
 .text-input:focus:not(:disabled) { background: var(--input-bg-focus); border-color: var(--input-border-focus); box-shadow: var(--input-hover-shadow); }
-.text-input::placeholder { color: var(--input-placeholder); opacity: .82; }
+
 .textarea { resize: none; line-height: 1.6; }
 
 /* 发布渠道选择 */

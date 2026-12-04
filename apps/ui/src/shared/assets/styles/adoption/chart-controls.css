@@ -75,3 +75,19 @@
   .md-chart-controls { top: 4px; right: 4px; gap: 1px; padding: 2px; }
   .md-chart-controls button { width: 24px; height: 24px; }
 }
+
+/* 行内公式没有块级图表的顶部留白，工具栏浮在公式上方。 */
+.md-math-copy-wrap:not(.is-display) > .md-chart-controls--math {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + var(--space-xs));
+  left: 50%;
+  transform: translateX(-50%);
+}
+.md-math-copy-wrap:not(.is-display) > .md-chart-controls--math::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  height: var(--space-xs);
+}

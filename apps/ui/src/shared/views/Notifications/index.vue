@@ -7,6 +7,7 @@
             {{ t(pushEnabled ? 'pageUi.disablePush' : 'pageUi.enablePush') }}
           </ActionButton>
           <ActionButton fit variant="secondary" :disabled="!visible.some(item => item.unread)" @click="markAllRead">
+            <Icon name="status.check-circle" size="sm" />
             {{ t('layout.markAllRead') }}
           </ActionButton>
         </div>
@@ -24,13 +25,14 @@
     <div v-else class="notifications-list">
       <article v-for="notice in visible.slice(0, shown)" :key="notice.id" class="notification-entry glass-card">
         <header>
-          <strong>{{ notice.title }}</strong>
+          <h2>{{ notice.title }}</h2>
           <time :datetime="notice.time.toISOString()">{{ notice.time.toLocaleString(locale) }}</time>
           <ActionButton v-if="notice.unread && notice.id != null" fit variant="secondary" @click="markRead(notice.id)">
+            <Icon name="status.check-circle" size="sm" />
             {{ t('notificationCenter.markRead') }}
           </ActionButton>
         </header>
-        <MarkdownView :text="notice.content || ''" />
+        <MarkdownView v-if="notice.content" class="notification-body" :text="notice.content" />
       </article>
       <ActionButton v-if="shown < visible.length" class="notifications-more" fit variant="secondary" @click="shown += 30">
         {{ t('notificationCenter.more') }}
@@ -131,6 +133,20 @@ function changePush() {
 .notification-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .notifications-list { display: grid; gap: var(--space-xs); }
 .notification-entry { display: grid; gap: var(--space-sm); padding: var(--space-md); overflow-wrap: anywhere; }
+.notification-entry h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--content-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+}
+.notification-body {
+  border-block-start: 1px solid var(--content-divider);
+  padding-block-start: var(--space-sm);
+  color: var(--content-secondary);
+  font-size: var(--font-size-md);
+}
 .notification-entry time { color: var(--content-secondary); font-size: var(--font-size-sm); margin-inline-start: auto; }
 .notifications-more { justify-self: center; margin-block-start: var(--space-sm); }
 </style>

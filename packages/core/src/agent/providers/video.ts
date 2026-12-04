@@ -12,6 +12,12 @@ export class VideoMediaError extends ProviderError{
  constructor(readonly reason:keyof typeof messages){super(reason==='unsupported'?'unsupported':'input_rejected');this.name='VideoMediaError';this.message=messages[reason]}
 }
 const number=(limits:MediaLimits,key:string,fallback:number)=>{const value=limits[key]??fallback;if(typeof value!=='number'||!Number.isFinite(value)||value<=0)throw new ProviderError('input_rejected');return value}
+/** 只有共用 Provider 策略确认能使用 MiniMax 文件引用时才开放上传。 */
+export function supportsMiniMaxVideoUpload(config: ProviderConfig): boolean {
+ const policy=adapterFor(config)
+ return config.video===true&&policy.name==='minimax'&&policy.protocol(config)==='anthropic'&&
+  (config.capability_overrides?.video??true)&&minimaxSupportsVideo(config.model)
+}
 /** 共享聊天/工具的视频决策；Host只提供授权字节、探测、转码及实际上传。 */
 export async function prepareProviderVideo(source:VendorMediaSource,config:ProviderConfig,deps:VendorMediaDependencies,signal:AbortSignal):Promise<Block>{
  throwIfCancelled(signal)
@@ -41,7 +47,7 @@ export async function prepareProviderVideo(source:VendorMediaSource,config:Provi
    payload=converted
   }
   if(payload.size>maximum)throw new VideoMediaError('size')
-  if(policy.name==='minimax'&&minimaxSupportsVideo(config.model)){
+  if(supportsMiniMaxVideoUpload(config)){
    const media=await prepareMiniMaxVideo(payload,config,deps,signal);throwIfCancelled(signal)
    return {type:'video',source:media.mode==='file'?{type:'url',url:media.uri,fps}:{type:'base64',media_type:media.mime,data:media.data,fps}}
   }

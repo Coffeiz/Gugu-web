@@ -307,12 +307,21 @@ export function applyAgentProjectUpdateInTransaction(
   return updateProjectInTransaction(runtime, tx, dataContext(ownerId).ownerId, projectId, updatePayload(input, true), metadata, true, onDirectoryRename)
 }
 
+/** 桌面界面复用共享事务实现，并保留原本可编辑的摘要字段。 */
+export function applyProjectUpdateInTransaction(
+  runtime: Pick<ProjectUpdateRuntime, 'renameProjectDirectory'>, tx: ProjectUpdateTransaction,
+  ownerId: string, projectId: number, input: unknown, metadata: ProjectUpdateMetadata,
+) {
+  return updateProjectInTransaction(runtime, tx, dataContext(ownerId).ownerId, projectId,
+    updatePayload(input, true), metadata, false, () => {})
+}
+
 export function createProjectUpdater(runtime: ProjectUpdateRuntime) {
   return projectUpdater(runtime, false)
 }
 
 async function updateProjectInTransaction(
-  runtime: ProjectUpdateRuntime,
+  runtime: Pick<ProjectUpdateRuntime, 'renameProjectDirectory'>,
   tx: ProjectUpdateTransaction,
   ownerId: string,
   projectId: number,

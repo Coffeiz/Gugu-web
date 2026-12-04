@@ -1,15 +1,17 @@
 import { agentCommandHelp, isAgentCommandHelpArgument } from '@gugu/core/agent/commands/help'
-import { agentCommandMenu, canonicalAgentCommandName, parseAgentCommand, parseAgentGoalArgument } from '@gugu/core/agent/commands/menu'
+import { agentCommandMenu, canonicalAgentCommandName, createImModelCommand, parseAgentCommand, parseAgentGoalArgument } from '@gugu/core/agent/commands/menu'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
 import type { ResolveChatCommand } from '@/components/common/gugu-chat/chatCommands'
+import { requestDesktopAgentModel } from '../account/agent-model-transport'
+import { notifyModelConfigChanged } from '@/services/modelConfigEvents'
 import { requestDesktopAgentSessions } from './agent-session-transport'
 import { cancelDesktopChatSession, getDesktopRunState } from './agent-chat'
 
 const workspaceDescription = '查看、绑定、解除或删除工作区'
 const workspaceHelp = '/workspace list　列出可绑定工作区\n/workspace show　查看当前绑定\n/workspace bind <序号或名称>　绑定指定工作区\n/workspace personal　切回个人文件\n/workspace delete <ID> [confirm]　删除工作区登记\n/workspace status　查看沙箱权限状态'
 
-const availableCommands: readonly string[] = ['auto', 'status', 'stop', 'memory', 'forget', 'new', 'help', 'goal', 'compact', 'workspace']
+const availableCommands: readonly string[] = ['auto', 'status', 'stop', 'memory', 'forget', 'new', 'help', 'goal', 'compact', 'workspace', 'model']
 
 export async function listDesktopChatCommands() {
   return agentCommandMenu().filter(item => availableCommands.includes(item.command.slice(1)))
@@ -22,6 +24,7 @@ export function createDesktopChatCommandAccess(automaticMode: {
   write(enabled: boolean): Promise<boolean>
 }): ResolveChatCommand {
   const t = i18n.global.t
+  const runModelCommand = createImModelCommand()
   return (text, sessionId) => {
     const command = parseAgentCommand(text)
     if (!command?.recognized) return undefined
@@ -44,6 +47,16 @@ export function createDesktopChatCommandAccess(automaticMode: {
         if (target === 'workspace') return { text: workspaceHelp }
         if (target === 'new') return { text: `/new　${t('chat.newCommandDescription')}` }
         return { text: agentCommandHelp(target, availableCommands, { '/new': t('chat.newCommandDescription'), '/workspace': workspaceDescription }) }
+      }
+      if (name === 'model') {
+        const text = await runModelCommand('desktop-chat', argument, {
+          list: () => requestDesktopAgentModel({ action: 'chat_list' }),
+          async select(id) {
+            await requestDesktopAgentModel({ action: 'chat_select', id })
+            notifyModelConfigChanged()
+          },
+        })
+        return { text }
       }
       if (name === 'new')
         return argument ? { text: `/new　${t('chat.newCommandDescription')}` } : { newSession: true }

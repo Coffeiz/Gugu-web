@@ -33,9 +33,8 @@ function createRunSignals() {
 /** 本机唤醒只传递变化信号，事件、取消和启动失败均以 SQLite 为准。 */
 export function createSqliteAgentRunCoordination(
   db: Kysely<Database>,
-  store: Pick<AgentRunEventReader, 'readEventsAfter'> & {
-    read(identity: RunIdentity): ReturnType<AgentRunEventReader['readState']>
-  },
+  store: Pick<AgentRunEventReader, 'readEventsAfter'>,
+  readWaitingState?: AgentRunEventReader['readState'],
 ) {
   const eventSignals = createRunSignals()
   const cancellationSignals = createRunSignals()
@@ -80,7 +79,17 @@ export function createSqliteAgentRunCoordination(
     },
   }
 
-  const readState = createAgentRunStateReader(store, startup)
+  const readState = createAgentRunStateReader({
+    async read(identity) {
+      const { owner, session, run } = sqliteAgentRunScope(identity)
+      // 事件订阅只需要状态和游标，否则每次追上流都会重新解码不断增长的恢复状态。
+      const { rows: [checkpoint] } = await sql<{ status: string; sequence: number }>`
+        SELECT status,sequence FROM agent_run_checkpoints
+        WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(db)
+      if (checkpoint?.status === 'waiting' && readWaitingState) return readWaitingState(identity)
+      return checkpoint ?? null
+    },
+  }, startup)
   const events = createAgentRunEventStream({
     readEventsAfter: (identity, sequence) => store.readEventsAfter(identity, sequence),
     readState,

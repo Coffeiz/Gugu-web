@@ -8,14 +8,15 @@ export function createWebChatModelCatalog(userId: () => number | string | null |
       const id = userId()
       return id == null ? null : `gugu:chat-model:${id}`
     },
+    select: id => byokApi.selectLlm(id === null ? null : Number(id)),
     async list() {
       const result = await byokApi.list()
       const items = (result.enabled ? result.items : [])
-        .filter(item => item.capability === 'llm' && item.has_value === true && Number.isSafeInteger(item.id) && item.id > 0)
+        .filter(item => item.capability === 'llm' && Number.isSafeInteger(item.id) && item.id > 0)
       const defaultItem = items.find(item => item.enabled === true)
       return {
         defaultId: defaultItem ? String(defaultItem.id) : undefined,
-        items: items.map(item => ({ id: String(item.id), model: item.model || item.provider })),
+        items: items.filter(item => item.has_value === true).map(item => ({ id: String(item.id), model: item.model || item.provider })),
       }
     },
   }

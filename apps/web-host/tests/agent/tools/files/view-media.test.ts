@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { createToolRegistry } from '@gugu/core/tools'
-import { createToolResultCheckpoint, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
+import { createToolResultCheckpoint, createViewMediaTool as createCoreViewMediaTool, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
 import { renderOpenaiHistory } from '../../../../../../packages/core/src/agent/providers/openai/history.js'
 import { createViewMediaTool, withViewMediaReferences } from '../../../../src/modules/agent/tools/files/media.js'
 
@@ -215,4 +215,45 @@ test('视频用 Provider 媒体规则生成原生内容，纯文本模型明确�
   enabled = false
   const rejected = await registry.tools.dispatch(call, scope)
   assert.match(stableJson(rejected), /未开启受支持的视频输入/u)
+})
+
+test('云 MiniMax 本地视频超过工具内联读取上限仍使用流与文件引用', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-view-media-stream-'))
+  const path = join(directory, 'fixture.mp4')
+  const setup = await open(path, 'w')
+  const size = 100 * 1024 * 1024
+  await setup.truncate(size)
+  await setup.close()
+  let streamed = false
+  try {
+    const tool = createCoreViewMediaTool({
+      streamMiniMaxVideo: true,
+      model: async () => ({ model: 'MiniMax-M3.1-Flash', provider: 'minimax', api_format: 'anthropic', video: true }),
+      authorize: async () => true, supportsImage: async () => false,
+      async openPath() { return { handle: await open(path, 'r'), size, name: 'fixture.mp4' } },
+      async open() { throw new Error('测试不访问网络') },
+      async video(_config, run) {
+        return run({
+          transport: { async request() { throw new Error('测试不访问网络') } },
+          digest: () => 'fixture',
+          probeVideo: async () => ({ duration: 1 }),
+          async uploadVideo(source) {
+            assert.equal(source.size, size)
+            assert.equal(source.bytes, undefined)
+            assert.ok(source.stream)
+            streamed = true
+            return 'fixture-file'
+          },
+        })
+      },
+    })
+    const registry = createToolRegistry({ authorize: async () => true, tools: [tool] })
+    const result = await registry.tools.dispatch({ id: 'large-video', name: 'view_media', input: { path: 'fixture.mp4' } }, scope)
+    assert.equal(result.kind === 'completed' && result.successful, true)
+    assert.equal(streamed, true)
+    if (result.kind === 'completed') {
+      const entry = { message: { role: 'user', content: result.modelValue } } as Parameters<ContextReferenceCodec['hydrate']>[0]
+      assert.match(stableJson(await withViewMediaReferences(base).hydrate(entry, identity)), /mm_file:\/\/fixture-file/)
+    }
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })

@@ -42,7 +42,7 @@ function persistentResources(options: Omit<PersistentAgentRuntimeOptions, 'conte
   const startup = createPostgresAgentRunStartupStore(options.pool)
   const events = createAgentRunEventStream({
     readEventsAfter: store.readEventsAfter,
-    readState: createAgentRunStateReader(store, startup, options.scheduling.mode === 'dispatch' ? options.scheduling : undefined),
+    readState: createAgentRunStateReader({ read: store.readState }, startup, options.scheduling.mode === 'dispatch' ? options.scheduling : undefined),
   }, options.redis, options.subscribe)
   const interactions = options.interactionActivation ? createPostgresInteractionActivator(options.pool, options.interactionActivation) : options.runtime.interactions
   if (!interactions) throw new TypeError('持久运行必须配置真实交互激活服务')

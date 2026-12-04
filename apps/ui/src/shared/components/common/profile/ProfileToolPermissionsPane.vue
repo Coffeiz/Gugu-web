@@ -36,7 +36,7 @@
       <p class="pm-field-hint">{{ t(desktop ? 'profileToolUi.desktopCapabilityHint' : 'profileToolUi.capabilityHint') }}</p>
       <div v-for="item in capabilityItems" :key="item.capability" class="pm-field-row capability-row">
         <div class="pm-field-desc"><span class="pm-field-name">{{ t(item.labelKey) }}</span><span class="pm-field-hint">{{ t(item.hintKey) }}</span></div>
-        <div class="capability-editor"><AdminSelect v-model="item.provider" :options="providersFor(item.capability)" :placeholder="t('profileToolUi.selectProvider')" /><input v-model="item.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileToolUi.keepKeyPlaceholder')" /><button class="pm-style-chip" :disabled="item.saving || !item.provider || item.provider === serverDefault || (!item.value && (!item.id || item.savedProvider !== item.provider)) || testingCapability !== null" :title="item.provider === serverDefault ? t('profileToolUi.defaultCannotTest') : t('profileToolUi.testCurrent')" @click="testCapability(item)">{{ testingCapability === (item.id ?? -1) ? t('profileToolUi.testing') : t('common.actions.test') }}</button><button type="button" class="pm-save-btn" :disabled="item.saving || !item.provider" @click="saveCapability(item)">{{ item.saving ? t('sharedUi.saving') : item.id ? t('common.actions.update') : t('sharedUi.save') }}</button></div>
+        <div class="capability-editor"><AdminSelect v-model="item.provider" :options="providersFor(item.capability)" :placeholder="t('profileToolUi.selectProvider')" /><input v-model="item.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileToolUi.keepKeyPlaceholder')" /><ActionButton fit variant="secondary" :disabled="item.saving || !item.provider || item.provider === serverDefault || (!item.value && (!item.id || item.savedProvider !== item.provider)) || testingCapability !== null" :title="item.provider === serverDefault ? t('profileToolUi.defaultCannotTest') : t('profileToolUi.testCurrent')" @click="testCapability(item)">{{ testingCapability === (item.id ?? -1) ? t('profileToolUi.testing') : t('common.actions.test') }}</ActionButton><ActionButton fit :disabled="item.saving || !item.provider" @click="saveCapability(item)">{{ item.saving ? t('sharedUi.saving') : item.id ? t('common.actions.update') : t('sharedUi.save') }}</ActionButton></div>
       </div>
       <div v-if="capabilityMessage" class="pm-msg" :class="capabilityMessageType">{{ capabilityMessage }}</div>
     </div>
@@ -47,6 +47,7 @@ import { useLocalPreferencesAccess, type CapabilityCredentialInput } from '@/ser
 import { inject, onActivated, onMounted, reactive, ref } from 'vue'
 import { byokApi, preferencesApi } from '@/services/api'
 import { pickByokCredential } from '@/utils/byokCredentials'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
 import { usePreferencesStore } from '@/stores/preferences'
@@ -206,7 +207,6 @@ async function testSmtp() {
 .capability-editor .asel-wrap { flex: 0 0 130px; width: 130px; min-width: 0; }
 .capability-editor .asel-trigger { width: 100%; min-width: 0 !important; padding-left: var(--space-sm); padding-right: var(--space-sm); }
 .capability-editor .form-input { flex: 1 1 120px; width: 150px; min-width: 90px; height: 34px; box-sizing: border-box; }
-.capability-editor .pm-style-chip { flex: 0 0 auto; white-space: nowrap; }
 .smtp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); margin-top: var(--space-md); }
 .smtp-grid .form-input { min-width: 0; height: 34px; box-sizing: border-box; }
 .smtp-actions { display: flex; gap: var(--space-sm); justify-content: flex-start; margin-top: 0; }

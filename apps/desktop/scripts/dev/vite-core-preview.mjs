@@ -6,6 +6,7 @@ import { bindDesktopScheduledIm } from '../../src/main/schedules/im.ts'
 import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from '../../src/main/agent/paid-search-host.ts'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
 import { createDesktopMailService } from '../../src/main/mail/index.ts'
+import { createDesktopProjectSync, createProjectSyncSchedule } from '../../src/main/auth/project-sync.ts'
 import { createRemoteAccountHandlers } from '../../src/main/auth/session.ts'
 import { getDesktopDeviceId } from '../../src/main/auth/device-id.ts'
 import { createRemoteSessionStore } from '../../src/main/auth/store.ts'
@@ -96,6 +97,7 @@ export function desktopCorePreview(desktopRoot) {
   const mediaToolsDirectory = desktopMediaToolsDirectory(join(desktopRoot, 'resources'), false)
   const artifactRoot = join(desktopRoot, 'resources', process.platform === 'win32' ? 'core-sidecar-sea' : 'core-sidecar')
   let lifecycle
+  let projectSyncSchedule
   const gateways = []
   return {
     name: 'gugu-desktop-core-preview',
@@ -113,6 +115,7 @@ export function desktopCorePreview(desktopRoot) {
         await mkdir(directory, { recursive: true, mode: 0o700 })
         const host = await CoreHost.launch(artifact.node, artifact.entry, join(directory, 'core.db'),
           artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule, undefined, mediaToolsDirectory)
+        host.onProjectWrite = () => projectSyncSchedule?.wake()
         host.setHostRequestHandler(async ({ method, params, signal }) => {
           if (method === 'agent.log.append' && params.diagnostic === true && typeof params.line === 'string'
             && /^\{"event":"scheduled_instruction_failed","phase":"(?:targets|execution)","category":"[a-z_]{1,32}"\}\n$/u.test(params.line)) {
@@ -136,7 +139,7 @@ export function desktopCorePreview(desktopRoot) {
             return Object.fromEntries(channels)
           }
           if (method === 'agent.memory.resolveEmbedding') return await resolveEmbedding() ?? null
-          if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return model.resolveRunModel()
+          if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return model.resolveRunModelSelection()
           if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)
             return model.resolveReflectionModel(params.modelIdentity, params.modelId)
           if (isDesktopPaidSearchMethod(method)) return paidSearch(method, params, signal)
@@ -154,6 +157,9 @@ export function desktopCorePreview(desktopRoot) {
           }
           if (method === 'agent.files.workspaceRoot' && Object.keys(params).length === 1 && typeof params.directoryId === 'string')
             return files.agentWorkspaceRoot(params.directoryId)
+          if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
+            && typeof params.path === 'string' && params.path.length <= 4096 && params.referenceOnly === true)
+            return files.openAgentFolder(params.path, signal)
           if (method === 'agent.files.globalSearch') return files.globalFileSearch(params.queries, params.mode, params.perType, signal)
           if (method === 'agent.files.searchReferences' && Object.keys(params).length === 1
             && typeof params.query === 'string' && params.query.length <= 4096)
@@ -248,13 +254,19 @@ export function desktopCorePreview(desktopRoot) {
       gateways.push(telegram, wechat, feishu, qq)
       let startingIm
       const getDeviceId = () => getDesktopDeviceId(directory)
+      const projectSyncEpoch = randomUUID()
+      let projectSyncRevision = 0
+      const projectSync = createDesktopProjectSync(host, fetch, () => { projectSyncRevision++ })
       const remoteSessions = createRemoteSessionStore(credentialDirectory, encryption)
       const desktopMail = createDesktopMailService(credentialDirectory, encryption, undefined, undefined, undefined, resolveModelProxy)
       const paidSearch = createDesktopPaidSearchHost(remoteSessions, fetch, id =>
         readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+      // 有桌面进程时，由桌面宿主负责同步，预览只转发请求。
+      if (!process.env.GUGU_DESKTOP_PREVIEW_SOCKET) projectSyncSchedule = createProjectSyncSchedule()
       const handlers = {
         [DESKTOP_CHANNELS.deviceInfo]: async () => ({ deviceId: await getDeviceId(), platform: process.platform }),
-        ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId),
+        [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
+        ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register),
         ...desktopLogHandlers(directory),
         ...desktopMail.handlers,
         ...files.handlers,
@@ -378,6 +390,7 @@ export function desktopCorePreview(desktopRoot) {
       })
     },
     async closeBundle() {
+      projectSyncSchedule?.stop()
       try { await Promise.all(gateways.map(gateway => gateway.stop())) } finally { await lifecycle?.close() }
     },
   }

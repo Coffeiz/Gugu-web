@@ -1,3 +1,4 @@
+import { createByokService } from '../../byok/service.js'
 import { createPostgresAgentInteractionCommandEffects } from '../../agent/interactions/effects.js'
 import { sql } from 'kysely'
 import { createLocalAgentRememberPort } from '../../agent/tools/memory/write.js'
@@ -272,8 +273,20 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         return createByokEnvelope({ keyFile: '', version: keyVersion, masterKey, previousKey: keys[String(keyVersion - 1)] })
       }
       const memoryStorage = createLocalAgentMemoryRagStore(options.storageRoot)
+      const byok = createByokService(options.core.db, options.pool, options.environment)
       controls = createPostgresImControls({ pool: options.pool, redis: gatewayRedis, secretKey: options.secretKey, supportedPlatforms, readRoute, history,
         filesystemAuthorization: options.filesystemAuthorization,
+        modelCatalog: {
+          async list(ownerId) {
+            const result = await byok.credentialList.list(ownerId)
+            const items = (result.enabled ? result.items : []).filter(item => item.capability === 'llm' && item.has_value)
+            return {
+              defaultId: String(items.find(item => item.enabled)?.id ?? ''),
+              items: [{ id: '', model: '服务端默认模型' }, ...items.map(item => ({ id: String(item.id), model: item.model || item.provider }))],
+            }
+          },
+          select: (ownerId, id) => byok.selectLlm(ownerId, id ? Number(id) : null),
+        },
         compact: compact.compact, automaticModeEnabled: options.automaticModeEnabled,
         resetContext: { readOwnerSession, removeAttachment: cleanupAttachments.removeUnreferenced },
         async forgetMemory(scope, query, signal) {

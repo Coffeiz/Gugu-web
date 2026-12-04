@@ -198,7 +198,6 @@ const headerProgress = computed(() => {
   )
 })
 
-
 function setStage(key: string) {
   const transition = projectStages.transitionStage(key)
   if (!transition) return
@@ -292,7 +291,7 @@ function setStage(key: string) {
   background: transparent; caret-color: var(--input-caret-color);
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
-.header-name-input::placeholder { color: var(--text-secondary); opacity: 0.45; font-weight: 700; }
+
 .header-name-input:hover {
   border-color: var(--input-border-hover);
   background: var(--input-bg);
@@ -369,8 +368,6 @@ function setStage(key: string) {
 .color-chip.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.18); }
 
 /* 阶段 */
-
-
 
 /* 悬浮操作按钮 */
 .float-actions {

@@ -124,7 +124,7 @@ async function handleLogin() {
 .field input:focus:not(:disabled) {
   border-color: var(--input-border-focus);
 }
-.field input::placeholder { color: var(--input-placeholder); }
+
 .field input:disabled { opacity: 0.5; }
 
 .forgot-row {

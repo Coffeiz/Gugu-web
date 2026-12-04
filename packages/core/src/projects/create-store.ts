@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely'
+import type { Kysely, Transaction } from 'kysely'
 import type { ProjectCreateRuntime, ProjectCreatedEvent } from './project-create.js'
 import { nowUtc, projectRecord, type Clock } from '../data/codec.js'
 import type { Database } from '../data/schema.js'
@@ -10,13 +10,16 @@ import { recordForwardUndoOperation } from '../data/undo.js'
 export function createKyselyProjectCreateRuntime(options: {
   db: Kysely<Database>
   backend: Backend
+  transaction?: Transaction<Database>
   clock?: Clock
   publishProjectCreated(event: ProjectCreatedEvent): Promise<void>
 }): ProjectCreateRuntime {
   const clock = options.clock ?? nowUtc
   const ownerKey = (owner: string) => options.backend === 'sqlite' ? owner.replaceAll('-', '') : owner
+  const run = <T>(work: (tx: Transaction<Database>) => Promise<T>) => options.transaction
+    ? work(options.transaction) : options.db.transaction().execute(work)
   return {
-    transaction: work => options.db.transaction().execute(async tx => work({
+    transaction: work => run(async tx => work({
       async findIdempotent(ownerId, keyHash) {
         const row = await tx.selectFrom('projects').selectAll()
           .where('user_id', '=', ownerKey(ownerId)).where('idempotency_key', '=', keyHash).executeTakeFirst()

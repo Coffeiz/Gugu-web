@@ -24,6 +24,15 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
  const aad=()=>Buffer.from(stableJson([1,identity.ownerId,identity.sessionId,identity.runId]))
  const crossRun=supportsCrossRunProviderReasoning(binding.identity.apiFormat, identity.sessionId)
  let baseVersion=binding.expectedVersion
+ const contextHashes = new WeakMap<CanonicalRunContext, string>()
+ function checkpointHash(context: CanonicalRunContext) {
+  let hash = contextHashes.get(context)
+  if (hash === undefined) {
+   hash = mac(context)
+   contextHashes.set(context, hash)
+  }
+  return hash
+ }
  function effective(context:CanonicalRunContext):ProviderReasoningBinding{
   if(context.capabilities)assertRunCapabilities(context.capabilities)
   const tools=[...(context.capabilities?.tools??[])].map(tool=>({name:tool.name,schema:tool.schema})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)
@@ -80,6 +89,16 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
      return
     }
     validate(context)
+    const terminal = ['completed','cancelled','failed'].includes(next.status)
+    // 正文块只推进版本，沿用已绑定的密文，过期或恢复路径仍走原校验与续存。
+    if (!terminal && previous?.context === context && next.round >= previous.round) {
+     const updated = await client.query(`UPDATE gugu_agent_active_reasoning
+       SET checkpoint_version=$5,expires_at=clock_timestamp()+interval '24 hours'
+       WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND checkpoint_version=$4
+         AND ref_hash=$6 AND context_hash=$7 AND expires_at>clock_timestamp()`,
+     [identity.ownerId,identity.sessionId,identity.runId,previous.version,next.version,mac(context.continuationRef),checkpointHash(context)])
+     if (updated.rowCount === 1) return
+    }
     if(previous?.context?.continuationRef===context.continuationRef&&effective(previous.context).identity.reasoningConfigDigest!==effective(context).identity.reasoningConfigDigest)throw invalid()
     let packet:Packet
     try{packet=await options.provider.withStagedContinuation(context,async staged=>validatePacket({v:1,reference:context.continuationRef,
@@ -94,7 +113,7 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
      packet=open(row,previous.context);options.provider.restoreContinuation({identity,...packet});baseVersion=packet.baseVersion
     }
     if(packet.round>next.round)throw invalid()
-    if(['completed','cancelled','failed'].includes(next.status)){
+    if(terminal){
      await client.query('DELETE FROM gugu_agent_active_reasoning WHERE user_id=$1 AND session_id=$2 AND run_id=$3',[identity.ownerId,identity.sessionId,identity.runId])
      return
     }
@@ -103,7 +122,7 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp()+interval '24 hours')
       ON CONFLICT(user_id,session_id,run_id) DO UPDATE SET checkpoint_version=EXCLUDED.checkpoint_version,ref_hash=EXCLUDED.ref_hash,
         context_hash=EXCLUDED.context_hash,nonce=EXCLUDED.nonce,payload=EXCLUDED.payload,expires_at=EXCLUDED.expires_at`,
-     [identity.ownerId,identity.sessionId,identity.runId,next.version,mac(context.continuationRef),mac(context),encrypted.nonce,encrypted.payload])
+     [identity.ownerId,identity.sessionId,identity.runId,next.version,mac(context.continuationRef),checkpointHash(context),encrypted.nonce,encrypted.payload])
    }catch{throw invalid()}
   },
   async ensure(context:CanonicalRunContext,signal:AbortSignal):Promise<void>{

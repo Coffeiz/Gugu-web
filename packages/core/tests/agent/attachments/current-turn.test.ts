@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { sanitizeMediaPayload } from '../../../src/agent/context/messages/media.js'
 import { renderOpenaiHistory } from '../../../src/agent/providers/openai/history.js'
+import { projectAnthropicHistory } from '../../../src/agent/providers/anthropic/history.js'
+import { adapterFor } from '../../../src/agent/providers/registry.js'
 import { resolveCurrentTurnImages, resolveCurrentTurnTextAttachments } from '../../../src/agent/attachments/current-turn.js'
 
 const attachment = {
@@ -51,7 +53,19 @@ it('当前轮图片内联至 Provider 请求，持久投影仅保留占位文案
   const file = { ...attachment, attach_id: 'a'.repeat(32), kind: 'image' }
   const readImage = vi.fn(async () => ({ bytes: Uint8Array.of(1, 2, 3), mime: 'image/jpeg' }))
   const result = await resolveCurrentTurnImages([file], { maxInputBytes: 5, readImage })
-  expect(result.notice).toBe('用户上传了 1 张图片。')
+  expect(result.notice).toContain('上述图片已随本条消息提供，可直接分析，无需调用工具。')
+  expect(result.notice).toContain(`第 1 张（本条消息上传，attach_id：${file.attach_id}）`)
+  const config = { provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic', image: true }
+  expect(projectAnthropicHistory([
+    { role: 'user', content: '上一条消息' },
+    { role: 'assistant', content: '上一条回复' },
+    { role: 'user', content: [{ type: 'text', text: `猜猜这是什么\n${result.notice}` }, ...result.blocks] },
+  ], config, adapterFor(config)).at(-1)).toMatchObject({
+    role: 'user', content: [
+      { type: 'text', text: expect.stringContaining(file.attach_id) },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AQID' } },
+    ],
+  })
   expect(renderOpenaiHistory([{ role: 'user', content: result.blocks }])).toMatchObject([{
     role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AQID' } }],
   }])
@@ -68,6 +82,7 @@ it('无视觉端口、超出源文件预算或第七张图片时保留查看提�
   expect(inline.blocks).toHaveLength(6)
   expect(inline.notice).toContain(files[0]!.attach_id)
   expect(inline.notice).toContain('其中第 2 张来自引用消息')
+  expect(inline.notice).toContain(`第 2 张（引用消息，attach_id：${files[2]!.attach_id}）`)
   expect(inline.notice).toContain(`引用消息中的图片可用 view_media 查看（attach_id：${files[7]!.attach_id}）`)
   const deferred = await resolveCurrentTurnImages(files)
   expect(deferred.blocks).toEqual([])

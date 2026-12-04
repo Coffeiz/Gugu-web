@@ -1,4 +1,5 @@
-import { cloudModelPresetId } from '../cloud-model-id.js'
+import { cloudAttachmentReferences, createCloudAttachmentCodec, uploadCloudVideo, usesCloudMediaUrl } from '../cloud/attachments.js'
+import { cloudModelPresetId, createDesktopRunModelTransport, isCloudModelId } from '#core-source/runtime/desktop-model-transport.js'
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media'
@@ -348,10 +349,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     if (config) {
       const endpoint = URL.parse(String(config.base_url ?? ''))
       if (!endpoint) throw new CoreError('invalid_request', '模型地址无效')
-      const local = (config.provider === 'local' || config.provider === 'ollama')
+      const localModel = (config.provider === 'local' || config.provider === 'ollama')
         && (endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]')
+      const localCloudGateway = isCloudModelId(modelId)
+        && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)
+        && endpoint.pathname === '/api/v1/desktop/inference/v1'
       if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash
-        || (endpoint.protocol !== 'https:' && !(local && endpoint.protocol === 'http:')))
+        || (endpoint.protocol !== 'https:' && !((localModel || localCloudGateway) && endpoint.protocol === 'http:')))
         throw new CoreError('invalid_request', '模型地址无效')
     }
     let workspaceBinding: Record<string, Json> | null = null
@@ -510,12 +514,17 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
     }
     const viewMedia = createViewMediaTool({
+      streamMiniMaxVideo: isCloudModelId(modelId),
       model: async () => config,
       async video(selected, run) {
-        const transport = createNodeProviderTransportFactory(desktopModelTransportOptions(selected, resolveProxy)).snapshot(selected).create()
+        const cloud = cloudModelPresetId(modelId)
+        const transport = (cloud
+          ? createDesktopRunModelTransport(selected, modelId, resolveProxy, authorizeCloudModel)
+          : createNodeProviderTransportFactory(desktopModelTransportOptions(selected, resolveProxy))).snapshot(selected).create()
         try {
-          return await run({ ...desktopVideoPorts, transport,
-            digest })
+          return await run({ ...desktopVideoPorts, transport, digest,
+            ...(cloud ? { uploadVideo: (source, selected, signal) => uploadCloudVideo(source, selected, cloud, transport, digest, signal) } : {}),
+          })
         } finally { await transport.close() }
       },
       async transcribe(identity, input, signal) {
@@ -911,9 +920,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       if (image && (fittedImages.has(id) || fittedImages.size < 6)) fittedImages.set(id, { stamp, image })
       return image
     })
+    const objectImages = desktopChat && isCloudModelId(modelId) && usesCloudMediaUrl(config, 'image')
     const sessionSource = createSqliteAgentSessionSource(db, {
       skillDataRoot: knowledgeRoot,
-      ...(supportsImages ? { images: {
+      ...(desktopChat && isCloudModelId(modelId) ? { mediaReferences: files => cloudAttachmentReferences(files, objectImages) } : {}),
+      ...(supportsImages && !objectImages ? { images: {
         maxInputBytes: IM_IMAGE_MAX_INPUT_BYTES,
         readImage: (identity, attachment, signal) => imageReferences.readImage(identity, attachment.attach_id, signal, Number(attachment.size)),
       } } : {}),
@@ -1027,9 +1038,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         }
       },
     })
-    const cloudModel = cloudModelPresetId(modelId)
-    const loopbackCloud = cloudModel && /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//.test(config?.base_url ?? '')
-    const transportFactory = createNodeProviderTransportFactory(loopbackCloud ? desktopTransportOptions(true) : desktopModelTransportOptions(config, resolveProxy))
+    const transportFactory = createDesktopRunModelTransport(config, modelId, resolveProxy, authorizeCloudModel)
     const agent = createSqliteAgentRuntime({
       observation,
       settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
@@ -1048,7 +1057,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         digest, nextId: randomUUID,
         ...runContext,
         preparation: { buildRag },
-        references: withViewMediaReferences(imageReferences.codec),
+        references: withViewMediaReferences(desktopChat && isCloudModelId(modelId)
+          ? createCloudAttachmentCodec(imageReferences.codec, config, transportFactory, desktopVideoPorts, resolveOwnedAttachment, digest, cloudModelPresetId(modelId))
+          : imageReferences.codec),
         resolveSteeredReferences: sessionSource.resolveSteeredReferences,
         async resolveSteeredAttachments(identity, text, ids, signal) {
           signal?.throwIfAborted()
@@ -1142,31 +1153,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           }
           return { modelIdentity: selection.modelIdentity, accessScopeHash: runAccessScope(identity), config, systemPrompt: contextState.systemPrompt }
         },
-        transportFactory: cloudModel ? {
-          snapshot(selected) {
-            const snapshot = transportFactory.snapshot(selected)
-            return {
-              networkIdentity: snapshot.networkIdentity,
-              create() {
-                const transport = snapshot.create()
-                return {
-                  close: () => transport.close(),
-                  async request(request, signal) {
-                    const token = await hostRequest('agent.cloud.authorize', { modelId, url: request.url }, signal)
-                    if (typeof token !== 'string' || !request.body || request.body instanceof Uint8Array ||
-                        Symbol.asyncIterator in request.body) throw new ProviderError('input_rejected')
-                    const headers = Object.fromEntries(Object.entries(request.headers)
-                      .filter(([name]) => !['authorization', 'x-api-key', 'api-key'].includes(name.toLowerCase())))
-                    return transport.request({
-                      ...request, body: { ...request.body, model: cloudModel },
-                      headers: { ...headers, Authorization: 'Bearer ' + token }, allowLocal: Boolean(loopbackCloud),
-                    }, signal)
-                  },
-                }
-              },
-            }
-          },
-        } : transportFactory,
+        transportFactory,
       },
     })
     provider = agent.provider
@@ -1206,6 +1193,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     }
   }
 
+  const authorizeCloudModel = (modelId: string, url: string, signal?: AbortSignal) =>
+    hostRequest('agent.cloud.authorize', { modelId, url }, signal)
   const scheduledAgent = createDesktopScheduledAgent({
     core, promptDirectory, observation, filterTools: configuredAgentTools,
     shell: task => createDesktopScheduledShellBinding(task, readDesktopShellPreferences),
@@ -1216,7 +1205,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       if (prepared.kind !== 'catalog') throw new CoreError('invalid_request', '定时任务工具目录无效')
       return prepared.definitions
     },
-    model: () => hostRequest('agent.schedules.model', {}) as Promise<ProviderConfig>,
+    model: () => hostRequest('agent.schedules.model', {}) as Promise<{ id: string; config: ProviderConfig }>,
+    authorizeCloudModel,
     ...scheduledImContext,
     async deliverIm(target, text) { await hostRequest('agent.schedules.im.deliver', { target, text }, AbortSignal.timeout(30_000)) },
     loadGroupStyle: (identity, signal) => readSqliteOwnerStylePreferences(db, identity.ownerId, signal, preferenceFiles, true),

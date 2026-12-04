@@ -97,7 +97,13 @@ function onClickOutside(event: MouseEvent) {
 onMounted(() => document.addEventListener('mousedown', onClickOutside))
 onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
 
-defineExpose({ close, open, root: rootRef })
+function show() {
+  if (props.disabled) return
+  triggerRef.value?.focus()
+  if (!open.value) toggle()
+}
+
+defineExpose({ close, open, show, root: rootRef })
 </script>
 
 <style scoped>

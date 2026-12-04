@@ -5,6 +5,7 @@
       v-model="q"
       :active="open"
       clearable
+      class="gs-search-input"
       :placeholder="t(desktop ? 'common.desktopSearchPlaceholder' : 'common.searchPlaceholder')"
       @focus="onFocus"
       @input="onInput"
@@ -292,6 +293,10 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
+.gs-search-input :deep(.search-input-field::placeholder) {
+  font: inherit;
+  opacity: .6;
+}
 .gs-shortcut { flex-shrink: 0; font: inherit; font-size: var(--font-size-sm); color: var(--content-tertiary); }
 
 /* ── 结果面板：与「添加/编辑活动」弹窗(.add-event-popup)、右键菜单(.popup-menu)同款白底毛玻璃；

@@ -1,7 +1,7 @@
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { createAgentRunCodec, sameRunIdentity } from '../agent/run/codec.js'
 import { terminalRunStates } from '../agent/run/lifecycle.js'
-import { sqliteAgentRunScope } from '../agent/run/sqlite-store.js'
+import { sqliteAgentRunScope, type PreviousSqliteCheckpoint } from '../agent/run/sqlite-store.js'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '../agent/models.js'
 import { crossRunProviderReasoning } from '../agent/providers/cross-run-reasoning.js'
 import type { ProviderContinuationStore } from '../agent/providers/runtime.js'
@@ -65,7 +65,7 @@ export function createDesktopContinuationStore(db: Kysely<Database>, secret: str
   }
 
   async function persist(tx: Transaction<Database>, identity: RunIdentity,
-    next: RunCheckpoint<CanonicalRunContext>, previous: RunCheckpoint<CanonicalRunContext> | null) {
+    next: RunCheckpoint<CanonicalRunContext>, previous: PreviousSqliteCheckpoint | null) {
     const reference = next.context?.continuationRef
     const { owner, session, run } = sqliteAgentRunScope(identity)
     if (terminalRunStates.has(next.status)) {
@@ -89,11 +89,11 @@ export function createDesktopContinuationStore(db: Kysely<Database>, secret: str
       return true
     }
     if (!reference) {
-      if (previous?.context?.continuationRef) await sql`DELETE FROM desktop_agent_continuations
+      if (previous?.continuationRef) await sql`DELETE FROM desktop_agent_continuations
         WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(tx)
       return
     }
-    if (reference === previous?.context?.continuationRef) return
+    if (reference === previous?.continuationRef) return
     const context = next.context!
     if (pending?.reference !== reference || !matches(pending.stored, context)
       || !sameRunIdentity(pending.identity, identity)) throw new Error('本机模型续接状态与检查点不匹配')

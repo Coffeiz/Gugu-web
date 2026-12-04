@@ -14,7 +14,9 @@ export function assertRunCheckpoint<C>(identity: RunIdentity, checkpoint: RunChe
   if (!sameRunIdentity(identity, checkpoint.identity)) throw new TypeError('Agent run checkpoint 身份不一致')
   if (!Number.isSafeInteger(checkpoint.version) || checkpoint.version < 0 || !Number.isSafeInteger(checkpoint.sequence) || checkpoint.sequence < 0) throw new TypeError('Agent run checkpoint 版本无效')
 }
-function aad(identity: RunIdentity, kind: 'checkpoint' | 'event' | 'continuation', id: string): Buffer {
+type PayloadKind = 'checkpoint' | 'event' | 'continuation' | 'checkpoint_context' | 'checkpoint_head'
+
+function aad(identity: RunIdentity, kind: PayloadKind, id: string): Buffer {
   return Buffer.from(`${identity.ownerId}\n${identity.sessionId}\n${identity.runId}\n${kind}\n${id}`, 'utf8')
 }
 function deriveKey(secretKey: string): Buffer {
@@ -24,7 +26,7 @@ function deriveKey(secretKey: string): Buffer {
 export function createAgentRunCodec(secretKey: string) {
   if (!secretKey) throw new TypeError('Agent run 加密密钥不能为空')
   const key = deriveKey(secretKey)
-  function encrypt(identity: RunIdentity, kind: 'checkpoint' | 'event' | 'continuation', id: string, value: unknown) {
+  function encrypt(identity: RunIdentity, kind: PayloadKind, id: string, value: unknown) {
     assertRunIdentity(identity)
     const json = JSON.stringify(value)
     if (json === undefined) throw new TypeError('Agent run 状态无法序列化')
@@ -32,7 +34,7 @@ export function createAgentRunCodec(secretKey: string) {
     cipher.setAAD(aad(identity, kind, id))
     return { nonce, payload: Buffer.concat([cipher.update(json, 'utf8'), cipher.final(), cipher.getAuthTag()]) }
   }
-  function decrypt<T>(identity: RunIdentity, kind: 'checkpoint' | 'event' | 'continuation', id: string, nonce: Uint8Array, payload: Uint8Array): T {
+  function decrypt<T>(identity: RunIdentity, kind: PayloadKind, id: string, nonce: Uint8Array, payload: Uint8Array): T {
     assertRunIdentity(identity)
     if (nonce.length !== 12 || payload.length < 16) throw new Error('Agent run 状态密文无效')
     try {
@@ -44,15 +46,24 @@ export function createAgentRunCodec(secretKey: string) {
     } catch { throw new Error('Agent run 状态无法安全解密') }
   }
   return {
+    encryptCheckpointContext(identity: RunIdentity, version: number, value: unknown) {
+      return encrypt(identity, 'checkpoint_context', String(version), value)
+    },
+    decryptCheckpointContext<T>(identity: RunIdentity, version: number, nonce: Uint8Array, payload: Uint8Array): T {
+      return decrypt<T>(identity, 'checkpoint_context', String(version), nonce, payload)
+    },
     encryptContinuation(identity: RunIdentity, reference: string, value: unknown) {
       return encrypt(identity, 'continuation', reference, value)
     },
     decryptContinuation<T>(identity: RunIdentity, reference: string, nonce: Uint8Array, payload: Uint8Array) {
       return decrypt<T>(identity, 'continuation', reference, nonce, payload)
     },
-    encryptCheckpoint<C>(checkpoint: RunCheckpoint<C>) { assertRunCheckpoint(checkpoint.identity, checkpoint); return encrypt(checkpoint.identity, 'checkpoint', 'current', checkpoint) },
-    decryptCheckpoint<C>(identity: RunIdentity, version: number, nonce: Uint8Array, payload: Uint8Array): RunCheckpoint<C> {
-      const checkpoint = decrypt<RunCheckpoint<C>>(identity, 'checkpoint', 'current', nonce, payload)
+    encryptCheckpoint<C>(checkpoint: RunCheckpoint<C>, split = false) {
+      assertRunCheckpoint(checkpoint.identity, checkpoint)
+      return encrypt(checkpoint.identity, split ? 'checkpoint_head' : 'checkpoint', 'current', checkpoint)
+    },
+    decryptCheckpoint<C>(identity: RunIdentity, version: number, nonce: Uint8Array, payload: Uint8Array, split = false): RunCheckpoint<C> {
+      const checkpoint = decrypt<RunCheckpoint<C>>(identity, split ? 'checkpoint_head' : 'checkpoint', 'current', nonce, payload)
       assertRunCheckpoint(identity, checkpoint)
       if (checkpoint.version !== version) throw new Error('Agent run checkpoint 版本不一致')
       return checkpoint

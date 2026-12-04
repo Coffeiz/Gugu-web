@@ -158,7 +158,6 @@ async function submit() {
 .feedback-textarea:focus:not(:disabled) {
   border-color: var(--input-border-focus);
 }
-.feedback-textarea::placeholder { color: var(--input-placeholder); }
 
 .char-count {
   text-align: right; font-size: 11px; color: var(--content-tertiary);

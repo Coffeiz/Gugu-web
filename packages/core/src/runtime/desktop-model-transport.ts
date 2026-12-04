@@ -1,0 +1,72 @@
+import { desktopByokRefHeader, desktopByokModelIdPattern } from '../byok/desktop-inference.js'
+import { ProviderError } from '../agent/providers/errors.js'
+import type { ProviderConfig, ProviderTransportFactory } from '../agent/providers/contracts.js'
+import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '../agent/providers/transport/node.js'
+
+export function cloudModelPresetId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  return /^cloud_[0-9a-f]{20}_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(value)?.[1]
+}
+
+export function cloudVideoUploadUrl(baseUrl: string, presetId: string) {
+  return baseUrl.replace(/\/+$/, '') + '/media/video/' + presetId
+}
+
+export function cloudObjectUploadUrl(baseUrl: string, presetId: string) {
+  return baseUrl.replace(/\/+$/, '') + '/media/object/' + presetId
+}
+
+export function isCloudModelId(value: unknown): value is `cloud_${string}` {
+  return cloudModelPresetId(value) !== undefined
+}
+
+export function isDesktopByokModelId(value: unknown): value is `byok_${string}` | `host_${string}` {
+  return typeof value === 'string' && desktopByokModelIdPattern.test(value)
+}
+
+/** 云模型通过当前账号授权代理调用，凭据留在宿主。 */
+export function createDesktopRunModelTransport(
+  config: ProviderConfig,
+  modelId: string | undefined,
+  resolveProxy: NodeProviderTransportOptions['resolveProxy'],
+  authorize: (modelId: string, url: string, signal: AbortSignal) => Promise<unknown>,
+): ProviderTransportFactory {
+  const cloudModel = cloudModelPresetId(modelId)
+  const accountRef = typeof modelId === 'string' ? desktopByokModelIdPattern.exec(modelId)?.[1] : undefined
+  const loopbackRelay = (cloudModel || accountRef) && /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//.test(config.base_url ?? '')
+  const base = createNodeProviderTransportFactory(loopbackRelay
+    ? desktopTransportOptions(true) : { ...desktopModelTransportOptions(config, resolveProxy), ...(accountRef ? { allowLocal: true } : {}) })
+  if (!modelId || (!cloudModel && !accountRef)) return base
+  return {
+    snapshot(selected) {
+      const snapshot = base.snapshot(selected)
+      return {
+        networkIdentity: snapshot.networkIdentity,
+        create() {
+          const transport = snapshot.create()
+          return {
+            close: () => transport.close(),
+            async request(request, signal) {
+              const token = await authorize(modelId, request.url, signal)
+              const upload = Boolean(cloudModel && request.method === 'POST' &&
+                request.url === cloudVideoUploadUrl(config.base_url ?? '', cloudModel))
+              const body = request.body
+              if (typeof token !== 'string' || !body ||
+                  (upload !== (body instanceof Uint8Array || Symbol.asyncIterator in body))) throw new ProviderError('input_rejected')
+              const headers = Object.fromEntries(Object.entries(request.headers)
+                .filter(([name]) => !['authorization', 'x-api-key', 'api-key', desktopByokRefHeader].includes(name.toLowerCase())))
+              return transport.request({
+                ...request, body: cloudModel && !upload ? { ...body, model: cloudModel } : body,
+                headers: {
+                  ...headers, Authorization: 'Bearer ' + token,
+                  ...(accountRef ? { [desktopByokRefHeader]: accountRef } : {}),
+                },
+                allowLocal: Boolean(loopbackRelay || accountRef),
+              }, signal)
+            },
+          }
+        },
+      }
+    },
+  }
+}

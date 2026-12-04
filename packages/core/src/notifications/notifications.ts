@@ -22,21 +22,28 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
   const createdAt = backend === 'postgres'
     ? sql`to_char(n.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00:00'`
     : sql`n.created_at`
-  return {
-    async list(rawOwner: string, registered: Date | string, limit: number, before?: number, unreadOnly = false) {
-      const v = viewer(rawOwner, registered)
-      const result = await sql<Notice>`SELECT * FROM (SELECT ${columns},${createdAt} AS created_at,(r.id IS NULL) AS unread,
-        CASE WHEN n.created_by='scheduled_task' THEN 'scheduled_task' ELSE 'system' END AS source,
+  const history = (v: ReturnType<typeof viewer>, fields = sql``) => sql`SELECT ${fields}(r.id IS NULL) AS unread,
         ROW_NUMBER() OVER (PARTITION BY (n.created_by='scheduled_task') ORDER BY n.created_at DESC,n.id DESC) AS rank
         FROM site_notifications n
         LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_id=${v.storedOwner}
         LEFT JOIN notification_dismissals d ON d.notification_id=n.id AND d.user_id=${v.storedOwner}
-        WHERE (n.target='all' OR n.target=${v.owner}) AND n.created_at>=${v.registered} AND n.persist=TRUE AND d.id IS NULL
-        ) history WHERE rank<=${NOTIFICATION_HISTORY_LIMIT}
+        WHERE (n.target='all' OR n.target=${v.owner}) AND n.created_at>=${v.registered} AND n.persist=TRUE AND d.id IS NULL`
+  return {
+    async list(rawOwner: string, registered: Date | string, limit: number, before?: number, unreadOnly = false) {
+      const v = viewer(rawOwner, registered)
+      const result = await sql<Notice>`SELECT * FROM (${history(v, sql`${columns},${createdAt} AS created_at,
+        CASE WHEN n.created_by='scheduled_task' THEN 'scheduled_task' ELSE 'system' END AS source,`)}) history
+        WHERE rank<=${NOTIFICATION_HISTORY_LIMIT}
         ${before === undefined ? sql`` : sql`AND id<${before}`}
         ${unreadOnly ? sql`AND unread=TRUE` : sql``}
         ORDER BY ${newest} LIMIT ${Math.max(1, Math.min(limit, NOTIFICATION_HISTORY_LIMIT * 2))}`.execute(db)
       return result.rows.map(row => ({ id: Number(row.id), source: row.source, title: row.title, content: row.content, color: row.color, time: iso(row.created_at), unread: Boolean(row.unread) }))
+    },
+    async countUnread(rawOwner: string, registered: Date | string) {
+      const result = await sql<{ count: string | number }>`SELECT COUNT(*) AS count
+        FROM (${history(viewer(rawOwner, registered))}) history
+        WHERE rank<=${NOTIFICATION_HISTORY_LIMIT} AND unread=TRUE`.execute(db)
+      return Number(result.rows[0]!.count)
     },
     async latestBubble(rawOwner: string, registered: Date | string) {
       const v = viewer(rawOwner, registered)

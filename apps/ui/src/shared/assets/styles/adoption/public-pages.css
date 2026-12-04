@@ -85,7 +85,7 @@
   border-color: var(--input-border-focus);
   box-shadow: var(--input-hover-shadow);
 }
-.admin-login .field input::placeholder { color: var(--input-placeholder); }
+
 .admin-login .field input:disabled { opacity: 0.5; }
 
 .admin-login .error-msg {
@@ -173,10 +173,6 @@ html[data-theme='dark'][data-family] .auth-page .field input {
   background: var(--input-bg);
   border-color: var(--input-border);
   box-shadow: var(--input-hover-shadow);
-}
-
-html[data-theme='dark'][data-family] .auth-page .field input::placeholder {
-  color: var(--input-placeholder);
 }
 
 html[data-theme='dark'][data-family] .auth-page .field input:hover:not(:disabled):not(:focus) {

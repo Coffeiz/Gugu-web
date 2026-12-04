@@ -617,7 +617,6 @@ defineExpose({ rootEl: cardRef })
 .nc-edit-head > :deep(.color-swatches) {
   position: absolute; top: 1px; right: 0; margin-right: 0;
 }
-.nc-title-input::placeholder { color: var(--text-secondary); opacity: 0.5; font-weight: 400; }
 
 .note-card.canvas-mode { background: rgba(255,252,238,0.97); min-height: 0; }
 /* 画布模式下改回 visible——.note-card 平时 overflow:hidden（裁掉溢出圆角的正文/标题内容），

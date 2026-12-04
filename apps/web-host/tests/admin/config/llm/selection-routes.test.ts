@@ -15,10 +15,15 @@ test('管理员激活删除权限、404与400历史语义及持久化失败边�
   assert.equal(writes,0);assert.equal(invalidations,0)
   assert.equal((await app.inject({method:'POST',url:`${base}/missing/activate`,headers})).statusCode,404);assert.equal(invalidations,0)
   assert.equal((await app.inject({method:'DELETE',url:`${base}/a`,headers})).statusCode,400);assert.equal(invalidations,0)
-  assert.deepEqual((await app.inject({method:'DELETE',url:`${base}/missing`,headers})).json(),{deleted:'missing'});assert.equal(invalidations,1)
+  assert.equal((await app.inject({method:'DELETE',url:`${base}/missing`,headers})).statusCode,404);assert.equal(invalidations,0)
   assert.deepEqual((await app.inject({method:'POST',url:`${base}/b/activate`,headers})).json(),{active_id:'b'});assert.equal((document.ai as Record<string,unknown>).model,'b')
   failState=true;const failure=await app.inject({method:'DELETE',url:`${base}/a`,headers});assert.equal(failure.statusCode,500);assert.doesNotMatch(failure.body,/synthetic-state|syntheticsecretvalue/);assert.deepEqual((document.ai_presets as Record<string,unknown>).items,[{id:'b',model:'b'}])
-  failState=false;assert.equal((await app.inject({method:'DELETE',url:`${base}/missing`,headers})).statusCode,400)
+  failState=false;assert.equal((await app.inject({method:'DELETE',url:`${base}/missing`,headers})).statusCode,404)
   failSave=true;assert.equal((await app.inject({method:'POST',url:`${base}/b/activate`,headers})).statusCode,503)
+  failSave=false
+  assert.deepEqual((await app.inject({method:'DELETE',url:`${base}/b`,headers})).json(),{deleted:'b'})
+  assert.deepEqual(document.ai_presets,{active_id:null,items:[]})
+  assert.equal((document.ai as Record<string,unknown>).model,'')
+  assert.equal((document.ai as Record<string,unknown>).api_key,'')
  }finally{await app.close()}
 })

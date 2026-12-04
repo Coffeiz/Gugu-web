@@ -494,7 +494,7 @@ onUnmounted(() => {
 .terminal-input input { min-width:0; flex:1; border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); padding:var(--space-sm) var(--space-sm); font:12px ui-monospace,SFMono-Regular,Menlo,monospace; transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .terminal-rename:focus,
 .terminal-input input:focus { background:var(--input-bg-focus); border-color:var(--input-border-focus); }
-.terminal-input input::placeholder { color:var(--input-placeholder); opacity:1; }
+
 .terminal-rename::selection,
 .terminal-input input::selection { background:var(--selection-bg); color:var(--selection-fg); }
 .terminal-associations { color:var(--content-tertiary); font-size:10px; overflow-wrap:anywhere; }

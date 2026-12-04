@@ -36,10 +36,10 @@ export const mailPreviewRoute = { endpoint: '/__desktop-preview/mail', methods: 
 
 export const desktopPreviewRoutes = [
   { endpoint: '/__desktop-preview/logs', methods: ['readLogs'] },
-  { endpoint: '/__desktop-preview/preferences', methods: ['appearance', 'updateAppearance', 'onboarding', 'agentPreference', 'deviceInfo', 'remoteAccount', 'remoteLogin', 'remoteLogout', 'remoteByok', 'agentUsage', 'dataInventory', 'exportBusinessArchive', 'preflightBusinessArchive', 'applyBusinessArchive', 'clearAgentMemory', 'clearAgentAttachments'] },
+  { endpoint: '/__desktop-preview/preferences', methods: ['appearance', 'updateAppearance', 'onboarding', 'agentPreference', 'deviceInfo', 'remoteAccount', 'projectSyncRevision', 'remoteLogin', 'remoteLogout', 'remoteByok', 'agentUsage', 'dataInventory', 'exportBusinessArchive', 'preflightBusinessArchive', 'applyBusinessArchive', 'clearAgentMemory', 'clearAgentAttachments'] },
   filesPreviewRoute,
   { endpoint: '/__desktop-preview/im', methods: ['telegramGateway', 'wechatPairing', 'feishuPairing', 'qqPairing'] },
   resourcesPreviewRoute,
   mailPreviewRoute,
   ...workspacePreviewRoutes,
-] as const satisfies readonly { endpoint: string; methods: readonly (keyof DesktopBridge)[] }[]
+] as const satisfies readonly { endpoint: string; methods: readonly (keyof DesktopBridge | 'projectSyncRevision')[] }[]

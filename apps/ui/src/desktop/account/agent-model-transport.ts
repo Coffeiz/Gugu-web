@@ -40,6 +40,7 @@ export function requestDesktopAuxiliaryModel(command: Parameters<DesktopBridge['
 }
 
 type DesktopModelCommand = Parameters<DesktopBridge['agentModel']>[0]
+export function requestDesktopAgentModel(command: DesktopModelCommand & { action: 'chat_select' }): Promise<null>
 export function requestDesktopAgentModel(command: DesktopModelCommand & { action: 'chat_list' }): Promise<import('@gugu/core/desktop').DesktopChatModelList>
 export function requestDesktopAgentModel(command: DesktopModelCommand & { action: 'capabilities' }): Promise<import('@gugu/core/desktop').DesktopAgentModelCapabilities>
 export function requestDesktopAgentModel(command: DesktopModelCommand & { action: 'probe' }): Promise<import('@gugu/core/desktop').DesktopAgentMediaResult>

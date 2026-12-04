@@ -158,6 +158,8 @@ import { createPostgresUserBotsReader } from '../modules/im/bots.js'
 import { createImPlatformSettingsReader } from '../modules/im/settings.js'
 import { createConfiguredByokEnvelope } from '../modules/byok/crypto.js'
 import { readConfiguredByokMasterKeys } from '../modules/byok/crypto.js'
+import { createDesktopPlatformModel } from '../modules/byok/desktop-platform-model.js'
+import { createDesktopPlatformQuota } from '../modules/byok/desktop-platform-quota.js'
 import { createByokService } from '../modules/byok/service.js'
 import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSearchAvailability, createDesktopRemoteSimilarImageExecutor } from '../modules/agent/tools/search.js'
 import { createByokGateReader } from '../modules/byok/policy.js'
@@ -1874,7 +1876,17 @@ export async function createWebUiApp(
     }) },
     taskFilesystemAuthorization: createTaskFilesystemAuthorization(core.db, { confirmations: filesystemAuthorizationConfirmations, enabled: createTaskAuthorizationEnabledReader(resolveConfigOverridePath(env), env), fingerprint: createSecurityEventFingerprint(config.secretKey), ...(config.redisUrl ? { recordMetric: createRedisFilesystemAuthorizationMetric(config.redisUrl) } : {}) }),
     taskFilesystemRevoke: { revoke: createTaskFilesystemRevoker(core.db, { revokeConfirmation: (owner, summary, identity) => filesystemAuthorizationConfirmations.revoke(owner, summary, identity), fingerprint: createSecurityEventFingerprint(config.secretKey), ...(config.redisUrl ? { recordMetric: createRedisFilesystemRevokeMetric(config.redisUrl) } : {}) }) },
-    ...createByokService(core.db, pool, env),
+    ...createByokService(core.db, pool, env, {
+      secret: config.secretKey, createTransport: attachmentEgress.createTransport,
+      platform: {
+        select: createDesktopPlatformModel(runtimeConfigPath, env, config.secretKey),
+        admit: createDesktopPlatformQuota(pool, userQuotaSettings(config, env)),
+        defaultLimit6h: userQuotaSettings(config, env).defaultLimit6h,
+        createTransport: (model, signal) => ['local', 'ollama'].includes(model.provider ?? '')
+          ? createNodeProviderTransport({ allowLocal: true, environment: () => env })
+          : attachmentEgress.createTransport(signal),
+      },
+    }),
     desktopAgentDeepResearch: {
       run: createDesktopRemoteDeepResearchExecutor(desktopRemoteSearch),
       available: createDesktopRemoteSearchAvailability(desktopRemoteSearch, 'deepResearch'),

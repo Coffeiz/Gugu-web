@@ -7,6 +7,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ProjectRecord } from '../../../src/contracts/index.js'
 import { LocalRuntime } from '../../../dist/runtime/local.js'
+import { openSqliteRuntime } from '../../../src/data/sqlite.js'
+import { createKyselyProjectCreateRuntime } from '../../../src/projects/create-store.js'
+import { createAgentProjectCreator } from '../../../src/agent/tools/projects/creation-port.js'
+import { createAgentProjectUpdater } from '../../../src/projects/project-update.js'
+import { createKyselyProjectUpdateTransaction } from '../../../src/projects/update-store.js'
 import SQLite from 'better-sqlite3'
 import { desktopFrame } from '../../../src/runtime/commands.js'
 
@@ -112,12 +117,12 @@ describe('独立 Node Host 与 SQLite Worker', () => {
     ])
     expect(frames.code).toBe(0)
     expect(frames.frames[0]).toMatchObject({ v: 2, event: 'ready', capabilities: expect.arrayContaining(['operation_receipts', 'undo_mind_v1']) })
-    expect(frames.frames[1]).toMatchObject({ id: 1, result: { available: true } })
-    expect(frames.frames[2]).toMatchObject({ id: 2, error: { code: 'not_found' } })
-    expect(frames.frames[3]).toMatchObject({ id: 3, error: { code: 'invalid_request' } })
-    expect(frames.frames[4]).toMatchObject({ id: 4, error: { code: 'invalid_request' } })
-    expect(frames.frames[5].result.events).toHaveLength(1)
-    expect(frames.frames[6].result.events).toEqual([])
+    expect(frames.frames.find(frame => frame.id === 1)).toMatchObject({ id: 1, result: { available: true } })
+    expect(frames.frames.find(frame => frame.id === 2)).toMatchObject({ id: 2, error: { code: 'not_found' } })
+    expect(frames.frames.find(frame => frame.id === 3)).toMatchObject({ id: 3, error: { code: 'invalid_request' } })
+    expect(frames.frames.find(frame => frame.id === 4)).toMatchObject({ id: 4, error: { code: 'invalid_request' } })
+    expect(frames.frames.find(frame => frame.id === 5).result.events).toHaveLength(1)
+    expect(frames.frames.find(frame => frame.id === 6).result.events).toEqual([])
   })
   it('旧 v1 进程握手与读取格式保持不变', () => {
     const result = spawnSync(process.execPath, [entry, '--database', file(), '--protocol', '1'], {
@@ -244,6 +249,40 @@ describe('独立 Node Host 与 SQLite Worker', () => {
       version: 2,
     })
   })
+  it('桌面看板与 Agent 操作同一项目，并拒绝旧版本写入', async () => {
+    const path = file()
+    const result = exchange(path, [
+      request(1, 'projects.board.create', { fields: { name: '合成项目', priority: 'high' } }, randomUUID()),
+      request(2, 'projects.rename', { id: 1, version: 1, name: '更新名称' }, randomUUID()),
+      request(3, 'projects.board.update', { id: 1, version: 1, fields: { name: '旧版本写入' } }, randomUUID()),
+      request(4, 'projects.board.get', { id: 1 }),
+    ])
+    expect(result.code).toBe(0)
+    const reply = (id: number) => result.frames.find(frame => frame.id === id)
+    expect(reply(1)).toMatchObject({ result: { id: 1, version: 1, priority: 'high' } })
+    expect(reply(2)).toMatchObject({ result: { id: 1, version: 2, name: '更新名称' } })
+    expect(reply(3)).toMatchObject({ error: { code: 'conflict' } })
+    expect(reply(4)).toMatchObject({ result: { id: 1, version: 2, name: '更新名称' } })
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const create = createAgentProjectCreator(createKyselyProjectCreateRuntime({
+        db: runtime.db, backend: 'sqlite', async publishProjectCreated() {},
+      }))
+      expect(await create(ownerId, { project_name: 'Agent 项目', start_date: '2026-11-01', deadline: '2026-12-31' },
+        { idempotencyKey: null })).toMatchObject({ success: true })
+      const update = createAgentProjectUpdater({
+        transaction: work => runtime.db.transaction().execute(tx => work(createKyselyProjectUpdateTransaction(tx, 'sqlite', ownerId))),
+        async renameProjectDirectory() {}, async publishProjectUpdated() {}, async getFileCount() { return 0 },
+      })
+      expect(await update(ownerId, 1, { name: 'Agent 更新', version: 2 })).toMatchObject({ id: 1, version: 3 })
+    } finally { await runtime.close() }
+    const reopened = exchange(path, [
+      request(1, 'projects.board.get', { id: 1 }),
+      request(2, 'projects.board.update', { id: 2, version: 1, fields: { name: '看板更新' } }, randomUUID()),
+    ])
+    expect(reopened.frames.find(frame => frame.id === 1)).toMatchObject({ result: { name: 'Agent 更新', version: 3 } })
+    expect(reopened.frames.find(frame => frame.id === 2)).toMatchObject({ result: { name: '看板更新', version: 2 } })
+  }, 20_000)
   it('拒绝 Shell、FS、身份覆盖、缺少操作 ID、错误版本和非法 UTF-8/超长帧', () => {
     const path = file(),
       result = exchange(path, [

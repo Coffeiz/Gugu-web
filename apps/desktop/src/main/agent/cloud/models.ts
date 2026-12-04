@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { bindRemoteSession } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'
 import type { ProviderConfig } from '@gugu/core/providers'
-import { cloudModelPresetId } from './cloud-model-id.js'
-import { DesktopError } from '../core-host.js'
+import { cloudModelPresetId, cloudObjectUploadUrl, cloudVideoUploadUrl } from '@gugu/core/desktop/model-transport'
+import { DesktopError } from '../../core-host.js'
 
 const root = '/api/v1/desktop/inference/v1'
 const formats = new Set(['openai', 'responses', 'anthropic'])
@@ -25,21 +25,29 @@ export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSessi
     if (!Array.isArray(models)) return []
     return models.slice(0, 500).flatMap(value => {
       if (!value || typeof value !== 'object') return []
-      const { id, name, provider, api_format, model, context_tokens, max_tokens } = value
-      if (typeof id !== 'string' || !uuid.test(id) || typeof name !== 'string' || !name || name.length > 120 ||
+      const { id, name, provider, api_format, model, context_tokens, max_tokens, thinking_mode, image, audio, video, url_media } = value
+      if (typeof id !== 'string' || !uuid.test(id) || typeof name !== 'string' || !name || name.length > 200 ||
           !providers.has(provider) || !formats.has(api_format) || typeof model !== 'string' || !model || model.length > 200 ||
           !Number.isSafeInteger(context_tokens) || !Number.isSafeInteger(max_tokens) ||
           max_tokens < 1 || context_tokens < max_tokens) return []
       const config: ProviderConfig = {
         provider, api_format, base_url: session.origin + root, model, timeout_ms: 120_000,
         context_tokens, max_tokens, web_search_enabled: false,
-        image: false, audio: false, video: false,
+        cloud_url_media: Array.isArray(url_media) ? url_media.filter(kind => kind === 'image' || kind === 'video') : [],
+        image: image === true, audio: audio === true, video: video === true,
+        ...(thinking_mode === 'disabled' || thinking_mode === 'adaptive' ? { thinking: thinking_mode } :
+          typeof thinking_mode === 'string' && /^(minimal|low|medium|high|xhigh|max)$/.test(thinking_mode)
+            ? { thinking: 'adaptive', reasoning_effort: thinking_mode } : {}),
       }
       return [{ id: scope(session) + id, name, config }]
     })
   }
 
   return {
+    async isCurrentAccount(id: string) {
+      const session = await sessions.read()
+      return session?.provider === 'official-saas' && id.startsWith(scope(session))
+    },
     async list() {
       return (await load().catch(() => [])).map(({ id, name }) => ({ id, model: '咕咕云 · ' + name }))
     },
@@ -50,9 +58,13 @@ export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSessi
     },
     async authorize(id: unknown, target: unknown) {
       const session = await sessions.read()
-      if (session?.provider !== 'official-saas' || !cloudModelPresetId(id) || typeof id !== 'string' || !id.startsWith(scope(session)) || typeof target !== 'string' ||
-          !['/chat/completions', '/responses', '/messages'].some(path => target === session.origin + root + path))
+      const presetId = cloudModelPresetId(id)
+      if (session?.provider !== 'official-saas' || !presetId || typeof id !== 'string' || !id.startsWith(scope(session)))
         throw new DesktopError('model_unavailable', '咕咕云模型账号会话已变更')
+      const base = session.origin + root
+      if (target !== cloudVideoUploadUrl(base, presetId) && target !== cloudObjectUploadUrl(base, presetId) &&
+          !['/chat/completions', '/responses', '/messages'].some(path => target === base + path))
+        throw new DesktopError('model_unavailable', '咕咕云模型请求地址无效')
       return session.token
     },
   }

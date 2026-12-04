@@ -67,7 +67,7 @@ import { type AdminIndexRebuildRouteOptions } from '../modules/admin/index-rebui
 import { type UserBotUnbindOptions } from '../modules/im/connect/unbind.js'
 import type { createPortabilityJobReader } from '@gugu/core/data-portability/read-jobs'
 import type { UserBotsListOptions } from '../modules/im/routes.js'
-import type { CredentialDeleteOptions, CredentialCreateOptions, CredentialListOptions, CredentialPatchRouteOptions, CredentialModelsPreviewRouteOptions, CredentialTestPreviewRouteOptions, ByokMediaProbeOptions, ProviderCapabilityPreviewOptions } from '../modules/byok/routes.js'
+import type { CredentialDeleteOptions, CredentialCreateOptions, CredentialListOptions, CredentialPatchRouteOptions, LlmSelectionWriter, CredentialModelsPreviewRouteOptions, CredentialTestPreviewRouteOptions, ByokMediaProbeOptions, ProviderCapabilityPreviewOptions } from '../modules/byok/routes.js'
 import { type UserSkillListOptions } from '../modules/skills/routes.js'
 import { type ImMemorySummaryOptions } from '../modules/admin/memory.js'
 import { type AdminUserBanOptions } from '../modules/admin/users.js'
@@ -380,6 +380,8 @@ export interface WebUiOptions {
   taskFilesystemRevoke?: Omit<TaskFilesystemRevokeOptions, 'requireUser' | 'ownerIdFromRequest'>
   credentialDelete?: Omit<CredentialDeleteOptions, 'requireUser' | 'ownerIdFromRequest'>
   credentialCreate?: Omit<CredentialCreateOptions, 'requireUser' | 'ownerIdFromRequest'>
+  desktopByokInference?: import('../modules/byok/desktop-inference.js').DesktopByokInference
+  selectLlm?: LlmSelectionWriter
   credentialPatch?: Omit<CredentialPatchRouteOptions, 'requireUser' | 'ownerIdFromRequest'>
   credentialModelsPreview?: Omit<CredentialModelsPreviewRouteOptions, 'requireUser' | 'ownerIdFromRequest'>
   credentialTestPreview?: Omit<CredentialTestPreviewRouteOptions, 'requireUser' | 'ownerIdFromRequest'>

@@ -379,6 +379,23 @@ it('拖出解析已选工作区的文件和目录，拒绝链接和越界路径'
   }
 })
 
+it('按名称打开个人文件根目录中的文件夹，其他位置的同名目录仍需准确路径', async () => {
+  const root = await files.personalRoot()
+  const path = join(root, '报价方案')
+  await mkdir(path)
+  await mkdir(join(root, '归档一', '报价方案'), { recursive: true })
+  await mkdir(join(root, '归档二', '报价方案'), { recursive: true })
+  const signal = new AbortController().signal
+
+  const result = await files.openAgentFolder('报价方案', signal)
+  expect(result.file).toMatchObject({ name: '报价方案', location: { kind: 'host_absolute', value: path } })
+  await expect(files.resolveWorkspaceReference(result.file!.referenceId)).resolves.toMatchObject({ type: 'folder', path })
+  await expect(files.openAgentFolder(join(directory, '库外目录'), signal)).resolves.toHaveProperty('error')
+
+  await rm(path, { recursive: true })
+  await expect(files.openAgentFolder('报价方案', signal)).resolves.toMatchObject({ error: expect.stringContaining('多个同名文件夹') })
+})
+
 it('工具搜索支持 AND、本机绝对路径和工作区边界', async () => {
   const root = await files.personalRoot()
   await mkdir(join(root, '样本目录'))

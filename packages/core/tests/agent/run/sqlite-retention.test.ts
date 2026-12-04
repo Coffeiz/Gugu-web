@@ -14,7 +14,7 @@ it('事件与检查点带保留期时间列，历史运行按正文时间回填'
   const path = join(directory, 'core.db')
   try {
     await initializeSqlite(path)
-    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const { runtime } = await openSqliteRuntime(path)
     try {
       const eventColumns = (await sql<{ name: string }>`PRAGMA table_info(agent_run_events)`.execute(runtime.db)).rows.map(row => row.name)
       const checkpointColumns = (await sql<{ name: string }>`PRAGMA table_info(agent_run_checkpoints)`.execute(runtime.db)).rows.map(row => row.name)
@@ -46,12 +46,18 @@ it('只有过期终态运行被回收，活跃、租约未过期和未过期运�
       await insert('recent-run', 'completed', now - 60 * 60 * 1000)
       await insert('running-run', 'running', now - 10 * DAY)
       await insert('leased-run', 'completed', now - 10 * DAY)
+      await sql`INSERT INTO desktop_agent_checkpoint_context(user_id,session_id,run_id,version,nonce,payload)
+        VALUES(${owner},${session.id},'expired-run',1,${Buffer.alloc(12)},${Buffer.alloc(256)}),
+              (${owner},${session.id},'running-run',1,${Buffer.alloc(12)},${Buffer.alloc(256)})`.execute(db)
       await sql`INSERT INTO agent_run_leases(user_id,session_id,run_id,token,fence,expires_at_ms)
         VALUES(${owner},${session.id},'leased-run','synthetic-token',1,${now + 60_000})`.execute(db)
 
       const cleaned = await cleanupSqliteAgentRunRetention(db, { now, retentionMs: 7 * DAY })
       expect(cleaned.runs).toBe(1)
       expect(cleaned.events).toBe(1)
+      expect(cleaned.freedBytes).toBe(64 + 128 + 256)
+      expect((await sql`SELECT run_id FROM desktop_agent_checkpoint_context`.execute(db)).rows)
+        .toEqual([{ run_id: 'running-run' }])
       const remaining = (await sql<{ run_id: string }>`SELECT run_id FROM agent_run_checkpoints ORDER BY run_id`.execute(db)).rows.map(row => row.run_id)
       expect(remaining).toEqual(['leased-run', 'recent-run', 'running-run'])
       const events = (await sql<{ run_id: string }>`SELECT run_id FROM agent_run_events ORDER BY run_id`.execute(db)).rows.map(row => row.run_id)

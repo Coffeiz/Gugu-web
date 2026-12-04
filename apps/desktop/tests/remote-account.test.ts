@@ -113,7 +113,7 @@ it('客户端隔离服务器来源，拒绝跨站跳转和无加密的远程地�
   })
   const input = { provider: 'self-hosted' as const, server: session.origin, username: '示例', password: 'synthetic-password' }
   await expect(client.login({ ...input, server: 'http://gugu.example.test' })).rejects.toMatchObject({ code: 'invalid_request' })
-  await expect(client.login({ ...input, provider: 'official-saas' })).rejects.toMatchObject({ code: 'unsupported' })
+  await expect(client.login({ ...input, provider: 'official-saas' })).rejects.toMatchObject({ code: 'invalid_request' })
   expect(calls).toHaveLength(0)
   await client.login(input)
   expect(calls.map(call => [call.url.origin, call.authorization, call.redirect])).toEqual([
@@ -246,4 +246,28 @@ it('桌面统计默认关闭，撤回授权后停止两类上传并清除离线�
   } finally {
     track.stop()
   }
+})
+
+it('项目同步仅接收当前 SaaS 账号的授权操作，退出后停止后台同步', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-remote-project-sync-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const current = { ...session, provider: 'official-saas' as const }
+  await store.write(current)
+  const client = createRemoteAuthClient(async url =>
+    String(url).endsWith('/me') ? Response.json(user) : new Response(null, { status: 204 }))
+  const sync = vi.fn(async () => ({ bound: true }))
+  let background: (() => Promise<unknown>) | undefined
+  const handlers = createRemoteAccountHandlers(store, client, undefined, undefined, sync, callback => { background = callback })
+  const target = { origin: current.origin, accountId: current.accountId }
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, action: 'enable-auto' }))
+    .resolves.toMatchObject({ projectSync: { bound: true } })
+  expect(sync).toHaveBeenLastCalledWith(current, { action: 'enable-auto' })
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, origin: 'https://other.example.test', action: 'enable-auto' }))
+    .rejects.toMatchObject({ code: 'session_changed' })
+  await background?.()
+  expect(sync).toHaveBeenCalledTimes(2)
+  await handlers[DESKTOP_CHANNELS.remoteLogout]()
+  await background?.()
+  expect(sync).toHaveBeenCalledTimes(2)
 })

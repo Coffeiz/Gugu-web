@@ -96,62 +96,51 @@ it('后台运行时发送区可以中断，同时保留草稿的发送入口', (
   }
 })
 
-it('Web 打开聊天时采用配置默认模型，手动切换仅作用于当前窗口', async () => {
+it('Web 聊天读取账号当前模型，切换后其他窗口打开时读取同一选择', async () => {
   const key = 'gugu:chat-model:42'
   localStorage.setItem(key, 'server')
-  const list = vi.spyOn(byokApi, 'list').mockResolvedValue({
+  let current: number | null = 7
+  const list = vi.spyOn(byokApi, 'list').mockImplementation(async () => ({
     enabled: true,
-    items: [
-      { id: 7, capability: 'llm', has_value: true, enabled: true, model: '配置默认模型' },
-      { id: 8, capability: 'llm', has_value: true, enabled: false, model: '备用模型' },
-    ],
-  } as Awaited<ReturnType<typeof byokApi.list>>)
-  const { app, host, composer } = mountComposer(createWebChatModelCatalog(() => 42))
+    items: [7, 8].map(id => ({
+      id, capability: 'llm', has_value: true, enabled: current === id, model: `模型 ${id}`,
+    })),
+  }))
+  const persist = vi.spyOn(byokApi, 'selectLlm').mockImplementation(async id => { current = id })
+  const catalog = createWebChatModelCatalog(() => 42)
+  const { app, host } = mountComposer(catalog)
 
+  function trigger(root: HTMLElement) {
+    return root.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('chatComposer.model')}"]`)
+  }
   async function select(label: string) {
-    const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('chatComposer.model')}"]`)
-    trigger?.click()
+    trigger(host)?.click()
     await nextTick()
     const option = [...document.querySelectorAll<HTMLButtonElement>('.chat-composer-option')]
       .find(button => button.textContent?.trim() === label)
     expect(option).toBeDefined()
     option?.click()
-    await nextTick()
+    await vi.waitFor(() => expect(trigger(host)?.textContent?.trim()).toBe(label))
   }
 
   try {
-    await vi.waitFor(() => expect(composer.value?.selectedCredentialId()).toBe(7))
+    await vi.waitFor(() => expect(trigger(host)?.textContent?.trim()).toBe('模型 7'))
     await select(i18n.global.t('chatComposer.defaultModel'))
-    expect(composer.value?.selectedCredentialId()).toBeNull()
-    expect(localStorage.getItem(key)).toBe('server')
-    await select('备用模型')
-    expect(composer.value?.selectedCredentialId()).toBe(8)
-    expect(localStorage.getItem(key)).toBe('server')
+    expect(persist).toHaveBeenLastCalledWith(null)
+    await select('模型 8')
+    expect(persist).toHaveBeenLastCalledWith(8)
+    const reopened = mountComposer(catalog)
+    try {
+      await vi.waitFor(() => expect(trigger(reopened.host)?.textContent?.trim()).toBe('模型 8'))
+    } finally {
+      reopened.app.unmount()
+      reopened.host.remove()
+    }
   } finally {
     app.unmount()
     host.remove()
     list.mockRestore()
-    localStorage.removeItem(key)
-  }
-})
-
-it('Desktop 固定本机模型时不传 Web 凭据 ID', async () => {
-  const key = 'test:desktop-chat-model'
-  localStorage.setItem(key, '本机备用')
-  const { app, host, composer } = mountComposer({
-    selectionKey: key,
-    list: async () => ({
-      defaultId: '本机默认',
-      items: [{ id: '本机默认', model: '默认模型' }, { id: '本机备用', model: '备用模型' }],
-    }),
-  })
-
-  try {
-    await vi.waitFor(() => expect(composer.value?.selectedModelId()).toBe('本机备用'))
-    expect(composer.value?.selectedCredentialId()).toBeUndefined()
-  } finally {
-    app.unmount()
-    host.remove()
+    persist.mockRestore()
     localStorage.removeItem(key)
   }
 })
@@ -162,7 +151,7 @@ it('点击输入框内的文件和项目引用会打开对应对象，点击普�
     { type: 'project', id: 21, label: '合成项目' },
   ]
   const { app, host, onReferenceClick } = mountComposer({
-    selectionKey: 'test:chat-model', list: async () => ({ items: [] }),
+    selectionKey: 'test:chat-model', select: async () => {}, list: async () => ({ items: [] }),
   }, references)
   try {
     await vi.waitFor(() => expect(host.querySelectorAll('.mind-ref-label')).toHaveLength(references.length))

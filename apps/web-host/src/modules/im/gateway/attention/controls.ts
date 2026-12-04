@@ -5,7 +5,7 @@ import { AgentFilesystemAuthorizationError, readActiveSessionFilesystemGrant, ty
 import { createPostgresWorkspaceDeletionTransaction } from '../../../workspaces/store.js'
 import { createPostgresWorkspaceBindingOperations } from '../../../workspaces/bindings.js'
 import { isAgentCommandHelpArgument } from '@gugu/core/agent/commands/help'
-import { canonicalAgentCommandName, parseAgentGoalArgument, workspaceOptionsReply } from '@gugu/core/agent/commands/menu'
+import { canonicalAgentCommandName, createImModelCommand, parseAgentGoalArgument, workspaceOptionsReply } from '@gugu/core/agent/commands/menu'
 import { imSessionScopeSql } from '../agent/conversations.js'
 import { createHash, createHmac } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
@@ -57,6 +57,7 @@ export function createPostgresImControls(options: {
     readOwnerSession(client: PoolClient, scope: ImPreflightScope): Promise<number | null>
     removeAttachment(ownerId: string, storageKey: string): Promise<unknown>
   }
+  modelCatalog?: { list(ownerId: string): Promise<{ items: { id: string; model: string }[]; defaultId?: string | null }>; select(ownerId: string, id: string): Promise<void> }
   automaticModeEnabled?: boolean
   forgetMemory?(scope: ImPreflightScope, query: string, signal: AbortSignal): Promise<number>
   readMemory?(ownerId: string, signal: AbortSignal): Promise<string>
@@ -74,7 +75,8 @@ export function createPostgresImControls(options: {
   const enqueue=createInteractionResumeEnqueuer(store)
   const binding=createPostgresRedisBindingConsumer({pool:options.pool,redis:options.redis,secretKey:options.secretKey,
     invalidate:options.invalidateBinding,publishChanged:options.publishBindingChanged,report(){report('binding_post_commit_pending')}})
-  const commandNames = ['stop', 'status', 'goal', ...(options.resetContext ? ['new'] : []), ...(options.compact ? ['compact'] : []), ...(options.readMemory ? ['memory'] : []), ...(options.forgetMemory ? ['forget'] : []), 'workspace', ...(options.automaticModeEnabled === undefined ? [] : ['auto']), 'help']
+  const runModelCommand = createImModelCommand()
+  const commandNames = ['stop', 'status', 'goal', ...(options.resetContext ? ['new'] : []), ...(options.compact ? ['compact'] : []), ...(options.readMemory ? ['memory'] : []), ...(options.forgetMemory ? ['forget'] : []), 'workspace', ...(options.modelCatalog ? ['model'] : []), ...(options.automaticModeEnabled === undefined ? [] : ['auto']), 'help']
   const shortcut=createImShortcutControls({state:createPostgresImShortcut({...options,diagnose:report,wake:options.wakeDispatch}),diagnose:report,compact:options.compact,helpCommands:commandNames})
   const workspaces = createPostgresWorkspaceBindingOperations(options.pool)
   async function decideShortcut(scope: ImPreflightScope, text: string, signal: AbortSignal) {
@@ -85,6 +87,19 @@ export function createPostgresImControls(options: {
         || command?.name === 'help' && canonicalAgentCommandName(command.argument) === 'workspace'
       return { action: 'reply' as const, reply: workspaceHelp && options.filesystemAuthorization
         ? `${immediate} 使用 /workspace status 查看权限，/workspace god 申请，/workspace revoke 撤销。` : immediate }
+    }
+    if (command?.name === 'model' && options.modelCatalog) {
+      const reply = (value: string) => ({ action: 'reply' as const, reply: value })
+      if (!await privateOwner(scope, signal)) return reply('请由绑定用户在私聊中切换模型。')
+      const catalog = options.modelCatalog
+      return reply(await runModelCommand(JSON.stringify([scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId]),
+        command.argument, {
+          list: () => catalog.list(scope.ownerId),
+          async select(id) {
+            if (!await privateOwner(scope, signal)) throw new Error('模型切换授权已失效')
+            await catalog.select(scope.ownerId, id)
+          },
+        }).catch(() => '模型操作失败，请重新发送 /model。'))
     }
     if (command?.name === 'goal') {
       const action = parseAgentGoalArgument(command.argument)

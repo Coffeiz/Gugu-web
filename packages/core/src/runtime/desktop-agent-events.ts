@@ -22,16 +22,14 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
     const store = createSqliteAgentRunStore(db, secret, {
       async writeHistory() { throw new Error('事件读取端口不能写入历史') },
     })
-    const { readState } = createSqliteAgentRunCoordination(db, {
-      readEventsAfter: store.readEventsAfter,
-      async read(identity) {
+    const { readState } = createSqliteAgentRunCoordination(db, store,
+      async identity => {
         const checkpoint = await store.read(identity)
         // 界面继续观察原 Run，内部执行器仍按持久等待状态释放执行槽。
         if (checkpoint?.status === 'waiting' && (checkpoint.subagentWaitChildId || checkpoint.agentInboxWaiting))
-          return { sequence: checkpoint.sequence, status: 'running' }
+          return { sequence: checkpoint.sequence, status: 'waiting_agent' }
         return checkpoint
-      },
-    })
+      })
     return { store, readState,
       projection: createSqliteInteractionProjection(db, secret) }
   }
@@ -45,20 +43,16 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
     await settleClosedSqliteInteraction(db, databasePath, identity)
     const { store, readState, projection } = reader ??= await openReader()
     if (stateOnly) {
-      if (reportAgentWait) {
-        const checkpoint = await store.read(identity)
-        if (checkpoint?.status === 'waiting' && (checkpoint.subagentWaitChildId || checkpoint.agentInboxWaiting))
-          return { runId: identity.runId, status: 'waiting_agent', events: [], cursor: checkpoint.sequence, hasMore: false }
-      }
       const state = await readState(identity)
-      return { runId: identity.runId, executionState: active.executionState, status: state?.status ?? 'preparing',
+      if (reportAgentWait && state?.status === 'waiting_agent')
+        return { runId: identity.runId, status: 'waiting_agent', events: [], cursor: state.sequence, hasMore: false }
+      return { runId: identity.runId, executionState: active.executionState, status: state?.status === 'waiting_agent' ? 'running' : state?.status ?? 'preparing',
         events: [], cursor: state?.sequence ?? 0, hasMore: false }
     }
     const events: DesktopAgentEventPage['events'] = []
     let cursor = after
     let size = 0
-    const saved = await store.readEventsAfter(identity, after)
-    for (const event of saved) {
+    for await (const event of store.iterateEventsAfter(identity, after)) {
       // 子任务报告属于应用内会话，IM 投递只读取主 Agent 的回复与工具状态。
       const displayEvent = imDelivery && event.type === 'round_start' && Array.isArray(event.payload.subagentDisplays)
         ? { ...event, payload: { ...event.payload, subagentDisplays: [] } } : event
@@ -113,6 +107,6 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
       else if (state?.status === 'startup_failed')
         events.push(...await projectAgentRunEvent(startupFailureEvent(identity, cursor), projection))
     }
-    return { runId: identity.runId, events, cursor, status: state?.status ?? 'preparing', hasMore }
+    return { runId: identity.runId, events, cursor, status: state?.status === 'waiting_agent' ? 'running' : state?.status ?? 'preparing', hasMore }
   }
 }

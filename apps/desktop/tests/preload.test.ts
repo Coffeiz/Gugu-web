@@ -63,6 +63,9 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'notes',
     'onAgentChatEvent',
     'onAgentRunChanged',
+    'onCalendarSyncChanged',
+    'onClientsChanged',
+    'onProjectsChanged',
     'onScheduleChanged',
     'onTelegramConnectionChanged',
     'onboarding',
@@ -102,6 +105,13 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'uploadAgentAttachment',
     'wechatPairing',
   ])
+  const bind = { action: 'enable-auto', origin: 'https://example.test', accountId: 'synthetic-account' }
+  await bridge.remoteAccount(bind)
+  expect(spies.invoke).toHaveBeenLastCalledWith('gugu:remote-account:status', bind)
+  const stopProjectUpdates = bridge.onProjectsChanged(() => {})
+  expect(spies.on).toHaveBeenLastCalledWith('gugu:projects:changed', expect.any(Function))
+  stopProjectUpdates()
+  expect(spies.removeListener).toHaveBeenLastCalledWith('gugu:projects:changed', expect.any(Function))
   await bridge.applyBusinessArchive('synthetic-preflight-id')
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:preferences:apply-business-archive', 'synthetic-preflight-id')
   await bridge.files({ action: 'list', path: '' })

@@ -225,7 +225,7 @@ body {
               -webkit-backdrop-filter var(--modal-enter-duration) var(--modal-enter-easing);
 }
 
-::placeholder { color: var(--text-secondary); opacity: 0.75; }
+input::placeholder, textarea::placeholder { color: var(--input-placeholder); opacity: .75; }
 
 /* Admin 大窗口与前台弹窗保持同一套原地淡入淡出节奏。 */
 .admin-modal-enter-active,

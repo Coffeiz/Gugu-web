@@ -136,6 +136,7 @@ function createPayload(input: Fields, includeAgentFields: boolean): Fields {
   if (includeAgentFields) {
     payload.summary = input.summary === undefined ? null : input.summary
     payload.priority = input.priority === undefined ? null : input.priority
+    if (input.archived !== undefined) payload.archived = input.archived
   }
   return payload
 }

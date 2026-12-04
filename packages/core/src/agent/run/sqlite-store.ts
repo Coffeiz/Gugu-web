@@ -10,7 +10,9 @@ import { createAgentInbox } from '../subagent/inbox.js'
 import { createSqlAgentPendingQueue } from '../sessions/pending-queue.js'
 import { claimDesktopChatAttachments } from '../attachments/desktop-store.js'
 import { markSubagentExecutionRunning, createSubagentDeliveryStore } from '../subagent/delivery-store.js'
-import { assertRunCheckpoint, assertRunEventTransition, assertRunIdentity, createAgentRunCodec } from './codec.js'
+import { createBackgroundCheckpointCodec, type EncodedCheckpointContext } from './checkpoint-worker.js'
+import { assertRunCheckpoint, assertRunEventTransition, assertRunIdentity, createAgentRunCodec, sameRunIdentity } from './codec.js'
+import { createSqliteAgentEvents } from './sqlite-events.js'
 
 type RunCommit<C> = Parameters<RunStore<C>['commit']>[0]
 
@@ -21,8 +23,20 @@ class AgentSessionOccupiedError extends Error {
     this.name = 'AgentSessionOccupiedError'
   }
 }
-interface CheckpointRow { status: string; version: number; sequence: number; nonce: Buffer; payload: Buffer }
-interface EventRow { event_id: string; sequence: number; nonce: Buffer; payload: Buffer }
+interface CheckpointRow {
+  status: string; version: number; sequence: number; nonce: Buffer; payload: Buffer
+  context_version: number | null; context_nonce: Buffer | null; context_payload: Buffer | null
+}
+export interface PreviousSqliteCheckpoint {
+  readonly hasContext: boolean
+  readonly continuationRef?: string
+}
+
+function checkpointMetadata(checkpoint: RunCheckpoint<unknown>): PreviousSqliteCheckpoint {
+  const context = checkpoint.context
+  const reference = context && typeof context === 'object' && 'continuationRef' in context ? context.continuationRef : undefined
+  return { hasContext: context !== null, continuationRef: typeof reference === 'string' ? reference : undefined }
+}
 
 export function sqliteAgentRunScope(identity: RunIdentity) {
   assertRunIdentity(identity)
@@ -50,18 +64,30 @@ export function createSqliteAgentRunStore<C>(
     onSubagentWaitCommitted?(identity: RunIdentity, deadline: number): void
     onSubagentDeliveryCommitted?(parent: RunIdentity): void | Promise<void>
     applyPreparedContext?: (tx: Transaction<Database>, identity: RunIdentity, context: C) => Promise<void>
-    persistPrivateContext?: (tx: Transaction<Database>, identity: RunIdentity, next: RunCheckpoint<C>, previous: RunCheckpoint<C> | null) => Promise<void | boolean>
+    persistPrivateContext?: (tx: Transaction<Database>, identity: RunIdentity, next: RunCheckpoint<C>, previous: PreviousSqliteCheckpoint | null) => Promise<void | boolean>
     writeHistory: (tx: Transaction<Database>, identity: RunIdentity, history: NonNullable<RunCommit<C>['history']>, checkpoint: RunCheckpoint<C>) => Promise<void>
   },
-): RunStore<C> & Required<Pick<RunStore<C>, 'isSubagentPending'>> & { readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]> } {
+): RunStore<C> & Required<Pick<RunStore<C>, 'isSubagentPending'>> & {
+  readEventsAfter(identity: RunIdentity, sequence: number): Promise<readonly RunEvent[]>
+  iterateEventsAfter(identity: RunIdentity, sequence: number): AsyncIterable<RunEvent>
+} {
   const codec = createAgentRunCodec(secret)
+  const checkpoints = createBackgroundCheckpointCodec(secret)
   const deliveries = createSubagentDeliveryStore(db, secret, undefined, options.backgroundWaitEnabled ? 'sqlite' : undefined)
   const inbox = createAgentInbox(db, secret)
   const pendingQueue = createSqlAgentPendingQueue(db, 'sqlite', {})
   const now = options.now ?? Date.now
+  const outbox = createSqliteAgentEvents(db, codec, now, sqliteAgentRunScope)
+  type TokenCursor = Awaited<ReturnType<typeof outbox.append>>
+  let latest: { identity: RunIdentity; version: number; metadata: PreviousSqliteCheckpoint; contextVersion?: number; token?: TokenCursor } | undefined
+  const usesPreviousContext = Boolean(options.applyPreparedContext || options.persistPrivateContext)
 
-  async function transaction(work: (tx: Transaction<Database>) => Promise<void>) {
-    try { await db.transaction().execute(work) }
+  function remember(checkpoint: RunCheckpoint<C>, contextVersion?: number, token?: TokenCursor) {
+    latest = { identity: { ...checkpoint.identity }, version: checkpoint.version, metadata: checkpointMetadata(checkpoint), contextVersion, token }
+  }
+
+  async function transaction<T>(work: (tx: Transaction<Database>) => Promise<T>) {
+    try { return await db.transaction().execute(work) }
     catch (error) {
       const code = (error as { code?: string } | null)?.code
       if (code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT_PRIMARYKEY')
@@ -72,31 +98,34 @@ export function createSqliteAgentRunStore<C>(
 
   async function readRow(conn: Kysely<Database>, identity: RunIdentity) {
     const { owner, session, run } = sqliteAgentRunScope(identity)
-    return (await sql<CheckpointRow>`SELECT status,version,sequence,nonce,payload FROM agent_run_checkpoints
-      WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(conn)).rows[0]
+    return (await sql<CheckpointRow>`SELECT c.status,c.version,c.sequence,c.nonce,c.payload,
+      x.version AS context_version,x.nonce AS context_nonce,x.payload AS context_payload
+      FROM agent_run_checkpoints c LEFT JOIN desktop_agent_checkpoint_context x USING(user_id,session_id,run_id)
+      WHERE c.user_id=${owner} AND c.session_id=${session} AND c.run_id=${run}`.execute(conn)).rows[0]
   }
 
   function decode(identity: RunIdentity, row: CheckpointRow) {
-    return codec.decryptCheckpoint<C>(identity, row.version, row.nonce, row.payload)
+    const context = row.context_version === null || !row.context_nonce || !row.context_payload ? undefined
+      : { version: row.context_version, nonce: row.context_nonce, payload: row.context_payload }
+    return checkpoints.decrypt<C>(identity, row.version, row.nonce, row.payload, context)
   }
 
-  async function appendEvents(tx: Transaction<Database>, identity: RunIdentity, events: readonly RunEvent[]) {
-    const { owner, session, run } = sqliteAgentRunScope(identity)
-    for (const event of events) {
-      const { nonce, payload } = codec.encryptEvent(identity, event)
-      await sql`INSERT INTO agent_run_events(user_id,session_id,run_id,event_id,sequence,nonce,payload,created_at_ms)
-        VALUES(${owner},${session},${run},${event.id},${event.sequence},${nonce},${payload},${now()})`.execute(tx)
-    }
+  async function encode(checkpoint: RunCheckpoint<C>, reusedVersion?: number) {
+    if (checkpoint.context === null) return { ...await checkpoints.encrypt(checkpoint), context: undefined, contextVersion: undefined }
+    const contextVersion = reusedVersion ?? checkpoint.version
+    const shell = { ...checkpoint, context: null, sqliteContextVersion: contextVersion }
+    const [record, context] = await Promise.all([
+      checkpoints.encrypt(shell),
+      reusedVersion === undefined ? checkpoints.encryptContext(checkpoint.identity, contextVersion, checkpoint.context) : undefined,
+    ])
+    return { ...record, context, contextVersion }
   }
 
-  async function loadEvents(identity: RunIdentity, after: number | null) {
+  async function writeContext(tx: Transaction<Database>, identity: RunIdentity, context: EncodedCheckpointContext) {
     const { owner, session, run } = sqliteAgentRunScope(identity)
-    const filter = after === null ? sql`acknowledged = 0` : sql`sequence > ${after}`
-    const limit = after === null ? sql`` : sql`LIMIT 256`
-    const result = await sql<EventRow>`SELECT event_id,sequence,nonce,payload FROM agent_run_events
-      WHERE user_id=${owner} AND session_id=${session} AND run_id=${run} AND ${filter}
-      ORDER BY sequence ASC ${limit}`.execute(db)
-    return result.rows.map(row => codec.decryptEvent(identity, row.event_id, row.sequence, row.nonce, row.payload))
+    await sql`INSERT INTO desktop_agent_checkpoint_context(user_id,session_id,run_id,version,nonce,payload)
+      VALUES(${owner},${session},${run},${context.version},${context.nonce},${context.payload})
+      ON CONFLICT(user_id,session_id,run_id) DO UPDATE SET version=excluded.version,nonce=excluded.nonce,payload=excluded.payload`.execute(tx)
   }
 
   return {
@@ -116,18 +145,21 @@ export function createSqliteAgentRunStore<C>(
       if (checkpoint.version !== 0) throw new TypeError('Agent run 初始 checkpoint 版本必须为 0')
       assertRunEventTransition(identity, 0, checkpoint.sequence, events)
       const { owner, session, run } = sqliteAgentRunScope(identity)
-      const { nonce, payload } = codec.encryptCheckpoint(checkpoint)
-      await transaction(async tx => {
+      const { nonce, payload, context, contextVersion } = await encode(checkpoint)
+      const token = await transaction(async tx => {
         await assertLease(tx, identity, lease, now())
         const failed = await sql`SELECT 1 FROM agent_run_controls WHERE user_id=${owner} AND session_id=${session}
           AND run_id=${run} AND startup_failed=1`.execute(tx)
         if (failed.rows.length) throw new RunStoreRejected('conflict')
         await sql`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload,updated_at_ms)
           VALUES(${owner},${session},${run},${checkpoint.version},${checkpoint.sequence},${checkpoint.status},${checkpoint.phase},${nonce},${payload},${now()})`.execute(tx)
-        await appendEvents(tx, identity, events)
+        if (context) await writeContext(tx, identity, context)
+        const cursor = await outbox.append(tx, identity, events)
         if (checkpoint.context !== null) await options.applyPreparedContext?.(tx, identity, checkpoint.context)
         await options.persistPrivateContext?.(tx, identity, checkpoint, null)
+        return cursor
       })
+      remember(checkpoint, contextVersion, token)
     },
     async commit(change) {
       const { identity, checkpoint, expectedVersion } = change
@@ -135,10 +167,24 @@ export function createSqliteAgentRunStore<C>(
       if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || checkpoint.version !== expectedVersion + 1)
         throw new TypeError('Agent run checkpoint CAS 版本无效')
       const { owner, session, run } = sqliteAgentRunScope(identity)
-      const { nonce, payload } = codec.encryptCheckpoint(checkpoint)
-      await transaction(async tx => {
+      const previousCommit = latest?.version === expectedVersion && sameRunIdentity(latest.identity, identity) ? latest : undefined
+      let previous: PreviousSqliteCheckpoint | null = null
+      if (usesPreviousContext) {
+        if (previousCommit) previous = previousCommit.metadata
+        else {
+          const row = await readRow(db, identity)
+          if (!row) throw new RunStoreRejected('not_found')
+          if (row.version !== expectedVersion) throw new RunStoreRejected('conflict')
+          previous = checkpointMetadata(await decode(identity, row))
+        }
+      }
+      const { nonce, payload, context, contextVersion } = await encode(checkpoint,
+        change.reuseCheckpointContext ? previousCommit?.contextVersion : undefined)
+      const token = await transaction(async tx => {
         await assertLease(tx, identity, change.lease, now())
-        const current = await readRow(tx, identity)
+        const { rows: [current] } = await sql<Pick<CheckpointRow, 'status' | 'version' | 'sequence'>>`
+          SELECT status,version,sequence FROM agent_run_checkpoints
+          WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(tx)
         if (!current) throw new RunStoreRejected('not_found')
         if (current.version !== expectedVersion) throw new RunStoreRejected('conflict')
         assertRunEventTransition(identity, current.sequence, checkpoint.sequence, change.events)
@@ -150,6 +196,10 @@ export function createSqliteAgentRunStore<C>(
           WHERE user_id=${owner} AND session_id=${session} AND run_id=${run} AND version=${expectedVersion}
           RETURNING version`.execute(tx)
         if (!updated.rows.length) throw new RunStoreRejected('conflict')
+        if (context) await writeContext(tx, identity, context)
+        else if (contextVersion === undefined && (!previousCommit || previousCommit.contextVersion !== undefined))
+          await sql`DELETE FROM desktop_agent_checkpoint_context
+          WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}`.execute(tx)
         if (options.trackSubagentExecution && current.status === 'preparing' && checkpoint.status === 'running')
           await markSubagentExecutionRunning(tx, identity, new Date(now()).toISOString())
         if (checkpoint.status === 'completed')
@@ -181,11 +231,10 @@ export function createSqliteAgentRunStore<C>(
         const terminal = change.subagentTerminalDelivery
         if (terminal && !await deliveries.commitTerminal(tx, identity, terminal.parent, terminal.outcome))
           throw new RunStoreRejected('conflict')
-        await appendEvents(tx, identity, change.events)
+        const cursor = await outbox.append(tx, identity, change.events, change.displayTextOffset, previousCommit?.token)
         let retainContinuation = false
-        if (options.applyPreparedContext || options.persistPrivateContext) {
-          const previous = decode(identity, current)
-          if (previous.context === null && checkpoint.context !== null)
+        if (previous) {
+          if (!previous.hasContext && checkpoint.context !== null)
             await options.applyPreparedContext?.(tx, identity, checkpoint.context)
           retainContinuation = await options.persistPrivateContext?.(tx, identity, checkpoint, previous) === true
         }
@@ -196,7 +245,9 @@ export function createSqliteAgentRunStore<C>(
           await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
             WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}`.execute(tx)
         }
+        return cursor
       })
+      remember(checkpoint, contextVersion, token)
       if (change.subagentWaitChildId && checkpoint.subagentWaitDeadline != null)
         options.onSubagentWaitCommitted?.(identity, checkpoint.subagentWaitDeadline)
       if (checkpoint.status === 'completed' && checkpoint.backgroundWaits?.length && options.onSubagentDeliveryCommitted) {
@@ -208,11 +259,9 @@ export function createSqliteAgentRunStore<C>(
         catch { /* 持久等待由本机恢复流程补查。 */ }
       }
     },
-    pendingEvents: identity => loadEvents(identity, null),
-    readEventsAfter(identity, sequence) {
-      if (!Number.isSafeInteger(sequence) || sequence < 0) throw new TypeError('Agent run 事件序号无效')
-      return loadEvents(identity, sequence)
-    },
+    pendingEvents: outbox.pending,
+    readEventsAfter: outbox.readAfter,
+    iterateEventsAfter: outbox.iterateAfter,
     async acknowledgeEvents(identity, ids) {
       const { owner, session, run } = sqliteAgentRunScope(identity)
       const unique = [...new Set(ids)]

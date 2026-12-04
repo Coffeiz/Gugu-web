@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Byok from './Byok.vue'
+import ProjectSync from './ProjectSync.vue'
 import { desktopRemoteAccount, hasRemoteAccountBridge, hasRemoteByokBridge } from '@desktop/bridge/bridge'
 import type { RemoteAccountState } from '@gugu/auth/contracts'
 
@@ -27,6 +28,13 @@ async function login() {
   }
   password.value = ''
   await perform(() => desktopRemoteAccount.login(input))
+}
+
+function syncProjects() {
+  const current = account.value
+  if (current?.state !== 'connected') return
+  const target = { origin: current.origin, accountId: current.user.id }
+  return perform(() => desktopRemoteAccount.projectSync({ ...target, action: 'enable-auto' }))
 }
 
 async function perform(action: () => Promise<RemoteAccountState>) {
@@ -66,7 +74,13 @@ onMounted(() => {
         <ActionButton v-if="account.state === 'offline'" fit :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.reconnect') }}</ActionButton>
         <ActionButton fit variant="secondary" :disabled="busy" @click="perform(desktopRemoteAccount.logout)">{{ $t('pageUi.signOutDevice') }}</ActionButton>
       </div>
-      <section v-if="account.state === 'connected' && account.provider === 'official-saas'">
+      <ProjectSync
+        v-if="account.state === 'connected' && account.projectSync"
+        :sync="account.projectSync" :busy="busy"
+        @enable="syncProjects()"
+        @refresh="perform(desktopRemoteAccount.status)"
+      />
+      <section v-else-if="account.state === 'connected' && account.provider === 'official-saas'">
         <h4>{{ $t('pageUi.cloudProjects') }}</h4>
         <ActionButton fit variant="secondary" :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.refreshCloud') }}</ActionButton>
         <p v-if="account.projectsUnavailable" role="status">{{ $t('pageUi.cloudReadFailed') }}</p>

@@ -40,29 +40,31 @@ export interface AgentUsageLabels {
 export async function recordAgentUsage(
   client: PoolClient, identity: RunIdentity, usage: Usage, config: AgentUsageConfig,
   rounds: readonly Readonly<Record<string, string | number | null>>[], toolsUsed: readonly string[],
-  labels: 'chat' | 'scheduled' | 'reflection' | AgentUsageLabels = 'chat',
+  labels: 'chat' | 'scheduled' | 'reflection' | 'desktop' | 'desktop_estimated' | AgentUsageLabels = 'chat',
 ): Promise<{ input: number; output: number }> {
-  const scenario = typeof labels === 'string' ? labels : labels.scenario
-  const source = typeof labels === 'string' ? (scenario === 'scheduled' ? null : 'web') : labels.source
+  const desktop = labels === 'desktop' || labels === 'desktop_estimated'
+  const scenario = typeof labels === 'string' ? desktop ? 'chat' : labels : labels.scenario
+  const source = typeof labels === 'string' ? (labels === 'scheduled' ? null : desktop ? labels : 'web') : labels.source
+  const sessionless = labels === 'scheduled' || desktop
   let input = count(usage.input), output = count(usage.output)
   const read = count(usage.cacheRead), write = count(usage.cacheWrite)
   if (config.defaultLimit6h !== null) count(config.defaultLimit6h)
   if (!config.model || !config.provider || typeof config.isByok !== 'boolean'
     || typeof config.byokEnabled !== 'boolean' || typeof config.localDeployment !== 'boolean') throw new TypeError('Agent 记账配置无效')
   const owner = await client.query<{ token_limit_6h: number | null; quota_window_started_at: Date | null }>(
-    scenario === 'scheduled'
+    sessionless
       ? 'SELECT u.token_limit_6h, u.quota_window_started_at FROM users u WHERE u.id = $1 FOR UPDATE OF u'
       : `SELECT u.token_limit_6h, u.quota_window_started_at FROM users u
       JOIN conversation_sessions s ON s.user_id = u.id WHERE u.id = $1 AND s.id = $2 FOR UPDATE OF u`,
-    scenario === 'scheduled' ? [identity.ownerId] : [identity.ownerId, identity.sessionId],
+    sessionless ? [identity.ownerId] : [identity.ownerId, identity.sessionId],
   )
-  if (!owner.rows[0]) throw new Error(scenario === 'scheduled' ? '定时任务用户不存在' : 'Agent 会话不存在')
+  if (!owner.rows[0]) throw new Error(sessionless ? '账号不存在' : 'Agent 会话不存在')
   if (!(input || output || read || write)) return { input: 0, output: 0 }
   const user = owner.rows[0]
   const limit = user.token_limit_6h === -1 ? null : user.token_limit_6h ?? config.defaultLimit6h
   if (limit !== null) count(limit)
   let exempt = false
-  if (limit !== null && (config.byokEnabled || config.localDeployment)) {
+  if (!desktop && limit !== null && (config.byokEnabled || config.localDeployment)) {
     const credential = await client.query(`SELECT 1 FROM user_provider_credentials
       WHERE user_id = $1 AND capability = 'llm' AND enabled = true LIMIT 1`, [identity.ownerId])
     exempt = credential.rows.length > 0
@@ -85,7 +87,7 @@ export async function recordAgentUsage(
   await client.query(`INSERT INTO agent_usage (user_id, session_id, tokens_in, tokens_out, cache_read, cache_write,
     cache_round_stats, model, provider, is_byok, tools_used, scenario, input_source, created_at)
     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11::jsonb,$12,$13,clock_timestamp())`,
-  [identity.ownerId, scenario === 'scheduled' ? null : identity.sessionId, input, output, read, write, stats ? JSON.stringify(stats) : null,
+  [identity.ownerId, sessionless ? null : identity.sessionId, input, output, read, write, stats ? JSON.stringify(stats) : null,
     config.model, config.provider, config.isByok, toolsUsed.length ? JSON.stringify(toolsUsed) : null,
     scenario, source])
   return { input, output }

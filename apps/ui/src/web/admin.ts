@@ -12,6 +12,7 @@ runClientVersionGate()   // 新版本上线 → 先清掉跨版本过期的客�
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import '@/assets/styles/global.css'
+import './assets/admin-theme.css'
 
 import AdminApp from './AdminApp.vue'
 import router from './router/admin'
@@ -20,7 +21,7 @@ import { initializeTheme } from '@/composables/core/useTheme'
 import Icon from '@/components/common/icons/Icon.vue'
 import { i18n } from '@/i18n'
 
-initializeTheme('dark', 'glass')
+initializeTheme('dark', 'glass', 'neutral')
 
 const app = createApp(AdminApp)
 

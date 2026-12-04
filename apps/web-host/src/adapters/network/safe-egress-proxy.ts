@@ -122,6 +122,7 @@ export function createPublicAgentEgress(readSettings: () => SafeEgressReadSettin
   }
   return {
     assertConfigured() { configuredProxy(readSettings(), secretKey) },
+    createTransport: transportFor,
     async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T> {
       const transport = transportFor(signal, useProxy)
       try { return await execute(transport) }

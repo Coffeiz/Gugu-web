@@ -1,3 +1,4 @@
+import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
@@ -215,6 +216,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
           ADD COLUMN token_hash text, ADD COLUMN consumed_at timestamptz, ADD COLUMN consumed_event_id text, ADD COLUMN created_at timestamptz;
         CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
         CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
         CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id),UNIQUE(user_id,session_id,run_id,sequence));
       `)
       await pool.query('UPDATE users SET is_active=TRUE WHERE id=$1', [identity.ownerId])

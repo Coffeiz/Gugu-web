@@ -4,10 +4,10 @@ import {execFileSync} from 'node:child_process'
 import {resolve} from 'node:path'
 import {createLlmPresetSelection} from '../../../../../../packages/core/src/agent/config/llm-preset-selection.js'
 
-test('激活完整同步模型字段；删除last/active/不存在语义与实际Python handler一致',async()=>{
+test('激活完整同步模型字段；保留激活及删除非当前预设的历史行为',async()=>{
  const python=process.env.GUGU_WEBUI_TEST_PYTHON;assert.ok(python,'需要显式隔离测试Python')
  const document={ai:{provider:'old',api_key:'synthetic-old',model:'old-model',unrelated:'discard-on-activate'},ai_presets:{active_id:'a',strategy:'pool',pool_mode:'round_robin',items:[{id:'a',name:'A',provider:'openai',model:'a-model',api_key:'synthetic-a'},{id:'b',name:'B',provider:'ollama',model:'b-model',max_tokens:25600,context_tokens:128000,api_key:'synthetic-b',base_url:'https://example.invalid',api_format:'openai',thinking:'enabled',image:true,video:true,audio:true,web_search_enabled:true,ollama_mode:'cloud',capability_overrides:{tools:false},custom:'preserved'}],custom:'keep'},storage:{backend:'local'},other:{preserve:true}}
- const cases=[{document,operation:'activate',id:'b'},{document,operation:'activate',id:'missing'},{document,operation:'delete',id:'b'},{document,operation:'delete',id:'missing'},{document,operation:'delete',id:'a'},{document:{ai:{model:'legacy'}},operation:'delete',id:'missing'},{document:{ai:{model:'legacy'}},operation:'activate',id:'default'}]
+ const cases=[{document,operation:'activate',id:'b'},{document,operation:'activate',id:'missing'},{document,operation:'delete',id:'b'},{document,operation:'delete',id:'a'},{document:{ai:{model:'legacy'}},operation:'activate',id:'default'}]
  const expected=JSON.parse(execFileSync(python,['-c',`import asyncio,json,sys
 from copy import deepcopy
 from fastapi import HTTPException

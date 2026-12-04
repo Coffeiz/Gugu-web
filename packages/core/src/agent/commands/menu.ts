@@ -27,6 +27,7 @@ export function agentCommandMenu() {
     { command: '/memory', label: '查看记忆', description: '查看咕咕记住的内容', insert: '/memory' },
     { command: '/forget', label: '忘记一条记忆', description: '输入要忘记的内容', insert: '/forget ' },
     { command: '/workspace', label: '工作区', description: '查看、绑定、解除或删除工作区', insert: '/workspace ' },
+    { command: '/model', label: '选择模型', description: '查看和切换模型', insert: '/model' },
     { command: '/auto', label: '自动模式', description: '查看或开启、关闭自动模式', insert: '/auto ' },
     { command: '/help', label: '命令帮助', description: '查看全部命令说明', insert: '/help' },
   ]
@@ -85,4 +86,38 @@ export function desktopWorkspaceReply(action: 'list' | 'show' | 'bind' | 'unlink
   if (!workspace) return action === 'show' ? '当前会话的工作区：个人文件。' : '工作区绑定失败。'
   return action === 'show' ? `当前会话绑定的工作区：${String(workspace.workspace_name)}`
     : `已将当前会话绑定到工作区「${String(workspace.workspace_name)}」。`
+}
+
+type ModelOption = { id: string; model: string }
+
+/** 编号仅在同一个私聊的最近一次列表中有效。 */
+export function createImModelCommand() {
+  const snapshots = new Map<string, { expiresAt: number; ids: string[] }>()
+  return async (scope: string, argument: string, ports: {
+    list(): Promise<{ items: ModelOption[]; defaultId?: string | null }>
+    select(id: string): Promise<unknown>
+  }): Promise<string> => {
+    const now = Date.now()
+    if (argument && !/^[1-9][0-9]*$/u.test(argument)) return '用法：/model 或 /model <序号>。'
+    const snapshot = snapshots.get(scope)
+    const id = argument ? snapshot?.ids[Number(argument) - 1] : undefined
+    if (argument && (!snapshot || snapshot.expiresAt <= now || id === undefined))
+      return '模型列表已过期或序号无效，请重新发送 /model。'
+    const { items, defaultId } = await ports.list()
+    if (!argument) {
+      if (!items.length) return '暂无可选模型。'
+      for (const [key, entry] of snapshots) if (entry.expiresAt <= now) snapshots.delete(key)
+      if (snapshots.size >= 1000) snapshots.delete(snapshots.keys().next().value!)
+      snapshots.set(scope, { expiresAt: now + 5 * 60_000, ids: items.map(item => item.id) })
+      return ['可选模型：', ...items.map((item, index) =>
+        `${index + 1}. ${item.model}${item.id === defaultId ? '（当前）' : ''}`),
+        '发送 /model <序号> 切换账号默认模型，列表五分钟内有效。'].join('\n')
+    }
+    const item = items.find(item => item.id === id)
+    if (!item || snapshots.get(scope) !== snapshot || snapshot!.expiresAt <= Date.now())
+      return '模型列表已变化，请重新发送 /model。'
+    snapshots.delete(scope)
+    await ports.select(item.id)
+    return `已切换到「${item.model}」。`
+  }
 }

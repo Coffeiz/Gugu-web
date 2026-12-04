@@ -101,22 +101,31 @@ export const useProjectStore = defineStore('projects', () => {
     })
   })
 
-  async function fetchProjects() {
-    loading.value = true
-    error.value   = null
+  async function loadProjects(silent: boolean) {
+    if (!silent) {
+      loading.value = true
+      error.value = null
+    }
     const requestEpoch = getAccountBoundaryEpoch()
     try {
       const nextProjects = (await projectsApi.list()).map(mapProjectResponse)
       if (requestEpoch !== getAccountBoundaryEpoch()) return
+      const current = new Map(projects.value.map(project => [project.id, project]))
+      for (const next of nextProjects) {
+        const previous = confirmedProjects.get(next.id)
+        rememberConfirmed(next)
+        if (silent) preservePendingEdits(next, current.get(next.id), previous)
+      }
       projects.value = nextProjects
-      projects.value.forEach(rememberConfirmed)
       projectsLoaded.value = true
     } catch (e) {
-      error.value = errMsg(e)
+      if (!silent) error.value = errMsg(e)
     } finally {
-      loading.value = false
+      if (!silent) loading.value = false
     }
   }
+
+  function fetchProjects() { return loadProjects(false) }
 
   async function addProject(fields: ProjectDraft) {
     const status: ProjectStatus = fields.status === 'active' || fields.status === 'done'
@@ -380,6 +389,13 @@ export const useProjectStore = defineStore('projects', () => {
       : null
   )
 
+  function preservePendingEdits(next: Project, current?: Project, confirmed?: Project) {
+    if (!current || !confirmed || (!projectWrites.has(next.id) && !delayedProjectUpdates.has(next.id))) return
+    const edits = Object.entries(current).filter(([key, value]) =>
+      key !== 'version' && JSON.stringify(value) !== JSON.stringify(confirmed[key as keyof Project]))
+    Object.assign(next, Object.fromEntries(edits))
+  }
+
   function acceptDesktopProject(response: DesktopProjectDetails, seed = false) {
     const id = response.id
     const index = projects.value.findIndex(item => item.id === id)
@@ -394,13 +410,7 @@ export const useProjectStore = defineStore('projects', () => {
       return
     }
 
-    const current = projects.value[index]
-    // 已排队的修改仍作为本地草稿，下一次写入会使用最新确认版本。
-    if (current && confirmed && (projectWrites.has(id) || delayedProjectUpdates.has(id))) {
-      const edits = Object.entries(current).filter(([key, value]) =>
-        key !== 'version' && JSON.stringify(value) !== JSON.stringify(confirmed[key as keyof Project]))
-      Object.assign(next, Object.fromEntries(edits))
-    }
+    preservePendingEdits(next, projects.value[index], confirmed)
     if (index >= 0) projects.value.splice(index, 1, next)
     else projects.value.push(next)
   }
@@ -474,7 +484,10 @@ export const useProjectStore = defineStore('projects', () => {
       return true
     } catch { return false }
   }
-  eventQueue.register('projects', applyCanonicalProjectEvent, () => { void fetchProjects() })
+  eventQueue.register('projects', applyCanonicalProjectEvent, () => {
+    void loadProjects(true)
+    if (deletedLoaded.value) void fetchDeletedProjects()
+  })
   watch(() => live.resourceEvent, event => {
     if (!event || event.resource !== 'projects' || !projectsLoaded.value) return
     lastHandledEventTick = event._t

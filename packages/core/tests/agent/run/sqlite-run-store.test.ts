@@ -11,6 +11,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js
 import { createDesktopAgentSession, readDesktopAgentMessages } from '../../../src/agent/sessions/desktop.js'
 import { createSubagentDeliveryStore } from '../../../src/agent/subagent/delivery-store.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
+import { createAgentRunCodec } from '../../../src/agent/run/codec.js'
 import { createDesktopAgentEventReader } from '../../../src/runtime/desktop-agent-events.js'
 import { createSqliteRememberMemory } from '../../../src/agent/memory/sqlite.js'
 import { compactDesktopConversation } from '../../../src/runtime/desktop-manual-compaction.js'
@@ -32,6 +33,160 @@ import { prepareSqliteHistorySummary, writeSqliteAgentHistory } from '../../../s
 import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
 import { ProviderStreamSanitizer, stripThinking } from '../../../src/agent/providers/index.js'
 import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '../../../src/agent/models.js'
+
+it('旧版桌面快照升级后可恢复，未变上下文复用密文且提交失败不会推进版本', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-checkpoint-context-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const original = await openSqliteRuntime(path)
+    const context = { history: '合成长上下文'.repeat(32_768) }
+    const secret = '合成密钥'
+    let legacy: RunCheckpoint<typeof context>
+    try {
+      const { db } = original.runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, original.ownerId, '合成会话'))
+      const identity = { ownerId: original.ownerId, sessionId: String(session.id), runId: 'legacy-context' }
+      legacy = { identity, version: 0, sequence: 0, status: 'running', phase: 'provider', context } as RunCheckpoint<typeof context>
+      const { nonce, payload } = createAgentRunCodec(secret).encryptCheckpoint(legacy)
+      await db.transaction().execute(async tx => {
+        await sql`DROP TABLE desktop_agent_checkpoint_context`.execute(tx)
+        await sql`DELETE FROM gugu_logical_migrations WHERE id='0062_desktop_checkpoint_context'`.execute(tx)
+        await sql`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
+          VALUES(${original.ownerId.replaceAll('-', '')},${session.id},${identity.runId},0,0,'running','provider',${nonce},${payload})`.execute(tx)
+      })
+    } finally { await original.runtime.close() }
+
+    const { runtime } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const store = createSqliteAgentRunStore<typeof context>(db, secret, {
+        async writeHistory() { throw new Error('合成历史提交失败') },
+      })
+      expect(await store.read(legacy.identity)).toEqual(legacy)
+      const leases = createSqliteAgentRunLeasePort(db)
+      const lease = (await leases.acquire(legacy.identity))!
+      try {
+        const base = { identity: legacy.identity, lease, events: [], history: null, interactionReceipt: null }
+        await store.commit({ ...base, expectedVersion: 0, checkpoint: { ...legacy, version: 1 } })
+        await store.commit({ ...base, expectedVersion: 1, checkpoint: { ...legacy, version: 2 }, reuseCheckpointContext: true })
+        const readStorage = async () => (await sql<{ version: number; shell: number }>`
+          SELECT x.version,LENGTH(c.payload) AS shell FROM agent_run_checkpoints c
+          JOIN desktop_agent_checkpoint_context x USING(user_id,session_id,run_id)`.execute(db)).rows[0]
+        const reused = await readStorage()
+        expect(reused?.version).toBe(1)
+        expect(reused!.shell).toBeLessThan(1024)
+        const replacement = { history: '合成新上下文' }
+        const checkpoint = { ...legacy, version: 3, sequence: 1, context: replacement }
+        const event: RunEvent = { identity: legacy.identity, id: '新正文', sequence: 1, round: 2, type: 'round_start', payload: {} }
+        await expect(store.commit({ ...base, expectedVersion: 2, checkpoint, events: [event],
+          history: { outcome: 'success', context: replacement, text: '' } })).rejects.toThrow('合成历史提交失败')
+        expect(await store.read(legacy.identity)).toEqual({ ...legacy, version: 2 })
+        expect(await store.readEventsAfter(legacy.identity, 0)).toEqual([])
+        await store.commit({ ...base, expectedVersion: 2, checkpoint, events: [event] })
+        const reopened = createSqliteAgentRunStore<typeof context>(db, secret, { async writeHistory() {} })
+        expect(await reopened.read(legacy.identity)).toEqual(checkpoint)
+        expect(await reopened.readEventsAfter(legacy.identity, 0)).toEqual([event])
+        expect(await readStorage()).toMatchObject({ version: 3 })
+        await reopened.commit({ ...base, expectedVersion: 3, checkpoint: { ...checkpoint, version: 4, context: null } })
+        expect(await readStorage()).toBeUndefined()
+        expect(await store.read(legacy.identity)).toMatchObject({ version: 4, context: null })
+      } finally { await leases.release(legacy.identity, lease) }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('已确认的正文增量仍可从中间游标冷启动补读，桌面与 IM 获得原展示正文', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-text-delta-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+      const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, {
+        session_id: session.id, message: '合成消息',
+      })
+      const secret = await loadSqliteAgentRunSecret(db, path)
+      const store = createSqliteAgentRunStore(db, secret, { async writeHistory() {} })
+      const leases = createSqliteAgentRunLeasePort(db)
+      const lease = (await leases.acquire(identity))!
+      try {
+        const checkpoint = { identity, version: 0, sequence: 0, status: 'running', phase: 'provider',
+          context: null } as RunCheckpoint<unknown>
+        await store.create(checkpoint, lease, [])
+        const chunks = ['甲🙂'.repeat(500), '乙🙂'.repeat(500), '丙🙂'.repeat(500)]
+        const events: RunEvent[] = []
+        let text = ''
+        for (const chunk of chunks) {
+          const offset = text.length
+          text += chunk
+          const sequence = events.length + 1
+          const event: RunEvent = { identity, id: `event-${sequence}`, sequence, round: 1, type: 'token',
+            payload: { text: chunk, display: { eventId: '回复', kind: 'assistant', text } } }
+          await store.commit({ identity, lease, expectedVersion: sequence - 1, events: [event],
+            displayTextOffset: offset, checkpoint: { ...checkpoint, version: sequence, sequence },
+            history: null, interactionReceipt: null })
+          events.push(event)
+        }
+        const sizes = (await sql<{ bytes: number }>`SELECT LENGTH(payload) AS bytes FROM agent_run_events ORDER BY sequence`.execute(db)).rows
+        expect(sizes.at(-1)!.bytes - sizes[0]!.bytes).toBeLessThan(100)
+        await store.acknowledgeEvents(identity, events.slice(0, 2).map(event => event.id))
+        const reopen = () => createSqliteAgentRunStore(db, secret, { async writeHistory() {} })
+        expect(await reopen().pendingEvents(identity)).toEqual(events.slice(2))
+        expect(await reopen().readEventsAfter(identity, 1)).toEqual(events.slice(1))
+        const read = createDesktopAgentEventReader(db, path, ownerId)
+        const page = await read(session.id, identity.runId, 2, false, true, true)
+        expect(page.cursor).toBe(3)
+        expect(page.events).toEqual([
+          { type: 'display_event', item: { eventId: '回复', kind: 'assistant', text } },
+          { type: 'im_stream', runEvent: { ...events[2]!, payload: { text: chunks[2] } } },
+        ])
+      } finally { await leases.release(identity, lease) }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('桌面事件订阅按提交的游标补读，无需解码运行中的恢复快照', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-event-state-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+      const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, {
+        session_id: session.id, message: '合成消息',
+      })
+      const secret = await loadSqliteAgentRunSecret(db, path)
+      const store = createSqliteAgentRunStore(db, secret, { async writeHistory() {} })
+      const leases = createSqliteAgentRunLeasePort(db)
+      const lease = (await leases.acquire(identity))!
+      try {
+        const event: RunEvent = { identity, id: 'round-30', sequence: 1, round: 30, type: 'round_start', payload: {} }
+        const initial = { identity, version: 0, sequence: 1, status: 'running', phase: 'provider', context: null } as RunCheckpoint<unknown>
+        await store.create(initial, lease, [event])
+        // 恢复快照损坏时，独立提交并校验的展示事件仍应可读。
+        await sql`UPDATE agent_run_checkpoints SET payload=X'00' WHERE run_id=${identity.runId}`.execute(db)
+        await expect(store.read(identity)).rejects.toThrow()
+        const read = createDesktopAgentEventReader(db, path, ownerId)
+        expect(await read(session.id, identity.runId, 0, true)).toMatchObject({
+          status: 'running', cursor: 1, events: [], hasMore: false,
+        })
+        expect(await read(session.id, identity.runId, 0)).toMatchObject({
+          status: 'running', cursor: 1, hasMore: false, events: [{ type: 'round_start', round_id: `${identity.runId}:30` }],
+        })
+        await store.commit({ identity, lease, expectedVersion: 0, events: [], history: null, interactionReceipt: null,
+          agentInboxWaiting: true, checkpoint: { ...initial, version: 1, status: 'waiting', agentInboxWaiting: true } })
+        expect(await read(session.id, identity.runId, 1, true)).toMatchObject({ status: 'running', cursor: 1 })
+        expect(await read(session.id, identity.runId, 1, true, false, false, true))
+          .toMatchObject({ status: 'waiting_agent', cursor: 1 })
+      } finally { await leases.release(identity, lease) }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
 
 it('SQLite 自动回滚后保留原始错误，并允许下一次运行写入', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-rollback-'))

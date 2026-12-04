@@ -3,6 +3,13 @@ import { projectResponse } from './project-projection.js'
 import { calendarEventSnapshot } from '../calendar/event-projection.js'
 import { scheduledTaskUndoSnapshot } from '../calendar/undo-snapshot.js'
 
+export const PROJECT_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+
+/** 归档状态与软删无关；删除和恢复均递增项目版本。 */
+export function projectTrashState(project: Pick<ProjectRecord, 'version'>, deletedAt: string | null) {
+  return { deleted_at: deletedAt, version: Number(project.version || 1) + 1 }
+}
+
 /** 项目级文件资源以规范路径为唯一身份；其他关联元数据仍来自文件记录。 */
 export interface ProjectTrashFile extends Record<string, unknown> {
   user_id: string
@@ -309,9 +316,7 @@ export async function applyProjectTrashTargets(
       task.enabled = false
       await tx.updateTask(ownerId, task)
     }
-    const updated = await tx.updateProject(ownerId, projectId, {
-      deleted_at: stamp, version: Number(project.version || 1) + 1,
-    })
+    const updated = await tx.updateProject(ownerId, projectId, projectTrashState(project, stamp))
     resources.files = resources.files.filter(file => file.deleted_at === stamp)
     afterTargets.push({ project: updated, resources })
     results.push({ success: true, deleted_project_id: projectId, name: project.name, file_count: resources.files.length })
@@ -360,17 +365,14 @@ export function createProjectTrashService(runtime: ProjectTrashRuntime, storage:
         const project = await tx.getOwnedProject(ownerId, id)
         const deletedAt = asDate(project?.deleted_at)
         if (!project || !deletedAt) throw new CoreError('not_found', '项目不在回收站中')
-        if (deletedAt.getTime() <= Date.now() - 30 * 24 * 60 * 60 * 1000) throw new ProjectTrashExpiredError()
+        if (deletedAt.getTime() <= Date.now() - PROJECT_TRASH_RETENTION_MS) throw new ProjectTrashExpiredError()
         // 保留数据库时间戳的原始精度，精确选择同一删除批次。
         const related = await tx.listProjectResources(ownerId, id, project.deleted_at!)
 
         const rollbackDirectory = related.files.length ? undefined : await storage.moveProjectDirectory?.(ownerId, project, false)
         if (rollbackDirectory) storageMoves.push(rollbackDirectory)
 
-        const updatedProject = await tx.updateProject(ownerId, id, {
-          deleted_at: null,
-          version: Number(project.version || 1) + 1,
-        })
+        const updatedProject = await tx.updateProject(ownerId, id, projectTrashState(project, null))
         for (const file of related.files) {
           // 存储端口保留 Python 对普通移动故障的预期路径语义；
           // 元数据解析和不安全路径错误必须中止事务。

@@ -3,7 +3,7 @@ import {ensureLlmPresets,LlmStrategyConfigurationError,type LlmStrategyMutator} 
 type Document=Record<string,unknown>
 export class LlmPresetSelectionError extends Error {
  override name='LlmPresetSelectionError'
- constructor(readonly code:'not_found'|'last_preset'|'active_preset',message:string){super(message)}
+ constructor(readonly code:'not_found'|'active_preset',message:string){super(message)}
 }
 const keys=['provider','api_key','base_url','model','max_tokens','context_tokens','thinking','reasoning_effort','reasoning_persistence','image','video','image_detail','audio','web_search_enabled','api_format','ollama_mode','ollama_api_mode','ollama_keep_alive','deployment_mode','local_runtime','capability_overrides','capability_checked_at','capability_fingerprint'] as const
 const defaults:Document={max_tokens:DEFAULT_LLM_OUTPUT_TOKENS,context_tokens:DEFAULT_LLM_CONTEXT_TOKENS,thinking:'',reasoning_effort:'',reasoning_persistence:'off',image:false,image_detail:'auto',video:false,audio:false,web_search_enabled:false,api_format:'',ollama_mode:'local',ollama_api_mode:'native',ollama_keep_alive:'5m',deployment_mode:'cloud',local_runtime:'other',capability_overrides:{},capability_checked_at:'',capability_fingerprint:''}
@@ -30,12 +30,16 @@ export function createLlmPresetSelection(mutate:LlmStrategyMutator,invalidate:()
    document.ai=llmAiSegment(item)
    return {active_id:id}
   })},
-  delete(id:string){return commit((_document,presets)=>{
+  delete(id:string){return commit((document,presets)=>{
    const items=Object.hasOwn(presets,'items')?presets.items:[]
    if(!Array.isArray(items))throw new LlmStrategyConfigurationError()
-   if(items.length<=1)throw new LlmPresetSelectionError('last_preset','至少保留一个预设')
-   if(presets.active_id===id)throw new LlmPresetSelectionError('active_preset','无法删除当前激活的预设，请先切换到其他预设')
+   if(!items.some(value=>itemId(value)===id))throw new LlmPresetSelectionError('not_found','预设不存在')
+   if(items.length>1&&presets.active_id===id)throw new LlmPresetSelectionError('active_preset','无法删除当前激活的预设，请先切换到其他预设')
    presets.items=items.filter(value=>itemId(value)!==id)
+   if(items.length===1){
+    presets.active_id=null
+    document.ai={...(typeof document.ai==='object'&&document.ai!==null?document.ai:{}),...llmAiSegment({provider:null,model:'',api_key:'',base_url:''})}
+   }
    return {deleted:id}
   })},
  }

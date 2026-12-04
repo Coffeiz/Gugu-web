@@ -4,7 +4,7 @@ import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import type { Pool, PoolClient } from 'pg'
 import { normalizeOwnerId } from '../../shared/owner-context.js'
 import { sql, type Kysely } from 'kysely'
-import type { ByokListRow } from '@gugu/core/agent/config'
+import { resolveModelSelection, type ByokListRow } from '@gugu/core/agent/config'
 import { createHmac } from 'node:crypto'
 import type { CredentialDestination } from '@gugu/core/byok/policy'
 
@@ -185,16 +185,42 @@ export class LlmCredentialUnavailable extends Error {
   constructor() { super('指定的 LLM 凭据不可用，请检查凭据配置后重新发起') }
 }
 
-/** undefined 选择账号默认，null 重取已固定的服务模型，数字精确重取指定凭据。 */
+/** 切换当前模型。与凭据编辑、创建和删除使用同一把账号锁。 */
+export function createLlmSelectionWriter<DB>(db: Kysely<DB>, options: Pick<CredentialPatchOptions, 'enabled' | 'decrypt'>) {
+  return async (ownerId: string, credentialId: number | null): Promise<void> => {
+    const owner = dataContext(ownerId).ownerId
+    await db.transaction().execute(async tx => {
+      await sql`SELECT id FROM users WHERE id=${owner} FOR UPDATE`.execute(tx)
+      if (credentialId !== null) {
+        if (!options.enabled()) throw Object.assign(new Error('用户 BYOK 未开放'), { statusCode: 403 })
+        const { rows: [row] } = await sql<Row>`SELECT * FROM user_provider_credentials
+          WHERE user_id=${owner} AND capability='llm' AND id=${credentialId}`.execute(tx)
+        if (!row) throw new CoreError('not_found', '凭据不存在')
+        const key = await options.decrypt(row).catch(() => { throw new LlmCredentialUnavailable() })
+        if (!key && !allowsEmptyByokKey('llm', row.provider, row.base_url)) throw new LlmCredentialUnavailable()
+        await sql`INSERT INTO user_provider_bindings (user_id, capability, credential_id)
+          VALUES (${owner}, 'llm', ${credentialId})
+          ON CONFLICT (user_id, capability) DO UPDATE SET credential_id = EXCLUDED.credential_id`.execute(tx)
+      } else {
+        await sql`DELETE FROM user_provider_bindings WHERE user_id=${owner} AND capability='llm'`.execute(tx)
+      }
+      await sql`UPDATE user_provider_credentials SET enabled=(id IS NOT DISTINCT FROM ${credentialId})
+        WHERE user_id=${owner} AND capability='llm'
+          AND enabled IS DISTINCT FROM (id IS NOT DISTINCT FROM ${credentialId})`.execute(tx)
+    })
+  }
+}
+
 export async function readPostgresLlmCredentialSnapshot(
   client: Pick<PoolClient, 'query'>, ownerId: string, versionSecret: string, credentialId?: number | null,
 ) {
   if (!ownerId || !versionSecret) throw new Error('凭据快照身份无效')
-  const id = credentialId === undefined
-    ? (await client.query<{ credential_id: number }>(
+  const id = await resolveModelSelection(credentialId, async () => {
+    const { rows } = await client.query<{ credential_id: number }>(
       "SELECT credential_id FROM user_provider_bindings WHERE user_id=$1 AND capability='llm'", [ownerId],
-    )).rows[0]?.credential_id ?? null
-    : credentialId
+    )
+    return rows[0]?.credential_id ?? null
+  })
   if (id === null) return { credential: null, credentialId: null, credentialVersion: 'service' }
   const result = await client.query<CredentialRow>(`SELECT id,extract(epoch from updated_at)::text AS revision,
       provider,api_format,base_url,model,encrypted_value,nonce,encrypted_data_key,key_version,
@@ -218,7 +244,7 @@ export interface ByokCredential {
 
 /** 按用户查询启用的 LLM 凭据；不接受调用方提供的凭据 ID。 */
 export async function readActiveLlmCredential(pool: Pick<Pool, 'query'>, ownerId: string): Promise<ByokCredential | null> {
-  const result = await pool.query('SELECT provider, api_format, base_url, model, encrypted_value, nonce, encrypted_data_key, key_version, max_tokens, context_tokens, thinking, reasoning_effort, reasoning_persistence, image, video, audio, image_detail, web_search_enabled FROM user_provider_credentials WHERE user_id = $1 AND capability = $2 AND enabled IS TRUE ORDER BY id LIMIT 1', [ownerId, 'llm'])
+  const result = await pool.query('SELECT provider, api_format, base_url, model, encrypted_value, nonce, encrypted_data_key, key_version, max_tokens, context_tokens, thinking, reasoning_effort, reasoning_persistence, image, video, audio, image_detail, web_search_enabled FROM user_provider_credentials WHERE user_id = $1 AND capability = $2 AND id = (SELECT credential_id FROM user_provider_bindings WHERE user_id = $1 AND capability = $2)', [ownerId, 'llm'])
   return (result.rows[0] as ByokCredential | undefined) ?? null
 }
 

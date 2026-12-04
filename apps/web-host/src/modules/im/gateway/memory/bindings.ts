@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readAgentPrompt } from '@gugu/core/agent/context/prompts'
 import { ProviderRuntime } from '@gugu/core/providers'
-import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
 import { stableJson, type CanonicalRunContext, type RunIdentity } from '@gugu/core/agent'
 import { decryptAgentDispatchInput } from '../../../agent/run/dispatch.js'
+import { createPostgresCheckpointCodec, type StoredCheckpoint } from '../../../agent/run/checkpoint.js'
 import { createCanonicalHistoryWriter } from '../../../agent/chat/write.js'
 import { imActorInputForDispatch } from '../agent/reconstruct.js'
 import { createImContextReferenceCodec } from '../agent/references.js'
@@ -19,9 +19,14 @@ const digest = (value: unknown) => createHash('sha256').update(stableJson(value)
 const failed = () => new Error('IM 反思模型及历史资源不可用')
 
 async function bindOriginal(options: Options, identity: RunIdentity, modelIdentity: string, scopeHash?: string, signal = new AbortController().signal) {
-  const rows = await options.pool.query(`SELECT d.nonce,d.payload,c.version,c.nonce AS checkpoint_nonce,c.payload AS checkpoint_payload
+  const rows = await options.pool.query<Omit<StoredCheckpoint, 'nonce'|'payload'|'version'> & {
+    nonce: Buffer; payload: Buffer; version: StoredCheckpoint['version'] | null
+    checkpoint_nonce: Buffer | null; checkpoint_payload: Buffer | null
+  }>(`SELECT d.nonce,d.payload,c.version,c.nonce AS checkpoint_nonce,c.payload AS checkpoint_payload,
+    x.version AS context_version,x.nonce AS context_nonce,x.payload AS context_payload
     FROM agent_run_dispatch d JOIN conversation_sessions s ON s.user_id=d.user_id AND s.id=d.session_id
     LEFT JOIN agent_run_checkpoints c ON c.user_id=d.user_id AND c.session_id=d.session_id AND c.run_id=d.run_id
+    LEFT JOIN agent_run_checkpoint_context x ON x.user_id=c.user_id AND x.session_id=c.session_id AND x.run_id=c.run_id
     WHERE d.user_id=$1 AND d.session_id=$2 AND d.run_id=$3`, [identity.ownerId, identity.sessionId, identity.runId])
   const row = rows.rows[0]
   if (rows.rows.length !== 1 || !row) throw failed()
@@ -30,8 +35,9 @@ async function bindOriginal(options: Options, identity: RunIdentity, modelIdenti
   const route = await options.readRoute(identity)
   if (!route) throw failed()
   const actorInput = imActorInputForDispatch({ identity, input }, route), access = await options.access.snapshot(actorInput), actor = access.actor(actorInput)
-  const checkpoint = row.checkpoint_payload ? createAgentRunCodec(options.secretKey).decryptCheckpoint<CanonicalRunContext>(identity,
-    Number(row.version), row.checkpoint_nonce, row.checkpoint_payload) : null
+  const checkpoint = row.version === null || !row.checkpoint_nonce || !row.checkpoint_payload ? null
+    : await createPostgresCheckpointCodec(options.secretKey).decode<CanonicalRunContext>(identity,
+      { ...row, version: row.version, nonce: row.checkpoint_nonce, payload: row.checkpoint_payload })
   const context = checkpoint?.context
   if (context && context.modelIdentity !== modelIdentity || scopeHash && context?.accessScopeHash !== scopeHash) throw failed()
   const binding = await options.model.bindRun(identity, actor, access.bot, await options.memoryEnabled(identity.ownerId),

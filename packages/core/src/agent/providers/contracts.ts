@@ -112,6 +112,7 @@ export interface ProviderHttpRequest {
   readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
   readonly headers: Readonly<Record<string, string>>
   readonly body?: JsonObject | Uint8Array | AsyncIterable<Uint8Array>
+  readonly bodyLength?: number
   readonly timeoutMs?: number
   readonly onTiming?: (timing: ProviderConnectionTiming) => void
   /** 只允许显式 local/ollama 的受信配置；普通 BYOK 不因此获得内网权限。 */

@@ -59,8 +59,22 @@ async function readUiLabels() {
 if (hasDesktopAgentModelBridge()) {
   provide(chatModelCatalogKey, {
     selectionKey: 'gugu:desktop:chat-model',
-    list: () => requestDesktopAgentModel({ action: 'chat_list' })
-      .catch(() => requestDesktopAgentModel({ action: 'list' })),
+    modelSource(id) {
+      if (/^cloud_[a-f0-9]{20}_/.test(id)) return 'cloud'
+      return /^web_[a-f0-9]{20}_platform$/.test(id) ? 'server' : 'custom'
+    },
+    async select(id) {
+      if (id !== null) await requestDesktopAgentModel({ action: 'chat_select', id })
+    },
+    async list() {
+      const catalog = await requestDesktopAgentModel({ action: 'chat_list' })
+      return {
+        ...catalog,
+        items: catalog.items.map(item => item.id.startsWith('cloud_')
+          ? { ...item, model: item.model.replace(/^咕咕云 · /, '') }
+          : item),
+      }
+    },
   })
 }
 

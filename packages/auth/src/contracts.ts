@@ -59,7 +59,18 @@ export type RemoteLoginResponse = Omit<z.infer<typeof remoteLoginResponseSchema>
 }
 export type RemoteUser = Omit<z.infer<typeof remoteUserSchema>, 'imChannels'> & { imChannels: readonly string[] }
 export type RemoteSession = z.infer<typeof remoteSessionSchema>
+export type ProjectSyncStatus = {
+  bound: boolean
+  blocked?: boolean
+  initialized?: boolean
+  automatic?: boolean
+  conflicts?: { id: number; name: string; deleted: boolean }[]
+  unavailable?: boolean
+  rejected?: { id: number; name: string }[]
+}
+export type ProjectSyncAction = { origin: string; accountId: string; action: 'enable-auto' }
+
 export type RemoteAccountState =
   | { state: 'signed-out' }
-  | { state: 'connected'; origin: string; user: RemoteUser; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean }
+  | { state: 'connected'; origin: string; user: RemoteUser; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus }
   | { state: 'offline' | 'expired'; origin: string }

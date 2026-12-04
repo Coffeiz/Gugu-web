@@ -34,8 +34,8 @@ async function collectExpiredRuns(tx: Kysely<Database> | import('kysely').Transa
     SELECT c.user_id, c.session_id, c.run_id,
       (SELECT COALESCE(SUM(LENGTH(e.payload)), 0) FROM agent_run_events e
         WHERE e.user_id=c.user_id AND e.session_id=c.session_id AND e.run_id=c.run_id) AS event_bytes,
-      LENGTH(c.payload) AS checkpoint_bytes
-    FROM agent_run_checkpoints c
+      LENGTH(c.payload) + COALESCE(LENGTH(x.payload), 0) AS checkpoint_bytes
+    FROM agent_run_checkpoints c LEFT JOIN desktop_agent_checkpoint_context x USING(user_id,session_id,run_id)
     WHERE c.status IN ('completed','cancelled','failed','unknown')
       AND c.updated_at_ms > 0 AND c.updated_at_ms < ${cutoff}
       AND NOT EXISTS (SELECT 1 FROM agent_run_leases l

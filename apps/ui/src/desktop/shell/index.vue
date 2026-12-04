@@ -91,12 +91,12 @@ const connected = ref(false)
 const pendingOperation = ref('')
 const contentArea = ref<HTMLElement | null>(null)
 const previewStore = usePreviewStore()
-const unreadNotifications = ref(false)
+const unreadNotifications = ref(0)
 let stopNotificationUpdates: (() => void) | undefined
 let notificationRevision = 0
 async function refreshUnreadNotifications() {
   const current = ++notificationRevision
-  const unread = await desktopNotifications.hasUnread().catch(() => undefined)
+  const unread = await desktopNotifications.countUnread().catch(() => undefined)
   if (unread !== undefined && current === notificationRevision) unreadNotifications.value = unread
 }
 onMounted(() => {
@@ -225,15 +225,18 @@ async function refresh() {
 }
 
 const live = useLiveStore()
+let stopProjectsChanged: (() => void) | undefined
 let stopClientsChanged: (() => void) | undefined
 function refreshVisibleContacts() {
   if (connected.value && activeSection.value === 'contacts') void refreshContacts()
 }
 onMounted(() => {
+  stopProjectsChanged = desktopData.onProjectsChanged(() => live.bump('projects'))
   stopClientsChanged = desktopData.onClientsChanged(() => live.bump('clients'))
   window.addEventListener('focus', refreshVisibleContacts)
 })
 onUnmounted(() => {
+  stopProjectsChanged?.()
   stopClientsChanged?.()
   window.removeEventListener('focus', refreshVisibleContacts)
 })
