@@ -95,9 +95,11 @@ export async function removeDesktopAgentAttachmentFiles(dataDirectory: string, a
   }
 }
 
-export async function readDesktopAgentAttachment(host: IpcHost, dataDirectory: string, attachId: string, maxBytes = MAX_DESKTOP_ATTACHMENT_BYTES) {
+export async function readDesktopAgentAttachment(host: IpcHost, dataDirectory: string, attachId: string, maxBytes = MAX_DESKTOP_ATTACHMENT_BYTES, includeLocalDraft = false) {
   if (!/^[0-9a-f]{32}$/.test(attachId)) throw new DesktopError('invalid_request', '附件标识无效')
-  const attachment = await host.request<DesktopAgentAttachmentMetadata>('agent.attachments.download', { attach_id: attachId })
+  const attachment = await host.request<DesktopAgentAttachmentMetadata>('agent.attachments.download', {
+    attach_id: attachId, ...(includeLocalDraft ? { include_local_draft: true } : {}),
+  })
   return readDesktopAgentAttachmentContent(dataDirectory, attachId, attachment, maxBytes)
 }
 
@@ -155,7 +157,7 @@ export function desktopAgentAttachmentHandlers(host: IpcHost, dataDirectory: str
         if (key === `agent-attachments/${command.attachId}`) await removeFile(command.attachId)
         return null
       }
-      if (command.action === 'download') return readDesktopAgentAttachment(host, dataDirectory, command.attachId)
+      if (command.action === 'download') return readDesktopAgentAttachment(host, dataDirectory, command.attachId, MAX_DESKTOP_ATTACHMENT_BYTES, true)
       const sourcePath = typeof command.sourcePath === 'string' && command.sourcePath.trim() ? command.sourcePath : undefined
       const data = command.data instanceof Uint8Array ? command.data : undefined
       if (command.action !== 'upload' || typeof command.name !== 'string'

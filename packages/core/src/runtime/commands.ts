@@ -97,7 +97,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.attachments.stage': ['attachment'],
   'agent.attachments.deleteDraft': ['attach_id'],
   'agent.attachments.clearDrafts': [],
-  'agent.attachments.download': ['attach_id'],
+  'agent.attachments.download': ['attach_id', 'include_local_draft'],
   'agent.attachments.forSession': ['id'],
   'agent.sessions.runModel': ['id', 'runId'],
   'agent.sessions.respond': ['id', 'runId', 'promptId', 'eventId', 'token', 'selectedOptionIds', 'customAnswer', 'text', 'secrets', 'model', 'embedding'],
@@ -324,7 +324,8 @@ export function validateCommandParams(method: string, params: Fields): void {
     && (typeof params.attach_id !== 'string' || !/^[0-9a-f]{32}$/.test(params.attach_id)))
     throw new CoreError('invalid_request', '附件标识无效')
   if (method === 'agent.attachments.download'
-    && (typeof params.attach_id !== 'string' || !/^[0-9a-f]{32}$/.test(params.attach_id)))
+    && (typeof params.attach_id !== 'string' || !/^[0-9a-f]{32}$/.test(params.attach_id)
+      || (params.include_local_draft !== undefined && typeof params.include_local_draft !== 'boolean')))
     throw new CoreError('invalid_request', '附件标识无效')
   if (method === 'agent.attachments.forSession') safeInteger(params.id)
   if (method === 'agent.sessions.queue') {

@@ -1010,7 +1010,7 @@ else {
         reference: command => files.handlers[DESKTOP_CHANNELS.files]!(command),
         listDirectory: (directoryId, path) => files.handlers[DESKTOP_CHANNELS.files]!({ action: 'list', directoryId, path }) as ReturnType<NonNullable<Parameters<typeof registerPreviewWindows>[0]['listDirectory']>>,
         resolveLibraryPath: files.resolvePresentation,
-        readAttachment: id => readDesktopAgentAttachment(host, dataDirectory, id),
+        readAttachment: id => readDesktopAgentAttachment(host, dataDirectory, id, undefined, true),
         reveal: ({ directoryId, relativePath: path, identity }) =>
           files.handlers[DESKTOP_CHANNELS.files]!({ action: 'reveal', directoryId, path, identity }),
       })

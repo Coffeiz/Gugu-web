@@ -40,7 +40,7 @@ const accountActions = computed(() => [
   { key: 'profile', label: t('navigation.personalSettings'), icon: 'user.default' },
   ...(accountAvailable ? connected.value || account.value?.state === 'offline'
     ? [{ key: 'logout', label: t('layout.logout'), icon: 'user.sign-out', danger: true, disabled: signingOut.value }]
-    : [{ key: 'login', label: t('pageUi.saasSignIn'), icon: 'user.default' }]
+    : [{ key: 'login', label: t('pageUi.saasSignIn'), icon: 'user.sign-in' }]
     : []),
 ])
 

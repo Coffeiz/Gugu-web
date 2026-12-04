@@ -279,6 +279,15 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
         const draft = JSON.parse(drafts.rows[0]!.items)[0]
         expect(draft).toMatchObject({ text: '合成草稿', attachments: [{ name: '草稿附件', size_bytes: draftBytes.length }] })
         expect(await readFile(join(targetRoot, 'agent-attachments', draft.attachments[0].attach_id))).toEqual(draftBytes)
+        const attachments = createDesktopChatAttachmentStore(target.runtime.db)
+        const restoredDraftId = draft.attachments[0].attach_id
+        await expect(attachments.download(target.ownerId, restoredDraftId)).rejects.toMatchObject({ code: 'not_found' })
+        const restoredDraft = await attachments.download(target.ownerId, restoredDraftId, true)
+        expect(await readFile(join(targetRoot, restoredDraft.storageKey))).toEqual(draftBytes)
+        await expect(attachments.download(randomUUID(), restoredDraftId, true)).rejects.toMatchObject({ code: 'not_found' })
+        await sql`UPDATE chat_attachments SET extra='{"im":{"platform":"qq"}}' WHERE attach_id=${restoredDraftId}`.execute(target.runtime.db)
+        await expect(attachments.download(target.ownerId, restoredDraftId, true)).rejects.toMatchObject({ code: 'not_found' })
+        await sql`UPDATE chat_attachments SET extra=NULL WHERE attach_id=${restoredDraftId}`.execute(target.runtime.db)
         const importedSkills = await discoverUserSkillBundles(targetRoot, target.ownerId)
         expect(importedSkills.skills.map(item => item.slug)).toEqual(['sample-skill'])
         const referencePath = join(importedSkills.skills[0]!.path, 'references', '示例.md')

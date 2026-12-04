@@ -145,7 +145,16 @@
             </button>
           </div>
           <span class="chat-pending-text" :title="item.text">{{ item.text || item.attachments?.[0]?.name || t('chatUi.pendingQueue') }}</span>
-          <button v-if="!item.steeringRunId" type="button" class="chat-pending-remove" :title="t('chatUi.removeQueued')" :aria-label="t('chatUi.removeQueued')" @click="emit('removeQueued', item.queueId, item.key)">
+          <div v-if="item.attachments?.some(file => !file.unavailable && (file.attach_id || file.file_path))" class="chat-pending-attachments">
+            <template v-for="(file, index) in item.attachments" :key="file.attach_id ?? file.file_path ?? index">
+              <button v-if="!file.unavailable && (file.attach_id || file.file_path)" type="button" class="chat-pending-attachment"
+                :title="canPreview(file) ? t('chat.preview') : t('chat.download')" @click="onOpenFile(file)">
+                <Icon name="file.document" :size="12" />
+                <span>{{ attachmentName(file) }}</span>
+              </button>
+            </template>
+          </div>
+          <button v-if="!item.steeringRunId" type="button" class="chat-pending-remove chat-pending-dismiss" :title="t('chatUi.removeQueued')" :aria-label="t('chatUi.removeQueued')" @click="emit('removeQueued', item.queueId, item.key)">
             <Icon name="action.close" :size="12" />
           </button>
         </div>
@@ -205,6 +214,7 @@ import Icon from '@/components/common/icons/Icon.vue'
 import GuguChatSubagentStatus from './GuguChatSubagentStatus.vue'
 import GuguChatMessageList from './GuguChatMessageList.vue'
 import GuguChatComposer from './GuguChatComposer.vue'
+import { attachmentName, canPreview } from './messageDisplay'
 import GuguChatWorkspace from './GuguChatWorkspace.vue'
 import SessionTitleEdit from './SessionTitleEdit.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from './chatTypes'
@@ -752,6 +762,31 @@ defineExpose({
   min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.chat-pending-attachments {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.chat-pending-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px var(--space-sm);
+  border: 1px solid var(--gugu-chat-header-border);
+  border-radius: var(--radius-sm);
+  color: var(--content-primary);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.chat-pending-attachment:hover { background: var(--gugu-chat-user-bg); }
+.chat-pending-attachment svg { flex: none; }
+.chat-pending-attachment span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-pending-remove {
   width: 24px; height: 24px;
   display: flex; align-items: center; justify-content: center;
@@ -759,6 +794,7 @@ defineExpose({
   background: transparent; color: var(--content-tertiary);
   cursor: pointer; transition: background 0.12s, color 0.12s;
 }
+.chat-pending-dismiss { grid-column: 3; grid-row: 1; }
 .chat-pending-remove svg { display: block; }
 .chat-pending-actions { display: flex; align-items: center; gap: var(--space-xs); }
 .chat-pending-steer {

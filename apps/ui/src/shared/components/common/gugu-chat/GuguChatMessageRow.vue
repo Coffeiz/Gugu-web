@@ -166,7 +166,7 @@ import { findClickedChatReference, type ChatMessage, type ChatFile, type ChatRef
 import { renderMdStream, renderChatMd } from './markdown'
 import { useStreamText } from './composables/useStreamText'
 import {
-  isImageFile, isAnimatedImageFile, canPreview,
+  isImageFile, isAnimatedImageFile, canPreview, attachmentName,
   fmtSize, fmtDur, displayQQFaces,
 } from './messageDisplay'
 import { chatAttachmentImageKey } from './chatPresentationAccess'
@@ -234,11 +234,6 @@ const memberSpeaker = computed(() => props.msg.subagentOutput ? props.msg.speake
   : props.isGroupSession && props.msg.role === 'member' ? props.msg.speakerLabel : undefined)
 const openTranscripts = ref(new Set<string>())
 const dismissedTranscripts = ref(new Set<string>())
-function attachmentName(file: ChatFile) {
-  const name = file.name || t('mindUi.unnamedFile')
-  const ext = file.ext ? `.${file.ext}` : ''
-  return ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name
-}
 function transcriptKey(file: ChatFile) {
   return String(file.attach_id || file.file_path || file.name || 'voice')
 }

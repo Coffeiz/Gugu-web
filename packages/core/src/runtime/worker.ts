@@ -453,7 +453,7 @@ try {
             })
             result = await clearDrafts(ownerId)
           }
-          else if (job.method === 'agent.attachments.download') result = await attachments.download(ownerId, job.params.attach_id as string)
+          else if (job.method === 'agent.attachments.download') result = await attachments.download(ownerId, job.params.attach_id as string, job.params.include_local_draft === true)
           else result = await attachments.forSession(ownerId, safeInteger(job.params.id))
         } else if (job.method.startsWith('agent.sessions.')) {
           validateCommandParams(job.method, job.params)

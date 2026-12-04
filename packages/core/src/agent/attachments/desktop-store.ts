@@ -67,13 +67,16 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
         WHERE user_id=${ownerKey(ownerId)} AND state='draft' AND json_extract(extra,'$.im') IS NULL RETURNING storage_key`.execute(db)
       return rows.map(row => row.storage_key)
     },
-    async download(ownerId: string, attachId: string): Promise<DesktopChatAttachmentStorage> {
+    async download(ownerId: string, attachId: string, includeLocalDraft = false): Promise<DesktopChatAttachmentStorage> {
       if (!/^[0-9a-f]{32}$/.test(attachId)) throw new CoreError('invalid_request', '附件标识无效')
       const owner = ownerKey(ownerId)
       const { rows } = await sql<DesktopChatAttachmentStorage>`SELECT a.storage_key AS storageKey,a.name,a.ext,a.mime,a.size
-        FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id
-        JOIN conversation_sessions s ON s.id=m.session_id
-        WHERE a.user_id=${owner} AND s.user_id=${owner} AND a.attach_id=${attachId} AND a.state='attached'`.execute(db)
+        FROM chat_attachments a LEFT JOIN conversation_messages m ON m.id=a.message_id
+        LEFT JOIN conversation_sessions s ON s.id=m.session_id
+        WHERE a.user_id=${owner} AND a.attach_id=${attachId}
+          AND ((a.state='attached' AND s.user_id=${owner})
+            OR (${includeLocalDraft ? 1 : 0}=1 AND a.state='draft' AND a.message_id IS NULL
+              AND (a.extra IS NULL OR CASE WHEN json_valid(a.extra) THEN json_type(a.extra,'$.im') IS NULL ELSE 0 END)))`.execute(db)
       const attachment = rows[0]
       if (!attachment || attachment.storageKey !== `agent-attachments/${attachId}`
         || !Number.isSafeInteger(Number(attachment.size)) || Number(attachment.size) < 0)

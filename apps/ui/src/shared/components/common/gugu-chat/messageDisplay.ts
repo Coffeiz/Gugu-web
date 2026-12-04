@@ -20,6 +20,12 @@ export function isAnimatedImageFile(f: ChatFile) {
     && (!!f.file_path || !!f.attach_id)
 }
 
+export function attachmentName(file: ChatFile) {
+  const name = file.name || i18n.global.t('mindUi.unnamedFile')
+  const ext = file.ext ? `.${file.ext}` : ''
+  return ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name
+}
+
 export function canPreview(f: ChatFile) {
   return (!!f.file_path || !!f.attach_id) && isPreviewable(f.ext, f.mime)
 }
