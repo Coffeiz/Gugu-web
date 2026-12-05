@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Block, HistoryIdentity, RunIdentity } from '../models.js'
 import type { ContextReferenceCodec } from '../ports.js'
+import { formatAttachmentReferences } from '../context/history/ordering.js'
 
 /** 消息发送时认领的附件元数据；存储位置和用户身份仅由 Host 持有。 */
 export interface CurrentTurnAttachment {
@@ -133,10 +134,6 @@ export async function resolveCurrentTurnImages(
 ): Promise<{ blocks: Block[]; notice: string }> {
   const images = attachments.filter(file => file.kind === 'image' && /^[0-9a-f]{32}$/u.test(file.attach_id))
   const blocks: Block[] = []
-  const inlineIds: string[] = []
-  const deferred: string[] = []
-  const quotedPositions: number[] = []
-  const deferredQuotes: string[] = []
   for (const file of images) {
     signal.throwIfAborted()
     const size = metadataSize(file)
@@ -146,19 +143,10 @@ export async function resolveCurrentTurnImages(
       signal.throwIfAborted()
       if (image?.bytes.byteLength) {
         blocks.push(imageBlock(image))
-        inlineIds.push(file.attach_id)
-        if (file.quoted) quotedPositions.push(blocks.length)
-        continue
       }
     }
-    const pending = file.quoted ? deferredQuotes : deferred
-    pending.push(file.attach_id)
   }
-  const notice = [
-    formatQuotedImageNotice(blocks.length, quotedPositions, inlineIds),
-    deferredQuotes.length ? `引用消息中的图片可用 view_media 查看（attach_id：${deferredQuotes.join('、')}）。` : '',
-    deferred.length ? `用户上传了图片，可用 view_media 查看（attach_id：${deferred.join('、')}）。` : '',
-  ].filter(Boolean).join('\n\n')
+  const notice = formatAttachmentReferences(images.map(file => ({ ...file, type: 'attachment_ref' }))).trimStart()
   return { blocks, notice }
 }
 

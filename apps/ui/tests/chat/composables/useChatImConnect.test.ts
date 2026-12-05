@@ -9,7 +9,7 @@ vi.mock('@/stores/live', () => ({ useLiveStore: () => liveState }))
 vi.mock('@/i18n', () => ({ i18n: { global: { t: (key: string) => key } } }))
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn() } }))
 
-import { useChatImConnect } from '@/components/common/gugu-chat/composables/useChatImConnect'
+import { useChatImConnect } from '@/components/common/gugu-chat/im/useChatImConnect'
 
 let app: ReturnType<typeof createApp> | undefined
 let host: HTMLDivElement | undefined

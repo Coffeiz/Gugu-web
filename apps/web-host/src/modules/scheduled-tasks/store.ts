@@ -12,6 +12,21 @@ import { createHmac } from 'node:crypto'
 
 type TaskWriteQuery = Pick<PoolClient, 'query'>
 
+async function taskModelId(client: TaskWriteQuery, owner: string, requested: unknown): Promise<string> {
+  if (requested === 'platform') return requested
+  if (requested === undefined) {
+    const { rows } = await client.query<{ credential_id: number }>(
+      "SELECT credential_id FROM user_provider_bindings WHERE user_id=$1 AND capability='llm'", [owner],
+    )
+    return rows[0] ? String(rows[0].credential_id) : 'platform'
+  }
+  if (typeof requested !== 'string' || !/^[1-9][0-9]{0,15}$/.test(requested) || !Number.isSafeInteger(Number(requested)))
+    throw new ScheduledTaskReferenceError('任务模型不可用')
+  const result = await client.query("SELECT id FROM user_provider_credentials WHERE user_id=$1 AND id=$2 AND capability='llm'", [owner, requested])
+  if (!result.rowCount) throw new ScheduledTaskReferenceError('任务模型不可用')
+  return requested
+}
+
 type TaskRow = Record<string, any> & { schedule_kind: string; end_at: Date | null; enabled: boolean }
 
 export interface ResolvedTaskFields {
@@ -61,7 +76,8 @@ function taskWrites(transact: TaskWriteTransaction, options: TaskWriteOptions, c
             if (existing.rows[0]) return existing.rows[0]
           }
           const resolved = await options.resolve(client, owner, { ...input, execution_mode: mode }, spec, null)
-          const result = await client.query<TaskRow>(`INSERT INTO scheduled_tasks(user_id,event_id,workspace_id,name,payload,cron,schedule_kind,interval_minutes,start_at,end_at,channels,enabled,delivery_targets,authorized_tools,email_attachment_file_paths,reminder_lead_minutes,execution_mode,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::json,$14::json,$15::json,$16,$17,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *,${taskPreciseColumns}`, [owner, input.event_id ?? null, resolved.workspace_id, input.name, input.payload || '', spec.cron, spec.schedule_kind, spec.interval_minutes, scheduleTimestamp(spec.start_at), scheduleTimestamp(spec.end_at), normalizeScheduledTaskChannels(input.channels ?? ['web']), input.enabled ?? true, JSON.stringify(resolved.delivery_targets ?? null), JSON.stringify(mode === 'reminder' ? [] : normalizeScheduledTaskTools(input.authorized_tools)), JSON.stringify(resolved.email_attachment_file_paths), resolved.reminder_lead_minutes, mode])
+          const modelId = mode === 'instruction' ? await taskModelId(client, owner, input.model_id) : null
+          const result = await client.query<TaskRow>(`INSERT INTO scheduled_tasks(user_id,event_id,workspace_id,name,payload,cron,schedule_kind,interval_minutes,start_at,end_at,channels,enabled,delivery_targets,authorized_tools,email_attachment_file_paths,reminder_lead_minutes,execution_mode,model_id,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::json,$14::json,$15::json,$16,$17,$18,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *,${taskPreciseColumns}`, [owner, input.event_id ?? null, resolved.workspace_id, input.name, input.payload || '', spec.cron, spec.schedule_kind, spec.interval_minutes, scheduleTimestamp(spec.start_at), scheduleTimestamp(spec.end_at), normalizeScheduledTaskChannels(input.channels ?? ['web']), input.enabled ?? true, JSON.stringify(resolved.delivery_targets ?? null), JSON.stringify(mode === 'reminder' ? [] : normalizeScheduledTaskTools(input.authorized_tools)), JSON.stringify(resolved.email_attachment_file_paths), resolved.reminder_lead_minutes, mode, modelId])
           const task = result.rows[0]!
           if (input.event_id != null) await attachReminder(client, owner, undoContextId, Number(input.event_id), task)
           await enqueueScheduledTaskRagRebuild(client, owner, Number(task.id))
@@ -123,7 +139,9 @@ function taskWrites(transact: TaskWriteTransaction, options: TaskWriteOptions, c
         const nextChannels = has('channels') && normalizedPatch.channels != null ? normalizeScheduledTaskChannels(normalizedPatch.channels) : current.channels
         const nextTools = mode === 'reminder' ? [] : has('authorized_tools') && normalizedPatch.authorized_tools != null ? normalizeScheduledTaskTools(normalizedPatch.authorized_tools)
           : has('payload') && normalizedPatch.payload != null || scheduleKeys.some(has) || has('channels') && normalizedPatch.channels != null ? [] : current.authorized_tools
-        const result = await client.query<TaskRow>(`UPDATE scheduled_tasks SET name=$3,payload=$4,cron=$5,schedule_kind=$6,interval_minutes=$7,start_at=CASE WHEN $17::boolean THEN $8::timestamptz ELSE start_at END,end_at=CASE WHEN $17::boolean THEN $9::timestamptz ELSE end_at END,channels=$10,enabled=$11,workspace_id=$12,delivery_targets=$13::json,authorized_tools=$14::json,email_attachment_file_paths=$15::json,reminder_lead_minutes=$16,execution_mode=$18,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2 RETURNING *,${taskPreciseColumns}`, [taskId, owner, normalizedPatch.name ?? current.name, normalizedPatch.payload ?? current.payload, spec.cron, spec.schedule_kind, spec.interval_minutes, scheduleTimestamp(spec.start_at), scheduleTimestamp(spec.end_at), nextChannels, normalizedPatch.enabled ?? current.enabled, resolvedFields.workspace_id, JSON.stringify(resolvedFields.delivery_targets ?? null), JSON.stringify(nextTools ?? []), JSON.stringify(resolvedFields.email_attachment_file_paths), resolvedFields.reminder_lead_minutes, scheduleChanged, mode])
+        const modelId = mode !== 'instruction' ? null : normalizedPatch.model_id === undefined && current.model_id != null
+          ? current.model_id : await taskModelId(client, owner, normalizedPatch.model_id)
+        const result = await client.query<TaskRow>(`UPDATE scheduled_tasks SET name=$3,payload=$4,cron=$5,schedule_kind=$6,interval_minutes=$7,start_at=CASE WHEN $17::boolean THEN $8::timestamptz ELSE start_at END,end_at=CASE WHEN $17::boolean THEN $9::timestamptz ELSE end_at END,channels=$10,enabled=$11,workspace_id=$12,delivery_targets=$13::json,authorized_tools=$14::json,email_attachment_file_paths=$15::json,reminder_lead_minutes=$16,execution_mode=$18,model_id=$19,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2 RETURNING *,${taskPreciseColumns}`, [taskId, owner, normalizedPatch.name ?? current.name, normalizedPatch.payload ?? current.payload, spec.cron, spec.schedule_kind, spec.interval_minutes, scheduleTimestamp(spec.start_at), scheduleTimestamp(spec.end_at), nextChannels, normalizedPatch.enabled ?? current.enabled, resolvedFields.workspace_id, JSON.stringify(resolvedFields.delivery_targets ?? null), JSON.stringify(nextTools ?? []), JSON.stringify(resolvedFields.email_attachment_file_paths), resolvedFields.reminder_lead_minutes, scheduleChanged, mode, modelId])
         await enqueueScheduledTaskRagRebuild(client, owner, taskId)
         return result.rows[0]!
       })

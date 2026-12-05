@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
-import { copyTextToClipboard } from '@/components/common/gugu-chat/composables/copyTextToClipboard'
+import { copyTextToClipboard } from '@/components/common/gugu-chat/messages/copyTextToClipboard'
 
 const props = defineProps({
   binding: { type: Object as PropType<{ code: string; expiresIn: number }>, required: true },

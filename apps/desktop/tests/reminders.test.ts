@@ -1,10 +1,14 @@
 import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { IpcHost } from '../src/main/ipc/types.js'
 import { createDesktopScheduledIm } from '../src/main/schedules/im.js'
 import { runScheduledInstruction, scheduleHandlers } from '../src/main/schedules/ipc.js'
-import { DesktopError } from '../src/main/core-host.js'
+import { CoreHost, DesktopError } from '../src/main/core-host.js'
 import { deliverLocalReminder } from '../src/main/schedules/reminders.js'
 
 const notification = vi.hoisted(() => ({ show: vi.fn() }))
@@ -132,6 +136,32 @@ it('定时任务表单请求桌面渠道，并把所选微信和 QQ 交给任务
   await expect(handle({ action: 'channels' })).resolves.toEqual({ channels: ['wechat', 'qq'] })
   await expect(handle({ action: 'create', fields })).resolves.toEqual({ id: 1 })
   expect(request).toHaveBeenCalledWith('schedules.create', { fields })
+})
+
+it('桌面任务通过宿主模型目录验证并保存所选模型', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-schedule-model-'))
+  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  let host: CoreHost | undefined
+  try {
+    host = await CoreHost.launch(process.execPath, entry, join(directory, 'core.db'))
+    host.setHostRequestHandler(async ({ method }) => {
+      if (method !== 'agent.schedules.modelCatalog') throw new Error('未预期的宿主请求')
+      return { defaultId: 'model-a', items: [{ id: 'model-a' }, { id: 'model-b' }] }
+    })
+    const saved = await host.request<{ id: number; model_id: string }>('schedules.create', { fields: {
+      name: '合成任务', payload: '合成内容', execution_mode: 'instruction',
+      schedule_kind: 'cron', cron: '0 9 * * *', channels: ['web'], model_id: 'model-b',
+    } })
+    expect(saved.model_id).toBe('model-b')
+    await expect(host.request('schedules.update', { id: saved.id, fields: { model_id: 'unavailable' } }))
+      .rejects.toMatchObject({ code: 'invalid_request' })
+    await expect(host.request('schedules.get', { id: saved.id })).resolves.toMatchObject({ model_id: 'model-b' })
+    await expect(host.request('schedules.update', { id: saved.id, fields: { model_id: 'model-a' } }))
+      .resolves.toMatchObject({ model_id: 'model-a' })
+  } finally {
+    await host?.close()
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 it('私聊定时任务使用当前 QQ 绑定，发送中换绑时停止投递', async () => {

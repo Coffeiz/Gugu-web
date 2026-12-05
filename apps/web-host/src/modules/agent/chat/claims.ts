@@ -7,7 +7,7 @@ export interface AgentPendingQueueClaimRouteOptions {
   requireUser: preHandlerHookHandler
   userIdFromRequest(request: FastifyRequest): string
   claim(ownerId: string, sessionId: number, queueId: string, itemKey: number): Promise<{
-    claimToken: string | null; reason?: 'session_active'
+    claimToken: string | null; reason?: 'session_active' | 'queue_changed'; text?: string
   }>
   release(ownerId: string, sessionId: number, queueId: string, itemKey: number, claimToken: string): Promise<boolean>
   steer?(ownerId: string, sessionId: number, queueId: string, itemKey: number, expectedRunId: string): Promise<boolean>
@@ -67,10 +67,13 @@ export function registerAgentPendingQueueClaimRoutes(
         || !Number.isSafeInteger(sessionId) || sessionId < 1 || !itemKey)
         return reply.code(422).send({ detail: '认领参数无效' })
       try {
-        const result = await options.claim(options.userIdFromRequest(request), sessionId, queueId, itemKey)
-        return result.reason === 'session_active'
-          ? { claim_token: null, reason: result.reason }
-          : { claim_token: result.claimToken }
+        const ownerId = options.userIdFromRequest(request)
+        const result = await options.claim(ownerId, sessionId, queueId, itemKey)
+        if (result.claimToken) {
+          const origin = request.headers['x-client-id']
+          await options.publishChanged(ownerId, sessionId, typeof origin === 'string' ? origin : undefined)
+        }
+        return { claim_token: result.claimToken, ...(result.reason && { reason: result.reason }), ...(result.text !== undefined && { text: result.text }) }
       } catch (error) {
         if (error instanceof AgentPendingQueueSessionNotFoundError)
           return reply.code(404).send({ detail: '对话不存在' })

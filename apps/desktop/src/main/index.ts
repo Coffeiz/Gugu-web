@@ -473,7 +473,9 @@ else {
           return null
         }
         if (method.startsWith('agent.schedules.im.')) return scheduledIm(method, params, signal)
-        if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return agentModel.resolveRunModelSelection()
+        if (method === 'agent.schedules.modelCatalog' && Object.keys(params).length === 0) return agentModel.listForChat()
+        if (method === 'agent.schedules.model' && (Object.keys(params).length === 0 || Object.keys(params).length === 1 && typeof params.modelId === 'string'))
+          return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
         if (method === 'agent.cloud.authorize') return isDesktopByokModelId(params.modelId)
           ? webByokModels.authorize(params.modelId, params.url) : cloudModels.authorize(params.modelId, params.url)
         if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)

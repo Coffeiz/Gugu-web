@@ -34,4 +34,6 @@ import { desktopTaskNoticeSync } from './0070_desktop_task_notice_sync.js'
 
 import { desktopTaskNoticeFullContent } from './0071_desktop_task_notice_full_content.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent] as const
+import { scheduledTaskModel } from './0072_scheduled_task_model.js'
+
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel] as const

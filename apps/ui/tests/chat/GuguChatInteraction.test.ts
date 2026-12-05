@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import GuguChatInteraction from '@/components/common/gugu-chat/GuguChatInteraction.vue'
+import GuguChatInteraction from '@/components/common/gugu-chat/interactions/GuguChatInteraction.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
 vi.mock('vue-i18n', async (importOriginal) => {
@@ -297,7 +297,7 @@ describe('GuguChatInteraction', () => {
   })
 
   it('长选项的静态布局契约允许收缩、换行并限制在气泡宽度内', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/shared/components/common/gugu-chat/GuguChatInteraction.vue'), 'utf8')
+    const source = readFileSync(resolve(process.cwd(), 'src/shared/components/common/gugu-chat/interactions/GuguChatInteraction.vue'), 'utf8')
     const style = source.match(/<style scoped>([\s\S]*?)<\/style>/)?.[1] ?? ''
     const selector = /\.interaction-actions\s+:deep\(\.interaction-option\)\s*\{([^}]+)\}/
     const declarations = style.match(selector)?.[1]

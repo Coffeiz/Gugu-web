@@ -190,8 +190,8 @@ function requestSchedule(command: DesktopScheduleCommand) {
 }
 
 function scheduleFields(data: Record<string, unknown>) {
-  const { name, payload, schedule_kind, cron, interval_minutes, start_at, end_at, enabled, channels, execution_mode, reminder_lead_minutes, im_delivery } = data
-  return Object.fromEntries(Object.entries({ name, payload, schedule_kind, cron, interval_minutes, start_at, end_at, enabled, channels, execution_mode, reminder_lead_minutes, im_delivery })
+  const { name, payload, schedule_kind, cron, interval_minutes, start_at, end_at, enabled, channels, execution_mode, model_id, reminder_lead_minutes, im_delivery } = data
+  return Object.fromEntries(Object.entries({ name, payload, schedule_kind, cron, interval_minutes, start_at, end_at, enabled, channels, execution_mode, model_id, reminder_lead_minutes, im_delivery })
     .filter(([, value]) => value !== undefined))
 }
 

@@ -285,7 +285,6 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
               items: [{ id: '', model: '服务端默认模型' }, ...items.map(item => ({ id: String(item.id), model: item.model || item.provider }))],
             }
           },
-          select: (ownerId, id) => byok.selectLlm(ownerId, id ? Number(id) : null),
         },
         compact: compact.compact, automaticModeEnabled: options.automaticModeEnabled,
         resetContext: { readOwnerSession, removeAttachment: cleanupAttachments.removeUnreferenced },

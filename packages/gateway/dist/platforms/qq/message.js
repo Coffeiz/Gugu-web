@@ -35,7 +35,7 @@ export function normalizeQqFaces(value) {
         return '[QQ表情]';
     });
 }
-export function normalizeQqAttachmentPlaceholders(value, attachments) {
+export function normalizeQqAttachmentPlaceholders(value, attachments, replace) {
     if (!attachments.length)
         return value;
     const pattern = new RegExp(`<attachmentType="(?<mime>[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+)",attachmentIndex=(?<index>${decimalDigitPattern}+),description="[^"]*">`, 'gu');
@@ -47,9 +47,25 @@ export function normalizeQqAttachmentPlaceholders(value, attachments) {
         if (!object(attachment))
             return match;
         const mime = text(attachment.content_type || attachment.mime || attachment.type || '').split(';', 1)[0].trim().toLowerCase();
-        return mime === groups.mime.toLowerCase() ? '' : match;
+        return mime === groups.mime.toLowerCase() ? replace?.(index, mime) ?? '' : match;
     });
     return normalized === value ? value : normalized.trim();
+}
+/** 只在正文未被其他接收规则改写时，恢复已经成功接收的原消息图片位置。 */
+export function formatQqInlineImages(message, body, images) {
+    if (!images.size || message.payload.qq_face_marker)
+        return body;
+    const attachments = [];
+    for (const media of message.mediaItems)
+        if (media.source === 'message')
+            attachments[media.attachmentIndex] = media.item;
+    const raw = normalizeQqFaces(message.rawText);
+    if (normalizeQqAttachmentPlaceholders(raw, attachments) !== body)
+        return body;
+    return normalizeQqAttachmentPlaceholders(raw, attachments, (index, mime) => {
+        const id = images.get(index);
+        return mime.startsWith('image/') && id && /^[a-zA-Z0-9_-]{1,128}$/u.test(id) ? `[QQ图片:${id}]` : '';
+    });
 }
 function sceneValue(data, key) {
     const ext = object(data.message_scene) && Array.isArray(data.message_scene.ext) ? data.message_scene.ext : [];

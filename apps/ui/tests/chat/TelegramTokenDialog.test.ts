@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, type Slots } from 'vue'
-import TelegramTokenDialog from '@/components/common/gugu-chat/TelegramTokenDialog.vue'
+import TelegramTokenDialog from '@/components/common/gugu-chat/im/TelegramTokenDialog.vue'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/components/common/overlays/BaseModal.vue', () => ({

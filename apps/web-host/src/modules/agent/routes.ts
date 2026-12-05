@@ -23,7 +23,7 @@ import type { WebUiOptions } from '../../http/options.js'
 import { registerProtectedDomain } from '../../http/user.js'
 
 export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions, options: WebUiOptions) {
-  if (options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
+  if (options.agentSessionModel || options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
     || options.agentPendingQueueReads || options.agentPendingQueuePatch || options.agentPendingQueueReplace || options.agentPendingQueueClaims
     || options.renameAgentSession || options.deleteAgentSession || options.listAgentMessages || options.locateAgentMessage
     || options.readAgentToolEventDetails || options.agentFilesystemAuthorization || options.agentMisc) {
@@ -31,6 +31,22 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
       {
         const requireUser = async (request: FastifyRequest) => { void userFromRequest(request) }
         const userIdFromRequest = (request: FastifyRequest) => userFromRequest(request).requestContext.data.ownerId
+        const sessionModel = options.agentSessionModel
+        if (sessionModel) {
+          routes.route<{ Params: { sessionId: string } }>({
+            method: ['GET', 'PUT'], url: '/api/v1/agent/sessions/:sessionId/model', preHandler: requireUser,
+            async handler(request, reply) {
+              const id = Number(request.params.sessionId)
+              const modelId = request.method === 'PUT' && request.body && typeof request.body === 'object' && 'modelId' in request.body
+                ? request.body.modelId : undefined
+              if (!Number.isSafeInteger(id) || id < 1 || request.method === 'PUT'
+                && (typeof modelId !== 'string' || !/^(platform|[1-9][0-9]{0,15})$/.test(modelId)))
+                return reply.code(422).send({ detail: '会话模型参数无效' })
+              const result = await sessionModel(userIdFromRequest(request), id, typeof modelId === 'string' ? modelId : undefined)
+              return result ?? reply.code(404).send({ detail: '会话或模型不可用' })
+            },
+          })
+        }
         const pins = options.agentPins
         if (pins) routes.post<{ Params: { sessionId: string } }>('/api/v1/agent/sessions/:sessionId/pins',
           { preHandler: requireUser }, request => applyConversationPinCommand(pins, userIdFromRequest(request),

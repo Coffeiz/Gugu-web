@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
-import GuguChatFab from '@/components/common/gugu-chat/GuguChatFab.vue'
+import GuguChatFab from '@/components/common/gugu-chat/window/GuguChatFab.vue'
 import { chatFab } from './bridge'
 
 const nativeGlass = ref(false)

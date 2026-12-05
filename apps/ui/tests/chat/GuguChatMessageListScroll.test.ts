@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
-import GuguChatMessageList from '@/components/common/gugu-chat/GuguChatMessageList.vue'
+import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),

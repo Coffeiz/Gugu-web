@@ -69,6 +69,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.inbox.cancelRun': ['platform', 'connectionId', 'chatType', 'platformUserId', 'ownerPlatformUserId'],
   'im.inbox.attachmentReference': ['platform', 'connectionId', 'sourceMessageId', 'sourceIndex'],
   'agent.sessions.list': [],
+  'agent.sessions.model': ['id', 'modelId'],
   'agent.sessions.workspace': ['id', 'action', 'imPlatform', 'imConnectionId'],
   'agent.sessions.clearWorkspaceBindings': ['directoryId'],
   'agent.sessions.setWorkspace': ['id', 'action', 'directoryId', 'imPlatform', 'imConnectionId'],
@@ -102,7 +103,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.sessions.runModel': ['id', 'runId'],
   'agent.sessions.respond': ['id', 'runId', 'promptId', 'eventId', 'token', 'selectedOptionIds', 'customAnswer', 'text', 'secrets', 'model', 'embedding'],
   'agent.sessions.append': ['id', 'text', 'reply', 'clientId'],
-  'agent.sessions.queue': ['action', 'queue_id', 'session_id', 'items', 'removed_keys', 'key', 'claim_token', 'expected_run_id'],
+  'agent.sessions.queue': ['action', 'queue_id', 'session_id', 'items', 'removed_keys', 'key', 'claim_token', 'expected_run_id', 'change'],
   'skills.tools': ['offset'],
   'mcp.list': ['offset'],
   'mcp.config': ['id'],
@@ -338,11 +339,11 @@ export function validateCommandParams(method: string, params: Fields): void {
         throw new CoreError('invalid_request', '队列标识无效')
       if (action === 'read') onlyFields(params, ['action', 'queue_id'])
       else if (action === 'replace' || action === 'patch') {
-        onlyFields(params, action === 'replace' ? ['action', 'queue_id', 'items'] : ['action', 'queue_id', 'session_id', 'items', 'removed_keys'])
+        onlyFields(params, action === 'replace' ? ['action', 'queue_id', 'items'] : ['action', 'queue_id', 'session_id', 'items', 'removed_keys', 'change'])
         if (!Array.isArray(params.items) || params.items.length > 200
           || action === 'patch' && (!Array.isArray(params.removed_keys) || params.removed_keys.length > 200))
           throw new CoreError('invalid_request', '队列项目无效')
-        if (action === 'patch') safeInteger(params.session_id)
+        if (action === 'patch' && (params.session_id !== null || params.change === undefined)) safeInteger(params.session_id)
       } else {
         const fields = ['action', 'queue_id', 'session_id', 'key']
         if (action === 'release') fields.push('claim_token')

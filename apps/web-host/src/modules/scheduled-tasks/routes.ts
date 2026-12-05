@@ -20,7 +20,7 @@ export type ScheduledTaskList = (ownerId: string, eventId: number | null | 'all'
 
 export function taskResponse(t: TaskRow, filesystemAuthorizationEnabled: boolean) {
   return {
-      id: Number(t.id), ...(t.execution_mode === 'reminder' ? { execution_mode: 'reminder' as const } : {}), name: t.name, payload: t.payload, cron: t.cron,
+      id: Number(t.id), ...(t.model_id ? { model_id: t.model_id } : {}), ...(t.execution_mode === 'reminder' ? { execution_mode: 'reminder' as const } : {}), name: t.name, payload: t.payload, cron: t.cron,
       schedule_kind: taskScheduleKind(t), interval_minutes: t.interval_minutes,
       start_at: precise(t.precise_start, t.start_at), end_at: precise(t.precise_end, t.end_at), schedule_status: scheduleStatus(t),
       channels: (t.channels || '').split(',').filter(Boolean), enabled: t.enabled,
@@ -101,6 +101,7 @@ const schema = z.object({
   enabled: boolean, event_id: integer.nullable(), workspace_id: integer.nullable(),
   authorized_tools: z.array(z.string()), email_attachment_file_paths: z.array(z.string()).max(5),
   qq_delivery: delivery, im_delivery: delivery,
+  model_id: z.string().regex(/^(platform|[1-9][0-9]{0,15})$/),
 })
 
 const createSchema = schema.partial().extend({ name: z.string().min(1).max(100), schedule_kind: z.enum(['once', 'cron', 'interval']) })

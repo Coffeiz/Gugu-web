@@ -27,6 +27,13 @@ export const pendingQueueReferenceSchema = z.union([z.object({ type: z.enum(['pr
   type: z.enum(['file', 'folder']), id: z.string().regex(/^path-[A-Za-z0-9_-]{1,24000}$/u), label: z.string().max(512), selection: selectionSnapshotSchema.optional(),
 }).strict()])
 export const pendingQueueItemSchema = z.object({ key: z.number().int().positive(), text: z.string().max(200_000), attachments: z.array(pendingQueueAttachmentSchema).max(32).default([]), references: z.array(pendingQueueReferenceSchema).max(50).default([]) }).strict()
+const queueKey = z.number().int().positive()
+export const pendingQueueChangeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('edit'), key: queueKey, expectedText: z.string().max(200_000), text: z.string().max(200_000) }).strict(),
+  z.object({ kind: z.literal('move'), key: queueKey, target: queueKey, expectedOrder: z.array(queueKey).max(200) }).strict(),
+])
+export type PendingQueueChange = z.infer<typeof pendingQueueChangeSchema>
+
 const desktopPendingQueueItemSchema = pendingQueueItemSchema.extend({
   modelId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/u).optional(),
 })
@@ -43,7 +50,7 @@ export function visiblePendingQueueItems(queueId: string, sessionId: number | nu
   return (Array.isArray(items) ? items : []).flatMap((item: unknown) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return []
     const { _claim_token: token, _claim_until: until, _steer_run_id: _steerRunId, claimed, ...visible } = item as Item
-    return [{ ...visible, queue_id: queueId, session_id: sessionId, claimed: trustedProjection ? claimed === true : Boolean(token && typeof until === 'number' && until > now) }]
+    return [{ ...visible, ...(typeof _steerRunId === 'string' ? { steering: true } : {}), queue_id: queueId, session_id: sessionId, claimed: trustedProjection ? claimed === true : Boolean(token && typeof until === 'number' && until > now) }]
   })
 }
 function matches(stored: unknown, token: string) {
@@ -173,9 +180,10 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       await owned(tx, owner, session, queueId)
       const current = await read(tx, owner, queueId, true)
       const items = current?.sessionId === session && Array.isArray(current.items) ? current.items as Item[] : []
-      const index = items.findIndex(item => item?.key === key && matches(item._claim_token, claimToken))
-      if (index < 0) throw new CoreError('conflict', '待发送队列认领冲突')
-      await write(tx, owner, queueId, session, items.filter((_, position) => position !== index))
+      const head = items[0]
+      if (head?.key !== key || !matches(head._claim_token, claimToken) || !(Number(head._claim_until) > now()))
+        throw new CoreError('conflict', '待发送队列认领冲突')
+      await write(tx, owner, queueId, session, items.slice(1))
     },
     readQueue: async (owner: string, queueId: string) => {
       validQueue(queueId)
@@ -192,13 +200,40 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       if ((await read(tx, owner, queueId, true))?.sessionId != null) throw new QueueConflict()
       await write(tx, owner, queueId, null, items)
     }) },
-    patch: (owner: string, queueId: string, session: number, items: Item[], removed: number[]) => { owner = ownerKey(owner); items = validItems(items); if (!Array.isArray(removed) || removed.length > 200 || removed.some(key => !Number.isSafeInteger(key))) throw new TypeError('队列项目无效'); return transaction(owner, queueId, async tx => {
-      await owned(tx, owner, session, queueId)
+    patch: (owner: string, queueId: string, session: number | null, items: Item[], removed: number[], change?: PendingQueueChange) => { owner = ownerKey(owner); items = validItems(items); if (!Array.isArray(removed) || removed.length > 200 || removed.some(key => !Number.isSafeInteger(key))) throw new TypeError('队列项目无效'); return transaction(owner, queueId, async tx => {
+      if (session !== null) await owned(tx, owner, session, queueId)
+      else if (!change || queueId.startsWith('session-')) throw new QueueConflict()
       const current = await read(tx, owner, queueId, true)
-      if (!current && !items.length) return
+      if (session === null && current?.sessionId !== null) throw new QueueConflict()
+      if (!current && !items.length && !change) return
       const existing = Array.isArray(current?.items) ? current.items as Item[] : []
+      const protectedKeys = new Set(existing.filter(item => item?._claim_token && Number(item._claim_until) > now()).map(item => item.key))
+      if (change !== undefined) {
+        const command = pendingQueueChangeSchema.safeParse(change)
+        if (!command.success || items.length || removed.length) throw new CoreError('invalid_request', '队列修改参数无效')
+        const input = command.data
+        const index = existing.findIndex(item => item?.key === input.key)
+        const item = existing[index]
+        if (!item || protectedKeys.has(item.key) || item._steer_run_id) throw new QueueConflict()
+        if (input.kind === 'edit') {
+          const text = input.text.trim()
+          if (item.text !== input.expectedText) throw new QueueConflict()
+          if (!text && !(item.attachments as unknown[] | undefined)?.length && !(item.references as unknown[] | undefined)?.length)
+            throw new CoreError('invalid_request', '排队消息不能为空')
+          existing[index] = { ...item, text }
+        } else {
+          const target = existing.findIndex(value => value?.key === input.target)
+          if (target < 0 || existing.length !== input.expectedOrder.length
+            || existing.some((value, i) => value?.key !== input.expectedOrder[i])
+            || existing.slice(Math.min(index, target), Math.max(index, target) + 1)
+              .some(value => protectedKeys.has(value.key) || value._steer_run_id)) throw new QueueConflict()
+          existing.splice(index, 1)
+          existing.splice(target, 0, item)
+        }
+        await write(tx, owner, queueId, session, existing)
+        return
+      }
       const reserved = existing.filter(item => typeof item?._steer_run_id === 'string')
-      const protectedKeys = new Set<unknown>()
       if (reserved.length) {
         const running = await sql<{ run_id: string }>`SELECT run_id FROM agent_run_checkpoints
           WHERE user_id=${owner} AND session_id=${session} AND status IN ('running','waiting','preparing')`.execute(tx)
@@ -210,19 +245,20 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       }
       await write(tx, owner, queueId, session, mergePendingQueueItems(existing,
         items.filter(item => !protectedKeys.has(item.key)), removed.filter(key => !protectedKeys.has(key))))
-    }, session) },
+    }, session ?? undefined) },
     claim: async (owner: string, session: number, queueId: string, key: number) => { owner = ownerKey(owner); if (!Number.isSafeInteger(key) || key < 1) throw new TypeError('队列项目无效'); return transaction(owner, queueId, async tx => {
       await owned(tx, owner, session, queueId)
       if (!options.isSessionActive) throw new Error('会话运行状态服务不可用')
       if (await options.isSessionActive(session, tx)) return { claimToken: null, reason: 'session_active' as const }
       const current = await read(tx, owner, queueId, true), items = current?.sessionId === session && Array.isArray(current.items) ? current.items as Item[] : []
-      const item = items.find(value => value && typeof value === 'object' && value.key === key)
+      const item = items[0]
+      if (item?.key !== key) return { claimToken: null, reason: 'queue_changed' as const }
       const time = now()
       if (!item || item._claim_token && typeof item._claim_until === 'number' && item._claim_until > time) return { claimToken: null }
       const claimToken = token()
       const { _steer_run_id: _steerRunId, ...ordinary } = item
       await write(tx, owner, queueId, session, items.map(value => value === item ? { ...ordinary, _claim_token: claimToken, _claim_until: time + 60 } : value))
-      return { claimToken }
+      return { claimToken, text: String(item.text ?? '') }
     }, session) },
     release: (owner: string, session: number, queueId: string, key: number, claimToken: string) => { owner = ownerKey(owner); if (!Number.isSafeInteger(key) || key < 1 || typeof claimToken !== 'string' || !claimToken || claimToken.length > 128) throw new TypeError('认领参数无效'); return transaction(owner, queueId, async tx => {
       await owned(tx, owner, session, queueId)

@@ -1,7 +1,7 @@
 import { effectScope, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentApi } from '@/services/api'
-import { useChatHistoryPagination } from '@/components/common/gugu-chat/composables/useChatHistoryPagination'
+import { useChatHistoryPagination } from '@/components/common/gugu-chat/sessions/useChatHistoryPagination'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
 vi.mock('@/services/api', () => ({ agentApi: { getMessages: vi.fn() } }))

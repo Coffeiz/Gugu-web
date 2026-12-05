@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
-import { chatHideSuccessfulShellResultKey, chatToolDetailsKey } from '@/components/common/gugu-chat/chatPresentationAccess'
+import { chatHideSuccessfulShellResultKey, chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 import { readDesktopChatToolDetails } from '../../src/desktop/shell/agent-chat'
-import GuguChatToolBubble from '@/components/common/gugu-chat/GuguChatToolBubble.vue'
+import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 import { agentApi } from '@/services/api'
 

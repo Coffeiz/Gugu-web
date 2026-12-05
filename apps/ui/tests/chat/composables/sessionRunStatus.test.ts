@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { acceptsSidebarRunStatus } from '@/components/common/gugu-chat/composables/sessionRunStatus'
+import { acceptsSidebarRunStatus } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
 
 it('新 Run 启动后，旧流迟到的状态不会覆盖侧栏动画', () => {
   const first = { runId: 'first', running: true }

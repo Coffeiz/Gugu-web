@@ -9,12 +9,12 @@ import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
-import { chatAttachmentImageKey, chatCommandCatalogKey, chatHideSuccessfulShellResultKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/chatPresentationAccess'
+import { chatAttachmentImageKey, chatCommandCatalogKey, chatHideSuccessfulShellResultKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 import type { DesktopBridge } from '@gugu/core/desktop'
 import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
-import type { ChatConversationAccess } from '@/components/common/gugu-chat/composables/useChatConversation'
+import type { ChatConversationAccess } from '@/components/common/gugu-chat/conversation/useChatConversation'
 import { createDesktopChatImAccess } from '../../im/chat-access'
-import type { ChatInteractionAccess } from '@/components/common/gugu-chat/chatInteractionAccess'
+import type { ChatInteractionAccess } from '@/components/common/gugu-chat/interactions/chatInteractionAccess'
 import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
@@ -63,8 +63,9 @@ if (hasDesktopAgentModelBridge()) {
       if (/^cloud_[a-f0-9]{20}_/.test(id)) return 'cloud'
       return /^web_[a-f0-9]{20}_platform$/.test(id) ? 'server' : 'custom'
     },
-    async select(id) {
-      if (id !== null) await requestDesktopAgentModel({ action: 'chat_select', id })
+    read: id => requestDesktopAgentSessions({ action: 'model', id }),
+    async select(id, modelId) {
+      if (modelId !== null) await requestDesktopAgentSessions({ action: 'model', id, modelId })
     },
     async list() {
       const catalog = await requestDesktopAgentModel({ action: 'chat_list' })

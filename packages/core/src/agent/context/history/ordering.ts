@@ -283,7 +283,7 @@ export function formatAttachmentReferences(attachments: readonly Block[]): strin
     parts.push(`[历史视频附件：${videos.join('；')}]`)
   if (files.length)
     parts.push(`[历史文件附件，用户要求保存时可用 save_attachment(attach_id) 转存到文件库：${files.join('；')}]`)
-  return parts.length ? '\n' + parts.join('\n') : ''
+  return parts.length ? '\n\n' + parts.join('\n') : ''
 }
 
 export function formatQuotedContext(content: string, quote?: string | null): string {

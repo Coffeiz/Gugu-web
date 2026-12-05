@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { createToolRegistry } from '@gugu/core/tools'
 import { createToolResultCheckpoint, createViewMediaTool as createCoreViewMediaTool, stableJson, type ContextReferenceCodec } from '@gugu/core/agent'
 import { renderOpenaiHistory } from '../../../../../../packages/core/src/agent/providers/openai/history.js'
+import { projectAnthropicHistory } from '../../../../../../packages/core/src/agent/providers/anthropic/history.js'
+import { adapterFor } from '../../../../../../packages/core/src/agent/providers/registry.js'
 import { createViewMediaTool, withViewMediaReferences } from '../../../../src/modules/agent/tools/files/media.js'
 
 const identity = { ownerId: 'synthetic-owner', sessionId: '1', runId: 'synthetic-run' }
@@ -53,6 +55,63 @@ for (const [extension, mime, bytes, size] of [['png', 'image/png', png, 1], ['gi
     assert.match(stableJson(foreign), /媒体已过期/u)
   })
 }
+
+test('跨 Run 只恢复同一会话中仍获授权且字节一致的图片附件', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-view-media-replay-'))
+  try {
+    const path = join(root, 'image.png')
+    await writeFile(path, png)
+    const attachId = 'a'.repeat(32)
+    const tool = createCoreViewMediaTool({
+      authorize: async () => true, supportsImage: async () => true, openPath: async () => null,
+      open: async () => { throw new Error('附件回放不可请求网络') },
+      openAttachment: async () => ({ handle: await open(path, 'r'), name: 'image.png', size: png.length }),
+    })
+    const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+    const result = await registry.tools.dispatch({ id: 'image', name: 'view_media', input: { attach_id: attachId } }, scope)
+    assert.equal(result.kind, 'completed')
+    if (result.kind !== 'completed') return
+    const entry = { message: { role: 'user', content: result.modelValue }, source: 'tool_round' } as Parameters<ContextReferenceCodec['hydrate']>[0]
+    const next = { ...identity, runId: 'synthetic-next' }
+    let permitted = true, reads = 0, checks = 0
+    const readImage: NonNullable<Parameters<typeof withViewMediaReferences>[1]> = async (current, id) => {
+      checks++
+      assert.equal(current.ownerId, identity.ownerId)
+      assert.equal(current.sessionId, identity.sessionId)
+      assert.equal(id, attachId)
+      if (!permitted) return null
+      reads++
+      return { bytes: await readFile(path), mime: 'image/png' }
+    }
+    const codec = withViewMediaReferences(base, readImage)
+    const original = await codec.hydrate(entry, identity)
+    const before = await withViewMediaReferences(base).hydrate(entry, next)
+    assert.notDeepEqual(before, original)
+    const config = { provider: 'minimax', model: 'MiniMax-M4', api_format: 'anthropic', image: true } as const
+    const prefix = (message: typeof original) => JSON.stringify(projectAnthropicHistory([message], config, adapterFor(config)))
+    const baseline = await Promise.all(Array.from({ length: 8 }, () =>
+      withViewMediaReferences(base, readImage).hydrate(entry, next)))
+    assert.equal(reads, 8)
+    const deduped = await Promise.all(Array.from({ length: 4 }, () => codec.hydrate(entry, next)))
+    for (let round = 0; round < 4; round++) deduped.push(await codec.hydrate(entry, next))
+    assert.equal(reads, 9)
+    assert.equal(prefix(deduped[0]!), prefix(original))
+    assert.deepEqual(deduped.map(prefix), baseline.map(prefix))
+    assert.ok(prefix(original).includes(png.toString('base64')))
+    const cancelled = AbortSignal.abort()
+    await assert.rejects(codec.hydrate(entry, next, cancelled), { name: 'AbortError' })
+    for (const other of [{ ...next, ownerId: 'other' }, { ...next, sessionId: '2' }])
+      assert.match(stableJson(await codec.hydrate(entry, other)), /媒体已过期/u)
+    assert.equal(checks, 9)
+    await writeFile(path, gif)
+    assert.match(stableJson(await codec.hydrate(entry, { ...next, runId: 'changed-file' })), /媒体已过期/u)
+    assert.equal(reads, 10)
+    permitted = false
+    assert.match(stableJson(await codec.hydrate(entry, { ...next, runId: 'revoked' })), /媒体已过期/u)
+    assert.equal(checks, 11)
+    assert.equal(reads, 10)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
 
 test('view_media 从已固定的会话挂载读取，拒绝符号链接及范围外路径', { skip: process.platform !== 'linux' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-view-media-'))

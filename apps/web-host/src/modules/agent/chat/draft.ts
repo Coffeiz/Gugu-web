@@ -43,11 +43,10 @@ export async function bindAgentChatPendingQueue(client: PoolClient, owner: strin
   if (id !== canonical) throw new AgentQueueClaimConflict()
   const row = await locked(client, owner, canonical)
   if (!row) throw new AgentQueueClaimConflict()
-  const all = items(row.items), matching = all.find(item => item.key === key)
-  if (!matching) throw new AgentQueueClaimConflict()
-  const stored = matching._claim_token
-  if (stored && (!token || !sameToken(stored, token)) || token && (!stored || !sameToken(stored, token))) throw new AgentQueueClaimConflict()
-  const remaining = all.filter(item => item.key !== key)
+  const all = items(row.items), head = all[0]
+  if (head?.key !== key || !token || typeof head._claim_token !== 'string' || !sameToken(head._claim_token, token)
+    || !(Number(head._claim_until) > Date.now() / 1000)) throw new AgentQueueClaimConflict()
+  const remaining = all.slice(1)
   if (!remaining.length) await client.query('DELETE FROM conversation_pending_queues WHERE user_id=$1 AND queue_id=$2', [owner, canonical])
   else await client.query('UPDATE conversation_pending_queues SET session_id=$3,items=$4::jsonb,updated_at=now() WHERE user_id=$1 AND queue_id=$2', [owner, canonical, sessionId, JSON.stringify(remaining)])
 }

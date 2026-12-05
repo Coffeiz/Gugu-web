@@ -19,9 +19,9 @@
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { createAgentChatSseDecoder, encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
-import GuguChatWindow from '@/components/common/gugu-chat/GuguChatWindow.vue'
+import GuguChatWindow from '@/components/common/gugu-chat/window/GuguChatWindow.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
-import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/composables/sessionMessageSync'
+import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
 
 const chatWindow = ref<InstanceType<typeof GuguChatWindow> | null>(null)
 const visible = ref(true)

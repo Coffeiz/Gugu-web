@@ -22,7 +22,7 @@ test('待发队列绑定与消费按 owner 隔离，claim 冲突回滚且并发�
     assert.equal(result.rows.length, 2)
     assert.equal(result.rows.find(row => row.queue_id === 'session-7').items[0].text, 'draft')
     assert.equal(result.rows.find(row => row.queue_id === 'draft').user_id, other)
-    await pool.query("UPDATE conversation_pending_queues SET items=$1 WHERE user_id=$2 AND queue_id='session-7'", [JSON.stringify([{ key: 1, _claim_token: 'correct' }, { key: 2, text: 'keep' }]), owner])
+    await pool.query("UPDATE conversation_pending_queues SET items=$1 WHERE user_id=$2 AND queue_id='session-7'", [JSON.stringify([{ key: 1, _claim_token: 'correct', _claim_until: Date.now() / 1000 + 60 }, { key: 2, text: 'keep' }]), owner])
     const input = { message: '', pending_queue_id: 'session-7', pending_queue_item_key: 1, pending_queue_claim_token: 'wrong' }
     await assert.rejects(withPostgresTransaction(pool, client => bindAgentChatPendingQueue(client, owner, 7, false, input)))
     result = await pool.query("SELECT items FROM conversation_pending_queues WHERE user_id=$1 AND queue_id='session-7'", [owner])

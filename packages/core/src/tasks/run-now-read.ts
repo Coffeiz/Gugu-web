@@ -42,6 +42,7 @@ export interface ScheduledTaskExecutionPlan {
   ownerId: string
   name: string
   payload: string
+  modelId?: string
   executionMode?: 'reminder' | 'instruction'
   channels: readonly string[]
   deliveryTargets: Readonly<Record<string, unknown>>
@@ -103,7 +104,7 @@ export function createKyselyScheduledTaskExecutionReader<DB>(
         SELECT '提醒：' || event.title || '（' || event.date || COALESCE(' ' || NULLIF(event.time, ''), '') || '）'
         FROM calendar_events AS event WHERE event.id=scheduled_tasks.event_id
           AND event.user_id=scheduled_tasks.user_id AND event.deleted_at IS NULL
-      ) END AS payload,event_id,channels,delivery_targets,authorized_tools,
+      ) END AS payload,event_id,channels,delivery_targets,authorized_tools,model_id,
       ${backend === 'postgres' ? sql`execution_mode` : sql`'instruction' AS execution_mode`},
       email_attachment_file_paths,workspace_id,filesystem_authorization_grant_id,schedule_kind,end_at
       FROM scheduled_tasks WHERE id=${id} AND user_id=${user} AND enabled=TRUE`.execute(db)
@@ -134,6 +135,7 @@ export function createKyselyScheduledTaskExecutionReader<DB>(
     const emailAttachmentFilePaths = decoded(row.email_attachment_file_paths)
     return { plan: {
       ownerId, id, name: String(row.name), payload: String(row.payload ?? ''), channels, deliveryTargets,
+      ...(typeof row.model_id === 'string' ? { modelId: row.model_id } : {}),
       ...(row.event_id != null || row.execution_mode === 'reminder' ? { executionMode: 'reminder' as const } : {}),
       authorizedTools: Array.isArray(authorizedTools) ? authorizedTools.filter((name): name is string => typeof name === 'string') : [],
       emailAttachmentFilePaths: Array.isArray(emailAttachmentFilePaths) ? emailAttachmentFilePaths.filter((value): value is string => typeof value === 'string') : [],

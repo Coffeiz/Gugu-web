@@ -132,14 +132,14 @@ export async function replaceDesktopChatQueue(queueId: string, items: Record<str
   return requestDesktopAgentSessions({ action: 'queue', queueAction: 'replace', operationId: crypto.randomUUID(), queueId, items })
 }
 
-export async function patchDesktopChatQueue(queueId: string, sessionId: number, items: Record<string, unknown>[], removedKeys: number[] = []) {
-  return requestDesktopAgentSessions({ action: 'queue', queueAction: 'patch', operationId: crypto.randomUUID(), queueId, sessionId, items, removedKeys })
+export async function patchDesktopChatQueue(queueId: string, sessionId: number | null, items: Record<string, unknown>[], removedKeys: number[] = [], change?: import('@gugu/core/agent-sessions').PendingQueueChange) {
+  return requestDesktopAgentSessions({ action: 'queue', queueAction: 'patch', operationId: crypto.randomUUID(), queueId, sessionId, items, removedKeys, ...(change && { change }) })
 }
 
 export async function claimDesktopChatQueueItem(queueId: string, sessionId: number, key: number) {
   const result = await requestDesktopAgentSessions({ action: 'queue', queueAction: 'claim', queueId, sessionId, key }) as
-    { claimToken: string | null; reason?: 'session_active' }
-  return { claim_token: result.claimToken, reason: result.reason }
+    { claimToken: string | null; reason?: string; text?: string }
+  return { claim_token: result.claimToken, reason: result.reason, text: result.text }
 }
 
 export async function releaseDesktopChatQueueItem(queueId: string, sessionId: number, key: number, claimToken: string) {

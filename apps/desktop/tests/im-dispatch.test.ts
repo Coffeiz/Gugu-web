@@ -504,6 +504,7 @@ it('桌面 QQ 重复附件收件只清理本次文件，并将原附件交给 Ag
       return true
     }
     if (method === 'im.inbox.prepare') return { sessionId: 1, runId: null, eventKey: desktopImEventKey(event), sealedEvent, clientId: 'client' }
+    if (method === 'agent.sessions.model') return 'session-model'
     if (method === 'agent.sessions.startRun') { controller.abort(); return null }
     throw new Error('请求无效')
   })
@@ -521,11 +522,13 @@ it('桌面 QQ 重复附件收件只清理本次文件，并将原附件交给 Ag
     const { attachments } = JSON.parse(Buffer.from(sealedEvent!, 'base64').toString())
     expect(await readdir(join(directory, 'agent-attachments'))).toEqual(attachments)
     expect(await readFile(join(directory, 'agent-attachments', attachments[0]))).toEqual(bytes)
+    const resolveRunModelSelection = vi.fn(async () => ({ config: {} as never, id: 'synthetic' }))
     const dispatch = createDesktopImDispatch(host, {
       async decryptStringAsync(value) { return { result: value.toString(), shouldReEncrypt: false } },
-    }, { resolveRunModelSelection: vi.fn(async () => ({ config: {} as never, id: 'synthetic' })) })
+    }, { resolveRunModelSelection })
     await dispatch({ connection, connectionId, userId: 'user', signal: controller.signal,
       async authorize() { return true }, async send() { return 'accepted' } })
+    expect(resolveRunModelSelection).toHaveBeenCalledWith('session-model')
     expect(request).toHaveBeenCalledWith('agent.sessions.startRun', expect.objectContaining({ text: '', attachments }))
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
@@ -660,8 +663,8 @@ it.each([
   { text: '@咕咕 /mem', methods: ['agent.memory.read'], reply: '合成长期记忆' },
   { text: '@咕咕 /forget 小北', methods: ['agent.memory.forget', 'agent.memory.forget'], reply: '已忘掉匹配的 2 条记忆' },
   { text: '@咕咕 /forget 小北', group: 'member', methods: [], reply: '只有绑定 Bot 的用户' },
-  { text: '@咕咕 /compact', methods: ['agent.sessions.compact', 'agent.sessions.events'], reply: '上下文已整理' },
-  { text: '@咕咕 /compact', group: 'owner', methods: ['agent.sessions.compact', 'agent.sessions.events'], reply: '上下文已整理' },
+  { text: '@咕咕 /compact', methods: ['agent.sessions.model', 'agent.sessions.compact', 'agent.sessions.events'], reply: '上下文已整理' },
+  { text: '@咕咕 /compact', group: 'owner', methods: ['agent.sessions.model', 'agent.sessions.compact', 'agent.sessions.events'], reply: '上下文已整理' },
   { text: '@咕咕 /compact', group: 'member', methods: [], reply: '只有绑定 Bot 的用户' },
 ])('IM 命令 $text 只进入对应处理器', async ({ text, methods, reply, group, status }) => {
   const controller = new AbortController()
@@ -671,6 +674,7 @@ it.each([
   const request = vi.fn(async (method: string, params?: unknown) => {
     if (method === 'im.inbox.prepare') return { sessionId: 8, runId: null, eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', clientId: 'client' }
     if (method === 'im.inbox.reject') return true
+    if (method === 'agent.sessions.model') return null
     if (method === 'agent.sessions.setWorkspace') {
       expect(params).toMatchObject({ action: 'unlink' })
       return { workspace: null }

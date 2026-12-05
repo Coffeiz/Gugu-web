@@ -203,6 +203,7 @@ export interface QueuedMessagePayload {
   key: number
   queue_id: string
   claimed?: boolean
+  steering?: boolean
   modelId?: string
   session_id?: number | null
   text: string

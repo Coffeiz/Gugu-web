@@ -70,16 +70,20 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
     },
     async resolveCurrent(modelId?: string) {
       const match = modelId === undefined ? null : desktopByokModelIdPattern.exec(modelId)
-      if (modelId !== undefined && !match) return null
+      const catalogId = modelId === undefined ? null : /^web_([a-f0-9]{20})_(platform|[1-9][0-9]{0,15})$/.exec(modelId)
+      if (modelId !== undefined && !match && !catalogId) return null
       const session = await sessions.read()
       if (!session || session.provider !== 'self-hosted') {
-        if (match) throw new DesktopError('model_unavailable', '原账号模型不可用，请重新登录原账号')
+        if (match || catalogId) throw new DesktopError('model_unavailable', '原账号模型不可用，请重新登录原账号')
         return null
       }
       if (match && match[2] !== accountScope(session)) throw modelUnavailable()
+      if (catalogId && catalogId[1] !== accountScope(session)) throw modelUnavailable()
+      const credentialId = catalogId ? catalogId[2] === 'platform' ? null : Number(catalogId[2]) : undefined
+      if (typeof credentialId === 'number' && !Number.isSafeInteger(credentialId)) throw modelUnavailable()
       const ref = match?.[1]
       const response = await send(session, desktopByokModelPath, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref, credential_id: credentialId }),
       })
       const result = desktopByokModelSchema.safeParse(await response.json())
       if (!result.success || (ref !== undefined && ref !== result.data.ref)) throw modelUnavailable()

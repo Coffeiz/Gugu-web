@@ -29,12 +29,12 @@ const baseSchema = z.union([
 
 const attachmentSchema = z.object({ attach_id: z.string().regex(/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/u) }).strict()
 
-type MediaEntry = { scope: string; block: Json; digest: string; size: number; expires: number }
+type MediaEntry = { scope: string; image?: { ownerId: string; sessionId: string; source: { attachId: string } | { path: string } }; block: Json; digest: string; size: number; expires: number }
 const media = new Map<string, MediaEntry>()
 const scopeKey = (identity: RunIdentity) => JSON.stringify([identity.ownerId, identity.sessionId, identity.runId])
 const hash = (data: string) => createHash('sha256').update(data).digest('hex')
 
-function remember(scope: string, block: Json): string {
+function remember(scope: string, block: Json, image?: MediaEntry['image']): string {
   const id = randomUUID()
   const encoded = stableJson(block)
   for (const [key, item] of media) if (item.expires <= Date.now()) media.delete(key)
@@ -44,12 +44,74 @@ function remember(scope: string, block: Json): string {
     retained -= item.size
     media.delete(key)
   }
-  media.set(id, { scope, block, digest: hash(encoded), size: encoded.length, expires: Date.now() + ttl })
+  media.set(id, { scope, image, block, digest: hash(encoded), size: encoded.length, expires: Date.now() + ttl })
   return id
 }
 
-/** 只在原 Run 内恢复工具媒体引用，检查点和聊天记录不持久化媒体正文。 */
-export function withViewMediaReferences(base: ContextReferenceCodec): ContextReferenceCodec {
+/** 历史工具图片每个 Run 重新校验，检查点和聊天记录只保存引用。 */
+export function withViewMediaReferences(base: ContextReferenceCodec,
+  readImage?: (identity: RunIdentity, attachId: string, signal?: AbortSignal) => Promise<{ bytes: Uint8Array; mime: string } | null>,
+  readPath?: (identity: RunIdentity, path: string, signal?: AbortSignal) => Promise<{ bytes: Uint8Array; mime: string } | null>,
+): ContextReferenceCodec {
+  let replayScope: string | undefined
+  let verified = new WeakSet<MediaEntry>()
+  let pending = new WeakMap<MediaEntry, Map<AbortSignal | undefined, Promise<boolean>>>()
+
+  async function verifyImage(entry: MediaEntry, source: NonNullable<MediaEntry['image']>['source'], identity: RunIdentity, signal?: AbortSignal) {
+    try {
+      const image = 'attachId' in source ? await readImage?.(identity, source.attachId, signal)
+        : await readPath?.(identity, source.path, signal)
+      signal?.throwIfAborted()
+      if (!image || image.bytes.byteLength > maxBytes) return false
+      const block = { type: 'image', source: { type: 'base64', media_type: image.mime, data: Buffer.from(image.bytes).toString('base64') } }
+      return hash(stableJson(block)) === entry.digest
+    } catch {
+      signal?.throwIfAborted()
+      return false
+    }
+  }
+
+  async function restoreImages(value: Json, identity: RunIdentity, signal?: AbortSignal): Promise<Json> {
+    if (Array.isArray(value)) {
+      const result: Json[] = []
+      for (const item of value) result.push(await restoreImages(item, identity, signal))
+      return result
+    }
+    if (!value || typeof value !== 'object' || value.type === 'tool-schema') return value
+    if (value.type === 'view-media-ref' && typeof value.id === 'string') {
+      const entry = media.get(value.id)
+      const source = entry?.image
+      const scope = scopeKey(identity)
+      if (entry && entry.expires > Date.now() && entry.scope !== scope
+        && source?.ownerId === identity.ownerId && source.sessionId === identity.sessionId) {
+        signal?.throwIfAborted()
+        if (replayScope !== scope) {
+          replayScope = scope
+          verified = new WeakSet()
+          pending = new WeakMap()
+        }
+        const runVerified = verified
+        if (runVerified.has(entry)) return entry.block
+        const reads = pending.get(entry) ?? new Map()
+        pending.set(entry, reads)
+        let read = reads.get(signal)
+        if (!read) {
+          read = verifyImage(entry, source.source, identity, signal).finally(() => reads.delete(signal))
+          reads.set(signal, read)
+        }
+        const valid = await read
+        signal?.throwIfAborted()
+        if (valid && entry.expires > Date.now() && media.get(value.id) === entry) {
+          runVerified.add(entry)
+          return entry.block
+        }
+      }
+      return convert(value, scope, true)
+    }
+    const result: Record<string, Json> = {}
+    for (const [key, item] of Object.entries(value)) result[key] = await restoreImages(item, identity, signal)
+    return result
+  }
   function convert(value: Json, scope: string, hydrate: boolean): Json {
     if (Array.isArray(value)) return value.map(item => convert(item, scope, hydrate))
     if (!value || typeof value !== 'object') return value
@@ -76,7 +138,7 @@ export function withViewMediaReferences(base: ContextReferenceCodec): ContextRef
     } }),
     async hydrate(entry, identity, signal) {
       const message = await base.hydrate(entry, identity, signal)
-      return 'runId' in identity ? { ...message, content: convert(message.content, scopeKey(identity as RunIdentity), true) } : message
+      return 'runId' in identity ? { ...message, content: await restoreImages(message.content, identity as RunIdentity, signal) } : message
     },
     dehydrate(entry, identity, signal) { return base.dehydrate(project(entry, identity), identity, signal) },
   }
@@ -123,6 +185,15 @@ async function readMediaFile(file: OpenedMediaFile, name: string, signal: AbortS
     if (size !== file.size) throw new Error()
     return bytes.subarray(0, size)
   } finally { await file.handle.close() }
+}
+
+/** 始终读取原始字节，避免预览缩放改变 Provider 缓存前缀。 */
+export async function readViewMediaImage(file: OpenedMediaFile, signal: AbortSignal) {
+  if (file.size > maxBytes) { await file.handle.close(); return null }
+  const bytes = await readMediaFile(file, file.name ?? '', signal)
+  const { type, width, height } = imageSize(bytes)
+  const mime = type && mediaTypes.get(type)
+  return mime && width && height && width * height <= maxPixels ? { bytes, mime } : null
 }
 
 async function readUrl(open: (url: string, signal: AbortSignal) => Promise<ProviderHttpResponse>, url: string, signal: AbortSignal) {
@@ -186,7 +257,10 @@ export function createViewMediaTool(options: ViewMediaPorts & {
         if (scope.resolution && !('path' in input)) return error('媒体目标或授权已变化，请重新发起操作')
         const success = (mime: string, description: string, block?: Json, dimensions?: { width: number; height: number }) => ({
           kind: 'completed' as const, successful: true, mutated: false, value: { mime, ...dimensions },
-          modelValue: [{ type: 'text', text: description }, ...(block ? [{ type: 'view-media-ref', id: remember(scopeKey(identity), block) }] : [])],
+          modelValue: [{ type: 'text', text: description }, ...(block ? [{ type: 'view-media-ref', id: remember(scopeKey(identity), block,
+            mime.startsWith('image/') && ('attach_id' in input || 'path' in input)
+              ? { ownerId: identity.ownerId, sessionId: identity.sessionId,
+                source: 'attach_id' in input ? { attachId: input.attach_id } : { path: input.path } } : undefined) }] : [])],
         })
         async function prepareVideo(config: ProviderConfig, source: import('../../providers/media.js').VendorMediaSource) {
           if (!options.video) return error('当前主模型未开启受支持的视频输入')

@@ -1,14 +1,17 @@
 import { z } from 'zod'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { Pool } from 'pg'
-import { createPostgresAgentPendingQueue, mergePendingQueueItems, pendingQueueItemSchema, QueueSessionNotFound as AgentPendingQueueSessionNotFoundError, QueueConflict as AgentPendingQueueConflictError } from '@gugu/core/agent-sessions'
+import { CoreError } from '@gugu/core/contracts'
+import { createPostgresAgentPendingQueue, mergePendingQueueItems, pendingQueueItemSchema, pendingQueueChangeSchema, type PendingQueueChange, QueueSessionNotFound as AgentPendingQueueSessionNotFoundError, QueueConflict as AgentPendingQueueConflictError } from '@gugu/core/agent-sessions'
 export { mergePendingQueueItems, AgentPendingQueueSessionNotFoundError, AgentPendingQueueConflictError }
 
 const patchBody = z.object({
-  session_id: z.number().int().positive(),
+  session_id: z.number().int().positive().nullable(),
+  change: pendingQueueChangeSchema.optional(),
   items: z.array(pendingQueueItemSchema).max(200).default([]),
   remove_keys: z.array(z.number().int()).max(200).default([]),
-}).strict()
+}).strict().refine(body => body.change ? !body.items.length && !body.remove_keys.length : body.session_id !== null,
+  { message: '队列修改参数无效' })
 const replaceBody = z.object({ items: z.array(pendingQueueItemSchema).max(200) }).strict()
 
 const integerFields = new Set(['session_id', 'key', 'id', 'remove_keys', 'size', 'size_bytes', 'img_width', 'img_height'])
@@ -103,7 +106,7 @@ function pydanticLikeErrors(error: z.ZodError, input: unknown): Array<Record<str
 export interface AgentPendingQueuePatchRouteOptions {
   requireUser: preHandlerHookHandler
   userIdFromRequest(request: FastifyRequest): string
-  patch(ownerId: string, queueId: string, sessionId: number, upsertItems: Array<Record<string, unknown>>, removeKeys: number[]): Promise<void>
+  patch(ownerId: string, queueId: string, sessionId: number | null, upsertItems: Array<Record<string, unknown>>, removeKeys: number[], change?: PendingQueueChange): Promise<void>
   publishChanged(ownerId: string, sessionId: number, origin?: string): Promise<void>
 }
 
@@ -151,8 +154,8 @@ export function registerAgentPendingQueuePatchRoute(
       const body = parsed.data
       const ownerId = options.userIdFromRequest(request)
       try {
-        await options.patch(ownerId, queueId, body.session_id, body.items, body.remove_keys)
-        if (body.items.length || body.remove_keys.length) {
+        await options.patch(ownerId, queueId, body.session_id, body.items, body.remove_keys, ...(body.change ? [body.change] as const : []))
+        if (body.session_id !== null && (body.change || body.items.length || body.remove_keys.length)) {
           const origin = request.headers['x-client-id']
           await options.publishChanged(ownerId, body.session_id, typeof origin === 'string' ? origin : undefined)
         }
@@ -162,6 +165,8 @@ export function registerAgentPendingQueuePatchRoute(
           return reply.code(404).send({ detail: '对话不存在' })
         if (error instanceof AgentPendingQueueConflictError)
           return reply.code(409).send({ detail: error.message })
+        if (error instanceof CoreError && error.code === 'invalid_request')
+          return reply.code(422).send({ detail: error.message })
         throw error
       }
     },

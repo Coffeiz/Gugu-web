@@ -9,9 +9,9 @@ type LocaleMessages = Record<string, any>
 
 export function applyLocalePatches(messages: Record<'zh-CN' | 'ja-JP' | 'en-US', LocaleMessages>) {
   const steerLabels = {
-    'zh-CN': { steerQueued: '引导', steerAccepted: '已排入本次运行，下一次模型请求时读入' },
-    'ja-JP': { steerQueued: '軌道修正', steerAccepted: 'この実行に追加済み。次のモデルリクエストで反映されます' },
-    'en-US': { steerQueued: 'Steer', steerAccepted: 'Queued for the next model request' },
+    'zh-CN': { steerQueued: '引导', queueEdit: '编辑排队消息', queueEditAction: '编辑', queueSave: '保存', queueCancel: '取消', queueReorder: '拖动排序，或按上下方向键移动', steerAccepted: '已排入本次运行，下一次模型请求时读入' },
+    'ja-JP': { steerQueued: '軌道修正', queueEdit: '待機メッセージを編集', queueEditAction: '編集', queueSave: '保存', queueCancel: 'キャンセル', queueReorder: 'ドラッグまたは上下キーで並べ替え', steerAccepted: 'この実行に追加済み。次のモデルリクエストで反映されます' },
+    'en-US': { steerQueued: 'Steer', queueEdit: 'Edit queued message', queueEditAction: 'Edit', queueSave: 'Save', queueCancel: 'Cancel', queueReorder: 'Drag to reorder, or use the Up and Down arrow keys', steerAccepted: 'Queued for the next model request' },
   }
   for (const locale of ['zh-CN', 'ja-JP', 'en-US'] as const)
     Object.assign((messages[locale] as Record<string, any>).chatUi, steerLabels[locale])

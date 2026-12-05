@@ -7,7 +7,7 @@ import { createKyselyScheduledTaskReader, projectScheduledTaskForWeb, type Sched
 import { desktopScheduleImDeliveryTargets, desktopScheduleImReminderVersion, readDesktopScheduleImTargets, type DesktopScheduleImTarget } from './desktop-im.js'
 import { createScheduledTask, updateScheduledTask, type ScheduledTaskCreateInput } from '@gugu/scheduler/tasks'
 
-const writeFields = ['name', 'payload', 'schedule_kind', 'cron', 'interval_minutes', 'start_at', 'end_at', 'enabled', 'channels', 'execution_mode', 'reminder_lead_minutes']
+const writeFields = ['name', 'payload', 'schedule_kind', 'cron', 'interval_minutes', 'start_at', 'end_at', 'enabled', 'channels', 'execution_mode', 'reminder_lead_minutes', 'model_id']
 const notificationChannel = 'web'
 const state = (value: boolean) => value ? 1 : 0
 const sqliteTime = (value: string | null) => value == null ? null : databaseTime(value, 'sqlite')
@@ -103,8 +103,8 @@ export function desktopScheduledTasks<DB>(db: Kysely<DB>, ownerId: string) {
         async persist(_owner, values, spec) {
           const now = sqliteTime(new Date().toISOString())
           const { rows: [row] } = await sql<{ id: number }>`INSERT INTO scheduled_tasks
-            (user_id,event_id,reminder_lead_minutes,execution_mode,name,payload,cron,schedule_kind,interval_minutes,start_at,end_at,enabled,channels,delivery_targets,created_at,updated_at)
-            VALUES (${key},${eventId},${eventId === null ? null : values.reminder_lead_minutes ?? null},${values.execution_mode ?? 'reminder'},${values.name},${values.payload ?? ''},${spec.cron},${spec.schedule_kind},${spec.interval_minutes},
+            (user_id,event_id,reminder_lead_minutes,execution_mode,model_id,name,payload,cron,schedule_kind,interval_minutes,start_at,end_at,enabled,channels,delivery_targets,created_at,updated_at)
+            VALUES (${key},${eventId},${eventId === null ? null : values.reminder_lead_minutes ?? null},${values.execution_mode ?? 'reminder'},${values.execution_mode === 'instruction' ? values.model_id ?? null : null},${values.name},${values.payload ?? ''},${spec.cron},${spec.schedule_kind},${spec.interval_minutes},
               ${sqliteTime(scheduleTimestamp(spec.start_at))},${sqliteTime(scheduleTimestamp(spec.end_at))},
               ${state(values.enabled !== false)},${Array.isArray(values.channels) ? values.channels.join(',') : notificationChannel},
               ${targets.length ? JSON.stringify(desktopScheduleImDeliveryTargets(targets)) : null},${now},${now}) RETURNING id`.execute(db)
@@ -137,7 +137,7 @@ export function desktopScheduledTasks<DB>(db: Kysely<DB>, ownerId: string) {
           const enabled = patch.enabled ?? current.enabled
           const { channels, delivery } = desktopScheduleChannelPatch(current, patch.channels, retained)
           const resetFire = Boolean(schedule)
-          await sql`UPDATE scheduled_tasks SET reminder_lead_minutes=COALESCE(${eventId === null ? null : patch.reminder_lead_minutes ?? null},reminder_lead_minutes),execution_mode=${mode},name=${patch.name ?? current.name},payload=${payload},
+          await sql`UPDATE scheduled_tasks SET reminder_lead_minutes=COALESCE(${eventId === null ? null : patch.reminder_lead_minutes ?? null},reminder_lead_minutes),execution_mode=${mode},model_id=${mode === 'instruction' ? patch.model_id ?? current.model_id ?? null : null},name=${patch.name ?? current.name},payload=${payload},
             enabled=${state(enabled === true)},channels=${channels},delivery_targets=${delivery == null ? null : JSON.stringify(delivery)},cron=${schedule ? schedule.cron : current.cron},
             schedule_kind=${schedule ? schedule.schedule_kind : current.schedule_kind},
             interval_minutes=${schedule ? schedule.interval_minutes : current.interval_minutes},

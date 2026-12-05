@@ -3,9 +3,9 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
 import { DesktopBridgeError, type DesktopAgentMessage, type DesktopAgentSession } from '@desktop/bridge/bridge'
 import { requestDesktopAgentSessions, streamDesktopAgentMessage } from '../agent-session-transport'
-import { useChatHistoryPagination } from '@/components/common/gugu-chat/composables/useChatHistoryPagination'
-import { mapSessionInteraction, mapSessionMessageDelta, mergeSessionMessageDelta, sortSessionTimelineMessages } from '@/components/common/gugu-chat/composables/sessionMessageSync'
-import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messageDisplay'
+import { useChatHistoryPagination } from '@/components/common/gugu-chat/sessions/useChatHistoryPagination'
+import { mapSessionInteraction, mapSessionMessageDelta, mergeSessionMessageDelta, sortSessionTimelineMessages } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
+import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
 type DisplayEvent = NonNullable<DesktopAgentMessage['toolTimeline']>[number]

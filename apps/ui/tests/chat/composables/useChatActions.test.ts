@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { i18n } from '@/i18n'
-import GuguChatMessageRow from '@/components/common/gugu-chat/GuguChatMessageRow.vue'
+import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
 
 const fetchProjects = vi.fn()
 const fetchUpcomingCalEvents = vi.fn()
@@ -36,7 +36,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-import { useChatActions } from '@/components/common/gugu-chat/composables/useChatActions'
+import { useChatActions } from '@/components/common/gugu-chat/conversation/useChatActions'
 
 it('链接按钮点击走应用内项目和画布导航，外站链接保留浏览器默认行为', () => {
   const push = vi.fn()

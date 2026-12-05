@@ -7,6 +7,7 @@ import { asciiDecimalDigits, isDecimalDigits, isDigitString } from '../shared/un
 type Backend = 'sqlite' | 'postgres'
 export interface ScheduledTaskCapabilities { workspaceSupported: boolean; filesystemAuthorizationEnabled: boolean }
 export interface ScheduledTaskListRow {
+  model_id?: string | null
   execution_mode?: 'instruction' | 'reminder'
   id: number; name: string; payload: string; cron: string; schedule_kind: string; interval_minutes: number | null
   start_at: string | null; end_at: string | null; channels: string; enabled: boolean; event_id: number | null
@@ -26,7 +27,7 @@ export function createKyselyScheduledTaskReader<DB>(db: Kysely<DB>, backend: Bac
     try {
       const rows = await read(ownerKey, eventId, taskId, page)
       return rows.map(row => ({
-        id: integer(row.id), ...(row.execution_mode === 'reminder' || row.execution_mode === 'instruction' ? { execution_mode: row.execution_mode } : {}), name: String(row.name), payload: String(row.payload), cron: String(row.cron), schedule_kind: String(row.schedule_kind),
+        id: integer(row.id), model_id: typeof row.model_id === 'string' ? row.model_id : null, ...(row.execution_mode === 'reminder' || row.execution_mode === 'instruction' ? { execution_mode: row.execution_mode } : {}), name: String(row.name), payload: String(row.payload), cron: String(row.cron), schedule_kind: String(row.schedule_kind),
         interval_minutes: row.interval_minutes == null ? null : integer(row.interval_minutes), start_at: stamp(row.start_at), end_at: stamp(row.end_at),
         channels: String(row.channels ?? ''), enabled: Boolean(row.enabled), event_id: row.event_id == null ? null : integer(row.event_id),
         workspace_id: row.workspace_id == null ? null : integer(row.workspace_id), filesystem_authorization_grant_id: row.filesystem_authorization_grant_id == null ? null : integer(row.filesystem_authorization_grant_id),
@@ -81,7 +82,7 @@ export function projectScheduledTaskForAgent(row: ScheduledTaskListRow, capabili
     filesystem_authorized: capabilities.filesystemAuthorizationEnabled && row.filesystem_authorization_grant_id !== null }
 }
 export function projectScheduledTaskForWeb(row: ScheduledTaskListRow, filesystemAuthorizationEnabled: boolean, clock: Clock = nowUtc) {
-  return { id: row.id, execution_mode: row.execution_mode ?? 'instruction', name: row.name, payload: row.payload, cron: row.cron, schedule_kind: row.schedule_kind,
+  return { id: row.id, ...(row.model_id ? { model_id: row.model_id } : {}), execution_mode: row.execution_mode ?? 'instruction', name: row.name, payload: row.payload, cron: row.cron, schedule_kind: row.schedule_kind,
     interval_minutes: row.interval_minutes, start_at: zulu(row.start_at), end_at: zulu(row.end_at), schedule_status: status(row, clock()),
     channels: row.channels.split(',').filter(Boolean), enabled: row.enabled, event_id: row.event_id, workspace_id: row.workspace_id,
     filesystem_authorized: filesystemAuthorizationEnabled && row.filesystem_authorization_grant_id !== null,

@@ -11,6 +11,11 @@
       <template v-else>
         <div v-for="group in visibleGroups" :key="group.value" class="byok-group">
           <div class="byok-group-heading"><div class="byok-group-title">{{ t(group.labelKey) }}</div><button class="pm-style-chip" @click="openEditor(group.value)">{{ t('profileByokUi.addModel') }}</button></div>
+          <button v-if="group.value === 'llm' && !deviceApi && !onboarding" type="button" class="pm-style-chip"
+            :class="{ active: !itemsFor('llm').some(item => item.enabled) }"
+            :disabled="saving || !itemsFor('llm').some(item => item.enabled)" @click="setDefaultModel(null)">
+            {{ t('chatComposer.defaultModel') }}
+          </button>
           <div v-if="itemsFor(group.value).length === 0" class="pm-field-hint">{{ t('profileByokUi.notConfigured') }}</div>
           <div v-if="itemsFor(group.value).length" class="byok-card-grid">
             <template v-for="item in itemsFor(group.value)" :key="item.id">
@@ -27,6 +32,10 @@
                 <button class="pm-style-chip" :disabled="testing === item.id" @click="test(item)">{{ testing === item.id ? t('profileByokUi.testing') : t('profileByokUi.test') }}</button>
                 <button v-if="item.capability === 'llm'" class="pm-style-chip" :disabled="mediaTesting?.startsWith(`${item.id}:`)" @click="probeCardMediaAll(item)">{{ mediaTesting === `${item.id}:all` ? t('profileByokUi.probing') : t('profileByokUi.probe') }}</button>
                 <button v-if="!deviceApi && item.capability === 'embedding'" class="pm-style-chip" :disabled="rebuildRunning" @click="rebuildVectors(item)">{{ rebuildRunning ? t('profileByokUi.rebuilding') : t('profileByokUi.rebuildVectors') }}</button>
+                <button v-if="allowDefault && item.capability === 'llm' && item.has_value" class="pm-style-chip"
+                  :class="{ active: item.enabled }" :disabled="item.enabled || saving" @click="setDefaultModel(item)">
+                  {{ t(item.enabled ? 'profileByokUi.defaultModel' : 'profileByokUi.setDefault') }}
+                </button>
                 <button v-if="item.capability !== 'llm'" class="pm-style-chip" :class="{ active: item.enabled }" @click="toggle(item)">{{ item.enabled ? t('profileByokUi.enabled') : t('profileByokUi.disabled') }}</button>
                 </template>
                 <button class="pm-danger-btn" @click="remove(item)">{{ t('profileByokUi.delete') }}</button>
@@ -226,6 +235,7 @@ function applyInterface(draft: Editor, value: string) {
 const { t } = useI18n()
 const desktop = useDesktopProfile()
 const props = defineProps({
+  allowDefault: { type: Boolean, default: true },
   compact: { type: Boolean, default: false },
   capability: { type: String, default: '' },
   onboarding: { type: Boolean, default: false },
@@ -531,6 +541,18 @@ function closeEditor(id?: number) { if (id !== undefined) { closingEditors.value
 async function saveEditor(id: number) { const draft = editors.value[id]; if (!draft) return; saving.value = true; message.value = ''; messageCapability.value = draft.capability; try { const payload: Record<string, unknown> = { provider: draft.provider, capability: draft.capability, api_format: draft.api_format, base_url: draft.base_url, model: draft.model, ...deviceOptions(draft), dimensions: draft.capability === 'embedding' ? (draft.dimensions || 0) : undefined, max_tokens: draft.max_tokens, context_tokens: draft.context_tokens, thinking: draft.thinking, reasoning_effort: draft.reasoning_effort, web_search_enabled: draft.capability === 'llm' && providerWebSearchAvailable(draft) && draft.web_search_enabled, image: draft.image, video: draft.video, audio: draft.audio, image_detail: draft.image_detail }; // 切到无鉴权本地服务时显式 PATCH 空串，把旧云端 Key 清掉——漏发会把旧 Key 留给新 endpoint（跨 Provider 泄漏）
 if (draft.value || !keyRequiredFor(draft)) payload.value = draft.value; await modelApi.update(id, payload); delete editors.value[id]; if (editor.value?.id === id) editor.value = null; message.value = '模型配置已保存'; messageType.value = 'ok'; // 整表重拉让 needsReconfigure 提示随最新校验状态即时消失，不必手动刷新页面
 await load(); notifyQuotaChanged() } catch (e) { message.value = e instanceof Error ? e.message : '保存失败'; messageType.value = 'err' } finally { saving.value = false } }
+async function setDefaultModel(item: Item | null) {
+  saving.value = true
+  try {
+    if (props.deviceApi && item) await props.deviceApi.update(item.id, { enabled: true })
+    else await byokApi.selectLlm(item?.id ?? null)
+    await load()
+    notifyModelConfigChanged()
+  } catch (cause) {
+    message.value = cause instanceof Error ? cause.message : t('chatUi.networkError')
+    messageType.value = 'err'
+  } finally { saving.value = false }
+}
 async function toggle(item: Item) { try { const enabled = !item.enabled; Object.assign(item, await modelApi.update(item.id, { enabled })); if (enabled) items.value.filter(row => row.capability === item.capability && row.id !== item.id).forEach(row => { row.enabled = false }); notifyQuotaChanged() } catch (e) { message.value = e instanceof Error ? e.message : '更新失败'; messageType.value = 'err' } }
 async function test(item: Item, draft?: Editor) {
   testing.value = item.id

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { installEnterDirective } from '@/directives/enter'
-import SessionTitleEdit from '@/components/common/gugu-chat/SessionTitleEdit.vue'
+import SessionTitleEdit from '@/components/common/gugu-chat/sessions/SessionTitleEdit.vue'
 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()

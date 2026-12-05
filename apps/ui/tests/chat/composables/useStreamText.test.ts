@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, reactive } from 'vue'
 import { createMarkdownStreamMotion } from '@/components/common/content/markdownStreamMotion'
-import { useStreamText } from '@/components/common/gugu-chat/composables/useStreamText'
+import { useStreamText } from '@/components/common/gugu-chat/conversation/useStreamText'
 
 const scopes: ReturnType<typeof effectScope>[] = []
 function mount() {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseChatRuntimeReference, parseChatRuntimePathFile, parseMindCanvasChatReference } from '@/components/common/gugu-chat/chatRuntimeReference'
+import { parseChatRuntimeReference, parseChatRuntimePathFile, parseMindCanvasChatReference } from '@/components/common/gugu-chat/composer/chatRuntimeReference'
 import { CHAT_REF_ACCEPTS } from '@/components/common/gugu-chat/chatTypes'
 
 describe('GuguChat Runtime 对象引用解析', () => {

@@ -1,5 +1,5 @@
 import { agentApi } from '@/services/api'
-import type { ChatConversationAccess } from '@/components/common/gugu-chat/composables/useChatConversation'
+import type { ChatConversationAccess } from '@/components/common/gugu-chat/conversation/useChatConversation'
 
 export const webChatSessionAccess: ChatConversationAccess = {
   listSessions: agentApi.listSessions,

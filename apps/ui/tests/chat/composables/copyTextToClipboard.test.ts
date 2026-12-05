@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { copyTextToClipboard } from '@/components/common/gugu-chat/composables/copyTextToClipboard'
+import { copyTextToClipboard } from '@/components/common/gugu-chat/messages/copyTextToClipboard'
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 const originalExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand')

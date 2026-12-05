@@ -95,7 +95,7 @@ const paletteTokens = [
   '--theme-scrollbar-thumb-hover',
 ]
 const notificationBubbleVue = load('../../components/common/feedback/NotificationBubble.vue')
-const guguChatToolBubbleVue = load('../../components/common/gugu-chat/GuguChatToolBubble.vue')
+const guguChatToolBubbleVue = load('../../components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue')
 const defaultLayoutVue = load('../../../web/layouts/DefaultLayout.vue')
 const newProjectModalVue = load('../../views/Projects/components/NewProjectModal.vue')
 const appSidebarVue = load('../../components/common/layout/AppSidebar.vue')
@@ -103,7 +103,7 @@ const themeRefinementsCss = load('./theme-refinements.css')
 const designOverridesCss = load('./design-overrides.css')
 const lightPaletteCss = [brandPalettesCss]
 const guguChatVue = load('../../components/common/gugu-chat/GuguChat.vue')
-const guguFabVue = load('../../components/common/gugu-chat/GuguChatFab.vue')
+const guguFabVue = load('../../components/common/gugu-chat/window/GuguChatFab.vue')
 const checkboxVue = load('../../components/common/controls/Checkbox.vue')
 const fileSelectionCheckbox = load('./fileSelectionCheckbox.css')
 const markdownViewVue = load('../../components/common/content/MarkdownView.vue')

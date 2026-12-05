@@ -1,3 +1,4 @@
+import type { PendingQueueChange } from '../agent/sessions/pending-queue.js'
 import type { AgentChatEvent, AgentChatSessionReceipt } from './agent-chat.js'
 export const DESKTOP_CALENDAR_UNDO_CONTEXT = 'desktop-calendar'
 import type { ClientFields, ClientSummary } from './index.js'
@@ -35,6 +36,7 @@ export const DESKTOP_METHODS = [
   'agent.sessions.list',
   'core.devReloadIdle',
   'agent.sessions.workspace',
+  'agent.sessions.model',
   'agent.sessions.setWorkspace',
   'agent.sessions.clearWorkspaceBindings',
   'agent.sessions.goal',
@@ -457,6 +459,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'readMemory' }
   | { action: 'greeting'; locale: 'zh-CN' | 'ja-JP' | 'en-US' }
   | { action: 'goal'; id: number; goalAction: 'status' | 'pause' | 'cancel' | 'resume' }
+  | { action: 'model'; id: number; modelId?: string }
   | { action: 'workspace'; id: number; workspaceAction: 'list' | 'show' | 'bind' | 'unlink'; directoryId?: string; operationId: string }
   | { action: 'forgetMemory'; query: string; revision?: string }
   | { action: 'list' }
@@ -478,7 +481,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'queue'; operationId?: string; queueAction: 'read'; queueId: string }
   | { action: 'queue'; operationId?: string; queueAction: 'imports' }
   | { action: 'queue'; operationId: string; queueAction: 'replace'; queueId: string; items: Record<string, unknown>[] }
-  | { action: 'queue'; operationId: string; queueAction: 'patch'; queueId: string; sessionId: number; items: Record<string, unknown>[]; removedKeys: number[] }
+  | { action: 'queue'; operationId: string; queueAction: 'patch'; queueId: string; sessionId: number | null; items: Record<string, unknown>[]; removedKeys: number[]; change?: PendingQueueChange }
   | { action: 'queue'; operationId?: string; queueAction: 'claim'; queueId: string; sessionId: number; key: number }
   | { action: 'queue'; operationId?: string; queueAction: 'release'; queueId: string; sessionId: number; key: number; claimToken: string }
   | { action: 'queue'; operationId?: string; queueAction: 'steer'; queueId: string; sessionId: number; key: number; expectedRunId: string }
@@ -598,7 +601,7 @@ export interface DesktopBridge {
   telegramGateway(command: DesktopTelegramCommand): Promise<DesktopReply<DesktopTelegramSnapshot>>
   auxiliaryModel(command: DesktopAuxiliaryModelCommand): Promise<DesktopReply<DesktopAuxiliaryModelResult>>
   agentModel(command: DesktopAgentModelCommand): Promise<DesktopReply<DesktopAgentModel | DesktopAgentModelList | DesktopChatModelList | DesktopAgentMediaResult | DesktopAgentModelCapabilities | string[] | null>>
-  agentSessions(command: DesktopAgentSessionCommand): Promise<DesktopReply<DesktopAgentSession[] | DesktopAgentSession | DesktopAgentMessage[] | DesktopAgentHistoryPage | DesktopAgentEventPage | DesktopAgentRunCancellation | DesktopAgentInteractionReply | DesktopAgentQueueSnapshot | DesktopAgentImportedQueue[] | Record<string, unknown> | boolean | null>>
+  agentSessions(command: DesktopAgentSessionCommand): Promise<DesktopReply<DesktopAgentSession[] | DesktopAgentSession | DesktopAgentMessage[] | DesktopAgentHistoryPage | DesktopAgentEventPage | DesktopAgentRunCancellation | DesktopAgentInteractionReply | DesktopAgentQueueSnapshot | DesktopAgentImportedQueue[] | Record<string, unknown> | string | boolean | null>>
   agentAttachment?(command: DesktopAgentAttachmentCommand): Promise<DesktopReply<DesktopAgentAttachment | DesktopAgentAttachmentDownload | null>>
   /** 大附件上传：由 preload 把用户挑定的 File 解析成本机路径后流式落盘，不整块过桥接。 */
   uploadAgentAttachment?(file: File, options: { name: string; mime: string | null; voice: boolean }): Promise<DesktopReply<DesktopAgentAttachment>>

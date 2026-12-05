@@ -114,8 +114,17 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     if (scheduling.mode === 'dispatch') {
       const dispatchStartedAt = Date.now()
       const identity = { ownerId, sessionId: String(sessionId), runId }
-      const pin = await scheduling.pin?.(identity, input.credential_id)
-      if (input.credential_id !== undefined && !pin) throw new Error('指定凭据无法绑定到运行')
+      const storedModel = input.credential_id !== undefined ? undefined : (await client.query<{ model_id: string | null }>(
+        'SELECT model_id FROM conversation_sessions WHERE id=$1 AND user_id=$2', [sessionId, ownerId],
+      )).rows[0]?.model_id
+      const credential = input.credential_id !== undefined ? input.credential_id
+        : storedModel === 'platform' ? null : storedModel == null ? undefined : Number(storedModel)
+      const pin = await scheduling.pin?.(identity, credential)
+      if (credential !== undefined && !pin) throw new Error('指定凭据无法绑定到运行')
+      if (isNew && input.credential_id !== undefined) await client.query(
+        'UPDATE conversation_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
+        [sessionId, ownerId, input.credential_id === null ? 'platform' : String(input.credential_id)],
+      )
       const accessVersion = pin?.accessVersion ?? (typeof scheduling.accessVersion === 'function'
         ? await scheduling.accessVersion(identity)
         : scheduling.accessVersion)

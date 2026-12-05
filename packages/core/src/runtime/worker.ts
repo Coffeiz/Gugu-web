@@ -28,7 +28,7 @@ import type { RagQueryEmbeddingSettings } from '../agent/rag/query-embedding.js'
 import type { ProviderConfig } from '../agent/providers/contracts.js'
 import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
 import { applyConversationPinCommand, createConversationPins } from '../agent/sessions/pins.js'
-import { createSqlAgentPendingQueue } from '../agent/sessions/pending-queue.js'
+import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } from '../agent/sessions/pending-queue.js'
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
 import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../agent/sessions/tool-event-details.js'
 import { resetAgentSessionContext } from '../agent/sessions/delete-data.js'
@@ -537,6 +537,24 @@ try {
             case 'agent.sessions.list':
               result = await listDesktopAgentSessions(runtime.db, ownerId)
               break
+            case 'agent.sessions.model': {
+              const id = safeInteger(job.params.id)
+              const owner = ownerId.replaceAll('-', '')
+              const modelId = job.params.modelId
+              if (modelId === undefined) {
+                const { rows } = await sql<{ model_id: string | null }>`SELECT model_id FROM conversation_sessions
+                  WHERE id=${id} AND user_id=${owner}`.execute(runtime.db)
+                result = rows[0]?.model_id ?? null
+              } else {
+                if (typeof modelId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(modelId))
+                  throw new CoreError('invalid_request', '会话模型无效')
+                const { rows } = await sql`UPDATE conversation_sessions SET model_id=${modelId}
+                  WHERE id=${id} AND user_id=${owner} RETURNING id`.execute(runtime.db)
+                if (!rows.length) throw new CoreError('not_found', '会话不存在')
+                result = null
+              }
+              break
+            }
             case 'agent.sessions.workspace':
               result = await manageDesktopSessionWorkspace(runtime.db, ownerId, safeInteger(job.params.id),
                 job.params.action as 'list' | 'show', undefined,
@@ -567,21 +585,34 @@ try {
               else if (action === 'replace') {
                 await pendingQueue.replaceDraft(ownerId, job.params.queue_id as string, job.params.items as Record<string, unknown>[])
                 result = null
-              } else if (action === 'patch') {
-                await pendingQueue.patch(ownerId, job.params.queue_id as string, safeInteger(job.params.session_id),
-                  job.params.items as Record<string, unknown>[], job.params.removed_keys as number[])
-                result = null
+              } else {
+                const queueId = job.params.queue_id as string
+                const sessionId = job.params.session_id === null && action === 'patch' ? null : safeInteger(job.params.session_id)
+                if (action === 'patch') {
+                  const change = job.params.change as PendingQueueChange | undefined
+                  await pendingQueue.patch(ownerId, queueId, sessionId,
+                    job.params.items as Record<string, unknown>[], job.params.removed_keys as number[], change)
+                  if (change && sessionId !== null) notifyAgentRunChanged(sessionId)
+                  result = null
+                } else {
+                  if (sessionId === null) throw new CoreError('invalid_request', '会话身份无效')
+                  const key = safeInteger(job.params.key)
+                  if (action === 'claim') {
+                    await settleSessionInteraction(sessionId)
+                    const claim = await pendingQueue.claim(ownerId, sessionId, queueId, key)
+                    if (claim.claimToken) notifyAgentRunChanged(sessionId)
+                    result = claim
+                  } else if (action === 'steer') {
+                    const accepted = await pendingQueue.steer(ownerId, sessionId, queueId, key, job.params.expected_run_id as string)
+                    if (accepted) notifyAgentRunChanged(sessionId)
+                    result = { accepted }
+                  } else {
+                    const released = await pendingQueue.release(ownerId, sessionId, queueId, key, job.params.claim_token as string)
+                    if (released) notifyAgentRunChanged(sessionId)
+                    result = released
+                  }
+                }
               }
-              else if (action === 'claim') {
-                const sessionId = safeInteger(job.params.session_id)
-                await settleSessionInteraction(sessionId)
-                result = await pendingQueue.claim(ownerId, sessionId, job.params.queue_id as string, safeInteger(job.params.key))
-              } else if (action === 'steer') {
-                const accepted = await pendingQueue.steer(ownerId, safeInteger(job.params.session_id),
-                  job.params.queue_id as string, safeInteger(job.params.key), job.params.expected_run_id as string)
-                result = { accepted }
-              } else result = await pendingQueue.release(ownerId, safeInteger(job.params.session_id),
-                job.params.queue_id as string, safeInteger(job.params.key), job.params.claim_token as string)
               break
             }
             case 'agent.sessions.pins':
@@ -818,6 +849,7 @@ try {
                 phase = 'execution'
                 const outcome = await agentRuns.runScheduledInstruction({
                   id: String(id), ownerId, name: task.name, payload: task.payload, executionMode: 'instruction',
+                  ...(task.model_id ? { modelId: task.model_id } : {}),
                   channels: task.channels, deliveryTargets: desktopScheduleImDeliveryTargets(targets),
                   ...(group ? { groupScope: {
                     ownerId, platform: group.platform, botId: group.botId, scopeType: 'group', scopeId: group.recipient,
@@ -899,9 +931,20 @@ try {
                 if (rawDelivery !== undefined) object(rawDelivery)
                 const delivery = rawDelivery as Fields | undefined
                 const id = job.method === 'schedules.update' ? desktopScheduledTaskId(job.params.id) : null
+                const current = id === null ? null : await tasks.get(id, eventId)
+                const mode = eventId === null ? fields.execution_mode ?? current?.execution_mode : 'reminder'
+                if (mode === 'instruction' && (fields.model_id !== undefined && fields.model_id !== current?.model_id
+                  || fields.model_id === undefined && !current?.model_id)) {
+                  const catalog = await hostRequest('agent.schedules.modelCatalog', {}, signal) as {
+                    defaultId: string | null; items: Array<{ id: string }>
+                  }
+                  const selected = fields.model_id ?? catalog.defaultId
+                  if (typeof selected !== 'string' || !catalog.items.some(item => item.id === selected))
+                    throw new CoreError('invalid_request', '任务模型不可用，请重新选择')
+                  fields.model_id = selected
+                }
                 const targets: DesktopScheduleImTarget[] = []
                 if (Array.isArray(fields.channels)) {
-                  const current = id === null ? null : await tasks.get(id, eventId)
                   const saved = current ? readDesktopScheduleImTargets(current.delivery_targets, current.channels) : []
                   for (const platform of desktopScheduleImPlatforms) {
                     if (!fields.channels.includes(platform)) continue
@@ -1208,7 +1251,9 @@ try {
           )
         port.postMessage({ id: job.id, result })
       } catch (error) {
-        const safe = error instanceof MindNoteMutationError
+        const safe = error instanceof QueueConflict
+          ? new CoreError('conflict', '排队消息已变化，请刷新后重试')
+          : error instanceof MindNoteMutationError
           ? new CoreError(error.statusCode === 409 ? 'conflict' : error.statusCode === 404 ? 'not_found' : 'invalid_request', error.message)
           : error instanceof MindNoteCreateError
           ? new CoreError('invalid_request', error.message)

@@ -7,7 +7,8 @@ import type { JsonObject } from '@gugu/core/providers'
 import type { DesktopByokInference } from './desktop-inference.js'
 
 const refSchema = z.string().regex(desktopAccountModelRefPattern)
-const selectionSchema = z.object({ ref: refSchema.optional() }).strict()
+const selectionSchema = z.object({ ref: refSchema.optional(), credential_id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional() }).strict()
+  .refine(value => value.ref === undefined || value.credential_id === undefined)
 const payloadSchema = z.record(z.string(), z.unknown())
 const responseTypes = new Set(['text/event-stream', 'application/json', 'application/x-ndjson', 'application/ndjson'])
 const upstreamStatus = new Set([400, 401, 403, 408, 413, 422, 429, 502, 503, 504])
@@ -19,7 +20,7 @@ export function registerDesktopByokInference(app: FastifyInstance, access: {
   app.post(desktopByokModelPath, { preHandler: access.requireUser }, async (request, reply) => {
     const input = selectionSchema.safeParse(request.body)
     if (!input.success) return reply.code(422).send({ detail: '模型参数无效' })
-    return inference.describe(access.ownerIdFromRequest(request), input.data.ref)
+    return inference.describe(access.ownerIdFromRequest(request), input.data.ref, input.data.credential_id)
   })
 
   for (const path of Object.values(desktopByokEndpoints)) {

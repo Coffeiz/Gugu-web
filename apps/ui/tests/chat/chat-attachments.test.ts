@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { useChatAttachments } from '@/components/common/gugu-chat/composables/useChatAttachments'
+import { useChatAttachments } from '@/components/common/gugu-chat/composer/useChatAttachments'
 
 vi.mock('@/services/api', () => ({ agentApi: {} }))
 vi.mock('@/i18n', () => ({ i18n: { global: { t: (key: string) => key } } }))

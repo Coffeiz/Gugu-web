@@ -3,8 +3,8 @@ import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { agentApi, CLIENT_ID, trackApi } from '@/services/api'
-import { useChatStream } from '@/components/common/gugu-chat/composables/useChatStream'
-import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/composables/sessionMessageSync'
+import { useChatStream } from '@/components/common/gugu-chat/conversation/useChatStream'
+import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
 vi.mock('@/services/sfx', () => ({ playGuguSfx: vi.fn() }))
@@ -117,7 +117,7 @@ describe('useChatStream 展示事件与生命周期', () => {
       await vi.waitFor(() => expect(options.messages.value).toMatchObject([{ id, text: '第一段，新文字', streaming: true }]))
       await write({ type: 'done' })
     } finally {
-      await writer.close()
+      await writer.abort()
       await running
     }
     expect(options.messages.value[0]).toMatchObject({ text: '第一段，新文字', streaming: false })
@@ -158,7 +158,7 @@ describe('useChatStream 展示事件与生命周期', () => {
       expect(options.messages.value).toHaveLength(1)
       await write({ type: 'done', run_id: 'run-a' })
     } finally {
-      await writer.close()
+      await writer.abort()
       await running
     }
   })
@@ -221,9 +221,14 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(options.messages.value).toEqual([])
     expect(sessionId.value).toBe(84)
     expect(release).not.toHaveBeenCalled()
+    stream.restorePendingQueueForSession(42, [
+      { key: 1, queue_id: 'session-42', session_id: 42, text: '合成待发消息', attachments: [], references: [] },
+      { key: 2, queue_id: 'session-42', session_id: 42, text: '仍在排队', attachments: [], references: [] },
+    ])
+    expect(stream.pendingQueue.value.map(item => item.key)).toEqual([2])
   })
 
-  it('桌面恢复的待发消息使用入队时保存的模型', async () => {
+  it('桌面恢复的待发消息使用原模型和认领时的最新正文', async () => {
     const options = createOptions([])
     const send = vi.fn(() => sseResponse([{ type: 'done' }]).body!)
     options.runAccess = {
@@ -237,7 +242,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     options.queueAccess = {
       replace: vi.fn(async () => {}),
       patch: vi.fn(async () => {}),
-      claim: vi.fn(async () => ({ claim_token: 'synthetic-claim' })),
+      claim: vi.fn(async () => ({ claim_token: 'synthetic-claim', text: '另一端保存的正文' })),
       release: vi.fn(async () => {}),
     }
     const stream = useChatStream(options)
@@ -247,7 +252,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     }])
     await stream.drainPendingQueue()
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
-      id: 42, text: '合成待发消息', modelId: 'queued-model',
+      id: 42, text: '另一端保存的正文', modelId: 'queued-model',
       queueClaim: { key: 1, token: 'synthetic-claim' },
     }), expect.any(AbortSignal))
   })
@@ -343,6 +348,73 @@ describe('useChatStream 展示事件与生命周期', () => {
     await useChatStream(options).resumeStream(42)
 
     expect(options.fetchSessions).toHaveBeenCalledOnce()
+  })
+
+  it('已收到终态时立即退出生成态，历史尚未返回且传输未关闭也能继续输入', async () => {
+    const options = createOptions([])
+    const history = Promise.withResolvers<Awaited<ReturnType<typeof agentApi.getMessages>>>()
+    vi.mocked(agentApi.getMessages).mockReturnValue(history.promise)
+    const cancel = vi.fn()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const events = [
+          { type: 'display_event', item: item('text-a', 'assistant', 1, { text: '最终回复' }) },
+          { type: 'done', run_id: 'run-a' },
+        ]
+        controller.enqueue(new TextEncoder().encode(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')))
+      },
+      cancel,
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body)))
+    const stream = useChatStream(options)
+    const observing = stream.resumeStream(42, 'run-a')
+    try {
+      await vi.waitFor(() => expect(agentApi.getMessages).toHaveBeenCalledOnce())
+      expect(stream.streaming.value).toBe(false)
+      expect(options.messages.value[0]).toMatchObject({ text: '最终回复', streaming: false })
+      expect(cancel).toHaveBeenCalledOnce()
+    } finally {
+      history.reject(new Error('合成历史读取失败'))
+    }
+    await observing
+    expect(stream.abortCtrl.value).toBeNull()
+  })
+
+  it.each([false, true])('丢失桌面终态时只清理仍属于当前视图的续看流（切换会话=%s）', async switchSession => {
+    const options = createOptions([])
+    let viewGeneration = 0
+    options.getViewGeneration = () => viewGeneration
+    options.updateSidebarRun = vi.fn()
+    const state = Promise.withResolvers<{ status: string }>()
+    const cancel = vi.fn()
+    const resume = vi.fn((_id: number, _runId: string, signal: AbortSignal) => new ReadableStream<Uint8Array>({
+      start(controller) { signal.addEventListener('abort', () => controller.close(), { once: true }) },
+    }))
+    options.runAccess = {
+      cancel, readState: () => state.promise, resume,
+      readHistory: vi.fn(), createSession: vi.fn(), send: vi.fn(),
+    }
+    const stream = useChatStream(options)
+    const observing = stream.resumeStream(42, 'run-a')
+    await vi.waitFor(() => expect(resume).toHaveBeenCalledOnce())
+    const reconciling = stream.reconcileStaleStreaming(viewGeneration)
+    let observingNew: Promise<void> | undefined
+    if (switchSession) {
+      viewGeneration++
+      options.sessionId.value = 43
+      observingNew = stream.resumeStream(43, 'run-b')
+    }
+    state.resolve({ status: 'idle' })
+    expect(await reconciling).toBe(!switchSession)
+    expect(stream.streaming.value).toBe(switchSession)
+    expect(cancel).not.toHaveBeenCalled()
+    if (switchSession) {
+      expect(options.updateSidebarRun).not.toHaveBeenCalled()
+      stream.abortCtrl.value?.abort()
+    } else {
+      expect(options.updateSidebarRun).toHaveBeenCalledExactlyOnceWith(42, 'run-a', false)
+    }
+    await Promise.all([observing, observingNew])
   })
 
   it('完成通知按 run 接替历史，删除临时段并保留其他 run 和下一条用户消息', async () => {

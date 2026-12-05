@@ -11,7 +11,7 @@ export function createScheduledTaskListStorage<DB>(db: Kysely<DB>, backend: Sche
     const filter = taskId === undefined ? sql`` : sql`AND id=${taskId}`
     const before = page?.before === undefined ? sql`` : sql`AND id<${page.before}`
     const limit = page ? sql`LIMIT ${page.limit}` : sql``
-    const { rows } = await sql<Record<string, unknown>>`SELECT id,name,payload,cron,schedule_kind,interval_minutes,
+    const { rows } = await sql<Record<string, unknown>>`SELECT id,name,payload,cron,schedule_kind,interval_minutes,model_id,
       ${backend === 'postgres' || sqliteMode ? sql`execution_mode` : sql`'instruction' AS execution_mode`},
       ${time('start_at')} AS start_at,${time('end_at')} AS end_at,channels,enabled,event_id,workspace_id,filesystem_authorization_grant_id,
       ${time('last_run_at')} AS last_run_at,last_run_failed,delivery_targets,authorized_tools,email_attachment_file_paths

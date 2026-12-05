@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
-import { createApp, effectScope, h, nextTick, shallowRef } from 'vue'
+import { ref, createApp, effectScope, h, nextTick, reactive, shallowRef } from 'vue'
 import { createPinia } from 'pinia'
 import { i18n } from '@/i18n'
 import { mindAccessKey } from '@/services/mindAccess'
@@ -9,18 +9,18 @@ import { webMindAccess } from '@web/mind/access'
 import { projectAccessKey } from '@/api/projects'
 import { pathFileAccessKey } from '@/services/pathFileAccess'
 import { webProjectAccess } from '@web/projects/access'
-import GuguChatComposer from '@/components/common/gugu-chat/GuguChatComposer.vue'
-import { byokApi, pathFilesApi } from '@/services/api'
+import GuguChatComposer from '@/components/common/gugu-chat/composer/GuguChatComposer.vue'
+import { pathFilesApi } from '@/services/api'
 import { createWebChatModelCatalog } from '@web/chat/modelCatalog'
-import { chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/gugu-chat/chatPresentationAccess'
-import GuguChatMessageRow from '@/components/common/gugu-chat/GuguChatMessageRow.vue'
-import GuguChatCitations from '@/components/common/gugu-chat/GuguChatCitations.vue'
-import { applyChatCardSnapshots, stripChatCardSnapshotMarkers } from '@/components/common/gugu-chat/chatCardSnapshots'
-import { decorateChatSources, readChatSources } from '@/components/common/gugu-chat/chatSources'
-import { mapSessionMessageDelta } from '@/components/common/gugu-chat/composables/sessionMessageSync'
+import { chatCitationSiteKey, chatModelCatalogKey, chatToolDetailsKey, type ChatModelCatalog } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import GuguChatMessageRow from '@/components/common/gugu-chat/messages/GuguChatMessageRow.vue'
+import GuguChatCitations from '@/components/common/gugu-chat/messages/GuguChatCitations.vue'
+import { applyChatCardSnapshots, stripChatCardSnapshotMarkers } from '@/components/common/gugu-chat/messages/cards/chatCardSnapshots'
+import { decorateChatSources, readChatSources } from '@/components/common/gugu-chat/sessions/chatSources'
+import { mapSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
 import { findClickedChatReference, type ChatMessage, type ChatReference } from '@/components/common/gugu-chat/chatTypes'
-import { useChatSources } from '@/components/common/gugu-chat/useChatSources'
-import { renderChatMd } from '@/components/common/gugu-chat/markdown'
+import { useChatSources } from '@/components/common/gugu-chat/sessions/useChatSources'
+import { renderChatMd } from '@/components/common/gugu-chat/messages/markdown'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { projectDeadlinePresentation } from '@/composables/shared/useProjectCardBasics'
 import { runtime } from '@/interaction/runtime'
@@ -39,7 +39,7 @@ it('把独占一行的本机文件路径转成可打开的聊天链接', () => {
 })
 
 function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = [],
-  overrides: Partial<InstanceType<typeof GuguChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>) {
+  overrides: Partial<InstanceType<typeof GuguChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>, queueEditor?: () => boolean) {
   const onReferenceClick = vi.fn()
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -49,14 +49,15 @@ function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = 
     references, pendingAtt: [], attUploading: false, recording: false, voiceInputAvailable: false,
     recordSecs: 0, expanded: false, ownerZ: 0, streaming: false, vw: 800,
     automaticModeEnabled: false, automaticModeAvailable: false, automaticModeSaving: false,
-    onToggleAutomaticMode: noop, onRemoveAtt: noop, onStartRecord: noop, onCancelRecord: noop,
+    onToggleAutomaticMode: noop, onRemoveAtt: noop, onOpenFile: noop, onStartRecord: noop, onCancelRecord: noop,
     onStopRecord: noop, onFilePicked: noop, onPaste: noop, onReferenceClick, onSend: noop, onStopStreaming: noop,
   }
   const composer = shallowRef<InstanceType<typeof GuguChatComposer>>()
   const app = createApp({
     setup() {
       provideRuntime(runtime)
-      return () => h(GuguChatComposer, { ...props, ...overrides, ref: composer })
+      return () => h(GuguChatComposer, { ...props, ...overrides, ref: composer }, queueEditor?.()
+        ? { 'queue-editor': () => h('textarea', { value: '队列正文' }) } : undefined)
     },
   }).use(createPinia()).use(i18n)
   app.provide(mindAccessKey, webMindAccess)
@@ -96,19 +97,47 @@ it('后台运行时发送区可以中断，同时保留草稿的发送入口', (
   }
 })
 
-it('Web 聊天读取账号当前模型，切换后其他窗口打开时读取同一选择', async () => {
-  const key = 'gugu:chat-model:42'
-  localStorage.setItem(key, 'server')
-  let current: number | null = 7
-  const list = vi.spyOn(byokApi, 'list').mockImplementation(async () => ({
-    enabled: true,
-    items: [7, 8].map(id => ({
-      id, capability: 'llm', has_value: true, enabled: current === id, model: `模型 ${id}`,
-    })),
-  }))
-  const persist = vi.spyOn(byokApi, 'selectLlm').mockImplementation(async id => { current = id })
-  const catalog = createWebChatModelCatalog(() => 42)
-  const { app, host } = mountComposer(catalog)
+it('在底部编辑排队消息时保留原草稿的编辑器实例', async () => {
+  const editing = ref(false)
+  const catalog: ChatModelCatalog = {
+    selectionKey: 'test:account',
+    list: async () => ({ defaultId: null, items: [] }),
+    read: async () => null,
+    select: async () => {},
+  }
+  const { app, host } = mountComposer(catalog, [], { modelValue: '未发送的原草稿' }, undefined, () => editing.value)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('.ProseMirror')?.textContent).toBe('未发送的原草稿'))
+    const editor = host.querySelector('.ProseMirror')
+    editing.value = true
+    await nextTick()
+    expect(host.querySelector('textarea')?.value).toBe('队列正文')
+    expect(host.querySelector('.ProseMirror')).toBe(editor)
+    expect(host.querySelector<HTMLElement>('.chat-input-editor')?.style.display).toBe('none')
+    editing.value = false
+    await nextTick()
+    expect(host.querySelector('textarea')).toBeNull()
+    expect(editor?.textContent).toBe('未发送的原草稿')
+    expect(host.querySelector<HTMLElement>('.chat-input-editor')?.style.display).not.toBe('none')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('切换会话恢复各自模型，未选择的会话使用全局默认', async () => {
+  const state = reactive({ sessionId: 10 })
+  let resolveSessionModel!: (id: string) => void
+  const sessionModel = new Promise<string>(resolve => { resolveSessionModel = resolve })
+  const stored = new Map<number, string>([[20, '9']])
+  const selectModel = vi.fn(async (id: number, modelId: string | null) => { stored.set(id, modelId ?? 'platform') })
+  const catalog: ChatModelCatalog = {
+    supportsServerDefault: false, selectionKey: 'test:account',
+    list: async () => ({ defaultId: '7', items: ['7', '8', '9'].map(id => ({ id, model: `模型 ${id}` })) }),
+    read: async id => id === 20 ? sessionModel : stored.get(id) ?? null,
+    select: selectModel,
+  }
+  const { app, host } = mountComposer(catalog, [], state)
 
   function trigger(root: HTMLElement) {
     return root.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('chatComposer.model')}"]`)
@@ -125,23 +154,24 @@ it('Web 聊天读取账号当前模型，切换后其他窗口打开时读取同
 
   try {
     await vi.waitFor(() => expect(trigger(host)?.textContent?.trim()).toBe('模型 7'))
-    await select(i18n.global.t('chatComposer.defaultModel'))
-    expect(persist).toHaveBeenLastCalledWith(null)
     await select('模型 8')
-    expect(persist).toHaveBeenLastCalledWith(8)
-    const reopened = mountComposer(catalog)
-    try {
-      await vi.waitFor(() => expect(trigger(reopened.host)?.textContent?.trim()).toBe('模型 8'))
-    } finally {
-      reopened.app.unmount()
-      reopened.host.remove()
-    }
+    expect(selectModel).toHaveBeenLastCalledWith(10, '8')
+    const previousTrigger = trigger(host)
+    state.sessionId = 20
+    await nextTick()
+    expect(trigger(host)).toBe(previousTrigger)
+    expect(trigger(host)?.textContent?.trim()).toBe('模型 8')
+    expect(trigger(host)?.disabled).toBe(true)
+    resolveSessionModel('9')
+    await vi.waitFor(() => expect(trigger(host)?.textContent?.trim()).toBe('模型 9'))
+    state.sessionId = 30
+    await vi.waitFor(() => expect(trigger(host)?.textContent?.trim()).toBe('模型 7'))
+    state.sessionId = 10
+    await vi.waitFor(() => expect(trigger(host)?.textContent?.trim()).toBe('模型 8'))
+    expect(selectModel).toHaveBeenCalledTimes(1)
   } finally {
     app.unmount()
     host.remove()
-    list.mockRestore()
-    persist.mockRestore()
-    localStorage.removeItem(key)
   }
 })
 
@@ -151,7 +181,7 @@ it('点击输入框内的文件和项目引用会打开对应对象，点击普�
     { type: 'project', id: 21, label: '合成项目' },
   ]
   const { app, host, onReferenceClick } = mountComposer({
-    selectionKey: 'test:chat-model', select: async () => {}, list: async () => ({ items: [] }),
+    selectionKey: 'test:chat-model', read: async () => null, select: async () => {}, list: async () => ({ items: [] }),
   }, references)
   try {
     await vi.waitFor(() => expect(host.querySelectorAll('.mind-ref-label')).toHaveLength(references.length))

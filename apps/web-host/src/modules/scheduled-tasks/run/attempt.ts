@@ -28,7 +28,9 @@ export function createWebScheduledTaskAgentAttempt(options: {
   return createScheduledTaskAgentAttempt<CanonicalRunContext>(async input => {
     const identity = Object.freeze({ ownerId: input.task.ownerId,
       sessionId: `scheduled-task:${input.task.id}`, runId: randomUUID() })
-    const { release, resolve, ...model } = await options.bindProvider(identity, new AbortController().signal)
+    const modelId = input.task.modelId
+    const credentialId = modelId === 'platform' ? null : modelId === undefined ? undefined : Number(modelId)
+    const { release, resolve, ...model } = await options.bindProvider(identity, new AbortController().signal, undefined, credentialId)
     let released = false
     const releaseModel = () => {
       if (released) return

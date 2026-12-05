@@ -1,4 +1,4 @@
-import { animateChatBounds } from '@/components/common/gugu-chat/composables/animateChatBounds'
+import { animateChatBounds } from '@/components/common/gugu-chat/window/animateChatBounds'
 import { onMounted, onUnmounted } from 'vue'
 import { chatPanelContentGutter as gutter } from '@gugu/desktop-contracts'
 import { chatFabHost, type PanelBounds, type PanelGeometry } from './bridge'

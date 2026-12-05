@@ -2,7 +2,7 @@ import { selectQqFaceAsset } from '@gugu/gateway/qq'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ProviderTransport } from '@gugu/core/providers'
-import { parseQqMessage } from '@gugu/gateway/qq'
+import { formatQqInlineImages, parseQqMessage } from '@gugu/gateway/qq'
 import { createQqMessagePreparer } from '../../../../src/modules/im/gateway/platforms/qq/prepare.js'
 import { qqRedisDouble } from '../helpers/qq-redis-double.js'
 import type { ImAttachmentScope } from '../../../../src/modules/im/gateway/inbound/attachments.js'
@@ -27,6 +27,19 @@ function fixture() {
   const prepare = createQqMessagePreparer({ redis: db.redis, secretKey: master, now: db.now, authorize: async () => true, transport, report: code => reports.push(code) })
   return { db, prepare, transport, requests, reports, fail: () => { status = 500 }, recover: () => { status = 200 }, setIndex: (value: unknown) => { index = value } }
 }
+test('已接收的 QQ 图片按原文标记还原顺序，旧消息与无位置附件保留原布局', () => {
+  const marker = (index: number) => `<attachmentType="image/png",attachmentIndex=${index},description="">`
+  const attachments = [{ content_type: 'image/png' }, { content_type: 'image/png' }]
+  const message = parsed('positioned', `甲${marker(1)}乙${marker(0)}丙`, { attachments })
+  const body = message.payload.text
+  assert.equal(body, '甲乙丙')
+  assert.equal(formatQqInlineImages(message, body, new Map([[0, 'image-a'], [1, 'image-b']])),
+    '甲[QQ图片:image-b]乙[QQ图片:image-a]丙')
+  assert.equal(formatQqInlineImages(message, body, new Map([[0, 'image-a']])), '甲乙[QQ图片:image-a]丙')
+  assert.equal(formatQqInlineImages(message, body, new Map()), body)
+  const legacy = parsed('legacy', '甲乙丙', { attachments })
+  assert.equal(formatQqInlineImages(legacy, legacy.payload.text, new Map([[0, 'image-a']])), '甲乙丙')
+})
 test('同群引用他人恢复正文/附件和reply sender；重建prepare服务仍读同scope加密索引', async () => {
   const f = fixture()
   await f.prepare.prepare(scope, parsed('one', '合成原消息', { attachments: [{ url: 'https://cdn.example.test/file?sign=synthetic', filename: '合成.png' }] }), signal)

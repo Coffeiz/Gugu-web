@@ -148,6 +148,7 @@ export const dataPortabilityApi = {
 export type ScheduledTaskKind = 'cron' | 'interval' | 'once'
 export type ScheduledTaskMode = 'reminder' | 'instruction'
 export interface ScheduledTaskInput {
+  model_id?: string
   execution_mode?: ScheduledTaskMode
   name: string
   schedule_kind?: 'cron' | 'interval' | 'once'
@@ -912,10 +913,10 @@ export const agentApi = {
   listImportedDraftQueues: () => get<{ queues: Array<{ queue_id: string; items: Array<{ key: number; queue_id: string; session_id: null; claimed: boolean; text: string; attachments: any[]; references: any[] }> }> }>('/agent/pending-queues/imported-drafts'),
   updatePendingQueue: (queueId: string, items: Array<{ key: number; text: string; attachments: any[]; references: any[] }>) =>
     put(`/agent/pending-queues/${encodeURIComponent(queueId)}`, { items }),
-  patchPendingQueue: (queueId: string, sessionId: number, items: Array<{ key: number; text: string; attachments: any[]; references: any[] }>, removeKeys: number[] = []) =>
-    request('PATCH', `/agent/pending-queues/${encodeURIComponent(queueId)}`, { session_id: sessionId, items, remove_keys: removeKeys }),
+  patchPendingQueue: (queueId: string, sessionId: number | null, items: Array<{ key: number; text: string; attachments: any[]; references: any[] }>, removeKeys: number[] = [], change?: import('@gugu/core/agent-sessions').PendingQueueChange) =>
+    request('PATCH', `/agent/pending-queues/${encodeURIComponent(queueId)}`, { session_id: sessionId, items, remove_keys: removeKeys, ...(change && { change }) }),
   claimPendingQueueItem: (queueId: string, sessionId: number, key: number) =>
-    post<{ claim_token: string | null; reason?: string }>(`/agent/pending-queues/${encodeURIComponent(queueId)}/items/${key}/claim`, { session_id: sessionId }),
+    post<{ claim_token: string | null; reason?: string; text?: string }>(`/agent/pending-queues/${encodeURIComponent(queueId)}/items/${key}/claim`, { session_id: sessionId }),
   steerPendingQueueItem: (queueId: string, sessionId: number, key: number, runId: string) =>
     post<{ accepted: boolean }>(`/agent/pending-queues/${encodeURIComponent(queueId)}/items/${key}/steer`, { session_id: sessionId, expected_run_id: runId }),
   releasePendingQueueItem: (queueId: string, sessionId: number, key: number, claimToken: string) =>

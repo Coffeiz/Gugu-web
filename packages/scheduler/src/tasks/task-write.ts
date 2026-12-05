@@ -48,6 +48,8 @@ export function validateScheduledTaskWriteFields(input: Record<string, unknown>,
     throw new TypeError('任务模式无效')
   if (input.execution_mode === 'reminder' && (create || owns(input, 'payload')) && (typeof input.payload !== 'string' || !input.payload.trim()))
     throw new TypeError('请输入提醒内容')
+  if (owns(input, 'model_id') && (typeof input.model_id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.model_id)))
+    throw new TypeError('任务模型无效')
   if (input.payload != null && typeof input.payload !== 'string') throw new TypeError('任务内容无效')
   if (input.enabled != null && typeof input.enabled !== 'boolean') throw new TypeError('enabled 必须是布尔值')
   if (input.channels != null && (!Array.isArray(input.channels) || input.channels.some(item => typeof item !== 'string')))

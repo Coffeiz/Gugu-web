@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasPendingMessageMarkdown } from '@/components/common/gugu-chat/composables/sessionScrollLayout'
+import { hasPendingMessageMarkdown } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
 
 describe('切换会话时当前虚拟窗口的 Markdown 渲染闸门', () => {
   it('当前窗口的 Markdown/Mermaid 尚未完成时继续等待', () => {

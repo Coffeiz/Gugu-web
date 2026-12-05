@@ -1,3 +1,4 @@
+import { visiblePendingQueueItems } from '@gugu/core/agent-sessions'
 import { projectAgentSessionGoal } from '@gugu/core/agent'
 import { replacePlatformMentionIds } from '@gugu/core/agent/context/messages'
 import type { Pool } from 'pg'
@@ -127,19 +128,7 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
           }),
       ])
       const nowSeconds = (runtime.nowSeconds ?? (() => Date.now() / 1000))()
-      const queueItems = Array.isArray(pendingQueue.rows[0]?.items)
-        ? (pendingQueue.rows[0]!.items as unknown[]).flatMap((item) => {
-          if (!item || typeof item !== 'object' || Array.isArray(item)) return []
-          const record = item as Record<string, unknown>
-          const { _claim_token: claimToken, _claim_until: claimUntil, ...visible } = record
-          return [{
-            ...visible,
-            queue_id: `session-${sessionId}`,
-            session_id: sessionId,
-            claimed: Boolean(claimToken && typeof claimUntil === 'number' && claimUntil > nowSeconds),
-          }]
-        })
-        : []
+      const queueItems = visiblePendingQueueItems(`session-${sessionId}`, sessionId, pendingQueue.rows[0]?.items, nowSeconds)
       const sessionContext = session.session_context && typeof session.session_context === 'object'
         && !Array.isArray(session.session_context)
         ? session.session_context as Record<string, unknown>

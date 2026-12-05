@@ -5,7 +5,7 @@ import {
   getSessionPendingQueueId,
   isPendingQueueRecoveryNeeded,
   setPendingQueueRecoveryNeeded,
-} from '@/components/common/gugu-chat/composables/chatPendingQueueStorage'
+} from '@/components/common/gugu-chat/queue/chatPendingQueueStorage'
 
 const QUEUE_ID_STORAGE_KEY = 'gugu-chat-pending-queue-id-v1'
 

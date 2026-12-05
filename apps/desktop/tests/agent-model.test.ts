@@ -18,6 +18,31 @@ const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime
 const launchCoreHost = (node: string, entry: string, database: string) =>
   CoreHost.launch(node, entry, database, undefined, undefined, undefined, undefined, desktopAgentRuntimeModule)
 
+it('桌面聊天选择模型只更新指定会话', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-session-model-'))
+  let host: CoreHost | undefined
+  try {
+    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    host = await launchCoreHost(process.execPath, entry, join(directory, 'core.db'))
+    const listForChat = vi.fn(async () => ({
+      defaultId: 'model-default', items: [{ id: 'model-a' }, { id: 'model-b' }],
+    }))
+    const chat = agentSessionHandlers(host, { listForChat } as unknown as ReturnType<typeof createDesktopAgentModelService>)[DESKTOP_CHANNELS.agentSessions]!
+    const create = (title: string) => chat({ action: 'create', title, operationId: randomUUID() }) as Promise<{ id: number }>
+    const first = await create('合成会话甲')
+    const second = await create('合成会话乙')
+    await chat({ action: 'model', id: first.id, modelId: 'model-a' })
+    await chat({ action: 'model', id: second.id, modelId: 'model-b' })
+    await expect(chat({ action: 'model', id: first.id })).resolves.toBe('model-a')
+    await expect(chat({ action: 'model', id: second.id })).resolves.toBe('model-b')
+    await expect(chat({ action: 'model', id: (await create('合成新会话')).id })).resolves.toBeNull()
+    expect((await listForChat()).defaultId).toBe('model-default')
+  } finally {
+    await host?.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换及删除', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-model-'))
   const payloads = new Map<string, string>()
@@ -364,6 +389,8 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
         }]
         if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
         if (method === 'agent.memory.resolveEmbedding') return null
+        if (method === 'agent.email.accounts') return []
+        if (method === 'agent.files.workspaceInstructions') return null
         const search = searches.find(item => method === `agent.search.${item.tool}`)
         if (search) {
           expect(params).toEqual({ operation_id: expect.any(String), ...search.args, ...search.hostDefaults })
@@ -383,6 +410,10 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     let send = sessionHandler(runtime)
     await runtime.request('projects.create', { name: '合成上下文项目' })
     const session = await send({ action: 'create', title: '合成会话', operationId: randomUUID() }) as { id: number }
+    await expect(runtime.request('agent.sessions.model', { id: session.id })).resolves.toBeNull()
+    const chosen = (await model.listForChat()).defaultId!
+    await runtime.request('agent.sessions.model', { id: session.id, modelId: chosen })
+    await expect(runtime.request('agent.sessions.model', { id: session.id })).resolves.toBe(chosen)
     await expect(runtime.request('agent.sessions.workspace', { id: session.id, action: 'list' })).resolves.toEqual({
       workspaces: [{ id: 'desktop:33333333-3333-4333-8333-333333333333', name: '合成桌面工作区' }],
     })

@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useAudioStore, type AudioTrack } from '@/stores/audio'
 import { usePreviewStore } from '@/stores/preview'
-import { useChatAudio } from '@/components/common/gugu-chat/composables/useChatAudio'
+import { useChatAudio } from '@/components/common/gugu-chat/audio/useChatAudio'
 
 vi.mock('@/services/api', () => ({
   filesApi: {

@@ -23,7 +23,7 @@
 import { computed, ref } from 'vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useI18n } from 'vue-i18n'
-import { copyTextToClipboard } from '@/components/common/gugu-chat/composables/copyTextToClipboard'
+import { copyTextToClipboard } from '@/components/common/gugu-chat/messages/copyTextToClipboard'
 
 const props = defineProps({
   line: { type: String, required: true },

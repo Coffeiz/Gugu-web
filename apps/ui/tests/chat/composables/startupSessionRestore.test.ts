@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { restoreStartupSession } from '@/components/common/gugu-chat/composables/startupSessionRestore'
+import { restoreStartupSession } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
 
 function deferred<T>() {
   let resolve!: (value: T) => void

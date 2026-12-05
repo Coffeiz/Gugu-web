@@ -1,6 +1,6 @@
 import { effectScope, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useWebSessionBadges } from '@/components/common/gugu-chat/composables/useWebSessionBadges'
+import { useWebSessionBadges } from '@/components/common/gugu-chat/sessions/useWebSessionBadges'
 import type { ChatSession } from '@/components/common/gugu-chat/chatTypes'
 
 const scopes: ReturnType<typeof effectScope>[] = []

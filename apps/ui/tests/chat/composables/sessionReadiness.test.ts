@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { describe, expect, it } from 'vitest'
-import { waitForSessionSettlement } from '@/components/common/gugu-chat/composables/sessionReadiness'
+import { waitForSessionSettlement } from '@/components/common/gugu-chat/sessions/sessionLifecycle'
 
 describe('聊天会话布局就绪等待', () => {
   it('同会话首次恢复仍在结算时等待，结算完成后再继续定位', async () => {

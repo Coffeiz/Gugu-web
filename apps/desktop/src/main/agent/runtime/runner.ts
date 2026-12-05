@@ -141,7 +141,7 @@ import { settleExclusiveSqliteAgentRuns, settleStoppedSqliteAgentRun } from '#co
 import { loadSqliteAgentRunSecret } from '#core-source/agent/run/sqlite-secret.js'
 import { openLocalFile } from '@gugu/fs/node'
 import { canonicalAgentToolName, filterConfiguredAgentTools } from '#core-source/agent/index.js'
-import { createViewMediaTool, withViewMediaReferences } from '#core-source/agent/tools/files/view-media.js'
+import { createViewMediaTool, readViewMediaImage, withViewMediaReferences } from '#core-source/agent/tools/files/view-media.js'
 
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
 const reflectionModelIdentity = (config: ProviderConfig) =>
@@ -1075,7 +1075,39 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         preparation: { buildRag },
         references: withViewMediaReferences(desktopChat && isCloudModelId(modelId)
           ? createCloudAttachmentCodec(imageReferences.codec, config, transportFactory, desktopVideoPorts, resolveOwnedAttachment, digest, cloudModelPresetId(modelId))
-          : imageReferences.codec),
+          : imageReferences.codec, async (identity, attachId, signal) => {
+          if (!await authorize(identity) || !supportsImages) return null
+          const abort = signal ?? new AbortController().signal
+          const file = await resolveOwnedAttachment(identity, attachId, abort, await attachmentScope(identity, abort))
+          if (!file || file.kind !== 'image') return null
+          const opened = await openLocalFile(file.root, file.relativePath)
+          if (!opened) return null
+          if (opened.size !== file.size_bytes) { await opened.handle.close(); return null }
+          const image = await readViewMediaImage({ ...opened, name: file.name }, abort)
+          return await authorize(identity) ? image : null
+        }, async (identity, path, signal) => {
+          if (!supportsImages || !await authorize(identity)) return null
+          const abort = signal ?? new AbortController().signal
+          const slot = /^\/references\/([1-6])$/u.exec(path)
+          const { references } = await readDesktopTurnReferences(db, identity)
+          const candidates = slot ? [references[Number(slot[1]) - 1]] : references.slice(0, 6)
+          for (const ref of candidates) {
+            if (ref?.type !== 'file' || typeof ref.id !== 'string'
+              || (!droppedFileReferenceId.test(ref.id) && !workspaceFileReferenceId.test(ref.id))) continue
+            const file = await resolveReferencedFile(ref.id, abort)
+            if (!file || (!slot && file.path !== path)) continue
+            const opened = await openDroppedFile(file.path, file.fileIdentity, abort)
+            if (!opened) return null
+            const image = await readViewMediaImage({ ...opened, name: file.path }, abort)
+            return await authorize(identity) ? image : null
+          }
+          if (slot || isHostFilePath(path)) return null
+          const file = await fileSources.resolveFilePath(identity, path, abort)
+          const opened = file && await openLocalFile(file.root, file.relativePath)
+          if (!opened) return null
+          const image = await readViewMediaImage({ ...opened, name: file.name }, abort)
+          return await authorize(identity) ? image : null
+        }),
         resolveSteeredReferences: sessionSource.resolveSteeredReferences,
         async resolveSteeredAttachments(identity, text, ids, signal) {
           signal?.throwIfAborted()
@@ -1221,7 +1253,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       if (prepared.kind !== 'catalog') throw new CoreError('invalid_request', '定时任务工具目录无效')
       return prepared.definitions
     },
-    model: () => hostRequest('agent.schedules.model', {}) as Promise<{ id: string; config: ProviderConfig }>,
+    model: modelId => hostRequest('agent.schedules.model', modelId === undefined ? {} : { modelId }) as Promise<{ id: string; config: ProviderConfig }>,
     authorizeCloudModel,
     ...scheduledImContext,
     async deliverIm(target, text) { await hostRequest('agent.schedules.im.deliver', { target, text }, AbortSignal.timeout(30_000)) },

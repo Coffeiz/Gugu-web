@@ -81,7 +81,7 @@
       :status-kind="statusKind" :status-typed="statusTyped"
       :session-settling="sessionSettling"
       :history-state="historyState" :on-load-history="loadOlderHistory"
-      :pending-queue="visiblePendingQueue" @remove-queued="removeQueued" @steer-queued="steerQueued"
+      :pending-queue="visiblePendingQueue" @remove-queued="removeQueued" @steer-queued="steerQueued" :on-change-queued="changeQueued"
       v-model:input-text="inputText"
       :references="inputReferences" @update:references="inputReferences = $event"
       :pending-att="pendingAtt" :att-uploading="attUploading"
@@ -145,10 +145,10 @@
 <script setup lang="ts">
 import { subscribeModelConfigChanged } from '@/services/modelConfigEvents'
 let stopModelConfigRefresh: (() => void) | undefined
-import { selectionDraftEvent, selectionMessageText, type SelectionDraft } from '../selection/selectionDraft'
+import { selectionDraftEvent, type SelectionDraft } from '../selection/selectionDraft'
 import { mailRecipientFromClick } from '@/api/mailLinks'
-import type { ChatHttpStreamAccess } from './chatHttpStream'
-import { respondToHttpInteraction, type ChatInteractionAccess } from './chatInteractionAccess'
+import type { ChatHttpStreamAccess } from './conversation/chatHttpStream'
+import type { ChatInteractionAccess } from './interactions/chatInteractionAccess'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -156,47 +156,44 @@ import { audioTrackKey, useAudioStore } from '@/stores/audio'
 import type { AudioTrack } from '@/stores/audio'
 import { useUiStore } from '@/stores/ui'
 import { usePreferencesStore } from '@/stores/preferences'
-import { usePreviewStore } from '@/stores/preview'
-import { agentApi, filesApi, pathFilesApi, workspacesApi } from '@/services/api'
-import { isUnauthorizedResponse } from '@/services/authSession'
-import GuguChatFab from './GuguChatFab.vue'
-import GuguChatDropOverlay from './GuguChatDropOverlay.vue'
-import { animateSourceReturn, useRuntimeReferenceResolver } from './chatRuntimeReference'
-import GuguChatMiniPlayer from './GuguChatMiniPlayer.vue'
-import GuguChatSidebar from './GuguChatSidebar.vue'
-import GuguChatBindDialog from './GuguChatBindDialog.vue'
-import GuguChatWindow from './GuguChatWindow.vue'
+import { agentApi, filesApi, workspacesApi } from '@/services/api'
+import GuguChatFab from './window/GuguChatFab.vue'
+import GuguChatDropOverlay from './window/GuguChatDropOverlay.vue'
+import { animateSourceReturn, useRuntimeReferenceResolver } from './composer/chatRuntimeReference'
+import GuguChatMiniPlayer from './audio/GuguChatMiniPlayer.vue'
+import GuguChatSidebar from './sessions/GuguChatSidebar.vue'
+import GuguChatBindDialog from './im/GuguChatBindDialog.vue'
+import GuguChatWindow from './window/GuguChatWindow.vue'
 import FilesystemAuthorizationDialog from '@/components/common/filesystem/FilesystemAuthorizationDialog.vue'
 import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
-import { resolveWorkspaceChatCommand, type ResolveChatCommand } from './chatCommands'
-import { CHAT_REF_ACCEPTS, CHAT_REF_FAB_SURFACE_ID, CUSTOM_REPLY_OPTION_ID, findPendingTextInteractionId, type ChatMessage, type ChatFile, type ChatReference, type QueuedMessagePayload, type ImPlatformKey } from './chatTypes'
+import { resolveWorkspaceChatCommand, type ResolveChatCommand } from './composer/chatCommands'
+import { CHAT_REF_ACCEPTS, CHAT_REF_FAB_SURFACE_ID, findPendingTextInteractionId, type ChatMessage, type ChatFile, type ChatReference, type QueuedMessagePayload, type ImPlatformKey } from './chatTypes'
 import { runtime } from '@/interaction/runtime'
 import { useRuntimeAction } from '@/interaction/runtime/vue'
-import { API_BASE } from './chatConstants'
-import { canPreview, fmtSize } from './messageDisplay'
-import { useChatAudio } from './composables/useChatAudio'
-import { useChatAttachments } from './composables/useChatAttachments'
-import { useChatActions } from './composables/useChatActions'
-import { copyTextToClipboard } from './composables/copyTextToClipboard'
-import type { ReadHistoryThroughMessage } from './composables/sessionMessageSync'
+import { useChatAudio } from './audio/useChatAudio'
+import { useChatAttachments } from './composer/useChatAttachments'
+import { useChatActions } from './conversation/useChatActions'
+import { useChatInteractionResponses } from './interactions/useChatInteractionResponses'
+import { useChatMessageActions } from './messages/useChatMessageActions'
+import type { ReadHistoryThroughMessage } from './sessions/sessionMessageSync'
 import type { ConversationPin, ConversationPinCommand } from '@gugu/core/agent-sessions'
-import { useChatConversation, type ChatConversationAccess, type ChatGreetingAccess } from './composables/useChatConversation'
-import { useWebSessionBadges } from './composables/useWebSessionBadges'
+import { useChatConversation, type ChatConversationAccess, type ChatGreetingAccess } from './conversation/useChatConversation'
+import { useWebSessionBadges } from './sessions/useWebSessionBadges'
 import { useAuthStore } from '@/stores/auth'
-import { runChatNavigation } from './composables/chatNavigation'
-import { restoreStartupSession } from './composables/startupSessionRestore'
-import { useChatImConnect, type ChatImAccess } from './composables/useChatImConnect'
-import { useChatWindow } from './composables/useChatWindow'
-import { useMindRefActions } from '@/composables/mind/useMindRefActions'
-import { useFilesystemAuthorization, type FilesystemAuthorizationApi } from '@/composables/useFilesystemAuthorization'
-import { errorMessage, showAppError } from '@/composables/core/useAppToast'
-import { getDraftPendingQueueId, isPendingQueueRecoveryNeeded, setPendingQueueRecoveryNeeded } from './composables/chatPendingQueueStorage'
+import { runChatNavigation } from './sessions/chatNavigation'
+import { restoreStartupSession } from './sessions/sessionLifecycle'
+import { useChatImConnect, type ChatImAccess } from './im/useChatImConnect'
+import { useChatWindow } from './window/useChatWindow'
+import { useChatFilesystemAuthorization } from './sessions/useChatFilesystemAuthorization'
+import { useChatObjectNavigation } from './messages/useChatObjectNavigation'
+import { showAppError } from '@/composables/core/useAppToast'
+import { createDraftQueueRecovery } from './queue/useChatQueue'
 const { t } = useI18n()
+const router = useRouter()
 
 const audioStore    = useAudioStore()
 const uiStore       = useUiStore()
 const preferencesStore = usePreferencesStore()
-const router        = useRouter()
 const automaticModeGlobalEnabled = ref(false)
 const automaticModeStatusLoaded = ref(false)
 const automaticModeSaving = ref(false)
@@ -260,7 +257,6 @@ const { refreshAfterTools, onChatActionClick } = useChatActions({
   onOpenObject: (type, id) => { void openChatObject(type, id) },
   onOpenSkill: (skillId) => { void router.push({ path: '/skills', query: { skill: skillId } }) },
 })
-const { openMindRef } = useMindRefActions()
 const fabRef        = ref<InstanceType<typeof GuguChatFab> | null>(null)
 const rippleActive  = ref(false)
 const spinningBack = ref(false)
@@ -321,6 +317,8 @@ const props = defineProps<{
   deleteDraftAttachment?: (id: string) => Promise<unknown>
   readAttachment?: (id: string) => Promise<Blob>
 }>()
+
+const { onReferenceClick, openChatObject } = useChatObjectNavigation(props, router, _chatTip)
 
 const {
   audioEl, audioPlaying, audioCurrent, audioDuration, audioSeekPct, audioBars,
@@ -686,7 +684,7 @@ const {
   restorePendingQueueForDraft,
   fetchSessions, loadSession, newSession, deleteSession, renameSession,
   send, stopStreaming, resumeStream,
-  pendingQueue, removeQueued, steerQueued,
+  pendingQueue, removeQueued, steerQueued, changeQueued,
   scrollBottom, restoreWindowScrollPosition, saveCurrentScrollPosition,
   animateGreeting,
 } = conversation
@@ -734,67 +732,22 @@ const visiblePendingQueue = computed(() => pendingQueue.value.filter(item => ite
 
 let stopPendingQueueRecovery = false
 
-async function recoverPendingQueue() {
-  try {
-    const localSnapshot = isPendingQueueRecoveryNeeded()
-      ? await (props.readPendingQueue ?? agentApi.getPendingQueue)(getDraftPendingQueueId()).catch(() => ({ items: [] }))
-      : { items: [] }
-    const importedSnapshots = await (props.readImportedQueues ?? agentApi.listImportedDraftQueues)().catch(() => ({ queues: [] }))
-    if (stopPendingQueueRecovery || sessionId.value != null) return
-    const importedItems = importedSnapshots.queues.flatMap(queue => queue.items)
-    restorePendingQueueForDraft([...localSnapshot.items, ...importedItems])
-    setPendingQueueRecoveryNeeded(
-      localSnapshot.items.length > 0 || importedItems.length > 0 || pendingQueue.value.length > 0,
-    )
-  } catch {
-    // 不在页面后台轮询；恢复标记保留，下次打开聊天时再读服务端快照。
-  }
-}
+const recoverPendingQueue = createDraftQueueRecovery({
+  sessionId,
+  isDisposed: () => stopPendingQueueRecovery,
+  read: queueId => (props.readPendingQueue ?? agentApi.getPendingQueue)(queueId),
+  readImported: () => (props.readImportedQueues ?? agentApi.listImportedDraftQueues)(),
+  restore: restorePendingQueueForDraft,
+  hasPending: () => pendingQueue.value.length > 0,
+})
 
 watch(sessionId, (current, previous) => {
   if (current === null && previous !== null) void recoverPendingQueue()
 })
 
-// 授权/撤销成功后立即更新标题栏；会话列表刷新只负责把本地状态重新校准到服务端。
-const sessionFilesystemAuthorized = ref(false)
-watch([sessionId, currentSessionFilesystemAuthorized], ([id, authorized]) => {
-  sessionFilesystemAuthorized.value = id != null && Boolean(authorized)
-}, { immediate: true })
-
-const sessionAuthorizationApi: FilesystemAuthorizationApi = {
-  request: agentApi.requestFilesystemAuthorization,
-  confirm: agentApi.confirmFilesystemAuthorization,
-  revoke: agentApi.revokeFilesystemAuthorization,
-}
-const sessionAuthorization = useFilesystemAuthorization(sessionAuthorizationApi)
-
-async function toggleSessionAuthorization() {
-  if (sessionId.value == null || !currentSessionFilesystemAuthorizationEnabled.value) return
-  try {
-    if (sessionFilesystemAuthorized.value) {
-      await sessionAuthorization.revoke(sessionId.value)
-      const session = sessions.value.find(item => item.id === sessionId.value)
-      if (session) session.filesystemAuthorized = false
-      sessionFilesystemAuthorized.value = false
-      await fetchSessions()
-      return
-    }
-    await sessionAuthorization.request({ id: sessionId.value, name: currentSessionTitle.value })
-  } catch (error) {
-    _chatTip(errorMessage(error))
-  }
-}
-
-async function confirmSessionAuthorization() {
-  try {
-    await sessionAuthorization.confirm()
-    sessionFilesystemAuthorized.value = true
-    await fetchSessions()
-    sessionAuthorization.close()
-  } catch (error) {
-    _chatTip(errorMessage(error))
-  }
-}
+const { sessionFilesystemAuthorized, sessionAuthorization, toggleSessionAuthorization, confirmSessionAuthorization } =
+  useChatFilesystemAuthorization(sessionId, currentSessionTitle, currentSessionFilesystemAuthorized,
+    currentSessionFilesystemAuthorizationEnabled, sessions, fetchSessions, _chatTip)
 
 const interactionAnswerMode = computed(() => {
   if (!sessionId.value) return 'inline' as const
@@ -803,137 +756,8 @@ const interactionAnswerMode = computed(() => {
 })
 const pendingCustomPromptId = computed(() => findPendingTextInteractionId(messages.value, interactionAnswerMode.value))
 
-async function onInteractionSelect(message: ChatMessage, option: { id: string; label: string; token: string; selectedOptionIds?: string[]; customAnswer?: string }) {
-  const interaction = message.interaction
-  const currentSessionId = sessionId.value
-  if (!interaction?.promptId || !currentSessionId || interaction.submitting || interaction.resolved) return
-  const custom = option.id === CUSTOM_REPLY_OPTION_ID && !option.customAnswer
-  if (custom && (!interaction.allowTextInput || interaction.kind === 'confirm')) return
-
-  const resumesTool = !custom && Boolean(interaction.toolCallId)
-  interaction.submitting = true
-  if (!custom) interaction.customInputActive = false
-
-  try {
-    const result = await (props.respondToInteraction ?? respondToHttpInteraction)({
-      action: 'select', sessionId: currentSessionId, runId: message.runId,
-      promptId: interaction.promptId, token: option.token, resume: resumesTool, selectedOptionIds: option.selectedOptionIds, customAnswer: option.customAnswer,
-    })
-    if (result.status !== 'accepted') {
-      if (result.status === 'expired' && !custom) {
-        // 服务端拒绝后清除旧令牌的选择状态，保持运行历史中的卡片可见。
-        interaction.resolved = true
-        interaction.selectedOptionId = null
-        interaction.submissionRejected = true
-        interaction.responseText = result.detail ?? t('chatUi.interactionSubmitFailed')
-      } else if (result.status !== 'unauthorized') {
-        _chatTip(t('chatUi.interactionSubmitFailed'))
-      }
-      return
-    }
-
-    if (custom) {
-      interaction.customInputActive = true
-      if (interactionAnswerMode.value === 'composer') {
-        await nextTick()
-        composerRef.value?.focus?.()
-      }
-      return
-    }
-
-    interaction.resolved = true
-    interaction.selectedOptionIds = option.selectedOptionIds
-    interaction.customAnswer = interaction.emailCompose || interaction.questions?.length ? undefined : option.customAnswer
-    if (option.id === '__submit_questions__' && option.customAnswer)
-      interaction.questionAnswers ??= JSON.parse(option.customAnswer)
-    interaction.selectedOptionId = option.id
-    interaction.responseText = option.label
-    if (resumesTool && !interaction.delegated && sessionId.value === currentSessionId)
-      void resumeStream(currentSessionId, result.runId ?? message.runId)
-  } catch {
-    _chatTip(t('chatUi.interactionSubmitFailed'))
-    if (!custom) {
-      interaction.resolved = false
-      interaction.selectedOptionId = null
-    }
-  } finally {
-    interaction.submitting = false
-  }
-}
-
-function onSecretSubmit(message: ChatMessage, values: Record<string, string>) {
-  return resolveSecretInteraction(message, { action: 'submit', values })
-}
-
-function onSecretCancel(message: ChatMessage) {
-  return resolveSecretInteraction(message, { action: 'cancel' })
-}
-
-async function resolveSecretInteraction(
-  message: ChatMessage,
-  request: { action: 'submit'; values: Record<string, string> } | { action: 'cancel' },
-) {
-  const interaction = message.interaction
-  if (!interaction?.promptId || !interaction.secretFields?.length || interaction.submitting || interaction.resolved) return
-  const cancel = request.action === 'cancel'
-  const failure = cancel ? 'chatUi.interactionSubmitFailed' : 'chatUi.secretSubmitFailed'
-  const currentSessionId = sessionId.value
-  interaction.submitting = true
-  try {
-    if (!currentSessionId) throw new Error(t(failure))
-    const result = await (props.respondToInteraction ?? respondToHttpInteraction)({
-      action: 'secrets', sessionId: currentSessionId, runId: message.runId,
-      promptId: interaction.promptId, secrets: cancel ? null : request.values,
-    })
-    if (result.status !== 'accepted') {
-      if (result.status !== 'unauthorized') _chatTip(t(failure))
-      return
-    }
-    interaction.resolved = true
-    if (cancel) interaction.selectedOptionId = 'cancel'
-    interaction.responseText = t(cancel ? 'chatUi.confirmationCancelled' : 'chatUi.secretSubmitted')
-    if (result.runId && !interaction.delegated && sessionId.value === currentSessionId) void resumeStream(currentSessionId, result.runId)
-  } catch {
-    _chatTip(t(failure))
-  } finally {
-    interaction.submitting = false
-  }
-}
-
-async function onInteractionTextSubmit(message: ChatMessage, text: string) {
-  const interaction = message.interaction
-  const promptId = interaction?.promptId
-  const answer = text.trim()
-  const currentSessionId = sessionId.value
-  if (!promptId || !currentSessionId || !interaction?.allowTextInput || interaction.kind === 'confirm' || !answer
-    || interaction.submitting || interaction.resolved) {
-    return
-  }
-  interaction.submitting = true
-  try {
-    const result = await (props.respondToInteraction ?? respondToHttpInteraction)({
-      action: 'text', sessionId: currentSessionId, runId: message.runId, promptId, text: answer,
-    })
-    if (result.status !== 'accepted') {
-      if (result.status !== 'unauthorized') _chatTip(t('chatUi.interactionSubmitFailed'))
-      return
-    }
-    interaction.resolved = true
-    interaction.selectedOptionId = CUSTOM_REPLY_OPTION_ID
-    interaction.responseText = answer
-    interaction.customInputActive = false
-    if (result.runId && !interaction.delegated && sessionId.value === currentSessionId) {
-      void resumeStream(currentSessionId, result.runId)
-      return
-    }
-    await nextTick()
-    await scrollBottom()
-  } catch {
-    _chatTip(t('chatUi.interactionSubmitFailed'))
-  } finally {
-    interaction.submitting = false
-  }
-}
+const { onInteractionSelect, onInteractionTextSubmit, onSecretSubmit, onSecretCancel } =
+  useChatInteractionResponses(props, sessionId, interactionAnswerMode, composerRef, resumeStream, scrollBottom, _chatTip)
 
 let chatCommandRunning = false
 async function runChatCommand(): Promise<boolean> {
@@ -993,114 +817,11 @@ async function onChatSend() {
   }
 }
 
-async function onReferenceClick(reference: Pick<ChatReference, 'type' | 'id' | 'selection'>) {
-  if (reference.type === 'folder' && !String(reference.id).startsWith('path-')) {
-    _chatTip(t('mindUi.referenceMissing'))
-    return
-  }
-  try {
-    if (await props.openPlatformReference?.(reference)) return
-    if (!await openMindRef(reference.type, reference.id, { preferPreview: !!reference.selection, revealUnsupportedFile: !!reference.selection }) && reference.type === 'folder')
-      _chatTip(t('mindUi.referenceMissing'))
-  } catch (error) {
-    _chatTip(error instanceof Error ? error.message : t('mindUi.referenceMissing'))
-  }
-}
-
-async function openChatObject(type: string, id: number) {
-  if (type === 'project' || type === 'event' || type === 'client') {
-    await onReferenceClick({ type, id })
-    return
-  }
-  const paths: Record<string, string> = {
-    canvas: '/canvases', note: '/notes', 'scheduled-task': '/schedules',
-  }
-  const path = paths[type]
-  if (path) {
-    try {
-      if (await props.openPlatformObject?.(type, id)) return
-    } catch (error) {
-      _chatTip(error instanceof Error ? error.message : t('mindUi.referenceMissing'))
-      return
-    }
-    // 已在目标页且 query 完全相同时，router.push 是 no-op，页面收不到任何变化；
-    // 派发自定义事件让已挂载的页面直接响应（页面侧三种入口都接了同一处理函数）。
-    if (router.currentRoute.value.path === path
-      && router.currentRoute.value.query.object_id === String(id)) {
-      window.dispatchEvent(new CustomEvent('gugu:open-object', { detail: { type, id } }))
-      return
-    }
-    await router.push({ path, query: { object_id: String(id) } })
-  }
-}
-
 watch(isTypingText, v => {
   if (v) { fabJumping.value = true; setTimeout(() => { fabJumping.value = false }, 350) }
 })
 
-const copiedId = ref<number | null>(null)
-
-async function downloadFile(f: ChatFile) {
-  if (f.attach_id) {
-    let blob: Blob
-    if (props.readAttachment) {
-      try {
-        blob = await props.readAttachment(f.attach_id)
-      } catch {
-        showAppError(t('filesUi.downloadFailed'))
-        return
-      }
-    } else {
-      const res = await fetch(`${API_BASE}/agent/attachment/${f.attach_id}/download`, { credentials: 'include' })
-      if (isUnauthorizedResponse(res)) return
-      if (!res.ok) { console.error('附件下载失败', res.status); return }
-      blob = await res.blob()
-    }
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url; a.download = `${f.qq_face ? 'QQ表情' : f.name}.${f.ext}`
-    document.body.appendChild(a); a.click()
-    setTimeout(() => { URL.revokeObjectURL(url); a.remove() }, 1000)
-    return
-  }
-  if (!f.file_path) return
-  try { pathFilesApi.downloadSandboxPath(f.file_path, `${f.qq_face ? 'QQ表情' : f.name}.${f.ext}`) }
-  catch (e) { console.error('下载失败', e) }
-}
-
-const previewStore = usePreviewStore()
-function openFileFromChat(f: ChatFile) {
-  if (canPreview(f)) {
-    const displayName = f.qq_face ? 'QQ表情' : f.name
-    previewStore.open({
-      contentUrl: f.file_path ? pathFilesApi.sandboxContentUrl(f.file_path) : undefined,
-      chatLibraryPath: f.file_path,
-      mimeType: f.mime,
-      sizeBytes: f.size_bytes ?? f.size,
-      attach_id: f.attach_id ?? null,
-      ...(f.attach_id && props.readAttachment ? { readContent: () => props.readAttachment!(f.attach_id!) } : {}),
-      ext: (f.ext || '').toUpperCase(),
-      displayName,
-      size: fmtSize(f.size_bytes),
-      // 真实像素尺寸（有的话）：预览窗口直接按此定尺，不用再靠缩略图猜大小
-      imgWidth: f.img_width ?? null,
-      imgHeight: f.img_height ?? null,
-    }, null, true)
-    return
-  }
-  downloadFile(f)
-}
-
-async function copyMsg(msg: ChatMessage) {
-  // 复制消息源 Markdown，保留标题、列表、围栏代码块等语法；渲染后的纯文本会把这些结构压平。
-  const copied = await copyTextToClipboard(selectionMessageText(msg.text, msg.references))
-  if (!copied) {
-    showAppError(t('chatUi.copyFailed'))
-    return
-  }
-  copiedId.value = msg.id
-  setTimeout(() => { if (copiedId.value === msg.id) copiedId.value = null }, 1500)
-}
+const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(props)
 
 watch([open, expanded], ([visible, expandedMode]) => {
   if (props.standalone && visible) emit('presentation', expandedMode)

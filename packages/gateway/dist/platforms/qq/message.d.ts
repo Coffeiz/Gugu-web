@@ -6,7 +6,9 @@ export interface QqEmojiRef {
 }
 export declare function extractQqFaces(value: string): QqEmojiRef[];
 export declare function normalizeQqFaces(value: string): string;
-export declare function normalizeQqAttachmentPlaceholders(value: string, attachments: readonly unknown[]): string;
+export declare function normalizeQqAttachmentPlaceholders(value: string, attachments: readonly unknown[], replace?: (index: number, mime: string) => string): string;
+/** 只在正文未被其他接收规则改写时，恢复已经成功接收的原消息图片位置。 */
+export declare function formatQqInlineImages(message: ParsedQqMessage, body: string, images: ReadonlyMap<number, string>): string;
 export declare function qqPlatformSentMs(data: ObjectValue): number | null;
 export interface QqMediaRequirement {
     source: 'message' | 'quote';

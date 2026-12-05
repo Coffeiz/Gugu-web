@@ -26,7 +26,7 @@ export function createDesktopScheduledAgent(options: {
   core: SqlDataRuntime
   promptDirectory: string
   observation?: AgentObservationPort
-  model(): Promise<{ id: string; config: ProviderConfig }>
+  model(modelId?: string): Promise<{ id: string; config: ProviderConfig }>
   authorizeCloudModel: Parameters<typeof createDesktopRunModelTransport>[3]
   resolveProxy?: NodeProviderTransportOptions['resolveProxy']
   contextData: Pick<Parameters<typeof createScheduledTaskContextLoader>[0]['data'], 'loadStylePreferences' | 'loadMemory' | 'loadImChannels'>
@@ -57,7 +57,7 @@ export function createDesktopScheduledAgent(options: {
     }
     try { await assertTarget() }
     catch { return { status: 'failed', text: '无法确认定时任务的投递授权，请检查 IM 连接和投递会话' } }
-    const { id: modelId, config } = await options.model()
+    const { id: modelId, config } = await options.model(task.modelId)
     const modelIdentity = digest([config.provider, config.api_format, config.base_url, config.model])
     let result: { text: string; status: 'success' | 'failed' } | undefined
     const execute = createScheduledTaskExecution({

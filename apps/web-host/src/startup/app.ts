@@ -1412,6 +1412,16 @@ export async function createWebUiApp(
       ? im.removeSession(ownerId, sessionId, sessionDeletePorts, () => legacySessionDelete.remove(ownerId, sessionId))
       : legacySessionDelete.remove(ownerId, sessionId) },
     lookupAgentInteractionSession: createInteractionSessionLookup(pool).get,
+    async agentSessionModel(ownerId, sessionId, modelId) {
+      const result = modelId === undefined
+        ? await pool.query<{ model_id: string | null }>(
+          'SELECT model_id FROM conversation_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])
+        : await pool.query<{ model_id: string }>(`UPDATE conversation_sessions SET model_id=$3
+          WHERE user_id=$1 AND id=$2 AND ($3='platform' OR EXISTS (
+            SELECT 1 FROM user_provider_credentials WHERE user_id=$1 AND capability='llm' AND id::text=$3
+          )) RETURNING model_id`, [ownerId, sessionId, modelId])
+      return result.rows[0] ? { modelId: result.rows[0].model_id } : null
+    },
     agentPins: createConversationPins(core.db, 'postgres'),
     listAgentMessages,
     locateAgentMessage: createPostgresAgentMessageLocator(pool),

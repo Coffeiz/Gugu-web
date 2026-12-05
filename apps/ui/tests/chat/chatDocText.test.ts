@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 
-import { chatTextFromDoc } from '@/components/common/gugu-chat/chatDocText'
+import { chatTextFromDoc } from '@/components/common/gugu-chat/messages/cards/chatDocText'
 
 const text = (t: string) => ({ type: 'text', text: t })
 const para = (...content: any[]) => ({ type: 'paragraph', content })

@@ -10,6 +10,7 @@ type BrowserReminder = { source?: string; id?: number; title?: string; content?:
 
 export interface ScheduleAccess {
   storesSchedulesLocally: boolean
+  listModels?(): Promise<{ defaultId?: string | null; items: Array<{ id: string; model: string }> }>
   listDeliveryTargets?(platform: 'qq' | 'feishu' | 'telegram' | 'wechat'): Promise<{ groups: { chat_id: string; title: string }[]; private_available: boolean }>
   channels?(): Promise<{ channels: string[]; wechatNeedsMessage?: boolean }>
   list(eventId?: number): Promise<{ tasks: ScheduledTask[] }>

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { onMounted, onUnmounted, ref } from 'vue'
+import SelectPopup from '@/components/common/controls/SelectPopup.vue'
+import { errorMessage, showAppError } from '@/composables/core/useAppToast'
+import { notifyModelConfigChanged, subscribeModelConfigChanged } from '@/services/modelConfigEvents'
 import { i18n } from '@/i18n'
 import ProfileByokPane from '@/components/common/profile/ProfileByokPane.vue'
 import { hasDesktopAgentModelBridge, requestDesktopAgentModel } from './agent-model-transport'
@@ -8,6 +12,31 @@ defineProps<{ onboarding?: boolean }>()
 
 const { t } = i18n.global
 const available = hasDesktopAgentModelBridge()
+const defaultCatalog = ref<{ defaultId: string | null; items: Array<{ id: string; model: string }> }>()
+const changingDefault = ref(false)
+let stopWatching: (() => void) | undefined
+async function readDefaultCatalog() {
+  if (!available) return
+  try {
+    const catalog = await requestDesktopAgentModel({ action: 'chat_list' })
+    defaultCatalog.value = catalog.items.some(item => /^(web_|cloud_)/.test(item.id)) ? catalog : undefined
+  } catch (error) { showAppError(errorMessage(error)) }
+}
+async function changeDefault(value: unknown) {
+  if (typeof value !== 'string' || changingDefault.value || value === defaultCatalog.value?.defaultId) return
+  changingDefault.value = true
+  try {
+    await requestDesktopAgentModel({ action: 'chat_select', id: value })
+    await readDefaultCatalog()
+    notifyModelConfigChanged()
+  } catch (error) { showAppError(errorMessage(error)) }
+  finally { changingDefault.value = false }
+}
+onMounted(() => {
+  void readDefaultCatalog()
+  stopWatching = subscribeModelConfigChanged(() => { void readDefaultCatalog() })
+})
+onUnmounted(() => stopWatching?.())
 const rows = new Map<number, ReturnType<typeof toRow>>()
 let nextId = 1
 
@@ -134,6 +163,12 @@ const deviceApi = {
 </script>
 
 <template>
-  <ProfileByokPane v-if="available" capability="llm" :compact="onboarding" :onboarding="onboarding" :device-api="deviceApi" />
+  <div v-if="defaultCatalog && !onboarding" class="pm-section">
+    <label class="pm-section-label">{{ t('profileByokUi.defaultModel') }}</label>
+    <SelectPopup :model-value="defaultCatalog.defaultId ?? ''" :disabled="changingDefault"
+      :options="defaultCatalog.items.map(item => ({ value: item.id, label: item.model }))"
+      :aria-label="t('profileByokUi.defaultModel')" auto-flip @update:model-value="changeDefault" />
+  </div>
+  <ProfileByokPane v-if="available" :allow-default="!defaultCatalog" capability="llm" :compact="onboarding" :onboarding="onboarding" :device-api="deviceApi" />
   <p v-else class="pm-field-hint">{{ t('desktopAgentModel.native') }}</p>
 </template>

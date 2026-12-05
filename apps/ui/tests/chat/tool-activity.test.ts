@@ -2,10 +2,10 @@
 import { expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, ref } from 'vue'
 import { i18n } from '@/i18n'
-import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messageDisplay'
-import GuguChatToolActivity from '@/components/common/gugu-chat/GuguChatToolActivity.vue'
-import { chatToolDetailsKey } from '@/components/common/gugu-chat/chatPresentationAccess'
-import { formatToolDuration, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/toolActivity'
+import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
+import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
+import { chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { formatToolDuration, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
 function message(id: number, role: string, extra: Partial<ChatMessage> = {}): ChatMessage {

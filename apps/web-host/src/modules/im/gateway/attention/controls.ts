@@ -57,7 +57,7 @@ export function createPostgresImControls(options: {
     readOwnerSession(client: PoolClient, scope: ImPreflightScope): Promise<number | null>
     removeAttachment(ownerId: string, storageKey: string): Promise<unknown>
   }
-  modelCatalog?: { list(ownerId: string): Promise<{ items: { id: string; model: string }[]; defaultId?: string | null }>; select(ownerId: string, id: string): Promise<void> }
+  modelCatalog?: { list(ownerId: string): Promise<{ items: { id: string; model: string }[]; defaultId?: string | null }>;  }
   automaticModeEnabled?: boolean
   forgetMemory?(scope: ImPreflightScope, query: string, signal: AbortSignal): Promise<number>
   readMemory?(ownerId: string, signal: AbortSignal): Promise<string>
@@ -94,10 +94,24 @@ export function createPostgresImControls(options: {
       const catalog = options.modelCatalog
       return reply(await runModelCommand(JSON.stringify([scope.ownerId, scope.platform, scope.botId, scope.chatId, scope.platformUserId]),
         command.argument, {
-          list: () => catalog.list(scope.ownerId),
+          list: async () => {
+            const models = await catalog.list(scope.ownerId)
+            return withPostgresTransaction(options.pool, async client => {
+              const session = await options.resetContext?.readOwnerSession(client, scope)
+              const selected = session == null ? undefined : (await client.query<{ model_id: string | null }>(
+                'SELECT model_id FROM conversation_sessions WHERE id=$1 AND user_id=$2', [session, scope.ownerId],
+              )).rows[0]?.model_id
+              return { ...models, defaultId: selected === 'platform' ? '' : selected ?? models.defaultId }
+            })
+          },
           async select(id) {
             if (!await privateOwner(scope, signal)) throw new Error('模型切换授权已失效')
-            await catalog.select(scope.ownerId, id)
+            await withPostgresTransaction(options.pool, async client => {
+              const session = await options.resetContext?.readOwnerSession(client, scope)
+              if (session == null) throw new Error('会话不存在')
+              await client.query('UPDATE conversation_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',
+                [session, scope.ownerId, id || 'platform'])
+            })
           },
         }).catch(() => '模型操作失败，请重新发送 /model。'))
     }

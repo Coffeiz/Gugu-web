@@ -72,6 +72,27 @@ test('PATCH 合并 upsert/remove 后提交，再只发布 owner/session/origin �
   } finally { await app.close() }
 })
 
+test('编辑队列项使用可信身份，发布事件只包含失效元数据', async () => {
+  const app = Fastify(), calls: unknown[][] = []
+  registerAgentPendingQueuePatchRoute(app, {
+    async requireUser() {},
+    userIdFromRequest() { return 'owner' },
+    async patch(...args) { calls.push(args) },
+    async publishChanged(...args) { calls.push(args) },
+  })
+  try {
+    const change = { kind: 'edit', key: 1, expectedText: '原文', text: '新正文' }
+    const result = await app.inject({ method: 'PATCH', url: '/api/v1/agent/pending-queues/session-3',
+      headers: { 'x-client-id': 'tab-a' }, payload: { session_id: 3, change } })
+    assert.equal(result.statusCode, 200)
+    assert.deepEqual(calls, [['owner', 'session-3', 3, [], [], change], ['owner', 3, 'tab-a']])
+    const malformed = await app.inject({ method: 'PATCH', url: '/api/v1/agent/pending-queues/session-3',
+      payload: { session_id: 3, change, remove_keys: [1] } })
+    assert.equal(malformed.statusCode, 422)
+    assert.equal(calls.length, 2)
+  } finally { await app.close() }
+})
+
 test('空 patch 不创建或发布，错队列/越权保持 409/404，非法 payload 返回 422', async () => {
   const app = Fastify(), calls: string[] = []
   registerAgentPendingQueuePatchRoute(app, {

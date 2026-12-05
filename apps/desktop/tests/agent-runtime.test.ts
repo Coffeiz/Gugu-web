@@ -298,7 +298,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       undefined, false, undefined, [fallbackId])
     await expect.poll(async () => (await read(session.id, fallback.run_id, 0)).status, { timeout: 8_000 }).toBe('completed')
     const fallbackMessages = JSON.stringify(streams[3]?.messages)
-    expect(fallbackMessages).toContain(`可用 view_media 查看（attach_id：${fallbackId}）`)
+    expect(fallbackMessages).toContain(`attach_id=${fallbackId}`)
     expect(fallbackMessages).not.toContain('data:image/png;base64,')
   }, 30_000)
 

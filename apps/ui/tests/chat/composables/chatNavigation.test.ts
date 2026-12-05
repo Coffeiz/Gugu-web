@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runChatNavigation, type ChatNavigationRequest } from '@/components/common/gugu-chat/composables/chatNavigation'
+import { runChatNavigation, type ChatNavigationRequest } from '@/components/common/gugu-chat/sessions/chatNavigation'
 
 function deferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void

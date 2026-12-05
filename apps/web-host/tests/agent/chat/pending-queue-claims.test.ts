@@ -30,7 +30,7 @@ test('claim/release 路由先认证，且不会从请求输入接受 owner', asy
   } finally { await app.close() }
 })
 
-test('active session blocks claim and successful release publishes only after token match', async () => {
+test('认领成功与持令牌释放才发布队列变化', async () => {
   const app = Fastify(), calls: string[] = []
   let active = true
   registerAgentPendingQueueClaimRoutes(app, {
@@ -38,7 +38,7 @@ test('active session blocks claim and successful release publishes only after to
     userIdFromRequest() { return 'trusted-owner' },
     async claim(owner, session, queue, key) {
       calls.push(`claim:${owner}:${session}:${queue}:${key}`)
-      return active ? { claimToken: null, reason: 'session_active' } : { claimToken: 'opaque-token' }
+      return active ? { claimToken: null, reason: 'session_active' } : { claimToken: 'opaque-token', text: '编辑后的正文' }
     },
     async release(owner, session, queue, key, token) {
       calls.push(`release:${owner}:${session}:${queue}:${key}:${token}`)
@@ -56,13 +56,14 @@ test('active session blocks claim and successful release publishes only after to
     const claimed = await app.inject({
       method: 'POST', url: '/api/v1/agent/pending-queues/session-3/items/4/claim', payload: { session_id: 3 },
     })
-    assert.deepEqual(claimed.json(), { claim_token: 'opaque-token' })
+    assert.deepEqual(claimed.json(), { claim_token: 'opaque-token', text: '编辑后的正文' })
+    assert.equal(calls.at(-1), 'publish:')
     const rejected = await app.inject({
       method: 'POST', url: '/api/v1/agent/pending-queues/session-3/items/4/release',
       headers: { 'x-client-id': 'client-a' }, payload: { session_id: 3, claim_token: 'wrong' },
     })
     assert.deepEqual(rejected.json(), { released: false })
-    assert.equal(calls.some((call) => call.startsWith('publish:')), false)
+    assert.deepEqual(calls.filter((call) => call.startsWith('publish:')), ['publish:'])
     const released = await app.inject({
       method: 'POST', url: '/api/v1/agent/pending-queues/session-3/items/4/release',
       headers: { 'x-client-id': 'client-a' }, payload: { session_id: 3, claim_token: 'opaque-token' },

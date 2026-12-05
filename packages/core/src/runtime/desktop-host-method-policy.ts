@@ -8,6 +8,7 @@ const fixedMethods = new Set([
   'agent.tools.policy',
   'agent.shell.trash',
   'agent.schedules.model',
+  'agent.schedules.modelCatalog',
   'agent.schedules.im.privateTarget',
   'agent.schedules.im.decodeGroup',
   'agent.schedules.im.groupCatalog',

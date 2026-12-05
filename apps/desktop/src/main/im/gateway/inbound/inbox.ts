@@ -29,7 +29,7 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
   dataDirectory?: string, model?: Pick<ReturnType<typeof createDesktopAgentModelService>, 'resolveRunModel'>) {
   return async (connection: ImConnectionIdentity, connectionId: string, event: ImReceivedMessage, replyContext?: string,
     media?: { files: DesktopImFile[]; sourceMessageId?: string; recordOnly?: boolean; ownerPlatformUserId?: string;
-      sourceAttentionKind?: string; authorize(): Promise<boolean>; onAccepted?(ids: readonly string[]): Promise<void>
+      sourceAttentionKind?: string; formatText?(ids: readonly string[]): string; authorize(): Promise<boolean>; onAccepted?(ids: readonly string[]): Promise<void>
       onCredentialStatus?(status: 'not_started' | 'awaiting' | 'saved' | 'cancelled' | 'unconfirmed'): Promise<void> }): Promise<boolean> => {
     const receipt = await receiveMessage(connection, event, {
       async recordInbound(event) {
@@ -86,8 +86,9 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
         const attachments = media?.files.map(({ bytes, ...file }) => ({
           ...file, attachId: randomUUID().replaceAll('-', ''), size: bytes.byteLength,
         }))
+        const positionedText = media?.formatText?.(attachments?.map(file => file.attachId) ?? []) ?? event.text
         const sealedEvent = media?.recordOnly ? null : await encryption.encryptStringAsync(JSON.stringify({
-          event, replyContext, attachments: attachments?.map(file => file.attachId),
+          event: { ...event, text: positionedText }, replyContext, attachments: attachments?.map(file => file.attachId),
           ...(media?.sourceAttentionKind ? { sourceAttentionKind: media.sourceAttentionKind } : {}),
         } satisfies DesktopImEnvelope))
         const written: string[] = []
@@ -105,7 +106,7 @@ export function createDesktopImInbox(host: IpcHost, encryption: Pick<typeof safe
           const files = attachments ? { attachments } : {}
           const accepted = sealedEvent
             ? await host.request<boolean>('im.inbox.admit', { ...scope, sealedEvent: sealedEvent.toString('base64'), ...files, ...(media?.sourceMessageId ? { sourceMessageId: media.sourceMessageId } : {}) })
-            : await host.request<boolean>('im.inbox.recordGroup', { ...scope, text: event.text, platformUserId: event.scope.platformUserId, platformUserName: event.platformUserName,
+            : await host.request<boolean>('im.inbox.recordGroup', { ...scope, text: positionedText, platformUserId: event.scope.platformUserId, platformUserName: event.platformUserName,
               quotedText: event.quotedText ?? undefined, platformBotUserId: event.platformBotUserId, otherBotNames: event.otherBotNames,
               platformSentMs: event.platformSentMs, eventReceivedMs: event.eventReceivedMs,
               ownerPlatformUserId: media?.ownerPlatformUserId, ...files })

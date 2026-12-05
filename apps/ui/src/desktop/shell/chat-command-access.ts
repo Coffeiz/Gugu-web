@@ -2,7 +2,7 @@ import { agentCommandHelp, isAgentCommandHelpArgument } from '@gugu/core/agent/c
 import { agentCommandMenu, canonicalAgentCommandName, createImModelCommand, parseAgentCommand, parseAgentGoalArgument } from '@gugu/core/agent/commands/menu'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { i18n } from '@/i18n'
-import type { ResolveChatCommand } from '@/components/common/gugu-chat/chatCommands'
+import type { ResolveChatCommand } from '@/components/common/gugu-chat/composer/chatCommands'
 import { requestDesktopAgentModel } from '../account/agent-model-transport'
 import { notifyModelConfigChanged } from '@/services/modelConfigEvents'
 import { requestDesktopAgentSessions } from './agent-session-transport'

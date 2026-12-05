@@ -109,9 +109,9 @@ export async function createConfiguredWebAgentProviderBinding(options: {
       } finally { policies.delete(runKey(identity)); bound?.release() }
     },
     async bind(identity: RunIdentity, signal: AbortSignal,
-      recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }) {
+      recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, credentialId?: number | null) {
       try {
-        const bound = await bind(identity, signal, recovery)
+        const bound = await bind(identity, signal, recovery, credentialId)
         return { ...bound, resolve: async (...args: Parameters<typeof bound.resolve>) => {
           try { return await bound.resolve(...args) }
           finally { policies.delete(runKey(identity)) }

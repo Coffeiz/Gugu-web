@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { formatAttachmentReferences } from '../../../src/agent/context/history/ordering.js'
 import { sanitizeMediaPayload } from '../../../src/agent/context/messages/media.js'
 import { renderOpenaiHistory } from '../../../src/agent/providers/openai/history.js'
 import { projectAnthropicHistory } from '../../../src/agent/providers/anthropic/history.js'
@@ -53,8 +54,7 @@ it('当前轮图片内联至 Provider 请求，持久投影仅保留占位文案
   const file = { ...attachment, attach_id: 'a'.repeat(32), kind: 'image' }
   const readImage = vi.fn(async () => ({ bytes: Uint8Array.of(1, 2, 3), mime: 'image/jpeg' }))
   const result = await resolveCurrentTurnImages([file], { maxInputBytes: 5, readImage })
-  expect(result.notice).toContain('上述图片已随本条消息提供，可直接分析，无需调用工具。')
-  expect(result.notice).toContain(`第 1 张（本条消息上传，attach_id：${file.attach_id}）`)
+  expect(result.notice).toBe(formatAttachmentReferences([{ ...file, type: 'attachment_ref' }]).trimStart())
   const config = { provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic', image: true }
   expect(projectAnthropicHistory([
     { role: 'user', content: '上一条消息' },
@@ -80,11 +80,8 @@ it('无视觉端口、超出源文件预算或第七张图片时保留查看提�
   const inline = await resolveCurrentTurnImages(files, { maxInputBytes: 5, readImage })
   expect(readImage.mock.calls).toHaveLength(6)
   expect(inline.blocks).toHaveLength(6)
-  expect(inline.notice).toContain(files[0]!.attach_id)
-  expect(inline.notice).toContain('其中第 2 张来自引用消息')
-  expect(inline.notice).toContain(`第 2 张（引用消息，attach_id：${files[2]!.attach_id}）`)
-  expect(inline.notice).toContain(`引用消息中的图片可用 view_media 查看（attach_id：${files[7]!.attach_id}）`)
+  expect(inline.notice).toBe(formatAttachmentReferences(files.map(file => ({ ...file, type: 'attachment_ref' }))).trimStart())
   const deferred = await resolveCurrentTurnImages(files)
   expect(deferred.blocks).toEqual([])
-  expect(deferred.notice).toContain('view_media')
+  expect(deferred.notice).toBe(inline.notice)
 })

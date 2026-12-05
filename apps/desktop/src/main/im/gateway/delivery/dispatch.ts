@@ -206,12 +206,17 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 if (!await inbox.settleInbound({ eventKey: item.eventKey })) return
                 if (!commandReply && command.name === 'model') {
                   if (options.group || !owner) commandReply = '请由绑定用户在私聊中切换模型。'
-                  else if (model.listForChat && model.selectForChat && await options.authorize()) {
-                    const { listForChat, selectForChat } = model
+                  else if (model.listForChat && await options.authorize()) {
+                    const { listForChat } = model
                     commandReply = await runModelCommand(JSON.stringify([event.scope.platform, options.connectionId, event.scope.chatId, event.scope.platformUserId]),
-                      command.argument, { list: listForChat, select: async id => {
+                      command.argument, { list: async () => {
+                        const catalog = await listForChat()
+                        const selected = await callRpc<string | null>('agent.sessions.model', { id: item.sessionId })
+                        return { ...catalog, defaultId: selected ?? catalog.defaultId }
+                      }, select: async id => {
                         if (!await options.authorize()) throw new Error('模型切换授权已失效')
-                        await selectForChat(id)
+                        await model.resolveRunModelSelection(id)
+                        await callRpc('agent.sessions.model', { id: item.sessionId, modelId: id })
                       } }).catch(() => '模型操作失败，请重新发送 /model。')
                   } else commandReply = '当前入口无法切换模型。'
                 }
@@ -295,7 +300,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                   if (options.group && event.scope.platformUserId !== options.group.ownerPlatformUserId)
                     commandReply = '只有绑定 Bot 的用户可以整理会话上下文。'
                   else try {
-                    const { config, id: modelId } = await model.resolveRunModelSelection()
+                    const { config, id: modelId } = await model.resolveRunModelSelection(await callRpc<string | null>('agent.sessions.model', { id: item.sessionId }) ?? undefined)
                     const { operation } = await callRpc<{ operation: string }>('agent.sessions.compact', {
                       id: item.sessionId, text: semantic, model: config, modelId, clientId: item.clientId,
                       imPlatform: connection.platform, imConnectionId: connectionId,
@@ -332,7 +337,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 }
                 continue
               }
-              const selection = await model.resolveRunModelSelection()
+              const selection = await model.resolveRunModelSelection(await callRpc<string | null>('agent.sessions.model', { id: item.sessionId }) ?? undefined)
               if (!await options.authorize()) return
               if (options.group && !await options.group.authorizeMessage(event)) continue
               await callRpc('agent.sessions.startRun', {

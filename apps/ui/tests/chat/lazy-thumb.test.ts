@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeLazyThumbDirective } from '@/components/common/gugu-chat/lazyThumbDirective'
+import { makeLazyThumbDirective } from '@/components/common/gugu-chat/messages/lazyThumbDirective'
 
 vi.mock('@/composables/shared/useThumbCache', () => ({
   getThumb: vi.fn(), getCachedThumb: vi.fn(), getThumbUrl: vi.fn(), getCachedThumbUrl: vi.fn(),

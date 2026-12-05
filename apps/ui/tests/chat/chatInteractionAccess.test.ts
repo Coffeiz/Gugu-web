@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { respondToHttpInteraction, type ChatInteractionAnswer } from '@/components/common/gugu-chat/chatInteractionAccess'
+import { respondToHttpInteraction, type ChatInteractionAnswer } from '@/components/common/gugu-chat/interactions/chatInteractionAccess'
 
 const identity = { sessionId: 42, promptId: 17, runId: '旧运行' }
 const selection = { ...identity, action: 'select', token: '合成选项', resume: true } as const

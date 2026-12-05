@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 
-import { chatTextFromDoc } from '@/components/common/gugu-chat/chatDocText'
-import { parseChatClipboardText, pastePlainTextClipboard } from '@/components/common/gugu-chat/chatPaste'
+import { chatTextFromDoc } from '@/components/common/gugu-chat/messages/cards/chatDocText'
+import { parseChatClipboardText, pastePlainTextClipboard } from '@/components/common/gugu-chat/composer/chatPaste'
 import { mindExtensions, type MindDocNode } from '@/composables/mind/useMindEditor'
 
 function clipboardEvent(types: string[], values: Record<string, string>): ClipboardEvent {

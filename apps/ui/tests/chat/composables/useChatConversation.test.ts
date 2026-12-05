@@ -5,7 +5,7 @@ import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
 import { agentApi } from '@/services/api'
 import { webChatSessionAccess } from '@web/chat/sessionAccess'
 import { useLiveStore } from '@/stores/live'
-import { useChatConversation } from '@/components/common/gugu-chat/composables/useChatConversation'
+import { useChatConversation } from '@/components/common/gugu-chat/conversation/useChatConversation'
 
 it('桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补读 IM 消息', async () => {
   let notify: ((id?: number) => void) | undefined

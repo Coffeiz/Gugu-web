@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest'
 import { i18n } from '@/i18n'
 import { sanitizeChatHtml } from '@/utils/markdown'
-import { renderMd, renderMdStream } from '@/components/common/gugu-chat/markdown'
+import { renderMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
 
 const fence = (data: object) => ['摘要', '', '```gugu-ui', JSON.stringify(data), '```'].join('\n')
 
@@ -66,7 +66,7 @@ it('历史消息截断在智能视图 JSON 中时保留正文和表格', () => {
 
 it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛选列表', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
   const source = fence({ version: 1, layout: { type: 'stack', children: [
     { type: 'grid', columns: 2, children: [
       { type: 'metric', label: '进行中', value: 2, icon: 'ri-trello-line' },
@@ -182,7 +182,7 @@ it('滑块同步更新绑定指标和进度，并在混入异常项时继续筛�
 
 it('多选实时计数和求和，数字与文字输入更新绑定目标', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
   const source = fence({ version: 1, layout: { type: 'stack', children: [
     { type: 'checklist', id: 'tasks', label: '今日待办', items: [
       { label: '整理资料', value: 1.5, checked: true }, { label: '核对清单', value: 2 },
@@ -269,7 +269,7 @@ it('切换卡片可同时包含单系列柱状图和多系列折线图', () => {
 })
 
 it('折线图保留缺测，滑块和数字输入分别筛选绑定图表', async () => {
-  const { updateSmartViewControl } = await import('@/components/common/gugu-chat/chatSmartLayout')
+  const { updateSmartViewControl } = await import('@/components/common/gugu-chat/messages/smart/chatSmartLayout')
   const points = [{ label: '一月', value: 3 }, { label: '二月', value: null }, { label: '三月', value: 7 }]
   const host = render({ version: 1, layout: { type: 'stack', children: [
     { type: 'slider', id: 'ceiling', label: '上限', min: 0, max: 10, value: 5 },
@@ -315,7 +315,7 @@ it('智能界面保留允许的颜色，忽略未知颜色并继续展示组件'
 
 it('时间轴保留顺序，排名随权重改变，向导校验并保留输入', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
   const source = fence({ version: 1, layout: { type: 'stack', children: [
     { type: 'timeline', label: '进展', items: [
       { when: '11-20', label: '完成初稿', status: 'done' },
@@ -374,7 +374,7 @@ it('时间轴保留顺序，排名随权重改变，向导校验并保留输入'
 
 it('共享状态控制双栏与会话切换，收起后保留选择且不影响另一张卡', async () => {
   const { createApp, h, nextTick } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
   const source = fence({ version: 1, state: { panelOpen: true, session: 'main', mode: 'tabs' }, layout: {
     type: 'stack', children: [
       { type: 'button', label: '切换布局', action: { type: 'set-state', state: 'mode', value: 'drawer' } },
@@ -430,7 +430,7 @@ it('共享状态控制双栏与会话切换，收起后保留选择且不影响�
 
 it('流式围栏先展示骨架，按完整记录填充区域，保留既有草稿', async () => {
   const { createApp, h, nextTick, ref } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
   const header = '```gugu-ui-stream\n{"version":1,"ratio":"60:40","footer":true}\n'
   const primary = JSON.stringify({ region: 'primary', state: { session: 'main' }, layout: { type: 'stack', children: [
     { type: 'input', inputType: 'text', id: 'draft', label: '草稿' },
@@ -498,7 +498,7 @@ it('流式围栏闭合后单独标记 JSON 错误的区域，保留可用底栏'
 })
 
 it('DSL 与 JSON 共用稳定样式，具名区域生效，未闭合时保留占位', async () => {
-  const { compileSmartDsl } = await import('@/components/common/gugu-chat/chatSmartDsl')
+  const { compileSmartDsl } = await import('@/components/common/gugu-chat/messages/smart/chatSmartDsl')
   const body = [
     'state panelOpen=true',
     'split ratio="60:40" secondaryWhen={"state":"panelOpen","equals":true} {',
@@ -615,7 +615,7 @@ it('围栏未闭合时逐个显示完整组件，失败组件不阻挡后续组�
 
 it('增量追加组件和收尾时保留已经编辑的输入框', async () => {
   const { createApp, h, nextTick, ref } = await import('vue')
-  const { default: Citations } = await import('@/components/common/gugu-chat/GuguChatCitations.vue')
+  const { default: Citations } = await import('@/components/common/gugu-chat/messages/GuguChatCitations.vue')
   const source = ref('~~~gugu-ui\n{"version":1,"layout":{"type":"stack","children":['
     + '{"type":"input","inputType":"text","id":"draft","label":"草稿"}')
   const presenting = ref(true)

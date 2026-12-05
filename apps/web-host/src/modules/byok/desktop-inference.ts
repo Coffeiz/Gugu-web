@@ -52,9 +52,9 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
     createTransport(config: ProviderConfig, signal: AbortSignal): ProviderTransport
   }
 }) {
-  async function resolveByok(owner: string, ref?: string) {
+  async function resolveByok(owner: string, ref?: string, credentialId?: number) {
     const match = ref === undefined ? undefined : desktopByokRefPattern.exec(ref)
-    const requestedId = match ? Number.parseInt(match[1]!, 36) : undefined
+    const requestedId = match ? Number.parseInt(match[1]!, 36) : credentialId
     if (ref !== undefined && (!requestedId || !Number.isSafeInteger(requestedId))) throw new DesktopModelUnavailable()
     const snapshot = await withPostgresTransaction(pool, async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
@@ -75,10 +75,10 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
     return { config, ref: expectedRef, release() {} }
   }
 
-  async function resolve(owner: string, signal: AbortSignal, ref?: string) {
+  async function resolve(owner: string, signal: AbortSignal, ref?: string, credentialId?: number | null) {
     const pinnedPlatform = ref !== undefined && desktopPlatformRefPattern.test(ref)
-    const byok = pinnedPlatform ? null : await resolveByok(owner, ref)
-    if (ref !== undefined && !pinnedPlatform && !byok) throw new DesktopModelUnavailable()
+    const byok = pinnedPlatform || credentialId === null ? null : await resolveByok(owner, ref, credentialId)
+    if ((ref !== undefined && !pinnedPlatform || typeof credentialId === 'number') && !byok) throw new DesktopModelUnavailable()
     const platform = byok ? undefined : options.platform
     const bound = byok ?? await platform?.select(owner, signal, ref)
     if (!bound) throw new DesktopModelUnavailable()
@@ -106,8 +106,8 @@ export function createDesktopByokInference(pool: Pick<Pool, 'connect'>, options:
   }
 
   return {
-    async describe(owner: string, ref?: string) {
-      const bound = await resolve(owner, AbortSignal.timeout(10_000), ref)
+    async describe(owner: string, ref?: string, credentialId?: number | null) {
+      const bound = await resolve(owner, AbortSignal.timeout(10_000), ref, credentialId)
       try { return bound.metadata }
       finally { bound.release() }
     },

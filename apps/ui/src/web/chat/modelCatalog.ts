@@ -1,5 +1,6 @@
+import { get, put } from '@/api/client'
 import { byokApi } from '@/services/api'
-import type { ChatModelCatalog } from '@/components/common/gugu-chat/chatPresentationAccess'
+import type { ChatModelCatalog } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 
 export function createWebChatModelCatalog(userId: () => number | string | null | undefined): ChatModelCatalog {
   return {
@@ -8,7 +9,8 @@ export function createWebChatModelCatalog(userId: () => number | string | null |
       const id = userId()
       return id == null ? null : `gugu:chat-model:${id}`
     },
-    select: id => byokApi.selectLlm(id === null ? null : Number(id)),
+    read: async sessionId => (await get<{ modelId: string | null }>(`/agent/sessions/${sessionId}/model`)).modelId,
+    select: (sessionId, id) => put(`/agent/sessions/${sessionId}/model`, { modelId: id ?? 'platform' }),
     async list() {
       const result = await byokApi.list()
       const items = (result.enabled ? result.items : [])

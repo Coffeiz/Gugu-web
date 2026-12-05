@@ -2,6 +2,7 @@ import type SQLite from 'better-sqlite3'
 import { DatabaseError } from '../shared/error.js'
 import { validateSqliteInteractionPrompts } from './interaction-prompts.js'
 import { validateSqliteInteractionActions } from './interaction-actions.js'
+import { scheduledTaskModel } from '../migrations/0072_scheduled_task_model.js'
 import {
   CLIENT_COLUMNS,
   CALENDAR_EVENT_COLUMNS,
@@ -68,12 +69,14 @@ function indexColumns(db: SQLite.Database, name: string, expected: string[]): bo
     .map(column => column.name)
   return JSON.stringify(actual) === JSON.stringify(expected)
 }
-function validateAgentSchema(db: SQLite.Database): void {
+function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean): void {
   const Driver = db.constructor as typeof SQLite
   const expected = new Driver(':memory:')
   try {
     expected.exec('CREATE TABLE core_runtime_meta (key VARCHAR(50) PRIMARY KEY NOT NULL,value VARCHAR(100) NOT NULL)')
     expected.exec(SQLITE_AGENT_SCHEMA)
+    if (hasScheduledTaskModel)
+      expected.exec('ALTER TABLE "conversation_sessions" ADD COLUMN "model_id" text')
     const objects = expected.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name <> 'core_runtime_meta' ORDER BY type,name").all() as { type: string; name: string; sql: string }[]
     const lookup = db.prepare('SELECT sql FROM sqlite_master WHERE type=? AND name=?')
     for (const object of objects) {
@@ -190,7 +193,9 @@ export function validateSqliteBaseline(db: SQLite.Database): { owner: string; ve
   uniqueColumns(db, 'undo_operations', ['id'])
   matchColumns(db, 'mind_nodes', MIND_NODE_COLUMNS)
   uniqueColumns(db, 'mind_nodes', ['user_id', 'ref_type', 'ref_id'])
-  validateAgentSchema(db)
+  const hasScheduledTaskModel = tables.includes('gugu_logical_migrations')
+    && Boolean(db.prepare('SELECT 1 FROM gugu_logical_migrations WHERE id=?').get(scheduledTaskModel.id))
+  validateAgentSchema(db, hasScheduledTaskModel)
   {
     matchColumns(db, 'mind_maps', MIND_CANVAS_COLUMNS)
     const keys = db.pragma('foreign_key_list(mind_maps)') as { table: string; from: string; to: string; on_delete: string }[]
@@ -238,7 +243,10 @@ export function validateSqliteBaseline(db: SQLite.Database): { owner: string; ve
     }
   }
   {
-    matchColumns(db, 'scheduled_tasks', columns(db, 'scheduled_tasks').includes('execution_mode') ? [...SCHEDULED_TASK_COLUMNS, 'execution_mode'] : SCHEDULED_TASK_COLUMNS)
+    const taskColumns = [...SCHEDULED_TASK_COLUMNS]
+    if (columns(db, 'scheduled_tasks').includes('execution_mode')) taskColumns.push('execution_mode')
+    if (hasScheduledTaskModel) taskColumns.push('model_id')
+    matchColumns(db, 'scheduled_tasks', taskColumns)
     matchColumns(db, 'scheduled_task_fires', SCHEDULED_FIRE_COLUMNS)
     uniqueColumns(db, 'scheduled_task_fires', ['task_id', 'fire_at'])
     const indexes = db.pragma('index_list(scheduled_tasks)') as { name: string; unique: number; partial: number }[]

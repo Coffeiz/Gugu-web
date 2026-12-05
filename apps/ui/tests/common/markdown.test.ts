@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { renderMd, renderMdStream } from '@/components/common/gugu-chat/markdown'
+import { renderMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
 import { splitYamlFrontmatter } from '@/utils/markdown'
 import { renderMarkdownMath, toggleMarkdownMathSource } from '@/utils/chart/math'
 

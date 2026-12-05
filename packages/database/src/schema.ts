@@ -124,6 +124,7 @@ export interface CalendarEventTable {
 }
 export interface ScheduledTaskTable {
   execution_mode: Generated<'reminder' | 'instruction'>
+  model_id: string | null
   id: Generated<number>; user_id: string; event_id: number | null; reminder_lead_minutes: number | null
   workspace_id: number | null; filesystem_authorization_grant_id: number | null; name: string; payload: string; cron: string
   schedule_kind: string; interval_minutes: number | null; start_at: ColumnType<Date | string | null, Date | string | null, Date | string | null>

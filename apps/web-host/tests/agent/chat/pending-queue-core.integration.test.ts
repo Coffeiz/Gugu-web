@@ -54,18 +54,26 @@ for (const dialect of ['sqlite', 'postgres'] as const) test(`${dialect} 共享�
         (async () => { const connection = new SQLite(workerData.path); connection.pragma('busy_timeout=5000');
           const db = new Kysely({ dialect: new SqliteDialect({ database: connection }) });
           try { const { createSqlAgentPendingQueue } = await import(workerData.entry);
-            const queue = createSqlAgentPendingQueue(db, 'sqlite', { isSessionActive: async () => false });
-            parentPort.postMessage(await queue.claim(workerData.owner, 1, 'session-1', 2));
+            const queue = createSqlAgentPendingQueue(db, 'sqlite', { isSessionActive: async () => false, nowSeconds: () => 100 });
+            parentPort.postMessage(await queue.claim(workerData.owner, 1, 'session-1', 1));
           } finally { await db.destroy() } })().catch(error => { throw error });`
       const claimInWorker = () => new Promise<{ claimToken: string | null }>((resolve, reject) => {
         const worker = new Worker(workerCode, { eval: true, workerData: { kysely: require.resolve('kysely'), sqlite: require.resolve('better-sqlite3'), entry: import.meta.resolve('@gugu/core/agent-sessions'), path: join(tmp, 'queue.db'), owner } })
         worker.once('message', resolve); worker.once('error', reject)
       })
       const concurrent = await Promise.all([claimInWorker(), claimInWorker()])
-      assert.equal(concurrent.filter(value => value.claimToken).length, 1)
+      const winner = concurrent.filter(value => value.claimToken)
+      assert.equal(winner.length, 1)
+      await service.release(owner, 1, 'session-1', 1, winner[0]!.claimToken!)
     }
     await assert.rejects(service.patch(other, 'session-1', 1, [], []), QueueSessionNotFound)
     await assert.rejects(service.patch(owner, 'session-2', 1, [], []), QueueConflict)
+    const reorder = (target: number, expectedOrder: number[]) => service.patch(owner, 'session-1', 1, [], [],
+      { kind: 'move', key: target, target: target === 1 ? 2 : 1, expectedOrder })
+    const orderChanges = await Promise.allSettled([reorder(2, [1, 2]), reorder(2, [1, 2])])
+    assert.equal(orderChanges.filter(result => result.status === 'fulfilled').length, 1)
+    assert.equal((await service.claim(owner, 1, 'session-1', 1)).reason, 'queue_changed')
+    await reorder(1, [2, 1])
     active = true; assert.equal((await service.claim(owner, 1, 'session-1', 1)).reason, 'session_active'); active = false
     const claims = await Promise.all([service.claim(owner, 1, 'session-1', 1), service.claim(owner, 1, 'session-1', 1)])
     assert.equal(claims.filter(value => value.claimToken).length, 1)

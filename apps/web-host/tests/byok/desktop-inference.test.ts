@@ -71,6 +71,12 @@ test('账号推理只把厂商密钥发送到绑定的上游，不跨 owner 或�
     assert.equal((await relay('owner-a', '/messages')).statusCode, 409)
     assert.equal(requests.length, 0)
     selected = 8
+    const pinned = await app.inject({ method: 'POST', url: desktopByokModelPath,
+      headers: { authorization: 'owner-a' }, payload: { credential_id: 7 } })
+    assert.equal(pinned.statusCode, 200)
+    assert.equal(pinned.json().ref, ref)
+    assert.equal((await app.inject({ method: 'POST', url: desktopByokModelPath,
+      headers: { authorization: 'owner-b' }, payload: { credential_id: 7 } })).statusCode, 409)
     const output = await relay('owner-a')
     assert.equal(output.statusCode, 200)
     assert.match(output.body, /正常回复/)

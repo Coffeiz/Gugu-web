@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { desktopTransportOptions } from '@gugu/core/providers/node'
 import type { NodeProviderTransportOptions } from '@gugu/core/providers/node'
 import { isExplicitImCancel, parseImControlCommand } from '@gugu/core/im/shortcut'
-import { describeQqMedia, type QqMediaRequirement, createQqInboundPreparation, createQqFaceResolver, processQqMedia, handleQqBinding, parseQqMessage, QqMediaIngressError } from '@gugu/gateway/qq'
+import { describeQqMedia, type QqMediaRequirement, createQqInboundPreparation, createQqFaceResolver, processQqMedia, handleQqBinding, formatQqInlineImages, parseQqMessage, QqMediaIngressError } from '@gugu/gateway/qq'
 import { createImMediaBudget, createGatewaySupervisor, imSemanticText, qqInteractionEventId, readImReceivedMessage, parseImReceivedMessage, IM_MEDIA_BATCH_BYTES, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES } from '@gugu/gateway'
 import { createPersistentQqProjection, createQqChartPreparation, createQqMediaUploader, sendQqChart, createQqClient, createQqConnection, createQqSender, createQqSocketFactory } from '@gugu/gateway/qq'
 import type { createDesktopQqPairing } from '../../../connect/platforms/qq/index.js'
@@ -456,7 +456,14 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
               : !event.text.trim() && files.length > 0 && files.every(file => !file.transcript && !/^(?:image\/|text\/)/u.test(file.mime))
               ? { ...event, text: '[QQ 附件]' } : event
             try {
-              await admit(connection, connectionId, incoming, undefined, { files, recordOnly, ownerPlatformUserId: recordOnly ? current.userId : undefined, authorize, async onAccepted(ids) {
+              await admit(connection, connectionId, incoming, undefined, { files, recordOnly, ownerPlatformUserId: recordOnly ? current.userId : undefined, authorize, formatText(ids) {
+                const images = new Map<number, string>()
+                for (const [index, position] of sourceIndices) {
+                  const id = ids[position]
+                  if (id && files[position]?.mime.startsWith('image/')) images.set(index, id)
+                }
+                return formatQqInlineImages(parsed, incoming.text, images)
+              }, async onAccepted(ids) {
                 if (!sourceIndices.size || !runtime?.references || !await authorize()) return
                 const items = Object.fromEntries([...sourceIndices].map(([index, position]) => [index, ids[position]!]))
                 await runtime.references.rememberAttachments(event.scope, event.platformMessageId ?? event.eventId, items, active)

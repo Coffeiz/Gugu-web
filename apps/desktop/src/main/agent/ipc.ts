@@ -91,6 +91,17 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
   return {
     [DESKTOP_CHANNELS.agentSessions]: async (command, responseSink, connection) => {
       if (command && typeof command === 'object' && 'action' in command) {
+        if (command.action === 'model' && 'id' in command && typeof command.id === 'number'
+          && Number.isSafeInteger(command.id) && command.id > 0) {
+          const modelId = 'modelId' in command ? command.modelId : undefined
+          if (modelId !== undefined) {
+            const catalog = await model.listForChat()
+            if (!catalog.items.some(item => item.id === modelId))
+              throw new DesktopError('invalid_request', '会话模型不可用')
+          }
+          return host.request('agent.sessions.model', { id: command.id,
+            ...(modelId === undefined ? {} : { modelId }) })
+        }
         if (command.action === 'pins' && 'id' in command && typeof command.id === 'number' && 'command' in command)
           return host.request('agent.sessions.pins', { id: command.id, command: command.command })
         if (command.action === 'disconnect' && 'operationId' in command && typeof command.operationId === 'string') {
@@ -168,7 +179,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
             }
             if (slash?.recognized && slash.name === 'compact' && !isAgentCommandHelpArgument(slash.argument)
               && !attachments.length && !references.length) {
-              const selection = await model.resolveRunModelSelection(modelId)
+              const selection = await model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined)
               if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
               const { operation } = await host.request<{ operation: string }>('agent.sessions.compact', {
                 id, model: selection.config, modelId: selection.id, text: text.trim(), clientId: clientMessageId ?? operationId, ...(queueClaim ? { queueClaim } : {}),
@@ -177,7 +188,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId: operation })
               return await observeRun(id, operation, operationId, streaming || undefined, deliverySignal)
             }
-            const selection = await model.resolveRunModelSelection(modelId)
+            const selection = await model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined)
             const embedding = await resolveEmbedding?.()
             if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
             const started = await host.request<{ run_id: string; session_id?: number; user_message_id?: number; client_message_id?: string }>('agent.sessions.startRun', {
@@ -246,6 +257,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           if ('queueId' in queueCommand) params.queue_id = queueCommand.queueId
           if ('sessionId' in queueCommand) params.session_id = queueCommand.sessionId
           if ('items' in queueCommand) params.items = queueCommand.items
+          if ('change' in queueCommand) params.change = queueCommand.change
           if ('removedKeys' in queueCommand) params.removed_keys = queueCommand.removedKeys
           if ('key' in queueCommand) params.key = queueCommand.key
           if ('claimToken' in queueCommand) params.claim_token = queueCommand.claimToken

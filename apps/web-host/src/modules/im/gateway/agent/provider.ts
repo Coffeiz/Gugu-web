@@ -59,10 +59,23 @@ export async function createConfiguredImAgentProviderBinding(options: {
     scopes.set(id, scope)
     try { return await work(scope) } finally { scopes.delete(id) }
   }
+  async function sessionModel(identity: RunIdentity) {
+    const client = await options.pool.connect()
+    try {
+      const { rows } = await client.query<{ model_id: string | null }>(
+        'SELECT model_id FROM conversation_sessions WHERE id=$1 AND user_id=$2', [identity.sessionId, identity.ownerId],
+      )
+      const id = rows[0]?.model_id
+      return id === 'platform' ? null : id == null ? undefined : Number(id)
+    } finally { client.release() }
+  }
   return {
     async accessVersion(identity: RunIdentity, actor: ImActor, bot: ImBotAccess, memoryEnabled: boolean) {
       identity = Object.freeze({ ...identity })
-      return scoped(identity, actor, bot, memoryEnabled, () => binding.accessVersion(identity))
+      return scoped(identity, actor, bot, memoryEnabled, async () => {
+        const bound = await binding.bind(identity, new AbortController().signal, undefined, await sessionModel(identity))
+        try { return bound.contextScopeKey } finally { bound.release() }
+      })
     },
     async bindRun(identity: RunIdentity, actor: ImActor, bot: ImBotAccess, memoryEnabled: boolean,
       locale: string | null, recovery?: Recovery, signal = new AbortController().signal) {
@@ -70,7 +83,7 @@ export async function createConfiguredImAgentProviderBinding(options: {
       const selectedLocale = locale ?? 'zh-CN'
       if (!['zh-CN', 'ja-JP', 'en-US'].includes(selectedLocale)) throw new TypeError('IM Agent 语言无效')
       return scoped(identity, actor, bot, memoryEnabled, async scope => {
-        const bound = await binding.bind(identity, signal, recovery)
+        const bound = await binding.bind(identity, signal, recovery, recovery ? undefined : await sessionModel(identity))
         const selection: ContextSourceSelection = Object.freeze({ modelIdentity: bound.modelIdentity, contextWindow: bound.contextWindow,
           locale: selectedLocale, groupChat: scope.groupChat, scene: scope.scene, workspaceBinding: null, contextPolicy: scope.contextPolicy, contextScopeKey: bound.contextScopeKey })
         return { selection, resolve: bound.resolve, usageConfig: bound.usageConfig, release: bound.release }

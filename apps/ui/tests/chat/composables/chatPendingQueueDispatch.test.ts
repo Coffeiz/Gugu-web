@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
-import { dispatchPendingQueueItem } from '@/components/common/gugu-chat/composables/chatPendingQueueDispatch'
+import { dispatchPendingQueueItem } from '@/components/common/gugu-chat/queue/chatPendingQueueDispatch'
 
 function deferred() {
   let resolve!: () => void

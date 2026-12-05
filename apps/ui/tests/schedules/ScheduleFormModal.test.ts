@@ -10,6 +10,7 @@ import { scheduledTasksApi } from '@/services/api'
 
 vi.mock('@/services/api', () => ({
   scheduledTasksApi: { listDeliveryTargets: vi.fn().mockResolvedValue({ groups: [], private_available: false }) },
+  byokApi: { list: vi.fn().mockResolvedValue({ enabled: true, items: [] }) },
 }))
 vi.mock('@/components/common/overlays/BaseModal.vue', () => ({
   default: defineComponent({
@@ -34,11 +35,11 @@ vi.mock('@/components/common/controls/SelectPopup.vue', () => ({
   default: defineComponent({
     props: ['modelValue', 'options'],
     emits: ['update:modelValue'],
-    setup(props, { emit }) {
+    setup(props, { emit, slots }) {
       return () => h('div', [
         props.options?.find((option: any) => option.value === props.modelValue)?.label,
-        ...(props.options ?? []).map((option: { value: string; label: string }) =>
-          h('button', { onClick: () => emit('update:modelValue', option.value) }, option.label)),
+        ...(slots.options?.({ select: (value: string) => emit('update:modelValue', value) }) ?? (props.options ?? []).map((option: { value: string; label: string }) =>
+          h('button', { onClick: () => emit('update:modelValue', option.value) }, option.label))),
       ])
     },
   }),
@@ -46,6 +47,47 @@ vi.mock('@/components/common/controls/SelectPopup.vue', () => ({
 
 let cleanup: (() => void) | undefined
 afterEach(() => { cleanup?.(); cleanup = undefined })
+
+it.each([false, true])('任务模式保存具体模型并保留已有选择（桌面 %s）', async desktop => {
+  setLocale('zh-CN')
+  const host = document.createElement('div')
+  document.body.append(host)
+  const state = reactive({ show: true, task: null as Record<string, unknown> | null })
+  const save = vi.fn()
+  let defaultId = '1'
+  const app = createApp({
+    render: () => h(ScheduleFormModal, { ...state, desktop, onSave: save }),
+  })
+  app.provide(scheduleAccessKey, { ...webScheduleAccess, storesSchedulesLocally: desktop,
+    listModels: async () => ({ defaultId, items: [
+      { id: '1', model: '模型甲' }, { id: '2', model: '模型乙' },
+      ...(desktop ? [{ id: 'cloud_0123456789abcdef0123_m4', model: '云端模型' }] : []),
+    ] }),
+  })
+  app.use(i18n).use(createPinia()).mount(host)
+  cleanup = () => { app.unmount(); host.remove() }
+  const button = (text: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === text)!
+  await nextTick()
+  expect(host.querySelector('[aria-label="执行模型"]')).toBeNull()
+  button('任务模式').click()
+  const name = host.querySelector<HTMLInputElement>('.title-input')!
+  name.value = '合成任务'
+  name.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  expect(host.textContent).toContain('自定义配置')
+  expect(host.textContent).toContain(desktop ? '咕咕云' : '服务器提供')
+  button('创建').click()
+  expect(save.mock.lastCall?.[0]).toMatchObject({ model_id: '1', execution_mode: 'instruction' })
+  defaultId = '2'
+  state.show = false
+  await nextTick()
+  state.task = { ...save.mock.lastCall?.[0], id: 1 }
+  state.show = true
+  await nextTick()
+  await nextTick()
+  button('保存').click()
+  expect(save.mock.lastCall?.[0]).toMatchObject({ model_id: '1' })
+})
 
 it.each([
   ['ready', '私聊提醒我'],

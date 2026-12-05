@@ -7,6 +7,20 @@
           <div class="divider divider-full"></div>
 
           <TaskModeSwitch v-model="executionMode" class="sched-mode" />
+          <div v-if="executionMode === 'instruction' && scheduleAccess?.listModels" class="field">
+            <span>{{ t('scheduleUi.runModel') }}</span>
+            <SelectPopup v-model="modelId" class="schedule-model-select" :options="modelOptions"
+              :aria-label="t('scheduleUi.runModel')" :placeholder="t('scheduleUi.chooseRunModel')" auto-flip>
+              <template #options="{ select }">
+                <template v-for="(group, index) in modelGroups" :key="group.label">
+                  <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ t(group.label) }}</div>
+                  <button v-for="option in group.options" :key="option.value" type="button"
+                    class="popup-menu-item chat-composer-option" :class="{ active: modelId === option.value }"
+                    :disabled="option.disabled" @mousedown.prevent @click="select(option.value)"><span>{{ option.label }}</span></button>
+                </template>
+              </template>
+            </SelectPopup>
+          </div>
           <div v-if="!props.desktop" class="divider"></div>
 
           <div class="field reminder-field">
@@ -190,6 +204,23 @@ const emit = defineEmits<{
 }>()
 const { t, tm } = useI18n()
 const prefsStore = usePreferencesStore()
+const modelId = ref('')
+const availableModels = ref<Array<{ value: string; label: string }>>([])
+const modelOptions = computed<Array<{ value: string; label: string; disabled?: boolean }>>(() => [
+  ...availableModels.value,
+  ...(modelId.value && !availableModels.value.some(item => item.value === modelId.value)
+    ? [{ value: modelId.value, label: t('scheduleUi.modelUnavailable'), disabled: true }] : []),
+])
+const modelGroups = computed(() => {
+  const server = (id: string) => id === 'platform' || /^web_[a-f0-9]{20}_platform$/.test(id)
+  const cloud = (id: string) => /^cloud_[a-f0-9]{20}_/.test(id)
+  return [
+    { label: 'chatComposer.cloudModels', options: modelOptions.value.filter(option => cloud(option.value)) },
+    { label: 'chatComposer.serverModels', options: modelOptions.value.filter(option => server(option.value)) },
+    { label: 'chatComposer.customModels', options: modelOptions.value.filter(option => !cloud(option.value) && !server(option.value)) },
+  ].filter(group => group.options.length)
+})
+
 
 const REPEAT_OPTS = computed<{ v: RepeatMode; label: string }[]>(() => [
   { v: 'once', label: t('schedules.once') }, { v: 'interval', label: t('schedules.minutes') }, { v: 'daily', label: t('schedules.daily') },
@@ -292,6 +323,24 @@ function resetForm() {
   formErr.value = ''
   nextTick(() => { nameRef.value?.focus(); resizePayload() })
 }
+watch([() => props.show, () => props.task], async ([show, task], _, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+  modelId.value = show && typeof task?.model_id === 'string' ? task.model_id : ''
+  availableModels.value = []
+  if (!show || !scheduleAccess?.listModels) return
+  try {
+    const catalog = await scheduleAccess.listModels()
+    if (stale) return
+    availableModels.value = [
+      ...(!props.desktop ? [{ value: 'platform', label: t('chatComposer.defaultModel') }] : []),
+      ...catalog.items.map(item => ({ value: item.id, label: item.model })),
+    ]
+    if (!modelId.value) modelId.value = catalog.defaultId ?? (props.desktop ? '' : 'platform')
+  } catch {
+    if (!stale) formErr.value = t('scheduleUi.modelUnavailable')
+  }
+}, { immediate: true })
 watch(() => props.show, show => {
   if (!show) return
   resetForm()
@@ -404,6 +453,10 @@ function imDeliveryFields() {
   )
 }
 function submit() {
+  const instruction = executionMode.value === 'instruction'
+  if (instruction && scheduleAccess?.listModels && !availableModels.value.some(item => item.value === modelId.value)) {
+    formErr.value = t('scheduleUi.chooseRunModel'); return
+  }
   if (!form.name.trim()) { formErr.value = t('schedules.nameRequired'); return }
   if (executionMode.value === 'reminder' && !form.payload.trim()) { formErr.value = t('scheduleUi.reminderRequired'); return }
   if (!props.desktop && !form.channels.length) { formErr.value = t('schedules.channelRequired'); return }
@@ -419,6 +472,7 @@ function submit() {
       start_at: startAt, end_at: null,
       channels: [...form.channels], enabled: props.task ? props.task.enabled : true,
       ...imDeliveryFields(),
+      ...(instruction && modelId.value ? { model_id: modelId.value } : {}),
       execution_mode: executionMode.value,
       workspace_id: executionMode.value === 'instruction' ? form.workspaceId : null,
       filesystem_authorized: executionMode.value === 'instruction' && form.filesystemAuthorized,
@@ -451,6 +505,7 @@ function submit() {
       end_at: endAt,
       channels: [...form.channels], enabled: props.task ? props.task.enabled : true,
       ...imDeliveryFields(),
+      ...(instruction && modelId.value ? { model_id: modelId.value } : {}),
       execution_mode: executionMode.value,
       workspace_id: executionMode.value === 'instruction' ? form.workspaceId : null,
       filesystem_authorized: executionMode.value === 'instruction' && form.filesystemAuthorized,
@@ -476,6 +531,8 @@ function submit() {
 .title-input:focus { background: var(--input-bg-focus); border-color: var(--input-border-focus); }
 .field { display: block; margin-bottom: var(--space-md); }
 .field > span { display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: var(--space-xs); }
+.schedule-model-select,
+.schedule-model-select :deep(.select-popup-trigger) { width: 100%; }
 .field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-sm); }
 .field-heading > span { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
   .field-heading small { color: var(--content-tertiary); font-size: 11px; text-align: right; }
@@ -545,3 +602,5 @@ function submit() {
   .field-heading small { display: block; margin-top: var(--space-xs); text-align: left; }
 }
 </style>
+
+<style scoped src="../../../components/common/controls/model-menu.css"></style>

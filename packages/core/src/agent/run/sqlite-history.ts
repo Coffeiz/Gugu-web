@@ -75,7 +75,10 @@ export async function writeSqliteAgentHistory(
         AND json_extract(m.content_json,'$.kind')=${backgroundWaitAnchorKind}))
     WHERE s.user_id=${owner} AND s.id=${session} AND s.active_run_id=${run}`.execute(tx)
   const current = rows[0]
-  if (!current || current.anchor_role === 'user' && String(current.user_message_id) !== projection.anchorEntry?.persistedMessageId)
+  const projectedAnchor = projection.anchorEntry?.persistedMessageId
+  // 压缩可能移除模型上下文中的原始用户条目，准入记录仍持有本轮的持久锚点。
+  const compactedAnchor = projectedAnchor == null && (history.context.compactions?.length || history.context.overflowTrimmed)
+  if (!current || current.anchor_role === 'user' && !compactedAnchor && String(current.user_message_id) !== projectedAnchor)
     throw new SqliteAgentHistoryAnchorMismatch('Agent 历史锚点不存在或不匹配')
   const at = databaseTime(nowUtc(), 'sqlite')
   await sql`INSERT INTO conversation_batches(session_id,version,run_id,round_id,digest,created_at)
