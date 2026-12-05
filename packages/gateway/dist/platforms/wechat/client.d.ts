@@ -8,7 +8,8 @@ export declare class ILinkApiError extends Error {
     readonly outcome: 'rejected' | 'unknown';
     readonly statusCode?: number | undefined;
     readonly ret?: number | undefined;
-    constructor(operation: string, outcome: 'rejected' | 'unknown', statusCode?: number | undefined, ret?: number | undefined);
+    readonly failure?: "timeout" | "network" | "protocol" | undefined;
+    constructor(operation: string, outcome: 'rejected' | 'unknown', statusCode?: number | undefined, ret?: number | undefined, failure?: "timeout" | "network" | "protocol" | undefined);
 }
 /** 扫码返回的可信配置仍不得把Bearer凭据送往任意主机或路径。 */
 export declare function validateILinkBaseUrl(value: string): string;

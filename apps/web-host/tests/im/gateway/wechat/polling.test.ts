@@ -106,6 +106,29 @@ test('微信入队失败保持当前响应游标，重复前半批由必需持�
   await connection.stop()
 })
 
+test('微信连续轮询失败时退避，使用原游标重试，成功消费后重置退避', async () => {
+  const batch = { msgs: [message()], get_updates_buf: 'committed' }
+  const waits: number[] = []
+  const f = fixture([batch], { sleep: async ms => { waits.push(ms) } })
+  const getUpdates = f.options.api.getUpdates
+  let attempts = 0
+  f.options.cursor = { read: async () => 'saved', write: async () => {} }
+  f.options.api.getUpdates = async (cursor, signal) => {
+    if ([1, 2, 3, 4, 5, 7].includes(++attempts)) {
+      f.cursors.push(cursor!)
+      throw new Error('合成轮询失败')
+    }
+    return getUpdates(cursor, signal)
+  }
+  const connection = await connectWechatPolling(f.options)
+  try {
+    await until(f.waiting)
+    assert.deepEqual(f.cursors, ['saved', 'saved', 'saved', 'saved', 'saved', 'saved', 'committed', 'committed'])
+    assert.deepEqual(waits, [3000, 6000, 12000, 24000, 30000, 3000])
+    assert.equal(f.stored.length, 1)
+  } finally { await connection.stop() }
+})
+
 test('微信启动通知失败不阻断轮询，停止通知失败仍关闭资源且诊断仅固定码', async () => {
   const f = fixture([])
   f.options.api.notifyStart = async () => { throw new Error('synthetic-secret-token') }

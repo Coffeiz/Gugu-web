@@ -92,6 +92,18 @@ test('微信读超时、请求状态未知和连接拒绝未标记可重试时�
   }
 })
 
+test('微信轮询保留安全的传输失败分类，供外层使用原游标重试', async () => {
+  for (const failure of ['timeout', 'network', 'protocol'] as const) {
+    const f = fixture()
+    f.setHandler(async () => { throw new ProviderError(failure, { requestStarted: true }) })
+    await assert.rejects(f.client.getUpdates('synthetic-cursor'), {
+      name: 'ILinkApiError', operation: 'getupdates', outcome: 'unknown', failure,
+    })
+    assert.equal(f.requests.length, 1)
+    await f.client.close()
+  }
+})
+
 test('微信3xx、HTTP错误、业务ret错误和非法响应均安全失败且清理响应', async () => {
   for (const [status, raw, expected] of [[302, token, 'rejected'], [403, token, 'rejected'], [503, token, 'unknown'], [200, '{"ret":42,"errmsg":"synthetic-context-token"}', 'rejected'], [200, '[]', 'unknown'], [200, token, 'unknown']] as const) {
     const f = fixture(); let cancelled = 0

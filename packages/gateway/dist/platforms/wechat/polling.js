@@ -55,6 +55,7 @@ export async function connectWechatPolling(options) {
         }
     }
     async function poll() {
+        let retryDelay = 3_000;
         try {
             while (!signal.aborted) {
                 try {
@@ -111,12 +112,14 @@ export async function connectWechatPolling(options) {
                         await options.cursor?.write(nextCursor);
                         cursor = nextCursor;
                     }
+                    retryDelay = 3_000;
                 }
                 catch (error) {
                     if (signal.aborted)
                         return;
                     report('poll-unavailable', error);
-                    await sleep(3_000, signal);
+                    await sleep(retryDelay, signal);
+                    retryDelay = Math.min(retryDelay * 2, 30_000);
                 }
             }
         }

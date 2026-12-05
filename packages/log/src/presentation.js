@@ -105,6 +105,8 @@ export function eventMessage(record) {
     conditions.get(attributes.code),
     providerStages.get(attributes.providerStage),
     iLinkOperations.has(attributes.upstreamOperation) ? `微信${iLinkOperations.get(attributes.upstreamOperation)}` : undefined,
+    attributes.upstreamFailure === 'timeout' ? '上游请求超时' : attributes.upstreamFailure === 'network' ? '上游网络异常'
+      : attributes.upstreamFailure === 'protocol' ? '上游响应格式异常' : undefined,
     attributes.upstreamOutcome === 'rejected' ? '上游拒绝' : attributes.upstreamOutcome === 'unknown' ? '上游结果未知' : undefined,
     Number.isInteger(attributes.httpStatus) && attributes.httpStatus >= 100 && attributes.httpStatus <= 599
       ? `HTTP ${attributes.httpStatus}` : undefined,

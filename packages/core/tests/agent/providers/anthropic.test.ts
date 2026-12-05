@@ -159,6 +159,53 @@ describe('Anthropic真实HTTP协议边界', () => {
     expect(f.closed).toEqual([0, 1])
   })
 
+  it.each([false, true])('HTTP 200 流内 api_error 可恢复含思考块的回合（已有正文 %s）', async hasText => {
+    const f = fixture([
+      { events: [start(), blockStart(0, { type: 'thinking', thinking: '' }),
+        delta(0, { type: 'thinking_delta', thinking: '未完成的思考' }), stop(0),
+        ...(hasText ? [blockStart(1, { type: 'text', text: '合成开头' })] : []),
+        { type: 'error', error: { type: 'api_error', message: 'SYNTHETIC_PRIVATE_BODY' } }] },
+      { json: { content: [{ type: 'thinking', thinking: '重新生成的思考', signature: 'synthetic-signature' },
+        { type: 'text', text: '合成开头和结尾' }], stop_reason: 'end_turn' } },
+    ])
+    const events = await collect(invocation(), f.dependencies)
+    expect(events.filter(event => event.type === 'token').map(event => event.text))
+      .toEqual(hasText ? ['合成开头', '和结尾'] : ['合成开头和结尾'])
+    expect(final(events)).toMatchObject({ text: '合成开头和结尾', calls: [] })
+    expect(f.requests.map(request => record(request.body).stream)).toEqual([true, undefined])
+    expect(f.closed).toEqual([0, 1])
+  })
+
+  it('流内 api_error 恢复时拒绝追加工具调用或改写已显示的正文', async () => {
+    for (const content of [
+      [{ type: 'text', text: '不同的正文' }],
+      [{ type: 'text', text: '合成开头' }, { type: 'tool_use', id: 'synthetic', name: 'lookup', input: {} }],
+    ]) {
+      const f = fixture([
+        { events: [start(), blockStart(0, { type: 'thinking', thinking: '合成思考' }), stop(0),
+          blockStart(1, { type: 'text', text: '合成开头' }), { type: 'error', error: { type: 'api_error' } }] },
+        { json: { content } },
+      ])
+      await expect(collect(invocation(), f.dependencies)).rejects.toMatchObject({
+        code: 'protocol', options: { protocolDetail: 'recovery_content_mismatch', retryable: false },
+      })
+      expect(f.requests).toHaveLength(2)
+    }
+  })
+
+  it('流内 api_error 发生在工具草稿期间时不重放请求或交付该草稿', async () => {
+    const f = fixture([{ events: [start(), blockStart(0, { type: 'tool_use', id: 'synthetic', name: 'lookup', input: {} }),
+      delta(0, { type: 'input_json_delta', partial_json: '{"q":' }), { type: 'error', error: { type: 'api_error' } }] }])
+    const events: ProviderEvent[] = []
+    const input = invocation()
+    await expect((async () => {
+      for await (const event of streamWithRetry(() => anthropicDriver.stream(input, f.dependencies), input.signal)) events.push(event)
+    })()).rejects.toMatchObject({ code: 'upstream', options: { outputStarted: true, retryable: false } })
+    expect(events.some(event => event.type === 'complete' || event.type === 'retry')).toBe(false)
+    expect(f.requests).toHaveLength(1)
+    expect(f.closed).toEqual([0])
+  })
+
   it.each([
     [{ type: 'text', text: '不同的正文' }],
     [{ type: 'text', text: '已输出' }, { type: 'tool_use', id: 'synthetic', name: 'lookup', input: {} }],

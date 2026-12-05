@@ -11,7 +11,8 @@ const baseInfo = () => ({ channel_version: ILINK_CHANNEL_VERSION })
 
 /** 不持有原异常、上下文凭证、请求URL或平台原始响应。 */
 export class ILinkApiError extends Error {
-  constructor(readonly operation: string, readonly outcome: 'rejected' | 'unknown', readonly statusCode?: number, readonly ret?: number) {
+  constructor(readonly operation: string, readonly outcome: 'rejected' | 'unknown', readonly statusCode?: number, readonly ret?: number,
+    readonly failure?: 'timeout' | 'network' | 'protocol') {
     super('微信 iLink 请求失败')
     this.name = 'ILinkApiError'
   }
@@ -60,18 +61,20 @@ export function createILinkClient(options: ILinkClientOptions) {
   }
   async function decode(response: ProviderHttpResponse, signal: AbortSignal): Promise<Body> {
     const declared = Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-length')?.[1]
-    if (declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) > responseLimit)) throw new Error()
+    if (declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) > responseLimit)) throw new ProviderError('protocol')
     const chunks: Uint8Array[] = []
     let size = 0
     for await (const chunk of response.body) {
       signal.throwIfAborted()
       size += chunk.byteLength
-      if (size > responseLimit) throw new Error()
+      if (size > responseLimit) throw new ProviderError('protocol')
       chunks.push(chunk)
     }
     signal.throwIfAborted()
-    const result: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
-    if (!object(result)) throw new Error()
+    let result: unknown
+    try { result = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))) }
+    catch { throw new ProviderError('protocol') }
+    if (!object(result)) throw new ProviderError('protocol')
     return result
   }
   async function post(operation: string, body: Body, timeoutMs: number, signal?: AbortSignal, retryBeforeSend = false, authorize?: () => Promise<boolean>): Promise<Body> {
@@ -105,7 +108,9 @@ export function createILinkClient(options: ILinkClientOptions) {
           error.options.requestStarted === false && error.options.retryable === true &&
           (error.code === 'network' || error.code === 'timeout' && ['connect', 'pool'].includes(error.options.timeoutPhase ?? ''))) continue
         if (error instanceof ILinkApiError) throw error
-        throw new ILinkApiError(operation, 'unknown', response?.status)
+        const code = timeout.signal.aborted ? 'timeout' : error instanceof ProviderError ? error.code : undefined
+        const failure = code === 'timeout' || code === 'network' || code === 'protocol' ? code : undefined
+        throw new ILinkApiError(operation, 'unknown', response?.status, undefined, failure)
       } finally {
         clearTimeout(timer)
         combined.removeEventListener('abort', cancel)

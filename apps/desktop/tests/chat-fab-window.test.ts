@@ -49,6 +49,7 @@ class WindowStub extends EventEmitter {
   setBackgroundMaterial = vi.fn()
   setBackgroundColor = vi.fn()
   focus = vi.fn()
+  moveTop = vi.fn()
   setIgnoreMouseEvents = vi.fn()
   setResizable(value: boolean) { this.resizable = value }
   getMinimumSize() { return [this.minimum.width, this.minimum.height] }
@@ -207,7 +208,9 @@ it('独立聊天面板跟随悬浮球，拖回后交给主窗', async () => {
   state.events.get(channels.panelReady)!(panel.sender())
   expect(main.minimized).toBe(true)
   expect(panel.visible).toBe(true)
-  expect(panel.pinned).toBe(true)
+  expect(panel.pinned).toBe(false)
+  expect(ball.pinned).toBe(false)
+  expect(panel.moveTop).toHaveBeenCalledOnce()
   expect(panel.webContents.send).toHaveBeenCalledWith(channels.openChat)
   const latestGeometry = () => panel.webContents.send.mock.calls.filter(([channel]) => channel === channels.panelGeometry).at(-1)?.[1]
   const compact = latestGeometry().target

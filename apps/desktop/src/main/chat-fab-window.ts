@@ -344,28 +344,29 @@ export function registerChatFabWindow(options: {
     if (!panel || !panelEntered || !panelFocusRequested || mode === 'dragging' || !panel.isVisible()) return
     panelFocusRequested = false
     if (platform.canFocus(mode === 'detached')) panel.focus()
+    else panel.moveTop()
   }
 
   function syncPanelWindow() {
     if (!panel || !panelReady || !panelRequested || (mode === 'detached' && ball && !ball.isVisible())) return
     const main = options.mainWindow()
     const parent = mode === 'docked' && main && !main.isDestroyed() ? main : null
-    if (parent) panel.setAlwaysOnTop(false)
     if (panel.getParentWindow() !== parent) {
       const position = panel.getBounds()
       panel.setParentWindow(parent)
       const current = panel.getBounds()
       if (current.x !== position.x || current.y !== position.y) panel.setPosition(position.x, position.y)
     }
-    if (parent) {
-      if (parent.isMinimized() || !parent.isVisible()) {
-        panel.hide()
-        return
-      }
-    } else {
-      panel.setAlwaysOnTop(true, 'floating', 1)
+    panel.setAlwaysOnTop(false)
+    if (parent && (parent.isMinimized() || !parent.isVisible())) {
+      panel.hide()
+      return
     }
-    if (!panel.isVisible()) panel.showInactive()
+    if (mode === 'detached') ball?.setAlwaysOnTop(false)
+    if (!panel.isVisible()) {
+      panel.showInactive()
+      panel.moveTop()
+    }
     syncPanelHitArea()
   }
 
@@ -447,9 +448,15 @@ export function registerChatFabWindow(options: {
     window.on('move', followNativePanel)
     window.on('resize', followNativePanel)
     window.on('moved', () => {
-      if (panelNativeChange !== 'move') return
-      panelNativeChange = undefined
-      saveGeometry()
+      queueMicrotask(() => {
+        if (window !== panel || mode !== 'detached' || finishPanelGeometry || !panelVisualBounds
+          || panelNativeChange === 'resize') return
+        // 部分原生移动只发出 moved，程序设置的窗口位置已同步到 panelVisualBounds。
+        panelNativeChange = 'move'
+        followNativePanel()
+        panelNativeChange = undefined
+        saveGeometry()
+      })
     })
     window.on('resized', () => {
       if (panelNativeChange === 'resize') saveGeometry()
@@ -464,6 +471,7 @@ export function registerChatFabWindow(options: {
       panelDetached = undefined
       panelNativeChange = undefined
       panel = undefined
+      if (mode === 'detached') ball?.setAlwaysOnTop(true, 'floating')
       droppedPaths = []
       droppedReferences = []
       pendingSelections = []
@@ -516,6 +524,7 @@ export function registerChatFabWindow(options: {
     panelEntered = false
     panelFocusRequested = false
     panel?.hide()
+    if (mode === 'detached') ball?.setAlwaysOnTop(true, 'floating')
   })
 
   function dockPoint(main: BrowserWindow): Point {

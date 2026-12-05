@@ -67,6 +67,7 @@ function safeILinkDetails(error) {
   if (!(error instanceof Error) || error.name !== 'ILinkApiError') return {}
   const operation = iLinkOperations.has(error.operation) ? error.operation : undefined
   const outcome = error.outcome === 'rejected' || error.outcome === 'unknown' ? error.outcome : undefined
+  const failure = ['timeout', 'network', 'protocol'].includes(error.failure) ? error.failure : undefined
   const statusCode = Number.isInteger(error.statusCode) && error.statusCode >= 100 && error.statusCode <= 599
     ? error.statusCode : undefined
   const ret = Number.isSafeInteger(error.ret) && error.ret >= -999999 && error.ret <= 999999 && error.ret !== 0
@@ -74,6 +75,7 @@ function safeILinkDetails(error) {
   return {
     ...(operation ? { upstreamOperation: operation } : {}),
     ...(outcome ? { upstreamOutcome: outcome } : {}),
+    ...(failure ? { upstreamFailure: failure } : {}),
     ...(statusCode !== undefined ? { httpStatus: statusCode } : {}),
     ...(ret !== undefined ? { upstreamRet: ret } : {}),
   }

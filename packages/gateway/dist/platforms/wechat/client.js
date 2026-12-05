@@ -11,12 +11,14 @@ export class ILinkApiError extends Error {
     outcome;
     statusCode;
     ret;
-    constructor(operation, outcome, statusCode, ret) {
+    failure;
+    constructor(operation, outcome, statusCode, ret, failure) {
         super('微信 iLink 请求失败');
         this.operation = operation;
         this.outcome = outcome;
         this.statusCode = statusCode;
         this.ret = ret;
+        this.failure = failure;
         this.name = 'ILinkApiError';
     }
 }
@@ -63,20 +65,26 @@ export function createILinkClient(options) {
     async function decode(response, signal) {
         const declared = Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-length')?.[1];
         if (declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) > responseLimit))
-            throw new Error();
+            throw new ProviderError('protocol');
         const chunks = [];
         let size = 0;
         for await (const chunk of response.body) {
             signal.throwIfAborted();
             size += chunk.byteLength;
             if (size > responseLimit)
-                throw new Error();
+                throw new ProviderError('protocol');
             chunks.push(chunk);
         }
         signal.throwIfAborted();
-        const result = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+        let result;
+        try {
+            result = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+        }
+        catch {
+            throw new ProviderError('protocol');
+        }
         if (!object(result))
-            throw new Error();
+            throw new ProviderError('protocol');
         return result;
     }
     async function post(operation, body, timeoutMs, signal, retryBeforeSend = false, authorize) {
@@ -121,7 +129,9 @@ export function createILinkClient(options) {
                     continue;
                 if (error instanceof ILinkApiError)
                     throw error;
-                throw new ILinkApiError(operation, 'unknown', response?.status);
+                const code = timeout.signal.aborted ? 'timeout' : error instanceof ProviderError ? error.code : undefined;
+                const failure = code === 'timeout' || code === 'network' || code === 'protocol' ? code : undefined;
+                throw new ILinkApiError(operation, 'unknown', response?.status, undefined, failure);
             }
             finally {
                 clearTimeout(timer);

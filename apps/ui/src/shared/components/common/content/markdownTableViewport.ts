@@ -7,12 +7,12 @@ function scrollViewport(content: HTMLElement): HTMLElement {
   return document.documentElement
 }
 
-function cloneHeader(table: HTMLTableElement): HTMLTableElement {
+function cloneHeader(table: HTMLTableElement, scaleX: number): HTMLTableElement {
   const clone = table.cloneNode(false) as HTMLTableElement
   for (const part of table.querySelectorAll(':scope > colgroup, :scope > thead')) clone.append(part.cloneNode(true))
   clone.removeAttribute('id')
   clone.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'))
-  clone.style.width = clone.style.minWidth = `${table.getBoundingClientRect().width}px`
+  clone.style.width = clone.style.minWidth = `${table.getBoundingClientRect().width / scaleX}px`
   const cells = clone.querySelectorAll<HTMLElement>('thead :is(th, td)')
   table.querySelectorAll<HTMLElement>('thead :is(th, td)').forEach((cell, index) => {
     const target = cells[index]
@@ -21,7 +21,7 @@ function cloneHeader(table: HTMLTableElement): HTMLTableElement {
     for (const property of ['font', 'color', 'background-color', 'text-align', 'vertical-align', 'padding', 'border', 'white-space', 'line-height']) {
       target.style.setProperty(property, style.getPropertyValue(property))
     }
-    target.style.width = `${cell.getBoundingClientRect().width}px`
+    target.style.width = `${cell.getBoundingClientRect().width / scaleX}px`
     target.style.boxSizing = 'border-box'
   })
   return clone
@@ -45,6 +45,7 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   const track = document.createElement('div')
   scrollbar.append(track)
 
+  const observedTables = new Set<HTMLTableElement>()
   let tables: HTMLTableElement[] = []
   let shownHeader: HTMLTableElement | undefined
   let scroller: HTMLElement | undefined
@@ -54,8 +55,16 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
     if (!host.isConnected) return
     const bounds = viewport.getBoundingClientRect()
     const origin = overlayHost.getBoundingClientRect()
-    const top = viewport === document.documentElement ? 0 : Math.max(0, bounds.top + viewport.clientTop)
-    const bottom = viewport === document.documentElement ? window.innerHeight : Math.min(window.innerHeight, bounds.top + viewport.clientTop + viewport.clientHeight)
+    // DOMRect 使用屏幕坐标，浮层和滚动条使用布局坐标。聊天窗口过渡期间两者可能有缩放差。
+    if (!origin.width || !origin.height) return
+    const scaleX = origin.width / overlayHost.offsetWidth || 1
+    const scaleY = origin.height / overlayHost.offsetHeight || 1
+    const viewportScaleY = bounds.height / viewport.offsetHeight || 1
+    const viewportTop = bounds.top + viewport.clientTop * viewportScaleY
+    const top = viewport === document.documentElement ? 0 : Math.max(0, viewportTop)
+    const bottom = viewport === document.documentElement ? window.innerHeight : Math.min(window.innerHeight, viewportTop + viewport.clientHeight * viewportScaleY)
+    const localX = (x: number) => (x - origin.left) / scaleX - overlayHost.clientLeft
+    const localY = (y: number) => (y - origin.top) / scaleY - overlayHost.clientTop
     let pinned: HTMLTableElement | undefined
     let wide: HTMLElement | undefined
     for (const table of tables) {
@@ -68,11 +77,11 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
     header.hidden = !pinned
     if (pinned) {
       const wrapper = pinned.parentElement!
-      if (shownHeader !== pinned) header.replaceChildren(cloneHeader(pinned))
-      const height = pinned.tHead!.getBoundingClientRect().height
-      const visible = Math.min(height, wrapper.getBoundingClientRect().bottom - top)
-      header.style.top = `${top - origin.top - overlayHost.clientTop}px`
-      header.style.left = `${wrapper.getBoundingClientRect().left - origin.left - overlayHost.clientLeft}px`
+      if (shownHeader !== pinned) header.replaceChildren(cloneHeader(pinned, scaleX))
+      const height = pinned.tHead!.getBoundingClientRect().height / scaleY
+      const visible = Math.min(height, (wrapper.getBoundingClientRect().bottom - top) / scaleY)
+      header.style.top = `${localY(top)}px`
+      header.style.left = `${localX(wrapper.getBoundingClientRect().left)}px`
       header.style.width = `${wrapper.clientWidth}px`
       header.style.height = `${visible}px`
       const clone = header.firstElementChild as HTMLElement
@@ -85,8 +94,8 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
     if (wide) {
       track.style.width = `${wide.scrollWidth}px`
       scrollbar.style.width = `${wide.clientWidth}px`
-      scrollbar.style.left = `${wide.getBoundingClientRect().left - origin.left - overlayHost.clientLeft}px`
-      scrollbar.style.top = `${bottom - origin.top - overlayHost.clientTop - scrollbar.offsetHeight}px`
+      scrollbar.style.left = `${localX(wide.getBoundingClientRect().left)}px`
+      scrollbar.style.top = `${localY(bottom) - scrollbar.offsetHeight}px`
       if (scrollbar.scrollLeft !== wide.scrollLeft) scrollbar.scrollLeft = wide.scrollLeft
     }
   }
@@ -97,6 +106,18 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   function refresh() {
     tables = Array.from(content.querySelectorAll<HTMLTableElement>('table'))
       .filter(table => !table.closest('.md-floating-table-head') && table.parentElement?.matches('.md-table-scroll, .md-table-wrap'))
+    for (const table of observedTables) {
+      if (!tables.includes(table)) {
+        resize?.unobserve(table)
+        observedTables.delete(table)
+      }
+    }
+    for (const table of tables) {
+      if (!observedTables.has(table)) {
+        resize?.observe(table)
+        observedTables.add(table)
+      }
+    }
     shownHeader = undefined
     if (!overlayHost.contains(header)) overlayHost.append(header, scrollbar)
     schedule()
@@ -110,11 +131,13 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   if (content !== viewport) resize?.observe(viewport)
   document.addEventListener('scroll', schedule, { capture: true, passive: true })
   window.addEventListener('resize', refresh)
+  document.addEventListener('transitionend', schedule, true)
   scrollbar.addEventListener('scroll', syncScroll, { passive: true })
   refresh()
   return { refresh, dispose() {
     resize?.disconnect()
     window.removeEventListener('resize', refresh)
+    document.removeEventListener('transitionend', schedule, true)
     document.removeEventListener('scroll', schedule, true)
     if (frame) cancelAnimationFrame(frame)
     header.remove()

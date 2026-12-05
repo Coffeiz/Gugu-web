@@ -394,15 +394,18 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
       && error.options.transportCode === 'ECONNRESET'
     const serverStreamError = error instanceof ProviderError && error.code === 'upstream'
       && error.options.stage === 'stream' && error.options.upstreamType === 'api_error'
-    // 已显示正文时只恢复纯文本，并核对前缀。出现工具块或思考块时保留原失败。
-    const recoverVisible = Boolean(visible) && (connectionReset || serverStreamError || (missingBlock && error.eventType === 'content_block_stop'))
+    const textOnlyRecovery = Boolean(visible) && (connectionReset || (missingBlock && error.eventType === 'content_block_stop'))
       && [...blocks.values()].every(({ block }) => block.type === 'text')
-    if ((missingBlock && !visible && !partialOutput) || recoverVisible) {
+    // 上游主动终止流时允许重新生成尚未发布的思考，已有工具草稿时保留原失败。
+    const serverErrorRecovery = serverStreamError && started && [...blocks.values()].every(({ block }) => block.type !== 'tool_use')
+    const recoverVisible = Boolean(visible) && (textOnlyRecovery || serverErrorRecovery)
+    if ((missingBlock && !visible && !partialOutput) || textOnlyRecovery || serverErrorRecovery) {
       try {
         const message = await requestJson(dependencies, anthropicRequest(input, false), input.signal)
+        const recoveryBlockTypes = serverErrorRecovery ? ['text', 'thinking', 'redacted_thinking'] : ['text']
         if (recoverVisible && (!Array.isArray(message.content)
-          || message.content.some(block => record(block).type !== 'text')
-          || !message.content.map(block => text(record(block).text)).join('').startsWith(visible))) {
+          || message.content.some(block => !recoveryBlockTypes.includes(text(record(block).type)))
+          || !message.content.map(record).filter(block => block.type === 'text').map(block => text(block.text)).join('').startsWith(visible))) {
           throw new ProviderError('protocol', { requestStarted: true, outputStarted: true, stage: 'stream', protocolDetail: 'recovery_content_mismatch', streamEvent, streamBlockIndex })
         }
         const recovered = result(message, input, dependencies)
@@ -414,8 +417,8 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
       } catch (recoveryError) {
         if (input.signal.aborted) throw new ProviderError('cancelled')
         observe(() => dependencies.diagnose?.('anthropic_nonstream_recovery_failed', recoveryError))
-        throw recoveryError instanceof ProviderError ? new ProviderError(recoveryError.code, { ...recoveryError.options, outputStarted: recoverVisible || recoveryError.options.outputStarted, retryable: false })
-          : new ProviderError('protocol', { requestStarted: true, outputStarted: recoverVisible, retryable: false })
+        throw recoveryError instanceof ProviderError ? new ProviderError(recoveryError.code, { ...recoveryError.options, outputStarted: partialOutput || recoverVisible || recoveryError.options.outputStarted, retryable: false })
+          : new ProviderError('protocol', { requestStarted: true, outputStarted: partialOutput || recoverVisible, retryable: false })
       }
     }
     if (error instanceof ProviderError) throw new ProviderError(error.code, { ...error.options, outputStarted: error.options.outputStarted || !!visible || partialOutput,

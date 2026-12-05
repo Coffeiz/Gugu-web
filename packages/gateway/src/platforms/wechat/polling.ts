@@ -55,6 +55,7 @@ export async function connectWechatPolling<File = never>(options: WechatPollingO
     finally { if (timer) clearTimeout(timer); stopped.abort() }
   }
   async function poll(): Promise<void> {
+    let retryDelay = 3_000
     try {
       while (!signal.aborted) {
         try {
@@ -99,10 +100,12 @@ export async function connectWechatPolling<File = never>(options: WechatPollingO
             await options.cursor?.write(nextCursor)
             cursor = nextCursor
           }
+          retryDelay = 3_000
         } catch (error) {
           if (signal.aborted) return
           report('poll-unavailable', error)
-          await sleep(3_000, signal)
+          await sleep(retryDelay, signal)
+          retryDelay = Math.min(retryDelay * 2, 30_000)
         }
       }
     } catch {
