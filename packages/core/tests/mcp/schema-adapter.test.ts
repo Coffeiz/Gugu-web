@@ -19,4 +19,24 @@ describe('MCP 工具参数校验',()=>{
  it('先按 MCP schema 兼容规则归一化再校验',()=>{
   expect(validateInputArguments('mcp_gaode_lookup',{type:'object',properties:{query:{type:'string'}},required:['query']},{query:123})).toEqual({success:true,data:{query:'123'}})
  })
+ it('把数字字段的引号内数值转为 number，保留字符串并继续校验范围', () => {
+  const schema = {
+   type: 'object',
+   properties: {
+    issue_number: { type: 'number', minimum: 1 },
+    repo: { type: 'string' },
+    filters: { type: 'array', items: { type: 'object', properties: { score: { type: 'number' } }, required: ['score'] } },
+   },
+   required: ['issue_number', 'repo'],
+   additionalProperties: false,
+  }
+  const validate = (issue_number: unknown) => validateInputArguments('mcp_github_issue_read', schema, { issue_number, repo: '005', filters: [{ score: '0.25' }] })
+  const expected = { success: true, data: { issue_number: 56222, repo: '005', filters: [{ score: 0.25 }] } }
+  expect(validate('56222')).toEqual(expected)
+  expect(validate(56222)).toEqual(expected)
+  expect(validate('0')).toMatchObject({ success: false, error: { issues: [{ path: 'issue_number', rule: 'minimum' }] } })
+  for (const value of [' ', '0x10', '5号', '9007199254740993', true]) expect(validate(value)).toMatchObject({
+   success: false, error: { issues: [{ path: 'issue_number', rule: 'type' }] },
+  })
+ })
 })

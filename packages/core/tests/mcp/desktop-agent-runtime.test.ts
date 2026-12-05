@@ -30,11 +30,11 @@ it('Desktop 从本地 MCP 配置发现 owner 工具并调用服务端原名', as
         return {
           async connect() { await connectAction?.() },
           async listTools() { return { tools: [{ name: 'lookup', description: '查找地点', inputSchema: {
-            type: 'object', properties: { query: { type: 'string' } }, required: ['query'],
+            type: 'object', properties: { query: { type: 'string' }, limit: { type: 'number', minimum: 1 } }, required: ['query', 'limit'],
           } }] } },
           async callTool(name, args) {
             calls.push(name)
-            expect(args).toEqual({ query: '附近咖啡馆' })
+            expect(args).toEqual({ query: '附近咖啡馆', limit: 2 })
             return { content: [{ type: 'text', text: '找到两家' }] }
           },
           async close() {},
@@ -52,13 +52,16 @@ it('Desktop 从本地 MCP 配置发现 owner 工具并调用服务端原名', as
       items: [{ id: saved.id, state: 'ok', loaded_tool_count: 1, loaded_tool_names: ['mcp_places_lookup'] }],
     })
     await expect(mcp.directory('00000000-0000-4000-8000-000000000099')).resolves.toEqual([])
-    await expect(mcp.dispatchForAgent(ownerId, saved.id, 'mcp_places_lookup', { query: '附近咖啡馆' }))
+    const args = { query: '附近咖啡馆', limit: '2' }
+    await expect(mcp.dispatchForAgent(ownerId, saved.id, 'mcp_places_lookup', { ...args, limit: '0' }))
+      .resolves.toMatchObject({ executed: false })
+    await expect(mcp.dispatchForAgent(ownerId, saved.id, 'mcp_places_lookup', args))
       .resolves.toEqual({ result: '找到两家', executed: true })
     connectAction = async () => { throw new Error('合成连接失败') }
-    await expect(mcp.dispatchForAgent(ownerId, saved.id, 'mcp_places_lookup', { query: '附近咖啡馆' }))
+    await expect(mcp.dispatchForAgent(ownerId, saved.id, 'mcp_places_lookup', args))
       .resolves.toMatchObject({ executed: false })
     connectAction = () => desktopMcp(runtime.db, ownerId, crypto).write(saved.id, { enabled: false })
-    await expect(mcp.dispatchForAgent(ownerId, saved.id, 'mcp_places_lookup', { query: '附近咖啡馆' }))
+    await expect(mcp.dispatchForAgent(ownerId, saved.id, 'mcp_places_lookup', args))
       .resolves.toMatchObject({ executed: false })
     expect(calls).toEqual(['lookup'])
   } finally {

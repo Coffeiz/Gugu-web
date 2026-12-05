@@ -40,7 +40,7 @@ export function validateInputArguments(name:string,schema:unknown,input:unknown)
  if(validateInputSchema(schema)!==null){
   return {success:false,error:invalid(input)}
  }
- const normalized=normalizeToolInput(definition,input)
+ const normalized=normalizeToolInput(definition,input,{coerceNumberStrings:true})
  if(!normalized||typeof normalized!=='object'||Array.isArray(normalized)){
   return {success:false,error:invalid(normalized)}
  }

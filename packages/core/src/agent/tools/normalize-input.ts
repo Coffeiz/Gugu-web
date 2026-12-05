@@ -5,7 +5,7 @@ import { asciiDecimalDigits, decimalDigitPattern } from '../../shared/unicode-de
 import type { PreparedToolDefinition } from '../models.js'
 
 type Schema = Readonly<Record<string, unknown>>
-interface NormalizationState { strict: readonly string[]; adaptations?: string[] }
+interface NormalizationState { strict: readonly string[]; adaptations?: string[]; coerceNumberStrings?: boolean }
 function adapted(state: NormalizationState, path: string, label: string): void {
   state.adaptations?.push(`${path || 'args'}:${label}`)
 }
@@ -125,9 +125,10 @@ function normalizeValue(schema: unknown, input: unknown, field: string, state: N
     adapted(state, path, 'string_to_boolean')
     return text.toLowerCase() === 'true'
   }
-  if (types.size === 1 && types.has('number') && schema['x-coerce-number'] === true && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/u.test(text)) {
+  if (types.size === 1 && types.has('number') && (state.coerceNumberStrings || schema['x-coerce-number'] === true)
+    && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/u.test(text)) {
     const number = Number(text)
-    if (Number.isFinite(number)) {
+    if (Number.isFinite(number) && (!state.coerceNumberStrings || !Number.isInteger(number) || Number.isSafeInteger(number))) {
       adapted(state, path, 'string_to_number')
       return number
     }
@@ -192,7 +193,9 @@ export function unwrapToolInputEnvelope(input: Record<string, unknown>, matchesA
 }
 
 /** 仅做已迁移的无歧义标量与容器兼容；随后仍必须经过工具 validator，不授予任何能力。 */
-export function normalizeToolInput(definition: PreparedToolDefinition, input: unknown, context: { defaultYear?: number; strictArrayFields?: readonly string[]; adaptations?: string[] } = {}): unknown {
+export function normalizeToolInput(definition: PreparedToolDefinition, input: unknown, context: {
+  defaultYear?: number; strictArrayFields?: readonly string[]; adaptations?: string[]; coerceNumberStrings?: boolean
+} = {}): unknown {
   if (!object(input)) return input
   const wire = definition.schema
   const functionSchema = object(wire.function) ? wire.function.parameters : wire.input_schema
@@ -200,7 +203,9 @@ export function normalizeToolInput(definition: PreparedToolDefinition, input: un
   const alias: Record<string, string> = {
     create_project: 'project_name', update_project: 'project_name',
   }
-  const state: NormalizationState = { strict: context.strictArrayFields ?? [], adaptations: context.adaptations }
+  const state: NormalizationState = {
+    strict: context.strictArrayFields ?? [], adaptations: context.adaptations, coerceNumberStrings: context.coerceNumberStrings,
+  }
   const properties = object(functionSchema.properties) ? functionSchema.properties : {}
   const contactTool = ['create_contact', 'update_contact', 'delete_contact'].includes(definition.name)
   const unwrapped = unwrapToolInputEnvelope(input, args =>

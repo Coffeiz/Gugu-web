@@ -12,6 +12,7 @@ function fixture(callResponse?:unknown, callError?:unknown, connectError?:unknow
  let receivedSignal:AbortSignal|undefined
  let currentRow={...row}
  const receivedAuthorization:string[]=[]
+ const receivedArguments:Record<string,unknown>[]=[]
  const service=createMcpRuntime({
   configs:async user=>user===owner?[currentRow]:[],enabled:()=>enabled,maxTools:5,builtinNames:async()=>new Set(['builtin_tool']),
   decrypt:{async decrypt(input){return input.ciphertext.startsWith('cipher-endpoint')?`https://mcp.example/${input.ciphertext.slice('cipher-endpoint'.length)||'rpc'}`:JSON.stringify({auth:input.ciphertext==='cipher-creds-v2'?'rotated-synthetic-secret':'synthetic-secret'})}},
@@ -20,12 +21,16 @@ function fixture(callResponse?:unknown, callError?:unknown, connectError?:unknow
    receivedAuthorization.push(input.headers.Authorization??'')
    assert.notEqual(input.fetch,globalThis.fetch)
    return {async connect(){connects++;if(connectError)throw connectError},async listTools(){listed++;return {tools:[
-    {name:'geocode',description:'地址查询',inputSchema:{type:'object',properties:{address:{type:'string',minLength:2,examples:['private']}},required:['address'],additionalProperties:false}},
+    {name:'geocode',description:'地址查询',inputSchema:{type:'object',properties:{address:{type:'string',minLength:2,examples:['private']},limit:{type:'number',minimum:1}},required:['address'],additionalProperties:false}},
     {name:'not_allowed',inputSchema:{type:'object'}},{name:'builtin_tool',inputSchema:{type:'object'}},
-   ]}},async callTool(name:string,args:Record<string,unknown>,options?:{signal?:AbortSignal}){calls++;receivedSignal=options?.signal;if(callError)throw callError;return callResponse??{isError:false,content:[{type:'text',text:`called:${name}:${String(args.address)}`}]}},async close(){closed++}}
+   ]}},async callTool(name:string,args:Record<string,unknown>,options?:{signal?:AbortSignal}){
+    calls++;receivedArguments.push(args);receivedSignal=options?.signal
+    if(callError)throw callError
+    return callResponse??{isError:false,content:[{type:'text',text:`called:${name}:${String(args.address)}`}]}
+   },async close(){closed++}}
   },
  })
- return {service,setEnabled(v:boolean){enabled=v},setRow(next:typeof currentRow){currentRow=next},stats:()=>({closed,transportClosed,connects,listed,calls}),receivedAuthorization:()=>receivedAuthorization,receivedSignal:()=>receivedSignal}
+ return {service,setEnabled(v:boolean){enabled=v},setRow(next:typeof currentRow){currentRow=next},stats:()=>({closed,transportClosed,connects,listed,calls}),receivedAuthorization:()=>receivedAuthorization,receivedSignal:()=>receivedSignal,receivedArguments}
 }
 
 test('Agent 探测刷新已保存连接，只发现工具，失败分类不返回上游正文',async()=>{
@@ -242,9 +247,12 @@ test('MCP 工具调用按 Python 错误契约拒绝缺失或非法字段，不�
  await f.service.close()
 })
 
-test('MCP 参数按 Python 兼容规则归一化后才发送给 server',async()=>{
+test('MCP 外发参数按声明保留字符串和数字类型，越界的数字不会调用服务端',async()=>{
  const f=fixture()
- assert.deepEqual(await f.service.dispatch(owner,server,'mcp_gaode_geocode',{address:123 as never}),{result:'called:geocode:123'})
- assert.equal(f.stats().calls,1)
- await f.service.close()
+ try{
+  const invalid=await f.service.dispatchForAgent(owner,server,'mcp_gaode_geocode',{address:'123',limit:'0'})
+  assert.equal('executed' in invalid&&invalid.executed,false)
+  assert.deepEqual(await f.service.dispatch(owner,server,'mcp_gaode_geocode',{address:123,limit:'2'}),{result:'called:geocode:123'})
+  assert.deepEqual(f.receivedArguments,[{address:'123',limit:2}])
+ }finally{await f.service.close()}
 })
