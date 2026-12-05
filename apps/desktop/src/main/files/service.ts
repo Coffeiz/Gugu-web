@@ -723,7 +723,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     return current
   }
 
-  const scope = async (directoryId: unknown, create = false, browse = false) => {
+  const scope = async (directoryId: unknown, create = false, browse?: 'automatic' | 'manual') => {
     if (directoryId === 'skill-packages')
       return workspaceFiles('personal', () => skillRoot(create), native, thumbnailCache)
     if (typeof directoryId === 'string' && directoryId.startsWith('project:')) {
@@ -738,7 +738,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       return workspaceFiles(directoryId as `project:${number}`, async () => projectRoot, native, thumbnailCache)
     }
     const binding = await workspaces.get(directoryId)
-    if (browse) await workspaces.prepareBrowse(binding)
+    if (browse) await workspaces.prepareBrowse(binding, browse === 'manual')
     return workspaceFiles(binding.id, () => workspaces.resolveRoot(binding), native, thumbnailCache, Boolean(binding.smb))
   }
   async function resolveAgentFile(path: unknown) {
@@ -1289,7 +1289,10 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       return await withDirectory(directoryId ?? 'personal', async () => {
         const createsProjectDirectory = command.action === 'mkdir' || command.action === 'upload' || command.action === 'move-dropped'
           || (command.action === 'reveal' && native !== undefined && path === '')
-        const files = await scope(directoryId, createsProjectDirectory, command.action === 'list')
+        const browse = command.action === 'list'
+          ? ('reconnect' in command && command.reconnect === true ? 'manual' : 'automatic')
+          : undefined
+        const files = await scope(directoryId, createsProjectDirectory, browse)
         if (!files) {
           if (command.action === 'list' && path === '') return []
           throw new DesktopError('not_found', '项目目录尚未创建')

@@ -167,6 +167,9 @@ interface AgentDependencies {
   projectTrashStorage: ReturnType<typeof createLocalProjectTrashStorage>
   projectDirectoryRenamer: ReturnType<typeof createLocalProjectDirectoryRenamer>
   canRebuildAgentMemoryIndex: () => boolean
+  publishPersonalMemoryChanged?: (owner: string) => void
+  publishPersonalHistoryChanged?: (owner: string) => void
+  delegatePersonalCompaction?: (identity: RunIdentity, throughRun: string) => Promise<boolean>
   bubblewrapRootfs: string | undefined
   shellMounts: ReturnType<typeof createTerminalWorkspaceMounts>
   readAgentShellSnapshot: ReturnType<typeof createAgentShellSnapshotReader>
@@ -799,7 +802,7 @@ export async function createAgentServices(options: AgentDependencies) {
     const baseContext = {
       digest,
       nextId: randomUUID,
-      finalization: { async complete() {} },
+      finalization: { async complete(input: { identity: RunIdentity }) { options.publishPersonalHistoryChanged?.(input.identity.ownerId) } },
       references: withViewMediaReferences({
         async dehydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
         async hydrate(entry: import('@gugu/core/agent').MessageEntry) { return entry.message },
@@ -834,6 +837,7 @@ export async function createAgentServices(options: AgentDependencies) {
         async claim() { return await legacyReflectionClaim() ?? await reflectionIntervals?.claim() ?? null },
         writer: createLocalOwnerReflectionWriter({
           core, storageRoot: config.storageLocalPath, authorize: authorizeOwnerReflectionWrite,
+          onMemoryChanged: options.publishPersonalMemoryChanged,
         }),
         checkSource: source,
         extract: createOwnerReflectionExtractor({
@@ -972,6 +976,7 @@ export async function createAgentServices(options: AgentDependencies) {
           await publisher.publishResourceChanged({ ownerId: identity.ownerId, resource: 'sessions', operation: 'update', entityId: Number(identity.sessionId), origin: null })
       },
       compactionPool: pool,
+      delegateCompaction: options.delegatePersonalCompaction,
       observation: loopScopeTrace?.observation,
       source,
       rag: {
@@ -1067,6 +1072,7 @@ export async function createAgentServices(options: AgentDependencies) {
             ...(memoryEnabled && process.platform === 'linux' && core.receipts && canRebuildAgentMemoryIndex() ? {
               remember: createLocalAgentRememberPort({
                 core, storageRoot: config.storageLocalPath, authorize: authorizeRunWrite,
+                onMemoryChanged: options.publishPersonalMemoryChanged,
                 embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
               }),
             } : {}),

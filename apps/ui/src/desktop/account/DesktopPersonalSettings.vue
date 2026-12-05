@@ -13,16 +13,17 @@ import { callDesktopBridge, hasDesktopTelegramGateway, requestDesktopTelegram, t
 import DesktopTelegramGateway from '../im/connect/platforms/telegram/DesktopTelegramGateway.vue'
 import DesktopAgentModel from './DesktopAgentModel.vue'
 import DesktopTrackSettings from './DesktopTrackSettings.vue'
+import DesktopSyncSettings from './DesktopSyncSettings.vue'
 import DesktopFileOpenSettings from './DesktopFileOpenSettings.vue'
 import DesktopWorkspaceSettings from './DesktopWorkspaceSettings.vue'
 import RemoteAccountPane from './index.vue'
 import { desktopImSettingsAdapter } from '../im/connect/adapter'
 
-defineProps<{ show: boolean; connected: boolean; initialNav: 'info' | 'prefs'; refreshImportedData?: () => void }>()
+defineProps<{ show: boolean; initialNav: 'info' | 'prefs'; refreshImportedData?: () => void }>()
 defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const loadDesktopDevice = () => callDesktopBridge(bridge => bridge.deviceInfo())
+const loadDevices = (page: number) => callDesktopBridge(bridge => bridge.onlineDevices(page))
 const missingModel = ref(false)
 const telegramSnapshot = ref<DesktopTelegramSnapshot>()
 const telegramBindingStep = ref<TelegramBindingStep>()
@@ -58,14 +59,9 @@ onMounted(async () => {
 
 <template>
   <ProfileModal desktop :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectTelegram" :show="show" :initial-nav="initialNav" @close="$emit('close')" :refresh-imported-data="refreshImportedData">
-    <template #device-info><ProfileDevicePane :load-desktop-device="loadDesktopDevice" /></template>
-    <template #local-status>
+    <template #device-info><ProfileDevicePane :load-devices="loadDevices" /></template>
+    <template #desktop-update>
       <DesktopUpdatePane />
-      <div class="pm-sep"></div>
-      <section class="pm-section">
-        <h3 class="pm-section-label">{{ $t('pageUi.localService') }}</h3>
-        <p class="pm-field-hint" role="status">{{ connected ? $t('pageUi.coreConnectedHint') : $t('pageUi.coreConnecting') }}</p>
-      </section>
     </template>
     <template #telegram-status="{ setConfigured }">
       <DesktopTelegramGateway :saved-snapshot="telegramSnapshot" @configured="setConfigured" />
@@ -78,7 +74,11 @@ onMounted(async () => {
       <div v-if="hasDesktopAgentModelBridge() && hasDesktopAuxiliaryModelBridge()" class="pm-sep" aria-hidden="true"></div>
       <DesktopAuxiliaryModels />
     </template>
-    <template #desktop-privacy><DesktopTrackSettings /></template>
+    <template #desktop-privacy>
+      <DesktopTrackSettings />
+      <div class="pm-sep" aria-hidden="true"></div>
+      <DesktopSyncSettings />
+    </template>
     <template #desktop-file-settings><DesktopFileOpenSettings /></template>
     <template #desktop-workspaces><DesktopWorkspaceSettings /></template>
     <template #desktop-logs><DesktopLogs /></template>

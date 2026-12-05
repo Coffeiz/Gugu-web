@@ -20,7 +20,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
   const opening = new Map<string, AbortController>()
   const observers = new Map<string, AbortController>()
   async function observeRun(id: number, runId: string, operationId: string,
-    streaming: ((event: DesktopAgentChatEvent) => void) | undefined, connection: unknown, replaying = false) {
+    streaming: ((event: DesktopAgentChatEvent) => void) | undefined, connection: unknown,
+    replaying = false, releaseSend?: () => void) {
     const observed = connection instanceof AbortSignal ? connection : undefined
     // 和 Web SSE 一样，持续观察直到 Run 终态或 Renderer 断开，不用固定时限截断长任务。
     if (observers.has(operationId)) throw new DesktopError('conflict', '聊天事件连接已存在')
@@ -48,6 +49,9 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           continue
         }
         cursor = page.cursor
+        // Core 已提交终态并释放会话，历史回填期间也可以接收下一条消息。
+        if (['completed', 'cancelled', 'failed', 'unknown', 'startup_failed'].includes(page.status))
+          releaseSend?.()
         for (const event of page.events) {
           if (event.type === 'interaction_required') awaitingUserInteraction = event.resolved !== true
           if (event.type === 'interaction_resolved') awaitingUserInteraction = false
@@ -152,6 +156,9 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
           const deliverySignal = connection instanceof AbortSignal
             ? AbortSignal.any([connection, delivery.signal]) : delivery.signal
           sending.set(id, active)
+          const releaseSend = () => {
+            if (sending.get(id) === active) sending.delete(id)
+          }
           try {
             const slash = parseAgentCommand(text)
             if (slash?.recognized && slash.name === 'workspace' && !attachments.length && !references.length) {
@@ -167,6 +174,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               }
               reply ??= '请使用 /workspace help 查看可用操作。'
               const appended = await host.request<{ userMessageId?: number; messages?: DesktopAgentMessage[] }>('agent.sessions.append', { id, text, reply, ...(clientMessageId ? { clientId: clientMessageId } : {}) }, operationId)
+              releaseSend()
               if (streaming && !deliverySignal.aborted) {
                 streaming({ type: 'session_id', operationId, session_id: id,
                   ...(Number.isSafeInteger(appended.userMessageId) ? { user_message_id: appended.userMessageId } : {}),
@@ -186,7 +194,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               })
               active.runId = operation
               if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId: operation })
-              return await observeRun(id, operation, operationId, streaming || undefined, deliverySignal)
+              return await observeRun(id, operation, operationId, streaming || undefined, deliverySignal, false, releaseSend)
             }
             const selection = await model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined)
             const embedding = await resolveEmbedding?.()
@@ -205,10 +213,10 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               ...(clientMessageId ? { client_message_id: clientMessageId } : {}),
             })
             if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId })
-            return await observeRun(id, runId, operationId, streaming || undefined, deliverySignal)
+            return await observeRun(id, runId, operationId, streaming || undefined, deliverySignal, false, releaseSend)
           } finally {
             opening.delete(operationId)
-            sending.delete(id)
+            releaseSend()
           }
         }
         if (command.action === 'resume' && 'id' in command && typeof command.id === 'number'

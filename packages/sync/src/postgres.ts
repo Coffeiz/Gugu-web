@@ -1,10 +1,13 @@
 import { installEnterpriseWorkspace, installEnterpriseNotificationEvents } from '#workspace-schema'
 import type { Pool } from 'pg'
 import { colors } from '#fields'
+import { installMemoryCompaction } from '@gugu/sync/memory/compaction'
+import { installMemoryRecords } from '@gugu/sync/memory/store'
+import { installMemoryHistory } from '@gugu/sync/memory/history'
 
 export const enterpriseProjectLock = 1937338019
 
-/** 企业宿主单独装配。托管服务继续沿用自己的迁移账本。 */
+/** WebHost单独装配。托管服务继续沿用自己的迁移账本。 */
 export async function installEnterpriseProjectSync(pool: Pool) {
   const db = await pool.connect()
   try {
@@ -86,6 +89,12 @@ export async function installEnterpriseProjectSync(pool: Pool) {
     }
     if (!(await db.query("SELECT to_regprocedure('gugu_sync.announce_notifications()') AS existing")).rows[0].existing)
       await installEnterpriseNotificationEvents(db)
+    if (!(await db.query("SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('gugu_sync.memory_compaction_jobs') AND attname='payload' AND NOT attisdropped")).rowCount)
+      await installMemoryCompaction(db)
+    if (!(await db.query("SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('gugu_sync.memory_host_replica') AND attname='history' AND NOT attisdropped")).rowCount)
+      await installMemoryRecords(db)
+    if (!(await db.query("SELECT to_regclass('gugu_sync.memory_history_turns') AS existing")).rows[0].existing)
+      await installMemoryHistory(db)
     await db.query('COMMIT')
   } catch (error) {
     await db.query('ROLLBACK')

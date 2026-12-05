@@ -14,6 +14,21 @@ export const remoteLoginBodySchema = z.object({
 
 /** 设备标识用于标记会话，认证仍由服务端验证凭据。 */
 export const deviceIdSchema = z.uuid()
+export const onlineDevicePlatformSchema = z.enum(['darwin', 'win32', 'linux'])
+export const onlineDevicesSchema = z.object({
+  page: z.number().int().min(1),
+  page_size: z.number().int().min(1).max(50),
+  total: z.number().int().nonnegative(),
+  items: z.array(z.object({
+    client: z.enum(['desktop', 'web']),
+    device_id: deviceIdSchema.nullable(),
+    platform: onlineDevicePlatformSchema.nullish(),
+    last_seen_at: z.iso.datetime({ offset: true }),
+    current: z.boolean(),
+  })).max(50),
+})
+export type OnlineDevices = z.infer<typeof onlineDevicesSchema>
+
 export const saasLoginBodySchema = remoteLoginBodySchema.extend({
   device_id: deviceIdSchema.optional(),
 })
@@ -51,6 +66,7 @@ export const remoteSessionSchema = z.object({
   workspaceSync: z.literal(true).optional(),
   taskNoticeSync: z.literal(true).optional(),
   preferenceSync: z.literal(true).optional(),
+  memorySync: z.literal(true).optional(),
   provider: z.enum(['self-hosted', 'official-saas']),
   origin: z.string(),
   accountId: remoteUserSchema.shape.id,
@@ -76,10 +92,11 @@ export type ProjectSyncStatus = {
   workspace?: Pick<ProjectSyncStatus, 'bound' | 'initialized' | 'unavailable' | 'rejectedCount' | 'canvasEnabled'>
 }
 export type ProjectSyncAction = { origin: string; accountId: string; action: 'enable-auto' | 'enable-workspace' | 'enable-all' }
-export type RemoteAccountAction = ProjectSyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
+export type MemorySyncAction = { origin: string; accountId: string; action: 'set-memory-sync'; enabled: boolean }
+export type RemoteAccountAction = ProjectSyncAction | MemorySyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
   | { origin: string; accountId: string; action: 'save-profile'; displayName: string | null }
 
 export type RemoteAccountState =
   | { state: 'signed-out' }
-  | { state: 'connected'; origin: string; user: RemoteUser; enterpriseProjects?: true; enterpriseWorkspace?: true; enterpriseTaskNotices?: true; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean }
+  | { state: 'connected'; origin: string; user: RemoteUser; enterpriseProjects?: true; enterpriseWorkspace?: true; enterpriseTaskNotices?: true; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean; memorySyncEnabled?: boolean }
   | { state: 'offline' | 'expired'; origin: string }

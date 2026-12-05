@@ -72,7 +72,7 @@
               <slot name="device-info"><ProfileDevicePane v-if="!desktop" /></slot>
             </template>
             <template v-if="desktop && activeNav === 'info'">
-              <slot name="local-status" />
+              <slot name="desktop-update" />
             </template>
           </template>
         </div>

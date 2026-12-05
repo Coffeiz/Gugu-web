@@ -6,12 +6,37 @@ const spies = vi.hoisted(() => ({
   removeListener: vi.fn(),
   invoke: vi.fn(async () => ({ ok: true, result: [] })),
 }))
+const boot = vi.hoisted(() => {
+  const button = {}
+  const addEventListener = vi.fn()
+  vi.stubGlobal('document', { addEventListener, getElementById: (id: string) => id === 'project-boot-close' ? button : null })
+  return { button, addEventListener }
+})
 vi.mock('electron', () => ({
   webUtils: { getPathForFile: spies.getPathForFile },
   contextBridge: { exposeInMainWorld: spies.expose },
   ipcRenderer: { invoke: spies.invoke, on: spies.on, removeListener: spies.removeListener },
 }))
 import '../src/preload/index.js'
+
+it('项目窗口在组件挂载前可用骨架按钮或系统操作关闭，挂载后由编辑器处理系统关闭', () => {
+  const [, bridge] = spies.expose.mock.calls.find(([key]) => key === 'guguProjectWindow')!
+  const [, click] = boot.addEventListener.mock.calls.find(([event]) => event === 'click')!
+  const [, systemClose] = spies.on.mock.calls.find(([channel]) => channel === 'gugu:project-window:prepare-close')!
+  spies.invoke.mockClear()
+  click({ target: {} })
+  expect(spies.invoke).not.toHaveBeenCalled()
+  click({ target: boot.button })
+  systemClose()
+  expect(spies.invoke.mock.calls).toEqual([['gugu:project-window:close'], ['gugu:project-window:close']])
+
+  const flushAndClose = vi.fn()
+  const stop = bridge.onPrepareClose(flushAndClose)
+  systemClose()
+  expect(flushAndClose).toHaveBeenCalledOnce()
+  expect(spies.invoke).toHaveBeenCalledTimes(2)
+  stop()
+})
 
 it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron 对象', async () => {
   const [name, bridge] = spies.expose.mock.calls.find(([key]) => key === 'guguDesktop')!
@@ -54,7 +79,6 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'deleteCanvasRelation',
     'deleteClient',
     'deleteNote',
-    'deviceInfo',
     'exportBusinessArchive',
     'feishuPairing',
     'files',
@@ -65,10 +89,13 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'onAgentRunChanged',
     'onCalendarSyncChanged',
     'onClientsChanged',
+    'onPreferencesChanged',
     'onProjectsChanged',
+    'onRemoteNotificationsChanged',
     'onScheduleChanged',
     'onTelegramConnectionChanged',
     'onboarding',
+    'onlineDevices',
     'openDroppedFileReference',
     'preflightBusinessArchive',
     'projectBoard',
@@ -80,8 +107,10 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'receipt',
     'remoteAccount',
     'remoteByok',
+    'remoteFeedback',
     'remoteLogin',
     'remoteLogout',
+    'remoteNotifications',
     'renameClient',
     'renameProject',
     'resources',
@@ -105,6 +134,8 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
     'uploadAgentAttachment',
     'wechatPairing',
   ])
+  await bridge.onlineDevices(2)
+  expect(spies.invoke).toHaveBeenLastCalledWith('gugu:devices:online', 2)
   const bind = { action: 'enable-auto', origin: 'https://example.test', accountId: 'synthetic-account' }
   await bridge.remoteAccount(bind)
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:remote-account:status', bind)
@@ -168,8 +199,8 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
   expect(spies.removeListener).toHaveBeenCalledWith(runChannel, runListener)
   await bridge.onboarding()
   expect(spies.invoke).toHaveBeenCalledWith('gugu:onboarding:state:get')
-  await bridge.appearance()
-  expect(spies.invoke).toHaveBeenCalledWith('gugu:preferences:appearance:get')
+  await bridge.appearance({ refreshRemote: true })
+  expect(spies.invoke).toHaveBeenLastCalledWith('gugu:preferences:appearance:get', { refreshRemote: true })
   await bridge.updateAppearance({ theme: 'dark' })
   expect(spies.invoke).toHaveBeenCalledWith('gugu:preferences:appearance:update', { theme: 'dark' })
   await bridge.createProject('合成计划')

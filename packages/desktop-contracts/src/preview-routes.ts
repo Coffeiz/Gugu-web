@@ -36,7 +36,7 @@ export const mailPreviewRoute = { endpoint: '/__desktop-preview/mail', methods: 
 
 export const desktopPreviewRoutes = [
   { endpoint: '/__desktop-preview/logs', methods: ['readLogs'] },
-  { endpoint: '/__desktop-preview/preferences', methods: ['appearance', 'updateAppearance', 'onboarding', 'agentPreference', 'deviceInfo', 'remoteAccount', 'remoteNotifications', 'remoteFeedback', 'projectSyncRevision', 'remoteLogin', 'remoteLogout', 'remoteByok', 'agentUsage', 'dataInventory', 'exportBusinessArchive', 'preflightBusinessArchive', 'applyBusinessArchive', 'clearAgentMemory', 'clearAgentAttachments'] },
+  { endpoint: '/__desktop-preview/preferences', methods: ['appearance', 'updateAppearance', 'onboarding', 'agentPreference', 'onlineDevices', 'remoteAccount', 'remoteNotifications', 'remoteFeedback', 'projectSyncRevision', 'remoteLogin', 'remoteLogout', 'remoteByok', 'agentUsage', 'dataInventory', 'exportBusinessArchive', 'preflightBusinessArchive', 'applyBusinessArchive', 'clearAgentMemory', 'clearAgentAttachments'] },
   filesPreviewRoute,
   { endpoint: '/__desktop-preview/im', methods: ['telegramGateway', 'wechatPairing', 'feishuPairing', 'qqPairing'] },
   resourcesPreviewRoute,

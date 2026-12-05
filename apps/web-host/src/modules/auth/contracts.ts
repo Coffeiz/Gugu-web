@@ -1,6 +1,7 @@
 import type { PublicUserRecord } from './session/token.js'
 import type { RateLimitHandler } from './rate-limit.js'
 import type { UserUsageTrends } from './usage-trends.js'
+import type { createWebOnlineDevices } from './session/online-devices.js'
 
 export interface UserAuthOptions {
   secret: string
@@ -15,4 +16,5 @@ export interface UserAuthOptions {
   revokeUserSessions?: (userId: string) => Promise<void>
   publishAuthStateChanged?: (userId: string) => Promise<unknown>
   getUsageTrends?: (ownerId: string, days: number) => Promise<UserUsageTrends>
+  onlineDevices?: ReturnType<typeof createWebOnlineDevices>
 }

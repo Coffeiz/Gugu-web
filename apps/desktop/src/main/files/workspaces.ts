@@ -6,7 +6,11 @@ import { smbShareUrl, smbWorkspaces } from '../platform/macos/smb-workspaces.js'
 import { DesktopError } from '../core-host.js'
 
 type Binding = { id: DesktopFileDirectory; name: string; root: string; projectIds?: number[]; activeProjectIds?: number[]; commandNumber?: number; smb?: { url: string; mountPath: string } }
+type SmbShare = NonNullable<Binding['smb']>
+type SmbMounts = Awaited<ReturnType<typeof smbWorkspaces.mounts>>
 const bindingId = /^desktop:[a-f0-9-]{36}$/
+const smbPollIntervals = [500, 1000, 2000, 3500, 5000]
+const smbRetryDelay = smbPollIntervals.reduce((sum, interval) => sum + interval, 0)
 
 function contains(parent: string, child: string) {
   const path = relative(parent, child)
@@ -23,7 +27,8 @@ async function directory(path: string) {
 export function fileWorkspaces(root: string, registry?: string, protectedRoot?: string | readonly string[], smb = smbWorkspaces) {
   const personal: Binding = { id: 'personal', name: '个人文件', root: join(root, 'personal') }
   let pending: Promise<unknown> = Promise.resolve()
-  const reconnecting = new Map<string, Promise<boolean>>()
+  const reconnecting = new Map<string, Promise<SmbMounts>>()
+  const lastSmbRequest = new Map<string, number>()
   const nextNumbers = new WeakMap<Binding[], number>()
 
   async function load(): Promise<Binding[]> {
@@ -100,32 +105,48 @@ export function fileWorkspaces(root: string, registry?: string, protectedRoot?: 
     if (mount) return { url: mount.url, mountPath: mount.path }
   }
 
-  async function reconnect(share: NonNullable<Binding['smb']>) {
-    const key = JSON.stringify(share)
-    const current = reconnecting.get(key)
-    if (current) return current
-    const attempt = (async () => {
-      for (const wait of [500, 1000, 1800]) {
-        const mounts = await mountedShares()
-        if (mounts.some(mount => mount.path === share.mountPath))
-          return mounts.some(mount => mount.path === share.mountPath && mount.url === share.url)
-        if (mounts.some(mount => mount.url === share.url)) return false
-        // Finder 负责认证；传入的地址只含服务器和共享名。
-        await smb.connect(share.url).catch(() => undefined)
-        await smb.delay(wait)
-      }
-      return (await mountedShares()).some(mount => mount.path === share.mountPath && mount.url === share.url)
-    })()
-    reconnecting.set(key, attempt)
-    try { return await attempt }
-    finally { reconnecting.delete(key) }
+  async function requestSmbMount(share: SmbShare, manual: boolean) {
+    const related = (mount: SmbMounts[number]) => mount.path === share.mountPath || mount.url === share.url
+    let mounts = await mountedShares()
+    if (mounts.some(related)) return mounts
+
+    const lastRequest = lastSmbRequest.get(share.url)
+    if (lastRequest !== undefined && (!manual || performance.now() - lastRequest < smbRetryDelay)) return mounts
+
+    lastSmbRequest.set(share.url, performance.now())
+    // Finder 负责认证。只发送一次连接请求，后续等待只检查系统挂载表。
+    try { await smb.connect(share.url) }
+    catch { return mounts }
+    for (const interval of smbPollIntervals) {
+      await smb.delay(interval)
+      mounts = await mountedShares()
+      if (mounts.some(related)) break
+    }
+    return mounts
+  }
+
+  async function reconnect(share: SmbShare, manual: boolean) {
+    const existing = reconnecting.get(share.url)
+    const attempt = existing ?? requestSmbMount(share, manual)
+    if (!existing) reconnecting.set(share.url, attempt)
+    try {
+      const mounts = await attempt
+      const connected = mounts.some(mount => mount.path === share.mountPath && mount.url === share.url)
+      if (connected) lastSmbRequest.delete(share.url)
+      return connected
+    } finally {
+      if (!existing) reconnecting.delete(share.url)
+    }
   }
 
   async function resolveRoot(binding: Binding) {
     if (binding === personal) return (await managedRoots()).personal
     const share = binding.smb
-    if (share && !(await mountedShares()).some(mount => mount.path === share.mountPath && mount.url === share.url))
-      throw new DesktopError('workspace_unavailable', '工作区已断开')
+    if (share) {
+      if (!(await mountedShares()).some(mount => mount.path === share.mountPath && mount.url === share.url))
+        throw new DesktopError('workspace_unavailable', '工作区已断开')
+      lastSmbRequest.delete(share.url)
+    }
     let actual: string
     try { actual = await directory(binding.root) }
     catch (error) {
@@ -206,7 +227,7 @@ export function fileWorkspaces(root: string, registry?: string, protectedRoot?: 
       return id === undefined || id === 'personal' ? currentPersonal(rows) : find(rows, id)
     },
     resolveRoot,
-    async prepareBrowse(binding: Binding) {
+    async prepareBrowse(binding: Binding, manual = false) {
       const share = binding.smb ?? await discoverShare(binding.root)
       if (!share) return
       if (!binding.smb) {
@@ -219,7 +240,7 @@ export function fileWorkspaces(root: string, registry?: string, protectedRoot?: 
         })
         binding.smb = share
       }
-      if (!await reconnect(share)) throw new DesktopError('workspace_unavailable', '工作区已断开，重连未成功')
+      if (!await reconnect(share, manual)) throw new DesktopError('workspace_unavailable', '工作区已断开，重连未成功')
     },
     managedRoots,
     create(value: unknown) {

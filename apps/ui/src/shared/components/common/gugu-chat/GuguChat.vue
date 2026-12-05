@@ -369,11 +369,12 @@ const {
   vw,
   windowStyle, miniPlayerStyle,
   miniPinned, reopenResume,
-  raiseChat, closeChat, finishChatClose, openInLastMode, markResizing, playIncomingMessageSfx,
+  raiseChat, closeChat, finishChatClose, openInLastMode, markResizing, finishNativeResize, playIncomingMessageSfx,
   onSyncSmallH, enableCompactGrowth,
   SESSION_KEY, LAST_SESSION_KEY,
 } = useChatWindow({
   windowRef: windowElRef,
+  nativeResize: props.standalone,
   composerRef,
   messagesEl,
 })
@@ -479,7 +480,7 @@ function onSelectionDraft(event: Event) {
 onMounted(() => window.addEventListener(selectionDraftEvent, onSelectionDraft))
 onUnmounted(() => window.removeEventListener(selectionDraftEvent, onSelectionDraft))
 
-defineExpose({ openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
+defineExpose({ finishNativeResize, openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
 const emit = defineEmits<{ visibility: [open: boolean]; entered: []; left: []; presentation: [expanded: boolean] }>()
 
 const resolveRuntimeReferences = useRuntimeReferenceResolver()

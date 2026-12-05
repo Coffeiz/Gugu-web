@@ -45,6 +45,7 @@ export function createLocalAgentRememberPort(options: {
   core: SqlDataRuntime
   storageRoot: string
   authorize(tx: Transaction<Database>, identity: Identity, signal: AbortSignal): Promise<boolean>
+  onMemoryChanged?: (owner: string) => void
   embedding?: {
     resolve(ownerId: string, signal: AbortSignal): Promise<RagQueryEmbeddingSettings | null>
     createTransport(settings: RagQueryEmbeddingSettings): ProviderTransport
@@ -155,6 +156,7 @@ export function createLocalAgentRememberPort(options: {
     })
     await removeLocalTree(storageRoot, stagedKey).catch(() => undefined)
     if (!receipt.result.success) return failure('记忆文件已变化，请重新读取后再试')
+    if (!receipt.replayed) options.onMemoryChanged?.(owner)
     if (input.target === 'pattern' && options.embedding && !signal.aborted) {
       try {
         const allowed = await core.db.transaction().execute(tx => options.authorize(tx, identity, signal))

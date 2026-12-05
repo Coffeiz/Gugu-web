@@ -174,6 +174,10 @@ test('飞书流式协议通过真实client与合成HTTP transport执行create/br
 
 test('IM 流式卡片和工具回执使用共享操作说明，标题不包含命令和文件名', async () => {
   const projector = createFeishuRunEventProjector()
+  assert.deepEqual(await projector.push(runEvent('tool_call', {})), [])
+  assert.deepEqual(await projector.push(runEvent('tool_done', {
+    name: 'agent_wait', toolCallId: '合成调用', status: 'success',
+  })), [{ type: 'tool_done', name: 'agent_wait', toolCallId: '合成调用', status: 'success', label: '等待子 Agent' }])
   const display = { shellActivity: { action: 'git_diff', target: '合成内部文件' },
     toolInput: { command: 'git diff 合成内部文件', description: '查看 Git 差异' }, toolLabelOverride: '通用 Shell 标签' }
   for (const [status, expected] of [

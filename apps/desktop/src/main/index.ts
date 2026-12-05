@@ -93,10 +93,11 @@ import { createDesktopMailService } from './mail/index.js'
 import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
 import { registerDesktopIpc } from './ipc/register.js'
 import { createRemoteFeedbackHandlers } from './auth/feedback.js'
-import { createRemoteNotificationHandlers } from './auth/notifications.js'
+import { createRemoteNotificationCache, createRemoteNotificationHandlers } from './auth/notifications.js'
 import { createDesktopPreferenceSync } from './auth/preference-sync.js'
 import { createDesktopSyncEvents } from './auth/sync-events.js'
 import { createDesktopTrack } from './auth/track.js'
+import { createDesktopMemorySync, createDesktopMemorySyncStore } from './auth/memory-sync.js'
 import { createRemoteSessionStore } from './auth/store.js'
 
 
@@ -298,6 +299,10 @@ else {
       wakeProjectSync = projectSyncSchedule.wake
       app.once('will-quit', projectSyncSchedule.stop)
       const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
+      const memorySync = createDesktopMemorySync(host, remoteFetch, createDesktopMemorySyncStore(dataDirectory, safeStorage), {
+        deviceId: getDeviceId, compact: (payload, signal) => agentModel.compactMemory(payload, signal),
+      })
+      const stopMemoryChanges = host.onAgentMemoryChanged(() => memorySync.wake())
       app.once('will-quit', startDesktopPresence(remoteSessionStore, remoteFetch, () => !suspended && !closing))
       const notificationListeners = new Set<() => void>()
       const localNotificationsChanged = () => {
@@ -314,19 +319,23 @@ else {
         projectSyncSchedule.wake()
         for (const notify of notificationListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.remoteNotificationsChanged)
-      }, preferenceSync.refresh)
+      }, preferenceSync.refresh, () => memorySync.wake())
       let syncSessionChanged = false
       const stopSyncSession = remoteSessionStore.onChange(session => {
         syncSessionChanged = true
         preferenceSync.setSession(session)
-        if (!suspended && !closing) syncEvents.start(session)
+        if (!suspended && !closing) {
+          memorySync.setSession(session)
+          syncEvents.start(session)
+        }
       })
       void remoteSessionStore.read().then(session => {
         if (syncSessionChanged || suspended || closing) return
         preferenceSync.setSession(session)
+        memorySync.setSession(session)
         syncEvents.start(session)
       }).catch(() => {})
-      app.once('will-quit', () => { stopSyncSession(); syncEvents.stop() })
+      app.once('will-quit', () => { stopSyncSession(); stopMemoryChanges(); syncEvents.stop(); memorySync.setSession(null) })
       desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
       app.once('will-quit', desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
@@ -459,6 +468,8 @@ else {
       const resolveEmbedding = createDesktopEmbeddingResolver(dataDirectory, safeStorage)
       const agentLogSinks = desktopLogSinks(dataDirectory)
       host.setHostRequestHandler(async ({ method, params, signal }) => {
+        if (method === 'agent.memory.compaction.delegated') return memorySync.delegated()
+        if (method === 'agent.memory.history.changed') { memorySync.wake(); return null }
         if (method === 'agent.email.accounts' && Object.keys(params).length === 0)
           return desktopMail.listAccounts()
         if (method === 'agent.email.list') return desktopMail.listForAgent(params, signal)
@@ -991,12 +1002,11 @@ else {
         },
         ...desktopTerminalHandlers(host, files.personalRoot),
         ...scheduleHandlers(host, deliverLocalReminder, true, projectSyncSchedule.wake),
-        [DESKTOP_CHANNELS.deviceInfo]: async () => ({ deviceId: await getDeviceId(), platform: process.platform }),
         [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
         ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
-        ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch),
+        ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch, createRemoteNotificationCache(dataDirectory, safeStorage)),
         ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register,
-          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake, localNotificationsChanged)),
+          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake, localNotificationsChanged), memorySync),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,
@@ -1211,6 +1221,7 @@ else {
         if (closing || suspended) return
         suspended = true
         syncEvents.stop()
+        memorySync.setSession(null)
         sleepGeneration++
         gatewayPower?.release()
         stopReminders?.()
@@ -1228,7 +1239,9 @@ else {
           await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
-          syncEvents.start(await remoteSessionStore.read().catch(() => null))
+          const session = await remoteSessionStore.read().catch(() => null)
+          memorySync.setSession(session)
+          syncEvents.start(session)
           projectSyncSchedule.wake()
           gatewayPower?.update()
           startReminders()

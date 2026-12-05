@@ -1,6 +1,6 @@
 # @gugu/sync
 
-咕咕 SaaS 与企业 WebHost 共用的桌面同步模块。企业 WebHost 使用自己的 PostgreSQL 和账号体系，桌面端按「服务器地址 + 账号」绑定本机工作区。
+咕咕 SaaS 与开源自部署 WebHost 共用的桌面同步模块。个人和团队都可以自行部署 WebHost。本文沿用 SaaS 仓库 `docs/architecture/account-sync.md` 的账号、存储和同步架构，记录两种宿主共用的协议及 WebHost 接入方式。
 
 ## 公开入口
 
@@ -11,22 +11,95 @@
 | `@gugu/sync/workspace` | 工作区版本、游标与回执，复用 Core 的日历、笔记和画布逻辑 |
 | `@gugu/sync/task-notices` | 定时任务通知的入库、去重、保留及事件 |
 | `@gugu/sync/preferences` | 通用设置字段校验及桌面同步字段范围 |
+| `@gugu/sync/memory/*` | 个人记忆、已提交会话批次、设备授权、压缩租约与水位 |
 | `@gugu/sync/events` | 按已验证账号分发事件，连接复验与清理 |
-| `@gugu/sync/postgres` | 企业 WebHost 初始化版本流水与项目写入捕获 |
+| `@gugu/sync/postgres` | WebHost 初始化版本流水与项目写入捕获 |
 
-宿主负责登录、鉴权、HTTP 接线和提交后发布。共享模块接收已验证的账号 ID。SaaS 沿用 `gugu_saas` 现有数据和迁移，企业 WebHost 将流水保存在独立的 `gugu_sync` schema。桌面项目数据写入与游标分配在同一事务完成。连接成功或重连后从已提交的游标补拉。
+## 账号、存储与授权
 
-## 企业接入
+- 宿主负责登录、会话校验、HTTP 接线和事件发布。共享模块使用会话验证后的账号 ID。桌面按「服务器地址 + 账号」绑定本机工作区，并根据 `GET /api/v1/sync/capabilities` 和用户授权开启对应同步能力。
+- WebHost 独立管理账号与 PostgreSQL，使用 `gugu_sync` 保存同步流水。SaaS 使用自身 PostgreSQL 和 `gugu_saas` 现有迁移。桌面使用 SQLite 保存离线数据、待提交变更和游标。
+- WebHost 使用 PostgreSQL 触发器捕获业务变更。画布先在业务事务内写入待处理标记，拉取时生成快照。服务端同步记录随业务写入提交。
 
-WebHost 启动时在已初始化的 PostgreSQL 上安装项目同步对象。部署数据库角色需要相应建表及相关业务表的触发器权限。桌面通过 `GET /api/v1/sync/capabilities` 识别 `projects: 1`，用户在个人设置授权后使用现有项目同步协议。桌面构建可用 `VITE_GUGU_CLOUD_ORIGIN` 预设咕咕云地址。未配置时云端选项显示地址输入框，企业选项始终接受用户提供的地址。企业宿主声明 `projects`、`workspace`、`taskNotices` 和 `preferences` 能力。已有桌面会话需要重新登录，取得附带设备身份的凭据后可授权日历、普通笔记、画布和定时任务通知。任务仍由桌面执行，同步授权后生成的通知，已生成的历史通知留在原端。企业 WebHost 中带附件的项目改名、改起始日期或移入回收站，以及回收站项目恢复，通过企业 Web 页面操作，桌面会接收结果。
+## 同步范围
+
+| 能力 | 数据与方向 |
+| --- | --- |
+| `projects` | 项目及其阶段、任务、删除和恢复状态双向同步。 |
+| `workspace` | 日历活动、普通笔记和画布双向同步。画布按整张同步，目标端无法解析的引用显示为文字。 |
+| `taskNotices` | 桌面将授权后生成的定时任务通知上传到宿主，已读状态双向更新。任务继续在桌面执行。 |
+| `preferences` | 语言、时区、配色、默认视图和日历偏好双向更新。明暗模式和主题仅在网页端同步。 |
+
+文件和附件本体留在原端。个人记忆见[记忆同步](#记忆同步)。
+
+## 变更与恢复
+
+1. 首次同步先拉取宿主已有数据，再上传本机独有对象。项目和工作区用稳定的 `sync_id` 对齐对象，后续本地写入自动触发同步。
+2. 桌面持久化待提交变更，按 `base_version` 提交。宿主按 `mutation_id` 保存幂等回执，响应丢失时桌面可重试原请求。
+3. 并发按受服务端校验的操作时间归并。同一时间保留宿主已确认版本。删除保留墓碑，显式恢复提交对应墓碑版本。
+4. 项目使用独立游标，日历、笔记和画布共用工作区游标。桌面成功应用增量后保存游标，重连后从已提交位置补拉。
+
+## SSE 通知
+
+`GET /api/v1/sync/events` 为已验证的网页或桌面设备会话提供按账号分发的单向事件流。一个宿主进程共用数据库监听连接，向同账号订阅者发送已提交的资源变更。业务数据仍通过 API 读取或提交。
+
+```mermaid
+sequenceDiagram
+    participant A as 网页或桌面 A
+    participant H as WebHost 或 SaaS
+    participant P as PostgreSQL
+    participant B as 同账号客户端 B
+    B->>H: 订阅账号 SSE
+    H-->>B: ready
+    A->>H: 通过 API 保存
+    H->>P: 提交业务数据和同步记录
+    P-->>H: 提交后通知
+    H-->>B: 资源变更提示
+    B->>H: 通过 API 补拉或重读
+```
+
+- 桌面在收到 `ready` 时补查。项目和工作区仅在事件流断开时约每 5 秒检查一次，请求失败后退避重试。
+- 通用设置以 API 保存值为准，由事件触发补读。SSE 的连接保活和会话复验独立于数据同步。会话失效时宿主关闭订阅。
+- 反向代理应允许长连接并关闭 SSE 响应缓冲。
+
+## 自部署 WebHost 接入
+
+WebHost 启动时在已初始化的 PostgreSQL 上安装同步对象。部署角色需要建表和相关业务表的触发器权限。桌面登录时选择「WebHost」并填写自部署服务的地址。桌面构建时可用 `VITE_GUGU_CLOUD_ORIGIN` 预设咕咕云地址。旧版桌面会话需要重新登录以取得带设备身份的凭据。
+
+带附件的项目改名、改起始日期或移入回收站，以及回收站项目恢复，通过 WebHost 网页操作，桌面会接收结果。
 
 ## 通用设置
 
-桌面连接支持 `preferences: 1` 的企业 WebHost 后，通过 `/api/v1/preferences?sync=1` 读取及保存账号偏好。首次连接只补齐 WebHost 缺失的字段，时区沿用企业账号资料。WebHost 网页继续使用现有设置接口。保存后发出账号 SSE 通知，接收端通过 API 补读，设置同步没有定时轮询。网页有 Redis 时沿用实时频道，未配置 Redis 时从同一个网页实时入口接收 PostgreSQL 账号事件。明暗模式和主题只在网页端同步。
+桌面使用 `/api/v1/preferences` 读取和保存设置，连接 WebHost 时带 `sync=1`。首次连接只补齐宿主缺失的字段。WebHost 网页沿用原有设置接口，时区保存在账号资料中。网页实时入口有 Redis 时沿用实时频道，未配置 Redis 时接收 PostgreSQL 账号事件。
+
+## 记忆同步
+
+桌面和 Linux 上的自部署 WebHost 支持同一账号双向增量同步个人记忆。WebHost 通过 `memory: 1` 声明能力，旧版桌面会话需重新登录以获取新能力。桌面在「隐私与同步」独立开启记忆同步，默认关闭。项目、日历、笔记、画布和定时任务通知沿用各自的同步授权。本机记忆绑定已授权的服务器地址与账号，关闭同步只暂停该设备的交换。
+
+| 内容 | 同步时机 |
+| --- | --- |
+| 短期记忆 | 每日记忆、个人摘要，以及续聊所需的个人会话摘要与已提交的对话批次。一次写入或对话批次提交后触发增量同步。 |
+| 用户画像 `profile.json`、行为模式 `pattern.json` | 提交后触发增量同步。按条目合并新增、更新和删除。 |
+| 其余长期记忆 | 写入或压缩结果提交后触发增量同步。 |
+
+IM 记忆留在各端，待确认平台、机器人、群聊和成员身份的唯一性与映射规则后再纳入同步。
+
+1. 首次授权后分批合并两端已有的个人记忆。桌面写入提交后主动上传变更。WebHost 提交后通过账号 SSE 通知接收端，接收端用 API 拉取增量。断线重连后从各自已确认的游标恢复。
+2. 稳定的记录 ID 用于对齐同一条记忆，记录版本用于判断并发。两端分别产生的独立变更都应保留，同一条记录并发修改时保留冲突内容供合并。
+3. 删除作为增量传播，防止旧设备重连后恢复已删除的记忆。应用成功后才推进相应游标，失败时保留待提交变更和原游标。
+
+### 压缩和设备降级
+
+- 启用同步后，共享压缩优先由 WebHost 执行。宿主先检查默认模型是否已配置，实际调用失败或模型不可用时，按服务端记录的上线顺序交给最近上线且已授权的桌面端，失败后继续交给下一台。设备在线状态复用账号 SSE 的连接复验。桌面运行中的模型上下文压缩继续独立处理。
+- `@gugu/sync` 协调任务、设备资格、租约和已确认水位。宿主提供现有的模型解析和压缩能力。任务关联同一段已提交来源的版本、水位和摘要校验值。
+- 只有当前租约可以发布结果。校验来源与水位后，在同一事务确认增量和新水位。同一次压缩的重试复用原回执，过期执行者的结果失效。原始数据在共享结果确认覆盖前保留。
+- 记忆写入和压缩结果都通过提交后的 SSE 通知触发同步，重连后按游标补拉。
+- 记忆条目、已提交会话和压缩回执各用自己的增量游标。接收端验证前缀覆盖后才推进本地摘要水位，原始消息保留在本库。
 
 ## 维护与验证
 
 - 兼容变更保留已有客户端的字段、回执和冲突语义。新增能力用独立版本字段声明。
-- 企业 WebHost 验证时，先构建 WebHost 和 Core，在隔离 PostgreSQL 上运行 WebHost 迁移，再启动连接临时 Redis 的企业 Host。设置 `GUGU_ENTERPRISE_SYNC_TEST_ORIGIN` 和 `GUGU_WEBUI_DATABASE_URL`，运行 `corepack pnpm --filter gugu-desktop exec vitest run tests/enterprise-project-sync.e2e.test.ts`。测试仅接受回环地址及 `/tmp/gugu-enterprise-db.*` 下的临时 PostgreSQL socket，并自行创建临时桌面 SQLite。
-- 企业端到端测试验证网页登录、桌面登录、项目和工作区双向提交、画布卡片、通知完整文本和已读回传、两端 SSE、通用设置双向更新、匿名请求拒绝及设备会话撤销。
+- WebHost 验证时，先构建 WebHost 和 Core，在隔离 PostgreSQL 上运行 WebHost 迁移，再启动连接临时 Redis 的 WebHost。设置 `GUGU_ENTERPRISE_SYNC_TEST_ORIGIN` 和 `GUGU_WEBUI_DATABASE_URL`，运行 `corepack pnpm --filter gugu-desktop exec vitest run tests/enterprise-project-sync.e2e.test.ts`。测试仅接受回环地址及 `/tmp/gugu-enterprise-db.*` 下的临时 PostgreSQL socket，并自行创建临时桌面 SQLite。
+- WebHost 端到端测试验证网页登录、桌面登录、项目和工作区双向提交、画布卡片、通知完整文本和已读回传、两端 SSE、通用设置双向更新、匿名请求拒绝及设备会话撤销。
 - 已有 SaaS 库的验证沿用 SaaS 仓库的项目同步端到端脚本。
+- 记忆同步回归可用 `corepack pnpm --filter @gugu/webui exec tsx --test tests/sync/memory-compaction.postgres.test.ts`。用例自行启动临时 PostgreSQL 和 SQLite，覆盖授权、两端会话、模型降级以及迟到或重复压缩结果。

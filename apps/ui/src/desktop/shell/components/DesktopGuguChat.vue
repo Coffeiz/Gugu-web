@@ -37,10 +37,11 @@ import {
 } from '../agent-chat'
 
 const props = defineProps<{ standalone?: boolean }>()
+const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 const { settle: settleConfirmDialog } = useConfirmDialog()
 if (props.standalone) {
   provideRuntime(runtime)
-  usePanelGeometry()
+  usePanelGeometry(() => chat.value?.finishNativeResize())
 }
 
 const imAccess = createDesktopChatImAccess()
@@ -238,7 +239,6 @@ async function openPlatformReference(reference: Pick<ChatReference, 'type' | 'id
 async function uploadAttachment(file: File, voice = false) {
   return uploadDesktopAgentAttachment(voice ? await encodeVoiceRecording(file) : file, voice)
 }
-const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 const nativeFab = ref(false)
 const ballDetached = ref(false)
 const handoffKey = 'gugu-desktop-chat-window-handoff'

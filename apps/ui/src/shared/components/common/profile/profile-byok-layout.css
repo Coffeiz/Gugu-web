@@ -1,6 +1,15 @@
 .byok-group { margin-top: var(--space-md); }
 .byok-group-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 .byok-group-title { color: var(--text-primary); font-size: 13px; font-weight: 650; margin-bottom: var(--space-xs); }
+.byok-default-model {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  margin-block-start: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
 .byok-card-grid { display: grid; grid-template-columns: 1fr; row-gap: var(--space-sm); margin-top: var(--space-sm); }
 .byok-card { display: flex; align-items: center; gap: var(--space-md); min-width: 0; padding: var(--space-md) var(--space-md); border: 1px solid var(--input-border, var(--divider-line)); border-radius: 12px; background: var(--surface-subtle); box-shadow: inset 0 1px rgba(255,255,255,.18); }
 .byok-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm); }

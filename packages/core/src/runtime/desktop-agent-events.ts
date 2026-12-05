@@ -6,6 +6,7 @@ import { MAX_AGENT_RESPONSE, type DesktopAgentEventPage } from '../contracts/des
 import { reconstructionStatusEvent, startupFailureEvent } from '../agent/run/event-stream.js'
 import { projectPersistentToolInput } from '../agent/runner/tool-projection.js'
 import { projectAgentRunEvent } from '../agent/run/event-projection.js'
+import { projectImDelegationTool } from '../im/run-delivery.js'
 import { createSqliteAgentAdmission } from '../agent/run/sqlite-admission.js'
 import { createSqliteAgentRunCoordination } from '../agent/run/sqlite-coordination.js'
 import { loadSqliteAgentRunSecret } from '../agent/run/sqlite-secret.js'
@@ -58,7 +59,8 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
         ? { ...event, payload: { ...event.payload, subagentDisplays: [] } } : event
       const internalTool = imDelivery && (event.type === 'tool_call' || event.type === 'tool_done')
         && isImInternalDelegationTool(event.payload.name)
-      const projected: DesktopAgentEventPage['events'] = internalTool ? [] : await projectAgentRunEvent(displayEvent, projection)
+      const toolEvent = internalTool ? projectImDelegationTool(event) : event
+      const projected: DesktopAgentEventPage['events'] = await projectAgentRunEvent(internalTool ? toolEvent : displayEvent, projection)
       if (imDelivery) {
         if (event.type === 'compaction')
           projected.push({ type: 'im_compaction', sequence: event.sequence, phase: event.payload.phase, applied: event.payload.applied,
@@ -68,12 +70,12 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
         else if (event.type === 'final' && event.payload.status === 'completed' && typeof event.payload.text === 'string')
           projected.push({ type: 'im_final_text', text: event.payload.text })
       }
-      if (imStream && (!internalTool || event.type === 'tool_call') && ['token', 'text_end', 'tool_call', 'tool_done', 'round_end', 'final', 'interaction_required', 'interaction_resolved', 'run_waiting', 'run_resumed'].includes(event.type)) {
-        const { text, status, toolCallId, name } = event.payload
-        const tool = !internalTool && (event.type === 'tool_call' || event.type === 'tool_done')
-        const display = tool && imDelivery && event.payload.display
-          && typeof event.payload.display === 'object' && !Array.isArray(event.payload.display)
-          ? event.payload.display as Record<string, unknown> : undefined
+      if (imStream && ['token', 'text_end', 'tool_call', 'tool_done', 'round_end', 'final', 'interaction_required', 'interaction_resolved', 'run_waiting', 'run_resumed'].includes(event.type)) {
+        const { text, status, toolCallId, name } = toolEvent.payload
+        const tool = event.type === 'tool_call' || event.type === 'tool_done'
+        const display = tool && imDelivery && toolEvent.payload.display
+          && typeof toolEvent.payload.display === 'object' && !Array.isArray(toolEvent.payload.display)
+          ? toolEvent.payload.display as Record<string, unknown> : undefined
         const toolDisplay = display?.kind === 'tool' && display.toolCallId === toolCallId ? display : undefined
         const details = imFeishuToolDetails ? toolDisplay : undefined
         const streamEntry: DesktopAgentEventPage['events'][number] = { type: 'im_stream', runEvent: {

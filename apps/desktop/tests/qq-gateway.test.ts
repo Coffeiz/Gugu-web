@@ -254,3 +254,71 @@ it.each([
     }
   } finally { await gateway.stop() }
 })
+
+it('桌面 QQ 引用同会话 AMR 时重新暂存原语音，区分来源缺失和实际超限', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { createDesktopQqReferences } = await import('../src/main/im/gateway/platforms/qq/references.js')
+  const { writeDesktopAgentAttachment } = await import('../src/main/agent/attachments.js')
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-qq-voice-'))
+  const encryption = {
+    async isAsyncEncryptionAvailable() { return true },
+    async encryptStringAsync(value: string) { return Buffer.from(value) },
+    async decryptStringAsync(value: Buffer) { return { result: value.toString(), shouldReEncrypt: false } },
+  }
+  const boundUser = 'synthetic-member'
+  const scope = { platform: 'qq', ownerId: 'desktop', botId: 'app', chatType: 'c2c', chatId: null, platformUserId: boundUser } as const
+  const bot = { appId: scope.botId, userId: boundUser, appSecret: 'synthetic-secret', enabled: true, revision: '1',
+    bindingEventId: null, privateStreamingEnabled: false, groupChatEnabled: false }
+  const references = createDesktopQqReferences(directory, encryption)
+  const signal = new AbortController().signal
+  const admit = vi.fn(async (..._args: Parameters<Parameters<typeof createDesktopQqGateway>[1]>) => true)
+  const report = vi.fn()
+  const connected = Promise.withResolvers<QqConnectionPorts>()
+  const id = 'a'.repeat(32)
+  const bytes = Buffer.alloc(77_761)
+  let storedSize = bytes.length
+  const gateway = createDesktopQqGateway({ read: async () => bot, consumeBinding: async () => false },
+    admit, async () => {}, () => ({ request: async () => { throw new Error('引用测试无需网络') } }),
+    options => {
+      connected.resolve(options)
+      const closed = Promise.withResolvers<void>()
+      return { closed: closed.promise, async stop() { closed.resolve() } }
+    }, undefined, report, {
+      host: { async request<T>(method: string) {
+        expect(method).toBe('agent.attachments.download')
+        return { storageKey: 'agent-attachments/' + id, name: '示例', ext: 'amr', mime: 'audio/amr', size: storedSize } as T
+      } },
+      encryption, dataDirectory: directory, references,
+    })
+  try {
+    await writeDesktopAgentAttachment(directory, id, bytes)
+    await references.remember(scope, 'original', { sender_id: boundUser }, signal)
+    await references.rememberAttachments(scope, 'original', { 0: id }, signal)
+    await gateway.start()
+    const { onEvent } = await connected.promise
+    const reply = (messageId: string, source: string) => onEvent('C2C_MESSAGE_CREATE', {
+      id: messageId, content: '听下', author: { user_openid: boundUser },
+      message_scene: { ext: ['msg_ref_idx=' + source] },
+      message_reference: { attachments: [{ filename: '示例.amr', content_type: 'audio/amr' }] },
+    }, signal)
+    await reply('reply', 'original')
+    expect(admit.mock.lastCall?.[2].text).toBe('听下')
+    expect(admit.mock.lastCall?.[4]?.files).toMatchObject([
+      { quoted: true, voice: true, mime: 'audio/amr', bytes: new Uint8Array(bytes) },
+    ])
+    await reply('missing', 'missing-original')
+    expect(admit.mock.lastCall?.[2].text).toBe('听下\n\n［引用附件未能载入，无法读取或保存。请直接发送原附件。］')
+    expect(admit.mock.lastCall?.[4]?.files).toEqual([])
+    expect(report).toHaveBeenCalledWith('qq_quote_unavailable')
+    storedSize = 101 * 1024 * 1024
+    await reply('oversize', 'original')
+    expect(admit.mock.lastCall?.[2].text).toMatch(/引用附件超出大小限制/u)
+    expect(admit.mock.lastCall?.[4]?.files).toEqual([])
+    expect(report).toHaveBeenCalledWith('qq_media_size')
+  } finally {
+    await gateway.stop()
+    await rm(directory, { recursive: true, force: true })
+  }
+})

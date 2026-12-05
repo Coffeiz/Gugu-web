@@ -1,5 +1,5 @@
 import { desktopMediaTools, desktopMediaToolsDirectory } from '../../src/main/agent/media-tools.ts'
-import { createDesktopVoiceTranscriber } from '../../src/main/agent/auxiliary-model.ts'
+import { createDesktopImVoiceTranscriber, createDesktopVoiceTranscriber } from '../../src/main/agent/auxiliary-model.ts'
 import { transcribeDesktopToolAudio } from '../../src/main/agent/media-transcription.ts'
 import { createImAudioProcessor } from '@gugu/gateway/media/audio'
 import { bindDesktopScheduledIm } from '../../src/main/schedules/im.ts'
@@ -7,8 +7,9 @@ import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from '../../sr
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
 import { createDesktopMailService } from '../../src/main/mail/index.ts'
 import { createDesktopProjectSync, createProjectSyncSchedule } from '../../src/main/auth/project-sync.ts'
-import { createRemoteNotificationHandlers } from '../../src/main/auth/notifications.ts'
+import { createRemoteNotificationCache, createRemoteNotificationHandlers } from '../../src/main/auth/notifications.ts'
 import { createDesktopPreferenceSync } from '../../src/main/auth/preference-sync.ts'
+import { createDesktopMemorySync, createDesktopMemorySyncStore } from '../../src/main/auth/memory-sync.ts'
 import { createDesktopSyncEvents } from '../../src/main/auth/sync-events.ts'
 import { createTaskNoticeSync } from '../../src/main/auth/task-notice-sync.ts'
 import { startDesktopPresence } from '../../src/main/auth/presence.ts'
@@ -21,6 +22,7 @@ import { createDesktopImAttachmentSender } from '../../src/main/im/gateway/deliv
 import { createDesktopImCallback } from '../../src/main/im/gateway/interactions/callback.ts'
 import { createDesktopQqPairing } from '../../src/main/im/connect/platforms/qq/index.ts'
 import { createDesktopQqGateway } from '../../src/main/im/gateway/platforms/qq/index.ts'
+import { createDesktopQqReferences } from '../../src/main/im/gateway/platforms/qq/references.ts'
 import { createDesktopFeishuPairing } from '../../src/main/im/connect/platforms/feishu/index.ts'
 import { createDesktopFeishuGateway } from '../../src/main/im/gateway/platforms/feishu/index.ts'
 import { createDesktopWechatPairing } from '../../src/main/im/connect/platforms/wechat/index.ts'
@@ -114,6 +116,7 @@ export function desktopCorePreview(desktopRoot) {
       const report = createDesktopRuntimeLog(directory)
       const { diagnostic } = desktopLogSinks(directory)
       const filesRoot = join(directory, 'Gugu-data')
+      let memorySync
       lifecycle = new DesktopLifecycle(async () => {
         const artifact = await verifyArtifact(artifactRoot).catch(() => {
           throw new DesktopError('artifact_invalid', '桌面预览需要 Core 制品，请先运行桌面 dev:prepare')
@@ -123,6 +126,8 @@ export function desktopCorePreview(desktopRoot) {
           artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule, undefined, mediaToolsDirectory)
         host.onProjectWrite = () => projectSyncSchedule?.wake()
         host.setHostRequestHandler(async ({ method, params, signal }) => {
+          if (method === 'agent.memory.compaction.delegated') return await memorySync?.delegated() ?? false
+          if (method === 'agent.memory.history.changed') { memorySync?.wake(); return null }
           if (method === 'agent.log.append' && params.diagnostic === true && typeof params.line === 'string'
             && /^\{"event":"scheduled_instruction_failed","phase":"(?:targets|execution)","category":"[a-z_]{1,32}"\}\n$/u.test(params.line)) {
             diagnostic(params.line)
@@ -233,13 +238,19 @@ export function desktopCorePreview(desktopRoot) {
         const settings = await lifecycle.request('preferences.desktop.get')
         return settings.useSystemProxy ? previewProxy(url) : undefined
       }
-      const transcribeToolAudio = createDesktopVoiceTranscriber(credentialDirectory, encryption, createImAudioProcessor(desktopMediaTools(mediaToolsDirectory)), resolveModelProxy)
+      const audio = createImAudioProcessor(desktopMediaTools(mediaToolsDirectory))
+      const transcribeToolAudio = createDesktopVoiceTranscriber(credentialDirectory, encryption, audio, resolveModelProxy)
+      const imVoice = {
+        transcribe: createDesktopImVoiceTranscriber(credentialDirectory, encryption, audio, resolveModelProxy,
+          code => report('gateway.degraded', { code })).transcribe,
+        report: error => report('gateway.degraded', { code: 'im_voice_failed', error }),
+      }
       const model = createDesktopAgentModelService(createDesktopAgentModelStore(credentialDirectory, encryption), resolveModelProxy)
       const host = { async request(method, params) {
         await startCore()
         return lifecycle.request(method, params)
       } }
-      const admit = createDesktopImInbox(host, encryption)
+      const admit = createDesktopImInbox(host, encryption, directory)
       const imAttachments = createDesktopImAttachmentSender(credentialDirectory, encryption)
       const dispatch = createDesktopImDispatch(host, encryption, model, () => host.request('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register)
       const callback = createDesktopImCallback(host, model)
@@ -254,7 +265,10 @@ export function desktopCorePreview(desktopRoot) {
       const qqPairing = createDesktopQqPairing(credentialDirectory, encryption, randomUUID(), newTransport(), () => qq.refresh())
       const qq = createDesktopQqGateway(qqPairing, admit, dispatch, newTransport,
         undefined, callback,
-        (code, error) => report('gateway.degraded', { code, error }), { host, encryption })
+        (code, error) => report('gateway.degraded', { code, error }), {
+          host, encryption, dataDirectory: directory, voice: imVoice,
+          references: createDesktopQqReferences(directory, encryption),
+        })
       const scheduledIm = bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing, wechatReach, telegram, transport: newTransport })
       const resolveEmbedding = createDesktopEmbeddingResolver(credentialDirectory, encryption)
       gateways.push(telegram, wechat, feishu, qq)
@@ -273,26 +287,32 @@ export function desktopCorePreview(desktopRoot) {
       const preferenceSync = createDesktopPreferenceSync(fetch, () => {
         for (const notify of preferenceListeners) notify()
       }, () => host.request('preferences.desktop.get'))
+      memorySync = !process.env.GUGU_DESKTOP_PREVIEW_SOCKET
+        ? createDesktopMemorySync(host, fetch, createDesktopMemorySyncStore(credentialDirectory, encryption), {
+          deviceId: getDeviceId, compact: model.compactMemory,
+        })
+        : undefined
       if (!process.env.GUGU_DESKTOP_PREVIEW_SOCKET) {
+        const stopMemoryChanges = lifecycle.onAgentMemoryChanged(() => memorySync?.wake())
         projectSyncSchedule = createProjectSyncSchedule()
         const events = createDesktopSyncEvents(fetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected,
-          () => { for (const notify of notificationListeners) notify() }, preferenceSync.refresh)
+          () => { for (const notify of notificationListeners) notify() }, preferenceSync.refresh, () => memorySync?.wake())
         const stopPresence = startDesktopPresence(remoteSessions, fetch)
         let changed = false
         function startAccountSync(session) {
           preferenceSync.setSession(session)
+          memorySync?.setSession(session)
           events.start(session)
         }
         const unsubscribe = remoteSessions.onChange(session => { changed = true; startAccountSync(session) })
         void remoteSessions.read().then(session => { if (!changed) startAccountSync(session) }).catch(() => {})
-        stopRemoteSync = () => { changed = true; unsubscribe(); events.stop(); stopPresence() }
+        stopRemoteSync = () => { changed = true; unsubscribe(); stopMemoryChanges(); memorySync?.setSession(null); events.stop(); stopPresence() }
       }
       const handlers = {
-        [DESKTOP_CHANNELS.deviceInfo]: async () => ({ deviceId: await getDeviceId(), platform: process.platform }),
         [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
-        ...createRemoteNotificationHandlers(remoteSessions),
+        ...createRemoteNotificationHandlers(remoteSessions, fetch, createRemoteNotificationCache(credentialDirectory, encryption)),
         ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register,
-          createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake())),
+          createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake()), memorySync),
         ...desktopLogHandlers(directory),
         ...desktopMail.handlers,
         ...files.handlers,

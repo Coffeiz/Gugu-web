@@ -31,23 +31,23 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
 
 <template>
   <section class="project-sync">
-    <h4>{{ $t('pageUi.projectSyncHeading') }}</h4>
-    <p v-if="sync.blocked" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
+    <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
+    <p class="pm-field-hint" v-if="sync.blocked" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
     <template v-else>
       <template v-if="!sync.automatic || (!projectsOnly && (!sync.workspace?.canvasEnabled || (!withoutTaskNotices && !taskNoticesEnabled)))">
         <p>{{ $t(projectsOnly ? 'pageUi.enterpriseProjectConsent' : 'pageUi.projectSyncConsent') }}</p>
         <ActionButton fit variant="secondary" :disabled="busy" @click="emit('enable')">{{ $t('pageUi.projectSyncBind') }}</ActionButton>
       </template>
       <template v-else>
-        <p v-if="unavailable" role="status">{{ $t('pageUi.projectSyncFailed') }}</p>
-        <p v-else-if="sync.initialized && (projectsOnly || sync.workspace?.initialized)" role="status">{{ $t('pageUi.projectSyncEnabled') }}</p>
+        <p class="pm-field-hint" v-if="unavailable" role="status">{{ $t('pageUi.projectSyncFailed') }}</p>
+        <p class="pm-field-hint" v-else-if="sync.initialized && (projectsOnly || sync.workspace?.initialized)" role="status">{{ $t('pageUi.projectSyncEnabled') }}</p>
         <ActionButton fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
       </template>
       <div v-if="sync.rejected?.length" role="status">
         <p>{{ $t('pageUi.projectSyncRejected') }}</p>
         <ul><li v-for="project in sync.rejected" :key="project.id">{{ project.name }}</li></ul>
       </div>
-      <p v-if="sync.workspace?.rejectedCount" role="status">{{ $t('pageUi.workspaceSyncRejected', { count: sync.workspace.rejectedCount }) }}</p>
+      <p class="pm-field-hint" v-if="sync.workspace?.rejectedCount" role="status">{{ $t('pageUi.workspaceSyncRejected', { count: sync.workspace.rejectedCount }) }}</p>
     </template>
   </section>
 </template>

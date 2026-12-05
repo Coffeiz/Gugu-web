@@ -1,7 +1,7 @@
 import { bindRemoteSession } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'
 
-export function createDesktopSyncEvents(request: typeof fetch, wake: () => void, connected: (value: boolean) => void, notifications?: () => void, preferences?: () => void) {
+export function createDesktopSyncEvents(request: typeof fetch, wake: () => void, connected: (value: boolean) => void, notifications?: () => void, preferences?: () => void, memory?: () => void) {
   let connection: AbortController | undefined
 
   function stop() {
@@ -13,7 +13,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
   function start(session: RemoteSession | null) {
     stop()
     notifications?.()
-    if (!session || (session.provider !== 'official-saas' && !session.projectSync && !session.preferenceSync)) return
+    if (!session || (session.provider !== 'official-saas' && !session.projectSync && !session.preferenceSync && !session.memorySync)) return
     const send = bindRemoteSession(request)(session)
     if (!send) return
     const controller = new AbortController()
@@ -50,6 +50,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
               if (eventType) {
                 if (line === 'data: refresh' && eventType === 'notifications') notifications?.()
                 if (line === 'data: refresh' && eventType === 'preferences') preferences?.()
+                if (line === 'data: refresh' && eventType === 'memory') memory?.()
                 continue
               }
               if (line === 'data: ready') {
@@ -58,6 +59,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
                 wake()
                 notifications?.()
                 preferences?.()
+                memory?.()
               } else if (line === 'data: projects' || line === 'data: workspace') wake()
             }
           }

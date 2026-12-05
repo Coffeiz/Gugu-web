@@ -406,7 +406,7 @@ onMounted(() => perform(async () => {
     </div>
     </main>
     <DesktopPersonalSettings v-if="personalSettingsMounted" :show="personalSettingsOpen"
-      :connected="connected" :initial-nav="personalSettingsTab" @close="personalSettingsOpen = false" :refresh-imported-data="() => perform(refresh)" />
+      :initial-nav="personalSettingsTab" @close="personalSettingsOpen = false" :refresh-imported-data="() => perform(refresh)" />
     <NewProjectModal :show="uiStore.openNewProject" :init-status="uiStore.newProjectInitStatus" @close="uiStore.openNewProject = false; uiStore.newProjectInitStatus = null" @create-error="recordPendingOperation" />
     <ProjectModal v-if="!projectWindowBridge" :project="projectStore.modalProject" @close="projectStore.closeModal()" />
     <FilePreviewModal :show="!!previewStore.singleFile" :file="previewStore.singleFile" @close="previewStore.close" />

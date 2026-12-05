@@ -49,6 +49,10 @@ vi.mock('electron', () => ({
 
 vi.mock('../src/main/windows.js', () => ({
   desktopWindowMaterial: () => ({}), secureWindow: () => {},
+  presentDesktopSecondaryWindow: async (window: { loadURL(url: string): Promise<void>; show(): void }, url: string) => {
+    await window.loadURL(url)
+    window.show()
+  },
   trustedCaller: (event: { sender: unknown }, windows: Array<{ webContents: unknown }>) =>
     windows.some(window => window.webContents === event.sender),
   windowOptions: () => ({ webPreferences: {} }),

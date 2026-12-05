@@ -61,7 +61,8 @@ function coveredReflectionAnchors(covered: readonly HistoryRow[]): string[] {
 
 /** 回复提交后复用可证明覆盖同一前缀的摘要，否则从已提交历史重新生成。 */
 export async function persistRunCompaction<Wire>(pool: Pick<Pool, 'query' | 'connect'>, context: CanonicalRunContext, port: CompactionPort<Wire>, anchorId: number,
-  authorize: () => Promise<boolean> = async () => true, stageReflection?: StageCompactedReflection, prepareReflection?: PrepareCompactedReflection) {
+  authorize: () => Promise<boolean> = async () => true, stageReflection?: StageCompactedReflection, prepareReflection?: PrepareCompactedReflection,
+  delegate?: (identity: RunIdentity, throughRun: string) => Promise<boolean>) {
   const originalSnapshot = context.sourceEffects?.sessionSnapshot.state
   const latest = context.compactions.at(-1)
   if (!context.historyBaseline || !originalSnapshot || (!latest?.result.changed && !context.overflowTrimmed) || !await authorize()) return false
@@ -70,6 +71,8 @@ export async function persistRunCompaction<Wire>(pool: Pick<Pool, 'query' | 'con
   const plan = selectHistoryCompactionPrefix(rows, context.historyBaseline.baselineSeq, { runId: identity.runId })
   if (!plan) return false
   const { covered, baseline, previous } = plan
+  const throughRun = covered.at(-1)?.runId
+  if (throughRun && await delegate?.(identity, throughRun)) return false
   let summary = reusableHistorySummary(context, covered)
   const anchors = coveredReflectionAnchors(covered)
   const reflection = await prepareReflection?.(identity, anchors)

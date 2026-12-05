@@ -59,20 +59,17 @@ export function useDesktopCalendarLayout(
     (wvShownRows.value + allDayItemsFor(day.iso).length + Number(weekMoreFor(index).length > 0)) * layout.barHeight + 6
   ))))
 
-  function singleDayProjects(iso: string, items = projects.value) {
-    return items.filter(project => project.startDate === iso && project.endDate === iso)
-  }
   function weekBarsCapped(_week: CalendarMonthDay[], index: number) {
     return { bars: capWeekBars(monthBars.value[index] ?? [], maxSlots(weekHeights[index] ?? 100, layout)) }
   }
   function dayLayout(iso: string, week: CalendarMonthDay[], index: number) {
     return calculateDayLayout(
       iso, weekBarsCapped(week, index).bars, monthBars.value[index] ?? [],
-      singleDayProjects(iso, monthProjects.value), monthEvents.value, maxSlots(weekHeights[index] ?? 100, layout), layout,
+      monthEvents.value, maxSlots(weekHeights[index] ?? 100, layout), layout,
     )
   }
   function allDayItemsFor(iso: string) {
-    return [...singleDayProjects(iso), ...events.value.filter(event => event.date === iso && !event.time)]
+    return events.value.filter(event => event.date === iso && !event.time)
   }
   function weekMoreFor(index: number) {
     return weekAllDay.value.filter(bar => (bar.row ?? 0) >= 5 && (bar.colStart ?? 0) <= index && (bar.colEnd ?? 0) >= index)

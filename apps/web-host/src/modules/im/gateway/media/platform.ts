@@ -2,7 +2,7 @@ import { createImMediaBudget, rollbackImMedia, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_
 import type { ProviderTransport } from '@gugu/core/providers'
 import { NodeProviderTransport, type AddressResolver } from '@gugu/core/providers/node'
 import { readFeishuQuote, type ParsedFeishuMessage } from '@gugu/gateway/feishu'
-import { formatQqInlineImages, processQqMedia, QqMediaIngressError, type ParsedQqMessage } from '@gugu/gateway/qq'
+import { appendQqQuotedMediaNotices, formatQqInlineImages, type QqQuotedMediaFailure, processQqMedia, QqMediaIngressError, type ParsedQqMessage } from '@gugu/gateway/qq'
 import type { TelegramInboundPayload } from '@gugu/gateway/telegram'
 import type { WechatInboundPayload, WechatMediaRequirement } from '@gugu/gateway/wechat'
 import { FeishuMediaIngressError, processFeishuMedia, type createFeishuClient } from '@gugu/gateway/feishu'
@@ -59,14 +59,13 @@ export function createPlatformMedia(options: { storage: PlatformAttachmentStore;
     },
     async qq(scope: Scope, parsed: ParsedQqMessage, signal: AbortSignal): Promise<Payload> {
       const payload: Payload = { ...parsed.payload }, source = String(payload.platform_message_id || payload.message_id)
-      let quotedOversize = false
+      const quoteFailures = new Set<QqQuotedMediaFailure>()
       const images = new Map<number, string>()
       payload.attachments = await batch(scope, signal, async (add, remember) => {
         const ids: string[] = []; const budget = createImMediaBudget(limit, IM_MEDIA_MAX_FILES, IM_MEDIA_MAX_FILE_BYTES)
         await processQqMedia(parsed.mediaItems, budget, signal, {
           transport, resolve: options.resolve,
-          // 引用附件超限时保留消息本身，只标注该附件未载入。
-          quotedOversize: () => { quotedOversize = true },
+          quoteFailure: code => { quoteFailures.add(code) },
           async quote(media, sourcePlatformMessageId) {
             const reused = await options.storage.reuse({ scope, sourcePlatformMessageId,
               sourceAttachmentIndex: media.attachmentIndex, targetPlatformMessageId: source }, signal)
@@ -88,12 +87,8 @@ export function createPlatformMedia(options: { storage: PlatformAttachmentStore;
         })
         return ids
       })
-      if (parsed.splitFace.faceOnly && !quotedOversize && parsed.mediaItems.some(item => item.item.qface_generated === true) && (payload.attachments as string[]).length) payload.text = ''
-      if (quotedOversize) {
-        const text = String(payload.text ?? '')
-        payload.text = [text, '［引用附件超出大小限制，未载入，无法读取或保存该附件。］'].filter(Boolean).join('\n\n')
-      }
-      payload.text = formatQqInlineImages(parsed, String(payload.text ?? ''), images)
+      if (parsed.splitFace.faceOnly && !quoteFailures.size && parsed.mediaItems.some(item => item.item.qface_generated === true) && (payload.attachments as string[]).length) payload.text = ''
+      payload.text = formatQqInlineImages(parsed, appendQqQuotedMediaNotices(String(payload.text ?? ''), quoteFailures), images)
       payload.emoji_refs = []; return payload
     },
     async telegram(scope: Scope, payload: TelegramInboundPayload, api: ReturnType<typeof createTelegramBotApi>, resolveToken: (input: { ownerId: string; botId: string }, signal?: AbortSignal) => Promise<string | null>, signal: AbortSignal, notice: (text: string) => Promise<void>): Promise<Payload | null> {

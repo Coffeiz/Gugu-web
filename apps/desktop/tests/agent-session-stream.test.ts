@@ -74,6 +74,52 @@ it('桌面运行先发送接收回执，再转发模型思考和工具状态', a
   ])
 })
 
+it('上一轮已结束时，同会话新消息无需等待旧历史回填即可启动', async () => {
+  const previousHistory = Promise.withResolvers<unknown[]>()
+  const historyRequested = Promise.withResolvers<void>()
+  const nextAdmission = Promise.withResolvers<{ run_id: string }>()
+  const nextRequested = Promise.withResolvers<void>()
+  let historyReads = 0
+  const request = vi.fn(async <T,>(method: string, params?: Record<string, unknown>): Promise<T> => {
+    if (method === 'agent.sessions.startRun') {
+      if (params?.text === '上一轮') return { run_id: 'previous' } as T
+      nextRequested.resolve()
+      return await nextAdmission.promise as T
+    }
+    if (method === 'agent.sessions.events') return {
+      runId: params?.runId, events: [{ type: 'done', run_id: params?.runId }],
+      cursor: 1, status: 'completed', hasMore: false,
+    } as T
+    if (method === 'agent.sessions.messages' && ++historyReads === 1) {
+      historyRequested.resolve()
+      return await previousHistory.promise as T
+    }
+    return [] as T
+  })
+  const model = { resolveRunModelSelection: async () => ({ id: 'model-1', config: {} }) } as unknown as ReturnType<typeof createDesktopAgentModelService>
+  const handler = agentSessionHandlers({ request }, model)[DESKTOP_CHANNELS.agentSessions]!
+  const send = (text: string, sink = vi.fn()) => handler({
+    action: 'send', id: 7, text, modelId: 'model-1', operationId: crypto.randomUUID(), stream: true,
+  }, sink)
+  const events = vi.fn()
+  const previous = send('上一轮', events)
+  await historyRequested.promise
+  const next = send('下一轮')
+  try {
+    expect(events).toHaveBeenCalledWith(expect.objectContaining({ event: { type: 'done', run_id: 'previous' } }))
+    await Promise.race([nextRequested.promise, next])
+    previousHistory.resolve([])
+    await previous
+    await expect(send('重复发送')).rejects.toMatchObject({ code: 'busy' })
+    nextAdmission.resolve({ run_id: 'next' })
+    await expect(next).resolves.toEqual([])
+  } finally {
+    previousHistory.resolve([])
+    nextAdmission.resolve({ run_id: 'next' })
+    await Promise.allSettled([previous, next])
+  }
+})
+
 it('桌面 /workspace 命令通过 Core 绑定当前会话并投影完成消息', async () => {
   const directoryId = 'desktop:11111111-1111-4111-8111-111111111111'
   const createdAt = '2026-01-01T00:00:00.000Z'

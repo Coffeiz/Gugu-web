@@ -50,6 +50,20 @@ export interface ImToolReceipt {
   result?: unknown
 }
 
+/** 委派工具只向 IM 提供稳定名称、状态和耗时。派单事件保留既有的正文收尾信号。 */
+export function projectImDelegationTool(event: RunEvent): RunEvent {
+  if (event.type === 'tool_call') return { ...event, payload: {} }
+  const { toolCallId, name, status, display } = event.payload
+  const item = display && typeof display === 'object' && 'kind' in display && display.kind === 'tool'
+    && 'eventId' in display && typeof display.eventId === 'string' ? display : undefined
+  const duration = item && 'toolDurationMs' in item && typeof item.toolDurationMs === 'number'
+    && Number.isFinite(item.toolDurationMs) ? item.toolDurationMs : undefined
+  return { ...event, payload: { toolCallId, name, status,
+    ...(duration === undefined ? {} : { toolDurationMs: duration }),
+    ...(item ? { display: { kind: 'tool', eventId: item.eventId, toolCallId, toolName: name, toolStatus: status, toolDurationMs: duration } } : {}),
+  } }
+}
+
 /** 展示已提交的工具状态。只读取明确允许展示的投递状态，不输出工具参数或原始结果。 */
 export function formatImToolReceipt(event: ImToolReceipt, sanitize: (label: string) => string = value => value, locale?: string | null): string {
   const succeeded = event.status === 'success' || event.status === 'ok'
@@ -184,8 +198,9 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
     const internalTool = (event.type === 'tool_call' || event.type === 'tool_done')
       && isImInternalDelegationTool(event.payload.name)
     const compactionBarrier = Boolean(ports.sender.compactionNotice && event.type === 'compaction' && event.payload.phase === 'started')
-    if (ports.stream && (!internalTool || event.type === 'tool_call') && (compactionBarrier || ['token', 'text_end', 'tool_call', 'tool_done', 'round_end', 'final', 'interaction_required', 'interaction_resolved', 'run_waiting', 'run_resumed'].includes(event.type))) {
-      const streamed = internalTool ? { ...event, payload: {} }
+    const toolEvent = internalTool ? projectImDelegationTool(event) : event
+    if (ports.stream && (compactionBarrier || ['token', 'text_end', 'tool_call', 'tool_done', 'round_end', 'final', 'interaction_required', 'interaction_resolved', 'run_waiting', 'run_resumed'].includes(event.type))) {
+      const streamed = internalTool ? toolEvent
         : event.type === 'interaction_required' ? { ...event, payload: { interactionId: event.payload.interactionId, kind: event.payload.kind, toolCallId: event.payload.toolCallId } }
         : event.type === 'interaction_resolved' ? { ...event, payload: { interactionId: event.payload.interactionId, status: event.payload.status } } : event
       await deliver(identity, `stream:${event.sequence}`, streamed, deliveryId => ports.stream!.project({ identity, deliveryId, event: streamed }), signal, fact)
@@ -201,8 +216,8 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
         }
       }
     }
-    if (ports.sender.toolNotice && event.type === 'tool_done' && !internalTool) {
-      const { name, status, display, result } = event.payload
+    if (ports.sender.toolNotice && event.type === 'tool_done') {
+      const { name, status, display, result } = toolEvent.payload
       if (typeof name === 'string' && /^[\w.:-]{1,120}$/u.test(name) && name !== 'choose_no_reply') {
         const notice = formatImToolReceipt({ name, status: typeof status === 'string' ? status : undefined, display, result },
           undefined, ports.toolLocale)

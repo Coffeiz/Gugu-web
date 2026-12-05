@@ -16,7 +16,7 @@ import { createDesktopSyncEvents } from '../src/main/auth/sync-events.js'
 const origin = process.env.GUGU_ENTERPRISE_SYNC_TEST_ORIGIN
 const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
   new URL(process.env.GUGU_WEBUI_DATABASE_URL ?? 'postgres://localhost').searchParams.get('host')?.startsWith('/tmp/gugu-enterprise-db.')
-it.skipIf(!isolated)('企业 WebHost 与桌面同步项目、工作区和任务通知', async () => {
+it.skipIf(!isolated)('WebHost 与桌面同步项目、工作区和任务通知', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-enterprise-sync-'))
   const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
   const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
@@ -47,13 +47,13 @@ it.skipIf(!isolated)('企业 WebHost 与桌面同步项目、工作区和任务�
     await vi.waitFor(() => expect(connected).toHaveBeenLastCalledWith(true))
     changed.mockClear()
     const project = await fetch(origin + '/api/v1/projects', {
-      method: 'POST', headers, body: JSON.stringify({ name: '合成企业网页项目' }),
+      method: 'POST', headers, body: JSON.stringify({ name: '合成 WebHost 网页项目' }),
     })
     expect(project.status).toBe(201)
     await vi.waitFor(() => expect(changed).toHaveBeenCalled())
     await sync(session)
     const local = await desktop.request<{items: Array<{ id: number; version: number; name: string }>}>('projects.board.list', { collection: 'active', offset: 0 })
-    const item = local.items.find(project => project.name === '合成企业网页项目')
+    const item = local.items.find(project => project.name === '合成 WebHost 网页项目')
     expect(item).toBeDefined()
     const live = await fetch(origin + '/api/v1/live/stream', { headers, signal: AbortSignal.any([browserEvents.signal, AbortSignal.timeout(5000)]) })
     expect(live.status).toBe(200)
@@ -111,7 +111,7 @@ it.skipIf(!isolated)('企业 WebHost 与桌面同步项目、工作区和任务�
     expect(await webApi('mind/canvases')).toEqual(expect.arrayContaining([expect.objectContaining({ title: '合成桌面画布' })]))
     const notices = createTaskNoticeSync(desktop, fetch, vi.fn())
     expect(await notices.configure(session, true)).toBe(true)
-    await desktop.request('schedules.create', { fields: { name: '合成桌面提醒', payload: '企业任务通知正文',
+    await desktop.request('schedules.create', { fields: { name: '合成桌面提醒', payload: 'WebHost 任务通知正文',
       schedule_kind: 'once', start_at: new Date(Date.now() + 500).toISOString(), channels: ['web'] } })
     await vi.waitFor(async () => {
       expect(await desktop.request('schedules.claim')).toEqual(expect.arrayContaining([expect.objectContaining({ name: '合成桌面提醒' })]))
@@ -119,14 +119,14 @@ it.skipIf(!isolated)('企业 WebHost 与桌面同步项目、工作区和任务�
     await notices.push(session)
     const noticeRows = await webApi('notifications')
     expect(noticeRows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ title: '合成桌面提醒', content: '企业任务通知正文', source: 'scheduled_task' }),
+      expect.objectContaining({ title: '合成桌面提醒', content: 'WebHost 任务通知正文', source: 'scheduled_task' }),
     ]))
     const remoteNotices = createRemoteNotificationHandlers({ read: async () => session })[DESKTOP_CHANNELS.remoteNotifications]
     expect(await remoteNotices({ action: 'count' })).toEqual({ count: 1 })
     expect(await remoteNotices({ action: 'count', systemOnly: true })).toEqual({ count: 0 })
     const remoteList = await remoteNotices({ action: 'list' })
     expect(remoteList && 'scope' in remoteList).toBe(true)
-    if (!remoteList || !('scope' in remoteList)) throw new Error('企业通知范围缺失')
+    if (!remoteList || !('scope' in remoteList)) throw new Error('WebHost 通知范围缺失')
     await remoteNotices({ action: 'read', ids: [noticeRows[0].id], scope: remoteList.scope })
     expect(await remoteNotices({ action: 'count' })).toEqual({ count: 0 })
     expect(await webApi('notifications')).toEqual(expect.arrayContaining([
@@ -146,7 +146,7 @@ it.skipIf(!isolated)('企业 WebHost 与桌面同步项目、工作区和任务�
   }
 }, 30_000)
 
-it.skipIf(!isolated)('企业 WebHost 通用设置通过账号事件双向更新', async () => {
+it.skipIf(!isolated)('WebHost 通用设置通过账号事件双向更新', async () => {
   const credentials = { username: 'prefs_' + randomUUID().slice(0, 8), password: randomUUID() }
   const api = (path: string, init?: RequestInit) => fetch(origin + '/api/v1/' + path, init)
   const json = { 'Content-Type': 'application/json' }

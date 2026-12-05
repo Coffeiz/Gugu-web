@@ -65,6 +65,9 @@ it('桌面并发初始化返回同一个安装 ID，并用该 ID 标记远程登
   const input = { provider: 'self-hosted', server: session.origin, username: user.username, password: 'synthetic-password' }
   await expect(handlers[DESKTOP_CHANNELS.remoteLogin](input)).resolves.toMatchObject({ state: 'connected' })
   await handlers[DESKTOP_CHANNELS.remoteLogout]()
+  await expect(handlers[DESKTOP_CHANNELS.onlineDevices](1)).resolves.toMatchObject({
+    localDevice: { device_id: ids[0] },
+  })
   await expect(getDeviceId()).resolves.toBe(ids[0])
 })
 
@@ -109,17 +112,21 @@ it('客户端隔离服务器来源，拒绝跨站跳转和无加密的远程地�
     const url = new URL(String(input))
     calls.push({ url, authorization: new Headers(init?.headers).get('authorization'), redirect: init?.redirect })
     if (url.pathname.endsWith('/login')) return Response.json({ access_token: session.token, token_type: 'bearer', user })
+    if (url.pathname.endsWith('/sync/capabilities')) return Response.json({ memory: 1 })
     return Response.json(user)
   })
   const input = { provider: 'self-hosted' as const, server: session.origin, username: '示例', password: 'synthetic-password' }
   await expect(client.login({ ...input, server: 'http://gugu.example.test' })).rejects.toMatchObject({ code: 'invalid_request' })
   await expect(client.login({ ...input, provider: 'official-saas' })).rejects.toMatchObject({ code: 'invalid_request' })
   expect(calls).toHaveLength(0)
-  await client.login(input)
+  const login = await client.login(input, randomUUID())
+  expect(login.session.memorySync).toBe(true)
   expect(calls.map(call => [call.url.origin, call.authorization, call.redirect])).toEqual([
     [session.origin, null, 'error'],
     [session.origin, 'Bearer ' + session.token, 'error'],
+    [session.origin, 'Bearer ' + session.token, 'error'],
   ])
+  expect(calls.at(-1)?.url.pathname).toBe('/api/v1/sync/capabilities')
   const redirected = createRemoteAuthClient(async () => Response.redirect('https://other.example.test'))
   await expect(redirected.login(input)).rejects.toMatchObject({ code: 'unavailable' })
 })
@@ -281,4 +288,38 @@ it('项目同步仅接收当前 SaaS 账号的授权操作，退出后停止后�
   expect(taskNotices.configure).toHaveBeenLastCalledWith(current, false)
   await background?.()
   expect(sync).toHaveBeenCalledTimes(3)
+})
+
+it('记忆授权只修改当前 WebHost 设备，不启用工作区数据同步', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-memory-permission-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const current = { ...session, projectSync: true as const, memorySync: true as const }
+  await store.write(current)
+  let enabled = false
+  const configure = vi.fn()
+  const client = createRemoteAuthClient(async (url, init) => {
+    if (String(url).endsWith('/me')) return Response.json(user)
+    expect(String(url)).toBe(session.origin + '/api/v1/sync/memory/settings')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + session.token)
+    if (init?.method === 'PATCH') {
+      enabled = JSON.parse(String(init.body)).enabled
+      configure(enabled)
+    }
+    return Response.json({ enabled })
+  })
+  const sync = vi.fn(async () => ({ bound: false }))
+  const handlers = createRemoteAccountHandlers(store, client, undefined, undefined, sync)
+  const target = { action: 'set-memory-sync', origin: current.origin, accountId: current.accountId }
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]())
+    .resolves.toMatchObject({ memorySyncEnabled: false, projectSync: { bound: false } })
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, origin: 'https://other.example.test', enabled: true }))
+    .rejects.toMatchObject({ code: 'session_changed' })
+  expect(configure).not.toHaveBeenCalled()
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, enabled: true }))
+    .resolves.toMatchObject({ memorySyncEnabled: true })
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, enabled: false }))
+    .resolves.toMatchObject({ memorySyncEnabled: false })
+  expect(configure.mock.calls).toEqual([[true], [false]])
+  expect(sync.mock.calls).toEqual([[current, undefined]])
 })

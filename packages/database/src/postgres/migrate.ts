@@ -16,6 +16,7 @@ const baseline = definePostgresMigration({
     { revision: '0052_contact_address', addedFields: ['clients.address'] },
     { revision: '0054_im_group_disabled_notices', addedFields: ['user_bots.group_disabled_epoch'] },
     { revision: '0057_subagent_wait_deadline', addedFields: ['agent_subagent_waits.deadline_ms'] },
+    { revision: '0072_scheduled_task_model', addedFields: ['conversation_sessions.model_id', 'scheduled_tasks.model_id'] },
   ],
 })
 

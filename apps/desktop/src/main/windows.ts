@@ -1,10 +1,11 @@
 import { desktopPlatform } from './platform/index.js'
-import { applicationMenuChannels, type ApplicationEditAction } from '@gugu/desktop-contracts'
+import { applicationMenuChannels, desktopBootPaintedChannel, type ApplicationEditAction } from '@gugu/desktop-contracts'
 import { nativeEditingChannel, type EditingFocus } from '../keyboard-editing.js'
 import type {
   BrowserWindowConstructorOptions,
   BrowserWindow,
   IpcMainInvokeEvent,
+  IpcMainEvent,
   Rectangle,
   Point,
   Size,
@@ -121,6 +122,39 @@ export async function uiResourcePath(address: string, directory: string): Promis
 
 export function desktopWindowMaterial(): BrowserWindowConstructorOptions {
   return { ...desktopPlatform().windowMaterial }
+}
+
+export async function presentDesktopSecondaryWindow(window: BrowserWindow, url: string) {
+  if (process.platform !== 'darwin') {
+    await window.loadURL(url)
+    if (!window.isDestroyed()) window.show()
+    return
+  }
+  // 透明窗口在首次显示前完成内容绘制，避免可见窗口切换原生阴影或显示中间帧。
+  const contents = window.webContents
+  let finish!: () => void
+  const painted = new Promise<void>(resolve => { finish = resolve })
+  const onPainted = (event: IpcMainEvent, channel: string) => {
+    if (channel !== desktopBootPaintedChannel || !trustedCaller(event, [window], url)) return
+    finish()
+  }
+  contents.on('ipc-message', onPainted)
+  window.once('closed', finish)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await window.loadURL(url)
+    // 慢启动仍显示可关闭的加载页。
+    timer = setTimeout(finish, 600)
+    await painted
+    if (!window.isDestroyed()) {
+      window.invalidateShadow()
+      window.show()
+    }
+  } finally {
+    clearTimeout(timer)
+    window.off('closed', finish)
+    if (!contents.isDestroyed()) contents.off('ipc-message', onPainted)
+  }
 }
 
 export function windowOptions(

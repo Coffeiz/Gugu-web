@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { browserDayKey } from '@/utils/dateAttribution'
 
 const state = vi.hoisted(() => ({
@@ -22,9 +22,9 @@ vi.mock('@/stores/projects', () => ({
 }))
 vi.mock('@/stores/ui', () => ({ useUiStore: () => ({}) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock('@/composables/shared/useHolidays', () => ({
-  useHolidays: () => ({ fetchYear: vi.fn().mockResolvedValue([]), getHolidayType: () => null }),
+const locale = ref('zh-CN')
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({ locale, t: (key: string) => key, tm: () => ['日', '一', '二', '三', '四', '五', '六'] }),
 }))
 vi.mock('@/components/common/controls/DatePicker.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/composables/core/useAppToast', () => ({ showAppError: state.showAppError }))
@@ -41,7 +41,30 @@ afterEach(() => {
   host = undefined
   state.events = []
   state.projects = []
+  locale.value = 'zh-CN'
   vi.clearAllMocks()
+  vi.useRealTimers()
+})
+
+it('仪表盘在简体中文显示放假和补班，切换英文或日文时即时隐藏', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 0, 15))
+  state.list.mockResolvedValue([])
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp({ render: () => h(CalendarPanel) })
+  app.mount(host)
+
+  expect(host.querySelectorAll('.hday-holiday')).toHaveLength(3)
+  expect(host.querySelectorAll('.hday-workday')).toHaveLength(1)
+  for (const language of ['en-US', 'ja-JP', 'zh-TW']) {
+    locale.value = language
+    await nextTick()
+    expect(host.querySelector('.hday-badge')).toBeNull()
+  }
+  locale.value = 'zh-CN'
+  await nextTick()
+  expect(host.querySelectorAll('.hday-badge')).toHaveLength(4)
 })
 
 function tomorrowIso() {

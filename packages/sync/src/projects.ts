@@ -89,7 +89,7 @@ export function createProjectSyncStore(pool: Pool, options: {
           results.push({ mutation_id, status: 'conflict', code: 'invalid_current_stage' })
           continue
         }
-        // 企业 Host 的附件目录依赖名称和起始日期，现有附件留在宿主维护。
+        // WebHost 的附件目录依赖名称和起始日期，现有附件留在宿主维护。
         if (current && options.canChangeProjectPath &&
             (restore || ((operation === 'delete' || next.name !== current.data?.name ||
               next.start_date !== current.data?.start_date) &&

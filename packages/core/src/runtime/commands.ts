@@ -90,6 +90,8 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'agent.memory.invalidateEmbedding': [],
   'agent.memory.resumeReflections': [],
   'agent.memory.read': [],
+  'agent.memory.history': ['action', 'namespace', 'cursor', 'native', 'sequence', 'chunk', 'offset', 'final', 'change', 'streamId', 'turnId'],
+  'agent.memory.sync': ['action', 'target', 'expected', 'chunk', 'offset', 'final'],
   'agent.greeting.prompt': ['locale'],
   'agent.memory.clear': [],
   'agent.memory.forget': ['query', 'revision'],

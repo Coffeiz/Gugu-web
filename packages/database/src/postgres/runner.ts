@@ -59,6 +59,14 @@ async function definitions(
   const removedIndexes = [...(legacyApplied ? migration.downstreamRemovedIndexes ?? [] : []), ...activeStages.flatMap(stage => stage.removedIndexes ?? [])]
   const changedFunctions = [...(legacyApplied ? migration.downstreamChangedFunctions ?? [] : []), ...activeStages.flatMap(stage => stage.changedFunctions ?? [])]
   const downstreamIsApplied = legacyApplied || activeStages.length > 0
+  const requiredFields = addedFields.filter(field => !removedFields.includes(field))
+  if (requiredFields.length) {
+    const { rows } = await client.query<{ name: string }>(`
+      SELECT table_name||'.'||column_name AS name FROM information_schema.columns
+      WHERE table_schema=current_schema() AND (table_name||'.'||column_name)=ANY($1::text[])`, [requiredFields])
+    if (new Set(rows.map(row => row.name)).size !== new Set(requiredFields).size)
+      throw new PostgresMigrationError('incompatible', migration.revision)
+  }
   const { rows } = await client.query<{ kind: string; name: string; detail: string }>(`
     WITH managed AS (
       SELECT c.oid,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace

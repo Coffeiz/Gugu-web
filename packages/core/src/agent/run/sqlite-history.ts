@@ -63,6 +63,7 @@ export class SqliteAgentHistoryAnchorMismatch extends Error {}
 export async function writeSqliteAgentHistory(
   tx: Transaction<Database>, identity: RunIdentity, history: CanonicalRunHistory, checkpoint: RunCheckpoint<CanonicalRunContext>,
   preparedSummary?: PreparedHistorySummary,
+  stageSharedCompaction?: (tx: Transaction<Database>, session: number, throughRun: string) => Promise<void>,
 ) {
   const projection = projectCanonicalRunHistory(identity, history, checkpoint)
   const { owner, session, run } = sqliteAgentRunScope(identity)
@@ -94,9 +95,19 @@ export async function writeSqliteAgentHistory(
   await sql`UPDATE conversation_messages SET run_id=${run},round_id='round-1',run_outcome=${projection.outcome}
     WHERE session_id=${session} AND id=${current.user_message_id}`.execute(tx)
   let sequence = current.last_message_seq
-  const compactionScope = history.outcome === 'success' ? await readCompactionScope(tx, identity, history.context) : null
-  const compacted = compactionScope ? projectDurableHistoryCompaction(history.context,
-    await readCompactionRows(tx, session, compactionScope.baselineSeq), compactionScope.anchor, preparedSummary) : null
+  // 已完成的上下文整理独立于回复终态。中断时只提交已产生摘要的旧历史，
+  // 不再调用模型，也不能单凭溢出截断推进持久水位。
+  const canCompact = history.outcome === 'success' || history.context.compactions.some(item => item.result.changed)
+  const compactionScope = canCompact ? await readCompactionScope(tx, identity, history.context) : null
+  const compactionRows = compactionScope ? await readCompactionRows(tx, session, compactionScope.baselineSeq) : []
+  let compacted = null
+  if (compactionScope) {
+    if (stageSharedCompaction) {
+      const prefix = selectHistoryCompactionPrefix(compactionRows, compactionScope.baselineSeq, { anchorSeq: compactionScope.anchor, runId: run })
+      const throughRun = prefix?.covered.at(-1)?.runId
+      if (throughRun) await stageSharedCompaction(tx, session, throughRun)
+    } else compacted = projectDurableHistoryCompaction(history.context, compactionRows, compactionScope.anchor, preparedSummary)
+  }
   const total = projection.delta.entries.length + Number(projection.display !== null) + Number(compacted !== null)
   if (!Number.isSafeInteger(sequence) || sequence < 0 || !Number.isSafeInteger(sequence + total))
     throw new Error('Agent 会话序号无效')

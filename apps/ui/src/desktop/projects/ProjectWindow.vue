@@ -17,6 +17,7 @@ import { applyThemePalette } from '@/composables/core/useTheme'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { projectWindowBridge, projectWindowResult } from './projectWindowBridge'
+import { notifyDesktopWindowPainted } from '../windowPresentation'
 
 const props = defineProps({ projectId: { type: Number, required: true } })
 const previewStore = usePreviewStore()
@@ -26,6 +27,7 @@ watch(() => projectStore.modalProject?.name, name => {
 }, { immediate: true })
 provideRuntime(runtime)
 const loading = ref(true)
+watch(loading, () => notifyDesktopWindowPainted(), { flush: 'post', once: true })
 const closing = ref(false)
 const error = ref('')
 let stopPrepareClose: (() => void) | undefined
@@ -35,12 +37,14 @@ async function close() {
   if (closing.value || !projectWindowBridge) return
   closing.value = true
   try {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    await projectStore.flushProjectUpdates(props.projectId)
-    if (projectStore.modalProject && projectStore.error) {
-      showAppError(projectStore.error)
-      projectStore.error = null
-      return
+    if (!loading.value) {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      await projectStore.flushProjectUpdates(props.projectId)
+      if (projectStore.modalProject && projectStore.error) {
+        showAppError(projectStore.error)
+        projectStore.error = null
+        return
+      }
     }
     await projectWindowResult(projectWindowBridge.close())
   } catch (cause) {
@@ -57,11 +61,11 @@ onMounted(async () => {
     projectStore.acceptDesktopProject(project, true)
     if (!loading.value && project.archived && !projectStore.modalProject) error.value = '项目已归档'
   })
+  void desktopData.appearance().then(appearance => applyThemePalette(appearance.palette)).catch(() => {
+    // 主题初始化已在启动入口完成，远端偏好读取不阻止编辑。
+  })
   try {
-    const [opened] = await Promise.all([
-      projectStore.loadModalProject(props.projectId),
-      desktopData.appearance().then(appearance => applyThemePalette(appearance.palette)),
-    ])
+    const opened = await projectStore.loadModalProject(props.projectId)
     if (!opened) error.value = '项目不存在或已归档'
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '项目加载失败'

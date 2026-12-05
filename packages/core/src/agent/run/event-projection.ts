@@ -43,7 +43,9 @@ export async function projectAgentRunEvent(event: RunEvent, ports: AgentRunEvent
       events.push({ type: 'error', message, run_outcome: { status: 'failed', runId: event.identity.runId,
         ...(typeof payload.errorCode === 'string' ? { errorCode: payload.errorCode } : {}), message } })
     }
-    events.push({ type: 'done', run_id: event.identity.runId, cancelled: payload.status === 'cancelled', remote_status_unknown: payload.remoteStatusUnknown === true })
+    events.push({ type: 'done', run_id: event.identity.runId, cancelled: payload.status === 'cancelled',
+      remote_status_unknown: payload.remoteStatusUnknown === true,
+      ...(payload.backgroundWait === true ? { background_wait: true } : {}) })
   }
   return events
 }

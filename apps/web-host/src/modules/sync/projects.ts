@@ -9,6 +9,9 @@ import { createKyselyNotificationOperations } from '@gugu/core/notifications'
 import { createWorkspaceSyncStore, workspaceBodyLimit } from '@gugu/sync/workspace'
 import { importTaskNotice, parseTaskNotice, taskNoticeBodyLimit } from '@gugu/sync/task-notices'
 import { createSyncEvents } from '@gugu/sync/events'
+import { registerMemorySyncRoutes } from './memory.js'
+import type { createWebHostMemoryReplica } from './memory-replica.js'
+import type { createWebHostMemoryCompaction } from './memory-compaction.js'
 import { registerProtectedDomain } from '../../http/user.js'
 import type { UserAuthOptions } from '../auth/contracts.js'
 import { authenticateUser, extractUserToken, sessionExpiration, verifyUserToken } from '../auth/session/token.js'
@@ -17,6 +20,8 @@ export type EnterpriseProjectSync = {
   pool: Pool
   storageRoot: string
   preferences?: boolean
+  memory?: ReturnType<typeof createWebHostMemoryReplica>
+  memoryCompaction?: ReturnType<typeof createWebHostMemoryCompaction>
   useAccountEventsForLive?: boolean
   publish(owner: string, resource?: 'projects' | 'calendar' | 'mind' | 'notifications'): Promise<unknown>
 }
@@ -29,12 +34,16 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
   const notifications = createKyselyNotificationOperations(createPostgresKysely(options.pool), 'postgres')
   const workspace = createWorkspaceSyncStore(options.pool, 'gugu_sync')
   const events = createSyncEvents(options.pool, {
-    async identity(token: string) {
+    async identity(token: string, phase) {
       const { user } = await authenticateUser({ method: 'GET', authorization: 'Bearer ' + token }, auth.secret, auth.lookupUser, auth.isSessionRevoked)
+      if (options.memory) {
+        const device = verifyUserToken(token, auth.secret).deviceId
+        if (device) await options.memory.store.markOnline(user.id, device, phase === 'connect').catch(() => {})
+      }
       return { user }
     },
   }, request => extractUserToken({ method: 'GET', authorization: request.headers.authorization, cookie: request.headers.cookie }), 'gugu_webhost_sync')
-  app.addHook('preClose', async () => { events.stop() })
+  app.addHook('preClose', async () => { events.stop(); options.memoryCompaction?.dispatch.close() })
   registerProtectedDomain(app, auth, (routes, userFromRequest) => {
     routes.post('/api/v1/sync/session/revoke', async (request, reply) => {
       if (!/^Bearer\s+\S+$/i.test(request.headers.authorization ?? ''))
@@ -51,7 +60,13 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
       const token = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1]
       return token && verifyUserToken(token, auth.secret).deviceId
     }
-    routes.get('/api/v1/sync/capabilities', () => ({ projects: projectSyncVersion, workspace: 1, taskNotices: 1, ...(options.preferences ? { preferences: 1 } : {}) }))
+    routes.get('/api/v1/sync/capabilities', () => ({ projects: projectSyncVersion, workspace: 1, taskNotices: 1,
+      ...(options.preferences ? { preferences: 1 } : {}), ...(options.memory ? { memory: 1 } : {}),
+    }))
+    if (options.memory) registerMemorySyncRoutes(routes, options.memory, request => {
+      const device = deviceFor(request)
+      return device ? { owner: userFromRequest(request).id, device } : null
+    }, options.memoryCompaction)
     routes.get('/api/v1/sync/workspace/head', request => workspace.heads(userFromRequest(request).id))
     routes.get('/api/v1/sync/workspace/pull', async (request, reply) => {
       if (!deviceFor(request)) return reply.code(403).send({ detail: '同步需要桌面设备会话' })

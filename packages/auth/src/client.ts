@@ -1,5 +1,5 @@
 import {
-  remoteLoginInputSchema, remoteLoginResponseSchema, remoteSessionSchema, remoteUserSchema,
+  onlineDevicesSchema, remoteLoginInputSchema, remoteLoginResponseSchema, remoteSessionSchema, remoteUserSchema,
   type RemoteLoginInput, type RemoteSession, type RemoteUser,
 } from './contracts.js'
 
@@ -86,6 +86,18 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
   }
 
   return {
+    async onlineDevices(session: RemoteSession, page: number) {
+      const send = bindRemoteSession(request)(session)
+      if (!send) throw new RemoteAuthError('invalid_request', '远程会话格式无效')
+      const response = await send('/api/v1/auth/online-devices?page=' + page, { signal: AbortSignal.timeout(5_000) })
+      if (!response.ok) {
+        await response.body?.cancel()
+        throw new RemoteAuthError('unavailable', '在线设备暂不可用')
+      }
+      const parsed = onlineDevicesSchema.safeParse(await readRemoteJson(response))
+      if (!parsed.success) throw new RemoteAuthError('invalid_response', '在线设备响应无效')
+      return parsed.data
+    },
     async login(input: RemoteLoginInput, deviceId?: string): Promise<{ session: RemoteSession; user: RemoteUser }> {
       const parsed = remoteLoginInputSchema.safeParse(input)
       if (!parsed.success) throw new RemoteAuthError('invalid_request', '请填写服务器地址、账号和密码')
@@ -111,13 +123,33 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
             if (response.ok) return readRemoteJson(response, 4096)
             await response.body?.cancel()
           }).catch(() => undefined)
-        const flags = capabilities as { projects?: unknown; workspace?: unknown; taskNotices?: unknown; preferences?: unknown } | undefined
+        const flags = capabilities as { projects?: unknown; workspace?: unknown; taskNotices?: unknown; preferences?: unknown; memory?: unknown } | undefined
         if (flags?.projects === 1) session.projectSync = true
         if (deviceId && flags?.workspace === 1) session.workspaceSync = true
         if (deviceId && flags?.taskNotices === 1) session.taskNoticeSync = true
         if (deviceId && flags?.preferences === 1) session.preferenceSync = true
+        if (deviceId && flags?.memory === 1) session.memorySync = true
       }
       return { session, user }
+    },
+    async memorySyncSetting(session: RemoteSession, enabled?: boolean): Promise<boolean> {
+      const send = bindRemoteSession(request)(session)
+      if (session.provider !== 'self-hosted' || !session.memorySync || !send)
+        throw new RemoteAuthError('invalid_request', '该服务器未提供记忆同步')
+      const response = await send('/api/v1/sync/memory/settings', {
+        signal: AbortSignal.timeout(8000),
+        ...(enabled === undefined ? {} : {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+        }),
+      })
+      if (!response.ok) {
+        await response.body?.cancel()
+        throw new RemoteAuthError('unavailable', '无法访问记忆同步设置')
+      }
+      const body = await readRemoteJson(response, 4096) as { enabled?: unknown } | null
+      if (typeof body?.enabled !== 'boolean')
+        throw new RemoteAuthError('invalid_response', '记忆同步设置响应无效')
+      return body.enabled
     },
     async updateProfile(session: RemoteSession, displayName: string | null): Promise<RemoteUser> {
       if (session.provider !== 'official-saas' || !bindRemoteSession(request)(session))
@@ -178,7 +210,7 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       if (!send || session.provider !== 'self-hosted' || !session.projectSync) return
       const response = await send('/api/v1/sync/session/revoke', { method: 'POST', signal: AbortSignal.timeout(12_000) })
       await response.body?.cancel()
-      if (!response.ok && response.status !== 401) throw new RemoteAuthError('invalid_response', '企业会话撤销失败')
+      if (!response.ok && response.status !== 401) throw new RemoteAuthError('invalid_response', 'WebHost 会话撤销失败')
     },
     async logoutSaas(session: RemoteSession) {
       const send = bindRemoteSession(request)(session)

@@ -106,7 +106,7 @@ import { useProjectStore } from '@/stores/projects'
 import { useUiStore } from '@/stores/ui'
 import { useRouter } from 'vue-router'
 import DatePicker from '@/components/common/controls/DatePicker.vue'
-import { useHolidays } from '@/composables/shared/useHolidays'
+import { chinaHolidayType } from '@/utils/chinaHolidays'
 import { projectProgress } from '@/utils/projectProgress'
 import { capBg, hexAlpha, darkenHex } from '@/utils/calendarColors'
 import { browserDayKey as localIso } from '@/utils/dateAttribution'
@@ -116,7 +116,7 @@ import { showAppError } from '@/composables/core/useAppToast'
 const projectStore = useProjectStore()
 const uiStore = useUiStore()
 const router = useRouter()
-const { t, tm } = useI18n()
+const { t, tm, locale } = useI18n()
 
 const today    = new Date()
 const year     = ref(today.getFullYear())
@@ -126,31 +126,7 @@ const weekdays = computed(() => {
   return [...labels.slice(1), ...labels.slice(0, 1)]
 })
 
-const { fetchYear, getHolidayType } = useHolidays()
-
-// 模块级节假日缓存，跨导航不重置
-const _hdayStore: Record<number, any> = {}
-const hdayCache  = ref(_hdayStore)
-
-async function loadHolidays() {
-  const y = year.value
-  const years = [y]
-  if (month.value === 11) years.push(y + 1)
-  let changed = false
-  for (const yr of years) {
-    if (!_hdayStore[yr]) {
-      _hdayStore[yr] = await fetchYear(yr)
-      changed = true
-    }
-  }
-  if (changed) hdayCache.value = { ..._hdayStore }
-}
-
-function hdayType(isoDate: string) {
-  if (!isoDate) return null
-  const yr = +isoDate.slice(0, 4)
-  return getHolidayType(hdayCache.value[yr], isoDate)
-}
+const hdayType = (iso: string) => chinaHolidayType(iso, locale.value)
 
 const pickerOpen      = ref(false)
 const pickerYear      = ref(today.getFullYear())
@@ -284,8 +260,8 @@ async function loadEvents() {
     _eventsCache.set(key, data)
   } catch { /* ignore */ }
 }
-onMounted(() => { loadEvents(); loadHolidays() })
-watch([year, month], () => { loadEvents(); loadHolidays() })
+onMounted(loadEvents)
+watch([year, month], loadEvents)
 
 // 近期节点日历事件直接读 store（DefaultLayout 挂载时已预加载）
 const upcomingCalEvents = computed(() => projectStore.upcomingCalEvents)

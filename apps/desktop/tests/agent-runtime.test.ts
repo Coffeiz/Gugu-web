@@ -1016,7 +1016,7 @@ data: [DONE]
       request.setEncoding('utf8')
       request.on('data', chunk => { body += chunk })
       request.on('end', () => {
-        if (body.includes('根据下面的对话生成一个简短的会话标题')) {
+        if (body.includes('根据下面这段对话，用一句话起一个简短的标题')) {
           response.writeHead(200, { 'content-type': 'application/json' })
           response.end(JSON.stringify({ choices: [{ message: { content: '中文沟通偏好' }, finish_reason: 'stop' }] }))
           return
@@ -1631,6 +1631,8 @@ process.stdin.resume()
     runId = start.run_id
     if (detached) {
       await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8000 }).toBe('completed')
+      expect((await read(session.id, runId, 0)).events).toContainEqual(
+        expect.objectContaining({ type: 'done', run_id: runId, background_wait: true }))
       expect(parentTools).toContain('agent_wait')
       await expect.poll(() => childRequests).toBe(1)
       const next = await runs.start(session.id, '合成后续提问', randomUUID(), config, undefined, true)

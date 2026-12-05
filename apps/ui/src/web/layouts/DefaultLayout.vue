@@ -87,13 +87,14 @@
 
 <script setup lang="ts">
 import { provideMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
-import { ref, computed, onMounted, onBeforeUnmount, provide } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { runOnboarding, shouldShowOnboarding } from '@/composables/onboarding/useOnboarding'
 import { useUiStore } from '@/stores/ui'
 import { useProjectStore } from '@/stores/projects'
 import { useAuthStore } from '@/stores/auth'
 import { useLiveStore } from '@/stores/live'
+import { request } from '@/api/client'
 import { useProjectAccess } from '@/api/projects'
 import { uploadSignal } from '@/services/cache'
 import WorkspaceRouteSkeleton from '@/components/common/feedback/skeleton/WorkspaceRouteSkeleton.vue'
@@ -151,6 +152,28 @@ const router         = useRouter()
 const uiStore        = useUiStore()
 const projectStore   = useProjectStore()
 const authStore      = useAuthStore()
+
+watch(() => authStore.user?.id, (userId, _previous, onCleanup) => {
+  if (!userId) return
+  const controller = new AbortController()
+  let lastAttempt = 0
+  const reportPresence = () => {
+    const now = Date.now()
+    if (document.visibilityState !== 'visible' || now - lastAttempt < 60_000) return
+    lastAttempt = now
+    void request('POST', '/auth/presence', null, false, controller.signal).catch(() => {
+      // 心跳失败时由下一次定时心跳重试。
+    })
+  }
+  reportPresence()
+  const timer = window.setInterval(reportPresence, 60_000)
+  document.addEventListener('visibilitychange', reportPresence)
+  onCleanup(() => {
+    controller.abort()
+    window.clearInterval(timer)
+    document.removeEventListener('visibilitychange', reportPresence)
+  })
+}, { immediate: true })
 provide(chatModelCatalogKey, createWebChatModelCatalog(() => authStore.user?.id))
 const liveStore      = useLiveStore()
 const prefsStore     = usePreferencesStore()

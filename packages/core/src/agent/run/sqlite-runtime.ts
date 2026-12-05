@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely'
+import type { Kysely, Transaction } from 'kysely'
 import type { Database } from '../../data/schema.js'
 import { formatAgentHistoryMessageTime } from '../context/history/time.js'
 import { applySqliteAgentSnapshot } from '../context/sqlite-source.js'
@@ -51,23 +51,35 @@ export interface SqliteAgentRuntimeOptions extends Omit<SqliteAgentPersistenceOp
   Omit<AgentRuntimeOptions, 'runtime'> {
   history?: Omit<SqliteAgentPersistenceOptions<CanonicalRunContext>['history'], 'writeHistory' | 'applyPreparedContext'>
   runtime: Omit<AgentRuntimeOptions['runtime'], 'store' | 'leases' | 'cancellation'>
+  sharedHistoryCompaction?: {
+    enabled(): Promise<boolean>
+    stage(tx: Transaction<Database>, session: number, throughRun: string): Promise<void>
+  }
 }
 
 /** 本机直连 Harness；调用方提供可信数据、模型、工具和交互端口。 */
 export function createSqliteAgentRuntime(options: SqliteAgentRuntimeOptions) {
   const prepared = new WeakMap<CanonicalRunContext, PreparedHistorySummary>()
+  const delegated = new WeakSet<CanonicalRunContext>()
   const persistence = createSqliteAgentPersistence<CanonicalRunContext>({
     ...options, history: { ...options.history, applyPreparedContext: applySqliteAgentSnapshot,
       writeHistory: (tx, identity, history, checkpoint) =>
-        writeSqliteAgentHistory(tx, identity, history, checkpoint, prepared.get(history.context)),
+        writeSqliteAgentHistory(tx, identity, history, checkpoint, prepared.get(history.context),
+          delegated.has(history.context) ? options.sharedHistoryCompaction?.stage : undefined),
     },
   })
   const store: typeof persistence.store = {
     ...persistence.store,
     async commit(change) {
       const history = change.history
-      if (history?.outcome !== 'success' || (!history.context.compactions?.length && !history.context.overflowTrimmed))
+      if (!history || (!history.context.compactions?.length && !history.context.overflowTrimmed))
         return persistence.store.commit(change)
+      if (await options.sharedHistoryCompaction?.enabled().catch(() => false)) {
+        delegated.add(history.context)
+        try { return await persistence.store.commit(change) }
+        finally { delegated.delete(history.context) }
+      }
+      if (history.outcome !== 'success') return persistence.store.commit(change)
       await persistence.leases.assert(change.identity, change.lease)
       try {
         const candidate = await prepareSqliteHistorySummary(options.db, change.identity, history.context,

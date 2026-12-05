@@ -338,7 +338,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     }
   })
 
-  it('新一轮先等待响应，收到本轮思考事件才显示思考中，正文到达后清除', async () => {
+  it.each([false, true])('新一轮直接显示思考中，正文到达后清除（收到思考事件：%s）', async hasThinkingEvent => {
     const options = createOptions([])
     const updateSidebarRun = vi.fn()
     options.updateSidebarRun = updateSidebarRun
@@ -346,8 +346,10 @@ describe('useChatStream 展示事件与生命周期', () => {
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
       { type: 'display_event', item: item('text-first', 'assistant', 1, { text: '上一轮回复' }) },
       { type: 'round_start', run_id: 'run-a', round_id: 'r2' },
-      { type: 'provider_thinking', run_id: 'run-a', round_id: 'r1' },
-      { type: 'provider_thinking', run_id: 'run-a', round_id: 'r2' },
+      ...(hasThinkingEvent ? [
+        { type: 'provider_thinking', run_id: 'run-a', round_id: 'r1' },
+        { type: 'provider_thinking', run_id: 'run-a', round_id: 'r2' },
+      ] : []),
       { type: 'display_event', item: item('text-next', 'assistant', 2, { text: '新一轮回复', roundId: 'r2' }) },
       { type: 'done' },
     ])))
@@ -356,11 +358,10 @@ describe('useChatStream 展示事件与生命周期', () => {
     const statusCalls = vi.mocked(options.setStatus).mock.invocationCallOrder
     const clearCalls = vi.mocked(options.clearStatus).mock.invocationCallOrder
     expect(vi.mocked(options.setStatus).mock.calls.slice(1)).toEqual([
-      [{ kind: 'model', label: i18n.global.t('chatUi.waitingForModel') }],
       [{ kind: 'model', label: i18n.global.t('chatUi.modelThinking') }],
     ])
     expect(statusCalls[1]).toBeGreaterThan(clearCalls[1]!)
-    expect(statusCalls[2]).toBeLessThan(clearCalls[2]!)
+    expect(statusCalls[1]).toBeLessThan(clearCalls[2]!)
   })
 
   it('收到流终态时刷新会话运行态，修复丢失独立完成通知后的侧栏动画残留', async () => {
@@ -887,6 +888,22 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(toolMessage.toolStatus).toBe('cancelled')
     expect(options.messages.value.find(message => message.dbId === 73)?.runOutcome?.status).toBe('interrupted')
     expect(options.messages.value.some(message => message.text.includes('没有收到回复'))).toBe(false)
+  })
+
+  it.each([true, false])('工具轮没有正文时根据后台等待回执决定是否显示空回复提示（%s）', async backgroundWait => {
+    const options = createOptions([])
+    options.inputText.value = '查询资料'
+    vi.spyOn(trackApi, 'track').mockResolvedValue({} as never)
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'session_id', session_id: 42, user_message_id: 73, run_id: 'run-a' },
+      { type: 'display_event', item: item('wait', 'tool', 1, { toolName: 'agent_wait', toolStatus: 'success' }) },
+      { type: 'done', run_id: 'run-a', ...(backgroundWait ? { background_wait: true } : {}) },
+    ])))
+
+    await useChatStream(options).send()
+
+    expect(options.messages.value.some(message => message.role === 'tool')).toBe(true)
+    expect(options.messages.value.some(message => message.text === i18n.global.t('chatUi.noReply'))).toBe(!backgroundWait)
   })
 
   it('切到空白新对话后，旧连接结束也不插入空回复提示', async () => {

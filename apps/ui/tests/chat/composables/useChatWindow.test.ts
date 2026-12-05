@@ -73,11 +73,12 @@ describe('聊天窗口尺寸切换的底部锚点', () => {
     localStorage.removeItem(LAST_WINDOW_MODE_KEY)
     mountWindow()
   })
-  function mountWindow() {
+  function mountWindow(nativeResize = false) {
     wrapper = createApp(defineComponent({
       setup() {
         controls = useChatWindow({
           windowRef: ref(shell),
+          nativeResize,
           composerRef: ref(null),
           messagesEl: computed(() => el),
         })
@@ -91,6 +92,24 @@ describe('聊天窗口尺寸切换的底部锚点', () => {
     localStorage.removeItem(LAST_WINDOW_MODE_KEY)
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('分离窗口在原生尺寸落定前保留底部锚点', () => {
+    wrapper.unmount()
+    mountWindow(true)
+    el.scrollTop = total - height
+    controls.markResizing()
+    frame()
+    expect(controls.resizing.value).toBe(true)
+    height = 120
+    window.dispatchEvent(new Event('resize'))
+    expect(controls.resizing.value).toBe(true)
+    total = 1160
+    notifyResize?.()
+    controls.finishNativeResize()
+    expect(el.scrollTop).toBe(1040)
+    expect(controls.resizing.value).toBe(false)
+    expect(shell.animate).not.toHaveBeenCalled()
   })
 
   it('上翻后展开与缩小保持同一消息内的底部位置，不跳到末尾', () => {

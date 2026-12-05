@@ -57,23 +57,44 @@ describe('calendarLayout', () => {
 
   it('按最大行数截断项目条', () => {
     const bars = weekBars([
-      project('a', '2026-08-01', '2026-08-03'),
-      project('b', '2026-08-02', '2026-08-04'),
+      project('long', '2026-07-01', '2026-08-05', { priority: 'high' }),
+      project('ends-later', '2026-08-02', '2026-08-04'),
+      project('ends-earlier', '2026-08-01', '2026-08-03'),
+      project('single', '2026-08-01', '2026-08-01', { status: 'done' }),
     ], week)
     expect(maxSlots(80, constants)).toBe(2)
-    expect(capWeekBars(bars, 1).map(item => item.id)).toEqual(['a'])
+    expect(bars.map(item => [item.id, item.row])).toEqual([
+      ['single', 0],
+      ['ends-earlier', 1],
+      ['ends-later', 2],
+      ['long', 3],
+    ])
+    expect(capWeekBars(bars, 2).map(item => item.id)).toEqual(['single', 'ends-earlier'])
   })
 
-  it('布局单日 chip 和隐藏项目时返回更多项', () => {
+  it('跨周项目按完整时长排序，不受本周可见段长影响', () => {
+    const bars = weekBars([
+      project('short', '2026-08-04', '2026-08-07'),
+      project('long', '2026-08-07', '2026-09-03'),
+      project('disjoint', '2026-08-01', '2026-08-02'),
+    ], week)
+    expect(bars.map(item => [item.id, item.row])).toEqual([
+      ['disjoint', 0],
+      ['short', 0],
+      ['long', 1],
+    ])
+  })
+
+  it('隐藏的长项目和当天活动进入更多列表', () => {
     const bars = weekBars([
       project('a', '2026-08-01', '2026-08-03'),
       project('b', '2026-08-02', '2026-08-04'),
+      project('single', '2026-08-02', '2026-08-02'),
     ], week)
     const result = dayLayout(
       '2026-08-02',
       capWeekBars(bars, 1),
       bars,
-      [project('single', '2026-08-02', '2026-08-02')],
       [event('event', '2026-08-02', '', '')],
       2,
       constants,
@@ -81,7 +102,7 @@ describe('calendarLayout', () => {
 
     expect(result.paddingTop).toBe(21)
     expect(result.moreCount).toBe(3)
-    expect(result.moreItems.map(item => item.id)).toEqual(['b', 'single', 'event'])
+    expect(result.moreItems.map(item => item.id)).toEqual(['a', 'b', 'event'])
   })
 
   it('按重叠聚簇计算周视图时间活动列', () => {

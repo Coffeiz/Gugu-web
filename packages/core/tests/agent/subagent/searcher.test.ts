@@ -280,7 +280,7 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
       if (change.checkpoint.status === 'completed') completedHistory = change.history?.outcome
     },
   } } }
-  const started = (await collect(createCanonicalRunner(binding).start(identity))).state
+  const { state: started, events: runEvents } = await collect(createCanonicalRunner(binding).start(identity))
   if (detached) {
     expect(completedHistory).toBe('success')
     expect(started).toMatchObject({ status: 'completed', backgroundWaits: [{
@@ -291,6 +291,11 @@ it.each(['指定子终态', '空参数收件箱', '等待超时', '后台派单'
     ]))
     expect(waitCalls).toBe(1)
     expect(consumed).toEqual([])
+    const final = runEvents.find(event => event.type === 'final')!
+    const projected = await projectAgentRunEvent(final, {
+      async interaction() { throw new Error('后台等待不需要用户交互') },
+    })
+    expect(projected).toContainEqual(expect.objectContaining({ type: 'done', background_wait: true }))
     return
   }
   if (background) {

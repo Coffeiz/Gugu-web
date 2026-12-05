@@ -26,7 +26,7 @@ import type { EventDetails } from './composables/useDesktopCalendar'
 import { useCalendarDrag, type CalendarDragState } from '@/composables/calendar/useCalendarDrag'
 import { useCalendarNav } from '@/composables/calendar/useCalendarNav'
 import { useCalendarWeekInteraction } from '@/composables/calendar/useCalendarWeekInteraction'
-import { timedLayoutFor as calculateTimedLayout } from '@/views/Calendar/utils/calendarLayout'
+import { compareCalendarProjects, timedLayoutFor as calculateTimedLayout } from '@/views/Calendar/utils/calendarLayout'
 import { browserDayKey, buildCalendarMonthDays, localDayKey } from '@/utils/dateAttribution'
 import { capBg, darkenHex } from '@/utils/calendarColors'
 import type { CalendarContext } from '@/views/Calendar/domain/calendarContext'
@@ -144,7 +144,7 @@ const selectedEvents = computed(() => {
   const date = selectedDate.value
   if (!date) return []
   return [
-    ...projects.value.filter(project => (project.startDate ?? '') <= date && (project.endDate ?? '') >= date),
+    ...projects.value.filter(project => (project.startDate ?? '') <= date && (project.endDate ?? '') >= date).sort(compareCalendarProjects),
     ...renderEvents.value.filter(event => event.date === date),
   ]
 })
@@ -590,7 +590,6 @@ onUnmounted(() => {
           :drag="drag"
           :header-height="layout.headerHeight"
           :bar-height="layout.barHeight"
-          :hday-type="() => null"
           :is-in-active-range="isInActiveRange"
           :day-layout="dayLayout"
           :week-bars-capped="weekBarsCapped"

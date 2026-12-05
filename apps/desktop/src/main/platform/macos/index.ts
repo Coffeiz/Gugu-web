@@ -6,7 +6,8 @@ import { createMacFloatingChat } from './floating-chat.js'
 export const macosPlatform: DesktopPlatform = {
   supported: true,
   mac: true,
-  windowMaterial: { vibrancy: 'under-window', visualEffectState: 'followWindow', transparent: true, backgroundColor: '#00000000' },
+  // 毛玻璃由系统合成；逐像素透明会在普通窗口入场时产生越过圆角的横线。
+  windowMaterial: { vibrancy: 'under-window', visualEffectState: 'followWindow', transparent: false, backgroundColor: '#00000000' },
   mainWindowOptions: { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 16 } },
   microphone: {
     isGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',

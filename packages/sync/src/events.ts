@@ -8,7 +8,7 @@ type SessionStreams = {
   timer?: ReturnType<typeof setTimeout>
 }
 
-export function createSyncEvents(pool: Pool | null, accounts: { identity(token: string): Promise<{ user: { id: string } } | null> } | null,
+export function createSyncEvents(pool: Pool | null, accounts: { identity(token: string, phase?: 'connect' | 'verify'): Promise<{ user: { id: string } } | null> } | null,
   requestToken: (request: IncomingMessage) => string | undefined, channel: 'gugu_saas_sync' | 'gugu_webhost_sync' = 'gugu_saas_sync') {
   const streamsByAccount = new Map<string, Set<ServerResponse>>()
   const streamsBySession = new Map<string, SessionStreams>()
@@ -51,7 +51,7 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
     session.timer = setTimeout(async () => {
       let valid = false
       try {
-        valid = (await accounts?.identity(token))?.user.id === session.owner
+        valid = (await accounts?.identity(token, 'verify'))?.user.id === session.owner
       } catch { /* 复验失败时关闭订阅，由客户端重新连接。 */ }
       if (streamsBySession.get(token) !== session) return
       if (!valid) {
@@ -82,8 +82,8 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
       if (owner === 'all') {
         for (const subscribers of streamsByAccount.values()) deliver(subscribers, message)
       } else deliver(responses, message)
-    } else if (kind === 'preferences') {
-      deliver(responses, 'event: preferences\ndata: refresh\n\n')
+    } else if (kind === 'preferences' || kind === 'memory') {
+      deliver(responses, 'event: ' + kind + '\ndata: refresh\n\n')
     } else if (kind === 'projects' || kind === 'workspace') {
       deliver(responses, 'data: ' + kind + '\n\n')
     }
@@ -126,7 +126,7 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
       const token = requestToken(request)
       if (!token || !accounts) { response.writeHead(401).end(); return true }
       try {
-        const identity = await accounts.identity(token)
+        const identity = await accounts.identity(token, 'connect')
         if (!identity) { response.writeHead(401).end(); return true }
         await listen()
         if (response.destroyed) return true

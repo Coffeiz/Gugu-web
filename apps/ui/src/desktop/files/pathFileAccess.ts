@@ -60,8 +60,8 @@ export const desktopPathFileAccess: PathFileAccess = {
   reference: (file, kind = 'file') => isLocalFile(file)
     ? requestLocalFile({ action: 'reference', ...localTarget(file), kind, identity: file.identity })
     : pathFilesApi.reference(file, kind),
-  entries: (directoryId, relativePath = '') => typeof directoryId === 'string'
-    ? requestLocalFile<PathFileEntry[]>({ action: 'list', directoryId, path: relativePath })
+  entries: (directoryId, relativePath = '', reconnect = false) => typeof directoryId === 'string'
+    ? requestLocalFile<PathFileEntry[]>({ action: 'list', directoryId, path: relativePath, ...(reconnect ? { reconnect } : {}) })
     : pathFilesApi.entries(directoryId, relativePath),
   contentUrl: (file, download = false) => isLocalFile(file)
     ? contentUrl(file, download)

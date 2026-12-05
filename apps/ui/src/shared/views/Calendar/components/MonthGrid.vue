@@ -38,21 +38,14 @@
           <div class="cell-chips" :style="{ paddingTop: lay.paddingTop + 'px' }">
             <div
               v-for="ev in lay.visibleChips" :key="ev.id"
-              class="event-chip cal-chip"
-              :data-calendar-edit-event="ev.calendarType === 'event' ? ev.id : undefined"
-              :class="{ 'chip-proj': ev.calendarType === 'project', 'chip-ev-click': ev.calendarType === 'event', 'cal-done': ev.calendarType === 'project' && ev.status === 'done' }"
-              :style="{ background: ev.accent + '28', color: darkenHex(ev.accent), borderColor: ev.accent + '70', cursor: ev.external || ev.calendarType === 'project' && ev.status === 'done' ? 'pointer' : (ev.calendarType ? 'grab' : 'default') }"
-              @click.left.stop="ev.calendarType === 'project' ? emit('open-project', ev) : (ev.calendarType === 'event' && emit('edit-event', ev, $event))"
-              @contextmenu.prevent.stop="ev.calendarType === 'event' && emit('edit-event', ev, $event)"
-              @mousedown.stop="ev.calendarType === 'project' ? emit('start-project-chip-drag', ev, $event) : (ev.calendarType === 'event' && emit('start-event-drag', ev, $event))"
+              class="event-chip cal-chip chip-ev-click"
+              :data-calendar-edit-event="ev.id"
+              :style="{ background: ev.accent + '28', color: darkenHex(ev.accent), borderColor: ev.accent + '70', cursor: ev.external ? 'pointer' : 'grab' }"
+              @click.left.stop="emit('edit-event', ev, $event)"
+              @contextmenu.prevent.stop="emit('edit-event', ev, $event)"
+              @mousedown.stop="emit('start-event-drag', ev, $event)"
             >
-              <template v-if="ev.calendarType === 'project' && canResize(ev)">
-                <div class="bar-rh bar-rh-left" @click.stop @mousedown.left.stop.prevent="emit('start-bar-resize', ev, 'start', $event)"></div>
-                <div class="bar-rh bar-rh-right" @click.stop @mousedown.left.stop.prevent="emit('start-bar-resize', ev, 'end', $event)"></div>
-              </template>
-              <span v-if="ev.calendarType === 'project'" class="chip-proj-tag">{{ t('calendar.project') }}</span>
-              <span v-else class="chip-proj-tag chip-ev-tag">{{ ev.external?.source ?? t('calendar.event') }}</span>
-              <span v-if="ev.calendarType === 'project'" class="bar-status-dot" :class="'bsd-' + ev.status"></span>
+              <span class="chip-proj-tag chip-ev-tag">{{ ev.external?.source ?? t('calendar.event') }}</span>
               <span class="chip-label">{{ ev.name }}</span>
             </div>
             <button
@@ -73,7 +66,7 @@
             @mouseenter="emit('bar-mouseenter', bar.id)"
             @mouseleave="emit('bar-mouseleave')"
             @click.stop="emit('open-project', bar)"
-            @mousedown.stop="emit('start-bar-drag', bar, $event)"
+            @mousedown.stop="bar.startDate === bar.endDate ? emit('start-project-chip-drag', bar, $event) : emit('start-bar-drag', bar, $event)"
             :style="{
               left: bar.startsHere ? `calc(${(bar.colStart ?? 0) / 7 * 100}% + 6px)` : ((bar.colStart ?? 0) / 7 * 100) + '%',
               right: bar.endsHere ? `calc(${(7 - (bar.colEnd ?? 0) - 1) / 7 * 100}% + 6px)` : ((7 - (bar.colEnd ?? 0) - 1) / 7 * 100) + '%',
@@ -102,12 +95,14 @@
 <script setup lang="ts">
 import { toRefs } from 'vue'
 import { useI18n } from 'vue-i18n'
-const { t } = useI18n()
+import { chinaHolidayType } from '@/utils/chinaHolidays'
 import type { CalendarDragState } from '@/composables/calendar/useCalendarDrag'
 import type { CalendarMonthDay, CalendarRenderItem } from '../domain/calendarTypes'
-import { canResize } from '../domain/calendarRules'
 import type { DayLayoutResult } from '../utils/calendarLayout'
 import type { CalendarDateRange } from '../domain/calendarContext'
+
+const { t, locale } = useI18n()
+const hdayType = (iso: string) => chinaHolidayType(iso, locale.value)
 
 function daysBetween(isoA: string, isoB: string) {
   return (Date.parse(isoB) - Date.parse(isoA)) / 86_400_000
@@ -136,7 +131,6 @@ interface Props {
   drag: CalendarDragState
   headerHeight: number
   barHeight: number
-  hdayType: (iso: string) => string | null
   isInActiveRange: (iso: string) => boolean
   dayLayout: (iso: string, week: CalendarMonthDay[], wi: number) => DayLayoutResult
   weekBarsCapped: (week: CalendarMonthDay[], wi: number) => { bars: CalendarRenderItem[] }
@@ -148,7 +142,7 @@ interface Props {
 const props = defineProps<Props>()
 const {
   weekdays, monthWeeks, selectedDate, activeRange, hoveredDateIso, hoveredBarId,
-  drag, headerHeight, barHeight, hdayType, isInActiveRange, dayLayout,
+  drag, headerHeight, barHeight, isInActiveRange, dayLayout,
   weekBarsCapped, deadlineWarnLayer, darkenHex, setWeekRef,
 } = toRefs(props)
 const emit = defineEmits<{
@@ -206,8 +200,7 @@ const emit = defineEmits<{
 .month-cell.is-workday.is-weekend .cell-num { color: var(--text-primary); }
 .cell-chips { display: flex; flex-direction: column; gap: 2px; }
 .event-chip { height: 18px; box-sizing: border-box; font-size: 10px; font-weight: 500; padding: 0 7px; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; }
-.event-chip.chip-proj, .event-chip.chip-ev-click { cursor: grab; }
-.event-chip:has(> .bar-rh) { position: relative; padding-inline: 8px; }
+.event-chip.chip-ev-click { cursor: grab; }
 .chip-more-btn { height: 16px; box-sizing: border-box; font-size: 10px; font-weight: 500; padding: 0 7px; border-radius: 99px; border: 1px solid var(--action-outline); background: var(--action-soft); color: var(--action-primary); cursor: pointer; font-family: var(--font-sans); white-space: nowrap; display: flex; align-items: center; }
 .bars-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .project-bar { position: absolute; height: 16px; border: 1px solid transparent; display: flex; align-items: center; padding: 0 6px; font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; box-sizing: border-box; pointer-events: auto; cursor: grab; }
@@ -219,8 +212,7 @@ const emit = defineEmits<{
 .bar-rh::after { content: ''; width: 2px; height: 8px; border-radius: 2px; background: currentColor; opacity: 0.7; }
 .bar-rh-left { left: 0; }
 .bar-rh-right { right: 0; }
-.project-bar.bar-hovered .bar-rh,
-.event-chip:hover .bar-rh { opacity: 1; }
+.project-bar.bar-hovered .bar-rh { opacity: 1; }
 .bar-label, .chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .bar-proj-tag { flex-shrink: 0; font-size: 8px; font-weight: 700; letter-spacing: 0.04em; background: var(--calendar-cap-project-bg); border-radius: 3px; padding: 0 3px; line-height: 11px; margin-right: 2px; }
 .bar-status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; margin-right: 4px; }

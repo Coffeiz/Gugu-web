@@ -148,6 +148,7 @@ type DesktopCoreHostRequestHandler = (request: DesktopCoreHostRequest) => Promis
 export class CoreHost {
   ownerId?: string
   private imInboxListeners = new Set<(platform: string, connectionId: string) => void>()
+  private agentMemoryListeners = new Set<() => void>()
   private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private stopListeners = new Set<() => void>()
@@ -290,6 +291,10 @@ export class CoreHost {
           this.notifyStopped()
           continue
         }
+        if (message.v === 2 && message.event === 'agent_memory_changed') {
+          for (const listener of this.agentMemoryListeners) listener()
+          continue
+        }
         if (message.v === 2 && message.event === 'agent_run_changed'
           && typeof message.sessionId === 'number' && Number.isSafeInteger(message.sessionId) && message.sessionId > 0
           && (message.runId === undefined || (typeof message.runId === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(message.runId)))) {
@@ -364,6 +369,11 @@ export class CoreHost {
     this.imInboxListeners.add(listener)
     return () => { this.imInboxListeners.delete(listener) }
   }
+  onAgentMemoryChanged(listener: () => void): () => void {
+    this.agentMemoryListeners.add(listener)
+    return () => { this.agentMemoryListeners.delete(listener) }
+  }
+
   onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true) => void): () => void {
     this.agentRunListeners.add(listener)
     return () => { this.agentRunListeners.delete(listener) }

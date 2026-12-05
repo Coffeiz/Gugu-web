@@ -33,6 +33,20 @@ test('空库统一迁移只读检查、整体回滚、串行落库并拒绝结�
     const concurrent = await Promise.all([migratePostgres(pool, 'apply'), migratePostgres(pool, 'apply')])
     assert.deepEqual(concurrent.sort(), ['applied', 'unchanged'])
     assert.equal(await migratePostgres(pool, 'check'), 'applied')
+    const modelColumns = await pool.query(`SELECT table_name, data_type, is_nullable
+      FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='model_id'
+      AND table_name IN ('conversation_sessions','scheduled_tasks') ORDER BY table_name`)
+    assert.deepEqual(modelColumns.rows, [
+      { table_name: 'conversation_sessions', data_type: 'text', is_nullable: 'YES' },
+      { table_name: 'scheduled_tasks', data_type: 'text', is_nullable: 'YES' },
+    ])
+    await pool.query('ALTER TABLE conversation_sessions DROP COLUMN model_id')
+    await assert.rejects(migratePostgres(pool, 'check'), { code: 'incompatible', revision: '0000_baseline' })
+    await pool.query(`ALTER TABLE scheduled_tasks DROP COLUMN model_id;
+      DELETE FROM gugu_schema_migrations WHERE revision='0072_scheduled_task_model'`)
+    assert.equal(await migratePostgres(pool, 'check'), 'pending')
+    assert.equal(await migratePostgres(pool, 'apply'), 'applied')
+    assert.equal(await migratePostgres(pool, 'check'), 'applied')
     const removedSchema = await pool.query<{ folders: string | null; fileId: boolean; filePath: boolean; fileStorageKey: boolean; fileFolderId: boolean; workspaceFolderId: boolean; storageLimit: boolean }>(`
       SELECT to_regclass('folders')::text AS folders,
         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='files' AND column_name='id') AS "fileId",

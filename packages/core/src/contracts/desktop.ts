@@ -14,7 +14,7 @@ export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
 ]
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
-export const CHUNKED_AGENT_METHODS = ['calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render'] as const
+export const CHUNKED_AGENT_METHODS = ['calendar.sync', 'mind.notes.list', 'notifications.sync.desktop', 'agent.sessions.events', 'agent.sessions.history', 'agent.sessions.pins', 'agent.sessions.messages', 'agent.sessions.toolDetails', 'agent.sessions.queue', 'im.inbox.projection', 'im.chart.render', 'agent.memory.sync', 'agent.memory.history'] as const
 export const DESKTOP_METHODS = [
   'calendar.sync',
   'core.info',
@@ -58,6 +58,8 @@ export const DESKTOP_METHODS = [
   'agent.memory.invalidateEmbedding',
   'agent.memory.resumeReflections',
   'agent.memory.read',
+  'agent.memory.sync',
+  'agent.memory.history',
   'agent.greeting.prompt',
   'agent.memory.clear',
   'agent.memory.forget',
@@ -205,7 +207,7 @@ export const DESKTOP_MUTATIONS: readonly string[] = [
 ]
 export const DESKTOP_CHANNELS = {
   remoteByok: 'gugu:remote-byok',
-  deviceInfo: 'gugu:device:info',
+  onlineDevices: 'gugu:devices:online',
   remoteAccount: 'gugu:remote-account:status',
   remoteLogin: 'gugu:remote-account:login',
   remoteLogout: 'gugu:remote-account:logout',
@@ -779,7 +781,8 @@ export type DesktopFileWorkspace = { id: DesktopFileDirectory; name: string }
 
 export type DesktopFileCommand =
   | ({ directoryId?: DesktopFileDirectory } & (
-      | { action: 'list' | 'mkdir' | 'reveal'; path: string }
+      | { action: 'list'; path: string; reconnect?: boolean }
+      | { action: 'mkdir' | 'reveal'; path: string }
       | { action: 'trash'; path: string; undoable?: boolean }
       | { action: 'undo-trash' | 'redo-trash' }
       | { action: 'reference'; path: string; kind?: 'file' | 'folder'; identity?: string }

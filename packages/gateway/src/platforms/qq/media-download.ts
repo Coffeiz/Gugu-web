@@ -3,6 +3,17 @@ import { imImageFormat, imMediaFilename } from '../../runtime/media-format.js'
 import type { ProviderTransport } from '@gugu/core/providers'
 import { resolvePinnedTarget, type AddressResolver } from '@gugu/core/providers/node'
 
+export type QqQuotedMediaFailure = 'qq_media_address' | 'qq_media_download' | 'qq_media_size' | 'qq_media_stage' | 'qq_quote_unavailable'
+
+export function appendQqQuotedMediaNotices(text: string, failures: ReadonlySet<QqQuotedMediaFailure>) {
+  const notices = [text]
+  if (failures.has('qq_media_size'))
+    notices.push('［引用附件超出大小限制，未载入，无法读取或保存该附件。］')
+  if ([...failures].some(code => code !== 'qq_media_size'))
+    notices.push('［引用附件未能载入，无法读取或保存。请直接发送原附件。］')
+  return notices.filter(Boolean).join('\n\n')
+}
+
 export class QqMediaIngressError extends Error {
   constructor(readonly code: 'qq_media_address' | 'qq_media_download' | 'qq_media_size' | 'qq_media_stage',
     readonly httpStatus?: number) {
@@ -98,7 +109,7 @@ export async function processQqMedia(
   signal: AbortSignal,
   options: Parameters<typeof downloadQqMedia>[3] & {
     authorize?: () => Promise<boolean>
-    quotedOversize?: () => void
+    quoteFailure: (code: QqQuotedMediaFailure) => void
     quote: (media: QqMediaRequirement, sourceId: string) => Promise<boolean>
     file: (media: QqMediaRequirement, file: NonNullable<Awaited<ReturnType<typeof materializeQqMedia>>> & { quoted: boolean }, index: number) => Promise<void>
   },
@@ -113,22 +124,29 @@ export async function processQqMedia(
       if (quoted) {
         if (media.sourcePlatformMessageId && await options.quote(media, media.sourcePlatformMessageId)) continue
         const mime = String(media.item.content_type || media.item.type || '').split(';', 1)[0]!.trim().toLowerCase()
-        if (!quotedVideo && mime.includes('/') && mime !== 'application/octet-stream' && !mime.startsWith('image/')) continue
-        if (!media.item.url && !media.item.file_url && !media.item.download_url) continue
+        // 引用语音只复用同会话的原附件，缺失时保留消息并提示直接发送。
+        if (qqVoiceExtensions.has(imMediaFilename(quoteName).ext)
+          || (!quotedVideo && mime.includes('/') && mime !== 'application/octet-stream' && !mime.startsWith('image/'))
+          || (!media.item.url && !media.item.file_url && !media.item.download_url)) {
+          options.quoteFailure('qq_quote_unavailable')
+          continue
+        }
         signal.throwIfAborted()
         if (options.authorize && !await options.authorize()) return false
       }
       const file = await materializeQqMedia(media.item, budget, signal, options)
-      // 引用语音必须走同会话附件复用，保留原消息证明。
-      if (!file) continue
+      if (!file) {
+        if (quoted) options.quoteFailure('qq_quote_unavailable')
+        continue
+      }
       if (!quoted) await options.file(media, { ...file, quoted }, index)
-      else if (imImageFormat(file.bytes)) await options.file(media, { ...file, quoted, voice: false }, index)
-      else if (quotedVideo && !file.voice)
+      else if (imImageFormat(file.bytes) || (quotedVideo && !file.voice))
         await options.file(media, { ...file, quoted, voice: false }, index)
+      else options.quoteFailure('qq_quote_unavailable')
     } catch (error) {
       signal.throwIfAborted()
-      if (!quoted || !options.quotedOversize || !(error instanceof QqMediaIngressError) || error.code !== 'qq_media_size') throw error
-      options.quotedOversize()
+      if (!quoted || !(error instanceof QqMediaIngressError)) throw error
+      options.quoteFailure(error.code)
     }
   }
   signal.throwIfAborted()

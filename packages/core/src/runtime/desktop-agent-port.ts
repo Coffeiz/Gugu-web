@@ -18,6 +18,7 @@ export interface DesktopAgentRuntimePort {
   reconcileInterruptedRuns(): Promise<void>
   resumeReflections(): void
   invalidateEmbedding(): void
+  memoryHistory?(fields: Record<string, unknown>): Promise<unknown>
   start(sessionId: number, text: string, clientId: string, config: ProviderConfig,
     embedding?: RagQueryEmbeddingSettings, interactive?: boolean, modelId?: string,
     attachments?: string[], references?: DesktopAgentChatReference[], queueClaim?: { key: number; token: string },

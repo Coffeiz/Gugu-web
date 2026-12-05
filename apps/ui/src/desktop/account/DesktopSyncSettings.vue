@@ -1,0 +1,82 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { RemoteAccountState } from '@gugu/auth/contracts'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
+import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
+import { desktopRemoteAccount, hasRemoteAccountBridge } from '@desktop/bridge/bridge'
+import ProjectSync from './ProjectSync.vue'
+
+const { t } = useI18n()
+const available = hasRemoteAccountBridge()
+const account = ref<RemoteAccountState>()
+const busy = ref(false)
+const error = ref('')
+
+async function load(action?: 'enable-projects' | { memory: boolean }) {
+  if (!available || busy.value) return
+  const current = account.value
+  busy.value = true
+  error.value = ''
+  try {
+    if (action && current?.state === 'connected') {
+      const target = { origin: current.origin, accountId: current.user.id }
+      const result = action === 'enable-projects'
+        ? await desktopRemoteAccount.projectSync({ ...target, action: 'enable-all' })
+        : await desktopRemoteAccount.memorySync({ ...target, action: 'set-memory-sync', enabled: action.memory })
+      account.value = action !== 'enable-projects' && result.state === 'connected'
+        ? { ...current, ...result } : result
+    } else account.value = await desktopRemoteAccount.status()
+  } catch {
+    error.value = t('pageUi.remoteOperationFailed')
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(() => void load())
+</script>
+
+<template>
+  <section v-if="available" class="pm-section sync-settings">
+    <p v-if="error" class="pm-field-hint" role="alert">{{ error }}</p>
+    <ProjectSync
+      v-if="account?.state === 'connected' && account.projectSync"
+      :sync="account.projectSync" :busy="busy" :task-notices-enabled="account.taskNoticesEnabled"
+      :projects-only="account.enterpriseProjects && !account.enterpriseWorkspace"
+      :without-task-notices="account.enterpriseProjects && !account.enterpriseTaskNotices"
+      @enable="load('enable-projects')" @refresh="load()"
+    />
+    <template v-else>
+      <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
+      <p v-if="busy" class="pm-field-hint" role="status">{{ $t('pageUi.checkingRemote') }}</p>
+      <template v-else-if="account?.state === 'connected' && account.provider === 'official-saas'">
+        <p class="pm-field-hint">{{ $t(account.projectsUnavailable ? 'pageUi.cloudReadFailed' : account.projects?.length ? 'pageUi.cloudProjects' : 'pageUi.noCloudProjects') }}</p>
+        <ul v-if="account.projects?.length">
+          <li v-for="project in account.projects" :key="project.id">
+            <strong>{{ project.name }}</strong>
+            <p v-if="project.summary" class="pm-field-hint">{{ project.summary }}</p>
+          </li>
+        </ul>
+        <ActionButton fit variant="secondary" @click="load()">{{ $t('pageUi.refreshCloud') }}</ActionButton>
+      </template>
+      <ActionButton v-else-if="error || account?.state === 'offline'" fit variant="secondary" @click="load()">{{ $t('pageUi.retry') }}</ActionButton>
+      <p v-else-if="account?.state === 'signed-out' || account?.state === 'expired'" class="pm-field-hint">{{ $t('pageUi.syncSignIn') }}</p>
+    </template>
+    <div v-if="account?.state === 'connected' && account.memorySyncEnabled !== undefined" class="memory-sync">
+      <div class="pm-field-row">
+        <div class="pm-field-desc">
+          <span class="pm-field-name">{{ $t('pageUi.memorySync') }}</span>
+          <span class="pm-field-hint">{{ $t('pageUi.memorySyncHint') }}</span>
+        </div>
+        <ToggleSwitch :model-value="account.memorySyncEnabled" :disabled="busy" :aria-label="$t('pageUi.memorySync')"
+          @update:model-value="value => load({ memory: value })" />
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.sync-settings { min-width: 0; }
+.memory-sync { margin-top: var(--space-md); border-top: 1px solid var(--border-default); padding-top: var(--space-sm); }
+</style>

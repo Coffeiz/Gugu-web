@@ -374,7 +374,7 @@ it('桌面日历使用读取的版本编辑，删除确认后可按快捷键撤�
   }
 })
 
-it('独立项目窗口取消重命名不写入，保存使用本机读取版本', async () => {
+it('独立项目窗口可在主题偏好未返回时编辑，取消重命名不写入，保存使用本机读取版本', async () => {
   let row = { id: 3, name: '旧项目', version: 2, status: 'pending', stages: [], archived: false }
   const projectDetails = vi.fn(async () => ok(row))
   const updateBoardProject = vi.fn(async (_id: number, version: number, fields: { name: string }) => {
@@ -384,7 +384,7 @@ it('独立项目窗口取消重命名不写入，保存使用本机读取版本'
   vi.stubGlobal('guguDesktop', {
     ...Object.fromEntries(projectBoardMethods.map(method => [method, async () => ok(null)])),
     projectDetails, updateBoardProject,
-    appearance: async () => ok({ palette: 'neutral' }),
+    appearance: () => new Promise(() => {}),
   })
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })))
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'project-window', components: {} }] })

@@ -3,7 +3,6 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Byok from './Byok.vue'
-import ProjectSync from './ProjectSync.vue'
 import { desktopRemoteAccount, hasRemoteAccountBridge, hasRemoteByokBridge } from '@desktop/bridge/bridge'
 import type { RemoteAccountState } from '@gugu/auth/contracts'
 
@@ -75,13 +74,6 @@ async function login() {
   })
 }
 
-function enableSync() {
-  const current = account.value
-  if (current?.state !== 'connected') return
-  const target = { origin: current.origin, accountId: current.user.id }
-  return perform(() => desktopRemoteAccount.projectSync({ ...target, action: 'enable-all' }))
-}
-
 async function perform(action: () => Promise<RemoteAccountState>) {
   if (busy.value) return
   busy.value = true
@@ -139,24 +131,6 @@ onUnmounted(() => {
       <div class="account-actions">
         <ActionButton v-if="account.state === 'offline'" fit :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.reconnect') }}</ActionButton>
       </div>
-      <ProjectSync
-        v-if="account.state === 'connected' && account.projectSync"
-        :sync="account.projectSync" :busy="busy" :task-notices-enabled="account.taskNoticesEnabled" :projects-only="account.enterpriseProjects && !account.enterpriseWorkspace" :without-task-notices="account.enterpriseProjects && !account.enterpriseTaskNotices"
-        @enable="enableSync()"
-        @refresh="perform(desktopRemoteAccount.status)"
-      />
-      <section v-else-if="account.state === 'connected' && account.provider === 'official-saas'">
-        <h4>{{ $t('pageUi.cloudProjects') }}</h4>
-        <ActionButton fit variant="secondary" :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.refreshCloud') }}</ActionButton>
-        <p v-if="account.projectsUnavailable" role="status">{{ $t('pageUi.cloudReadFailed') }}</p>
-        <p v-else-if="!account.projects?.length">{{ $t('pageUi.noCloudProjects') }}</p>
-        <ul v-else>
-          <li v-for="project in account.projects" :key="project.id">
-            <strong>{{ project.name }}</strong>
-            <p v-if="project.summary">{{ project.summary }}</p>
-          </li>
-        </ul>
-      </section>
       <Byok v-if="account.state === 'connected' && account.provider !== 'official-saas' && byokAvailable && !busy" :key="account.origin + account.user.id" :origin="account.origin" :account-id="account.user.id" />
     </template>
     <form v-else class="account-login" @submit.prevent="login">

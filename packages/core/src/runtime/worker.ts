@@ -1,3 +1,4 @@
+import { createDesktopMemoryTransfer } from './desktop-memory-transfer.js'
 import { prepareDesktopOwnerFiles } from './desktop-owner-files.js'
 import { readClientRelated } from '../clients/related.js'
 import { matchesScheduledGroup, readDesktopScheduledGroups, readHostedScheduledGroups } from './desktop-schedules/desktop-group-targets.js'
@@ -184,7 +185,9 @@ try {
   const ownerFilesRoot = memoryRoot ? await prepareDesktopOwnerFiles(memoryRoot, dirname(config.database), ownerId) : undefined
   // 独占宿主尚未接收请求时完成一次性迁移，避免旧表写入与目录写入并行。
   if (memoryRoot) await cutoverLegacySkillBundles({ db: runtime.db, backend: 'sqlite', dataRoot: memoryRoot, ownerId })
-  const memoryFiles = ownerFilesRoot ? createDesktopMemoryFiles(runtime.db, ownerFilesRoot, ownerId) : undefined
+  const memoryFiles = ownerFilesRoot ? createDesktopMemoryFiles(runtime.db, ownerFilesRoot, ownerId,
+    () => port.postMessage({ event: 'agent_memory_changed' })) : undefined
+  const memoryTransfer = memoryFiles && createDesktopMemoryTransfer(memoryFiles)
   await memoryFiles?.initialize()
   await memoryFiles?.flushImportedIm()
   const notifyAgentRunChanged = (sessionId: number, runId?: string, interactionChanged?: true) => {
@@ -406,6 +409,15 @@ try {
           if (locale !== 'zh-CN' && locale !== 'ja-JP' && locale !== 'en-US')
             throw new CoreError('invalid_request', '问候语言无效')
           result = await buildDesktopGreetingPrompt(runtime.db, ownerId, locale, signal, memoryFiles)
+        } else if (job.method === 'agent.memory.history') {
+          validateCommandParams(job.method, job.params)
+          if (!agentRuns?.memoryHistory) throw new CoreError('invalid_request', '桌面会话记忆不可用')
+          result = await agentRuns.memoryHistory(job.params)
+        } else if (job.method === 'agent.memory.sync') {
+          validateCommandParams(job.method, job.params)
+          if (!memoryTransfer) throw new CoreError('invalid_request', '桌面记忆文件不可用')
+          result = await memoryTransfer(job.params)
+          if (job.params.action === 'apply' && result === true) agentRuns?.invalidateEmbedding()
         } else if (job.method === 'agent.memory.read') {
           validateCommandParams(job.method, job.params)
           const { memory } = await readSqliteAgentMemory(runtime.db, ownerId, '', AbortSignal.timeout(5000), undefined, memoryFiles)

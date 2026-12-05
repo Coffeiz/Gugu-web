@@ -169,7 +169,7 @@ async function submit() {
 }
 
 .feedback-modal:has(.feedback-actions) { padding-block-end: 0; }
-.feedback-actions { display: flex; width: 100%; }
+.feedback-actions { padding-inline: var(--card-actions-inset); }
 .submit-btn { width: 100%; min-width: 0; flex: 1 1 auto; }
 .submit-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 

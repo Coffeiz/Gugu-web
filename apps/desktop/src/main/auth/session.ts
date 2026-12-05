@@ -1,10 +1,12 @@
 import { createRemoteByokClient, RemoteByokError } from '@gugu/core/byok/client'
 import { byokCommand, byokTarget } from '@gugu/core/byok/contracts'
 import { bindRemoteSession, createRemoteAuthClient, RemoteAuthError } from '@gugu/auth/client'
-import { remoteLoginInputSchema, type RemoteAccountState, type RemoteLoginInput, type RemoteSession, type RemoteUser } from '@gugu/auth/contracts'
+import { onlineDevicePlatformSchema, remoteLoginInputSchema, type RemoteAccountState, type RemoteLoginInput, type RemoteSession, type RemoteUser } from '@gugu/auth/contracts'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
+import type { DesktopOnlineDevices } from '@gugu/desktop-contracts'
 import { DesktopError } from '../core-host.js'
 import type { createDesktopProjectSync } from './project-sync.js'
+import type { createDesktopMemorySync } from './memory-sync.js'
 import type { createTaskNoticeSync } from './task-notice-sync.js'
 import type { createRemoteSessionStore } from './store.js'
 
@@ -16,6 +18,7 @@ export function createRemoteAccountHandlers(
   projectSync?: ReturnType<typeof createDesktopProjectSync>,
   registerBackgroundSync?: (sync: () => Promise<unknown>) => void,
   taskNotices?: ReturnType<typeof createTaskNoticeSync>,
+  memorySync?: Pick<ReturnType<typeof createDesktopMemorySync>, 'configure'>,
 ) {
   // 登录切换、恢复和退出一次只执行一个，避免旧请求清掉新会话。
   let tail: Promise<unknown> = Promise.resolve()
@@ -34,8 +37,25 @@ export function createRemoteAccountHandlers(
     if (projects.value?.unavailable) throw new Error('Project sync unavailable')
   }))
 
-  async function connected(session: RemoteSession, user: RemoteUser, action?: Parameters<NonNullable<typeof projectSync>>[1]): Promise<RemoteAccountState> {
-    const state = { state: 'connected' as const, origin: session.origin, user }
+  async function memoryStatus(session: RemoteSession) {
+    return session.memorySync ? (await client.memorySyncSetting(session).catch(() => undefined)) : undefined
+  }
+
+  async function setMemoryPreference(value: { origin?: unknown; accountId?: unknown; enabled?: unknown }): Promise<RemoteAccountState> {
+    const session = await store.read()
+    if (!session) return { state: 'signed-out' }
+    if (session.origin !== value.origin || session.accountId !== value.accountId)
+      throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
+    if (!session.memorySync || typeof value.enabled !== 'boolean')
+      throw new DesktopError('invalid_request', '记忆同步设置无效')
+    const user = await client.restore(session)
+    const memorySyncEnabled = await (memorySync ?? { configure: client.memorySyncSetting }).configure(session, value.enabled)
+    return { state: 'connected', origin: session.origin, user, memorySyncEnabled }
+  }
+
+  async function connected(session: RemoteSession, user: RemoteUser, action?: Parameters<NonNullable<typeof projectSync>>[1]):
+    Promise<Extract<RemoteAccountState, { state: 'connected' }>> {
+    const state = { state: 'connected' as const, origin: session.origin, user, memorySyncEnabled: await memoryStatus(session) }
     if (session.provider !== 'official-saas') {
       if (!session.projectSync || !projectSync) return state
       const sync = await projectSync(session, action)
@@ -62,6 +82,21 @@ export function createRemoteAccountHandlers(
   }
 
   return {
+    [DESKTOP_CHANNELS.onlineDevices]: (page: unknown) => run<DesktopOnlineDevices>(async () => {
+      if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 || page > 100_000)
+        throw new DesktopError('invalid_request', '页码无效')
+      const session = await store.read()
+      try {
+        if (!session) {
+          if (!getDeviceId) throw new Error('本机设备标识不可用')
+          const platform = onlineDevicePlatformSchema.safeParse(process.platform)
+          return { localDevice: { device_id: await getDeviceId(), platform: platform.success ? platform.data : null } }
+        }
+        return await client.onlineDevices(session, page)
+      } catch {
+        throw new DesktopError('storage_error', '无法读取在线设备')
+      }
+    }),
     [DESKTOP_CHANNELS.remoteByok]: (target: unknown, value: unknown) => run(async () => {
       const command = byokCommand.safeParse(value)
       const expected = byokTarget.safeParse(target)
@@ -80,7 +115,8 @@ export function createRemoteAccountHandlers(
     }),
     [DESKTOP_CHANNELS.remoteAccount]: (value?: unknown): Promise<RemoteAccountState> => run(async () => {
       let action: Parameters<NonNullable<typeof projectSync>>[1]
-      const input = value as { action?: unknown; displayName?: unknown } | null | undefined
+      const input = value as { action?: unknown; displayName?: unknown; enabled?: unknown; origin?: unknown; accountId?: unknown } | null | undefined
+      if (input?.action === 'set-memory-sync') return setMemoryPreference(input)
       const profile = input?.action === 'refresh-profile' || input?.action === 'save-profile'
       if (value !== undefined) {
         if (input?.action === 'enable-auto' || input?.action === 'enable-workspace' || input?.action === 'enable-all')
@@ -91,7 +127,8 @@ export function createRemoteAccountHandlers(
       if (!session) return { state: 'signed-out' }
       if (action || profile) {
         const target = value as { origin?: unknown; accountId?: unknown }
-        if ((session.provider !== 'official-saas' && (profile || !session.projectSync)) || session.origin !== target.origin || session.accountId !== target.accountId)
+        if ((session.provider !== 'official-saas' && (profile || (action && !session.projectSync)))
+          || session.origin !== target.origin || session.accountId !== target.accountId)
           throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
       }
       const displayName = input?.displayName

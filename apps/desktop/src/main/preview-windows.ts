@@ -6,7 +6,7 @@ import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from 'electro
 import { desktopPreviewBounds } from './preview-window-bounds.js'
 import { previewWindowChannels as channels, type DesktopPreviewFile, type DesktopPreviewMetadata, type DesktopPreviewRequest, type DesktopPreviewWindowFile } from '@gugu/desktop-contracts'
 import { DesktopError, desktopReply } from './core-host.js'
-import { createMainWindowSizeStore, desktopWindowMaterial, secureWindow, trustedCaller, windowOptions } from './windows.js'
+import { createMainWindowSizeStore, desktopWindowMaterial, presentDesktopSecondaryWindow, secureWindow, trustedCaller, windowOptions } from './windows.js'
 
 export function registerPreviewWindows(options: {
   mainWindow: () => BrowserWindow | undefined
@@ -96,8 +96,7 @@ export function registerPreviewWindows(options: {
     windows.set(key, { window, file, reveal })
     window.once('closed', () => { windows.delete(key); onClose?.() })
     try {
-      await window.loadURL(url.href)
-      window.show()
+      await presentDesktopSecondaryWindow(window, url.href)
     } catch (error) {
       if (!window.isDestroyed()) window.destroy()
       throw error

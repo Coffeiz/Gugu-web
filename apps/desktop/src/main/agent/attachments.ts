@@ -103,6 +103,12 @@ export async function readDesktopAgentAttachment(host: IpcHost, dataDirectory: s
   return readDesktopAgentAttachmentContent(dataDirectory, attachId, attachment, maxBytes)
 }
 
+export class DesktopAttachmentReadLimitError extends DesktopError {
+  constructor(maxBytes: number) {
+    super('invalid_request', `附件超过 ${Math.floor(maxBytes / (1024 * 1024))}MB 读取上限`)
+  }
+}
+
 type DesktopAgentAttachmentMetadata = { storageKey: string; name: string; ext: string; mime: string | null; size: number }
 export async function readDesktopAgentAttachmentContent(dataDirectory: string, attachId: string,
   attachment: DesktopAgentAttachmentMetadata, maxBytes = MAX_DESKTOP_ATTACHMENT_BYTES) {
@@ -114,7 +120,7 @@ export async function readDesktopAgentAttachmentContent(dataDirectory: string, a
     || (attachment.mime !== null && typeof attachment.mime !== 'string')
     || !Number.isSafeInteger(attachment.size) || attachment.size < 0 || attachment.size > CHAT_ATTACHMENT_STAGING_BYTES)
     throw new DesktopError('not_found', '附件不存在或已过期')
-  if (attachment.size > maxBytes) throw new DesktopError('invalid_request', `附件超过 ${Math.floor(maxBytes / (1024 * 1024))}MB 读取上限`)
+  if (attachment.size > maxBytes) throw new DesktopAttachmentReadLimitError(maxBytes)
   const rootInfo = await lstat(root).catch(() => null)
   if (!rootInfo?.isDirectory() || rootInfo.isSymbolicLink())
     throw new DesktopError('not_found', '附件不存在或已过期')

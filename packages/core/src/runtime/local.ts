@@ -39,6 +39,7 @@ export interface LocalHostRequest {
 }
 type LocalHostRequestHandler = (request: LocalHostRequest) => Promise<unknown>
 export class LocalRuntime {
+  private agentMemoryListeners = new Set<() => void>()
   private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private hostRequestListeners = new Set<LocalHostRequestHandler>()
@@ -71,6 +72,10 @@ export class LocalRuntime {
         result?: unknown
         error?: { code: ErrorCode; message: string }
       }) => {
+        if (frame.event === 'agent_memory_changed') {
+          for (const listener of this.agentMemoryListeners) listener()
+          return
+        }
         if (frame.event === 'agent_run_changed' && typeof frame.sessionId === 'number' && (frame.runId === undefined || typeof frame.runId === 'string')) {
           for (const listener of this.agentRunListeners) listener(frame.sessionId, frame.runId, frame.interactionChanged === true ? true : undefined)
           return
@@ -194,6 +199,11 @@ export class LocalRuntime {
   ): Promise<LocalRuntime> {
     return this.start(database, false, options)
   }
+  onAgentMemoryChanged(listener: () => void): () => void {
+    this.agentMemoryListeners.add(listener)
+    return () => { this.agentMemoryListeners.delete(listener) }
+  }
+
   onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true) => void): () => void {
     this.agentRunListeners.add(listener)
     return () => { this.agentRunListeners.delete(listener) }

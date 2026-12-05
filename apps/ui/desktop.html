@@ -35,9 +35,28 @@
     .desktop-project-boot-toolbar {
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 12px;
       padding: 0 16px;
       border-bottom: 1px solid var(--boot-divider);
+      -webkit-app-region: drag;
     }
+    .desktop-project-boot-close {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 1px solid var(--boot-divider);
+      border-radius: 8px;
+      background: var(--desktop-l0-surface);
+      color: var(--content-secondary, light-dark(#595b65, #bdc0cb));
+      font: 18px system-ui, sans-serif;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+    .desktop-project-boot-close:hover { background: var(--boot-placeholder); }
+    .desktop-project-boot-feedback { display: grid; place-items: center; text-align: center; }
     .desktop-project-boot-sidebar { padding: 16px; }
     .desktop-project-boot-left { border-right: 1px solid var(--boot-divider); }
     .desktop-project-boot-bar {
@@ -58,7 +77,10 @@
       <div id="project-boot" class="desktop-project-boot">
         <span class="desktop-project-boot-status" role="status">正在加载项目…</span>
         <div class="desktop-project-boot-toolbar desktop-project-boot-left" aria-hidden="true"><span class="desktop-project-boot-bar"></span></div>
-        <div class="desktop-project-boot-toolbar" aria-hidden="true"><span class="desktop-project-boot-bar"></span></div>
+        <div class="desktop-project-boot-toolbar">
+          <span class="desktop-project-boot-bar" aria-hidden="true"></span>
+          <button id="project-boot-close" class="desktop-project-boot-close" type="button" title="关闭项目窗口" aria-label="关闭项目窗口">×</button>
+        </div>
         <div class="desktop-project-boot-sidebar desktop-project-boot-left" aria-hidden="true">
           <span class="desktop-project-boot-bar desktop-project-boot-label"></span>
           <span class="desktop-project-boot-bar desktop-project-boot-field"></span>
@@ -70,6 +92,7 @@
             <span class="desktop-project-boot-bar"></span>
           </div>
         </div>
+        <div id="project-boot-feedback" class="desktop-project-boot-feedback"></div>
       </div>
       <div class="desktop-boot-shell" role="status" aria-label="正在加载咕咕">
         <span class="desktop-boot-icon" aria-hidden="true"></span>

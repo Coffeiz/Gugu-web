@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, lstat, open, readdir, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openLocalFile, UnsafeLocalPathError } from '@gugu/fs/node'
@@ -12,7 +12,7 @@ export const desktopMemoryFiles = {
   daily: 'daily.md', summary: 'summary.json', stance: 'stance.json', lens: 'lens.json',
 } as const
 
-export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, ownerId: string) {
+export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, ownerId: string, changed?: () => void) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   const directory = join(root, '.agent', 'memories')
   const read = async (name: string) => {
@@ -35,6 +35,7 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
       try { await handle.writeFile(body, 'utf8'); await handle.sync() }
       finally { await handle.close() }
       await rename(temp, path)
+      if (Object.values(desktopMemoryFiles).some(file => file === name)) changed?.()
     } finally {
       await unlink(temp).catch(error => {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
@@ -235,6 +236,19 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
     async readTarget(target: string) {
       const name = filename(target)
       return name ? read(name) : undefined
+    },
+    async compareAndApply(target: string, expected: string | null, body: string | null) {
+      const name = filename(target)
+      if (!name || (body !== null && Buffer.byteLength(body) > 2_000_000)) throw new TypeError('记忆同步正文无效')
+      await flush()
+      return db.transaction().execute(async () => {
+        const current = await read(name)
+        const digest = current === undefined ? null : createHash('sha256').update(current).digest('hex')
+        if (digest !== expected) return false
+        if (body !== null) await publish(name, body)
+        else await clearFile(name, name.endsWith('.json') ? (target === 'profile' || target === 'pattern' || target === 'facts' ? '[]' : '{}') : '')
+        return true
+      })
     },
     readImScope, listImMemoryFiles, flushImportedIm,
     writeImScope: publishImScope,

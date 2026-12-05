@@ -2,12 +2,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { DesktopError } from './core-host.js'
 import type { CoreHost } from './core-host.js'
 
-type Host = Pick<CoreHost, 'request' | 'close'> & Partial<Pick<CoreHost, 'onAgentRunChanged' | 'setHostRequestHandler'>>
+type Host = Pick<CoreHost, 'request' | 'close'> & Partial<Pick<CoreHost, 'onAgentRunChanged' | 'onAgentMemoryChanged' | 'setHostRequestHandler'>>
 export class DesktopLifecycle {
   private hostRequestHandler?: Parameters<NonNullable<Host['setHostRequestHandler']>>[0]
   private current?: Host
   private readonly runListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
   private detachRunListener?: () => void
+  private readonly memoryListeners = new Set<() => void>()
+  private detachMemoryListener?: () => void
   private starting?: Promise<void>
   private stopping?: Promise<void>
   private phase: 'idle' | 'starting' | 'running' | 'stopping' | 'closed' = 'idle'
@@ -28,6 +30,9 @@ export class DesktopLifecycle {
         this.detachRunListener = host.onAgentRunChanged?.((sessionId, runId, interactionChanged) => {
           for (const listener of this.runListeners) listener(sessionId, runId, interactionChanged)
         })
+        this.detachMemoryListener = host.onAgentMemoryChanged?.(() => {
+          for (const listener of this.memoryListeners) listener()
+        })
         if (this.phase !== 'stopping') this.phase = 'running'
       })
       .catch((error) => {
@@ -46,6 +51,10 @@ export class DesktopLifecycle {
   onAgentRunChanged(listener: (sessionId: number, runId: string | undefined, interactionChanged?: true) => void): () => void {
     this.runListeners.add(listener)
     return () => { this.runListeners.delete(listener) }
+  }
+  onAgentMemoryChanged(listener: () => void): () => void {
+    this.memoryListeners.add(listener)
+    return () => { this.memoryListeners.delete(listener) }
   }
   setHostRequestHandler(handler: Parameters<NonNullable<Host['setHostRequestHandler']>>[0]): void {
     if (this.phase !== 'running' || !this.current?.setHostRequestHandler)
@@ -98,6 +107,8 @@ export class DesktopLifecycle {
       } finally {
         this.detachRunListener?.()
         this.detachRunListener = undefined
+        this.detachMemoryListener?.()
+        this.detachMemoryListener = undefined
         this.current = undefined
         this.phase = this.terminal ? 'closed' : 'idle'
       }
@@ -109,6 +120,7 @@ export class DesktopLifecycle {
   close(): Promise<void> {
     this.terminal = true
     this.runListeners.clear()
+    this.memoryListeners.clear()
     return this.pause()
   }
 }

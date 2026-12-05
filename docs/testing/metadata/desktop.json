@@ -30,5 +30,21 @@
     "productionEntry": "apps/ui/desktop.html",
     "keyBehavior": "旧工作台的笔记与画布契约，待迁到对应现行页面",
     "ci": "frontend-vitest"
+  },
+  "apps/ui/tests/profile/DesktopSyncSettings.test.ts": {
+    "domain": "desktop-auth",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/account/DesktopSyncSettings.vue",
+    "productionEntry": "桌面隐私与同步面板 → 独立记忆授权",
+    "keyBehavior": "切换记忆同步不修改工作区同步，宿主未声明记忆同步时工作区操作仍可用",
+    "ci": "frontend-vitest"
+  },
+  "apps/web-host/tests/sync/memory-compaction.postgres.test.ts": {
+    "domain": "desktop-auth",
+    "layer": "L2",
+    "owner": "packages/sync/src/memory",
+    "productionEntry": "WebHost 记忆同步路由 → PostgreSQL 增量 → 桌面与 WebHost 本地记录",
+    "keyBehavior": "设备独立授权、账号隔离、双向会话增量、错误模型与桌面降级及压缩水位幂等",
+    "ci": "node-webui"
   }
 }

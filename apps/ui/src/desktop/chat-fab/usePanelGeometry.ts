@@ -3,7 +3,7 @@ import { onMounted, onUnmounted } from 'vue'
 import { chatPanelContentGutter as gutter } from '@gugu/desktop-contracts'
 import { chatFabHost, type PanelBounds, type PanelGeometry } from './bridge'
 
-export function usePanelGeometry() {
+export function usePanelGeometry(onSettled: () => void) {
   const style = document.documentElement.style
   let frame = 0
   let active: PanelGeometry | undefined
@@ -41,9 +41,17 @@ export function usePanelGeometry() {
         if (geometry.reframe && pending && now < deadline) {
           place(target, origin)
           frame = requestAnimationFrame(settle)
-        } else if (target.x === viewport.x && target.y === viewport.y &&
+          return
+        }
+        if (target.x === viewport.x && target.y === viewport.y &&
           target.width === viewport.width && target.height === viewport.height) clearGeometry()
         else place(target, viewport)
+        // 等最终尺寸经过布局和虚拟列表测量，再交还滚动锚点。
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            if (active === geometry) onSettled()
+          })
+        })
       }
       settle(performance.now())
       return

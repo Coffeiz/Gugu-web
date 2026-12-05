@@ -23,6 +23,7 @@ export interface UseChatWindowOptions {
   windowRef: Ref<HTMLElement | null>
   composerRef: Ref<{ fitTextarea?: (isExpanded?: boolean) => void } | null>
   messagesEl: ComputedRef<HTMLElement | null>
+  nativeResize?: boolean
 }
 
 export function useChatWindow(options: UseChatWindowOptions) {
@@ -64,7 +65,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     if (!row) return
     const rect = row.getBoundingClientRect()
     const viewport = el.getBoundingClientRect()
-    const scaleY = resizeAnimation && el.offsetHeight ? viewport.height / el.offsetHeight : 1
+    const scaleY = (resizeAnimation || options.nativeResize) && el.offsetHeight ? viewport.height / el.offsetHeight : 1
     el.scrollTop += (rect.top + rect.height * _resizeAnchor.fraction - viewport.bottom) / (scaleY || 1)
   }
   function observeResizeAnchor() {
@@ -75,7 +76,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     const from = previousBounds
     previousBounds = null
     const to = shell?.getBoundingClientRect()
-    if (shell && from && to && !shell.classList.contains('chat-window--standalone')) {
+    if (shell && from && to && !options.nativeResize) {
       resizeAnimation = animateChatBounds(shell, from, to)
     }
     _resizeObserver = new ResizeObserver(restoreResizeAnchor)
@@ -84,7 +85,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     if (spacer) _resizeObserver.observe(spacer)
     restoreResizeAnchor()
     if (resizeAnimation) resizeAnimation.onfinish = () => finishResizing()
-    else finishResizing()
+    else if (!options.nativeResize) finishResizing()
   }
   function finishResizing(fitTextarea = true) {
     _resizeObserver?.disconnect()
@@ -107,7 +108,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
   function onResize() {
     vw.value = window.innerWidth
     vh.value = window.innerHeight
-    if (resizing.value) finishResizing()
+    if (resizing.value && !options.nativeResize) finishResizing()
   }
 
   const contentH = ref(SMALL_H)
@@ -281,7 +282,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
     // 方法
     setOpen: (v: boolean) => { open.value = v },
     setExpanded: (v: boolean) => { expanded.value = v },
-    markResizing, raiseChat, closeChat, finishChatClose, openInLastMode,
+    markResizing, finishNativeResize: () => { if (resizing.value && options.nativeResize) finishResizing() }, raiseChat, closeChat, finishChatClose, openInLastMode,
     playIncomingMessageSfx,
     enableCompactGrowth: () => { compactGrowth.value = true },
     // 滚动定位前先同步尺寸。

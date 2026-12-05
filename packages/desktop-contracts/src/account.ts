@@ -1,13 +1,12 @@
-import type { RemoteAccountAction, RemoteAccountState, RemoteLoginInput } from '@gugu/auth/contracts'
+import type { OnlineDevices, RemoteAccountAction, RemoteAccountState, RemoteLoginInput } from '@gugu/auth/contracts'
 import type { DesktopBridge as CoreDesktopBridge, DesktopNotification, DesktopReply } from '@gugu/core/desktop'
 
-export interface DesktopDeviceInfo {
-  deviceId: string
-  platform: string
+export type DesktopOnlineDevices = OnlineDevices | {
+  localDevice: Pick<OnlineDevices['items'][number], 'device_id' | 'platform'>
 }
 
 export interface DesktopAccountBridge {
-  deviceInfo(): Promise<DesktopReply<DesktopDeviceInfo>>
+  onlineDevices(page: number): Promise<DesktopReply<DesktopOnlineDevices>>
   onProjectsChanged?(callback: () => void): () => void
   onPreferencesChanged?(callback: () => void): () => void
   onRemoteNotificationsChanged?(callback: () => void): () => void

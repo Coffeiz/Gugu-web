@@ -98,12 +98,13 @@ const remote = ref<{ scope: string; notices: Notice[] } | null>(null)
 const remoteFailed = ref(false)
 const showingRemote = computed(() => category.value === 'system' && Boolean(remote.value))
 const canDismiss = computed(() => category.value === 'system' && (!props.desktop || showingRemote.value))
-const currentFailed = computed(() => category.value === 'system' && remoteFailed.value || failed.value && !showingRemote.value)
 const ui = useUiStore()
 const auth = useAuthStore()
 const { pushAvailable, pushEnabled, pushBusy } = browserReminderControls
 const visible = computed(() => (showingRemote.value ? remote.value!.notices : props.desktop ? local.value : ui.notifications).filter(item =>
   (item.source ?? 'system') === category.value))
+const currentFailed = computed(() => !visible.value.length &&
+  (category.value === 'system' && remoteFailed.value || failed.value && !showingRemote.value))
 
 watch(category, () => { shown.value = 30; dismissError.value = '' })
 let unsubscribe: (() => void) | undefined
@@ -111,19 +112,24 @@ let stopSystemUpdates: (() => void) | undefined
 let revision = 0
 let remoteRevision = 0
 async function reloadSystem() {
-  if (!props.desktopSystem) return
+  const transport = props.desktopSystem
+  if (!transport) return
   const current = ++remoteRevision
-  try {
-    const snapshot = await props.desktopSystem.list(true)
-    if (current !== remoteRevision) return
+  const show = (snapshot: Awaited<ReturnType<typeof transport.list>>) => {
     remote.value = snapshot ? { scope: snapshot.scope, notices: snapshot.notices.map(item => ({ ...item, time: new Date(item.time) })) } : null
-    if (snapshot) remoteFailed.value = false
-    const result = await props.desktopSystem.list()
+  }
+  const snapshot = await transport.list(true).catch(() => null)
+  if (current !== remoteRevision) return
+  show(snapshot)
+  remoteFailed.value = false
+  try {
+    const result = await transport.list()
     if (current !== remoteRevision) return
-    remote.value = result ? { scope: result.scope, notices: result.notices.map(item => ({ ...item, time: new Date(item.time) })) } : null
-    remoteFailed.value = false
+    show(result)
   } catch {
-    if (current === remoteRevision) { remote.value = null; remoteFailed.value = true }
+    // 鉴权失效会使宿主丢弃远端快照，重新读取后只展示本地可用的数据。
+    const latest = await transport.list(true).catch(() => null)
+    if (current === remoteRevision) { show(latest); remoteFailed.value = true }
   }
 }
 watch(accountBoundaryEpoch, () => {

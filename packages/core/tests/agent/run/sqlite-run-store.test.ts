@@ -143,6 +143,24 @@ it('已确认的正文增量仍可从中间游标冷启动补读，桌面与 IM 
           { type: 'display_event', item: { eventId: '回复', kind: 'assistant', text } },
           { type: 'im_stream', runEvent: { ...events[2]!, payload: { text: chunks[2] } } },
         ])
+        const tool: RunEvent = { identity, id: 'event-4', sequence: 4, round: 1, type: 'tool_done', payload: {
+          name: 'agent_wait', status: 'success', toolCallId: 'delegate-call', result: '内部结果',
+          display: { kind: 'tool', eventId: 'delegate-display', toolCallId: 'delegate-call', toolName: 'agent_wait',
+            toolStatus: 'success', toolDurationMs: 6000, toolInput: '内部参数', toolResult: '内部结果' },
+        } }
+        await store.commit({ identity, lease, expectedVersion: 3, events: [tool],
+          checkpoint: { ...checkpoint, version: 4, sequence: 4 }, history: null, interactionReceipt: null })
+        const imPage = await read(session.id, identity.runId, 3, false, true, true, false, true)
+        expect(imPage.cursor).toBe(4)
+        expect(imPage.events).toContainEqual({ type: 'im_stream', runEvent: { ...tool,
+          payload: { name: 'agent_wait', status: 'success', toolCallId: 'delegate-call', toolDurationMs: 6000 } } })
+        expect(imPage.events).toContainEqual({ type: 'display_event', item: {
+          kind: 'tool', eventId: 'delegate-display', toolCallId: 'delegate-call', toolName: 'agent_wait',
+          toolStatus: 'success', toolDurationMs: 6000,
+        } })
+        expect(JSON.stringify(imPage.events)).not.toMatch(/内部参数|内部结果/)
+        const appPage = await read(session.id, identity.runId, 3)
+        expect(appPage.events).toContainEqual({ type: 'display_event', item: tool.payload.display })
       } finally { await leases.release(identity, lease) }
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -949,7 +967,12 @@ it('Desktop 独占恢复只续跑结果就绪的等待，先结算取消且清�
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-it.each([false, true])('SQLite 压缩按持久历史推进水位并保留原文（上下文已移除准入锚点：%s）', async anchorCompacted => {
+it.each([
+  [false, 'completed'],
+  [true, 'completed'],
+  [false, 'cancelled'],
+  [false, 'failed'],
+] as const)('SQLite 压缩按持久历史推进水位并保留原文（移除准入锚点：%s，终态：%s）', async (anchorCompacted, status) => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-compaction-'))
   const path = join(directory, 'core.db')
   try {
@@ -982,28 +1005,28 @@ it.each([false, true])('SQLite 压缩按持久历史推进水位并保留原文�
         compactions: [{ result: { changed: true, coversUnpersisted: true, coversUntilMessageIds: [],
           messages: [{ role: 'user', content: '<compacted-summary>本轮临时摘要</compacted-summary>' }] } }],
       } as unknown as CanonicalRunContext
-      const checkpoint = { identity, status: 'completed', round: 12, files: [], displayTimeline: [] } as unknown as RunCheckpoint<CanonicalRunContext>
-      const candidate = await prepareSqliteHistorySummary(db, identity, context, { async summarize(input) {
+      const checkpoint = { identity, status, round: 12, files: [], displayTimeline: [] } as unknown as RunCheckpoint<CanonicalRunContext>
+      const candidate = status === 'completed' ? await prepareSqliteHistorySummary(db, identity, context, { async summarize(input) {
         expect(input.compressible.map(message => message.content)).toEqual(['旧历史'])
         expect(input.projection).toBeNull()
         await db.transaction().execute(async tx => {
           expect((await sql`SELECT id FROM conversation_messages WHERE role='summary'`.execute(tx)).rows).toEqual([])
         })
         return '旧历史的 Provider 摘要'
-      } }, new AbortController().signal)
-      expect(candidate?.summary).toBe('旧历史的 Provider 摘要')
+      } }, new AbortController().signal) : undefined
+      if (status === 'completed') expect(candidate?.summary).toBe('旧历史的 Provider 摘要')
       const store = createSqliteAgentRunStore<CanonicalRunContext>(db, '合成密钥', {
         writeHistory: (tx, run, history, final) => writeSqliteAgentHistory(tx, run, history, final, candidate),
       })
       const leases = createSqliteAgentRunLeasePort(db)
       const lease = (await leases.acquire(identity))!
-      const final: RunEvent = { identity, id: randomUUID(), sequence: 1, round: 12, type: 'final', payload: { status: 'completed' } }
+      const final: RunEvent = { identity, id: randomUUID(), sequence: 1, round: 12, type: 'final', payload: { status } }
       try {
         await store.create({ ...checkpoint, context: null, status: 'running', phase: 'decision', version: 0, sequence: 0 }, lease, [])
         await store.commit({
           identity, lease, expectedVersion: 0, events: [final], interactionReceipt: null,
           checkpoint: { ...checkpoint, context: null, phase: 'idle', version: 1, sequence: 1 },
-          history: { outcome: 'success', context, text: '当前回答' },
+          history: { outcome: status === 'completed' ? 'success' : 'interruption', context, text: '当前回答' },
         })
         expect(await store.readEventsAfter(identity, 0)).toEqual([final])
         expect((await sql`SELECT execution_state, active_run_id FROM conversation_sessions WHERE id=${session.id}`.execute(db)).rows)
@@ -1012,11 +1035,15 @@ it.each([false, true])('SQLite 压缩按持久历史推进水位并保留原文�
       const next = await source.historyReader.read({ ...identity, runId: 'next' })
       expect(next.baselineSeq).toBe(1)
       const restored = selectSessionHistory(identity, next.rows, next.baselineSeq).rows
-      expect(restored[0]).toMatchObject({ role: 'summary', coversUntilSeq: 1, content: '旧历史的 Provider 摘要' })
+      expect(restored[0]).toMatchObject({ role: 'summary', coversUntilSeq: 1 })
+      expect(restored[0]!.content).toContain(status === 'completed' ? '旧历史的 Provider 摘要' : '旧历史')
+      const original = await sql`SELECT content FROM conversation_messages WHERE session_id=${session.id} AND conversation_seq=1`.execute(db)
+      expect(original.rows).toEqual([{ content: '旧历史' }])
       expect(restored[0]!.content).not.toMatch(/本轮临时摘要|保留的上一轮|当前问题/)
-      expect(restored.slice(1).map(item => item.content)).toEqual(['保留的上一轮', '当前问题', '当前回答'])
+      const reply = status === 'cancelled' ? '当前回答\n\n[本轮已中止，以上内容未完成]' : '当前回答'
+      expect(restored.slice(1).map(item => item.content)).toEqual(['保留的上一轮', '当前问题', reply])
       expect(restored.at(-1)?.roundId).toBe('round-12')
-      if (anchorCompacted) return
+      if (anchorCompacted || status !== 'completed') return
       const empty = await createDesktopAgentSession(db, ownerId, '合成空会话')
       const noPlan = await compactDesktopConversation(db, ownerId, empty.id, {
         provider: 'local', api_format: 'openai', base_url: 'http://127.0.0.1:1/v1', model: 'synthetic',

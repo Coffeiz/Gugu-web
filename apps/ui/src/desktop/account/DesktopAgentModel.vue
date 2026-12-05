@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import { notifyModelConfigChanged, subscribeModelConfigChanged } from '@/services/modelConfigEvents'
 import { i18n } from '@/i18n'
 import ProfileByokPane from '@/components/common/profile/ProfileByokPane.vue'
 import { hasDesktopAgentModelBridge, requestDesktopAgentModel } from './agent-model-transport'
-import type { DesktopAgentMediaDimension, DesktopAgentModel, DesktopAgentModelEntry, DesktopAgentModelList } from '@gugu/core/desktop'
+import type { DesktopAgentMediaDimension, DesktopAgentModel, DesktopAgentModelEntry, DesktopAgentModelList, DesktopChatModelList } from '@gugu/core/desktop'
 
 defineProps<{ onboarding?: boolean }>()
 
 const { t } = i18n.global
 const available = hasDesktopAgentModelBridge()
-const defaultCatalog = ref<{ defaultId: string | null; items: Array<{ id: string; model: string }> }>()
+const defaultCatalog = ref<DesktopChatModelList>()
 const changingDefault = ref(false)
 let stopWatching: (() => void) | undefined
 async function readDefaultCatalog() {
@@ -22,8 +21,8 @@ async function readDefaultCatalog() {
     defaultCatalog.value = catalog.items.some(item => /^(web_|cloud_)/.test(item.id)) ? catalog : undefined
   } catch (error) { showAppError(errorMessage(error)) }
 }
-async function changeDefault(value: unknown) {
-  if (typeof value !== 'string' || changingDefault.value || value === defaultCatalog.value?.defaultId) return
+async function changeDefault(value: string) {
+  if (changingDefault.value || value === defaultCatalog.value?.defaultId) return
   changingDefault.value = true
   try {
     await requestDesktopAgentModel({ action: 'chat_select', id: value })
@@ -163,12 +162,7 @@ const deviceApi = {
 </script>
 
 <template>
-  <div v-if="defaultCatalog && !onboarding" class="pm-section">
-    <label class="pm-section-label">{{ t('profileByokUi.defaultModel') }}</label>
-    <SelectPopup :model-value="defaultCatalog.defaultId ?? ''" :disabled="changingDefault"
-      :options="defaultCatalog.items.map(item => ({ value: item.id, label: item.model }))"
-      :aria-label="t('profileByokUi.defaultModel')" auto-flip @update:model-value="changeDefault" />
-  </div>
-  <ProfileByokPane v-if="available" :allow-default="!defaultCatalog" capability="llm" :compact="onboarding" :onboarding="onboarding" :device-api="deviceApi" />
+  <ProfileByokPane v-if="available" capability="llm" :compact="onboarding" :onboarding="onboarding" :device-api="deviceApi"
+    :default-model-catalog="defaultCatalog" :changing-default="changingDefault" @select-default-model="changeDefault" />
   <p v-else class="pm-field-hint">{{ t('desktopAgentModel.native') }}</p>
 </template>

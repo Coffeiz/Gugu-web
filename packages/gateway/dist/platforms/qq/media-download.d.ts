@@ -1,6 +1,8 @@
 import type { QqMediaRequirement } from './message.js';
 import type { ProviderTransport } from '@gugu/core/providers';
 import { type AddressResolver } from '@gugu/core/providers/node';
+export type QqQuotedMediaFailure = 'qq_media_address' | 'qq_media_download' | 'qq_media_size' | 'qq_media_stage' | 'qq_quote_unavailable';
+export declare function appendQqQuotedMediaNotices(text: string, failures: ReadonlySet<QqQuotedMediaFailure>): string;
 export declare class QqMediaIngressError extends Error {
     readonly code: 'qq_media_address' | 'qq_media_download' | 'qq_media_size' | 'qq_media_stage';
     readonly httpStatus?: number | undefined;
@@ -35,7 +37,7 @@ export declare function materializeQqMedia(item: Readonly<Record<string, unknown
 /** 顺序处理直传与引用；宿主提供会话授权和附件存储。 */
 export declare function processQqMedia(items: readonly QqMediaRequirement[], budget: Parameters<typeof materializeQqMedia>[1], signal: AbortSignal, options: Parameters<typeof downloadQqMedia>[3] & {
     authorize?: () => Promise<boolean>;
-    quotedOversize?: () => void;
+    quoteFailure: (code: QqQuotedMediaFailure) => void;
     quote: (media: QqMediaRequirement, sourceId: string) => Promise<boolean>;
     file: (media: QqMediaRequirement, file: NonNullable<Awaited<ReturnType<typeof materializeQqMedia>>> & {
         quoted: boolean;

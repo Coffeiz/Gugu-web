@@ -22,6 +22,7 @@ export function createLocalOwnerReflectionWriter(options: {
   core: SqlDataRuntime
   storageRoot: string
   authorize(tx: Transaction<Database>, batch: OwnerReflectionBatch, signal: AbortSignal): Promise<boolean>
+  onMemoryChanged?: (owner: string) => void
 }) {
   const { core, storageRoot } = options
   if (core.backend !== 'postgres' || !core.receipts) throw new Error('反思发布需要 PostgreSQL 持久收据')
@@ -92,6 +93,8 @@ export function createLocalOwnerReflectionWriter(options: {
       return 'applied'
     })
     await removeLocalTree(storageRoot, staging).catch(() => undefined)
+    if (receipt.result === 'applied' && !receipt.replayed && plan.files.length)
+      options.onMemoryChanged?.(context.ownerId)
     return receipt.result
   }
 

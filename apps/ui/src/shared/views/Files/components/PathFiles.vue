@@ -4,7 +4,7 @@
       <span class="workspace-error-icon"><Icon name="file.folder" :size="22" /></span>
       <strong>{{ workspaceUnavailable ? t('filesUi.workspaceDisconnected') : error }}</strong>
       <p v-if="workspaceUnavailable">{{ t('filesUi.workspaceReconnectHint') }}</p>
-      <ActionButton variant="secondary" fit @click="load">
+      <ActionButton variant="secondary" fit @click="load(workspaceUnavailable)">
         {{ t(workspaceUnavailable ? 'filesUi.workspaceReconnect' : 'common.actions.retry') }}
       </ActionButton>
     </div>
@@ -388,7 +388,7 @@ async function refreshTree(items: readonly PathFileEntry[], directory: PathDirec
   }))
 }
 
-async function load() {
+async function load(reconnect = false) {
   const generation = ++request
   const location = { directory: props.directoryId, path: props.relativePath, epoch: accountBoundaryEpoch.value }
   if (previousLocation?.directory !== location.directory || previousLocation.path !== location.path
@@ -404,7 +404,9 @@ async function load() {
   error.value = ''
   workspaceUnavailable.value = false
   try {
-    let listed = await pathFilesApi.entries(location.directory, location.path)
+    let listed = reconnect
+      ? await pathFilesApi.entries(location.directory, location.path, true)
+      : await pathFilesApi.entries(location.directory, location.path)
     if (generation !== request) return
     if (isPersonalRoot.value && !listed.some(isDownloads)) {
       let creationError: unknown
@@ -441,7 +443,7 @@ useFileWatch(() => pathFilesApi.watchDirectoryUrl?.({
   relativePath: props.relativePath,
 }), () => load())
 
-watch([() => props.directoryId, () => props.relativePath, () => props.reload, accountBoundaryEpoch], load, { immediate: true })
+watch([() => props.directoryId, () => props.relativePath, () => props.reload, accountBoundaryEpoch], () => load(), { immediate: true })
 watch([() => props.directoryId, () => props.relativePath, accountBoundaryEpoch], () => {
   cancelRename()
   contextEntry.value = null

@@ -1,5 +1,7 @@
 import { enterpriseSessionIsRevoked } from '../modules/sync/projects.js'
 import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
+import { createWebHostMemoryCompaction } from '../modules/sync/memory-compaction.js'
+import { createWebHostMemoryReplica } from '../modules/sync/memory-replica.js'
 import { createConversationPins } from '@gugu/core/agent-sessions'
 import { startScheduledTaskRefresh, notifyScheduledTaskWorker } from './scheduled-worker.js'
 import { createWebProjectWorkspaceSelection } from '../modules/workspaces/project-links.js'
@@ -160,6 +162,7 @@ import { createImPlatformSettingsReader } from '../modules/im/settings.js'
 import { createConfiguredByokEnvelope } from '../modules/byok/crypto.js'
 import { readConfiguredByokMasterKeys } from '../modules/byok/crypto.js'
 import { createDesktopPlatformModel } from '../modules/byok/desktop-platform-model.js'
+import { resolvePlatformModelSettings } from '../modules/agent/llm/platform.js'
 import { createDesktopPlatformQuota } from '../modules/byok/desktop-platform-quota.js'
 import { createByokService } from '../modules/byok/service.js'
 import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSearchAvailability, createDesktopRemoteSimilarImageExecutor } from '../modules/agent/tools/search.js'
@@ -333,6 +336,7 @@ import { prepareWorkspaceDirectoryAcl } from '../adapters/sandbox/workspace-dire
 import { createSandboxdWorkspacePtyTerminator } from '../adapters/sandbox/sandboxd-pty.js'
 import { createRedisRateLimitCommands, createRedisRegistrationCodeCommands, createRedisPasswordResetCommands, createRedisAgentCancellationCommands, createRedisAgentRunRecoveryState, createRedisAgentSessionReflectionCleaner, createRedisScheduledTaskCommands, createRedisFilesystemAuthorizationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
 import { createRedisRateLimiter } from '../modules/auth/rate-limit.js'
+import { createWebOnlineDevices } from '../modules/auth/session/online-devices.js'
 import { createPostgresAdminStorageSnapshotQuery, diskUsageForStorage } from '../modules/admin/storage.js'
 import { createPostgresAdminUserStatusStore } from '../modules/admin/user-status.js'
 import { resolveAdminDebugLogFiles } from '../modules/admin/logs.js'
@@ -750,6 +754,13 @@ export async function createWebUiApp(
         : async () => { throw new Error('Redis 会话反思清理不可用') },
     }
   const legacySessionDelete = createPostgresAgentSessionDeleteOperations(pool, sessionDeletePorts)
+  const memorySync = process.platform === 'linux' ? createWebHostMemoryReplica(pool, core.db, config.storageLocalPath) : undefined
+  const memoryCompaction = memorySync && createWebHostMemoryCompaction(pool, core.db, memorySync.store,
+    () => resolvePlatformModelSettings(readConfigOverride(runtimeConfigPath), env).ai, env)
+  let memorySyncReady = false
+  const publishPersonalMemoryChanged = (owner: string) => {
+    if (memorySyncReady) void memorySync?.reconcile(owner).catch(() => { /* 远端重连后从已确认游标补拉。 */ })
+  }
   const withOwnerMemoryLock = createOwnerMemoryLock(core.db)
   const accountMemoryCleanup = config.redisUrl && core.receipts && process.platform === 'linux'
     ? createAccountMemoryCleanupRuntime({
@@ -889,6 +900,14 @@ export async function createWebUiApp(
   const runAgent = createSerialWorker()
   const { scheduledAttempt, agentRunLifecycle, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
     config, pool, core, env, runAgent,
+    publishPersonalMemoryChanged,
+    publishPersonalHistoryChanged: owner => {
+      if (memorySyncReady) void memoryCompaction?.synchronize(owner).catch(() => {})
+    },
+    delegatePersonalCompaction: (identity, throughRun) =>
+      memorySyncReady && memoryCompaction
+        ? memoryCompaction.delegate(identity.ownerId, Number(identity.sessionId), throughRun)
+        : Promise.resolve(false),
     publisher, capabilitySkills, filesystemAuthorizationConfirmations, readMcpSettings,
     mcpSkillTools, mcpRuntime, projectTrashStorage, projectDirectoryRenamer,
     canRebuildAgentMemoryIndex, bubblewrapRootfs, shellMounts, readAgentShellSnapshot,
@@ -1106,9 +1125,13 @@ export async function createWebUiApp(
     }
   })()
   const { rows: [projectSchema] } = await pool.query("SELECT to_regclass('public.projects') IS NOT NULL AND to_regclass('projects')=to_regclass('public.projects') AS supported")
-  if (projectSchema?.supported) await installEnterpriseProjectSync(pool)
+  if (projectSchema?.supported) {
+    await installEnterpriseProjectSync(pool)
+    await memoryCompaction?.install()
+    memorySyncReady = Boolean(memoryCompaction)
+  }
   const app = createApp({
-    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, preferences: true, useAccountEventsForLive: !config.redisUrl, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
+    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, preferences: true, memory: memorySync, memoryCompaction, useAccountEventsForLive: !config.redisUrl, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
     appName: config.appName,
     publicSiteConfig: config.publicSiteConfig,
     staticRoot: config.staticRoot,
@@ -1117,13 +1140,11 @@ export async function createWebUiApp(
       return true
     },
     onReadinessError: () => console.error('gugu-webui PostgreSQL readiness check failed'),
-    userAuth: { ...createUserAuth(
-      pool,
-      config.secretKey,
-      config.accessTokenExpiresMinutes,
-      redisEvents,
-      rateLimit,
-    ), ...(projectSchema?.supported ? { isSessionRevoked: enterpriseSessionIsRevoked(pool) } : {}) },
+    userAuth: {
+      ...createUserAuth(pool, config.secretKey, config.accessTokenExpiresMinutes, redisEvents, rateLimit),
+      ...(config.redisUrl ? { onlineDevices: createWebOnlineDevices(createRedisScheduledTaskCommands(config.redisUrl), config.secretKey) } : {}),
+      ...(projectSchema?.supported ? { isSessionRevoked: enterpriseSessionIsRevoked(pool) } : {}),
+    },
     live: {
       subscribe: createRedisLiveSubscription(config.redisUrl),
       async isUserActive(ownerId, expectedSecurityVersion) {
@@ -1878,7 +1899,7 @@ export async function createWebUiApp(
     }),
     clearAgentMemory: { clear: createMemoryClearer({
       invalidateMemoryIndex: ownerId => invalidateAgentMemoryRag(core.db, core.backend, ownerId),
-      clearOwner: ownerId => {
+      clearOwner: async ownerId => {
         const remove = () => withOwnerMemoryLock(ownerId, async () => {
           await clearWebReflectionIntervals(pool, ownerId)
           if (config.redisUrl) {
@@ -1889,7 +1910,8 @@ export async function createWebUiApp(
           }
           await removeLocalTree(config.storageLocalPath, `${ownerId}/.agent`)
         })
-        return im ? im.clearOwner(ownerId, remove) : remove()
+        await (im ? im.clearOwner(ownerId, remove) : remove())
+        publishPersonalMemoryChanged(ownerId)
       },
       enqueueMemoryRebuild: ownerId => enqueueAgentRagRebuild(core.db, core.backend, ownerId, 'memory'),
       bumpContextRevision: async ownerId => { await publisher.bumpContextRevision(ownerId, 'memory') },

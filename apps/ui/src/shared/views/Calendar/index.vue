@@ -29,7 +29,6 @@
           :drag="drag"
           :header-height="HEADER_H"
           :bar-height="BAR_H"
-          :hday-type="hdayType"
           :is-in-active-range="isInActiveRange"
           :day-layout="dayLayout"
           :week-bars-capped="weekBarsCapped"
@@ -155,7 +154,6 @@ import { useEventModalStore } from '@/stores/eventModal'
 import { eventsApi } from '@/api/calendar'
 import { InteractionSync } from '@/interaction/sync/InteractionSync'
 import { InteractionSyncEventQueue } from '@/interaction/sync/InteractionSyncEventQueue'
-import { useHolidays } from '@/composables/shared/useHolidays'
 import { showAppError } from '@/composables/core/useAppToast'
 import { defaultTimeRange } from '@/composables/calendar/useEventEditForm'
 import CalendarToolbar from './components/CalendarToolbar.vue'
@@ -185,6 +183,7 @@ import {
   maxSlots as calculateMaxSlots,
   weekBars as calculateWeekBars,
   capWeekBars,
+  compareCalendarProjects,
   dayLayout as calculateDayLayout,
   timedLayoutFor as calculateTimedLayout,
   type CalendarLayoutConstants,
@@ -221,26 +220,6 @@ function scheduleMidnightTick() {
 const cursor       = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 const selectedDate = ref<string | null>(todayIso.value)
 
-const { fetchYear, getHolidayType } = useHolidays()
-const hdayCache = ref<Record<number, Record<string, { holiday?: boolean }>>>({})
-
-async function loadHolidays() {
-  const y = cursor.value.getFullYear()
-  const years = [y]
-  if (cursor.value.getMonth() === 11) years.push(y + 1)
-  for (const yr of years) {
-    if (!hdayCache.value[yr]) {
-      const data = await fetchYear(yr)
-      hdayCache.value = { ...hdayCache.value, [yr]: data }
-    }
-  }
-}
-
-function hdayType(isoDate: string | null | undefined) {
-  if (!isoDate) return null
-  const yr = +isoDate.slice(0, 4)
-  return getHolidayType(hdayCache.value[yr], isoDate)
-}
 // ── 拖拽状态 ─────────────────────────────────────────────────────────────────
 const drag = reactive<CalendarDragState>({
   active:     false,
@@ -611,7 +590,6 @@ function dayLayout(iso: string, week: { iso: string }[], wi: number) {
     iso,
     cappedBars,
     all,
-    effectiveProjectTimelines.value.filter(p => p.startDate === p.endDate && p.startDate === iso),
     effectiveExtraEvents.value,
     maxSlots(wi),
     CALENDAR_LAYOUT_CONSTANTS,
@@ -830,15 +808,8 @@ function timedLayoutFor(iso: string) {
 
 // 某天「无时间」的活动 → 全天行
 function allDayEventsFor(iso: string) { return viewEvents.value.filter(e => e.date === iso && !e.time) }
-// 单日项目（startDate===endDate）：weekBars 只收跨天条，这类在全天行当单天条目显示（同月视图把它当 chip）
-function singleDayProjectsFor(iso: string): CalItem[] {
-  return effectiveProjectTimelines.value
-    .filter(p => p.startDate === p.endDate && p.startDate === iso)
-    .map(p => ({ ...p, calendarType: 'project' as const }))
-}
-// 某天全天行的单天条目 = 单日项目 + 无时间活动，按月视图 chip 排序（done 末尾→优先级→开始/日期→创建）
 function allDayItemsFor(iso: string): CalItem[] {
-  const items: CalItem[] = [...singleDayProjectsFor(iso), ...allDayEventsFor(iso)]
+  const items = allDayEventsFor(iso)
   const prio = (p: CalItem) => ({ high: 3, medium: 2, low: 1 } as Record<string, number>)[p.priority ?? ''] ?? 0
   return items.sort((a, b) => {
     const da = a.status === 'done' ? 1 : 0, db = b.status === 'done' ? 1 : 0
@@ -849,8 +820,7 @@ function allDayItemsFor(iso: string): CalItem[] {
     return (a.createdAt ?? '').localeCompare(b.createdAt ?? '')
   })
 }
-// 本周项目跨天条（复用月视图的 weekBars 布局）
-// weekBars 已按月视图同一逻辑排序（done 末尾→优先级→开始日→截止日→创建时间）并贪心分行
+// 本周项目沿用月视图按时长、结束日期分行的规则。
 const weekAllDayBars  = computed(() => weekBars(weekDays.value))
 const _WEEK_MAX_PROJ  = 10   // 全天行最多显示的项目数，超出收入「更多」（同月视图：封顶 + 更多）
 const weekAllDayShown = computed(() => weekAllDayBars.value.slice(0, _WEEK_MAX_PROJ))
@@ -1051,19 +1021,10 @@ function openNote(id: number) {
 const selectedEvents = computed<CalItem[]>(() => {
   const sel = selectedDate.value ?? ''
   const chips = singleEvents(sel)
-  const prioVal = (p: CalItem) => ({ high: 3, medium: 2, low: 1 } as Record<string, number>)[p.priority ?? ''] ?? 0
   const activeProjects: CalItem[] = projectTimelines.value
     .filter(p => (p.startDate ?? '') <= sel && (p.endDate ?? '') >= sel)
     .map(p => ({ ...p, type: p.endDate === sel ? 'deadline' : 'project' }))
-    .sort((a, b) => {
-      const aDone = a.status === 'done' ? 1 : 0
-      const bDone = b.status === 'done' ? 1 : 0
-      if (aDone !== bDone) return aDone - bDone
-      return prioVal(b) - prioVal(a)
-        || (a.startDate ?? '').localeCompare(b.startDate ?? '')
-        || (a.endDate ?? '').localeCompare(b.endDate ?? '')
-        || (a.createdAt ?? '').localeCompare(b.createdAt ?? '')
-    })
+    .sort(compareCalendarProjects)
   return [...activeProjects, ...chips]
 })
 
@@ -1234,7 +1195,6 @@ onMounted(() => {
   fetchSpilloverEvents()
   nextTick(setupRO)
   scheduleMidnightTick()
-  loadHolidays()
 })
 onUnmounted(() => {
   document.removeEventListener('mousedown', onDocPress, true)
@@ -1265,7 +1225,7 @@ watch(() => liveStore.resourceEvent, (event) => {
   lastCalendarEventTick = event._t
   calendarEventQueue.receive(event)
 })
-watch(cursor, () => { fetchEvents(); fetchSpilloverEvents(); loadHolidays() })
+watch(cursor, () => { fetchEvents(); fetchSpilloverEvents() })
 watch(monthWeeks, () => nextTick(setupRO))
 watch([projectTimelines, dragOverRange], () => _weekBarsCache.clear())
 

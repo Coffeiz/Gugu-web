@@ -2,8 +2,91 @@ import { createApp, h } from 'vue'
 import { expect, it, vi } from 'vitest'
 import type { DesktopAgentModelCommand, DesktopAgentModelList } from '@gugu/core/desktop'
 import { i18n } from '@/i18n'
+import { byokApi } from '@/services/api'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
+import BaseModal from '@/components/common/overlays/BaseModal.vue'
+import ProfileByokPane from '@/components/common/profile/ProfileByokPane.vue'
 import DesktopAgentModel from '../../src/desktop/account/DesktopAgentModel.vue'
+
+it.each(['Web', '桌面', '新手引导'] as const)('%s 添加模型在独立弹窗中打开和取消', async surface => {
+  vi.spyOn(byokApi, 'list').mockResolvedValue({ enabled: true, items: [] })
+  const create = vi.spyOn(byokApi, 'create')
+  const closeParent = vi.fn()
+  const invoke = vi.fn(async (_command: DesktopAgentModelCommand) => ({ ok: true, result: { defaultId: null, items: [] } }))
+  if (surface === '桌面') vi.stubGlobal('guguDesktop', { agentModel: invoke })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const onboarding = surface === '新手引导'
+  const app = createApp({ render: () => h(BaseModal, { show: true, onClose: closeParent },
+    () => surface === '桌面' ? h(DesktopAgentModel) : h(ProfileByokPane, { onboarding, compact: onboarding, capability: 'llm' })) }).use(i18n)
+  app.mount(host)
+  try {
+    const add = await vi.waitFor(() => {
+      const button = host.querySelector<HTMLButtonElement>('.byok-group-heading button')
+      expect(button).toBeInstanceOf(HTMLButtonElement)
+      return button!
+    })
+    add.click()
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')
+    await vi.waitFor(() => expect(dialog()?.querySelector('input[type="password"]')).toBeInstanceOf(HTMLInputElement))
+    expect(host.contains(dialog())).toBe(false)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(closeParent).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'put' }))
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['Web', '桌面本机', '桌面云端'] as const)('%s 在通用模型区用同一个下拉框切换默认模型', async surface => {
+  const preset = { provider: 'openai', apiFormat: 'openai', baseUrl: 'https://example.test/v1' }
+  const localModels: DesktopAgentModelList = { defaultId: 'local-a', items: [
+    { ...preset, id: 'local-a', model: '模型 A' },
+    { ...preset, id: 'local-b', model: '模型 B' },
+  ] }
+  const cloudModels = { defaultId: 'local-a', items: [
+    { id: 'local-a', model: '模型 A' }, { id: 'cloud_b', model: '模型 B' },
+  ] }
+  let webDefault = 1
+  const selectWeb = vi.spyOn(byokApi, 'selectLlm').mockImplementation(async id => { webDefault = id ?? 0 })
+  vi.spyOn(byokApi, 'list').mockImplementation(async () => ({ enabled: true, items: localModels.items.map((item, index) => ({
+    ...item, id: index + 1, capability: 'llm', has_value: true, enabled: webDefault === index + 1,
+  })) }))
+  const invoke = vi.fn(async (command: DesktopAgentModelCommand) => {
+    if (command.action === 'chat_select') cloudModels.defaultId = command.id
+    if (command.action === 'set_default') localModels.defaultId = command.id
+    const catalog = command.action === 'chat_list' && surface === '桌面云端' ? cloudModels : localModels
+    return { ok: true, result: structuredClone(catalog) }
+  })
+  if (surface !== 'Web') vi.stubGlobal('guguDesktop', { agentModel: invoke })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({ render: () => surface === 'Web' ? h(ProfileByokPane) : h(DesktopAgentModel) }).use(i18n)
+  app.mount(host)
+  try {
+    const trigger = () => host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('profileByokUi.defaultModel')}"]`)
+    await vi.waitFor(() => expect(trigger()?.textContent).toContain('模型 A'))
+    trigger()!.click()
+    const option = () => [...document.querySelectorAll('.select-popup-host .popup-menu-item')]
+      .find(item => item.textContent?.trim() === '模型 B')
+    await vi.waitFor(() => expect(option()).toBeDefined())
+    option()!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(trigger()?.textContent).toContain('模型 B'))
+    if (surface === 'Web') expect(selectWeb).toHaveBeenCalledExactlyOnceWith(2)
+    else expect(invoke).toHaveBeenCalledWith(surface === '桌面云端'
+      ? { action: 'chat_select', id: 'cloud_b' } : { action: 'set_default', id: 'local-b' })
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
 
 it('取消删除时保留模型，确认时只删除选中的条目', async () => {
   const preset = { provider: 'openai', apiFormat: 'openai', baseUrl: 'https://example.test/v1' }

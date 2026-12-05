@@ -195,20 +195,30 @@ test('平台流投影独占正文且与交互/附件共用串行收据，recover
   assert.equal(projected.length, 7)
 })
 
-test('子 Agent 派单保留 QQ 正文收尾信号，工具正文和状态提示不外发', async () => {
+test('子 Agent 派单保留正文收尾信号，并在开启工具提示时只外发状态摘要', async () => {
   const f = deliveryFixture([event(1, 'round_end', { text: '我重新派一个任务。' }),
-    event(2, 'tool_call', { name: 'agent_message', toolCallId: 'private-call' }),
-    event(3, 'tool_done', { name: 'agent_message', status: 'success', result: '内部结果' })])
+    event(2, 'tool_call', { name: 'agent_message', toolCallId: 'delegate-call', input: '内部任务' }),
+    event(3, 'tool_done', { name: 'agent_message', toolCallId: 'delegate-call', status: 'success', result: '内部结果',
+      display: { kind: 'tool', eventId: 'delegate-display', toolDurationMs: 6000,
+        toolInput: '内部任务', toolLabelOverride: '内部标签', toolResult: '内部结果' } })])
   const projected: RunEvent[] = []
-  await createImRunDelivery({ ...f.ports, stream: { async project({ event }) {
+  const notices: string[] = []
+  const delivery = createImRunDelivery({ ...f.ports, stream: { async project({ event }) {
     projected.push(event)
     return 'accepted'
-  } }, sender: { ...f.ports.sender, async toolNotice() {
-    assert.fail('内部工具状态不应外发')
-  } } }).start(identity)
+  } }, sender: { ...f.ports.sender, async toolNotice({ text }) {
+    notices.push(text)
+    return 'accepted'
+  } } })
+  await delivery.start(identity)
+  await delivery.recover(identity)
+  assert.deepEqual(notices, ['✅ 联系子 Agent完成'])
   assert.deepEqual(projected.map(({ type, payload }) => ({ type, payload })), [
     { type: 'round_end', payload: { text: '我重新派一个任务。' } },
     { type: 'tool_call', payload: {} },
+    { type: 'tool_done', payload: { name: 'agent_message', toolCallId: 'delegate-call', status: 'success', toolDurationMs: 6000,
+      display: { kind: 'tool', eventId: 'delegate-display', toolCallId: 'delegate-call',
+        toolName: 'agent_message', toolStatus: 'success', toolDurationMs: 6000 } } },
   ])
 })
 

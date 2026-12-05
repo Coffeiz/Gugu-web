@@ -2,7 +2,7 @@ import { DESKTOP_CHANNELS, type DesktopProjectDetails } from '@gugu/core/desktop
 import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from 'electron'
 import { projectWindowChannels as channels } from '@gugu/desktop-contracts'
 import { DesktopError, desktopReply } from './core-host.js'
-import { createProjectWindowBoundsStore, desktopWindowMaterial, fitProjectWindowBounds, secureWindow, trustedCaller, windowOptions } from './windows.js'
+import { createProjectWindowBoundsStore, desktopWindowMaterial, fitProjectWindowBounds, presentDesktopSecondaryWindow, secureWindow, trustedCaller, windowOptions } from './windows.js'
 
 const projectFileActions = new Set(['list', 'reference', 'mkdir', 'upload', 'move-dropped', 'copy', 'move', 'trash', 'undo-trash', 'redo-trash', 'download', 'reveal', 'open', 'search'])
 
@@ -96,11 +96,12 @@ export function registerProjectWindows(options: {
       if (main && !main.isDestroyed()) main.webContents.send(channels.closed)
     })
     try {
-      await window.loadURL(url.href)
+      await presentDesktopSecondaryWindow(window, url.href)
+      if (window.isDestroyed()) return null
       ready = true
-      window.show()
     } catch (error) {
-      if (!window.isDestroyed()) window.destroy()
+      if (window.isDestroyed()) return null
+      window.destroy()
       throw error
     }
     return null

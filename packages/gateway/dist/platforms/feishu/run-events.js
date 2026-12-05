@@ -10,6 +10,9 @@ export function createFeishuRunEventProjector(options = {}) {
             const payload = event.payload;
             if (event.type === 'token' && typeof payload.text === 'string')
                 return [{ type: 'token', text: payload.text }, ...await parser.append(payload.text)];
+            // 空的委派事件只用于 QQ 收尾，不在卡片上生成没有名称的工具条目。
+            if (event.type === 'tool_call' && Object.keys(payload).length === 0)
+                return [];
             if (event.type === 'tool_call' || event.type === 'tool_done')
                 return [{ type: event.type,
                         ...(typeof payload.toolCallId === 'string' ? { toolCallId: payload.toolCallId } : {}),

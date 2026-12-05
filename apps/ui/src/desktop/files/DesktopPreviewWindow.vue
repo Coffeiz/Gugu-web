@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, shallowRef, ref } from 'vue'
+import { onMounted, onUnmounted, shallowRef, ref, watch } from 'vue'
 import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import { previewWindowBridge } from './previewWindowBridge'
 import { isTextFallbackCandidate, type PreviewWindow } from '@/stores/preview'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import type { DesktopPreviewWindowState } from '@gugu/desktop-contracts'
+import { notifyDesktopWindowPainted } from '../windowPresentation'
 
 const preview = shallowRef<PreviewWindow>()
 const failed = ref(false)
+watch(() => Boolean(preview.value || failed.value), () => notifyDesktopWindowPainted(), { flush: 'post', once: true })
 const hideReveal = ref(false)
 const windowState = shallowRef<DesktopPreviewWindowState>({ fullscreen: false, pinned: false })
 const unsubscribe = previewWindowBridge?.onStateChanged(state => { windowState.value = state })

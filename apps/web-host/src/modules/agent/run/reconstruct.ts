@@ -117,6 +117,7 @@ export interface WebAgentReconstructorOptions {
 /** 将已配置的 Host 资源与当前租约的上下文、RAG 授权及注册器组合。 */
 export function createWebAgentRagResources(options: {
   compactionPool?: PersistentAgentRuntimeOptions['pool']
+  delegateCompaction?: (identity: RunIdentity, throughRun: string) => Promise<boolean>
   observation?: AgentObservationPort
   source: Omit<AgentContextAssemblyOptions, 'digest' | 'nextId' | 'select' | 'currentTurn'>
   rag: Omit<Parameters<typeof createAuthorizedWebAgentProductionRagRunPorts>[0], 'lease' | 'selection'> & {
@@ -241,7 +242,7 @@ export function createWebAgentRagResources(options: {
       async persistCompaction(state) {
         if (options.compactionPool) await persistRunCompaction(options.compactionPool, state, compactionPort, lease.input.userMessageId, undefined,
           reflectionEnabled() ? options.reflection?.stageCompaction : undefined,
-          reflectionEnabled() ? options.reflection?.prepareCompaction : undefined)
+          reflectionEnabled() ? options.reflection?.prepareCompaction : undefined, options.delegateCompaction)
       },
     }
     return { ...options.remaining, ...(mcp ? { mcp } : {}), context, source, ragContext: rag.ragContext, toolRegistry: rag.toolRegistry,

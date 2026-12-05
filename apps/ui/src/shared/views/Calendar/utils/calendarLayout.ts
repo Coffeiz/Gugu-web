@@ -29,6 +29,16 @@ const PRIORITY: Record<string, number> = { high: 3, medium: 2, low: 1 }
 
 function priority(item: CalendarRenderItem) { return PRIORITY[item.priority ?? ''] ?? 0 }
 
+function projectDuration(item: CalendarRenderItem) {
+  return Date.parse(item.endDate ?? '') - Date.parse(item.startDate ?? '')
+}
+
+export function compareCalendarProjects(a: CalendarRenderItem, b: CalendarRenderItem) {
+  return projectDuration(a) - projectDuration(b)
+    || (a.endDate ?? '').localeCompare(b.endDate ?? '')
+    || (a.createdAt ?? '').localeCompare(b.createdAt ?? '')
+}
+
 export function maxSlots(weekHeight: number, constants: CalendarLayoutConstants) {
   return Math.max(1, Math.floor((weekHeight - constants.headerHeight - constants.bottomPadding) / constants.barHeight))
 }
@@ -37,7 +47,8 @@ export function weekBars(items: CalendarRenderItem[], week: CalendarWeekDay[]): 
   const ws = week[0]?.iso ?? ''
   const we = week[6]?.iso ?? ''
   const bars = items
-    .filter(item => (item.endDate ?? '') >= ws && (item.startDate ?? '') <= we && item.startDate !== item.endDate)
+    .filter(item => item.startDate && item.endDate && item.startDate <= item.endDate
+      && item.endDate >= ws && item.startDate <= we)
     .map(item => {
       const colStart = (item.startDate ?? '') <= ws ? 0 : week.findIndex(day => day.iso >= (item.startDate ?? ''))
       let colEnd = 6
@@ -58,22 +69,13 @@ export function weekBars(items: CalendarRenderItem[], week: CalendarWeekDay[]): 
       }
     })
 
-  bars.sort((a, b) => {
-    const doneDiff = (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0)
-    if (doneDiff) return doneDiff
-    const priorityDiff = priority(b) - priority(a)
-    if (priorityDiff) return priorityDiff
-    if (a.startDate !== b.startDate) return (a.startDate ?? '').localeCompare(b.startDate ?? '')
-    if (a.endDate !== b.endDate) return (a.endDate ?? '').localeCompare(b.endDate ?? '')
-    return (a.createdAt ?? '').localeCompare(b.createdAt ?? '')
-  })
+  bars.sort(compareCalendarProjects)
 
-  const rowEnds: number[] = []
+  const lastRowByDay = week.map(() => -1)
   bars.forEach(bar => {
-    let row = 0
-    while (rowEnds[row] !== undefined && rowEnds[row] >= (bar.colStart ?? 0)) row++
-    bar.row = row
-    rowEnds[row] = bar.colEnd ?? 0
+    // 项目条跨天时占用同一行，必须排在覆盖日期上已放置的短项目下方。
+    bar.row = Math.max(...lastRowByDay.slice(bar.colStart, bar.colEnd + 1)) + 1
+    lastRowByDay.fill(bar.row, bar.colStart, bar.colEnd + 1)
   })
   return bars
 }
@@ -86,7 +88,6 @@ export function dayLayout(
   iso: string,
   cappedBars: CalendarRenderItem[],
   allBars: CalendarRenderItem[],
-  singleDayProjects: CalendarRenderItem[],
   extraEvents: CalendarRenderItem[],
   max: number,
   constants: CalendarLayoutConstants,
@@ -104,7 +105,7 @@ export function dayLayout(
     .filter(bar => (bar.startDate ?? '') <= iso && (bar.endDate ?? '') >= iso && !cappedIds.has(bar.id))
     .map(bar => ({ ...bar, calendarType: 'project' as const }))
 
-  const allChips = [...singleDayProjects, ...extraEvents.filter(event => event.date === iso)]
+  const allChips = extraEvents.filter(event => event.date === iso)
   allChips.sort((a, b) => {
     const doneDiff = (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0)
     if (doneDiff) return doneDiff

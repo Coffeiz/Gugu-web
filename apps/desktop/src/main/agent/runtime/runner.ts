@@ -1,3 +1,5 @@
+import { createDesktopNativeMemoryHistory } from './memory-history.js'
+import { createNativeMemoryHistory, installNativeMemoryHistory } from '@gugu/sync/memory/native-history'
 import { cloudAttachmentReferences, createCloudAttachmentCodec, uploadCloudVideo, usesCloudMediaUrl } from '../cloud/attachments.js'
 import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId } from '#core-source/runtime/desktop-model-transport.js'
 import { desktopMediaTools } from '../media-tools.js'
@@ -1057,6 +1059,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const transportFactory = createDesktopRunModelTransport(config, modelId, resolveProxy, authorizeCloudModel)
     const agent = createSqliteAgentRuntime({
       observation,
+      ...(desktopChat && !imSession ? { sharedHistoryCompaction: {
+        enabled: async () => await hostRequest('agent.memory.compaction.delegated', {}) === true,
+        async stage(tx, session, throughRun) {
+          await installNativeMemoryHistory(tx, 'sqlite')
+          await createNativeMemoryHistory(tx, 'sqlite', ownerId, '').queueCompaction(session, throughRun)
+        },
+      } } : {}),
       settleStoppedRun: identity => settleStoppedSqliteAgentRun(db, databasePath, identity),
       db, secret, history: { backgroundWaitEnabled: desktopChat && !imSession, persistPrivateContext: continuation.persist, onSubagentDeliveryCommitted: scheduleSubagentWake, onSubagentWaitCommitted: scheduleSubagentDeadline }, admission: {
         onCommitted: identity => notify(Number(identity.sessionId), identity.runId),
@@ -1161,6 +1170,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           scheduleReflectionRecovery(0)
         },
         compaction, finalization: { complete: async input => {
+          if (desktopChat && !imSession) void hostRequest('agent.memory.history.changed', {}).catch(() => {})
           if (groupChat) await enqueueImReflection(input.identity, input.text, input.modelIdentity)
           else await enqueueReflection(input.identity, input.text, input.modelIdentity, input.hadTools)
           if (groupChat) reflectionWork = reflectionWork.then(() => drainReflections()).then(() => memoryFiles?.flush()).catch(() => {})
@@ -1278,6 +1288,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       : undefined
   }
   return {
+    memoryHistory: createDesktopNativeMemoryHistory(core, ownerId),
     async subagentSnapshot(sessionId: number, runId: string, childId: string) {
       const secret = await loadSqliteAgentRunSecret(db, databasePath)
       const result = await desktopSubagents(secret).inspect({ ownerId, sessionId: String(sessionId), runId }, childId, undefined, 1, true)

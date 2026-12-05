@@ -45,6 +45,7 @@ it('同一桌面宿主向受信预览返回模型和会话，拒绝未授权连�
       [DESKTOP_CHANNELS.search]: search,
       [DESKTOP_CHANNELS.appearance]: async () => ({ useSystemProxy }),
       [DESKTOP_CHANNELS.updateAppearance]: updateAppearance,
+      [DESKTOP_CHANNELS.onlineDevices]: async page => ({ page, page_size: 50, total: 0, items: [] }),
       [DESKTOP_CHANNELS.wechatPairing]: async () => ({ configured: true }),
       [DESKTOP_CHANNELS.agentModel]: async () => ({ items: [{ model: 'synthetic-model' }] }),
       [DESKTOP_CHANNELS.agentSessions]: async () => [{ id: 1, title: '合成会话' }],
@@ -113,6 +114,10 @@ it('同一桌面宿主向受信预览返回模型和会话，拒绝未授权连�
     await call('/__local-files/upload?path=synthetic.txt', '', secret, Buffer.from('合成'), { 'Content-Type': 'application/octet-stream' })
     expect(files).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'upload', path: 'synthetic.txt', data: Buffer.from('合成') }))
     const preferencesPath = '/__desktop-preview/preferences'
+    const devices = JSON.stringify({ method: 'onlineDevices', args: [2] })
+    await expect(call(preferencesPath, 'onlineDevices', 'invalid', devices)).resolves.toEqual({ status: 403, body: '' })
+    expect(JSON.parse((await call(preferencesPath, 'onlineDevices', secret, devices)).body))
+      .toEqual({ ok: true, result: { page: 2, page_size: 50, total: 0, items: [] } })
     const update = JSON.stringify({ method: 'updateAppearance', args: [{ useSystemProxy: true }] })
     await expect(call(preferencesPath, 'updateAppearance', 'invalid', update)).resolves.toEqual({ status: 403, body: '' })
     expect(updateAppearance).not.toHaveBeenCalled()

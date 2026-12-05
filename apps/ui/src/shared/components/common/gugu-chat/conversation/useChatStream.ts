@@ -239,6 +239,7 @@ export function useChatStream(options: {
     let aiIdx = -1, aiMessageId: number | null = null, aborted = false, interactionPaused = false
     let sawCancelledTerminal = false
     let receivedTerminal = false
+    let backgroundWait = false
     // token 到达速度由 Provider 决定；滚动只是展示副作用，不能让每个 token 等待一次
     // nextTick。按帧合并滚动请求，避免把快速到达的 token 人为变成固定打字速度。
     let streamScrollRaf: number | null = null
@@ -408,11 +409,6 @@ export function useChatStream(options: {
             if (live() && sid != null) options.updateSidebarRun?.(sid, currentRunId, true)
             if (live() && !(runController && cancelRequestedControllers.has(runController))) {
               streaming.value = true
-              options.setStatus({ kind: 'model', label: i18n.global.t('chatUi.waitingForModel') })
-            }
-          } else if (evt.type === 'provider_thinking') {
-            if (live() && streaming.value && evt.run_id === currentRunId && evt.round_id === currentRoundId
-              && !(runController && cancelRequestedControllers.has(runController))) {
               options.setStatus({ kind: 'model', label: i18n.global.t('chatUi.modelThinking') })
             }
           } else if (evt.type === '_new_round') {
@@ -527,6 +523,7 @@ export function useChatStream(options: {
           } else if (evt.type === 'done') {
             finishSteering(sid, String(evt.run_id || currentRunId), live())
             if (evt.command_reply === true) receivedAssistantContent = true
+            backgroundWait = evt.background_wait === true
             // 等待确认只结束本次观察；运行内的展示还未写入终态历史。
             if (evt.waiting_for_interaction === true) {
               interactionPaused = true
@@ -631,7 +628,7 @@ export function useChatStream(options: {
       if (currentRunId && sid != null) await settleHistory()
       else if (options.runAccess && sid != null) await options.syncResumedHistory?.(sid)
     }
-    return { aiIdx, usedTools, detached, sid, aborted, interactionPaused, receivedAssistantContent, sawStreamError,
+    return { aiIdx, usedTools, detached, sid, aborted, interactionPaused, receivedAssistantContent, sawStreamError, backgroundWait,
       cancelledTerminal: sawCancelledTerminal, interruptedDelivery }
   }
 
@@ -981,7 +978,8 @@ export function useChatStream(options: {
       // 用户中途切走了 → 别把兜底气泡塞进当前别的会话视图（回复已在后端，切回会重载）
       if (viewGeneration === options.getViewGeneration() && sessionId.value === resolvedSid
         && abortCtrl.value === requestController
-        && !interruptedDelivery && aiIdx === -1 && !r.receivedAssistantContent && !r.sawStreamError && !r.detached && !r.aborted && !r.interactionPaused) {
+        && !interruptedDelivery && aiIdx === -1 && !r.receivedAssistantContent && !r.sawStreamError
+        && !r.detached && !r.aborted && !r.interactionPaused && !r.backgroundWait) {
         messages.value.push({ id: mkid(), role: 'ai', text: i18n.global.t('chatUi.noReply'), time: now() })
         await options.scrollBottom()
       }

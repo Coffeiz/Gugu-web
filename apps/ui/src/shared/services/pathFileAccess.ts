@@ -11,7 +11,7 @@ export interface PathFileAccess {
   resolveLibraryLink?: (url: string) => Promise<{ id: string; kind: 'file' | 'folder' } | null>
   openRelativePreview?: (href: string) => Promise<void> | undefined
   reference: typeof pathFilesApi.reference
-  entries: typeof pathFilesApi.entries
+  entries: (...args: [...Parameters<typeof pathFilesApi.entries>, reconnect?: boolean]) => ReturnType<typeof pathFilesApi.entries>
   contentUrl: typeof pathFilesApi.contentUrl
   thumbnailUrl: typeof pathFilesApi.thumbnailUrl
   systemReferenceUrl?: (reference: string, thumbnail?: boolean) => string

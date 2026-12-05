@@ -89,6 +89,9 @@ async function main(): Promise<number> {
   const unsubscribe = protocol === 2 ? runtime.onAgentRunChanged((sessionId, runId, interactionChanged) => {
     void send({ v: protocol, event: 'agent_run_changed', sessionId, runId, interactionChanged }).catch(() => {})
   }) : undefined
+  const unsubscribeMemory = protocol === 2 ? runtime.onAgentMemoryChanged(() => {
+    void send({ v: protocol, event: 'agent_memory_changed' }).catch(() => {})
+  }) : undefined
   const pendingHostRequests = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; dispose(): void }>()
   const unsubscribeHost = protocol === 2 ? runtime.onHostRequest(request => new Promise((resolve, reject) => {
     if (pendingHostRequests.has(request.requestId)) {
@@ -181,6 +184,7 @@ async function main(): Promise<number> {
     return 0
   } finally {
     unsubscribe?.()
+    unsubscribeMemory?.()
     unsubscribeHost?.()
     for (const request of pendingHostRequests.values()) {
       request.dispose()

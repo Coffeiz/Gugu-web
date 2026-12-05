@@ -14,6 +14,8 @@ import { createByokMediaCapabilityProbeRunner } from '@gugu/core/providers/media
 import { createNodeProviderTransport, desktopModelTransportOptions } from '@gugu/core/providers/node'
 import { createEncryptedDesktopStore } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
+import type { MemoryCompactionPayload } from '@gugu/sync/memory/compaction'
+import { memoryCompactionPrompt } from '@gugu/sync/memory/dispatch'
 
 type Preset = DesktopAgentModel & { apiKey: string }
 type StoredModel = { id: string; preset: Preset }
@@ -386,6 +388,21 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
     resolveRunModelSelection,
     async resolveRunModel(modelId?: string): Promise<ProviderConfig> {
       return (await resolveRunModelSelection(modelId)).config
+    },
+    async compactMemory(payload: MemoryCompactionPayload, signal: AbortSignal) {
+      const { id, config } = await resolveRunModelSelection()
+      signal.throwIfAborted()
+      const transport = createDesktopRunModelTransport(config, id, resolveProxy, async (modelId, url) =>
+        isDesktopByokModelId(modelId) ? webByok?.authorize(modelId, url) : cloud?.authorize(modelId, url))
+        .snapshot(config).create()
+      try {
+        const summary = await completeStandaloneText({
+          ...memoryCompactionPrompt(payload), config, signal, thinking: 'disabled',
+          maxTokens: Math.min(config.max_tokens ?? 8192, 8192),
+          identity: { ownerId: 'desktop', sessionId: 'memory-compaction', runId: randomUUID() },
+        }, { transport, digest })
+        return { summary }
+      } finally { await transport.close() }
     },
     async completeGreeting(prompt: string, signal: AbortSignal) {
       signal.throwIfAborted()

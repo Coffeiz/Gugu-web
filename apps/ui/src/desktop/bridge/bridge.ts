@@ -98,6 +98,7 @@ export const desktopRemoteAccount = {
   status: () => call(bridge => bridge.remoteAccount()),
   profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => call(bridge => bridge.remoteAccount(action)),
   projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => call(bridge => bridge.remoteAccount(action)),
+  memorySync: (action: import('@gugu/auth/contracts').MemorySyncAction) => call(bridge => bridge.remoteAccount(action)),
   login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => call(bridge => bridge.remoteLogin(input)),
   feedback: (input: Parameters<DesktopBridge['remoteFeedback']>[0]) => call(bridge => bridge.remoteFeedback(input)),
   logout: () => call(bridge => bridge.remoteLogout()),

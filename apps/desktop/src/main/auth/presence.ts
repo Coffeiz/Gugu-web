@@ -9,7 +9,7 @@ export function startDesktopPresence(store: ReturnType<typeof createRemoteSessio
     pending = true
     try {
       const session = await store.read()
-      if (stopped || !canSend() || session?.provider !== 'official-saas') return
+      if (stopped || !canSend() || !session) return
       const send = bindRemoteSession(fetch)(session)
       if (!send) return
       const response = await send('/api/v1/auth/presence', {

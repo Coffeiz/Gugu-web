@@ -1,7 +1,7 @@
 import { desktopUpdateChannels, type DesktopUpdateBridge, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
 import { chatFabChannels } from '../chat-fab-channels.js'
 import {
-  applicationEditKeys, applicationMenuChannels,
+  applicationEditKeys, applicationMenuChannels, desktopBootPaintedChannel,
   type ApplicationEditAction, type ApplicationMenuBridge, type ApplicationMenuCommand,
 } from '@gugu/desktop-contracts'
 import { nativeEditingChannel, type EditingFocus } from '../keyboard-editing.js'
@@ -82,7 +82,7 @@ const bridge: DesktopBridge = Object.freeze({
     return () => ipcRenderer.removeListener(DESKTOP_CHANNELS.telegramConnectionChanged, listener)
   },
   remoteByok: (...args: Parameters<DesktopBridge['remoteByok']>) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteByok, ...args),
-  deviceInfo: () => ipcRenderer.invoke(DESKTOP_CHANNELS.deviceInfo),
+  onlineDevices: (page: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.onlineDevices, page),
   remoteAccount: (action?: RemoteAccountAction) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteAccount, action),
   remoteLogin: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteLogin, input),
   remoteFeedback: (input: Parameters<DesktopBridge['remoteFeedback']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteFeedback, input),
@@ -228,6 +228,7 @@ const bridge: DesktopBridge = Object.freeze({
   undoRedo: (contextId: string, undoId: string, operationId: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.undoRedo, contextId, undoId, operationId),
 })
 contextBridge.exposeInMainWorld('guguDesktop', bridge)
+contextBridge.exposeInMainWorld('guguDesktopBootPainted', () => ipcRenderer.send(desktopBootPaintedChannel))
 
 function subscribeDesktopEvent(channel: string, callback: () => void) {
   const listener = () => callback()
@@ -235,10 +236,14 @@ function subscribeDesktopEvent(channel: string, callback: () => void) {
   return () => ipcRenderer.removeListener(channel, listener)
 }
 
+let prepareProjectClose: (() => void) | undefined
 const projectWindow: ProjectWindowBridge = {
   open: id => ipcRenderer.invoke(projectWindowChannels.open, id),
   close: () => ipcRenderer.invoke(projectWindowChannels.close),
-  onPrepareClose: callback => subscribeDesktopEvent(projectWindowChannels.prepareClose, callback),
+  onPrepareClose: callback => {
+    prepareProjectClose = callback
+    return () => { if (prepareProjectClose === callback) prepareProjectClose = undefined }
+  },
   onUpdated: callback => {
     const listener = (_event: Electron.IpcRendererEvent, project: Parameters<typeof callback>[0]) => callback(project)
     ipcRenderer.on(projectWindowChannels.updated, listener)
@@ -247,6 +252,19 @@ const projectWindow: ProjectWindowBridge = {
   onClosed: callback => subscribeDesktopEvent(projectWindowChannels.closed, callback),
 }
 contextBridge.exposeInMainWorld('guguProjectWindow', projectWindow)
+
+// 启动骨架早于 Vue 挂载，此时窗口里还没有可编辑内容。
+function closeProjectBeforeMount() {
+  void projectWindow.close().catch(() => { /* 窗口销毁时 IPC 可能提前结束。 */ })
+}
+ipcRenderer.on(projectWindowChannels.prepareClose, () => {
+  if (prepareProjectClose) prepareProjectClose()
+  else closeProjectBeforeMount()
+})
+globalThis.document?.addEventListener('click', event => {
+  const button = document.getElementById('project-boot-close')
+  if (button && event.target === button) closeProjectBeforeMount()
+})
 
 const previewWindow: PreviewWindowBridge = {
   open: file => ipcRenderer.invoke(previewWindowChannels.open, file),
