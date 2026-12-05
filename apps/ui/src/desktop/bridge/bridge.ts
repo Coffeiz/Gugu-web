@@ -254,7 +254,7 @@ function watchPreviewChanges(action: string, eventType: string, listener: () => 
 
 export const desktopRemoteNotifications = {
   async countUnread() {
-    const result = await call(bridge => bridge.remoteNotifications?.({ action: 'count' }) ?? Promise.resolve({ ok: true, result: null } as const))
+    const result = await call(bridge => bridge.remoteNotifications?.({ action: 'count', systemOnly: true }) ?? Promise.resolve({ ok: true, result: null } as const))
     return result && 'count' in result ? result.count : 0
   },
   async list() {

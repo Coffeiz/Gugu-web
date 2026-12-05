@@ -69,7 +69,7 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
     routes.get('/api/v1/notifications/unread-count', async (request, reply) => {
       const user = userFromRequest(request)
       if (!user.createdAt) return reply.code(500).send({ detail: '用户注册时间缺失' })
-      return { count: await notifications.countUnread(user.id, user.createdAt) }
+      return { count: await notifications.countUnread(user.id, user.createdAt, (request.query as { source?: string }).source === 'system') }
     })
     routes.post('/api/v1/notifications/desktop-tasks', { bodyLimit: taskNoticeBodyLimit }, async (request, reply) => {
       const device = deviceFor(request)

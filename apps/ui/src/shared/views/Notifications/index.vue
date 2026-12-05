@@ -10,7 +10,7 @@
             <Icon name="status.check-circle" size="sm" />
             {{ t('layout.markAllRead') }}
           </ActionButton>
-          <ActionButton v-if="canDismiss" fit variant="secondary" :disabled="dismissing || !visible.length" @click="dismissNotifications()">
+          <ActionButton v-if="canDismiss" fit variant="danger" :disabled="dismissing || !visible.length" @click="dismissNotifications()">
             <Icon name="action.delete" size="sm" />
             {{ t('layout.clearNotifications') }}
           </ActionButton>
@@ -36,7 +36,7 @@
             <Icon name="status.check-circle" size="sm" />
             {{ t('notificationCenter.markRead') }}
           </ActionButton>
-          <ActionButton v-if="canDismiss && notice.id != null" fit variant="secondary"
+          <ActionButton v-if="canDismiss && notice.id != null" fit variant="danger"
             :disabled="dismissing" @click="dismissNotifications(notice.id)">
             <Icon name="action.delete" size="sm" />
             {{ t('common.actions.delete') }}
@@ -136,7 +136,11 @@ async function reloadLocal() {
 onMounted(() => {
   if (props.desktop) {
     unsubscribe = props.desktop.onChanged(() => { void reloadLocal() })
-    stopSystemUpdates = props.desktopSystem?.onChanged(() => { remote.value = null; void reloadSystem() })
+    stopSystemUpdates = props.desktopSystem?.onChanged(() => {
+      remote.value = null
+      void reloadSystem()
+      if (!unsubscribe) void reloadLocal()
+    })
     void reloadSystem()
     void reloadLocal()
   } else void ui.fetchNotifications().finally(() => { loading.value = false })
@@ -212,7 +216,7 @@ async function dismissNotifications(id?: number) {
 .notification-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .notifications-list { display: grid; gap: var(--space-xs); }
 .notification-entry { display: grid; gap: var(--space-sm); padding: var(--space-md); overflow-wrap: anywhere; }
-.notification-entry header { min-block-size: var(--control-height-md); }
+.notification-entry header { min-block-size: var(--control-height-md); column-gap: var(--space-xs); }
 .notification-entry h2 {
   min-width: 0;
   margin: 0;

@@ -703,7 +703,14 @@ else {
       const mainWindowSize = createMainWindowSizeStore(dataDirectory)
       let mainWindow: BrowserWindow | undefined
       let mainWindowLoad: Promise<void> | undefined
+      function openExternalLink(url: string, fallbackUrl?: string) {
+        void shell.openExternal(url).catch(error => {
+          if (fallbackUrl) return shell.openExternal(fallbackUrl)
+          throw error
+        }).catch(() => { console.warn('无法打开外部链接') })
+      }
       const chatFab = registerChatFabWindow({
+        openExternalLink,
         dataDirectory,
         uiUrl: trustedUiUrl,
         preload: join(app.getAppPath(), 'dist/preload/chat-fab.cjs'),
@@ -746,12 +753,7 @@ else {
           mainWindow = undefined
           mainWindowLoad = undefined
         })
-        secureWindow(window, (url, fallbackUrl) => {
-          void shell.openExternal(url).catch(error => {
-            if (fallbackUrl) return shell.openExternal(fallbackUrl)
-            throw error
-          }).catch(() => { console.warn('无法打开外部链接') })
-        }, {
+        secureWindow(window, openExternalLink, {
           uiUrl: trustedUiUrl,
           ...desktopPlatform().microphone,
         })
@@ -1164,6 +1166,7 @@ else {
       function startReminders() {
         stopReminders?.()
         stopReminders = startLocalReminders(host, () => {
+          for (const notify of notificationListeners) notify()
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.scheduleChanged)
         }, error => report('scheduled_tasks.check_failed', { error }))
       }

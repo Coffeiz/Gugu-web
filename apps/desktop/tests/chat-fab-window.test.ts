@@ -90,6 +90,7 @@ vi.mock('../src/main/windows.js', async importOriginal => ({
 }))
 
 const { registerChatFabWindow } = await import('../src/main/chat-fab-window.js')
+const openExternalLink = vi.fn()
 const { createChatFabGeometryStore, secureWindow } = await import('../src/main/windows.js')
 import { chatFabChannels as channels } from '../src/chat-fab-channels.js'
 
@@ -109,7 +110,7 @@ it('悬浮球为阴影留出空间，透明留边可穿透且拖动期间保留�
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
     enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -158,7 +159,7 @@ it('独立聊天面板跟随悬浮球，拖回后交给主窗', async () => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  const manager = registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  const manager = registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
     mainWindow: () => main.asWindow() })
   manager.watchMain(main.asWindow())
   const attaching = state.attach.get(channels.attach)!(main.sender())
@@ -192,7 +193,7 @@ it('独立聊天面板跟随悬浮球，拖回后交给主窗', async () => {
   gesture('down')
   gesture('up')
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -292,7 +293,7 @@ it('从主窗拖出紧凑聊天后，首次展开复用脱离时准备的原生�
   await main.loadURL(uiUrl)
   main.y = 100
   main.visible = true
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -301,7 +302,7 @@ it('从主窗拖出紧凑聊天后，首次展开复用脱离时准备的原生�
   await attaching
   gesture('open')
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -345,7 +346,7 @@ it('聊天面板再次点击时播放退场动画，旧退场通知不会隐藏�
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -354,7 +355,7 @@ it('聊天面板再次点击时播放退场动画，旧退场通知不会隐藏�
   await attaching
   gesture('open')
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -388,7 +389,7 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
     enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -399,7 +400,7 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
   gesture('up', 1060, 580)
   gesture('open')
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -430,7 +431,7 @@ it('拖到屏幕上方后，首次展开复用松手时准备的原生视口', a
   await main.loadURL(uiUrl)
   main.y = 100
   main.visible = true
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -439,7 +440,7 @@ it('拖到屏幕上方后，首次展开复用松手时准备的原生视口', a
   await attaching
   gesture('open')
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -464,7 +465,7 @@ it('停靠的紧凑聊天首次展开时复用已准备的原生视口', async (
   main.x = 100
   main.y = 100
   main.visible = true
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
     enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -473,7 +474,7 @@ it('停靠的紧凑聊天首次展开时复用已准备的原生视口', async (
   await attaching
   gesture('open')
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -493,7 +494,7 @@ it('只有独立聊天面板可以把有效的对象引用交给主窗口', asyn
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
     enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -502,7 +503,7 @@ it('只有独立聊天面板可以把有效的对象引用交给主窗口', asyn
   await attaching
   gesture('open')
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -518,6 +519,11 @@ it('只有独立聊天面板可以把有效的对象引用交给主窗口', asyn
   expect(main.focus).toHaveBeenCalledOnce()
   await expect(open(panel.sender(), 'skill', 'U42')).resolves.toMatchObject({ ok: true })
   expect(main.webContents.send).toHaveBeenLastCalledWith(channels.openMainReference, 'skill', 'U42')
+  for (const type of ['canvas', 'note', 'scheduled-task']) {
+    await expect(open(panel.sender(), type, 42)).resolves.toMatchObject({ ok: true })
+    expect(main.webContents.send).toHaveBeenLastCalledWith(channels.openMainReference, type, 42)
+    await expect(open(panel.sender(), type, '../42')).resolves.toMatchObject({ ok: false })
+  }
 })
 
 it('只有悬浮球可以接收系统文件，聊天面板就绪后收到引用', async () => {
@@ -526,7 +532,7 @@ it('只有悬浮球可以接收系统文件，聊天面板就绪后收到引用'
   main.visible = true
   const reference = { type: 'file' as const, id: 'drop-example', label: '说明.md' }
   const createDroppedReference = vi.fn(async () => reference)
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
     enabled: () => true, mainWindow: () => main.asWindow(), createDroppedReference })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
@@ -539,7 +545,7 @@ it('只有悬浮球可以接收系统文件，聊天面板就绪后收到引用'
   expect(state.windows).toHaveLength(1)
   drop(ball.sender(), paths)
   const panel = state.windows[1]!
-  expect(secureWindow).toHaveBeenCalledWith(panel, undefined, {
+  expect(secureWindow).toHaveBeenCalledWith(panel, openExternalLink, {
     uiUrl: 'gugu-desktop://app/desktop.html?chatFabPanel=1',
     isGranted: expect.any(Function), request: expect.any(Function),
   })
@@ -558,7 +564,7 @@ it('独立窗口未就绪时保留主界面入口，其他渲染器无法冒充�
   vi.useFakeTimers()
   const main = new WindowStub()
   await main.loadURL(uiUrl)
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true,
     mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   state.events.get(channels.gesture)!(main.sender(), 'ready')
@@ -578,7 +584,7 @@ it('重开后恢复分离位置，屏幕移除时将球收回到可用区域', a
     const main = new WindowStub()
     await main.loadURL(uiUrl)
     main.visible = true
-    const manager = registerChatFabWindow({ dataDirectory, uiUrl, preload: '合成预加载',
+    const manager = registerChatFabWindow({ openExternalLink, dataDirectory, uiUrl, preload: '合成预加载',
       panelPreload: '合成面板预加载', prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
     const attaching = state.attach.get(channels.attach)!(main.sender())
     const ball = state.windows[0]!
@@ -599,7 +605,7 @@ it('仅转发可信来源的选区草稿，拒绝超长内容', async () => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   const preview = new WindowStub()
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
     prewarm: false, enabled: () => true, mainWindow: () => main.asWindow(),
     trustsSelectionSource: event => event.sender === preview.asWindow().webContents })
   const drop = state.events.get(channels.dropReferences)!
@@ -617,7 +623,7 @@ it('仅转发可信来源的选区草稿，拒绝超长内容', async () => {
 it('主窗口 WebContents 先销毁时，关闭悬浮球不再发送消息或抛异常', async () => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
-  registerChatFabWindow({ uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
   state.events.get(channels.gesture)!(ball.sender(), 'ready', 0, 0)

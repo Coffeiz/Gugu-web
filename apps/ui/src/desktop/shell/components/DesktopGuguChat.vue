@@ -206,6 +206,13 @@ async function referenceDroppedFile(file: File) {
 
 const mainWindowReferenceTypes = new Set<ChatReference['type']>(['event', 'client', 'folder', 'canvas_note', 'skill', 'mcp', 'scheduled_task'])
 
+async function openPlatformObject(type: string, id: number) {
+  if (!props.standalone || !chatFabHost || (type !== 'canvas' && type !== 'note' && type !== 'scheduled-task')) return false
+  const result = await chatFabHost.openMainReference(type, id)
+  if (result.ok === false) throw new DesktopBridgeError(result.error.code, result.error.message)
+  return true
+}
+
 async function openPlatformReference(reference: Pick<ChatReference, 'type' | 'id'>) {
   if ((reference.type === 'file' || reference.type === 'folder')
     && typeof reference.id === 'string' && reference.id.startsWith('drop-')) {
@@ -277,6 +284,10 @@ onMounted(() => {
       }
       return
     }
+    if (type === 'canvas' || type === 'note' || type === 'scheduled-task') {
+      void chat.value?.openChatObject(type, Number(id))
+      return
+    }
     void chat.value?.onReferenceClick({ type, id })
   })
   const offDetached = chatFabHost.onBallDetached(detached => { ballDetached.value = detached })
@@ -325,7 +336,7 @@ function desktopPinAccess(id: number, command: import('@gugu/core/agent-sessions
     :read-imported-queues="readImportedQueues"
     :is-attachment-expired="isAttachmentExpired"
     :reference-dropped-file="referenceDroppedFile"
-    :open-platform-reference="openPlatformReference"
+    :open-platform-reference="openPlatformReference" :open-platform-object="openPlatformObject"
     :upload-attachment="uploadAttachment"
     :delete-draft-attachment="deleteDesktopDraftAttachment"
     :read-attachment="readAttachment"

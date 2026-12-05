@@ -45,6 +45,7 @@ export function registerChatFabWindow(options: {
   uiUrl: string
   preload: string
   panelPreload: string
+  openExternalLink: NonNullable<Parameters<typeof secureWindow>[1]>
   trustsSelectionSource?: (event: Parameters<typeof trustedCaller>[0]) => boolean
   mainWindow: () => BrowserWindow | undefined
   enabled: () => boolean
@@ -394,7 +395,7 @@ export function registerChatFabWindow(options: {
       title: '咕咕聊天',
     })
     panel = window
-    secureWindow(window, undefined, { uiUrl: panelAddress.href, ...desktopPlatform().microphone })
+    secureWindow(window, options.openExternalLink, { uiUrl: panelAddress.href, ...desktopPlatform().microphone })
     platform.configureWindow?.(window)
     window.on('show', () => {
       clearInterval(panelHitTimer)
@@ -821,6 +822,9 @@ export function registerChatFabWindow(options: {
         case 'event':
         case 'canvas_note':
         case 'scheduled_task':
+        case 'canvas':
+        case 'note':
+        case 'scheduled-task':
           if (validId) break
           throw new DesktopError('invalid_request', '引用标识无效')
         case 'folder':

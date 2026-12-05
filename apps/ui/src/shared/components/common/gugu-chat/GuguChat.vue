@@ -315,6 +315,7 @@ const props = defineProps<{
   readImportedQueues?: () => Promise<{ queues: Array<{ items: QueuedMessagePayload[] }> }>
   isAttachmentExpired?: (error: unknown) => boolean
   referenceDroppedFile?: (file: File) => Promise<ChatReference>
+  openPlatformObject?: (type: string, id: number) => Promise<boolean>
   openPlatformReference?: (reference: Pick<ChatReference, 'type' | 'id'>) => Promise<boolean>
   uploadAttachment?: (file: File, voice?: boolean) => Promise<ChatFile>
   deleteDraftAttachment?: (id: string) => Promise<unknown>
@@ -480,7 +481,7 @@ function onSelectionDraft(event: Event) {
 onMounted(() => window.addEventListener(selectionDraftEvent, onSelectionDraft))
 onUnmounted(() => window.removeEventListener(selectionDraftEvent, onSelectionDraft))
 
-defineExpose({ openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick })
+defineExpose({ openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
 const emit = defineEmits<{ visibility: [open: boolean]; entered: []; left: []; presentation: [expanded: boolean] }>()
 
 const resolveRuntimeReferences = useRuntimeReferenceResolver()
@@ -1016,6 +1017,12 @@ async function openChatObject(type: string, id: number) {
   }
   const path = paths[type]
   if (path) {
+    try {
+      if (await props.openPlatformObject?.(type, id)) return
+    } catch (error) {
+      _chatTip(error instanceof Error ? error.message : t('mindUi.referenceMissing'))
+      return
+    }
     // 已在目标页且 query 完全相同时，router.push 是 no-op，页面收不到任何变化；
     // 派发自定义事件让已挂载的页面直接响应（页面侧三种入口都接了同一处理函数）。
     if (router.currentRoute.value.path === path

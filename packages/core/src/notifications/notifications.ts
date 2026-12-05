@@ -39,10 +39,11 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
         ORDER BY ${newest} LIMIT ${Math.max(1, Math.min(limit, NOTIFICATION_HISTORY_LIMIT * 2))}`.execute(db)
       return result.rows.map(row => ({ id: Number(row.id), source: row.source, title: row.title, content: row.content, color: row.color, time: iso(row.created_at), unread: Boolean(row.unread) }))
     },
-    async countUnread(rawOwner: string, registered: Date | string) {
+    async countUnread(rawOwner: string, registered: Date | string, systemOnly = false) {
       const result = await sql<{ count: string | number }>`SELECT COUNT(*) AS count
-        FROM (${history(viewer(rawOwner, registered))}) history
-        WHERE rank<=${NOTIFICATION_HISTORY_LIMIT} AND unread=TRUE`.execute(db)
+        FROM (${history(viewer(rawOwner, registered), sql`n.created_by,`)}) history
+        WHERE rank<=${NOTIFICATION_HISTORY_LIMIT} AND unread=TRUE
+        ${systemOnly ? sql`AND created_by<>'scheduled_task'` : sql``}`.execute(db)
       return Number(result.rows[0]!.count)
     },
     async latestBubble(rawOwner: string, registered: Date | string) {

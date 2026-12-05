@@ -19,6 +19,11 @@ import { realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+vi.mock('electron', () => ({
+  app: { getAppPath: () => '/synthetic-app' },
+  nativeTheme: { shouldUseDarkColors: false },
+}))
+
 describe('桌面生命周期、窗口与更新边界', () => {
   it('项目窗口重开保留普通尺寸和负坐标，断开外接屏后移回可见区域', () => {
     const directory = mkdtempSync(join(tmpdir(), 'gugu-project-bounds-'))

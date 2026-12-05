@@ -37,7 +37,7 @@ export function createRemoteNotificationHandlers(store: Pick<ReturnType<typeof c
       const scope = JSON.stringify([session.origin, session.accountId])
       if (mutation && command.scope !== scope) throw new DesktopError('session_changed', '远程账号已切换')
       const path = command.action === 'dismiss' ? (command.id === undefined ? '' : '/' + command.id) :
-        command.action === 'count' ? '/unread-count' : command.action === 'read' ? '/read' : '?limit=2000'
+        command.action === 'count' ? '/unread-count' + (command.systemOnly === true ? '?source=system' : '') : command.action === 'read' ? '/read' : '?limit=2000'
       const response = await send('/api/v1/notifications' + path, {
         signal: AbortSignal.timeout(12_000),
         ...(command.action === 'read' ? {

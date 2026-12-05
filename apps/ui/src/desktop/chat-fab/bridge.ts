@@ -28,8 +28,8 @@ const desktop = window as Window & {
     onCloseChat: (listener: (animated: boolean) => void) => () => void
     setChatVisible: (visible: boolean) => void
     attach: () => Promise<boolean>
-    openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft', id: ChatReference['id']) => Promise<DesktopReply<null>>
-    onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft', id: ChatReference['id']) => void) => () => void
+    openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => Promise<DesktopReply<null>>
+    onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => void) => () => void
     onOpenChat: (listener: () => void) => () => void
     dragDockedBall: (action: Gesture, x: number, y: number) => void
     onBallDetached: (listener: (detached: boolean) => void) => () => void

@@ -122,6 +122,7 @@ it.skipIf(!isolated)('企业 WebHost 与桌面同步项目、工作区和任务�
     ]))
     const remoteNotices = createRemoteNotificationHandlers({ read: async () => session })[DESKTOP_CHANNELS.remoteNotifications]
     expect(await remoteNotices({ action: 'count' })).toEqual({ count: 1 })
+    expect(await remoteNotices({ action: 'count', systemOnly: true })).toEqual({ count: 0 })
     const remoteList = await remoteNotices({ action: 'list' })
     expect(remoteList && 'scope' in remoteList).toBe(true)
     if (!remoteList || !('scope' in remoteList)) throw new Error('企业通知范围缺失')
