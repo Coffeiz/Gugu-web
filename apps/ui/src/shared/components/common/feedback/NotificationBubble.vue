@@ -16,7 +16,7 @@
           <div class="nb-title">{{ item.tTitle }}</div>
         </div>
         <div v-if="item.content" class="nb-content scroll-surface scroll-surface--compact">
-          <MarkdownView :text="item.tContent" />
+          <MarkdownView :text="item.tContent" render-math />
         </div>
       </div>
     </TransitionGroup>

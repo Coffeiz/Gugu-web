@@ -159,6 +159,7 @@ const bridge: DesktopBridge = Object.freeze({
   scheduleTask: (command: Parameters<DesktopBridge['scheduleTask']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.scheduleTask, command),
   onProjectsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.projectsChanged, callback),
   remoteNotifications: (command: Parameters<DesktopBridge['remoteNotifications']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteNotifications, command),
+  onPreferencesChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.preferencesChanged, callback),
   onRemoteNotificationsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.remoteNotificationsChanged, callback),
   onClientsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.clientsChanged, callback),
   onScheduleChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.scheduleChanged, callback),
@@ -172,7 +173,7 @@ const bridge: DesktopBridge = Object.freeze({
   agentPreference: (...args: Parameters<DesktopBridge['agentPreference']>) => ipcRenderer.invoke(DESKTOP_CHANNELS.agentPreference, ...args),
   clearAgentMemory: () => ipcRenderer.invoke(DESKTOP_CHANNELS.clearAgentMemory),
   clearAgentAttachments: () => ipcRenderer.invoke(DESKTOP_CHANNELS.clearAgentAttachments),
-  appearance: () => ipcRenderer.invoke(DESKTOP_CHANNELS.appearance),
+  appearance: (options?: { refreshRemote?: boolean }) => ipcRenderer.invoke(DESKTOP_CHANNELS.appearance, options),
   updateAppearance: (patch: Partial<DesktopAppearancePreferences>) => ipcRenderer.invoke(DESKTOP_CHANNELS.updateAppearance, patch),
   onboarding: (patch?: Record<string, unknown>, reopen?: true) => patch === undefined && reopen === undefined
     ? ipcRenderer.invoke(DESKTOP_CHANNELS.onboarding)

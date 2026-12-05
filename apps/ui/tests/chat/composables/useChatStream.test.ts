@@ -190,6 +190,23 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(stream.pendingQueue.value).toMatchObject([{ key: 1, modelId: 'unavailable-model', claimed: false }])
   })
 
+  it('取回编辑只在写入成功后移除队列项，旧快照不会重新排队', async () => {
+    const options = createOptions([])
+    const patch = vi.fn(async () => {})
+    options.queueAccess = {
+      replace: vi.fn(async () => {}), patch,
+      claim: vi.fn(async () => ({ claim_token: null })), release: vi.fn(async () => {}),
+    }
+    const stream = useChatStream(options)
+    const entry = { key: 1, queue_id: 'session-42', session_id: 42, text: '原正文', attachments: [], references: [] }
+    stream.restorePendingQueueForSession(42, [entry])
+    const take = { kind: 'take', key: 1, expectedText: '原正文' } as const
+    expect(await stream.changeQueued('session-42', take)).toBe(true)
+    expect(patch).toHaveBeenCalledWith('session-42', 42, [], [], take)
+    stream.restorePendingQueueForSession(42, [entry])
+    expect(stream.pendingQueue.value).toEqual([])
+  })
+
   it('桌面认领期间切换会话时，后台发送确认只清除原会话的待发消息', async () => {
     const sessionId = ref<number | null>(42)
     const options = createOptions([], sessionId)
@@ -321,7 +338,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     }
   })
 
-  it('回复后进入新一轮时重新显示思考状态，直到本轮收到正文', async () => {
+  it('新一轮先等待响应，收到本轮思考事件才显示思考中，正文到达后清除', async () => {
     const options = createOptions([])
     const updateSidebarRun = vi.fn()
     options.updateSidebarRun = updateSidebarRun
@@ -329,6 +346,8 @@ describe('useChatStream 展示事件与生命周期', () => {
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
       { type: 'display_event', item: item('text-first', 'assistant', 1, { text: '上一轮回复' }) },
       { type: 'round_start', run_id: 'run-a', round_id: 'r2' },
+      { type: 'provider_thinking', run_id: 'run-a', round_id: 'r1' },
+      { type: 'provider_thinking', run_id: 'run-a', round_id: 'r2' },
       { type: 'display_event', item: item('text-next', 'assistant', 2, { text: '新一轮回复', roundId: 'r2' }) },
       { type: 'done' },
     ])))
@@ -336,9 +355,12 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(updateSidebarRun.mock.calls).toEqual([[42, 'run-a', true], [42, 'run-a', false]])
     const statusCalls = vi.mocked(options.setStatus).mock.invocationCallOrder
     const clearCalls = vi.mocked(options.clearStatus).mock.invocationCallOrder
-    expect(statusCalls).toHaveLength(2)
+    expect(vi.mocked(options.setStatus).mock.calls.slice(1)).toEqual([
+      [{ kind: 'model', label: i18n.global.t('chatUi.waitingForModel') }],
+      [{ kind: 'model', label: i18n.global.t('chatUi.modelThinking') }],
+    ])
     expect(statusCalls[1]).toBeGreaterThan(clearCalls[1]!)
-    expect(statusCalls[1]).toBeLessThan(clearCalls[2]!)
+    expect(statusCalls[2]).toBeLessThan(clearCalls[2]!)
   })
 
   it('收到流终态时刷新会话运行态，修复丢失独立完成通知后的侧栏动画残留', async () => {

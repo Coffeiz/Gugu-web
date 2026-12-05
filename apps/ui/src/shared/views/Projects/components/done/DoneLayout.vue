@@ -28,7 +28,7 @@ const props = defineProps({
   ownershipVersionFor: { type: Function as PropType<(projects: Project[]) => number>, required: true },
   isProjectDetached: { type: Function as PropType<(projectId: string) => boolean>, required: true },
 })
-const { t } = useI18n()
+const { t, locale } = useI18n()
 defineEmits(['card-click'])
 const initialYear = String(new Date().getFullYear())
 const initialMonth = `${initialYear}${String(new Date().getMonth() + 1).padStart(2, '0')}月`
@@ -41,9 +41,10 @@ const layoutRoot = ref<HTMLElement | null>(null)
 // 分组对象每次 projects 更新都会重新创建；只让结构或卡片展示字段实际变化的组进入 patch。
 function groupMemo(group: DoneGroupModel, openOverride?: boolean): unknown[] {
   if (group.type === 'year') {
-    return [group.key, group.open, group.children.reduce((total, child) => total + child.items.length, 0)]
+    return [locale.value, group.key, group.open, group.children.reduce((total, child) => total + child.items.length, 0)]
   }
   return [
+    locale.value,
     group.key,
     group.type,
     'open' in group ? group.open : openOverride,

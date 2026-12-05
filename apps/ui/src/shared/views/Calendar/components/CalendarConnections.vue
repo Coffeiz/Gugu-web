@@ -2,7 +2,7 @@
   <template v-if="access">
     <button type="button" class="calendar-entry" aria-haspopup="dialog" @click="openManager">
       <Icon name="navigation.calendar" :size="18" />
-      <span class="calendar-entry-text">管理日历</span>
+      <span class="calendar-entry-text">{{ t('calendar.manage') }}</span>
       <Icon name="action.next" :size="14" class="calendar-entry-arrow" />
     </button>
     <BaseModal :show="show" width="480px" background="var(--surface-card-solid)" teleport-to="body" @close="show = false">

@@ -1,6 +1,7 @@
 <template>
   <div>
     <div class="pm-section">
+      <p v-if="saas" class="pm-field-hint pm-sync-hint">{{ t('preferences.accountSyncHint') }}</p>
       <div class="pm-section-label">{{ t('common.language') }}</div>
       <div class="pm-field-row"><div class="pm-field-desc"><span class="pm-field-name">{{ t('common.language') }}</span><span class="pm-field-hint">{{ t('common.languageHint') }}</span></div><div class="pm-style-group"><button v-for="item in languages" :key="item.value" class="pm-style-chip" :class="{ active: currentLocale === item.value }" @click="prefsStore.saveLocale(item.value)">{{ item.label }}</button></div></div>
       <div class="pm-field-row pm-timezone-row">
@@ -78,7 +79,7 @@
           <button v-for="view in views" :key="view.value" class="pm-style-chip" :class="{ active: prefsStore.defaultView === view.value }" @click="prefsStore.saveDefaultView(view.value)">{{ view.label }}</button>
         </div>
       </div>
-      <div class="pm-field-row">
+      <div v-if="!saas" class="pm-field-row">
         <div class="pm-field-desc"><span class="pm-field-name">{{ t('preferences.projectSort') }}</span><span class="pm-field-hint">{{ t('preferences.projectSortHint') }}</span></div>
         <div v-if="desktop" class="pm-style-group">
           <button v-for="item in projectSortOptions" :key="item.value" type="button" class="pm-style-chip" :class="{ active: prefsStore.projectSort === item.value }" :aria-pressed="prefsStore.projectSort === item.value" @click="prefsStore.saveProjectSort(item.value)">{{ item.label }}</button>
@@ -95,8 +96,8 @@
         <div class="pm-style-group"><button class="pm-style-chip" :class="{ active: prefsStore.calendarDoneMode === 'done' }" @click="prefsStore.saveCalendarDoneMode('done')">{{ t('preferences.byCompleted') }}</button><button class="pm-style-chip" :class="{ active: prefsStore.calendarDoneMode === 'deadline' }" @click="prefsStore.saveCalendarDoneMode('deadline')">{{ t('preferences.byDeadline') }}</button></div>
       </div>
     </div>
-    <div class="pm-sep"></div>
-    <div class="pm-section" :inert="Boolean(desktop)">
+    <div v-if="!saas" class="pm-sep"></div>
+    <div v-if="!saas" class="pm-section" :inert="Boolean(desktop)">
       <div class="pm-section-label">{{ t('preferences.notifications') }}</div>
       <div class="pm-field-row">
         <div class="pm-field-desc"><span class="pm-field-name">{{ t('preferences.deadlineNotice') }}</span><span class="pm-field-hint">{{ t('preferences.deadlineNoticeHint') }}</span></div>
@@ -117,6 +118,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { usePreferencesStore } from '@/stores/preferences'
+import { preferencesApi } from '@/services/api'
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import { showAppError } from '@/composables/core/useAppToast'
 import { useTheme, type ThemeFamily, type ThemePreference } from '@/composables/core/useTheme'
@@ -129,6 +131,7 @@ import { setUserTimezone, userTimezone } from '@/utils/userTimezone'
 import AdminSelect from '@/components/AdminSelect.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 
+const props = defineProps<{ saas?: boolean }>()
 const { t, locale: currentLocale } = useI18n()
 const prefsStore = usePreferencesStore()
 const authStore = useAuthStore()
@@ -187,8 +190,8 @@ const views = computed(() => [
   { value: 'projects', label: t('navigation.projects') },
   { value: 'calendar', label: t('navigation.calendar') },
   { value: 'files', label: t('navigation.files') },
-  { value: 'mind', label: t('navigation.mind') },
-])
+  { value: 'mind', label: t(props.saas ? 'navigation.notes' : 'navigation.mind') },
+].filter(view => !props.saas || view.value !== 'files'))
 const projectSortOptions = computed(() => [
   { value: 'default', label: t('preferences.projectSortDefault') },
   { value: 'name', label: t('preferences.projectSortName') },
@@ -198,12 +201,21 @@ const projectSortOptions = computed(() => [
 const languages = localeOptions
 const timezones = timezoneOptions()
 const detectedTimezone = getDetectedTimezone()
-const selectedTimezone = computed(() => (desktop ? userTimezone.value : authStore.user?.timezone) ?? '')
+const selectedTimezone = computed(() => userTimezone.value ?? '')
 const timezoneSelectOptions = computed(() => [{
   value: '', label: `${t(desktop ? 'preferences.timezoneSystem' : 'preferences.timezoneAuto')} · ${detectedTimezone}`,
 }, ...timezones])
 
 async function onTimezoneChange(value: string) {
+  if (props.saas) {
+    timezoneSaving.value = true
+    try {
+      await preferencesApi.update({ timezone: value || null } as Parameters<typeof preferencesApi.update>[0])
+      setUserTimezone(value)
+    } catch { showAppError(t('desktopSettings.saveTimezoneFailed')) }
+    finally { timezoneSaving.value = false }
+    return
+  }
   if (!desktop) {
     await authStore.updateProfilePreference({ timezone: value || null }, 'timezone')
     return
@@ -220,6 +232,7 @@ function onEmailSubscriptionChange(value: boolean) {
 </script>
 
 <style scoped>
+.pm-sync-hint { margin: 0; }
 .pm-timezone-control { display: flex; flex: 0 1 360px; flex-direction: column; gap: var(--space-xs); min-width: 220px; }
 .pm-timezone-control small { color: var(--content-tertiary); font-size: 11px; }
 :deep(.pm-timezone-control .asel-wrap), :deep(.pm-timezone-control .asel-trigger) { width: 100%; }

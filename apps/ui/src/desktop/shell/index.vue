@@ -297,15 +297,37 @@ onUnmounted(() => {
   stopProjectUpdates?.()
 })
 
+let stopPreferencesChanged: (() => void) | undefined
+let appearanceRevision = 0
+async function refreshAppearance(refreshRemote = false) {
+  const revision = ++appearanceRevision
+  const appearance = await desktopData.appearance(refreshRemote ? { refreshRemote: true } : undefined)
+  if (revision === appearanceRevision) {
+    preferences.applyDesktopPreferences(appearance)
+    setUserTimezone(appearance.timezone)
+  }
+  return appearance
+}
+function refreshAppearanceOnFocus() {
+  void refreshAppearance(true).catch(() => { /* 下一次事件或回到前台时再读取。 */ })
+}
+onUnmounted(() => {
+  appearanceRevision++
+  stopPreferencesChanged?.()
+  window.removeEventListener('focus', refreshAppearanceOnFocus)
+})
+
 onMounted(() => perform(async () => {
   restoreSidebar()
+  window.addEventListener('focus', refreshAppearanceOnFocus)
+  stopPreferencesChanged = desktopData.onPreferencesChanged(() => {
+    void refreshAppearance().catch(() => { /* 等待下一次偏好更新。 */ })
+  })
   pendingOperation.value = localStorage.getItem(PENDING_OPERATION_KEY) ?? ''
   if (pendingOperation.value) await recoverPendingOperation()
-  const appearance = await desktopData.appearance()
+  const appearance = await refreshAppearance(true)
   await syncDesktopFileOpenPreference(appearance.fileOpenPreference).catch(error => showAppError(errorMessage(error)))
-  await preferences.fetch(appearance)
   void desktopData.onboarding().then(state => setOnboardingGuideState(state.guide)).catch(error => showAppError(errorMessage(error)))
-  setUserTimezone(appearance.timezone)
   if (route.name === 'home' && !menuNavigationRequested) {
     const defaultView = preferences.defaultView
     const section = defaultView === 'mind' ? 'notes' : defaultView

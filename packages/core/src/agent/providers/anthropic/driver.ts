@@ -292,6 +292,7 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
   let usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, contextInput: null }
   let rawUsage: unknown = null
   let streamEvent: string | undefined, streamBlockIndex: number | undefined
+  let thinkingAnnounced = false
   let request: ProviderHttpRequest | undefined
   try {
     request = anthropicRequest(input, true)
@@ -336,6 +337,10 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
         const block = object(event.content_block)
         if (!['text', 'tool_use', 'thinking', 'redacted_thinking'].includes(text(block.type))) throw new ProviderError('protocol', { protocolDetail: 'unsupported_block_type' })
         blocks.set(index, { block, raw: '', closed: false })
+        if (!thinkingAnnounced && !visible && (block.type === 'thinking' || block.type === 'redacted_thinking')) {
+          thinkingAnnounced = true
+          yield { type: 'thinking' }
+        }
         if (block.type === 'text' && text(block.text)) { visible += text(block.text); yield { type: 'token', text: text(block.text) } }
       } else if (type === 'content_block_delta' || type === 'content_block_stop') {
         const index = finite(event.index), block = index === null ? undefined : blocks.get(index)

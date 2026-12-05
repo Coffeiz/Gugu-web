@@ -59,7 +59,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
             if (event.type === 'content' && typeof event.text === 'string')
               streaming({ type: 'content', operationId, text: event.text })
           }
-          if (streaming && !signal.aborted && ['round_start', 'run_waiting', 'display_event', 'tool_done', 'interaction_required',
+          if (streaming && !signal.aborted && ['round_start', 'provider_thinking', 'run_waiting', 'display_event', 'tool_done', 'interaction_required',
             'interaction_resolved', '_context_compaction', 'retry', 'notice', 'error', 'done', 'session_title', 'session_goal']
             .includes(event.type)) streaming({ type: 'projected', operationId,
               event: replaying && event.type === 'display_event' ? { ...event, replayed: true } : event })

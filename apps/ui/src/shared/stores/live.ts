@@ -23,7 +23,7 @@ import { notifyLiveResourceChanged } from '@/services/resourceRefreshEvents'
 
 // live 事件与业务 API 使用同一 FastAPI owner，避免回退到已移除的 TS Live 服务。
 const LIVE_URL = '/api/v1/live/stream'
-const RESOURCES = ['projects', 'calendar', 'files', 'clients', 'sessions', 'scheduled_tasks', 'mind', 'terminals', 'im_channels', 'skills', 'notifications']
+const RESOURCES = ['projects', 'calendar', 'files', 'clients', 'sessions', 'scheduled_tasks', 'mind', 'terminals', 'im_channels', 'skills', 'notifications', 'preferences']
 
 export const useLiveStore = defineStore('live', () => {
   const showBrowserReminder = useScheduleAccess()?.showBrowserReminder
@@ -117,6 +117,10 @@ export const useLiveStore = defineStore('live', () => {
               continue   // 跳过 keepalive 注释行
             }
             const raw = line.slice(5).trim(); if (!raw) continue
+            if (sseEvent === 'preferences' && raw === 'refresh') {
+              bump('preferences')
+              continue
+            }
             try {
               const evt = JSON.parse(raw)
               if (sseEvent === 'account_suspended') {

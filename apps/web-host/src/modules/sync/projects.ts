@@ -16,6 +16,8 @@ import { authenticateUser, extractUserToken, sessionExpiration, verifyUserToken 
 export type EnterpriseProjectSync = {
   pool: Pool
   storageRoot: string
+  preferences?: boolean
+  useAccountEventsForLive?: boolean
   publish(owner: string, resource?: 'projects' | 'calendar' | 'mind' | 'notifications'): Promise<unknown>
 }
 
@@ -49,7 +51,7 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
       const token = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1]
       return token && verifyUserToken(token, auth.secret).deviceId
     }
-    routes.get('/api/v1/sync/capabilities', () => ({ projects: projectSyncVersion, workspace: 1, taskNotices: 1 }))
+    routes.get('/api/v1/sync/capabilities', () => ({ projects: projectSyncVersion, workspace: 1, taskNotices: 1, ...(options.preferences ? { preferences: 1 } : {}) }))
     routes.get('/api/v1/sync/workspace/head', request => workspace.heads(userFromRequest(request).id))
     routes.get('/api/v1/sync/workspace/pull', async (request, reply) => {
       if (!deviceFor(request)) return reply.code(403).send({ detail: '同步需要桌面设备会话' })
@@ -71,6 +73,12 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
       if (!user.createdAt) return reply.code(500).send({ detail: '用户注册时间缺失' })
       return { count: await notifications.countUnread(user.id, user.createdAt, (request.query as { source?: string }).source === 'system') }
     })
+    routes.get('/api/v1/notifications/desktop-tasks/read-state', async (request, reply) => {
+      if (!deviceFor(request)) return reply.code(403).send({ detail: '需要已绑定设备的桌面会话' })
+      const user = userFromRequest(request)
+      if (!user.createdAt) return reply.code(500).send({ detail: '用户注册时间缺失' })
+      return notifications.taskReadStates(user.id, user.createdAt)
+    })
     routes.post('/api/v1/notifications/desktop-tasks', { bodyLimit: taskNoticeBodyLimit }, async (request, reply) => {
       const device = deviceFor(request)
       if (!device) return reply.code(403).send({ detail: '需要已绑定设备的桌面会话' })
@@ -84,10 +92,12 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
       })
       return { ok: true }
     })
-    routes.get('/api/v1/sync/events', async (request, reply) => {
+    const stream = async (request: import('fastify').FastifyRequest, reply: import('fastify').FastifyReply) => {
       reply.hijack()
       await events.route(request.raw, '/api/v1/sync/events', reply.raw)
-    })
+    }
+    routes.get('/api/v1/sync/events', stream)
+    if (options.useAccountEventsForLive) routes.get('/api/v1/live/stream', stream)
     routes.get('/api/v1/sync/projects/pull', async (request, reply) => {
       const query = projectPullQuery(request.url)
       if (!query) return reply.code(422).send({ detail: '游标或分页大小无效' })

@@ -165,6 +165,23 @@ describe('厂商模型和协议能力不互相冒用', () => {
     expect(minimaxPolicy.baseUrl(ai)).toBe('https://api.minimax.cn/v1')
     expect(minimaxPolicy.parameters(ai, 'anthropic', 'chat')).not.toHaveProperty('temperature')
   })
+  it.each([
+    ['anthropic', { output_config: { effort: 'medium' } }],
+    ['openai', { reasoning_effort: 'medium' }],
+    ['responses', { reasoning: { effort: 'medium' } }],
+  ] as const)('MiniMax M4 在 %s 暴露思考强度并发送所选档位', (apiFormat, expected) => {
+    const model = config('minimax', 'MiniMax-M4', { api_format: apiFormat })
+    expect(capabilitySnapshot(model)).toMatchObject({
+      thinking: true, reasoning_modes: ['adaptive'], supports_adaptive_thinking: false,
+      reasoning_efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    })
+    const selected = providerSelection({ ...model, thinking: 'adaptive', reasoning_effort: 'medium' })
+    expect(selected.policy.parameters(selected.config, apiFormat, 'chat')).toEqual(expected)
+    for (const input of [model, { ...model, thinking: 'disabled' }, { ...model, reasoning_effort: 'none' }]) {
+      const resolved = providerSelection(input)
+      expect(resolved.policy.parameters(resolved.config, apiFormat, 'chat')).toEqual({})
+    }
+  })
   it('公开媒体规格使用通用默认和M3官方数值，ASR声明50MiB与500秒限制', () => {
     expect(adapterFor({ provider: 'openai', model: 'gpt-test' }).mediaLimits({ model: 'gpt-test' })).toMatchObject({ audio_max_bytes: 36 * 1024 * 1024, max_duration_s: 120, max_size_bytes: 90 * 1024 * 1024, transcode_video: true })
     expect(minimaxPolicy.mediaLimits({ model: 'abab6.5s-chat' })).toEqual(DEFAULT_MEDIA_LIMITS)

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createRemoteAuthClient } from '@gugu/auth/client'
 import { expect, it, vi } from 'vitest'
 import { CoreHost } from '../src/main/core-host.js'
+import { createDesktopPreferenceSync } from '../src/main/auth/preference-sync.js'
 import { createDesktopProjectSync } from '../src/main/auth/project-sync.js'
 import { createRemoteNotificationHandlers } from '../src/main/auth/notifications.js'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
@@ -144,3 +145,60 @@ it.skipIf(!isolated)('企业 WebHost 与桌面同步项目、工作区和任务�
     await rm(root, { recursive: true, force: true })
   }
 }, 30_000)
+
+it.skipIf(!isolated)('企业 WebHost 通用设置通过账号事件双向更新', async () => {
+  const credentials = { username: 'prefs_' + randomUUID().slice(0, 8), password: randomUUID() }
+  const api = (path: string, init?: RequestInit) => fetch(origin + '/api/v1/' + path, init)
+  const json = { 'Content-Type': 'application/json' }
+  const post = (path: string, body: object, headers?: Record<string, string>) =>
+    api(path, { method: 'POST', headers: { ...json, ...headers }, body: JSON.stringify(body) })
+  expect((await post('auth/register', { ...credentials, email: credentials.username + '@example.test' })).ok).toBe(true)
+  const login = await post('auth/login', credentials, { 'X-Auth-Transport': 'cookie' })
+  expect(login.ok).toBe(true)
+  const cookie = login.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
+  const csrf = /gugu_user_csrf_token=([^;]+)/.exec(cookie)?.[1]
+  expect(csrf).toBeTruthy()
+  const headers = { ...json, Cookie: cookie, 'X-CSRF-Token': csrf! }
+  const webPatch = (path: string, payload: object) => api(path, { method: 'PATCH', headers, body: JSON.stringify(payload) })
+  expect((await webPatch('preferences', { palette: 'green', theme: 'dark' })).ok).toBe(true)
+  const { session } = await createRemoteAuthClient().login({ ...credentials, provider: 'self-hosted', server: origin! }, randomUUID())
+  expect(session.preferenceSync).toBe(true)
+  const prefs = createDesktopPreferenceSync(fetch, vi.fn(), async () => ({
+    locale: 'ja-JP', palette: 'cafe', calendarDoneMode: 'deadline',
+  }))
+  const events = createDesktopSyncEvents(fetch, vi.fn(), vi.fn(), undefined, prefs.refresh)
+  const liveAbort = new AbortController()
+  try {
+    prefs.setSession(session)
+    events.start(session)
+    await vi.waitFor(() => expect(prefs.overlay()).toMatchObject({ locale: 'ja-JP', palette: 'green', calendarDoneMode: 'deadline' }))
+    expect(prefs.overlay()).not.toHaveProperty('theme')
+    expect((await webPatch('preferences?sync=1&initialize=1', { palette: 'neutral' })).status).toBe(403)
+    expect((await webPatch('preferences', { palette: 'blue', calendarWeekStart: 'sunday' })).ok).toBe(true)
+    expect((await webPatch('users/me', { timezone: 'Asia/Tokyo' })).ok).toBe(true)
+    await vi.waitFor(() => expect(prefs.overlay()).toMatchObject({ palette: 'blue', calendarWeekStart: 'sunday', timezone: 'Asia/Tokyo' }))
+    const live = await api('live/stream', { headers, signal: AbortSignal.any([liveAbort.signal, AbortSignal.timeout(5000)]) })
+    expect(live.ok).toBe(true)
+    const reader = live.body!.getReader()
+    await reader.read()
+    expect(await prefs.save({ calendarDoneMode: 'done', timezone: 'Asia/Shanghai', theme: 'system' })).toEqual({ theme: 'system' })
+    let frames = ''
+    const decoder = new TextDecoder()
+    const changed = /event: preferences|"resource":"preferences"/
+    while (!changed.test(frames)) {
+      const item = await reader.read()
+      if (item.done) break
+      frames += decoder.decode(item.value, { stream: true })
+    }
+    expect(frames).toMatch(changed)
+    await reader.cancel()
+    expect(await (await api('preferences', { headers })).json()).toMatchObject({
+      calendarDoneMode: 'done', timezone: 'Asia/Shanghai', theme: 'dark',
+    })
+    expect((await api('preferences?sync=1')).status).toBe(401)
+  } finally {
+    liveAbort.abort()
+    events.stop()
+    prefs.setSession(null)
+  }
+}, 20_000)

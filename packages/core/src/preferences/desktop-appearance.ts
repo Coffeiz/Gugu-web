@@ -25,7 +25,7 @@ export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
       locale: normalized.locale,
       defaultView: normalized.defaultView,
       calendarWeekStart: normalized.calendarWeekStart,
-      calendarDoneMode: data.calendarDoneMode === 'deadline' ? 'deadline' as const : 'done' as const,
+      calendarDoneMode: normalized.calendarDoneMode ?? 'done',
       projectSort: data.projectSort === 'name' || data.projectSort === 'deadline' ? data.projectSort : 'default' as const,
       theme: normalized.theme,
       themeFamily: normalized.themeFamily,
@@ -72,7 +72,7 @@ export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
       const patch = parsePreferencePatch(appearance)
       if (shareUsageStatistics !== undefined) patch.shareUsageStatistics = shareUsageStatistics
       if (keepGatewayOnline !== undefined) patch.keepGatewayOnline = keepGatewayOnline
-      if (calendarDoneMode !== undefined) patch.calendarDoneMode = calendarDoneMode
+      if (calendarDoneMode !== undefined) patch.calendar_done_mode = calendarDoneMode
       if (projectSort !== undefined) patch.projectSort = projectSort
       if (customReplyStyle !== undefined) patch.custom_reply_style = normalizePreferenceText(customReplyStyle, '回复风格')
       const current = readPreferenceDocument(await store.read(ownerId))

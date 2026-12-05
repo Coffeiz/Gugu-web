@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc, utc, type Clock } from '../data/codec.js'
@@ -38,6 +39,25 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
         ${unreadOnly ? sql`AND unread=TRUE` : sql``}
         ORDER BY ${newest} LIMIT ${Math.max(1, Math.min(limit, NOTIFICATION_HISTORY_LIMIT * 2))}`.execute(db)
       return result.rows.map(row => ({ id: Number(row.id), source: row.source, title: row.title, content: row.content, color: row.color, time: iso(row.created_at), unread: Boolean(row.unread) }))
+    },
+    async taskReadStates(rawOwner: string, registered: Date | string) {
+      const v = viewer(rawOwner, registered)
+      // 以原始时刻和正文匹配发布前已同步的通知。只返回指纹和状态。
+      const projection = backend === 'postgres'
+        ? sql`to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') || ':' ||
+            encode(sha256(convert_to(n.title,'UTF8')),'hex') || ':' ||
+            encode(sha256(convert_to(n.content,'UTF8')),'hex') AS key`
+        : sql`n.title,n.content,n.created_at`
+      const { rows } = await sql<{ id: number; unread: boolean | number; key?: string; title?: string; content?: string; created_at?: string }>`
+        SELECT n.id, (r.id IS NULL) AS unread, ${projection}
+        FROM site_notifications n
+        LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_id=${v.storedOwner}
+        WHERE n.target=${v.owner} AND n.created_at>=${v.registered} AND n.persist=TRUE
+          AND n.created_by='scheduled_task'
+        ORDER BY n.created_at DESC,n.id DESC LIMIT ${NOTIFICATION_HISTORY_LIMIT}`.execute(db)
+      const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+      return rows.map(row => ({ id: Number(row.id), unread: Boolean(row.unread),
+        key: row.key ?? [new Date(iso(row.created_at!)).toISOString(), hash(row.title!), hash(row.content!)].join(':') }))
     },
     async countUnread(rawOwner: string, registered: Date | string, systemOnly = false) {
       const result = await sql<{ count: string | number }>`SELECT COUNT(*) AS count

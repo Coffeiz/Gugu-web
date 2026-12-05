@@ -92,6 +92,7 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
   const { body, anchor } = requestBody(input, deps, true)
   const calls = new Map<number, { id: string; name: string; raw: string }>()
   let output = '', reasoning = '', usage = unknownUsage, finishReason: string | null = null, seen = false, hasUsage = false
+  let thinkingAnnounced = false
   try { for await (const event of requestEvents(deps, openaiHttpRequest(input, body, 'chat/completions'), input.signal)) {
     if (event.event === 'done') break
     const chunk = record(event.data)
@@ -108,8 +109,16 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
     seen = true
     if (text(choice.finish_reason)) finishReason = text(choice.finish_reason)
     const delta = record(choice.delta)
-    reasoning += text(delta.reasoning_content)
     const token = text(delta.content)
+    const reasoningDelta = text(delta.reasoning_content)
+    reasoning += reasoningDelta
+    if (!thinkingAnnounced && !output.trim() && !token.trim() && (
+      reasoningDelta || text(delta.reasoning) || array(delta.reasoning_details).some(detail =>
+        ['reasoning.text', 'reasoning.summary', 'reasoning.encrypted'].includes(text(record(detail).type)))
+    )) {
+      thinkingAnnounced = true
+      yield { type: 'thinking' }
+    }
     if (token) { output += token; yield { type: 'token', text: token } }
     for (const raw of array(delta.tool_calls)) {
       const part = record(raw), index = finite(part.index)

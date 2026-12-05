@@ -237,4 +237,4 @@ export interface ChatSession {
 // 是逆变检查，两边必须用同一个类型别名，不能一边 ImPlatformKey 一边收窄成 string。
 export type ImPlatformKey = 'feishu' | 'qq' | 'wechat' | 'telegram'
 
-export interface ChatStatusItem { kind: 'text' | 'dots' | 'hide' | 'compaction'; label?: string }
+export interface ChatStatusItem { kind: 'text' | 'dots' | 'hide' | 'compaction' | 'model'; label?: string }

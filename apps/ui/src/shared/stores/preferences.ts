@@ -2,9 +2,10 @@ import { acceptsPreferenceTextFilename, decodePreferenceTextUpload, MAX_PREFEREN
 import { defineStore } from 'pinia'
 import { ref, type Ref } from 'vue'
 import { preferencesApi } from '@/services/api'
-import { getLocale, isSupportedLocale, setLocale, type SupportedLocale } from '@/i18n'
+import { detectBrowserLocale, getLocale, isSupportedLocale, setLocale, type SupportedLocale } from '@/i18n'
 import { applyThemePalette, applyThemePreference, applyServerTheme } from '@/composables/core/useTheme'
 import { InteractionSync } from '@/interaction/sync/InteractionSync'
+import { setUserTimezone } from '@/utils/userTimezone'
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import type { DesktopAgentPreference, DesktopAgentPreferenceKind, DesktopAgentPreferencePatch, DesktopAppearancePreferences } from '@gugu/core/desktop'
 
@@ -95,12 +96,29 @@ export const usePreferencesStore = defineStore('preferences', () => {
     calendarDoneMode.value = data.calendarDoneMode ?? 'done'
     projectSort.value = data.projectSort ?? 'default'
     locale.value = isSupportedLocale(data.locale) ? data.locale : null
-    if (locale.value) setLocale(locale.value, true)
+    if (desktop) setLocale(locale.value ?? detectBrowserLocale())
+    else if (locale.value) setLocale(locale.value, true)
     applyThemePreference(data.theme)
     applyThemePalette(data.palette)
   }
 
-  async function fetch(desktopAppearance?: DesktopAppearancePreferences) {
+  let generalRead = 0
+  async function fetchSyncedGeneral(canApply: () => boolean) {
+    const read = ++generalRead
+    const data = await preferencesApi.get() as Partial<DesktopAppearancePreferences>
+    if (read !== generalRead || !canApply()) return
+    defaultView.value = data.defaultView ?? 'projects'
+    calendarWeekStart.value = data.calendarWeekStart ?? 'monday'
+    calendarDoneMode.value = data.calendarDoneMode ?? 'done'
+    locale.value = isSupportedLocale(data.locale) ? data.locale : null
+    if (locale.value) setLocale(locale.value, true)
+    applyServerTheme(data.theme, data.themeFamily, data.palette)
+    setUserTimezone(data.timezone)
+    localStorage.setItem('gugu-default-view', defaultView.value)
+    loaded.value = true
+  }
+
+  async function fetch(desktopAppearance?: DesktopAppearancePreferences, canApply = () => true) {
     if (desktop) {
       try {
         applyDesktopPreferences(desktopAppearance ?? await desktop.appearance())
@@ -110,6 +128,10 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
     try {
       const data = await preferencesApi.get()
+      if (!canApply()) return
+      if ('timezone' in data && (typeof data.timezone === 'string' || data.timezone === null)) {
+        setUserTimezone(typeof data.timezone === 'string' ? data.timezone : null)
+      }
       lastStages.value       = data.lastStages     ?? []
       stageTemplates.value   = data.stageTemplates ?? []
       pmStagesExpanded.value = data.pmStagesExpanded ?? false
@@ -157,10 +179,10 @@ export const usePreferencesStore = defineStore('preferences', () => {
     const previousLocale = getLocale()
     const rollback = () => {
       locale.value = previous
-      setLocale(previousLocale, true)
+      setLocale(previousLocale, !desktop)
     }
     await saveOptimistically('locale', { locale: value }, () => {
-      setLocale(value, true)
+      setLocale(value, !desktop)
       locale.value = value
     }, rollback)
   }
@@ -402,6 +424,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
 
   return {
     lastStages, stageTemplates, pmStagesExpanded, calendarWeekStart, calendarDoneMode, defaultView, projectSort, shellEnabled, shellSystemEnabled, shellDangerousEnabled, automaticModeEnabled, decisionGuardEnabled, imToolDisplayMode, showIntermediateReplies, toolInjectionMode, customReplyStyle, customReplyStyleEnabled, personalityPreference, personalityPreferenceEnabled, groupPersonalityPreference, groupPersonalityPreferenceEnabled, personalityPreferenceAvailable, personalityPreferenceRevision, emailChangeEnabled, locale,
-    loaded, fetch, fetchAgentPreferences, applyDesktopPreferences, refreshAutomaticModeEnabled, notifyAutomaticModeChanged, refreshEmailChangeEnabled, saveLocale, saveLastStages, saveTemplates, savePmStagesExpanded, saveCalendarWeekStart, saveCalendarDoneMode, saveDefaultView, saveProjectSort, saveShellEnabled, saveShellSystemEnabled, saveShellDangerousEnabled, saveAutomaticModeEnabled, saveDecisionGuardEnabled, saveImToolDisplayMode, saveShowIntermediateReplies, saveToolInjectionMode, saveCustomReplyStyle, saveCustomReplyStyleEnabled, uploadCustomReplyStyle, savePersonalityPreference, uploadPersonalityFile, saveGroupPersonalityPreference, uploadGroupPersonalityFile,
+    loaded, fetch, fetchSyncedGeneral, fetchAgentPreferences, applyDesktopPreferences, refreshAutomaticModeEnabled, notifyAutomaticModeChanged, refreshEmailChangeEnabled, saveLocale, saveLastStages, saveTemplates, savePmStagesExpanded, saveCalendarWeekStart, saveCalendarDoneMode, saveDefaultView, saveProjectSort, saveShellEnabled, saveShellSystemEnabled, saveShellDangerousEnabled, saveAutomaticModeEnabled, saveDecisionGuardEnabled, saveImToolDisplayMode, saveShowIntermediateReplies, saveToolInjectionMode, saveCustomReplyStyle, saveCustomReplyStyleEnabled, uploadCustomReplyStyle, savePersonalityPreference, uploadPersonalityFile, saveGroupPersonalityPreference, uploadGroupPersonalityFile,
   }
 })

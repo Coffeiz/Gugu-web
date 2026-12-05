@@ -16,6 +16,7 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
   scheduledIm?: ReturnType<typeof import('./schedules/im.js').bindDesktopScheduledIm>,
   subscribeProjects?: (notify: () => void) => () => void,
   subscribeNotifications?: (notify: () => void) => () => void,
+  subscribePreferences?: (notify: () => void) => () => void,
 ) {
   const expected = Buffer.from(secret)
   const channels = new Map<string, ReadonlyMap<string, string>>([
@@ -101,15 +102,20 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
       const command = call.args[0]
       if (channel === DESKTOP_CHANNELS.files && (!files || ['open', 'reveal', 'download', 'trash', 'move-dropped', 'workspace-add', 'workspace-relink'].includes(command?.action)))
         throw new DesktopError('unsupported', '请在桌面应用中执行此文件操作')
-      const subscribe = command?.action === 'watchProjects' ? subscribeProjects :
-        command?.action === 'watchNotifications' ? subscribeNotifications : undefined
+      const feeds = {
+        watchProjects: { subscribe: subscribeProjects, type: 'projects_changed' },
+        watchNotifications: { subscribe: subscribeNotifications, type: 'notifications_changed' },
+        watchPreferences: { subscribe: subscribePreferences, type: 'preferences_changed' },
+      } as const
+      const feed = feeds[command?.action as keyof typeof feeds]
+      const subscribe = feed?.subscribe
       if (streaming && channel === DESKTOP_CHANNELS.agentSessions && subscribe) {
         if (connection.signal.aborted) return null
         res.setHeader('X-Accel-Buffering', 'no')
         await new Promise<void>(resolve => {
           const unsubscribe = subscribe(() => {
             if (res.writableLength >= 65_536) res.destroy()
-            else emit({ type: command.action === 'watchProjects' ? 'projects_changed' : 'notifications_changed' })
+            else emit({ type: feed.type })
           })
           res.once('close', () => { unsubscribe(); resolve() })
           emit({ type: 'ready' })

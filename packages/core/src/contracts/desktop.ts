@@ -250,6 +250,7 @@ export const DESKTOP_CHANNELS = {
   projectsChanged: 'gugu:projects:changed',
   remoteFeedback: 'gugu:feedback:remote',
   remoteNotifications: 'gugu:notifications:remote',
+  preferencesChanged: 'gugu:preferences:changed',
   remoteNotificationsChanged: 'gugu:notifications:remote-changed',
   clientsChanged: 'gugu:clients:changed',
   scheduleChanged: 'gugu:schedules:changed',
@@ -633,7 +634,7 @@ export interface DesktopBridge {
   agentPreference(kind: DesktopAgentPreferenceKind, patch?: DesktopAgentPreferencePatch): Promise<DesktopReply<DesktopAgentPreference>>
   clearAgentMemory(): Promise<DesktopReply<null>>
   clearAgentAttachments(): Promise<DesktopReply<{ deleted: number }>>
-  appearance(): Promise<DesktopReply<DesktopAppearancePreferences>>
+  appearance(options?: { refreshRemote?: boolean }): Promise<DesktopReply<DesktopAppearancePreferences>>
   updateAppearance(patch: Partial<DesktopAppearancePreferences>): Promise<DesktopReply<DesktopAppearancePreferences>>
   onboarding(patch?: Record<string, unknown>, reopen?: true): Promise<DesktopReply<DesktopOnboardingState>>
   projects(): Promise<DesktopReply<DesktopProject[]>>

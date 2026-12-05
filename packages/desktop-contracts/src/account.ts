@@ -9,8 +9,9 @@ export interface DesktopDeviceInfo {
 export interface DesktopAccountBridge {
   deviceInfo(): Promise<DesktopReply<DesktopDeviceInfo>>
   onProjectsChanged?(callback: () => void): () => void
+  onPreferencesChanged?(callback: () => void): () => void
   onRemoteNotificationsChanged?(callback: () => void): () => void
-  remoteNotifications(command: { action: 'list' } | { action: 'count'; systemOnly?: boolean } | { action: 'read'; ids: number[]; scope: string } | { action: 'dismiss'; id?: number; scope: string }):
+  remoteNotifications(command: { action: 'list'; cachedOnly?: boolean } | { action: 'count'; systemOnly?: boolean } | { action: 'read'; ids: number[]; scope: string } | { action: 'dismiss'; id?: number; scope: string }):
     Promise<DesktopReply<{ count: number } | { scope: string; notices: DesktopNotification[] } | null>>
   remoteAccount(action?: RemoteAccountAction): Promise<DesktopReply<RemoteAccountState>>
   remoteFeedback(input: { origin: string; accountId: string; category: string; content: string }): Promise<DesktopReply<null>>

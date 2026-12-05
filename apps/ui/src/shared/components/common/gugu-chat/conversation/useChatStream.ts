@@ -408,7 +408,12 @@ export function useChatStream(options: {
             if (live() && sid != null) options.updateSidebarRun?.(sid, currentRunId, true)
             if (live() && !(runController && cancelRequestedControllers.has(runController))) {
               streaming.value = true
-              options.setStatus(options.thinkingItem())
+              options.setStatus({ kind: 'model', label: i18n.global.t('chatUi.waitingForModel') })
+            }
+          } else if (evt.type === 'provider_thinking') {
+            if (live() && streaming.value && evt.run_id === currentRunId && evt.round_id === currentRoundId
+              && !(runController && cancelRequestedControllers.has(runController))) {
+              options.setStatus({ kind: 'model', label: i18n.global.t('chatUi.modelThinking') })
             }
           } else if (evt.type === '_new_round') {
             // 兼容旧事件：新版 round_start 已先建立身份，旧客户端只看到这里也不会报错。

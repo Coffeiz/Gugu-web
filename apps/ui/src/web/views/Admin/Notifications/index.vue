@@ -58,7 +58,7 @@
             <span class="pv-dot" />
             <div class="pv-title">{{ form.title || t('adminNotifications.defaultTitle') }}</div>
           </div>
-          <MarkdownView v-if="form.content" class="pv-content md-nb" :text="form.content" />
+          <MarkdownView v-if="form.content" class="pv-content md-nb" :text="form.content" render-math />
         </div>
 
         <div v-if="err" class="err-msg">{{ err }}</div>

@@ -130,8 +130,8 @@
 
       <GuguChatQueue :pending-queue="pendingQueue" :messages="messages" :session-id="sessionId"
         :streaming="streaming" :expanded="expanded" :on-change-queued="onChangeQueued" :on-open-file="onOpenFile"
-        :editing="Boolean(queueEdit)" :editable="!$slots.composer && !recording && !previewOnly"
-        @edit-queued="startQueueEdit"
+        :editing="queueDraftLoading" :editable="!$slots.composer && !recording && !attUploading && !previewOnly"
+        @edit-queued="emit('editQueued', $event)"
         @remove-queued="(queueId, key) => emit('removeQueued', queueId, key)"
         @steer-queued="(queueId, key) => emit('steerQueued', queueId, key)" />
 
@@ -156,18 +156,7 @@
           :on-start-record="onStartRecord" :on-cancel-record="onCancelRecord" :on-stop-record="onStopRecord"
           :on-file-picked="onFilePicked" :on-paste="onPaste"
           :on-send="onSend" :on-stop-streaming="onStopStreaming" :on-reference-click="onReferenceClick"
-        >
-          <template v-if="queueEdit" #queue-editor>
-            <form class="chat-queue-editor" @submit.prevent="saveQueueEdit" @keydown.esc.stop.prevent="cancelQueueEdit">
-              <textarea ref="queueEditorEl" v-model="queueEdit.text" :aria-label="t('chatUi.queueEdit')"
-                :placeholder="t('chatUi.queueEdit')" :readonly="queueSaving" maxlength="200000" rows="3" />
-              <div class="chat-queue-editor-actions">
-                <button type="button" class="chat-queue-edit-button" :disabled="queueSaving" @click="cancelQueueEdit">{{ t('chatUi.queueCancel') }}</button>
-                <button type="submit" class="chat-queue-edit-button" :disabled="!canSaveQueueEdit || queueSaving">{{ t('chatUi.queueSave') }}</button>
-              </div>
-            </form>
-          </template>
-        </GuguChatComposer>
+        />
       </slot>
     </div>
   </div>
@@ -184,7 +173,7 @@ import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 const chatConfirm = createConfirmDialogScope()
 import GuguChatDropOverlay from './GuguChatDropOverlay.vue'
 import type { ChatHistoryState } from '../sessions/useChatHistoryPagination'
-import { ref, computed, nextTick, onUnmounted, watch } from 'vue'
+import { ref, computed, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import Icon from '@/components/common/icons/Icon.vue'
@@ -252,6 +241,7 @@ const props = defineProps<{
   sessionSettling: boolean
   // 排队条：生成中发出的消息在输入框上方排队，排水发送时才落入对话
   pendingQueue: QueuedMessage[]
+  queueDraftLoading?: boolean
   onChangeQueued?: (queueId: string, change: import('@gugu/core/agent-sessions').PendingQueueChange) => Promise<boolean>
   // 输入框
   inputText: string
@@ -299,6 +289,7 @@ const emit = defineEmits<{
   'workspace-change': [id: number, name: string | null]
   'update:inputText': [value: string]
   'update:references': [value: ChatReference[]]
+  editQueued: [item: QueuedMessage]
   removeQueued: [queueId: string, key: number]
   steerQueued: [queueId: string, key: number]
 }>()
@@ -355,45 +346,6 @@ window.addEventListener('pointerup', onRefPointerUp, true)
 window.addEventListener('pointerup', onRefPointerUp)
 const messageListRef = ref<InstanceType<typeof GuguChatMessageList> | null>(null)
 const composerRef = ref<InstanceType<typeof GuguChatComposer> | null>(null)
-const queueEdit = ref<{ queueId: string; key: number; expectedText: string; text: string } | null>(null)
-const queueEditorEl = ref<HTMLTextAreaElement | null>(null)
-const queueSaving = ref(false)
-const queuedItemBeingEdited = computed(() => {
-  const edit = queueEdit.value
-  if (!edit) return undefined
-  return props.pendingQueue.find(item => item.queueId === edit.queueId && item.key === edit.key
-    && !item.claimed && !item.steering && !item.steeringRunId)
-})
-const canSaveQueueEdit = computed(() => {
-  const item = queuedItemBeingEdited.value
-  return Boolean(item && (queueEdit.value?.text.trim() || item.attachments.length || item.references.length))
-})
-
-function startQueueEdit(item: QueuedMessage) {
-  if (props.recording || props.previewOnly || queueEdit.value) return
-  queueEdit.value = { queueId: item.queueId, key: item.key, expectedText: item.text, text: item.text }
-  void nextTick(() => queueEditorEl.value?.focus())
-}
-function cancelQueueEdit() {
-  if (queueSaving.value) return
-  queueEdit.value = null
-  void nextTick(() => composerRef.value?.focus())
-}
-async function saveQueueEdit() {
-  const edit = queueEdit.value
-  if (!edit || !canSaveQueueEdit.value || queueSaving.value) return
-  const { queueId, ...change } = edit
-  queueSaving.value = true
-  try {
-    const saved = await props.onChangeQueued?.(queueId, { kind: 'edit', ...change })
-    if (saved && queueEdit.value === edit) {
-      queueEdit.value = null
-      void nextTick(() => composerRef.value?.focus())
-    }
-  } finally { queueSaving.value = false }
-}
-watch([() => props.sessionId, () => props.recording], () => { queueEdit.value = null })
-watch(queuedItemBeingEdited, item => { if (!item) queueEdit.value = null })
 
 
 const pins = ref<ConversationPin[]>([])
@@ -480,27 +432,6 @@ defineExpose({
 </script>
 
 <style scoped>
-.chat-queue-editor { display: grid; gap: var(--space-xs); }
-.chat-queue-editor textarea {
-  width: 100%; box-sizing: border-box; min-height: 4em; resize: vertical;
-  padding: var(--space-xs); border: 0; background: transparent;
-  color: var(--content-primary); font: inherit;
-}
-.chat-queue-editor-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
-.chat-queue-edit-button {
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--action-secondary-border);
-  border-radius: var(--radius-sm);
-  background: var(--action-secondary-bg);
-  color: var(--action-secondary-fg);
-  font: inherit;
-}
-.chat-queue-edit-button:hover:not(:disabled) {
-  background: var(--action-secondary-bg-hover);
-  color: var(--action-secondary-fg-hover);
-}
-.chat-queue-edit-button:disabled { opacity: .55; }
-
 .chat-pin-float {
   position: absolute;
   inset-block-start: calc(var(--gugu-chat-header-height) + var(--space-md));

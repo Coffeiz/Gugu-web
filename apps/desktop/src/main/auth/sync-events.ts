@@ -1,7 +1,7 @@
 import { bindRemoteSession } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'
 
-export function createDesktopSyncEvents(request: typeof fetch, wake: () => void, connected: (value: boolean) => void, notifications?: () => void) {
+export function createDesktopSyncEvents(request: typeof fetch, wake: () => void, connected: (value: boolean) => void, notifications?: () => void, preferences?: () => void) {
   let connection: AbortController | undefined
 
   function stop() {
@@ -13,7 +13,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
   function start(session: RemoteSession | null) {
     stop()
     notifications?.()
-    if (!session || (session.provider !== 'official-saas' && !session.projectSync)) return
+    if (!session || (session.provider !== 'official-saas' && !session.projectSync && !session.preferenceSync)) return
     const send = bindRemoteSession(request)(session)
     if (!send) return
     const controller = new AbortController()
@@ -33,7 +33,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
         const reader = response.body.getReader()
         const decoder = new TextDecoder()
         let pending = ''
-        let notificationEvent = false
+        let eventType = ''
         try {
           while (!signal.aborted) {
             const { done, value } = await reader.read()
@@ -45,10 +45,11 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
             for (const raw of lines) {
               if (signal.aborted) break
               const line = raw.replace(/\r$/, '')
-              if (!line) { notificationEvent = false; continue }
-              if (line.startsWith('event:')) { notificationEvent = line === 'event: notifications'; continue }
-              if (notificationEvent) {
-                if (line === 'data: refresh') notifications?.()
+              if (!line) { eventType = ''; continue }
+              if (line.startsWith('event:')) { eventType = line.slice(6).trim(); continue }
+              if (eventType) {
+                if (line === 'data: refresh' && eventType === 'notifications') notifications?.()
+                if (line === 'data: refresh' && eventType === 'preferences') preferences?.()
                 continue
               }
               if (line === 'data: ready') {
@@ -56,6 +57,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
                 backoff = 1_000
                 wake()
                 notifications?.()
+                preferences?.()
               } else if (line === 'data: projects' || line === 'data: workspace') wake()
             }
           }

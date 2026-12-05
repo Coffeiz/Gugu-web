@@ -14,7 +14,7 @@ const origin = process.env.GUGU_NOTIFICATIONS_TEST_ORIGIN
 const isolated = origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin) &&
   process.env.DATABASE_URL?.includes('host=%2Ftmp%2Fgugu-sync-e2e-')
 
-it.skipIf(!isolated)('任务通知在授权后入队，重启补传并保留独立已读状态', async () => {
+it.skipIf(!isolated)('任务通知在授权后入队，重启补传并双向同步已读状态', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-task-notice-'))
   const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
   const open = () => CoreHost.launch(process.execPath, entry, join(root, 'core.db'))
@@ -87,6 +87,10 @@ it.skipIf(!isolated)('任务通知在授权后入队，重启补传并保留独�
     expect((await api(a.token, '/read', { ids: [inbox[0].id] })).status).toBe(200)
     const local = await host.request('notifications.list')
     expect(local).toEqual(expect.arrayContaining([expect.objectContaining({ title: '待补传提醒', unread: true })]))
+    await sync.push(a.session)
+    expect(await host.request('notifications.list')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: '待补传提醒', unread: false }),
+    ]))
 
     await makeReminder('关闭时待发送')
     await sync.configure(a.session, false)
@@ -105,19 +109,22 @@ it.skipIf(!isolated)('任务通知在授权后入队，重启补传并保留独�
     await host.close()
     const database = new DatabaseSync(join(root, 'core.db'))
     database.exec('PRAGMA busy_timeout=5000')
+    let localId: number
     try {
-      database.prepare(`INSERT INTO site_notifications(title,content,color,target,bubble,persist,created_by,created_at)
+      localId = Number(database.prepare(`INSERT INTO site_notifications(title,content,color,target,bubble,persist,created_by,created_at)
         SELECT ?,?,'#7b7fb2',owner,0,1,'scheduled_task',? FROM desktop_task_notice_consent`)
-        .run('长任务通知', fullContent, new Date().toISOString())
+        .run('长任务通知', fullContent, new Date().toISOString()).lastInsertRowid)
     } finally {
       database.close()
     }
     host = await open()
     sync = createTaskNoticeSync(host, fetch, vi.fn())
+    await host.request('notifications.read', { ids: [localId] })
     await sync.push(b.session)
     const [longNotice] = await list(b.token)
     expect(longNotice?.title).toBe('长任务通知')
     expect(longNotice?.content === fullContent).toBe(true)
+    expect(longNotice?.unread).toBe(false)
     expect(await list(a.token)).toHaveLength(1)
   } finally {
     events.stop()

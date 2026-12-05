@@ -280,19 +280,6 @@ async function doDeleteAccount() {
 .btn-cancel:hover { background: var(--control-bg-hover); border-color: var(--control-border-hover); color: var(--control-fg-strong); }
 
 .pm-tool-locked { padding: var(--space-md) var(--space-md); border: 1px solid var(--line-subtle); border-radius: 8px; background: var(--surface-subtle); }
-.pm-coming { font-size: 11px; font-weight: 600; color: var(--content-disabled); background: var(--surface-soft); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-pill); }
-
-.pm-style-group { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
-.pm-style-chip {
-  border-radius: var(--choice-chip-radius); border: 1px solid var(--choice-chip-border);
-  background: var(--choice-chip-bg); color: var(--choice-chip-fg); font: 500 12px var(--font-sans); cursor: pointer;
-  transition: color var(--motion-hover-control) var(--motion-ease-standard), background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard);
-}
-.pm-style-chip:hover { background: var(--choice-chip-bg-hover); border-color: var(--choice-chip-border-hover); color: var(--choice-chip-fg-hover); }
-.pm-style-chip:disabled { opacity: .45; cursor: not-allowed; }
-.pm-style-chip:disabled:hover { background: var(--choice-chip-bg); border-color: var(--choice-chip-border); color: var(--choice-chip-fg); }
-.pm-style-chip.active { background: var(--choice-chip-bg-active); border-color: var(--choice-chip-border-active); color: var(--choice-chip-fg-active); font-weight: 600; }
-.pm-family-chip.active { background: var(--surface-raised); border-color: var(--border-default); color: var(--content-primary); }
 .pm-bind-btn {
   flex: 0 0 auto; white-space: nowrap;
   padding: var(--space-xs) var(--space-lg); border-radius: var(--radius-xs); border: none; background: var(--action-primary-bg); color: var(--content-on-accent);

@@ -236,6 +236,10 @@ export function useChatQueue(
       }
       await enqueuePendingQueueWrite(async () => {
         await queueAccess.patch(queueId, targetSession, [], [], change)
+        if (change.kind === 'take') {
+          acknowledgeQueued(queueIdentity({ queueId, key: change.key }))
+          return
+        }
         if (targetSession !== null) return
         const from = pendingQueue.value.indexOf(item)
         if (from < 0) return

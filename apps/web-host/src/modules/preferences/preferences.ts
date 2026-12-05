@@ -1,5 +1,6 @@
 import { acceptsPreferenceTextFilename, decodePreferenceTextUpload, MAX_PREFERENCE_TEXT_UPLOAD_BYTES } from '@gugu/core/preferences/text-upload'
 import { CoreError, createPreferenceService, parsePreferenceRequest as requestBody } from '@gugu/core'
+import type { WebHostPreferenceSync } from './sync.js'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { PreferenceTextFiles, PreferenceTextKind } from './persistence/personality-files.js'
 import { registerUserSmtpSettingsRoutes, type UserSmtpSettingsStore, type UserSmtpTestInput } from './smtp.js'
@@ -15,6 +16,7 @@ export interface PreferencesStore {
   personalityPreferenceAvailable?: boolean
   invalidatePersonalitySnapshots?(ownerId: string): Promise<void>
   bumpPreferencesContextRevision?(ownerId: string): Promise<unknown>
+  sync?: WebHostPreferenceSync
   smtp?: UserSmtpSettingsStore
 }
 
@@ -22,6 +24,7 @@ export interface PreferencesRouteOptions {
   requireUser: preHandlerHookHandler
   ownerIdFromRequest(request: FastifyRequest): string
   userEmailFromRequest(request: FastifyRequest): string
+  isDesktopSession?(request: FastifyRequest): boolean
   smtpTestEmail?(input: UserSmtpTestInput): Promise<void>
   store: PreferencesStore
   textFiles?: PreferenceTextFiles
@@ -60,13 +63,36 @@ export function registerPreferencesRoutes(app: FastifyInstance, options: Prefere
     ?? options.store.personalityPreferenceAvailable
     ?? false
   const service = createPreferenceService(options)
-  app.get('/api/v1/preferences', { preHandler: options.requireUser }, request => service.get(options.ownerIdFromRequest(request)))
-  app.patch('/api/v1/preferences', { preHandler: options.requireUser }, request => service.patch(options.ownerIdFromRequest(request), request.body))
+  const sync = options.store.sync
+  const write = <T>(owner: string, run: (preferences: typeof service) => Promise<T>) => sync
+    ? sync.write(owner, options.store, store => run(createPreferenceService({ ...options, store })))
+    : run(service)
+  app.get('/api/v1/preferences', { preHandler: options.requireUser }, async (request, reply) => {
+    const owner = options.ownerIdFromRequest(request)
+    if ((request.query as { sync?: string }).sync === '1') {
+      if (!sync) return reply.code(404).send({ detail: '通用设置同步未启用' })
+      return sync.read(owner)
+    }
+    const data = await service.get(owner)
+    return sync ? { ...data, timezone: await sync.timezone(owner) } : data
+  })
+  app.patch('/api/v1/preferences', { preHandler: options.requireUser }, async (request, reply) => {
+    const owner = options.ownerIdFromRequest(request)
+    const query = request.query as { sync?: string; initialize?: string }
+    if (query.sync === '1') {
+      if (!sync) return reply.code(404).send({ detail: '通用设置同步未启用' })
+      if (query.initialize === '1' && !options.isDesktopSession?.(request))
+        return reply.code(403).send({ detail: '初次同步需要桌面设备会话' })
+      return sync.patch(owner, options.store, request.body, query.initialize === '1')
+    }
+    return write(owner, preferences => preferences.patch(owner, request.body))
+  })
 
   app.patch('/api/v1/preferences/reply-style', { preHandler: options.requireUser }, async (request) => {
     const body = requestBody(request.body)
     if (!Object.hasOwn(body, 'content')) throw new CoreError('invalid_request', 'content 无效')
-    return service.updateText(options.ownerIdFromRequest(request), 'reply-style', body.content)
+    const owner = options.ownerIdFromRequest(request)
+    return write(owner, preferences => preferences.updateText(owner, 'reply-style', body.content))
   })
 
   for (const kind of ['personality', 'group-personality', 'reply-style'] as const) {
@@ -75,7 +101,8 @@ export function registerPreferencesRoutes(app: FastifyInstance, options: Prefere
         if (kind !== 'reply-style' && !personalityAvailable)
           throw Object.assign(new Error('用户人格偏好当前未开放'), { statusCode: 403 })
         const content = await uploadedText(request, kind)
-        return service.updateText(options.ownerIdFromRequest(request), kind, content)
+        const owner = options.ownerIdFromRequest(request)
+        return write(owner, preferences => preferences.updateText(owner, kind, content))
       })
   }
 

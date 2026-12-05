@@ -24,10 +24,10 @@
         <template #icon><Icon name="admin.bell" :size="24" /></template>
       </FirstUseEmptyState>
     </template>
-    <PageLoadingState v-if="loading" />
+    <PageLoadingState v-if="loading && !showingRemote" />
     <p v-else-if="currentFailed" role="alert">{{ t('errors.requestFailed') }}</p>
     <p v-if="dismissError" role="alert">{{ dismissError }}</p>
-    <div v-if="!loading && !currentFailed" class="notifications-list">
+    <div v-if="(!loading || showingRemote) && !currentFailed" class="notifications-list">
       <article v-for="notice in visible.slice(0, shown)" :key="notice.id" class="notification-entry glass-card">
         <header>
           <h2>{{ notice.title }}</h2>
@@ -42,7 +42,7 @@
             {{ t('common.actions.delete') }}
           </ActionButton>
         </header>
-        <MarkdownView v-if="notice.content" class="notification-body" :text="notice.content" />
+        <MarkdownView v-if="notice.content" class="notification-body" :text="notice.content" render-math />
       </article>
       <ActionButton v-if="shown < visible.length" class="notifications-more" fit variant="secondary" @click="shown += 30">
         {{ t('notificationCenter.more') }}
@@ -65,13 +65,13 @@ import { browserReminderControls, toggleBrowserPush } from '@/composables/schedu
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
-import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
+import { accountBoundaryEpoch, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 
 interface Notice { id: number | null; title?: string; content?: string; unread: boolean; time: Date; source?: string }
 const props = defineProps<{
   inAppOnly?: boolean
   desktopSystem?: {
-    list(): Promise<{ scope: string; notices: Array<Omit<Notice, 'time'> & { time: string }> } | null>
+    list(cachedOnly?: boolean): Promise<{ scope: string; notices: Array<Omit<Notice, 'time'> & { time: string }> } | null>
     markRead(ids: number[], scope: string): Promise<unknown>
     dismiss(scope: string, id?: number): Promise<unknown>
     onChanged(listener: () => void): (() => void) | undefined
@@ -114,6 +114,10 @@ async function reloadSystem() {
   if (!props.desktopSystem) return
   const current = ++remoteRevision
   try {
+    const snapshot = await props.desktopSystem.list(true)
+    if (current !== remoteRevision) return
+    remote.value = snapshot ? { scope: snapshot.scope, notices: snapshot.notices.map(item => ({ ...item, time: new Date(item.time) })) } : null
+    if (snapshot) remoteFailed.value = false
     const result = await props.desktopSystem.list()
     if (current !== remoteRevision) return
     remote.value = result ? { scope: result.scope, notices: result.notices.map(item => ({ ...item, time: new Date(item.time) })) } : null
@@ -122,6 +126,12 @@ async function reloadSystem() {
     if (current === remoteRevision) { remote.value = null; remoteFailed.value = true }
   }
 }
+watch(accountBoundaryEpoch, () => {
+  if (!props.desktopSystem) return
+  remote.value = null
+  remoteFailed.value = false
+  void reloadSystem()
+}, { flush: 'sync' })
 async function reloadLocal() {
   if (!props.desktop) return
   const current = ++revision
@@ -137,7 +147,6 @@ onMounted(() => {
   if (props.desktop) {
     unsubscribe = props.desktop.onChanged(() => { void reloadLocal() })
     stopSystemUpdates = props.desktopSystem?.onChanged(() => {
-      remote.value = null
       void reloadSystem()
       if (!unsubscribe) void reloadLocal()
     })

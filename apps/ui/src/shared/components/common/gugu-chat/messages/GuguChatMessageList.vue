@@ -22,6 +22,7 @@
             class="msg tool" :data-db-id="msg.dbId || ''" :tools="tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
             :expanded="expandedActivityIds.has(msg.id)" :expanded-tools="expandedToolMessageIds"
             :awaiting-reply="streaming && statusKind !== 'compaction' && row.index === projection.openGroupIndex" :elapsed-ms="elapsedMs"
+            :reply-status="statusKind === 'model' ? statusTyped : undefined"
             @toggle="toggleActivity(msg.id)" @detail="setToolExpanded"
           />
         </div>
@@ -49,7 +50,7 @@
     </div>
     <div v-if="statusKind && (statusKind === 'compaction' || !(streaming && projection.openGroupIndex !== undefined))" ref="statusEl" class="chat-generation-status">
       <GuguChatActivityLine :label="statusTyped || t('chatUi.preparingReply')"
-        :indicator="statusKind === 'dots' ? 'dots' : 'running'" />
+        :indicator="statusKind === 'dots' || statusKind === 'model' ? 'dots' : 'running'" />
     </div>
   </div>
     <FileBrowserContextMenu :show="Boolean(fileMenu)" :x="fileMenu?.x" :y="fileMenu?.y" @close="fileMenu = undefined">

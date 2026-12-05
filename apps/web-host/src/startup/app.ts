@@ -212,6 +212,7 @@ import { createUserRepository } from '../modules/auth/account/store.js'
 import { createRedisLiveSubscription } from '../adapters/cache/redis-live-subscription.js'
 import { createPostgresUserUsageTrendsReader } from '../modules/auth/usage-trends.js'
 import { createPostgresUserAvatarOperations } from '../modules/auth/account/avatar-store.js'
+import { createWebHostPreferenceSync, notifyWebHostPreferences } from '../modules/preferences/sync.js'
 import { createPostgresPreferencesStore } from '../modules/preferences/persistence/postgres.js'
 import { createKyselyOnboardingStore, createOnboardingReseeder, createRegistrationSeeder } from '@gugu/core/onboarding'
 import { createPostgresRegistrationSeedOperations } from '../modules/onboarding/seed.js'
@@ -1107,7 +1108,7 @@ export async function createWebUiApp(
   const { rows: [projectSchema] } = await pool.query("SELECT to_regclass('public.projects') IS NOT NULL AND to_regclass('projects')=to_regclass('public.projects') AS supported")
   if (projectSchema?.supported) await installEnterpriseProjectSync(pool)
   const app = createApp({
-    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
+    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, preferences: true, useAccountEventsForLive: !config.redisUrl, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
     appName: config.appName,
     publicSiteConfig: config.publicSiteConfig,
     staticRoot: config.staticRoot,
@@ -1135,7 +1136,7 @@ export async function createWebUiApp(
     ...(agentInteractionRespond ? { agentInteractionRespond } : {}),
     ...(agentSecretInteraction ? { agentSecretInteraction } : {}),
     userAvatar: createPostgresUserAvatarOperations(pool, config.storageLocalPath),
-    preferences: createPostgresPreferencesStore(pool, {
+    preferences: { ...createPostgresPreferencesStore(pool, {
       documentStore: createKyselyPreferenceDocumentStore(core.db, 'postgres'),
       storageRoot: config.storageLocalPath,
       secretKey: config.secretKey,
@@ -1143,7 +1144,10 @@ export async function createWebUiApp(
         password => encryptSmtpPassword(config.secretKey, password)),
       personalityPreferenceAvailable: config.personalityPreferenceEnabled,
       bumpContextRevision: (ownerId, resource) => publisher.bumpContextRevision(ownerId, resource),
-    }),
+    }), ...(projectSchema?.supported ? { sync: createWebHostPreferenceSync(pool, async (ownerId, timezoneChanged) => {
+      if (timezoneChanged) await publisher.bumpContextRevision(ownerId, 'timezone')
+      await publisher.publishResourceChanged({ ownerId, resource: 'preferences', operation: 'refresh' })
+    }) } : {}) },
     onboarding,
     onboardingReseed,
     feedback,
@@ -1216,6 +1220,10 @@ export async function createWebUiApp(
       lookupUser: userRepository.lookupUser,
       async bumpContextRevision(userId, resource) {
         await publisher.bumpContextRevision(userId, resource)
+        if (projectSchema?.supported) await Promise.allSettled([
+          notifyWebHostPreferences(pool, userId),
+          publisher.publishResourceChanged({ ownerId: userId, resource: 'preferences', operation: 'refresh' }),
+        ])
       },
       async publishAuthStateChanged(userId) {
         await publisher.publishAuthStateChanged(userId)

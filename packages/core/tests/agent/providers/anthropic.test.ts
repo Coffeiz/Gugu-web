@@ -80,6 +80,7 @@ describe('Anthropic真实HTTP协议边界', () => {
     const events = await collect(invocation({
       config: { provider: 'minimax', model: 'MiniMax-M3.1-Flash' }, policy: minimaxPolicy,
     }), f.dependencies)
+    expect(events.filter(event => event.type === 'thinking')).toEqual([{ type: 'thinking' }])
     expect(final(events)).toMatchObject({ calls: [{ id: 'call-a', name: 'lookup', input: { q: '合成' } }] })
     expect(f.requests).toHaveLength(1)
     await expect(collect(invocation(), fixture([response]).dependencies)).rejects.toMatchObject({

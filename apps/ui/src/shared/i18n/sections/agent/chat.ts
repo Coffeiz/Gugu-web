@@ -5,6 +5,8 @@ export const chatUi = {
 } as const
 
 Object.assign(chatUi['zh-CN'], {
+  waitingForModel: '等待模型响应',
+  modelThinking: '思考中',
   contextCompacted: '上下文已压缩',
   providerInputTooLarge: '这次发给模型的内容太长。请缩短消息、减少附件，或分段发送。',
   sessionRunning: '运行中', sessionUnread: '有未读回复',
@@ -50,6 +52,8 @@ Object.assign(chatUi['zh-CN'], {
   playbackMode: { none: '无循环', single: '单曲循环', list: '列表循环', shuffle: '随机播放' },
 })
 Object.assign(chatUi['ja-JP'], {
+  waitingForModel: 'モデルの応答待ち',
+  modelThinking: '思考中',
   contextCompacted: 'コンテキストを圧縮しました',
   providerInputTooLarge: 'モデルに送った内容が長すぎます。メッセージを短くするか、添付を減らすか、分けて送信してください。',
   sessionRunning: '実行中', sessionUnread: '未読の返信',
@@ -95,6 +99,8 @@ Object.assign(chatUi['ja-JP'], {
   playbackMode: { none: 'リピートなし', single: '1曲リピート', list: '全曲リピート', shuffle: 'シャッフル' },
 })
 Object.assign(chatUi['en-US'], {
+  waitingForModel: 'Waiting for the model',
+  modelThinking: 'Thinking',
   contextCompacted: 'Context compacted',
   providerInputTooLarge: 'The input was too large for the model. Shorten the message, remove attachments, or send it in parts.',
   sessionRunning: 'Running', sessionUnread: 'Unread reply',

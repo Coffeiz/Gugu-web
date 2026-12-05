@@ -6,6 +6,7 @@
  * 又要靠一堆 canvasMode 分支互相迁就。
  */
 import { computed, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { Project } from '@/types/project'
 import { projectProgress } from '@/utils/projectProgress'
 
@@ -16,7 +17,19 @@ function formatProjectCardDate(iso: string, today: Date) {
   return date.getFullYear() !== today.getFullYear() ? `${date.getFullYear()}/${monthDay}` : monthDay
 }
 
-export function projectDeadlinePresentation(project: Pick<Project, 'deadline' | 'status'>, now = new Date()) {
+type DeadlineKey = 'deadlineToday' | 'deadlineTomorrow' | 'deadlineInDays' | 'deadlineOverdue'
+type DeadlineText = (key: DeadlineKey, count: number) => string
+
+const defaultDeadlineText: DeadlineText = (key, count) => ({
+  deadlineToday: '今天截止',
+  deadlineTomorrow: '明天',
+  deadlineInDays: `${count}天后`,
+  deadlineOverdue: `逾期 ${count} 天`,
+})[key]
+
+export function projectDeadlinePresentation(project: Pick<Project, 'deadline' | 'status'>, now = new Date(),
+  text: DeadlineText = defaultDeadlineText,
+) {
   const date = project.deadline
   if (!date) return { label: '—', urgent: false, overdue: false }
   const today = new Date(now)
@@ -25,15 +38,16 @@ export function projectDeadlinePresentation(project: Pick<Project, 'deadline' | 
   if (!Number.isFinite(remaining)) return { label: '—', urgent: false, overdue: false }
   const overdue = project.status !== 'done' && remaining < 0
   const urgent = project.status !== 'done' && remaining <= 3
-  const label = overdue ? `逾期 ${-remaining} 天`
-    : remaining === 0 ? '今天截止'
-    : remaining === 1 ? '明天'
-    : remaining > 1 && remaining <= 7 ? `${remaining}天后`
+  const label = overdue ? text('deadlineOverdue', -remaining)
+    : remaining === 0 ? text('deadlineToday', 0)
+    : remaining === 1 ? text('deadlineTomorrow', 1)
+    : remaining > 1 && remaining <= 7 ? text('deadlineInDays', remaining)
     : formatProjectCardDate(date, today)
   return { label, urgent, overdue }
 }
 
 export function useProjectCardBasics(project: Ref<Project>) {
+  const { t } = useI18n()
   const currentStageIndex = computed(() =>
     project.value.stages.findIndex(s => s.key === project.value.currentStage)
   )
@@ -54,7 +68,7 @@ export function useProjectCardBasics(project: Ref<Project>) {
     return `rgb(${r},${g},${b})`
   })
 
-  const deadline = computed(() => projectDeadlinePresentation(project.value))
+  const deadline = computed(() => projectDeadlinePresentation(project.value, undefined, (key, count) => t(`projects.${key}`, count)))
   const isUrgent = computed(() => deadline.value.urgent)
   const deadlineLabel = computed(() => deadline.value.label)
   const fmtDate = (iso: string) => formatProjectCardDate(iso, new Date())

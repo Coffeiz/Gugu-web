@@ -29,6 +29,7 @@ export const pendingQueueReferenceSchema = z.union([z.object({ type: z.enum(['pr
 export const pendingQueueItemSchema = z.object({ key: z.number().int().positive(), text: z.string().max(200_000), attachments: z.array(pendingQueueAttachmentSchema).max(32).default([]), references: z.array(pendingQueueReferenceSchema).max(50).default([]) }).strict()
 const queueKey = z.number().int().positive()
 export const pendingQueueChangeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('take'), key: queueKey, expectedText: z.string().max(200_000) }).strict(),
   z.object({ kind: z.literal('edit'), key: queueKey, expectedText: z.string().max(200_000), text: z.string().max(200_000) }).strict(),
   z.object({ kind: z.literal('move'), key: queueKey, target: queueKey, expectedOrder: z.array(queueKey).max(200) }).strict(),
 ])
@@ -215,7 +216,10 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
         const index = existing.findIndex(item => item?.key === input.key)
         const item = existing[index]
         if (!item || protectedKeys.has(item.key) || item._steer_run_id) throw new QueueConflict()
-        if (input.kind === 'edit') {
+        if (input.kind === 'take') {
+          if (item.text !== input.expectedText) throw new QueueConflict()
+          existing.splice(index, 1)
+        } else if (input.kind === 'edit') {
           const text = input.text.trim()
           if (item.text !== input.expectedText) throw new QueueConflict()
           if (!text && !(item.attachments as unknown[] | undefined)?.length && !(item.references as unknown[] | undefined)?.length)

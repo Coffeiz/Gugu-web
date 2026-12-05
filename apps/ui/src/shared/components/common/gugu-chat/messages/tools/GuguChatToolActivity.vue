@@ -7,7 +7,6 @@
       @click="$emit('toggle')">
       <template #status>
         <template v-if="displayedPhase === 'complete'">
-          <span v-if="failed" class="activity-meta is-failed">{{ t('chatUi.toolActivityFailed', { count: failed }) }}</span>
           <span v-if="interrupted" class="activity-meta">{{ t('chatUi.toolActivityInterrupted', { count: interrupted }) }}</span>
         </template>
       </template>
@@ -39,7 +38,7 @@ import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import GuguChatActivityLine from './GuguChatActivityLine.vue'
 import GuguChatToolBubble from './GuguChatToolBubble.vue'
 import type { ChatMessage } from '../../chatTypes'
-import { formatToolDuration, toolActivityLabel, toolGroupElapsedMs, toolHasNoMatches } from './toolActivity'
+import { formatToolDuration, toolActivityLabel, toolGroupElapsedMs } from './toolActivity'
 
 const props = defineProps<{
   tools: ChatMessage[]
@@ -48,6 +47,7 @@ const props = defineProps<{
   expanded: boolean
   expandedTools: ReadonlySet<string>
   awaitingReply: boolean
+  replyStatus?: string
   elapsedMs?: number
 }>()
 defineEmits<{ toggle: []; detail: [id: number, expanded: boolean] }>()
@@ -57,7 +57,6 @@ const chevronTransition = 'transform var(--motion-hover-card) var(--motion-ease-
 const running = computed(() => props.tools.filter(tool => !tool.toolStatus || tool.toolStatus === 'running'))
 const waiting = computed(() => props.tools.find(tool => tool.toolStatus === 'waiting'))
 const queued = computed(() => props.tools.find(tool => tool.toolStatus === 'queued'))
-const failed = computed(() => props.tools.filter(tool => tool.toolStatus === 'error' && !toolHasNoMatches(tool)).length)
 const interrupted = computed(() => props.tools.filter(tool =>
   tool.toolStatus === 'cancelled' || tool.toolStatus === 'stopped' || tool.toolStatus === 'skipped' || tool.toolStatus === 'unknown',
 ).length)
@@ -68,7 +67,7 @@ const phase = computed(() => {
   return props.awaitingReply ? 'processing' : 'complete'
 })
 const label = computed(() => {
-  if (phase.value === 'processing') return t('chatUi.toolActivityPreparing')
+  if (phase.value === 'processing') return props.replyStatus || t('chatUi.toolActivityPreparing')
   if (phase.value === 'waiting') return t('chatUi.toolWaiting')
   if (phase.value === 'running') {
     const tool = toolActivityLabel(running.value[0]!, t, te, props.subagentNames)
@@ -198,7 +197,6 @@ onScopeDispose(() => {
   color: var(--content-secondary);
 }
 .activity-meta, .activity-duration { font-size: var(--font-size-xs); color: var(--content-secondary); }
-.activity-meta.is-failed { color: var(--status-danger); }
 .activity-duration { flex: none; color: var(--content-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 :deep(.tool-event-head) {
   border-radius: var(--radius-sm);

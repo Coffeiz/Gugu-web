@@ -8,6 +8,7 @@ import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contract
 import { createDesktopMailService } from '../../src/main/mail/index.ts'
 import { createDesktopProjectSync, createProjectSyncSchedule } from '../../src/main/auth/project-sync.ts'
 import { createRemoteNotificationHandlers } from '../../src/main/auth/notifications.ts'
+import { createDesktopPreferenceSync } from '../../src/main/auth/preference-sync.ts'
 import { createDesktopSyncEvents } from '../../src/main/auth/sync-events.ts'
 import { createTaskNoticeSync } from '../../src/main/auth/task-notice-sync.ts'
 import { startDesktopPresence } from '../../src/main/auth/presence.ts'
@@ -268,14 +269,22 @@ export function desktopCorePreview(desktopRoot) {
         readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
       // 有桌面进程时，由桌面宿主负责同步，预览只转发请求。
       const notificationListeners = new Set()
+      const preferenceListeners = new Set()
+      const preferenceSync = createDesktopPreferenceSync(fetch, () => {
+        for (const notify of preferenceListeners) notify()
+      }, () => host.request('preferences.desktop.get'))
       if (!process.env.GUGU_DESKTOP_PREVIEW_SOCKET) {
         projectSyncSchedule = createProjectSyncSchedule()
         const events = createDesktopSyncEvents(fetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected,
-          () => { for (const notify of notificationListeners) notify() })
+          () => { for (const notify of notificationListeners) notify() }, preferenceSync.refresh)
         const stopPresence = startDesktopPresence(remoteSessions, fetch)
         let changed = false
-        const unsubscribe = remoteSessions.onChange(session => { changed = true; events.start(session) })
-        void remoteSessions.read().then(session => { if (!changed) events.start(session) }).catch(() => {})
+        function startAccountSync(session) {
+          preferenceSync.setSession(session)
+          events.start(session)
+        }
+        const unsubscribe = remoteSessions.onChange(session => { changed = true; startAccountSync(session) })
+        void remoteSessions.read().then(session => { if (!changed) startAccountSync(session) }).catch(() => {})
         stopRemoteSync = () => { changed = true; unsubscribe(); events.stop(); stopPresence() }
       }
       const handlers = {
@@ -303,6 +312,17 @@ export function desktopCorePreview(desktopRoot) {
         ...pairingHandlers('feishu', feishuPairing, feishu.health),
         ...pairingHandlers('qq', qqPairing, qq.health),
         ...resourceHandlers(lifecycle, resolveModelProxy),
+        [DESKTOP_CHANNELS.appearance]: async options => {
+          if (options?.refreshRemote === true) await preferenceSync.refresh()
+          return { ...await host.request('preferences.desktop.get'), ...preferenceSync.overlay() }
+        },
+        [DESKTOP_CHANNELS.updateAppearance]: async patch => {
+          const local = await preferenceSync.save(patch)
+          const saved = local && typeof local === 'object' && !Array.isArray(local) && !Object.keys(local).length
+            ? await host.request('preferences.desktop.get')
+            : await host.request('preferences.desktop.update', { patch: local })
+          return { ...saved, ...preferenceSync.overlay() }
+        },
         ...scheduleHandlers(lifecycle, async () => {
           throw new DesktopError('unsupported', '浏览器预览无法发送桌面系统通知')
         }, false),
@@ -382,15 +402,17 @@ export function desktopCorePreview(desktopRoot) {
           const handler = handlers[DESKTOP_CHANNELS[method]]
           const command = args[0]
           if (!wantsChatStream || method !== 'agentSessions') return handler(...args)
-          if (command?.action === 'watchNotifications') {
+          const listeners = command?.action === 'watchPreferences' ? preferenceListeners :
+            command?.action === 'watchNotifications' ? notificationListeners : undefined
+          if (listeners) {
             if (res.destroyed) return null
             await new Promise(resolve => {
               const notify = () => {
                 if (res.writableLength >= 65_536) res.destroy()
-                else emit({ type: 'notifications_changed' })
+                else emit({ type: command.action === 'watchPreferences' ? 'preferences_changed' : 'notifications_changed' })
               }
-              notificationListeners.add(notify)
-              res.once('close', () => { notificationListeners.delete(notify); resolve() })
+              listeners.add(notify)
+              res.once('close', () => { listeners.delete(notify); resolve() })
               emit({ type: 'ready' })
             })
             return null

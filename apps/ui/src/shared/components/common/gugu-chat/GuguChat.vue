@@ -81,7 +81,7 @@
       :status-kind="statusKind" :status-typed="statusTyped"
       :session-settling="sessionSettling"
       :history-state="historyState" :on-load-history="loadOlderHistory"
-      :pending-queue="visiblePendingQueue" @remove-queued="removeQueued" @steer-queued="steerQueued" :on-change-queued="changeQueued"
+      :pending-queue="visiblePendingQueue" @remove-queued="removeQueued" @steer-queued="steerQueued" :on-change-queued="changeQueued" :queue-draft-loading="queueDraftLoading" @edit-queued="editQueuedMessage"
       v-model:input-text="inputText"
       :references="inputReferences" @update:references="inputReferences = $event"
       :pending-att="pendingAtt" :att-uploading="attUploading"
@@ -729,6 +729,43 @@ watch(() => uiStore.pendingChatPrefill, async (prompt) => {
 }, { immediate: true })
 
 const visiblePendingQueue = computed(() => pendingQueue.value.filter(item => item.sessionId === sessionId.value))
+
+const queueDraftLoading = ref(false)
+const recoveredQueueDrafts = new Map<number | null, { text: string; files: ChatFile[]; references: ChatReference[] }>()
+function hasComposerDraft() {
+  return Boolean(inputText.value.trim() || pendingAtt.value.length || inputReferences.value.length || attUploading.value)
+}
+function restoreTakenQueueDraft() {
+  const id = sessionId.value
+  const draft = recoveredQueueDrafts.get(id)
+  if (!draft || hasComposerDraft()) return false
+  recoveredQueueDrafts.delete(id)
+  inputText.value = draft.text
+  inputReferences.value = draft.references
+  pendingAtt.value = draft.files
+  if (open.value) void nextTick(() => composerRef.value?.focus())
+  return true
+}
+async function editQueuedMessage(item: (typeof pendingQueue.value)[number]) {
+  if (queueDraftLoading.value || item.sessionId !== sessionId.value) return
+  if (hasComposerDraft() || recoveredQueueDrafts.has(item.sessionId)) {
+    showAppError(t('chatUi.queueFinishDraft'))
+    return
+  }
+
+  const targetSession = item.sessionId
+  const draft = { text: item.text, files: [...item.attachments], references: [...item.references] }
+  queueDraftLoading.value = true
+  try {
+    if (!await changeQueued(item.queueId, { kind: 'take', key: item.key, expectedText: item.text })) return
+    recoveredQueueDrafts.set(targetSession, draft)
+    restoreTakenQueueDraft()
+  } finally {
+    queueDraftLoading.value = false
+  }
+}
+watch([sessionId, inputText, () => inputReferences.value.length, () => pendingAtt.value.length, attUploading],
+  restoreTakenQueueDraft, { flush: 'post' })
 
 let stopPendingQueueRecovery = false
 

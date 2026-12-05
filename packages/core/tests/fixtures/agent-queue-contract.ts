@@ -77,6 +77,14 @@ export function agentQueueContract(name: string, open: () => Promise<{ db: Kysel
       }
       const reserved = (await queue.readQueue(owner, 'session-1'))!.items
       const beforeSteer = reserved.map(item => item.key as number)
+      const takeDraft = () => queue.patch(owner, 'import-1', null, [], [],
+        { kind: 'take', key: 8, expectedText: '草稿' })
+      await expect(takeDraft()).rejects.toBeInstanceOf(QueueConflict)
+      now = 201
+      // 租约到期后，两次并发取回只允许一次成功。
+      const draftTake = await Promise.allSettled([takeDraft(), takeDraft()])
+      expect(draftTake.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+      expect(await queue.readQueue(owner, 'import-1')).toBeNull()
       const steeringPayload = JSON.stringify(reserved.map(({ claimed, session_id, queue_id, ...item }, index) =>
         index === 1 ? { ...item, _steer_run_id: 'synthetic-run' } : item))
       const steeringJson = dialect === 'postgres' ? sql`${steeringPayload}::jsonb` : sql`${steeringPayload}`

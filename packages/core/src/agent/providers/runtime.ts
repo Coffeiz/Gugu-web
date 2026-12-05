@@ -420,13 +420,26 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       },
     }
     const markers = policy.sanitizerMarkers(config), filter = new ProviderStreamSanitizer(markers)
+    let thinkingAnnounced = false
+    let hasVisibleText = false
     try {
       for await (const event of streamWithRetry(() => driver.stream(input, dependencies), signal, { clock: this.options.clock })) {
         if (event.type === 'token') {
           const text = filter.feed(event.text)
+          hasVisibleText ||= Boolean(text.trim())
+          if (!hasVisibleText && !thinkingAnnounced && filter.isThinking) {
+            thinkingAnnounced = true
+            yield { type: 'thinking' }
+          }
           if (text) {
             if (attemptTiming) attemptTiming.firstVisibleTokenMs ??= performance.now() - attemptStarted
             yield { ...event, text }
+          }
+        }
+        else if (event.type === 'thinking') {
+          if (!hasVisibleText && !thinkingAnnounced) {
+            thinkingAnnounced = true
+            yield event
           }
         }
         else if (event.type === 'complete') {
@@ -439,7 +452,12 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
             ...(initialImages.length ? { consumedInitialMedia: { expectedRevision: area.revision, entryIds: initialImages } } : {}) }
         } else {
           if (event.type === 'usage') usage = event.usage
-          if (event.type === 'retry') { finishTiming('retry'); retryAttempt = event.attempt; probe.current?.fail(new ProviderError('upstream')) }
+          if (event.type === 'retry') {
+            finishTiming('retry')
+            retryAttempt = event.attempt
+            thinkingAnnounced = false
+            probe.current?.fail(new ProviderError('upstream'))
+          }
           yield event
         }
       }

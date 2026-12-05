@@ -1,7 +1,7 @@
 <template>
   <div v-if="previewOnly" class="chat-preview-status" role="status">{{ t('chatUi.desktopPreview') }}</div>
   <div :inert="previewOnly" ref="inputRowEl" class="chat-input-row" :class="{ 'is-expanded': expanded, 'has-command-menu': commandMenuVisible && filteredCommands.length }">
-    <div v-if="!$slots['queue-editor'] && (pendingAtt.length || attUploading)" class="chat-att-row">
+    <div v-if="pendingAtt.length || attUploading" class="chat-att-row">
       <div v-for="a in pendingAtt" :key="a.attach_id" class="chat-att-chip">
         <button type="button" class="chat-att-open" :title="attachmentName(a)"
           @click="onOpenFile(a)">
@@ -19,7 +19,7 @@
       <span v-if="attUploading" class="chat-att-chip att-up">{{ t('common.status.processing') }}</span>
     </div>
     <Transition name="chat-command-pop">
-      <div v-if="!$slots['queue-editor'] && commandMenuVisible && filteredCommands.length" class="chat-command-menu" role="listbox" :aria-label="t('chat.commandList')">
+      <div v-if="commandMenuVisible && filteredCommands.length" class="chat-command-menu" role="listbox" :aria-label="t('chat.commandList')">
         <button
           v-for="(item, index) in filteredCommands"
           :key="item.command"
@@ -37,7 +37,7 @@
       </div>
     </Transition>
     <ReferenceSuggestMenu
-      :show="!$slots['queue-editor'] && referencePicker.open"
+      :show="referencePicker.open"
       :anchor="inputRowEl"
       placement="top"
       :offset-x="expanded ? 42 : 8"
@@ -48,7 +48,7 @@
       :active="referenceActive"
       @choose="chooseReference"
     />
-    <ContextMenu :show="!$slots['queue-editor'] && !!selectionPreview" :anchor="selectionPreview?.anchor" @close="selectionPreview = null">
+    <ContextMenu :show="!!selectionPreview" :anchor="selectionPreview?.anchor" @close="selectionPreview = null">
       <template v-if="selectionPreview">
         <div class="selection-reference-preview">
           <div>{{ selectionPreview.snapshot.location }}</div>
@@ -58,8 +58,7 @@
       </template>
     </ContextMenu>
     <input ref="fileInput" type="file" multiple style="display:none" @change="onFilePicked" />
-    <slot name="queue-editor" />
-    <div v-if="!recording" v-show="!$slots['queue-editor']" class="chat-input-editor" @click="onEditorClick">
+    <div v-if="!recording" class="chat-input-editor" @click="onEditorClick">
       <EditorContent v-if="chatEditor" :editor="chatEditor" />
     </div>
     <div v-else class="rec-bar">
@@ -73,7 +72,7 @@
         <Icon name="status.success" :size="14" />
       </button>
     </div>
-    <div v-if="!recording" v-show="!$slots['queue-editor']" class="chat-composer-tools">
+    <div v-if="!recording" class="chat-composer-tools">
       <div v-if="!textOnly" class="chat-composer-tools__group">
         <SelectPopup :options="addOptions" preferred-placement="top" :aria-label="t('chat.addAttachment')" @update:model-value="addToComposer" @click="loadComposerSkills">
           <template #trigger><Icon name="action.add" :size="16" /></template>

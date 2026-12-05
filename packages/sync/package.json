@@ -9,7 +9,8 @@
     "./events": "./src/events.ts",
     "./postgres": "./src/postgres.ts",
     "./workspace": "./src/workspace.ts",
-    "./task-notices": "./src/task-notices.ts"
+    "./task-notices": "./src/task-notices.ts",
+    "./preferences": "./src/preferences.ts"
   },
   "dependencies": {
     "pg": "8.23.1",

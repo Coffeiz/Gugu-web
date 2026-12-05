@@ -93,7 +93,7 @@ export function useChatProjectCards(html: () => string, enabled: () => boolean) 
       const stage = project.stages.find(item => item.key === project.currentStage)
       if (stage?.label) details.append(objectCardFact(t('projects.currentPhase'), stage.label))
       if (project.deadline) {
-        const deadline = projectDeadlinePresentation(project)
+        const deadline = projectDeadlinePresentation(project, undefined, (key, count) => t(`projects.${key}`, count))
         const fact = objectCardFact(t('calendar.types.deadline'), deadline.label)
         if (deadline.overdue) fact.classList.add('is-overdue')
         else if (deadline.urgent) fact.classList.add('is-urgent')

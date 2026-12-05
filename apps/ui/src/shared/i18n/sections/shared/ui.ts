@@ -49,6 +49,7 @@ export const sharedUiMessages = {
       },
     },
     preferences: {
+      accountSyncHint: '登录同一账号后，通用设置自动同步。',
       appearance: '外观',
       theme: '主题',
       themeHint: '选择 Aero 或 Mono 视觉体系',
@@ -207,6 +208,7 @@ export const sharedUiMessages = {
       },
     },
     preferences: {
+      accountSyncHint: '同じアカウントでログインすると、一般設定が自動で同期されます。',
       appearance: '外観',
       theme: 'テーマ',
       themeHint: 'Aero または Mono の表示体系を選択',
@@ -365,6 +367,7 @@ export const sharedUiMessages = {
       },
     },
     preferences: {
+      accountSyncHint: 'General settings sync automatically when you sign in with the same account.',
       appearance: 'Appearance',
       theme: 'Theme',
       themeHint: 'Choose the Aero or Mono visual system',

@@ -1,4 +1,5 @@
 import { computed, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { Project } from '@/types/project'
 import type { DoneGroup, DoneMonthGroup, DoneRecentGroup, DoneUndatedGroup } from './doneTypes'
 
@@ -9,15 +10,17 @@ function dateOf(project: Project): Date | null {
 }
 
 export function useDoneGroups(projects: Ref<Project[]>, openYears: Ref<Set<string>>, openMonths: Ref<Set<string>>) {
+  const { t, locale } = useI18n()
+  const monthFormat = computed(() => new Intl.DateTimeFormat(locale.value, { month: 'short' }))
   const recent = computed<DoneRecentGroup>(() => ({
-    key: 'recent', type: 'recent', label: '最近完成',
+    key: 'recent', type: 'recent', label: t('projects.recentDone'),
     items: [...projects.value].sort((a, b) =>
       (b.doneAt || b.deadline || b.startDate || '').localeCompare(a.doneAt || a.deadline || a.startDate || '')
     ).slice(0, 3),
   }))
   const recentIds = computed(() => new Set(recent.value.items.map(project => project.id)))
   const undated = computed<DoneUndatedGroup>(() => ({
-    key: 'undated', type: 'undated', label: '未设置日期',
+    key: 'undated', type: 'undated', label: t('projects.undated'),
     items: projects.value.filter(project => !dateOf(project) && !recentIds.value.has(project.id)),
   }))
   const groups = computed<DoneGroup[]>(() => {
@@ -39,7 +42,9 @@ export function useDoneGroups(projects: Ref<Project[]>, openYears: Ref<Set<strin
       const children: DoneMonthGroup[] = [...months.entries()]
         .sort(([a], [b]) => b.localeCompare(a))
         .map(([month, items]) => ({
-          key: `month-${year}-${month}`, type: 'month', label: month, year, month, items,
+          key: `month-${year}-${month}`, type: 'month',
+          label: locale.value === 'zh-CN' ? month : monthFormat.value.format(new Date(Number(year), parseInt(month, 10) - 1, 1)),
+          year, month, items,
           open: openMonths.value.has(`${year}${month}`),
         }))
       result.push({ key: `year-${year}`, type: 'year', label: year, year, children, open: openYears.value.has(year) })

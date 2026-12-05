@@ -1,3 +1,4 @@
+import { verifyUserToken } from '../modules/auth/session/token.js'
 import { registerSecretPromptCancelRoute } from '../modules/agent/interactions/secret-cancel.js'
 import {
   registerUserBotCreateRoute,
@@ -81,7 +82,7 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
   if (!auth) return
   registerSessionRoutes(app, auth)
   if (options.enterpriseProjectSync) registerEnterpriseProjectSync(app, auth, options.enterpriseProjectSync)
-  if (options.live) {
+  if (options.live && !options.enterpriseProjectSync?.useAccountEventsForLive) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) => {
       registerLiveRoutes(routes, {
         requireUser: async (request) => { void userFromRequest(request) },
@@ -134,6 +135,10 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
         requireUser: async (request) => { void userFromRequest(request) },
         ownerIdFromRequest: (request) => userFromRequest(request).requestContext.data.ownerId,
         userEmailFromRequest: (request) => userFromRequest(request).email,
+        isDesktopSession: request => {
+          const token = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1]
+          return Boolean(token && verifyUserToken(token, auth.secret).deviceId)
+        },
         store: options.preferences!,
         emailChangeAvailable: options.emailChange?.systemEmailAvailable ?? false,
       })

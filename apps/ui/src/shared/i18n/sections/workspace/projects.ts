@@ -1,6 +1,12 @@
 export const projectMessages = {
   'zh-CN': {
     projects: {
+      recentDone: '最近完成',
+      undated: '未设置日期',
+      deadlineToday: '今天截止',
+      deadlineTomorrow: '明天',
+      deadlineInDays: '{count}天后',
+      deadlineOverdue: '逾期 {count} 天',
       archive: '归档',
       add: '新建项目',
       phase: '阶段',
@@ -85,6 +91,12 @@ export const projectMessages = {
   },
   'ja-JP': {
     projects: {
+      recentDone: '最近完了した項目',
+      undated: '日付未設定',
+      deadlineToday: '今日が期限',
+      deadlineTomorrow: '明日',
+      deadlineInDays: '{count}日後',
+      deadlineOverdue: '{count}日超過',
       archive: 'アーカイブ',
       add: '新規プロジェクト',
       phase: 'フェーズ',
@@ -169,6 +181,12 @@ export const projectMessages = {
   },
   'en-US': {
     projects: {
+      recentDone: 'Recently completed',
+      undated: 'Undated',
+      deadlineToday: 'Due today',
+      deadlineTomorrow: 'Tomorrow',
+      deadlineInDays: 'In {count} days',
+      deadlineOverdue: '{count} day overdue | {count} days overdue',
       archive: 'Archive',
       add: 'New project',
       phase: 'Stage',

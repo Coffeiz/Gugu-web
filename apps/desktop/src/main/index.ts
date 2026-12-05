@@ -94,6 +94,7 @@ import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
 import { registerDesktopIpc } from './ipc/register.js'
 import { createRemoteFeedbackHandlers } from './auth/feedback.js'
 import { createRemoteNotificationHandlers } from './auth/notifications.js'
+import { createDesktopPreferenceSync } from './auth/preference-sync.js'
 import { createDesktopSyncEvents } from './auth/sync-events.js'
 import { createDesktopTrack } from './auth/track.js'
 import { createRemoteSessionStore } from './auth/store.js'
@@ -260,7 +261,15 @@ else {
       const systemProxy = session.fromPartition('gugu-system-proxy')
       await systemProxy.setProxy({ mode: 'system' })
       const networkPreferences = await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
-      let menuLocale = desktopMenuLocale(networkPreferences.locale ?? app.getLocale())
+      let localLocale = networkPreferences.locale
+      let menuLocale = desktopMenuLocale(localLocale ?? app.getLocale())
+      function applyMenuLocale(locale: DesktopAppearancePreferences['locale']) {
+        const next = desktopMenuLocale(locale ?? app.getLocale())
+        if (next === menuLocale) return
+        menuLocale = next
+        updateCliLanguage()
+        refreshApplicationMenus()
+      }
       const cliSettings = desktopCliSettings({ packaged: app.isPackaged, dev: Boolean(devUiUrl), smoke }, process.env)
       function updateCliLanguage() {
         if (!cliSettings?.automatic) return
@@ -291,17 +300,31 @@ else {
       const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
       app.once('will-quit', startDesktopPresence(remoteSessionStore, remoteFetch, () => !suspended && !closing))
       const notificationListeners = new Set<() => void>()
+      const localNotificationsChanged = () => {
+        for (const notify of notificationListeners) notify()
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.scheduleChanged)
+      }
+      const preferenceListeners = new Set<() => void>()
+      const preferenceSync = createDesktopPreferenceSync(remoteFetch, () => {
+        for (const notify of preferenceListeners) notify()
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.preferencesChanged)
+        applyMenuLocale(preferenceSync.overlay().locale ?? localLocale)
+      }, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'))
       const syncEvents = createDesktopSyncEvents(remoteFetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected, () => {
+        projectSyncSchedule.wake()
         for (const notify of notificationListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.remoteNotificationsChanged)
-      })
+      }, preferenceSync.refresh)
       let syncSessionChanged = false
       const stopSyncSession = remoteSessionStore.onChange(session => {
         syncSessionChanged = true
+        preferenceSync.setSession(session)
         if (!suspended && !closing) syncEvents.start(session)
       })
       void remoteSessionStore.read().then(session => {
-        if (!syncSessionChanged && !suspended && !closing) syncEvents.start(session)
+        if (syncSessionChanged || suspended || closing) return
+        preferenceSync.setSession(session)
+        syncEvents.start(session)
       }).catch(() => {})
       app.once('will-quit', () => { stopSyncSession(); syncEvents.stop() })
       desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
@@ -849,14 +872,22 @@ else {
           files.changeProjectDirectory(id, 'restore', () => host.request('projects.board.restore', { id }), readLifecycleProject),
         [DESKTOP_CHANNELS.purgeBoardProject]: (id: unknown) =>
           files.changeProjectDirectory(id, 'purge', () => host.request('projects.board.purge', { id }), readLifecycleProject),
-        [DESKTOP_CHANNELS.updateAppearance]: async (patch: unknown) => {
-          const updated = await host.request<DesktopAppearancePreferences>('preferences.desktop.update', { patch })
-          const nextMenuLocale = desktopMenuLocale(updated.locale ?? app.getLocale())
-          if (nextMenuLocale !== menuLocale) {
-            menuLocale = nextMenuLocale
-            updateCliLanguage()
-            refreshApplicationMenus()
+        [DESKTOP_CHANNELS.appearance]: async (options?: unknown) => {
+          if (options && typeof options === 'object' && 'refreshRemote' in options && options.refreshRemote === true)
+            await preferenceSync.refresh()
+          return {
+            ...await host.request<DesktopAppearancePreferences>('preferences.desktop.get'),
+            ...preferenceSync.overlay(),
           }
+        },
+        [DESKTOP_CHANNELS.updateAppearance]: async (patch: unknown) => {
+          const local = await preferenceSync.save(patch)
+          const saved = local && typeof local === 'object' && !Array.isArray(local) && Object.keys(local).length === 0
+            ? await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
+            : await host.request<DesktopAppearancePreferences>('preferences.desktop.update', { patch: local })
+          const updated = { ...saved, ...preferenceSync.overlay() }
+          localLocale = saved.locale
+          applyMenuLocale(updated.locale)
           const proxyChanged = useSystemProxy !== (updated.useSystemProxy === true)
           useSystemProxy = updated.useSystemProxy === true
           fileOpenPreference = updated.fileOpenPreference
@@ -959,13 +990,13 @@ else {
           return null
         },
         ...desktopTerminalHandlers(host, files.personalRoot),
-        ...scheduleHandlers(host, deliverLocalReminder, true),
+        ...scheduleHandlers(host, deliverLocalReminder, true, projectSyncSchedule.wake),
         [DESKTOP_CHANNELS.deviceInfo]: async () => ({ deviceId: await getDeviceId(), platform: process.platform }),
         [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
         ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
         ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch),
         ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register,
-          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake)),
+          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake, localNotificationsChanged)),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,
@@ -997,6 +1028,9 @@ else {
           }, notify => {
             notificationListeners.add(notify)
             return () => { notificationListeners.delete(notify) }
+          }, notify => {
+            preferenceListeners.add(notify)
+            return () => { preferenceListeners.delete(notify) }
           })
         app.once('before-quit', () => {
           previewAgent.close()

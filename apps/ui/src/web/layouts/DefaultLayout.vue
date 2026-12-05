@@ -209,6 +209,11 @@ onMounted(async () => {
   projectStore.fetchUpcomingCalEvents()
 })
 
+watch([() => liveStore.connected, () => liveStore.rev.preferences], ([connected]) => {
+  const owner = authStore.user?.id
+  if (connected && owner) void prefsStore.fetch(undefined, () => authStore.user?.id === owner)
+})
+
 onBeforeUnmount(() => liveStore.disconnect())
 
 const visibleRoute = computed(() => skeletonRoute.value ?? route)

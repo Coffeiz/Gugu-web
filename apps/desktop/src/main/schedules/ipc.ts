@@ -24,7 +24,7 @@ export async function runScheduledInstruction(host: IpcHost, id: number, fireAt?
   }
 }
 
-export function scheduleHandlers(host: IpcHost, deliver: Deliver, canDeliverInstructions = true): IpcHandlers {
+export function scheduleHandlers(host: IpcHost, deliver: Deliver, canDeliverInstructions = true, onRead?: () => void): IpcHandlers {
   return {
     [DESKTOP_CHANNELS.scheduleTask]: async command => {
       if (!command || typeof command !== 'object' || !('action' in command))
@@ -36,7 +36,11 @@ export function scheduleHandlers(host: IpcHost, deliver: Deliver, canDeliverInst
           ...('before' in command ? { before: command.before } : {}),
           ...('unreadOnly' in command && command.unreadOnly === true ? { unreadOnly: true } : {}),
         })
-        case 'read-notifications': return host.request('notifications.read', { ids: 'ids' in command ? command.ids : null })
+        case 'read-notifications': {
+          const result = await host.request('notifications.read', { ids: 'ids' in command ? command.ids : null })
+          onRead?.()
+          return result
+        }
         case 'channels': return host.request('schedules.channels')
         case 'targets': return host.request('schedules.targets', { platform: 'platform' in command ? command.platform : null })
         case 'list': return host.request('schedules.list', { ...event, ...('before' in command ? { before: command.before } : {}) })

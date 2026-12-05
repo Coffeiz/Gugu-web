@@ -180,6 +180,58 @@ function protocolFixture(protocol: string) {
 }
 
 describe('真实Provider到Canonical Harness组合', () => {
+  const thinkingFrames = (...frames: JsonObject[]) => frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('')
+  const chatDelta = (delta: JsonObject) => ({ choices: [{ delta }] })
+
+  it.each([
+    ['openai', thinkingFrames(chatDelta({ reasoning_content: '合成私有片段' }), chatDelta({ content: '<think>另一私有片段' }),
+      chatDelta({ content: '</think>' })) + final],
+    ['openai', thinkingFrames(chatDelta({ reasoning: '合成私有片段' })) + final],
+    ['openai', thinkingFrames(chatDelta({ reasoning_details: [{ type: 'reasoning.summary', summary: '合成私有片段' }] })) + final],
+    ['openai', thinkingFrames(chatDelta({ content: '<th' }), chatDelta({ content: 'ink>合成私有片段' }),
+      chatDelta({ content: '</think>' })) + final],
+    ['responses', thinkingFrames({ type: 'response.output_item.added', item: { type: 'reasoning', id: 'rs-a' } },
+      { type: 'response.reasoning_summary_text.delta', delta: '合成私有片段' }) + protocolFixture('responses').streamFinal],
+    ['responses', thinkingFrames({ type: 'response.reasoning_text.delta', delta: '合成私有片段' }) + protocolFixture('responses').streamFinal],
+    ['ollama', `${JSON.stringify({ message: { thinking: '合成私有片段' } })}\n${JSON.stringify({ message: { thinking: '续写' } })}\n${protocolFixture('ollama').streamFinal}`],
+    ['anthropic', thinkingFrames(
+      { type: 'message_start', message: { content: [] } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '合成私有片段' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '主回复' } },
+      { type: 'content_block_stop', index: 1 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+      { type: 'message_stop' },
+    )],
+  ])('%s 的思考流在正文前只发布一次无正文的状态事件', async (protocol, script) => {
+    const value = setup([script], { config: protocolFixture(protocol).config })
+    const { events, state } = await collect(value.harness.start(identity))
+    expect(state.status).toBe('completed')
+    const thinking = events.filter(event => event.type === 'provider_thinking')
+    expect(thinking).toHaveLength(1)
+    expect(thinking[0]?.payload).toEqual({})
+    expect(thinking[0]!.sequence).toBeLessThan(events.find(event => event.type === 'token')!.sequence)
+    expect(JSON.stringify(events)).not.toContain('私有片段')
+  })
+
+  it.each(['openai', 'responses', 'ollama', 'anthropic'])('%s 未报告思考时直接显示正文', async protocol => {
+    const { config, streamFinal } = protocolFixture(protocol)
+    const value = setup([streamFinal], { config })
+    const { events, state } = await collect(value.harness.start(identity))
+    expect(state.status).toBe('completed')
+    expect(events.some(event => event.type === 'token')).toBe(true)
+    expect(events.some(event => event.type === 'provider_thinking')).toBe(false)
+  })
+
+  it('正文开始后遇到思考标签也不会重新显示思考状态', async () => {
+    const value = setup([thinkingFrames(chatDelta({ content: '开头' }), chatDelta({ content: '<think>合成私有片段' }),
+      chatDelta({ content: '</think>' })) + final])
+    const { events, state } = await collect(value.harness.start(identity))
+    expect(state.status).toBe('completed')
+    expect(events.some(event => event.type === 'provider_thinking')).toBe(false)
+    expect(JSON.stringify(events)).not.toContain('合成私有片段')
+  })
+
   it('从 Core 真实执行路径发出 Provider body、轮次、用量与终态观测', async () => {
     const observations: AgentObservation[] = []
     const toolRequest = protocolFixture('openai').streamTool

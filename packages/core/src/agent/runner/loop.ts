@@ -1054,6 +1054,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               break
             }
             const item = next.value
+            if (item.type === 'thinking') {
+              // 展示事件不包含模型思考内容，也不推进 Provider 续接游标。
+              yield (await commit({}, 'provider_thinking', {}))!
+              continue
+            }
             const cursor = item.cursor ? snapshotCursor(item.cursor) : null
             if (cursor && streamCursorSequence > 0) {
               if (cursor.sequence < streamCursorSequence || cursor.sequence === streamCursorSequence && cursor.reference === streamCursorReference)

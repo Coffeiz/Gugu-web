@@ -47,7 +47,7 @@ const emit = defineEmits<{
 
 const projectStore = useProjectStore()
 const preferences = usePreferencesStore()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const todayIso = computed(() => localDayKey(new Date()))
 const selectedDate = ref<string | null>(todayIso.value)
 const cursor = ref(new Date(`${todayIso.value.slice(0, 7)}-01T00:00:00`))
@@ -148,7 +148,16 @@ const selectedEvents = computed(() => {
     ...renderEvents.value.filter(event => event.date === date),
   ]
 })
-const upcomingList = computed(() => buildUpcomingList(projects.value, renderEvents.value))
+const upcomingList = computed(() => buildUpcomingList(projects.value, renderEvents.value).map(item => {
+  const days = item.daysLeft
+  if (days === undefined) return item
+  return {
+    ...item,
+    daysLabel: days === 0 ? t('calendar.today')
+      : days === 1 ? t('calendar.tomorrow')
+      : t('calendar.upcomingInDays', days),
+  }
+}))
 const activeRange = computed(() => {
   if (rangeSelect.active && rangeSelect.anchor && hoverRangeEnd.value) {
     const [start, end] = [rangeSelect.anchor, hoverRangeEnd.value].sort()

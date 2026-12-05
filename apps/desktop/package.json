@@ -48,6 +48,7 @@
     "@gugu/desktop-contracts": "workspace:*",
     "@gugu/fs": "workspace:*",
     "@gugu/search": "workspace:*",
+    "@gugu/sync": "workspace:*",
     "@gugu/gateway": "workspace:*",
     "@gugu/log": "workspace:*",
     "@microsoft/mxc-sdk": "1.1.0",

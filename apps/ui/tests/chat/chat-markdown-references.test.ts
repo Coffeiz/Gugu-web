@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
-import { ref, createApp, effectScope, h, nextTick, reactive, shallowRef } from 'vue'
+import { createApp, effectScope, h, nextTick, reactive, shallowRef } from 'vue'
 import { createPinia } from 'pinia'
 import { i18n } from '@/i18n'
 import { mindAccessKey } from '@/services/mindAccess'
@@ -39,7 +39,7 @@ it('把独占一行的本机文件路径转成可打开的聊天链接', () => {
 })
 
 function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = [],
-  overrides: Partial<InstanceType<typeof GuguChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>, queueEditor?: () => boolean) {
+  overrides: Partial<InstanceType<typeof GuguChatComposer>['$props']> = {}, skillList?: () => Promise<unknown>) {
   const onReferenceClick = vi.fn()
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -56,8 +56,7 @@ function mountComposer(catalog: ChatModelCatalog, references: ChatReference[] = 
   const app = createApp({
     setup() {
       provideRuntime(runtime)
-      return () => h(GuguChatComposer, { ...props, ...overrides, ref: composer }, queueEditor?.()
-        ? { 'queue-editor': () => h('textarea', { value: '队列正文' }) } : undefined)
+      return () => h(GuguChatComposer, { ...props, ...overrides, ref: composer })
     },
   }).use(createPinia()).use(i18n)
   app.provide(mindAccessKey, webMindAccess)
@@ -91,34 +90,6 @@ it('后台运行时发送区可以中断，同时保留草稿的发送入口', (
     expect(onInterruptDetachedRun).toHaveBeenCalledOnce()
     host.querySelector<HTMLButtonElement>('.send-btn:not([aria-label])')?.click()
     expect(onSend).toHaveBeenCalledOnce()
-  } finally {
-    app.unmount()
-    host.remove()
-  }
-})
-
-it('在底部编辑排队消息时保留原草稿的编辑器实例', async () => {
-  const editing = ref(false)
-  const catalog: ChatModelCatalog = {
-    selectionKey: 'test:account',
-    list: async () => ({ defaultId: null, items: [] }),
-    read: async () => null,
-    select: async () => {},
-  }
-  const { app, host } = mountComposer(catalog, [], { modelValue: '未发送的原草稿' }, undefined, () => editing.value)
-  try {
-    await vi.waitFor(() => expect(host.querySelector('.ProseMirror')?.textContent).toBe('未发送的原草稿'))
-    const editor = host.querySelector('.ProseMirror')
-    editing.value = true
-    await nextTick()
-    expect(host.querySelector('textarea')?.value).toBe('队列正文')
-    expect(host.querySelector('.ProseMirror')).toBe(editor)
-    expect(host.querySelector<HTMLElement>('.chat-input-editor')?.style.display).toBe('none')
-    editing.value = false
-    await nextTick()
-    expect(host.querySelector('textarea')).toBeNull()
-    expect(editor?.textContent).toBe('未发送的原草稿')
-    expect(host.querySelector<HTMLElement>('.chat-input-editor')?.style.display).not.toBe('none')
   } finally {
     app.unmount()
     host.remove()

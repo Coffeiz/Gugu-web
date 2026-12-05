@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { createApp, h } from 'vue'
+import { createI18n } from 'vue-i18n'
+import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { sanitizeHtml, sanitizeChatHtml, renderMarkdown } from '@/utils/markdown'
 import { markdownToSafePlainText, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
 
@@ -70,6 +73,33 @@ describe('renderMarkdown — marked → 消毒 一体', () => {
     expect(out).toContain('<strong>粗</strong>')
     expect(out).toMatch(/<code>码<\/code>/)
     expect(out).toMatch(/<li>/)
+  })
+})
+
+describe('MarkdownView 通知正文', () => {
+  it('排版行内和块级公式，保留代码里的公式示例和金额', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const markdown = [
+      String.raw`**练习**：$8\div(2\times4)=$，以及 \(a_b + c_d\)。`,
+      String.raw`\[`,
+      String.raw`\frac{1}{2}`,
+      String.raw`\]`,
+      '示例：`$x=1$`，价格：$0.15 / $0.60。',
+    ].join('\n\n')
+    const app = createApp({ render: () => h(MarkdownView, { text: markdown, renderMath: true }) })
+    app.use(createI18n({ legacy: false, locale: 'zh-CN', missingWarn: false, fallbackWarn: false }))
+    try {
+      app.mount(host)
+      await vi.waitFor(() => expect(host.querySelectorAll('.katex')).toHaveLength(3))
+      expect(host.querySelector('.katex-display')).not.toBeNull()
+      expect(host.querySelector('strong')?.textContent).toBe('练习')
+      expect(host.querySelector('code')?.textContent).toBe('$x=1$')
+      expect(host.textContent).toContain('$0.15 / $0.60')
+    } finally {
+      app.unmount()
+      host.remove()
+    }
   })
 })
 

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ProviderEvent } from '../../../src/agent/models.js'
+import { projectAgentRunEvent } from '../../../src/agent/run/event-projection.js'
 import { collect, deferred, fixture, identity, toolCall, usage } from './fixtures.js'
 
 const tokenEvents = (text: string): ProviderEvent[] =>
@@ -33,6 +34,30 @@ it('上游停顿时提交短文本，不等下一条 Provider 事件', { timeout
   const run = collect(harness.start(identity))
   await committed.promise
   resume.resolve()
+  expect((await run).state.status).toBe('completed')
+})
+
+it('模型开始思考后立即发布本轮状态，不等待可见正文', { timeout: 1500 }, async () => {
+  const { harness, ports } = fixture()
+  const resume = deferred<void>()
+  const published = deferred<Awaited<ReturnType<typeof projectAgentRunEvent>>>()
+  ports.provider = { async *stream() {
+    yield { type: 'thinking' }
+    await resume.promise
+    yield { type: 'complete', text: '合成结果', calls: [] }
+  } }
+  ports.publish = async event => {
+    if (event.type === 'provider_thinking')
+      published.resolve(await projectAgentRunEvent(event, { interaction: async () => { throw new Error('未预期的交互') } }))
+  }
+  const run = collect(harness.start(identity))
+  try {
+    expect(await published.promise).toEqual([{
+      type: 'provider_thinking', run_id: identity.runId, round_id: `${identity.runId}:1`,
+    }])
+  } finally {
+    resume.resolve()
+  }
   expect((await run).state.status).toBe('completed')
 })
 

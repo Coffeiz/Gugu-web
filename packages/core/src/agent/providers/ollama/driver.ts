@@ -162,7 +162,10 @@ export const ollamaDriver: ProtocolDriver = {
       if (chunk.error) { observe(() => dependencies.diagnose?.('ollama_stream_error', chunk.error)); throw new ProviderError('upstream', { requestStarted: true, outputStarted: !!content || !!thinking || calls.length > 0 }) }
       const message = record(chunk.message), delta = text(message.content)
       if (delta) { content += delta; yield { type: 'token', text: delta } }
-      thinking += text(message.thinking)
+      const thinkingDelta = text(message.thinking)
+      const startsThinking = !thinking && !!thinkingDelta && !content.trim() && chunk.done !== true
+      thinking += thinkingDelta
+      if (startsThinking) yield { type: 'thinking' }
       appendCalls(chunk, calls, wire, idPrefix)
       if (chunk.done === true) {
         finished = true

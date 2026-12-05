@@ -18,6 +18,7 @@ const supportedFields: readonly PreferenceField[] = [
   { camel: 'stageTemplates', snake: 'stage_templates', kind: 'object-list' },
   { camel: 'pmStagesExpanded', snake: 'pm_stages_expanded', kind: 'boolean' },
   { camel: 'calendarWeekStart', snake: 'calendar_week_start', kind: 'string', persistUnknown: true },
+  { camel: 'calendarDoneMode', snake: 'calendar_done_mode', kind: 'enum', values: ['done', 'deadline'] },
   { camel: 'defaultView', snake: 'default_view', kind: 'string', persistUnknown: true },
   { camel: 'shellEnabled', snake: 'shell_enabled', kind: 'boolean' },
   { camel: 'shellSystemEnabled', snake: 'shell_system_enabled', kind: 'boolean' },
@@ -96,6 +97,7 @@ function normalizePreferences(
   const themeFamily = readField(data, 'themeFamily', 'theme_family')
   const weekStart = readField(data, 'calendarWeekStart', 'calendar_week_start')
   const defaultView = readField(data, 'defaultView', 'default_view')
+  const calendarDoneMode = readField(data, 'calendarDoneMode', 'calendar_done_mode')
   const stages = readField(data, 'lastStages', 'last_stages')
   const templates = readField(data, 'stageTemplates', 'stage_templates')
   const imToolMode = readField(data, 'imToolDisplayMode', 'im_tool_display_mode')
@@ -111,6 +113,7 @@ function normalizePreferences(
     customReplyStyleEnabled: pythonTruthy(readField(data, 'customReplyStyleEnabled', 'custom_reply_style_enabled')),
     pmStagesExpanded: pythonTruthy(readField(data, 'pmStagesExpanded', 'pm_stages_expanded')),
     calendarWeekStart: weekStart === 'sunday' ? 'sunday' : 'monday',
+    ...(calendarDoneMode === 'done' || calendarDoneMode === 'deadline' ? { calendarDoneMode } : {}),
     defaultView: typeof defaultView === 'string' && defaultViews.has(defaultView) ? defaultView : 'projects',
     shellEnabled: pythonTruthy(readField(data, 'shellEnabled', 'shell_enabled') ?? true),
     shellSystemEnabled: pythonTruthy(readField(data, 'shellSystemEnabled', 'shell_system_enabled') ?? false),

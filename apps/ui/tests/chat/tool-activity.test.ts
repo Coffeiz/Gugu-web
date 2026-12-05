@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, ref } from 'vue'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter, routerKey } from 'vue-router'
 import { i18n } from '@/i18n'
 import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
 import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
+import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
 import { chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 import { formatToolDuration, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
@@ -36,6 +39,29 @@ it('工具前的空白助手占位不产生气泡，链接按钮和后续正文�
   expect(projection.rows[0]?.tools?.map(tool => tool.id)).toEqual([2, 4])
 })
 
+it('工具活动只在展开详情中显示单项失败状态', async () => {
+  const tools = [message(1, 'tool', { toolLabel: '检索甲', toolStatus: 'error' })]
+  const expanded = ref(false)
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(GuguChatToolActivity, { tools, expanded: expanded.value, expandedTools: new Set<string>(),
+      sessionId: 10, awaitingReply: false, onToggle: () => { expanded.value = !expanded.value } }),
+  })
+  app.use(i18n).mount(host)
+  try {
+    const failed = i18n.global.t('chatUi.toolActivityFailed', { count: 1 })
+    const summary = host.querySelector('button')!
+    expect(host.textContent).not.toContain(failed)
+    summary.click()
+    await nextTick()
+    expect(summary.textContent).not.toContain(failed)
+    expect(host.querySelector('.activity-details')?.textContent).not.toContain(failed)
+    expect(host.querySelector('.activity-details')?.textContent).toContain(i18n.global.t('chatUi.toolFailed'))
+  } finally {
+    app.unmount()
+  }
+})
+
 it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状态', async () => {
   const tools = reactive([
     message(1, 'tool', { toolLabel: '检索甲', toolStatus: 'running', toolDurationMs: 400, toolDetailsAvailable: true,
@@ -61,7 +87,7 @@ it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状�
     tools[1]!.toolStatus = 'error'
     await nextTick()
     await vi.waitFor(() => expect(host.textContent).toContain(i18n.global.t('chatUi.toolActivityTotal', { count: 2 })))
-    expect(host.textContent).toContain(i18n.global.t('chatUi.toolActivityFailed', { count: 1 }))
+    expect(host.textContent).not.toContain(i18n.global.t('chatUi.toolActivityFailed', { count: 1 }))
     expect(host.querySelector('[title="' + i18n.global.t('chatUi.toolActivityDuration', { duration: '5.4s' }) + '"]')?.textContent?.trim()).toBe('5.4s')
     host.querySelector('button')!.click()
     await nextTick()
@@ -125,6 +151,72 @@ it('工具之间的短空档不闪状态，长空档显示处理中，确认和�
   } finally {
     app.unmount()
     vi.useRealTimers()
+  }
+})
+
+it('工具组完成后显示模型响应阶段，退出生成态后恢复工具汇总', async () => {
+  vi.useFakeTimers()
+  const tools = [message(1, 'tool', { toolStatus: 'success' })]
+  const awaitingReply = ref(true)
+  const replyStatus = ref(i18n.global.t('chatUi.waitingForModel'))
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(GuguChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
+      sessionId: 10, awaitingReply: awaitingReply.value, replyStatus: replyStatus.value }),
+  })
+  app.use(i18n).mount(host)
+  try {
+    await vi.advanceTimersByTimeAsync(300)
+    expect(host.textContent).toContain(replyStatus.value)
+    expect(host.querySelectorAll('.activity-dots i')).toHaveLength(3)
+    replyStatus.value = i18n.global.t('chatUi.modelThinking')
+    await nextTick()
+    expect(host.textContent).toContain(replyStatus.value)
+    expect(host.querySelectorAll('.activity-dots i')).toHaveLength(3)
+    awaitingReply.value = false
+    await nextTick()
+    expect(host.textContent).not.toContain(replyStatus.value)
+    expect(host.querySelector('.activity-dots')).toBeNull()
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it('独立的模型等待和思考状态都会显示三点，收到正文后收起', async () => {
+  const statusKind = ref('model')
+  const statusTyped = ref(i18n.global.t('chatUi.waitingForModel'))
+  const messages = ref([message(1, 'user', { text: '测试消息' })])
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(GuguChatMessageList, {
+      messages: messages.value, sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer',
+      copiedId: null, voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: true,
+      statusKind: statusKind.value, statusTyped: statusTyped.value, sessionSettling: false,
+    }),
+  })
+  const router = createRouter({ history: createMemoryHistory(), routes: [] })
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  try {
+    app.use(i18n).use(createPinia()).provide(routerKey, router).mount(host)
+    await nextTick()
+    expect(host.textContent).toContain(statusTyped.value)
+    expect(host.querySelectorAll('.chat-generation-status .activity-dots i')).toHaveLength(3)
+    statusTyped.value = i18n.global.t('chatUi.modelThinking')
+    await nextTick()
+    expect(host.textContent).toContain(statusTyped.value)
+    expect(host.querySelectorAll('.chat-generation-status .activity-dots i')).toHaveLength(3)
+    statusKind.value = ''
+    messages.value.push(message(2, 'ai', { text: '测试回复' }))
+    await nextTick()
+    expect(host.querySelector('.chat-generation-status')).toBeNull()
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
   }
 })
 

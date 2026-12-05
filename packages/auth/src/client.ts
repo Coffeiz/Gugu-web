@@ -111,10 +111,11 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
             if (response.ok) return readRemoteJson(response, 4096)
             await response.body?.cancel()
           }).catch(() => undefined)
-        const flags = capabilities as { projects?: unknown; workspace?: unknown; taskNotices?: unknown } | undefined
+        const flags = capabilities as { projects?: unknown; workspace?: unknown; taskNotices?: unknown; preferences?: unknown } | undefined
         if (flags?.projects === 1) session.projectSync = true
         if (deviceId && flags?.workspace === 1) session.workspaceSync = true
         if (deviceId && flags?.taskNotices === 1) session.taskNoticeSync = true
+        if (deviceId && flags?.preferences === 1) session.preferenceSync = true
       }
       return { session, user }
     },

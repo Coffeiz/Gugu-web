@@ -195,14 +195,14 @@ function scheduleFields(data: Record<string, unknown>) {
     .filter(([, value]) => value !== undefined))
 }
 
-function watchPreviewChanges(action: string, eventType: string, listener: () => void) {
+function watchPreviewChanges(action: string, eventType: string, listener: () => void, background = false) {
   if (!createPreviewBridge()) return
   const controller = new AbortController()
   let retry: number | undefined
   let delay = 1_000
   let pending = false
   const flush = () => {
-    if (!pending || document.visibilityState !== 'visible') return
+    if (!pending || (!background && document.visibilityState !== 'visible')) return
     pending = false
     listener()
   }
@@ -257,8 +257,8 @@ export const desktopRemoteNotifications = {
     const result = await call(bridge => bridge.remoteNotifications?.({ action: 'count', systemOnly: true }) ?? Promise.resolve({ ok: true, result: null } as const))
     return result && 'count' in result ? result.count : 0
   },
-  async list() {
-    const result = await call(bridge => bridge.remoteNotifications?.({ action: 'list' }) ?? Promise.resolve({ ok: true, result: null } as const))
+  async list(cachedOnly = false) {
+    const result = await call(bridge => bridge.remoteNotifications?.({ action: 'list', cachedOnly }) ?? Promise.resolve({ ok: true, result: null } as const))
     return result && 'notices' in result ? result : null
   },
   markRead: (ids: number[], scope: string) => call(bridge => bridge.remoteNotifications({ action: 'read', ids, scope })),
@@ -323,7 +323,12 @@ export const desktopData = {
   }),
   search: (queries: string[], expansion?: number) => call(bridge => expansion === undefined ? bridge.search(queries) : bridge.search(queries, expansion)),
   readLogs: (kind: Parameters<DesktopBridge['readLogs']>[0]) => call(bridge => bridge.readLogs(kind)),
-  appearance: () => call(bridge => bridge.appearance()),
+  appearance: (options?: { refreshRemote?: boolean }) => call(bridge => options ? bridge.appearance(options) : bridge.appearance()),
+  onPreferencesChanged(listener: () => void) {
+    const native = nativeDesktopBridge()
+    if (native) return native.onPreferencesChanged?.(listener)
+    return watchPreviewChanges('watchPreferences', 'preferences_changed', listener, true)
+  },
   agentUsage: () => call(bridge => bridge.agentUsage()),
   agentPreference: (kind: DesktopAgentPreferenceKind, patch?: DesktopAgentPreferencePatch) => call(bridge => patch === undefined ? bridge.agentPreference(kind) : bridge.agentPreference(kind, patch)),
   clearAgentMemory: () => call(bridge => bridge.clearAgentMemory()),

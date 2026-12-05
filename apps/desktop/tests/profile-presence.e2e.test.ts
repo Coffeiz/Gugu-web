@@ -16,7 +16,7 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   const client = createRemoteAuthClient()
   const login = { username, password, provider: 'official-saas' as const, server: origin! }
   const { session } = await client.login(login, device)
-  await client.login(login, device)
+  const { session: secondSession } = await client.login(login, device)
   const desktop = { Authorization: 'Bearer ' + session.token }
   const web = await post('auth/login', { username, password }, { 'X-Auth-Transport': 'cookie' })
   const cookie = web.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ')
@@ -30,7 +30,12 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   })
   expect(patch.status).toBe(200)
   expect((await client.restore(session)).displayName).toBe('网页合成名称')
-  expect((await send('auth/presence', { method: 'POST', headers: desktop })).status).toBe(204)
+  const reportPresence = (headers: Record<string, string>) => send('auth/presence', { method: 'POST', headers })
+  expect((await reportPresence({ ...desktop, 'X-Gugu-Desktop-Platform': 'darwin' })).status).toBe(204)
+  expect((await reportPresence(desktop)).status).toBe(204)
+  expect((await reportPresence({ Authorization: 'Bearer ' + secondSession.token })).status).toBe(204)
+  expect((await reportPresence({ ...desktop, 'X-Gugu-Desktop-Platform': 'unsupported' })).status).toBe(204)
+  expect((await reportPresence({ Cookie: cookie, 'X-CSRF-Token': csrf!, 'X-Gugu-Desktop-Platform': 'win32' })).status).toBe(204)
   expect((await send('auth/presence', { method: 'POST', headers: { Cookie: cookie } })).status).toBe(401)
   const another = username + '_other'
   expect((await post('auth/register', { username: another, password, email: another + '@example.test' })).status).toBe(201)
@@ -44,12 +49,12 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   const rows = await online({ Cookie: cookie })
   expect(rows).toHaveLength(2)
   expect(rows).toEqual(expect.arrayContaining([
-    expect.objectContaining({ client: 'desktop', device_id: device, current: false }),
-    expect.objectContaining({ client: 'web', device_id: null, current: true }),
+    expect.objectContaining({ client: 'desktop', device_id: device, current: false, platform: 'darwin' }),
+    expect.objectContaining({ client: 'web', device_id: null, current: true, platform: null }),
   ]))
   expect(rows.every((row: Record<string, unknown>) => !('token_hash' in row) && !('email' in row))).toBe(true)
   expect(await online({ Authorization: 'Bearer ' + other.session.token })).toEqual([
-    expect.objectContaining({ client: 'desktop', current: true }),
+    expect.objectContaining({ client: 'desktop', current: true, platform: null }),
   ])
   const otherRows = await online({ Authorization: 'Bearer ' + other.session.token })
   expect(otherRows[0].device_id).not.toBe(device)

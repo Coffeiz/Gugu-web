@@ -50,6 +50,7 @@ export const remoteSessionSchema = z.object({
   projectSync: z.literal(true).optional(),
   workspaceSync: z.literal(true).optional(),
   taskNoticeSync: z.literal(true).optional(),
+  preferenceSync: z.literal(true).optional(),
   provider: z.enum(['self-hosted', 'official-saas']),
   origin: z.string(),
   accountId: remoteUserSchema.shape.id,

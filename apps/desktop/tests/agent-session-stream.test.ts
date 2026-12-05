@@ -45,14 +45,15 @@ it('桌面待发送队列使用 Core SQLite 命令并保留操作标识', async 
   }, operationId)
 })
 
-it('桌面运行被 Core 确认后立即发送 Web SSE 的 session_id 事件', async () => {
+it('桌面运行先发送接收回执，再转发模型思考和工具状态', async () => {
   const request = vi.fn(async <T,>(method: string): Promise<T> => {
     if (method === 'agent.sessions.startRun') return { run_id: 'synthetic-run', session_id: 7, user_message_id: 41 } as T
     if (method === 'agent.sessions.events') return {
       runId: 'synthetic-run', events: [
+        { type: 'provider_thinking', run_id: 'synthetic-run', round_id: 'synthetic-run:1' },
         { type: 'tool_done', name: 'web_search', status: 'success' },
         { type: 'interaction_required', prompt_id: 4, core_run_id: 'synthetic-run', options: [] },
-      ], cursor: 2, status: 'waiting', hasMore: false,
+      ], cursor: 3, status: 'waiting', hasMore: false,
     } as DesktopAgentEventPage as T
     return { messages: [] } as T
   })
@@ -67,6 +68,7 @@ it('桌面运行被 Core 确认后立即发送 Web SSE 的 session_id 事件', a
   expect(request).toHaveBeenCalledWith('agent.sessions.events', { id: 7, stateOnly: true })
   expect(events[0]).toMatchObject({ type: 'session_id', session_id: 7, user_message_id: 41, run_id: 'synthetic-run' })
   expect(events.slice(1)).toEqual([
+    { type: 'projected', operationId: '00000000-0000-4000-8000-000000000003', event: { type: 'provider_thinking', run_id: 'synthetic-run', round_id: 'synthetic-run:1' } },
     { type: 'projected', operationId: '00000000-0000-4000-8000-000000000003', event: { type: 'tool_done', name: 'web_search', status: 'success' } },
     { type: 'projected', operationId: '00000000-0000-4000-8000-000000000003', event: { type: 'interaction_required', prompt_id: 4, core_run_id: 'synthetic-run', options: [] } },
   ])

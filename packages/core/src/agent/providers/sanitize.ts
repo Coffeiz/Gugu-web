@@ -2,6 +2,7 @@
 export class ThinkingTextFilter {
   #pending = ''
   #hidden = false
+  get isThinking(): boolean { return this.#hidden }
   feed(chunk: string): string {
     this.#pending += chunk
     let output = ''
@@ -48,6 +49,7 @@ export class ProviderStreamSanitizer {
   #pending = ''
   #cut = false
   constructor(readonly markers: readonly string[] = []) {}
+  get isThinking(): boolean { return !this.#cut && this.#thinking.isThinking }
   feed(chunk: string): string {
     if (this.#cut) return ''
     this.#pending += chunk

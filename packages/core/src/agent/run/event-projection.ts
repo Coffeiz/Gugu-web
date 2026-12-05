@@ -15,6 +15,8 @@ export async function projectAgentRunEvent(event: RunEvent, ports: AgentRunEvent
   if (event.type === 'round_start')
     events.push({ type: 'round_start', run_id: event.identity.runId, round_id: `${event.identity.runId}:${event.round}`,
       ...(Array.isArray(payload.steered) ? { steered: payload.steered } : {}) })
+  if (event.type === 'provider_thinking')
+    return [{ type: 'provider_thinking', run_id: event.identity.runId, round_id: `${event.identity.runId}:${event.round}` }]
   if (event.type === 'run_waiting')
     events.push({ type: 'run_waiting', run_id: event.identity.runId })
   if (event.type === 'round_start' && Array.isArray(payload.subagentDisplays)) {

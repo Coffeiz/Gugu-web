@@ -7,6 +7,9 @@ export const calendarUi = {
 export const calendarMessages = {
   'zh-CN': {
     calendar: {
+      manage: '管理日历',
+      tomorrow: '明天',
+      upcomingInDays: '{count}天后',
       year: '年',
       month: '月',
       week: '周',
@@ -31,6 +34,9 @@ export const calendarMessages = {
   },
   'ja-JP': {
     calendar: {
+      manage: 'カレンダーを管理',
+      tomorrow: '明日',
+      upcomingInDays: '{count}日後',
       year: '年',
       month: '月',
       week: '週',
@@ -55,6 +61,9 @@ export const calendarMessages = {
   },
   'en-US': {
     calendar: {
+      manage: 'Manage calendars',
+      tomorrow: 'Tomorrow',
+      upcomingInDays: 'In {count} days',
       year: '',
       month: 'Month',
       week: 'Week',

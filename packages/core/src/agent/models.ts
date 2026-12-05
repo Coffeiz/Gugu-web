@@ -781,6 +781,8 @@ export type ProviderEvent = {
   readonly type: 'token'
   readonly text: string
 } | {
+  readonly type: 'thinking'
+} | {
   readonly type: 'usage'
   readonly usage: Usage
 } | {
@@ -813,7 +815,7 @@ export interface RunEvent {
   readonly identity: RunIdentity
   readonly sequence: number
   readonly round: number
-  readonly type: 'run_started' | 'round_start' | 'token' | 'text_end' | 'round_end' | 'tool_call' | 'tool_done' | 'interaction_required' | 'interaction_resolved' | 'compaction' | 'provider_diagnostic' | 'retry' | 'run_waiting' | 'run_resumed' | 'final'
+  readonly type: 'run_started' | 'round_start' | 'provider_thinking' | 'token' | 'text_end' | 'round_end' | 'tool_call' | 'tool_done' | 'interaction_required' | 'interaction_resolved' | 'compaction' | 'provider_diagnostic' | 'retry' | 'run_waiting' | 'run_resumed' | 'final'
   readonly payload: Readonly<Record<string, unknown>>
 }
 

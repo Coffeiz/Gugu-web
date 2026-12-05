@@ -147,8 +147,19 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
   const body = requestBody(input, deps, true)
   const items = new Map<string, { item: JsonObject; order: number }>(), args = new Map<string, string>()
   let output = '', status: string | null = null, incomplete: string | null = null, usage = unknownUsage, terminal = false
+  let thinkingAnnounced = false
   try { for await (const event of requestEvents(deps, openaiHttpRequest(input, body, 'responses'), input.signal)) {
     const data = record(event.data), type = text(data.type) || event.event
+    if (!thinkingAnnounced && !output.trim() && (
+      (type === 'response.output_item.added' && record(data.item).type === 'reasoning')
+      || (type === 'response.content_part.added' && record(data.part).type === 'reasoning_text')
+      || type === 'response.reasoning_summary_part.added'
+      || type === 'response.reasoning_summary_text.delta'
+      || type === 'response.reasoning_text.delta'
+    )) {
+      thinkingAnnounced = true
+      yield { type: 'thinking' }
+    }
     if (type === 'response.output_text.delta') { const delta = text(data.delta); output += delta; if (delta) yield { type: 'token', text: delta } }
     else if (type === 'response.output_item.added' || type === 'response.output_item.done') {
       const item = record(data.item), key = text(item.id || item.call_id) || `index-${finite(data.output_index) ?? items.size}`

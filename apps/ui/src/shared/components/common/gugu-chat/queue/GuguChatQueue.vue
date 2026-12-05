@@ -32,7 +32,7 @@
         <template v-if="editable && canChangeQueueItem(item)">
           <button type="button" class="chat-pending-steer" :disabled="queueSaving || editing" @click="emit('editQueued', item)">{{ t('chatUi.queueEditAction') }}</button>
         </template>
-        <button v-if="!item.steeringRunId && !item.steering && !item.claimed" type="button" class="chat-pending-remove"
+        <button v-if="!item.steeringRunId && !item.steering && !item.claimed" type="button" class="chat-pending-remove" :disabled="editing"
           :title="t('chatUi.removeQueued')" :aria-label="t('chatUi.removeQueued')" @click="emit('removeQueued', item.queueId, item.key)">
           <Icon name="action.close" :size="12" />
         </button>

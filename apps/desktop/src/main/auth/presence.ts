@@ -12,7 +12,11 @@ export function startDesktopPresence(store: ReturnType<typeof createRemoteSessio
       if (stopped || !canSend() || session?.provider !== 'official-saas') return
       const send = bindRemoteSession(fetch)(session)
       if (!send) return
-      const response = await send('/api/v1/auth/presence', { method: 'POST', signal: AbortSignal.timeout(5_000) })
+      const response = await send('/api/v1/auth/presence', {
+        method: 'POST',
+        headers: { 'X-Gugu-Desktop-Platform': process.platform },
+        signal: AbortSignal.timeout(5_000),
+      })
       await response.body?.cancel()
     } catch { /* 暂时离线时等待下一个在线信号。 */ }
     finally { pending = false }

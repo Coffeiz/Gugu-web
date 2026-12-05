@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderMarkdown, sanitizeHtml, sanitizeChatHtml } from '@/utils/markdown'
-import { renderMarkdownMath } from '@/utils/chart/math'
+import { normalizeMarkdownMathSource, renderMarkdownMath } from '@/utils/chart/math'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'
 import { createMarkdownTableViewport } from './markdownTableViewport'
 import { createMarkdownStreamMotion } from './markdownStreamMotion'
@@ -23,7 +23,7 @@ const props = defineProps({
   html: { type: String, default: null },
   // 聊天路径：额外放行 gugu:// 动作链接（由 GuguChat onChatActionClick 处理）；其余仍严格消毒
   chat: { type: Boolean, default: false },
-  // 仅聊天消息显式开启，避免在全站通知和侧栏 Markdown 中改变渲染范围。
+  // 由支持公式的展示入口显式开启。
   renderMath: { type: Boolean, default: false },
   streamMotion: { type: Boolean, default: false },
   preserveSmartBlocks: { type: Boolean, default: false },
@@ -76,7 +76,7 @@ async function renderMermaidBlocks(): Promise<void> {
 const rendered = computed(() =>
   props.html != null
     ? (props.chat ? sanitizeChatHtml(props.html) : sanitizeHtml(props.html))
-    : renderMarkdown(props.text))
+    : renderMarkdown(props.renderMath ? normalizeMarkdownMathSource(props.text) : props.text))
 
 // 用上一份已消毒的 HTML 比较，保留图表、输入框和展开区域的实时 DOM 状态。
 let previousMarkup: HTMLTemplateElement | undefined
