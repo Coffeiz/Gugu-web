@@ -188,6 +188,7 @@ async function readAttachment(id: string) {
 async function readVoiceAvailability() {
   if (!attachmentsAvailable) return { available: false }
   const result = await requestDesktopAuxiliaryModel({ action: 'list' })
+  if (result && 'items' in result && typeof result.voiceAvailable === 'boolean') return { available: result.voiceAvailable }
   return {
     available: !!result && 'items' in result && result.items.some(
       model => model.capability === 'speech_to_text' && model.enabled && supportsConfiguredVoiceModel(model),

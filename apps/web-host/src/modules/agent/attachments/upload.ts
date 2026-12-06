@@ -21,6 +21,7 @@ export interface AgentAttachmentUploadOperations {
   capacity(ownerId: string): Promise<number>
   stage(ownerId: string, input: AgentAttachmentUploadInput): Promise<{
     attach_id: string; name: string; ext: string; size: number; kind: string
+    transcript?: string
     duration: number | null; img_width: number | null; img_height: number | null; qq_face: boolean | null
   }>
 }

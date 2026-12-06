@@ -77,7 +77,6 @@ import { registerAdminEmailTestRoute } from '../modules/admin/email.js'
 import { type AdminEmailPublishOperations } from '../modules/admin/email.js'
 import { type AdminEmailTranslateOptions } from '../modules/admin/email.js'
 import { type AdminPromptOptions } from '../modules/admin/prompts.js'
-import { type LlmStrategyRouteOptions } from '../modules/admin/llm-strategy.js'
 import { type LlmPresetSelectionOptions } from '../modules/admin/llm.js'
 import { type LlmCapabilityOverrideOptions } from '../modules/admin/llm-probe.js'
 import { type LlmPresetMutationOptions } from '../modules/admin/llm-settings.js'
@@ -407,7 +406,6 @@ export interface WebUiOptions {
   adminEmailTest?: Omit<Parameters<typeof registerAdminEmailTestRoute>[1], 'requireAdmin'>
   adminEmailPublish?: AdminEmailPublishOperations
   adminEmailTranslate?: Omit<AdminEmailTranslateOptions, 'requireAdmin'>
-  llmStrategy?: Omit<LlmStrategyRouteOptions, 'requireAdmin'>
   llmPresetSelection?: Omit<LlmPresetSelectionOptions, 'requireAdmin'>
   llmCapabilityOverrides?: Omit<LlmCapabilityOverrideOptions, 'requireAdmin'>
   llmPresetMutations?: Omit<LlmPresetMutationOptions, 'requireAdmin'>

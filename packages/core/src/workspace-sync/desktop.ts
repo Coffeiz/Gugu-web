@@ -10,6 +10,8 @@ const cursorSchema = z.string().regex(/^(0|[1-9][0-9]{0,18})$/u)
 const commands = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status') }),
   z.object({ action: z.literal('enable-auto'), canvas: z.boolean().optional() }),
+  z.object({ action: z.literal('bind-seed') }),
+  z.object({ action: z.literal('disable-auto') }),
   z.object({ action: z.literal('enroll') }),
   z.object({ action: z.literal('prepare') }),
   z.object({ action: z.literal('read-pending'), offset: z.number().int().nonnegative() }),
@@ -27,7 +29,7 @@ type Link = {
   base: string; seenVersion?: number; rejected?: string
 }
 type State = {
-  account: string; cursor: string; initialized: boolean; canvasEnabled?: boolean; links: Record<string, Link>; pending?: WorkspaceMutation
+  account: string; cursor: string; initialized: boolean; canvasEnabled?: boolean; receiveOnly?: boolean; canvasSeedOnly?: boolean; links: Record<string, Link>; pending?: WorkspaceMutation
 }
 type Clock = { kind: WorkspaceKind; record_id: number; generation: string; operated_at: string }
 
@@ -79,13 +81,30 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
       VALUES(${owner},${JSON.stringify(value)}) ON CONFLICT(user_id)
       DO UPDATE SET state_json=excluded.state_json`.execute(tx)
     if (command.action === 'status') return {
-      bound: state?.account === account, automatic: state?.account === account,
-      initialized: state?.initialized, cursor: state?.cursor, canvasEnabled: state?.canvasEnabled === true,
+      bound: state?.account === account, automatic: state?.account === account && !state.receiveOnly, receiveOnly: state?.receiveOnly,
+      initialized: state?.initialized, cursor: state?.cursor, canvasEnabled: state?.canvasEnabled === true, canvasSeedOnly: state?.canvasSeedOnly,
       rejectedCount: Object.values(state?.links ?? {}).filter(link => link.rejected !== undefined).length,
     }
-    if (command.action === 'enable-auto') {
-      if (!state) await save({ account, cursor: '0', initialized: false, links: {}, canvasEnabled: command.canvas })
-      else if (command.canvas && !state.canvasEnabled) await save({ ...state, cursor: '0', initialized: false, canvasEnabled: true })
+    if (command.action === 'disable-auto') {
+      if (state?.account === account) await save({ ...state, receiveOnly: true })
+      return null
+    }
+    if (command.action === 'enable-auto' || command.action === 'bind-seed') {
+      const seed = command.action === 'bind-seed'
+      const canvas = seed || command.canvas
+      if (!state) await save({ account, cursor: '0', initialized: false, links: {}, canvasEnabled: canvas, receiveOnly: seed, canvasSeedOnly: seed })
+      else {
+        const expandCanvas = canvas && !state.canvasEnabled
+        const enableFullCanvas = canvas && !seed && state.canvasSeedOnly
+        if (expandCanvas || enableFullCanvas || (!seed && state.receiveOnly)) {
+          await save({
+            ...state,
+            ...(expandCanvas || enableFullCanvas ? { cursor: '0', initialized: false, canvasEnabled: true } : {}),
+            receiveOnly: seed && state.receiveOnly,
+            canvasSeedOnly: expandCanvas && seed ? true : canvas && !seed ? false : state.canvasSeedOnly,
+          })
+        }
+      }
       return null
     }
     if (!state || state.account !== account) throw new CoreError('invalid_request', '尚未开启日历和笔记同步')
@@ -98,12 +117,12 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
     const all = async () => {
       const clocks = (await sql<Clock>`SELECT kind,record_id,generation,operated_at FROM desktop_workspace_clock
         WHERE user_id=${owner}`.execute(tx)).rows
-      if (active.canvasEnabled) clocks.push(...(await sql<Clock>`SELECT 'canvas' AS kind,record_id,generation,operated_at
+      if (active.canvasEnabled && !active.canvasSeedOnly) clocks.push(...(await sql<Clock>`SELECT 'canvas' AS kind,record_id,generation,operated_at
         FROM desktop_canvas_clock WHERE user_id=${owner}`.execute(tx)).rows)
       const index = new Map(clocks.map(value => [value.kind + ':' + value.record_id, value]))
       const rows = new Map<string, Awaited<ReturnType<typeof listWorkspaceRecordVersions>>[number]>()
       for (const kind of workspaceKind.options) {
-        if (kind === 'canvas' && !active.canvasEnabled) continue
+        if (kind === 'canvas' && (!active.canvasEnabled || active.canvasSeedOnly)) continue
         for (const row of await listWorkspaceRecordVersions(tx, owner, kind)) rows.set(kind + ':' + row.id, row)
       }
       return { index, rows }
@@ -155,6 +174,7 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
       const { index, rows } = await all()
       let changed = false
       for (const [syncId, link] of Object.entries(state.links)) {
+        if (link.kind === 'canvas' && state.canvasSeedOnly) continue
         const key = link.kind + ':' + link.id
         const latest = index.get(key)
         const match = link.generation === latest?.generation ? rows.get(key) : undefined

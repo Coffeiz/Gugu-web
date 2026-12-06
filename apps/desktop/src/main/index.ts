@@ -17,6 +17,7 @@ import { consumeDesktopImText } from './im/gateway/interactions/text.js'
 import { createDesktopQqReferences } from './im/gateway/platforms/qq/references.js'
 import { createDesktopQqGateway } from './im/gateway/platforms/qq/index.js'
 import { createDesktopFeishuGateway } from './im/gateway/platforms/feishu/index.js'
+import { createDesktopCloudVoice } from './agent/cloud/voice.js'
 import { createDesktopRecordingTranscriber } from './agent/voice-recording.js'
 import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './im/gateway/platforms/wechat/index.js'
 import { createRequire } from 'node:module'
@@ -61,7 +62,6 @@ import { createDesktopRuntimeLog, desktopLogSinks } from './log/index.js'
 import {
   app,
   BrowserWindow,
-  ipcMain,
   powerMonitor,
   Menu,
   Tray,
@@ -85,6 +85,8 @@ import {
   desktopReply,
   DesktopError,
 } from './core-host.js'
+import { createWorkspaceScope } from './workspace/scope.js'
+import { createLocalWorkspaceSync } from './auth/local-seed.js'
 import { workspaceHandlers } from './workspace/ipc.js'
 import { createDesktopCalendarSync } from './calendar-sync/google-oauth.js'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
@@ -99,6 +101,8 @@ import { createDesktopSyncEvents } from './auth/sync-events.js'
 import { createDesktopTrack } from './auth/track.js'
 import { createDesktopMemorySync, createDesktopMemorySyncStore } from './auth/memory-sync.js'
 import { createRemoteSessionStore } from './auth/store.js'
+import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from './auth/workspaces.js'
+import type { RemoteSession } from '@gugu/auth/contracts'
 
 
 import { createDesktopProjectSync, createProjectSyncSchedule } from './auth/project-sync.js'
@@ -110,6 +114,7 @@ import { DesktopLifecycle } from './lifecycle.js'
 import {
   createMainWindowSizeStore,
   secureWindow,
+  setDesktopWindowSession,
   trustedCaller,
   windowOptions,
   uiResourcePath,
@@ -166,45 +171,76 @@ if (!app.requestSingleInstanceLock()) {
 }
 else {
   const report = createDesktopRuntimeLog(dataDirectory)
-  let lifecycle: DesktopLifecycle | undefined,
-    quitting = false
-  let qq: ReturnType<typeof createDesktopQqGateway> | undefined
-  let feishu: ReturnType<typeof createDesktopFeishuGateway> | undefined
-  let wechat: ReturnType<typeof createDesktopWechatGateway> | undefined
-  let telegram: ReturnType<typeof createDesktopTelegramGateway> | undefined
-  let closing = false
+  let quitting = false
+  let applicationClosing = false
+  let transitioning = false
   let tray: Tray | undefined
   let openMainWindow = () => {}
-  let gatewayPower: ReturnType<typeof createGatewayPowerPolicy> | undefined
-  let stopReminders: (() => void) | undefined
-  let shutdown: Promise<void> | undefined
-  function closeDesktop() {
-    if (shutdown) return shutdown
-    closing = true
-    gatewayPower?.close()
-    if (tray && !tray.isDestroyed()) tray.destroy()
-    stopReminders?.()
-    shutdown = Promise.allSettled([telegram?.stop(), wechat?.stop(), feishu?.stop(), qq?.stop()]).then(async results => {
-      for (const result of results) if (result.status === 'rejected') report('host.stop_failed', { error: result.reason })
-      await lifecycle?.close()
-      report('host.stopped')
-    })
-    return shutdown
-  }
-  app.on('before-quit', (event) => {
-    if (quitting || !lifecycle) return
-    event.preventDefault()
-    if (closing) return
-    void closeDesktop().catch(error => report('host.stop_failed', { error })).finally(() => {
+  let workspaceWindow: BrowserWindow | undefined
+  let disposeWorkspace: (keep?: BrowserWindow) => Promise<void> = async () => {}
+  const installationDirectory = app.getPath('userData')
+  const filesRoot = join(smoke ? installationDirectory : app.getPath('documents'), 'Gugu-data')
+  const installationSessions = createRemoteSessionStore(installationDirectory, safeStorage)
+  const reportStopError = (error: unknown) => report('host.stop_failed', { error })
+  function closeApplication() {
+    if (applicationClosing || transitioning) return
+    applicationClosing = true
+    void disposeWorkspace().catch(reportStopError).finally(() => {
       quitting = true
       app.quit()
     })
+  }
+  app.on('before-quit', event => {
+    if (quitting) return
+    event.preventDefault()
+    closeApplication()
   })
-  app.on('window-all-closed', () => { if (!tray) app.quit() })
+  app.on('window-all-closed', () => { if (!tray && !transitioning && !applicationClosing) app.quit() })
   app.on('second-instance', () => openMainWindow())
-  void app
-    .whenReady()
-    .then(async () => {
+
+  async function startWorkspace(
+    workspaces: Awaited<ReturnType<typeof createDesktopWorkspaces>>,
+    activeAccount: RemoteSession | null,
+    previousWindow?: BrowserWindow,
+    beforeWindow?: () => Promise<void>,
+    reusePreviousWindow = false,
+  ) {
+    const scope = createWorkspaceScope()
+    const existingWindows = new Set(BrowserWindow.getAllWindows())
+    const previousBounds = previousWindow && !previousWindow.isDestroyed() ? previousWindow.getNormalBounds() : undefined
+    const previousMaximized = previousWindow?.isMaximized()
+    let closing = false
+    let lifecycle: DesktopLifecycle | undefined
+    let shutdown: Promise<void> | undefined
+    let qq: ReturnType<typeof createDesktopQqGateway> | undefined
+    let feishu: ReturnType<typeof createDesktopFeishuGateway> | undefined
+    let wechat: ReturnType<typeof createDesktopWechatGateway> | undefined
+    let telegram: ReturnType<typeof createDesktopTelegramGateway> | undefined
+    let gatewayPower: ReturnType<typeof createGatewayPowerPolicy> | undefined
+    let stopReminders: (() => void) | undefined
+    let coreProcess: CoreHost | undefined
+    function closeDesktop(keep?: BrowserWindow) {
+      if (shutdown) return shutdown
+      closing = true
+      openMainWindow = () => {}
+      gatewayPower?.close()
+      if (tray && !tray.isDestroyed()) tray.destroy()
+      tray = undefined
+      stopReminders?.()
+      shutdown = (async () => {
+        await scope.close(reportStopError)
+        const stoppages = await Promise.allSettled([telegram?.stop(), wechat?.stop(), feishu?.stop(), qq?.stop()])
+        for (const result of stoppages) if (result.status === 'rejected') reportStopError(result.reason)
+        await lifecycle?.close().catch(reportStopError)
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (window !== keep && !existingWindows.has(window) && !window.isDestroyed()) window.destroy()
+        }
+        report('host.stopped')
+      })()
+      return shutdown
+    }
+    disposeWorkspace = closeDesktop
+    try {
       if (devUiUrl) {
         const devUrl = new URL(devUiUrl)
         if (
@@ -233,9 +269,63 @@ else {
       if (devCoreSea && runtime.manifest?.runtimeMode !== 'sea') throw new Error('开发测试制品不是 SEA')
 
       const mediaToolsDirectory = desktopMediaToolsDirectory(resource, app.isPackaged)
-      mkdirSync(dataDirectory, { recursive: true })
-      const filesRoot = join(smoke ? dataDirectory : app.getPath('documents'), 'Gugu-data')
-      let filesOwner: string | undefined
+      const workspace = await workspaces.resolve(activeAccount)
+      const dataDirectory = workspace.directory
+      let switching = false
+      const remoteSessionStore = {
+        ...installationSessions,
+        async read() {
+          if (switching || closing) return null
+          const current = await installationSessions.read()
+          return !switching && !closing && sameDesktopWorkspaceAccount(activeAccount, current) ? current : null
+        },
+      }
+      async function switchWorkspace(next: RemoteSession | null, options?: { removePreviousDatabase: true }) {
+        if (switching || closing || transitioning || applicationClosing)
+          throw new DesktopError('closed', '正在切换工作区')
+        if (sameDesktopWorkspaceAccount(activeAccount, next)) return false
+        if (localSeed.isBusy() || handlingArchive) throw new DesktopError('conflict', '请等本地数据同步或导入完成后再切换工作区')
+        transitioning = switching = true
+        const previous = workspaceWindow
+        try {
+          await workspaces.resolve(next)
+          await closeDesktop(previous)
+          try {
+            const ready = await startWorkspace(workspaces, next, previous, async () => {
+              if (next) await installationSessions.write(next)
+              else await installationSessions.clear()
+            })
+            if (options?.removePreviousDatabase && activeAccount && next === null) {
+              try {
+                if (!coreProcess?.hasExited) throw new Error('原工作区数据库尚未关闭')
+                await workspaces.removeAccountDatabase(activeAccount)
+              } catch {
+                // 服务器已完成注销。本机清理失败不回滚到已注销的账号。
+                void dialog.showMessageBox({ type: 'warning', message: '账号已注销，但本地数据库未能完全清理。工作区文件已保留。' })
+                  .catch(() => {})
+              }
+            }
+            ready()
+          } catch (error) {
+            report('host.start_failed', { error })
+            await disposeWorkspace(previous)
+            try {
+              if (activeAccount) await installationSessions.write(activeAccount)
+              else await installationSessions.clear()
+              const restore = await startWorkspace(workspaces, activeAccount, previous, undefined, true)
+              restore()
+            } catch (restoreError) {
+              report('host.start_failed', { error: restoreError })
+              throw new DesktopError('startup_failed', '原工作区暂时无法恢复，请重新打开咕咕')
+            }
+            throw new DesktopError('workspace_switch_failed', '切换工作区失败，已返回原工作区')
+          }
+          return true
+        } finally {
+          switching = false
+          transitioning = false
+        }
+      }
       let releaseSkillLocks = () => {}
       let desktopTrack: ReturnType<typeof createDesktopTrack> | undefined
       let wakeProjectSync: (() => void) | undefined
@@ -243,17 +333,17 @@ else {
         const core = await CoreHost.launch(
           runtime.node,
           runtime.entry,
-          join(dataDirectory, 'core.db'),
+          workspace.database,
           runtime.manifest,
-          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory,
+          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, workspace.uid, activeAccount === null,
         )
-        if (!core.ownerId || filesOwner && filesOwner !== core.ownerId) {
+        coreProcess = core
+        if (core.ownerId !== workspace.uid) {
           await core.close()
           throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')
         }
         core.onProjectWrite = () => wakeProjectSync?.()
         core.captureFeatureUsage = (...args) => desktopTrack?.capture(...args)
-        filesOwner = core.ownerId
         core.onStopped(() => releaseSkillLocks())
         return core
       })
@@ -286,24 +376,26 @@ else {
       let fileOpenPreference = networkPreferences.fileOpenPreference
       const resolveModelProxy = egress.resolveProxy
       const remoteFetch: typeof fetch = (input, init) => egress.fetch(input, init)
-      const getDeviceId = () => getDesktopDeviceId(dataDirectory)
+      const getDeviceId = () => getDesktopDeviceId(installationDirectory)
       const projectSyncEpoch = randomUUID()
       let projectSyncRevision = 0
       const projectSyncListeners = new Set<() => void>()
       const projectSync = createDesktopProjectSync(host, remoteFetch, () => {
+        projectsChanged()
+      })
+      function projectsChanged() {
         projectSyncRevision++
         for (const notify of projectSyncListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.projectsChanged)
-      })
+      }
       const projectSyncSchedule = createProjectSyncSchedule(() => !suspended && !closing)
       wakeProjectSync = projectSyncSchedule.wake
-      app.once('will-quit', projectSyncSchedule.stop)
-      const remoteSessionStore = createRemoteSessionStore(dataDirectory, safeStorage)
+      scope.add(projectSyncSchedule.stop)
       const memorySync = createDesktopMemorySync(host, remoteFetch, createDesktopMemorySyncStore(dataDirectory, safeStorage), {
         deviceId: getDeviceId, compact: (payload, signal) => agentModel.compactMemory(payload, signal),
       })
       const stopMemoryChanges = host.onAgentMemoryChanged(() => memorySync.wake())
-      app.once('will-quit', startDesktopPresence(remoteSessionStore, remoteFetch, () => !suspended && !closing))
+      scope.add(startDesktopPresence(remoteSessionStore, remoteFetch, () => !suspended && !closing))
       const notificationListeners = new Set<() => void>()
       const localNotificationsChanged = () => {
         for (const notify of notificationListeners) notify()
@@ -320,6 +412,12 @@ else {
         for (const notify of notificationListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.remoteNotificationsChanged)
       }, preferenceSync.refresh, () => memorySync.wake())
+      scope.add(() => {
+        memorySync.setSession(null)
+        preferenceSync.setSession(null)
+        syncEvents.stop()
+        projectSyncSchedule.stop()
+      })
       let syncSessionChanged = false
       const stopSyncSession = remoteSessionStore.onChange(session => {
         syncSessionChanged = true
@@ -335,11 +433,12 @@ else {
         memorySync.setSession(session)
         syncEvents.start(session)
       }).catch(() => {})
-      app.once('will-quit', () => { stopSyncSession(); stopMemoryChanges(); syncEvents.stop(); memorySync.setSession(null) })
+      scope.add(() => { stopSyncSession(); stopMemoryChanges() })
       desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
-      app.once('will-quit', desktopTrack.stop)
+      scope.add(desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+      const cloudVoice = createDesktopCloudVoice(remoteSessionStore, remoteFetch)
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
       const webByokModels = createDesktopWebByokModels(remoteSessionStore, remoteFetch)
       const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy, cloudModels, webByokModels)
@@ -365,7 +464,7 @@ else {
           const url = pathToFileURL(resolveMedia.resolve('@gugu/gateway/media/audio')).href
           const { createImAudioProcessor } = await import(url) as typeof import('@gugu/gateway/media/audio')
           return createDesktopImVoiceTranscriber(dataDirectory, safeStorage, createImAudioProcessor({ ...desktopMediaTools(mediaToolsDirectory), nodePath: runtime.node }),
-            resolveModelProxy, code => report('gateway.degraded', { code }))
+            resolveModelProxy, code => report('gateway.degraded', { code }), cloudVoice)
         })().catch(error => { imTranscriber = undefined; throw error })
         return (await imTranscriber).transcribe(input, signal, authorize)
       }
@@ -414,7 +513,7 @@ else {
       const readLifecycleProject = (id: number) => host.request<DesktopProjectDetails>('projects.board.get', { id, includeDeleted: true })
       const droppedReferences = createDroppedFileReferences(dataDirectory, path => shell.openPath(path))
       const fileDialogs = createNativeFileDialogs(() => mainWindow)
-      const files = desktopFiles(join(filesRoot, filesOwner!), {
+      const files = desktopFiles(workspace.files, {
         async save(name) {
           const result = await fileDialogs.save({ defaultPath: name })
           return result.canceled ? undefined : result.filePath
@@ -449,7 +548,7 @@ else {
             await rm(directory, { recursive: true, force: true })
           }
         },
-      }, join(dataDirectory, 'file-workspaces.json'), [dataDirectory, filesRoot], readProject)
+      }, join(dataDirectory, 'file-workspaces.json'), [dataDirectory, installationDirectory, filesRoot], readProject, workspace.uid)
       releaseSkillLocks = files.releaseAllAgentSkillLocks
       const desktopMail = createDesktopMailService(dataDirectory, safeStorage, undefined,
         createDesktopMailAttachmentResolver(async id => id.startsWith('drop-')
@@ -464,7 +563,7 @@ else {
         })
       let previewWindows: ReturnType<typeof registerPreviewWindows> | undefined
       const agentAttachments = desktopAgentAttachmentHandlers(host, dataDirectory,
-        createDesktopRecordingTranscriber(dataDirectory, safeStorage, resolveModelProxy))
+        createDesktopRecordingTranscriber(dataDirectory, safeStorage, resolveModelProxy, cloudVoice))
       const resolveEmbedding = createDesktopEmbeddingResolver(dataDirectory, safeStorage)
       const agentLogSinks = desktopLogSinks(dataDirectory)
       host.setHostRequestHandler(async ({ method, params, signal }) => {
@@ -712,7 +811,10 @@ else {
         if (!file) return new Response(null, { status: 404 })
         return files.hostPresentationContent(file.path, file.fileIdentity, null, variant)
       }
-      protocol.handle('gugu-desktop', async (request) => {
+      const workspaceSession = activeAccount === null && !workspaces.hasMixedLegacy
+        ? session.defaultSession : session.fromPartition('persist:gugu-workspace-' + workspace.uid)
+      setDesktopWindowSession(workspaceSession)
+      workspaceSession.protocol.handle('gugu-desktop', async (request) => {
         if (request.method !== 'GET') return new Response('界面资源不可用', { status: 405 })
         try {
           const url = new URL(request.url)
@@ -735,6 +837,7 @@ else {
           return new Response('界面资源不可用', { status: 404 })
         }
       })
+      scope.add(() => { workspaceSession.protocol.unhandle('gugu-desktop') })
       const preload = join(app.getAppPath(), 'dist/preload/index.cjs')
       const mainWindowSize = createMainWindowSizeStore(dataDirectory)
       let mainWindow: BrowserWindow | undefined
@@ -746,6 +849,7 @@ else {
         }).catch(() => { console.warn('无法打开外部链接') })
       }
       const chatFab = registerChatFabWindow({
+        ipc: scope.ipc,
         openExternalLink,
         dataDirectory,
         uiUrl: trustedUiUrl,
@@ -769,21 +873,33 @@ else {
           mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
         chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
       })
-      const createWindow = async () => {
-        const size = smoke ? undefined : mainWindowSize.read()
+      function bindChatFab(window: BrowserWindow) {
+        const stop = chatFab.watchMain(window)
+        scope.add(() => { if (!window.isDestroyed()) stop() })
+      }
+      const createWindow = async (staging = false) => {
+        const size = staging ? previousBounds : smoke ? undefined : mainWindowSize.read()
+        const display = size?.x !== undefined && size.y !== undefined
+          ? screen.getDisplayMatching({ ...size, x: size.x, y: size.y })
+          : screen.getPrimaryDisplay()
         const window = new BrowserWindow(
-          windowOptions(preload, smoke, size ? { size, workArea: screen.getPrimaryDisplay().workAreaSize } : undefined),
+          { ...windowOptions(preload, smoke, size ? { size, workArea: display.workArea } : undefined), ...(staging ? { show: false } : {}) },
         )
         if (process.platform === 'win32') window.setMenuBarVisibility(false)
         mainWindow = window
-        chatFab.watchMain(window)
-        if (!smoke) window.on('close', () => {
-          try {
-            mainWindowSize.save(window.getNormalBounds())
-          } catch {
-            console.warn('无法保存主窗口尺寸')
+        workspaceWindow = window
+        if (!staging) bindChatFab(window)
+        if (!smoke) {
+          const saveBounds = () => {
+            try {
+              mainWindowSize.save(window.getNormalBounds())
+            } catch {
+              console.warn('无法保存主窗口位置和尺寸')
+            }
           }
-        })
+          window.on('close', saveBounds)
+          window.on('minimize', saveBounds)
+        }
         window.once('closed', () => {
           if (mainWindow !== window) return
           mainWindow = undefined
@@ -804,7 +920,7 @@ else {
         }
       }
       openMainWindow = () => {
-        if (closing || quitting) return
+        if (closing || quitting || transitioning) return
         desktopPlatform().showApp?.(app)
         if (!mainWindow) {
           void createWindow().catch(error => report('host.start_failed', { error }))
@@ -828,6 +944,14 @@ else {
       }
       let pendingArchive: { id: string; path: string; digest: string } | undefined
       let handlingArchive = false
+      const localSeed = createLocalWorkspaceSync({
+        readSession: remoteSessionStore.read,
+        source: () => workspaces.resolve(null),
+        destination: host,
+        launch: (database, root, owner) => CoreHost.launch(runtime.node, runtime.entry, database, runtime.manifest,
+          undefined, root, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, owner, true),
+      })
+      scope.add(localSeed.stop)
       const updater = new DesktopUpdater(
         app.isPackaged && existsSync(join(resource, 'app-update.yml'))
           ? createElectronUpdateBackend(() => useSystemProxy)
@@ -913,11 +1037,11 @@ else {
           return updated
         },
         ...resourceHandlers(host, resolveModelProxy, createDesktopClawHubInstaller({
-          dataRoot: filesRoot, ownerId: filesOwner!, resolveProxy: resolveModelProxy,
+          dataRoot: filesRoot, ownerId: workspace.uid, resolveProxy: resolveModelProxy,
           commit: files.installSkillPackage,
-        }), () => listUserSkillBundles(filesRoot, filesOwner!), files.updateSkillDocument, files.deleteSkillPackage,
+        }), () => listUserSkillBundles(filesRoot, workspace.uid), files.updateSkillDocument, files.deleteSkillPackage,
         mode => files.handlers[DESKTOP_CHANNELS.files]!({ action: mode === 'undo' ? 'undo-trash' : 'redo-trash', directoryId: 'skill-packages' }) as Promise<{ changed: boolean }>,
-        createDesktopFileSkillCreator({ dataRoot: filesRoot, ownerId: filesOwner!, commit: files.installSkillPackage,
+        createDesktopFileSkillCreator({ dataRoot: filesRoot, ownerId: workspace.uid, commit: files.installSkillPackage,
           async tools() {
             const names = new Set<string>()
             let offset: number | null = 0
@@ -940,11 +1064,15 @@ else {
         ...pairingHandlers('qq', qqPairing, qqGateway.health),
         ...agentModelHandlers(agentModel),
         ...auxiliaryModelHandlers(dataDirectory, safeStorage, resolveModelProxy,
-          () => host.request('agent.memory.invalidateEmbedding')),
+          () => host.request('agent.memory.invalidateEmbedding'), cloudVoice),
         ...files.handlers,
         ...desktopMail.handlers,
+        [DESKTOP_CHANNELS.syncLocalWorkspace]: target => {
+          if (handlingArchive) throw new DesktopError('conflict', '正在处理归档')
+          return localSeed.sync(target)
+        },
         [DESKTOP_CHANNELS.preflightBusinessArchive]: async () => {
-          if (handlingArchive) throw new DesktopError('conflict', '正在处理另一个归档')
+          if (handlingArchive || localSeed.isBusy()) throw new DesktopError('conflict', '正在处理同步或归档')
           handlingArchive = true
           pendingArchive = undefined
           try {
@@ -962,7 +1090,7 @@ else {
           } finally { handlingArchive = false }
         },
         [DESKTOP_CHANNELS.applyBusinessArchive]: async (id: unknown) => {
-          if (handlingArchive || !pendingArchive || pendingArchive.id !== id)
+          if (handlingArchive || localSeed.isBusy() || !pendingArchive || pendingArchive.id !== id)
             throw new DesktopError('conflict', '请重新预检需要导入的归档')
           const { path, digest } = pendingArchive
           handlingArchive = true
@@ -1006,7 +1134,12 @@ else {
         ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
         ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch, createRemoteNotificationCache(dataDirectory, safeStorage)),
         ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register,
-          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake, localNotificationsChanged), memorySync),
+          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake, localNotificationsChanged), memorySync, switchWorkspace, () => {
+            if (switching || closing || transitioning || applicationClosing || localSeed.isBusy() || handlingArchive)
+              throw new DesktopError('conflict', '请等工作区切换、同步或归档完成后再修改账号安全设置')
+            handlingArchive = true
+            return () => { handlingArchive = false }
+          }),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,
@@ -1041,17 +1174,19 @@ else {
           }, notify => {
             preferenceListeners.add(notify)
             return () => { preferenceListeners.delete(notify) }
-          })
-        app.once('before-quit', () => {
-          previewAgent.close()
+          }, { uid: workspace.uid, available: () => !switching })
+        scope.add(() => new Promise<void>((resolve, reject) => {
+          previewAgent.close(error => error ? reject(error) : resolve())
           previewAgent.closeAllConnections()
-        })
+        }))
       }
       const projectWindows = registerProjectWindows({
+        ipc: scope.ipc,
         mainWindow: () => mainWindow, uiUrl: trustedUiUrl, preload, quitting: () => quitting,
         trustsChatPanel: chatFab.trustsPanel, readProject, dataDirectory, isWorkspaceBoundToProject: files.isWorkspaceBoundToProject,
       })
       const previewWindowManager = registerPreviewWindows({
+        ipc: scope.ipc,
         mainWindow: () => mainWindow, uiUrl: trustedUiUrl, preload, dataDirectory,
         trustsProject: projectWindows.trusts,
         trustsChatPanel: chatFab.trustsPanel,
@@ -1063,7 +1198,7 @@ else {
           files.handlers[DESKTOP_CHANNELS.files]!({ action: 'reveal', directoryId, path, identity }),
       })
       previewWindows = previewWindowManager
-      ipcMain.handle(DESKTOP_CHANNELS.startFileDrag, (event, directoryId: unknown, path: unknown, preview: unknown) => {
+      scope.ipc.handle(DESKTOP_CHANNELS.startFileDrag, (event, directoryId: unknown, path: unknown, preview: unknown) => {
         const isTrusted = async () => (!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
           || projectWindows.trusts(event, DESKTOP_CHANNELS.startFileDrag, directoryId)
         return desktopReply(isTrusted(), async () => {
@@ -1089,12 +1224,12 @@ else {
         DESKTOP_CHANNELS.calendar, DESKTOP_CHANNELS.qqPairing, DESKTOP_CHANNELS.feishuPairing,
         DESKTOP_CHANNELS.wechatPairing, DESKTOP_CHANNELS.telegramGateway,
       ])
-      registerDesktopIpc(ipcMain, handlers, {
+      registerDesktopIpc(scope.ipc, handlers, {
         authorize: async (event, channel, args) =>
-          (!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
+          !switching && ((!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
           || (chatFab.trustsPanel(event) && chatFabPanelChannels.has(channel))
           || await projectWindows.trusts(event, channel, args[0])
-          || previewWindowManager.trusts(event, channel, args[0]),
+          || previewWindowManager.trusts(event, channel, args[0])),
         onResult: (event, channel, result) => {
           if (channel === DESKTOP_CHANNELS.updateBoardProject)
             projectWindows.publishUpdate(event.sender, result as Parameters<typeof projectWindows.publishUpdate>[1])
@@ -1136,10 +1271,11 @@ else {
             ['schedule:DELETE/id', id => handlers[DESKTOP_CHANNELS.scheduleTask]!({ action: 'delete', id })],
           ]))
           let connectionFile: string | undefined
-          app.once('will-quit', () => {
-            cli.close()
+          scope.add(async () => {
+            const stopped = new Promise<void>(resolve => cli.close(() => resolve()))
             cli.closeAllConnections()
-            if (connectionFile) void rm(connectionFile, { force: true }).catch(() => undefined)
+            await stopped
+            if (connectionFile) await rm(connectionFile, { force: true })
           })
           if (automatic) {
             connectionFile = await publishCliConnection(cli, dataDirectory, token)
@@ -1196,7 +1332,7 @@ else {
       }
       refreshApplicationMenus()
       if (process.platform === 'win32') {
-        ipcMain.on('gugu:window-chrome', (event, action: unknown) => {
+        scope.ipc.on('gugu:window-chrome', (event, action: unknown) => {
           if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame?.parent !== null) return
           if (action === 'minimize') mainWindow.minimize()
           else if (action === 'maximize') {
@@ -1217,7 +1353,7 @@ else {
         }, error => report('scheduled_tasks.check_failed', { error }))
       }
       let sleepTransition = Promise.resolve()
-      powerMonitor.on('suspend', () => {
+      const onSuspend = () => {
         if (closing || suspended) return
         suspended = true
         syncEvents.stop()
@@ -1229,8 +1365,8 @@ else {
         sleepTransition = sleepTransition.then(async () => {
           if (!closing) await Promise.all(gateways.map(gateway => gateway.suspend()))
         }).catch(error => report('host.stop_failed', { error }))
-      })
-      powerMonitor.on('resume', () => {
+      }
+      const onResume = () => {
         if (closing || !suspended) return
         const generation = sleepGeneration
         void sleepTransition.then(async () => {
@@ -1247,44 +1383,84 @@ else {
           startReminders()
           if (!smoke) await Promise.all(gateways.map(gateway => gateway.resume()))
         }).catch(error => report('host.start_failed', { error }))
-      })
-      app.on('activate', () => {
+      }
+      const onActivate = () => {
         // 独立聊天可见时，应用激活不应额外恢复或聚焦工作台。
         if (chatFab.hasVisibleDetachedWindow()) return
         openMainWindow()
+      }
+      powerMonitor.on('suspend', onSuspend)
+      powerMonitor.on('resume', onResume)
+      app.on('activate', onActivate)
+      scope.add(() => {
+        powerMonitor.off('suspend', onSuspend)
+        powerMonitor.off('resume', onResume)
+        app.off('activate', onActivate)
       })
       const { tray: trayPlatform } = desktopPlatform()
       if (trayPlatform) {
         tray = new Tray(trayPlatform.icon(app, join(app.getAppPath(), 'assets')))
         if (process.platform === 'win32') {
-          nativeTheme.on('updated', () => {
+          const updateIcons = () => {
             for (const window of BrowserWindow.getAllWindows()) {
               if (!window.isDestroyed()) window.setIcon(join(app.getAppPath(), 'assets', nativeTheme.shouldUseDarkColors ? 'icon-win-dark.ico' : 'icon-win-light.ico'))
             }
             if (tray && !tray.isDestroyed()) tray.setImage(trayPlatform.icon(app, join(app.getAppPath(), 'assets')))
-          })
+          }
+          nativeTheme.on('updated', updateIcons)
+          scope.add(() => { nativeTheme.off('updated', updateIcons) })
         }
         tray.setToolTip('咕咕')
         refreshTrayMenu()
         if (trayPlatform.openOnClick) tray.on('click', openMainWindow)
       }
-      if (mainWindow) await mainWindowLoad
-      else await createWindow()
-      startReminders()
-      report('host.started')
-      if (!smoke && !closing) {
-        for (const gateway of gateways)
-          void Promise.resolve().then(() => gateway.start()).catch(error => report('gateway.degraded', { error }))
+      await beforeWindow?.()
+      if (reusePreviousWindow && previousWindow && !previousWindow.isDestroyed()
+        && previousWindow.webContents.session === workspaceSession) {
+        existingWindows.delete(previousWindow)
+        mainWindow = workspaceWindow = previousWindow
+        previousWindow.once('closed', () => {
+          if (mainWindow === previousWindow) mainWindow = undefined
+        })
+        bindChatFab(previousWindow)
       }
+      const window = mainWindow ?? await createWindow(Boolean(previousWindow))
+      if (window.isDestroyed()) throw new DesktopError('startup_failed', '工作区窗口未能打开')
+      await mainWindowLoad
+      return () => {
+        if (previousWindow && previousWindow !== window) {
+          bindChatFab(window)
+          if (previousMaximized) window.maximize()
+          window.show()
+          window.focus()
+          // 保留旧窗口到原登录或退出请求获知切换结果。
+          setImmediate(() => { if (!previousWindow.isDestroyed()) previousWindow.destroy() })
+        }
+        startReminders()
+        report('host.started')
+        if (!smoke && !closing) {
+          for (const gateway of gateways)
+            void Promise.resolve().then(() => gateway.start()).catch(error => report('gateway.degraded', { error }))
+        }
+      }
+    } catch (error) {
+      await closeDesktop(previousWindow)
+      throw error
+    }
+  }
+
+  void app.whenReady().then(async () => {
+      let account = await installationSessions.read()
+      const workspaces = await createDesktopWorkspaces(installationDirectory, filesRoot, account !== null)
+      if (workspaces.migrated && account) {
+        await installationSessions.clear()
+        account = null
+      }
+      const ready = await startWorkspace(workspaces, account)
+      ready()
     })
-    .catch(async (error) => {
-      gatewayPower?.close()
-      if (tray && !tray.isDestroyed()) tray.destroy()
+    .catch(async error => {
       report('host.start_failed', { error })
-      stopReminders?.()
-      for (const gateway of [telegram, wechat, feishu, qq])
-        await gateway?.stop().catch(closeError => report('host.stop_failed', { error: closeError }))
-      await lifecycle?.close().catch(closeError => report('host.stop_failed', { error: closeError }))
       if (devUiUrl && previewSocket)
         console.error('桌面预览启动失败：' + (error instanceof DesktopError ? error.code : 'internal_error'))
       else if (!smoke)

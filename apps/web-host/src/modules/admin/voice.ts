@@ -27,7 +27,7 @@ import { activeVoiceTestSettings,createAdminVoiceConnectionTest,resolveVoicePres
 
 import type { VoiceProbeInput,VoiceProbeResult } from '@gugu/core/agent/config/voice-test'
 
-import { classifyProviderError,minimaxErrorDetails,ProviderError,transcribeCompatibleAsr,transcribeMiniMax } from '@gugu/core/providers'
+import { classifyProviderError,minimaxErrorDetails,ProviderError,DEEPSEEK_ASR_MODEL,deepseekAsrEndpoint,transcribeCompatibleAsr,transcribeMiniMax } from '@gugu/core/providers'
 
 import type { CompatibleAsrDependencies,ProviderTransport } from '@gugu/core/providers'
 
@@ -38,12 +38,12 @@ import { redactToolError } from '@gugu/core/agent'
 
 type Preset = {
   id: string
-  name: string
-  provider: 'openai' | 'qwen' | 'minimax' | 'local'
+  name?: string
+  provider: 'openai' | 'qwen' | 'minimax' | 'deepseek' | 'local'
   api_key: string
   base_url: string
   model: string
-  api_format: 'openai' | 'dashscope' | 'minimax-asr'
+  api_format: 'openai' | 'dashscope' | 'minimax-asr' | 'deepseek-asr'
   dashscope_service: 'qwen3-asr' | 'qwen-audio' | 'fun-asr'
 }
 type Config = { voice_presets?: { active_id?: string; items?: Preset[] } }
@@ -57,8 +57,8 @@ export interface AdminVoicePresetOptions {
   fetchModels?: (baseUrl: string, provider: string, apiKey: string, apiFormat: string) => Promise<string[]>
 }
 
-const providers = ['openai', 'qwen', 'minimax', 'local'] as const
-const formats = ['openai', 'dashscope', 'minimax-asr'] as const
+const providers = ['openai', 'qwen', 'minimax', 'deepseek', 'local'] as const
+const formats = ['openai', 'dashscope', 'minimax-asr', 'deepseek-asr'] as const
 function fail(status: number, message: string): never {
   const error = new Error(message) as Error & { statusCode: number }
   error.statusCode = status
@@ -68,16 +68,16 @@ function collection(config: Config) {
   if (!config.voice_presets || !Array.isArray(config.voice_presets.items)) config.voice_presets = { active_id: '', items: [] }
   return config.voice_presets
 }
-function validateName(value: unknown): string {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) fail(422, '语音模型名称无效')
-  return value.trim()
-}
 function validatePreset(value: Record<string, unknown>): Preset {
-  const name = validateName(value.name), provider = value.provider, format = value.api_format ?? 'openai'
+  const provider = value.provider, format = value.api_format ?? 'openai'
   if (!providers.includes(provider as typeof providers[number]) || !formats.includes(format as typeof formats[number])) fail(422, '语音服务商或 API 格式无效')
-  const compatible = provider === 'qwen' ? ['openai', 'dashscope'] : provider === 'minimax' ? ['minimax-asr'] : ['openai']
+  const compatible = provider === 'qwen' ? ['openai', 'dashscope'] : provider === 'minimax' ? ['minimax-asr'] : provider === 'deepseek' ? ['deepseek-asr'] : ['openai']
   if (!compatible.includes(String(format))) fail(422, '语音服务商与 API 格式不匹配')
   if (typeof value.model !== 'string' || !value.model.trim() || value.model.length > 200) fail(422, '语音模型无效')
+  if (format === 'deepseek-asr') {
+    if (value.model.trim() !== DEEPSEEK_ASR_MODEL) fail(422, 'DeepSeek ASR 模型无效')
+    try { deepseekAsrEndpoint(typeof value.base_url === 'string' ? value.base_url : '') } catch { fail(422, 'DeepSeek ASR 仅支持官方接口') }
+  }
   let service = String(value.dashscope_service ?? 'qwen3-asr') as Preset['dashscope_service']
   if (format === 'dashscope') {
     const model = value.model.trim().toLowerCase()
@@ -87,7 +87,7 @@ function validatePreset(value: Record<string, unknown>): Preset {
   }
   if (!['qwen3-asr', 'qwen-audio', 'fun-asr'].includes(service)) fail(422, '百炼语音产品线无效')
   return {
-    id: String(value.id ?? ''), name, provider: provider as Preset['provider'],
+    id: String(value.id ?? ''), provider: provider as Preset['provider'],
     api_key: typeof value.api_key === 'string' ? value.api_key : '',
     base_url: typeof value.base_url === 'string' ? value.base_url : '', model: value.model.trim(),
     api_format: format as Preset['api_format'], dashscope_service: service,
@@ -129,7 +129,7 @@ export function registerAdminVoicePresetRoutes(app: FastifyInstance, options: Ad
       if (item.api_key && (provider !== item.provider || baseUrl.replace(/\/$/, '') !== item.base_url.replace(/\/$/, ''))) fail(422, '服务商或地址已变更，请重新填写 API Key')
       const next = { ...item, ...updates, api_key: updates.api_key || item.api_key, id: item.id }
       const validated = validatePreset(next as unknown as Record<string, unknown>)
-      Object.assign(item, validated)
+      presets.items![presets.items!.indexOf(item)] = validated
       return { active_id: presets.active_id ?? '', item: response(item, presets.active_id ?? '') }
     })
     await audit('voice_preset.update', { preset_id: request.params.preset_id })
@@ -168,7 +168,7 @@ export function registerAdminVoicePresetRoutes(app: FastifyInstance, options: Ad
     const body = request.body as Record<string, unknown>
     const provider = body.provider, baseUrl = body.base_url, apiFormat = body.api_format ?? 'openai', presetId = body.preset_id
     if (typeof provider !== 'string' || typeof baseUrl !== 'string' || typeof body.api_key !== 'undefined' && typeof body.api_key !== 'string') fail(422, '语音服务商、地址或 API Key 无效')
-    const compatible = provider === 'qwen' ? ['openai', 'dashscope'] : provider === 'minimax' ? ['minimax-asr'] : ['openai']
+    const compatible = provider === 'qwen' ? ['openai', 'dashscope'] : provider === 'minimax' ? ['minimax-asr'] : provider === 'deepseek' ? ['deepseek-asr'] : ['openai']
     if (!compatible.includes(String(apiFormat))) fail(422, '语音服务商与 API 格式不匹配')
     let apiKey = String(body.api_key ?? '')
     if (!apiKey && presetId) {
@@ -179,6 +179,7 @@ export function registerAdminVoicePresetRoutes(app: FastifyInstance, options: Ad
       apiKey = saved.api_key
     }
     if (!apiKey && provider !== 'local') fail(422, '请先填写 API Key 或选择已保存的语音配置')
+    if (apiFormat === 'deepseek-asr') return { models: [DEEPSEEK_ASR_MODEL], source: 'provider' }
     if (!options.fetchModels) fail(503, '模型列表服务暂不可用')
     try {
       const models = await options.fetchModels(baseUrl, provider, apiKey, String(apiFormat))
@@ -226,8 +227,7 @@ const request = z.object({
   use_config: pythonBoolean.optional().default(true),
 })
 const presetRequest = request.omit({ use_config: true }).extend({
-  name: z.string().min(1).max(80),
-  provider: z.enum(['openai', 'qwen', 'minimax', 'local']),
+  provider: z.enum(['openai', 'qwen', 'minimax', 'deepseek', 'local']),
   model: z.string().min(1).max(200),
   preset_id: z.string().max(200).default(''),
 })

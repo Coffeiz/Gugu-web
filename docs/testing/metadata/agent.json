@@ -1055,6 +1055,14 @@
     "keyBehavior": "真实TCP验证DNS固定与SSRF拒绝、代理CONNECT/NO_PROXY、TLS域名及CA、重定向拒绝、gzip体积预算、读写空闲超时及取消释放",
     "ci": "core-node"
   },
+  "packages/core/tests/agent/providers/deepseek-asr.test.ts": {
+    "domain": "agent-provider",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/providers",
+    "productionEntry": "packages/core/src/agent/providers/deepseek/asr.ts",
+    "keyBehavior": "DeepSeek ASR 按官方协议提交音频文件，按实际音频检查大小与时长，拒绝向自定义地址发送凭据",
+    "ci": "core-node"
+  },
   "packages/core/tests/agent/providers/policies.test.ts": {
     "domain": "agent-provider",
     "layer": "L1",

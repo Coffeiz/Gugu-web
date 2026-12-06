@@ -13,6 +13,7 @@ const projectChannels = new Set<string>([
 ])
 
 export function registerProjectWindows(options: {
+  ipc?: Pick<typeof ipcMain, 'handle'>
   mainWindow: () => BrowserWindow | undefined
   trustsChatPanel?: (event: IpcMainInvokeEvent) => boolean
   uiUrl: string
@@ -22,6 +23,7 @@ export function registerProjectWindows(options: {
   readProject: (id: number) => Promise<unknown>
   isWorkspaceBoundToProject: (id: number, directoryId: unknown) => Promise<boolean>
 }) {
+  const ipc = options.ipc ?? ipcMain
   const boundsStore = createProjectWindowBoundsStore(options.dataDirectory)
   function saveBounds(window: BrowserWindow) {
     try {
@@ -51,7 +53,7 @@ export function registerProjectWindows(options: {
     return true
   }
 
-  ipcMain.handle(channels.open, (event, value: unknown) => desktopReply(mainIsTrusted(event) || options.trustsChatPanel?.(event) === true, async () => {
+  ipc.handle(channels.open, (event, value: unknown) => desktopReply(mainIsTrusted(event) || options.trustsChatPanel?.(event) === true, async () => {
     const id = projectId(value)
     if (focus(id)) return null
     await options.readProject(id)
@@ -106,7 +108,7 @@ export function registerProjectWindows(options: {
     }
     return null
   }))
-  ipcMain.handle(channels.close, event => {
+  ipc.handle(channels.close, event => {
     const match = [...windows.values()].find(({ window, url }) => trustedCaller(event, [window], url))
     return desktopReply(!!match, async () => {
       if (match) {

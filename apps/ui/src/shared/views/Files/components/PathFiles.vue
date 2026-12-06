@@ -750,9 +750,13 @@ function previewFile(entry: PathFileEntry) {
 </script>
 
 <style scoped>
-.workspace-file-list { --path-tree-indent: 18px; container-type: inline-size; }
+.workspace-file-list {
+  --path-tree-indent: 18px;
+  --path-tree-nested-inset: 14px;
+  container-type: inline-size;
+}
 .workspace-file-list .list-row.path-tree-nested {
-  margin-inline-start: calc(8px + min(45cqi, var(--path-tree-depth) * var(--path-tree-indent)));
+  margin-inline-start: calc(var(--path-tree-nested-inset) - 6px + min(45cqi, var(--path-tree-depth) * var(--path-tree-indent)));
   padding-inline-start: 6px;
 }
 

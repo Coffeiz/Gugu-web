@@ -15,8 +15,7 @@ import { restoreDesktopImMemory } from './desktop-im-memory.js'
 import { restoreDesktopOwnerMemory } from './desktop-owner-memory.js'
 import { restoreDesktopRelatedRecord } from './desktop-records.js'
 import { withDesktopBusinessArchive, type PortableRecord } from './desktop-preflight.js'
-
-const method = 'data-portability.desktop.import-record'
+import { desktopArchiveImportMethod as method } from '../agent/sessions/sqlite-user-conversations.js'
 
 export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId: string, path: string, expectedDigest?: string, signal?: AbortSignal, memoryFiles?: DesktopMemoryFiles, storage: DesktopImportStorage = {}) {
   signal?.throwIfAborted()

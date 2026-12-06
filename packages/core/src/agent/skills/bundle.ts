@@ -1,8 +1,9 @@
+import { ownerFilesPath } from '../../runtime/owner-files-path.js'
 import { isMap, parseDocument, stringify } from 'yaml'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { normalizeUserSkill, type UserSkillInput } from './user-validation.js'
-import { CoreError, dataContext } from '../../contracts/index.js'
+import { CoreError } from '../../contracts/index.js'
 import type { SkillMetadata } from './contracts.js'
 
 export type SkillStorageSource = 'user' | 'clawhub'
@@ -11,7 +12,7 @@ export type SkillStorageSource = 'user' | 'clawhub'
 export function skillBundleDirectory(dataRoot: string, ownerId: string, source: SkillStorageSource, slug: string): string {
   if (!/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u.test(slug))
     throw new CoreError('invalid_request', '技能目录名无效')
-  return join(dataRoot, dataContext(ownerId).ownerId, '.agent', 'skills', source, slug)
+  return join(ownerFilesPath(dataRoot, ownerId), '.agent', 'skills', source, slug)
 }
 
 export function userSkillDirectory(dataRoot: string, ownerId: string, slug: string): string {

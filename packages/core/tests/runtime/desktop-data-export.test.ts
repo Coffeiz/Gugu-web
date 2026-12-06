@@ -14,6 +14,8 @@ import { createDesktopChatAttachmentStore } from '../../src/agent/attachments/de
 import { skillBundleDirectory } from '../../src/agent/skills/bundle.js'
 import { createUserSkillBundle, discoverUserSkillBundles } from '../../src/agent/skills/bundle-store.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
+import { createSqlAgentSessionLister } from '../../src/agent/sessions/list.js'
+import { createSqliteConversationSearch } from '../../src/search/sqlite-conversations.js'
 
 it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重复导入去重', async () => {
   const notes = '合成资料'.repeat(280_000)
@@ -309,6 +311,62 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
       } finally { await target.runtime.close() }
     } finally {
       await runtime.db.destroy()
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('排除内部子会话及旧归档导入的副本，保留普通同名对话', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-subagent-archive-test-'))
+  try {
+    const path = join(directory, 'source.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const owner = ownerId.replaceAll('-', '')
+      const timestamp = '2026-01-01 00:00:00.000000'
+      for (const source of ['subagent', 'web']) {
+        await sql`INSERT INTO conversation_sessions (user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at)
+          VALUES(${owner},'内部搜索任务',1,'',${source},0,${timestamp},${timestamp})`.execute(runtime.db)
+      }
+      await sql`INSERT INTO conversation_messages (session_id,conversation_seq,role,content,created_at)
+        SELECT id,1,'user','子 Agent 委派',${timestamp} FROM conversation_sessions WHERE user_id=${owner}`.execute(runtime.db)
+      await sql`INSERT INTO conversation_pending_queues(user_id,queue_id,session_id,items,updated_at)
+        SELECT user_id,'session-'||id,id,'[{"key":1,"text":"内部草稿"}]',${timestamp}
+        FROM conversation_sessions WHERE user_id=${owner} AND source='subagent'`.execute(runtime.db)
+      const file = join(directory, 'portable.zip')
+      await exportDesktopBusinessArchive(runtime.db, ownerId, file)
+      const zip = unzipSync(await readFile(file))
+      expect(strFromU8(zip['records/conversations/sessions.jsonl']!).trim().split('\n')).toHaveLength(1)
+      expect(strFromU8(zip['records/conversations/messages.jsonl']!).trim().split('\n')).toHaveLength(1)
+      expect(zip['records/conversations/drafts.jsonl']).toHaveLength(0)
+      expect(await readDesktopDataInventory(runtime.db, ownerId)).toMatchObject({ desktop_sessions: 1, desktop_messages: 1 })
+
+      const list = (db: typeof runtime.db) => createSqlAgentSessionLister(db, 'sqlite', {
+        activeStatuses: async () => new Map(), filesystemAuthorizationEnabled: () => false,
+        workspaceShellSupported: () => false, sqliteWorkspace: 'unavailable',
+      })
+      const query = { q: '内部搜索任务', queries: ['内部搜索任务'], mode: 'OR', perType: 10, types: null } as const
+      expect(await list(runtime.db)(ownerId)).toHaveLength(1)
+      expect(await createSqliteConversationSearch(runtime.db).search(ownerId, query)).toHaveLength(1)
+
+      // 源端 web 会话模拟旧归档中丢失了 source 的子会话。
+      const targetPath = join(directory, 'target.db')
+      await initializeSqlite(targetPath)
+      const target = await openSqliteRuntime(targetPath)
+      try {
+        const db = target.runtime.db
+        const plan = await importDesktopBusinessArchive(db, target.ownerId, file)
+        await importDesktopBusinessArchive(db, target.ownerId, file, plan.digest)
+        expect(await list(db)(target.ownerId)).toEqual([])
+        expect(await createSqliteConversationSearch(db).search(target.ownerId, query)).toEqual([])
+        expect(await readDesktopDataInventory(db, target.ownerId)).toMatchObject({ desktop_sessions: 0, desktop_messages: 0 })
+      } finally {
+        await target.runtime.close()
+      }
+    } finally {
+      await runtime.close()
     }
   } finally {
     await rm(directory, { recursive: true, force: true })

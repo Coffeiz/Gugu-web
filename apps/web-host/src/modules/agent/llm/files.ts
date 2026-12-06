@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { stableJson, type RunIdentity } from '@gugu/core/agent'
-import { createModelStrategy, type ModelSettingsSnapshot } from './selection.js'
+import { createModelSelector, type ModelSettingsSnapshot } from './selection.js'
 import { createPosixConfigFileLock } from '../../../adapters/config/posix-config-lock.js'
 import type { ModelSnapshotBoundary } from './snapshot.js'
 
@@ -44,7 +44,7 @@ export function createFileModelSnapshotBoundary(options: FileModelBoundaryOption
   if (!options.path || !options.versionSecret || typeof options.resolveEffective !== 'function' || typeof options.accessScope !== 'function') throw new Error('模型配置一致性边界不可用')
   const lock = createPosixConfigFileLock(), lockPath = join(dirname(options.path), `.${basename(options.path)}.lock`)
   let inside = false, current: EffectiveModelConfiguration | null = null
-  const select = createModelStrategy(async () => {
+  const select = createModelSelector(async () => {
     if (!current) throw new Error('模型配置未锁定')
     return { ...current, contextScopeKey: 'not-used', accessScopeHash: 'not-used' }
   })

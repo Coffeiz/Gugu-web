@@ -155,8 +155,9 @@ const watchCommand = { action: 'watchInbox', accountId: account.id, watchId } as
 
 it('收件箱变更结束 IDLE 请求并释放连接', async () => {
   mocks.imap.capabilities.set('IDLE', true)
-  mocks.imap.status.mockResolvedValue({ uidValidity: 7n, uidNext: 2, messages: 1, unseen: 0 })
   const cursor = '7:2:1:0'
+  mocks.imap.mailboxOpen.mockResolvedValue({ uidValidity: 7n, uidNext: 2, exists: 1 })
+  mocks.imap.search.mockResolvedValue([])
   const transport = makeTransport()
   await expect(transport.execute(account, watchCommand)).resolves.toEqual({ cursor, changed: true, idle: true, unreadCount: 0 })
   mocks.imap.idle.mockImplementation(async () => {
@@ -164,21 +165,38 @@ it('收件箱变更结束 IDLE 请求并释放连接', async () => {
     listener?.()
     return true
   })
-  await expect(transport.execute(account, { ...watchCommand, cursor })).resolves.toEqual({ cursor, changed: true, idle: true, unreadCount: 0 })
+  await expect(transport.execute(account, { ...watchCommand, cursor })).resolves.toEqual({ cursor, changed: true, idle: true })
   expect(mocks.imap.mailboxOpen).toHaveBeenCalledWith('INBOX', { readOnly: true })
   expect(mocks.imap.close).toHaveBeenCalledTimes(2)
 })
 
 it('不支持 IDLE 的账号返回状态供低频补拉', async () => {
-  mocks.imap.status.mockResolvedValue({ uidValidity: 7n, uidNext: 2, messages: 100, unseen: 37 })
+  mocks.imap.mailboxOpen.mockResolvedValue({ uidValidity: 7n, uidNext: 2, exists: 100 })
+  mocks.imap.search.mockResolvedValue({ count: 37 })
   await expect(makeTransport().execute(account, { ...watchCommand, cursor: '7:2:100:37' }))
     .resolves.toEqual({ cursor: '7:2:100:37', changed: false, idle: false, unreadCount: 37 })
   expect(mocks.imap.idle).not.toHaveBeenCalled()
 })
 
+it('邮件已读后即使 STATUS 仍返回旧值，重查也将未读角标归零', async () => {
+  mocks.imap.status.mockResolvedValue({ uidValidity: 7n, uidNext: 4, messages: 3, unseen: 3 })
+  mocks.imap.mailboxOpen.mockResolvedValue({ uidValidity: 7n, uidNext: 4, exists: 3 })
+  mocks.imap.search.mockResolvedValueOnce([1, 2, 3]).mockResolvedValueOnce([])
+  const transport = makeTransport()
+  await expect(transport.execute(account, watchCommand)).resolves.toMatchObject({ unreadCount: 3 })
+  await expect(transport.execute(account, watchCommand)).resolves.toMatchObject({ unreadCount: 0 })
+})
+
+it('未读搜索失败时不会将角标归零', async () => {
+  mocks.imap.mailboxOpen.mockResolvedValue({ uidValidity: 7n, uidNext: 4, exists: 3 })
+  mocks.imap.search.mockResolvedValueOnce(false)
+  await expect(makeTransport().execute(account, watchCommand)).rejects.toMatchObject({ status: 502 })
+})
+
 it('离开邮箱时只取消匹配的监听并释放连接', async () => {
   mocks.imap.capabilities.set('IDLE', true)
-  mocks.imap.status.mockResolvedValue({ uidValidity: 7n, uidNext: 2, messages: 1, unseen: 0 })
+  mocks.imap.mailboxOpen.mockResolvedValue({ uidValidity: 7n, uidNext: 2, exists: 1 })
+  mocks.imap.search.mockResolvedValue([])
   mocks.imap.idle.mockReturnValue(new Promise(() => {}))
   mocks.imap.close.mockImplementation(() => {
     const listener = mocks.imap.once.mock.calls.find(([event]) => event === 'close')?.[1]

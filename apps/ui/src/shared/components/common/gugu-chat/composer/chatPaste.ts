@@ -40,5 +40,6 @@ export function parseChatClipboardText(
   const paragraph = schema.nodes.paragraph
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const blocks = lines.map(line => paragraph.create(null, line ? schema.text(line) : null))
-  return new Slice(Fragment.fromArray(blocks), 0, 0)
+  // 首尾段落与选区两侧的行内容合并，只保留剪贴板实际包含的换行。
+  return new Slice(Fragment.fromArray(blocks), 1, 1)
 }

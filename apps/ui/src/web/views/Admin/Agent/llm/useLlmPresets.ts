@@ -9,7 +9,6 @@ type LlmPresetSummary = {
   name: string
   provider: string
   model: string
-  in_pool?: boolean
   capability_probe?: Record<string, { status?: string; detail?: string }>
   capability_checked_at?: string
   capability_fingerprint?: string
@@ -28,8 +27,6 @@ export function useLlmPresets(adminStore: AdminStore, configStore: { saveConfig:
   const t = i18n.global.t
   const presets = ref<LlmPresetSummary[]>([])
   const activePresetId = ref('')
-  const strategy = ref('active')
-  const poolMode = ref('random')
   const presetsLoading = ref(false)
   const llmMsg = ref('')
   const llmMsgParts = ref<LlmMessagePart[]>([])
@@ -57,25 +54,8 @@ export function useLlmPresets(adminStore: AdminStore, configStore: { saveConfig:
     try {
       const res = await adminStore.authFetch('/api/v1/admin/agent/llm-presets')
       const data = await res.json(); presets.value = data.items || []; activePresetId.value = data.active_id || ''
-      strategy.value = data.strategy || 'active'; poolMode.value = data.pool_mode || 'random'
     } catch (error) { showMsg(t('adminAgentUi.loadFailed', { message: error instanceof Error ? error.message : String(error) }), true) }
     finally { presetsLoading.value = false }
-  }
-  async function setStrategy(value: string) {
-    const previous = strategy.value; strategy.value = value
-    try {
-      const res = await adminStore.authFetch('/api/v1/admin/agent/llm-presets/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: value }) })
-      if (!res.ok) throw new Error((await res.json()).detail || t('adminAgentUi.operationFailed'))
-      showMsg(value === 'pool' ? t('adminAgentUi.strategyPool') : value === 'router' ? t('adminAgentUi.strategyRouter') : t('adminAgentUi.strategyActive'))
-    } catch (error) { strategy.value = previous; showMsg(t('adminAgentUi.strategyFailed', { message: error instanceof Error ? error.message : String(error) }), true) }
-  }
-  async function setPoolMode(value: string) {
-    const previous = poolMode.value; poolMode.value = value
-    try {
-      const res = await adminStore.authFetch('/api/v1/admin/agent/llm-presets/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pool_mode: value }) })
-      if (!res.ok) throw new Error(t('adminAgentUi.operationFailed'))
-      showMsg(({ random: t('agent.random'), round_robin: t('agent.roundRobin'), least_loaded: t('agent.leastLoaded') } as Record<string, string>)[value] || t('adminAgentUi.routingUpdated'))
-    } catch (error) { poolMode.value = previous; showMsg(t('adminAgentUi.routingFailed', { message: error instanceof Error ? error.message : String(error) }), true) }
   }
   async function saveConcurrency() {
     const value = agentDraft.worker_concurrency
@@ -108,5 +88,5 @@ export function useLlmPresets(adminStore: AdminStore, configStore: { saveConfig:
     } catch (error) { showMsg(t('adminAgentUi.testFailed', { message: error instanceof Error ? error.message : String(error) }), true) }
     finally { testingId.value = null }
   }
-  return { presets, activePresetId, strategy, poolMode, presetsLoading, llmMsg, llmMsgParts, llmMsgError, llmMsgSuccess, testingId, activatingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, setStrategy, setPoolMode, saveConcurrency, activatePreset, deletePreset, testPreset }
+  return { presets, activePresetId, presetsLoading, llmMsg, llmMsgParts, llmMsgError, llmMsgSuccess, testingId, activatingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, saveConcurrency, activatePreset, deletePreset, testPreset }
 }

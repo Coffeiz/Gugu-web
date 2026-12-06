@@ -85,6 +85,7 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
             ...(tool && typeof toolCallId === 'string' ? { toolCallId } : {}),
             ...(tool && typeof name === 'string' ? { name } : {}),
             ...(typeof toolDisplay?.toolDurationMs === 'number' ? { toolDurationMs: toolDisplay.toolDurationMs } : {}),
+            ...(internalTool && typeof toolDisplay?.subagentTarget === 'string' ? { display: { subagentTarget: toolDisplay.subagentTarget } } : {}),
             ...(details?.toolInput === undefined ? {} : { input: projectPersistentToolInput(details.toolInput) }),
             ...(details?.toolResult === undefined ? {} : { result: projectPersistentToolInput(details.toolResult) }) },
         } }

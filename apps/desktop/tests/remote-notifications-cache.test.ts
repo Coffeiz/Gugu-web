@@ -9,7 +9,7 @@ import { createDesktopPreviewEncryption } from '../src/main/preview-directory.js
 
 it('系统通知离线时复用同一账号快照，重连后刷新并隔离其他账号', async () => {
   const account: RemoteSession = {
-    provider: 'official-saas', origin: 'https://gugu.example.test',
+    provider: 'managed', origin: 'https://gugu.example.test',
     accountId: '9e51a4bf-07e1-4db8-9050-54a8c7356e8d', token: 'synthetic-token',
   }
   let session: RemoteSession | null = account

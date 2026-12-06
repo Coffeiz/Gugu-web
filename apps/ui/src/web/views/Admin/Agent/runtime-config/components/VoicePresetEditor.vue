@@ -2,11 +2,7 @@
   <BaseModal :show="show" width="620px" background="var(--modal-card-bg)" teleport-to="body" @close="$emit('close')">
     <div class="preset-editor-content">
       <h4 class="modal-title">{{ t(isNew ? 'adminLlmUi.newPreset' : 'adminLlmUi.editPreset') }}</h4>
-      <div class="modal-field">
-        <div class="modal-label">{{ t('adminLlmUi.presetName') }}</div>
-        <input v-model="draft.name" class="form-input" :aria-label="t('adminLlmUi.presetName')" :placeholder="t('llmExtraUi.modelNamePlaceholder')" />
-      </div>
-      <SpeechModelFields :draft="draft" v-model:api-key="draft.api_key" :keep-key="!!draft.has_api_key" :load-models="loadModels" />
+      <SpeechModelFields :draft="draft" v-model:api-key="draft.api_key" :keep-key="!!draft.has_api_key" :allow-local="allowLocal" :load-models="loadModels" />
       <div class="modal-actions app-card-actions">
         <span class="save-hint" :class="{ error: !!error }" role="status">{{ error || message }}</span>
         <button type="button" class="btn-ghost" :disabled="testing || saving || !canSave" @click="$emit('test')">{{ t(testing ? 'agent.testing' : 'agent.test') }}</button>
@@ -26,6 +22,7 @@ import type { VoicePresetDraft } from '../useVoicePresets'
 
 const props = defineProps({
   show: Boolean,
+  allowLocal: { type: Boolean, default: true },
   draft: { type: Object as PropType<VoicePresetDraft>, required: true },
   isNew: Boolean,
   saving: Boolean,
@@ -36,7 +33,7 @@ const props = defineProps({
 })
 defineEmits<{ close: []; save: []; test: [] }>()
 const { t } = useI18n()
-const canSave = computed(() => !!props.draft.name.trim() && !!props.draft.model.trim())
+const canSave = computed(() => !!props.draft.model.trim())
 </script>
 
 <style scoped src="../../components/model-preset-editor.css"></style>

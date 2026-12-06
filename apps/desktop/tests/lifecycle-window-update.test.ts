@@ -44,7 +44,7 @@ describe('桌面生命周期、窗口与更新边界', () => {
     }
   })
 
-  it('重新打开主窗口时恢复最近保存的普通尺寸，并适应较小屏幕', () => {
+  it('重新打开主窗口时恢复位置和尺寸，旧尺寸记录和外接屏移除仍可正常打开', () => {
     const directory = mkdtempSync(join(tmpdir(), 'gugu-window-size-'))
     try {
       const store = createMainWindowSizeStore(directory)
@@ -56,6 +56,17 @@ describe('桌面生命周期、窗口与更新边界', () => {
         .toMatchObject({ width: 1200, height: 740 })
       expect(windowOptions('preload.cjs', false, { size, workArea: { width: 1080, height: 700 } }))
         .toMatchObject({ width: 1080, height: 700 })
+      expect(size).toEqual({ width: 1200, height: 740 })
+      const bounds = { x: -1200, y: 90, width: 1200, height: 740 }
+      store.save(bounds)
+      const restored = createMainWindowSizeStore(directory).read()!
+      expect(restored).toEqual(bounds)
+      expect(windowOptions('preload.cjs', false, {
+        size: restored, workArea: { x: -1440, y: 24, width: 1440, height: 876 },
+      })).toMatchObject(bounds)
+      expect(windowOptions('preload.cjs', false, {
+        size: restored, workArea: { x: 0, y: 24, width: 1080, height: 700 },
+      })).toMatchObject({ x: 0, y: 24, width: 1080, height: 700 })
       writeFileSync(join(directory, 'main-window-size.json'), '{')
       const invalid = createMainWindowSizeStore(directory).read()
       expect(invalid).toBeUndefined()

@@ -19,6 +19,8 @@ packages/fs/node_modules/
 packages/fs/dist/
 packages/sandbox/node_modules/
 packages/sandbox/dist/
+packages/acp/node_modules/
+packages/acp/dist/
 compat/core-python/build/
 compat/core-python/dist/
 compat/core-python/src/*.egg-info/
@@ -182,3 +184,7 @@ apps/ui/.check-mermaid.mjs
 # Node Web 生产配置
 /.env.node.prod*
 !/.env.node.prod.example
+
+# 本地 ACP 协议探针产物，不入仓
+/_cxs/
+/_codex_probe.py

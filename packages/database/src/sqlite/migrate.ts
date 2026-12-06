@@ -22,7 +22,7 @@ import type { MigrationAction, MigrationStatus } from '../shared/command.js'
 import { initializeSchema } from '../migrations/baseline/sqlite.js'
 import { validateSqliteBaseline } from './validate.js'
 
-async function createDatabase(path: string): Promise<boolean> {
+async function createDatabase(path: string, ownerId?: string): Promise<boolean> {
   const target = resolve(path),
     parent = dirname(target),
     Driver = await loadSqliteDriver()
@@ -38,7 +38,7 @@ async function createDatabase(path: string): Promise<boolean> {
     if (db.pragma('journal_mode = WAL', { simple: true }) !== 'wal')
       throw new DatabaseError('storage_error', '本地数据库无法启用 WAL')
     db.exec('BEGIN IMMEDIATE')
-    initializeSchema(db)
+    initializeSchema(db, ownerId)
     validateSqliteBaseline(db)
     migrateSqliteLogical(db, 'apply')
     db.exec('COMMIT')
@@ -58,8 +58,10 @@ async function createDatabase(path: string): Promise<boolean> {
     rmdirSync(directory)
   }
 }
-export async function initializeSqlite(path: string): Promise<void> {
-  if (!await createDatabase(path)) throw new DatabaseError('storage_error', '数据库已存在，已拒绝覆盖')
+export async function initializeSqlite(path: string, ownerId?: string): Promise<void> {
+  if (ownerId !== undefined && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(ownerId))
+    throw new DatabaseError('invalid_request', '本机工作区 UID 无效')
+  if (!await createDatabase(path, ownerId)) throw new DatabaseError('storage_error', '数据库已存在，已拒绝覆盖')
 }
 
 const upgradeBackupSuffix = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z-[A-Za-z0-9]{6}\.bak$/u

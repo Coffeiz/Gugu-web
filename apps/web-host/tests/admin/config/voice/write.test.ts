@@ -13,7 +13,7 @@ test('语音预设CRUD持久化、目的地密钥隔离、失败回滚及停用�
   await writeFile(path,JSON.stringify({db:{marker:'preserve'},llm_presets:{items:[{id:'keep'}]}}))
   assert.equal((await app.inject({method:'POST',url:'/api/v1/admin/agent/voice-presets',payload:{}})).statusCode,401)
   const first=await request('POST','',{name:' 测试语音 ',provider:'qwen',api_key:'synthetic-test-key',base_url:'https://voice.example.test',model:'qwen3-asr-flash',api_format:'dashscope'})
-  assert.equal(first.statusCode,200,first.body);const id=first.json().item.id;assert.equal(first.json().active_id,id);assert.equal(first.json().item.name,'测试语音');assert.equal(first.json().item.dashscope_service,'qwen3-asr');assert.equal(first.body.includes('synthetic-test-key'),false)
+  assert.equal(first.statusCode,200,first.body);const id=first.json().item.id;assert.equal(first.json().active_id,id);assert.equal(Object.hasOwn(first.json().item,'name'),false);assert.equal(Object.hasOwn(JSON.parse(await readFile(path,'utf8')).voice_presets.items[0],'name'),false);assert.equal(first.json().item.dashscope_service,'qwen3-asr');assert.equal(first.body.includes('synthetic-test-key'),false)
   const before=await readFile(path,'utf8');assert.equal((await request('PUT',`/${id}`,{base_url:'https://other.example.test',api_key:''})).statusCode,422);assert.equal(await readFile(path,'utf8'),before)
   const updated=await request('PUT',`/${id}`,{model:'fun-asr-flash',api_key:''});assert.equal(updated.statusCode,200);assert.equal(updated.json().item.dashscope_service,'fun-asr');assert.equal(updated.json().item.has_api_key,true)
   assert.equal((await request('POST','/deactivate')).statusCode,200);assert.equal(JSON.parse(await readFile(path,'utf8')).voice_presets.active_id,'')

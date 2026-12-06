@@ -98,6 +98,7 @@ import { desktopAgentPreference } from '../preferences/desktop-agent.js'
 import { createDesktopAppearanceService } from '../preferences/desktop-appearance.js'
 import { normalizeImChartAppearance } from '../preferences/palette.js'
 import { desktopTaskNoticeSync } from '../notifications/desktop-sync.js'
+import { exportLocalWorkspaceSeed } from '../workspace-sync/local-seed.js'
 import { desktopWorkspaceSync } from '../workspace-sync/desktop.js'
 import { desktopProjectSync } from '../projects/desktop-sync.js'
 import { createProjectCreator } from '../projects/project-create.js'
@@ -131,13 +132,18 @@ try {
   const config = workerData as {
     database: string
     initialize: boolean
+    ownerId?: string
     exclusive: boolean
     agentRuntimeModule?: string
   }
-  if (config.initialize) await initializeSqlite(config.database)
+  if (config.initialize) await initializeSqlite(config.database, config.ownerId)
   const { runtime, ownerId, schemaVersion } = await openSqliteRuntime(config.database, {
     exclusive: config.exclusive,
   })
+  if (config.ownerId && config.ownerId !== ownerId) {
+    await runtime.close()
+    throw new CoreError('invalid_request', '本机工作区 UID 与数据库不匹配')
+  }
   const context = dataContext(ownerId)
   const desktopSearch = createGlobalSearchOperations([
     ...createKyselySqliteGlobalSearchSources(runtime.db).filter(source => source.type !== 'client'),
@@ -1054,6 +1060,13 @@ try {
           result = outcome.result
         } else if (job.method === 'notifications.sync.desktop') {
           result = await desktopTaskNoticeSync(runtime.db, ownerId, job.params)
+        } else if (job.method === 'workspace.sync.exportLocal') {
+          validateCommandParams(job.method, job.params)
+          const { path, destination } = job.params
+          if (typeof path !== 'string' || typeof destination !== 'string' || !/^[a-f0-9-]{36}$/iu.test(destination))
+            throw new CoreError('invalid_request', '本地同步参数无效')
+          await exportLocalWorkspaceSeed(runtime.db, ownerId, destination, path, signal)
+          result = null
         } else if (job.method === 'workspace.sync.desktop') {
           result = await desktopWorkspaceSync(runtime.db, ownerId, job.params)
         } else if (job.method === 'projects.sync.desktop') {

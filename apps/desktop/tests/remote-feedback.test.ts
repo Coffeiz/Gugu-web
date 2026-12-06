@@ -8,7 +8,7 @@ it('submits only to the SaaS account that opened the feedback form', async () =>
   const session: RemoteSession = {
     origin: 'https://saas.example.test',
     accountId: randomUUID(),
-    provider: 'official-saas',
+    provider: 'managed',
     token: 'device-credential',
   }
   const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 201 }))

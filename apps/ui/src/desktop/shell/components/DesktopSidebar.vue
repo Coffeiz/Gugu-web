@@ -31,14 +31,15 @@ const emit = defineEmits<{
 const account = ref<RemoteAccountState>()
 const accountAvailable = hasRemoteAccountBridge()
 const loginOpen = ref(false)
+const loginRegistration = ref(false)
 const feedbackTarget = ref<{ origin: string; accountId: string }>()
 const signingOut = ref(false)
 const connected = computed(() => account.value?.state === 'connected' ? account.value : undefined)
 const label = computed(() => connected.value?.user.displayName || connected.value?.user.username || t('navigation.localUser'))
 const accountActions = computed(() => [
-  { key: 'feedback', label: t('layout.submitFeedback'), icon: 'status.info', disabled: connected.value?.provider !== 'official-saas' || signingOut.value },
+  { key: 'feedback', label: t('layout.submitFeedback'), icon: 'status.info', disabled: connected.value?.provider !== 'managed' || signingOut.value },
   { key: 'profile', label: t('navigation.personalSettings'), icon: 'user.default' },
-  ...(accountAvailable ? connected.value || account.value?.state === 'offline'
+  ...(accountAvailable ? !account.value || connected.value || account.value.state === 'offline'
     ? [{ key: 'logout', label: t('layout.logout'), icon: 'user.sign-out', danger: true, disabled: signingOut.value }]
     : [{ key: 'login', label: t('auth.login'), icon: 'user.sign-in' }]
     : []),
@@ -68,8 +69,11 @@ function submitFeedback(category: string, content: string) {
 
 async function selectAccountAction(action: string) {
   if (action === 'profile') emit('openSettings')
-  if (action === 'login') loginOpen.value = true
-  if (action === 'feedback' && connected.value?.provider === 'official-saas') {
+  if (action === 'login') {
+    loginRegistration.value = false
+    loginOpen.value = true
+  }
+  if (action === 'feedback' && connected.value?.provider === 'managed') {
     feedbackTarget.value = { origin: connected.value.origin, accountId: connected.value.user.id }
   }
   if (action !== 'logout' || signingOut.value) return
@@ -147,18 +151,18 @@ onUnmounted(() => {
     </AccountPopup>
     <button class="sidebar-resize" type="button" role="separator" :aria-label="t('navigation.resizeSidebar')" aria-orientation="vertical" :title="t('navigation.resizeSidebarHint')" :aria-valuemin="minWidth" :aria-valuemax="maxWidth" :aria-valuenow="Math.round(width)" :aria-valuetext="compact ? t('navigation.compactSidebar') : t('navigation.sidebarWidth', { width: Math.round(width) })" @pointerdown="emit('resizeStart', $event)" @pointermove="emit('resize', $event)" @pointerup="emit('resizeFinish')" @pointercancel="emit('resizeFinish')" @keydown="emit('resizeKeydown', $event)"></button>
   </aside>
-  <BaseModal :show="loginOpen" width="420px" @close="loginOpen = false">
-    <div v-if="loginOpen" class="sidebar-login card-close-anchor">
-      <h2>{{ t('auth.login') }}</h2>
+  <BaseModal :show="loginOpen" width="420px" background="var(--surface-base)" blur="none" @close="loginOpen = false">
+    <div v-if="loginOpen" class="sidebar-login card-close-anchor" role="dialog" aria-modal="true" aria-labelledby="sidebar-login-title">
+      <h2 id="sidebar-login-title">{{ t(loginRegistration ? 'auth.register' : 'auth.login') }}</h2>
       <CloseButton card-corner :title="t('common.actions.close')" @click="loginOpen = false" />
-      <RemoteAccountPane in-dialog @signed-in="signedIn" />
+      <RemoteAccountPane v-model:registering="loginRegistration" in-dialog @signed-in="signedIn" />
     </div>
   </BaseModal>
   <FeedbackModal :show="!!feedbackTarget" :submit-feedback="submitFeedback" @close="feedbackTarget = undefined" />
 </template>
 
 <style scoped>
-.sidebar-login { padding: var(--space-xl); }
+.sidebar-login { --card-actions-inset: var(--card-close-inset); padding: var(--space-xl) var(--card-actions-inset) 0; }
 .sidebar-login h2 { margin: 0 0 var(--space-md); font-size: var(--font-size-lg); }
 .desktop-sidebar {
   --sidebar-bottom-inset: calc(var(--desktop-workspace-edge) + var(--desktop-workspace-inset) + 1px);

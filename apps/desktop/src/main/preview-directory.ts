@@ -8,9 +8,9 @@ import { desktopKeyFile } from '../../../../packages/core/src/shared/desktop-key
 export function desktopPreviewDataDirectory(desktopRoot: string, homeDirectory: string): string {
   const checkout = createHash('sha256').update(desktopRoot).digest('hex').slice(0, 16)
   const directory = join(homeDirectory, '.gugu-desktop-preview', checkout)
-  if (existsSync(join(directory, 'core.db'))) return directory
+  if (['workspace-registry.json', 'core.db'].some(name => existsSync(join(directory, name)))) return directory
   const previousDefault = join(directory, '5176')
-  return existsSync(join(previousDefault, 'core.db')) ? previousDefault : directory
+  return ['workspace-registry.json', 'core.db'].some(name => existsSync(join(previousDefault, name))) ? previousDefault : directory
 }
 
 // 浏览器预览没有系统钥匙串，密钥随预览数据目录保存。

@@ -124,3 +124,27 @@ test('无法解码的 SILK 仍按 Python 缺少解码结果时保留原附件', 
     assert.equal(await readFile(path.join(storage, ...String(insert.values?.[2]).split('/'))).then(value => value.toString()), body.toString())
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test('Web 聊天录音把所属用户的转写结果和草稿一起保存', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'gugu-attachment-voice-'))
+  const source = path.join(root, 'source.wav')
+  const storage = path.join(root, 'storage')
+  const body = Buffer.from('524946462800000057415645666d74201000000001000100803e0000007d000002001000646174610400000000000000', 'hex')
+  await writeFile(source, body, { mode: 0o600 })
+  const db = database()
+  const owner = '11111111-1111-4111-8111-111111111111'
+  try {
+    const operations = createPostgresAgentAttachmentUploadOperations(db.pool, storage, async (userId, input) => {
+      assert.equal(userId, owner)
+      assert.deepEqual(input.bytes, body)
+      assert.equal(db.calls.length, 0)
+      return '测试语音转写'
+    })
+    const result = await operations.stage(owner, {
+      path: source, name: '测试录音', ext: 'wav', mime: 'audio/wav', size: body.length, voice: true,
+    })
+    assert.equal(result.transcript, '测试语音转写')
+    const insert = db.calls.find(call => call.sql.startsWith('INSERT INTO chat_attachments'))
+    assert.deepEqual(JSON.parse(String(insert?.values?.at(-1))), { transcript: result.transcript })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

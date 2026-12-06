@@ -637,7 +637,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
   return { remote, list, scan, reference, search, destination, upload, replaceSelection, writeAtomically, move, moveDropped, trash, download, locate, locateFile, content, scanOverview, resolveAgentPath, preview, read }
 }
 
-export function createDesktopFileService(root: string, native?: NativeFileOperations, registry?: string, protectedRoot?: string | readonly string[], readProject?: ReadProjectFilesMetadata) {
+export function createDesktopFileService(root: string, native?: NativeFileOperations, registry?: string, protectedRoot?: string | readonly string[], readProject?: ReadProjectFilesMetadata, ownerId = basename(root)) {
   const workspaces = fileWorkspaces(root, registry, protectedRoot)
   const thumbnailCache = createThumbnailCache()
   const directoryOperations = new Map<string, Promise<unknown>>()
@@ -1367,7 +1367,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             const stack = undo ? history.undo : history.redo
             const entry = stack.at(-1)
             if (entry && 'kind' in entry && entry.kind === 'skill-remove') {
-              await createLocalSkillPackageMover(dirname(root)).move({ ownerId: basename(root), slug: entry.slug, storageSource: entry.storageSource,
+              await createLocalSkillPackageMover(dirname(root)).move({ ownerId, slug: entry.slug, storageSource: entry.storageSource,
                 operationId: `op-${entry.operationId.replaceAll('-', '')}`, digest: entry.digest, mode: undo ? 'redo' : 'undo' })
               stack.pop()
               ;(undo ? history.redo : history.undo).push(entry)
@@ -1699,7 +1699,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         const digest = await skillPackageDigest(entry.source)
         const operationId = randomUUID()
         const rollback = await createLocalSkillPackageMover(dirname(root)).move({
-          ownerId: basename(root), slug, storageSource, digest, operationId: `op-${operationId.replaceAll('-', '')}`, mode: 'undo',
+          ownerId, slug, storageSource, digest, operationId: `op-${operationId.replaceAll('-', '')}`, mode: 'undo',
         })
         try {
           await recordHistory('skill-packages', { kind: 'skill-remove', slug, storageSource, digest, operationId })

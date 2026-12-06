@@ -74,7 +74,8 @@ for (const entry of ['main', 'preload']) {
     format: 'cjs',
     ...(entry === 'main' ? {
       banner: { js: 'const guguMainModuleUrl = require("node:url").pathToFileURL(__filename).href;' },
-      define: { 'import.meta.url': 'guguMainModuleUrl', ...gmailOAuthDefines },
+      define: { 'import.meta.url': 'guguMainModuleUrl', ...gmailOAuthDefines,
+        'process.env.GUGU_CLOUD_ORIGIN': JSON.stringify(process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '') },
     } : {}),
     // unzipper 仅在 Open.s3 内延迟加载 AWS SDK，桌面只调用 Open.file / Open.buffer。
     external: ['electron', 'electron-updater', '@node-rs/jieba', '@aws-sdk/client-s3'],

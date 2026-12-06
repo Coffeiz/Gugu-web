@@ -38,7 +38,7 @@ function format(raw) {
         return 'asf';
     return null; // 未知格式及文本playlist/concat不能猜测为音频。
 }
-function wav(raw) {
+function finalizeWav(raw) {
     if (raw.length < 44 || raw.subarray(0, 4).toString() !== 'RIFF' || raw.subarray(8, 12).toString() !== 'WAVE')
         return false;
     let pcm = false;
@@ -46,8 +46,16 @@ function wav(raw) {
         const name = raw.subarray(at, at + 4).toString(), size = raw.readUInt32LE(at + 4), start = at + 8;
         if (name === 'fmt ' && size >= 16 && start + 16 <= raw.length)
             pcm = raw.readUInt16LE(start) === 1 && raw.readUInt16LE(start + 2) === 1 && raw.readUInt32LE(start + 4) === 16000 && raw.readUInt16LE(start + 14) === 16;
-        if (name === 'data')
-            return pcm && raw.length > start && size > 0;
+        if (name === 'data') {
+            if (!pcm || raw.length <= start || !size)
+                return false;
+            // FFmpeg 无法回填管道输出的 RIFF 容器长度。
+            if (size === 0xffffffff)
+                raw.writeUInt32LE(raw.length - start, at + 4);
+            if (raw.readUInt32LE(4) === 0xffffffff)
+                raw.writeUInt32LE(raw.length - 8, 4);
+            return true;
+        }
         const next = start + size + (size % 2);
         if (next <= at || next > raw.length)
             return false;
@@ -163,6 +171,6 @@ export function createImAudioProcessor(options = {}) {
                 return null;
             }
         },
-        async toWav(raw, signal) { const bytes = await processAudio(raw, signal, 'wav'); return bytes && wav(bytes) ? bytes : null; },
+        async toWav(raw, signal) { const bytes = await processAudio(raw, signal, 'wav'); return bytes && finalizeWav(bytes) ? bytes : null; },
     };
 }

@@ -8,7 +8,7 @@ import { capabilitySnapshot, completeStandaloneText } from '@gugu/core/providers
 import { createNodeProviderTransport } from '@gugu/core/providers/node'
 import type { ProviderConfig, ProviderTransport } from '@gugu/core/providers'
 import type { GreetingCache, GreetingGeneratorPorts, GreetingProject, GreetingSourceId } from '@gugu/core/agent'
-import { createModelStrategy } from '../llm/selection.js'
+import { createModelSelector } from '../llm/selection.js'
 import { resolveByokLlmAsync } from '../llm/byok.js'
 import { resolvePlatformModelSettings } from '../llm/platform.js'
 import { createConfiguredByokEnvelope } from '../../byok/crypto.js'
@@ -200,7 +200,7 @@ export function createStandaloneGreetingCompleter(pool: Pick<Pool, 'query'>, ove
     return { ai: settings.ai, ai_presets: settings.ai_presets,
       byokEnabled: settings.byokEnabled, systemPrompt: '', accessScopeHash: 'standalone-greeting' }
   }
-  const select = createModelStrategy(readSelection)
+  const select = createModelSelector(readSelection)
   const envelope = createConfiguredByokEnvelope(env)
   return async (ownerId: string, prompt: string, maxTokens: number, signal: AbortSignal): Promise<string> => {
     signal.throwIfAborted()

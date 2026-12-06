@@ -16,20 +16,22 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 
+type WindowGeometry = Size & Partial<Point>
+
 export function createMainWindowSizeStore(directory: string, filename = 'main-window-size.json') {
   const path = join(directory, filename)
   return {
-    read(): Size | undefined {
+    read(): WindowGeometry | undefined {
       try {
-        const { width, height } = JSON.parse(readFileSync(path, 'utf8'))
+        const { width, height, x, y } = JSON.parse(readFileSync(path, 'utf8'))
         if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0)
-          return { width, height }
+          return { width, height, ...(Number.isSafeInteger(x) && Number.isSafeInteger(y) ? { x, y } : {}) }
       } catch {
         // 尺寸文件缺失或损坏时使用默认尺寸。
       }
     },
-    save({ width, height }: Size): void {
-      writeWindowGeometry(path, { width, height })
+    save({ width, height, x, y }: WindowGeometry): void {
+      writeWindowGeometry(path, { width, height, x, y })
     },
   }
 }
@@ -157,23 +159,38 @@ export async function presentDesktopSecondaryWindow(window: BrowserWindow, url: 
   }
 }
 
+let workspaceSession: Electron.Session | undefined
+
+export function setDesktopWindowSession(session: Electron.Session) {
+  workspaceSession = session
+}
+
 export function windowOptions(
   preload: string,
   hidden = false,
-  restored?: { size: Size; workArea: Size },
+  restored?: { size: WindowGeometry; workArea: WindowGeometry },
 ): BrowserWindowConstructorOptions {
   const minWidth = 960, minHeight = 600
+  const size = restored?.size
+  const workArea = restored?.workArea
+  const bounds = size && workArea && size.x !== undefined && size.y !== undefined
+    && workArea.x !== undefined && workArea.y !== undefined
+    ? fitProjectWindowBounds({ ...size, x: size.x, y: size.y }, { ...workArea, x: workArea.x, y: workArea.y }, { width: minWidth, height: minHeight })
+    : {
+        width: restored ? Math.max(minWidth, Math.min(restored.size.width, restored.workArea.width)) : 1440,
+        height: restored ? Math.max(minHeight, Math.min(restored.size.height, restored.workArea.height)) : 800,
+      }
   return {
     title: '咕咕 · 本地工作台',
     ...desktopWindowMaterial(),
     ...desktopPlatform().mainWindowOptions,
-    width: restored ? Math.max(minWidth, Math.min(restored.size.width, restored.workArea.width)) : 1440,
-    height: restored ? Math.max(minHeight, Math.min(restored.size.height, restored.workArea.height)) : 800,
+    ...bounds,
     minWidth,
     minHeight,
     show: !hidden,
     webPreferences: {
       preload,
+      ...(workspaceSession ? { session: workspaceSession } : {}),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,

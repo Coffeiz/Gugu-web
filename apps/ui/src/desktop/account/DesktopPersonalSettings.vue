@@ -6,10 +6,12 @@ import TelegramTokenDialog from '@/components/common/gugu-chat/im/TelegramTokenD
 import type { TelegramBindingStep } from '@/components/common/gugu-chat/im/useChatImConnect'
 import ProfileModal from '@/components/common/profile/ProfileModal.vue'
 import ProfileDevicePane from '@/components/common/profile/ProfileDevicePane.vue'
+import { showAppError } from '@/composables/core/useAppToast'
+import type { RemoteAccountState } from '@gugu/auth/contracts'
 import { hasDesktopAgentModelBridge, hasDesktopAuxiliaryModelBridge, requestDesktopAgentModel } from './agent-model-transport'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { callDesktopBridge, hasDesktopTelegramGateway, requestDesktopTelegram, type DesktopTelegramSnapshot } from '@desktop/bridge/bridge'
+import { callDesktopBridge, desktopRemoteAccount, hasDesktopTelegramGateway, hasRemoteAccountBridge, requestDesktopTelegram, type DesktopTelegramSnapshot } from '@desktop/bridge/bridge'
 import DesktopTelegramGateway from '../im/connect/platforms/telegram/DesktopTelegramGateway.vue'
 import DesktopAgentModel from './DesktopAgentModel.vue'
 import DesktopTrackSettings from './DesktopTrackSettings.vue'
@@ -19,10 +21,73 @@ import DesktopWorkspaceSettings from './DesktopWorkspaceSettings.vue'
 import RemoteAccountPane from './index.vue'
 import { desktopImSettingsAdapter } from '../im/connect/adapter'
 
-defineProps<{ show: boolean; initialNav: 'info' | 'prefs'; refreshImportedData?: () => void }>()
-defineEmits<{ close: [] }>()
+const props = defineProps<{ show: boolean; initialNav: 'info' | 'prefs'; refreshImportedData?: () => void }>()
+const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
+const accountAvailable = hasRemoteAccountBridge()
+const accountState = ref<RemoteAccountState>()
+const canLogout = computed(() => accountAvailable && accountState.value?.state !== 'signed-out' && accountState.value?.state !== 'expired')
+const remoteOrigin = computed(() => accountState.value?.state === 'connected' ? accountState.value.origin : undefined)
+const remoteId = computed(() => accountState.value?.state === 'connected' ? accountState.value.user.id : undefined)
+const deleteRemoteAccount = computed(() => {
+  const origin = remoteOrigin.value
+  const accountId = remoteId.value
+  if (!origin || !accountId) return undefined
+  return async (password: string) => {
+    accountState.value = await desktopRemoteAccount.deleteAccount({
+      action: 'delete-account', origin, accountId, password,
+    })
+    window.dispatchEvent(new Event('gugu-chat-models-changed'))
+    emit('close')
+  }
+})
+const changeRemotePassword = computed(() => {
+  const origin = remoteOrigin.value
+  const accountId = remoteId.value
+  if (!origin || !accountId) return undefined
+  return async (currentPassword: string, newPassword: string) => {
+    accountState.value = await desktopRemoteAccount.changePassword({
+      action: 'change-password', origin, accountId, currentPassword, newPassword,
+    })
+    window.dispatchEvent(new Event('gugu-chat-models-changed'))
+    emit('close')
+  }
+})
+const signingOut = ref(false)
+async function refreshSecurityAccount() {
+  const previous = accountState.value
+  if (!accountAvailable || previous?.state === 'connected') return
+  try {
+    const result = await desktopRemoteAccount.status()
+    if (props.show && !signingOut.value && accountState.value === previous) accountState.value = result
+  } catch { /* 无法确认账号时仍可退出。 */ }
+}
+watch(() => props.show, (show, _previous, onCleanup) => {
+  if (!show) return
+  accountState.value = undefined
+  if (!accountAvailable || props.initialNav === 'info') return
+  let current = true
+  onCleanup(() => { current = false })
+  void desktopRemoteAccount.status().then(state => {
+    if (current && !accountState.value && !signingOut.value) accountState.value = state
+  }).catch(() => { /* 无法确认账号时仍可退出。 */ })
+}, { immediate: true })
+
+async function signOut() {
+  if (signingOut.value) return
+  signingOut.value = true
+  try {
+    const result = await desktopRemoteAccount.logout()
+    accountState.value = result
+    window.dispatchEvent(new Event('gugu-chat-models-changed'))
+    emit('close')
+  } catch (error) {
+    showAppError(error instanceof Error ? error.message : t('pageUi.remoteOperationFailed'))
+  } finally {
+    signingOut.value = false
+  }
+}
 const loadDevices = (page: number) => callDesktopBridge(bridge => bridge.onlineDevices(page))
 const missingModel = ref(false)
 const telegramSnapshot = ref<DesktopTelegramSnapshot>()
@@ -58,7 +123,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ProfileModal desktop :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectTelegram" :show="show" :initial-nav="initialNav" @close="$emit('close')" :refresh-imported-data="refreshImportedData">
+  <ProfileModal desktop :desktop-logout="canLogout ? signOut : undefined" :desktop-delete="deleteRemoteAccount" :desktop-change-password="changeRemotePassword" :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectTelegram" :show="show" :initial-nav="initialNav" @close="$emit('close')" @open-security="refreshSecurityAccount" :refresh-imported-data="refreshImportedData">
     <template #device-info><ProfileDevicePane :load-devices="loadDevices" /></template>
     <template #desktop-update>
       <DesktopUpdatePane />
@@ -82,7 +147,7 @@ onMounted(async () => {
     <template #desktop-file-settings><DesktopFileOpenSettings /></template>
     <template #desktop-workspaces><DesktopWorkspaceSettings /></template>
     <template #desktop-logs><DesktopLogs /></template>
-    <template #remote><RemoteAccountPane /></template>
+    <template #remote><RemoteAccountPane @account-state="accountState = $event" /></template>
   </ProfileModal>
   <TelegramTokenDialog :show="show && !!telegramBindingStep" :busy="bindingBusy" :error="bindingError"
     :binding-step="telegramBindingStep" @close="!bindingBusy && (telegramBindingStep = undefined)" @generate="generateTelegramBinding" />

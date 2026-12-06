@@ -6,9 +6,7 @@ export interface PlatformModelSettings {
   readonly ai: ProviderConfig
   readonly ai_presets: {
     readonly active_id?: string
-    readonly strategy?: string
-    readonly pool_mode?: string
-    readonly items?: readonly (ProviderConfig & { id: string; in_pool?: boolean })[]
+    readonly items?: readonly (ProviderConfig & { id: string })[]
   }
   readonly byokEnabled: boolean
 }

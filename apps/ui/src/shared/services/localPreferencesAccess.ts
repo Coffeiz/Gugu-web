@@ -14,6 +14,8 @@ export interface LocalCapabilityAccess {
 }
 
 export interface LocalPreferencesAccess {
+  connectedWorkspace?(): Promise<{ origin: string; accountId: string; username: string } | null>
+  syncLocalWorkspace?(target: { origin: string; accountId: string }): Promise<{ sent: number; skipped: number; rejected: number }>
   preflightBusinessArchive?(): Promise<{ id: string; added: number; skipped: number } | null>
   applyBusinessArchive?(id: string): Promise<{ added: number; skipped: number }>
   exportBusinessArchive?(options?: { includeDrafts: boolean; includeImMemory: boolean }): Promise<null>

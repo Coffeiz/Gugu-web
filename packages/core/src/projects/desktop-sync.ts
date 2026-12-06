@@ -36,6 +36,8 @@ const receiptSchema = z.object({ mutation_id: idSchema }).and(z.union([
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status') }),
   z.object({ action: z.literal('bind') }),
+  z.object({ action: z.literal('bind-seed') }),
+  z.object({ action: z.literal('disable-auto') }),
   z.object({ action: z.literal('enable-auto') }),
   z.object({ action: z.literal('enroll') }),
   z.object({ action: z.literal('prepare') }),
@@ -52,11 +54,11 @@ type Mutation = {
 }
 type Link = { id: number; version: number; base: Data | null; dirty?: boolean; deletedAt?: string; pending?: Mutation; rejected?: Data | null }
 type State = {
-  account: string; cursor: string; initialized: boolean; automatic?: boolean
+  account: string; cursor: string; initialized: boolean; automatic?: boolean; receiveOnly?: boolean
   links: Record<string, Link>; conflictCopies: number[]
 }
 
-function payload(project: ProjectRecord | null, base?: Data | null, includeDeleted = false): Data | null {
+export function desktopProjectSyncPayload(project: ProjectRecord | null, base?: Data | null, includeDeleted = false): Data | null {
   if (!project || (project.deleted_at && !includeDeleted)) return null
   return dataSchema.parse({
     ...project, done_at: project.status === 'done' && project.done_at ? new Date(utc(project.done_at).replace(' ', 'T')).toISOString() : undefined, color: base?.color === null && project.color === DEFAULT_PROJECT_COLOR ? null : projectColorKey(project.color), stages: JSON.parse(project.stages_json),
@@ -97,7 +99,7 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
       const linked = new Set(Object.values(state.links).map(link => link.id))
       const rows = await tx.selectFrom('projects').select(['id', 'name', 'deleted_at']).where('user_id', '=', owner).orderBy('id').execute()
       return {
-        bound: true, cursor: state.cursor, initialized: state.initialized,
+        bound: true, cursor: state.cursor, initialized: state.initialized, receiveOnly: state.receiveOnly,
         automatic: state.automatic === true,
         rejected: rows.filter(row => Object.values(state.links).some(link => link.id === row.id && link.rejected !== undefined))
           .map(({ id, name }) => ({ id, name })),
@@ -105,11 +107,15 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
           .map(({ id, name, deleted_at }) => ({ id, name, deleted: Boolean(deleted_at) })),
       }
     }
-    if (command.action === 'bind' || command.action === 'enable-auto') {
+    if (command.action === 'disable-auto') {
+      if (state?.account === account) await save({ ...state, receiveOnly: true, automatic: false })
+      return null
+    }
+    if (command.action === 'bind' || command.action === 'bind-seed' || command.action === 'enable-auto') {
       if (state && state.account !== account) throw new CoreError('invalid_request', '资料库已绑定其他账号')
       const binding = state ?? { account, cursor: '0', initialized: false, links: {}, conflictCopies: [] }
-      if (command.action === 'enable-auto') await save({ ...binding, automatic: true })
-      else if (!state) await save(binding)
+      if (command.action === 'enable-auto') await save({ ...binding, automatic: true, receiveOnly: false })
+      else if (!state) await save({ ...binding, receiveOnly: command.action === 'bind-seed' })
       return null
     }
     if (!state || state.account !== account) throw new CoreError('invalid_request', '当前账号未绑定此资料库')
@@ -120,7 +126,7 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
       const link = active.links[change.sync_id]
       if (link && (change.version < link.version || (!reconsider && change.version === link.version))) return
       let row = link ? await repo.get(link.id, true) : null
-      const current = payload(row, link?.base)
+      const current = desktopProjectSyncPayload(row, link?.base)
       // 上传回执只确认已提交的基线，本机在请求期间的后续操作仍会发送。
       // 拉到并发版本时，较新的本机操作保留在原项目并按新基准重发。
       const latestLocal = localOperationTime(row, link)
@@ -152,7 +158,7 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
       active.links[change.sync_id] = {
         id: row?.id ?? link?.id ?? 0, version: change.version, base: change.data,
         deletedAt: ownReceipt ? link?.deletedAt : undefined,
-        dirty: ownReceipt && JSON.stringify(payload(row, change.data)) !== JSON.stringify(change.data),
+        dirty: ownReceipt && JSON.stringify(desktopProjectSyncPayload(row, change.data)) !== JSON.stringify(change.data),
       }
     }
 
@@ -178,9 +184,9 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
         const missingDoneTime = link.base?.status === 'done' && link.base.done_at === undefined
         if (link.id === 0 ? link.base === null : (link.dirty === false && !missingDoneTime)) continue
         const row = link.id === 0 ? null : await repo.get(link.id, true)
-        const local = payload(row, link.base)
+        const local = desktopProjectSyncPayload(row, link.base)
         const encoded = JSON.stringify(local)
-        const initialTrash = link.version === 0 && row?.deleted_at ? payload(row, undefined, true) : null
+        const initialTrash = link.version === 0 && row?.deleted_at ? desktopProjectSyncPayload(row, undefined, true) : null
         if (!initialTrash && encoded === JSON.stringify(link.base)) {
           delete link.rejected
           link.dirty = false

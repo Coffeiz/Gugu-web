@@ -1,3 +1,4 @@
+import { ownerFilesPath } from '../../runtime/owner-files-path.js'
 import { lstat, mkdir, realpath, rename, rmdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { CoreError, dataContext } from '../../contracts/index.js'
@@ -35,7 +36,7 @@ export function createLocalSkillPackageMover(dataRoot: string): Pick<SkillPackag
       if (!/^op-[a-f0-9]{32}$/u.test(operationId)) throw new CoreError('conflict', '技能撤销记录无效')
       const root = await realpath(dataRoot)
       const live = skillBundleDirectory(root, owner, storageSource, slug)
-      const held = join(root, owner, '.agent', '.skill-undo', operationId, storageSource, slug)
+      const held = join(ownerFilesPath(root, owner), '.agent', '.skill-undo', operationId, storageSource, slug)
       const source = mode === 'undo' ? live : held
       const target = mode === 'undo' ? held : live
       await ensureSkillDirectory(root, dirname(target))

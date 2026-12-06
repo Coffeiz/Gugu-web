@@ -1,11 +1,12 @@
+import {DEEPSEEK_ASR_MODEL,deepseekAsrEndpoint} from '../providers/deepseek/asr.js'
 import {maskSecret} from '../../shared/secret-mask.js'
 import {length,strip} from '../../shared/values.js'
 type Document=Record<string,unknown>
 export type VoicePresetMutator=<T>(work:(document:Document)=>T)=>Promise<T>
 export class VoicePresetMutationError extends Error {constructor(readonly statusCode:404|422,message:string){super(message)}}
 export class VoicePresetMutationUnavailable extends Error {readonly statusCode=503;constructor(){super('暂时无法保存语音模型配置')}}
-const fields=['name','provider','api_key','base_url','model','api_format','dashscope_service'] as const
-const choices:Record<string,readonly string[]>={provider:['openai','qwen','minimax','local'],api_format:['openai','dashscope','minimax-asr'],dashscope_service:['qwen3-asr','qwen-audio','fun-asr']}
+const fields=['provider','api_key','base_url','model','api_format','dashscope_service'] as const
+const choices:Record<string,readonly string[]>={provider:['openai','qwen','minimax','deepseek','local'],api_format:['openai','dashscope','minimax-asr','deepseek-asr'],dashscope_service:['qwen3-asr','qwen-audio','fun-asr']}
 const record=(value:unknown):value is Document=>value!==null && typeof value==='object' && !Array.isArray(value)
 function invalid(message='语音模型参数无效'):never{throw new VoicePresetMutationError(422,message)}
 function parse(value:unknown,partial:boolean):Record<string,string> {
@@ -14,9 +15,9 @@ function parse(value:unknown,partial:boolean):Record<string,string> {
  for(const field of fields){
   const raw=value[field]
   if(partial && (raw===undefined || raw===null))continue
-  if(raw===undefined){if(['name','provider','model'].includes(field))invalid();continue}
+  if(raw===undefined){if(['provider','model'].includes(field))invalid();continue}
   if(typeof raw!=='string')invalid()
-  if((field==='name' && (length(raw)<1||length(raw)>80))||(field==='model' && (length(raw)<1||length(raw)>200)))invalid()
+  if(field==='model' && (length(raw.trim())<1||length(raw.trim())>200))invalid()
   if(choices[field]&&!choices[field]!.includes(raw))invalid()
   result[field]=raw
  }
@@ -24,14 +25,18 @@ function parse(value:unknown,partial:boolean):Record<string,string> {
 }
 function normalized(values:Document):Document {
  const item:Record<string,string>={id:String(values.id??''),...parse(values,false)}
- const expected=item.provider==='qwen'?['dashscope','openai']:item.provider==='minimax'?['minimax-asr']:['openai']
+ item.model=strip(item.model!)
+ const expected=item.provider==='qwen'?['dashscope','openai']:item.provider==='minimax'?['minimax-asr']:item.provider==='deepseek'?['deepseek-asr']:['openai']
  if(!expected.includes(item.api_format!))invalid('语音服务商与 API 格式不匹配')
+ if(item.api_format==='deepseek-asr'){
+  if(item.model!==DEEPSEEK_ASR_MODEL)invalid('DeepSeek ASR 模型无效')
+  try{deepseekAsrEndpoint(item.base_url)}catch{invalid('DeepSeek ASR 仅支持官方接口')}
+ }
  if(item.api_format==='dashscope'){
   const model=strip(item.model!).toLowerCase(),service=['qwen3-asr','qwen-audio','fun-asr'].find(prefix=>model.startsWith(prefix))
   if(!service)invalid('百炼原生语音模型须属于 Qwen3 ASR、Qwen-Audio 或 Fun-ASR 产品线')
   item.dashscope_service=service
  }
- item.name=strip(item.name!);if(!item.name)invalid('语音模型名称不能为空')
  return item
 }
 function collection(document:Document):Document&{items:Document[]} {

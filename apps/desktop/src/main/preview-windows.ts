@@ -9,6 +9,7 @@ import { DesktopError, desktopReply } from './core-host.js'
 import { createMainWindowSizeStore, desktopWindowMaterial, presentDesktopSecondaryWindow, secureWindow, trustedCaller, windowOptions } from './windows.js'
 
 export function registerPreviewWindows(options: {
+  ipc?: Pick<typeof ipcMain, 'handle'>
   mainWindow: () => BrowserWindow | undefined
   uiUrl: string
   preload: string
@@ -22,6 +23,7 @@ export function registerPreviewWindows(options: {
   readAttachment?: (id: string) => Promise<{ displayName: string; ext: string; mime: string; data: Uint8Array }>
   reveal: (target: DesktopPreviewFile['workspaceFile']) => Promise<unknown>
 }) {
+  const ipc = options.ipc ?? ipcMain
   const sizeStore = options.dataDirectory ? createMainWindowSizeStore(options.dataDirectory, 'preview-window-size.json') : undefined
   let lastSize = sizeStore?.read()
   let sizeSaveTimer: ReturnType<typeof setTimeout> | undefined
@@ -119,7 +121,7 @@ export function registerPreviewWindows(options: {
     }
   }
 
-  ipcMain.handle(channels.open, (event, file: DesktopPreviewRequest | undefined) => {
+  ipc.handle(channels.open, (event, file: DesktopPreviewRequest | undefined) => {
     const main = options.mainWindow()
     const mainTrusted = !!main && trustedCaller(event, [main], options.uiUrl)
     const chatTrusted = options.trustsChatPanel?.(event) === true
@@ -181,11 +183,11 @@ export function registerPreviewWindows(options: {
     return desktopReply(mainTrusted || chatTrusted || options.trustsProject(event, DESKTOP_CHANNELS.files, command), () => open(file))
   })
 
-  ipcMain.handle(channels.read, event => {
+  ipc.handle(channels.read, event => {
     const entry = find(event)
     return desktopReply(!!entry, async () => entry!.file)
   })
-  ipcMain.handle(channels.state, (event, action: unknown, enabled: unknown) => {
+  ipc.handle(channels.state, (event, action: unknown, enabled: unknown) => {
     const entry = find(event)
     return desktopReply(!!entry, async () => {
       const window = entry!.window
@@ -197,14 +199,14 @@ export function registerPreviewWindows(options: {
       return readState(window)
     })
   })
-  ipcMain.handle(channels.close, event => {
+  ipc.handle(channels.close, event => {
     const entry = find(event)
     return desktopReply(!!entry, async () => {
       if (entry) setImmediate(() => { if (!entry.window.isDestroyed()) entry.window.close() })
       return null
     })
   })
-  ipcMain.handle(channels.reveal, event => {
+  ipc.handle(channels.reveal, event => {
     const entry = find(event)
     return desktopReply(!!entry?.reveal, async () => { await entry?.reveal?.(); return null })
   })

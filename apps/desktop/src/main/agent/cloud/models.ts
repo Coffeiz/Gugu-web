@@ -17,7 +17,7 @@ function scope(session: RemoteSession) {
 export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSession | null> }, request: typeof fetch) {
   async function load(signal?: AbortSignal) {
     const session = await sessions.read()
-    const send = session?.provider === 'official-saas' && bindRemoteSession(request)(session)
+    const send = session?.provider === 'managed' && bindRemoteSession(request)(session)
     if (!session || !send) return []
     const response = await send('/api/v1/desktop/models', { method: 'GET', signal: signal ?? AbortSignal.timeout(5000) })
     if (!response.ok) return []
@@ -46,7 +46,7 @@ export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSessi
   return {
     async isCurrentAccount(id: string) {
       const session = await sessions.read()
-      return session?.provider === 'official-saas' && id.startsWith(scope(session))
+      return session?.provider === 'managed' && id.startsWith(scope(session))
     },
     async list() {
       return (await load().catch(() => [])).map(({ id, name }) => ({ id, model: '咕咕云 · ' + name }))
@@ -59,7 +59,7 @@ export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSessi
     async authorize(id: unknown, target: unknown) {
       const session = await sessions.read()
       const presetId = cloudModelPresetId(id)
-      if (session?.provider !== 'official-saas' || !presetId || typeof id !== 'string' || !id.startsWith(scope(session)))
+      if (session?.provider !== 'managed' || !presetId || typeof id !== 'string' || !id.startsWith(scope(session)))
         throw new DesktopError('model_unavailable', '咕咕云模型账号会话已变更')
       const base = session.origin + root
       if (target !== cloudSearchUrl(base, presetId) && target !== cloudVideoUploadUrl(base, presetId) && target !== cloudObjectUploadUrl(base, presetId) &&

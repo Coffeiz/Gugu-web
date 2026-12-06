@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import GuguChatInteraction from '@/components/common/gugu-chat/interactions/GuguChatInteraction.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
+import { pageUi } from '@/i18n/sections/shared/pageUi'
 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
@@ -49,6 +50,7 @@ function mountInteraction(
   const app = createApp(defineComponent({
     setup: () => () => h(GuguChatInteraction, { msg, onSelect, answerMode, onTextSubmit }),
   }))
+  app.config.globalProperties.$t = (key: string) => pageUi['zh-CN'][key.slice('pageUi.'.length) as keyof typeof pageUi['zh-CN']] ?? key
   app.mount(host)
   return { app, host, onSelect, onTextSubmit }
 }
@@ -393,6 +395,13 @@ it('已提交的单选卡保留所有选项，只标记选中项且不重复显�
   expect(mounted.host.querySelector('.interaction-response')).toBeNull()
 })
 
+async function clickQuestionButton(host: HTMLElement, label: string) {
+  const button = [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
+  expect(button).toBeDefined()
+  button!.click()
+  await nextTick()
+}
+
 it('问答卡返回修改上一题并保留下一题草稿，最后只提交一次', async () => {
   const msg = interactionMessage([
     { id: '__submit_questions__', label: '提交答案', token: 'batch-submit' },
@@ -405,14 +414,16 @@ it('问答卡返回修改上一题并保留下一题草稿，最后只提交一�
   ]
   mounted = mountInteraction(msg)
   const { host, onSelect } = mounted
-  const click = async (label: string) => {
-    const button = [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
-    expect(button).toBeDefined()
-    button!.click()
-    await nextTick()
-  }
+  const click = (label: string) => clickQuestionButton(host, label)
 
+  expect(host.querySelector('textarea')).toBeNull()
   await click('甲')
+  await click('自定义答案')
+  expect(host.querySelector('[aria-expanded="true"]')?.getAttribute('aria-pressed')).toBe('true')
+  expect(document.activeElement).toBe(host.querySelector('textarea'))
+  expect(host.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true)
+  await click('甲')
+  expect(host.querySelector('textarea')).toBeNull()
   await click('下一题')
   const input = host.querySelector('textarea')!
   input.value = '简短'
@@ -430,5 +441,40 @@ it('问答卡返回修改上一题并保留下一题草稿，最后只提交一�
   expect(action.token).toBe('batch-submit')
   expect(JSON.parse(action.customAnswer)).toEqual([
     { question_id: 'format', option_ids: ['b'] }, { question_id: 'length', text: '简短' },
+  ])
+})
+
+it('多选题可选多项，自定义答案单独提交且切换时保留文字草稿', async () => {
+  const msg = interactionMessage([{ id: '__submit_questions__', label: '提交答案', token: 'batch-submit' }])
+  Object.assign(msg.interaction!, {
+    kind: 'question',
+    questions: ['first', 'second'].map(id => ({
+      id, title: '执行方式', selection_mode: 'multiple',
+      options: [{ id: 'a', label: '甲' }, { id: 'b', label: '乙' }],
+    })),
+  })
+  mounted = mountInteraction(msg)
+  const { host, onSelect } = mounted
+  const click = (label: string) => clickQuestionButton(host, label)
+
+  await click('甲')
+  await click('乙')
+  expect(host.querySelectorAll('[role="checkbox"][aria-checked="true"]')).toHaveLength(2)
+  await click('下一题')
+  await click('乙')
+  await click('自定义答案')
+  expect(host.querySelectorAll('[role="checkbox"][aria-checked="true"]')).toHaveLength(0)
+  const input = host.querySelector('textarea')!
+  input.value = ' 自拟方案 '
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await click('自定义答案')
+  expect(host.querySelector('textarea')).toBeNull()
+  expect(host.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true)
+  await click('自定义答案')
+  expect(host.querySelector('textarea')?.value).toBe(' 自拟方案 ')
+  await click('提交全部答案')
+  expect(onSelect).toHaveBeenCalledOnce()
+  expect(JSON.parse(onSelect.mock.calls[0]![1].customAnswer)).toEqual([
+    { question_id: 'first', option_ids: ['a', 'b'] }, { question_id: 'second', text: '自拟方案' },
   ])
 })

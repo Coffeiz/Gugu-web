@@ -13,7 +13,14 @@
               :placeholder="t('chatComposer.model')" :aria-label="t('profileByokUi.defaultModel')"
               :disabled="saving || changingDefault" auto-flip @update:model-value="setDefaultModel" />
           </div>
-          <div v-if="itemsFor(group.value).length === 0" class="pm-field-hint">{{ t('profileByokUi.notConfigured') }}</div>
+          <div v-if="group.value === 'speech_to_text' && cloudVoice" class="byok-card">
+            <div class="byok-card-head">
+              <span class="byok-name">{{ t('profileByokUi.cloudVoice') }}</span>
+              <button type="button" class="pm-style-chip" :class="{ active: cloudVoice.selected }"
+                :disabled="saving || cloudVoice.selected" @click="selectCloudVoice">{{ t(cloudVoice.selected ? 'profileByokUi.enabled' : 'profileByokUi.useCloudVoice') }}</button>
+            </div>
+          </div>
+          <div v-if="itemsFor(group.value).length === 0 && !(group.value === 'speech_to_text' && cloudVoice)" class="pm-field-hint">{{ t('profileByokUi.notConfigured') }}</div>
           <div v-if="itemsFor(group.value).length" class="byok-card-grid">
             <template v-for="item in itemsFor(group.value)" :key="item.id">
             <div class="byok-card">
@@ -233,7 +240,7 @@ const props = defineProps({
   onboarding: { type: Boolean, default: false },
   defaultModelCatalog: { type: Object as PropType<{ defaultId: string | null; items: Array<{ id: string; model: string }> }>, default: undefined },
   changingDefault: { type: Boolean, default: false },
-  deviceApi: { type: Object as PropType<Pick<typeof byokApi, 'list' | 'create' | 'update' | 'remove' | 'test' | 'testPreview' | 'modelsPreview'> & Partial<Pick<typeof byokApi, 'capabilities' | 'mediaCapabilityProbe'>>>, default: undefined },
+  deviceApi: { type: Object as PropType<Pick<typeof byokApi, 'create' | 'update' | 'remove' | 'test' | 'testPreview' | 'modelsPreview'> & Partial<Pick<typeof byokApi, 'capabilities' | 'mediaCapabilityProbe'>> & { list(): Promise<Awaited<ReturnType<typeof byokApi.list>> & { cloudVoice?: { selected: boolean } }>; selectCloudVoice?(): Promise<unknown> }>, default: undefined },
 })
 const emit = defineEmits<{ selectDefaultModel: [id: string] }>()
 const visibleGroups = computed(() => groups.filter(group =>
@@ -335,7 +342,7 @@ const defaultModelValue = computed(() => {
 })
 const embeddingProviders = ['openai', 'qwen', 'glm', 'ollama', 'local']
 function providersFor(capability: string): readonly ProviderOption[] {
-  if (capability === 'speech_to_text') return modelProviders.filter(item => ['openai', 'qwen', 'minimax', 'local'].includes(item.value))
+  if (capability === 'speech_to_text') return modelProviders.filter(item => ['openai', 'qwen', 'minimax', 'deepseek', 'local'].includes(item.value))
   if (capability === 'embedding') return modelProviders.filter(item => embeddingProviders.includes(item.value))
   return modelProviders
 }
@@ -499,7 +506,31 @@ async function probeCardMediaAll(item: Item) {
   } catch (e) { message.value = e instanceof Error ? e.message : '多模态检测失败'; messageType.value = 'err' }
   finally { mediaTesting.value = null }
 }
-async function load() { loading.value = true; error.value = ''; try { const result = await modelApi.list(); items.value = result.items as Item[]; needsReconfigure.value = result.status === 'needs_reconfigure' } catch (e) { error.value = e instanceof Error ? e.message : 'BYOK 加载失败' } finally { loading.value = false } }
+const cloudVoice = ref<{ selected: boolean }>()
+async function selectCloudVoice() {
+  if (saving.value || !props.deviceApi?.selectCloudVoice) return
+  saving.value = true
+  try {
+    await props.deviceApi.selectCloudVoice()
+    await load()
+    notifyModelConfigChanged()
+  } catch (cause) {
+    messageCapability.value = 'speech_to_text'
+    message.value = cause instanceof Error ? cause.message : t('chatUi.networkError')
+    messageType.value = 'err'
+  } finally { saving.value = false }
+}
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const result = props.deviceApi ? await props.deviceApi.list() : { ...await byokApi.list(), cloudVoice: undefined }
+    cloudVoice.value = result.cloudVoice
+    items.value = result.items as Item[]
+    needsReconfigure.value = result.status === 'needs_reconfigure'
+  } catch (e) { error.value = e instanceof Error ? e.message : 'BYOK 加载失败' }
+  finally { loading.value = false }
+}
 function stopRebuildPolling() { if (rebuildTimer) { clearInterval(rebuildTimer); rebuildTimer = null } }
 function startRebuildPolling() {
   stopRebuildPolling()
@@ -575,7 +606,7 @@ async function setDefaultModel(id: string) {
     messageType.value = 'err'
   } finally { saving.value = false }
 }
-async function toggle(item: Item) { try { const enabled = !item.enabled; Object.assign(item, await modelApi.update(item.id, { enabled })); if (enabled) items.value.filter(row => row.capability === item.capability && row.id !== item.id).forEach(row => { row.enabled = false }); notifyQuotaChanged() } catch (e) { message.value = e instanceof Error ? e.message : '更新失败'; messageType.value = 'err' } }
+async function toggle(item: Item) { try { const enabled = !item.enabled; Object.assign(item, await modelApi.update(item.id, { enabled })); if (enabled && item.capability === 'speech_to_text' && cloudVoice.value) cloudVoice.value.selected = false; if (enabled) items.value.filter(row => row.capability === item.capability && row.id !== item.id).forEach(row => { row.enabled = false }); notifyQuotaChanged() } catch (e) { message.value = e instanceof Error ? e.message : '更新失败'; messageType.value = 'err' } }
 async function test(item: Item, draft?: Editor) {
   testing.value = item.id
   messageCapability.value = item.capability

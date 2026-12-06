@@ -1,5 +1,6 @@
+import { isOpenAiFileAsr, transcribeOpenAiAsr } from '../agent/providers/openai/asr.js'
 import { createHash } from 'node:crypto'
-import { dashscopeAsrServiceForModel, deepResearchProbe, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '../agent/providers/index.js'
+import { dashscopeAsrServiceForModel, deepResearchProbe, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '../agent/providers/index.js'
 import { createNodeProviderTransport } from '../agent/providers/transport/node.js'
 import { redactToolError } from '../agent/core.js'
 
@@ -66,13 +67,15 @@ function providerErrorStatus(error: unknown): number {
 async function nativeAsrProbe(input: CredentialProbeInput, transport: ProviderTransport, includeDetail: boolean): Promise<{ ok: boolean; status?: number; detail: string; message: string }> {
   let dashscopeService: string | undefined
   const dashscope = input.apiFormat === 'dashscope'
+  const openai = input.provider.toLowerCase() === 'openai' && isOpenAiFileAsr(input.model, input.baseUrl)
+  const deepseek = input.provider.toLowerCase() === 'deepseek' && input.apiFormat === 'deepseek-asr'
   if (dashscope) {
     try { dashscopeService = dashscopeAsrServiceForModel(input.model) }
     catch (error) { return { ok: false, status: 0, detail: '', message: error instanceof Error ? error.message : '百炼原生语音模型不受支持' } }
     if (!input.baseUrl.trim()) return { ok: false, detail: '', message: '请先填写模型名和 Base URL' }
   } else if (input.provider.toLowerCase() === 'minimax' && input.apiFormat !== 'minimax-asr') {
     return { ok: false, status: 0, detail: '', message: 'MiniMax 语音识别需要选择 MiniMax ASR 接口格式' }
-  } else if (input.provider.toLowerCase() !== 'minimax' || input.apiFormat !== 'minimax-asr') {
+  } else if (!openai && !deepseek && (input.provider.toLowerCase() !== 'minimax' || input.apiFormat !== 'minimax-asr')) {
     return { ok: false, status: 0, detail: '', message: '语音 API 格式暂不支持' }
   }
 
@@ -94,12 +97,16 @@ async function nativeAsrProbe(input: CredentialProbeInput, transport: ProviderTr
   const signal = AbortSignal.timeout(10_000)
   try {
     const media = [{ type: 'audio', mime: 'audio/wav', ext: 'wav', duration: 1, raw: silentWav() }]
-    const text = dashscope
+    const text = openai
+      ? await transcribeOpenAiAsr(media, config, { ...dependencies, toWav: async () => null }, signal, { raiseErrors: true })
+      : deepseek
+      ? await transcribeDeepSeekAsr(media, config, { ...dependencies, toWav: async () => null }, signal, { raiseErrors: true })
+      : dashscope
       ? await transcribeDashscopeAsr(media, config, { ...dependencies, toWav: async () => null } satisfies CompatibleAsrDependencies, signal, { raiseErrors: true })
       : await transcribeMiniMax(media, config, { ...dependencies, probeAudioDuration: async () => 1, toWav: async () => null } satisfies AsrDependencies, signal, { raiseErrors: true })
     if (text === null) return { ok: false, ...(dashscope ? {} : { status: 0 }), detail: '', message: '语音模型未配置' }
     return { ok: true, ...(dashscope ? {} : { status: 200 }), detail: '', message: dashscope
-      ? '连接正常（静音测试已收到响应）' : 'MiniMax ASR 连接正常' }
+      ? '连接正常（静音测试已收到响应）' : deepseek ? 'DeepSeek ASR 连接正常' : openai ? 'OpenAI ASR 连接正常' : 'MiniMax ASR 连接正常' }
   } catch (error) {
     const status = providerErrorStatus(error)
     const detail = includeDetail ? safeUpstreamMessage(upstreamBody, input.apiKey) : ''
@@ -206,7 +213,8 @@ export function createByokCredentialTestProbe(environment: NodeJS.ProcessEnv, op
       catch { return { ok: false, status: 0, detail: '', message: '无法连接 Embedding 服务，请检查 Base URL 与网络' } }
       return withTransport(createTransport, transport => embeddingCredentialProbe(input, apiKey, local, transport, options.includeUpstreamDetail ?? true))
     }
-    if (input.capability === 'speech_to_text' && (input.apiFormat === 'dashscope' || input.provider.toLowerCase() === 'minimax'))
+    if (input.capability === 'speech_to_text' && (input.apiFormat === 'dashscope' || ['minimax', 'deepseek'].includes(input.provider.toLowerCase())
+      || input.provider.toLowerCase() === 'openai' && isOpenAiFileAsr(input.model, input.baseUrl)))
       return withTransport(createTransport, transport => nativeAsrProbe(input, transport, options.includeUpstreamDetail ?? true))
     if (input.capability !== 'llm' && input.capability !== 'speech_to_text')
       return { ok: false, status: 0, detail: '', message: '该凭据能力的试呼尚未接通' }

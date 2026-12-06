@@ -1,9 +1,11 @@
 <template>
   <div class="tool-detail-row">
     <button class="tool-event-head" type="button" :aria-expanded="expanded" :aria-busy="detailsLoading && expandRequested" @click="toggleExpanded">
-      <span class="tool-event-state" :class="`is-${noMatches ? 'success' : msg.toolStatus || 'running'}`" aria-hidden="true" />
+      <span class="tool-event-state" :class="`is-${noMatches ? 'success' : msg.toolStatus || 'running'}`"
+        :title="compactStatus ? headerStatusText : undefined" aria-hidden="true" />
       <span class="tool-event-label" :title="toolLabel">{{ toolLabel }}</span>
-      <span class="tool-event-meta" :class="{ 'is-error': detailsError }" aria-live="polite">{{ headerStatusText }}</span>
+      <span class="tool-event-meta" :class="{ 'is-error': detailsError, 'is-visually-hidden': compactStatus }"
+        aria-live="polite">{{ headerStatusText }}</span>
       <span v-if="durationText" class="tool-event-duration">{{ durationText }}</span>
       <FlipChevron :open="expanded" :size="10" :transition="'transform var(--motion-hover-card) var(--motion-ease-emphasis)'" aria-hidden="true" />
     </button>
@@ -88,6 +90,9 @@ const headerStatusText = computed(() => {
   if (showDetailsLoading.value && expandRequested.value) return t('chatUi.loadingToolDetails')
   return noMatches.value ? t('toolNames.shell_no_matches') : statusText.value
 })
+const compactStatus = computed(() =>
+  (props.msg.toolStatus === 'success' || props.msg.toolStatus === 'error')
+  && !noMatches.value && !detailsError.value && !(showDetailsLoading.value && expandRequested.value))
 const runningSince = computed(() => props.msg.toolStatus === 'running'
   ? Date.parse(props.msg.toolStartedAt ?? '')
   : NaN)
@@ -264,6 +269,10 @@ function cleanupDetailTransition(element: Element) {
 .tool-event-label { color: var(--content-primary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 .tool-event-meta { color: var(--content-secondary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 .tool-event-meta.is-error { color: var(--status-danger); }
+.tool-event-meta.is-visually-hidden {
+  position: absolute; inline-size: 1px; block-size: 1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 .tool-event-duration { color: var(--content-tertiary); font-size: var(--font-size-xs); white-space: nowrap; }
 .tool-event-detail {
   margin: 4px 0 6px; padding: 9px 12px 10px;

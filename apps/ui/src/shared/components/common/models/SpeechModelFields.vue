@@ -6,7 +6,8 @@
     <InterfaceTypeSelect :label="t('profileByokUi.interfaceFormat')" :model-value="draft.api_format" :options="formats" @update:model-value="selectFormat(String($event))" />
     <input v-model="draft.base_url" class="form-input" :aria-label="t('llmExtraUi.baseUrl')" :placeholder="t('profileByokUi.baseUrlOptional')" />
     <input :value="apiKey" type="password" autocomplete="new-password" class="form-input" :aria-label="t('llmExtraUi.apiKey')" :placeholder="t(canKeepKey ? 'profileByokUi.apiKeyKeep' : 'profileByokUi.apiKey')" @input="$emit('update:apiKey', ($event.target as HTMLInputElement).value)" />
-    <ModelPicker v-model="draft.model" :models="models" :open="menuOpen" :loading="loading" :disabled="!draft.provider" :show-fetch="draft.provider !== 'minimax'" :error="modelError" :placeholder="t('profileByokUi.speechModelOptional')" @fetch="fetchModels" @close="menuOpen = false" @select="draft.model = $event; menuOpen = false" />
+    <input v-if="draft.api_format === 'deepseek-asr'" :value="draft.model" class="form-input" :aria-label="t('profileByokUi.speechModel')" readonly />
+    <ModelPicker v-else v-model="draft.model" :models="models" :open="menuOpen" :loading="loading" :disabled="!draft.provider" :show-fetch="draft.provider !== 'minimax'" :error="modelError" :placeholder="t('profileByokUi.speechModelOptional')" @fetch="fetchModels" @close="menuOpen = false" @select="draft.model = $event; menuOpen = false" />
     <p v-if="draft.api_format === 'minimax-asr'" class="speech-hint">{{ t('agentConfigUi.voiceModelHint') }}</p>
   </div>
 </template>
@@ -22,6 +23,7 @@ import { SPEECH_PROVIDERS, speechFormats, speechProviderDefaults, type SpeechCon
 const props = defineProps({
   draft: { type: Object as PropType<SpeechConnection>, required: true },
   apiKey: { type: String, default: '' },
+  allowLocal: { type: Boolean, default: true },
   keepKey: { type: Boolean, default: false },
   popupClass: { type: String, default: '' },
   loadModels: { type: Function as PropType<() => Promise<string[]>>, required: true },
@@ -30,8 +32,8 @@ const emit = defineEmits<{ 'update:apiKey': [value: string] }>()
 const { t } = useI18n()
 const initialDestination = `${props.draft.provider}|${props.draft.base_url}`
 const canKeepKey = computed(() => props.keepKey && initialDestination === `${props.draft.provider}|${props.draft.base_url}`)
-const providers = computed(() => SPEECH_PROVIDERS.map(item => ({ key: item.value, label: t(item.labelKey) })))
-const formats = computed(() => speechFormats(props.draft.provider).map(key => ({ key, label: key === 'dashscope' ? 'DashScope' : t(key === 'minimax-asr' ? 'profileByokUi.minimaxAsr' : 'profileByokUi.chatCompletions') })))
+const providers = computed(() => SPEECH_PROVIDERS.filter(item => props.allowLocal || item.value !== 'local').map(item => ({ key: item.value, label: t(item.labelKey) })))
+const formats = computed(() => speechFormats(props.draft.provider).map(key => ({ key, label: key === 'dashscope' ? 'DashScope' : key === 'deepseek-asr' ? 'DeepSeek ASR' : t(key === 'minimax-asr' ? 'profileByokUi.minimaxAsr' : 'profileByokUi.chatCompletions') })))
 const models = ref<string[]>([])
 const loading = ref(false)
 const modelError = ref('')

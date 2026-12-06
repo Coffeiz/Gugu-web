@@ -1,3 +1,4 @@
+import { ownerFilesPath } from '../../../runtime/owner-files-path.js'
 import { constants } from 'node:fs'
 import { lstat, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -35,7 +36,7 @@ export function createLocalFileSkillDeleteStorage(options: {
     throw error
   })
   const clear = async (ownerId: string, operationId: string) => {
-    const path = join(options.dataRoot, ownerId, '.agent', '.skill-journal', `${operationId}.delete.json`)
+    const path = join(ownerFilesPath(options.dataRoot, ownerId), '.agent', '.skill-journal', `${operationId}.delete.json`)
     await rm(path, { force: true })
   }
   return {

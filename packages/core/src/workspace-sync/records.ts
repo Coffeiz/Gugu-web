@@ -99,22 +99,22 @@ export async function listWorkspaceRecordVersions(db: Kysely<Database>, owner: s
     .where('user_id', '=', owner).where('kind', '=', 'note').execute()
 }
 
-export async function readDesktopWorkspaceRecords(db: Kysely<Database>, owner: string, kind: WorkspaceKind, id?: number) {
+export async function readDesktopWorkspaceRecords(db: Kysely<Database>, owner: string, kind: WorkspaceKind, id?: number, encodeReference?: (kind: 'project' | 'event' | 'note', id: number) => string | null) {
   if (kind === 'canvas') {
     if (id === undefined) return []
     const { rows: [clock] } = await sql<{ revision: number }>`SELECT revision FROM desktop_canvas_clock
       WHERE user_id=${owner} AND record_id=${id}`.execute(db)
-    return clock ? [{ id, version: clock.revision, data: await readCanvasSnapshot(db, 'sqlite', owner, id) }] : []
+    return clock ? [{ id, version: clock.revision, data: await readCanvasSnapshot(db, 'sqlite', owner, id, undefined, encodeReference) }] : []
   }
   if (kind === 'calendar') {
     let query = db.selectFrom('calendar_events').select([
       'id', 'version', 'deleted_at', 'title', 'date', 'time', 'end_time', 'type', 'contact_name', 'description', 'project_id',
     ]).where('user_id', '=', owner)
     if (id !== undefined) query = query.where('id', '=', id)
-    const links = new Map((await sqliteProjectLinks(db, owner)).map(link => [link.id, link.sync_id]))
+    const links = encodeReference ? undefined : new Map((await sqliteProjectLinks(db, owner)).map(link => [link.id, link.sync_id]))
     return (await query.execute()).map(({ id, version, deleted_at, project_id, ...fields }): WorkspaceRecord => ({
       id: Number(id), version: Number(version), data: deleted_at ? null : workspaceData.calendar.parse({
-        ...fields, project_sync_id: project_id === null ? null : links.get(Number(project_id)),
+        ...fields, project_sync_id: project_id === null ? null : (encodeReference ? encodeReference('project', Number(project_id)) : links?.get(Number(project_id))),
       }),
     }))
   }

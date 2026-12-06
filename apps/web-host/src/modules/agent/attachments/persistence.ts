@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { chmod, copyFile, lstat, mkdir, mkdtemp, open, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { execFile as execFileCallback } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
@@ -7,6 +7,7 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import { imageSizeFromFile } from 'image-size/fromFile'
+import { CoreError } from '@gugu/core'
 import { removeLocalTree } from '@gugu/fs/node'
 import { assertChatAttachmentCapacity, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/core/agent/attachments/staging'
 import type { AgentAttachmentUploadOperations, AgentAttachmentUploadInput } from './upload.js'
@@ -92,7 +93,9 @@ async function copyStagedFile(source: string, destination: string): Promise<void
 }
 
 /** PostgreSQL 事务串行化同 owner 的容量检查，并在提交前写入私有附件字节。 */
-export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, 'connect' | 'query'>, storageRoot: string): AgentAttachmentUploadOperations {
+export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, 'connect' | 'query'>, storageRoot: string,
+  transcribe?: (ownerId: string, input: { bytes: Uint8Array; mime: string; ext: string }) => Promise<string | null>,
+): AgentAttachmentUploadOperations {
   async function usedBytes(owner: string, client?: PoolClient): Promise<number> {
     const query = client ?? pool
     const result = await query.query<UsedBytesRow>(`SELECT COALESCE(SUM(size),0)::bigint AS used FROM chat_attachments
@@ -126,6 +129,10 @@ export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, '
         }
         size = content!.length
       }
+      const transcript = input.voice && transcribe
+        ? (await transcribe(owner, { bytes: content ?? await readFile(input.path), mime: mime ?? 'application/octet-stream', ext }))?.trim().slice(0, 8_000)
+        : undefined
+      if (input.voice && transcribe && !transcript) throw new CoreError('invalid_request', '语音转写失败或未识别到语音，请检查语音模型后重试')
       const kind = input.voice ? 'voice' : classifyChatAttachment(ext)
       const subdir = input.voice ? '.voice' : '.chat_staging'
       const storageKey = `${owner}/${subdir}/${attachId}.${ext || 'bin'}`
@@ -149,10 +156,10 @@ export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, '
         if (input.voice) duration = await probeDuration(target)
         await client.query(`INSERT INTO chat_attachments
           (attach_id,user_id,message_id,storage_key,platform,platform_message_id,attachment_index,name,ext,mime,kind,size,duration,img_width,img_height,state,extra,created_at,attached_at)
-          VALUES($1,$2,NULL,$3,'web',NULL,NULL,$4,$5,$6,$7,$8,$9,$10,$11,'draft',NULL,CURRENT_TIMESTAMP,NULL)`,
-        [attachId, owner, storageKey, input.name, ext, mime, kind, size, duration, image.width, image.height])
+          VALUES($1,$2,NULL,$3,'web',NULL,NULL,$4,$5,$6,$7,$8,$9,$10,$11,'draft',$12,CURRENT_TIMESTAMP,NULL)`,
+        [attachId, owner, storageKey, input.name, ext, mime, kind, size, duration, image.width, image.height, transcript ? JSON.stringify({ transcript }) : null])
         await client.query('COMMIT')
-        return { attach_id: attachId, name: input.name, ext, size, kind, duration, img_width: image.width, img_height: image.height, qq_face: null }
+        return { attach_id: attachId, name: input.name, ext, size, kind, duration, ...(transcript ? { transcript } : {}), img_width: image.width, img_height: image.height, qq_face: null }
       } catch (error) {
         await client?.query('ROLLBACK').catch(() => undefined)
         if (target && ownsTarget) await rm(target, { force: true }).catch(() => undefined)

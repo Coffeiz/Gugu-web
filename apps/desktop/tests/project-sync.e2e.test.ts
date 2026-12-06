@@ -35,7 +35,7 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     const csrf = /(?:^|; )gugu_saas_csrf=([^;]+)/u.exec(cookie)?.[1]
     expect(csrf).toBeTruthy()
     const auth = createRemoteAuthClient()
-    const login = { ...credentials, provider: 'official-saas' as const, server: origin! }
+    const login = { ...credentials, server: origin! }
     const { session } = await auth.login(login, randomUUID())
     const cloud = async <T>(path: string, body?: unknown): Promise<T> => {
       const reply = await fetch(origin + '/api/v1/sync/projects/' + path, {

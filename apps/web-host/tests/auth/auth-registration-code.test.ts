@@ -153,7 +153,7 @@ test('duplicate username or email is rejected before code verification and regis
     const response = await fixture.app.inject({
       method: 'POST', url: '/api/v1/auth/register', payload: verifiedRegistration,
     })
-    assert.equal(response.statusCode, 400)
+    assert.equal(response.statusCode, 409)
     assert.deepEqual(response.json(), { detail: '用户名或邮箱已被注册' })
     assert.deepEqual(fixture.calls, ['rateLimit', 'userExists'])
   } finally {

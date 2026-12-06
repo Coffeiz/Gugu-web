@@ -4,6 +4,7 @@ import { openLocalFile } from '@gugu/fs/node'
 import { sql, type Transaction } from 'kysely'
 import type { Database } from '../data/schema.js'
 import { CoreError } from '../contracts/index.js'
+import { sqliteUserConversation } from '../agent/sessions/sqlite-user-conversations.js'
 import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
 
 export const portablePreferenceKeys = [
@@ -116,17 +117,18 @@ export async function exportDesktopRelatedRecords(
     conversation_pending_queues: { id: number; user_id: string; session_id: number | null; items: string; updated_at: string }
   }>()
   await records('conversations/sessions.jsonl', 'conversations', 'conversation',
-    chats.selectFrom('conversation_sessions').selectAll().where('user_id', '=', owner).orderBy('id').stream(),
+    chats.selectFrom('conversation_sessions as s').selectAll('s').where('s.user_id', '=', owner)
+      .where(sqliteUserConversation).orderBy('s.id').stream(),
     ({ title, title_locked, summary }) => ({ fields: { title, title_locked: !!title_locked, summary } }), true)
   await records('conversations/batches.jsonl', 'conversations', 'conversation_batch',
     chats.selectFrom('conversation_batches as b').innerJoin('conversation_sessions as s', 's.id', 'b.session_id')
-      .selectAll('b').where('s.user_id', '=', owner).orderBy('b.id').stream(),
+      .selectAll('b').where('s.user_id', '=', owner).where(sqliteUserConversation).orderBy('b.id').stream(),
     ({ version, round_id, session_id }) => ({
       fields: { version, round_id }, relations: ref('session', 'conversation', session_id),
     }), true)
   await records('conversations/messages.jsonl', 'conversations', 'message',
     chats.selectFrom('conversation_messages as m').innerJoin('conversation_sessions as s', 's.id', 'm.session_id')
-      .selectAll('m').where('s.user_id', '=', owner).orderBy('m.session_id').orderBy('m.conversation_seq').stream(),
+      .selectAll('m').where('s.user_id', '=', owner).where(sqliteUserConversation).orderBy('m.session_id').orderBy('m.conversation_seq').stream(),
     ({ role, content, quoted_text, sent_at, session_id, canonical_batch_id }) => ({
       fields: { role, content, quoted_text, sent_at },
       relations: [...ref('session', 'conversation', session_id), ...ref('batch', 'conversation_batch', canonical_batch_id)],
@@ -136,15 +138,18 @@ export async function exportDesktopRelatedRecords(
   const exportedAttachments = new Map<string, string>()
   const draftRows = () => chats.selectFrom('conversation_pending_queues')
     .selectAll().where('user_id', '=', owner).orderBy('id').stream()
+  const portableDraft = (sessionId: number | null) => sessionId === null || ids.get('conversation')?.has(sessionId)
   function parseDraftItems(raw: string) {
     const parsed = draftItems.safeParse(JSON.parse(raw))
     if (!parsed.success) throw new CoreError('storage_error', '草稿数据格式无效')
     return parsed.data
   }
   if (options.includeDrafts !== false && options.attachmentRoot) {
-    for await (const row of draftRows())
+    for await (const row of draftRows()) {
+      if (!portableDraft(row.session_id)) continue
       for (const { attachments } of parseDraftItems(row.items))
         for (const { attach_id } of attachments ?? []) draftAttachments.add(attach_id)
+    }
   }
 
   if (options.attachmentRoot) {
@@ -166,7 +171,7 @@ export async function exportDesktopRelatedRecords(
           FROM chat_attachments a LEFT JOIN conversation_messages m ON m.id=a.message_id
           LEFT JOIN conversation_sessions s ON s.id=m.session_id
           WHERE a.user_id=${owner} AND a.attach_id>${after}
-            AND (a.state='draft' OR (a.state='attached' AND s.user_id=${owner}))
+            AND (a.state='draft' OR (a.state='attached' AND s.user_id=${owner} AND ${sqliteUserConversation}))
           ORDER BY a.attach_id LIMIT 256`.execute(tx)
         if (!rows.length) break
         for (const row of rows) {
@@ -206,6 +211,7 @@ export async function exportDesktopRelatedRecords(
 
   async function* drafts() {
     for await (const row of draftRows()) {
+      if (!portableDraft(row.session_id)) continue
       yield write('pending_queue', row.id, row.updated_at, row.updated_at, null, {
         items: parseDraftItems(row.items).map(({ key, text, attachments }) => ({
           key, text, attachments: (attachments ?? []).flatMap(({ attach_id }) => {

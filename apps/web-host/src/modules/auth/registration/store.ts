@@ -174,7 +174,7 @@ export function createPostgresRegistrationOperations(
       } catch (error) {
         if (transactionOpen) await rollback(client)
         if (isPostgresUniqueViolation(error))
-          throw new RegistrationRequestError('用户名或邮箱已被注册', 400)
+          throw new RegistrationRequestError('用户名或邮箱已被注册', 409)
         throw error
       } finally {
         client.release()

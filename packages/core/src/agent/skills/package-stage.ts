@@ -1,3 +1,4 @@
+import { ownerFilesPath } from '../../runtime/owner-files-path.js'
 import { constants } from 'node:fs'
 import { lstat, mkdir, mkdtemp, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -58,7 +59,7 @@ export async function stageSkillPackage<T>(options: {
   validate(options.files)
   await ensureSkillDirectory(dataRoot, dirname(targetDirectory))
   const files = new Map([...options.files].map(([path, content]) => [path, Uint8Array.from(content)]))
-  const agentRoot = join(dataRoot, ownerId, '.agent')
+  const agentRoot = join(ownerFilesPath(dataRoot, ownerId), '.agent')
   const stagingRoot = join(agentRoot, '.skill-staging')
   const realStage = await ensureSkillDirectory(dataRoot, stagingRoot)
   const stagedDirectory = await mkdtemp(join(realStage, 'package-'))

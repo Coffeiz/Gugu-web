@@ -2,39 +2,39 @@
   <BaseModal :show="show" width="900px" height="600px" @close="$emit('close')">
     <div class="pm-layout">
       <div class="pm-nav panel-left">
-        <div v-if="desktop" class="pm-user-block">
-          <div class="pm-avatar avatar--fallback" aria-hidden="true"><Icon name="user.default" size="lg" /></div>
-          <div class="pm-user-info"><div class="pm-name">{{ t('navigation.localUser') }}</div></div>
-        </div>
-        <div v-else class="pm-user-block">
-          <div class="pm-avatar" :class="{ uploading: avatarUploading, 'avatar--fallback': !authStore.user?.avatarUrl }" @click="triggerAvatarUpload" :title="t('sharedUi.changeAvatar')">
-            <img v-if="authStore.user?.avatarUrl" :src="authStore.user.avatarUrl" class="pm-avatar-img" />
-            <template v-else>{{ initial }}</template>
-            <div class="pm-avatar-overlay">
-              <span v-if="avatarUploading" class="pm-avatar-spin"></span>
-              <Icon v-else name="user.camera" size="sm" tone="inherit" />
+        <div class="pm-nav-scroll">
+          <div v-if="desktop" class="pm-user-block">
+            <div class="pm-avatar avatar--fallback" aria-hidden="true"><Icon name="user.default" size="lg" /></div>
+            <div class="pm-user-info"><div class="pm-name">{{ t('navigation.localUser') }}</div></div>
+          </div>
+          <div v-else class="pm-user-block">
+            <div class="pm-avatar" :class="{ uploading: avatarUploading, 'avatar--fallback': !authStore.user?.avatarUrl }" @click="triggerAvatarUpload" :title="t('sharedUi.changeAvatar')">
+              <img v-if="authStore.user?.avatarUrl" :src="authStore.user.avatarUrl" class="pm-avatar-img" />
+              <template v-else>{{ initial }}</template>
+              <div class="pm-avatar-overlay">
+                <span v-if="avatarUploading" class="pm-avatar-spin"></span>
+                <Icon v-else name="user.camera" size="sm" tone="inherit" />
+              </div>
+            </div>
+            <input ref="avatarInput" type="file" accept="image/*" style="display:none" @change="onAvatarFile" />
+            <div class="pm-user-info">
+              <div class="pm-name">{{ authStore.user?.displayName || '—' }}</div>
+              <div class="pm-email">{{ authStore.user?.email ?? '' }}</div>
             </div>
           </div>
-          <input ref="avatarInput" type="file" accept="image/*" style="display:none" @change="onAvatarFile" />
-          <div class="pm-user-info">
-            <div class="pm-name">{{ authStore.user?.displayName || '—' }}</div>
-            <div class="pm-email">{{ authStore.user?.email ?? '' }}</div>
-          </div>
-        </div>
 
-        <div class="pm-nav-divider"></div>
-        <template v-for="item in navItems" :key="item.key">
-          <div v-if="item.divider" class="pm-nav-divider"></div>
-          <button v-else class="pm-nav-item" :class="{ active: activeNav === item.key }" @click="item.key && (activeNav = item.key)">
-            <Icon :name="item.icon || ''" size="sm" tone="inherit" />
-            {{ navLabel(item) }}
-          </button>
-        </template>
-        <div class="pm-nav-spacer"></div>
-        <button v-if="!desktop" class="pm-logout pm-danger-nav" @click="openDeleteAccount">
-          <Icon name="user.remove" size="sm" tone="inherit" />
-          <span>{{ t('sharedUi.deleteAccount') }}</span>
-        </button>
+          <div class="pm-nav-divider"></div>
+          <template v-for="item in navItems" :key="item.key">
+            <div v-if="item.divider" class="pm-nav-divider"></div>
+            <button v-else class="pm-nav-item" :class="{ active: activeNav === item.key }" @click="item.key && (activeNav = item.key)">
+              <Icon :name="item.icon || ''" size="sm" tone="inherit" />
+              {{ navLabel(item) }}
+            </button>
+          </template>
+        </div>
+        <ProfileAccountActions :can-logout="!desktop || !!desktopLogout"
+          :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal"
+          @logout="logout" />
       </div>
 
       <div class="pm-content">
@@ -45,18 +45,31 @@
         <div class="pm-content-body" ref="pmBodyRef">
           <slot v-if="desktop && activeNav === 'byok' && $slots['desktop-model']" name="desktop-model" />
           <slot v-else-if="desktop && activeNav === 'workspaces' && $slots['desktop-workspaces']" name="desktop-workspaces" />
-          <slot v-else-if="desktop && activeNav === 'privacy'" name="desktop-privacy" />
+          <template v-else-if="desktop && activeNav === 'privacy'">
+            <slot name="desktop-privacy" />
+          </template>
           <slot v-else-if="desktop && activeNav === 'logs'" name="desktop-logs" />
-          <template v-else>
+          <template v-else-if="activeNav === 'account'">
+            <ProfileAccountPane :change-password="desktopChangePassword" />
+            <template v-if="!desktop || desktopDelete">
+              <div class="pm-sep" aria-hidden="true" />
+              <div class="pm-section">
+                <div class="pm-footer">
+                  <button type="button" class="pm-danger-btn" :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal" @click="openDeleteAccount">
+                    {{ t('sharedUi.deleteAccount') }}
+                  </button>
+                </div>
+              </div>
+            </template>
+          </template>
+          <template v-else-if="activeNav !== 'data'">
             <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
               <KeepAlive>
                 <ProfileInfoPane v-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
-                <ProfileAccountPane v-else-if="activeNav === 'account'" />
                 <ProfileGuguPane v-else-if="activeNav === 'gugu'" />
                 <ProfileByokPane v-else-if="activeNav === 'byok'" />
                 <ProfileToolPermissionsPane v-else-if="activeNav === 'tools'" />
                 <ProfileWorkspacesPane v-else-if="activeNav === 'workspaces'" />
-                <ProfileDataPortabilityPane v-else-if="activeNav === 'data'" :refresh-imported-data="refreshImportedData" />
                 <ProfileImPane v-else-if="activeNav === 'im'" :connect-telegram="connectTelegram" :desktop-im-adapter="desktopImAdapter">
                   <template #telegram-status="status"><slot name="telegram-status" v-bind="status" /></template>
                   <template #connection-notice><slot name="im-notice" /></template>
@@ -75,21 +88,27 @@
               <slot name="desktop-update" />
             </template>
           </template>
+          <KeepAlive>
+                 <ProfileDataPortabilityPane v-if="activeNav === 'data'" v-model:syncing-local="syncingLocal" v-model:archive-busy="archiveBusy" :refresh-imported-data="refreshImportedData" />
+          </KeepAlive>
+          <KeepAlive>
+            <ProfileLocalWorkspaceSync v-if="desktop && activeNav === 'privacy'" v-model:busy="syncingLocal" :archive-busy="archiveBusy" :refresh-imported-data="refreshImportedData" />
+          </KeepAlive>
         </div>
       </div>
     </div>
   </BaseModal>
 
-  <Teleport v-if="!desktop" to="body">
+  <Teleport to="body">
     <Transition name="pm-confirm">
-    <div v-if="showDeleteAccount" class="pm-confirm-overlay modal-backdrop" :style="{ zIndex: TOP_Z }" @click.self="closeDeleteAccount">
+    <div v-if="show && showDeleteAccount" class="pm-confirm-overlay modal-backdrop" :style="{ zIndex: TOP_Z }" @click.self="closeDeleteAccount">
       <div class="pm-confirm-box">
         <p class="pm-confirm-title">{{ t('sharedUi.confirmDeleteAccount') }}</p>
-        <p class="pm-confirm-desc">{{ t('sharedUi.deleteAccountDescription') }}</p>
-        <input v-model="deletePwd" type="password" class="form-input pm-confirm-input" :placeholder="t('sharedUi.passwordConfirmation')" @keyup.enter="doDeleteAccount" />
+        <p class="pm-confirm-desc">{{ deleteDescription }}</p>
+        <input v-model="deletePwd" type="password" class="form-input pm-confirm-input" autocomplete="current-password" maxlength="128" :aria-label="t('sharedUi.passwordConfirmation')" :placeholder="t('sharedUi.passwordConfirmation')" :disabled="deleting" @keyup.enter="doDeleteAccount" />
         <p v-if="deleteErr" class="pm-msg err">{{ deleteErr }}</p>
         <div class="pm-confirm-actions app-card-actions">
-          <button class="btn-cancel" @click="closeDeleteAccount">{{ t('common.actions.cancel') }}</button>
+          <button class="btn-cancel" :disabled="deleting" @click="closeDeleteAccount">{{ t('common.actions.cancel') }}</button>
           <button class="pm-danger-btn" :disabled="!deletePwd || deleting" @click="doDeleteAccount">{{ deleting ? t('sharedUi.deleting') : t('sharedUi.confirmDelete') }}</button>
         </div>
       </div>
@@ -110,6 +129,7 @@ import AvatarCropper from '@/components/common/profile/AvatarCropper.vue'
 import { desktopProfileKey } from './desktopProfile'
 import ProfileInfoPane from './ProfileInfoPane.vue'
 import ProfileDevicePane from './ProfileDevicePane.vue'
+import ProfileAccountActions from './ProfileAccountActions.vue'
 import ProfileAccountPane from './ProfileAccountPane.vue'
 import ProfilePreferencesPane from './ProfilePreferencesPane.vue'
 import ProfileGuguPane from './ProfileGuguPane.vue'
@@ -117,17 +137,22 @@ import ProfileImPane from '@/im/connect/ImConnectPane.vue'
 import ProfileToolPermissionsPane from './ProfileToolPermissionsPane.vue'
 import ProfileWorkspacesPane from './ProfileWorkspacesPane.vue'
 import ProfileByokPane from './ProfileByokPane.vue'
+import ProfileLocalWorkspaceSync from './ProfileLocalWorkspaceSync.vue'
 import ProfileDataPortabilityPane from './ProfileDataPortabilityPane.vue'
 import { authApi } from '@/api/auth'
+import { showAppError } from '@/composables/core/useAppToast'
+import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { TOP_Z } from '@/composables/core/windowz'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useI18n } from 'vue-i18n'
 import type { DesktopImSettingsAdapter } from '@/im/connect/desktopAdapter'
 
-const props = defineProps({ show: Boolean, desktop: Boolean, desktopImAdapter: Object as PropType<DesktopImSettingsAdapter>, connectTelegram: Function as PropType<(token: string) => Promise<void>>, initialNav: { type: String, default: 'info' }, refreshImportedData: Function as PropType<() => void> })
+const props = defineProps({ show: Boolean, desktop: Boolean, desktopImAdapter: Object as PropType<DesktopImSettingsAdapter>, connectTelegram: Function as PropType<(token: string) => Promise<void>>, initialNav: { type: String, default: 'info' }, refreshImportedData: Function as PropType<() => void>, desktopLogout: Function as PropType<() => Promise<void>>, desktopDelete: Function as PropType<(password: string) => Promise<void>>, desktopChangePassword: Function as PropType<(current: string, next: string) => Promise<void>> })
 provide(desktopProfileKey, props.desktop)
-const emit  = defineEmits(['close'])
+const emit = defineEmits(['close', 'open-security'])
 const router = useRouter()
+const syncingLocal = ref(false)
+const archiveBusy = ref(false)
 const authStore = useAuthStore()
 const { t } = useI18n()
 const displayLabel = computed(() => authStore.user?.displayName || authStore.user?.username || '—')
@@ -150,6 +175,7 @@ const profileNavItems: ProfileNavItem[] = [
 ]
 const navItems = computed(() => profileNavItems.filter(item => props.desktop || !item.desktopOnly))
 const activeNav = ref(props.initialNav || 'info')
+watch(activeNav, nav => { if (props.desktop && nav === 'account') emit('open-security') })
 function navLabel(item?: ProfileNavItem) {
   return item?.label ? t(item.label) : ''
 }
@@ -204,12 +230,49 @@ async function onCropped(cropped: File) {
   }
 }
 
+const accountActionBusy = ref(false)
+async function logout() {
+  if (accountActionBusy.value) return
+  accountActionBusy.value = true
+  try {
+    if (props.desktop) await props.desktopLogout?.()
+    else {
+      if (!await authStore.logout()) throw new Error(t('errors.requestFailed'))
+      await router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
+      emit('close')
+    }
+  } catch (error) {
+    showAppError(error instanceof Error ? error.message : t('errors.requestFailed'))
+  } finally {
+    accountActionBusy.value = false
+  }
+}
+
+const deleteDescription = computed(() => t(props.desktop ? 'auth.remoteDeleteDescription' : 'sharedUi.deleteAccountDescription'))
 const showDeleteAccount = ref(false)
 const deletePwd = ref('')
 const deleteErr = ref('')
 const deleting = ref(false)
-function openDeleteAccount() { showDeleteAccount.value = true }
+const confirmingDelete = ref(false)
+let deleteTarget: ((password: string) => Promise<void>) | undefined
+async function openDeleteAccount() {
+  if (confirmingDelete.value || deleting.value || showDeleteAccount.value) return
+  const target = props.desktopDelete
+  if (props.desktop && !target) return
+  confirmingDelete.value = true
+  try {
+    const accepted = await confirmDialog({ title: t('sharedUi.confirmDeleteAccount'), message: deleteDescription.value,
+      tone: 'danger', confirmText: t('common.actions.confirm') })
+    if (!accepted || !props.show || activeNav.value !== 'account' || (props.desktop && props.desktopDelete !== target)) return
+    deleteTarget = target
+    showDeleteAccount.value = true
+  } finally {
+    confirmingDelete.value = false
+  }
+}
 function closeDeleteAccount() {
+  if (deleting.value) return
+  deleteTarget = undefined
   showDeleteAccount.value = false
   deletePwd.value = ''
   deleteErr.value = ''
@@ -226,10 +289,19 @@ async function doDeleteAccount() {
   deleting.value = true
   deleteErr.value = ''
   try {
-    await authApi.deleteAccount(deletePwd.value)
-    authStore.logout()
-    router.push('/login')
-    emit('close')
+    const password = deletePwd.value
+    deletePwd.value = ''
+    if (props.desktop) {
+      if (!deleteTarget || props.desktopDelete !== deleteTarget) throw new Error(t('auth.operationFailed'))
+      await deleteTarget(password)
+    } else {
+      await authApi.deleteAccount(password)
+      await authStore.logout()
+      await router.replace('/login')
+      emit('close')
+    }
+    showDeleteAccount.value = false
+    deleteTarget = undefined
   } catch (e) {
     deleteErr.value = (e instanceof Error ? e.message : '') || '注销失败'
   } finally {

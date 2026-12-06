@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, watch, type PropType } from 'vue'
 import type { ProjectSyncStatus } from '@gugu/auth/contracts'
+import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 
 const props = defineProps({
   sync: { type: Object as PropType<ProjectSyncStatus>, required: true },
   busy: Boolean,
-  taskNoticesEnabled: Boolean,
   projectsOnly: Boolean,
-  withoutTaskNotices: Boolean,
 })
-const emit = defineEmits<{ enable: []; refresh: [] }>()
+const emit = defineEmits<{ toggle: [enabled: boolean]; refresh: [] }>()
+const enabled = computed(() => props.sync.automatic === true)
 const unavailable = computed(() => Boolean(props.sync.unavailable || props.sync.workspace?.unavailable))
 
 watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
@@ -34,15 +34,15 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
     <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
     <p class="pm-field-hint" v-if="sync.blocked" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
     <template v-else>
-      <template v-if="!sync.automatic || (!projectsOnly && (!sync.workspace?.canvasEnabled || (!withoutTaskNotices && !taskNoticesEnabled)))">
-        <p>{{ $t(projectsOnly ? 'pageUi.enterpriseProjectConsent' : 'pageUi.projectSyncConsent') }}</p>
-        <ActionButton fit variant="secondary" :disabled="busy" @click="emit('enable')">{{ $t('pageUi.projectSyncBind') }}</ActionButton>
-      </template>
-      <template v-else>
-        <p class="pm-field-hint" v-if="unavailable" role="status">{{ $t('pageUi.projectSyncFailed') }}</p>
-        <p class="pm-field-hint" v-else-if="sync.initialized && (projectsOnly || sync.workspace?.initialized)" role="status">{{ $t('pageUi.projectSyncEnabled') }}</p>
-        <ActionButton fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
-      </template>
+      <div class="pm-field-row">
+        <div class="pm-field-desc">
+          <p v-if="unavailable" class="pm-field-hint" role="status">{{ $t('pageUi.projectSyncFailed') }}</p>
+          <p v-else class="pm-field-hint">{{ $t(enabled ? 'pageUi.projectSyncEnabled' : projectsOnly ? 'pageUi.enterpriseProjectConsent' : 'pageUi.projectSyncConsent') }}</p>
+        </div>
+        <ToggleSwitch :model-value="enabled" :disabled="busy" :aria-label="$t('pageUi.projectSyncHeading')"
+          @update:model-value="emit('toggle', $event)" />
+      </div>
+      <ActionButton v-if="enabled" fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
       <div v-if="sync.rejected?.length" role="status">
         <p>{{ $t('pageUi.projectSyncRejected') }}</p>
         <ul><li v-for="project in sync.rejected" :key="project.id">{{ project.name }}</li></ul>
@@ -53,5 +53,5 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
 </template>
 
 <style scoped>
-.project-sync { display: grid; justify-items: start; gap: var(--space-xs); }
+.project-sync { display: grid; gap: var(--space-xs); }
 </style>

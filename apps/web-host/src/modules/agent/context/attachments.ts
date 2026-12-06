@@ -55,7 +55,8 @@ export function createCurrentMessageAttachmentReader(options: CurrentMessageAtta
     const attachments: CurrentMessageAttachment[] = orderedCards.flatMap(card => {
       const row = byId.get(card.attach_id as string)
       if (!row || (messageId !== null && Number(row.message_id) !== Number(messageId))) return []
-      return [{ ...row, qq_face: card.qq_face === true, quoted: card.quoted === true }]
+      const transcript = row.kind === 'voice' && typeof row.extra?.transcript === 'string' ? row.extra.transcript : undefined
+      return [{ ...row, ...(transcript ? { transcript } : {}), qq_face: card.qq_face === true, quoted: card.quoted === true }]
     })
     if (messageId === null && attachments.length !== orderedCards.length) throw new Error('引导附件已失效')
 

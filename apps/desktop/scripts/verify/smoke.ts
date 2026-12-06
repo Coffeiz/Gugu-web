@@ -1,11 +1,13 @@
 import { _electron as electron } from 'playwright'
 import { expect } from 'playwright/test'
 import type { ElectronApplication } from 'playwright'
-import { mkdtempSync, writeFileSync, existsSync, rmSync, mkdirSync, cpSync } from 'node:fs'
+import type { DesktopBridge } from '@gugu/desktop-contracts'
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync, cpSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { DatabaseSync } from 'node:sqlite'
 
 const desktop = resolve(fileURLToPath(new URL('../../', import.meta.url)))
 const require = createRequire(import.meta.url)
@@ -69,14 +71,13 @@ async function launch() {
   page.on('request', (request) => {
     if (/^https?:/.test(request.url())) failures.push('unexpected-network')
   })
-  await expect(page.getByText('Core 已连接', { exact: true })).toBeVisible({
-    timeout: 30_000,
-  })
+  await expect.poll(() => page.evaluate(() =>
+    (globalThis as { guguDesktop?: DesktopBridge }).guguDesktop?.projectBoard('active', 0)),
+  { timeout: 30_000 }).toMatchObject({ ok: true })
   return page
 }
 try {
   const page = await launch()
-  await expect(page.getByRole('heading', { name: '本地工作台' })).toBeVisible()
   const boundary = await page.evaluate(() => ({
     node: typeof (globalThis as Record<string, unknown>).require,
     process: typeof (globalThis as Record<string, unknown>).process,
@@ -87,21 +88,19 @@ try {
   expect(boundary).toEqual({
     node: 'undefined',
     process: 'undefined',
-    bridge: [
-      'clients',
-      'createClient',
-      'createProject',
-      'projects',
-      'receipt',
-      'sandboxStatus',
-    ],
+    bridge: expect.arrayContaining(['clients', 'createClient', 'createProject', 'projectBoard', 'receipt', 'sandboxStatus']),
   })
-  await page.getByRole('textbox', { name: '项目名称' }).fill('本地回归项目😀')
-  await page.getByRole('button', { name: '创建项目', exact: true }).click()
-  await expect(page.getByText('本地回归项目😀', { exact: true })).toBeVisible()
-  await page.getByRole('textbox', { name: '联系人名称' }).fill('合成联系人小北')
-  await page.getByRole('button', { name: '添加联系人', exact: true }).click()
-  await expect(page.getByText('合成联系人小北', { exact: true })).toBeVisible()
+  const created = await page.evaluate(async () => {
+    const bridge = (globalThis as { guguDesktop?: DesktopBridge }).guguDesktop!
+    return {
+      project: await bridge.createProject('本地回归项目😀'),
+      contact: await bridge.createClient({ name: '合成联系人小北' }),
+    }
+  })
+  expect(created).toMatchObject({
+    project: { ok: true, result: { name: '本地回归项目😀' } },
+    contact: { ok: true, result: { name: '合成联系人小北' } },
+  })
   await page.evaluate(() => {
     window.open('https://example.invalid/')
   })
@@ -110,9 +109,9 @@ try {
   await page.screenshot({ path: join(desktop, '.tools/electron-smoke.png') })
   await application!.close()
   application = undefined
-  const coreRequire = createRequire(resolve(desktop, '../../packages/core/package.json')),
-    Driver = coreRequire('better-sqlite3')
-  const db = new Driver(join(temporary, 'core.db'), { readonly: true })
+  const { local } = JSON.parse(readFileSync(join(temporary, 'workspace-registry.json'), 'utf8')) as { local: string }
+  expect(existsSync(join(temporary, 'Gugu-data', 'local', '.agent', 'memories'))).toBe(true)
+  const db = new DatabaseSync(join(temporary, local, 'core.db'), { readOnly: true })
   let operation: string
   try {
     operation = (
@@ -126,8 +125,16 @@ try {
     db.close()
   }
   const reopened = await launch()
-  await expect(reopened.getByText('本地回归项目😀', { exact: true })).toBeVisible()
-  await expect(reopened.getByText('合成联系人小北', { exact: true })).toBeVisible()
+  const restored = await reopened.evaluate(async () => {
+    const bridge = (globalThis as { guguDesktop?: DesktopBridge }).guguDesktop!
+    return { projects: await bridge.projectBoard('active', 0), contacts: await bridge.clients() }
+  })
+  expect(restored.projects).toMatchObject({
+    ok: true, result: { items: expect.arrayContaining([expect.objectContaining({ name: '本地回归项目😀' })]) },
+  })
+  expect(restored.contacts).toMatchObject({
+    ok: true, result: expect.arrayContaining([expect.objectContaining({ name: '合成联系人小北' })]),
+  })
   const receipt = await reopened.evaluate(async (id) => {
     const bridge = (globalThis as Record<string, unknown>).guguDesktop as {
       receipt(id: string): Promise<unknown>

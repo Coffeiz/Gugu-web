@@ -6,10 +6,10 @@
 
 | 数据 | macOS | Windows |
 | --- | --- | --- |
-| 用户文件的默认工作区 | 系统「文稿」目录下的 `Gugu-data/personal/`，通常为 `~/Documents/Gugu-data/personal/` | 系统「文档」已知文件夹下的 `Gugu-data\personal\`，通常为 `%USERPROFILE%\Documents\Gugu-data\personal\` |
-| 项目文件的默认目录 | `Gugu-data/project/YYYY/MM/项目名 #项目ID/` | `Gugu-data\project\YYYY\MM\项目名 #项目ID\` |
+| 用户文件的默认工作区 | 系统「文稿」目录下的 `Gugu-data/<工作区目录>/personal/`，通常为 `~/Documents/Gugu-data/<工作区目录>/personal/` | 系统「文档」已知文件夹下的 `Gugu-data\<工作区目录>\personal\`，通常为 `%USERPROFILE%\Documents\Gugu-data\<工作区目录>\personal\` |
+| 项目文件的默认目录 | `Gugu-data/<工作区目录>/projects/YYYY/MM/项目名 #项目ID/` | `Gugu-data\<工作区目录>\projects\YYYY\MM\项目名 #项目ID\` |
 | 正式应用数据根目录 | `~/Library/Application Support/Gugu/` | `%LOCALAPPDATA%\Gugu\` |
-| 应用数据库和内部附件 | 应用数据根目录下的 `data/core.db` 与 `data/blob_storage/` | 应用数据根目录下的 `data\core.db` 与 `data\blob_storage\` |
+| 应用数据库和内部附件 | 应用数据根目录下的 `<UID>/core.db` 与 `<UID>/agent-attachments/` | 应用数据根目录下的 `<UID>\core.db` 与 `<UID>\agent-attachments\` |
 | 外部工作区 | 用户选定的 Finder 文件夹 | 用户选定的文件资源管理器目录，可位于其他盘符 |
 
 - **用户文件**以普通目录和原文件名保存。个人文件、项目文件和用户从聊天主动保存的成果都属于这一类。
@@ -20,13 +20,23 @@
 
 macOS 应用数据沿用 Application Support 惯例。系统文稿目录用于解析「个人文件」的初始位置。 [Apple 文件系统指南](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html)
 
+## 账号工作区
+
+本地账号和各服务器上的远程账号分别使用独立的 SQLite 与文件目录。文件目录为 `Gugu-data/local/` 或 `Gugu-data/<UID>/`。可确认归属的本地 SQLite 沿用原有 UID，数据库位于应用数据根的 `<工作区 UID>/core.db`。应用数据根的 `workspace-registry.json` 保存本地 UID 和「服务器地址 + 远程 UID」映射。服务端 UID 无冲突时沿用该 UID，已有归属或目录冲突时分配新 UID。Core 初始化时固定 owner，打开现有库时复核该 UID。
+
+登录后启动对应工作区。退出账号切回 `Gugu-data/local/` 和本地 SQLite。切换时停止旧工作区的同步、后台连接与 Core，在同一 Electron 进程中启动目标工作区。新窗口沿用原窗口位置并使用目标账号独立的渲染器存储。启动失败时恢复原工作区，退出时在本地工作区就绪后撤销旧会话。网络中断时保留当前工作区和待同步记录。首次登录从账号远端拉取，本地数据由用户主动选择是否同步到账号。
+
+在「数据与迁移」选择「同步本地工作区」，确认目标账号后，一次性同步本地项目、日历活动、笔记和画布。桌面先拉取账号已有数据，再通过现有同步接口提交本地快照中的新增记录。记录身份由本地工作区、目标账号和来源标识生成。重复执行和断线重试会跳过已同步的记录。此操作保留 `local` 工作区，也保留当前自动同步设置。
+
+同步游标、待上传记录、附件、记忆及外部工作区授权跟随各自工作区。旧版单库无绑定迹象时，以原 UID 创建一致性快照并保留原库，将旧本地文件目录移到 `Gugu-data/local/`。旧库有远程会话、同步绑定或记忆授权迹象时保留原库和文件，启动新的本地工作区并要求重新登录。明确归属后的数据可通过现有备份导入流程恢复。
+
 ## 用户操作
 
 | 操作 | 预期行为 |
 | --- | --- |
-| 首次进入文件库 | 在系统文稿或文档下初始化 `Gugu-data/personal` 和 `Gugu-data/project`，个人文件映射到 `personal/`。系统拒绝访问时提示授权或重新定位。 |
+| 首次进入文件库 | 在系统文稿或文档下初始化 `Gugu-data/<工作区目录>/personal` 和 `Gugu-data/<工作区目录>/projects`，个人文件映射到 `personal/`。系统拒绝访问时提示授权或重新定位。 |
 | 导入文件或保存聊天附件 | 复制到当前工作区，保留原文件名。目标已有同名文件时提示用户选择处理方式。 |
-| 保存项目文件 | 默认保存到 `Gugu-data/project/YYYY/MM/项目名 #项目ID/`，首次写入时创建目录。沿用 Linux Web Host 的年月、项目名称清理和项目 ID 后缀规则，缺少年月时按现有规则省略年月目录。项目改名或日期变更后，下次访问项目文件时按项目 ID 找到原目录并移动到新位置。 |
+| 保存项目文件 | 默认保存到 `Gugu-data/<工作区目录>/projects/YYYY/MM/项目名 #项目ID/`，首次写入时创建目录。沿用 Linux Web Host 的年月、项目名称清理和项目 ID 后缀规则，缺少年月时按现有规则省略年月目录。项目改名或日期变更后，下次访问项目文件时按项目 ID 找到原目录并移动到新位置。 |
 | 添加外部工作区 | 通过 Electron 原生目录选择器选择已有目录，也可在系统允许时先创建文件夹。绑定后直接访问原目录，默认以目录名显示，同一真实目录重复添加时打开已有工作区。项目可关联已登记的工作区。 [Electron 目录选择器](https://www.electronjs.org/docs/latest/api/dialog#dialogshowopendialogwindow-options) |
 | 在系统中显示 | macOS 打开 Finder，Windows 打开文件资源管理器，并定位到文件或目录。 |
 | 重命名工作区 | 更新咕咕内的显示名，磁盘目录沿用原名。 |
@@ -38,13 +48,13 @@ macOS 应用数据沿用 Application Support 惯例。系统文稿目录用于�
 
 桌面端文件库的显式删除操作使用系统回收站，恢复通过 Finder 或文件资源管理器完成。切换前已存在的 `.gugu-trash` 目录及其内容原地保留，继续排除在文件库和索引之外。需要找回旧文件时，可通过系统文件管理器访问该目录。桌面 Agent 不注册独立的回收站/清理工具；需要由 Agent 清理文件时使用桌面 Shell，文件操作语义由命令本身决定，并继续受桌面 Shell 权限策略约束。
 
-Linux 沙箱通过 `/personal` 和 `/project` 暴露个人及项目目录。Desktop 从实际的 `Gugu-data/project` 根目录访问相同的相对结构，由 Core 复用项目路径规则并解析宿主路径。
+Linux 沙箱通过 `/personal` 和 `/project` 暴露个人及项目目录。Desktop 从实际的 `Gugu-data/<工作区目录>/projects` 根目录访问相同的相对结构，由 Core 复用项目路径规则并解析宿主路径。
 
 ## Session 与目录策略
 
 - 普通新对话默认绑定「个人文件」。从文件库发起「在此工作区新建对话」时带入当前工作区。输入框旁显示所选工作区并允许切换。
 - Session 保存 `workspace_id`。每次运行由 Core 验证绑定并解析真实根目录，将其作为本地 Shell 的 `cwd`。单次运行固定使用启动时的绑定及权限。正常切换在下一次运行生效，撤销授权时停止使用该授权的执行并禁止后续启动。工作区不可用时提示重新定位或切换。
-- 个人与项目目录是管理根下的同级目录。桌面用户终端以个人文件目录为起点，每个会话通过 PTY 启动本机 Shell，继承系统用户权限。Agent 工具执行继续由 MXC 按工作区授权。重新绑定个人文件只改变个人目录映射，项目仍使用固定的 `Gugu-data/project`。
+- 个人与项目目录是管理根下的同级目录。桌面用户终端以个人文件目录为起点，每个会话通过 PTY 启动本机 Shell，继承系统用户权限。Agent 工具执行继续由 MXC 按工作区授权。重新绑定个人文件只改变个人目录映射，项目仍使用固定的 `Gugu-data/<工作区目录>/projects`。
 - 文件库按工作区 ID 与相对路径浏览和操作文件。Desktop 的 `@文件` 使用下文的本机搜索契约，可选择工作区之外的文件。Session 的工作目录与 MXC 权限继续由工作区授权决定。
 - macOS 和 Windows 均使用绑定目录的真实宿主路径。工具输出按平台保留原生路径语义，业务层使用工作区 ID 与相对路径作为跨平台契约。两端均可在系统文件管理器中直接操作原文件。
 
@@ -78,7 +88,7 @@ macOS 与 Windows 的本地 Agent 工具进程统一使用 MXC。共享策略使
 
 - 咕咕备份包含一致的数据库快照、应用内部附件和工作区绑定清单。活跃 SQLite 通过一致性备份机制导出，或在 Core 完全停止后进行离线备份。
 - 用户工作区与外部目录的实际文件由用户单独备份。跨设备导入时先恢复应用数据，再通过清单逐个定位目录。导入结果标明已恢复数据与仍需绑定的目录。
-- 当前版本的数据根目录由 `app.getPath('appData')` 拼接 `com.gugu.desktop.preview` 得到，数据库位于其下的 `core.db`。浏览器桌面预览使用按代码检出隔离的预览数据库。正式路径切换作为独立迁移交付。
+- 当前版本的数据根目录由 `app.getPath('appData')` 拼接 `com.gugu.desktop.preview` 得到，数据库位于其下的 `<UID>/core.db`。浏览器桌面预览使用按代码检出隔离的预览数据库。正式路径切换作为独立迁移交付。
 - 正式目录迁移前停止写入，生成带时间戳的备份。校验数据库、附件、LLM 预设与配置段后再切换目录；保留迁移前的数据作为回退来源。遇到已有目标库时提示用户选择，保留两份数据直到确认。
 
 ## 首版交付与验收

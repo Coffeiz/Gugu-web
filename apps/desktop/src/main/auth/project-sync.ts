@@ -4,21 +4,35 @@ import { DesktopError } from '../core-host.js'
 
 type Core = { request<T>(method: string, params: Record<string, unknown>): Promise<T> }
 type PullPage = { changes: Array<{ cursor: string }>; next_cursor: string; has_more: boolean }
-type SyncAction = { action: 'enable-auto' | 'enable-workspace' | 'enable-all' }
+type SyncAction = { action: 'enable-auto' | 'enable-workspace' | 'enable-all' | 'disable-all' }
 type SyncResource = 'projects' | 'workspace'
+type LocalStatus = ProjectSyncStatus & { cursor?: string; receiveOnly?: boolean; canvasSeedOnly?: boolean }
 
 export function createDesktopProjectSync(core: Core, request: typeof fetch, onChange?: () => void) {
   const projects = createSync(core, request, 'projects')
   const workspace = createSync(core, request, 'workspace')
-  return async (session: RemoteSession, action?: SyncAction): Promise<ProjectSyncStatus> => {
+  let tail: Promise<unknown> = Promise.resolve()
+  function run<T>(work: () => Promise<T>) {
+    const task = tail.then(work)
+    tail = task.catch(() => {})
+    return task
+  }
+  const synchronize = (session: RemoteSession, action?: SyncAction): Promise<ProjectSyncStatus> => run(async () => {
     let changed = false
     const markChanged = () => { changed = true }
     try {
-      if (session.provider === 'self-hosted' && session.projectSync && !session.workspaceSync)
+      if (action?.action === 'disable-all') {
+        const account = JSON.stringify([session.origin, session.accountId])
+        await core.request('projects.sync.desktop', { action: 'disable-auto', account })
+        if (session.workspaceSync) await core.request('workspace.sync.desktop', { action: 'disable-auto', account })
+        const status = await core.request<ProjectSyncStatus>('projects.sync.desktop', { action: 'status', account })
+        return status
+      }
+      if (!session.workspaceSync)
         return await projects(session, action?.action === 'enable-auto' || action?.action === 'enable-all', markChanged)
       if (action?.action === 'enable-all') {
-        if ((session.provider !== 'official-saas' && !session.workspaceSync) || !bindRemoteSession(request)(session))
-          throw new DesktopError('invalid_request', '需要咕咕 SaaS 会话')
+        if (!session.projectSync || !bindRemoteSession(request)(session))
+          throw new DesktopError('invalid_request', '当前服务器未开启相应同步能力')
         const account = JSON.stringify([session.origin, session.accountId])
         await core.request('projects.sync.desktop', { action: 'enable-auto', account })
         await core.request('workspace.sync.desktop', { action: 'enable-auto', account, canvas: true })
@@ -30,18 +44,56 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
     } finally {
       if (changed) onChange?.()
     }
-  }
+  })
+  return Object.assign(synchronize, {
+    async status(session: RemoteSession): Promise<ProjectSyncStatus> {
+      const account = JSON.stringify([session.origin, session.accountId])
+      const state = await core.request<LocalStatus>('projects.sync.desktop', { action: 'status', account })
+      if (!state.bound || state.receiveOnly) return { ...state, bound: false }
+      if (!session.workspaceSync) return state
+      const workspace = await core.request<LocalStatus>('workspace.sync.desktop', { action: 'status', account })
+      return { ...state, workspace: { ...workspace, bound: workspace.bound && !workspace.receiveOnly,
+        canvasEnabled: workspace.canvasEnabled && !workspace.canvasSeedOnly } }
+    },
+    seed<T>(session: RemoteSession, push: () => Promise<T>, signal: AbortSignal) {
+      return run(async () => {
+        signal.throwIfAborted()
+        const account = JSON.stringify([session.origin, session.accountId])
+        if (!session.projectSync || !session.workspaceSync)
+          throw new DesktopError('unsupported', '当前服务器未开启项目和工作区同步')
+        await core.request('projects.sync.desktop', { action: 'bind-seed', account })
+        await core.request('workspace.sync.desktop', { action: 'bind-seed', account })
+        let changed = false
+        const markChanged = () => { changed = true }
+        async function pull() {
+          for (const synchronizeResource of [projects, workspace]) {
+            signal.throwIfAborted()
+            const status = await synchronizeResource(session, false, markChanged, true)
+            if (!status.bound || status.unavailable) throw new DesktopError('unavailable', '无法读取账号的同步数据，请重试')
+          }
+        }
+        try {
+          await pull()
+          try { return await push() }
+          finally { if (!signal.aborted) await pull() }
+        } finally {
+          if (changed) onChange?.()
+        }
+      })
+    },
+  })
 }
 
 function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
-  return async function synchronize(session: RemoteSession, enable: boolean, onChange: () => void): Promise<ProjectSyncStatus> {
+  return async function synchronize(session: RemoteSession, enable: boolean, onChange: () => void, pullOnly = false): Promise<ProjectSyncStatus> {
     const send = bindRemoteSession(request)(session)
-    if (!send || (session.provider !== 'official-saas' && !(resource === 'projects' ? session.projectSync : session.workspaceSync))) throw new DesktopError('invalid_request', '需要咕咕 SaaS 会话')
+    if (!send || !(resource === 'projects' ? session.projectSync : session.workspaceSync)) throw new DesktopError('invalid_request', '当前服务器未开启相应同步能力')
     const account = JSON.stringify([session.origin, session.accountId])
     const local = <T>(params: Record<string, unknown>) => core.request<T>(resource + '.sync.desktop', { ...params, account })
     if (enable) await local({ action: 'enable-auto' })
-    const status = await local<ProjectSyncStatus & { cursor?: string }>({ action: 'status' })
+    const status = await local<LocalStatus>({ action: 'status' })
     if (!status.bound) return status
+    if (status.receiveOnly && !pullOnly) return { ...status, bound: false }
 
     async function json(path: string, init: RequestInit = {}) {
       const response = await send!('/api/v1/sync/' + resource + '/' + path, { ...init, signal: AbortSignal.timeout(12_000) })
@@ -68,7 +120,7 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
     }
 
     try {
-      if (status.initialized) {
+      if (status.initialized && !pullOnly) {
         if (status.automatic) await local({ action: 'enroll' })
         for (let i = 0; i < 100; i++) {
           const mutation = await local<Record<string, unknown> | null>({ action: 'prepare' })
@@ -98,7 +150,7 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
       }
       let cursor = status.cursor ?? '0'
       for (let page = 0; page < 100; page++) {
-        const response = await json('pull?limit=' + (resource === 'projects' ? '20' : '10') + '&cursor=' + encodeURIComponent(cursor) + (resource === 'workspace' && status.canvasEnabled ? '&canvas=1' : '')) as PullPage | null
+        const response = await json('pull?limit=' + (resource === 'projects' ? '20' : '10') + '&cursor=' + encodeURIComponent(cursor) + (resource === 'workspace' && status.canvasEnabled && (pullOnly || !status.canvasSeedOnly) ? '&canvas=1' : '')) as PullPage | null
         if (!response || !Array.isArray(response.changes) || typeof response.has_more !== 'boolean')
           throw new DesktopError('storage_error', '云端项目变更无效')
         for (const change of response.changes) {
@@ -112,9 +164,10 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
         if (!response.has_more) {
           if (!status.initialized) {
             await local({ action: 'initial-complete', cursor })
-            if (status.automatic) return synchronize(session, false, onChange)
+            if (status.automatic && !pullOnly) return synchronize(session, false, onChange)
           }
-          return await local<ProjectSyncStatus>({ action: 'status' })
+          const latest = await local<LocalStatus>({ action: 'status' })
+          return latest.canvasSeedOnly && !pullOnly ? { ...latest, canvasEnabled: false } : latest
         }
       }
     } catch {

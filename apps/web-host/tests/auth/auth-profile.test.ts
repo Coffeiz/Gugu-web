@@ -77,6 +77,15 @@ test('password update returns renewed cookies after commit even when publishing 
     assert.equal(invalid.statusCode, 422)
     assert.deepEqual(calls, [])
 
+    for (const newPassword of ['x'.repeat(7), 'x'.repeat(129)]) {
+      const rejected = await app.inject({
+        method: 'POST', url: '/api/v1/auth/password/change',
+        payload: { currentPassword: 'old', newPassword },
+      })
+      assert.equal(rejected.statusCode, 422)
+    }
+    assert.deepEqual(calls, [])
+
     const changed = await app.inject({
       method: 'POST', url: '/api/v1/auth/password/change',
       payload: { currentPassword: 'old', newPassword: 'synthetic-new' },

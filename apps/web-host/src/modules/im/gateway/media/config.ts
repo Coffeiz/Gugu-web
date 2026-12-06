@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import type { ProviderConfig } from '@gugu/core/providers'
-import { adapterFor,dashscopeAsrServiceForModel,MINIMAX_ASR_MAX_DURATION_SECONDS,MINIMAX_ASR_MAX_FILE_BYTES,normalizedApiKey } from '@gugu/core/providers'
+import { adapterFor,dashscopeAsrServiceForModel,DEEPSEEK_ASR_MAX_FILE_BYTES,DEEPSEEK_ASR_MAX_DURATION_SECONDS,MINIMAX_ASR_MAX_DURATION_SECONDS,MINIMAX_ASR_MAX_FILE_BYTES,normalizedApiKey } from '@gugu/core/providers'
 import { activeVoiceTestSettings } from '@gugu/core/agent/config/voice-test'
 import { supportsConfiguredVoiceModel } from '@gugu/core/agent/config/voice-availability'
 import { normalizeOwnerId } from '../../../../shared/owner-context.js'
@@ -46,9 +46,9 @@ export function resolveImVoiceSettings(document:unknown,environment:NodeJS.Proce
   const normalized=items.map(raw=>{
     if(!object(raw))throw invalid()
     const provider=raw.provider??'openai',format=raw.api_format??'openai',service=raw.dashscope_service??'qwen3-asr'
-    if(!['openai','qwen','minimax','local'].includes(String(provider))||!['openai','dashscope','minimax-asr'].includes(String(format))
-      ||!['qwen3-asr','qwen-audio','fun-asr'].includes(String(service))||!string(raw.name,80)||!string(raw.model,200))throw invalid()
-    return{id:string(raw.id??'',200),name:raw.name,provider,model:raw.model,api_key:string(raw.api_key??'',4096),base_url:string(raw.base_url??'',500),api_format:format,dashscope_service:service}
+    if(!['openai','qwen','minimax','deepseek','local'].includes(String(provider))||!['openai','dashscope','minimax-asr','deepseek-asr'].includes(String(format))
+      ||!['qwen3-asr','qwen-audio','fun-asr'].includes(String(service))||!string(raw.model,200))throw invalid()
+    return{id:string(raw.id??'',200),provider,model:raw.model,api_key:string(raw.api_key??'',4096),base_url:string(raw.base_url??'',500),api_format:format,dashscope_service:service}
   })
   const rootByok=env.BYOK===undefined?{}:json(env.BYOK),rootAi=env.AI===undefined?{}:json(env.AI)
   if(!object(rootByok)||!object(rootAi))throw invalid()
@@ -80,6 +80,8 @@ export function createImVoiceSelection(options:{pool:Pick<Pool,'query'>;document
     // 本地请求豁免只来自可信预设的显式身份和目的地，不根据URL猜测。
     // 其他全局provider仍沿用Python Settings.voice的目的地选择，避免空base改变路由。
     if(settings.settings.provider==='local'&&config.base_url?.trim())config={...config,provider:'local'}
+    if(config.api_format==='deepseek-asr')config={...config,provider:'deepseek'}
+    if(config.api_format==='openai'&&settings.settings.provider==='openai')config={...config,provider:'openai'}
     let isByok=false,credentialId:number|null=null,supported=supportsConfiguredVoiceModel(config)
     if(row){
       let key:string;try{
@@ -99,8 +101,9 @@ export function createImVoiceSelection(options:{pool:Pick<Pool,'query'>;document
     }
     signal.throwIfAborted();if(!await allowed(ownerId))throw denied()
     const minimax=supported&&config.api_format==='minimax-asr'&&(!isByok||config.provider==='minimax')
-    const profile:ImVoiceRecognitionProfile={configured:supported,maxFileBytes:minimax?MINIMAX_ASR_MAX_FILE_BYTES:36*1024*1024,
-      maxDurationSeconds:minimax?MINIMAX_ASR_MAX_DURATION_SECONDS:null,providerLabel:supported?(minimax?'MiniMax ASR':'语音识别服务'):null,resolved:true}
+    const deepseek=supported&&config.api_format==='deepseek-asr'
+    const profile:ImVoiceRecognitionProfile={configured:supported,maxFileBytes:minimax?MINIMAX_ASR_MAX_FILE_BYTES:deepseek?DEEPSEEK_ASR_MAX_FILE_BYTES:36*1024*1024,
+      maxDurationSeconds:minimax?MINIMAX_ASR_MAX_DURATION_SECONDS:deepseek?DEEPSEEK_ASR_MAX_DURATION_SECONDS:null,providerLabel:supported?(minimax?'MiniMax ASR':deepseek?'DeepSeek ASR':'语音识别服务'):null,resolved:true}
     const usage={provider:config.api_format==='minimax-asr'?'minimax':config.api_format==='dashscope'?'qwen':adapterFor(config).name,model:config.model,isByok,credentialId}
     return{config:supported?config:null,profile,usage,revision:createHash('sha256').update(JSON.stringify([settings,row??null,config])).digest('hex')}
   }

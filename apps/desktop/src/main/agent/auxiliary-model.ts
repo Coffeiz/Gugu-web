@@ -6,7 +6,7 @@ import {
 } from '@gugu/core/byok/contracts'
 import { createByokCredentialTestProbe } from '@gugu/core/byok/credential-probe'
 import {
-  adapterFor, dashscopeAsrEndpoint, dashscopeAsrServiceForModel, listProviderModels, minimaxAsrEndpoint,
+  adapterFor, DEEPSEEK_ASR_MODEL, DEEPSEEK_ASR_MAX_FILE_BYTES, deepseekAsrEndpoint, pcmWavDuration, dashscopeAsrEndpoint, dashscopeAsrServiceForModel, listProviderModels, minimaxAsrEndpoint,
   MINIMAX_ASR_MAX_FILE_BYTES, normalizedApiKey, ollamaNativeBaseUrl,
   transcribeCompatibleAsr, transcribeMiniMax,
   type AsrDependencies, type AsrMedia, type ProviderConfig,
@@ -17,10 +17,11 @@ import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
 import { createNodeProviderTransport, desktopTransportOptions } from '@gugu/core/providers/node'
 import { createEncryptedDesktopStore } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
+import type { DesktopCloudVoice } from './cloud/voice.js'
 import type { IpcHandlers } from '../ipc/types.js'
 
 type StoredModel = DesktopAuxiliaryModelDraft & { id: number; enabled: boolean }
-const speechProviders = new Set(['openai', 'qwen', 'minimax', 'local'])
+const speechProviders = new Set(['openai', 'qwen', 'minimax', 'deepseek', 'local'])
 const embeddingProviders = new Set(['openai', 'qwen', 'glm', 'glm-coding', 'ollama', 'local'])
 
 function isLoopback(url: URL) {
@@ -55,6 +56,7 @@ function destination(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capabili
   if (isLoopback(url) && !local) throw new DesktopError('invalid_request', '回环接口需要选择本地 Provider')
   const baseUrl = url.href.replace(/\/+$/, '')
   try {
+    if (draft.api_format === 'deepseek-asr') return deepseekAsrEndpoint(baseUrl)
     if (draft.api_format === 'minimax-asr') return minimaxAsrEndpoint(baseUrl)
     if (draft.api_format === 'dashscope') return dashscopeAsrEndpoint(baseUrl)
     if (draft.provider === 'ollama') {
@@ -70,11 +72,12 @@ function destination(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capabili
 function normalizeDraft(input: DesktopAuxiliaryModelDraft, saved?: StoredModel, clearLocalKey = false): DesktopAuxiliaryModelDraft {
   const allowed = input.capability === 'speech_to_text' ? speechProviders : embeddingProviders
   const formats = input.capability === 'embedding' ? ['', 'openai', ...(input.provider === 'ollama' ? ['native'] : [])]
-    : input.provider === 'minimax' ? ['minimax-asr'] : input.provider === 'qwen' ? ['openai', 'dashscope'] : ['', 'openai']
+    : input.provider === 'deepseek' ? ['deepseek-asr'] : input.provider === 'minimax' ? ['minimax-asr'] : input.provider === 'qwen' ? ['openai', 'dashscope'] : ['', 'openai']
   if (!allowed.has(input.provider) || !formats.includes(input.api_format))
     throw new DesktopError('invalid_request', '该模型类型不支持所选 Provider 或接口格式')
   const base_url = destination(input)
   const model = input.model.trim()
+  if (input.api_format === 'deepseek-asr' && model !== DEEPSEEK_ASR_MODEL) throw new DesktopError('invalid_request', 'DeepSeek ASR 模型无效')
   if (input.capability === 'embedding' && !model) throw new DesktopError('invalid_request', '请填写 Embedding 模型名')
   const keyless = input.capability === 'embedding' && isLoopback(new URL(base_url))
   const value = resolveKey(input.value, input.provider, base_url, keyless && clearLocalKey ? undefined : saved)
@@ -132,12 +135,17 @@ export function createDesktopEmbeddingResolver(directory: string, encryption: Pa
 /** 只由桌面宿主调用，语音密钥不经过渲染进程。 */
 export function createDesktopVoiceTranscriber(
   directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2],
-  audio: Pick<AsrDependencies, 'toWav' | 'probeAudioDuration'>, resolveProxy?: ResolveProxy,
+  audio: Pick<AsrDependencies, 'toWav' | 'probeAudioDuration'>, resolveProxy?: ResolveProxy, cloud?: DesktopCloudVoice,
 ) {
   const store = auxiliaryStore(directory, encryption)
   return async (media: AsrMedia, signal: AbortSignal): Promise<string> => {
     signal.throwIfAborted()
-    const model = (await store.read())?.items.find(item => item.enabled && item.capability === 'speech_to_text')
+    const state = await store.read()
+    const cloudScope = state?.cloudVoiceScope
+    if (cloudScope && cloud && await cloud.selected(cloudScope)) {
+      return transcribeCloudAudio(cloud, cloudScope, media.raw, audio, signal)
+    }
+    const model = state?.items.find(item => item.enabled && item.capability === 'speech_to_text')
     if (!model?.model.trim()) throw new DesktopError('model_unavailable', '请先启用语音模型')
     signal.throwIfAborted()
     const client = transport(model.base_url, resolveProxy)
@@ -158,11 +166,22 @@ export function createDesktopVoiceTranscriber(
   }
 }
 
+async function transcribeCloudAudio(cloud: DesktopCloudVoice, scope: string, raw: Uint8Array | undefined,
+  audio: Pick<AsrDependencies, 'toWav'>, signal: AbortSignal, authorize?: () => Promise<boolean>) {
+  if (!raw || raw.byteLength > IM_VOICE_MAX_NATIVE_BYTES) throw new DesktopError('invalid_request', '录音大小超出限制')
+  const wav = pcmWavDuration(raw) === null || raw.byteLength > 44 + 120 * 32_000 ? await audio.toWav(raw, signal) : raw
+  const duration = wav && pcmWavDuration(wav)
+  if (!wav || !duration || duration > 120 || wav.byteLength > 44 + 120 * 32_000)
+    throw new DesktopError('invalid_request', '咕咕云语音仅支持 120 秒以内的录音')
+  if (authorize && !await authorize()) throw new DesktopError('unauthorized', '语音转写未授权')
+  return cloud.transcribe(scope, wav, AbortSignal.any([signal, AbortSignal.timeout(22_000)]))
+}
+
 /** IM 语音使用 Gateway 的统一选择、授权复核、ASR 与资源清理策略。 */
 export function createDesktopImVoiceTranscriber(
   directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2],
   audio: Pick<AsrDependencies, 'toWav' | 'probeAudioDuration'>, resolveProxy: ResolveProxy | undefined,
-  diagnose: (code: 'im_voice_failed') => void,
+  diagnose: (code: 'im_voice_failed') => void, cloud?: DesktopCloudVoice,
 ) {
   const store = auxiliaryStore(directory, encryption)
   const ownerId = 'desktop-local'
@@ -178,7 +197,7 @@ export function createDesktopImVoiceTranscriber(
     } : null
     const configured = Boolean(candidate && supportsConfiguredVoiceModel(candidate))
     const profile = Object.freeze({ maxFileBytes: candidate?.api_format === 'minimax-asr'
-      ? MINIMAX_ASR_MAX_FILE_BYTES : IM_VOICE_MAX_NATIVE_BYTES })
+      ? MINIMAX_ASR_MAX_FILE_BYTES : candidate?.api_format === 'deepseek-asr' ? DEEPSEEK_ASR_MAX_FILE_BYTES : IM_VOICE_MAX_NATIVE_BYTES })
     const version = revision(model)
     return {
       ownerId, version, configured, config: configured && candidate ? Object.freeze(candidate) : null, profile,
@@ -188,22 +207,34 @@ export function createDesktopImVoiceTranscriber(
       },
     }
   }
-  return createImVoiceTranscriber({
+  const local = createImVoiceTranscriber({
     ownerId, voice: { select: (_ownerId, signal) => selectCurrent(signal) }, authorize: async () => true,
     createTransport: config => {
       const client = transport(config.base_url ?? '', resolveProxy)
       return { transport: client, close: () => client.close() }
     }, diagnose, audio, raiseErrors: true,
   })
+  return {
+    ...local,
+    async transcribe(input: { bytes: Uint8Array; mime: string; ext: string }, signal = new AbortController().signal, authorize?: () => Promise<boolean>) {
+      const scope = (await store.read())?.cloudVoiceScope
+      if (!scope || !cloud || !await cloud.selected(scope)) return local.transcribe(input, signal, authorize)
+      const current = async () => (await store.read())?.cloudVoiceScope === scope && (!authorize || await authorize())
+      if (!await current()) throw new DesktopError('unauthorized', '语音转写未授权')
+      const text = await transcribeCloudAudio(cloud, scope, input.bytes, audio, signal, current)
+      if (!await current()) throw new DesktopError('unauthorized', '语音转写未授权')
+      return text
+    },
+  }
 }
 
 export function auxiliaryModelHandlers(
   directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2],
   resolveProxy?: ResolveProxy,
-  onEmbeddingChanged?: () => Promise<unknown>,
+  onEmbeddingChanged?: () => Promise<unknown>, cloud?: DesktopCloudVoice,
 ): IpcHandlers {
   const store = auxiliaryStore(directory, encryption)
-  const read = async () => await store.read() ?? { nextId: 1, items: [] }
+  const read = async (): Promise<ReturnType<typeof desktopAuxiliaryModelStorage.parse>> => await store.read() ?? { nextId: 1, items: [] }
   let writes: Promise<unknown> = Promise.resolve()
   function mutate(change: (state: Awaited<ReturnType<typeof read>>) => DesktopAuxiliaryModelResult) {
     const pending = writes.then(async () => {
@@ -233,13 +264,26 @@ export function auxiliaryModelHandlers(
       if (!parsed.success) throw new DesktopError('invalid_request', '模型配置操作无效')
       const command = parsed.data
       switch (command.action) {
-        case 'list':
-          return { enabled: true, items: (await read()).items.map(summary) }
+        case 'list': {
+          const [state, scope] = await Promise.all([read(), cloud?.availableScope()])
+          const cloudSelected = await cloud?.selected(state.cloudVoiceScope) === true
+          const items = state.items.map(summary)
+          if (cloudSelected) for (const item of items) if (item.capability === 'speech_to_text') item.enabled = false
+          const voiceAvailable = cloudSelected ? scope === state.cloudVoiceScope
+            : items.some(item => item.enabled && item.capability === 'speech_to_text' && supportsConfiguredVoiceModel(item))
+          return { enabled: true, items, voiceAvailable, ...(scope ? { cloudVoice: { selected: cloudSelected } } : {}) }
+        }
+        case 'selectCloudVoice': {
+          const scope = await cloud?.availableScope()
+          if (!scope) throw new DesktopError('model_unavailable', '咕咕云语音模型不可用')
+          return mutate(state => { state.cloudVoiceScope = scope; return null })
+        }
         case 'create':
           return mutate(state => {
             const model = { ...normalizeDraft(command.input), id: state.nextId++, enabled: false }
             state.items.push(model)
             enable(state.items, model)
+            if (model.capability === 'speech_to_text') delete state.cloudVoiceScope
             return summary(model)
           })
         case 'update':
@@ -249,7 +293,10 @@ export function auxiliaryModelHandlers(
             const { id, enabled: _enabled, ...draft } = current
             const updated = normalizeDraft({ ...draft, ...patch, value: patch.value ?? '' }, current, patch.value === '')
             Object.assign(current, updated)
-            if (enabled === true) enable(state.items, current)
+            if (enabled === true) {
+              enable(state.items, current)
+              if (current.capability === 'speech_to_text') delete state.cloudVoiceScope
+            }
             else if (enabled === false) current.enabled = false
             return summary(current)
           })

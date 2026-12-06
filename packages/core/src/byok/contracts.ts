@@ -48,6 +48,7 @@ const desktopAuxiliaryFields = desktopAuxiliaryDestination.extend({
 })
 const desktopAuxiliaryDraft = desktopAuxiliaryFields.extend({ value: secret })
 export const desktopAuxiliaryModelCommand = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('selectCloudVoice') }),
   z.object({ action: z.literal('list') }),
   z.object({ action: z.literal('create'), input: desktopAuxiliaryDraft }),
   z.object({ action: z.literal('update'), id, input: desktopAuxiliaryDraft.omit({ capability: true }).partial().extend({ enabled: z.boolean().optional() }) }),
@@ -58,13 +59,14 @@ export const desktopAuxiliaryModelCommand = z.discriminatedUnion('action', [
 ])
 export const desktopAuxiliaryModelStorage = z.object({
   nextId: id,
+  cloudVoiceScope: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   items: z.array(desktopAuxiliaryDraft.extend({ id, enabled: z.boolean() })),
 })
 export type DesktopAuxiliaryModelDraft = z.infer<typeof desktopAuxiliaryDraft>
 export type DesktopAuxiliaryModelCommand = z.infer<typeof desktopAuxiliaryModelCommand>
 export type DesktopAuxiliaryModelSummary = Omit<DesktopAuxiliaryModelDraft, 'value'> & { id: number; enabled: boolean; has_value: boolean }
 export type DesktopAuxiliaryModelResult =
-  | { enabled: true; items: DesktopAuxiliaryModelSummary[] }
+  | { enabled: true; items: DesktopAuxiliaryModelSummary[]; cloudVoice?: { selected: boolean }; voiceAvailable?: boolean }
   | DesktopAuxiliaryModelSummary
   | { ok: boolean; message: string }
   | { models: string[] }

@@ -1,12 +1,12 @@
 import {
-  onlineDevicesSchema, remoteLoginInputSchema, remoteLoginResponseSchema, remoteSessionSchema, remoteUserSchema,
-  type RemoteLoginInput, type RemoteSession, type RemoteUser,
+  onlineDevicesSchema, remoteAccountDeleteSchema, remoteCapabilitiesSchema, remoteLoginInputSchema, remoteLoginResponseSchema, remoteRegistrationInputSchema, remoteSessionSchema, remoteUserSchema,
+  type RemoteCapabilities, type RemoteLoginInput, type RemoteRegistrationInput, type RemoteSession, type RemoteUser,
 } from './contracts.js'
 
 export class RemoteAuthError extends Error {
   constructor(
     readonly code: 'invalid_request' | 'unsupported' | 'invalid_credentials' | 'account_disabled'
-      | 'rate_limited' | 'session_expired' | 'unavailable' | 'invalid_response',
+      | 'registration_conflict' | 'verification_failed' | 'rate_limited' | 'session_expired' | 'unavailable' | 'invalid_response',
     message: string,
   ) {
     super(message)
@@ -20,9 +20,8 @@ export function remoteServerOrigin(server: string): string {
   }
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash)
     throw new RemoteAuthError('invalid_request', '请输入服务器根地址')
-  if (url.protocol === 'https:') return url.origin
-  if (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return url.origin
-  throw new RemoteAuthError('invalid_request', '远程服务器需要 HTTPS。本机回环地址可使用 HTTP')
+  if (url.protocol === 'https:' || url.protocol === 'http:') return url.origin
+  throw new RemoteAuthError('invalid_request', '服务器地址必须使用 HTTP 或 HTTPS')
 }
 
 export async function readRemoteJson(response: Response, maxBytes = 128 * 1024): Promise<unknown> {
@@ -49,13 +48,19 @@ export async function readRemoteJson(response: Response, maxBytes = 128 * 1024):
 }
 
 export function createRemoteAuthClient(request: typeof fetch = fetch) {
-  async function json(origin: string, path: 'login' | 'me', init: RequestInit = {}): Promise<unknown> {
+  async function json(origin: string, path: 'login' | 'me' | 'register' | 'registration-code' | 'capabilities', init: RequestInit = {}): Promise<unknown> {
     try {
       const response = await request(new URL('/api/v1/auth/' + path, origin), {
         ...init, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12_000),
       })
       if (!response.ok) {
         void response.body?.cancel().catch(() => {})
+        if (path === 'register' && response.status === 409)
+          throw new RemoteAuthError('registration_conflict', '用户名或邮箱已使用')
+        if (path === 'register' && response.status === 400)
+          throw new RemoteAuthError('verification_failed', '注册失败，请检查注册信息和邮箱验证码')
+        if ((path === 'register' || path === 'registration-code') && response.status === 422)
+          throw new RemoteAuthError('invalid_request', '注册信息格式无效')
         if (response.status === 401 || response.status === 403) {
           if (path === 'me') throw new RemoteAuthError('session_expired', '远程会话已失效，请重新登录')
           if (response.status === 401) throw new RemoteAuthError('invalid_credentials', '账号或密码错误')
@@ -85,6 +90,12 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
     return user.data
   }
 
+  async function discover(server: string): Promise<RemoteCapabilities> {
+    const result = remoteCapabilitiesSchema.safeParse(await json(remoteServerOrigin(server), 'capabilities'))
+    if (!result.success) throw new RemoteAuthError('invalid_response', '服务器能力响应无效')
+    return result.data
+  }
+
   return {
     async onlineDevices(session: RemoteSession, page: number) {
       const send = bindRemoteSession(request)(session)
@@ -98,38 +109,55 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       if (!parsed.success) throw new RemoteAuthError('invalid_response', '在线设备响应无效')
       return parsed.data
     },
-    async login(input: RemoteLoginInput, deviceId?: string): Promise<{ session: RemoteSession; user: RemoteUser }> {
-      const parsed = remoteLoginInputSchema.safeParse(input)
-      if (!parsed.success) throw new RemoteAuthError('invalid_request', '请填写服务器地址、账号和密码')
-      const { provider, username, password, server } = parsed.data
-      if (provider === 'official-saas' && !deviceId) throw new RemoteAuthError('invalid_request', '缺少本机设备标识')
+    discover,
+    async sendRegistrationCode(server: string, email: string): Promise<null> {
       const origin = remoteServerOrigin(server)
+      if ((await discover(origin)).registration !== 'email-code')
+        throw new RemoteAuthError('unsupported', '服务器未启用邮箱验证码注册')
+      await json(origin, 'registration-code', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      return null
+    },
+    async register(input: RemoteRegistrationInput & { server: string }): Promise<null> {
+      const parsed = remoteRegistrationInputSchema.safeParse(input)
+      if (!parsed.success || !parsed.data.server) throw new RemoteAuthError('invalid_request', '注册信息格式无效')
+      const { server, ...fields } = parsed.data
+      const origin = remoteServerOrigin(server)
+      const { registration } = await discover(origin)
+      if (registration === 'closed') throw new RemoteAuthError('unsupported', '服务器未开放注册')
+      if (registration === 'email-code' && !fields.verificationCode)
+        throw new RemoteAuthError('verification_failed', '请填写邮箱验证码')
+      const result = await json(origin, 'register', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Auth-Transport': 'bearer' },
+        body: JSON.stringify(fields),
+      })
+      if (!remoteUserSchema.safeParse(result).success)
+        throw new RemoteAuthError('invalid_response', '服务器未返回有效的注册结果')
+      return null
+    },
+    async login(input: RemoteLoginInput & { server: string }, deviceId?: string): Promise<{ session: RemoteSession; user: RemoteUser }> {
+      const parsed = remoteLoginInputSchema.safeParse(input)
+      if (!parsed.success || !parsed.data.server) throw new RemoteAuthError('invalid_request', '请填写服务器地址、账号和密码')
+      const { username, password, server } = parsed.data
+      if (!deviceId) throw new RemoteAuthError('invalid_request', '缺少本机设备标识')
+      const origin = remoteServerOrigin(server)
+      const capabilities = await discover(origin)
       const body = await json(origin, 'login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Auth-Transport': 'bearer', ...(deviceId ? { 'X-Device-ID': deviceId } : {}) },
-        body: JSON.stringify({ username, password, ...(provider === 'official-saas' ? { device_id: deviceId } : {}) }),
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Transport': 'bearer', 'X-Device-ID': deviceId },
+        body: JSON.stringify({ username, password }),
       })
       const result = remoteLoginResponseSchema.safeParse(body)
       if (!result.success || !result.data.access_token)
         throw new RemoteAuthError('invalid_response', '服务器未返回可用的登录会话')
+      const { projects, workspace, taskNotices, preferences, memory } = capabilities.sync
       const session: RemoteSession = {
-        provider, origin, accountId: result.data.user.id, token: result.data.access_token,
+        provider: capabilities.profile, origin, accountId: result.data.user.id, token: result.data.access_token,
+        projectSync: projects, workspaceSync: workspace, taskNoticeSync: taskNotices, preferenceSync: preferences, memorySync: memory,
       }
       const user = await restore(session)
-      if (provider === 'self-hosted') {
-        const send = bindRemoteSession(request)(session)
-        const capabilities = await send?.('/api/v1/sync/capabilities', { signal: AbortSignal.timeout(4_000) })
-          .then(async response => {
-            if (response.ok) return readRemoteJson(response, 4096)
-            await response.body?.cancel()
-          }).catch(() => undefined)
-        const flags = capabilities as { projects?: unknown; workspace?: unknown; taskNotices?: unknown; preferences?: unknown; memory?: unknown } | undefined
-        if (flags?.projects === 1) session.projectSync = true
-        if (deviceId && flags?.workspace === 1) session.workspaceSync = true
-        if (deviceId && flags?.taskNotices === 1) session.taskNoticeSync = true
-        if (deviceId && flags?.preferences === 1) session.preferenceSync = true
-        if (deviceId && flags?.memory === 1) session.memorySync = true
-      }
       return { session, user }
     },
     async memorySyncSetting(session: RemoteSession, enabled?: boolean): Promise<boolean> {
@@ -152,8 +180,8 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       return body.enabled
     },
     async updateProfile(session: RemoteSession, displayName: string | null): Promise<RemoteUser> {
-      if (session.provider !== 'official-saas' || !bindRemoteSession(request)(session))
-        throw new RemoteAuthError('invalid_request', '需要 SaaS 会话')
+      if (session.provider !== 'managed' || !bindRemoteSession(request)(session))
+        throw new RemoteAuthError('invalid_request', '需要托管服务会话')
       const body = await json(session.origin, 'me', {
         method: 'PATCH', headers: { Authorization: 'Bearer ' + session.token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ displayName }),
@@ -163,9 +191,9 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
         throw new RemoteAuthError('invalid_response', '服务器返回了无效的账号资料')
       return user.data
     },
-    async saasProjects(session: RemoteSession) {
+    async managedProjects(session: RemoteSession) {
       const send = bindRemoteSession(request)(session)
-      if (!send || session.provider !== 'official-saas') throw new RemoteAuthError('invalid_request', '需要 SaaS 会话')
+      if (!send || session.provider !== 'managed') throw new RemoteAuthError('invalid_request', '需要托管服务会话')
       const projects = new Map<string, { id: string; name: string; summary: string | null }>()
       let cursor = '0'
       for (let page = 0; page < 100; page++) {
@@ -196,8 +224,8 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       }
       throw new RemoteAuthError('unavailable', '云端项目超过当前读取范围')
     },
-    async recordSaasDesktopActivity(session: RemoteSession) {
-      if (session.provider !== 'official-saas') return
+    async recordDesktopActivity(session: RemoteSession) {
+      if (session.provider !== 'managed') return
       const send = bindRemoteSession(request)(session)
       if (!send) return
       const response = await send('/api/v1/auth/desktop-activity', {
@@ -205,18 +233,40 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       })
       await response.body?.cancel()
     },
-    async logoutEnterprise(session: RemoteSession) {
+    async changePassword(session: RemoteSession, currentPassword: string, newPassword: string) {
       const send = bindRemoteSession(request)(session)
-      if (!send || session.provider !== 'self-hosted' || !session.projectSync) return
-      const response = await send('/api/v1/sync/session/revoke', { method: 'POST', signal: AbortSignal.timeout(12_000) })
-      await response.body?.cancel()
-      if (!response.ok && response.status !== 401) throw new RemoteAuthError('invalid_response', 'WebHost 会话撤销失败')
+      if (!send) throw new RemoteAuthError('invalid_request', '远程会话格式无效')
+      const response = await send('/api/v1/auth/password/change', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }), signal: AbortSignal.timeout(12_000),
+      }).catch(() => { throw new RemoteAuthError('unavailable', '暂时无法确认密码是否修改成功') })
+      void response.body?.cancel().catch(() => {})
+      if (response.status === 204) return
+      if (response.status === 400) throw new RemoteAuthError('invalid_credentials', '当前密码错误或新密码不符合要求')
+      if (response.status === 401 || response.status === 403) throw new RemoteAuthError('session_expired', '远程会话已失效，请重新登录')
+      if (response.status === 422) throw new RemoteAuthError('invalid_request', '密码不符合服务器要求')
+      throw new RemoteAuthError('unavailable', '服务器未确认密码修改，请稍后检查账号状态')
     },
-    async logoutSaas(session: RemoteSession) {
+    async deleteAccount(session: RemoteSession, password: string) {
+      const input = remoteAccountDeleteSchema.safeParse({ action: 'delete-account', origin: session.origin, accountId: session.accountId, password })
       const send = bindRemoteSession(request)(session)
-      if (!send || session.provider !== 'official-saas') throw new RemoteAuthError('invalid_request', '需要 SaaS 会话')
+      if (!input.success || !send) throw new RemoteAuthError('invalid_request', '账号或密码格式无效')
+      const response = await send('/api/v1/auth/me', {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: input.data.password }), signal: AbortSignal.timeout(12_000),
+      }).catch(() => { throw new RemoteAuthError('unavailable', '暂时无法确认注销结果，请检查账号状态') })
+      void response.body?.cancel().catch(() => {})
+      if (response.status === 204) return
+      if (response.status === 400) throw new RemoteAuthError('invalid_credentials', '当前密码错误或服务器拒绝注销')
+      if (response.status === 401 || response.status === 403) throw new RemoteAuthError('session_expired', '远程会话已失效，请重新登录')
+      throw new RemoteAuthError('unavailable', '服务器未确认注销，请检查账号状态')
+    },
+    async logout(session: RemoteSession) {
+      const send = bindRemoteSession(request)(session)
+      if (!send) throw new RemoteAuthError('invalid_request', '远程会话格式无效')
       const response = await send('/api/v1/auth/logout', { method: 'POST', signal: AbortSignal.timeout(12_000) })
-      if (!response.ok && response.status !== 401) throw new RemoteAuthError('unavailable', '无法撤销 SaaS 会话，请重试')
+      await response.body?.cancel()
+      if (!response.ok && response.status !== 401) throw new RemoteAuthError('unavailable', '无法撤销远程会话，请重试')
     },
     restore,
   }

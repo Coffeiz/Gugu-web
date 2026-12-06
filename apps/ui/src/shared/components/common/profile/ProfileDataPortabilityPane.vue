@@ -32,7 +32,7 @@
       <p class="data-muted">{{ t(desktop ? 'profileDataUi.desktopImportHint' : 'profileDataUi.importHint') }}</p>
       <div class="data-import-actions">
         <input v-if="!desktop" ref="archiveInput" type="file" accept=".zip,application/zip" :disabled="importing" @change="selectArchive" />
-        <button class="pm-style-chip" :disabled="importing || (desktop && applying) || (desktop ? !local?.preflightBusinessArchive : !selectedArchive)" @click="preflightImport">
+        <button class="pm-style-chip" :disabled="importing || (desktop && (applying || syncingLocal)) || (desktop ? !local?.preflightBusinessArchive : !selectedArchive)" @click="preflightImport">
           {{ importing ? t('profileDataUi.importing') : t('profileDataUi.preflight') }}
         </button>
       </div>
@@ -44,7 +44,7 @@
           }) }}</small>
         </div>
         <div v-if="!desktopPreflight.completed && local?.applyBusinessArchive" class="data-job-actions">
-          <button class="pm-save-btn" :disabled="applying || importing" @click="applyIncremental()">
+          <button class="pm-save-btn" :disabled="applying || importing || syncingLocal" @click="applyIncremental()">
             {{ applying ? t('profileDataUi.importing') : t('profileDataUi.incrementalImport') }}
           </button>
         </div>
@@ -150,7 +150,7 @@
 <script setup lang="ts">
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import { useDesktopProfile } from './desktopProfile'
-import { computed, onMounted, onUnmounted, ref, type PropType } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -161,6 +161,8 @@ const props = defineProps({ refreshImportedData: Function as PropType<() => void
 const { t } = useI18n()
 const desktop = useDesktopProfile()
 const local = useLocalPreferencesAccess()
+const syncingLocal = defineModel<boolean>('syncingLocal', { default: false })
+const archiveBusy = defineModel<boolean>('archiveBusy', { default: false })
 const desktopPreflight = ref<{ id: string; added: number; skipped: number; completed?: boolean } | null>(null)
 const inventory = ref<Record<string, number> | null>(null)
 const preview = ref<Awaited<ReturnType<typeof dataPortabilityApi.preview>> | null>(null)
@@ -180,6 +182,9 @@ const resumingJobs = ref(new Set<string>())
 const attemptedResumeJobs = new Set<string>()
 const importing = ref(false)
 const applying = ref(false)
+watch([importing, applying], ([preflighting, applyingArchive]) => {
+  archiveBusy.value = desktop && (preflighting || applyingArchive)
+}, { flush: 'sync' })
 const error = ref('')
 const includeDrafts = ref(true)
 const includeImMemory = ref(!desktop)
@@ -223,7 +228,7 @@ onMounted(async () => {
 onUnmounted(() => { if (pollTimer) clearInterval(pollTimer) })
 
 async function preflightDesktopArchive() {
-  if (!local?.preflightBusinessArchive || importing.value || applying.value) return
+  if (!local?.preflightBusinessArchive || importing.value || applying.value || syncingLocal.value) return
   importing.value = true
   error.value = ''
   desktopPreflight.value = null
@@ -469,7 +474,7 @@ async function applyIncremental(job?: DataImportJob) {
   const localJob = desktopPreflight.value
   const applyLocal = local?.applyBusinessArchive
   const webJob = job && { id: job.id, token: importTokens.value[job.id], counts: plannedImportCounts(job) }
-  if (applying.value || importing.value) return
+  if (applying.value || importing.value || syncingLocal.value) return
   if (desktop ? !localJob || localJob.completed || !applyLocal : !webJob?.token) return
   const counts = desktop && localJob ? { add: localJob.added, skip: localJob.skipped } : webJob?.counts
   const confirmed = await confirmDialog({
@@ -478,7 +483,7 @@ async function applyIncremental(job?: DataImportJob) {
     tone: 'warning',
     confirmText: t('profileDataUi.incrementalImport'),
   })
-  if (!confirmed || applying.value || (desktop && desktopPreflight.value !== localJob)) return
+  if (!confirmed || applying.value || syncingLocal.value || (desktop && desktopPreflight.value !== localJob)) return
   applying.value = true
   error.value = ''
   try {

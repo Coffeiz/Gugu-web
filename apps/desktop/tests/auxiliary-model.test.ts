@@ -9,6 +9,8 @@ import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { DesktopAuxiliaryModelDraft } from '@gugu/core/byok/contracts'
 import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImVoiceTranscriber } from '../src/main/agent/auxiliary-model.js'
 import { desktopAgentAttachmentHandlers } from '../src/main/agent/attachments.js'
+import { createDesktopCloudVoice } from '../src/main/agent/cloud/voice.js'
+import type { RemoteSession } from '@gugu/auth/contracts'
 import { createDesktopRecordingTranscriber } from '../src/main/agent/voice-recording.js'
 
 it('本机语音和 Embedding 独立启用、加密保存，并用各自的协议测试连接', async () => {
@@ -119,6 +121,34 @@ it('本机语音和 Embedding 独立启用、加密保存，并用各自的协�
         type: 'input_audio', input_audio: { data: `data:audio/wav;base64,${wav.toString('base64')}` },
       }] }] },
     })
+
+    let session: RemoteSession | null = {
+      provider: 'managed', origin: 'https://example.test', token: 'a'.repeat(43),
+      accountId: 'aca18554-5cf2-4226-a63a-d7c6c840af34',
+    }
+    let available = false
+    const cloudRequest = vi.fn<typeof fetch>(async (url, init) => {
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + 'a'.repeat(43))
+      if (String(url).endsWith('/transcribe')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ audio: wav.toString('base64') })
+        return Response.json({ text: '云端转写' })
+      }
+      return Response.json({ available })
+    })
+    const cloud = createDesktopCloudVoice({ read: async () => session }, cloudRequest)
+    const cloudHandlers = auxiliaryModelHandlers(directory, encryption, undefined, undefined, cloud)
+    const cloudConfig = cloudHandlers[DESKTOP_CHANNELS.auxiliaryModel]!
+    expect(await cloudConfig({ action: 'list' })).not.toHaveProperty('cloudVoice')
+    available = true
+    expect(await cloudConfig({ action: 'list' })).toMatchObject({ cloudVoice: { selected: false } })
+    await cloudConfig({ action: 'selectCloudVoice' })
+    const record = createDesktopRecordingTranscriber(directory, encryption, undefined, cloud)
+    await expect(record(wav)).resolves.toMatchObject({ transcript: '云端转写' })
+    available = false
+    expect(await cloudConfig({ action: 'list' })).toMatchObject({ voiceAvailable: false })
+    session = null
+    expect(await cloudConfig({ action: 'list' })).not.toHaveProperty('cloudVoice')
+    await expect(record(wav)).resolves.toMatchObject({ transcript: '成功' })
 
   } finally {
     provider.closeAllConnections()

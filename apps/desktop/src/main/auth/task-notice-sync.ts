@@ -4,7 +4,7 @@ import { DesktopError } from '../core-host.js'
 
 type Core = { request<T>(method: string, params: Record<string, unknown>): Promise<T> }
 type Notice = { mutation_id: string; title: string; content: string; created_at: string }
-const scope = (session: RemoteSession | null) => session && (session.provider === 'official-saas' || session.taskNoticeSync)
+const scope = (session: RemoteSession | null) => session?.taskNoticeSync
   ? JSON.stringify([session.origin, session.accountId]) : ''
 
 export function createTaskNoticeSync(core: Core, request: typeof fetch, wake: () => void, changed?: () => void) {

@@ -77,14 +77,14 @@ export function createSubagentService(ports: {
       const bound = await binding(parent)
       signal.throwIfAborted()
       const replay = await ports.inbox.send(parent, { childId }, callId, message, true)
-      if (replay) return { action: 'send' as const, childId, ...replay }
+      if (replay) return { action: 'send' as const, childId, agentId: searcherDefinition.id, ...replay }
       const next = await ports.deliveries.continueConversation(parent, childId, callId, {
         modelIdentity: bound.modelIdentity, workspaceFingerprint: bound.workspaceFingerprint,
         input: { task: message },
       })
       if (next) {
         await notifySchedule()
-        return { action: 'send' as const, childId, started: true as const }
+        return { action: 'send' as const, childId, agentId: searcherDefinition.id, started: true as const }
       }
       const saved = await ports.inbox.send(parent, { childId }, callId, message)
       if (!saved) {
@@ -92,7 +92,7 @@ export function createSubagentService(ports: {
           ?? await ports.deliveries.read(parent, childId)
         throw new SubagentServiceError(delivery?.outcome ? 'RUN_TERMINAL' : 'RUN_NOT_FOUND')
       }
-      return { action: 'send' as const, childId, ...saved }
+      return { action: 'send' as const, childId, agentId: searcherDefinition.id, ...saved }
     },
     async sendToParent(child: RunIdentity, callId: string, message: string, signal: AbortSignal) {
       signal.throwIfAborted()
@@ -112,18 +112,18 @@ export function createSubagentService(ports: {
       const saved = (await ports.deliveries.resolveWaitTarget(parent, childId))?.delivery
       signal.throwIfAborted()
       if (!saved) throw new SubagentServiceError('RUN_NOT_FOUND')
-      return { childId, status: saved.status }
+      return { childId, agentId: searcherDefinition.id, status: saved.status }
     },
     async cancel(parent: RunIdentity, childId: string) {
       await binding(parent)
       const conversation = await ports.deliveries.resolveConversation(parent, childId)
       if (!conversation) throw new SubagentServiceError('RUN_NOT_FOUND')
       const { delivery, parent: origin } = conversation
-      if (delivery.outcome) return { childId, status: delivery.outcome.status }
+      if (delivery.outcome) return { childId, agentId: searcherDefinition.id, status: delivery.outcome.status }
       const execution = await ports.deliveries.childIdentity(origin, delivery.runId)
       if (!execution) throw new SubagentServiceError('AGENT_UNAVAILABLE')
       await ports.requestCancellation(execution)
-      return { childId, status: 'cancelling' as const }
+      return { childId, agentId: searcherDefinition.id, status: 'cancelling' as const }
     },
     async inspect(parent: RunIdentity, childId?: string, roundNumber?: number, lastRounds = 1, presentation = false) {
       await binding(parent)

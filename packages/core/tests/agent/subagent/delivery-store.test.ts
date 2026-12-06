@@ -71,7 +71,7 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
       expect(await service.inspect(nextParent, child.childId, undefined, 1, true))
         .toMatchObject({ task: '合成任务', finalMessage: '原坐标加密结果' })
       expect(await service.inspect(nextParent)).toMatchObject({ runs: [{ childId: child.childId, status: 'completed' }] })
-      expect(await service.cancel(nextParent, child.childId)).toEqual({ childId: child.childId, status: 'completed' })
+      expect(await service.cancel(nextParent, child.childId)).toEqual({ childId: child.childId, agentId: 'builtin:searcher', status: 'completed' })
       await expect(service.inspect(stranger, child.childId)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
       const input = { input: { task: '空闲后继续' }, modelIdentity: '合成模型' }
       const attempts = await Promise.all([
@@ -100,7 +100,7 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
           await cancellation.notify(target)
         },
       })
-      expect(await cancelled.cancel(nextParent, child.childId)).toEqual({ childId: child.childId, status: 'cancelling' })
+      expect(await cancelled.cancel(nextParent, child.childId)).toEqual({ childId: child.childId, agentId: 'builtin:searcher', status: 'cancelling' })
       expect(await cancellation.isRequested(queuedIdentity)).toBe(true)
       expect(await checkpoints.read(queuedIdentity)).toBeNull()
       await sql`DELETE FROM agent_run_controls WHERE run_id=${queuedIdentity.runId}`.execute(reopened.runtime.db)
@@ -139,7 +139,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       childId = start.run.childId
       const result = await deliveries.read(parent, childId)
       expect(await deliveries.complete(parent, result!.runId, { status: 'completed', finalMessage })).toBe(true)
-      expect(await service.wait(parent, childId, signal)).toEqual({ childId, status: 'completed' })
+      expect(await service.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
       const { rows } = await sql<{ payload: Buffer }>`SELECT payload FROM agent_subagent_deliveries`.execute(first.runtime.db)
       expect(rows[0]?.payload.toString('utf8')).not.toContain(finalMessage)
     } finally { await first.runtime.close() }
@@ -153,18 +153,18 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
       const start = await restarted.spawn(parent, '派单', 'builtin:searcher', { task: '合成任务' }, signal)
       expect(start.run.childId).toBe(childId)
       expect(scheduled).toBe(0)
-      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, status: 'completed' })
+      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
       await expect(restarted.wait({ ...parent, runId: '其他父运行' }, childId, signal)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
       await expect(reopened.runtime.db.transaction().execute(async tx => {
         expect(await restored.markConsumed(tx, parent, childId, 3)).toBe(true)
         throw new Error('模拟父 checkpoint 回滚')
       })).rejects.toThrow('模拟父 checkpoint 回滚')
       expect(await reopened.runtime.db.transaction().execute(tx => restored.pruneConsumed(tx, parent, 3))).toBe(0)
-      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, status: 'completed' })
+      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
       expect(await restored.pending(parent)).toMatchObject([{ childId, finalMessage }])
       await reopened.runtime.db.transaction().execute(tx => restored.markConsumed(tx, parent, childId, 3))
       expect(await restored.pending(parent)).toEqual([])
-      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, status: 'completed' })
+      expect(await restarted.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
       const timeline = JSON.stringify([{
         kind: 'tool', toolName: 'agent_wait', runId: parent.runId,
         toolInput: { childId }, toolResult: { childId, status: 'completed' },
@@ -189,7 +189,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
         .toEqual({ parentRunId: parent.runId, status: 'queued' })
       expect(await restored.readBackgroundWaitTarget({ ...observer, sessionId: '999' }, backgroundId)).toBeNull()
       expect(await restarted.wait({ ...parent, runId: '其他父运行' }, backgroundId, signal))
-        .toEqual({ childId: backgroundId, status: 'queued' })
+        .toEqual({ childId: backgroundId, agentId: 'builtin:searcher', status: 'queued' })
       const waiter = { ...parent, runId: '等待运行' }
       const wait = { toolCallId: '等待调用', childParentRunId: parent.runId, childId: backgroundId, deadlineMs: 1000 }
       await reopened.runtime.db.transaction().execute(tx => registerBackgroundWait(tx, waiter, wait))
@@ -238,7 +238,7 @@ it('SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可
         .toEqual({ child_id: backgroundId, status: 'completed', resolution: 'completed' })
 
       expect(await restarted.wait({ ...parent, runId: '其他父运行' }, backgroundId, signal))
-        .toEqual({ childId: backgroundId, status: 'completed' })
+        .toEqual({ childId: backgroundId, agentId: 'builtin:searcher', status: 'completed' })
       await expect(restarted.wait({ ...parent, sessionId: String(session.id + 1) }, backgroundId, signal))
         .rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
       const nextParent = { ...parent, runId: '其他父运行' }
@@ -317,10 +317,10 @@ it('子 checkpoint 已提交而交付未提交时，SQLite 重开后并发 wait 
       const expected = { childId, status: 'completed', finalMessage }
       await deliveries.repairTerminalDeliveries(store, ownerId)
       expect(await deliveries.pending(parent)).toEqual([{ ...expected, deliveryRunId: (await deliveries.read(parent, childId))!.runId }])
-      expect(await Promise.all(readers.map(service => service.wait(parent, childId, signal)))).toEqual(Array.from({ length: readers.length }, () => ({ childId, status: 'completed' })))
+      expect(await Promise.all(readers.map(service => service.wait(parent, childId, signal)))).toEqual(Array.from({ length: readers.length }, () => ({ childId, agentId: 'builtin:searcher', status: 'completed' })))
       expect(await deliveries.pending(parent)).toEqual([{ ...expected, deliveryRunId: (await deliveries.read(parent, childId))!.runId }])
       await db.transaction().execute(tx => deliveries.markConsumed(tx, parent, childId, 2))
-      expect(await readers[0]!.wait(parent, childId, signal)).toEqual({ childId, status: 'completed' })
+      expect(await readers[0]!.wait(parent, childId, signal)).toEqual({ childId, agentId: 'builtin:searcher', status: 'completed' })
       expect(await deliveries.pending(parent)).toEqual([])
     } finally {
       await reopened.runtime.close()

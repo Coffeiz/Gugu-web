@@ -14,7 +14,7 @@ services:
       STORAGE__LOCAL_PATH: /data/users
       CREDENTIALS_MASTER_KEY_FILE: /data/keys/.byok-master-key
     ports:
-      - "${GUGU_WEBUI_PUBLISHED_PORT:-9595}:9595"
+      - "${GUGU_HTTP_BIND:-127.0.0.1}:${GUGU_WEBUI_PUBLISHED_PORT:-9595}:9595"
     volumes:
       - gugu-webui-config:/data
 

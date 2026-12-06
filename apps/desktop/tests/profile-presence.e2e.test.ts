@@ -14,7 +14,7 @@ it.skipIf(!origin)('桌面与网页通过 HTTP 共用资料，在线设备限当
   })
   expect((await post('auth/register', { username, password, email: username + '@example.test' })).status).toBe(201)
   const client = createRemoteAuthClient()
-  const login = { username, password, provider: 'official-saas' as const, server: origin! }
+  const login = { username, password, server: origin! }
   const { session } = await client.login(login, device)
   const { session: secondSession } = await client.login(login, device)
   const desktop = { Authorization: 'Bearer ' + session.token }

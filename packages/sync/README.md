@@ -1,6 +1,6 @@
 # @gugu/sync
 
-咕咕 SaaS 与开源自部署 WebHost 共用的桌面同步模块。个人和团队都可以自行部署 WebHost。本文沿用 SaaS 仓库 `docs/architecture/account-sync.md` 的账号、存储和同步架构，记录两种宿主共用的协议及 WebHost 接入方式。
+咕咕桌面端与自部署 WebHost 的同步模块，包含同步协议、数据存储和事件订阅。个人和团队都可以自行部署 WebHost。
 
 ## 公开入口
 
@@ -17,9 +17,13 @@
 
 ## 账号、存储与授权
 
-- 宿主负责登录、会话校验、HTTP 接线和事件发布。共享模块使用会话验证后的账号 ID。桌面按「服务器地址 + 账号」绑定本机工作区，并根据 `GET /api/v1/sync/capabilities` 和用户授权开启对应同步能力。
-- WebHost 独立管理账号与 PostgreSQL，使用 `gugu_sync` 保存同步流水。SaaS 使用自身 PostgreSQL 和 `gugu_saas` 现有迁移。桌面使用 SQLite 保存离线数据、待提交变更和游标。
+- 宿主负责登录、会话校验、HTTP 接线和事件发布。共享模块使用会话验证后的账号 ID。桌面按「服务器地址 + 账号」绑定本机工作区，并根据 `GET /api/v1/auth/capabilities` 和用户授权开启对应同步能力。
+- WebHost 管理自己的账号与 PostgreSQL，使用 `gugu_sync` 保存同步流水。桌面使用 SQLite 保存离线数据、待提交变更和游标。
 - WebHost 使用 PostgreSQL 触发器捕获业务变更。画布先在业务事务内写入待处理标记，拉取时生成快照。服务端同步记录随业务写入提交。
+
+## 桌面账号隔离
+
+桌面按服务器地址与远程 UID 选择独立的本机工作区。远程账号的文件位于 `Gugu-data/<UID>/`，同步队列、游标和业务记录位于该 UID 的 `core.db`。退出登录切回 `Gugu-data/local/` 和本地 SQLite，可确认归属的旧本地数据库沿用原有 UID。首次登录创建空工作区并拉取当前账号可同步的对象，本地原有数据通过主动导入加入同步。旧版单库保留原件，混合归属的旧库留待确认。详见[桌面数据架构](../../docs/architecture/desktop/data.md)。
 
 ## 同步范围
 
@@ -46,7 +50,7 @@
 ```mermaid
 sequenceDiagram
     participant A as 网页或桌面 A
-    participant H as WebHost 或 SaaS
+    participant H as WebHost
     participant P as PostgreSQL
     participant B as 同账号客户端 B
     B->>H: 订阅账号 SSE
@@ -64,7 +68,7 @@ sequenceDiagram
 
 ## 自部署 WebHost 接入
 
-WebHost 启动时在已初始化的 PostgreSQL 上安装同步对象。部署角色需要建表和相关业务表的触发器权限。桌面登录时选择「WebHost」并填写自部署服务的地址。桌面构建时可用 `VITE_GUGU_CLOUD_ORIGIN` 预设咕咕云地址。旧版桌面会话需要重新登录以取得带设备身份的凭据。
+WebHost 启动时在已初始化的 PostgreSQL 上安装同步对象。部署角色需要建表和相关业务表的触发器权限。桌面登录时选择「自定义服务器」并填写部署方提供的 WebHost 根地址。桌面先读取账号能力，再根据可用的资源类型启用同步。升级后需要重新登录，桌面继续按服务来源和账号打开各自的工作区。
 
 带附件的项目改名、改起始日期或移入回收站，以及回收站项目恢复，通过 WebHost 网页操作，桌面会接收结果。
 
@@ -101,5 +105,4 @@ IM 记忆留在各端，待确认平台、机器人、群聊和成员身份的�
 - 兼容变更保留已有客户端的字段、回执和冲突语义。新增能力用独立版本字段声明。
 - WebHost 验证时，先构建 WebHost 和 Core，在隔离 PostgreSQL 上运行 WebHost 迁移，再启动连接临时 Redis 的 WebHost。设置 `GUGU_ENTERPRISE_SYNC_TEST_ORIGIN` 和 `GUGU_WEBUI_DATABASE_URL`，运行 `corepack pnpm --filter gugu-desktop exec vitest run tests/enterprise-project-sync.e2e.test.ts`。测试仅接受回环地址及 `/tmp/gugu-enterprise-db.*` 下的临时 PostgreSQL socket，并自行创建临时桌面 SQLite。
 - WebHost 端到端测试验证网页登录、桌面登录、项目和工作区双向提交、画布卡片、通知完整文本和已读回传、两端 SSE、通用设置双向更新、匿名请求拒绝及设备会话撤销。
-- 已有 SaaS 库的验证沿用 SaaS 仓库的项目同步端到端脚本。
 - 记忆同步回归可用 `corepack pnpm --filter @gugu/webui exec tsx --test tests/sync/memory-compaction.postgres.test.ts`。用例自行启动临时 PostgreSQL 和 SQLite，覆盖授权、两端会话、模型降级以及迟到或重复压缩结果。

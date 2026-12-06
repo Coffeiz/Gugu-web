@@ -50,7 +50,7 @@ export function createRemoteNotificationHandlers(store: Pick<ReturnType<typeof c
         throw new DesktopError('invalid_request', '通知请求无效')
       const mutation = command.action === 'read' || command.action === 'dismiss'
       const session = await store.read()
-      const send = session && (session.provider === 'official-saas' || session.taskNoticeSync) && bindRemoteSession(request)(session)
+      const send = session && (session.provider === 'managed' || session.taskNoticeSync) && bindRemoteSession(request)(session)
       if (!session || !send) {
         if (mutation) throw new DesktopError('session_changed', '远程账号已切换')
         return null
@@ -59,7 +59,7 @@ export function createRemoteNotificationHandlers(store: Pick<ReturnType<typeof c
       const sameSession = async () => {
         const current = await store.read()
         return current?.token === session.token && current.origin === session.origin && current.accountId === session.accountId
-          && current.provider === session.provider && (current.provider === 'official-saas' || current.taskNoticeSync === true)
+          && current.provider === session.provider && (current.provider === 'managed' || current.taskNoticeSync === true)
       }
       const readCache = async () => {
         const snapshot = await readSnapshot()
@@ -95,7 +95,7 @@ export function createRemoteNotificationHandlers(store: Pick<ReturnType<typeof c
           if (isRead && (response.status >= 500 || response.status === 429 || response.status === 408)) return readOffline()
           if ([401, 403, 404].includes(response.status) && await readCache()) await writeSnapshot(null)
           if (response.status === 404 && !mutation) return null
-          throw new DesktopError('storage_error', '无法读取或更新 SaaS 通知')
+          throw new DesktopError('storage_error', '无法读取或更新远程通知')
         }
         let body: unknown
         try {

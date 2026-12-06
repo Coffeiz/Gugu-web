@@ -6,6 +6,21 @@
 
 配置 Redis 时，Admin 认证版本和登录限流在实例间共享；Redis 认证版本不可用时返回 503。未配置 Redis 时使用单进程内存版本和限流，Host 重启会使旧 Admin token 失效，因此该模式只适用于单实例。Admin 审计写入失败不阻断登录。业务 API 需要 PostgreSQL；数据库不可用时只开放 Admin 配置界面和连接测试。未配置 Redis 时，注册的 fail-closed 限流和验证码能力不可用。
 
+### 桌面账号接入
+
+在桌面登录弹层选择「自定义服务器」，填写部署方提供的 WebHost 根地址。登录前，桌面读取 `GET /api/v1/auth/capabilities`，据此显示注册入口、邮箱验证码及可用的同步功能。
+
+| 接口 | 桌面请求与响应 |
+| --- | --- |
+| `GET /api/v1/auth/capabilities` | 无需登录，返回协议版本、`self-hosted` 类型、注册方式与同步能力 |
+| `POST /api/v1/auth/registration-code` | 邮箱验证码模式提交 `email` |
+| `POST /api/v1/auth/register` | 提交 `username`、`email`、`password`，验证码模式附带 `verificationCode`。桌面发送 `X-Auth-Transport: bearer`，成功返回公开账号资料 |
+| `POST /api/v1/auth/login` | 提交 `username`（也可填邮箱）、`password`，请求头附带 `X-Auth-Transport: bearer` 和 `X-Device-ID`（UUID） |
+| `GET /api/v1/auth/me` / `POST /api/v1/auth/logout` | 使用 Bearer 会话查询账号或撤销当前设备的会话 |
+
+WebHost 在管理员启用注册邮箱验证且系统 SMTP 可用时声明 `email-code`。Redis 保存验证码摘要并处理冷却和尝试次数。账号创建成功后消费验证码。桌面注册成功后回到登录表单，以独立设备会话打开对应工作区。
+
+
 ## Worker 默认值
 
 每个 Web Host 进程只执行一个 Web 或 IM 对话 Run，交互确认恢复共用同一个席位。任务排队时由持久队列保管，轮到执行时再认领租约。IM 入站消费和历史维护分别以并发 1 运行。HTTP 请求、SSE 连接及各自串行的定时任务、索引和清理 Worker 继续独立运行。
@@ -56,7 +71,9 @@ curl -fsS http://127.0.0.1:9595/health
 curl -fsS http://127.0.0.1:9595/health/ready
 ```
 
-`GUGU_WEBUI_PUBLISHED_PORT` 可改变宿主机端口，容器内服务固定监听 9595。数据库必须允许容器网络连接。 这份 Compose 模板运行 Web Host 应用，Shell 沙盒还取决于容器环境是否实际提供独立运行根、用户命名空间和 systemd 用户 scope。
+`GUGU_HTTP_BIND` 控制宿主机的监听地址，默认为 `127.0.0.1`，可设为特定网卡的 IP 或 `0.0.0.0`。单应用 Compose 用 `GUGU_WEBUI_PUBLISHED_PORT` 改宿主机端口，容器内服务监听 9595。域名、TLS 和来源网段由部署方在反向代理或防火墙配置。桌面使用部署方提供的入口地址。
+
+数据库必须允许容器网络连接。这份 Compose 模板运行 Web Host 应用。Shell 沙盒还取决于容器环境是否实际提供独立运行根、用户命名空间和 systemd 用户 scope。
 
 Compose 将业务文件写入 `/data/users`，将自动生成的 BYOK 主密钥写入 `/data/keys/.byok-master-key`。两者均位于同一个命名卷。容器升级或重建时保留该卷。已有部署应先将原文件与原密钥迁入新路径，并核对持久配置中的 `storage.local_path`，它优先于环境变量。使用环境变量直接提供主密钥的部署需继续保留原密钥配置。
 

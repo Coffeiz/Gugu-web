@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolvePlatformModelSettings } from '../../src/modules/agent/llm/platform.js'
 
-test('平台模型设置按默认值、环境和配置覆盖的顺序合并并保留模型池', () => {
+test('平台模型设置按默认值、环境和配置覆盖的顺序合并并保留预设列表', () => {
   const settings = resolvePlatformModelSettings({
     ai: { provider: 'configured-provider', model: 'configured-model', max_tokens: 900 },
-    ai_presets: { strategy: 'pool', pool_mode: 'round_robin', items: [
-      { id: 'preset-a', provider: 'pool-provider', model: 'pool-model', api_key: '', in_pool: true },
+    ai_presets: { items: [
+      { id: 'preset-a', provider: 'pool-provider', model: 'pool-model', api_key: '' },
     ] },
   }, {
     AI: JSON.stringify({ provider: 'json-provider', context_tokens: 64_000 }),
@@ -19,7 +19,6 @@ test('平台模型设置按默认值、环境和配置覆盖的顺序合并并�
   assert.equal(settings.ai.model, 'configured-model')
   assert.equal(settings.ai.max_tokens, 900)
   assert.equal(settings.ai.context_tokens, 64_000)
-  assert.equal(settings.ai_presets.strategy, 'pool')
   assert.equal(settings.ai_presets.items?.[0]?.model, 'pool-model')
   assert.equal(settings.byokEnabled, false)
 })

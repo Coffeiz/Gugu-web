@@ -101,7 +101,7 @@ export function createDesktopTrack(
     uploading = true
     try {
       const session = await sessions.read()
-      const batch = await withQueue(async queue => session?.provider === 'official-saas'
+      const batch = await withQueue(async queue => session?.provider === 'managed'
         ? queue.filter(item => sameAccount(item, session)).slice(0, 100) : [])
       if (!session || !batch.length || (await sessions.read())?.token !== session.token || signal.aborted) return
       const send = bindRemoteSession(request)(session)
@@ -156,7 +156,7 @@ export function createDesktopTrack(
       if (!signal) return
       try {
         const session = await sessions.read()
-        if (session?.provider !== 'official-saas' || signal.aborted) return
+        if (session?.provider !== 'managed' || signal.aborted) return
         const key = JSON.stringify([session.origin, session.accountId, new Date().toISOString().slice(0, 10)])
         if (key === lastAiActivity || aiActivityInFlight.has(key)) return
         if (!await didUseAi() || (await sessions.read())?.token !== session.token || signal.aborted ||
@@ -181,7 +181,7 @@ export function createDesktopTrack(
       const sessionAtStart = sessions.read().catch(() => null)
       return async () => {
         const session = await sessionAtStart
-        if (session?.provider !== 'official-saas' || signal.aborted) return
+        if (session?.provider !== 'managed' || signal.aborted) return
         const [feature, operation] = action
         const now = Date.now()
         await withQueue(async queue => {

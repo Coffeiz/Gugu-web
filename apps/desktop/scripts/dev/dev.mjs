@@ -188,7 +188,11 @@ function launchElectron() {
   runningHostFingerprint = hostFingerprint()
   electron = spawn(process.execPath, [electronCli, '.'], { cwd: desktop, stdio: 'inherit', env: electronEnv })
   electron.on('error', error => { console.error(error.message); stop(1) })
-  electron.on('exit', code => { if (!restarting) stop(code ?? 0) })
+  electron.on('exit', code => {
+    if (restarting || stopping) return
+    if (code === 42) launchElectron()
+    else stop(code ?? 0)
+  })
 }
 
 async function runBuild(args) {

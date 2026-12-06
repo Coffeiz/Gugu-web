@@ -1,3 +1,4 @@
+import type { RemoteCapabilities } from '@gugu/auth/contracts'
 import { verifyUserToken } from '../modules/auth/session/token.js'
 import { registerSecretPromptCancelRoute } from '../modules/agent/interactions/secret-cancel.js'
 import {
@@ -69,6 +70,18 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
   const auth = options.userAuth
   if (options.userAvatar) registerUserAvatarReadRoute(app, options.userAvatar)
   registerRegistrationRoutes(app, options)
+  const sync = options.enterpriseProjectSync
+  app.get('/api/v1/auth/capabilities', async (_request, reply) => {
+    reply.header('cache-control', 'no-store')
+    return {
+      version: 1,
+      profile: 'self-hosted',
+      registration: !options.registration ? 'closed' : options.registration.verificationRequired ? 'email-code' : 'password',
+      sync: sync ? { projects: true, workspace: true, taskNotices: true,
+        ...(sync.preferences ? { preferences: true } : {}), ...(sync.memory ? { memory: true } : {}),
+      } : {},
+    } satisfies RemoteCapabilities
+  })
   if (options.passwordReset) registerPasswordResetRoutes(app, options.passwordReset)
   else {
     const unavailable = async (_request: FastifyRequest, reply: FastifyReply) =>
@@ -81,7 +94,7 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
   if (options.emailChange) registerEmailChangeVerifyRoute(app, options.emailChange)
   if (!auth) return
   registerSessionRoutes(app, auth)
-  if (options.enterpriseProjectSync) registerEnterpriseProjectSync(app, auth, options.enterpriseProjectSync)
+  const revokeSession = sync ? registerEnterpriseProjectSync(app, auth, sync) : undefined
   if (options.live && !options.enterpriseProjectSync?.useAccountEventsForLive) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) => {
       registerLiveRoutes(routes, {
@@ -118,7 +131,7 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
       })
     })
   }
-  registerSessionLogout(app, auth, options.webPush?.remove)
+  registerSessionLogout(app, auth, options.webPush?.remove, revokeSession)
   if (options.webPush)
     registerProtectedDomain(app, auth, (routes, userFromRequest) => options.webPush!.register(routes, userFromRequest))
   if (options.profile) {

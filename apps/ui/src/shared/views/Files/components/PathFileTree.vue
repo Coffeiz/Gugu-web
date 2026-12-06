@@ -32,8 +32,10 @@ const { t } = useI18n()
 
 <style scoped>
 .path-tree-branch {
-  --tree-guide-anchor: calc(22px + min(45cqi, var(--path-tree-depth) * var(--path-tree-indent)));
-  --tree-guide-end-anchor: calc(22px + min(45cqi, (var(--path-tree-depth) + 1) * var(--path-tree-indent)));
+  /* 引导线以 16px 文件夹图标的中心为锚点。首层继承列表行的内边距。 */
+  --path-tree-row-inset: calc(var(--space-md) + min(1, var(--path-tree-depth)) * (var(--path-tree-nested-inset) - var(--space-md)));
+  --tree-guide-anchor: calc(var(--path-tree-row-inset) + 8px + min(45cqi, var(--path-tree-depth) * var(--path-tree-indent)));
+  --tree-guide-end-anchor: calc(var(--path-tree-nested-inset) + 8px + min(45cqi, (var(--path-tree-depth) + 1) * var(--path-tree-indent)));
   position: relative;
   display: flex;
   flex-direction: column;

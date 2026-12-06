@@ -395,6 +395,7 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/providers/deepseek-asr.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/agent/providers/policies.test.ts": {
     "markers": [],
     "layer": "L1",

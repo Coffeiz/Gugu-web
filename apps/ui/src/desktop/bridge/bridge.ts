@@ -52,13 +52,26 @@ const previewEndpoints = new Map<string, string>(
   desktopPreviewRoutes.flatMap(({ endpoint, methods }) => methods.map(method => [method, endpoint] as const)),
 )
 let previewBridge: DesktopBridge | undefined
+let previewWorkspace: string | null = null
 
-async function callPreviewCore(endpoint: string, method: string, args: unknown[]): Promise<DesktopReply<unknown>> {
+function currentPreviewWorkspace(response: Response) {
+  const actual = response.headers.get('X-Gugu-Workspace')
+  if (!actual) return true
+  if (previewWorkspace === null) previewWorkspace = actual
+  if (previewWorkspace === actual) return true
+  void reloadPreviewWorkspace()
+  return false
+}
+
+async function callPreviewCore(endpoint: string, method: string, args: unknown[], checkingWorkspace = false): Promise<DesktopReply<unknown>> {
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json',
+      ...(!checkingWorkspace && previewWorkspace ? { 'X-Gugu-Workspace': previewWorkspace } : {}) },
     body: JSON.stringify({ method, args }),
   })
+  if (!checkingWorkspace && !currentPreviewWorkspace(response))
+    throw new DesktopBridgeError('session_changed', '桌面工作区已切换')
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
     throw new DesktopBridgeError('preview_unavailable', '本机预览服务未就绪，请通过桌面开发服务打开预览')
   }
@@ -86,6 +99,10 @@ export function hasRemoteAccountBridge() {
   return typeof ((window as DesktopWindow).guguDesktop ?? createPreviewBridge())?.remoteAccount === 'function'
 }
 
+export function hasRemoteRegistrationBridge() {
+  return typeof ((window as DesktopWindow).guguDesktop ?? createPreviewBridge())?.remoteRegister === 'function'
+}
+
 export function hasRemoteByokBridge() {
   return typeof ((window as DesktopWindow).guguDesktop ?? createPreviewBridge())?.remoteByok === 'function'
 }
@@ -94,14 +111,94 @@ export function desktopRemoteByok(...args: Parameters<DesktopBridge['remoteByok'
   return call(bridge => bridge.remoteByok(...args))
 }
 
+const previewWorkspaceChannel = typeof window !== 'undefined' && !(window as DesktopWindow).guguDesktop && import.meta.env.DEV
+  && new URLSearchParams(location.search).get('desktopPreview') === '1' && typeof BroadcastChannel !== 'undefined'
+  ? new BroadcastChannel('gugu-desktop-preview-workspace') : undefined
+previewWorkspaceChannel?.addEventListener('message', event => {
+  if (event.data === 'workspace-changed') void reloadPreviewWorkspace()
+})
+
+let previewWorkspaceReloading = false
+
+async function reloadPreviewWorkspace() {
+  if (previewWorkspaceReloading) return
+  previewWorkspaceReloading = true
+  // 开发预览可能跨 Electron 或 Vite 重启。等新工作区就绪再加载页面。
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const reply = await callPreviewCore('/__desktop-preview/preferences', 'appearance', [], true).catch(() => undefined)
+    if (reply?.ok) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  for (const key of ['gugu-chat-drafts', 'gugu_chat_card_snapshots_v1', 'gugu_last_session_id',
+    'gugu-desktop-chat-window-handoff', 'gugu.desktop.pending-operation']) window.localStorage.removeItem(key)
+  for (const key of ['gugu_session_id', 'gugu-chat-pending-queue-id-v1',
+    'gugu-chat-pending-queue-recovery-v1']) window.sessionStorage.removeItem(key)
+  window.location.reload()
+}
+
+type DesktopAccountState = import('@gugu/auth/contracts').RemoteAccountState
+let cachedAccount: Extract<DesktopAccountState, { state: 'connected' }> | undefined
+let accountRevision = 0
+
+async function trackDesktopAccount(operation: () => Promise<DesktopAccountState>, changingAccount = false) {
+  if (changingAccount) {
+    accountRevision++
+    cachedAccount = undefined
+  }
+  const revision = accountRevision
+  const result = await operation()
+  if (revision === accountRevision) {
+    if (changingAccount) accountRevision++
+    cachedAccount = result.state === 'connected' && !result.workspaceChanged ? result : undefined
+  }
+  return result
+}
+
+async function withAccountWorkspace(operation: Promise<import('@gugu/auth/contracts').RemoteAccountState>) {
+  const result = await operation
+  if (result.workspaceChanged && !(window as DesktopWindow).guguDesktop) {
+    previewWorkspaceChannel?.postMessage('workspace-changed')
+    await reloadPreviewWorkspace()
+    return await new Promise<never>(() => {})
+  }
+  return result
+}
+
+export function desktopLoginAccountKey(address: string | undefined): string | null {
+  if (address === undefined) return 'gugu.desktop.last-login:cloud'
+  try {
+    return 'gugu.desktop.last-login:' + new URL(address).origin
+  } catch {
+    return null
+  }
+}
+
 export const desktopRemoteAccount = {
-  status: () => call(bridge => bridge.remoteAccount()),
-  profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => call(bridge => bridge.remoteAccount(action)),
+  cachedStatus: () => cachedAccount,
+  status: () => withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount()))),
+  profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => trackDesktopAccount(() => call(bridge => bridge.remoteAccount(action))),
   projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => call(bridge => bridge.remoteAccount(action)),
   memorySync: (action: import('@gugu/auth/contracts').MemorySyncAction) => call(bridge => bridge.remoteAccount(action)),
-  login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => call(bridge => bridge.remoteLogin(input)),
+  capabilities: (input: Parameters<DesktopBridge['remoteCapabilities']>[0]) => call(bridge => bridge.remoteCapabilities(input)),
+  sendRegistrationCode: (input: Parameters<DesktopBridge['remoteRegistrationCode']>[0]) => call(bridge => bridge.remoteRegistrationCode(input)),
+  login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteLogin(input)), true).then(result => {
+    if (result.state === 'connected') {
+      const key = desktopLoginAccountKey(input.server)
+      try {
+        if (key) window.localStorage.setItem(key, input.username)
+      } catch {
+        // Login still works when local storage is unavailable.
+      }
+    }
+    return result
+  })),
+  register: (input: Parameters<DesktopBridge['remoteRegister']>[0]) => call(bridge => bridge.remoteRegister(input)),
   feedback: (input: Parameters<DesktopBridge['remoteFeedback']>[0]) => call(bridge => bridge.remoteFeedback(input)),
-  logout: () => call(bridge => bridge.remoteLogout()),
+  changePassword: (input: import('@gugu/auth/contracts').RemotePasswordChange) =>
+    withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount(input)), true)),
+  deleteAccount: (input: import('@gugu/auth/contracts').RemoteAccountDelete) =>
+    withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount(input)), true)),
+  logout: () => withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteLogout()), true)),
 }
 
 export function requestDesktopTerminal(command: Parameters<DesktopBridge['terminal']>[0]) {
@@ -214,7 +311,7 @@ function watchPreviewChanges(action: string, eventType: string, listener: () => 
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
         body: JSON.stringify({ method: 'agentSessions', args: [{ action }] }),
       })
-      if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+      if (!currentPreviewWorkspace(response) || !response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
         await response.body?.cancel()
         return
       }

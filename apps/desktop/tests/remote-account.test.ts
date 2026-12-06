@@ -45,6 +45,92 @@ function encryption() {
   }
 }
 
+it('默认入口读取发布配置，自定义入口使用填写的服务器地址', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-server-target-'))
+  dirs.push(dir)
+  const request = vi.fn<typeof fetch>(async () =>
+    Response.json({ version: 1, profile: 'self-hosted', registration: 'closed', sync: {} }))
+  const handlers = createRemoteAccountHandlers(createRemoteSessionStore(dir, encryption()), createRemoteAuthClient(request))
+  const discover = handlers[DESKTOP_CHANNELS.remoteCapabilities]
+  try {
+    vi.stubEnv('GUGU_CLOUD_ORIGIN', '')
+    await expect(discover({})).rejects.toMatchObject({ code: 'unsupported' })
+    expect(request).not.toHaveBeenCalled()
+    vi.stubEnv('GUGU_CLOUD_ORIGIN', 'http://default.example.test')
+    await expect(discover({})).rejects.toMatchObject({ code: 'invalid_request' })
+    vi.stubEnv('GUGU_CLOUD_ORIGIN', 'https://default.example.test')
+    await discover({})
+    await discover({ server: 'https://custom.example.test' })
+    expect(request.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([
+      'https://default.example.test', 'https://custom.example.test',
+    ])
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('重新打开桌面后记住上一次登录的自定义服务器，失败登录和默认入口不会覆盖它', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-remembered-server-'))
+  dirs.push(dir)
+  const secureStorage = encryption()
+  const client = {
+    async login(input: { server: string; password: string }) {
+      if (input.password === 'incorrect-password') throw new RemoteAuthError('invalid_credentials', '密码错误')
+      return { session: { ...session, origin: input.server }, user }
+    },
+    async logout() {},
+  }
+  const handlers = () => createRemoteAccountHandlers(createRemoteSessionStore(dir, secureStorage), client)
+  const { remoteAccount, remoteLogin, remoteLogout } = DESKTOP_CHANNELS
+  const credentials = { username: user.username, password: 'synthetic-password' }
+  const custom = 'http://192.0.2.51:9595'
+  const first = handlers()
+  await expect(first[remoteAccount]()).resolves.toEqual({ state: 'signed-out' })
+  await first[remoteLogin]({ ...credentials, server: custom + '/' })
+  await first[remoteLogout]()
+  const restarted = handlers()
+  const signedOut = { state: 'signed-out', lastCustomServer: custom }
+  await expect(restarted[remoteAccount]()).resolves.toEqual(signedOut)
+  await expect(restarted[remoteLogin]({ ...credentials, server: 'https://other.example.test', password: 'incorrect-password' }))
+    .rejects.toMatchObject({ code: 'invalid_credentials' })
+  await expect(restarted[remoteAccount]()).resolves.toEqual(signedOut)
+  try {
+    vi.stubEnv('GUGU_CLOUD_ORIGIN', 'https://default.example.test')
+    await restarted[remoteLogin](credentials)
+    await expect(restarted[remoteLogout]()).resolves.toEqual(signedOut)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('远程注册发送账号信息，提示重复注册，注册后保留当前工作区', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-register-account-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const select = vi.fn(async () => true)
+  const input = { server: session.origin, username: 'SYNTHETIC_1', email: user.email, password: 'synthetic-password' }
+  const registerRequest = vi.fn(async (url: URL | RequestInfo, init?: RequestInit) => {
+    expect(String(url)).toBe(session.origin + '/api/v1/auth/register')
+    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'error' })
+    expect(JSON.parse(String(init?.body))).toEqual({
+      username: 'synthetic_1', email: input.email, password: input.password,
+    })
+    return Response.json({ ...user, username: 'synthetic_1' }, { status: 201 })
+  })
+  const handlers = createRemoteAccountHandlers(store, createRemoteAuthClient((url, init) => String(url).endsWith('/capabilities')
+    ? Promise.resolve(Response.json({ version: 1, profile: 'managed', registration: 'password', sync: {} }))
+    : registerRequest(url, init)),
+    undefined, undefined, undefined, undefined, undefined, undefined, select)
+  await expect(handlers[DESKTOP_CHANNELS.remoteRegister](input)).resolves.toBeNull()
+  expect(await store.read()).toBeNull()
+  expect(select).not.toHaveBeenCalled()
+  registerRequest.mockResolvedValueOnce(Response.json({}, { status: 409 }))
+  await expect(handlers[DESKTOP_CHANNELS.remoteRegister](input)).rejects.toMatchObject({ code: 'registration_conflict' })
+  await expect(handlers[DESKTOP_CHANNELS.remoteRegister]({ ...input, username: 'has spaces' }))
+    .rejects.toMatchObject({ code: 'invalid_request' })
+  expect(registerRequest).toHaveBeenCalledTimes(2)
+})
+
 it('桌面并发初始化返回同一个安装 ID，并用该 ID 标记远程登录', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-device-id-'))
   dirs.push(dir)
@@ -55,6 +141,7 @@ it('桌面并发初始化返回同一个安装 ID，并用该 ID 标记远程登
   expect((await readFile(join(dir, 'device-id'), 'utf8')).trim()).toBe(ids[0])
 
   const client = createRemoteAuthClient(async (url, init) => {
+    if (String(url).endsWith('/capabilities')) return Response.json({ version: 1, profile: 'self-hosted', registration: 'email-code', sync: {} })
     if (String(url).endsWith('/login')) {
       expect(new Headers(init?.headers).get('X-Device-ID')).toBe(ids[0])
       return Response.json({ access_token: session.token, token_type: 'bearer', user })
@@ -62,7 +149,7 @@ it('桌面并发初始化返回同一个安装 ID，并用该 ID 标记远程登
     return Response.json(user)
   })
   const handlers = createRemoteAccountHandlers(createRemoteSessionStore(dir, encryption()), client, undefined, getDeviceId)
-  const input = { provider: 'self-hosted', server: session.origin, username: user.username, password: 'synthetic-password' }
+  const input = { server: session.origin, username: user.username, password: 'synthetic-password' }
   await expect(handlers[DESKTOP_CHANNELS.remoteLogin](input)).resolves.toMatchObject({ state: 'connected' })
   await handlers[DESKTOP_CHANNELS.remoteLogout]()
   await expect(handlers[DESKTOP_CHANNELS.onlineDevices](1)).resolves.toMatchObject({
@@ -75,10 +162,11 @@ it('远程账号通过加密记录跨重启恢复，断网保留记录，到期�
   const dir = await mkdtemp(join(tmpdir(), 'gugu-remote-account-'))
   dirs.push(dir)
   const crypto = encryption()
-  const input = { provider: 'self-hosted', server: session.origin, username: user.username, password: 'synthetic-password' }
+  const input = { server: session.origin, username: user.username, password: 'synthetic-password' }
   let mode: 'connected' | 'offline' | 'expired' = 'connected'
   const client = {
     login: async () => ({ session, user }),
+    logout: async () => {},
     async restore(saved: RemoteSession) {
       expect(saved).toEqual(session)
       if (mode === 'offline') throw new RemoteAuthError('unavailable', '合成网络故障')
@@ -88,7 +176,7 @@ it('远程账号通过加密记录跨重启恢复，断网保留记录，到期�
   }
   const first = createRemoteAccountHandlers(createRemoteSessionStore(dir, crypto), client)
   expect(await first[DESKTOP_CHANNELS.remoteLogin](input)).toEqual({ state: 'connected', origin: session.origin, user })
-  const file = join(dir, 'remote-session')
+  const file = join(dir, 'remote-session-v2')
   const encrypted = await readFile(file)
   expect(encrypted.includes(Buffer.from(session.token))).toBe(false)
   expect(encrypted.includes(Buffer.from(input.password))).toBe(false)
@@ -102,33 +190,71 @@ it('远程账号通过加密记录跨重启恢复，断网保留记录，到期�
   expect(await next[DESKTOP_CHANNELS.remoteAccount]()).toEqual({ state: 'expired', origin: session.origin })
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' })
   await next[DESKTOP_CHANNELS.remoteLogin](input)
-  expect(await next[DESKTOP_CHANNELS.remoteLogout]()).toEqual({ state: 'signed-out' })
+  expect(await next[DESKTOP_CHANNELS.remoteLogout]()).toEqual({ state: 'signed-out', lastCustomServer: session.origin })
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
-it('客户端隔离服务器来源，拒绝跨站跳转和无加密的远程地址', async () => {
+it('工作区切换优先于旧库的同步绑定，断网退出仍回到本地', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-workspace-login-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const client = createRemoteAuthClient(async url => {
+    if (String(url).endsWith('/capabilities')) return Response.json({ version: 1, profile: 'self-hosted', registration: 'email-code', sync: {} })
+    if (String(url).endsWith('/login'))
+      return Response.json({ access_token: session.token, token_type: 'bearer', user })
+    if (String(url).endsWith('/me')) return Response.json(user)
+    throw new Error('离线')
+  })
+  const projectSync = vi.fn()
+  const taskNotices = {
+    enabled: vi.fn(), configure: vi.fn(), rebind: vi.fn(), push: vi.fn(),
+  }
+  const select = vi.fn(async (next: RemoteSession | null) => {
+    if (next) {
+      expect(await store.read()).toBeNull()
+      await store.write(next)
+    } else await store.clear()
+    return true
+  })
+  const handlers = createRemoteAccountHandlers(store, client, undefined, async () => randomUUID(), projectSync, undefined, taskNotices, undefined, select)
+  await expect(handlers[DESKTOP_CHANNELS.remoteLogin]({
+    server: session.origin, username: user.username, password: 'synthetic-password',
+  })).resolves.toMatchObject({ state: 'connected', workspaceChanged: true })
+  expect(select).toHaveBeenCalledWith(expect.objectContaining({ origin: session.origin, accountId: user.id }))
+  expect(projectSync).not.toHaveBeenCalled()
+  expect(taskNotices.rebind).not.toHaveBeenCalled()
+  await expect(handlers[DESKTOP_CHANNELS.remoteLogout]()).resolves.toMatchObject({ state: 'signed-out', workspaceChanged: true })
+  expect(select).toHaveBeenLastCalledWith(null)
+  expect(taskNotices.configure).not.toHaveBeenCalled()
+  expect(await store.read()).toBeNull()
+})
+
+it('自定义 HTTP 服务器可登录，客户端仍隔离服务器来源并拒绝跳转', async () => {
   const calls: { url: URL; authorization: string | null; redirect?: RequestRedirect }[] = []
   const client = createRemoteAuthClient(async (input, init) => {
     const url = new URL(String(input))
     calls.push({ url, authorization: new Headers(init?.headers).get('authorization'), redirect: init?.redirect })
     if (url.pathname.endsWith('/login')) return Response.json({ access_token: session.token, token_type: 'bearer', user })
-    if (url.pathname.endsWith('/sync/capabilities')) return Response.json({ memory: 1 })
+    if (url.pathname.endsWith('/auth/capabilities')) return Response.json({ version: 1, profile: 'self-hosted', registration: 'email-code', sync: { memory: true } })
     return Response.json(user)
   })
-  const input = { provider: 'self-hosted' as const, server: session.origin, username: '示例', password: 'synthetic-password' }
-  await expect(client.login({ ...input, server: 'http://gugu.example.test' })).rejects.toMatchObject({ code: 'invalid_request' })
-  await expect(client.login({ ...input, provider: 'official-saas' })).rejects.toMatchObject({ code: 'invalid_request' })
+  const origin = 'http://192.0.2.51:9595'
+  const input = { server: origin, username: '示例', password: 'synthetic-password' }
+  await expect(client.login({ ...input, server: 'ftp://gugu.example.test' }, randomUUID())).rejects.toMatchObject({ code: 'invalid_request' })
+  await expect(client.login({ ...input, server: 'http://user@192.0.2.51:9595' }, randomUUID())).rejects.toMatchObject({ code: 'invalid_request' })
+  await expect(client.login({ ...input, provider: 'managed' })).rejects.toMatchObject({ code: 'invalid_request' })
   expect(calls).toHaveLength(0)
   const login = await client.login(input, randomUUID())
-  expect(login.session.memorySync).toBe(true)
+  expect(login.session).toMatchObject({ origin, memorySync: true })
   expect(calls.map(call => [call.url.origin, call.authorization, call.redirect])).toEqual([
-    [session.origin, null, 'error'],
-    [session.origin, 'Bearer ' + session.token, 'error'],
-    [session.origin, 'Bearer ' + session.token, 'error'],
+    [origin, null, 'error'],
+    [origin, null, 'error'],
+    [origin, 'Bearer ' + session.token, 'error'],
   ])
-  expect(calls.at(-1)?.url.pathname).toBe('/api/v1/sync/capabilities')
+  expect(calls[0]?.url.pathname).toBe('/api/v1/auth/capabilities')
+  await expect(client.restore(login.session)).resolves.toEqual(user)
   const redirected = createRemoteAuthClient(async () => Response.redirect('https://other.example.test'))
-  await expect(redirected.login(input)).rejects.toMatchObject({ code: 'unavailable' })
+  await expect(redirected.login(input, randomUUID())).rejects.toMatchObject({ code: 'unavailable' })
 })
 
 it('远程 BYOK 拒绝从旧账号页面提交操作', async () => {
@@ -178,7 +304,7 @@ it('功能使用事件离线重启后只随原服务器和账号补传，且不�
   dirs.push(directory)
   const secureStorage = encryption()
   const sessions = createRemoteSessionStore(directory, secureStorage)
-  const original = { ...session, provider: 'official-saas' as const }
+  const original = { ...session, provider: 'managed' as const }
   await sessions.write(original)
   const eventId = randomUUID()
   const offline = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }))
@@ -219,7 +345,7 @@ it('桌面统计默认关闭，撤回授权后停止两类上传并清除离线�
   dirs.push(directory)
   const secureStorage = encryption()
   const sessions = createRemoteSessionStore(directory, secureStorage)
-  await sessions.write({ ...session, provider: 'official-saas' })
+  await sessions.write({ ...session, provider: 'managed' })
   const offline = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }))
   const track = createDesktopTrack(directory, secureStorage, sessions, offline)
   const loadUsage = vi.fn(async () => true)
@@ -255,11 +381,11 @@ it('桌面统计默认关闭，撤回授权后停止两类上传并清除离线�
   }
 })
 
-it('项目同步仅接收当前 SaaS 账号的授权操作，退出后停止后台同步', async () => {
+it('项目同步仅接收当前远程账号的授权操作，退出后停止后台同步', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-remote-project-sync-'))
   dirs.push(dir)
   const store = createRemoteSessionStore(dir, encryption())
-  const current = { ...session, provider: 'official-saas' as const }
+  const current = { ...session, provider: 'managed' as const, projectSync: true as const, workspaceSync: true as const, taskNoticeSync: true as const }
   await store.write(current)
   const client = createRemoteAuthClient(async url =>
     String(url).endsWith('/me') ? Response.json(user) : new Response(null, { status: 204 }))
@@ -308,7 +434,7 @@ it('记忆授权只修改当前 WebHost 设备，不启用工作区数据同步'
     }
     return Response.json({ enabled })
   })
-  const sync = vi.fn(async () => ({ bound: false }))
+  const sync = Object.assign(vi.fn(), { status: vi.fn(async () => ({ bound: false })) })
   const handlers = createRemoteAccountHandlers(store, client, undefined, undefined, sync)
   const target = { action: 'set-memory-sync', origin: current.origin, accountId: current.accountId }
   await expect(handlers[DESKTOP_CHANNELS.remoteAccount]())
@@ -321,5 +447,110 @@ it('记忆授权只修改当前 WebHost 设备，不启用工作区数据同步'
   await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, enabled: false }))
     .resolves.toMatchObject({ memorySyncEnabled: false })
   expect(configure.mock.calls).toEqual([[true], [false]])
-  expect(sync.mock.calls).toEqual([[current, undefined]])
+  expect(sync.status).toHaveBeenCalledExactlyOnceWith(current)
+  expect(sync).not.toHaveBeenCalled()
+})
+
+it('后台同步与远端检查挂起时仍可退出，过期的检查结果无法清除新会话', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-remote-offline-sign-out-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const current = { ...session, projectSync: true as const }
+  await store.write(current)
+  const restore = Promise.withResolvers<RemoteUser>()
+  const sync = Object.assign(vi.fn(() => new Promise<never>(() => {})), {
+    status: vi.fn(async () => ({ bound: true })),
+  })
+  const client = {
+    ...createRemoteAuthClient(),
+    restore: vi.fn(() => restore.promise),
+    onlineDevices: vi.fn(async () => ({ items: [], total: 0, page: 1, page_size: 20 })),
+    logout: vi.fn(() => new Promise<never>(() => {})),
+  }
+  let background: (() => Promise<unknown>) | undefined
+  const switchWorkspace = vi.fn(async () => { await store.clear(); return true })
+  const handlers = createRemoteAccountHandlers(store, client, undefined, undefined,
+    sync, operation => { background = operation }, undefined, undefined, switchWorkspace)
+  void background?.()
+  const status = handlers[DESKTOP_CHANNELS.remoteAccount]()
+  await vi.waitFor(() => {
+    expect(client.restore).toHaveBeenCalledWith(current)
+    expect(sync).toHaveBeenCalledWith(current)
+  })
+  await expect(handlers[DESKTOP_CHANNELS.onlineDevices](1)).resolves.toMatchObject({ items: [] })
+  await expect(handlers[DESKTOP_CHANNELS.remoteLogout]()).resolves.toEqual({ state: 'signed-out', workspaceChanged: true })
+  expect(client.logout).toHaveBeenCalledWith(current)
+  expect(await store.read()).toBeNull()
+
+  const next = { ...current, token: 'replacement-token' }
+  await store.write(next)
+  restore.reject(new RemoteAuthError('session_expired', '合成过期响应'))
+  await expect(status).resolves.toMatchObject({ state: 'signed-out' })
+  expect(await store.read()).toEqual(next)
+  expect(switchWorkspace).toHaveBeenCalledExactlyOnceWith(null)
+})
+
+it.each(['managed', 'self-hosted'] as const)('注销 %s 账号用当前会话和密码校验，成功后切回本地', async provider => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-remote-delete-account-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const current = { ...session, provider }
+  await store.write(current)
+  let status = 400
+  const fetchAccount = vi.fn<typeof fetch>(async (url, init) => {
+    expect(String(url)).toBe(session.origin + '/api/v1/auth/me')
+    expect(init?.method).toBe('DELETE')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + session.token)
+    expect(JSON.parse(String(init?.body))).toEqual({ password: 'synthetic-current-password' })
+    return new Response(null, { status })
+  })
+  const switchWorkspace = vi.fn(async () => { await store.clear(); return true })
+  const release = vi.fn()
+  const hold = vi.fn(() => release)
+  const handlers = createRemoteAccountHandlers(store, createRemoteAuthClient(fetchAccount),
+    undefined, undefined, undefined, undefined, undefined, undefined, switchWorkspace, hold)
+  const input = { action: 'delete-account', origin: current.origin, accountId: current.accountId, password: 'synthetic-current-password' }
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...input, origin: 'https://another.example.test' }))
+    .rejects.toMatchObject({ code: 'session_changed' })
+  expect(fetchAccount).not.toHaveBeenCalled()
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount](input)).rejects.toMatchObject({ code: 'invalid_credentials' })
+  expect(await store.read()).toEqual(current)
+  expect(switchWorkspace).not.toHaveBeenCalled()
+  expect(release).toHaveBeenCalledTimes(1)
+  status = 204
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount](input)).resolves.toEqual({ state: 'signed-out', workspaceChanged: true })
+  expect(switchWorkspace).toHaveBeenCalledExactlyOnceWith(null, { removePreviousDatabase: true })
+  expect(await store.read()).toBeNull()
+  expect(release).toHaveBeenCalledTimes(2)
+})
+
+it.each(['managed', 'self-hosted'] as const)('修改 %s 账号密码后退出，保留本地工作区数据库', async provider => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-remote-change-password-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const current = { ...session, provider }
+  await store.write(current)
+  let status = 400
+  const request = vi.fn<typeof fetch>(async (url, init) => {
+    expect(String(url)).toBe(session.origin + '/api/v1/auth/password/change')
+    expect(init?.method).toBe('POST')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + session.token)
+    expect(JSON.parse(String(init?.body))).toEqual({ currentPassword: 'synthetic-current', newPassword: 'synthetic-new' })
+    return new Response(null, { status })
+  })
+  const switchWorkspace = vi.fn(async () => { await store.clear(); return true })
+  const handlers = createRemoteAccountHandlers(store, createRemoteAuthClient(request),
+    undefined, undefined, undefined, undefined, undefined, undefined, switchWorkspace)
+  const input = { action: 'change-password', origin: current.origin, accountId: current.accountId,
+    currentPassword: 'synthetic-current', newPassword: 'synthetic-new' }
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...input, accountId: randomUUID() }))
+    .rejects.toMatchObject({ code: 'session_changed' })
+  expect(request).not.toHaveBeenCalled()
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount](input)).rejects.toMatchObject({ code: 'invalid_credentials' })
+  expect(await store.read()).toEqual(current)
+  expect(switchWorkspace).not.toHaveBeenCalled()
+  status = 204
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount](input)).resolves.toEqual({ state: 'signed-out', workspaceChanged: true })
+  expect(switchWorkspace).toHaveBeenCalledExactlyOnceWith(null)
+  expect(await store.read()).toBeNull()
 })

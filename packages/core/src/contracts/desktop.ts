@@ -10,7 +10,7 @@ import type { ImGroupAttentionMode, ImGroupReplyMode } from '../im/group-setting
 export { CORE_SCHEMA_VERSION } from './schema.js'
 export const DESKTOP_ARCHIVE_TIMEOUT_MS = 120_000
 export const DESKTOP_ARCHIVE_METHODS: readonly string[] = [
-  'preferences.exportBusinessArchive', 'preferences.preflightBusinessArchive', 'preferences.applyBusinessArchive',
+  'workspace.sync.exportLocal', 'preferences.exportBusinessArchive', 'preferences.preflightBusinessArchive', 'preferences.applyBusinessArchive',
 ]
 export const MAX_FRAME = 256 * 1024
 export const MAX_AGENT_RESPONSE = 4 * 1024 * 1024
@@ -106,6 +106,7 @@ export const DESKTOP_METHODS = [
   'projects.board.list',
   'projects.sync.desktop',
   'workspace.sync.desktop',
+  'workspace.sync.exportLocal',
   'notifications.sync.desktop',
   'projects.board.get',
   'projects.board.create',
@@ -209,7 +210,10 @@ export const DESKTOP_CHANNELS = {
   remoteByok: 'gugu:remote-byok',
   onlineDevices: 'gugu:devices:online',
   remoteAccount: 'gugu:remote-account:status',
+  remoteCapabilities: 'gugu:remote-account:capabilities',
+  remoteRegistrationCode: 'gugu:remote-account:registration-code',
   remoteLogin: 'gugu:remote-account:login',
+  remoteRegister: 'gugu:remote-account:register',
   remoteLogout: 'gugu:remote-account:logout',
   projects: 'gugu:projects:list',
   createProject: 'gugu:projects:create',
@@ -265,6 +269,7 @@ export const DESKTOP_CHANNELS = {
   dataInventory: 'gugu:preferences:data-inventory',
   exportBusinessArchive: 'gugu:preferences:export-business-archive',
   preflightBusinessArchive: 'gugu:preferences:preflight-business-archive',
+  syncLocalWorkspace: 'gugu:preferences:sync-local-workspace',
   applyBusinessArchive: 'gugu:preferences:apply-business-archive',
   clearAgentMemory: 'gugu:preferences:memory:clear',
   clearAgentAttachments: 'gugu:preferences:attachments:clear-drafts',
@@ -630,6 +635,7 @@ export interface DesktopBridge {
   openDroppedFileReference?(id: string): Promise<DesktopReply<null>>
   agentUsage(): Promise<DesktopReply<DesktopAgentUsage>>
   dataInventory(): Promise<DesktopReply<Record<string, number>>>
+  syncLocalWorkspace(target: { origin: string; accountId: string }): Promise<DesktopReply<{ sent: number; skipped: number; rejected: number }>>
   preflightBusinessArchive(): Promise<DesktopReply<{ id: string; added: number; skipped: number } | null>>
   applyBusinessArchive(id: string): Promise<DesktopReply<{ added: number; skipped: number }>>
   exportBusinessArchive(options?: { includeDrafts: boolean; includeImMemory: boolean }): Promise<DesktopReply<null>>

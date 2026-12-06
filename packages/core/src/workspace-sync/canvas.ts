@@ -53,11 +53,11 @@ function canonicalEdge(a: string, b: string, edge: Omit<Edge, 'from' | 'to'>): E
   }
 }
 
-export async function readCanvasSnapshot(db: Kysely<Database>, backend: Backend, owner: string, id: number, schema: WorkspaceSyncSchema = 'gugu_saas'): Promise<CanvasSyncData | null> {
+export async function readCanvasSnapshot(db: Kysely<Database>, backend: Backend, owner: string, id: number, schema: WorkspaceSyncSchema = 'gugu_saas', encodeReference?: (kind: ReferenceKind, id: number) => string | null): Promise<CanvasSyncData | null> {
   const canvas = await db.selectFrom('mind_maps').selectAll().where('user_id', '=', owner).where('id', '=', id).executeTakeFirst()
   if (!canvas || canvas.deleted_at) return null
   const keys = new Map((await canvasKeys(db, backend, owner, id, schema)).map(row => [row.item_id, row.item_key]))
-  const refs = await referenceIndex(db, backend, owner, schema)
+  const encode = encodeReference ?? (await referenceIndex(db, backend, owner, schema)).encode
   const rows = await db.selectFrom('mind_canvas_items as i').innerJoin('mind_nodes as n', join => join
     .onRef('n.id', '=', 'i.node_id').onRef('n.user_id', '=', 'i.user_id'))
     .select(['i.id', 'i.node_id', 'i.x', 'i.y', 'i.w', 'i.h', 'i.z', 'i.collapsed',
@@ -69,7 +69,7 @@ export async function readCanvasSnapshot(db: Kysely<Database>, backend: Backend,
     const key = keys.get(Number(row.id)) ?? digest([owner, id, row.id].join(':')).slice(0, 32)
     byNode.set(Number(row.node_id), key)
     const kind = row.kind === 'note' ? 'note' : row.ref_type === 'project' || row.ref_type === 'event' ? row.ref_type : null
-    const ref = kind && refs.encode(kind, Number(kind === 'note' ? row.node_id : row.ref_id))
+    const ref = kind && encode(kind, Number(kind === 'note' ? row.node_id : row.ref_id))
     return {
       key, title: row.title, content: portableNote(row.content_md), color: row.color,
       reference: kind && ref ? { kind, id: ref } : null,
@@ -88,7 +88,7 @@ export async function readCanvasSnapshot(db: Kysely<Database>, backend: Backend,
   }).sort((a, b) => JSON.stringify([a.from, a.to, a.type, a.key]).localeCompare(JSON.stringify([b.from, b.to, b.type, b.key])))
   const { x, y, scale } = settings
   return workspaceData.canvas.parse({
-    title: canvas.title, project: canvas.project_id === null ? null : refs.encode('project', Number(canvas.project_id)),
+    title: canvas.title, project: canvas.project_id === null ? null : encode('project', Number(canvas.project_id)),
     view: typeof x === 'number' && typeof y === 'number' && typeof scale === 'number' && scale > 0 ? { x, y, scale } : null,
     cards, edges,
   })

@@ -26,6 +26,7 @@ interface Startup {
   error?: { code: ErrorCode; message: string }
 }
 export interface LocalRuntimeOptions {
+  ownerId?: string
   exclusive?: boolean
   workerEntry?: URL | string
   agentRuntimeModule?: string
@@ -147,6 +148,7 @@ export class LocalRuntime {
       workerData: {
         database: resolve(database),
         initialize,
+        ownerId: options.ownerId,
         exclusive: options.exclusive ?? false,
         ...(options.agentRuntimeModule ? { agentRuntimeModule: resolve(options.agentRuntimeModule) } : {}),
       },

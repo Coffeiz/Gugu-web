@@ -11,10 +11,10 @@ export const FEEDBACK_OWNER_TRIGGERS = ['INSERT', 'UPDATE'].map(action => `CREAT
 export const PREFERENCES_OWNER_TRIGGERS = ['INSERT', 'UPDATE'].map(action => `CREATE TRIGGER validate_preferences_owner_${action.toLowerCase()} BEFORE ${action} ON user_preferences WHEN NEW.user_id IS NOT (SELECT lower(replace(value,'-','')) FROM core_runtime_meta WHERE key='owner_id') BEGIN SELECT RAISE(ABORT, 'owner 不匹配'); END`)
 export const MCP_OWNER_TRIGGERS = ['user_mcp_servers','user_mcp_tool_schema_snapshots'].flatMap(table => ['INSERT','UPDATE'].map(action => `CREATE TRIGGER validate_${table}_owner_${action.toLowerCase()} BEFORE ${action} ON ${table} WHEN NEW.user_id IS NOT (SELECT lower(replace(value,'-','')) FROM core_runtime_meta WHERE key='owner_id') BEGIN SELECT RAISE(ABORT, 'owner 不匹配'); END`))
 
-export function initializeSchema(db: SQLite.Database): void {
+export function initializeSchema(db: SQLite.Database, ownerId: string = randomUUID()): void {
   db.exec(sqliteBaselineSql)
   const insert = db.prepare('INSERT INTO core_runtime_meta(key,value) VALUES (?,?)')
   insert.run('schema_version', SCHEMA_VERSION)
-  insert.run('owner_id', randomUUID())
+  insert.run('owner_id', ownerId)
   insert.run('migration_revision', SQLITE_INITIAL_REVISION)
 }

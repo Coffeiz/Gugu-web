@@ -162,6 +162,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'preferences.agentUsage': [],
   'preferences.agentRunUsedAi': ['sessionId', 'runId'],
   'preferences.dataInventory': [],
+  'workspace.sync.exportLocal': ['path', 'destination'],
   'preferences.exportBusinessArchive': ['path', 'includeDrafts', 'includeImMemory'],
   'preferences.preflightBusinessArchive': ['path'],
   'preferences.applyBusinessArchive': ['path', 'digest'],

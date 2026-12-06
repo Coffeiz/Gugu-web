@@ -19,7 +19,7 @@ it.skipIf(!isolated)('账号通知通过 SSE 到达桌面，重连补读并与�
     })
   }
   expect((await post('auth/register', { username, password, email: username + '@example.test' })).status).toBe(201)
-  const { session } = await createRemoteAuthClient().login({ username, password, provider: 'official-saas', server: origin! }, randomUUID())
+  const { session } = await createRemoteAuthClient().login({ username, password, server: origin! }, randomUUID())
   const admin = await post('admin/auth/login', { username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD })
   expect(admin.status).toBe(200)
   const { access_token } = await admin.json()

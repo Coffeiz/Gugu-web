@@ -13,7 +13,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
   function start(session: RemoteSession | null) {
     stop()
     notifications?.()
-    if (!session || (session.provider !== 'official-saas' && !session.projectSync && !session.preferenceSync && !session.memorySync)) return
+    if (!session || (session.provider !== 'managed' && !session.projectSync && !session.preferenceSync && !session.memorySync)) return
     const send = bindRemoteSession(request)(session)
     if (!send) return
     const controller = new AbortController()

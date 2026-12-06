@@ -13,7 +13,7 @@ const account = ref<RemoteAccountState>()
 const busy = ref(false)
 const error = ref('')
 
-async function load(action?: 'enable-projects' | { memory: boolean }) {
+async function load(action?: 'enable-all' | 'disable-all' | { memory: boolean }) {
   if (!available || busy.value) return
   const current = account.value
   busy.value = true
@@ -21,10 +21,10 @@ async function load(action?: 'enable-projects' | { memory: boolean }) {
   try {
     if (action && current?.state === 'connected') {
       const target = { origin: current.origin, accountId: current.user.id }
-      const result = action === 'enable-projects'
-        ? await desktopRemoteAccount.projectSync({ ...target, action: 'enable-all' })
+      const result = typeof action === 'string'
+        ? await desktopRemoteAccount.projectSync({ ...target, action })
         : await desktopRemoteAccount.memorySync({ ...target, action: 'set-memory-sync', enabled: action.memory })
-      account.value = action !== 'enable-projects' && result.state === 'connected'
+      account.value = typeof action !== 'string' && result.state === 'connected'
         ? { ...current, ...result } : result
     } else account.value = await desktopRemoteAccount.status()
   } catch {
@@ -42,15 +42,14 @@ onMounted(() => void load())
     <p v-if="error" class="pm-field-hint" role="alert">{{ error }}</p>
     <ProjectSync
       v-if="account?.state === 'connected' && account.projectSync"
-      :sync="account.projectSync" :busy="busy" :task-notices-enabled="account.taskNoticesEnabled"
+      :sync="account.projectSync" :busy="busy"
       :projects-only="account.enterpriseProjects && !account.enterpriseWorkspace"
-      :without-task-notices="account.enterpriseProjects && !account.enterpriseTaskNotices"
-      @enable="load('enable-projects')" @refresh="load()"
+      @toggle="enabled => load(enabled ? 'enable-all' : 'disable-all')" @refresh="load()"
     />
     <template v-else>
       <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
       <p v-if="busy" class="pm-field-hint" role="status">{{ $t('pageUi.checkingRemote') }}</p>
-      <template v-else-if="account?.state === 'connected' && account.provider === 'official-saas'">
+      <template v-else-if="account?.state === 'connected' && account.provider === 'managed'">
         <p class="pm-field-hint">{{ $t(account.projectsUnavailable ? 'pageUi.cloudReadFailed' : account.projects?.length ? 'pageUi.cloudProjects' : 'pageUi.noCloudProjects') }}</p>
         <ul v-if="account.projects?.length">
           <li v-for="project in account.projects" :key="project.id">

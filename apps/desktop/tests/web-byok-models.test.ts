@@ -49,7 +49,7 @@ it('登录后从账号取当前模型，切换只写账号，退出后恢复设�
     const service = createDesktopAgentModelService(store, undefined, undefined, remote)
     await service.put({ provider: 'local', apiFormat: 'openai', model: '合成本地模型', baseUrl: 'http://127.0.0.1:1/v1', apiKey: '' }, null)
     const local = await service.resolveRunModelSelection()
-    session = { ...original, provider: 'official-saas' }
+    session = { ...original, provider: 'managed' }
     expect((await service.listForChat()).items.map(item => item.id)).toEqual([local.id])
     await service.selectForChat(local.id)
     expect((await service.resolveRunModelSelection()).id).toBe(local.id)

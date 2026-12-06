@@ -17,11 +17,12 @@ export function createDesktopRecordingTranscriber(
   directory: string,
   encryption: Parameters<typeof createDesktopVoiceTranscriber>[1],
   resolveProxy: Parameters<typeof createDesktopVoiceTranscriber>[3],
+  cloud?: Parameters<typeof createDesktopVoiceTranscriber>[4],
 ) {
   const transcribe = createDesktopVoiceTranscriber(directory, encryption, {
     toWav: async raw => readRecordingDuration(raw) === null ? null : raw,
     probeAudioDuration: async raw => readRecordingDuration(raw),
-  }, resolveProxy)
+  }, resolveProxy, cloud)
   return async (raw: Uint8Array) => {
     const duration = readRecordingDuration(raw)
     if (duration === null) throw new DesktopError('invalid_request', '录音格式无效')

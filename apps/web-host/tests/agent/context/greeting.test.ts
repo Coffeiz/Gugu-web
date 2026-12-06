@@ -96,13 +96,13 @@ test('Redis greeting lock 使用互斥写和 token 校验释放', async () => {
   assert.equal(commands[1]!.command, 'EVAL')
 })
 
-test('问候 standalone Provider 使用池选模型并将 BYOK 凭据绑定到对应服务地址', async () => {
+test('问候 standalone Provider 将 BYOK 凭据绑定到对应服务地址', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-greeting-model-'))
   try {
     const configPath = join(root, 'config.json'), masterKey = 'synthetic-greeting-master'
     await writeFile(configPath, JSON.stringify({ ai: { provider: 'openai', base_url: 'https://platform.example.test/v1', model: 'platform-model', api_key: 'platform-key' },
-      ai_presets: { strategy: 'pool', pool_mode: 'round_robin', items: [
-        { id: 'preset-a', provider: 'openai', base_url: 'https://platform.example.test/v1', model: 'pool-model-a', api_key: 'platform-key', in_pool: true },
+      ai_presets: { items: [
+        { id: 'preset-a', provider: 'openai', base_url: 'https://platform.example.test/v1', model: 'pool-model-a', api_key: 'platform-key' },
       ] } }))
     const sealed = encryptByokEnvelope('synthetic-user-key', masterKey, 1)
     const credential: ByokCredential = { provider: 'deepseek', api_format: '', base_url: '', model: 'user-model',

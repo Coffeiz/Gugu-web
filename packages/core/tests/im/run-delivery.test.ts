@@ -200,7 +200,7 @@ test('子 Agent 派单保留正文收尾信号，并在开启工具提示时只�
     event(2, 'tool_call', { name: 'agent_message', toolCallId: 'delegate-call', input: '内部任务' }),
     event(3, 'tool_done', { name: 'agent_message', toolCallId: 'delegate-call', status: 'success', result: '内部结果',
       display: { kind: 'tool', eventId: 'delegate-display', toolDurationMs: 6000,
-        toolInput: '内部任务', toolLabelOverride: '内部标签', toolResult: '内部结果' } })])
+        toolInput: { agentId: 'builtin:searcher', task: '内部任务' }, toolLabelOverride: '内部标签', toolResult: '内部结果' } })])
   const projected: RunEvent[] = []
   const notices: string[] = []
   const delivery = createImRunDelivery({ ...f.ports, stream: { async project({ event }) {
@@ -212,13 +212,13 @@ test('子 Agent 派单保留正文收尾信号，并在开启工具提示时只�
   } } })
   await delivery.start(identity)
   await delivery.recover(identity)
-  assert.deepEqual(notices, ['✅ 联系子 Agent完成'])
+  assert.deepEqual(notices, ['✅ 联系 Searcher完成'])
   assert.deepEqual(projected.map(({ type, payload }) => ({ type, payload })), [
     { type: 'round_end', payload: { text: '我重新派一个任务。' } },
     { type: 'tool_call', payload: {} },
     { type: 'tool_done', payload: { name: 'agent_message', toolCallId: 'delegate-call', status: 'success', toolDurationMs: 6000,
       display: { kind: 'tool', eventId: 'delegate-display', toolCallId: 'delegate-call',
-        toolName: 'agent_message', toolStatus: 'success', toolDurationMs: 6000 } } },
+        toolName: 'agent_message', toolStatus: 'success', toolDurationMs: 6000, subagentTarget: 'Searcher' } } },
   ])
 })
 

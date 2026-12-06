@@ -82,12 +82,28 @@ const emit = defineEmits<{ read: [] }>()
 const loading = ref(true)
 const { t, locale } = useI18n()
 const categories = ['system', 'scheduled_task'] as const
-const category = ref<typeof categories[number]>(props.desktop && !props.desktopSystem ? 'scheduled_task' : 'system')
+const categoryStorageKey = 'gugu.notifications.lastCategory'
+function initialCategory(): typeof categories[number] {
+  try {
+    const saved = localStorage.getItem(categoryStorageKey)
+    if (saved === 'system' || saved === 'scheduled_task') return saved
+  } catch {
+    // 存储不可用时使用当前宿主的默认标签。
+  }
+  return props.desktop && !props.desktopSystem ? 'scheduled_task' : 'system'
+}
+const category = ref(initialCategory())
 const tabs = computed(() => categories.map(key => ({
   key, icon: key === 'system' ? 'admin.bell' : 'admin.alarm', label: t(key === 'system' ? 'notificationCenter.system' : 'navigation.schedules'),
 })))
 function selectCategory(key: string) {
-  if (key === 'system' || key === 'scheduled_task') category.value = key
+  if (key !== 'system' && key !== 'scheduled_task') return
+  category.value = key
+  try {
+    localStorage.setItem(categoryStorageKey, key)
+  } catch {
+    // 存储不可用时仍允许切换标签。
+  }
 }
 const shown = ref(30)
 const failed = ref(false)

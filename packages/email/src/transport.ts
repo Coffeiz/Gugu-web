@@ -142,21 +142,20 @@ export function createMailTransport(policy: MailTransportPolicy): MailTransport 
       client = await newImap(account, true)
       controller.signal.throwIfAborted()
       await client.connect()
-      const status = await client.status('INBOX', { uidValidity: true, uidNext: true, messages: true, unseen: true })
-      if (!status) throw new MailError(502, '无法读取收件箱状态')
-      const next = [status.uidValidity, status.uidNext, status.messages, status.unseen].join(':')
+      const mailbox = await client.mailboxOpen('INBOX', { readOnly: true })
+      // 与未读列表使用相同的搜索条件，避免 STATUS 的计数落后于邮件标记。
+      const unread = await client.search({ seen: false }, { uid: true, returnOptions: ['COUNT'] })
+      const unreadCount = Array.isArray(unread) ? unread.length : unread ? unread.count : undefined
+      if (unreadCount === undefined) throw new MailError(502, '无法读取收件箱未读数')
+      const next = [mailbox.uidValidity, mailbox.uidNext, mailbox.exists, unreadCount].join(':')
       const idle = client.capabilities.has('IDLE')
-      const unreadCount = status.unseen
       if (!idle || cursor !== next) return { cursor: next, changed: cursor !== next, idle, unreadCount }
-      await client.mailboxOpen('INBOX', { readOnly: true })
-      const mailbox = client.mailbox
-      if (mailbox && ((status.messages !== undefined && mailbox.exists !== status.messages)
-        || (mailbox.uidNext !== undefined && status.uidNext !== undefined && mailbox.uidNext !== status.uidNext)
-        || (status.uidValidity !== undefined && mailbox.uidValidity !== status.uidValidity)))
-        return { cursor: next, changed: true, idle, unreadCount }
       const connection = client
       return await new Promise<MailInboxWatch>((resolve, reject) => {
-        const finish = (changed: boolean) => { clearTimeout(lease); resolve({ cursor: next, changed, idle, unreadCount }) }
+        const finish = (changed: boolean) => {
+          clearTimeout(lease)
+          resolve(changed ? { cursor: next, changed, idle } : { cursor: next, changed, idle, unreadCount })
+        }
         const fail = (error: unknown) => { clearTimeout(lease); reject(error) }
         const lease = setTimeout(() => finish(false), 25_000)
         connection.once('exists', () => finish(true))

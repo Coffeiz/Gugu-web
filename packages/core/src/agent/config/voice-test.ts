@@ -1,3 +1,4 @@
+import { DEEPSEEK_ASR_MODEL, deepseekAsrEndpoint } from '../providers/deepseek/asr.js'
 import { dashscopeAsrServiceForModel } from '../providers/qwen/asr.js'
 
 export interface VoiceTestSettings {
@@ -71,7 +72,7 @@ export function resolveVoicePresetTest(document: unknown, input: AdminVoiceTestI
   readonly preset_id: string
 }): VoiceProbeInput {
   const expected = input.provider === 'qwen' ? ['dashscope', 'openai']
-    : input.provider === 'minimax' ? ['minimax-asr'] : ['openai']
+    : input.provider === 'minimax' ? ['minimax-asr'] : input.provider === 'deepseek' ? ['deepseek-asr'] : ['openai']
   if (!expected.includes(input.api_format))
     throw new VoicePresetTestError(422, '语音服务商与 API 格式不匹配')
 
@@ -130,12 +131,16 @@ export function createAdminVoiceConnectionTest(dependencies: {
     const dashscopeValue = input.dashscope_service === undefined
       ? 'qwen3-asr' : input.dashscope_service || settings.dashscope_service || 'qwen3-asr'
     const dashscope_service = text(dashscopeValue).toLowerCase()
-    const provider = text(settings.provider).toLowerCase() || (api_format === 'dashscope' ? 'qwen' : api_format === 'minimax-asr' ? 'minimax' : 'openai')
+    const provider = text(settings.provider).toLowerCase() || (api_format === 'dashscope' ? 'qwen' : api_format === 'minimax-asr' ? 'minimax' : api_format === 'deepseek-asr' ? 'deepseek' : 'openai')
 
-    if (!model || (!base_url && api_format !== 'minimax-asr'))
+    if (!model || (!base_url && !['minimax-asr', 'deepseek-asr'].includes(api_format)))
       return { ok: false, message: '请先填写模型名和 Base URL' }
-    if (!['openai', 'dashscope', 'minimax-asr'].includes(api_format))
+    if (!['openai', 'dashscope', 'minimax-asr', 'deepseek-asr'].includes(api_format))
       return { ok: false, message: '语音 API 格式暂不支持' }
+    if (api_format === 'deepseek-asr') {
+      if (model !== DEEPSEEK_ASR_MODEL) return { ok: false, message: 'DeepSeek ASR 模型无效' }
+      try { deepseekAsrEndpoint(base_url) } catch { return { ok: false, message: 'DeepSeek ASR 仅支持官方接口' } }
+    }
     if (api_format === 'minimax-asr' && model !== 'asr-1.0')
       return { ok: false, message: 'MiniMax ASR 当前只支持 asr-1.0' }
     if (api_format === 'dashscope' && !['qwen3-asr', 'qwen-audio', 'fun-asr'].includes(dashscope_service))

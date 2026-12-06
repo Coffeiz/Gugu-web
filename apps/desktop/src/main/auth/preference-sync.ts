@@ -10,23 +10,11 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
   let tail: Promise<unknown> = Promise.resolve()
   let queuedRefresh: Promise<void> | undefined
   let initialized = false
-  let supported: boolean | undefined
 
   function enqueue<T>(run: () => Promise<T>): Promise<T> {
     const result = tail.then(run)
     tail = result.catch(() => {})
     return result
-  }
-
-  async function confirmSupport(target: RemoteSession) {
-    if (supported !== undefined) return supported
-    const send = bindRemoteSession(request)(target)
-    const response = await send?.('/api/v1/sync/capabilities', { signal: AbortSignal.timeout(4_000) })
-    if (!response?.ok) { await response?.body?.cancel(); return false }
-    const flags = await response.json() as { preferences?: unknown }
-    if (session !== target) return false
-    supported = flags?.preferences === 1
-    return supported
   }
 
   async function exchange(target: RemoteSession, patch?: SyncedPreferences, initialize = false) {
@@ -65,17 +53,16 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
     queuedRefresh = enqueue(async () => {
       queuedRefresh = undefined
       const target = session
-      if (target && await confirmSupport(target) && session === target) await exchange(target)
+      if (target) await exchange(target)
     }).catch(() => { /* 重连、回到前台或收到更新时再读取。 */ })
     return queuedRefresh
   }
 
   return {
     setSession(next: RemoteSession | null) {
-      const target = next && (next.provider === 'official-saas' || next.preferenceSync || next.projectSync) ? next : null
+      const target = next?.preferenceSync ? next : null
       if (session?.token === target?.token && session?.origin === target?.origin) { refresh(); return }
       session = target
-      supported = target?.provider === 'official-saas' || target?.preferenceSync ? true : undefined
       cached = {}
       initialized = false
       changed()
@@ -86,9 +73,6 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
     async save(input: unknown) {
       const target = session
       if (!target || !input || typeof input !== 'object' || Array.isArray(input)) return input
-      if (supported === undefined) await refresh()
-      if (session !== target) throw new DesktopError('session_changed', '远程账号已切换')
-      if (!supported) return input
       const local = Object.entries(input).filter(([key]) => !desktopPreferenceSyncKeys.some(field => field === key))
       const patch = Object.fromEntries(desktopPreferenceSyncKeys.flatMap(key => Object.hasOwn(input, key)
         ? [[key, (input as Record<string, unknown>)[key]]] : []))

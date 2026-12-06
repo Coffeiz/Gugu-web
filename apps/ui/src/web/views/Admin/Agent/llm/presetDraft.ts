@@ -7,7 +7,6 @@ export interface LlmPresetRecord {
   model: string
   max_tokens?: number | null
   context_tokens?: number | null
-  in_pool?: boolean
   capability_probe?: Record<string, { status?: string; detail?: string }>
   capability_checked_at?: string
   capability_fingerprint?: string

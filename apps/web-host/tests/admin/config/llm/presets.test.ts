@@ -30,20 +30,6 @@ function setup(document = initial()) {
   return { app, document, audits, modelCalls, invalidations, reasoningInvalidations }
 }
 
-test('策略更新保留未指定字段，拒绝非法值并使运行状态失效', async () => {
-  const { app, invalidations } = setup()
-  try {
-    const headers = { authorization: 'admin' }
-    const updated = await app.inject({ method: 'POST', url: '/api/v1/admin/agent/llm-presets/strategy', headers, payload: { strategy: 'pool', pool_mode: 'round_robin' } })
-    assert.deepEqual(updated.json(), { strategy: 'pool', pool_mode: 'round_robin' })
-    const rejected = await app.inject({ method: 'POST', url: '/api/v1/admin/agent/llm-presets/strategy', headers, payload: { strategy: 'invalid' } })
-    assert.equal(rejected.statusCode, 400)
-    const partial = await app.inject({ method: 'POST', url: '/api/v1/admin/agent/llm-presets/strategy', headers, payload: { pool_mode: 'random' } })
-    assert.deepEqual(partial.json(), { strategy: 'pool', pool_mode: 'random' })
-    assert.equal(invalidations.length, 2)
-  } finally { await app.close() }
-})
-
 test('读取预设只返回遮蔽后的密钥并容忍无效旧记录', async () => {
   const config = initial()
   config.ai_presets.items.push({ id: 'legacy', name: '旧记录', provider: 'invalid', api_key: 'another-secret', base_url: '', model: '' })

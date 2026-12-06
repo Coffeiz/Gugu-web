@@ -18,6 +18,7 @@ const deviceApi = {
     if (result && 'items' in result) return result
     throw new Error('无法读取本机模型列表')
   },
+  selectCloudVoice: () => requestDesktopAuxiliaryModel({ action: 'selectCloudVoice' }),
   create: (input: Input<'create'>) => requestDesktopAuxiliaryModel({ action: 'create', input }),
   update: (id: number, input: Input<'update'>) => requestDesktopAuxiliaryModel({ action: 'update', id, input }),
   remove: (id: number) => requestDesktopAuxiliaryModel({ action: 'delete', id }),

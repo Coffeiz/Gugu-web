@@ -1,8 +1,10 @@
 import { z } from 'zod'
 
+export const newPasswordSchema = z.string().min(8).max(128)
+
 export const changePasswordBodySchema = z.object({
   currentPassword: z.string().min(1),
-  newPassword: z.string().min(6),
+  newPassword: newPasswordSchema,
 }).strict()
 
 export type ChangePasswordBody = z.infer<typeof changePasswordBodySchema>
@@ -54,12 +56,43 @@ export const remoteLoginResponseSchema = z.object({
   user: remoteUserSchema,
 })
 
+export const remoteServerTargetSchema = z.object({
+  server: z.string().trim().min(1).max(2048).optional(),
+})
+
+export const remoteCapabilitiesSchema = z.object({
+  version: z.literal(1),
+  profile: z.enum(['self-hosted', 'managed']),
+  registration: z.enum(['closed', 'password', 'email-code']),
+  sync: z.object({
+    projects: z.literal(true).optional(),
+    workspace: z.literal(true).optional(),
+    taskNotices: z.literal(true).optional(),
+    preferences: z.literal(true).optional(),
+    memory: z.literal(true).optional(),
+  }),
+})
+export type RemoteCapabilities = z.infer<typeof remoteCapabilitiesSchema>
+
 export const remoteLoginInputSchema = remoteLoginBodySchema.extend({
-  provider: z.enum(['self-hosted', 'official-saas']),
-  server: z.string().trim().min(1).max(2048),
+  server: remoteServerTargetSchema.shape.server,
   username: z.string().trim().min(1).max(256),
   password: z.string().min(1).max(4096),
-})
+}).strict()
+
+export const remoteRegistrationInputSchema = z.object({
+  server: remoteServerTargetSchema.shape.server,
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,32}$/u),
+  email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u),
+  password: z.string().min(8).max(128),
+  verificationCode: z.string().regex(/^\d{6}$/u).optional(),
+}).strict()
+
+export const remoteRegistrationCodeInputSchema = remoteServerTargetSchema.extend({
+  email: remoteRegistrationInputSchema.shape.email,
+}).strict()
+
+export type RemoteRegistrationInput = z.infer<typeof remoteRegistrationInputSchema>
 
 export const remoteSessionSchema = z.object({
   projectSync: z.literal(true).optional(),
@@ -67,7 +100,7 @@ export const remoteSessionSchema = z.object({
   taskNoticeSync: z.literal(true).optional(),
   preferenceSync: z.literal(true).optional(),
   memorySync: z.literal(true).optional(),
-  provider: z.enum(['self-hosted', 'official-saas']),
+  provider: z.enum(['self-hosted', 'managed']),
   origin: z.string(),
   accountId: remoteUserSchema.shape.id,
   token: bearerSchema,
@@ -91,12 +124,24 @@ export type ProjectSyncStatus = {
   canvasEnabled?: boolean
   workspace?: Pick<ProjectSyncStatus, 'bound' | 'initialized' | 'unavailable' | 'rejectedCount' | 'canvasEnabled'>
 }
-export type ProjectSyncAction = { origin: string; accountId: string; action: 'enable-auto' | 'enable-workspace' | 'enable-all' }
+export type ProjectSyncAction = { origin: string; accountId: string; action: 'enable-auto' | 'enable-workspace' | 'enable-all' | 'disable-all' }
 export type MemorySyncAction = { origin: string; accountId: string; action: 'set-memory-sync'; enabled: boolean }
-export type RemoteAccountAction = ProjectSyncAction | MemorySyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
+export const remoteAccountDeleteSchema = z.strictObject({
+  action: z.literal('delete-account'), origin: z.string().min(1).max(2048),
+  accountId: z.uuid(), password: z.string().min(1).max(128),
+})
+export type RemoteAccountDelete = z.infer<typeof remoteAccountDeleteSchema>
+
+export const remotePasswordChangeSchema = changePasswordBodySchema.extend({
+  action: z.literal('change-password'), origin: z.string().min(1).max(2048), accountId: z.uuid(),
+}).strict()
+export type RemotePasswordChange = z.infer<typeof remotePasswordChangeSchema>
+
+export type RemoteAccountAction = RemoteAccountDelete | RemotePasswordChange | ProjectSyncAction | MemorySyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
   | { origin: string; accountId: string; action: 'save-profile'; displayName: string | null }
 
-export type RemoteAccountState =
-  | { state: 'signed-out' }
-  | { state: 'connected'; origin: string; user: RemoteUser; enterpriseProjects?: true; enterpriseWorkspace?: true; enterpriseTaskNotices?: true; provider?: 'official-saas'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean; memorySyncEnabled?: boolean }
+export type RemoteAccountState = (
+  | { state: 'signed-out'; lastCustomServer?: string }
+  | { state: 'connected'; origin: string; user: RemoteUser; enterpriseProjects?: true; enterpriseWorkspace?: true; workspaceSeedAvailable?: true; enterpriseTaskNotices?: true; provider?: 'managed'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean; memorySyncEnabled?: boolean }
   | { state: 'offline' | 'expired'; origin: string }
+) & { workspaceChanged?: true }

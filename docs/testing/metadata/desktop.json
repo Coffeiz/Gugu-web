@@ -15,6 +15,14 @@
     "keyBehavior": "跨重启恢复加密会话，断网保留，失效和退出清除，令牌按服务器来源隔离",
     "ci": "desktop-vitest"
   },
+  "apps/desktop/tests/account-workspaces.test.ts": {
+    "domain": "desktop-auth",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/auth",
+    "productionEntry": "createDesktopWorkspaces → CoreHost.launch",
+    "keyBehavior": "旧数据迁移、本地及远程账号的 SQLite 与文件隔离、同步待上传记录保留、跨服务器 UID 冲突处理",
+    "ci": "desktop-vitest"
+  },
   "apps/ui/tests/desktop/DesktopShell.test.ts": {
     "domain": "desktop-core-ipc",
     "layer": "L1",

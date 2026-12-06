@@ -15,6 +15,7 @@ packages:
   - "packages/sandbox"
   - "packages/search"
   - "packages/cli"
+  - "packages/acp"
   - "apps/desktop"
   - "apps/web-host"
   - "apps/ui"

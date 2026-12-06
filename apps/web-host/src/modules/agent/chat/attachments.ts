@@ -11,7 +11,8 @@ export class AgentAttachmentClaimError extends Error {
 }
 
 export function projectOwnedChatAttachment(row: AgentAttachmentMetadata) {
-  return { attach_id: row.attach_id, name: row.name, ext: row.ext, size_bytes: row.size,
+  const transcript = row.kind === 'voice' && typeof row.extra?.transcript === 'string' ? row.extra.transcript : undefined
+  return { ...(transcript ? { transcript } : {}), attach_id: row.attach_id, name: row.name, ext: row.ext, size_bytes: row.size,
     kind: row.kind, mime: row.mime, qq_face: row.extra?.qq_face === true, quoted: row.extra?.quoted === true,
     upload: true, duration: row.duration, img_width: row.img_width, img_height: row.img_height }
 }

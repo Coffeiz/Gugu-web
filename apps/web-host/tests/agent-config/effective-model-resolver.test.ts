@@ -12,8 +12,7 @@ const common = {
   settings: {
     ai: platformModel,
     ai_presets: {
-      strategy: 'pool', pool_mode: 'round_robin',
-      items: [{ ...platformModel, id: 'pool-a', model: 'pool-model', in_pool: true }],
+      items: [{ ...platformModel, id: 'pool-a', model: 'pool-model' }],
     },
     byokEnabled: false,
   },
@@ -23,7 +22,7 @@ const common = {
   environment: { deployment: 'synthetic-test' },
 }
 
-test('effective model keeps Python pool inputs intact for the shared model strategy', () => {
+test('effective model keeps the configured platform model catalog', () => {
   const effective = resolveHostEffectiveModelConfiguration(common)
 
   assert.equal(effective.ai.model, 'platform-model')

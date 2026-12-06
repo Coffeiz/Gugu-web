@@ -1,3 +1,5 @@
+import { DEEPSEEK_ASR_MODEL } from '../providers/deepseek/asr.js'
+
 export interface VoiceAvailabilitySettings {
   readonly model?: string
   readonly api_format?: string
@@ -16,6 +18,7 @@ export function supportsConfiguredVoiceModel(settings: VoiceAvailabilitySettings
     return ['qwen3-asr', 'qwen-audio', 'fun-asr'].includes(service)
   }
   if (format === 'minimax-asr') return model === 'asr-1.0'
+  if (format === 'deepseek-asr') return model === DEEPSEEK_ASR_MODEL
   return format === 'openai'
 }
 

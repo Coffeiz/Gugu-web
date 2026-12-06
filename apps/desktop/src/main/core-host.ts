@@ -194,6 +194,8 @@ export class CoreHost {
     agentRuntimeModule?: string,
     report?: RuntimeLog,
     mediaToolsDirectory?: string,
+    ownerId?: string,
+    localWorkspace = false,
   ): Promise<CoreHost> {
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
@@ -205,10 +207,13 @@ export class CoreHost {
     )
     delete env.GUGU_DESKTOP_MEDIA_TOOLS
     if (mediaToolsDirectory) env.GUGU_DESKTOP_MEDIA_TOOLS = mediaToolsDirectory
+    delete env.GUGU_DESKTOP_LOCAL_OWNER_ID
+    if (localWorkspace && ownerId) env.GUGU_DESKTOP_LOCAL_OWNER_ID = ownerId
     delete env.GUGU_DESKTOP_MEMORY_ROOT
     if (memoryRoot) env.GUGU_DESKTOP_MEMORY_ROOT = memoryRoot
     const entryArg = manifest?.runtimeMode === 'sea' ? '--core' : entry
     const child = spawn(node, [entryArg, '--database', database, '--protocol', '2',
+      ...(ownerId ? ['--owner-id', ownerId] : []),
       ...(workerEntry ? ['--worker-entry', workerEntry] : []),
       ...(agentRuntimeModule ? ['--agent-runtime-module', agentRuntimeModule] : [])], {
       cwd: dirname(database),
@@ -554,6 +559,10 @@ export class CoreHost {
     this.tail = task.catch(() => undefined)
     return task
   }
+  get hasExited(): boolean {
+    return this.stopped
+  }
+
   close(): Promise<void> {
     if (this.closing) return this.closing
     this.closing = this.tail.then(

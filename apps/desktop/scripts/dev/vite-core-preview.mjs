@@ -1,3 +1,4 @@
+import { createLocalWorkspaceSync } from '../../src/main/auth/local-seed.ts'
 import { desktopMediaTools, desktopMediaToolsDirectory } from '../../src/main/agent/media-tools.ts'
 import { createDesktopImVoiceTranscriber, createDesktopVoiceTranscriber } from '../../src/main/agent/auxiliary-model.ts'
 import { transcribeDesktopToolAudio } from '../../src/main/agent/media-transcription.ts'
@@ -15,6 +16,7 @@ import { createTaskNoticeSync } from '../../src/main/auth/task-notice-sync.ts'
 import { startDesktopPresence } from '../../src/main/auth/presence.ts'
 import { createRemoteAccountHandlers } from '../../src/main/auth/session.ts'
 import { getDesktopDeviceId } from '../../src/main/auth/device-id.ts'
+import { createDesktopWorkspaces, sameDesktopWorkspaceAccount } from '../../src/main/auth/workspaces.ts'
 import { createRemoteSessionStore } from '../../src/main/auth/store.ts'
 import { createDesktopImInbox } from '../../src/main/im/gateway/inbound/inbox.ts'
 import { createDesktopImDispatch } from '../../src/main/im/gateway/delivery/dispatch.ts'
@@ -28,8 +30,9 @@ import { createDesktopFeishuGateway } from '../../src/main/im/gateway/platforms/
 import { createDesktopWechatPairing } from '../../src/main/im/connect/platforms/wechat/index.ts'
 import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from '../../src/main/im/gateway/platforms/wechat/index.ts'
 import { agentModelPreviewPath, agentSessionPreviewPath, previewAttachmentPath } from '@gugu/desktop-contracts'
-import { desktopPreviewRoutes, mailPreviewRoute, resourcesPreviewRoute, workspacePreviewRoutes } from '../../../../packages/desktop-contracts/src/preview-routes.ts'
+import { desktopPreviewRoutes } from '../../../../packages/desktop-contracts/src/preview-routes.ts'
 import { streamPreviewRunChanges } from '../../src/main/agent/preview-run-changes.ts'
+import { createDesktopCloudVoice } from '../../src/main/agent/cloud/voice.ts'
 import { createDesktopRecordingTranscriber } from '../../src/main/agent/voice-recording.ts'
 import { createDesktopRuntimeLog, desktopLogSinks } from '../../src/main/log/index.ts'
 import { desktopLogHandlers } from '../../src/main/log/read.ts'
@@ -60,7 +63,6 @@ import { desktopPreviewDataDirectory, createDesktopPreviewEncryption } from '../
 const previewMethods = new Map(desktopPreviewRoutes.map(({ endpoint, methods }) => [endpoint, new Set(methods)]))
 previewMethods.set(agentSessionPreviewPath, new Set(['agentSessions']))
 previewMethods.set(agentModelPreviewPath, new Set(['agentModel', 'auxiliaryModel']))
-const workspacePreviewEndpoints = new Set(workspacePreviewRoutes.map(({ endpoint }) => endpoint))
 const loopbackHosts = new Set(['127.0.0.1', 'localhost'])
 
 async function readCall(req, methods) {
@@ -103,368 +105,465 @@ function desktopScheduledImRequest(method, params, signal) {
 export function desktopCorePreview(desktopRoot) {
   const mediaToolsDirectory = desktopMediaToolsDirectory(join(desktopRoot, 'resources'), false)
   const artifactRoot = join(desktopRoot, 'resources', process.platform === 'win32' ? 'core-sidecar-sea' : 'core-sidecar')
-  let lifecycle
-  let projectSyncSchedule
-  let stopRemoteSync
-  const gateways = []
+  let closeWorkspace = async () => {}
   return {
     name: 'gugu-desktop-core-preview',
     apply: 'serve',
-    configureServer(server) {
+    async configureServer(server) {
       if (!server.httpServer || !loopbackHosts.has(server.config.server.host)) return
-      const directory = desktopPreviewDataDirectory(desktopRoot, homedir())
-      const report = createDesktopRuntimeLog(directory)
-      const { diagnostic } = desktopLogSinks(directory)
-      const filesRoot = join(directory, 'Gugu-data')
-      let memorySync
-      lifecycle = new DesktopLifecycle(async () => {
-        const artifact = await verifyArtifact(artifactRoot).catch(() => {
-          throw new DesktopError('artifact_invalid', '桌面预览需要 Core 制品，请先运行桌面 dev:prepare')
-        })
-        await mkdir(directory, { recursive: true, mode: 0o700 })
-        const host = await CoreHost.launch(artifact.node, artifact.entry, join(directory, 'core.db'),
-          artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule, undefined, mediaToolsDirectory)
-        host.onProjectWrite = () => projectSyncSchedule?.wake()
-        host.setHostRequestHandler(async ({ method, params, signal }) => {
-          if (method === 'agent.memory.compaction.delegated') return await memorySync?.delegated() ?? false
-          if (method === 'agent.memory.history.changed') { memorySync?.wake(); return null }
-          if (method === 'agent.log.append' && params.diagnostic === true && typeof params.line === 'string'
-            && /^\{"event":"scheduled_instruction_failed","phase":"(?:targets|execution)","category":"[a-z_]{1,32}"\}\n$/u.test(params.line)) {
-            diagnostic(params.line)
-            return null
-          }
-          if (method === 'agent.tools.policy' && Object.keys(params).length === 0) return { disabledTools: [] }
-          if (method.startsWith('agent.schedules.im.')) return desktopScheduledImRequest(method, params, signal) ?? scheduledIm(method, params, signal)
-          if (method === 'agent.im.sendLinks') return imAttachments.sendLinks(params, signal)
-          if (method === 'agent.im.authorizeGroupTool' || method === 'agent.im.readGroupMemoryContext') {
-            const gateway = params.platform === 'qq' ? qq : params.platform === 'feishu' ? feishu
-              : params.platform === 'telegram' ? telegram : undefined
-            return method === 'agent.im.authorizeGroupTool'
-              ? await gateway?.authorizeGroupTool(params, signal) ?? false
-              : await gateway?.readGroupMemoryContext(params, signal) ?? null
-          }
-          if (method === 'agent.im.snapshot') {
-            const channels = await Promise.all(['feishu', 'qq', 'wechat', 'telegram'].map(async platform =>
-              [platform, Boolean(await (desktopScheduledImRequest('agent.schedules.im.privateTarget', { platform }, signal)
-              ?? scheduledIm('agent.schedules.im.privateTarget', { platform }, signal)))]))
-            return Object.fromEntries(channels)
-          }
-          if (method === 'agent.memory.resolveEmbedding') return await resolveEmbedding() ?? null
-          if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return model.resolveRunModelSelection()
-          if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)
-            return model.resolveReflectionModel(params.modelIdentity, params.modelId)
-          if (isDesktopPaidSearchMethod(method)) return paidSearch(method, params, signal)
-          if (method === 'agent.email.accounts' && Object.keys(params).length === 0) return desktopMail.listAccounts()
-          if (method === 'agent.email.list') return desktopMail.listForAgent(params, signal)
-          if (method === 'agent.email.attachments') return desktopMail.inspectAgentAttachments(params, signal)
-          if (method === 'agent.email.send') return desktopMail.sendForAgent(params, signal)
-          if (Object.keys(params).length === 1 && Number.isSafeInteger(params.projectId) && params.projectId > 0) {
-            if (method === 'agent.files.workspaceList') return files.agentWorkspaceList()
-            if (method === 'agent.files.projectWorkspaceBinding') return files.handlers[DESKTOP_CHANNELS.files]({
-              action: 'project-workspace-binding', projectId: params.projectId, directoryId: params.directoryId, bound: params.bound,
-            })
-            if (method === 'agent.files.projectOverview') return files.agentProjectFileOverview(params.projectId, signal)
-            if (method === 'agent.files.projectPath') return files.agentProjectFilePath(params.projectId)
-          }
-          if (method === 'agent.files.workspaceRoot' && Object.keys(params).length === 1 && typeof params.directoryId === 'string')
-            return files.agentWorkspaceRoot(params.directoryId)
-          if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
-            && typeof params.path === 'string' && params.path.length <= 4096 && params.referenceOnly === true)
-            return files.openAgentFolder(params.path, signal)
-          if (method === 'agent.files.globalSearch') return files.globalFileSearch(params.queries, params.mode, params.perType, signal)
-          if (method === 'agent.files.searchReferences' && Object.keys(params).length === 1
-            && typeof params.query === 'string' && params.query.length <= 4096)
-            return files.handlers[DESKTOP_CHANNELS.files]({ action: 'search', query: params.query })
-          if (method === 'agent.files.resolveWorkspaceReference' && Object.keys(params).length === 1 && typeof params.id === 'string')
-            return files.resolveWorkspaceReference(params.id)
-          if (method === 'agent.files.resolveDroppedReference') return null
-          if (method === 'agent.media.transcribe')
-            return transcribeDesktopToolAudio(params, signal, (input, requestSignal) => transcribeToolAudio({
-              type: 'audio', raw: input.bytes, mime: input.mime, ext: input.ext,
-            }, requestSignal))
-          if (method === 'network.resolveProxy') return previewProxy(new URL(params.origin)) ?? null
-          throw new DesktopError('unsupported', '浏览器预览未配置此宿主能力')
-        })
-        return host
-      })
-      let activeManifest
-      let starting
-      let waitingForIdle
-      async function activateCore(manifest, replace = false) {
-        if (replace) {
-          await lifecycle.pause()
-          activeManifest = undefined
-          report('host.stopped')
+      const installationDirectory = desktopPreviewDataDirectory(desktopRoot, homedir())
+      const filesRoot = join(installationDirectory, 'Gugu-data')
+      const encryption = createDesktopPreviewEncryption(join(installationDirectory, 'credentials'))
+      const installationSessions = createRemoteSessionStore(join(installationDirectory, 'credentials'), encryption)
+      const standalone = !process.env.GUGU_DESKTOP_PREVIEW_SOCKET
+      let initialAccount = standalone ? await installationSessions.read() : null
+      const workspaces = standalone ? await createDesktopWorkspaces(installationDirectory, filesRoot, initialAccount !== null) : null
+      if (workspaces?.migrated && initialAccount) {
+        await installationSessions.clear()
+        initialAccount = null
+      }
+      let dispatchWorkspace
+      let transitioning = false
+      async function openWorkspace(activeAccount, prepare = false) {
+        let projectSyncSchedule
+        let stopRemoteSync
+        let localSeed
+        const gateways = []
+        const streams = new Set()
+        let lifecycle
+        closeWorkspace = async () => {
+          stopRemoteSync?.()
+          projectSyncSchedule?.stop()
+          for (const stream of streams) stream.destroy()
+          try { await Promise.allSettled(gateways.map(gateway => gateway.stop())) }
+          finally { await lifecycle?.close() }
+          localSeed?.stop()
         }
-        await lifecycle.start()
-        activeManifest = manifest
-        report('host.started')
-        void lifecycle.request('agent.memory.resumeReflections').catch(() => {})
-      }
-      function startCore() {
-        if (starting) return starting
-        return stat(join(artifactRoot, 'manifest.json')).catch(() => {
-          throw new DesktopError('artifact_invalid', '桌面预览需要 Core 制品，请先运行桌面 dev:prepare')
-        }).then(info => {
-          if (starting) return starting
-          const manifest = `${info.ino}:${info.mtimeMs}:${info.size}`
-          if (activeManifest === manifest) return
-          if (!activeManifest) {
-            starting = activateCore(manifest).catch(error => {
-              report('host.start_failed', { error })
-              throw error
-            }).finally(() => { starting = undefined })
-            return starting
-          }
-          // 等待期间仍向旧 Core 转发请求，包括任务继续执行所需的请求。
-          waitingForIdle ??= lifecycle.whenIdle(() => {
-            starting = activateCore(manifest, true).finally(() => { starting = undefined })
-            return starting
-          }).catch(error => report('host.start_failed', { error }))
-            .finally(() => { waitingForIdle = undefined })
-        })
-      }
-      const files = desktopFiles(filesRoot, undefined, join(directory, 'file-workspaces.json'), directory,
-        async id => {
-          await startCore()
-          return lifecycle.request('projects.board.get', { id })
-        })
-      const credentialDirectory = join(directory, 'credentials')
-      const encryption = createDesktopPreviewEncryption(credentialDirectory)
-      // Vite 预览没有 Electron 系统代理解析器，使用开发进程的代理设置。
-      const previewProxy = url => proxyFor(url, proxyOptionsFromEnvironment(process.env))
-      const resolveModelProxy = async url => {
-        await startCore()
-        const settings = await lifecycle.request('preferences.desktop.get')
-        return settings.useSystemProxy ? previewProxy(url) : undefined
-      }
-      const audio = createImAudioProcessor(desktopMediaTools(mediaToolsDirectory))
-      const transcribeToolAudio = createDesktopVoiceTranscriber(credentialDirectory, encryption, audio, resolveModelProxy)
-      const imVoice = {
-        transcribe: createDesktopImVoiceTranscriber(credentialDirectory, encryption, audio, resolveModelProxy,
-          code => report('gateway.degraded', { code })).transcribe,
-        report: error => report('gateway.degraded', { code: 'im_voice_failed', error }),
-      }
-      const model = createDesktopAgentModelService(createDesktopAgentModelStore(credentialDirectory, encryption), resolveModelProxy)
-      const host = { async request(method, params) {
-        await startCore()
-        return lifecycle.request(method, params)
-      } }
-      const admit = createDesktopImInbox(host, encryption, directory)
-      const imAttachments = createDesktopImAttachmentSender(credentialDirectory, encryption)
-      const dispatch = createDesktopImDispatch(host, encryption, model, () => host.request('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register)
-      const callback = createDesktopImCallback(host, model)
-      const telegram = createDesktopTelegramGateway(credentialDirectory, encryption, undefined, resolveModelProxy, admit, dispatch, callback)
-      const newTransport = () => createNodeProviderTransport(desktopTransportOptions(false, resolveModelProxy))
-      const refresh = async gateway => { gateway.refresh(); await gateway.settled() }
-      const wechatPairing = createDesktopWechatPairing(credentialDirectory, encryption, randomUUID(), newTransport(), () => refresh(wechat))
-      const wechatReach = createDesktopWechatReach(credentialDirectory, encryption)
-      const wechat = createDesktopWechatGateway(wechatPairing, admit, dispatch, newTransport, createDesktopWechatCursor(credentialDirectory, encryption), (code, error) => report('gateway.degraded', { code, error }), wechatReach)
-      const feishuPairing = createDesktopFeishuPairing(credentialDirectory, encryption, randomUUID(), newTransport(), () => refresh(feishu))
-      const feishu = createDesktopFeishuGateway(feishuPairing, admit, dispatch, newTransport, undefined, callback)
-      const qqPairing = createDesktopQqPairing(credentialDirectory, encryption, randomUUID(), newTransport(), () => qq.refresh())
-      const qq = createDesktopQqGateway(qqPairing, admit, dispatch, newTransport,
-        undefined, callback,
-        (code, error) => report('gateway.degraded', { code, error }), {
-          host, encryption, dataDirectory: directory, voice: imVoice,
-          references: createDesktopQqReferences(directory, encryption),
-        })
-      const scheduledIm = bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing, wechatReach, telegram, transport: newTransport })
-      const resolveEmbedding = createDesktopEmbeddingResolver(credentialDirectory, encryption)
-      gateways.push(telegram, wechat, feishu, qq)
-      let startingIm
-      const getDeviceId = () => getDesktopDeviceId(directory)
-      const projectSyncEpoch = randomUUID()
-      let projectSyncRevision = 0
-      const projectSync = createDesktopProjectSync(host, fetch, () => { projectSyncRevision++ })
-      const remoteSessions = createRemoteSessionStore(credentialDirectory, encryption)
-      const desktopMail = createDesktopMailService(credentialDirectory, encryption, undefined, undefined, undefined, resolveModelProxy)
-      const paidSearch = createDesktopPaidSearchHost(remoteSessions, fetch, id =>
-        readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
-      // 有桌面进程时，由桌面宿主负责同步，预览只转发请求。
-      const notificationListeners = new Set()
-      const preferenceListeners = new Set()
-      const preferenceSync = createDesktopPreferenceSync(fetch, () => {
-        for (const notify of preferenceListeners) notify()
-      }, () => host.request('preferences.desktop.get'))
-      memorySync = !process.env.GUGU_DESKTOP_PREVIEW_SOCKET
-        ? createDesktopMemorySync(host, fetch, createDesktopMemorySyncStore(credentialDirectory, encryption), {
-          deviceId: getDeviceId, compact: model.compactMemory,
-        })
-        : undefined
-      if (!process.env.GUGU_DESKTOP_PREVIEW_SOCKET) {
-        const stopMemoryChanges = lifecycle.onAgentMemoryChanged(() => memorySync?.wake())
-        projectSyncSchedule = createProjectSyncSchedule()
-        const events = createDesktopSyncEvents(fetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected,
-          () => { for (const notify of notificationListeners) notify() }, preferenceSync.refresh, () => memorySync?.wake())
-        const stopPresence = startDesktopPresence(remoteSessions, fetch)
-        let changed = false
-        function startAccountSync(session) {
-          preferenceSync.setSession(session)
-          memorySync?.setSession(session)
-          events.start(session)
+        const workspace = workspaces ? await workspaces.resolve(activeAccount) : { directory: installationDirectory, files: filesRoot }
+        if (standalone) {
+          process.env.GUGU_DESKTOP_MEMORY_ROOT = filesRoot
+          if (activeAccount === null) process.env.GUGU_DESKTOP_LOCAL_OWNER_ID = workspace.uid
+          else delete process.env.GUGU_DESKTOP_LOCAL_OWNER_ID
         }
-        const unsubscribe = remoteSessions.onChange(session => { changed = true; startAccountSync(session) })
-        void remoteSessions.read().then(session => { if (!changed) startAccountSync(session) }).catch(() => {})
-        stopRemoteSync = () => { changed = true; unsubscribe(); stopMemoryChanges(); memorySync?.setSession(null); events.stop(); stopPresence() }
-      }
-      const handlers = {
-        [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
-        ...createRemoteNotificationHandlers(remoteSessions, fetch, createRemoteNotificationCache(credentialDirectory, encryption)),
-        ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register,
-          createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake()), memorySync),
-        ...desktopLogHandlers(directory),
-        ...desktopMail.handlers,
-        ...files.handlers,
-        ...workspaceHandlers(lifecycle, async () => null, files.globalFileSearch, async id => {
-          const file = await files.resolveWorkspaceReference(id)
-          return file?.relativePath.split('/').at(-1) ?? null
-        }),
-        ...agentSessionHandlers(lifecycle, model, undefined, createDesktopEmbeddingResolver(credentialDirectory, encryption),
-          ids => removeDesktopAgentAttachmentFiles(directory, ids)),
-        ...desktopAgentAttachmentHandlers(lifecycle, directory,
-          createDesktopRecordingTranscriber(credentialDirectory, encryption, resolveModelProxy)),
-        ...auxiliaryModelHandlers(credentialDirectory, encryption, resolveModelProxy,
-          () => lifecycle.request('agent.memory.invalidateEmbedding')),
-        ...agentModelHandlers(model),
-        ...telegramHandlers(telegram),
-        ...pairingHandlers('wechat', wechatPairing, wechat.health),
-        ...pairingHandlers('feishu', feishuPairing, feishu.health),
-        ...pairingHandlers('qq', qqPairing, qq.health),
-        ...resourceHandlers(lifecycle, resolveModelProxy),
-        [DESKTOP_CHANNELS.appearance]: async options => {
-          if (options?.refreshRemote === true) await preferenceSync.refresh()
-          return { ...await host.request('preferences.desktop.get'), ...preferenceSync.overlay() }
-        },
-        [DESKTOP_CHANNELS.updateAppearance]: async patch => {
-          const local = await preferenceSync.save(patch)
-          const saved = local && typeof local === 'object' && !Array.isArray(local) && !Object.keys(local).length
-            ? await host.request('preferences.desktop.get')
-            : await host.request('preferences.desktop.update', { patch: local })
-          return { ...saved, ...preferenceSync.overlay() }
-        },
-        ...scheduleHandlers(lifecycle, async () => {
-          throw new DesktopError('unsupported', '浏览器预览无法发送桌面系统通知')
-        }, false),
-      }
-      server.middlewares.use((req, res, next) => {
-        const methods = previewMethods.get(req.url)
-        const content = req.url?.startsWith('/__local-files/content?')
-        const upload = req.url?.startsWith('/__local-files/upload?')
-        const attachment = req.url === previewAttachmentPath
-        if (!methods && !content && !upload && !attachment) return next()
-        const port = req.socket.localPort
-        const trusted = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
-          && [...loopbackHosts].some(host => req.headers.host === `${host}:${port}`)
-          && req.headers.origin === `http://${req.headers.host}`
-        const permittedFile = content
-          ? ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
-            && [...loopbackHosts].some(host => req.headers.host === `${host}:${port}`)
-            && req.headers['sec-fetch-site'] === 'same-origin' && req.method === 'GET'
-          : upload && trusted && req.method === 'POST' && req.headers['content-type'] === 'application/octet-stream'
-        if ((content || upload) && !permittedFile) { res.writeHead(403).end(); return }
-        const trustedCall = trusted && req.method === 'POST'
-          && (req.headers['content-type'] === 'application/json'
-            || (attachment && req.headers['content-type'] === 'application/octet-stream'))
-        if (!trustedCall) res.statusCode = 403
-        const socketPath = process.env.GUGU_DESKTOP_PREVIEW_SOCKET
-        const secret = process.env.GUGU_DESKTOP_PREVIEW_SECRET
-        if ((trustedCall || permittedFile) && socketPath && secret &&
-          (content || upload || workspacePreviewEndpoints.has(req.url) || req.url === mailPreviewRoute.endpoint || req.url === resourcesPreviewRoute.endpoint || req.url === '/__desktop-preview/files' || req.url === '/__desktop-preview/im' || req.url === '/__desktop-preview/logs' || req.url === '/__desktop-preview/preferences' || req.url === agentModelPreviewPath || req.url === agentSessionPreviewPath || attachment)) {
-          const upstream = request({
-            socketPath, path: req.url, method: req.method,
-            headers: { ...(req.headers['content-type'] ? { 'Content-Type': req.headers['content-type'] } : {}),
-              ...(content && req.headers.range ? { Range: req.headers.range } : {}),
-              ...(attachment && req.headers['content-type'] === 'application/octet-stream' ? {
-                'x-gugu-attachment-name': req.headers['x-gugu-attachment-name'] ?? '',
-                'x-gugu-attachment-type': req.headers['x-gugu-attachment-type'] ?? '',
-                'x-gugu-attachment-voice': req.headers['x-gugu-attachment-voice'] ?? '0',
-              } : {}), Accept: req.headers.accept ?? 'application/json', Authorization: secret },
-          }, response => {
-            res.writeHead(response.statusCode ?? 502, response.headers)
-            response.pipe(res)
+        const directory = workspace.directory
+        let switching = false
+        const report = createDesktopRuntimeLog(directory)
+        const { diagnostic } = desktopLogSinks(directory)
+        let memorySync
+        lifecycle = new DesktopLifecycle(async () => {
+          const artifact = await verifyArtifact(artifactRoot).catch(() => {
+            throw new DesktopError('artifact_invalid', '桌面预览需要 Core 制品，请先运行桌面 dev:prepare')
           })
-          res.once('close', () => upstream.destroy())
-          upstream.on('error', () => {
-            if (res.headersSent) return res.destroy()
-            if (content) { res.writeHead(503).end(); return }
+          await mkdir(directory, { recursive: true, mode: 0o700 })
+          const host = await CoreHost.launch(artifact.node, artifact.entry, workspace.database,
+            artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule, undefined, mediaToolsDirectory, workspace.uid, activeAccount === null)
+          if (host.ownerId !== workspace.uid) {
+            await host.close()
+            throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')
+          }
+          host.onProjectWrite = () => projectSyncSchedule?.wake()
+          host.setHostRequestHandler(async ({ method, params, signal }) => {
+            if (method === 'agent.memory.compaction.delegated') return await memorySync?.delegated() ?? false
+            if (method === 'agent.memory.history.changed') { memorySync?.wake(); return null }
+            if (method === 'agent.log.append' && params.diagnostic === true && typeof params.line === 'string'
+              && /^\{"event":"scheduled_instruction_failed","phase":"(?:targets|execution)","category":"[a-z_]{1,32}"\}\n$/u.test(params.line)) {
+              diagnostic(params.line)
+              return null
+            }
+            if (method === 'agent.tools.policy' && Object.keys(params).length === 0) return { disabledTools: [] }
+            if (method.startsWith('agent.schedules.im.')) return desktopScheduledImRequest(method, params, signal) ?? scheduledIm(method, params, signal)
+            if (method === 'agent.im.sendLinks') return imAttachments.sendLinks(params, signal)
+            if (method === 'agent.im.authorizeGroupTool' || method === 'agent.im.readGroupMemoryContext') {
+              const gateway = params.platform === 'qq' ? qq : params.platform === 'feishu' ? feishu
+                : params.platform === 'telegram' ? telegram : undefined
+              return method === 'agent.im.authorizeGroupTool'
+                ? await gateway?.authorizeGroupTool(params, signal) ?? false
+                : await gateway?.readGroupMemoryContext(params, signal) ?? null
+            }
+            if (method === 'agent.im.snapshot') {
+              const channels = await Promise.all(['feishu', 'qq', 'wechat', 'telegram'].map(async platform =>
+                [platform, Boolean(await (desktopScheduledImRequest('agent.schedules.im.privateTarget', { platform }, signal)
+                ?? scheduledIm('agent.schedules.im.privateTarget', { platform }, signal)))]))
+              return Object.fromEntries(channels)
+            }
+            if (method === 'agent.memory.resolveEmbedding') return await resolveEmbedding() ?? null
+            if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return model.resolveRunModelSelection()
+            if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)
+              return model.resolveReflectionModel(params.modelIdentity, params.modelId)
+            if (isDesktopPaidSearchMethod(method)) return paidSearch(method, params, signal)
+            if (method === 'agent.email.accounts' && Object.keys(params).length === 0) return desktopMail.listAccounts()
+            if (method === 'agent.email.list') return desktopMail.listForAgent(params, signal)
+            if (method === 'agent.email.attachments') return desktopMail.inspectAgentAttachments(params, signal)
+            if (method === 'agent.email.send') return desktopMail.sendForAgent(params, signal)
+            if (Object.keys(params).length === 1 && Number.isSafeInteger(params.projectId) && params.projectId > 0) {
+              if (method === 'agent.files.workspaceList') return files.agentWorkspaceList()
+              if (method === 'agent.files.projectWorkspaceBinding') return files.handlers[DESKTOP_CHANNELS.files]({
+                action: 'project-workspace-binding', projectId: params.projectId, directoryId: params.directoryId, bound: params.bound,
+              })
+              if (method === 'agent.files.projectOverview') return files.agentProjectFileOverview(params.projectId, signal)
+              if (method === 'agent.files.projectPath') return files.agentProjectFilePath(params.projectId)
+            }
+            if (method === 'agent.files.workspaceRoot' && Object.keys(params).length === 1 && typeof params.directoryId === 'string')
+              return files.agentWorkspaceRoot(params.directoryId)
+            if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
+              && typeof params.path === 'string' && params.path.length <= 4096 && params.referenceOnly === true)
+              return files.openAgentFolder(params.path, signal)
+            if (method === 'agent.files.globalSearch') return files.globalFileSearch(params.queries, params.mode, params.perType, signal)
+            if (method === 'agent.files.searchReferences' && Object.keys(params).length === 1
+              && typeof params.query === 'string' && params.query.length <= 4096)
+              return files.handlers[DESKTOP_CHANNELS.files]({ action: 'search', query: params.query })
+            if (method === 'agent.files.resolveWorkspaceReference' && Object.keys(params).length === 1 && typeof params.id === 'string')
+              return files.resolveWorkspaceReference(params.id)
+            if (method === 'agent.files.resolveDroppedReference') return null
+            if (method === 'agent.media.transcribe')
+              return transcribeDesktopToolAudio(params, signal, (input, requestSignal) => transcribeToolAudio({
+                type: 'audio', raw: input.bytes, mime: input.mime, ext: input.ext,
+              }, requestSignal))
+            if (method === 'network.resolveProxy') return previewProxy(new URL(params.origin)) ?? null
+            throw new DesktopError('unsupported', '浏览器预览未配置此宿主能力')
+          })
+          return host
+        })
+        let activeManifest
+        let starting
+        let waitingForIdle
+        async function activateCore(manifest, replace = false) {
+          if (replace) {
+            await lifecycle.pause()
+            activeManifest = undefined
+            report('host.stopped')
+          }
+          await lifecycle.start()
+          activeManifest = manifest
+          report('host.started')
+          void lifecycle.request('agent.memory.resumeReflections').catch(() => {})
+        }
+        function startCore() {
+          if (starting) return starting
+          return stat(join(artifactRoot, 'manifest.json')).catch(() => {
+            throw new DesktopError('artifact_invalid', '桌面预览需要 Core 制品，请先运行桌面 dev:prepare')
+          }).then(info => {
+            if (starting) return starting
+            const manifest = `${info.ino}:${info.mtimeMs}:${info.size}`
+            if (activeManifest === manifest) return
+            if (!activeManifest) {
+              starting = activateCore(manifest).catch(error => {
+                report('host.start_failed', { error })
+                throw error
+              }).finally(() => { starting = undefined })
+              return starting
+            }
+            // 等待期间仍向旧 Core 转发请求，包括任务继续执行所需的请求。
+            waitingForIdle ??= lifecycle.whenIdle(() => {
+              starting = activateCore(manifest, true).finally(() => { starting = undefined })
+              return starting
+            }).catch(error => report('host.start_failed', { error }))
+              .finally(() => { waitingForIdle = undefined })
+          })
+        }
+        const files = desktopFiles(workspace.files, undefined, join(directory, 'file-workspaces.json'), [directory, installationDirectory, filesRoot],
+          async id => {
+            await startCore()
+            return lifecycle.request('projects.board.get', { id })
+          }, workspace.uid)
+        const credentialDirectory = directory
+        // Vite 预览没有 Electron 系统代理解析器，使用开发进程的代理设置。
+        const previewProxy = url => proxyFor(url, proxyOptionsFromEnvironment(process.env))
+        const resolveModelProxy = async url => {
+          await startCore()
+          const settings = await lifecycle.request('preferences.desktop.get')
+          return settings.useSystemProxy ? previewProxy(url) : undefined
+        }
+        const cloudVoice = createDesktopCloudVoice({ read: () => remoteSessions.read() }, fetch)
+        const audio = createImAudioProcessor(desktopMediaTools(mediaToolsDirectory))
+        const transcribeToolAudio = createDesktopVoiceTranscriber(credentialDirectory, encryption, audio, resolveModelProxy, cloudVoice)
+        const imVoice = {
+          transcribe: createDesktopImVoiceTranscriber(credentialDirectory, encryption, audio, resolveModelProxy,
+            code => report('gateway.degraded', { code }), cloudVoice).transcribe,
+          report: error => report('gateway.degraded', { code: 'im_voice_failed', error }),
+        }
+        const model = createDesktopAgentModelService(createDesktopAgentModelStore(credentialDirectory, encryption), resolveModelProxy)
+        const host = { async request(method, params) {
+          await startCore()
+          return lifecycle.request(method, params)
+        } }
+        const admit = createDesktopImInbox(host, encryption, directory)
+        const imAttachments = createDesktopImAttachmentSender(credentialDirectory, encryption)
+        const dispatch = createDesktopImDispatch(host, encryption, model, () => host.request('preferences.desktop.get'), (code, error, rpcMethod) => report('gateway.degraded', { code, error, rpcMethod }), imAttachments.register)
+        const callback = createDesktopImCallback(host, model)
+        const telegram = createDesktopTelegramGateway(credentialDirectory, encryption, undefined, resolveModelProxy, admit, dispatch, callback)
+        const newTransport = () => createNodeProviderTransport(desktopTransportOptions(false, resolveModelProxy))
+        const refresh = async gateway => { gateway.refresh(); await gateway.settled() }
+        const wechatPairing = createDesktopWechatPairing(credentialDirectory, encryption, randomUUID(), newTransport(), () => refresh(wechat))
+        const wechatReach = createDesktopWechatReach(credentialDirectory, encryption)
+        const wechat = createDesktopWechatGateway(wechatPairing, admit, dispatch, newTransport, createDesktopWechatCursor(credentialDirectory, encryption), (code, error) => report('gateway.degraded', { code, error }), wechatReach)
+        const feishuPairing = createDesktopFeishuPairing(credentialDirectory, encryption, randomUUID(), newTransport(), () => refresh(feishu))
+        const feishu = createDesktopFeishuGateway(feishuPairing, admit, dispatch, newTransport, undefined, callback)
+        const qqPairing = createDesktopQqPairing(credentialDirectory, encryption, randomUUID(), newTransport(), () => qq.refresh())
+        const qq = createDesktopQqGateway(qqPairing, admit, dispatch, newTransport,
+          undefined, callback,
+          (code, error) => report('gateway.degraded', { code, error }), {
+            host, encryption, dataDirectory: directory, voice: imVoice,
+            references: createDesktopQqReferences(directory, encryption),
+          })
+        const scheduledIm = bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing, wechatReach, telegram, transport: newTransport })
+        const resolveEmbedding = createDesktopEmbeddingResolver(credentialDirectory, encryption)
+        gateways.push(telegram, wechat, feishu, qq)
+        let startingIm
+        const getDeviceId = () => getDesktopDeviceId(installationDirectory)
+        const projectSyncEpoch = randomUUID()
+        let projectSyncRevision = 0
+        const projectSync = createDesktopProjectSync(host, fetch, () => { projectSyncRevision++ })
+        const remoteSessions = {
+          ...installationSessions,
+          async read() {
+            if (!standalone || switching) return null
+            const current = await installationSessions.read()
+            return !switching && sameDesktopWorkspaceAccount(current, activeAccount) ? current : null
+          },
+        }
+        async function switchWorkspace(next) {
+          if (!workspaces) throw new DesktopError('closed', '请在桌面应用切换账号')
+          if (sameDesktopWorkspaceAccount(activeAccount, next)) return false
+          if (transitioning || switching) throw new DesktopError('closed', '正在切换工作区')
+          if (localSeed?.isBusy()) throw new DesktopError('conflict', '请等本地数据同步完成后再切换工作区')
+          switching = transitioning = true
+          try {
+            await workspaces.resolve(next)
+            await closeWorkspace()
+            try {
+              const ready = await openWorkspace(next, true)
+              if (next) await installationSessions.write(next)
+              else await installationSessions.clear()
+              dispatchWorkspace = ready
+            } catch (error) {
+              report('host.start_failed', { error })
+              await closeWorkspace()
+              dispatchWorkspace = await openWorkspace(activeAccount, true)
+              throw new DesktopError('workspace_switch_failed', '切换工作区失败，已返回原工作区')
+            }
+            return true
+          } finally {
+            switching = transitioning = false
+          }
+        }
+        const desktopMail = createDesktopMailService(credentialDirectory, encryption, undefined, undefined, undefined, resolveModelProxy)
+        const paidSearch = createDesktopPaidSearchHost(remoteSessions, fetch, id =>
+          readDesktopAgentAttachment(host, directory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+        // 有桌面进程时，由桌面宿主负责同步，预览只转发请求。
+        const notificationListeners = new Set()
+        const preferenceListeners = new Set()
+        const preferenceSync = createDesktopPreferenceSync(fetch, () => {
+          for (const notify of preferenceListeners) notify()
+        }, () => host.request('preferences.desktop.get'))
+        memorySync = !process.env.GUGU_DESKTOP_PREVIEW_SOCKET
+          ? createDesktopMemorySync(host, fetch, createDesktopMemorySyncStore(credentialDirectory, encryption), {
+            deviceId: getDeviceId, compact: model.compactMemory,
+          })
+          : undefined
+        if (!process.env.GUGU_DESKTOP_PREVIEW_SOCKET) {
+          const stopMemoryChanges = lifecycle.onAgentMemoryChanged(() => memorySync?.wake())
+          projectSyncSchedule = createProjectSyncSchedule()
+          const events = createDesktopSyncEvents(fetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected,
+            () => { for (const notify of notificationListeners) notify() }, preferenceSync.refresh, () => memorySync?.wake())
+          const stopPresence = startDesktopPresence(remoteSessions, fetch)
+          let changed = false
+          function startAccountSync(session) {
+            preferenceSync.setSession(session)
+            memorySync?.setSession(session)
+            events.start(session)
+          }
+          const unsubscribe = remoteSessions.onChange(session => { changed = true; startAccountSync(session) })
+          if (!prepare) void remoteSessions.read().then(session => { if (!changed) startAccountSync(session) }).catch(() => {})
+          stopRemoteSync = () => { changed = true; unsubscribe(); stopMemoryChanges(); memorySync?.setSession(null); events.stop(); stopPresence() }
+        }
+        localSeed = workspaces && createLocalWorkspaceSync({
+          readSession: remoteSessions.read,
+          source: () => workspaces.resolve(null),
+          projectSync,
+          request: fetch,
+          async launch(database, root, owner) {
+            const artifact = await verifyArtifact(artifactRoot)
+            return CoreHost.launch(artifact.node, artifact.entry, database, artifact.manifest,
+              undefined, root, artifact.workerEntry, artifact.agentRuntimeModule, report, mediaToolsDirectory, owner, true)
+          },
+        })
+        const handlers = {
+          [DESKTOP_CHANNELS.syncLocalWorkspace]: target => {
+            if (!localSeed) throw new DesktopError('closed', '请在桌面应用同步本地数据')
+            return localSeed.sync(target)
+          },
+          [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
+          ...createRemoteNotificationHandlers(remoteSessions, fetch, createRemoteNotificationCache(credentialDirectory, encryption)),
+          ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register,
+            createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake()), memorySync, switchWorkspace),
+          ...desktopLogHandlers(directory),
+          ...desktopMail.handlers,
+          ...files.handlers,
+          ...workspaceHandlers(lifecycle, async () => null, files.globalFileSearch, async id => {
+            const file = await files.resolveWorkspaceReference(id)
+            return file?.relativePath.split('/').at(-1) ?? null
+          }),
+          ...agentSessionHandlers(lifecycle, model, undefined, createDesktopEmbeddingResolver(credentialDirectory, encryption),
+            ids => removeDesktopAgentAttachmentFiles(directory, ids)),
+          ...desktopAgentAttachmentHandlers(lifecycle, directory,
+            createDesktopRecordingTranscriber(credentialDirectory, encryption, resolveModelProxy, cloudVoice)),
+          ...auxiliaryModelHandlers(credentialDirectory, encryption, resolveModelProxy,
+            () => lifecycle.request('agent.memory.invalidateEmbedding'), cloudVoice),
+          ...agentModelHandlers(model),
+          ...telegramHandlers(telegram),
+          ...pairingHandlers('wechat', wechatPairing, wechat.health),
+          ...pairingHandlers('feishu', feishuPairing, feishu.health),
+          ...pairingHandlers('qq', qqPairing, qq.health),
+          ...resourceHandlers(lifecycle, resolveModelProxy),
+          [DESKTOP_CHANNELS.appearance]: async options => {
+            if (options?.refreshRemote === true) await preferenceSync.refresh()
+            return { ...await host.request('preferences.desktop.get'), ...preferenceSync.overlay() }
+          },
+          [DESKTOP_CHANNELS.updateAppearance]: async patch => {
+            const local = await preferenceSync.save(patch)
+            const saved = local && typeof local === 'object' && !Array.isArray(local) && !Object.keys(local).length
+              ? await host.request('preferences.desktop.get')
+              : await host.request('preferences.desktop.update', { patch: local })
+            return { ...saved, ...preferenceSync.overlay() }
+          },
+          ...scheduleHandlers(lifecycle, async () => {
+            throw new DesktopError('unsupported', '浏览器预览无法发送桌面系统通知')
+          }, false),
+        }
+        if (prepare) await startCore()
+        return (req, res, next) => {
+          const methods = previewMethods.get(req.url)
+          const content = req.url?.startsWith('/__local-files/content?')
+          const upload = req.url?.startsWith('/__local-files/upload?')
+          const attachment = req.url === previewAttachmentPath
+          if (!methods && !content && !upload && !attachment) return next()
+          if (switching) { res.writeHead(503).end(); return }
+          const port = req.socket.localPort
+          const trusted = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+            && [...loopbackHosts].some(host => req.headers.host === `${host}:${port}`)
+            && req.headers.origin === `http://${req.headers.host}`
+          const permittedFile = content
+            ? ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+              && [...loopbackHosts].some(host => req.headers.host === `${host}:${port}`)
+              && req.headers['sec-fetch-site'] === 'same-origin' && req.method === 'GET'
+            : upload && trusted && req.method === 'POST' && req.headers['content-type'] === 'application/octet-stream'
+          if ((content || upload) && !permittedFile) { res.writeHead(403).end(); return }
+          const trustedCall = trusted && req.method === 'POST'
+            && (req.headers['content-type'] === 'application/json'
+              || (attachment && req.headers['content-type'] === 'application/octet-stream'))
+          if (!trustedCall) res.statusCode = 403
+          const socketPath = process.env.GUGU_DESKTOP_PREVIEW_SOCKET
+          const secret = process.env.GUGU_DESKTOP_PREVIEW_SECRET
+          if ((trustedCall || permittedFile) && socketPath && secret) {
+            const upstream = request({
+              socketPath, path: req.url, method: req.method,
+              headers: { ...(req.headers['content-type'] ? { 'Content-Type': req.headers['content-type'] } : {}),
+                ...(content && req.headers.range ? { Range: req.headers.range } : {}),
+                ...(req.headers['x-gugu-workspace'] ? { 'x-gugu-workspace': req.headers['x-gugu-workspace'] } : {}),
+                ...(attachment && req.headers['content-type'] === 'application/octet-stream' ? {
+                  'x-gugu-attachment-name': req.headers['x-gugu-attachment-name'] ?? '',
+                  'x-gugu-attachment-type': req.headers['x-gugu-attachment-type'] ?? '',
+                  'x-gugu-attachment-voice': req.headers['x-gugu-attachment-voice'] ?? '0',
+                } : {}), Accept: req.headers.accept ?? 'application/json', Authorization: secret },
+            }, response => {
+              res.writeHead(response.statusCode ?? 502, response.headers)
+              response.pipe(res)
+            })
+            res.once('close', () => upstream.destroy())
+            upstream.on('error', () => {
+              if (res.headersSent) return res.destroy()
+              if (content) { res.writeHead(503).end(); return }
+              res.setHeader('Content-Type', 'application/json; charset=utf-8')
+              res.setHeader('Cache-Control', 'no-store')
+              res.end(JSON.stringify({ ok: false, error: { code: 'closed', message: '桌面应用正在启动或已退出' } }))
+            })
+            req.pipe(upstream)
+            return
+          }
+          if (trustedCall || permittedFile) {
+            if (!standalone) { res.writeHead(503).end(); return }
+            res.setHeader('X-Gugu-Workspace', workspace.uid)
+            if (req.headers['x-gugu-workspace'] && req.headers['x-gugu-workspace'] !== workspace.uid) {
+              res.writeHead(409).end()
+              return
+            }
+          }
+          if (content || upload) {
+            void servePreviewFile(req, res, files, content ? 'content' : 'upload')
+            return
+          }
+          if (attachment) {
             res.setHeader('Content-Type', 'application/json; charset=utf-8')
             res.setHeader('Cache-Control', 'no-store')
-            res.end(JSON.stringify({ ok: false, error: { code: 'closed', message: '桌面应用正在启动或已退出' } }))
-          })
-          req.pipe(upstream)
-          return
-        }
-        if (content || upload) {
-          void servePreviewFile(req, res, files, content ? 'content' : 'upload')
-          return
-        }
-        if (attachment) {
-          res.setHeader('Content-Type', 'application/json; charset=utf-8')
-          res.setHeader('Cache-Control', 'no-store')
-          void desktopReply(trustedCall, async () => {
-            await startCore()
-            return handlePreviewAttachment(req, handlers)
-          }).then(reply => res.end(JSON.stringify(reply)))
-          return
-        }
-        const wantsChatStream = trustedCall && methods.has('agentSessions') && req.headers.accept === 'text/event-stream'
-        res.setHeader('Content-Type', wantsChatStream ? 'text/event-stream' : 'application/json; charset=utf-8')
-        res.setHeader('Cache-Control', 'no-store')
-        if (wantsChatStream) res.setHeader('X-Accel-Buffering', 'no')
-        const emit = event => {
-          if (!res.destroyed) res.write(encodeAgentChatSse(event))
-        }
-        void desktopReply(trustedCall, async () => {
-          const { method, args } = await readCall(req, methods)
-          if (req.url === '/__desktop-preview/im') await (startingIm ??= Promise.all(gateways.map(gateway => gateway.start())))
-          else if (method !== 'mail' && method !== 'readLogs' && method !== 'files' && method !== 'agentModel' && method !== 'auxiliaryModel' && !method.startsWith('remote')) await startCore()
-          const handler = handlers[DESKTOP_CHANNELS[method]]
-          const command = args[0]
-          if (!wantsChatStream || method !== 'agentSessions') return handler(...args)
-          const listeners = command?.action === 'watchPreferences' ? preferenceListeners :
-            command?.action === 'watchNotifications' ? notificationListeners : undefined
-          if (listeners) {
-            if (res.destroyed) return null
-            await new Promise(resolve => {
-              const notify = () => {
-                if (res.writableLength >= 65_536) res.destroy()
-                else emit({ type: command.action === 'watchPreferences' ? 'preferences_changed' : 'notifications_changed' })
-              }
-              listeners.add(notify)
-              res.once('close', () => { listeners.delete(notify); resolve() })
-              emit({ type: 'ready' })
-            })
-            return null
+            void desktopReply(trustedCall, async () => {
+              await startCore()
+              return handlePreviewAttachment(req, handlers)
+            }).then(reply => res.end(JSON.stringify(reply)))
+            return
           }
-          if (command?.action === 'watchRuns') {
-            await streamPreviewRunChanges(res, listener => lifecycle.onAgentRunChanged(listener))
-            return null
-          }
-          if (command?.action === 'events') {
-            const { events, ...page } = await handler(command)
-            for (const event of events) emit(event)
-            return page
-          }
-          if (command?.action !== 'send' && command?.action !== 'resume') return handler(...args)
-          if (res.destroyed) return null
-          res.flushHeaders()
-          const connection = new AbortController()
-          const detach = () => connection.abort()
-          res.once('close', detach)
-          try { return await handler(command, emit, connection.signal) } finally { res.off('close', detach) }
-        }).then(reply => {
+          const wantsChatStream = trustedCall && methods.has('agentSessions') && req.headers.accept === 'text/event-stream'
           if (wantsChatStream) {
-            emit({ type: 'reply', reply })
-            res.end()
-          } else res.end(JSON.stringify(reply))
-        })
-      })
+            streams.add(res)
+            res.once('close', () => streams.delete(res))
+          }
+          res.setHeader('Content-Type', wantsChatStream ? 'text/event-stream' : 'application/json; charset=utf-8')
+          res.setHeader('Cache-Control', 'no-store')
+          if (wantsChatStream) res.setHeader('X-Accel-Buffering', 'no')
+          const emit = event => {
+            if (!res.destroyed) res.write(encodeAgentChatSse(event))
+          }
+          void desktopReply(trustedCall, async () => {
+            const { method, args } = await readCall(req, methods)
+            if (req.url === '/__desktop-preview/im') await (startingIm ??= Promise.all(gateways.map(gateway => gateway.start())))
+            else if (method !== 'mail' && method !== 'readLogs' && method !== 'files' && method !== 'agentModel' && method !== 'auxiliaryModel' && !method.startsWith('remote')) await startCore()
+            const handler = handlers[DESKTOP_CHANNELS[method]]
+            const command = args[0]
+            if (!wantsChatStream || method !== 'agentSessions') return handler(...args)
+            const listeners = command?.action === 'watchPreferences' ? preferenceListeners :
+              command?.action === 'watchNotifications' ? notificationListeners : undefined
+            if (listeners) {
+              if (res.destroyed) return null
+              await new Promise(resolve => {
+                const notify = () => {
+                  if (res.writableLength >= 65_536) res.destroy()
+                  else emit({ type: command.action === 'watchPreferences' ? 'preferences_changed' : 'notifications_changed' })
+                }
+                listeners.add(notify)
+                res.once('close', () => { listeners.delete(notify); resolve() })
+                emit({ type: 'ready' })
+              })
+              return null
+            }
+            if (command?.action === 'watchRuns') {
+              await streamPreviewRunChanges(res, listener => lifecycle.onAgentRunChanged(listener))
+              return null
+            }
+            if (command?.action === 'events') {
+              const { events, ...page } = await handler(command)
+              for (const event of events) emit(event)
+              return page
+            }
+            if (command?.action !== 'send' && command?.action !== 'resume') return handler(...args)
+            if (res.destroyed) return null
+            res.flushHeaders()
+            const connection = new AbortController()
+            const detach = () => connection.abort()
+            res.once('close', detach)
+            try { return await handler(command, emit, connection.signal) } finally { res.off('close', detach) }
+          }).then(reply => {
+            if (wantsChatStream) {
+              emit({ type: 'reply', reply })
+              res.end()
+            } else res.end(JSON.stringify(reply))
+          })
+        }
+      }
+      dispatchWorkspace = await openWorkspace(initialAccount)
+      server.middlewares.use((req, res, next) => dispatchWorkspace(req, res, next))
     },
     async closeBundle() {
-      stopRemoteSync?.()
-      projectSyncSchedule?.stop()
-      try { await Promise.all(gateways.map(gateway => gateway.stop())) } finally { await lifecycle?.close() }
+      await closeWorkspace()
     },
   }
 }

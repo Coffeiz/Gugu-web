@@ -3,7 +3,7 @@ import { stableJson } from '@gugu/core/agent'
 import { desktopPlatformRefPattern } from '@gugu/core/byok/desktop-inference'
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 import { resolvePlatformModelSettings } from '../agent/llm/platform.js'
-import { createModelStrategy } from '../agent/llm/selection.js'
+import { createModelSelector } from '../agent/llm/selection.js'
 
 function slot(ref: string) {
   return createHash('sha256').update(ref).digest('hex').slice(0, 12)
@@ -14,9 +14,9 @@ export class DesktopPlatformModelUnavailable extends Error {
   constructor() { super('服务器模型绑定已变更，请重新发起') }
 }
 
-/** 共用 Web 预设池策略，代理只返回账号绑定的版本标识。 */
+/** 共用 Web 模型选择逻辑，代理只返回账号绑定的版本标识。 */
 export function createDesktopPlatformModel(configPath: string, env: NodeJS.ProcessEnv, secret: string) {
-  const select = createModelStrategy(async () => ({
+  const select = createModelSelector(async () => ({
     ...resolvePlatformModelSettings(readConfigOverride(configPath), env), systemPrompt: '', accessScopeHash: '',
   }))
   return async (owner: string, signal: AbortSignal, ref?: string) => {

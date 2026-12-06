@@ -1,5 +1,6 @@
 import { isImInternalDelegationTool } from '../agent/scenes/im/index.js'
-import { resolveToolDisplayLabel, toolLabelLocale, toolNames } from '../agent/sessions/tool-labels.js'
+import { isSubagentTool, resolveToolDisplayLabel, subagentToolTarget, toolLabelLocale, toolNames } from '../agent/sessions/tool-labels.js'
+import { searcherDefinition } from '../agent/subagent/searcher/definition.js'
 import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '../agent/sessions/state-labels.js'
 import type { AgentRunner, PortableValue, RunEvent, RunIdentity } from '../agent/models.js'
 import { normalizePersistentArtifact } from '../agent/context/history/attachment-refs.js'
@@ -17,10 +18,12 @@ function defaultToolLabel(name: string): string {
 
 export function resolveImToolLabel(name: string | undefined, display?: unknown, label?: string, locale?: string | null): string {
   const item = display && typeof display === 'object'
-    ? display as { shellDescription?: unknown; toolInput?: unknown; toolLabel?: string; toolLabelOverride?: unknown }
+    ? display as { shellDescription?: unknown; toolInput?: unknown; toolLabel?: string; toolLabelOverride?: unknown; subagentTarget?: unknown }
     : undefined
   const language = toolLabelLocale(locale)
   const labels: Readonly<Record<string, string>> = toolNames[language]
+  if (name && isSubagentTool(name) && item?.subagentTarget === searcherDefinition.name)
+    return labels[`${name}_target`]!.replace('{target}', searcherDefinition.name)
   return resolveToolDisplayLabel({ name, input: item?.toolInput, shellDescription: item?.shellDescription,
     override: item?.toolLabelOverride, label: label ?? item?.toolLabel },
     key => Object.hasOwn(labels, key) ? labels[key] : undefined,
@@ -51,16 +54,20 @@ export interface ImToolReceipt {
 }
 
 /** 委派工具只向 IM 提供稳定名称、状态和耗时。派单事件保留既有的正文收尾信号。 */
-export function projectImDelegationTool(event: RunEvent): RunEvent {
+export function projectImDelegationTool(event: RunEvent, includeTarget = true): RunEvent {
   if (event.type === 'tool_call') return { ...event, payload: {} }
   const { toolCallId, name, status, display } = event.payload
   const item = display && typeof display === 'object' && 'kind' in display && display.kind === 'tool'
     && 'eventId' in display && typeof display.eventId === 'string' ? display : undefined
   const duration = item && 'toolDurationMs' in item && typeof item.toolDurationMs === 'number'
     && Number.isFinite(item.toolDurationMs) ? item.toolDurationMs : undefined
+  const target = includeTarget && item && typeof name === 'string' && isSubagentTool(name)
+    ? subagentToolTarget('toolInput' in item ? item.toolInput : undefined, event.payload.result) : undefined
   return { ...event, payload: { toolCallId, name, status,
     ...(duration === undefined ? {} : { toolDurationMs: duration }),
-    ...(item ? { display: { kind: 'tool', eventId: item.eventId, toolCallId, toolName: name, toolStatus: status, toolDurationMs: duration } } : {}),
+    ...(item ? { display: { kind: 'tool', eventId: item.eventId, toolCallId, toolName: name, toolStatus: status, toolDurationMs: duration,
+      ...(target === searcherDefinition.name ? { subagentTarget: target } : {}),
+    } } : {}),
   } }
 }
 
@@ -203,7 +210,9 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
       const streamed = internalTool ? toolEvent
         : event.type === 'interaction_required' ? { ...event, payload: { interactionId: event.payload.interactionId, kind: event.payload.kind, toolCallId: event.payload.toolCallId } }
         : event.type === 'interaction_resolved' ? { ...event, payload: { interactionId: event.payload.interactionId, status: event.payload.status } } : event
-      await deliver(identity, `stream:${event.sequence}`, streamed, deliveryId => ports.stream!.project({ identity, deliveryId, event: streamed }), signal, fact)
+      // 展示标题是可变投影，旧投递收据仍使用原有的稳定指纹。
+      await deliver(identity, `stream:${event.sequence}`, internalTool ? projectImDelegationTool(event, false) : streamed,
+        deliveryId => ports.stream!.project({ identity, deliveryId, event: streamed }), signal, fact)
     }
     if (ports.sender.compactionNotice && event.type === 'compaction') {
       const notice = formatImCompactionNotice(event.payload)

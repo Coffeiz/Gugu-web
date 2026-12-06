@@ -30,7 +30,7 @@ it.skipIf(!origin)('日历、笔记和画布共用同步游标、离线队列与
         body: JSON.stringify({ username, password, email: username + '@example.test' }),
       })
       expect(response.status).toBe(201)
-      return (await auth.login({ username, password, server: origin!, provider: 'official-saas' }, randomUUID())).session
+      return (await auth.login({ username, password, server: origin! }, randomUUID())).session
     }
     const session = await account()
     const other = await account()

@@ -14,14 +14,13 @@
         <div class="preset-card-left"><span class="provider-dot" :class="`dot-${item.provider}`" aria-hidden="true"></span></div>
         <div class="preset-card-body">
           <div class="preset-card-top">
-            <span class="preset-name">{{ item.name }}</span>
+            <span class="preset-name">{{ item.model }}</span>
             <span v-if="item.id === activeId" class="active-badge">{{ t('agent.current') }}</span>
             <span class="provider-label">{{ providerLabel(item.provider) }}</span>
           </div>
           <div class="preset-card-meta">
-            <span class="preset-model">{{ item.model }}</span>
             <span class="preset-meta-item">{{ item.api_format }}</span>
-            <span class="preset-key">{{ item.api_key || t('agent.unsetKey') }}</span>
+            <span class="preset-key">{{ item.api_key || t(item.has_api_key ? 'profileByokUi.encrypted' : 'agent.unsetKey') }}</span>
           </div>
         </div>
         <div class="preset-card-actions">
@@ -34,7 +33,7 @@
       </article>
     </div>
     <div v-if="message && !editorOpen" class="llm-msg" :class="{ 'llm-msg--error': messageIsError }" role="status">{{ message }}</div>
-    <VoicePresetEditor :show="editorOpen" :draft="draft" :is-new="isNew" :saving="saving" :testing="testing" :error="error" :message="message" :load-models="() => loadModels(draft)" @close="editorOpen = false" @save="saveDraft" @test="testDraft" />
+    <VoicePresetEditor :allow-local="allowLocal" :show="editorOpen" :draft="draft" :is-new="isNew" :saving="saving" :testing="testing" :error="error" :message="message" :load-models="() => loadModels(draft)" @close="editorOpen = false" @save="saveDraft" @test="testDraft" />
   </section>
 </template>
 
@@ -48,6 +47,8 @@ import VoicePresetEditor from './VoicePresetEditor.vue'
 import { useVoicePresets, type VoicePreset, type VoicePresetDraft } from '../useVoicePresets'
 
 const { t } = useI18n()
+defineProps({ allowLocal: { type: Boolean, default: true } })
+
 const voice = useVoicePresets()
 const { items, activeId, loading, saving, activatingId, deletingId, testing, error, message, messageIsError, fetchItems, save, activate, deactivate, remove, test, loadModels, resetFeedback } = voice
 const editorOpen = ref(false)
@@ -56,7 +57,7 @@ const draft = ref<VoicePresetDraft>(emptyDraft())
 const providerLabels = computed(() => Object.fromEntries(MODEL_PROVIDERS.map(item => [item.value, t(item.labelKey)])))
 
 function emptyDraft(): VoicePresetDraft {
-  return { name: '', ...speechProviderDefaults('openai'), dashscope_service: 'qwen3-asr' } as VoicePresetDraft
+  return { ...speechProviderDefaults('openai'), dashscope_service: 'qwen3-asr' } as VoicePresetDraft
 }
 
 function providerLabel(provider: string) {
@@ -92,7 +93,7 @@ async function confirmDeactivate() {
 async function confirmDelete(item: VoicePreset) {
   const confirmed = await confirmDialog({
     title: t('agentConfigUi.voiceDeleteTitle'),
-    message: t('agentConfigUi.voiceDeleteMessage', { name: item.name }),
+    message: t('agentConfigUi.voiceDeleteMessage', { name: item.model }),
     tone: 'danger',
     confirmText: t('agent.delete'),
   })

@@ -4,13 +4,12 @@ import { i18n } from '@/i18n'
 
 export type VoicePreset = {
   id: string
-  name: string
-  provider: 'openai' | 'qwen' | 'minimax' | 'local'
+  provider: 'openai' | 'qwen' | 'minimax' | 'deepseek' | 'local'
   api_key: string
   has_api_key: boolean
   base_url: string
   model: string
-  api_format: 'openai' | 'dashscope' | 'minimax-asr'
+  api_format: 'openai' | 'dashscope' | 'minimax-asr' | 'deepseek-asr'
   dashscope_service: 'qwen3-asr' | 'qwen-audio' | 'fun-asr'
   active: boolean
 }
@@ -43,7 +42,7 @@ export function useVoicePresets() {
       headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     })
     const data = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(data.detail || t('adminAgentUi.operationFailed'))
+    if (!response.ok) throw new Error(data.detail || data.error?.message || t('adminAgentUi.operationFailed'))
     return data
   }
 
@@ -96,7 +95,8 @@ export function useVoicePresets() {
   async function save(draft: VoicePresetDraft): Promise<boolean> {
     saving.value = true
     try {
-      const { id, has_api_key: _hasApiKey, active: _active, ...body } = draft as VoicePresetDraft & Partial<VoicePreset>
+      const { id, provider, api_key, base_url, model, api_format, dashscope_service } = draft
+      const body = { provider, api_key, base_url, model, api_format, dashscope_service }
       return await persist(id ? `/voice-presets/${encodeURIComponent(id)}` : '/voice-presets', id ? 'PUT' : 'POST', 'agentConfigUi.voicePresetSaved', body)
     } finally {
       saving.value = false
@@ -125,7 +125,8 @@ export function useVoicePresets() {
     testing.value = true
     error.value = ''
     try {
-      const { id, has_api_key: _hasApiKey, active: _active, ...body } = draft as VoicePresetDraft & Partial<VoicePreset>
+      const { id, provider, api_key, base_url, model, api_format, dashscope_service } = draft
+      const body = { provider, api_key, base_url, model, api_format, dashscope_service }
       const data = await request('/voice-presets/test', {
         method: 'POST',
         body: JSON.stringify({ ...body, preset_id: id || '' }),

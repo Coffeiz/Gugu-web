@@ -22,7 +22,7 @@ export interface HostEffectiveModelInputs {
 /**
  * 组装供文件快照边界使用的完整有效配置。
  *
- * 模型池选择仍由 createModelStrategy 按 Python 的策略语义执行；这里保留完整
+ * 模型选择由 createModelSelector 按预设 ID 执行；这里保留完整
  * ai_presets，避免把 pool 配置误折叠成单一 ai。权限、prompt、环境与密钥轮换集
  * 必须由 Host 的真实解析器提供，缺失时 fail closed。
  */

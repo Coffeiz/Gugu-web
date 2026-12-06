@@ -32,7 +32,6 @@ export function readAdminLlmPresets(raw: unknown) {
   const items = (collection.items as unknown[]).filter(record).map(item => ({
     ...item,
     api_key: maskSecret(String(item.api_key ?? '')),
-    in_pool: Boolean(item.in_pool),
     declared_capabilities: capabilitySnapshot({
       ...item,
       model: typeof item.model === 'string' ? item.model : '',
@@ -40,8 +39,6 @@ export function readAdminLlmPresets(raw: unknown) {
   }))
   return {
     active_id: collection.active_id ?? '',
-    strategy: collection.strategy ?? 'active',
-    pool_mode: collection.pool_mode ?? 'random',
     items,
   }
 }

@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { readProjectFileCount } from '../projects/store.js'
 import type { Pool } from 'pg'
 import { createProjectSyncStore } from '@gugu/sync/projects'
-import { projectMutations, projectPullQuery, projectSyncVersion } from '@gugu/sync/protocol'
+import { projectMutations, projectPullQuery } from '@gugu/sync/protocol'
 import { createPostgresKysely } from '@gugu/database/postgres/kysely'
 import { createKyselyNotificationOperations } from '@gugu/core/notifications'
 import { createWorkspaceSyncStore, workspaceBodyLimit } from '@gugu/sync/workspace'
@@ -45,24 +45,10 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
   }, request => extractUserToken({ method: 'GET', authorization: request.headers.authorization, cookie: request.headers.cookie }), 'gugu_webhost_sync')
   app.addHook('preClose', async () => { events.stop(); options.memoryCompaction?.dispatch.close() })
   registerProtectedDomain(app, auth, (routes, userFromRequest) => {
-    routes.post('/api/v1/sync/session/revoke', async (request, reply) => {
-      if (!/^Bearer\s+\S+$/i.test(request.headers.authorization ?? ''))
-        return reply.code(403).send({ detail: '需要桌面 Bearer 会话' })
-      const token = extractUserToken({ method: 'POST', authorization: request.headers.authorization })
-      await options.pool.query(`WITH expired AS (
-        DELETE FROM gugu_sync.revoked_sessions WHERE expires_at <= now()
-      ) INSERT INTO gugu_sync.revoked_sessions(digest,expires_at) VALUES($1,$2) ON CONFLICT DO NOTHING`,
-      [sessionDigest(token), sessionExpiration(token, auth.secret)])
-      events.revoke(token)
-      return reply.code(204).send()
-    })
     const deviceFor = (request: import('fastify').FastifyRequest) => {
       const token = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1]
       return token && verifyUserToken(token, auth.secret).deviceId
     }
-    routes.get('/api/v1/sync/capabilities', () => ({ projects: projectSyncVersion, workspace: 1, taskNotices: 1,
-      ...(options.preferences ? { preferences: 1 } : {}), ...(options.memory ? { memory: 1 } : {}),
-    }))
     if (options.memory) registerMemorySyncRoutes(routes, options.memory, request => {
       const device = deviceFor(request)
       return device ? { owner: userFromRequest(request).id, device } : null
@@ -129,6 +115,13 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
       return result
     })
   })
+  return async (token: string) => {
+    await options.pool.query(`WITH expired AS (
+      DELETE FROM gugu_sync.revoked_sessions WHERE expires_at <= now()
+    ) INSERT INTO gugu_sync.revoked_sessions(digest,expires_at) VALUES($1,$2) ON CONFLICT DO NOTHING`,
+    [sessionDigest(token), sessionExpiration(token, auth.secret)])
+    events.revoke(token)
+  }
 }
 
 function sessionDigest(token: string) {

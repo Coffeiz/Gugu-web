@@ -1,7 +1,7 @@
 import { createRemoteByokClient, RemoteByokError } from '@gugu/core/byok/client'
 import { byokCommand, byokTarget } from '@gugu/core/byok/contracts'
-import { bindRemoteSession, createRemoteAuthClient, RemoteAuthError } from '@gugu/auth/client'
-import { onlineDevicePlatformSchema, remoteLoginInputSchema, type RemoteAccountState, type RemoteLoginInput, type RemoteSession, type RemoteUser } from '@gugu/auth/contracts'
+import { bindRemoteSession, createRemoteAuthClient, remoteServerOrigin, RemoteAuthError } from '@gugu/auth/client'
+import { onlineDevicePlatformSchema, remoteAccountDeleteSchema, remotePasswordChangeSchema, remoteLoginInputSchema, remoteRegistrationCodeInputSchema, remoteRegistrationInputSchema, remoteServerTargetSchema, type RemoteAccountState, type RemoteLoginInput, type RemoteSession, type RemoteUser } from '@gugu/auth/contracts'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { DesktopOnlineDevices } from '@gugu/desktop-contracts'
 import { DesktopError } from '../core-host.js'
@@ -19,23 +19,52 @@ export function createRemoteAccountHandlers(
   registerBackgroundSync?: (sync: () => Promise<unknown>) => void,
   taskNotices?: ReturnType<typeof createTaskNoticeSync>,
   memorySync?: Pick<ReturnType<typeof createDesktopMemorySync>, 'configure'>,
+  switchWorkspace?: (session: RemoteSession | null, options?: { removePreviousDatabase: true }) => Promise<boolean>,
+  holdWorkspaceForAccountChange?: () => () => void,
 ) {
-  // 登录切换、恢复和退出一次只执行一个，避免旧请求清掉新会话。
+  // 只串行化工作区和本地凭据切换，远端读取与同步不占用切换队列。
   let tail: Promise<unknown> = Promise.resolve()
+  function target(server?: string) {
+    if (server !== undefined) return remoteServerOrigin(server)
+    const configured = process.env.GUGU_CLOUD_ORIGIN?.trim()
+    if (!configured) throw new DesktopError('unsupported', '此构建未配置默认服务器地址')
+    const origin = remoteServerOrigin(configured)
+    if (!origin.startsWith('https://')) throw new DesktopError('invalid_request', '默认服务器需要 HTTPS')
+    return origin
+  }
+
+  async function remote<T>(operation: () => Promise<T>): Promise<T> {
+    try { return await operation() }
+    catch (error) {
+      if (error instanceof RemoteAuthError) throw new DesktopError(error.code, error.message)
+      throw error
+    }
+  }
+
   function run<T>(operation: () => Promise<T>): Promise<T> {
     const result = tail.then(operation)
     tail = result.catch(() => {})
     return result
   }
 
-  registerBackgroundSync?.(() => run(async () => {
+  async function signedOut(workspaceChanged?: true): Promise<RemoteAccountState> {
+    const lastCustomServer = await store.lastCustomServer()
+    return { state: 'signed-out', ...(lastCustomServer && { lastCustomServer }), ...(workspaceChanged && { workspaceChanged }) }
+  }
+
+  async function isCurrent(session: RemoteSession) {
+    const current = await store.read()
+    return current?.token === session.token && current.origin === session.origin && current.accountId === session.accountId
+  }
+
+  registerBackgroundSync?.(async () => {
     const session = await store.read()
-    if (!session || (session.provider !== 'official-saas' && !session.projectSync)) return
-    const [notices, projects] = await Promise.allSettled([taskNotices?.push(session), projectSync?.(session)])
+    if (!session) return
+    const [notices, projects] = await Promise.allSettled([session.taskNoticeSync && taskNotices?.push(session), session.projectSync ? projectSync?.(session) : undefined])
     if (notices.status === 'rejected') throw notices.reason
     if (projects.status === 'rejected') throw projects.reason
     if (projects.value?.unavailable) throw new Error('Project sync unavailable')
-  }))
+  })
 
   async function memoryStatus(session: RemoteSession) {
     return session.memorySync ? (await client.memorySyncSetting(session).catch(() => undefined)) : undefined
@@ -43,7 +72,7 @@ export function createRemoteAccountHandlers(
 
   async function setMemoryPreference(value: { origin?: unknown; accountId?: unknown; enabled?: unknown }): Promise<RemoteAccountState> {
     const session = await store.read()
-    if (!session) return { state: 'signed-out' }
+    if (!session) return signedOut()
     if (session.origin !== value.origin || session.accountId !== value.accountId)
       throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
     if (!session.memorySync || typeof value.enabled !== 'boolean')
@@ -56,33 +85,30 @@ export function createRemoteAccountHandlers(
   async function connected(session: RemoteSession, user: RemoteUser, action?: Parameters<NonNullable<typeof projectSync>>[1]):
     Promise<Extract<RemoteAccountState, { state: 'connected' }>> {
     const state = { state: 'connected' as const, origin: session.origin, user, memorySyncEnabled: await memoryStatus(session) }
-    if (session.provider !== 'official-saas') {
-      if (!session.projectSync || !projectSync) return state
-      const sync = await projectSync(session, action)
-      const taskNoticesEnabled = !session.taskNoticeSync ? undefined
-        : action?.action === 'enable-all' && sync.bound && sync.workspace?.bound
-          ? await taskNotices?.configure(session, true)
-          : await taskNotices?.enabled(session)
-      return { ...state, enterpriseProjects: true, enterpriseWorkspace: session.workspaceSync,
-        enterpriseTaskNotices: session.taskNoticeSync, projectSync: sync, taskNoticesEnabled }
-    }
-    void client.recordSaasDesktopActivity(session).catch(() => { /* 活跃统计不影响账号连接。 */ })
+    const managed = session.provider === 'managed'
+    if (managed) void client.recordDesktopActivity(session).catch(() => { /* 活跃统计不影响账号连接。 */ })
+    const account = { ...state, ...(managed ? { provider: 'managed' as const } : {}),
+      workspaceSeedAvailable: session.projectSync && session.workspaceSync ? true as const : undefined }
+    if (!session.projectSync) return account
     if (projectSync) {
-      const sync = await projectSync(session, action)
-      const taskNoticesEnabled = action?.action === 'enable-all' && sync.bound && sync.workspace?.bound
-        ? await taskNotices?.configure(session, true)
-        : await taskNotices?.enabled(session)
-      return { ...state, provider: session.provider, projectSync: sync, taskNoticesEnabled }
+      const sync = await (action ? projectSync(session, action) : projectSync.status(session))
+      const taskNoticesEnabled = !session.taskNoticeSync ? undefined
+        : action?.action === 'enable-all' && sync.bound && (!session.workspaceSync || sync.workspace?.bound)
+          ? await taskNotices?.configure(session, true)
+          : action?.action === 'disable-all' ? await taskNotices?.configure(session, false) : await taskNotices?.enabled(session)
+      return { ...account, ...(!managed ? { enterpriseProjects: true as const, enterpriseWorkspace: session.workspaceSync,
+        enterpriseTaskNotices: session.taskNoticeSync } : {}), projectSync: sync, taskNoticesEnabled }
     }
+    if (!managed) return account
     try {
-      return { ...state, provider: session.provider, projects: await client.saasProjects(session) }
+      return { ...account, projects: await client.managedProjects(session) }
     } catch {
-      return { ...state, provider: session.provider, projectsUnavailable: true }
+      return { ...account, projectsUnavailable: true }
     }
   }
 
   return {
-    [DESKTOP_CHANNELS.onlineDevices]: (page: unknown) => run<DesktopOnlineDevices>(async () => {
+    [DESKTOP_CHANNELS.onlineDevices]: async (page: unknown): Promise<DesktopOnlineDevices> => {
       if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 || page > 100_000)
         throw new DesktopError('invalid_request', '页码无效')
       const session = await store.read()
@@ -96,8 +122,8 @@ export function createRemoteAccountHandlers(
       } catch {
         throw new DesktopError('storage_error', '无法读取在线设备')
       }
-    }),
-    [DESKTOP_CHANNELS.remoteByok]: (target: unknown, value: unknown) => run(async () => {
+    },
+    [DESKTOP_CHANNELS.remoteByok]: async (target: unknown, value: unknown) => {
       const command = byokCommand.safeParse(value)
       const expected = byokTarget.safeParse(target)
       if (!command.success || !expected.success) throw new DesktopError('invalid_request', '凭据参数无效')
@@ -112,22 +138,24 @@ export function createRemoteAccountHandlers(
         if (error instanceof RemoteByokError) throw new DesktopError(error.code, error.message)
         throw error
       }
-    }),
-    [DESKTOP_CHANNELS.remoteAccount]: (value?: unknown): Promise<RemoteAccountState> => run(async () => {
+    },
+    [DESKTOP_CHANNELS.remoteAccount]: async (value?: unknown): Promise<RemoteAccountState> => {
       let action: Parameters<NonNullable<typeof projectSync>>[1]
       const input = value as { action?: unknown; displayName?: unknown; enabled?: unknown; origin?: unknown; accountId?: unknown } | null | undefined
+      if (input?.action === 'change-password') return changePassword(value)
+      if (input?.action === 'delete-account') return deleteAccount(value)
       if (input?.action === 'set-memory-sync') return setMemoryPreference(input)
       const profile = input?.action === 'refresh-profile' || input?.action === 'save-profile'
       if (value !== undefined) {
-        if (input?.action === 'enable-auto' || input?.action === 'enable-workspace' || input?.action === 'enable-all')
+        if (input?.action === 'enable-auto' || input?.action === 'enable-workspace' || input?.action === 'enable-all' || input?.action === 'disable-all')
           action = { action: input.action }
         else if (!profile) throw new DesktopError('invalid_request', '账号操作无效')
       }
       const session = await store.read()
-      if (!session) return { state: 'signed-out' }
+      if (!session) return signedOut()
       if (action || profile) {
         const target = value as { origin?: unknown; accountId?: unknown }
-        if ((session.provider !== 'official-saas' && (profile || (action && !session.projectSync)))
+        if (((profile && session.provider !== 'managed') || (action && !session.projectSync))
           || session.origin !== target.origin || session.accountId !== target.accountId)
           throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
       }
@@ -139,47 +167,121 @@ export function createRemoteAccountHandlers(
         const user = input?.action === 'save-profile'
           ? await client.updateProfile(session, typeof displayName === 'string' ? displayName.trim() || null : null)
           : await client.restore(session)
-        if (profile) return { state: 'connected', origin: session.origin, user, provider: 'official-saas' }
-        return connected(session, user, action)
+        if (!await isCurrent(session)) return signedOut()
+        if (profile) return { state: 'connected', origin: session.origin, user, provider: 'managed' }
+        const state = await connected(session, user, action)
+        return await isCurrent(session) ? state : signedOut()
       } catch (error) {
         if (error instanceof RemoteAuthError && error.code === 'session_expired') {
-          await store.clear()
-          return { state: 'expired', origin: session.origin }
+          return run(async () => {
+            if (!await isCurrent(session)) return signedOut()
+            if (await switchWorkspace?.(null)) return { state: 'expired', origin: session.origin, workspaceChanged: true }
+            await store.clear()
+            return { state: 'expired', origin: session.origin }
+          })
         }
-        if (input?.action === 'save-profile') throw new DesktopError('storage_error', '无法保存 SaaS 账号资料')
+        if (!await isCurrent(session)) return signedOut()
+        if (input?.action === 'save-profile') throw new DesktopError('storage_error', '无法保存远程账号资料')
         return { state: 'offline', origin: session.origin }
       }
+    },
+    [DESKTOP_CHANNELS.remoteCapabilities]: (value: unknown) => remote(async () => {
+      const input = remoteServerTargetSchema.strict().safeParse(value)
+      if (!input.success) throw new DesktopError('invalid_request', '服务器地址无效')
+      return client.discover(target(input.data.server))
+    }),
+    [DESKTOP_CHANNELS.remoteRegistrationCode]: (value: unknown) => remote(async () => {
+      const input = remoteRegistrationCodeInputSchema.safeParse(value)
+      if (!input.success) throw new DesktopError('invalid_request', '邮箱地址无效')
+      return client.sendRegistrationCode(target(input.data.server), input.data.email)
     }),
     [DESKTOP_CHANNELS.remoteLogin]: (value: unknown): Promise<RemoteAccountState> => {
       const input = remoteLoginInputSchema.safeParse(value)
       if (!input.success) return Promise.reject(new DesktopError('invalid_request', '请填写服务器地址、账号和密码'))
       return login(input.data)
     },
-    [DESKTOP_CHANNELS.remoteLogout]: (): Promise<RemoteAccountState> => run(async () => {
-      const session = await store.read()
-      if (session?.provider === 'official-saas') {
-        await taskNotices?.configure(session, false)
-        await client.logoutSaas(session)
-      } else if (session?.projectSync) {
-        await client.logoutEnterprise(session)
-        if (session.taskNoticeSync) await taskNotices?.configure(session, false)
-      }
-      await store.clear()
-      return { state: 'signed-out' }
+    [DESKTOP_CHANNELS.remoteRegister]: (value: unknown) => remote(async () => {
+      const input = remoteRegistrationInputSchema.safeParse(value)
+      if (!input.success) throw new DesktopError('invalid_request', '注册信息格式无效')
+      return client.register({ ...input.data, server: target(input.data.server) })
     }),
+    [DESKTOP_CHANNELS.remoteLogout]: (): Promise<RemoteAccountState> => run(() => remote(async () => {
+      const session = await store.read()
+      const changed = await switchWorkspace?.(null)
+      if (!changed) {
+        await store.clear()
+        if (session?.taskNoticeSync && !switchWorkspace)
+          void taskNotices?.configure(session, false).catch(() => {})
+      }
+      // 本地工作区和凭据已切换。远端撤销失败不影响退出。
+      if (session) void client.logout(session).catch(() => {})
+      return signedOut(changed || undefined)
+    })),
+  }
+
+  function changePassword(value: unknown): Promise<RemoteAccountState> {
+    return run(() => remote(async () => {
+      const input = remotePasswordChangeSchema.safeParse(value)
+      if (!input.success) throw new DesktopError('invalid_request', '改密参数无效')
+      const { origin, accountId, currentPassword, newPassword } = input.data
+      const session = await store.read()
+      if (!session || session.origin !== origin || session.accountId !== accountId)
+        throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
+      if (session.provider === 'managed' && newPassword.length < 8)
+        throw new DesktopError('invalid_request', '新密码至少 8 位')
+      const release = holdWorkspaceForAccountChange?.()
+      try {
+        await client.changePassword(session, currentPassword, newPassword)
+      } finally {
+        release?.()
+      }
+      try {
+        const changed = await switchWorkspace?.(null)
+        if (!changed) await store.clear()
+        return signedOut(changed || undefined)
+      } catch {
+        throw new DesktopError('workspace_switch_failed', '密码已修改，本地工作区未能切换，请退出后用新密码登录')
+      }
+    }))
+  }
+
+  function deleteAccount(value: unknown): Promise<RemoteAccountState> {
+    return run(() => remote(async () => {
+      const input = remoteAccountDeleteSchema.safeParse(value)
+      if (!input.success) throw new DesktopError('invalid_request', '注销参数无效')
+      const session = await store.read()
+      if (!session || session.origin !== input.data.origin || session.accountId !== input.data.accountId)
+        throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
+      const release = holdWorkspaceForAccountChange?.()
+      try {
+        await client.deleteAccount(session, input.data.password)
+      } finally {
+        release?.()
+      }
+      try {
+        const changed = await switchWorkspace?.(null, { removePreviousDatabase: true })
+        if (!changed) await store.clear()
+        return signedOut(changed || undefined)
+      } catch {
+        throw new DesktopError('workspace_switch_failed', '远程账号已注销，本地工作区未能切换，请使用退出登录重试')
+      }
+    }))
   }
 
   function login(input: RemoteLoginInput): Promise<RemoteAccountState> {
-    return run(async () => {
-      try {
-        const { session, user } = await client.login(input, await getDeviceId?.())
+    return run(() => remote(async () => {
+      const origin = target(input.server)
+      const { session, user } = await client.login({ ...input, server: origin }, await getDeviceId?.())
+      const workspaceChanged = await switchWorkspace?.(session)
+      if (!workspaceChanged) {
         await taskNotices?.rebind(session)
         await store.write(session)
-        return connected(session, user)
-      } catch (error) {
-        if (error instanceof RemoteAuthError) throw new DesktopError(error.code, error.message)
-        throw error
       }
-    })
+      if (input.server !== undefined) {
+        // 记录地址失败时保持已建立的会话可用。
+        await store.rememberCustomServer(origin).catch(() => {})
+      }
+      return workspaceChanged ? { state: 'connected', origin: session.origin, user, workspaceChanged: true } : connected(session, user)
+    }))
   }
 }

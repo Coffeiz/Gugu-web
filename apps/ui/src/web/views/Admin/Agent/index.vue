@@ -51,30 +51,6 @@
               <input type="number" min="1" max="64" class="conc-input"
                      v-model.number="agentDraft.worker_concurrency" :aria-label="t('agent.concurrency')" @change="saveConcurrency" />
             </div>
-            <div class="strategy-select">
-              <span>{{ t('agent.strategy') }}</span>
-              <AdminSelect
-                :model-value="strategy"
-                :options="[
-                  { value: 'active', label: t('agent.active') },
-                  { value: 'pool',   label: t('agent.pool') },
-                  { value: 'router', label: t('agent.router') },
-                ]"
-                @update:model-value="setStrategy"
-              />
-            </div>
-            <div v-if="strategy === 'pool'" class="strategy-select" :title="t('agentConfigUi.routingHint')">
-              <span>{{ t('agent.routing') }}</span>
-              <AdminSelect
-                :model-value="poolMode"
-                :options="[
-                  { value: 'random',       label: t('agent.random') },
-                  { value: 'round_robin',  label: t('agent.roundRobin') },
-                  { value: 'least_loaded', label: t('agent.leastLoaded') },
-                ]"
-                @update:model-value="setPoolMode"
-              />
-            </div>
             <button class="btn-primary" @click="openNewPreset">
             <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 1v11M1 6.5h11"/></svg>
             {{ t('agent.createPreset') }}
@@ -112,9 +88,6 @@
               </div>
             </div>
             <div class="preset-card-actions">
-              <button v-if="strategy === 'pool'" class="pca-btn" :class="{ 'pca-btn--pool-on': p.in_pool }" @click="togglePool(p)">
-                {{ p.in_pool ? t('agent.pooling') : t('agent.joinPool') }}
-              </button>
               <button class="pca-btn" @click="openEditPreset(p)">{{ t('agent.edit') }}</button>
               <button class="pca-btn" :class="{ 'pca-btn--testing': testingId === p.id }" @click="testPreset(p.id)">
                 {{ testingId === p.id ? t('agent.testing') : t('agent.test') }}
@@ -334,7 +307,6 @@ import StateLabelsPanel from './prompting/components/StateLabelsPanel.vue'
 import { useAgentRuntimeConfig } from './runtime-config/useAgentRuntimeConfig'
 import { newLlmPresetDraft, editLlmPresetDraft, type LlmPresetDraft, type LlmPresetRecord } from './llm/presetDraft'
 import { useLlmPresets, type LlmMessagePart } from './llm/useLlmPresets'
-import AdminSelect from '@/components/AdminSelect.vue'
 import { useConfigStore } from '@/stores/config'
 import { useAdminStore } from '@/stores/admin'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
@@ -371,7 +343,7 @@ function setUsagePeriod(value: string) {
 const runtimeConfig = useAgentRuntimeConfig()
 const { agentDraft, behaviorSaving, behaviorSaved, behaviorError, resetBehavior, saveBehavior, generalSearchDraft, deepResearchDraft, similarImageDraft, generalSearchSaving, generalSearchSaved, generalSearchError, deepResearchSaving, deepResearchSaved, deepResearchError, deepResearchTest, similarImageSaving, similarImageSaved, similarImageError, resetGeneralSearch, resetDeepResearch, resetSimilarImageSearch, searchTest, testSearch, testDeepResearch, saveDeepResearch, saveSearch } = runtimeConfig
 const llmPresets = useLlmPresets(adminStore, configStore, agentDraft)
-const { presets, activePresetId, strategy, poolMode, presetsLoading, llmMsg, llmMsgParts, llmMsgError, testingId, activatingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, setStrategy, setPoolMode, saveConcurrency, activatePreset, deletePreset, testPreset } = llmPresets
+const { presets, activePresetId, presetsLoading, llmMsg, llmMsgParts, llmMsgError, testingId, activatingId, probingId, probingDim, showMsg, showMsgParts, fetchPresets, saveConcurrency, activatePreset, deletePreset, testPreset } = llmPresets
 const mcpSaving = ref(false)
 const mcpSaved = ref(false)
 const mcpError = ref('')
@@ -443,20 +415,6 @@ const modelListError = ref('')
 const modelMenuOpen = ref(false)
 
 
-
-async function togglePool(p: LlmPresetRecord) {
-  const next = !p.in_pool
-  try {
-    const res = await adminStore.authFetch(`/api/v1/admin/agent/llm-presets/${p.id}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ in_pool: next }),
-    })
-    if (!res.ok) throw new Error(t('adminAgentUi.operationFailed'))
-    p.in_pool = next
-  } catch (e) {
-    showMsg(t('adminAgentUi.routingFailed', { message: e instanceof Error ? e.message : String(e) }), true)
-  }
-}
 
 function openNewPreset() {
   editClosing.value = false

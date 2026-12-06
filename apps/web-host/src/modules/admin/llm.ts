@@ -19,7 +19,7 @@ import type { createLlmPresetSelection } from '@gugu/core/agent/config/llm-prese
 
 
 type Preset = Record<string, unknown> & { id: string; provider: string; api_key: string; base_url: string; model: string }
-type Config = { ai_presets?: { active_id?: string; items?: Preset[]; strategy?: string; pool_mode?: string }; ai?: Record<string, unknown> }
+type Config = { ai_presets?: { active_id?: string; items?: Preset[] }; ai?: Record<string, unknown> }
 export interface AdminLlmPresetOptions {
   requireAdmin: preHandlerHookHandler
   read: () => Config
@@ -40,7 +40,7 @@ const aiKeys = [
   'capability_overrides', 'capability_checked_at', 'capability_fingerprint',
 ]
 const createFields = new Set(['name', ...aiKeys])
-const updateFields = new Set(['name', 'in_pool', ...aiKeys.filter(key => !['capability_checked_at', 'capability_fingerprint'].includes(key))])
+const updateFields = new Set(['name', ...aiKeys.filter(key => !['capability_checked_at', 'capability_fingerprint'].includes(key))])
 const defaults: Record<string, unknown> = {
   max_tokens: DEFAULT_LLM_OUTPUT_TOKENS, context_tokens: DEFAULT_LLM_CONTEXT_TOKENS, thinking: '', reasoning_effort: '', reasoning_persistence: 'off',
   image: false, image_detail: 'auto', video: false, audio: false, web_search_enabled: false, api_format: '',
@@ -57,7 +57,7 @@ function presets(config: Config) {
   return config.ai_presets
 }
 function show(item: Preset, snapshot: (value: Record<string, unknown>) => Record<string, unknown>) {
-  return { ...item, api_key: maskSecret(item.api_key), in_pool: Boolean(item.in_pool), declared_capabilities: snapshot(item) }
+  return { ...item, api_key: maskSecret(item.api_key), declared_capabilities: snapshot(item) }
 }
 function activeSegment(item: Preset) {
   return Object.fromEntries(aiKeys.map((key) => [key, item[key] ?? defaults[key]]))
@@ -98,21 +98,9 @@ export function registerAdminLlmPresetRoutes(app: FastifyInstance, options: Admi
   })
   app.get('/api/v1/admin/agent/llm-presets', { preHandler }, async () => {
     const config = options.read(), collection = presets(config)
-    return { active_id: collection.active_id ?? '', strategy: collection.strategy ?? 'active', pool_mode: collection.pool_mode ?? 'random', items: collection.items!.map((item) => show(item, capabilitySnapshot)) }
+    return { active_id: collection.active_id ?? '', items: collection.items!.map((item) => show(item, capabilitySnapshot)) }
   })
-  app.post('/api/v1/admin/agent/llm-presets/strategy', { preHandler }, async (request) => {
-    const body = (request.body ?? {}) as Record<string, unknown>
-    if (body.strategy != null && !['active', 'pool', 'router'].includes(String(body.strategy))) fail(400, 'strategy 只能是 active / pool / router')
-    if (body.pool_mode != null && !['random', 'round_robin', 'least_loaded'].includes(String(body.pool_mode))) fail(400, 'pool_mode 只能是 random / round_robin / least_loaded')
-    const result = options.mutate((config) => {
-      const collection = presets(config)
-      if (body.strategy != null) collection.strategy = String(body.strategy)
-      if (body.pool_mode != null) collection.pool_mode = String(body.pool_mode)
-      return { strategy: collection.strategy ?? 'active', pool_mode: collection.pool_mode ?? 'random' }
-    })
-    await invalidate()
-    return result
-  })
+
   app.post('/api/v1/admin/agent/llm-presets', { preHandler }, async (request, reply) => {
     const id = options.newId?.() ?? `p_${randomUUID().replaceAll('-', '').slice(0, 8)}`
     const item = itemFrom(request.body as Record<string, unknown>, id)

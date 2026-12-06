@@ -10,10 +10,7 @@ it('管理列表遮蔽密钥并返回 Core Provider 能力快照', () => {
     ],
   } })
   expect(result.active_id).toBe('p1')
-  expect(result.strategy).toBe('pool')
-  expect(result.pool_mode).toBe('round_robin')
   expect(result.items[0]?.api_key).toBe(`syn${'•'.repeat(15)}alue`)
-  expect(result.items[0]?.in_pool).toBe(true)
   expect(result.items[0]?.declared_capabilities.provider).toBe('unknown')
   expect(result.items[1]?.declared_capabilities.model).toBe('')
   expect(JSON.stringify(result)).not.toContain('synthetic-secret-value')

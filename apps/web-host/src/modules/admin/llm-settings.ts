@@ -102,7 +102,7 @@ export function createAdminProviderModelFetcher(options: { allowLocal: boolean; 
 
 export interface LlmPresetMutationOptions {requireAdmin:preHandlerHookHandler;operations:ReturnType<typeof createLlmPresetMutations>}
 const strings=['name','provider','api_key','base_url','model','thinking','reasoning_effort','reasoning_persistence','image_detail','api_format','ollama_mode','ollama_api_mode','ollama_keep_alive','deployment_mode','local_runtime']
-const booleans=['image','video','audio','web_search_enabled','in_pool']
+const booleans=['image','video','audio','web_search_enabled']
 function boolean(value:unknown):boolean{
  if(value===null||Array.isArray(value))throw new Error('布尔参数无效')
  return value===0||value===1?Boolean(value):pythonQueryBoolean(value)
@@ -119,7 +119,7 @@ function parse(value:unknown,create:boolean):Record<string,unknown>|null{
  if(create&&(typeof input.name!=='string'||typeof input.provider!=='string'))return null
  try{
   for(const key of strings){if(input[key]===undefined)continue;if(input[key]===null&&!create){result[key]=null;continue}if(typeof input[key]!=='string')return null;result[key]=input[key]}
-  for(const key of booleans){if(input[key]===undefined||(create&&key==='in_pool'))continue;if(input[key]===null&&(!create||key==='web_search_enabled')){result[key]=null;continue}result[key]=boolean(input[key])}
+  for(const key of booleans){if(input[key]===undefined)continue;if(input[key]===null&&(!create||key==='web_search_enabled')){result[key]=null;continue}result[key]=boolean(input[key])}
   for(const [key,min] of [['max_tokens',0],['context_tokens',1]] as const){if(input[key]===undefined)continue;if(input[key]===null&&!create){result[key]=null;continue}const count=integer(input[key]);if(count<=min||!Number.isFinite(count))return null;result[key]=count}
   if(result.reasoning_persistence!=null&&!['off','continuation'].includes(result.reasoning_persistence as string))return null
   if(create)for(const key of ['capability_checked_at','capability_fingerprint'])if(input[key]!==undefined){if(typeof input[key]!=='string')return null;result[key]=input[key]}

@@ -18,6 +18,8 @@ const args = process.argv.slice(2),
   workerIndex = args.indexOf('--worker-entry'),
   agentRuntimeIndex = args.indexOf('--agent-runtime-module'),
   protocolIndex = args.indexOf('--protocol')
+const ownerIndex = args.indexOf('--owner-id')
+const ownerId = ownerIndex < 0 ? undefined : args[ownerIndex + 1]
 const database = databaseIndex < 0 ? undefined : args[databaseIndex + 1]
 const workerEntry = workerIndex < 0 ? undefined : args[workerIndex + 1]
 const agentRuntimeModule = agentRuntimeIndex < 0 ? undefined : args[agentRuntimeIndex + 1]
@@ -43,7 +45,7 @@ async function sendResponse(request: unknown, response: Record<string, unknown>)
   await send(response)
 }
 async function main(): Promise<number> {
-  if (!database || ![1, 2].includes(protocol)
+  if (!database || ![1, 2].includes(protocol) || (ownerIndex >= 0 && !ownerId)
     || workerIndex >= 0 && (!workerEntry || workerEntry.startsWith('--'))
     || agentRuntimeIndex >= 0 && (!agentRuntimeModule || agentRuntimeModule.startsWith('--'))) {
     await send({
@@ -60,12 +62,12 @@ async function main(): Promise<number> {
   try {
     runtime = await (existsSync(database)
       ? LocalRuntime.open(database, {
-          exclusive: true, onWorkerExit,
+          exclusive: true, onWorkerExit, ownerId,
           ...(workerEntry ? { workerEntry: resolve(workerEntry) } : {}),
         ...(agentRuntimeModule ? { agentRuntimeModule: resolve(agentRuntimeModule) } : {}),
         })
       : LocalRuntime.initialize(database, {
-          exclusive: true, onWorkerExit,
+          exclusive: true, onWorkerExit, ownerId,
           ...(workerEntry ? { workerEntry: resolve(workerEntry) } : {}),
         ...(agentRuntimeModule ? { agentRuntimeModule: resolve(agentRuntimeModule) } : {}),
         }))

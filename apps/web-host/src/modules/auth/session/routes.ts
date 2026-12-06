@@ -1,7 +1,7 @@
 import { login, logout } from '@gugu/auth'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { deviceIdSchema, type RemoteLoginResponse } from '@gugu/auth/contracts'
-import { createCsrfToken, createUserToken, type PublicUserRecord } from './token.js'
+import { createCsrfToken, createUserToken, verifyUserToken, type PublicUserRecord } from './token.js'
 import type { UserAuthOptions } from '../contracts.js'
 import { RateLimitError } from '../rate-limit.js'
 import { validateDto } from '../../../http/dto.js'
@@ -32,6 +32,8 @@ export function registerLoginRoute(app: FastifyInstance, auth: UserAuthOptions):
     const device = request.headers['x-auth-transport'] === 'bearer'
       ? deviceIdSchema.safeParse(request.headers['x-device-id'])
       : undefined
+    if (device && !device.success)
+      return reply.code(422).send({ detail: '设备标识必须通过 X-Device-ID 提交，格式为 UUID' })
     const expiresMinutes = auth.tokenExpiresMinutes ?? 10080
     const outcome = await login(input, {
       authenticateCredentials,
@@ -48,6 +50,9 @@ export function registerLoginRoute(app: FastifyInstance, auth: UserAuthOptions):
       || (typeof forwardedProtocol === 'string'
         && forwardedProtocol.split(',', 1)[0]?.trim().toLowerCase() === 'https')
     const secureSuffix = secure ? '; Secure' : ''
+    if (device?.success) return {
+      access_token: token, token_type: 'bearer', user: userResponse(user),
+    } satisfies RemoteLoginResponse
     const csrfToken = createCsrfToken()
     reply.header('set-cookie', [
       `gugu_user_access_token=${token}; Max-Age=${maxAge}; Path=/; HttpOnly${secureSuffix}; SameSite=Lax`,
@@ -71,6 +76,7 @@ export function registerCurrentUserRoute(
 
 export interface LogoutUser {
   readonly id: string
+  readonly deviceToken?: string
 }
 
 export interface LogoutRouteOptions {
@@ -83,6 +89,7 @@ export interface LogoutRouteOptions {
   /** The notifier owns diagnostic logging; notification failure is non-fatal. */
   publishAuthStateChanged: (userId: string) => Promise<unknown>
   removePush?: (userId: string, subscriptionId: unknown) => Promise<void>
+  revokeSession?: (token: string) => Promise<void>
 }
 
 export function registerLogoutRoute(app: FastifyInstance, options: LogoutRouteOptions): void {
@@ -90,6 +97,12 @@ export function registerLogoutRoute(app: FastifyInstance, options: LogoutRouteOp
     const user = await options.authenticate(request, reply)
     if (!user) return
 
+    if (user.deviceToken) {
+      if (!options.revokeSession)
+        return reply.code(503).send({ detail: '设备会话撤销暂不可用' })
+      await options.revokeSession(user.deviceToken)
+      return reply.code(204).send()
+    }
     await options.removePush?.(user.id, request.headers['x-gugu-push-subscription'])
     await logout(user.id, options)
 
@@ -123,15 +136,17 @@ export function registerSessionRoutes(app: FastifyInstance, auth: UserAuthOption
   })
 }
 
-export function registerSessionLogout(app: FastifyInstance, auth: UserAuthOptions, removePush?: LogoutRouteOptions['removePush']): void {
+export function registerSessionLogout(app: FastifyInstance, auth: UserAuthOptions, removePush?: LogoutRouteOptions['removePush'], revokeSession?: LogoutRouteOptions['revokeSession']): void {
   if (auth.revokeUserSessions && auth.publishAuthStateChanged) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) => {
       registerLogoutRoute(routes, {
         async authenticate(request) {
-          return { id: userFromRequest(request).id }
+          const token = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? '')?.[1]
+          const deviceToken = token && verifyUserToken(token, auth.secret).deviceId ? token : undefined
+          return { id: userFromRequest(request).id, deviceToken }
         },
         revokeUserSessions: auth.revokeUserSessions!,
-        removePush,
+        removePush, revokeSession,
         publishAuthStateChanged: auth.publishAuthStateChanged!,
       })
     })

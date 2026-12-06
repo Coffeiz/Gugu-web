@@ -41,6 +41,7 @@ function isRuntimeReference(value: unknown): value is RuntimeReference {
 }
 
 export function registerChatFabWindow(options: {
+  ipc?: Pick<typeof ipcMain, 'handle' | 'on'>
   dataDirectory?: string
   uiUrl: string
   preload: string
@@ -57,6 +58,7 @@ export function registerChatFabWindow(options: {
   address.searchParams.set('chatFab', '1')
   const panelAddress = new URL(options.uiUrl)
   panelAddress.searchParams.set('chatFabPanel', '1')
+  const ipc = options.ipc ?? ipcMain
   let panel: BrowserWindow | undefined
   let panelResizeTimer: ReturnType<typeof setTimeout> | undefined
   let geometryId = 0
@@ -488,25 +490,25 @@ export function registerChatFabWindow(options: {
     void window.loadURL(panelAddress.href).catch(() => { if (!window.isDestroyed()) window.destroy() })
   }
 
-  ipcMain.on(channels.panelGeometryDone, (event, id: unknown) => {
+  ipc.on(channels.panelGeometryDone, (event, id: unknown) => {
     if (trustsPanel(event) && id === geometryId) finishPanelGeometry?.()
   })
-  ipcMain.on(channels.panelExpanded, (event, value: unknown) => {
+  ipc.on(channels.panelExpanded, (event, value: unknown) => {
     if (!trustsPanel(event) || typeof value !== 'boolean' || expanded === value) return
     expanded = value
     positionPanel(true)
   })
-  ipcMain.on(channels.panelReady, event => {
+  ipc.on(channels.panelReady, event => {
     if (!trustsPanel(event)) return
     panelReady = true
     showPanel()
   })
-  ipcMain.on(channels.panelEntered, event => {
+  ipc.on(channels.panelEntered, event => {
     if (!trustsPanel(event) || !panelRequested) return
     panelEntered = true
     focusPanel()
   })
-  ipcMain.on(channels.panelClosing, event => {
+  ipc.on(channels.panelClosing, event => {
     if (!trustsPanel(event)) return
     panelOpenSent = false
     panelEntered = false
@@ -518,7 +520,7 @@ export function registerChatFabWindow(options: {
     }
     syncPanelHitArea()
   })
-  ipcMain.on(channels.panelClose, event => {
+  ipc.on(channels.panelClose, event => {
     if (!trustsPanel(event) || panelOpenSent) return
     panelRequested = false
     panelOpenSent = false
@@ -608,15 +610,10 @@ export function registerChatFabWindow(options: {
 
   function watchMain(main: BrowserWindow) {
     const sync = () => { if (mode === 'docked' && !loading) dock() }
-    main.on('move', sync)
-    main.on('resize', sync)
-    main.on('show', sync)
-    main.on('hide', sync)
-    main.on('minimize', sync)
-    main.on('restore', sync)
-    main.on('enter-full-screen', sync)
-    main.on('leave-full-screen', sync)
-    main.once('closed', () => {
+    const events = ['move', 'resize', 'show', 'hide', 'minimize', 'restore', 'enter-full-screen', 'leave-full-screen'] as const
+    const emitter: NodeJS.EventEmitter = main
+    for (const event of events) emitter.on(event, sync)
+    const onClosed = () => {
       mainChatVisible = false
       reopenDockedChat = false
       if (mode === 'detached') syncPanelWindow()
@@ -624,7 +621,12 @@ export function registerChatFabWindow(options: {
         stopSnap()
         mode = 'detached'
       }
-    })
+    }
+    main.once('closed', onClosed)
+    return () => {
+      for (const event of events) emitter.off(event, sync)
+      main.off('closed', onClosed)
+    }
   }
 
   async function create(main: BrowserWindow) {
@@ -682,7 +684,7 @@ export function registerChatFabWindow(options: {
     }
   }
 
-  ipcMain.handle(channels.attach, async event => {
+  ipc.handle(channels.attach, async event => {
     const main = options.mainWindow()
     if (!options.enabled() || !main || !trustedCaller(event, [main], options.uiUrl)) return false
     if (loading) return loading
@@ -791,7 +793,7 @@ export function registerChatFabWindow(options: {
     openPanel()
   }
 
-  ipcMain.on(channels.chatVisible, (event, visible: unknown) => {
+  ipc.on(channels.chatVisible, (event, visible: unknown) => {
     const main = options.mainWindow()
     if (!main || !trustedCaller(event, [main], options.uiUrl) || typeof visible !== 'boolean') return
     mainChatVisible = visible
@@ -803,7 +805,7 @@ export function registerChatFabWindow(options: {
     }
   })
 
-  ipcMain.handle(channels.openMainReference, (event, type: unknown, id: unknown) =>
+  ipc.handle(channels.openMainReference, (event, type: unknown, id: unknown) =>
     desktopReply(trustsPanel(event), async () => {
       const validId = (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
         || (typeof id === 'string' && /^[1-9][0-9]{0,15}$/u.test(id) && Number.isSafeInteger(Number(id)))
@@ -847,7 +849,7 @@ export function registerChatFabWindow(options: {
     }),
   )
 
-  ipcMain.on(channels.dropReferences, (event, references: unknown, selection: unknown) => {
+  ipc.on(channels.dropReferences, (event, references: unknown, selection: unknown) => {
     if (selection !== undefined) {
       const main = options.mainWindow()
       if (!options.enabled() || !main || main.isDestroyed()
@@ -878,7 +880,7 @@ export function registerChatFabWindow(options: {
     openPanel(false)
   })
 
-  ipcMain.on(channels.dropFiles, (event, paths: unknown) => {
+  ipc.on(channels.dropFiles, (event, paths: unknown) => {
     if (!options.enabled() || !ball || !options.createDroppedReference || !trustedCaller(event, [ball], address.href)
       || !Array.isArray(paths) || !paths.length || paths.length > 50
       || !paths.every(path => typeof path === 'string' && path.length > 0 && path.length <= 4096)) return
@@ -891,7 +893,7 @@ export function registerChatFabWindow(options: {
     openPanel()
   })
 
-  ipcMain.on(channels.gesture, (event, action: unknown, x: unknown, y: unknown) => {
+  ipc.on(channels.gesture, (event, action: unknown, x: unknown, y: unknown) => {
     if (!options.enabled() || !ball) return
     const main = options.mainWindow()
     const fromMain = !!main && trustedCaller(event, [main], options.uiUrl)

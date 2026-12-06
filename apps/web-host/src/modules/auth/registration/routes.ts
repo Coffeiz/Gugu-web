@@ -55,7 +55,7 @@ export interface RegisterUserRouteOptions {
 export class RegistrationRequestError extends Error {
   constructor(
     message: string,
-    readonly statusCode: 400 | 422 | 429 | 503,
+    readonly statusCode: 400 | 409 | 422 | 429 | 503,
   ) {
     super(message)
     this.name = 'RegistrationRequestError'
@@ -148,7 +148,7 @@ export function registerUserRoute(app: FastifyInstance, options: RegisterUserRou
 
     try {
       if (await options.userExists(body.username, email))
-        return reply.code(400).send({ detail: '用户名或邮箱已被注册' })
+        return reply.code(409).send({ detail: '用户名或邮箱已被注册' })
     } catch (error) {
       reportRegistrationFailure('user lookup', error)
       throw error
@@ -190,6 +190,8 @@ export function registerUserRoute(app: FastifyInstance, options: RegisterUserRou
     } catch {
       // Onboarding is best effort after the account transaction has committed.
     }
+
+    if (request.headers['x-auth-transport'] === 'bearer') return reply.code(201).send(userResponse(user))
 
     const securityVersion = user.securityVersion || 1
     const token = createUserToken(user.id, securityVersion, options.secret, now(), tokenExpiresMinutes)

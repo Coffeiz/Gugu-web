@@ -1,3 +1,4 @@
+import { sqliteUserConversation } from '../agent/sessions/sqlite-user-conversations.js'
 import { discoverSkillBundles } from '../agent/skills/bundle-store.js'
 import { sql, type Kysely } from 'kysely'
 import { dataContext } from '../contracts/index.js'
@@ -14,7 +15,6 @@ const sources = [
   ['mind', 'mind_canvas_items'],
   ['mind', 'mind_relations'],
   ['scheduled_tasks', 'scheduled_tasks'],
-  ['desktop_sessions', 'conversation_sessions'],
 ] as const
 
 // 此处统计本地 SQLite 记录。归档范围由后续的可移植投影定义。
@@ -32,13 +32,16 @@ export async function readDesktopDataInventory(db: Kysely<Database>, ownerId: st
       `.execute(trx)
       counts[category] = (counts[category] ?? 0) + Number(rows[0]!.count)
     }
-    const { rows: [conversation] } = await sql<{ messages: number; batches: number; attachments: number }>`
-      SELECT (SELECT COUNT(*) FROM conversation_messages m JOIN conversation_sessions s ON s.id = m.session_id WHERE s.user_id = ${owner}) AS messages,
-             (SELECT COUNT(*) FROM conversation_batches b JOIN conversation_sessions s ON s.id = b.session_id WHERE s.user_id = ${owner}) AS batches,
+    const { rows: [conversation] } = await sql<{ sessions: number; messages: number; batches: number; attachments: number }>`
+      WITH sessions AS (SELECT s.id FROM conversation_sessions s WHERE s.user_id = ${owner} AND ${sqliteUserConversation})
+      SELECT (SELECT COUNT(*) FROM sessions) AS sessions,
+             (SELECT COUNT(*) FROM conversation_messages m JOIN sessions s ON s.id = m.session_id) AS messages,
+             (SELECT COUNT(*) FROM conversation_batches b JOIN sessions s ON s.id = b.session_id) AS batches,
              (SELECT COUNT(*) FROM chat_attachments a JOIN conversation_messages m ON m.id = a.message_id
-              JOIN conversation_sessions s ON s.id = m.session_id WHERE a.user_id = ${owner}
-              AND s.user_id = ${owner} AND a.state = 'attached') AS attachments
+              JOIN sessions s ON s.id = m.session_id WHERE a.user_id = ${owner}
+              AND a.state = 'attached') AS attachments
     `.execute(trx)
+    counts.desktop_sessions = Number(conversation!.sessions)
     counts.desktop_messages = Number(conversation!.messages)
     counts.desktop_batches = Number(conversation!.batches)
     counts.desktop_attachments = Number(conversation!.attachments)

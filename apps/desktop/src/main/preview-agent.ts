@@ -17,11 +17,12 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
   subscribeProjects?: (notify: () => void) => () => void,
   subscribeNotifications?: (notify: () => void) => () => void,
   subscribePreferences?: (notify: () => void) => () => void,
+  workspace?: { uid: string; available: () => boolean },
 ) {
   const expected = Buffer.from(secret)
   const channels = new Map<string, ReadonlyMap<string, string>>([
     ['/__desktop-preview/im', new Map([['qqPairing', DESKTOP_CHANNELS.qqPairing], ['feishuPairing', DESKTOP_CHANNELS.feishuPairing], ['wechatPairing', DESKTOP_CHANNELS.wechatPairing], ['telegramGateway', DESKTOP_CHANNELS.telegramGateway]])],
-    ['/__desktop-preview/preferences', new Map([['appearance', DESKTOP_CHANNELS.appearance], ['updateAppearance', DESKTOP_CHANNELS.updateAppearance], ['onboarding', DESKTOP_CHANNELS.onboarding], ['agentPreference', DESKTOP_CHANNELS.agentPreference], ['onlineDevices', DESKTOP_CHANNELS.onlineDevices], ['remoteAccount', DESKTOP_CHANNELS.remoteAccount], ['remoteNotifications', DESKTOP_CHANNELS.remoteNotifications], ['remoteFeedback', DESKTOP_CHANNELS.remoteFeedback], ['projectSyncRevision', DESKTOP_CHANNELS.projectSyncRevision], ['remoteLogin', DESKTOP_CHANNELS.remoteLogin], ['remoteLogout', DESKTOP_CHANNELS.remoteLogout], ['remoteByok', DESKTOP_CHANNELS.remoteByok], ['agentUsage', DESKTOP_CHANNELS.agentUsage], ['dataInventory', DESKTOP_CHANNELS.dataInventory], ['exportBusinessArchive', DESKTOP_CHANNELS.exportBusinessArchive], ['preflightBusinessArchive', DESKTOP_CHANNELS.preflightBusinessArchive], ['applyBusinessArchive', DESKTOP_CHANNELS.applyBusinessArchive], ['clearAgentMemory', DESKTOP_CHANNELS.clearAgentMemory], ['clearAgentAttachments', DESKTOP_CHANNELS.clearAgentAttachments]])],
+    ['/__desktop-preview/preferences', new Map([['appearance', DESKTOP_CHANNELS.appearance], ['updateAppearance', DESKTOP_CHANNELS.updateAppearance], ['onboarding', DESKTOP_CHANNELS.onboarding], ['agentPreference', DESKTOP_CHANNELS.agentPreference], ['onlineDevices', DESKTOP_CHANNELS.onlineDevices], ['remoteAccount', DESKTOP_CHANNELS.remoteAccount], ['remoteNotifications', DESKTOP_CHANNELS.remoteNotifications], ['remoteFeedback', DESKTOP_CHANNELS.remoteFeedback], ['projectSyncRevision', DESKTOP_CHANNELS.projectSyncRevision], ['remoteCapabilities', DESKTOP_CHANNELS.remoteCapabilities], ['remoteRegistrationCode', DESKTOP_CHANNELS.remoteRegistrationCode], ['remoteLogin', DESKTOP_CHANNELS.remoteLogin], ['remoteRegister', DESKTOP_CHANNELS.remoteRegister], ['remoteLogout', DESKTOP_CHANNELS.remoteLogout], ['remoteByok', DESKTOP_CHANNELS.remoteByok], ['agentUsage', DESKTOP_CHANNELS.agentUsage], ['dataInventory', DESKTOP_CHANNELS.dataInventory], ['exportBusinessArchive', DESKTOP_CHANNELS.exportBusinessArchive], ['preflightBusinessArchive', DESKTOP_CHANNELS.preflightBusinessArchive], ['syncLocalWorkspace', DESKTOP_CHANNELS.syncLocalWorkspace], ['applyBusinessArchive', DESKTOP_CHANNELS.applyBusinessArchive], ['clearAgentMemory', DESKTOP_CHANNELS.clearAgentMemory], ['clearAgentAttachments', DESKTOP_CHANNELS.clearAgentAttachments]])],
     ['/__desktop-preview/logs', new Map([['readLogs', DESKTOP_CHANNELS.readLogs]])],
     ...[filesPreviewRoute, mailPreviewRoute, resourcesPreviewRoute, ...workspacePreviewRoutes].map(({ endpoint, methods }) => [endpoint,
       new Map<string, string>(methods.map(method => [method, DESKTOP_CHANNELS[method]])),
@@ -41,6 +42,14 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
     if (!permitted || received.length !== expected.length || !timingSafeEqual(received, expected)) {
       res.writeHead(403).end()
       return
+    }
+    if (workspace) {
+      if (!workspace.available()) { res.writeHead(503).end(); return }
+      res.setHeader('X-Gugu-Workspace', workspace.uid)
+      if (req.headers['x-gugu-workspace'] && req.headers['x-gugu-workspace'] !== workspace.uid) {
+        res.writeHead(409).end()
+        return
+      }
     }
     if (files && (fileContent || fileUpload)) {
       await servePreviewFile(req, res, files, fileContent ? 'content' : 'upload')

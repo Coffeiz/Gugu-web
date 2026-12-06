@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { randomUUID } from 'node:crypto'
 import { createRemoteAuthClient } from '@gugu/auth/client'
 import { createApp } from '../../src/app.js'
 import { verifyUserToken, type PublicUserRecord } from '../../src/modules/auth/session/token.js'
@@ -185,9 +186,10 @@ test('桌面认证客户端用真实 Web Host 登录并验证会话撤销', asyn
   try {
     const server = await app.listen({ host: '127.0.0.1', port: 0 })
     const client = createRemoteAuthClient()
-    const input = { provider: 'self-hosted' as const, server, username: 'synthetic-user', password: 'valid-password' }
-    await assert.rejects(client.login({ ...input, password: 'invalid' }), { code: 'invalid_credentials' })
-    const account = await client.login(input)
+    const input = { server, username: 'synthetic-user', password: 'valid-password' }
+    const deviceId = randomUUID()
+    await assert.rejects(client.login({ ...input, password: 'invalid' }, deviceId), { code: 'invalid_credentials' })
+    const account = await client.login(input, deviceId)
     assert.equal(account.user.displayName, '合成用户')
     assert.equal(account.session.origin, server)
     assert.deepEqual(await client.restore(account.session), account.user)

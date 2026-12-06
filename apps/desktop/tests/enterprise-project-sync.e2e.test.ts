@@ -39,7 +39,7 @@ it.skipIf(!isolated)('WebHost 与桌面同步项目、工作区和任务通知',
     const csrf = /gugu_user_csrf_token=([^;]+)/.exec(cookie)?.[1]
     expect(csrf).toBeTruthy()
     const headers = { ...json, Cookie: cookie, 'X-CSRF-Token': csrf! }
-    const { session } = await createRemoteAuthClient().login({ ...credentials, provider: 'self-hosted', server: origin! }, randomUUID())
+    const { session } = await createRemoteAuthClient().login({ ...credentials, server: origin! }, randomUUID())
     expect(session.projectSync).toBe(true)
     const sync = createDesktopProjectSync(desktop, fetch)
     expect((await sync(session, { action: 'enable-all' })).initialized).toBe(true)
@@ -134,7 +134,7 @@ it.skipIf(!isolated)('WebHost 与桌面同步项目、工作区和任务通知',
     ]))
     expect((await fetch(origin + '/api/v1/sync/workspace/pull', { headers })).status).toBe(403)
     expect((await fetch(origin + '/api/v1/sync/projects/pull')).status).toBe(401)
-    await createRemoteAuthClient().logoutEnterprise(session)
+    await createRemoteAuthClient().logout(session)
     const revoked = await fetch(origin + '/api/v1/sync/projects/pull', { headers: { Authorization: 'Bearer ' + session.token } })
     expect(revoked.status).toBe(401)
     expect((await fetch(origin + '/api/v1/projects', { headers })).status).toBe(200)
@@ -161,7 +161,7 @@ it.skipIf(!isolated)('WebHost 通用设置通过账号事件双向更新', async
   const headers = { ...json, Cookie: cookie, 'X-CSRF-Token': csrf! }
   const webPatch = (path: string, payload: object) => api(path, { method: 'PATCH', headers, body: JSON.stringify(payload) })
   expect((await webPatch('preferences', { palette: 'green', theme: 'dark' })).ok).toBe(true)
-  const { session } = await createRemoteAuthClient().login({ ...credentials, provider: 'self-hosted', server: origin! }, randomUUID())
+  const { session } = await createRemoteAuthClient().login({ ...credentials, server: origin! }, randomUUID())
   expect(session.preferenceSync).toBe(true)
   const prefs = createDesktopPreferenceSync(fetch, vi.fn(), async () => ({
     locale: 'ja-JP', palette: 'cafe', calendarDoneMode: 'deadline',

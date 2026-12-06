@@ -1,3 +1,4 @@
+import { searcherDefinition } from '../subagent/searcher/definition.js'
 import { shellOperationDescription, type ShellActivity } from '../shell-activity.js'
 import { canonicalAgentToolName } from '../tools/configuration.js'
 
@@ -135,6 +136,37 @@ export function toolDisplayIdentity(name = '', input?: unknown) {
       return { name: displayName(target.trim()), input: value.arguments ?? input }
   }
   return { name: displayName(name), input }
+}
+
+export function subagentResult(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch { return }
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
+}
+
+export function isSubagentTool(name?: string) {
+  return name === 'agent_message' || name === 'agent_wait' || name === 'agent_inspect' || name === 'agent_cancel'
+}
+
+export function subagentDisplayName(agentId: string) {
+  return agentId === searcherDefinition.id || agentId === 'searcher' ? searcherDefinition.name : agentId
+}
+
+export function subagentToolTarget(toolInput: unknown, toolResult: unknown, subagentNames?: ReadonlyMap<string, string>) {
+  const input = subagentResult(toolInput)
+  const result = subagentResult(toolResult)
+  const run = subagentResult(result?.run)
+  const agentId = run?.agentId ?? result?.agentId ?? input?.agentId
+  const childId = run?.childId ?? result?.childId ?? input?.childId
+  const listedRuns = Array.isArray(result?.runs) ? result.runs : []
+  const listedAgentId = subagentResult(listedRuns[0])?.agentId
+  const singleListedAgent = typeof listedAgentId === 'string' &&
+    listedRuns.every(item => subagentResult(item)?.agentId === listedAgentId) ? listedAgentId : undefined
+  const resolvedAgentId = agentId ?? singleListedAgent
+  return typeof resolvedAgentId === 'string' && resolvedAgentId.trim()
+    ? subagentDisplayName(resolvedAgentId)
+    : typeof childId === 'string' ? subagentNames?.get(childId) : undefined
 }
 
 export function resolveToolDisplayLabel(options: {

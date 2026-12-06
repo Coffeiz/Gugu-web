@@ -116,7 +116,7 @@ const desktopBuildKey = fast ? fingerprintPaths([
   join(desktop, 'package.json'),
   join(root, 'packages/core/src/agent/subagent/searcher/prompt.md'),
   join(root, 'pnpm-lock.yaml'),
-], toolchain) : ''
+], toolchain + ':' + (process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '')) : ''
 await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
   join(desktop, 'dist/main/prompt.md'),

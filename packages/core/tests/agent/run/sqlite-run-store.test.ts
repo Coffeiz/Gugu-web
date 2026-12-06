@@ -144,7 +144,7 @@ it('已确认的正文增量仍可从中间游标冷启动补读，桌面与 IM 
           { type: 'im_stream', runEvent: { ...events[2]!, payload: { text: chunks[2] } } },
         ])
         const tool: RunEvent = { identity, id: 'event-4', sequence: 4, round: 1, type: 'tool_done', payload: {
-          name: 'agent_wait', status: 'success', toolCallId: 'delegate-call', result: '内部结果',
+          name: 'agent_wait', status: 'success', toolCallId: 'delegate-call', result: { agentId: 'builtin:searcher', finalMessage: '内部结果' },
           display: { kind: 'tool', eventId: 'delegate-display', toolCallId: 'delegate-call', toolName: 'agent_wait',
             toolStatus: 'success', toolDurationMs: 6000, toolInput: '内部参数', toolResult: '内部结果' },
         } }
@@ -153,10 +153,11 @@ it('已确认的正文增量仍可从中间游标冷启动补读，桌面与 IM 
         const imPage = await read(session.id, identity.runId, 3, false, true, true, false, true)
         expect(imPage.cursor).toBe(4)
         expect(imPage.events).toContainEqual({ type: 'im_stream', runEvent: { ...tool,
-          payload: { name: 'agent_wait', status: 'success', toolCallId: 'delegate-call', toolDurationMs: 6000 } } })
+          payload: { name: 'agent_wait', status: 'success', toolCallId: 'delegate-call', toolDurationMs: 6000,
+            display: { subagentTarget: 'Searcher' } } } })
         expect(imPage.events).toContainEqual({ type: 'display_event', item: {
           kind: 'tool', eventId: 'delegate-display', toolCallId: 'delegate-call', toolName: 'agent_wait',
-          toolStatus: 'success', toolDurationMs: 6000,
+          toolStatus: 'success', toolDurationMs: 6000, subagentTarget: 'Searcher',
         } })
         expect(JSON.stringify(imPage.events)).not.toMatch(/内部参数|内部结果/)
         const appPage = await read(session.id, identity.runId, 3)

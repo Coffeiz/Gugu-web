@@ -1,4 +1,4 @@
-import { resolveToolDisplayLabel, toolDisplayIdentity } from '@gugu/core/agent/sessions/tool-labels'
+import { isSubagentTool, resolveToolDisplayLabel, subagentDisplayName, subagentResult, subagentToolTarget, toolDisplayIdentity } from '@gugu/core/agent/sessions/tool-labels'
 import { describeShellActivity } from '@gugu/core/agent/shell-activity'
 import type { ChatMessage } from '../../chatTypes'
 
@@ -111,21 +111,6 @@ export function toolHasNoMatches(msg: ChatMessage) {
   return msg.toolStatus === 'error' && shellActivityForMessage(msg)?.noMatches === true
 }
 
-function subagentResult(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === 'string') {
-    try { value = JSON.parse(value) } catch { return }
-  }
-  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
-}
-
-function isSubagentTool(name?: string) {
-  return name === 'agent_message' || name === 'agent_wait' || name === 'agent_inspect' || name === 'agent_cancel'
-}
-
-function subagentDisplayName(agentId: string) {
-  return agentId === 'builtin:searcher' ? 'Searcher' : agentId
-}
-
 const visibleSubagentLimit = 20
 
 export const subagentStatusKeys = {
@@ -204,20 +189,8 @@ export function toolActivityLabel(
 ) {
   const { name, input: toolInput } = toolDisplayIdentity(msg.toolName, msg.toolInput)
   if (isSubagentTool(name)) {
-    const input = subagentResult(toolInput)
-    const result = subagentResult(msg.toolResult)
-    const run = subagentResult(result?.run)
-    const agentId = run?.agentId ?? input?.agentId
-    const childId = run?.childId ?? result?.childId ?? input?.childId
-    const listedRuns = Array.isArray(result?.runs) ? result.runs : []
-    const listedAgentId = subagentResult(listedRuns[0])?.agentId
-    const singleListedAgent = typeof listedAgentId === 'string' &&
-      listedRuns.every(item => subagentResult(item)?.agentId === listedAgentId) ? listedAgentId : undefined
-    const resolvedAgentId = agentId ?? singleListedAgent
-    const agentName = typeof resolvedAgentId === 'string' && resolvedAgentId.trim()
-      ? subagentDisplayName(resolvedAgentId)
-      : typeof childId === 'string' ? subagentNames?.get(childId) : undefined
-    if (agentName) return translate(`toolNames.${name}_target`, { target: agentName })
+    const target = subagentToolTarget(toolInput, msg.toolResult, subagentNames)
+    if (target) return translate(`toolNames.${name}_target`, { target })
   }
   return resolveToolDisplayLabel({
     name: msg.toolName, input: msg.toolInput, shellDescription: msg.shellDescription,

@@ -3678,23 +3678,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/agent/llm-presets/strategy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Set Llm Strategy */
-        post: operations["set_llm_strategy_api_v1_admin_agent_llm_presets_strategy_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/agent/llm-presets/{preset_id}": {
         parameters: {
             query?: never;
@@ -7898,8 +7881,6 @@ export interface components {
             capability_overrides?: {
                 [key: string]: boolean;
             } | null;
-            /** In Pool */
-            in_pool?: boolean | null;
         };
         /** PresignRequest */
         PresignRequest: {
@@ -8283,13 +8264,6 @@ export interface components {
             overrides: {
                 [key: string]: string;
             };
-        };
-        /** StrategyUpdate */
-        StrategyUpdate: {
-            /** Strategy */
-            strategy?: string | null;
-            /** Pool Mode */
-            pool_mode?: string | null;
         };
         /** SuspendRequest */
         SuspendRequest: {
@@ -16011,39 +15985,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProviderCapabilityPreview"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_llm_strategy_api_v1_admin_agent_llm_presets_strategy_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StrategyUpdate"];
             };
         };
         responses: {

@@ -26,7 +26,7 @@ it.skipIf(!isolated)('任务通知在授权后入队，重启补传并双向同�
     const register = await fetch(origin + '/api/v1/auth/register', { method: 'POST', headers,
       body: JSON.stringify({ username, password, email: username + '@example.test' }) })
     expect(register.status).toBe(201)
-    const { session } = await createRemoteAuthClient().login({ username, password, provider: 'official-saas', server: origin! }, randomUUID())
+    const { session } = await createRemoteAuthClient().login({ username, password, server: origin! }, randomUUID())
     const web = await fetch(origin + '/api/v1/auth/login', {
       method: 'POST', headers, body: JSON.stringify({ username, password }),
     })

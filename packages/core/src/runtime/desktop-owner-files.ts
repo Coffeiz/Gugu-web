@@ -2,6 +2,7 @@ import { lstat, mkdir, readFile, readdir, rename, rmdir, writeFile } from 'node:
 import { basename, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { dataContext } from '../contracts/index.js'
+import { ownerFilesPath } from './owner-files-path.js'
 
 async function inspect(path: string) {
   return lstat(path).catch((error: NodeJS.ErrnoException) => {
@@ -18,7 +19,7 @@ async function ensureDirectory(path: string) {
 /** 启动本地账号时移动旧目录。同名内容留存，后续启动只使用账号路径。 */
 export async function prepareDesktopOwnerFiles(root: string, databaseDirectory: string, rawOwner: string) {
   const owner = dataContext(rawOwner).ownerId
-  const account = join(root, owner)
+  const account = ownerFilesPath(root, owner)
   await ensureDirectory(root)
   await ensureDirectory(account)
   const marker = join(root, '.owner-layout-v1')

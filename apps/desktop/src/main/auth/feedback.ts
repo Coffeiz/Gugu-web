@@ -12,7 +12,7 @@ export function createRemoteFeedbackHandlers(store: Pick<ReturnType<typeof creat
         throw new DesktopError('invalid_request', '反馈分类或内容无效')
 
       const session = await store.read()
-      if (session?.provider !== 'official-saas' || session.origin !== origin || session.accountId !== accountId)
+      if (session?.provider !== 'managed' || session.origin !== origin || session.accountId !== accountId)
         throw new DesktopError('session_changed', '远程账号已切换')
       const send = bindRemoteSession(request)(session)
       if (!send) throw new DesktopError('session_changed', '远程账号已切换')

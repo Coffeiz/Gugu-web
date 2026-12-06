@@ -16,7 +16,7 @@ const path = '/api/v1/desktop/inference/v1/messages'
 
 describe('桌面咕咕云模型', () => {
   it('读取目录、保留厂商模型能力识别，并将凭据限定在当前账号和推理接口', async () => {
-    let session: RemoteSession = { provider: 'official-saas', origin, accountId, token }
+    let session: RemoteSession = { provider: 'managed', origin, accountId, token }
     const request = vi.fn<typeof fetch>().mockImplementation(async (_, init) => {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + token)
       expect(init?.redirect).toBe('error')

@@ -9,7 +9,7 @@ export class LlmPresetMutationError extends Error {
  override name='LlmPresetMutationError'
  constructor(readonly status:404|422,message:string){super(message)}
 }
-const fields=['name','provider','base_url','model','max_tokens','context_tokens','thinking','reasoning_effort','reasoning_persistence','image','video','audio','web_search_enabled','image_detail','api_format','ollama_mode','ollama_api_mode','ollama_keep_alive','deployment_mode','local_runtime','in_pool'] as const
+const fields=['name','provider','base_url','model','max_tokens','context_tokens','thinking','reasoning_effort','reasoning_persistence','image','video','audio','web_search_enabled','image_detail','api_format','ollama_mode','ollama_api_mode','ollama_keep_alive','deployment_mode','local_runtime'] as const
 function normalized(value:unknown):string{return strip(String(value||'')).toLowerCase()}
 /** 与Python配置策略一致；本判断不等于Provider网络探测或能力快照。 */
 function supportsSearch(provider:unknown,format:unknown):boolean{
@@ -30,7 +30,7 @@ export function createLlmPresetMutations(mutate:LlmStrategyMutator,invalidate:()
  return {
   create(input:Input){
    const item:Input={...llmAiSegment({provider:input.provider,api_key:'',base_url:'',model:''}),name:input.name}
-   for(const key of [...fields.filter(field=>field!=='in_pool'),'api_key','capability_overrides','capability_checked_at','capability_fingerprint'])if(Object.hasOwn(input,key))item[key]=input[key]
+   for(const key of [...fields,'api_key','capability_overrides','capability_checked_at','capability_fingerprint'])if(Object.hasOwn(input,key))item[key]=input[key]
    tokens(item.max_tokens,item.context_tokens)
    const supported=supportsSearch(item.provider,item.api_format)
    item.web_search_enabled=input.web_search_enabled==null?supported:input.web_search_enabled

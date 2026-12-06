@@ -35,6 +35,22 @@ function createChatEditor(): Editor {
 }
 
 describe('聊天纯文本粘贴', () => {
+  it.each([
+    ['链接', '前链接后'],
+    ['第一行\r\n\r\n第二行', '前第一行\n\n第二行后'],
+    ['\n中间\n', '前\n中间\n后'],
+  ])('在行中粘贴 %j 时只保留剪贴板自带的换行', (plain, expected) => {
+    const editor = createChatEditor()
+    try {
+      editor.commands.setContent('<p>前选中后</p>')
+      editor.commands.setTextSelection({ from: 2, to: 4 })
+      editor.view.dom.dispatchEvent(clipboardEvent(['text/plain'], { 'text/plain': plain }))
+      expect(chatTextFromDoc(editor.getJSON() as MindDocNode)).toBe(expected)
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('富文本剪贴板走原生 paste 事件时插入 text/plain，不带 HTML 样式', () => {
     const markdown = '# 文档\n\n## 19. 最终定位\n\n**保留 Markdown 字面标记**'
     const event = clipboardEvent(['text/html', 'text/plain'], {

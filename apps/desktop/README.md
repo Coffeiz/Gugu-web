@@ -27,6 +27,8 @@ node apps/desktop/scripts/verify/smoke.ts --app apps/desktop/release/win-unpacke
 
 `dev` 使用工作区的增量构建产物启动 Core，界面由 Vite 热更新。仅 Core 子进程使用的代码改动时，桌面窗口保持打开；Main、Preload 或它们实际打包的共享代码改动时，Electron 自动重启。Core 重载期间，正在执行的本地请求可能中断。`scripts/package/package.ts` 调用 electron-builder 26.18.0，先装配并冒烟 Core，再装配应用；构建始终 `--publish never`。`build:fast` 面向本机迭代，默认只生成目录包，并将输入指纹与生产依赖部署缓存保存在 `.tools/package-cache/`；源码、依赖产物、Node/平台架构变化时重建对应阶段。需要完整重建时可删除该缓存目录。正式 `build` 不读写快速缓存，仍执行完整打包检查。生成资源在 `resources/core-sidecar/`，平台制品在 `release/`，均不入 Git。
 
+发布构建可通过 `GUGU_CLOUD_ORIGIN` 配置默认服务器的 HTTPS 根地址。连接自部署服务时，选择「自定义服务器」并填写部署方提供的服务根地址。桌面按服务端声明的能力显示注册方式和同步功能。
+
 Core 制品包含固定 Node、编译后的 Core/Worker、生产依赖、许可证、版本/ABI 与逐文件摘要。构建/冒烟阶段完整校验制品文件与摘要；正常启动只检查清单、关键文件路径和 Core 握手，不再逐文件读取计算哈希，以避免冷启动磁盘扫描。自动更新仍按更新链验证下载制品。Main/Preload 不加载 SQLite/MXC 原生模块，它们只在独立 Node 使用相应 ABI。运行不下载解释器或从系统 PATH 查找 Node。
 
 `scripts/verify/smoke.ts` 将目录包复制到仓库外的新建临时目录，隐藏窗口完成创建、重启、收据查询、导航拒绝和 Renderer 无 Node 验证；子进程 PATH 不含开发 Node/Python。显式测试目录必须有冒烟标记，不可指向用户数据。`smoke:sidecar` 也在临时副本中运行。
@@ -73,9 +75,9 @@ pnpm --dir apps/desktop smoke:mxc
 
 ## 远程账号
 
-在桌面侧栏打开「远程账号」，填入自部署 Web Host 的根地址和账号密码。服务器需提供 HTTPS，本机回环地址可使用 HTTP。
+从侧栏的用户菜单打开「登录」，选择「自定义服务器」并填写 WebHost 根地址。桌面根据服务器状态显示注册入口和邮箱验证码。使用已发布的默认地址时，直接选择默认服务器。
 
-应用保留一个当前远程会话。Electron 主进程通过系统安全存储加密令牌，重新打开远程账号页时通过服务器验证会话。选择「退出此设备」会删除桌面保存的会话。远程身份与本地工作台 SQLite 的身份分别管理。官方 SaaS 已预留登录方式，当前启用自部署登录。
+Electron 主进程通过系统安全存储加密当前设备的令牌。重新打开账号页时通过服务器验证会话。退出时撤销当前设备会话，返回本地工作区。升级账号协议后需重新登录。
 
 ### 桌面运行日志
 

@@ -26,13 +26,13 @@ import { createSmtpFileProbe, readSmtpFileSettings } from '../modules/admin/smtp
 import { createAdminEmailFileTest } from '../modules/admin/email.js'
 import { createAdminEmailPublishOperations } from '../modules/admin/email.js'
 import { createAdminEmailTranslator } from '../modules/admin/email.js'
-import { createLlmStrategySetter, invalidateAllProviderReasoningStates } from '@gugu/core/agent/config/llm-strategy'
+import { invalidateAllProviderReasoningStates } from '@gugu/core/agent/config/llm-strategy'
 import { createLlmPresetSelection } from '@gugu/core/agent/config/llm-preset-selection'
 import { createLlmCapabilityOverrideSetter } from '@gugu/core/agent/config/llm-capability-overrides'
 import { createLlmPresetMutations } from '@gugu/core/agent/config/llm-preset-mutations'
 import { createLlmModelDirectory } from '@gugu/core/agent/config/llm-model-directory'
 import { createAdminModelDirectory } from '@gugu/core/agent/config/admin-model-directory'
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, createNodeProviderTransportFactory } from '@gugu/core/providers/node'
 import type { ProviderConfig } from '@gugu/core/providers'
 import { createLlmStrategyFileMutator } from '../modules/admin/llm-strategy.js'
 import { createAdminMisreadReader } from '@gugu/core/perception-recent-misread'
@@ -91,7 +91,6 @@ import { clearWebReflectionIntervals } from '../modules/agent/memory/reflection/
 import { createMemoryClearer } from '@gugu/core/agent/memory-clear'
 import { embedRagQuery, enqueueAgentRagRebuild, invalidateAgentMemoryRag, readAgentRagRebuildProgress, createSqlRagPersistentIndexReader } from '@gugu/core/agent/rag'
 import { createUserMemoryVectorRebuilder } from '@gugu/core/byok/vector-rebuild'
-import { activeVoiceTestSettings } from '@gugu/core/agent/config/voice-test'
 import { createAdminVoicePresetTestOperations, createAdminVoiceTestOperations } from '../modules/admin/voice.js'
 import { createAdminSearchTestOperations } from '../modules/admin/search.js'
 import { createAdminMaintenanceStatus } from '@gugu/core/maintenance/admin-status'
@@ -105,6 +104,9 @@ import { createRedisServiceStatusCommands } from '../adapters/cache/redis-events
 import { createAttachmentDownloader } from '@gugu/core/agent/attachments/download'
 import { createChatAttachmentDraftDeleter } from '@gugu/core/agent/attachments/delete-draft'
 import { createChatAttachmentDraftClearer } from '@gugu/core/agent/attachments/clear-drafts'
+import { createImAudioProcessor, type ImVoiceInput } from '@gugu/gateway/media'
+import { createImVoiceSelection, resolveImVoiceSettings } from '../modules/im/gateway/media/config.js'
+import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createPostgresAgentAttachmentUploadOperations, createPostgresChatAttachmentDraftDeletePorts } from '../modules/agent/attachments/persistence.js'
 import { createRedisLegacyChatAttachmentCleaner } from '../adapters/cache/redis-events.js'
 import { openLocalFile, removeLocalTree, UnsafeLocalPathError } from '@gugu/fs/node'
@@ -932,7 +934,18 @@ export async function createWebUiApp(
     open: key => openLocalFile(config.storageLocalPath, key),
     isUnsafe: error => error instanceof UnsafeLocalPathError,
   })
-  const attachmentUpload = createPostgresAgentAttachmentUploadOperations(pool, config.storageLocalPath)
+  const authorizeRecordingOwner = async (ownerId: string) => (await pool.query(
+    "SELECT 1 FROM users WHERE id=$1 AND is_active IS TRUE AND COALESCE(account_status,'active')='active'", [ownerId],
+  )).rowCount === 1
+  const recordingVoice = createImVoiceSelection({ pool, document: () => readConfigOverride(runtimeConfigPath),
+    environment: env, authorize: authorizeRecordingOwner })
+  const recordingAudio = createImAudioProcessor()
+  const recordingTransport = createNodeProviderTransportFactory({ environment: () => env })
+  const attachmentUpload = createPostgresAgentAttachmentUploadOperations(pool, config.storageLocalPath, (ownerId, input) =>
+    createImVoiceTranscriber<ImVoiceInput>({
+      ownerId, voice: recordingVoice, authorize: () => authorizeRecordingOwner(ownerId), audio: recordingAudio,
+      provider: { transportFactory: recordingTransport }, diagnose() {},
+    }).transcribe(input, AbortSignal.timeout(25_000)))
   const attachmentEgress = createPublicAgentEgress(createSafeEgressSettingsReader(env, runtimeConfigPath), config.secretKey)
   const scheduledAttachments = createWebScheduledAttachmentResources(config.storageLocalPath, downloadAttachment, {
     open: attachmentEgress.open, stage: attachmentUpload.stage,
@@ -1619,7 +1632,6 @@ export async function createWebUiApp(
       reportFailure() { console.error('管理员邮件发布任务失败') },
     }),
     adminEmailTranslate: { translate: createAdminEmailTranslator(env, resolveConfigOverridePath(env)) },
-    llmStrategy: { set: createLlmStrategySetter(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db)) },
     llmPresetSelection: { operations: createLlmPresetSelection(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db)) },
     llmCapabilityOverrides: { set: createLlmCapabilityOverrideSetter(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db)) },
     llmPresetMutations: { operations: createLlmPresetMutations(createLlmStrategyFileMutator(resolveConfigOverridePath(env)), () => invalidateAllProviderReasoningStates(core.db), () => `p_${randomUUID().replaceAll('-', '').slice(0, 8)}`) },
@@ -1891,7 +1903,7 @@ export async function createWebUiApp(
     },
     voiceAvailability: createPostgresVoiceAvailabilityReader(pool, {
       enabled: createByokGateReader(resolveConfigOverridePath(env), env),
-      readBaseSettings: () => activeVoiceTestSettings(readConfigOverride(resolveConfigOverridePath(env))),
+      readBaseSettings: () => resolveImVoiceSettings(readConfigOverride(runtimeConfigPath), env).settings,
       decrypt: async row => createConfiguredByokEnvelope(env).decrypt({
         ciphertext: row.encrypted_value, nonce: row.nonce,
         encryptedDataKey: row.encrypted_data_key, keyVersion: row.key_version,

@@ -62,14 +62,20 @@ export function createEncryptedDesktopStore<T>(directory: string, filename: stri
 }
 
 export function createRemoteSessionStore(directory: string, encryption: Encryption) {
-  const store = createEncryptedDesktopStore<RemoteSession>(directory, 'remote-session', encryption, value => {
+  const store = createEncryptedDesktopStore<RemoteSession>(directory, 'remote-session-v2', encryption, value => {
     const session = remoteSessionSchema.parse(value)
     if (remoteServerOrigin(session.origin) !== session.origin) throw new Error('远程账号地址无效')
     return session
   })
+  const customServer = createEncryptedDesktopStore<string>(directory, 'last-custom-server', encryption, value => {
+    if (typeof value !== 'string') throw new Error('自定义服务器地址无效')
+    return remoteServerOrigin(value)
+  })
   const listeners = new Set<(session: RemoteSession | null) => void>()
   return {
     read: store.read,
+    lastCustomServer: () => customServer.read().catch(() => null),
+    rememberCustomServer: (origin: string) => customServer.write(remoteServerOrigin(origin)),
     async write(session: RemoteSession) {
       await store.write(session)
       for (const listener of listeners) listener(session)
