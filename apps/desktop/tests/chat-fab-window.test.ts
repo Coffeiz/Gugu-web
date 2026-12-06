@@ -367,6 +367,12 @@ it('聊天面板再次点击时播放退场动画，旧退场通知不会隐藏�
   notify(channels.panelEntered)
   expect(panel.focus).toHaveBeenCalledOnce()
 
+  panel.webContents.emit('did-start-navigation', {}, uiUrl, false, true)
+  expect(panel.visible).toBe(false)
+  notify(channels.panelReady)
+  expect(panel.visible).toBe(true)
+  expect(panel.webContents.send.mock.calls.filter(([channel]) => channel === channels.openChat)).toHaveLength(2)
+
   expect(panel.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true)
   gesture('down')
   gesture('up')
@@ -376,7 +382,7 @@ it('聊天面板再次点击时播放退场动画，旧退场通知不会隐藏�
   expect(panel.setIgnoreMouseEvents).toHaveBeenLastCalledWith(false)
   expect(panel.visible).toBe(true)
   gesture('open')
-  expect(panel.webContents.send.mock.calls.filter(([channel]) => channel === channels.openChat)).toHaveLength(2)
+  expect(panel.webContents.send.mock.calls.filter(([channel]) => channel === channels.openChat)).toHaveLength(3)
   notify(channels.panelClose)
   expect(panel.visible).toBe(true)
 

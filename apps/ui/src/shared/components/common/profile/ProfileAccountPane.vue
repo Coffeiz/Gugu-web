@@ -2,7 +2,7 @@
   <form class="pm-section" @submit.prevent="save">
     <div class="pm-section-label">{{ t('profileAccountUi.changePassword') }}</div>
     <div class="pm-field"><span class="pm-field-name">{{ t('profileAccountUi.currentPassword') }}</span><input v-model="currentPwd" :aria-label="t('profileAccountUi.currentPassword')" type="password" class="form-input" autocomplete="current-password" :disabled="saving || !passwordAvailable" /></div>
-    <div class="pm-field"><span class="pm-field-name">{{ t('profileAccountUi.newPassword') }}</span><input v-model="newPwd" :aria-label="t('profileAccountUi.newPassword')" type="password" class="form-input" autocomplete="new-password" :placeholder="passwordHint" :disabled="saving || !passwordAvailable" /></div>
+    <div class="pm-field"><span class="pm-field-name">{{ t('profileAccountUi.newPassword') }}</span><input v-model="newPwd" :aria-label="t('profileAccountUi.newPassword')" type="password" class="form-input" autocomplete="new-password" :placeholder="t('auth.passwordRule')" :disabled="saving || !passwordAvailable" /></div>
     <div class="pm-field"><span class="pm-field-name">{{ t('profileAccountUi.confirmPassword') }}</span><input v-model="confirmPwd" :aria-label="t('profileAccountUi.confirmPassword')" type="password" class="form-input" autocomplete="new-password" :disabled="saving || !passwordAvailable" /></div>
     <p v-if="desktop && !passwordAvailable" class="pm-field-hint">{{ t('auth.accountSecuritySignIn') }}</p>
     <p v-else-if="desktop" class="pm-field-hint">{{ t('auth.passwordChangeSignInAgain') }}</p>
@@ -49,7 +49,6 @@ const desktop = useDesktopProfile()
 const passwordAvailable = computed(() => !desktop || !!props.changePassword)
 const prefsStore = usePreferencesStore()
 const { t } = useI18n()
-const passwordHint = computed(() => t('profileAccountUi.minPassword'))
 const currentPwd = ref('')
 const newPwd = ref('')
 const confirmPwd = ref('')
@@ -64,7 +63,6 @@ const emailMsg = ref('')
 const emailMsgType = ref('ok')
 const emailCapabilityReady = ref(false)
 const showEmailChange = computed(() => !desktop && !props.passwordOnly && emailCapabilityReady.value && prefsStore.emailChangeEnabled)
-const showEmailChange = computed(() => !props.passwordOnly && (desktop || (emailCapabilityReady.value && prefsStore.emailChangeEnabled)))
 let emailCapabilityRefresh: Promise<void> | null = null
 
 function refreshEmailCapability() {
@@ -97,7 +95,7 @@ async function save() {
   if (!passwordAvailable.value || saving.value || !currentPwd.value || !newPwd.value || !confirmPwd.value) return
   msg.value = ''
   if (!newPasswordSchema.safeParse(newPwd.value).success) {
-    msg.value = passwordHint.value
+    msg.value = t('profileAccountUi.minPassword')
     msgType.value = 'err'
     return
   }

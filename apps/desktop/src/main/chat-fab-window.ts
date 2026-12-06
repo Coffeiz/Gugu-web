@@ -485,6 +485,14 @@ export function registerChatFabWindow(options: {
       panelEntered = false
       panelFocusRequested = false
     })
+    window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+      if (!mainFrame || inPlace || window !== panel) return
+      panelReady = false
+      panelOpenSent = false
+      panelEntered = false
+      panelDetached = undefined
+      if (window.isVisible()) window.hide()
+    })
     window.webContents.once('render-process-gone', () => { if (!window.isDestroyed()) window.destroy() })
     positionPanel()
     void window.loadURL(panelAddress.href).catch(() => { if (!window.isDestroyed()) window.destroy() })
@@ -500,7 +508,13 @@ export function registerChatFabWindow(options: {
   })
   ipc.on(channels.panelReady, event => {
     if (!trustsPanel(event)) return
+    // The renderer can mount again after a dev reload or a Vue HMR remount.
+    panelOpenSent = false
+    panelEntered = false
+    panelDetached = undefined
+    expanded = false
     panelReady = true
+    syncPanelDragRegion()
     showPanel()
   })
   ipc.on(channels.panelEntered, event => {
