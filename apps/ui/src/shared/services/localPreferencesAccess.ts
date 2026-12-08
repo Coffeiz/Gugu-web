@@ -23,7 +23,7 @@ export interface LocalPreferencesAccess {
   capabilities?(): LocalCapabilityAccess
   appearance(): Promise<DesktopAppearancePreferences>
   updateAppearance(patch: Partial<DesktopAppearancePreferences>): Promise<DesktopAppearancePreferences>
-  isSaasConnected?(): Promise<boolean>
+  creditBalances?(): Promise<import('@gugu/auth/contracts').RemoteCreditBalances | null>
   agentUsage(): Promise<DesktopAgentUsage | null>
   agentPreference(kind: DesktopAgentPreferenceKind, patch?: DesktopAgentPreferencePatch): Promise<DesktopAgentPreference>
   clearAgentMemory(): Promise<null>

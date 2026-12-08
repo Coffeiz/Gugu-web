@@ -496,7 +496,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     const admit = () => deliveries.admit(identity, '合成委派', '合成输入', launch)
     const [child, replay] = await Promise.all([admit(), admit()])
     assert.equal(child.runId, replay.runId)
-    assert.deepEqual(await deliveries.readLaunch(identity, child.runId), launch)
+    assert.deepEqual(await deliveries.readLaunch(identity, child.runId), { ...launch, childId: child.childId })
     assert.equal(await deliveries.readLaunch({ ...identity, ownerId: secondOwner }, child.runId), null)
     assert.equal(Number(child.created) + Number(replay.created), 1)
     const childIdentity = await deliveries.childIdentity(identity, child.runId)
@@ -522,7 +522,7 @@ test('PostgreSQL RunStore integration persists owner-scoped encrypted checkpoint
     } finally { await childLeases.release(childIdentity, childLease) }
     assert.deepEqual(deliveredParents, [identity])
     assert.deepEqual(await store.readSubagentFinals?.(identity), [
-      { childId: child.childId, status: 'completed', finalMessage: '合成结果' },
+      { childId: child.childId, deliveryRunId: child.runId, status: 'completed', finalMessage: '合成结果' },
     ])
     // 租约释放按 session → lease 加锁；并发终态提交不得先持有 lease 等待 session。
     const competing = await pool.connect()

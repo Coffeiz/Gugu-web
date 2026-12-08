@@ -9,8 +9,8 @@ import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
-import { chatAttachmentImageKey, chatCommandCatalogKey, chatHideSuccessfulShellResultKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
-import type { DesktopBridge } from '@gugu/core/desktop'
+import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatHideSuccessfulShellResultKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import type { DesktopBridge, DesktopChatModelList } from '@gugu/core/desktop'
 import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
 import type { ChatConversationAccess } from '@/components/common/gugu-chat/conversation/useChatConversation'
 import { createDesktopChatImAccess } from '../../im/chat-access'
@@ -19,7 +19,7 @@ import GuguChat from '@/components/common/gugu-chat/GuguChat.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 import { useConfirmDialog } from '@/composables/core/useConfirmDialog'
-import { desktopData, DesktopBridgeError } from '@desktop/bridge/bridge'
+import { desktopData, desktopRemoteAccount, hasRemoteAccountBridge, DesktopBridgeError } from '@desktop/bridge/bridge'
 import { hasDesktopAgentModelBridge, requestDesktopAgentModel, requestDesktopAuxiliaryModel } from '../../account/agent-model-transport'
 import {
   deleteDesktopDraftAttachment, downloadDesktopAgentAttachment, hasDesktopAgentAttachmentBridge, uploadDesktopAgentAttachment,
@@ -57,6 +57,15 @@ async function readUiLabels() {
   return readAgentUiLabels()
 }
 
+let modelCatalogSnapshot: DesktopChatModelList | undefined
+let sessionModelSnapshot: { sessionId: number; modelId: string | null } | undefined
+let modelCatalogGeneration = 0
+function invalidateModelCatalog() {
+  modelCatalogGeneration++
+  modelCatalogSnapshot = undefined
+  sessionModelSnapshot = undefined
+}
+
 if (hasDesktopAgentModelBridge()) {
   provide(chatModelCatalogKey, {
     selectionKey: 'gugu:desktop:chat-model',
@@ -64,18 +73,38 @@ if (hasDesktopAgentModelBridge()) {
       if (/^cloud_[a-f0-9]{20}_/.test(id)) return 'cloud'
       return /^web_[a-f0-9]{20}_platform$/.test(id) ? 'server' : 'custom'
     },
-    read: id => requestDesktopAgentSessions({ action: 'model', id }),
-    async select(id, modelId) {
-      if (modelId !== null) await requestDesktopAgentSessions({ action: 'model', id, modelId })
-    },
-    async list() {
-      const catalog = await requestDesktopAgentModel({ action: 'chat_list' })
+    snapshot(sessionId) {
+      if (!modelCatalogSnapshot) return undefined
       return {
+        items: modelCatalogSnapshot.items,
+        defaultId: (sessionId != null && sessionModelSnapshot?.sessionId === sessionId
+          ? sessionModelSnapshot.modelId : null) ?? modelCatalogSnapshot.defaultId,
+      }
+    },
+    async read(id) {
+      const generation = modelCatalogGeneration
+      const modelId = await requestDesktopAgentSessions({ action: 'model', id })
+      if (generation === modelCatalogGeneration) sessionModelSnapshot = { sessionId: id, modelId }
+      return modelId
+    },
+    async select(id, modelId) {
+      if (modelId !== null) {
+        const generation = modelCatalogGeneration
+        await requestDesktopAgentSessions({ action: 'model', id, modelId })
+        if (generation === modelCatalogGeneration) sessionModelSnapshot = { sessionId: id, modelId }
+      }
+    },
+    async list(waitForRefresh) {
+      const generation = modelCatalogGeneration
+      const catalog = await requestDesktopAgentModel({ action: 'chat_list', waitForRefresh })
+      const result = {
         ...catalog,
         items: catalog.items.map(item => item.id.startsWith('cloud_')
           ? { ...item, model: item.model.replace(/^咕咕云 · /, '') }
           : item),
       }
+      if (generation === modelCatalogGeneration) modelCatalogSnapshot = result
+      return result
     },
   })
 }
@@ -137,6 +166,9 @@ const sessionAccess: ChatConversationAccess = {
   subscribeRunChanges: subscribeDesktopAgentRunChanges,
   run: {
     createSession: createDesktopChatSession,
+    checkSendCredits: (id, modelId) => requestDesktopAgentSessions({
+      action: 'check-send-credits', id: id ?? undefined, modelId,
+    }),
     readHistory,
     async readState(id) {
       const { runId, status } = await getDesktopRunState(id)
@@ -176,6 +208,29 @@ const sessionAccess: ChatConversationAccess = {
 
 const attachmentsAvailable = hasDesktopAgentAttachmentBridge()
 provide(chatAttachmentImageKey, readAttachment)
+const billingUrl = ref<string>()
+provide(chatBillingUrlKey, () => billingUrl.value)
+let billingRequest = 0
+function refreshBillingUrl() {
+  if (!hasRemoteAccountBridge()) return
+  const request = ++billingRequest
+  void desktopRemoteAccount.cachedProfile().then(account => {
+    if (request !== billingRequest) return
+    billingUrl.value = account.state === 'connected' && account.provider === 'managed'
+      ? new URL('/billing', account.origin).href : undefined
+  }).catch(() => { if (request === billingRequest) billingUrl.value = undefined })
+}
+onMounted(() => {
+  refreshBillingUrl()
+  window.addEventListener('gugu-chat-models-changed', invalidateModelCatalog, true)
+  window.addEventListener('gugu-chat-models-changed', refreshBillingUrl)
+})
+onUnmounted(() => {
+  ++billingRequest
+  invalidateModelCatalog()
+  window.removeEventListener('gugu-chat-models-changed', invalidateModelCatalog, true)
+  window.removeEventListener('gugu-chat-models-changed', refreshBillingUrl)
+})
 
 function isAttachmentExpired(error: unknown) {
   return error instanceof DesktopBridgeError && error.code === 'not_found'

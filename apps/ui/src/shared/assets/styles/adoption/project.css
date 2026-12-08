@@ -268,6 +268,17 @@ html[data-theme][data-family] .drawer-project-card:hover {
   border-color: var(--project-card-hover-border);
   box-shadow: var(--project-card-hover-shadow);
 }
+html[data-theme][data-family] .drawer-project-card.hover-card-fx:hover {
+  box-shadow: var(--project-card-hover-shadow);
+}
+
+/* 项目卡悬停：与抽屉项目卡同一档阴影与边框，并抬起 2px（--project-card-motion 已含 transform 过渡）。
+   拖拽态（file-drag-over）自带描边环与位移，悬停规则必须让位，否则拖拽时环会被普通 hover 覆盖。 */
+html[data-theme][data-family] .proj-card:hover:not(.file-drag-over):not(.is-grabbed) {
+  border-color: var(--project-card-hover-border);
+  box-shadow: var(--project-card-hover-shadow);
+  transform: translateY(-2px);
+}
 
 html[data-theme][data-family] .project-modal-root .proj-header { height: 54px; }
 html[data-theme][data-family] .project-modal-root .right-header { height: 54px; min-height: 54px; padding-block: var(--space-sm); }

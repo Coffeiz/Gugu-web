@@ -16,10 +16,7 @@ export const desktopPreferencesAccess: LocalPreferencesAccess = {
   capabilities: createDesktopCapabilityAccess,
   appearance: desktopData.appearance,
   updateAppearance: desktopData.updateAppearance,
-  async isSaasConnected() {
-    const account = await desktopRemoteAccount.status()
-    return account.state === 'connected' && account.provider === 'managed'
-  },
+  creditBalances: () => callDesktopBridge(bridge => bridge.remoteCreditBalances()),
   agentUsage: desktopData.agentUsage,
   agentPreference: desktopData.agentPreference,
   clearAgentMemory: desktopData.clearAgentMemory,

@@ -167,5 +167,5 @@ test('Web Run 用同一 owner-scoped MCP 目录发现工具并把调用交给 Ho
     execute: async () => { throw new Error('MCP 调用不应进入本机 Executor') },
   })
   assert.deepEqual(dispatched, { kind: 'completed', value: { result: '杭州西湖' }, successful: true, mutated: true, executed: true })
-  assert.deepEqual(calls, [[lease.identity.ownerId, 'server-a', 'mcp_gaode_lookup', { query: '杭州' }, signal]])
+  assert.deepEqual(calls, [[lease.identity.ownerId, 'server-a', 'mcp_gaode_lookup', { query: '杭州' }, signal, undefined]])
 })

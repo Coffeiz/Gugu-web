@@ -64,7 +64,10 @@ html[data-theme][data-family] .gs-panel {
 }
 
 /* 文件、文件夹和项目卡由组件持有专属 hover 阴影；通用工具只覆盖其他卡片。 */
-html[data-theme][data-family] .hover-card-fx:not(.fc-card):not(.folder-card):not(.proj-card):hover { box-shadow: var(--elevation-card-hover); }
+/* 项目卡族（画布 .mind-project-card/.pr-card/.pr-missing 与抽屉 .drawer-project-card）走
+   --project-card-* 外投影档（三层、不含 inset）。这里若改成含 inset 的 --elevation-card-hover，
+   层数从三层变四层，悬停阴影又无法插值。 */
+html[data-theme][data-family] .hover-card-fx:not(.fc-card):not(.folder-card):not(.proj-card):not(.mind-project-card):not(.pr-card):not(.pr-missing):not(.drawer-project-card):hover { box-shadow: var(--elevation-card-hover); }
 html[data-theme][data-family] .file-list-btn:hover { color: var(--action-primary); background: var(--action-soft); }
 html[data-theme][data-family] .file-list-btn.del:hover { color: var(--status-danger); background: var(--status-danger-bg); }
 html[data-theme][data-family] .file-card-btn { color: var(--content-secondary); background: var(--surface-raised); box-shadow: var(--elevation-card); }

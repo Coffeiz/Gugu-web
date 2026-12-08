@@ -430,6 +430,9 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                   const outcome = await sendNotice(`round:${entry.sequence}`, entry.text, 'intermediate')
                   current.sentRound = { text: entry.text, outcome: outcome ?? 'unknown' }
                 }
+                if (entry.type === 'im_credit_error' && typeof entry.text === 'string')
+                  // 长运行结束时 QQ 的原消息可能已过被动回复时限。
+                  await sendNotice('insufficient-credits', entry.text, 'reply', Boolean(options.sendActiveNotice && connection.platform === 'qq'))
                 if (entry.type === 'im_final_text' && typeof entry.text === 'string') current.finalText = entry.text
                 if (entry.type === 'interaction_required' && entry.resolved !== true
                   && typeof entry.prompt_id === 'number' && Array.isArray(entry.secret_fields)) {

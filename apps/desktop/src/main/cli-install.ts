@@ -60,10 +60,9 @@ export async function registerMacCli(home: string, resources: string, connection
   const file = await lstat(destination)
   if (!file.isFile() || file.size > 4096) return
   const existing = await readFile(destination, 'utf8')
-  const prefix = ['#!/bin/sh', 'unset NODE_OPTIONS NODE_PATH', connection, ''].join('\n')
-  const managedDev = existing.startsWith(prefix.replace('#!/bin/sh\n', '#!/bin/sh\n' + devMarker + '\n'))
-  const legacyCommand = existing.startsWith(prefix) ? existing.slice(prefix.length) : ''
-  const managedPackaged = /^exec '[^\n]+\/core-sidecar\/node' '[^\n]+\/app\.asar\.unpacked\/dist\/cli\/gugu\.cjs' "\$@"\n$/.test(legacyCommand)
+  const quoted = "'(?:[^'\\n]|'\\\\'')*'"
+  const managedDev = new RegExp(`^#!/bin/sh\\n# gugu-desktop-dev\\nunset NODE_OPTIONS NODE_PATH\\nexport GUGU_DESKTOP_CLI_CONNECTION=${quoted}\\nexec ${quoted} ${quoted} "\\$@"\\n$`).test(existing)
+  const managedPackaged = new RegExp(`^#!/bin/sh\\nunset NODE_OPTIONS NODE_PATH\\nexport GUGU_DESKTOP_CLI_CONNECTION=${quoted}\\nexec '[^\\n]+/core-sidecar/node' '[^\\n]+/app\\.asar\\.unpacked/dist/cli/gugu\\.cjs' "\\$@"\\n$`).test(existing)
   if (existing === script || !(managedDev || (dev && managedPackaged))) return
 
   const staging = await mkdtemp(join(directory, '.gugu-'))

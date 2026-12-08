@@ -6,7 +6,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { createHash, X509Certificate } from 'node:crypto'
-import { rootCertificates } from 'node:tls'
+import { getCACertificates } from 'node:tls'
 import type { ProviderConnectionTiming, ProviderHttpRequest, ProviderHttpResponse, ProviderTransport, ProviderTransportFactory } from '../contracts.js'
 import { classifyProviderError, ProviderError } from '../errors.js'
 import { resolvePinnedTarget } from './network.js'
@@ -43,19 +43,13 @@ export interface NodeProviderTransportOptions {
   readonly environment?: () => Readonly<Record<string, string | undefined>>
 }
 
-/**
- * Node 内置根证书集合，与 Node 自身的默认信任集合内容一致。
- * 默认信任存储在部分环境不可用（校验任何站点都报 UNABLE_TO_GET_ISSUER_CERT_LOCALLY），
- * 显式传入内置集合可以保持同样的信任边界，同时不引入系统里已被现代浏览器放弃的旧根证书。
- */
-const bundledCa = rootCertificates.join('\n')
-
 export function environmentCa(environment: Readonly<Record<string, string | undefined>>): string | undefined {
   const files: string[] = []
   if (environment.SSL_CERT_FILE) files.push(environment.SSL_CERT_FILE)
   for (const directory of (environment.SSL_CERT_DIR ?? '').split(delimiter).filter(Boolean))
     for (const name of readdirSync(directory).sort()) if (/\.(pem|crt)$/i.test(name) || /^[a-f0-9]{8}\.\d+$/i.test(name)) files.push(join(directory, name))
-  if (!files.length) return bundledCa
+  // 按快照读取 Node 当前默认信任根，保留部署方显式设置的 CA；不关闭 TLS 验证。
+  if (!files.length) return getCACertificates('default').join('\n')
   if (files.length > 4096) throw new ProviderError('input_rejected')
   const certificates = new Set<string>()
   let bytes = 0

@@ -60,8 +60,8 @@ test('终端列表按 owner 清理过期与超额 Agent 记录并返回 Python D
     assert.deepEqual(result.items.map(item => item.id), ['recent-closed', 'open-user', 'agent-6', 'agent-5', 'agent-4', 'agent-3', 'agent-2'])
     assert.equal(result.items[1]?.name, '我的终端')
     assert.deepEqual(file.prepare('SELECT terminal_id FROM terminal_events ORDER BY terminal_id').all(), [{ terminal_id: 'agent-2' }])
-    assert.equal(file.prepare('SELECT COUNT(*) count FROM terminal_sessions WHERE owner_id=?').get(owner.replaceAll('-', ''))?.count, 7)
-    assert.equal(file.prepare('SELECT COUNT(*) count FROM terminal_sessions WHERE owner_id=?').get(other.replaceAll('-', ''))?.count, 1)
+    assert.equal((file.prepare('SELECT COUNT(*) count FROM terminal_sessions WHERE owner_id=?').get(owner.replaceAll('-', '')) as { count: number })?.count, 7)
+    assert.equal((file.prepare('SELECT COUNT(*) count FROM terminal_sessions WHERE owner_id=?').get(other.replaceAll('-', '')) as { count: number })?.count, 1)
   } finally {
     await db.destroy()
   }
@@ -79,8 +79,7 @@ test('终端列表沿用 Python 的 Shell 页面 403 与独立 PTY 禁用状态'
     const list = createTerminalListReader(db, 'sqlite')
     await assert.rejects(list(owner, {
       preferences: { shell_enabled: false },
-      settings: { sandboxReady: true, terminalMode: 'auto', shellEnabled: true, shellSystemEnabled: false },
-      fullUserSandboxAuthorizationEnabled: true,
+      settings: { sandboxReady: true, terminalMode: 'auto', shellEnabled: true, shellSystemEnabled: false, fullUserSandboxAuthorizationEnabled: true },
     }), (error: unknown) => (error as Error).message === '用户未开启 Shell' && (error as { statusCode?: number }).statusCode === 403)
 
     const visible = await list(owner, {

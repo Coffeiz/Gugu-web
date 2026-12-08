@@ -3,6 +3,8 @@ export { migrateSqliteLogical } from './logical-migrations.js'
 import {
   chmodSync,
   closeSync,
+  constants,
+  copyFileSync,
   existsSync,
   fsyncSync,
   linkSync,
@@ -13,7 +15,6 @@ import {
   rmdirSync,
   unlinkSync,
 } from 'node:fs'
-import { spawnSync } from 'node:child_process'
 import { basename, dirname, join, resolve } from 'node:path'
 import type SQLite from 'better-sqlite3'
 import { DatabaseError } from '../shared/error.js'
@@ -87,12 +88,15 @@ function snapshotSqlite(db: SQLite.Database, snapshot: string, exclusiveDriver?:
     // 独占连接在检查点完成后仍持有锁，克隆期间不会出现新的 WAL 写入。
     const [checkpoint] = db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number; log: number }[]
     if (checkpoint?.busy === 0 && checkpoint.log <= 0) {
-      // 直接调用系统克隆接口，避免复制工具在不支持克隆时偷偷全量复制。
-      const clone = spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', `
-        ObjC.bindFunction('clonefile', ['int', ['char *', 'char *', 'int']])
-        function run(argv) { return $.clonefile(argv[0], argv[1], 0) }
-      `, db.name, snapshot], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
-      if (clone.status === 0 && clone.stdout.trim() === '0') {
+      // Node 直接请求原生克隆；不启动可能卡在系统授权中的 AppleScript 进程。
+      let cloned = false
+      try {
+        copyFileSync(db.name, snapshot, constants.COPYFILE_FICLONE_FORCE | constants.COPYFILE_EXCL)
+        cloned = true
+      } catch {
+        // 不支持克隆时使用下方 SQLite 一致快照，禁止退化成不受锁保护的普通复制。
+      }
+      if (cloned) {
         // 让快照能独立打开，避免只读检查时生成快照的 WAL 和 SHM。
         const copy = new exclusiveDriver(snapshot, { fileMustExist: true })
         try {

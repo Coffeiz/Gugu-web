@@ -45,9 +45,10 @@ export function selectHistoryCompactionPrefix<Row extends HistoryCompactionRow>(
 
 /** 只有摘要精确覆盖待提交前缀时才能复用，防止把保留轮次或本轮正文写入历史摘要。 */
 export function reusableHistorySummary(context: CanonicalRunContext, covered: readonly HistoryCompactionRow[]): string {
-  const latest = context.compactions.at(-1)?.result
-  const coveredIds = context.compactions.flatMap(item => item.result.coversUntilMessageIds)
-  if (!latest || context.compactions.some(item => !item.result.changed || item.result.coversUnpersisted !== false)
+  const compactions = context.compactions ?? []
+  const latest = compactions.at(-1)?.result
+  const coveredIds = compactions.flatMap(item => item.result.coversUntilMessageIds)
+  if (!latest || compactions.some(item => !item.result.changed || item.result.coversUnpersisted !== false)
     || coveredIds.length !== covered.length || new Set(coveredIds).size !== covered.length) return ''
   const proof = new Set(coveredIds)
   if (covered.some(row => !proof.has(row.id))) return ''
@@ -92,26 +93,30 @@ export function projectManualHistoryCompaction(summary: string, before: readonly
   return { summary, baseline: plan.baseline, hash: canonicalBaselineHash(plan.covered) }
 }
 
-export interface PreparedHistorySummary {
-  prefixHash: string
-  baseline: number
-  previous: string | null
-  summary: string
+/** 只有实际整理或溢出恢复可以触发自动持久化。 */
+export function hasDurableHistoryCompaction(context: CanonicalRunContext): boolean {
+  return context.overflowTrimmed === true || context.compactions?.some(item => item.result.changed) === true
 }
 
-/** 事务内根据同一范围复核预生成摘要，失配时仅使用可信历史的有界摘要。 */
-export function projectDurableHistoryCompaction(context: CanonicalRunContext, rows: readonly HistoryCompactionRow[], anchorSeq: string | number | undefined, prepared?: PreparedHistorySummary) {
+/** 自动收尾只消费已生成的摘要和可信旧历史。 */
+export function resolveDurableHistorySummary(context: CanonicalRunContext, plan: {
+  covered: readonly HistoryCompactionRow[]; previous: string | null
+}): string {
+  return reusableHistorySummary(context, plan.covered)
+    || emergencyHistorySummary(historyCompactionMessages(plan.covered), plan.previous)
+}
+
+/** 终态只提交符合持久历史覆盖边界的摘要。 */
+export function projectDurableHistoryCompaction(context: CanonicalRunContext, rows: readonly HistoryCompactionRow[], anchorSeq: string | number | undefined) {
   const snapshotState = context.sourceEffects?.sessionSnapshot.state
   const anchor = Number(anchorSeq)
   if (!context.historyBaseline || !snapshotState || !Number.isSafeInteger(anchor)
-    || (!context.overflowTrimmed && !context.compactions.some(item => item.result.changed))) return null
+    || !hasDurableHistoryCompaction(context)) return null
   const plan = selectHistoryCompactionPrefix(rows, context.historyBaseline.baselineSeq, { anchorSeq: anchor, runId: context.identity.runId })
   if (!plan) return null
-  const { covered, baseline, previous } = plan
+  const { covered, baseline } = plan
   const hash = canonicalBaselineHash(covered)
-  const generated = prepared?.prefixHash === hash && prepared.baseline === baseline && prepared.previous === previous ? prepared.summary : ''
-  const summary = reusableHistorySummary(context, covered)
-    || (validateCompactSummary(generated) ? generated : emergencyHistorySummary(historyCompactionMessages(covered), previous))
+  const summary = resolveDurableHistorySummary(context, plan)
   if (!validateCompactSummary(summary)) return null
   const snapshot = updateBaselineSnapshot(snapshotState, [{ role: 'summary', content: summary }],
     { digest, nextId: randomUUID, now: Date.now }, { baselineMessageSeq: baseline })

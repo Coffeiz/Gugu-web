@@ -39,7 +39,7 @@ describe('undo_last_action tool', () => {
       authorize: async () => true,
     })
     const identity = { ownerId: 'owner', sessionId: 'session', runId: 'run' }
-    const scope = { identity, roundId: 'round-3', signal: new AbortController().signal, execute: async () => { throw new Error('不应执行宿主命令') } }
+    const scope = { identity, roundId: 'round-3', resolution: null, signal: new AbortController().signal, execute: async () => { throw new Error('不应执行宿主命令') } }
     expect(await registry.tools.dispatch({ id: 'call-2', name: 'undo_last_action', input: { operation_id: 'other-users-action' } }, scope))
       .toMatchObject({ kind: 'completed', successful: false })
     expect(applies).toBe(0)

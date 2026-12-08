@@ -130,7 +130,7 @@ export function registerAdminVoicePresetRoutes(app: FastifyInstance, options: Ad
       const next = { ...item, ...updates, api_key: updates.api_key || item.api_key, id: item.id }
       const validated = validatePreset(next as unknown as Record<string, unknown>)
       presets.items![presets.items!.indexOf(item)] = validated
-      return { active_id: presets.active_id ?? '', item: response(item, presets.active_id ?? '') }
+      return { active_id: presets.active_id ?? '', item: response(validated, presets.active_id ?? '') }
     })
     await audit('voice_preset.update', { preset_id: request.params.preset_id })
     return result

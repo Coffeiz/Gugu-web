@@ -95,6 +95,14 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
   return {
     [DESKTOP_CHANNELS.agentSessions]: async (command, responseSink, connection) => {
       if (command && typeof command === 'object' && 'action' in command) {
+        if (command.action === 'check-send-credits') {
+          const id = 'id' in command ? command.id : undefined
+          const modelId = 'modelId' in command ? command.modelId : undefined
+          if ((id !== undefined && (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1))
+            || (modelId !== undefined && (typeof modelId !== 'string' || !modelId || modelId.length > 80)))
+            throw new DesktopError('invalid_request', '模型选择无效')
+          return model.blocksSendForCredits(modelId, id === undefined ? undefined : () => host.request<string | null>('agent.sessions.model', { id }))
+        }
         if (command.action === 'model' && 'id' in command && typeof command.id === 'number'
           && Number.isSafeInteger(command.id) && command.id > 0) {
           const modelId = 'modelId' in command ? command.modelId : undefined
@@ -248,6 +256,8 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
         if (command.action === 'readMemory') return host.request('agent.memory.read')
         if (command.action === 'goal' && 'id' in command && 'goalAction' in command)
           return host.request('agent.sessions.goal', { id: command.id, action: command.goalAction })
+        if (command.action === 'shellMode' && 'id' in command)
+          return host.request('agent.sessions.shellMode', { id: command.id, ...('mode' in command ? { mode: command.mode } : {}) })
         if (command.action === 'workspace' && 'id' in command && 'workspaceAction' in command) {
           const action = command.workspaceAction
           if (action === 'list' || action === 'show')
@@ -329,7 +339,7 @@ export function agentModelHandlers(model: ReturnType<typeof createDesktopAgentMo
           case 'get': return model.get()
           case 'save': return model.save(preset)
           case 'list': return model.list()
-          case 'chat_list': return model.listForChat()
+          case 'chat_list': return model.listForChat('waitForRefresh' in command && command.waitForRefresh === true)
           case 'put':
             if (id === null || typeof id === 'string') return model.put(preset, id)
             break

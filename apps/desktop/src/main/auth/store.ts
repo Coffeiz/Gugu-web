@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { safeStorage } from 'electron'
 import { remoteServerOrigin } from '@gugu/auth/client'
-import { remoteSessionSchema, type RemoteSession } from '@gugu/auth/contracts'
+import { remoteSessionSchema, remoteUserSchema, type RemoteSession } from '@gugu/auth/contracts'
 import { DesktopError } from '../core-host.js'
 
 type Encryption = Pick<typeof safeStorage, 'isAsyncEncryptionAvailable' | 'decryptStringAsync' | 'encryptStringAsync'>
@@ -67,13 +67,36 @@ export function createRemoteSessionStore(directory: string, encryption: Encrypti
     if (remoteServerOrigin(session.origin) !== session.origin) throw new Error('远程账号地址无效')
     return session
   })
+  const profile = createEncryptedDesktopStore(directory, 'remote-profile-v1', encryption, value => {
+    const entry = value as { origin?: unknown; user?: unknown } | null
+    if (typeof entry?.origin !== 'string') throw new Error('缓存账号地址无效')
+    return { origin: remoteServerOrigin(entry.origin), user: remoteUserSchema.parse(entry.user) }
+  })
   const customServer = createEncryptedDesktopStore<string>(directory, 'last-custom-server', encryption, value => {
     if (typeof value !== 'string') throw new Error('自定义服务器地址无效')
     return remoteServerOrigin(value)
   })
+  // 登录标识属于应用安装，切换工作区和退出后仍可读取。
+  function lastLogin(server?: string) {
+    const key = server === undefined ? 'cloud' : createHash('sha256').update(remoteServerOrigin(server)).digest('hex')
+    return createEncryptedDesktopStore(directory, 'last-login-' + key, encryption, value => {
+      if (typeof value !== 'string') throw new Error('上次登录账号无效')
+      return value
+    })
+  }
+
   const listeners = new Set<(session: RemoteSession | null) => void>()
   return {
     read: store.read,
+    lastLogin: (server?: string) => lastLogin(server).read().catch(() => null),
+    rememberLogin: (server: string | undefined, username: string) => lastLogin(server).write(username),
+    async readProfile(session: RemoteSession) {
+      const cached = await profile.read().catch(() => null)
+      return cached?.origin === session.origin && cached.user.id === session.accountId ? cached.user : undefined
+    },
+    rememberProfile: (session: RemoteSession, user: import('@gugu/auth/contracts').RemoteUser) =>
+      profile.write({ origin: session.origin, user: remoteUserSchema.parse(user) }),
+
     lastCustomServer: () => customServer.read().catch(() => null),
     rememberCustomServer: (origin: string) => customServer.write(remoteServerOrigin(origin)),
     async write(session: RemoteSession) {
@@ -82,6 +105,7 @@ export function createRemoteSessionStore(directory: string, encryption: Encrypti
     },
     async clear() {
       await store.clear()
+      await profile.clear().catch(() => {})
       for (const listener of listeners) listener(null)
     },
     onChange(listener: (session: RemoteSession | null) => void) {

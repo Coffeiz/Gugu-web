@@ -152,7 +152,7 @@ export class CoreHost {
   private agentRunListeners = new Set<(sessionId: number, runId: string | undefined, interactionChanged?: true) => void>()
   private hostControllers = new Map<number, AbortController>()
   private stopListeners = new Set<() => void>()
-  onProjectWrite?: () => void
+  onProjectWrite?: (reason: 'notices' | 'push-projects' | 'push-workspace' | 'push-local') => void
   captureFeatureUsage?: (method: string, params: Record<string, unknown>, eventId: string) => (() => Promise<void>) | undefined
   private hostRequestHandler?: DesktopCoreHostRequestHandler
   private waiting?: Waiting
@@ -224,7 +224,7 @@ export class CoreHost {
     })
     const host = new CoreHost(child, timeoutMs, report)
     try {
-      const ready = await host.frame()
+      const ready = await host.frame(undefined, 100_000)
       if (ready.error && (ready.error as { code: string }).code === 'database_in_use')
         throw new DesktopError(
           'database_in_use',
@@ -548,7 +548,9 @@ export class CoreHost {
           (method === 'schedules.instruction.result' && response.result != null)
         if (taskNoticeChanged || (operationId && (method.startsWith('projects.') || method.startsWith('calendar.') ||
           method.startsWith('mind.notes.') || canvasesMethod || undoWrite))) {
-          try { this.onProjectWrite?.() } catch { /* 已提交的本地写入不受同步通知影响。 */ }
+          const reason = taskNoticeChanged ? 'notices' : undoWrite ? 'push-local'
+            : method.startsWith('projects.') ? 'push-projects' : 'push-workspace'
+          try { this.onProjectWrite?.(reason) } catch { /* 已提交的本地写入不受同步通知影响。 */ }
         }
         void recordUsage?.().catch(() => { /* 统计失败不影响本地业务操作。 */ })
         return response.result as T

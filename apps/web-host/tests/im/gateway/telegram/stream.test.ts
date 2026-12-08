@@ -63,6 +63,15 @@ const create = (m: ReturnType<typeof memory>, p: ReturnType<typeof platform>, ex
 const push = (stream: ReturnType<typeof createPersistentTelegramProjection>, value: RunEvent) => stream.project({ identity, event: value, deliveryId: `stream:${value.sequence}` })
 const texts = (p: ReturnType<typeof platform>) => p.calls.filter(call => call.method === 'sendMessage').map(call => JSON.parse(call.body.toString()).text as string)
 
+test('续轮余额不足由专用通知投递，Telegram 流收尾不发送重复错误或默认问候', async () => {
+  const p = platform(), stream = create(memory(), p, { showIntermediateReplies: false })
+  try {
+    assert.equal(await push(stream, event(1, 'round_end', { text: '首轮工具已执行' })), 'accepted')
+    assert.equal(await push(stream, event(2, 'final', { status: 'failed', errorCode: 'insufficient_credits', text: '余额不足' })), 'accepted')
+    assert.deepEqual(texts(p), [])
+  } finally { await stream.close(); await p.api.close() }
+})
+
 test('Telegram持久预览不冒充正式回复；重建后final只发送一次并保留原draftId', async () => {
   const m = memory(), p = platform(); let stream = create(m, p)
   try {

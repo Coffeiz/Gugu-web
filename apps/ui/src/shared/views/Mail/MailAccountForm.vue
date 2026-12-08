@@ -23,7 +23,7 @@ const provider = ref<MailProvider | null>(
 )
 const selectedProvider = computed(() => mailProviders.find(option => option.id === provider.value))
 // Outlook 继续使用 OAuth；Gmail 统一通过 IMAP/SMTP 应用专用密码连接。
-const oauthProvider = computed(() => props.account?.oauthProvider === 'outlook'
+const oauthProvider = computed<MailOAuthProvider | null>(() => props.account?.oauthProvider === 'outlook'
   ? 'outlook' : (!props.account && oauth && provider.value === 'outlook' ? 'outlook' : null))
 const loadingOAuthProviders = ref(Boolean(oauth && !oauth.preview && (!props.account || props.account.oauthProvider)))
 const oauthAvailable = computed(() => oauthProvider.value !== null && oauthProviders.value.includes(oauthProvider.value))

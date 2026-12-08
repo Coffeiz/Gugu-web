@@ -4,7 +4,7 @@ import { createWebLoopScopeTrace } from '../../../../src/modules/loopscope/trace
 
 test('关闭 LoopScope trace 时不创建 Collector recorder 或发送请求', async () => {
   let requests = 0
-  const trace = createWebLoopScopeTrace({ enabled: 'false', transport: { async request() { requests++; return { status: 200 } } } })
+  const trace = createWebLoopScopeTrace({ enabled: 'false', transport: { async request() { requests++; return { status: 200, headers: {}, body: (async function* () {})(), async cancel() {} } } } })
   assert.equal(trace, undefined)
   assert.equal(requests, 0)
 })

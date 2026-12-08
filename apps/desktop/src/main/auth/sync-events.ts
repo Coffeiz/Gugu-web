@@ -1,7 +1,8 @@
 import { bindRemoteSession } from '@gugu/auth/client'
 import type { RemoteSession } from '@gugu/auth/contracts'
+import type { SyncWake } from './project-sync.js'
 
-export function createDesktopSyncEvents(request: typeof fetch, wake: () => void, connected: (value: boolean) => void, notifications?: () => void, preferences?: () => void, memory?: () => void) {
+export function createDesktopSyncEvents(request: typeof fetch, wake: (reason: SyncWake) => void, connected: (value: boolean) => void, notifications?: () => void, preferences?: () => void, memory?: () => void) {
   let connection: AbortController | undefined
 
   function stop() {
@@ -56,11 +57,12 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: () => void,
               if (line === 'data: ready') {
                 connected(true)
                 backoff = 1_000
-                wake()
+                wake('catch-up')
                 notifications?.()
                 preferences?.()
                 memory?.()
-              } else if (line === 'data: projects' || line === 'data: workspace') wake()
+              } else if (line === 'data: projects') wake('pull-projects')
+              else if (line === 'data: workspace') wake('pull-workspace')
             }
           }
         } finally {

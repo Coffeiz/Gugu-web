@@ -32,7 +32,7 @@ describe('Mermaid preview interactions', () => {
 
     const downloadButton = chart.querySelector<HTMLButtonElement>('[data-mermaid-action="download-png"]')!
     expect(downloadButton.getAttribute('aria-label')).toBe(labels.downloadPng)
-    expect(downloadButton.querySelector('svg.app-icon')).not.toBeNull()
+    expect(downloadButton.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
     expect(downloadButton.textContent).toBe('')
   })
 

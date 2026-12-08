@@ -29,10 +29,10 @@ test('附件保存走物理路径，恢复收据不重复写入，精确 ID 可�
     await pool.query(`CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid);
       CREATE TABLE conversation_messages (id integer PRIMARY KEY, session_id integer);
       CREATE TABLE chat_attachments (id integer PRIMARY KEY, user_id uuid, message_id integer, attach_id text,
-        kind text, size bigint, state text, created_at timestamptz)`)
+        kind text, size bigint, state text, created_at timestamptz,ext text DEFAULT 'txt',name text DEFAULT '标题.txt')`)
     await pool.query('INSERT INTO conversation_sessions VALUES (18,$1),(19,$1),(20,$2)', [ownerId, otherOwner])
     await pool.query('INSERT INTO conversation_messages VALUES (1,18),(2,19),(3,20)')
-    await pool.query(`INSERT INTO chat_attachments VALUES
+    await pool.query(`INSERT INTO chat_attachments(id,user_id,message_id,attach_id,kind,size,state,created_at) VALUES
       (1,$1,1,'attachment-1','text',12,'attached','2026-01-01'),
       (2,$1,2,'history','text',12,'attached','2026-01-02'),
       (3,$2,3,'foreign','text',12,'attached','2026-01-03')`, [ownerId, otherOwner])
@@ -66,7 +66,7 @@ test('附件保存走物理路径，恢复收据不重复写入，精确 ID 可�
     assert.equal(first.successful, true, JSON.stringify(first))
     const value = first.value as { name: string; path: string; link: string }
     assert.match(value.path, /^\/personal\/资料\//u)
-    assert.match(value.link, /^gugu:\/\/open-object\/file\/path-/u)
+    assert.match(value.link, /^gugu:\/\/open-object\/file\/\/personal\//u)
     assert.equal(await readFile(join(path, value.name), 'utf8'), '附件正文')
     const replay = await dispatch('save', target)
     assert.deepEqual(replay, { ...first, mutated: false })

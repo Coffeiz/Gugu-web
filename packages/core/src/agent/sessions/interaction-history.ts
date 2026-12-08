@@ -102,10 +102,13 @@ export async function readDelegatedPromptBindings(db: Kysely<any>, backend: 'pos
     SELECT 1 FROM agent_run_controls x WHERE x.user_id=b.user_id AND x.cancel_requested=1
       AND ((x.session_id=b.session_id AND x.run_id=b.run_id) OR (x.session_id=p.session_id AND x.run_id=p.run_id)))` : sql``
   const match = route ? sql`AND p.run_id=${route.parentRunId} AND i.id=${route.promptId}` : sql``
+  // 桌面后台子任务可在父 Run 正常结束后申请确认，此时仍须匹配未交付的派单。
+  const parentActive = backend === 'sqlite'
+    ? sql`p.status IN ('running','waiting','completed')` : sql`p.status IN ('running','waiting')`
   const { rows } = await sql<{ prompt_id: number; run_id: string; child_id: string; authorized: boolean | number;
     child_session_id: number; child_run_id: string; interaction_id: string }>`
     SELECT i.id AS prompt_id,p.run_id,d.child_id,b.session_id AS child_session_id,b.run_id AS child_run_id,b.interaction_id,
-      (p.status IN ('running','waiting') AND c.status='waiting' AND d.status IN ('queued','running')
+      (${parentActive} AND c.status='waiting' AND d.status IN ('queued','running')
         ${controls}
         ${dispatch}) AS authorized
     FROM agent_subagent_deliveries d

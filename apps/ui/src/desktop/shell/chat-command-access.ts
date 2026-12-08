@@ -13,10 +13,13 @@ const workspaceHelp = '/workspace list　列出可绑定工作区\n/workspace sh
 
 const availableCommands: readonly string[] = ['auto', 'status', 'stop', 'memory', 'forget', 'new', 'help', 'goal', 'compact', 'workspace', 'model']
 
+const shellHelp = '/shell status　查看当前执行模式\n/shell local　切换本机执行\n/shell isolated　切换隔离执行'
+
 export async function listDesktopChatCommands() {
-  return agentCommandMenu().filter(item => availableCommands.includes(item.command.slice(1)))
+  const commands = agentCommandMenu().filter(item => availableCommands.includes(item.command.slice(1)))
     .map(item => item.command === '/new' ? { ...item, description: i18n.global.t('chat.newCommandDescription') }
       : item.command === '/workspace' ? { ...item, description: workspaceDescription } : item)
+  return [...commands, { command: '/shell', label: 'Shell', description: '查看或切换当前会话的 Shell 执行模式', insert: '/shell ' }]
 }
 
 export function createDesktopChatCommandAccess(automaticMode: {
@@ -27,6 +30,15 @@ export function createDesktopChatCommandAccess(automaticMode: {
   const runModelCommand = createImModelCommand()
   return (text, sessionId) => {
     const command = parseAgentCommand(text)
+    if (command?.name === 'shell' && !/^[/／]\s*[/／]/u.test(text.trim())) return async () => {
+      const mode = command.argument.toLowerCase()
+      if (mode && mode !== 'status' && mode !== 'local' && mode !== 'isolated') return { text: shellHelp }
+      if (sessionId === null) return { text: '请先建立会话。' }
+      const current = await requestDesktopAgentSessions({ action: 'shellMode', id: sessionId,
+        ...(mode === 'local' || mode === 'isolated' ? { mode } : {}) })
+      return { text: current.mode === 'local'
+        ? '当前会话使用本机 Shell。普通模式首次执行需确认，自动批准模式直接执行。' : '当前会话在工作区隔离环境中执行 Shell。' }
+    }
     if (!command?.recognized) return undefined
     const { name } = command
     const argument = command.argument.toLowerCase()
@@ -44,6 +56,7 @@ export function createDesktopChatCommandAccess(automaticMode: {
       if (!availableCommands.includes(name) || name === 'help' || isAgentCommandHelpArgument(argument)) {
         const target = name === 'help' && !isAgentCommandHelpArgument(argument)
           ? canonicalAgentCommandName(argument) : name === 'help' ? '' : name
+        if (target === 'shell') return { text: shellHelp }
         if (target === 'workspace') return { text: workspaceHelp }
         if (target === 'new') return { text: `/new　${t('chat.newCommandDescription')}` }
         return { text: agentCommandHelp(target, availableCommands, { '/new': t('chat.newCommandDescription'), '/workspace': workspaceDescription }) }

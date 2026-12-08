@@ -4,7 +4,10 @@ export function decodeMindFileReference(id: string | number): PathFileRef | null
   if (typeof id !== 'string' || !/^path-[A-Za-z0-9_-]{1,24000}$/.test(id)) return null
   try {
     const binary = atob(id.slice(5).replace(/-/g, '+').replace(/_/g, '/'))
-    const { directoryId, relativePath, identity, kind } = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, value => value.charCodeAt(0))))
+    const decoded = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, value => value.charCodeAt(0))))
+    const { relativePath, identity, kind } = decoded
+    // 已发送的文件链接中存在模型将 directoryId 写成 directoryAd 的记录。
+    const directoryId = kind === undefined && !Object.hasOwn(decoded, 'directoryId') ? decoded.directoryAd : decoded.directoryId
     if (!(Number.isSafeInteger(directoryId) && directoryId > 0) && directoryId !== 'personal'
       && !(typeof directoryId === 'string' && /^(?:project:[1-9]\d*|desktop:[a-f0-9-]{36})$/.test(directoryId))) return null
     if (typeof relativePath !== 'string' || (!relativePath && kind !== 'folder') || relativePath.length > 4096) return null

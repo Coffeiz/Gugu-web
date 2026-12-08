@@ -87,6 +87,9 @@ defineProps({
   border-color: var(--file-card-border-hover);
   box-shadow: var(--file-card-shadow-hover);
 }
+.fc-card.canvas-mode:hover:not(.selected):not(.pre-selected) {
+  background: var(--file-card-canvas-bg, var(--surface-canvas-card));
+}
 .fc-card.selected {
   border-color: var(--file-card-border-selected);
 }

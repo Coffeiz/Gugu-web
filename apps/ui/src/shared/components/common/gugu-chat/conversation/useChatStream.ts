@@ -73,6 +73,7 @@ export interface ChatRunAccess {
   cancel: (id: number, runId: string) => Promise<{ outcome: string }>
   readState: (id: number) => Promise<{ runId?: string; status: string }>
   readHistory: (id: number, before?: number) => Promise<ChatSessionHistory>
+  checkSendCredits?: (id: number | null, modelId?: string) => Promise<boolean>
   createSession: (title: string, greeting?: string) => Promise<{ id: number }>
   resume: (id: number, runId: string, signal: AbortSignal) => ReadableStream<Uint8Array>
   send: (input: {
@@ -263,6 +264,7 @@ export function useChatStream(options: {
       : ''
     const usedTools = new Set<string>()
     let currentRoundId = ''
+    let awaitingProviderRound = ''
     let currentRunId = resumedRunId ?? ''
     let interruptedDelivery: { runId: string; message: string } | undefined
     // 工具消息会随着多轮正文持续排序/插入，不能缓存数组下标；只保存稳定的消息 id，
@@ -283,10 +285,10 @@ export function useChatStream(options: {
       targetUserMessageId = outcomeMessageDbId,
     ) => {
       if (!outcome) return false
-      const target = targetUserMessageId
-        ? messages.value.find(message => message.role === 'user' && message.dbId === targetUserMessageId)
-        : undefined
+      const target = messages.value.find(message => message.role === 'user'
+        && (targetUserMessageId ? message.dbId === targetUserMessageId : Boolean(outcome.runId && message.runId === outcome.runId)))
       if (!target) return false
+      target.runId ??= outcome.runId
       target.runOutcome = outcome
       return true
     }
@@ -391,6 +393,7 @@ export function useChatStream(options: {
             }
           } else if (evt.type === 'run_waiting') {
             if (!live()) continue
+            awaitingProviderRound = ''
             const reply = messages.value[syncAiIndex()]
             if (reply) reply.streaming = false
             options.clearStatus()
@@ -401,6 +404,7 @@ export function useChatStream(options: {
           } else if (evt.type === 'round_start') {
             currentRunId = String(evt.core_run_id || evt.run_id || currentRunId)
             currentRoundId = String(evt.round_id || 'round')
+            awaitingProviderRound = currentRoundId
             if (live() && sid != null && Array.isArray(evt.steered)) {
               acceptSteered(sid, currentRunId, evt.steered)
             }
@@ -409,7 +413,13 @@ export function useChatStream(options: {
             if (live() && sid != null) options.updateSidebarRun?.(sid, currentRunId, true)
             if (live() && !(runController && cancelRequestedControllers.has(runController))) {
               streaming.value = true
-              options.setStatus({ kind: 'model', label: i18n.global.t('chatUi.modelThinking') })
+              setPreparingStatus()
+            }
+          } else if (evt.type === 'provider_thinking') {
+            if (live() && streaming.value && evt.run_id === currentRunId && evt.round_id === awaitingProviderRound
+              && awaitingProviderRound && !(runController && cancelRequestedControllers.has(runController))) {
+              awaitingProviderRound = ''
+              options.setStatus({ kind: 'model', label: options.thinkingItem().label || i18n.global.t('chatUi.modelThinking') })
             }
           } else if (evt.type === '_new_round') {
             // 兼容旧事件：新版 round_start 已先建立身份，旧客户端只看到这里也不会报错。
@@ -421,14 +431,16 @@ export function useChatStream(options: {
             currentRunId = item.runId
             currentRoundId = item.roundId
             if (item.kind === 'tool') {
+              if (item.roundId === awaitingProviderRound) awaitingProviderRound = ''
               usedTools.add(item.toolName)
               if (evt.replayed !== true) options.setStatus(item.toolStatus === 'running' || item.toolStatus === 'queued'
                 ? { kind: 'text', label: localizedToolStatusLabel({
                     name: item.toolName, label: item.toolLabel, custom: item.toolLabelOverride, input: item.toolInput,
                     shellActivity: item.shellActivity, shellDescription: item.shellDescription,
                   }) }
-                : options.thinkingItem())
+                : { kind: 'text', label: i18n.global.t('chatUi.preparingReply') })
             } else if (item.kind === 'assistant') {
+              if (item.roundId === awaitingProviderRound) awaitingProviderRound = ''
               receivedAssistantContent = true
               options.clearStatus()
             }
@@ -451,7 +463,7 @@ export function useChatStream(options: {
           } else if (evt.type === 'tool_done') {
             if (evt.name === 'open_item' && evt.status === 'success') {
               const item = parseOpenItemResult(evt.result)
-              if (item && onSessionId && live()) options.onOpenItem?.(item)
+              if (item && onSessionId && live() && (!evt.origin_client_id || evt.origin_client_id === CLIENT_ID)) options.onOpenItem?.(item)
             }
             if (FILE_TOOLS.has(evt.name)) liveStore.bump('files')
             else if (PROJECT_TOOLS.has(evt.name)) liveStore.bump('projects')
@@ -500,7 +512,7 @@ export function useChatStream(options: {
               if (phase === 'started') {
                 options.setStatus(options.contextCompactingItem())
               } else if (phase === 'completed' || evt.applied === true) {
-                options.setStatus(options.thinkingItem())
+                setPreparingStatus()
               }
             }
           } else if (evt.type === 'retry') {
@@ -571,16 +583,23 @@ export function useChatStream(options: {
                 continue
               }
               sawStreamError = true
+              awaitingProviderRound = ''
               options.clearStatus()
               playGuguSfx('error')
               if (evt.run_outcome && typeof evt.run_outcome === 'object') {
+                const outcome = evt.run_outcome as NonNullable<ChatMessage['runOutcome']>
                 const applied = applyRunOutcome(
-                  evt.run_outcome as ChatMessage['runOutcome'],
+                  outcome,
                   Number.isInteger(eventUserMessageId) && eventUserMessageId > 0
                     ? eventUserMessageId
                     : undefined,
                 )
                 if (applied) {
+                  await options.scrollBottom()
+                  continue
+                }
+                if (outcome.errorCode === 'insufficient_credits') {
+                  messages.value.push({ id: mkid(), role: 'ai', text: '', time: '', runId: outcome.runId, runOutcome: outcome })
                   await options.scrollBottom()
                   continue
                 }
@@ -632,6 +651,10 @@ export function useChatStream(options: {
       cancelledTerminal: sawCancelledTerminal, interruptedDelivery }
   }
 
+  function setPreparingStatus() {
+    options.setStatus({ kind: 'text', label: i18n.global.t('chatUi.preparingReply') })
+  }
+
   function hasRunUserMessage(runId: string) {
     return messages.value.some(message => message.role === 'user' && message.runId === runId)
   }
@@ -653,7 +676,7 @@ export function useChatStream(options: {
       if (runId && !hasRunUserMessage(runId)) await options.syncResumedHistory?.(id)
       if (viewGeneration !== options.getViewGeneration() || sessionId.value !== id || abortCtrl.value !== controller
         || controller.signal.aborted) return
-      options.setStatus(options.thinkingItem())
+      setPreparingStatus()
       let body: ReadableStream<Uint8Array>
       let activeRunId = runId
       if (options.runAccess) {
@@ -770,6 +793,8 @@ export function useChatStream(options: {
     } finally { reader.releaseLock() }
   }
 
+  let checkingSendCredits = false
+
   async function send(
     forcedText?: string,
     forcedAttachments?: ChatFile[],
@@ -822,10 +847,8 @@ export function useChatStream(options: {
     }
     // 草稿尚未拿到真实 session_id 时不能脱离当前草稿发送，否则后端会创建/选中错误会话。
     if (isQueuedDispatch && targetSessionId == null && !invocationIsCurrent()) return
-    // 生成中：先 reconcile（可能把僵尸流态复位），再决定「直接发」还是「进排队条」。
-    // 排队的消息不进对话流——展示在输入框上方的排队条，排水发送时才落入对话。
-    const willQueueInitial = streaming.value
-    if (willQueueInitial) {
+    // 已认领的队列项需要先校准本地流状态。新消息先入队，再后台校准。
+    if (!fromInput && streaming.value) {
       await reconcileStaleStreaming(viewGeneration)
       if (isQueuedDispatch && targetSessionId != null && targetSessionId !== sessionId.value) {
         if (!isCancelledQueued(queuedIdentity)) {
@@ -837,6 +860,24 @@ export function useChatStream(options: {
     }
     // IM 或其他客户端发起的 Run 可能已在会话列表标记运行中，但本页尚未订阅回复流。
     const shouldQueue = shouldQueueInput(fromInput)
+    // 本机已有零余额结果时，在清除草稿或启动 Run 前完成检查。
+    // 本机控制命令继续走原入口，正常模型请求由服务端做最终校验。
+    const localCommand = /^\/new\s*$/i.test(text) || (!atts.length && !refs.length && /^\/workspace(?:\s|$)/i.test(text))
+    if (fromInput && !shouldQueue && runAccess?.checkSendCredits && !localCommand) {
+      if (checkingSendCredits) return
+      checkingSendCredits = true
+      let blocked = false
+      try { blocked = await runAccess.checkSendCredits(targetSessionId, draftModelId === 'platform' ? undefined : draftModelId) }
+      catch { /* 旧桌面桥接及未知状态交给网关校验。 */ }
+      finally { checkingSendCredits = false }
+      if (!mayContinue() || options.inputText.value.trim() !== text
+        || options.pendingAtt.value.length !== atts.length || options.pendingAtt.value.some((value, index) => value !== atts[index])
+        || options.inputReferences.value.length !== refs.length || options.inputReferences.value.some((value, index) => value !== refs[index])) return
+      if (blocked) {
+        showAppError(i18n.global.t('auth.insufficientCredits'))
+        return
+      }
+    }
     if (fromInput) {
       const isNewCommand = /^\/new\s*$/i.test(text)
       _sessionTurn++
@@ -855,18 +896,22 @@ export function useChatStream(options: {
       options.inputText.value = ''
       options.inputReferences.value = []
       options.pendingAtt.value = []
-      options.composerRef.value?.resetHeight()
       options.trackMessageSent?.(_sessionTurn)
     }
     if (shouldQueue) {
       if (queuedItemKey !== undefined) return
-      await enqueue(text, atts, refs, modelId, viewGeneration, fromInput, mayContinue)
+      const queued = enqueue(text, atts, refs, modelId, viewGeneration, fromInput, mayContinue)
+      if (streaming.value) {
+        const reconciled = await reconcileStaleStreaming(viewGeneration)
+        await queued
+        if (reconciled && mayContinue()) void drainPendingQueue().catch(() => {})
+      } else await queued
       return
     }
 
     // 发送新消息只切换订阅，旧 Run 由宿主继续等待和接收结果。
     abortCtrl.value?.abort()
-    streaming.value = true; options.clearStatus(); options.setStatus(options.thinkingItem())
+    streaming.value = true; options.clearStatus(); setPreparingStatus()
     const requestController = new AbortController()
     abortCtrl.value = requestController
     // 用户气泡与准备状态在同一次渲染中出现，再按完整布局滚动到底。

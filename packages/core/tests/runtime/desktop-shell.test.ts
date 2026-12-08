@@ -8,7 +8,7 @@ import type { Kysely } from 'kysely'
 import type { Database } from '../../src/data/schema.js'
 import type { createSqliteToolConfirmation } from '../../src/agent/interactions/sqlite-confirmation.js'
 import type { ToolScope } from '../../src/agent/tools/contracts.js'
-import { createDesktopShellTool } from '../../src/runtime/desktop-shell.js'
+import { createDesktopShellTool, isAmbiguousWindowsShellWorkdir } from '../../src/runtime/desktop-shell.js'
 
 vi.mock('@gugu/sandbox/desktop', async importOriginal => ({
   ...await importOriginal<typeof import('@gugu/sandbox/desktop')>(),
@@ -23,68 +23,77 @@ const platform = {
   command: vi.fn(),
 }
 
-it('隔离不可用时拒绝隔离命令，宿主命令仍须明确确认', async () => {
-  const db = {} as Kysely<Database>
-  const prepare = vi.fn(async () => ({ ok: true, value: { id: 'synthetic-intent' } }))
-  const confirmation = { gate: { prepare } } as unknown as ReturnType<typeof createSqliteToolConfirmation>
-  const digest = (value: unknown) => JSON.stringify(value)
-  const access = async () => ({ automaticMode: false, shellEnabled: true, dangerousEnabled: true })
-  platform.diagnostics.mockResolvedValue({ supported: false, methods: [], checkAvailable: true })
-  const tool = await createDesktopShellTool(db, confirmation, digest, access)
-  const call = { id: 'call', name: 'shell', input: { command: 'pwd' } }
-  const scope: ToolScope = {
-    identity: { ownerId: 'owner', sessionId: '1', runId: 'run' },
-    roundId: 'round', signal: new AbortController().signal, resolution: null,
-    async execute() { throw new Error('未确认命令不可执行') },
-  }
-  expect(tool!.validate({ ...call.input, scope: 'system' }).success).toBe(false)
-  expect(tool!.validate({ command: 'x'.repeat(16_385) }).success).toBe(false)
-  const hiddenCommand = { command: 'pwd\u202epwd', cwd: tmpdir() }
-  expect(await tool!.execute(hiddenCommand, scope, { ...call, input: hiddenCommand })).toMatchObject({ executed: false })
-  expect(prepare).not.toHaveBeenCalled()
-  expect(await tool!.execute(call.input, scope, call)).toMatchObject({ executed: false })
-  const hostInput = { command: `pwd\n# ${'x'.repeat(1500)}\npwd`, cwd: tmpdir() }
-  expect(await tool!.execute(hostInput, scope, { ...call, input: hostInput })).toEqual({ kind: 'waiting', interaction: { id: 'synthetic-intent' } })
-  expect(prepare).toHaveBeenCalledOnce()
-  expect(platform.createExecutor).not.toHaveBeenCalled()
-
-  prepare.mockClear()
-  const mixedInput = { command: 'echo prepare; rm ./synthetic-target', cwd: tmpdir() }
-  expect(await tool!.execute(mixedInput, scope, { ...call, input: mixedInput })).toMatchObject({ kind: 'waiting' })
-  expect(prepare).toHaveBeenCalledOnce()
-
-  const automaticInput = {
-    ...hostInput,
-    command: process.platform === 'win32'
-      ? 'echo desktop-host-shell-start; echo desktop-host-shell-end'
-      : `echo desktop-host-shell-start\n# ${'x'.repeat(1500)}\necho desktop-host-shell-end`,
-  }
-  let automaticMode = true
-  let leaseCurrent = false
-  const assertCurrentRun = vi.fn(async () => { leaseCurrent = true })
-  const autoTool = await createDesktopShellTool(db, confirmation, digest, async () => {
-    if (!leaseCurrent && automaticMode) return null
-    // 模拟两次访问检查之间错过续租。
-    leaseCurrent = false
-    return { ...await access(), automaticMode }
-  })
-  expect(await autoTool!.execute(automaticInput, { ...scope, assertCurrentRun }, { ...call, input: automaticInput })).toMatchObject({
-    kind: 'completed', successful: true, value: { scope: 'system', stdout: expect.stringMatching(/desktop-host-shell-start *\r?\ndesktop-host-shell-end/u) },
-  })
-  expect(assertCurrentRun).toHaveBeenCalledTimes(2)
-  expect(prepare).toHaveBeenCalledOnce()
-  await expect(autoTool!.execute(call.input, scope, call)).resolves.toMatchObject({ executed: false })
-  expect(prepare).toHaveBeenCalledOnce()
-  automaticMode = false
-  expect(await autoTool!.execute(automaticInput, scope, { ...call, input: automaticInput })).toMatchObject({ kind: 'waiting' })
-  expect(prepare).toHaveBeenCalledTimes(2)
+it('Windows 只接受明确的盘符路径、UNC 共享路径或工作区相对目录', () => {
+  for (const path of [String.raw`D:\下载`, 'D:/下载', String.raw`\\server\share\下载`, '.', String.raw`资料\子目录`])
+    expect(isAmbiguousWindowsShellWorkdir(path)).toBe(false)
+  for (const path of ['D:', 'D:下载', String.raw`\下载`, '/下载', String.raw`\\server`, String.raw`\\.\PIPE\service`])
+    expect(isAmbiguousWindowsShellWorkdir(path)).toBe(true)
 })
 
-it('会话绑定工作区后，默认目录和工作区子目录走隔离，显式外部目录要求确认', async () => {
+it('本机模式无需 workdir 也能读取绝对路径，首次确认后沿用会话授权', async () => {
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'gugu-shell-workspace-'))
+  const workspace = join(directory, 'workspace')
+  const external = join(directory, '下载.txt')
+  await mkdir(workspace)
+  await writeFile(external, '合成证据')
+  const db = { transaction: () => ({ execute: (callback: (tx: unknown) => unknown) => callback({}) }) } as unknown as Kysely<Database>
+  const prepare = vi.fn(async () => ({ ok: true, value: { id: 'synthetic-intent' } }))
+  const verify = vi.fn(async () => ({ ok: true, value: {} }))
+  const confirmation = { gate: { prepare, verify }, claim: async () => true } as unknown as ReturnType<typeof createSqliteToolConfirmation>
+  let automaticMode = false
+  const access = async () => ({ automaticMode, shellEnabled: true, dangerousEnabled: true })
+  platform.createExecutor.mockClear()
+  platform.diagnostics.mockResolvedValue({ supported: false, methods: [] })
+  let revision = 'first'
+  let workspaceAvailable = true
+  const tool = await createDesktopShellTool(db, confirmation, JSON.stringify, access,
+    async () => workspaceAvailable ? { path: workspace, identity: 'synthetic-workspace' } : null, undefined, undefined,
+    async () => ({ mode: 'local', revision }))
+  const scope: ToolScope = {
+    identity: { ownerId: 'owner', sessionId: 'local-workspace', runId: 'run' },
+    roundId: 'round', signal: AbortSignal.timeout(10_000), resolution: null,
+    async execute() { throw new Error('不应嵌套执行工具') },
+  }
+  const command = process.platform === 'win32' ? `Get-Content -Encoding UTF8 -LiteralPath '${external}'` : `cat -- '${external}'`
+  const run = (input: Record<string, unknown>, current = scope) => tool!.execute(input, current, { id: 'call', name: 'shell', input })
+  try {
+    expect(tool!.validate({ command, cwd: workspace }).success).toBe(false)
+    expect(tool!.validate({ command, scope: 'system' }).success).toBe(false)
+    expect(tool!.validate({ command: 'x'.repeat(16_385) }).success).toBe(false)
+    expect(await run({ command: 'pwd\u202epwd' })).toMatchObject({ executed: false })
+    expect(prepare).not.toHaveBeenCalled()
+
+    expect(await run({ command })).toMatchObject({ kind: 'waiting' })
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(await run({ command }, { ...scope, resolution: {} as NonNullable<ToolScope['resolution']> })).toMatchObject({
+      successful: true, value: { scope: 'system', cwd: workspace, stdout: expect.stringContaining('合成证据') },
+    })
+    expect(verify).toHaveBeenCalledOnce()
+    workspaceAvailable = false
+    expect(await run({ command, workdir: directory }, { ...scope, identity: { ...scope.identity, runId: 'next' } })).toMatchObject({
+      successful: true, value: { scope: 'system', cwd: directory },
+    })
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(platform.createExecutor).not.toHaveBeenCalled()
+    workspaceAvailable = true
+    revision = 'mode-changed'
+    expect(await run({ command })).toMatchObject({ kind: 'waiting' })
+    expect(prepare).toHaveBeenCalledTimes(2)
+    automaticMode = true
+    expect(await run({ command }, { ...scope, identity: { ...scope.identity, sessionId: 'automatic-local' } })).toMatchObject({
+      successful: true, value: { scope: 'system', cwd: workspace },
+    })
+    expect(prepare).toHaveBeenCalledTimes(2)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('隔离模式的 workdir 可省略或指向工作区子目录，外部目录不触发宿主授权', async () => {
   const directory = await mkdtemp(join(await realpath(tmpdir()), 'gugu-shell-workspace-'))
   const child = join(directory, 'child')
   await mkdir(child)
-  const prepare = vi.fn(async () => ({ ok: true, value: { id: 'synthetic-intent' } }))
+  const prepare = vi.fn()
   const confirmation = { gate: { prepare } } as unknown as ReturnType<typeof createSqliteToolConfirmation>
   platform.diagnostics.mockResolvedValue({ supported: true, methods: [platform.method] })
   platform.createExecutor.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(null)
@@ -94,21 +103,36 @@ it('会话绑定工作区后，默认目录和工作区子目录走隔离，显�
       async () => ({ path: directory, identity: 'synthetic-workspace' }))
     const scope: ToolScope = {
       identity: { ownerId: 'owner', sessionId: 'workspace', runId: 'run' },
-      roundId: 'round', signal: new AbortController().signal, resolution: null,
+      roundId: 'round', signal: AbortSignal.timeout(5000), resolution: null,
       async execute() { throw new Error('不执行测试命令') },
     }
-    for (const cwd of [undefined, 'child', child]) {
-      const input = { command: 'pwd', ...(cwd ? { cwd } : {}) }
+    for (const workdir of [undefined, 'child', child]) {
+      const input = { command: 'pwd', ...(workdir ? { workdir } : {}) }
       expect(await tool!.execute(input, scope, { id: 'call', name: 'shell', input }))
         .toMatchObject({ value: { error: '桌面原生隔离不可用' } })
     }
+    const input = { command: 'pwd', workdir: tmpdir() }
+    expect(await tool!.execute(input, scope, { id: 'call', name: 'shell', input }))
+      .toMatchObject({ executed: false, value: { error: expect.stringContaining('工作区内') } })
     expect(prepare).not.toHaveBeenCalled()
-    const input = { command: 'pwd', cwd: tmpdir() }
-    expect(await tool!.execute(input, scope, { id: 'call', name: 'shell', input })).toMatchObject({ kind: 'waiting' })
-    expect(prepare).toHaveBeenCalledOnce()
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+it('读取工作区失败时回报未执行，而非执行结果未知', async () => {
+  const tool = await createDesktopShellTool({} as Kysely<Database>, {} as ReturnType<typeof createSqliteToolConfirmation>,
+    JSON.stringify, async () => ({ automaticMode: false, shellEnabled: true, dangerousEnabled: true }),
+    async () => { throw new Error('合成工作区错误') }, undefined, undefined, async () => ({ mode: 'local', revision: '' }))
+  const call = { id: 'call', name: 'shell', input: { command: 'pwd' } }
+  const scope: ToolScope = {
+    identity: { ownerId: 'owner', sessionId: 'unavailable-workspace', runId: 'run' },
+    roundId: 'round', signal: AbortSignal.timeout(5000), resolution: null,
+    async execute() { throw new Error('不执行测试命令') },
+  }
+  expect(await tool!.execute(call.input, scope, call)).toMatchObject({
+    executed: false, value: { error: '会话绑定的工作区已失效' },
+  })
 })
 
 it('宿主机授权在同一会话跨 Run 使用，读取不续期且不跨用户和会话', () => {
@@ -167,10 +191,12 @@ it('共享父工作区按相同自动模式和操作风险决定挂载权限', a
   expect(execute).not.toHaveBeenCalled()
   expect(prepare.mock.calls).toHaveLength(1)
   automaticMode = true
-  expect(await tool!.execute(input, scope, call)).toMatchObject({ successful: true, mutated: true })
+  expect(await tool!.execute(input, scope, call)).toMatchObject({
+    successful: true, mutated: true, value: { workspace_persistence: '工作区内的写入可持久保存' },
+  })
   expect(execute).toHaveBeenCalledWith(expect.objectContaining({ cwd: workspace, readonlyPaths: [], readwritePaths: [workspace] }),
     expect.any(AbortSignal), undefined)
-  expect(await tool!.execute({ ...input, cwd: '..' }, scope, call)).toMatchObject({ executed: false })
+  expect(await tool!.execute({ ...input, workdir: '..' }, scope, call)).toMatchObject({ executed: false })
   shellEnabled = false
   expect(await tool!.execute(input, scope, call)).toMatchObject({ executed: false })
   expect(execute).toHaveBeenCalledOnce()
@@ -193,10 +219,10 @@ it.each([false, true])('自动模式为 %s 时按审批策略执行并逐项回�
     const move = vi.fn(async (target: { path: string }) => {
       if (basename(target.path) === 'external.txt') throw new Error('合成系统拒绝')
     })
-    platform.diagnostics.mockResolvedValue({ supported: false, methods: [], checkAvailable: true })
+    platform.diagnostics.mockResolvedValue({ supported: true, methods: ['seatbelt'], checkAvailable: true })
     const tool = await createDesktopShellTool(db, confirmation, JSON.stringify,
-      async () => ({ automaticMode, shellEnabled: true, dangerousEnabled: false }), undefined, undefined, move)
-    const input = { cwd: directory, command: 'rm -f local.txt external.txt' }
+      async () => ({ automaticMode, shellEnabled: true, dangerousEnabled: false }), async () => ({ path: directory, identity: 'trash-workspace' }), undefined, move)
+    const input = { workdir: directory, command: 'rm -f local.txt external.txt' }
     const scope: ToolScope = {
       identity: { ownerId: 'owner', sessionId: '1', runId: 'run' },
       roundId: 'round', signal: AbortSignal.timeout(5000), resolution: automaticMode ? null : {} as NonNullable<ToolScope['resolution']>,
@@ -217,7 +243,7 @@ it.each([false, true])('自动模式为 %s 时按审批策略执行并逐项回�
   }
 })
 
-it('未绑定工作区且省略 cwd 时，自动模式可以将绝对路径目标移入废纸篓', async () => {
+it('隔离模式未绑定工作区时，省略 workdir 的删除不能移入废纸篓', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-trash-absolute-'))
   try {
     const root = await realpath(directory)
@@ -241,10 +267,9 @@ it('未绑定工作区且省略 cwd 时，自动模式可以将绝对路径目�
     expect(await run('rm ./探测文件.txt')).toMatchObject({ executed: false,
       value: { error: expect.stringContaining('临时目录') } })
     expect(move).not.toHaveBeenCalled()
-    expect(await run(`rm -- '${path}'`)).toMatchObject({ successful: true, executed: true,
-      value: { movedToTrash: [path] } })
-    await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(readFile(destination, 'utf8')).resolves.toBe('合成内容')
+    expect(await run(`rm -- '${path}'`)).toMatchObject({ executed: false })
+    expect(move).not.toHaveBeenCalled()
+    await expect(readFile(path, 'utf8')).resolves.toBe('合成内容')
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

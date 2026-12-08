@@ -88,12 +88,44 @@ describe('useChatStream 展示事件与生命周期', () => {
     const sending = useChatStream(options).send()
     try {
       expect(options.messages.value[0]).toMatchObject({ role: 'user', text: '测试消息' })
-      expect(options.setStatus).toHaveBeenCalledWith({ kind: 'dots' })
+      expect(options.setStatus).toHaveBeenCalledWith({ kind: 'text', label: i18n.global.t('chatUi.preparingReply') })
       expect(options.scrollBottom).toHaveBeenCalledWith(true)
       expect(fetch).not.toHaveBeenCalled()
     } finally {
       scroll.resolve()
       await sending
+    }
+  })
+
+  it('运行状态查询和队列写入都未完成时立即入队，重复发送空输入不会新增条目', async () => {
+    const options = createOptions([])
+    const state = Promise.withResolvers<{ status: string }>()
+    const write = Promise.withResolvers<void>()
+    const resume = vi.fn((_id: number, _runId: string, signal: AbortSignal) => new ReadableStream<Uint8Array>({
+      start(controller) { signal.addEventListener('abort', () => controller.close(), { once: true }) },
+    }))
+    options.runAccess = {
+      readState: () => state.promise, resume,
+      cancel: vi.fn(), readHistory: vi.fn(), createSession: vi.fn(), send: vi.fn(),
+    }
+    const patch = vi.fn(() => write.promise)
+    options.queueAccess = { patch, replace: vi.fn(), claim: vi.fn(), release: vi.fn() }
+    const stream = useChatStream(options)
+    const observing = stream.resumeStream(42, 'run-a')
+    await vi.waitFor(() => expect(resume).toHaveBeenCalledOnce())
+
+    options.inputText.value = '仅排队一次'
+    const sending = stream.send()
+    try {
+      expect(options.inputText.value).toBe('')
+      await stream.send()
+      expect(stream.pendingQueue.value).toMatchObject([{ text: '仅排队一次' }])
+      await vi.waitFor(() => expect(patch).toHaveBeenCalledOnce())
+    } finally {
+      state.resolve({ status: 'running' })
+      write.resolve()
+      stream.abortCtrl.value?.abort()
+      await Promise.all([observing, sending])
     }
   })
 
@@ -190,21 +222,34 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(stream.pendingQueue.value).toMatchObject([{ key: 1, modelId: 'unavailable-model', claimed: false }])
   })
 
-  it('取回编辑只在写入成功后移除队列项，旧快照不会重新排队', async () => {
+  it('取回编辑期间暂停认领，写入成功后无需等刷新，旧快照也不会重新排队', async () => {
     const options = createOptions([])
-    const patch = vi.fn(async () => {})
+    const write = Promise.withResolvers<void>()
+    const patch = vi.fn(() => write.promise)
+    const claim = vi.fn(async () => ({ claim_token: null }))
+    const refresh = Promise.withResolvers<{ items: [] }>()
+    options.readPendingQueue = () => refresh.promise
     options.queueAccess = {
       replace: vi.fn(async () => {}), patch,
-      claim: vi.fn(async () => ({ claim_token: null })), release: vi.fn(async () => {}),
+      claim, release: vi.fn(async () => {}),
     }
     const stream = useChatStream(options)
     const entry = { key: 1, queue_id: 'session-42', session_id: 42, text: '原正文', attachments: [], references: [] }
     stream.restorePendingQueueForSession(42, [entry])
     const take = { kind: 'take', key: 1, expectedText: '原正文' } as const
-    expect(await stream.changeQueued('session-42', take)).toBe(true)
-    expect(patch).toHaveBeenCalledWith('session-42', 42, [], [], take)
-    stream.restorePendingQueueForSession(42, [entry])
-    expect(stream.pendingQueue.value).toEqual([])
+    const taking = stream.changeQueued('session-42', take)
+    try {
+      await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('session-42', 42, [], [], take))
+      await stream.drainPendingQueue()
+      expect(claim).not.toHaveBeenCalled()
+      write.resolve()
+      expect(await taking).toBe(true)
+      stream.restorePendingQueueForSession(42, [entry])
+      expect(stream.pendingQueue.value).toEqual([])
+    } finally {
+      write.resolve()
+      refresh.resolve({ items: [] })
+    }
   })
 
   it('桌面认领期间切换会话时，后台发送确认只清除原会话的待发消息', async () => {
@@ -316,7 +361,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(options.messages.value).toHaveLength(2)
   })
 
-  it('续接 IM Run 时，压缩开始事件把思考气泡切换为整理上下文', async () => {
+  it.each(['usage_threshold', 'history_finalization'])('续接时显示整理上下文（%s）', async reason => {
     const options = createOptions([])
     const compacting = { kind: 'text' as const, label: '正在整理上下文…' }
     options.contextCompactingItem = () => compacting
@@ -328,17 +373,22 @@ describe('useChatStream 展示事件与生命周期', () => {
 
     const running = stream.resumeStream(42, 'run-im')
     try {
-      await send({ type: '_context_compaction', phase: 'started', reason: 'usage_threshold' })
+      await send({ type: '_context_compaction', phase: 'started', reason })
       await vi.waitFor(() => expect(options.setStatus).toHaveBeenLastCalledWith(compacting))
-      await send({ type: '_context_compaction', phase: 'completed', applied: false })
-      await vi.waitFor(() => expect(options.setStatus).toHaveBeenLastCalledWith(options.thinkingItem()))
+      if (reason === 'history_finalization') {
+        await send({ type: 'done', run_id: 'run-im' })
+        await vi.waitFor(() => expect(stream.streaming.value).toBe(false))
+      } else {
+        await send({ type: '_context_compaction', phase: 'completed', applied: false })
+        await vi.waitFor(() => expect(options.setStatus).toHaveBeenLastCalledWith({ kind: 'text', label: i18n.global.t('chatUi.preparingReply') }))
+      }
     } finally {
-      await writer.close()
+      await writer.close().catch(() => {}) // 收到终态时读取端可能已关闭。
       await running
     }
   })
 
-  it.each([false, true])('新一轮直接显示思考中，正文到达后清除（收到思考事件：%s）', async hasThinkingEvent => {
+  it.each([false, true])('新一轮只在收到当前轮的模型思考事件后显示思考（收到思考事件：%s）', async hasThinkingEvent => {
     const options = createOptions([])
     const updateSidebarRun = vi.fn()
     options.updateSidebarRun = updateSidebarRun
@@ -351,6 +401,7 @@ describe('useChatStream 展示事件与生命周期', () => {
         { type: 'provider_thinking', run_id: 'run-a', round_id: 'r2' },
       ] : []),
       { type: 'display_event', item: item('text-next', 'assistant', 2, { text: '新一轮回复', roundId: 'r2' }) },
+      { type: 'provider_thinking', run_id: 'run-a', round_id: 'r2' },
       { type: 'done' },
     ])))
     await stream.resumeStream(42)
@@ -358,10 +409,51 @@ describe('useChatStream 展示事件与生命周期', () => {
     const statusCalls = vi.mocked(options.setStatus).mock.invocationCallOrder
     const clearCalls = vi.mocked(options.clearStatus).mock.invocationCallOrder
     expect(vi.mocked(options.setStatus).mock.calls.slice(1)).toEqual([
-      [{ kind: 'model', label: i18n.global.t('chatUi.modelThinking') }],
+      [{ kind: 'text', label: i18n.global.t('chatUi.preparingReply') }],
+      ...(hasThinkingEvent ? [[{ kind: 'model', label: i18n.global.t('chatUi.modelThinking') }]] : []),
     ])
     expect(statusCalls[1]).toBeGreaterThan(clearCalls[1]!)
     expect(statusCalls[1]).toBeLessThan(clearCalls[2]!)
+  })
+
+  it('已知余额不足时保留草稿和附件，不启动请求或显示准备状态', async () => {
+    const options = createOptions([])
+    options.inputText.value = '尚未发送的内容'
+    const attachments = [{ attach_id: 'draft', name: '测试附件' }] as typeof options.pendingAtt.value
+    options.pendingAtt.value = attachments
+    const send = vi.fn()
+    const createSession = vi.fn()
+    options.runAccess = {
+      checkSendCredits: vi.fn(async () => true), send, createSession,
+    } as unknown as NonNullable<typeof options.runAccess>
+    const stream = useChatStream(options)
+    await stream.send()
+    expect(options.runAccess.checkSendCredits).toHaveBeenCalledWith(42, undefined)
+    expect(options.inputText.value).toBe('尚未发送的内容')
+    expect(options.pendingAtt.value).toEqual(attachments)
+    expect(options.messages.value).toEqual([])
+    expect(options.setStatus).not.toHaveBeenCalled()
+    expect(stream.streaming.value).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it.each(['发送', '续看'])('%s时余额不足在轮次开始后结束，期间不显示模型思考', async mode => {
+    const send = mode === '发送'
+    const options = createOptions(send ? [] : [{ id: 42, dbId: 42, role: 'user', text: '测试消息', time: '12:00' }])
+    if (send) options.inputText.value = '测试消息'
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      ...(send ? [{ type: 'session_id', session_id: 42, run_id: 'run-a', user_message_id: 42 }] : []),
+      { type: 'round_start', run_id: 'run-a', round_id: 'r1' },
+      { type: 'error', user_message_id: 42, run_outcome: { status: 'failed', errorCode: 'insufficient_credits' } },
+      { type: 'done', run_id: 'run-a' },
+    ])))
+    const stream = useChatStream(options)
+    if (send) await stream.send()
+    else await stream.resumeStream(42)
+    expect(options.setStatus).not.toHaveBeenCalledWith({ kind: 'model', label: i18n.global.t('chatUi.modelThinking') })
+    expect(options.messages.value[0].runOutcome).toMatchObject({ status: 'failed', errorCode: 'insufficient_credits' })
+    expect(stream.streaming.value).toBe(false)
   })
 
   it('收到流终态时刷新会话运行态，修复丢失独立完成通知后的侧栏动画残留', async () => {
@@ -580,17 +672,18 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(options.messages.value[0].files).toEqual([{ file_id: 19 }])
   })
 
-  it('网页 present_file 副作用仍仅交给发起标签页', async () => {
+  it('网页 open_item 副作用仍仅交给发起标签页', async () => {
     const options = createOptions([])
-    options.onPresentFile = vi.fn()
+    options.onOpenItem = vi.fn()
+    options.inputText.value = '打开合成文件'
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
-      { type: 'tool_done', name: 'present_file', status: 'success', origin_client_id: CLIENT_ID, result: { ok: true, file_id: 17, name: '设计稿', ext: 'png' } },
-      { type: 'tool_done', name: 'present_file', status: 'success', origin_client_id: 'another-tab', result: { ok: true, file_id: 18, name: '其他文件', ext: 'png' } },
+      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: CLIENT_ID, result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/path-synthetic1' } },
+      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: 'another-tab', result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/path-synthetic2' } },
       { type: 'done' },
     ])))
-    await useChatStream(options).resumeStream(42)
-    expect(options.onPresentFile).toHaveBeenCalledOnce()
-    expect(options.onPresentFile).toHaveBeenCalledWith({ file_id: 17, name: '设计稿', ext: 'png' })
+    await useChatStream(options).send()
+    expect(options.onOpenItem).toHaveBeenCalledOnce()
+    expect(options.onOpenItem).toHaveBeenCalledWith({ kind: 'file', id: 'path-synthetic1' })
   })
 
   it('自动模式命令完成后刷新偏好，避免聊天开关与服务端设置脱节', async () => {

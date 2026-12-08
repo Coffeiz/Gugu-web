@@ -46,7 +46,7 @@ describe('引导内容重播种', () => {
     let seeded = false
     const store = { async getState() { return { seed: { seeded, project_id: seeded ? 42 : null }, guide: {} } }, async updateGuide() { return {} } }
     const ports = {
-      removeSeedProject: vi.fn(async () => []), removeStorage: vi.fn(async () => {}),
+      removeSeedProject: vi.fn(async (): Promise<string[]> => []), removeStorage: vi.fn(async () => {}),
       resetSeed: vi.fn(async () => { seeded = false }), locale: vi.fn(async () => 'en-US'), seed: vi.fn(async () => { seeded = true }),
     }
     await createOnboardingReseeder(store, ports)('owner-a')

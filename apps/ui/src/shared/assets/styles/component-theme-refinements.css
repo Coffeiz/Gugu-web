@@ -8,7 +8,7 @@
    them here prevents the generic hover utility from becoming a second transition owner. 便签组件
    还自带阴影、位移和高度的组合过渡，也必须由组件本身持有。 */
 html[data-theme][data-family] .hover-card-fx:not(.fc-card):not(.folder-card):not(.note-card):not(.proj-card) {
-  transition: var(--card-motion);
+  transition: var(--card-motion), box-shadow var(--motion-hover-card) ease;
 }
 html[data-theme][data-family] .sample-project-card {
   transition: var(--project-card-motion);
@@ -142,21 +142,16 @@ html[data-theme][data-family] .cal-toolbar .period-btn {
 html[data-theme][data-family] .cal-toolbar .period-btn { color: var(--content-primary); }
 html[data-theme][data-family] .cal-toolbar .nav-btn:hover,
 html[data-theme][data-family] .cal-toolbar .period-btn:hover { background: var(--action-soft); }
-html[data-theme][data-family] .cal-toolbar .today-btn {
-  color: var(--control-fg);
-  background: var(--control-bg);
-  border-color: var(--input-border);
-  box-shadow: none;
-}
-html[data-theme][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .calendar-entry):hover {
+/* today-btn 的外观只在 theme-adoption.css 声明一次，这里不再重复。 */
+html[data-theme][data-family] .cal-sidebar .calendar-entry:hover {
   color: var(--control-fg-strong);
   background: var(--control-bg-hover);
   border-color: var(--input-border-hover);
 }
-html[data-theme='light'][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .add-event-btn:not(.add-proj-btn)) {
+html[data-theme='light'][data-family] :is(.cal-sidebar .add-event-btn:not(.add-proj-btn)) {
   border-color: var(--action-secondary-border);
 }
-html[data-theme='light'][data-family] :is(.cal-toolbar .today-btn, .cal-sidebar .calendar-entry, .cal-sidebar .add-event-btn:not(.add-proj-btn)):hover {
+html[data-theme='light'][data-family] :is(.cal-sidebar .calendar-entry, .cal-sidebar .add-event-btn:not(.add-proj-btn)):hover {
   border-color: var(--action-secondary-border-hover);
 }
 

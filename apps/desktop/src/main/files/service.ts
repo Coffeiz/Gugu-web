@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises'
 import { agentDownloadsLimit } from '@gugu/core/tools'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
-import { matchFolderSearchHits, scanFilesystem } from '@gugu/search'
+import { FILE_KEYWORD_SEARCH_BUDGET_MS, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
 import { DesktopError } from '../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../platform/remote-filesystem.js'
@@ -257,16 +257,23 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
     return { type, id, label: parts.at(-1) ?? basename(absolutePath) }
   }
 
+  function scanSearchEntries(bounds: { maxEntries?: number; deadline?: number }, signal: AbortSignal | undefined,
+    onEntry: (entry: SearchFilesystemEntry) => void | Promise<void>) {
+    return scanFilesystem({
+      roots: [{ id: directoryId, label: directoryId }], ...bounds, signal,
+      readDirectory: async (_root, path) => (await list(path, false, false, true)).map(entry => ({
+        name: entry.name, relativePath: entry.relativePath, kind: entry.kind === 'directory' ? 'directory' : 'file',
+      })),
+      onEntry: (_root, entry) => onEntry(entry),
+    })
+  }
+
   async function* scan(budget: { remaining: number }) {
     if (budget.remaining <= 0) return
     const found: Awaited<ReturnType<typeof list>> = []
-    await scanFilesystem({
-      roots: [{ id: directoryId, label: directoryId }], maxEntries: budget.remaining, concurrency: 4,
-      readDirectory: async (_root, path) => (await list(path, false, false, true)).map(entry => ({
-        name: entry.name, relativePath: entry.relativePath, kind: entry.kind === 'directory' ? 'directory' as const : 'file' as const,
-      })),
-      onEntry: (_root, entry) => { found.push({ ...entry, size: 0, mimeType: null }) },
-    }).then(result => { budget.remaining -= result.scannedEntries })
+    const result = await scanSearchEntries({ maxEntries: budget.remaining }, undefined,
+      entry => { found.push({ ...entry, size: 0, mimeType: null }) })
+    budget.remaining -= result.scannedEntries
     yield* found
   }
 
@@ -634,7 +641,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
     }
   }
 
-  return { remote, list, scan, reference, search, destination, upload, replaceSelection, writeAtomically, move, moveDropped, trash, download, locate, locateFile, content, scanOverview, resolveAgentPath, preview, read }
+  return { remote, list, scan, scanSearchEntries, reference, search, destination, upload, replaceSelection, writeAtomically, move, moveDropped, trash, download, locate, locateFile, content, scanOverview, resolveAgentPath, preview, read }
 }
 
 export function createDesktopFileService(root: string, native?: NativeFileOperations, registry?: string, protectedRoot?: string | readonly string[], readProject?: ReadProjectFilesMetadata, ownerId = basename(root)) {
@@ -834,10 +841,12 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     return results.slice(0, 30)
   }
 
-  async function globalFileSearch(queries: readonly string[], mode: 'OR' | 'AND' = 'OR', perType = 6, signal?: AbortSignal, maxEntries = 10_000) {
+  async function globalFileSearch(queries: readonly string[], mode: 'OR' | 'AND' = 'OR', perType = 6, signal?: AbortSignal, maxEntries?: number) {
     const terms = queries.map(term => isAbsolute(term) ? term : term.normalize('NFC').toLowerCase())
     const exactPaths = terms.length > 0 && terms.every(isAbsolute) ? [...new Set(terms)] : null
-    const budget = { remaining: maxEntries }
+    const deadline = terms.length && !exactPaths && maxEntries === undefined
+      ? performance.now() + FILE_KEYWORD_SEARCH_BUDGET_MS : undefined
+    const budget = { remaining: maxEntries ?? 10_000 }
     let truncated = false
     let partial = false
     function skipUnavailableRoot(error: unknown) {
@@ -896,7 +905,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     async function collect(files: ReturnType<typeof workspaceFiles>, directoryName: string,
       targetFor: (relativePath: string) => Promise<{ directoryId: DesktopFileDirectory; relativePath: string } | null>,
       onEntry?: (path: string) => Promise<void>) {
-      async function* entries() {
+      async function* entries(): AsyncGenerator<SearchFilesystemEntry> {
         if (!exactPaths) {
           yield* files.scan(budget)
           return
@@ -918,26 +927,32 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           }
         }
       }
+      async function match(entry: SearchFilesystemEntry) {
+        signal?.throwIfAborted()
+        if (entry.kind === 'directory') await onEntry?.(entry.relativePath)
+        const scannedPath = entry.relativePath.normalize('NFC').toLowerCase()
+        const absolute = terms.some(isAbsolute) ? await files.locate(segments(entry.relativePath)) : undefined
+        if (terms.length && !terms.some(term => isAbsolute(term) ? absolute === term : scannedPath.includes(term))) return
+        const target = await targetFor(entry.relativePath)
+        if (!target) return
+        const path = target.relativePath.normalize('NFC').toLowerCase()
+        const hits = terms.filter(term => isAbsolute(term) ? absolute === term : path.includes(term)).length
+        if (terms.length && (mode === 'AND' ? hits !== terms.length : !hits)) return
+        const title = entry.name.normalize('NFC').toLowerCase()
+        const primary = terms[0]
+        const rank = primary === undefined ? 3 : title === primary ? 0 : title.startsWith(primary) ? 1 : title.includes(primary) ? 2 : 3
+        addResult(entry.kind === 'file' ? 'file' : 'folder', { item: {
+          id: JSON.stringify([target.directoryId, target.relativePath]), title: entry.name,
+          subtitle: [directoryName, target.relativePath.split('/').slice(0, -1).join('/')].filter(Boolean).join(' · '),
+          path_file: { ...target, directoryName, location: { kind: 'host_absolute', value: absolute ?? await files.locate(segments(entry.relativePath)) } },
+        }, hits, rank })
+      }
       try {
-        for await (const entry of entries()) {
-          signal?.throwIfAborted()
-          if (entry.kind === 'directory') await onEntry?.(entry.relativePath)
-          const scannedPath = entry.relativePath.normalize('NFC').toLowerCase()
-          const absolute = terms.some(isAbsolute) ? await files.locate(segments(entry.relativePath)) : undefined
-          if (terms.length && !terms.some(term => isAbsolute(term) ? absolute === term : scannedPath.includes(term))) continue
-          const target = await targetFor(entry.relativePath)
-          if (!target) continue
-          const path = target.relativePath.normalize('NFC').toLowerCase()
-          const hits = terms.filter(term => isAbsolute(term) ? absolute === term : path.includes(term)).length
-          if (terms.length && (mode === 'AND' ? hits !== terms.length : !hits)) continue
-          const title = entry.name.normalize('NFC').toLowerCase()
-          const primary = terms[0]
-          const rank = primary === undefined ? 3 : title === primary ? 0 : title.startsWith(primary) ? 1 : title.includes(primary) ? 2 : 3
-          addResult(entry.kind === 'file' ? 'file' : 'folder', { item: {
-            id: JSON.stringify([target.directoryId, target.relativePath]), title: entry.name,
-            subtitle: [directoryName, target.relativePath.split('/').slice(0, -1).join('/')].filter(Boolean).join(' · '),
-            path_file: { ...target, directoryName, location: { kind: 'host_absolute', value: absolute ?? await files.locate(segments(entry.relativePath)) } },
-          }, hits, rank })
+        if (deadline !== undefined) {
+          const result = await files.scanSearchEntries({ deadline }, signal, match)
+          partial ||= result.partial
+        } else {
+          for await (const entry of entries()) await match(entry)
         }
       } catch (error) {
         skipUnavailableRoot(error)
@@ -946,6 +961,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const boundProjects = new Set<number>()
     const scannedRoots = new Set<string>()
     for (const { id, name } of await workspaces.list()) {
+      if (deadline !== undefined && performance.now() >= deadline) { partial = true; break }
+      signal?.throwIfAborted()
       if (readProject && id !== 'personal') {
         for (const projectId of (await workspaces.get(id)).projectIds ?? []) {
           boundProjects.add(projectId)
@@ -966,7 +983,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         await collect(files, name, async relativePath => ({ directoryId: id, relativePath }))
       }
     }
-    if (readProject && budget.remaining > 0) {
+    if (readProject && deadline !== undefined && performance.now() >= deadline) partial = true
+    else if (readProject && budget.remaining > 0) {
       const { project } = await workspaces.managedRoots()
       const projectFiles = workspaceFiles('personal', async () => project)
       const projectRoot = await projectFiles.locate([]).catch(skipUnavailableRoot)

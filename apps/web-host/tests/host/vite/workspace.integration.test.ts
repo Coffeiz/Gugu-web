@@ -123,7 +123,7 @@ test('Vite→Node Host→isolated PostgreSQL keeps Local workspace directory CRU
     const listedResponse = await fetch(base, { headers })
     assert.equal(listedResponse.status, 200)
     const listed = await listedResponse.json() as Array<{ name: string; isSystem: boolean }>
-    assert.deepEqual(listed.map((item) => item.name), ['默认工作区', 'Local 资料'])
+    assert.deepEqual(listed.map((item) => item.name), ['Local 资料'])
     assert.ok(listed.every((item) => item.name !== '他人目录'))
 
     const renamedResponse = await fetch(`${base}/${created.id}`, {
@@ -148,7 +148,7 @@ test('Vite→Node Host→isolated PostgreSQL keeps Local workspace directory CRU
 
     const remainingResponse = await fetch(base, { headers })
     const remaining = await remainingResponse.json() as Array<{ name: string }>
-    assert.deepEqual(remaining.map((item) => item.name), ['默认工作区'])
+    assert.deepEqual(remaining.map((item) => item.name), [])
   } finally {
     if (vite) await vite.close()
     await app.close().catch(() => undefined)

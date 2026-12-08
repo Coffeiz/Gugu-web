@@ -52,7 +52,7 @@ const today = computed(() => {
 })
 const cachePct = computed(() => {
   const denom = totalIn.value + totalCache.value
-  return denom ? Math.round(totalCache.value / denom * 100) : 0
+  return denom ? Math.round(totalCache.value / denom * 1000) / 10 : 0
 })
 
 // 线条/文字颜色一律走令牌；canvas 里用 color-mix 派生透明版本（浏览器 canvas 支持 CSS color-mix）。
@@ -107,7 +107,7 @@ const chartOpts = computed(() => lineChartOptions({
 </script>
 
 <style scoped>
-.ttc-card { border: 1px solid var(--subpanel-border); border-radius: 9px; background: var(--subpanel-bg); padding: var(--space-sm) var(--space-md) var(--space-sm); }
+.ttc-card { border: 1px solid var(--subpanel-border); border-radius: var(--radius-xs); background: var(--subpanel-bg); padding: var(--space-sm) var(--space-md) var(--space-sm); }
 .ttc-header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: var(--space-xs); }
 .ttc-title { color: var(--content-tertiary); font-size: 12px; }
 .ttc-stats { display: flex; align-items: baseline; gap: var(--space-xs); flex-wrap: wrap; }

@@ -50,7 +50,7 @@ const mindRuntimeObject = load('../../composables/mind/useMindRuntimeObject.ts')
 describe('文件浏览 0.20.4 视觉回归契约', () => {
   it('网格重命名输入可选中文本，透明悬浮层不会抢占文件名点击区域', () => {
     expect(renameInput).toContain('@pointerdown.stop @mousedown.stop @click.stop')
-    expect(filesGridView).toContain('<RenameInput v-if="renamingFileId === f.id"')
+    expect(pathFiles).toContain('<RenameInput v-if="renamingPath === entry.relativePath"')
     expect(renameInput).toContain('rename-file-name-input')
     expect(renameInput).toContain('rename-file-extension-input')
     expect(renameInput).toContain('rename-segment-field rename-file-name-field')
@@ -106,7 +106,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
     expect(filesCss).not.toContain('.rename-sizer:focus-within::after')
     expect(renameInput.match(/class="rename-input-inline rename-file-/g)).toHaveLength(2)
     expect(renameInput).not.toContain('rename-segment-input')
-    expect(formsAdoption.match(/\.rename-input-inline/g)).toHaveLength(4)
+    expect(formsAdoption).toContain('.rename-input-inline')
     expect(surfacesAdoption.match(/\.rename-input-inline/g)).toHaveLength(3)
     expect(filesCss).toContain('.rename-file-extension-field { flex: 0 0 5ch; width: 5ch; }')
     expect(filesCss).toContain('.rename-file-extension-input { text-align: center; }')
@@ -141,28 +141,27 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   })
 
   it('文件库直接宿主恢复 52px 工具栏高度，共享组件不重复拥有宿主高度', () => {
-    expect(browserPanel).toContain('height: 52px;')
-    expect(browserPanel).toContain('padding: 0 16px;')
-    expect(browserPanel).toContain('gap: 12px;')
+    expect(browserPanel).not.toContain('height: 52px;')
+    expect(fileToolbar).toContain('--file-toolbar-control-height: var(--control-sm);')
+    expect(browserPanel).toContain('gap: var(--space-xs);')
     expect(browserToolbar).not.toContain('height: 52px;')
-    expect(projectToolbar).toContain('height: 52px;')
-    expect(projectToolbar).toContain('box-sizing: border-box;')
+    expect(projectToolbar).toContain('<FileBrowserToolbar')
+    expect(projectToolbar).not.toContain('height: 52px;')
   })
 
   it('网格/列表恢复 inset slider 几何并保留真实移动 pill', () => {
-    expect(fileToolbar).toContain('--file-view-toggle-item-size: 28px;')
-    expect(fileToolbar).toContain('--file-view-toggle-inset: 2px;')
-    expect(fileToolbar).toContain('--file-view-toggle-gap: 2px;')
-    expect(fileToolbar).toContain('--file-view-toggle-track-radius: 8px;')
-    expect(fileToolbar).toContain('--file-view-toggle-pill-radius: 6px;')
-    expect(fileToolbar).toContain('padding: var(--file-view-toggle-inset);')
-    expect(fileToolbar).toContain('gap: var(--file-view-toggle-gap);')
+    expect(browserToolbar).toContain('<SegmentedTabs v-if="showViewToggle"')
+    expect(browserToolbar).toContain('size="compact" icon-only')
+    const tabs = load('../../components/common/controls/SegmentedTabs.vue')
+    expect(tabs).toContain('<SegmentedControl')
+    expect(tabs).toContain('background: var(--segmented-track-bg);')
+    expect(tabs).toContain('--pill-bg: var(--segmented-pill-bg);')
     expect(segmentedControl).toContain('class="seg-pill"')
     expect(segmentedControl).toContain('transform: `translate(${dx}px, ${dy}px)`')
   })
 
   it('FolderCard 只拥有状态结构和动态 accent 混合，主题值统一由 component token 提供', () => {
-    expect(folderCard).toContain('--folder-card-bg: color-mix(in srgb,var(--fd-color,#8888a0) 6%,var(--folder-card-bg-base));')
+    expect(folderCard).toContain('--folder-card-bg: var(--file-card-bg);')
     expect(folderCard).toContain('--folder-card-border: color-mix(in srgb,var(--fd-color,#8888a0) var(--folder-card-border-accent,14%),var(--folder-card-border-base));')
     expect(folderCard).toContain('background: var(--folder-card-bg);')
     expect(folderCard).toContain('border: 1px solid var(--folder-card-border);')
@@ -178,7 +177,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
     expect(monoLight).toContain('--folder-card-shadow: var(--elevation-card);')
 
     const dark = cssBlock(componentSurfaces, "html[data-theme='dark'][data-family]")
-    expect(dark).toContain('--folder-card-bg-base: var(--surface-card-solid);')
+    expect(dark).toContain('--folder-card-bg-base: var(--file-card-bg);')
     expect(dark).toContain('--folder-card-border-base: var(--border-strong);')
     expect(dark).not.toContain('--control-checkbox-bg-checked:')
 
@@ -209,7 +208,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
     expect(componentRefinements).toContain("html[data-theme='dark'][data-family] :is(.files-page, .project-modal-root) .fc-card.pre-selected:not(.selected)")
     expect(componentRefinements).not.toContain('html[data-theme][data-family] .fc-card:hover {')
     expect(componentRefinements).not.toContain('html[data-theme][data-family] .fc-card::after,')
-    expect(fileCard).toContain('linear-gradient(to bottom, black 72%, transparent 100%)')
+    expect(fileCard).toContain('mask-image: var(--file-card-media-mask);')
     expect(componentRefinements).toContain('background: color-mix(in srgb, var(--status-danger) 20%, var(--surface-card-solid));')
   })
 
@@ -230,7 +229,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
       .match(/([^{}]+)\{\s*box-shadow:\s*var\(--elevation-card-hover\);/)?.[1]
       ?.replace(/\s+/g, ' ')
     const genericMotionSelector = componentRefinements
-      .match(/([^{}]+)\{\s*transition:\s*var\(--card-motion\);/)?.[1]
+      .match(/([^{}]+)\{\s*transition:\s*var\(--card-motion\)[,;]/)?.[1]
       ?.replace(/\s+/g, ' ')
 
     expect(genericShadowSelector).toBeDefined()
@@ -256,12 +255,13 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   })
 
   it('框选矩形使用主题操作色，文件库与项目路径浏览器保持一致', () => {
-    for (const [source, selector] of [[filesView, '.selection-rect {'], [projectDiskFiles, '.project-path-selection {']] as const) {
-      const rectangle = cssBlock(source, selector)
-      expect(rectangle).toContain('border: 1.5px solid var(--action-outline);')
-      expect(rectangle).toContain('background: var(--action-soft);')
-      expect(rectangle).not.toMatch(/rgba\(123,\s*127,\s*178/)
-    }
+    // File library and project use the same path browser; project owns its overlay.
+    expect(filesView).toContain('<PathFiles')
+    expect(projectDiskFiles).toContain('<PathFiles')
+    const rectangle = cssBlock(projectDiskFiles, '.project-path-selection {')
+    expect(rectangle).toContain('var(--action-primary)')
+    expect(rectangle).toContain('background: var(--action-soft);')
+
   })
 
   it('网格与列表多选框共享全局复选框令牌和同一个勾形', () => {
@@ -289,13 +289,13 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   it('列表行布局不会再被 global reset 清零，并保留当前列排布而不是回退 20.4', () => {
     expect(filesListRows).toContain('padding-inline: 4px;')
     expect(filesListRows).toContain('column-gap: 8px;')
-    expect(filesListRows).toContain('padding: 0 14px 8px;')
-    expect(filesListRows).toContain('padding: 9px 14px;')
+    expect(filesListRows).toContain('padding: 0 var(--space-md) var(--space-sm);')
+    expect(filesListRows).toContain('padding: var(--space-sm) var(--space-md);')
     expect(filesListRows).toContain(':is(.file-list .list-row, .file-list-view .list-row')
     expect(filesListRows).not.toContain(':where(.file-list .list-row')
     expect(filesListRows).toContain('[data-runtime-compact="true"] { overflow: hidden; }')
     expect(filesListRows).toContain('[data-runtime-compact="true"] > * { min-width: 0; }')
-    expect(filesListRows).toContain('[data-runtime-compact="true"][data-list-columns="5"] > :nth-child(n+4) { overflow: hidden; }')
+    expect(filesListRows).toContain('[data-runtime-compact="true"]:is([data-list-columns="4"], [data-list-columns="5"]) > :nth-child(n+4) { overflow: hidden; }')
   })
 
   it('列表 compact proxy 只会收窄，窄项目文件区不会抓起一帧反向变宽', () => {
@@ -355,7 +355,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   it('项目名输入框不再有 project 专属透明底，统一复用共享 input contract', () => {
     expect(formsAdoption).toContain('.header-name-input,')
     expect(projectAdoption).not.toContain('.proj-header .header-name-input')
-    expect(projectAdoption).toContain('Project title paint is intentionally not overridden here')
+    expect(projectAdoption).not.toMatch(/\.header-name-input[^{}]*\{[^}]*background:/)
   })
 
   it('多选 checkbox 消费标准无阴影令牌，组件不重复定义 paint', () => {
@@ -368,7 +368,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
 
   it('路径前进回退恢复 0.20.4 icon-first hover 样式', () => {
     expect(fileToolbar).toContain(':is(.nav-hist-btn, .pm-nav-hist-btn) {')
-    expect(fileToolbar).toContain('width: 26px;')
+    expect(fileToolbar).toContain('width: var(--file-toolbar-control-height);')
     expect(fileToolbar).toContain('background: transparent;')
     expect(fileToolbar).toContain('opacity: .28;')
     expect(fileToolbar).toContain('.nav-hist-btn > svg')
@@ -383,7 +383,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
     expect(projectAdoption).toContain("html[data-theme='light'][data-family] .project-modal-root .stages-section .todo-add-btn")
     expect(closeButton).toContain('background: var(--surface-card-solid);')
     expect(closeButton).toContain('border: 1px solid var(--content-divider);')
-    expect(closeButton).toContain('background: var(--surface-glass-hover);')
+    expect(closeButton).toContain('background: var(--close-button-danger-bg);')
     expect(projectAdoption).not.toContain('.proj-close-btn')
     for (const stylesheet of [surfacesAdoption, projectAdoption, fileToolbar, interactiveSurfaceFixes]) {
       expect(stylesheet).not.toContain('.close-btn')

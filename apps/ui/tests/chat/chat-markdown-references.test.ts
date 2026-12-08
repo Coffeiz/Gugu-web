@@ -82,7 +82,7 @@ it('后台运行时发送区可以中断，同时保留草稿的发送入口', (
   const onInterruptDetachedRun = vi.fn()
   const onSend = vi.fn()
   const { app, host } = mountComposer(createWebChatModelCatalog(() => null), [], {
-    modelValue: '待发送草稿', canInterruptDetachedRun: true, onInterruptDetachedRun, onSend,
+    modelValue: '待发送草稿', canStopRun: true, onStopStreaming: onInterruptDetachedRun, onSend,
   })
   try {
     const stop = host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('chatUi.interruptRun')}"]`)
@@ -269,11 +269,11 @@ it('来源段的未匹配网页链接使用简版胶囊，保留正文链接和�
   const decorated = decorateChatSources(html, sources)
   const host = document.createElement('div')
   host.innerHTML = decorated.html
-  expect([...host.querySelectorAll('.chat-source-pill')].map(link => link.textContent)).toEqual(['已匹配', '补充报道'])
+  expect([...host.querySelectorAll('.chat-source-pill')].map(link => link.textContent)).toEqual(['已匹配', '补充报道', '带用户名', '带密码'])
   expect([...host.querySelectorAll('a:not(.chat-source-pill)')].map(link => link.textContent))
-    .toEqual(['普通链接', '带用户名', '带密码'])
+    .toEqual(['普通链接'])
   expect(decorated.groups.map(([source]) => [source?.title, source?.site, source?.summary]))
-    .toEqual([['搜索标题', 'example.test', '搜索摘要'], ['补充报道', 'example.test', '']])
+    .toEqual([['搜索标题', 'example.test', '搜索摘要'], ['补充报道', 'example.test', ''], ['带用户名', 'example.test', ''], ['带密码', 'example.test', '']])
 })
 
 it('没有搜索结果时，来源段在回复收尾后也会显示简版胶囊', async () => {
@@ -560,7 +560,7 @@ it('项目卡展示授权查询返回的名称、阶段、截止日和进度，�
     expect(host.querySelector('a[href="gugu://open-object/project/7"] progress')).toBeNull()
     expect(host.querySelector('.chat-project-status')?.textContent).toBe(i18n.global.t('projects.inProgress'))
     expect(host.querySelector('.chat-project-stage-status')).toBeNull()
-    expect(host.querySelector('progress')?.style.getPropertyValue('--chat-project-fill')).toBe('linear-gradient(135deg,#7ab8a8,#7ab8c8)')
+    expect(host.querySelector('progress')?.style.getPropertyValue('--chat-project-fill')).toBe('#7ab8a8')
     expect(host.querySelector('details')).toBeNull()
   } finally {
     app.unmount()

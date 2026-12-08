@@ -65,7 +65,7 @@ test('路径压缩接口从认证上下文取用户并拒绝非法输入', async
   const calls: unknown[][] = []
   const ctx = setup({ files: { ...reads, async compressArchive(owner, directory, paths, name) {
     calls.push([owner, directory, paths, name])
-    return { relativePath: '资料/归档.zip' }
+    return { relativePath: '资料/归档.zip', creationReceipt: undefined }
   } } })
   try {
     const url = '/api/v1/files/personal/compress'

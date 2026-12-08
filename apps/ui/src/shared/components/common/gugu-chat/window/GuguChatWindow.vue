@@ -143,7 +143,7 @@
           ref="composerRef"
           v-model="inputTextModel"
           :owner-z="props.ownerZ" :session-id="sessionId"
-          :preview-only="previewOnly" :text-only="textOnly"
+          :preview-only="previewOnly" :text-only="textOnly" :queue-draft-loading="queueDraftLoading"
           :references="props.references" @update:references="emit('update:references', $event)"
           :pending-att="pendingAtt" :on-open-file="onOpenFile" :att-uploading="attUploading" :standalone-references="dropFilesAsReferences"
           :recording="recording" :record-secs="recordSecs" :voice-input-available="voiceInputAvailable"
@@ -183,7 +183,7 @@ import Icon from '@/components/common/icons/Icon.vue'
  * 传入（props）或通过回调（onXxx）通知父组件。
  *
  * 内部持有三个 DOM/组件引用：windowEl（chat-window 本体，供窗口位形动画测量）、messageListRef（GuguChatMessageList 实例，暴露 el/scrollToIndex）、
- * composerRef（GuguChatComposer 实例，暴露 focus/fitTextarea/resetHeight）。通过
+ * composerRef（GuguChatComposer 实例，暴露 focus 等编辑器方法）。通过
  * defineExpose 暴露给父组件，父组件再注入 useChatWindow / useChatConversation。
  */
 import GuguChatSubagentStatus from '../messages/tools/GuguChatSubagentStatus.vue'
@@ -689,16 +689,16 @@ defineExpose({
 :deep(.chat-messages) {
   flex: 1; overflow-y: auto; overflow-x: hidden; position: relative;
 }
-.chat-main.is-expanded { --chat-assistant-bubble-max-width: 90%; }
+.chat-main { --chat-message-inset: var(--space-sm); }
+.chat-main.is-expanded { --chat-assistant-bubble-max-width: 90%; --chat-message-inset: var(--space-md); }
 .chat-main.is-expanded :deep(.chat-messages .msg:is(.ai, .member) .msg-bubble) { font-size: 14px; }
 .chat-main.is-expanded :deep(.chat-messages .msg-quoted) { max-width: 72%; font-size: 13.5px; }
 :deep(.msg-virtual-spacer) { position: relative; width: 100%; }
-:deep(.msg-virtual-row) { position: absolute; top: 0; left: 0; width: 100%; box-sizing: border-box; padding: 0 13px var(--space-xs); }
-.chat-main.is-expanded :deep(.msg-virtual-row) { padding: 0 24px var(--space-sm); }
+:deep(.msg-virtual-row) { position: absolute; top: 0; left: 0; width: 100%; box-sizing: border-box; padding: 0 var(--chat-message-inset) var(--space-xs); }
+.chat-main.is-expanded :deep(.msg-virtual-row) { padding-bottom: var(--space-sm); }
 :deep(.msg-virtual-row.is-tool-row), .chat-main.is-expanded :deep(.msg-virtual-row.is-tool-row),
 :deep(.msg-virtual-row.is-interaction-row), .chat-main.is-expanded :deep(.msg-virtual-row.is-interaction-row) { padding-bottom: var(--space-xs); }
-:deep(.chat-generation-status) { padding: 0 13px var(--space-xs); }
-.chat-main.is-expanded :deep(.chat-generation-status) { padding-inline: 24px; }
+:deep(.chat-generation-status) { padding: 0 var(--chat-message-inset) var(--space-xs); }
 
 /* 收起按钮（窗口头部，不在侧栏里） */
 .exp-icon-btn {

@@ -14,7 +14,7 @@ function fixture(options: { attachmentClaimFails?: boolean; project?: Record<str
       if (sql.includes('SELECT id FROM conversation_sessions')) return { rowCount: 1, rows: [{ id: 7 }] }
       if (sql.includes('INSERT INTO conversation_sessions')) return { rowCount: 1, rows: [{ id: 7 }] }
       if (sql.includes('INSERT INTO agent_run_startups')) return { rowCount: 1, rows: [] }
-      if (sql.includes('SELECT id,name,status,contact_name,progress,current_stage FROM projects WHERE')) return { rowCount: options.project ? 1 : 0, rows: options.project ? [options.project] : [] }
+      if (sql.includes('FROM projects')) return { rowCount: options.project ? 1 : 0, rows: options.project ? [options.project] : [] }
       if (sql.includes('FROM user_mcp_servers WHERE')) return { rowCount: options.mcp ? 1 : 0, rows: options.mcp ? [options.mcp] : [] }
       if (sql.includes('FROM chat_attachments WHERE')) return { rowCount: 1, rows: [{
         attach_id: 'owned-file', name: '计划', ext: 'txt', mime: 'text/plain', size: '12', storage_key: 'private-key',
@@ -109,7 +109,7 @@ test('MCP 引用只返回 owner/platform 元数据，不暴露 endpoint 或凭�
   assert.doesNotMatch(lookup.sql, /endpoint|credential|secret/i)
   const insert = value.statements.find(item => item.sql.includes('INSERT INTO conversation_messages'))!
   const canonical = JSON.parse(String(insert.values[6])) as Array<{ text?: string }>
-  assert.match(canonical[0]?.text ?? '', /MCP 服务 id：/)
+  assert.match(canonical[0]?.text ?? '', /\[类型\]MCP 服务/)
   assert.match(canonical[0]?.text ?? '', /知识服务/)
   assert.match(canonical[0]?.text ?? '', /已停用/)
   assert.match(canonical[0]?.text ?? '', /lookup/)

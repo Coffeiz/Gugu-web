@@ -5,10 +5,10 @@ const scope = { anchorMessageId: '17', now: '2026-01-01T00:00:00Z' }
 const tool = { kind: 'tool' as const, runId: 'run-synthetic', roundId: 'round-synthetic', toolCallId: 'call-synthetic', toolStatus: 'running' }
 
 it('多轮工具用量来自时间线与持久化工具轮，去重并排除静默选择', () => {
-  const checkpoint = { displayTimeline: [
-    { kind: 'tool', toolName: '查询' }, { kind: 'tool', toolName: '写入' },
-    { kind: 'tool', toolName: '查询' }, { kind: 'tool', toolName: 'choose_no_reply' },
-  ] } as Pick<RunCheckpoint<unknown>, 'displayTimeline'>
+  const checkpoint: Pick<RunCheckpoint<unknown>, 'displayTimeline'> = { displayTimeline:
+    ['查询', '写入', '查询', 'choose_no_reply'].map((toolName, sequence) => ({
+      ...tool, toolName, sequence, eventId: `tool-${sequence}`, anchorMessageId: scope.anchorMessageId, timelineOrder: null, createdAt: scope.now, updatedAt: scope.now,
+    })) }
   const entries = [{ source: 'tool_round', message: { role: 'assistant', content: [{ type: 'tool_call', name: '_内部工具' }] } }] as unknown as MessageEntry[]
   expect(canonicalToolsUsed(checkpoint, entries)).toEqual(['查询', '写入', '_内部工具'])
 })

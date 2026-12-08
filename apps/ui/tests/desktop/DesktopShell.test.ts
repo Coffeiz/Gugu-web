@@ -10,6 +10,7 @@ import { scheduleAccessKey } from '@/services/scheduleAccess'
 import { mindAccessKey } from '@/services/mindAccess'
 import { desktopScheduleAccess } from '@desktop/schedules/access'
 import { desktopMindAccess } from '@desktop/mind/access'
+import { setUserTimezone } from '@/utils/userTimezone'
 import { localDayKey } from '@/utils/dateAttribution'
 import { initializeDesktopTheme } from '@/composables/core/useTheme'
 import { installEnterDirective } from '@/directives/enter'
@@ -29,6 +30,8 @@ const operationId = '00000000-0000-4000-8000-000000000001'
 const ok = <T>(result: T) => ({ ok: true, result })
 
 beforeEach(() => {
+  i18n.global.locale.value = 'zh-CN'
+  setUserTimezone('UTC')
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 
@@ -41,6 +44,10 @@ async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar'
     undoPreview: async () => ok({}),
     sandboxStatus: async () => ok({ supported: false, methods: [], checkAvailable: false }),
     ...bridge,
+    appearance: async (...args: unknown[]) => {
+      const result = bridge?.appearance ? await (bridge.appearance as (...args: unknown[]) => Promise<{ ok: boolean; result: Record<string, unknown> }>)(...args) : ok({ theme: 'light', themeFamily: 'glass', palette: 'neutral', defaultView: section })
+      return { ...result, result: { locale: 'zh-CN', timezone: 'UTC', ...result.result } }
+    },
   })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', components: {} }, { path: '/dev', name: 'dev-workbench', components: {} }, { path: '/contacts', name: 'contacts', components: {} }, { path: '/projects', name: 'projects', components: {} }, { path: '/calendar', name: 'calendar', components: {} }, { path: '/notes', name: 'notes', components: {} }, { path: '/canvases', name: 'canvases', components: {} }] })
   await router.push({ name: section })
@@ -117,7 +124,11 @@ it('联系人取消编辑不写入，保存邮箱后重读本地列表', async (
   })
   const { host, cleanup } = await mountShell('contacts', { clients, renameClient })
   try {
-    const contacts = host.querySelector('#desktop-clients')!
+    const contacts = await vi.waitFor(() => {
+      const pane = host.querySelector('#desktop-clients')
+      expect(pane).not.toBeNull()
+      return pane!
+    })
     await clickButton(contacts, '编辑联系人')
     await clickButton(contacts, '取消')
     expect(renameClient).not.toHaveBeenCalled()
@@ -154,7 +165,11 @@ it('联系人删除取消时不写入，确认后删除并重读本地列表', a
   })
   const { host, cleanup } = await mountShell('contacts', { clients, deleteClient })
   try {
-    const contacts = host.querySelector('#desktop-clients')!
+    const contacts = await vi.waitFor(() => {
+      const pane = host.querySelector('#desktop-clients')
+      expect(pane).not.toBeNull()
+      return pane!
+    })
     await clickButton(contacts, '删除联系人')
     const cancel = await vi.waitFor(() => {
       const dialog = document.querySelector('.confirm-dialog.is-danger')
@@ -167,7 +182,12 @@ it('联系人删除取消时不写入，确认后删除并重读本地列表', a
 
     await vi.waitFor(() => expect(cancel.isConnected).toBe(false))
     await clickButton(contacts, '删除联系人')
-    await clickButton(document.querySelector('.confirm-dialog.is-danger')!, '删除联系人')
+    const confirmation = await vi.waitFor(() => {
+      const dialog = document.querySelector('.confirm-dialog.is-danger')
+      expect(dialog).not.toBeNull()
+      return dialog!
+    })
+    await clickButton(confirmation, '删除联系人')
 
     await vi.waitFor(() => expect(contacts.textContent).toContain('暂无联系人'))
     expect(deleteClient).toHaveBeenCalledExactlyOnceWith(7)
@@ -216,7 +236,7 @@ it.each([{ uncertain: false }, { uncertain: true }])('桌面项目创建经过�
     } else {
       await vi.waitFor(() => expect(host.textContent).toContain(project.name))
       expect(localStorage.getItem(pendingKey)).toBeNull()
-      await clickButton(host, i18n.global.t('navigation.devTools'))
+      await clickButton(host, i18n.global.t('navigation.devWorkbench'))
       await clickButton(host, '刷新本地数据')
       await vi.waitFor(() => expect(projectBoard).toHaveBeenCalledTimes(2))
       await router.push({ name: 'projects' })
@@ -253,8 +273,8 @@ it('桌面外观跟随系统配色模式，配色经本机桥保存后可在重�
   const first = await mountShell('home', bridge, async () => [])
   try {
     await vi.waitFor(() => expect(first.router.currentRoute.value.name).toBe('projects'))
-    expect(readOnboarding).not.toHaveBeenCalled()
-    await clickButton(first.host, i18n.global.t('navigation.devTools'))
+    await vi.waitFor(() => expect(readOnboarding).toHaveBeenCalledOnce())
+    await clickButton(first.host, i18n.global.t('navigation.devWorkbench'))
     await vi.waitFor(() => expect(first.host.textContent).toContain('引导进行中：style · 已完成 1 步。'))
     expect(theme.dataset.theme).toBe('dark')
     expect(theme.dataset.family).toBe('mono')
@@ -272,7 +292,7 @@ it('桌面外观跟随系统配色模式，配色经本机桥保存后可在重�
     localStorage.setItem(paletteKey, 'red')
     const restarted = await mountShell('home', bridge, async () => [])
     try {
-      await vi.waitFor(() => expect(restarted.router.currentRoute.value.name).toBe('projects'))
+      await vi.waitFor(() => expect(restarted.router.currentRoute.value.name, restarted.host.textContent ?? '').toBe('projects'))
       expect(theme.dataset.palette).toBe('blue')
       expect(localStorage.getItem(paletteKey)).toBe('blue')
       expect(updateAppearance).toHaveBeenCalledTimes(1)
@@ -294,7 +314,7 @@ it('普通浏览器没有桌面桥时显示错误并结束启动忙碌状态', a
   const { host, cleanup } = await mountShell('home', null, async () => [])
   try {
     await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('请在咕咕桌面应用中打开'))
-    await clickButton(host, i18n.global.t('navigation.devTools'))
+    await clickButton(host, i18n.global.t('navigation.devWorkbench'))
     await vi.waitFor(() => expect(host.textContent).toContain('无法读取引导状态'))
   } finally {
     cleanup()
@@ -322,7 +342,7 @@ it('桌面日历使用读取的版本编辑，删除确认后可按快捷键撤�
     calendar, updateCalendarEvent, deleteCalendarEvent, undoApply, undoRedo,
     clients: async () => ok([]),
     notes: async () => ok([]),
-    scheduleTask: async () => ok({ tasks: [], nextBefore: null }),
+    scheduleTask: async (command: { action: string }) => ok(command.action === 'channels' ? { channels: ['web'] } : { tasks: [], nextBefore: null }),
     undoPreview: async () => ok({
       undo: history === 'deleted' ? { operation_id: 'delete-event', can_undo: true } : null,
       redo: history === 'undone' ? { operation_id: 'delete-event', can_redo: true } : null,
@@ -331,7 +351,7 @@ it('桌面日历使用读取的版本编辑，删除确认后可按快捷键撤�
   const event = () => host.querySelector<HTMLElement>('.sidebar-event[data-event-id="12"]')
   const shortcut = (shiftKey = false) => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey }))
   try {
-    await vi.waitFor(() => expect(event()?.textContent).toContain(original.title))
+    await vi.waitFor(() => expect(event()?.textContent ?? '', host.textContent ?? '').toContain(original.title))
     event()!.click()
     const name = await vi.waitFor(() => {
       const input = document.querySelector<HTMLInputElement>('.event-form-body .popup-input')
@@ -437,9 +457,12 @@ it('桌面笔记和画布从本地历史撤销与重做，编辑区按键不发�
     : {}))
   const undoApply = vi.fn(async () => ok({}))
   const undoRedo = vi.fn(async () => ok({}))
-  const { host, router, cleanup } = await mountShell('notes', { clients: async () => ok([]), undoPreview, undoApply, undoRedo }, async () => [])
+  const clients = vi.fn(async () => ok([]))
+  const { host, router, cleanup } = await mountShell('notes', { clients, undoPreview, undoApply, undoRedo }, async () => [])
   try {
-    await vi.waitFor(() => expect(undoPreview).toHaveBeenCalledWith('desktop-calendar'))
+    await vi.waitFor(() => expect(clients, host.textContent ?? '').toHaveBeenCalled())
+    await nextTick()
+    expect(undoPreview).toHaveBeenCalledWith('desktop-calendar')
     const editor = host.appendChild(document.createElement('div'))
     editor.setAttribute('contenteditable', 'true')
     const child = editor.appendChild(document.createElement('span'))

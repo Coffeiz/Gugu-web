@@ -47,7 +47,7 @@ export function mergePendingQueueItems(existing: unknown, incoming: Item[], remo
   for (const item of incoming) byKey.set(item.key, { ...byKey.get(item.key), ...item })
   return [...byKey.values()]
 }
-export function visiblePendingQueueItems(queueId: string, sessionId: number | null, items: unknown, now: number, trustedProjection = false) {
+export function visiblePendingQueueItems(queueId: string, sessionId: number | null, items: unknown, now: number, trustedProjection = false): Array<Item & { queue_id: string; session_id: number | null; claimed: boolean; steering?: boolean }> {
   return (Array.isArray(items) ? items : []).flatMap((item: unknown) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return []
     const { _claim_token: token, _claim_until: until, _steer_run_id: _steerRunId, claimed, ...visible } = item as Item

@@ -59,9 +59,10 @@ it('Searcher 可以在第九轮后正常交付结果', async () => {
   }))
   const child = { ...identity, sessionId: '2', runId: '多轮子运行' }
   const traces: unknown[] = []
-  options.runtime.observation = { record(event) { traces.push(event.attributes?.subagent_trace) } }
   const harness = createDelegatedAgentHarness(searcherPreset,
-    { parent: identity, identity: child, childId: 'aabbccdd', modelIdentity: '合成模型', input: { task: '执行十轮合成检查' } }, options)
+    { parent: identity, identity: child, childId: 'aabbccdd', modelIdentity: '合成模型', input: { task: '执行十轮合成检查' } }, { ...options, runtime: { ...options.runtime,
+      observation: { record(event) { traces.push(event.attributes?.subagent_trace) } },
+    } })
   expect((await collect(harness.start(child))).state).toMatchObject({ status: 'completed', text: '已核对全部合成资料' })
   expect(rounds).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
   expect(traces).toContainEqual({
@@ -137,14 +138,14 @@ it.each([
     { interactionId: '合成确认', receiptId: '合成回执', status, value: null }))
   expect(outcome.status).toBe('completed')
   if (status === 'confirmed') expect(outcome.text).toBe('合成结果')
-  expect(modelRounds).toEqual(status === 'confirmed' ? [1, 2] : [1])
+  expect(modelRounds).toEqual([1, 2])
   expect(effects).toBe(status === 'confirmed' ? 1 : 0)
   expect(persisted.receipts.has('合成回执')).toBe(true)
 })
 
 const unexpected = async (): Promise<never> => { throw new Error('测试必须从普通 Runner 的工具端口执行') }
 const toolContracts: ReturnType<typeof createSubagentService> = {
-  start: unexpected, send: unexpected, sendToParent: unexpected, wait: unexpected, waitInbox: unexpected,
+  spawn: unexpected, send: unexpected, sendToParent: unexpected, wait: unexpected, waitInbox: unexpected,
   inspect: unexpected, cancel: unexpected, cancelChildren: unexpected, catalog: unexpected,
 }
 

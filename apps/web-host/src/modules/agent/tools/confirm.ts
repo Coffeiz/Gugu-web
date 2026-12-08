@@ -116,7 +116,11 @@ export function createWebDelegatedConfirmationAuthorization(db: Kysely<Database>
         AND d.run_id=${parent.runId} AND NOT d.cancel_requested
       JOIN agent_run_checkpoints p ON p.user_id=d.user_id AND p.session_id=d.session_id AND p.run_id=d.run_id
       WHERE u.id=${child.ownerId} AND u.is_active AND COALESCE(u.account_status,'active')='active'
-        AND p.status IN ('running','waiting')`.execute(reader)
+        AND (p.status IN ('running','waiting') OR (p.status='completed' AND EXISTS (
+          SELECT 1 FROM agent_subagent_background_waits w
+          WHERE w.owner_id=x.owner_id AND w.parent_session_id=x.parent_session_id
+            AND w.child_parent_run_id=x.parent_run_id AND w.child_id=x.child_id
+            AND w.resolution IS NULL)))`.execute(reader)
     signal.throwIfAborted()
     return row ? `${row.security_version}:${accessVersion}` : null
   }

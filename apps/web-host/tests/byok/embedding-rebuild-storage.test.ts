@@ -12,7 +12,7 @@ import { createOwnerMemoryLock } from '../../src/shared/owner-memory-lock.js'
 test('Core 向量重建经 owner 绑定 Local 文件适配器持久化新向量并清除旧缓存', { skip: process.platform !== 'linux' && '生产安全写入适配器要求 Linux' }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'gugu-byok-vector-'))
   const owner = '00000000-0000-4000-8000-000000000102'
-  const directory = path.join(root, owner, '.agent')
+  const directory = path.join(root, owner, '.agent', 'memories')
   await mkdir(directory, { recursive: true })
   await writeFile(path.join(directory, 'pattern.json'), JSON.stringify([{ id: 'p1', text: '合成偏好' }]))
   await writeFile(path.join(directory, 'memory.md'), '长期合成记忆。')
@@ -42,7 +42,7 @@ test('当前 pattern 损坏时不恢复旧 facts 正文或向量', { skip: proce
   const root = await mkdtemp(path.join(os.tmpdir(), 'gugu-byok-pattern-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const owner = randomUUID()
-  const directory = path.join(root, owner, '.agent')
+  const directory = path.join(root, owner, '.agent', 'memories')
   await mkdir(directory, { recursive: true })
   await writeFile(path.join(directory, 'pattern.json'), '{')
   await writeFile(path.join(directory, 'facts.json'), JSON.stringify([{ id: 'old', text: '已废弃的事实' }]))
@@ -65,7 +65,7 @@ for (const kind of ['pattern', 'memory'] as const) {
     const root = await mkdtemp(path.join(os.tmpdir(), 'gugu-byok-stale-'))
     const core = await createPostgresRuntime({ url: url! })
     const owner = randomUUID()
-    const directory = path.join(root, owner, '.agent')
+    const directory = path.join(root, owner, '.agent', 'memories')
     const source = path.join(directory, kind === 'pattern' ? 'pattern.json' : 'memory.md')
     const cache = path.join(directory, `${kind}_vec.json`)
     const format = (text: string) => kind === 'pattern' ? JSON.stringify([{ id: 'p1', text }]) : text

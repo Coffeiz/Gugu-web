@@ -77,6 +77,8 @@ export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
       if (customReplyStyle !== undefined) patch.custom_reply_style = normalizePreferenceText(customReplyStyle, '回复风格')
       const current = readPreferenceDocument(await store.read(ownerId))
       await store.write(ownerId, { ...current, ...patch, ...(timezone === undefined ? {} : { timezone }), ...(useSystemProxy === undefined ? {} : { useSystemProxy }), ...(fileOpenPreference === undefined ? {} : { fileOpenPreference }) })
+      if (['decisionGuardEnabled', 'customReplyStyle', 'customReplyStyleEnabled', 'locale', 'timezone'].some(key => key in body))
+        await store.invalidatePersonalitySnapshots?.(ownerId)
       return get(ownerId)
     },
   }

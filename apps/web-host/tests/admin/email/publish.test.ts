@@ -20,7 +20,7 @@ test('管理员邮件发布要求确认和有效收件人，响应不暴露邮�
   },
  })
  try{
-  const call=(payload:unknown,auth='admin')=>app.inject({method:'POST',url:'/api/v1/admin/email/publish',headers:{authorization:auth},payload})
+  const call=(payload:Record<string, unknown>,auth='admin')=>app.inject({method:'POST',url:'/api/v1/admin/email/publish',headers:{authorization:auth},payload})
   assert.equal((await call({...draft,confirm:true},'')).statusCode,401)
   assert.equal(started.length,0)
   const invalid=await call({...draft,confirm:false})

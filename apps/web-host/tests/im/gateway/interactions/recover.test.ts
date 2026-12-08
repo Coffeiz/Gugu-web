@@ -24,7 +24,7 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,content_json jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX selected_session ON agent_run_dispatch(user_id,session_id) WHERE state='selected';
@@ -69,7 +69,7 @@ test('隔离PG：正式DispatchWorker等待结束后，真实交互收据重新�
       execution: { async execute() { assert.fail('不应执行外部进程') } }, reply: { async evaluate() { return 'accept' } }, sanitizeText: v => v,
       createStreamSanitizer: () => ({ feed: v => v, flush: () => '' }), presentError: () => ({ code: 'failed', text: '合成失败' }), async presentToolResult(v) { return v }, async publish() {}, diagnose() {} }
     const harness = createAgentRunner(ports)
-    const reconstruct = async (lease: Parameters<Parameters<typeof createAgentDispatchWorker<string[]>>[0]['reconstruct']>[0]) => {
+    const reconstruct = async (lease: import('../../../../src/modules/agent/run/dispatch.js').AgentDispatchLease) => {
       activeLease = lease
       return { harness, cancellation: ports.cancellation, async close() { activeLease = null } }
     }

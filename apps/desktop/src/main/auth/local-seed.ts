@@ -1,11 +1,40 @@
-import { cp, lstat, mkdtemp, rm } from 'node:fs/promises'
+import { cp, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { RemoteSession } from '@gugu/auth/contracts'
+import { openLocalFile } from '@gugu/fs/node'
+import { maxMemoryValueBytes, personalMemoryFiles } from '@gugu/sync/memory/records'
+import { listDesktopImMemoryPaths } from '@gugu/core/agent/memory/desktop-files'
 import { DesktopError, type CoreHost } from '../core-host.js'
 
-type Source = { database: string; uid: string }
+type Source = { database: string; uid: string; files: string }
+
+async function stageWorkspaceMemory(source: Source, filesRoot: string, signal: AbortSignal) {
+  const info = await lstat(source.files).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (!info) return
+  if (!info.isDirectory()) throw new DesktopError('storage_error', '本地工作区文件目录无效')
+  const destination = join(filesRoot, 'local')
+  async function stage(path: string) {
+    signal.throwIfAborted()
+    const file = await openLocalFile(source.files, path)
+    if (!file) return
+    try {
+      if (file.size > maxMemoryValueBytes) throw new DesktopError('storage_error', '记忆文件超过同步大小限制')
+      const bytes = Buffer.alloc(file.size + 1)
+      const { bytesRead } = await file.handle.read(bytes, { position: 0 })
+      if (bytesRead !== file.size) throw new DesktopError('storage_error', '记忆文件在同步时发生变化')
+      const target = join(destination, path)
+      await mkdir(dirname(target), { recursive: true, mode: 0o700 })
+      await writeFile(target, bytes.subarray(0, bytesRead), { flag: 'wx', mode: 0o600, signal })
+    } finally { await file.handle.close() }
+  }
+  for (const name of Object.values(personalMemoryFiles)) await stage('.agent/memories/' + name)
+  for await (const { path } of listDesktopImMemoryPaths(source.files, source.uid)) await stage(path)
+}
+
 export function createLocalWorkspaceSync(options: {
   readSession(): Promise<RemoteSession | null>
   source(): Promise<Source>
@@ -53,14 +82,16 @@ export function createLocalWorkspaceSync(options: {
         if (attachmentInfo?.isDirectory()) {
           await cp(attachments, join(directory, 'agent-attachments'), { recursive: true, verbatimSymlinks: true })
         }
+        const filesRoot = join(directory, 'files')
+        await stageWorkspaceMemory(local, filesRoot, signal)
         const path = join(directory, 'workspace.zip')
-        const exporter = await options.launch(snapshot, join(directory, 'files'), local.uid)
+        const exporter = await options.launch(snapshot, filesRoot, local.uid)
         const cancelExport = () => { void exporter.close().catch(() => {}) }
         signal.addEventListener('abort', cancelExport, { once: true })
         try {
           signal.throwIfAborted()
           if (exporter.ownerId !== local.uid) throw new DesktopError('conflict', '本地工作区身份已变化')
-          await exporter.request('preferences.exportBusinessArchive', { path, includeDrafts: true, includeImMemory: false })
+          await exporter.request('preferences.exportBusinessArchive', { path, includeDrafts: true, includeImMemory: true })
         } finally {
           signal.removeEventListener('abort', cancelExport)
           await exporter.close()

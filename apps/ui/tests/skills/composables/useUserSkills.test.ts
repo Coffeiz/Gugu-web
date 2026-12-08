@@ -1,5 +1,6 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { createApp, nextTick, onMounted } from 'vue'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { skillAccessKey } from '@/services/resourceAccess'
 import { userSkillsApi, type UserSkillItem } from '@/services/api'
 import { RESOURCE_REFRESH_EVENTS } from '@/services/resourceRefreshEvents'
@@ -11,6 +12,7 @@ vi.mock('vue-i18n', async importOriginal => {
 })
 
 describe('useUserSkills', () => {
+  beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => vi.restoreAllMocks())
 
   it('从注入的资源接口读取技能与工具', async () => {
@@ -70,8 +72,8 @@ describe('useUserSkills', () => {
       await state.save({ ...fields, related_tools: ['read_file'] }, original)
       await state.save({ ...fields, related_tools: [] }, original)
       expect(update.mock.calls).toEqual([
-        ['demo', original.content_digest, { body: '新正文' }],
-        ['demo', original.content_digest, { body: '新正文', relatedTools: [] }],
+        ['demo', original.content_digest, { body: '新正文' }, undefined],
+        ['demo', original.content_digest, { body: '新正文', relatedTools: [] }, undefined],
       ])
     } finally {
       app.unmount()
@@ -95,10 +97,10 @@ describe('useUserSkills', () => {
       await state.toggle(original)
       await state.remove(original)
       expect(updateFileSkill.mock.calls).toEqual([
-        ['demo', original.content_digest, { body: '新正文' }],
-        ['demo', original.content_digest, { enabled: false }],
+        ['demo', original.content_digest, { body: '新正文' }, undefined],
+        ['demo', original.content_digest, { enabled: false }, undefined],
       ])
-      expect(deleteFileSkill).toHaveBeenCalledWith('demo', original.content_digest)
+      expect(deleteFileSkill).toHaveBeenCalledWith('demo', original.content_digest, undefined)
     } finally { app.unmount() }
   })
 

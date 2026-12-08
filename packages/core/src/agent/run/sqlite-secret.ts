@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../data/schema.js'
-import { desktopKeyFile } from '../../shared/desktop-key-file.js'
+import { desktopKeyFile } from '../../runtime/desktop-key-file.js'
 
 /** 仅由持有本机数据库的可信进程读取，避免把运行密钥经 IPC 或 argv 传输。 */
 export async function loadSqliteAgentRunSecret(db: Kysely<Database>, databasePath: string): Promise<string> {

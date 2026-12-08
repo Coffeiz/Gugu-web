@@ -59,12 +59,15 @@ export async function restoreDesktopOwnerMemory(
         throw new CoreError('invalid_request', '归档中的个人记忆格式无效')
       }
     }
-    const present = await sql`SELECT 1 FROM desktop_agent_memory_documents WHERE user_id=${owner} AND target=${target}`.execute(tx)
-    if (present.rows.length || await disk?.readTarget(target) !== undefined) {
+    const queued = await sql<{ body: string }>`SELECT body FROM desktop_agent_memory_documents
+      WHERE user_id=${owner} AND target=${target}`.execute(tx)
+    const current = (queued.rows[0]?.body ?? await disk?.readTarget(target))?.trim()
+    if (current && !(json && /^\{\s*\}$/u.test(current))) {
       skipped++
       continue
     }
-    await sql`INSERT INTO desktop_agent_memory_documents(user_id,target,body) VALUES(${owner},${target},${body})`.execute(tx)
+    await sql`INSERT INTO desktop_agent_memory_documents(user_id,target,body) VALUES(${owner},${target},${body})
+      ON CONFLICT(user_id,target) DO UPDATE SET body=excluded.body`.execute(tx)
     added++
   }
   return { added, skipped }

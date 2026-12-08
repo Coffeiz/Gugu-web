@@ -8,7 +8,7 @@ import type { SandboxStatus } from '@web/views/Admin/Sandbox/sandbox-status'
 const stores = vi.hoisted(() => ({
   admin: { authFetch: vi.fn() },
   config: { fetchConfig: vi.fn(), saveConfig: vi.fn(), saveError: '',
-    cfg: { storage: { backend: 'local' }, sandbox: {
+    cfg: { agent: { shell_system_enabled: false }, storage: { backend: 'local' }, sandbox: {
       full_user_sandbox_authorization_enabled: true, terminal_mode: 'auto',
       ephemeral_quota_bytes: 1024 * 1024 * 1024, persistent_quota_bytes: 512 * 1024 * 1024,
     } } },
@@ -28,7 +28,7 @@ async function renderSandbox(overrides: Partial<SandboxStatus>) {
     egress_proxy_configured: false, egress_proxy_url: '', egress_network_ready: false,
     egress_config_error: null, egress_available: false, egress_enabled: false, ...overrides,
   }
-  stores.admin.authFetch.mockImplementation(async () => ({ ok: true, json: async () => status }))
+  stores.admin.authFetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.endsWith('/network') ? { configured: { mode: 'offline', privateAccess: 'specified', rules: [] }, ready: false, effectiveMode: 'offline' } : status }))
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(SandboxAdmin)
@@ -45,26 +45,21 @@ it.each([{}, { execution_backend: 'bubblewrap' as const }])('断网 Bubblewrap �
   const { host } = await renderSandbox(backend)
   expect(host.querySelector('h3')?.textContent).toBe('Bubblewrap 执行环境已就绪')
   expect(host.textContent).toContain('Shell 沙盒开关')
-  expect(host.textContent).toContain('当前 Bubblewrap 后端固定断网')
+  expect(host.textContent).toContain('当前执行保持断网')
   expect(host.textContent).not.toContain('MXC')
   expect(host.querySelector('input[type="url"]')).toBeNull()
   expect(host.querySelector('[aria-label="切换临时公网访问"]')).toBeNull()
 })
 
-it('直连后端未就绪且仍配置旧出站策略时，可以恢复为断网', async () => {
-  const { host, status } = await renderSandbox({ execution_backend: 'bubblewrap', runtime_methods: [],
-    runtime_supported: false, state: 'runtime_unavailable', message: '沙盒未就绪', network_profile: 'egress' })
-  stores.config.saveConfig.mockImplementationOnce(async () => { status.network_profile = 'none' })
-  const restore = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '切换为断网')
-  expect(restore).toBeDefined()
-  restore?.click()
-  await vi.waitFor(() => {
-    expect(stores.config.saveConfig).toHaveBeenCalledWith({ sandbox: { network_profile: 'none' } })
-    expect(host.textContent).not.toContain('切换为断网')
-  })
+it('直连后端未就绪仍可读取配置策略，实际状态保持断网', async () => {
+  const { host } = await renderSandbox({ execution_backend: 'bubblewrap', runtime_methods: [],
+    runtime_supported: false, state: 'runtime_unavailable', message: '沙盒未就绪', network_profile: 'none' })
+  await vi.waitFor(() => expect(host.textContent).toContain('当前执行保持断网'))
+  expect(stores.admin.authFetch).toHaveBeenCalledWith('/api/v1/admin/sandbox/network')
+  expect(host.querySelector('input[type="url"]')).toBeNull()
 })
 
-it('仍支持受控出站的后端保留代理表单和开关', async () => {
+it('支持受控出站的后端继续提供代理表单和开关', async () => {
   const { host } = await renderSandbox({ egress_network_ready: true, egress_available: true })
   expect(host.querySelector('input[type="url"]')).not.toBeNull()
   expect(host.querySelector('[aria-label="切换临时公网访问"]')).not.toBeNull()

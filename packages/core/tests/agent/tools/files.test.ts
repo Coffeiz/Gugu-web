@@ -1,10 +1,11 @@
+import { completedValue } from '../../fixtures/tool-result.js'
 import { mkdtemp, writeFile, readFile, symlink, rm, truncate } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 const { openLocalFile } = await import(new URL('../../../../fs/src/node.ts', import.meta.url).href)
-import type { FileArchivePort, FileDeletePort, FileEditPort, ReadFilePorts } from '../../../src/agent/tools/files/index.js'
+import type { ReadFilePorts } from '../../../src/agent/tools/files/index.js'
 import { createDeleteFileTool, createListRecentAttachmentsTool, createPresentFileTool, createOwnedTextReader, createSaveAttachmentTool } from '../../../src/agent/tools/files/index.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 
@@ -93,7 +94,7 @@ describe('受控正文读取使用真实临时文件', () => {
       kind: 'completed', successful: false, value: { error: '历史附件目前只支持文本和 PDF/Office 正文读取' },
     })
     expect(await dispatch({ attach_id: 'owner-text' }, 'other-owner')).toMatchObject({ successful: false })
-    expect(opens).toBe(2, '不支持的媒体和异主附件不得打开文件字节')
+    expect(opens, '不支持的媒体和异主附件不得打开文件字节').toBe(2)
     expect(await dispatch({ attach_id: 'owner-text', file_id: 1 })).toMatchObject({ successful: false, executed: false })
   })
 
@@ -182,7 +183,7 @@ describe('受控正文读取使用真实临时文件', () => {
         { index: 3, label: 'third', successful: true, value: { file: '/personal/第三项.txt', content: '甲\n', numbered_content: '1: 甲' } },
       ],
     } })
-    expect((result.value as { results: Array<{ value: Record<string, unknown> }> }).results.every(item => !('_source_size_bytes' in item.value))).toBe(true)
+    expect((completedValue(result) as { results: Array<{ value: Record<string, unknown> }> }).results.every(item => !('_source_size_bytes' in item.value))).toBe(true)
   })
   it('批量超出 20 项或混用单项来源时在访问文件前拒绝', async () => {
     let resolutions = 0

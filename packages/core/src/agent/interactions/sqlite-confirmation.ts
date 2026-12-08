@@ -119,7 +119,7 @@ export function createSqliteToolConfirmation(
         if (!input || typeof input !== 'object' || !('command' in input) || typeof input.command !== 'string')
           throw new CoreError('invalid_request', 'Shell 命令无效')
         const command = input.command.trim()
-        const cwd = 'cwd' in input && typeof input.cwd === 'string' && input.cwd !== '.' ? input.cwd : undefined
+        const workdir = 'workdir' in input && typeof input.workdir === 'string' && input.workdir !== '.' ? input.workdir : undefined
         const trash = parseDesktopTrashCommand(command)
         const label = toolNames['zh-CN'].shell
         const description = shellOperationDescription(input)
@@ -131,12 +131,12 @@ export function createSqliteToolConfirmation(
           : snapshot.targetsDigest.startsWith('sandbox:')
             ? '执行范围：隔离环境。确认后此会话可在未来 30 分钟复用当前隔离范围授权，网络仍受隔离策略限制。'
             : undefined
-        summary = [action, executionScope, cwd && `工作目录：${cwd}`, `命令：${command}`,
+        summary = [action, executionScope, workdir ? `工作目录：${workdir}` : '工作目录：当前会话工作区', `命令：${command}`,
           description && `操作说明：${description}`].filter(Boolean).join('\n')
       } else if (action === 'view_media') {
         if (!input || typeof input !== 'object' || !('path' in input) || typeof input.path !== 'string' || !isAbsolute(input.path))
           throw new CoreError('invalid_request', '本机媒体路径无效')
-        summary = `读取本机媒体并用于当前任务：${input.path}\n允许此会话在未来 30 分钟访问宿主机文件及执行宿主机 Shell 命令。`
+        summary = `读取本机媒体并用于当前任务：${input.path}\n允许此会话在未来 30 分钟访问宿主机文件。`
       } else if (action === 'open_item' || action === 'send_item') {
         const target = input && typeof input === 'object'
           ? ('item' in input ? input.item : 'path' in input ? input.path : undefined) : undefined
@@ -144,7 +144,7 @@ export function createSqliteToolConfirmation(
           throw new CoreError('invalid_request', '本机文件路径无效')
         const actionLabel = action === 'send_item' ? '发送引用' : input && typeof input === 'object'
           && 'reference_only' in input && input.reference_only === true ? '引用' : '打开'
-        summary = `${actionLabel}本机文件：${target}\n允许此会话在未来 30 分钟打开本机文件及执行宿主机 Shell 命令。`
+        summary = `${actionLabel}本机文件：${target}\n允许此会话在未来 30 分钟打开本机文件。`
       } else if (action === 'delete_item') {
         if (!input || typeof input !== 'object' || !('path' in input) || typeof input.path !== 'string')
           throw new CoreError('invalid_request', '废纸篓路径无效')

@@ -1,26 +1,48 @@
 <template>
-  <div :class="{ 'profile-byok-pane--settings': !compact, 'profile-byok-pane--compact': compact, 'profile-byok-pane--onboarding': onboarding, 'profile-byok-pane--auxiliary': !compact && deviceApi && capability !== 'llm' }">
+  <div :class="{ 'profile-byok-pane--settings': !compact, 'profile-byok-pane--compact': compact, 'profile-byok-pane--onboarding': onboarding }">
     <div class="pm-section">
       <div v-if="needsReconfigure" class="pm-msg err">{{ t('profileByokUi.reconfigure') }}</div>
-      <div v-if="loading" class="pm-field-hint">{{ t('profileByokUi.loading') }}</div>
-      <div v-else-if="error" class="pm-msg err">{{ error }}</div>
-      <template v-else>
+      <div v-if="loading && !hasLoaded" class="pm-field-hint">{{ t('profileByokUi.loading') }}</div>
+      <div v-if="error" class="pm-msg err" role="alert">{{ error }}</div>
+      <template v-if="hasLoaded || (!loading && !error)">
         <div v-for="group in visibleGroups" :key="group.value" class="byok-group">
-          <div class="byok-group-heading"><div class="byok-group-title">{{ t(group.labelKey) }}</div><button class="pm-style-chip" @click="openEditor(group.value)">{{ t('profileByokUi.addModel') }}</button></div>
+          <div class="byok-group-heading">
+            <h3 class="byok-group-title">{{ t(group.labelKey) }}</h3>
+            <button type="button" class="pm-style-chip" @click="openEditor(group.value)">
+              <Icon name="action.add" size="sm" />
+              {{ t('profileByokUi.addModel') }}
+            </button>
+          </div>
           <div v-if="group.value === 'llm' && !onboarding && defaultModelOptions.length" class="byok-default-model">
             <span>{{ t('profileByokUi.defaultModel') }}</span>
             <SelectPopup :model-value="defaultModelValue" :options="defaultModelOptions"
               :placeholder="t('chatComposer.model')" :aria-label="t('profileByokUi.defaultModel')"
               :disabled="saving || changingDefault" auto-flip @update:model-value="setDefaultModel" />
           </div>
-          <div v-if="group.value === 'speech_to_text' && cloudVoice" class="byok-card">
-            <div class="byok-card-head">
-              <span class="byok-name">{{ t('profileByokUi.cloudVoice') }}</span>
-              <button type="button" class="pm-style-chip" :class="{ active: cloudVoice.selected }"
-                :disabled="saving || cloudVoice.selected" @click="selectCloudVoice">{{ t(cloudVoice.selected ? 'profileByokUi.enabled' : 'profileByokUi.useCloudVoice') }}</button>
+          <div v-if="group.value === 'speech_to_text' && cloudVoice" class="byok-card byok-cloud"
+            :class="{ 'is-selected': cloudVoice.selected }">
+            <div class="byok-summary">
+              <span class="byok-summary-icon"><Icon name="resource.cloud" /></span>
+              <div class="byok-summary-copy">
+                <p class="byok-summary-title">{{ t('profileByokUi.cloudVoice') }}</p>
+                <p class="byok-summary-hint">{{ t('profileByokUi.cloudVoiceDescription') }}</p>
+              </div>
+            </div>
+            <span v-if="cloudVoice.selected" class="byok-cloud-state">
+              <Icon name="status.success" size="sm" />
+              {{ t('profileByokUi.enabled') }}
+            </span>
+            <ActionButton v-else fit variant="secondary" :disabled="saving" @click="selectCloudVoice">
+              {{ t('profileByokUi.useCloudVoice') }}
+            </ActionButton>
+          </div>
+          <div v-else-if="!itemsFor(group.value).length" class="byok-summary byok-empty">
+            <span class="byok-summary-icon"><Icon :name="group.icon" /></span>
+            <div class="byok-summary-copy">
+              <p class="byok-summary-title">{{ t(group.emptyTitleKey) }}</p>
+              <p class="byok-summary-hint">{{ t(group.emptyHintKey) }}</p>
             </div>
           </div>
-          <div v-if="itemsFor(group.value).length === 0 && !(group.value === 'speech_to_text' && cloudVoice)" class="pm-field-hint">{{ t('profileByokUi.notConfigured') }}</div>
           <div v-if="itemsFor(group.value).length" class="byok-card-grid">
             <template v-for="item in itemsFor(group.value)" :key="item.id">
             <div class="byok-card">
@@ -36,7 +58,10 @@
                 <button class="pm-style-chip" :disabled="testing === item.id" @click="test(item)">{{ testing === item.id ? t('profileByokUi.testing') : t('profileByokUi.test') }}</button>
                 <button v-if="item.capability === 'llm'" class="pm-style-chip" :disabled="mediaTesting?.startsWith(`${item.id}:`)" @click="probeCardMediaAll(item)">{{ mediaTesting === `${item.id}:all` ? t('profileByokUi.probing') : t('profileByokUi.probe') }}</button>
                 <button v-if="!deviceApi && item.capability === 'embedding'" class="pm-style-chip" :disabled="rebuildRunning" @click="rebuildVectors(item)">{{ rebuildRunning ? t('profileByokUi.rebuilding') : t('profileByokUi.rebuildVectors') }}</button>
-                <button v-if="item.capability !== 'llm'" class="pm-style-chip" :class="{ active: item.enabled }" @click="toggle(item)">{{ item.enabled ? t('profileByokUi.enabled') : t('profileByokUi.disabled') }}</button>
+                <button v-if="item.capability !== 'llm'" type="button" class="pm-style-chip"
+                  :class="{ active: item.enabled }" :disabled="saving" @click="toggle(item)">
+                  {{ t(item.enabled ? 'profileByokUi.disableModel' : 'profileByokUi.enableModel') }}
+                </button>
                 </template>
                 <button class="pm-danger-btn" @click="remove(item)">{{ t('profileByokUi.delete') }}</button>
               </div>
@@ -134,6 +159,7 @@ import { useDesktopProfile } from './desktopProfile'
 import { computed, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import { byokApi } from '@/services/api'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import Icon from '@/components/common/icons/Icon.vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
@@ -156,8 +182,9 @@ type ProviderOption = ModelProvider
 
 const modelProviders: readonly ProviderOption[] = MODEL_PROVIDERS
 const groups = [
-  { value: 'llm', labelKey: 'profileByokUi.generalModel' }, { value: 'speech_to_text', labelKey: 'profileByokUi.speechModel' },
-  { value: 'embedding', labelKey: 'profileByokUi.embeddingModel' },
+  { value: 'llm', labelKey: 'profileByokUi.generalModel', icon: 'communication.chat', emptyTitleKey: 'profileByokUi.emptyGeneralTitle', emptyHintKey: 'profileByokUi.emptyGeneralHint' },
+  { value: 'speech_to_text', labelKey: 'profileByokUi.speechModel', icon: 'communication.microphone', emptyTitleKey: 'profileByokUi.emptySpeechTitle', emptyHintKey: 'profileByokUi.emptySpeechHint' },
+  { value: 'embedding', labelKey: 'profileByokUi.embeddingModel', icon: 'user.data', emptyTitleKey: 'profileByokUi.emptyEmbeddingTitle', emptyHintKey: 'profileByokUi.emptyEmbeddingHint' },
 ]
 const mediaDimensions = [{ key: 'image', labelKey: 'profileByokUi.image' }, { key: 'video', labelKey: 'profileByokUi.video' }, { key: 'audio', labelKey: 'profileByokUi.audio' }] as const
 const providerChildren: Record<string, Array<{ key: string; labelKey: string }>> = {
@@ -254,6 +281,7 @@ function deviceOptions(draft: Editor) {
 }
 const localizedMediaDimensions = computed(() => mediaDimensions.map(dim => ({ ...dim, label: t(dim.labelKey) })))
 type MediaProbeResult = { key: string; label: string; text: string; status: 'supported' | 'unsupported' | 'unknown' }
+const hasLoaded = ref(false)
 const items = ref<Item[]>([]); const loading = ref(false); const saving = ref(false); const testing = ref<number | null>(null); const mediaTesting = ref<string | null>(null); const mediaFeedback = ref(''); const mediaFeedbackType = ref<'ok' | 'err'>('ok'); const mediaFeedbackTarget = ref<string | null>(null); const needsReconfigure = ref(false); const error = ref(''); const message = ref(''); const messageParts = ref<MediaProbeResult[]>([]); const messageCapability = ref(''); const messageType = ref('ok'); const editor = ref<Editor | null>(null); const editors = ref<Record<number, Editor>>({}); const closingEditors = ref(new Set<number>()); const newEditor = ref<Editor | null>(null); const lastEditorWasExisting = ref(false); const modelLoading = ref(false); const modelError = ref(''); const modelOptions = ref<string[]>([]); const modelMenuOpen = ref(false);
 const newWebSearchTouched = ref(false)
 const newEditorTitle = computed(() => {
@@ -510,12 +538,14 @@ const cloudVoice = ref<{ selected: boolean }>()
 async function selectCloudVoice() {
   if (saving.value || !props.deviceApi?.selectCloudVoice) return
   saving.value = true
+  message.value = ''
+  messageParts.value = []
+  messageCapability.value = 'speech_to_text'
   try {
     await props.deviceApi.selectCloudVoice()
     await load()
     notifyModelConfigChanged()
   } catch (cause) {
-    messageCapability.value = 'speech_to_text'
     message.value = cause instanceof Error ? cause.message : t('chatUi.networkError')
     messageType.value = 'err'
   } finally { saving.value = false }
@@ -528,6 +558,7 @@ async function load() {
     cloudVoice.value = result.cloudVoice
     items.value = result.items as Item[]
     needsReconfigure.value = result.status === 'needs_reconfigure'
+    hasLoaded.value = true
   } catch (e) { error.value = e instanceof Error ? e.message : 'BYOK 加载失败' }
   finally { loading.value = false }
 }
@@ -606,7 +637,29 @@ async function setDefaultModel(id: string) {
     messageType.value = 'err'
   } finally { saving.value = false }
 }
-async function toggle(item: Item) { try { const enabled = !item.enabled; Object.assign(item, await modelApi.update(item.id, { enabled })); if (enabled && item.capability === 'speech_to_text' && cloudVoice.value) cloudVoice.value.selected = false; if (enabled) items.value.filter(row => row.capability === item.capability && row.id !== item.id).forEach(row => { row.enabled = false }); notifyQuotaChanged() } catch (e) { message.value = e instanceof Error ? e.message : '更新失败'; messageType.value = 'err' } }
+async function toggle(item: Item) {
+  if (saving.value) return
+  saving.value = true
+  message.value = ''
+  messageParts.value = []
+  messageCapability.value = item.capability
+  try {
+    const updated = await modelApi.update(item.id, { enabled: !item.enabled })
+    Object.assign(item, updated)
+    if (updated.enabled) {
+      if (item.capability === 'speech_to_text' && cloudVoice.value) cloudVoice.value.selected = false
+      for (const row of items.value) {
+        if (row.capability === item.capability && row.id !== item.id) row.enabled = false
+      }
+    }
+    notifyQuotaChanged()
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('chatUi.networkError')
+    messageType.value = 'err'
+  } finally {
+    saving.value = false
+  }
+}
 async function test(item: Item, draft?: Editor) {
   testing.value = item.id
   messageCapability.value = item.capability
@@ -665,16 +718,11 @@ onBeforeUnmount(() => { stopRebuildPolling() })
 <style scoped>
 .profile-byok-pane--settings .byok-group + .byok-group {
   border-block-start: 1px solid var(--panel-divider);
-  margin-block-start: 0;
   padding-block-start: var(--space-md);
 }
-.profile-byok-pane--auxiliary .pm-section { padding-block-start: var(--space-md); }
-.profile-byok-pane--settings .byok-group:first-child { margin-block-start: 0; }
-.profile-byok-pane--settings:has(+ .pm-sep) > .pm-section { padding-block-end: var(--space-md); }
+.profile-byok-pane--settings .pm-section { padding-block: var(--space-md); }
 .profile-byok-pane--compact .pm-section { padding: 0; }
-.profile-byok-pane--compact .byok-group { margin-top: 0; }
-.profile-byok-pane--compact .byok-group-heading { margin-bottom: var(--space-sm); }
-.profile-byok-pane--compact .byok-card-grid { margin-top: var(--space-sm); }
+.profile-byok-pane--compact .byok-group { gap: var(--space-sm); }
 .profile-byok-pane--compact .byok-card { background: var(--surface-soft); }
 .profile-byok-pane--compact .byok-message { margin-bottom: 0; }
 .profile-byok-pane--onboarding .byok-group-heading .pm-style-chip {
@@ -695,7 +743,7 @@ onBeforeUnmount(() => { stopRebuildPolling() })
 .profile-byok-pane--onboarding .byok-card:hover { border-color: var(--workspace-card-border-hover); }
 .byok-capability-tag { display: inline-flex; margin-inline-start: 5px; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--accent-color, var(--action-primary)) 35%, transparent); border-radius: var(--choice-chip-radius); color: var(--text-secondary); font-size: 10px; vertical-align: 1px; }
 .byok-expired { color: var(--color-danger, #c66); }
-.byok-message { margin-top: var(--space-md); }
+.byok-editor .byok-message { margin-top: var(--space-md); }
 .byok-message-part { color: var(--text-secondary, #8f95aa); }
 .byok-message-part.is-supported { color: var(--status-success, #5ab899); }
 .byok-message-part.is-unsupported { color: var(--status-danger, #e07878); }

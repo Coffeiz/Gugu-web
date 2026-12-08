@@ -28,14 +28,15 @@ const emit = defineEmits<{
   resizeKeydown: [event: KeyboardEvent]
 }>()
 
-const account = ref<RemoteAccountState>()
+const account = ref<RemoteAccountState>(desktopRemoteAccount.cachedStatus())
+const cachedName = ref('')
 const accountAvailable = hasRemoteAccountBridge()
 const loginOpen = ref(false)
 const loginRegistration = ref(false)
 const feedbackTarget = ref<{ origin: string; accountId: string }>()
 const signingOut = ref(false)
 const connected = computed(() => account.value?.state === 'connected' ? account.value : undefined)
-const label = computed(() => connected.value?.user.displayName || connected.value?.user.username || t('navigation.localUser'))
+const label = computed(() => connected.value?.user.displayName || connected.value?.user.username || cachedName.value || t('navigation.localUser'))
 const accountActions = computed(() => [
   { key: 'feedback', label: t('layout.submitFeedback'), icon: 'status.info', disabled: connected.value?.provider !== 'managed' || signingOut.value },
   { key: 'profile', label: t('navigation.personalSettings'), icon: 'user.default' },
@@ -49,15 +50,24 @@ let refreshId = 0
 async function refreshAccount() {
   if (!accountAvailable || signingOut.value) return
   const id = ++refreshId
+  if (connected.value) cachedName.value = connected.value.user.displayName || connected.value.user.username
+  else void desktopRemoteAccount.cachedProfile().then(result => {
+    if (id === refreshId && !connected.value && result.state === 'connected')
+      cachedName.value = result.user.displayName || result.user.username
+  }).catch(() => {})
   try {
     const result = await desktopRemoteAccount.status()
-    if (id === refreshId) account.value = result
+    if (id === refreshId) {
+      account.value = result
+      if (result.state !== 'offline') cachedName.value = ''
+    }
   } catch { /* 个人设置仍可打开。 */ }
 }
 
 function signedIn(result: RemoteAccountState) {
   ++refreshId
   account.value = result
+  cachedName.value = ''
   loginOpen.value = false
 }
 
@@ -81,6 +91,7 @@ async function selectAccountAction(action: string) {
   ++refreshId
   try {
     account.value = await desktopRemoteAccount.logout()
+    cachedName.value = ''
     feedbackTarget.value = undefined
     window.dispatchEvent(new Event('gugu-chat-models-changed'))
   } catch {

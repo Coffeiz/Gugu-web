@@ -5,9 +5,7 @@ import type { Database } from '../../data/schema.js'
 import { preserveSqliteSessionGoal } from '../context/sqlite-source.js'
 import { sanitizeMediaPayload } from '../context/messages/media.js'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '../models.js'
-import type { CompactionPort } from '../ports.js'
-import { canonicalBaselineHash, projectDurableHistoryCompaction, reusableHistorySummary, selectHistoryCompactionPrefix,
-  summarizeHistoryPrefix, type HistoryCompactionRow, type PreparedHistorySummary } from './history-compaction.js'
+import { hasDurableHistoryCompaction, projectDurableHistoryCompaction, selectHistoryCompactionPrefix, type HistoryCompactionRow } from './history-compaction.js'
 import { projectCanonicalRunHistory, type CanonicalRunHistory } from './history-projection.js'
 import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
 import { sqliteAgentRunScope } from './sqlite-store.js'
@@ -31,7 +29,7 @@ async function readCompactionScope(connection: Kysely<Database>, identity: RunId
   const { owner, session, run } = sqliteAgentRunScope(identity)
   const baseline = context.historyBaseline
   const effect = context.sourceEffects?.sessionSnapshot.state
-  if (!baseline || !effect || (!context.compactions?.length && !context.overflowTrimmed)) return null
+  if (!baseline || !effect || !hasDurableHistoryCompaction(context)) return null
   const result = await sql<{ anchor: number }>`SELECT m.conversation_seq AS anchor
     FROM conversation_sessions s JOIN agent_run_admissions a ON a.session_id=s.id AND a.user_id=s.user_id AND a.run_id=${run}
     JOIN conversation_messages m ON m.session_id=s.id AND m.id=a.user_message_id AND m.role='user'
@@ -42,27 +40,11 @@ async function readCompactionScope(connection: Kysely<Database>, identity: RunId
   return anchor === undefined ? null : { session, anchor, baselineSeq: baseline.baselineSeq }
 }
 
-/** 摘要请求在 Run 仍获授权时执行，数据库事务内仅重新核对范围和提交。 */
-export async function prepareSqliteHistorySummary(
-  db: Kysely<Database>, identity: RunIdentity, context: CanonicalRunContext, port: CompactionPort<unknown>, signal: AbortSignal,
-): Promise<PreparedHistorySummary | undefined> {
-  const plan = await db.transaction().execute(async tx => {
-    const scope = await readCompactionScope(tx, identity, context)
-    if (!scope) return null
-    const rows = await readCompactionRows(tx, scope.session, scope.baselineSeq)
-    return selectHistoryCompactionPrefix(rows, scope.baselineSeq, { anchorSeq: scope.anchor, runId: identity.runId })
-  })
-  if (!plan || reusableHistorySummary(context, plan.covered)) return undefined
-  const summary = await summarizeHistoryPrefix(plan, port, signal)
-  return summary ? { prefixHash: canonicalBaselineHash(plan.covered), baseline: plan.baseline, previous: plan.previous, summary } : undefined
-}
-
 export class SqliteAgentHistoryAnchorMismatch extends Error {}
 
 /** 在 RunStore 终态事务中保存续聊批次和用户可见的回复。 */
 export async function writeSqliteAgentHistory(
   tx: Transaction<Database>, identity: RunIdentity, history: CanonicalRunHistory, checkpoint: RunCheckpoint<CanonicalRunContext>,
-  preparedSummary?: PreparedHistorySummary,
   stageSharedCompaction?: (tx: Transaction<Database>, session: number, throughRun: string) => Promise<void>,
 ) {
   const projection = projectCanonicalRunHistory(identity, history, checkpoint)
@@ -97,7 +79,7 @@ export async function writeSqliteAgentHistory(
   let sequence = current.last_message_seq
   // 已完成的上下文整理独立于回复终态。中断时只提交已产生摘要的旧历史，
   // 不再调用模型，也不能单凭溢出截断推进持久水位。
-  const canCompact = history.outcome === 'success' || history.context.compactions.some(item => item.result.changed)
+  const canCompact = history.outcome === 'success' || history.context.compactions?.some(item => item.result.changed) === true
   const compactionScope = canCompact ? await readCompactionScope(tx, identity, history.context) : null
   const compactionRows = compactionScope ? await readCompactionRows(tx, session, compactionScope.baselineSeq) : []
   let compacted = null
@@ -106,7 +88,7 @@ export async function writeSqliteAgentHistory(
       const prefix = selectHistoryCompactionPrefix(compactionRows, compactionScope.baselineSeq, { anchorSeq: compactionScope.anchor, runId: run })
       const throughRun = prefix?.covered.at(-1)?.runId
       if (throughRun) await stageSharedCompaction(tx, session, throughRun)
-    } else compacted = projectDurableHistoryCompaction(history.context, compactionRows, compactionScope.anchor, preparedSummary)
+    } else compacted = projectDurableHistoryCompaction(history.context, compactionRows, compactionScope.anchor)
   }
   const total = projection.delta.entries.length + Number(projection.display !== null) + Number(compacted !== null)
   if (!Number.isSafeInteger(sequence) || sequence < 0 || !Number.isSafeInteger(sequence + total))

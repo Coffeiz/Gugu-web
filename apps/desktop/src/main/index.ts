@@ -195,7 +195,9 @@ else {
     event.preventDefault()
     closeApplication()
   })
-  app.on('window-all-closed', () => { if (!tray && !transitioning && !applicationClosing) app.quit() })
+  app.on('window-all-closed', () => {
+    if (!desktopPlatform().mac && !tray && !transitioning && !applicationClosing) app.quit()
+  })
   app.on('second-instance', () => openMainWindow())
 
   async function startWorkspace(
@@ -203,8 +205,9 @@ else {
     activeAccount: RemoteSession | null,
     previousWindow?: BrowserWindow,
     beforeWindow?: () => Promise<void>,
-    reusePreviousWindow = false,
+    options: { reusePreviousWindow?: true; previousShutdown?: Promise<void> } = {},
   ) {
+    const { reusePreviousWindow, previousShutdown } = options
     const scope = createWorkspaceScope()
     const existingWindows = new Set(BrowserWindow.getAllWindows())
     const previousBounds = previousWindow && !previousWindow.isDestroyed() ? previousWindow.getNormalBounds() : undefined
@@ -289,12 +292,12 @@ else {
         const previous = workspaceWindow
         try {
           await workspaces.resolve(next)
-          await closeDesktop(previous)
+          const previousShutdown = closeDesktop(previous)
           try {
             const ready = await startWorkspace(workspaces, next, previous, async () => {
               if (next) await installationSessions.write(next)
               else await installationSessions.clear()
-            })
+            }, { previousShutdown })
             if (options?.removePreviousDatabase && activeAccount && next === null) {
               try {
                 if (!coreProcess?.hasExited) throw new Error('原工作区数据库尚未关闭')
@@ -312,7 +315,7 @@ else {
             try {
               if (activeAccount) await installationSessions.write(activeAccount)
               else await installationSessions.clear()
-              const restore = await startWorkspace(workspaces, activeAccount, previous, undefined, true)
+              const restore = await startWorkspace(workspaces, activeAccount, previous, undefined, { reusePreviousWindow: true })
               restore()
             } catch (restoreError) {
               report('host.start_failed', { error: restoreError })
@@ -328,7 +331,7 @@ else {
       }
       let releaseSkillLocks = () => {}
       let desktopTrack: ReturnType<typeof createDesktopTrack> | undefined
-      let wakeProjectSync: (() => void) | undefined
+      let wakeProjectSync: ReturnType<typeof createProjectSyncSchedule>['wake'] | undefined
       lifecycle = new DesktopLifecycle(async () => {
         const core = await CoreHost.launch(
           runtime.node,
@@ -342,12 +345,13 @@ else {
           await core.close()
           throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')
         }
-        core.onProjectWrite = () => wakeProjectSync?.()
+        core.onProjectWrite = reason => wakeProjectSync?.(reason)
         core.captureFeatureUsage = (...args) => desktopTrack?.capture(...args)
         core.onStopped(() => releaseSkillLocks())
         return core
       })
-      await lifecycle.start()
+      // 不同账号使用不同数据库。提前启动目标 Core，但须先等旧宿主释放 IPC 和窗口资源。
+      await Promise.all([lifecycle.start(), previousShutdown])
       const host = lifecycle
       const systemProxy = session.fromPartition('gugu-system-proxy')
       await systemProxy.setProxy({ mode: 'system' })
@@ -406,9 +410,10 @@ else {
         for (const notify of preferenceListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.preferencesChanged)
         applyMenuLocale(preferenceSync.overlay().locale ?? localLocale)
-      }, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'))
+      }, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'),
+      patch => host.request('preferences.desktop.update', { patch }))
       const syncEvents = createDesktopSyncEvents(remoteFetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected, () => {
-        projectSyncSchedule.wake()
+        projectSyncSchedule.wake('notices')
         for (const notify of notificationListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.remoteNotificationsChanged)
       }, preferenceSync.refresh, () => memorySync.wake())
@@ -900,6 +905,13 @@ else {
           window.on('close', saveBounds)
           window.on('minimize', saveBounds)
         }
+        if (desktopPlatform().mac) {
+          window.on('close', event => {
+            if (closing || quitting || transitioning || applicationClosing || window !== mainWindow) return
+            event.preventDefault()
+            window.hide()
+          })
+        }
         window.once('closed', () => {
           if (mainWindow !== window) return
           mainWindow = undefined
@@ -1009,7 +1021,7 @@ else {
           files.changeProjectDirectory(id, 'purge', () => host.request('projects.board.purge', { id }), readLifecycleProject),
         [DESKTOP_CHANNELS.appearance]: async (options?: unknown) => {
           if (options && typeof options === 'object' && 'refreshRemote' in options && options.refreshRemote === true)
-            await preferenceSync.refresh()
+            void preferenceSync.refresh()
           return {
             ...await host.request<DesktopAppearancePreferences>('preferences.desktop.get'),
             ...preferenceSync.overlay(),
@@ -1129,17 +1141,17 @@ else {
           return null
         },
         ...desktopTerminalHandlers(host, files.personalRoot),
-        ...scheduleHandlers(host, deliverLocalReminder, true, projectSyncSchedule.wake),
+        ...scheduleHandlers(host, deliverLocalReminder, true, () => projectSyncSchedule.wake('notices')),
         [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
         ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
         ...createRemoteNotificationHandlers(remoteSessionStore, remoteFetch, createRemoteNotificationCache(dataDirectory, safeStorage)),
         ...createRemoteAccountHandlers(remoteSessionStore, createRemoteAuthClient(remoteFetch), createRemoteByokClient(bindRemoteSession(remoteFetch)), getDeviceId, projectSync, projectSyncSchedule.register,
-          createTaskNoticeSync(host, remoteFetch, projectSyncSchedule.wake, localNotificationsChanged), memorySync, switchWorkspace, () => {
+          createTaskNoticeSync(host, remoteFetch, () => projectSyncSchedule.wake('notices'), localNotificationsChanged), memorySync, switchWorkspace, () => {
             if (switching || closing || transitioning || applicationClosing || localSeed.isBusy() || handlingArchive)
               throw new DesktopError('conflict', '请等工作区切换、同步或归档完成后再修改账号安全设置')
             handlingArchive = true
             return () => { handlingArchive = false }
-          }),
+          }, cloudModels.rememberBalance),
       }
       if (devUiUrl && previewSocket && previewSecret) {
         const previewAgent = await startDesktopPreviewAgent(previewSocket, previewSecret, handlers,
@@ -1415,6 +1427,7 @@ else {
         if (trayPlatform.openOnClick) tray.on('click', openMainWindow)
       }
       await beforeWindow?.()
+      if (activeAccount?.provider === 'managed') void cloudModels.list().catch(() => {})
       if (reusePreviousWindow && previousWindow && !previousWindow.isDestroyed()
         && previousWindow.webContents.session === workspaceSession) {
         existingWindows.delete(previousWindow)
@@ -1444,6 +1457,8 @@ else {
         }
       }
     } catch (error) {
+      // 即使新 Core 先启动失败，也要等旧宿主收尾完成后才能清理新宿主或恢复原工作区。
+      await previousShutdown?.catch(reportStopError)
       await closeDesktop(previousWindow)
       throw error
     }

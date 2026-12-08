@@ -144,7 +144,7 @@ it.each([
   expect(result.events.filter(event => event.type === 'token').map(event => event.payload.text).join(''))
     .toBe(status === 'completed' ? partial + remainder : partial)
   expect(value.sent).toHaveLength(requests)
-  expect(value.sent.map(request => request.body?.stream === true)).toEqual(requests === 2 ? [true, false] : [true])
+  expect(value.sent.map(request => (request.body as Record<string, unknown> | undefined)?.stream === true)).toEqual(requests === 2 ? [true, false] : [true])
   expect(result.events.some(event => event.type === 'tool_call')).toBe(false)
   const logged = write.mock.calls.map(([entry]) => entry).find(entry => entry.event === 'agent.provider.error')
   if (status === 'failed') {
@@ -954,4 +954,14 @@ describe('首轮标题生成', () => {
     expect(value.sent[0]?.body).not.toHaveProperty('max_tokens')
     expect(result).toHaveBeenCalledWith(expected)
   })
+})
+
+it('余额不足只识别明确的 HTTP 402 合约，且不重试', () => {
+  const body = { error: { code: 'insufficient_credits', message: 'synthetic raw message' } }
+  const error = classifyProviderError({ status: 402, body })
+  expect(error.code).toBe('insufficient_credits')
+  expect(error.options.retryable).toBe(false)
+  expect(error.message).not.toContain(body.error.message)
+  expect(classifyProviderError({ status: 402, body: { error: { code: 'other' } } }).code).toBe('upstream')
+  expect(classifyProviderError({ status: 500, body }).code).toBe('upstream')
 })

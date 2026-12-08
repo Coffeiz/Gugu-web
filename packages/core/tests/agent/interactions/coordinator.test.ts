@@ -41,7 +41,7 @@ describe('Harness 交互等待、消费与恢复', () => {
 
   it('用户取消确认先关工具气泡再另起收尾轮次，正常持久化且不再调用模型', async () => {
     const f = fixture([[{ type: 'complete', text: '先说明', calls: [toolCall] }]])
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'waiting', interaction: { id: 'prompt-synthetic', kind: 'confirmation', toolCall } }))
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'waiting', interaction: { id: 'prompt-synthetic', kind: 'question', toolCall } }))
     await collect(f.harness.start(identity))
     const { state, events } = await collect(createAgentRunner(f.ports).resume(identity, { interactionId: 'prompt-synthetic', receiptId: 'receipt-cancel', status: 'cancelled', value: null }))
     expect(state.status).toBe('completed')

@@ -76,7 +76,7 @@ it('批删在确认后共享一个事务和 Undo；级联目标变动时回滚�
           return work({ async record() { throw new Error('测试无需移动文件') }, async finish() {} })
         },
         async recoverJournal() {},
-        async publish(event) { published.push(event.entityId) },
+        async publish(event) { published.push(Number(event.entityId)) },
       }
       const tool = createProjectDeleteTool(core, runtime, {
         gate,

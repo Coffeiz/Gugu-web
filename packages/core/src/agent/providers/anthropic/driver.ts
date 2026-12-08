@@ -399,15 +399,18 @@ async function* stream(input: ProviderInvocation, dependencies: ProviderDriverDe
       && error.options.transportCode === 'ECONNRESET'
     const serverStreamError = error instanceof ProviderError && error.code === 'upstream'
       && error.options.stage === 'stream' && error.options.upstreamType === 'api_error'
-    const textOnlyRecovery = Boolean(visible) && (connectionReset || (missingBlock && error.eventType === 'content_block_stop'))
+    const textOnlyRecovery = Boolean(visible) && missingBlock && error.eventType === 'content_block_stop'
       && [...blocks.values()].every(({ block }) => block.type === 'text')
     // 上游主动终止流时允许重新生成尚未发布的思考，已有工具草稿时保留原失败。
     const serverErrorRecovery = serverStreamError && started && [...blocks.values()].every(({ block }) => block.type !== 'tool_use')
-    const recoverVisible = Boolean(visible) && (textOnlyRecovery || serverErrorRecovery)
-    if ((missingBlock && !visible && !partialOutput) || textOnlyRecovery || serverErrorRecovery) {
+    // 工具参数只在 complete 后提交。没有展示正文时，可丢弃本轮草稿并重新生成。
+    const networkRecovery = connectionReset && started
+      && (!visible || [...blocks.values()].every(({ block }) => block.type !== 'tool_use'))
+    const recoverVisible = Boolean(visible) && (textOnlyRecovery || serverErrorRecovery || networkRecovery)
+    if ((missingBlock && !visible && !partialOutput) || textOnlyRecovery || serverErrorRecovery || networkRecovery) {
       try {
         const message = await requestJson(dependencies, anthropicRequest(input, false), input.signal)
-        const recoveryBlockTypes = serverErrorRecovery ? ['text', 'thinking', 'redacted_thinking'] : ['text']
+        const recoveryBlockTypes = serverErrorRecovery || networkRecovery ? ['text', 'thinking', 'redacted_thinking'] : ['text']
         if (recoverVisible && (!Array.isArray(message.content)
           || message.content.some(block => !recoveryBlockTypes.includes(text(record(block).type)))
           || !message.content.map(record).filter(block => block.type === 'text').map(block => text(block.text)).join('').startsWith(visible))) {

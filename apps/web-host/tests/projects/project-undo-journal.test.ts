@@ -102,14 +102,15 @@ test('崩溃留下双硬链接时 journal 不猜测、不删除任一边并保�
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('journal 目录移动不支持时保留原目录和记录', async () => {
+test('Linux journal 恢复整个目录后提交并移除记录', { skip: process.platform !== 'linux' && '目录原子移动使用 Linux 文件端口' }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'gugu-journal-directory-'))
   try {
     await mkdir(path.join(root, 'owner/b'), { recursive: true })
     await writeFile(path.join(root, 'owner/b/正文'), '目录原文')
     const f = fixture('active', [])
-    await assert.rejects(recoverProjectUndoJournal(f.pool, createLocalProjectUndoJournalStorage(root)), { code: 'ENOTSUP' })
-    assert.equal(await readFile(path.join(root, 'owner/b/正文'), 'utf8'), '目录原文')
-    assert.equal(f.calls.some(sql => sql.startsWith('DELETE FROM project_undo_journals')), false)
+    assert.equal(await recoverProjectUndoJournal(f.pool, createLocalProjectUndoJournalStorage(root)), true)
+    assert.equal(await readFile(path.join(root, 'owner/a/正文'), 'utf8'), '目录原文')
+    await assert.rejects(stat(path.join(root, 'owner/b')), { code: 'ENOENT' })
+    assert.equal(f.calls.some(sql => sql.startsWith('DELETE FROM project_undo_journals')), true)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

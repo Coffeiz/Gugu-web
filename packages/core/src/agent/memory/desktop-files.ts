@@ -12,6 +12,39 @@ export const desktopMemoryFiles = {
   daily: 'daily.md', summary: 'summary.json', stance: 'stance.json', lens: 'lens.json',
 } as const
 
+export async function* listDesktopImMemoryPaths(root: string, ownerId: string, skip?: (scope: ImMemoryScopeFile) => boolean) {
+  async function directories(...parts: string[]) {
+    const path = join(root, ...parts)
+    const stat = await lstat(path).catch(error => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    })
+    if (!stat) return []
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new UnsafeLocalPathError()
+    return (await readdir(path, { withFileTypes: true })).filter(entry => entry.isDirectory())
+      .map(entry => entry.name).sort()
+  }
+
+  // 校验每级目录，读正文仍通过现有受限文件入口。
+  const base = [encodeURIComponent(ownerId), '.agent', 'memories', 'im']
+  for (let length = 1; length < base.length; length++) await directories(...base.slice(0, length))
+  for (const platform of ['qq', 'feishu', 'wechat', 'telegram'] as const) {
+    for (const bot of await directories(...base, platform)) {
+      for (const [branch, scope_type] of [['groups', 'group'], ['platform-users', 'platform-user']] as const) {
+        for (const name of await directories(...base, platform, bot, branch)) {
+          const bot_id = decodeURIComponent(bot), scope_id = decodeURIComponent(name)
+          const scope = { owner_user_id: ownerId, platform, bot_id, scope_type, scope_id }
+          if (skip?.(scope)) continue
+          const filenames = scope_type === 'group'
+            ? ['profile.json', 'summary.json', 'daily.md', 'memory.md', 'members.json']
+            : ['profile.json', 'pattern.json', 'summary.json', 'daily.md', 'memory.md']
+          for (const filename of filenames) yield { scope, filename, path: imMemoryScopeFileKey(scope, filename) }
+        }
+      }
+    }
+  }
+}
+
 export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, ownerId: string, changed?: () => void) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   const directory = join(root, '.agent', 'memories')
@@ -156,41 +189,15 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
   }
 
   async function* listImMemoryFiles(connection: Kysely<Database> = db) {
-    async function directories(...parts: string[]) {
-      const path = join(root, ...parts)
-      const stat = await lstat(path).catch(error => {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-        throw error
-      })
-      if (!stat) return []
-      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new UnsafeLocalPathError()
-      return (await readdir(path, { withFileTypes: true })).filter(entry => entry.isDirectory())
-        .map(entry => entry.name).sort()
-    }
-
     const tombstones = await sql<{ platform: string; bot_id: string; scope_type: string; scope_id: string }>`
       SELECT platform,bot_id,scope_type,scope_id FROM desktop_im_memory_tombstones WHERE owner_id=${owner}`.execute(connection)
     const deleted = new Set(tombstones.rows.map(row => JSON.stringify([row.platform, row.bot_id, row.scope_type, row.scope_id])))
-    // 校验每级目录，读正文仍通过现有受限文件入口。
-    const base = [encodeURIComponent(ownerId), '.agent', 'memories', 'im']
-    for (let length = 1; length < base.length; length++) await directories(...base.slice(0, length))
-    for (const platform of ['qq', 'feishu', 'wechat', 'telegram'] as const) {
-      for (const bot of await directories(...base, platform)) {
-        for (const [branch, scope_type] of [['groups', 'group'], ['platform-users', 'platform-user']] as const) {
-          for (const name of await directories(...base, platform, bot, branch)) {
-            const bot_id = decodeURIComponent(bot), scope_id = decodeURIComponent(name)
-            if (deleted.has(JSON.stringify([platform, bot_id, scope_type, scope_id]))) continue
-            const scope = { owner_user_id: ownerId, platform, bot_id, scope_type, scope_id }
-            const filenames = scope_type === 'group'
-              ? ['profile.json', 'summary.json', 'daily.md', 'memory.md', 'members.json']
-              : ['profile.json', 'pattern.json', 'summary.json', 'daily.md', 'memory.md']
-            for (const filename of filenames) {
-              const body = await readImScope(scope, filename)
-              if (body !== null) yield { platform, bot_id, scope_type, scope_id, filename, body }
-            }
-          }
-        }
-      }
+    const skip = ({ platform, bot_id, scope_type, scope_id }: ImMemoryScopeFile) =>
+      deleted.has(JSON.stringify([platform, bot_id, scope_type, scope_id]))
+    for await (const { scope, filename } of listDesktopImMemoryPaths(root, ownerId, skip)) {
+      const body = await readImScope(scope, filename)
+      const { platform, bot_id, scope_type, scope_id } = scope
+      if (body !== null) yield { platform, bot_id, scope_type, scope_id, filename, body }
     }
   }
 

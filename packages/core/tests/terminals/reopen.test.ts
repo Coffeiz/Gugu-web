@@ -63,7 +63,7 @@ test('重开校验 owner、关联会话、页面 Shell 和交互 PTY 权限，�
     state.native.prepare('UPDATE terminal_sessions SET session_id=71 WHERE id=?').run('term-reopen')
     await assert.rejects(reopen(owner, 'term-reopen', { ...allowed, preferences: { shell_enabled: false }, origin: null }), (e: unknown) => (e as { statusCode?: number }).statusCode === 403)
     await assert.rejects(reopen(owner, 'term-reopen', { ...allowed, ptyEnabled: false, origin: null }), (e: unknown) => (e as { statusCode?: number }).statusCode === 403)
-    assert.equal(state.native.prepare('SELECT status FROM terminal_sessions').get()?.status, 'terminated')
+    assert.equal((state.native.prepare('SELECT status FROM terminal_sessions').get() as { status: string })?.status, 'terminated')
     assert.deepEqual(events, [])
   } finally { await state.db.destroy(); state.native.close() }
 })

@@ -6,7 +6,7 @@ import { createWebAgentRecentAttachmentsPort } from '../../../src/modules/agent/
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '41', runId: 'recent-attachments-synthetic' }
 const lease = { identity, token: 'lease-synthetic', fence: 3, mode: 'start', cancelRequested: false,
-  input: { v: 2, source: 'web' } } as never
+  input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) } } as const
 
 test('近期附件经 Host adapter 和真实 ToolRegistry dispatch 按 owner/session 返回元数据', async () => {
   const queries: Array<{ text: string; values: unknown[] }> = []

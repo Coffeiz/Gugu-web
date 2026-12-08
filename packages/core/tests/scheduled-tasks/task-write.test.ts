@@ -5,7 +5,7 @@ describe('定时任务写入用例', () => {
   it('活动提醒重复提交返回原任务且只在首次提交后发布', async () => {
     let created = true, unavailable = true
     const published: unknown[] = []
-    const deps = {
+    const deps: Parameters<typeof createScheduledTask<{ id: number }, typeof input>>[0] = {
       validateCron() {},
       async persist(owner, input, schedule, contextId) {
         if (unavailable) throw new Error('工作区不存在')
@@ -30,9 +30,9 @@ describe('定时任务写入用例', () => {
   it('更新在 owner 行事务内校验新调度并在提交后发布', async () => {
     const published: unknown[] = []
     let reject = true, commits = 0
-    const deps = {
+    const deps: Parameters<typeof updateScheduledTask<import('@gugu/scheduler/tasks').ScheduledTaskPreparedUpdate>>[0] = {
       validateCron() {},
-      async persist(owner, id, patch, prepare) {
+      async persist(owner, id, _patch, prepare) {
         expect(owner).toBe('owner')
         expect(id).toBe(4)
         return prepare(
@@ -58,7 +58,7 @@ describe('定时任务写入用例', () => {
 
   it('新调度验证失败时不调用持久化或提交后通知', async () => {
     let persisted = false, published = false
-    const deps = {
+    const deps: Parameters<typeof updateScheduledTask<import('@gugu/scheduler/tasks').ScheduledTaskPreparedUpdate>>[0] = {
       validateCron() {},
       async persist(_owner, _id, _patch, prepare) {
         const prepared = await prepare(

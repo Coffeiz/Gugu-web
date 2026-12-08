@@ -359,6 +359,8 @@ export async function forgetSqliteAgentMemory(db: Kysely<Database>, ownerId: str
         await sql`INSERT INTO desktop_agent_memory(user_id,target,body) VALUES(${owner},${target},${JSON.stringify(rows)})
           ON CONFLICT(user_id,target) DO UPDATE SET body=excluded.body`.execute(tx)
       await enqueueAgentRagRebuildInTransaction(tx, 'sqlite', ownerId, 'memory')
+      await sql`UPDATE conversation_sessions SET context_epoch=context_epoch+1,snapshot_expires_at='1970-01-01T00:00:00.000Z'
+        WHERE user_id=${owner}`.execute(tx)
     }
     return { count, revision: currentRevision }
   })

@@ -312,6 +312,8 @@ export interface RunStore<C> {
     readonly subagentTerminalDelivery?: { parent: RunIdentity; outcome: import('./subagent/contracts.js').DelegatedAgentOutcome }
     readonly subagentWaitChildId?: string | null
   }): Promise<void>
+  /** 在终态事务外准备持久化所需的宿主状态。 */
+  prepareFinalHistory?(identity: RunIdentity, lease: Lease, history: NonNullable<Parameters<RunStore<C>['commit']>[0]['history']>): Promise<(() => void) | undefined>
   /** 查询已提交 outbox；发布失败后下次恢复可补送，不重新执行业务。 */
   pendingEvents(identity: RunIdentity): Promise<readonly RunEvent[]>
   acknowledgeEvents(identity: RunIdentity, ids: readonly string[]): Promise<void>

@@ -1,6 +1,6 @@
 <template>
   <div v-if="previewOnly" class="chat-preview-status" role="status">{{ t('chatUi.desktopPreview') }}</div>
-  <div :inert="previewOnly" ref="inputRowEl" class="chat-input-row" :class="{ 'is-expanded': expanded, 'has-command-menu': commandMenuVisible && filteredCommands.length }">
+  <div :inert="previewOnly || queueDraftLoading" :aria-busy="queueDraftLoading" ref="inputRowEl" class="chat-input-row" :class="{ 'is-expanded': expanded, 'has-command-menu': commandMenuVisible && filteredCommands.length }">
     <div v-if="pendingAtt.length || attUploading" class="chat-att-row">
       <div v-for="a in pendingAtt" :key="a.attach_id" class="chat-att-chip">
         <button type="button" class="chat-att-open" :title="attachmentName(a)"
@@ -116,6 +116,7 @@
               <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
                 :class="{ active: highlightedModel === model.value }" @click="select(model.value)">
                 <span>{{ model.label }}</span>
+                <span v-if="model.free" class="chat-model-free-tag">{{ t('chatComposer.freeModel') }}</span>
               </button>
             </template>
           </template>
@@ -140,7 +141,7 @@
 <script setup lang="ts">
 import ContextMenu from '@/components/common/overlays/ContextMenu.vue'
 import type { SelectionSnapshot } from '../../selection/selectionDraft'
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Node } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
@@ -174,6 +175,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   previewOnly?: boolean
+  queueDraftLoading?: boolean
   textOnly?: boolean
   modelValue: string
   sessionId?: number | null
@@ -387,7 +389,6 @@ function syncEditorState() {
   emit('update:modelValue', text)
   emit('update:references', referencesFromDoc(doc))
   syncReferencePicker(editor)
-  void nextTick(() => fitTextarea())
 }
 
 function findReferenceTrigger(editor: any) {
@@ -566,7 +567,6 @@ watch(() => [props.modelValue, props.references] as const, ([text, references]) 
   const doc = editor.getJSON() as MindDocNode
   if (chatTextFromDoc(doc) === text && JSON.stringify(referencesFromDoc(doc)) === JSON.stringify(references)) return
   editor.commands.setContent(chatDoc(text, references) as any, { emitUpdate: false })
-  void nextTick(() => fitTextarea())
 })
 
 function onInputSelection() {
@@ -591,16 +591,6 @@ onUnmounted(() => {
 })
 
 const fileInput = ref<HTMLInputElement | null>(null)
-
-function fitTextarea(_isExpanded = props.expanded) {
-  // 聊天输入与笔记一样是真正的 inline 编辑器，直接量 ProseMirror 根节点即可；
-  // 引用节点参与排版，不再需要一个视觉高亮层和隐藏 textarea 互相对齐。
-  const el = chatEditor.value?.view.dom as HTMLElement | undefined
-  if (!el) return
-  void _isExpanded
-  el.style.height = 'auto'
-  el.style.height = `${Math.min(el.scrollHeight, 120)}px`
-}
 
 const addOptions = computed(() => [
   { value: 'upload', label: t('chat.addAttachment'), icon: 'action.upload' as const },
@@ -665,12 +655,16 @@ function onModelKeydown(event: KeyboardEvent) {
 const selectingModel = ref(false)
 const modelsLoaded = ref(false)
 let pendingModelSelection: Promise<boolean> | undefined
-const catalogModels = ref<Array<{ value: string; label: string }>>([])
-const catalogDefaultId = ref('')
+type ModelOption = { value: string; label: string; free?: boolean }
 const modelCatalog = inject(chatModelCatalogKey)
+const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(props.sessionId)
+const catalogModels = ref<ModelOption[]>(initialCatalog?.items.map(item => ({
+  value: item.id, label: item.model, free: item.free,
+})) ?? [])
+const catalogDefaultId = ref(initialCatalog?.defaultId === 'platform' ? '' : initialCatalog?.defaultId ?? '')
 const supportsServerDefault = modelCatalog?.supportsServerDefault === true
 const modelGroups = computed(() => {
-  const server = supportsServerDefault ? [{ value: '', label: t('chatComposer.defaultModel') }] : []
+  const server: ModelOption[] = supportsServerDefault ? [{ value: '', label: t('chatComposer.defaultModel') }] : []
   const cloud: typeof server = []
   const custom: typeof server = []
   for (const model of catalogModels.value) {
@@ -744,10 +738,17 @@ async function refreshModels() {
       modelCatalog.list(),
       sessionId == null ? Promise.resolve(draftModelId.value) : modelCatalog.read(sessionId),
     ])
-    if (revision !== modelLoadRevision || key !== modelKey.value) return
-    catalogDefaultId.value = storedId === 'platform' ? '' : storedId ?? result.defaultId ?? ''
-    catalogModels.value = result.items.map(item => ({ value: item.id, label: item.model }))
-    modelsLoaded.value = true
+    function applyCatalog(catalog: typeof result) {
+      if (revision !== modelLoadRevision || key !== modelKey.value) return false
+      catalogDefaultId.value = storedId === 'platform' ? '' : storedId ?? catalog.defaultId ?? ''
+      catalogModels.value = catalog.items.map(item => ({ value: item.id, label: item.model, free: item.free }))
+      modelsLoaded.value = true
+      return true
+    }
+    if (applyCatalog(result) && result.refreshing) {
+      const updated = await modelCatalog.list(true).catch(() => undefined)
+      if (updated) applyCatalog(updated)
+    }
   } catch {
     if (revision !== modelLoadRevision || key !== modelKey.value) return
     catalogDefaultId.value = ''
@@ -787,8 +788,6 @@ defineExpose({
   handleRuntimeReferenceDrop,
   insertReferenceChip,
   insertMessageQuote,
-  fitTextarea,
-  resetHeight: () => { if (chatEditor.value) chatEditor.value.view.dom.style.height = 'auto' },
 })
 </script>
 
@@ -988,6 +987,7 @@ defineExpose({
 }
 .chat-input-editor { position: relative; flex: 1; min-width: 0; }
 .chat-input-editor :deep(.ProseMirror) {
+  /* 随当前宽度自然换行，窗口过渡结束时无需重新测高。 */
   min-height: 40px; max-height: 120px; overflow-x: hidden; overflow-y: auto; outline: none;
   padding: 4px 0; color: var(--text-primary); font: 14px/1.5 var(--font-sans);
   white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
@@ -1053,3 +1053,15 @@ defineExpose({
 </style>
 
 <style scoped src="../../controls/model-menu.css"></style>
+
+<style scoped>
+.chat-model-free-tag {
+  margin-inline-start: auto;
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--action-soft);
+  color: var(--content-secondary);
+  font-size: var(--font-size-xs);
+}
+</style>

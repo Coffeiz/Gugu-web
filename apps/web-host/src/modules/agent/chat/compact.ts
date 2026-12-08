@@ -1,12 +1,10 @@
 import { sessionSnapshotContextSql } from '../context/effects.js'
-import { buildCompactionReflectionTask } from '@gugu/core/agent/memory/reflection/window'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import {
-  contentText, emergencyHistorySummary, formatCompactedSummary, historyCompactionMessages,
-  reusableHistorySummary, selectHistoryCompactionPrefix, stableJson, updateBaselineSnapshot, validateCompactSummary,
+  contentText, hasDurableHistoryCompaction, resolveDurableHistorySummary, selectHistoryCompactionPrefix, stableJson, updateBaselineSnapshot, validateCompactSummary,
 } from '@gugu/core/agent'
-import type { CanonicalRunContext, CompactionPort, Json, RunIdentity } from '@gugu/core/agent'
+import type { CanonicalRunContext, Json, RunIdentity } from '@gugu/core/agent'
 import { lockCanonicalHistoryBaseline } from './baseline.js'
 import { canonicalBaselineHash } from './write.js'
 import { enqueuePostgresAgentRagRebuild } from '../rag/jobs.js'
@@ -48,61 +46,27 @@ async function readHistory(db: Pick<Pool, 'query'> | PoolClient, context: Canoni
 
 export type StageCompactedReflection = (client: PoolClient, identity: RunIdentity, coveredUserIds: readonly string[]) => Promise<void>
 
-export type PrepareCompactedReflection = (identity: RunIdentity, coveredUserIds: readonly string[]) => Promise<{
-  userIds: readonly string[]
-  stage(client: PoolClient, candidate: { [key: string]: Json }, evidence: string): Promise<void>
-} | null>
-
 function coveredReflectionAnchors(covered: readonly HistoryRow[]): string[] {
   const completedRuns = new Set(covered.filter(row => row.role === 'assistant' && row.canonicalBatchId === null
     && row.runId && contentText(row.content_json ?? row.content).trim()).map(row => row.runId))
   return covered.filter(row => row.role === 'user' && row.runId && completedRuns.has(row.runId)).map(row => row.id)
 }
 
-/** 回复提交后复用可证明覆盖同一前缀的摘要，否则从已提交历史重新生成。 */
-export async function persistRunCompaction<Wire>(pool: Pick<Pool, 'query' | 'connect'>, context: CanonicalRunContext, port: CompactionPort<Wire>, anchorId: number,
-  authorize: () => Promise<boolean> = async () => true, stageReflection?: StageCompactedReflection, prepareReflection?: PrepareCompactedReflection,
+/** 回复提交后按 Core 的共同策略整理持久历史，反思由现有队列处理。 */
+export async function persistRunCompaction(pool: Pick<Pool, 'query' | 'connect'>, context: CanonicalRunContext, anchorId: number,
+  authorize: () => Promise<boolean> = async () => true, stageReflection?: StageCompactedReflection,
   delegate?: (identity: RunIdentity, throughRun: string) => Promise<boolean>) {
   const originalSnapshot = context.sourceEffects?.sessionSnapshot.state
-  const latest = context.compactions.at(-1)
-  if (!context.historyBaseline || !originalSnapshot || (!latest?.result.changed && !context.overflowTrimmed) || !await authorize()) return false
+  if (!context.historyBaseline || !originalSnapshot || !hasDurableHistoryCompaction(context) || !await authorize()) return false
   const { identity } = context
   const rows = await readHistory(pool, context, anchorId)
   const plan = selectHistoryCompactionPrefix(rows, context.historyBaseline.baselineSeq, { runId: identity.runId })
   if (!plan) return false
-  const { covered, baseline, previous } = plan
+  const { covered, baseline } = plan
   const throughRun = covered.at(-1)?.runId
   if (throughRun && await delegate?.(identity, throughRun)) return false
-  let summary = reusableHistorySummary(context, covered)
+  const summary = resolveDurableHistorySummary(context, plan)
   const anchors = coveredReflectionAnchors(covered)
-  const reflection = await prepareReflection?.(identity, anchors)
-  let evidence = ''
-  let memoryCandidate: { [key: string]: Json } | undefined
-  if (!validateCompactSummary(summary) || reflection) {
-    const messages = historyCompactionMessages(covered)
-    if (!messages.length) return false
-    const signal = AbortSignal.timeout(90_000)
-    const byId = new Map(covered.map(row => [row.id, row]))
-    const replies = new Map(covered.filter(row => row.role === 'assistant' && row.canonicalBatchId === null)
-      .map(row => [row.runId, row.content]))
-    const turns = reflection?.userIds.map(id => {
-      const user = byId.get(id)
-      return [user?.content ?? '', replies.get(user?.runId ?? null) ?? ''] as const
-    })
-    if (turns) evidence = createHash('sha256').update(JSON.stringify(turns)).digest('hex')
-    const generated = await port.summarize({
-      history: messages, compressible: messages, requestPrefix: [], projection: null,
-      previousSummary: previous ? formatCompactedSummary(previous) : null, preserveLatestUser: false,
-      ...(reflection ? { reflection: {
-        task: buildCompactionReflectionTask(turns ?? []),
-        receive(candidate: { [key: string]: Json }) { memoryCandidate = candidate },
-      } } : {}),
-    }, signal)
-    if (!validateCompactSummary(summary) && validateCompactSummary(generated)) summary = generated
-    if (!validateCompactSummary(summary)) {
-      summary = emergencyHistorySummary(messages, previous)
-    }
-  }
   if (!validateCompactSummary(summary) || !await authorize()) return false
 
   const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -126,7 +90,6 @@ export async function persistRunCompaction<Wire>(pool: Pick<Pool, 'query' | 'con
       SELECT id,last_message_seq,'summary',$3,$4,clock_timestamp() FROM conversation_sessions WHERE id=$1 AND user_id=$2`,
     [identity.sessionId, identity.ownerId, summary, baseline])
     await stageReflection?.(client, identity, anchors)
-    if (reflection && memoryCandidate) await reflection.stage(client, memoryCandidate, evidence)
     await enqueuePostgresAgentRagRebuild(client, identity.ownerId, 'conversation')
     await client.query('COMMIT')
     return true

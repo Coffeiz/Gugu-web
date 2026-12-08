@@ -19,7 +19,7 @@ test('流式投影保留显示顺序，不公开诊断及未授权内部字段',
 test('交互通过授权服务投影，取消与失败保留不同终态', async () => {
   assert.deepEqual(await projectAgentRunEvent(event('interaction_required', { interactionId: 'i', secret: 'private' }), ports), [{ type: 'interaction_required', prompt_id: 42, options: [] }])
   assert.deepEqual(await projectAgentRunEvent(event('final', { status: 'cancelled', remoteStatusUnknown: true }), ports), [{ type: 'done', run_id: 'run-1', cancelled: true, remote_status_unknown: true }])
-  assert.deepEqual(await projectAgentRunEvent(event('final', { status: 'failed', text: '模型不可用' }), ports), [{ type: 'error', message: '模型不可用' }, { type: 'done', run_id: 'run-1', cancelled: false, remote_status_unknown: false }])
+  assert.deepEqual(await projectAgentRunEvent(event('final', { status: 'failed', text: '模型不可用' }), ports), [{ type: 'error', message: '模型不可用', run_outcome: { status: 'failed', runId: 'run-1', message: '模型不可用' } }, { type: 'done', run_id: 'run-1', cancelled: false, remote_status_unknown: false }])
 })
 
 test('未知执行结果仍在结束事件之前关闭原工具卡片', async () => {
@@ -28,7 +28,7 @@ test('未知执行结果仍在结束事件之前关闭原工具卡片', async ()
     status: 'unknown', remoteStatusUnknown: true, text: '执行结果尚未确认', sealedTools: [tool],
   }), ports), [
     { type: 'display_event', item: tool },
-    { type: 'error', message: '执行结果尚未确认' },
+    { type: 'error', message: '执行结果尚未确认', run_outcome: { status: 'failed', runId: 'run-1', message: '执行结果尚未确认' } },
     { type: 'done', run_id: 'run-1', cancelled: false, remote_status_unknown: true },
   ])
 })

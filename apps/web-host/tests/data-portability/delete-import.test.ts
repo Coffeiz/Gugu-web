@@ -21,7 +21,7 @@ test('导入取消只接受 owner 的排队任务，先写入终态并清令牌�
   const secret='synthetic-import-cancel-host-secret'
   const events:string[]=[]
   const jobs=new Map([
-    [queuedId,{owner:ownerA,status:'queued',stagingKey:`${ownerA.replaceAll('-', '')}/.data-portability/imports/${queuedId.replaceAll('-', '')}.gupi`,importTokenHash:'synthetic-token-hash'}],
+    [queuedId,{owner:ownerA,status:'queued',stagingKey:`${ownerA.replaceAll('-', '')}/.data-portability/imports/${queuedId.replaceAll('-', '')}.gupi`,importTokenHash:'synthetic-token-hash' as string | null}],
     [activeId,{owner:ownerA,status:'running',stagingKey:null,importTokenHash:'synthetic-running-token'}],
     [otherId,{owner:ownerB,status:'queued',stagingKey:'foreign/staging.gupi',importTokenHash:'synthetic-foreign-token'}],
   ])
@@ -32,7 +32,7 @@ test('导入取消只接受 owner 的排队任务，先写入终态并清令牌�
   const app=createApp({
     appName:'导入取消测试应用',isReady:async()=>true,cancelDataImport:cancel,
     cleanupDataImportStaging:async(_owner,_job,key)=>{events.push(`cleanup:${key}`);throw new Error('synthetic cleanup failure')},
-    portabilityJobs:{async getImport(owner,id){const row=jobs.get(id);if(row?.owner!==owner)throw new Error('missing');return {id,status:row.status,stage:row.status,mode:'preflight',progress_current:0,progress_total:null,error_code:null,preview:null,created_at:null,expires_at:null,rollback_expires_at:null}}} as never,
+    portabilityJobs:{async getImport(owner: string,id: string){const row=jobs.get(id);if(!row || row.owner!==owner)throw new Error('missing');return {id,status:row.status,stage:row.status,mode:'preflight',progress_current:0,progress_total:null,error_code:null,preview:null,created_at:null,expires_at:null,rollback_expires_at:null}}} as never,
     userAuth:{secret,async lookupUser(id){return [ownerA,ownerB].includes(id)?{
       id,username:'sample',displayName:'小北',email:'sample@example.invalid',avatarUrl:null,createdAt:null,timezone:null,
       emailSubscribed:false,imChannels:[],isActive:true,securityVersion:1,

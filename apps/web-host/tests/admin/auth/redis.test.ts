@@ -24,14 +24,15 @@ test('隔离 Redis 使不同 Host 共享管理员版本和撤销状态', {
   const first = createHost(redisUrl!)
   const second = createHost(redisUrl!)
   try {
-    assert.equal(await first.store.getAuthVersion(), 0)
+    const initialVersion = await first.store.getAuthVersion()
+    assert.equal(await second.store.getAuthVersion(), initialVersion)
     const login = await first.app.inject({ method: 'POST', url: '/api/v1/admin/auth/login',
       payload: { username: 'synthetic-admin', password: 'synthetic-password' } })
     assert.equal(login.statusCode, 200)
     const headers = { authorization: `Bearer ${login.json().access_token}` }
     assert.equal((await second.app.inject({ url: '/api/v1/admin/auth/me', headers })).statusCode, 200)
     assert.equal((await second.app.inject({ method: 'POST', url: '/api/v1/admin/auth/logout', headers })).statusCode, 200)
-    assert.equal(await first.store.getAuthVersion(), 1)
+    assert.equal(await first.store.getAuthVersion(), initialVersion + 1)
     assert.equal((await first.app.inject({ url: '/api/v1/admin/auth/me', headers })).statusCode, 401)
   } finally { await first.app.close(); await second.app.close() }
 })

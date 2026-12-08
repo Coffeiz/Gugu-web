@@ -7,8 +7,8 @@ import type { AgentRunner, CanonicalRunContext, RunIdentity } from '../models.js
 import { createAgentRuntime, type AgentRuntimeOptions } from '../runtime.js'
 import { projectAgentRunEvent, type AgentRunEventProjection } from './event-projection.js'
 import { createSqliteAgentAdmission } from './sqlite-admission.js'
-import type { PreparedHistorySummary } from './history-compaction.js'
-import { prepareSqliteHistorySummary, writeSqliteAgentHistory } from './sqlite-history.js'
+import { hasDurableHistoryCompaction } from './history-compaction.js'
+import { writeSqliteAgentHistory } from './sqlite-history.js'
 import { createSqliteAgentRunCoordination } from './sqlite-coordination.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from './sqlite-store.js'
 
@@ -59,41 +59,22 @@ export interface SqliteAgentRuntimeOptions extends Omit<SqliteAgentPersistenceOp
 
 /** 本机直连 Harness；调用方提供可信数据、模型、工具和交互端口。 */
 export function createSqliteAgentRuntime(options: SqliteAgentRuntimeOptions) {
-  const prepared = new WeakMap<CanonicalRunContext, PreparedHistorySummary>()
   const delegated = new WeakSet<CanonicalRunContext>()
   const persistence = createSqliteAgentPersistence<CanonicalRunContext>({
     ...options, history: { ...options.history, applyPreparedContext: applySqliteAgentSnapshot,
       writeHistory: (tx, identity, history, checkpoint) =>
-        writeSqliteAgentHistory(tx, identity, history, checkpoint, prepared.get(history.context),
+        writeSqliteAgentHistory(tx, identity, history, checkpoint,
           delegated.has(history.context) ? options.sharedHistoryCompaction?.stage : undefined),
     },
   })
   const store: typeof persistence.store = {
     ...persistence.store,
-    async commit(change) {
-      const history = change.history
-      if (!history || (!history.context.compactions?.length && !history.context.overflowTrimmed))
-        return persistence.store.commit(change)
+    async prepareFinalHistory(_identity, _lease, history) {
+      if (!hasDurableHistoryCompaction(history.context)) return
       if (await options.sharedHistoryCompaction?.enabled().catch(() => false)) {
         delegated.add(history.context)
-        try { return await persistence.store.commit(change) }
-        finally { delegated.delete(history.context) }
+        return () => { delegated.delete(history.context) }
       }
-      if (history.outcome !== 'success') return persistence.store.commit(change)
-      await persistence.leases.assert(change.identity, change.lease)
-      try {
-        const candidate = await prepareSqliteHistorySummary(options.db, change.identity, history.context,
-          options.context.compaction, AbortSignal.timeout(90_000))
-        if (candidate) prepared.set(history.context, candidate)
-      } catch (error) {
-        try {
-          options.context.diagnoseCompactionFailure({
-            identity: change.identity, revision: history.context.prepared.area.revision, contextInput: history.context.currentProviderInput,
-          }, error)
-        } catch { /* 诊断失败不阻止成功回复落库。 */ }
-      }
-      try { return await persistence.store.commit(change) }
-      finally { prepared.delete(history.context) }
     },
   }
   const agent = createAgentRuntime({

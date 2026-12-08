@@ -74,7 +74,7 @@ test('Linux executor explicitly asks MXC for Bubblewrap with deny-by-default net
     }
   }, 'bubblewrap')
   await executor.execute({
-    requestId: 'request-a', command: 'printf ok', cwd: '/tmp/work', timeoutMs: 1000,
+    backend: 'bubblewrap', requestId: 'request-a', command: 'printf ok', cwd: '/tmp/work', timeoutMs: 1000,
     maxOutputBytes: 1024, readonlyPaths: ['/usr'], readwritePaths: ['/tmp/work'],
     environment: {}, confirmed: false,
   }, new AbortController().signal)
@@ -91,7 +91,7 @@ test('MXC 输出在执行期间按流通知，通知失败不影响最终结果'
   const chunks: string[] = []
   const executor = new MxcExecutor(async () => ({ standardOutput: out, standardError: err, kill() {}, dispose() {},
     async wait() { out.write('alpha'); err.write('beta'); out.end(); err.end(); return { exitCode: 0, timedOut: false } } }), 'bubblewrap')
-  const result = await executor.execute({ requestId: 'test', command: 'pwd', cwd: '/tmp', timeoutMs: 1000, maxOutputBytes: 100,
+  const result = await executor.execute({ backend: 'bubblewrap', requestId: 'test', command: 'pwd', cwd: '/tmp', timeoutMs: 1000, maxOutputBytes: 100,
     readonlyPaths: ['/usr'], readwritePaths: ['/tmp'], environment: {}, confirmed: false }, undefined,
   (stream, chunk) => { chunks.push(`${stream}:${Buffer.from(chunk).toString()}`); if (stream === 'stderr') throw new Error('通知失败') })
   assert.deepEqual(chunks, ['stdout:alpha', 'stderr:beta'])

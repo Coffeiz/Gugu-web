@@ -56,7 +56,9 @@ it('桌面交互提示绑定到运行，重复激活复用原选项且隔离其�
         .rejects.toMatchObject({ code: 'not_found' })
       await sql`UPDATE agent_run_checkpoints SET status='waiting' WHERE run_id=${identity.runId}`.execute(runtime.db)
       const promptId = Number(projected.prompt_id)
-      const [{ token }] = projected.options as Array<{ token: string }>
+      const [option] = projected.options as Array<{ token: string }>
+      expect(option).toBeDefined()
+      const token = option!.token
       await expect(consumeSqliteInteractionChoice(runtime.db, identity, promptId, 'wrong-token', 'synthetic-answer'))
         .rejects.toMatchObject({ code: 'action_invalid' })
       const answered = await consumeSqliteInteractionChoice(runtime.db, identity, promptId, token, 'synthetic-answer')

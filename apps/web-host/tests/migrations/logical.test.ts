@@ -1,3 +1,5 @@
+import { postgresBaselineSql, postgresBaselineTables, postgresBaselineFunctions } from '../../../../packages/database/src/migrations/baseline/postgres-schema.js'
+import { logicalMigrations } from '../../../../packages/database/src/migrations/catalog.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -9,7 +11,7 @@ import { migratePostgres } from '@gugu/database/postgres'
 import { initializeSqlite, migrateSqlite, migrateSqliteLogical } from '@gugu/database/sqlite'
 import { loadSqliteDriver } from '@gugu/database/sqlite/driver'
 import { definePostgresLogicalMigrations } from '../../../../packages/database/src/postgres/migrate.js'
-import { runPostgresMigrations } from '../../../../packages/database/src/postgres/runner.js'
+import { definePostgresMigration, runPostgresMigrations } from '../../../../packages/database/src/postgres/runner.js'
 import { conversationRoleSequenceIndex as index } from '../../../../packages/database/src/migrations/0049_conversation_role_sequence.js'
 import type { LogicalMigration } from '../../../../packages/database/src/migrations/plan.js'
 
@@ -33,15 +35,14 @@ test('SQLite 共同迁移覆盖建库、旧库升级、结构校验和事务重�
     assert.equal(await migrateSqlite(path, 'check'), 'pending')
     await initializeSqlite(path)
     assert.equal(await migrateSqlite(path, 'check'), 'applied')
+    // Build an actual old schema, rather than removing a ledger entry from a current schema.
+    await rm(path)
+    const { initializeSchema } = await import('../../../../packages/database/src/migrations/baseline/sqlite.js')
+    const { logicalMigrations } = await import('../../../../packages/database/src/migrations/catalog.js')
     const db = new Driver(path)
     try {
-      db.exec(`DROP TRIGGER rag_snapshot_insert;
-        DROP TRIGGER rag_snapshot_update;
-        DROP TRIGGER rag_snapshot_delete;
-        DROP TRIGGER rag_snapshot_owner_update;
-        DROP TABLE rag_snapshot_generations;
-        DROP TABLE agent_chat_receipts;
-        DELETE FROM gugu_logical_migrations WHERE id >= '0050_agent_chat_receipts'`)
+      initializeSchema(db)
+      migrateSqliteLogical(db, 'apply', logicalMigrations.filter(item => item.id < '0050_agent_chat_receipts'))
     } finally { db.close() }
     assert.equal(await migrateSqlite(path, 'check'), 'pending')
     assert.equal(await migrateSqlite(path, 'apply'), 'applied')
@@ -64,7 +65,7 @@ test('SQLite 共同迁移覆盖建库、旧库升级、结构校验和事务重�
       assert.throws(() => migrateSqliteLogical(fixture, 'apply', [broken]))
       assert.deepEqual(fixture.prepare('SELECT name FROM sqlite_schema').all(), [])
       assert.equal(migrateSqliteLogical(fixture, 'apply', [sample]), 'applied')
-      assert.deepEqual(fixture.pragma('table_info(sample_shared)').map((column: { name: string }) => column.name), ['id'])
+      assert.deepEqual((fixture.pragma('table_info(sample_shared)') as Array<{ name: string }>).map((column: { name: string }) => column.name), ['id'])
     } finally { fixture.close() }
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
@@ -81,7 +82,11 @@ test('PostgreSQL 共同迁移保留历史校验，并验证引擎步骤和事务
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
     assert.equal(await migratePostgres(pool, 'check'), 'applied')
-    await pool.query("DROP TABLE agent_chat_receipts; DELETE FROM gugu_schema_migrations WHERE revision='0050_agent_chat_receipts'")
+    await admin.query(`DROP SCHEMA "${schema}" CASCADE; CREATE SCHEMA "${schema}"`)
+    await runPostgresMigrations(pool, 'apply', [definePostgresMigration({
+      revision: '0000_baseline', sql: postgresBaselineSql, tables: postgresBaselineTables,
+      functions: postgresBaselineFunctions,
+    }), ...definePostgresLogicalMigrations(logicalMigrations.filter(item => item.id < '0050_agent_chat_receipts'))])
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
     assert.equal(await migratePostgres(pool, 'apply'), 'unchanged')

@@ -36,11 +36,17 @@ export async function finishForRun<C>(scope: RunCoordination<C>, status: 'comple
     : null
   const remoteStatusUnknown = status === 'unknown' || scope.state.remoteStatusUnknown || scope.uncertainExecutions.size > 0 || (status === 'cancelled' && scope.state.phase === 'provider')
   const totalUsage = scope.state.phase === 'provider' && scope.state.round > 0 && scope.state.usageAppliedRound !== scope.state.round ? mergeUsage(scope.state.totalUsage, scope.state.usage) : scope.state.totalUsage
-  const event = await scope.commit({ status, ...(scope.state.agentInboxWaiting ? { agentInboxWaiting: false } : {}), ...(scope.state.subagentWaitChildId ? { subagentWaitChildId: null } : {}), phase: 'idle', errorCode: code, remoteStatusUnknown, text: status === 'cancelled' ? scope.state.text : text, pending: null, queuedInteractions: [], replayCall: null, replayResultReady: false, resolution: null, resolutionClosure: null, totalUsage, usageAppliedRound: scope.state.round, replyChoice: scope.state.replyChoice === 'pending' && text ? 'reply' : scope.state.replyChoice }, 'final', {
-    status, text: status === 'cancelled' ? '' : text, errorCode: code, remoteStatusUnknown,
-    usage: totalUsage, mutated: scope.state.mutated, files: scope.state.files, providerRounds: scope.state.providerRounds,
-    ...(status === 'completed' && scope.state.backgroundWaits?.length ? { backgroundWait: true } : {}),
-  }, history)
+  const cleanup = history && scope.lease ? await scope.ports.store.prepareFinalHistory?.(scope.identity, scope.lease, history) : undefined
+  let event: RunEvent | null
+  try {
+    event = await scope.commit({ status, ...(scope.state.agentInboxWaiting ? { agentInboxWaiting: false } : {}), ...(scope.state.subagentWaitChildId ? { subagentWaitChildId: null } : {}), phase: 'idle', errorCode: code, remoteStatusUnknown, text: status === 'cancelled' ? scope.state.text : text, pending: null, queuedInteractions: [], replayCall: null, replayResultReady: false, resolution: null, resolutionClosure: null, totalUsage, usageAppliedRound: scope.state.round, replyChoice: scope.state.replyChoice === 'pending' && text ? 'reply' : scope.state.replyChoice }, 'final', {
+      status, text: status === 'cancelled' ? '' : text, errorCode: code, remoteStatusUnknown,
+      usage: totalUsage, mutated: scope.state.mutated, files: scope.state.files, providerRounds: scope.state.providerRounds,
+      ...(status === 'completed' && scope.state.backgroundWaits?.length ? { backgroundWait: true } : {}),
+    }, history)
+  } finally {
+    cleanup?.()
+  }
   scope.finalized = true
   if (status === 'completed' && !silent && scope.state.context !== null && scope.ports.context.afterFinal) {
     try {

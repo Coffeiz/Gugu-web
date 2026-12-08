@@ -52,17 +52,20 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
   let host: Awaited<ReturnType<typeof startServer>> | undefined
   let retentionTick: (() => void) | undefined
   let retentionTimer: ReturnType<typeof setTimeout> | undefined
+  const retentionCallbacks: Array<() => void> = []
+  const retentionTimers: Array<ReturnType<typeof setTimeout>> = []
 
   try {
     await writeFile(overridePath, '{}\n', 'utf8')
     await pool.query(`
+      CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid,status text);
       CREATE TABLE users (
         id uuid PRIMARY KEY, username text NOT NULL, display_name text, email text NOT NULL,
         is_active boolean NOT NULL, account_status text, security_version integer,
         avatar text, created_at timestamptz, timezone text, email_subscribed boolean,
         is_developer boolean NOT NULL DEFAULT FALSE, last_active_at timestamptz,
         hashed_password text,
-        suspended_until timestamptz, suspended_reason text
+        suspended_until timestamptz, suspended_reason text, updated_at timestamptz DEFAULT now()
       );
       CREATE TABLE user_bots (id integer, user_id uuid NOT NULL, platform text NOT NULL, enabled boolean NOT NULL, owner_platform_user_id text);
       CREATE TABLE conversation_sessions (id integer, user_id uuid, source text, chat_type text, chat_id text, title text, bot_id text);
@@ -100,7 +103,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
         idempotency_key varchar(64), idempotency_fingerprint varchar(64),
         CONSTRAINT uq_calendar_events_user_idempotency_key UNIQUE(user_id, idempotency_key)
       );
-      CREATE TABLE scheduled_tasks (
+      CREATE TABLE scheduled_tasks (execution_mode text DEFAULT 'agent',model_id text,
         id serial PRIMARY KEY, user_id uuid, event_id integer, enabled boolean NOT NULL,
         name varchar(100) NOT NULL, payload text NOT NULL, cron varchar(60) NOT NULL,
         schedule_kind varchar(16) NOT NULL, start_at timestamptz,
@@ -117,7 +120,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
       );
       CREATE TABLE site_notifications (
         id serial PRIMARY KEY, title text, content text, color text, target text,
-        bubble boolean, persist boolean, bubble_expire_at timestamptz, created_at timestamptz
+        bubble boolean, persist boolean, bubble_expire_at timestamptz, created_at timestamptz, created_by text DEFAULT 'admin'
       );
       CREATE TABLE notification_reads (id serial PRIMARY KEY, user_id uuid, notification_id integer, read_at timestamptz, UNIQUE(user_id,notification_id));
       CREATE TABLE notification_dismissals (
@@ -205,7 +208,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
     const originalTimeout = globalThis.setTimeout
     globalThis.setTimeout = ((callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
       const timer = originalTimeout(callback, delay, ...args)
-      if (delay === 3_600_000) { retentionTick = () => callback(...args); retentionTimer = timer }
+      if (delay === 3_600_000) { retentionTick = () => callback(...args); retentionTimer = timer; retentionCallbacks.push(retentionTick); retentionTimers.push(timer) }
       return timer
     }) as typeof setTimeout
     try {
@@ -490,7 +493,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
       )
       assert.deepEqual(persisted.rows[0], {
         project_name: '旧项目', project_version: 4, project_deleted: null,
-        event_version: 8, event_deleted: null, file_key: `${newProjectKey}/关联文档.md`, file_version: 3,
+        event_version: 8, event_deleted: null, file_key: `${newProjectKey}/关联文档.md`, file_version: 1,
       })
       assert.equal(await readFile(join(storageRoot, ...newProjectKey.split('/'), '关联文档.md'), 'utf8'), '合成项目文件')
       const undo = await pool.query<{ count: number }>(
@@ -573,8 +576,8 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
       try {
         await blocker.query('BEGIN')
         await blocker.query('LOCK TABLE security_events IN ACCESS EXCLUSIVE MODE')
-        clearTimeout(retentionTimer!)
-        retentionTick!()
+        retentionTimers.forEach(clearTimeout)
+        retentionCallbacks.forEach(tick => tick())
         // 确认清理查询已经到达 PG 并阻塞，再关闭生产 Host。
         let blocked = false
         for (let attempt = 0; attempt < 100 && !blocked; attempt++) {

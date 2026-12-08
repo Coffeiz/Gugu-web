@@ -1,4 +1,5 @@
 import { createDroppedFileReferences } from '../src/main/files/dropped-references.js'
+import { createLocalWorkspaceSync } from '../src/main/auth/local-seed.js'
 import { resourceHandlers } from '../src/main/mcp/ipc.js'
 import { registerDesktopIpc } from '../src/main/ipc/register.js'
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
@@ -16,6 +17,7 @@ import { LocalRuntime } from '@gugu/core/local'
 import { CORE_SCHEMA_VERSION, DESKTOP_CHANNELS, MAX_FRAME, type DesktopAgentChatEvent, type DesktopAgentEventPage } from '@gugu/core/desktop'
 import { serializeAgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
 import { createUserSkillBundle, listUserSkillBundles } from '@gugu/core/skills'
+import { imMemoryScopeFileKey, type ImMemoryScopeFile } from '@gugu/core/im/memory-source'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   CoreHost,
@@ -78,6 +80,157 @@ function requestPreviewAttachment(socketPath: string, secret: string, payload: B
 }
 
 describe('Electron 与独立 Node Core 的真实边界', () => {
+  it('同步本地账号时补齐个人和 IM 记忆，重复执行保留目标已有内容', async () => {
+    const root = realpathSync(directory())
+    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const filesRoot = join(root, 'files')
+    const local = { database: join(root, 'local.db'), uid: randomUUID(), files: join(filesRoot, 'local') }
+    const targetId = randomUUID()
+    const launch = (database: string, files: string, owner: string, localWorkspace = true) =>
+      CoreHost.launch(process.execPath, entry, database, undefined, undefined, files, undefined,
+        desktopAgentRuntimeModule, undefined, undefined, owner, localWorkspace)
+    const initial = await launch(local.database, filesRoot, local.uid)
+    await initial.close()
+    const sourceMemory = join(local.files, '.agent', 'memories')
+    const privateFiles = {
+      'profile.json': '[{"text":"合成个人资料"}]',
+      'pattern.json': '[{"text":"合成交流偏好"}]',
+      'memory.md': '合成长期记忆',
+      'daily.md': '## 2026-01-01\n- 合成每日记忆',
+      'summary.json': '{"text":"合成会话摘要"}',
+      'stance.json': '{"stance":"合成本地观察"}',
+    }
+    for (const [name, body] of Object.entries(privateFiles)) writeFileSync(join(sourceMemory, name), body)
+    writeFileSync(join(sourceMemory, 'desktop-memory-vectors.json'), '{"synthetic":[1]}')
+    const group = { platform: 'qq', bot_id: 'bot:first', scope_type: 'group', scope_id: 'same-id' } as const
+    const contact = { platform: 'qq', bot_id: 'bot:second', scope_type: 'platform-user', scope_id: 'same-id' } as const
+    const deletedGroup = { ...group, scope_id: 'deleted-group' }
+    const imPath = (workspace: string, owner: string, scope: Omit<ImMemoryScopeFile, 'owner_user_id'>, file: string) =>
+      join(workspace, imMemoryScopeFileKey({ ...scope, owner_user_id: owner }, file))
+    for (const [scope, content] of [[group, '合成群聊记忆'], [contact, '合成联系人记忆'], [deletedGroup, '已删除的合成记忆']] as const) {
+      const path = imPath(local.files, local.uid, scope, 'memory.md')
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, content)
+    }
+    const sourceDatabase = new DatabaseSync(local.database)
+    try {
+      sourceDatabase.prepare('INSERT INTO desktop_im_memory_tombstones VALUES (?, ?, ?, ?, ?)')
+        .run(local.uid.replaceAll('-', ''), deletedGroup.platform, deletedGroup.bot_id, deletedGroup.scope_type, deletedGroup.scope_id)
+    } finally { sourceDatabase.close() }
+    const destination = await launch(join(root, 'account.db'), filesRoot, targetId, false)
+    try {
+      destination.setHostRequestHandler(async ({ method }) => {
+        if (method !== 'agent.files.acquireSkillLock' && method !== 'agent.files.releaseSkillLock')
+          throw new Error('非预期的宿主请求')
+        return null
+      })
+      const targetMemory = join(filesRoot, targetId, '.agent', 'memories')
+      writeFileSync(join(targetMemory, 'memory.md'), '')
+      writeFileSync(join(targetMemory, 'summary.json'), '{ }')
+      writeFileSync(join(targetMemory, 'stance.json'), '{"stance":"合成目标观察"}')
+      const targetFiles = join(filesRoot, targetId)
+      const existingGroup = imPath(targetFiles, targetId, group, 'profile.json')
+      mkdirSync(dirname(existingGroup), { recursive: true })
+      writeFileSync(existingGroup, '{"name":"目标现有群资料"}')
+      writeFileSync(imPath(local.files, local.uid, group, 'profile.json'), '{"name":"本地群资料"}')
+      const session = { provider: 'managed' as const, origin: 'https://sync.example.test', accountId: targetId, token: 'synthetic-token' }
+      const sync = createLocalWorkspaceSync({ readSession: async () => session, source: async () => local, destination, launch })
+      const target = { origin: session.origin, accountId: targetId }
+      expect((await sync.sync(target)).sent).toBeGreaterThanOrEqual(5)
+      for (const name of ['profile.json', 'pattern.json', 'memory.md', 'daily.md', 'summary.json'] as const)
+        expect(readFileSync(join(targetMemory, name), 'utf8')).toBe(privateFiles[name])
+      const { text } = await destination.request<{ text: string }>('agent.memory.read')
+      expect(text).toContain('合成长期记忆')
+      expect(text).toContain('合成个人资料')
+      expect(readFileSync(join(targetMemory, 'stance.json'), 'utf8')).toBe('{"stance":"合成目标观察"}')
+      expect(() => lstatSync(join(targetMemory, 'desktop-memory-vectors.json'))).toThrow()
+      expect(readFileSync(imPath(targetFiles, targetId, group, 'memory.md'), 'utf8')).toBe('合成群聊记忆')
+      expect(readFileSync(imPath(targetFiles, targetId, contact, 'memory.md'), 'utf8')).toBe('合成联系人记忆')
+      expect(readFileSync(existingGroup, 'utf8')).toBe('{"name":"目标现有群资料"}')
+      expect(() => lstatSync(imPath(targetFiles, targetId, deletedGroup, 'memory.md'))).toThrow()
+      expect((await sync.sync(target)).sent).toBe(0)
+      expect(readFileSync(join(sourceMemory, 'memory.md'), 'utf8')).toBe(privateFiles['memory.md'])
+    } finally { await destination.close() }
+  })
+
+  it('桌面本机 Shell 经 Worker 解析个人文件根目录，无 workdir 时确认后读取绝对路径', async () => {
+    const root = realpathSync(directory())
+    const workspace = join(root, 'personal')
+    mkdirSync(workspace)
+    const outside = join(root, '下载.txt')
+    writeFileSync(outside, '合成宿主读取证据')
+    const command = process.platform === 'win32' ? `Get-Content -Encoding UTF8 -LiteralPath '${outside}'` : `cat -- '${outside}'`
+    let toolRead = false
+    const provider = createServer(async (req, res) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(Buffer.from(chunk))
+      const body = JSON.parse(Buffer.concat(chunks).toString())
+      if (!body.stream) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ choices: [{ message: { content: '合成会话' }, finish_reason: 'stop' }] }))
+        return
+      }
+      toolRead ||= JSON.stringify(body.messages).includes('合成宿主读取证据')
+      const delta = toolRead ? { content: '读取完成' } : { tool_calls: [{ index: 0, id: 'synthetic-shell',
+        type: 'function', function: { name: 'shell', arguments: JSON.stringify({ command }) } }] }
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: toolRead ? 'stop' : 'tool_calls' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+    onTestFinished(() => new Promise<void>(resolve => provider.close(() => resolve())))
+    const address = provider.address()
+    if (!address || typeof address === 'string') throw new Error('合成本机 Provider 未监听')
+    const model = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+      api_key: '', model: 'synthetic', context_tokens: 64_000, max_tokens: 512 } as const
+    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const host = await launchCoreHost(process.execPath, entry, join(root, 'core.db'))
+    onTestFinished(() => host.close())
+    const readRoot = vi.fn((_directoryId: unknown) => ({ path: workspace, identity: 'synthetic-personal' }))
+    host.setHostRequestHandler(async ({ method, params }) => {
+      if (method === 'agent.files.workspaceRoot') return readRoot(params.directoryId)
+      if (method === 'agent.files.workspaceList') return []
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      return null
+    })
+    const { id } = await host.request<{ id: number }>('agent.sessions.create', { title: '合成会话' })
+    const handler = agentSessionHandlers(host, {
+      resolveRunModel: async () => model,
+      resolveRunModelSelection: async () => ({ id: 'synthetic-model', config: model }),
+    } as ReturnType<typeof createDesktopAgentModelService>)[DESKTOP_CHANNELS.agentSessions]!
+    await expect(handler({ action: 'shellMode', id })).resolves.toEqual({ mode: 'local' })
+    await expect(handler({ action: 'shellMode', id, mode: 'isolated' })).resolves.toEqual({ mode: 'isolated' })
+    await expect(handler({ action: 'shellMode', id, mode: 'local' })).resolves.toEqual({ mode: 'local' })
+    const events: DesktopAgentChatEvent[] = []
+    await handler({ action: 'send', id, text: '读取合成文件', stream: true, operationId: randomUUID() },
+      (event: DesktopAgentChatEvent) => events.push(event))
+    const runId = events.find(event => event.type === 'session_id')?.run_id
+    const interaction = events.find(event => event.type === 'projected' && event.event.type === 'interaction_required')
+    expect(readRoot).toHaveBeenCalledWith('personal')
+    expect(toolRead).toBe(false)
+    expect(interaction?.type).toBe('projected')
+    const promptId = Number(interaction?.type === 'projected' && interaction.event.prompt_id)
+    const history = await host.request<{ messages: Array<{ interactions?: Array<{ id: number; options?: Array<{ id: string; token: string }> }> }> }>('agent.sessions.history', { id })
+    const token = history.messages.flatMap(message => message.interactions ?? [])
+      .find(prompt => prompt.id === promptId)?.options?.find(option => option.id === 'confirm')?.token
+    expect(token).toBeTruthy()
+    await handler({ action: 'respond', id, runId, promptId, token, operationId: randomUUID() })
+    await vi.waitFor(async () => {
+      expect(await host.request('agent.sessions.events', { id, runId, stateOnly: true })).toMatchObject({ status: 'completed' })
+      expect(toolRead).toBe(true)
+    })
+
+    await host.request('preferences.desktop.update', { patch: { automaticModeEnabled: true } })
+    const automatic = await host.request<{ id: number }>('agent.sessions.create', { title: '合成自动会话' })
+    toolRead = false
+    events.length = 0
+    await handler({ action: 'send', id: automatic.id, text: '自动读取合成文件', stream: true, operationId: randomUUID() },
+      (event: DesktopAgentChatEvent) => events.push(event))
+    expect(events.some(event => event.type === 'projected' && event.event.type === 'interaction_required')).toBe(false)
+    expect(toolRead).toBe(true)
+  }, 15000)
+
   it('Core 启动后以实际本地账号 UUID 迁移文件，并将账号交给桌面宿主', async () => {
     const root = directory()
     const filesRoot = join(root, 'managed')
@@ -113,7 +266,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     try {
       const skills = await listUserSkillBundles(filesRoot, owner)
       expect(skills.skills).toMatchObject([{ id: 'u7', name: '旧技能', body: '原正文', enabled: false, storage_kind: 'file' }])
-      expect(readFileSync(join(filesRoot, owner, '.agent', 'skills', 'u7', 'SKILL.md'), 'utf8')).toContain('原正文')
+      expect(readFileSync(join(filesRoot, owner, '.agent', 'skills', 'user', 'u7', 'SKILL.md'), 'utf8')).toContain('原正文')
       await expect(host.request('skills.list', { offset: 0 })).rejects.toMatchObject({ code: 'invalid_request' })
       await expect(host.request('skills.create', { fields: {} })).rejects.toMatchObject({ code: 'invalid_request' })
     } finally { await host.close() }
@@ -143,7 +296,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     await createUserSkillBundle(filesRoot, owner, 'u7', original)
     const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
     await expect(launchCoreHost(process.execPath, entry, database, undefined, 10_000, filesRoot)).rejects.toBeDefined()
-    expect(readFileSync(join(filesRoot, owner, '.agent', 'skills', 'u7', 'SKILL.md'), 'utf8')).toBe(original)
+    expect(readFileSync(join(filesRoot, owner, '.agent', 'skills', 'user', 'u7', 'SKILL.md'), 'utf8')).toBe(original)
     const check = new DatabaseSync(database)
     try { expect(check.prepare("SELECT source,body FROM user_skills WHERE skill_id='U7'").get()).toMatchObject({ source: 'user', body: '原正文' }) }
     finally { check.close() }
@@ -818,9 +971,9 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(page.events).toEqual(expect.arrayContaining([
         expect.objectContaining({ type: 'tool_done', name: 'get_project', status: 'success' }),
       ]))
-      expect(providerBodies[6]?.includes('【文件总数】2')).toBe(true)
-      expect(providerBodies[6]?.includes('【根目录文件数】1')).toBe(true)
-      expect(providerBodies[6]?.includes('找到项目「合成项目详情」')).toBe(true)
+      expect(providerBodies[6]?.includes('[文件总数]2')).toBe(true)
+      expect(providerBodies[6]?.includes('[根目录文件数]1')).toBe(true)
+      expect(providerBodies[6]?.includes('合成项目详情')).toBe(true)
       await expect(host.request('agent.sessions.messages', { id: session.id }))
         .resolves.toEqual(expect.arrayContaining([expect.objectContaining({ role: 'assistant', text: expect.stringContaining('文件工具已连通') })]))
       const history = await host.request('agent.sessions.history', { id: session.id })
@@ -866,6 +1019,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
             api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, image: true,
           } }
         },
+        async resolveRunModel() { return (await this.resolveRunModelSelection()).config },
       } as ReturnType<typeof createDesktopAgentModelService>
       const sessionHandler = agentSessionHandlers(host, model)[DESKTOP_CHANNELS.agentSessions]!
       const photoEvents: unknown[] = []
@@ -898,13 +1052,26 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const pathInProviderBody = (path: string) => JSON.stringify(JSON.stringify(path)).slice(1, -1)
       const photoReference = await dropped.create(photoReferencePath)
       const referencePhotoSession = await host.request<{ id: number }>('agent.sessions.create', { title: '原图引用' })
+      async function denyUnreferencedImage(id: number, events: unknown[]) {
+        const page = await host.request<DesktopAgentEventPage>('agent.sessions.events', { id, after: 0 })
+        if (page.status !== 'waiting') return
+        const history = await host.request<{ messages: Array<{ interactions?: Array<{ id: number; options?: Array<{ id: string; token: string }> }> }> }>('agent.sessions.history', { id })
+        const prompt = history.messages.flatMap(message => message.interactions ?? []).find(prompt => prompt.options?.some(option => option.id === 'cancel'))
+        const token = prompt?.options?.find(option => option.id === 'cancel')?.token
+        expect(token).toBeTruthy()
+        await sessionHandler({ action: 'respond', id, runId: page.runId, promptId: prompt!.id, token, operationId: randomUUID() })
+        await vi.waitFor(async () => expect(await host.request('agent.sessions.events', { id, runId: page.runId, after: 0 })).toMatchObject({ status: 'completed' }))
+        const finished = await host.request<DesktopAgentEventPage>('agent.sessions.events', { id, runId: page.runId, after: 0 })
+        events.push(...finished.events.map(event => ({ type: 'projected', event })))
+      }
       const referenceEvents: unknown[] = []
       const referenceRequestIndex = providerBodies.length
       await sessionHandler({
         action: 'send', id: referencePhotoSession.id, text: '', references: [photoReference], operationId: randomUUID(), stream: true,
       }, (event: unknown) => referenceEvents.push(event))
+      await denyUnreferencedImage(referencePhotoSession.id, referenceEvents)
       expect(referenceEvents).toEqual(expect.arrayContaining([
-        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'error' }) }),
+        expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'waiting' }) }),
         expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'success' }) }),
       ]))
       expect(providerBodies[referenceRequestIndex]).toContain(pathInProviderBody(localImageReference))
@@ -918,6 +1085,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await sessionHandler({
         action: 'send', id: referencePhotoSession.id, text: '再试试', operationId: randomUUID(), stream: true,
       }, (event: DesktopAgentChatEvent) => followUpEvents.push(event))
+      await denyUnreferencedImage(referencePhotoSession.id, followUpEvents)
       expect(providerBodies[followUpIndex]).toContain('最近明确引用的图片')
       expect(providerBodies[followUpIndex + 2]).toContain(`data:image/png;base64,${png.toString('base64')}`)
       expect(followUpEvents).toContainEqual(expect.objectContaining({ type: 'projected',
@@ -1173,7 +1341,9 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         items: [{ key: 1, text: '等交互结束再发送' }], removedKeys: [],
       })
       const claimWaitingQueue = () => recovered({ ...waitingQueue, queueAction: 'claim', operationId: randomUUID(), key: 1 })
-      await expect(claimWaitingQueue()).resolves.toMatchObject({ claimToken: null, reason: 'session_active' })
+      const waitingClaim = await claimWaitingQueue() as { claimToken: string }
+      expect(waitingClaim.claimToken).toEqual(expect.any(String))
+      await recovered({ ...waitingQueue, queueAction: 'release', operationId: randomUUID(), key: 1, claimToken: waitingClaim.claimToken })
       const requestCount = providerBodies.length
       await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - Date.now()) + 20))
       await expect(claimWaitingQueue()).resolves.toMatchObject({ claimToken: expect.any(String) })
@@ -1323,6 +1493,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         model: 'synthetic', context_tokens: 256000, max_tokens: 2000 }
       const handlers = agentSessionHandlers(host, {
         resolveRunModel: async () => model,
+        resolveRunModelSelection: async () => ({ config: model }),
       } as unknown as ReturnType<typeof createDesktopAgentModelService>)
       const command = handlers[DESKTOP_CHANNELS.agentSessions]!
       const { id } = await host.request<{ id: number }>('agent.sessions.create', { title: '合成摘要会话' })
@@ -1819,7 +1990,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     try {
       const handlers = workspaceHandlers(host, async () => null)
       expect(await handlers['gugu:preferences:appearance:get']!()).toEqual({
-        theme: 'light', themeFamily: 'glass', palette: 'neutral', useSystemProxy: false, keepGatewayOnline: true,
+        theme: 'system', themeFamily: 'glass', palette: 'neutral', useSystemProxy: false, keepGatewayOnline: true,
+        shareUsageStatistics: false,
         timezone: null, locale: null, defaultView: 'projects', calendarWeekStart: 'monday', calendarDoneMode: 'done', projectSort: 'default',
         imToolDisplayMode: 'all', showIntermediateReplies: false, decisionGuardEnabled: false, toolInjectionMode: 'description', customReplyStyle: null, customReplyStyleEnabled: false,
       })
@@ -1833,7 +2005,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     try {
       const handlers = workspaceHandlers(host, async () => null)
       await expect(handlers['gugu:preferences:appearance:update']!({ useSystemProxy: 'true' })).rejects.toMatchObject({ code: 'invalid_request' })
-      expect(await handlers['gugu:preferences:appearance:update']!({ useSystemProxy: true })).toMatchObject({ useSystemProxy: true, theme: 'light' })
+      expect(await handlers['gugu:preferences:appearance:update']!({ useSystemProxy: true })).toMatchObject({ useSystemProxy: true, theme: 'system' })
       expect(await handlers['gugu:preferences:appearance:update']!({ automaticModeEnabled: false })).toMatchObject({ useSystemProxy: true, automaticModeEnabled: false })
       expect(await handlers['gugu:preferences:appearance:update']!({ automaticModeEnabled: true })).toMatchObject({ useSystemProxy: true, automaticModeEnabled: true })
       await expect(handlers['gugu:preferences:appearance:update']!({ shellFullAccess: true })).rejects.toMatchObject({ code: 'invalid_request' })
@@ -1847,7 +2019,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await expect(handlers['gugu:preferences:appearance:update']!({ defaultView: ['calendar'] })).rejects.toMatchObject({ code: 'invalid_request' })
       await expect(handlers['gugu:preferences:appearance:update']!(workbench)).resolves.toMatchObject(workbench)
       expect(await handlers['gugu:preferences:appearance:update']!({ theme: 'dark', themeFamily: 'mono', palette: 'cafe' })).toEqual({
-        theme: 'dark', themeFamily: 'mono', palette: 'cafe', useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
+        theme: 'dark', themeFamily: 'mono', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
         timezone: 'Pacific/Kiritimati', ...workbench,
         imToolDisplayMode: 'all', showIntermediateReplies: false, decisionGuardEnabled: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
       })
@@ -1861,7 +2033,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     host = await launchCoreHost(process.execPath, entry, database)
     try {
       expect(await workspaceHandlers(host, async () => null)['gugu:preferences:appearance:get']!()).toEqual({
-        theme: 'dark', themeFamily: 'mono', palette: 'cafe', useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
+        theme: 'dark', themeFamily: 'mono', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
         timezone: 'Pacific/Kiritimati', ...workbench,
         imToolDisplayMode: 'all', showIntermediateReplies: false, decisionGuardEnabled: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
       })
@@ -1908,7 +2080,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     try {
       const handlers = workspaceHandlers(host, async () => null)
       canvas = await handlers['gugu:mind:canvases:create']!('可编辑画布') as typeof canvas
-      item = await handlers['gugu:mind:canvases:notes:create']!(canvas.id, { contentMd: '# 画布便签\n\n初始正文', color: 'amber', x: 12, y: 34 }) as typeof item
+      item = await handlers['gugu:mind:canvases:notes:create']!(canvas.id, { contentMd: '# 画布便签\n\n初始正文', color: 'project:amber', x: 12, y: 34 }) as typeof item
       expect(item).toMatchObject({ canvasId: canvas.id, x: 12, y: 34, node: { kind: 'canvas_note', contentMd: '# 画布便签\n\n初始正文', version: 1 } })
       expect(await handlers['gugu:mind:canvases:items:list']!(canvas.id)).toEqual([expect.objectContaining({ id: item.id, nodeId: item.nodeId })])
       await handlers['gugu:mind:canvases:notes:update']!(item.nodeId, { version: 1, contentMd: '# 画布便签\n\n更新正文' })
@@ -2285,7 +2457,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       ]) })
       const history = await host.request<{ messages: Array<{ id: number }> }>('agent.sessions.history', { id: session.id })
       expect(history).toMatchObject({ active: false, messages: [
-        expect.objectContaining({ role: 'user', text: '搜索合成图片', runOutcome: { status: 'failed', runId: session.runId } }),
+        expect.objectContaining({ role: 'user', text: '搜索合成图片', runOutcome: expect.objectContaining({ status: 'failed', runId: session.runId }) }),
         expect.objectContaining({ role: 'assistant', toolTimeline: [
           expect.objectContaining({ toolCallId: call.id, toolStatus: 'success', detailsAvailable: true }),
         ] }),

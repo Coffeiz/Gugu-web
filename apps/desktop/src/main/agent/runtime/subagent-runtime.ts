@@ -5,6 +5,7 @@ import { desktopFileReferenceKey, droppedFileReferenceId, readDesktopTurnReferen
 import { createKyselyPreferenceDocumentStore } from '#core-source/preferences/document-store.js'
 import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS } from '#core-source/contracts/index.js'
 import { sql, type Kysely } from 'kysely'
+import { manageDesktopSessionShellMode } from '#core-source/agent/sessions/desktop.js'
 import { readAgentSessionContext } from '#core-source/agent/sessions/list.js'
 import { createSubagentDeliveryStore } from '#core-source/agent/subagent/delivery-store.js'
 import { flushBackgroundWaits, readBackgroundWakeCandidates, readNextBackgroundWaitDeadline } from '#core-source/agent/subagent/background-wait.js'
@@ -27,7 +28,7 @@ import { isAbsolute } from 'node:path'
 import { createDesktopShellTool } from '#core-source/runtime/desktop-shell.js'
 import { createSqliteToolConfirmation, describeSqliteDelegatedConfirmation } from '#core-source/agent/interactions/sqlite-confirmation.js'
 import { readDroppedFileExcerpt } from '#core-source/runtime/desktop-file-excerpt.js'
-import { createAgentShellTool } from '#core-source/agent/tools/shell/index.js'
+import { createDesktopAgentShellTool } from '#core-source/agent/tools/shell/index.js'
 import { createToolRegistry } from '#core-source/agent/tools/registry.js'
 import type { CanonicalContextPorts } from '#core-source/agent/ports.js'
 import { randomUUID } from 'node:crypto'
@@ -219,30 +220,39 @@ export function createDesktopSubagentRuntime(options: {
       signal.throwIfAborted()
       if (!matches(candidate) || !await workspaceCurrent(tx) || !(await configuredAgentTools(['shell'], signal)).length) return false
       const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
-      const result = await sql`SELECT 1 FROM agent_run_leases l JOIN agent_run_checkpoints p ON p.user_id=l.user_id
+      // 父 Run 正常结束后，未交付的后台子任务仍由自己的租约执行。
+      const result = await sql`SELECT 1 FROM agent_run_leases l
+        JOIN agent_subagent_executions e ON e.child_run_id=l.run_id AND e.child_session_id=l.session_id
+        JOIN agent_subagent_deliveries d ON d.child_run_id=e.child_run_id
+          AND d.owner_id=${ownerId} AND d.parent_session_id=${parent.sessionId} AND d.parent_run_id=${parent.runId}
+          AND d.status IN ('queued','running')
+        JOIN agent_run_checkpoints p ON p.user_id=l.user_id
         AND p.session_id=${parent.sessionId} AND p.run_id=${parent.runId}
         WHERE l.user_id=${owner} AND l.session_id=${identity.sessionId} AND l.run_id=${identity.runId}
-          AND l.expires_at_ms>${Date.now()} AND p.status IN ('running','waiting')
+          AND l.expires_at_ms>${Date.now()} AND p.status IN ('running','waiting','completed')
           AND NOT EXISTS (SELECT 1 FROM agent_run_controls c WHERE c.user_id=l.user_id AND c.cancel_requested=1
             AND ((c.session_id=p.session_id AND c.run_id=p.run_id) OR (c.session_id=l.session_id AND c.run_id=l.run_id)))`.execute(tx)
       signal.throwIfAborted()
       return result.rows.length === 1
     }
     const { directoryId: directory, available } = await parentWorkspace(parent)
-    const readRoot = async () => {
-      if (!directory || !available || !await workspaceCurrent()) return null
-      const root = await hostRequest('agent.files.workspaceRoot', { directoryId: directory }, signal)
+    const { rows: [remoteParent] } = await sql`SELECT 1 FROM desktop_im_sessions
+      WHERE owner_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')} AND session_id=${Number(parent.sessionId)}`.execute(db)
+    const readShellMode = remoteParent ? undefined : () => manageDesktopSessionShellMode(db, parent.ownerId, Number(parent.sessionId))
+    const readRoot = async (requestSignal: AbortSignal) => {
+      if ((directory && !available) || (!directory && !readShellMode) || !await workspaceCurrent()) return null
+      const root = await hostRequest('agent.files.workspaceRoot', { directoryId: directory ?? 'personal' }, requestSignal)
       return root && typeof root === 'object' && 'path' in root && typeof root.path === 'string' && isAbsolute(root.path)
         && 'identity' in root && typeof root.identity === 'string' ? { path: root.path, identity: root.identity } : null
     }
-    const sharedRoot = launch.workspaceFingerprint && !resourceRefs.length ? await readRoot() : null
+    const sharedRoot = !resourceRefs.length && (launch.workspaceFingerprint || readShellMode) ? await readRoot(signal).catch(() => null) : null
     const enabledShell = !resourceRefs.length && (!directory || sharedRoot)
       ? await createDesktopShellTool(db, createSqliteToolConfirmation(db, authorizedChildShell, "shell"), digest,
         async scope => await authorizedChildShell(db, scope.identity, scope.signal) ? await readDesktopShellPreferences() : null,
         sharedRoot ? async () => {
-          const current = await readRoot()
+          const current = await readRoot(AbortSignal.timeout(5_000))
           return current?.identity === sharedRoot.identity && current.path === sharedRoot.path ? current : null
-        } : undefined, parent, moveShellTargetToTrash) : undefined
+        } : undefined, parent, moveShellTargetToTrash, readShellMode) : undefined
     const referenceShell = resourceRefs.length ? createSearcherReferenceShell(async (ref, scope, maxOutputChars) => {
       if (!await authorizedChildShell(db, scope.identity, scope.signal) || !(await readDesktopShellPreferences()).shellEnabled)
         return { kind: "completed", successful: false, executed: false, mutated: false, value: { error: "Shell 权限已失效" } }
@@ -256,10 +266,10 @@ export function createDesktopSubagentRuntime(options: {
       return { kind: "completed", successful: true, executed: true, mutated: false,
         value: { stdout: file.text.slice(0, maxOutputChars), name: file.name, truncated: file.text.length > maxOutputChars } }
     }) : undefined
-    const shell = referenceShell ?? enabledShell ?? createAgentShellTool(async () => ({
+    const shell = referenceShell ?? enabledShell ?? createDesktopAgentShellTool(async () => ({
       kind: "completed", successful: false, executed: false, mutated: false,
       value: { error: "当前工作区或 Shell 隔离环境不可用" },
-    }), "按父会话权限执行 Shell。", false)
+    }), "按父会话权限执行 Shell。")
     const tools = createToolRegistry({
       tools: definitions, confirmationGatedDestructiveTools: [shell],
       authorize: async (candidate, name) => matches(candidate) && await workspaceCurrent() && (await configuredAgentTools([name])).length === 1,

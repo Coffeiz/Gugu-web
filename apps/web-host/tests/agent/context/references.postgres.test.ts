@@ -61,7 +61,7 @@ test('磁盘文件引用和正文组装在同一条消息中，沙盒路径从�
     assert.match((content[0] as { text: string }).text, /\[路径\]"\/personal\/资料\/会议记录\.md"/)
     assert.match((content[0] as { text: string }).text, /\[相对路径\]"资料\/会议记录\.md"/)
     assert.doesNotMatch(JSON.stringify(content), /客户端伪造|个人文件/)
-    assert.match((content[0] as { text: string }).text, /gugu:\/\/open-object\/file\/path-/)
+    assert.match((content[0] as { text: string }).text, /gugu:\/\/open-object\/file\/\/personal\//)
     assert.deepEqual(content[1], { type: 'text', text: message })
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -79,7 +79,7 @@ test('文件技能引用限定当前用户并注入沙盒目录', async () => {
     const result = await resolveAgentChatReferences(db, owner, input, root)
     assert.ok(result)
     assert.match(JSON.stringify(result), /技能名称/u)
-    assert.match(JSON.stringify(result), /\/workspace\/\.agent\/skills\/demo/u)
+    assert.match(JSON.stringify(result), /\/skills\/user\/demo/u)
     assert.doesNotMatch(JSON.stringify(result), /不应注入的正文|伪造名称/u)
     assert.equal(await resolveAgentChatReferences(db, other, input, root), null)
     for (const id of ['U1', 1]) {

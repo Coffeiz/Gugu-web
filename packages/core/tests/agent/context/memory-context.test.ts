@@ -57,7 +57,7 @@ describe('Agent 记忆上下文读取', () => {
       id: `p${index}`, text: `无关模式${index}`, kind: 'observed', conf: 0.9, imp: 3, ts: 100,
     }))
     patterns.push({ id: 'related', text: '喜欢猫', kind: 'observed', conf: 0.9, imp: 3, ts: 100 })
-    const files = { [`${owner}/.agent/memories/pattern.json`]: JSON.stringify(patterns) }
+    const files: Record<string, string> = { [`${owner}/.agent/memories/pattern.json`]: JSON.stringify(patterns) }
     const result = await loadAgentMemoryContext({ ownerId: owner, query: '喜欢猫', now: 125_000,
       storage: { async readText({ key }) { return files[key] ?? null } } })
     expect(result.pattern.split('\n')).toHaveLength(50)
@@ -72,7 +72,7 @@ describe('Agent 记忆上下文读取', () => {
     const first = '甲'.repeat(3200)
     const second = '乙'.repeat(1600)
     const memory = `${first}\n\n${second}`
-    const files = { [`${owner}/.agent/memories/pattern.json`]: JSON.stringify(patterns), [`${owner}/.agent/memories/memory.md`]: memory }
+    const files: Record<string, string> = { [`${owner}/.agent/memories/pattern.json`]: JSON.stringify(patterns), [`${owner}/.agent/memories/memory.md`]: memory }
     const chunkKey = (value: string) => createHash('md5').update(value.trim()).digest('hex').slice(0, 12)
     let embeds = 0
     const vectors = {

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createCalendarDeletePort, createCalendarDeleteTool, describeCalendarDeleteTargets, type CalendarDeleteConfirmationPort } from '../../../src/agent/tools/calendar/index.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 import type { ToolCall } from '../../../src/agent/models.js'
@@ -65,7 +65,7 @@ it('标题候选先冻结目标；确认后同一事务软删事件、停用提�
   })
   const waiting = await tools.tools.dispatch(call(input), scope())
   expect(waiting.kind).toBe('waiting')
-  expect((await sql`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]!.deleted_at).toBeNull()
+  expect(((await sql<{ deleted_at: string | null }>`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]! as { deleted_at: string }).deleted_at).toBeNull()
 
   const confirmed = scope({ interactionId: 'interaction', receiptId: 'receipt', status: 'confirmed', value: null })
   expect(await tools.tools.dispatch(call(input), confirmed)).toMatchObject({
@@ -89,7 +89,7 @@ it('批量目标按 ID 排序并原子提交；越权、缺失目标、未确认
   const missing = await tools.tools.dispatch(call({ event_ids: [1, 999] }, 'missing'), scope())
   expect(missing).toMatchObject({ kind: 'completed', successful: false })
   expect(await tools.tools.dispatch(call({ event_id: 3 }, 'other-owner'), scope())).toMatchObject({ kind: 'completed', successful: false, value: { error: '事件不存在' } })
-  expect((await sql`SELECT deleted_at FROM calendar_events WHERE user_id=${owner.replaceAll('-', '')} ORDER BY id`.execute(core.db)).rows.every(row => row.deleted_at === null)).toBe(true)
+  expect((await sql<{ deleted_at: string | null }>`SELECT deleted_at FROM calendar_events WHERE user_id=${owner.replaceAll('-', '')} ORDER BY id`.execute(core.db)).rows.every(row => row.deleted_at === null)).toBe(true)
   const waiting = await tools.tools.dispatch(call({ event_ids: [2, 1] }), scope())
   expect(waiting.kind).toBe('waiting')
   expect(resolved).toMatchObject({ targetIds: { eventIds: [1, 2], reminderIds: [1, 2] } })
@@ -102,7 +102,7 @@ it('批量目标按 ID 排序并原子提交；越权、缺失目标、未确认
       { deleted_event_id: 2, title: '周报评审', deleted_reminders: 1 },
     ] },
   })
-  expect((await sql`SELECT deleted_at FROM calendar_events WHERE user_id=${other.replaceAll('-', '')}`.execute(core.db)).rows[0]!.deleted_at).toBeNull()
+  expect(((await sql<{ deleted_at: string | null }>`SELECT deleted_at FROM calendar_events WHERE user_id=${other.replaceAll('-', '')}`.execute(core.db)).rows[0]! as { deleted_at: string }).deleted_at).toBeNull()
   expect((await sql`SELECT id FROM undo_operations`.execute(core.db)).rows).toHaveLength(1)
   expect(published).toHaveLength(3)
   allowed = false
@@ -116,8 +116,8 @@ it('确认 claim 拒绝时事务、事件、提醒与通知全部保持未变', 
   expect((await tools.tools.dispatch(call(input), scope())).kind).toBe('waiting')
   const confirmed = scope({ interactionId: 'interaction', receiptId: 'receipt', status: 'confirmed', value: null })
   expect(await tools.tools.dispatch(call(input), confirmed)).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-  expect((await sql`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]!.deleted_at).toBeNull()
-  expect((await sql`SELECT enabled FROM scheduled_tasks WHERE id=1`.execute(core.db)).rows[0]!.enabled).toBe(1)
+  expect(((await sql<{ deleted_at: string | null }>`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]! as { deleted_at: string }).deleted_at).toBeNull()
+  expect(((await sql`SELECT enabled FROM scheduled_tasks WHERE id=1`.execute(core.db)).rows[0]! as { enabled: string }).enabled).toBe(1)
   expect((await sql`SELECT id FROM undo_operations`.execute(core.db)).rows).toHaveLength(0)
   expect(published).toHaveLength(0)
 })
@@ -132,7 +132,7 @@ it('事务内 claim 期间提醒发生变化时拒绝删除并回滚 claim 副�
   expect(await tools.tools.dispatch(call(input), confirmed)).toMatchObject({ successful: false, mutated: false,
     value: { error: '日历事件删除确认已使用或目标已变化' } })
   expect((await sql`SELECT name,enabled FROM scheduled_tasks WHERE id=1`.execute(core.db)).rows[0]).toMatchObject({ name: '活动提醒', enabled: 1 })
-  expect((await sql`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]!.deleted_at).toBeNull()
+  expect(((await sql<{ deleted_at: string | null }>`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]! as { deleted_at: string }).deleted_at).toBeNull()
   expect((await sql`SELECT id FROM undo_operations`.execute(core.db)).rows).toHaveLength(0)
   expect(published).toHaveLength(0)
 })
@@ -146,7 +146,7 @@ it('确认等待期间事件版本变化后拒绝执行', async () => {
   expect(await tools.tools.dispatch(call(input), confirmed)).toMatchObject({ kind: 'completed', successful: false, mutated: false,
     value: { error: '日历事件删除确认无效或已过期' } })
   expect(claims).toBe(0); expect(published).toHaveLength(0)
-  expect((await sql`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]!.deleted_at).toBeNull()
+  expect(((await sql<{ deleted_at: string | null }>`SELECT deleted_at FROM calendar_events WHERE id=1`.execute(core.db)).rows[0]! as { deleted_at: string }).deleted_at).toBeNull()
   expect((await sql`SELECT id FROM undo_operations`.execute(core.db)).rows).toHaveLength(0)
 })
 

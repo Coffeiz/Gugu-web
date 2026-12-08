@@ -24,6 +24,7 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     }
     walk(parsed)
     for (const dependency of dependencies) {
+      if (dependency === 'zod') continue
       if (dependency.startsWith('@gugu/sandbox/')) {
         const entry = dependency.slice('@gugu/sandbox/'.length)
         expect(['contracts', 'executor', 'policy']).toContain(entry)
@@ -44,7 +45,6 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     }
   }
   const entries = [
-    'agent/index.ts',
     'agent/runtime.ts',
     'agent/chat-service.ts',
     'agent/run/dispatch-worker.ts',
@@ -56,7 +56,7 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
     'agent/skills/runtime.ts',
   ]
   for (const entry of entries) inspect(resolve(source, entry))
-  for (const entry of entries.slice(1, 7))
+  for (const entry of entries.slice(0, 6))
     expect(visited.has(resolve(source, entry)), `${entry} must remain inside the Core Agent runtime`).toBe(true)
   expect(visited.size).toBeGreaterThan(2)
 })

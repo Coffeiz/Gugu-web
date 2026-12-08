@@ -119,13 +119,17 @@ input[type="checkbox"]:not(.arco-checkbox-icon):not(.app-checkbox__input):disabl
    在同一块画布上并排出现（贴纸 vs 文件/项目引用卡）时，0.05s 的差距肉眼可辨，抬起速度
    看着不一致。 */
 .hover-card-fx {
-  /* 不在静止态常驻 will-change：页面上的卡片数量较多时会制造大量合成层；阴影也不做
-     连续插值，避免快速掠过卡片时同时触发多张卡片的持续 paint。 */
-  transition: transform var(--motion-hover-card) cubic-bezier(0.34,1.2,0.64,1);
+  /* 不在静止态常驻 will-change：页面上的卡片数量较多时会制造大量合成层。 */
+  /* box-shadow 必须一起过渡：只过渡 transform 时悬停阴影是瞬间切换的。前提是静止态与悬停态
+     阴影层数一致（层数不同无法插值，浏览器会直接跳变）——项目卡族走 --project-card-shadow /
+     --project-card-hover-shadow（映射到 --elevation-card-outer / -hover-outer：与通用卡片同样三层，
+     但不含 inset 高光），通用卡片走 --elevation-card / --elevation-card-hover（三层 + inset）。任何给 .hover-card-fx 元素写自定义静止阴影的组件都要保证层数对齐。 */
+  transition: transform var(--motion-hover-card) cubic-bezier(0.34,1.2,0.64,1),
+              box-shadow var(--motion-hover-card) ease;
 }
 .hover-card-fx:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(80,90,110,0.13);
+  box-shadow: var(--elevation-card-hover);
 }
 .hover-card-fx:active:not(:has(:active)) {
   transform: translateY(1px);
@@ -135,11 +139,17 @@ input[type="checkbox"]:not(.arco-checkbox-icon):not(.app-checkbox__input):disabl
    才下沉：编辑、阶段、颜色、待办、删除和之后新增的所有控件都会自然保持 hover 状态，
    不再靠一份会漏项的子元素白名单逐个撤销。画布贴纸的连接提示移至 canvas-card-effects.css。 */
 .press-fx {
+  /* 静止态也要给一份三层全透明的按钮投影：悬停档是三层，静止档若是 none 或层数不同，
+     box-shadow 无法插值，悬停阴影会瞬间出现。 */
+  box-shadow: var(--button-shadow-rest);
   transition: transform var(--motion-hover-control) ease, opacity var(--motion-hover-control) ease, box-shadow var(--motion-hover-card) ease-out;
 }
-.press-fx.press-fx:hover {
-  --topbar-btn-shadow: 0 4px 14px rgba(80,90,110,0.3);
-  box-shadow: 0 4px 14px rgba(80,90,110,0.3) !important;   /* 按钮面积更小，阴影提到 30% 才看得见；仍不做上浮 */
+/* 不再用 .press-fx.press-fx + !important 强行覆盖：那条会把带内高光的按钮（ActionButton primary
+   静止是 inset + 三层）压成三层，层数变化导致悬停阴影瞬间跳变。组件自己的 hover 规则特异度更高，
+   现在由组件持有；这条只服务没有自定义阴影的原生按钮。 */
+.press-fx:hover {
+  --topbar-btn-shadow: var(--button-shadow-hover);
+  box-shadow: var(--button-shadow-hover);
 }
 .press-fx:active {
   transform: translateY(1px);

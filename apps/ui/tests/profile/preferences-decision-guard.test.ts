@@ -5,13 +5,14 @@ import { localPreferencesAccessKey } from '@/services/localPreferencesAccess'
 import { expect, it, vi } from 'vitest'
 import { usePreferencesStore } from '@/stores/preferences'
 
-const ports = vi.hoisted(() => ({ appearance: vi.fn(), updateAppearance: vi.fn(), updateWeb: vi.fn() }))
+const ports = vi.hoisted(() => ({ appearance: vi.fn(), updateAppearance: vi.fn(), updateWeb: vi.fn(), agentPreference: vi.fn() }))
 
 vi.mock('@/services/api', () => ({ preferencesApi: { update: ports.updateWeb } }))
 
 function createLocalPreferencesStore() {
   const pinia = createPinia()
   createApp({}).provide(localPreferencesAccessKey, {
+    agentPreference: ports.agentPreference,
     appearance: ports.appearance,
     updateAppearance: ports.updateAppearance,
     clearAgentMemory: vi.fn(),
@@ -57,24 +58,31 @@ it('桌面回复风格支持编辑、上传和停用，使用本机偏好接口'
   ports.appearance.mockResolvedValue({ customReplyStyle: '旧风格', customReplyStyleEnabled: true })
   ports.updateAppearance.mockImplementation(async patch => patch)
 
+  let content = '旧风格', enabled = true
+  ports.agentPreference.mockImplementation(async (_kind, patch) => {
+    content = patch && 'content' in patch ? patch.content ?? '' : content
+    enabled = patch && 'enabled' in patch ? patch.enabled : enabled
+    return { content, enabled, revision: 'synthetic-revision' }
+  })
   await preferences.fetch()
+  await preferences.fetchAgentPreferences()
   expect(preferences.customReplyStyle).toBe('旧风格')
   await preferences.saveCustomReplyStyle('  编辑后的风格  ')
   expect(preferences.customReplyStyle).toBe('编辑后的风格')
-  expect(ports.updateAppearance).toHaveBeenLastCalledWith({ customReplyStyle: '编辑后的风格' })
+  expect(ports.agentPreference).toHaveBeenLastCalledWith('reply-style', { content: '编辑后的风格' })
 
   const text = new TextEncoder().encode('上传的风格')
   const file = new File([text], 'reply-style.md')
   Object.defineProperty(file, 'arrayBuffer', { value: async () => text.buffer })
   await preferences.uploadCustomReplyStyle(file)
   expect(preferences.customReplyStyle).toBe('上传的风格')
-  expect(ports.updateAppearance).toHaveBeenLastCalledWith({ customReplyStyle: '上传的风格' })
+  expect(ports.agentPreference).toHaveBeenLastCalledWith('reply-style', { content: '上传的风格' })
   await expect(preferences.uploadCustomReplyStyle(new File([], 'style.pdf'))).rejects.toThrow('Markdown 或 TXT')
 
   ports.updateAppearance.mockResolvedValueOnce({ customReplyStyle: '上传的风格', customReplyStyleEnabled: false })
   await preferences.saveCustomReplyStyleEnabled(false)
   expect(preferences.customReplyStyle).toBe('上传的风格')
   expect(preferences.customReplyStyleEnabled).toBe(false)
-  expect(ports.updateAppearance).toHaveBeenLastCalledWith({ customReplyStyleEnabled: false })
+  expect(ports.agentPreference).toHaveBeenLastCalledWith('reply-style', { enabled: false })
   expect(ports.updateWeb).not.toHaveBeenCalled()
 })

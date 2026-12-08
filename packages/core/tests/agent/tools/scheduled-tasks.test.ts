@@ -1,3 +1,4 @@
+import { completedValue } from '../../fixtures/tool-result.js'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -73,10 +74,10 @@ it('create/update 经注册器保存精确时间窗、保留省略字段并按�
         const row = await tx.insertInto('scheduled_tasks').values({
           user_id: rawOwner.replaceAll('-', ''), event_id: null, reminder_lead_minutes: null, workspace_id: null,
           filesystem_authorization_grant_id: null, execution_mode: input.execution_mode === 'reminder' ? 'reminder' : 'instruction', name: String(input.name), payload: String(input.payload ?? ''),
-          cron: schedule.cron, schedule_kind: schedule.schedule_kind, interval_minutes: schedule.interval_minutes,
+          cron: schedule.cron ?? '', schedule_kind: schedule.schedule_kind, interval_minutes: schedule.interval_minutes,
           start_at: scheduleTimestamp(schedule.start_at), end_at: scheduleTimestamp(schedule.end_at),
           channels: String(input.channels ?? 'web'), enabled: input.enabled === false ? 0 : 1,
-          delivery_targets: input.delivery_targets == null ? null : JSON.stringify(input.delivery_targets),
+          delivery_targets: input.delivery_targets == null ? '{}' : JSON.stringify(input.delivery_targets),
           authorized_tools: JSON.stringify([]), email_attachment_file_paths: JSON.stringify([]), last_run_at: null,
           last_run_failed: null, created_at: '2026-09-05 00:00:00', updated_at: '2026-09-05 00:00:00',
         }).returning('id').executeTakeFirstOrThrow()
@@ -111,7 +112,7 @@ it('create/update 经注册器保存精确时间窗、保留省略字段并按�
       cron: '*/10 * * * *', schedule_status: 'active', start_at: '2099-09-05T10:30:00Z',
       end_at: '2099-09-05T11:30:00Z',
     } })
-    expect(await dispatch('create-once', 'create_scheduled_task', input)).toMatchObject({ successful: true, mutated: false, value: created.value })
+    expect(await dispatch('create-once', 'create_scheduled_task', input)).toMatchObject({ successful: true, mutated: false, value: completedValue(created) })
     const updated = await dispatch('update-once', 'update_scheduled_task', { task_id: 1, schedule_name: '更新窗口', execution_mode: 'reminder', start_at: null })
     expect(updated).toMatchObject({ successful: true, mutated: true, value: {
       success: true, id: 1, name: '更新窗口', execution_mode: 'reminder', start_at: null, end_at: '2099-09-05T11:30:00Z',

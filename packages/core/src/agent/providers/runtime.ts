@@ -483,10 +483,10 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       yield { type: 'error', error, contextOverflow: error.code === 'context_overflow' && !error.options.outputStarted }
     } finally { finishTiming('cancelled') }
   }
-  async completeBranch(input: BranchInput<ProviderWire> & { modelIdentity: string; scenario?: BranchName; outputMode?: 'text' | 'json'; maxOutputTokens?: number | null; cacheSingleflight?: boolean; thinking?: string | null }, signal = new AbortController().signal) {
+  async completeBranch(input: BranchInput<ProviderWire> & { modelIdentity: string; scenario?: BranchName; outputMode?: 'text' | 'json'; maxOutputTokens?: number | null; cacheSingleflight?: boolean; thinking?: string | null }, signal: AbortSignal = new AbortController().signal) {
     return this.#completeModelTask(input, signal)
   }
-  async #completeModelTask(input: BranchInput<ProviderWire> & { modelIdentity: string; scenario?: BranchName; outputMode?: 'text' | 'json'; maxOutputTokens?: number | null; cacheSingleflight?: boolean; thinking?: string | null }, signal = new AbortController().signal) {
+  async #completeModelTask(input: BranchInput<ProviderWire> & { modelIdentity: string; scenario?: BranchName; outputMode?: 'text' | 'json'; maxOutputTokens?: number | null; cacheSingleflight?: boolean; thinking?: string | null }, signal: AbortSignal = new AbortController().signal) {
     const identity = { ownerId: input.ownerId, sessionId: input.sessionId, runId: input.runId ?? 'branch' }
     const observationIdentity = input.observationIdentity ?? identity
     const selected = await this.#selection(identity, input.modelIdentity, signal, input.scenario === 'reflection' ? 'reflection' : undefined)
@@ -596,7 +596,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       },
     }
   }
-  async summaryProjection(identity: RunIdentity, modelIdentity: string, signal = new AbortController().signal): Promise<Pick<SummaryGenerationPorts<ProviderWire>, 'transformProjection'>> {
+  async summaryProjection(identity: RunIdentity, modelIdentity: string, signal: AbortSignal = new AbortController().signal): Promise<Pick<SummaryGenerationPorts<ProviderWire>, 'transformProjection'>> {
     const { policy, driver, accessScopeHash } = await this.#selection(identity, modelIdentity, signal)
     return { transformProjection: (projection, stage) => {
       const wire = projection.wire
@@ -610,7 +610,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       return { projection: { ...clone(projection), dynamicTailSize: 0, wire: { ...clone(wire), messages: transformed.messages, stableRowCount: transformed.messages.length } }, changedMessages: transformed.changedMessages }
     } }
   }
-  async completeText(identity: RunIdentity, modelIdentity: string, prompt: string, maxTokens: number | null = 800, signal = new AbortController().signal): Promise<string> {
+  async completeText(identity: RunIdentity, modelIdentity: string, prompt: string, maxTokens: number | null = 800, signal: AbortSignal = new AbortController().signal): Promise<string> {
     const { config, policy, driver } = await this.#selection(identity, modelIdentity, signal)
     const result = await this.#shortCall(identity, config, policy, dependencies => driver.complete({ config, policy, history: driver.project([{ role: 'user', content: prompt }], config, policy, { digest: this.options.digest }), system: '', tools: [], signal,
       scope: { ...identity, round: 0, modelIdentity, accessScopeHash: '' }, purpose: 'standalone', maxOutputTokens: outputBudget(config, policy, maxTokens) },

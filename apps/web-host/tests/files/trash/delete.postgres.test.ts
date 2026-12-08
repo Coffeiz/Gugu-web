@@ -23,7 +23,7 @@ function fakePool(state: { file: Record<string, unknown>; undoWrites: number; co
       if (normalized.startsWith('SELECT PG_ADVISORY_XACT_LOCK')) return { rows: [], rowCount: 1 }
       if (normalized.includes('FROM CORE_OPERATION_RECEIPTS')) {
         const receipt = state.receipts?.get(String(values[1]))
-        return { rows: receipt ? [receipt as Row] : [], rowCount: receipt ? 1 : 0 }
+        return { rows: receipt ? [receipt as Row & typeof receipt] : [], rowCount: receipt ? 1 : 0 }
       }
       if (normalized.startsWith('INSERT INTO CORE_OPERATION_RECEIPTS')) {
         state.receipts?.set(String(values[1]), { method: String(values[2]), fingerprint: String(values[3]), result_json: String(values[4]) })

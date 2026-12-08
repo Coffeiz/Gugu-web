@@ -110,5 +110,13 @@
     "productionEntry": "工具卡片运行计时、异步详情加载与展开",
     "keyBehavior": "运行中实时计时，结束后显示持久耗时；详情返回前保持折叠，就绪后只展开一次；缓存不重复请求，取消、失败重试和虚拟滚动卸载不误展开",
     "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/GuguChatCreditError.test.ts": {
+    "domain": "chat-credit",
+    "layer": "L2",
+    "owner": "apps/ui/src/shared/components/common/gugu-chat",
+    "productionEntry": "GuguChatMessageRow.vue",
+    "keyBehavior": "余额不足终态显示充值入口并避免重复提示",
+    "ci": "ui-vitest"
   }
 }

@@ -52,7 +52,6 @@ describe('共享 Agent 自动 RAG 上下文构建器', () => {
     const excluded = await build({ ...input, history: [{
       ...identity, id: 'history-1', conversationSeq: 1, role: 'user', content: [],
       contentJson: [{ type: 'knowledge-context', content_hashes: [contentHash] }],
-      baselineSeq: 0, baselineHash: null, snapshotHash: null,
     }] })
     expect(excluded.injected).toBe(false)
     expect(excluded.reason).toBe('no_hits')

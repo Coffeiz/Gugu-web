@@ -90,6 +90,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.im.authorizeGroupTool') return false
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
@@ -127,6 +128,74 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
         () => loadSqliteAgentRunSecret(runtime.db, path)))).toContain('第 50 轮合成正文。')
     } finally { releaseProvider() }
   })
+
+  it('工具执行后续轮返回 402，聊天、历史和 IM 都收到余额不足终态', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-credit-run-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    let round = 0
+    const provider = createServer(async (_request, response) => {
+      if (++round > 1) {
+        response.writeHead(402, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ error: { code: 'insufficient_credits' } }))
+        return
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const tool = { index: 0, id: 'credit-test-tool', type: 'function', function: { name: 'call_tool',
+        arguments: JSON.stringify({ tool_name: 'get_current_time', arguments: {} }) } }
+      response.end(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [tool] }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+    const address = provider.address()
+    if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
+    const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.log.append') return null
+      if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method.endsWith('.available')) return false
+      throw new Error('未预期的宿主请求')
+    })
+    cleanups.push(async () => {
+      await runs.close()
+      await runtime.close()
+      await new Promise<void>(resolve => provider.close(() => resolve()))
+      await rm(directory, { recursive: true, force: true })
+    })
+    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成积分耗尽'))
+    const { run_id: runId } = await runs.start(session.id, '查询时间', 'synthetic-credit-run', {
+      provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+      api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
+    })
+    const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
+    await expect.poll(async () => (await read(session.id, runId, 0, true)).status, { timeout: 10_000 }).toBe('failed')
+    expect(round).toBe(2)
+    const chat = await read(session.id, runId, 0)
+    expect(chat.events).toContainEqual(expect.objectContaining({ type: 'tool_done', name: 'get_current_time' }))
+    const outcome = expect.objectContaining({ status: 'failed', runId, errorCode: 'insufficient_credits' })
+    expect(chat.events.slice(-2)).toEqual([
+      expect.objectContaining({ type: 'error', run_outcome: outcome }),
+      expect.objectContaining({ type: 'done', run_id: runId }),
+    ])
+    const history = await readDesktopAgentHistoryPage(runtime.db, ownerId, session.id, undefined,
+      () => loadSqliteAgentRunSecret(runtime.db, path))
+    expect(history.messages).toContainEqual(expect.objectContaining({ role: 'user', runOutcome: outcome }))
+    for (const streaming of [true, false]) {
+      const im = await read(session.id, runId, 0, false, true, streaming)
+      expect(im.events.filter(event => event.type === 'im_credit_error')).toEqual([
+        expect.objectContaining({ text: expect.stringContaining('咕咕云余额不足') }),
+      ])
+      if (streaming) {
+        expect(im.events.filter(event => event.type.startsWith('im_')).slice(-2)).toEqual([
+          expect.objectContaining({ type: 'im_stream', runEvent: expect.objectContaining({
+            type: 'final', payload: { status: 'failed', errorCode: 'insufficient_credits' },
+          }) }),
+          expect.objectContaining({ type: 'im_credit_error' }),
+        ])
+      }
+    }
+  }, 15_000)
 
   it('桌面 Agent 发现文件技能并向模型提供目录和正文', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-skill-run-'))
@@ -243,6 +312,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
+      if (method === 'agent.im.authorizeGroupTool') return false
       if (method === 'agent.tools.policy') return { disabledTools: [] }
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
@@ -461,7 +531,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     const timeReply = (providerRequests[2]?.messages as Array<{ tool_call_id?: string; content: unknown }>)
       .find(message => message.tool_call_id === 'synthetic-call_tool')
     const timeContent = Array.isArray(timeReply?.content) ? timeReply.content[0]?.text : timeReply?.content
-    expect(JSON.parse(String(timeContent))).toMatchObject({ timezone: machineTimezone })
+    expect(String(timeContent)).toContain(machineTimezone)
     expect(offeredNames).not.toEqual(expect.arrayContaining([
       'delete_file', 'delete_folder', 'list_trash', 'restore_file', 'restore_folder', 'permanent_delete', 'get_current_time',
     ]))
@@ -1404,14 +1474,16 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
-  const timed = mode === '后台等待超时后交付'
-  const detached = timed || mode === '后台等待释放会话'
+  const backgroundConfirmation = mode === '父运行结束后后台确认'
+  const timed = mode === '后台等待超时后交付' || mode === '父运行结束后后台 Shell'
+  const backgroundShell = mode === '父运行结束后后台 Shell' || backgroundConfirmation
+  const detached = timed || mode === '后台等待释放会话' || backgroundShell
   const privateIm = mode === '主人 IM 私聊交付'
-  const confirmation = mode === '父会话确认'
-  const hostShell = (mode === '正常交付' || confirmation) && process.platform === 'darwin'
+  const confirmation = mode === '父会话确认' || backgroundConfirmation
+  const hostShell = confirmation || backgroundShell
   const fileMode = mode === '授权文件'
   const fileId = 'path-synthetic-reference'
   const fileKey = desktopFileReferenceKey(fileId)
@@ -1430,6 +1502,8 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
   let followupRequests = 0
   let followupReplies = 0
   let parentTools: string[] = []
+  let childShellResult: string | undefined
+  let workspaceSetupSignal: AbortSignal | undefined
   const provider = createServer(async (request, response) => {
     try {
       const chunks: Buffer[] = []
@@ -1456,7 +1530,7 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
         expect(toolNames).not.toContain("read_file")
         await allowFinal
         if (hostShell && childRequests === 1) {
-          block = { type: "tool_use", id: "local-read", name: "shell", input: { cwd: directory, command: "cat 合成证据.txt" } }
+          block = { type: 'tool_use', id: 'local-read', name: 'shell', input: { workdir: '.', command: 'cat 合成证据.txt' } }
         } else if (fileMode && childRequests <= 3) {
           const messages = JSON.stringify(body.messages)
           if (messages.includes('合成本机证据正文')) throw new Error('读取前不应加载文件正文')
@@ -1465,7 +1539,10 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
             ? { type: 'tool_use', id: 'search', name: 'global_search', input: { query: '证据' } }
             : { type: 'tool_use', id: `read-${childRequests}`, name: 'shell', input: { command: 'cat -- ' + (childRequests === 2 ? 'f'.repeat(24) : fileKey) } }
         } else {
-          if (hostShell) expect(JSON.stringify(body.messages)).toContain("合成本机证据正文")
+          if (hostShell) {
+            childShellResult = JSON.stringify(body.messages.at(-1))
+            if (!backgroundShell) expect(childShellResult).toContain('合成本机证据正文')
+          }
           if (fileMode) {
             const messages = JSON.stringify(body.messages)
             if (!messages.includes('文件引用不存在或无权访问') || !messages.includes('合成本机证据正文'))
@@ -1521,10 +1598,15 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
   if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
   const config = { provider: 'local', api_format: 'anthropic', base_url: `http://127.0.0.1:${address.port}/v1`,
     api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false }
-  const hostRequest = async (method: string, params: Record<string, unknown>) => {
+  const hostRequest = async (method: string, params: Record<string, unknown>, signal?: AbortSignal) => {
     if (method === 'agent.tools.policy') return { disabledTools: [] }
     if (method === 'agent.log.append') return null
+    if (method === 'agent.schedules.im.privateTarget') return { platform: 'qq', chatType: 'c2c', botId: 'synthetic-bot', boundUserId: 'synthetic-owner', recipient: 'synthetic-owner' }
     if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+    if (method === 'agent.files.workspaceRoot') {
+      signal?.throwIfAborted()
+      return { path: directory, identity: '合成工作区' }
+    }
     if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
     if (method === 'agent.files.resolveWorkspaceReference') {
       expect(params.id).toBe(fileId)
@@ -1535,7 +1617,10 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
     if (method.endsWith('.available')) return false
     throw new Error('未预期的宿主请求')
   }
-  const openRuns = () => createDesktopAgentRuns(runtime, path, ownerId, () => {}, hostRequest)
+  const openRuns = () => createDesktopAgentRuns(runtime, path, ownerId, () => {}, (method: string, params: Record<string, unknown>, signal?: AbortSignal) => {
+    if (method === 'agent.files.workspaceRoot') workspaceSetupSignal ??= signal
+    return hostRequest(method, params, signal)
+  })
   let runs: ReturnType<typeof openRuns> | undefined
   async function stopWorker() {
     const worker = workerProcess
@@ -1545,24 +1630,26 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
     await exited
   }
   async function startPausedWorker(sessionId: number, task: string) {
-    await sql.raw(`CREATE TRIGGER pause_searcher_before_provider BEFORE UPDATE ON agent_run_checkpoints
-      WHEN OLD.phase='idle' AND NEW.phase='provider'
-        AND EXISTS(SELECT 1 FROM agent_subagent_executions s WHERE s.child_run_id=NEW.run_id)
-      BEGIN SELECT RAISE(IGNORE); END`).execute(runtime.db)
     const script = join(directory, 'searcher-worker.mjs')
     const bundledRuntime = new URL('../.tools/agent/runtime.mjs', import.meta.url).href
     const sqlite = new URL('../../../packages/core/dist/data/sqlite.js', import.meta.url).href
     await writeFile(script, `import { openSqliteRuntime } from ${JSON.stringify(sqlite)}
 import { createDesktopAgentRuns } from ${JSON.stringify(bundledRuntime)}
+import { dirname } from 'node:path'
 const [path, session, configuration, task] = process.argv.slice(2)
 const config = JSON.parse(configuration)
+const directory = dirname(path)
 const { runtime, ownerId } = await openSqliteRuntime(path)
-const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, ${hostRequest.toString()})
+const hostRequest = ${hostRequest.toString()}
+const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, (method, params, signal) => {
+  if (method === 'agent.files.workspaceRoot') return new Promise(() => {})
+  return hostRequest(method, params, signal)
+})
 await runs.start(Number(session), task, 'synthetic-restarted-subagent', config, undefined, true)
 process.stdin.resume()
 `)
     workerProcess = spawn(process.execPath, [script, path, String(sessionId), JSON.stringify(config), task], {
-      stdio: ['pipe', 'ignore', 'ignore'],
+      stdio: ['pipe', 'ignore', 'inherit'],
     })
     await once(workerProcess, 'spawn')
   }
@@ -1573,18 +1660,17 @@ process.stdin.resume()
         const owner = ownerId.replaceAll('-', '')
         await sql`UPDATE conversation_sessions SET chat_type='c2c' WHERE id=${session.id} AND user_id=${owner}`.execute(tx)
         await sql`INSERT INTO desktop_im_sessions (owner_id,platform,connection_id,session_id)
-          VALUES (${owner},'qq',${'a'.repeat(64)},${session.id})`.execute(tx)
+          VALUES (${owner},'qq',${createHash('sha256').update(JSON.stringify(['synthetic-bot', 'synthetic-owner'])).digest('hex')},${session.id})`.execute(tx)
       }
       return session
     })
-    if (hostShell && !confirmation) await createKyselyPreferenceDocumentStore(runtime.db, 'sqlite').write(ownerId, { automatic_mode_enabled: true })
+    if (backgroundShell && !confirmation) await createKyselyPreferenceDocumentStore(runtime.db, 'sqlite').write(ownerId, { automatic_mode_enabled: true })
     let runId: string
     if (mode === '进程重启') {
       await startPausedWorker(session.id, '合成研究')
       await expect.poll(async () => {
-        const { rows } = await sql`SELECT 1 FROM agent_inbox_waits w
-          JOIN agent_subagent_deliveries d ON d.owner_id=w.owner_id AND d.parent_run_id=w.run_id AND d.parent_session_id=w.session_id
-          JOIN agent_run_checkpoints c ON c.run_id=d.child_run_id WHERE c.phase='idle' AND c.status='running'`.execute(runtime.db)
+        const { rows } = await sql`SELECT 1 FROM agent_subagent_deliveries d
+          JOIN agent_inbox_waits w ON w.owner_id=d.owner_id AND w.run_id=d.parent_run_id AND w.session_id=d.parent_session_id`.execute(runtime.db)
         return rows.length
       }, { timeout: 8000 }).toBe(1)
       const { rows: [before] } = await sql<{ child_run_id: string; parent_run_id: string }>`
@@ -1593,17 +1679,9 @@ process.stdin.resume()
       runId = before.parent_run_id
       await stopWorker()
       expect(childRequests).toBe(0)
-      await sql.raw('DROP TRIGGER pause_searcher_before_provider').execute(runtime.db)
       await sql`UPDATE agent_run_leases SET expires_at_ms=${Date.now() + 60_000}
         WHERE run_id=${before.child_run_id}`.execute(runtime.db)
-      // 模拟升级前的未完成派单，只保留原执行身份、租约和 checkpoint。
-      await runtime.db.transaction().execute(async tx => {
-        await sql`DELETE FROM conversation_messages WHERE id IN (
-          SELECT user_message_id FROM agent_run_admissions WHERE run_id=${before.child_run_id}
-        )`.execute(tx)
-        await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
-          WHERE active_run_id=${before.child_run_id} AND source='subagent'`.execute(tx)
-      })
+      // 在工作区准备阶段终止进程，重启必须复用已持久化的准入身份。
       await runtime.close()
       runtime = (await openSqliteRuntime(path, { exclusive: true })).runtime
       const restored = await sql`SELECT a.run_id FROM agent_run_admissions a
@@ -1629,6 +1707,17 @@ process.stdin.resume()
     const start = await runs.start(session.id, '合成研究', detached ? randomUUID() : 'synthetic-subagent', config, undefined, !privateIm, undefined, [],
       fileMode ? [{ type: 'file', id: fileId, label: '合成证据.txt' }] : [])
     runId = start.run_id
+    async function approveChildShell() {
+      const history = () => readDesktopAgentHistoryPage(runtime.db, ownerId, session.id, undefined,
+        () => loadSqliteAgentRunSecret(runtime.db, path))
+      await expect.poll(async () => (await history()).messages.flatMap(message => message.interactions ?? []).length).toBe(1)
+      const prompt = (await history()).messages.flatMap(message => message.interactions ?? [])[0]
+      const token = prompt?.options?.find(option => option.id === 'confirm')?.token
+      if (!prompt || !token) throw new Error('父会话未收到可确认的子 Shell 卡片')
+      expect(childRequests).toBe(1)
+      await expect(runs!.respond(session.id, runId, prompt.id, randomUUID(), { token }, config))
+        .resolves.toEqual({ runId, awaitingText: false })
+    }
     if (detached) {
       await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8000 }).toBe('completed')
       expect((await read(session.id, runId, 0)).events).toContainEqual(
@@ -1644,7 +1733,17 @@ process.stdin.resume()
         expect((await sql`SELECT status FROM agent_subagent_deliveries`.execute(runtime.db)).rows)
           .toEqual([{ status: 'running' }])
       }
+      // 让自动模式的子 Shell 跨过真实的准备阶段超时，再通过相对路径读取工作区。
+      if (backgroundShell && !confirmation) {
+        if (!workspaceSetupSignal) throw new Error('子任务未解析工作区')
+        if (!workspaceSetupSignal.aborted) await once(workspaceSetupSignal, 'abort')
+      }
       finishSearcher()
+      if (confirmation) await approveChildShell()
+      if (backgroundShell) {
+        await expect.poll(() => childShellResult, { timeout: 5000 }).toBeDefined()
+        expect(childShellResult).toContain('合成本机证据正文')
+      }
       await expect.poll(async () => (await sql`SELECT 1 FROM conversation_messages
         WHERE session_id=${session.id} AND role='assistant' AND content='合成主回复已汇总子任务'`.execute(runtime.db)).rows.length,
       { timeout: 8000 }).toBe(1)
@@ -1658,8 +1757,6 @@ process.stdin.resume()
     expect((await listDesktopAgentSessions(runtime.db, ownerId)).find(row => row.id === session.id))
       .toMatchObject({ isRunning: true })
     expect(parentTools).toContain('agent_message')
-    expect(parentTools).toContain('agent_inbox')
-    expect(parentTools).not.toContain('agent_wait')
     expect(parentRequests).toBe(mode === '收件箱等待' ? 3 : 2)
     if (privateIm) {
       const page = await read(session.id, runId, 0, false, true, true)
@@ -1677,17 +1774,7 @@ process.stdin.resume()
       return
     }
     finishSearcher()
-    if (confirmation) {
-      const history = () => readDesktopAgentHistoryPage(runtime.db, ownerId, session.id, undefined,
-        () => loadSqliteAgentRunSecret(runtime.db, path))
-      await expect.poll(async () => (await history()).messages.flatMap(message => message.interactions ?? []).length).toBe(1)
-      const prompt = (await history()).messages.flatMap(message => message.interactions ?? [])[0]
-      const token = prompt?.options?.find(option => option.id === 'confirm')?.token
-      if (!prompt || !token) throw new Error('父会话未收到子 Shell 确认')
-      expect(childRequests).toBe(1)
-      await expect(runs.respond(session.id, runId, prompt.id, randomUUID(), { token }, config))
-        .resolves.toEqual({ runId, awaitingText: false })
-    }
+    if (confirmation) await approveChildShell()
     await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8000 }).toBe('completed')
     if (privateIm) {
       const page = await read(session.id, runId, 0, false, true)
@@ -1705,8 +1792,7 @@ process.stdin.resume()
       const followupDelivery = sql<{ parent_run_id: string; child_run_id: string; child_id: string }>`
         SELECT d.parent_run_id,d.child_run_id,d.child_id FROM agent_subagent_deliveries d
         JOIN agent_inbox_waits w ON w.owner_id=d.owner_id AND w.run_id=d.parent_run_id AND w.session_id=d.parent_session_id
-        JOIN agent_run_checkpoints c ON c.run_id=d.child_run_id
-        WHERE d.parent_run_id<>${runId} AND c.phase='idle' AND c.status='running'`
+        WHERE d.parent_run_id<>${runId}`
       await expect.poll(async () => (await followupDelivery.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
       const [followup] = (await followupDelivery.execute(runtime.db)).rows
       if (!followup) throw new Error('续聊派单未保存')
@@ -1722,7 +1808,6 @@ process.stdin.resume()
       await stopWorker()
       await sql`UPDATE agent_run_leases SET expires_at_ms=${Date.now() + 60_000}
         WHERE run_id=${followup.child_run_id}`.execute(runtime.db)
-      await sql.raw('DROP TRIGGER pause_searcher_before_provider').execute(runtime.db)
       await runtime.close()
       runtime = (await openSqliteRuntime(path, { exclusive: true })).runtime
       runs = openRuns()
@@ -1732,8 +1817,8 @@ process.stdin.resume()
       expect(JSON.stringify((await readRecovered(session.id, followup.parent_run_id, 0)).events)).toContain('父 Agent 收到续聊结果')
       const [afterRestart] = (await sql<{ fence: number }>`
         SELECT fence FROM agent_run_leases WHERE run_id=${followup.child_run_id}`.execute(runtime.db)).rows
-      expect(beforeRestart?.fence).toBeGreaterThan(0)
-      expect(afterRestart?.fence).toBeGreaterThan(beforeRestart!.fence)
+      expect(beforeRestart).toBeUndefined() // 准备阶段尚未获取执行租约。
+      expect(afterRestart?.fence).toBeGreaterThan(0)
       await runs.reconcileInterruptedRuns()
       const deliveries = await sql<{ child_id: string; child_run_id: string; consumed_checkpoint_version: number }>`
         SELECT child_id,child_run_id,consumed_checkpoint_version FROM agent_subagent_deliveries`.execute(runtime.db)

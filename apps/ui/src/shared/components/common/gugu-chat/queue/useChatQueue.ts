@@ -82,6 +82,7 @@ export function useChatQueue(
   const pendingQueue = ref<QueuedMessage[]>([])
   const cancelledQueueKeys = new Set<string>()
   const dispatchingQueueKeys = new Set<string>()
+  const takingQueueKeys = new Set<string>()
   const persistedQueueItems = new Set<string>()
   // 已确认发送的条目可能还在较早发出的队列快照里。
   const acceptedQueueKeys = new Set<string>()
@@ -222,9 +223,22 @@ export function useChatQueue(
   async function changeQueued(queueId: string, change: PendingQueueChange) {
     const item = pendingQueue.value.find(value => value.queueId === queueId && value.key === change.key)
     if (!item || item.sessionId !== sessionId.value || item.claimed || item.steering || item.steeringRunId) return false
+    const identity = queueIdentity(item)
+    if (takingQueueKeys.has(identity) || dispatchingQueueKeys.has(identity)) return false
+    if (change.kind === 'take') takingQueueKeys.add(identity)
     const targetSession = item.sessionId
     const target = change.kind === 'move' ? pendingQueue.value.find(value => value.queueId === queueId && value.key === change.target) : undefined
     try {
+      if (change.kind === 'take') {
+        const persisted = ensureQueueItemPersisted(item)
+        await enqueuePendingQueueWrite(async () => {
+          await persisted
+          await queueAccess.patch(queueId, targetSession, [], [], change)
+          acknowledgeQueued(identity)
+          if (queueIdentity(item) !== identity) acknowledgeQueued(queueIdentity(item))
+        })
+        return true
+      }
       // 排序比较整条队列，先按当前顺序持久化尚未落库的参与项。
       const itemsToPersist = change.kind === 'move'
         ? pendingQueue.value.filter(value => value.queueId === queueId && value.sessionId === targetSession)
@@ -236,10 +250,6 @@ export function useChatQueue(
       }
       await enqueuePendingQueueWrite(async () => {
         await queueAccess.patch(queueId, targetSession, [], [], change)
-        if (change.kind === 'take') {
-          acknowledgeQueued(queueIdentity({ queueId, key: change.key }))
-          return
-        }
         if (targetSession !== null) return
         const from = pendingQueue.value.indexOf(item)
         if (from < 0) return
@@ -258,7 +268,12 @@ export function useChatQueue(
       showAppError(i18n.global.t(conflict ? 'chatUi.pendingQueueDispatchConflict' : 'errors.requestFailed'))
       return false
     } finally {
-      await refreshSessionPendingQueue()
+      if (change.kind === 'take') {
+        takingQueueKeys.delete(identity)
+        takingQueueKeys.delete(queueIdentity(item))
+        void refreshSessionPendingQueue()
+        if (!streaming.value && sessionId.value === item.sessionId) void drainPendingQueue().catch(() => {})
+      } else await refreshSessionPendingQueue()
     }
   }
 
@@ -267,7 +282,7 @@ export function useChatQueue(
     const item = findItem()
     const runId = currentRunId()
     if (!queueAccess.steer || !item || item.sessionId == null || item.sessionId !== sessionId.value || !runId) return
-    if (item.claimed || item.steering || item.steeringRunId) return
+    if (item.claimed || item.steering || item.steeringRunId || takingQueueKeys.has(queueIdentity(item))) return
     const viewGeneration = options.getViewGeneration()
     const sameView = () => viewGeneration === options.getViewGeneration() && sessionId.value === item.sessionId
     item.steeringRunId = runId
@@ -295,7 +310,7 @@ export function useChatQueue(
   function removeQueued(queueId: string, key: number) {
     const index = pendingQueue.value.findIndex(item => item.queueId === queueId && item.key === key)
     if (index !== -1) {
-      if (pendingQueue.value[index]?.steeringRunId) return
+      if (pendingQueue.value[index]?.steeringRunId || takingQueueKeys.has(queueIdentity(pendingQueue.value[index]!))) return
       const [item] = pendingQueue.value.splice(index, 1)
       const identity = queueIdentity(item)
       persistedQueueItems.delete(identity)
@@ -331,6 +346,7 @@ export function useChatQueue(
         let claimedText: string | undefined
         let dispatched = false
         const identity = queueIdentity(next)
+        if (takingQueueKeys.has(identity)) return
         dispatchingQueueKeys.add(identity)
         try {
           dispatched = await dispatchPendingQueueItem(next.queueId, next.key, {
@@ -424,9 +440,11 @@ export function useChatQueue(
     const targetQueueId = getSessionPendingQueueId(realId)
     for (const item of pendingQueue.value) {
       if (item.sessionId == null && item.viewGeneration === sourceViewGeneration) {
-        oldIdentities.set(item, queueIdentity(item))
+        const identity = queueIdentity(item)
+        oldIdentities.set(item, identity)
         item.sessionId = realId
         item.queueId = targetQueueId
+        if (takingQueueKeys.has(identity)) takingQueueKeys.add(queueIdentity(item))
         migrated.push(item)
       }
     }
@@ -436,8 +454,9 @@ export function useChatQueue(
     void enqueuePendingQueueWrite(async () => {
       await queueAccess.replace(draftPendingQueueId, [])
       const migrating = new Set(migrated)
-      await queueAccess.patch(targetQueueId, realId, pendingQueue.value.filter(item => migrating.has(item)).map(toPayload))
-      for (const item of migrated) persistedQueueItems.add(queueIdentity(item))
+      const remaining = pendingQueue.value.filter(item => migrating.has(item))
+      if (remaining.length) await queueAccess.patch(targetQueueId, realId, remaining.map(toPayload))
+      for (const item of remaining) persistedQueueItems.add(queueIdentity(item))
       setPendingQueueRecoveryNeeded(true)
     }).catch(error => options.onQueuePersistenceError?.(error))
   }

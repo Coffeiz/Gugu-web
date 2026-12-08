@@ -297,9 +297,7 @@ function setup() {
   registerTerminalRenameRoute(app, {
     requireUser: async (request, reply) => { if (request.headers.authorization !== 'synthetic-user') return reply.code(401).send({ detail: '未授权' }) },
     ownerIdFromRequest: () => owner,
-    rename: (ownerId, terminalId, input) => rename(ownerId, terminalId, { ...input, settings: {
-      sandboxReady: true, terminalMode: 'auto', shellEnabled: true, shellSystemEnabled: false,
-    }, preferences: { shell_enabled: true } }),
+    rename: (ownerId, terminalId, input) => rename(ownerId, terminalId, input),
   })
   return { app, db, native, changes }
 }

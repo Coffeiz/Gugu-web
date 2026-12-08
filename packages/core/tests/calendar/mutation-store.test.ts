@@ -22,6 +22,8 @@ describe.each(['sqlite', 'postgres'] as const)('日历更新和删除事务 %s',
     try {
       const definitions = tablesSql(backend)
       for (const statement of [definitions.projects, definitions.undo, definitions.calendarEvents, definitions.ragJobs, definitions.scheduledTasks, definitions.scheduledFires]) await sql.raw(statement).execute(db)
+      await sql`ALTER TABLE scheduled_tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'instruction'`.execute(db)
+      await sql`ALTER TABLE scheduled_tasks ADD COLUMN model_id TEXT`.execute(db)
       await sql`CREATE UNIQUE INDEX uq_scheduled_tasks_event_fire ON scheduled_tasks(user_id,event_id,cron) WHERE event_id IS NOT NULL`.execute(db)
       const owner = randomUUID(), other = randomUUID()
       const stored = backend === 'sqlite' ? owner.replaceAll('-', '') : owner
@@ -93,6 +95,8 @@ describe.each(['sqlite', 'postgres'] as const)('日历更新和删除事务 %s',
     try {
       const definitions = tablesSql(backend)
       for (const statement of [definitions.projects, definitions.undo, definitions.calendarEvents, definitions.ragJobs, definitions.scheduledTasks]) await sql.raw(statement).execute(db)
+      await sql`ALTER TABLE scheduled_tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'instruction'`.execute(db)
+      await sql`ALTER TABLE scheduled_tasks ADD COLUMN model_id TEXT`.execute(db)
       await sql`CREATE UNIQUE INDEX uq_scheduled_tasks_event_fire ON scheduled_tasks(user_id,event_id,cron) WHERE event_id IS NOT NULL`.execute(db)
       const owner = randomUUID(), stored = backend === 'sqlite' ? owner.replaceAll('-', '') : owner
       await sql`INSERT INTO calendar_events(id,user_id,title,date,time,type,version,created_at) VALUES(1,${stored},'原活动','2099-11-14','10:00','event',1,'2026-11-14 00:00:00')`.execute(db)

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { searcherPrompt } from './prompt.js'
 import { compileContextFragments } from '../../context/fragment-plan.js'
 import type { PrepareContextInput } from '../../models.js'
 import type { DelegatedAgentPreset } from '../runner.js'
@@ -9,7 +9,7 @@ export const searcherModuleIds = ['searcher.instructions', 'searcher.input'] as 
 
 export async function prepareSearcherContext(launch: DelegatedAgentLaunch, signal: AbortSignal): Promise<PrepareContextInput> {
   signal.throwIfAborted()
-  const prompt = await readFile(new URL('./prompt.md', import.meta.url), { encoding: 'utf8', signal })
+  const prompt = searcherPrompt
   const { system, turn } = compileContextFragments([
     { id: searcherModuleIds[0], region: 'system', kind: 'instruction', value: prompt.trim() },
     { id: searcherModuleIds[1], region: 'turn', kind: 'data',

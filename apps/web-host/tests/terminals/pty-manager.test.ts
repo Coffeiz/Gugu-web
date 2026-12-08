@@ -37,7 +37,7 @@ test('terminal PTY manager subscribes before forwarding output and ends detached
   const { queue } = await manager.startWithSubscription(spec)
   await manager.attach(spec.terminalId)
   streams.get(spec.terminalId)!.write(Buffer.from('prompt'))
-  assert.equal(Buffer.from(await queue.take()!).toString(), 'prompt')
+  assert.equal(Buffer.from((await queue.take())!).toString(), 'prompt')
   streams.get(spec.terminalId)!.end()
   assert.equal(await queue.take(), null)
   assert.equal(manager.get(spec.terminalId), undefined)

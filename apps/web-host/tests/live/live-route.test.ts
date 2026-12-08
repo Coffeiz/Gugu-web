@@ -165,7 +165,7 @@ test('实时流裁剪 agent/filesync 字段并过滤无效 envelope 与控制消
   }
 })
 
-test('实时流拒绝旧回收站任务进度，保留通知和 present 文件消息', async () => {
+test('实时流拒绝旧回收站进度和数字文件 present，保留通知和文件资源事件', async () => {
   const progress = {
     protocol_version: 'live-event-v1', event_id: 'purge-1', type: 'task.progress',
     task_type: 'trash_purge', task_id: 12, status: 'running', progress_current: 1,
@@ -174,7 +174,8 @@ test('实时流拒绝旧回收站任务进度，保留通知和 present 文件�
   const badProgress = { ...progress, task_id: true }
   const notification = { notification: { id: 2, title: '合成通知' } }
   const present = { present: { file_id: 9, name: '合成文件.png' } }
-  const subscription = makeSubscription([progress, badProgress, notification, present]
+  const fileEvent = liveEvent({ resource: 'files' })
+  const subscription = makeSubscription([progress, badProgress, notification, present, fileEvent]
     .map((value) => JSON.stringify(value)))
   const { app } = makeApp(subscription)
   try {
@@ -183,7 +184,8 @@ test('实时流拒绝旧回收站任务进度，保留通知和 present 文件�
     assert.equal(response.body.includes(JSON.stringify(progress)), false)
     assert.equal(response.body.includes(JSON.stringify(badProgress)), false)
     assert.ok(response.body.includes(JSON.stringify(notification)))
-    assert.ok(response.body.includes(JSON.stringify(present)))
+    assert.equal(response.body.includes(JSON.stringify(present)), false)
+    assert.ok(response.body.includes(JSON.stringify(fileEvent)))
   } finally {
     await app.close()
   }

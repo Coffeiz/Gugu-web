@@ -22,7 +22,7 @@ function loseUploadCommit(pool: Pool, reachesDatabase: boolean, recoveryAvailabl
       const rawQuery = client.query, query = rawQuery.bind(client), release = client.release.bind(client)
       let wroteFile = false
       client.query = (async (...args: Parameters<typeof client.query>) => {
-        if (lost && !recoveryAvailable && typeof args[0] === 'string' && args[0].includes('FROM core_operation_receipts'))
+        if (lost && !recoveryAvailable && typeof args[0] === 'string' && /FROM\s+(?:"?core_operation_receipts"?|files\b)/iu.test(args[0]))
           throw new Error('模拟恢复读取暂不可用')
         if (typeof args[0] === 'string' && /^\s*(INSERT INTO files|UPDATE files)\b/u.test(args[0])) wroteFile = true
         if (args[0] === 'COMMIT' && wroteFile) {

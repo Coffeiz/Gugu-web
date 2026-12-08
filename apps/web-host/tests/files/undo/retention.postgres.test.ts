@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Pool } from 'pg'
@@ -23,7 +23,8 @@ test('Undo 保留清理删除到期正文与旧错位目录，并保留未到期
   const root = await mkdtemp(path.join(tmpdir(), 'gugu-undo-retention-'))
   const oldOperationId = `op-${'a'.repeat(32)}`
   const legacyArtifactId = `op-${'b'.repeat(32)}`
-  const prefix = `${ownerId}/.undo/${legacyArtifactId}/file-7`
+  const fileId = (id: string) => createHash('sha256').update(`${ownerId}/个人文件/${id}.md`).digest('hex').slice(0,24)
+  const prefix = `${ownerId}/.undo/${legacyArtifactId}/file-${fileId('7')}`
   try {
     await pool.query(`
       CREATE TABLE undo_operations (
@@ -38,11 +39,11 @@ test('Undo 保留清理删除到期正文与旧错位目录，并保留未到期
         ('undo-expired',$2,$5::jsonb,'expired',NULL,'retention_expired'),
         ('still-live',$2,'{}'::jsonb,'active',CURRENT_TIMESTAMP + INTERVAL '1 day',NULL)
     `, [oldOperationId, ownerId,
-      JSON.stringify({ 'file:7': { before_key: `${prefix}/before`, after_key: `${prefix}/after` } }),
-      JSON.stringify({ 'file:8': { before_key: `${ownerId}/.undo/${oldOperationId}/file-8/before` } }),
-      JSON.stringify({ 'file:10': { before_key: `${ownerId}/.undo/${legacyArtifactId}/file-10/before` } }),
+      JSON.stringify({ [`file:${ownerId}/个人文件/7.md`]: { before_key: `${prefix}/before`, after_key: `${prefix}/after` } }),
+      JSON.stringify({ [`file:${ownerId}/个人文件/8.md`]: { before_key: `${ownerId}/.undo/${oldOperationId}/file-${fileId('8')}/before` } }),
+      JSON.stringify({ [`file:${ownerId}/个人文件/10.md`]: { before_key: `${ownerId}/.undo/${legacyArtifactId}/file-${fileId('10')}/before` } }),
     ])
-    for (const key of [`${prefix}/before`, `${prefix}/after`, `${ownerId}/.undo/${oldOperationId}/file-8/before`, `${ownerId}/.undo/${legacyArtifactId}/file-10/before`]) {
+    for (const key of [`${prefix}/before`, `${prefix}/after`, `${ownerId}/.undo/${oldOperationId}/file-${fileId('8')}/before`, `${ownerId}/.undo/${legacyArtifactId}/file-${fileId('10')}/before`]) {
       const target = path.join(root, key)
       await mkdir(path.dirname(target), { recursive: true })
       await writeFile(target, key)
@@ -53,15 +54,15 @@ test('Undo 保留清理删除到期正文与旧错位目录，并保留未到期
     assert.deepEqual(result, { expired: 3, artifacts: 4, failed: 0 })
     await assert.rejects(readFile(path.join(root, `${prefix}/before`)))
     await assert.rejects(readFile(path.join(root, `${prefix}/after`)))
-    await assert.rejects(readFile(path.join(root, `${ownerId}/.undo/${oldOperationId}/file-8/before`)))
-    await assert.rejects(readFile(path.join(root, `${ownerId}/.undo/${legacyArtifactId}/file-10/before`)))
+    await assert.rejects(readFile(path.join(root, `${ownerId}/.undo/${oldOperationId}/file-${fileId('8')}/before`)))
+    await assert.rejects(readFile(path.join(root, `${ownerId}/.undo/${legacyArtifactId}/file-${fileId('10')}/before`)))
     const rows = await pool.query<{ id: string; status: string; failure_code: string | null; artifact_refs: Record<string, unknown> }>(
       'SELECT id,status,failure_code,artifact_refs FROM undo_operations ORDER BY id',
     )
     assert.deepEqual(rows.rows, [
       { id: oldOperationId, status: 'expired', failure_code: 'retention_expired', artifact_refs: {} },
       { id: 'redo-expired', status: 'expired', failure_code: 'redo_artifacts_cleaned', artifact_refs: {} },
-      { id: 'still-live', status: 'active', failure_code: null, artifact_refs: {} },
+      { id: 'still-live', status: 'active', failure_code: null as string | null, artifact_refs: {} },
       { id: 'undo-expired', status: 'expired', failure_code: 'retention_expired', artifact_refs: {} },
     ])
 
@@ -98,7 +99,7 @@ test('Undo 保留清理删除到期正文与旧错位目录，并保留未到期
 test('Undo artifact 删除失败时保留记录与引用，后续清理可重试', async () => {
   const operationId = `op-${'e'.repeat(32)}`
   const row = {
-    id: operationId, user_id: ownerId, status: 'active', failure_code: null,
+    id: operationId, user_id: ownerId, status: 'active', failure_code: null as string | null,
     artifact_refs: { 'file:3': { before_key: `${ownerId}/.undo/${operationId}/file-3/before` } },
   }
   let failedOnce = false

@@ -89,8 +89,10 @@ export interface WorkspaceCreatePort {
 /** 创建工作区声明；目录和项目的实际创建/归属由 Host 共享服务完成。 */
 export function createWorkspaceTool(port:WorkspaceCreatePort):ToolDefinition{
  const schema=z.object({workspace_name:z.string().refine(value=>value.trim().length>0&&[...value].length<=200),
-  kind:z.literal('directory'),enabled:z.boolean().optional()}).strict()
- return {definition:{name:'create_workspace',schema:{type:'function',function:{name:'create_workspace',description:'创建文件库顶层工作区。使用 set_project_workspace 将已有工作区绑定到项目。',parameters:{type:'object',properties:{workspace_name:{type:'string',minLength:1,maxLength:200},kind:{type:'string',enum:['directory']},enabled:{type:'boolean'}},required:['workspace_name','kind'],additionalProperties:false}}}},
+  kind:z.enum(['project','directory']),project_id:z.number().int().positive().optional(),enabled:z.boolean().optional()})
+  .strict().refine(value => value.kind === 'project' ? value.project_id !== undefined : value.project_id === undefined,
+    { message: 'project_id 仅可用于项目工作区', path: ['project_id'] })
+ return {definition:{name:'create_workspace',schema:{type:'function',function:{name:'create_workspace',description:'创建文件库工作区；项目类型需提供 project_id，目录类型不可携带 project_id。',parameters:{type:'object',properties:{workspace_name:{type:'string',minLength:1,maxLength:200},kind:{type:'string',enum:['project','directory']},project_id:{type:'integer',minimum:1},enabled:{type:'boolean'}},required:['workspace_name','kind'],additionalProperties:false}}}},
   effect:'write',validate:input=>schema.safeParse(input),async execute(input,scope,call){
    scope.signal.throwIfAborted()
    return port.create({identity:scope.identity,roundId:scope.roundId,toolCallId:call.id,args:input as WorkspaceCreateInput['args'],signal:scope.signal})

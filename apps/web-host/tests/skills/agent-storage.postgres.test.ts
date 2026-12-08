@@ -112,7 +112,7 @@ test('Web Agent 文件技能创建、更新、收据重放和撤销使用同一 
     await assert.rejects(migrateWebSkillOwners(core, root), { code: 'conflict' })
     assert.equal((await readUserSkillBundle(root, other, 'u1')).source, conflict)
     assert.equal((await pool.query('SELECT source FROM user_skills WHERE owner_id=$1', [other])).rows[0].source, 'user')
-    await rm(join(root, other, '.agent', 'skills', 'u1'), { recursive: true })
+    await rm(join(root, other, '.agent', 'skills', 'user', 'u1'), { recursive: true })
     await migrateWebSkillOwners(core, root)
     assert.equal((await readUserSkillBundle(root, other, 'u1')).body, '其他正文')
     assert.equal((await pool.query('SELECT source FROM user_skills WHERE owner_id=$1', [other])).rows[0].source, 'migrated')

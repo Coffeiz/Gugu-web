@@ -97,9 +97,9 @@ function onClickOutside(event: MouseEvent) {
 onMounted(() => document.addEventListener('mousedown', onClickOutside))
 onBeforeUnmount(() => document.removeEventListener('mousedown', onClickOutside))
 
-function show() {
+function show({ focus = true } = {}) {
   if (props.disabled) return
-  triggerRef.value?.focus()
+  if (focus) triggerRef.value?.focus({ preventScroll: true })
   if (!open.value) toggle()
 }
 

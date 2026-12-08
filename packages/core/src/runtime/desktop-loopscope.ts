@@ -38,6 +38,9 @@ export function createDesktopLoopScope(env: Readonly<NodeJS.ProcessEnv>, db: Kys
   if (!loopScopeTraceEnabled(env.LOOPSCOPE_ENABLED)) return undefined
 
   const endpoint = env.LOOPSCOPE_ENDPOINT?.trim() || defaultLoopScopeEndpoint
+  try {
+    if (!['http:', 'https:'].includes(new URL(endpoint).protocol)) return undefined
+  } catch { return undefined }
   let worker: Worker
   try {
     worker = new Worker(createRequire(import.meta.url).resolve('@gugu/core/desktop/loopscope-worker'), {

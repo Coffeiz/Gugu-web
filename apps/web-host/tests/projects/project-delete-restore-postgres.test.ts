@@ -28,7 +28,7 @@ test('PostgreSQL 项目删除/恢复在无 files 与 folders 表时原子更新�
   const core = await createPostgresRuntime({ url: databaseUrl!, schema })
   const root = await mkdtemp(path.join(tmpdir(), 'gugu-project-trash-tool-'))
   const published: Array<{ resource: string; operation: string }> = []
-  const storage: Array<[string, number]> = []
+  const storage: Array<[string, unknown]> = []
   const projectPayloads: unknown[] = []
   const stamp = new Date().toISOString()
   try {
@@ -228,7 +228,8 @@ test('PostgreSQL 项目删除/恢复在无 files 与 folders 表时原子更新�
     await pool.query('ALTER TABLE rag_index_jobs DROP CONSTRAINT reject_calendar_job')
     const result = await registry.tools.dispatch(call, resume)
     assert.ok(result.kind === 'completed' && result.successful && result.mutated, JSON.stringify(result))
-    assert.equal(await readFile(path.join(root, originalKey), 'utf8'), '实际文件内容')
+    await assert.rejects(readFile(path.join(root, originalKey)), { code: 'ENOENT' })
+    assert.equal(await readFile(path.join(root, ownerId, '.gugu-project-trash', String(projectId), '文档', '计划.md'), 'utf8'), '实际文件内容')
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_undo_journals')).rows[0].n, 0)
     assert.deepEqual(await makeRegistry().tools.dispatch(call, resume), { ...result, mutated: false })
     assert.equal(publishedAgent, 3)

@@ -34,7 +34,7 @@ async function fixture(work: (f: {
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,owner_platform_user_id text,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,group_memory_enabled boolean,member_memory_enabled boolean);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,active_run_id text,title text,summary text,baseline_message_seq bigint,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,conversation_seq bigint,history_anchor_seq bigint,created_at timestamptz,run_id text,platform_user_id text,sent_at timestamptz);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,conversation_seq bigint,history_anchor_seq bigint,created_at timestamptz,run_id text,platform_user_id text,sent_at timestamptz,content_json jsonb);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,platform text,bot_id text,chat_type text,state text);
       CREATE TABLE memory_reflection_cursors(owner_user_id uuid,platform text,bot_id text,scope_type text,scope_id text,scope_version integer,updated_at timestamptz);
@@ -166,11 +166,11 @@ test('Telegram群owner不走旧Python缺平台分支的owner回落，私聊仅�
   if (lease.input.v === 3) { lease.input.im.chatType = 'c2c'; lease.input.im.chatId = null }
   const personal = await (await f.build(privateActor, lease))(f.input())
   assert.equal(personal.injected, true); assert.match(JSON.stringify(personal), /owner私人记忆/)
-  // Telegram非owner私聊实际为unknown；用QQ真实member私聊规则验证同样不得回落owner。
+  // Telegram非owner私聊实际为unknown；用QQ真实unknown私聊规则验证同样不得回落owner。
   await f.pool.query("UPDATE user_bots SET platform='qq'; UPDATE gugu_im_inbound_receipts SET platform='qq'; UPDATE conversation_messages SET platform_user_id='member-a' WHERE run_id='synthetic-run'")
-  const member = { ...privateActor, platform: 'qq' as const, role: 'member' as const, verifiedOwner: false, ownerMentionAuthorized: false, platformUserId: 'member-a', allowedToolNames: ['group_context_search'] }
+  const member = { ...privateActor, platform: 'qq' as const, role: 'unknown' as const, verifiedOwner: false, ownerMentionAuthorized: false, platformUserId: 'member-a', allowedToolNames: ['group_context_search'] }
   if (lease.input.v === 3) { lease.input.im.platform = 'qq'; lease.input.im.platformUserId = 'member-a' }
-  assert.equal((await (await f.build(member, lease))(f.input())).reason, 'no_eligible_scope')
+  assert.equal((await (await f.build(member, lease))(f.input())).reason, 'unavailable', '未绑定的私聊身份不能绕过当前授权')
 }))
 
 test('自动RAG关闭不伪造命中，调用者取消可见，十秒预算返回明确timeout并排空待结束工作', { skip: !url && '需任务隔离PG', timeout: 30000 }, async () => fixture(async f => {

@@ -839,3 +839,49 @@ it.each([true, false])('Telegram 流式时不另发工具通知，非流式通�
     expect(send.mock.calls[1]?.[0]).toMatchObject({ originalMessageId: '42', text: '最终正文' })
   }
 })
+
+it.each([false, true])('续轮余额不足向原 IM 会话发送一次提示（流式：%s）', async streaming => {
+  const controller = new AbortController()
+  const connection = { platform: 'telegram', botId: 'bot', ownerId: 'desktop' } as const
+  const event = { version: 1, kind: 'message.received', eventId: 'credit-event', platformMessageId: '42', text: '测试', quotedText: null, botMentioned: false,
+    scope: { ...connection, chatType: 'c2c' as const, chatId: null, platformUserId: 'user' } }
+  const text = '咕咕云余额不足，请在咕咕客户端查看额度。'
+  const order: string[] = []
+  const identity = { ownerId: connection.ownerId, sessionId: '8', runId: 'run' }
+  const round = { id: 'round', identity, sequence: 1, round: 1, type: 'round_end', payload: { text: '已完成查询' } }
+  const final = { id: 'final', identity, sequence: 2, round: 2, type: 'final', payload: { status: 'failed', errorCode: 'insufficient_credits' } }
+  const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+    if (method === 'im.inbox.prepare') return { sessionId: 8, runId: 'run', eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', clientId: 'client' }
+    if (method === 'agent.sessions.events') return { status: 'failed', cursor: 2, hasMore: false, events: [
+      { type: 'im_round_end', sequence: 1, text: '已完成查询' },
+      ...(streaming ? [round, final].map(runEvent => ({ type: 'im_stream', runEvent })) : []),
+      { type: 'im_credit_error', text },
+    ] }
+    if (method !== 'im.inbox.delivery') throw new Error('请求无效')
+    if (params?.action !== 'begin' && !params?.noticeKey) controller.abort()
+    return true
+  })
+  const send = vi.fn(async (reply: { text: string }) => {
+    order.push(reply.text)
+    return 'accepted' as const
+  })
+  const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
+    async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
+  }, { resolveRunModelSelection: vi.fn() })
+  await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
+    authorize: async () => !controller.signal.aborted, send,
+    ...(streaming ? { async createStream() {
+      return {
+        async project(event) {
+          order.push(event.type)
+          // 此处流式卡片无法收尾，也必须另行投递余额不足通知。
+          return event.type === 'final' ? 'rejected' : 'accepted'
+        },
+        async close() {},
+      }
+    } } : {}),
+  })
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send.mock.calls[0]?.[0]).toMatchObject({ text })
+  expect(order).toEqual(streaming ? ['round_end', 'final', text] : [text])
+})

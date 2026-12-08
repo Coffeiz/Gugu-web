@@ -38,7 +38,7 @@ export { createAgentRunReconstructor, restoreAgentRequestPrefix, type AgentRunBi
 export { createSqliteAgentSessionSource } from './context/sqlite-source.js'
 export { requireCanonicalSnapshotEffect } from './context/snapshot-effect.js'
 export { formatAgentHistoryMessageTime } from './context/history/time.js'
-export { canonicalBaselineHash, projectDurableHistoryCompaction, selectHistoryCompactionPrefix, reusableHistorySummary } from './run/history-compaction.js'
+export { canonicalBaselineHash, hasDurableHistoryCompaction, projectDurableHistoryCompaction, resolveDurableHistorySummary, selectHistoryCompactionPrefix, reusableHistorySummary } from './run/history-compaction.js'
 export { projectCanonicalRunHistory, type CanonicalRunHistory } from './run/history-projection.js'
 export { projectAgentRunEvent, type AgentRunEventProjection } from './run/event-projection.js'
 export { projectAgentInteraction } from './interactions/projection.js'

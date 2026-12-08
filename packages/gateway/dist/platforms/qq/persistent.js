@@ -407,7 +407,7 @@ export function createPersistentQqProjection(options) {
                     await close(typeof event.payload.text === 'string' && event.payload.text ? event.payload.text : state.pendingRoundText ?? undefined);
                 else {
                     await close();
-                    if (['failed', 'unknown'].includes(String(event.payload.status)) && typeof event.payload.text === 'string' && event.payload.text.trim())
+                    if (event.payload.errorCode !== 'insufficient_credits' && ['failed', 'unknown'].includes(String(event.payload.status)) && typeof event.payload.text === 'string' && event.payload.text.trim())
                         await close(event.payload.text);
                 }
                 state.pendingRoundText = null;

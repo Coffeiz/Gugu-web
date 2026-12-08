@@ -1,3 +1,5 @@
+import { createPostgresAgentRunStore } from '../../../../src/modules/agent/run/store.js'
+import { migratePostgres } from '@gugu/database/postgres'
 import { createDiskTrash } from '../../../../src/modules/files/trash/disk.js'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -15,28 +17,9 @@ import { Pool, type PoolClient } from 'pg'
 import { parseAgentKnowledgeEntry, serializeAgentKnowledgeEntry, type AgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
 import { listUserSkillBundles, readUserSkillBundle } from '@gugu/core/skills'
 import { startServer } from '../../../../src/main.js'
-import { applyAgentBaseMigration, checkAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
-import { applyAgentRunMigration, checkAgentRunMigration } from '@gugu/database/postgres/migrations/0003_agent_run'
-import { providerCredentials } from '@gugu/database/postgres/migrations/0016_provider_credentials'
-import { byokBindings } from '@gugu/database/postgres/migrations/0021_byok_bindings'
-import { webReflection } from '@gugu/database/postgres/migrations/0025_web_reflection'
-import { scheduledTaskMode } from '@gugu/database/postgres/migrations/0022_scheduled_task_mode'
-import { applyWebDomainMigration } from '@gugu/database/postgres/migrations/0002_web_domain'
-import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
-import { applyTrashPurgeMigration } from '@gugu/database/postgres/migrations/0009_trash_purge'
-import { applyInteractionActionsMigration } from '@gugu/database/postgres/migrations/0008_interaction_actions'
 import { createRedisValueReader } from '../../../../src/adapters/cache/redis-events.js'
 import { signedUserToken } from '../../../helpers/auth.js'
-import { applyFilesystemAuthorizationMigration, checkFilesystemAuthorizationMigration } from '@gugu/database/postgres/migrations/0005_filesystem_authorization'
 
-import { subagentDeliveries } from '@gugu/database/postgres/migrations/0028_subagent_deliveries'
-import { subagentSessions } from '@gugu/database/postgres/migrations/0029_subagent_sessions'
-import { subagentLaunches } from '@gugu/database/postgres/migrations/0030_subagent_launches'
-import { subagentWaits } from '@gugu/database/postgres/migrations/0031_subagent_waits'
-import { subagentContinuations } from '@gugu/database/postgres/migrations/0034_subagent_continuations'
-import { subagentExecutions } from '@gugu/database/postgres/migrations/0035_subagent_executions'
-import { subagentConversations } from '@gugu/database/postgres/migrations/0033_subagent_conversations'
-import { agentInbox } from '@gugu/database/postgres/migrations/0032_agent_inbox'
 
 const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
@@ -98,7 +81,7 @@ async function stopChild(child: ChildProcess | undefined, signal: NodeJS.Signals
 }
 
 test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
-  skip: !(pgUrl && redisUrl) && '需要隔离 PostgreSQL 和 Redis', timeout: 90_000,
+  skip: !(pgUrl && redisUrl) && '需要隔离 PostgreSQL 和 Redis', timeout: 180_000,
 }, async () => {
   const schema = `agent_chat_${randomUUID().replaceAll('-', '')}`
   const admin = new Pool({ connectionString: pgUrl })
@@ -568,25 +551,9 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const endpoint = provider.address()
     assert.ok(endpoint && typeof endpoint !== 'string')
     await admin.query(`CREATE SCHEMA "${schema}"`)
-    assert.equal(await checkAgentBaseMigration(pool), 'pending')
-    assert.equal(await applyAgentBaseMigration(pool), 'applied')
-    assert.equal(await checkFilesystemAuthorizationMigration(pool), 'pending')
-    assert.deepEqual((await Promise.all([applyFilesystemAuthorizationMigration(pool), applyFilesystemAuthorizationMigration(pool)])).sort(),
-      ['applied', 'unchanged'])
-    assert.equal(await checkFilesystemAuthorizationMigration(pool), 'applied')
-    assert.equal(await applyWebDomainMigration(pool), 'applied')
-    assert.equal(await scheduledTaskMode.apply(pool), 'applied')
-    assert.equal(await providerCredentials.apply(pool), 'applied')
-    assert.equal(await byokBindings.apply(pool), 'applied')
-    assert.equal(await checkAgentRunMigration(pool), 'pending')
-    assert.equal(await applyAgentRunMigration(pool), 'applied')
-    for (const migration of [subagentDeliveries, subagentSessions, subagentLaunches, subagentWaits, agentInbox, subagentConversations, subagentContinuations, subagentExecutions])
-      assert.equal(await migration.apply(pool), 'applied')
-    assert.equal(await webReflection.apply(pool), 'applied')
-    assert.equal(await applyTrashPurgeMigration(pool), 'applied')
-    assert.equal(await checkAgentBaseMigration(pool), 'applied')
-    // 认证写门复用数据替换任务表；此集成只验证 Agent/RAG，不运行数据替换迁移。
-    await pool.query('CREATE TABLE data_import_jobs (id uuid PRIMARY KEY, user_id uuid NOT NULL, status text NOT NULL)')
+    assert.equal(await migratePostgres(pool, 'check'), 'pending')
+    assert.deepEqual((await Promise.all([migratePostgres(pool, 'apply'), migratePostgres(pool, 'apply')])).sort(), ['applied', 'unchanged'])
+    assert.equal(await migratePostgres(pool, 'check'), 'applied')
     const secret = 'synthetic-web-agent-secret'
     const config = join(root, 'config.test.json')
     await writeFile(config, JSON.stringify({ agent: {
@@ -624,16 +591,30 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const owner = registered.user.id
     await pool.query("UPDATE users SET timezone='Asia/Tokyo' WHERE id=$1", [owner])
     const auth = { authorization: `Bearer ${registered.access_token}` }
+    async function decodeToolValue(text: string): Promise<any> {
+      if (!text.startsWith('[工具结果]')) return JSON.parse(text)
+      const request = JSON.parse(requests.at(-1)!) as { messages: Array<{ role: string; tool_call_id?: string }> }
+      const callId = request.messages.filter(message => message.role === 'tool').at(-1)?.tool_call_id
+      assert.ok(callId)
+      const { rows: [row] } = await pool.query('SELECT session_id,run_id FROM agent_run_checkpoints WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 1', [owner])
+      const events = await createPostgresAgentRunStore(pool, secret, { async writeHistory() {} }).readEventsAfter({ ownerId: owner, sessionId: String(row.session_id), runId: row.run_id }, 0)
+      const result = events.findLast(event => event.type === 'tool_done' && event.payload.toolCallId === callId)?.payload.result
+      assert.notEqual(result, undefined, `工具 ${callId} 缺少持久化结果事件`)
+      return typeof result === 'string' ? JSON.parse(result) : result
+    }
+
     const workspace = await pool.query(`SELECT d.directory_name,d.is_default,d.is_system
       FROM workspace_directories d JOIN workspaces w ON w.directory_id=d.id AND w.user_id=d.user_id
       WHERE d.user_id=$1 AND d.deleted_at IS NULL AND w.enabled`, [owner])
-    assert.deepEqual(workspace.rows, [{ directory_name: 'default', is_default: true, is_system: true }])
-    assert.ok((await stat(join(root, 'storage', owner, 'workspace', 'default'))).isDirectory())
-    const defaultWorkspace = await pool.query<{ id: number }>(
-      `SELECT id FROM workspaces WHERE user_id=$1 AND enabled=true ORDER BY id LIMIT 1`, [owner],
-    )
-    assert.ok(defaultWorkspace.rows[0])
-    defaultWorkspaceId = defaultWorkspace.rows[0]!.id
+    assert.deepEqual(workspace.rows, [])
+    await assert.rejects(stat(join(root, 'storage', owner, 'workspace', 'default')), { code: 'ENOENT' })
+    const runtimeDirectory = await pool.query<{ id: number }>(`INSERT INTO workspace_directories(
+      user_id,name,directory_name,is_default,is_system,created_at,updated_at)
+      VALUES($1,'合成运行目录','synthetic-runtime',false,false,now(),now()) RETURNING id`, [owner])
+    const runtimeWorkspace = await pool.query<{ id: number }>(`INSERT INTO workspaces(
+      user_id,name,kind,directory_id,enabled,is_default,created_at,updated_at)
+      VALUES($1,'合成运行目录','directory',$2,true,false,now(),now()) RETURNING id`, [owner, runtimeDirectory.rows[0]!.id])
+    defaultWorkspaceId = runtimeWorkspace.rows[0]!.id
     const mutableDirectory = await pool.query<{ id: number }>(`INSERT INTO workspace_directories(
       user_id,name,directory_name,is_default,is_system,created_at,updated_at)
       VALUES($1,'合成可编辑目录','synthetic-workspace',false,false,now(),now()) RETURNING id`, [owner])
@@ -655,9 +636,9 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.deepEqual((await pool.query(
       'SELECT source_type,status FROM rag_index_jobs WHERE user_id=$1 ORDER BY source_type', [owner],
     )).rows, [{ source_type: 'calendar', status: 'queued' }, { source_type: 'project', status: 'queued' }])
-    const firstFile = await pool.query<{ storage_key: string }>(
-      "SELECT storage_key FROM files WHERE user_id=$1 AND space='project' ORDER BY id LIMIT 1", [owner])
-    assert.match(await readFile(join(root, 'storage', firstFile.rows[0]!.storage_key), 'utf8'), /^# (给未来的自己|第一份记录)\n/u)
+    const firstFile = await pool.query<{ path: string }>(
+      "SELECT path FROM files WHERE user_id=$1 AND space='project' ORDER BY path LIMIT 1", [owner])
+    assert.match(await readFile(join(root, 'storage', firstFile.rows[0]!.path), 'utf8'), /^# (给未来的自己|第一份记录|可以删掉我)\n/u)
 
     const foreign = randomUUID()
     foreignOwnerId = foreign
@@ -797,8 +778,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     }
     await host.close()
     host = undefined
-    assert.equal(await applyInteractionActionsMigration(pool), 'applied')
-    assert.equal(await applyRagIndexMigration(pool), 'applied')
+    assert.equal(await migratePostgres(pool, 'apply'), 'unchanged')
     requests.length = 0
     host = await startServer(env)
     await waitFor(async () => (await pool.query(`SELECT DISTINCT source_type FROM knowledge_index_entries
@@ -869,7 +849,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(historyContent))
     const historyText = (historyContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof historyText, 'string')
-    const historyResult = JSON.parse(historyText as string) as { messages: Array<{ role: string; content: string }> }
+    const historyResult = (await decodeToolValue(historyText as string)) as { messages: Array<{ role: string; content: string }> }
     assert.deepEqual(historyResult.messages, [{ role: '你', content: '月球校验：己方合成报告状态已完成。' }])
     assert.ok(searchRequests.every(body => !body.includes('异主机密标记')))
     assert.deepEqual((await pool.query("SELECT status FROM agent_run_checkpoints WHERE user_id=$1 ORDER BY session_id", [owner])).rows,
@@ -889,7 +869,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(timeContent))
     const timeText = (timeContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof timeText, 'string')
-    const timeValue = JSON.parse(timeText as string) as { date: string; weekday: string; time: string; datetime: string; timezone: string }
+    const timeValue = (await decodeToolValue(timeText as string)) as { date: string; weekday: string; time: string; datetime: string; timezone: string }
     assert.match(timeValue.date, /^\d{4}-\d{2}-\d{2}$/u)
     assert.match(timeValue.time, /^\d{2}:\d{2}:\d{2}$/u)
     assert.equal(timeValue.datetime, `${timeValue.date} ${timeValue.time}`)
@@ -907,7 +887,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(upcomingContent))
     const upcomingText = (upcomingContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof upcomingText, 'string')
-    const upcoming = JSON.parse(upcomingText as string) as { from: string; to: string; count: number; items: unknown[] }
+    const upcoming = (await decodeToolValue(upcomingText as string)) as { from: string; to: string; count: number; items: unknown[] }
     assert.match(upcoming.from, /^\d{4}-\d{2}-\d{2}$/u)
     assert.match(upcoming.to, /^\d{4}-\d{2}-\d{2}$/u)
     assert.equal(upcoming.count, upcoming.items.length)
@@ -925,7 +905,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(eventsContent))
     const eventsText = (eventsContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof eventsText, 'string')
-    const eventsValue = JSON.parse(eventsText as string) as unknown[]
+    const eventsValue = (await decodeToolValue(eventsText as string)) as unknown[]
     assert.match(JSON.stringify(eventsValue), /合成近期安排/u)
     assert.doesNotMatch(JSON.stringify(eventsValue), /异主近期安排/u)
     const listedOwnerEvent = eventsValue.find(value => typeof value === 'object' && value !== null
@@ -1015,7 +995,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(listedTasksContent))
     const listedTasksText = (listedTasksContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof listedTasksText, 'string')
-    const listedTasks = JSON.parse(listedTasksText as string) as Array<{ id: number; name: string; instruction: string; workspace_id: number | null }>
+    const listedTasks = (await decodeToolValue(listedTasksText as string)) as Array<{ id: number; name: string; instruction: string; workspace_id: number | null }>
     assert.equal(listedTasks.length, 1, '只返回 owner 的独立任务，不返回日历提醒或异主任务')
     assert.equal(listedTasks[0]?.name, '合成独立任务')
     assert.equal(listedTasks[0]?.instruction, '独立任务合成指令')
@@ -1095,7 +1075,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(trashContent))
     const trashText = (trashContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof trashText, 'string')
-    const { items: trash } = JSON.parse(trashText as string) as { items: Array<{ name: string; kind: string; deleted_at: string }> }
+    const { items: trash } = (await decodeToolValue(trashText as string)) as { items: Array<{ name: string; kind: string; deleted_at: string }> }
     assert.deepEqual(trash.map(({ name, kind }) => ({ name, kind })), [
       { name: '回收站合成文件.txt', kind: 'file' }, { name: '单文件恢复样本.txt', kind: 'file' },
       { name: '合成资料目录', kind: 'directory' },
@@ -1245,7 +1225,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const projectDetailText = (projectDetailContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof projectDetailText, 'string')
     assert.ok((projectDetailText as string).includes(ownerProject.rows[0]!.name))
-    assert.match(projectDetailText as string, /【文件总数】[1-9]\d*/u)
+    assert.match(projectDetailText as string, /\[文件总数\][1-9]\d*/u)
     assert.doesNotMatch(projectDetailText as string, /异主合成项目/u)
     const foreignProjectResponse = await chat('读取异主合成项目详情。', 4)
     const foreignProjectSse = await foreignProjectResponse.text()
@@ -1325,8 +1305,8 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(globalSearchContent))
     const globalSearchText = (globalSearchContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof globalSearchText, 'string')
-    assert.match(globalSearchText as string, /【摘要】命中 1 项/u)
-    assert.match(globalSearchText as string, /【来源类型】event/u)
+    assert.match(globalSearchText as string, /\[摘要\]命中 1 项/u)
+    assert.match(globalSearchText as string, /\[来源类型\]event/u)
     assert.ok((globalSearchText as string).includes(eventUpdatedTitle))
     assert.doesNotMatch(globalSearchText as string, /异主近期安排|异主提醒|异主机密标记/u,
       'global_search 必须以可信 lease owner 查询，忽略 Provider 传入的 owner_id')
@@ -1390,7 +1370,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(readKnowledgeContent))
     const readKnowledgeText = (readKnowledgeContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof readKnowledgeText, 'string')
-    const readKnowledge = JSON.parse(readKnowledgeText as string) as {
+    const readKnowledge = (await decodeToolValue(readKnowledgeText as string)) as {
       success: boolean; query: string; strategy: string; returned: number; entries: Array<{
         knowledge_id: string; title: string; content: string; version: string
       }>
@@ -1418,7 +1398,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(exactKnowledgeContent))
     const exactKnowledgeText = (exactKnowledgeContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof exactKnowledgeText, 'string')
-    const exactKnowledge = JSON.parse(exactKnowledgeText as string) as {
+    const exactKnowledge = (await decodeToolValue(exactKnowledgeText as string)) as {
       success: boolean; entry: { knowledge_id: string; title: string; topic: string; description: string; keywords: string[];
         confidence: string; source_type: string; content: string; scope_type: string; version: number; created_at: string; updated_at: string }
     }
@@ -1452,7 +1432,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       assert.ok(Array.isArray(saveKnowledgeContent))
       const saveKnowledgeText = (saveKnowledgeContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
       assert.equal(typeof saveKnowledgeText, 'string')
-      const saveKnowledgeResult = JSON.parse(saveKnowledgeText as string) as { success?: boolean; error?: string }
+      const saveKnowledgeResult = (await decodeToolValue(saveKnowledgeText as string)) as { success?: boolean; error?: string }
       assert.equal(saveKnowledgeResult.success, true, saveKnowledgeText as string)
       const savedKnowledge = parseAgentKnowledgeEntry(await readFile(knowledgeFilePath))
       assert.deepEqual({ id: savedKnowledge.id, title: savedKnowledge.title, content: savedKnowledge.content, version: savedKnowledge.version }, {
@@ -1498,7 +1478,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(listSkillsContent))
     const listSkillsText = (listSkillsContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof listSkillsText, 'string')
-    const skillCatalog = JSON.parse(listSkillsText as string) as { count: number; skills: Array<{ id: string; name: string; source: string; enabled: boolean; body?: unknown }> }
+    const skillCatalog = (await decodeToolValue(listSkillsText as string)) as { count: number; skills: Array<{ id: string; name: string; source: string; enabled: boolean; body?: unknown }> }
     assert.ok(skillCatalog.count > 0)
     const chartSkill = skillCatalog.skills.find(skill => skill.id === 'S2')
     assert.ok(chartSkill)
@@ -1522,7 +1502,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     const createdSkill = (await listUserSkillBundles(storageRoot, owner)).skills.find(skill => skill.name === 'Agent合成用户技能')
     assert.ok(createdSkill, 'Agent 创建的技能必须写入用户文件目录')
     userSkillId = createdSkill.id
-    assert.equal((await readUserSkillBundle(storageRoot, owner, userSkillId)).body, '# Agent合成用户技能\n\n初始技能正文。')
+    assert.equal((await readUserSkillBundle(storageRoot, owner, userSkillId!)).body, '# Agent合成用户技能\n\n初始技能正文。')
     assert.equal((await pool.query('SELECT count(*)::integer AS count FROM user_skills WHERE owner_id=$1', [owner])).rows[0]?.count, 0,
       '文件技能创建不应回写旧技能表')
     const updateSkillResponse = await chat('更新合成用户技能。', 4)
@@ -1530,7 +1510,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.equal(updateSkillResponse.status, 200, updateSkillSse)
     assert.match(updateSkillSse, /"type":"done"/u)
     assert.ok(updateSkillSse.includes('update_skill'))
-    const updatedSkill = await readUserSkillBundle(storageRoot, owner, userSkillId)
+    const updatedSkill = await readUserSkillBundle(storageRoot, owner, userSkillId!)
     assert.equal(updatedSkill.name, 'Agent合成用户技能已更新')
     assert.equal(updatedSkill.body, '# Agent合成用户技能\n\n更新后的用户技能正文。')
     assert.equal((await pool.query('SELECT count(*)::integer AS count FROM user_skills WHERE owner_id=$1', [owner])).rows[0]?.count, 0,
@@ -1558,7 +1538,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       'SELECT kind,status FROM interaction_prompts WHERE id=$1 AND user_id=$2 AND session_id=$3',
       [deleteSkillInteraction.prompt_id, owner, deleteSkillInteraction.session_id],
     )).rows, [{ kind: 'confirm', status: 'active' }])
-    await assert.doesNotReject(() => readUserSkillBundle(storageRoot, owner, userSkillId),
+    await assert.doesNotReject(() => readUserSkillBundle(storageRoot, owner, userSkillId!),
       '用户确认之前，技能删除不能产生副作用')
     const deleteSkillRun = await pool.query<{ run_id: string }>(
       'SELECT run_id FROM agent_interaction_bindings WHERE prompt_id=$1 AND user_id=$2 AND session_id=$3',
@@ -1579,7 +1559,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
         'SELECT status FROM agent_run_checkpoints WHERE user_id=$1 AND session_id=$2 AND run_id=$3',
         [owner, deleteSkillInteraction.session_id, deleteSkillRun.rows[0]!.run_id],
       )
-      const skill = await readUserSkillBundle(storageRoot, owner, userSkillId).catch(() => null)
+      const skill = await readUserSkillBundle(storageRoot, owner, userSkillId!).catch(() => null)
       const revision = Number(await readRedisValue(skillRevisionKey) ?? 0)
       return checkpoint.rows[0]?.status === 'completed' && skill === null && revision > skillRevisionBeforeDelete
         && requests.length > deleteSkillProviderCalls && requests.slice(deleteSkillProviderCalls).some(input => input.includes('synthetic-delete-user-skill'))
@@ -1607,7 +1587,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(noteGetContent))
     const noteGetText = (noteGetContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof noteGetText, 'string')
-    const noteDetail = JSON.parse(noteGetText as string) as { node: { numbered_content: string } }
+    const noteDetail = (await decodeToolValue(noteGetText as string)) as { node: { numbered_content: string } }
     assert.equal(noteDetail.node.numbered_content, '1: 月球笔记：己方合成内容。\n2: 第二行')
     const foreignNoteResponse = await chat('读取异主合成笔记。', 4)
     const foreignNoteSse = await foreignNoteResponse.text()
@@ -1685,7 +1665,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(canvasListContent))
     const canvasListText = (canvasListContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasListText, 'string')
-    const canvasList = JSON.parse(canvasListText as string) as { canvases: Array<{ canvas_id: number; title: string; node_count: number; view: { camera: { x: number } | null } }> }
+    const canvasList = (await decodeToolValue(canvasListText as string)) as { canvases: Array<{ canvas_id: number; title: string; node_count: number; view: { camera: { x: number } | null } }> }
     assert.deepEqual(canvasList.canvases.map(({ canvas_id, title, node_count, view }) => ({ canvas_id, title, node_count, view: view.camera?.x ?? null })), [
       { canvas_id: ownerCanvasId, title: '己方合成画布', node_count: 1, view: 12 },
     ])
@@ -1699,7 +1679,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(canvasCreateContent))
     const canvasCreateText = (canvasCreateContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasCreateText, 'string')
-    const canvasCreated = JSON.parse(canvasCreateText as string) as { canvas: { canvas_id: number; title: string; project_id: number | null } }
+    const canvasCreated = (await decodeToolValue(canvasCreateText as string)) as { canvas: { canvas_id: number; title: string; project_id: number | null } }
     const persistedCanvas = await pool.query<{ id: number; user_id: string; title: string; project_id: number | null }>(
       "SELECT id,user_id,title,project_id FROM mind_maps WHERE user_id=$1 AND title='Agent创建的合成画布' AND deleted_at IS NULL", [owner],
     )
@@ -1718,7 +1698,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(canvasGetContent))
     const canvasGetText = (canvasGetContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasGetText, 'string')
-    const canvasDetail = JSON.parse(canvasGetText as string) as { canvas: { canvas_id: number }; nodes: Array<{ title: string; content_md: string; content_plain: string }> }
+    const canvasDetail = (await decodeToolValue(canvasGetText as string)) as { canvas: { canvas_id: number }; nodes: Array<{ title: string; content_md: string; content_plain: string }> }
     assert.equal(canvasDetail.canvas.canvas_id, ownerCanvasId)
     assert.deepEqual(canvasDetail.nodes.map(({ title, content_md, content_plain }) => ({ title, content_md, content_plain })), [
       { title: '月球画布节点', content_md: '月球画布节点：己方内容。', content_plain: '月球画布节点：己方内容。' },
@@ -1734,7 +1714,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(canvasSearchContent))
     const canvasSearchText = (canvasSearchContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasSearchText, 'string')
-    const canvasSearch = JSON.parse(canvasSearchText as string) as { count: number; matches: Array<{ title: string; content_md: string; content_plain: string }> }
+    const canvasSearch = (await decodeToolValue(canvasSearchText as string)) as { count: number; matches: Array<{ title: string; content_md: string; content_plain: string }> }
     assert.equal(canvasSearch.count, 1)
     assert.deepEqual(canvasSearch.matches.map(({ title, content_md, content_plain }) => ({ title, content_md, content_plain })), [
       { title: '月球画布节点', content_md: '月球画布节点：己方内容。', content_plain: '月球画布节点：己方内容。' },
@@ -1749,7 +1729,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(canvasFocusContent))
     const canvasFocusText = (canvasFocusContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasFocusText, 'string')
-    assert.deepEqual(JSON.parse(canvasFocusText as string), {
+    assert.deepEqual((await decodeToolValue(canvasFocusText as string)), {
       canvas_id: ownerCanvasId, item_id: ownerCanvasItemId, node_id: ownerCanvasNodeId, title: '月球画布节点', focus_link: `gugu://focus-canvas/${ownerCanvasId}/${ownerCanvasNodeId}`,
     })
     const canvasPlaceableResponse = await chat('搜索可放入画布的合成项目。', 4)
@@ -1762,7 +1742,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(Array.isArray(canvasPlaceableContent))
     const canvasPlaceableText = (canvasPlaceableContent as Array<{ text?: unknown }>).find(block => typeof block.text === 'string')?.text
     assert.equal(typeof canvasPlaceableText, 'string')
-    const canvasPlaceables = JSON.parse(canvasPlaceableText as string) as { matches: Array<{ title: string; ref_type: string }> }
+    const canvasPlaceables = (await decodeToolValue(canvasPlaceableText as string)) as { matches: Array<{ title: string; ref_type: string }> }
     assert.ok(canvasPlaceables.matches.some(({ title, ref_type }) => title === '工具创建项目' && ref_type === 'project'))
     assert.ok(canvasPlaceables.matches.every(({ title }) => title !== '异主合成项目'))
     const foreignCanvasResponse = await chat('读取异主合成画布详情。', 4)

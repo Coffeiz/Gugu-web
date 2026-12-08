@@ -6,7 +6,7 @@ const identity = { ownerId: 'owner-a', sessionId: '1', runId: 'run-a' }, signal 
 function setup() {
   let configuration = 'v1', credential = 'c1', scope = 'a'.repeat(64), releases = 0
   const strategy = createModelSelector(async () => ({ ai: { provider: 'synthetic', model: 'active', context_tokens: 128_000 }, ai_presets: { items: [{ id: 'a', provider: 'synthetic', model: 'model-a', context_tokens: 128_000 }, { id: 'b', provider: 'synthetic', model: 'model-b', context_tokens: 128_000 }] }, byokEnabled: false, systemPrompt: 'system', contextScopeKey: 'b'.repeat(64), accessScopeHash: scope }))
-  const services: RecoverableProviderServices = { async select(id, abort, ref) { const selected = await strategy(id.ownerId, abort, ref ?? (id.runId.startsWith('b') || id.runId === 'run-b' ? 'preset:b' : 'preset:a')); return { ...selected, configVersion: configuration, credentialVersion: credential, credential: null, release() { releases++; selected.release() } } }, decryptCredential: () => '', defaultBaseUrl: () => '' }
+  const services: RecoverableProviderServices = { async select(id, abort, ref) { const selected = await strategy(id.ownerId, abort, ref ?? (id.runId.startsWith('b') || id.runId === 'run-b' ? 'preset:b' : 'preset:a')); return { ...selected, byokEnabled: false, contextScopeKey: selected.contextScopeKey!, configVersion: configuration, credentialVersion: credential, credential: null, release() { releases++; selected.release() } } }, decryptCredential: () => '', defaultBaseUrl: () => '' }
   return { services, setConfig: (v: string) => { configuration = v }, setCredential: (v: string) => { credential = v }, setScope: (v: string) => { scope = v }, releases: () => releases }
 }
 

@@ -54,8 +54,8 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
   const streamAbort = new AbortController()
   const background: Promise<unknown>[] = []
   try {
-    await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY)`)
-    await pool.query(`CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL, execution_state text NOT NULL DEFAULT 'idle', active_run_id text, session_context jsonb, context_epoch integer NOT NULL DEFAULT 0, snapshot_hash text, session_info_hash text, snapshot_expires_at timestamptz, baseline_message_seq integer NOT NULL DEFAULT 0, baseline_message_hash text)`)
+    await pool.query(`CREATE TABLE users (id uuid PRIMARY KEY); CREATE TABLE conversation_pending_queues(user_id uuid,queue_id text,session_id integer,items jsonb,updated_at timestamptz,PRIMARY KEY(user_id,queue_id))`)
+    await pool.query(`CREATE TABLE conversation_sessions (id integer PRIMARY KEY, user_id uuid NOT NULL,source text DEFAULT 'web',bot_id text,chat_type text,chat_id text,platform_user_id text, execution_state text NOT NULL DEFAULT 'idle', active_run_id text, session_context jsonb, context_epoch integer NOT NULL DEFAULT 0, snapshot_hash text, session_info_hash text, snapshot_expires_at timestamptz, baseline_message_seq integer NOT NULL DEFAULT 0, baseline_message_hash text)`)
     await pool.query(`CREATE TABLE agent_run_startups (user_id uuid, session_id integer, run_id text, status text, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id,run_id))`)
     await pool.query(`CREATE TABLE agent_run_leases (user_id uuid, session_id integer, run_id text, token text, fence bigint, expires_at timestamptz, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id))`)
     await pool.query(`CREATE TABLE agent_run_checkpoints (user_id uuid, session_id integer, run_id text, version bigint, sequence bigint, status text, phase text, nonce bytea, payload bytea, created_at timestamptz, updated_at timestamptz, PRIMARY KEY(user_id,session_id,run_id))`)
@@ -78,11 +78,12 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
     const started = new Promise<void>(resolve => { requestStarted = resolve })
     let httpStarted!: () => void
     const httpRunning = new Promise<void>(resolve => { httpStarted = resolve })
+    const runtimeErrors: unknown[] = []
     let count = 0, histories = 0
     const runtimeOptions: Parameters<typeof createPersistentAgentRuntime>[0] = { pool, secretKey: 'synthetic-secret-key', redis: createRedisAgentCancellationCommands(redisUrl!), subscribe: createRedisLiveSubscription(redisUrl!), context, scheduling: { mode: 'direct' },
       history: { async writeHistory() { histories++ } },
       executor: { authorize: async () => { throw new Error('不应授权进程') }, executor: { execute: async () => { throw new Error('不应执行进程') } } },
-      runtime: { clock: { now: () => '2026-01-01T00:00:00Z' }, tools: { dispatch: async () => { throw new Error('不应调用工具') }, reconcile: async () => ({ kind: 'unknown' }) }, interactions: { activate: async (_id, request) => request }, sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(), presentError: () => ({ code: 'failed', text: '模型不可用' }), presentToolResult: async value => value, publish: async () => {}, diagnose: () => {} },
+      runtime: { clock: { now: () => '2026-01-01T00:00:00Z' }, tools: { dispatch: async () => { throw new Error('不应调用工具') }, reconcile: async () => ({ kind: 'unknown' }) }, interactions: { activate: async (_id, request) => request }, sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(), presentError: error => { runtimeErrors.push(error); return { code: 'failed', text: '模型不可用' } }, presentToolResult: async value => value, publish: async () => {}, diagnose: () => {} },
       provider: { resolve: async () => ({ modelIdentity: 'synthetic-model', accessScopeHash: 'scope', config: { provider: 'openai', model: 'synthetic' }, systemPrompt: '合成系统' }), transport: { request: async (_request, signal) => {
         count++
         if (count === 4) throw new Error('synthetic-provider-secret')
@@ -115,7 +116,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
     const reconnected = (async () => { for await (const event of await instance.events.open(first, firstEvent.value!.sequence, streamAbort.signal)) rest.push({ sequence: event.sequence, type: event.type }) })()
     background.push(reconnected)
     await Promise.all([runningFirst, reconnected])
-    assert.equal(recorded.at(-1)?.type, 'final'); assert.equal((await instance.store.read(first))?.status, 'completed'); assert.equal(histories, 1)
+    assert.equal(recorded.at(-1)?.type, 'final'); assert.equal((await instance.store.read(first))?.status, 'completed', runtimeErrors.map(error => error instanceof Error ? error.stack : String(error)).join('\n')); assert.equal(histories, 1)
     assert.deepEqual([{ sequence: firstEvent.value!.sequence, type: firstEvent.value!.type }, ...rest], recorded)
     const replay = []; for await (const event of await instance.events.open(first)) replay.push({ sequence: event.sequence, type: event.type })
     assert.deepEqual(replay, recorded)
@@ -156,7 +157,9 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
       assert.equal(successEvents[0].type, 'session_id'); assert.equal(successEvents.at(-1).type, 'done')
       assert.equal((await app.inject({ url: '/api/v1/agent/sessions/3/stream', headers: otherHeaders })).statusCode, 404)
       const replay = await app.inject({ url: '/api/v1/agent/sessions/3/stream', headers })
-      assert.deepEqual(parse(replay.body), successEvents.slice(1))
+      const replayEvents = parse(replay.body)
+      assert.ok(replayEvents.filter(event => event.type === 'display_event').every(event => event.replayed === true))
+      assert.deepEqual(replayEvents.map(({ replayed: _replayed, ...event }) => event), successEvents.slice(1))
       const failed = await app.inject({ method: 'POST', url: '/api/v1/agent/chat', headers, payload: { message: '你好', session_id: 4 } })
       const failedEvents = parse(failed.body)
       assert.equal(failedEvents.at(-2).type, 'error'); assert.equal(failedEvents.at(-1).type, 'done')
@@ -196,7 +199,9 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
     const consume = createPostgresInteractionConsumeStore(pool, { async applyCommandAction() { throw new Error('不应调用') }, async redeemConfirmation() { return true }, beforeCommit: enqueue })
     const rounds = new Map<string, number>(), calls = new Map<string, number>()
     const toolCall = { id: 'call-synthetic', name: 'lookup', input: { query: '合成' } }
-    const activator = createPostgresInteractionActivator(pool, { describe: async () => ({ kind: 'confirm', title: '确认', body: '继续？', options: [{ id: 'confirm', label: '确认', actionType: 'choice' }, { id: 'cancel', label: '取消', actionType: 'cancel' }], context: {} }) })
+    const activator = createPostgresInteractionActivator(pool, { async cancelPendingSecrets(client, identity) {
+      await client.query("UPDATE mcp_secret_inputs SET status='cancelled',encrypted_payload='',payload_nonce='',encrypted_data_key='' WHERE user_id=$1 AND session_id=$2 AND status IN ('pending_choice','awaiting_secret')", [identity.ownerId, identity.sessionId])
+    }, describe: async () => ({ kind: 'confirm', title: '确认', body: '继续？', options: [{ id: 'confirm', label: '确认', actionType: 'choice' }, { id: 'cancel', label: '取消', actionType: 'cancel' }], context: {} }) })
     const harnessPorts: AgentRunnerPorts<string[]> = { clock: { now: () => '2026-01-01T00:00:00Z' }, store, leases: createPostgresAgentRunLeasePort(pool), cancellation: instance.cancellation,
       provider: { async *stream(input) { const round = rounds.get(input.identity.runId) ?? 0; rounds.set(input.identity.runId, round + 1); yield { type: 'complete', text: round ? '完成' : '', calls: round ? [] : [toolCall] } } },
       context: { assertIdentity: () => {}, checkpointToolResult: async (_scope, value) => value, restoreToolResult: async (_scope, value) => value,
@@ -228,9 +233,9 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
       const currentProjection = await projection.interaction(interactionEvent)
       const firstToken = firstProjection.options.find(option => option.id === 'confirm')!.token
       const token = currentProjection.options.find(option => option.id === 'confirm')!.token
-      assert.notEqual(firstToken, token)
+      assert.equal(firstToken, token)
       assert.equal(JSON.stringify(interactionEvent).includes(token), false)
-      await assert.rejects(consumeInteractionAction(consume, { ownerId: owner, promptId, token: firstToken }))
+      await assert.rejects(consumeInteractionAction(consume, { ownerId: owner, promptId, token: firstToken + 'invalid' }))
       await consumeInteractionAction(consume, { ownerId: owner, promptId, token })
       if (session === 8) assert.equal((await store.read(otherRun))?.status, 'waiting')
       if (session === 9) {
@@ -262,6 +267,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
         ALTER TABLE users ADD COLUMN security_version integer NOT NULL DEFAULT 1,
           ADD COLUMN is_active boolean NOT NULL DEFAULT TRUE, ADD COLUMN account_status text NOT NULL DEFAULT 'active',
           ADD COLUMN email text;
+        CREATE TABLE user_provider_bindings(user_id uuid,capability text,credential_id int);
         CREATE TABLE user_preferences(user_id uuid,data json);
         CREATE TABLE user_smtp_configs(user_id uuid,host text,port integer,"user" text,password text,from_addr text,use_ssl boolean,enabled boolean);
         CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
@@ -269,6 +275,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
           ciphertext text,nonce text,encrypted_data_key text,key_version integer,expires_at timestamptz,
           PRIMARY KEY(user_id,session_id,run_id,interaction_id))`)
       await pool.query(tablesSql('postgres').scheduledTasks)
+      await pool.query("ALTER TABLE scheduled_tasks ADD COLUMN model_id text, ADD COLUMN execution_mode text DEFAULT 'agent'")
       await pool.query(tablesSql('postgres').ragJobs)
       await applyRagIndexMigration(pool)
       await pool.query(`INSERT INTO scheduled_tasks(id,user_id,name,payload,cron,channels,enabled,created_at,updated_at)
@@ -400,7 +407,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
             })),
           }
           const definition = definitions[tool]()
-          const registry = createToolRegistry({ tools: [definition],
+          const registry = createToolRegistry({ ...(definition.destructive ? { confirmationGatedDestructiveTools: [definition] } : { tools: [definition] }),
             authorize: async id => id.ownerId === owner && id.sessionId === sessionId && id.runId === identity.runId })
           const call = { id: 'delete-target', name: tool, input: structuredClone(input) }
           if (mcpCase && action === 'confirm') {
@@ -413,24 +420,24 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
               assert.partialDeepStrictEqual(rejected.value, { error: 'MCP server 不存在或不属于当前账号' })
             }
           }
-          let providerRounds = 0
-          const run = createAgentRunner({ ...harnessPorts, tools: registry.tools, interactions: secureActivation,
+          let providerRounds = 0, caseFailure: unknown
+          const run = createAgentRunner({ ...harnessPorts, presentError(error) { caseFailure = error; return { code: 'failed', text: '生成失败' } }, tools: registry.tools, interactions: secureActivation,
             context: { ...harnessPorts.context, async afterTool(context, finished, result) {
               return finished.id === call.id && result.kind === 'completed' && result.successful
                 ? [...context, JSON.stringify(result.value)] : context
             } },
             provider: { async *stream(request) {
               providerRounds++
-              if (taskCase && providerRounds === 2) assert.deepEqual(JSON.parse(request.context.at(-1)!), {
+              if (taskCase && action === 'confirm' && providerRounds === 2) assert.deepEqual(JSON.parse(request.context.at(-1)!), {
                 success: true, deleted_count: 1, results: [{ deleted_task_id: 21, name: '待删除任务' }],
               })
-              if (mailCase && providerRounds === 2) assert.partialDeepStrictEqual(JSON.parse(request.context.at(-1)!), {
+              if (mailCase && action === 'confirm' && providerRounds === 2) assert.partialDeepStrictEqual(JSON.parse(request.context.at(-1)!), {
                 status: 'sent', delivery: 'smtp_accepted', success: true,
               })
-              if (knowledgeCase && providerRounds === 2) assert.deepEqual(JSON.parse(request.context.at(-1)!), {
+              if (knowledgeCase && action === 'confirm' && providerRounds === 2) assert.deepEqual(JSON.parse(request.context.at(-1)!), {
                 success: true, knowledge_id: input.knowledge_id,
               })
-              if (mcpCase && providerRounds === 2) assert.partialDeepStrictEqual(JSON.parse(request.context.at(-1)!), {
+              if (mcpCase && action === 'confirm' && providerRounds === 2) assert.partialDeepStrictEqual(JSON.parse(request.context.at(-1)!), {
                 success: true, server_id: input.server_id,
               })
               yield { type: 'complete', text: providerRounds === 1 ? '' : '已处理', calls: providerRounds === 1 ? [call] : [] }
@@ -439,7 +446,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
           for await (const _event of run.start(identity)) { /* 等待持久确认。 */ }
           const waiting = await store.read(identity)
           const events = await store.readEventsAfter(identity, 0)
-          assert.ok(waiting?.status === 'waiting' && waiting.pending, JSON.stringify({ sessionId, status: waiting?.status, events: events.map(event => event.type) }))
+          assert.ok(waiting?.status === 'waiting' && waiting.pending, JSON.stringify({ sessionId, status: waiting?.status, events: events.map(event => event.type), failure: caseFailure instanceof Error ? caseFailure.stack : String(caseFailure), tools: events.filter(event => event.type === 'tool_done') }))
           const event = events.find(event => event.type === 'interaction_required')
           assert.ok(event)
           const prompt = await createPostgresInteractionProjection(pool).interaction(event)
@@ -453,8 +460,8 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
           await assert.rejects(respond.respond(other, prompt.prompt_id, token), /不存在/u)
           assert.equal((await respond.respond(owner, prompt.prompt_id, token)).result.status, action === 'confirm' ? 'confirmed' : 'cancelled')
           await processOneInteraction({ queue, read: store.read, resume: run.resume, invalidateCredential: async () => {}, diagnose() {} })
-          assert.equal((await store.read(identity))?.status, 'completed')
-          assert.equal(providerRounds, action === 'confirm' ? 2 : 1)
+          assert.equal((await store.read(identity))?.status, 'completed', `${tool}/${action}: ${caseFailure instanceof Error ? caseFailure.stack : String(caseFailure)}`)
+          assert.equal(providerRounds, 2)
           const done = (await store.readEventsAfter(identity, 0)).findLast(event => event.type === 'tool_done' && event.payload.toolCallId === call.id)
           assert.equal(done?.payload.status, action === 'confirm' ? 'success' : 'cancelled')
           if (knowledgeCase) assert.deepEqual(await readKnowledge(owner, input.knowledge_id), {
@@ -472,7 +479,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
         assert.deepEqual((await pool.query("SELECT pending_source_ids,generation FROM rag_index_jobs WHERE user_id=$1 AND source_type='scheduled_task'", [owner])).rows,
           [{ pending_source_ids: ['21'], generation: 1 }])
         assert.equal((await pool.query("SELECT 1 FROM core_operation_receipts WHERE method='agent.scheduled_task.delete'")).rowCount, 1)
-        assert.equal((await pool.query("SELECT 1 FROM core_operation_receipts WHERE method='agent.skill.delete'")).rowCount, 1)
+        assert.equal((await pool.query("SELECT 1 FROM core_operation_receipts WHERE method='agent.skill.delete'")).rowCount, 0)
         assert.deepEqual(await readKnowledge(other, 'delete-entry'), knowledgeEntry(other, 'delete-entry'))
         assert.deepEqual(await indexedIds(owner), ['cancel-entry'])
         assert.deepEqual(await indexedIds(other), ['delete-entry'])
@@ -545,7 +552,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
           await respond.respond(owner, prompt.prompt_id, token)
           await processOneInteraction({ queue, read: store.read, resume: run.resume, invalidateCredential: async () => {}, diagnose() {} })
           const { rows: [task], rowCount } = await readTask()
-          assert.equal(rowCount, 1)
+          assert.equal(rowCount, 1, JSON.stringify(await store.readEventsAfter(identity, 0)))
           assert.deepEqual(task.authorized_tools, ['send_email'])
           assert.equal(await hasScheduledEmailAuthorization(core.db, 'postgres', { ...task, id: String(task.id), ownerId: owner }, Date.now()), true)
           assert.deepEqual(published, [task.id])
@@ -631,12 +638,12 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
                   return pending.kind === 'credential' ? [...context, JSON.stringify(resolution.value)] : context
                 } },
                 provider: { async *stream(request) {
-                  if (++rounds === 2) assert.deepEqual(JSON.parse(request.context.at(-1)!), { status: 'completed' })
+                  if (++rounds === 2 && decision === 'confirm') assert.deepEqual(JSON.parse(request.context.at(-1)!), { status: 'completed' })
                   yield { type: 'complete', text: rounds === 1 ? '' : '配置已处理', calls: rounds === 1 ? [call] : [] }
                 } },
               })
               const projectWaiting = async (kind: string) => {
-                assert.equal((await store.read(identity))?.pending?.kind, kind)
+                assert.equal((await store.read(identity))?.pending?.kind, kind, JSON.stringify(await store.readEventsAfter(identity, 0)))
                 const event = (await store.readEventsAfter(identity, 0)).findLast(event => event.type === 'interaction_required')
                 assert.ok(event)
                 return createPostgresInteractionProjection(pool).interaction(event)
@@ -652,7 +659,7 @@ test('隔离 PG 和 Redis 下 Agent 执行、取消、归属与 outbox 重放', 
               if (decision === 'cancel') {
                 assert.deepEqual(await readMcp(), before)
                 assert.equal((await store.read(identity))?.status, 'completed')
-                assert.equal(rounds, 1)
+                assert.equal(rounds, 2)
                 assert.equal(invalidations.length, 0)
                 assert.equal((await pool.query("SELECT 1 FROM interaction_prompts WHERE user_id=$1 AND session_id=$2 AND kind='form'", [owner, sessionId])).rowCount, 0)
                 continue

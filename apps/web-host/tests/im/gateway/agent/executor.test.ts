@@ -7,7 +7,7 @@ import {spawn} from 'node:child_process'
 import {test} from 'node:test'
 import {Kysely,PostgresDialect} from 'kysely'
 import {createHarnessExecutor} from '@gugu/core/executor/runtime'
-import {MxcExecutor} from '../../../../../../packages/sandbox/dist/mxc.js'
+import {MxcExecutor} from '@gugu/sandbox/mxc'
 import {createImHarnessExecutorPorts} from '../../../../src/modules/im/gateway/agent/execute.js'
 import {context} from '../run-sender.fixtures.js'
 

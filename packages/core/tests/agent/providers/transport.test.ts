@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve as absolute } from 'node:path'
 import { connect } from 'node:net'
+import { getCACertificates, setDefaultCACertificates } from 'node:tls'
 import type { Duplex } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { createNodeProviderTransport, createNodeProviderTransportFactory } from '../../../src/agent/providers/transport/node.js'
@@ -14,7 +15,7 @@ import { embedRagQuery } from '../../../src/agent/rag/query-embedding.js'
 import { ProviderRuntime } from '../../../src/agent/providers/runtime.js'
 import { isPublicAddress, resolvePinnedTarget } from '../../../src/agent/providers/transport/network.js'
 import { requestEvents, requestJson } from '../../../src/agent/providers/http.js'
-import type { ProviderConnectionTiming, ProviderDriverDependencies } from '../../../src/agent/providers/contracts.js'
+import type { ProviderConnectionTiming, ProviderDriverDependencies, ProviderTransport } from '../../../src/agent/providers/contracts.js'
 import { proxyFor, proxyOptionsFromEnvironment } from '../../../src/agent/providers/transport/proxy.js'
 import { syntheticCertificate } from './tls-fixture.js'
 import { digest, invocation } from './openai-fixtures.js'
@@ -187,6 +188,28 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
       await transport.close(); await close(test.value)
       if (dirname(directory) !== absolute(tmpdir()) || !directory.includes('gugu-provider-ca-')) throw new Error('合成CA清理路径无效')
       rmSync(directory, { recursive: true })
+    }
+  })
+  it('默认信任根按快照生效，撤销合成CA后新连接拒绝但原快照保持一致', async () => {
+    const roots = getCACertificates('default'), certificate = syntheticCertificate()
+    const test = await listen(createSecureServer(certificate, (_request, response) => response.end('{"trusted":true}')))
+    const factory = createNodeProviderTransportFactory({ allowLocal: true, trustEnvironment: false,
+      resolve: async () => [{ address: '127.0.0.1', family: 4 }] })
+    const input = { url: test.base.replace('http:', 'https:'), method: 'GET' as const, headers: {}, allowLocal: true }
+    let trusted: ProviderTransport | undefined
+    let untrusted: ProviderTransport | undefined
+    try {
+      setDefaultCACertificates([...roots, certificate.cert])
+      const frozen = factory.snapshot({ model: 'synthetic' })
+      setDefaultCACertificates(roots)
+      const revoked = factory.snapshot({ model: 'synthetic' })
+      expect(revoked.networkIdentity).not.toBe(frozen.networkIdentity)
+      trusted = frozen.create(); untrusted = revoked.create()
+      expect(await requestJson(deps(trusted), input, new AbortController().signal)).toEqual({ trusted: true })
+      await expect(requestJson(deps(untrusted), input, new AbortController().signal)).rejects.toMatchObject({ code: 'network' })
+    } finally {
+      setDefaultCACertificates(roots)
+      await trusted?.close?.(); await untrusted?.close?.(); await close(test.value)
     }
   })
   it('完整JSON读取后复用真实TCP连接，空闲过期后新建连接而非只复用fake对象', async () => {
@@ -403,7 +426,7 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
     const proxyUrl = proxy.base.replace('provider.example', 'proxy.example')
     // 目标域名只能由代理端解析时，本地解析失败只是没有信息量。
     const failing = async (hostname: string) => {
-      if (hostname === 'proxy.example') return [{ address: '127.0.0.1', family: 4 }]
+      if (hostname === 'proxy.example') return [{ address: '127.0.0.1', family: 4 as const }]
       throw new Error('ENOTFOUND')
     }
     const transport = createNodeProviderTransport({ trustEnvironment: false, resolve: failing, proxy: { http: { url: proxyUrl } } })

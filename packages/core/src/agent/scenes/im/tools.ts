@@ -30,6 +30,7 @@ export function imCanUseTool(actor: Pick<ImActor, 'platform' | 'chatType' | 'rol
   name = canonicalAgentToolName(name)
   if (!publicPlatforms.has(actor.platform) || !imAllowsTool(name)) return false
   if (name === 'choose_no_reply') return actor.chatType === 'group' && groupAutoReply === true
+  if (actor.chatType === 'group' && (isImInternalDelegationTool(name) || name === 'bind_web_session')) return false
   if (isVerifiedImOwner(actor)) return imOwnerAllowsTool(actor.platform, name)
   return imMemberAllowsTool(actor, name)
 }

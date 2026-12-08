@@ -120,7 +120,8 @@ test('notification list accepts signed integer limits and applies Python service
       ['%2B12', 12],
       ['0', 1],
       ['-4', 1],
-      ['101', 100],
+      ['101', 101],
+      ['2001', 2000],
     ] as const) {
       const response = await app.inject({
         method: 'GET', url: `/api/v1/notifications?limit=${query}`, headers: auth,

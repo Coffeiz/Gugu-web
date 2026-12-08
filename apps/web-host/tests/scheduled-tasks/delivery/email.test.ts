@@ -110,6 +110,12 @@ test('定时结果附带 owner 的库文件与本轮产物，无法读取或超�
   const email = createPostgresScheduledTaskTestEmailDelivery(database as never, {
     secretKey: secret, globalSmtp,
     storageRoot: root,
+    async openPath(ownerId, path) {
+      assert.equal(ownerId, owner)
+      if (path !== '/个人文件/报告.txt') return null
+      const file = await openLocalFile(root, row.storage_key)
+      return file ? { ...file, fileName: '子目录/报告', ext: 'txt' } : null
+    },
     async downloadGenerated(ownerId, id) {
       assert.equal(ownerId, owner)
       const source = ['fresh', 'another'].includes(id) ? await openLocalFile(root, `${owner}/image.png`) : null
@@ -120,8 +126,8 @@ test('定时结果附带 owner 的库文件与本轮产物，无法读取或超�
   })
   const deliver = createPostgresScheduledTaskResultDelivery(database as never, async () => false, { email })
   const task = { id: '3', ownerId: owner, name: '汇报', payload: '', channels: ['email'],
-    deliveryTargets: {}, authorizedTools: [], emailAttachmentFilePaths: [1], workspaceId: null, filesystemGrantId: null }
-  const result = { text: '执行结果', status: 'success' as const, files: [{ file_id: 1 }, { attach_id: 'fresh' }] }
+    deliveryTargets: {}, authorizedTools: [], emailAttachmentFilePaths: ['/个人文件/报告.txt'], workspaceId: null, filesystemGrantId: null }
+  const result = { text: '执行结果', status: 'success' as const, files: [{ file_path: '/个人文件/报告.txt' }, { attach_id: 'fresh' }] }
   try {
     await mkdir(join(root, owner))
     await writeFile(join(root, row.storage_key), 'hello')
@@ -129,8 +135,8 @@ test('定时结果附带 owner 的库文件与本轮产物，无法读取或超�
     assert.deepEqual(await deliver(task, result), { 邮件: '已发送' })
     assert.deepEqual(sent[0]?.attachments?.map(file => [file.filename, file.mimeType, Buffer.from(file.content).toString()]),
       [['报告.txt', 'text/plain', 'hello'], ['图片.png', 'image/png', 'image']])
-    assert.deepEqual(await deliver({ ...task, emailAttachmentFilePaths: [2] }, result),
-      { 邮件: '附件不可用（附件不存在、已删除或不属于当前用户）' })
+    assert.deepEqual(await deliver({ ...task, emailAttachmentFilePaths: ['/个人文件/缺失.txt'] }, result),
+      { 邮件: '附件不可用（路径附件不存在或不可读取）' })
     assert.deepEqual(await deliver(task, { ...result, files: [{ attach_id: 'expired' }] }),
       { 邮件: '附件不可用（本轮生成的附件已过期，无法添加到邮件）' })
     const file = await open(join(root, row.storage_key), 'r+')
@@ -235,14 +241,20 @@ test('PostgreSQL 定时邮件只读取未删除的 owner 文件', { skip: !pgUrl
     const sent: SmtpTestDelivery[] = []
     const email = createPostgresScheduledTaskTestEmailDelivery(database, {
       secretKey: secret, globalSmtp, storageRoot: root,
+      async openPath(ownerId, requested) {
+        assert.equal(ownerId, owner)
+        if (requested !== '/personal/report.txt') return null
+        const file = await openLocalFile(root, key)
+        return file ? { ...file, fileName: '报告', ext: 'txt' } : null
+      },
       async send(message) { sent.push(message) },
     })
     const plan = { ownerId: owner, channels: ['email'], title: '报告', text: '请查收' }
-    const deliver = (id: number) => email(plan, { fileIds: [id], generated: [] })
-    assert.deepEqual(await deliver(1), { 邮件: '已发送' })
+    const deliver = (path: string) => email(plan, { filePaths: [path], generated: [] })
+    assert.deepEqual(await deliver('/personal/report.txt'), { 邮件: '已发送' })
     assert.equal(Buffer.from(sent[0]!.attachments![0]!.content).toString(), 'hello')
-    for (const id of [2, 3]) assert.deepEqual(await deliver(id), { 邮件: '附件不可用（附件不存在、已删除或不属于当前用户）' })
-    assert.deepEqual(await deliver(4), { 邮件: '附件不可用（附件内容读取失败，文件可能已丢失）' })
+    for (const path of ['/personal/missing.txt', `/${other}/report.txt`])
+      assert.deepEqual(await deliver(path), { 邮件: '附件不可用（路径附件不存在或不可读取）' })
     assert.equal(sent.length, 1)
   } finally {
     await database.end()

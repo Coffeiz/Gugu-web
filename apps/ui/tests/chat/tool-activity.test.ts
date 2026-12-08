@@ -15,6 +15,23 @@ function message(id: number, role: string, extra: Partial<ChatMessage> = {}): Ch
   return { id, role, text: '', time: '', ...extra }
 }
 
+it('续轮余额不足提示跟在工具和已输出的正文之后，仅展示一次', () => {
+  const runId = 'credit-run'
+  const runOutcome = { status: 'failed', runId, errorCode: 'insufficient_credits' } as const
+  const messages = [
+    message(1, 'user', { runId, runOutcome }),
+    message(2, 'tool', { runId, toolStatus: 'success' }),
+    message(3, 'ai', { runId, text: '已生成的正文' }),
+    message(4, 'ai', { runId, runOutcome }),
+    message(5, 'user', { runId: 'next-run' }),
+  ]
+  const { rows, openGroupIndex } = projectChatRows(messages)
+  expect(rows.map(({ msg }) => msg.id)).toEqual([1, 2, 3, -1, 5])
+  expect(rows.filter(({ msg }) => msg.runOutcome).map(({ msg }) => msg.runOutcome)).toEqual([runOutcome])
+  expect(openGroupIndex).toBeUndefined()
+  expect(projectChatRows(messages.slice(1)).rows.filter(({ msg }) => msg.runOutcome)).toHaveLength(1)
+})
+
 it('确认卡与助手正文按时序切开活动组，相邻工具仍合并', () => {
   const messages = [message(1, 'user'), message(2, 'tool'), message(3, 'interaction'),
     message(4, 'tool'), message(5, 'tool'), message(6, 'interaction'),
@@ -88,7 +105,7 @@ it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状�
     await nextTick()
     await vi.waitFor(() => expect(host.textContent).toContain(i18n.global.t('chatUi.toolActivityTotal', { count: 2 })))
     expect(host.textContent).not.toContain(i18n.global.t('chatUi.toolActivityFailed', { count: 1 }))
-    expect(host.querySelector('[title="' + i18n.global.t('chatUi.toolActivityDuration', { duration: '5.4s' }) + '"]')?.textContent?.trim()).toBe('5.4s')
+    expect(host.querySelector('[title="' + i18n.global.t('chatUi.toolActivityDuration', { duration: '5s' }) + '"]')?.textContent?.trim()).toBe('5s')
     host.querySelector('button')!.click()
     await nextTick()
     expect(host.querySelectorAll('button')).toHaveLength(3)

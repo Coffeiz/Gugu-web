@@ -17,7 +17,7 @@ test('技能安装撤销和重做保留完整包，后续修改会阻止撤销',
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-undo-'))
   const owner = '00000000-0000-4000-8000-000000000001'
   const operationId = 'op-00000000000000000000000000000001'
-  const target = join(root, owner, '.agent', 'skills', 'demo')
+  const target = join(root, owner, '.agent', 'skills', 'user', 'demo')
   try {
     await mkdir(join(target, 'references'), { recursive: true })
     await writeFile(join(target, 'SKILL.md'), '原始技能')
@@ -46,7 +46,7 @@ test('统一撤销状态机提交技能安装的撤销重做，事务失败时�
   await initializeSqlite(database)
   const { runtime, ownerId } = await openSqliteRuntime(database)
   const storageRoot = join(root, 'storage')
-  const target = join(storageRoot, ownerId, '.agent', 'skills', 'demo')
+  const target = join(storageRoot, ownerId, '.agent', 'skills', 'user', 'demo')
   const id = 'op-00000000000000000000000000000002'
   const db = runtime.db as any
   const raw = (statement: string) => db.executeQuery({ sql: statement, parameters: [], query: { kind: 'RawNode', sqlFragments: [statement], parameters: [] } })
@@ -56,7 +56,7 @@ test('统一撤销状态机提交技能安装的撤销重做，事务失败时�
     const digest = await skillPackageDigest(target)
     await db.insertInto('undo_operations').values({ id, user_id: ownerId.replaceAll('-', ''), undo_context_id: 'editor',
       group_id: 'group', resource: 'skills', action: 'install', target_refs: '[]', before_state: '{}',
-      after_state: JSON.stringify({ slug: 'demo', digest }), base_versions: '{}', artifact_refs: '{}', actor_type: 'web',
+      after_state: JSON.stringify({ slug: 'demo', storage_source: 'user', digest }), base_versions: '{}', artifact_refs: '{}', actor_type: 'web',
       status: 'active', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString(),
       undone_at: null, failure_code: null }).execute()
     const events: Record<string, unknown>[] = []
@@ -80,7 +80,7 @@ test('统一撤销状态机恢复技能正文并拒绝覆盖外部修改', async
   await initializeSqlite(database)
   const { runtime, ownerId } = await openSqliteRuntime(database)
   const storageRoot = join(root, 'storage')
-  const target = join(storageRoot, ownerId, '.agent', 'skills', 'demo')
+  const target = join(storageRoot, ownerId, '.agent', 'skills', 'user', 'demo')
   const id = 'op-00000000000000000000000000000003'
   const before = '---\nname: 示例\ndescription: 描述\n---\n原文'
   const after = '---\nname: 示例\ndescription: 描述\n---\n新文'
@@ -92,7 +92,7 @@ test('统一撤销状态机恢复技能正文并拒绝覆盖外部修改', async
     await db.insertInto('undo_operations').values({ id, user_id: ownerId.replaceAll('-', ''), undo_context_id: 'editor',
       group_id: 'group', resource: 'skills', action: 'update', target_refs: '[]',
       before_state: JSON.stringify({ source: before, digest: digest(before) }),
-      after_state: JSON.stringify({ slug: 'demo', source: after, digest: digest(after) }),
+      after_state: JSON.stringify({ slug: 'demo', storage_source: 'user', source: after, digest: digest(after) }),
       base_versions: '{}', artifact_refs: '{}', actor_type: 'web', status: 'active',
       created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString(), undone_at: null, failure_code: null }).execute()
     const service = createHostCoreUndoOperations({} as Pool, createRuntimeUndoTransactionPort(runtime),

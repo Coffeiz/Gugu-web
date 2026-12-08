@@ -95,7 +95,7 @@ test('PostgreSQL Local 从回收站路径恢复文件且不依赖文件夹表，
       storageRoot: root,
       async publishChanged(event) {
         const committed = await pool.query<{ deleted_at: Date | null }>(
-          'SELECT deleted_at FROM files WHERE path=$1 AND user_id=$2', [event.entityId, ownerId],
+          'SELECT deleted_at FROM files WHERE path=$1 AND user_id=$2', [`${ownerId}/个人文件/资料/笔记(1).md`, ownerId],
         )
         assert.equal(committed.rows[0]?.deleted_at, null)
         events.push(event.entityId)

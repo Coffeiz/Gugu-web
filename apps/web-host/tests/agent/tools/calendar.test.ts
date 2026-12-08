@@ -235,6 +235,8 @@ test('实际 Core Agent Runtime 续轮日历与画布写入并恢复五项危险
     }
     let checkpoint: RunCheckpoint<CanonicalRunContext> | null = null
     const outbox: RunEvent[] = [], requests: Array<Record<string, unknown>> = [], toolResults = new Map<string, unknown>()
+    const committedToolResults: RunCheckpoint<CanonicalRunContext>['toolResults'][number][] = []
+    let providerAssertion: unknown
     const runPorts: RuntimePorts = {
       clock: { now: () => '2026-01-01T20:00:00Z' },
       store: {
@@ -243,6 +245,7 @@ test('实际 Core Agent Runtime 续轮日历与画布写入并恢复五项危险
         commit: async change => {
           assert.equal(checkpoint?.version, change.expectedVersion)
           checkpoint = structuredClone(change.checkpoint)
+          committedToolResults.push(...change.checkpoint.toolResults)
           outbox.push(...change.events)
         },
         pendingEvents: async () => outbox,
@@ -262,6 +265,7 @@ test('实际 Core Agent Runtime 续轮日历与画布写入并恢复五项危险
     instance = createAgentRuntime({ context, runtime: runPorts,
       executor: { authorize: async () => { throw new Error('日历工具不得调用 Shell 授权') }, executor: { execute: async () => { throw new Error('日历工具不得调用 Shell') } } },
       provider: { resolve: providerBinding.resolve, transport: { request: async request => {
+        try {
         const body = request.body as Record<string, unknown>
         requests.push(body)
         if (requests.length === 1) {
@@ -275,7 +279,15 @@ test('实际 Core Agent Runtime 续轮日历与画布写入并恢复五项危险
           let content = message.content
           if (Array.isArray(content)) content = (content[0] as { text?: unknown }).text
           assert.equal(typeof content, 'string')
-          toolResults.set(message.tool_call_id!, JSON.parse(content as string))
+          if ((content as string).startsWith('[工具结果]')) {
+            const committed = committedToolResults.findLast(entry => entry.callId === message.tool_call_id)?.result
+            assert.ok(committed?.kind === 'completed')
+            const envelope = typeof committed.value === 'string' ? JSON.parse(committed.value) : committed.value
+            assert.equal(envelope.type, 'harness-tool-result-checkpoint')
+            assert.equal(envelope.scope.callId, message.tool_call_id)
+            assert.match(content as string, committed.successful ? /(?:\[执行状态\]成功|\[工具结果\].* · 成功)/u : /(?:\[执行状态\]失败|\[工具结果\].* · 失败)/u)
+            toolResults.set(message.tool_call_id!, JSON.parse(JSON.stringify(envelope.payload)))
+          } else toolResults.set(message.tool_call_id!, JSON.parse(content as string))
         }
         if (requests.length === 2) {
           const created = toolResults.get('create-event') as { success: boolean; event_id: number; reminders: unknown[] }
@@ -318,10 +330,12 @@ test('实际 Core Agent Runtime 续轮日历与画布写入并恢复五项危险
         assert.equal(requests.length, 8)
         assert.deepEqual(toolResults.get('canvas-delete'), { deleted: true, canvas_id: 2, title: 'Runtime 待删画布' })
         return response({ content: '活动已处理，画布便签已删除。' }, 'stop')
+        } catch (error) { providerAssertion = error; throw error }
       } } },
     })
     let events: RunEvent[] = []
     for await (const event of instance.harness.start(identity)) events.push(event)
+    if (providerAssertion) throw providerAssertion
     assert.equal(requests.length, 3, JSON.stringify(events))
     assert.equal(events.at(-1)?.type, 'interaction_required')
     const deleteIntent = deleteConfirmation.intent!

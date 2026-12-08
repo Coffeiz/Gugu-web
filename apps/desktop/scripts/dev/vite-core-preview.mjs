@@ -161,7 +161,7 @@ export function desktopCorePreview(desktopRoot) {
             await host.close()
             throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')
           }
-          host.onProjectWrite = () => projectSyncSchedule?.wake()
+          host.onProjectWrite = reason => projectSyncSchedule?.wake(reason)
           host.setHostRequestHandler(async ({ method, params, signal }) => {
             if (method === 'agent.memory.compaction.delegated') return await memorySync?.delegated() ?? false
             if (method === 'agent.memory.history.changed') { memorySync?.wake(); return null }
@@ -195,8 +195,8 @@ export function desktopCorePreview(desktopRoot) {
             if (method === 'agent.email.list') return desktopMail.listForAgent(params, signal)
             if (method === 'agent.email.attachments') return desktopMail.inspectAgentAttachments(params, signal)
             if (method === 'agent.email.send') return desktopMail.sendForAgent(params, signal)
+            if (method === 'agent.files.workspaceList' && Object.keys(params).length === 0) return files.agentWorkspaceList()
             if (Object.keys(params).length === 1 && Number.isSafeInteger(params.projectId) && params.projectId > 0) {
-              if (method === 'agent.files.workspaceList') return files.agentWorkspaceList()
               if (method === 'agent.files.projectWorkspaceBinding') return files.handlers[DESKTOP_CHANNELS.files]({
                 action: 'project-workspace-binding', projectId: params.projectId, directoryId: params.directoryId, bound: params.bound,
               })
@@ -365,7 +365,10 @@ export function desktopCorePreview(desktopRoot) {
           const stopMemoryChanges = lifecycle.onAgentMemoryChanged(() => memorySync?.wake())
           projectSyncSchedule = createProjectSyncSchedule()
           const events = createDesktopSyncEvents(fetch, projectSyncSchedule.wake, projectSyncSchedule.setEventsConnected,
-            () => { for (const notify of notificationListeners) notify() }, preferenceSync.refresh, () => memorySync?.wake())
+            () => {
+              projectSyncSchedule.wake('notices')
+              for (const notify of notificationListeners) notify()
+            }, preferenceSync.refresh, () => memorySync?.wake())
           const stopPresence = startDesktopPresence(remoteSessions, fetch)
           let changed = false
           function startAccountSync(session) {
@@ -396,7 +399,7 @@ export function desktopCorePreview(desktopRoot) {
           [DESKTOP_CHANNELS.projectSyncRevision]: () => projectSyncEpoch + ':' + projectSyncRevision,
           ...createRemoteNotificationHandlers(remoteSessions, fetch, createRemoteNotificationCache(credentialDirectory, encryption)),
           ...createRemoteAccountHandlers(remoteSessions, undefined, undefined, getDeviceId, projectSync, projectSyncSchedule?.register,
-            createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake()), memorySync, switchWorkspace),
+            createTaskNoticeSync(host, fetch, () => projectSyncSchedule?.wake('notices')), memorySync, switchWorkspace),
           ...desktopLogHandlers(directory),
           ...desktopMail.handlers,
           ...files.handlers,

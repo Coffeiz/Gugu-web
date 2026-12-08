@@ -21,7 +21,7 @@ type RuntimePorts = Omit<AgentRunnerPorts<CanonicalRunContext>, 'context' | 'exe
 /** Provider、RunStore、lease、授权、上下文源均为替身；Host runtime/registry/Provider adapter/Core仓储/PG为真实实现。 */
 async function runClientRound(core: SqlDataRuntime, ownerId: string, otherId: number, revoke = false) {
   const identity = { ownerId, sessionId: '1', runId: randomUUID() }
-  const allowed = new Set(['create_client', 'update_client'])
+  const allowed = new Set(['create_contact', 'update_contact'])
   const timezone = 'UTC'
   const registry = createAgentToolRegistry({ core,
     authorize: async (scope, name) => scope.ownerId === ownerId && allowed.has(name),
@@ -51,7 +51,7 @@ async function runClientRound(core: SqlDataRuntime, ownerId: string, otherId: nu
     stageContinuation: async () => { throw new Error('不应启动续接') }, releaseContinuations: async () => {}, diagnoseCompactionFailure: () => {},
   }
   let checkpoint: RunCheckpoint<CanonicalRunContext> | null = null
-  const outbox: RunEvent[] = [], committedToolResults: unknown[] = []
+  const outbox: RunEvent[] = [], committedToolResults: RunCheckpoint<CanonicalRunContext>['toolResults'][number][] = []
   const runtime: RuntimePorts = {
     clock: { now: () => '2026-01-01T20:00:00Z' },
     store: {
@@ -76,8 +76,8 @@ async function runClientRound(core: SqlDataRuntime, ownerId: string, otherId: nu
       const body = request.body as Record<string, unknown>
       if (requests === 1) {
         const definitions = body.tools as Array<{ function: { name: string } }>
-        assert.deepEqual(definitions.map(tool => tool.function.name).sort(), ['create_client', 'update_client'])
-        return response({ tool_calls: [{ index: 0, id: 'create', type: 'function', function: { name: 'create_client', arguments: JSON.stringify({ client_name: '合成新联系人', notes: '初始' }) } }] }, 'tool_calls')
+        assert.deepEqual(definitions.map(tool => tool.function.name).sort(), ['create_contact', 'update_contact'])
+        return response({ tool_calls: [{ index: 0, id: 'create', type: 'function', function: { name: 'create_contact', arguments: JSON.stringify({ name: '合成新联系人', notes: '初始' }) } }] }, 'tool_calls')
       }
       const messages = body.messages as Array<{ role: string; tool_call_id?: string; content?: unknown }>
       const actual = messages.filter(message => message.role === 'tool')
@@ -85,17 +85,25 @@ async function runClientRound(core: SqlDataRuntime, ownerId: string, otherId: nu
         let content = message.content
         if (Array.isArray(content)) content = content[0].text
         assert.equal(typeof content, 'string')
-        wireResults.set(message.tool_call_id!, JSON.parse(content as string))
+        if ((content as string).startsWith('[工具结果]')) {
+          const committed = committedToolResults.findLast(entry => entry.callId === message.tool_call_id)?.result
+          assert.ok(committed?.kind === 'completed')
+          const envelope = typeof committed.value === 'string' ? JSON.parse(committed.value) : committed.value
+          assert.equal(envelope.type, 'harness-tool-result-checkpoint')
+          assert.equal(envelope.scope.callId, message.tool_call_id)
+          assert.match(content as string, committed.successful ? /(?:\[执行状态\]成功|\[工具结果\].* · 成功)/u : /(?:\[执行状态\]失败|\[工具结果\].* · 失败)/u)
+          wireResults.set(message.tool_call_id!, JSON.parse(JSON.stringify(envelope.payload)))
+        } else wireResults.set(message.tool_call_id!, JSON.parse(content as string))
       }
       if (requests === 2) {
-        const created = wireResults.get('create') as { success: boolean; client_id: number }
+        const created = wireResults.get('create') as { success: boolean; contact_id: number }
         assert.equal(created.success, true)
-        assert.ok(created.client_id > 0)
+        assert.ok(created.contact_id > 0)
         // 工具已在第一轮暴露，下一轮派发前撤销权限。
-        if (revoke) allowed.delete('update_client')
+        if (revoke) allowed.delete('update_contact')
         return response({ tool_calls: [
-          { index: 0, id: 'update', type: 'function', function: { name: 'update_client', arguments: JSON.stringify({ client_id: created.client_id, notes: '更新后' }) } },
-          { index: 1, id: 'other', type: 'function', function: { name: 'update_client', arguments: JSON.stringify({ client_id: otherId, notes: '越权' }) } },
+          { index: 0, id: 'update', type: 'function', function: { name: 'update_contact', arguments: JSON.stringify({ contact_id: created.contact_id, notes: '更新后' }) } },
+          { index: 1, id: 'other', type: 'function', function: { name: 'update_contact', arguments: JSON.stringify({ contact_id: otherId, notes: '越权' }) } },
         ] }, 'tool_calls')
       }
       assert.equal(requests, 3)
@@ -137,16 +145,16 @@ test('Host runtime 经真实注册器持久创建和更新联系人，拒绝跨�
     const owner = randomUUID(), otherOwner = randomUUID()
     const other = await core.transaction(dataContext(otherOwner), data => data.clients.create({ name: '另一用户', notes: '保持' }))
     const result = await runClientRound(core, owner, other.id)
-    const created = result.wireResults.get('create') as { client_id: number }
+    const created = result.wireResults.get('create') as { contact_id: number }
     const ownRows = await core.transaction(dataContext(owner), data => data.clients.list())
     const otherRows = await core.transaction(dataContext(otherOwner), data => data.clients.list())
-    assert.equal(ownRows.find(row => row.id === created.client_id)?.notes, '更新后')
+    assert.equal(ownRows.find(row => row.id === created.contact_id)?.notes, '更新后')
     assert.equal(otherRows.find(row => row.id === other.id)?.notes, '保持')
     const revoked = await runClientRound(core, owner, other.id, true)
-    const revokedCreated = revoked.wireResults.get('create') as { client_id: number }
+    const revokedCreated = revoked.wireResults.get('create') as { contact_id: number }
     const afterRevoke = await core.transaction(dataContext(owner), data => data.clients.list())
     const otherAfterRevoke = await core.transaction(dataContext(otherOwner), data => data.clients.list())
-    assert.equal(afterRevoke.find(row => row.id === revokedCreated.client_id)?.notes, '初始')
+    assert.equal(afterRevoke.find(row => row.id === revokedCreated.contact_id)?.notes, '初始')
     assert.equal(otherAfterRevoke.find(row => row.id === other.id)?.notes, '保持')
   } finally {
     await core.close(); await pool.end()

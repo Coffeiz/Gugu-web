@@ -33,6 +33,14 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
   const rows: { msg: ChatMessage; messageIndex: number; tools?: ChatMessage[]; elapsedMs?: number }[] = []
   const rowIndexByMessageIndex: number[] = []
   const runs = new Map<string, { user?: ChatMessage; last: ChatMessage; lastToolRow?: number }>()
+  const creditFailures = new Map<string, NonNullable<ChatMessage['runOutcome']>>()
+  const lastRunMessage = new Map<string, number>()
+  for (const [index, msg] of messages.entries()) {
+    if (!msg.runId) continue
+    lastRunMessage.set(msg.runId, index)
+    if (msg.role === 'user' && msg.runOutcome?.errorCode === 'insufficient_credits')
+      creditFailures.set(msg.runId, msg.runOutcome)
+  }
   const shownSubagentOutputs = new Set<string>()
   const subagentNames = new Map<string, string>()
   const subagentStartedAt = new Map<string, number>()
@@ -54,13 +62,13 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
       run.last = msg
       if (msg.role === 'user') run.user = msg
     }
-    // 部分模型会在工具轮次产生只有空白的助手占位，保留事件但不创建消息行。
+    const creditFailure = msg.runId && creditFailures.get(msg.runId)
+    // 历史回填后以持久化终态为准，也不为模型的空助手占位创建消息行。
     if (msg.role === 'ai' && !msg.text.trim() && !msg.html?.trim()
-      && !msg.files?.length && !msg.linkButtons?.buttons.length && !msg.references?.length) {
+      && !msg.files?.length && !msg.linkButtons?.buttons.length && !msg.references?.length
+      && (!msg.runOutcome || (creditFailure && msg.runOutcome.errorCode === 'insufficient_credits'))) {
       rowIndexByMessageIndex.push(Math.max(0, rows.length - 1))
-      continue
-    }
-    if (msg.role === 'tool') {
+    } else if (msg.role === 'tool') {
       const output = readSubagentOutput(msg)
       if (msg.toolName === 'subagent_result') {
         rowIndexByMessageIndex.push(Math.max(0, rows.length - 1))
@@ -89,7 +97,12 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
       }
     } else {
       rowIndexByMessageIndex.push(rows.length)
-      rows.push({ msg, messageIndex })
+      rows.push({ msg: msg.role === 'user' && msg.runId && creditFailures.has(msg.runId)
+        ? { ...msg, runOutcome: undefined } : msg, messageIndex })
+      openGroupIndex = undefined
+    }
+    if (msg.runId && creditFailure && lastRunMessage.get(msg.runId) === messageIndex && run?.user) {
+      rows.push({ msg: { id: -run.user.id, role: 'ai', text: '', time: '', runOutcome: creditFailure }, messageIndex })
       openGroupIndex = undefined
     }
   }

@@ -11,7 +11,7 @@ import { normalizeTelegramMessage } from '@gugu/gateway/telegram'
 import { createImRunDelivery } from '../../../../../../packages/core/src/im/run-delivery.js'
 import { createTelegramBotApi } from '@gugu/gateway/telegram'
 import { createTelegramSender } from '@gugu/gateway/telegram'
-import { createImAgentContextBuilder } from '../../../../src/modules/im/gateway/agent/context.js'
+import { createImAgentContextBuilder } from '@gugu/core/agent/scenes/im'
 import { agentContextAccessScope } from '../../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../../src/modules/agent/llm/bind.js'
 

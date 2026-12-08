@@ -1,3 +1,5 @@
+import { providerToolPayload } from '../../helpers/provider-tool-payload.js'
+import { calendarSync } from '../../../../../packages/database/src/migrations/0059_calendar_sync.js'
 import { applyAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
 import { scheduledTaskMode } from '@gugu/database/postgres/migrations/0022_scheduled_task_mode'
 import { createNoteLifecyclePort } from '@gugu/core/tools'
@@ -118,30 +120,7 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
         continuationMessages = messages
         const actual = messages.filter(message => message.role === 'tool')
         assert.deepEqual(actual.map(message => message.tool_call_id), custom ? custom.calls.map(call => call.id) : ['clients', 'projects', 'time'])
-        for (const message of actual) {
-          // 真实Provider缓存投影可把JSON文本包为单个ephemeral text块；仍读取实际wire正文。
-          let content = message.content
-          if (typeof content !== 'string') {
-            assert.ok(Array.isArray(content))
-            assert.equal(content.length, 1)
-            assert.deepEqual(Object.keys(content[0]).sort(), ['cache_control', 'text', 'type'])
-            assert.equal(content[0].type, 'text')
-            assert.deepEqual(content[0].cache_control, { type: 'ephemeral' })
-            content = content[0].text
-          }
-          assert.equal(typeof content, 'string')
-          if (content.startsWith('【工具结果】')) {
-            const committed = committedToolResults.findLast(entry => entry.callId === message.tool_call_id)?.result
-            assert.ok(committed?.kind === 'completed')
-            const envelope = typeof committed.value === 'string' ? JSON.parse(committed.value) : committed.value
-            assert.equal(envelope.type, 'harness-tool-result-checkpoint')
-            assert.equal(envelope.scope.callId, message.tool_call_id)
-            const value = envelope.payload
-            assert.match(content, committed.successful ? /【执行状态】成功/u : /【执行状态】失败/u)
-            if (Array.isArray(value)) for (const row of value) assert.ok(content.includes(row.name))
-            wireResults.set(message.tool_call_id!, value)
-          } else wireResults.set(message.tool_call_id!, JSON.parse(content))
-        }
+        for (const message of actual) wireResults.set(message.tool_call_id!, providerToolPayload(message, committedToolResults, true))
         return response({ content: reject ? '部分查询未完成。' : '查询结果已读取。' }, 'stop')
       } catch (error) { providerAssertion = error; throw error }
     } } },
@@ -220,13 +199,14 @@ test('六个工具经Host runtime、真实共享服务和隔离PG续轮，项目
       CREATE TABLE workspaces(id integer PRIMARY KEY,user_id uuid,name text,kind text,enabled boolean,is_default boolean,project_id integer,directory_id integer,updated_at timestamptz);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,workspace_id integer)`)
     await scheduledTaskMode.apply(pool)
+    for (const statement of calendarSync.build(core.db)) await statement.execute()
     const projects = await core.transaction(dataContext(owner), async data => [await data.projects.create({name:'待改名😀',start_date:'2026-11-01'}),await data.projects.create({name:'待换色'}),await data.projects.create({name:'待归档'})])
     const foreign = await core.transaction(dataContext(other), data=>data.projects.create({name:'他人私有项目'}))
     const old = `${owner}/项目文件/2026/11/待改名😀 #${projects[0]!.id}`
     await mkdir(join(root,old),{recursive:true});await writeFile(join(root,old,'own.txt'),'合成内容')
     await pool.query('INSERT INTO files VALUES(1,$1,$2,$3,NULL),(2,$4,$5,$6,NULL)',[owner,projects[0]!.id,old+'/own.txt',other,foreign.id,'synthetic-other'])
     await pool.query(`INSERT INTO workspace_directories VALUES(7,$1,'自有顶层目录'),(8,$2,'他人顶层目录');`,[owner,other])
-    await pool.query(`INSERT INTO workspaces VALUES(1,$1,'项目绑定','project',false,false,$3,NULL,NULL,'2026-11-01'),(2,$1,'目录绑定','directory',true,true,NULL,NULL,7,'2026-11-01'),(3,$2,'他人绑定','directory',true,true,NULL,NULL,8,'2026-11-01')`,[owner,other,projects[0]!.id])
+    await pool.query(`INSERT INTO workspaces VALUES(1,$1,'项目绑定','project',false,false,$3,NULL,'2026-11-01'),(2,$1,'目录绑定','directory',true,true,NULL,7,'2026-11-01'),(3,$2,'他人绑定','directory',true,true,NULL,8,'2026-11-01')`,[owner,other,projects[0]!.id])
     await pool.query('INSERT INTO conversation_sessions VALUES(1,$1,2),(2,$1,2),(3,$2,2)',[owner,other])
     await pool.query(`INSERT INTO calendar_events(id,user_id,title,date,time,type,version,created_at) VALUES(1,$1,'自有活动','2026-11-15','09:00','event',1,now()),(2,$2,'他人活动','2026-11-15','09:00','event',1,now())`,[owner,other])
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,event_id,name,payload,cron,schedule_kind,start_at,channels,enabled,delivery_targets,created_at,updated_at)
@@ -380,7 +360,7 @@ test('工作区更新和画布列表经真实Host续轮与隔离PG，目录显�
   await pool.query('CREATE TABLE workspaces(id integer PRIMARY KEY,user_id uuid,name text,kind text,project_id integer,directory_id integer,enabled boolean,is_default boolean,created_at timestamptz,updated_at timestamptz)')
   await pool.query('CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,workspace_id integer)')
   await pool.query("INSERT INTO workspace_directories VALUES(7,$1,'目录','frozen-segment',false,false,NULL,now(),now())",[owner])
-  await pool.query("INSERT INTO workspaces VALUES(1,$1,'目录','directory',NULL,NULL,7,true,false,now(),now()),(2,$1,'同目录绑定','directory',NULL,NULL,7,true,false,now(),now()),(3,$2,'他人目录','directory',NULL,NULL,7,true,false,now(),now())",[owner,other])
+  await pool.query("INSERT INTO workspaces VALUES(1,$1,'目录','directory',NULL,7,true,false,now(),now()),(2,$1,'同目录绑定','directory',NULL,7,true,false,now(),now()),(3,$2,'他人目录','directory',NULL,7,true,false,now(),now())",[owner,other])
   await pool.query('INSERT INTO conversation_sessions VALUES(1,$1,1),(2,$2,1)',[owner,other])
   await pool.query("INSERT INTO mind_maps(id,user_id,title,data_json,created_at,updated_at) VALUES(1,$1,'自有画布','{\"x\":false,\"viewport\":{\"width\":800}}',now(),'2026-11-15 00:00:00.000001+00'),(2,$2,'他人画布','{}',now(),now())",[owner,other])
   await pool.query("INSERT INTO mind_nodes(id,user_id,kind,title,content_md,content_plain,origin,version,captured_at,created_at,updated_at) VALUES(1,$1,'canvas_note','检索节点甲','正文甲','检索 甲','gugu',1,now(),now(),now()),(2,$1,'canvas_note','检索节点乙','正文乙','检索 乙','gugu',1,now(),now(),now())",[owner])
@@ -481,7 +461,7 @@ test('画布三种编辑经真实Host续轮与PG：布局、正文和移除视�
   assert.equal((result.wireResults.get('body') as {node:{preview:string}}).node.preview,'更新正文')
   assert.deepEqual(result.wireResults.get('remove'),{canvas_id:1,removed_item_id:2,node_id:2,node_preserved:true})
   const node=(await pool.query('SELECT content_md,content_plain,version,color FROM mind_nodes WHERE id=1')).rows[0]
-  assert.deepEqual(node,{content_md:'# 更新正文',content_plain:'更新正文',version:2,color:'teal'})
+  assert.deepEqual(node,{content_md:'# 更新正文',content_plain:'更新正文',version:2,color:'project:teal'})
   assert.equal((await pool.query('SELECT deleted_at FROM mind_nodes WHERE id=2')).rows[0].deleted_at,null)
   assert.ok((await pool.query('SELECT deleted_at FROM mind_canvas_items WHERE id=2')).rows[0].deleted_at)
   assert.deepEqual(JSON.parse((await pool.query('SELECT data_json FROM mind_maps WHERE id=1')).rows[0].data_json),{detachedRelationIds:[1]})

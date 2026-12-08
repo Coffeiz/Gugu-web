@@ -178,7 +178,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
     }
     return result
   }
-  async function privateCompactionPrefix(client: Pick<PoolClient, 'query'>, identity: RunIdentity, coveredUserIds: readonly string[], lock: boolean) {
+  async function privateCompactionPrefix(client: Pick<PoolClient, 'query'>, identity: RunIdentity, coveredUserIds: readonly string[]) {
     if (!coveredUserIds.length) return []
     const { rows } = await client.query<Row>(`
       SELECT j.* FROM gugu_im_reflection_jobs j
@@ -187,7 +187,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
       WHERE j.user_id=$1 AND j.session_id=$2 AND j.window_key='run'
         AND j.state NOT IN ('completed','cancelled','dead') AND u.is_active IS TRUE
         AND s.chat_type='c2c'
-      ORDER BY j.created_at,j.id ${lock ? 'FOR UPDATE OF j' : ''}
+      ORDER BY j.created_at,j.id FOR UPDATE OF j
     `, [identity.ownerId, identity.sessionId])
     const pending: Array<{ row: Row; job: Job }> = []
     for (const row of rows) {
@@ -364,31 +364,13 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
           ON CONFLICT(user_id,session_id) DO UPDATE SET observe_after=EXCLUDED.observe_after`,[ownerId,sessionId])
         options.diagnose('reflection_retry')}
     },
-    async prepareCompaction(identity, coveredUserIds) {
-      const [head] = await privateCompactionPrefix(options.pool, identity, coveredUserIds, false)
-      if (!head || head.job.compaction) return null
-      const { row, job } = head
-      return {
-        userIds: job.messageIds,
-        async stage(client, candidate, evidence) {
-          const output = parseCompactionReflectionEdits(candidate)
-          if (!output) return
-          const sealed = codec.seal(job, { ...job, compaction: { output, evidence } }, 'job')
-          await client.query(`
-            UPDATE gugu_im_reflection_jobs SET nonce=$2,payload=$3
-            WHERE id=$1 AND nonce=$4 AND payload=$5 AND state IN ('pending','ready')
-              AND attempts=0 AND lease_until IS NULL AND plan_payload IS NULL
-          `, [row.id, sealed.nonce, sealed.payload, row.nonce, row.payload])
-        },
-      }
-    },
     async stageCompaction(client, identity, coveredUserIds) {
       const session=(await client.query('SELECT chat_type FROM conversation_sessions WHERE user_id=$1 AND id=$2',[identity.ownerId,identity.sessionId])).rows[0]
       if(session?.chat_type==='group'){
         if(await options.memoryEnabled(identity)===true)await triggers.stageCompactionLocked(client,identity,coveredUserIds)
         return
       }
-      const due = (await privateCompactionPrefix(client, identity, coveredUserIds, true)).map(item => item.row.id)
+      const due = (await privateCompactionPrefix(client, identity, coveredUserIds)).map(item => item.row.id)
       if (due.length) await client.query(`
         UPDATE gugu_im_reflection_jobs SET state='ready',next_attempt_at=LEAST(next_attempt_at,statement_timestamp())
         WHERE id=ANY($1::uuid[])

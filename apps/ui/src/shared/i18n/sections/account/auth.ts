@@ -1,6 +1,8 @@
 export const authMessages = {
   'zh-CN': {
     auth: {
+      insufficientCredits: '咕咕云余额不足',
+      openBilling: '查看额度',
       accountSecuritySignIn: '请先登录并连接账号，再修改密码。',
       passwordChangeSignInAgain: '修改密码后，需要使用新密码重新登录。',
       remoteDeleteDescription: '此操作会永久注销当前服务器账号，并清除服务端账号数据及此设备上该账号的本地数据库（包括项目、聊天记录和文件关联）。此设备上的实际文件会保留。',
@@ -51,6 +53,8 @@ export const authMessages = {
   },
   'ja-JP': {
     auth: {
+      insufficientCredits: 'Gugu Cloud のクレジットが不足しています',
+      openBilling: '利用枠を確認',
       accountSecuritySignIn: 'パスワードを変更するには、先にアカウントにログインしてください。',
       passwordChangeSignInAgain: '変更後は新しいパスワードで再度ログインしてください。',
       remoteDeleteDescription: '現在のサーバーのアカウントとそのデータ、およびこのデバイスのアカウント用データベース（プロジェクト、チャット履歴、ファイルの関連付け）が完全に削除されます。実際のファイルは保持されます。',
@@ -101,6 +105,8 @@ export const authMessages = {
   },
   'en-US': {
     auth: {
+      insufficientCredits: 'Insufficient Gugu Cloud credits',
+      openBilling: 'View billing',
       accountSecuritySignIn: 'Sign in to your account before changing its password.',
       passwordChangeSignInAgain: 'After changing your password, sign in again with the new password.',
       remoteDeleteDescription: 'This permanently deletes your account and its data on the current server, and clears its local database on this device, including projects, chat history, and file links. The actual files on this device are kept.',

@@ -1,3 +1,4 @@
+import { createUserSkillBundle } from '@gugu/core/skills'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -143,7 +144,7 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
     await pool.query(`CREATE TABLE scheduled_tasks(id integer PRIMARY KEY,user_id uuid,name text,payload text,
       schedule_kind text,start_at timestamptz,end_at timestamptz,channels text,enabled boolean,last_run_at timestamptz,
       last_run_failed boolean,updated_at timestamptz,delivery_targets jsonb,authorized_tools jsonb,email_attachment_file_paths jsonb,
-      workspace_id integer,filesystem_authorization_grant_id integer,event_id integer,execution_mode text NOT NULL DEFAULT 'instruction');
+      workspace_id integer,filesystem_authorization_grant_id integer,event_id integer,model_id text,execution_mode text NOT NULL DEFAULT 'instruction');
       CREATE TABLE calendar_events(id integer PRIMARY KEY,user_id uuid,title text,date date,time text,deleted_at timestamptz);
       CREATE TABLE workspaces(id integer PRIMARY KEY,user_id uuid,name text,kind text,enabled boolean,
       directory_id integer,project_id integer);
@@ -168,6 +169,17 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
     await pool.query(`INSERT INTO user_skills VALUES
       ($1,'U1','合成技能','说明','测试','["group_context_search","delete_scheduled_task"]','user',TRUE,'user','当前用户技能正文','synthetic-digest'),
       ($2,'U1','其他技能','说明','测试','[]','user',TRUE,'user','其他用户技能正文','synthetic-foreign-digest')`, [owner, other])
+    const skillText = (body: string, enabled = true) => `---
+name: 合成技能
+description: 说明
+metadata:
+  gugu:
+    enabled: ${enabled}
+    related_tools: [group_context_search, delete_scheduled_task]
+---
+${body}`
+    await createUserSkillBundle(storageRoot, owner, 'u1', skillText('当前用户技能正文'))
+    await createUserSkillBundle(storageRoot, other, 'u1', skillText('其他用户技能正文'))
     let executions = 0
     let deliveries = 0
     let filesystemEnabled = true
@@ -175,10 +187,11 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
     const groupScopes: unknown[] = []
     const prompts: string[] = []
     let deleteMemoryDuringAttempt = false
+    let attemptFailure: unknown
     let verifyGroupSearch = false
     const groupResources = createWebScheduledTaskToolResources({
       core: new SqlDataRuntime(db, 'postgres'), now: () => new Date(), timezone: async () => 'UTC',
-      skillCatalog: { builtins: [], fingerprint: id => `synthetic:${id}` },
+      skillCatalog: { dataRoot: storageRoot, builtins: [], fingerprint: id => `synthetic:${id}` },
     })
     const run = createScheduledTaskRunNowRuntime({
       db, backend: 'postgres', redis: fakeRedis(), waitSeconds: 10,
@@ -186,6 +199,7 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
       storageRoot,
       execution: {
         async attempt({ task, prompt, toolsForRun, assertLease }) {
+          try {
           executions++
           if (task.id === '1') assert.equal(task.workspaceId, 7)
           grants.push(task.filesystemGrantId)
@@ -205,6 +219,7 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
             assert.equal(await exposesGroupSearch(), true)
             assert.equal(await exposesMemorySearch(), true)
             const scope = { identity, signal: new AbortController().signal, roundId: '1', resolution: null,
+              discoverRelatedTools: () => preparation.discover(configuration, signal),
               async execute(): Promise<never> { throw new Error('群聊搜索不执行进程') } }
             const search = (candidate: RunIdentity = identity) => tools.dispatch({
               id: 'synthetic-group-query', name: 'group_context_search', input: { queries: ['部署', '完成'], mode: 'AND', speaker: '值班同学' },
@@ -212,14 +227,14 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
             const searchMemory = (input: Record<string, unknown> = { query: '群资料' }, candidate: RunIdentity = identity) => tools.dispatch({
               id: 'synthetic-memory-query', name: 'search_memory', input,
             }, { ...scope, identity: candidate })
-            const useSkill = () => tools.dispatch({ id: 'synthetic-use-skill', name: 'use_skill', input: { id: 'U1' } }, scope)
+            const useSkill = () => tools.dispatch({ id: 'synthetic-use-skill', name: 'use_skill', input: { id: 'u1' } }, scope)
             const skill = await useSkill()
             assert.ok(skill.kind === 'completed' && skill.successful)
             assert.match(JSON.stringify(skill.value), /当前用户技能正文/u)
             assert.doesNotMatch(JSON.stringify(skill.value), /其他用户技能正文/u)
             assert.match(JSON.stringify(skill.canonicalEvents), /group_context_search/u)
             assert.doesNotMatch(JSON.stringify(skill.canonicalEvents), /delete_scheduled_task/u)
-            await pool.query("UPDATE user_skills SET enabled=FALSE WHERE owner_id=$1 AND skill_id='U1'", [owner])
+            await writeFile(join(storageRoot, owner, '.agent', 'skills', 'user', 'u1', 'SKILL.md'), skillText('当前用户技能正文', false))
             const revoked = await useSkill()
             assert.ok(revoked.kind === 'completed' && !revoked.successful)
             const found = await search()
@@ -271,6 +286,7 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
             return { text: '上游失败', status: 'failed', effects: 'none', files: [] }
           }
           return { text: '结果', status: 'success', effects: 'none', files: [] }
+          } catch (error) { attemptFailure = error; throw error }
         },
         async deliver() { deliveries++; return { 网页通知: '已发送' } },
       },
@@ -378,7 +394,9 @@ test('定时执行复核工作区、文件系统授权和群聊归属', { skip: 
     assert.doesNotMatch(prompts.at(-1)!, /本群概要|本群资料/u)
     await pool.query('UPDATE user_bots SET group_memory_enabled=TRUE WHERE id=5')
     verifyGroupSearch = true
-    assert.deepEqual((await run(owner, '3')).result, { 网页通知: '已发送' })
+    const searched = await run(owner, '3')
+    if (attemptFailure) throw attemptFailure
+    assert.deepEqual(searched.result, { 网页通知: '已发送' })
     assert.deepEqual(groupScopes.at(-1), { ownerId: owner, platform: 'qq', botId: '5', scopeType: 'group', scopeId: 'group-synthetic' })
     assert.match(prompts.at(-1)!, /^## 当前群组记忆（仅限本群公开信息）\n\n### 群组 summary\n本群概要\n\n### 群组 profile\n- 本群资料\n\n\[定时任务触发：群提醒\]/u)
     assert.doesNotMatch(prompts.at(-1)!, /异主范围|异 Bot 范围|异群范围|不注入每日记忆/u)
@@ -580,9 +598,12 @@ test('定时任务可使用当前用户的文件技能且停用后撤权', async
     const resources = createWebScheduledTaskToolResources({ core: opened.runtime, now: () => new Date(), timezone: async () => 'UTC',
       skillCatalog: { builtins: [], fingerprint: id => `synthetic:${id}`, dataRoot: directory } })
     const identity = { ownerId: owner, sessionId: 'scheduled-task:810', runId: 'run' }
-    const task = { id: '810', ownerId: owner, workspaceId: null, authorizedTools: [], groupScope: null, name: '测试任务', payload: '测试' }
-    const { tools } = await resources({ identity, task, assertLease: async () => {} })
+    const task = { id: '810', ownerId: owner, workspaceId: null, authorizedTools: [], groupScope: undefined, name: '测试任务', payload: '测试' }
+    const { tools, preparation } = await resources({ identity, task, assertLease: async () => {} })
+    const signal = new AbortController().signal
+    const configuration = await preparation.configuration(identity, signal)
     const scope = { identity, signal: new AbortController().signal, roundId: '1', resolution: null,
+              discoverRelatedTools: () => preparation.discover(configuration, signal),
       async execute(): Promise<never> { throw new Error('不执行进程') } }
     const call = () => tools.dispatch({ id: 'test', name: 'use_skill', input: { id: 'demo' } }, scope)
     const result = await call()
@@ -592,7 +613,7 @@ test('定时任务可使用当前用户的文件技能且停用后撤权', async
     assert.ok(listing.kind === 'completed' && listing.successful)
     assert.match(JSON.stringify(listing.value), /测试技能/u)
     assert.doesNotMatch(JSON.stringify(listing.value), /\/workspace\/\.agent/u)
-    await writeFile(join(directory, owner, '.agent', 'skills', 'demo', 'SKILL.md'), patchSkillDocument(original, { enabled: false }))
+    await writeFile(join(directory, owner, '.agent', 'skills', 'user', 'demo', 'SKILL.md'), patchSkillDocument(original, { enabled: false }))
     const revoked = await call()
     assert.ok(revoked.kind === 'completed' && !revoked.successful)
   } finally { await opened?.runtime.close(); await rm(directory, { recursive: true, force: true }) }

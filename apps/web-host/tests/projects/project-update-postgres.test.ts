@@ -30,10 +30,7 @@ test('PostgreSQL 项目更新按 owner/version CAS，事务内更新目录键和
         deleted_at timestamptz
       )
     `)
-    await pool.query(`CREATE TABLE files (
-      id serial PRIMARY KEY, user_id uuid NOT NULL, project_id integer, path text NOT NULL
-    )`)
-    await pool.query('CREATE TABLE project_file_counts (project_id integer PRIMARY KEY, file_count integer NOT NULL)')
+        await pool.query('CREATE TABLE project_file_counts (project_id integer PRIMARY KEY, file_count integer NOT NULL)')
     await pool.query(`
       CREATE TABLE undo_operations (
         id varchar(80) PRIMARY KEY, user_id uuid NOT NULL, undo_context_id varchar(128) NOT NULL,
@@ -56,9 +53,6 @@ test('PostgreSQL 项目更新按 owner/version CAS，事务内更新目录键和
     )
     const projectId = inserted.rows[0]!.id
     const oldPrefix = `${ownerId}/项目文件/2026/11/旧项目 #${projectId}`
-    await pool.query('INSERT INTO files (user_id, project_id, path) VALUES ($1, $2, $3)', [
-      ownerId, projectId, `${oldPrefix}/资料.txt`,
-    ])
     await pool.query('INSERT INTO project_file_counts (project_id, file_count) VALUES ($1, 1)', [projectId])
     await pool.query("UPDATE projects SET created_at='2026-11-01T00:30:00+08:00' WHERE id=$1", [projectId])
     await pool.query(`CREATE FUNCTION fixed_update_times() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -71,9 +65,9 @@ test('PostgreSQL 项目更新按 owner/version CAS，事务内更新目录键和
     const runtime = createPostgresProjectUpdateRuntime(
       pool,
       async (_owner, oldPath, newPath) => {
-        const current = await pool.query('SELECT path FROM files WHERE user_id=$1 AND project_id=$2', [ownerId, projectId])
-        assert.equal(current.rows[0]?.path, `${oldPath}/资料.txt`, '未提交的路径更新不能被其它连接看到')
-        await assert.rejects(pool.query('SELECT id FROM files WHERE user_id=$1 AND project_id=$2 FOR UPDATE NOWAIT', [ownerId, projectId]), { code: '55P03' })
+        const current = await pool.query('SELECT name FROM projects WHERE user_id=$1 AND id=$2', [ownerId, projectId])
+        assert.ok(oldPath.includes(current.rows[0].name), '其它连接只能读取已提交的项目名')
+        await assert.rejects(pool.query('SELECT id FROM projects WHERE user_id=$1 AND id=$2 FOR UPDATE NOWAIT', [ownerId, projectId]), { code: '55P03' })
         renames.push([oldPath, newPath])
       },
       async (event) => {
@@ -108,8 +102,7 @@ test('PostgreSQL 项目更新按 owner/version CAS，事务内更新目录键和
     await agent(ownerId, projectId, { summary: null, priority: null, current_stage: 's0' })
     const agentRow = await pool.query('SELECT summary,priority,current_stage,version FROM projects WHERE id=$1', [projectId])
     assert.deepEqual(agentRow.rows[0], { summary: null, priority: null, current_stage: 's0', version: 9 })
-    const file = await pool.query('SELECT path FROM files WHERE project_id = $1', [projectId])
-    assert.equal(file.rows[0]?.path, `${ownerId}/项目文件/2026/11/新项目 #${projectId}/资料.txt`)
+    assert.equal((await pool.query("SELECT to_regclass('files') AS table_name")).rows[0].table_name, null)
     const undo = await pool.query('SELECT * FROM undo_operations WHERE undo_context_id = $1', ['tab-update'])
     assert.equal(undo.rowCount, 1)
     assert.equal(undo.rows[0]!.resource, 'projects')

@@ -312,17 +312,17 @@ test('生产 Host RAG 生命周期经共享 Core 项目服务重建正式索引�
     const scheduledTask = await runtime.db.insertInto('scheduled_tasks').values({
       user_id: owner, event_id: null, reminder_lead_minutes: null, workspace_id: null, filesystem_authorization_grant_id: null,
       name: '来源验收任务', payload: '定时任务来源正文', cron: '0 9 * * *', schedule_kind: 'cron', interval_minutes: null,
-      start_at: null, end_at: null, channels: 'web', enabled: 1 as unknown as boolean, delivery_targets: null, authorized_tools: '[]',
+      start_at: null, end_at: null, channels: 'web', enabled: 1 as unknown as boolean, delivery_targets: '{}', authorized_tools: '[]',
       email_attachment_file_paths: '[]', last_run_at: null, last_run_failed: null, created_at: now, updated_at: now,
     }).returning(['id']).executeTakeFirstOrThrow()
-    const conversation = await runtime.db.insertInto('conversation_sessions').values({
+    const conversation = await runtime.db.withTables<{ conversation_sessions: Record<string, unknown> }>().insertInto('conversation_sessions').values({
       user_id: owner, title: '来源验收对话', title_locked: 0 as unknown as boolean, summary: '', source: 'web', bot_id: null, chat_id: null,
       platform_user_id: null, chat_type: null, workspace_id: null, context_epoch: 1, session_context: null,
       session_info_hash: null, snapshot_hash: null, snapshot_expires_at: null, baseline_message_seq: 0,
       baseline_message_hash: null, last_message_seq: 1, execution_state: 'idle', active_run_id: null,
       pending_message_count: 0, history_provider: null, history_api_format: null, created_at: now, updated_at: now,
     }).returning(['id']).executeTakeFirstOrThrow()
-    await runtime.db.insertInto('conversation_messages').values({
+    await runtime.db.withTables<{ conversation_messages: Record<string, unknown> }>().insertInto('conversation_messages').values({
       session_id: Number(conversation.id), conversation_seq: 1, history_anchor_seq: null, role: 'user',
       content: '对话来源正文', client_message_id: null, content_json: null, provider_image_content: null,
       display_timeline: null, files: null, quoted_text: null, references_json: null, platform_user_id: null,

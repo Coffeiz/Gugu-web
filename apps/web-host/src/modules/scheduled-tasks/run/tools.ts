@@ -78,7 +78,7 @@ export function createWebScheduledTaskToolResources(options: {
     } : undefined
     return createScheduledTaskRunToolPorts({
       identity: run.identity, task, assertLease: run.assertLease, ownerDefinitions: definitions, definitions: enabled, isCurrent, filterConfigured: options.filterConfigured,
-      core, email, shell: run.shell,
+      core, email, shell: run.shell, sendFile: run.sendFile?.(isCurrent),
       isGroupScopeCurrent: async () => Boolean(await verifyGroup(task)),
       isGroupMemoryCurrent: async () => Boolean(await verifyGroupMemory(task)),
       mcp: await bindMcp?.(task, run.identity),

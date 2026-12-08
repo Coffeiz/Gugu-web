@@ -332,7 +332,7 @@ test('隔离PG+FS：正式stage/claim锚点经真实物化SQL到Canonical与稳�
     await admin.query(`CREATE SCHEMA "${schema}"`)
     pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}`, max: 1 })
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
-      CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
+      CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,owner_platform_user_id text);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,chat_id text,source text,bot_id text,chat_type text);
       CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,content text,content_json jsonb,files jsonb,quoted_text text,
         platform_user_id text,platform_user_name text,im_platform_sent_ms bigint,im_event_received_ms bigint,created_at timestamptz,run_id text,chat_type text);

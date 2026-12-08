@@ -28,6 +28,10 @@ const { t } = useI18n()
 const accountAvailable = hasRemoteAccountBridge()
 const accountState = ref<RemoteAccountState>()
 const canLogout = computed(() => accountAvailable && accountState.value?.state !== 'signed-out' && accountState.value?.state !== 'expired')
+const remoteDisplayName = computed(() => {
+  const state = accountState.value
+  return state?.state === 'connected' ? state.user.displayName || state.user.username : undefined
+})
 const remoteOrigin = computed(() => accountState.value?.state === 'connected' ? accountState.value.origin : undefined)
 const remoteId = computed(() => accountState.value?.state === 'connected' ? accountState.value.user.id : undefined)
 const deleteRemoteAccount = computed(() => {
@@ -65,12 +69,13 @@ async function refreshSecurityAccount() {
 }
 watch(() => props.show, (show, _previous, onCleanup) => {
   if (!show) return
-  accountState.value = undefined
+  accountState.value = accountAvailable ? desktopRemoteAccount.cachedStatus() : undefined
   if (!accountAvailable || props.initialNav === 'info') return
+  const previous = accountState.value
   let current = true
   onCleanup(() => { current = false })
   void desktopRemoteAccount.status().then(state => {
-    if (current && !accountState.value && !signingOut.value) accountState.value = state
+    if (current && accountState.value === previous && !signingOut.value) accountState.value = state
   }).catch(() => { /* 无法确认账号时仍可退出。 */ })
 }, { immediate: true })
 
@@ -123,7 +128,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ProfileModal desktop :desktop-logout="canLogout ? signOut : undefined" :desktop-delete="deleteRemoteAccount" :desktop-change-password="changeRemotePassword" :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectTelegram" :show="show" :initial-nav="initialNav" @close="$emit('close')" @open-security="refreshSecurityAccount" :refresh-imported-data="refreshImportedData">
+  <ProfileModal desktop :desktop-display-name="remoteDisplayName" :desktop-logout="canLogout ? signOut : undefined" :desktop-delete="deleteRemoteAccount" :desktop-change-password="changeRemotePassword" :desktop-im-adapter="desktopImSettingsAdapter" :connect-telegram="connectTelegram" :show="show" :initial-nav="initialNav" @close="$emit('close')" @open-security="refreshSecurityAccount" :refresh-imported-data="refreshImportedData">
     <template #device-info><ProfileDevicePane :load-devices="loadDevices" /></template>
     <template #desktop-update>
       <DesktopUpdatePane />

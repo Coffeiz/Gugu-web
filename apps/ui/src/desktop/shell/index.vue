@@ -325,8 +325,8 @@ onMounted(() => perform(async () => {
   })
   pendingOperation.value = localStorage.getItem(PENDING_OPERATION_KEY) ?? ''
   if (pendingOperation.value) await recoverPendingOperation()
-  const appearance = await refreshAppearance(true)
-  await syncDesktopFileOpenPreference(appearance.fileOpenPreference).catch(error => showAppError(errorMessage(error)))
+  const appearance = await refreshAppearance()
+  void syncDesktopFileOpenPreference(appearance.fileOpenPreference).catch(error => showAppError(errorMessage(error)))
   void desktopData.onboarding().then(state => setOnboardingGuideState(state.guide)).catch(error => showAppError(errorMessage(error)))
   if (route.name === 'home' && !menuNavigationRequested) {
     const defaultView = preferences.defaultView
@@ -426,6 +426,10 @@ onMounted(() => perform(async () => {
 </template>
 
 <style scoped>
+.desktop-shell {
+  /* Dock 的恢复快照可能不含原生毛玻璃，L0 自身需要完整的底色。 */
+  --desktop-l0-surface: rgb(from var(--surface-card-solid, light-dark(#fafafa, #242424)) r g b / 1);
+}
 .desktop-shell.has-windows-chrome {
   --desktop-l0-surface: rgb(from var(--surface-card-solid, light-dark(#fafafa, #242424)) r g b / 80%);
   --desktop-shell-corner: var(--radius-xs);

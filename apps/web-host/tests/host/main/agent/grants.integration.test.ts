@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -8,9 +9,6 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Pool } from 'pg'
 import { startServer } from '../../../../src/main.js'
-import { applyAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
-import { applyFilesystemAuthorizationMigration, checkFilesystemAuthorizationMigration } from '@gugu/database/postgres/migrations/0005_filesystem_authorization'
-import { applyWebDomainMigration } from '@gugu/database/postgres/migrations/0002_web_domain'
 import { signedUserToken } from '../../../helpers/auth.js'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
@@ -27,13 +25,8 @@ test('空库生产 Host 默认启用授权，历史仅认同属主会话有效�
   let host: Awaited<ReturnType<typeof startServer>> | undefined
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
-    await assert.rejects(applyFilesystemAuthorizationMigration(pool), { code: 'incompatible' })
-    await applyAgentBaseMigration(pool)
-    await applyWebDomainMigration(pool)
-    assert.equal(await checkFilesystemAuthorizationMigration(pool), 'pending')
-    assert.deepEqual((await Promise.all([applyFilesystemAuthorizationMigration(pool), applyFilesystemAuthorizationMigration(pool)])).sort(),
-      ['applied', 'unchanged'])
-    assert.equal(await checkFilesystemAuthorizationMigration(pool), 'applied')
+    assert.equal(await migratePostgres(pool, 'check'), 'pending')
+    assert.deepEqual((await Promise.all([migratePostgres(pool, 'apply'), migratePostgres(pool, 'apply')])).sort(), ['applied', 'unchanged'])
 
     const owner = randomUUID(), foreign = randomUUID(), secret = 'synthetic-agent-history-grant-secret'
     await pool.query(`INSERT INTO users(id,username,email,hashed_password)

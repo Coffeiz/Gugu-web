@@ -313,7 +313,8 @@ test('Vite→Node Host→随机 PostgreSQL schema 完成项目、日历与正文
       method: 'DELETE', headers,
     })
     assert.equal(deletion.status, 204)
-    assert.equal(await readFile(projectFilePath, 'utf8'), '项目关联正文')
+    await assert.rejects(readFile(projectFilePath), { code: 'ENOENT' })
+    assert.equal(await readFile(join(storageRoot, ownerId, '.gugu-project-trash', String(projectId), '关联文档.md'), 'utf8'), '项目关联正文')
     const deleted = await pool.query<{ project_deleted: Date | null; event_deleted: Date | null }>(
       `SELECT project.deleted_at AS project_deleted, event.deleted_at AS event_deleted
        FROM projects project JOIN calendar_events event ON event.project_id=project.id

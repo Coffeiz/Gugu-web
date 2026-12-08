@@ -139,11 +139,13 @@ async function reloadPreviewWorkspace() {
 type DesktopAccountState = import('@gugu/auth/contracts').RemoteAccountState
 let cachedAccount: Extract<DesktopAccountState, { state: 'connected' }> | undefined
 let accountRevision = 0
+let confirmedSyncStatus: { account: NonNullable<typeof cachedAccount>; at: number } | undefined
 
 async function trackDesktopAccount(operation: () => Promise<DesktopAccountState>, changingAccount = false) {
   if (changingAccount) {
     accountRevision++
     cachedAccount = undefined
+    confirmedSyncStatus = undefined
   }
   const revision = accountRevision
   const result = await operation()
@@ -175,23 +177,34 @@ export function desktopLoginAccountKey(address: string | undefined): string | nu
 
 export const desktopRemoteAccount = {
   cachedStatus: () => cachedAccount,
-  status: () => withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount()))),
+  cachedProfile: () => call(bridge => bridge.remoteAccount({ action: 'cached-profile' })),
+  cachedSyncStatus: () => call(bridge => bridge.remoteAccount({ action: 'cached-sync-status' })),
+  recentSyncStatus() {
+    const confirmed = confirmedSyncStatus
+    if (confirmed && cachedAccount?.origin === confirmed.account.origin
+      && cachedAccount.user.id === confirmed.account.user.id
+      && Date.now() - confirmed.at < 15_000) return confirmed.account
+  },
+  status: async () => {
+    const result = await withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount())))
+    if (result.state === 'connected' && result.projectSync && result === cachedAccount)
+      confirmedSyncStatus = { account: result, at: Date.now() }
+    return result
+  },
   profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => trackDesktopAccount(() => call(bridge => bridge.remoteAccount(action))),
-  projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => call(bridge => bridge.remoteAccount(action)),
-  memorySync: (action: import('@gugu/auth/contracts').MemorySyncAction) => call(bridge => bridge.remoteAccount(action)),
+  projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => {
+    confirmedSyncStatus = undefined
+    return withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount(action))))
+  },
+  memorySync: (action: import('@gugu/auth/contracts').MemorySyncAction) => {
+    confirmedSyncStatus = undefined
+    return call(bridge => bridge.remoteAccount(action))
+  },
   capabilities: (input: Parameters<DesktopBridge['remoteCapabilities']>[0]) => call(bridge => bridge.remoteCapabilities(input)),
   sendRegistrationCode: (input: Parameters<DesktopBridge['remoteRegistrationCode']>[0]) => call(bridge => bridge.remoteRegistrationCode(input)),
-  login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) => withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteLogin(input)), true).then(result => {
-    if (result.state === 'connected') {
-      const key = desktopLoginAccountKey(input.server)
-      try {
-        if (key) window.localStorage.setItem(key, input.username)
-      } catch {
-        // Login still works when local storage is unavailable.
-      }
-    }
-    return result
-  })),
+  rememberedLogin: (server?: string) => call(bridge => bridge.remoteAccount({ action: 'remembered-login', server })),
+  login: (input: Parameters<DesktopBridge['remoteLogin']>[0]) =>
+    withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteLogin(input)), true)),
   register: (input: Parameters<DesktopBridge['remoteRegister']>[0]) => call(bridge => bridge.remoteRegister(input)),
   feedback: (input: Parameters<DesktopBridge['remoteFeedback']>[0]) => call(bridge => bridge.remoteFeedback(input)),
   changePassword: (input: import('@gugu/auth/contracts').RemotePasswordChange) =>

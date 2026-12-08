@@ -49,11 +49,11 @@ describe('onboarding 与重命名 focus 视觉回归', () => {
   it('内容区和操作区使用随主题变化的明亮面板玻璃 token', () => {
     expect(onboarding).toContain('background: transparent;')
     expect(onboarding).not.toContain('--onboarding-panel-bottom:')
-    expect(onboarding).toContain('border-top: 1px solid var(--panel-divider);')
+    expect(onboarding).toContain('onboarding-actions app-card-actions')
   })
 
   it('panel-bg 保留主题 base 作为渐变底色，避免面板退化为纯半透明', () => {
-    expect(load('./tokens/components/surfaces.css')).toContain('), var(--surface-base);')
+    expect(load('./tokens/components/surfaces.css')).toContain('--panel-bg: var(--modal-card-bg);')
   })
 
   it('语言卡片与功能卡片复用相同的尺寸节奏，hover 只改变描边', () => {
@@ -100,23 +100,23 @@ describe('onboarding 与重命名 focus 视觉回归', () => {
   })
 
   it('onboarding 模型页只展示添加入口与工作区卡片', () => {
-    expect(onboarding).toMatch(/<div v-show="step === 'model'" class="content-options onboarding-model-pane">\s*<ProfileByokPane\b/)
+    expect(onboarding).toMatch(/<div v-show="step === 'model'" class="content-options onboarding-model-pane">\s*<slot name="model"><ProfileByokPane\b/)
     expect(onboarding).toContain('onboarding')
     expect(profileByokPane).toContain("'profile-byok-pane--onboarding': onboarding")
     expect(profileByokPane).toContain('v-if="!onboarding"')
     expect(profileByokPane).toContain('background: var(--choice-chip-bg);')
     expect(profileByokPane).toContain('background: var(--choice-chip-bg-hover);')
-    expect(profileByokPane).toContain('gap: var(--space-md); padding: 13px 14px;')
+    expect(profileByokPane).toContain('gap: var(--space-md); padding: var(--space-md) var(--space-md);')
     expect(profileByokPane).toContain('border-radius: var(--radius-sm);')
     expect(onboarding).toContain('overflow-y: auto;')
     expect(onboarding).toContain('padding-right: var(--space-sm);')
   })
 
   it('onboarding IM 使用独立平台卡片，不复用个人设置面板', () => {
-    expect(onboarding).toMatch(/<div v-show="step === 'im'" class="content-options[^\"]*">\s*<OnboardingImSetup\s*\/>\s*<\/div>/)
+    expect(onboarding).toMatch(/<div v-show="step === 'im'" class="content-options[^\"]*">\s*<slot name="im"><OnboardingImSetup\s*\/><\/slot>\s*<\/div>/)
     expect(onboarding).toContain('onboarding')
     expect(onboarding).not.toContain('ProfileImPane')
-    expect(onboardingImSetup).toContain('bots.value = result.items || []')
+    expect(onboardingImSetup).toContain('connectedPlatforms.value = (result.items || []).map(bot => bot.platform)')
     expect(onboardingImSetup).toContain('defineOptions({ inheritAttrs: false })')
     expect(onboardingImSetup).toContain('class="onboarding-im-setup" v-bind="$attrs"')
     expect(onboardingImSetup).toContain('<BaseModal')
@@ -125,7 +125,7 @@ describe('onboarding 与重命名 focus 视觉回归', () => {
       expect(onboardingImSetup).toContain('teleport-to="body"')
       expect(onboardingImSetup).toContain(':show="modalVisible"')
     expect(onboardingImSetup).toContain('.onboarding-im-modal')
-    expect(onboardingImSetup).toContain('border-top: 1px solid var(--panel-divider);')
+    expect(onboardingImSetup).toContain('border-bottom: 1px solid var(--panel-divider);')
       expect(onboardingImSetup).toContain('background: var(--choice-chip-bg);')
       expect(onboardingImSetup).toContain('var(--choice-chip-border-hover)')
       expect(onboardingImSetup).toContain('var(--choice-chip-fg-hover)')

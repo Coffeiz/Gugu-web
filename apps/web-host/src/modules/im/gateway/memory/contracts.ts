@@ -1,4 +1,3 @@
-import type { PrepareCompactedReflection } from '../../../agent/chat/compact.js'
 import type { Pool, PoolClient } from 'pg'
 import type { CanonicalCompletionInput, CanonicalFinalizationPort, CanonicalRunContext, RunCheckpoint, RunIdentity } from '@gugu/core/agent'
 import type { ProviderRuntime } from '@gugu/core/providers'
@@ -59,7 +58,6 @@ export interface ImReflectionServiceOptions {
 export type ImReflectionHistoryHook=(client:PoolClient,identity:RunIdentity,history:AgentRunHistoryWrite<CanonicalRunContext>,checkpoint:RunCheckpoint<CanonicalRunContext>)=>Promise<void>
 export interface ImReflectionService {
   historyHook:ImReflectionHistoryHook
-  prepareCompaction?: PrepareCompactedReflection
   stageCompaction?(client:PoolClient,identity:RunIdentity,coveredUserIds:readonly string[]):Promise<void>
   observePassiveLocked(client:PoolClient,ownerId:string,sessionId:number,messageIds:readonly string[]):Promise<void>
   /** 在 Run 开始时冻结权限版本，完成通知只唤醒已提交任务。 */

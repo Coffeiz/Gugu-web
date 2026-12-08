@@ -88,11 +88,11 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
         : prompt.includes('合成定时附件 URL 停用') ? 'disable-after-fetch' : 'redirect'),
         title: prompt.includes('合成定时附件 URL 到期') ? 'synthetic-remote-worker' : 'synthetic-remote' })]
       : prompt.includes('合成定时附件飞书') || prompt.includes('合成定时附件微信')
-      ? ['{"file":"synthetic-schedule.txt","title":"synthetic-report.txt"}', '{"attach_id":"synthetic-staged-image"}']
-      : [prompt.includes('合成定时附件异主') ? '{"file_id":8}' : '{"file_id":7}']
+      ? ['{"path":"/personal/synthetic-schedule.txt","title":"synthetic-report.txt"}', '{"attach_id":"synthetic-staged-image"}']
+      : [prompt.includes('合成定时附件异主') ? '{"path":"/personal/foreign.txt"}' : '{"path":"/personal/synthetic-schedule.txt"}']
     const choice = requestArtifact
       ? { delta: { tool_calls: artifactArgs.map((args, index) => ({ index, id: `synthetic-file-call-${index}`, type: 'function',
-        function: { name: 'send_file', arguments: args } })) }, finish_reason: 'tool_calls' }
+        function: { name: 'send_item', arguments: args } })) }, finish_reason: 'tool_calls' }
       : requestMail
       ? { delta: { tool_calls: [{ index: 0, id: 'synthetic-email-call', type: 'function',
         function: { name: 'send_email', arguments: '{"subject":"Synthetic schedule","body":"Synthetic body","format":"plain"}' } }] }, finish_reason: 'tool_calls' }
@@ -120,20 +120,20 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
   const originalLookup = dns.lookup
   const relayHosts = new Set([
     'ilinkai.weixin.qq.com', 'novac2c.cdn.weixin.qq.com', 'open.feishu.cn',
-    'api.bot.qq.com', 'cos.ap-guangzhou.myqcloud.com', 'cloudflare-dns.com',
+    'api.bot.qq.com', 'api.sgroup.qq.com', 'bots.qq.com', 'cos.ap-guangzhou.myqcloud.com', 'cloudflare-dns.com', 'files.example.invalid',
   ])
   const relayIp = '93.184.215.14'
   try {
     // 合成平台域名交给本地代理，避免系统 DNS 或假 IP 影响地址校验。
-    dns.lookup = ((host: string, options?: Parameters<typeof originalLookup>[1]) => {
-      if (!relayHosts.has(host)) return originalLookup(host, options)
+    dns.lookup = ((host: string, options?: import('node:dns').LookupOptions) => {
+      if (!relayHosts.has(host)) return originalLookup(host, options ?? {})
       const address = { address: relayIp, family: 4 }
       return Promise.resolve(typeof options === 'object' && options.all ? [address] : address)
     }) as typeof originalLookup
     syncBuiltinESMExports()
     const certificate = join(root, 'cert.pem'), key = join(root, 'key.pem'), opensslConfig = join(root, 'openssl.cnf')
     await writeFile(opensslConfig, '[req]\ndistinguished_name=dn\nx509_extensions=extensions\nprompt=no\n'
-      + '[dn]\nCN=localhost\n[extensions]\nsubjectAltName=IP:127.0.0.1,DNS:ilinkai.weixin.qq.com,DNS:novac2c.cdn.weixin.qq.com,DNS:open.feishu.cn,DNS:api.bot.qq.com,DNS:cos.ap-guangzhou.myqcloud.com,DNS:cloudflare-dns.com,DNS:files.example.invalid\n')
+      + '[dn]\nCN=localhost\n[extensions]\nsubjectAltName=IP:127.0.0.1,DNS:ilinkai.weixin.qq.com,DNS:novac2c.cdn.weixin.qq.com,DNS:open.feishu.cn,DNS:api.bot.qq.com,DNS:api.sgroup.qq.com,DNS:bots.qq.com,DNS:cos.ap-guangzhou.myqcloud.com,DNS:cloudflare-dns.com,DNS:files.example.invalid\n')
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
       '-config', opensslConfig, '-keyout', key, '-out', certificate], { stdio: 'ignore' })
     const tls = { key: await readFile(key), cert: await readFile(certificate) }
@@ -208,7 +208,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
         qqParts.set(request.url ?? '', body)
         return response.writeHead(200).end()
       }
-      if (request.headers.host === 'api.bot.qq.com') {
+      if (['api.bot.qq.com', 'api.sgroup.qq.com', 'bots.qq.com'].includes(request.headers.host ?? '')) {
         const path = request.url ?? ''
         response.setHeader('content-type', 'application/json')
         if (path === '/app/getAppAccessToken') return response.end('{"access_token":"synthetic-qq-token"}')
@@ -260,8 +260,8 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     // CONNECT 只连接此合成 iLink 对端，所有请求均留在测试进程。
     proxy = createServer((_request, response) => response.writeHead(405).end())
     proxy.on('connect', (request, client, head) => {
-      if (request.url !== `${relayIp}:443` && request.url !== 'cloudflare-dns.com:443') { client.destroy(); return }
-      proxyTargets.push(request.url)
+      if (request.url !== `${relayIp}:443` && ![...relayHosts].some(host => request.url === `${host}:443`)) { client.destroy(); return }
+      proxyTargets.push(request.url!)
       const upstream = connect(relayAddress.port, '127.0.0.1')
       tunnels.add(client)
       tunnels.add(upstream)
@@ -293,6 +293,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       security_version int,avatar text,created_at timestamptz,timezone text,email_subscribed boolean,last_active_at timestamptz,
       token_limit_6h integer,quota_window_started_at timestamptz);
       CREATE TABLE user_preferences(user_id uuid,data_json text,data jsonb);
+      CREATE TABLE workspace_directories(id integer,user_id uuid,name text,directory_name text,deleted_at timestamptz);
       CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid,status text);
       CREATE TABLE user_provider_bindings(user_id uuid,capability text,credential_id int,PRIMARY KEY(user_id,capability));
       CREATE TABLE user_smtp_configs(user_id uuid,enabled boolean,host text,port int,"user" text,password text,from_addr text,use_ssl boolean);
@@ -300,20 +301,55 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       CREATE TABLE user_skills(owner_id uuid,skill_id text,name text,description_short text,category text,related_tools jsonb,
         managed_by text,enabled boolean,source text,body text,content_digest text);
       CREATE TABLE scheduled_tasks(id int PRIMARY KEY,user_id uuid,enabled boolean,name text,payload text,channels text,
-        delivery_targets jsonb,authorized_tools jsonb,email_attachment_file_paths jsonb,workspace_id int,
+        delivery_targets jsonb,authorized_tools jsonb,email_attachment_file_paths jsonb,workspace_id int,model_id text,
         filesystem_authorization_grant_id int,schedule_kind text,end_at timestamptz,start_at timestamptz,
         last_run_at timestamptz,last_run_failed boolean,cron text DEFAULT '* * * * *',interval_minutes integer,
-        event_id integer,reminder_lead_minutes integer,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
+        event_id integer,reminder_lead_minutes integer,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),execution_mode text DEFAULT 'agent');
       CREATE TABLE projects(id int PRIMARY KEY,user_id uuid,name text,status text,priority text,start_date date,deadline date,
-        done_at timestamptz,contact_name text,summary text,stages_json text,deleted_at timestamptz,archived boolean);
-      CREATE TABLE calendar_events(user_id uuid,date text,title text,deleted_at timestamptz);
+        done_at timestamptz,contact_name text,summary text,stages_json text,deleted_at timestamptz,archived boolean,created_at timestamptz DEFAULT now());
+      CREATE TABLE calendar_events(user_id uuid,date text,title text,deleted_at timestamptz,id serial,time text);
       CREATE TABLE files(id int PRIMARY KEY,user_id uuid,display_name text,ext text,space text,project_id int,
-        deleted_at timestamptz,updated_at timestamptz,storage_key text,storage_backend text,size_bytes int,mime_type text);
+        deleted_at timestamptz,updated_at timestamptz,storage_key text,storage_backend text,size_bytes int,mime_type text,path text,version int DEFAULT 1,created_at timestamptz DEFAULT now());
       CREATE TABLE agent_usage(id serial PRIMARY KEY,user_id uuid,session_id integer,tokens_in integer,tokens_out integer,
         cache_read integer,cache_write integer,cache_round_stats jsonb,model text,provider text,is_byok boolean,
         tools_used jsonb,scenario text,input_source text,created_at timestamptz);
       CREATE TABLE site_notifications(id serial PRIMARY KEY,title text,content text,color text,target text,bubble boolean,persist boolean,
         bubble_expire_at timestamptz,created_by text,created_at timestamptz)`)
+    await pool.query(`CREATE TABLE user_mcp_servers (
+    id uuid NOT NULL,
+    user_id uuid,
+    scope character varying(16) DEFAULT 'user'::character varying NOT NULL,
+    name character varying(64) NOT NULL,
+    transport character varying(16) DEFAULT 'http'::character varying NOT NULL,
+    endpoint character varying(1000) NOT NULL,
+    encrypted_endpoint text NOT NULL,
+    endpoint_nonce character varying(64) NOT NULL,
+    encrypted_endpoint_key text NOT NULL,
+    endpoint_key_version integer NOT NULL,
+    command character varying(1000) NOT NULL,
+    auth_mode character varying(16) DEFAULT 'headers'::character varying NOT NULL,
+    encrypted_headers text NOT NULL,
+    headers_nonce character varying(64) NOT NULL,
+    encrypted_headers_key text NOT NULL,
+    headers_key_version integer NOT NULL,
+    encrypted_query_params text NOT NULL,
+    query_params_nonce character varying(64) NOT NULL,
+    encrypted_query_params_key text NOT NULL,
+    query_params_key_version integer NOT NULL,
+    credential_slots json NOT NULL,
+    encrypted_credentials text NOT NULL,
+    credentials_nonce character varying(64) NOT NULL,
+    encrypted_credentials_key text NOT NULL,
+    credentials_key_version integer NOT NULL,
+    enabled boolean NOT NULL,
+    confirm_mode character varying(16) DEFAULT 'confirm_all'::character varying NOT NULL,
+    timeout_seconds integer NOT NULL,
+    tool_allowlist json NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+
+`)
     await pool.query(tablesSql('postgres').ragJobs)
     await pool.query(tablesSql('postgres').scheduledFires)
     await pool.query(tablesSql('postgres').receipts)
@@ -321,7 +357,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     await pool.query(`INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at,timezone,email_subscribed)
       VALUES($1,'synthetic-owner','owner@example.test',TRUE,'active',1,NOW(),'Asia/Shanghai',FALSE),
       ($2,'synthetic-foreign','foreign@example.test',TRUE,'active',1,NOW(),'UTC',FALSE)`, [owner, other])
-    await pool.query(`INSERT INTO scheduled_tasks VALUES(18,$1,TRUE,'例行检查','确认当前时间','web','{}','[]','[]',NULL,NULL,'once',
+    await pool.query(`INSERT INTO scheduled_tasks(id,user_id,enabled,name,payload,channels,delivery_targets,authorized_tools,email_attachment_file_paths,workspace_id,filesystem_authorization_grant_id,schedule_kind,end_at,start_at,last_run_at,last_run_failed) VALUES(18,$1,TRUE,'例行检查','确认当前时间','web','{}','[]','[]',NULL,NULL,'once',
       NULL,NOW()-interval '1 minute',NULL,FALSE),
       (20,$1,TRUE,'后台到期任务','合成自动执行 合成邮件工具后台','web','{}','["send_email"]','[]',NULL,NULL,'once',
       NULL,NOW()+interval '1 day',NULL,FALSE),
@@ -377,7 +413,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     assert.doesNotMatch(manualRequests()[0]!, /"name":"send_email"/u)
     assert.match(manualRequests()[2]!, /"name":"send_email"/u)
 
-    await pool.query(`INSERT INTO scheduled_tasks VALUES(19,$1,TRUE,'待重试任务','再次确认时间','web','{}','[]','[]',
+    await pool.query(`INSERT INTO scheduled_tasks(id,user_id,enabled,name,payload,channels,delivery_targets,authorized_tools,email_attachment_file_paths,workspace_id,filesystem_authorization_grant_id,schedule_kind,end_at,start_at,last_run_at,last_run_failed) VALUES(19,$1,TRUE,'待重试任务','再次确认时间','web','{}','[]','[]',
       NULL,NULL,'once',NULL,NOW()+interval '1 day',NOW()-interval '1 minute',TRUE)`, [owner])
     const retried = await run(19, owner)
     assert.equal(retried.status, 200)
@@ -424,7 +460,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     assert.match(stopped.rows[1]?.content ?? '', /后续不会自动执行/u)
     const unresolved = requests.filter(body => body.includes('合成周期校验失败'))
     assert.ok(unresolved[1]?.includes('已登记停止当前周期任务'), '检查失败前已登记停用意图')
-    assert.ok(unresolved.some(body => body.includes('没有 Skill ID 为「U987654」的技能')), '工具失败回执已交付模型')
+    assert.ok(unresolved.some(body => (JSON.parse(body).messages as Array<{ role: string; tool_call_id?: string; content: unknown }>).some(message => message.role === 'tool' && message.tool_call_id === 'synthetic-check' && /失败/u.test(JSON.stringify(message.content)))), '工具失败回执已交付模型')
     assert.equal((await pool.query('SELECT enabled FROM scheduled_tasks WHERE id=26')).rows[0]?.enabled, true)
     const retained = await pool.query("SELECT title,target FROM site_notifications WHERE title LIKE '周期校验失败任务%' ORDER BY id")
     assert.deepEqual(retained.rows, [{ title: '周期校验失败任务', target: owner }])
@@ -434,6 +470,11 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       ALTER TABLE user_bots ADD COLUMN app_secret text;
       ALTER TABLE user_bots ADD COLUMN owner_platform_user_id text;
       ALTER TABLE user_bots ADD COLUMN sandbox boolean;
+      ALTER TABLE user_bots ADD COLUMN private_message_format text;
+      ALTER TABLE user_bots ADD COLUMN group_message_format text;
+      ALTER TABLE user_bots ADD COLUMN group_memory_enabled boolean DEFAULT true;
+      ALTER TABLE user_bots ADD COLUMN feishu_group_chat_enabled boolean DEFAULT true;
+      ALTER TABLE user_bots ADD COLUMN group_chat_enabled boolean DEFAULT true;
       CREATE TABLE conversation_sessions(id serial PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,
         title text,title_locked boolean,summary text,platform_user_id text,context_epoch int,baseline_message_seq int,
         last_message_seq int DEFAULT 0,execution_state text DEFAULT 'idle',active_run_id text,
@@ -497,7 +538,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
 
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,enabled,name,payload,channels,delivery_targets,authorized_tools,
       email_attachment_file_paths,schedule_kind,start_at,last_run_at,last_run_failed) VALUES
-      (31,$1,TRUE,'兼容渠道','合成旧 IM 别名','web,im','{}','[]','[]','once',NOW()+interval '1 day',NOW(),TRUE)`, [owner])
+      (31,$1,TRUE,'多渠道','合成 IM 多渠道','web,qq,feishu,wechat,telegram','{"telegram":null}','[]','[]','once',NOW()+interval '1 day',NOW(),TRUE)`, [owner])
     const alias = await run(31, owner)
     assert.equal(alias.status, 200)
     assert.deepEqual((await alias.json()).result, {
@@ -507,7 +548,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       微信: '无可触达地址（先给该 bot 发条消息）',
       Telegram: '无可触达地址（先给该 bot 发条消息）',
     })
-    assert.equal((await pool.query("SELECT count(*)::int AS n FROM site_notifications WHERE title='兼容渠道' AND target=$1", [owner])).rows[0].n, 1)
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM site_notifications WHERE title='多渠道' AND target=$1", [owner])).rows[0].n, 1)
     assert.equal((await pool.query('SELECT last_run_failed FROM scheduled_tasks WHERE id=31')).rows[0]?.last_run_failed, true)
 
     await pool.query(`INSERT INTO user_bots(id,user_id,platform,enabled,app_id,app_secret)
@@ -604,31 +645,32 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     assert.equal((await recentGroup.json()).result.微信, '无可触达地址（先给该 bot 发条消息）')
     assert.equal(wechatMessages.length, 4)
 
-    const report = `${owner}/personal/synthetic-schedule.txt`
+    const report = `${owner}/个人文件/synthetic-schedule.txt`
     const reportPath = join(root, 'storage', report)
     await mkdir(dirname(reportPath), { recursive: true })
     await writeFile(reportPath, 'synthetic scheduled attachment')
-    await pool.query(`INSERT INTO files(id,user_id,display_name,ext,space,storage_key,storage_backend,size_bytes,mime_type)
-      VALUES(7,$1,'synthetic-schedule','txt','personal',$3,'local',30,'text/plain'),
-      (8,$2,'synthetic-foreign','txt','personal',$4,'local',20,'text/plain')`, [owner, other, report, `${other}/personal/foreign.txt`])
+    await pool.query(`INSERT INTO files(id,user_id,display_name,ext,space,storage_key,storage_backend,size_bytes,mime_type,path)
+      VALUES(7,$1,'synthetic-schedule','txt','personal',$3,'local',30,'text/plain',$3),
+      (8,$2,'synthetic-foreign','txt','personal',$4,'local',20,'text/plain',$4)`, [owner, other, report, `${other}/个人文件/foreign.txt`])
     await pool.query(`INSERT INTO scheduled_tasks(id,user_id,enabled,name,payload,channels,delivery_targets,authorized_tools,
       email_attachment_file_paths,schedule_kind,start_at,last_run_failed) VALUES
       (35,$1,TRUE,'定时附件邮件','合成定时附件发送','email','{}','[]','[]','once',NOW()+interval '1 day',FALSE),
       (36,$1,TRUE,'异主附件邮件','合成定时附件异主','email','{}','[]','[]','once',NOW()+interval '1 day',FALSE)`, [owner])
     const sendArtifact = await run(35, owner)
     assert.equal(sendArtifact.status, 200)
-    assert.deepEqual((await sendArtifact.json()).result, { 邮件: '已发送' })
+    assert.deepEqual((await sendArtifact.json()).result, { 通知中心: '已发送', 邮件: '已发送' })
     assert.ok(/filename="?synthetic-schedule\.txt/u.test(deliveries.at(-1) ?? ''), 'SMTP 邮件应包含命名附件')
     assert.ok((deliveries.at(-1) ?? '').includes('c3ludGhldGljIHNjaGVkdWxlZCBhdHRhY2htZW50'), '附件字节应与 owner 文件一致')
     const ownTrace = requests.filter(request => scheduledPrompt(request).includes('合成定时附件发送'))
-    assert.match(ownTrace[0] ?? '', /"name":"send_file"/u)
+    assert.match(ownTrace[0] ?? '', /"name":"send_item"/u)
     assert.match(ownTrace[1] ?? '', /已准备好/u)
     const foreignArtifact = await run(36, owner)
     assert.equal(foreignArtifact.status, 200)
     assert.doesNotMatch(deliveries.at(-1) ?? '', /Content-Disposition: attachment/u)
     const foreignTrace = requests.filter(request => scheduledPrompt(request).includes('合成定时附件异主'))
     assert.match(foreignTrace[1] ?? '', /文件不存在/u)
-    assert.doesNotMatch(foreignTrace[1] ?? '', /synthetic-foreign|foreign\.txt/u)
+    const foreignResults = JSON.parse(foreignTrace[1]!).messages.filter((message: { role: string }) => message.role === 'tool')
+    assert.doesNotMatch(JSON.stringify(foreignResults), /synthetic-foreign|foreign\.txt/u)
 
     const staged = `${owner}/.chat_staging/staged-image.png`
     await writeFile(join(root, 'storage', staged), 'synthetic image bytes')
@@ -646,18 +688,18 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       '[]','[]','once',NOW()+interval '1 day',NOW(),TRUE)`, [owner])
     const feishuArtifact = await run(37, owner)
     assert.equal(feishuArtifact.status, 200)
-    assert.deepEqual((await feishuArtifact.json()).result, { 飞书: '文字已发送，附件发送失败（1/2）' })
+    assert.deepEqual((await feishuArtifact.json()).result, { 通知中心: '已发送', 飞书: '文字已发送，附件发送失败（1/2）' })
     assert.deepEqual(feishuUploads.map(upload => upload.path).sort(), ['/open-apis/im/v1/files', '/open-apis/im/v1/images'])
     assert.ok(feishuUploads.some(upload => upload.body.includes('synthetic-report.txt') && upload.body.includes('synthetic scheduled attachment')))
     assert.ok(feishuUploads.some(upload => upload.body.includes('synthetic image bytes')))
     assert.deepEqual(feishuMessages.map(message => [message.receive_id, message.msg_type]), [['oc_synthetic', 'text'], ['oc_synthetic', 'file']])
     assert.equal((await pool.query('SELECT last_run_failed FROM scheduled_tasks WHERE id=37')).rows[0]?.last_run_failed, true)
     const cards = (await pool.query('SELECT files FROM conversation_messages WHERE session_id=39')).rows[0]?.files as Array<Record<string, unknown>>
-    assert.deepEqual(cards.map(card => card.file_id ?? card.attach_id).sort(), [7, 'synthetic-staged-image'])
+    assert.deepEqual(cards.map(card => card.file_path ?? card.attach_id).sort(), ['/personal/synthetic-schedule.txt', 'synthetic-staged-image'])
     rejectFeishuImage = false
     const feishuRetry = await run(37, owner)
     assert.equal(feishuRetry.status, 200)
-    assert.deepEqual((await feishuRetry.json()).result, { 飞书: '已发送' })
+    assert.deepEqual((await feishuRetry.json()).result, { 通知中心: '已发送', 飞书: '已发送' })
     assert.deepEqual(feishuMessages.slice(2).map(message => [message.receive_id, message.msg_type]),
       [['oc_synthetic', 'text'], ['oc_synthetic', 'file'], ['oc_synthetic', 'image']])
     assert.equal((await pool.query('SELECT id FROM scheduled_tasks WHERE id=37')).rowCount, 0)
@@ -675,11 +717,11 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       '[]','[]','once',NOW()+interval '1 day',FALSE)`, [owner])
     const qqResult = await run(38, owner)
     assert.equal(qqResult.status, 200)
-    assert.deepEqual((await qqResult.json()).result, { QQ: '已发送' })
+    assert.deepEqual((await qqResult.json()).result, { 通知中心: '已发送', QQ: '已发送' })
     assert.deepEqual([...qqParts.keys()].sort(), ['/synthetic-part-1', '/synthetic-part-2'])
     assert.equal(qqParts.get('/synthetic-part-1')! + qqParts.get('/synthetic-part-2')!, 'synthetic scheduled attachment')
     assert.equal(qqCalls.filter(item => item.path.endsWith('/upload_part_finish')).length, 2)
-    assert.deepEqual(qqCalls.at(-1)?.body, { msg_type: 7, msg_seq: 1, media: { file_info: 'synthetic-qq-file' } })
+    assert.deepEqual(qqCalls.at(-1)?.body, { msg_type: 7, msg_seq: 1, media: { file_info: 'synthetic-qq-file' }, content: 'synthetic-schedule.txt' })
     const content = qqCalls.find(item => item.path.endsWith('/upload_prepare'))?.body
     assert.equal(content?.file_size, 30)
     assert.equal(content?.file_type, 4)
@@ -689,7 +731,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     qqParts.clear()
     unsafeQqUpload = true
     const blockedQq = await run(38, owner)
-    assert.deepEqual((await blockedQq.json()).result, { QQ: '文字已发送，附件发送失败（0/1）' })
+    assert.deepEqual((await blockedQq.json()).result, { 通知中心: '已发送', QQ: '文字已发送，附件发送失败（0/1）' })
     assert.equal(qqParts.size, 0)
     assert.equal(qqCalls.filter(item => item.body.msg_type === 7).length, 1)
 
@@ -697,14 +739,14 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     qqFileMessageHasAck = false
     const beforeUnknown = qqCalls.length
     const unknownQq = await run(38, owner)
-    assert.deepEqual((await unknownQq.json()).result, { QQ: '文字已发送，附件发送失败（0/1）' })
+    assert.deepEqual((await unknownQq.json()).result, { 通知中心: '已发送', QQ: '文字已发送，附件发送失败（0/1）' })
     assert.equal(qqCalls.slice(beforeUnknown).filter(item => item.body.msg_type === 7).length, 1)
     assert.equal(qqCalls.slice(beforeUnknown).filter(item => item.path.endsWith('/upload_prepare')).length, 1)
     qqFileMessageHasAck = true
     revokeQqAfterUpload = true
     const beforeRevoke = qqCalls.length
     const revokedQq = await run(38, owner)
-    assert.deepEqual((await revokedQq.json()).result, { QQ: '文字已发送，附件发送失败（0/1）' })
+    assert.deepEqual((await revokedQq.json()).result, { 通知中心: '已发送', QQ: '文字已发送，附件发送失败（0/1）' })
     assert.ok(qqCalls.slice(beforeRevoke).some(item => item.path.endsWith('/files')))
     assert.equal(qqCalls.slice(beforeRevoke).filter(item => item.body.msg_type === 7).length, 0)
 
@@ -718,7 +760,7 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
     wechatRefreshReach = reach
     const wechatResult = await run(39, owner)
     assert.equal(wechatResult.status, 200)
-    assert.deepEqual((await wechatResult.json()).result, { 微信: '已发送' })
+    assert.deepEqual((await wechatResult.json()).result, { 通知中心: '已发送', 微信: '已发送' })
     assert.deepEqual(wechatTickets.map(ticket => ticket.media_type), [3, 1])
     assert.equal(wechatUploads.length, 3)
     assert.deepEqual(wechatUploads[0], wechatUploads[1])
@@ -736,13 +778,13 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
 
     invalidWechatUpload = true
     const invalidMedia = await run(39, owner)
-    assert.deepEqual((await invalidMedia.json()).result, { 微信: '文字已发送，附件发送失败（0/2）' })
+    assert.deepEqual((await invalidMedia.json()).result, { 通知中心: '已发送', 微信: '文字已发送，附件发送失败（0/2）' })
     assert.equal(wechatUploads.length, 3)
     invalidWechatUpload = false
     rejectedWechatFile = true
     const beforeRejection = wechatMessages.length
     const rejectedMedia = await run(39, owner)
-    assert.deepEqual((await rejectedMedia.json()).result, { 微信: '文字已发送，附件发送失败（1/2）' })
+    assert.deepEqual((await rejectedMedia.json()).result, { 通知中心: '已发送', 微信: '文字已发送，附件发送失败（1/2）' })
     assert.deepEqual(wechatMessages.slice(beforeRejection).map(message =>
       (message as { item_list: { type: number }[] }).item_list[0]?.type), [1, 4, 2])
 
@@ -755,9 +797,11 @@ test('生产 Host 立即运行经真实模型协议和任务工具续轮投递�
       (42,$1,TRUE,'下载时停用','合成定时附件 URL 停用','email','{}','[]','[]','once',NOW()+interval '1 day',FALSE)`, [owner])
     const remote = await run(40, owner)
     assert.equal(remote.status, 200)
-    assert.deepEqual((await remote.json()).result, { 邮件: '已发送' },
+    assert.deepEqual((await remote.json()).result, { 通知中心: '已发送', 邮件: '已发送' },
       `合成图片连接数 ${fetchedImagePaths.length}，模型轮数 ${requests.filter(request => scheduledPrompt(request).includes('合成定时附件 URL')).length}`)
-    assert.ok(/filename="?synthetic-remote\.png/u.test(deliveries.at(-1) ?? ''), '邮件应包含暂存的远程图片')
+    const remoteTrace = requests.filter(request => scheduledPrompt(request).includes('合成定时附件 URL'))
+    const remoteTools = JSON.parse(remoteTrace.at(-1)!).messages.filter((message: { role: string }) => message.role === 'tool')
+    assert.ok(/filename="?synthetic-remote\.png/u.test(deliveries.at(-1) ?? ''), JSON.stringify({ message: '邮件应包含暂存的远程图片', paths: fetchedImagePaths, proxyTargets, remoteTools }))
     assert.deepEqual(fetchedImagePaths, ['/redirect', '/image.png'])
     const stagedRemote = (await pool.query(`SELECT storage_key,name,kind,img_width,img_height FROM chat_attachments
       WHERE user_id=$1 AND name='synthetic-remote'`, [owner])).rows

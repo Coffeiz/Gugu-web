@@ -1,11 +1,11 @@
 import { createRemoteByokClient, RemoteByokError } from '@gugu/core/byok/client'
 import { byokCommand, byokTarget } from '@gugu/core/byok/contracts'
 import { bindRemoteSession, createRemoteAuthClient, remoteServerOrigin, RemoteAuthError } from '@gugu/auth/client'
-import { onlineDevicePlatformSchema, remoteAccountDeleteSchema, remotePasswordChangeSchema, remoteLoginInputSchema, remoteRegistrationCodeInputSchema, remoteRegistrationInputSchema, remoteServerTargetSchema, type RemoteAccountState, type RemoteLoginInput, type RemoteSession, type RemoteUser } from '@gugu/auth/contracts'
+import { onlineDevicePlatformSchema, remoteAccountDeleteSchema, remotePasswordChangeSchema, remoteLoginInputSchema, remoteRegistrationCodeInputSchema, remoteRegistrationInputSchema, remoteServerTargetSchema, type RemoteCreditBalances, type RemoteAccountState, type RemoteLoginInput, type RemoteSession, type RemoteUser } from '@gugu/auth/contracts'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { DesktopOnlineDevices } from '@gugu/desktop-contracts'
 import { DesktopError } from '../core-host.js'
-import type { createDesktopProjectSync } from './project-sync.js'
+import type { createDesktopProjectSync, SyncWake } from './project-sync.js'
 import type { createDesktopMemorySync } from './memory-sync.js'
 import type { createTaskNoticeSync } from './task-notice-sync.js'
 import type { createRemoteSessionStore } from './store.js'
@@ -16,14 +16,16 @@ export function createRemoteAccountHandlers(
   byok = createRemoteByokClient(bindRemoteSession()),
   getDeviceId?: () => Promise<string>,
   projectSync?: ReturnType<typeof createDesktopProjectSync>,
-  registerBackgroundSync?: (sync: () => Promise<unknown>) => void,
+  registerBackgroundSync?: (sync: (work: ReadonlySet<SyncWake>) => Promise<unknown>) => void,
   taskNotices?: ReturnType<typeof createTaskNoticeSync>,
   memorySync?: Pick<ReturnType<typeof createDesktopMemorySync>, 'configure'>,
   switchWorkspace?: (session: RemoteSession | null, options?: { removePreviousDatabase: true }) => Promise<boolean>,
   holdWorkspaceForAccountChange?: () => () => void,
+  rememberCreditBalances?: (session: RemoteSession, balances: RemoteCreditBalances) => void,
 ) {
   // 只串行化工作区和本地凭据切换，远端读取与同步不占用切换队列。
   let tail: Promise<unknown> = Promise.resolve()
+  let creditReadRevision = 0
   function target(server?: string) {
     if (server !== undefined) return remoteServerOrigin(server)
     const configured = process.env.GUGU_CLOUD_ORIGIN?.trim()
@@ -57,13 +59,15 @@ export function createRemoteAccountHandlers(
     return current?.token === session.token && current.origin === session.origin && current.accountId === session.accountId
   }
 
-  registerBackgroundSync?.(async () => {
+  registerBackgroundSync?.(async work => {
     const session = await store.read()
     if (!session) return
-    const [notices, projects] = await Promise.allSettled([session.taskNoticeSync && taskNotices?.push(session), session.projectSync ? projectSync?.(session) : undefined])
+    const [notices, projects] = await Promise.allSettled([
+      session.taskNoticeSync && (work.has('notices') || work.has('catch-up')) && taskNotices?.push(session),
+      session.projectSync && projectSync?.background(session, work),
+    ])
     if (notices.status === 'rejected') throw notices.reason
     if (projects.status === 'rejected') throw projects.reason
-    if (projects.value?.unavailable) throw new Error('Project sync unavailable')
   })
 
   async function memoryStatus(session: RemoteSession) {
@@ -108,6 +112,15 @@ export function createRemoteAccountHandlers(
   }
 
   return {
+    [DESKTOP_CHANNELS.remoteCreditBalances]: async () => {
+      const session = await store.read()
+      if (session?.provider !== 'managed') return null
+      const revision = ++creditReadRevision
+      const balances = await remote(() => client.creditBalances(session))
+      if (!await isCurrent(session)) return null
+      if (revision === creditReadRevision) rememberCreditBalances?.(session, balances)
+      return balances
+    },
     [DESKTOP_CHANNELS.onlineDevices]: async (page: unknown): Promise<DesktopOnlineDevices> => {
       if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 || page > 100_000)
         throw new DesktopError('invalid_request', '页码无效')
@@ -141,7 +154,30 @@ export function createRemoteAccountHandlers(
     },
     [DESKTOP_CHANNELS.remoteAccount]: async (value?: unknown): Promise<RemoteAccountState> => {
       let action: Parameters<NonNullable<typeof projectSync>>[1]
-      const input = value as { action?: unknown; displayName?: unknown; enabled?: unknown; origin?: unknown; accountId?: unknown } | null | undefined
+      const input = value as { action?: unknown; displayName?: unknown; server?: unknown; enabled?: unknown; origin?: unknown; accountId?: unknown } | null | undefined
+      if (input?.action === 'remembered-login') {
+        const parsed = remoteServerTargetSchema.strict().safeParse(input.server === undefined ? {} : { server: input.server })
+        if (!parsed.success) throw new DesktopError('invalid_request', '服务器地址无效')
+        const rememberedUsername = await store.lastLogin(parsed.data.server)
+        return { state: 'signed-out', ...(rememberedUsername && { rememberedUsername }) }
+      }
+      if (input?.action === 'cached-profile' || input?.action === 'cached-sync-status') {
+        const session = await store.read()
+        if (!session) return signedOut()
+        const includeSync = input.action === 'cached-sync-status' && session.projectSync
+        const [user, sync] = await Promise.all([
+          store.readProfile(session),
+          includeSync ? projectSync?.status(session) : undefined,
+        ])
+        if (!await isCurrent(session)) return signedOut()
+        if (!user) return { state: 'offline', origin: session.origin }
+        return { state: 'connected', origin: session.origin, user,
+          ...(session.provider === 'managed' ? { provider: 'managed' } : sync ? {
+            enterpriseProjects: true, enterpriseWorkspace: session.workspaceSync,
+          } : {}),
+          ...(sync && { projectSync: sync }),
+        }
+      }
       if (input?.action === 'change-password') return changePassword(value)
       if (input?.action === 'delete-account') return deleteAccount(value)
       if (input?.action === 'set-memory-sync') return setMemoryPreference(input)
@@ -168,6 +204,7 @@ export function createRemoteAccountHandlers(
           ? await client.updateProfile(session, typeof displayName === 'string' ? displayName.trim() || null : null)
           : await client.restore(session)
         if (!await isCurrent(session)) return signedOut()
+        void store.rememberProfile(session, user).catch(() => {})
         if (profile) return { state: 'connected', origin: session.origin, user, provider: 'managed' }
         const state = await connected(session, user, action)
         return await isCurrent(session) ? state : signedOut()
@@ -207,6 +244,12 @@ export function createRemoteAccountHandlers(
     }),
     [DESKTOP_CHANNELS.remoteLogout]: (): Promise<RemoteAccountState> => run(() => remote(async () => {
       const session = await store.read()
+      if (session) {
+        const profile = await store.readProfile(session)
+        const customServer = await store.lastCustomServer()
+        const server = customServer === session.origin ? customServer : undefined
+        if (profile && !await store.lastLogin(server)) await store.rememberLogin(server, profile.username).catch(() => {})
+      }
       const changed = await switchWorkspace?.(null)
       if (!changed) {
         await store.clear()
@@ -272,11 +315,14 @@ export function createRemoteAccountHandlers(
     return run(() => remote(async () => {
       const origin = target(input.server)
       const { session, user } = await client.login({ ...input, server: origin }, await getDeviceId?.())
+      // 在切换窗口前保存，新的工作区使用同一安装级记录。
+      await store.rememberLogin(input.server === undefined ? undefined : origin, input.username).catch(() => {})
       const workspaceChanged = await switchWorkspace?.(session)
       if (!workspaceChanged) {
         await taskNotices?.rebind(session)
         await store.write(session)
       }
+      await store.rememberProfile(session, user).catch(() => {})
       if (input.server !== undefined) {
         // 记录地址失败时保持已建立的会话可用。
         await store.rememberCustomServer(origin).catch(() => {})

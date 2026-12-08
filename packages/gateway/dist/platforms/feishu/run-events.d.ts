@@ -6,6 +6,7 @@ export interface FeishuStreamFinal {
     text: string;
     cancelled?: boolean;
     hasFiles?: boolean;
+    creditExhausted?: boolean;
 }
 export type FeishuStreamEvent = {
     type: 'token';

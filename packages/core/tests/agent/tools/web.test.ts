@@ -1,3 +1,4 @@
+import { completedValue } from '../../fixtures/tool-result.js'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -173,7 +174,7 @@ it('http_get 提取 PDF 正文并按旧工具契约返回截断及总字符数',
   expect(full).toMatchObject({ successful: true, value: {
     status: 200, content_type: 'application/pdf', body: expect.stringContaining('Hello from PDF'), truncated: false,
   } })
-  const totalChars = (full.value as { total_chars: number }).total_chars
+  const totalChars = (completedValue(full) as { total_chars: number }).total_chars
   expect(totalChars).toBeGreaterThanOrEqual('Hello from PDF'.length)
   const short = await registry.tools.dispatch({ id: 'pdf-short', name: 'http_get', input: { url: 'https://example.test/report.pdf', max_chars: 5 } }, scope())
   expect(short).toMatchObject({ successful: true, value: { body: expect.stringMatching(/^.{5}$/su), truncated: true, total_chars: totalChars } })
@@ -183,8 +184,8 @@ it('http_get 对格式错误 PDF 返回明确错误且不泄露解析器异常�
   const { registry, scope } = mount({ async get() { return { status: 200, headers: { 'content-type': 'application/pdf' }, body: new TextEncoder().encode('not a pdf') } } })
   const result = await registry.tools.dispatch({ id: 'broken-pdf', name: 'http_get', input: { url: 'https://example.test/broken.pdf' } }, scope())
   expect(result).toMatchObject({ successful: true, value: { error: expect.stringMatching(/^PDF 提取失败：/u) } })
-  expect(result.value).not.toHaveProperty('status')
-  expect(result.value).not.toHaveProperty('url')
+  expect(completedValue(result)).not.toHaveProperty('status')
+  expect(completedValue(result)).not.toHaveProperty('url')
   expect(JSON.stringify(result)).not.toContain('not a pdf')
 })
 

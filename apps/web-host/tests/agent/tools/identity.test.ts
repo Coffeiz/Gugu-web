@@ -52,7 +52,7 @@ test('Web Run ToolPort dispatch/reconcile/plan are bound to the complete lease i
     assert.equal(denied.kind === 'completed' && denied.successful, false)
     assert.deepEqual(await ports.tools.reconcile(call, { ...identity, roundId: 'round-1' }), { kind: 'unknown' })
   }
-  await assert.rejects(ports.tools.plan?.([call], { ...lease.identity, runId: 'run-b' }))
+  await assert.rejects(ports.tools.plan!([call], { ...lease.identity, runId: 'run-b' }))
   assert.deepEqual(calls, [])
 
   const cancelled = new AbortController()
@@ -64,6 +64,6 @@ test('Web Run ToolPort dispatch/reconcile/plan are bound to the complete lease i
   assert.deepEqual(await ports.tools.dispatch(call, { identity: lease.identity, roundId: 'round-1', signal,
     execute: async () => { throw new Error('read-only tool must not execute') }, resolution: null }), success)
   assert.deepEqual(await ports.tools.reconcile(call, { ...lease.identity, roundId: 'round-1' }), success)
-  assert.deepEqual(await ports.tools.plan?.([call], lease.identity), { mode: 'serial' })
+  assert.deepEqual(await ports.tools.plan!([call], lease.identity), { mode: 'serial' })
   assert.deepEqual(calls, ['dispatch:run-a', 'reconcile:run-a', 'plan:run-a'])
 })

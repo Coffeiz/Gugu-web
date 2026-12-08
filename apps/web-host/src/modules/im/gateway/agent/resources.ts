@@ -496,15 +496,17 @@ export function createImProductionResources(options: ImProductionResourcesOption
           async persistCompaction(state) {
             if (!selection.contextPolicy.loadOwnerContext) return
             const anchorId = lease.input.im.batch?.messageIds[0] ?? lease.input.userMessageId
-            await persistRunCompaction(options.pool, state, compaction, anchorId, authorizeCurrent,
-              options.reflection.stageCompaction, options.reflection.prepareCompaction)
+            await persistRunCompaction(options.pool, state, anchorId, authorizeCurrent,
+              options.reflection.stageCompaction)
           },
           finalization: await options.reflection.createFinalizer({ identity, modelIdentity: selection.modelIdentity, provider }),
           diagnoseCompactionFailure: () => options.diagnose('im_compaction_failed'),
         }
       } },
       runtime: { clock: { now: () => new Date().toISOString() }, sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(),
-        presentError: () => ({ code: 'im_run_failed', text: '本次处理未完成，请稍后重试。' }), presentToolResult: async value => projectPersistentToolResult(value),
+        presentError: error => error instanceof ProviderError && error.code === 'insufficient_credits'
+          ? { code: error.code, text: '咕咕云余额不足，请在咕咕客户端查看额度。' }
+          : ({ code: 'im_run_failed', text: '本次处理未完成，请稍后重试。' }), presentToolResult: async value => projectPersistentToolResult(value),
         async publish(event) {
           if (event.type === 'run_started' || event.type === 'run_resumed' || event.type === 'interaction_required' || event.type === 'final') {
             const status = event.type === 'interaction_required' ? 'waiting'

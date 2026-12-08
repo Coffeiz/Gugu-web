@@ -153,7 +153,7 @@ test('Embedding upstream errors hide the submitted key and provider URLs', async
     const result = await probe({ provider: 'local', capability: 'embedding', apiFormat: 'openai',
       baseUrl: `http://127.0.0.1:${address.port}/v1`, model: 'bge-m3', apiKey: 'sk-synthetic-secret' })
     assert.equal(result.status, 401)
-    assert.doesNotMatch(result.message ?? '', /sk-synthetic-secret|internal\.example|private/)
+    assert.doesNotMatch(('message' in result ? String(result.message) : ''), /sk-synthetic-secret|internal\.example|private/)
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
   }
@@ -185,7 +185,7 @@ test('BYOK语音草稿经Core DashScope ASR协议发送静音探针且不改写�
   assert.equal(captured?.url, 'http://127.0.0.1:39999/api/v1/services/aigc/multimodal-generation/generation')
   assert.equal(captured?.headers.Authorization, 'Bearer synthetic-key')
   assert.deepEqual(captured?.body && typeof captured.body === 'object' && !(captured.body instanceof Uint8Array)
-    ? captured.body.parameters : undefined, { asr_options: { enable_itn: false } })
+    ? (captured.body as Record<string, unknown>).parameters : undefined, { asr_options: { enable_itn: false } })
   const body = captured?.body as Record<string, any>
   assert.equal(body.input.messages[0].content[0].audio.startsWith('data:audio/wav;base64,'), true)
   assert.equal(closed, true)

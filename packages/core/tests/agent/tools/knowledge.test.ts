@@ -208,7 +208,7 @@ it('知识删除将准确 owner 与版本绑定到确认，失效确认不提交
         : { kind: 'unknown' }
     },
   })
-  const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+  const registry = createToolRegistry({ confirmationGatedDestructiveTools: [tool], authorize: async () => true })
   const call = { id: 'delete', name: 'delete_knowledge', input: { knowledge_id: ' k-1 ' } }
   const response = { interactionId: 'confirmation', receiptId: 'receipt', status: 'confirmed' as const, value: null }
   expect(await registry.tools.dispatch(call, scope(other))).toMatchObject({ successful: false })

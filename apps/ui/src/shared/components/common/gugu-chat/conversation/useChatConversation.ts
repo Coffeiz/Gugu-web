@@ -103,15 +103,21 @@ export function useChatConversation(options: {
   // 挂载 watcher 在下方 sessionId 声明之后（见 _watchSessionDrafts）。
   const CHAT_DRAFTS_KEY = 'gugu-chat-drafts'
   const CHAT_DRAFTS_MAX = 30   // 只留最近 30 个会话的草稿，防 localStorage 无限增长
-  type ChatDraft = { text: string; references: ChatReference[] }
+  type ChatDraft = { text: string; references: ChatReference[]; attachments?: ChatFile[] }
   function _loadDrafts(): Record<string, string | ChatDraft> {
     try { return JSON.parse(localStorage.getItem(CHAT_DRAFTS_KEY) || '{}') || {} } catch { return {} }
   }
-  function _saveDraft(sid: number | null, text: string, references: ChatReference[]) {
+  const draftThumbnails = new Map<string, string>()
+  function _saveDraft(sid: number | null, text: string, references: ChatReference[], attachments: ChatFile[]) {
     if (!sid) return   // 新对话（无 id）不落盘
     try {
       const drafts = _loadDrafts()
-      if (text) drafts[sid] = { text, references }
+      if (text || references.length || attachments.length) {
+        drafts[sid] = { text, references, attachments: attachments.map(({ _thumbUrl, ...file }) => {
+          if (_thumbUrl && file.attach_id) draftThumbnails.set(file.attach_id, _thumbUrl)
+          return file
+        }) }
+      }
       else delete drafts[sid]
       const keys = Object.keys(drafts)
       if (keys.length > CHAT_DRAFTS_MAX) {
@@ -275,29 +281,53 @@ export function useChatConversation(options: {
   // 已有会话同样是 null → id，但那两种需要恢复目标会话的草稿，语义相反。
   watch(sessionId, (nv, ov) => {
     if (_draftTimer) clearTimeout(_draftTimer)
-    _saveDraft(ov, inputText.value, inputReferences.value)
+    _saveDraft(ov, inputText.value, inputReferences.value, options.pendingAtt.value)
     const draft = nv ? _loadDrafts()[String(nv)] : undefined
     inputReferences.value = typeof draft === 'object' && Array.isArray(draft.references) ? draft.references : []
     inputText.value = typeof draft === 'string' ? draft : draft?.text ?? ''
+    options.pendingAtt.value = typeof draft === 'object' && Array.isArray(draft.attachments)
+      ? draft.attachments.map(file => ({ ...file, _thumbUrl: draftThumbnails.get(file.attach_id ?? '') }))
+      : []
   }, { flush: 'sync' })
   // 新对话首条消息：SSE session_id 事件把会话身份落到真实 id。这是同一会话的
   // 指针落地而不是切换——先把当前输入（用户正打的字/刚排队的消息）记到新 id
   // 名下再赋值；随后触发的切换 watcher 按新 id 还原出同一份文本，输入框不动。
   function bindNewSessionId(id: number) {
-    _saveDraft(id, inputText.value, inputReferences.value)
+    _saveDraft(id, inputText.value, inputReferences.value, options.pendingAtt.value)
     sessionId.value = id
   }
   // 输入即存（防抖）：只靠切换时存会有脏条目——发送/清空后草稿表里还是旧文，
   // 重开浏览器接续同一会话时会把已发出的内容当草稿复活。
   let _draftTimer: ReturnType<typeof setTimeout> | null = null
-  watch([inputText, inputReferences], () => {
+  watch([inputText, inputReferences, options.pendingAtt], () => {
     if (_draftTimer) clearTimeout(_draftTimer)
-    _draftTimer = setTimeout(() => _saveDraft(sessionId.value, inputText.value, inputReferences.value), 300)
+    _draftTimer = setTimeout(() => _saveDraft(sessionId.value, inputText.value, inputReferences.value, options.pendingAtt.value), 300)
   })
   onUnmounted(() => {
     if (_draftTimer) clearTimeout(_draftTimer)
-    _saveDraft(sessionId.value, inputText.value, inputReferences.value)
+    _saveDraft(sessionId.value, inputText.value, inputReferences.value, options.pendingAtt.value)
   })
+
+  // 上传完成时仍归属发起上传的草稿，避免切换会话后串到当前输入框。
+  function captureDraftAttachmentTarget() {
+    const id = sessionId.value
+    const generation = getViewGeneration()
+    const epoch = getAccountBoundaryEpoch()
+    const isCurrent = () => !disposed && epoch === getAccountBoundaryEpoch()
+      && (id === null ? generation === getViewGeneration() : id === sessionId.value)
+    return {
+      isCurrent,
+      append(file: ChatFile) {
+        if (isCurrent()) options.pendingAtt.value = [...options.pendingAtt.value, file]
+        else if (!disposed && epoch === getAccountBoundaryEpoch() && id !== null) {
+          const draft = _loadDrafts()[id]
+          const saved = typeof draft === 'string' ? { text: draft, references: [] } : draft
+          _saveDraft(id, saved?.text ?? '', saved?.references ?? [], [...(saved?.attachments ?? []), file])
+        } else return false
+        return true
+      },
+    }
+  }
 
   // 会话内定位到某条历史消息（全局搜索跳转用）：先按 dbId 找到下标，用虚拟列表的
   // scrollToIndex 滚过去（数据本来就在 messages 里，不用管它当前有没有挂 DOM），
@@ -790,7 +820,7 @@ export function useChatConversation(options: {
     historyState: historyPagination.state, loadOlderHistory: () => historyPagination.loadOlder(true),
     inputText, inputReferences, thinkingLabels, contextCompactingLabels, streaming, statusKind, statusTyped,
     isTypingText: computed(() => streaming.value && !statusKind.value),
-    sessionId, ownerPlatformUserId, isGroupSession, getViewGeneration,
+    sessionId, ownerPlatformUserId, isGroupSession, getViewGeneration, captureDraftAttachmentTarget,
     sessions, sessionsLoading, sessionsLoadFailed, webSessions, imSessions, currentSessionTitle, currentSessionWorkspaceName, currentSessionGoalActive, currentSessionGoalStatus,
     currentSessionFilesystemAuthorized, currentSessionFilesystemAuthorizationEnabled,
     stick,

@@ -3,8 +3,8 @@ import { test } from 'vitest'
 import { ProviderError } from '../../../src/agent/providers/errors.js'
 import { previewImMaintenanceScope } from '../../../src/memory/im-maintenance-preview.js'
 
-const scope = { owner_user_id: 'synthetic-owner', platform: 'qq', bot_id: 'synthetic-bot', scope_type: 'group' as const, scope_id: 'synthetic-group' }
-const messages = [{ id: 1, created_at: '2026-01-01T00:00:00.000Z', platform_user_name: '小北', platform_user_id: 'member-1', content: '甲'.repeat(12) }, { id: 2, created_at: '2026-01-01T00:01:00.000Z', platform_user_name: '小北', platform_user_id: 'member-1', content: '乙'.repeat(12) }]
+const scope = { owner_user_id: 'synthetic-owner', platform: 'qq', bot_id: 'synthetic-bot', scope_type: 'group' as const, scope_id: 'synthetic-group', first_message_id: 1, last_message_id: 2 }
+const messages = [{ id: 1, conversation_seq: 1, role: 'user' as const, created_at: '2026-01-01T00:00:00.000Z', platform_user_name: '小北', platform_user_id: 'member-1', content: '甲'.repeat(12) }, { id: 2, conversation_seq: 2, role: 'user' as const, created_at: '2026-01-01T00:01:00.000Z', platform_user_name: '小北', platform_user_id: 'member-1', content: '乙'.repeat(12) }]
 
 test('preview splits only on provider context overflow and keeps all source messages in the revision', async () => {
   const prompts: string[] = []

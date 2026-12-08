@@ -28,7 +28,7 @@ export const desktopMindAccess: MindAccess = {
     ])
     const matchingNotes = notes.flatMap(note => {
       const body = mindPreviewText(note.contentMd ?? '')
-      if (note.deletedAt || ![note.title, body].some(value => value?.toLocaleLowerCase().includes(query))) return []
+      if (![note.title, body].some(value => value?.toLocaleLowerCase().includes(query))) return []
       return [{ type: 'canvas_note' as const, id: note.id, label: note.title?.trim() || body.slice(0, 60) || '笔记', subtitle: '笔记' }]
     })
     return [

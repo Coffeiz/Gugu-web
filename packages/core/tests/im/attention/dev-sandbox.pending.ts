@@ -13,6 +13,7 @@ test('注意力沙盒遵循生产阈值且不返回消息正文', () => {
   const result = scoreAttentionSandbox({ anchor_text: '翻个跟斗——来了，落地了', text: '他哪会翻跟斗', gap_seconds: 124 }, 1_800_000_000_000)
   assert.equal(result.state, 'TOPIC')
   assert.equal(result.kind, 'PROACTIVE')
+  assert.ok(result.score !== null)
   assert.ok(Math.abs(result.score - 68.34) < 0.2)
   assert.ok(!JSON.stringify(result).includes('翻个跟斗'))
 })

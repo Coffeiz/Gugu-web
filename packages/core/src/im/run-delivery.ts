@@ -250,7 +250,7 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
       // 只把交互标识交给可信sender，拒绝将意外附带的工具正文透传。
       const safeEvent = { ...event, payload: { interactionId: event.payload.interactionId, kind: event.payload.kind, toolCallId: event.payload.toolCallId } }
       await deliver(identity, `interaction:${event.payload.interactionId}`, safeEvent.payload, deliveryId => ports.sender.interaction({ identity, deliveryId, event: safeEvent }), signal, { ...fact, final: false })
-    } else if (!ports.stream && event.type === 'final') {
+    } else if (event.type === 'final' && (!ports.stream || event.payload.errorCode === 'insufficient_credits')) {
       const status = event.payload.status
       if (!['completed', 'failed', 'unknown', 'cancelled'].includes(String(status))) throw new Error('IM 运行终态无效')
       if (text && status !== 'cancelled') {

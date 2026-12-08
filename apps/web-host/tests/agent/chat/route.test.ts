@@ -21,6 +21,7 @@ test('聊天流保持前端事件顺序，异常不泄露原文，续看和取�
       calls.push([owner, id, runId])
       return runId === 'completed-run' ? (async function* () { yield { type: 'done', run_id: runId } })() : null
     },
+    async wake() { return false },
     async cancel(owner, id) { calls.push([owner, id]); return { ok: true, outcome: 'requested' } },
   }
   registerAgentChatRoutes(app, {
@@ -61,10 +62,11 @@ test('客户端断开聊天 SSE 会释放订阅，但不取消已入队的后台
         } finally { closeSubscription() }
       })()
     },
-    async *resume(owner, id, _signal, runId) {
+    async resume(owner, id, _signal, runId) {
       assert.deepEqual([owner, id, runId], ['owner-a', 7, 'synthetic-run'])
-      yield { type: 'done', run_id: runId }
+      return (async function* () { yield { type: 'done', run_id: runId } })()
     },
+    async wake() { return false },
     async cancel() { cancelCalled = true; return { ok: true } },
   }
   registerAgentChatRoutes(app, {
@@ -107,9 +109,10 @@ test('Web 聊天与 Desktop Core RPC 接受相同的显式消息标识和语言'
     requireUser: async () => {},
     userIdFromRequest: () => 'owner-a',
     service: {
-      async *start() { yield { type: 'done' } },
+      async start() { return (async function* () { yield { type: 'done' } })() },
       async resume() { return null },
-      async cancel() { return { ok: true, outcome: 'requested' } },
+      async wake() { return false },
+    async cancel() { return { ok: true, outcome: 'requested' } },
     },
   })
   for (const [clientId, locale, valid] of [

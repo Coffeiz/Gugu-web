@@ -6,7 +6,7 @@
  * 音频播放（useChatAudio）、IM 连接（useChatImConnect）、FAB 行为。
  *
  * 依赖：useChatWindow 需要 windowRef（chat-window DOM 引用，由 GuguChatWindow.vue
- * 通过 defineExpose 暴露）、composerRef（调 fitTextarea 做过渡结束后的最终校准）、
+ * 通过 defineExpose 暴露）、
  * messagesEl（消息容器 ref，由 useChatConversation 通过 messageListRef.el 提供）。
  */
 import { ref, computed, watch, onMounted, onUnmounted, type ComputedRef, type Ref } from 'vue'
@@ -21,7 +21,6 @@ const MP_EST_H = 112   // 播放器外高估值（含 padding，用于通知锚�
 
 export interface UseChatWindowOptions {
   windowRef: Ref<HTMLElement | null>
-  composerRef: Ref<{ fitTextarea?: (isExpanded?: boolean) => void } | null>
   messagesEl: ComputedRef<HTMLElement | null>
   nativeResize?: boolean
 }
@@ -87,19 +86,18 @@ export function useChatWindow(options: UseChatWindowOptions) {
     if (resizeAnimation) resizeAnimation.onfinish = () => finishResizing()
     else if (!options.nativeResize) finishResizing()
   }
-  function finishResizing(fitTextarea = true) {
+  function finishResizing(restoreAnchor = true) {
     _resizeObserver?.disconnect()
     _resizeObserver = null
     if (_resizeScrollFrame !== null) cancelAnimationFrame(_resizeScrollFrame)
     _resizeScrollFrame = null
-    if (resizing.value && fitTextarea) restoreResizeAnchor()
+    if (resizing.value && restoreAnchor) restoreResizeAnchor()
     _resizeAnchor = null
     _resizeAtBottom = false
     resizing.value = false
     previousBounds = null
     resizeAnimation?.cancel()
     resizeAnimation = null
-    if (fitTextarea) options.composerRef.value?.fitTextarea?.()
   }
 
   // 视口尺寸

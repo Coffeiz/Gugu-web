@@ -2,7 +2,7 @@ import type { ProviderProtocol } from './contracts.js'
 import { isContextOverflowError } from '../context/budget.js'
 import { minimaxErrorDetails } from './minimax/errors.js'
 
-export type ProviderErrorCode = 'cancelled' | 'timeout' | 'authentication' | 'rate_limit' | 'busy' | 'network' | 'input_rejected' | 'context_overflow' | 'unsupported' | 'protocol' | 'stream_incomplete' | 'upstream'
+export type ProviderErrorCode = 'cancelled' | 'timeout' | 'authentication' | 'rate_limit' | 'busy' | 'network' | 'input_rejected' | 'context_overflow' | 'unsupported' | 'protocol' | 'stream_incomplete' | 'upstream' | 'insufficient_credits'
 
 export type ProviderProtocolDetail = 'sse_invalid_json' | 'stream_invalid_utf8' | 'stream_line_limit' | 'sse_event_limit' | 'ndjson_invalid_json' | 'ndjson_invalid_record' | 'duplicate_message_start' | 'event_before_message_start' | 'invalid_block_index' | 'unsupported_block_type' | 'event_after_block_stop' | 'unexpected_block_delta' | 'unexpected_stream_event' | 'invalid_tool_identity' | 'invalid_tool_arguments' | 'duplicate_tool_id' | 'invalid_response_shape' | 'missing_content_block' | 'recovery_content_mismatch' | 'unclassified_protocol_error'
 
@@ -31,7 +31,7 @@ export class ProviderError extends Error {
     readonly transportCode?: string
     readonly transportHop?: 'dns' | 'proxy' | 'provider'
   } = {}) {
-    super(({ cancelled: '模型请求已取消', timeout: '模型请求超时', authentication: '模型认证失败', rate_limit: '模型请求频率受限', busy: '模型服务繁忙', network: '模型网络请求失败', input_rejected: '模型拒绝了当前输入', context_overflow: '模型上下文超出限制', unsupported: '当前模型或协议不支持此能力', protocol: '模型响应协议无效', stream_incomplete: '模型流未完整结束', upstream: '模型服务请求失败' })[code])
+    super(({ cancelled: '模型请求已取消', timeout: '模型请求超时', authentication: '模型认证失败', rate_limit: '模型请求频率受限', busy: '模型服务繁忙', network: '模型网络请求失败', input_rejected: '模型拒绝了当前输入', context_overflow: '模型上下文超出限制', unsupported: '当前模型或协议不支持此能力', protocol: '模型响应协议无效', stream_incomplete: '模型流未完整结束', upstream: '模型服务请求失败', insufficient_credits: '咕咕云余额不足' })[code])
     this.name = 'ProviderError'
   }
 }
@@ -67,7 +67,7 @@ function own(value: unknown, key: string): unknown {
 const upstreamLabels = new Set([
   'invalid_request_error', 'authentication_error', 'permission_error', 'not_found_error', 'request_too_large',
   'rate_limit_error', 'api_error', 'overloaded_error', 'billing_error', 'server_error', 'invalid_api_key',
-  'insufficient_quota', 'context_length_exceeded', 'model_not_found', 'content_filter', 'invalid_request',
+  'insufficient_quota', 'insufficient_credits', 'context_length_exceeded', 'model_not_found', 'content_filter', 'invalid_request',
   'INVALID_ARGUMENT', 'UNAUTHENTICATED', 'PERMISSION_DENIED', 'NOT_FOUND', 'RESOURCE_EXHAUSTED',
   'FAILED_PRECONDITION', 'INTERNAL', 'UNAVAILABLE', 'DEADLINE_EXCEEDED',
 ])
@@ -144,6 +144,8 @@ export function classifyProviderError(error: unknown, options: ConstructorParame
   const { providerUrl, ...safeOptions } = options
   const flags = { ...safeOptions, ...(status === undefined ? {} : { status }), upstreamCode, upstreamType,
     ...(transportCode ? { transportCode } : {}) }
+  if (status === 402 && (upstreamCode === 'insufficient_credits' || upstreamType === 'insufficient_credits'))
+    return new ProviderError('insufficient_credits', { ...flags, retryable: false })
   const vendor = minimaxErrorDetails({ body: own(error, 'body') ?? error, url: providerUrl, status })
   if (vendor && (vendor.context_overflow || /^\d{4,}$/.test(vendor.code))) {
     const code = vendor.context_overflow ? 'context_overflow' : ['1001', '2066'].includes(vendor.code) ? 'timeout' : vendor.code === '1002' ? 'rate_limit'

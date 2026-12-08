@@ -33,7 +33,7 @@ async function setup() {
         group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text,
         active_run_id text,execution_state text DEFAULT 'idle',pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,chat_type text,platform_user_id text,im_platform_message_id varchar(512));
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,chat_type text,platform_user_id text,im_platform_message_id varchar(512),content_json jsonb);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,
         request_expires_at timestamptz,token text,fence bigint,lease_expires_at timestamptz,cancel_requested boolean DEFAULT false,
         PRIMARY KEY(user_id,session_id,run_id));`)
@@ -97,7 +97,7 @@ test('真实PG/平台client：reaction正式注册/执行/恢复、防重放与�
 }, async t => {
   await t.test('实际ToolRegistry仅飞书发现react，实际分派后重启reconcile不再次请求平台', () => fixture(async f => {
     const registry = (platform: 'feishu' | 'qq' | 'wechat' | 'telegram') => createAgentToolRegistry({ core: {} as SqlDataRuntime,
-      imReaction: { platform, port: f.port }, authorize: async (id, name) => id.ownerId === f.identity.ownerId && name === 'react' })
+      ...(platform === 'feishu' ? { imReaction: { platform, port: f.port } } : {}), authorize: async (id, name) => id.ownerId === f.identity.ownerId && String(name) === 'react' })
     for (const platform of ['qq', 'wechat', 'telegram'] as const) assert.equal((await registry(platform).capabilities(f.identity)).some(row => row.name === 'react'), false)
     const actual = registry('feishu'), call = { id: 'tool-call-sensitive', name: 'react', input: { mood: 'love', message_id: 'om_forged' } }
     assert.equal((await actual.capabilities(f.identity)).some(row => row.name === 'react'), true)

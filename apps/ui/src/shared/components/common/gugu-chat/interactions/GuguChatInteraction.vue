@@ -10,7 +10,9 @@
     <GuguChatEmailCompose v-else-if="msg.interaction?.emailCompose" :key="msg.interaction.promptId"
       :initial="msg.interaction.emailCompose" :email-tool="emailTool" :disabled="resolved || submitting || expired"
       @submit="submitEmail" @cancel="cancelEmail" />
-    <div v-else-if="!isChoice || msg.interaction?.body" class="interaction-body">{{ msg.interaction?.body }}</div>
+    <MarkdownView v-else-if="(isChoice || msg.interaction?.kind === 'question') && msg.interaction?.body"
+      class="interaction-body interaction-body-markdown" :text="msg.interaction.body" />
+    <div v-else-if="!isChoice" class="interaction-body">{{ msg.interaction?.body }}</div>
     <!-- 空 options 的存量提问（兜底按钮上线前创建的）不渲染空按钮区，避免悬空分隔线 -->
     <div v-if="!msg.interaction?.emailCompose && displayOptions.length" class="interaction-actions"
          :role="isChoice ? 'group' : undefined" :aria-label="isChoice ? msg.interaction?.title : undefined">
@@ -109,6 +111,7 @@ import GuguChatQuestionBatch from './GuguChatQuestionBatch.vue'
 import GuguChatEmailCompose from './GuguChatEmailCompose.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import { CUSTOM_REPLY_OPTION_ID, type ChatMessage, type InteractionAnswerMode } from '../chatTypes'
 
 const props = withDefaults(defineProps<{ msg: ChatMessage; answerMode?: InteractionAnswerMode; emailTool?: { status: ChatMessage['toolStatus']; result: unknown } }>(), {
@@ -228,12 +231,14 @@ const emit = defineEmits<{
 }>()
 function submitSecrets() {
   if (!secretsReady.value || resolved.value || submitting.value || expired.value) return
+  submitting.value = true
   emit('secretSubmit', props.msg, Object.fromEntries(
     secretFields.value.map(field => [field.name, secretValues.value[field.name] || '']),
   ))
 }
 function cancelSecrets() {
   if (resolved.value || submitting.value || expired.value) return
+  submitting.value = true
   emit('secretCancel', props.msg)
 }
 function submitEmail(payload: string, action: 'send' | 'draft') {
@@ -258,11 +263,13 @@ function cancelQuestionBatch() {
 
 function selectOption(option: { id: string; label: string; token: string; selectedOptionIds?: string[]; customAnswer?: string }) {
   if (resolved.value || submitting.value || expired.value) return
+  submitting.value = true
   emit('select', props.msg, option)
 }
 function submitText() {
   const text = answerText.value.trim()
   if (!text || resolved.value || submitting.value || expired.value) return
+  submitting.value = true
   emit('textSubmit', props.msg, text)
 }
 function submitAnswer() {
@@ -377,6 +384,8 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
   display: grid; place-items: center; flex: 0 0 28px; block-size: 28px;
   border-radius: var(--radius-xs); background: var(--action-soft); color: var(--action-primary);
 }
+.interaction-body-markdown { white-space: normal; }
+.interaction-body-markdown :deep(.md-view > :last-child) { margin-block-end: 0; }
 .is-choice .interaction-body { margin-top: 8px; }
 .is-custom-choice[aria-expanded="true"] .interaction-choice-arrow { transform: rotate(90deg); }
 .interaction-choice-footer {

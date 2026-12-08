@@ -15,6 +15,13 @@
           <button class="tv-html-tab" :class="{ active: htmlMode === 'source' }" role="tab" :aria-selected="htmlMode === 'source'" @click="htmlMode = 'source'">{{ t('viewerUi.source') }}</button>
         </div>
         <div class="tv-html-actions">
+          <template v-if="htmlMode === 'preview'">
+            <button v-for="step in htmlHistorySteps" :key="step.direction" type="button" class="tv-html-history"
+              :title="t(step.label)" :aria-label="t(step.label)" :disabled="!htmlHistory[step.key]"
+              @click="traverseHtmlPreview(step.direction)">
+              <Icon :name="step.icon" :size="14" />
+            </button>
+          </template>
           <RefreshButton
             v-if="sourceText === null"
             class="tv-html-refresh"
@@ -379,17 +386,31 @@ const htmlCanvasFrameStyle = computed(() => {
     transform: `scale(${htmlCanvasScale.value})`,
   }
 })
+const htmlHistorySteps = [
+  { direction: -1, key: 'back', label: 'files.back', icon: 'action.chevron-back' },
+  { direction: 1, key: 'forward', label: 'files.forward', icon: 'action.chevron-next' },
+] as const
+const htmlHistory = ref({ back: false, forward: false })
+function traverseHtmlPreview(direction: -1 | 0 | 1) {
+  htmlPreview.value?.querySelector('iframe')?.contentWindow?.postMessage({
+    type: 'gugu-html-preview-traverse', direction,
+  }, '*')
+}
 let htmlScroll = { left: 0, top: 0 }
 const htmlPreviewDocument = computed(() => createHtmlPreviewDocument(editText.value, htmlScroll))
 
 function onHtmlScroll(event: MessageEvent) {
   const frame = htmlPreview.value?.querySelector('iframe')
   if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return
-  const { type, left, top } = event.data ?? {}
+  const { type, left, top, back, forward } = event.data ?? {}
+  if (type === 'gugu-html-preview-history' && typeof back === 'boolean' && typeof forward === 'boolean')
+    htmlHistory.value = { back, forward }
   if (type === 'gugu-html-preview-scroll' && Number.isFinite(left) && Number.isFinite(top))
     htmlScroll = { left, top }
 }
 function onHtmlPreviewLoad() {
+  htmlHistory.value = { back: false, forward: false }
+  traverseHtmlPreview(0)
   htmlPreviewLoaded.value = true
 }
 // 代码/纯文本扩展名（txt 并入 CodeMirror 路径，见 2026-09-03：txt 没有预览价值，还顺带拿到
@@ -1077,6 +1098,14 @@ onBeforeUnmount(() => {
 }
 .tv-html-tabs { display: flex; align-items: center; gap: var(--space-xs); }
 .tv-html-actions { display: flex; align-items: center; gap: var(--space-xs); margin-left: auto; }
+.tv-html-history {
+  display: grid; place-items: center; padding: 6px;
+  border: 0; border-radius: var(--radius-xs);
+  background: transparent; color: var(--content-secondary); cursor: pointer;
+  transition: background-color var(--motion-hover-control) var(--motion-ease-standard);
+}
+.tv-html-history:hover:enabled { background: var(--surface-soft-hover); color: var(--content-primary); }
+.tv-html-history:disabled { opacity: 0.4; cursor: default; }
 .tv-html-tab {
   border: 0;
   border-radius: 6px;

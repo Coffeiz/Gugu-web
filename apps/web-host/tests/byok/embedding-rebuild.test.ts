@@ -68,7 +68,7 @@ test('BYOK 重建按 owner 互斥、同 owner 重复启动返回运行状态，H
     now: () => 1_700_000_000_000,
     rebuild: async (_id, _settings, signal) => {
       observedSignals.push(signal)
-      return await new Promise<{ patternVectors: number; memoryVectors: number }>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+      return await new Promise<{ patternVectors: number; memoryVectors: number; withPatterns: number; failedUsers: number; ragIndexFailed: boolean }>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
     },
   })
 

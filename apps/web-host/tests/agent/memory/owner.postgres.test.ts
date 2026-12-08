@@ -44,7 +44,7 @@ test('Node 反思从已提交私聊读取证据，经原模型与持久发布写
   const services: RecoverableProviderServices = {
     async select(_identity, _signal, ref) {
       assert.ok(!ref || ref === 'active')
-      return { modelRef: 'active', configVersion: modelVersion, credentialVersion: '1',
+      return { byokEnabled: false, localDeployment: true, modelRef: 'active', configVersion: modelVersion, credentialVersion: '1',
         contextScopeKey: 'a'.repeat(64), accessScopeHash: 'b'.repeat(64),
         config: { provider: 'openai', api_format: 'openai', model: 'synthetic-reflection',
           base_url: 'https://provider.example.invalid/v1', api_key: 'synthetic', context_tokens: 16_000 },
@@ -207,7 +207,7 @@ test('反思批次发布和恢复复用 PostgreSQL 收据，Redis 回执保留�
   const commands = createRedisScheduledTaskCommands(redis!)
   const ownerId = randomUUID(), other = randomUUID(), sessionId = '41'
   const signal = new AbortController().signal
-  const base = join(root, ownerId, '.agent')
+  const base = join(root, ownerId, '.agent', 'memories')
   const readJson = async (name: string) => JSON.parse(await readFile(join(base, name), 'utf8'))
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)

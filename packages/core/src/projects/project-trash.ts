@@ -280,6 +280,7 @@ export async function applyProjectTrashTargets(
 ) {
   const before = projectTrashSnapshots(targets)
   const afterTargets: ProjectTrashTarget[] = []
+  const fileRefs = new Map<string, string>()
   const stamp = (ports.now?.() ?? new Date()).toISOString()
   const events: ProjectTrashResourceChangedEvent[] = []
   const publishedOrigin = metadata.clientId?.trim() || null
@@ -295,6 +296,7 @@ export async function applyProjectTrashTargets(
       ports.signal?.throwIfAborted()
       if (visited.has(`file:${file.path}`)) continue
       visited.add(`file:${file.path}`)
+      const originalPath = file.path
       try {
         const moved = await storage.moveToTrash(ownerId, file, ports.beforeMove)
         file.path = moved.storageKey
@@ -306,6 +308,7 @@ export async function applyProjectTrashTargets(
       file.deleted_at = stamp
       file.version = Number(file.version || 1) + 1
       await tx.updateFile(ownerId, file)
+      fileRefs.set(`file:${file.path}`, `file:${originalPath}`)
     }
     for (const event of resources.events) {
       event.deleted_at = stamp
@@ -332,7 +335,9 @@ export async function applyProjectTrashTargets(
       userId: ownerId, resource: 'scheduled_tasks', origin: publishedOrigin, operation: 'update', entityIds: resources.tasks.map(row => row.id),
     })
   }
-  const after = Object.fromEntries(afterTargets.flatMap(({ project, resources }) => Object.entries(refs(resources, project.id))))
+  // Reference keys identify the original object across moves; snapshot.path holds its current location.
+  const after = Object.fromEntries(Object.entries(projectTrashSnapshots(afterTargets))
+    .map(([ref, snapshot]) => [fileRefs.get(ref) ?? ref, snapshot]))
   const contextId = metadata.undoContextId?.trim().slice(0, 128)
   if (contextId) await tx.recordUndo({
     userId: ownerId, contextId, resource: 'projects', action: 'delete',

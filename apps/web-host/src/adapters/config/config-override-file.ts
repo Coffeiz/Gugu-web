@@ -11,7 +11,7 @@ export class MissingConfigOverrideError extends Error {
 
 export function resolveConfigOverridePath(env: NodeJS.ProcessEnv): string {
   const configured = env.GUGU_CONFIG_OVERRIDE_FILE?.trim()
-  return configured ? resolve(configured) : fileURLToPath(new URL('../../config.override.json', import.meta.url))
+  return configured ? resolve(configured) : fileURLToPath(new URL('../../../config.override.json', import.meta.url))
 }
 
 export function readConfigOverride(path: string): ConfigDocument {

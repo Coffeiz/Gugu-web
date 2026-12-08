@@ -27,7 +27,7 @@ it('仅将匹配已投递提示和绑定用户的 Telegram 回调提交给原运
 it('QQ 无消息 ID 回调仍需绑定用户和已投递的提示', async () => {
   const connection = { platform: 'qq', ownerId: 'desktop', botId: 'app' } as const
   const request = vi.fn(async (method: string, params?: Record<string, unknown>) =>
-    method === 'im.inbox.prompt' && params?.promptId === 7 ? { sessionId: 8, runId: 'run' } : null)
+    method === 'im.inbox.prompt' && params?.action === 'lookup' && params?.promptId === 7 ? { sessionId: 8, runId: 'run' } : null)
   const config = { model: 'synthetic' } as Awaited<ReturnType<Parameters<typeof createDesktopImCallback>[1]['resolveRunModel']>>
   const callback = createDesktopImCallback({ request: request as IpcHost['request'] }, { resolveRunModel: async () => config })
   const payload = qqPrivateInteraction

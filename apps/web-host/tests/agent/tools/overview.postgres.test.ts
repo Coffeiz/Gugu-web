@@ -28,6 +28,7 @@ test('get_project 经真实注册器和隔离PG读取文件概览，保护owner�
       CREATE TABLE workspace_directories (id integer, user_id uuid, name text, directory_name text, deleted_at timestamptz, UNIQUE (id,user_id));
       CREATE TABLE workspaces (id integer, user_id uuid, directory_id integer, kind text, enabled boolean)`)
     await projectWorkspaces.apply(pool)
+    await pool.query('ALTER TABLE project_workspace_directories ADD COLUMN active boolean NOT NULL DEFAULT FALSE')
     const owner = randomUUID(), other = randomUUID()
     const project = await runtime.transaction(dataContext(owner), data => data.projects.create({ name: '合成项目', start_date: '2026-11-03' }))
     const foreign = await runtime.transaction(dataContext(other), data => data.projects.create({ name: '其他用户项目' }))

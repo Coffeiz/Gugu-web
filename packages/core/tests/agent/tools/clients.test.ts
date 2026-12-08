@@ -35,7 +35,7 @@ describe('联系人真实注册器与临时 SQLite 行为', () => {
     const created = value(await call('create_contact', { name: '小北', notes: '初始备注', phone: '123' }))
     expect(created).toMatchObject({ success: true, name: '小北' })
     expect(value(await call('update_contact', { contact_id: created.contact_id, notes: '', phone: '' }))).toMatchObject({ success: true })
-    expect(value(await call('list_contacts', {}))).toEqual([{ id: created.contact_id, name: '小北', email: null, phone: '', notes: '' }])
+    expect(value(await call('list_contacts', {}))).toEqual([{ id: created.contact_id, name: '小北', email: null, address: null, phone: '', notes: '' }])
   })
   it('跨 owner 的 ID 与名称均不可查询更新，也不会泄露候选', async () => {
     const row = value(await call('create_contact', { name: '小北' }))
@@ -105,7 +105,7 @@ describe('联系人真实注册器与临时 SQLite 行为', () => {
     const row = value(await call('create_contact', { name: '小北' }))
     const definition = (await registry.capabilities({ ownerId, sessionId: '1', runId: 'schema' })).find(item => item.name === 'update_contact')
     expect((definition?.schema.function as any).parameters.properties).not.toHaveProperty('contact')
-    expect(value(await call('update_contact', { contact_id: row.contact_id }))).toEqual(expectedBusinessError('update_contact', '没提供要修改的字段（name/email/phone/notes），未改动。'))
+    expect(value(await call('update_contact', { contact_id: row.contact_id }))).toEqual(expectedBusinessError('update_contact', '没提供要修改的字段（name/email/phone/address/notes），未改动。'))
     expect(value(await call('create_contact', { name: '' }))).toEqual(expectedBusinessError('create_contact', '联系人名称必填'))
     expect(await call('update_contact', { contact_id: row.contact_id, contact_ids: [row.contact_id, row.contact_id], notes: '不得写入' })).toMatchObject({ successful: false, executed: false })
     expect(await call('create_contact', { name: '小北', contact: '历史称呼' })).toMatchObject({ successful: false, executed: false })

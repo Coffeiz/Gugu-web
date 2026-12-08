@@ -28,7 +28,7 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
     await pool.query(`
       CREATE TABLE projects(id integer PRIMARY KEY,user_id uuid,name text,contact_name text,status text,current_stage text,deleted_at timestamptz,updated_at timestamptz);
       CREATE TABLE calendar_events(id integer PRIMARY KEY,user_id uuid,title text,description text,contact_name text,deleted_at timestamptz,date text);
-      CREATE TABLE clients(id integer PRIMARY KEY,user_id uuid,name text,contact text,email text,phone text,notes text,created_at timestamptz);
+      CREATE TABLE clients(id integer PRIMARY KEY,user_id uuid,name text,contact text,email text,phone text,notes text,created_at timestamptz,address text);
       CREATE TABLE user_mcp_servers(id text PRIMARY KEY,user_id uuid,scope text,name text,transport text,enabled boolean,endpoint text,credential_slots jsonb);
       CREATE TABLE scheduled_tasks(id integer PRIMARY KEY,user_id uuid,name text,enabled boolean,end_at timestamptz,updated_at timestamptz,schedule_kind text,cron text,interval_minutes integer);
       CREATE TABLE mind_nodes(id integer PRIMARY KEY,user_id uuid,title text,content_plain text,kind text,deleted_at timestamptz,captured_at timestamptz,updated_at timestamptz,version integer);
@@ -40,7 +40,7 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
     const inserts: Array<[string, unknown[]]> = [
       ["INSERT INTO projects VALUES (1,$1,'命中','小北','active','',NULL,'2026-01-01'),(2,$1,'命中扩展','小北','pending','',NULL,'2026-01-03'),(3,$2,'命中其他账号','小北','active','',NULL,'2026-01-01'),(4,$1,'命中已删','小北','active','','2026-01-01','2026-01-01')", [owner, foreign]],
       ["INSERT INTO calendar_events VALUES (1,$1,'命中日程','说明','小北',NULL,'2026-01-01'),(2,$2,'命中其他日程','说明','小北',NULL,'2026-01-01'),(3,$1,'命中删除日程','说明','小北','2026-01-01','2026-01-01')", [owner, foreign]],
-      ["INSERT INTO clients VALUES (1,$1,'命中联系人','小北',NULL,NULL,'备注','2026-01-01'),(2,$2,'命中其他联系人',NULL,NULL,NULL,NULL,'2026-01-01')", [owner, foreign]],
+      ["INSERT INTO clients(id,user_id,name,contact,email,phone,notes,created_at) VALUES (1,$1,'命中联系人','小北',NULL,NULL,'备注','2026-01-01'),(2,$2,'命中其他联系人',NULL,NULL,NULL,NULL,'2026-01-01')", [owner, foreign]],
       ["INSERT INTO user_mcp_servers VALUES ('user-mcp',$1,'user','命中私有MCP','http',true,'https://endpoint-secret.example.invalid','[{\"secret\":\"凭据秘密\"}]'),('platform-mcp',$2,'platform','命中平台MCP','stdio',false,'platform-endpoint-secret','[]'),('foreign-mcp',$2,'user','命中其他私有MCP','http',true,'other-secret','[]')", [owner, foreign]],
       ["INSERT INTO scheduled_tasks VALUES (1,$1,'命中有效任务',true,'2999-01-01','2026-01-01','cron','0 9 * * *',NULL),(2,$1,'命中停用任务',false,NULL,'2026-01-01','cron','0 9 * * *',NULL),(3,$1,'命中过期任务',true,'2000-01-01','2026-01-01','cron','0 9 * * *',NULL),(4,$2,'命中其他任务',true,NULL,'2026-01-01','cron','0 9 * * *',NULL)", [owner, foreign]],
       ["INSERT INTO mind_nodes VALUES (1,$1,'命中便签','正文','note',NULL,'2026-01-01','2026-01-01',2),(2,$1,'命中画布便签','正文','canvas_note',NULL,'2026-01-01','2026-01-01',1),(3,$2,'命中其他便签','私密','note',NULL,'2026-01-01','2026-01-01',1),(4,$1,'命中已删便签','正文','note','2026-01-01','2026-01-01','2026-01-01',1),(5,$1,'命中越权画布','正文','canvas_note',NULL,'2026-01-01','2026-01-01',1)", [owner, foreign]],

@@ -1,3 +1,4 @@
+import { completedValue } from '../../fixtures/tool-result.js'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -53,7 +54,7 @@ it('全天/定时事件保留结果形状；内联提醒同事务持久化且调
   expect(created).toMatchObject({ kind: 'completed', successful: true, mutated: true,
     value: { success: true, title: '评审', date: '2026-12-12', time: '10:00', end_time: '11:30',
       reminders: [{ lead_minutes: 30, channels: ['qq', 'web'], enabled: true, delivery_mode: 'current_group' }] } })
-  const eventId = (created.value as { event_id: number }).event_id
+  const eventId = (completedValue(created) as { event_id: number }).event_id
   const rows = await sql<{ user_id: string; event_id: number | null; channels: string; enabled: number; delivery_targets: string | null }>`
     SELECT user_id,event_id,channels,enabled,delivery_targets,execution_mode,payload FROM scheduled_tasks WHERE event_id=${eventId}`.execute(core.db)
   expect(rows.rows).toHaveLength(1)
@@ -79,7 +80,7 @@ it('无效/过期提醒、重复渠道和不存在的项目失败且不创建部
   ] as const) {
     const result = await tools.tools.dispatch(call(input, id), scope())
     expect(result).toMatchObject({ kind: 'completed', successful: false, mutated: false })
-    if (id === 'missing-project') expect(result.value).toMatchObject({ error: '项目不存在' })
+    if (id === 'missing-project') expect(completedValue(result)).toMatchObject({ error: '项目不存在' })
   }
   expect((await sql`SELECT id FROM calendar_events`.execute(core.db)).rows).toHaveLength(0)
   expect((await sql`SELECT id FROM scheduled_tasks`.execute(core.db)).rows).toHaveLength(0)

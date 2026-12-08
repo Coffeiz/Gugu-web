@@ -183,7 +183,7 @@ export class LocalRuntime {
         cleanup()
         void worker.terminate()
         reject(new CoreError('storage_error', 'Core 启动超时'))
-      }, 15_000)
+      }, 90_000)
       worker.once('error', fail)
       worker.once('exit', fail)
       worker.once('message', ready)

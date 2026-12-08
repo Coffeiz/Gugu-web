@@ -67,7 +67,7 @@ test('桌面技能引用解析当前用户文件，不暴露其他用户内容',
     const output = await render(owner)
     assert.match(output, /技能名称/u)
     assert.match(output, /已停用/u)
-    assert.ok(output.includes(join(root, owner, '.agent', 'skills', 'demo')))
+    assert.ok(output.includes(join(root, owner, '.agent', 'skills', 'user', 'demo')))
     assert.doesNotMatch(output, /不应注入的正文|伪造名称/u)
     assert.equal(await render(other), '问题')
   } finally { rmSync(root, { recursive: true, force: true }) }

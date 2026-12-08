@@ -126,7 +126,7 @@ describe('1.7.7 RAG candidate scoring behavior', () => {
     })
 
     expect(results.map(item => item.id)).toEqual(['fresh'])
-    expect(diagnostics.source_diagnostics.file).toEqual({ candidate_count: 2, eligible_count: 1, accepted_count: 1 })
+    expect(diagnostics.source_diagnostics!.file).toEqual({ candidate_count: 2, eligible_count: 1, accepted_count: 1 })
   })
 
   it('aggregates citations for duplicate content and counts the duplicate rejection', () => {
@@ -138,7 +138,7 @@ describe('1.7.7 RAG candidate scoring behavior', () => {
     expect(results).toHaveLength(1)
     expect(results[0]?.citations.map(item => item.source_id)).toEqual(['file-1', 'canvas-1'])
     expect(diagnostics.rejected_duplicate).toBe(1)
-    expect(diagnostics.source_diagnostics.canvas?.accepted_count).toBe(0)
+    expect(diagnostics.source_diagnostics!.canvas?.accepted_count).toBe(0)
   })
 
   it('truncates contextual output to the UTF-16 budget while keeping citation identity', () => {

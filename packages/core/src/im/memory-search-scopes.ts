@@ -30,7 +30,7 @@ export function resolveImMemorySearchScopes(actor: ImActor, requested: MemorySea
       result.push({ ...base, type: 'member', id: `${actor.chatId}:${actor.platformUserId}`, groupId: actor.chatId! })
   } else if (plan.kind === 'member') {
     // 私聊成员只能读取已授权的个人记忆历史，不允许转到 owner 范围。
-  } else return deny()
+  } else if (plan.kind !== 'owner') return deny()
 
   const type = plan.storedScopeType
   const enabled = type === 'group' ? policy.groupMemoryEnabled : type === 'member' ? policy.memberMemoryEnabled : false

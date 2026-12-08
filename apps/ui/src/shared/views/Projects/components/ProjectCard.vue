@@ -1,6 +1,6 @@
 <template>
   <div ref="cardRef" v-bind="attrs"
-    class="proj-card hover-card-fx"
+    class="proj-card"
     :data-project-id="project.id"
     :data-layout-key="`project:${project.id}`"
     :data-card="String(project.id)"
@@ -481,11 +481,6 @@ async function setPriority(n: number) {
   box-shadow: var(--project-card-shadow);
   background: var(--surface-card-solid);
   overflow: hidden; cursor: pointer;
-  /* transition 是覆盖式属性，不会跟全局 .hover-card-fx 的 transition 叠加（只有其中一份生效）——
-     这里仍自带完整的一份（含 background），确保不管层叠顺序谁赢，效果都一致，不丢 background 过渡。
-     transform/box-shadow 的时长要跟 .hover-card-fx 保持同一个数（见 global.css），不然这份
-     本地声明会赢过全局那份、悄悄用着自己的时长——画布上项目卡跟便签/活动贴纸并排悬停时
-     能看出抬起速度不一样，就是这里曾经各写各的 0.3s/0.25s 导致的。 */
   transition: var(--project-card-motion);
   user-select: none;
 }
@@ -508,10 +503,7 @@ async function setPriority(n: number) {
 }
 .drop-overlay-enter-active, .drop-overlay-leave-active { transition: opacity 0.15s; }
 .drop-overlay-enter-from, .drop-overlay-leave-to { opacity: 0; }
-/* 抬起/按下本体效果来自全局 .hover-card-fx（模板里已加这个类）；
-   这里补文件卡同款阴影和项目卡的 sheen 契约。内部控件按住时不能覆盖根卡的
-   hover transform，否则卡片会从 translateY(-2px) 突然回到 0，看起来像被按下。 */
-.proj-card:hover { border-color: var(--project-card-hover-border); box-shadow: var(--project-card-hover-shadow); }
+.proj-card:active:not([data-runtime-phase]):not(:has(:active)) { opacity: 0.93; }
 /* 卡面高光与悬停色沿用共享令牌。 */
 .proj-card::before {
   content: '';
@@ -527,19 +519,18 @@ async function setPriority(n: number) {
 .proj-card.is-grabbed:not([data-runtime-phase="landing"])::before,
 .proj-card[data-runtime-phase="grab-start"]::before { opacity: 0; }
 .proj-card[data-runtime-phase="landing"]::before { opacity: 1; }
+/* 悬停只过渡一层底色，卡片位置、边框和阴影保持稳定。 */
 .proj-card::after {
   content: '';
   position: absolute; inset: 0;
   border-radius: inherit;
   corner-shape: round;
-  background: var(--project-card-sheen-hover);
-  box-shadow: inset 0 1px 0 var(--project-card-highlight-hover);
-  opacity: 0;
-  /* --card-overlay-motion 本身已含 opacity 前缀，不能重复写，否则整条 transition 非法被丢弃 → 瞬间出现/消失 */
-  transition: var(--card-overlay-motion);
+  z-index: 0;
+  background-color: transparent;
+  transition: background-color var(--motion-hover-card) ease;
   pointer-events: none;
 }
-.proj-card:hover::after { opacity: 1; }
+.proj-card:hover::after { background-color: var(--project-card-sheen-hover); }
 
 .card-body { position: relative; z-index: 1; flex: 1; padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
 .card-top { display: flex; align-items: flex-start; gap: var(--space-xs); }

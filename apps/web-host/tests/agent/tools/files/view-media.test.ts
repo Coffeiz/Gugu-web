@@ -104,10 +104,12 @@ test('跨 Run 只恢复同一会话中仍获授权且字节一致的图片附件
       assert.match(stableJson(await codec.hydrate(entry, other)), /媒体已过期/u)
     assert.equal(checks, 9)
     await writeFile(path, gif)
-    assert.match(stableJson(await codec.hydrate(entry, { ...next, runId: 'changed-file' })), /媒体已过期/u)
+    const changedRun = { ...next, runId: 'changed-file' }
+    assert.match(stableJson(await codec.hydrate(entry, changedRun)), /媒体已过期/u)
     assert.equal(reads, 10)
     permitted = false
-    assert.match(stableJson(await codec.hydrate(entry, { ...next, runId: 'revoked' })), /媒体已过期/u)
+    const revokedRun = { ...next, runId: 'revoked' }
+    assert.match(stableJson(await codec.hydrate(entry, revokedRun)), /媒体已过期/u)
     assert.equal(checks, 11)
     assert.equal(reads, 10)
   } finally { await rm(root, { recursive: true, force: true }) }

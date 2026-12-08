@@ -4,6 +4,11 @@ import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 
 describe('Core 能力目录', () => {
 it('只投影注册工具和内置 Skill 元数据，不回传 schema 或正文', () => {
+  const skill = {
+      id: 'S13', name: '联网搜索', description_short: '用户要查资料或核对官网事实时使用。',
+      category: 'search', related_tools: ['search_conversations'], source: 'builtin', enabled: true,
+      body: '不应进入 Admin 目录',
+    }
   const result = createCapabilityCatalog({
     tools: [{
       name: 'search_conversations',
@@ -11,11 +16,7 @@ it('只投影注册工具和内置 Skill 元数据，不回传 schema 或正文'
       category: '历史对话',
       enabled: true,
     }],
-    skills: [{
-      id: 'S13', name: '联网搜索', description_short: '用户要查资料或核对官网事实时使用。',
-      category: 'search', related_tools: ['search_conversations'], source: 'builtin', enabled: true,
-      body: '不应进入 Admin 目录',
-    }],
+    skills: [skill],
   })
 
   expect(result.tools).toEqual([{

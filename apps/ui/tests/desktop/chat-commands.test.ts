@@ -9,8 +9,8 @@ import { createDesktopChatCommandAccess, listDesktopChatCommands } from '../../s
 
 it('桌面从 Core 目录展示入口已支持的命令', async () => {
   const commands = await listDesktopChatCommands()
-  expect(commands.map(item => item.command)).toEqual(['/stop', '/status', '/compact', '/goal', '/new', '/memory', '/forget', '/workspace', '/auto', '/help'])
-  for (const item of commands) expect(agentCommandMenu()).toContainEqual(expect.objectContaining({ command: item.command, insert: item.insert }))
+  expect(commands.map(item => item.command)).toEqual(['/stop', '/status', '/compact', '/goal', '/new', '/memory', '/forget', '/workspace', '/model', '/auto', '/help', '/shell'])
+  for (const item of commands.filter(item => item.command !== '/shell')) expect(agentCommandMenu()).toContainEqual(expect.objectContaining({ command: item.command, insert: item.insert }))
   expect(vi.mocked(agentApi.listCommands)).not.toHaveBeenCalled()
 })
 
@@ -24,8 +24,14 @@ it('全角命令和别名使用同一帮助，需进入 Agent 的命令继续走
   expect(resolve('/compact', 42)).toBeUndefined()
   for (const command of ['/workspace', '/workspace list', '/workspace show', '/workspace unlink', '/workspace bind 合成工作区', '/workspace 12345678', '/workspace bind desktop:12345678-1234-1234-1234-123456789abc'])
     expect(resolve(command, 42)).toBeUndefined()
-  await expect(resolve('/workspace delete 1', 42)?.()).resolves.toMatchObject({ text: expect.stringContaining('/workspace unlink') })
+  expect(resolve('/workspace delete 1', 42)).toBeUndefined()
   await expect(resolve('/help workspace', 42)?.()).resolves.toMatchObject({ text: expect.stringContaining('/workspace show') })
   expect(resolve('/personal/notes.txt', null)).toBeUndefined()
   expect(resolve('//auto on', null)).toBeUndefined()
+})
+
+it('桌面独有的 Shell 命令由本地处理，支持全角输入和帮助', async () => {
+  const resolve = createDesktopChatCommandAccess({ read: async () => false, write: async value => value })
+  await expect(resolve('／shell isolated', null)?.()).resolves.toMatchObject({ text: '请先建立会话。' })
+  await expect(resolve('/help shell', 42)?.()).resolves.toMatchObject({ text: expect.stringContaining('/shell isolated') })
 })

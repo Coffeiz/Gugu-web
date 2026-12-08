@@ -103,16 +103,28 @@ html[data-theme][data-family] .cal-toolbar .period-btn { color: var(--content-se
 html[data-theme][data-family] .cal-toolbar .period-btn { color: var(--content-primary); }
 html[data-theme][data-family] .cal-toolbar .nav-btn:hover,
 html[data-theme][data-family] .cal-toolbar .period-btn:hover { background: var(--surface-soft-hover); }
+/* 「今天」与共享次要按钮（ActionButton variant="secondary"）同一套外观：通透背景 + 顶部内高光 +
+   按钮投影档。原先走 control 契约且 box-shadow: none，所以看起来和别的按钮不是同一种。 */
 html[data-theme][data-family] .cal-toolbar .today-btn {
-  color: var(--control-fg);
-  background: var(--control-bg);
-  border-color: var(--control-border);
-  box-shadow: none;
+  color: var(--content-primary);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  border: 1px solid var(--action-secondary-border);
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 1px 0 var(--highlight-soft), var(--button-shadow-rest);
 }
 html[data-theme][data-family] .cal-toolbar .today-btn:hover {
-  color: var(--control-fg-strong);
-  background: var(--control-bg-hover);
-  border-color: var(--input-border-hover);
+  color: var(--content-primary);
+  background: var(--surface-raised);
+  border-color: var(--action-secondary-border-hover);
+  box-shadow: inset 0 1px 0 var(--highlight-soft), var(--button-shadow-hover);
+}
+/* 过渡时长与 ActionButton secondary 对齐：颜色 150ms、投影 250ms。 */
+html[data-theme][data-family] .cal-toolbar .today-btn {
+  transition:
+    color var(--motion-hover-control) var(--motion-ease-standard),
+    background-color var(--motion-hover-control) var(--motion-ease-standard),
+    border-color var(--motion-hover-control) var(--motion-ease-standard),
+    box-shadow var(--motion-hover-card) var(--motion-ease-standard);
 }
 
 html[data-theme][data-family] .cal-sidebar .add-event-btn {
@@ -130,7 +142,8 @@ html[data-theme][data-family] .cal-sidebar .add-proj-btn {
 html[data-theme][data-family] .cal-sidebar .sidebar-ev {
   background: var(--surface-raised);
   border-color: var(--border-default);
-  box-shadow: inset 0 1px 0 var(--highlight-muted);
+  /* 静止与悬停都是「inset 高光 + --elevation-card*」，层数一致才能淡入（原来静止只有 1 层）。 */
+  box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card);
 }
 html[data-theme][data-family] .cal-sidebar .sidebar-ev:hover { box-shadow: inset 0 1px 0 var(--highlight-soft), var(--elevation-card-hover); }
 html[data-theme][data-family] .cal-sidebar .sidebar-date-label,

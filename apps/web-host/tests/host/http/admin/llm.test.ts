@@ -1,3 +1,4 @@
+import type { FastifyRequest, FastifyReply } from 'fastify'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,7 +11,7 @@ test('Host 注入模型预设时管理员认证先于配置读取且密钥被遮
   let reads = 0
   const config = { ai_presets: { active_id: 'p', items: [{ id: 'p', provider: 'openai', api_key: 'synthetic-secret', base_url: 'https://example.test', model: 'model' }] } }
   const app = createApp({ appName: '合成应用', isReady: async () => true,
-    adminAuth: { registerRoutes() {}, async verifyAdmin() { return true }, async requireAdmin(request, reply) { if (request.headers.authorization !== 'test-admin') return reply.code(401).send({ detail: '管理员认证失败' }) } },
+    adminAuth: { registerRoutes() {}, async verifyAdmin() { return true }, async requireAdmin(request: FastifyRequest, reply: FastifyReply) { if (request.headers.authorization !== 'test-admin') return reply.code(401).send({ detail: '管理员认证失败' }) } },
     adminLlmPresets: { read() { reads++; return config }, mutate(change) { return change(config) }, async fetchModels() { return [] } },
   })
   try {
@@ -32,7 +33,7 @@ test('生产列表路由认证后读取 Core 投影且不需要启用重复注�
   let reads = 0
   const read = createAdminLlmPresetReader(path)
   const app = createApp({ appName: '合成应用', isReady: async () => true,
-    adminAuth: { registerRoutes() {}, async verifyAdmin() { return true }, async requireAdmin(request, reply) { if (request.headers.authorization !== 'test-admin') return reply.code(401).send({ detail: '管理员认证失败' }) } },
+    adminAuth: { registerRoutes() {}, async verifyAdmin() { return true }, async requireAdmin(request: FastifyRequest, reply: FastifyReply) { if (request.headers.authorization !== 'test-admin') return reply.code(401).send({ detail: '管理员认证失败' }) } },
     adminLlmPresetList: { async read() { reads++; return read() } },
   } as unknown as Parameters<typeof createApp>[0])
   try {

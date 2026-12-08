@@ -42,7 +42,7 @@ test('隔离PostgreSQL：冻结原Run、完整批次发起者、实时撤权与�
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,owner_platform_user_id text,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id integer,chat_id text,execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),role text,run_id text,platform_user_id text,chat_type text,created_at timestamptz);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),role text,run_id text,platform_user_id text,chat_type text,created_at timestamptz,content_json jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,version bigint,sequence bigint,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
@@ -158,15 +158,17 @@ test('隔离PostgreSQL：冻结原Run、完整批次发起者、实时撤权与�
       await pool.query("UPDATE agent_run_dispatch SET payload=decode('00000000000000000000000000000000','hex')")
       await assert.rejects(service.read({...privateScope,eventId:'bad'}),{message:'IM 快捷控制暂不可用'})
     })
-    for(const platform of ['feishu','wechat'] as const)await t.test(`${platform}可信私聊无owner绑定时按共享owner规则允许本人，其他sender不能借用原Run`,async()=>{
+    for(const platform of ['feishu','wechat'] as const)await t.test(`${platform}可信私聊必须先绑定owner，其他sender不能借用原Run`,async()=>{
       await reset()
       await pool.query('UPDATE user_bots SET platform=$1,owner_platform_user_id=NULL',[platform])
       const privateScope={...scope,platform,chatType:'c2c' as const,chatId:null,platformUserId:'synthetic-private-user'}
       await run('private-unbound',[1],['synthetic-private-user'],privateScope)
+      await assert.rejects(service.read(privateScope),{message:'IM 快捷控制暂不可用'})
+      await pool.query('UPDATE user_bots SET owner_platform_user_id=$1',[privateScope.platformUserId])
       const read=await service.read(privateScope)
       assert.equal(read.state,'thinking')
       const otherScope={...privateScope,platformUserId:'other-private-user'}
-      assert.deepEqual(await service.read(otherScope),{state:'idle',awaiting:false,initiatorIds:[]})
+      await assert.rejects(service.read(otherScope),{message:'IM 快捷控制暂不可用'})
       assert.equal(await service.cancel(otherScope,read.cancelReference!),false)
       assert.equal((await pool.query('SELECT cancel_requested FROM agent_run_dispatch')).rows[0].cancel_requested,false)
       assert.equal(await service.cancel(privateScope,read.cancelReference!),true)

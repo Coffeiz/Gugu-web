@@ -1,7 +1,7 @@
 import { createDesktopNativeMemoryHistory } from './memory-history.js'
 import { createNativeMemoryHistory, installNativeMemoryHistory } from '@gugu/sync/memory/native-history'
 import { cloudAttachmentReferences, createCloudAttachmentCodec, uploadCloudVideo, usesCloudMediaUrl } from '../cloud/attachments.js'
-import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId } from '#core-source/runtime/desktop-model-transport.js'
+import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId, isDesktopHttpCloudGateway } from '#core-source/runtime/desktop-model-transport.js'
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
 import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media'
@@ -29,6 +29,7 @@ import { imAllowsBuiltinSkill } from '#core-source/agent/scenes/im/index.js'
 import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '#core-source/runtime/desktop-schedules/desktop-im.js'
 import { cleanupDesktopDownloadStaging, createDesktopWebDownload } from '#core-source/runtime/desktop-web-download.js'
 import { openStreamedAgentGet } from '#core-source/agent/tools/web/streamed-http-get.js'
+import { manageDesktopSessionShellMode } from '#core-source/agent/sessions/desktop.js'
 import { droppedFileReferenceId, readDesktopTurnReferences, workspaceFileReferenceId } from '#core-source/agent/sessions/desktop-references.js'
 import { openDroppedFile, readDroppedFileExcerpt } from '#core-source/runtime/desktop-file-excerpt.js'
 import { createDesktopContinuationStore } from '#core-source/runtime/desktop-continuation.js'
@@ -354,14 +355,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       if (!endpoint) throw new CoreError('invalid_request', '模型地址无效')
       const localModel = (config.provider === 'local' || config.provider === 'ollama')
         && (endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]')
-      const localCloudGateway = isCloudModelId(modelId)
-        && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)
-        && endpoint.pathname === '/api/v1/desktop/inference/v1'
       if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash
-        || (endpoint.protocol !== 'https:' && !((localModel || localCloudGateway) && endpoint.protocol === 'http:')))
+        || (endpoint.protocol !== 'https:' && !(localModel && endpoint.protocol === 'http:')
+          && !isDesktopHttpCloudGateway(modelId, endpoint)))
         throw new CoreError('invalid_request', '模型地址无效')
     }
     let workspaceBinding: Record<string, Json> | null = null
+    let shellWorkspaceId: string | undefined
     if (sessionId !== null) {
       const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
       const { rows: [session] } = await sql<{ session_context: string | null }>`SELECT session_context FROM conversation_sessions
@@ -374,6 +374,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       const directoryId = stored && typeof stored === 'object' && !Array.isArray(stored)
         ? (stored as Record<string, unknown>).directory_id : undefined
       if (typeof directoryId === 'string') {
+        shellWorkspaceId = directoryId
         const workspace = await agentWorkspaces.get(ownerId, directoryId)
         if (workspace) workspaceBinding = {
           workspace_id: workspace.workspace_id, workspace_name: workspace.name, kind: workspace.kind, space: 'workspace',
@@ -404,14 +405,20 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       ...fileSkills.map(skill => JSON.stringify({ id: skill.id, name: skill.name, description: skill.description, path: skill.path }))].join('\n') : ''
     const smartView = sceneAllowsPrompt(scene, 'smart_view') ? readAgentPrompt('smart_view.md', promptDirectory) : undefined
     let availableMailPrompt = ''
+    // IM 私聊的 Shell 发现和派发均校验可信主人身份，群聊仍由群工具策略限权。
+    const usesPersonalShellWorkspace = sessionId !== null && (!imSession || (imChatType === 'c2c' && !scheduled))
+    const effectiveShellWorkspaceId = shellWorkspaceId ?? (usesPersonalShellWorkspace ? 'personal' : undefined)
+    const shellWorkspacePrompt = !interactive ? '' : effectiveShellWorkspaceId
+      ? '桌面 Shell 省略 workdir 或传入 "." 时从当前持久工作区根目录执行。创建文件和目录使用相对路径。隔离模式仅访问已挂载的工作区，写入按工具返回完成确认。'
+      : '当前 Shell 未配置持久工作区，默认目录是临时目录，调用结束后清理。需要持久交付时先确认可用工作区。'
     const buildSystemPrompt = (preferences: Record<string, Json>, skillIndex = groupChat ? '' : [formatBuiltinSkillIndex(sceneBuiltins), fileSkillIndex].filter(Boolean).join('\n\n')) => [buildAgentStaticPrompt({
       ...prompts, smartView,
-      chatFileWorkspace: imSession ? undefined : workspaceBinding
+      chatFileWorkspace: groupChat ? undefined : workspaceBinding
         ? { name: String(workspaceBinding.workspace_name), space: 'workspace' } : null,
       skillIndex, scene,
       locale: selection.locale, timezone: contextState.timezone, now: new Date(), groupChat,
       ...agentPromptPreferenceFields(preferences),
-    }), availableMailPrompt].filter(Boolean).join('\n\n')
+    }), shellWorkspacePrompt, availableMailPrompt].filter(Boolean).join('\n\n')
     contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences)
     const { readDesktopImMemory, readMemberReminder } = createDesktopImContext({ db, ownerId, groupChat, memoryFiles, hostRequest })
     const resolveProxy: NodeProviderTransportOptions['resolveProxy'] = preferences.useSystemProxy
@@ -713,7 +720,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
       presentConfirmation, sendItemConfirmation, viewMediaConfirmation } = await createDesktopFileTools({
       db, interactive, authorize, authorizeWrite, hostRequest, digest,
-      workspaceDirectoryId: typeof workspaceBinding?.directory_id === 'string' ? workspaceBinding.directory_id : undefined,
+      workspaceDirectoryId: effectiveShellWorkspaceId,
+      readShellMode: !imSession && sessionId !== null
+        ? () => manageDesktopSessionShellMode(db, ownerId, sessionId) : undefined,
       readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash,
     })
     const { management: mcpManagement, mcpCrypto, mcpAddConfirmation, mcpUpdateConfirmation, mcpRemoveConfirmation } =

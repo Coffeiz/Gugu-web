@@ -37,7 +37,7 @@ test('归档预检上传经认证 owner 流式加密暂存并返回一次性确�
  },{secretKey:secret,jobId:()=>jobId,token:()=>token,now:()=>new Date('2026-11-18T00:00:00.000Z')})
  const app=createApp({
   appName:'归档预检测试应用',isReady:async()=>true,preflightDataImport:preflight,
-  portabilityJobs:{async getImport(owner,id){const row=jobs.get(id);if(row?.owner!==owner)throw new Error('missing');return {
+  portabilityJobs:{async getImport(owner: string,id: string){const row=jobs.get(id);if(!row || row.owner!==owner)throw new Error('missing');return {
    id,status:row.status,stage:row.status,mode:'preflight',progress_current:0,progress_total:null,error_code:null,
    preview:null,created_at:'2026-11-18T00:00:00.000Z',expires_at:'2026-11-19T00:00:00.000Z',rollback_expires_at:null,
   }}} as never,

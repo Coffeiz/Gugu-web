@@ -133,7 +133,7 @@ async function waitForVite() {
 }
 
 async function waitForDesktopPreview() {
-  const deadline = Date.now() + 20_000
+  const deadline = Date.now() + 110_000
   while (!stopping && Date.now() < deadline) {
     const ready = await new Promise(resolveReady => {
       const socket = createConnection(bridge.GUGU_DESKTOP_PREVIEW_SOCKET)

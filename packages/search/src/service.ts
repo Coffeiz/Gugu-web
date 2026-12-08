@@ -9,7 +9,7 @@ export const GLOBAL_SEARCH_ORDER: readonly GlobalSearchType[] = [
 export interface GlobalSearchSource {
   readonly type: GlobalSearchType
   readonly label: string
-  searchCoverage?(query: GlobalSearchQuery): Promise<{ partial: boolean; truncated: boolean }>
+  searchCoverage?(query: GlobalSearchQuery, ownerId: string): Promise<{ partial: boolean; truncated: boolean }>
   search(ownerId: string, query: GlobalSearchQuery, signal?: AbortSignal): Promise<readonly Record<string, unknown>[]>
 }
 export interface GlobalSearchOperations {
@@ -67,7 +67,7 @@ export function createGlobalSearchOperations(sources: readonly GlobalSearchSourc
         if (wanted && !wanted.has(source.type)) continue
         signal?.throwIfAborted()
         const items = await source.search(ownerId, query, signal).finally(() => signal?.throwIfAborted())
-        const coverage = await source.searchCoverage?.(query)
+        const coverage = await source.searchCoverage?.(query, ownerId)
         partial ||= coverage?.partial === true
         truncated ||= coverage?.truncated === true
         if (items.length) groups.push({ type: source.type, label: source.label, items })

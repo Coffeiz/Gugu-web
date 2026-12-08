@@ -40,7 +40,8 @@ export function createPostgresImRagContextBuilder(options: {
     const currentBot = await options.access.readBot(actor)
     if (!currentBot) throw invalid()
     const policy = imContextPolicy(actor, currentBot, selection.contextPolicy.memoryEnabled)
-    if (policy.loadOwnerContext !== selection.contextPolicy.loadOwnerContext) throw invalid()
+    if (policy.loadOwnerContext !== selection.contextPolicy.loadOwnerContext
+      || policy.groupOwnerMemoryEnabled !== Boolean(selection.contextPolicy.groupOwnerMemoryEnabled)) throw invalid()
     const result = await options.pool.query(`SELECT m.id,m.conversation_seq,m.created_at,m.platform_user_id,b.group_memory_enabled,b.member_memory_enabled
       FROM conversation_sessions s JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
       JOIN conversation_messages m ON m.session_id=s.id AND m.run_id=d.run_id
@@ -66,7 +67,7 @@ export function createPostgresImRagContextBuilder(options: {
       if (actor.role === 'member' && (actor.speakerRoles?.length ?? 1) <= 1 && first.member_memory_enabled) scopes.push({ label: 'group-member-rag',
         scope: { scope_type: 'member', scope_id: `${groupId}:${actor.platformUserId}`, platform: actor.platform, bot_id: actor.botId, group_id: groupId },
         memory: { ...base, type: 'member', id: `${groupId}:${actor.platformUserId}`, groupId } })
-      if (imCanUseGroupOwnerMemory(actor, currentBot.groupOwnerMemoryEnabled) && policy.loadOwnerContext) scopes.push({ label: 'owner-rag', scope: { scope_type: 'owner', scope_id: '' }, memory: { ownerId: identity.ownerId, type: 'owner', id: identity.ownerId } })
+      if (imCanUseGroupOwnerMemory(actor, currentBot.groupOwnerMemoryEnabled) && policy.groupOwnerMemoryEnabled) scopes.push({ label: 'owner-rag', scope: { scope_type: 'owner', scope_id: '' }, memory: { ownerId: identity.ownerId, type: 'owner', id: identity.ownerId } })
     } else if (actor.role === 'owner' && policy.loadOwnerContext) scopes.push({ label: 'owner-rag', scope: { scope_type: 'owner', scope_id: '' }, memory: { ownerId: identity.ownerId, type: 'owner', id: identity.ownerId } })
     const active: Scope[] = []
     for (const item of scopes) {

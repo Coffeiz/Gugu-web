@@ -7,7 +7,15 @@ export interface ChatModelCatalog {
   modelSource?: (id: string) => 'cloud' | 'server' | 'custom'
   select(sessionId: number, id: string | null): Promise<void>
   read(sessionId: number): Promise<string | null>
-  list: () => Promise<{ defaultId?: string | null; items: Array<{ id: string; model: string }> }>
+  snapshot?(sessionId: number | null | undefined): {
+    defaultId: string | null
+    items: Array<{ id: string; model: string; free?: boolean }>
+  } | undefined
+  list: (waitForRefresh?: boolean) => Promise<{
+    defaultId?: string | null
+    items: Array<{ id: string; model: string; free?: boolean }>
+    refreshing?: true
+  }>
 }
 
 export const chatModelCatalogKey: InjectionKey<ChatModelCatalog> = Symbol('chatModelCatalog')
@@ -24,6 +32,8 @@ export const chatSubagentSnapshotKey: InjectionKey<{
 }> = Symbol('chatSubagentSnapshot')
 
 export const chatCommandCatalogKey: InjectionKey<() => Promise<ChatCommandOption[]>> = Symbol('chatCommandCatalog')
+
+export const chatBillingUrlKey: InjectionKey<() => string | undefined> = Symbol('chatBillingUrl')
 
 export const chatAttachmentImageKey: InjectionKey<(id: string) => Promise<Blob>> = Symbol('chatAttachmentImage')
 export const chatCitationSiteKey: InjectionKey<(url: string) => Promise<{ name: string | null }>> = Symbol('chatCitationSite')

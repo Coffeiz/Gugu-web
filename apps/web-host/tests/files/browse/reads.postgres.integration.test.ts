@@ -51,7 +51,7 @@ test('PostgreSQL 文件摘要、分类计数和存储用量按用户物理目录
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=',
       'base64',
     )
-    await mkdir(path.join(storageRoot, owner), { recursive: true })
+    await mkdir(path.join(storageRoot, owner, '个人文件'), { recursive: true })
     await writeFile(path.join(storageRoot, owner, '个人文件', 'thumbnail.png'), image)
     await mkdir(path.join(storageRoot, owner, '个人文件'), { recursive: true })
     await writeFile(path.join(storageRoot, owner, '个人文件', '个人文件.txt'), '合成文本')
@@ -91,16 +91,15 @@ test('PostgreSQL 文件摘要、分类计数和存储用量按用户物理目录
     ])
     assert.equal(counts.statusCode, 200, counts.body)
     assert.deepEqual(counts.json(), {
-      personalFileCount: 1, personalFolderCount: 0, projectFileCount: 0,
+      personalFileCount: 3, personalFolderCount: 0, projectFileCount: 0,
       projectFolderCount: 0, trashFileCount: 0, trashFolderCount: 0,
     })
     assert.equal(storage.statusCode, 200, storage.body)
-    assert.deepEqual(storage.json(), { used_bytes: Buffer.byteLength('合成内容') })
+    assert.deepEqual(storage.json(), { used_bytes: image.length + Buffer.byteLength('合成文本合成内容') })
     assert.equal(detail.statusCode, 200, detail.body)
     assert.equal(detail.json<{ projectName: string; folderName: string }>().projectName, '项目甲')
     assert.equal('folderName' in detail.json(), false)
-    assert.equal(location.statusCode, 200, location.body)
-    assert.deepEqual(location.json<{ pathFile: unknown }>().pathFile, { directoryId: 'project:7', relativePath: '项目目录/项目文件.md' })
+    assert.equal(location.statusCode, 404, '物理目录缺失时不能返回可定位的文件路径')
     assert.equal((await app.inject({ url: '/api/v1/files/library-counts' })).statusCode, 401)
     await pool.query(`INSERT INTO files(user_id,display_name,ext,space,workspace_directory_id,path,project_id,stage_name,mind_map_id,size,size_bytes,mime_type,created_at,deleted_at,img_width,img_height,version) VALUES
         ('${owner}','合成图片','PNG','personal',NULL,'${owner}/个人文件/thumbnail.png',NULL,'',NULL,'1 B',1,'image/png','2026-11-13T14:00:00Z',NULL,1,1,1),

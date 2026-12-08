@@ -5,6 +5,8 @@ import { createApp } from '../../../src/app.js'
 import { registerAdminEmbeddingRebuildRoutes } from '../../../src/modules/admin/embedding.js'
 import { createAdminEmbeddingRebuildRuntime } from '../../../src/modules/admin/embedding.js'
 
+const embeddingSettings = { provider: 'synthetic', model: 'embed-a', baseUrl: 'https://synthetic.invalid', apiKey: '', dimensions: 0 }
+
 const ownerA = '00000000-0000-4000-8000-000000000201'
 const ownerB = '00000000-0000-4000-8000-000000000202'
 
@@ -40,12 +42,13 @@ test('Admin rebuild queues eligible owners, waits for persisted per-owner outcom
     state: {
       available: () => true,
       async read() { return globalState },
+      async renew() { return true },
       async acquire() { if (locked) return false; locked = true; return true },
       async write(value) { globalState = value as Record<string, unknown> },
       async release() { locked = false },
     },
     async listOwners() { return [ownerA, ownerB] },
-    async resolve(owner) { return owner === ownerA ? { provider: 'synthetic', model: 'embed-a' } : null },
+    async resolve(owner) { return owner === ownerA ? embeddingSettings : null },
     async startOwner(owner) {
       ownerStates.set(owner, { status: 'running' })
       return { ok: true, message: 'started' }
@@ -67,7 +70,7 @@ test('Admin rebuild queues eligible owners, waits for persisted per-owner outcom
     const response = await app.inject({ method: 'POST', url: '/api/v1/admin/config/embedding-rebuild' })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), { ok: true, message: '重建已启动，共 2 个用户', total: 2 })
-    for (let attempt = 0; attempt < 20 && globalState?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
+    for (let attempt = 0; attempt < 20 && (globalState as Record<string, unknown> | null)?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
     assert.deepEqual(globalState, {
       status: 'error', done: 2, total: 2, pattern_vectors: 3, memory_vectors: 2,
       with_patterns: 1, failed_users: 1, rag_failed_users: 0, message: '重建完成：pattern 3 条，memory 2 块；失败用户 1 个',
@@ -85,6 +88,7 @@ test('Admin rebuild rejects duplicate batches and reports missing embedding conf
     state: {
       available: () => true,
       async read() { return globalState },
+      async renew() { return true },
       async acquire() { return true },
       async write(value) { globalState = value as Record<string, unknown> },
       async release() {},
@@ -111,12 +115,13 @@ test('A per-owner RAG failure remains separate from vector rebuild failures in t
     state: {
       available: () => true,
       async read() { return globalState },
+      async renew() { return true },
       async acquire() { if (locked) return false; locked = true; return true },
       async write(value) { globalState = value as Record<string, unknown> },
       async release() { locked = false },
     },
     async listOwners() { return [ownerA] },
-    async resolve() { return { provider: 'synthetic', model: 'embed-a' } },
+    async resolve() { return embeddingSettings },
     async startOwner() { return { ok: true, message: 'started' } },
     async readOwner() { return ownerState },
     async wait() { ownerState = { status: 'error', failed_users: 0, message: '重建完成；RAG 索引失败' } },
@@ -124,9 +129,9 @@ test('A per-owner RAG failure remains separate from vector rebuild failures in t
   })
   try {
     assert.deepEqual(await runtime.start(), { ok: true, message: '重建已启动，共 1 个用户', total: 1 })
-    for (let attempt = 0; attempt < 20 && globalState?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
-    assert.equal(globalState?.status, 'error')
-    assert.equal(globalState?.failed_users, 0)
-    assert.equal(globalState?.rag_failed_users, 1)
+    for (let attempt = 0; attempt < 20 && (globalState as Record<string, unknown> | null)?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal((globalState as Record<string, unknown> | null)?.status, 'error')
+    assert.equal((globalState as Record<string, unknown> | null)?.failed_users, 0)
+    assert.equal((globalState as Record<string, unknown> | null)?.rag_failed_users, 1)
   } finally { await runtime.close() }
 })

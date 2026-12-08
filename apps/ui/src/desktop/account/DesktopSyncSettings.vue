@@ -9,7 +9,7 @@ import ProjectSync from './ProjectSync.vue'
 
 const { t } = useI18n()
 const available = hasRemoteAccountBridge()
-const account = ref<RemoteAccountState>()
+const account = ref<RemoteAccountState>(desktopRemoteAccount.cachedStatus())
 const busy = ref(false)
 const error = ref('')
 
@@ -26,7 +26,16 @@ async function load(action?: 'enable-all' | 'disable-all' | { memory: boolean })
         : await desktopRemoteAccount.memorySync({ ...target, action: 'set-memory-sync', enabled: action.memory })
       account.value = typeof action !== 'string' && result.state === 'connected'
         ? { ...current, ...result } : result
-    } else account.value = await desktopRemoteAccount.status()
+    } else {
+      let confirmed = false
+      if (current?.state !== 'connected' || !current.projectSync) {
+        void desktopRemoteAccount.cachedSyncStatus().then(cached => {
+          if (!confirmed && cached.state === 'connected' && cached.projectSync) account.value = cached
+        }).catch(() => { /* 由远程检查返回当前状态。 */ })
+      }
+      try { account.value = await desktopRemoteAccount.status() }
+      finally { confirmed = true }
+    }
   } catch {
     error.value = t('pageUi.remoteOperationFailed')
   } finally {
@@ -34,7 +43,11 @@ async function load(action?: 'enable-all' | 'disable-all' | { memory: boolean })
   }
 }
 
-onMounted(() => void load())
+onMounted(() => {
+  const fresh = desktopRemoteAccount.recentSyncStatus()
+  if (fresh) account.value = fresh
+  else void load()
+})
 </script>
 
 <template>
@@ -77,5 +90,5 @@ onMounted(() => void load())
 
 <style scoped>
 .sync-settings { min-width: 0; }
-.memory-sync { margin-top: var(--space-md); border-top: 1px solid var(--border-default); padding-top: var(--space-sm); }
+.memory-sync { margin-top: var(--space-md); border-top: 1px solid var(--content-divider); padding-top: var(--space-sm); }
 </style>

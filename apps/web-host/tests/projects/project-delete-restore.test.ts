@@ -179,7 +179,7 @@ test('DELETE 项目按 owner 软删同一批资源、停用提醒、事务内写
   assert.equal(undo.userId, ownerId)
   assert.equal(undo.contextId, 'tab-delete')
   assert.deepEqual(undo.targetRefs.map(({ kind, path, id }: any) => `${kind}:${kind === 'file' ? path : id}`).sort(),
-    [`event:51`, `file:${harness.state.files[0]!.path}`, 'project:17', 'task:61'])
+    [`event:51`, `file:${ownerId}/项目文件/2026/11/回归项目 #17/文档/计划.md`, 'project:17', 'task:61'])
   assert.deepEqual(harness.published.map((event: any) => [event.resource, event.operation]), [
     ['projects', 'delete'], ['files', 'delete'], ['calendar', 'delete'], ['scheduled_tasks', 'update'],
   ])

@@ -1,5 +1,6 @@
 /* 完整品牌色板：配色只负责颜色，Glass / Mono 家族负责材质与几何。 */
 :root[data-palette='cafe'][data-theme='light'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #715653;
   --theme-action-hover: #634a48;
   --theme-action-pressed: #543a38;
@@ -20,6 +21,7 @@
   --theme-scrollbar-thumb-hover: rgba(113, 86, 83, .33);
 }
 :root[data-palette='cafe'][data-theme='dark'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #be9d98;
   --theme-action-hover: #d0aea8;
   --theme-action-pressed: #a6827d;
@@ -41,24 +43,27 @@
 }
 
 :root[data-palette='neutral'][data-theme='light'] {
-  --theme-action-primary: #565b64;
-  --theme-action-hover: #474c55;
-  --theme-action-pressed: #393e47;
-  --theme-selection: rgba(86, 91, 100, .13);
-  --theme-focus: rgba(86, 91, 100, .36);
+  /* Ink 亮色：动作色收到近黑（与站点主按钮同一档），分隔线/选中/滚动条同步跟随；
+     暗色块不动，仍是冷灰动作色。 */
+  --theme-action-primary: #171717;
+  --theme-action-hover: #2b2b2b;
+  --theme-action-pressed: #000000;
+  --theme-action-primary-fg: #ffffff;
+  --theme-selection: rgba(23, 23, 23, .13);
+  --theme-focus: rgba(23, 23, 23, .34);
   --theme-sidebar-active-bg: var(--theme-card-solid);
-  --theme-sidebar-active-fg: #484d56;
-  --theme-brand-logo-color: #565b64;
-  --theme-divider: rgba(61, 65, 72, .09);
-  --theme-divider-color: rgba(61, 65, 72, .09);
+  --theme-sidebar-active-fg: #171717;
+  --theme-brand-logo-color: #171717;
+  --theme-divider: rgba(23, 23, 23, .14);
+  --theme-divider-color: rgba(23, 23, 23, .14);
   --theme-success: #71877c;
   --theme-warning: #9a8465;
   --theme-danger: #a16d70;
   --theme-info: #6f8794;
-  --theme-brand-gradient: #565b64;
-  --theme-fab-gradient: #474c55;
-  --theme-scrollbar-thumb: rgba(86, 91, 100, .25);
-  --theme-scrollbar-thumb-hover: rgba(86, 91, 100, .36);
+  --theme-brand-gradient: #171717;
+  --theme-fab-gradient: #2b2b2b;
+  --theme-scrollbar-thumb: rgba(23, 23, 23, .28);
+  --theme-scrollbar-thumb-hover: rgba(23, 23, 23, .4);
 }
 :root[data-palette='neutral'][data-theme='dark'] {
   --theme-action-primary: #c0c3c9;
@@ -82,6 +87,7 @@
 }
 
 :root[data-palette='red'][data-theme='light'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #a66e73;
   --theme-action-hover: #925d63;
   --theme-action-pressed: #7e4e54;
@@ -102,6 +108,7 @@
   --theme-scrollbar-thumb-hover: rgba(166, 110, 115, .38);
 }
 :root[data-palette='red'][data-theme='dark'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #d0a1a4;
   --theme-action-hover: #dfb7b9;
   --theme-action-pressed: #ba898e;
@@ -123,6 +130,7 @@
 }
 
 :root[data-palette='blue'][data-theme='light'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #65789a;
   --theme-action-hover: #566b88;
   --theme-action-pressed: #485a75;
@@ -143,6 +151,7 @@
   --theme-scrollbar-thumb-hover: rgba(101, 120, 154, .38);
 }
 :root[data-palette='blue'][data-theme='dark'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #9aaecd;
   --theme-action-hover: #b0bdd8;
   --theme-action-pressed: #869bbc;
@@ -164,6 +173,7 @@
 }
 
 :root[data-palette='green'][data-theme='light'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #718a7e;
   --theme-action-hover: #5e766a;
   --theme-action-pressed: #4e645a;
@@ -184,6 +194,7 @@
   --theme-scrollbar-thumb-hover: rgba(113, 138, 126, .38);
 }
 :root[data-palette='green'][data-theme='dark'] {
+  --theme-action-primary-fg: #ffffff;
   --theme-action-primary: #a9c2b5;
   --theme-action-hover: #bdd4c8;
   --theme-action-pressed: #8eaa9b;

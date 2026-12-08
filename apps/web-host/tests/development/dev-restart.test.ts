@@ -60,7 +60,7 @@ test('热重启先完成安装和编译，失败期间保留原 Host', { skip: p
       }
       assert.fail('监听未达到预期状态：' + output)
     }
-    const compiled = 'sandbox\ndatabase\nfs\ncore\ngateway\ntsconfig.build.json\nimport\n'
+    const compiled = 'scheduler\nsandbox\ndatabase\nemail\nauth\nusers\nfs\nsearch\ncore\ngateway\ntsconfig.build.json\nimport\n'
     assert.equal(await waitFor(current => current.endsWith('start\n')), 'install\n' + compiled + 'start\n')
 
     await writeFile(join(root, 'pnpm-lock.yaml'), 'invalid')
@@ -70,7 +70,7 @@ test('热重启先完成安装和编译，失败期间保留原 Host', { skip: p
     await writeFile(join(root, 'packages/core/src/entry.ts'), 'invalid')
     await writeFile(join(root, 'pnpm-lock.yaml'), '{}')
     await waitFor(() => output.includes('core 编译失败'))
-    assert.equal(await trace(), 'install\n' + compiled + 'start\ninstall\ninstall\nsandbox\ndatabase\nfs\ncore\n')
+    assert.equal(await trace(), 'install\n' + compiled + 'start\ninstall\ninstall\nscheduler\nsandbox\ndatabase\nemail\nauth\nusers\nfs\nsearch\ncore\n')
 
     await writeFile(join(root, 'packages/core/src/entry.ts'), 'export {}')
     const restarted = await waitFor(current => current.endsWith('stop\nstart\n'))

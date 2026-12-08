@@ -28,7 +28,7 @@ test('旧 Redis 附件适配限制 owner 前缀并逐项删除已处理键', asy
   const server = createServer(socket => {
     let input = Buffer.alloc(0)
     socket.on('data', chunk => {
-      input = Buffer.concat([input, chunk])
+      input = Buffer.concat([input, Buffer.from(chunk)])
       const command = parseCommand(input)
       if (!command) return
       commands.push(command)

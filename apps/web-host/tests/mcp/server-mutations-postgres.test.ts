@@ -107,7 +107,8 @@ test('MCP 配置更新和删除按 owner 写入密文并原子失效对应工具
     })
     const list = createMcpServerConfigLister(runtime.db)
     const callbacks: boolean[] = []
-    const unusedConfirmation = { gate: { async prepare() { throw new Error('常规配置无需确认') } } } as ClientDeleteConfirmationPort
+    const unexpectedConfirmation = async (): Promise<never> => { throw new Error('常规配置无需确认') }
+    const unusedConfirmation: ClientDeleteConfirmationPort = { gate: { prepare: unexpectedConfirmation, verify: unexpectedConfirmation }, claim: unexpectedConfirmation }
     const toggle = createMcpManagementEditOperations(runtime, {
       decrypt,
       update: { crypto, maxTools: 8, validateEndpoint: value => value, confirmation: unusedConfirmation },

@@ -20,7 +20,10 @@ const baseline = definePostgresMigration({
   ],
 })
 
-export const checkPostgresBaseline = baseline.check
+export function checkPostgresBaseline(pool: Pick<Pool, 'connect'>): Promise<'applied' | 'pending'> {
+  // 只读检查不会产生 apply 模式的 unchanged 状态。
+  return migratePostgres(pool, 'check') as Promise<'applied' | 'pending'>
+}
 
 export function definePostgresLogicalMigrations(items: readonly LogicalMigration[]) {
   return compileLogicalMigrations('postgres', items).map(item => definePostgresMigration({

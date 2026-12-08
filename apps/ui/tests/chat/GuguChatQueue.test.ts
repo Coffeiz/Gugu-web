@@ -3,6 +3,7 @@ import { createApp, h, nextTick, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import GuguChatQueue from '@/components/common/gugu-chat/queue/GuguChatQueue.vue'
+import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 import type { QueuedMessage } from '@/components/common/gugu-chat/queue/useChatQueue'
 
 it('从第二条的把手拖到第一条旁的空白处时，以整条气泡为预览并完成排序', async () => {
@@ -67,5 +68,77 @@ it('从第二条的把手拖到第一条旁的空白处时，以整条气泡为�
   } finally {
     app.unmount()
     host.remove()
+  }
+})
+
+it('单附件直接打开，多附件合并在一个可展开的入口', async () => {
+  const image = { attach_id: 'image', name: '示例', ext: 'png' }
+  const documentFile = { file_path: '/personal/示例.pdf', name: '示例', ext: 'pdf' }
+  const items = ref<QueuedMessage[]>([{
+    key: 1, text: '查看附件', attachments: [image], references: [], viewGeneration: 1,
+    queueId: 'session-1', queue_id: 'session-1', sessionId: 1,
+  }])
+  const openFile = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({
+    render: () => h(GuguChatQueue, {
+      pendingQueue: items.value, sessionId: 1, messages: [], editing: false,
+      editable: true, expanded: false, streaming: true, onOpenFile: openFile,
+    }),
+  }).use(i18n)
+  app.mount(host)
+  try {
+    const trigger = host.querySelector<HTMLButtonElement>('.chat-pending-attachment')!
+    expect(trigger.getAttribute('aria-label')).toContain('示例.png')
+    trigger.click()
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(image)
+
+    items.value[0]!.attachments = [image, documentFile, { ...image, unavailable: true }]
+    await nextTick()
+    expect(host.querySelectorAll('.chat-pending-attachment')).toHaveLength(1)
+    expect(trigger.textContent?.trim()).toBe('2')
+    trigger.click()
+    await nextTick()
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement?.textContent).toContain('示例.png')
+    const choices = [...document.querySelectorAll<HTMLButtonElement>('.ctx-menu button')]
+    expect(choices.map(button => button.textContent?.trim())).toEqual(['示例.png', '示例.pdf'])
+    choices[1]!.click()
+    expect(openFile).toHaveBeenLastCalledWith(documentFile)
+    await nextTick()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+
+it('引导消息进入对话后，队列只保留可见项，最后一项消失时收起整条区域', async () => {
+  const items = ref<QueuedMessage[]>([1, 2].map(key => ({
+    key, text: String(key), attachments: [], references: [], viewGeneration: 1,
+    queueId: 'session-1', queue_id: 'session-1', sessionId: 1, steeringRunId: 'run-1',
+  })))
+  const messages = ref<ChatMessage[]>([])
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(GuguChatQueue, {
+      pendingQueue: items.value, messages: messages.value, sessionId: 1,
+      editing: false, editable: true, expanded: false, streaming: true, onOpenFile: () => {},
+    }),
+  }).use(i18n)
+  app.mount(host)
+  try {
+    expect(host.querySelectorAll('[role=listitem]')).toHaveLength(2)
+    for (const id of [1, 2]) {
+      messages.value.push({ id, role: 'user', text: String(id), time: '12:00', _syncKey: `client:steer:run-1:${id}` })
+      await nextTick()
+      await vi.waitFor(() => expect(host.querySelectorAll('[role=listitem]')).toHaveLength(2 - id))
+    }
+    expect(host.querySelector('[role=list]')).toBeNull()
+    expect(items.value).toHaveLength(2)
+  } finally {
+    app.unmount()
   }
 })

@@ -11,10 +11,10 @@ function poolFor(owner: string, messageId: number, row: Record<string, unknown>)
   const calls: Array<{ values: unknown[] }> = []
   return {
     calls,
-    async query(_sql: string, values: unknown[]) {
+    query: (async (_sql: string, values: unknown[]) => {
       calls.push({ values })
       return { rows: values[0] === owner && values[1] === messageId ? [row] : [] }
-    },
+    }) as Pool['query'],
   }
 }
 
@@ -53,7 +53,7 @@ test('元数据大小超限或与实际文件不符时不读取附件正文', as
   }
   try {
     const tooLarge = createCurrentMessageAttachmentReader({
-      pool: poolFor('owner-a', 7, { ...base, size: 33 * 1024 * 1024 }), storageRoot: root,
+      pool: poolFor('owner-a', 7, { ...base, size: 101 * 1024 * 1024 }), storageRoot: root,
     })
     const overLimit = await tooLarge('owner-a', '7', [{ attach_id: 'attachment-a' }])
     await assert.rejects(overLimit.readText(overLimit.attachments[0]!), /超限/)

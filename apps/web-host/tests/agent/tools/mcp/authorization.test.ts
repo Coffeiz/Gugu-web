@@ -7,7 +7,7 @@ import { createWebAgentRagResources } from '../../../../src/modules/agent/run/re
 const lease = {
   identity: { ownerId: 'owner-a', sessionId: '12', runId: 'run-a' },
   token: 'lease-token', fence: 4,
-  input: { v: 2 as const, source: 'web' as const, userMessageId: '33', locale: 'zh-CN', origin: null, accessVersion: 'access-v1' },
+  input: { v: 2 as const, source: 'web' as const, userMessageId: 33, locale: 'zh-CN' as const, origin: null, accessVersion: 'access-v1' },
   mode: 'start' as const, cancelRequested: false,
 }
 
@@ -59,7 +59,7 @@ test('replaced MCP dispatch lease is denied before the runtime can call the remo
     identity: lease.identity, roundId: 'round-1', signal: new AbortController().signal, resolution: null,
     execute: async () => { throw new Error('不应调用') },
   })
-  assert.deepEqual(result, { kind: 'completed', value: { error: '没有权限使用此工具' }, successful: false, mutated: false, executed: false })
+  assert.deepEqual(result, { kind: 'completed', value: { error: '工具不存在或未开放' }, successful: false, mutated: false, executed: false })
   assert.equal(dispatched, 0)
 })
 
@@ -86,7 +86,7 @@ test('Web reconstruction resources recheck the PostgreSQL lease before delegatin
     } as never,
   })
   const resources = await resourcesForLease(lease, {
-    selection: { modelIdentity: 'model-v1', contextWindow: 4096, locale: 'zh-CN', groupChat: false,
+    selection: { modelIdentity: 'model-v1', contextWindow: 4096, locale: 'zh-CN' as const, groupChat: false,
       workspaceBinding: null, contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion },
     async resolve() { throw new Error('本测试不解析 Provider') },
     usageConfig: { model: 'synthetic', provider: 'openai', isByok: false },

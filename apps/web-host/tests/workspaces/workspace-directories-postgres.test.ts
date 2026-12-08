@@ -46,6 +46,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
         status text NOT NULL, closed_at timestamptz, updated_at timestamptz
       );
     `)
+    await pool.query(tablesSql('postgres').ragJobs)
     await pool.query('INSERT INTO users(id) VALUES ($1), ($2)', [userId, otherUserId])
 
     let failTermination = false
@@ -68,16 +69,15 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     assert.equal(created.name, '数据分析')
     assert.equal(created.directory_name, `workspace-${created.id}`)
     assert.equal(created.is_default, false)
-    assert.equal(prepared.length, 2, '创建首个目录时同时准备默认根和新根')
+    assert.equal(prepared.length, 1, '仅准备用户创建的目录')
     const defaultRows = await pool.query('SELECT name, is_default, is_system FROM workspace_directories WHERE user_id=$1 AND directory_name=$2', [userId, 'default'])
-    assert.deepEqual(defaultRows.rows, [{ name: '默认工作区', is_default: true, is_system: true }])
+    assert.deepEqual(defaultRows.rows, [])
     const userBindings = await pool.query('SELECT id, name, kind, directory_id, is_default FROM workspaces WHERE user_id=$1 ORDER BY id', [userId])
     assert.deepEqual(userBindings.rows, [
-      { id: 1, name: '默认工作区', kind: 'directory', directory_id: 1, is_default: false },
-      { id: 2, name: '数据分析', kind: 'directory', directory_id: created.id, is_default: false },
+      { id: 1, name: '数据分析', kind: 'directory', directory_id: created.id, is_default: false },
     ])
 
-    const bindingId = userBindings.rows[1]!.id
+    const bindingId = userBindings.rows[0]!.id
     const physicalRoot = join(root, userId, 'workspace', created.directory_name)
     await mkdir(join(physicalRoot, '子目录', '空目录'), { recursive: true })
     await writeFile(join(physicalRoot, '根文件.txt'), '根文件')
@@ -87,7 +87,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     await pool.query('INSERT INTO terminal_sessions(id,owner_id,workspace_id,status) VALUES (\'pty-1\',$1,$2,\'running\')', [userId, bindingId])
 
     const listed = await operations.list(userId)
-    assert.equal(listed.length, 2)
+    assert.equal(listed.length, 1)
     const listedCreated = listed.find((item) => item.id === created.id)!
     assert.deepEqual(
       [listedCreated.file_count, listedCreated.folder_count, listedCreated.bound_session_count, listedCreated.bound_task_count],
@@ -109,11 +109,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
       [preview.file_count, preview.folder_count, preview.bound_session_count, preview.bound_task_count],
       [2, 2, 1, 1],
     )
-    await assert.rejects(operations.delete(userId, 1), (error: unknown) =>
-      error instanceof CoreError && error.code === 'conflict',
-    )
 
-    await pool.query(tablesSql('postgres').ragJobs)
     assert.ok(prepared.includes(physicalRoot))
     failTermination = true
     await assert.rejects(operations.delete(userId, created.id), /PTY termination failed/)

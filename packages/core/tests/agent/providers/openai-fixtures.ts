@@ -18,7 +18,8 @@ export function transport(payload: unknown, options: { status?: number; raw?: bo
   let pulls = 0
   const encoded = new TextEncoder().encode(options.raw ? String(payload) : JSON.stringify(payload))
   const deps: ProviderDriverDependencies = { digest, diagnose, transport: { request: async request => {
-    requests.push(structuredClone(request))
+    const { onTiming: _onTiming, ...wire } = request
+    requests.push(structuredClone(wire))
     return { status: options.status ?? 200, headers: {}, cancel, body: (async function* () {
       const size = options.chunkSize ?? encoded.length
       for (let index = 0; index < encoded.length; index += size) { pulls++; yield encoded.slice(index, index + size); options.afterChunk?.() }

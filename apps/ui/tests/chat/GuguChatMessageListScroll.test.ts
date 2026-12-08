@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key }),
 }))
+
+beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }))
+afterEach(() => vi.unstubAllGlobals())
 
 it('消息列表可以滚到底并取消旧会话滚动', async () => {
   const list = ref<InstanceType<typeof GuguChatMessageList> | null>(null)

@@ -15,7 +15,7 @@ test('路径回收站按授权目录移动实体、拒绝覆盖并按保留期�
   const root = await mkdtemp(join(tmpdir(), 'gugu-path-trash-'))
   const personal = `${owner}/个人文件`
   const source = `${personal}/原件.txt`
-  const destination = `${personal}/冲突.txt`
+  const destination = source
   const trash = createDiskTrash(root, async (ownerId, directory) => {
     assert.equal(directory, 'personal')
     return `${ownerId}/个人文件`

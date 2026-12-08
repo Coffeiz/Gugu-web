@@ -35,7 +35,7 @@ test('MCP runtime API keeps missing owner resources as 404',async()=>{
 
 test('MCP runtime routes are mounted behind the production user-auth domain and use its owner',async()=>{
  const owner='00000000-0000-4000-8000-000000000081',secret='synthetic-auth-secret',calls:string[]=[]
- const app=createApp({appName:'MCP runtime integration',isReady:async()=>true,userAuth:{secret,async lookupUser(id){return id===owner?{id,username:'sample',displayName:'示例',email:null,avatarUrl:null,createdAt:null,timezone:null,emailSubscribed:false,imChannels:[],isActive:true,securityVersion:1}:null}},mcpRuntime:{runtime:{
+ const app=createApp({appName:'MCP runtime integration',isReady:async()=>true,userAuth:{secret,async lookupUser(id){return id===owner?{id,username:'sample',displayName:'示例',email:'',avatarUrl:null,createdAt:null,timezone:null,emailSubscribed:false,imChannels:[],isActive:true,securityVersion:1}:null}},mcpRuntime:{runtime:{
   load:async(user,id)=>{calls.push(`${user}:${id}`);return {ok:true,state:'ok',tool_count:0,tool_names:[],error:null}},
   reconnect:async()=>({ok:true,state:'ok',tool_count:0,total_loaded:0,tool_names:[],error:null}),tools:async(user,id)=>({server_id:id,state:user===owner?'unloaded':'error',loaded_tool_count:0,last_error:null}),
  }}})

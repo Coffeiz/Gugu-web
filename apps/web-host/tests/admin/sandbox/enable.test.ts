@@ -48,7 +48,7 @@ test('MXC 不支持或受控 egress 未就绪时拒绝启用且不写配置', as
       async publishTerminalRefresh() { assert.fail('失败的 enable 不应广播刷新') },
       async updateEnabled() { writes += 1 },
       async readSettings() { return settingsReady },
-      async readiness() { return runtime },
+      async readiness() { return { ...runtime, methods: [...runtime.methods] } },
     })
     try {
       const response = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/enable' })

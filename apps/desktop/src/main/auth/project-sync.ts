@@ -6,6 +6,8 @@ type Core = { request<T>(method: string, params: Record<string, unknown>): Promi
 type PullPage = { changes: Array<{ cursor: string }>; next_cursor: string; has_more: boolean }
 type SyncAction = { action: 'enable-auto' | 'enable-workspace' | 'enable-all' | 'disable-all' }
 type SyncResource = 'projects' | 'workspace'
+export type SyncWake = 'catch-up' | 'pull-projects' | 'pull-workspace' | 'push-projects' | 'push-workspace' | 'push-local' | 'notices'
+type SyncMode = 'both' | 'push' | 'pull' | 'seed'
 type LocalStatus = ProjectSyncStatus & { cursor?: string; receiveOnly?: boolean; canvasSeedOnly?: boolean }
 
 export function createDesktopProjectSync(core: Core, request: typeof fetch, onChange?: () => void) {
@@ -46,6 +48,32 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
     }
   })
   return Object.assign(synchronize, {
+    background(session: RemoteSession, work: ReadonlySet<SyncWake>) {
+      if (work.has('catch-up')) return synchronize(session).then(status => {
+        if (status.unavailable || status.workspace?.unavailable) throw new Error('同步暂未完成')
+      })
+      return run(async () => {
+        let changed = false
+        let unavailable = false
+        const markChanged = () => { changed = true }
+        try {
+          for (const [resource, sync, enabled] of [
+            ['projects', projects, session.projectSync],
+            ['workspace', workspace, session.workspaceSync],
+          ] as const) {
+            if (!enabled) continue
+            const push = work.has('push-local') || work.has(`push-${resource}`)
+            const pull = work.has(`pull-${resource}`)
+            if (!push && !pull) continue
+            const status = await sync(session, false, markChanged, push && pull ? 'both' : push ? 'push' : 'pull')
+            unavailable ||= status.unavailable === true
+          }
+          if (unavailable) throw new Error('同步暂未完成')
+        } finally {
+          if (changed) onChange?.()
+        }
+      })
+    },
     async status(session: RemoteSession): Promise<ProjectSyncStatus> {
       const account = JSON.stringify([session.origin, session.accountId])
       const state = await core.request<LocalStatus>('projects.sync.desktop', { action: 'status', account })
@@ -68,7 +96,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
         async function pull() {
           for (const synchronizeResource of [projects, workspace]) {
             signal.throwIfAborted()
-            const status = await synchronizeResource(session, false, markChanged, true)
+            const status = await synchronizeResource(session, false, markChanged, 'seed')
             if (!status.bound || status.unavailable) throw new DesktopError('unavailable', '无法读取账号的同步数据，请重试')
           }
         }
@@ -85,7 +113,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
 }
 
 function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
-  return async function synchronize(session: RemoteSession, enable: boolean, onChange: () => void, pullOnly = false): Promise<ProjectSyncStatus> {
+  return async function synchronize(session: RemoteSession, enable: boolean, onChange: () => void, mode: SyncMode = 'both'): Promise<ProjectSyncStatus> {
     const send = bindRemoteSession(request)(session)
     if (!send || !(resource === 'projects' ? session.projectSync : session.workspaceSync)) throw new DesktopError('invalid_request', '当前服务器未开启相应同步能力')
     const account = JSON.stringify([session.origin, session.accountId])
@@ -93,7 +121,7 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
     if (enable) await local({ action: 'enable-auto' })
     const status = await local<LocalStatus>({ action: 'status' })
     if (!status.bound) return status
-    if (status.receiveOnly && !pullOnly) return { ...status, bound: false }
+    if (status.receiveOnly && mode !== 'seed') return { ...status, bound: false }
 
     async function json(path: string, init: RequestInit = {}) {
       const response = await send!('/api/v1/sync/' + resource + '/' + path, { ...init, signal: AbortSignal.timeout(12_000) })
@@ -120,11 +148,14 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
     }
 
     try {
-      if (status.initialized && !pullOnly) {
+      if (status.initialized && (mode === 'both' || mode === 'push')) {
         if (status.automatic) await local({ action: 'enroll' })
         for (let i = 0; i < 100; i++) {
           const mutation = await local<Record<string, unknown> | null>({ action: 'prepare' })
-          if (!mutation) break
+          if (!mutation) {
+            if (mode === 'push') return await local<ProjectSyncStatus>({ action: 'status' })
+            break
+          }
           let body = JSON.stringify(resource === 'projects' ? { mutations: [mutation] } : mutation)
           if (resource === 'workspace' && typeof mutation.transferLength === 'number') {
             body = ''
@@ -147,10 +178,14 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
             throw new DesktopError('storage_error', '云端项目同步回执无效')
           if (await apply({ action: 'receipt', result })) onChange?.()
         }
+        if (mode === 'push') {
+          // 队列较大时保留后续工作，由调度器退避继续。
+          return { ...await local<ProjectSyncStatus>({ action: 'status' }), unavailable: true }
+        }
       }
       let cursor = status.cursor ?? '0'
       for (let page = 0; page < 100; page++) {
-        const response = await json('pull?limit=' + (resource === 'projects' ? '20' : '10') + '&cursor=' + encodeURIComponent(cursor) + (resource === 'workspace' && status.canvasEnabled && (pullOnly || !status.canvasSeedOnly) ? '&canvas=1' : '')) as PullPage | null
+        const response = await json('pull?limit=' + (resource === 'projects' ? '20' : '10') + '&cursor=' + encodeURIComponent(cursor) + (resource === 'workspace' && status.canvasEnabled && (mode === 'seed' || !status.canvasSeedOnly) ? '&canvas=1' : '')) as PullPage | null
         if (!response || !Array.isArray(response.changes) || typeof response.has_more !== 'boolean')
           throw new DesktopError('storage_error', '云端项目变更无效')
         for (const change of response.changes) {
@@ -164,10 +199,10 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
         if (!response.has_more) {
           if (!status.initialized) {
             await local({ action: 'initial-complete', cursor })
-            if (status.automatic && !pullOnly) return synchronize(session, false, onChange)
+            if (status.automatic && (mode === 'both' || mode === 'push')) return synchronize(session, false, onChange)
           }
           const latest = await local<LocalStatus>({ action: 'status' })
-          return latest.canvasSeedOnly && !pullOnly ? { ...latest, canvasEnabled: false } : latest
+          return latest.canvasSeedOnly && mode !== 'seed' ? { ...latest, canvasEnabled: false } : latest
         }
       }
     } catch {
@@ -179,50 +214,48 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
 
 /** 合并写入触发和定时拉取；在同步期间发生的写入会再触发一轮。 */
 export function createProjectSyncSchedule(canRun: () => boolean = () => true) {
-  let sync: (() => Promise<unknown>) | undefined
+  let sync: ((work: ReadonlySet<SyncWake>) => Promise<unknown>) | undefined
   let scheduled: ReturnType<typeof setTimeout> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let retryDelay = 5_000
   let eventsConnected = false
   let running = false
-  let pending = false
+  const pending = new Set<SyncWake>()
   let stopped = false
-  const wake = () => {
-    if (!sync || stopped || !canRun()) return
-    if (running) {
-      pending = true
-      return
-    }
-    if (scheduled) return
+  const schedule = () => {
+    if (!sync || stopped || !canRun() || running || scheduled || !pending.size) return
     scheduled = setTimeout(async () => {
       scheduled = undefined
       if (stopped || !canRun() || !sync) return
+      const work = new Set(pending)
+      pending.clear()
       running = true
-      clearTimeout(retry)
       try {
-        await sync()
+        await sync(work)
         retryDelay = 5_000
       } catch {
         if (!stopped) {
-          retry = setTimeout(wake, retryDelay)
+          for (const reason of work) pending.add(reason)
+          retry = setTimeout(() => { retry = undefined; schedule() }, retryDelay)
           retry.unref()
           retryDelay = Math.min(retryDelay * 2, 60_000)
         }
-      }
-      finally {
+      } finally {
         running = false
-        if (pending) {
-          pending = false
-          wake()
-        }
+        if (!retry) schedule()
       }
     }, 300)
     scheduled.unref()
   }
+  const wake = (reason: SyncWake = 'catch-up') => {
+    if (stopped) return
+    pending.add(reason)
+    if (!retry) schedule()
+  }
   const timer = setInterval(() => { if (!eventsConnected && !running) wake() }, 5_000)
   timer.unref()
   return {
-    register(operation: () => Promise<unknown>) { sync = operation; wake() },
+    register(operation: (work: ReadonlySet<SyncWake>) => Promise<unknown>) { sync = operation; wake() },
     wake,
     setEventsConnected(connected: boolean) { eventsConnected = connected },
     stop() {

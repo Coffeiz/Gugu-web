@@ -5,7 +5,7 @@
         <div class="pm-nav-scroll">
           <div v-if="desktop" class="pm-user-block">
             <div class="pm-avatar avatar--fallback" aria-hidden="true"><Icon name="user.default" size="lg" /></div>
-            <div class="pm-user-info"><div class="pm-name">{{ t('navigation.localUser') }}</div></div>
+            <div class="pm-user-info"><div class="pm-name">{{ desktopDisplayName || t('navigation.localUser') }}</div></div>
           </div>
           <div v-else class="pm-user-block">
             <div class="pm-avatar" :class="{ uploading: avatarUploading, 'avatar--fallback': !authStore.user?.avatarUrl }" @click="triggerAvatarUpload" :title="t('sharedUi.changeAvatar')">
@@ -18,7 +18,7 @@
             </div>
             <input ref="avatarInput" type="file" accept="image/*" style="display:none" @change="onAvatarFile" />
             <div class="pm-user-info">
-              <div class="pm-name">{{ authStore.user?.displayName || '—' }}</div>
+              <div class="pm-name">{{ displayLabel }}</div>
               <div class="pm-email">{{ authStore.user?.email ?? '' }}</div>
             </div>
           </div>
@@ -34,6 +34,7 @@
         </div>
         <ProfileAccountActions :can-logout="!desktop || !!desktopLogout"
           :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal"
+          :logging-out="accountActionBusy"
           @logout="logout" />
       </div>
 
@@ -53,13 +54,21 @@
             <ProfileAccountPane :change-password="desktopChangePassword" />
             <template v-if="!desktop || desktopDelete">
               <div class="pm-sep" aria-hidden="true" />
-              <div class="pm-section">
-                <div class="pm-footer">
-                  <button type="button" class="pm-danger-btn" :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal" @click="openDeleteAccount">
+              <section class="pm-section" aria-labelledby="pm-delete-account-title">
+                <div class="pm-delete-account">
+                  <div class="pm-delete-account-copy">
+                    <span class="pm-delete-account-icon"><Icon name="user.remove" size="md" /></span>
+                    <div class="pm-field-desc">
+                      <h3 id="pm-delete-account-title">{{ t('sharedUi.deleteAccount') }}</h3>
+                      <p id="pm-delete-account-description">{{ deleteDescription }}</p>
+                    </div>
+                  </div>
+                  <ActionButton fit variant="danger" aria-describedby="pm-delete-account-description"
+                    :disabled="accountActionBusy || deleting || confirmingDelete || archiveBusy || syncingLocal" @click="openDeleteAccount">
                     {{ t('sharedUi.deleteAccount') }}
-                  </button>
+                  </ActionButton>
                 </div>
-              </div>
+              </section>
             </template>
           </template>
           <template v-else-if="activeNav !== 'data'">
@@ -144,10 +153,11 @@ import { showAppError } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { TOP_Z } from '@/composables/core/windowz'
 import Icon from '@/components/common/icons/Icon.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useI18n } from 'vue-i18n'
 import type { DesktopImSettingsAdapter } from '@/im/connect/desktopAdapter'
 
-const props = defineProps({ show: Boolean, desktop: Boolean, desktopImAdapter: Object as PropType<DesktopImSettingsAdapter>, connectTelegram: Function as PropType<(token: string) => Promise<void>>, initialNav: { type: String, default: 'info' }, refreshImportedData: Function as PropType<() => void>, desktopLogout: Function as PropType<() => Promise<void>>, desktopDelete: Function as PropType<(password: string) => Promise<void>>, desktopChangePassword: Function as PropType<(current: string, next: string) => Promise<void>> })
+const props = defineProps({ show: Boolean, desktop: Boolean, desktopDisplayName: String, desktopImAdapter: Object as PropType<DesktopImSettingsAdapter>, connectTelegram: Function as PropType<(token: string) => Promise<void>>, initialNav: { type: String, default: 'info' }, refreshImportedData: Function as PropType<() => void>, desktopLogout: Function as PropType<() => Promise<void>>, desktopDelete: Function as PropType<(password: string) => Promise<void>>, desktopChangePassword: Function as PropType<(current: string, next: string) => Promise<void>> })
 provide(desktopProfileKey, props.desktop)
 const emit = defineEmits(['close', 'open-security'])
 const router = useRouter()
@@ -311,6 +321,51 @@ async function doDeleteAccount() {
 </script>
 
 <style src="./profile-layout.css"></style>
+
+<style scoped>
+.pm-delete-account,
+.pm-delete-account-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.pm-delete-account {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: var(--space-md);
+  border: 1px solid var(--danger-button-border);
+  border-radius: var(--card-radius);
+  background: var(--danger-button-bg);
+}
+.pm-delete-account-copy {
+  flex: 1 1 20rem;
+  min-width: 0;
+  align-items: flex-start;
+}
+.pm-delete-account-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--radius-xs);
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+}
+.pm-delete-account h3,
+.pm-delete-account p { margin: 0; }
+.pm-delete-account h3 {
+  color: var(--content-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-ui);
+}
+.pm-delete-account p {
+  color: var(--content-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-body);
+}
+</style>
 
 <style>
 .pm-avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }

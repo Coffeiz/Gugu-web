@@ -1,3 +1,4 @@
+import type { SyncWake } from '../src/main/auth/project-sync.js'
 import { bindRemoteSession } from '@gugu/auth/client'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -11,9 +12,27 @@ import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { createDesktopTrack } from '../src/main/auth/track.js'
 import { createRemoteSessionStore } from '../src/main/auth/store.js'
 import { createRemoteAccountHandlers } from '../src/main/auth/session.js'
+import { createDesktopPreferenceSync } from '../src/main/auth/preference-sync.js'
 import { getDesktopDeviceId } from '../src/main/auth/device-id.js'
 
 const createRemoteByokClient = (request: typeof fetch) => createRemoteByokClientWithTransport(bindRemoteSession(request))
+
+it('将同步的通用设置写回当前工作区，供下次启动直接读取', async () => {
+  const readLocal = vi.fn(async () => ({ defaultView: 'projects' as const, locale: 'zh-CN' as const }))
+  const mirrorLocal = vi.fn(async () => {})
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    defaultView: 'mind', locale: 'zh-CN', theme: 'light',
+    palette: 'neutral', calendarWeekStart: 'monday', calendarDoneMode: 'done', timezone: null,
+  }))
+  const sync = createDesktopPreferenceSync(request, vi.fn(), readLocal, mirrorLocal)
+  sync.setSession({ ...session, preferenceSync: true })
+  await sync.refresh()
+  expect(sync.overlay()).toMatchObject({ defaultView: 'mind' })
+  expect(mirrorLocal).toHaveBeenCalledTimes(1)
+  expect(mirrorLocal).toHaveBeenCalledWith({
+    defaultView: 'mind', palette: 'neutral', calendarWeekStart: 'monday', calendarDoneMode: 'done', timezone: null,
+  })
+})
 
 const dirs: string[] = []
 afterEach(async () => { await Promise.all(dirs.splice(0).map(dir => rm(dir, { force: true, recursive: true }))) })
@@ -182,16 +201,32 @@ it('远程账号通过加密记录跨重启恢复，断网保留记录，到期�
   expect(encrypted.includes(Buffer.from(input.password))).toBe(false)
 
   const next = createRemoteAccountHandlers(createRemoteSessionStore(dir, crypto), client)
-  expect(await next[DESKTOP_CHANNELS.remoteAccount]()).toMatchObject({ state: 'connected' })
   mode = 'offline'
+  expect(await next[DESKTOP_CHANNELS.remoteAccount]({ action: 'cached-profile' })).toMatchObject({
+    state: 'connected', user: { id: user.id, username: user.username },
+  })
   expect(await next[DESKTOP_CHANNELS.remoteAccount]()).toEqual({ state: 'offline', origin: session.origin })
   expect(await readFile(file)).toEqual(encrypted)
+  const store = createRemoteSessionStore(dir, crypto)
+  await store.write({ ...session, origin: 'https://other.example.test' })
+  expect(await next[DESKTOP_CHANNELS.remoteAccount]({ action: 'cached-profile' })).toEqual({
+    state: 'offline', origin: 'https://other.example.test',
+  })
+  await store.write(session)
   mode = 'expired'
   expect(await next[DESKTOP_CHANNELS.remoteAccount]()).toEqual({ state: 'expired', origin: session.origin })
+  expect(await next[DESKTOP_CHANNELS.remoteAccount]({ action: 'cached-profile' })).toMatchObject({ state: 'signed-out' })
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' })
   await next[DESKTOP_CHANNELS.remoteLogin](input)
   expect(await next[DESKTOP_CHANNELS.remoteLogout]()).toEqual({ state: 'signed-out', lastCustomServer: session.origin })
   await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' })
+  const reopened = createRemoteAccountHandlers(createRemoteSessionStore(dir, crypto), client)
+  expect(await reopened[DESKTOP_CHANNELS.remoteAccount]({ action: 'remembered-login', server: session.origin + '/' }))
+    .toEqual({ state: 'signed-out', rememberedUsername: input.username })
+  expect(await reopened[DESKTOP_CHANNELS.remoteAccount]({ action: 'remembered-login', server: 'https://other.example.test' }))
+    .toEqual({ state: 'signed-out' })
+  expect(await reopened[DESKTOP_CHANNELS.remoteAccount]({ action: 'remembered-login' }))
+    .toEqual({ state: 'signed-out' })
 })
 
 it('工作区切换优先于旧库的同步绑定，断网退出仍回到本地', async () => {
@@ -389,14 +424,16 @@ it('项目同步仅接收当前远程账号的授权操作，退出后停止后�
   await store.write(current)
   const client = createRemoteAuthClient(async url =>
     String(url).endsWith('/me') ? Response.json(user) : new Response(null, { status: 204 }))
-  const sync = vi.fn(async () => ({ bound: true, workspace: { bound: true } }))
+  const sync = Object.assign(vi.fn(async () => ({ bound: true, workspace: { bound: true } })), {
+    background: vi.fn(async () => undefined),
+  })
   const taskNotices = {
     enabled: vi.fn(async () => false),
     configure: vi.fn(async (_session, enabled: boolean) => enabled),
     rebind: vi.fn(async () => undefined),
     push: vi.fn(async () => {}),
   }
-  let background: (() => Promise<unknown>) | undefined
+  let background: ((work: ReadonlySet<SyncWake>) => Promise<unknown>) | undefined
   const handlers = createRemoteAccountHandlers(store, client, undefined, undefined, sync, callback => { background = callback }, taskNotices)
   const target = { origin: current.origin, accountId: current.accountId }
   await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, action: 'enable-auto' }))
@@ -408,12 +445,37 @@ it('项目同步仅接收当前远程账号的授权操作，退出后停止后�
   await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ ...target, action: 'enable-all' }))
     .resolves.toMatchObject({ projectSync: { bound: true }, taskNoticesEnabled: true })
   expect(taskNotices.configure).toHaveBeenCalledWith(current, true)
-  await background?.()
-  expect(sync).toHaveBeenCalledTimes(3)
+  await background?.(new Set(['catch-up']))
+  expect(sync.background).toHaveBeenCalledTimes(1)
   await handlers[DESKTOP_CHANNELS.remoteLogout]()
   expect(taskNotices.configure).toHaveBeenLastCalledWith(current, false)
-  await background?.()
-  expect(sync).toHaveBeenCalledTimes(3)
+  await background?.(new Set(['catch-up']))
+  expect(sync.background).toHaveBeenCalledTimes(1)
+})
+
+it('同步设置可先读取当前账号的本机状态，再独立校验远程会话', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-cached-sync-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  const current = { ...session, provider: 'managed' as const, projectSync: true as const, workspaceSync: true as const }
+  await store.write(current)
+  await store.rememberProfile(current, user)
+  const pending = Promise.withResolvers<RemoteUser>()
+  const client = { ...createRemoteAuthClient(), restore: vi.fn(() => pending.promise) }
+  const sync = Object.assign(vi.fn(), {
+    status: vi.fn(async () => ({ bound: true, automatic: true, workspace: { bound: true } })),
+  })
+  const handlers = createRemoteAccountHandlers(store, client, undefined, undefined, sync)
+  const remote = handlers[DESKTOP_CHANNELS.remoteAccount]()
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ action: 'cached-sync-status' })).resolves.toMatchObject({
+    state: 'connected', provider: 'managed', projectSync: { bound: true, automatic: true },
+  })
+  expect(client.restore).toHaveBeenCalledTimes(1)
+  expect(sync).not.toHaveBeenCalled()
+  pending.resolve(user)
+  await expect(remote).resolves.toMatchObject({ state: 'connected' })
+  await store.write({ ...current, origin: 'https://other.example.test' })
+  await expect(handlers[DESKTOP_CHANNELS.remoteAccount]({ action: 'cached-sync-status' })).resolves.toMatchObject({ state: 'offline' })
 })
 
 it('记忆授权只修改当前 WebHost 设备，不启用工作区数据同步', async () => {
@@ -460,6 +522,7 @@ it('后台同步与远端检查挂起时仍可退出，过期的检查结果无�
   const restore = Promise.withResolvers<RemoteUser>()
   const sync = Object.assign(vi.fn(() => new Promise<never>(() => {})), {
     status: vi.fn(async () => ({ bound: true })),
+    background: vi.fn(() => new Promise<never>(() => {})),
   })
   const client = {
     ...createRemoteAuthClient(),
@@ -467,15 +530,16 @@ it('后台同步与远端检查挂起时仍可退出，过期的检查结果无�
     onlineDevices: vi.fn(async () => ({ items: [], total: 0, page: 1, page_size: 20 })),
     logout: vi.fn(() => new Promise<never>(() => {})),
   }
-  let background: (() => Promise<unknown>) | undefined
+  let background: ((work: ReadonlySet<SyncWake>) => Promise<unknown>) | undefined
   const switchWorkspace = vi.fn(async () => { await store.clear(); return true })
   const handlers = createRemoteAccountHandlers(store, client, undefined, undefined,
     sync, operation => { background = operation }, undefined, undefined, switchWorkspace)
-  void background?.()
+  const work = new Set<SyncWake>(['catch-up'])
+  void background?.(work)
   const status = handlers[DESKTOP_CHANNELS.remoteAccount]()
   await vi.waitFor(() => {
     expect(client.restore).toHaveBeenCalledWith(current)
-    expect(sync).toHaveBeenCalledWith(current)
+    expect(sync.background).toHaveBeenCalledWith(current, work)
   })
   await expect(handlers[DESKTOP_CHANNELS.onlineDevices](1)).resolves.toMatchObject({ items: [] })
   await expect(handlers[DESKTOP_CHANNELS.remoteLogout]()).resolves.toEqual({ state: 'signed-out', workspaceChanged: true })

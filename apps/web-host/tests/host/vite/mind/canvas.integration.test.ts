@@ -1,3 +1,4 @@
+import { tablesSql } from '@gugu/core/data'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
@@ -76,6 +77,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布
     );
   `)
 
+  await pool.query(tablesSql('postgres').ragJobs)
   const app = createApp({
     appName: '合成 Mind 画布集成测试 Host',
     isReady: async () => true,
@@ -214,7 +216,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布
 
     const createdNoteResponse = await fetch(`${base}/${initial.id}/notes`, {
       method: 'POST', headers: ownerHeaders,
-      body: JSON.stringify({ title: '  独立便签  ', contentMd: '# 待办\n\n- 完成画布', color: 'blue', x: 12, y: 24, w: 120, h: 80 }),
+      body: JSON.stringify({ title: '  独立便签  ', contentMd: '# 待办\n\n- 完成画布', color: 'project:sky', x: 12, y: 24, w: 120, h: 80 }),
     })
     assert.equal(createdNoteResponse.status, 201)
     const createdNote = await createdNoteResponse.json() as {
@@ -226,7 +228,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布
 
     const editedNoteResponse = await fetch(`${origin}/api/v1/mind/nodes/${createdNote.node.id}`, {
       method: 'PATCH', headers: ownerHeaders,
-      body: JSON.stringify({ version: 1, title: '已完成', contentMd: '## 已更新', color: 'teal' }),
+      body: JSON.stringify({ version: 1, title: '已完成', contentMd: '## 已更新', color: 'project:teal' }),
     })
     assert.equal(editedNoteResponse.status, 200)
     const editedNote = await editedNoteResponse.json() as {
@@ -235,7 +237,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布
       refType: null; refId: null; refSnapshot: null;
     }
     assert.deepEqual(editedNote, {
-      id: createdNote.node.id, kind: 'canvas_note', title: '已完成', contentMd: '## 已更新', color: 'teal',
+      id: createdNote.node.id, kind: 'canvas_note', title: '已完成', contentMd: '## 已更新', color: 'project:teal',
       capturedAt: editedNote.capturedAt, version: 2, createdAt: editedNote.createdAt,
       updatedAt: editedNote.updatedAt, deletedAt: null, refType: null, refId: null, refSnapshot: null,
     })
@@ -261,12 +263,12 @@ test('Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布
     assert.ok(ordinaryNoteId > 0)
     const addedResponse = await fetch(`${base}/${initial.id}/items`, {
       method: 'POST', headers: ownerHeaders,
-      body: JSON.stringify({ nodeId: ordinaryNoteId, x: 14, y: 28, w: 280, h: 160, z: 0, data: { color: 'blue' } }),
+      body: JSON.stringify({ nodeId: ordinaryNoteId, x: 14, y: 28, w: 280, h: 160, z: 0, data: { color: 'project:sky' } }),
     })
     assert.equal(addedResponse.status, 201)
     const added = await addedResponse.json() as { id: number; nodeId: number; x: number; y: number; z: number; data: object }
     assert.deepEqual({ nodeId: added.nodeId, x: added.x, y: added.y, data: added.data }, {
-      nodeId: ordinaryNoteId, x: 14, y: 28, data: { color: 'blue' },
+      nodeId: ordinaryNoteId, x: 14, y: 28, data: { color: 'project:sky' },
     })
     const duplicateAdd = await fetch(`${base}/${initial.id}/items`, {
       method: 'POST', headers: ownerHeaders,
@@ -283,12 +285,12 @@ test('Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布
     )
     const editedItemResponse = await fetch(`${base}/${initial.id}/items/${added.id}`, {
       method: 'PATCH', headers: ownerHeaders,
-      body: JSON.stringify({ x: 30, y: 45, data: { color: 'teal' } }),
+      body: JSON.stringify({ x: 30, y: 45, data: { color: 'project:teal' } }),
     })
     assert.equal(editedItemResponse.status, 200)
     const editedItem = await editedItemResponse.json() as { x: number; y: number; data: object }
     assert.deepEqual({ x: editedItem.x, y: editedItem.y, data: editedItem.data }, {
-      x: 30, y: 45, data: { color: 'teal' },
+      x: 30, y: 45, data: { color: 'project:teal' },
     })
 
     const frontResponse = await fetch(`${base}/${initial.id}/items/${createdNote.id}/bring-to-front`, {
@@ -317,7 +319,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布
       refType: null; refId: null; refSnapshot: null;
     } }>)[0]
     assert.deepEqual(listedNote?.node, {
-      id: createdNote.node.id, kind: 'canvas_note', title: '已完成', contentMd: '## 已更新', color: 'teal',
+      id: createdNote.node.id, kind: 'canvas_note', title: '已完成', contentMd: '## 已更新', color: 'project:teal',
       capturedAt: listedNote?.node.capturedAt, version: 2, createdAt: listedNote?.node.createdAt,
       updatedAt: listedNote?.node.updatedAt, deletedAt: null, refType: null, refId: null, refSnapshot: null,
     })

@@ -1,10 +1,9 @@
-import { coveredReflectionPrefix, PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/core/agent/memory/reflection/window'
+import { PRIVATE_REFLECTION_IDLE_SECONDS, qualifiesReflectionTurn } from '@gugu/core/agent/memory/reflection/window'
 import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/core/agent/memory/owner-reflection-edits'
 import { createHash, randomUUID } from 'node:crypto'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { Pool, PoolClient } from 'pg'
-import { decryptEncryptedString, encryptEncryptedString } from '../../../../adapters/security/encrypted-string.js'
-import type { PrepareCompactedReflection } from '../../chat/compact.js'
+import { decryptEncryptedString } from '../../../../adapters/security/encrypted-string.js'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
 import type { AgentReflectionTurn } from './queue.js'
 import type { createReflectionModelScope } from '../../llm/recovery.js'
@@ -190,38 +189,6 @@ export function createPostgresWebReflectionIntervals(options: {
     `, [identity.sessionId, identity.ownerId, coveredUserIds])
   }
 
-  const prepareCompaction: PrepareCompactedReflection = async (identity, coveredUserIds) => {
-    const secret = options.secretKey
-    if (!secret || !compactionEnabled || !coveredUserIds.length) return null
-    const { rows: [row] } = await pool.query<Pick<Interval, 'pending' | 'batch_limit'>>(`
-      SELECT pending,batch_limit FROM web_reflection_intervals
-      WHERE session_id=$1 AND user_id=$2 AND frozen='[]'::jsonb
-    `, [identity.sessionId, identity.ownerId])
-    if (!row || row.pending[0]?.compactionCandidate) return null
-    const prefix = coveredReflectionPrefix(row.pending, coveredUserIds, anchor => [anchor.userMessageId])
-    const boundary = prefix.findIndex(anchor => anchor.modelScope !== prefix[0]?.modelScope)
-    const turns = prefix.slice(0, Math.min(row.batch_limit, boundary < 0 ? prefix.length : boundary))
-    if (!turns.length) return null
-    const userIds = turns.map(turn => turn.userMessageId)
-    return {
-      userIds,
-      async stage(client, candidate, evidence) {
-        const output = parseCompactionReflectionEdits(candidate)
-        if (!output) return
-        const sealed = encryptEncryptedString(secret, JSON.stringify({
-          owner: identity.ownerId, session: identity.sessionId, ids: userIds, output, evidence,
-        }))
-        await client.query(`
-          UPDATE web_reflection_intervals SET pending=jsonb_set(pending,'{0,compactionCandidate}',to_jsonb($4::text),true)
-          WHERE session_id=$1 AND user_id=$2 AND frozen='[]'::jsonb
-            AND NOT ((pending->0) ? 'compactionCandidate')
-            AND (SELECT jsonb_agg(value ORDER BY ord) FROM jsonb_array_elements(pending) WITH ORDINALITY AS a(value,ord)
-                 WHERE ord<=jsonb_array_length($3::jsonb))=$3::jsonb
-        `, [identity.sessionId, identity.ownerId, JSON.stringify(turns), sealed])
-      },
-    }
-  }
-
   async function claim() {
     const token = randomUUID()
     const at = now()
@@ -309,5 +276,5 @@ export function createPostgresWebReflectionIntervals(options: {
     }
   }
 
-  return { enqueue, claim, stageCompaction, prepareCompaction }
+  return { enqueue, claim, stageCompaction }
 }

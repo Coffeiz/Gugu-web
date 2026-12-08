@@ -29,11 +29,23 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
   const data = join(root, 'db')
   let pool: Pool | undefined
   let started = false
+  let admin: Pool | undefined
+  let database: string | undefined
   try {
-    await command('initdb', ['-D', data, '-U', 'memory_test', '-A', 'trust', '--no-locale'])
-    await command('pg_ctl', ['-D', data, '-l', join(root, 'postgres.log'), '-o', `-c listen_addresses='' -k ${root}`, '-w', 'start'])
-    started = true
-    pool = new Pool({ host: root, database: 'postgres', user: 'memory_test', port: 5432 })
+    const external = process.env.GUGU_WEBUI_TEST_DATABASE_URL
+    if (external) {
+      admin = new Pool({ connectionString: external })
+      database = `gugu_memory_${randomUUID().replaceAll('-', '')}`
+      await admin.query(`CREATE DATABASE "${database}"`)
+      const scoped = new URL(external)
+      scoped.pathname = '/' + database
+      pool = new Pool({ connectionString: scoped.toString() })
+    } else {
+      await command('initdb', ['-D', data, '-U', 'memory_test', '-A', 'trust', '--no-locale'])
+      await command('pg_ctl', ['-D', data, '-l', join(root, 'postgres.log'), '-o', `-c listen_addresses='' -k ${root}`, '-w', 'start'])
+      started = true
+      pool = new Pool({ host: root, database: 'postgres', user: 'memory_test', port: 5432 })
+    }
     const owner = randomUUID()
     const other = randomUUID()
     await pool.query('CREATE SCHEMA gugu_sync; CREATE TABLE public.users(id uuid PRIMARY KEY)')
@@ -351,6 +363,9 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
     })
   } finally {
     await pool?.end()
+    if (admin) {
+      try { if (database) await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`) } finally { await admin.end() }
+    }
     if (started) await command('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop'])
     await rm(root, { recursive: true, force: true })
   }

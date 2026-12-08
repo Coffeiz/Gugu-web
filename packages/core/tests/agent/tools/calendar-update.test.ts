@@ -13,7 +13,7 @@ import type { SqlDataRuntime } from '../../../src/data/runtime.js'
 let core: SqlDataRuntime, folder: string, owner: string, published: unknown[], allowed: boolean
 const now = Date.parse('2026-11-17T00:00:00.000Z')
 const call = (input: unknown, id = 'update-call'): ToolCall => ({ id, name: 'update_event', input })
-const scope = (ownerId = owner) => ({ identity: { ownerId, sessionId: '77', runId: 'calendar-update' }, roundId: 'round-1', signal: new AbortController().signal, resolution: null })
+const scope = (ownerId = owner) => ({ identity: { ownerId, sessionId: '77', runId: 'calendar-update' }, roundId: 'round-1', signal: new AbortController().signal, resolution: null, async execute() { throw new Error('日历工具不执行进程') } })
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'gugu-calendar-update-'))

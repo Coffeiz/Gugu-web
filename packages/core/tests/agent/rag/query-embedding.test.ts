@@ -68,8 +68,8 @@ describe('1.7.7 RAG query embedding transport boundary', () => {
   it('keeps query vectors isolated by model and dimensions', async () => {
     const requests: string[] = []
     const transport: ProviderTransport = { async request(request) {
-      const model = String(request.body.model)
-      requests.push(`${model}:${String(request.body.dimensions)}`)
+      const model = String((request.body as Record<string, unknown>).model)
+      requests.push(`${model}:${String((request.body as Record<string, unknown>).dimensions)}`)
       const vector = model === 'embed-v1' ? [0.25, -0.5] : [0.75, -1, 0.5]
       return response(200, jsonBody({ data: [{ embedding: vector }] }))
     } }

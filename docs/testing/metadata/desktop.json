@@ -20,7 +20,7 @@
     "layer": "L2",
     "owner": "apps/desktop/src/main/auth",
     "productionEntry": "createDesktopWorkspaces → CoreHost.launch",
-    "keyBehavior": "旧数据迁移、本地及远程账号的 SQLite 与文件隔离、同步待上传记录保留、跨服务器 UID 冲突处理",
+    "keyBehavior": "旧数据迁移、并行启动本地与远程 Core 时的 SQLite 与文件隔离、同步待上传记录保留、跨服务器 UID 冲突处理",
     "ci": "desktop-vitest"
   },
   "apps/ui/tests/desktop/DesktopShell.test.ts": {

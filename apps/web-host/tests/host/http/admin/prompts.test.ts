@@ -1,3 +1,4 @@
+import type { FastifyRequest, FastifyReply } from 'fastify'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -57,14 +58,14 @@ test('生产 Host 为管理员提示词列表和正文提供受保护的文件�
     appName: '合成应用', isReady: async () => true,
     adminAuth: {
       registerRoutes() {}, async verifyAdmin() { return true },
-      async requireAdmin(request, reply) {
+      async requireAdmin(request: FastifyRequest, reply: FastifyReply) {
         if (request.headers.authorization !== 'test-admin') return reply.code(401).send({ detail: '管理员认证失败' })
       },
     },
     adminPrompts: {
       root,
       adminUsername: () => 'synthetic-admin',
-      async writeAuditLog(_username, action, description) { audit.push({ action, description }) },
+      async writeAuditLog(_username: string, action: string, description: string) { audit.push({ action, description }) },
     },
   } as unknown as Parameters<typeof createApp>[0])
   try {

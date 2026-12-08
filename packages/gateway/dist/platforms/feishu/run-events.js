@@ -27,7 +27,10 @@ export function createFeishuRunEventProjector(options = {}) {
                 return [{ type: 'round_end' }];
             if (event.type === 'final') {
                 const charts = await parser.finish();
-                return [...charts, { type: 'final', text: typeof payload.text === 'string' ? payload.text : '', cancelled: payload.status === 'cancelled', hasFiles: Array.isArray(payload.files) && payload.files.length > 0 }];
+                const creditExhausted = payload.status === 'failed' && payload.errorCode === 'insufficient_credits';
+                return [...charts, { type: 'final', text: !creditExhausted && typeof payload.text === 'string' ? payload.text : '',
+                        cancelled: payload.status === 'cancelled', ...(creditExhausted ? { creditExhausted } : {}),
+                        hasFiles: Array.isArray(payload.files) && payload.files.length > 0 }];
             }
             return [];
         },

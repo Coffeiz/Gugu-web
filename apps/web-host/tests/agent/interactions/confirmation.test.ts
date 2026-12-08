@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { Pool } from 'pg'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { AgentDispatchLease } from '../../../src/modules/agent/run/dispatch.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation } from '../../../src/modules/agent/tools/confirm.js'
@@ -59,11 +60,11 @@ test('可信确认只对当前活动 owner/run、账号和 fencing dispatch 返�
   let queries = 0, accessReads = 0
   let user = { security_version: 12, is_active: true, account_status: 'active' }
   const authority = createWebAgentConfirmationAuthorization({
-    pool: { async query(_query: string, values?: unknown[]) {
+    pool: { query: (async (_query: string, values?: unknown[]) => {
       queries++
       assert.deepEqual(values, [identity.ownerId, identity.sessionId, identity.runId, lease.token, lease.fence])
       return { rows: [{ ...user }], rowCount: 1 } as never
-    } },
+    }) as Pool['query'] },
     lease,
     async accessVersion(candidate) { accessReads++; assert.deepEqual(candidate, identity); return 'provider-access-v1' },
   })
@@ -84,10 +85,10 @@ test('可信确认只对当前活动 owner/run、账号和 fencing dispatch 返�
 
   const resumedLease = { ...lease, token: 'resumed-token', fence: lease.fence + 1 }
   const resumed = createWebAgentConfirmationAuthorization({
-    pool: { async query(_query: string, values?: unknown[]) {
+    pool: { query: (async (_query: string, values?: unknown[]) => {
       assert.deepEqual(values, [identity.ownerId, identity.sessionId, identity.runId, resumedLease.token, resumedLease.fence])
       return { rows: [{ ...user }], rowCount: 1 } as never
-    } },
+    }) as Pool['query'] },
     lease: resumedLease,
     async accessVersion() { return 'provider-access-v1' },
   })

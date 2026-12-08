@@ -13,7 +13,7 @@ import { cloudAttachmentReferences, createCloudAttachmentCodec } from '../src/ma
 
 it.each([
   { provider: 'openai', model: 'gpt-audio', api_format: 'openai', kind: 'audio', ext: 'wav', suffix: 'chat/completions', wireType: 'input_audio' },
-  { provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic', kind: 'video', ext: 'mp4', suffix: 'messages', wireType: 'video' },
+  { provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic', kind: 'video', ext: 'mp4', suffix: 'messages', wireType: 'video', host: '127.1' },
   { provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic', kind: 'video', ext: 'mp4', suffix: 'messages', wireType: 'video', large: true },
 ])('将 $kind 附件作为模型输入发送到云推理接口', async fixture => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-cloud-media-'))
@@ -56,7 +56,7 @@ it.each([
     if (address === null || typeof address === 'string') throw new Error('测试服务未启动')
     const path = '/api/v1/desktop/inference/v1'
     const config = { provider: fixture.provider, api_format: fixture.api_format, model: fixture.model,
-      audio: true, video: true, base_url: 'http://127.0.0.1:' + address.port + path }
+      audio: true, video: true, base_url: 'http://' + (fixture.host ?? '127.0.0.1') + ':' + address.port + path }
     const factory = createDesktopRunModelTransport(config, modelId, undefined, async (id, url) => {
       expect(id).toBe(modelId)
       expect([config.base_url + '/' + fixture.suffix, config.base_url + '/media/video/' + preset]).toContain(url)

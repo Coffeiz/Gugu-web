@@ -48,7 +48,7 @@ describe('useMindRefActions', () => {
     const openPreview = vi.fn(() => true)
     const download = vi.fn(async () => {})
     app.provide(fileOpenAccessKey, {
-      canOpenInSystem: () => canOpenInSystem, openInSystem, getOpenPreference: () => 'preview',
+      canOpenInSystem: () => canOpenInSystem, openInSystem, getOpenPreference: () => 'system',
     }).provide(openPlatformPreviewKey, openPreview)
       .provide(pathFileAccessKey, { ...pathFilesApi, download })
     const { openMindRef } = app.runWithContext(useMindRefActions)
@@ -60,7 +60,7 @@ describe('useMindRefActions', () => {
     expect(openInSystem.mock.calls).toEqual(canOpenInSystem ? [[clip]] : [])
     expect(download.mock.calls).toEqual(canOpenInSystem ? [] : [[clip]])
     expect(openPreview).not.toHaveBeenCalled()
-    await expect(openMindRef('file', encode(jpg))).resolves.toBe(true)
+    await expect(openMindRef('file', encode(jpg), { preferPreview: true })).resolves.toBe(true)
     expect(openPreview).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ext: 'jpg', workspaceFile: jpg }))
     expect(openInSystem).toHaveBeenCalledTimes(Number(canOpenInSystem))
     expect(download).toHaveBeenCalledTimes(Number(!canOpenInSystem))

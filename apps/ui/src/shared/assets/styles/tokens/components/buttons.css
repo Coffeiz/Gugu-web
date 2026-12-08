@@ -12,6 +12,12 @@
   --button-press-opacity: var(--button-feedback-opacity, .93);
   --button-press-duration: var(--button-feedback-duration, 120ms);
   --button-press-easing: var(--button-feedback-easing, ease);
+
+  /* 按钮悬停投影：取主题层的 --theme-shadow-control*，静止档与悬停档都固定三层
+     （静止档三层全透明），层数一致才能平滑插值。大卡片走 --elevation-card-hover，
+     两者不共用同一档：按钮只有 34px 高，用大投影会被收进控件内部。 */
+  --button-shadow-rest: var(--theme-shadow-control-rest, 0 3px 5px rgba(0,0,0,0), 0 10px 18px rgba(0,0,0,0), 0 20px 36px rgba(0,0,0,0));
+  --button-shadow-hover: var(--theme-shadow-control, 0 3px 5px rgba(0,0,0,.06), 0 10px 18px rgba(0,0,0,.09), 0 20px 36px rgba(0,0,0,.11));
 }
 
 @media (prefers-reduced-motion: reduce) {

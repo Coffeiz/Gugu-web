@@ -336,10 +336,12 @@ export interface ContextData {
 export interface ContextLoadPolicy {
   loadOwnerContext: boolean
   memoryEnabled: boolean
+  /** 群聊显式授权的群主记忆，不授予私聊业务上下文。 */
+  groupOwnerMemoryEnabled?: boolean
 }
 
 export interface ContextSourceSelection {
-  scene?: import('./scenes/index.js').AgentScene
+  scene?: import('./scenes/policy.js').AgentScene
   modelIdentity: string
   contextWindow: number
   locale: string

@@ -210,7 +210,7 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
     const liveSignal = AbortSignal.timeout(5000)
     const operations = new Set<string>()
     while (operations.size < 2) {
-      const message = await live.next(liveSignal)
+      const message: import('../../../src/adapters/cache/redis-live-subscription.js').LiveSubscriptionMessage | null = await live.next(liveSignal)
       assert.ok(message)
       const change = JSON.parse(message.data)
       if (change.resource !== 'sessions' || change.payload?.messages_changed !== true) continue

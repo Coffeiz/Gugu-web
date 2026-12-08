@@ -25,6 +25,7 @@ test('父会话投影子运行确认并提交到原子运行，父取消拒绝�
       CREATE TABLE interaction_actions (id integer,prompt_id integer,token_hash text,action_type text,option_id text,
         context_json jsonb,status text,expires_at timestamptz,consumed_at timestamptz,consumed_event_id text);
       CREATE TABLE agent_subagent_deliveries (owner_id text,parent_session_id text,parent_run_id text,child_id text,child_run_id text,status text);
+      CREATE TABLE agent_subagent_background_waits(owner_id text,parent_session_id text,child_parent_run_id text,child_id text,resolution text);
       CREATE TABLE agent_subagent_executions (child_session_id integer,child_run_id text);
       CREATE TABLE users (id uuid,security_version integer,is_active boolean,account_status text);
       CREATE TABLE agent_run_leases (user_id uuid,session_id integer,run_id text,expires_at timestamptz);
@@ -59,6 +60,14 @@ test('父会话投影子运行确认并提交到原子运行，父取消拒绝�
     const signal = AbortSignal.timeout(5000)
     assert.equal(await authority.authorize(executor, signal), '3:synthetic-scope')
     assert.equal(await authority.authorize(parent, signal), null)
+    await pool.query("UPDATE agent_run_checkpoints SET status='completed' WHERE run_id='parent-run'")
+    assert.equal(await authority.authorize(executor, signal), null, '已结束父运行不能单独授权')
+    await pool.query("INSERT INTO agent_subagent_background_waits VALUES ($1,'7','parent-run','eafb1234',NULL)", [owner])
+    assert.equal(await authority.authorize(executor, signal), '3:synthetic-scope', '后台等待保留对应子运行的权限')
+    await pool.query("UPDATE agent_subagent_background_waits SET resolution='completed'")
+    assert.equal(await authority.authorize(executor, signal), null, '已结算等待不再授权')
+    await pool.query("UPDATE agent_run_checkpoints SET status='waiting' WHERE run_id='parent-run'")
+
     const wrongParent = createWebDelegatedConfirmationAuthorization(db, { ...parent, runId: 'wrong-parent' }, executor, 'synthetic-scope')
     assert.equal(await wrongParent.authorize(executor, signal), null)
     const service = createAgentInteractionRespondService({

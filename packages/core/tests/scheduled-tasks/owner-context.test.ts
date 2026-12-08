@@ -101,7 +101,7 @@ describe('定时任务 owner 上下文', () => {
   ])('模型请求只带当前范围选定的人格 $expected（渠道 $channels）', async ({ group, channels, enabled, expected }) => {
     const { load } = fixture(true, group, enabled, channels)
     const { input } = await load(identity, new AbortController().signal)
-    expect(input.systemPrompt.match(/默认人格|个人自定义人格|群聊自定义人格/gu)).toEqual([expected])
+    expect(input.systemPrompt!.match(/默认人格|个人自定义人格|群聊自定义人格/gu)).toEqual([expected])
   })
 
   it('关闭长期记忆时跳过记忆读取', async () => {

@@ -37,10 +37,10 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证读取 owner 会话与�
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 4 })
   pools.push(pool)
   await pool.query(`
-    CREATE TABLE workspaces (id integer PRIMARY KEY, name text NOT NULL);
+    CREATE TABLE workspaces (id integer PRIMARY KEY, name text NOT NULL,user_id uuid,enabled boolean DEFAULT TRUE,kind text DEFAULT 'directory',directory_id integer,project_id integer);
     CREATE TABLE conversation_sessions (
       id integer PRIMARY KEY, user_id uuid NOT NULL, title text NOT NULL,
-      source text, chat_type text, workspace_id integer, session_context jsonb,
+      source text, title_locked boolean DEFAULT FALSE, chat_type text, workspace_id integer, session_context jsonb,
       updated_at timestamptz NOT NULL, created_at timestamptz NOT NULL,
       execution_state text, active_run_id text,
       pending_message_count integer NOT NULL DEFAULT 0, bot_id integer

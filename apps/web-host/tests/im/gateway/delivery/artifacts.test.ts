@@ -131,13 +131,13 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`); pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}`, max: 3 })
     await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,source text,bot_id text,chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text);
+      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
       CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint)`)
     await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL)", [owner])
     const db = pool
     for (const kind of ['telegram', 'feishu', 'qq', 'wechat'] as const) {
-      const c = context(kind), p = platform(kind)
+      const c = context(kind), p = platform(kind, undefined, true)
       await db.query('DELETE FROM chat_attachments'); await db.query('DELETE FROM gugu_im_inbound_receipts'); await db.query('DELETE FROM conversation_messages')
       const proof = receipt(c)
       await db.query("INSERT INTO conversation_messages VALUES(11,91,$1,'user','c2c',$2,3,$3),(12,91,'later','user','c2c',$2,4,'later')", [c.identity.runId, c.scope.platformUserId, proof.im_platform_message_id])
@@ -152,7 +152,7 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
         assert.equal(p.requests.length, count)
         if (kind === 'telegram') {
           const groupScope: ImAttachmentScope = { ...c.scope, chatType: 'group', chatId: '-777' }
-          const groupActor = resolveImActor({ ...groupScope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: ['send_file', 'read_file'] }))
+          const groupActor = resolveImActor({ ...groupScope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: ['send_item', 'read_file'] }))
           await db.query("UPDATE conversation_sessions SET source='telegram',bot_id='91',chat_type='group',chat_id='-777'")
           await db.query("UPDATE conversation_messages SET chat_type='group'")
           await db.query("UPDATE gugu_im_inbound_receipts SET chat_type='group'")
@@ -195,7 +195,7 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
             assert.equal(p.requests.length, beforeTamper, '整个批次逐锚验证之前不能上传或发送')
           }
           const groupScope: ImAttachmentScope = { ...c.scope, chatType: 'group', chatId: 'oc_synthetic_group' }
-          const groupActor = resolveImActor({ ...groupScope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: ['send_file', 'read_file'] }))
+          const groupActor = resolveImActor({ ...groupScope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: ['send_item', 'read_file'] }))
           const groupFacts = [c.payload, last].map(fact => ({ ...fact, chat_type: 'group' as const, chat_id: groupScope.chatId! }))
           await db.query("UPDATE conversation_sessions SET source='feishu',bot_id='91',chat_type='group',chat_id=$1", [groupScope.chatId])
           await db.query("UPDATE conversation_messages SET chat_type='group'")
@@ -217,7 +217,7 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
           assert.equal(p.requests.length, groupCount)
           await db.query("UPDATE conversation_sessions SET source='web',bot_id=NULL,chat_type=NULL,chat_id=NULL")
         }
-        if (kind === 'qq') { assert.equal(p.requests.filter(r => r.method === 'PUT').length, 2); assert.equal(p.requests.filter(r => r.url.endsWith('/messages')).length, 2) }
+        if (kind === 'qq') { assert.equal(p.requests.filter(r => r.method === 'PUT').length, 1); assert.equal(p.requests.filter(r => r.url.endsWith('/messages')).length, 1) }
         if (kind === 'wechat') { const cdn = p.requests.find(r => r.url.includes('/c2c/upload'))!; assert.notDeepEqual(Buffer.from(cdn.body as Uint8Array), data) }
       } finally { await p.close() }
     }

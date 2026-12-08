@@ -85,7 +85,7 @@ test('规范命令菜单只公开可用命令且保留各自插入文本', async
     const response = await app.inject({ method: 'GET', url: '/api/v1/agent/commands' })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json().commands.map((item: { command: string }) => item.command), [
-      '/stop', '/status', '/compact', '/goal', '/new', '/memory', '/forget', '/workspace', '/auto', '/help',
+      '/stop', '/status', '/compact', '/goal', '/new', '/memory', '/forget', '/workspace', '/model', '/auto', '/help',
     ])
     assert.equal(response.json().commands.find((item: { command: string }) => item.command === '/goal').insert, '/goal ')
   } finally {

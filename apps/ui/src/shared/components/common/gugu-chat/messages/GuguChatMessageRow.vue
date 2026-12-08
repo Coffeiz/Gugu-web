@@ -119,11 +119,19 @@
       </div>
     </Transition>
   </template>
-  <div v-if="msg.role === 'user' && msg.runOutcome" class="msg-run-outcome" role="status">
-    <span class="msg-run-outcome-label">
-      {{ t(msg.runOutcome.status === 'interrupted' ? 'chatUi.runInterrupted' : 'chatUi.runFailed') }}
-    </span>
-    <span v-if="runOutcomeDetail">{{ runOutcomeDetail }}</span>
+  <div v-if="msg.runOutcome && (msg.role === 'user' || msg.runOutcome.errorCode === 'insufficient_credits')" class="msg-run-outcome" :class="{ 'is-credit-error': msg.runOutcome.errorCode === 'insufficient_credits' }" role="status">
+    <template v-if="msg.runOutcome.errorCode === 'insufficient_credits'">
+      <span class="msg-run-outcome-label">{{ t('auth.insufficientCredits') }}</span>
+      <ActionButton v-if="billingUrl" fit :href="billingUrl" target="_blank" rel="noopener noreferrer">
+        {{ t('auth.openBilling') }}
+      </ActionButton>
+    </template>
+    <template v-else>
+      <span class="msg-run-outcome-label">
+        {{ t(msg.runOutcome.status === 'interrupted' ? 'chatUi.runInterrupted' : 'chatUi.runFailed') }}
+      </span>
+      <span v-if="runOutcomeDetail">{{ runOutcomeDetail }}</span>
+    </template>
   </div>
   <!-- 卡片与正文共用应用内导航；外部链接由浏览器打开。 -->
   <div v-if="msg.linkButtons?.buttons?.length" class="msg-link-buttons interaction-bubble" role="group" :aria-label="msg.linkButtons.message || t('chatUi.gugu')">
@@ -179,7 +187,7 @@ import {
   isImageFile, isAnimatedImageFile, canPreview, attachmentName,
   fmtSize, fmtDur, displayQQFaces,
 } from './messageDisplay'
-import { chatAttachmentImageKey } from '../conversation/chatPresentationAccess'
+import { chatBillingUrlKey, chatAttachmentImageKey } from '../conversation/chatPresentationAccess'
 import { makeLazyThumbDirective } from './lazyThumbDirective'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
 import { formatToolDuration } from './tools/toolActivity'
@@ -309,6 +317,8 @@ const emit = defineEmits<{
   referenceClick: [reference: ChatReference]
 }>()
 
+const readBillingUrl = inject(chatBillingUrlKey)
+const billingUrl = computed(() => readBillingUrl?.())
 const readAttachmentImage = inject(chatAttachmentImageKey)
 const vLazyThumb = makeLazyThumbDirective('card', readAttachmentImage)
 // QQ 表情需要保留 GIF/动画 WebP，不能走会转成 JPEG 的 card 缩略图端点。
@@ -400,6 +410,16 @@ function onBodyClick(event: MouseEvent) {
   color: var(--text-muted);
   font-size: 11px;
   line-height: 1.45;
+}
+
+.msg-run-outcome.is-credit-error {
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--danger-button-border);
+  border-radius: var(--radius-xs);
+  background: var(--status-danger-bg);
+  font-size: var(--font-size-sm);
 }
 
 .msg-run-outcome-label {

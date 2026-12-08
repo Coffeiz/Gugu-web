@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { PoolClient } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { applyAgentSnapshotMigration, checkAgentSnapshotMigration } from '@gugu/database/postgres/migrations/0004_agent_snapshots'
 
 test('隔离 PostgreSQL：只读检查、并发迁移、重复执行与真实结构拒绝', { skip: !process.env.GUGU_WEBUI_TEST_DATABASE_URL && '需要隔离 PostgreSQL' }, async () => {

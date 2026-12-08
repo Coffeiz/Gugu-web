@@ -33,15 +33,15 @@ test('文件技能管理验证身份、使用可信 owner 和版本，并拒绝�
     assert.deepEqual(calls[0], ['create', 'trusted-owner', { name: '示例', description_short: '摘要', description_long: null,
       category: 'personal', related_tools: [], body: '正文', enabled: true }, 'editor'])
     assert.equal((await app.inject({ method: 'PATCH', url: '/api/v1/skills/files/demo', headers,
-      payload: { expectedDigest: digest, patch: { enabled: false } } })).statusCode, 200)
+      payload: { source: 'user', expectedDigest: digest, patch: { enabled: false } } })).statusCode, 200)
     assert.deepEqual(calls[1], ['update', 'trusted-owner', 'demo', digest, { enabled: false }, 'editor'])
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/skills/files/demo/delete', headers,
-      payload: { expectedDigest: digest } })).statusCode, 200)
+      payload: { source: 'user', expectedDigest: digest } })).statusCode, 200)
     assert.deepEqual(calls[2], ['delete', 'trusted-owner', 'demo', digest, 'editor'])
     assert.equal((await app.inject({ method: 'PATCH', url: '/api/v1/skills/files/missing', headers,
-      payload: { expectedDigest: digest, patch: { name: '新名' } } })).statusCode, 404)
+      payload: { source: 'user', expectedDigest: digest, patch: { name: '新名' } } })).statusCode, 404)
     assert.equal((await app.inject({ method: 'PATCH', url: '/api/v1/skills/files/demo', headers,
-      payload: { expectedDigest: 'invalid', patch: { name: '新名' } } })).statusCode, 422)
+      payload: { source: 'user', expectedDigest: 'invalid', patch: { name: '新名' } } })).statusCode, 422)
     for (const [method, url] of [['POST', '/api/v1/skills'], ['PATCH', '/api/v1/skills/U1'], ['DELETE', '/api/v1/skills/U1']] as const)
       assert.equal((await app.inject({ method, url, headers, payload: {} })).statusCode, 404)
   } finally { await app.close() }

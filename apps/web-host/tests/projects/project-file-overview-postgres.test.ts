@@ -27,6 +27,7 @@ test('项目工作区关联检查 owner、保留文件，并通过项目概览�
         name text, kind text, enabled boolean, is_default boolean DEFAULT FALSE, updated_at timestamptz DEFAULT now());
       CREATE TABLE conversation_sessions (id integer, user_id uuid, workspace_id integer)`)
     await projectWorkspaces.apply(pool)
+    await pool.query('ALTER TABLE project_workspace_directories ADD COLUMN active boolean NOT NULL DEFAULT FALSE')
     const owner = randomUUID(), other = randomUUID()
     await pool.query("INSERT INTO projects VALUES (1,$1,'合成项目','2026-01-01',now(),NULL),(2,$2,'他人项目','2026-01-01',now(),NULL)", [owner, other])
     const project = join(root, owner, '项目文件', '2026', '01', '合成项目 #1')
@@ -62,7 +63,7 @@ test('项目工作区关联检查 owner、保留文件，并通过项目概览�
     assert.equal(await apply(identity, args, signal), true)
     assert.equal(await apply(identity, args, signal), false)
     const bound = await readWebProjectWorkspaceLinks(pool, owner, 1)
-    assert.deepEqual(bound, [{ id: 31, name: '样本目录', available: true,
+    assert.deepEqual(bound, [{ id: 31, directoryId: 7, active: true, name: '样本目录', available: true,
       location: { kind: 'sandbox', value: '/workspace/stable-root' } }])
     if (process.platform === 'linux') assert.deepEqual((await read(identity, 1, signal)).workspaces, bound)
     assert.equal(await apply(identity, { ...args, bound: false }, signal), true)

@@ -1,3 +1,4 @@
+import { initialCheckpoint } from '../../fixtures/run-checkpoint.js'
 import { flushBackgroundWaits, registerBackgroundWait } from '../../../src/agent/subagent/background-wait.js'
 import { createAgentInbox } from '../../../src/agent/subagent/inbox.js'
 import { desktopFileReferenceKey, readDesktopTurnReferences, resolveDesktopChatReferences } from '../../../src/agent/sessions/desktop-references.js'
@@ -22,6 +23,7 @@ import { createSqliteAgentPersistence, createSqliteAgentRuntime } from '../../..
 import { admitSqliteBackgroundWake, createSqliteAgentAdmission } from '../../../src/agent/run/sqlite-admission.js'
 import { createSqliteAgentRunCoordination } from '../../../src/agent/run/sqlite-coordination.js'
 import { applySqliteAgentSnapshot, createSqliteAgentSessionSource } from '../../../src/agent/context/sqlite-source.js'
+import { savePreparedContext } from '../../../src/agent/context/history/attachment-refs.js'
 import { prepareContext } from '../../../src/agent/context/assemble.js'
 import { selectSessionHistory, restoreHistoryForRequest } from '../../../src/agent/context/history/ordering.js'
 import { formatAgentHistoryMessageTime } from '../../../src/agent/context/history/time.js'
@@ -29,12 +31,12 @@ import { contentText } from '../../../src/agent/context/compaction.js'
 import { MessageArea, stableJson } from '../../../src/agent/context/history/canonical-history.js'
 import { createConversationRagSource } from '../../../src/agent/rag/conversation-index-source.js'
 import { createSqlRagRebuildWorker } from '../../../src/agent/rag/rebuild-worker.js'
-import { prepareSqliteHistorySummary, writeSqliteAgentHistory } from '../../../src/agent/run/sqlite-history.js'
+import { writeSqliteAgentHistory } from '../../../src/agent/run/sqlite-history.js'
 import { contextAccessScopeHash, createCanonicalSourceLoader } from '../../../src/agent/context/prepare.js'
 import { ProviderStreamSanitizer, stripThinking } from '../../../src/agent/providers/index.js'
 import type { CanonicalRunContext, CurrentUser, RunCheckpoint, RunEvent } from '../../../src/agent/models.js'
 
-it('旧版桌面快照升级后可恢复，未变上下文复用密文且提交失败不会推进版本', async () => {
+it('桌面快照重启后可恢复，未变上下文复用密文且提交失败不会推进版本', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-checkpoint-context-'))
   const path = join(directory, 'core.db')
   try {
@@ -50,8 +52,6 @@ it('旧版桌面快照升级后可恢复，未变上下文复用密文且提交�
       legacy = { identity, version: 0, sequence: 0, status: 'running', phase: 'provider', context } as RunCheckpoint<typeof context>
       const { nonce, payload } = createAgentRunCodec(secret).encryptCheckpoint(legacy)
       await db.transaction().execute(async tx => {
-        await sql`DROP TABLE desktop_agent_checkpoint_context`.execute(tx)
-        await sql`DELETE FROM gugu_logical_migrations WHERE id='0062_desktop_checkpoint_context'`.execute(tx)
         await sql`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload)
           VALUES(${original.ownerId.replaceAll('-', '')},${session.id},${identity.runId},0,0,'running','provider',${nonce},${payload})`.execute(tx)
       })
@@ -455,8 +455,8 @@ it('桌面追问沿用本会话前一条图片引用的槽位，其他会话和 
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
       const db = runtime.db
-      const session = await createDesktopAgentSession(db, ownerId, '合成会话')
-      const other = await createDesktopAgentSession(db, ownerId, '另一合成会话')
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+      const other = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '另一合成会话'))
       const admission = createSqliteAgentAdmission(db)
       const photo = { type: 'file', id: 'drop-synthetic-photo', label: '合成.png' }
       const references = [{ type: 'file', id: 'drop-synthetic-text', label: '合成.txt' }, photo]
@@ -471,7 +471,7 @@ it('桌面追问沿用本会话前一条图片引用的槽位，其他会话和 
         async () => ({ name: photo.label, path: '/Users/synthetic/Desktop/合成.png', text: null }), picked.inherited)
       expect(prompt).toContain('最近明确引用的图片')
       expect(prompt).toContain('/Users/synthetic/Desktop/合成.png')
-      expect(prompt).toContain(`【引用键】"${desktopFileReferenceKey(photo.id)}"`)
+      expect(prompt).toContain(`[ID]"${desktopFileReferenceKey(photo.id)}"`)
       expect(prompt).not.toContain('/references/1')
       const outside = await admission.prepare(ownerId, { session_id: other.id, message: '再试试' })
       for (const identity of [outside.identity, { ...followUp.identity, ownerId: randomUUID() }])
@@ -551,7 +551,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
           const { currentUser } = await source.currentTurn(identity)
           expect(currentUser?.rawText).toBe(input.message)
           originalUser = currentUser
-          await expect(source.currentTurn({ ...identity, ownerId: randomUUID() })).rejects.toThrow('用户消息不存在')
+          await expect(source.currentTurn({ ...identity, ownerId: randomUUID() })).rejects.toThrow('运行消息锚点不存在')
           const snapshot = (await source.readSnapshot(identity))!
           const history = await source.historyReader.read(identity)
           expect(history.rows.map(row => row.id)).toEqual([currentUser!.persistedMessageId])
@@ -562,13 +562,20 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
             source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: currentUser!.persistedMessageId,
           })
           area.append({ role: 'assistant', content: '合成工具轮次' }, { source: 'tool_round', persistencePolicy: 'commit_on_success' })
-          const context = {
-            identity, prepared: { area: area.snapshot() }, historyBaseline: history.baselineIdentity,
+          const prepared = await prepareContext({ ...identity, history: [], fixedPrefix: [], currentUser: currentUser! }, {
+            digest: value => createHash('sha256').update(stableJson(value)).digest('hex'), nextId: randomUUID,
+            buildRag: async () => ({ tail: [] }), formatMessageTime: formatAgentHistoryMessageTime,
+          })
+          const context: CanonicalRunContext = {
+            identity, modelIdentity: 'synthetic', accessScopeHash: 'synthetic', capabilities: null,
+            replyContext: { userRequest: input.message, locale: 'zh-CN', decisionGuardEnabled: false }, contextWindow: 8000,
+            continuationRef: null, pendingRound: null, failedCompactionInput: null, currentProviderInput: null, providerCacheAnchor: null, compactions: [],
+            prepared: await savePreparedContext({ ...prepared, area }, identity, { dehydrate: async entry => entry.message, hydrate: async entry => entry.message }), historyBaseline: history.baselineIdentity,
             sourceEffects: { sessionSnapshot: {
-              expectedEpoch: snapshot.contextEpoch, expectedSnapshotHash: snapshot.snapshotHash,
+              expectedEpoch: snapshot.contextEpoch, expectedSnapshotHash: snapshot.snapshotHash, phase: 'rebuild',
               state: { ...snapshot, contextEpoch: snapshot.contextEpoch + 1, snapshotHash: 'synthetic-snapshot', context: { ...snapshot.context, timezone: 'UTC' } },
             } },
-          } as CanonicalRunContext
+          }
           const lease = (await leases.acquire(identity))!
           const started: RunEvent = { identity, id: 'started', sequence: 1, round: 0, type: 'run_started', payload: {} }
           const done: RunEvent = { identity, id: 'done', sequence: 2, round: 0, type: 'final', payload: { status: 'completed' } }
@@ -595,6 +602,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
             expect(saved?.context).not.toHaveProperty('goal_text')
             expect(saved?.context).not.toHaveProperty('goal_status')
             yield done
+            return (await store.read(identity))!
           } finally { await leases.release(identity, lease) }
         },
         async cancel() { return false },
@@ -625,7 +633,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
         buildRag: async () => ({ tail: [] }), formatMessageTime: formatAgentHistoryMessageTime,
       })
       const originalUserPrompt = contentText(prepared.area.messages[0]!.content)
-      expect(originalUserPrompt).toMatch(/^【消息时间】/)
+      expect(originalUserPrompt).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\]:/)
       const persisted = await source.historyReader.read(historyIdentity)
       const ordered = selectSessionHistory(historyIdentity, persisted.rows, persisted.baselineSeq).rows
       expect(ordered.slice(0, 2).map(row => row.content)).toEqual(['合成召回', '合成问题'])
@@ -925,7 +933,7 @@ it('Desktop 独占恢复只续跑结果就绪的等待，先结算取消且清�
         const { identity } = await admission.prepare(ownerId, { session_id: session.id, message: '合成任务' })
         const child = await deliveries.admit(identity, '派单', '合成输入', { input: { task: '合成输入' }, modelIdentity: '合成模型' })
         const lease = (await leases.acquire(identity))!
-        const checkpoint = { identity, version: 0, sequence: 0, status: 'running', phase: 'tools', round: 1,
+        const checkpoint = { ...await initialCheckpoint(identity), identity, version: 0, sequence: 0, status: 'running', phase: 'tools', round: 1,
           context: null, text: '', displayTimeline: [] } as RunCheckpoint<unknown>
         try {
           await store.create(checkpoint, lease, [])
@@ -940,7 +948,7 @@ it('Desktop 独占恢复只续跑结果就绪的等待，先结算取消且清�
       const child = await deliveries.childIdentity(interrupted.identity, interrupted.child.runId)
       expect(child).not.toBeNull()
       const childLease = (await leases.acquire(child!))!
-      const childCheckpoint = { identity: child!, version: 0, sequence: 0, status: 'running', phase: 'provider', round: 1,
+      const childCheckpoint = { ...await initialCheckpoint(child!), identity: child!, version: 0, sequence: 0, status: 'running', phase: 'provider', round: 1,
         context: null, text: '', displayTimeline: [] } as RunCheckpoint<unknown>
       await store.create(childCheckpoint, childLease, [])
       await leases.release(child!, childLease)
@@ -969,11 +977,12 @@ it('Desktop 独占恢复只续跑结果就绪的等待，先结算取消且清�
 })
 
 it.each([
-  [false, 'completed'],
-  [true, 'completed'],
-  [false, 'cancelled'],
-  [false, 'failed'],
-] as const)('SQLite 压缩按持久历史推进水位并保留原文（移除准入锚点：%s，终态：%s）', async (anchorCompacted, status) => {
+  [false, 'completed', false],
+  [true, 'completed', false],
+  [false, 'cancelled', false],
+  [false, 'failed', false],
+  [false, 'completed', true],
+] as const)('SQLite 压缩推进水位并保留原文（移除准入锚点：%s，终态：%s，精确覆盖：%s）', async (anchorCompacted, status, exactCoverage) => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sqlite-compaction-'))
   const path = join(directory, 'core.db')
   try {
@@ -981,7 +990,7 @@ it.each([
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
       const db = runtime.db
-      const session = await createDesktopAgentSession(db, ownerId, '合成会话')
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
       const at = '2026-01-01 00:00:00'
       await sql`INSERT INTO conversation_messages(session_id,conversation_seq,role,content,run_id,round_id,created_at)
         VALUES(${session.id},1,'user','旧历史','older','round-1',${at}),
@@ -1000,24 +1009,18 @@ it.each([
       if (!anchorCompacted) area.append(currentUser!.message, {
         source: 'user', persistencePolicy: 'already_persisted', persistedMessageId: currentUser!.persistedMessageId,
       })
+      const coveredId = String(history.rows.find(row => row.content === '旧历史')!.id)
+      const inlineSummary = exactCoverage ? '精确覆盖旧历史的摘要' : '本轮临时摘要'
       const context = {
         identity, prepared: { area: area.snapshot() }, historyBaseline: history.baselineIdentity,
         sourceEffects: { sessionSnapshot: { state: snapshot } },
-        compactions: [{ result: { changed: true, coversUnpersisted: true, coversUntilMessageIds: [],
-          messages: [{ role: 'user', content: '<compacted-summary>本轮临时摘要</compacted-summary>' }] } }],
+        compactions: [{ result: { changed: true, coversUnpersisted: !exactCoverage,
+          coversUntilMessageIds: exactCoverage ? [coveredId] : [],
+          messages: [{ role: 'user', content: `<compacted-summary>${inlineSummary}</compacted-summary>` }] } }],
       } as unknown as CanonicalRunContext
       const checkpoint = { identity, status, round: 12, files: [], displayTimeline: [] } as unknown as RunCheckpoint<CanonicalRunContext>
-      const candidate = status === 'completed' ? await prepareSqliteHistorySummary(db, identity, context, { async summarize(input) {
-        expect(input.compressible.map(message => message.content)).toEqual(['旧历史'])
-        expect(input.projection).toBeNull()
-        await db.transaction().execute(async tx => {
-          expect((await sql`SELECT id FROM conversation_messages WHERE role='summary'`.execute(tx)).rows).toEqual([])
-        })
-        return '旧历史的 Provider 摘要'
-      } }, new AbortController().signal) : undefined
-      if (status === 'completed') expect(candidate?.summary).toBe('旧历史的 Provider 摘要')
       const store = createSqliteAgentRunStore<CanonicalRunContext>(db, '合成密钥', {
-        writeHistory: (tx, run, history, final) => writeSqliteAgentHistory(tx, run, history, final, candidate),
+        writeHistory: writeSqliteAgentHistory,
       })
       const leases = createSqliteAgentRunLeasePort(db)
       const lease = (await leases.acquire(identity))!
@@ -1033,11 +1036,11 @@ it.each([
         expect((await sql`SELECT execution_state, active_run_id FROM conversation_sessions WHERE id=${session.id}`.execute(db)).rows)
           .toEqual([{ execution_state: 'idle', active_run_id: null }])
       } finally { await leases.release(identity, lease) }
-      const next = await source.historyReader.read({ ...identity, runId: 'next' })
+      const next = await source.historyReader.read({ ownerId: identity.ownerId, sessionId: identity.sessionId })
       expect(next.baselineSeq).toBe(1)
       const restored = selectSessionHistory(identity, next.rows, next.baselineSeq).rows
       expect(restored[0]).toMatchObject({ role: 'summary', coversUntilSeq: 1 })
-      expect(restored[0]!.content).toContain(status === 'completed' ? '旧历史的 Provider 摘要' : '旧历史')
+      expect(restored[0]!.content).toContain(exactCoverage ? inlineSummary : '旧历史')
       const original = await sql`SELECT content FROM conversation_messages WHERE session_id=${session.id} AND conversation_seq=1`.execute(db)
       expect(original.rows).toEqual([{ content: '旧历史' }])
       expect(restored[0]!.content).not.toMatch(/本轮临时摘要|保留的上一轮|当前问题/)
@@ -1045,10 +1048,12 @@ it.each([
       expect(restored.slice(1).map(item => item.content)).toEqual(['保留的上一轮', '当前问题', reply])
       expect(restored.at(-1)?.roundId).toBe('round-12')
       if (anchorCompacted || status !== 'completed') return
-      const empty = await createDesktopAgentSession(db, ownerId, '合成空会话')
+      const empty = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成空会话'))
       const noPlan = await compactDesktopConversation(db, ownerId, empty.id, {
         provider: 'local', api_format: 'openai', base_url: 'http://127.0.0.1:1/v1', model: 'synthetic',
-      }, { text: '/compact', clientId: randomUUID() }, randomUUID(), new AbortController().signal)
+      }, { text: '/compact', clientId: randomUUID() }, randomUUID(), new AbortController().signal, {
+        snapshot() { throw new Error('空历史不应建立模型连接') },
+      })
       expect(noPlan.text).toBe('当前历史还不够长，暂时无需整理上下文。')
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -1063,13 +1068,14 @@ it('桌面只引用文件技能时仍可准入并冻结可信引用信息', asyn
     try {
       const { createUserSkillBundle } = await import('../../../src/agent/skills/bundle-store.js')
       await createUserSkillBundle(directory, ownerId, 'demo', '---\nname: 文件技能\ndescription: 描述\n---\n秘密正文')
-      const session = await createDesktopAgentSession(runtime.db, ownerId, '测试会话')
+      const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '测试会话'))
       const admission = createSqliteAgentAdmission(runtime.db, { skillDataRoot: directory })
       await admission.prepare(ownerId, { session_id: session.id, message: '', references: [{ type: 'skill', id: 'demo', label: '伪造' }] })
-      const row = await runtime.db.selectFrom('conversation_messages').select('content_json').where('session_id', '=', session.id).executeTakeFirstOrThrow()
-      expect(row.content_json).toContain('文件技能')
-      expect(row.content_json).not.toContain('秘密正文')
-      expect(row.content_json).not.toContain('伪造')
+      const { rows: [row] } = await sql<{ content_json: string }>`SELECT content_json FROM conversation_messages WHERE session_id=${session.id}`.execute(runtime.db)
+      expect(row).toBeDefined()
+      expect(row!.content_json).toContain('文件技能')
+      expect(row!.content_json).not.toContain('秘密正文')
+      expect(row!.content_json).not.toContain('伪造')
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

@@ -293,13 +293,15 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
   }
 
   return {
-    async listForChat() {
+    async listForChat(waitForRefresh = false) {
       const remote = await webByok?.listCurrent()
       if (remote) return remote
       const state = await read()
+      const cloudCatalog = await cloud?.list(waitForRefresh)
       return {
         defaultId: await currentModelId(state),
-        items: [...listSummary(state).items, ...(await cloud?.list() ?? [])],
+        items: [...listSummary(state).items, ...(cloudCatalog?.items ?? [])],
+        ...(cloudCatalog?.refreshing ? { refreshing: true as const } : {}),
       }
     },
     capabilities(model: unknown) {
@@ -384,6 +386,12 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
         .map(item => providerConfig(item.preset)).filter(config =>
           createHash('sha256').update(stableJson([config.provider, config.api_format, config.base_url, config.model])).digest('hex') === modelIdentity)
       return candidates.length === 1 ? { ...candidates[0]!, timeout_ms: 90_000 } : null
+    },
+    async blocksSendForCredits(modelId?: string, readPinned?: () => Promise<string | null>) {
+      if (!cloud || !await cloud.knownZeroBalance()) return false
+      const state = await read()
+      const selected = await resolveModelSelection(modelId ?? await readPinned?.() ?? undefined, () => currentModelId(state))
+      return typeof selected === 'string' && isCloudModelId(selected) && await cloud.blocksSend(selected)
     },
     resolveRunModelSelection,
     async resolveRunModel(modelId?: string): Promise<ProviderConfig> {

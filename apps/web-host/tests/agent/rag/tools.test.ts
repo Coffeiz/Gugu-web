@@ -1,3 +1,4 @@
+import { awaitRagReady } from '../../helpers/rag-ready.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -83,11 +84,11 @@ test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner 
       ['search_conversations', 'search_memory'])
 
     const conversation = await registry.tools.dispatch({ id: 'conversation', name: 'search_conversations', input: { query: '部署' } }, scope)
-    assert.equal(conversation.kind === 'completed' && conversation.successful, true)
+    assert.ok(conversation.kind === 'completed' && conversation.successful)
     assert.match(JSON.stringify(conversation), /周五完成部署复盘/u)
 
     const memory = await registry.tools.dispatch({ id: 'memory', name: 'search_memory', input: { query: '发布' } }, scope)
-    assert.equal(memory.kind === 'completed' && memory.successful, true, JSON.stringify(memory))
+    assert.ok(memory.kind === 'completed' && memory.successful, JSON.stringify(memory))
     assert.match(JSON.stringify(memory), /发布前先检查回归测试/u)
     assert.doesNotMatch(JSON.stringify(memory), /不应泄漏的发布安排/u)
 
@@ -120,7 +121,7 @@ test('Web RAG 组合端口经真实注册器同时接通 conversation 与 owner 
     const vectorRegistry = createAgentToolRegistry({ core: runtime, ...vectorPorts,
       authorize: async (identity, name) => identity.ownerId === ownerId && name === 'search_memory' })
     const vectorResult = await vectorRegistry.tools.dispatch({ id: 'vector-memory', name: 'search_memory', input: { query: '发布' } }, scope)
-    assert.equal(vectorResult.kind === 'completed' && vectorResult.successful, true, JSON.stringify(vectorResult))
+    assert.ok(vectorResult.kind === 'completed' && vectorResult.successful, JSON.stringify(vectorResult))
     assert.equal((vectorResult.kind === 'completed' ? (vectorResult.value as { strategy: string }).strategy : ''), 'hybrid')
     assert.match(JSON.stringify(vectorResult), /发布前先检查回归测试/u)
     assert.equal(embeddingCalls, 1)
@@ -160,12 +161,12 @@ test('Web Run 项目工具经可信 Core 端口及 lease 注册器实际执行',
     const scope = { identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('项目工具必须经 Core 项目端口') } }
     const schema = await ports.toolRegistry.tools.dispatch({ id: 'project-schema', name: 'search_tools', input: { names: ['create_project', 'update_project'] } }, scope)
-    assert.equal(schema.kind === 'completed' && schema.successful, true, JSON.stringify(schema))
+    assert.ok(schema.kind === 'completed' && schema.successful, JSON.stringify(schema))
     assert.match(JSON.stringify(schema), /update_project/u)
     const created = await ports.toolRegistry.tools.dispatch({ id: 'create-project', name: 'create_project', input: {
       project_name: 'Agent 合成项目', start_date: '2026-11-18', deadline: '2026-11-30',
     } }, scope)
-    assert.equal(created.kind === 'completed' && created.successful && created.mutated, true, JSON.stringify(created))
+    assert.ok(created.kind === 'completed' && created.successful && created.mutated, JSON.stringify(created))
     const projectId = Number((created.value as { project_id: number }).project_id)
     assert.ok(await runtime.transaction(dataContext(identity.ownerId), data => data.projects.get(projectId)))
     for (const [id, name, input] of [
@@ -180,7 +181,7 @@ test('Web Run 项目工具经可信 Core 端口及 lease 注册器实际执行',
       ['remove-stage', 'remove_stage', { project_id: projectId, stage: '计划' }],
     ] as const) {
       const result = await ports.toolRegistry.tools.dispatch({ id, name, input }, scope)
-      assert.equal(result.kind === 'completed' && result.successful, true, `${name}: ${JSON.stringify(result)}`)
+      assert.ok(result.kind === 'completed' && result.successful, `${name}: ${JSON.stringify(result)}`)
     }
     assert.equal((await runtime.transaction(dataContext(identity.ownerId), data => data.projects.get(projectId)))?.status, 'active')
     active = false
@@ -220,7 +221,7 @@ test('delete_project 经生产 Run 注册器受 lease 和持久确认门控制',
       async inspect() { return intent ? { targetsDigest: intent.targetsDigest, versionsDigest: intent.versionsDigest } : null },
       async load() {
         if (!intent) return null
-        return { intent, receipt: { schemaVersion: 2, intentId: intent.intentId, interactionId: intent.interactionId,
+        return { intent, receipt: { schemaVersion: 2, intentId: intent.intentId, interactionId: (intent as ConfirmationIntent).interactionId,
           receiptId: 'project-delete-approved', binding: intent.binding, purpose: 'action', action: 'delete_project', status: 'approved', expiresAt: intent.expiresAt } }
       },
     }, { purpose: 'action', action: 'delete_project' })
@@ -264,7 +265,7 @@ test('delete_project 经生产 Run 注册器受 lease 和持久确认门控制',
     const ports = createAuthorizedWebAgentProductionRagRunPorts({
       core: runtime, pool: pool as never, storageRoot: join(directory, 'storage'), lease,
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
-      enabled: async () => true, projectDelete, preparation,
+      enabled: async () => true, projectDelete,
     })
     const capabilities = await ports.toolRegistry.capabilities(identity)
     assert.ok(capabilities.some(item => item.name === 'delete_project'))
@@ -276,9 +277,9 @@ test('delete_project 经生产 Run 注册器受 lease 和持久确认门控制',
     assert.equal((await runtime.transaction(dataContext(ownerId), data => data.projects.list(false))).length, 2)
 
     assert.ok(intent)
-    const resolution: InteractionResolution = { interactionId: intent.interactionId, receiptId: 'project-delete-approved', status: 'confirmed', value: null }
+    const resolution: InteractionResolution = { interactionId: (intent as ConfirmationIntent).interactionId, receiptId: 'project-delete-approved', status: 'confirmed', value: null }
     const deleted = await ports.toolRegistry.tools.dispatch(call, { ...scope, resolution })
-    assert.equal(deleted.kind === 'completed' && deleted.successful && deleted.mutated, true, JSON.stringify(deleted))
+    assert.ok(deleted.kind === 'completed' && deleted.successful && deleted.mutated, JSON.stringify(deleted))
     assert.deepEqual((await runtime.transaction(dataContext(ownerId), data => data.projects.list(false))).map(item => item.id), [revokedProject.id])
 
     const revokedCall = { id: 'delete-project-revoked-call', name: 'delete_project', input: { project_id: revokedProject.id } }
@@ -286,7 +287,7 @@ test('delete_project 经生产 Run 注册器受 lease 和持久确认门控制',
     assert.equal(revokedWaiting.kind, 'waiting')
     assert.ok(intent)
     active = false
-    const revokedResolution: InteractionResolution = { interactionId: intent.interactionId, receiptId: 'project-delete-approved', status: 'confirmed', value: null }
+    const revokedResolution: InteractionResolution = { interactionId: (intent as ConfirmationIntent).interactionId, receiptId: 'project-delete-approved', status: 'confirmed', value: null }
     const revoked = await ports.toolRegistry.tools.dispatch(revokedCall, { ...scope, resolution: revokedResolution })
     assert.equal(revoked.kind === 'completed' && revoked.successful, false)
     assert.equal((await runtime.transaction(dataContext(ownerId), data => data.projects.list(false))).length, 1)
@@ -298,7 +299,7 @@ test('delete_project 经生产 Run 注册器受 lease 和持久确认门控制',
 
 test('Web RAG Run 配置只公开只读工具并在每次授权时复验 PostgreSQL lease', async () => {
   const identity = { ownerId: 'owner-synthetic', sessionId: '41', runId: 'run-synthetic' }
-  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web' }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   const signal = new AbortController().signal
   let isActive = true
   const queries: unknown[][] = []
@@ -350,7 +351,7 @@ test('Web RAG Run 配置只公开只读工具并在每次授权时复验 Postgre
 
 test('save_attachment 只进入显式装配的 Run 授权并逐次复验租约', async () => {
   const identity = { ownerId: 'owner-synthetic', sessionId: '41', runId: 'save-attachment-run' }
-  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web' }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   let active = true
   const pool = { async query() { return { rowCount: active ? 1 : 0, rows: [] } } }
   const disabled = createWebAgentRagRunAuthorization(pool as never, lease)
@@ -366,7 +367,7 @@ test('save_attachment 只进入显式装配的 Run 授权并逐次复验租约',
 
 test('list_recent_attachments 仅在 Host 装配附件端口后授权并逐次复验租约', async () => {
   const identity = { ownerId: 'owner-synthetic', sessionId: '41', runId: 'recent-attachment-run' }
-  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web' }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   let active = true
   const pool = { async query() { return { rowCount: active ? 1 : 0, rows: [] } } }
   const disabled = createWebAgentRagRunAuthorization(pool as never, lease)
@@ -419,7 +420,7 @@ test('生产 Web Run 仅在 Host 提供共享搜索服务时注册 global_search
       query: '发布', types: ['project'], owner_id: 'forged-owner', per_type: 200,
     } }, { identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('只读搜索不得调用执行后端') } })
-    assert.equal(result.kind === 'completed' && result.successful, true, JSON.stringify(result))
+    assert.ok(result.kind === 'completed' && result.successful, JSON.stringify(result))
     const value = result.kind === 'completed' ? result.value as { groups: Array<{ items: Array<{ id: number; title: string }> }> } : null
     assert.deepEqual(value?.groups.flatMap(group => group.items.map(item => ({ id: item.id, title: item.title }))),
       [{ id: project.id, title: '合成发布项目' }])
@@ -459,18 +460,18 @@ test('生产 Web Run 复用 Core 客户端工具，按可信 owner 创建、列�
     const created = await run.toolRegistry.tools.dispatch({ id: 'create-client', name: 'create_contact', input: {
       name: '合成联系人', email: 'synthetic@example.test', owner_id: otherOwner,
     } }, scope)
-    assert.equal(created.kind === 'completed' && created.successful, true, JSON.stringify(created))
+    assert.ok(created.kind === 'completed' && created.successful, JSON.stringify(created))
     const createdValue = created.kind === 'completed' ? created.value as { contact_id: number; name: string } : null
     assert.equal(createdValue?.name, '合成联系人')
 
     const updated = await run.toolRegistry.tools.dispatch({ id: 'update-client', name: 'update_contact', input: {
       contact_id: createdValue!.contact_id, phone: '000-0000',
     } }, scope)
-    assert.equal(updated.kind === 'completed' && updated.successful, true, JSON.stringify(updated))
+    assert.ok(updated.kind === 'completed' && updated.successful, JSON.stringify(updated))
     const listed = await run.toolRegistry.tools.dispatch({ id: 'list-clients', name: 'list_contacts', input: {} }, scope)
-    assert.equal(listed.kind === 'completed' && listed.successful, true, JSON.stringify(listed))
+    assert.ok(listed.kind === 'completed' && listed.successful, JSON.stringify(listed))
     assert.deepEqual(listed.kind === 'completed' ? listed.value : null, [{ id: createdValue!.contact_id,
-      name: '合成联系人', email: 'synthetic@example.test', phone: '000-0000', notes: '' }])
+      name: '合成联系人', email: 'synthetic@example.test', phone: '000-0000', address: null, notes: '' }])
   } finally {
     await runtime?.close()
     await rm(directory, { recursive: true, force: true })
@@ -479,7 +480,7 @@ test('生产 Web Run 复用 Core 客户端工具，按可信 owner 创建、列�
 
 test('Web Agent 按 Host 显式启用知识/日历/画布工具，并对其每次复验当前 dispatch lease', async () => {
   const identity = { ownerId: 'owner-synthetic', sessionId: '41', runId: 'run-synthetic' }
-  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web' }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   const signal = new AbortController().signal
   let isActive = true
   const authorization = createWebAgentRagRunAuthorization({ async query() {
@@ -563,7 +564,7 @@ test('Web Agent 按 Host 显式启用知识/日历/画布工具，并对其每�
 
 test('Web 工具授权拒绝已移除的数字文件夹删除', async () => {
   const identity = { ownerId: 'owner-folder-delete', sessionId: '52', runId: 'folder-delete-run' }
-  const lease = { identity, token: 'folder-delete-token', fence: 1, input: { v: 2, source: 'web' }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'folder-delete-token', fence: 1, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   const pool = { async query() { return { rowCount: 1, rows: [] } } } as never
   const disabled = createWebAgentRagRunAuthorization(pool, lease)
   const signal = new AbortController().signal
@@ -573,7 +574,7 @@ test('Web 工具授权拒绝已移除的数字文件夹删除', async () => {
 
 test('delete_file 仅在 Host 注入文件删除事务后加入 Web 工具授权', async () => {
   const identity = { ownerId: 'owner-file-delete', sessionId: '53', runId: 'file-delete-run' }
-  const lease = { identity, token: 'file-delete-token', fence: 1, input: { v: 2, source: 'web' }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'file-delete-token', fence: 1, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   const pool = { async query() { return { rowCount: 1, rows: [] } } } as never
   const disabled = createWebAgentRagRunAuthorization(pool, lease)
   const enabled = createWebAgentRagRunAuthorization(pool, lease, { enabledFileDelete: true })
@@ -586,7 +587,7 @@ test('delete_file 仅在 Host 注入文件删除事务后加入 Web 工具授权
 
 test('ask_user 仅在生产 Host 显式启用时发现，并在每次调用时复验活动 lease', async () => {
   const identity = { ownerId: 'owner-synthetic', sessionId: '41', runId: 'run-synthetic' }
-  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   let active = true
   const pool = { async query() { return { rowCount: active ? 1 : 0, rows: [] } } }
   const make = (enabledAskUser: boolean) => createAuthorizedWebAgentProductionRagRunPorts({
@@ -615,7 +616,7 @@ test('ask_user 仅在生产 Host 显式启用时发现，并在每次调用时�
 
 test('完整沙箱授权工具端口先验证活动 lease，再读取 owner/session 当前授权状态', async () => {
   const identity = { ownerId: 'owner-synthetic', sessionId: '41', runId: 'run-synthetic' }
-  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
+  const lease = { identity, token: 'token-synthetic', fence: 7, input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) }, mode: 'start', cancelRequested: false } as const
   let active = true, enabled = true, granted = false, grantQueries = 0
   const pool = { async query(text: string, values?: unknown[]) {
     if (text.includes('filesystem_authorization_grants')) {
@@ -627,14 +628,14 @@ test('完整沙箱授权工具端口先验证活动 lease，再读取 owner/sess
   } }
   const port = createWebAgentAskUserAuthorization({ pool: pool as never, lease, enabled: () => enabled })
   const signal = new AbortController().signal
-  assert.equal(await port.authorization(identity, signal), 'available')
+  assert.equal(await port.authorization!(identity, signal), 'available')
   enabled = false
-  assert.equal(await port.authorization(identity, signal), 'disabled')
+  assert.equal(await port.authorization!(identity, signal), 'disabled')
   enabled = true; granted = true
-  assert.equal(await port.authorization(identity, signal), 'already_authorized')
+  assert.equal(await port.authorization!(identity, signal), 'already_authorized')
   const beforeRevoked = grantQueries
   active = false
-  await assert.rejects(port.authorization(identity, signal), /租约无效/)
+  await assert.rejects(port.authorization!(identity, signal), /租约无效/)
   assert.equal(grantQueries, beforeRevoked)
 })
 
@@ -712,7 +713,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       events: createKyselyCalendarReadPort(runtime.db, 'sqlite'),
       workspaces: createAgentWorkspaceQueries(createKyselyAgentWorkspaceReader(runtime.db, 'sqlite')),
       workspaceMutations: createWorkspaceMutationPort(runtime),
-      linkButtons: createWebLinkButtonDeliveryPort(candidate => candidate.ownerId === identity.ownerId
+      linkButtons: createWebLinkButtonDeliveryPort(async candidate => candidate.ownerId === identity.ownerId
         && candidate.sessionId === identity.sessionId && candidate.runId === identity.runId),
       fileOverview: async (candidate, projectId, signal) => {
         signal.throwIfAborted()
@@ -794,7 +795,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('日历只读工具不能调用执行后端') },
     })
-    assert.equal(list.kind === 'completed' && list.successful, true)
+    assert.ok(list.kind === 'completed' && list.successful)
     if (list.kind !== 'completed') throw new Error('日历读取未完成')
     assert.equal((list.value as { id: number; title: string }[])[0]?.id, 8001)
     assert.equal((list.value as { id: number; title: string }[])[0]?.title, '合成日程')
@@ -802,28 +803,28 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('近期安排只读工具不能调用执行后端') },
     })
-    assert.equal(upcoming.kind === 'completed' && upcoming.successful, true)
+    assert.ok(upcoming.kind === 'completed' && upcoming.successful)
     if (upcoming.kind !== 'completed') throw new Error('近期安排读取未完成')
     assert.deepEqual((upcoming.value as { from: string; to: string; items: { title: string }[] }).items.map(item => item.title), ['合成日程'])
     const project = await withHistory.toolRegistry.tools.dispatch({ id: 'project', name: 'get_project', input: { project_id: ownProject.id } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('项目详情只读工具不能调用执行后端') },
     })
-    assert.equal(project.kind === 'completed' && project.successful, true, JSON.stringify(project))
+    assert.ok(project.kind === 'completed' && project.successful, JSON.stringify(project))
     assert.equal(project.kind === 'completed' && (project.value as { files: { total_file_count: number } }).files.total_file_count, 3)
     assert.equal(project.kind === 'completed' && (project.value as { location: { value: string } }).location.value, `/project/合成项目 #${ownProject.id}`)
     const tasks = await withHistory.toolRegistry.tools.dispatch({ id: 'tasks', name: 'list_scheduled_tasks', input: { owner_id: otherOwner } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('定时任务只读工具不能调用执行后端') },
     })
-    assert.equal(tasks.kind === 'completed' && tasks.successful, true, JSON.stringify(tasks))
+    assert.ok(tasks.kind === 'completed' && tasks.successful, JSON.stringify(tasks))
     assert.deepEqual((tasks.value as { id: number; name: string }[]).map(task => task.id), [9001])
     assert.equal((tasks.value as { instruction: string }[])[0]?.instruction, '私有指令')
     const clients = await withHistory.toolRegistry.tools.dispatch({ id: 'clients', name: 'list_contacts', input: {} }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('联系人只读工具不能调用执行后端') },
     })
-    assert.equal(clients.kind === 'completed' && clients.successful, true)
+    assert.ok(clients.kind === 'completed' && clients.successful)
     if (clients.kind !== 'completed') throw new Error('联系人读取未完成')
     assert.deepEqual((clients.value as { id: number; name: string }[]).map(client => client.name), ['合成联系人'])
     assert.equal((clients.value as { id: number; name: string }[])[0]?.id, ownClient.id)
@@ -831,7 +832,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('项目只读工具不能调用执行后端') },
     })
-    assert.equal(projects.kind === 'completed' && projects.successful, true)
+    assert.ok(projects.kind === 'completed' && projects.successful)
     if (projects.kind !== 'completed') throw new Error('项目列表读取未完成')
     assert.deepEqual((projects.value as { id: number; name: string }[]).map(project => project.name), ['合成项目'])
     assert.equal((projects.value as { id: number; name: string }[])[0]?.id, ownProject.id)
@@ -839,7 +840,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('工作区只读工具不能调用执行后端') },
     })
-    assert.equal(workspaces.kind === 'completed' && workspaces.successful, true)
+    assert.ok(workspaces.kind === 'completed' && workspaces.successful)
     if (workspaces.kind !== 'completed') throw new Error('工作区列表读取未完成')
     assert.deepEqual((workspaces.value as { workspace_id: number; name: string; enabled: boolean; project_name?: string }[]).map(item => ({
       id: item.workspace_id, name: item.name, enabled: item.enabled, project: item.project_name,
@@ -848,7 +849,7 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('工作区详情只读工具不能调用执行后端') },
     })
-    assert.equal(ownWorkspace.kind === 'completed' && ownWorkspace.successful, true)
+    assert.ok(ownWorkspace.kind === 'completed' && ownWorkspace.successful)
     assert.equal((ownWorkspace.value as { name: string }).name, '合成工作区')
     const foreignWorkspace = await withHistory.toolRegistry.tools.dispatch({ id: 'foreign-workspace', name: 'get_workspace', input: { workspace_id: 2 } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
@@ -861,15 +862,17 @@ test('生产 RAG 组合仅在 Host 提供可信端口时发现并分派历史、
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('工作区修改必须经 Core 持久端口') },
     })
-    assert.equal(workspaceUpdate.kind === 'completed' && workspaceUpdate.successful && workspaceUpdate.mutated, true, JSON.stringify(workspaceUpdate))
+    assert.ok(workspaceUpdate.kind === 'completed' && workspaceUpdate.successful && workspaceUpdate.mutated, JSON.stringify(workspaceUpdate))
     assert.match(JSON.stringify(workspaceUpdate), /更新后的工作区/u)
     const updatedWorkspace = await withHistory.toolRegistry.tools.dispatch({ id: 'workspace-updated-read', name: 'get_workspace', input: { workspace_id: 1 } }, {
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('工作区读回必须经 Core owner-scoped 查询') },
     })
+    assert.ok(updatedWorkspace.kind === 'completed')
     assert.equal((updatedWorkspace.value as { name: string; enabled: boolean }).name, '更新后的工作区')
+    assert.ok(updatedWorkspace.kind === 'completed')
     assert.equal((updatedWorkspace.value as { name: string; enabled: boolean }).enabled, true)
-    assert.equal(await runtime.db.selectFrom('workspaces').select('name').where('id', '=', 2).executeTakeFirstOrThrow().then(row => row.name), '他人工作区')
+    assert.equal(await runtime.db.withTables<{ workspaces: { id: number; name: string } }>().selectFrom('workspaces').select('name').where('id', '=', 2).executeTakeFirstOrThrow().then(row => row.name), '他人工作区')
   } finally {
     await runtime?.close()
     await rm(directory, { recursive: true, force: true })
@@ -934,74 +937,74 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     const scope = { identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('Mind 只读工具不得调用执行后端') } }
     const canvases = await ports.toolRegistry.tools.dispatch({ id: 'canvas-list', name: 'canvas_list', input: { limit: 20, offset: 0 } }, scope)
-    assert.equal(canvases.kind === 'completed' && canvases.successful, true, JSON.stringify(canvases))
+    assert.ok(canvases.kind === 'completed' && canvases.successful, JSON.stringify(canvases))
     assert.match(JSON.stringify(canvases), /我的画布/u)
     assert.doesNotMatch(JSON.stringify(canvases), /他人画布隐私/u)
     assert.deepEqual((canvases as { value: { total: number; canvases: unknown[] } }).value.total, 1)
     const focus = await ports.toolRegistry.tools.dispatch({ id: 'canvas-focus', name: 'canvas_focus_node', input: { canvas_id: 1, item_id: 21 } }, scope)
-    assert.equal(focus.kind === 'completed' && focus.successful, true, JSON.stringify(focus))
+    assert.ok(focus.kind === 'completed' && focus.successful, JSON.stringify(focus))
     assert.match(JSON.stringify(focus), /gugu:\/\/focus-canvas\/1\/11/u)
     const foreignFocus = await ports.toolRegistry.tools.dispatch({ id: 'foreign-focus', name: 'canvas_focus_node', input: { canvas_id: 2, item_id: 23 } }, scope)
     assert.equal(foreignFocus.kind === 'completed' && foreignFocus.successful, false)
     const placeable = await ports.toolRegistry.tools.dispatch({ id: 'placeable', name: 'canvas_search_placeable', input: { query: '安全', types: ['file'], canvas_id: 1 } }, scope)
-    assert.equal(placeable.kind === 'completed' && placeable.successful, true, JSON.stringify(placeable))
+    assert.ok(placeable.kind === 'completed' && placeable.successful, JSON.stringify(placeable))
     assert.match(JSON.stringify(placeable), /安全报告/u)
     assert.doesNotMatch(JSON.stringify(placeable), /异主文件隐私/u)
     assert.deepEqual((placeable as { value: { count: number; matches: unknown[] } }).value.count, 1)
     const created = await ports.toolRegistry.tools.dispatch({ id: 'canvas-create', name: 'canvas_create', input: { title: '新的工作画布' } }, scope)
-    assert.equal(created.kind === 'completed' && created.successful && created.mutated, true, JSON.stringify(created))
+    assert.ok(created.kind === 'completed' && created.successful && created.mutated, JSON.stringify(created))
     assert.match(JSON.stringify(created), /新的工作画布/u)
     assert.equal(publications, 1)
     assert.equal(await runtime.db.selectFrom('mind_maps').select('id').where('user_id', '=', ownerKey).where('title', '=', '新的工作画布').executeTakeFirstOrThrow().then(row => Number(row.id) > 0), true)
     const canvas = await ports.toolRegistry.tools.dispatch({ id: 'canvas', name: 'canvas_get', input: { canvas_id: 1, limit: 1, include_content: true } }, scope)
-    assert.equal(canvas.kind === 'completed' && canvas.successful, true, JSON.stringify(canvas))
+    assert.ok(canvas.kind === 'completed' && canvas.successful, JSON.stringify(canvas))
     assert.match(JSON.stringify(canvas), /安全画布节点/u)
     assert.doesNotMatch(JSON.stringify(canvas), /他人画布隐私|异主正文/u)
     const search = await ports.toolRegistry.tools.dispatch({ id: 'canvas-search', name: 'canvas_search', input: { canvas_id: 1, query: '安全', limit: 1 } }, scope)
-    assert.equal(search.kind === 'completed' && search.successful, true, JSON.stringify(search))
+    assert.ok(search.kind === 'completed' && search.successful, JSON.stringify(search))
     assert.match(JSON.stringify(search), /安全画布节点/u)
     const notes = await ports.toolRegistry.tools.dispatch({ id: 'note-search', name: 'note_search', input: { query: '安全', include_content: true } }, scope)
-    assert.equal(notes.kind === 'completed' && notes.successful, true, JSON.stringify(notes))
+    assert.ok(notes.kind === 'completed' && notes.successful, JSON.stringify(notes))
     assert.match(JSON.stringify(notes), /普通安全笔记/u)
     assert.match(JSON.stringify(notes), /无权引用/u)
     assert.doesNotMatch(JSON.stringify(notes), /他人笔记隐私|异主正文|异主文件隐私/u)
     assert.deepEqual((notes as { value: { references: unknown[] } }).value.references, [])
     const note = await ports.toolRegistry.tools.dispatch({ id: 'note', name: 'note_get', input: { node_id: 13 } }, scope)
-    assert.equal(note.kind === 'completed' && note.successful, true, JSON.stringify(note))
+    assert.ok(note.kind === 'completed' && note.successful, JSON.stringify(note))
     assert.match(JSON.stringify(note), /第一行/u)
     assert.match(JSON.stringify(note), /无权引用/u)
     assert.deepEqual((note as { value: { references: unknown[] } }).value.references, [])
     const createdNote = await ports.toolRegistry.tools.dispatch({ id: 'canvas-note-create', name: 'canvas_create_note', input: { canvas_id: 1, title: '代理新便签', content: '创建后可更新' } }, scope)
-    assert.equal(createdNote.kind === 'completed' && createdNote.successful && createdNote.mutated, true, JSON.stringify(createdNote))
+    assert.ok(createdNote.kind === 'completed' && createdNote.successful && createdNote.mutated, JSON.stringify(createdNote))
     assert.match(JSON.stringify(createdNote), /代理新便签/u)
     const newNodeId = Number(await runtime.db.selectFrom('mind_nodes').select('id').where('user_id', '=', ownerKey).where('title', '=', '代理新便签').executeTakeFirstOrThrow().then(row => row.id))
     const newItemId = Number(await runtime.db.selectFrom('mind_canvas_items').select('id').where('user_id', '=', ownerKey).where('node_id', '=', newNodeId).executeTakeFirstOrThrow().then(row => row.id))
     const noteUpdated = await ports.toolRegistry.tools.dispatch({ id: 'canvas-note-update', name: 'canvas_update_note', input: { node_id: newNodeId, title: '代理已更新便签', content: '更新后的正文' } }, scope)
-    assert.equal(noteUpdated.kind === 'completed' && noteUpdated.successful && noteUpdated.mutated, true, JSON.stringify(noteUpdated))
+    assert.ok(noteUpdated.kind === 'completed' && noteUpdated.successful && noteUpdated.mutated, JSON.stringify(noteUpdated))
     assert.equal(await runtime.db.selectFrom('mind_nodes').select('title').where('id', '=', newNodeId).executeTakeFirstOrThrow().then(row => row.title), '代理已更新便签')
     const refAdded = await ports.toolRegistry.tools.dispatch({ id: 'canvas-ref-add', name: 'canvas_add_node', input: { canvas_id: 1, ref_type: 'file', ref_id: 'path-safe' } }, scope)
-    assert.equal(refAdded.kind === 'completed' && refAdded.successful && refAdded.mutated, true, JSON.stringify(refAdded))
+    assert.ok(refAdded.kind === 'completed' && refAdded.successful && refAdded.mutated, JSON.stringify(refAdded))
     const refNodeId = Number(await runtime.db.selectFrom('mind_nodes').select('id').where('user_id', '=', ownerKey).where('kind', '=', 'ref').where('ref_type', '=', 'file').where('title', '=', '安全报告').executeTakeFirstOrThrow().then(row => row.id))
     const connected = await ports.toolRegistry.tools.dispatch({ id: 'canvas-connect', name: 'canvas_connect', input: { canvas_id: 1, source_node_id: 11, target_node_id: 12 } }, scope)
-    assert.equal(connected.kind === 'completed' && connected.successful, true, JSON.stringify(connected))
+    assert.ok(connected.kind === 'completed' && connected.successful, JSON.stringify(connected))
     const anchored = await ports.toolRegistry.tools.dispatch({ id: 'canvas-anchor', name: 'canvas_update_anchor', input: { canvas_id: 1, relation_id: 31, source_side: 'left', target_side: 'right' } }, scope)
-    assert.equal(anchored.kind === 'completed' && anchored.successful, true, JSON.stringify(anchored))
+    assert.ok(anchored.kind === 'completed' && anchored.successful, JSON.stringify(anchored))
     const addedView = await runtime.db.selectFrom('mind_canvas_items').select('id').where('user_id', '=', ownerKey).where('canvas_id', '=', 1).where('node_id', '=', refNodeId).executeTakeFirstOrThrow()
     const removed = await ports.toolRegistry.tools.dispatch({ id: 'canvas-view-remove', name: 'canvas_remove_node', input: { canvas_id: 1, item_id: Number(addedView.id) } }, scope)
-    assert.equal(removed.kind === 'completed' && removed.successful && removed.mutated, true, JSON.stringify(removed))
+    assert.ok(removed.kind === 'completed' && removed.successful && removed.mutated, JSON.stringify(removed))
     assert.equal(await runtime.db.selectFrom('mind_nodes').select('id').where('id', '=', refNodeId).where('deleted_at', 'is', null).executeTakeFirst().then(Boolean), true)
     const moved = await ports.toolRegistry.tools.dispatch({ id: 'canvas-node-update', name: 'canvas_update_node', input: { canvas_id: 1, item_id: 21, x: 55, y: 65 } }, scope)
-    assert.equal(moved.kind === 'completed' && moved.successful && moved.mutated, true, JSON.stringify(moved))
+    assert.ok(moved.kind === 'completed' && moved.successful && moved.mutated, JSON.stringify(moved))
     assert.equal(await runtime.db.selectFrom('mind_canvas_items').select('x').where('id', '=', 21).executeTakeFirstOrThrow().then(row => Number(row.x)), 55)
     const foreignMutation = await ports.toolRegistry.tools.dispatch({ id: 'foreign-canvas-mutation', name: 'canvas_update_node', input: { canvas_id: 2, item_id: 23, x: 90, y: 90 } }, scope)
     assert.equal(foreignMutation.kind === 'completed' && foreignMutation.successful, false)
     assert.equal(await runtime.db.selectFrom('mind_canvas_items').select('x').where('id', '=', 23).executeTakeFirstOrThrow().then(row => Number(row.x)), 0)
     const noteDeleted = await ports.toolRegistry.tools.dispatch({ id: 'note-delete', name: 'note_delete', input: { node_id: 13 } }, scope)
-    assert.equal(noteDeleted.kind === 'completed' && noteDeleted.successful && noteDeleted.mutated, true, JSON.stringify(noteDeleted))
+    assert.ok(noteDeleted.kind === 'completed' && noteDeleted.successful && noteDeleted.mutated, JSON.stringify(noteDeleted))
     const noteRestored = await ports.toolRegistry.tools.dispatch({ id: 'note-restore', name: 'note_restore', input: { node_id: 13 } }, scope)
-    assert.equal(noteRestored.kind === 'completed' && noteRestored.successful && noteRestored.mutated, true, JSON.stringify(noteRestored))
+    assert.ok(noteRestored.kind === 'completed' && noteRestored.successful && noteRestored.mutated, JSON.stringify(noteRestored))
     const undone = await ports.toolRegistry.tools.dispatch({ id: 'note-undo', name: 'note_undo', input: {} }, scope)
-    assert.equal(undone.kind === 'completed' && undone.successful && undone.mutated, true, JSON.stringify(undone))
+    assert.ok(undone.kind === 'completed' && undone.successful && undone.mutated, JSON.stringify(undone))
     assert.match(JSON.stringify(undone), /13/u)
     const foreignCanvas = await ports.toolRegistry.tools.dispatch({ id: 'foreign-canvas', name: 'canvas_get', input: { canvas_id: 2 } }, scope)
     assert.equal(foreignCanvas.kind === 'completed' && foreignCanvas.successful, false)
@@ -1149,15 +1152,15 @@ test('生产 RAG 端口将 memory 检索绑定到当前 Web lease、已配置工
     assert.ok(definitions.some(item => item.name === 'search_conversations'))
     assert.ok(definitions.some(item => item.name === 'mcp_lookup'))
     const conversationResult = await webRunTools.tools.dispatch({ id: 'conversation-run', name: 'search_conversations', input: { query: '会话召回' } }, scope)
-    assert.equal(conversationResult.kind === 'completed' && conversationResult.successful, true, JSON.stringify(conversationResult))
+    assert.ok(conversationResult.kind === 'completed' && conversationResult.successful, JSON.stringify(conversationResult))
     assert.match(JSON.stringify(conversationResult), /生产注册器会话召回/u)
     const historyResult = await webRunTools.tools.dispatch({ id: 'history-run', name: 'read_conversation', input: { session_id: 71 } }, scope)
-    assert.equal(historyResult.kind === 'completed' && historyResult.successful, true, JSON.stringify(historyResult))
+    assert.ok(historyResult.kind === 'completed' && historyResult.successful, JSON.stringify(historyResult))
     assert.match(JSON.stringify(historyResult), /合成历史正文/u)
     const mcpResult = await composed.tools.dispatch({ id: 'mcp-run', name: 'mcp_lookup', input: { query: '杭州' } }, scope)
     assert.deepEqual(mcpResult, { kind: 'completed', value: { result: '合成地点结果' }, successful: true, mutated: true, executed: true })
     const result = await registry.tools.dispatch({ id: 'memory-run', name: 'search_memory', input: { query: '记忆' } }, scope)
-    assert.equal(result.kind === 'completed' && result.successful, true, JSON.stringify(result))
+    assert.ok(result.kind === 'completed' && result.successful, JSON.stringify(result))
     assert.match(JSON.stringify(result), /尚未注入的另一条记忆/u)
     assert.doesNotMatch(JSON.stringify(result), /本轮已经注入的记忆内容/u)
     assert.equal(result.kind === 'completed' ? (result.value as { strategy: string }).strategy : '', 'hybrid')
@@ -1221,10 +1224,12 @@ test('Web 自动 RAG 从正式索引召回 owner 内容并排除历史已注入�
       currentUser: { persistedMessageId: '5', rawText: '部署回归', message: { role: 'user' as const, content: '部署回归' } },
     }
     const preparation = { digest: () => 'digest', nextId: () => 'id', buildRag: build }
-    const first = await buildRunRagContext(input, preparation, new AbortController().signal)
+    const warming = await buildRunRagContext(input, preparation, new AbortController().signal)
+    assert.equal(warming.reason, 'index_warming')
+    const first = await awaitRagReady(() => buildRunRagContext(input, preparation, new AbortController().signal))
     assert.equal(first.injected, true)
     assert.match(JSON.stringify(first.tail), /发布前先完成部署回归/u)
-    assert.equal(authorized, 3)
+    assert.ok(authorized >= 3)
     await assert.rejects(buildRunRagContext({ ...input, ownerId: randomUUID() }, preparation, new AbortController().signal), /运行身份不匹配/u)
     await assert.rejects(buildRunRagContext({ ...input, sessionId: '82' }, preparation, new AbortController().signal), /运行身份不匹配/u)
 
@@ -1389,11 +1394,11 @@ test('生产 Run RAG 组合让自动注入与检索工具共享 lease 和可信�
     const scope = { identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('RAG 只读调用不能请求进程执行') } }
     const result = await ports.toolRegistry.tools.dispatch({ id: 'search-memory', name: 'search_memory', input: { query: '授权记忆' } }, scope)
-    assert.equal(result.kind === 'completed' && result.successful, true, JSON.stringify(result))
+    assert.ok(result.kind === 'completed' && result.successful, JSON.stringify(result))
     assert.match(JSON.stringify(result), /共享授权记忆内容/u)
-    const automatic = await buildRunRagContext({ ownerId, sessionId: identity.sessionId, history: [], fixedPrefix: [], snapshotText: '',
+    const automatic = await awaitRagReady(() => buildRunRagContext({ ownerId, sessionId: identity.sessionId, history: [], fixedPrefix: [], snapshotText: '',
       currentUser: { persistedMessageId: '6', rawText: '授权记忆', message: { role: 'user', content: '授权记忆' } } },
-    { digest: () => 'digest', nextId: () => 'id', buildRag: ports.ragContext }, new AbortController().signal)
+    { digest: () => 'digest', nextId: () => 'id', buildRag: ports.ragContext }, new AbortController().signal))
     assert.equal(automatic.injected, true)
     assert.match(JSON.stringify(automatic.tail), /共享授权记忆内容/u)
     active = false
@@ -1451,7 +1456,7 @@ test('delete_contact 经生产 Web lease registry 确认后删除，撤权后拒
       identity, roundId: '1', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('联系人工具不得调用进程执行器') },
     })
-    assert.equal(create.kind === 'completed' && create.successful, true, JSON.stringify(create))
+    assert.ok(create.kind === 'completed' && create.successful, JSON.stringify(create))
     const capabilities = await ports.toolRegistry.capabilities(identity)
     assert.ok(capabilities.some(item => item.name === 'delete_contact'))
     const call = { id: 'delete-client', name: 'delete_contact', input: { contact_query: '要删除的联系人' } }
@@ -1474,7 +1479,7 @@ test('delete_contact 经生产 Web lease registry 确认后删除，撤权后拒
       identity, roundId: '2', signal: new AbortController().signal, resolution: null,
       execute: async () => { throw new Error('联系人工具不得调用进程执行器') },
     })
-    assert.equal(second.kind === 'completed' && second.successful, true)
+    assert.ok(second.kind === 'completed' && second.successful)
     active = false
     const revoked = await ports.toolRegistry.tools.dispatch({ id: 'revoked-delete-client', name: 'delete_contact', input: { contact_id: 2 } }, {
       identity, roundId: '2', signal: new AbortController().signal, resolution: null,

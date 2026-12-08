@@ -64,7 +64,7 @@ describe('文件库全局搜索定位', () => {
     } as never)
 
     try {
-      await mounted.navigation.jumpToTarget({ kind: 'file', id: 21183 })
+      await mounted.navigation.jumpToTarget({ kind: 'file', id: 0, pathFile: { directoryId: 'project:308', relativePath: '设计/参考/示例.md' } })
 
       expect(mounted.navPath.value).toEqual([
         { type: 'projects', name: '项目文件', color: null },

@@ -118,7 +118,7 @@ test('无法核实 COMMIT 结果时保留原路径和目标路径中的文件副
 
   try {
     const operations = createPostgresFileUpdateOperations(pool, { storageRoot: root, async publishChanged() {} })
-    await assert.rejects(operations.update(owner, 1, {
+    await assert.rejects(operations.update(owner, '1', {
       version: 1, displayName: '新笔记', folderPathSet: false, projectSet: false, workspaceDirectorySet: false,
     }, { idempotencyKey: null, undoContextId: null, clientId: null }), /提交结果暂时无法确认/)
 

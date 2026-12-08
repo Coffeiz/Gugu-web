@@ -164,7 +164,7 @@ test('真实隔离PG证明→四平台真实文本HTTP，批次按业务顺序�
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`); pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}` })
     await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text);
+      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
       CREATE TABLE user_bots(id integer,user_id uuid,platform text,enabled boolean,group_message_format text,private_message_format text,private_streaming_enabled boolean NOT NULL DEFAULT false)`)
     await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL)", [owner])

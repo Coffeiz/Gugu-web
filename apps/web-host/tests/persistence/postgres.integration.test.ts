@@ -268,11 +268,11 @@ test('Node auth, project, client, calendar, and notification routes preserve Pos
       assert.deepEqual(list.json(), [
         {
           id: recentBubbleId, title: 'Recent bubble', content: 'content:Recent bubble',
-          color: '#789abc', time: '2026-11-10T08:00:00+00:00', unread: true,
+          source: 'system', color: '#789abc', time: '2026-11-10T08:00:00+00:00', unread: true,
         },
         {
           id: expiredId, title: 'Expired bubble', content: 'content:Expired bubble',
-          color: '#789abc', time: '2026-11-08T08:00:00+00:00', unread: true,
+          source: 'system', color: '#789abc', time: '2026-11-08T08:00:00+00:00', unread: true,
         },
       ])
       const fullList = await notificationsApp.inject({
@@ -569,7 +569,7 @@ test('Node auth, project, client, calendar, and notification routes preserve Pos
     })
     assert.equal(login.statusCode, 200)
     assert.equal(login.json().user.id, userId)
-    assert.equal(login.json().user.im_channels[0], 'qq')
+    assert.equal(login.json().user.imChannels[0], 'qq')
     assert.equal(typeof login.json().access_token, 'string')
     const recordedLogin = await pool.query<{ event: string }>(
       "SELECT event FROM frontend_events WHERE user_id = $1 AND event = 'web_login' ORDER BY id",
@@ -586,14 +586,14 @@ test('Node auth, project, client, calendar, and notification routes preserve Pos
     assert.deepEqual(response.json(), {
       id: userId,
       username: 'integration-user',
-      display_name: '合成集成用户',
+      displayName: '合成集成用户',
       email: 'integration@example.test',
-      is_active: true,
-      avatar_url: null,
-      created_at: '2026-11-02',
-      im_channels: ['qq'],
+      isActive: true,
+      avatarUrl: null,
+      createdAt: '2026-11-02',
+      imChannels: ['qq'],
       timezone: 'Asia/Shanghai',
-      email_subscribed: false,
+      emailSubscribed: false,
     })
     const stored = await pool.query<{ last_active_at: Date | null }>(
       'SELECT last_active_at FROM users WHERE id = $1',

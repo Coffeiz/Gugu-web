@@ -160,7 +160,8 @@ export function createPersistentFeishuProjection(options: FeishuProjectionOption
           if (result === 'accepted') await edit('card', { card: { type: 'card_json', data: JSON.stringify(card()) } })
           else if (result === 'unknown') throw new Blocked('unknown') // 上传未知不猜测image_key。
         } else if (projected.type === 'final') {
-          const text = projected.cancelled ? state.accumulated : projected.text || state.accumulated || (projected.hasFiles ? '给你～' : '嗯~在的，你说～')
+          const text = projected.cancelled || projected.creditExhausted ? state.accumulated
+            : projected.text || state.accumulated || (projected.hasFiles ? '给你～' : '嗯~在的，你说～')
           presentation.finish(text, !!projected.cancelled)
           if (text || presentation.used) await ensureCard()
           if (state.mode === 'plain' && (text || presentation.used)) {

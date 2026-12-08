@@ -21,8 +21,8 @@ describe('工具发现与派发权限规则', () => {
     }
     expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'save_attachment')).toBe(true)
     expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'mcp_weather_lookup')).toBe(true)
-    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'bind_web_session')).toBe(true)
-    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'agent_message')).toBe(true)
+    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'bind_web_session')).toBe(false)
+    expect(imCanUseTool({ ...member, role: 'owner', verifiedOwner: true }, 'agent_message')).toBe(false)
   })
   it('限制 IM 界面工具和原生回复控制，未知平台拒绝工具', () => {
     expect(sceneAllowsTool('default', 'open_item')).toBe(true)

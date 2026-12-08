@@ -131,7 +131,23 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
     }
   } } catch (error) {
     const classified = error instanceof ProviderError ? error : classifyProviderError(error)
-    throw new ProviderError(classified.code, { ...classified.options, outputStarted: classified.options.outputStarted || !!output || !!reasoning || calls.size > 0 })
+    if (!input.signal.aborted && calls.size === 0 && (output || reasoning) && isOpenaiStreamReset(classified)) {
+      yield* recoverOpenaiText(classified, output, input.signal, async () => {
+        const request = openaiHttpRequest(input, requestBody(input, deps, false).body, 'chat/completions')
+        const response = await requestJson(deps, request, input.signal)
+        const choice = record(array(response.choices)[0]), message = record(choice.message)
+        if (choice.finish_reason !== 'stop' || array(message.tool_calls).length || message.function_call) return null
+        const usage = normalizeOpenaiUsage(response.usage)
+        reportUsage(deps, response.usage ?? null, usage)
+        return { text: text(message.content), usage, finishReason: 'stop' }
+      })
+      return
+    }
+    // 工具参数仅在 complete 时交付。没有已展示正文的草稿可以丢弃，由外层重试本轮。
+    const unpublishedToolDraft = !output && isOpenaiStreamReset(classified) && calls.size > 0
+    throw new ProviderError(classified.code, { ...classified.options,
+      outputStarted: !unpublishedToolDraft && (classified.options.outputStarted || !!output || !!reasoning || calls.size > 0),
+    })
   }
   if (!seen || !finishReason) throw new ProviderError('stream_incomplete', { requestStarted: true, outputStarted: !!output || calls.size > 0 })
   const normalized = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => {
@@ -140,6 +156,32 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
   })
   if (!hasUsage) reportUsage(deps, null, unknownUsage)
   yield { type: 'complete', text: output, calls: normalized, requiresTools: normalized.length > 0, finishReason, ...(finishReason === 'length' ? { incompleteReason: 'max_tokens' } : {}), ...(extractContinuation(input, reasoning, normalized) ? { continuation: extractContinuation(input, reasoning, normalized) } : {}), ...(anchor ? { cacheAnchor: { modelIdentity: input.scope.modelIdentity, anchor } } : {}) }
+}
+
+// 恢复仅补齐正文。工具草稿由各协议拦截，重新请求也不能引入工具调用。
+export async function* recoverOpenaiText(
+  error: ProviderError, output: string, signal: AbortSignal,
+  read: () => Promise<{ text: string; usage: typeof unknownUsage; finishReason: string } | null>,
+): AsyncGenerator<ProviderEvent> {
+  try {
+    const recovered = await read()
+    if (!recovered || !recovered.text || !recovered.text.startsWith(output)) {
+      throw new ProviderError('protocol', { protocolDetail: 'recovery_content_mismatch', stage: 'stream' })
+    }
+    const suffix = recovered.text.slice(output.length)
+    if (suffix) yield { type: 'token', text: suffix }
+    yield { type: 'usage', usage: recovered.usage }
+    yield { type: 'complete', text: recovered.text, calls: [], finishReason: recovered.finishReason }
+  } catch (failure) {
+    if (signal.aborted) throw new ProviderError('cancelled')
+    const classified = classifyProviderError(failure)
+    throw new ProviderError(classified.code, { ...error.options, ...classified.options, outputStarted: true, retryable: false })
+  }
+}
+
+export function isOpenaiStreamReset(error: ProviderError) {
+  return error.code === 'network' && error.options.stage === 'stream'
+    && error.options.status === 200 && error.options.transportCode === 'ECONNRESET'
 }
 
 export const openaiDriver: ProtocolDriver = {

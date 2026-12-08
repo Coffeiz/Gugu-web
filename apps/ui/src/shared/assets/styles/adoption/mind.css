@@ -133,23 +133,32 @@ html[data-theme][data-family] .ne-link-input input:focus {
 html[data-theme][data-family] .ne-link-ok { color: var(--choice-chip-fg-active); background: var(--choice-chip-bg-active); }
 html[data-theme][data-family] .ne-link-ok:hover { background: var(--choice-chip-bg-hover); }
 
-/* Notes calendar trigger: component geometry stays in MindToolbar.vue; paint is a Mind token contract.
+/* Notes calendar trigger: component geometry stays in MindToolbar.vue; paint here mirrors the shared
+   secondary button (ActionButton variant="secondary") so the calendar trigger reads as a button, not an input.
    hover excludes open so focused/open state cannot pick up a second hover surface. */
 html[data-theme][data-family] .mind-cal-picker .dp-input {
-  background: var(--mind-calendar-trigger-bg);
-  border-color: var(--mind-calendar-trigger-border);
-  box-shadow: var(--mind-calendar-trigger-shadow);
+  /* 这是「打开日历」的按钮，不是日期输入框：外观跟共享次要按钮对齐（通透背景 + 顶部内高光 +
+     按钮投影档），不再用 --mind-calendar-trigger-* 那套专用面。 */
+  color: var(--content-primary);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  border-color: var(--action-secondary-border);
+  box-shadow: inset 0 1px 0 var(--highlight-soft), var(--button-shadow-rest);
+  transition:
+    color var(--motion-hover-control) var(--motion-ease-standard),
+    background-color var(--motion-hover-control) var(--motion-ease-standard),
+    border-color var(--motion-hover-control) var(--motion-ease-standard),
+    box-shadow var(--motion-hover-card) var(--motion-ease-standard);
 }
 html[data-theme][data-family] .mind-cal-picker .dp-input:hover:not(.open) {
-  background: var(--mind-calendar-trigger-bg-hover);
-  border-color: var(--mind-calendar-trigger-border-hover);
-  box-shadow: var(--mind-calendar-trigger-shadow-hover);
+  background: var(--surface-raised);
+  border-color: var(--action-secondary-border-hover);
+  box-shadow: inset 0 1px 0 var(--highlight-soft), var(--button-shadow-hover);
 }
 html[data-theme][data-family] .mind-cal-picker .dp-input.open {
   background: var(--mind-calendar-trigger-bg-open);
   border-color: var(--mind-calendar-trigger-border-open);
 }
-html[data-theme][data-family] .mind-cal-picker .dp-icon { color: var(--mind-calendar-trigger-icon); }
+html[data-theme][data-family] .mind-cal-picker .dp-icon { color: var(--content-secondary); }
 
 html[data-theme][data-family] .mind-tab.on { color: var(--selection-fg); }
 
@@ -184,7 +193,6 @@ html[data-theme][data-family] .canvas-item.active {
   box-shadow: var(--elevation-card);
 }
 html[data-theme][data-family] .project-group-title { color: var(--content-secondary); }
-html[data-theme][data-family] .project-group-title:hover { background: var(--control-bg-hover); }
 html[data-theme][data-family] .project-group-title > span:nth-last-child(2) { color: var(--content-tertiary); }
 html[data-theme][data-family] .project-group-chevron { color: var(--content-disabled); }
 html[data-theme][data-family] .project-skeleton {

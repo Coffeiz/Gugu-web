@@ -20,7 +20,12 @@ const redisUrl = process.env.GUGU_DESKTOP_AUTH_TEST_REDIS_URL
 test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备退出', {
   skip: (!databaseUrl || !redisUrl) && '需要独立的测试 PostgreSQL 数据库和 Redis 实例',
 }, async () => {
-  const pool = new Pool({ connectionString: databaseUrl })
+  const admin = new Pool({ connectionString: databaseUrl, max: 1 })
+  const database = `gugu_desktop_auth_${randomUUID().replaceAll('-', '')}`
+  await admin.query(`CREATE DATABASE "${database}"`)
+  const isolatedUrl = new URL(databaseUrl!)
+  isolatedUrl.pathname = `/${database}`
+  const pool = new Pool({ connectionString: isolatedUrl.toString() })
   const secret = randomUUID() + randomUUID()
   const codeStore = createRedisRegistrationCodeStore(createRedisRegistrationCodeCommands(redisUrl!), secret)
   const registration = createPostgresRegistrationOperations(pool, {
@@ -33,7 +38,7 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
     async isReady() { return true },
     userAuth: {
       secret, ...createUserRepository(pool), isSessionRevoked: enterpriseSessionIsRevoked(pool),
-      revokeUserSessions: owner => revokeUserSessions(pool, owner),
+      revokeUserSessions: async owner => { await revokeUserSessions(pool, owner) },
       async publishAuthStateChanged() {},
     },
     registration: {
@@ -81,5 +86,7 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
   } finally {
     await app.close()
     await pool.end()
+    try { await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`) }
+    finally { await admin.end() }
   }
 })

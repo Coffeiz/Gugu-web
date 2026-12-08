@@ -85,7 +85,9 @@ test('路径压缩发布 ZIP 且冲突时不覆盖已有文件', { skip: process
     await writeFile(path.join(directory, '子目录', '说明.txt'), '合成正文')
     const files = createWorkspaceFileReads({ query: async () => { throw new Error('不应读取旧表') } } as never, root)
     const signal = new AbortController().signal
-    assert.deepEqual(await files.compressArchive(owner, 'personal', ['资料/子目录'], '归档', signal), { relativePath: '资料/归档.zip' })
+    const compressed = await files.compressArchive(owner, 'personal', ['资料/子目录'], '归档', signal)
+    assert.equal(compressed.relativePath, '资料/归档.zip')
+    assert.match(compressed.creationReceipt!, /^[a-f0-9]{64}$/)
     const stage = path.join(root, 'stage')
     await mkdir(stage)
     const result = await extractZip(path.join(directory, '归档.zip'), stage)
@@ -171,8 +173,10 @@ test('路径解压原子发布整个目录，冲突时保留原目录与压缩�
     zip.file('子目录/说明.txt', '压缩包正文')
     const original = await zip.generateAsync({ type: 'nodebuffer' })
     await writeFile(path.join(directory, '资料.zip'), original)
-    assert.deepEqual(await files.extractArchive(owner, 'personal', '资料/资料.zip', '解压结果', signal),
-      { relativePath: '资料/解压结果', skipped: 0 })
+    const extraction = await files.extractArchive(owner, 'personal', '资料/资料.zip', '解压结果', signal)
+    assert.equal(extraction.relativePath, '资料/解压结果')
+    assert.equal(extraction.skipped, 0)
+    assert.match(extraction.creationReceipt!, /^[a-f0-9]{64}$/)
     const extracted = path.join(directory, '解压结果', '子目录', '说明.txt')
     assert.equal(await readFile(extracted, 'utf8'), '压缩包正文')
     await writeFile(extracted, '用户已修改')

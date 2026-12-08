@@ -11,7 +11,7 @@ function fixture(){
   let snapshot:{digest:string;tools:readonly never[]}|null=null,enabled=true,listedOwner='',discoveries=0,closed=0,transportClosed=0,shouldFail=false,passedOwner=''
  const create=createMcpSkillToolDirectory({}, {
   configs:async ownerId=>{listedOwner=ownerId;return shouldFail?[row,{...row,id:'00000000-0000-4000-8000-000000000063',name:'故障服务',endpoint:'https://mcp.example/fail',encrypted_endpoint:'',encrypted_credentials:'',credential_slots:[],tool_allowlist:['echo']}]:[row]},
-  ports:{read:async()=>snapshot,writeIfCurrent:async(ownerId,digest,tools)=>{writes.push({owner:ownerId,digest,tools:[...tools]});snapshot={digest,tools:[...tools] as never[]}}},
+  ports:{configs:async()=>{throw new Error('测试使用显式 configs')},read:async()=>snapshot,writeIfCurrent:async(ownerId,digest,tools)=>{writes.push({owner:ownerId,digest,tools:[...tools]});snapshot={digest,tools:[...tools] as never[]}}},
   enabled:()=>enabled,
   maxTools:5,
   builtinNames:async()=>new Set(['builtin_tool']),
@@ -68,7 +68,7 @@ test('MCP 目录读取传入的 owner 标识以供 Core 快照隔离',async()=>{
  let readOwner=''
  const other='00000000-0000-4000-8000-000000000099'
  const create=createMcpSkillToolDirectory({}, {
-  configs:async()=>[],ports:{read:async ownerId=>{readOwner=ownerId;return null},writeIfCurrent:async()=>{}},
+  configs:async()=>[],ports:{configs:async()=>{throw new Error('测试使用显式 configs')},read:async ownerId=>{readOwner=ownerId;return null},writeIfCurrent:async()=>{}},
   enabled:()=>true,maxTools:1,romanize:value=>value,builtinNames:async()=>new Set(),decrypt:{decrypt:async()=>''},
   transport:()=>({request:async()=>{throw new Error()},close:async()=>{}} as never),client:()=>{throw new Error('no config should be discovered')},
  })
@@ -80,7 +80,7 @@ test('MCP Skills 发现拒绝查询参数凭据且不创建出站连接',async()
  let clients=0,transports=0,writes=0
  const row={id:server,name:'高德',scope:'user',transport:'http',endpoint:'https://mcp.example/rpc',encrypted_endpoint:'',endpoint_nonce:'',encrypted_endpoint_key:'',endpoint_key_version:1,command:'',credential_slots:[{id:'api',target:'query',name:'key'}],encrypted_credentials:'cipher',credentials_nonce:'n',encrypted_credentials_key:'k',credentials_key_version:1,encrypted_headers:'',headers_nonce:'',encrypted_headers_key:'',headers_key_version:1,encrypted_query_params:'',query_params_nonce:'',encrypted_query_params_key:'',query_params_key_version:1,enabled:true,confirm_mode:'confirm_all',timeout_seconds:15,tool_allowlist:[],created_at:null,updated_at:null}
  const create=createMcpSkillToolDirectory({}, {
-  configs:async()=>[row],ports:{read:async()=>null,writeIfCurrent:async()=>{writes++}},enabled:()=>true,maxTools:5,romanize:value=>value,
+  configs:async()=>[row],ports:{configs:async()=>{throw new Error('测试使用显式 configs')},read:async()=>null,writeIfCurrent:async()=>{writes++}},enabled:()=>true,maxTools:5,romanize:value=>value,
   builtinNames:async()=>new Set(),decrypt:{decrypt:async()=>JSON.stringify({api:'synthetic-secret'})},
   transport:()=>{transports++;return {request:async()=>{throw new Error('must not request')},close:async()=>{}} as never},
   client:()=>{clients++;throw new Error('must not create client')},

@@ -20,7 +20,7 @@ async function fixture(work:(f:{pool:import('pg').Pool;root:string;c:ReturnType<
    await admin.query(`CREATE SCHEMA "${schema}"`)
    await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY);
     CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-    CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text);
+    CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
     CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id varchar(128),chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
     CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint);
     CREATE TABLE projects(id integer,user_id uuid,name text,color text);
@@ -50,8 +50,8 @@ test('QQ 私聊下一轮可保存历史附件，拒绝跨会话、不同机器�
  const saved = await save('same-chat')
  assert.ok(saved.kind==='completed' && saved.successful)
  const {name,path} = saved.value as {name:string;path:string}
- assert.equal(path,`/personal/下载/${name}`)
- assert.deepEqual(await readFile(join(root,personalFileRootPath(owner),'下载',name)),data)
+ assert.equal(path,`/personal/download/${name}`)
+ assert.deepEqual(await readFile(join(root,personalFileRootPath(owner),'download',name)),data)
  for (const [id,change,restore] of [
    ['another-chat',"UPDATE conversation_messages SET session_id=92 WHERE id=11","UPDATE conversation_messages SET session_id=91 WHERE id=11"],
    ['another-bot',"UPDATE gugu_im_inbound_receipts SET bot_id='92' WHERE message_id=11","UPDATE gugu_im_inbound_receipts SET bot_id='91' WHERE message_id=11"],
@@ -89,9 +89,9 @@ test('实际registry→文件ports→真实PG/本地FS→真实TG multipart，�
   const ports=createImFileTools({...f.c,pool:f.pool,storageRoot:f.root,messageIds:['11'],files:createPostgresFileReadOperations(f.pool, f.root),sender:()=>p.sender,authorizeTool:async()=>allowed})
   const registry=createToolRegistry({authorize:async()=>allowed,tools:[createImSendFileTool(ports.sendFile)]})
   const scope={identity:f.c.identity,roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw Error('不能执行Shell')}}
-  const first=registry.tools.dispatch({id:'first',name:'send_file',input:{attach_id:'attachment'}},scope)
+  const first=registry.tools.dispatch({id:'first',name:'send_item',input:{attach_id:'attachment'}},scope)
   await started
-  const second=await registry.tools.dispatch({id:'second',name:'send_file',input:{attach_id:'attachment'}},scope)
+  const second=await registry.tools.dispatch({id:'second',name:'send_item',input:{attach_id:'attachment'}},scope)
   assert.deepEqual(second,{kind:'unknown'},'原发送尚未确认时不得猜测成功或再次发送')
   release()
   const result=await first
@@ -116,7 +116,7 @@ test('成员/群不能按文件库 ID 发送；未知平台结果保持持久unk
   assert.equal(await ports.sendFile.recover(input),'unknown');assert.equal(p.requests.length,count)
   const member=context('telegram',true)
   const limited=createImFileTools({...member,pool:f.pool,storageRoot:f.root,messageIds:['11'],files:createPostgresFileReadOperations(f.pool, f.root),sender:()=>p.sender,authorizeTool:async()=>true})
-  assert.equal(limited.sendFile.allowFileId,false)
+  assert.equal(limited.sendFile.allowFilePath,false)
   assert.equal(createImSendFileTool(limited.sendFile).validate({file_id:1}).success,false)
  }finally{await p.close()}
 }))

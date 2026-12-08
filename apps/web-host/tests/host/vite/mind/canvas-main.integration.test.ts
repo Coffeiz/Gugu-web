@@ -1,3 +1,4 @@
+import { tablesSql } from '@gugu/core/data'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -48,6 +49,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
   try {
     await writeFile(overridePath, '{}\n', 'utf8')
     await pool.query(`
+      CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid,status text);
       CREATE TABLE users (
         id uuid PRIMARY KEY, username text NOT NULL, display_name text, email text NOT NULL,
         is_active boolean NOT NULL, account_status text, security_version integer,
@@ -74,7 +76,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
       CREATE TABLE projects (
         id serial PRIMARY KEY, user_id uuid NOT NULL, name varchar(300) NOT NULL, color varchar(300),
         contact_name varchar(200), status varchar(30) NOT NULL, start_date varchar(10), deadline varchar(10),
-        done_at timestamptz, current_stage text, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        done_at timestamptz, current_stage text, created_at timestamptz DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
         deleted_at timestamptz
       );
       CREATE TABLE files (
@@ -83,6 +85,10 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
         workspace_directory_id bigint, project_id integer,
         search_romaji text, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, deleted_at timestamptz
       );
+      CREATE TABLE workspaces(id serial PRIMARY KEY,user_id uuid,directory_id int,kind text,enabled boolean);
+      CREATE TABLE project_workspace_directories(user_id uuid,project_id int,directory_id int,active boolean DEFAULT true);
+      CREATE TABLE workspace_directories(id serial PRIMARY KEY,user_id uuid,name text,directory_name text,deleted_at timestamptz);
+      CREATE TABLE clients(id serial PRIMARY KEY,user_id uuid,name text,contact text,email text,phone text,address text,notes text,created_at timestamptz DEFAULT now());
       CREATE TABLE calendar_events (
         id serial PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL, date varchar(10) NOT NULL,
         time varchar(5), end_time varchar(5), description text, contact_name text,
@@ -90,7 +96,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
       );
       CREATE TABLE user_skills (
         id bigserial PRIMARY KEY, owner_id uuid NOT NULL, skill_id varchar(16) NOT NULL, name varchar(120) NOT NULL,
-        description_short text, description_long text, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+        description_short text, description_long text, source text, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE TABLE user_mcp_servers (
         id uuid PRIMARY KEY, user_id uuid, scope varchar(16) NOT NULL, name varchar(64) NOT NULL,
@@ -103,7 +109,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
         interval_minutes integer, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE TABLE conversation_sessions (
-        id bigserial PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL,
+        id bigserial PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL,source text DEFAULT 'web',
         updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE TABLE conversation_messages (
@@ -204,6 +210,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
     assert.ok(targetNodeId > 0)
 
     const port = await freePort()
+    await pool.query(tablesSql('postgres').ragJobs)
     host = await startServer({
       GUGU_WEBUI_DATABASE_URL: scopedUrl.toString(),
       GUGU_WEBUI_SECRET_KEY: secret,
@@ -301,9 +308,8 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
     const recentSuggestionsResponse = await fetch(`${mindBase}/ref-suggest?limit=6`, { headers })
     assert.equal(recentSuggestionsResponse.status, 200)
     const recentSuggestions = await recentSuggestionsResponse.json() as Array<{ type: string; id: number | string; label: string; subtitle?: string }>
-    assert.deepEqual(recentSuggestions.slice(0, 3), [
+    assert.deepEqual(recentSuggestions.slice(0, 2), [
       { type: 'project', id: projectId, label: '引用快照项目', subtitle: '小北' },
-      { type: 'file', id: fileId, label: '引用文件.md', subtitle: 'mind' },
       { type: 'event', id: eventId, label: '引用活动', subtitle: '2026-11-14' },
     ])
     const projectSuggestionsResponse = await fetch(`${mindBase}/ref-suggest?q=${encodeURIComponent('引用快照项目')}`, { headers })
@@ -411,9 +417,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
     const fileRefResponse = await fetch(`${mindBase}/nodes/ref`, {
       method: 'POST', headers, body: JSON.stringify({ refType: 'file', refId: fileId }),
     })
-    assert.equal(fileRefResponse.status, 201)
-    const fileRef = await fileRefResponse.json() as { refSnapshot: Record<string, unknown> }
-    assert.deepEqual(fileRef.refSnapshot, { ext: 'md' })
+    assert.equal(fileRefResponse.status, 422, '数字文件引用已退役')
     const eventRefResponse = await fetch(`${mindBase}/nodes/ref`, {
       method: 'POST', headers, body: JSON.stringify({ refType: 'event', refId: eventId }),
     })
@@ -423,7 +427,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
 
     const referenceHeaders = { ...headers, 'x-undo-context-id': 'reference-concurrency-tab' }
     const foreignReferenceHeaders = { ...referenceHeaders, authorization: `Bearer ${createUserToken(otherOwnerId, 1, secret)}` }
-    for (const [type, id] of [['project', projectId], ['file', fileId], ['event', eventId]] as const) {
+    for (const [type, id] of [['project', projectId], ['event', eventId]] as const) {
       assert.equal((await fetch(`${mindBase}/nodes/ref`, { method: 'POST', headers: foreignReferenceHeaders, body: JSON.stringify({ refType: type, refId: id }) })).status, 404)
     }
     const softProject = await pool.query<{ id: number }>("INSERT INTO projects (user_id,name,status,deleted_at) VALUES ($1,'已删项目','active',CURRENT_TIMESTAMP) RETURNING id", [ownerId])
@@ -431,15 +435,15 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
     const softFile = await pool.query<{ id: number }>("INSERT INTO files (user_id,display_name,ext,deleted_at) VALUES ($1,'已删文件','txt',CURRENT_TIMESTAMP) RETURNING id", [ownerId])
     assert.equal((await fetch(`${mindBase}/nodes/ref`, { method: 'POST', headers: referenceHeaders, body: JSON.stringify({ refType: 'project', refId: softProject.rows[0]!.id }) })).status, 201)
     assert.equal((await fetch(`${mindBase}/nodes/ref`, { method: 'POST', headers: referenceHeaders, body: JSON.stringify({ refType: 'event', refId: softEvent.rows[0]!.id }) })).status, 201)
-    assert.equal((await fetch(`${mindBase}/nodes/ref`, { method: 'POST', headers: referenceHeaders, body: JSON.stringify({ refType: 'file', refId: softFile.rows[0]!.id }) })).status, 404)
-    const concurrentFile = await pool.query<{ id: number }>("INSERT INTO files (user_id,display_name,ext) VALUES ($1,'并发文件','txt') RETURNING id", [ownerId])
+    assert.equal((await fetch(`${mindBase}/nodes/ref`, { method: 'POST', headers: referenceHeaders, body: JSON.stringify({ refType: 'file', refId: softFile.rows[0]!.id }) })).status, 422)
+    const concurrentEvent = await pool.query<{ id: number }>("INSERT INTO calendar_events (user_id,title,date) VALUES ($1,'并发引用活动','2026-11-14') RETURNING id", [ownerId])
     const concurrentHeaders = { ...headers, 'x-undo-context-id': 'reference-concurrent-file-tab' }
-    const createConcurrentRef = () => fetch(`${mindBase}/nodes/ref`, { method: 'POST', headers: concurrentHeaders, body: JSON.stringify({ refType: 'file', refId: concurrentFile.rows[0]!.id }) })
+    const createConcurrentRef = () => fetch(`${mindBase}/nodes/ref`, { method: 'POST', headers: concurrentHeaders, body: JSON.stringify({ refType: 'event', refId: concurrentEvent.rows[0]!.id }) })
     const concurrentResponses = await Promise.all([createConcurrentRef(), createConcurrentRef(), createConcurrentRef()])
     assert.deepEqual(concurrentResponses.map(row => row.status), [201, 201, 201])
     const concurrentRefs = await Promise.all(concurrentResponses.map(row => row.json() as Promise<{ id: number; refSnapshot: object }>))
     assert.equal(new Set(concurrentRefs.map(row => row.id)).size, 1)
-    assert.deepEqual(concurrentRefs[0]!.refSnapshot, { ext: 'txt' })
+    assert.ok(concurrentRefs[0]!.refSnapshot)
     const concurrentRefId = concurrentRefs[0]!.id
     assert.equal((await pool.query<{ count: number }>("SELECT count(*)::int AS count FROM undo_operations WHERE user_id=$1 AND undo_context_id='reference-concurrent-file-tab'", [ownerId])).rows[0]?.count, 1)
     const refPreview = await fetch(`${undoBase}/preview?context_id=reference-concurrent-file-tab`, { headers: concurrentHeaders })

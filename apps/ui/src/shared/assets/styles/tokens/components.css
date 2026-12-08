@@ -139,12 +139,14 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --scrollbar-overlay-track-inset: 8px;
 
   /* Project cards: exact Gugu horizontal project-colour gradient and shared card motion. */
-  --project-card-gradient-start: var(--theme-project-overlay-start);
-  --project-card-gradient-end: var(--theme-project-overlay-end);
+
+
   --project-card-border: var(--theme-project-border);
   --project-card-hover-border: var(--theme-project-hover-border);
-  --project-card-shadow: var(--theme-project-shadow);
-  --project-card-hover-shadow: var(--theme-project-hover-shadow);
+  /* 项目卡外投影与通用卡片同档（同样三层、同浓度），只是不含 inset 高光——顶部高光由
+     ::before/::after 的 --project-card-highlight-* 负责。层数与通用卡片一致，悬停可平滑插值。 */
+  --project-card-shadow: var(--elevation-card-outer);
+  --project-card-hover-shadow: var(--elevation-card-hover-outer);
   --project-card-sheen-rest: transparent;
   --project-card-highlight-rest: var(--theme-project-highlight-rest);
   --project-card-sheen-hover: var(--theme-project-sheen-hover-mid);

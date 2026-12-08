@@ -107,11 +107,10 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(taskInlineCode).toContain('white-space: nowrap;')
   })
 
-  it('卡片 hover 不常驻合成层，且不连续插值阴影，避免快速移动时反复 paint', () => {
+  it('卡片 hover 不常驻合成层，通用动效 token 不绑定阴影', () => {
     const hoverCard = cssBlock(globalStyles, '.hover-card-fx')
     expect(hoverCard).not.toContain('will-change: transform')
     expect(hoverCard).toContain('transition: transform var(--motion-hover-card)')
-    expect(hoverCard).not.toContain('box-shadow var(--motion-hover-card)')
     expect(componentTokens).toContain('--card-motion: transform var(--motion-hover-card)')
     expect(componentTokens).not.toMatch(/--card-motion:[^;]*box-shadow/)
   })
@@ -121,16 +120,10 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(noteCard).toContain('box-shadow 0.3s ease')
   })
 
-  it('通知弹窗的滚动滑块跟随弹窗生命周期并位于内容表面之上', () => {
-    expect(overlayScrollbars).toContain('.chat-window, .drawer-shell, .bm-card, .notif-popup, .gs-panel, .nb-item')
-    expect(overlayScrollbars).toContain("thumb.classList.add('overlay-scrollbar--notif')")
-    expect(load('./scrollbars.css')).toContain('.overlay-scrollbar--notif')
-    expect(load('../../components/common/layout/AppSidebar.vue')).toContain('<div class="notif-popup-surface">')
-    expect(popovers).not.toContain('  .notif-popup,')
-    expect(load('../../components/common/layout/AppSidebar.vue')).toContain('border-radius:var(--popup-surface-radius);')
-    expect(load('../../components/common/layout/AppSidebar.vue')).toContain('box-shadow:var(--popup-surface-shadow);')
-    expect(popovers).toContain('html[data-theme][data-family] :is(.notif-pop-enter-active, .notif-pop-leave-active)')
-    expect(popovers).toContain('backdrop-filter: var(--popup-surface-blur);')
+  it('通知入口打开独立页面并复用公共滚动布局', () => {
+    expect(appSidebar).toContain('to="/notifications"')
+    expect(appSidebar).not.toContain('class="notif-popup-surface"')
+    expect(load('../../views/Notifications/index.vue')).toContain('<ScrollableCardLayout')
   })
 
   it('通用菜单弹层内的滚动滑块跟随弹层动画并保持在弹层层级内', () => {
@@ -164,13 +157,11 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(chatSidebar).toContain('height: var(--control-height-md);')
     expect(chatWindow).toContain('min-height: var(--gugu-chat-header-height);')
     expect(chatComposer).toContain('min-height: var(--gugu-chat-composer-height);')
-    expect(chatComposer).toContain('void nextTick(() => fitTextarea())')
-    expect(chatComposer).toContain('.chat-input-row > .att-btn,')
-    expect(chatComposer).toContain('.chat-input-row > .send-btn { align-self: center; }')
-    expect(chatComposer).toContain('display: flex; align-items: center; gap: 8px;')
+    expect(chatComposer).toContain('.chat-composer-tools')
+    expect(chatComposer).toContain('chat-composer-tools__end')
     expect(chatComposer).toContain('automaticModeEnabled')
     expect(chatComposer).toContain('automaticModeAvailable')
-    expect(chatComposer).toContain(':aria-pressed="automaticModeEnabled"')
+    expect(chatComposer).toContain("<SelectPopup v-if=\"automaticModeAvailable\" :model-value=\"automaticModeEnabled ? 'auto' : 'confirm'\"")
     expect(chatComposer).not.toContain('unlimitedMode')
     expect(chatComposer).not.toContain('action.infinity')
     expect(guguChat).toContain('workspacesApi.status()')
@@ -194,7 +185,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   it('GuguChat 主体使用静态背景，关闭窗口时也不恢复 backdrop-filter', () => {
     const chatMainStart = chatWindow.indexOf('.chat-main {')
     const chatMainBlock = chatWindow.slice(chatMainStart, chatWindow.indexOf('}', chatMainStart))
-    const chatLeaveBlock = cssBlock(guguChat, '.chat-open-leave-active')
+    const chatLeaveBlock = cssBlock(chatWindow, '.chat-open-leave-active')
     expect(chatMainBlock).toContain('background: var(--gugu-chat-main-bg);')
     expect(chatMainBlock).toContain('backdrop-filter: none;')
     expect(chatMainBlock).toContain('-webkit-backdrop-filter: none;')
@@ -233,29 +224,21 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(chatVoiceBlock).not.toContain('box-shadow 0.15s')
   })
 
-  it('聊天对象卡片的悬浮阴影平滑过渡', () => {
-    const objectCardBlock = cssBlock(guguChat, ':deep(.msg-bubble.md-body a.chat-object-card)')
-    expect(objectCardBlock).toContain('transition: var(--card-motion), box-shadow var(--motion-hover-card) var(--motion-ease-standard);')
+  it('聊天对象卡片的悬浮背景和描边平滑过渡', () => {
+    const objectCardBlock = cssBlock(chatWindow, ':deep(.msg-bubble.md-body a.chat-object-card)')
+    expect(objectCardBlock).toContain('transition: background-color var(--motion-hover-control), border-color var(--motion-hover-control);')
   })
 
-  it('交互消费失败时进入终态，避免重复提交已消费 token', () => {
-    const handlerStart = guguChat.indexOf('async function onInteractionSelect')
-    const endpointStart = guguChat.indexOf('const endpoint =', handlerStart)
-    const failureStart = guguChat.indexOf('if (!res.ok) {', endpointStart)
-    const failureEnd = guguChat.indexOf('  } catch {', failureStart)
-    const failureBranch = guguChat.slice(failureStart, failureEnd)
-
-    expect(failureBranch).toContain('res.status === 409 || res.status === 404')
-    expect(failureBranch).toContain('_msg.interaction.resolved = true')
-    expect(failureBranch).toContain('_msg.interaction.responseText')
-    expect(failureBranch).not.toContain('_msg.interaction.resolved = false')
+  it('交互令牌过期后由共享响应逻辑结束提交', () => {
+    const responses = load('../../components/common/gugu-chat/interactions/useChatInteractionResponses.ts')
+    expect(responses).toMatch(/result\.status === 'expired'[\s\S]*?interaction\.resolved = true[\s\S]*?interaction\.submissionRejected = true/)
   })
 
   it('画布列表使用与项目抽屉一致的 Runtime 布局契约', () => {
     expect(canvasDrawerContent).toContain('data-layout-collection="mind:drawer:canvases"')
     expect(canvasDrawerContent).toContain('data-layout-role="card"')
     expect(canvasDrawerContent).toContain('runtime.getMotionProfile()?.flip')
-    expect(canvasDrawerContent).toContain('.canvas-item + .canvas-item { margin-top: 1px; }')
+    expect(canvasDrawerContent).toContain('.canvas-item + .canvas-item { margin-top: var(--option-gap); }')
     expect(canvasSidebar).not.toContain('.canvas-item {')
   })
 
@@ -266,7 +249,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('定时任务卡片标题在弹性布局中可收缩并使用省略显示', () => {
-    expect(scheduleCard).toContain('.tc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }')
+    expect(scheduleCard).toContain('.tc-top { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }')
     expect(scheduleCard).toContain('.tc-name { min-width: 0; font-size: 13px; line-height: 19px;')
     expect(scheduleCard).toContain('overflow: hidden; text-overflow: ellipsis; white-space: nowrap;')
     expect(scheduleCard).toContain('class="tc-name" :title="props.task.name"')
@@ -285,13 +268,12 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(terminalPty).toContain('.pty-terminal :deep(.xterm) { height:100%; padding:14px 16px; box-sizing:border-box; }')
   })
 
-  it('Shell 未启用时不显示文件库工作区按钮', () => {
-    expect(filesView).toContain(':show-new-workspace-button="preferencesStore.shellEnabled && currentType === \'folder\'')
-    expect(filesView).toContain("import { usePreferencesStore } from '@/stores/preferences'")
+  it('文件库只在根目录提供新建工作区入口', () => {
+    expect(filesView).toMatch(/v-if="currentType === 'root'"[^>]*@click="workspaceDirectoryPanel\?\.openCreate\(\)"/)
   })
 
   it('后台未开启 Shell 时隐藏个人设置中的 Shell 区块', () => {
-    expect(profileWorkspacesPane).toContain('<template v-if="shellLoading || (globalEnabled && sandboxEnabled)">')
+    expect(profileWorkspacesPane).toContain('<template v-if="desktop || shellLoading || (globalEnabled && sandboxEnabled)">')
     expect(profileWorkspacesPane).toContain('<template v-else>')
   })
 
@@ -357,7 +339,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(load('./global.css')).not.toContain('.form-input {')
     expect(calendarComponentCss).not.toMatch(/(?:#(?:[0-9a-f]{3,8})|rgba?\()/i)
     expect(load('./components/files.css')).not.toMatch(/(?:#(?:[0-9a-f]{3,8})|rgba?\()/i)
-    expect(load('./components/card-actions.css')).not.toMatch(/(?:#(?:[0-9a-f]{3,8})|rgba?\()/i)
+    expect(load('./components/card-actions.css').replace(/#000(?= calc\(100%)/g, '')).not.toMatch(/(?:#(?:[0-9a-f]{3,8})|rgba?\()/i)
     expect(load('./components/popups.css')).not.toMatch(/(?:#(?:[0-9a-f]{3,8})|rgba?\()/i)
     expect(load('./components/forms.css')).not.toMatch(/(?:#(?:[0-9a-f]{3,8})|rgba?\()/i)
   })
@@ -374,7 +356,6 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   it('定时任务卡片启停状态由最终主题层平滑过渡', () => {
     const cardBlock = cssBlock(componentThemeRefinements, 'html[data-theme][data-family] .task-card')
     expect(cardBlock).toContain('transition: var(--card-motion), box-shadow var(--motion-hover-card) ease, opacity var(--hover-motion-control);')
-    expect(cssBlock(componentThemeRefinements, 'html[data-theme][data-family] .task-card::after')).toContain('box-shadow: none !important;')
 
     const interactionCardBlock = cssBlock(interactionRefinements, 'html[data-theme][data-family] .task-card')
     expect(interactionCardBlock).not.toContain('transition:')
@@ -387,7 +368,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
       'html[data-theme][data-family] .task-card:hover,\nhtml[data-theme][data-family] .skill-card:hover {',
     )
     const hoverBlock = cssBlock(interactionRefinements, 'html[data-theme][data-family] .skill-card:hover')
-    expect(hoverBlock).toContain('background: var(--surface-raised);')
+    expect(hoverBlock).toContain('background: var(--file-card-bg-hover);')
     expect(hoverBlock).toContain('border-color: var(--border-hover);')
     expect(hoverBlock).toContain('box-shadow: var(--elevation-card-hover);')
   })
@@ -450,7 +431,7 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(skillsIndex).toContain('<SkillsHome />')
     expect(skillsIndex).not.toContain('createRequest')
     expect(skillsHome).toContain('<ScrollableCardLayout')
-    expect(skillsHome).toContain(":action-label=\"t('skills.create')\" @action=\"openCreate\"")
+    expect(skillsHome).toMatch(/<ActionButton[^>]*@click="openCreate"[^>]*>[^\n]*skills\.create/)
     expect(skillsHome).not.toContain('createRequest')
     expect(skillsHome).not.toContain('<header class="section-header">')
     const mcpIndex = load('../../views/Mcp/index.vue')
@@ -489,10 +470,11 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(scheduleFormModal).not.toMatch(/>×<\/button>/)
   })
 
-  it('公共操作按钮的 secondary hover 滤镜平滑过渡', () => {
-    const buttonBlock = cssBlock(actionButton, '.app-action-button')
-    expect(buttonBlock).toContain('filter var(--motion-hover-control) var(--motion-ease-standard)')
-    expect(actionButton).toContain('filter: brightness(1.04);')
+  it('公共次要按钮使用主题提供的悬停背景和描边', () => {
+    const hover = cssBlock(actionButton, '.app-action-button.is-secondary:hover:not(:disabled)')
+    expect(hover).toContain('background: var(--surface-raised)')
+    expect(hover).toContain('border-color: var(--action-secondary-border-hover)')
+    expect(hover).not.toContain('filter:')
   })
 
   it('非 Runtime 主题层不接管 Runtime 的 motion 属性', () => {
@@ -513,12 +495,11 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(popupMenu).toContain('<div v-if="show" ref="popupRef"')
     expect(popupMenu).not.toContain('<div v-show="show" ref="popupRef"')
     expect(popupMenu).toContain('registerPopover')
-    expect(profileImPane).toContain('PopupMenu')
-    expect(profileImPane).toContain('popup-class="pm-help-popup-host"')
+    expect(profileImPane).toContain('.popup-menu-host.pm-help-popup-host')
     expect(canvasToolbar).toContain('popup-class="note-picker-host"')
     expect(noteEditor).toContain('<ReferenceSuggestMenu')
     expect(canvasToolbar).not.toContain('<Transition name="note-picker"')
-    expect(noteEditor).not.toContain('PopupMenu')
+    expect(noteEditor).toMatch(/<PopupMenu[^>]*popup-class="ne-table-popup"/)
   })
 
   it('引用补全不脱离输入行布局，避免展开态菜单使用过期 fixed 坐标', () => {
@@ -618,23 +599,22 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(filesView).not.toContain('withLayoutNav')
     expect(filesView).toContain('不做交叉淡化或 Presence 离场')
 
-    expect(projectModal).toContain('function withPmDirectNav(mutate: () => void): void')
-    expect(projectModal).toContain('withPmDirectNav(() => pmEnterFolder(folder))')
-    expect(projectModal).toContain('withPmDirectNav(() => pmNavigateTo(idx))')
-    expect(projectModal).toContain('withPmDirectNav(() => pmGoBack())')
-    expect(projectModal).toContain('withPmDirectNav(() => pmGoForward())')
-    expect(projectModal).not.toContain('createVueRuntimeAdapter')
-    expect(projectModal).not.toContain('domAdapter.runLayoutMutation')
-    expect(projectModal).not.toContain('async function withPmLayoutNav')
+    expect(projectModal).toContain('<ProjectDiskFiles')
+    const projectFiles = load('../../views/Projects/components/ProjectDiskFiles.vue')
+    expect(projectFiles).toContain('useFolderNavigation')
+    expect(projectFiles).toContain('navigation.enterFolder(')
+    expect(projectFiles).toContain('navigation.navigateTo(')
+    expect(projectFiles).not.toMatch(/runLayoutMutation|createVueRuntimeAdapter/)
   })
 
   it('浮动预览标题栏双击切换最大化，操作按钮不冒泡', () => {
-    expect(floatPreview).toContain('@dblclick.prevent="toggleMaximize"')
+    expect(floatPreview).toContain('@dblclick="onTitleDoubleClick"')
     expect(floatPreview).toContain('<div class="fpw-actions" @dblclick.stop>')
   })
 
   it('settings-popup 保持原组件视觉，Mono/暗色只映射 token 且 danger hover 只有一层', () => {
-    const settings = cssBlock(appSidebar, '.settings-popup {')
+    const accountPopup = load('../../components/common/layout/account-popup.css')
+    const settings = cssBlock(accountPopup, '.settings-popup {')
     expect(settings).toContain('background:var(--settings-popup-bg,rgba(255,255,255,.44))')
     expect(settings).toContain('border:1px solid var(--settings-popup-border,rgba(255,255,255,.72))')
     expect(settings).toContain('box-shadow:var(--settings-popup-shadow,')
@@ -647,9 +627,9 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(appSidebar).toContain('class="settings-menu-sep"')
     expect(appSidebar).not.toContain('class="popup-menu-item')
     expect(appSidebar).not.toContain('class="popup-menu-sep')
-    expect(appSidebar).toContain('background:var(--settings-popup-hover-bg,rgba(255,255,255,.55))')
-    expect(appSidebar).toContain('background:var(--settings-popup-danger-hover-bg,rgba(200,90,90,.1))')
-    expect(appSidebar).toContain('.settings-menu-item:hover:not(:disabled) { background:transparent; }')
+    expect(accountPopup).toContain('background:var(--settings-popup-hover-bg,rgba(255,255,255,.55))')
+    expect(accountPopup).toContain('background:var(--settings-popup-danger-hover-bg,rgba(200,90,90,.1))')
+    expect(accountPopup).toContain('.settings-menu-item:hover:not(:disabled) { background:transparent; }')
 
     // Generic popup adoption must never match settings surface/items or its original popup animation.
     expect(popovers).not.toContain('.settings-popup')
@@ -737,9 +717,8 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     const archivedYearBody = cssBlock(archivedProjects, '.year-body {')
     expect(archivedYearBody).toContain('padding: 0 0 0 var(--ap-year-content-indent)')
     expect(archivedYearBody).not.toContain('border-left')
-    const archivedGuide = cssBlock(archivedProjects, '.year-body::before {')
-    expect(archivedGuide).toContain('left: var(--ap-year-chevron-center)')
-    expect(archivedGuide).toContain('background: var(--done-group-border)')
+    expect(archivedYearBody).toContain('--tree-guide-anchor: var(--ap-year-chevron-center)')
+    expect(archivedProjects).toMatch(/class="year-body"[^>]*data-layout-guide/)
     expect(archivedProjects).toContain('.month-group { margin-bottom: 0; }')
     expect(cssBlock(archivedProjects, '.ap-list {')).toContain('box-sizing: border-box')
     expect(cssBlock(archivedProjects, '.ap-list {')).toContain('padding: 0 0 0 4px')

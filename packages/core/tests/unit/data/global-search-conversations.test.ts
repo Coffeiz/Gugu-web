@@ -328,10 +328,10 @@ it("画布适配器以 id 为稳定标识并保留关系引用，不把普通时
   });
   const canvasDocuments = documents.filter((document) => document.source_type === "canvas");
   ragAssert.equal(canvasDocuments.length, 1);
-  ragAssert.equal(canvasDocuments[0].parent_id, "canvas:21");
-  ragAssert.match(canvasDocuments[0].content, /关系：连接到测试/);
-  ragAssert.equal(canvasDocuments[0].metadata?.canvas_id, "2");
-  ragAssert.equal(canvasDocuments[0].metadata?.node_id, "9");
+  ragAssert.equal(canvasDocuments[0]!.parent_id, "canvas:21");
+  ragAssert.match(canvasDocuments[0]!.content!, /关系：连接到测试/);
+  ragAssert.equal(canvasDocuments[0]!.metadata?.canvas_id, "2");
+  ragAssert.equal(canvasDocuments[0]!.metadata?.node_id, "9");
   ragAssert.ok(documents.some((document) => document.source_type === "note"));
 });
 
@@ -353,9 +353,9 @@ it("对话适配器只接受有 scope 的稳定摘要或消息切片", () => {
     ],
   });
   ragAssert.equal(documents.length, 1);
-  ragAssert.equal(documents[0].metadata?.message_id, "2");
-  ragAssert.equal(documents[0].metadata?.role, "user");
-  ragAssert.equal(documents[0].metadata?.kind, "message");
+  ragAssert.equal(documents[0]!.metadata?.message_id, "2");
+  ragAssert.equal(documents[0]!.metadata?.role, "user");
+  ragAssert.equal(documents[0]!.metadata?.kind, "message");
 });
 
 it("summary 为正文前缀截断时不重复拼进检索文本（记忆注入去重根因）", () => {
@@ -367,7 +367,7 @@ it("summary 为正文前缀截断时不重复拼进检索文本（记忆注入�
     scope: ownerScope,
   });
   // 前缀守卫：summary 与正文相同（截断拷贝）则不再拼接，正文只出现一次。
-  ragAssert.equal(memory.text, "近期记忆\n- 2026-09-14 凌晨聊了召回");
+  ragAssert.equal(memory!.text, "近期记忆\n- 2026-09-14 凌晨聊了召回");
 
   const [knowledge] = buildDocuments({
     source_type: "knowledge", id: "k-1", source_id: "k-1",
@@ -377,7 +377,7 @@ it("summary 为正文前缀截断时不重复拼进检索文本（记忆注入�
     scope: ownerScope,
   });
   // 真实摘要（与正文无前缀关系）照常保留 title/summary/content 三段。
-  ragAssert.equal(knowledge.text, "部署规范\n发布时需要读\n发布前必须跑完 CI 双工作流");
+  ragAssert.equal(knowledge!.text, "部署规范\n发布时需要读\n发布前必须跑完 CI 双工作流");
 });
 
 // 迁入 1.7.7 原缓存和来源服务测试。
@@ -680,7 +680,7 @@ it('持久 RAG 查询限制授权范围并在 embedding 中撤权时拒绝返回
 
 it('查询 embedding 使用受控传输、限制重定向并且不泄露凭据或异常',async()=>{
  const {embedRagQuery}=await import('../../../src/agent/rag/query-embedding.js')
- const requests:Array<{url:string;headers:Readonly<Record<string,string>>;body:unknown}>=[]
+ const requests:Array<{url:string;headers:Readonly<Record<string,string>>;body?:unknown}>=[]
  const transport={request:async(request:{url:string;headers:Readonly<Record<string,string>>;body?:unknown})=>{
   requests.push(request)
   return {status:200,headers:{},body:(async function*(){yield new TextEncoder().encode(JSON.stringify({data:[{embedding:[0.25,-0.75]}]}))})(),cancel:async()=>{}}
@@ -887,7 +887,7 @@ it('授权知识 Markdown 来源保留 Python record 语义并由持久 Worker �
    ])
    const store={
     async exists(key:string){return values.has(key)},
-    async list(wanted:string,cursor:string|null){return{keys:[...values.keys()].filter(key=>key.startsWith(wanted)).sort(),nextCursor:null}},
+    async list(wanted:string,_cursor:string|null){return{keys:[...values.keys()].filter(key=>key.startsWith(wanted)).sort(),nextCursor:null}},
     async read(key:string){const value=values.get(key);if(!value)throw new Error('missing');return value},
    }
    const source=createKnowledgeRagSource(store)

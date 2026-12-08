@@ -4,6 +4,15 @@ import { fixture, collect } from './fixtures.js'
 import { createAgentRunToolPorts } from '../../../src/agent/index.js'
 import type { CanonicalRunPreparationPorts, RunIdentity, ToolPort } from '../../../src/agent/index.js'
 
+const capabilityPorts: CanonicalRunPreparationPorts['capabilities'] = {
+  workspaceSupported: false,
+  filterConfigured: async names => names,
+  shellPolicy: async () => ({ allowed: false, needsConfirmation: false }),
+  shellState: async () => null,
+  appendShellProtocol: system => system,
+  catalog: async () => null,
+}
+
 const identity: RunIdentity = { ownerId: 'owner-a', sessionId: 'session-a', runId: 'run-a' }
 const preparationIdentity = { ownerId: identity.ownerId, subject: { kind: 'session' as const, id: identity.sessionId }, workspaceId: null }
 
@@ -17,8 +26,8 @@ describe('Agent Run tool binding', () => {
     }
     const configuration = vi.fn(async () => ({ identity: preparationIdentity, source: 'web', toolNames: ['allowed', 'later-added'] }))
     const preparation = {
-      configuration, capabilities: { async filterConfigured(names: readonly string[]) { return names } },
-    } as Omit<CanonicalRunPreparationPorts, 'discover'>
+      formatPrefix: () => [], configuration, capabilities: capabilityPorts,
+    } satisfies Omit<CanonicalRunPreparationPorts, 'discover'>
     const bound = createAgentRunToolPorts({
       identity, registry, preparation,
       configurationMatches: (value, run) => value.source === 'web' && value.identity.ownerId === run.ownerId
@@ -27,8 +36,8 @@ describe('Agent Run tool binding', () => {
 
     expect((await bound.preparation.discover({ identity: preparationIdentity, toolNames: ['allowed'] }, new AbortController().signal)).map(item => item.name)).toEqual(['allowed'])
     expect(registry.capabilities).toHaveBeenCalledWith(identity)
-    expect(await bound.tools.dispatch({ name: 'allowed', input: {} }, { identity: { ...identity, runId: 'other' }, signal: new AbortController().signal } as never)).toMatchObject({ successful: false, mutated: false, executed: false })
-    expect(await bound.tools.reconcile({ name: 'allowed', input: {} }, { ...identity, runId: 'other' })).toEqual({ kind: 'unknown' })
+    expect(await bound.tools.dispatch({ id: 'allowed-call', name: 'allowed', input: {} }, { identity: { ...identity, runId: 'other' }, signal: new AbortController().signal } as never)).toMatchObject({ successful: false, mutated: false, executed: false })
+    expect(await bound.tools.reconcile({ id: 'allowed-call', name: 'allowed', input: {} }, { ...identity, runId: 'other', roundId: '1' })).toEqual({ kind: 'unknown' })
     expect(dispatch).not.toHaveBeenCalled()
     expect(reconcile).not.toHaveBeenCalled()
 
@@ -55,9 +64,10 @@ it('经已授权的 call_tool 执行最终工具，保留 Provider 原调用并�
     registry: { capabilities: async () => [{ name: 'call_tool', schema: {} }, ...(allowed ? [{ name: 'lookup', schema: {} }] : [])],
       tools: { dispatch, plan, reconcile: async () => ({ kind: 'unknown' }) } },
     preparation: {
+      formatPrefix: () => [],
       configuration: async () => ({ identity: preparationIdentity, source: 'web', toolNames: ['call_tool', 'lookup'] }),
-      capabilities: { async filterConfigured(names) { return names } },
-    } as Omit<CanonicalRunPreparationPorts, 'discover'>,
+      capabilities: capabilityPorts,
+    } satisfies Omit<CanonicalRunPreparationPorts, 'discover'>,
     configurationMatches: () => true,
   })
   h.ports.tools = bound.tools
@@ -84,9 +94,10 @@ it.each(['lookup', 'call_tool'])('等待确认后撤销 %s 配置，旧转发不
     ({ kind: 'waiting', interaction: { id: 'confirmation', kind: 'confirmation', toolCall: call } }))
   const reconcile = vi.fn<ToolPort['reconcile']>(async () => ({ kind: 'unknown' }))
   const preparation = (toolNames: readonly string[]) => ({
+    formatPrefix: () => [],
     configuration: async () => ({ identity: preparationIdentity, source: 'web', toolNames }),
-    capabilities: { async filterConfigured(names: readonly string[]) { return names } },
-  }) as Omit<CanonicalRunPreparationPorts, 'discover'>
+    capabilities: capabilityPorts,
+  }) satisfies Omit<CanonicalRunPreparationPorts, 'discover'>
   const bind = (visible: readonly string[]) => createAgentRunToolPorts({
     identity, preparation: preparation(visible), configurationMatches: () => true,
     registry: { capabilities: async () => [{ name: 'call_tool', schema: {} }, { name: 'lookup', schema: {} }],
@@ -117,7 +128,7 @@ it('非法转发协议在计划之前形成配对错误，不调用目标', asyn
   const dispatch = vi.fn<ToolPort['dispatch']>(async () => { throw new Error('非法转发不可派发') })
   const bound = createAgentRunToolPorts({
     identity, registry: { capabilities: async () => [], tools: { dispatch, plan, reconcile: async () => ({ kind: 'unknown' }) } },
-    preparation: { configuration: async () => { throw new Error('非法请求不应查询授权配置') } } as Omit<CanonicalRunPreparationPorts, 'discover'>,
+    preparation: { formatPrefix: () => [], capabilities: capabilityPorts, configuration: async () => { throw new Error('非法请求不应查询授权配置') } } satisfies Omit<CanonicalRunPreparationPorts, 'discover'>,
     configurationMatches: () => true,
   })
   h.ports.tools = bound.tools

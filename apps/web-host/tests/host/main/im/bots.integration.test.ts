@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import {connect} from 'node:net'
 import type {LightMyRequestResponse} from 'fastify'
 import assert from 'node:assert/strict'
@@ -29,9 +30,8 @@ test('生产main按认证owner读取Bot且动态IM开关热更新，兼容两种
  const pool=new Pool({connectionString:scoped.toString()}),root=await mkdtemp(join(tmpdir(),'bots-main-')),path=join(root,'override.json'),owner=randomUUID(),other=randomUUID(),secret='synthetic-bots-main-secret'
  let host:Awaited<ReturnType<typeof startServer>>|undefined
  try{
-  await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,username text,display_name text,email text,is_active boolean,account_status text,security_version integer,avatar text,created_at timestamptz,timezone text,email_subscribed boolean,last_active_at timestamptz)`)
-await pool.query('CREATE TABLE user_bots(id serial PRIMARY KEY,user_id uuid,platform text,name text,app_id text,app_secret text,sandbox boolean,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,group_requires_at boolean,group_read_enabled boolean,group_memory_enabled boolean,group_owner_memory_enabled boolean,member_memory_enabled boolean,group_attention_mode text,group_allowed_tools jsonb,group_message_format text,private_message_format text,private_streaming_enabled boolean,owner_platform_user_id text,owner_bound_at timestamptz)')
-  await pool.query(`INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at) VALUES($1,'小北','owner@example.test',true,'active',1,now()),($2,'小南','other@example.test',true,'active',1,now())`,[owner,other])
+  await migratePostgres(pool, 'apply')
+  await pool.query(`INSERT INTO users(id,username,email,hashed_password,is_active,account_status,security_version,created_at) VALUES($1,'小北','owner@example.test','synthetic-unusable',true,'active',1,now()),($2,'小南','other@example.test','synthetic-unusable',true,'active',1,now())`,[owner,other])
   await pool.query(`INSERT INTO user_bots(user_id,platform,name,app_id,app_secret,enabled,group_requires_at) VALUES($1,'qq','合成机器人','synthetic-app',$3,true,true),($2,'qq','他人机器人','other-app',$3,true,true)`,[owner,other,encryptEncryptedString(secret,'abcdefghi')])
   await pool.query("UPDATE user_bots SET owner_platform_user_id='synthetic-owner',owner_bound_at=now()")
   await writeFile(path,JSON.stringify({im:{qq:true,feishu:false,wechat:false,telegram:false}}))

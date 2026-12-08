@@ -1,4 +1,20 @@
 {
+  "apps/ui/tests/profile/profile-usage.test.ts": {
+    "domain": "agent-usage",
+    "layer": "L1",
+    "owner": "apps/ui/src/shared/stores",
+    "productionEntry": "apps/ui/src/shared/stores/profileUsage.ts",
+    "keyBehavior": "复用近期用量，后台刷新期间保留上次结果，换账号时清空缓存并丢弃旧响应",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/profile/ProfileByokPane.test.ts": {
+    "domain": "byok",
+    "layer": "L1",
+    "owner": "apps/ui/components/common/profile",
+    "productionEntry": "apps/ui/src/shared/components/common/profile/ProfileByokPane.vue",
+    "keyBehavior": "启用咕咕云后的列表刷新及失败时保留已有卡片，自定义模型可通过明确的启用和停用操作切换状态",
+    "ci": "frontend-test"
+  },
   "apps/ui/tests/profile/ProfileDataPortabilityPane.test.ts": {
     "domain": "data-portability",
     "layer": "L1",
@@ -38,5 +54,13 @@
     "productionEntry": "用户偏好设置中的群人格编辑区",
     "keyBehavior": "群人格文本、启用状态和上传独立保存，不覆盖个人人格配置",
     "ci": "frontend-vitest"
+  },
+  "apps/ui/tests/profile/DesktopGatewayPreferences.test.ts": {
+    "domain": "desktop-preferences",
+    "layer": "L2",
+    "owner": "apps/ui/src/desktop/account",
+    "productionEntry": "desktopPreferencesAccess",
+    "keyBehavior": "网关保活默认开启，修改经本机接口持久保存且重新挂载恢复",
+    "ci": "ui-vitest"
   }
 }

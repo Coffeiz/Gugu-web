@@ -20,7 +20,7 @@ test('remember 读写真实档案，提交失败后恢复同一写入、向量�
   const core = await createPostgresRuntime({ url: url!, schema })
   const ownerId = randomUUID(), otherId = randomUUID()
   const identity = { ownerId, sessionId: '1', runId: 'remember-run' }
-  const directory = path.join(root, ownerId, '.agent')
+  const directory = path.join(root, ownerId, '.agent', 'memories')
   const patternFile = path.join(directory, 'pattern.json')
   const vectorFile = path.join(directory, 'pattern_vec.json')
   const profileFile = path.join(directory, 'profile.json')
@@ -72,7 +72,7 @@ test('remember 读写真实档案，提交失败后恢复同一写入、向量�
           createTransport: () => ({
             async request(request) {
               assert.equal(request.url, 'https://embedding.example/v1/embeddings')
-              embedded.push(String(request.body.input))
+              embedded.push(String((request.body as Record<string, unknown>).input))
               return { status: 200, headers: {}, async cancel() {},
                 body: (async function* () { yield Buffer.from('{"data":[{"embedding":[3]}]}') })() }
             },

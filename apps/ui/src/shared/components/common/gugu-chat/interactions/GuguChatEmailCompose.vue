@@ -34,10 +34,10 @@
             :placeholder="$t('pageUi.optionalFirstRecipient')" maxlength="160" :disabled="disabled" />
         </div>
       </section>
-      <label class="email-field-section">
+      <div class="email-field-section">
         <span class="email-field-title">{{ $t('pageUi.subject') }}</span>
         <input v-model.trim="draft.subject" class="form-input" maxlength="200" :disabled="disabled" />
-      </label>
+      </div>
     </div>
     <iframe v-if="draft.templateHtml" ref="templateFrame" class="email-template-frame" :title="$t('pageUi.mailBodyPreview')"
       sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="templateDocument"

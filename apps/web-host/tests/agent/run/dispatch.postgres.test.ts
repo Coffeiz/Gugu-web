@@ -1,3 +1,4 @@
+import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import { createPostgresCurrentTurnReader } from '../../../src/modules/agent/context/source.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -33,8 +34,8 @@ test('外部暂存前的 lease 检查绑定 owner、run、token 和 fencing 值'
   const calls: unknown[][] = []
   const pool = { async query(_sql: string, args: unknown[]) { calls.push(args); return { rows: [], rowCount } } }
   const dispatch = createPostgresAgentDispatch(pool as never, 'synthetic-key')
-  const lease = { identity: { ownerId: 'owner-a', sessionId: '4', runId: 'run-a' }, token: 'lease-token', fence: 7,
-    input: { v: 2, source: 'web' } } as never
+  const lease = { identity: { ownerId: 'owner-a', sessionId: '4', runId: 'run-a' }, token: 'lease-token', fence: 7, mode: 'start', cancelRequested: false,
+    input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) } } as const
   assert.equal(await dispatch.isCurrent(lease), true)
   assert.deepEqual(calls, [['owner-a', 4, 'run-a', 'lease-token', 7]])
   rowCount = 0
@@ -57,7 +58,8 @@ test('刷新时的活跃状态与 SSE 运行定位一致，并隔离 owner', { s
   try {
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text);
-      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz,sequence bigint DEFAULT 6);
+      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz,sequence bigint DEFAULT 6,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,completed_at timestamptz)`)
     const owner = randomUUID(), other = randomUUID(), dispatch = createPostgresAgentDispatch(pool, 'synthetic-key')
     const readActiveStatuses = createPostgresAgentActiveStatusReader(pool)
@@ -102,7 +104,8 @@ test('调度租约并发仅一人选中，过期只接管原 run，密文绑定 
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
       CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
-      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,phase text DEFAULT 'idle');
+      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,phase text DEFAULT 'idle',PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
       ${interactionTables}
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
@@ -332,7 +335,8 @@ test('旧调度载荷在 Harness 活跃时不标记，释放后阻塞且保留�
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',pending_message_count integer NOT NULL DEFAULT 0);
       CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
-      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text);
+      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
       ${interactionTables}
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id))`)
@@ -365,7 +369,8 @@ for (const prompt of [
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',pending_message_count integer NOT NULL DEFAULT 0);
       CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
-      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz DEFAULT clock_timestamp());
+      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz DEFAULT clock_timestamp(),PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
       ${interactionTables}
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
@@ -416,7 +421,7 @@ for (const prompt of [
       const target = { ...identity, runId: 'queued-run' }
       const codec = createAgentRunCodec('synthetic-key')
       const encrypted = codec.encryptCheckpoint({ identity: target, status: 'waiting', phase: 'idle',
-        round: 1, version: 0, sequence: 0, displayTimeline: [] } as unknown as RunCheckpoint<unknown>)
+        round: 1, version: 0, sequence: 0, context: null, displayTimeline: [] } as unknown as RunCheckpoint<unknown>)
       await pool.query(`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,status,version,sequence,phase,nonce,payload)
         VALUES ($1,1,'queued-run','waiting',0,0,'idle',$2,$3)`, [owner, encrypted.nonce, encrypted.payload])
       await pool.query("UPDATE conversation_sessions SET active_run_id='queued-run',execution_state='running'")

@@ -196,10 +196,12 @@ export function createPersistentTelegramProjection(options: TelegramProjectionOp
           state.round++; state.roundText = ''; state.roundHasText = false; state.trimLeading = false
         } else if (projected.type === 'final') {
           if (!state.chartStreaming) {
-            if (!options.showIntermediateReplies && !projected.cancelled && projected.text) state.pending = [...state.tools, projected.text].filter(Boolean).join('\n\n')
+            if (projected.creditExhausted && !options.showIntermediateReplies) state.pending = ''
+            else if (!options.showIntermediateReplies && !projected.cancelled && projected.text) state.pending = [...state.tools, projected.text].filter(Boolean).join('\n\n')
             else if (!state.pending.trim() && !state.visible.length && projected.text.trim()) state.pending = projected.text
           } else if (!state.pending.trim() && !state.visible.length && projected.text.trim()) state.pending = projected.text
-          if (!state.pending.trim() && !state.visible.length && !projected.cancelled) state.pending = projected.hasFiles ? '给你～' : '嗯~在的，你说～'
+          if (!state.pending.trim() && !state.visible.length && !projected.cancelled && !projected.creditExhausted)
+            state.pending = projected.hasFiles ? '给你～' : '嗯~在的，你说～'
           await draft(true); await flush(); state.stage = 'finished'
         }
       }

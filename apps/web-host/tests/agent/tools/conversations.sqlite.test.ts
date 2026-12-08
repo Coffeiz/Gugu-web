@@ -400,7 +400,7 @@ test('search_conversations 时间格式遵循 Python fromisoformat 的偏移归�
 
   for (const [timestamp, expected] of cases) {
     candidateTimestamp = timestamp
-    const result = await tool.execute({ query: '命中' }, scope)
+    const result = await tool.execute({ query: '命中' }, scope, { id: 'timestamp', name: 'search_conversations', input: { query: '命中' } })
     assert.equal(result.kind, 'completed')
     assert.equal((result.value as { matches: Array<{ updated_at: string }> }).matches[0]?.updated_at, expected, timestamp)
   }

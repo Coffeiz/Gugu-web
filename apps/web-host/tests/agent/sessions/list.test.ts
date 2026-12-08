@@ -64,15 +64,15 @@ test('会话列表只返回 owner 会话，并按 Python 语义投影运行态�
   try {
     await pool.query(`
       CREATE TABLE users (id uuid PRIMARY KEY);
-      CREATE TABLE workspaces (id serial PRIMARY KEY, name text NOT NULL, user_id uuid NOT NULL);
+      CREATE TABLE workspaces (id serial PRIMARY KEY, name text NOT NULL, user_id uuid NOT NULL,enabled boolean DEFAULT true,kind text DEFAULT 'directory',directory_id integer,project_id integer);
       CREATE TABLE conversation_sessions (
         id serial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), title text NOT NULL,
-        source text, chat_type text, workspace_id integer REFERENCES workspaces(id),
+        source text, title_locked boolean DEFAULT FALSE, chat_type text, workspace_id integer REFERENCES workspaces(id),
         session_context jsonb, updated_at timestamptz NOT NULL, created_at timestamptz NOT NULL
       );
       CREATE TABLE conversation_messages (
         id serial PRIMARY KEY, session_id integer NOT NULL REFERENCES conversation_sessions(id),
-        role text NOT NULL, content text NOT NULL, content_json jsonb, files jsonb,
+        role text NOT NULL, content text NOT NULL, content_json jsonb, files jsonb,platform_bot_user_id text,
         conversation_seq bigint NOT NULL
       );
       CREATE TABLE filesystem_authorization_grants (

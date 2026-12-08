@@ -187,7 +187,7 @@ describe('聊天业务对象卡片', () => {
     ].join('\n'))
 
     expect((html.match(/class="chat-object-card"/g) || []).length).toBe(5)
-    expect(html).toContain('data-object-type="canvas" data-object-id="3"')
+    expect(html).toContain('data-object-type="canvas" href="gugu://open-object/canvas/3"')
     expect(html).not.toContain('target="_blank"')
   })
 
@@ -202,10 +202,10 @@ describe('聊天技能卡片', () => {
   it('使用独立的 open-skill 协议渲染为可点击技能卡片', () => {
     const html = renderMd('[晨间简报](gugu://open-skill/U1)')
 
-    expect(html).toContain('class="chat-object-card chat-skill-card"')
-    expect(html).toContain('data-skill-id="U1"')
-    expect(html).toContain('<small>技能</small>')
-    expect(html).not.toContain('data-object-type=')
+    expect(html).toContain('class="chat-object-card" data-object-type="skill"')
+    expect(html).toContain('href="gugu://open-skill/U1"')
+    expect(html).toContain('chat-object-card-kind')
+    expect(html).not.toContain('data-object-type="project"')
   })
 
   it('只接受格式正确的 Skill ID', () => {

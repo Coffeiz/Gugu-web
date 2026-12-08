@@ -104,24 +104,18 @@ const project = computed(() => projectStore.projects.find(p => p.id === props.it
 // 直接取字段，传一个占位对象兜底，反正这份 computed 在 project 为 null 时不会被模板用到。
 const missingStyle = computed(() => {
   const { w } = itemSize(props.item)
-  // 项目被删后拿不到活的 Project 记录，靠创建引用时缓存在 node.color 上的快照保留原本配色
-  // （旧引用没有这份缓存时 color 是 null，回退到 .pr-missing 自己的默认底色）——跟正常态
-  // cardStyle 用的是同一条渐变公式，快照要看起来"项目还在"，配色算法不能各写一套。
-  const color = props.item.node.color
   // 高度不再用 item.h（项目还活着时最后一次量到的高度，通常带着 proj-meta/card-footer/
   // segbar 那些快照没有的内容撑出来的高度）强制 minHeight——快照展示的字段本来就比本体少，
   // 沿用旧高度会比同样内容量的本体卡片更高，让内容自己撑出高度，跟 cardStyle（本体，同样
   // 不设高度）保持一致。
   return {
     left: `${props.item.x}px`, top: `${props.item.y}px`, width: `${w}px`, zIndex: `${props.item.z}`,
-    background: color ? `linear-gradient(to right, rgba(255,255,255,0.9) 0%, rgba(255,255,255,1) 40%), ${color}` : undefined,
   }
 })
 const cardStyle = computed(() => {
   const { w } = itemSize(props.item)
   return {
     left: `${props.item.x}px`, top: `${props.item.y}px`, width: `${w}px`, zIndex: `${props.item.z}`,
-    '--pr-project-color': project.value?.color || undefined,
   }
 })
 
@@ -226,7 +220,6 @@ function onOpen() {
 
 .pr-missing {
   padding: 13px 13px 11px;
-  background: rgba(255,255,255,0.5);   /* 没有缓存颜色的旧引用兜底；有颜色时被行内 style 盖掉 */
   display: flex; flex-direction: column; gap: 8px;
   /* 不设 height：.pr-card（本体）就没有任何高度声明，靠 flex 子内容自然撑开。这里原来
      有一条 height:100%，父级（画布世界层）给不出一个确定的高度基准，实际处于「有效高度

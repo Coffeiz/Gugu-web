@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -34,16 +35,11 @@ test('生产 Host 经认证写入反馈并通过管理员读取 PostgreSQL', {
   let host: Awaited<ReturnType<typeof startServer>> | undefined
   try {
     await writeFile(overridePath, '{}')
-    await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY, username text NOT NULL, display_name text, email text NOT NULL,
-      is_active boolean NOT NULL, account_status text, security_version integer, avatar text, created_at timestamptz,
-      timezone text, email_subscribed boolean, last_active_at timestamptz);
-      CREATE TABLE user_bots(user_id uuid NOT NULL,platform text NOT NULL,enabled boolean NOT NULL);
-      CREATE TABLE user_preferences(user_id uuid PRIMARY KEY REFERENCES users(id),data_json text,updated_at timestamptz);
-      CREATE TABLE feedbacks(id serial PRIMARY KEY,user_id uuid REFERENCES users(id),username varchar(64) NOT NULL,category varchar(32) NOT NULL,content text NOT NULL,created_at timestamptz NOT NULL)`)
+    await migratePostgres(pool, 'apply')
     const owner = randomUUID(), other = randomUUID(), secret = 'synthetic-feedback-main-secret'
-    await pool.query(`INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at,email_subscribed)
-      VALUES ($1,'synthetic-owner','owner@example.test',true,'active',1,CURRENT_TIMESTAMP,false),
-             ($2,'synthetic-other','other@example.test',true,'active',1,CURRENT_TIMESTAMP,false)`, [owner, other])
+    await pool.query(`INSERT INTO users(id,username,email,hashed_password,is_active,account_status,security_version,created_at,email_subscribed)
+      VALUES ($1,'synthetic-owner','owner@example.test','synthetic-unusable',true,'active',1,CURRENT_TIMESTAMP,false),
+             ($2,'synthetic-other','other@example.test','synthetic-unusable',true,'active',1,CURRENT_TIMESTAMP,false)`, [owner, other])
     host = await startServer({ GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: secret,
       GUGU_CONFIG_OVERRIDE_FILE: overridePath, GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_PORT: String(await freePort()),
       GUGU_WEBUI_REDIS_URL: '', ADMIN_USERNAME: 'synthetic-admin', ADMIN_PASSWORD: 'synthetic-password' })
@@ -110,15 +106,10 @@ test('生产 Host 保存反馈后通过真实 SMTP 投递当前用户配色', {
     const scoped = new URL(databaseUrl!)
     scoped.searchParams.set('options', `-c search_path=${schema}`)
     pool = new Pool({ connectionString: scoped.toString(), max: 2 })
-    await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY, username text NOT NULL, display_name text, email text NOT NULL,
-      is_active boolean NOT NULL, account_status text, security_version integer, avatar text, created_at timestamptz,
-      timezone text, email_subscribed boolean, last_active_at timestamptz);
-      CREATE TABLE user_bots(user_id uuid NOT NULL,platform text NOT NULL,enabled boolean NOT NULL);
-      CREATE TABLE user_preferences(user_id uuid PRIMARY KEY REFERENCES users(id),data_json text,updated_at timestamptz);
-      CREATE TABLE feedbacks(id serial PRIMARY KEY,user_id uuid REFERENCES users(id),username varchar(64) NOT NULL,category varchar(32) NOT NULL,content text NOT NULL,created_at timestamptz NOT NULL)`)
+    await migratePostgres(pool, 'apply')
     const owner = randomUUID(), secret = 'synthetic-feedback-mail-secret'
-    await pool.query(`INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at,email_subscribed)
-      VALUES ($1,'sample-owner','owner@example.test',true,'active',1,CURRENT_TIMESTAMP,false)`, [owner])
+    await pool.query(`INSERT INTO users(id,username,email,hashed_password,is_active,account_status,security_version,created_at,email_subscribed)
+      VALUES ($1,'sample-owner','owner@example.test','synthetic-unusable',true,'active',1,CURRENT_TIMESTAMP,false)`, [owner])
     await pool.query('INSERT INTO user_preferences(user_id,data_json) VALUES ($1,$2)', [owner, JSON.stringify({ palette: 'green' })])
     const overridePath = join(root, 'config.json')
     await writeFile(overridePath, JSON.stringify({ smtp: { enabled: true, host: '127.0.0.1', port: address.port, user: 'sender@example.test',

@@ -1,3 +1,4 @@
+import { responsesDriver } from '../../../src/agent/providers/openai/responses.js'
 import { describe, expect, it } from 'vitest'
 import type { CanonicalMessage } from '../../../src/agent/models.js'
 import type { JsonObject } from '../../../src/agent/providers/contracts.js'
@@ -308,6 +309,57 @@ describe('OpenAI缓存、分片与真实请求边界', () => {
       expect(f.cancel).toHaveBeenCalledTimes(1)
     }
   })
+  it.each(['openai', 'responses'] as const)('%s 连接重置后只补齐已显示正文的后缀', async protocol => {
+    const responses = protocol === 'responses'
+    const driver = responses ? responsesDriver : openaiDriver
+    for (const recovered of ['已输出后续', '改写正文']) {
+      const initial = transport(responses
+        ? sse({ type: 'response.reasoning_summary_text.delta', delta: '合成思考' },
+          { type: 'response.output_text.delta', delta: '已输出' })
+        : sse({ choices: [{ delta: { reasoning_content: '合成思考' } }] },
+          { choices: [{ delta: { content: '已输出' } }] }),
+      { raw: true, afterChunk() { throw Object.assign(new Error('合成连接重置'), { code: 'ECONNRESET' }) } })
+      const recovery = transport(responses
+        ? { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: recovered }] }] }
+        : { choices: [{ finish_reason: 'stop', message: { content: recovered } }] })
+      const request = initial.deps.transport.request
+      initial.deps.transport.request = (...args) => initial.requests.length
+        ? recovery.deps.transport.request(...args) : request(...args)
+      const result = events(driver.stream(invocation(), initial.deps))
+      if (recovered === '已输出后续') {
+        const received = await result
+        expect(received.filter(event => event.type === 'token').map(event => event.text)).toEqual(['已输出', '后续'])
+        expect(received.at(-1)).toMatchObject({ type: 'complete', text: recovered, calls: [] })
+      } else await expect(result).rejects.toMatchObject({ options: { protocolDetail: 'recovery_content_mismatch' } })
+      expect(recovery.requests).toHaveLength(1)
+    }
+  })
+
+  it.each(['openai', 'responses'] as const)('%s 未展示正文的工具草稿断流后只交付重试得到的完整调用', async protocol => {
+    const responses = protocol === 'responses'
+    const driver = responses ? responsesDriver : openaiDriver
+    const initial = transport(responses
+      ? sse({ type: 'response.function_call_arguments.delta', item_id: 'draft', delta: '{"q":' })
+      : sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'draft',
+        function: { name: 'lookup', arguments: '{"q":' } }] } }] }),
+    { raw: true, afterChunk() { throw Object.assign(new Error('合成连接重置'), { code: 'ECONNRESET' }) } })
+    const next = transport(responses
+      ? sse({ type: 'response.completed', response: { status: 'completed',
+        output: [{ type: 'function_call', call_id: 'recovered', name: 'lookup', arguments: '{"q":"ok"}' }] } })
+      : sse({ choices: [{ finish_reason: 'tool_calls', delta: { tool_calls: [{ index: 0, id: 'recovered',
+        function: { name: 'lookup', arguments: '{"q":"ok"}' } }] } }] }), { raw: true })
+    const request = initial.deps.transport.request
+    initial.deps.transport.request = (...args) => initial.requests.length
+      ? next.deps.transport.request(...args) : request(...args)
+    const input = invocation()
+    const result = await events(streamWithRetry(() => driver.stream(input, initial.deps), input.signal, {
+      clock: { now: () => 0, sleep: async () => {} },
+    }))
+    expect(result.filter(event => event.type === 'retry')).toHaveLength(1)
+    expect(result.filter(event => event.type === 'complete')).toMatchObject([{ calls: [{ id: 'recovered', name: 'lookup' }] }])
+    expect(next.requests).toHaveLength(1)
+  })
+
   it('Chat媒体未获当前模型声明时在发送前拒绝', async () => {
     const f = transport({})
     await expect(openaiDriver.complete(invocation({ history: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'synthetic-image' } }] }] }), f.deps)).rejects.toMatchObject({ code: 'unsupported' })

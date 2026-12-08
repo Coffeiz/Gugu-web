@@ -12,6 +12,7 @@ test('recent suggestions return owner-scoped resource categories in Python order
   const pool = {
     async query(sql: string, values?: unknown[]) {
       calls.push({ sql, values })
+      if (sql.includes('FROM clients') || sql.includes("kind='note'")) return { rows: [] }
       if (sql.includes('FROM projects')) return { rows: [{ id: 1, name: '项目', client: '小北' }] }
       if (sql.includes('FROM calendar_events')) return { rows: [{ id: 4, title: '评审', date: '2026-11-14' }] }
       if (sql.includes('JOIN mind_canvas_items')) return { rows: [{ id: 5, title: null, canvas_id: '6' }] }
@@ -41,7 +42,7 @@ test('recent suggestions return owner-scoped resource categories in Python order
     { type: 'mcp', id: 'mcp-id', label: '工具服务', subtitle: 'http' },
     { type: 'scheduled_task', id: 8, label: '提醒', subtitle: '0 9 * * *' },
   ])
-  assert.equal(calls.length, 5)
+  assert.equal(calls.length, 7)
   assert.ok(calls.every(({ values }) => values?.[0] === ownerId && values?.[1] === 1))
   assert.ok(calls.some(({ sql }) => sql.includes("n.kind='canvas_note'") && sql.includes('ci.deleted_at IS NULL')))
   assert.ok(calls.some(({ sql }) => sql.includes("scope='platform'")))
@@ -85,7 +86,7 @@ test('query suggestions reuse typed global search results and return individual 
   assert.equal(input.requestOwner, ownerId)
   assert.deepEqual(input.input, {
     q: '检索词', queries: ['检索词'], mode: 'OR', perType: 3,
-    types: ['project', 'event', 'canvas_note', 'skill', 'mcp', 'scheduled_task'],
+    types: ['project', 'client', 'event', 'note', 'canvas_note', 'skill', 'mcp', 'scheduled_task'],
   })
   assert.match(messageSql, /s\.user_id=\$1/)
   assert.match(messageSql, /m\.content_json IS NULL/)

@@ -110,7 +110,7 @@ test('完整沙箱授权提示只使用固定可信文案并绑定 owner 会话'
   const descriptions = createTrustedPromptDescriptions({
     async loadIntent() { return null }, async createConfirmation() { return null }, filesystemAuthorizationEnabled: () => true,
   })
-  const prompt = await descriptions.authorization(client, identity, request)
+  const prompt = await descriptions.authorization(client, identity)
   assert.equal(prompt.kind, 'choice')
   assert.equal(prompt.title, '确认授权完整用户沙箱权限？')
   assert.match(prompt.body, /不会授权宿主机、其他用户目录或 Docker 权限/u)
@@ -120,7 +120,7 @@ test('完整沙箱授权提示只使用固定可信文案并绑定 owner 会话'
   assert.deepEqual(queries[0]?.values, [41, 'owner-a'])
   await assert.rejects(createTrustedPromptDescriptions({
     async loadIntent() { return null }, async createConfirmation() { return null }, filesystemAuthorizationEnabled: () => false,
-  }).authorization(client, identity, request), /当前未开启/u)
+  }).authorization(client, identity), /当前未开启/u)
 })
 
 test('可信确认使用目标身份签发，MCP 凭据目标受 owner 限制', { skip: !databaseUrl && '需要隔离 PostgreSQL' }, async () => {

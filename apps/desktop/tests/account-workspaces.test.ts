@@ -85,7 +85,7 @@ it('本地库沿用既有数据库 owner，原目录和已保存的数据仍可�
   await expect(createDesktopWorkspaces(root, files, false)).rejects.toThrow('本机工作区数据库归属冲突')
 }))
 
-it('退出 A 后，本地与 B 都无法看到 A 的离线 SQLite 项目和文件，返回 A 后原样保留', async () => fixture(async (root, files) => {
+it('退出 A 时可提前启动本地 Core，本地与 B 都无法看到 A 的离线数据，返回 A 后原样保留', async () => fixture(async (root, files) => {
   const manager = await createDesktopWorkspaces(root, files, false)
   const local = await manager.resolve(null)
   const server = 'https://cloud.example.test'
@@ -95,7 +95,7 @@ it('退出 A 后，本地与 B 都无法看到 A 的离线 SQLite 项目和文�
   const account = JSON.stringify([server, accountA.accountId])
   let pending: unknown
   const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
-  async function run(workspace: typeof a, expected: string[], create?: string) {
+  async function run(workspace: typeof a, expected: string[], create?: string, beforeClose?: () => Promise<void>) {
     const core = await CoreHost.launch(process.execPath, entry, workspace.database, undefined, undefined,
       files, undefined, undefined, undefined, undefined, workspace.uid, workspace === local)
     try {
@@ -116,14 +116,17 @@ it('退出 A 后，本地与 B 都无法看到 A 的离线 SQLite 项目和文�
           expect(await sync('prepare')).toEqual(pending)
         }
       } else expect(await sync('status')).toEqual({ bound: false, blocked: false })
+      await beforeClose?.()
     } finally { await core.close() }
   }
   await run(local, [], '本地项目')
-  await run(a, [], '账号 A 离线项目')
-  await mkdir(join(a.files, 'personal'), { recursive: true })
-  await writeFile(join(a.files, 'personal', 'a-only'), '账号 A 文件')
-  expect((await stat(join(local.files, '.agent', 'memories'))).isDirectory()).toBe(true)
-  await run(local, ['本地项目'])
+  await run(a, [], '账号 A 离线项目', async () => {
+    await mkdir(join(a.files, 'personal'), { recursive: true })
+    await writeFile(join(a.files, 'personal', 'a-only'), '账号 A 文件')
+    expect((await stat(join(local.files, '.agent', 'memories'))).isDirectory()).toBe(true)
+    await run(local, ['本地项目'])
+    await expect(readFile(join(local.files, 'personal', 'a-only'))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
   await run(b, [])
   await expect(readFile(join(b.files, 'personal', 'a-only'))).rejects.toMatchObject({ code: 'ENOENT' })
   await run(a, ['账号 A 离线项目'])

@@ -19,7 +19,7 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 3 })
   const root = await mkdtemp(path.join(tmpdir(), 'gugu-file-content-'))
-  const published: number[] = []
+  const published: string[] = []
   try {
     await pool.query(`
       CREATE TABLE projects (
@@ -117,7 +117,7 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
       await lockHolder.query('BEGIN')
       await lockHolder.query('SELECT pg_advisory_xact_lock($1::bigint)', ['-1553201451128869487'])
       let operationSettled = false
-      const update = operations.update(ownerId, 1, '新内容\n', 1, {
+      const update = operations.update(ownerId, `${ownerId}/个人文件/备忘录.md`, '新内容\n', 1, {
         idempotencyKey: null, undoContextId: 'editor-tab', clientId: 'test-client',
       }).then((value) => {
         operationSettled = true
@@ -140,7 +140,7 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
     const operation = await pool.query<{ id: string; artifact_refs: Record<string, { before_key: string; after_key: string }> }>(
       'SELECT id, artifact_refs FROM undo_operations WHERE user_id=$1 AND undo_context_id=$2', [ownerId, 'editor-tab'],
     )
-    const artifacts = operation.rows[0]!.artifact_refs['file:1']!
+    const artifacts = operation.rows[0]!.artifact_refs[`file:${ownerId}/个人文件/备忘录.md`]!
     // 到期清理按操作 ID 删除 artifact 目录，正文必须归入该目录。
     assert.ok(artifacts.before_key.startsWith(`${ownerId}/.undo/${operation.rows[0]!.id}/`))
     assert.ok(artifacts.after_key.startsWith(`${ownerId}/.undo/${operation.rows[0]!.id}/`))
@@ -162,9 +162,9 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
        WHERE binding.id=2 AND binding.user_id=$1`, [ownerId],
     )
     assert.deepEqual(mirror.rows[0], { revision: 1, action: 'mirror_out', binding_revision: 1, status: 'queued' })
-    assert.deepEqual(published, [1])
+    assert.deepEqual(published, [`${ownerId}/个人文件/备忘录.md`])
 
-    const workspaceUpdated = await operations.update(ownerId, 3, '新 Workspace 内容', 1, {
+    const workspaceUpdated = await operations.update(ownerId, `${ownerId}/workspace/notes/Workspace 备忘录.md`, '新 Workspace 内容', 1, {
       idempotencyKey: null, undoContextId: null, clientId: 'workspace-client',
     }) as { id: number; version: number }
     assert.equal(workspaceUpdated.version, 2)
@@ -178,10 +178,10 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
       observed_fingerprint: createHash('sha256').update('新 Workspace 内容').digest('hex'),
     })
 
-    await operations.update(ownerId, 4, '新项目简报', 1, {
+    await operations.update(ownerId, `${ownerId}/项目文件/2026/11/示例项目 #1/brief.md`, '新项目简报', 1, {
       idempotencyKey: null, undoContextId: null, clientId: 'project-client',
     })
-    await operations.update(ownerId, 5, '新会议记录', 1, {
+    await operations.update(ownerId, `${ownerId}/个人文件/会议/记录.md`, '新会议记录', 1, {
       idempotencyKey: null, undoContextId: null, clientId: 'nested-path-client',
     })
     const projectJournal = await pool.query<{ relative_path: string }>(
@@ -193,17 +193,17 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
     )
     assert.equal(projectJournal.rows[0]?.relative_path, 'brief.md')
     assert.equal(nestedFileJournal.rows[0]?.relative_path, '个人文件/会议/记录.md')
-    assert.deepEqual(published, [1, 3, 4, 5])
+    assert.deepEqual(published, [`${ownerId}/个人文件/备忘录.md`, `${ownerId}/workspace/notes/Workspace 备忘录.md`, `${ownerId}/项目文件/2026/11/示例项目 #1/brief.md`, `${ownerId}/个人文件/会议/记录.md`])
 
-    await assert.rejects(operations.update(ownerId, 1, '过期覆盖', 1, {
+    await assert.rejects(operations.update(ownerId, `${ownerId}/个人文件/备忘录.md`, '过期覆盖', 1, {
       idempotencyKey: null, undoContextId: null, clientId: null,
     }), (error: unknown) => error instanceof Error && error.message.includes('其他端修改'))
     assert.equal(await readFile(source, 'utf8'), '新内容\n')
-    await assert.rejects(operations.update(ownerId, 2, '越权', 1, {
+    await assert.rejects(operations.update(ownerId, `${otherOwnerId}/个人文件/私有.md`, '越权', 1, {
       idempotencyKey: null, undoContextId: null, clientId: null,
     }), (error: unknown) => error instanceof Error && error.message === '文件不存在')
     assert.equal(await readFile(foreign, 'utf8'), '不应读取')
-    assert.deepEqual(published, [1, 3, 4, 5])
+    assert.deepEqual(published, [`${ownerId}/个人文件/备忘录.md`, `${ownerId}/workspace/notes/Workspace 备忘录.md`, `${ownerId}/项目文件/2026/11/示例项目 #1/brief.md`, `${ownerId}/个人文件/会议/记录.md`])
     const unknownPool = { async connect() {
       const client = await pool.connect(); const rawQuery=client.query; const query = rawQuery.bind(client); const release=client.release.bind(client)
       client.query = (async (...args: Parameters<typeof client.query>) => {
@@ -215,7 +215,7 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
       return client
     } } as unknown as Pool
     const unknownOps = createPostgresFileContentOperations(unknownPool, {storageRoot: root, async publishChanged() {}})
-    await assert.rejects(unknownOps.update(ownerId, 1, '提交的新正文', 2, {idempotencyKey:null,undoContextId:null,clientId:null}), /模拟提交后断连/)
+    await assert.rejects(unknownOps.update(ownerId, `${ownerId}/个人文件/备忘录.md`, '提交的新正文', 2, {idempotencyKey:null,undoContextId:null,clientId:null}), /模拟提交后断连/)
     assert.equal(await readFile(source, 'utf8'), '提交的新正文')
     const stage = (await readdir(path.dirname(source))).find(name => name.startsWith('.content-stage-'))!
     assert.equal(await readFile(path.join(path.dirname(source), stage, 'content.old'), 'utf8'), '新内容\n')
@@ -225,11 +225,11 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
       async recordFileChange() { throw new Error('模拟写入失败') },
       restoreBackup() { throw new Error('模拟同步回滚失败') },
     })
-    await assert.rejects(failedRollbackOps.update(ownerId, 1, '待回滚正文', 3, {idempotencyKey:null,undoContextId:null,clientId:null}), /模拟写入失败/)
+    await assert.rejects(failedRollbackOps.update(ownerId, `${ownerId}/个人文件/备忘录.md`, '待回滚正文', 3, {idempotencyKey:null,undoContextId:null,clientId:null}), /模拟写入失败/)
     const retained = (await readdir(path.dirname(source))).find(name => name.startsWith('.content-stage-') && !existingStages.has(name))!
     assert.equal(await readFile(path.join(path.dirname(source), retained, 'content.old'), 'utf8'), '提交的新正文')
     await pool.query('UPDATE files SET path=$2 WHERE id=$1',[1,`${otherOwnerId}/个人文件/私有.md`])
-    await assert.rejects(operations.update(ownerId,1,'不可写入',3,{idempotencyKey:null,undoContextId:null,clientId:null}),/文件不存在/)
+    await assert.rejects(operations.update(ownerId, `${ownerId}/个人文件/备忘录.md`,'不可写入',3,{idempotencyKey:null,undoContextId:null,clientId:null}),/文件不存在/)
     assert.equal(await readFile(foreign,'utf8'),'不应读取')
   } finally {
     await pool.end()

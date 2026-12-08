@@ -77,7 +77,7 @@ it('QQ 绑定消息只用于认证，随后只登记绑定用户的私聊', asyn
     expect(admit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ platform: 'qq', ownerId: 'desktop' }), expect.stringMatching(/^[a-f0-9]{64}$/), expect.objectContaining({
       eventId: qqPrivateMessage.id, text: qqPrivateMessage.content,
       scope: expect.objectContaining({ platform: 'qq', chatType: 'c2c', platformUserId: qqPrivateMessage.author.user_openid }),
-    }))
+    }), undefined, expect.objectContaining({ authorize: expect.any(Function), files: [] }))
     bot.enabled = true
     await onEvent('C2C_MESSAGE_CREATE', { ...qqPrivateMessage, id: 'broken-media',
       attachments: [{ filename: '示例.png', url: 'http://media.invalid/media.png' }] }, signal)
@@ -232,14 +232,14 @@ it.each([
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'similar_image_search' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_item' }, signal)).toBe(true)
-      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_file' }, signal)).toBe(false)
+      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_file' }, signal)).toBe(owner)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'web_search' }, signal)).toBe(owner)
       bot.groupWebToolsEnabled = false
       bot.groupProviderSearchEnabled = true
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_item' }, signal)).toBe(owner)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'web_search' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(true)
-      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'list_projects' }, signal)).toBe(false)
+      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'list_projects' }, signal)).toBe(owner)
 
       expect(await gateway.authorizeGroupTool({ ...receipt, connectionId: 'wrong' }, signal)).toBe(false)
       bot.groupHistorySearchEnabled = false

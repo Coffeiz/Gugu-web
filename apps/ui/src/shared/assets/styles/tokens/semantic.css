@@ -76,6 +76,14 @@
   --action-primary-fill-hover: var(--action-primary-hover);
   --action-primary-bg: var(--action-primary-fill);
   --action-primary-bg-hover: var(--action-primary-fill-hover);
+  /* 主按钮前景：默认跟随 --content-on-accent，配色可按填充明暗覆盖（暗色浅填充用黑字）。
+     描边比填充更深一圈，悬停再加深一档，让按钮在同色表面上仍有边界。 */
+  --action-primary-fg: var(--theme-action-primary-fg, var(--content-on-accent));
+  --action-primary-border: color-mix(in srgb, var(--action-primary) 72%, #000);
+  --action-primary-border-hover: color-mix(in srgb, var(--action-primary) 58%, #000);
+  /* 主按钮顶部 1px 内高光：深色填充上的白 14%，与站点 .btn.primary 同一档。
+     不用 --highlight-soft（浅色面给到 68%），那在深色按钮上会过亮。 */
+  --action-primary-highlight: inset 0 1px 0 rgb(255 255 255 / 14%);
   --action-soft: color-mix(in srgb, var(--action-primary) 9%, transparent);
   --action-soft-hover: color-mix(in srgb, var(--action-primary) 15%, transparent);
   --action-outline: color-mix(in srgb, var(--action-primary) 34%, transparent);
@@ -86,8 +94,10 @@
   --action-secondary-fill-hover: rgba(255,255,255,.82);
   --action-secondary-bg: var(--action-secondary-fill);
   --action-secondary-bg-hover: var(--action-secondary-fill-hover);
-  --action-secondary-border: var(--input-border);
-  --action-secondary-border-hover: var(--input-border-hover);
+  /* 次要按钮描边比输入框（--input-border 11%）深一档：按钮底色现在接近白（--surface-raised），
+     11% 在近白底上边界发虚。悬停跟 --action-outline 同一色相但更深（34% → 46%）。 */
+  --action-secondary-border: color-mix(in srgb, var(--content-primary) 18%, transparent);
+  --action-secondary-border-hover: color-mix(in srgb, var(--action-primary) 46%, transparent);
   --action-secondary-fg: var(--content-secondary);
   --action-secondary-fg-hover: var(--content-primary);
   --selection-bg: var(--theme-selection);
@@ -133,6 +143,9 @@
   /* Elevation: four product levels, not decorative presets. */
   --elevation-card: var(--theme-shadow-1);
   --elevation-card-hover: var(--theme-shadow-2);
+  /* 同档但不含 inset 高光：给自带顶部高光伪元素的表面（项目卡族）用，避免双线。 */
+  --elevation-card-outer: var(--theme-shadow-1-outer);
+  --elevation-card-hover-outer: var(--theme-shadow-2-outer);
   --elevation-popup: var(--theme-shadow-3);
   --elevation-window: var(--theme-shadow-4);
   --shadow-rest: var(--elevation-card);

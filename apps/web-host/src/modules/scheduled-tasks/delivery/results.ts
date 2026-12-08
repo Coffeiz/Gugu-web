@@ -92,7 +92,7 @@ export function createPostgresScheduledTaskTestDelivery(
         let published = false
         try { published = await publish(plan.ownerId, { ...notification, source: 'scheduled_task' }) } catch { /* 持久通知仍可在通知中心读取。 */ }
         result[notifyWeb ? 'web 通知' : '通知中心'] = published ? '已发送' : '已保存（实时提示失败）'
-        if (plan.artifacts?.length) result['web 通知'] += '（网页通知不支持附件，图片未随通知显示）'
+        if (notifyWeb && plan.artifacts?.length) result['web 通知'] += '（网页通知不支持附件，图片未随通知显示）'
       } else {
         result[notifyWeb ? 'web 通知' : '通知中心'] = '发送失败（通知中心不可用）'
       }

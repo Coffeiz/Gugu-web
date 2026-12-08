@@ -1,3 +1,4 @@
+import { providerToolPayload } from '../../helpers/provider-tool-payload.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
@@ -13,7 +14,7 @@ import { createAgentRuntime } from '@gugu/core/agent'
 import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import { agentContextAccessScope } from '../../../src/modules/agent/llm/access.js'
 import { bindProviderSelection } from '../../../src/modules/agent/llm/bind.js'
-import { createScheduledTaskDeleteTool } from '../../../../../packages/core/src/agent/tools/scheduled-tasks/index.js'
+import { createScheduledTaskDeleteTool } from '@gugu/core/tools'
 import { createAgentRagRebuildWorker } from '../../../src/modules/agent/rag/rebuild.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation } from '../../../src/modules/agent/tools/confirm.js'
 import { createPostgresTrustedIntentStore } from '../../../src/modules/agent/interactions/intents.js'
@@ -171,7 +172,7 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
     stageContinuation: async () => { throw new Error('不应启动续接') }, releaseContinuations: async () => {}, diagnoseCompactionFailure: () => {},
   }
   let checkpoint: RunCheckpoint<CanonicalRunContext> | null = null
-  const outbox: RunEvent[] = [], committedToolResults: unknown[] = []
+  const outbox: RunEvent[] = [], committedToolResults: RunCheckpoint<CanonicalRunContext>['toolResults'][number][] = []
   const runtime: RuntimePorts = {
     clock: { now: () => '2026-01-01T20:00:00Z' },
     store: {
@@ -205,20 +206,7 @@ async function runReadRound(core: SqlDataRuntime, ownerId: string, timezone: str
       const messages = body.messages as Array<{ role: string; tool_call_id?: string; content?: unknown }>
       const actual = messages.filter(message => message.role === 'tool')
       assert.deepEqual(actual.map(message => message.tool_call_id), ['tasks'])
-      for (const message of actual) {
-        // 真实Provider缓存投影可把JSON文本包为单个ephemeral text块；仍读取实际wire正文。
-        let content = message.content
-        if (typeof content !== 'string') {
-          assert.ok(Array.isArray(content))
-          assert.equal(content.length, 1)
-          assert.deepEqual(Object.keys(content[0]).sort(), ['cache_control', 'text', 'type'])
-          assert.equal(content[0].type, 'text')
-          assert.deepEqual(content[0].cache_control, { type: 'ephemeral' })
-          content = content[0].text
-        }
-        assert.equal(typeof content, 'string')
-        wireResults.set(message.tool_call_id!, JSON.parse(content as string))
-      }
+      for (const message of actual) wireResults.set(message.tool_call_id!, providerToolPayload(message, committedToolResults, false))
       return response({ content: reject ? '部分查询未完成。' : '查询结果已读取。' }, 'stop')
     } } },
   })
@@ -245,6 +233,7 @@ test('Host Runtime 经真实共享查询读取隔离PG任务并进入Provider续
   const core = await createPostgresRuntime({ url: databaseUrl!, schema, maxConnections: 2 })
   try {
     await pool.query(tablesSql('postgres').scheduledTasks)
+    await pool.query("ALTER TABLE scheduled_tasks ADD COLUMN model_id text, ADD COLUMN execution_mode text NOT NULL DEFAULT 'instruction'")
     const owner = randomUUID(), other = randomUUID()
     for (const [id, user, event] of [[1, owner, null], [2, owner, 7], [3, owner, null], [4, other, null]] as const)
       await pool.query(`INSERT INTO scheduled_tasks(id,user_id,event_id,name,payload,cron,schedule_kind,channels,enabled,workspace_id,filesystem_authorization_grant_id,created_at,updated_at) VALUES($1,$2,$3,$4,'指令','0 9 * * *','cron','web',true,$5,$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, [id,user,event,`合成任务${id}`,id === 3 ? 101 : null,id === 3 ? 202 : null])

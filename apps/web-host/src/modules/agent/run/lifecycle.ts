@@ -147,6 +147,9 @@ export function createWebAgentRunLifecycle(options: {
   const db = options.db
   const deliveries = createSubagentDeliveryStore(db, options.secretKey, undefined, 'postgres')
   return { ...lifecycle, async start() {
+    // 未初始化业务库时保留管理端配置入口，不启动 Agent 恢复和调度。
+    const { rows: [schema] } = await options.pool.query("SELECT to_regclass('agent_run_checkpoints') IS NOT NULL AS ready")
+    if (!schema?.ready) return
     await migrateWebSubagentStartups(db, options.secretKey)
     await deliveries.repairTerminalDeliveries(eventStore)
     await lifecycle.start()

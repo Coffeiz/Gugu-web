@@ -46,6 +46,7 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
           SELECT child_run_id,child_session_id FROM agent_subagent_executions`.execute(tx)
         await sql`INSERT INTO agent_subagent_launches(child_run_id,nonce,payload)
           SELECT child_run_id,nonce,payload FROM agent_subagent_executions`.execute(tx)
+        await sql`DELETE FROM gugu_logical_migrations WHERE id='0073_desktop_subagent_executions'`.execute(tx)
         await sql`DROP TABLE agent_subagent_executions`.execute(tx)
         await sql`DROP TABLE agent_subagent_conversations`.execute(tx)
       })

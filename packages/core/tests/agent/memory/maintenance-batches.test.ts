@@ -6,7 +6,7 @@ import { prepareAccountMemoryCleanupChanges } from '../../../src/memory/account-
 import { publishAccountMemoryCleanup, type AccountMemoryCleanupPublication } from '../../../src/memory/account-cleanup-publication.js'
 
 test('maintenance batching keeps full messages and stable source ids within the budget', () => {
-  const messages = [['one', '甲'.repeat(4)], ['two', '乙'.repeat(4)], ['three', '丙'.repeat(4)]]
+  const messages: [string, string][] = [['one', '甲'.repeat(4)], ['two', '乙'.repeat(4)], ['three', '丙'.repeat(4)]]
   const batches = messageBatches(messages, item => item[1], item => item[0], { maxChars: 9 })
   assert.deepEqual(batches.map(batch => batch.sourceIds), [['one', 'two'], ['three']])
   assert.deepEqual(batches.flatMap(batch => batch.items), messages)

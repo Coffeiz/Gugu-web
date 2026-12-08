@@ -44,7 +44,7 @@ function setup(overrides: {
     manager: {
       async startWithSubscription(spec: MxcPtyLaunchSpec) {
         calls.push(['start', spec])
-        return { session: { handle: { pid: 33, sandboxId: 'term-1:33' }, cols: spec.cols, rows: spec.rows }, queue: {} }
+        return { session: { handle: { pid: 33, sandboxId: 'term-1:33' }, cols: spec.cols, rows: spec.rows }, queue: { async take() { return null } } }
       },
     },
   })

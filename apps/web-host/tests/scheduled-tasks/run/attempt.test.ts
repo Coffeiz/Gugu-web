@@ -59,6 +59,8 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
     const files = createLocalPreferenceTextFiles(directory)
     for (const [user, label] of [[owner, '甲'], [withoutByok, '乙']] as const) {
       await files.write(user, 'reply-style', label + '风格')
+      await mkdir(join(directory, user, '个人文件'), { recursive: true })
+      await writeFile(join(directory, user, '个人文件', label + '文件.txt'), label + '文件正文')
       await mkdir(join(directory, user, '.agent', 'memories'), { recursive: true })
       await writeFile(join(directory, user, '.agent', 'memories', 'memory.md'), label + '长期记忆')
       const entries = join(directory, user, '.agent', 'knowledge', 'entries')
@@ -198,7 +200,7 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
           },
           provider: {
             createTransport(config) {
-              runtimeReasoningPolicies.push(config.reasoning_persistence)
+              runtimeReasoningPolicies.push(typeof config.reasoning_persistence === 'string' ? config.reasoning_persistence : undefined)
               return {
                 async request(request) {
                   requests.push(request)
@@ -270,7 +272,7 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
     assert.deepEqual(rows, [
       { ...billed, user_id: owner, tokens_in: 8, tokens_out: 4, is_byok: true },
       { ...billed, user_id: owner, tokens_in: 8, tokens_out: 4, is_byok: true },
-      { ...billed, user_id: withoutByok, tokens_in: 5, tokens_out: 0, is_byok: false },
+      { ...billed, user_id: withoutByok, tokens_in: 8, tokens_out: 4, is_byok: false },
     ])
     assert.equal(usageFailures, 0)
     await pool.query('ALTER TABLE agent_usage RENAME TO unavailable_usage')

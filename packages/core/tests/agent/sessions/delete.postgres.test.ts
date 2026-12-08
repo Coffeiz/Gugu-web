@@ -8,7 +8,7 @@ import { tablesSql } from '../../../src/data/schema.js'
 import { createSqlRagRebuildWorker } from '../../../src/agent/rag/rebuild-worker.js'
 
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
-test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下索引并推进重建代数', { skip: !url && 'requires isolated GUGU_CORE_TEST_POSTGRES_URL' }, async () => {
+test('会话删除在 PostgreSQL 同事务清理正文、关闭终端、撤下索引并推进重建代数', { skip: !url }, async () => {
   const schema = `agent_session_delete_${randomUUID().replaceAll('-', '')}`
   const admin = new Pool({ connectionString: url })
   await admin.query(`CREATE SCHEMA "${schema}"`)

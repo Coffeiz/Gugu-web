@@ -1,6 +1,6 @@
 /* 画布与抽屉项目卡共用同一套根材质。
    结构内容由 ProjectCardBody 提供，Runtime 只接管生命周期和代理，不再让两个入口各自
-   维护一份 sheen、阴影和抓取/落地阶段样式。 */
+   维护一份底色、阴影和抓取/落地阶段样式。 */
 .mind-project-card {
   box-sizing: border-box;
   font-family: var(--font-sans);
@@ -12,37 +12,12 @@
   user-select: none;
 }
 
-.mind-project-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(to right, var(--project-card-gradient-start) 0%, var(--project-card-gradient-end) 40%), var(--pr-project-color);
-  pointer-events: none;
-  z-index: 0;
-  opacity: 1;
-  transition: opacity 0.25s ease-out;
-}
-
-.mind-project-card > .project-card-body {
-  position: relative;
-  z-index: 1;
-}
-
-.mind-project-card.is-grabbed:not([data-runtime-phase="landing"])::before,
-.mind-project-card[data-runtime-proxy-content="true"]:is([data-runtime-phase="grab-start"], [data-runtime-phase="grabbing"])::before {
-  opacity: 0;
-}
-
-/* 只给首次抓取的代理设置起始值。落位交叉淡化会再克隆一份源代理，
-   嵌套的源层应保持抓取底色，渐变随目标层淡入。 */
-@starting-style {
-  .mind-project-card[data-runtime-proxy-content="true"]:is([data-runtime-phase="grab-start"], [data-runtime-phase="grabbing"]):not([data-runtime-proxy-content="true"] *)::before {
-    opacity: 1;
-  }
-}
-
 .mind-project-card:hover {
   border-color: var(--project-card-hover-border);
+  box-shadow: var(--project-card-hover-shadow);
+}
+/* 画布卡片同时挂 .hover-card-fx，全局 .hover-card-fx:hover 的三层阴影与这里的单层打平或被覆盖。
+   显式提一级特异度锁住单层悬停阴影，保证与静止态层数一致、可以淡入。 */
+.mind-project-card.hover-card-fx:hover {
   box-shadow: var(--project-card-hover-shadow);
 }

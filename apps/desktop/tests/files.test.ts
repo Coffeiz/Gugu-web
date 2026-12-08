@@ -47,7 +47,7 @@ it('安装技能包后可以通过文件历史撤销重做，且不会覆盖已�
     ['references/info.md', bytes('资料')]])
   const install = () => stageSkillPackage({ dataRoot: directory, ownerId: owner, slug: 'sample', files: payload,
     signal: new AbortController().signal, commit: input => service.installSkillPackage(input.stagedDirectory, input.slug) })
-  const target = join(directory, owner, '.agent', 'skills', 'sample')
+  const target = join(directory, owner, '.agent', 'skills', 'user', 'sample')
   await install()
   expect(await readFile(join(target, 'references/info.md'), 'utf8')).toBe('资料')
   await expect(install()).rejects.toThrow()
@@ -78,18 +78,18 @@ it('桌面资源接口下载并安装技能包，安装操作进入文件撤销�
   await expect(handler({ domain: 'skills', action: 'list' } as never)).rejects.toMatchObject({ code: 'invalid_request' })
   await expect(handler({ domain: 'skills', action: 'create', fields: {} } as never)).rejects.toMatchObject({ code: 'invalid_request' })
   expect(await handler({ domain: 'skills', action: 'clawhub-install', reference: 'sample/demo' })).toEqual({ id: 'demo' })
-  const target = join(directory, owner, '.agent', 'skills', 'demo')
+  const target = join(directory, owner, '.agent', 'skills', 'clawhub', 'demo')
   expect(await readFile(join(target, 'references/a.md'), 'utf8')).toBe('参考')
   expect(await handler({ domain: 'skills', action: 'file-list', offset: 0 }))
     .toMatchObject({ skills: [{ id: 'demo', name: '示例', storage_kind: 'file' }], nextOffset: null })
   const digest = (await listUserSkillBundles(directory, owner)).skills[0]!.content_digest
-  expect(await handler({ domain: 'skills', action: 'file-update', id: 'demo', expectedDigest: digest, patch: { enabled: false } }))
+  expect(await handler({ domain: 'skills', action: 'file-update', id: 'demo', source: 'clawhub', expectedDigest: digest, patch: { enabled: false } }))
     .toEqual({ id: 'demo' })
   expect((await listUserSkillBundles(directory, owner)).skills[0]?.enabled).toBe(false)
   expect(await service.handlers[DESKTOP_CHANNELS.files]!({ action: 'undo-trash', directoryId: 'skill-packages' }))
     .toEqual({ changed: true })
   const restoredDigest = (await listUserSkillBundles(directory, owner)).skills[0]!.content_digest
-  expect(await handler({ domain: 'skills', action: 'file-delete', id: 'demo', expectedDigest: restoredDigest })).toEqual({ id: 'demo' })
+  expect(await handler({ domain: 'skills', action: 'file-delete', id: 'demo', source: 'clawhub', expectedDigest: restoredDigest })).toEqual({ id: 'demo' })
   await expect(readFile(join(target, 'SKILL.md'))).rejects.toMatchObject({ code: 'ENOENT' })
   await expect(readFile(join(target, 'references/a.md'))).rejects.toMatchObject({ code: 'ENOENT' })
   expect((await listUserSkillBundles(directory, owner)).skills).toEqual([])
@@ -109,7 +109,7 @@ it('桌面新建技能通过文件历史撤销和重做', async () => {
   const fields = { name: '示例', description_short: '描述', description_long: null, category: 'personal',
     body: '正文', related_tools: ['read_file'], enabled: true }
   const result = await handler({ domain: 'skills', action: 'file-create', fields }) as { id: string }
-  const target = join(directory, owner, '.agent', 'skills', result.id, 'SKILL.md')
+  const target = join(directory, owner, '.agent', 'skills', 'user', result.id, 'SKILL.md')
   expect(await readFile(target, 'utf8')).toContain('正文')
   expect((await listUserSkillBundles(directory, owner)).skills[0]).toMatchObject({ name: '示例', related_tools: ['read_file'] })
   const history = service.handlers[DESKTOP_CHANNELS.files]!
@@ -125,13 +125,13 @@ it('Agent 已提交技能操作可登记到桌面文件历史并去重', async (
   const original = '---\nname: 示例\ndescription: 描述\n---\n初版'
   const changed = '---\nname: 示例\ndescription: 描述\n---\n新版'
   const bundle = await createUserSkillBundle(directory, owner, 'demo', original)
-  const install = { operationId: '00000000-0000-4000-8000-000000000001', slug: 'demo', action: 'install',
+  const install = { operationId: '00000000-0000-4000-8000-000000000001', slug: 'demo', storage_source: 'user', action: 'install',
     before: null, after: original, packageDigest: await skillPackageDigest(bundle.path) }
   expect(await service.agentRecordSkillHistory(install)).toEqual({ recorded: true })
   expect(await service.agentRecordSkillHistory(install)).toEqual({ recorded: false })
   await expect(service.agentRecordSkillHistory({ ...install, after: '不同内容' })).rejects.toMatchObject({ code: 'conflict' })
   await writeFile(join(bundle.path, 'SKILL.md'), changed)
-  const edit = { operationId: '00000000-0000-4000-8000-000000000002', slug: 'demo', action: 'update', before: original, after: changed, packageDigest: null }
+  const edit = { operationId: '00000000-0000-4000-8000-000000000002', slug: 'demo', storage_source: 'user', action: 'update', before: original, after: changed, packageDigest: null }
   await expect(service.agentRecordSkillHistory({ ...edit, after: '不符' })).rejects.toMatchObject({ code: 'conflict' })
   expect(await service.agentRecordSkillHistory(edit)).toEqual({ recorded: true })
   const history = service.handlers[DESKTOP_CHANNELS.files]!
@@ -176,7 +176,7 @@ it('桌面 Agent 技能收据提交后进入文件撤销栈', async () => {
     expect(replay).toMatchObject({ kind: 'completed', successful: true, mutated: false })
     if (replay.kind !== 'completed') throw new Error('技能创建失败')
     const slug = (replay.value as { skill: { id: string } }).skill.id
-    const target = join(directory, ownerId, '.agent', 'skills', slug, 'SKILL.md')
+    const target = join(directory, ownerId, '.agent', 'skills', 'user', slug, 'SKILL.md')
     expect(await readFile(target, 'utf8')).toContain('正文')
     expect(await port.execute('create', input, scope, call)).toMatchObject({ mutated: false })
     const history = service.handlers[DESKTOP_CHANNELS.files]!
@@ -259,7 +259,7 @@ it('桌面文件技能修改支持撤销重做并拒绝覆盖外部修改', asyn
   await stageSkillPackage({ dataRoot: directory, ownerId: owner, slug: 'demo',
     files: new Map([['SKILL.md', bytes(source)], ['assets/a.txt', bytes('资源')]]),
     signal: new AbortController().signal, commit: input => service.installSkillPackage(input.stagedDirectory, input.slug) })
-  const target = join(directory, owner, '.agent', 'skills', 'demo')
+  const target = join(directory, owner, '.agent', 'skills', 'user', 'demo')
   const digest = (await listUserSkillBundles(directory, owner)).skills[0]!.content_digest
   await service.updateSkillDocument('demo', digest, { enabled: false })
   expect((await listUserSkillBundles(directory, owner)).skills[0]?.enabled).toBe(false)
@@ -280,7 +280,7 @@ it('删除文件技能后撤销恢复整个目录，重做不覆盖后续修改'
   await stageSkillPackage({ dataRoot: directory, ownerId: owner, slug: 'demo',
     files: new Map([['SKILL.md', bytes('---\nname: 示例\ndescription: 描述\n---\n正文')], ['assets/a.txt', bytes('资源')]]),
     signal: new AbortController().signal, commit: input => service.installSkillPackage(input.stagedDirectory, input.slug) })
-  const target = join(directory, owner, '.agent', 'skills', 'demo')
+  const target = join(directory, owner, '.agent', 'skills', 'user', 'demo')
   const digest = (await listUserSkillBundles(directory, owner)).skills[0]!.content_digest
   await expect(service.deleteSkillPackage('demo', 'f'.repeat(64))).rejects.toMatchObject({ code: 'conflict' })
   await service.deleteSkillPackage('demo', digest)
@@ -954,7 +954,7 @@ it('项目目录解析拒绝链接年月目录与工作区外路径', async () =
 it('在系统中显示空项目时，定位到新建的项目根目录', async () => {
   const shown: string[] = []
   const root = join(directory, 'Gugu-data')
-  files = desktopFiles(root, { ...native, reveal: path => { shown.push(path) } }, undefined, undefined, async () => ({
+  files = desktopFiles(root, { ...native, async open(path) { shown.push(path); return '' } }, undefined, undefined, async () => ({
     name: '小北', startDate: '2026-11-20', createdAt: '2026-11-20', deletedAt: null,
   }))
   await expect(call({ action: 'reveal', directoryId: 'project:12', path: '' })).resolves.toEqual({ ok: true })

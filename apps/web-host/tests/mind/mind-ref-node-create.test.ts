@@ -94,7 +94,7 @@ test('reference type, id and missing owner-scoped target fail with Python-compat
   const creator = createMindRefNodeCreator(runtime)
   const create = creator.create
 
-  await assert.rejects(create('owner-a', { refType: 'client', refId: 2 }, metadata),
+  await assert.rejects(create('owner-a', { refType: 'unknown', refId: 2 }, metadata),
     (error: unknown) => error instanceof MindRefNodeCreateError && error.statusCode === 422)
   await assert.rejects(create('owner-a', { refType: 'file', refId: 42 }, metadata),
     (error: unknown) => error instanceof MindRefNodeCreateError && error.statusCode === 422)

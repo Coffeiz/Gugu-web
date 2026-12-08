@@ -3,7 +3,7 @@ import { createApp } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import DesktopSyncSettings from '../../src/desktop/account/DesktopSyncSettings.vue'
 
-const requests = vi.hoisted(() => ({ status: vi.fn(), projectSync: vi.fn(), memorySync: vi.fn() }))
+const requests = vi.hoisted(() => ({ status: vi.fn(), projectSync: vi.fn(), memorySync: vi.fn(), cachedStatus: () => ({ state: 'disconnected' }), cachedSyncStatus: async () => ({ state: 'disconnected' }), recentSyncStatus: () => undefined }))
 vi.mock('@desktop/bridge/bridge', () => ({ desktopRemoteAccount: requests, hasRemoteAccountBridge: () => true }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 

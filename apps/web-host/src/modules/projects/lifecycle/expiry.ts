@@ -140,7 +140,9 @@ export async function recoverProjectExpiryJournal(pool: Pool, storageRoot: strin
     )
     if (await localEntryKind(storageRoot, target)) {
       if (project.rows[0]) {
-        if ((source !== parked && directoryKey(project.rows[0]) !== source) || !await moveLocalEntry(storageRoot, target, source))
+        if ((source !== parked && directoryKey(project.rows[0]) !== source)
+          || !await createLocalFileTree(storageRoot, source.slice(0, source.lastIndexOf('/'))).ensureRoot()
+          || !await moveLocalEntry(storageRoot, target, source))
           throw new Error('项目目录恢复失败')
       } else await removeLocalTree(storageRoot, target)
     }

@@ -149,13 +149,13 @@ test('PATCH payload 保持 Pydantic 的常见 JSON 类型强制与附件 extra �
   try {
     const response = await app.inject({ method: 'PATCH', url: '/api/v1/agent/pending-queues/session-3', payload: {
       session_id: '3',
-      items: [{ key: '4', text: '接受 JSON 数字字符串', attachments: [{ file_id: '7', duration: '1.25', quoted: 'true', extra: '忽略' }] }],
+      items: [{ key: '4', text: '接受 JSON 数字字符串', attachments: [{ file_path: '/personal/合成.txt', duration: '1.25', quoted: 'true', extra: '忽略' }] }],
       remove_keys: [],
     } })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(accepted[0], [
       'owner', 'session-3', 3,
-      [{ key: 4, text: '接受 JSON 数字字符串', attachments: [{ file_id: 7, duration: 1.25, quoted: true }], references: [] }],
+      [{ key: 4, text: '接受 JSON 数字字符串', attachments: [{ file_path: '/personal/合成.txt', duration: 1.25, quoted: true }], references: [] }],
       [],
     ])
     const booleanInteger = await app.inject({ method: 'PATCH', url: '/api/v1/agent/pending-queues/session-1', payload: {
@@ -187,11 +187,11 @@ test('PUT 仅替换草稿队列，校验标识与完整 item 结构并使用可�
   })
   try {
     const replaced = await authenticated.inject({ method: 'PUT', url: '/api/v1/agent/pending-queues/draft-one?owner_id=attacker', payload: {
-      items: [{ key: '4', text: '草稿', attachments: [{ file_id: '7', ignored: true }] }],
+      items: [{ key: '4', text: '草稿', attachments: [{ file_path: '/personal/合成.txt', ignored: true }] }],
     } })
     assert.equal(replaced.statusCode, 200)
     assert.deepEqual(replaced.json(), { ok: true, count: 1 })
-    assert.deepEqual(calls, [['trusted-owner', 'draft-one', [{ key: 4, text: '草稿', attachments: [{ file_id: 7 }], references: [] }]]])
+    assert.deepEqual(calls, [['trusted-owner', 'draft-one', [{ key: 4, text: '草稿', attachments: [{ file_path: '/personal/合成.txt' }], references: [] }]]])
     const sessionQueue = await authenticated.inject({ method: 'PUT', url: '/api/v1/agent/pending-queues/session-4', payload: { items: [] } })
     assert.equal(sessionQueue.statusCode, 409)
     const invalid = await authenticated.inject({ method: 'PUT', url: '/api/v1/agent/pending-queues/draft-one', payload: { items: [{ key: 0, text: 'x' }] } })

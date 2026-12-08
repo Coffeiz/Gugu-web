@@ -57,7 +57,7 @@ export function usePanelGeometry(onSettled: () => void) {
       return
     }
 
-    const { target, frame: viewport, duration } = geometry
+    const { target, frame: viewport, duration, from: initial } = geometry
     const received = performance.now()
     function start(now: number) {
       if (active !== geometry) return
@@ -78,10 +78,10 @@ export function usePanelGeometry(onSettled: () => void) {
             height: interrupted.height,
           }
         : {
-            left: geometry.from.x - origin.x + gutter,
-            top: geometry.from.y - origin.y + gutter,
-            width: geometry.from.width - gutter * 2,
-            height: geometry.from.height - gutter * 2,
+            left: initial.x - origin.x + gutter,
+            top: initial.y - origin.y + gutter,
+            width: initial.width - gutter * 2,
+            height: initial.height - gutter * 2,
           }
       if (shell) animation = animateChatBounds(shell, from, shell.getBoundingClientRect(), duration)
       const done = () => {

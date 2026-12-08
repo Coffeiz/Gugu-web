@@ -18,7 +18,7 @@ function fixture(callResponse?:unknown, callError?:unknown, connectError?:unknow
   decrypt:{async decrypt(input){return input.ciphertext.startsWith('cipher-endpoint')?`https://mcp.example/${input.ciphertext.slice('cipher-endpoint'.length)||'rpc'}`:JSON.stringify({auth:input.ciphertext==='cipher-creds-v2'?'rotated-synthetic-secret':'synthetic-secret'})}},
   transport:()=>({async request(){throw new Error('must use SDK fetch')},async close(){transportClosed++}} as never),
   client(input){
-   receivedAuthorization.push(input.headers.Authorization??'')
+   receivedAuthorization.push(input.headers?.Authorization??'')
    assert.notEqual(input.fetch,globalThis.fetch)
    return {async connect(){connects++;if(connectError)throw connectError},async listTools(){listed++;return {tools:[
     {name:'geocode',description:'地址查询',inputSchema:{type:'object',properties:{address:{type:'string',minLength:2,examples:['private']},limit:{type:'number',minimum:1}},required:['address'],additionalProperties:false}},
@@ -70,7 +70,9 @@ test('另一实例轮换凭据后，旧连接关闭并使用最新 owner 配置�
  assert.equal((await f.service.load(owner,server)).state,'ok')
  assert.deepEqual(f.receivedAuthorization(),['Bearer synthetic-secret'])
  f.setRow({...row,encrypted_credentials:'cipher-creds-v2',credentials_nonce:'new-nonce'})
- assert.equal((await f.service.dispatch(owner,server,'mcp_gaode_geocode',{address:'杭州'})).result,'called:geocode:杭州')
+ const dispatched = await f.service.dispatch(owner,server,'mcp_gaode_geocode',{address:'杭州'})
+ assert.ok('result' in dispatched)
+ assert.equal(dispatched.result,'called:geocode:杭州')
  assert.deepEqual(f.receivedAuthorization(),['Bearer synthetic-secret','Bearer rotated-synthetic-secret'])
  assert.deepEqual(f.stats(),{closed:1,transportClosed:1,connects:2,listed:2,calls:1})
  await f.service.close()
@@ -88,7 +90,7 @@ test('配置变更期间完成的旧 MCP 握手不会重新写入失效缓存',a
   configs:async user=>user===owner?[currentRow]:[],enabled:()=>true,maxTools:5,builtinNames:async()=>new Set(),
   decrypt:{async decrypt(input){return input.ciphertext.startsWith('cipher-endpoint')?'https://mcp.example/rpc':JSON.stringify({auth:input.ciphertext==='rotated-cipher'?'rotated-synthetic-secret':'synthetic-secret'})}},
   transport:()=>({async request(){throw new Error('unused')},async close(){}} as never),
-  client:input=>{receivedAuthorization.push(input.headers.Authorization??'');return {async connect(){connects++;markConnecting();await gate},async listTools(){return {tools:[{name:'lookup',inputSchema:{type:'object'}}]}},async callTool(){return {content:[]}},async close(){closed++}}},
+  client:input=>{receivedAuthorization.push(input.headers?.Authorization??'');return {async connect(){connects++;markConnecting();await gate},async listTools(){return {tools:[{name:'lookup',inputSchema:{type:'object'}}]}},async callTool(){return {content:[]}},async close(){closed++}}},
  })
  const pending=service.load(owner,server)
  await connecting
@@ -158,7 +160,7 @@ test('单 server 错误不泄露 endpoint 或凭据，stdio 不启动系统进�
 
 test('HTTP runtime 首次连接失败后可重试并清除已恢复的错误状态',async()=>{
  let failing=true,attempts=0
- const service=createMcpRuntime({configs:async()=>[{...row,encrypted_endpoint:'',endpoint:'https://mcp.example/rpc',encrypted_credentials:'',credential_slots:[]}],enabled:()=>true,maxTools:5,builtinNames:async()=>new Set(),decrypt:{decrypt:async()=>''},transport:()=>({request:async()=>new Response(),close:async()=>{}} as never),client:()=>({async connect(){attempts++;if(failing)throw new Error('endpoint=https://secret.example token=private')},async listTools(){return {tools:[{name:'lookup',inputSchema:{type:'object'}}]}},async close(){}})})
+ const service=createMcpRuntime({configs:async()=>[{...row,encrypted_endpoint:'',endpoint:'https://mcp.example/rpc',encrypted_credentials:'',credential_slots:[]}],enabled:()=>true,maxTools:5,builtinNames:async()=>new Set(),decrypt:{decrypt:async()=>''},transport:()=>({request:async()=>new Response(),close:async()=>{}} as never),client:()=>({async callTool(){throw new Error('未加载服务不得调用')},async connect(){attempts++;if(failing)throw new Error('endpoint=https://secret.example token=private')},async listTools(){return {tools:[{name:'lookup',inputSchema:{type:'object'}}]}},async close(){}})})
  const first=await service.load(owner,server)
  assert.equal(first.state,'error')
  assert.doesNotMatch(first.error??'',/secret|private/)
@@ -200,6 +202,7 @@ test('MCP 工具执行将取消信号交给 SDK，并把不可信结果限制在
  const f=fixture({isError:false,content:[{type:'text',text:'x'.repeat(20001)}]})
  const controller=new AbortController()
  const result=await f.service.dispatch(owner,server,'mcp_gaode_geocode',{address:'杭州'},controller.signal)
+ assert.ok('result' in result)
  assert.equal(result.result,`${'x'.repeat(20000)}\n…（结果过长已截断）`)
  assert.equal(f.receivedSignal(),controller.signal)
  assert.equal(f.stats().calls,1)

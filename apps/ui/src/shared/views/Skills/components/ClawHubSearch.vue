@@ -55,6 +55,7 @@ function persistPopularCache(cache: PopularCache) {
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, useId, watch } from 'vue'
 import DOMPurify from 'dompurify'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
@@ -203,7 +204,8 @@ async function install(skill: ClawHubSkill) {
       <input v-model="query" class="form-input" :aria-label="t('clawhub.searchSkills')" :placeholder="t('clawhub.searchSkills')" maxlength="200" />
       <ActionButton fit type="submit" :disabled="loading || !query.trim()">{{ loading ? t('clawhub.searching') : t('clawhub.search') }}</ActionButton>
     </form>
-        <FirstUseEmptyState v-if="loading || error || (searched && !skills.length)" class="clawhub-page-state" :title="loading ? t('clawhub.searching') : error || t('clawhub.noResults')" :aria-busy="loading">
+    <PageLoadingState v-if="loading" class="clawhub-page-state" :label="t('clawhub.searching')" />
+    <FirstUseEmptyState v-else-if="error || (searched && !skills.length)" class="clawhub-page-state" :title="error || t('clawhub.noResults')">
       <template #icon><Icon name="resource.marketplace" :size="24" /></template>
       <ActionButton v-if="error" fit variant="secondary" @click="search">{{ t('skills.retry') }}</ActionButton>
     </FirstUseEmptyState>
@@ -226,7 +228,8 @@ async function install(skill: ClawHubSkill) {
     </div>
     <section v-else class="clawhub-popular" :aria-label="t('clawhub.popularSkills')">
       <div class="clawhub-section-heading"><h2>{{ t('clawhub.popularSkills') }}</h2><span>{{ t('clawhub.popularHint') }}</span></div>
-            <FirstUseEmptyState v-if="loadingPopular || popularError || !popularSkills.length" class="clawhub-page-state" :title="loadingPopular ? t('clawhub.searching') : popularError || t('clawhub.noResults')" :aria-busy="loadingPopular">
+      <PageLoadingState v-if="loadingPopular" class="clawhub-page-state" :label="t('clawhub.searching')" />
+      <FirstUseEmptyState v-else-if="popularError || !popularSkills.length" class="clawhub-page-state" :title="popularError || t('clawhub.noResults')">
         <template #icon><Icon name="resource.marketplace" :size="24" /></template>
         <ActionButton v-if="popularError" fit variant="secondary" @click="loadPopular">{{ t('skills.retry') }}</ActionButton>
       </FirstUseEmptyState>
@@ -303,9 +306,6 @@ async function install(skill: ClawHubSkill) {
 <style scoped>
 .clawhub { display: flex; flex-direction: column; gap: var(--space-lg); min-height: 100%; }
 .clawhub-page-state { flex: 1; min-height: 280px; }
-.clawhub-page-state[aria-busy='true'] :deep(.first-use-empty__icon) { animation: clawhub-loading 1.4s ease-in-out infinite; }
-@keyframes clawhub-loading { 50% { opacity: .4; } }
-@media (prefers-reduced-motion: reduce) { .clawhub-page-state[aria-busy='true'] :deep(.first-use-empty__icon) { animation: none; } }
 .clawhub-popular { flex: 1; display: flex; flex-direction: column; }
 .clawhub-search { display: flex; gap: var(--space-xs); }
 .clawhub-search .app-action-button { height: var(--input-control-height); min-height: var(--control-height-md); }
@@ -334,7 +334,7 @@ async function install(skill: ClawHubSkill) {
 .clawhub-detail-header {
   display: flex; align-items: center; gap: var(--space-md);
   padding: var(--space-lg) calc(2 * var(--space-xl)) var(--space-lg) var(--space-lg);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--content-divider);
 }
 .clawhub-detail-icon {
   display: grid; place-items: center; flex: 0 0 48px; height: 48px;
@@ -386,7 +386,7 @@ async function install(skill: ClawHubSkill) {
 .clawhub-markdown :deep(a) { text-decoration: underline; }
 @container (max-width: 620px) {
   .clawhub-detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .clawhub-detail-side { border-inline-start: 0; border-top: 1px solid var(--border-strong); gap: var(--space-sm); padding-block: var(--space-sm); }
+  .clawhub-detail-side { border-inline-start: 0; border-top: 1px solid var(--content-divider); gap: var(--space-sm); padding-block: var(--space-sm); }
   .clawhub-detail-meta { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); }
   .clawhub-detail-actions { flex-direction: row-reverse; justify-content: space-between; flex-wrap: wrap; }
 }

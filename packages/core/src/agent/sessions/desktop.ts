@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { projectAgentHistoryPage } from './history-page.js'
 import { desktopDisplayMessage } from './data.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
@@ -188,6 +189,28 @@ export async function manageDesktopSessionWorkspace(db: Kysely<Database>, owner:
   return db.isTransaction ? update(db) : db.transaction().execute(update)
 }
 
+export async function manageDesktopSessionShellMode(db: Kysely<Database>, ownerId: string, id: number,
+  mode?: 'local' | 'isolated'): Promise<import('../../runtime/desktop-shell.js').DesktopShellMode> {
+  const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
+  async function apply(connection: Kysely<Database>) {
+    const { rows: [row] } = await sql<{ session_context: string | null; active_run_id: string | null }>`
+      SELECT session_context,active_run_id FROM conversation_sessions WHERE user_id=${owner} AND id=${id}`.execute(connection)
+    if (!row) throw new CoreError('not_found', '会话不存在')
+    const context = readAgentSessionContext(row.session_context, 'sqlite')
+    const current = context.desktop_shell_mode === 'isolated' ? 'isolated' as const : 'local' as const
+    const revision = typeof context.desktop_shell_revision === 'string' ? context.desktop_shell_revision : ''
+    if (mode === undefined || mode === current) return { mode: current, revision }
+    if (row.active_run_id) throw new CoreError('conflict', '会话运行期间不能切换 Shell 执行模式')
+    const nextRevision = randomUUID()
+    context.desktop_shell_mode = mode
+    context.desktop_shell_revision = nextRevision
+    await sql`UPDATE conversation_sessions SET session_context=${JSON.stringify(context)},context_epoch=context_epoch+1
+      WHERE user_id=${owner} AND id=${id}`.execute(connection)
+    return { mode, revision: nextRevision }
+  }
+  return mode === undefined || db.isTransaction ? apply(db) : db.transaction().execute(apply)
+}
+
 /** 工作区登记已从宿主移除后，只解绑匹配的本用户会话。 */
 export async function clearDesktopWorkspaceBindings(tx: Kysely<Database>, ownerId: string, directoryId: string) {
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
@@ -241,7 +264,7 @@ export async function readDesktopAgentHistoryPage(
   const user = dataContext(owner).ownerId.replaceAll('-', '')
   const result = await sql<{
     execution_state: string; session_context: string | null; active: number; id: number | null; seq: number | null; role: DesktopAgentMessage['role'] | null; text: string | null; createdAt: string | null; timeline: string | null
-    client_message_id: string | null; run_id: string | null; status: string | null
+    client_message_id: string | null; run_id: string | null; status: string | null; error_code: unknown
     files: string | null; references_json: string | null; quoted_text: string | null; is_im: number
     chat_type: string | null; owner_platform_user_id: string | null; platform_user_id: string | null; platform_user_name: string | null
   }>`
@@ -250,7 +273,8 @@ export async function readDesktopAgentHistoryPage(
         WHERE im.session_id=s.id AND im.owner_id=s.user_id AND im.platform='qq') THEN s.platform_user_id END AS owner_platform_user_id,
       m.files,m.references_json,m.quoted_text,m.platform_user_id,m.platform_user_name,
       EXISTS (SELECT 1 FROM desktop_im_sessions im WHERE im.session_id=s.id AND im.owner_id=s.user_id) AS is_im,
-      m.client_message_id, coalesce(a.run_id,m.run_id) AS run_id, CASE WHEN d.startup_failed=1 THEN 'failed' ELSE c.status END AS status
+      m.client_message_id, coalesce(a.run_id,m.run_id) AS run_id, CASE WHEN d.startup_failed=1 THEN 'failed' ELSE c.status END AS status,
+      json_extract(CASE WHEN json_valid(m.run_outcome) THEN m.run_outcome END,'$.errorCode') AS error_code
     FROM conversation_sessions s
     LEFT JOIN conversation_messages m ON m.session_id = s.id
       AND ${desktopDisplayMessage}
@@ -334,7 +358,9 @@ export async function readDesktopAgentHistoryPage(
       ...(row.client_message_id ? { clientMessageId: row.client_message_id } : {}),
       ...(row.run_id ? { runId: row.run_id } : {}),
       ...(row.run_id && row.status && ['failed', 'unknown', 'cancelled'].includes(row.status)
-        ? { runOutcome: { status: row.status === 'cancelled' ? 'interrupted' : 'failed', runId: row.run_id } } : {}),
+        ? { runOutcome: { status: row.status === 'cancelled' ? 'interrupted' : 'failed', runId: row.run_id,
+          ...(typeof row.error_code === 'string' && /^[a-z][a-z0-9_.-]{0,63}$/i.test(row.error_code) ? { errorCode: row.error_code } : {}),
+        } } : {}),
       ...(toolTimeline.length ? { toolTimeline } : {}),
       ...(assistantTimeline.length ? { assistantTimeline } : {}),
       ...(interactions?.length ? { interactions } : {}),

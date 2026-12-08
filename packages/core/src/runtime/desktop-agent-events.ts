@@ -67,11 +67,14 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
             ...(imStream && event.payload.phase === 'started' ? { runEvent: { ...event, payload: { phase: 'started' } } } : {}) })
         else if (event.type === 'round_end' && typeof event.payload.text === 'string')
           projected.push({ type: 'im_round_end', sequence: event.sequence, text: event.payload.text })
+        else if (event.type === 'final' && event.payload.status === 'failed' && event.payload.errorCode === 'insufficient_credits')
+          projected.push({ type: 'im_credit_error', text: '咕咕云余额不足，请在咕咕客户端查看额度。' })
         else if (event.type === 'final' && event.payload.status === 'completed' && typeof event.payload.text === 'string')
           projected.push({ type: 'im_final_text', text: event.payload.text })
       }
       if (imStream && ['token', 'text_end', 'tool_call', 'tool_done', 'round_end', 'final', 'interaction_required', 'interaction_resolved', 'run_waiting', 'run_resumed'].includes(event.type)) {
         const { text, status, toolCallId, name } = toolEvent.payload
+        const creditFailure = event.type === 'final' && status === 'failed' && event.payload.errorCode === 'insufficient_credits'
         const tool = event.type === 'tool_call' || event.type === 'tool_done'
         const display = tool && imDelivery && toolEvent.payload.display
           && typeof toolEvent.payload.display === 'object' && !Array.isArray(toolEvent.payload.display)
@@ -80,8 +83,9 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
         const details = imFeishuToolDetails ? toolDisplay : undefined
         const streamEntry: DesktopAgentEventPage['events'][number] = { type: 'im_stream', runEvent: {
           id: event.id, identity: event.identity, sequence: event.sequence, round: event.round, type: event.type,
-          payload: { ...(['token', 'text_end', 'round_end', 'final'].includes(event.type) && typeof text === 'string' ? { text } : {}),
+          payload: { ...(!creditFailure && ['token', 'text_end', 'round_end', 'final'].includes(event.type) && typeof text === 'string' ? { text } : {}),
             ...((event.type === 'final' || tool) && typeof status === 'string' ? { status } : {}),
+            ...(creditFailure ? { errorCode: 'insufficient_credits' } : {}),
             ...(tool && typeof toolCallId === 'string' ? { toolCallId } : {}),
             ...(tool && typeof name === 'string' ? { name } : {}),
             ...(typeof toolDisplay?.toolDurationMs === 'number' ? { toolDurationMs: toolDisplay.toolDurationMs } : {}),
@@ -90,7 +94,8 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
             ...(details?.toolResult === undefined ? {} : { result: projectPersistentToolInput(details.toolResult) }) },
         } }
         // 工具结果通知必须在正文流完成后才能发送。
-        if (event.type === 'tool_done') projected.unshift(streamEntry)
+        if (event.type === 'tool_done' || creditFailure)
+          projected.unshift(streamEntry)
         else projected.push(streamEntry)
       }
       const bytes = Buffer.byteLength(JSON.stringify(projected))

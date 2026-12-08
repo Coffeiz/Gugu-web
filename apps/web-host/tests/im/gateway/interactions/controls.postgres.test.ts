@@ -63,12 +63,14 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),platform text,enabled boolean,owner_platform_user_id text,owner_bound_at timestamptz,group_allowed_tools json,group_owner_memory_enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid REFERENCES users(id),source text,bot_id text,chat_type text,chat_id text,platform_user_id text,updated_at timestamptz DEFAULT clock_timestamp(),execution_state text DEFAULT 'idle',active_run_id text,pending_message_count integer DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),role text,run_id text,platform_user_id text,chat_type text,conversation_seq bigint,im_platform_message_id text,created_at timestamptz DEFAULT clock_timestamp());
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer REFERENCES conversation_sessions(id),role text,run_id text,platform_user_id text,chat_type text,conversation_seq bigint,im_platform_message_id text,created_at timestamptz DEFAULT clock_timestamp(),content_json jsonb);
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz DEFAULT clock_timestamp(),updated_at timestamptz DEFAULT clock_timestamp());
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id varchar(128),state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX selected ON agent_run_dispatch(user_id,session_id) WHERE state='selected';
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,version bigint,sequence bigint,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
+      CREATE TABLE agent_inbox_waits(owner_id text,session_id text,run_id text);
+      CREATE TABLE agent_subagent_waits(owner_id text,parent_session_id text,parent_run_id text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
       CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id text,receipt text,created_at timestamptz);
@@ -162,6 +164,7 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
     })
     await t.test('群成员不能恢复owner-only工具确认，owner撤销及跨scope不能消费原prompt',async()=>{
       await reset();const group={...scope,chatType:'group' as const,chatId:'synthetic-room'}
+      await pool.query("UPDATE user_bots SET owner_platform_user_id='9191'")
       await run('question',group,'create_skill')
       await assert.rejects(preflight('1',group),{message:'IM 入站控制消息暂时无法处理'})
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_interaction_resumes')).rows[0].n,0)
@@ -328,7 +331,7 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
         const native=createPostgresImNativeInteractions({pool,secretKey,supportedPlatforms:()=>['wechat'],controls,readRoute:conversation.readRoute,sender:()=>wire.sender})
         try{
           const sender=await createImRunSender({...senderContext('wechat'),secretKey,identity,scope:wxScope,actor,payload:route.payload,pool,
-            storageRoot:root,messageIds:['1'],files:createPostgresFileReadOperations(pool, root),sender:()=>wire.sender,
+            storageRoot:root,messageIds:['1'],sender:()=>wire.sender,
             authorize:()=>access.authorizeDelivery(actor),controls,nativeInteraction:native.interaction,publicAppUrl:'https://app.example'})
           const store=createPostgresAgentRunStore<string[]>(pool,secretKey,{async writeHistory(){throw new Error('等待Run不得终结历史')}})
           const event=(await store.readEventsAfter(identity,0)).find(e=>e.type==='interaction_required')!

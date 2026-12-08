@@ -9,6 +9,10 @@ export function createKyselyPreferenceDocumentStore<DB>(db: Kysely<DB> | Transac
     return backend === 'sqlite' ? normalized.replaceAll('-', '') : normalized
   }
   return {
+    async invalidatePersonalitySnapshots(ownerId) {
+      await sql`UPDATE conversation_sessions SET snapshot_expires_at='1970-01-01T00:00:00.000Z',context_epoch=coalesce(context_epoch,0)+1
+        WHERE user_id=${ownerKey(ownerId)}`.execute(db)
+    },
     async read(ownerId) {
       const owner = ownerKey(ownerId)
       const result = await sql<{ data_json: string }>`SELECT data_json FROM user_preferences WHERE user_id=${owner}`.execute(db)

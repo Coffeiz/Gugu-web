@@ -8,7 +8,7 @@ function notificationLimit(query: Record<string, unknown>): number | null {
   if (value === undefined) return 30
   if (typeof value !== 'string') return null
 
-  // FastAPI 将 query 字符串交给 int()；保留其正负号/空白解析和 service 的 1..100 范围。
+  // FastAPI 将 query 字符串交给 int()；保留其正负号/空白解析和 service 的 1..2000 范围。
   const normalized = value.trim()
   if (!/^[+-]?\d+$/.test(normalized)) return null
   const parsed = BigInt(normalized)

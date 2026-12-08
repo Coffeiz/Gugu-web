@@ -227,7 +227,7 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     })
     const schedule = createProjectSyncSchedule()
     desktop.onProjectWrite = schedule.wake
-    const scheduledSync = vi.fn(() => synchronize(other.session))
+    const scheduledSync = vi.fn((work: Parameters<typeof synchronize.background>[1]) => synchronize.background(other.session, work))
     schedule.register(scheduledSync)
     try {
       await vi.waitFor(() => expect(scheduledSync).toHaveBeenCalledTimes(1))

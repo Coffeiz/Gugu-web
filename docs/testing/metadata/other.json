@@ -294,5 +294,13 @@
     "productionEntry": "桌面文件工作区登记 → fileWorkspaces 按名称创建与列出",
     "keyBehavior": "按名称创建独立工作区目录，拒绝路径逃逸与重名覆盖",
     "ci": "desktop-vitest"
+  },
+  "packages/acp/tests/protocol.test.ts": {
+    "domain": "acp-protocol",
+    "layer": "L1",
+    "owner": "packages/acp/src",
+    "productionEntry": "packages/acp/src/protocol.ts",
+    "keyBehavior": "按 JSON-RPC 请求响应与通知形状分类，拒绝不合法消息",
+    "ci": "acp-vitest"
   }
 }

@@ -137,7 +137,7 @@ it('交互历史事务只返回已提交令牌，保持 owner、窗口和旧 JSO
     await pool.query("UPDATE interaction_actions SET status='pending' WHERE id=1")
     const [refreshA, refreshB] = await Promise.all([list(owner, 7, { restoreActive: true }), list(owner, 7, { restoreActive: true })])
     const refreshTokens = [refreshA, refreshB].map(rows => rows.find(row => row.id === 1)!.options[0]!.token)
-    expect(refreshTokens[0]).not.toBe(refreshTokens[1])
+    expect(refreshTokens[0]).toBe(refreshTokens[1])
     const currentHash = (await pool.query<{ token_hash: string }>('SELECT token_hash FROM interaction_actions WHERE id=1')).rows[0]!.token_hash
     expect(refreshTokens.map(value => createHash('sha256').update(value).digest('hex'))).toContain(currentHash)
     const heldPrompt = await pool.connect()

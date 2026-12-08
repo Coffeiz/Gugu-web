@@ -82,6 +82,7 @@ const bridge: DesktopBridge = Object.freeze({
     return () => ipcRenderer.removeListener(DESKTOP_CHANNELS.telegramConnectionChanged, listener)
   },
   remoteByok: (...args: Parameters<DesktopBridge['remoteByok']>) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteByok, ...args),
+  remoteCreditBalances: () => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteCreditBalances),
   onlineDevices: (page: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.onlineDevices, page),
   remoteAccount: (action?: RemoteAccountAction) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteAccount, action),
   remoteCapabilities: (input: Parameters<DesktopBridge['remoteCapabilities']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.remoteCapabilities, input),

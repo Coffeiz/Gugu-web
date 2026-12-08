@@ -1,0 +1,3066 @@
+{
+  "apps/web-host/tests/admin/analytics/perception/routes.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/errors.ts；apps/web-host/src/modules/admin/perception.ts",
+    "keyBehavior": "感知摘要在空数据和活跃门槛下不泄露事件明细；感知摘要把误判关联最近一轮感知并按活跃用户宏平均；感知错读预览先排除开发者再截取，导出仅返回脱敏结构事件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/analytics/usage-routes.test.ts": {
+    "domain": "admin",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/auth.ts；apps/web-host/src/http/admin-host-guard.ts",
+    "keyBehavior": "生产 Host 管理员鉴权后查询隔离 PG 用量，失败响应不泄露异常",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/analytics/usage.test.ts": {
+    "domain": "admin",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/usage.ts",
+    "keyBehavior": "Agent用量按时区、BYOK/开发者过滤和旧token边界聚合真实PG数据；Agent用量端点要求管理员身份；聚合应用层保留总计/日历响应结构并将时区及BYOK/开发者筛选下推到SQL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/audit/write.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/audit.ts；apps/web-host/src/http/errors.ts",
+    "keyBehavior": "Host security fingerprint matches the Python HMAC-SHA256 key/value byte contract；未授权的安全事件查询被拒绝且不访问数据库；筛选条件使用参数绑定，按时间窗/上限查询并只投影安全事件字段",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/auth/redis.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/modules/admin/auth.ts",
+    "keyBehavior": "隔离 Redis 使不同 Host 共享管理员版本和撤销状态；Redis 不可用时管理员认证返回 503",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/auth/routes.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/auth.ts",
+    "keyBehavior": "Admin 登录认证版本不依赖 Redis 或 PostgreSQL，重启后旧令牌失效；admin login issues av token and independent cookies; logout invalidates all prior tokens；cookie admin sessions require CSRF on logout and cookie transport omits the token body",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/labels.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/llm-strategy.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "Admin 状态标签目录需要管理员认证并返回特殊状态和工具标签；Admin 状态标签更新验证 DTO 并保留 Python 空 overrides 默认值；生产组合保留无关配置，读取排序目录并按 Python 清理覆盖",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/llm/check.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts；@gugu/core/agent/config",
+    "keyBehavior": "管理员预设连通性测试验证认证、预设不存在和 Python 兼容结果；预设连通性测试走 Provider 安全传输且不回显上游正文或密钥",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/llm/media-preview.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts",
+    "keyBehavior": "管理员草稿媒体探测先鉴权、校验维度并调用无持久化探测用例；管理员草稿探测使用受控 Provider 传输且不保存配置",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/llm/media.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts；apps/web-host/src/adapters/config/config-override-file.ts",
+    "keyBehavior": "已保存预设媒体探测先鉴权与校验维度，并将明确结论写回配置；单维度已保存预设探测经过生产 App、Core 和受控本地 Provider；探测期间预设目的地变化返回冲突并保留新配置",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/llm/presets.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/llm.ts",
+    "keyBehavior": "读取预设只返回遮蔽后的密钥并容忍无效旧记录；创建首个预设会激活并同步运行段，审计不包含密钥；更新活跃预设不回显密钥，目的地变化要求重新提交密钥且失败不写入",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/llm/probe.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/llm-probe.ts；@gugu/core/agent/config",
+    "keyBehavior": "能力探测要求管理员权限，拒绝 Ollama native，并报告不存在预设；能力探测经真实 App、Core、持久化配置与安全 Provider transport 执行；能力探测期间预设目的地变化时拒绝回写探测结果",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/llm/service.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/llm-settings.ts",
+    "keyBehavior": "预设修改在注入锁内读取最新配置并原子发布，仅改变 ai 相关字段；模型目录使用 Provider 传输、去重排序且不回传密钥；云 Provider 模型目录拒绝访问回环地址",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/prompts.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/prompt-files.ts",
+    "keyBehavior": "压缩提示词读取与列表映射到运行时消费的 memory_compress.md；更新压缩提示词写入消费文件并审计profile，不将提示词正文写入审计；未知profile和未授权访问被拒绝且不会创建任意文件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/schema.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/config.ts",
+    "keyBehavior": "Node Admin 配置说明数据库 schema 由部署迁移管理，保留 Python 配置字段契约；Node 2.0 Admin 连接测试拒绝已退役的 OSS 类型且不回显提交字段；Node Redis 连通测试保留 Python 的 PONG 成功提示",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/voice/check.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/voice.ts",
+    "keyBehavior": "语音预设测试需管理员权限并复用已保存凭据且拒绝目的地变化；显式新 Key 可测试草稿，DashScope provider-format 错配和未知预设按 Python 状态拒绝",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/voice/routes.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/voice.ts",
+    "keyBehavior": "语音预设列表只遮蔽密钥且暴露是否已配置；新建首个语音预设自动激活，后续激活与停用写入无敏感值的审计事件；改服务商或地址而未提供新密钥时返回422且不改变已保存预设",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/config/voice/runtime.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/core/src/agent/config/voice-test.ts；apps/web-host/src/modules/admin/voice.ts；@gugu/core/providers",
+    "keyBehavior": "语音测试按 Python 配置回退、遮罩 Key 回退和产品线并调用探针；不支持的格式、模型和产品线在发起网络请求前按 Python 语义拒绝；use_config=false 不读取保存 Key，空识别响应仍成功",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/email/cid.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/email-preview",
+    "keyBehavior": "预览兼容Python对整份HTML中CID字面量的替换，纯文本保留原值",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/host.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/auth.ts；apps/web-host/src/http/admin-host-guard.ts",
+    "keyBehavior": "Host registers Admin auth and storage snapshots with the same authenticated Admin guard；Admin login returns the configured unavailable response when no password is configured；Host routes user suspension through Admin auth before post-commit effects",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/logs/debug.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/shared/log-files.ts；apps/web-host/src/modules/admin/logs.ts",
+    "keyBehavior": "默认日志归 Web Host，显式日志文件由管理员端按配置读取；未授权请求在任何日志路径解析前被拒绝；无效source回退所有日志并按事件时间稳定归并",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/memory/apply.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/im-memory-maintenance-batches；apps/web-host/src/modules/admin/memory-apply.ts",
+    "keyBehavior": "apply requires confirmation and preserves Python missing, running and failed-preview errors；all scope revisions are checked before writing and stale plans remain available；valid confirmed plan is applied through Core rules and deleted after Local writes",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/memory/compact.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/memory.ts",
+    "keyBehavior": "group daily compaction moves oldest batches first and persists only date-preserving model output；group daily compaction leaves pending entries untouched when output loses a date anchor；group daily below Python trigger does not load prompt or call the model",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/memory/preview.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/providers；apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/modules/admin/memory-preview.ts",
+    "keyBehavior": "preview start refuses an active run without deleting its plan or replacing progress；preview start atomically claims the worker, clears stale plans and publishes only count state；上一轮预览结果仍可见时，并发启动返回 409 且保留旧计划",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/ops/routes.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/errors.ts；apps/web-host/src/modules/admin/ops-monitor.ts",
+    "keyBehavior": "未授权的运维摘要请求不读取 Redis；运维摘要按日合并工具、安全、邮件和文件系统授权计数，敏感邮件内容不进入响应；days 与 FastAPI 一致限制 1 到 14 并在越界前不读取 Redis",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/ops/updates.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/runtime.ts",
+    "keyBehavior": "更新状态需要管理员认证，并明确提示由部署管理器手动更新；未知部署模式安全降级为手动更新且不启用更新操作",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/sandbox/disable.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/sandbox.ts",
+    "keyBehavior": "缺少运行配置时停用请求返回明确冲突并且不创建配置；停用 MXC Shell 原子关闭后续权限且保留无关配置；生产 createApp 将停用路由置于真实 Admin guard 后",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/sandbox/egress.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/sandbox.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "管理员回环代理保存保留其他配置，清空时关闭 egress 网络配置；egress 校验只报告配置与 MXC proxy enforcement，不做外网探测；createApp 的生产路由组合使用 Admin guard 并调用原子代理配置端口",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/sandbox/enable.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/sandbox.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "启用前要求 MXC 沙盒确实可执行，并原子更新只读配置目标字段；MXC 不支持或受控 egress 未就绪时拒绝启用且不写配置；生产 createApp 将启用路由置于真实 Admin guard 后",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/sandbox/network.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/config.ts；apps/web-host/src/modules/admin/sandbox-network.ts",
+    "keyBehavior": "Admin 保存策略草稿，未装配宿主网络时实际执行保持断网",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/sandbox/proxy-routes.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/network-reader.ts",
+    "keyBehavior": "未授权的安全出站配置请求在读取配置前拒绝；管理员只获得代理开关、地址及凭据存在标记，不返回密钥；没有代理凭据时 has_auth 为 false",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/sandbox/status.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/sandbox.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "管理员沙盒状态反映 MXC、Shell 开关和 egress readiness，不暴露旧 Docker 字段；egress 被选中但代理执行能力未就绪时，管理员看到不可用而不是绿色 ready；生产 createApp 将沙盒状态路由置于真实 Admin guard 后",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/search/index.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/index-rebuild.ts",
+    "keyBehavior": "Admin index rebuild requires authorization and refuses to start without the Node consumer；Admin index rebuild reprojects each owner and source, continues after a source failure, and reports aggregate progress；Admin index rebuild rejects an existing batch and reports no eligible users without enqueuing work",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/search/query.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/search.ts；@gugu/core/providers",
+    "keyBehavior": "搜索测试配置按 Python 顺序读取环境基础值并由 override 文件覆盖；搜索连通测试读取动态配置、显式 Key 优先且管理员认证生效；缺少凭据不探测；无结果深研失败，Tavily 和相似图成功复用同一业务规则",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/search/rebuild.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/embedding.ts",
+    "keyBehavior": "Admin embedding rebuild requires authorization and refuses an unavailable Node RAG consumer；Admin rebuild queues eligible owners, waits for persisted per-owner outcomes, and exposes aggregate counts only；Admin rebuild rejects duplicate batches and reports missing embedding configuration without starting owners",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/storage/snapshots.test.ts": {
+    "domain": "admin",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/errors.ts；apps/web-host/src/modules/admin/storage.ts",
+    "keyBehavior": "未授权的存储快照请求不读取数据库或磁盘；快照按 Python 默认 30 天窗口筛选、升序分组并格式化 UTC 时间；days 接受 1 到 365，越界和非法整数在访问依赖前返回 422",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/users/events.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/users.ts；apps/web-host/src/http/errors.ts",
+    "keyBehavior": "未授权请求在任何数据库查询前被拒绝；按用户存在性先查404，结果按时间倒序分页且仅返回指纹投影；用户不存在返回404且不查询事件，UUID和limit边界在查询前校验",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/users/risk-routes.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/auth.ts；apps/web-host/src/http/admin-host-guard.ts",
+    "keyBehavior": "Host mounts risk-user query behind Admin authentication and injects its display window",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/users/risk.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/users.ts；apps/web-host/src/http/errors.ts",
+    "keyBehavior": "未授权的风险用户查询被拒绝且不访问数据库；风险列表按展示窗口聚合、保留已冻结用户并应用五分钟策略阈值；展示窗口接受Python的上下界；没有分页参数时即使带limit仍返回全部符合条件的项目",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/users/routes.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/user-status.ts；apps/web-host/src/adapters/database/postgres-transaction.ts；apps/web-host/src/modules/admin/users.ts",
+    "keyBehavior": "未授权的用户列表查询被拒绝且不访问数据库；列表按创建时间倒序，q 对用户名和邮箱不区分大小写过滤，返回 Python 字段与窗口用量；搜索邮箱命中，保留账户状态和空配额，且不返回文件配额",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/admin/users/store.postgres.test.ts": {
+    "domain": "admin",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/user-management.ts；apps/web-host/src/modules/admin/users.ts",
+    "keyBehavior": "管理员用户列表按真实 PostgreSQL 聚合用量且不依赖旧文件表",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/admin-config-lock.test.ts": {
+    "domain": "agent-config",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/admin/config.ts；apps/web-host/src/adapters/config/posix-config-lock.ts；apps/web-host/src/adapters/config/config-override-file.ts",
+    "keyBehavior": "Admin 更新等待另一 Node 进程，读取最新文件并保留并发模型配置；锁不可用、损坏或缺失配置均拒绝写入",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/byok-list-core.test.ts": {
+    "domain": "agent-config",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；@gugu/core/agent/config",
+    "keyBehavior": "Core 凭据列表使用 Python 合成信封校验状态且不返回密文或明文",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/byok.test.ts": {
+    "domain": "agent-config",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；apps/web-host/src/modules/byok/store.ts；apps/web-host/src/modules/agent/llm/byok.ts",
+    "keyBehavior": "信封解密兼容既有格式，错误密钥不得静默回退；解密 Python BYOK 加密器生成的合成信封；用户凭据仅绑定自身地址，未知目的地不使用用户密钥",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/credential-snapshot-postgres.test.ts": {
+    "domain": "agent-config",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/byok/store.ts；apps/web-host/src/modules/agent/llm/recovery.ts；apps/web-host/src/modules/agent/llm/snapshot.ts",
+    "keyBehavior": "PG 快照按 owner 隔离并捕获密文变化，不依赖更新时间",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/effective-model-resolver.test.ts": {
+    "domain": "agent-config",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/providers；apps/web-host/src/modules/agent/llm/resolve.ts",
+    "keyBehavior": "effective model keeps the configured platform model catalog；effective model keeps BYOK enabled without requiring a master key before a user credential is selected；effective model refuses missing permission identity instead of weakening recovery scope",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/file-model-snapshot-boundary.test.ts": {
+    "domain": "agent-config",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/providers；apps/web-host/src/modules/agent/llm/files.ts；apps/web-host/src/modules/agent/llm/snapshot.ts",
+    "keyBehavior": "锁内读取完整配置与 PG owner 快照，内容和实际密钥变化更新不透明版本",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/model-selection.test.ts": {
+    "domain": "agent-config",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/llm/selection.ts",
+    "keyBehavior": "按指定的预设 ID 选模，被删除或未知的模型不会被替换",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/posix-config-lock.test.ts": {
+    "domain": "agent-config",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/config/posix-config-lock.ts",
+    "keyBehavior": "两个 Node 进程 flock 同 inode 互斥，正常结束后自动释放；异步锁覆盖 await，出错后释放；同步入口不会提前释放异步回调；Node 持锁进程崩溃后另一个进程可以立即获取同一把锁",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent-config/recoverable-provider.test.ts": {
+    "domain": "agent-config",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/llm/recovery.ts；apps/web-host/src/modules/agent/llm/selection.ts",
+    "keyBehavior": "反思分组核验各 Run 的签名，并按预设、凭据版本和作用域分组；重启按 checkpoint 固定模型恢复，身份不包含凭据；Run 尚未写入 checkpoint 时，使用已冻结的签名模型身份恢复",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/attachments/recent.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/agent/tools/files/recent.ts",
+    "keyBehavior": "近期附件经 Host adapter 和真实 ToolRegistry dispatch 按 owner/session 返回元数据；近期附件 adapter 在查询前拒绝其他 owner/session/run、非 Web lease 和取消",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/attachments/save.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/tools；apps/web-host/src/modules/agent/tools/files/save.ts",
+    "keyBehavior": "附件保存走物理路径，恢复收据不重复写入，精确 ID 可跨会话，拒绝其他 owner 和失效授权",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/attachments/store.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/database/postgres-transaction.ts；apps/web-host/src/modules/agent/chat/attachments.ts；@gugu/database/postgres/migrations/0001_initialize",
+    "keyBehavior": "附件按 owner 读取、重复 ID 只认领一次，任一冲突回滚此前认领",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/current-message.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/context/source.ts；apps/web-host/src/modules/agent/context/message.ts；apps/web-host/src/modules/agent/context/references.ts",
+    "keyBehavior": "当前消息使用发送时的所属用户引用快照，并拒绝伪造、越权和不支持的输入；Web 会话重建拦截已知斜杠命令，普通路径仍作为消息读取",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/group-mentions.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/mentions.ts；@gugu/core/agent/context/messages",
+    "keyBehavior": "only extracts explicit platform mentions and replaces known IDs in both wire forms；private sessions do not query or rewrite group mentions；QQ 历史分页可识别本会话已见过的机器人提及，未知对象保留原样",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/pending-queue-claims.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/claims.ts",
+    "keyBehavior": "claim/release 路由先认证，且不会从请求输入接受 owner；认领成功与持令牌释放才发布队列变化；队列 ID 必须与 owner 会话的规范 ID 匹配，越权和错队列保持不同错误",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/pending-queue-core.integration.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent-sessions",
+    "keyBehavior": "${dialect} 共享待发送队列事务、并发认领及用户隔离",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/pending-queue-patch.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/patch.ts",
+    "keyBehavior": "PATCH 合并保留历史队列中的非标准 key 项，避免增量更新丢弃已有数据；PATCH 队列路由先鉴权，拒绝伪造 owner 且不发布内容事件；PATCH 合并 upsert/remove 后提交，再只发布 owner/session/origin 元数据",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/preparation.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres；apps/web-host/src/modules/agent/run/start.ts；apps/web-host/src/modules/agent/chat/prepare.ts",
+    "keyBehavior": "隔离 PG 新会话和问候先于用户消息提交，附件或队列失败回滚所有数据",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/queue.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/database/postgres-transaction.ts；apps/web-host/src/modules/agent/chat/draft.ts",
+    "keyBehavior": "待发队列绑定与消费按 owner 隔离，claim 冲突回滚且并发只消费一次",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/chat/queues.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/queue.ts",
+    "keyBehavior": "未认证时不读取用户待发队列；读取只返回可信 owner 的队列并移除认领令牌；不存在或属于其他用户的队列都返回空快照；非法队列 id 返回 422",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/assembly.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/context/assemble.ts",
+    "keyBehavior": "缺少未迁入业务源时拒绝装配，不以空对象伪造上下文；重建器可复用真实上下文来源并自行绑定运行身份",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/baseline.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/chat/baseline.ts",
+    "keyBehavior": "事务锁校验基线和已提交的快照身份，拒绝并发变化与跨用户会话",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/dynamic-prompt.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent",
+    "keyBehavior": "快照按业务顺序展示截断边界，当前时间只存在动态尾",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/history.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/context/history.ts；apps/web-host/src/modules/agent/context/references.ts",
+    "keyBehavior": "历史业务引用按 owner 水合且不写回，删除对象后不泄漏并保留正文顺序",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/knowledge.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent/knowledge/overview；apps/web-host/src/modules/agent/tools/knowledge/list.ts",
+    "keyBehavior": "知识上下文只返回认证 owner 的活跃 owner scope 标题并按更新时间倒序；知识清单存储异常按 Python 上下文 loader 回退为空，取消仍然中断",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/memory.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent",
+    "keyBehavior": "记忆衰减、时间锚点、字符预算和无依据声明保持业务语义；IM 状态尊重连接数据并保证当前来源可达",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/message-location.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/history.ts",
+    "keyBehavior": "消息定位先认证，不读取身份或查询存储；消息定位只使用可信 owner，并返回展示正文所在会话；非整数消息 ID 返回 422，整数但不存在的消息返回 404",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/overview.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/context/overview.ts",
+    "keyBehavior": "上下文概览限定 owner、保留时区日期、项目排序及个人文件边界",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/preferences.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/preferences/persistence/personality-files.ts；apps/web-host/src/modules/agent/context/preferences.ts；@gugu/core/agent",
+    "keyBehavior": "时区、偏好文件与版本均绑定会话 owner，缺失偏好不读取其他用户数据",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/references.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/context/references.ts；apps/web-host/src/modules/workspaces/files.ts；@gugu/core/skills",
+    "keyBehavior": "显式引用只读取 owner 对象，保留目录及消息锚点且不混淆展示输入；旧数字文件与目录引用无需查表，也不会注入上下文；磁盘文件引用和正文组装在同一条消息中，沙盒路径从已授权文件重建",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/skill-history.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；@gugu/core/skills；apps/web-host/src/modules/agent/context/history.ts",
+    "keyBehavior": "历史文件技能引用通过当前用户目录恢复，不能读取其他用户技能",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/static-prompt.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent",
+    "keyBehavior": "静态提示按用户时区和明确偏好组装，不把分钟时间放入前缀",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/time.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/context/time.ts",
+    "keyBehavior": "历史消息时间按可信用户时区格式化，分钟精度与 Python 基准一致；历史消息时间拒绝无效时间或无效可信时区",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/context/trusted-prompt.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/interactions/intents.ts；apps/web-host/src/modules/agent/interactions/prompts.ts",
+    "keyBehavior": "加密意图读取拒绝交互类型混用和异轮次恢复；确认 claim 在业务事务内一次性消费，并在回滚时恢复；空提醒集合仍生成目标确认，且目标与版本摘要参与确认身份",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/commands.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/interactions/effects.ts",
+    "keyBehavior": "授权命令在交互事务客户端内写 owner 会话授权和安全审计；授权命令拒绝跨 owner，并将关闭的功能返回为业务错误；删除工作区复用同一事务并保留项目与文件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/confirmation-identity.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/identity.ts",
+    "keyBehavior": "目标重排不改变身份，但 action、上下文和目标变化会改变身份；目标身份保留字符串与整数类型，并按 Python code point 排序 Unicode 目标；目标身份拒绝空 action、空目标组、重复目标和非字符串/整数 ID",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/consume.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；@gugu/core/agent/interactions/consume-action；@gugu/core/agent",
+    "keyBehavior": "交互消费按 owner 和 token 限制，竞争只提交一次并保护副作用",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/history.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/confirm.ts；@gugu/core/agent-sessions",
+    "keyBehavior": "父会话投影子运行确认并提交到原子运行，父取消拒绝旧令牌；interaction history owner-scopes prompts, keeps projected tokens stable for active actions and restores the Python DTO",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/respond.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；@gugu/core/agent/interactions/consume-action；apps/web-host/src/modules/agent/interactions/respond.ts",
+    "keyBehavior": "路由认证、可信 owner、参数与错误脱敏；恢复选择与文本回答通过认证并只返回可恢复原 Run 的结果；真实事务提交一次并原子入恢复队列，唤醒失败不重复消费",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/routes.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent-sessions；apps/web-host/src/modules/agent/interactions/routes.ts",
+    "keyBehavior": "敏感交互深链路由先认证，不读取身份或查询 prompt；深链只使用可信 owner 并只返回所属 session_id；错误路径 ID 返回 422，owner 不匹配或非凭据交互映射为 404",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/secret.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；apps/web-host/src/modules/agent/interactions/secret.ts；apps/web-host/src/modules/agent/interactions/secrets.ts",
+    "keyBehavior": "凭据路由认证、拒绝泄露与受控状态码；失效记录和密文同事务提交，校验失败及失效失败可重试",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/interactions/session.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/interactions/session.ts；@gugu/core/agent-sessions",
+    "keyBehavior": "交互深链查询限定 owner 与 prompt，且不投影敏感字段；空 secret_fields 即使带有 MCP target 也按 Python 语义隐藏深链；凭据交互深链仅回显所属会话，不回显敏感字段；过期提示仍按 Python 路由解析",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/memory/context.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/memory/context.ts",
+    "keyBehavior": "Host memory context loader reads only the authenticated owner memory root；Host vector lookup receives the authenticated owner and current turn query",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/memory/owner.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/modules/agent/memory/reflection/queue.ts",
+    "keyBehavior": "Node 反思从已提交私聊读取证据，经原模型与持久发布写入记忆和重建队列；反思批次发布和恢复复用 PostgreSQL 收据，Redis 回执保留用户隔离；Owner 反思证据查询按会话与 Run 锚点筛选，缺一条证据时请求拆批",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/memory/reflection-queue.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/memory/reflection/queue.ts；apps/web-host/src/adapters/cache/redis-events.ts",
+    "keyBehavior": "trivial turns only enter the reflection queue when they used tools；Node 反思队列经实际 Redis 去重、领取、重试和回执，保留新追加内容；部署前轮数触发写入的提前到期分数按旧批次实际活动时间校正",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/memory/remember.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/memory/write.ts；apps/web-host/src/modules/agent/tools/registry.ts",
+    "keyBehavior": "remember 读写真实档案，提交失败后恢复同一写入、向量失效和索引队列",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/memory/vectors.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/memory/context.ts；apps/web-host/src/modules/agent/memory/vectors.ts；apps/web-host/src/modules/agent/rag/vectors.ts",
+    "keyBehavior": "Agent context uses owner-scoped persisted vectors and the configured embedding model；Agent context keeps lexical memory selection when BYOK embedding is unavailable；Agent context cancellation reaches the embedding request instead of degrading to lexical success",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/rag/files.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent/rag；@gugu/core/data；@gugu/core/contracts",
+    "keyBehavior": "生产 RAG Worker 从事实表和授权文件重建 PostgreSQL 的八类来源",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/rag/knowledge.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/fs/node；apps/web-host/src/modules/agent/rag/knowledge.ts",
+    "keyBehavior": "owner-bound knowledge FS reader pages Markdown, excludes other files and rejects traversal/symlinks",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/rag/resources.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/agent；@gugu/core/skills",
+    "keyBehavior": "Web RAG resource factory 将 search_conversations 与 owner read_knowledge 接入实际注册器 dispatch；Web RAG resource factory formats conversation citations with the trusted owner timezone",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/cancellation.redis.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-live-subscription.ts；apps/web-host/src/modules/agent/run/cancel.ts；apps/web-host/src/adapters/cache/redis-events.ts",
+    "keyBehavior": "run cancellation stores an owner/session/run marker before publishing a run-scoped wake-up；run cancellation subscription wakes only the exact owner, session, and run；run cancellation rejects malformed identities before touching Redis",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/continuation.redis.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/run/continuation.ts",
+    "keyBehavior": "重建实例可读取未过期的原生续接，密文绑定原运行、模型和授权范围",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/dispatch-supervisor.integration.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/adapters/cache/redis-live-subscription.ts；@gugu/core/agent",
+    "keyBehavior": "Redis 唤醒跨实例扫描，通知丢失时定期扫描仍恢复",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/events.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/run/events.ts",
+    "keyBehavior": "流式投影保留显示顺序，不公开诊断及未授权内部字段；交互通过授权服务投影，取消与失败保留不同终态；未知执行结果仍在结束事件之前关闭原工具卡片",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/failure-log.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/run/diagnostics.ts；apps/web-host/src/modules/admin/audit.ts",
+    "keyBehavior": "管理后台的 Web 日志记录脱敏的 Agent 失败诊断",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/lease.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/run/start.ts；apps/web-host/src/modules/agent/run/lease.ts",
+    "keyBehavior": "acquire scopes by owner/session, returns a fence, asserts it and releases without resetting the fence；an occupied lease returns null and a lost fencing token fails closed；invalid session identities never reach PostgreSQL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/loop-diagnostics.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/run/diagnostics.ts",
+    "keyBehavior": "Agent 循环结构日志保留完整时间和 Run 指纹且过滤非枚举字符串",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/reasoning/bridge.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；@gugu/core/providers；apps/web-host/src/modules/agent/run/reasoning/bridge.ts",
+    "keyBehavior": "Responses 私有值只经事务回调写入密文，拒绝跨运行身份及不支持的协议；隔离 PostgreSQL 上 Responses 桥接与历史事务回滚、版本冲突和重启恢复",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/reasoning/crypto.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/byok/crypto.ts；apps/web-host/src/modules/agent/run/reasoning/crypto.ts",
+    "keyBehavior": "推理状态信封兼容既有 BYOK 解密器，密文损坏或错误密钥均拒绝；Python 与 Node 双向解密合成推理状态信封",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/reasoning/state.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/run/reasoning/state.ts",
+    "keyBehavior": "推理状态仅密文入库，owner 和配置绑定、版本冲突及失效清空均在事务内执行；不能保证跨运行时 JSON 指纹一致的数据在写密文前明确拒绝",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/runtime.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；@gugu/core/providers；apps/web-host/src/modules/agent/llm/access.ts",
+    "keyBehavior": "Core Agent Runtime 使用 Host 注入端口请求 Provider 并持久化终态",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/snapshot-effects.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/context/effects.ts",
+    "keyBehavior": "快照事务更新使用读取时的 owner、基线和旧快照身份，冲突即拒绝",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/startup.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/run/start.ts",
+    "keyBehavior": "只允许登记过的归属 run 在无活动租约或 checkpoint 时标记失败",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/store-bridge.integration.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres/pool；@gugu/core/data；apps/web-host/src/adapters/database/postgres-transaction.ts",
+    "keyBehavior": "借用事务保持同一连接，effects 失败回滚且连接不能越期或重入；COMMIT 结果未知时不会自动重试事务或写入第二次；协议异常丢弃异常连接，业务错误正常回滚并归还连接",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/store.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；@gugu/core/data；@gugu/database/postgres/migrations/0013_im_gateway",
+    "keyBehavior": "PostgreSQL RunStore keeps checkpoints/events encrypted and supports ordered replay plus acknowledgement；RunStore binds encrypted checkpoint data to owner and fails closed on ciphertext tampering；隔离 PostgreSQL 的跨身份密文复制及事件篡改不能通过认证",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/run/usage.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/run/usage.ts",
+    "keyBehavior": "Web、IM 和定时任务用量全量入账，不查询账号限额；完整轮次匹配才写缓存统计，并保持模型来源和会话鉴权；隔离 PostgreSQL 中全量用量随调用方事务回滚，并按 owner 隔离",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sandbox/confirmations.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sandbox/confirmations.ts；apps/web-host/src/modules/terminals/shell/confirm.ts",
+    "keyBehavior": "Shell 确认绑定完整命令和工作目录并仅消费一次；Redis 确认码与 Python 键协议兼容、按 owner 和会话身份隔离且只能兑换一次；Redis 故障或无效确认码 fail closed",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sandbox/grants.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sandbox/authorization.ts",
+    "keyBehavior": "授权申请、确认、撤销在 owner 隔离的 PostgreSQL 事务中写入 grant 与脱敏审计，并关闭交互 PTY；功能关闭时拒绝申请，但仍允许撤销已有会话权限",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sandbox/grants.redis.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/modules/agent/sandbox/confirmations.ts",
+    "keyBehavior": "真实 Redis 执行确认码 Lua 协议并验证一次性兑换与 owner 隔离",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sandbox/routes.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sandbox/authorization.ts；apps/web-host/src/modules/agent/sandbox/routes.ts",
+    "keyBehavior": "会话授权三条路由认证后只使用可信 owner，并保持旧 API 请求响应形状；未认证和无效请求不会触发授权操作；确认服务不可用保持 Python API 的 503 语义",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sandbox/scheduled-shell-policy.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sandbox/snapshot.ts",
+    "keyBehavior": "定时任务沿用主 Agent 的宿主 Shell 开关，不额外要求自动批准或沙盒就绪",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/bindings.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/run/dispatch.ts；apps/web-host/src/modules/agent/run/store.ts",
+    "keyBehavior": "Web 绑定历史 writer 使用同一 Provider 快照记账并拒绝身份漂移",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/canonical-history.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/chat/canonical.ts",
+    "keyBehavior": "历史读取隔离 owner，并用摘要覆盖水位排除旧正文与待消费消息",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/canonical-write.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent；apps/web-host/src/modules/agent/chat/write.ts；apps/web-host/src/modules/agent/chat/canonical.ts",
+    "keyBehavior": "历史增量与展示顺序同事务提交，回滚与重放不产生重复消息；基线或覆盖范围变化时保留旧历史并提交最终回复；摘要基线指纹与 Python 合成输入的完整 SHA-256 一致",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/list.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sessions/read.ts",
+    "keyBehavior": "会话列表路由拒绝未认证请求且不查询数据；会话列表路由只用 Host 可信身份 accessor 的 owner 并映射列表响应；会话列表只返回 owner 会话，并按 Python 语义投影运行态、可见回复、工作区和授权",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/message-history.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent-sessions；apps/web-host/src/modules/agent/chat/read.ts",
+    "keyBehavior": "历史投影剥离工具内部输入输出与多媒体载荷；消息正文只返回展示正文，时间线过大时保留正文并标记省略；QQ 历史仅移除匹配同条附件的占位符并保留不匹配的用户文本",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/refresh.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sessions/update.ts",
+    "keyBehavior": "刷新上下文先认证，不读取身份或写入失效标记；刷新上下文使用可信 owner，并返回递增后的 epoch；无效的会话 ID 返回 422，合法整数但不存在的会话返回 404",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/rename.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sessions/update.ts",
+    "keyBehavior": "会话重命名先认证，并且不读取身份或调用写入端口；会话重命名只使用可信 owner，裁剪标题并返回 title_locked；会话重命名拒绝空白、超过 300 个 Unicode 字符和无效会话 ID",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/state.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/sessions/read.ts",
+    "keyBehavior": "会话状态路由先认证，并仅用认证 owner 读取状态；会话状态路由区分非法 ID 与 owner 隔离的不存在会话",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/tool-routes.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/tools.ts",
+    "keyBehavior": "工具详情 wrapper 先认证，再访问可信 owner 或 PostgreSQL；工具详情 wrapper validates source and required identifiers before database access；PostgreSQL route 只给 prompt 所属 owner 返回 tool 详情，并沿用媒体安全投影与 404 语义",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/sessions/tools.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/chat/tools.ts",
+    "keyBehavior": "工具详情路由先认证，不读取 owner 或查询事件；工具详情路由使用可信 owner，保留文本并将内嵌媒体转换为占位；缺少或无效工具事件标识返回 400/422，非工具与不存在事件返回 404",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/bindings.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/agent/tools/conversations.ts",
+    "keyBehavior": "Web Run 从同一授权 registry 发现并分派 RAG 工具；Web Run 拒绝与持久 lease 不一致的 owner 或 session 工具发现；Web Run 用同一 owner-scoped MCP 目录发现工具并把调用交给 Host MCP runtime",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/canvas.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/tools；apps/web-host/src/modules/agent/tools/registry.ts",
+    "keyBehavior": "Web 画布事务端口只复用 Core 写服务，确认端口缺失时危险工具不可见",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/conversations.postgres.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/agent/tools/conversations.ts",
+    "keyBehavior": "真实历史工具读取当前 owner 最近普通消息，结构化消息和其他用户不可见；向量来源只读取可信 owner 的固定路径并拒绝符号链接；旧版持久索引按 owner 加载并以微秒和 ID 消费墓碑",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/desktop-search-route.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent/search-contracts；apps/web-host/src/app.ts",
+    "keyBehavior": "桌面深度研究路由只使用认证 owner，并拒绝请求体里的 owner；桌面相似图片路由接受 URL 或有界图片数据并使用认证 owner；桌面深度研究在请求体已读完后仍响应客户端断开",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/files/delete.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；@gugu/core/tools；apps/web-host/src/modules/agent/run/dispatch.ts",
+    "keyBehavior": "delete_file 经 Web lease 注册器只软删 owner 文件并保留 Undo 上下文；delete_file 通过当前 lease 的文件库清单解析逻辑路径，再调用 owner 删除事务；delete_file 提交结果未知后通过 owner 收据恢复结果并避免重复删除",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/files/download.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/files/download.ts",
+    "keyBehavior": "Web 下载启动时只清理过期工具暂存，不碰新目录或符号链接目标",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/files/present.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/tools；apps/web-host/src/modules/agent/tools/files/present.ts；apps/web-host/src/modules/mind/file-references.ts",
+    "keyBehavior": "Web 只为当前用户的真实路径签发文件链接，校验身份并拒绝数字文件 ID",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/files/send-file.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/scheduled-tasks/delivery/files.ts",
+    "keyBehavior": "send_item 实际 Host adapter 读取 owner 文件，阻断越界路径和失效 lease 暂存",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/files/view-media.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/tools；@gugu/core/agent；packages/core/src/agent/providers/openai/history.ts",
+    "keyBehavior": "view_media 将原始 ${extension} 送给 Provider，检查点只保存 Run 引用；跨 Run 只恢复同一会话中仍获授权且字节一致的图片附件；view_media 从已固定的会话挂载读取，拒绝符号链接及范围外路径",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/im-channels.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/context/channels.ts",
+    "keyBehavior": "渠道使用 owner 的已启用 Bot、当前与旧版可达记录及全局策略",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/knowledge.sqlite.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/agent/rag；@gugu/core/agent/knowledge/entry",
+    "keyBehavior": "知识删除在文件发布后提交失败仍可恢复，保留历史并移除 PostgreSQL 索引；knowledge 文件变更先墓碑化旧索引并围栏已经读取旧文件的 Worker；生产 Host 工具调用写入 owner Markdown 并经持久 Worker 重建知识索引",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/knowledge.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/agent/rag；@gugu/core/data；apps/web-host/src/modules/agent/tools/knowledge/list.ts",
+    "keyBehavior": "Host read_knowledge dispatch reads the owner FS and searches the persistent BM25 index",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/labels.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/config/config-override-file.ts；apps/web-host/src/modules/agent/sessions/labels.ts",
+    "keyBehavior": "合成配置支持旧扁平、嵌套、动态读取和 Python 值形式",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/links.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/gateway；apps/web-host/src/modules/agent/tools/links.ts；@gugu/core/data",
+    "keyBehavior": "共享投递为 Telegram 生成 URL 键盘，为微信发送链接文本，飞书结果未知时不重发；飞书通过固定地址发送卡片，明确拒绝后才降级文本；未知结果不降级重发，渠道变更和不安全 URL 不出站",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/mcp/ports.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/mcp/production.ts",
+    "keyBehavior": "Web MCP Host 端口按当前 Run owner 复核目录并透传真实 runtime；MCP 目录复核尊重取消信号且不放行未发现工具",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/mcp/preparation.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/mcp/prepare.ts",
+    "keyBehavior": "Web run configuration adds only discovered owner MCP names and preserves the base tool order；Web MCP run configuration rejects a foreign or non-Web preparation identity",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/projects.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/modules/agent/tools/projects.ts；@gugu/core/project-create",
+    "keyBehavior": "同一 Agent dispatch key 重放同一项目，不重复写入、Web Undo 或项目事件；不同 Agent 会话的相同 tool call id 不共享创建幂等键；相同 dispatch key 的不同参数报告冲突而不创建第二个项目",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/skills/routes.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts；apps/web-host/src/modules/skills/routes.ts",
+    "keyBehavior": "文件技能管理验证身份、使用可信 owner 和版本，并拒绝旧表接口",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/agent/tools/undo-last-action.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/tools；apps/web-host/src/modules/agent/run/dispatch.ts",
+    "keyBehavior": "undo_last_action 固定本次撤销目标，收据重放不重选下一条操作",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-avatar-postgres.test.ts": {
+    "domain": "auth",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/account/avatar-store.ts",
+    "keyBehavior": "PostgreSQL avatar upload is owner scoped, replaces old local files, and serves only metadata-owned paths",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-avatar.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/auth/account/avatar.ts",
+    "keyBehavior": "public avatar reads return stored bytes and not-found results without requiring user authentication；avatar upload is authenticated, derives owner from Host identity, and returns a cache-busted public user record；avatar upload rejects unsupported media types and payloads larger than five megabytes",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-login.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/auth/client；apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "登录令牌和 Cookie 使用配置的有效期；password login signs a compatible token, records activity, and returns the public user shape；cookie login omits the token from JSON and sets HttpOnly access plus readable CSRF cookies",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-logout.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/auth/session/routes.ts",
+    "keyBehavior": "logout revokes the submitted version, publishes only after revocation, and clears both auth cookies；logout remains successful and revoked when the auth state notification fails；logout requires an authenticated user before changing their token version",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-rate-limit.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/rate-limit.ts",
+    "keyBehavior": "Redis login fixed window allows ten attempts then blocks the eleventh and sets TTL once；login fixed-window buckets isolate peer IP and username without storing raw identifiers；等价 IPv6 地址共用与 Python 相同的限流桶",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-register-postgres.test.ts": {
+    "domain": "auth",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/registration/routes.ts；apps/web-host/src/modules/auth/registration/store.ts；apps/web-host/src/database.ts",
+    "keyBehavior": "PostgreSQL registration atomically creates user, locale preference without creating a workspace；a concurrent or replaced verification code aborts the PostgreSQL registration transaction；a PostgreSQL commit failure rolls back rows and restores only the remaining verification TTL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-registration-code-route.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/rate-limit.ts；apps/web-host/src/modules/auth/registration/routes.ts",
+    "keyBehavior": "registration-code sends only after fail-closed limit, capability, email and Redis reservation checks；registration-code hides occupied emails and active cooldowns with the same success response；registration-code returns unavailable when verification or system SMTP is disabled",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-registration-code-store.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/registration/codes.ts",
+    "keyBehavior": "Redis registration code reservation stores only an HMAC digest with cooldown and validity TTLs；registration code verification counts wrong attempts and refuses guesses after five；code consumption is exact and atomic; rollback restoration uses remaining TTL and never overwrites a new code",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-registration-code.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/auth/registration/routes.ts",
+    "keyBehavior": "verified registration normalizes the email, commits with the code, then issues the user token and cookies；duplicate username or email is rejected before code verification and registration persistence；required registration code must be present, valid, and checked through the Redis port",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-revocation.test.ts": {
+    "domain": "auth",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/auth/postgres",
+    "keyBehavior": "security-version revocation commits a null-safe increment and rejects a missing user",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-route.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "GET /api/v1/auth/me returns the existing public user fields for an active user；GET /api/v1/auth/me rejects missing and revoked credentials without exposing user records",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-usage-trends-postgres.test.ts": {
+    "domain": "auth",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/usage-trends.ts",
+    "keyBehavior": "PostgreSQL BYOK trends isolate owners and respect local dates",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth-usage-trends.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/auth/usage-trends.ts",
+    "keyBehavior": "BYOK usage trends group the requested window by user timezone and include cache writes；Node Host removes the quota route and protects trend reads and derives the queried owner from the signed user identity",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/auth.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "accepts a signed user token and defaults legacy security version to one；rejects expired, wrong-role, malformed, and tampered user tokens；rejects invalid or non-integral security versions",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/authenticated-routes.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/authenticated-domain.ts",
+    "keyBehavior": "认证插件只认证一次，并向域路由提供同一个可信上下文；认证失败时停止域路由，并保留认证器写入的旧 API 错误响应；认证器拒绝请求但未发送响应时返回兼容的 401",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/desktop-auth.integration.test.ts": {
+    "domain": "auth",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/auth/client；@gugu/auth/postgres；@gugu/database/postgres",
+    "keyBehavior": "桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备退出",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/email-change-postgres.test.ts": {
+    "domain": "auth",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/email-change.ts",
+    "keyBehavior": "PostgreSQL email change rotates pending requests and atomically updates email plus token version",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/email-change.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/email-change.ts；apps/web-host/src/modules/auth/rate-limit.ts",
+    "keyBehavior": "email change requires the current password and preserves the current login email until verification；invalid password, occupied address and malformed address are rejected before creating a request；resend rotates the token, cancel revokes the request, and expired requests cannot be resent",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/online-devices.redis.integration.test.ts": {
+    "domain": "auth",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-events.ts；apps/web-host/src/modules/auth/session/online-devices.ts；apps/web-host/src/modules/auth/session/routes.ts",
+    "keyBehavior": "在线设备按账号隔离，合并同一桌面，校验当前设备和在线时间",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/password-reset-config.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/config.ts",
+    "keyBehavior": "SMTP environment settings stay private while enabling password recovery；SMTP override settings and the public reset origin use a temporary config file；invalid public reset origins are rejected before mail construction",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/password-reset.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/password-reset.ts；apps/web-host/src/modules/auth/rate-limit.ts",
+    "keyBehavior": "password recovery masks known email, preserves enumeration privacy, and respects cooldown；failed delivery removes token and cooldown without exposing mail failure；failed token persistence releases the reserved cooldown so a later request can retry",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/registration-email-flow.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/email/smtp-email.ts；apps/web-host/src/modules/auth/registration/routes.ts",
+    "keyBehavior": "registration-code route delivers the reserved code through the system SMTP adapter",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/auth/smtp-email.test.ts": {
+    "domain": "auth",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/email/smtp-email.ts",
+    "keyBehavior": "SMTP transport requires STARTTLS or implicit TLS according to the configured mode；auth emails include the reset link and verification code with safe HTML text；email-change verification escapes content and notices never expose a token or replacement address",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/byok/desktop-inference.test.ts": {
+    "domain": "byok",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/byok/desktop-inference；@gugu/core/providers；apps/web-host/src/modules/byok/desktop-inference.ts",
+    "keyBehavior": "账号推理只把厂商密钥发送到绑定的上游，不跨 owner 或随账号切换改变已绑定模型",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/byok/desktop-platform.test.ts": {
+    "domain": "byok",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/byok/desktop-inference；@gugu/core/providers；apps/web-host/src/modules/byok/desktop-inference.ts",
+    "keyBehavior": "平台推理使用 Web 限额和账本，上游报告结算后拒绝下一请求；平台模型版本绑定账号和真实配置，密钥轮换后旧绑定失效；独立 PostgreSQL 中跨连接锁定同一账号，平台用量计入 Web 六小时窗口",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/byok/remote.test.ts": {
+    "domain": "byok",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/auth/client；@gugu/core/byok/client；@gugu/database/postgres",
+    "keyBehavior": "桌面凭据客户端使用当前 Web Host 会话管理备用凭据和独立默认绑定",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/calendar-create-post-commit-postgres.test.ts": {
+    "domain": "calendar",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/calendar；apps/web-host/src/modules/calendar/publish.ts",
+    "keyBehavior": "calendar create commits before context/live effects and coalesces durable RAG entity IDs",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/calendar-create-post-commit.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/calendar；apps/web-host/src/modules/calendar/publish.ts",
+    "keyBehavior": "calendar create post-commit effects bump context then publish resource change；a failed post-commit effect is isolated and cannot suppress the later live event",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/calendar-mutation-post-commit-postgres.test.ts": {
+    "domain": "calendar",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/calendar；apps/web-host/src/modules/calendar/publish.ts",
+    "keyBehavior": "calendar update/delete and reminder changes coalesce IDs into their durable source rows",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/calendar-mutation-post-commit.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/calendar；apps/web-host/src/modules/calendar/publish.ts",
+    "keyBehavior": "PATCH bumps context, durably enqueues calendar upsert, and delegates one live event；DELETE coalesces calendar and reminder IDs while publishing each existing live change once；failed context, queue, or live effects do not block later post-commit effects",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/calendar-signed-integer-application.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/calendar",
+    "keyBehavior": "calendar update looks up zero and negative IDs before returning the owner-scoped 404；calendar delete looks up signed IDs before comparing signed versions",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/calendar-undo-postgres.test.ts": {
+    "domain": "calendar",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/undo/service.ts；@gugu/core/data；@gugu/core/undo",
+    "keyBehavior": "日历撤销与重做持久化提醒、隔离用户并串行化并发请求",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/calendar-undo.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/undo/adapters/calendar.ts",
+    "keyBehavior": "事件及提醒先完成版本检查，再恢复字段并返回提交后事件；事件版本冲突时不会修改事件或提醒；创建和删除的撤销分别软删除或恢复事件并切换提醒",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/event-create.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/calendar",
+    "keyBehavior": "a new event checks an owner project, records undo atomically, then publishes the committed response；a failed durable RAG enqueue rolls back the new event and prevents publication；same owner key and payload return the original event without a second write, undo, or publication",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/event-delete-postgres.test.ts": {
+    "domain": "calendar",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/calendar",
+    "keyBehavior": "DELETE soft-deletes at the supplied version, disables reminders, records compatible Undo, and publishes after commit；DELETE rejects missing, foreign, deleted, and stale event versions without side effects；DELETE publishes only the calendar change when no reminders and no Undo context exist",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/event-update-postgres.test.ts": {
+    "domain": "calendar",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/calendar",
+    "keyBehavior": "PATCH validates owner project and atomically updates event, enabled reminders, Undo, and post-commit calendar event；empty PATCH returns the current event without a version change, Undo, reminder write, or publication；PATCH stages enabled reminder crons before rescheduling into another reminder’s old slot",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/calendar/events-route.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/core/calendar",
+    "keyBehavior": "GET /api/v1/events binds owner and forwards optional year/month filters；GET /api/v1/events validates filters and scopes event detail to its owner；PATCH /api/v1/events/:eventId forwards authenticated context, body, metadata, and response",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/clients/clients-route.test.ts": {
+    "domain": "clients",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/app.ts",
+    "keyBehavior": "clients list and create use the authenticated owner and existing response fields；clients reject unauthenticated and invalid create requests；client delete is owner scoped and preserves the 204 and 404 responses",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/data-portability/delete-import.test.ts": {
+    "domain": "data-portability",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data-portability/delete-import；@gugu/core/data-portability/cancel-import；apps/web-host/src/modules/data-portability/archive.ts",
+    "keyBehavior": "导入取消只接受 owner 的排队任务，先写入终态并清令牌，暂存清理失败不伪报失败；导入删除只清理 owner 的终态任务文件，清理失败或活动任务时保留任务；导入归档清理拒绝符号链接目录，不会触碰 owner 根目录外文件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/data-portability/preflight-import.test.ts": {
+    "domain": "data-portability",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data-portability/preflight-import；packages/core/src/data-portability/archive-reader-node.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "归档预检上传经认证 owner 流式加密暂存并返回一次性确认令牌；空上传标记失败并清除令牌；上传过期且文件清理失败时把孤儿键交给过期回收器",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/data-portability/write-gate.test.ts": {
+    "domain": "data-portability",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data-portability/write-gate；apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "替换任务执行期间认证写请求返回423且不进入业务用例",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/database/file-path-migrations.postgres.test.ts": {
+    "domain": "database",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/database/src/postgres/migrate.ts",
+    "keyBehavior": "旧 ID/目录表不再自动兼容，拒绝迁移时保留正文路径和配额；完整 PostgreSQL 迁移链可复查且文件表只保留路径",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/development/dev-restart.test.ts": {
+    "domain": "development",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "热重启先完成安装和编译，失败期间保留原 Host",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/feedback/feedback-postgres.test.ts": {
+    "domain": "feedback",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/feedback；@gugu/core/data",
+    "keyBehavior": "feedback persists the authenticated owner and admin listing filters and pages the canonical rows",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/feedback/feedback-route.test.ts": {
+    "domain": "feedback",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/auth.ts；apps/web-host/src/http/admin-host-guard.ts",
+    "keyBehavior": "feedback submission requires a user session and stores trimmed content with the display-name snapshot；feedback submission rejects invalid categories, non-string bodies, and blank content without writing；admin feedback list preserves pagination and category filtering behind the Admin guard",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/archive/extract.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/workspaces/files.ts；apps/web-host/src/modules/files/archive/extract.ts；apps/web-host/src/modules/files/archive/write.ts",
+    "keyBehavior": "路径压缩枚举授权目录且拒绝未列出的路径；共享 ZIP 写入器保留目录和授权文件流正文；ZIP 输入读取失败时拒绝压缩请求",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/archive/rules.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/modules/files/archive/rules.ts",
+    "keyBehavior": "归档路径兼容分隔符并拒绝绝对路径、盘符和穿越段；解压名称冲突时保留扩展名并递增，文件扩展名统一小写；归档规则保留 Python 限额并识别 ZIP 与 TAR 扩展名",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/browse/host.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "file detail, location, summary, counts and storage are mounted behind user auth and use Host owner identity",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/browse/ownership.test.ts": {
+    "domain": "files",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/browse.ts",
+    "keyBehavior": "无旧文件夹表时，损坏的跨用户关联不会泄漏项目名称",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/browse/reads.postgres.test.ts": {
+    "domain": "files",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/browse.ts；apps/web-host/src/modules/files/trash/disk.ts",
+    "keyBehavior": "file detail is owner scoped and maps the Python response fields and UTC timestamp；文件定位从授权根下的存储键返回路径，不查询关系目录表；文件定位拒绝不属于授权根的存储键",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/content/host.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Local file download streams the exact bytes with a safe filename and physical length；Local file preview supports byte ranges and rejects an unsatisfiable range；empty Local file download returns an empty body without inventing a byte range",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/content/routes.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/content.ts；apps/web-host/src/http/errors.ts",
+    "keyBehavior": "正文写入路由验证正文与版本、传递撤销上下文，并允许完整的 1 MiB 正文",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/content/store.postgres.test.ts": {
+    "domain": "files",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/content.ts",
+    "keyBehavior": "PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤销附件和资源事件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/content/write.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "正文保存 Host 只接受认证 owner 并向 Local adapter 传递版本和请求元数据",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/mutations/copy.postgres.test.ts": {
+    "domain": "files",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/store.ts",
+    "keyBehavior": "PostgreSQL Local 复制创建重名副本，覆盖更新正文与版本并隔离 owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/mutations/copy.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Node Host 文件复制路由认证 owner 并传递目标、冲突模式和请求元数据",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/mutations/update.postgres.test.ts": {
+    "domain": "files",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/store.ts",
+    "keyBehavior": "PostgreSQL Local PATCH 保留省略字段、搬迁文件、写撤销记录并拒绝陈旧版本和越权",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/mutations/update.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Node Host 对文件 PATCH 执行认证并传递字段存在性与撤销上下文",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/storage/disk-trash.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/trash/disk.ts；apps/web-host/src/modules/files/trash/retention.ts",
+    "keyBehavior": "路径回收站按授权目录移动实体、拒绝覆盖并按保留期清理",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/storage/keys.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/store.ts",
+    "keyBehavior": "存储 key 限定本用户并兼容旧数据导入目录",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/storage/mirror.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/storage/paths.ts",
+    "keyBehavior": "PathMirror rename moves files, preserves the old path until finalize, then prunes empty old dirs；PathMirror rollback restores moved files and prunes newly created destination directories；PathMirror refuses owner escape and never overwrites a destination file",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/trash/delete.postgres.test.ts": {
+    "domain": "files",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/trash/service.ts；apps/web-host/src/modules/files/storage/sync.ts",
+    "keyBehavior": "Local 删除将正文移入回收站、递增版本并保存撤销状态；Agent 文件删除在事务内保存 owner 收据并重放原结果而不重复软删；Agent 批量软删除遇到 owner 缺失 ID 时在任何磁盘/Undo 副作用前整体失败",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/trash/delete.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/trash/service.ts；apps/web-host/src/http/errors.ts",
+    "keyBehavior": "文件删除使用 Host owner 和撤销上下文，并保留 204 响应；文件删除拒绝无效路径，且不触发存储写入；批量文件删除使用 Host owner 和请求元数据并返回 204",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/trash/restore.postgres.test.ts": {
+    "domain": "files",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/trash/service.ts",
+    "keyBehavior": "Local 批量恢复先检查整批归属，再一次提交并逐项发布恢复事件；PostgreSQL Local 从回收站路径恢复文件且不依赖文件夹表，处理重名后只在提交后发布事件；并发恢复同名文件保留两份正文",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/trash/restore.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/files/trash/service.ts；apps/web-host/src/http/errors.ts",
+    "keyBehavior": "文件恢复路由传递 Host owner 与变化来源并保持 204 响应；文件恢复路由拒绝无效路径且不触发存储操作",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/undo/preflight.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/undo/adapters/files.ts",
+    "keyBehavior": "批量文件撤销先检查全部 owner 和版本，且拒绝非路径资源引用；正文 artifact 按撤销方向读取，拒绝跨用户及缺失内容；重做检查撤销时记录的版本并拒绝其他用户资源",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/files/upload/routes.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts；apps/web-host/src/modules/files/upload.ts",
+    "keyBehavior": "multipart 上传把完整文件交给存储适配器；旧的上传预签名入口已退役；上传有效 PNG 时暂存宽高，损坏图片仍以空宽高接受",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/admin/config.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "生产 createApp 经 Admin guard 公布 schema 由部署迁移管理",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/admin/memory.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/main.ts",
+    "keyBehavior": "createApp mounts the IM model preview POST behind the shared Admin guard；生产 Host 对没有新增消息的 IM scope 仍调用模型并生成计划",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/admin/prompts.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/core/agent/context/prompts；apps/web-host/src/modules/agent/context/prompts.ts",
+    "keyBehavior": "Web Host 默认加载 Core 的完整对话提示词；Node IM 维护入口可读取随包发布的三种提示词；升级只导入有改动的旧模板，新覆盖优先且重复导入安全",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/admin/updates.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/runtime.ts",
+    "keyBehavior": "生产 createApp 只读挂载部署状态，Compose 模式不可启动镜像更新",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/agent/chat.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Host 注入聊天服务时先认证，再用可信 owner 转发并返回 SSE",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/agent/respond.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Host 交互响应先认证，再将可信 owner 交给服务",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/agent/secret.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/agent/interactions/secret.ts",
+    "keyBehavior": "createApp 将敏感交互提交和取消置于认证域，提交后以可信 owner 唤醒原 Run",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/agent/state.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "生产 App 通过 bearer 身份 owner-scoped 读取 Agent 会话状态",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/notifications.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "notification list is authenticated, owner-scoped, and preserves the requested limit；notification routes preserve bubble, read-count, and per-user clear responses；notification routes reject malformed limits and read IDs without calling persistence",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/static.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "Node WebUI serves both Vite entries, SPA history paths, and keeps missing APIs as 404",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/http/writes.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/account/profile-update.ts；@gugu/users/postgres；@gugu/core",
+    "keyBehavior": "项目创建从已验证身份生成 owner-bound RequestContext 并传递写请求元数据；未认证项目创建不调用持久化 callback，Core 字段错误保留 422；日历创建路由绑定认证 RequestContext、传元数据并映射业务错误",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/admin/auth.redis.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/main.ts",
+    "keyBehavior": "生产 Host 使用共享 Redis 撤销版本并在 Redis 故障时拒绝认证",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/admin/security.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres/migrations/0006_security_events；apps/web-host/src/modules/admin/audit.ts；apps/web-host/src/main.ts",
+    "keyBehavior": "生产 Host 安全事件 API 经 Core 查询正式迁移的 PostgreSQL，管理员认证、筛选与字段脱敏符合基线",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/agent/chat.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/run/store.ts；@gugu/database/postgres；apps/web-host/src/modules/files/trash/disk.ts",
+    "keyBehavior": "生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/agent/grants.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres；apps/web-host/src/main.ts",
+    "keyBehavior": "空库生产 Host 默认启用授权，历史仅认同属主会话有效的完整沙箱授权",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/agent/rag.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres；apps/web-host/src/main.ts",
+    "keyBehavior": "生产 Node Agent 经 HTTP/SSE 触发 RAG Worker，隔离历史检索及 Linux 知识写入 owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/agent/searcher.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres；apps/web-host/src/modules/workspaces/files.ts；apps/web-host/src/modules/agent/context/references.ts",
+    "keyBehavior": "Web 生产入口派单 Searcher，${mode}",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/config.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/config.ts；apps/web-host/src/adapters/config/config-override-file.ts",
+    "keyBehavior": "运行配置默认位于 Web Host 自身目录，显式路径仍优先；loadConfig supplies stable local defaults and keeps the database URL private；loadConfig keeps Admin credentials, host policy, and storage location private",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/personality.test.ts": {
+    "domain": "host",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/config.ts",
+    "keyBehavior": "personality preference availability follows the Python-compatible default and environment switch；agent config override takes precedence over the environment feature switch",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/main/scheduler-worker.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres；apps/web-host/src/startup/server.ts",
+    "keyBehavior": "外部调度收到 API 改期通知后，两个由 API 启动的 Worker 只投递一次并且不监听 HTTP",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/agent/grants.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；@gugu/database/postgres/migrations/0001_initialize",
+    "keyBehavior": "Vite→Node Host→隔离 PostgreSQL 完成会话授权申请、确认、撤销和 owner 隔离",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/agent/read.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/agent/sessions/read.ts",
+    "keyBehavior": "Vite→Node Host→随机 PostgreSQL schema 认证读取 owner 会话与消息",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/agent/refresh.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/agent/sessions/update.ts",
+    "keyBehavior": "Vite→Node Host→随机 PostgreSQL schema 认证刷新 owner 会话快照",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/agent/rename.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/agent/sessions/update.ts",
+    "keyBehavior": "Vite→Node Host→随机 PostgreSQL schema 认证改名并持久锁定手动标题",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/auth/avatar.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/auth/account/avatar-store.ts",
+    "keyBehavior": "Vite→Node Host→isolated PostgreSQL uploads an authenticated Local avatar and serves the saved image",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/auth/email.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/auth/email-change.ts",
+    "keyBehavior": "Vite routes authenticated email-change request and public verification through Node Host",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/auth/memory.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Vite→Node Host 支持登录、读取 Cookie 会话并在注销后拒绝旧会话",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/auth/password.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/auth/password-reset.ts",
+    "keyBehavior": "Vite forwards password recovery and reset requests to the Node Host without a database dependency；Vite routes password recovery and reset through Node Host to isolated PostgreSQL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/auth/profile.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/account/profile-update.ts；@gugu/users/postgres；apps/web-host/src/app.ts",
+    "keyBehavior": "Vite forwards cookie-authenticated profile edits and password rotation through Node Host to isolated PostgreSQL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/auth/register.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/account/store.ts；apps/web-host/src/modules/auth/registration/store.ts",
+    "keyBehavior": "Vite→Node Host 注册用户并播种本地引导内容",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/auth/session.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/auth/postgres；apps/web-host/src/modules/auth/account/store.ts",
+    "keyBehavior": "Vite forwards cookie login to Node Host and restores the authenticated session from isolated PostgreSQL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/files/trash.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Vite→Node Host 磁盘回收站要求认证并使用可信 owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/mind/canvas-main.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/main.ts",
+    "keyBehavior": "Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布条目",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/mind/canvas.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Vite→Node Host→随机 PostgreSQL schema 创建、编辑并重读画布便签且保留 owner 与 Undo 隔离",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/preferences.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core；apps/web-host/src/app.ts",
+    "keyBehavior": "Vite forwards cookie-authenticated preference reads and partial writes to Node Host and isolated PostgreSQL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/projects/calendar.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/files/content.ts",
+    "keyBehavior": "Vite→Node Host→随机 PostgreSQL schema 完成项目、日历与正文保存主链路",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/smtp.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "Vite forwards authenticated SMTP preview requests to Node Host and serves preview logo assets",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/host/vite/workspace.integration.test.ts": {
+    "domain": "host",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/workspaces/directories.ts",
+    "keyBehavior": "Vite→Node Host→isolated PostgreSQL keeps Local workspace directory CRUD, ownership and disk lifecycle",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/http/http-dto.test.ts": {
+    "domain": "http",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/dto.ts",
+    "keyBehavior": "Zod DTO 校验成功时返回经过解析和转换的数据；DTO 校验失败可保留旧 API 的显式 detail 文案；DTO 校验失败默认将 Zod 问题合并成 FastAPI 兼容的 detail 字符串",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/http/http-errors.test.ts": {
+    "domain": "http",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts",
+    "keyBehavior": "未捕获 CoreError 保持 Python API 的 detail 形状和领域状态码；内部 CoreError 不泄露异常消息，并返回 Python 风格的 500 detail；schema 校验错误统一成 422 detail，其他可见 HTTP 错误保留状态与 detail",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/im/attention/defaults.test.ts": {
+    "domain": "im",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/im/attention/defaults；apps/web-host/src/app.ts",
+    "keyBehavior": "注意力默认值接口要求认证并返回 Python 兼容算法契约",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/im/bots/update.streaming.postgres.test.ts": {
+    "domain": "im",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/core/src/data/postgres.ts；packages/core/src/im/user-bot-update.ts",
+    "keyBehavior": "QQ、飞书和 Telegram 私聊流式开关默认开启并能持久化更新，微信拒绝该设置",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/im/connect/telegram.postgres.test.ts": {
+    "domain": "im",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/im/connect/platforms/telegram/index.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "Telegram connect route and Core use PostgreSQL unique locks, owner scope and replacement rollback",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/im/gateway/inbound/postgres-queue.test.ts": {
+    "domain": "im",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/im/gateway/inbound/postgres-inbound-store.ts；@gugu/core/im/attention/message；@gugu/database/postgres",
+    "keyBehavior": "PostgreSQL 收件跨 worker 重启续接，过期领取不能确认且原消息只登记一个 Run",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/im/gateway/reply-settings.test.ts": {
+    "domain": "im",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/im/gateway/reply-settings.ts；apps/web-host/src/modules/im/gateway/inbound/inbox.ts",
+    "keyBehavior": "QQ、飞书和 Telegram 共用私聊流式设置读取与默认值，微信不开放该设置",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/live/live-route.test.ts": {
+    "domain": "live",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/drain.ts；apps/web-host/src/adapters/cache/redis-live-subscription.ts；apps/web-host/src/modules/live/live.ts",
+    "keyBehavior": "停机关闭常驻 SSE，同时等待正在处理的请求自然完成；实时流使用认证 owner 频道，先发首帧并返回 canonical 事件与 SSE headers；实时流裁剪 agent/filesync 字段并过滤无效 envelope 与控制消息",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/live/redis-live-subscription.test.ts": {
+    "domain": "live",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-live-subscription.ts",
+    "keyBehavior": "Redis subscription 执行 AUTH/SELECT/SUBSCRIBE，读取 message 并在 close 时取消订阅；Redis subscription 的 AbortSignal 中断等待，随后 close 仍完成 UNSUBSCRIBE；Redis 协议损坏以无正文错误结束订阅",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mail/host.test.ts": {
+    "domain": "mail",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/mail/routes.ts；@gugu/email/cached-service；@gugu/email/read-cache",
+    "keyBehavior": "Web 邮箱命令要求登录，账户按用户归属读取且凭据加密落盘；咕咕缓存的正文可由 Web 邮箱重开读取，相同邮箱身份在不同 owner 间隔离",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mcp/agent-tool-ports.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/mcp/ports.ts；@gugu/core/agent",
+    "keyBehavior": "Agent schema discovery combines current owner MCP declarations with built-ins；Agent dispatch binds MCP calls to the authenticated owner, discovered server and cancellation signal；Agent discovery and dispatch recheck permission, and uncertain remote outcomes stay unknown",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mcp/runtime-stdio.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/mcp/runtime.ts；apps/web-host/src/modules/mcp/stdio-client.ts",
+    "keyBehavior": "stdio MCP 经 Host 隔离进程工厂建立官方客户端，发现工具并在失效时回收进程；官方 MCP Client 通过 MXC 标准流收发 JSON-RPC，工作区解析拒绝符号链接逃逸",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mcp/server-config.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/core/src/mcp/server-config.ts；packages/core/src/agent/providers/transport/network.ts",
+    "keyBehavior": "MCP 凭据槽位校验与写入前的 Header 安全边界；MCP server 配置沿用 Python 名称、endpoint 和通用字段边界",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mcp/skill-tool-directory.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/mcp/skill-tool-directory.ts",
+    "keyBehavior": "MCP Skills 目录通过 owner 配置发现，过滤 schema 与白名单后缓存安全声明；MCP 关闭时不发现；单个连接失败保留健康服务结果且不写入不完整快照；MCP 目录读取传入的 owner 标识以供 Core 快照隔离",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mcp/stdio-settings.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/mcp/status.ts",
+    "keyBehavior": "MCP stdio limits keep Python defaults and hot-read environment/override values",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/agent-base-migrate.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres/migrations/0001_initialize；@gugu/database/postgres",
+    "keyBehavior": "Node 基础迁移并发初始化一次，约束保护会话归属、历史去重和删除语义；Node 基础迁移拒绝接管未登记的表和漂移后的结构",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/agent-run-migrate.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres/migrations/0003_agent_run",
+    "keyBehavior": "Node 调度迁移串行初始化并检查结构，阻止异主或异会话调度；未登记表会阻止迁移，建表失败时回滚已经创建的对象",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/agent-snapshot-migrate.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres/migrations/0004_agent_snapshots",
+    "keyBehavior": "隔离 PostgreSQL：只读检查、并发迁移、重复执行与真实结构拒绝；隔离 PostgreSQL：冲突导致事务回滚且保留原有对象",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/logical.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/database/src/migrations/baseline/postgres-schema.ts；packages/database/src/migrations/catalog.ts；@gugu/database/postgres",
+    "keyBehavior": "SQLite 共同迁移覆盖建库、旧库升级、结构校验和事务重试；PostgreSQL 共同迁移保留历史校验，并验证引擎步骤和事务回滚",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/rag-index-migrate.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/database/postgres/migrations/0011_rag_index",
+    "keyBehavior": "隔离 PostgreSQL：空库迁移、重复执行与结构损坏拒绝；隔离 PostgreSQL：拒绝未登记的同名索引表并保留原数据",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/search-usage-migrate.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres/migrations/0001_initialize；@gugu/database/postgres/migrations/0010_search_usage",
+    "keyBehavior": "Node 搜索用量迁移创建用量表并保存配额记录",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/trash-purge-migrate.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres/migrations/0001_initialize；@gugu/database/postgres/migrations/0009_trash_purge",
+    "keyBehavior": "Node 回收站清空迁移建立 owner job、并发门与可验证索引",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/migrations/web-domain-migrate.test.ts": {
+    "domain": "migrations",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/database.ts；@gugu/database/postgres",
+    "keyBehavior": "空库的 Node 业务迁移支持就绪检查、所有权约束和事务内项目文件投影",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-canvas-host.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "Mind canvas read routes require authentication and bind every read to the verified owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-canvas-mutations-host.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/core/mind",
+    "keyBehavior": "Mind canvas mutation routes authenticate, scope by verified owner, pass write metadata, and map domain errors",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-canvas-mutations.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/mind",
+    "keyBehavior": "canvas creation keeps Python defaults, owner-scoped project validation, atomic undo, then publishes；canvas creation rejects a project owned by somebody else before inserting；canvas update keeps omitted fields, stores explicit null data, records before and after, then publishes",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-canvas-note-mutations.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/mind",
+    "keyBehavior": "canvas note creation applies Python defaults, color validation, Markdown indexing, and post-commit event metadata；canvas note creation rejects arbitrary colors and invalid coordinates before persistence；canvas note update preserves empty titles, accepts only current palette values, and publishes only a committed change",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-canvas-read-postgres.test.ts": {
+    "domain": "mind",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/mind",
+    "keyBehavior": "canvas reader scopes canvases, active nodes, event snapshots, and relations in isolated PostgreSQL",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-canvas-read.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/mind/canvas.ts",
+    "keyBehavior": "canvas read routes require a valid id, hide other-owner canvases, and retain Python empty-list contracts",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-canvas-relation-mutations.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/mind",
+    "keyBehavior": "canvas relation create keeps owner, Undo, metadata and post-transaction notification boundaries；idempotent relation creation returns existing edge and preserves Python create notification behavior；self relation and malformed parallel-edge flag fail before persistence",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-note-create-host.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/core/mind",
+    "keyBehavior": "note create requires auth and binds the trusted owner and write metadata before returning 201；note create maps Python-compatible validation failures to HTTP 422",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-note-create.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/mind",
+    "keyBehavior": "note creation derives searchable plain text and hash from Markdown while accepting past capture time；note creation applies Python-compatible defaults and rejects invalid fields or future capture time；note create publishes only after persistence and treats notification failure as best-effort",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-note-mutations-host.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/core/mind",
+    "keyBehavior": "note mutations require auth and bind trusted owner plus Undo/client metadata；note mutation routes map Python-compatible not-found, conflict, and validation outcomes",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-note-mutations.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/mind",
+    "keyBehavior": "note update validates Python fields, derives index values, and accepts only past capture times；note update rejects missing version, invalid title/color/content, and future capture times；no-op update returns the current note without publication; real updates publish after persistence",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-notes-host.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "Mind note read routes require authentication and bind operations to the verified owner；Mind note detail returns not found for notes hidden by owner-scoped persistence",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-notes-read.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/mind/notes.ts",
+    "keyBehavior": "Mind note routes preserve pagination defaults and reject values outside Python bounds；Mind note detail binds the owner and maps hidden notes and malformed ids",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-ref-node-create.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/mind",
+    "keyBehavior": "reference node creation snapshots the owned target, records Python-compatible Undo and publishes after commit；idempotent reference creation reuses node without another Undo or change event；reference type, id and missing owner-scoped target fail with Python-compatible statuses",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-undo-adapter.test.ts": {
+    "domain": "mind",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/modules/undo/adapters/mind.ts；apps/web-host/src/modules/undo/errors.ts",
+    "keyBehavior": "便签创建撤销后递增版本，重做需要匹配撤销版本；多资源撤销先检查全部快照，冲突时不写入任何资源；快照中的 JSON 对象按内容比较，等价对象可撤销",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-undo-host-postgres.test.ts": {
+    "domain": "mind",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/app.ts；apps/web-host/src/modules/undo/service.ts",
+    "keyBehavior": "认证 Host 对便签提供预览、撤销和重做并隔离其他用户",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-undo-host.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "Undo 路由要求认证并使用认证身份处理预览与操作",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/mind/mind-undo-service.test.ts": {
+    "domain": "mind",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/undo/routes.ts；apps/web-host/src/modules/undo/service.ts；@gugu/core/data",
+    "keyBehavior": "快照冲突提交失败状态且不发布事件；多资源写入中途冲突时回滚资源并提交冲突状态",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/notifications/push.test.ts": {
+    "domain": "notifications",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/database/postgres；apps/web-host/src/app.ts；apps/web-host/src/modules/notifications/push.ts",
+    "keyBehavior": "Web 提醒只进入同账号订阅，失效端点和登出分别撤销订阅",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/onboarding/onboarding-host.test.ts": {
+    "domain": "onboarding",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；@gugu/core/onboarding",
+    "keyBehavior": "历史引导状态按 Python 规则处理重复步骤和空容器；Node Host onboarding state is authenticated, owner-scoped, and reopens without losing progress or seed data",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/onboarding/onboarding-postgres.test.ts": {
+    "domain": "onboarding",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/onboarding；@gugu/core/data",
+    "keyBehavior": "PostgreSQL onboarding updates preserve legacy seed state and isolate each user",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/onboarding/registration-seed-postgres.test.ts": {
+    "domain": "onboarding",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/onboarding/seed.ts；@gugu/core/onboarding",
+    "keyBehavior": "注册播种在同一事务创建项目、首日活动、Local 文件与状态，重放保持幂等；注册播种编排生成本地化计划并提交到 PostgreSQL 端口与 Local 文件库；第二个 Local 文件插入失败时回滚事务并删除先前已写入的文件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/onboarding/registration-seed.test.ts": {
+    "domain": "onboarding",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/onboarding",
+    "keyBehavior": "生成完整注册计划并一次提交，包含本地化阶段、首日活动和两个项目文件；未知语言回退中文，随机边界值稳定选择首尾内容；原子端口失败不影响已提交的注册调用方，诊断回调失败也不外溢",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/onboarding/reseed-postgres.test.ts": {
+    "domain": "onboarding",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/onboarding/reseed.ts",
+    "keyBehavior": "重播种删除项目文件并清理物理存储",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/onboarding/reseed.test.ts": {
+    "domain": "onboarding",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
+    "keyBehavior": "生产 Host 认证后只按 JWT owner 重播种，并对未认证请求拒绝副作用",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/persistence/database.test.ts": {
+    "domain": "persistence",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/database.ts",
+    "keyBehavior": "database readiness verifies the tables and columns required by Node auth and business reads；database readiness fails closed when the expected application schema is missing",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/persistence/postgres.integration.test.ts": {
+    "domain": "persistence",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；apps/web-host/src/app.ts；apps/web-host/src/modules/clients/service.ts",
+    "keyBehavior": "Node auth, project, client, calendar, and notification routes preserve PostgreSQL contracts",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/preferences/personality-files.test.ts": {
+    "domain": "preferences",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/preferences/persistence/personality-files.ts",
+    "keyBehavior": "Local hidden preference files round-trip atomically and remove empty values；Local hidden preference files reject owner directories redirected by symlinks",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/preferences/preferences-host.test.ts": {
+    "domain": "preferences",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/preferences/preferences.ts",
+    "keyBehavior": "Node Host protects preferences and derives persistence owner from the authenticated session",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/preferences/preferences-postgres.test.ts": {
+    "domain": "preferences",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core；apps/web-host/src/app.ts",
+    "keyBehavior": "PostgreSQL preferences Host route persists partial updates per authenticated owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/preferences/preferences.test.ts": {
+    "domain": "preferences",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/preferences/preferences.ts；apps/web-host/src/modules/preferences/persistence/personality-files.ts；apps/web-host/src/modules/files/upload.ts",
+    "keyBehavior": "GET requires authentication and returns Python defaults with unsupported personality fields explicitly unavailable；非当前配色名称返回 Ink；当前五种用户配色按现有接口值读取",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/preferences/smtp-credentials.test.ts": {
+    "domain": "preferences",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/security/encrypted-string.ts",
+    "keyBehavior": "SMTP password storage uses Python-compatible authenticated encryption and never stores plaintext",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-create-postgres.test.ts": {
+    "domain": "projects",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/modules/agent/tools/projects.ts；@gugu/core/project-create",
+    "keyBehavior": "PostgreSQL 项目创建在单事务内持久化项目与 Undo，并支持 owner 级幂等和并发重放",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-create-wire-fields.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/project-create",
+    "keyBehavior": "项目创建读取 API camelCase 的 startDate/currentStage；项目创建继续兼容内部 snake_case start_date/current_stage；camelCase 字段与 snake_case 同时出现时以 API camelCase 为准",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-create.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/project-create",
+    "keyBehavior": "创建项目校验字段、绑定当前 owner，并在事务内记录 Undo、提交后发布事件；相同 Idempotency-Key 和内容重放同一项目且不重复 Undo 或事件；创建缺省字段与 Python schema 默认值一致",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-delete-restore-postgres.test.ts": {
+    "domain": "projects",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/tools；@gugu/core/project-trash",
+    "keyBehavior": "PostgreSQL 项目删除/恢复在无 files 与 folders 表时原子更新关联资源和 Undo",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-delete-restore.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "DELETE 与 RESTORE 提交失败时撤销物理移动并保持数据库状态和事件一致；DELETE 项目按 owner 软删同一批资源、停用提醒、事务内写 Undo 并提交后发布四类事件；DELETE 只接受当前 owner 的活动项目，重复删除和越权都按 404 隐藏资源",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-expiry-postgres.test.ts": {
+    "domain": "projects",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/projects/lifecycle/expiry.ts",
+    "keyBehavior": "隔离数据库中锁被占用时跳过恢复，释放后处理部分清理日志；清理进程在暂存后崩溃，恢复后可重新清理并保留未登记文件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-file-overview-postgres.test.ts": {
+    "domain": "projects",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/workspaces；@gugu/database/postgres/migrations/0037_project_workspaces",
+    "keyBehavior": "项目工作区关联检查 owner、保留文件，并通过项目概览返回沙箱路径",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-post-commit.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/projects/update.ts",
+    "keyBehavior": "项目变更提交后 bump 对应资源、入队实体 RAG，再只发布一次 live event；回收项目引起的日历和定时任务变更分别写入对应来源，空文件实体不生成 RAG 工作；提交后 context/RAG 副作用失败不会阻断 live event 或让已提交操作失败",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-trash-host.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "Host exposes owner-scoped project trash routes and forwards write metadata；project trash routes remain unavailable without configured callbacks",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-trash-path-metadata-postgres.test.ts": {
+    "domain": "projects",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/projects/lifecycle/storage.ts",
+    "keyBehavior": "PostgreSQL project trash path metadata restores scoped roots without a folders table",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-trash-path-metadata.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/projects/lifecycle/storage.ts",
+    "keyBehavior": "project trash metadata reader scopes all lookups to the owner and returns Python key inputs",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-undo-postgres.test.ts": {
+    "domain": "projects",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/modules/undo/service.ts；@gugu/core/data",
+    "keyBehavior": "Agent 项目删除日志在物理移动前落库，后台跳过活动操作并按收据恢复；项目撤销改名时协调显式目录端口与数据库路径，重做可恢复；进程中断后根据数据库终态恢复文件，冲突保留日志",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-undo.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/undo/adapters/projects.ts",
+    "keyBehavior": "项目摘要更新撤销与重做恢复各自的摘要值；项目改名撤销保留目录反向补偿并更新项目文件路径；项目版本冲突时不搬移文件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-update-postgres.test.ts": {
+    "domain": "projects",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/project-update；apps/web-host/src/modules/projects/update.ts",
+    "keyBehavior": "PostgreSQL 项目更新按 owner/version CAS，事务内更新目录键和 Undo，提交后发布事件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-update-route.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "PATCH project route passes owner, project ID, body and write metadata to updater；PATCH project route maps owner-scoped not found and CAS conflict to HTTP statuses；PATCH maps pre-lookup schema errors to HTTP 422 without opening persistence transaction",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/project-update.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；@gugu/core/project-update；apps/web-host/src/modules/projects/update.ts",
+    "keyBehavior": "Agent 项目更新可清空摘要和优先级并写入阶段，Web 摘要字段仍不生效；Agent 首次完成项目补全未完成待办，空更新和版本冲突返回对应错误；PATCH 项目转换 camelCase 字段，按 owner/version CAS 更新，并同事务写 Undo、提交后发事件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/projects/projects-route.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "GET /api/v1/projects binds the authenticated owner and archived filter；GET /api/v1/projects/ preserves FastAPI trailing-slash route compatibility；GET /api/v1/projects returns the owner trash and rejects unauthenticated or conflicting filters",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/sandbox/bubblewrap-arguments.test.ts": {
+    "domain": "sandbox",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/sandbox/linux/bubblewrap",
+    "keyBehavior": "沙盒使用独立只读根与明确的工作区目标，并将命令作为独立参数传递；拒绝挂载覆盖系统目录、路径穿越和未授权工作目录；嵌套只读目录在父目录之后挂载，不能被父目录覆盖",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/delivery/email.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/fs/node；@gugu/core；@gugu/core/email/smtp-test",
+    "keyBehavior": "邮件测试通知只投递当前 owner 注册邮箱，并优先使用其启用的 SMTP 与外观偏好；缺少注册邮箱时不连接 SMTP；无启用用户 SMTP 时使用平台 SMTP；发送失败返回脱敏状态",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/delivery/files.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/delivery/files.ts",
+    "keyBehavior": "定时投递只打开当前属主的路径文件，拒绝旧 ID 和跨属主路径",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/delivery/results.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler/tasks；apps/web-host/src/app.ts；apps/web-host/src/modules/scheduled-tasks/delivery/results.ts",
+    "keyBehavior": "飞书试投递使用当前 owner 的 Bot 和已验证的群地址；测试提醒只持久化到当前用户通知中心并发布 best-effort 实时事件；旧 im 别名只采用同一启用飞书 Bot 的私聊缓存，平台停用时不外连",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/delivery/targets.postgres.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/delivery/targets.ts",
+    "keyBehavior": "投递目标按用户和启用的 Bot 隔离，并优先保留最近群会话",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/routes/cleanup.postgres.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/run/lease.ts；@gugu/core/data；@gugu/core/tasks/list",
+    "keyBehavior": "真实 PG/Redis：失锁仍执行和持锁未提交启动均不触发列表清理",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/routes/delete.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler/tasks",
+    "keyBehavior": "删除只匹配 owner，未找到时不发布事件",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/routes/host.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "生产 Host 定时任务创建和更新经过认证身份并转发到写入用例",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/routes/list.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/routes.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "非法 event_id 返回 422，省略时仍可读取独立任务；通知权限检查覆盖日历提醒，只计入当前用户待执行的 Web 任务",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/routes/write.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/scheduled-tasks/routes.ts；apps/web-host/src/modules/scheduled-tasks/store.ts",
+    "keyBehavior": "任务路由转换 Python 接受的数字和布尔输入，并拒绝非法日期",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/run/lease.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/run/lease.ts；apps/web-host/src/adapters/cache/redis-events.ts",
+    "keyBehavior": "Redis 任务锁跨调用方互斥，错误 token 不能续租或释放；生产 Redis 命令适配器支持任务锁 token 互斥与释放",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/run/routes.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler；@gugu/scheduler/tasks；apps/web-host/src/app.ts",
+    "keyBehavior": "run-now Fastify routes authenticate before owner-scoped run and preserve Python outcomes",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/run/runner.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler",
+    "keyBehavior": "一次性任务到期后先持久化开始态，投递成功删除；重复触发不重放副作用；一次性任务执行或投递失败保留任务并标失败，后续正式重试可成功；任务尚未到期、已成功或被另一执行者持有时不运行副作用",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/cron.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler",
+    "keyBehavior": "cron 按上海时间同时匹配日期与星期，并验证字段",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/interval.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler",
+    "keyBehavior": "间隔任务从原始锚点计算并包含结束边界",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/normalize.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler",
+    "keyBehavior": "一次性时间按上海时区解析，并拒绝过去时间和冲突字段；cron 校验保留 APScheduler 月末、名称与字段范围语义；间隔边界与 cron 完整校验由注入器执行",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/once.postgres.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/schedule/once.ts",
+    "keyBehavior": "一次性任务并发开始仅一次成功，失败后可重试且完成删除限制 owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/poller.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/schedule/once.ts；@gugu/scheduler",
+    "keyBehavior": "停止轮询等待执行完成且不继续触发后续任务",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/reminder.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/store.ts",
+    "keyBehavior": "提醒提前量按上海墙上时间计算，跨夏令时切换与 Python 一致",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/status.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/scheduled-tasks/schedule/status.ts",
+    "keyBehavior": "once schedules do not become ended based on end_at；repeating schedule end is inclusive and naive timestamps mean UTC；task schedule kind rejects invalid persisted values with Python-compatible field error",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/scheduled-tasks/schedule/weekday.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/scheduler",
+    "keyBehavior": "标准 crontab 的数字星期与名称映射到相同星期；星期范围、列表和步长保持 Python 定时器的触发日；同一星期的数字与名称不会在列表转换中重复",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/search/search-files.test.ts": {
+    "domain": "search",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/search；apps/web-host/src/modules/mind/file-references.ts；apps/web-host/src/modules/search/files.ts",
+    "keyBehavior": "全局搜索匹配 Shell 文件及非默认工作区相对路径，排除其他用户、回收站和符号链接；关键词扫描可越过旧条目上限，并在时间预算用尽时保留已扫描结果",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/search/search-postgres.test.ts": {
+    "domain": "search",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/search；@gugu/core/search/postgres",
+    "keyBehavior": "MCP global-search results expose no endpoint and bind the authenticated owner to the query；conversation search snippets count Unicode characters without splitting emoji；PostgreSQL global search filters by owner, supports AND terms, and ranks exact project names first",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/search/search-route.test.ts": {
+    "domain": "search",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；@gugu/search",
+    "keyBehavior": "global search normalizes repeated keywords with the Python limits and AND/OR fallback；global search route requires authentication and forwards owner plus normalized filters；global search rejects malformed pagination before calling persistence",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/site/site-config-route.test.ts": {
+    "domain": "site",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "GET /api/v1/site-config is public and preserves Python defaults；GET /api/v1/site-config exposes configured public fields without requiring a session",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/site/track-route.test.ts": {
+    "domain": "site",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts",
+    "keyBehavior": "POST /api/v1/track authenticates, binds the user, and returns the existing response；track preserves Python code-point truncation and accepts omitted properties；track rejects malformed event and properties without persisting them",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/skills/agent-storage.postgres.test.ts": {
+    "domain": "skills",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/data；@gugu/core/tools；@gugu/core/skills",
+    "keyBehavior": "Web Agent 文件技能创建、更新、收据重放和撤销使用同一 PG 事务",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/skills/clawhub-install.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/skills/clawhub-install.ts",
+    "keyBehavior": "Web 安装完整技能包并登记撤销，已有目录不被覆盖；Web 安装登记失败时恢复暂存并清理，避免留下未记录的技能",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/skills/file-update.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/skills；apps/web-host/src/modules/skills/file-update.ts",
+    "keyBehavior": "Web 文件技能更新保留厂商元数据并登记撤销，过期版本不会覆盖",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/skills/tool-catalog.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/skills；apps/web-host/src/modules/skills/tools.ts",
+    "keyBehavior": "Skill 工具目录裁剪长描述并排除技能管理和链接按钮工具；Skill MCP 目录保留原短描述与专用分组，同名时保留已注册内置工具；trusted-owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/skills/undo-storage.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/skills；apps/web-host/src/modules/skills/undo-storage.ts；apps/web-host/src/modules/undo/service.ts",
+    "keyBehavior": "技能安装撤销和重做保留完整包，后续修改会阻止撤销；统一撤销状态机提交技能安装的撤销重做，事务失败时补偿文件移动；统一撤销状态机恢复技能正文并拒绝覆盖外部修改",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/startup/shutdown.test.ts": {
+    "domain": "startup",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/log/runtime；apps/web-host/src/shared/shutdown.ts",
+    "keyBehavior": "停机卡在清理阶段时先记录慢阶段，继续等待清理完成；清理失败保留阶段和脱敏错误，并将异常交还给调用方",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/create-production.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/terminals/service.ts",
+    "keyBehavior": "createApp authenticated POST commits the Core terminal record and publishes owner event",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/create-route.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/modules/terminals/routes.ts",
+    "keyBehavior": "认证终端创建将 Python DTO 与客户端 origin 交给 Core 并返回 201；终端创建保留 422 DTO 错误和 Core owner-scoped 404",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/lifecycle-production.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/terminals/service.ts",
+    "keyBehavior": "认证 reset/terminate 先停止实际 PTY，再经 Core 持久化各自 Python 生命周期语义；本机无法定位数据库仍标 running 的 PTY 时返回 503 且不谎报已停止",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/mxc-egress-policy.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/sandbox/mxc；packages/sandbox/src/policy.ts",
+    "keyBehavior": "MXC 代理模式保持默认拒绝并只声明经验证的回环代理",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/mxc-pty-bridge.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/sandbox/pty",
+    "keyBehavior": "MXC PTY bridge applies an isolated request and forwards terminal controls；MXC PTY bridge only permits the configured egress proxy for egress terminals；MXC PTY bridge fails closed for egress without a proxy and for a root outside granted paths",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/pty-manager.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/terminals/pty/manager.ts；@gugu/sandbox/pty",
+    "keyBehavior": "terminal PTY manager subscribes before forwarding output and ends detached readers on exit；terminal PTY manager caps active sessions and reaps detached PTYs after the TTL；terminal PTY manager rejects writes when no WebSocket is attached",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/pty-runtime.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core/terminals/list；@gugu/sandbox/pty；apps/web-host/src/modules/terminals/pty/runtime.ts",
+    "keyBehavior": "交互终端将已授权工作区挂为只读，文件删除需走命令确认入口；PTY runtime closes pinned workspace mounts when MXC startup fails；PTY runtime refuses closed terminals and egress without the Host proxy",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/reopen-production.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/terminals/service.ts",
+    "keyBehavior": "createApp authenticated reopen commits the Core state and publishes update; unauthenticated request has no side effects",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/runtime.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/terminals/service.ts",
+    "keyBehavior": "拒绝只配租约或只配取消标记，避免远程取消返回成功但执行仍继续",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/sandbox-disable-revokes-shell.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/terminals/shell/command.ts；apps/web-host/src/modules/terminals/settings.ts；apps/web-host/src/modules/admin/sandbox.ts",
+    "keyBehavior": "原子停用配置经真实运行设置读取后，中止已运行 MXC 命令",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/shell-trash.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/terminals/sandbox/bubblewrap.ts；apps/web-host/src/modules/terminals/shell/trash.ts；apps/web-host/src/modules/terminals/shell/workspace-write.ts",
+    "keyBehavior": "确认后的递归 rm 将字面量目标交给回收站，且不启动子进程；无法解析的 rm 拒绝执行，普通重定向仍可写入授权目录",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/terminals/websocket-production.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts；apps/web-host/src/modules/terminals/pty/websocket.ts",
+    "keyBehavior": "认证 WebSocket 建立真实 PTY 会话、转发输入控制和 Base64 输出，并复核账号状态；Vite 将终端 Cookie WebSocket 转发到 Node，并保留同源检查；客户端断线只释放订阅并保留 PTY，不能把 detach 当成自然 exit",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workers/redis-events.test.ts": {
+    "domain": "workers",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/cache/redis-events.ts",
+    "keyBehavior": "auth-state notification uses the shared per-user Redis channel and payload；calendar and timezone context revisions use the shared per-user key and seven-day TTL；project/file context revisions are supported and scheduled-task changes do not bump context",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workers/worker-admission.test.ts": {
+    "domain": "workers",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/workers/admission.ts",
+    "keyBehavior": "未确认和防抖缓冲消息持续占用有界容量直到确认；本地仍在处理的过期认领不会重复派发；提高并发上限后增加队列准入容量",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workers/worker-consumer.test.ts": {
+    "domain": "workers",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/workers/consumer.ts；apps/web-host/src/workers/redis-message-lease.ts；apps/web-host/src/workers/redis-stream-queue.ts",
+    "keyBehavior": "失败消息保留待重领，重复投递不越过租约，完成后重复只确认不重放；续租心跳在长处理期间延长真实Redis租约；相同会话按序串行处理，不同会话允许并发",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workers/worker-message-lease.test.ts": {
+    "domain": "workers",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/workers/message-lease.ts",
+    "keyBehavior": "处理中的重复消息不确认，已完成的重复消息只确认而不重放；只有租约所有者能先持久完成再确认队列消息",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workers/worker-redis-lease.test.ts": {
+    "domain": "workers",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/workers/redis-message-lease.ts",
+    "keyBehavior": "消息状态键使用 Redis Cluster hash tag 保持同消息位于同一 slot；消息认领只在空状态成功，完成消息重领返回已完成；续期仅允许当前 owner 延长 TTL，旧 owner 不能夺回租约",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/sandboxd-pty.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/adapters/sandbox/sandboxd-pty.ts",
+    "keyBehavior": "Workspace delete terminates the persisted sandbox container through the shared daemon socket",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-bindings.test.ts": {
+    "domain": "workspaces",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/errors.ts；@gugu/core；@gugu/core/data",
+    "keyBehavior": "workspace binding routes pass authenticated owner, IDs, and preserve endpoint response shapes；workspace binding path IDs preserve FastAPI signed integer parsing and reject malformed values；PostgreSQL bind/unbind/current session operations preserve owner and enabled semantics",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-create-postgres.test.ts": {
+    "domain": "workspaces",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/workspaces/store.ts",
+    "keyBehavior": "POST workspace 创建校验 kind 关联对象归属与 directory 绑定",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-delete-postgres.test.ts": {
+    "domain": "workspaces",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；@gugu/core/data；@gugu/core/workspaces",
+    "keyBehavior": "PostgreSQL 删除工作区仅清理归属绑定、停用普通任务且保留底层项目（${mode}）；Core Kysely真实SQL删除后触发器故障回滚全部绑定及级联副作用；Core Kysely实际DELETE后取消在事务提交前回滚工作区及FK副作用",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-delete-route.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/app.ts",
+    "keyBehavior": "DELETE workspace uses the authenticated RequestContext owner and preserves 200 response；DELETE workspace rejects missing authentication and maps owner-scoped not-found",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-delete.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/modules/workspaces/store.ts",
+    "keyBehavior": "删除工作区在一个事务内解除 owner 会话与普通任务绑定并返回原有响应；他人工作区 owner-scoped 查询返回 404 且不执行任何删除副作用；绑定清理中途失败会回滚，避免部分解除后留下工作区",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-directories-host.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/workspaces/routes.ts",
+    "keyBehavior": "Workspace Directory Host 接线先认证，再从认证 RequestContext 绑定 owner",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-directories-postgres.test.ts": {
+    "domain": "workspaces",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；@gugu/core/data；apps/web-host/src/modules/workspaces/directories.ts",
+    "keyBehavior": "PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删除事务/文件顺序",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-directories-route.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts；apps/web-host/src/modules/workspaces/files.ts",
+    "keyBehavior": "路径引用接口校验认证、批量和路径层级；路径压缩接口从认证上下文取用户并拒绝非法输入；路径批量下载校验认证并使用当前用户",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-list-host.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/contracts.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "Host protects workspace listing and derives owner from RequestContext",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-list-postgres.test.ts": {
+    "domain": "workspaces",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/workspaces/store.ts；@gugu/core；@gugu/core/workspaces",
+    "keyBehavior": "PostgreSQL workspace list returns owner rows, disabled items, per-owner session counts and runtime flags",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-list-route.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/http/errors.ts；apps/web-host/src/app.ts；apps/web-host/src/modules/workspaces/routes.ts",
+    "keyBehavior": "GET workspace route uses authenticated owner and returns complete list snapshot",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-list.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/workspaces/store.ts",
+    "keyBehavior": "workspace list projects owner data, disabled rows and Python preference defaults；workspace list falls back to Python shell defaults for malformed preference JSON",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-update-host.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/auth/contracts.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "Host authenticates workspace PATCH and supplies owner from RequestContext, never request body",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-update-postgres.test.ts": {
+    "domain": "workspaces",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/workspaces/store.ts；@gugu/core/workspace-declarations",
+    "keyBehavior": "PATCH workspace 保持 owner、directory path、绑定名称、enabled 与错误语义",
+    "ci": "node-webui"
+  },
+  "apps/web-host/tests/workspaces/workspace-update-route.test.ts": {
+    "domain": "workspaces",
+    "layer": "L0",
+    "owner": "apps/web-host",
+    "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts；apps/web-host/src/app.ts",
+    "keyBehavior": "PATCH workspace route passes authenticated owner, path ID, body, and response；PATCH workspace route preserves updater 400 and 404 error status/detail",
+    "ci": "node-webui"
+  }
+}

@@ -8,7 +8,7 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () =>
 vi.mock('@/stores/ui', () => ({ useUiStore: () => ({}) }))
 vi.mock('@/composables/core/useConfirmDialog', () => ({ confirmDialog: controls.confirm }))
 vi.mock('@/composables/skills/useUserSkills', () => ({ useUserSkills: () => ({
-  skills: ref([{ id: 'demo', name: '示例', storage_kind: 'file', enabled: true, related_tools: [] }]),
+  skills: ref([{ id: 'demo', name: '示例', storage_kind: 'file', storage_source: 'user', enabled: true, related_tools: [] }]),
   tools: ref([]), toolsLoaded: ref(false), toolsLoading: ref(false), toolsError: ref(''),
   loaded: ref(true), loading: ref(false), saving: ref(false), error: ref(''),
   load: vi.fn(), loadTools: vi.fn(), save: vi.fn(), toggle: vi.fn(), remove: controls.remove,

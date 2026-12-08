@@ -77,7 +77,7 @@ test('Core Agent Runtime 使用 Host 注入端口请求 Provider 并持久化终
         })) })(),
         cancel: async () => {},
       }
-      return { status: 200, headers: {}, body: (async function* () { yield new TextEncoder().encode('data: {"choices":[{"delta":{"content":"合成回复"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n') })(), cancel: async () => {} }
+      return { status: 200, headers: {} as Record<string, string>, body: (async function* () { yield new TextEncoder().encode('data: {"choices":[{"delta":{"content":"合成回复"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n') })(), cancel: async () => {} }
     } } },
   })
   const events: RunEvent[] = []

@@ -254,7 +254,8 @@
   /* 亮色主题下使用高对比滑块，避免开启状态的圆融入紫色轨道。 */
   --switch-thumb-bg: var(--content-on-accent);
 
-  --subpanel-bg: var(--surface-soft);
+  /* 子面板用抬起的亮面而不是灰底：亮色下不再发灰，暗色下只比面板亮一档。 */
+  --subpanel-bg: color-mix(in srgb, var(--surface-raised) 60%, var(--surface-panel));
   --subpanel-border: color-mix(in srgb,var(--content-primary) 8%,transparent);
 
   --runtime-drag-glass-bg: color-mix(in srgb,var(--surface-floating) 72%,transparent);

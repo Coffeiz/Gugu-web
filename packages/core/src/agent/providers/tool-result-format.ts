@@ -43,7 +43,7 @@ const labels: Readonly<Record<string, string>> = {
   query: '搜索词', queries: '关键词', mode: '匹配模式', total: '命中数', groups: '结果分组',
   type: '类型', source_type: '来源类型', items: '命中条目', note: '说明', title: '标题', subtitle: '补充信息', date: '日期', snippet: '摘要片段',
   ok: '执行成功', cwd: '工作目录', scope: '执行范围', network_access: '网络权限',
-  exit_code: '退出码', timed_out: '已超时', truncated: '输出已截断',
+  exit_code: '退出码', timed_out: '已超时', truncated: '输出已截断', workspace_persistence: '目录持久性',
   stdout: '标准输出', stderr: '标准错误', error: '原因', code: '错误码', message: '说明',
   ignored_fields: '忽略字段', hint: '提示', unavailable_types: '不可用来源',
 }

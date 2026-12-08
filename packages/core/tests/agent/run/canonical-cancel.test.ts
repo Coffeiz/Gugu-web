@@ -182,7 +182,7 @@ describe('真实Canonical取消收尾与下一Run回放', () => {
       expect.objectContaining({ type: 'text', text: '执行前说明' }), expect.objectContaining({ type: 'tool_call', id: call.id }),
     ]))
     expect(blocks(result!.content)).toEqual([expect.objectContaining({ type: 'tool_result', tool_call_id: call.id, content: JSON.stringify({ ok: true, source: 'synthetic' }) })])
-    expect(histories[0]!.text).toBe('尚未完成的分析')
+    expect(histories[0]!.text).toBe('执行前说明\n\n尚未完成的分析')
     expect(events.at(-1)?.payload).toMatchObject({ status: 'cancelled', text: '' })
     expect(contextPorts.finalization.complete).not.toHaveBeenCalled()
     expect(appliedCompactions).toEqual([])

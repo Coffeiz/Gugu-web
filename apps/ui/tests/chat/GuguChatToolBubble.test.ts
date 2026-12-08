@@ -84,14 +84,14 @@ it('运行中的卡片恢复计时，结束后显示持久化耗时', async () =
     vi.setSystemTime(new Date('2026-01-01T00:00:03Z'))
     const { host, msg } = mountBubble({ toolStatus: 'running', toolStartedAt: '2026-01-01T00:00:01Z' })
     const duration = () => host.querySelector('.tool-event-duration')?.textContent
-    expect(duration()).toBe('2.0s')
+    expect(duration()).toBe('2s')
     await vi.advanceTimersByTimeAsync(500)
-    expect(duration()).toBe('2.5s')
+    expect(duration()).toBe('3s')
     msg.toolStatus = 'success'
     msg.toolDurationMs = 2600
     await nextTick()
     await vi.advanceTimersByTimeAsync(1000)
-    expect(duration()).toBe('2.6s')
+    expect(duration()).toBe('3s')
   } finally {
     vi.useRealTimers()
   }

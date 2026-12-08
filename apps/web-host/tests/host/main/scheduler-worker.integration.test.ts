@@ -62,7 +62,7 @@ test('外部调度收到 API 改期通知后，两个由 API 启动的 Worker �
     const headers = { authorization: `Bearer ${signedUserToken(secret, ownerId)}` }
     const startAt = new Date(Date.now() + 3000).toISOString()
     for (const id of [1, 2]) {
-      const response = await api.app.inject({ method: 'PATCH', url: `/api/v1/scheduled-tasks/${id}`, headers, payload: { start_at: startAt } })
+      const response: import('fastify').LightMyRequestResponse = await api.app.inject({ method: 'PATCH', url: `/api/v1/scheduled-tasks/${id}`, headers, payload: { start_at: startAt } })
       assert.equal(response.statusCode, 200, response.body)
     }
     const deadline = Date.now() + 10_000

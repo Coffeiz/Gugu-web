@@ -1,5 +1,6 @@
 import { createApp, h } from 'vue'
 import { describe, expect, it } from 'vitest'
+import { i18n } from '@/i18n'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
 
 describe('CloseButton', () => {
@@ -9,12 +10,12 @@ describe('CloseButton', () => {
     const app = createApp({
       render: () => h(CloseButton, { title: '关闭', cardCorner: true, compact: true }),
     })
-    app.mount(host)
+    app.use(i18n).mount(host)
 
     const button = host.querySelector('button') as HTMLButtonElement
     expect(button.classList.contains('app-close-button--card-corner')).toBe(true)
     expect(button.classList.contains('app-close-button--compact')).toBe(true)
-    expect(button.querySelector('svg')?.getAttribute('width')).toBe('11')
+    expect(button.querySelector<HTMLElement>('[data-close-icon]')?.style.fontSize).toBe('12px')
 
     app.unmount()
     host.remove()
@@ -26,12 +27,12 @@ describe('CloseButton', () => {
     const app = createApp({
       render: () => h(CloseButton, { title: '关闭', cardCorner: true }),
     })
-    app.mount(host)
+    app.use(i18n).mount(host)
 
     const button = host.querySelector('button') as HTMLButtonElement
     expect(button.classList.contains('app-close-button--card-corner')).toBe(true)
     expect(button.classList.contains('app-close-button--compact')).toBe(false)
-    expect(button.querySelector('svg')?.getAttribute('width')).toBe('14')
+    expect(button.querySelector<HTMLElement>('[data-close-icon]')?.style.fontSize).toBe('14px')
 
     app.unmount()
     host.remove()

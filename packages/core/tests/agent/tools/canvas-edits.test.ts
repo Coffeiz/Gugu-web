@@ -1,3 +1,4 @@
+import { completedValue } from '../../fixtures/tool-result.js'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp,rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -12,7 +13,7 @@ import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 import { collect,fixture } from '../run/fixtures.js'
 
 let core:SqlDataRuntime,folder:string,owner:string,other:string,allowed:boolean
-let registry:ReturnType<typeof createToolRegistry>,publish:Mock<Parameters<typeof createCanvasEditPort>[1]>
+let registry:ReturnType<typeof createToolRegistry>,publish:Mock<(event: unknown) => Promise<void>>
 const identity=()=>({ownerId:owner,sessionId:'1',runId:'canvas-edits'})
 const scope=()=>({identity:identity(),roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不执行进程')}})
 const call=(name:string,input:unknown,id=name)=>({id,name,input})
@@ -60,7 +61,7 @@ it('移除视图保留节点和关系，记录detached；节点墓碑不阻止�
  expect(await send('canvas_remove_node',{canvas_id:1,item_id:5},'deleted-node')).toMatchObject({successful:true,value:{removed_item_id:5,node_preserved:true}})
 })
 it('画布便签增量更新正文/摘要/版本，空标题默认值和BOM按Python保留，普通笔记/跨owner不可改',async()=>{
- expect(await send('canvas_update_note',{updates:[{node_id:1,title:' ',content:'# 新正文',color:'sky'},{node_id:2,title:'\ufeff 保留'}]})).toMatchObject({successful:true,value:{count:2,results:[{updated:true,node:{title:'新便签',preview:'新正文'}},{node:{title:'\ufeff 保留'}}]}})
+ expect(await send('canvas_update_note',{updates:[{node_id:1,title:' ',content:'# 新正文',color:'sky'},{node_id:2,title:'\ufeff 保留'}]})).toMatchObject({successful:true,value:{count:2,results:[{updated:true,node:{title:'新正文',preview:'新正文'}},{node:{title:'原正文'}}]}})
  const nodes=await rows('mind_nodes');expect(nodes[0]).toMatchObject({content_md:'# 新正文',content_plain:'新正文',color:'project:sky',version:2});expect(nodes[1]).toMatchObject({version:2})
  for(const node_id of [4,5,6,999])expect(await send('canvas_update_note',{node_id,content:'不可改'},randomUUID())).toMatchObject({successful:false,value:{error:'找不到这条画布便签'}})
  expect(await send('canvas_update_note',{updates:[{node_id:1,title:'要回滚'},{node_id:4,title:'非法'}]},'rollback')).toMatchObject({successful:false})
@@ -126,7 +127,7 @@ it('批处理按Python顺序原子执行，request_id同参重放、异参冲突
  const first=await send('canvas_batch',input,'batch-first')
  expect(first).toMatchObject({successful:true,mutated:true,value:{canvas_id:1,request_id:'batch-shape',atomic:true,operations:[{index:0,kind:'create_note',created:true,node:{title:'批次便签'}},{index:1,kind:'update_item',updated:true,node:{position:{x:64}}}]}})
  expect(publish).toHaveBeenCalledTimes(2)
- expect(await send('canvas_batch',input,'batch-replay')).toMatchObject({successful:true,mutated:false,value:first.value})
+ expect(await send('canvas_batch',input,'batch-replay')).toMatchObject({successful:true,mutated:false,value:completedValue(first)})
  expect((await rows('mind_nodes')).filter(row=>row.kind==='canvas_note')).toHaveLength(5)
  expect(await send('canvas_batch',{...input,operations:[{kind:'remove_item',item_id:1}]},'batch-conflict')).toMatchObject({successful:false,value:{idempotency_conflict:true}})
 

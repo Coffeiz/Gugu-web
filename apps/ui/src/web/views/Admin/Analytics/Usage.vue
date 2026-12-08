@@ -266,6 +266,7 @@ import {
   Chart as ChartJS, CategoryScale, LinearScale, PointElement,
   LineElement, BarElement, ArcElement, Tooltip, Filler, Legend
 } from 'chart.js'
+import type { Plugin } from 'chart.js'
 import { useAdminStore } from '@/stores/admin'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
@@ -278,7 +279,7 @@ import {
 } from './_shared'
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Tooltip, Filler)
-const channelChartPlugins = [...chartPlugins, Legend]
+const channelChartPlugins: Plugin<'line'>[] = [...chartPlugins, Legend as Plugin<'line'>]
 
 const admin = useAdminStore()
 const { t } = useI18n()

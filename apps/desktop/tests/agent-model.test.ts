@@ -12,6 +12,7 @@ import { DESKTOP_CHANNELS, type DesktopAgentChatEvent } from '@gugu/core/desktop
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/agent/model.js'
 import { auxiliaryModelHandlers, createDesktopEmbeddingResolver } from '../src/main/agent/auxiliary-model.js'
 import { agentModelHandlers, agentSessionHandlers } from '../src/main/agent/ipc.js'
+import { desktopFiles } from '../src/main/files/ipc.js'
 import { desktopAgentToolPolicy } from '../src/main/agent/tool-policy.js'
 
 const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url))
@@ -126,7 +127,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     }
     if (stream && model === 'test-model') {
       const userIndex = messages.findLastIndex((message: { role: string }) =>
-        message.role === 'user' && JSON.stringify(message).includes('【消息正文】'))
+        message.role === 'user' && /\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\]:/.test(JSON.stringify(message)))
       const lastUser = JSON.stringify(messages[userIndex] ?? {})
       const currentTurn = messages.slice(userIndex + 1)
       if (lastUser.includes('合成提醒不可交互删除')) {
@@ -237,7 +238,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
               arguments: JSON.stringify(deleteReminder ? { task: '合成 Agent 提醒' } : updateReminder ? {
                 task: '合成 Agent 提醒', instruction: '  合成更新后的提醒正文\n',
               } : createReminder ? {
-                schedule_name: '合成 Agent 提醒', instruction: '合成提醒正文',
+                schedule_name: '合成 Agent 提醒', instruction: '合成提醒正文', execution_mode: 'reminder',
                 schedule_kind: 'once', start_at: '2099-09-10T00:00:00Z',
               } : createSkill ? {
                 skill_name: '合成 Agent 技能', description_short: '合成摘要', body: '合成 Agent 技能正文',
@@ -265,7 +266,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
             function: { name: 'ask_user', arguments: JSON.stringify(textQuestion
               ? { kind: 'question', title: '合成文本问题', body: '请填写合成文本答案' }
               : { kind: 'choice', title: '合成提示', body: '', options: [{ id: 'a', label: '合成选项' }] }) } }] }, finish_reason: 'tool_calls' }] }
-        response.end(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`)
+        response.end(`data: ${JSON.stringify({ ...frame, ...(lastUser.includes('合成交互问题压缩') ? { usage: { prompt_tokens: 250000, completion_tokens: 1 } } : {}) })}\n\ndata: [DONE]\n\n`)
         return
       }
       if (lastUser.includes('合成长回复')) {
@@ -281,7 +282,11 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       }
       if (lastUser.includes('合成压缩请求')) {
         response.writeHead(200, { 'content-type': 'text/event-stream' })
-        response.end('data: {"choices":[{"delta":{"content":"合成压缩回复"},"finish_reason":"stop"}],"usage":{"prompt_tokens":250000,"completion_tokens":1}}\n\ndata: [DONE]\n\n')
+        const answered = messages.some((message: { role: string; tool_call_id?: string }) => message.role === 'tool' && message.tool_call_id === 'compact-clock')
+        const frame = answered
+          ? { choices: [{ delta: { content: '合成压缩回复' }, finish_reason: 'stop' }] }
+          : { choices: [{ delta: { tool_calls: [{ index: 0, id: 'compact-clock', type: 'function', function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'get_current_time', arguments: {} }) } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 250000, completion_tokens: 1 } }
+        response.end(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`)
         return
       }
       if (lastUser.includes('合成记忆写入') || lastUser.includes('合成记忆读取') || lastUser.includes('合成记忆删除')) {
@@ -379,7 +384,11 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
     runtime = await launchCoreHost(process.execPath, entry, join(directory, 'chat.db'))
     const sessionHandler = (host: CoreHost) => {
-      host.setHostRequestHandler(async ({ method, params }) => {
+      const skillFiles = desktopFiles(join(directory, host.ownerId!))
+      host.setHostRequestHandler(async ({ method, params, signal }) => {
+        if (method === 'agent.files.acquireSkillLock') return skillFiles.acquireAgentSkillLock(params.operationId, signal)
+        if (method === 'agent.files.releaseSkillLock') return skillFiles.releaseAgentSkillLock(params.operationId)
+        if (method === 'agent.files.recordSkillHistory') return skillFiles.agentRecordSkillHistory(params)
         if (method === 'agent.files.present') {
           presentedFiles.push(JSON.stringify(params))
           return { opened: true, name: '合成预览', ext: 'png' }
@@ -520,11 +529,11 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     }, { timeout: 2500 })
     expect(await send({ action: 'messages', id: interactionSession.id })).toMatchObject([
       { role: 'user', text: '合成交互问题', interactions: [{
-        run_id: interactionRun, title: '合成提示', resolved: true, selected_option_id: 'a', options: [],
+        run_id: interactionRun, title: '合成提示', resolved: true, selected_option_id: 'a', options: [{ id: 'a', label: '合成选项', token: '' }],
       }] }, { role: 'assistant', text: '合成交互已续跑' },
     ])
     expect(await send({ action: 'history', id: interactionSession.id, before: 2 })).toMatchObject({
-      messages: [{ role: 'user', interactions: [{ run_id: interactionRun, resolved: true, options: [] }] }],
+      messages: [{ role: 'user', interactions: [{ run_id: interactionRun, resolved: true, options: [{ id: 'a', label: '合成选项', token: '' }] }] }],
     })
     expect(interactionKeys).toEqual(['Bearer synthetic-interaction-key', 'Bearer synthetic-interaction-key'])
     const textSession = await send({ action: 'create', title: '合成文本交互会话', operationId: randomUUID() }) as { id: number }
@@ -559,7 +568,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       .resolves.toMatchObject({ outcome: 'requested' })
     expect(await send({ action: 'events', id: cancelledInteraction.id, runId: pendingInteraction.runId })).toMatchObject({
       status: 'cancelled',
-      events: expect.arrayContaining([expect.objectContaining({ type: 'interaction_required', resolved: true, options: [] })]),
+      events: expect.arrayContaining([expect.objectContaining({ type: 'interaction_required', resolved: true, options: [{ id: 'a', label: '合成选项', token: '' }] })]),
     })
     expect(await send({ action: 'events', id: cancelledInteraction.id })).toMatchObject({ status: 'idle', runId: null })
     const expiredInteraction = await send({ action: 'create', title: '合成过期交互', operationId: randomUUID() }) as { id: number }
@@ -578,7 +587,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     expect(await send({ action: 'events', id: expiredInteraction.id, runId: expiring.runId })).toMatchObject({
       status: 'failed',
       events: expect.arrayContaining([
-        expect.objectContaining({ type: 'interaction_required', resolved: true, options: [] }),
+        expect.objectContaining({ type: 'interaction_required', resolved: true, options: [{ id: 'a', label: '合成选项', token: '' }] }),
         expect.objectContaining({ type: 'error', message: '这次交互已过期，请重新告诉我你的选择。' }),
       ]),
     })
@@ -649,7 +658,8 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       .find(message => message.role === 'system')
     expect(JSON.stringify(systemMessage)).not.toContain('合成用户偏好晨间阅读')
     const compactSession = await send({ action: 'create', title: '合成压缩会话', operationId: randomUUID() }) as { id: number }
-    await runtime.request('agent.sessions.append', { id: compactSession.id, text: '待摘要历史问题', reply: '待摘要历史回复' }, randomUUID())
+    for (let index = 0; index < 12; index++)
+      await runtime.request('agent.sessions.append', { id: compactSession.id, text: `待摘要历史问题 ${index}`, reply: `待摘要历史回复 ${index}` }, randomUUID())
     const compactEvents: DesktopAgentChatEvent[] = []
     const summariesBeforeCompaction = summaryRequests
     await send({ action: 'send', id: compactSession.id, text: '合成压缩请求', operationId: randomUUID(), stream: true },
@@ -659,13 +669,17 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       .toEqual(expect.arrayContaining(['started', 'completed']))
     expect(summaryRequests).toBeGreaterThan(summariesBeforeCompaction)
     await send({ action: 'send', id: compactSession.id, text: '合成摘要续聊', operationId: randomUUID() })
-    const continued = JSON.stringify(sentMessageHistory.findLast(messages => JSON.stringify(messages).includes('合成摘要续聊')))
-    expect(continued).toContain('合成会话摘要')
+    const continued = JSON.stringify((sentMessageHistory.findLast(messages => JSON.stringify(messages).includes('合成摘要续聊')) as Array<{ content: unknown }>).filter(message => !JSON.stringify(message.content).includes('[knowledge-context]')))
+    expect(continued).toContain('<compacted-summary>')
     expect(continued).toContain('合成压缩请求')
-    expect(continued).not.toContain('待摘要历史问题')
+    const canonical = (sentMessageHistory.findLast(messages => JSON.stringify(messages).includes('合成摘要续聊')) as Array<{ content: unknown }>).filter(message => !JSON.stringify(message.content).includes('[knowledge-context]') && !JSON.stringify(message.content).includes('<compacted-summary>'))
+    expect(JSON.stringify(canonical)).not.toContain('待摘要历史问题 0')
     expect(await send({ action: 'messages', id: compactSession.id })).toEqual(
-      expect.arrayContaining([expect.objectContaining({ text: '待摘要历史问题' })]),
+      expect.arrayContaining([expect.objectContaining({ text: '待摘要历史问题 11' })]),
     )
+    const recentHistory = await send({ action: 'history', id: compactSession.id }) as { messages: Array<{ id: number; text: string }>; pagination: { oldestId: number } }
+    const oldHistory = await send({ action: 'history', id: compactSession.id, before: recentHistory.pagination.oldestId }) as { messages: Array<{ text: string }> }
+    expect([...oldHistory.messages, ...recentHistory.messages]).toEqual(expect.arrayContaining([expect.objectContaining({ text: '待摘要历史问题 0' })]))
     conversationId = compactSession.id
     const searchSession = await send({ action: 'create', title: '合成历史工具会话', operationId: randomUUID() }) as { id: number }
     await send({ action: 'send', id: searchSession.id, text: '合成历史关键词检索', operationId: randomUUID() })
@@ -726,7 +740,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     await send({ action: 'send', id: searchSession.id, text: '合成通用工具调用', operationId: randomUUID() })
     const forwardedTool = conversationResults.at(-1) as string | Array<{ text: string }>
     expect(typeof forwardedTool === 'string' ? forwardedTool : forwardedTool[0]!.text)
-      .toContain('timezone')
+      .toContain('[时区]Asia/Shanghai')
 
     await send({ action: 'send', id: searchSession.id, text: '合成未开放工具调用', operationId: randomUUID() })
     expect(JSON.stringify(conversationResults.at(-1))).toContain('工具不存在或未开放')
@@ -742,10 +756,10 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     expect(JSON.stringify(await runtime.request('mind.canvases.items.list', { canvasId }))).toContain('合成画布便签正文')
 
     await send({ action: 'send', id: searchSession.id, text: '合成活动创建', operationId: randomUUID() })
-    const activity = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof activity === 'string' ? activity : activity[0]!.text)).toMatchObject({
-      title: '合成 Agent 日历活动', date: '2099-09-10', reminders: [{ lead_minutes: 10, channels: ['web'], enabled: true }],
-    })
+    const activities = await runtime.request<Array<{ id: number; title: string; date: string }>>('calendar.list', {})
+    const activity = activities.find(item => item.title === '合成 Agent 日历活动')
+    expect(activity).toMatchObject({ title: '合成 Agent 日历活动', date: '2099-09-10' })
+    expect(await runtime.request('schedules.list', { eventId: activity!.id })).toMatchObject({ tasks: expect.arrayContaining([expect.objectContaining({ event_id: activity!.id, start_at: '2099-09-10T00:50:00Z', channels: ['web'], enabled: true })]) })
 
     await send({ action: 'send', id: searchSession.id, text: '合成项目创建', operationId: randomUUID() })
     expect(await runtime.request('projects.list', {})).toEqual(expect.arrayContaining([
@@ -754,21 +768,16 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
 
     await send({ action: 'send', id: searchSession.id, text: '合成技能创建', operationId: randomUUID() })
     const skillCreation = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof skillCreation === 'string' ? skillCreation : skillCreation[0]!.text)).toMatchObject({
-      success: true, skill: { name: '合成 Agent 技能', related_tools: ['get_current_time'] },
-    })
+    const createdSkill = JSON.parse(typeof skillCreation === 'string' ? skillCreation : skillCreation[0]!.text) as { success: boolean; skill: { id: string } }
+    expect(createdSkill.success).toBe(true)
+    const createdDocument = await readFile(join(directory, runtime.ownerId!, '.agent/skills/user', createdSkill.skill.id, 'SKILL.md'), 'utf8')
+    expect(createdDocument).toContain('合成 Agent 技能')
+    expect(createdDocument).toContain('get_current_time')
 
     await send({ action: 'send', id: searchSession.id, text: '合成提醒创建', operationId: randomUUID() })
-    const reminder = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof reminder === 'string' ? reminder : reminder[0]!.text)).toMatchObject({
-      success: true, name: '合成 Agent 提醒', execution_mode: 'reminder', channels: ['web'],
-    })
+    expect(await runtime.request('schedules.list', {})).toMatchObject({ tasks: expect.arrayContaining([expect.objectContaining({ name: '合成 Agent 提醒', execution_mode: 'reminder', channels: ['web'] })]) })
 
     await send({ action: 'send', id: searchSession.id, text: '合成提醒更新', operationId: randomUUID() })
-    const reminderUpdate = conversationResults.at(-1) as string | Array<{ text: string }>
-    expect(JSON.parse(typeof reminderUpdate === 'string' ? reminderUpdate : reminderUpdate[0]!.text)).toMatchObject({
-      success: true, name: '合成 Agent 提醒', execution_mode: 'reminder',
-    })
     expect(await runtime.request('schedules.list', {})).toMatchObject({
       tasks: expect.arrayContaining([expect.objectContaining({
         name: '合成 Agent 提醒', payload: '  合成更新后的提醒正文\n', execution_mode: 'reminder',

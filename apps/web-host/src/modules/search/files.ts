@@ -1,7 +1,7 @@
 import { CoreError } from '@gugu/core'
 import { createWorkspaceFileReads } from '../workspaces/files.js'
 import type { ResolvedObjectPath } from '@gugu/core/agent'
-import type { GlobalSearchQuery, GlobalSearchSource } from '@gugu/search'
+import { FILE_KEYWORD_SEARCH_BUDGET_MS, type GlobalSearchQuery, type GlobalSearchSource } from '@gugu/search'
 import { createLocalFileTree, UnsafeLocalPathError } from '@gugu/fs/node'
 import type { Pool } from 'pg'
 import { normalizeOwnerId } from '../../shared/owner-context.js'
@@ -25,7 +25,8 @@ interface PathHit {
 export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRoot: string) {
   // Core 为每次搜索建立单独的查询快照，文件和文件夹可以共用一次目录遍历。
   const files = createWorkspaceFileReads(pool, storageRoot)
-  const searches = new WeakMap<GlobalSearchQuery, Map<string, Promise<Record<'file' | 'folder', PathHit[]>>>>()
+  type ScanResult = Record<'file' | 'folder', PathHit[]> & { partial: boolean; truncated: boolean }
+  const searches = new WeakMap<GlobalSearchQuery, Map<string, Promise<ScanResult>>>()
 
   async function roots(owner: string): Promise<SearchRoot[]> {
     const [projects, workspaces] = await Promise.all([
@@ -54,7 +55,15 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
       right.hits - left.hits || left.rank - right.rank || left.item.title.localeCompare(right.item.title)
     const browse = terms.length === 0
     const requested = query.types ?? ['file', 'folder']
+    const deadline = performance.now() + FILE_KEYWORD_SEARCH_BUDGET_MS
     let remaining = 10_000
+    let partial = false
+    let truncated = false
+    const expired = () => {
+      signal?.throwIfAborted()
+      if (!browse && performance.now() >= deadline) partial = true
+      return partial
+    }
     const complete = () => (['file', 'folder'] as const)
       .every(type => !requested.includes(type) || found[type].length >= query.perType)
     const searchRoots = await roots(owner)
@@ -69,7 +78,7 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
       }
       candidates.push(candidate)
       candidates.sort(compare)
-      if (candidates.length > query.perType) candidates.pop()
+      if (candidates.length > query.perType) { candidates.pop(); truncated = true }
     }
 
     if (requested.includes('folder') && !browse) {
@@ -79,13 +88,14 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
         WHERE l.user_id=$1`, [owner])
       const directories = new Map(searchRoots.map(root => [root.directoryId, root]))
       for (const project of searchRoots) {
+        if (expired()) break
         if (typeof project.directoryId !== 'string' || project.directoryId === 'personal') continue
         const projectId = Number(project.directoryId.slice(8))
         const linked = links.filter(link => link.project_id === projectId)
         const targets = linked.length ? linked.map(link => directories.get(link.directory_id)) : [project]
         const title = project.name.normalize('NFC').toLowerCase()
         for (const target of targets) {
-          signal?.throwIfAborted()
+          if (expired()) break
           if (!target) continue
           const sandboxPath = sandboxTarget(target.storageKey)
           const hits = terms.filter(term => term.startsWith('/') ? sandboxPath === term : title.includes(term)).length
@@ -110,7 +120,7 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
       const sandboxRoot = sandboxTarget(root.storageKey)
       const directories = ['']
       while (directories.length) {
-        signal?.throwIfAborted()
+        if (expired()) break rootsLoop
         const directory = directories.pop()!
         let entries
         try { entries = await tree.list(directory) }
@@ -119,7 +129,8 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
           continue
         }
         for (const entry of entries ?? []) {
-          if (browse && remaining-- <= 0) break rootsLoop
+          if (expired()) break rootsLoop
+          if (browse && remaining-- <= 0) { partial = true; break rootsLoop }
           const kind = entry.kind === 'file' ? 'file' : 'folder'
           if (kind === 'folder') directories.push(entry.relativePath)
           if (query.types && !query.types.includes(kind)) continue
@@ -138,15 +149,19 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
             hits, rank,
           }
           add(kind, candidate)
-          if (browse && complete()) break rootsLoop
+          if (browse && complete()) { truncated = true; break rootsLoop }
         }
       }
     }
-    return { file: found.file.map(result => result.item), folder: found.folder.map(result => result.item) }
+    return { file: found.file.map(result => result.item), folder: found.folder.map(result => result.item), partial, truncated }
   }
 
   return (['file', 'folder'] as const).map(type => ({
     type, label: type === 'file' ? '文件' : '文件夹',
+    async searchCoverage(query: GlobalSearchQuery, rawOwner: string) {
+      const result = await searches.get(query)?.get(normalizeOwnerId(rawOwner))
+      return { partial: result?.partial === true, truncated: result?.truncated === true }
+    },
     async search(rawOwner: string, query: GlobalSearchQuery, signal?: AbortSignal) {
       const owner = normalizeOwnerId(rawOwner)
       let byOwner = searches.get(query)

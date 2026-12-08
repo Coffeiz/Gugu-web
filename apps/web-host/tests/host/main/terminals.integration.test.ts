@@ -61,7 +61,7 @@ test('生产 Host 同步工作区导航、终端 API 与 Bubblewrap 就绪状态
       ['pty_disabled', true, false, 200], ['entry_disabled', false, false, 403], ['auto', true, true, 200],
     ] as const) {
       await writeFile(config, JSON.stringify({ sandbox: { terminal_mode: mode } }))
-      const workspace = await host.app.inject({ ...request, url: '/api/v1/workspaces' })
+      const workspace: import('fastify').LightMyRequestResponse = await host.app.inject({ ...request, url: '/api/v1/workspaces' })
       assert.equal(workspace.statusCode, 200)
       assert.equal(workspace.json().terminalMode, mode)
       assert.equal(workspace.json().terminalEntryEnabled, entry)
@@ -71,7 +71,7 @@ test('生产 Host 同步工作区导航、终端 API 与 Bubblewrap 就绪状态
 
     for (const sandbox of [{ enabled: false }, { network_profile: 'egress' }]) {
       await writeFile(config, JSON.stringify({ sandbox }))
-      const disabled = await host.app.inject({ ...request, url: '/api/v1/workspaces' })
+      const disabled: import('fastify').LightMyRequestResponse = await host.app.inject({ ...request, url: '/api/v1/workspaces' })
       assert.equal(disabled.statusCode, 200)
       assert.equal(disabled.json().terminalEntryEnabled, false)
       assert.equal(disabled.json().ptyEnabled, false)

@@ -124,7 +124,7 @@ test('隔离PG正式SQL：当前Run、群和Bot收据与附件scope同时成立�
     await admin.query(`CREATE SCHEMA "${schema}"`)
     pool = new Pool({ connectionString: pgUrl, options: `-c search_path=${schema}`, max: 1 })
     await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,chat_id text,source text,bot_id text,chat_type text);
-      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,chat_type text,platform_user_id text);
+      CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,chat_type text,platform_user_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text);
       CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,name text,kind text,ext text,mime text,size bigint,storage_key text,platform text,state text,extra jsonb)`)
     await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,$2,'telegram','91','group')", [owner, scope.chatId])

@@ -102,7 +102,7 @@ const appSidebarVue = load('../../components/common/layout/AppSidebar.vue')
 const themeRefinementsCss = load('./theme-refinements.css')
 const designOverridesCss = load('./design-overrides.css')
 const lightPaletteCss = [brandPalettesCss]
-const guguChatVue = load('../../components/common/gugu-chat/GuguChat.vue')
+const guguChatVue = load('../../components/common/gugu-chat/window/GuguChatWindow.vue')
 const guguFabVue = load('../../components/common/gugu-chat/window/GuguChatFab.vue')
 const checkboxVue = load('../../components/common/controls/Checkbox.vue')
 const fileSelectionCheckbox = load('./fileSelectionCheckbox.css')
@@ -134,7 +134,7 @@ describe('主题 CSS 回归契约', () => {
       for (const mode of ['light', 'dark']) {
         const themeBlock = cssBlock(css, `:root[data-palette='${name}'][data-theme='${mode}']`)
         const navDividerColor = themeBlock.match(/--theme-divider-color:\s*([^;]+)/)?.[1]
-        const navGradientColor = themeBlock.match(/--theme-divider:\s*linear-gradient\(90deg,\s*transparent,\s*(.+?)\s+20%/)?.[1]
+        const navGradientColor = themeBlock.match(/--theme-divider:\s*([^;]+)/)?.[1]
         expect(navDividerColor, `${name} ${mode} solid divider color`).toBe(navGradientColor)
       }
       for (const token of paletteTokens) {
@@ -160,14 +160,12 @@ describe('主题 CSS 回归契约', () => {
     }
     expect(materialCompositionCss).toContain("[data-family='glass'][data-theme='light']")
     expect(materialCompositionCss).toContain('var(--palette-surface)')
-    expect(materialCompositionCss).toContain('var(--palette-page-start)')
-    expect(materialCompositionCss).toContain('--theme-sidebar: var(--theme-glass);')
-    expect(materialCompositionCss).toContain(":root[data-family='glass'][data-theme='dark']")
-    expect(materialCompositionCss).toContain('--theme-glass: color-mix(in srgb,var(--theme-action-primary) 2%,color-mix(in srgb,var(--palette-surface) 60%,transparent));')
-    expect(materialCompositionCss).toContain('--theme-glass-hover: color-mix(in srgb,var(--palette-surface) 75%,transparent);')
-    expect(themeCss).toContain('--theme-sidebar: var(--theme-glass);')
-    expect(themeCss).toContain('--theme-glass: color-mix(in srgb,var(--theme-action-primary) 2%,rgba(255,255,255,.60));')
-    expect(themeCss).toContain('--theme-glass-hover: rgba(255,255,255,.75);')
+    for (const mode of ['light', 'dark']) {
+      const glass = cssBlock(materialCompositionCss, `:root[data-family='glass'][data-theme='${mode}']`)
+      expect(glass).toContain('--theme-sidebar: var(--theme-glass);')
+      expect(glass).toContain('--theme-content-primary: var(--palette-text-primary);')
+      expect(glass).not.toMatch(/--theme-(?:page|glass):[^;]*var\(--palette-/)
+    }
     expect(semanticCss).toContain('--surface-sidebar: var(--surface-glass);')
     expect(materialCompositionCss).toContain(":root[data-family='mono'][data-theme='light']")
     expect(materialCompositionCss).toContain(":root[data-family='mono'][data-theme='dark']")
@@ -194,15 +192,11 @@ describe('主题 CSS 回归契约', () => {
     expect(brandPalettesCss).not.toContain('--theme-base:')
   })
 
-  it('暗色玻璃页面渐变从较亮端向较暗端收束', () => {
-    expect(materialCompositionCss).toContain(
-      '--theme-page: linear-gradient(145deg,var(--palette-page-end) 0%,var(--palette-page-mid) 60%,var(--palette-page-start) 100%)',
-    )
-    expect(materialCompositionCss).toContain(
-      '--theme-auth-page: linear-gradient(145deg,var(--palette-page-end) 0%,var(--palette-page-mid) 60%,var(--palette-page-start) 100%)',
-    )
-    expect(themeCss).toContain('--theme-page: linear-gradient(145deg,#13152a 0%,#11131f 60%,#0e101a 100%)')
-    expect(themeCss).toContain('--theme-auth-page: linear-gradient(145deg,#13152a 0%,#11131f 60%,#0e101a 100%)')
+  it('暗色玻璃页面使用中性底色，认证页沿用同一底色', () => {
+    const dark = cssBlock(materialCompositionCss, ":root[data-family='glass'][data-theme='dark']")
+    expect(dark).toContain('--theme-page: #191919;')
+    expect(dark).toContain('--theme-auth-page: var(--theme-page);')
+    expect(dark).not.toContain('linear-gradient(')
   })
 
   it('通知气泡使用统一浮层材质，暗色不继承亮色纯白高光', () => {
@@ -217,15 +211,10 @@ describe('主题 CSS 回归契约', () => {
     expect(notificationBubbleVue).not.toMatch(/:global\(html\[data-theme='dark'\]\[data-family\][^)]*\)[^{]*\{[^}]*rgba\(255,255,255/i)
   })
 
-  it('通知中心直接消费共享浮层 token，暗色不会漏出亮色实心背景', () => {
-    const notificationStyles = appSidebarVue.slice(appSidebarVue.indexOf('.notif-popup {'))
-    expect(appSidebarVue).toContain('background:var(--popup-surface-bg);')
-    expect(appSidebarVue).toContain('border:1px solid var(--popup-surface-border);')
-    expect(appSidebarVue).toContain('box-shadow:var(--popup-surface-shadow);')
-    expect(appSidebarVue).toContain('color:var(--content-primary);')
-    expect(appSidebarVue).toContain('.notif-item.unread { background:var(--color-accent-faint); }')
-    expect(notificationStyles).not.toContain('background:rgba(255,255,255,.6)')
-    expect(notificationStyles).not.toContain('color:#1e2028')
+  it('导航通知进入统一通知页，不重复持有旧浮层材质', () => {
+    expect(appSidebarVue).toContain('<NavItem to="/notifications"')
+    expect(appSidebarVue).toContain("router.push('/notifications')")
+    expect(appSidebarVue).not.toContain('.notif-popup {')
     expect(themeRefinementsCss).not.toContain("html[data-theme='dark'][data-family] .notif-popup")
   })
 
@@ -266,9 +255,9 @@ describe('主题 CSS 回归契约', () => {
     expect(projectCardVue).toContain('box-shadow: var(--project-card-shadow)')
     expect(componentCss).toContain('--project-card-motion: var(--card-motion), box-shadow var(--motion-hover-card) ease;')
     expect(projectCardVue).toContain('transition: var(--project-card-motion);')
-    expect(componentThemeRefinementsCss).toContain('.hover-card-fx:not(.fc-card):not(.folder-card):not(.note-card):not(.proj-card) {')
+    expect(componentThemeRefinementsCss).toMatch(/\.hover-card-fx:not\(\.fc-card\):not\(\.folder-card\):not\(\.note-card\):not\(\.proj-card\)/)
     expect(componentThemeRefinementsCss).toContain('html[data-theme][data-family] .sample-project-card {\n  transition: var(--project-card-motion);')
-    expect(productCss).toContain('.hover-card-fx:not(.fc-card):not(.folder-card):not(.proj-card):hover { box-shadow: var(--elevation-card-hover); }')
+    expect(productCss).toMatch(/\.hover-card-fx:not\(\.fc-card\):not\(\.folder-card\):not\(\.proj-card\)[^{]*:hover\s*\{\s*box-shadow: var\(--elevation-card-hover\)/)
     expect(themeAdoptionCss).not.toMatch(/html\[data-theme\]\[data-family\] \.proj-card\s*\{/)
     expect(productCss).not.toMatch(/html\[data-theme\]\[data-family\] \.proj-card\s*\{/)
   })
@@ -447,7 +436,7 @@ describe('主题 CSS 回归契约', () => {
     expect(occurrences(fileToolbarCss, '--file-toolbar-icon-size:')).toBe(1)
     expect(occurrences(fileToolbarCss, '--file-toolbar-fg:')).toBe(1)
     expect(fileToolbarCss).toContain('height: var(--file-toolbar-control-height)')
-    expect(fileToolbarCss).toContain('width: var(--file-toolbar-icon-size)')
+    expect(fileToolbarCss).toContain('width: var(--file-toolbar-control-height)')
     expect(fileToolbarCss).not.toMatch(/border(?:-color)?\s*:[^;]*(?:#fff\b|white\b|rgba?\(\s*255\s*,\s*255\s*,\s*255)/i)
   })
 
@@ -537,7 +526,7 @@ describe('主题 CSS 回归契约', () => {
 
     expect(productCss).not.toContain('--glass-card-blur:')
 
-    expect(appSidebarVue).toContain('backdrop-filter:var(--popup-blur)')
+    expect(appSidebarVue).not.toContain('backdrop-filter:')
     const adminLayoutVue = load('../../../web/layouts/AdminLayout.vue')
     expect(adminLayoutVue).toContain('backdrop-filter: var(--popup-blur);')
 
@@ -550,7 +539,8 @@ describe('主题 CSS 回归契约', () => {
     const noteTimelineVue = load('../../views/Mind/components/NoteTimeline.vue')
     expect(cssBlock(noteTimelineVue, '.tl-col {')).toContain('--glass-card-blur: var(--glass-blur)')
     const entityStickerVue = load('../../views/Mind/components/EntitySticker.vue')
-    expect(entityStickerVue).toContain('backdrop-filter: var(--glass-blur)')
+    expect(entityStickerVue).toContain('background: var(--surface-card-solid);')
+    expect(entityStickerVue).not.toContain('backdrop-filter:')
 
     const mindGlass = cssBlock(mindCss, 'html[data-theme][data-family] :is(.canvas-drawer, .canvas-toolbar, .note-picker)')
     expect(mindGlass).toContain('--glass-card-blur: var(--glass-blur)')

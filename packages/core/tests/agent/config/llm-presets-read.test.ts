@@ -21,7 +21,7 @@ it('旧 ai 配置可投影为默认预设且读取不会修改原配置', () => 
   const before = structuredClone(document)
   const result = readAdminLlmPresets(document)
   expect(result.active_id).toBe('default')
-  expect(result.items[0]?.id).toBe('default')
+  expect(result.items[0]).toMatchObject({ id: 'default' })
   expect(result.items[0]?.api_key).toBe(`loc${'•'.repeat(5)}cret`)
   expect(document).toEqual(before)
 })

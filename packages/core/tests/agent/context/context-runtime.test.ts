@@ -17,7 +17,7 @@ function fixture() {
   }
   const accessScopeHash = services.digest({ ...identity, access: 'owner' })
   const prefix: CanonicalMessage[] = [{ role: 'system', content: '合成固定规则' }]
-  const ports: CanonicalContextPorts = {
+  const ports: { -readonly [K in keyof CanonicalContextPorts]: CanonicalContextPorts[K] } = {
     ...services,
     finalization: { complete: vi.fn(async () => undefined) },
     references: { dehydrate: async (entry) => structuredClone(entry.message), hydrate: async (entry) => structuredClone(entry.message) },
@@ -91,6 +91,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it('只接受配对工具回执，丢弃正文或伪造用户标记不会保留技能摘要', async () => {
     const { context } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     const skill = { id: 'skill-call', name: 'use_skill', input: { id: 'U1' } }
     state = await context.afterRound(state, { text: '', calls: [skill] }, 1)
     state = await context.afterTool(state, skill, { kind: 'completed', successful: true, mutated: false, value: { _capability_usage: { kind: 'skill', id: 'U1', loaded: true, content_digest: 'v1', source: 'user', owner_fingerprint: 'owner-a' } } }, 1)
@@ -102,6 +103,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it('技能结果提交后从持久上下文恢复摘要，用户伪造标记不会生效', async () => {
     const { context, ports } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     const skill = { id: 'skill-call', name: 'use_skill', input: { id: 'U1' } }
     const value = { content: '技能正文', _capability_usage: { kind: 'skill', id: 'U1', loaded: true, content_digest: 'v1', source: 'user', owner_fingerprint: 'owner-a' } }
     expect(await context.loadedSkills!(state)).toEqual({})
@@ -113,6 +115,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it('历史编号与重排后的相同编号恢复到不同的内置技能键', async () => {
     const { context, ports } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     for (const [round, marker] of [[1, { content_digest: 'old-chart' }],
       [2, { skill_key: 'knowledge-writing', content_digest: 'new-knowledge' }]] as const) {
       const skill = { id: `skill-${round}`, name: 'use_skill', input: { id: 'S7' } }
@@ -128,6 +131,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it('普通工具返回中的同名字段不会提升为可信模型值', async () => {
     const { context } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '', calls: [call] }, 1)
     state = await context.afterTool(state, call, { kind:'completed', value:{ modelValue:'不可信字段', other:'保留正文' }, successful:true, mutated:false }, 1)
     const rendered = stableJson(state.prepared.area)
@@ -151,6 +155,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it('成功压力压缩后相同输入重复检查不重写摘要，也不再次调用摘要模型', async () => {
     const { context, ports } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     for (let round = 1; round <= 2; round++) {
       const current = { ...call, id: `repeat-${round}` }
       state = await context.afterRound(state, { text: `工具轮${round}`, calls: [current] }, round)
@@ -169,6 +174,7 @@ describe('Canonical上下文与Run运行时组合', () => {
     const { ports } = fixture()
     const context = createCanonicalContextPort({ ...ports, compactionHistory: 'latest' })
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     for (let round = 1; round <= 2; round++) {
       const current = { ...call, id: `child-${round}` }
       state = await context.afterRound(state, { text: `工具轮${round}`, calls: [current] }, round)
@@ -276,6 +282,7 @@ describe('Canonical上下文与Run运行时组合', () => {
       }
     }
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '工具前说明', calls: [call] }, 1)
     state = await context.afterTool(state, call, { kind: 'completed', value: { displayOnly: 'display' }, modelValue: { modelOnly: 'model' }, successful: true, mutated: false }, 1)
     expect(stableJson(state.prepared.area)).toContain('modelOnly')
@@ -302,6 +309,7 @@ describe('Canonical上下文与Run运行时组合', () => {
     const context = createCanonicalContextPort(ports)
     const call = { id: 'view', name: 'view_media', input: {} }
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '', calls: [call] }, 1)
     state = await context.afterTool(state, call, {
       kind: 'completed', value: { width: 1 }, modelValue: [image], successful: true, mutated: false,
@@ -338,6 +346,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it('工具等待、回答与完成只保留一条配对结果，冻结请求前缀不重复构建', async () => {
     const { context, ports } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '先执行', calls: [call] }, 1)
     const pending = { id: 'interaction-1', kind: 'confirmation' as const, toolCall: call }
     state = await context.afterTool(state, call, { kind: 'waiting', interaction: pending }, 1)
@@ -439,6 +448,7 @@ describe('Canonical上下文与Run运行时组合', () => {
     const first = { ...call, input: { headers: { Authorization: 'synthetic-header-secret' }, text: '合成正文' } }
     const second = { ...call, id: 'tool-2' }
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '工具前说明', calls: [first, second] }, 1)
     expect(stableJson(state.prepared.area)).not.toContain('tool_call')
     expect(stableJson(state)).not.toContain('synthetic-header-secret')
@@ -472,6 +482,7 @@ describe('Canonical上下文与Run运行时组合', () => {
       implementation_digest: 'implementation-1', schema: { type: 'object', properties: { signature: { type: 'string' } } }
     }
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '', calls: [schemaCall] }, 1)
     state = await context.afterTool(state, schemaCall, {
       kind: 'completed', value: { ok: true },
@@ -496,6 +507,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it('纯草稿和控制说明不进入成功历史，两个实际工具往返按原序完整保留', async () => {
     const { context, ports, services } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '纯草稿', calls: [] }, 1)
     state = await context.appendReminder!(state, '内部控制说明')
     state = await context.afterRound(state, { text: '真实工具说明一', calls: [call] }, 2)
@@ -604,6 +616,7 @@ describe('Canonical上下文与Run运行时组合', () => {
   it.each([2, 14])('当前请求85%且有%i轮时摘要较早轮，原样保留用户与最新完整工具轮和原生投影', async (rounds) => {
     const { context, ports, services } = fixture()
     let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     for (let round = 1;round <= rounds;round++) {
       const tool = { ...call, id: `tool-${round}` }
       state = await context.afterRound(state, { text: `轮次${round}`, calls: [tool] }, round)
@@ -735,7 +748,7 @@ describe('Canonical上下文与Run运行时组合', () => {
       presentToolResult: async (value) => value,
       createStreamSanitizer: () => ({ feed: (text) => text, flush: () => '' }),
       presentError: (error) => { errors.push(error); return { code: 'synthetic_failure', text: '合成失败' } }, diagnose: () => undefined,
-      publish: async (event) => { if (event.type === 'final') expect(history).toHaveLength(fail || nativeUnknown || unavailable ? 0 : 1); published.push(event.type) },
+      publish: async (event) => { if (event.type === 'final') expect(history).toHaveLength(1); published.push(event.type) },
     }
     const events: RunEvent[] = []
     const harness = createCanonicalRunner({
@@ -796,10 +809,10 @@ describe('Canonical上下文与Run运行时组合', () => {
         status: 'answered', value: { api_key: 'synthetic-private-key' }
       })) events.push(event)
     }
-    expect(errors).toHaveLength(fail || unavailable ? 1 : 0)
-    expect(events.at(-1)?.payload.status).toBe(nativeUnknown ? 'unknown' : fail || unavailable ? 'failed' : 'completed')
-    if (fail || nativeUnknown || unavailable) {
-      expect(history).toHaveLength(0)
+    expect(errors).toHaveLength(fail ? 2 : 0)
+    expect(events.at(-1)?.payload.status).toBe(nativeUnknown ? 'unknown' : fail ? 'failed' : 'completed')
+    if (fail || nativeUnknown) {
+      expect(history).toHaveLength(1)
       expect(mutations).toBe(unavailable ? 0 : 1)
       expect(appliedCompactions).toHaveLength(0)
       expect(contextPorts.finalization.complete).not.toHaveBeenCalled()
@@ -823,6 +836,7 @@ describe('Canonical上下文与Run运行时组合', () => {
 it('工具转发的确认回执通过同一个外层 Provider 调用 ID 进入历史', async () => {
   const { context } = fixture()
   let state = await context.prepare(identity, signal())
+    if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
   const wrapped = { id: 'adapter-call', name: 'call_tool', input: { tool_name: 'synthetic_tool', arguments: { text: '参数' } } }
   const target = { id: wrapped.id, name: 'synthetic_tool', input: { text: '参数' } }
   state = await context.afterRound(state, { text: '', calls: [wrapped] }, 1)

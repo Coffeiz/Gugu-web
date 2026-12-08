@@ -177,3 +177,36 @@ it('上翻立即取消待执行的贴底，回到底部后恢复跟随', async (
     app.unmount()
   }
 })
+
+
+it('切换会话时隔离附件草稿，迟到的上传归回原会话', () => {
+  const pendingAtt = ref<import('@/components/common/gugu-chat/chatTypes').ChatFile[]>([])
+  let chat!: ReturnType<typeof useChatConversation>
+  const app = createApp({
+    setup() {
+      chat = useChatConversation({
+        composerRef: ref(null), messageListRef: ref(null), pendingAtt,
+        refreshAfterTools: async () => {}, playIncomingMessageSfx: () => {}, onSyncSmallH: () => {},
+      })
+      return () => null
+    },
+  }).use(createPinia())
+  app.mount(document.createElement('div'))
+  try {
+    chat.sessionId.value = 801
+    pendingAtt.value = [{ attach_id: 'first' }]
+    const upload = chat.captureDraftAttachmentTarget()
+    chat.sessionId.value = 802
+    expect(pendingAtt.value).toEqual([])
+    expect(upload.append({ attach_id: 'late' })).toBe(true)
+    expect(pendingAtt.value).toEqual([])
+    pendingAtt.value = [{ attach_id: 'second' }]
+    chat.sessionId.value = 801
+    expect(pendingAtt.value.map(file => file.attach_id)).toEqual(['first', 'late'])
+    chat.sessionId.value = 802
+    expect(pendingAtt.value.map(file => file.attach_id)).toEqual(['second'])
+  } finally {
+    app.unmount()
+    localStorage.removeItem('gugu-chat-drafts')
+  }
+})

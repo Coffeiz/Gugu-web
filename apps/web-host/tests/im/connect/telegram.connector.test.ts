@@ -61,7 +61,7 @@ test('duplicate owner and cross-owner bot conflicts do not create a second conne
     await connector.connect(ownerA, token)
     await assert.rejects(connector.connect(ownerA, otherToken), (error: unknown) => (error as { statusCode?: number }).statusCode === 409)
     await assert.rejects(connector.connect(ownerB, token), (error: unknown) => (error as { statusCode?: number }).statusCode === 409)
-    assert.equal(native.prepare("SELECT count(*) AS n FROM user_bots WHERE platform='telegram'").get()?.n, 1)
+    assert.equal((native.prepare("SELECT count(*) AS n FROM user_bots WHERE platform='telegram'").get() as { n: number } | undefined)?.n, 1)
   } finally { await db.destroy(); native.close() }
 })
 
@@ -151,7 +151,7 @@ test('Telegram verification uses only the fixed HTTPS origin and never follows a
 
 test('Telegram photo delivery falls back to a bounded document upload only after a confirmed 400', async () => {
   const requests: Array<{ url: string; headers: Readonly<Record<string, string>>; body?: unknown }> = []
-  const api = createTelegramDeliveryApi({ async request(request) {
+  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/core/providers').ProviderHttpRequest) {
     requests.push(request)
     const body = requests.length === 1 ? '{"ok":false,"error_code":400}' : '{"ok":true,"result":{"message_id":21}}'
     return { status: 200, headers: {}, body: (async function* () { yield new TextEncoder().encode(body) })(), async cancel() {} }
@@ -195,13 +195,13 @@ test('Telegram 401 response maps to the Python invalid-token status without expo
       assert.equal(String(error).includes('unauthorized'), false)
       return true
     })
-    assert.equal(native.prepare('SELECT count(*) AS n FROM user_bots').get()?.n, 0)
+    assert.equal((native.prepare('SELECT count(*) AS n FROM user_bots').get() as { n: number } | undefined)?.n, 0)
   } finally { await db.destroy(); native.close() }
 })
 
 test('Telegram sendMessage uses the fixed official HTTPS origin and passes text as JSON', async () => {
   const requests: Array<{ url: string; body: unknown }> = []
-  const api = createTelegramDeliveryApi({ async request(request) {
+  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/core/providers').ProviderHttpRequest) {
     requests.push({ url: request.url, body: request.body })
     return { status: 200, headers: {}, body: (async function* () {
       yield Buffer.from('{"ok":true,"result":{"message_id":17}}')
@@ -239,7 +239,7 @@ test('Telegram MarkdownV2 splits long emoji by UTF-16 units and retains all sour
   assert.ok(chunks.every(chunk => Buffer.byteLength(chunk, 'utf16le') / 2 <= 4096))
 
   const requests: Array<{ body: unknown }> = []
-  const api = createTelegramDeliveryApi({ async request(request) {
+  const api = createTelegramDeliveryApi({ async request(request: import('@gugu/core/providers').ProviderHttpRequest) {
     requests.push({ body: request.body })
     return { status: 200, headers: {}, body: (async function* () {
       yield Buffer.from('{"ok":true,"result":{"message_id":17}}')

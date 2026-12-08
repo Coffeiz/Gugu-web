@@ -106,7 +106,6 @@ describe('Agent compaction runtime', () => {
   })
 })
 const user = (content: string): CanonicalMessage => ({ role: 'user', content })
-const accessScopeHash = 'scope-owner'
 const history = (size: number): CanonicalMessage[] => Array.from({ length: size }, (_, index) => ({ ...user(`消息${index}`), _history_id: String(index + 1) }))
 function legacyToolRound(shape: 'anthropic' | 'openai' | 'canonical'): CanonicalMessage[] {
   if (shape === 'openai') return [{ role: 'assistant', content: null, tool_calls: ['a', 'b'].map(id => ({ id, type: 'function', function: { name: 'read', arguments: '{}' } })) },

@@ -13,7 +13,7 @@ test('Linux 默认探测标准运行根，自定义路径和显式关闭优先',
 test('独立根文件系统未实现时禁止将默认 MXC 作为可用终端沙盒', async () => {
   const readiness = await isolatedShellReadiness()
   assert.equal(readiness.supported, false)
-  assert.match(readiness.reason, /独立文件系统/)
+  assert.match(readiness.reason!, /独立文件系统/)
 })
 
 test('独立根未就绪时命令和交互终端都不能启动进程', async () => {
@@ -29,7 +29,7 @@ test('独立根未就绪时命令和交互终端都不能启动进程', async ()
     run: async () => { launches++; throw new Error('不应启动') },
   })
   const result = await execute('owner', 'terminal', 'request', {
-    command: 'pwd', cwd: '.', timeout: 30, maxOutputChars: 100, network: 'none', confirm: false,
+    command: 'pwd', cwd: '.', timeout: 30, maxOutputChars: 100, network: 'none',
   }, new AbortController().signal)
   assert.equal(result.ok, false)
   assert.match(result.stderr, /独立文件系统/)

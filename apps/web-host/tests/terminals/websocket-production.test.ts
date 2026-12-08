@@ -1,3 +1,4 @@
+import { publicUser } from '../helpers/public-user.js'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
@@ -42,6 +43,7 @@ function authOptions() {
 test('认证 WebSocket 建立真实 PTY 会话、转发输入控制和 Base64 输出，并复核账号状态', async () => {
   const output = queue()
   const calls: unknown[] = []
+  const terminal = { id: 'term-ws', mode: 'interactive-pty', workspaceId: 41 } as never
   const pty = { handle: { pid: 77, sandboxId: 'term-ws:77' }, cols: 120, rows: 32, workspaceId: 41 }
   let active: unknown
   const options: Omit<TerminalWebsocketOptions, 'auth'> = {
@@ -58,7 +60,7 @@ test('认证 WebSocket 建立真实 PTY 会话、转发输入控制和 Base64 �
       async closeAll() { calls.push(['closeAll']) },
     },
     runtime: {
-      async read() { return { id: 'term-ws', mode: 'interactive-pty', workspaceId: 41 } as never },
+      async read() { return terminal },
       async startWithSubscription() { active = { ...pty, handle: pty.handle }; return { session: pty, queue: output } },
     },
     state: {
@@ -123,7 +125,7 @@ test('Vite 将终端 Cookie WebSocket 转发到 Node，并保留同源检查', a
     state: { async started() {}, async exited() { return true } },
   }
   const app = createApp({ appName: '测试应用', isReady: async () => true,
-    userAuth: { secret, async lookupUser() { return { id: owner, isActive: true, securityVersion: 1 } } },
+    userAuth: { secret, async lookupUser() { return { ...publicUser(owner), id: owner, isActive: true, securityVersion: 1 } } },
     terminalWebsocket: options,
   })
   const webRoot = new URL('../../../ui/', import.meta.url)

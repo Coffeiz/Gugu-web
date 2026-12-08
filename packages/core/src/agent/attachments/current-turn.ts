@@ -130,7 +130,7 @@ export function formatQuotedImageNotice(imageCount: number, quotedPositions: rea
 export async function resolveCurrentTurnImages(
   attachments: readonly CurrentTurnAttachment[],
   port?: CurrentTurnImagePort,
-  signal = new AbortController().signal,
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<{ blocks: Block[]; notice: string }> {
   const images = attachments.filter(file => file.kind === 'image' && /^[0-9a-f]{32}$/u.test(file.attach_id))
   const blocks: Block[] = []
@@ -190,7 +190,7 @@ export function createCurrentTurnImageReferences(
         return id ? { type: 'attachment_ref', kind: 'image', attach_id: id } : block
       }) }
     },
-    async hydrate({ message }, identity, signal = new AbortController().signal) {
+    async hydrate({ message }, identity, signal: AbortSignal = new AbortController().signal) {
       if (!runIdentity(identity) || message.role !== 'user' || !Array.isArray(message.content)) return message
       const content = []
       for (const block of message.content) {

@@ -69,7 +69,7 @@ it('录音转写可单独发送并随附件进入会话历史和模型上下文'
       const source = createSqliteAgentSessionSource(runtime.db)
       expect(await source.currentTurn(identity))
         .toMatchObject({ currentUser: { message: { content: `语音转写：${transcript}` }, files: [{ transcript }] } })
-      const { rows } = await source.historyReader.read({ ...identity, runId: 'follow-up' })
+      const { rows } = await source.historyReader.read({ ownerId: identity.ownerId, sessionId: identity.sessionId })
       const restored = restoreHistoryForRequest(rows[0]!, { userTimezone: 'UTC', formatMessageTime: () => '测试时间' })
       expect(restored).not.toBeNull()
       expect(renderOpenaiHistory([restored!])).toMatchObject([{

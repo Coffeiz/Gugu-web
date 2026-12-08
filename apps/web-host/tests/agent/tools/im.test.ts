@@ -30,9 +30,9 @@ test('实时 IM Host 绑定端口只写可信私聊的 Bot 键，路由读取复
   const get = createRedisValueReader(redisUrl!)
   try {
     await sql`CREATE TABLE conversation_sessions(id integer PRIMARY KEY, user_id uuid NOT NULL, source text,
-      bot_id text, chat_id text, chat_type text, platform_user_id text, last_message_seq integer DEFAULT 0, updated_at timestamptz)`.execute(core.db)
+      bot_id text, chat_id text, chat_type text, platform_user_id text, last_message_seq integer DEFAULT 0, baseline_message_seq integer DEFAULT 0, execution_state text DEFAULT 'idle', active_run_id text, updated_at timestamptz)`.execute(core.db)
     await sql`CREATE TABLE conversation_messages(session_id integer, conversation_seq integer, role text, content text,
-      created_at timestamptz, sent_at timestamptz)`.execute(core.db)
+      created_at timestamptz, sent_at timestamptz, files text)`.execute(core.db)
     await sql`INSERT INTO conversation_sessions(id,user_id,source) VALUES (1,${ownerId},'web'), (2,${otherOwner},'web'),
       (3,${ownerId},'feishu'), (4,${ownerId},NULL), (5,${ownerId},'qq')`.execute(core.db)
     await sql`CREATE TABLE synthetic_private_authority(owner_id uuid, session_id text, run_id text, enabled boolean)`.execute(core.db)
@@ -71,7 +71,7 @@ test('实时 IM Host 绑定端口只写可信私聊的 Bot 键，路由读取复
     const rebound = await bind(4)
     assert.ok(rebound.kind === 'completed' && rebound.successful)
     assert.equal(await host.readWebSession(ownerId, person, signal), 4)
-    const recordPush = createScheduledImPushHistory(core, { get, eval: redis.eval })
+    const recordPush = createScheduledImPushHistory(core, { get, eval: redis.eval }, async () => false)
     await recordPush({ ownerId, channels: ['qq'], title: '合成任务', text: '合成结果' }, 'qq',
       { channel_id: 17, chat_type: 'c2c', puid: 'synthetic-owner' })
     assert.deepEqual((await sql`SELECT session_id,role,content FROM conversation_messages`.execute(core.db)).rows,

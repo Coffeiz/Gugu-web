@@ -73,7 +73,7 @@ test('MCP 创建限定 owner、仅保存信封密文并失效旧 Python 工具�
 
     await pool.query(`${tablesSql('postgres').receipts};
       CREATE TABLE users(id uuid PRIMARY KEY,security_version integer,is_active boolean,account_status text);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text);
+      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text,source text DEFAULT 'web',bot_id text,chat_type text,chat_id text,platform_user_id text);
       CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_interaction_intents(user_id uuid,session_id integer,run_id text,interaction_id text,tool_call_id text,

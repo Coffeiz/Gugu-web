@@ -397,7 +397,7 @@ describe('Harness 流式协调、背压与事件顺序', () => {
 
   it('普通popup取消的固定收尾正文已发后崩溃，恢复不重复token或累计上轮usage', async () => {
     const f = fixture([[{ type: 'usage', usage }, { type: 'complete', text: '', calls: [toolCall] }]])
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (call) => ({ kind: 'waiting', interaction: { id: 'intent-confirm', kind: 'confirmation', toolCall: call } }))
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (call) => ({ kind: 'waiting', interaction: { id: 'intent-confirm', kind: 'question', toolCall: call } }))
     await collect(f.harness.start(identity))
     const resolving = createAgentRunner(f.ports).resume(identity, { interactionId: 'intent-confirm', receiptId: 'cancel-before-crash', status: 'cancelled', value: null })
     let closing = ''

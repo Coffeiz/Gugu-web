@@ -35,6 +35,7 @@ export const DESKTOP_METHODS = [
   'im.chart.render',
   'agent.sessions.list',
   'core.devReloadIdle',
+  'agent.sessions.shellMode',
   'agent.sessions.workspace',
   'agent.sessions.model',
   'agent.sessions.setWorkspace',
@@ -209,6 +210,7 @@ export const DESKTOP_MUTATIONS: readonly string[] = [
 export const DESKTOP_CHANNELS = {
   remoteByok: 'gugu:remote-byok',
   onlineDevices: 'gugu:devices:online',
+  remoteCreditBalances: 'gugu:billing:credit-balances',
   remoteAccount: 'gugu:remote-account:status',
   remoteCapabilities: 'gugu:remote-account:capabilities',
   remoteRegistrationCode: 'gugu:remote-account:registration-code',
@@ -468,6 +470,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'greeting'; locale: 'zh-CN' | 'ja-JP' | 'en-US' }
   | { action: 'goal'; id: number; goalAction: 'status' | 'pause' | 'cancel' | 'resume' }
   | { action: 'model'; id: number; modelId?: string }
+  | { action: 'shellMode'; id: number; mode?: 'local' | 'isolated' }
   | { action: 'workspace'; id: number; workspaceAction: 'list' | 'show' | 'bind' | 'unlink'; directoryId?: string; operationId: string }
   | { action: 'forgetMemory'; query: string; revision?: string }
   | { action: 'list' }
@@ -493,6 +496,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'queue'; operationId?: string; queueAction: 'claim'; queueId: string; sessionId: number; key: number }
   | { action: 'queue'; operationId?: string; queueAction: 'release'; queueId: string; sessionId: number; key: number; claimToken: string }
   | { action: 'queue'; operationId?: string; queueAction: 'steer'; queueId: string; sessionId: number; key: number; expectedRunId: string }
+  | { action: 'check-send-credits'; id?: number; modelId?: string }
   | { action: 'send'; stream?: boolean; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
 
 export interface DesktopAgentModelOptions {
@@ -508,7 +512,11 @@ export interface DesktopAgentModelOptions {
 }
 export interface DesktopAgentModel extends DesktopAgentModelOptions { baseUrl: string; model: string; provider: string; apiFormat: string }
 export interface DesktopAgentModelEntry extends DesktopAgentModel { id: string }
-export interface DesktopChatModelList { items: Array<{ id: string; model: string }>; defaultId: string | null }
+export interface DesktopChatModelList {
+  items: Array<{ id: string; model: string; free?: boolean }>
+  defaultId: string | null
+  refreshing?: true
+}
 export interface DesktopAgentModelList { items: DesktopAgentModelEntry[]; defaultId: string | null }
 type DesktopAgentModelDraft = DesktopAgentModel & { apiKey: string }
 export type DesktopAgentMediaDimension = 'image' | 'audio' | 'video'
@@ -522,7 +530,8 @@ export interface DesktopAgentModelCapabilities {
   generic_thinking_toggle_supported: boolean
 }
 export type DesktopAgentModelCommand =
-  | { action: 'get' | 'list' | 'chat_list' }
+  | { action: 'get' | 'list' }
+  | { action: 'chat_list'; waitForRefresh?: boolean }
   | { action: 'save'; preset: DesktopAgentModelDraft }
   | { action: 'put'; id: string | null; preset: DesktopAgentModelDraft }
   | { action: 'models'; id?: string | null; preset: DesktopAgentModelDraft }
@@ -766,7 +775,7 @@ export type DesktopResourceCommand =
   | { domain: 'calendar-sync'; action: 'import-ics'; source: string; timeZone: string; preview: boolean }
   | { domain: 'calendar-sync'; action: 'subscribe'; label: string; url: string }
   | { domain: 'calendar-sync'; action: 'authorize-eventkit' }
-  | { domain: 'calendar-sync'; action: 'calendars' | 'select' | 'refresh' | 'events' | 'disconnect'; connectionId: string; calendarId?: string; after?: string; discover?: boolean }
+  | { domain: 'calendar-sync'; action: 'calendars' | 'select' | 'unselect' | 'refresh' | 'events' | 'disconnect'; connectionId: string; calendarId?: string; after?: string; discover?: boolean }
   | { domain: 'skills'; action: 'tools'; offset?: number }
   | { domain: 'skills'; action: 'clawhub-search'; query: string }
   | { domain: 'skills'; action: 'clawhub-trending' }

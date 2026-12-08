@@ -5,6 +5,8 @@ import type { ChatFile } from '../chatTypes'
 import { IMG_EXTS } from '../messages/messageDisplay'
 import { i18n } from '@/i18n'
 
+export type DraftAttachmentTarget = { isCurrent: () => boolean; append: (file: ChatFile) => boolean }
+
 /**
  * 附件（选择/拖拽/粘贴/暂存上传）+ 语音录制的唯一状态所有权。
  *
@@ -17,13 +19,14 @@ export function useChatAttachments(options: {
   onDropFiles?: (files: File[]) => Promise<void>
   uploadAttachment?: (file: File, voice?: boolean) => Promise<ChatFile>
   deleteDraftAttachment?: (id: string) => Promise<unknown>
+  captureDraftTarget?: () => DraftAttachmentTarget
   onError: (text: string) => void
   onVoiceSent: () => void   // 录完即发：语音上传成功后通知调用方触发 send()
 }) {
   const pendingAtt   = ref<ChatFile[]>([])     // 待发送的聊天附件（已上传暂存）
   const attUploading = ref(false)
 
-  async function uploadAttachFiles(files: File[], opts: { voice?: boolean } = {}) {
+  async function uploadAttachFiles(files: File[], opts: { voice?: boolean } = {}, target = options.captureDraftTarget?.()) {
     if (!files.length) return 0
     let uploaded = 0
     attUploading.value = true
@@ -33,10 +36,14 @@ export function useChatAttachments(options: {
           const meta: ChatFile = await (options.uploadAttachment ?? agentApi.uploadAttachment)(file, opts.voice)
           // 图片附件：本地 objectURL 立即出预览（暂存附件没有文件库路径，取不到服务端缩略图）
           if (IMG_EXTS.has((meta.ext || '').toLowerCase())) meta._thumbUrl = URL.createObjectURL(file)
-          pendingAtt.value.push(meta)
+          if (target && !target.append(meta)) {
+            removeUploadedAttachment(meta)
+            continue
+          }
+          if (!target) pendingAtt.value = [...pendingAtt.value, meta]
           uploaded++
         } catch (err: any) {
-          options.onError(i18n.global.t('chatUi.attachmentUploadFailed') + (err && err.message ? ` ${err.message}` : ''))
+          if (!target || target.isCurrent()) options.onError(i18n.global.t('chatUi.attachmentUploadFailed') + (err && err.message ? ` ${err.message}` : ''))
         }
       }
     } finally { attUploading.value = false }
@@ -79,9 +86,12 @@ export function useChatAttachments(options: {
     e.preventDefault()
     uploadAttachFiles(files)
   }
-  function removeAtt(a: ChatFile) {
+  function removeUploadedAttachment(a: ChatFile) {
     if (a._thumbUrl) URL.revokeObjectURL(a._thumbUrl)   // 未发送即移除，回收 objectURL
     if (a.attach_id) void (options.deleteDraftAttachment ?? agentApi.deleteDraftAttachment)(a.attach_id).catch(() => {})
+  }
+  function removeAtt(a: ChatFile) {
+    removeUploadedAttachment(a)
     pendingAtt.value = pendingAtt.value.filter(x => x.attach_id !== a.attach_id)
   }
 
@@ -114,6 +124,7 @@ export function useChatAttachments(options: {
       options.onError(i18n.global.t('chatUi.recordingSecureContext')); return
     }
     if (!window.MediaRecorder) { options.onError(i18n.global.t('chatUi.recordingUnsupported')); return }
+    const target = options.captureDraftTarget?.()
     try {
       _recStream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mime = _pickRecMime()
@@ -121,7 +132,7 @@ export function useChatAttachments(options: {
       _recMime = _recorder.mimeType || mime || 'audio/webm'
       _recChunks = []; _recCancelled = false
       _recorder.ondataavailable = (e) => { if (e.data && e.data.size) _recChunks.push(e.data) }
-      _recorder.onstop = _onRecStop
+      _recorder.onstop = () => _onRecStop(target)
       _recorder.start()
       recording.value = true; recordSecs.value = 0
       _recTimer = setInterval(() => { recordSecs.value++; if (recordSecs.value >= 60) stopRecord() }, 1000)
@@ -136,7 +147,7 @@ export function useChatAttachments(options: {
   }
   function stopRecord()   { if (recording.value && _recorder) { _recCancelled = false; _recorder.stop() } }   // 结束并发送
   function cancelRecord() { if (recording.value && _recorder) { _recCancelled = true;  _recorder.stop() } }   // 丢弃
-  async function _onRecStop() {
+  async function _onRecStop(target: DraftAttachmentTarget | undefined) {
     recording.value = false
     if (_recTimer) { clearInterval(_recTimer); _recTimer = null }
     _recStream?.getTracks().forEach(t => t.stop()); _recStream = null
@@ -146,8 +157,8 @@ export function useChatAttachments(options: {
     const blob = new Blob(chunks, { type: mime })
     if (!blob.size) return
     const file = new File([blob], `语音_${Date.now()}.${_recExt(mime)}`, { type: mime })
-    const uploaded = await uploadAttachFiles([file], { voice: true })
-    if (uploaded > 0) options.onVoiceSent()   // 录完即发（含可能已输入的文字）
+    const uploaded = await uploadAttachFiles([file], { voice: true }, target)
+    if (uploaded > 0 && (!target || target.isCurrent())) options.onVoiceSent()   // 录完即发（含可能已输入的文字）
   }
 
   return {

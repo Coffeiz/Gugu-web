@@ -46,7 +46,7 @@ describe('真实临时SQLite联系人名称查询', () => {
     ]).execute()
     const refs = createSqlMindRefNodeCreateRuntime(runtime.db, 'sqlite', async () => {})
     const card = await refs.transaction(owner, tx => tx.create(owner, 'client', contact.id))
-    await expect(refs.transaction(other, tx => tx.create(other, 'client', contact.id, 'sqlite'))).rejects.toMatchObject({ statusCode: 404 })
+    await expect(refs.transaction(other, tx => tx.create(other, 'client', contact.id))).rejects.toMatchObject({ statusCode: 404 })
     const canvas = await runtime.db.insertInto('mind_maps').values({
       user_id: owned, title: '合作画布', data_json: '{}', created_at: stamp, updated_at: stamp,
     }).returning('id').executeTakeFirstOrThrow()

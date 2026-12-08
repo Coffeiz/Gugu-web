@@ -31,6 +31,7 @@ it('事件流持续连接时列表加载仍结束并展示终端', async () => {
   await nextTick()
   await nextTick()
   expect(api.events).toHaveBeenCalledOnce()
-  expect(host.querySelector('[role="status"]')).toBeNull()
+  expect(host.querySelector('.terminals-page')).not.toBeNull()
+  expect(host.textContent).toContain('terminals.waitingOutput')
   expect(host.querySelector('.terminal-item')?.textContent).toContain('测试终端')
 })

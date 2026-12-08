@@ -57,7 +57,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     f.ports.context.appendSteeredInput = async context => { queued = false; return [...context, '调整方向'] }
     f.ports.tools.dispatch = vi.fn(async () => {
       queued = true
-      return { kind: 'completed', value: '真实结果', successful: true, mutated: false }
+      return { kind: 'completed' as const, value: '真实结果', successful: true, mutated: false }
     })
     const result = await collect(f.harness.start(identity))
     expect(f.ports.tools.dispatch).toHaveBeenCalledTimes(1)
@@ -109,7 +109,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(observations.find(event => event.kind === 'provider' && event.name === 'complete')).toMatchObject({
       status: 'incomplete', output: '合成截断输出', attributes: { finish_reason: 'incomplete', incomplete_reason: 'max_output_tokens', has_text: true, tool_call_count: 0 },
     })
-    expect(logs).toMatchObject([{ event: 'agent.provider.incomplete', level: 'warn', attributes: { finishReason: 'incomplete', incompleteReason: 'max_output_tokens' } }])
+    expect(logs.find(log => log.event === 'agent.provider.incomplete')).toMatchObject({ event: 'agent.provider.incomplete', level: 'warn', attributes: { finishReason: 'incomplete', incompleteReason: 'max_output_tokens' } })
     expect(JSON.stringify(logs)).not.toContain('合成截断输出')
   })
   it('串行三个不同工具按模型顺序交错提交call与done，不能先发完所有call', async () => {
@@ -178,6 +178,29 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.histories).toHaveLength(1)
   })
 
+  it('终态准备期间不发布额外压缩状态，准备后才提交历史和终态', async () => {
+    const f = fixture()
+    const started = deferred<void>()
+    const release = deferred<void>()
+    const cleanup = vi.fn()
+    f.ports.store.prepareFinalHistory = async () => {
+      started.resolve()
+      await release.promise
+      return cleanup
+    }
+    const running = collect(f.harness.start(identity))
+    try {
+      await started.promise
+      expect(f.order).not.toContain('publish:compaction')
+      expect(f.order).not.toContain('publish:final')
+      expect(f.histories).toEqual([])
+    } finally { release.resolve() }
+    const { state, events } = await running
+    expect(state.status).toBe('completed')
+    expect(events.at(-1)?.type).toBe('final')
+    expect(cleanup).toHaveBeenCalledOnce()
+  })
+
   it('错误文案安全展示，历史只保留已经公开的部分回复', async () => {
     const f = fixture([[{ type: 'token', text: '中间文本' }, { type: 'error', error: new Error('合成凭据与私有正文') }]])
     const { state, events } = await collect(f.harness.start(identity))
@@ -241,7 +264,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     const request = { id: 'request-synthetic', command: '合成命令', cwd: '/synthetic', timeoutMs: 10, destructive: false }
     f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (_call, scope) => {
       await scope.execute(request)
-      return { kind: 'completed', value: '完成', successful: true, mutated: true }
+      return { kind: 'completed' as const, value: '完成', successful: true, mutated: true }
     })
     const { state } = await collect(f.harness.start(identity))
     expect(state.status).toBe('completed')
@@ -324,7 +347,7 @@ describe('Harness Run生命周期与持久化边界', () => {
       await twoStarted.promise
       await Promise.resolve()
       active--
-      return { kind: 'completed', value: '完成', successful: true, mutated: false }
+      return { kind: 'completed' as const, value: '完成', successful: true, mutated: false }
     })
     const { state, events } = await collect(f.harness.start(identity))
     expect(peak).toBe(2)
@@ -369,7 +392,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     }
     await interrupted.return(undefined as never)
     expect(f.records.get(f.idKey(identity))?.inflightCalls).toEqual([toolCall])
-    f.ports.tools.reconcile = vi.fn(async () => ({ kind: 'completed', value: '已保存的回执', successful: true, mutated: true }))
+    f.ports.tools.reconcile = vi.fn(async () => ({ kind: 'completed' as const, value: '已保存的回执', successful: true, mutated: true }))
 
     const { state } = await collect(createAgentRunner(f.ports).resume(identity))
     expect(state.status).toBe('completed')
@@ -384,7 +407,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     const siblings = deferred<void>()
     let stopped = false
     f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (call, scope) => {
-      if (call.id === toolCall.id) return { kind: 'completed', value: '完成', successful: true, mutated: true }
+      if (call.id === toolCall.id) return { kind: 'completed' as const, value: '完成', successful: true, mutated: true }
       if (call.id === 'call-second') { await siblings.promise; throw new AgentRunError('cancelled', '合成取消') }
       siblings.resolve()
       await new Promise<void>((resolve) => scope.signal.addEventListener('abort', () => resolve(), { once: true }))
@@ -465,7 +488,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     const f = fixture([[{ type: 'complete', text: '', calls: [toolCall, { ...toolCall, id: 'second-call' }] }], [{ type: 'complete', text: '完成', calls: [] }]])
     f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (call) => {
       if (call.id === toolCall.id) throw new Error('synthetic-private-tool-failure')
-      return { kind: 'completed', value: '完成', successful: true, mutated: false }
+      return { kind: 'completed' as const, value: '完成', successful: true, mutated: false }
     })
     const result = await collect(f.harness.start(identity))
     expect(result.state.status).toBe('completed')
@@ -480,7 +503,7 @@ describe('Harness Run生命周期与持久化边界', () => {
   it('同一运行核对到工具收据后继续，无需重新派发工具', async () => {
     const f = fixture([[{ type: 'complete', text: '', calls: [toolCall] }], [{ type: 'complete', text: '完成', calls: [] }]])
     f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'unknown' }))
-    f.ports.tools.reconcileAfterUnknown = vi.fn(async () => ({ kind: 'completed', value: '已提交', successful: true, mutated: true }))
+    f.ports.tools.reconcileAfterUnknown = vi.fn(async () => ({ kind: 'completed' as const, value: '已提交', successful: true, mutated: true }))
     const result = await collect(f.harness.start(identity))
     expect(result.state).toMatchObject({ status: 'completed', mutated: true, remoteStatusUnknown: false })
     expect(f.ports.tools.dispatch).toHaveBeenCalledTimes(1)
@@ -530,7 +553,7 @@ describe('Harness Run生命周期与持久化边界', () => {
   it('mutated来自工具明确结果而非名称前缀，artifact与tool_done同事务保存供刷新回放', async () => {
     const attachment = { attach_id: 'attachment-synthetic', name: '合成结果.png', kind: 'image' }
     const f = fixture([[{ type: 'complete', text: '', calls: [{ ...toolCall, name: 'remember' }] }], [{ type: 'complete', text: '完成', calls: [] }]])
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed', value: '完成', successful: true, mutated: true, artifact: attachment }))
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed' as const, value: '完成', successful: true, mutated: true, artifact: attachment }))
     const { state, events } = await collect(f.harness.start(identity))
     expect(state.mutated).toBe(true)
     expect(state.files).toEqual([attachment])
@@ -718,7 +741,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => {
       if (++count === 5) started.resolve()
       await started.promise
-      return { kind: 'completed', value: '完成', successful: true, mutated: false }
+      return { kind: 'completed' as const, value: '完成', successful: true, mutated: false }
     })
     const { state, events } = await collect(f.harness.start(identity))
     expect(state.status).toBe('completed')
@@ -872,7 +895,7 @@ describe('Harness Run生命周期与持久化边界', () => {
   ])('$name的成功/失败与副作用元数据不擅自增加自动复查或读回轮次', async (scenario) => {
     const call = { ...toolCall, name: scenario.name, input: scenario.input }
     const f = fixture([[{ type: 'token', text: '前置说明' }, { type: 'complete', text: '前置说明', calls: [call] }], [{ type: 'complete', text: '正常结果', calls: [] }]])
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed', value: '实际回执', successful: scenario.successful, mutated: scenario.mutated, ...('artifact' in scenario ? { artifact: scenario.artifact } : {}) }))
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed' as const, value: '实际回执', successful: scenario.successful, mutated: scenario.mutated, ...('artifact' in scenario ? { artifact: scenario.artifact } : {}) }))
     f.ports.context.appendReminder = vi.fn(async (context) => context)
     const { state, events } = await collect(f.harness.start(identity))
     expect(state.status).toBe('completed')
@@ -902,7 +925,7 @@ describe('Harness Run生命周期与持久化边界', () => {
   it('tool_done安全详情与刷新时间线同事务，可信投影过滤私有字段后Core递归替换媒体和错误', async () => {
     const call = { ...toolCall, input: { query: '合成查询', headers: { Authorization: 'synthetic-header-secret' }, token: 'synthetic-input-secret' } }
     const f = fixture([[{ type: 'complete', text: '', calls: [call] }], [{ type: 'complete', text: '完成', calls: [] }]])
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed', value: { ok: true, privateReceipt: 'opaque-synthetic-receipt' }, successful: true, mutated: false }))
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed' as const, value: { ok: true, privateReceipt: 'opaque-synthetic-receipt' }, successful: true, mutated: false }))
     f.ports.presentToolResult = vi.fn(async (value) => ({ ok: (value as { ok: boolean }).ok, nested: [{ type: 'video', source: { data: 'synthetic-private-media' } }, { error: '/home/synthetic/private.txt' }] }))
     const { state, events } = await collect(f.harness.start(identity))
     const expected = { ok: true, nested: [{ type: 'text', text: '[视频已查看]' }, { error: '/home/synthetic/private.txt' }] }
@@ -972,7 +995,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     f.ports.execution.execute = vi.fn(async () => { effects++; throw new ExecutionError('native_failure', '合成后端回执丢失') })
     f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (_call, scope) => {
       try { await scope.execute({ id: 'request-synthetic', command: '合成命令', cwd: '/synthetic', timeoutMs: 10, destructive: false }) } catch { /* 模拟Tools误把未知原生失败映射成一般错误。 */ }
-      return { kind: 'completed', value: { error: '普通错误' }, successful: false, mutated: false }
+      return { kind: 'completed' as const, value: { error: '普通错误' }, successful: false, mutated: false }
     })
     const { state, events } = await collect(f.harness.start(identity))
     expect(state.status).toBe('unknown')
@@ -988,7 +1011,7 @@ describe('Harness Run生命周期与持久化边界', () => {
   it('结束后的工具execute能力关闭，不能借detached回调跨轮或跨run执行', async () => {
     const f = fixture([[{ type: 'complete', text: '', calls: [toolCall] }], [{ type: 'complete', text: '完成', calls: [] }]])
     let detached!: Parameters<ToolPort['dispatch']>[1]['execute']
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (_call, scope) => { detached = scope.execute; return { kind: 'completed', value: '完成', successful: true, mutated: false } })
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async (_call, scope) => { detached = scope.execute; return { kind: 'completed' as const, value: '完成', successful: true, mutated: false } })
     await collect(f.harness.start(identity))
     await expect(detached({ id: 'request-synthetic', command: '合成命令', cwd: '/synthetic', timeoutMs: 10, destructive: false })).rejects.toMatchObject({ code: 'invalid_state' })
     expect(f.ports.execution.execute).not.toHaveBeenCalled()
@@ -997,7 +1020,7 @@ describe('Harness Run生命周期与持久化边界', () => {
   it('实际工具结果无法固化时保存安全观察metadata并保留inflight，不能普通failed后继续或重执行', async () => {
     const calls = ['first-call', 'second-call'].map((id) => ({ ...toolCall, id }))
     const f = fixture([[{ type: 'complete', text: '', calls }]])
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed', value: '真实写入已经完成', successful: true, mutated: true }))
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed' as const, value: '真实写入已经完成', successful: true, mutated: true }))
     f.ports.context.checkpointToolResult = vi.fn(async () => { throw new Error('synthetic-private-codec-error') })
     const result = await collect(f.harness.start(identity))
     expect(result.state).toMatchObject({ status: 'unknown', errorCode: 'tool_receipt_not_persisted', mutated: true, inflightCall: calls[0], unpersistedToolResult: { callId: 'first-call', successful: true, mutated: true } })
@@ -1011,7 +1034,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     const f = fixture([[{ type: 'complete', text: '', calls: [toolCall] }], [{ type: 'complete', text: '完成', calls: [] }]])
     const raw = { type: 'image', source: { type: 'base64', data: 'synthetic-private-artifact-media' } }
     const reference = { type: 'attachment_ref', attach_id: 'attachment-synthetic', kind: 'image', name: '合成图片' }
-    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed', value: '完成', successful: true, mutated: false, artifact: raw }))
+    f.ports.tools.dispatch = vi.fn<ToolPort['dispatch']>(async () => ({ kind: 'completed' as const, value: '完成', successful: true, mutated: false, artifact: raw }))
     f.ports.context.checkpointToolResult = vi.fn(async (_scope, result) => result.kind === 'completed' ? { ...result, artifact: reference } : result)
     f.ports.context.restoreToolResult = vi.fn(async (_scope, result) => result.kind === 'completed' ? { ...result, artifact: raw } : result)
     const result = await collect(f.harness.start(identity))

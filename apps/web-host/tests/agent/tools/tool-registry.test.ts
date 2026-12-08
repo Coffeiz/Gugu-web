@@ -196,13 +196,13 @@ test('send_item 通过生产工具注册器按授权 owner 解析文件并返回
   const resolvedOwners: string[] = []
   const sendFile = createScheduledSendFileTool(async (current, source) => {
     resolvedOwners.push(current.ownerId)
-    assert.deepEqual(source, { key: 'file', value: '/personal/合成报告.txt' })
+    assert.deepEqual(source, { key: 'path', value: '/personal/合成报告.txt' })
     return { file_path: '/personal/合成报告.txt', name: '合成报告', ext: 'txt', size_bytes: 4 }
   }, { open: async () => { throw new Error('文件路径不应请求 URL') }, stage: async () => { throw new Error('文件路径不应暂存') } })
   const registry = createAgentToolRegistry({ core: {} as SqlDataRuntime, sendFile,
     authorize: async (current, name) => authorized && current.ownerId === identity.ownerId && name === 'send_item' })
   assert.ok((await registry.capabilities(identity)).some(item => item.name === 'send_item'))
-  const result = await registry.tools.dispatch({ id: 'send-1', name: 'send_item', input: { file: '/personal/合成报告.txt' } }, scope())
+  const result = await registry.tools.dispatch({ id: 'send-1', name: 'send_item', input: { path: '/personal/合成报告.txt' } }, scope())
   assert.equal(result.kind, 'completed')
   if (result.kind === 'completed') {
     assert.equal(result.successful, true)
@@ -212,7 +212,7 @@ test('send_item 通过生产工具注册器按授权 owner 解析文件并返回
   assert.deepEqual(resolvedOwners, [identity.ownerId])
   authorized = false
   assert.equal((await registry.capabilities(identity)).some(item => item.name === 'send_item'), false)
-  const denied = await registry.tools.dispatch({ id: 'send-2', name: 'send_item', input: { file: '/personal/合成报告.txt' } }, scope())
+  const denied = await registry.tools.dispatch({ id: 'send-2', name: 'send_item', input: { path: '/personal/合成报告.txt' } }, scope())
   assert.equal(denied.kind, 'completed')
   if (denied.kind === 'completed') { assert.equal(denied.successful, false); assert.equal(denied.executed, false) }
   assert.deepEqual(resolvedOwners, [identity.ownerId])

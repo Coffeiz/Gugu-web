@@ -8,6 +8,7 @@ import { agentSessionPreviewPath } from '@gugu/desktop-contracts'
 
 type DesktopWindow = Window & { guguDesktop?: DesktopBridge }
 
+export function requestDesktopAgentSessions(command: { action: 'shellMode'; id: number; mode?: 'local' | 'isolated' }): Promise<{ mode: 'local' | 'isolated' }>
 export function requestDesktopAgentSessions(command: { action: 'model'; id: number; modelId?: string }): Promise<string | null>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'pins' }>): Promise<{ items: import('@gugu/core/agent-sessions').ConversationPin[] }>
 export function requestDesktopAgentSessions(command: { action: 'forgetMemory'; query: string; revision?: string }): Promise<{ count: number; revision: string }>
@@ -23,6 +24,7 @@ export function requestDesktopAgentSessions(command: Extract<import('@gugu/core/
 export function requestDesktopAgentSessions(command: { action: 'cancelRun'; id: number; runId: string }): Promise<import('@gugu/core/desktop').DesktopAgentRunCancellation>
 export function requestDesktopAgentSessions(command: { action: 'events'; id: number; runId?: string; after?: number; stateOnly?: true }): Promise<import('@gugu/core/desktop').DesktopAgentEventPage>
 export function requestDesktopAgentSessions(command: Extract<import('@gugu/core/desktop').DesktopAgentSessionCommand, { action: 'queue' }>): Promise<import('@gugu/core/desktop').DesktopAgentQueueSnapshot | import('@gugu/core/desktop').DesktopAgentImportedQueue[] | Record<string, unknown> | boolean | null>
+export function requestDesktopAgentSessions(command: { action: 'check-send-credits'; id?: number; modelId?: string }): Promise<boolean>
 export function requestDesktopAgentSessions(command: { action: 'list' }): Promise<DesktopAgentSession[]>
 export function requestDesktopAgentSessions(command: Extract<Parameters<DesktopBridge['agentSessions']>[0], { action: 'messages' | 'resume' | 'send' }>): Promise<DesktopAgentMessage[]>
 export function requestDesktopAgentSessions(command: { action: 'cancel'; id: number; operationId: string }): Promise<null>

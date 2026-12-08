@@ -70,6 +70,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'im.inbox.attachmentReference': ['platform', 'connectionId', 'sourceMessageId', 'sourceIndex'],
   'agent.sessions.list': [],
   'agent.sessions.model': ['id', 'modelId'],
+  'agent.sessions.shellMode': ['id', 'mode'],
   'agent.sessions.workspace': ['id', 'action', 'imPlatform', 'imConnectionId'],
   'agent.sessions.clearWorkspaceBindings': ['directoryId'],
   'agent.sessions.setWorkspace': ['id', 'action', 'directoryId', 'imPlatform', 'imConnectionId'],
@@ -397,6 +398,11 @@ export function validateCommandParams(method: string, params: Fields): void {
     safeInteger(params.id)
     if (params.action !== 'status' && params.action !== 'pause' && params.action !== 'cancel' && params.action !== 'resume')
       throw new CoreError('invalid_request', '目标任务操作无效')
+  }
+  if (method === 'agent.sessions.shellMode') {
+    safeInteger(params.id)
+    if (params.mode !== undefined && params.mode !== 'local' && params.mode !== 'isolated')
+      throw new CoreError('invalid_request', 'Shell 执行模式无效')
   }
   if (method === 'agent.sessions.workspace' || method === 'agent.sessions.setWorkspace' || method === 'agent.sessions.compact') {
     if ((params.imPlatform !== undefined || params.imConnectionId !== undefined)

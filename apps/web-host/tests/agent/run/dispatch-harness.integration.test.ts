@@ -21,19 +21,20 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 5 })
   try {
     await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text);
-      CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,content_json jsonb,files jsonb,references_json jsonb,run_outcome jsonb);
+      CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
       ${checkpointContextSql};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
       CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id text,receipt text,created_at timestamptz);
-      CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,status text);
-      CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,prompt_id integer,receipt text,completed_at timestamptz,claim_expires_at timestamptz);
+      CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,status text,expires_at timestamptz);
+      CREATE TABLE agent_interaction_bindings(user_id uuid,session_id integer,run_id text,prompt_id integer,interaction_id text,tool_call_id text);
+      CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,prompt_id integer,receipt text,completed_at timestamptz,created_at timestamptz,claim_expires_at timestamptz);
       CREATE TABLE agent_run_dispatch(sequence bigserial PRIMARY KEY,user_id uuid,session_id integer,run_id text,state text,message_id integer,nonce bytea,payload bytea,request_expires_at timestamptz,token text,fence bigint NOT NULL DEFAULT 0,lease_expires_at timestamptz,cancel_requested boolean NOT NULL DEFAULT false,blocked_reason text,UNIQUE(user_id,session_id,run_id));
       CREATE UNIQUE INDEX selected ON agent_run_dispatch(user_id,session_id) WHERE state='selected';`)
     await pool.query('INSERT INTO conversation_sessions(id,user_id) VALUES (1,$1)', [owner])
-    await pool.query("INSERT INTO conversation_messages VALUES (1,1,'user'),(2,1,'user')")
+    await pool.query("INSERT INTO conversation_messages(id,session_id,role) VALUES (1,1,'user'),(2,1,'user')")
     for (const [runId, message] of [['first', 1], ['second', 2]] as const) {
       const identity = { ownerId: owner, sessionId: '1', runId }
       await withPostgresTransaction(pool, async client => { assert.equal(await lockAgentRunSession(client, identity), true); await enqueueAgentRunLocked(client, 'synthetic-secret', identity, { userMessageId: message, locale: null, origin: null, accessVersion: 'a'.repeat(64), v: 2, source: 'web' }, 60) })
@@ -59,9 +60,24 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
     }
     let resolved!: () => void
     const finished = new Promise<void>(resolve => { resolved = resolve })
+    const failures: string[] = []
+    const fail = (name: string, error: unknown): never => {
+      failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`)
+      throw error
+    }
+    const tracedDispatch = new Proxy(dispatch, { get(target, key) {
+      const method = Reflect.get(target, key)
+      if (typeof method !== 'function') return method
+      return (...args: unknown[]) => {
+        try {
+          const result = Reflect.apply(method, target, args)
+          return result instanceof Promise ? result.catch(error => fail(String(key), error)) : result
+        } catch (error) { return fail(String(key), error) }
+      }
+    } })
     const runtime = createAgentDispatchRuntime({
       dispatch: {
-        ...dispatch,
+        ...tracedDispatch,
         async finish(lease) {
           const settled = await dispatch.finish(lease)
           if (settled && lease.identity.runId === 'second') resolved()
@@ -69,7 +85,7 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
         },
       },
       worker: { reconstruct },
-      supervisor: { publish: commands.publish, subscribe, diagnose: () => {}, recoveryIntervalMs: 1000 },
+      supervisor: { publish: commands.publish, subscribe, diagnose: code => { failures.push(code) }, recoveryIntervalMs: 1000 },
       chat: {
         cancellation,
         async prepare() { throw new Error('测试直接从持久队列恢复') },
@@ -82,7 +98,7 @@ test('持久调度经真实 PG、Redis 与 Harness 按顺序取消首轮并执�
     await runtime.start()
     const streamTimeout = new AbortController()
     const timeout = setTimeout(() => { streamTimeout.abort() }, 10000)
-    try { await Promise.race([finished, new Promise<never>((_, reject) => streamTimeout.signal.addEventListener('abort', () => reject(new Error('调度超时')), { once: true }))]) }
+    try { await Promise.race([finished, new Promise<never>((_, reject) => streamTimeout.signal.addEventListener('abort', () => reject(new Error('调度超时：' + failures.join('; '))), { once: true }))]) }
     finally { clearTimeout(timeout); await runtime.close() }
     assert.equal((await store.read({ ownerId: owner, sessionId: '1', runId: 'first' }))?.status, 'cancelled')
     assert.equal((await store.read({ ownerId: owner, sessionId: '1', runId: 'second' }))?.status, 'completed')

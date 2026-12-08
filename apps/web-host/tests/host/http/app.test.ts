@@ -118,9 +118,9 @@ test('file browsing is mounted behind user auth and receives the owner from Host
   })
   const token = createUserToken(userId, 1, secret)
 
-  const denied = await app.inject({ url: '/api/v1/files/1' })
+  const denied = await app.inject({ url: '/api/v1/files/by-path?path=personal/read.txt' })
   const allowed = await app.inject({
-    url: '/api/v1/files/1',
+    url: '/api/v1/files/by-path?path=personal/read.txt',
     headers: { authorization: `Bearer ${token}` },
   })
 
@@ -195,15 +195,15 @@ test('文件删除先认证并只向适配器传递 Host owner', async () => {
     fileDeletes: { async remove(...args) { calls.push(args) } },
   })
   const token = createUserToken(userId, 1, secret)
-  const denied = await app.inject({ method: 'DELETE', url: '/api/v1/files/8' })
+  const denied = await app.inject({ method: 'DELETE', url: '/api/v1/files/by-path?path=personal/delete.txt' })
   const allowed = await app.inject({
-    method: 'DELETE', url: '/api/v1/files/8',
+    method: 'DELETE', url: '/api/v1/files/by-path?path=personal/delete.txt',
     headers: { authorization: `Bearer ${token}`, 'x-undo-context-id': 'undo-context' },
   })
 
   assert.equal(denied.statusCode, 401)
   assert.equal(allowed.statusCode, 204)
-  assert.deepEqual(calls, [[userId, 8, 'undo-context', null]])
+  assert.deepEqual(calls, [[userId, 'personal/delete.txt', 'undo-context', null]])
 })
 
 test('文件正文更新先认证并只向适配器传递 Host owner', async () => {
@@ -228,9 +228,9 @@ test('文件正文更新先认证并只向适配器传递 Host owner', async () 
   })
   const token = createUserToken(userId, 1, secret)
   const payload = { content: '更新后的正文', version: 1 }
-  const denied = await app.inject({ method: 'PUT', url: '/api/v1/files/9/content', payload })
+  const denied = await app.inject({ method: 'PUT', url: '/api/v1/files/by-path/content?path=personal/edit.txt', payload })
   const allowed = await app.inject({
-    method: 'PUT', url: '/api/v1/files/9/content',
+    method: 'PUT', url: '/api/v1/files/by-path/content?path=personal/edit.txt',
     headers: { authorization: `Bearer ${token}`, 'x-undo-context-id': 'editor-tab' },
     payload,
   })
@@ -240,7 +240,7 @@ test('文件正文更新先认证并只向适配器传递 Host owner', async () 
   assert.deepEqual(allowed.json(), { id: 9, version: 2 })
   assert.equal(calls.length, 1)
   assert.equal(calls[0]![0], userId)
-  assert.equal(calls[0]![1], 9)
+  assert.equal(calls[0]![1], 'personal/edit.txt')
   assert.equal(calls[0]![2], payload.content)
   assert.equal(calls[0]![3], payload.version)
   assert.equal((calls[0]![4] as { undoContextId: string }).undoContextId, 'editor-tab')
@@ -265,15 +265,15 @@ test('文件恢复先认证并只向适配器传递 Host owner', async () => {
     fileRestores: { async restore(...args) { calls.push(args) } },
   })
   const token = createUserToken(userId, 1, secret)
-  const denied = await app.inject({ method: 'POST', url: '/api/v1/trash/8/restore' })
+  const denied = await app.inject({ method: 'POST', url: '/api/v1/trash/by-path/restore?path=trash/restore.txt' })
   const allowed = await app.inject({
-    method: 'POST', url: '/api/v1/trash/8/restore',
+    method: 'POST', url: '/api/v1/trash/by-path/restore?path=trash/restore.txt',
     headers: { authorization: `Bearer ${token}` },
   })
 
   assert.equal(denied.statusCode, 401)
   assert.equal(allowed.statusCode, 204)
-  assert.deepEqual(calls, [[userId, 8, null]])
+  assert.deepEqual(calls, [[userId, 'trash/restore.txt', null]])
 })
 
 test('POST /api/v1/auth/registration-code reports unavailable instead of an unregistered 404', async () => {
@@ -817,6 +817,7 @@ test('Agent pending queue routes use Host owner, protect claim tokens, and publi
     ['publish', userId, 7, 'client-synthetic'],
     ['replace', userId, 'import-one', [{ key: 8, text: '替换草稿', attachments: [], references: [] }]],
     ['claim', userId, 7, 'session-7', 3],
+    ['publish', userId, 7, 'client-synthetic'],
     ['release', userId, 7, 'session-7', 3, 'claim-token'],
     ['publish', userId, 7, 'client-synthetic'],
   ])

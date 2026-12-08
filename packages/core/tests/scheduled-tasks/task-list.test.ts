@@ -24,6 +24,7 @@ describe.each(['sqlite', 'postgres'] as const)('定时任务列表 %s', backend 
     try {
       if (backend === 'postgres') {
         await sql.raw(tablesSql('postgres').scheduledTasks).execute(db)
+        await sql`ALTER TABLE scheduled_tasks ADD COLUMN model_id TEXT`.execute(db)
         await sql`ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS execution_mode TEXT NOT NULL DEFAULT 'instruction'`.execute(db)
       }
       const owner = opened?.ownerId ?? randomUUID(), other = randomUUID()

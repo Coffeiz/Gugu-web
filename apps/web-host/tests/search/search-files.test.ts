@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { createGlobalSearchOperations, parseGlobalSearchQuery } from '@gugu/search'
+import { createGlobalSearchOperations, parseGlobalSearchQuery, scanFilesystem } from '@gugu/search'
 import { createMindFileReferences } from '../../src/modules/mind/file-references.js'
 import { createDiskFileSearchSources } from '../../src/modules/search/files.js'
 
@@ -78,4 +78,27 @@ test('全局搜索匹配 Shell 文件及非默认工作区相对路径，排除�
   } finally {
     await rm(root, { force: true, recursive: true })
   }
+})
+
+
+test('关键词扫描可越过旧条目上限，并在时间预算用尽时保留已扫描结果', async (context) => {
+  let now = 0
+  context.mock.method(performance, 'now', () => now)
+  const entries = Array.from({ length: 10_003 }, (_, index) => ({
+    name: String(index), relativePath: String(index), kind: 'file' as const,
+  }))
+  const matched: string[] = []
+  const result = await scanFilesystem({
+    roots: [{ id: 'test', label: '测试目录' }],
+    deadline: 5_000,
+    readDirectory: async () => entries,
+    onEntry(_root, entry) {
+      if (entry.name === '10001') {
+        matched.push(entry.name)
+        now = 5_000
+      }
+    },
+  })
+  assert.deepEqual(matched, ['10001'])
+  assert.deepEqual(result, { scannedEntries: 10_002, partial: true })
 })

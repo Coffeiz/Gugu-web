@@ -5,8 +5,14 @@ import type { AgentRunnerPorts,RunCoordination } from '../ports.js'
 import { cancellable } from './cancellation.js'
 import { sameRunIdentity } from './lifecycle.js'
 
+interface ProviderStreamLifetime {
+  signal: AbortSignal
+  abort(): void
+  close<T>(iterator: AsyncIterator<T>): ReturnType<NonNullable<AsyncIterator<T>['return']>> | undefined
+}
+
 /** 消费者退出时先中止网络，再回收迭代器，避免return等待未结束的next。 */
-export function providerStreamLifetime(signal: AbortSignal) {
+export function providerStreamLifetime(signal: AbortSignal): ProviderStreamLifetime {
   const controller = new AbortController()
   const abort = () => controller.abort()
   signal.addEventListener('abort', abort, { once: true })

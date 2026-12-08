@@ -70,7 +70,7 @@ test('群聊历史正文和引用原文按已解析昵称展示，未知平台 I
   const [message] = projectMessageBodiesWithMentions([{
     id: 20, role: 'user', content: '<@member-1> <@unknown>', files: null,
     created_at: new Date('2026-11-12T00:00:00Z'), is_display_body: true,
-    has_display_timeline: false, display_timeline: null, conversation_seq: '20',
+    has_display_timeline: false, display_timeline: null,
     run_id: null, round_id: null, quoted_text: '<@!other-bot> 你好',
   }], 'qq', new Map([['member-1', '小北'], ['other-bot', '二号小咕']]))
 
@@ -91,7 +91,7 @@ test('历史正文保留聊天恢复字段并按 Python 优先级生成发生时
   const [message] = projectMessageBodies([{
     id: 7, role: 'user', content: bodyMarker, files, created_at: createdAt,
     is_display_body: true, has_display_timeline: false, display_timeline: null,
-    conversation_seq: '4', run_id: 'run-4', round_id: 'round-2',
+     run_id: 'run-4', round_id: 'round-2',
     client_message_id: 'client-7', quoted_text: quoteMarker,
     references_json: [{ type: 'project', id: 9 }],
     platform_user_id: 'member-2', platform_user_name: '小北', platform_bot_user_id: 'bot-1',
@@ -115,7 +115,7 @@ test('历史正文保留聊天恢复字段并按 Python 优先级生成发生时
   const receivedOnly = projectMessageBodies([{
     id: 8, role: 'user', content: 'received', files: null, created_at: createdAt,
     is_display_body: true, has_display_timeline: false, display_timeline: null,
-    conversation_seq: '5', run_id: null, round_id: null,
+     run_id: null, round_id: null,
     im_platform_sent_ms: null, im_event_received_ms: eventReceivedAt,
   }])[0]
   assert.equal(receivedOnly?.occurredAt, new Date(eventReceivedAt).toISOString())

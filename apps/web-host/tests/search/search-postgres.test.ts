@@ -108,7 +108,7 @@ test('认证全局搜索以真实 PostgreSQL 返回归属会话标题和消息�
       CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,content text,created_at timestamptz);
       CREATE TABLE projects(id integer,user_id uuid,name text,contact_name text,current_stage text,deleted_at timestamptz,updated_at timestamptz);
       CREATE TABLE calendar_events(id integer,user_id uuid,title text,description text,contact_name text,deleted_at timestamptz,date date);
-      CREATE TABLE clients(id integer,user_id uuid,name text,contact text,email text,phone text,notes text,created_at timestamptz);
+      CREATE TABLE clients(id integer,user_id uuid,name text,contact text,email text,phone text,notes text,created_at timestamptz,address text);
       CREATE TABLE user_skills(id integer,owner_id uuid,name text,skill_id text,description_short text,description_long text,updated_at timestamptz);
       CREATE TABLE user_mcp_servers(id integer,user_id uuid,scope text,name text);
       CREATE TABLE scheduled_tasks(id integer,user_id uuid,name text,enabled boolean,end_at timestamptz,updated_at timestamptz);

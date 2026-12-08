@@ -8,7 +8,7 @@ test('Host 注入聊天服务时先认证，再用可信 owner 转发并返回 S
   const owners: string[] = []
   const app = createApp({ appName: '合成应用', isReady: async () => true,
     userAuth: { secret, async lookupUser(id) { return id === owner ? { id, username: 'sample', displayName: '示例', email: 'sample@example.invalid', avatarUrl: null, createdAt: null, timezone: null, emailSubscribed: false, imChannels: [], isActive: true, securityVersion: 1 } : null } },
-    agentChat: { async start(id) { owners.push(id); return (async function* () { yield { type: 'done' } })() }, async resume() { return null }, async cancel() { return null } },
+    agentChat: { async start(id) { owners.push(id); return (async function* () { yield { type: 'done' } })() }, async resume() { return null }, async wake() { return false }, async cancel() { return null } },
   })
   try {
     const denied = await app.inject({ method: 'POST', url: '/api/v1/agent/chat', payload: { message: '合成消息' } })

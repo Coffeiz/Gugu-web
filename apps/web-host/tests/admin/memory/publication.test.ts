@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -12,7 +13,6 @@ import { createPostgresRuntime, tablesSql } from '@gugu/core/data'
 import { planAccountMemoryCleanup } from '@gugu/core/memory/account-cleanup-preview'
 import { createAccountMemoryCleanupStorage } from '../../../src/modules/admin/memory-store.js'
 import { startServer } from '../../../src/main.js'
-import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
 import { createConfiguredByokEnvelope } from '../../../src/modules/byok/crypto.js'
 
 const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
@@ -35,8 +35,8 @@ test('维护写入中断后从真实 Local 文件恢复，RAG 和回执只提交
     for (const ddl of [sql.receipts, sql.ragJobs, sql.ragIndexEntries]) await pool.query(ddl)
     await pool.query("ALTER TABLE rag_index_jobs ADD CONSTRAINT synthetic_enqueue_failure CHECK (status<>'queued')")
     core = await createPostgresRuntime({ url: pgUrl!, schema })
-    const base = join(root, owner, '.agent')
-    const untouched = join(root, other, '.agent')
+    const base = join(root, owner, '.agent', 'memories')
+    const untouched = join(root, other, '.agent', 'memories')
     for (const folder of [base, untouched]) await mkdir(folder, { recursive: true })
     await writeFile(join(base, 'pattern.json'), '[{"id":"move","text":"已确认的稳定喜好"}]')
     await writeFile(join(base, 'profile.json'), '[]')
@@ -111,11 +111,9 @@ test('管理端生产入口只读预览，确认后发布并消费计划', {
   })
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
-    await pool.query('CREATE TABLE users (id uuid PRIMARY KEY)')
-    await pool.query('INSERT INTO users VALUES ($1)', [owner])
-    const sql = tablesSql('postgres')
-    for (const ddl of [sql.receipts, sql.ragJobs, sql.ragIndexEntries]) await pool.query(ddl)
-    const base = join(root, owner, '.agent')
+    await migratePostgres(pool, 'apply')
+    await pool.query("INSERT INTO users(id,username,email,hashed_password) VALUES ($1,'synthetic-memory','memory@example.test','synthetic-unusable')", [owner])
+    const base = join(root, owner, '.agent', 'memories')
     await mkdir(base, { recursive: true })
     const original = JSON.stringify([
       { id: 'move', text: '已确认的稳定喜好' }, { id: 'cached', text: '已缓存的模式' }, { id: 'missing', text: '需要补算的模式' },
@@ -137,22 +135,11 @@ test('管理端生产入口只读预览，确认后发布并消费计划', {
     await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
     const endpoint = provider.address()
     assert.ok(endpoint && typeof endpoint !== 'string')
-    await pool.query(`CREATE TABLE user_provider_credentials(
-      id serial PRIMARY KEY,user_id uuid,capability text,enabled boolean,provider text,base_url text,
-      model text,dimensions int,encrypted_value text,nonce text,encrypted_data_key text,key_version int
-    )`)
     const envelope = await createConfiguredByokEnvelope({ CREDENTIALS_MASTER_KEY: master }).encrypt('synthetic-embedding-key')
     await pool.query(`INSERT INTO user_provider_credentials
-      (user_id,capability,enabled,provider,base_url,model,dimensions,encrypted_value,nonce,encrypted_data_key,key_version)
-      VALUES ($1,'embedding',TRUE,'local',$2,'synthetic-embedding',2,$3,$4,$5,$6)`,
+      (user_id,capability,enabled,provider,api_format,base_url,model,dimensions,encrypted_value,nonce,encrypted_data_key,key_version,image,video,audio,image_detail,created_at,updated_at)
+      VALUES ($1,'embedding',TRUE,'local','openai',$2,'synthetic-embedding',2,$3,$4,$5,$6,false,false,false,'auto',NOW(),NOW())`,
     [owner, `http://127.0.0.1:${endpoint.port}/v1`, envelope.ciphertext, envelope.nonce, envelope.encryptedDataKey, envelope.keyVersion])
-    await applyRagIndexMigration(pool)
-    await pool.query(`CREATE TABLE memory_reflection_cursors (
-      id bigserial PRIMARY KEY, owner_user_id uuid NOT NULL, platform text NOT NULL, bot_id text NOT NULL,
-      scope_type text NOT NULL, scope_id text NOT NULL, scope_version integer NOT NULL, updated_at timestamptz NOT NULL
-    ); CREATE TABLE memory_scope_tombstones (
-      owner_user_id uuid NOT NULL, platform text NOT NULL, bot_id text NOT NULL, scope_type text NOT NULL, scope_id text NOT NULL
-    )`)
     await pool.query(`INSERT INTO rag_index_jobs(user_id,source_type,source_id,version,operation,status,generation,completed_generation,attempts,created_at,updated_at)
       SELECT $1,source.name,'','','refresh','ready',1,1,0,NOW(),NOW()
       FROM unnest(ARRAY['project','calendar','note','scheduled_task','conversation','canvas','knowledge','memory']) source(name)`, [owner])

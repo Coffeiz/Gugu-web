@@ -15,7 +15,7 @@ test('PostgreSQL Mind Undo 状态机和跨资源预览', async () => {
   const admin = new pg.Pool({ connectionString: url }), schema = `gugu_undo_${randomUUID().replaceAll('-', '')}`
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const runtime = await createPostgresRuntime({ url, schema }), db = runtime.db
-  try { await sql.raw(tablesSql('postgres').mindNodes).execute(db); await sql.raw(tablesSql('postgres').undo).execute(db); await sql.raw(tablesSql('postgres').receipts).execute(db); await contract(db, 'postgres', undefined, createRuntimeUndoTransactionPort(runtime)); await runtimeOperationContract(runtime, '11111111-1111-4111-8111-111111111111') }
+  try { await sql.raw(tablesSql('postgres').mindNodes).execute(db); await sql.raw(tablesSql('postgres').undo).execute(db); await sql.raw(tablesSql('postgres').ragJobs).execute(db); await sql.raw(tablesSql('postgres').receipts).execute(db); await contract(db, 'postgres', undefined, createRuntimeUndoTransactionPort(runtime)); await runtimeOperationContract(runtime, '11111111-1111-4111-8111-111111111111') }
   finally { await runtime.close(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
 })
 
@@ -29,6 +29,7 @@ test('PostgreSQL 写入或提交失败回滚，通知失败后重试不重复通
   try {
     await sql.raw(tablesSql('postgres').mindNodes).execute(db)
     await sql.raw(tablesSql('postgres').undo).execute(db)
+    await sql.raw(tablesSql('postgres').ragJobs).execute(db)
     const owner = '11111111-1111-4111-8111-111111111111', stamp = '2026-01-01 00:00:00.000000+00:00'
     await db.insertInto('mind_nodes').values({ id: 1, user_id: owner, kind: 'note', title: '测试', content_md: '', content_plain: '', color: null, ref_type: null, ref_id: null, ref_snapshot: null, origin: 'user', indexed_at: null, indexed_hash: null, version: 1, captured_at: stamp, created_at: stamp, updated_at: stamp, deleted_at: null }).execute()
     const snapshot = { kind: 'note', title: '测试', content_md: '', content_plain: '', color: null, captured_at: stamp, deleted_at: null }

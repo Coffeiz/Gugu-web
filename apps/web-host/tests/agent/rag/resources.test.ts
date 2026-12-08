@@ -1,3 +1,4 @@
+import { awaitRagReady } from '../../helpers/rag-ready.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -178,9 +179,9 @@ test('Web RAG resource factory 将 search_conversations 与 owner read_knowledge
     assert.equal(queryCalls, 0, '重建阶段绑定 Provider 不得在 Harness 激活 dispatch lease 前访问 RAG 授权')
     const identity = lease.identity
     const definitions = await resources.preparation.configuration(identity, new AbortController().signal)
-    assert.deepEqual(definitions.toolNames, ['search_conversations', 'search_memory', 'use_skill', 'list_skills', 'list_clients', 'list_projects', 'search_tools', 'read_knowledge', 'save_knowledge', 'update_knowledge', 'create_client', 'update_client', 'create_event', 'update_event'])
+    assert.deepEqual(definitions.toolNames, ['search_conversations', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools', 'read_knowledge', 'save_knowledge', 'update_knowledge', 'create_contact', 'update_contact', 'create_event', 'update_event'])
     const visibleTools = await resources.toolRegistry.capabilities(identity)
-    assert.deepEqual(visibleTools.map(tool => tool.name).sort(), ['create_client', 'create_event', 'list_clients', 'list_projects', 'list_skills', 'read_knowledge', 'save_knowledge', 'search_conversations', 'search_memory', 'search_tools', 'update_client', 'update_event', 'update_knowledge', 'use_skill'])
+    assert.deepEqual(visibleTools.map(tool => tool.name).sort(), ['create_contact', 'create_event', 'list_contacts', 'list_projects', 'list_skills', 'read_knowledge', 'save_knowledge', 'search_conversations', 'search_memory', 'search_tools', 'update_contact', 'update_event', 'update_knowledge', 'use_skill'])
     const skillResult = await resources.toolRegistry.tools.dispatch({ id: 'load-skill', name: 'use_skill', input: { id: 'S1' } }, {
       identity, roundId: '1', signal: new AbortController().signal, loadedSkills: {}, resolution: null,
       execute: async () => { throw new Error('Skill 加载不能执行宿主命令') },
@@ -309,10 +310,10 @@ test('Web RAG resource factory formats conversation citations with the trusted o
       workspaceBinding: null, contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion,
     }
     const resources = await factory(lease, { selection } as never)
-    const result = await resources.ragContext({
+    const result = await awaitRagReady(() => resources.ragContext({
       ownerId, sessionId: lease.identity.sessionId, query: '部署评审', history: [],
       beforeMessageId: null, snapshotText: '',
-    } as never, new AbortController().signal)
+    } as never, new AbortController().signal))
     assert.match(JSON.stringify(result), /2026-01-02 20:34/u)
   } finally {
     await core?.close()

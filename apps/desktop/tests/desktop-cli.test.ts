@@ -67,6 +67,9 @@ it('在开发和打包入口之间切换，保留用户自定义脚本', async (
     expect(development).toContain("exec '" + runtime.node + "' ")
     expect(development).toContain("含'\\''引号/gugu.cjs")
     expect((await stat(launcher)).mode & 0o777).toBe(0o755)
+    const nextConnection = join(home, '另一个账号', 'cli-connection.json')
+    await registerMacCli(home, resources, nextConnection, runtime)
+    expect(await readFile(launcher, 'utf8')).toContain(nextConnection)
     await registerMacCli(home, resources, connection)
     expect(await readFile(launcher, 'utf8')).toBe(packaged)
 

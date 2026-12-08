@@ -50,8 +50,8 @@ html[data-theme='dark'][data-family] {
   /* Dark secondary actions use surface-based fills instead of the light glass literals. */
   --action-secondary-fill: var(--surface-soft);
   --action-secondary-fill-hover: var(--surface-soft-hover);
-  --action-secondary-border: var(--border-default);
-  --action-secondary-border-hover: var(--border-hover);
+  --action-secondary-border: color-mix(in srgb, var(--content-primary) 16%, transparent);
+  --action-secondary-border-hover: color-mix(in srgb, var(--content-primary) 30%, transparent);
   --action-secondary-fg: var(--content-secondary);
   --action-secondary-fg-hover: var(--content-primary);
 

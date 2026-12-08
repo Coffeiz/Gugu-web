@@ -43,7 +43,6 @@ function setup(rowsOverride?: Record<string, unknown>[]) {
           risk_action: count >= 10 ? 'suspended' : count >= 5 ? 'throttled' : 'logged' }
       }), total: rows.length, window_minutes: windowMinutes, policy_window_minutes: 5 }
     },
-    now: () => new Date('2026-11-13T12:34:56.000Z'),
   })
   return { app, calls, set queryError(error: Error | undefined) { queryError = error }, cleanup: () => app.close() }
 }

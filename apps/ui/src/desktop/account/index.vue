@@ -72,13 +72,21 @@ watch(serverAddress, (address, _previous, onCleanup) => {
 }, { immediate: true })
 const username = ref('')
 const rememberedAccountKey = computed(() => desktopLoginAccountKey(serverAddress.value))
-watch(rememberedAccountKey, key => {
+watch(rememberedAccountKey, (key, _previous, onCleanup) => {
   if (registering.value) return
   try {
     username.value = key ? window.localStorage.getItem(key) ?? '' : ''
   } catch {
     username.value = ''
   }
+  if (!available || !key) return
+  const initial = username.value
+  let current = true
+  onCleanup(() => { current = false })
+  void desktopRemoteAccount.rememberedLogin(serverAddress.value).then(result => {
+    if (current && !registering.value && username.value === initial && result.state === 'signed-out' && result.rememberedUsername)
+      username.value = result.rememberedUsername
+  }).catch(() => {})
 }, { immediate: true })
 const email = ref('')
 watch(email, resetCode)
@@ -256,7 +264,7 @@ onUnmounted(() => {
       <form v-if="account.state === 'connected' && account.provider === 'managed'" class="remote-profile" @submit.prevent="saveProfile">
         <div class="pm-field">
           <label class="pm-field-name" for="desktop-saas-display-name">{{ t('sharedUi.nickname') }}</label>
-          <input id="desktop-saas-display-name" v-model="displayName" class="form-input" autocomplete="nickname" maxlength="100" :disabled="busy" @input="profileSaved = false" />
+          <input id="desktop-saas-display-name" v-model="displayName" class="form-input" autocomplete="nickname" :placeholder="account.user.username" maxlength="100" :disabled="busy" @input="profileSaved = false" />
         </div>
         <div class="pm-field"><span class="pm-field-name">{{ t('sharedUi.username') }}</span><div class="pm-static">{{ account.user.username }}</div></div>
         <div class="pm-field"><span class="pm-field-name">{{ t('sharedUi.email') }}</span><div class="pm-static">{{ account.user.email }}</div></div>

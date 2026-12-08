@@ -6,7 +6,7 @@ import pg from 'pg'
 import { withBorrowedMindPostgres, withBorrowedPostgresQuery, type BorrowedPostgresQuery } from '../../../src/data/borrowed-postgres.js'
 import { applyMindUndoWithPostgresClient } from '../../../src/mind/undo-postgres-client.js'
 import { applyMindUndoInTransaction } from '../../../src/mind/undo-adapter.js'
-import type { Database } from '../../../src/data/schema.js'
+import { tablesSql, type Database } from '../../../src/data/schema.js'
 
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
 if (!url) throw new Error('PG 契约必须显式提供隔离测试连接')
@@ -87,6 +87,7 @@ test('借用同一 PG 事务并约束生命周期、并发和 savepoint', async 
     await withBorrowedMindPostgres(client, async db => { assert.equal((await sql<{ n: number }>`SELECT 1 AS n`.execute(db)).rows[0]!.n, 1) })
     assert.equal((await client.query('SELECT 1 AS n')).rows[0].n, 1)
     await client.query('CREATE TEMP TABLE mind_nodes (id int PRIMARY KEY,user_id uuid,kind text,title text,content_md text,content_plain text,color text,captured_at timestamptz,deleted_at timestamptz,version int,ref_snapshot json,updated_at timestamptz)')
+    await client.query(tablesSql('postgres').ragJobs.replace('CREATE TABLE', 'CREATE TEMP TABLE'))
     const owner = '11111111-1111-4111-8111-111111111111'
     await client.query("INSERT INTO mind_nodes VALUES (1,$1,'note',NULL,'正文','正文',NULL,'2020-01-01Z',NULL,1,NULL,CURRENT_TIMESTAMP)", [owner])
     await client.query('BEGIN')

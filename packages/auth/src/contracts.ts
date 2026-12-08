@@ -31,6 +31,20 @@ export const onlineDevicesSchema = z.object({
 })
 export type OnlineDevices = z.infer<typeof onlineDevicesSchema>
 
+export const remoteCreditBalancesSchema = z.object({
+  balance: z.object({ balance: z.number().nonnegative() }),
+  monthly: z.object({
+    monthlyCredits: z.number().int().nonnegative(),
+    used: z.number().nonnegative(),
+    remaining: z.number().nonnegative(),
+  }),
+}).transform(({ balance, monthly }) => ({
+  paid: balance.balance,
+  monthlyFree: monthly.monthlyCredits,
+  freeRemaining: monthly.remaining,
+}))
+export type RemoteCreditBalances = z.output<typeof remoteCreditBalancesSchema>
+
 export const saasLoginBodySchema = remoteLoginBodySchema.extend({
   device_id: deviceIdSchema.optional(),
 })
@@ -137,11 +151,11 @@ export const remotePasswordChangeSchema = changePasswordBodySchema.extend({
 }).strict()
 export type RemotePasswordChange = z.infer<typeof remotePasswordChangeSchema>
 
-export type RemoteAccountAction = RemoteAccountDelete | RemotePasswordChange | ProjectSyncAction | MemorySyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
+export type RemoteAccountAction = { action: 'remembered-login'; server?: string } | { action: 'cached-profile' | 'cached-sync-status' } | RemoteAccountDelete | RemotePasswordChange | ProjectSyncAction | MemorySyncAction | { origin: string; accountId: string; action: 'refresh-profile' }
   | { origin: string; accountId: string; action: 'save-profile'; displayName: string | null }
 
 export type RemoteAccountState = (
-  | { state: 'signed-out'; lastCustomServer?: string }
+  | { state: 'signed-out'; lastCustomServer?: string; rememberedUsername?: string }
   | { state: 'connected'; origin: string; user: RemoteUser; enterpriseProjects?: true; enterpriseWorkspace?: true; workspaceSeedAvailable?: true; enterpriseTaskNotices?: true; provider?: 'managed'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean; memorySyncEnabled?: boolean }
   | { state: 'offline' | 'expired'; origin: string }
 ) & { workspaceChanged?: true }

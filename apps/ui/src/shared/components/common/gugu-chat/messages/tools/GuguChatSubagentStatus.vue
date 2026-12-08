@@ -201,25 +201,27 @@ function onFocusOut(event: FocusEvent) {
           </li>
         </ul>
       </div>
-      <section v-if="selected" class="subagent-preview" tabindex="0" :aria-label="selected.id">
-        <div class="subagent-heading">{{ selected.name || t('chatUi.subagent') }} <code>{{ selected.id }}</code></div>
-        <template v-if="selectedSnapshot?.task">
-          <strong>{{ t('chatUi.subagentTask') }}</strong>
-          <MarkdownView class="subagent-task" :text="selectedSnapshot.task" render-math />
-        </template>
-        <div v-if="displayedRound" class="subagent-round">
-          <strong>{{ t('chatUi.subagentRound', { number: displayedRound.number }) }}</strong>
-          <MarkdownView v-for="(text, index) in displayedRound.messages" :key="index" :text="text" render-math />
-          <ul v-if="displayedRound.tools.length" class="subagent-tools">
-            <li v-for="(tool, index) in displayedRound.tools" :key="index">{{ tool }}</li>
-          </ul>
-        </div>
-        <template v-if="finalMessage">
-          <strong>{{ t('chatUi.subagentFinal') }}</strong>
-          <MarkdownView :text="finalMessage" render-math />
-        </template>
-        <p v-if="!displayedRound && !finalMessage">{{ t('chatUi.subagentNoRound') }}</p>
-      </section>
+      <div v-if="selected" class="subagent-preview-host" data-markdown-table-overlay-host>
+        <section class="subagent-preview" tabindex="0" :aria-label="selected.id">
+          <div class="subagent-heading">{{ selected.name || t('chatUi.subagent') }} <code>{{ selected.id }}</code></div>
+          <template v-if="selectedSnapshot?.task">
+            <strong>{{ t('chatUi.subagentTask') }}</strong>
+            <MarkdownView class="subagent-task" :text="selectedSnapshot.task" render-math />
+          </template>
+          <div v-if="displayedRound" class="subagent-round">
+            <strong>{{ t('chatUi.subagentRound', { number: displayedRound.number }) }}</strong>
+            <MarkdownView v-for="(text, index) in displayedRound.messages" :key="index" :text="text" render-math />
+            <ul v-if="displayedRound.tools.length" class="subagent-tools">
+              <li v-for="(tool, index) in displayedRound.tools" :key="index">{{ tool }}</li>
+            </ul>
+          </div>
+          <template v-if="finalMessage">
+            <strong>{{ t('chatUi.subagentFinal') }}</strong>
+            <MarkdownView :text="finalMessage" render-math />
+          </template>
+          <p v-if="!displayedRound && !finalMessage">{{ t('chatUi.subagentNoRound') }}</p>
+        </section>
+      </div>
     </div>
   </div>
 </template>
@@ -237,11 +239,12 @@ function onFocusOut(event: FocusEvent) {
   position: absolute; z-index: 5; inset: 100% auto auto 50%;
   transform: translateX(-50%); display: grid; gap: var(--space-xs);
 }
-.subagent-popovers:not(.stack-details) .subagent-preview {
+.subagent-preview-host { position: relative; min-inline-size: 0; }
+.subagent-popovers:not(.stack-details) .subagent-preview-host {
   position: absolute; inset: 0 calc(100% + var(--space-xs)) auto auto;
   inline-size: var(--subagent-detail-width); box-sizing: border-box;
 }
-.subagent-popovers:not(.stack-details):has(.subagent-preview)::before {
+.subagent-popovers:not(.stack-details):has(.subagent-preview-host)::before {
   content: ''; position: absolute; inset: 0 100% 0 auto; inline-size: var(--space-xs);
 }
 .subagent-popover, .subagent-preview {

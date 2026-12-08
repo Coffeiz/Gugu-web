@@ -61,7 +61,7 @@ test('Agent discovery and dispatch recheck permission, and uncertain remote outc
   const denied = fixture({ authorize: async () => false })
   assert.deepEqual(await denied.ports.capabilities(identity), [{ name: 'list_projects', schema: { type: 'function', function: { name: 'list_projects', parameters: { type: 'object' } } } }])
   const deniedResult = await denied.ports.tools.dispatch(call, scope)
-  assert.deepEqual(deniedResult, { kind: 'completed', value: { error: '没有权限使用此工具' }, successful: false, mutated: false, executed: false })
+  assert.deepEqual(deniedResult, { kind: 'completed', value: { error: '工具不存在或未开放' }, successful: false, mutated: false, executed: false })
   assert.equal(denied.dispatched.length, 0)
 
   const uncertain = fixture({ runtime: { async dispatchForAgent() { calls += 1; return { uncertain: true } } } })
@@ -93,6 +93,6 @@ test('外呼前拒绝按未执行回执记录，MCP server 执行错误仍保守
 
 test('同轮包含 MCP 工具时串行执行，避免并发外部副作用', async () => {
   const { ports } = fixture()
-  assert.deepEqual(await ports.tools.plan([call, { ...call, id: 'tool-2' }], identity), { mode: 'serial' })
+  assert.deepEqual(await ports.tools.plan!([call, { ...call, id: 'tool-2' }], identity), { mode: 'serial' })
 })
 

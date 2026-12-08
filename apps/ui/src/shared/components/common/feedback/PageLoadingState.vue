@@ -11,7 +11,7 @@ const visible = useDelayedSkeleton(() => true)
 <template>
   <div class="page-loading-state" :aria-busy="true">
     <FirstUseEmptyState v-if="!props.delayed || visible" class="page-loading-state__content" :title="label || t('common.status.loading')">
-      <template #icon><Icon name="resource.marketplace" :size="24" /></template>
+      <template #icon><Icon name="status.loading" :size="24" /></template>
     </FirstUseEmptyState>
   </div>
 </template>

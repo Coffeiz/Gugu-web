@@ -54,7 +54,7 @@ it('工作区 Agent 查询拒绝未通过文件服务校验的登记结果', asy
   await expect(queries.list(owner)).rejects.toMatchObject({ code: 'storage_error' })
 })
 
-it('桌面会话绑定持久化目录身份、可读取和解除，且拒绝跨 owner 或群聊绑定', async () => {
+it('桌面会话绑定持久化目录身份、可读取和解除，且拒绝跨 owner 或 IM 越权绑定', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-workspace-binding-'))
   const path = join(directory, 'core.db')
   await initializeSqlite(path)
@@ -80,7 +80,9 @@ it('桌面会话绑定持久化目录身份、可读取和解除，且拒绝跨 
       .resolves.toEqual({ workspace: null })
     await sql`UPDATE conversation_sessions SET chat_type='group' WHERE user_id=${user} AND id=${session.id}`.execute(runtime.db)
     await expect(manageDesktopSessionWorkspace(runtime.db, ownerId, session.id, 'bind', available[0]!.id, list))
-      .rejects.toMatchObject({ code: 'invalid_request' })
+      .resolves.toMatchObject({ workspace: { directory_id: available[0]!.id } })
+    await expect(manageDesktopSessionWorkspace(runtime.db, ownerId, session.id, 'bind', available[0]!.id, list, { platform: 'qq', connectionId: 'wrong' }))
+      .rejects.toMatchObject({ code: 'not_found' })
   } finally {
     await runtime.close()
     await rm(directory, { recursive: true, force: true })

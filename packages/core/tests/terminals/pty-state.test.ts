@@ -36,7 +36,7 @@ test('PTY 启动落库复核 owner、mode、session/workspace 和 closed 状态'
     assert.equal(running.ptyCols, 120)
     assert.equal(running.ptyRows, 32)
     assert.equal(running.closedAt, null)
-    assert.equal(state.native.prepare('SELECT status,pty_pid,pty_sandbox_id FROM terminal_sessions WHERE id=?').get('term-open')?.status, 'running')
+    assert.equal((state.native.prepare('SELECT status,pty_pid,pty_sandbox_id FROM terminal_sessions WHERE id=?').get('term-open') as { status: string })?.status, 'running')
     await assert.rejects(markTerminalPtyRunning(state.db, 'sqlite', other, 'term-open', {
       workspaceId: 41, pid: 655, sandboxId: 'foreign', cols: 120, rows: 32,
     }), (error: unknown) => (error as { code?: string }).code === 'not_found')
@@ -51,9 +51,9 @@ test('PTY 自然退出只关闭非 terminated 会话且保留显式停止优先�
   try {
     const exited = await markTerminalPtyExited(state.db, 'sqlite', owner, 'term-open', () => new Date('2026-11-17T12:01:00.000Z'))
     assert.equal(exited, true)
-    assert.equal(state.native.prepare('SELECT status,closed_at FROM terminal_sessions WHERE id=?').get('term-open')?.status, 'exited')
+    assert.equal((state.native.prepare('SELECT status,closed_at FROM terminal_sessions WHERE id=?').get('term-open') as { status: string })?.status, 'exited')
     assert.equal(await markTerminalPtyExited(state.db, 'sqlite', owner, 'term-closed'), false)
-    assert.equal(state.native.prepare('SELECT status FROM terminal_sessions WHERE id=?').get('term-closed')?.status, 'terminated')
+    assert.equal((state.native.prepare('SELECT status FROM terminal_sessions WHERE id=?').get('term-closed') as { status: string })?.status, 'terminated')
     assert.equal(await markTerminalPtyExited(state.db, 'sqlite', other, 'term-open'), false)
   } finally { await state.db.destroy(); state.native.close() }
 })

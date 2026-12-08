@@ -34,7 +34,7 @@ test('损坏的持久索引元数据返回脱敏状态，修复重建后可继�
         && !error.message.includes('PRIVATE_SENTINEL'))
 
       const now = '2026-01-01 00:00:00.000000'
-      await runtime.db.insertInto('rag_index_jobs').values({
+      await runtime.db.withTables<{ rag_index_jobs: Record<string, unknown> }>().insertInto('rag_index_jobs').values({
         user_id: ownerId.replaceAll('-', ''), source_type: 'conversation', source_id: 'corrupt-source',
         pending_source_ids: JSON.stringify(['corrupt-source']), version: '', operation: 'upsert',
         status: 'queued', generation: 1, completed_generation: 0, attempts: 0,
@@ -44,7 +44,7 @@ test('损坏的持久索引元数据返回脱敏状态，修复重建后可继�
         conversation: async () => documents,
       })
       assert.equal(await rebuild(new AbortController().signal), 'ready')
-      const job = await runtime.db.selectFrom('rag_index_jobs').select('status')
+      const job = await runtime.db.withTables<{ rag_index_jobs: Record<string, unknown> }>().selectFrom('rag_index_jobs').select('status')
         .where('source_type', '=', 'conversation').executeTakeFirst()
       assert.deepEqual(job, { status: 'ready' })
       const recovered = await reader.snapshot(ownerId)

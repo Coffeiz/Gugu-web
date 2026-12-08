@@ -44,7 +44,7 @@ export function createGreetingGenerator(ports: GreetingGeneratorPorts | (Omit<Gr
       return ''
     }
   }
-  return async function generate(ownerId: string, requestedLocale: string | null | undefined, signal = new AbortController().signal): Promise<{ text: string; enabled: boolean }> {
+  return async function generate(ownerId: string, requestedLocale: string | null | undefined, signal: AbortSignal = new AbortController().signal): Promise<{ text: string; enabled: boolean }> {
     if (!ownerId.trim()) throw new TypeError('问候身份无效')
     if (!ports.enabled()) return { text: '', enabled: false }
     const locale = normalizeGreetingLocale(requestedLocale), key = `agent:greeting:v2:${ownerId}:${locale}`

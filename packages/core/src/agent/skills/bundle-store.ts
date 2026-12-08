@@ -44,12 +44,15 @@ export async function readSkillBundle(dataRoot: string, ownerId: string, storage
 export const readUserSkillBundle = (dataRoot: string, ownerId: string, slug: string) => readSkillBundle(dataRoot, ownerId, 'user', slug)
 export const readClawHubSkillBundle = (dataRoot: string, ownerId: string, slug: string) => readSkillBundle(dataRoot, ownerId, 'clawhub', slug)
 
-function bundleEnabled(metadata: Record<string, unknown>) {
+function bundleFields(metadata: Record<string, unknown>): Record<string, unknown> {
   const extension = metadata.metadata
   const gugu = extension && typeof extension === 'object' && !Array.isArray(extension)
     ? (extension as Record<string, unknown>).gugu : undefined
-  return !(gugu && typeof gugu === 'object' && !Array.isArray(gugu)
-    && (gugu as Record<string, unknown>).enabled === false)
+  return gugu && typeof gugu === 'object' && !Array.isArray(gugu) ? gugu as Record<string, unknown> : {}
+}
+
+function bundleEnabled(metadata: Record<string, unknown>) {
+  return bundleFields(metadata).enabled !== false
 }
 
 /** 停用状态保存在技能文档的 Gugu 元数据，缺省为启用。 */
@@ -88,10 +91,7 @@ export async function listUserSkillBundles(dataRoot: string, ownerId: string) {
   const entries = []
   for (const item of skills) {
     const document = await readSkillBundle(dataRoot, ownerId, item.storage_source, item.slug)
-    const extension = document.metadata.metadata
-    const gugu = extension && typeof extension === 'object' && !Array.isArray(extension)
-      ? (extension as Record<string, unknown>).gugu : undefined
-    const fields = gugu && typeof gugu === 'object' && !Array.isArray(gugu) ? gugu as Record<string, unknown> : {}
+    const fields = bundleFields(document.metadata)
     entries.push({ id: item.slug, name: document.name, description_short: document.description,
       description_long: typeof fields.description_long === 'string' ? fields.description_long : null,
       category: typeof fields.category === 'string' ? fields.category : 'personal',
@@ -153,12 +153,14 @@ export async function discoverSkillBundles(dataRoot: string, ownerId: string, so
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return { skills: [], invalid: [] }
     throw error
   }
-  const skills: Array<{ slug: string; name: string; description: string; path: string; contentDigest: string; storage_source: SkillStorageSource }> = []
+  const skills: Array<{ slug: string; name: string; description: string; path: string; contentDigest: string; storage_source: SkillStorageSource; related_tools: string[] }> = []
   const invalid: string[] = []
   for (const slug of names.sort()) {
     try {
       const skill = await readSkillBundle(dataRoot, ownerId, source, slug)
-      skills.push({ slug, name: skill.name, description: skill.description, path: skill.path, contentDigest: skill.contentDigest, storage_source: source })
+      const related = bundleFields(skill.metadata).related_tools
+      skills.push({ slug, name: skill.name, description: skill.description, path: skill.path, contentDigest: skill.contentDigest, storage_source: source,
+        related_tools: Array.isArray(related) ? related.filter((tool): tool is string => typeof tool === 'string') : [] })
     } catch {
       invalid.push(slug)
     }
@@ -181,6 +183,7 @@ export async function createFileSkillDefinitions(options: {
     name: skill.name,
     description: skill.description,
     source: 'user' as const,
+    related_tools: skill.related_tools,
     storage_source: skill.storage_source,
     path: options.mapPath(skill.path, skill.slug, skill.storage_source),
     async load(identity: RunIdentity, signal: AbortSignal) {

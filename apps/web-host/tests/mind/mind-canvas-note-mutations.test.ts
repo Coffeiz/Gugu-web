@@ -9,7 +9,7 @@ import {
 const ownerId = 'synthetic-canvas-note-owner'
 const metadata = { undoContextId: 'canvas-note-tab', clientId: 'canvas-note-client', mutationId: 'canvas-note-mutation' }
 const note = {
-  id: 8, kind: 'canvas_note', title: '新标题', contentMd: '正文', color: 'teal',
+  id: 8, kind: 'canvas_note', title: '新标题', contentMd: '正文', color: 'project:teal',
   capturedAt: '2026-11-14T01:00:00.000+00:00', version: 2,
   createdAt: '2026-11-14T01:00:00.000+00:00', updatedAt: '2026-11-14T02:00:00.000+00:00',
   deletedAt: null, refType: null, refId: null, refSnapshot: null,
@@ -36,12 +36,12 @@ test('canvas note creation applies Python defaults, color validation, Markdown i
   const service = createMindCanvasNoteMutations(runtime)
 
   const result = await service.create(ownerId, 4, {
-    title: '  想法  ', contentMd: '# 画布便签\n\n- 做事', color: 'blue', x: 16, y: -5, w: 100, h: 900,
+    title: '  想法  ', contentMd: '# 画布便签\n\n- 做事', color: 'project:sky', x: 16, y: -5, w: 100, h: 900,
   }, metadata)
 
   assert.equal(result.id, item.id)
   assert.deepEqual(persistedInput, {
-    title: '想法', contentMd: '# 画布便签\n\n- 做事', color: 'blue', x: 16, y: -5, w: 180, h: 420, z: 0,
+    title: '想法', contentMd: '# 画布便签\n\n- 做事', color: 'project:sky', x: 16, y: -5, w: 180, h: 420, z: 0,
   })
   assert.deepEqual(order, [`create:${ownerId}:4:canvas-note-tab`, 'publish'])
   assert.deepEqual(event, {

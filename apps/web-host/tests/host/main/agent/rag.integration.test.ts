@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -9,12 +10,6 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Pool } from 'pg'
 import { startServer } from '../../../../src/main.js'
-import { applyAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
-import { applyAgentRunMigration } from '@gugu/database/postgres/migrations/0003_agent_run'
-import { applyWebDomainMigration } from '@gugu/database/postgres/migrations/0002_web_domain'
-import { applyRagIndexMigration } from '@gugu/database/postgres/migrations/0011_rag_index'
-import { applyTrashPurgeMigration } from '@gugu/database/postgres/migrations/0009_trash_purge'
-import { applyFilesystemAuthorizationMigration } from '@gugu/database/postgres/migrations/0005_filesystem_authorization'
 
 const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
@@ -64,13 +59,9 @@ test('生产 Node Agent 经 HTTP/SSE 触发 RAG Worker，隔离历史检索及 L
     const providerAddress = provider.address()
     assert.ok(providerAddress && typeof providerAddress !== 'string')
     await admin.query(`CREATE SCHEMA "${schema}"`)
-    assert.equal(await applyAgentBaseMigration(pool), 'applied')
-    assert.equal(await applyFilesystemAuthorizationMigration(pool), 'applied')
-    assert.equal(await applyWebDomainMigration(pool), 'applied')
-    assert.equal(await applyAgentRunMigration(pool), 'applied')
-    assert.equal(await applyRagIndexMigration(pool), 'applied')
-    assert.equal(await applyTrashPurgeMigration(pool), 'applied')
-    await pool.query('CREATE TABLE data_import_jobs (id uuid PRIMARY KEY, user_id uuid NOT NULL, status text NOT NULL)')
+    assert.equal(await migratePostgres(pool, 'check'), 'pending')
+    assert.deepEqual((await Promise.all([migratePostgres(pool, 'apply'), migratePostgres(pool, 'apply')])).sort(), ['applied', 'unchanged'])
+    assert.equal(await migratePostgres(pool, 'check'), 'applied')
 
     const config = join(root, 'config.test.json')
     await writeFile(config, JSON.stringify({ agent: { memory_enabled: false } }))

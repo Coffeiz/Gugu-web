@@ -4,7 +4,7 @@ import { desktopPreferenceSyncKeys, parseSyncedPreferences, type SyncedPreferenc
 import { DesktopError } from '../core-host.js'
 
 export function createDesktopPreferenceSync(request: typeof fetch, changed: () => void,
-  readLocal?: () => Promise<SyncedPreferences>) {
+  readLocal?: () => Promise<SyncedPreferences>, mirrorLocal?: (patch: SyncedPreferences) => Promise<unknown>) {
   let session: RemoteSession | null = null
   let cached: SyncedPreferences = {}
   let tail: Promise<unknown> = Promise.resolve()
@@ -29,11 +29,13 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
     const data = parseSyncedPreferences(await response.json())
     if (!data) throw new DesktopError('preferences_sync_failed', '账号通用设置响应无效')
     if (session !== target) return
+    let local: SyncedPreferences | undefined
     if (!patch && !initialized && readLocal) {
-      const local = await readLocal()
+      local = await readLocal()
       if (session !== target) return
+      const localPreferences = local
       const missing = Object.fromEntries(desktopPreferenceSyncKeys.flatMap(key =>
-        !(key in data) && local[key] != null ? [[key, local[key]]] : []))
+        !(key in data) && localPreferences[key] != null ? [[key, localPreferences[key]]] : []))
       if (Object.keys(missing).length) {
         await exchange(target, missing, true)
         if (session === target) initialized = true
@@ -45,6 +47,13 @@ export function createDesktopPreferenceSync(request: typeof fetch, changed: () =
     if (JSON.stringify(next) === JSON.stringify(cached)) return
     cached = next
     changed()
+    if (mirrorLocal) {
+      const baseline = local ?? await readLocal?.().catch(() => undefined)
+      if (session !== target) return
+      const changedFields = Object.fromEntries(desktopPreferenceSyncKeys.flatMap(key =>
+        key in data && data[key] !== baseline?.[key] ? [[key, data[key]]] : []))
+      if (Object.keys(changedFields).length) await mirrorLocal(changedFields).catch(() => {})
+    }
   }
 
   function refresh(): Promise<void> {

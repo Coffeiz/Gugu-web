@@ -108,6 +108,7 @@ function savedRequest() {
   const checkpoint: Parameters<typeof restoreAgentRequestPrefix>[1] = {
     identity,
     accessScopeHash: '运行作用域',
+    capabilities: null,
     sourceEffects: { sessionSnapshot: {
       expectedEpoch: 4,
       phase: 'hit',

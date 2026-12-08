@@ -108,7 +108,7 @@ test('生产 Host 对没有新增消息的 IM scope 仍调用模型并生成计�
     assert.deepEqual(start.json(), { ok: true, total: 1 })
     let status: Record<string, unknown> | undefined
     for (let check = 0; check < 100; check++) {
-      const result = await host.app.inject({ url: `${endpoint}/status`, headers })
+      const result: import('fastify').LightMyRequestResponse = await host.app.inject({ url: `${endpoint}/status`, headers })
       assert.equal(result.statusCode, 200)
       status = result.json()
       if (status?.status === 'done') break

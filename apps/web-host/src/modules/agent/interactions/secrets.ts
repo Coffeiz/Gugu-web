@@ -26,13 +26,18 @@ function errorStatus(error: CoreError): 400 | 404 | 409 {
 }
 
 /** PostgreSQL 只提供锁与事务；owner、凭据槽位、敏感值及终态规则由共享 Core 用例执行。 */
+function validatePorts(ports: SecretInteractionPorts) {
+  if (!ports || typeof ports.encrypt !== 'function' || typeof ports.enqueue !== 'function' || typeof ports.invalidate !== 'function') throw new TypeError('凭据交互服务未完整配置')
+}
+
 export function createPostgresSecretInteraction(pool: Pick<Pool, 'connect'>, ports: SecretInteractionPorts) {
+  validatePorts(ports)
   return (ownerId: string, promptId: number, values: Record<string, string> | null) =>
     withPostgresTransaction(pool, client => consumeSecretInteractionLocked(client, ports, ownerId, promptId, values))
 }
 
 export async function consumeSecretInteractionLocked(client: PoolClient, ports: SecretInteractionPorts, ownerId: string, promptId: number, values: Record<string, string> | null) {
-  if (!ports || typeof ports.encrypt !== 'function' || typeof ports.enqueue !== 'function' || typeof ports.invalidate !== 'function') throw new TypeError('凭据交互服务未完整配置')
+  validatePorts(ports)
 
   const store = {
     transaction<T>(run: (tx: SecretInteractionTransaction) => Promise<T>) {

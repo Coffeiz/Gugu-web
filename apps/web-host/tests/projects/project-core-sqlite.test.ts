@@ -149,12 +149,12 @@ test('Core 项目恢复/Undo 经过临时 SQLite 与真实 Host 文件端口，�
       projects: { async apply({ tx, row, mode }) {
         const store: ProjectUndoTransaction = {
           async getOwned(kind, id, user) {
-            if (kind === 'project') { const value = await getProject(tx as Session, user, id); return value ? { ...value, contact_name: value.client } : null }
+            if (kind === 'project') { const value = await getProject(tx as Session, user, Number(id)); return value ? { ...value, contact_name: value.client } : null }
             if (kind === 'file') return (await sql<{ payload: string }>`SELECT payload FROM fixture_project_files WHERE path=${id} AND json_extract(payload,'$.user_id')=${user}`.execute(tx)).rows.map(value => JSON.parse(value.payload))[0] ?? null
             return null
           },
           async update(kind, id, user, fields) {
-            if (kind === 'project') { await tx.updateTable('projects').set({ deleted_at: fields.deleted_at == null ? null : databaseTime(String(fields.deleted_at), 'sqlite'), version: sql<number>`version+1` }).where('id', '=', id).where('user_id', '=', key).execute(); return store.getOwned(kind, id, user) }
+            if (kind === 'project') { await tx.updateTable('projects').set({ deleted_at: fields.deleted_at == null ? null : databaseTime(String(fields.deleted_at), 'sqlite'), version: sql<number>`version+1` }).where('id', '=', Number(id)).where('user_id', '=', key).execute(); return store.getOwned(kind, id, user) }
             if (kind === 'file') { const current = await store.getOwned(kind, id, user); await updateFile(tx as Session, { ...current, ...fields, version: Number(current!.version) + 1 } as ProjectTrashFile); return store.getOwned(kind, String(fields.path ?? id), user) }
             throw new Error('不支持的夹具资源')
           },

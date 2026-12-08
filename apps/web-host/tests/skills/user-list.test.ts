@@ -80,12 +80,12 @@ test('Skills first-load returns owner skill rows without triggering tool discove
   const digest = 'a'.repeat(64)
   const updated = await app.inject({ method: 'PATCH', url: '/api/v1/skills/files/demo',
     headers: { authorization: `Bearer ${createUserToken(ownerId, 1, secret)}`, 'x-undo-context-id': 'editor' },
-    payload: { expectedDigest: digest, patch: { enabled: false } } })
+    payload: { source: 'clawhub', expectedDigest: digest, patch: { enabled: false } } })
   assert.equal(updated.statusCode, 200)
   assert.deepEqual(updated.json(), { id: 'demo', content_digest: digest })
   const deleted = await app.inject({ method: 'POST', url: '/api/v1/skills/files/demo/delete',
     headers: { authorization: `Bearer ${createUserToken(ownerId, 1, secret)}`, 'x-undo-context-id': 'editor' },
-    payload: { expectedDigest: digest } })
+    payload: { source: 'clawhub', expectedDigest: digest } })
   assert.equal(deleted.statusCode, 200)
   assert.deepEqual(deleted.json(), { id: 'demo' })
   assert.equal(response.statusCode, 200)

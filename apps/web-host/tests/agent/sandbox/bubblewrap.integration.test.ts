@@ -83,7 +83,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     let adminSystemEnabled = false
     const read = createAgentShellSnapshotReader(pool, core.db, async () => ({
       shellEnabled: true, shellSystemEnabled: adminSystemEnabled, shellDangerousEnabled: true, sandboxEnabled: true, sandboxReady: true,
-      filesystemAuthorizationEnabled: true, networkProfile: 'none',
+      filesystemAuthorizationEnabled: true, networkProfile: 'none', terminalMode: 'auto', egressProxyUrl: undefined, egressProxyError: undefined,
     }))
     function registryFor(lease: ShellLease) {
       const confirmation = createWebAgentToolConfirmation({

@@ -353,8 +353,21 @@ onMounted(() => {
 .canvas-panel { display: flex; flex-direction: column; width: 190px; }
 .projects-panel { width: 284px; }
 .cd-list { box-sizing: border-box; max-height: none; overflow: visible; padding: 0 9px 9px; }
-.project-list { display: flex; flex-direction: column; width: 284px; min-height: 0; gap: 0; }
-.project-list-scroll { flex: 1 1 auto; max-height: none; overflow-y: auto; min-height: 0; padding-bottom: 9px; scrollbar-gutter: auto; }
+.project-list {
+  --project-drawer-inset: 9px;
+  display: flex; flex-direction: column; width: 284px; min-height: 0; gap: 0;
+  padding-inline: var(--project-drawer-inset);
+}
+.project-list-scroll {
+  flex: 1 1 auto; max-height: none; overflow-y: auto; min-height: 0; padding-bottom: 9px; scrollbar-gutter: auto;
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--project-drawer-inset));
+}
+/* 把裁切边界延伸到抽屉侧边，筛选框、分组和卡片仍沿用原来的内容宽度。 */
+.project-list-scroll, .project-group-content {
+  margin-inline: calc(-1 * var(--project-drawer-inset));
+  padding-inline: var(--project-drawer-inset);
+}
 
 .project-search {
   position: sticky;
@@ -393,7 +406,7 @@ onMounted(() => {
   font: 700 12px var(--font-sans); color: rgba(0,0,0,.62); letter-spacing: .03em;
   text-align: left; transition: background .12s;
 }
-.project-group-title:hover { background: rgba(0,0,0,.04); }
+.project-group-title:hover { background: var(--sidebar-item-hover); }
 .project-group-title > span:nth-last-child(2) { margin-left: auto; font-size: 10px; font-weight: 400; color: rgba(0,0,0,.38); font-variant-numeric: tabular-nums; }
 .project-group-chevron { margin-left: 3px !important; }
 .project-status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }

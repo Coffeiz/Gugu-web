@@ -247,7 +247,7 @@ describe('个人设置中的 IM 群权限', () => {
   it('Telegram 群开关启用后显示独立回应、记忆与成员工具策略并写回 Bot 设置', async () => {
     mocks.list.mockResolvedValue({ items: [{
       id: 7, platform: 'telegram', enabled: true, group_chat_enabled: false,
-      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'read_file', 'send_file'],
+      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'read_file', 'send_item'],
     }] })
     mocks.update.mockResolvedValue({})
     host = document.createElement('div')
@@ -280,7 +280,7 @@ describe('个人设置中的 IM 群权限', () => {
     contextTool.click()
     await flushUi()
     expect(mocks.update).toHaveBeenCalledWith(7, {
-      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'send_file', 'group_context_search'],
+      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'send_item', 'group_context_search'],
     })
   })
 
@@ -636,7 +636,7 @@ it('桌面 QQ 通过本机接口生成并显示私聊绑定码', async () => {
   } finally { vi.unstubAllGlobals() }
 })
 
-it('桌面连接偏好经本机桥接保存，网关保活默认开启且可持久关闭', async () => {
+it('桌面 IM 工具显示偏好经本机桥保存并在重挂载后恢复', async () => {
   const saved = { imToolDisplayMode: 'all', showIntermediateReplies: false, keepGatewayOnline: undefined as boolean | undefined }
   const appearance = vi.fn(async () => ({ ok: true, result: { ...saved } }))
   const updateAppearance = vi.fn(async (patch: Partial<typeof saved>) => {
@@ -654,14 +654,10 @@ it('桌面连接偏好经本机桥接保存，网关保活默认开启且可持�
     const slow = () => Array.from(host!.querySelectorAll<HTMLButtonElement>('button'))
       .find(button => button.textContent?.trim() === 'profileImUi.toolDisplaySlowOnly')
     const intermediate = () => host!.querySelector<HTMLButtonElement>('[aria-label="profileImUi.toggleIntermediateReplies"]')
-    const keepOnline = () => host!.querySelector<HTMLButtonElement>('[aria-label="profileImUi.keepGatewayOnline"]')
-    expect(keepOnline()?.getAttribute('aria-pressed')).toBe('true')
-    keepOnline()?.click()
     slow()?.click()
     intermediate()?.click()
     await vi.waitFor(() => {
       expect(updateAppearance.mock.calls).toEqual([
-        [{ keepGatewayOnline: false }],
         [{ imToolDisplayMode: 'slow_only' }],
         [{ showIntermediateReplies: true }],
       ])
@@ -669,7 +665,6 @@ it('桌面连接偏好经本机桥接保存，网关保活默认开启且可持�
     app?.unmount()
     await mount()
     await vi.waitFor(() => {
-      expect(keepOnline()?.getAttribute('aria-pressed')).toBe('false')
       expect(slow()?.getAttribute('aria-pressed')).toBe('true')
       expect(intermediate()?.getAttribute('aria-pressed')).toBe('true')
     })

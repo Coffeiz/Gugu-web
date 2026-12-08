@@ -60,7 +60,7 @@ test('定时 MCP 经 SDK 执行，按任务及当前确认模式授权，并拒�
     await pool.query(`CREATE TABLE scheduled_tasks (id int PRIMARY KEY,user_id uuid,enabled boolean,name text,payload text,
       channels text,delivery_targets jsonb,authorized_tools jsonb,email_attachment_file_paths jsonb,workspace_id int,
       filesystem_authorization_grant_id int,schedule_kind text,end_at timestamptz,last_run_failed boolean,
-      event_id int,execution_mode text NOT NULL DEFAULT 'instruction');
+      event_id int,model_id text,execution_mode text NOT NULL DEFAULT 'instruction');
       CREATE TABLE calendar_events(id int,user_id uuid,title text,date text,time text,deleted_at timestamptz);
       CREATE TABLE user_mcp_servers(id uuid PRIMARY KEY,user_id uuid,scope text,name text,transport text,endpoint text,
         encrypted_endpoint text,endpoint_nonce text,encrypted_endpoint_key text,endpoint_key_version int,command text,credential_slots jsonb,

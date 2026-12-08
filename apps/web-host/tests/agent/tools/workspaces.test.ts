@@ -35,8 +35,8 @@ function hostPort(overrides: Record<string, unknown> = {}) {
     core, pool, lease,
     async createDeclaration(ownerId, input) { return { id: input.projectId ?? Number(ownerId.length) } },
     async createDirectory(_ownerId, name) { return { id: name.length } },
-    async readWorkspace(ownerId, id) { return { workspace_id: id, name: '项目绑定', kind: 'project', project_id: 17, owner: ownerId } },
-    async listWorkspaces(ownerId) { return [{ id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
+    async readWorkspace(ownerId: string, id: number) { return { workspace_id: id, name: '项目绑定', kind: 'project', project_id: 17, owner: ownerId } },
+    async listWorkspaces(ownerId: string) { return [{ id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
     ...overrides,
   })
 }
@@ -48,8 +48,8 @@ test('真实 ToolRegistry dispatch 将两种工作区创建委托给 Host 领域
   const port = hostPort({
     async createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number; enabled: boolean }) { calls.push(['declaration', ownerId, input]); return { id: 51 } },
     async createDirectory(ownerId: string, name: string) { calls.push(['directory', ownerId, name]); return { id: 81 } },
-    async readWorkspace(ownerId, id) { return { workspace_id: id, name: '项目绑定', kind: 'project', project_id: 17, owner: ownerId } },
-    async listWorkspaces(ownerId) { return [{ id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
+    async readWorkspace(ownerId: string, id: number) { return { workspace_id: id, name: '项目绑定', kind: 'project', project_id: 17, owner: ownerId } },
+    async listWorkspaces(ownerId: string) { return [{ id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
   })
   const registry = createToolRegistry({ groups: [{ id: 'workspaces', name: '工作区', tools: [createWorkspaceTool(port)] }], authorize: async () => true })
   const dispatch = (input: unknown, id = 'create') => registry.tools.dispatch({ id, name: 'create_workspace', input }, scope)

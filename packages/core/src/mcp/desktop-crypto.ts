@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { desktopKeyFile } from '../shared/desktop-key-file.js'
+import { desktopKeyFile } from '../runtime/desktop-key-file.js'
 import type { McpEnvelopeCrypto } from './server-mutations.js'
 
 /** 桌面侧的数据库与加密密钥分别存放，运行收据只保留资源 ID。 */

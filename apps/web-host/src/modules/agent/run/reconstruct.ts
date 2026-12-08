@@ -12,7 +12,7 @@ import { createPersistentAgentRuntime, type PersistentAgentRuntimeOptions } from
 import { createPostgresAgentRunStore } from './store.js'
 import { acceptsWebAgentDispatchInput, type AgentDispatchLease } from './dispatch.js'
 import type { AgentUsageConfig } from './usage.js'
-import { persistRunCompaction, type PrepareCompactedReflection, type StageCompactedReflection } from '../chat/compact.js'
+import { persistRunCompaction, type StageCompactedReflection } from '../chat/compact.js'
 import { createCanonicalHistoryWriter } from '../chat/write.js'
 import type { AgentToolRegistryOptions, createAgentToolRegistry } from '../tools/registry.js'
 import { createMcpAgentToolPorts, type AgentMcpToolPortsOptions } from '../tools/mcp/ports.js'
@@ -128,7 +128,7 @@ export function createWebAgentRagResources(options: {
   compactionInstruction?: string
   /** Web 私聊反思与 Host Node 消费者共享签名模型范围。 */
   writeSessionTitle?: (lease: AgentDispatchLease, reply: string, complete: (prompt: string) => Promise<string>) => Promise<void>
-  reflection?: { enqueue(input: AgentReflectionTurn): Promise<boolean>; enabled?(): boolean; diagnose(): void; stageCompaction?: StageCompactedReflection; prepareCompaction?: PrepareCompactedReflection }
+  reflection?: { enqueue(input: AgentReflectionTurn): Promise<boolean>; enabled?(): boolean; diagnose(): void; stageCompaction?: StageCompactedReflection }
   remaining: Omit<WebAgentReconstructionResources, 'source' | 'ragContext' | 'toolRegistry' | 'preparation'> & {
     preparation: Omit<WebAgentReconstructionResources['preparation'], 'configuration'>
   }
@@ -240,9 +240,8 @@ export function createWebAgentRagResources(options: {
       } },
       compaction: compactionPort,
       async persistCompaction(state) {
-        if (options.compactionPool) await persistRunCompaction(options.compactionPool, state, compactionPort, lease.input.userMessageId, undefined,
-          reflectionEnabled() ? options.reflection?.stageCompaction : undefined,
-          reflectionEnabled() ? options.reflection?.prepareCompaction : undefined, options.delegateCompaction)
+        if (options.compactionPool) await persistRunCompaction(options.compactionPool, state, lease.input.userMessageId, undefined,
+          reflectionEnabled() ? options.reflection?.stageCompaction : undefined, options.delegateCompaction)
       },
     }
     return { ...options.remaining, ...(mcp ? { mcp } : {}), context, source, ragContext: rag.ragContext, toolRegistry: rag.toolRegistry,

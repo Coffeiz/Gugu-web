@@ -33,7 +33,7 @@ import { createSqlAgentPendingQueue, QueueConflict, type PendingQueueChange } fr
 import { createDesktopAgentEventReader } from './desktop-agent-events.js'
 import { AgentToolEventDetailsNotFoundError, AgentToolEventSessionNotFoundError, createSqlAgentToolEventDetails } from '../agent/sessions/tool-event-details.js'
 import { resetAgentSessionContext } from '../agent/sessions/delete-data.js'
-import { appendDesktopAgentTurn, clearDesktopWorkspaceBindings, createDesktopAgentSession, deleteDesktopAgentSession, renameDesktopAgentSession, listDesktopAgentSessions, manageDesktopSessionGoal, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage, readDesktopAgentMessages } from '../agent/sessions/desktop.js'
+import { appendDesktopAgentTurn, clearDesktopWorkspaceBindings, createDesktopAgentSession, deleteDesktopAgentSession, renameDesktopAgentSession, listDesktopAgentSessions, manageDesktopSessionGoal, manageDesktopSessionShellMode, manageDesktopSessionWorkspace, readDesktopAgentHistoryPage, readDesktopAgentMessages } from '../agent/sessions/desktop.js'
 import { createAgentSessionApplication } from '../agent/sessions/application.js'
 import { createSqlAgentSessionRepository } from '../agent/sessions/data.js'
 import { object, safeInteger } from '../shared/values.js'
@@ -571,6 +571,12 @@ try {
                 if (!rows.length) throw new CoreError('not_found', '会话不存在')
                 result = null
               }
+              break
+            }
+            case 'agent.sessions.shellMode': {
+              const { mode } = await manageDesktopSessionShellMode(runtime.db, ownerId, safeInteger(job.params.id),
+                job.params.mode as 'local' | 'isolated' | undefined)
+              result = { mode }
               break
             }
             case 'agent.sessions.workspace':

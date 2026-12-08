@@ -82,9 +82,9 @@
       :session-settling="sessionSettling"
       :history-state="historyState" :on-load-history="loadOlderHistory"
       :pending-queue="visiblePendingQueue" @remove-queued="removeQueued" @steer-queued="steerQueued" :on-change-queued="changeQueued" :queue-draft-loading="queueDraftLoading" @edit-queued="editQueuedMessage"
-      v-model:input-text="inputText"
-      :references="inputReferences" @update:references="inputReferences = $event"
-      :pending-att="pendingAtt" :att-uploading="attUploading"
+      :input-text="queueDraftPreview?.text ?? inputText" @update:input-text="!queueDraftPreview && (inputText = $event)"
+      :references="queueDraftPreview?.references ?? inputReferences" @update:references="!queueDraftPreview && (inputReferences = $event)"
+      :pending-att="queueDraftPreview?.attachments ?? pendingAtt" :att-uploading="attUploading"
       :recording="recording" :record-secs="recordSecs" :vw="vw"
       :voice-input-available="voiceInputAvailable"
       :on-remove-att="removeAtt"
@@ -149,7 +149,7 @@ import { selectionDraftEvent, type SelectionDraft } from '../selection/selection
 import { mailRecipientFromClick } from '@/api/mailLinks'
 import type { ChatHttpStreamAccess } from './conversation/chatHttpStream'
 import type { ChatInteractionAccess } from './interactions/chatInteractionAccess'
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { audioTrackKey, useAudioStore } from '@/stores/audio'
@@ -171,7 +171,7 @@ import { CHAT_REF_ACCEPTS, CHAT_REF_FAB_SURFACE_ID, findPendingTextInteractionId
 import { runtime } from '@/interaction/runtime'
 import { useRuntimeAction } from '@/interaction/runtime/vue'
 import { useChatAudio } from './audio/useChatAudio'
-import { useChatAttachments } from './composer/useChatAttachments'
+import { useChatAttachments, type DraftAttachmentTarget } from './composer/useChatAttachments'
 import { useChatActions } from './conversation/useChatActions'
 import { useChatInteractionResponses } from './interactions/useChatInteractionResponses'
 import { useChatMessageActions } from './messages/useChatMessageActions'
@@ -375,7 +375,6 @@ const {
 } = useChatWindow({
   windowRef: windowElRef,
   nativeResize: props.standalone,
-  composerRef,
   messagesEl,
 })
 
@@ -646,6 +645,7 @@ const {
       }
     }
   } : undefined,
+  captureDraftTarget: (): DraftAttachmentTarget => conversation.captureDraftAttachmentTarget(),
   uploadAttachment: props.uploadAttachment,
   deleteDraftAttachment: props.deleteDraftAttachment,
   onError: (text) => _chatTip(text),
@@ -729,9 +729,15 @@ watch(() => uiStore.pendingChatPrefill, async (prompt) => {
   composerRef.value?.focusEnd?.()
 }, { immediate: true })
 
-const visiblePendingQueue = computed(() => pendingQueue.value.filter(item => item.sessionId === sessionId.value))
-
-const queueDraftLoading = ref(false)
+const takingQueueDraft = shallowRef<(typeof pendingQueue.value)[number]>()
+const queueDraftPreview = computed(() => {
+  const item = takingQueueDraft.value
+  return item && item.sessionId === sessionId.value ? item : undefined
+})
+const queueDraftLoading = computed(() => Boolean(queueDraftPreview.value))
+const visiblePendingQueue = computed(() => pendingQueue.value.filter(item =>
+  item.sessionId === sessionId.value
+  && !(item.queueId === queueDraftPreview.value?.queueId && item.key === queueDraftPreview.value.key)))
 const recoveredQueueDrafts = new Map<number | null, { text: string; files: ChatFile[]; references: ChatReference[] }>()
 function hasComposerDraft() {
   return Boolean(inputText.value.trim() || pendingAtt.value.length || inputReferences.value.length || attUploading.value)
@@ -748,21 +754,20 @@ function restoreTakenQueueDraft() {
   return true
 }
 async function editQueuedMessage(item: (typeof pendingQueue.value)[number]) {
-  if (queueDraftLoading.value || item.sessionId !== sessionId.value) return
+  if (takingQueueDraft.value || recording.value || item.sessionId !== sessionId.value) return
   if (hasComposerDraft() || recoveredQueueDrafts.has(item.sessionId)) {
     showAppError(t('chatUi.queueFinishDraft'))
     return
   }
 
-  const targetSession = item.sessionId
   const draft = { text: item.text, files: [...item.attachments], references: [...item.references] }
-  queueDraftLoading.value = true
+  takingQueueDraft.value = item
   try {
     if (!await changeQueued(item.queueId, { kind: 'take', key: item.key, expectedText: item.text })) return
-    recoveredQueueDrafts.set(targetSession, draft)
+    recoveredQueueDrafts.set(item.sessionId, draft)
     restoreTakenQueueDraft()
   } finally {
-    queueDraftLoading.value = false
+    takingQueueDraft.value = undefined
   }
 }
 watch([sessionId, inputText, () => inputReferences.value.length, () => pendingAtt.value.length, attUploading],
@@ -821,7 +826,6 @@ async function runChatCommand(): Promise<boolean> {
       const draftUnchanged = inputText.value === draft
       if (draftUnchanged) {
         inputText.value = ''
-        composerRef.value?.resetHeight()
       }
       if (!('newSession' in result)) {
         _chatTip(result.text)
@@ -838,10 +842,12 @@ async function runChatCommand(): Promise<boolean> {
 }
 
 async function onChatSend() {
-  if (sessionSettling.value) return
+  if (sessionSettling.value || queueDraftLoading.value) return
   const promptId = pendingCustomPromptId.value
   if (!promptId) {
+    const generation = getViewGeneration()
     if (await runChatCommand()) return
+    if (generation !== getViewGeneration() || queueDraftLoading.value) return
     await send()
     return
   }
@@ -851,7 +857,6 @@ async function onChatSend() {
   await onInteractionTextSubmit(message, text)
   if (message.interaction.resolved) {
     inputText.value = ''
-    composerRef.value?.resetHeight()
   }
 }
 

@@ -5,6 +5,8 @@ import { Pool } from 'pg'
 import { migratePostgres } from '@gugu/database/postgres'
 import { clearWebReflectionIntervals, createPostgresWebReflectionIntervals } from '../../../src/modules/agent/memory/reflection/intervals.js'
 
+import { encryptEncryptedString } from '../../../src/adapters/security/encrypted-string.js'
+
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
 test('Web 反思冻结闲置区间，重启和失租后保持原窗口，并隔离后来消息', {
@@ -83,8 +85,6 @@ test('Web 反思冻结闲置区间，重启和失租后保持原窗口，并隔�
     await open().stageCompaction(pool, { ...identity, ownerId: other }, ['4'])
     await open().stageCompaction(pool, identity, ['5'])
     assert.equal(await open().claim(), null, '跨账号及非连续覆盖不领取')
-    const plan = await open().prepareCompaction(identity, ['4'])
-    assert.deepEqual(plan?.userIds, ['4'])
     const output = {
       daily: '合成候选',
       profile_add: [{ type: 'preference', text: '偏好清茶' }],
@@ -94,8 +94,13 @@ test('Web 反思冻结闲置区间，重启和失租后保持原窗口，并隔�
     try {
       await transaction.query('BEGIN')
       await open().stageCompaction(transaction, identity, ['4'])
-      await plan!.stage(transaction, { profile_remove: ['旧偏好'], summary: '旧摘要' }, '失效证据')
-      await plan!.stage(transaction, output, '合成证据')
+      // 模拟升级前已密封的候选，验证后台仍能消费历史数据。
+      const sealed = encryptEncryptedString('synthetic-candidate-secret', JSON.stringify({
+        owner, session: '10', ids: ['4'], output, evidence: '合成证据',
+      }))
+      await transaction.query(`UPDATE web_reflection_intervals
+        SET pending=jsonb_set(pending,'{0,compactionCandidate}',to_jsonb($2::text),true)
+        WHERE session_id=10 AND user_id=$1`, [owner, sealed])
       await transaction.query('COMMIT')
     } finally { transaction.release() }
     assert.doesNotMatch(JSON.stringify((await pool.query('SELECT pending FROM web_reflection_intervals')).rows), /合成候选/)

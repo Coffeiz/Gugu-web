@@ -316,10 +316,15 @@ describe('共享 SQL 数据契约', () => {
 
   it('桌面升级失败时回滚并保留一份备份，重试成功后清理自动备份', async () => {
     const path = file()
-    await initializeSqlite(path)
-    const initial = await openSqliteRuntime(path)
-    await initial.runtime.transaction(dataContext(initial.ownerId), data => data.projects.create({ name: '保留计划' }))
-    await initial.runtime.close()
+    const { initializeSchema } = await import('../../../../database/src/migrations/baseline/sqlite.js')
+    const { logicalMigrations } = await import('../../../../database/src/migrations/catalog.js')
+    const { migrateSqliteLogical } = await import('../../../../database/src/sqlite/logical-migrations.js')
+    const legacy = new SQLite(path)
+    initializeSchema(legacy)
+    migrateSqliteLogical(legacy, 'apply', logicalMigrations.filter(item => item.id <= '0056_desktop_im_reflection_job_columns'))
+    const initial = { ownerId: legacy.prepare("SELECT value FROM core_runtime_meta WHERE key='owner_id'").pluck().get() }
+    legacy.prepare("INSERT INTO projects(user_id,name,status,color,progress,stages_json,version,archived,created_at,updated_at) VALUES (?,'保留计划','pending','',0,'[]',1,0,'2026-01-01','2026-01-01')").run(String(initial.ownerId).replaceAll('-', ''))
+    legacy.close()
 
     const db = new SQLite(path)
     db.exec(`

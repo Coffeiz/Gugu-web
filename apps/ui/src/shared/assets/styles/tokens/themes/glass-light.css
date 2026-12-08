@@ -14,15 +14,21 @@
   --theme-border-hairline: rgba(255,255,255,.30); --theme-border-subtle: rgba(255,255,255,.42); --theme-border-default: rgba(255,255,255,.62); --theme-border-strong: rgba(255,255,255,.76); --theme-border-hover: rgba(255,255,255,.92);
   --theme-highlight-rest: rgba(255,255,255,.95); --theme-highlight-side: rgba(255,255,255,.55); --theme-highlight-hover: rgba(255,255,255,.98); --theme-highlight-hover-side: rgba(255,255,255,.65);
   --theme-sidebar-active-border: rgba(255,255,255,.62); --theme-sidebar-active-highlight: rgba(255,255,255,.85);
-  --theme-shadow-1: 0 2px 8px rgba(80,90,110,.055),inset 0 1px 0 rgba(255,255,255,.72);
-  --theme-shadow-2: 0 6px 18px rgba(80,90,110,.10),inset 0 1px 0 rgba(255,255,255,.86);
+  --theme-shadow-1: 0 2px 8px rgba(80,90,110,.055),0 10px 24px rgba(80,90,110,0),0 28px 56px rgba(60,70,100,0),inset 0 1px 0 rgba(255,255,255,.72);
+  --theme-shadow-2: 0 2px 6px rgba(80,90,110,.06),0 10px 24px rgba(80,90,110,.09),0 28px 56px rgba(60,70,100,.12),inset 0 1px 0 rgba(255,255,255,.86);
+  /* 外投影档：与 --theme-shadow-1/2 同样的三层，但不含 inset 高光。项目卡顶部高光由 ::before/::after
+     的 --project-card-highlight-* 负责，这里再带 inset 会叠出双线。 */
+  --theme-shadow-1-outer: 0 2px 8px rgba(80,90,110,.055),0 10px 24px rgba(80,90,110,0),0 28px 56px rgba(60,70,100,0);
+  --theme-shadow-2-outer: 0 2px 6px rgba(80,90,110,.06),0 10px 24px rgba(80,90,110,.09),0 28px 56px rgba(60,70,100,.12);
   --theme-shadow-3: 0 12px 36px rgba(60,70,100,.13),inset 0 1px 0 rgba(255,255,255,.94);
   --theme-shadow-4: 0 24px 64px rgba(20,25,50,.18),inset 0 1px 0 rgba(255,255,255,.95);
+  /* 按钮悬停小投影：静止档与悬停档都固定三层，层数一致才能平滑插值。 */
+  --theme-shadow-control-rest: 0 3px 5px rgba(80,90,110,0),0 10px 18px rgba(80,90,110,0),0 20px 36px rgba(80,90,110,0);
+  --theme-shadow-control: 0 3px 5px rgba(80,90,110,.06),0 10px 18px rgba(80,90,110,.09),0 20px 36px rgba(80,90,110,.11);
   --theme-topbar-bg: rgba(255,255,255,.18); --theme-topbar-bg-hover: rgba(255,255,255,.26); --theme-topbar-border: rgba(255,255,255,.30);
   --theme-topbar-shadow: 0 3px 14px rgba(80,90,110,.032),inset 0 1px 0 rgba(255,255,255,.34); --theme-topbar-shadow-hover: 0 5px 18px rgba(80,90,110,.052),inset 0 1px 0 rgba(255,255,255,.44);
-  --theme-project-overlay-start: rgba(255,255,255,.90); --theme-project-overlay-end: rgba(255,255,255,1);
+
   --theme-project-border: rgba(255,255,255,.72); --theme-project-hover-border: rgba(255,255,255,.82);
-  --theme-project-shadow: 0 2px 8px rgba(80,90,110,.07); --theme-project-hover-shadow: 0 6px 18px rgba(80,90,110,.13);
   --theme-project-sheen-rest: rgba(255,255,255,.12); --theme-project-highlight-rest: rgba(255,255,255,.90);
   --theme-project-sheen-hover: rgba(255,255,255,.55); --theme-project-sheen-hover-mid: rgba(255,255,255,.08); --theme-project-highlight-hover: rgba(255,255,255,1);
 }

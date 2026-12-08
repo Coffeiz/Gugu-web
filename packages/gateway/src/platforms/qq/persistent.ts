@@ -265,7 +265,7 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
     }
     await finishSource()
     if(event.payload.status==='completed')await close(typeof event.payload.text==='string'&&event.payload.text?event.payload.text:state.pendingRoundText??undefined)
-    else {await close();if(['failed','unknown'].includes(String(event.payload.status))&&typeof event.payload.text==='string'&&event.payload.text.trim())await close(event.payload.text)}
+    else {await close();if(event.payload.errorCode!=='insufficient_credits'&&['failed','unknown'].includes(String(event.payload.status))&&typeof event.payload.text==='string'&&event.payload.text.trim())await close(event.payload.text)}
     state.pendingRoundText=null
     state.stage='finished'
    }

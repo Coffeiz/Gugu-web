@@ -49,6 +49,7 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
         payload text NOT NULL DEFAULT '',
         cron varchar(60) NOT NULL,
         schedule_kind varchar(16) NOT NULL DEFAULT 'cron',
+        execution_mode varchar(16) NOT NULL DEFAULT 'instruction',
         start_at timestamptz,
         channels varchar(40) NOT NULL DEFAULT 'chat,im',
         enabled boolean NOT NULL DEFAULT true,

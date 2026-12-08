@@ -1,4 +1,4 @@
-import { agentSceneFingerprint } from '../scenes/index.js'
+import { agentSceneFingerprint } from '../scenes/policy.js'
 import { projectAgentToolBrief } from '../capabilities/brief.js'
 
 import type { CanonicalMessage,CanonicalSourceLoaderResult,CapabilityCatalog,ContextData,ContextLoadPolicy,CurrentTurnSources,HistoryIdentity,Json,PreparationIdentity,PreparedToolDefinition,RunCapabilities,RunIdentity,SessionSnapshotState } from '../models.js'
@@ -652,13 +652,15 @@ export async function prepareRunCapabilities(input: {
   })
   signal?.throwIfAborted()
   const fileGuidance = shellState === null ? '' : [
-    '文件操作优先用已授权的 shell，使用沙箱路径。先用 pwd 或 ls 确认可见目录。',
+    ports.workspaceSupported
+      ? '文件操作优先用已授权的 shell，使用沙箱路径。先用 pwd 或 ls 确认可见目录。'
+      : '桌面文件操作优先用已授权的 shell。用 pwd 或 ls 确认可见目录。',
     ports.workspaceSupported
       ? '个人文件在 /personal，用户创建的工作区在 /workspace/<工作区目录名>，项目文件在 /project 下。使用已知挂载路径，目录名和项目路径以实际返回为准。'
-      : '个人文件在 /personal。桌面项目目录不映射到 Shell 沙箱；不要把 /project 逻辑路径当作可访问的本机路径。',
+      : '桌面 Shell 使用工作区相对路径。/personal 和 /project 是文件工具逻辑路径，不能直接作为本机路径使用。',
     '浏览目录、查找文件、读取文本和普通文件操作用 shell。当前挂载、只读范围和写入确认规则照常生效；遇到权限限制先走正常授权流程。',
     ...(ports.workspaceSupported && names.includes('get_project') ? ['查询项目后优先用 get_project 返回的 location.value（kind 为 sandbox） 定位项目目录。'] : []),
-    ...(!ports.workspaceSupported && names.includes('get_project') ? ['get_project 返回的 location.value（kind 为 host_absolute） 是 Desktop 文件服务确认的本机绝对路径；沙箱 Shell 无法访问，必须使用获得授权的宿主机 Shell，并把该字段用作 cwd。历史消息中的 /project/... 是旧逻辑地址，不能当作本机路径；没有返回 location 时不得根据项目名推导路径。'] : []),
+    ...(!ports.workspaceSupported && names.includes('get_project') ? ['get_project 返回的 location.value（kind 为 host_absolute）是桌面文件服务确认的本机绝对路径。本机 Shell 可按授权使用该路径，隔离 Shell 仅可访问已挂载目录。需要指定命令起始目录时使用 workdir。没有返回 location 时不得根据项目名推导路径。'] : []),
     ...(names.includes('view_media') ? ['找到媒体文件后可用 view_media 的 path 查看内容。'] : []),
     ...(names.includes('delete_item') ? ['删除文件或文件夹时优先用 delete_item 移入回收站。'] : []),
   ].join('\n')

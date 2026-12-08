@@ -19,7 +19,7 @@ it('桌面记忆查询和模式向量使用相同标签并限制 owner', async (
   const transport: ProviderTransport = {
     async request(request) {
       requests.push(request)
-      const input = String(request.body.input)
+      const input = String((request.body as Record<string, unknown>).input)
       const embedding = input === '当前问题' ? [1, 0] : [0, 1]
       return {
         status: 200,

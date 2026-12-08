@@ -5,7 +5,7 @@ function fixture(schema: Record<string, unknown> = { source: 'agent', allow_text
   const prompt = { id: 7, ownerId: 'owner-a', sessionId: 12, kind: 'question', status: 'active', expiresAt: new Date('2026-11-17T12:00:00Z'), resolvedAt: null as Date | null, schema }
   const tx = {
     getOwnedPrompt: vi.fn(async (ownerId: string, promptId: number) => ownerId === prompt.ownerId && promptId === prompt.id ? prompt : null),
-    enqueueResume: vi.fn(async () => {}),
+    enqueueResume: vi.fn(async (_prompt: unknown, _eventId?: string) => {}),
     commit: vi.fn(async () => {}),
   }
   const store = { transaction: (run: (value: typeof tx) => Promise<unknown>) => run(tx) }

@@ -1,5 +1,5 @@
 import {
-  onlineDevicesSchema, remoteAccountDeleteSchema, remoteCapabilitiesSchema, remoteLoginInputSchema, remoteLoginResponseSchema, remoteRegistrationInputSchema, remoteSessionSchema, remoteUserSchema,
+  remoteCreditBalancesSchema, onlineDevicesSchema, remoteAccountDeleteSchema, remoteCapabilitiesSchema, remoteLoginInputSchema, remoteLoginResponseSchema, remoteRegistrationInputSchema, remoteSessionSchema, remoteUserSchema,
   type RemoteCapabilities, type RemoteLoginInput, type RemoteRegistrationInput, type RemoteSession, type RemoteUser,
 } from './contracts.js'
 
@@ -97,6 +97,18 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
   }
 
   return {
+    async creditBalances(session: RemoteSession) {
+      const send = bindRemoteSession(request)(session)
+      if (!send) throw new RemoteAuthError('invalid_request', '远程会话格式无效')
+      const response = await send('/api/v1/billing/credits', { signal: AbortSignal.timeout(5_000) })
+      if (!response.ok) {
+        await response.body?.cancel()
+        throw new RemoteAuthError('unavailable', '积分余额暂不可用')
+      }
+      const parsed = remoteCreditBalancesSchema.safeParse(await readRemoteJson(response))
+      if (!parsed.success) throw new RemoteAuthError('invalid_response', '积分余额响应无效')
+      return parsed.data
+    },
     async onlineDevices(session: RemoteSession, page: number) {
       const send = bindRemoteSession(request)(session)
       if (!send) throw new RemoteAuthError('invalid_request', '远程会话格式无效')

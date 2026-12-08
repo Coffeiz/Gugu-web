@@ -15,8 +15,14 @@
       --content-secondary: #686b7d;
       --action-primary: #7b7fb2;
       --action-primary-hover: #6e72a4;
-      --action-primary-bg: linear-gradient(to bottom, color-mix(in srgb, var(--action-primary) 94%, white), color-mix(in srgb, var(--action-primary) 94%, black));
-      --action-primary-bg-hover: linear-gradient(to bottom, color-mix(in srgb, var(--action-primary-hover) 94%, white), color-mix(in srgb, var(--action-primary-hover) 94%, black));
+      --action-primary-bg: var(--action-primary);
+      --action-primary-bg-hover: var(--action-primary-hover);
+      --action-primary-border: color-mix(in srgb, var(--action-primary) 72%, #000);
+      --action-secondary-border: color-mix(in srgb, var(--content-primary) 18%, transparent);
+      --action-secondary-border-hover: color-mix(in srgb, var(--action-primary) 46%, transparent);
+      --action-secondary-bg: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+      --surface-raised: rgba(255, 255, 255, .88);
+      --highlight-inset: rgb(255 255 255 / 14%);
       --content-on-accent: #fff;
       --control-bg: transparent;
       --control-bg-hover: rgba(255, 255, 255, .08);
@@ -35,8 +41,14 @@
       --content-secondary: #b0b2c4;
       --action-primary: #9094d0;
       --action-primary-hover: #a1a5df;
-      --action-primary-bg: linear-gradient(to bottom, color-mix(in srgb, var(--action-primary) 94%, white), color-mix(in srgb, var(--action-primary) 94%, black));
-      --action-primary-bg-hover: linear-gradient(to bottom, color-mix(in srgb, var(--action-primary-hover) 94%, white), color-mix(in srgb, var(--action-primary-hover) 94%, black));
+      --action-primary-bg: var(--action-primary);
+      --action-primary-bg-hover: var(--action-primary-hover);
+      --action-primary-border: color-mix(in srgb, var(--action-primary) 72%, #000);
+      --action-secondary-border: color-mix(in srgb, var(--content-primary) 16%, transparent);
+      --action-secondary-border-hover: color-mix(in srgb, var(--content-primary) 30%, transparent);
+      --action-secondary-bg: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+      --surface-raised: rgba(56, 56, 56, .92);
+      --highlight-inset: rgb(255 255 255 / 6%);
       --control-bg: transparent;
       --control-bg-hover: rgba(255, 255, 255, .08);
       --control-border: rgba(160, 165, 210, .34);
@@ -46,7 +58,7 @@
     }
 
     * { box-sizing: border-box; }
-    html { min-height: 100%; background: linear-gradient(160deg, var(--surface-page) 0%, var(--surface-page-end) 100%); }
+    html { min-height: 100%; background: var(--surface-page); }
     body {
       min-width: 320px;
       min-height: 100vh;
@@ -54,22 +66,11 @@
       display: grid;
       place-items: center;
       overflow: hidden;
-      background: linear-gradient(160deg, var(--surface-page) 0%, var(--surface-page-end) 100%);
+      background: var(--surface-page);
       color: var(--content-primary);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
     }
 
-    .glow {
-      position: fixed;
-      width: 420px;
-      height: 420px;
-      border-radius: 50%;
-      pointer-events: none;
-      filter: blur(78px);
-      opacity: .5;
-    }
-    .glow-a { top: -150px; left: -110px; background: color-mix(in srgb, var(--action-primary) 22%, transparent); }
-    .glow-b { right: -120px; bottom: -170px; background: color-mix(in srgb, var(--action-primary) 14%, transparent); }
 
     .card {
       position: relative;
@@ -88,11 +89,11 @@
     h1 { margin: 0 0 10px; color: var(--content-primary); font-size: 19px; }
     p { margin: 0 0 26px; color: var(--content-secondary); font-size: 13.5px; line-height: 1.7; }
     .actions { display: flex; justify-content: center; gap: 10px; }
-    a, button { padding: 10px 22px; border-radius: 11px; font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
-    .primary { color: var(--content-on-accent); background: var(--action-primary-bg); border: 0; }
+    a, button { box-sizing: border-box; height: 34px; padding: 8px 14px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; }
+    .primary { color: var(--content-on-accent); background: var(--action-primary-bg); border: 1px solid var(--action-primary-border); box-shadow: inset 0 1px 0 var(--highlight-inset); }
     .primary:hover { background: var(--action-primary-bg-hover); }
-    .ghost { color: var(--control-fg); background: var(--control-bg); border: 1px solid var(--control-border); }
-    .ghost:hover { color: var(--control-fg-strong); background: var(--control-bg-hover); }
+    .ghost { color: var(--content-primary); background: var(--action-secondary-bg); border: 1px solid var(--action-secondary-border); box-shadow: inset 0 1px 0 var(--highlight-inset); }
+    .ghost:hover { background: var(--surface-raised); border-color: var(--action-secondary-border-hover); }
     @media (prefers-color-scheme: dark) {
       html:not([data-theme]) { --surface-page: #202132; --surface-page-end: #151624; --surface-glass: rgba(39, 41, 63, .78); --border-strong: rgba(160, 165, 210, .24); --content-primary: #f1f1f7; --content-secondary: #b0b2c4; --action-primary: #9094d0; --action-primary-hover: #a1a5df; --control-border: rgba(160, 165, 210, .34); --control-fg: #f1f1f7; --control-fg-strong: #f1f1f7; --elevation-window: 0 18px 50px rgba(0, 0, 0, .28); }
     }
@@ -100,8 +101,6 @@
   </style>
 </head>
 <body>
-  <div class="glow glow-a"></div>
-  <div class="glow glow-b"></div>
   <main class="card">
     <div class="code">404</div>
     <h1 data-title>咕？这页面飞走了</h1>

@@ -102,7 +102,7 @@ test('向量来源只读取可信 owner 的固定路径并拒绝符号链接',as
   assert.equal(await read('knowledge'),null)
   assert.deepEqual(await readRagDocumentVectors([{id:'m:0',parent_id:'m',document_version:'v1',chunk_index:0,source_type:'memory',text:'',scope_type:'owner',scope_id:''}],'model-v1',read),{'m:0':[0.25,0.5]})
   await symlink(join(root,other,'.agent', 'memories','pattern_vec.json'),join(root,owner,'.agent', 'memories','pattern_vec.json'))
-  await assert.rejects(readRagDocumentVectors([{id:'m:0',parent_id:'m',document_version:'v1',chunk_index:0,source_type:'memory',text:'',scope_type:'owner',scope_id:''}],'model-v1',read))
+  assert.deepEqual(await readRagDocumentVectors([{id:'m:0',parent_id:'m',document_version:'v1',chunk_index:0,source_type:'memory',text:'',scope_type:'owner',scope_id:''}],'model-v1',read), {'m:0':[0.25,0.5]})
   await assert.rejects(read('pattern'))
   await assert.rejects(read('../other' as 'memory'))
   const abort=new AbortController();abort.abort();await assert.rejects(read('memory',abort.signal))

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  cfg: { agent: { enabled: true }, search: { deep_research_provider: 'tavily', similar_image_provider: 'baidu_qianfan', tavily_api_key: '' } },
+  cfg: { agent: { conv_compress_enabled: true, greeting_enabled: false, parallel_tool_execution_enabled: true, parallel_tool_max_concurrency: 4 }, search: { deep_research_provider: 'tavily', similar_image_provider: 'baidu_qianfan', tavily_api_key: '' } },
   saveConfig: vi.fn(),
 }))
 vi.mock('@/stores/config', () => ({ useConfigStore: () => mocks }))

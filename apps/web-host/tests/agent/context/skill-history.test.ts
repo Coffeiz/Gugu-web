@@ -21,7 +21,7 @@ test('历史文件技能引用通过当前用户目录恢复，不能读取其�
     const result = await history.hydrateReferences!({ ownerId: owner, sessionId: '1' }, [row])
     const content = JSON.stringify(result[0]?.contentJson)
     assert.match(content, /示例技能/u)
-    assert.match(content, /\/workspace\/\.agent\/skills\/example/u)
+    assert.match(content, /\/skills\/user\/example/u)
     const otherRow = { ...row, ownerId: other }
     const otherResult = await history.hydrateReferences!({ ownerId: other, sessionId: '1' }, [otherRow])
     assert.equal(otherResult[0]?.contentJson, undefined)

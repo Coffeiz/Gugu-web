@@ -1,3 +1,4 @@
+import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import { enqueueMissingAgentRagBaselines } from '@gugu/core/agent/rag'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
@@ -47,6 +48,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,token text,fence bigint,expires_at timestamptz,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id));
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
+      ${checkpointContextSql};
       CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id));
       CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,status text);
       CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,prompt_id integer,interaction_id text,
@@ -81,8 +83,16 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key', 1000)
     let available = false, wrongModel = false, releases = 0, calls = 0, ragQueries = 0, providerBindings = 0
     let changedPrefix = false
+    let providerAssertion: unknown
     const runErrors: string[] = []
     const wakeEvents: string[] = []
+    const rememberFor = (authority: ReturnType<typeof createWebAgentConfirmationAuthorization>) => rememberAvailable ? createLocalAgentRememberPort({
+          core, storageRoot: temporary,
+          async authorize(tx, identity, signal) {
+            const epoch = await authority.authorizeInTransaction(tx, identity, signal)
+            return epoch !== null && epoch.endsWith(`:${accessVersion}`)
+          },
+        }) : undefined
     const reconstruct = createWebAgentReconstructor({ async publishBackgroundRun(identity, status) { wakeEvents.push(identity.runId + ':' + status) }, pool, secretKey: 'synthetic-key', redis: createRedisAgentCancellationCommands(redis!), subscribe: createRedisLiveSubscription(redis!), readReconstructionStatus: dispatch.readReconstructionStatus, history: { async writeHistory() {} },
       historyForBinding: () => ({ async writeHistory() {} }),
       async bind(lease, checkpoint) {
@@ -93,13 +103,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       async resources(lease, binding) {
         if (!available) return null
         const authority = createWebAgentConfirmationAuthorization({ pool, lease, accessVersion: async () => accessVersion })
-        const remember = rememberAvailable ? createLocalAgentRememberPort({
-          core, storageRoot: temporary,
-          async authorize(tx, identity, signal) {
-            const epoch = await authority.authorizeInTransaction(tx, identity, signal)
-            return epoch !== null && epoch.endsWith(`:${accessVersion}`)
-          },
-        }) : undefined
+        const remember = rememberFor(authority)
         const ragRun = createAuthorizedWebAgentProductionRagRunPorts({ core, pool, storageRoot: temporary, remember, callTool: true,
           lease, selection: { modelIdentity: binding.selection.modelIdentity,
             contextScopeKey: binding.selection.contextScopeKey, contextPolicy: binding.selection.contextPolicy }, enabled: () => true })
@@ -117,15 +121,15 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
           materialize: async (_id, message) => ({ currentUser: { persistedMessageId: message.id, message: { role: 'user', content: message.content } } }),
           executor: { authorize: async () => { throw new Error('不应执行') }, executor: { execute: async () => { throw new Error('不应执行') } } },
           runtime: { clock: { now: () => new Date().toISOString() }, interactions: { activate: async (_id, value) => value }, sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(), presentError(error) { runErrors.push(String(error)); return { code: 'failed', text: '失败' } }, presentToolResult: async value => value, publish: async () => {}, diagnose: () => {} },
-          provider: { transport: { async request(request) { calls++; callsForRun++; assert.doesNotMatch(JSON.stringify(request.body), /异主内容不可见/); assert.match(JSON.stringify(request.body), /持久合成问题/); if (lease.identity.sessionId === '30') assert.match(JSON.stringify(request.body), /子任务等待回执/); if (lease.identity.sessionId === '1' && callsForRun === 1) {
-              assert.match(JSON.stringify(request.body), /knowledge-context/)
+          provider: { transport: { async request(request) { try { calls++; callsForRun++; assert.doesNotMatch(JSON.stringify(request.body), /异主内容不可见/); assert.match(JSON.stringify(request.body), /持久合成问题/); if (lease.identity.sessionId === '30') assert.match(JSON.stringify(request.body), /子任务等待回执/); if (lease.identity.sessionId === '1' && callsForRun === 1) {
+              assert.match(JSON.stringify(request.body), /原始冻结前缀/)
               assert.match(JSON.stringify(request.body), /"name":"call_tool"/u)
               const toolCalls = [{
                 index: 0, id: 'search-history', type: 'function',
                 function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'call_tool', arguments: { name: ' search_conversations ', arguments: { query: '历史回归' } } }) },
               }, {
                 index: 1, id: 'hidden-tool', type: 'function',
-                function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'list_clients', arguments: {} }) },
+                function: { name: 'call_tool', arguments: JSON.stringify({ tool_name: 'list_contacts', arguments: {} }) },
               }]
               if (rememberAvailable) {
                 assert.match(JSON.stringify(request.body), /"remember"/u)
@@ -163,8 +167,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
               if (rememberAvailable) assert.match(JSON.stringify(request.body), /偏好使用简短标题/)
             }
             return { status: 200, headers: {}, body: (async function* () { yield new TextEncoder().encode('data: {"choices":[{"delta":{"content":"完成"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n') })(), cancel: async () => {} }
-          } } },
-          bindProvider(provider) {
+          } catch (error) { providerAssertion = error; throw error } } } },
+          bindProvider(provider: import('@gugu/core/agent').AgentProviderAuxiliaryPorts) {
             assert.equal(typeof provider.branchProvider, 'function')
             assert.equal(typeof provider.summaryProjection, 'function')
             providerBindings++
@@ -188,7 +192,8 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
       available = true
       try {
         assert.equal(await worker.runOnce(owner, '30'), 'settled')
-        assert.deepEqual(runErrors, [])
+        if (providerAssertion) throw providerAssertion
+    assert.deepEqual(runErrors, [])
         assert.equal(calls, 1)
         assert.equal((await pool.query("SELECT status FROM agent_run_checkpoints WHERE run_id='synthetic-wake'")).rows[0].status, 'completed')
         assert.deepEqual(wakeEvents, ['synthetic-wake:running', 'synthetic-wake:completed'])
@@ -209,6 +214,7 @@ test('Web 从 QQ 群会话发起仍可访问 owner 工具，重启后按可信�
     assert.equal(calls, 0)
     await pool.query("UPDATE agent_run_dispatch SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE run_id='run'")
     assert.equal(await worker.runOnce(owner, '1'), 'settled')
+    if (providerAssertion) throw providerAssertion
     assert.deepEqual(runErrors, [])
     assert.equal(calls, 2); assert.equal(releases, 3); assert.ok(ragQueries > 0); assert.equal(providerBindings, 1)
     assert.equal((await pool.query("SELECT status FROM agent_run_checkpoints WHERE run_id='run'")).rows[0].status, 'completed')
@@ -351,7 +357,7 @@ test('Web 重建器分别校验队列 contextScopeKey 与 Core checkpoint access
           sanitizeText: stripThinking, createStreamSanitizer: () => new ProviderStreamSanitizer(), presentError: () => ({ code: 'failed', text: '失败' }),
           presentToolResult: async (value: unknown) => value, publish: async () => {}, diagnose: () => {} },
         provider: { transport: { request: async () => { throw new Error('不应请求 Provider') } } },
-        bindProvider(provider) {
+        bindProvider(provider: import('@gugu/core/agent').AgentProviderAuxiliaryPorts) {
           assert.equal(typeof provider.branchProvider, 'function')
           assert.equal(typeof provider.reflectionProvider, 'function')
           assert.equal(typeof provider.summaryProjection, 'function')

@@ -158,7 +158,7 @@ test('认证后的生产试投递路由返回 Telegram 发送状态且不回显 
   const secret = 'synthetic-test-notify-auth'
   const app = createApp({
     appName: 'Gugu', isReady: async () => true,
-    userAuth: { secret, lookupUser: async id => ({ id, username: 'synthetic', displayName: null, email: null,
+    userAuth: { secret, lookupUser: async id => ({ id, username: 'synthetic', displayName: null, email: '',
       isActive: true, accountStatus: 'active', securityVersion: 1, avatarUrl: null, createdAt: null,
       timezone: null, emailSubscribed: false, imChannels: [] }) },
     scheduledTaskTestNotify: notify,

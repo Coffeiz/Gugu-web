@@ -77,7 +77,7 @@ describe('技能包文档', () => {
 
   it('技能目录位于用户 UUID 下，拒绝路径穿越', () => {
     const owner = 'e52bdfa2-4ed7-47ac-aedf-3da3c305aad3'
-    expect(userSkillDirectory('/synthetic', owner, 'demo-skill')).toBe(`/synthetic/${owner}/.agent/skills/demo-skill`)
+    expect(userSkillDirectory('/synthetic', owner, 'demo-skill')).toBe(`/synthetic/${owner}/.agent/skills/user/demo-skill`)
     expect(() => userSkillDirectory('/synthetic', owner, '../other')).toThrow()
   })
 })
@@ -163,7 +163,7 @@ it('批量迁移遇到后续目录冲突时不创建前面的技能', async () =
     await createUserSkillBundle(root, owner, 'u2', '---\nname: 已存在\ndescription: 描述\n---\n保留正文')
     await expect(migrateLegacySkillBundles(root, owner, async () => [skill, { ...skill, id: 'U2' }]))
       .rejects.toMatchObject({ code: 'conflict' })
-    await expect(readFile(join(root, owner, '.agent', 'skills', 'u1', 'SKILL.md'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readFile(join(root, owner, '.agent', 'skills', 'user', 'u1', 'SKILL.md'))).rejects.toMatchObject({ code: 'ENOENT' })
     expect((await readUserSkillBundle(root, owner, 'u2')).body).toBe('保留正文')
   } finally { await rm(root, { recursive: true, force: true }) }
 })
@@ -222,10 +222,10 @@ it('技能工具目录列出当前用户的文件技能及映射目录，不返�
     await createUserSkillBundle(root, owner, 'demo', '---\nname: 示例\ndescription: 描述\nmetadata:\n  gugu:\n    enabled: false\n    related_tools: [search]\n---\n私密正文')
     await createUserSkillBundle(root, other, 'private', '---\nname: 其他用户\ndescription: 描述\n---\n正文')
     const list = withFileSkillMetadata({ dataRoot: root, list: async () => ({ count: 0, skills: [] }),
-      mapPath: (_path, slug) => `/workspace/.agent/skills/${slug}` })
+      mapPath: (_path, slug) => `/workspace/.agent/skills/user/${slug}` })
     const result = await list(owner, new AbortController().signal)
     expect(result).toEqual({ count: 1, skills: [expect.objectContaining({ id: 'demo', enabled: false,
-      related_tools: ['search'], path: '/workspace/.agent/skills/demo' })] })
+      related_tools: ['search'], path: '/workspace/.agent/skills/user/demo' })] })
     expect(JSON.stringify(result)).not.toContain('私密正文')
     expect(JSON.stringify(result)).not.toContain('其他用户')
     expect(JSON.stringify(result)).not.toContain(root)
@@ -350,13 +350,13 @@ it('生产运行时能加载文件技能，停用后拒绝继续读取', async (
   const signal = new AbortController().signal
   const enabled = (user: string, slug: string) => isUserSkillBundleEnabled(root, user, slug)
   try {
-    const skill = await createUserSkillBundle(root, owner, 'demo', '---\nname: 示例\ndescription: 描述\n---\n正文')
+    const skill = await createUserSkillBundle(root, owner, 'demo', '---\nname: 示例\ndescription: 描述\nmetadata:\n  gugu:\n    related_tools: [list_projects, 17]\n---\n正文')
     const { definitions } = await createFileSkillDefinitions({ dataRoot: root, ownerId: owner,
       mapPath: path => path, isEnabled: enabled })
     const runtime = await createAgentSkillRuntimePorts({ ownerId: owner, builtins: [], fileSkills: definitions,
       isFileSkillEnabled: enabled,
       fingerprint: () => 'owner-fingerprint' })
-    expect(await runtime.skills.catalog(identity)).toEqual([expect.objectContaining({ id: 'demo', path: skill.path })])
+    expect(await runtime.skills.catalog(identity)).toEqual([expect.objectContaining({ id: 'demo', path: skill.path, related_tools: ['list_projects'] })])
     expect((await runtime.skills.load('demo', identity, signal)).content).toBe('正文')
     expect(await runtime.origin(identity, 'demo', signal)).toEqual({ source: 'user', ownerFingerprint: 'owner-fingerprint' })
     await writeFile(join(skill.path, 'SKILL.md'), '---\nname: 示例\ndescription: 描述\nmetadata:\n  gugu:\n    enabled: false\n---\n正文')
@@ -448,12 +448,13 @@ it('ClawHub 下载保留整个技能包并通过固定目标获取', async () =>
 
 it('拒绝越界、重复及无入口的 ClawHub 压缩包', async () => {
   const skill = strToU8('---\nname: 示例\ndescription: 描述\n---\n正文')
-  for (const contents of [
+  const archives: import('fflate').Zippable[] = [
     { 'SKILL.md': skill, '../outside': strToU8('不允许') },
     { 'SKILL.md': skill, 'nested/file': strToU8('内容'), 'nested': strToU8('冲突') },
     { 'SKILL.md': skill, 'readme': strToU8('a'), 'README': strToU8('b') },
     { 'references/test': strToU8('缺少入口') },
-  ]) await expect(readClawHubArchive(zipSync(contents), new AbortController().signal)).rejects.toThrow()
+  ]
+  for (const contents of archives) await expect(readClawHubArchive(zipSync(contents), new AbortController().signal)).rejects.toThrow()
 })
 
 it('技能包暂存保留资源并交给宿主文件事务，失败后清理暂存', async () => {
@@ -466,14 +467,14 @@ it('技能包暂存保留资源并交给宿主文件事务，失败后清理暂�
   try {
     await expect(stageSkillPackage({ dataRoot: root, ownerId: owner, slug: 'demo', files,
       signal: new AbortController().signal, async commit(input) {
-        expect(input.targetDirectory).toBe(join(root, owner, '.agent', 'skills', 'demo'))
+        expect(input.targetDirectory).toBe(join(root, owner, '.agent', 'skills', 'user', 'demo'))
         expect(await readFile(join(input.stagedDirectory, 'references/a.md'), 'utf8')).toBe('参考')
         throw new Error('合成事务失败')
       } })).rejects.toThrow('合成事务失败')
     expect(await readdir(join(root, owner, '.agent', '.skill-staging'))).toEqual([])
     const target = await stageSkillPackage({ dataRoot: root, ownerId: owner, slug: 'demo', files,
       signal: new AbortController().signal, async commit(input) {
-        await mkdir(join(root, owner, '.agent', 'skills'))
+        await mkdir(join(root, owner, '.agent', 'skills', 'user'), { recursive: true })
         await rename(input.stagedDirectory, input.targetDirectory)
         return input.targetDirectory
       } })
@@ -549,8 +550,8 @@ it('事务迁移只归档当前用户的旧记录，冲突时保留数据库并�
     await expect(cutover()).rejects.toMatchObject({ code: 'conflict' })
     expect(file.prepare('SELECT source FROM user_skills WHERE owner_id = ?').all(owner.replaceAll('-', ''))).toEqual([{ source: 'user' }, { source: 'user' }])
     expect(file.prepare('SELECT references_json FROM conversation_messages WHERE id=1').get()).toEqual({ references_json: references })
-    await expect(readFile(join(root, owner, '.agent', 'skills', 'u1', 'SKILL.md'))).rejects.toMatchObject({ code: 'ENOENT' })
-    await rm(join(root, owner, '.agent', 'skills', 'u2'), { recursive: true })
+    await expect(readFile(join(root, owner, '.agent', 'skills', 'user', 'u1', 'SKILL.md'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await rm(join(root, owner, '.agent', 'skills', 'user', 'u2'), { recursive: true })
     expect(await cutover()).toEqual([{ slug: 'u1', enabled: true, created: true }, { slug: 'u2', enabled: false, created: true }])
     expect(file.prepare('SELECT source FROM user_skills WHERE owner_id = ?').all(owner.replaceAll('-', ''))).toEqual([{ source: 'migrated' }, { source: 'migrated' }])
     expect(file.prepare('SELECT source FROM user_skills WHERE owner_id = ?').get(other.replaceAll('-', ''))).toEqual({ source: 'user' })
@@ -584,7 +585,7 @@ it('文件技能删除确认绑定用户和整个目录，附属文件变化后�
     const target = await readFileSkillDeleteTarget(root, owner, 'example')
     expect(await describeFileSkillDeleteTarget(root, owner, { id: 'example' }, target)).toContain('示例技能')
     await expect(describeFileSkillDeleteTarget(root, other, { id: 'example' }, target)).rejects.toBeDefined()
-    await writeFile(join(root, owner, '.agent', 'skills', 'example', 'reference.txt'), '新增内容')
+    await writeFile(join(root, owner, '.agent', 'skills', 'user', 'example', 'reference.txt'), '新增内容')
     await expect(describeFileSkillDeleteTarget(root, owner, { id: 'example' }, target)).rejects.toMatchObject({ code: 'conflict' })
     await expect(readFileSkillDeleteTarget(root, owner, '../outside')).rejects.toMatchObject({ code: 'invalid_request' })
   } finally { await rm(root, { recursive: true, force: true }) }
@@ -599,7 +600,7 @@ it('技能目录移动保留附属文件并可补偿，版本变化或其他用�
   const operationId = `op-${'a'.repeat(32)}`
   try {
     await createUserSkillBundle(root, owner, 'example', '---\nname: 示例\ndescription: 描述\n---\n正文')
-    const path = join(root, owner, '.agent', 'skills', 'example')
+    const path = join(root, owner, '.agent', 'skills', 'user', 'example')
     await writeFile(join(path, 'reference.txt'), '附属资料')
     const digest = await skillPackageDigest(path), mover = createLocalSkillPackageMover(root)
     await expect(mover.move({ ownerId: other, slug: 'example', operationId, digest, mode: 'undo' })).rejects.toBeDefined()
@@ -697,7 +698,7 @@ it('本地技能删除在收据失败后恢复整个目录并允许重试', asyn
   const core = new SqlDataRuntime(db as never, 'sqlite')
   try {
     await createUserSkillBundle(root, ownerId, 'example', '---\nname: 示例\ndescription: 描述\n---\n正文')
-    const directory = join(root, ownerId, '.agent', 'skills', 'example')
+    const directory = join(root, ownerId, '.agent', 'skills', 'user', 'example')
     await writeFile(join(directory, 'reference.txt'), '附属资料')
     const confirmation = { async claim() { return true } } as unknown as Parameters<typeof createDurableFileSkillDeletePort>[0]['confirmation']
     const storage = createLocalFileSkillDeleteStorage({ dataRoot: root, async lock() {}, async publish() {},
@@ -911,7 +912,7 @@ it('本地 Agent 技能文件事务支持创建、更新及提交失败后的恢
     file.exec("CREATE TRIGGER reject_receipt_again BEFORE INSERT ON core_operation_receipts BEGIN SELECT RAISE(ABORT, '合成错误'); END;")
     const update2 = { id, body: '待恢复版本' }, call2 = { id: 'update-2', name: 'update_skill', input: update2 }
     expect(await port.execute('update', update2, scope, call2)).toEqual({ kind: 'unknown' })
-    const entry = join(root, identity.ownerId, '.agent', 'skills', id, 'SKILL.md')
+    const entry = join(root, identity.ownerId, '.agent', 'skills', 'user', id, 'SKILL.md')
     await writeFile(entry, '---\nname: 用户修改\ndescription: 描述\n---\n用户的新正文')
     file.exec('DROP TRIGGER reject_receipt_again')
     expect(await port.execute('update', update2, scope, call2)).toMatchObject({ kind: 'completed', successful: false })

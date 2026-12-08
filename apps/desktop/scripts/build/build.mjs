@@ -126,7 +126,6 @@ if (process.platform === 'darwin') {
       '-output', calendarBinary], { stdio: 'inherit' })
   }
 }
-await copyFile(resolve(root, '../../packages/core/src/agent/subagent/searcher/prompt.md'), resolve(root, 'dist/main/prompt.md'))
 await buildDesktopAgentRuntime()
 } finally {
   releaseBuildLock()

@@ -54,8 +54,8 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
       await client.query('BEGIN')
       const interrupted = { ...checkpoint, status: 'unknown' as const, errorCode: 'tool_result_unknown',
         displayTimeline: [
-          { kind: 'assistant' as const, text: '已经生成的回复' },
-          { kind: 'tool' as const, toolCallId: 'synthetic-call', toolStatus: 'unknown' },
+          { kind: 'assistant' as const, text: '已经生成的回复', eventId: 'assistant', runId: identity.runId, roundId: '1', sequence: 1, anchorMessageId: null, timelineOrder: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+          { kind: 'tool' as const, toolCallId: 'synthetic-call', toolStatus: 'unknown', eventId: 'tool', runId: identity.runId, roundId: '1', sequence: 2, anchorMessageId: null, timelineOrder: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
         ] } as RunCheckpoint<CanonicalRunContext>
       await writer(client, identity, { outcome: 'interruption', context, text: '已经生成的回复' }, interrupted)
       const interruptedRows = (await client.query('SELECT role, content, run_id, run_outcome, display_timeline FROM conversation_messages ORDER BY conversation_seq')).rows
@@ -137,21 +137,13 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
         ...snapshot, baselineMessageSeq: 1, context: snapshotRow.session_context, snapshotHash: snapshotRow.snapshot_hash,
         contextEpoch: snapshotRow.context_epoch, snapshotExpiresAt: new Date(snapshotRow.snapshot_expires_at).getTime(),
       } } } } as CanonicalRunContext
-      let requests = 0
-      const port = { async summarize(input: { history: readonly { content: unknown }[] }) {
-        requests++
-        const texts = input.history.map(message => message.content)
-        assert.ok(texts.includes('历史-12'))
-        assert.ok(!texts.includes('历史-13'))
-        return '重新生成的合成摘要'
-      } }
       const anchorId = Number(inserted.rows.find(row => row.conversation_seq === '23')!.id)
-      assert.equal(await persistRunCompaction(pool, postCommitContext, port, anchorId), true)
-      assert.equal(await persistRunCompaction(pool, postCommitContext, port, anchorId), false)
-      assert.equal(requests, 1)
+      assert.equal(await persistRunCompaction(pool, postCommitContext, anchorId), true)
+      assert.equal(await persistRunCompaction(pool, postCommitContext, anchorId), false)
       assert.equal(Number((await pool.query('SELECT baseline_message_seq FROM conversation_sessions WHERE id=1')).rows[0].baseline_message_seq), 12)
       const refreshed = (await pool.query("SELECT content,covers_until_seq FROM conversation_messages WHERE session_id=1 AND role='summary'")).rows[0]
-      assert.equal(refreshed.content, '重新生成的合成摘要')
+      assert.match(refreshed.content, /历史-12/u)
+      assert.doesNotMatch(refreshed.content, /历史-13/u)
       assert.equal(Number(refreshed.covers_until_seq), 12)
       assert.equal((await pool.query('SELECT 1 FROM conversation_messages WHERE session_id=1 AND conversation_seq BETWEEN 13 AND 23')).rowCount, 11)
       const latestSnapshot = (await client.query('SELECT * FROM conversation_sessions WHERE id=1')).rows[0]
@@ -167,9 +159,7 @@ test('历史增量与展示顺序同事务提交，回滚与重放不产生重�
       const laterAnchor = await client.query<{ id: string }>(`INSERT INTO conversation_messages (session_id,conversation_seq,role,content)
         VALUES (1,25,'user','下一轮问题') RETURNING id::text`)
       await client.query('UPDATE conversation_sessions SET last_message_seq=25 WHERE id=1')
-      assert.equal(await persistRunCompaction(pool, reuseContext, { async summarize() {
-        assert.fail('同一前缀应直接复用摘要')
-      } }, Number(laterAnchor.rows[0]!.id)), true)
+      assert.equal(await persistRunCompaction(pool, reuseContext, Number(laterAnchor.rows[0]!.id)), true)
       const reused = (await pool.query("SELECT content,covers_until_seq FROM conversation_messages WHERE session_id=1 AND role='summary'")).rows[0]
       assert.equal(reused.content, '精确复用摘要')
       assert.equal(Number(reused.covers_until_seq), 13)

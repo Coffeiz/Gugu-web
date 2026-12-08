@@ -34,12 +34,11 @@ describe('卡片关闭按钮布局回归契约', () => {
     expect(closeButton).toContain('.app-close-button--card-corner {')
     expect(closeButton).toContain('.app-close-button--compact {')
     expect(closeButton.indexOf('.app-close-button--compact {')).toBeGreaterThan(closeButton.indexOf('.app-close-button {'))
-    expect(closeButton).toContain('top: var(--card-close-inset);')
-    expect(closeButton).toContain('right: var(--card-close-inset);')
+    expect(closeButton).toContain('inset-block-start: var(--card-close-inset);')
+    expect(closeButton).toContain('inset-inline-end: var(--card-close-inset);')
     expect(closeButton).toContain(':global(.card-close-anchor) { position: relative; }')
 
     const cardHeaders = [
-      fileInfoPopup,
       supportModal,
       feedbackModal,
       profileModal,
@@ -53,8 +52,9 @@ describe('卡片关闭按钮布局回归契约', () => {
       expect(component).toContain('card-corner')
       expect(component).toContain('card-close-anchor')
     }
+    expect(fileInfoPopup).toContain('<CloseButton :title=')
     expect(projectCard).toContain('<CloseButton card-corner compact')
-    expect(projectCard).toContain('padding-right: calc(var(--card-close-compact-safe-area) - var(--todo-pop-padding))')
+    expect(projectCard).toContain('padding-right: calc(var(--card-close-compact-safe-area) - var(--popup-content-inset))')
     expect(projectCard).not.toContain('class="popup-close-btn"')
     expect(uploadModal).not.toMatch(/<CloseButton[^>]*\bcompact\b/)
 

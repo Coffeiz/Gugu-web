@@ -3,6 +3,8 @@ import { ProviderError } from '../agent/providers/errors.js'
 import type { ProviderConfig, ProviderTransportFactory } from '../agent/providers/contracts.js'
 import { createNodeProviderTransportFactory, desktopModelTransportOptions, desktopTransportOptions, type NodeProviderTransportOptions } from '../agent/providers/transport/node.js'
 
+export const desktopCloudInferencePath = '/api/v1/desktop/inference/v1'
+
 export function cloudModelPresetId(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   return /^cloud_[0-9a-f]{20}_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(value)?.[1]
@@ -24,6 +26,10 @@ export function isCloudModelId(value: unknown): value is `cloud_${string}` {
   return cloudModelPresetId(value) !== undefined
 }
 
+export function isDesktopHttpCloudGateway(modelId: unknown, endpoint: URL): boolean {
+  return isCloudModelId(modelId) && endpoint.protocol === 'http:' && endpoint.pathname === desktopCloudInferencePath
+}
+
 export function isDesktopByokModelId(value: unknown): value is `byok_${string}` | `host_${string}` {
   return typeof value === 'string' && desktopByokModelIdPattern.test(value)
 }
@@ -37,8 +43,11 @@ export function createDesktopRunModelTransport(
 ): ProviderTransportFactory {
   const cloudModel = cloudModelPresetId(modelId)
   const accountRef = typeof modelId === 'string' ? desktopByokModelIdPattern.exec(modelId)?.[1] : undefined
-  const loopbackRelay = (cloudModel || accountRef) && /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//.test(config.base_url ?? '')
-  const base = createNodeProviderTransportFactory(loopbackRelay
+  const endpoint = new URL(String(config.base_url))
+  // 直连网关前由宿主校验当前账号和完整请求地址。
+  const directRelay = isDesktopHttpCloudGateway(modelId, endpoint)
+    || Boolean(accountRef && endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname))
+  const base = createNodeProviderTransportFactory(directRelay
     ? desktopTransportOptions(true) : { ...desktopModelTransportOptions(config, resolveProxy), ...(accountRef ? { allowLocal: true } : {}) })
   if (!modelId || (!cloudModel && !accountRef)) return base
   return {
@@ -66,7 +75,7 @@ export function createDesktopRunModelTransport(
                   ...headers, Authorization: 'Bearer ' + token,
                   ...(accountRef ? { [desktopByokRefHeader]: accountRef } : {}),
                 },
-                allowLocal: Boolean(loopbackRelay || accountRef),
+                allowLocal: Boolean(directRelay || accountRef),
               }, signal)
             },
           }

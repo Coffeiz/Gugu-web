@@ -11,12 +11,18 @@
   --theme-border-hairline: rgba(255,255,255,.045); --theme-border-subtle: rgba(255,255,255,.07); --theme-border-default: rgba(255,255,255,.10); --theme-border-strong: rgba(255,255,255,.12); --theme-border-hover: rgba(255,255,255,.18);
   --theme-highlight-rest: rgba(255,255,255,.12); --theme-highlight-side: rgba(255,255,255,.06); --theme-highlight-hover: rgba(255,255,255,.16); --theme-highlight-hover-side: rgba(255,255,255,.08);
   --theme-sidebar-active-border: rgba(255,255,255,.14); --theme-sidebar-active-highlight: rgba(255,255,255,.14);
-  --theme-shadow-1: 0 2px 8px rgba(0,0,0,.15),inset 0 1px 0 rgba(255,255,255,.05); --theme-shadow-2: 0 7px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.075);
+  --theme-shadow-1: 0 2px 8px rgba(0,0,0,.15),0 10px 24px rgba(0,0,0,0),0 28px 56px rgba(0,0,0,0),inset 0 1px 0 rgba(255,255,255,.05); --theme-shadow-2: 0 2px 6px rgba(0,0,0,.20),0 10px 24px rgba(0,0,0,.26),0 28px 56px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.075);
+  /* 外投影档：与 --theme-shadow-1/2 同样的三层，但不含 inset 高光（项目卡高光由伪元素负责）。 */
+  --theme-shadow-1-outer: 0 2px 8px rgba(0,0,0,.15),0 10px 24px rgba(0,0,0,0),0 28px 56px rgba(0,0,0,0);
+  --theme-shadow-2-outer: 0 2px 6px rgba(0,0,0,.20),0 10px 24px rgba(0,0,0,.26),0 28px 56px rgba(0,0,0,.34);
   --theme-shadow-3: 0 14px 38px rgba(0,0,0,.29),inset 0 1px 0 rgba(255,255,255,.10); --theme-shadow-4: 0 24px 64px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.12);
-  
+  /* 按钮悬停小投影：静止档与悬停档都固定三层，层数一致才能平滑插值。 */
+  --theme-shadow-control-rest: 0 3px 5px rgba(0,0,0,0),0 10px 18px rgba(0,0,0,0),0 20px 36px rgba(0,0,0,0);
+  --theme-shadow-control: 0 3px 5px rgba(0,0,0,.22),0 10px 18px rgba(0,0,0,.28),0 20px 36px rgba(0,0,0,.33);
+
   /* GuguChat 发送按钮暗色专用背景：比 brand-gradient 收敛一档，去掉亮色
      渐变在暗色面板里"漂浮"感。色相保持和 brand 一致以维持品牌感。 */
   --theme-topbar-bg: rgba(255,255,255,.018); --theme-topbar-bg-hover: rgba(255,255,255,.03); --theme-topbar-border: rgba(255,255,255,.05); --theme-topbar-shadow: 0 3px 14px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.05); --theme-topbar-shadow-hover: 0 5px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.08);
-  --theme-project-overlay-start: rgba(25,27,40,.92); --theme-project-overlay-end: rgba(29,31,46,.98); --theme-project-border: rgba(255,255,255,.09); --theme-project-hover-border: rgba(255,255,255,.14);
-  --theme-project-shadow: 0 2px 8px rgba(0,0,0,.16); --theme-project-hover-shadow: 0 7px 20px rgba(0,0,0,.24); --theme-project-sheen-rest: rgba(255,255,255,.02); --theme-project-highlight-rest: rgba(255,255,255,.04); --theme-project-sheen-hover: rgba(255,255,255,.04); --theme-project-sheen-hover-mid: rgba(255,255,255,.01); --theme-project-highlight-hover: rgba(255,255,255,.07);
+  --theme-project-border: rgba(255,255,255,.09); --theme-project-hover-border: rgba(255,255,255,.14);
+  --theme-project-sheen-rest: rgba(255,255,255,.02); --theme-project-highlight-rest: rgba(255,255,255,.04); --theme-project-sheen-hover: rgba(255,255,255,.04); --theme-project-sheen-hover-mid: rgba(255,255,255,.01); --theme-project-highlight-hover: rgba(255,255,255,.07);
 }

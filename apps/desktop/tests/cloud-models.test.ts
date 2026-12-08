@@ -15,6 +15,90 @@ const token = 'a'.repeat(43)
 const path = '/api/v1/desktop/inference/v1/messages'
 
 describe('桌面咕咕云模型', () => {
+  it('复用目录请求，后台更新期间先显示同一账号的缓存', async () => {
+    const session: RemoteSession = { provider: 'managed', origin, accountId, token }
+    const entry = {
+      id: presetId, name: 'Example', api_format: 'anthropic', provider: 'minimax',
+      model: 'MiniMax-M3', context_tokens: 4096, max_tokens: 128,
+    }
+    const requested = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ models: [entry] }))
+    const cloud = createDesktopCloudModels({ read: async () => session }, requested)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    try {
+      const [first, second] = await Promise.all([cloud.list(), cloud.list()])
+      expect(first.items).toHaveLength(1)
+      expect(second).toEqual(first)
+      expect(requested).toHaveBeenCalledTimes(1)
+      clock.mockReturnValue(160_001)
+      let resolveFetch!: (response: Response) => void
+      requested.mockImplementationOnce(() => new Promise(resolve => { resolveFetch = resolve }))
+      await expect(cloud.list()).resolves.toEqual({ ...first, refreshing: true })
+      await expect(cloud.resolve(first.items[0]!.id)).resolves.toMatchObject({ config: { model: entry.model } })
+      const updated = cloud.list(true)
+      resolveFetch(Response.json({ models: [] }))
+      await expect(updated).resolves.toEqual({ items: [] })
+      await expect(cloud.resolve(first.items[0]!.id)).rejects.toMatchObject({ code: 'model_unavailable' })
+      expect(requested).toHaveBeenCalledTimes(2)
+    } finally { clock.mockRestore() }
+  })
+
+  it('断网保留显示目录，退出后丢弃未完成的旧账号目录', async () => {
+    let session: RemoteSession | null = { provider: 'managed', origin, accountId, token }
+    const requested = vi.fn<typeof fetch>()
+    const cloud = createDesktopCloudModels({ read: async () => session }, requested)
+    const items = [{ id: presetId, name: 'Example', provider: 'minimax', api_format: 'anthropic',
+      model: 'MiniMax-M3', context_tokens: 4096, max_tokens: 128 }]
+    requested.mockResolvedValueOnce(Response.json({ models: items }))
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    try {
+      const initial = await cloud.list()
+      clock.mockReturnValue(160_001)
+      requested.mockRejectedValueOnce(new Error('offline'))
+      await expect(cloud.list(true)).resolves.toEqual(initial)
+      clock.mockReturnValue(170_002)
+      let resolveFetch!: (response: Response) => void
+      requested.mockImplementationOnce(() => new Promise(resolve => { resolveFetch = resolve }))
+      await expect(cloud.list()).resolves.toEqual({ ...initial, refreshing: true })
+      const oldAccount = cloud.list(true)
+      await Promise.resolve()
+      session = null
+      await expect(cloud.list()).resolves.toEqual({ items: [] })
+      resolveFetch(Response.json({ models: items }))
+      await expect(oldAccount).resolves.toEqual({ items: [] })
+    } finally { clock.mockRestore() }
+  })
+
+  it('复用同一会话的零余额，后台合并查询，到账后放行', async () => {
+    let session: RemoteSession = { provider: 'managed', origin, accountId, token }
+    const model = { id: presetId, name: 'Example', api_format: 'anthropic', provider: 'minimax',
+      model: 'MiniMax-M3', context_tokens: 4096, max_tokens: 128 }
+    const refreshed = Promise.withResolvers<Response>()
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async url =>
+      String(url).endsWith('/billing/credits') ? refreshed.promise : Response.json({ models: [
+        { ...model, free: false }, { ...model, id: accountId, free: true },
+      ] }))
+    const cloud = createDesktopCloudModels({ read: async () => session }, fetch)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    try {
+      const { items: [paid, free] } = await cloud.list()
+      await expect(cloud.blocksSend(paid!.id)).resolves.toBe(false)
+      cloud.rememberBalance(session, { monthlyFree: 800, freeRemaining: 0, paid: 0 })
+      await expect(cloud.blocksSend(paid!.id)).resolves.toBe(true)
+      await expect(cloud.blocksSend(free!.id)).resolves.toBe(false)
+      const previous = session
+      session = { ...session, token: 'b'.repeat(43) }
+      await expect(cloud.blocksSend(paid!.id)).resolves.toBe(false)
+      session = previous
+      clock.mockReturnValue(140_000)
+      await expect(cloud.blocksSend(paid!.id)).resolves.toBe(true)
+      await expect(cloud.blocksSend(paid!.id)).resolves.toBe(true)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      refreshed.resolve(Response.json({ monthly: { monthlyCredits: 800, used: 800, remaining: 0 }, balance: { balance: 1 } }))
+      await vi.waitFor(() => expect(cloud.blocksSend(paid!.id)).resolves.toBe(false))
+      expect(fetch).toHaveBeenCalledTimes(2)
+    } finally { clock.mockRestore() }
+  })
+
   it('读取目录、保留厂商模型能力识别，并将凭据限定在当前账号和推理接口', async () => {
     let session: RemoteSession = { provider: 'managed', origin, accountId, token }
     const request = vi.fn<typeof fetch>().mockImplementation(async (_, init) => {
@@ -23,12 +107,12 @@ describe('桌面咕咕云模型', () => {
       return Response.json({ models: [{
         id: presetId, name: 'Example', api_format: 'anthropic', provider: 'minimax',
         model: 'MiniMax-M3', context_tokens: 4096, max_tokens: 128,
-        thinking_mode: 'high', image: true, audio: false, video: true, web_search_enabled: true,
+        thinking_mode: 'high', free: true, image: true, audio: false, video: true, web_search_enabled: true,
       }] })
     })
     const cloud = createDesktopCloudModels({ read: async () => session }, request)
-    const [entry] = await cloud.list()
-    expect(entry?.model).toBe('咕咕云 · Example')
+    const { items: [entry] } = await cloud.list()
+    expect(entry).toMatchObject({ model: '咕咕云 · Example', free: true })
     expect(cloudModelPresetId(entry?.id)).toBe(presetId)
     const resolved = await cloud.resolve(entry!.id)
     expect(resolved.config).toMatchObject({ model: 'MiniMax-M3', provider: 'minimax', api_format: 'anthropic',

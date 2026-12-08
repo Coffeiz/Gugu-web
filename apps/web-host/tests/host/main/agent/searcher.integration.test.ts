@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import { createWorkspaceFileReads } from '../../../../src/modules/workspaces/files.js'
 import { parseWorkspaceFileReference } from '../../../../src/modules/agent/context/references.js'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -14,23 +15,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { Pool, type PoolClient } from 'pg'
 import { startServer } from '../../../../src/main.js'
-import { applyAgentBaseMigration } from '@gugu/database/postgres/migrations/0001_initialize'
-import { applyInteractionActionsMigration } from '@gugu/database/postgres/migrations/0008_interaction_actions'
-import { applyAgentRunMigration } from '@gugu/database/postgres/migrations/0003_agent_run'
-import { imGateway } from '@gugu/database/postgres/migrations/0013_im_gateway'
-import { providerCredentials } from '@gugu/database/postgres/migrations/0016_provider_credentials'
-import { byokBindings } from '@gugu/database/postgres/migrations/0021_byok_bindings'
-import { scheduledTaskMode } from '@gugu/database/postgres/migrations/0022_scheduled_task_mode'
-import { applyWebDomainMigration } from '@gugu/database/postgres/migrations/0002_web_domain'
-import { applyFilesystemAuthorizationMigration } from '@gugu/database/postgres/migrations/0005_filesystem_authorization'
-import { subagentDeliveries } from '@gugu/database/postgres/migrations/0028_subagent_deliveries'
-import { subagentSessions } from '@gugu/database/postgres/migrations/0029_subagent_sessions'
-import { subagentLaunches } from '@gugu/database/postgres/migrations/0030_subagent_launches'
-import { subagentWaits } from '@gugu/database/postgres/migrations/0031_subagent_waits'
-import { subagentContinuations } from '@gugu/database/postgres/migrations/0034_subagent_continuations'
-import { subagentExecutions } from '@gugu/database/postgres/migrations/0035_subagent_executions'
-import { subagentConversations } from '@gugu/database/postgres/migrations/0033_subagent_conversations'
-import { agentInbox } from '@gugu/database/postgres/migrations/0032_agent_inbox'
 
 async function waitFor(condition: () => Promise<boolean>, signal: AbortSignal, describe: () => string) {
   try {
@@ -73,6 +57,7 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
     let childStreamStarted = false
     const cancellation = mode === '父取消经 Redis 停止子 Run'
     const restart = mode === '进程重启续跑原子 Run'
+    let providerFailure: unknown
     let childRequests = 0
     let followupRequests = 0
     let followupReplies = 0
@@ -115,14 +100,13 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
               response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '合成取消前的子内容' } }] })}\n\n`)
               return
             }
-            await waitFor(async () => (await pool.query('SELECT 1 FROM agent_subagent_waits LIMIT 1')).rows.length > 0,
+            await waitFor(async () => (await pool.query('SELECT 1 FROM agent_subagent_background_waits LIMIT 1')).rows.length > 0,
               AbortSignal.timeout(5000), () => '父 Run 未进入等待')
             if (fileMode && childRequests <= 3) {
               if (childRequests === 2 && (!body.includes('合成授权文件.txt') || body.includes('合成排除文件.txt')))
                 throw new Error('搜索没有限制在委派范围')
               if (childRequests === 3 && !body.includes('文件不存在或无权访问')) throw new Error('未拒绝越权读取')
-              const ref = workspaceMode ? (childRequests === 2 ? excludedFileKey : fileKey)
-                : (childRequests === 2 ? excludedFileId : fileId)
+              const ref = childRequests === 2 ? excludedFileKey : fileKey
               choice = { delta: { tool_calls: [{ index: 0, id: `synthetic-file-${childRequests}`, type: 'function',
                 function: { name: childRequests === 1 ? 'global_search' : 'shell',
                   arguments: JSON.stringify(childRequests === 1 ? { query: '文件' }
@@ -135,7 +119,7 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
             } else {
               if (shellMode && !body.includes('合成共享结果')) throw new Error('子 Shell 没有返回工作区结果')
               if (fileMode && (!body.includes('合成授权文件正文') || body.includes('合成排除文件正文')))
-                throw new Error('读取正文与授权不一致')
+                throw new Error('读取正文与授权不一致: ' + JSON.stringify((JSON.parse(body).messages as Array<{role:string;content:unknown}>).filter(message => message.role === 'tool').map(message => message.content)))
               choice = { delta: { content: final }, finish_reason: 'stop' }
             }
           } else if (body.includes('父会话专属后续提问')) {
@@ -153,6 +137,11 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
             choice = { delta: { content: '父 Run 汇总了子任务' }, finish_reason: 'stop' }
           } else {
             const started = body.includes('synthetic-delegate')
+            if (started && cancellation) {
+              response.writeHead(200, { 'content-type': 'text/event-stream' })
+              response.flushHeaders()
+              return
+            }
             if (workspaceMode && !started) assert.ok(body.includes(fileKey), '父 Run 未收到工作区引用键')
             const childId = started ? (await pool.query('SELECT child_id FROM agent_subagent_deliveries LIMIT 1')).rows[0]?.child_id : null
             choice = { delta: { tool_calls: [{ index: 0, id: started ? 'synthetic-wait' : 'synthetic-delegate', type: 'function',
@@ -166,7 +155,8 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         }
         response.writeHead(200, { 'content-type': 'application/json' })
         response.end(JSON.stringify({ choices: [{ message: { content: '合成任务' }, finish_reason: 'stop' }] }))
-      } catch {
+      } catch (error) {
+        providerFailure = error
         response.writeHead(500).end()
       }
     })
@@ -176,18 +166,9 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
       const endpoint = provider.address()
       assert.ok(endpoint && typeof endpoint !== 'string')
       await admin.query(`CREATE SCHEMA "${schema}"`)
-      await applyAgentBaseMigration(pool)
-      await applyFilesystemAuthorizationMigration(pool)
-      await applyWebDomainMigration(pool)
-      await scheduledTaskMode.apply(pool)
-      await providerCredentials.apply(pool)
-      await byokBindings.apply(pool)
-      await applyAgentRunMigration(pool)
-      await applyInteractionActionsMigration(pool)
-      assert.equal(await imGateway.apply(pool), 'applied')
-      for (const migration of [subagentDeliveries, subagentSessions, subagentLaunches, subagentWaits, agentInbox, subagentConversations, subagentContinuations, subagentExecutions])
-        assert.equal(await migration.apply(pool), 'applied')
-      await pool.query('CREATE TABLE data_import_jobs (id uuid PRIMARY KEY, user_id uuid NOT NULL, status text NOT NULL)')
+      assert.equal(await migratePostgres(pool, 'check'), 'pending')
+      assert.deepEqual((await Promise.all([migratePostgres(pool, 'apply'), migratePostgres(pool, 'apply')])).sort(), ['applied', 'unchanged'])
+      assert.equal(await migratePostgres(pool, 'check'), 'applied')
       async function holdChildBeforeProvider() {
         gate = await pool.connect()
         await gate.query('SELECT pg_advisory_lock(918443)')
@@ -268,6 +249,10 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
       assert.ok(registered.access_token)
       const auth = { authorization: `Bearer ${registered.access_token}` }
       let shellResultPath: string | undefined
+      if (shellMode || workspaceMode) {
+        await pool.query(`INSERT INTO workspace_directories(user_id,name,directory_name,is_default,is_system,created_at,updated_at)
+          VALUES($1,'合成工作区','synthetic-runtime',true,false,now(),now())`, [registered.user.id])
+      }
       if (shellMode) {
         const { rows: [directory] } = await pool.query<{ directory_name: string }>(
           'SELECT directory_name FROM workspace_directories WHERE user_id=$1 AND is_default', [registered.user.id])
@@ -300,15 +285,13 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         await mkdir(storage, { recursive: true })
         const createFile = async (name: string, content: string) => {
           await writeFile(join(storage, name + '.txt'), content)
-          const { rows: [record] } = await pool.query<{ id: number }>(`
-            INSERT INTO files(user_id,display_name,ext,storage_key,size_bytes)
-            VALUES($1,$2,'txt',$3,$4) RETURNING id`,
-          [registered.user.id, name, `${registered.user.id}/个人文件/${name}.txt`, Buffer.byteLength(content)])
-          return record!.id
+          const workspace = createWorkspaceFileReads(pool, join(root, 'storage'))
+          return (await workspace.reference(registered.user.id, 'personal', name + '.txt')).id
         }
         fileId = await createFile('合成授权文件', '合成授权文件正文')
         excludedFileId = await createFile('合成排除文件', '合成排除文件正文')
-        fileKey = String(fileId)
+        fileKey = parseWorkspaceFileReference(String(fileId))!.key
+        excludedFileKey = parseWorkspaceFileReference(String(excludedFileId))!.key
       }
       const chat = (message: string, sessionId?: number, attachments?: string[]) => fetch(base + '/api/v1/agent/chat', {
         method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
@@ -338,7 +321,7 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         assert.equal((await approved.json() as { run_id: string }).run_id, parent.parent_run_id)
       }
       if (cancellation) {
-        await waitFor(async () => childStreamStarted && !!(await pool.query('SELECT 1 FROM agent_subagent_waits')).rowCount,
+        await waitFor(async () => childStreamStarted && parentRequests === 2 && !!(await pool.query("SELECT 1 FROM agent_run_checkpoints WHERE status='running'")).rowCount,
           AbortSignal.timeout(5000), () => '派单未进入持久等待')
         const parent = (await pool.query('SELECT parent_session_id FROM agent_subagent_deliveries')).rows[0]
         assert.ok(parent)
@@ -359,8 +342,8 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
       if (restart) {
         const parentStream = delegated.text().catch(() => '')
         await waitFor(async () => !!(await pool.query(`
-          SELECT 1 FROM agent_subagent_waits w JOIN agent_subagent_deliveries d
-            ON w.owner_id=d.owner_id AND w.parent_session_id=d.parent_session_id AND w.parent_run_id=d.parent_run_id AND w.child_id=d.child_id
+          SELECT 1 FROM agent_subagent_background_waits w JOIN agent_subagent_deliveries d
+            ON w.owner_id=d.owner_id AND w.parent_session_id=d.parent_session_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id
           JOIN agent_run_checkpoints c ON c.run_id=d.child_run_id WHERE c.status='running' AND c.phase='idle'`)).rowCount,
           AbortSignal.timeout(5000), () => '重启前未达到安全的子 Run checkpoint')
         originalChildId = (await pool.query('SELECT child_run_id FROM agent_subagent_deliveries')).rows[0]?.child_run_id
@@ -379,12 +362,12 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         await pool.query('DELETE FROM agent_run_startups WHERE run_id=$1', [originalChildId])
         await pool.query("DELETE FROM conversation_messages WHERE run_id=$1 AND role='user'", [originalChildId])
         host = await startServer(env)
-      } else assert.match(await delegated.text(), /父 Run 汇总了子任务/u, '原聊天流应收到续跑后的父回复')
+      } else assert.match(await delegated.text(), /"background_wait":true/u, '派单等待通过后台续跑并由事件更新父会话')
       await waitFor(async () => Boolean((await pool.query(`
         SELECT 1 FROM agent_subagent_deliveries d JOIN agent_run_checkpoints p
         ON p.run_id=d.parent_run_id AND p.user_id::text=d.owner_id AND p.session_id::text=d.parent_session_id
-        WHERE p.status='completed' AND d.status='completed' AND d.consumed_checkpoint_version IS NOT NULL`)).rowCount),
-      AbortSignal.timeout(12_000), () => 'Web 父 Run 没有续跑并消费 Searcher 终态')
+        WHERE p.status='completed' AND d.status='completed' AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed') AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.session_id=p.session_id AND m.role='assistant' AND m.content LIKE '%父 Run 汇总了子任务%')`)).rowCount),
+      AbortSignal.timeout(12_000), () => `Web 父 Run 没有续跑并消费 Searcher 终态: ${providerFailure instanceof Error ? providerFailure.stack : String(providerFailure)}`)
       if (mode === '跨父运行续聊') {
         const { rows: [parent] } = await pool.query('SELECT parent_session_id,parent_run_id,child_id FROM agent_subagent_deliveries')
         await holdChildBeforeProvider()
@@ -392,8 +375,8 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         assert.equal(reply.status, 200)
         const parentStream = reply.text().catch(() => '')
         await waitFor(async () => !!(await pool.query(`
-          SELECT 1 FROM agent_subagent_waits w JOIN agent_subagent_deliveries d
-            ON w.owner_id=d.owner_id AND w.parent_session_id=d.parent_session_id AND w.parent_run_id=d.parent_run_id AND w.child_id=d.child_id
+          SELECT 1 FROM agent_subagent_background_waits w JOIN agent_subagent_deliveries d
+            ON w.owner_id=d.owner_id AND w.parent_session_id=d.parent_session_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id
           JOIN agent_run_checkpoints c ON c.run_id=d.child_run_id
           WHERE d.parent_run_id<>$1 AND c.status='running' AND c.phase='idle'`, [parent.parent_run_id])).rowCount,
         AbortSignal.timeout(8000), () => '续聊重启前未达到子 Run checkpoint')
@@ -423,7 +406,7 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         await waitFor(async () => !!(await pool.query(`
           SELECT 1 FROM agent_subagent_deliveries d JOIN agent_run_checkpoints p ON p.run_id=d.parent_run_id
           WHERE d.child_run_id=$1 AND p.status='completed' AND d.status='completed'
-            AND d.consumed_checkpoint_version IS NOT NULL`, [followup.child_run_id])).rowCount,
+            AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed')`, [followup.child_run_id])).rowCount,
         AbortSignal.timeout(12_000), () => '重启后父 Run 未消费续聊 final')
         const deliveries = await pool.query('SELECT child_id,child_run_id FROM agent_subagent_deliveries')
         assert.equal(deliveries.rowCount, 2)
@@ -432,7 +415,7 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         ])
         assert.equal(childRequests, 1)
         assert.equal(followupRequests, 1)
-        assert.equal(followupReplies, 1)
+        await waitFor(async () => followupReplies === 1, AbortSignal.timeout(5000), () => '父会话未收到续聊结果')
         await waitFor(async () => Boolean((await pool.query(
           "SELECT 1 FROM agent_run_dispatch WHERE run_id=$1 AND state='done' AND fence>1", [followup.child_run_id])).rowCount),
         AbortSignal.timeout(5000), () => '恢复后的普通派单未完成')

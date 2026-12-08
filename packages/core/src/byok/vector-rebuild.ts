@@ -198,7 +198,7 @@ export function createUserPatternVectorRefresher(ports: PatternVectorRefreshPort
 
 /** 重建当前 owner 的旧格式向量缓存；规则/完整用例在 Core，文件与出站由 Host 提供。 */
 export function createUserMemoryVectorRebuilder(ports: UserMemoryVectorRebuildPorts) {
-  return async (rawOwnerId: string, modelTag: string, signal = new AbortController().signal): Promise<UserMemoryVectorRebuildResult> => {
+  return async (rawOwnerId: string, modelTag: string, signal: AbortSignal = new AbortController().signal): Promise<UserMemoryVectorRebuildResult> => {
     const ownerId = dataContext(rawOwnerId).ownerId
     if (!modelTag.trim()) throw new Error('Embedding 模型标记无效')
     const counts = { patternVectors: 0, memoryVectors: 0 }

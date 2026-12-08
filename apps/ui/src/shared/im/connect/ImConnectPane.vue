@@ -103,8 +103,8 @@
           @message-format="(scope, mode) => setMessageFormat(bot, scope, mode)"
           @private-streaming="updateBotSetting(bot.id, { private_streaming_enabled: $event }, t('profileImUi.connectionSettingsFailed'))"
           @group-owner-memory="updateBotSetting(bot.id, { group_owner_memory_enabled: $event }, t('profileImUi.groupOwnerMemorySettingsFailed'))"
-          @group-memory="updateBotSetting(bot.id, { group_memory_enabled: $event }, $t('pageUi.groupMemoryFailed'))"
-          @member-memory="updateBotSetting(bot.id, { member_memory_enabled: $event }, $t('pageUi.memberMemoryFailed'))"
+          @group-memory="updateBotSetting(bot.id, { group_memory_enabled: $event }, t('pageUi.groupMemoryFailed'))"
+          @member-memory="updateBotSetting(bot.id, { member_memory_enabled: $event }, t('pageUi.memberMemoryFailed'))"
           @toggle-tool="toggleQqTool(bot, $event)" />
         <GroupChatSettings v-if="['feishu', 'telegram'].includes(platform.key)"
           :show-group-toggle="true"
@@ -121,8 +121,8 @@
           @attention-mode="mode => setGroupAttentionMode(bot, mode)"
           @private-streaming="enabled => updateBotSetting(bot.id, { private_streaming_enabled: enabled }, t('profileImUi.connectionSettingsFailed'))"
           @group-owner-memory="value => updateBotSetting(bot.id, { group_owner_memory_enabled: value }, t('profileImUi.groupOwnerMemorySettingsFailed'))"
-          @group-memory="value => updateBotSetting(bot.id, { group_memory_enabled: value }, $t('pageUi.groupMemoryFailed'))"
-          @member-memory="value => updateBotSetting(bot.id, { member_memory_enabled: value }, $t('pageUi.memberMemoryFailed'))"
+          @group-memory="value => updateBotSetting(bot.id, { group_memory_enabled: value }, t('pageUi.groupMemoryFailed'))"
+          @member-memory="value => updateBotSetting(bot.id, { member_memory_enabled: value }, t('pageUi.memberMemoryFailed'))"
           @toggle-tool="key => toggleGroupTool(bot, groupToolOptions.find(option => option.key === key)!)" />
       </ImBotCard>
       </template>

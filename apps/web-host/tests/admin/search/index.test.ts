@@ -20,7 +20,7 @@ test('Admin index rebuild requires authorization and refuses to start without th
     adminIndexRebuild: {
       available: () => true,
       canStart: () => false,
-      runtime: { async start() { started++; return { ok: true } }, async close() {} },
+      runtime: { async start() { started++; return { ok: true, message: 'started', total: 0 } }, async close() {} },
     },
   })
   try {
@@ -81,7 +81,7 @@ test('Admin index rebuild reprojects each owner and source, continues after a so
     const response = await app.inject({ method: 'POST', url: '/api/v1/admin/config/index-rebuild' })
     assert.equal(response.statusCode, 200)
     assert.deepEqual(response.json(), { ok: true, message: '索引重建已启动，共 2 个用户', total: 2 })
-    for (let attempt = 0; attempt < 30 && globalState?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
+    for (let attempt = 0; attempt < 30 && (globalState as Record<string, unknown> | null)?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
     assert.deepEqual(enqueued, [
       `${ownerA}:memory`, `${ownerA}:project`, `${ownerB}:memory`, `${ownerB}:project`,
     ])
@@ -104,13 +104,13 @@ test('Admin index rebuild rejects an existing batch and reports no eligible user
       async release() {},
     },
     async listOwners() { return [] }, sourceTypes: ['project'],
-    async enqueue() { enqueued++ }, async readProgress() { return null }, async wait() {},
+    async countDocuments() { return 0 }, async enqueue() { enqueued++ }, async readProgress() { return null }, async wait() {},
     now: () => 1_700_000_000_000,
   })
   assert.deepEqual(await runtime.start(), { ok: false, message: '已有索引重建任务在跑', status: globalState })
   globalState = null
   assert.deepEqual(await runtime.start(), { ok: true, message: '索引重建已启动，共 0 个用户', total: 0 })
-  for (let attempt = 0; attempt < 20 && globalState?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
+  for (let attempt = 0; attempt < 20 && (globalState as Record<string, unknown> | null)?.status === 'running'; attempt++) await new Promise(resolve => setTimeout(resolve, 0))
   assert.deepEqual(globalState, {
     status: 'done', done: 0, total: 0, documents: 0, failed_users: 0, failed_sources: 0,
     message: '索引重建完成：0 条文档', ts: 1_700_000_000,

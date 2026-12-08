@@ -75,7 +75,7 @@ describe('Core Agent dispatch recovery supervisor', () => {
       chat: {
         cancellation: { async request() {}, async notify() {} },
         async prepare() { throw new Error('未发起 Chat') },
-        events: { async *open() {}, async notify() {} },
+        events: { async open() { return (async function* () {})() }, async notify() {} },
         async project() { return [] },
         async failStart() {},
       },

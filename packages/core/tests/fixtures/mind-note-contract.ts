@@ -310,7 +310,7 @@ export async function contract(db: Kysely<MindDatabase>, backend: 'sqlite' | 'po
   assert.deepEqual(canvasNoteEvents, ['published', 'reported', 'published', 'reported'])
   const itemsBeforeUpdateRollback = await db.selectFrom('mind_canvas_items').selectAll().where('canvas_id', '=', relationCanvas.id).orderBy('id').execute()
   const unavailableFiles = createMindRefNodeCreator(createSqlMindRefNodeCreateRuntime(db, backend, async () => {}))
-  await assert.rejects(unavailableFiles.create(owner, { refType: 'file', refId: 1 }, { undoContextId: null, clientId: null, mutationId: null }), /files/i)
+  await assert.rejects(unavailableFiles.create(owner, { refType: 'file', refId: 'path-file' }, { undoContextId: null, clientId: null, mutationId: null }), /files|文件/iu)
   await sql.raw(tablesSql(backend).calendarEvents).execute(db)
   const fileIdType = backend === 'sqlite' ? 'INTEGER PRIMARY KEY' : 'SERIAL PRIMARY KEY'
   const fileOwnerType = backend === 'sqlite' ? 'TEXT' : 'UUID'
@@ -319,23 +319,23 @@ export async function contract(db: Kysely<MindDatabase>, backend: 'sqlite' | 'po
   await sql`INSERT INTO calendar_events (user_id,title,date,time,end_time,type,version,created_at,deleted_at) VALUES (${storedOwner},'活动','2026-11-14','09:30','10:15','event',1,${stamp},${stamp})`.execute(db)
   await db.updateTable('projects').set({ deleted_at: stamp }).where('id', '=', 1).execute()
   const refEvents: string[] = []
-  const refs = createMindRefNodeCreator(createSqlMindRefNodeCreateRuntime(db, backend, async () => { refEvents.push('published'); throw new Error('notification') }, () => { refEvents.push('reported') }, () => '2026-11-14T22:00:00.000Z'))
+  const refs = createMindRefNodeCreator(createSqlMindRefNodeCreateRuntime(db, backend, async () => { refEvents.push('published'); throw new Error('notification') }, () => { refEvents.push('reported') }, () => '2026-11-14T22:00:00.000Z', async (_owner, id) => ['path-file', 'path-rollback'].includes(id) ? { label: '文件.md' } : null))
   const refMetadata = { undoContextId: 'reference', clientId: null, mutationId: null }
   await assert.rejects(refs.create(other, { refType: 'project', refId: 1 }, refMetadata), { statusCode: 404 })
-  await assert.rejects(refs.create(owner, { refType: 'file', refId: 2 }, refMetadata), { statusCode: 404 })
+  await assert.rejects(refs.create(owner, { refType: 'file', refId: 2 }, refMetadata), { statusCode: 422 })
   const projectRef = await refs.create(owner, { refType: 'project', refId: 1 }, refMetadata)
   const eventRef = await refs.create(owner, { refType: 'event', refId: 1 }, refMetadata)
-  const fileRef = await refs.create(owner, { refType: 'file', refId: 1 }, refMetadata)
+  const fileRef = await refs.create(owner, { refType: 'file', refId: 'path-file' }, refMetadata)
   assert.equal(projectRef.title, '项目')
   assert.equal(typeof projectRef.id, 'number')
   assert.equal(projectRef.refSnapshot?.status, 'active')
   assert.deepEqual(eventRef.refSnapshot, { date: '2026-11-14', time: '09:30', endTime: '10:15' })
-  assert.deepEqual(fileRef.refSnapshot, { ext: 'md' })
-  assert.equal((await refs.create(owner, { refType: 'file', refId: 1 }, refMetadata)).id, fileRef.id)
+  assert.deepEqual(fileRef.refSnapshot, { fileReferenceId: 'path-file' })
+  assert.equal((await refs.create(owner, { refType: 'file', refId: 'path-file' }, refMetadata)).id, fileRef.id)
   assert.deepEqual(refEvents, ['published', 'reported', 'published', 'reported', 'published', 'reported'])
   assert.equal((await db.selectFrom('undo_operations').selectAll().where('undo_context_id', '=', 'reference').execute()).length, 3)
   if (backend === 'postgres') {
-    const concurrentRefs = await Promise.all(Array.from({ length: 3 }, () => refs.create(owner, { refType: 'file', refId: 3 }, { ...refMetadata, undoContextId: null })))
+    const concurrentRefs = await Promise.all(Array.from({ length: 3 }, () => refs.create(owner, { refType: 'file', refId: 'path-rollback' }, { ...refMetadata, undoContextId: null })))
     assert.equal(new Set(concurrentRefs.map(row => row.id)).size, 1)
     await db.deleteFrom('mind_nodes').where('id', '=', concurrentRefs[0]!.id).execute()
   }
@@ -425,10 +425,10 @@ export async function contract(db: Kysely<MindDatabase>, backend: 'sqlite' | 'po
   refOperation.after_state.undo_versions = refUndo.versions
   await db.transaction().execute(tx => applyMindUndoInTransaction(tx, backend, owner, refOperation, 'redo', () => '2026-11-14T23:11:00Z'))
   const restoredRef = await db.selectFrom('mind_nodes').select('ref_snapshot').where('id', '=', fileRef.id).executeTakeFirstOrThrow()
-  assert.deepEqual(json(restoredRef.ref_snapshot), { ext: 'md' })
+  assert.deepEqual(json(restoredRef.ref_snapshot), { fileReferenceId: 'path-file' })
   const nodesBeforeRefRollback = (await db.selectFrom('mind_nodes').selectAll().execute()).length
   await sql`DROP TABLE undo_operations`.execute(db)
-  await assert.rejects(refs.create(owner, { refType: 'file', refId: 3 }, refMetadata))
+  await assert.rejects(refs.create(owner, { refType: 'file', refId: 'path-rollback' }, refMetadata))
   assert.equal((await db.selectFrom('mind_nodes').selectAll().execute()).length, nodesBeforeRefRollback)
   await assert.rejects(canvasNoteOps.create(owner, relationCanvas.id, {}, canvasNoteMetadata))
   await assert.rejects(canvasNoteOps.update(owner, newCanvasNote.nodeId, { version: 2, title: '回滚' }, canvasNoteUpdateMetadata))

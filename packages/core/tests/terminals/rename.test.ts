@@ -37,7 +37,7 @@ test('重命名修剪并限制 DTO 名称，提交后发布 owner 变更', async
     assert.equal(result.name, 'a'.repeat(200))
     assert.equal(result.updatedAt, '2026-11-17T12:00:00.000+00:00')
     assert.deepEqual(changes, [[owner, 'term-owned', 'client-1']])
-    assert.equal(native.prepare('SELECT name FROM terminal_sessions WHERE id=?').get('term-owned')?.name, 'a'.repeat(200))
+    assert.equal((native.prepare('SELECT name FROM terminal_sessions WHERE id=?').get('term-owned') as { name: string })?.name, 'a'.repeat(200))
   } finally { await db.destroy(); native.close() }
 })
 

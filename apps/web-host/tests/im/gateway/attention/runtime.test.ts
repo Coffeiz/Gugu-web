@@ -106,7 +106,7 @@ async function fixture() {
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean,group_chat_enabled boolean,feishu_group_chat_enabled boolean,
         group_requires_at boolean,group_read_enabled boolean,group_attention_mode text,group_attention_config_version integer,name text);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,im_event_received_ms bigint,conversation_seq bigint);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,im_event_received_ms bigint,conversation_seq bigint,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,platform text,bot_id varchar(128),chat_type text,session_id integer,message_id integer,sealed_payload jsonb);`)
     await pool.query(`INSERT INTO users VALUES($1,true,'active');`, [scope.ownerId])
     await pool.query(`INSERT INTO user_bots VALUES(42,$1,'qq',true,true,NULL,false,false,'natural',0,'合成咕咕')`, [scope.ownerId])

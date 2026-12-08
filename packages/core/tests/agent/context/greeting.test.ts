@@ -9,7 +9,7 @@ describe('对话问候', () => {
       locale: 'zh-CN', now: new Date('2026-11-16T08:00:00.000Z'), timeZone: 'Asia/Shanghai',
       lastMessageAt: new Date('2026-11-16T07:00:00.000Z'),
       stance: { value: '闲聊', updatedAt: new Date('2026-11-16T07:30:00.000Z') },
-      projects: [{ name: '整理旅行照片', status: 'active', progress: 40 }],
+      projects: [{ id: 1, name: '整理旅行照片', status: 'active', progress: 40 }],
       memory: { summary: '最近在旅行', summaryAt: new Date('2026-11-16T06:00:00.000Z'), profile: '喜欢慢旅行', daily: [{ date: '2026-11-15', note: '散步看海' }] },
     })
     expect(prompt).toContain('别说「好久不见」')

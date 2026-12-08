@@ -120,6 +120,10 @@ test('生产 Host 安全事件 API 经 Core 查询正式迁移的 PostgreSQL，�
       '/api/v1/admin/audit-log/security-events?user_id=bad',
       `/api/v1/admin/users/${owner}/security-events?limit=501`,
     ]) assert.equal((await host.app.inject({ url, headers })).statusCode, 422, url)
+    await pool.query('DELETE FROM security_events')
+    const emptyRisk = await host.app.inject({ url: '/api/v1/admin/users/risk?window_minutes=60', headers })
+    assert.equal(emptyRisk.statusCode, 200, emptyRisk.body)
+    assert.deepEqual(emptyRisk.json().items, [])
   } finally {
     await host?.close()
     await pool.end()

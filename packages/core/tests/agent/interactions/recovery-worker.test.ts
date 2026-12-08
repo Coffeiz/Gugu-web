@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createInteractionRecoveryWorker, processOneInteraction, type InteractionRecoveryPorts } from '../../../src/agent/index.js'
 
 const identity = { ownerId: 'owner-synthetic', sessionId: '1', runId: 'run-synthetic' }

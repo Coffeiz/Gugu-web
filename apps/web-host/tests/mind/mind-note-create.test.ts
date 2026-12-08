@@ -12,7 +12,7 @@ test('note creation derives searchable plain text and hash from Markdown while a
   const input = prepareMindNoteCreate({
     contentMd: '# Follow up\n\n- [x] Read [the brief](https://example.test) for [[project:7|Moon plan]]',
     capturedAt: '2026-11-13T10:00:00+00:00',
-    color: 'teal',
+    color: 'project:teal',
   }, now)
 
   assert.equal(input.contentPlain, 'Follow up\nRead the brief for Moon plan')

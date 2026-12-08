@@ -82,7 +82,7 @@ test('记忆文件清理失败时也先撤回旧索引并 fence 正在运行的�
     })
     const inFlightRebuild = worker()
     await sourceReadStarted
-    const before = await runtime.db.selectFrom('rag_index_jobs').select(['generation', 'status'])
+    const before = await runtime.db.withTables<{ rag_index_jobs: Record<string, unknown> }>().selectFrom('rag_index_jobs').select(['generation', 'status'])
       .where('source_type', '=', 'memory').executeTakeFirstOrThrow()
     assert.equal(before.status, 'running')
 
@@ -97,7 +97,7 @@ test('记忆文件清理失败时也先撤回旧索引并 fence 正在运行的�
     assert.equal(await inFlightRebuild, 'superseded')
 
     assert.deepEqual((await createSqlRagPersistentIndexReader(runtime.db, 'sqlite').snapshot(ownerId)).documents, [])
-    const after = await runtime.db.selectFrom('rag_index_jobs').select(['generation', 'completed_generation', 'status', 'lease_until'])
+    const after = await runtime.db.withTables<{ rag_index_jobs: Record<string, unknown> }>().selectFrom('rag_index_jobs').select(['generation', 'completed_generation', 'status', 'lease_until'])
       .where('source_type', '=', 'memory').executeTakeFirstOrThrow()
     assert.deepEqual(after, {
       generation: Number(before.generation) + 1,
@@ -144,7 +144,7 @@ test('清除记忆经路由排入 owner 全量重建并从持久索引移除旧�
       assert.equal(response.statusCode, 204, response.body)
       await assert.rejects(readFile(memoryPath), { code: 'ENOENT' })
       assert.deepEqual((await reader.snapshot(ownerId)).documents, [])
-      const queued = await runtime.db.selectFrom('rag_index_jobs').select(['source_id', 'status', 'generation'])
+      const queued = await runtime.db.withTables<{ rag_index_jobs: Record<string, unknown> }>().selectFrom('rag_index_jobs').select(['source_id', 'status', 'generation'])
         .where('source_type', '=', 'memory').executeTakeFirst()
       assert.deepEqual(queued, { source_id: '', status: 'queued', generation: 3 })
 
@@ -178,7 +178,7 @@ test('memory 墓碑更新失败时重建任务也回滚且旧索引保持可读'
       BEGIN SELECT RAISE(ABORT, 'synthetic tombstone failure'); END`.execute(runtime.db)
 
     await assert.rejects(enqueueAgentRagRebuild(runtime.db, 'sqlite', ownerId, 'memory'))
-    const job = await runtime.db.selectFrom('rag_index_jobs').select('id')
+    const job = await runtime.db.withTables<{ rag_index_jobs: Record<string, unknown> }>().selectFrom('rag_index_jobs').select('id')
       .where('source_type', '=', 'memory').executeTakeFirst()
     assert.equal(job, undefined)
     const snapshot = await createSqlRagPersistentIndexReader(runtime.db, 'sqlite').snapshot(ownerId)

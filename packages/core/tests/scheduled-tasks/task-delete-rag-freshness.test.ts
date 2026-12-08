@@ -53,7 +53,7 @@ test('定时任务删除与 RAG 墓碑队列原子提交并保持 owner 隔离',
       WHEN NEW.source_type='scheduled_task' BEGIN SELECT RAISE(ABORT,'synthetic queue failure'); END`.execute(db)
     await assert.rejects(remove(ownerId, 2, null), /synthetic queue failure/)
     assert.equal((await sql`SELECT id FROM scheduled_tasks WHERE id=2 AND user_id=${user}`.execute(db)).rows.length, 1)
-    assert.equal((await sql`SELECT generation FROM rag_index_jobs WHERE user_id=${user} AND source_type='scheduled_task'`.execute(db)).rows[0]?.generation, 2)
+    assert.equal(((await sql`SELECT generation FROM rag_index_jobs WHERE user_id=${user} AND source_type='scheduled_task'`.execute(db)).rows[0] as { generation: number })?.generation, 2)
   } finally {
     await db.destroy()
   }

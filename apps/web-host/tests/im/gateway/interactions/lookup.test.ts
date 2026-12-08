@@ -58,7 +58,7 @@ function fixture(kind = 'choice', gate?: (target?: ImInteractionTarget) => boole
     }
     throw new Error('数据库替身未实现该操作')
   } } as unknown as PoolClient
-  const pool = { connect: async () => client } as Pick<Pool, 'connect'>
+  const pool = { connect: async () => client, query: client.query.bind(client) } satisfies Pick<Pool, 'connect' | 'query'>
   const service = createAgentInteractionRespondService({ pool, effects: { applyCommandAction: async () => { throw new Error('未授权命令') }, redeemConfirmation: async () => true },
     enqueue: async () => { resumes++ }, wake: async () => {}, diagnose: () => {} })
   const consumer = createPostgresImTextChoiceConsumer({ pool, service, authorize: async (_scope, _signal, target) => permission && (gate ? gate(target) : true) })
@@ -135,7 +135,7 @@ test('正式PG lookup：scope、单动作token轮换、文本replay及Web私聊�
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,platform_user_id text,updated_at timestamptz);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,platform text,bot_id text,chat_type text,session_id integer,message_id integer,run_id text,state text);
       CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,kind text,title text,body text,schema_json jsonb,status text,expires_at timestamptz,created_at timestamptz,resolved_at timestamptz);
       CREATE TABLE interaction_actions(id integer PRIMARY KEY,prompt_id integer,option_id text,token_hash text,action_type text,context_json jsonb,status text,expires_at timestamptz,consumed_at timestamptz,consumed_event_id text);

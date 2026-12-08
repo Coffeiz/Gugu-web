@@ -1,8 +1,8 @@
 <template>
-  <div v-if="pendingQueue.length" ref="queueEl" class="chat-pending-strip" :class="{ 'is-expanded': expanded, 'is-reordering': queueDrag && !dropSettling }" role="list" :aria-label="t('chatUi.pendingQueue')"
+  <div v-if="visibleQueue.length" ref="queueEl" class="chat-pending-strip" :class="{ 'is-expanded': expanded, 'is-reordering': queueDrag && !dropSettling }" role="list" :aria-label="t('chatUi.pendingQueue')"
     @dragover="onQueueDragOver" @drop="onQueueDrop">
     <TransitionGroup name="queue-order">
-    <div v-for="{ item, index } in displayQueue" :key="`${item.queueId}:${item.key}`" v-show="!item.steeringRunId || !messages.some(message => message._syncKey === `client:steer:${item.steeringRunId}:${item.key}`)" class="chat-pending-item" :class="{ 'is-queue-dragging': !dropSettling && queueDrag?.queueId === item.queueId && queueDrag.key === item.key }" role="listitem" :data-queue-index="index">
+    <div v-for="{ item, index, files } in visibleQueue" :key="`${item.queueId}:${item.key}`" class="chat-pending-item" :class="{ 'is-queue-dragging': !dropSettling && queueDrag?.queueId === item.queueId && queueDrag.key === item.key }" role="listitem" :data-queue-index="index">
       <div class="chat-pending-handle">
         <button v-if="canChangeQueueItem(item)" type="button" class="chat-pending-remove chat-pending-grip"
             :data-queue-key="item.key" :draggable="!queueSaving && !editing" :title="t('chatUi.queueReorder')" :aria-label="t('chatUi.queueReorder')"
@@ -11,17 +11,15 @@
             <span class="chat-pending-grip-dots" aria-hidden="true"></span>
           </button>
       </div>
-      <span class="chat-pending-text" :title="item.text">{{ item.text || item.attachments?.[0]?.name || t('chatUi.pendingQueue') }}</span>
-      <div v-if="item.attachments?.some(file => !file.unavailable && (file.attach_id || file.file_path))" class="chat-pending-attachments">
-        <template v-for="(file, index) in item.attachments" :key="file.attach_id ?? file.file_path ?? index">
-          <button v-if="!file.unavailable && (file.attach_id || file.file_path)" type="button" class="chat-pending-attachment"
-            :title="canPreview(file) ? t('chat.preview') : t('chat.download')" @click="onOpenFile(file)">
-            <Icon name="file.document" :size="12" />
-            <span>{{ attachmentName(file) }}</span>
-          </button>
-        </template>
-      </div>
+      <span class="chat-pending-text" :title="item.text || (files[0] && attachmentName(files[0]))">{{ item.text || (files[0] && attachmentName(files[0])) || item.attachments?.[0]?.name || t('chatUi.pendingQueue') }}</span>
       <div class="chat-pending-controls">
+        <button v-if="files.length" type="button" class="chat-pending-attachment"
+          :title="attachmentLabel(files)" :aria-label="attachmentLabel(files)"
+          :aria-expanded="files.length > 1 ? attachmentMenu?.queueId === item.queueId && attachmentMenu?.key === item.key : undefined"
+          @click="openAttachments($event, item, files)">
+          <Icon name="file.document" :size="12" />
+          <span v-if="files.length > 1">{{ files.length }}</span>
+        </button>
         <button v-if="!editing && streaming && !item.steeringRunId && !item.steering && !item.claimed && item.sessionId != null
           && (item.text.trim() || item.references?.length || item.attachments?.length)
           && (!item.attachments?.length || item.attachments.every(attachment => attachment.attach_id))"
@@ -39,12 +37,23 @@
       </div>
     </div>
     </TransitionGroup>
+    <ContextMenu :show="menuFiles.length > 1" :anchor="attachmentMenu?.anchor" compact @close="closeAttachments">
+      <div ref="attachmentList">
+        <button v-for="(file, index) in menuFiles" :key="index" type="button" class="popup-menu-item"
+          :title="canPreview(file) ? t('chat.preview') : t('chat.download')"
+          @click="closeAttachments(); props.onOpenFile(file)">
+          <Icon name="file.document" :size="14" />
+          <span>{{ attachmentName(file) }}</span>
+        </button>
+      </div>
+    </ContextMenu>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ContextMenu from '@/components/common/overlays/ContextMenu.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatFile, ChatMessage } from '../chatTypes'
 import type { QueuedMessage } from './useChatQueue'
@@ -74,8 +83,10 @@ const queueDrag = ref<{
   queueId: string; key: number; order: number[]; slots: Array<{ index: number; center: number }>
 } | null>(null)
 const queueDropIndex = ref(-1)
+const attachmentMenu = ref<{ queueId: string; key: number; anchor: HTMLElement } | null>(null)
+const attachmentList = ref<HTMLElement | null>(null)
 const displayQueue = computed(() => {
-  const rows = props.pendingQueue.map((item, index) => ({ item, index }))
+  const rows = props.pendingQueue.map((item, index) => ({ item, index, files: item.attachments.filter(file => !file.unavailable && (file.attach_id || file.file_path)) }))
   const drag = queueDrag.value
   if (!drag || queueDropIndex.value < 0) return rows
   const from = rows.findIndex(({ item }) => item.queueId === drag.queueId && item.key === drag.key)
@@ -84,7 +95,43 @@ const displayQueue = computed(() => {
   rows.splice(queueDropIndex.value, 0, moving!)
   return rows
 })
+// 引导消息进入对话后，它的队列记录可能还在等待确认，但不需要占用界面空间。
+const visibleQueue = computed(() => displayQueue.value.filter(({ item }) =>
+  !item.steeringRunId || !props.messages.some(message => message._syncKey === `client:steer:${item.steeringRunId}:${item.key}`),
+))
+const menuFiles = computed(() => {
+  const menu = attachmentMenu.value
+  if (!menu) return []
+  return visibleQueue.value.find(({ item }) => item.queueId === menu.queueId && item.key === menu.key)?.files ?? []
+})
 let removeDragPreview: (() => void) | undefined
+
+function attachmentLabel(files: ChatFile[]) {
+  const [file] = files
+  if (files.length === 1 && file)
+    return `${t(canPreview(file) ? 'chat.preview' : 'chat.download')} · ${attachmentName(file)}`
+  return t('pageUi.attachmentNames', { names: files.map(attachmentName).join(', ') })
+}
+
+function closeAttachments() {
+  if (attachmentList.value?.contains(document.activeElement)) attachmentMenu.value?.anchor.focus()
+  attachmentMenu.value = null
+}
+
+async function openAttachments(event: MouseEvent, item: QueuedMessage, files: ChatFile[]) {
+  if (files.length === 1) {
+    props.onOpenFile(files[0]!)
+    return
+  }
+  const anchor = event.currentTarget as HTMLElement
+  if (attachmentMenu.value?.anchor === anchor) {
+    closeAttachments()
+    return
+  }
+  attachmentMenu.value = { queueId: item.queueId, key: item.key, anchor }
+  await nextTick()
+  attachmentList.value?.querySelector('button')?.focus()
+}
 
 function canChangeQueueItem(item: QueuedMessage) {
   return Boolean(props.onChangeQueued && !item.claimed && !item.steering && !item.steeringRunId)
@@ -220,7 +267,11 @@ async function onQueueDrop(event: DragEvent) {
     if (queueDrag.value === drag) clearQueueDrag()
   }
 }
-watch(() => props.sessionId, clearQueueDrag)
+watch(() => props.sessionId, () => {
+  clearQueueDrag()
+  closeAttachments()
+})
+watch(menuFiles, files => { if (files.length < 2) closeAttachments() })
 onUnmounted(clearQueueDrag)
 </script>
 
@@ -268,14 +319,6 @@ onUnmounted(clearQueueDrag)
   min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chat-pending-attachments {
-  grid-column: 2 / -1;
-  grid-row: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  min-width: 0;
-}
 .chat-pending-steer,
 .chat-pending-attachment {
   display: inline-flex;
@@ -306,7 +349,14 @@ onUnmounted(clearQueueDrag)
   outline-offset: 2px;
 }
 .chat-pending-attachment svg { flex: none; }
-.chat-pending-attachment span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-pending-attachment {
+  height: 24px;
+  flex: none;
+  padding: 0 var(--space-xs);
+  min-width: 24px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
 .chat-pending-remove {
   width: 24px; height: 24px;
   display: flex; align-items: center; justify-content: center;

@@ -17,9 +17,9 @@ function client(row: Record<string, unknown> | null) {
 
 test('事务锁校验基线和已提交的快照身份，拒绝并发变化与跨用户会话', async () => {
   const row = { baseline: '3', baseline_hash: 'old-hash', snapshot_hash: 'new-snapshot', context_epoch: 4 }
-  await lockCanonicalHistoryBaseline(client(row), identity, context)
+  assert.equal(await lockCanonicalHistoryBaseline(client(row), identity, context), true)
   for (const change of [{ baseline: '4' }, { baseline_hash: 'other' }, { snapshot_hash: 'other' }, { context_epoch: 5 }])
-    await assert.rejects(lockCanonicalHistoryBaseline(client({ ...row, ...change }), identity, context), /基线已变化/)
-  await assert.rejects(lockCanonicalHistoryBaseline(client(null), identity, context), /基线已变化/)
+    assert.equal(await lockCanonicalHistoryBaseline(client({ ...row, ...change }), identity, context), false)
+  await assert.rejects(lockCanonicalHistoryBaseline(client(null), identity, context), /会话不存在/)
   await assert.rejects(lockCanonicalHistoryBaseline(client(row), { ...identity, ownerId: 'foreign' }, context), /身份/)
 })

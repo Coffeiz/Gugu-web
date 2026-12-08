@@ -9,28 +9,28 @@
                 :aria-label="t('mindEditorUi.addRow')"
                 :disabled="!editor.can().addRowAfter()"
                 @mousedown.prevent @click="editor.chain().focus().addRowAfter().run()">
-          <RiAddLine :size="14" aria-hidden="true" />
+          <RiAddLine size="14" aria-hidden="true" />
           {{ t('mindEditorUi.addRow') }}
         </button>
         <button type="button" class="ne-tool" :title="t('mindEditorUi.deleteRow')"
                 :aria-label="t('mindEditorUi.deleteRow')"
                 :disabled="!editor.can().deleteRow()"
                 @mousedown.prevent @click="editor.chain().focus().deleteRow().run()">
-          <RiSubtractLine :size="14" aria-hidden="true" />
+          <RiSubtractLine size="14" aria-hidden="true" />
           {{ t('mindEditorUi.deleteRow') }}
         </button>
         <button type="button" class="ne-tool" :title="t('mindEditorUi.addColumn')"
                 :aria-label="t('mindEditorUi.addColumn')"
                 :disabled="!editor.can().addColumnAfter()"
                 @mousedown.prevent @click="editor.chain().focus().addColumnAfter().run()">
-          <RiAddLine :size="14" aria-hidden="true" />
+          <RiAddLine size="14" aria-hidden="true" />
           {{ t('mindEditorUi.addColumn') }}
         </button>
         <button type="button" class="ne-tool" :title="t('mindEditorUi.deleteColumn')"
                 :aria-label="t('mindEditorUi.deleteColumn')"
                 :disabled="!editor.can().deleteColumn()"
                 @mousedown.prevent @click="editor.chain().focus().deleteColumn().run()">
-          <RiSubtractLine :size="14" aria-hidden="true" />
+          <RiSubtractLine size="14" aria-hidden="true" />
           {{ t('mindEditorUi.deleteColumn') }}
         </button>
         <button type="button" class="ne-tool" :aria-label="t('mindEditorUi.deleteTable')" :disabled="!editor.can().deleteTable()" @mousedown.prevent @click="deleteCurrentTable">{{ t('mindEditorUi.deleteTable') }}</button>

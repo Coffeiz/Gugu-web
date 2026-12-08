@@ -231,7 +231,7 @@ test('正式PG：激活stage、跨scope隔离、并发重复、取消与回滚',
   try {
     await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY,is_active boolean,account_status text);
       CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id text,chat_type text,chat_id text,platform_user_id text);
-      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text);
+      CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_id text,platform_user_id text,chat_type text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,platform text,bot_id text,chat_type text,session_id integer,message_id integer,run_id text,state text);
       CREATE TABLE user_bots(id integer PRIMARY KEY,user_id uuid,platform text,enabled boolean);
       CREATE TABLE user_mcp_servers(id uuid PRIMARY KEY,user_id uuid,scope text,credential_slots jsonb,encrypted_credentials text DEFAULT '',credentials_nonce text DEFAULT '',encrypted_credentials_key text DEFAULT '',credentials_key_version integer DEFAULT 1);

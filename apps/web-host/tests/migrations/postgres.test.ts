@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { Pool } from 'pg'
-import { migratePostgres } from '@gugu/database/postgres'
+import { migratePostgres, checkPostgresBaseline } from '@gugu/database/postgres'
 import { initialize } from '@gugu/database/postgres/migrations/0001_initialize'
 import { webDomain } from '@gugu/database/postgres/migrations/0002_web_domain'
 import { runPostgresMigrations } from '../../../../packages/database/src/postgres/runner.js'
@@ -33,6 +33,7 @@ test('空库统一迁移只读检查、整体回滚、串行落库并拒绝结�
     const concurrent = await Promise.all([migratePostgres(pool, 'apply'), migratePostgres(pool, 'apply')])
     assert.deepEqual(concurrent.sort(), ['applied', 'unchanged'])
     assert.equal(await migratePostgres(pool, 'check'), 'applied')
+    assert.equal(await checkPostgresBaseline(pool), 'applied')
     const modelColumns = await pool.query(`SELECT table_name, data_type, is_nullable
       FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='model_id'
       AND table_name IN ('conversation_sessions','scheduled_tasks') ORDER BY table_name`)
@@ -47,6 +48,7 @@ test('空库统一迁移只读检查、整体回滚、串行落库并拒绝结�
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
     assert.equal(await migratePostgres(pool, 'check'), 'applied')
+    assert.equal(await checkPostgresBaseline(pool), 'applied')
     const removedSchema = await pool.query<{ folders: string | null; fileId: boolean; filePath: boolean; fileStorageKey: boolean; fileFolderId: boolean; workspaceFolderId: boolean; storageLimit: boolean }>(`
       SELECT to_regclass('folders')::text AS folders,
         EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='files' AND column_name='id') AS "fileId",
@@ -106,6 +108,7 @@ test('空库统一迁移只读检查、整体回滚、串行落库并拒绝结�
     await assert.rejects(migratePostgres(pool, 'check'), { code: 'incompatible', revision: '0000_baseline' })
     await pool.query(`ALTER TABLE scheduled_tasks ADD CONSTRAINT scheduled_tasks_execution_mode_check ${constraint.definition}`)
     assert.equal(await migratePostgres(pool, 'check'), 'applied')
+    assert.equal(await checkPostgresBaseline(pool), 'applied')
 
     await pool.query('ALTER TABLE files DISABLE TRIGGER gugu_project_file_count_insert')
     await assert.rejects(migratePostgres(pool, 'check'), { code: 'incompatible', revision: '0000_baseline' })

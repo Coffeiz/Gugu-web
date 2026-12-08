@@ -1,3 +1,4 @@
+import { publicUser } from '../helpers/public-user.js'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -48,7 +49,7 @@ test('认证 WebSocket 经过真实 Bubblewrap PTY 转发输入、尺寸和撤�
   })
   const shutdown = registerTerminalWebsocket(server, {
     runtime: { read, ...runtime }, manager,
-    auth: { secret, async lookupUser(id) { return { id, isActive: true, securityVersion: 1 } } },
+    auth: { secret, async lookupUser(id) { return { ...publicUser(id), id, isActive: true, securityVersion: 1 } } },
     state: { async started() {}, async exited() { exits++; return true } },
   })
   let client: WebSocket | undefined

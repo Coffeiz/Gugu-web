@@ -60,7 +60,7 @@ async function runProjectRound(core: SqlDataRuntime, projects: ProjectCreateRunt
     stageContinuation: async () => { throw new Error('不应启动续接') }, releaseContinuations: async () => {}, diagnoseCompactionFailure: () => {},
   }
   let checkpoint: RunCheckpoint<CanonicalRunContext> | null = null
-  const outbox: RunEvent[] = [], committedToolResults: unknown[] = []
+  const outbox: RunEvent[] = [], committedToolResults: RunCheckpoint<CanonicalRunContext>['toolResults'][number][] = []
   let dispatches = 0
   const runtime: RuntimePorts = {
     clock: { now: () => '2026-01-01T20:00:00Z' },
@@ -79,10 +79,12 @@ async function runProjectRound(core: SqlDataRuntime, projects: ProjectCreateRunt
   }
   const wireResults = new Map<string, unknown>()
   let requests = 0
+  let providerAssertion: unknown
   const makeInstance = () => createAgentRuntime({ context, runtime,
     executor: { authorize: async () => { throw new Error('只读工具不得授权执行器') }, executor: { execute: async () => { throw new Error('只读工具不得执行进程') } } },
     provider: { resolve: bound.resolve, transport: { request: async request => {
       requests++
+      try {
       const body = request.body as Record<string, unknown>
       if (requests === 1) {
         const definitions = body.tools as Array<{ function: { name: string } }>
@@ -96,12 +98,21 @@ async function runProjectRound(core: SqlDataRuntime, projects: ProjectCreateRunt
       let content = result.content
       if (Array.isArray(content)) content = content[0].text
       assert.equal(typeof content, 'string')
-      wireResults.set('create', JSON.parse(content as string))
+      if ((content as string).startsWith('[工具结果]')) {
+          const committed = committedToolResults.findLast(entry => entry.callId === 'create')?.result
+          assert.ok(committed?.kind === 'completed')
+          const envelope = typeof committed.value === 'string' ? JSON.parse(committed.value) : committed.value
+          assert.equal(envelope.type, 'harness-tool-result-checkpoint')
+          assert.equal(envelope.scope.callId, 'create')
+          assert.match(content as string, committed.successful ? /(?:\[执行状态\]成功|\[工具结果\].* · 成功)/u : /(?:\[执行状态\]失败|\[工具结果\].* · 失败)/u)
+          wireResults.set('create', JSON.parse(JSON.stringify(envelope.payload)))
+        } else wireResults.set('create', JSON.parse(content as string))
       if (invalid || seedConflict) {
-        assert.deepEqual(wireResults.get('create'), { error: expectText(wireResults.get('create')), tool: 'create_project', usage_hint: '工具执行失败。先根据错误信息判断下一步；需要用户补充信息时先询问，不要重复提交相同参数。', next_action: '根据错误信息修正或向用户询问缺失信息；确认没有新信息前不要盲目重试。' })
+        assert.deepEqual(wireResults.get('create'), { error: expectText(wireResults.get('create')), success: false, error_code: seedConflict ? 'conflict' : 'invalid_request', tool: 'create_project', usage_hint: '工具执行失败。先根据错误信息判断下一步；需要用户补充信息时先询问，不要重复提交相同参数。', next_action: '根据错误信息修正或向用户询问缺失信息；确认没有新信息前不要盲目重试。' })
         if (seedConflict) assert.equal((wireResults.get('create') as { error: string }).error, '该 Idempotency-Key 已用于不同的创建内容')
       } else assert.equal((wireResults.get('create') as { success: boolean }).success, true)
       return response({ content: '完成。' }, 'stop')
+      } catch (error) { providerAssertion = error; throw error }
     } } },
   })
   let instance = makeInstance()
@@ -125,6 +136,7 @@ async function runProjectRound(core: SqlDataRuntime, projects: ProjectCreateRunt
       assert.equal(dispatches, 1)
     } else for await (const event of instance.harness.start(identity)) events.push(event)
     assert.equal(requests, 2)
+    if (providerAssertion) throw providerAssertion
     assert.equal(events.at(-1)?.payload.status, 'completed')
     assert.ok(committedToolResults.length >= 1)
     if (invalid || seedConflict) {

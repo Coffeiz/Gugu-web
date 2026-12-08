@@ -40,7 +40,7 @@ test('终端 reset 只清运行态，保留工作区绑定、命令历史和输�
     assert.equal(result.ptyRows, null)
     assert.equal(result.lastSequence, 4)
     assert.equal(result.outputChars, 27)
-    assert.equal(state.native.prepare('SELECT count(*) AS n FROM terminal_events').get()?.n, 1)
+    assert.equal((state.native.prepare('SELECT count(*) AS n FROM terminal_events').get() as { n: number })?.n, 1)
   } finally { await state.db.destroy(); state.native.close() }
 })
 
@@ -56,7 +56,7 @@ test('终端 terminate 原子追加 status 事件并关闭 owner 终端，隔离
     assert.equal(result.closedAt, '2026-11-17T12:00:00.000+00:00')
     assert.equal(result.lastSequence, 5)
     assert.equal(result.outputChars, 27)
-    assert.equal(state.native.prepare('SELECT count(*) AS n FROM terminal_events').get()?.n, 2)
+    assert.equal((state.native.prepare('SELECT count(*) AS n FROM terminal_events').get() as { n: number })?.n, 2)
     assert.deepEqual(state.native.prepare('SELECT sequence,event_type,source,stdout,stderr,exit_code FROM terminal_events ORDER BY sequence DESC LIMIT 1').get(), {
       sequence: 5, event_type: 'status', source: 'user', stdout: '', stderr: '', exit_code: null,
     })

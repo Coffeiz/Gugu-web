@@ -84,7 +84,7 @@ export function createAdminUserRiskReader(db: Kysely<any>, now: () => Date = () 
       'suspended_reason', 'security_version', 'created_at', 'updated_at',
     ]).where(eb => eb.or([
       eb('account_status', '<>', 'active'),
-      eb('id', 'in', [...visibleByUser.keys()]),
+      ...(visibleByUser.size ? [eb('id', 'in', [...visibleByUser.keys()])] : []),
     ])).orderBy('updated_at', 'desc').execute()
     const items = users.map(user => {
       const id = String(user.id)

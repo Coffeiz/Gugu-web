@@ -27,7 +27,7 @@ test('定时投递只打开当前属主的路径文件，拒绝旧 ID 和跨属�
         stage: async () => assert.fail('路径文件不创建临时附件'),
       }, pool)
     const tool = resources.toolForRun(async () => true)
-    const input = { file: '/personal/报告.txt' }
+    const input = { path: '/personal/报告.txt' }
     const result = await tool.execute(input, {
       identity: { ownerId: owner, sessionId: '1', runId: 'run' },
       roundId: 'round', signal, resolution: null,
@@ -36,7 +36,7 @@ test('定时投递只打开当前属主的路径文件，拒绝旧 ID 和跨属�
     assert.equal(result.kind, 'completed')
     if (result.kind !== 'completed') return
     assert.equal(result.successful, true)
-    assert.deepEqual(result.artifact, { file_path: input.file, name: '报告', ext: 'txt', size_bytes: 6 })
+    assert.deepEqual(result.artifact, { file_path: input.path, name: '报告', ext: 'txt', size_bytes: 6 })
     const opened = await resources.read(owner, result.artifact, () => 10, signal)
     assert.equal(opened?.filename, '报告.txt')
     assert.equal(new TextDecoder().decode(opened?.bytes), 'report')

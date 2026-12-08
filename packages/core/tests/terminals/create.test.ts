@@ -44,7 +44,7 @@ test('终端创建按 owner 校验绑定、权限和模式，持久化 Python DT
       createdAt: '2026-11-17T12:00:00.000+00:00', updatedAt: '2026-11-17T12:00:00.000+00:00', closedAt: null,
     })
     assert.deepEqual(events, [[owner.replaceAll('-', ''), 'term-test-id', 'client-1']])
-    assert.equal(state.native.prepare('SELECT count(*) AS n FROM terminal_sessions WHERE owner_id=?').get(owner.replaceAll('-', ''))?.n, 1)
+    assert.equal((state.native.prepare('SELECT count(*) AS n FROM terminal_sessions WHERE owner_id=?').get(owner.replaceAll('-', '')) as { n: number })?.n, 1)
   } finally { await state.db.destroy(); state.native.close() }
 })
 
@@ -55,13 +55,13 @@ test('终端创建拒绝跨 owner 会话/工作区、停用工作区和缺少 Sh
     state.native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(42, other.replaceAll('-', ''), 1)
     state.native.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(43, owner.replaceAll('-', ''), 0)
     const create = createTerminalCreator(state.db, 'sqlite', async () => {}, { workspaceSupported: true })
-    const input = { name: '终端', mode: 'agent-events', ...allowed, ptyEnabled: false, origin: null }
+    const input = { name: '终端', sessionId: null, workspaceId: null, mode: 'agent-events' as const, ...allowed, ptyEnabled: false, origin: null }
     await assert.rejects(create(owner, { ...input, sessionId: 72 }), (e: unknown) => e instanceof CoreError && e.code === 'not_found')
     await assert.rejects(create(owner, { ...input, workspaceId: 42 }), (e: unknown) => e instanceof CoreError && e.code === 'not_found')
     await assert.rejects(create(owner, { ...input, workspaceId: 43 }), (e: unknown) => e instanceof CoreError && e.code === 'not_found')
     await assert.rejects(create(owner, { ...input, preferences: { shell_enabled: false } }), (e: unknown) => (e as { statusCode?: number }).statusCode === 403)
     await assert.rejects(create(owner, { ...input, mode: 'interactive-pty' }), (e: unknown) => (e as { statusCode?: number }).statusCode === 403)
-    assert.equal(state.native.prepare('SELECT count(*) AS n FROM terminal_sessions').get()?.n, 0)
+    assert.equal((state.native.prepare('SELECT count(*) AS n FROM terminal_sessions').get() as { n: number })?.n, 0)
   } finally { await state.db.destroy(); state.native.close() }
 })
 
@@ -69,7 +69,7 @@ test('OSS 模式拒绝工作区绑定，但可创建无绑定的 agent-events �
   const state = setup()
   try {
     const create = createTerminalCreator(state.db, 'sqlite', async () => {}, { workspaceSupported: false })
-    const input = { name: '  ', sessionId: null, workspaceId: null, mode: 'agent-events', ...allowed, ptyEnabled: false, origin: null }
+    const input = { name: '  ', sessionId: null, workspaceId: null, mode: 'agent-events' as const, ...allowed, ptyEnabled: false, origin: null }
     await assert.rejects(create(owner, { ...input, workspaceId: 41 }), (e: unknown) => (e as { statusCode?: number }).statusCode === 409)
     const result = await create(owner, input)
     assert.equal(result.name, '终端')

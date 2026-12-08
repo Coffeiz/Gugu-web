@@ -3,7 +3,7 @@ import { resolveImToolLabel } from '@gugu/core/im/run-delivery'
 import { createImChartParser, type ImChartRenderer } from '../../runtime/chart-parser.js'
 import type { FeishuToolEvent } from './presentation.js'
 
-export interface FeishuStreamFinal { type: 'final'; text: string; cancelled?: boolean; hasFiles?: boolean }
+export interface FeishuStreamFinal { type: 'final'; text: string; cancelled?: boolean; hasFiles?: boolean; creditExhausted?: boolean }
 export type FeishuStreamEvent = { type: 'token'; text: string } | FeishuStreamFinal | FeishuToolEvent
   | { type: 'round_end' } | { type: 'chart_image'; source: string; png: Uint8Array }
 
@@ -37,7 +37,10 @@ export function createFeishuRunEventProjector(options: {
       if (event.type === 'round_end') return [{ type: 'round_end' }]
       if (event.type === 'final') {
         const charts = await parser.finish()
-        return [...charts, { type: 'final', text: typeof payload.text === 'string' ? payload.text : '', cancelled: payload.status === 'cancelled', hasFiles: Array.isArray(payload.files) && payload.files.length > 0 }]
+        const creditExhausted = payload.status === 'failed' && payload.errorCode === 'insufficient_credits'
+        return [...charts, { type: 'final', text: !creditExhausted && typeof payload.text === 'string' ? payload.text : '',
+          cancelled: payload.status === 'cancelled', ...(creditExhausted ? { creditExhausted } : {}),
+          hasFiles: Array.isArray(payload.files) && payload.files.length > 0 }]
       }
       return []
     },

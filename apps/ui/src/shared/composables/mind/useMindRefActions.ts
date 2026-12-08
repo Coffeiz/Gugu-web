@@ -128,6 +128,10 @@ export function useMindRefActions() {
     if (refType === 'file' && typeof refId === 'string' && refId.startsWith('path-')) {
       const file = decodeMindFileReference(refId)
       if (!file) return false
+      if (typeof file.directoryId === 'string' && file.directoryId.startsWith('desktop:') && !fileOpenAccess) {
+        showAppNotice(i18n.global.t('filesUi.desktopReferenceOnly'))
+        return true
+      }
       const filename = file.relativePath.split('/').at(-1)!
       const dot = filename.lastIndexOf('.')
       const ext = dot > 0 ? filename.slice(dot + 1) : ''

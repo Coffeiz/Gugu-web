@@ -6,7 +6,7 @@ import type { JsonObject, ProjectionOptions, ProtocolDriver, ProviderConfig, Pro
 import { classifyProviderError, ProviderError } from '../errors.js'
 import { requestEvents, requestJson } from '../http.js'
 import { plainContent, renderOpenaiHistory, stripCacheControl, transformOpenaiWireHistory } from './history.js'
-import { normalizedToolCall, normalizeOpenaiUsage, openaiHttpRequest, unknownUsage } from './driver.js'
+import { isOpenaiStreamReset, recoverOpenaiText, normalizedToolCall, normalizeOpenaiUsage, openaiHttpRequest, unknownUsage } from './driver.js'
 import { array, clone, finite, record, reportUsage, text } from '../values.js'
 
 function contentEmpty(content: unknown): boolean {
@@ -183,7 +183,26 @@ async function* stream(input: ProviderInvocation, deps: ProviderDriverDependenci
     }
   } } catch (error) {
     const classified = error instanceof ProviderError ? error : classifyProviderError(error)
-    throw new ProviderError(classified.code, { ...classified.options, outputStarted: classified.options.outputStarted || !!output || items.size > 0 || args.size > 0 })
+    if (!input.signal.aborted && args.size === 0 && (output || thinkingAnnounced)
+      && [...items.values()].every(({ item }) => item.type === 'message' || item.type === 'reasoning')
+      && isOpenaiStreamReset(classified)) {
+      yield* recoverOpenaiText(classified, output, input.signal, async () => {
+        const request = openaiHttpRequest(input, requestBody(input, deps, false), 'responses')
+        const response = await requestJson(deps, request, input.signal)
+        if (response.status !== 'completed' || response.error || !Array.isArray(response.output)
+          || response.output.some(raw => !['message', 'reasoning'].includes(text(record(raw).type)))) return null
+        const usage = normalizeOpenaiUsage(response.usage)
+        reportUsage(deps, response.usage ?? null, usage)
+        return { text: responsesOutputText(response), usage, finishReason: 'completed' }
+      })
+      return
+    }
+    // 工具参数仅在 complete 时交付。没有已展示正文的草稿可以丢弃，由外层重试本轮。
+    const unpublishedToolDraft = !output && isOpenaiStreamReset(classified) && (args.size > 0 || [...items.values()].some(({ item }) => item.type === 'function_call'))
+      && [...items.values()].every(({ item }) => ['message', 'reasoning', 'function_call'].includes(text(item.type)))
+    throw new ProviderError(classified.code, { ...classified.options,
+      outputStarted: !unpublishedToolDraft && (classified.options.outputStarted || !!output || items.size > 0 || args.size > 0),
+    })
   }
   if (!terminal) throw new ProviderError('stream_incomplete', { requestStarted: true, outputStarted: !!output || items.size > 0 || args.size > 0 })
   const ordered = [...items.values()].sort((a, b) => a.order - b.order).map(value => value.item)

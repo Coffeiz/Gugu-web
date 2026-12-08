@@ -9,7 +9,8 @@ import { pageUi } from '@/i18n/sections/shared/pageUi'
 
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
-  return { ...actual, useI18n: () => ({ t: (key: string) => key }) }
+  const { ref } = await import('vue')
+  return { ...actual, useI18n: () => ({ t: (key: string) => key, locale: ref('zh-CN') }) }
 })
 
 vi.mock('@/views/Mail/MailMessageEditor.vue', () => ({
@@ -65,6 +66,19 @@ afterEach(() => {
 })
 
 describe('GuguChatInteraction', () => {
+  it('单题选项卡片将说明里的粗体、行内代码和列表渲染为 Markdown', () => {
+    const msg = interactionMessage([{ id: 'a', label: '方案 A', token: 'synthetic' }])
+    Object.assign(msg.interaction!, {
+      kind: 'choice',
+      body: '**方案 A** 使用 `example.md`\n\n- 保留原文件',
+    })
+    mounted = mountInteraction(msg)
+    const body = mounted.host.querySelector('.interaction-body')!
+    expect(body.querySelector('strong')?.textContent).toBe('方案 A')
+    expect(body.querySelector('code')?.textContent).toBe('example.md')
+    expect(body.querySelector('ul > li')?.textContent).toBe('保留原文件')
+  })
+
   it('已提交的问答按题目顺序展示所选标签及自定义回答', () => {
     const msg = interactionMessage()
     Object.assign(msg.interaction!, {
@@ -199,7 +213,8 @@ describe('GuguChatInteraction', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 
     expect(mounted.onTextSubmit).toHaveBeenCalledWith(msg, '周六延期')
-    expect(msg.interaction!.submitting).toBe(true)
+    await nextTick()
+    expect(input.disabled).toBe(true)
   })
 
   it('无选项问题回复完成后隐藏自定义回复入口和输入提示', async () => {

@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { desktopKeyFile } from '../../../../packages/core/src/shared/desktop-key-file.js'
+import { desktopKeyFile } from '@gugu/core/desktop/key-file'
 
 /** 数据归检出目录所有，开发服务换端口后继续使用同一份库。 */
 export function desktopPreviewDataDirectory(desktopRoot: string, homeDirectory: string): string {

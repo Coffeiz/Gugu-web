@@ -106,7 +106,7 @@ it('桌面邮件 Schema 只公开本机文件引用并把授权引用交给 Host
     async reconcile() { return { kind: 'unknown' } },
     async sendAutomated() { return { kind: 'completed', successful: true, mutated: true, value: { status: 'sent' } } },
   })
-  const properties = (tool.definition.schema.function.parameters as { properties: Record<string, unknown> }).properties
+  const properties = (tool.definition.schema as { function: { parameters: { properties: Record<string, unknown> } } }).function.parameters.properties
   expect(properties).toHaveProperty('file_refs')
   expect(properties).not.toHaveProperty('file_ids')
   const scope: ToolScope = {

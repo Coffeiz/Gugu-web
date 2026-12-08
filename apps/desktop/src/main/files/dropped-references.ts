@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
-import { desktopKeyFile } from '../../../../../packages/core/src/shared/desktop-key-file.js'
+import { desktopKeyFile } from '@gugu/core/desktop/key-file'
 import { DesktopError } from '../core-host.js'
 
 const prefix = 'drop-'

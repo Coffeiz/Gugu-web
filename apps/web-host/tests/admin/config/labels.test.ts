@@ -14,7 +14,7 @@ test('Admin 状态标签目录需要管理员认证并返回特殊状态和工�
     requireAdmin: async (request, reply) => {
       if (request.headers.authorization !== 'admin') return reply.code(401).send()
     },
-    read: async () => ({
+    read: () => ({
       special: [{ key: '_thinking', default: '', custom: '想一想', label: '想一想' }],
       tools: [{ key: 'search_conversations', default: '搜索对话', custom: '', label: '搜索对话' }],
     }),
@@ -33,7 +33,7 @@ test('Admin 状态标签更新验证 DTO 并保留 Python 空 overrides 默认�
   const writes: Array<Record<string, string>> = []
   registerAgentStateLabelRoutes(app, {
     requireAdmin: async () => {},
-    read: async () => ({ special: [], tools: [] }),
+    read: () => ({ special: [], tools: [] }),
     update: async overrides => { writes.push(overrides); return { ok: true, count: Object.keys(overrides).length } },
   })
   try {

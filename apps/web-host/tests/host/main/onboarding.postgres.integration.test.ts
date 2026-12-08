@@ -1,3 +1,4 @@
+import { migratePostgres } from '@gugu/database/postgres'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -33,16 +34,12 @@ test('生产 Host 经认证调用 Core 引导仓储并隔离 PostgreSQL 用户',
   let host: Awaited<ReturnType<typeof startServer>> | undefined
   try {
     await writeFile(overridePath, '{}')
-    await pool.query(`CREATE TABLE users(id uuid PRIMARY KEY, username text NOT NULL, display_name text, email text NOT NULL,
-      is_active boolean NOT NULL, account_status text, security_version integer, avatar text, created_at timestamptz,
-      timezone text, email_subscribed boolean, last_active_at timestamptz);
-      CREATE TABLE user_bots(user_id uuid NOT NULL,platform text NOT NULL,enabled boolean NOT NULL);
-      CREATE TABLE onboarding_state(user_id uuid PRIMARY KEY REFERENCES users(id),state json,created_at timestamptz,updated_at timestamptz)`)
+    await migratePostgres(pool, 'apply')
     const owner = randomUUID(), other = randomUUID(), secret = 'synthetic-onboarding-main-secret'
-    await pool.query(`INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at,email_subscribed)
-      VALUES ($1,'synthetic-owner','owner@example.test',true,'active',1,CURRENT_TIMESTAMP,false),
-             ($2,'synthetic-other','other@example.test',true,'active',1,CURRENT_TIMESTAMP,false)`, [owner, other])
-    await pool.query('INSERT INTO onboarding_state(user_id,state) VALUES ($1,$2::json)',
+    await pool.query(`INSERT INTO users(id,username,email,hashed_password,is_active,account_status,security_version,created_at,email_subscribed)
+      VALUES ($1,'synthetic-owner','owner@example.test','synthetic-unusable',true,'active',1,CURRENT_TIMESTAMP,false),
+             ($2,'synthetic-other','other@example.test','synthetic-unusable',true,'active',1,CURRENT_TIMESTAMP,false)`, [owner, other])
+    await pool.query('INSERT INTO onboarding_state(user_id,state,created_at,updated_at) VALUES ($1,$2::json,NOW(),NOW())',
       [owner, JSON.stringify({ seeded: true, seeded_project_id: 41, seeded_project_name: '合成项目' })])
     host = await startServer({ GUGU_WEBUI_DATABASE_URL: scoped.toString(), GUGU_WEBUI_SECRET_KEY: secret,
       GUGU_CONFIG_OVERRIDE_FILE: overridePath, GUGU_WEBUI_HOST: '127.0.0.1', GUGU_WEBUI_PORT: String(await freePort()),

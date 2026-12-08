@@ -17,7 +17,9 @@ const testLike = files.filter(file =>
 
 const known = file => (
   /^backend\/tests\/.+\.py$/.test(file)
-  || /^packages\/(?:core|fs|sandbox)\/tests\/.+\.test\.ts$/.test(file)
+  || /^packages\/(?:acp|core|email|fs|sandbox)\/tests\/.+\.test\.ts$/.test(file)
+  || /^packages\/loopscope\/trace\.test\.js$/.test(file)
+  || /^compat\/tests\/test_[^/]+\.py$/.test(file)
   || /^packages\/gateway\/tests\/.+\.test\.(ts|mjs)$/.test(file)
   || /^apps\/desktop\/tests\/.+\.test\.ts$/.test(file)
   || /^apps\/web-host\/tests\/.+\.test\.ts$/.test(file)

@@ -1086,7 +1086,6 @@ export async function createAgentServices(options: AgentDependencies) {
       reflection: {
         enqueue: reflectionIntervals?.enqueue ?? legacyReflectionEnqueue,
         stageCompaction: reflectionIntervals?.stageCompaction,
-        prepareCompaction: reflectionIntervals?.prepareCompaction,
         enabled: () => !!ownerReflectionWork && canRebuildAgentMemoryIndex(),
         diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 反思队列不可用'),
       },

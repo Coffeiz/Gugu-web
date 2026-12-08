@@ -105,7 +105,7 @@ test('Web 拒绝退役工具并保留受控正文读取', async () => {
       line_range: { start: 1, end: 1 }, _source_size_bytes: Buffer.byteLength('第一行\r\n第二行\n第三行'),
     })
     const officeRead = await read({ file: '/personal/report.pdf' }, scope)
-    assert.equal(officeRead.successful, true)
+    assert.ok(officeRead.kind === 'completed' && officeRead.successful)
     assert.match(JSON.stringify(officeRead.value), /Synthetic report text/u)
     assert.equal(officeRead.value && typeof officeRead.value === 'object' && 'name' in officeRead.value ? officeRead.value.name : null, 'report.pdf')
     const attachmentRead = await read({
@@ -130,8 +130,10 @@ test('Web 拒绝退役工具并保留受控正文读取', async () => {
     const attachmentPort = createWebAgentFileReadPort(pool as never, root, lease)
     assert.equal(await attachmentPort.resolveOwnedAttachment?.({ ...identity, ownerId: randomUUID() }, 'historical-text', new AbortController().signal), null)
     assert.equal(attachmentQueries, attachmentQueriesBeforeForeignOwner, '不同 owner 不得查询附件行')
-    assert.equal((await read({ file: '/personal/../private.txt' }, scope)).successful, false)
-    assert.equal((await read({ file: 'file:///private/private.txt' }, scope)).successful, false)
+    const traversal = await read({ file: '/personal/../private.txt' }, scope)
+    assert.ok(traversal.kind === 'completed' && !traversal.successful)
+    const absolute = await read({ file: 'file:///private/private.txt' }, scope)
+    assert.ok(absolute.kind === 'completed' && !absolute.successful)
     const batch = await read({ items: [
       { file: '/personal/notes.txt', target_lines: '1', title: '已有文件' }, { file: '/personal/missing.txt', result_id: '异主或不存在' },
     ] }, scope)

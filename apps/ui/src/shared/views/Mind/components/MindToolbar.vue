@@ -60,6 +60,9 @@ function jumpToDate(date: string) {
   width: 100%;
   height: var(--toolbar-compact-control-height);
   padding: 0;
+  /* 几何在这里；外观（填充 / 描边 / 内高光 / 投影 / 悬停 / .open / 图标色 / 过渡）统一由
+     assets/styles/adoption/mind.css 提供，与共享次要按钮 ActionButton variant="secondary" 同一套。
+     组件层不再重复声明，避免两处漂移。 */
 }
 .mind-cal-picker :deep(.dp-input span) { display: none; }
 .mind-bar .mind-filter {

@@ -209,7 +209,8 @@ export function createPersistentFeishuProjection(options) {
                             throw new Blocked('unknown'); // 上传未知不猜测image_key。
                     }
                     else if (projected.type === 'final') {
-                        const text = projected.cancelled ? state.accumulated : projected.text || state.accumulated || (projected.hasFiles ? '给你～' : '嗯~在的，你说～');
+                        const text = projected.cancelled || projected.creditExhausted ? state.accumulated
+                            : projected.text || state.accumulated || (projected.hasFiles ? '给你～' : '嗯~在的，你说～');
                         presentation.finish(text, !!projected.cancelled);
                         if (text || presentation.used)
                             await ensureCard();

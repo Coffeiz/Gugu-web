@@ -1,4 +1,4 @@
-import { sceneAllowsPrompt, sceneChannelPrompt, type AgentScene } from '../scenes/index.js'
+import { sceneAllowsPrompt, sceneChannelPrompt, type AgentScene } from '../scenes/policy.js'
 import type { ContextData, ContextLoadPolicy, Json } from '../models.js'
 
 /** 提示词字段由可信 Host 提供，不从用户正文推导工具权限。 */
@@ -68,7 +68,7 @@ export function buildAgentStaticPrompt(input: AgentStaticPromptInput): string {
     : '## 当前文件工作区\n会话已绑定工作区：' + JSON.stringify(workspace.name)
       + '。未指定目标的文件操作优先使用此工作区，space=' + workspace.space
       + (workspace.projectId === undefined ? '' : '，project_id=' + workspace.projectId) + '。'
-  const fileDelivery = '交付文件或文件夹时，使用工具返回的可打开引用。若通过 Shell 创建且没有引用，使用 send_item，或使用 open_item 并设 reference_only=true，取得引用后再交付。引用不可用时如实说明；不要输出 file:// 链接。'
+  const fileDelivery = '交付文件或文件夹时，优先用 send_item 直接发送卡片。若要在正文内引用，使用工具或 @ 引用的 link，逐字保留完整 URL，包括 path- 后的编码。不要手工生成、解码后重建或改写路径引用。若通过 Shell 创建且没有引用，可用 open_item 并设 reference_only=true 取得 link。引用不可用时如实说明；不要输出 file:// 链接。'
   const prompt = [base, input.afterBasePrompt?.trim(), channel, fileScope, fileDelivery, lang, persona, skills, input.policy.trim(), custom, input.skillIndex.trim()].filter(Boolean).join('\n\n---\n\n')
   // 限制单条大小，避免用户偏好或技能内容长期占用过多内存。
   if (key.length <= 128 * 1024) {

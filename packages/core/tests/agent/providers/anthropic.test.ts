@@ -160,12 +160,12 @@ describe('Anthropic真实HTTP协议边界', () => {
     expect(f.closed).toEqual([0, 1])
   })
 
-  it.each([false, true])('HTTP 200 流内 api_error 可恢复含思考块的回合（已有正文 %s）', async hasText => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])('含思考块的断流可恢复（连接重置 %s，已有正文 %s）', async (reset, hasText) => {
     const f = fixture([
       { events: [start(), blockStart(0, { type: 'thinking', thinking: '' }),
         delta(0, { type: 'thinking_delta', thinking: '未完成的思考' }), stop(0),
         ...(hasText ? [blockStart(1, { type: 'text', text: '合成开头' })] : []),
-        { type: 'error', error: { type: 'api_error', message: 'SYNTHETIC_PRIVATE_BODY' } }] },
+        ...(!reset ? [{ type: 'error', error: { type: 'api_error', message: 'SYNTHETIC_PRIVATE_BODY' } }] : [])], reset },
       { json: { content: [{ type: 'thinking', thinking: '重新生成的思考', signature: 'synthetic-signature' },
         { type: 'text', text: '合成开头和结尾' }], stop_reason: 'end_turn' } },
     ])
@@ -217,6 +217,19 @@ describe('Anthropic真实HTTP协议边界', () => {
       code: 'protocol', options: { protocolDetail: 'recovery_content_mismatch', retryable: false },
     })
     expect(f.requests).toHaveLength(2)
+  })
+
+  it('连接重置时丢弃未展示的工具草稿，只提交恢复后的完整调用', async () => {
+    const f = fixture([
+      { events: [start(), blockStart(0, { type: 'tool_use', id: 'draft', name: 'lookup', input: {} }),
+        delta(0, { type: 'input_json_delta', partial_json: '{"q":' })], reset: true },
+      { json: { content: [{ type: 'tool_use', id: 'recovered', name: 'lookup', input: { q: '合成' } }],
+        stop_reason: 'tool_use' } },
+    ])
+    const events = await collect(invocation(), f.dependencies)
+    expect(events.filter(event => event.type === 'complete')).toHaveLength(1)
+    expect(final(events)?.calls).toMatchObject([{ id: 'recovered', name: 'lookup' }])
+    expect(f.requests.map(request => record(request.body).stream)).toEqual([true, undefined])
   })
 
   it('连接重置时已收到工具块，保留错误且不重新请求', async () => {
@@ -443,8 +456,13 @@ describe('Anthropic真实HTTP协议边界', () => {
     expect(input.config).toEqual(originalConfig)
   })
 
-  it.each(['chat', 'standalone'] as const)('Anthropic %s不支持真正不限输出，显式null在发送前拒绝而非悄悄扩大预算', purpose => {
+  it.each(['chat'] as const)('Anthropic %s不支持真正不限输出，显式null在发送前拒绝而非悄悄扩大预算', purpose => {
     expect(() => anthropicRequest(invocation({ purpose, maxOutputTokens: null }), purpose === 'chat')).toThrowError(ProviderError)
+  })
+
+  it('独立调用使用 Anthropic 必填的已配置预算', () => {
+    const request = anthropicRequest(invocation({ purpose: 'standalone', maxOutputTokens: null, config: { provider: 'anthropic', model: 'test', max_tokens: 4096 } }), false)
+    expect(record(request.body).max_tokens).toBe(4096)
   })
 
   it('分支系统缓存按同一厂商能力生成，thinking与generation参数跟随主请求策略而不手拼', () => {
