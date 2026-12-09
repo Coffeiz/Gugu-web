@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { callDesktopBridge } from '@desktop/bridge/bridge'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { desktopRemoteAccount, hasRemoteAccountBridge } from '@desktop/bridge/bridge'
 import type { RemoteAccountState } from '@gugu/auth/contracts'
@@ -37,6 +38,16 @@ const feedbackTarget = ref<{ origin: string; accountId: string }>()
 const signingOut = ref(false)
 const connected = computed(() => account.value?.state === 'connected' ? account.value : undefined)
 const label = computed(() => connected.value?.user.displayName || connected.value?.user.username || cachedName.value || t('navigation.localUser'))
+const summary = ref<import('@gugu/auth/contracts').RemoteCreditBalances | null>(null)
+let summaryRequest = 0
+async function loadSummary() {
+  const request = ++summaryRequest
+  summary.value = null
+  if (connected.value?.provider !== 'managed') return
+  const load = () => callDesktopBridge(bridge => bridge.remoteCreditBalances())
+  const result = await load().catch(() => null)
+  if (request === summaryRequest) summary.value = result
+}
 const accountActions = computed(() => [
   { key: 'feedback', label: t('layout.submitFeedback'), icon: 'status.info', disabled: connected.value?.provider !== 'managed' || signingOut.value },
   { key: 'profile', label: t('navigation.personalSettings'), icon: 'user.default' },
@@ -156,7 +167,11 @@ onUnmounted(() => {
         </button>
       </div>
     </nav>
-    <AccountPopup class="sidebar-footer" :label="label" :actions="accountActions" compact @select="selectAccountAction">
+    <AccountPopup class="sidebar-footer" :label="label" :actions="accountActions" compact @select="selectAccountAction" @open="loadSummary">
+        <template v-if="summary" #summary>
+          <strong>{{ summary.plan && summary.plan !== 'free' ? summary.plan.toUpperCase() : $t('auth.freeMembership') }}</strong>
+          <span>{{ $t('auth.creditBalance') }} {{ (summary.freeRemaining + summary.paid).toLocaleString(undefined, { maximumFractionDigits: 1 }) }}</span>
+        </template>
       <span class="settings-avatar" aria-hidden="true"><Icon name="user.default" size="sm" tone="inherit" /></span>
       <span class="settings-label">{{ label }}</span>
     </AccountPopup>

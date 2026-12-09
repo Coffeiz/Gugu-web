@@ -174,7 +174,7 @@ watch(selected, client => {
         <div class="contacts-scroll scroll-surface" :class="{ 'empty-state-viewport': !filtered.length }">
           <section v-for="group in groups" :key="group.label">
             <h3 v-if="group.label" class="contacts-group-label">{{ group.label }}</h3>
-            <div v-for="client in group.clients" :key="client.id" class="contacts-row" :class="{ selected: selected?.id === client.id }">
+            <div v-for="client in group.clients" :key="client.id" class="contacts-row selectable-list-card" :class="{ selected: selected?.id === client.id }">
               <button type="button" class="contacts-person" :aria-pressed="selected?.id === client.id" @click="select(client)">
                 <span class="contacts-avatar" aria-hidden="true">{{ Array.from(client.name.trim())[0] }}</span>
                 <span class="contacts-person-copy">
@@ -245,7 +245,7 @@ watch(selected, client => {
 }
 .contacts-row {
   display: flex; align-items: center; gap: var(--space-sm); min-width: 0;
-  padding: var(--space-sm); border-radius: var(--radius-sm);
+  padding: var(--space-sm); margin-block-end: var(--space-xs);
 }
 .contacts-list-toolbar { flex-wrap: nowrap; }
 .contacts-search { flex: 1; min-width: 0; }
@@ -258,15 +258,6 @@ watch(selected, client => {
 .contacts-sort :deep(.lh-arrow) { flex: none; }
 .contacts-sort :deep(.lh-arrow.desc) { transform: rotate(180deg); }
 .contacts-group-label { margin: var(--space-xs) var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
-.contacts-row {
-  margin-block-end: var(--space-xs);
-  border: 1px solid transparent;
-  background: var(--mind-notes-list-card-bg);
-  box-shadow: var(--elevation-card);
-  transition: var(--card-motion);
-}
-.contacts-row:hover { border-color: var(--border-hover); box-shadow: var(--elevation-card-hover); }
-.contacts-row.selected { border-color: var(--sidebar-item-active-border); background: var(--sidebar-item-active); color: var(--sidebar-item-active-fg); }
 .contacts-person {
   flex: 1; display: flex; align-items: center; gap: var(--space-sm);
   text-align: start; padding: 0; min-width: 0; overflow-wrap: anywhere;

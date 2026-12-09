@@ -6,8 +6,6 @@ import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vu
 import { usePreviewStore } from '@/stores/preview'
 import DesktopProjectFiles from '@/views/Projects/components/DesktopProjectFiles.vue'
 import ProjectModal from '@/views/Projects/components/ProjectModal.vue'
-import PageSkeleton from '@/components/common/feedback/skeleton/PageSkeleton.vue'
-import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 import { useProjectStore } from '@/stores/projects'
@@ -17,7 +15,7 @@ import { applyThemePalette } from '@/composables/core/useTheme'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { projectWindowBridge, projectWindowResult } from './projectWindowBridge'
-import { notifyDesktopWindowPainted } from '../windowPresentation'
+import { finishDesktopProjectBoot } from '../windowPresentation'
 
 const props = defineProps({ projectId: { type: Number, required: true } })
 const previewStore = usePreviewStore()
@@ -27,7 +25,6 @@ watch(() => projectStore.modalProject?.name, name => {
 }, { immediate: true })
 provideRuntime(runtime)
 const loading = ref(true)
-watch(loading, () => notifyDesktopWindowPainted(), { flush: 'post', once: true })
 const closing = ref(false)
 const error = ref('')
 let stopPrepareClose: (() => void) | undefined
@@ -71,6 +68,7 @@ onMounted(async () => {
     error.value = cause instanceof Error ? cause.message : '项目加载失败'
   } finally {
     loading.value = false
+    await finishDesktopProjectBoot()
   }
 })
 onUnmounted(() => {
@@ -82,13 +80,10 @@ onUnmounted(() => {
 <template>
   <main class="desktop-project-window">
     <DesktopBackdropDefinitions />
-    <DesktopProjectFiles v-if="loading || error" shell native-window @close="close">
-      <SkeletonGate v-if="loading">
-        <PageSkeleton class="project-window-skeleton" variant="grid" collection="files" />
-      </SkeletonGate>
-      <p v-else role="alert">{{ error }}</p>
+    <DesktopProjectFiles v-if="error" shell native-window @close="close">
+      <p role="alert">{{ error }}</p>
     </DesktopProjectFiles>
-    <ProjectModal v-else :project="projectStore.modalProject" native-window @close="close" />
+    <ProjectModal v-else-if="!loading" :project="projectStore.modalProject" native-window @close="close" />
     <FilePreviewModal :show="!!previewStore.singleFile" :file="previewStore.singleFile" @close="previewStore.close" />
     <FloatPreviewWindow v-for="win in previewStore.windows" :key="win.id" :win="win" />
     <AppToast />
@@ -97,7 +92,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.project-window-skeleton { align-self: start; justify-self: stretch; }
 .desktop-project-window {
   position: relative;
   height: 100dvh;

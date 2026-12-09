@@ -70,6 +70,8 @@
 
 读取图片、视频或音频，三种来源参数只传一个。视频使用主模型原生输入，音频原生格式不可用时使用已配置的语音转写。媒体二进制只在当前 Run 中通过短期引用传输。图片上限 4 MiB，音频上限 25 MiB，视频工具上限 90 MiB 并受当前 Provider 限制。视频使用 ffprobe 探测时长，必要时用 ffmpeg 转码。Windows x64 和 macOS（Apple Silicon、Intel）桌面安装包提供两者。macOS 使用目标架构的构建环境，源码构建需要 Xcode Command Line Tools 和 pkg-config。
 
+Web 与桌面群聊使用图片模式，支持当前群会话的 `attach_id` 和公网 HTTP(S) 图片直链 `url`。群成员通过机器人设置中的群网页、图片与文件工具开关获得该能力。
+
 实现与返回契约见 [createViewMediaTool](./view-media.ts)。执行类型为 `read`。
 
 | 参数 | 必填 | 类型与约束 |

@@ -79,6 +79,13 @@ test('共享群工具规则保留搜索到HTTP读取的权限映射，但不开�
     groupWebToolsEnabled: true, groupProviderSearchEnabled: true, groupHistorySearchEnabled: true,
   })
   for (const tool of allTools) assert.equal(desktopImGroupToolAllowed('qq', false, allTools, tool), true)
+  const member = { ...input, platformUserId: 'sender-member' }
+  for (const tools of [allTools, ['web_search']]) {
+    const allowed = tools === allTools
+    const actor = resolveImActor(member, candidate => resolveImAccess(candidate, { ...bot, groupAllowedTools: tools }))
+    assert.equal(imCanUseTool(actor, 'view_media'), allowed)
+    assert.equal(desktopImGroupToolAllowed('qq', false, tools, 'view_media'), allowed)
+  }
   assert.equal(desktopImGroupToolAllowed('qq', false, ['web_search'], 'http_get'), true)
   assert.equal(desktopImGroupToolAllowed('qq', false, ['send_item'], 'http_get'), false)
   assert.equal(desktopImGroupToolAllowed('qq', false, ['send_item'], 'list_projects'), false)

@@ -554,6 +554,7 @@ function workspaceDirectoryPreviewResponse(row: WorkspaceDirectoryPreviewWire): 
 }
 
 export interface PathFileEntry {
+  modifiedAt?: number
   revision?: string
   name: string
   kind: 'directory' | 'file'

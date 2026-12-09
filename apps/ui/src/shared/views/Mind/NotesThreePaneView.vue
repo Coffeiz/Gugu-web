@@ -26,14 +26,16 @@
               <div
                 v-for="note in group.items"
                 :key="note.id"
-                class="ntp-item app-hover-actions"
-                :class="[notePaletteOption(note.color) ? 'tint-palette' : '', { selected: note.id === selectedId }]"
+                class="ntp-item selectable-list-card app-hover-actions"
+                :class="{ 'tint-palette': notePaletteOption(note.color), selected: note.id === selectedId }"
                 :style="{ '--note-palette-accent': notePaletteAccent(note.color) }"
                 role="button"
                 tabindex="0"
+                :aria-pressed="note.id === selectedId"
                 :data-note-id="note.id"
                 @click="selectNote(note.id)"
                 @keydown.enter.self.prevent="selectNote(note.id)"
+                @keydown.space.self.prevent="selectNote(note.id)"
               >
                 <div class="ni-head app-hover-action-content">
                   <span class="ni-time">{{ timeHM(note) }}</span>
@@ -904,32 +906,7 @@ onBeforeUnmount(() => {
 }
 .ntp-day-label:first-child { padding-top: var(--space-xs); }
 .ntp-day-label .n { font-weight: 400; opacity: var(--mind-notes-meta-opacity, 0.7); }
-.ntp-item {
-  position: relative; display: block; width: 100%; text-align: left;
-  padding: var(--space-md); margin-bottom: var(--space-xs);
-  /* 不能加 overflow:hidden——颜色弹层要从卡片向上弹出，裁剪会把弹层吃掉 */
-  background: var(--mind-notes-list-card-bg); border: 1px solid transparent; border-radius: var(--radius-sm);
-  box-shadow: var(--elevation-card); cursor: pointer; color: inherit; font-family: inherit;
-  transition: var(--card-motion), box-shadow var(--motion-hover-card) ease;
-}
-.ntp-item:hover { transform: translateY(-1px); border-color: var(--border-hover); box-shadow: var(--elevation-card-hover); }
-.ntp-item:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
-.ntp-item.selected {
-  border-color: var(--mind-note-border-selected);
-}
-.ntp-item::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--card-hover-overlay);
-  box-shadow: inset 0 1px 0 var(--highlight-soft);
-  opacity: 0;
-  transition: opacity var(--hover-motion-card);
-  pointer-events: none;
-}
-.ntp-item:hover::after { opacity: 1; }
-.ntp-item > * { position: relative; z-index: 1; }
+.ntp-item { display: block; width: 100%; padding: var(--space-md); margin-bottom: var(--space-xs); }
 /* 便签四色 tint 消费主题 token（tokens/components/mind.css 定义亮暗两套值）——
    不能像 NoteCard 旧底稿那样硬编码浅色 rgb，暗色下会变成浅底配浅字不可读 */
 .ntp-item.tint-palette { background: var(--note-paper-palette); }

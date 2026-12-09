@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createAgentShellTool } from '../../src/agent/tools/shell/index.js'
+import { createAgentShellTool, createDesktopAgentShellTool } from '../../src/agent/tools/shell/index.js'
 import { describeShellActivity, shellOperationDescription } from '../../src/agent/shell-activity.js'
 import { projectAgentTimelineEvents } from '../../src/agent/sessions/message-projection.js'
 
@@ -11,6 +11,17 @@ it('终端工具接受可选的单行说明，历史调用仍可验证', () => {
   for (const description of [' ', '查看\n目录', '查'.repeat(81)]) {
     expect(tool.validate({ command: 'pwd', description }).success).toBe(false)
     expect(shellOperationDescription({ description })).toBeUndefined()
+  }
+})
+
+it('Web 和桌面 Shell 默认等待 180 秒，并接受不超过 300 秒的显式时限', () => {
+  const web = createAgentShellTool(async () => ({ kind: 'unknown' }))
+  const desktop = createDesktopAgentShellTool(async () => ({ kind: 'unknown' }), '桌面 Shell')
+  for (const tool of [web, desktop]) {
+    expect(tool.validate({ command: 'pwd' })).toMatchObject({ success: true, data: { timeout: 180 } })
+    expect(tool.validate({ command: 'pwd', timeout: 300 })).toMatchObject({ success: true, data: { timeout: 300 } })
+    expect(tool.validate({ command: 'pwd', timeout: 301 })).toMatchObject({ success: false })
+    expect(tool.definition.schema).toMatchObject({ function: { parameters: { properties: { timeout: { default: 180, maximum: 300 } } } } })
   }
 })
 

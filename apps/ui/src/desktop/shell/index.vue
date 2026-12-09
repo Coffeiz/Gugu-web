@@ -400,7 +400,9 @@ onMounted(() => perform(async () => {
     <DesktopSkills v-if="activeSection === 'skills'" />
     <DesktopMcp v-if="activeSection === 'mcp'" />
     <MailPage v-if="activeSection === 'mail'" />
-    <DesktopResources v-if="activeSection === 'terminals'" />
+    <KeepAlive>
+      <DesktopResources v-if="activeSection === 'terminals'" />
+    </KeepAlive>
     <DesktopFiles v-if="activeSection === 'files'" />
     <ComingSoon v-if="['customers','team'].includes(activeSection)" :section="activeSection" />
     </div>

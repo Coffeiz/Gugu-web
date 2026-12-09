@@ -26,6 +26,9 @@ function showBootFailure() {
   notifyDesktopWindowPainted()
 }
 
+// 项目启动壳已可绘制时即可开窗，数据请求和 Vue 挂载在窗口内继续。
+if (document.querySelector('#app #project-boot:target')) notifyDesktopWindowPainted()
+
 const timeout = window.setTimeout(showBootFailure, 20_000)
 const nativeFab = chatFab && new URLSearchParams(location.search).get('chatFab') === '1'
 if (nativeFab) document.documentElement.dataset.desktopChatFab = 'true'

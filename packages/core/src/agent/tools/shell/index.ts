@@ -3,11 +3,13 @@ import { MAX_SHELL_DESCRIPTION_LENGTH, shellOperationDescription } from '../../s
 import type { ToolCall, ToolResult } from '../../models.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 
+const shellTimeout = { minimum: 0.1, maximum: 300, default: 180 } as const
+
 const shellInput = z.object({
   command: z.string().trim().min(1).max(16_384).refine(value => !value.includes('\0')),
   description: z.string().refine(value => Boolean(shellOperationDescription({ description: value }))).transform(value => value.trim()).optional(),
   cwd: z.string().max(4096).default('.'),
-  timeout: z.number().min(0.1).max(300).default(30),
+  timeout: z.number().min(shellTimeout.minimum).max(shellTimeout.maximum).default(shellTimeout.default),
   max_output_chars: z.number().int().min(1).max(120_000).default(12_000),
   scope: z.enum(['sandbox', 'system']).default('sandbox'),
 }).strict()
@@ -51,7 +53,7 @@ function defineShell<Input>(schema: z.ZodType<Input>, execute: ShellPort<Input>,
         command: { type: 'string', minLength: 1, maxLength: 16_384 },
         description: { type: 'string', minLength: 1, maxLength: MAX_SHELL_DESCRIPTION_LENGTH, description: '用用户的语言简短说明本次操作的目的。只写一行，不写命令、完整路径、凭据或其他敏感信息。' },
         ...directory,
-        timeout: { type: 'number', minimum: 0.1, maximum: 300, default: 30 },
+        timeout: { type: 'number', ...shellTimeout },
         max_output_chars: { type: 'integer', minimum: 1, maximum: 120_000, default: 12_000 },
         ...(exposeScope ? { scope: { type: 'string', enum: ['sandbox', 'system'], default: 'sandbox' } } : {}),
       } },

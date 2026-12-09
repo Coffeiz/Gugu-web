@@ -12,11 +12,11 @@
     <template v-else>
       <div v-if="error && !selected" class="terminal-page-error" role="alert">{{ error }}</div>
       <aside class="terminal-list terminal-panel glass-card">
-        <ActionButton v-for="item in terminals" :key="item.id" class="terminal-item" variant="secondary" fit :aria-pressed="item.id === selectedId" :title="item.name" @click="select(item.id)">
+        <button v-for="item in terminals" :key="item.id" type="button" class="terminal-item selectable-list-card" :aria-pressed="item.id === selectedId" :title="item.name" @click="select(item.id)">
           <span class="terminal-item-icon"><Icon name="admin.terminal" :size="15" /></span>
           <span class="terminal-item-copy"><b>{{ item.name }}</b><small>{{ item.source === 'agent' ? t('terminals.agentSource') : t('terminals.userSource') }} · {{ statusLabel(item.status) }}</small></span>
           <span class="terminal-status" :class="item.status"></span>
-        </ActionButton>
+        </button>
         <ActionButton class="terminal-add" variant="secondary" fit :disabled="!ptyEnabled" @click="createTerminal">
           <Icon class="terminal-add-icon" name="action.add" :size="20" />{{ t('terminals.add') }}
         </ActionButton>
@@ -443,9 +443,8 @@ onUnmounted(() => {
   height:auto;
   min-height:50px;
   flex-shrink:0;
-  border-radius:var(--radius-xs);
 }
-.terminal-list .terminal-item { text-align:left; }
+.terminal-item { display:flex; align-items:center; gap:var(--space-sm); padding:var(--space-sm); }
 .terminal-add {
   gap:var(--space-sm);
   font-size:12px;
@@ -464,8 +463,6 @@ onUnmounted(() => {
   filter:none;
 }
 .terminal-add-icon { opacity:.5; }
-.terminal-item :deep(.app-action-button-content) { width:100%; min-width:0; }
-.terminal-item[aria-pressed="true"] { border-color:var(--border-focus); }
 .terminal-item-icon { display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:var(--radius-compact); background:var(--surface-soft); color:var(--selection-fg); }
 .terminal-item-copy { min-width:0; flex:1; display:flex; flex-direction:column; gap:var(--space-xs); }
 .terminal-item-copy b { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

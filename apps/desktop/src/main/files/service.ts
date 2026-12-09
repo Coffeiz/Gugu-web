@@ -240,7 +240,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
           : info!.isDirectory() ? 'directory' as const : 'file' as const,
         size: info?.isFile() ? Number(info.size) : 0, mimeType: info?.isFile() ? mime(entry.name) : null,
         ...(info?.isFile() ? { revision: thumbnailKeyOf(info, entry.name) } : {}),
-        ...(includeModifiedAt && info?.isFile() ? { modifiedAt: Number(info.mtimeMs) } : {}),
+        ...(includeModifiedAt && info ? { modifiedAt: Number(info.mtimeMs) } : {}),
       })
     }
     return results
@@ -1316,7 +1316,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           throw new DesktopError('not_found', '项目目录尚未创建')
         }
         switch (command.action) {
-          case 'list': return await files.list(path, false, true)
+          case 'list': return await files.list(path, true, true)
           case 'reference': return await files.reference(path, undefined,
             'kind' in command && command.kind === 'folder' ? 'folder' : 'file',
             'identity' in command ? command.identity : undefined)

@@ -650,7 +650,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         <p v-if="refreshError" class="mail-update-status mail-error" role="status">{{ $t('pageUi.mailUpdateFailed') }}{{ refreshError }}</p>
         <p v-if="error && compactPane === 'list'" role="alert" class="mail-error">{{ error }}</p>
         <p v-if="unavailableAccounts.length" role="status" class="mail-error">{{ $t('pageUi.unavailable') }} {{ unavailableAccounts.join('、') }}</p>
-        <button v-for="item in visibleMessages" :key="rowKey(item)" type="button" class="mail-row" :class="{ unread: !item.seen }"
+        <button v-for="item in visibleMessages" :key="rowKey(item)" type="button" class="mail-row selectable-list-card" :class="{ unread: !item.seen }"
           :aria-pressed="!!activeMessage && rowKey(activeMessage) === rowKey(item)" :disabled="busy" @click="read(item)">
           <span class="mail-row-meta"><span :title="item.from">{{ item.fromName || item.from }}</span><time v-if="item.date">{{ new Date(item.date).toLocaleString(locale) }}</time></span>
           <span class="mail-row-subject">
@@ -775,8 +775,6 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-reading-scroll { padding: var(--page-content-inset); }
 .mail-nav-group { display: grid; gap: var(--space-xs); border-top: 1px solid var(--content-divider); margin-top: var(--space-sm); padding-top: var(--space-sm); }
 .mail-nav-group h3, .mail-list-title { padding: var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
-.mail-row { width: 100%; text-align: left; border: 1px solid transparent; border-radius: var(--radius-sm); padding: var(--space-md); font: inherit; color: var(--content-primary); background: transparent; cursor: pointer; }
-.mail-row[aria-pressed=true] { border-color: var(--mind-note-border-selected); }
 .mail-account-label { display: grid; min-width: 0; }
 .mail-account-label, .mail-row { line-height: var(--line-height-ui); }
 .mail-account-label strong, .mail-account-label small, .mail-nav-row > span, .mail-row strong, .mail-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -804,12 +802,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
   .mail-account-row:not(:hover):not(:focus-within) .mail-nav-row { padding-inline-end: var(--space-sm); }
   .mail-account-row:not(:hover):not(:focus-within) .mail-account-actions { opacity: 0; pointer-events: none; }
 }
-.mail-row { display: grid; gap: var(--space-xs); margin-bottom: var(--space-xs); padding: var(--space-md); background: var(--mind-notes-list-card-bg); box-shadow: var(--elevation-card); transition: var(--card-motion); }
-.mail-row { position: relative; }
-.mail-row::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--card-hover-overlay); box-shadow: inset 0 1px 0 var(--highlight-soft); opacity: 0; transition: opacity var(--hover-motion-card); pointer-events: none; }
-.mail-row:hover::after { opacity: 1; }
-.mail-row:hover { transform: translateY(-1px); border-color: var(--border-hover); box-shadow: var(--elevation-card-hover); }
-.mail-row:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.mail-row { display: grid; width: 100%; gap: var(--space-xs); margin-bottom: var(--space-xs); padding: var(--space-md); }
 .mail-row:not(.unread) strong { font-weight: 500; }
 .mail-row.unread .mail-row-meta > span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: var(--space-xs); border-radius: 50%; background: var(--action-primary); vertical-align: middle; }
 .mail-row-meta { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); }

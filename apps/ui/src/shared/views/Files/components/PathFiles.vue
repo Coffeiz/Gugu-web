@@ -20,7 +20,7 @@
       </div>
       <PathFileTree :entries="sortedEntries" :children-by-path="treeChildren" :open-paths="openPaths" :depth="0">
         <template #default="{ entry, depth }">
-          <RuntimeListRow class="list-row" data-list-columns="4"
+          <RuntimeListRow class="list-row" data-path-list-row
             :style="depth ? { '--path-tree-depth': depth } : undefined"
             :class="{ 'has-system-file-open': fileOpenAccess, 'path-tree-nested': depth > 0, 'folder-row': entry.kind === 'directory', 'downloads-row': isDownloads(entry), cut: cutPaths?.has(entry.relativePath), selected: selected(entry), 'pre-selected': preSelected(entry) }"
             :data-path-file="entry.kind === 'file' ? entry.relativePath : undefined"
@@ -51,6 +51,7 @@
             </span>
             <span class="lr-type-cell"><span v-if="entry.kind === 'file'" class="lr-ext">{{ fileName(entry).ext }}</span></span>
             <span class="lr-text">{{ entry.kind === 'file' ? fmtBytes(entry.size) : '—' }}</span>
+            <span class="lr-text">{{ entry.modifiedAt == null ? '—' : modifiedDate.format(entry.modifiedAt) }}</span>
             <span class="lr-actions">
               <span v-if="selectionMode && !isDownloads(entry)" class="sel-checkbox" :class="{ checked: selected(entry) }">
                 <Icon v-if="selected(entry)" name="status.success" :size="12" />
@@ -258,7 +259,8 @@ const emit = defineEmits<{
   compressed: []
 }>()
 const fileOpenAccess = useFileOpenAccess()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const modifiedDate = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }))
 const openContainingFolder = useOpenContainingFolder()
 const { folderListIcon, folderAccentColor } = useFileLibraryFolderPresentation()
 const directoryIcon = folderListIcon({ type: 'folder' })
@@ -309,13 +311,16 @@ function folderCountLabel(entry: PathFileEntry) {
   return t('filesViewUi.folderContents', { files: entry.fileCount, folders: entry.folderCount })
 }
 
-const sortColumns = ['name', 'type', 'size'] as const
+const sortColumns = ['name', 'type', 'size', 'modifiedAt'] as const
 function sortEntries(items: readonly PathFileEntry[]) {
   return [...items].sort((a, b) => {
     const pinned = Number(isDownloads(b)) - Number(isDownloads(a))
     if (pinned) return pinned
     if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1
-    const difference = props.sortKey === 'size' ? a.size - b.size
+    if (props.sortKey === 'modifiedAt' && (a.modifiedAt == null) !== (b.modifiedAt == null))
+      return a.modifiedAt == null ? 1 : -1
+    const difference = props.sortKey === 'modifiedAt' ? (a.modifiedAt ?? 0) - (b.modifiedAt ?? 0)
+      : props.sortKey === 'size' ? a.size - b.size
       : props.sortKey === 'type' && a.kind === 'file' ? fileName(a).ext.localeCompare(fileName(b).ext) : 0
     return (difference || a.name.localeCompare(b.name, undefined, { numeric: true })) * (props.sortDir === 'desc' ? -1 : 1)
   })
@@ -388,7 +393,10 @@ async function refreshTree(items: readonly PathFileEntry[], directory: PathDirec
   }))
 }
 
+let refreshAfterInitialLoad = false
+
 async function load(reconnect = false) {
+  refreshAfterInitialLoad = false
   const generation = ++request
   const location = { directory: props.directoryId, path: props.relativePath, epoch: accountBoundaryEpoch.value }
   if (previousLocation?.directory !== location.directory || previousLocation.path !== location.path
@@ -434,6 +442,7 @@ async function load(reconnect = false) {
   } finally {
     if (generation === request) {
       pending.value = false
+      if (refreshAfterInitialLoad && loaded.value) void load()
     }
   }
 }
@@ -441,7 +450,14 @@ async function load(reconnect = false) {
 useFileWatch(() => pathFilesApi.watchDirectoryUrl?.({
   directoryId: props.directoryId,
   relativePath: props.relativePath,
-}), () => load())
+}), () => {
+  // 目录事件不能使仍在读取的首屏结果过期。
+  if (pending.value && !loaded.value) {
+    refreshAfterInitialLoad = true
+    return
+  }
+  return load()
+})
 
 watch([() => props.directoryId, () => props.relativePath, () => props.reload, accountBoundaryEpoch], () => load(), { immediate: true })
 watch([() => props.directoryId, () => props.relativePath, accountBoundaryEpoch], () => {

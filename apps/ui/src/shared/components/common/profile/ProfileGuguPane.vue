@@ -1,45 +1,5 @@
 <template>
   <div>
-    <!-- 咕咕云积分：只在桌面端有 creditBalances 桥时渲染（Web 整块隐藏）。
-         三种状态都占同一块高度：骨架 → 卡片 / 失败行，数据到了面板内容不会下移。 -->
-    <template v-if="hasCreditBridge && creditState !== 'unavailable'">
-      <div class="pm-section">
-        <div class="pm-section-label">{{ t('profileGuguUi.credits') }}</div>
-
-        <div v-if="creditState === 'loading' || creditState === 'idle'" class="credit-grid" role="status" :aria-label="t('profileGuguUi.creditsLoading')">
-          <div v-for="slot in 2" :key="slot" class="credit-card" aria-hidden="true">
-            <span class="credit-label"><SkeletonBlock style="--skeleton-width: 76px; --skeleton-height: 11px" /></span>
-            <span class="credit-value"><SkeletonBlock style="--skeleton-width: 104px; --skeleton-height: 26px" /></span>
-            <span class="credit-hint"><SkeletonBlock style="--skeleton-width: 132px; --skeleton-height: 10px" /></span>
-          </div>
-        </div>
-
-        <div v-else-if="creditState === 'error'" class="credit-error">
-          <span class="credit-error-text">{{ t('profileGuguUi.creditsLoadFailed') }}</span>
-          <ActionButton variant="secondary" fit @click="loadCredits">{{ t('profileGuguUi.creditsRetry') }}</ActionButton>
-        </div>
-
-        <div v-else-if="credits" class="credit-grid">
-          <div class="credit-card" :class="{ 'is-empty': credits.freeRemaining <= 0 }">
-            <span class="credit-label">{{ t('profileGuguUi.monthlyFreeCredits') }}</span>
-            <span class="credit-value">
-              <strong>{{ formatCredits(credits.freeRemaining) }}</strong>
-              <em>{{ t('profileGuguUi.creditsUnit') }}</em>
-            </span>
-            <span class="credit-hint" :class="{ 'is-warning': credits.freeRemaining <= 0 }">{{ credits.freeRemaining > 0 ? t('profileGuguUi.monthlyFreeCreditsHint') : t('profileGuguUi.freeCreditsExhausted') }}</span>
-          </div>
-          <div class="credit-card is-paid" :class="{ 'is-empty': credits.paid <= 0 }">
-            <span class="credit-label">{{ t('profileGuguUi.paidCredits') }}</span>
-            <span class="credit-value">
-              <strong>{{ formatCredits(credits.paid) }}</strong>
-              <em>{{ t('profileGuguUi.creditsUnit') }}</em>
-            </span>
-            <span class="credit-hint">{{ credits.paid > 0 ? t('profileGuguUi.paidCreditsHint') : t('profileGuguUi.paidCreditsEmpty') }}</span>
-          </div>
-        </div>
-      </div>
-      <div class="pm-sep"></div>
-    </template>
     <div class="pm-section">
       <div class="pm-section-label">{{ desktop ? t('profileGuguUi.customModelUsage') : t('profileGuguUi.tokenUsage') }}</div>
       <TokenTrendChart
@@ -82,9 +42,8 @@
 </template>
 
 <script setup lang="ts">
-import { onActivated, onDeactivated, ref } from 'vue'
+import { onActivated, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import type { RemoteCreditBalances } from '@gugu/auth/contracts'
 import { useI18n } from 'vue-i18n'
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import { agentApi } from '@/services/api'
@@ -96,10 +55,8 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ProfilePersonalityPane from './ProfilePersonalityPane.vue'
 import TokenTrendChart from './TokenTrendChart.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
-import ActionButton from '@/components/common/controls/ActionButton.vue'
-import SkeletonBlock from '@/components/common/feedback/skeleton/SkeletonBlock.vue'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const desktop = useLocalPreferencesAccess()
 
 const prefsStore = usePreferencesStore()
@@ -110,32 +67,6 @@ const usageStore = useProfileUsageStore()
 const { trends, loading: usageLoading } = storeToRefs(usageStore)
 const emptyLabels: string[] = []
 const emptySeries: number[] = []
-const credits = ref<RemoteCreditBalances | null>(null)
-/** idle → loading → ready / error / unavailable（桥返回 null 时按旧行为整块隐藏）。 */
-const creditState = ref<'idle' | 'loading' | 'ready' | 'error' | 'unavailable'>('idle')
-const hasCreditBridge = !!desktop?.creditBalances
-let creditRequest = 0
-
-function formatCredits(amount: number) {
-  return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(amount)
-}
-
-async function loadCredits() {
-  if (!desktop?.creditBalances) return
-  const request = ++creditRequest
-  creditState.value = 'loading'
-  try {
-    const result = await desktop.creditBalances()
-    if (request !== creditRequest) return
-    credits.value = result
-    creditState.value = result ? 'ready' : 'unavailable'
-  } catch {
-    // 失败不再静默成「无数据」：给一行错误 + 重试按钮，余额本身保持上一次的值不显示。
-    if (request !== creditRequest) return
-    credits.value = null
-    creditState.value = 'error'
-  }
-}
 async function loadUsage() {
   try {
     await usageStore.refresh(() => desktop ? desktop.agentUsage() : authApi.getUsageTrends())
@@ -151,41 +82,5 @@ async function clearAttachments() { if (!await confirmDialog({ title: t('profile
 
 onActivated(() => {
   void loadUsage()
-  void loadCredits()
 })
-onDeactivated(() => { creditRequest++ })
 </script>
-
-<style scoped>
-/* 积分卡片与下方 TokenTrendChart 的 ttc-card 同一套表面：--subpanel-bg + 1px --subpanel-border。
-   两列网格，窄面板退回单列；卡片本身不设最小宽度，数字长到四位也不会撑破网格。 */
-.credit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
-.credit-card {
-  display: flex; flex-direction: column; gap: var(--space-xs);
-  min-width: 0; padding: var(--space-md) var(--space-md) var(--space-sm);
-  border: 1px solid var(--subpanel-border); border-radius: var(--radius-xs); background: var(--subpanel-bg);
-}
-/* 三行都锁 min-height：骨架块本身比文字矮，行盒高度与真实态一致，
-   数据到达时面板内容不会上下跳（骨架卡 81px → 真实卡 93px 会跳 12px）。 */
-.credit-label { display: flex; align-items: center; min-height: 15px; font-size: 12px; font-weight: var(--font-weight-semibold); color: var(--content-secondary); }
-/* 余额是这块唯一的主角：26px 粗体 + tabular-nums，数字位数变化时宽度不抖。 */
-.credit-value { display: flex; align-items: baseline; gap: 6px; min-height: 30px; }
-.credit-value strong { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; color: var(--action-primary); font-variant-numeric: tabular-nums; }
-.credit-value em { font-style: normal; font-size: 12px; color: var(--content-tertiary); }
-.credit-hint { display: flex; align-items: center; min-height: 18px; font-size: 12px; line-height: 1.5; color: var(--content-tertiary); }
-.credit-hint.is-warning { color: var(--status-warning); }
-/* 额度包是次级信息：数字回到正文色，不跟免费积分抢主色。 */
-.credit-card.is-paid .credit-value strong { color: var(--content-primary); }
-/* 余额为 0：整卡弱化，免费卡改用警告色说明「正在扣额度包」。 */
-.credit-card.is-empty .credit-value strong { color: var(--content-tertiary); }
-.credit-card.is-empty .credit-label { color: var(--content-tertiary); }
-
-.credit-error {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
-  min-height: 93px; padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--subpanel-border); border-radius: var(--radius-xs); background: var(--subpanel-bg);
-}
-.credit-error-text { font-size: 12px; color: var(--content-secondary); }
-
-@media (max-width: 620px) { .credit-grid { grid-template-columns: minmax(0, 1fr); } }
-</style>

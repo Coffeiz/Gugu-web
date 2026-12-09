@@ -5,7 +5,7 @@ import { DesktopError } from '../../../../core-host.js'
 import { createDesktopPairingState } from '../../pending.js'
 import type { ImGroupAttentionMode, ImGroupReplyMode } from '@gugu/core/im/group-settings'
 import { defaultUserBotPrivateStreamingEnabled } from '@gugu/core/im/user-bots'
-import { defaultUserBotGroupSettings, updateUserBotGroupTools, userBotGroupToolFlags } from '@gugu/core/im/user-bots'
+import { allowedUserBotTools, defaultUserBotGroupSettings, updateUserBotGroupTools, userBotGroupToolFlags } from '@gugu/core/im/user-bots'
 
 type Transport = Parameters<typeof createFeishuPairing>[0]['transport']
 type Encryption = Parameters<typeof createEncryptedDesktopStore>[2]
@@ -45,7 +45,7 @@ function parseCredential(input: unknown) {
     || !['quiet', 'natural', 'active', 'autonomous'].includes(String(groupAttentionMode))
     || typeof groupOwnerMemoryEnabled !== 'boolean' || typeof groupMemoryEnabled !== 'boolean'
     || typeof memberMemoryEnabled !== 'boolean' || typeof privateStreamingEnabled !== 'boolean' || !Array.isArray(groupAllowedTools)
-    || !groupAllowedTools.every(tool => typeof tool === 'string' && ['web_search', 'http_get', 'similar_image_search', 'send_item', 'group_context_search'].includes(tool))) throw invalid()
+    || !groupAllowedTools.every(tool => typeof tool === 'string' && allowedUserBotTools.includes(tool))) throw invalid()
   return { appId, appSecret, userId, enabled, revision, groupChatEnabled, groupReplyMode, groupAttentionMode, privateStreamingEnabled,
     groupDisabledEpoch: typeof values.groupDisabledEpoch === 'string' ? values.groupDisabledEpoch : undefined,
     groupOwnerMemoryEnabled, groupMemoryEnabled, memberMemoryEnabled, groupAllowedTools } as FeishuCredential

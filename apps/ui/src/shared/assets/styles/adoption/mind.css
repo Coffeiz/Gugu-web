@@ -21,9 +21,6 @@ html[data-theme='dark'][data-family='mono'] .ntp-new {
   --action-secondary-border: var(--border-strong);
   --action-secondary-border-hover: var(--border-strong);
 }
-html[data-family='mono'] :is(.ntp-item, .mail-row, .contacts-row:where(:not(:hover, .selected))) {
-  border-color: var(--border-strong);
-}
 html[data-theme][data-family] :is(.canvas-drawer, .canvas-toolbar, .note-picker) {
   --glass-card-blur: var(--glass-blur);
 }

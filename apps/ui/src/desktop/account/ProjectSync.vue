@@ -10,7 +10,7 @@ const props = defineProps({
   projectsOnly: Boolean,
 })
 const emit = defineEmits<{ toggle: [enabled: boolean]; refresh: [] }>()
-const enabled = computed(() => props.sync.automatic === true)
+const enabled = computed(() => !props.sync.membershipRequired && props.sync.automatic === true)
 const unavailable = computed(() => Boolean(props.sync.unavailable || props.sync.workspace?.unavailable))
 
 watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
@@ -31,15 +31,19 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
 
 <template>
   <section class="project-sync">
-    <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
-    <p class="pm-field-hint" v-if="sync.blocked" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
+    <div v-if="sync.blocked" class="pm-field-desc">
+      <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
+      <p class="pm-field-hint" role="status">{{ $t('pageUi.projectSyncBlocked') }}</p>
+    </div>
     <template v-else>
       <div class="pm-field-row">
         <div class="pm-field-desc">
-          <p v-if="unavailable" class="pm-field-hint" role="status">{{ $t('pageUi.projectSyncFailed') }}</p>
+          <h3 class="pm-section-label">{{ $t('pageUi.projectSyncHeading') }}</h3>
+          <p v-if="sync.membershipRequired" class="pm-field-hint" role="status">{{ $t('pageUi.syncMembershipRequired') }}</p>
+          <p v-else-if="unavailable" class="pm-field-hint" role="status">{{ $t('pageUi.projectSyncFailed') }}</p>
           <p v-else class="pm-field-hint">{{ $t(enabled ? 'pageUi.projectSyncEnabled' : projectsOnly ? 'pageUi.enterpriseProjectConsent' : 'pageUi.projectSyncConsent') }}</p>
         </div>
-        <ToggleSwitch :model-value="enabled" :disabled="busy" :aria-label="$t('pageUi.projectSyncHeading')"
+        <ToggleSwitch :model-value="enabled" :disabled="busy || sync.membershipRequired || unavailable" :aria-label="$t('pageUi.projectSyncHeading')"
           @update:model-value="emit('toggle', $event)" />
       </div>
       <ActionButton v-if="enabled" fit variant="secondary" :disabled="busy" @click="emit('refresh')">{{ $t('pageUi.projectSyncNow') }}</ActionButton>
@@ -53,5 +57,6 @@ watch(() => unavailable.value && !props.busy, (shouldRefresh, _, onCleanup) => {
 </template>
 
 <style scoped>
+.project-sync .pm-section-label, .project-sync .pm-field-hint { margin: 0; }
 .project-sync { display: grid; gap: var(--space-xs); }
 </style>

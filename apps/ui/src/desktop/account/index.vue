@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ProfileMembershipCredits from '@/components/common/profile/ProfileMembershipCredits.vue'
+import { callDesktopBridge } from '@desktop/bridge/bridge'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -71,9 +73,14 @@ watch(serverAddress, (address, _previous, onCleanup) => {
   onCleanup(() => { current = false; clearTimeout(timer) })
 }, { immediate: true })
 const username = ref('')
+const password = ref('')
+const rememberPassword = ref(false)
+const filledPassword = ref('')
 const rememberedAccountKey = computed(() => desktopLoginAccountKey(serverAddress.value))
 watch(rememberedAccountKey, (key, _previous, onCleanup) => {
   if (registering.value) return
+  password.value = filledPassword.value = ''
+  rememberPassword.value = false
   try {
     username.value = key ? window.localStorage.getItem(key) ?? '' : ''
   } catch {
@@ -84,8 +91,11 @@ watch(rememberedAccountKey, (key, _previous, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
   void desktopRemoteAccount.rememberedLogin(serverAddress.value).then(result => {
-    if (current && !registering.value && username.value === initial && result.state === 'signed-out' && result.rememberedUsername)
+    if (current && !registering.value && !password.value && username.value === initial && result.state === 'signed-out' && result.rememberedUsername) {
       username.value = result.rememberedUsername
+      password.value = filledPassword.value = result.rememberedPassword ?? ''
+      rememberPassword.value = Boolean(result.rememberedPassword)
+    }
   }).catch(() => {})
 }, { immediate: true })
 const email = ref('')
@@ -93,7 +103,10 @@ watch(email, resetCode)
 const confirmPassword = ref('')
 const registrationNotice = ref(false)
 const usernameLabel = computed(() => t(registering.value ? 'auth.username' : 'auth.usernameOrEmail'))
-const password = ref('')
+watch(username, () => {
+  if (filledPassword.value && password.value === filledPassword.value) password.value = ''
+  filledPassword.value = ''
+}, { flush: 'sync' })
 const displayName = ref('')
 const profileSaved = ref(false)
 
@@ -143,7 +156,7 @@ async function login() {
   if (busy.value || !capabilities.value || !username.value.trim() || !password.value) return
   const input = {
     server: address,
-    username: username.value.trim(), password: password.value,
+    username: username.value.trim(), password: password.value, rememberPassword: rememberPassword.value,
   }
   password.value = ''
   registrationNotice.value = false
@@ -247,9 +260,12 @@ onUnmounted(() => {
   window.removeEventListener('focus', refreshProfile)
   document.removeEventListener('visibilitychange', refreshProfile)
 })
+const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCreditBalances())
 </script>
 
 <template>
+  <ProfileMembershipCredits v-if="available && !props.inDialog && account?.state === 'connected' && account.provider === 'managed'"
+    :key="account.origin + account.user.id" :load="loadCreditBalances" />
   <section v-if="available" class="pm-section account-panel" :class="{ 'account-panel--dialog': props.inDialog }" :aria-label="t('desktopSettings.login')">
     <h3 v-if="!props.inDialog" class="pm-section-label">{{ t(registering ? 'auth.register' : account?.state === 'connected' && account.provider === 'managed' ? 'sharedUi.info' : 'desktopSettings.login') }}</h3>
     <p v-if="error" class="account-error" role="alert">{{ error }}</p>
@@ -275,8 +291,8 @@ onUnmounted(() => {
           <button class="pm-save-btn" type="submit" :disabled="busy || displayName === (account.user.displayName ?? '')">{{ t('sharedUi.save') }}</button>
         </div>
       </form>
-      <div class="account-actions">
-        <ActionButton v-if="account.state === 'offline'" fit :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.reconnect') }}</ActionButton>
+      <div v-if="account.state === 'offline'" class="account-actions">
+        <ActionButton fit :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.reconnect') }}</ActionButton>
       </div>
       <Byok v-if="account.state === 'connected' && account.provider !== 'managed' && byokAvailable && !busy" :key="account.origin + account.user.id" :origin="account.origin" :account-id="account.user.id" />
     </template>
@@ -337,6 +353,10 @@ onUnmounted(() => {
         <input v-model="confirmPassword" class="form-input" type="password" autocomplete="new-password" maxlength="128" required :disabled="busy" :aria-label="t('auth.confirmPassword')" />
       </div>
       <div :class="props.inDialog ? 'app-card-actions' : 'account-actions'">
+        <label v-if="!registering" class="account-remember">
+          <input v-model="rememberPassword" type="checkbox" :disabled="busy" />
+          {{ t('auth.rememberPassword') }}
+        </label>
         <ActionButton v-if="registering" fit variant="secondary" :disabled="busy" @click="showRegistration(false)">
           {{ t('auth.backToLogin') }}
         </ActionButton>
@@ -353,6 +373,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.account-remember { display: inline-flex; align-items: center; gap: var(--space-xs); margin-inline-end: auto; font-size: var(--font-size-sm); }
 .account-panel--dialog { padding: 0; border: 0; }
 .account-server-choice { min-width: 0; border: 0; padding: 0; margin: 0; }
 .account-server-choice legend { width: 100%; margin-bottom: var(--space-xs); }

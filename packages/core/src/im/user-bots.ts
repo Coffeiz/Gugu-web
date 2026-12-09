@@ -1,5 +1,5 @@
 import {dataContext} from '../contracts/index.js'
-export const allowedUserBotTools:readonly string[]=Object.freeze(['web_search','http_get','similar_image_search','send_item','group_context_search'])
+export const allowedUserBotTools:readonly string[]=Object.freeze(['web_search','http_get','similar_image_search','send_item','group_context_search','view_media'])
 export type UserBotImPlatform='qq'|'feishu'|'telegram'|'wechat'
 /** 持久流式投递由 QQ、飞书和 Telegram 支持；微信 iLink 仅提供私聊状态反馈。 */
 export function defaultUserBotPrivateStreamingEnabled(platform:UserBotImPlatform):boolean {
@@ -17,14 +17,16 @@ export function defaultUserBotGroupSettings(platform:UserBotImPlatform) {
   memberMemoryEnabled:true,
  }
 }
+const groupWebTools = ['http_get','similar_image_search','send_item'] as const
 export function normalizeUserBotTools(configured:unknown):string[] {
  if(!Array.isArray(configured))return [...allowedUserBotTools]
  const allowed=[...new Set(configured.filter((name):name is string=>typeof name==='string' && allowedUserBotTools.includes(name)))]
  if(allowed.includes('web_search')&&!allowed.includes('http_get'))allowed.splice(allowed.indexOf('web_search')+1,0,'http_get')
+ if(groupWebTools.every(name=>allowed.includes(name))&&!allowed.includes('view_media'))allowed.push('view_media')
  return allowed
 }
 const groupToolSets = Object.freeze({
- groupWebToolsEnabled:['http_get','similar_image_search','send_item'],
+ groupWebToolsEnabled:[...groupWebTools,'view_media'],
  groupProviderSearchEnabled:['web_search'],
  groupHistorySearchEnabled:['group_context_search'],
 })

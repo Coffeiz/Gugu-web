@@ -1,7 +1,7 @@
 import { desktopUpdateChannels, type DesktopUpdateBridge, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
 import { chatFabChannels } from '../chat-fab-channels.js'
 import {
-  applicationEditKeys, applicationMenuChannels, desktopBootPaintedChannel,
+  applicationEditKeys, applicationMenuChannels, desktopBootPaintedChannel, desktopBootShownChannel,
   type ApplicationEditAction, type ApplicationMenuBridge, type ApplicationMenuCommand,
 } from '@gugu/desktop-contracts'
 import { nativeEditingChannel, type EditingFocus } from '../keyboard-editing.js'
@@ -233,6 +233,21 @@ const bridge: DesktopBridge = Object.freeze({
   undoRedo: (contextId: string, undoId: string, operationId: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.undoRedo, contextId, undoId, operationId),
 })
 contextBridge.exposeInMainWorld('guguDesktop', bridge)
+if (new URLSearchParams(globalThis.location?.search).has('projectWindow')) {
+  const shown = new Promise<void>(resolve => ipcRenderer.once(desktopBootShownChannel, () => resolve()))
+  contextBridge.exposeInMainWorld('guguDesktopWaitForBootShown', () => shown)
+  // 静态骨架在入口模块下载前即可绘制，由 preload 通知主进程。
+  const observeBoot = () => {
+    if (!document.getElementById('project-app')) return
+    observer.disconnect()
+    // 首帧绘制时浏览器可能还没解析 URL 片段目标。
+    document.documentElement.dataset.desktopProjectBoot = 'true'
+    requestAnimationFrame(() => requestAnimationFrame(() => ipcRenderer.send(desktopBootPaintedChannel)))
+  }
+  const observer = new MutationObserver(observeBoot)
+  observer.observe(document, { childList: true, subtree: true })
+  observeBoot()
+}
 contextBridge.exposeInMainWorld('guguDesktopBootPainted', () => ipcRenderer.send(desktopBootPaintedChannel))
 
 function subscribeDesktopEvent(channel: string, callback: () => void) {

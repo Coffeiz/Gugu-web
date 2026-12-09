@@ -375,5 +375,16 @@ export function createImMessageMaterializer(options: {
       } }),
       hydrate: (entry, target, signal) => convert(entry, target, true, signal), dehydrate: (entry, target, signal) => convert(entry, target, false, signal) }
   }
-  return { materialize, references }
+  async function openSessionImage(attachId: string, signal: AbortSignal) {
+    await authorize(signal)
+    const row = await media(attachId, signal)
+    if (row.kind !== 'image') return null
+    const file = await openLocalFile(options.storageRoot, row.storage_key)
+    if (!file) return null
+    if (!signal.aborted && file.size === Number(row.size))
+      return { ...file, name: row.ext ? `media.${row.ext}` : row.name }
+    await file.handle.close()
+    return null
+  }
+  return { materialize, references, openSessionImage }
 }

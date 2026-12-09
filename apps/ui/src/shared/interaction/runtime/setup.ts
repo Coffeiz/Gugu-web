@@ -49,12 +49,12 @@ export function setupInteractionRuntime(): void {
     landing: { duration: 300, easing: 'ease-out' as const },
     dismiss: { duration: 300, easing: 'ease-out' as const, scale: 0.72 },
   }
-  // 抓取代理收成紧凑行。工作区行由自身的列标记提供四列紧凑样式，
+  // 抓取代理收成紧凑行。工作区行由自身的标记提供紧凑样式，
   // 这样 Runtime 在落位时清掉紧凑覆盖后，前后轨道数量和类型一致。
   // 只匹配文件库列表行，网格卡片与项目编辑卡使用各自的布局。
   const fileLibraryProxyLayout = {
     compact: {
-      selector: '.file-list .list-row',
+      selector: '.file-list .list-row, .list-row[data-path-list-row]',
       width: 'min(300px, 100%)',
       gridTemplateColumns: 'var(--file-list-compact-columns, 1.3fr 36px 1fr 44px 0px 0px)',
     },

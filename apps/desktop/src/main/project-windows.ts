@@ -33,7 +33,7 @@ export function registerProjectWindows(options: {
     }
   }
 
-  const windows = new Map<number, { window: BrowserWindow; url: string }>()
+  const windows = new Map<number, { window: BrowserWindow; url: string; verified: Promise<boolean> }>()
   const mainIsTrusted = (event: IpcMainInvokeEvent) => {
     const main = options.mainWindow()
     return !!main && trustedCaller(event, [main], options.uiUrl)
@@ -55,8 +55,6 @@ export function registerProjectWindows(options: {
 
   ipc.handle(channels.open, (event, value: unknown) => desktopReply(mainIsTrusted(event) || options.trustsChatPanel?.(event) === true, async () => {
     const id = projectId(value)
-    if (focus(id)) return null
-    await options.readProject(id)
     if (focus(id)) return null
     const url = new URL(options.uiUrl)
     url.searchParams.set('projectWindow', String(id))
@@ -81,7 +79,10 @@ export function registerProjectWindows(options: {
       webPreferences: windowOptions(options.preload).webPreferences,
     })
     secureWindow(window)
-    windows.set(id, { window, url: url.href })
+    // 项目归属校验与窗口首帧并行，校验完成前只允许读取外观。
+    const verification = Promise.resolve().then(() => options.readProject(id))
+    const verified = verification.then(() => true, () => false)
+    windows.set(id, { window, url: url.href, verified })
     let ready = false
     window.on('close', event => {
       if (!ready) return
@@ -101,6 +102,7 @@ export function registerProjectWindows(options: {
       await presentDesktopSecondaryWindow(window, url.href)
       if (window.isDestroyed()) return null
       ready = true
+      await verification
     } catch (error) {
       if (window.isDestroyed()) return null
       window.destroy()
@@ -128,8 +130,10 @@ export function registerProjectWindows(options: {
       }
     },
     async trusts(event: IpcMainInvokeEvent, channel: string, argument: unknown) {
-      for (const [id, { window, url }] of windows) {
+      for (const [id, { window, url, verified }] of windows) {
         if (!trustedCaller(event, [window], url)) continue
+        if (channel === DESKTOP_CHANNELS.appearance) return true
+        if (!await verified || window.isDestroyed()) return false
         if (channel === DESKTOP_CHANNELS.startFileDrag)
           return argument === `project:${id}` || await options.isWorkspaceBoundToProject(id, argument)
         if (channel !== DESKTOP_CHANNELS.files) return projectChannels.has(channel)

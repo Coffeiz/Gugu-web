@@ -32,13 +32,15 @@ export const onlineDevicesSchema = z.object({
 export type OnlineDevices = z.infer<typeof onlineDevicesSchema>
 
 export const remoteCreditBalancesSchema = z.object({
+  membership: z.object({ plan: z.enum(['free', 'plus', 'pro', 'max']) }).optional(),
   balance: z.object({ balance: z.number().nonnegative() }),
   monthly: z.object({
     monthlyCredits: z.number().int().nonnegative(),
     used: z.number().nonnegative(),
     remaining: z.number().nonnegative(),
   }),
-}).transform(({ balance, monthly }) => ({
+}).transform(({ balance, monthly, membership }) => ({
+  ...(membership && { plan: membership.plan }),
   paid: balance.balance,
   monthlyFree: monthly.monthlyCredits,
   freeRemaining: monthly.remaining,
@@ -89,6 +91,7 @@ export const remoteCapabilitiesSchema = z.object({
 export type RemoteCapabilities = z.infer<typeof remoteCapabilitiesSchema>
 
 export const remoteLoginInputSchema = remoteLoginBodySchema.extend({
+  rememberPassword: z.boolean().optional(),
   server: remoteServerTargetSchema.shape.server,
   username: z.string().trim().min(1).max(256),
   password: z.string().min(1).max(4096),
@@ -127,6 +130,7 @@ export type RemoteLoginResponse = Omit<z.infer<typeof remoteLoginResponseSchema>
 export type RemoteUser = Omit<z.infer<typeof remoteUserSchema>, 'imChannels'> & { imChannels: readonly string[] }
 export type RemoteSession = z.infer<typeof remoteSessionSchema>
 export type ProjectSyncStatus = {
+  membershipRequired?: boolean
   bound: boolean
   blocked?: boolean
   initialized?: boolean
@@ -155,7 +159,7 @@ export type RemoteAccountAction = { action: 'remembered-login'; server?: string 
   | { origin: string; accountId: string; action: 'save-profile'; displayName: string | null }
 
 export type RemoteAccountState = (
-  | { state: 'signed-out'; lastCustomServer?: string; rememberedUsername?: string }
+  | { state: 'signed-out'; lastCustomServer?: string; rememberedUsername?: string; rememberedPassword?: string }
   | { state: 'connected'; origin: string; user: RemoteUser; enterpriseProjects?: true; enterpriseWorkspace?: true; workspaceSeedAvailable?: true; enterpriseTaskNotices?: true; provider?: 'managed'; projects?: readonly { id: string; name: string; summary: string | null }[]; projectsUnavailable?: boolean; projectSync?: ProjectSyncStatus; taskNoticesEnabled?: boolean; memorySyncEnabled?: boolean }
   | { state: 'offline' | 'expired'; origin: string }
 ) & { workspaceChanged?: true }

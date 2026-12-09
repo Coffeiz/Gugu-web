@@ -19,6 +19,13 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
      box-shadow is intentionally a state change rather than a long interpolation: shadow paint on
      many cards at once is the main source of flicker when the pointer crosses a dense card grid. */
   --card-motion: transform var(--motion-hover-card) cubic-bezier(.34,1.2,.64,1), background-color var(--motion-hover-card) ease, border-color var(--motion-hover-card) ease;
+  --list-card-motion: var(--card-motion), box-shadow var(--motion-hover-card) ease;
+  --list-card-bg: var(--mind-notes-list-card-bg);
+  --list-card-border: var(--border-default);
+  --list-card-hover-offset: -1px;
+  --list-card-selected-overlay: var(--selection-bg);
+  --list-card-selected-border: var(--sidebar-item-active-border);
+  --list-card-selected-fg: var(--sidebar-item-active-fg);
   --card-overlay-motion: opacity var(--motion-hover-card) ease;
   --card-hover-overlay: var(--surface-hover-tint);
   --card-surface-bg-hover: var(--surface-raised);

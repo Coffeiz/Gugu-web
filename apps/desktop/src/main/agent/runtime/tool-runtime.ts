@@ -45,6 +45,7 @@ export function createDesktopToolRuntime(options: {
   similarImageSearch: ToolDefinition
   webSearch: ToolDefinition | undefined
   httpGet: HttpGetPort
+  viewMedia: ToolDefinition
   sendFile: ToolDefinition | undefined
   memberSendFile?: ToolDefinition
   delegationTools: () => readonly ToolDefinition[]
@@ -94,7 +95,7 @@ export function createDesktopToolRuntime(options: {
     createGroupContextSearchTool(createDesktopGroupContextSearch(db, identity => authorizeGroupTool(identity, 'group_context_search'))),
     ...(webSearch ? [webSearch] : []),
     ...(imageSearchAvailable === true ? [similarImageSearch] : []),
-    createHttpGetTool(httpGet),
+    createHttpGetTool(httpGet), options.viewMedia,
     ...(sendFile ? [sendFile] : []),
   ]
   const groupNames = new Set(groupDefinitions.map(tool => tool.definition.name))

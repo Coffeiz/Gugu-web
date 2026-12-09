@@ -85,6 +85,12 @@ packages/
 - **阴影**：轻阴影 `0 4px 16px rgba(80,90,110,0.08)`，扁平化，不堆叠
 - **圆角**：玻璃表面（含桌面 L3）和内容卡片使用 `sm`（14px），常规控件使用 `xs`（10px），紧凑控件使用 `compact`（6px），桌面 L2 使用 `md`（20px）。
 
+### 可选列表卡片
+
+- 笔记、终端、邮箱中间栏、联系人等点击后保持选中状态的列表行统一挂载 `.selectable-list-card`。共享样式负责底色、描边、悬停位移、阴影及焦点轮廓。组件负责内容布局和数据状态。
+- 悬停轻抬 1px，阴影和高光随 `--list-card-motion`、`--card-overlay-motion` 双向渐变。开启减少动态效果时位移与过渡归零。
+- 用交互控件的 `aria-pressed` 表达选中状态。卡片里另有独立操作时，可由容器的 `.selected` 同步呈现高亮。选中描边和覆盖层统一使用 `--list-card-selected-*`，光标离开后高亮仍保留。笔记纸色等专属底色可继续由组件提供。
+
 **圆角形状约定**
 - 面板和控件统一使用普通圆角（`corner-shape: round`），按组件规格设置半径。`.glass-card` 面板使用 `border-radius: var(--radius-md)`。
 - 顶栏直接用 `.glass-card` 的静态 tint，不挂载独立 `GlassBg`；宿主保持 `overflow: visible`，避免顶栏按钮的外发阴影被裁掉

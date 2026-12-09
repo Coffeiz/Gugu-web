@@ -67,3 +67,30 @@ describe('路径文件右键归档操作', () => {
     expect(menu.textContent).not.toContain(i18n.global.t('filesViewUi.extractTo'))
   })
 })
+
+it('目录订阅触发刷新时仍能显示首次返回的文件', async () => {
+  const initial = Promise.withResolvers<Awaited<ReturnType<PathFileAccess['entries']>>>()
+  const refreshed = Promise.withResolvers<Awaited<ReturnType<PathFileAccess['entries']>>>()
+  const entries = vi.fn<PathFileAccess['entries']>()
+    .mockReturnValueOnce(initial.promise).mockReturnValue(refreshed.promise)
+  const fetch = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({ setup() {
+    provideRuntime(runtime)
+    return () => h(PathFiles, {
+      directoryId: 'personal', relativePath: '资料', runtimeSurfaceId: 'initial-files-test',
+      viewMode: 'grid', sortKey: 'name', sortDir: 'asc', reload: 0,
+    })
+  } }).use(i18n).provide(pathFileAccessKey, {
+    ...pathFilesApi, entries, watchDirectoryUrl: () => '/test-directory-watch',
+  } satisfies PathFileAccess)
+  cleanup = () => { app.unmount(); host.remove(); fetch.mockRestore() }
+  app.mount(host)
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+  window.dispatchEvent(new Event('focus'))
+  initial.resolve([{ name: '首屏.txt', kind: 'file', relativePath: '首屏.txt', size: 1, modifiedAt: '' }])
+  await vi.waitFor(() => expect(host.querySelector('[data-path-file="首屏.txt"]')).not.toBeNull())
+  refreshed.resolve([{ name: '刷新.txt', kind: 'file', relativePath: '刷新.txt', size: 1, modifiedAt: '' }])
+  await vi.waitFor(() => expect(host.querySelector('[data-path-file="刷新.txt"]')).not.toBeNull())
+})

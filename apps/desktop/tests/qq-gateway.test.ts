@@ -231,11 +231,13 @@ it.each([
       bot.groupWebToolsEnabled = true
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'similar_image_search' }, signal)).toBe(true)
+      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'view_media' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_item' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_file' }, signal)).toBe(owner)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'web_search' }, signal)).toBe(owner)
       bot.groupWebToolsEnabled = false
       bot.groupProviderSearchEnabled = true
+      expect(await gateway.authorizeGroupTool({ ...receipt, name: 'view_media' }, signal)).toBe(owner)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'send_item' }, signal)).toBe(owner)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'web_search' }, signal)).toBe(true)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(true)

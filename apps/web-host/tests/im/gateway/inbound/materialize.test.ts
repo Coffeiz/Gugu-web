@@ -391,3 +391,22 @@ test('隔离PG+FS：正式stage/claim锚点经真实物化SQL到Canonical与稳�
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('群图片附件读取可跨发言者，拒绝其他群、其他会话和撤权后的读取', async () => {
+  const f = await fixture()
+  try {
+    const bytes = Buffer.from('synthetic-image')
+    const id = 'a'.repeat(32)
+    const signal = new AbortController().signal
+    await f.add('image', 'png', 'image/png', bytes, id)
+    const viewer = f.create({ scope: { ...scope, platformUserId: '另一位群成员' } })
+    const opened = await viewer.openSessionImage(id, signal)
+    assert.ok(opened)
+    try { assert.deepEqual(await opened.handle.readFile(), bytes) }
+    finally { await opened.handle.close() }
+    await assert.rejects(f.create({ scope: { ...scope, chatId: 'other-group' } }).openSessionImage(id, signal), ImMessageMaterializationError)
+    await assert.rejects(f.create({ identity: { ...identity, sessionId: '2' } }).openSessionImage(id, signal), ImMessageMaterializationError)
+    f.revoke()
+    await assert.rejects(viewer.openSessionImage(id, signal), ImMessageMaterializationError)
+  } finally { await f.close() }
+})

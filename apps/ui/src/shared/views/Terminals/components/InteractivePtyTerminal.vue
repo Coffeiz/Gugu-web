@@ -48,6 +48,7 @@ let hasEstablishedConnection = false
 let userInputSinceConnect = false
 let terminalResizeObserver: ResizeObserver | null = null
 let resizeFrame: number | null = null
+let viewActive = true
 
 function socketUrl(id: string): string {
   const configured = import.meta.env.VITE_API_URL ?? '/api/v1'
@@ -64,7 +65,7 @@ function send(value: { type: 'input'; data: string } | { type: 'resize'; cols: n
   } else if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value))
 }
 function resize() {
-  if (!terminal || !fitAddon || (props.desktop && !props.active)) return
+  if (!terminal || !fitAddon || (props.desktop && (!viewActive || !props.active))) return
   fitAddon.fit()
   send({ type: 'resize', cols: terminal.cols, rows: terminal.rows })
 }
@@ -92,7 +93,7 @@ function connectDesktop() {
     return
   }
   const transport = createLocalPty(props.terminalId, {
-    foreground: () => props.active,
+    foreground: () => viewActive && props.active,
     output: data => terminal?.write(data),
     ready() {
       connected.value = true
@@ -243,7 +244,11 @@ function applyTheme() { terminal?.options && (terminal.options.theme = terminalT
 function activateTerminal() {
   // KeepAlive 切换终端后容器尺寸可能已经变化，重新 fit 只调整 PTY 窗口，
   // 不重建 xterm，因此当前路径、输入行和屏幕缓冲都能保留。
-  void requestAnimationFrame(() => { resize(); if (connected.value && !props.paused) terminal?.focus() })
+  void requestAnimationFrame(() => {
+    if (!viewActive || !props.active) return
+    resize()
+    if (connected.value && !props.paused) terminal?.focus()
+  })
 }
 let themeObserver: MutationObserver | null = null
 
@@ -279,9 +284,9 @@ watch(connected, (ready) => {
   terminal.options.cursorBlink = ready
   if (!ready) terminal.blur()
 })
-onActivated(activateTerminal)
+onActivated(() => { viewActive = true; activateTerminal() })
 watch(() => props.active, active => { if (active) activateTerminal() }, { flush: 'post' })
-onDeactivated(() => { /* 保留 WebSocket 与 xterm 状态，切回时继续使用同一 PTY */ })
+onDeactivated(() => { viewActive = false })
 watch(() => [props.terminalId, props.restartToken, props.paused], ([terminalId, restartToken, paused], previous) => {
   if (terminalId === previous?.[0] && restartToken === previous?.[1] && paused === previous?.[2]) return
   void desktopTransport?.close()

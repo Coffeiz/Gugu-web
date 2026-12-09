@@ -57,6 +57,7 @@ it('空闲 SSE 保活不发请求，远端只拉对应资源，本地变更只�
   }, async (url, init) => {
     const path = new URL(String(url)).pathname
     calls.push(path)
+    if (path === '/api/v1/sync/entitlement') return Response.json({ allowed: true })
     return Response.json(init?.method === 'POST'
       ? { results: [{ mutation_id: 'pending' }] }
       : { changes: [], next_cursor: '0', has_more: false })
@@ -71,7 +72,7 @@ it('空闲 SSE 保活不发请求，远端只拉对应资源，本地变更只�
     events.start(session)
     send('data: ready\n\n')
     await vi.advanceTimersByTimeAsync(350)
-    expect(calls.splice(0)).toEqual(['/api/v1/sync/projects/pull', '/api/v1/sync/workspace/pull'])
+    expect(calls.splice(0)).toEqual(['/api/v1/sync/entitlement', '/api/v1/sync/projects/pull', '/api/v1/sync/workspace/pull'])
     send(': keepalive\n\nevent: notifications\ndata: refresh\n\n')
     await vi.advanceTimersByTimeAsync(5_000)
     expect(calls).toEqual([])
@@ -86,7 +87,7 @@ it('空闲 SSE 保活不发请求，远端只拉对应资源，本地变更只�
     await vi.advanceTimersByTimeAsync(1_100)
     send('data: ready\n\n')
     await vi.advanceTimersByTimeAsync(350)
-    expect(calls).toEqual(['/api/v1/sync/projects/pull', '/api/v1/sync/workspace/pull'])
+    expect(calls).toEqual(['/api/v1/sync/entitlement', '/api/v1/sync/projects/pull', '/api/v1/sync/workspace/pull'])
   } finally {
     events.stop()
     schedule.stop()

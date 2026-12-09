@@ -6,6 +6,7 @@ export * from './application-menu.ts'
 export type { DesktopAccountBridge, DesktopBridge, DesktopOnlineDevices } from './account.ts'
 
 export const chatPanelContentGutter = 4
+export const desktopBootShownChannel = 'gugu:desktop:boot-shown'
 export const desktopBootPaintedChannel = 'gugu:desktop:boot-painted'
 export * from './update.ts'
 

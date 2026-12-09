@@ -22,16 +22,17 @@
       font: 13px system-ui, sans-serif;
     }
     .desktop-project-boot { display: none; }
-    .desktop-project-boot:target {
+    :is(.desktop-project-boot:target, [data-desktop-project-boot] .desktop-project-boot) {
       display: grid;
       grid-template-columns: var(--desktop-project-sidebar-width) minmax(0, 1fr);
-      grid-template-rows: 52px 1fr;
+      grid-template-rows: 54px 1fr;
       min-height: 100dvh;
       background: var(--desktop-l0-surface);
       --boot-placeholder: var(--surface-soft-hover, light-dark(#dcdde275, #ffffff23));
       --boot-divider: var(--content-divider, var(--boot-placeholder));
     }
-    .desktop-project-boot:target + .desktop-boot-shell { display: none; }
+    :is(.desktop-project-boot:target, [data-desktop-project-boot] .desktop-project-boot) ~ .desktop-boot-shell { display: none; }
+    :is(.desktop-project-boot:target, [data-desktop-project-boot] .desktop-project-boot) ~ #project-app { position: fixed; inset: 0; visibility: hidden; }
     .desktop-project-boot-toolbar {
       display: flex;
       align-items: center;
@@ -41,22 +42,34 @@
       border-bottom: 1px solid var(--boot-divider);
       -webkit-app-region: drag;
     }
+    .desktop-project-boot-toolbar:has(.desktop-project-boot-close) {
+      padding-inline: var(--toolbar-inset, 12px);
+    }
     .desktop-project-boot-close {
       display: grid;
       place-items: center;
-      width: 30px;
-      height: 30px;
+      box-sizing: border-box;
+      width: var(--control-height-sm, 30px);
+      height: var(--control-height-sm, 30px);
       padding: 0;
       border: 1px solid var(--boot-divider);
-      border-radius: 8px;
-      background: var(--desktop-l0-surface);
+      border-radius: var(--radius-xs, 10px);
+      background: var(--surface-card-solid, light-dark(#fafafa, #292929));
       color: var(--content-secondary, light-dark(#595b65, #bdc0cb));
-      font: 18px system-ui, sans-serif;
       cursor: pointer;
       -webkit-app-region: no-drag;
     }
-    .desktop-project-boot-close:hover { background: var(--boot-placeholder); }
-    .desktop-project-boot-feedback { display: grid; place-items: center; text-align: center; }
+    .desktop-project-boot-close:hover {
+      color: var(--close-button-danger-fg, light-dark(#c42b1c, #ff7474));
+      background: var(--close-button-danger-bg, color-mix(in srgb, currentColor 18%, transparent));
+      border-color: transparent;
+    }
+    .desktop-project-boot-close:focus-visible {
+      outline: 2px solid var(--action-primary, currentColor);
+      outline-offset: 2px;
+    }
+    .desktop-project-boot-feedback { min-width: 0; text-align: center; }
+    .desktop-project-boot-feedback:has([role="alert"]) { display: grid; place-items: center; }
     .desktop-project-boot-sidebar { padding: 16px; }
     .desktop-project-boot-left { border-right: 1px solid var(--boot-divider); }
     .desktop-project-boot-bar {
@@ -79,7 +92,11 @@
         <div class="desktop-project-boot-toolbar desktop-project-boot-left" aria-hidden="true"><span class="desktop-project-boot-bar"></span></div>
         <div class="desktop-project-boot-toolbar">
           <span class="desktop-project-boot-bar" aria-hidden="true"></span>
-          <button id="project-boot-close" class="desktop-project-boot-close" type="button" title="关闭项目窗口" aria-label="关闭项目窗口">×</button>
+          <button id="project-boot-close" class="desktop-project-boot-close" type="button" title="关闭项目窗口" aria-label="关闭项目窗口">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M11.9997 10.5865L16.9495 5.63672L18.3637 7.05093L13.4139 12.0007L18.3637 16.9504L16.9495 18.3646L11.9997 13.4149L7.04996 18.3646L5.63574 16.9504L10.5855 12.0007L5.63574 7.05093L7.04996 5.63672L11.9997 10.5865Z" />
+            </svg>
+          </button>
         </div>
         <div class="desktop-project-boot-sidebar desktop-project-boot-left" aria-hidden="true">
           <span class="desktop-project-boot-bar desktop-project-boot-label"></span>
@@ -97,6 +114,7 @@
       <div class="desktop-boot-shell" role="status" aria-label="正在加载咕咕">
         <span class="desktop-boot-icon" aria-hidden="true"></span>
       </div>
+      <div id="project-app"></div>
     </div>
     <script type="module" src="/src/desktop/bootstrap.ts"></script>
   </body>

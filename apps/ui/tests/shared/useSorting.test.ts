@@ -64,6 +64,15 @@ describe('排序选择持久化（方案 A：localStorage 按 surface 分 key）
     expect(storage().length).toBe(0)
   })
 
+  it('工作区的修改日期排在最后，并可恢复排序偏好', () => {
+    const workspace = useSorting('workspace-files')
+    expect(workspace.SORT_OPTIONS.value.at(-1)?.key).toBe('modifiedAt')
+    workspace.onSortSelect('modifiedAt')
+    workspace.onSortSelect('modifiedAt')
+    expect(readStoredFileSort('workspace-files')).toEqual({ key: 'modifiedAt', dir: 'desc' })
+    expect(useSorting('files').SORT_OPTIONS.value.some(option => option.key === 'modifiedAt')).toBe(false)
+  })
+
   it('白名单覆盖全部排序选项', () => {
     expect(SORT_OPTION_KEYS).toContain('name')
     for (const key of SORT_OPTION_KEYS) {

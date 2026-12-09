@@ -318,3 +318,46 @@ test('云 MiniMax 本地视频超过工具内联读取上限仍使用流与文�
     }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+test('群聊可查看本会话附件和公网图片，拒绝宿主路径、越界附件及音频', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-group-view-media-'))
+  const ownId = 'a'.repeat(32)
+  let allowed = true, attached = 0, requested = 0
+  const tool = createCoreViewMediaTool({
+    groupImagesOnly: true, authorize: async () => allowed, supportsImage: async () => true,
+    async openPath() { assert.fail('群聊不能访问宿主路径') },
+    async openAttachment(candidate, id) {
+      if (candidate.sessionId !== identity.sessionId || id !== ownId) return null
+      attached++
+      return { handle: await open(join(root, 'image.png'), 'r'), name: 'image.png', size: png.length }
+    },
+    async open(url) {
+      requested++
+      const bytes = url.endsWith('.mp3') ? Buffer.from('ID3synthetic') : png
+      return { status: 200, headers: {}, body: (async function* () { yield bytes })(), cancel() {} }
+    },
+    async transcribe() { assert.fail('群聊图片工具不能转写音频') },
+  })
+  const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+  const dispatch = (input: Parameters<typeof registry.tools.dispatch>[0]['input'], sessionId = identity.sessionId) =>
+    registry.tools.dispatch({ id: 'image', name: 'view_media', input }, { ...scope, identity: { ...identity, sessionId } })
+  try {
+    await writeFile(join(root, 'image.png'), png)
+    for (const input of [{ attach_id: ownId }, { url: 'https://example.test/image' }]) {
+      const result = await dispatch(input)
+      assert.equal(result.kind === 'completed' && result.successful, true)
+    }
+    const foreign = await dispatch({ attach_id: ownId }, '2')
+    assert.equal(foreign.kind === 'completed' && foreign.successful, false)
+    for (const input of [{ path: '/personal/image.png' }, { attach_id: 'b'.repeat(32) },
+      { url: 'https://example.test/sample.mp3' }, { url: 'file:///personal/image.png' }]) {
+      const result = await dispatch(input)
+      assert.equal(result.kind === 'completed' && result.successful, false)
+    }
+    allowed = false
+    const revoked = await dispatch({ url: 'https://example.test/image' })
+    assert.equal(revoked.kind === 'completed' && revoked.successful, false)
+    assert.equal(attached, 1)
+    assert.equal(requested, 2)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})

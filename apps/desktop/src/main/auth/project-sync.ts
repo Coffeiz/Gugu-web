@@ -19,6 +19,20 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
     tail = task.catch(() => {})
     return task
   }
+  async function eligible(session: RemoteSession): Promise<boolean> {
+    if (session.provider !== 'managed') return true
+    const send = bindRemoteSession(request)(session)
+    if (!send) throw new DesktopError('unavailable', '无法检查同步资格')
+    const response = await send('/api/v1/sync/entitlement', { signal: AbortSignal.timeout(5000) })
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new DesktopError('unavailable', '无法检查同步资格')
+    }
+    const result = await response.json() as { allowed?: boolean }
+    if (typeof result.allowed !== 'boolean') throw new DesktopError('unavailable', '无法检查同步资格')
+    return result.allowed
+  }
+  const membershipRequired = { bound: false, initialized: false, membershipRequired: true } as const
   const synchronize = (session: RemoteSession, action?: SyncAction): Promise<ProjectSyncStatus> => run(async () => {
     let changed = false
     const markChanged = () => { changed = true }
@@ -29,6 +43,12 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
         if (session.workspaceSync) await core.request('workspace.sync.desktop', { action: 'disable-auto', account })
         const status = await core.request<ProjectSyncStatus>('projects.sync.desktop', { action: 'status', account })
         return status
+      }
+      if (!await eligible(session)) return membershipRequired
+      if (!action) {
+        const account = JSON.stringify([session.origin, session.accountId])
+        const current = await core.request<LocalStatus>('projects.sync.desktop', { action: 'status', account })
+        if (!current.bound) action = { action: session.workspaceSync ? 'enable-all' : 'enable-auto' }
       }
       if (!session.workspaceSync)
         return await projects(session, action?.action === 'enable-auto' || action?.action === 'enable-all', markChanged)
@@ -48,9 +68,10 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
     }
   })
   return Object.assign(synchronize, {
-    background(session: RemoteSession, work: ReadonlySet<SyncWake>) {
-      if (work.has('catch-up')) return synchronize(session).then(status => {
+    background(session: RemoteSession, work: ReadonlySet<SyncWake>, onCatchUp?: (status: ProjectSyncStatus) => Promise<void>) {
+      if (work.has('catch-up')) return synchronize(session).then(async status => {
         if (status.unavailable || status.workspace?.unavailable) throw new Error('同步暂未完成')
+        await onCatchUp?.(status)
       })
       return run(async () => {
         let changed = false
@@ -75,6 +96,11 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
       })
     },
     async status(session: RemoteSession): Promise<ProjectSyncStatus> {
+      try {
+        if (!await eligible(session)) return membershipRequired
+      } catch {
+        return { bound: false, initialized: false, unavailable: true }
+      }
       const account = JSON.stringify([session.origin, session.accountId])
       const state = await core.request<LocalStatus>('projects.sync.desktop', { action: 'status', account })
       if (!state.bound || state.receiveOnly) return { ...state, bound: false }
@@ -86,6 +112,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
     seed<T>(session: RemoteSession, push: () => Promise<T>, signal: AbortSignal) {
       return run(async () => {
         signal.throwIfAborted()
+        if (!await eligible(session)) throw new DesktopError('unsupported', '当前账号没有同步权限')
         const account = JSON.stringify([session.origin, session.accountId])
         if (!session.projectSync || !session.workspaceSync)
           throw new DesktopError('unsupported', '当前服务器未开启项目和工作区同步')

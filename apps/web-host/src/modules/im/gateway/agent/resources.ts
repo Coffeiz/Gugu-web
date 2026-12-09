@@ -1,5 +1,5 @@
 import { isVerifiedImOwner } from '@gugu/core/agent/scenes/im'
-import { describeAskUserPrompt, imAskUserPolicy } from '@gugu/core/agent'
+import { createViewMediaTool, describeAskUserPrompt, imAskUserPolicy } from '@gugu/core/agent'
 import { createDurableImLinkButtonDeliveryPort, createImSendFileTool } from '@gugu/core/tools'
 import { sendImLinkButtons } from '@gugu/gateway'
 import { createPostgresFileReadOperations } from '../../../files/browse.js'
@@ -375,6 +375,21 @@ export function createImProductionResources(options: ImProductionResourcesOption
         canvases: createSqlMindCanvasReader(options.core.db, 'postgres'),
       } : {}),
       ...ownerTools?.tools,
+      ...(scope.chatType === 'group' && { viewMedia: createViewMediaTool({
+        groupImagesOnly: true,
+        authorize: (candidate, signal) => {
+          signal.throwIfAborted()
+          return authorizeTool(candidate, 'view_media')
+        },
+        async supportsImage(candidate, signal) {
+          const { config } = await binding.resolve(candidate, selection.modelIdentity, signal)
+          return (config.capability_overrides?.image ?? config.image ?? adapterFor(config).capabilities(config).image) === true
+        },
+        async openPath() { return null },
+        openAttachment: (_candidate, attachId, signal) => materializer.openSessionImage(attachId, signal),
+        open: createPublicAgentEgress(createSafeEgressSettingsReader(options.environment,
+          options.configOverridePath ?? resolveConfigOverridePath(options.environment)), options.secretKey).open,
+      }) }),
       linkButtons,
       askUser: imAskUserPolicy,
       ...(actor.platform !== 'wechat' ? { sendFile: createImSendFileTool(createImFileTools({

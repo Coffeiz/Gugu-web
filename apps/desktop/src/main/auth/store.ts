@@ -61,7 +61,7 @@ export function createEncryptedDesktopStore<T>(directory: string, filename: stri
   }
 }
 
-export function createRemoteSessionStore(directory: string, encryption: Encryption) {
+export function createRemoteSessionStore(directory: string, encryption: Encryption & Partial<Pick<typeof safeStorage, 'getSelectedStorageBackend'>>) {
   const store = createEncryptedDesktopStore<RemoteSession>(directory, 'remote-session-v2', encryption, value => {
     const session = remoteSessionSchema.parse(value)
     if (remoteServerOrigin(session.origin) !== session.origin) throw new Error('远程账号地址无效')
@@ -85,10 +85,30 @@ export function createRemoteSessionStore(directory: string, encryption: Encrypti
     })
   }
 
+  function canRememberPassword() {
+    return process.platform !== 'linux' || ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']
+      .includes(encryption.getSelectedStorageBackend?.() ?? '')
+  }
+
+  function savedPassword(server?: string) {
+    const key = server === undefined ? 'cloud' : createHash('sha256').update(remoteServerOrigin(server)).digest('hex')
+    return createEncryptedDesktopStore(directory, 'saved-password-' + key, encryption, value => {
+      const entry = value as { username?: unknown; password?: unknown } | null
+      if (typeof entry?.username !== 'string' || typeof entry.password !== 'string'
+        || !entry.password || entry.password.length > 4096) throw new Error('保存的密码无效')
+      return { username: entry.username, password: entry.password }
+    })
+  }
+
   const listeners = new Set<(session: RemoteSession | null) => void>()
   return {
     read: store.read,
     lastLogin: (server?: string) => lastLogin(server).read().catch(() => null),
+    readPassword: (server?: string) => canRememberPassword() ? savedPassword(server).read().catch(() => null) : Promise.resolve(null),
+    savePassword: (server: string | undefined, username: string, password?: string) => {
+      const credential = savedPassword(server)
+      return password && canRememberPassword() ? credential.write({ username, password }) : credential.clear()
+    },
     rememberLogin: (server: string | undefined, username: string) => lastLogin(server).write(username),
     async readProfile(session: RemoteSession) {
       const cached = await profile.read().catch(() => null)

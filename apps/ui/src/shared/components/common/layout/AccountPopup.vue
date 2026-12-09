@@ -4,7 +4,7 @@ import Icon from '@/components/common/icons/Icon.vue'
 
 type AccountAction = { key: string; label: string; icon: string; danger?: boolean; disabled?: boolean }
 const props = defineProps<{ label: string; actions: AccountAction[]; compact?: boolean }>()
-const emit = defineEmits<{ select: [key: string] }>()
+const emit = defineEmits<{ select: [key: string]; open: [] }>()
 const trigger = ref<HTMLButtonElement>()
 const popup = ref<HTMLElement>()
 const open = ref(false)
@@ -37,6 +37,7 @@ function close(restoreFocus = false) {
 async function toggle() {
   if (open.value) return close()
   open.value = true
+  emit('open')
   place()
   await nextTick()
   if (props.compact) place()
@@ -80,6 +81,7 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <Transition name="popup">
         <div v-if="open" ref="popup" class="settings-popup" :class="{ 'is-compact': compact }" :style="position" role="group" :aria-label="label">
+          <div v-if="$slots.summary" class="account-popup-summary"><slot name="summary" /></div>
           <template v-for="(action, index) in actions" :key="action.key">
             <div v-if="index" class="settings-menu-sep"></div>
             <button type="button" class="settings-menu-item" :class="{ danger: action.danger }" :disabled="action.disabled"
@@ -95,6 +97,7 @@ onBeforeUnmount(() => {
 
 <style src="./account-popup.css"></style>
 <style scoped>
+.account-popup-summary { display: grid; gap: var(--space-xs); padding: var(--space-sm); border-bottom: 1px solid var(--content-divider); color: var(--content-primary); font-size: var(--font-size-xs); }
 .settings-popup.is-compact {
   inline-size: max-content;
   max-inline-size: calc(100vw - 16px);

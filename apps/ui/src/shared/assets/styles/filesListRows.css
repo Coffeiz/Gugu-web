@@ -85,19 +85,19 @@
 .list-row[data-runtime-proxy-content][data-runtime-compact="true"] { overflow: hidden; }
 .list-row[data-runtime-proxy-content][data-runtime-compact="true"] > * { min-width: 0; }
 .list-row[data-runtime-proxy-content][data-runtime-compact="true"] > :nth-child(n+5) { overflow: hidden; }
-.list-row[data-runtime-proxy-content][data-runtime-compact="true"]:is([data-list-columns="4"], [data-list-columns="5"]) > :nth-child(n+4) { overflow: hidden; }
+.list-row[data-runtime-proxy-content][data-runtime-compact="true"]:is([data-path-list-row], [data-list-columns="5"]) > :nth-child(n+4) { overflow: hidden; }
 .list-row[data-runtime-proxy-content][data-runtime-compact="true"] > :nth-child(2) { white-space: nowrap; overflow: hidden; }
-.list-row[data-runtime-proxy-content][data-runtime-compact="true"]:not([data-list-columns="4"]) > :nth-child(3) { padding-left: 6px; box-sizing: border-box; }
+.list-row[data-runtime-proxy-content][data-runtime-compact="true"]:not([data-path-list-row]) > :nth-child(3) { padding-left: 6px; box-sizing: border-box; }
 
 /* 工作区列表和脱离列表祖先的拖拽代理共用列宽；行自身保留桌面操作列宽度。 */
-.workspace-file-list :is(.list-head, .list-row), .list-row[data-list-columns="4"] {
-  grid-template-columns: minmax(0, 1fr) 64px 72px var(--path-file-actions-width, 76px);
+.workspace-file-list :is(.list-head, .list-row), .list-row[data-path-list-row] {
+  grid-template-columns: minmax(0, 1fr) 64px 72px minmax(62px, 96px) var(--path-file-actions-width, 76px);
 }
-:is(.workspace-file-list, .list-row[data-list-columns="4"]).has-system-file-open {
+:is(.workspace-file-list, .list-row[data-path-list-row]).has-system-file-open {
   --path-file-actions-width: 50px;
 }
-.list-row[data-list-columns="4"] {
-  --file-list-compact-columns: minmax(0, 1fr) 36px 44px 0px;
+.list-row[data-path-list-row] {
+  --file-list-compact-columns: minmax(0, 1fr) 36px 44px 0px 0px;
 }
 
 /* 拖拽代理被 cloneNode 后挂到 <html>，丢失了 .file-list / .file-list-view 祖先，

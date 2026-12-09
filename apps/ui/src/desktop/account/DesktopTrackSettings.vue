@@ -34,9 +34,9 @@ async function update(value: boolean) {
 
 <template>
   <section class="pm-section">
-    <h3 class="pm-section-label">{{ t('pageUi.shareUsageStatistics') }}</h3>
     <div class="pm-field-row">
       <div class="pm-field-desc">
+        <h3 class="pm-section-label">{{ t('pageUi.shareUsageStatistics') }}</h3>
         <span class="pm-field-hint">{{ t('pageUi.shareUsageStatisticsHint') }}</span>
       </div>
       <ToggleSwitch :model-value="enabled" :disabled="!loaded || saving"
@@ -44,3 +44,7 @@ async function update(value: boolean) {
     </div>
   </section>
 </template>
+
+<style scoped>
+.pm-section-label { margin: 0; }
+</style>

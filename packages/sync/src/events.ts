@@ -8,8 +8,11 @@ type SessionStreams = {
   timer?: ReturnType<typeof setTimeout>
 }
 
-export function createSyncEvents(pool: Pool | null, accounts: { identity(token: string, phase?: 'connect' | 'verify'): Promise<{ user: { id: string } } | null> } | null,
-  requestToken: (request: IncomingMessage) => string | undefined, channel: 'gugu_saas_sync' | 'gugu_webhost_sync' = 'gugu_saas_sync') {
+export function createSyncEvents(pool: Pool | null, accounts: { identity(token: string, phase?: 'connect' | 'verify'): Promise<{ user: { id: string }; deviceId?: string | null } | null> } | null,
+  requestToken: (request: IncomingMessage) => string | undefined, channel: 'gugu_saas_sync' | 'gugu_webhost_sync' = 'gugu_saas_sync',
+  syncAllowed?: (owner: string, request: IncomingMessage, deviceId?: string | null) => Promise<boolean>) {
+  const syncChecks = new WeakMap<ServerResponse, () => Promise<boolean>>()
+  const notificationOnly = new WeakSet<ServerResponse>()
   const streamsByAccount = new Map<string, Set<ServerResponse>>()
   const streamsBySession = new Map<string, SessionStreams>()
   let listener: PoolClient | undefined
@@ -59,6 +62,16 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
         for (const response of session.responses) response.end()
         return
       }
+      if (syncAllowed) await Promise.all([...session.responses].map(async response => {
+        const check = syncChecks.get(response)
+        if (!check) return
+        const allowed = await check().catch(() => false)
+        if (!allowed) notificationOnly.add(response)
+        else if (notificationOnly.delete(response) && !response.destroyed && !response.writableEnded) {
+          if (!response.write('data: ready\n\n')) response.destroy()
+        }
+      }))
+      if (streamsBySession.get(token) !== session) return
       for (const response of session.responses) {
         if (!response.destroyed && !response.writableEnded && !response.write(': keepalive\n\n')) response.destroy()
       }
@@ -67,8 +80,9 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
     session.timer.unref()
   }
 
-  function deliver(responses: Iterable<ServerResponse>, message: string) {
+  function deliver(responses: Iterable<ServerResponse>, message: string, systemNotice = false) {
     for (const response of responses) {
+      if (!systemNotice && notificationOnly.has(response)) continue
       if (!response.destroyed && !response.writableEnded && !response.write(message)) response.destroy()
     }
   }
@@ -80,8 +94,8 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
     if (kind === 'notifications') {
       const message = 'event: notifications\ndata: refresh\n\n'
       if (owner === 'all') {
-        for (const subscribers of streamsByAccount.values()) deliver(subscribers, message)
-      } else deliver(responses, message)
+        for (const subscribers of streamsByAccount.values()) deliver(subscribers, message, true)
+      } else deliver(responses, message, true)
     } else if (kind === 'preferences' || kind === 'memory') {
       deliver(responses, 'event: ' + kind + '\ndata: refresh\n\n')
     } else if (kind === 'projects' || kind === 'workspace') {
@@ -128,6 +142,11 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
       try {
         const identity = await accounts.identity(token, 'connect')
         if (!identity) { response.writeHead(401).end(); return true }
+        if (syncAllowed) {
+          const check = () => syncAllowed(identity.user.id, request, identity.deviceId)
+          syncChecks.set(response, check)
+          if (!await check().catch(() => false)) notificationOnly.add(response)
+        }
         await listen()
         if (response.destroyed) return true
         if (stopped || !listener) { response.writeHead(503).end(); return true }

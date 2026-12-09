@@ -539,6 +539,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
     }
     const viewMedia = createViewMediaTool({
+      groupImagesOnly: groupChat,
       streamMiniMaxVideo: isCloudModelId(modelId),
       model: async () => config,
       async video(selected, run) {
@@ -557,15 +558,18 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         const result = await stageDesktopToolAudio(input, params => hostRequest('agent.media.transcribe', params, signal))
         return typeof result === 'string' && await authorize(identity) ? result : null
       },
-      requiresHostConfirmation: true,
-      authorize: async (identity, signal) => { signal.throwIfAborted(); return authorize(identity) },
+      requiresHostConfirmation: !groupChat,
+      authorize: async (identity, signal) => {
+        signal.throwIfAborted()
+        return groupChat ? authorizeGroupImTool(identity, 'view_media', signal) : authorize(identity)
+      },
       supportsImage: async (_identity, signal) => {
         signal.throwIfAborted()
         return config !== null && (config.capability_overrides?.image ?? config.image ?? adapterFor(config).capabilities(config).image) === true
       },
       async openAttachment(identity, attachId, signal) {
         const file = await resolveOwnedAttachment(identity, attachId, signal, await attachmentScope(identity, signal))
-        if (!file || !['image', 'video', 'audio', 'voice'].includes(file.kind)) return null
+        if (!file || !(groupChat ? file.kind === 'image' : ['image', 'video', 'audio', 'voice'].includes(file.kind))) return null
         const opened = await openLocalFile(file.root, file.relativePath)
         if (!opened) return null
         if (opened.size === file.size_bytes) return { ...opened, name: file.name }
@@ -908,7 +912,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         db, ownerId, sessionId, interactive, imSession: Boolean(imSession), groupChat, registry,
         mcpCrypto, resolveProxy, authorize, hostRequest, configuredAgentTools, desktopPrivateImOwner, skills,
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
-        deepResearch, similarImageSearch, webSearch, httpGet, sendFile, memberSendFile,
+        deepResearch, similarImageSearch, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
         delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', desktopChat && !imSession),
       })
     const adapter = adapterFor(config)
@@ -1094,7 +1098,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         references: withViewMediaReferences(desktopChat && isCloudModelId(modelId)
           ? createCloudAttachmentCodec(imageReferences.codec, config, transportFactory, desktopVideoPorts, resolveOwnedAttachment, digest, cloudModelPresetId(modelId))
           : imageReferences.codec, async (identity, attachId, signal) => {
-          if (!await authorize(identity) || !supportsImages) return null
+          if (!supportsImages || (groupChat
+            ? !await authorizeGroupImTool(identity, 'view_media', signal) : !await authorize(identity))) return null
           const abort = signal ?? new AbortController().signal
           const file = await resolveOwnedAttachment(identity, attachId, abort, await attachmentScope(identity, abort))
           if (!file || file.kind !== 'image') return null
@@ -1104,7 +1109,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           const image = await readViewMediaImage({ ...opened, name: file.name }, abort)
           return await authorize(identity) ? image : null
         }, async (identity, path, signal) => {
-          if (!supportsImages || !await authorize(identity)) return null
+          if (groupChat || !supportsImages || !await authorize(identity)) return null
           const abort = signal ?? new AbortController().signal
           const slot = /^\/references\/([1-6])$/u.exec(path)
           const { references } = await readDesktopTurnReferences(db, identity)

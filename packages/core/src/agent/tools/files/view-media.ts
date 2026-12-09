@@ -19,13 +19,12 @@ const maxAudioBytes = 25 * 1024 * 1024
 const maxPixels = 16_000_000
 const ttl = 10 * 60_000
 const mediaTypes = new Map([['jpg', 'image/jpeg'], ['png', 'image/png'], ['webp', 'image/webp'], ['gif', 'image/gif']])
-const baseSchema = z.union([
-  z.object({ path: z.string().trim().min(1).max(2048) }).strict(),
-  z.object({ url: z.url({ protocol: /^https?$/u }).max(2048).refine(value => {
+const pathSchema = z.object({ path: z.string().trim().min(1).max(2048) }).strict()
+const urlSchema = z.object({ url: z.url({ protocol: /^https?$/u }).max(2048).refine(value => {
     const url = new URL(value)
     return !url.username && !url.password
-  }) }).strict(),
-])
+  }) }).strict()
+const baseSchema = z.union([pathSchema, urlSchema])
 
 const attachmentSchema = z.object({ attach_id: z.string().regex(/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/u) }).strict()
 
@@ -196,12 +195,12 @@ export async function readViewMediaImage(file: OpenedMediaFile, signal: AbortSig
   return mime && width && height && width * height <= maxPixels ? { bytes, mime } : null
 }
 
-async function readUrl(open: (url: string, signal: AbortSignal) => Promise<ProviderHttpResponse>, url: string, signal: AbortSignal) {
+async function readUrl(open: (url: string, signal: AbortSignal) => Promise<ProviderHttpResponse>, url: string, signal: AbortSignal, imagesOnly: boolean) {
   const response = await open(url, signal)
   try {
     if (response.status !== 200) throw Object.assign(new Error(`HTTP ${response.status}`), { httpStatus: response.status })
     const mime = response.headers['content-type']?.split(';')[0]?.trim().toLowerCase()
-    const limit = byteLimit(new URL(url).pathname, mime)
+    const limit = imagesOnly ? maxBytes : byteLimit(new URL(url).pathname, mime)
     if (Number(response.headers['content-length']) > limit) throw new Error()
     const chunks: Uint8Array[] = []
     let size = 0
@@ -219,6 +218,7 @@ async function readUrl(open: (url: string, signal: AbortSignal) => Promise<Provi
 export function createViewMediaTool(options: ViewMediaPorts & {
   authorize(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   supportsImage(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
+  groupImagesOnly?: boolean
   requiresHostConfirmation?: boolean
   openPath(identity: RunIdentity, path: string, signal: AbortSignal, scope: ToolScope, call: ToolCall):
     Promise<OpenedMediaFile | Extract<ToolResult, { kind: 'waiting' }> | { error: string } | null>
@@ -231,18 +231,22 @@ export function createViewMediaTool(options: ViewMediaPorts & {
     kind: 'completed' as const, successful: false, mutated: false, executed: false, value: { error: message },
   })
   const supportsAttachments = !!options.openAttachment
-  const schema = supportsAttachments ? z.union([baseSchema, attachmentSchema]) : baseSchema
+  const sourceSchema = options.groupImagesOnly ? urlSchema : baseSchema
+  const schema = supportsAttachments ? z.union([sourceSchema, attachmentSchema]) : sourceSchema
+  const fields = [...(options.groupImagesOnly ? [] : ['path']), 'url', ...(supportsAttachments ? ['attach_id'] : [])]
   return {
     definition: { name: 'view_media', schema: { type: 'function', function: {
-      name: 'view_media', description: '读取一份图片、视频或音频。已保存到文件库或工作区的媒体使用实际文件路径 path，公网 HTTP(S) 媒体直链使用 url。视频需要主模型支持，音频优先原生输入，否则使用配置的语音转写。'
+      name: 'view_media', description: options.groupImagesOnly
+        ? '查看当前群聊中的图片附件（attach_id）或公网 HTTP(S) 图片直链（url）。'
+        : '读取一份图片、视频或音频。已保存到文件库或工作区的媒体使用实际文件路径 path，公网 HTTP(S) 媒体直链使用 url。视频需要主模型支持，音频优先原生输入，否则使用配置的语音转写。'
         + (options.requiresHostConfirmation ? ' 桌面宿主机绝对路径需要会话文件访问授权，已添加的文件引用可直接读取。' : '')
         + (supportsAttachments ? ' 也可使用 attach_id 读取媒体附件。' : ''),
       parameters: { type: 'object', properties: {
-        path: { type: 'string', minLength: 1, maxLength: 2048, description: options.requiresHostConfirmation
-          ? '会话文件路径或桌面可授权的实际绝对文件路径' : '会话沙箱中实际存在的媒体文件路径' },
+        ...(!options.groupImagesOnly ? { path: { type: 'string', minLength: 1, maxLength: 2048, description: options.requiresHostConfirmation
+          ? '会话文件路径或桌面可授权的实际绝对文件路径' : '会话沙箱中实际存在的媒体文件路径' } } : {}),
         url: { type: 'string', format: 'uri', minLength: 1, maxLength: 2048, description: '公网 HTTP(S) 媒体直链' },
         ...(supportsAttachments ? { attach_id: { type: 'string', pattern: '^(?:[0-9a-f]{16}|[0-9a-f]{32})$' } } : {}),
-      }, oneOf: (supportsAttachments ? ['path', 'url', 'attach_id'] : ['path', 'url'])
+      }, oneOf: fields
         .map(field => ({ required: [field], maxProperties: 1 })), additionalProperties: false },
     } } },
     effect: 'read',
@@ -306,10 +310,15 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           const file = await options.openAttachment?.(identity, input.attach_id, signal)
           if (!file) return error('没有找到可访问的媒体附件')
           name = file.name ?? ''
-          const streamed = await streamLocalVideo(file, name)
+          if (options.groupImagesOnly && file.size > maxBytes) {
+            await file.handle.close()
+            return error('图片超过查看工具的大小限制')
+          }
+          const streamed = options.groupImagesOnly ? null : await streamLocalVideo(file, name)
           if (streamed) return streamed
           bytes = await readMediaFile(file, name, signal)
         } else if ('path' in input) {
+          if (options.groupImagesOnly) return error('群聊只支持图片附件和公网图片链接')
           const file = await options.openPath(identity, input.path, signal, scope, call)
           if (!file) return error(input.path.startsWith('/references/')
             ? '找不到这个媒体引用，请重新拖入原文件后再试'
@@ -324,7 +333,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           name = new URL(input.url).pathname
           if (imageExtensions.has(extensionOf(name)) && !await options.supportsImage(identity, signal))
             return error('当前模型不支持图片输入')
-          const response = await readUrl(options.open, input.url, signal)
+          const response = await readUrl(options.open, input.url, signal, options.groupImagesOnly === true)
           bytes = response.bytes
           mimeHint = response.mime
         }
@@ -336,12 +345,12 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           : signature === 'OggS' ? 'audio/ogg'
           : signature.startsWith('ID3') ? 'audio/mpeg' : undefined
         const declared = detected ?? formats.get(ext) ?? (imageExtensions.has(ext) ? undefined : mimeHint)
-        if (declared?.startsWith('video/')) {
+        if (!options.groupImagesOnly && declared?.startsWith('video/')) {
           const config = await options.model?.(identity, signal)
           if (!config) return error('当前主模型未开启受支持的视频输入')
           return await prepareVideo(config, { name: `media.${ext || 'mp4'}`, mime: declared, size: bytes.length, bytes })
         }
-        if (declared?.startsWith('audio/')) {
+        if (!options.groupImagesOnly && declared?.startsWith('audio/')) {
           if (bytes.length > maxAudioBytes) return error('音频超过查看工具的大小限制')
           const config = await options.model?.(identity, signal)
           const policy = config && adapterFor(config)

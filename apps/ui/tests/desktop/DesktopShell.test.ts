@@ -21,9 +21,17 @@ import { projectBoardMethods } from '@gugu/desktop-contracts'
 import { desktopProjectAccess } from '@desktop/projects/access'
 import ProjectWindow from '@desktop/projects/ProjectWindow.vue'
 import { useProjectStore } from '@/stores/projects'
+import { localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
 import DesktopShell from '@desktop/shell/index.vue'
 
 vi.mock('@desktop/shell/components/DesktopGuguChat.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/views/Terminals/components/InteractivePtyTerminal.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({
+    props: { terminalId: String },
+    setup: props => () => h('div', { 'data-test-pty': props.terminalId }),
+  }) }
+})
 
 const pendingKey = 'gugu.desktop.pending-operation'
 const operationId = '00000000-0000-4000-8000-000000000001'
@@ -35,7 +43,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 
-async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar' | 'notes' | 'canvases', bridge: Record<string, unknown> | null, list?: ProjectAccess['list']) {
+async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar' | 'notes' | 'canvases' | 'terminals', bridge: Record<string, unknown> | null, list?: ProjectAccess['list']) {
   vi.stubGlobal('guguDesktop', bridge && {
     appearance: async () => ok({ theme: 'light', themeFamily: 'glass', palette: 'neutral', defaultView: section }),
     onboarding: async () => ok(null),
@@ -49,7 +57,7 @@ async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar'
       return { ...result, result: { locale: 'zh-CN', timezone: 'UTC', ...result.result } }
     },
   })
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', components: {} }, { path: '/dev', name: 'dev-workbench', components: {} }, { path: '/contacts', name: 'contacts', components: {} }, { path: '/projects', name: 'projects', components: {} }, { path: '/calendar', name: 'calendar', components: {} }, { path: '/notes', name: 'notes', components: {} }, { path: '/canvases', name: 'canvases', components: {} }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', components: {} }, { path: '/dev', name: 'dev-workbench', components: {} }, { path: '/contacts', name: 'contacts', components: {} }, { path: '/projects', name: 'projects', components: {} }, { path: '/calendar', name: 'calendar', components: {} }, { path: '/notes', name: 'notes', components: {} }, { path: '/canvases', name: 'canvases', components: {} }, { path: '/terminals', name: 'terminals', components: {} }] })
   await router.push({ name: section })
   const host = document.createElement('div')
   document.body.append(host)
@@ -59,6 +67,7 @@ async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar'
     .provide(mailAccessKey, desktopMailAccess)
     .provide(scheduleAccessKey, desktopScheduleAccess)
     .provide(mindAccessKey, desktopMindAccess)
+    .provide(localPtyAccessKey, () => { throw new Error('测试不启动本地终端') })
   installEnterDirective(app)
   app.mount(host)
 
@@ -81,6 +90,42 @@ async function clickButton(container: ParentNode, label: string) {
   })
   button.click()
 }
+
+it('离开终端页再返回时，保留所有终端、当前选择和终端视图实例', async () => {
+  const { host, router, cleanup } = await mountShell('terminals', { clients: async () => ok([]) })
+  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.terminal-item')]
+  const ptys = () => [...host.querySelectorAll('[data-test-pty]')]
+  try {
+    const add = await vi.waitFor(() => {
+      const button = host.querySelector<HTMLButtonElement>('.terminal-add')
+      expect(button?.disabled).toBe(false)
+      return button!
+    })
+    add.click()
+    add.click()
+    await nextTick()
+    expect(rows()).toHaveLength(3)
+    rows()[1]!.click()
+    await nextTick()
+    const previousRows = rows()
+    const previousPtys = ptys()
+    expect(previousPtys).toHaveLength(3)
+    expect(previousRows[1]?.getAttribute('aria-pressed')).toBe('true')
+
+    await router.push({ name: 'contacts' })
+    await nextTick()
+    expect(rows()).toHaveLength(0)
+    await router.push({ name: 'terminals' })
+    await nextTick()
+
+    expect(rows()).toHaveLength(3)
+    expect(rows()[1]?.getAttribute('aria-pressed')).toBe('true')
+    expect(ptys()).toHaveLength(3)
+    ptys().forEach((pty, index) => expect(pty).toBe(previousPtys[index]))
+  } finally {
+    cleanup()
+  }
+})
 
 it.each([{ available: true }, { available: false }])('桌面启动恢复待确认操作，收据已存在 $available', async ({ available }) => {
   const persistedReceipt = { method: 'projects.create', result: { id: 1 } }

@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 export type SortDir = 'asc' | 'desc'
 
-export const SORT_OPTION_KEYS = ['name', 'type', 'stage', 'createdAt', 'size'] as const
+export const SORT_OPTION_KEYS = ['name', 'type', 'stage', 'createdAt', 'size', 'modifiedAt'] as const
 
 const SORT_STORAGE_PREFIX = 'gugu-file-sort:'
 
@@ -42,7 +42,7 @@ function writeStoredFileSort(storageKey: string, key: string, dir: SortDir): voi
  */
 export function useSorting(storageKey?: string) {
   const { t } = useI18n()
-  const SORT_OPTIONS = computed(() => SORT_OPTION_KEYS.map(key => ({
+  const SORT_OPTIONS = computed(() => SORT_OPTION_KEYS.filter(key => key !== 'modifiedAt' || storageKey === 'workspace-files').map(key => ({
     key,
     label: t(`filesViewUi.${key === 'stage' ? 'projectStage' : key === 'createdAt' ? 'date' : key}`),
   })))

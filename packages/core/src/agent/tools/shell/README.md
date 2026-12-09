@@ -19,7 +19,7 @@
 | `command` | 是 | `type='string'`，`minLength=1`，`maxLength=16_384` |
 | `cwd` | 否 | Web Host 字段，默认 `.`，最多 4096 字符 |
 | `workdir` | 否 | 桌面会话字段，默认使用当前工作区，最多 4096 字符 |
-| `timeout` | 否 | `type='number'`，`default=30`，`minimum=0.1`，`maximum=300` |
+| `timeout` | 否 | `type='number'`，单位为秒，`default=180`，`minimum=0.1`，`maximum=300` |
 | `max_output_chars` | 否 | `type='integer'`，`default=12_000`，`minimum=1`，`maximum=120_000` |
 
 桌面聊天会话默认使用本机执行。普通模式下首次确认后可在同一会话复用授权 30 分钟，自动批准模式跳过确认。工作区外的绝对路径可直接写在命令里。使用 `/shell isolated` 切换为隔离执行、`/shell local` 切回本机执行，或用 `/shell status` 查询模式。隔离模式中的 `workdir` 必须位于会话工作区内。切换后旧的本机执行授权失效。

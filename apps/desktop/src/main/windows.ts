@@ -1,5 +1,5 @@
 import { desktopPlatform } from './platform/index.js'
-import { applicationMenuChannels, desktopBootPaintedChannel, type ApplicationEditAction } from '@gugu/desktop-contracts'
+import { applicationMenuChannels, desktopBootPaintedChannel, desktopBootShownChannel, type ApplicationEditAction } from '@gugu/desktop-contracts'
 import { nativeEditingChannel, type EditingFocus } from '../keyboard-editing.js'
 import type {
   BrowserWindowConstructorOptions,
@@ -127,13 +127,51 @@ export function desktopWindowMaterial(): BrowserWindowConstructorOptions {
 }
 
 export async function presentDesktopSecondaryWindow(window: BrowserWindow, url: string) {
+  const contents = window.webContents
+  if (new URL(url).hash === '#project-boot') {
+    let finishShowing!: () => void
+    const displayed = new Promise<void>(resolve => { finishShowing = resolve })
+    let shown = false
+    const notifyShown = () => {
+      if (shown && !window.isDestroyed()) contents.send(desktopBootShownChannel)
+    }
+    const showProject = () => {
+      if (!shown && !window.isDestroyed()) {
+        window.show()
+        shown = true
+        notifyShown()
+      }
+      finishShowing()
+    }
+
+    // 项目窗口首帧是静态骨架，主页面模块仍可在开窗后继续加载。
+    contents.on('did-finish-load', notifyShown)
+    const onProjectPainted = (event: IpcMainEvent, channel: string) => {
+      if (channel === desktopBootPaintedChannel && trustedCaller(event, [window], url)) showProject()
+    }
+    contents.on('ipc-message', onProjectPainted)
+    window.once('ready-to-show', showProject)
+    window.once('closed', finishShowing)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await window.loadURL(url)
+      if (!shown && !window.isDestroyed()) timer = setTimeout(showProject, 600)
+      await displayed
+    } finally {
+      clearTimeout(timer)
+      if (!contents.isDestroyed()) contents.off('ipc-message', onProjectPainted)
+      window.off('ready-to-show', showProject)
+      window.off('closed', finishShowing)
+    }
+    return
+  }
+
   if (process.platform !== 'darwin') {
     await window.loadURL(url)
     if (!window.isDestroyed()) window.show()
     return
   }
-  // 透明窗口在首次显示前完成内容绘制，避免可见窗口切换原生阴影或显示中间帧。
-  const contents = window.webContents
+  // 文件预览先完成内容绘制，避免可见窗口切换原生阴影或显示中间帧。
   let finish!: () => void
   const painted = new Promise<void>(resolve => { finish = resolve })
   const onPainted = (event: IpcMainEvent, channel: string) => {

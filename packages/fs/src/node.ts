@@ -403,15 +403,15 @@ export async function listLocalDirectory(root: string, relativePath: string) {
     const handle = await open(path.join(parent.parent, parent.name), constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
     try {
       const directory = `/proc/self/fd/${handle.fd}`
-      const entries: Array<{ name: string; kind: 'directory' | 'file'; size: number; revision?: string }> = []
+      const entries: Array<{ name: string; kind: 'directory' | 'file'; size: number; modifiedAt: number; revision?: string }> = []
       for (const name of await readdir(directory)) {
         if (name.startsWith('.gugu-') || name.includes('\\')) continue
         const info = await lstat(path.join(directory, name), { bigint: true }).catch(error => {
           if (error.code === 'ENOENT') return null
           throw error
         })
-        if (info?.isDirectory()) entries.push({ name, kind: 'directory', size: 0 })
-        if (info?.isFile()) entries.push({ name, kind: 'file', size: Number(info.size), revision: localFileRevision(info) })
+        if (info?.isDirectory()) entries.push({ name, kind: 'directory', size: 0, modifiedAt: Number(info.mtimeMs) })
+        if (info?.isFile()) entries.push({ name, kind: 'file', size: Number(info.size), modifiedAt: Number(info.mtimeMs), revision: localFileRevision(info) })
       }
       return entries
     } finally {

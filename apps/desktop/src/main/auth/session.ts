@@ -64,7 +64,11 @@ export function createRemoteAccountHandlers(
     if (!session) return
     const [notices, projects] = await Promise.allSettled([
       session.taskNoticeSync && (work.has('notices') || work.has('catch-up')) && taskNotices?.push(session),
-      session.projectSync && projectSync?.background(session, work),
+      session.projectSync && projectSync?.background(session, work, async status => {
+        if (!session.taskNoticeSync || !taskNotices || !status.automatic || !status.bound
+          || (session.workspaceSync && !status.workspace?.bound) || !await isCurrent(session)) return
+        if (!await taskNotices.enabled(session)) await taskNotices.configure(session, true)
+      }),
     ])
     if (notices.status === 'rejected') throw notices.reason
     if (projects.status === 'rejected') throw projects.reason
@@ -159,7 +163,10 @@ export function createRemoteAccountHandlers(
         const parsed = remoteServerTargetSchema.strict().safeParse(input.server === undefined ? {} : { server: input.server })
         if (!parsed.success) throw new DesktopError('invalid_request', '服务器地址无效')
         const rememberedUsername = await store.lastLogin(parsed.data.server)
-        return { state: 'signed-out', ...(rememberedUsername && { rememberedUsername }) }
+        const saved = rememberedUsername ? await store.readPassword(parsed.data.server) : null
+        const rememberedPassword = saved?.username === rememberedUsername ? saved?.password : undefined
+        return { state: 'signed-out', ...(rememberedUsername && { rememberedUsername }),
+          ...(rememberedPassword && { rememberedPassword }) }
       }
       if (input?.action === 'cached-profile' || input?.action === 'cached-sync-status') {
         const session = await store.read()
@@ -317,6 +324,8 @@ export function createRemoteAccountHandlers(
       const { session, user } = await client.login({ ...input, server: origin }, await getDeviceId?.())
       // 在切换窗口前保存，新的工作区使用同一安装级记录。
       await store.rememberLogin(input.server === undefined ? undefined : origin, input.username).catch(() => {})
+      await store.savePassword(input.server === undefined ? undefined : origin,
+        input.username, input.rememberPassword ? input.password : undefined).catch(() => {})
       const workspaceChanged = await switchWorkspace?.(session)
       if (!workspaceChanged) {
         await taskNotices?.rebind(session)
