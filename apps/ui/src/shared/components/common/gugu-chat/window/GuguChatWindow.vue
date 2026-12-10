@@ -88,7 +88,7 @@
                 <Icon name="action.close" :size="14" />
               </button>
             </header>
-            <div class="chat-pin-list scroll-surface">
+            <div ref="pinList" class="chat-pin-list scroll-surface" @scroll.passive="savePinScrollPosition">
               <p v-if="pinError" class="chat-pin-status" role="status">{{ t('chatUi.pinFailed') }}</p>
               <article v-for="pin in pins" :key="pin.pin_id">
                 <div class="chat-pin-heading">
@@ -99,7 +99,7 @@
                   <MarkdownView :text="pin.message.content" :html="renderChatMd(pin.message.content)" chat render-math />
                 </div>
                 <div class="chat-pin-actions">
-                  <button type="button" @click="pinsOpen = false; onRevealPin?.(pin.message_id, pin.event_id || undefined)">
+                  <button type="button" @click="closePinsPanel(); onRevealPin?.(pin.message_id, pin.event_id || undefined)">
                     <RiArrowRightUpLine size="12px" aria-hidden="true" />
                     {{ t('chatUi.pinSource') }}
                   </button>
@@ -350,6 +350,8 @@ const composerRef = ref<InstanceType<typeof GuguChatComposer> | null>(null)
 
 const pins = ref<ConversationPin[]>([])
 const pinsOpen = ref(false)
+const pinList = ref<HTMLElement | null>(null)
+const pinScrollTop = defineModel<number>('pinScrollTop', { default: 0 })
 const pinTrigger = ref<HTMLButtonElement | null>(null)
 const pinError = ref(false)
 const pinBusy = ref(false)
@@ -387,16 +389,29 @@ watch(() => [props.sessionId, props.pinAccountKey, props.pinAccess] as const, ()
   void updatePins({ operation: 'list' })
 }, { immediate: true })
 
+watch(pinList, list => {
+  if (list) list.scrollTop = pinScrollTop.value
+}, { flush: 'post' })
+
+function savePinScrollPosition() {
+  if (pinsOpen.value && pinList.value) pinScrollTop.value = pinList.value.scrollTop
+}
+
 function closePinsPanel(event?: KeyboardEvent) {
   if (!pinsOpen.value) return
   event?.stopPropagation()
+  savePinScrollPosition()
   pinsOpen.value = false
   pinTrigger.value?.focus()
 }
 
 function togglePinsPanel() {
-  pinsOpen.value = !pinsOpen.value
-  if (pinsOpen.value && !pinBusy.value) void updatePins({ operation: 'list' })
+  if (pinsOpen.value) {
+    closePinsPanel()
+    return
+  }
+  pinsOpen.value = true
+  if (!pinBusy.value) void updatePins({ operation: 'list' })
 }
 
 watch(() => props.streaming, (streaming, wasStreaming) => {

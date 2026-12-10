@@ -73,7 +73,8 @@
       :current-session-goal-status="currentSessionGoalStatus"
       :filesystem-authorized="sessionFilesystemAuthorized"
       :filesystem-authorization-enabled="currentSessionFilesystemAuthorizationEnabled"
-      :session-id="sessionId" :pin-access="pinAccess ?? (badgeAuth.user ? agentApi.pins : undefined)" :pin-account-key="localSessionBadges ? 'desktop-local' : badgeAuth.user?.id" :on-reveal-pin="(id, eventId) => conversation._revealMessage(id, eventId)"
+      :session-id="sessionId" :pin-access="pinAccess ?? (badgeAuth.user ? agentApi.pins : undefined)" :pin-account-key="pinAccountKey"
+      v-model:pin-scroll-top="pinScrollTop" :on-reveal-pin="(id, eventId) => conversation._revealMessage(id, eventId)"
       :interaction-answer-mode="interactionAnswerMode"
       :presence-kind="presenceKind" :presence-text="presenceText" :presence-title="presenceTitle"
       :messages="messages" :is-group-session="isGroupSession"
@@ -149,7 +150,7 @@ import { selectionDraftEvent, type SelectionDraft } from '../selection/selection
 import { mailRecipientFromClick } from '@/api/mailLinks'
 import type { ChatHttpStreamAccess } from './conversation/chatHttpStream'
 import type { ChatInteractionAccess } from './interactions/chatInteractionAccess'
-import { ref, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, shallowReactive, shallowRef, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { audioTrackKey, useAudioStore } from '@/stores/audio'
@@ -712,6 +713,15 @@ watch(streaming, active => {
 })
 
 const badgeAuth = useAuthStore()
+const pinAccountKey = computed(() => props.localSessionBadges ? 'desktop-local' : badgeAuth.user?.id)
+const pinScrollPositions = shallowReactive(new Map<number, number>())
+watch(pinAccountKey, () => pinScrollPositions.clear(), { flush: 'sync' })
+const pinScrollTop = computed({
+  get: () => sessionId.value == null ? 0 : pinScrollPositions.get(sessionId.value) ?? 0,
+  set: (position: number) => {
+    if (sessionId.value != null) pinScrollPositions.set(sessionId.value, position)
+  },
+})
 const webSessionBadges = useWebSessionBadges({
   sessions, sessionId, visible: open,
   accountId: computed(() => props.localSessionBadges ? 'desktop-local' : badgeAuth.user?.id ?? null),
