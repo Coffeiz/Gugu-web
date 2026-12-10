@@ -146,7 +146,7 @@ export const scheduleMessages = {
       channelRequired: '送信先を1つ以上選択してください',
       notLinked: '関連付けない',
       webNotice: 'Web',
-      desktopNotice: 'デスクトップ通知',
+      desktopNotice: '端末通知',
       noDelivery: '送信先なし',
       feishu: 'Feishu',
       qq: 'QQ',

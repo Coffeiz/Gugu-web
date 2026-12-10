@@ -5,7 +5,7 @@ import type { ClientFields } from '@gugu/core'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { isMailRecipient } from '@/api/mailLinks'
 
-defineProps<{ editing: boolean; busy: boolean; formId?: string }>()
+defineProps<{ editing: boolean; busy: boolean; formId?: string; hideActions?: boolean }>()
 const fieldPrefix = useId()
 const desktopMac = document.documentElement.dataset.desktopShell === 'true' && /Macintosh/.test(navigator.userAgent)
 const nativeMap = (desktopMac || /Windows/.test(navigator.userAgent)) && 'guguDesktop' in window
@@ -46,7 +46,7 @@ const visibleRows = computed(() => rows.flatMap(row => {
       <input v-else v-model="fields[row.key]" class="form-input"
         :aria-labelledby="fieldPrefix + '-title-' + row.key" :type="row.type" :maxlength="row.limit" :disabled="busy" />
     </div>
-    <div class="contact-actions">
+    <div v-if="!hideActions" class="contact-actions">
       <ActionButton fit variant="secondary" :disabled="busy" @click="emit('cancel')">{{ $t('common.actions.cancel') }}</ActionButton>
       <ActionButton fit type="submit" :disabled="busy || !fields.name.trim()">{{ $t('common.actions.save') }}</ActionButton>
     </div>

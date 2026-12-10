@@ -33,7 +33,7 @@
         </template>
       </div>
       <p v-if="error || props.externalError" class="form-error">{{ error || props.externalError }}</p>
-      <div class="form-actions app-card-actions"><Checkbox v-model="form.enabled" class="enabled-row">{{ t('skills.enableOption') }}</Checkbox><span class="form-action-spacer" /><ActionButton variant="secondary" @click="emit('close')">{{ t('common.actions.cancel') }}</ActionButton><ActionButton :disabled="busy" @click="submit">{{ busy ? t('common.status.saving') : t('common.actions.save') }}</ActionButton></div>
+      <div class="form-actions app-card-actions"><Checkbox v-model="form.enabled" class="enabled-row">{{ t('skills.enableOption') }}</Checkbox><span class="form-action-spacer" /><ActionButton fit variant="secondary" @click="emit('close')">{{ t('common.actions.cancel') }}</ActionButton><ActionButton fit :disabled="busy" @click="submit">{{ busy ? t('common.status.saving') : t('common.actions.save') }}</ActionButton></div>
     </div>
   </BaseModal>
 </template>

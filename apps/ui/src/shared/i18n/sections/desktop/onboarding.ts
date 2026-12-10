@@ -12,7 +12,7 @@ export function applyOnboardingPatches(messages: Record<'zh-CN' | 'ja-JP' | 'en-
   Object.assign((messages['en-US'] as Record<string, any>).onboardingUi.steps, { style: 'Choose a style' })
   Object.assign((messages['zh-CN'] as Record<string, any>).onboardingUi.copy, { style: '选择你喜欢的显示样式，之后也可以在个人设置中随时调整。' })
   Object.assign((messages['ja-JP'] as Record<string, any>).onboardingUi.copy, { style: '好みの表示スタイルを選択してください。個人設定からいつでも変更できます。' })
-  Object.assign((messages['en-US'] as Record<string, any>).onboardingUi.copy, { style: 'Choose the display style you prefer. You can change it anytime in Personal settings.' })
+  Object.assign((messages['en-US'] as Record<string, any>).onboardingUi.copy, { style: 'Choose the display style you prefer. You can change it anytime under Personal → General.' })
   Object.assign((messages['zh-CN'] as Record<string, any>).onboardingUi.demo, { style: { chrome: '显示设置', screen: '样式预览', title: '选择你的风格', description: '样式会立即应用' } })
   Object.assign((messages['ja-JP'] as Record<string, any>).onboardingUi.demo, { style: { chrome: '表示設定', screen: 'スタイルプレビュー', title: 'スタイルを選択', description: '選択はすぐに反映されます' } })
   Object.assign((messages['en-US'] as Record<string, any>).onboardingUi.demo, { style: { chrome: 'Display settings', screen: 'Style preview', title: 'Choose your style', description: 'Your choice applies immediately' } })

@@ -4,11 +4,11 @@ const SIDEBAR_WIDTH_KEY = 'gugu.desktop.sidebar-width'
 const SIDEBAR_COMPACT_WIDTH = 56
 const SIDEBAR_CONTROL_MIN_WIDTH = 0
 const SIDEBAR_COMPACT_THRESHOLD = 120
-const SIDEBAR_FULL_MIN_WIDTH = 150
+const SIDEBAR_FULL_MIN_WIDTH = 160
 const SIDEBAR_MAX_WIDTH = 200
 
 export function useDesktopSidebar() {
-  const width = ref(150)
+  const width = ref(SIDEBAR_FULL_MIN_WIDTH)
   const compact = computed(() => width.value < SIDEBAR_COMPACT_THRESHOLD)
   let resizeStart: { pointerX: number; width: number } | null = null
   let controlWidth = width.value

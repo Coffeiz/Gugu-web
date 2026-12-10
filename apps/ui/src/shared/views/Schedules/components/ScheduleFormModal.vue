@@ -154,8 +154,8 @@
 
       <div v-if="formErr || props.externalError" class="form-err">{{ formErr || props.externalError }}</div>
       <div class="modal-actions app-card-actions">
-        <ActionButton variant="secondary" @click="emit('close')">{{ t('schedules.cancel') }}</ActionButton>
-        <ActionButton :disabled="props.busy" @click="submit">{{ props.task ? t('schedules.save') : t('schedules.createAction') }}</ActionButton>
+        <ActionButton fit variant="secondary" @click="emit('close')">{{ t('schedules.cancel') }}</ActionButton>
+        <ActionButton fit :disabled="props.busy" @click="submit">{{ props.task ? t('schedules.save') : t('schedules.createAction') }}</ActionButton>
       </div>
     </div>
   </BaseModal>

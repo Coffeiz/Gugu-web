@@ -91,7 +91,7 @@ export const desktopSettingsMessages = {
   },
   'en-US': {
     desktopSettings: {
-      general: 'General settings',
+      general: 'General',
       login: 'Sign in',
       loginServer: 'Server address',
       remoteAccount: 'Remote account',
