@@ -23,6 +23,7 @@ export type ImOwnerToolFactory = (lease: AgentDispatchLease, timezone: string, a
   tools: SharedOwnerToolOptions & Pick<AgentToolRegistryOptions,
     'clientDelete' | 'projectDelete' | 'scheduledTaskDelete' | 'skillDelete' | 'knowledgeDelete' | 'mcpManagement' | 'sendEmail'
     | 'subagentTools' | 'canvasBatch' | 'canvasDeleteNote' | 'canvasDisconnect' | 'canvasDelete' | 'shell' | 'diskTrashTools'>
+  mcpConfirmation?: import('./mcp/ports.js').AgentMcpToolPortsOptions['confirmation']
   historicalSaveAttachment?: AgentToolRegistryOptions['saveAttachment']
   describe?: AgentPromptDescriptionPorts<PoolClient>['describe']
 }>

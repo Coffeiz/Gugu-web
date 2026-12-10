@@ -900,7 +900,7 @@ export async function createWebUiApp(
     now: Date.now,
   })
   const runAgent = createSerialWorker()
-  const { scheduledAttempt, agentRunLifecycle, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
+  const { scheduledAttempt, agentRunLifecycle, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction, agentRunLog, imOwnerTools, registerImSubagentParentBinder } = await createAgentServices({
     config, pool, core, env, runAgent,
     publishPersonalMemoryChanged,
     publishPersonalHistoryChanged: owner => {
@@ -1166,7 +1166,7 @@ export async function createWebUiApp(
           && (user.securityVersion || 1) === expectedSecurityVersion)
       },
     },
-    ...(agentRunLifecycle ? { agentChat: agentRunLifecycle.service } : {}),
+    ...(agentRunLifecycle ? { agentChat: { ...agentRunLifecycle.service, readSubagentSnapshot } } : {}),
     ...(agentInteractionRespond ? { agentInteractionRespond } : {}),
     ...(agentSecretInteraction ? { agentSecretInteraction } : {}),
     userAvatar: createPostgresUserAvatarOperations(pool, config.storageLocalPath),

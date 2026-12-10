@@ -44,9 +44,9 @@
       <span class="ctrl-note">{{ t('perception.thresholdHint') }}</span>
     </div>
 
-    <div v-if="loading && !loaded" class="state-msg">{{ t('perception.loading') }}</div>
-    <div v-else-if="err" class="state-msg err">{{ err }}</div>
-    <div v-else-if="!data.active_users" class="state-msg">{{ data.note || t('perception.noActiveUsers') }}</div>
+    <div v-if="loading && !loaded" class="admin-state">{{ t('perception.loading') }}</div>
+    <div v-else-if="err" class="admin-state err">{{ err }}</div>
+    <div v-else-if="!data.active_users" class="admin-state">{{ data.note || t('perception.noActiveUsers') }}</div>
 
     <template v-else>
       <!-- 异常标红 -->
@@ -91,7 +91,7 @@
 
       <section class="data-section">
         <div class="section-head"><h3>{{ t('perception.intent') }}</h3><p>{{ t('perception.intentHint') }}</p></div>
-        <div v-if="!intents.length" class="state-msg sm-sm">{{ t('perception.noData') }}</div>
+        <div v-if="!intents.length" class="admin-state admin-state--compact">{{ t('perception.noData') }}</div>
         <IntentDistribution v-else :items="intents" :rate-high="rateHiPct / 100" />
       </section>
 
@@ -115,7 +115,7 @@
 
       <section class="data-section">
         <div class="section-head"><h3>{{ t('perception.feedback') }}</h3><p>{{ t('perception.feedbackHint') }}</p></div>
-        <div v-if="!data.feedback_distribution?.length" class="state-msg sm-sm">{{ t('perception.noFeedback') }}</div>
+        <div v-if="!data.feedback_distribution?.length" class="admin-state admin-state--compact">{{ t('perception.noFeedback') }}</div>
         <div v-else class="chart-frame compact-chart">
           <AdminBarChart :labels="feedbackChart.labels" :values="feedbackChart.values" :unit="t('perception.countUnit')" :max="feedbackChart.max" />
         </div>
@@ -127,7 +127,7 @@
       <div class="section-head"><div><h3>{{ t('perception.misreadCases') }}</h3><p>{{ t('perception.misreadHint', { count: misread.length }) }}</p></div>
         <button class="dl-btn" @click="downloadMisread" :disabled="dling">{{ dling ? t('perception.downloading') : t('perception.download') }}</button>
       </div>
-      <div v-if="!misread.length" class="state-msg sm-sm">{{ t('perception.noMisread') }}（{{ t('perception.sampleRound') }}）</div>
+      <div v-if="!misread.length" class="admin-state admin-state--compact">{{ t('perception.noMisread') }}（{{ t('perception.sampleRound') }}）</div>
       <div v-else class="mr-list">
         <div v-for="(c, i) in misread" :key="i" class="mr-row">
           <span class="mr-time">{{ fmtTs(c.ts) }}</span>
@@ -307,12 +307,6 @@ onMounted(load)
 .perc-page { min-height: 100%; padding-bottom: 56px; }
 
 /* ── header（对齐其它后台面板）── */
-.page-header { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; display: flex; align-items: flex-start; justify-content: space-between; }
-.page-title-block { display: flex; flex-direction: column; }
-.page-title { font-size: 22px; font-weight: 700; color: var(--content-primary); line-height: 1; }
-.page-desc  { font-size: 12px; color: var(--content-tertiary); margin-top: 6px; }
-.header-right { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: var(--space-xs); }
-.header-right > .data-header-control { height: 32px; box-sizing: border-box; }
 
 /* 排除开发者开关（同 Admin/Analytics/index.vue） */
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
@@ -327,9 +321,6 @@ onMounted(load)
 .ctrl-reset:hover { background: var(--control-bg-hover); color: var(--content-primary); }
 .ctrl-note { margin-left: auto; font-size: 10.5px; color: var(--content-tertiary); }
 
-.state-msg { padding: 60px calc(var(--space-xl) + var(--space-md)); text-align: center; color: var(--content-tertiary); font-size: 14px; }
-.state-msg.err { color: var(--status-danger); }
-.state-msg.sm-sm { padding: var(--space-xl) calc(var(--space-xl) + var(--space-md)); }
 
 /* ── section ── */
 .data-section { margin: var(--space-xl) calc(var(--space-xl) + var(--space-md)) 0; padding: var(--space-lg) 18px 18px; background: var(--surface-glass); border: 1px solid var(--border-subtle); border-radius: 12px; }

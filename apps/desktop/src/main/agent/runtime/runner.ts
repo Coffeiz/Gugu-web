@@ -1,3 +1,5 @@
+import { createMcpConfirmationPolicy } from '#core-source/mcp/agent-tools.js'
+import { createMcpServerConfigLister } from '#core-source/mcp/server-list.js'
 import { createDesktopNativeMemoryHistory } from './memory-history.js'
 import { createNativeMemoryHistory, installNativeMemoryHistory } from '@gugu/sync/memory/native-history'
 import { cloudAttachmentReferences, createCloudAttachmentCodec, uploadCloudVideo, usesCloudMediaUrl } from '../cloud/attachments.js'
@@ -691,6 +693,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const unpinConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'unpin_message',
       async (_tx, _identity, _input) => '取消置顶这条消息，原消息会保留。')
     const confirmation = createSqliteToolConfirmation(db, authorizeWrite, 'delete_scheduled_task')
+    const mcpCallConfirmation = createSqliteToolConfirmation(db, authorizeWrite, 'call_mcp_tool')
     const canvasConfirmations = {
       canvas_batch: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_batch'),
       canvas_delete_note: createSqliteToolConfirmation(db, authorizeWrite, 'canvas_delete_note'),
@@ -911,6 +914,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       createDesktopToolRuntime({
         db, ownerId, sessionId, interactive, imSession: Boolean(imSession), groupChat, registry,
         mcpCrypto, resolveProxy, authorize, hostRequest, configuredAgentTools, desktopPrivateImOwner, skills,
+        authorizeMcp: (identity, signal) => authorizeWrite(db, identity, signal),
+        mcpConfirmation: {
+          gate: mcpCallConfirmation.gate,
+          readPolicy: createMcpConfirmationPolicy(createMcpServerConfigLister(db, 'sqlite'),
+            async () => (await readDesktopShellPreferences()).automaticMode),
+          claim: (reference, signal) => db.transaction().execute(tx => mcpCallConfirmation.claim(tx, reference, signal)),
+        },
         agentClock, groupScheduleList, scheduleWrites, scheduleImTarget, researchAvailable, imageSearchAvailable,
         deepResearch, similarImageSearch, webSearch, httpGet, viewMedia, sendFile, memberSendFile,
         delegationTools: () => createSubagentServiceTools(desktopSubagents(secret), 'parent', desktopChat && !imSession),
@@ -1022,6 +1032,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       confirmation: (tx, identity, request) => {
         const mcpAction = (request.toolCall.input as { action?: unknown } | null)?.action
         const name = request.toolCall.name
+        if (name.startsWith('mcp_')) return mcpCallConfirmation.describe(tx, identity, request)
         if (Object.hasOwn(canvasConfirmations, name))
           return canvasConfirmations[name as keyof typeof canvasConfirmations].describe(tx, identity, request)
         if (name === 'send_email' && emailConfirmation) return emailConfirmation.describe(tx, identity, request)
@@ -1305,8 +1316,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     memoryHistory: createDesktopNativeMemoryHistory(core, ownerId),
     async subagentSnapshot(sessionId: number, runId: string, childId: string) {
       const secret = await loadSqliteAgentRunSecret(db, databasePath)
-      const result = await desktopSubagents(secret).inspect({ ownerId, sessionId: String(sessionId), runId }, childId, undefined, 1, true)
-      return result.view === 'run' ? { run: result.run, rounds: result.rounds, task: result.task, finalMessage: result.finalMessage } : null
+      return desktopSubagents(secret).snapshot({ ownerId, sessionId: String(sessionId), runId }, childId)
     },
     async runScheduledInstruction(...args: Parameters<typeof scheduledAgent>) {
       const result = scheduledAgent(...args)

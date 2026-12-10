@@ -98,6 +98,7 @@ export function mapSessionMessageDelta(
         id: mkid(), role: 'tool', text: '', toolCallId: event.toolCallId,
         _replayedTool: true,
         toolName: event.toolName, toolLabel: event.toolLabel,
+        toolDisplayName: typeof event.toolDisplayName === 'string' ? event.toolDisplayName : undefined,
         toolLabelOverride: typeof event.toolLabelOverride === 'string' ? event.toolLabelOverride : undefined,
         runId: event.runId, roundId: event.roundId,
         toolStatus: event.toolStatus || (event.toolResult !== undefined ? 'success' : 'running'),

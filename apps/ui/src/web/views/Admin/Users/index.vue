@@ -27,8 +27,8 @@
     </div>
 
     <div v-if="activeTab === 'all'" class="table-wrap">
-      <div v-if="loading && !items.length" class="state-empty">{{ t('adminUsers.loading') }}</div>
-      <div v-else-if="!items.length" class="state-empty">{{ t('adminUsers.empty') }}</div>
+      <div v-if="loading && !items.length" class="admin-state admin-state--compact">{{ t('adminUsers.loading') }}</div>
+      <div v-else-if="!items.length" class="admin-state admin-state--compact">{{ t('adminUsers.empty') }}</div>
 
       <template v-else>
         <div class="user-table">
@@ -248,10 +248,6 @@ onMounted(load)
 
 .user-tabs { margin: 22px calc(var(--space-xl) + var(--space-md)) 0; }
 
-.page-header      { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; }
-.page-title-block { display: flex; flex-direction: column; }
-.page-title       { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc        { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 .users-flash {
   margin: 0 0 14px; padding: 10px 14px; border-radius: 10px;
@@ -275,10 +271,6 @@ onMounted(load)
 
 .table-wrap { margin: 14px calc(var(--space-xl) + var(--space-md)) calc(var(--space-xl) + var(--space-sm)); }
 
-.state-empty {
-  padding: 60px; text-align: center;
-  font-size: 13px; color: rgba(255,255,255,0.2);
-}
 
 .user-table {
   background: rgba(255,255,255,0.03);

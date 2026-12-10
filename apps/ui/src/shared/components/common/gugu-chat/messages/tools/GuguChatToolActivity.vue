@@ -32,13 +32,12 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
-import { toolDisplayIdentity } from '@gugu/core/agent/sessions/tool-labels'
 import { useI18n } from 'vue-i18n'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import GuguChatActivityLine from './GuguChatActivityLine.vue'
 import GuguChatToolBubble from './GuguChatToolBubble.vue'
 import type { ChatMessage } from '../../chatTypes'
-import { formatToolDuration, toolActivityLabel, toolGroupElapsedMs } from './toolActivity'
+import { formatToolDuration, toolActivityIdentity, toolActivityLabel, toolGroupElapsedMs } from './toolActivity'
 
 const props = defineProps<{
   tools: ChatMessage[]
@@ -78,7 +77,7 @@ const label = computed(() => {
   }
   if (phase.value === 'queued') return `${toolActivityLabel(queued.value!, t, te, props.subagentNames)} · ${t('chatUi.toolQueued')}`
   const onlyTool = props.tools.length === 1 ? props.tools[0] : undefined
-  if (onlyTool && toolDisplayIdentity(onlyTool.toolName, onlyTool.toolInput).name === 'shell') return toolActivityLabel(onlyTool, t, te, props.subagentNames)
+  if (onlyTool && toolActivityIdentity(onlyTool).name === 'shell') return toolActivityLabel(onlyTool, t, te, props.subagentNames)
   return t('chatUi.toolActivityTotal', { count: props.tools.length })
 })
 const duration = computed(() => formatToolDuration(props.elapsedMs ?? toolGroupElapsedMs(props.tools)))

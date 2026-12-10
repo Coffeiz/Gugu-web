@@ -138,6 +138,22 @@ export function toolDisplayIdentity(name = '', input?: unknown) {
   return { name: displayName(name), input }
 }
 
+/** 列表只需要工具名称和文案，保留参数与结果的独立读取边界。 */
+export function projectToolDisplayFields(item: {
+  toolName?: unknown; toolInput?: unknown; shellDescription?: unknown; toolLabelOverride?: unknown
+}) {
+  const { name, input } = toolDisplayIdentity(typeof item.toolName === 'string' ? item.toolName : '', item.toolInput)
+  const shellDescription = name === 'shell'
+    ? shellOperationDescription(input) ?? shellOperationDescription({ description: item.shellDescription })
+    : undefined
+  return {
+    name,
+    ...(shellDescription ? { shellDescription } : {}),
+    ...(typeof item.toolLabelOverride === 'string' && item.toolLabelOverride.trim()
+      ? { toolLabelOverride: item.toolLabelOverride } : {}),
+  }
+}
+
 export function subagentResult(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === 'string') {
     try { value = JSON.parse(value) } catch { return }
@@ -172,12 +188,13 @@ export function subagentToolTarget(toolInput: unknown, toolResult: unknown, suba
 export function resolveToolDisplayLabel(options: {
   name?: string; input?: unknown; shellDescription?: unknown; override?: unknown; label?: string
 }, translate: (name: string) => string | undefined, fallback: string): string {
-  const { name, input } = toolDisplayIdentity(options.name?.trim(), options.input)
+  const { name, shellDescription, toolLabelOverride } = projectToolDisplayFields({
+    toolName: options.name?.trim(), toolInput: options.input, shellDescription: options.shellDescription,
+    toolLabelOverride: options.override,
+  })
   if (name === 'read_file') return fallback
-  if (name === 'shell')
-    return shellOperationDescription(input) ?? shellOperationDescription({ description: options.shellDescription }) ?? translate(name) ?? fallback
-  const override = typeof options.override === 'string' ? options.override.trim() : ''
-  return override || translate(name) || options.label?.trim() || name || fallback
+  if (name === 'shell') return shellDescription ?? translate(name) ?? fallback
+  return toolLabelOverride?.trim() || translate(name) || options.label?.trim() || name || fallback
 }
 
 export function formatShellActivityLabel(

@@ -1,3 +1,8 @@
+import { desktopScheduleImConnection, desktopSchedulePrivateBinding } from '#core-source/runtime/desktop-schedules/desktop-im.js'
+import { createMcpAgentToolPorts, createMcpConfirmationPolicy } from '#core-source/mcp/agent-tools.js'
+import { createDesktopMcpAgentRuntime } from '#core-source/mcp/desktop-agent-runtime.js'
+import { createDesktopMcpCrypto } from '#core-source/mcp/desktop-crypto.js'
+import { createMcpServerConfigLister } from '#core-source/mcp/server-list.js'
 import { loadSqliteAgentRunSecret } from '#core-source/agent/run/sqlite-secret.js'
 import type { AgentObservationPort } from '#core-source/agent/observation.js'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity, InteractionResolution } from '#core-source/agent/models.js'
@@ -216,9 +221,9 @@ export function createDesktopSubagentRuntime(options: {
       ...createSubagentServiceTools(desktopSubagents(secret), "child")]
     const matches = (candidate: RunIdentity) => candidate.ownerId === identity.ownerId
       && candidate.sessionId === identity.sessionId && candidate.runId === identity.runId
-    const authorizedChildShell = async (tx: Kysely<Database>, candidate: RunIdentity, signal: AbortSignal) => {
+    const authorizedChild = async (tx: Kysely<Database>, candidate: RunIdentity, signal: AbortSignal) => {
       signal.throwIfAborted()
-      if (!matches(candidate) || !await workspaceCurrent(tx) || !(await configuredAgentTools(['shell'], signal)).length) return false
+      if (!matches(candidate) || !await workspaceCurrent(tx)) return false
       const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
       // 父 Run 正常结束后，未交付的后台子任务仍由自己的租约执行。
       const result = await sql`SELECT 1 FROM agent_run_leases l
@@ -235,6 +240,8 @@ export function createDesktopSubagentRuntime(options: {
       signal.throwIfAborted()
       return result.rows.length === 1
     }
+    const authorizedChildShell = async (tx: Kysely<Database>, candidate: RunIdentity, signal: AbortSignal) =>
+      (await configuredAgentTools(['shell'], signal)).length === 1 && await authorizedChild(tx, candidate, signal)
     const { directoryId: directory, available } = await parentWorkspace(parent)
     const { rows: [remoteParent] } = await sql`SELECT 1 FROM desktop_im_sessions
       WHERE owner_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')} AND session_id=${Number(parent.sessionId)}`.execute(db)
@@ -270,9 +277,42 @@ export function createDesktopSubagentRuntime(options: {
       kind: "completed", successful: false, executed: false, mutated: false,
       value: { error: "当前工作区或 Shell 隔离环境不可用" },
     }), "按父会话权限执行 Shell。")
-    const tools = createToolRegistry({
+    const registry = createToolRegistry({
       tools: definitions, confirmationGatedDestructiveTools: [shell],
       authorize: async (candidate, name) => matches(candidate) && await workspaceCurrent() && (await configuredAgentTools([name])).length === 1,
+    })
+    async function parentAllowsMcp(tx: Kysely<Database>, requestSignal: AbortSignal) {
+      const { rows: [remote] } = await sql<{ platform: string; connection_id: string; chat_type: string | null }>`
+        SELECT im.platform,im.connection_id,s.chat_type
+        FROM desktop_im_sessions im JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+        WHERE im.owner_id=${dataContext(parent.ownerId).ownerId.replaceAll('-', '')}
+          AND im.session_id=${Number(parent.sessionId)}`.execute(tx)
+      if (!remote) return true
+      if (remote.chat_type !== 'c2c') return false
+      const target = desktopSchedulePrivateBinding.safeParse(await hostRequest(
+        'agent.schedules.im.privateTarget', { platform: remote.platform }, requestSignal))
+      return target.success && target.data.platform === remote.platform
+        && target.data.recipient === target.data.boundUserId
+        && desktopScheduleImConnection(target.data) === remote.connection_id
+    }
+    const authorizeMcp = async (tx: Kysely<Database>, candidate: RunIdentity, signal: AbortSignal) =>
+      (await configuredAgentTools(['call_tool', 'search_tools'], signal)).length === 2
+      && await authorizedChild(tx, candidate, signal) && await parentAllowsMcp(tx, signal)
+    const confirmation = createSqliteToolConfirmation(db, authorizeMcp, 'call_mcp_tool')
+    const mcp = createDesktopMcpAgentRuntime(db, ownerId, createDesktopMcpCrypto(databasePath), {
+      transport: () => createNodeProviderTransport(desktopTransportOptions(false, resolveProxy)),
+      builtinNames: async () => new Set(registry.catalog().map(tool => tool.name)),
+    })
+    const tools = createMcpAgentToolPorts({
+      base: registry, directory: mcp.directory, runtime: mcp,
+      authorize: async (candidate, name, requestSignal = new AbortController().signal) =>
+        (await configuredAgentTools([name], requestSignal)).length === 1 && await authorizeMcp(db, candidate, requestSignal),
+      confirmation: {
+        gate: confirmation.gate,
+        readPolicy: createMcpConfirmationPolicy(createMcpServerConfigLister(db, 'sqlite'),
+          async () => (await readDesktopShellPreferences()).automaticMode),
+        claim: (reference, requestSignal) => db.transaction().execute(tx => confirmation.claim(tx, reference, requestSignal)),
+      },
     })
     const accessScopeHash = digest([identity, modelIdentity, ...(launch.workspaceFingerprint === undefined ? [] : [launch.workspaceFingerprint])])
     const context: CanonicalContextPorts = {

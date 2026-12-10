@@ -1,9 +1,9 @@
 <template>
   <div class="updates-page">
-    <header class="page-title-block">
+    <header class="page-header page-header--inset">
       <div>
         <h2 class="page-title">{{ t('adminUpdateUi.title') }}</h2>
-        <p class="page-description">{{ t('adminUpdateUi.description') }}</p>
+        <p class="page-desc">{{ t('adminUpdateUi.description') }}</p>
       </div>
       <button class="icon-refresh" :disabled="loading" :title="t('adminUpdateUi.refresh')" @click="loadStatus">
         <Icon name="action.refresh" size="sm" />
@@ -96,10 +96,7 @@ async function confirmAndStartRollback() {
 </script>
 
 <style scoped>
-.updates-page { display: flex; flex-direction: column; gap: var(--space-lg); padding: 28px calc(var(--space-xl) + var(--space-sm)); color: var(--content-primary); }
-.page-title-block { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-lg); }
-.page-title { margin: 0; color: var(--content-primary); font-size: 22px; font-weight: 700; line-height: 1.2; }
-.page-description { margin: 6px 0 0; color: var(--content-tertiary); font-size: 12px; line-height: 1.55; }
+.updates-page { display: flex; flex-direction: column; gap: var(--space-lg); padding: var(--admin-page-top) var(--admin-page-inset); color: var(--content-primary); }
 .icon-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-secondary); cursor: pointer; }
 .icon-refresh:disabled { opacity: .5; cursor: default; }
 .scope-note, .error-note { padding: 11px 14px; border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); background: var(--panel-glass-bg); color: var(--content-secondary); font-size: 12px; line-height: 1.55; }

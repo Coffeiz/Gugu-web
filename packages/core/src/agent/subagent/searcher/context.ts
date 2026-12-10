@@ -25,5 +25,6 @@ export async function prepareSearcherContext(launch: DelegatedAgentLaunch, signa
 export const searcherPreset = {
   agentId: searcherDefinition.id,
   toolNames: searcherDefinition.toolNames,
+  allowsMcp: true,
   prepareContext: prepareSearcherContext,
 } satisfies DelegatedAgentPreset

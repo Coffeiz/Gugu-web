@@ -13,7 +13,6 @@
   width: 52px; height: 34px; box-sizing: border-box;
   border-radius: 8px; font-size: 12px; padding: 5px 8px; outline: none; text-align: center;
 }
-.presets-loading { padding: 40px 0; text-align: center; font-size: 13px; color: var(--text-secondary); }
 
 .preset-list { display: flex; flex-direction: column; gap: 8px; }
 

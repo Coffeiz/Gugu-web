@@ -77,7 +77,7 @@
           <RefreshButton :loading="refreshingHistory" :disabled="loadingHistory" @click="loadHistory" :title="t('adminNotifications.refresh')" />
         </div>
 
-        <div v-if="!history.length && !loadingHistory" class="empty-hint">{{ t('adminNotifications.empty') }}</div>
+        <div v-if="!history.length && !loadingHistory" class="admin-state admin-state--compact">{{ t('adminNotifications.empty') }}</div>
 
         <div class="history-list">
           <div v-for="n in history" :key="n.id" class="history-row">
@@ -186,12 +186,6 @@ onMounted(loadHistory)
 <style scoped>
 .notif-page { min-height: 100%; padding-bottom: 56px; font-family: var(--font-sans, sans-serif); }
 
-.page-header {
-  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0;
-  display: flex; align-items: flex-start; justify-content: space-between;
-}
-.page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 .content-grid {
   display: grid; grid-template-columns: 380px minmax(0, 1fr);
@@ -312,7 +306,6 @@ onMounted(loadHistory)
 .history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-lg); }
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
-.empty-hint { font-size: 12px; color: rgba(255,255,255,0.2); padding: var(--space-lg) 0; }
 
 .history-list { display: flex; flex-direction: column; gap: 10px; }
 .history-row {

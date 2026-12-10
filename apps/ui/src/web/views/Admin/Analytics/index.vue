@@ -19,8 +19,8 @@
       </div>
     </div>
 
-    <div v-if="loading && !data" class="state-msg">{{ t('adminAnalytics.loading') }}</div>
-    <div v-else-if="err" class="state-msg err">{{ err }}</div>
+    <div v-if="loading && !data" class="admin-state">{{ t('adminAnalytics.loading') }}</div>
+    <div v-else-if="err" class="admin-state err">{{ err }}</div>
 
     <template v-else-if="data">
 
@@ -347,23 +347,12 @@ onMounted(load)
 .analytics-page { min-height: 100%; padding-bottom: 56px; }
 
 /* ── header ── */
-.page-header {
-  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0;
-  display: flex; align-items: flex-start; justify-content: space-between;
-}
-.page-title-block { display: flex; flex-direction: column; }
-.page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
-.header-right { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: var(--space-xs); }
-.header-right > .data-header-control { height: 32px; box-sizing: border-box; }
 
 /* 排除开发者开关 */
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
 /* ── states ── */
-.state-msg { padding: 60px calc(var(--space-xl) + var(--space-md)); text-align: center; color: rgba(255,255,255,0.3); font-size: 14px; }
-.state-msg.err { color: #e07070; }
 
 /* ── section label ── */
 .section-label {

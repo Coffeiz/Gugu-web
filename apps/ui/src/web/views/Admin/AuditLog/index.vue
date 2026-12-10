@@ -47,10 +47,10 @@
 
     <!-- 日志表格 -->
     <div v-if="view === 'ops'" class="log-table-wrap">
-      <div v-if="loading" class="state-center">
+      <div v-if="loading" class="state-center admin-state">
         <div class="spinner" />
       </div>
-      <div v-else-if="!filtered.length" class="state-center empty">
+      <div v-else-if="!filtered.length" class="state-center admin-state admin-state--compact">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"
           stroke-linecap="round" stroke-linejoin="round" style="opacity:.3">
           <rect x="3" y="4" width="18" height="16" rx="2"/>
@@ -117,8 +117,8 @@
         <RefreshButton :loading="securityLoading" @click="loadSecurity" :title="t('adminAudit.refreshSecurity')" />
       </div>
       <div class="log-table-wrap">
-        <div v-if="securityLoading" class="state-center"><div class="spinner" /></div>
-        <div v-else-if="!securityRows.length" class="state-center empty">{{ t('adminAudit.noSecurity') }}</div>
+        <div v-if="securityLoading" class="state-center admin-state"><div class="spinner" /></div>
+        <div v-else-if="!securityRows.length" class="state-center admin-state admin-state--compact">{{ t('adminAudit.noSecurity') }}</div>
         <table v-else class="log-table security-table">
           <thead><tr><th>{{ t('adminAudit.time') }}</th><th>{{ t('adminAudit.userFingerprint') }}</th><th>{{ t('adminAudit.event') }}</th><th>{{ t('adminAudit.resource') }}</th><th>{{ t('adminAudit.actionType') }}</th><th>{{ t('adminAudit.sourceFingerprint') }}</th></tr></thead>
           <tbody>
@@ -321,10 +321,6 @@ onMounted(() => { load(); loadSecurity() })
 .security-table th:nth-child(6), .security-table td:nth-child(6) { width: 19%; }
 .security-table td { overflow-wrap: anywhere; }
 
-.page-header      { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; }
-.page-title-block { display: flex; flex-direction: column; }
-.page-title       { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc        { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 /* 筛选栏 */
 .filter-bar {
@@ -368,7 +364,7 @@ onMounted(() => { load(); loadSecurity() })
 
 .state-center {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: var(--space-md); padding: 60px 0; color: rgba(255,255,255,0.3); font-size: 13px;
+  gap: var(--space-md);
 }
 .spinner {
   width: 22px; height: 22px; border-radius: 50%;

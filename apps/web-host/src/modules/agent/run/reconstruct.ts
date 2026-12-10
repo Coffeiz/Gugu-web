@@ -129,6 +129,7 @@ export function createWebAgentRagResources(options: {
   /** Web 私聊反思与 Host Node 消费者共享签名模型范围。 */
   writeSessionTitle?: (lease: AgentDispatchLease, reply: string, complete: (prompt: string) => Promise<string>) => Promise<void>
   reflection?: { enqueue(input: AgentReflectionTurn): Promise<boolean>; enabled?(): boolean; diagnose(): void; stageCompaction?: StageCompactedReflection }
+  mcpConfirmation?(lease: AgentDispatchLease): AgentMcpToolPortsOptions['confirmation']
   remaining: Omit<WebAgentReconstructionResources, 'source' | 'ragContext' | 'toolRegistry' | 'preparation'> & {
     preparation: Omit<WebAgentReconstructionResources['preparation'], 'configuration'>
   }
@@ -199,6 +200,7 @@ export function createWebAgentRagResources(options: {
     const mcpAuthorization = createWebAgentMcpRunAuthorization(options.rag.pool, lease)
     const mcp = options.remaining.mcp ? {
       ...options.remaining.mcp,
+      confirmation: options.mcpConfirmation?.(lease) ?? options.remaining.mcp.confirmation,
       async authorize(identity: RunIdentity, name: string, signal?: AbortSignal) {
         if (!await mcpAuthorization.authorize(identity, name, signal)) return false
         return options.remaining.mcp!.authorize(identity, name, signal)

@@ -23,6 +23,10 @@ test('聊天流保持前端事件顺序，异常不泄露原文，续看和取�
     },
     async wake() { return false },
     async cancel(owner, id) { calls.push([owner, id]); return { ok: true, outcome: 'requested' } },
+    async readSubagentSnapshot(owner, id, runId, childId) {
+      calls.push([owner, id, runId, childId])
+      return { rounds: [{ toolCalls: [{ name: 'shell', shellDescription: '检查合成目录' }] }] }
+    },
   }
   registerAgentChatRoutes(app, {
     requireUser: async (request, reply) => { if (!request.headers.authorization) return reply.code(401).send() },
@@ -44,7 +48,14 @@ test('聊天流保持前端事件顺序，异常不泄露原文，续看和取�
   assert.match(replay.body, /"run_id":"completed-run"/)
   assert.equal((await app.inject({ method: 'GET', url: '/api/v1/agent/sessions/8/stream?run_id=one&run_id=two', headers: { authorization: 'test' } })).statusCode, 422)
   assert.equal((await app.inject({ method: 'POST', url: '/api/v1/agent/sessions/8/cancel', headers: { authorization: 'test' } })).json().outcome, 'requested')
-  assert.deepEqual(calls, [['owner-a', 'hi', 'client'], ['owner-a', 8, undefined], ['owner-a', 8, 'completed-run'], ['owner-a', 8]])
+  const snapshotUrl = '/api/v1/agent/sessions/8/subagent-snapshot?run_id=completed-run&child_id=0123abcd'
+  assert.equal((await app.inject(snapshotUrl)).statusCode, 401)
+  assert.equal((await app.inject({ url: snapshotUrl + '&child_id=ffffffff', headers: { authorization: 'test' } })).statusCode, 422)
+  const snapshot = await app.inject({ url: snapshotUrl, headers: { authorization: 'test' } })
+  assert.equal(snapshot.headers['cache-control'], 'no-store')
+  assert.equal(snapshot.json().rounds[0].toolCalls[0].shellDescription, '检查合成目录')
+  assert.deepEqual(calls, [['owner-a', 'hi', 'client'], ['owner-a', 8, undefined], ['owner-a', 8, 'completed-run'],
+    ['owner-a', 8], ['owner-a', 8, 'completed-run', '0123abcd']])
   await app.close()
 })
 

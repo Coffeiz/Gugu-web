@@ -193,10 +193,6 @@ onMounted(async () => {
 
 <style scoped>
 .sandbox-page { min-height: 100%; padding-bottom: calc(var(--space-xl) + var(--space-sm)); }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-xl); padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; }
-.page-title-block { display: flex; flex-direction: column; }
-.page-title { margin: 0; color: var(--content-primary); font-size: 22px; font-weight: 700; line-height: 1.2; }
-.page-desc { margin-top: 6px; color: var(--content-tertiary); font-size: 12px; }
 .sandbox-config-section { min-width: 0; padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
 .sandbox-config-section__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; min-width: 0; margin-bottom: 10px; }
 .sandbox-config-section__label { flex: 0 0 auto; color: var(--content-primary); font-size: 13px; font-weight: 600; }

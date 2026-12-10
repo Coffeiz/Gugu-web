@@ -1,6 +1,6 @@
 <template>
   <div class="email-page">
-    <div class="page-header">
+    <div class="page-header page-header--inset">
       <div>
         <h2 class="page-title">{{ t('adminEmailUi.title') }}</h2>
         <p class="page-desc">{{ t('adminEmailUi.description') }}</p>
@@ -203,11 +203,8 @@ onMounted(() => { void Promise.all([refreshPreview(), loadCount()]) })
 </script>
 
 <style scoped>
-.email-page { min-height:100%; padding:calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 56px; color:rgba(255,255,255,.88); }
+.email-page { min-height:100%; padding:var(--admin-page-top) var(--admin-page-inset) 56px; color:rgba(255,255,255,.88); }
 .preview-head,.publish-row,.send-row { display:flex; align-items:center; justify-content:space-between; gap:14px; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.page-title { margin: 0; font-size: 22px; font-weight: 700; color: rgba(255,255,255,.92); line-height: 1; }
-.page-desc { margin: 6px 0 0; color: rgba(255,255,255,.35); font-size: 12px; }
 .recipient-stat { display:flex; align-items:center; gap:10px; color:rgba(255,255,255,.48); font-size:12px; } .recipient-stat strong { font-size:22px; color:rgba(255,255,255,.9); }
 .email-grid { display:grid; grid-template-columns:minmax(420px, 520px) minmax(0,1fr); gap:calc(var(--space-lg) + var(--space-xs)); align-items:start; }
 .editor-card,.preview-card { background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:22px; min-width:0; }
@@ -221,5 +218,5 @@ onMounted(() => { void Promise.all([refreshPreview(), loadCount()]) })
 .send-panel { border-top:1px solid var(--panel-divider); margin-top:23px; padding-top:17px; } .send-row input { flex:1; } :deep(.send-row .app-action-button) { height:41px; min-height:41px; } .hint { margin:var(--space-sm) 0 17px; font-size:11px; } .publish-row { align-items:center; flex-wrap:wrap; padding-top:15px; border-top:1px solid var(--panel-divider); font-size:12px; color:rgba(255,255,255,.5); } .publish-row > span { min-width:0; flex:1 1 180px; line-height:1.45; }
 .preview-card { min-height:720px; } .preview-head { margin-bottom:13px; color:rgba(255,255,255,.55); font-size:12px; } .preview-head code { margin-left:auto; color:rgba(255,255,255,.28); } .preview-frame { display:block; width:100%; height:690px; border:0; border-radius:10px; background:#f3f4f8; } .preview-frame--dark { background:#171925; }
 .send-panel, .publish-row { border-top-color: var(--panel-divider); }
-@media (max-width:1000px) { .email-grid { grid-template-columns:1fr; } .preview-card { min-height:500px; } .preview-frame { height:600px; } } @media (max-width:620px) { .email-page { padding:calc(var(--space-lg) + var(--space-xs)) var(--space-lg); } .field-grid { grid-template-columns:1fr; } .repeat-row { grid-template-columns:1fr; } .page-header { flex-direction:column; } }
+@media (max-width:1000px) { .email-grid { grid-template-columns:1fr; } .preview-card { min-height:500px; } .preview-frame { height:600px; } } @media (max-width:620px) { .email-page { padding:var(--admin-page-top) var(--admin-page-inset) var(--space-lg); } .field-grid { grid-template-columns:1fr; } .repeat-row { grid-template-columns:1fr; } .page-header { flex-direction:column; } }
 </style>

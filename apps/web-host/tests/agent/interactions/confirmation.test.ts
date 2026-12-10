@@ -109,3 +109,40 @@ test('可信确认授权尊重运行取消，不读取数据库或 Provider 版�
     normalizedInputDigest: 'd'.repeat(64) }, controller.signal), { name: 'AbortError' })
   assert.equal(reads, 0)
 })
+
+test('WebHost 为 Searcher 保存单次 MCP 确认，绑定子运行和连接器', async () => {
+  const child = { ...identity, sessionId: '8', runId: 'searcher-run' }
+  const client = { async query() {}, release() {} }
+  let saved: import('../../../src/modules/agent/interactions/prompts.js').TrustedPromptIntent | undefined
+  let allowed = true
+  const confirmation = createWebAgentToolConfirmation({
+    delegated: { identity: child, accessVersion: 'child-access' },
+    action: 'call_mcp_tool',
+    pool: { async connect() { return client } } as unknown as Pool,
+    intents: {
+      async saveIntent(_client: unknown, candidate: RunIdentity, _request: unknown, intent: typeof saved) {
+        assert.deepEqual(candidate, child)
+        saved = intent
+      },
+      async loadOperation() { return saved?.kind === 'confirmation' ? saved.operation : null },
+    } as never,
+    async authorize() { return allowed ? 'child-epoch' : null },
+    async authorizeInTransaction() { return allowed ? 'child-epoch' : null },
+    async describe(_binding, snapshot) { return { summary: snapshot.displaySummary! } },
+  })
+  const call = { id: 'call-a', name: 'mcp_places_lookup', input: { query: '合成地点' } }
+  const scope = { identity: child, roundId: 'round-a', resolution: null, signal: new AbortController().signal,
+    async execute(): Promise<never> { throw new Error('确认不执行工具') } }
+  const snapshot = { targetRefs: { mcp_server: ['server-a'] }, targetsDigest: 'a'.repeat(64),
+    versionsDigest: 'b'.repeat(64), displaySummary: '调用 MCP 工具「mcp_places_lookup」' }
+  const result = await confirmation.gate.prepare(call, scope, 'args-a', snapshot)
+  assert.equal(result.ok, true)
+  assert.equal(saved?.kind, 'confirmation')
+  if (saved?.kind !== 'confirmation') throw new Error('未保存 MCP 确认')
+  assert.deepEqual(saved.targets, { mcp_server: ['server-a'] })
+  assert.equal(saved.operation?.intent.binding.normalizedInputDigest, 'args-a')
+  assert.equal(saved.operation?.intent.binding.toolName, call.name)
+  assert.equal((await confirmation.gate.prepare(call, { ...scope, identity }, 'args-a', snapshot)).ok, false)
+  allowed = false
+  assert.equal((await confirmation.gate.prepare(call, scope, 'args-a', snapshot)).ok, false)
+})

@@ -84,6 +84,7 @@ export interface ChatMessage {
   subagentElapsedMs?: number
   toolCallId?: string
   toolName?: string
+  toolDisplayName?: string
   toolLabel?: string
   shellDescription?: string
   shellActivity?: import('@gugu/core/agent/shell-activity').ShellActivity

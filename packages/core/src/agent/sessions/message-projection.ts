@@ -1,6 +1,6 @@
 import { projectEmailComposeReceipt } from '../interactions/email-compose.js'
-import { toolDisplayIdentity } from './tool-labels.js'
-import { describeShellActivity, shellOperationDescription } from '../shell-activity.js'
+import { projectToolDisplayFields } from './tool-labels.js'
+import { describeShellActivity } from '../shell-activity.js'
 import { replacePlatformMentionIds, sanitizeMediaPayload } from '../context/messages/index.js'
 
 export interface AgentMessageProjectionRow {
@@ -56,11 +56,12 @@ function projectAgentTimelineEvent(raw: unknown, messageId: number, index: numbe
   const shellActivity = item.kind === 'tool' && item.toolName === 'shell'
     ? describeShellActivity(item.toolInput, item.toolResult) : undefined
   const tool = item.kind === 'tool' && typeof item.toolName === 'string'
-    ? toolDisplayIdentity(item.toolName, item.toolInput) : undefined
+    ? projectToolDisplayFields({ toolName: item.toolName, toolInput: item.toolInput, shellDescription: item.shellDescription }) : undefined
   const emailReceipt = tool?.name === 'send_email' ? projectEmailComposeReceipt(item.toolResult) : undefined
-  const shellDescription = tool?.name === 'shell' ? shellOperationDescription(tool.input) : undefined
+  const shellDescription = tool?.shellDescription
   return {
     ...event,
+    ...(tool?.name && tool.name !== item.toolName ? { toolDisplayName: tool.name } : {}),
     ...(emailReceipt ? { toolResult: emailReceipt } : {}),
     ...(shellDescription ? { shellDescription } : {}),
     ...(shellActivity ? { shellActivity } : {}),

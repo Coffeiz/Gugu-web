@@ -54,8 +54,8 @@
       </div>
 
       <div class="users-card override-card">
-        <div v-if="loading" class="state-empty">{{ t('adminQuota.loading') }}</div>
-        <div v-else-if="!overrideUsers.length" class="state-empty">
+        <div v-if="loading" class="admin-state admin-state--compact">{{ t('adminQuota.loading') }}</div>
+        <div v-else-if="!overrideUsers.length" class="admin-state admin-state--compact">
           {{ t('adminQuota.emptyOverrides') }}
         </div>
         <template v-else>
@@ -90,8 +90,8 @@
         <input v-model="search" class="search-input" :placeholder="t('adminQuota.search')" @input="onSearch" />
       </div>
       <div class="users-card all-users-card">
-        <div v-if="loading" class="state-empty">{{ t('adminQuota.loading') }}</div>
-        <div v-else-if="!allUsers.length" class="state-empty">{{ t('adminQuota.emptyUsers') }}</div>
+        <div v-if="loading" class="admin-state admin-state--compact">{{ t('adminQuota.loading') }}</div>
+        <div v-else-if="!allUsers.length" class="admin-state admin-state--compact">{{ t('adminQuota.emptyUsers') }}</div>
         <template v-else>
           <div class="ut-head">
             <span class="col-user">{{ t('adminQuota.user') }}</span>
@@ -151,10 +151,6 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
 <style scoped>
 .quota-page { min-height: 100%; }
 
-.page-header { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; }
-.page-title-block { display: flex; flex-direction: column; }
-.page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 .section-wrap { padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
 .section-head {
@@ -227,10 +223,6 @@ const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing,
   background: rgba(255,255,255,0.03);
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 14px; overflow: hidden;
-}
-.state-empty {
-  padding: 40px; text-align: center;
-  font-size: 13px; color: rgba(255,255,255,0.2);
 }
 .ut-head {
   display: grid;

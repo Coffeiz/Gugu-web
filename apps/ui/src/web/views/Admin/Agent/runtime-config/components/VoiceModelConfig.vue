@@ -7,7 +7,7 @@
       </div>
       <button type="button" class="btn-primary" @click="openCreate">＋ {{ t('agentConfigUi.voiceAddPreset') }}</button>
     </div>
-    <div v-if="loading" class="presets-loading" role="status">{{ t('agent.loading') }}</div>
+    <div v-if="loading" class="admin-state admin-state--compact" role="status">{{ t('agent.loading') }}</div>
     <div v-else class="preset-list">
       <p v-if="!items.length" class="presets-desc">{{ t('agentConfigUi.voiceEmpty') }}</p>
       <article v-for="item in items" :key="item.id" class="preset-card" :class="{ 'preset-card--active': item.id === activeId }">

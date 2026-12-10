@@ -5,12 +5,15 @@ import Icon from '@/components/common/icons/Icon.vue'
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import type { ChatMessage } from '../../chatTypes'
 import { pLimit } from '@/utils/concurrency'
-import { projectSubagentStatuses, subagentStatusKeys } from './toolActivity'
+import { agentApi } from '@/services/api'
+import { projectSubagentRound, projectSubagentStatuses, subagentStatusKeys } from './toolActivity'
+import GuguChatToolRow from './GuguChatToolRow.vue'
 import { chatSubagentSnapshotKey } from '../../conversation/chatPresentationAccess'
 
 const props = defineProps<{ messages: readonly ChatMessage[]; sessionId?: number | null }>()
 const snapshotAccess = inject(chatSubagentSnapshotKey, null)
-const { t, te } = useI18n()
+const readSnapshot = snapshotAccess?.read ?? agentApi.getSubagentSnapshot
+const { t } = useI18n()
 const panelId = useId()
 const anchor = ref<HTMLElement | null>(null)
 const chatWindow = computed(() => anchor.value?.closest('.chat-window'))
@@ -27,7 +30,7 @@ type AgentStatus = keyof typeof subagentStatusKeys
 type Snapshot = {
   parentRunId: string
   status?: AgentStatus
-  round?: NonNullable<ReturnType<typeof projectSubagentStatuses>[number]['round']>
+  round?: ReturnType<typeof projectSubagentRound>
   task?: string
   finalMessage?: string
 }
@@ -51,7 +54,7 @@ const selectedSnapshot = computed(() => {
 const finalMessage = computed(() => selectedSnapshot.value?.finalMessage ?? selected.value?.finalMessage)
 const displayedRound = computed(() => {
   const snapshot = selectedSnapshot.value
-  if (snapshot) return snapshot.round
+  if (snapshot?.round) return snapshot.round
   const round = selected.value?.round
   if (!round) return
   const final = finalMessage.value?.trim()
@@ -64,7 +67,7 @@ let refreshAgain = false
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined
 async function refreshSnapshot() {
   const sessionId = props.sessionId
-  if (!snapshotAccess || !open.value || !sessionId) return
+  if (!open.value || !sessionId) return
   if (refreshing) { refreshAgain = true; return }
   refreshing = true
   const version = snapshotVersion
@@ -79,11 +82,11 @@ async function refreshSnapshot() {
       const parentRunId = agent.parentRunId
       if (!parentRunId || version !== snapshotVersion || !open.value) return
       try {
-        const result = await snapshotAccess.read(sessionId, parentRunId, agent.id) as {
+        const result = await readSnapshot(sessionId, parentRunId, agent.id) as {
           run?: { status?: unknown }
           task?: unknown
           finalMessage?: unknown
-          rounds?: Array<{ number?: unknown; messages?: unknown; toolCalls?: Array<{ name?: unknown; status?: unknown }> }>
+          rounds?: unknown[]
         } | null
         if (version !== snapshotVersion || sessionId !== props.sessionId || !open.value || !result) return
         const rawStatus = result.run?.status
@@ -92,21 +95,7 @@ async function refreshSnapshot() {
         const snapshot: Snapshot = { parentRunId, status,
           task: typeof result.task === 'string' ? result.task : undefined,
           finalMessage: typeof result.finalMessage === 'string' ? result.finalMessage : undefined,
-        }
-        const current = result.rounds?.at(-1)
-        if (typeof current?.number === 'number') {
-          const messages = Array.isArray(current.messages)
-            ? current.messages.filter((text): text is string => typeof text === 'string') : []
-          const tools = (current.toolCalls ?? []).flatMap(tool => {
-            if (typeof tool.name !== 'string') return []
-            const nameKey = `toolNames.${tool.name}`
-            const name = te(nameKey) ? t(nameKey) : tool.name
-            const key = tool.status === 'running' ? 'chatUi.toolRunning' : tool.status === 'success' ? 'chatUi.toolDone'
-              : tool.status === 'error' ? 'chatUi.toolFailed' : tool.status === 'waiting' ? 'chatUi.toolWaiting'
-                : tool.status === 'cancelled' ? 'chatUi.toolCancelled' : null
-            return [key ? `${name} · ${t(key)}` : name]
-          })
-          snapshot.round = { number: current.number, messages, tools }
+          round: projectSubagentRound(result.rounds?.at(-1)),
         }
         snapshots.value.set(agent.id, snapshot)
       } catch { /* 暂时读不到实时快照时保留已经确认的状态。 */ }
@@ -212,7 +201,7 @@ function onFocusOut(event: FocusEvent) {
             <strong>{{ t('chatUi.subagentRound', { number: displayedRound.number }) }}</strong>
             <MarkdownView v-for="(text, index) in displayedRound.messages" :key="index" :text="text" render-math />
             <ul v-if="displayedRound.tools.length" class="subagent-tools">
-              <li v-for="(tool, index) in displayedRound.tools" :key="index">{{ tool }}</li>
+              <li v-for="(tool, index) in displayedRound.tools" :key="index"><GuguChatToolRow :tool="tool" /></li>
             </ul>
           </div>
           <template v-if="finalMessage">
@@ -267,7 +256,7 @@ li { color: var(--theme-content-tertiary); }
 }
 .subagent-task { margin-block-start: var(--space-xs); }
 .subagent-round { margin-block: var(--space-sm); }
-.subagent-tools { padding-inline-start: 1.25em; margin-block: var(--space-xs); list-style: disc; }
+.subagent-tools { padding: 0; margin-block: var(--space-xs); list-style: none; }
 .subagent-preview > p { margin: 4px 0; }
 .subagent-preview :deep(.md-view) { font-size: var(--font-size-xs); }
 li + li { border-block-start: 1px solid var(--content-divider); }

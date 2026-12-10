@@ -1,9 +1,9 @@
 <template>
   <div class="ops-page">
-    <div class="ops-head">
+    <div class="page-header page-header--inset">
       <div>
-        <h2 class="ops-title">{{ t('adminOps.title') }}</h2>
-        <p class="ops-sub">{{ t('adminOps.description') }}</p>
+        <h2 class="page-title">{{ t('adminOps.title') }}</h2>
+        <p class="page-desc">{{ t('adminOps.description') }}</p>
       </div>
       <div class="ops-head-right">
         <div class="ops-range">
@@ -48,7 +48,7 @@
     <!-- 延迟分布 -->
     <div class="ops-section">
       <div class="sec-title">{{ t('adminOps.latency') }}</div>
-      <div v-if="latMax === 0" class="ops-empty">{{ t('adminOps.noCalls') }}</div>
+      <div v-if="latMax === 0" class="admin-state admin-state--compact">{{ t('adminOps.noCalls') }}</div>
       <div v-else class="lat-bars">
         <div v-for="(cnt, bucket) in summary.latency_buckets" :key="bucket" class="lat-row">
           <span class="lat-label">{{ bucketLabel(bucket) }}</span>
@@ -61,7 +61,7 @@
     <!-- 每工具明细 -->
     <div class="ops-section">
       <div class="sec-title">{{ t('adminOps.details') }}<span class="sl-hint">（{{ t('adminOps.detailsHint') }}）</span></div>
-      <div v-if="!summary.tools?.length" class="ops-empty">{{ t('adminOps.noCalls') }}</div>
+      <div v-if="!summary.tools?.length" class="admin-state admin-state--compact">{{ t('adminOps.noCalls') }}</div>
       <table v-else class="ops-table">
         <thead>
           <tr><th>{{ t('adminOps.tool') }}</th><th class="num">{{ t('adminOps.calls') }}</th><th class="num">{{ t('adminOps.failed') }}</th><th class="num">{{ t('adminOps.failureRate') }}</th><th class="num">{{ t('adminOps.avgDuration') }}</th></tr>
@@ -147,10 +147,8 @@ onMounted(load)
 </script>
 
 <style scoped>
-.ops-page { padding: 28px calc(var(--space-xl) + var(--space-sm)); color: rgba(255,255,255,0.9); }
-.ops-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; }
-.ops-title { font-size: 18px; font-weight: 700; margin: 0; }
-.ops-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: var(--space-xs) 0 0; }
+.ops-page > .page-header { margin-bottom: var(--space-lg); }
+.ops-page { padding: var(--admin-page-top) var(--admin-page-inset); color: rgba(255,255,255,0.9); }
 .ops-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .ops-range { display: flex; gap: 2px; background: rgba(255,255,255,0.05); border-radius: 9px; padding: 3px; }
 .range-btn {
@@ -192,7 +190,6 @@ onMounted(load)
 /* section */
 .ops-section { margin-bottom: var(--space-xl); }
 .sec-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.7); margin-bottom: var(--space-md); }
-.ops-empty { font-size: 13px; color: rgba(255,255,255,0.3); padding: var(--space-lg) 0; }
 
 /* 延迟分布 */
 .lat-bars { display: flex; flex-direction: column; gap: 6px; }

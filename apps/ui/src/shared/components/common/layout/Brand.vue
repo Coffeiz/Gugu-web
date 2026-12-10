@@ -1,6 +1,6 @@
 <template>
   <div class="brand" :class="`brand--${variant}`">
-    <div v-if="variant !== 'sidebar'" class="brand-mark" aria-hidden="true">
+    <div v-if="variant === 'auth'" class="brand-mark" aria-hidden="true">
       <span class="brand-mark-mask" />
     </div>
     <div class="brand-content">
@@ -60,20 +60,20 @@ withDefaults(defineProps<{
 .brand-mark-mask {
   width: 100%;
   height: 100%;
-  -webkit-mask-image: url('/brand/bird-solid.svg');
-  mask-image: url('/brand/bird-solid.svg');
+  -webkit-mask-image: url('../../../../../public/brand/bird-solid.svg');
+  mask-image: url('../../../../../public/brand/bird-solid.svg');
 }
 
 .brand-wordmark-mask {
   width: 100%;
   height: 100%;
-  -webkit-mask-image: url('/brand/wordmark.svg');
-  mask-image: url('/brand/wordmark.svg');
+  -webkit-mask-image: url('../../../../../public/brand/wordmark.svg');
+  mask-image: url('../../../../../public/brand/wordmark.svg');
 }
 
 .brand-wordmark-mask--auth {
-  -webkit-mask-image: url('/brand/wordmark-login.svg');
-  mask-image: url('/brand/wordmark-login.svg');
+  -webkit-mask-image: url('../../../../../public/brand/wordmark-login.svg');
+  mask-image: url('../../../../../public/brand/wordmark-login.svg');
 }
 
 .brand-content {
@@ -144,15 +144,7 @@ withDefaults(defineProps<{
 
 .brand--admin {
   justify-content: center;
-  gap: 10px;
-  padding: 0 8px;
-  margin-bottom: 20px;
-}
-
-.brand--admin .brand-mark,
-.brand--admin .brand-mark-mask {
-  width: 30px;
-  height: 30px;
+  padding-block: var(--space-xs) var(--space-md);
 }
 
 .brand--admin .brand-wordmark,

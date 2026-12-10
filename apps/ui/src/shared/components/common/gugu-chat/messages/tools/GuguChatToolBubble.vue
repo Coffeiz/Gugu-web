@@ -1,14 +1,8 @@
 <template>
   <div class="tool-detail-row">
-    <button class="tool-event-head" type="button" :aria-expanded="expanded" :aria-busy="detailsLoading && expandRequested" @click="toggleExpanded">
-      <span class="tool-event-state" :class="`is-${noMatches ? 'success' : msg.toolStatus || 'running'}`"
-        :title="compactStatus ? headerStatusText : undefined" aria-hidden="true" />
-      <span class="tool-event-label" :title="toolLabel">{{ toolLabel }}</span>
-      <span class="tool-event-meta" :class="{ 'is-error': detailsError, 'is-visually-hidden': compactStatus }"
-        aria-live="polite">{{ headerStatusText }}</span>
-      <span v-if="durationText" class="tool-event-duration">{{ durationText }}</span>
-      <FlipChevron :open="expanded" :size="10" :transition="'transform var(--motion-hover-card) var(--motion-ease-emphasis)'" aria-hidden="true" />
-    </button>
+    <GuguChatToolRow :tool="msg" :expanded="expanded" :subagent-names="subagentNames"
+      :status-text="statusOverride" :status-error="detailsError" :busy="detailsLoading && expandRequested"
+      :elapsed-ms="elapsedMs" @toggle="toggleExpanded" />
     <Transition
       :css="false"
       @before-enter="prepareDetailEnter"
@@ -46,14 +40,13 @@
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatToolResult } from '@gugu/core/agent/tool-result-format'
-import FlipChevron from '@/components/common/controls/FlipChevron.vue'
+import GuguChatToolRow from './GuguChatToolRow.vue'
 import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import type { ChatMessage } from '../../chatTypes'
 import { agentApi } from '@/services/api'
 import { chatHideSuccessfulShellResultKey, chatToolDetailsKey } from '../../conversation/chatPresentationAccess'
-import { formatToolDuration, toolHasNoMatches, toolActivityLabel } from './toolActivity'
 
-const { t, te } = useI18n()
+const { t } = useI18n()
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
 
 const props = defineProps<{ msg: ChatMessage; sessionId: number | null; expanded: boolean; subagentNames?: ReadonlyMap<string, string> }>()
@@ -79,20 +72,10 @@ watch(() => [props.msg, props.sessionId, props.expanded], () => {
 }, { immediate: true })
 onBeforeUnmount(resetDetailsRequest)
 const OUTPUT_DISPLAY_LIMIT = 32_000
-const toolLabel = computed(() => toolActivityLabel(props.msg, t, te, props.subagentNames))
-const noMatches = computed(() => toolHasNoMatches(props.msg))
-const statusText = computed(() => ({
-  queued: t('chatUi.toolQueued'), running: t('chatUi.toolRunning'), waiting: t('chatUi.toolWaiting'), success: t('chatUi.toolDone'), error: t('chatUi.toolFailed'), skipped: t('chatUi.toolSkipped'),
-  cancelled: t('chatUi.toolCancelled'), stopped: t('chatUi.toolStopped'), unknown: t('chatUi.toolResultUnknown'),
-}[props.msg.toolStatus || 'running']))
-const headerStatusText = computed(() => {
+const statusOverride = computed(() => {
   if (detailsError.value) return `${t('chatUi.loadToolDetailsFailed')} · ${t('chatUi.retryToolDetails')}`
   if (showDetailsLoading.value && expandRequested.value) return t('chatUi.loadingToolDetails')
-  return noMatches.value ? t('toolNames.shell_no_matches') : statusText.value
 })
-const compactStatus = computed(() =>
-  (props.msg.toolStatus === 'success' || props.msg.toolStatus === 'error')
-  && !noMatches.value && !detailsError.value && !(showDetailsLoading.value && expandRequested.value))
 const runningSince = computed(() => props.msg.toolStatus === 'running'
   ? Date.parse(props.msg.toolStartedAt ?? '')
   : NaN)
@@ -103,12 +86,11 @@ watch(runningSince, (since, _previous, onCleanup) => {
   const timer = window.setInterval(() => { durationNow.value = Date.now() }, 250)
   onCleanup(() => window.clearInterval(timer))
 }, { immediate: true })
-const durationText = computed(() => {
-  const elapsed = Number.isFinite(runningSince.value)
+const elapsedMs = computed(() =>
+  Number.isFinite(runningSince.value)
     ? (props.msg.toolDurationMs ?? 0) + Math.max(0, durationNow.value - runningSince.value)
     : props.msg.toolDurationMs
-  return formatToolDuration(elapsed)
-})
+)
 function formatValue(value: unknown) {
   if (typeof value === 'string') return value
   try { return JSON.stringify(value, null, 2) } catch { return String(value) }
@@ -252,28 +234,6 @@ function cleanupDetailTransition(element: Element) {
 
 <style scoped>
 .tool-detail-row { min-width: 0; }
-.tool-event-head {
-  display: flex; align-items: center; gap: 7px;
-  box-sizing: border-box; inline-size: fit-content; max-inline-size: 100%;
-  min-height: 30px; border: 0; padding: 4px 10px;
-  background: transparent; color: inherit; text-align: start; cursor: pointer;
-}
-.tool-event-head:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
-.tool-event-state, .tool-event-duration, .tool-event-head :deep(.flip-chevron) { flex: none; }
-.tool-event-label, .tool-event-meta { min-inline-size: 0; }
-.tool-event-state { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--content-tertiary); }
-.tool-event-state.is-running { background: var(--action-primary); }
-.tool-event-state.is-success { background: var(--status-success); }
-.tool-event-state.is-error { background: var(--status-danger); }
-.tool-event-state.is-waiting, .tool-event-state.is-skipped { background: var(--status-warning); }
-.tool-event-label { color: var(--content-primary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
-.tool-event-meta { color: var(--content-secondary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
-.tool-event-meta.is-error { color: var(--status-danger); }
-.tool-event-meta.is-visually-hidden {
-  position: absolute; inline-size: 1px; block-size: 1px;
-  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-}
-.tool-event-duration { color: var(--content-tertiary); font-size: var(--font-size-xs); white-space: nowrap; }
 .tool-event-detail {
   margin: 4px 0 6px; padding: 9px 12px 10px;
   border: 1px solid color-mix(in srgb, var(--border-document-table) 45%, transparent);

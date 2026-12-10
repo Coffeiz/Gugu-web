@@ -38,7 +38,7 @@
           <span class="col-msg">{{ t('adminLogs.log') }}</span>
         </div>
 
-        <div v-if="!filtered.length" class="lt-empty">{{ t('adminLogs.empty') }}</div>
+        <div v-if="!filtered.length" class="admin-state admin-state--compact">{{ t('adminLogs.empty') }}</div>
 
         <template v-else>
           <div
@@ -337,9 +337,6 @@ onUnmounted(() => {
 <style scoped>
 .debug-page { min-height: 100%; display: flex; flex-direction: column; }
 
-.page-header { padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0; }
-.page-title  { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc   { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 .toolbar {
   display: flex; align-items: center; gap: var(--space-xs);
@@ -383,10 +380,6 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--panel-divider);
 }
 
-.lt-empty {
-  padding: 48px; text-align: center;
-  font-size: 13px; color: rgba(255,255,255,0.2);
-}
 
 .lt-row { border-bottom: 1px solid var(--panel-divider); }
 .lt-row:last-child { border-bottom: none; }

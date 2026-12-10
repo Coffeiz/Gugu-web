@@ -8,7 +8,7 @@ import type { createDesktopMcpCrypto } from '#core-source/mcp/desktop-crypto.js'
 import type { createOwnerToolRegistry } from '#core-source/agent/tools/owner.js'
 import { createNodeProviderTransport, desktopTransportOptions, type NodeProviderTransportOptions } from '#core-source/agent/providers/transport/node.js'
 import { createDesktopMcpAgentRuntime } from '#core-source/mcp/desktop-agent-runtime.js'
-import { createMcpAgentToolPorts } from '#core-source/mcp/agent-tools.js'
+import { createMcpAgentToolPorts, type AgentMcpToolPortsOptions } from '#core-source/mcp/agent-tools.js'
 import { createToolRegistry } from '#core-source/agent/tools/registry.js'
 import { createSearchToolsTool, createUseSkillTool } from '#core-source/agent/tools/meta/index.js'
 import { createTimeTool, type ToolClock } from '#core-source/agent/tools/time/index.js'
@@ -29,6 +29,8 @@ export function createDesktopToolRuntime(options: {
   groupChat: boolean
   registry: ReturnType<typeof createOwnerToolRegistry>
   mcpCrypto: ReturnType<typeof createDesktopMcpCrypto>
+  mcpConfirmation?: AgentMcpToolPortsOptions['confirmation']
+  authorizeMcp?: (identity: RunIdentity, signal: AbortSignal) => Promise<boolean>
   resolveProxy: NodeProviderTransportOptions['resolveProxy']
   authorize: (identity: RunIdentity) => Promise<boolean>
   hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
@@ -71,10 +73,12 @@ export function createDesktopToolRuntime(options: {
     directory: mcpRuntime.directory,
     services: mcpRuntime.services,
     runtime: mcpRuntime,
+    confirmation: options.mcpConfirmation,
     configured: async (_identity, name) => (await configuredAgentTools([name])).length === 1,
     async authorize(identity, _name, signal) {
       signal?.throwIfAborted()
       return identity.ownerId === ownerId && identity.sessionId === String(sessionId) && await authorize(identity)
+        && (await options.authorizeMcp?.(identity, signal ?? new AbortController().signal) ?? true)
     },
   })
   async function authorizeGroupTool(identity: RunIdentity, name: string, signal?: AbortSignal) {
@@ -116,8 +120,11 @@ export function createDesktopToolRuntime(options: {
     directory: mcpRuntime.directory,
     services: mcpRuntime.services,
     runtime: mcpRuntime,
+    confirmation: options.mcpConfirmation,
     configured: async (_identity, name, signal) => (await configuredAgentTools([name], signal)).length === 1,
-    authorize: (identity, name, signal) => authorizeGroupTool(identity, name, signal),
+    async authorize(identity, name, signal = new AbortController().signal) {
+      return (await options.authorizeMcp?.(identity, signal) ?? true) && await authorizeGroupTool(identity, name, signal)
+    },
   }) : undefined
   const delegation = (imSession || interactive) ? createToolRegistry({
     tools: delegationTools(), authorize,

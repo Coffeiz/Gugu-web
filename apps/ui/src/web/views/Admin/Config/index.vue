@@ -385,12 +385,6 @@ async function testSmtp() {
 .config-page { min-height: 100%; display: flex; flex-direction: column; }
 
 /* ── 页面标题 ── */
-.page-header {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0; flex-shrink: 0;
-}
-.page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 .saved-badge {
   display: flex; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 600; color: #5ab899;

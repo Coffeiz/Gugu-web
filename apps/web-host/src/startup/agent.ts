@@ -1,3 +1,4 @@
+import { createMcpAgentToolPorts, createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js'
 import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
@@ -220,6 +221,7 @@ export async function createAgentServices(options: AgentDependencies) {
   let imOwnerTools: ImOwnerToolFactory | undefined
   let scheduledAttempt: ReturnType<typeof createWebScheduledTaskAgentAttempt> | null = null
   let agentRunLifecycle: ReturnType<typeof createWebAgentRunLifecycle> | null = null
+  let readSubagentSnapshot: import('../modules/agent/chat/routes.js').AgentChatService['readSubagentSnapshot']
   let ownerReflectionWork: ReturnType<typeof createOwnerReflectionWork> | undefined
   let agentInteractionRespond: ReturnType<typeof createAgentInteractionRespondService> | null = null
   let agentSecretInteraction: ReturnType<typeof createAgentSecretInteractionService> | null = null
@@ -469,7 +471,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorize: authorization.authorize,
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
-          if (action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
+          if (action === 'call_mcp_tool' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
             || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
@@ -791,6 +793,7 @@ export async function createAgentServices(options: AgentDependencies) {
           core, pool, lease, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment,
           authorizeOwner: authorize,
         })) } : {}),
+        mcpConfirmation: canConfirm && verifiedOwner ? bindMcpConfirmation(lease, authorize) : undefined,
         describe: canConfirm ? interactionActivation.describe : undefined,
       }
     }
@@ -969,7 +972,28 @@ export async function createAgentServices(options: AgentDependencies) {
       })
     }, { trash: projectTrashStorage, renameDirectory: projectDirectoryRenamer }, createLocalFileUndoStorage(config.storageLocalPath), createLocalSkillUndoStorage(config.storageLocalPath))
     const writeTitle = createFirstTurnTitleWriter(core.db, 'postgres')
+    async function mcpAutomaticMode(parent: RunIdentity) {
+      if (!config.workspaceRuntimeSettings.automaticModeEnabled) return false
+      const { rows: [row] } = await pool.query<{ automatic: boolean }>(`
+        SELECT p.data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
+        FROM conversation_sessions s
+        JOIN user_preferences p ON p.user_id=s.user_id
+        WHERE s.user_id=$1 AND s.id=$2`, [parent.ownerId, parent.sessionId])
+      return row?.automatic === true
+    }
+    function bindMcpConfirmation(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
+      const confirmation = makeConfirmation(lease, 'call_mcp_tool', imAuthorize)
+      if (!confirmation) return undefined
+      return {
+        gate: confirmation.gate,
+        readPolicy: createMcpConfirmationPolicy(createMcpServerConfigLister(core.db),
+          () => mcpAutomaticMode(lease.identity)),
+        claim: (reference: Parameters<typeof confirmation.claim>[1], signal: AbortSignal) =>
+          core.db.transaction().execute(tx => confirmation.claim(tx, reference, signal)),
+      }
+    }
     const resourceFactory = createWebAgentRagResources({
+      mcpConfirmation: bindMcpConfirmation,
       async writeSessionTitle(lease, reply, complete) {
         const { identity, input } = lease
         if (await writeTitle({ identity, anchorMessageId: String(input.userMessageId), reply, locale: input.locale, complete }))
@@ -1129,7 +1153,7 @@ export async function createAgentServices(options: AgentDependencies) {
         interactionActivation,
         executor: noUnisolatedExecution,
         provider: { continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
-        mcp: createWebAgentMcpProductionPorts({ directory: mcpSkillTools, runtime: mcpRuntime, services: mcpSkillTools.services }),
+        mcp: trustedIntents ? createWebAgentMcpProductionPorts({ directory: mcpSkillTools, runtime: mcpRuntime, services: mcpSkillTools.services }) : undefined,
       },
     })
     const dispatch = createPostgresAgentDispatch(pool, config.secretKey)
@@ -1171,6 +1195,8 @@ export async function createAgentServices(options: AgentDependencies) {
       },
       authorizeResources: searcherFiles.authorize,
     })
+    readSubagentSnapshot = (ownerId, sessionId, runId, childId) =>
+      subagents.snapshot({ ownerId, sessionId: String(sessionId), runId }, childId)
     async function reconstructChild(lease: AgentDispatchLease) {
       const { identity } = lease
       const { rows: [origin] } = await pool.query<{ parent_session_id: string; parent_run_id: string }>(`
@@ -1238,13 +1264,43 @@ export async function createAgentServices(options: AgentDependencies) {
           kind: "completed", successful: false, executed: false, mutated: false,
           value: { error: "当前子任务没有可用的 Shell 执行范围" },
         }), "按父会话权限执行 Shell。", false)
-        const tools = createToolRegistry({
+        const registry = createToolRegistry({
           tools: [...createSubagentServiceTools(subagents, 'child'), ...(referenceSearch ? [referenceSearch] : []), ...(search.httpGet ? [createHttpGetTool(search.httpGet)] : []),
             ...(search.webSearch ? [search.webSearch] : [])],
           confirmationGatedDestructiveTools: [referenceShell ?? shell],
           authorize: async (candidate, name) => matches(candidate) && filterConfiguredWebAgentTools([name]).length === 1
             && Boolean(await readSubagentParent(parent)) && (!imBinding || await imBinding.authorize()) && await workspaceCurrent(),
         })
+        const authorizeMcp = async (candidate: RunIdentity, requestSignal: AbortSignal) =>
+          readMcpSettings().enabled === true
+          && filterConfiguredWebAgentTools(['call_tool', 'search_tools']).length === 2
+          && Boolean(await shellAuthorization.authorize(candidate, requestSignal))
+          && await workspaceCurrent()
+          && (!imBinding || await imBinding.authorize())
+        const mcpConfirmation = trustedIntents ? createWebAgentToolConfirmation({
+          pool, intents: trustedIntents, delegated: { identity, accessVersion: accessScopeHash }, action: 'call_mcp_tool',
+          ...shellAuthorization,
+          async describe(_candidate, snapshot) {
+            if (!snapshot.displaySummary) throw new Error('MCP 调用确认摘要不可用')
+            return { summary: snapshot.displaySummary }
+          },
+        }) : undefined
+        const readMcpPolicy = createMcpConfirmationPolicy(createMcpServerConfigLister(core.db), () => mcpAutomaticMode(parent))
+        const tools = mcpConfirmation ? createMcpAgentToolPorts({
+          base: registry, directory: mcpSkillTools, runtime: mcpRuntime,
+          authorize: (candidate, name, requestSignal = new AbortController().signal) =>
+            filterConfiguredWebAgentTools([name]).length === 1 ? authorizeMcp(candidate, requestSignal) : Promise.resolve(false),
+          confirmation: {
+            gate: mcpConfirmation.gate,
+            async readPolicy(owner, tool, requestSignal) {
+              const policy = await readMcpPolicy(owner, tool, requestSignal)
+              if (parentInput.source === 'im' && parentInput.im.platform === 'wechat' && policy?.mode !== 'auto') return null
+              return policy
+            },
+            claim: (reference, requestSignal) => core.db.transaction().execute(tx =>
+              mcpConfirmation.claim(tx, reference, requestSignal)),
+          },
+        }) : registry
         const store = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
           trackSubagentExecution: true,
           onSubagentDeliveryCommitted: notifySubagent,
@@ -1392,6 +1448,6 @@ export async function createAgentServices(options: AgentDependencies) {
       diagnose: () => writeTimestampedAgentDiagnostic('Web Agent 凭据交互恢复唤醒失败'),
     })
   }
-  return { scheduledAttempt, agentRunLifecycle, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
+  return { scheduledAttempt, agentRunLifecycle, readSubagentSnapshot, ownerReflectionWork, agentInteractionRespond, agentSecretInteraction,
     agentRunLog: agentLog.log, imOwnerTools, registerImSubagentParentBinder }
 }

@@ -120,7 +120,15 @@ export function shellActivityForMessage(msg: Pick<ChatMessage, 'toolName' | 'too
   return msg.toolName === 'shell' ? describeShellActivity(msg.toolInput, msg.toolResult) ?? msg.shellActivity : undefined
 }
 
-export function toolHasNoMatches(msg: ChatMessage) {
+export const toolStatusKeys = {
+  queued: 'toolQueued', running: 'toolRunning', waiting: 'toolWaiting', success: 'toolDone', error: 'toolFailed',
+  skipped: 'toolSkipped', cancelled: 'toolCancelled', stopped: 'toolStopped', unknown: 'toolResultUnknown',
+} as const
+
+export type ToolActivityRow = Pick<ChatMessage, 'toolName' | 'toolDisplayName' | 'toolInput' | 'toolResult' | 'shellActivity'
+  | 'shellDescription' | 'toolLabel' | 'toolLabelOverride' | 'toolStatus' | 'toolDurationMs'>
+
+export function toolHasNoMatches(msg: ToolActivityRow) {
   return msg.toolStatus === 'error' && shellActivityForMessage(msg)?.noMatches === true
 }
 
@@ -131,10 +139,29 @@ export const subagentStatusKeys = {
   partial: 'subagentPartial', failed: 'toolFailed', cancelled: 'toolCancelled',
 } as const
 
+export function projectSubagentRound(value: unknown) {
+  const round = subagentResult(value)
+  if (typeof round?.number !== 'number') return
+  const messages = Array.isArray(round.messages) ? round.messages.filter((text): text is string => typeof text === 'string') : []
+  const tools = Array.isArray(round.toolCalls) ? round.toolCalls.flatMap((value): ToolActivityRow[] => {
+    const tool = subagentResult(value)
+    if (typeof tool?.name !== 'string') return []
+    return [{
+      toolName: tool.name,
+      toolStatus: typeof tool.status === 'string' && Object.hasOwn(toolStatusKeys, tool.status)
+        ? tool.status as keyof typeof toolStatusKeys : 'unknown',
+      toolDurationMs: typeof tool.elapsedMs === 'number' ? tool.elapsedMs : undefined,
+      shellDescription: typeof tool.shellDescription === 'string' ? tool.shellDescription : undefined,
+      toolLabelOverride: typeof tool.toolLabelOverride === 'string' ? tool.toolLabelOverride : undefined,
+    }]
+  }) : []
+  return { number: round.number, messages, tools }
+}
+
 export function projectSubagentStatuses(messages: readonly ChatMessage[]) {
   const agents = new Map<string, {
     id: string; name?: string; parentRunId?: string; status: keyof typeof subagentStatusKeys
-    round?: { number: number; messages: string[]; tools: string[] }
+    round?: ReturnType<typeof projectSubagentRound>
     finalMessage?: string
   }>()
   for (const msg of messages) {
@@ -150,17 +177,10 @@ export function projectSubagentStatuses(messages: readonly ChatMessage[]) {
       const agentId = run?.agentId
       const prior = agents.get(id)
       const name = typeof agentId === 'string' ? subagentDisplayName(agentId) : prior?.name
-      const latest = subagentResult(Array.isArray(result.rounds) ? result.rounds.at(-1) : result.round)
+      const latest = projectSubagentRound(Array.isArray(result.rounds) ? result.rounds.at(-1) : result.round)
       const continuing = result.started === true || result.action === 'spawn' && prior?.status !== status
       let round = continuing ? undefined : prior?.round
-      if (typeof latest?.number === 'number' && (!round || latest.number >= round.number)) {
-        const messages = Array.isArray(latest.messages) ? latest.messages.filter((text): text is string => typeof text === 'string') : []
-        const tools = Array.isArray(latest.toolCalls) ? latest.toolCalls.flatMap(value => {
-          const tool = subagentResult(value)
-          return typeof tool?.name === 'string' ? [tool.name] : []
-        }) : []
-        round = { number: latest.number, messages, tools }
-      }
+      if (latest && (!round || latest.number >= round.number)) round = latest
       const finalMessage = typeof result.finalMessage === 'string'
         ? result.finalMessage.slice(0, 1200)
         : continuing ? undefined : prior?.finalMessage
@@ -195,18 +215,22 @@ function readSubagentOutput(msg: ChatMessage) {
 }
 
 export function toolActivityLabel(
-  msg: Pick<ChatMessage, 'toolName' | 'toolInput' | 'toolResult' | 'shellActivity' | 'shellDescription' | 'toolLabel' | 'toolLabelOverride'>,
+  msg: ToolActivityRow,
   translate: (key: string, values?: Record<string, string>) => string,
   exists: (key: string) => boolean,
   subagentNames?: ReadonlyMap<string, string>,
 ) {
-  const { name, input: toolInput } = toolDisplayIdentity(msg.toolName, msg.toolInput)
+  const { name, input: toolInput } = toolActivityIdentity(msg)
   if (isSubagentTool(name)) {
     const target = subagentToolTarget(toolInput, msg.toolResult, subagentNames)
     if (target) return translate(`toolNames.${name}_target`, { target })
   }
   return resolveToolDisplayLabel({
-    name: msg.toolName, input: msg.toolInput, shellDescription: msg.shellDescription,
+    name, input: toolInput, shellDescription: msg.shellDescription,
     override: msg.toolLabelOverride, label: msg.toolLabel,
   }, key => exists(`toolNames.${key}`) ? translate(`toolNames.${key}`) : undefined, translate('chatUi.toolCall'))
+}
+
+export function toolActivityIdentity(msg: Pick<ToolActivityRow, 'toolName' | 'toolDisplayName' | 'toolInput'>) {
+  return toolDisplayIdentity(msg.toolInput === undefined ? msg.toolDisplayName ?? msg.toolName : msg.toolName, msg.toolInput)
 }

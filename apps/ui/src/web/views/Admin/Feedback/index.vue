@@ -17,8 +17,8 @@
     />
 
     <div class="feedback-list">
-      <div v-if="loading && !items.length" class="empty-hint">{{ t('adminFeedback.loading') }}</div>
-      <div v-else-if="!items.length" class="empty-hint">{{ t('adminFeedback.empty') }}</div>
+      <div v-if="loading && !items.length" class="admin-state admin-state--compact">{{ t('adminFeedback.loading') }}</div>
+      <div v-else-if="!items.length" class="admin-state admin-state--compact">{{ t('adminFeedback.empty') }}</div>
       <div v-for="item in items" :key="item.id" class="feedback-item">
         <div class="item-meta">
           <span class="cat-badge" :class="item.category">{{ categoryLabel(item.category) }}</span>
@@ -105,12 +105,7 @@ onMounted(load)
 }
 
 /* ── 页头 ── */
-.page-header {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  margin-bottom: calc(var(--space-lg) + var(--space-xs));
-}
-.page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
+.page-header { margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
 
 /* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue） */
 
@@ -119,10 +114,6 @@ onMounted(load)
 
 /* ── 反馈列表 ── */
 .feedback-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }
-.empty-hint {
-  color: rgba(255,255,255,0.25); font-size: 13px;
-  padding: 48px 0; text-align: center;
-}
 
 .feedback-item {
   background: rgba(255,255,255,0.05);

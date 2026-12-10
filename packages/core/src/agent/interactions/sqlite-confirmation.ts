@@ -20,7 +20,7 @@ import type { AgentPromptSpec } from './prompt-description.js'
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
+  action: 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -35,7 +35,7 @@ export function createSqliteToolConfirmation(
   const gate = createConfirmationGate({
     now: Date.now,
     async authorize(binding, requestedPurpose, requestedAction, signal) {
-      return requestedPurpose === purpose && requestedAction === action && canonicalAgentToolName(binding.toolName) === canonicalAgentToolName((action === 'remove_mcp_server' || action === 'update_mcp_server' || action === 'add_mcp_server') ? 'manage_mcp_servers' : action)
+      return requestedPurpose === purpose && requestedAction === action && (action === 'call_mcp_tool' ? binding.toolName.startsWith('mcp_') : canonicalAgentToolName(binding.toolName) === canonicalAgentToolName((action === 'remove_mcp_server' || action === 'update_mcp_server' || action === 'add_mcp_server') ? 'manage_mcp_servers' : action))
         && await authorize(db, binding, signal) ? authorizationEpoch : null
     },
     async prepare(binding, snapshot, signal) {
@@ -133,6 +133,8 @@ export function createSqliteToolConfirmation(
             : undefined
         summary = [action, executionScope, workdir ? `工作目录：${workdir}` : '工作目录：当前会话工作区', `命令：${command}`,
           description && `操作说明：${description}`].filter(Boolean).join('\n')
+      } else if (action === 'call_mcp_tool') {
+        summary = `调用 MCP 工具「${request.toolCall.name}」`
       } else if (action === 'view_media') {
         if (!input || typeof input !== 'object' || !('path' in input) || typeof input.path !== 'string' || !isAbsolute(input.path))
           throw new CoreError('invalid_request', '本机媒体路径无效')

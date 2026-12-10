@@ -1,15 +1,15 @@
 <template>
   <div class="ops-page">
-    <div class="ops-head">
+    <div class="page-header page-header--inset">
       <div>
-        <h2 class="ops-title">{{ t('adminStorageUi.title') }}</h2>
-        <p class="ops-sub">{{ t('adminStorageUi.description') }}</p>
+        <h2 class="page-title">{{ t('adminStorageUi.title') }}</h2>
+        <p class="page-desc">{{ t('adminStorageUi.description') }}</p>
       </div>
       <RefreshButton :loading="refreshing" :disabled="loading" @click="load(true)" :title="t('adminStorageUi.refresh')" />
     </div>
 
     <div v-if="err" class="ops-err">{{ err }}</div>
-    <div v-else-if="loading && !liveLoaded" class="ops-empty">{{ t('adminStorageUi.loading') }}</div>
+    <div v-else-if="loading && !liveLoaded" class="admin-state admin-state--compact">{{ t('adminStorageUi.loading') }}</div>
 
     <template v-else>
       <!-- 概览卡片：SQL 类实时查（不依赖快照），视频缓存用最新一次清理快照，
@@ -29,7 +29,7 @@
 
       <div class="ops-section">
         <div class="sec-title">{{ t('adminStorageUi.trend') }}</div>
-        <div v-if="!hasTrend" class="ops-empty">{{ t('adminStorageUi.noHistory') }}</div>
+        <div v-if="!hasTrend" class="admin-state admin-state--compact">{{ t('adminStorageUi.noHistory') }}</div>
         <div v-else class="chart-wrap">
           <AdminLineChart :labels="labels" :datasets="storageDatasets" unit="MB" />
         </div>
@@ -134,12 +134,9 @@ onMounted(() => load())
 </script>
 
 <style scoped>
-.ops-page { padding: 28px calc(var(--space-xl) + var(--space-sm)); color: rgba(255,255,255,0.9); }
-.ops-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; }
-.ops-title { font-size: 18px; font-weight: 700; margin: 0; }
-.ops-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: var(--space-xs) 0 0; }
+.ops-page > .page-header { margin-bottom: var(--space-lg); }
+.ops-page { padding: var(--admin-page-top) var(--admin-page-inset); color: rgba(255,255,255,0.9); }
 .ops-err { color: #e08a8a; font-size: 13px; margin-bottom: var(--space-md); }
-.ops-empty { font-size: 13px; color: rgba(255,255,255,0.3); padding: var(--space-lg) 0; }
 
 .ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 22px; }
 .ops-card {

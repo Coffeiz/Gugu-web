@@ -91,11 +91,13 @@ it('显式委派的 Shell 只处理单个文件引用', async () => {
 })
 
 it.each([
-  ['confirmed', false],
-  ['confirmed', true],
-  ['cancelled', false],
-] as const)('将 Shell 确认交给父会话，并在原子 Run 消费 %s 回执（重启=%s）', async (status, restart) => {
-  const toolName = 'shell'
+  ['shell', 'confirmed', false],
+  ['shell', 'confirmed', true],
+  ['shell', 'cancelled', false],
+  ['mcp_places_lookup', 'confirmed', false],
+  ['mcp_places_lookup', 'confirmed', true],
+  ['mcp_places_lookup', 'cancelled', false],
+] as const)('将 %s 确认交给父会话，并在原子 Run 消费 %s 回执（重启=%s）', async (toolName, status, restart) => {
   const parent = identity
   const child = { ...parent, sessionId: '2', runId: '合成子运行' }
   const call = { id: '合成操作', name: toolName, input: {} }

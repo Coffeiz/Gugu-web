@@ -6,8 +6,10 @@ import { createMemoryHistory, createRouter, routerKey } from 'vue-router'
 import { i18n } from '@/i18n'
 import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
 import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
+import GuguChatSubagentStatus from '@/components/common/gugu-chat/messages/tools/GuguChatSubagentStatus.vue'
+import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
 import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
-import { chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 import { formatToolDuration, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
@@ -320,6 +322,51 @@ it('查看活动列表使用唯一的 Agent 名称，混合列表保留通用标
   expect(label('builtin:searcher', 'builtin:searcher'))
     .toBe(i18n.global.t('toolNames.agent_inspect_target', { target: 'Searcher' }))
   expect(label('builtin:searcher', 'builtin:reporter')).toBe(i18n.global.t('toolNames.agent_inspect'))
+})
+
+it('子 Agent 的历史回执和实时快照复用主 Agent 的工具名称、状态点和耗时', async () => {
+  vi.useFakeTimers()
+  const childId = '0123abcd'
+  const run = { childId, agentId: 'builtin:searcher', status: 'completed' }
+  const toolCalls = [
+    { name: 'shell', status: 'success', elapsedMs: 180, shellDescription: '检查合成目录' },
+    { name: 'send_file', status: 'error', elapsedMs: 220, toolLabelOverride: '发送合成文件' },
+  ]
+  const history = message(1, 'tool', { runId: 'parent', toolName: 'agent_inspect',
+    toolResult: { run, round: { number: 1, toolCalls: [{ name: 'send_file', status: 'error' }] } } })
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h('div', [
+    h(GuguChatSubagentStatus, { sessionId: 12, messages: [history] }),
+    h(GuguChatToolBubble, { msg: message(2, 'tool', {
+      toolName: 'call_tool', toolDisplayName: 'shell', shellDescription: '检查合成目录', toolStatus: 'success', toolDurationMs: 180,
+    }), sessionId: 12, expanded: false }),
+  ]) })
+  app.use(i18n)
+  const read = vi.fn(async () => ({ run, rounds: [{ number: 1, toolCalls }] }))
+  app.provide(chatSubagentSnapshotKey, { read, subscribe: () => () => {} })
+  document.body.append(host)
+  app.mount(host)
+  try {
+    host.querySelector<HTMLButtonElement>('.subagent-trigger')!.click()
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('.subagent-row')!.click()
+    await nextTick()
+    const rows = () => [...host.querySelectorAll('.subagent-preview .tool-event-head')]
+    expect(rows()[0]?.querySelector('.tool-event-label')?.textContent).toBe(i18n.global.t('toolNames.send_item'))
+    await vi.advanceTimersByTimeAsync(100)
+    await nextTick()
+    expect(read).toHaveBeenCalledWith(12, 'parent', childId)
+    const main = host.querySelector('.tool-detail-row .tool-event-head')
+    for (const selector of ['.tool-event-label', '.tool-event-state', '.tool-event-duration']) {
+      expect(rows()[0]?.querySelector(selector)?.textContent).toBe(main?.querySelector(selector)?.textContent)
+    }
+    expect(rows()[0]?.querySelector('.tool-event-state')?.classList.contains('is-success')).toBe(true)
+    expect(rows()[1]?.querySelector('.tool-event-label')?.textContent).toBe('发送合成文件')
+  } finally {
+    app.unmount()
+    host.remove()
+    vi.useRealTimers()
+  }
 })
 
 it.each([

@@ -5,8 +5,8 @@
       <RefreshButton :loading="loading" @click="load" :title="t('adminExtraUi.refreshRisk')" />
     </div>
 
-    <div v-if="loading && !items.length" class="state-empty">{{ t('adminExtraUi.loading') }}</div>
-    <div v-else-if="!items.length" class="state-empty">{{ t('adminExtraUi.noRisk') }}</div>
+    <div v-if="loading && !items.length" class="admin-state admin-state--compact">{{ t('adminExtraUi.loading') }}</div>
+    <div v-else-if="!items.length" class="admin-state admin-state--compact">{{ t('adminExtraUi.noRisk') }}</div>
     <div v-else class="risk-list">
       <article v-for="user in items" :key="user.id" class="risk-row">
         <div class="risk-identity">
@@ -147,7 +147,6 @@ onMounted(load)
 .event-item { display: grid; grid-template-columns: 150px 1fr 120px; gap: 10px; padding: 5px 0; color: rgba(255,255,255,0.6); font-size: 12px; }
 .event-item code { color: rgba(180,190,230,0.8); }
 .event-item time { color: rgba(255,255,255,0.35); }
-.state-empty { padding: 60px; text-align: center; color: rgba(255,255,255,0.25); font-size: 13px; }
 .confirm-mask { position: fixed; inset: 0; z-index: 9100; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); backdrop-filter: blur(4px); }
 .confirm-box { width: 360px; padding: var(--space-xl); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; background: rgba(24,25,42,0.97); box-shadow: 0 12px 42px rgba(0,0,0,0.35); }
 .confirm-box h3 { margin: 0 0 10px; color: rgba(255,255,255,0.9); font-size: 16px; }

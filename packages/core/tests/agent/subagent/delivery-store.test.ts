@@ -67,10 +67,29 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
       expect(await store.complete(parent, child.runId, { status: 'completed', finalMessage: '原坐标加密结果' })).toBe(true)
       expect((await store.resolveConversation(nextParent, child.childId))?.delivery.outcome)
         .toMatchObject({ finalMessage: '原坐标加密结果' })
-      const service = createSubagentService({ ...communicationPorts(reopened.runtime.db, secret), deliveries: store })
+      const service = createSubagentService({ ...communicationPorts(reopened.runtime.db, secret), deliveries: store,
+        childCheckpoints: {
+          async read(identity) {
+            if (identity.runId !== child.runId) return null
+            return { identity, round: 1, status: 'completed', displayTimeline: [
+              { kind: 'tool', roundId: `${child.runId}:1`, toolName: 'call_tool', toolStatus: 'success',
+                toolInput: { tool_name: 'shell', arguments: { description: '检查合成目录', command: '合成命令' } },
+                toolResult: '合成原始输出', toolDurationMs: 180 },
+            ] } as RunCheckpoint<unknown>
+          },
+        },
+      })
       expect(await service.inspect(nextParent, child.childId)).toMatchObject({ run: { childId: child.childId, status: 'completed' } })
       expect(await service.inspect(nextParent, child.childId, undefined, 1, true))
         .toMatchObject({ task: '合成任务', finalMessage: '原坐标加密结果' })
+      const snapshot = await service.snapshot(nextParent, child.childId)
+      expect(snapshot?.rounds[0]?.toolCalls).toEqual([
+        { name: 'shell', shellDescription: '检查合成目录', status: 'success', elapsedMs: 180 },
+      ])
+      expect(await service.inspect(nextParent, child.childId)).toMatchObject({
+        rounds: [{ toolCalls: [{ name: 'call_tool', status: 'success', elapsedMs: 180 }] }],
+      })
+      await expect(service.snapshot(stranger, child.childId)).resolves.toBeNull()
       expect(await service.inspect(nextParent)).toMatchObject({ runs: [{ childId: child.childId, status: 'completed' }] })
       expect(await service.cancel(nextParent, child.childId)).toEqual({ childId: child.childId, agentId: 'builtin:searcher', status: 'completed' })
       await expect(service.inspect(stranger, child.childId)).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })

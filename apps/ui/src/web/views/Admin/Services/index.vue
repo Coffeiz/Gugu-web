@@ -1,9 +1,9 @@
 <template>
   <div class="svc-page">
-    <div class="svc-head">
+    <div class="page-header page-header--inset">
       <div>
-        <h2 class="svc-title">{{ t('adminServices.title') }}</h2>
-        <p class="svc-sub">{{ t('adminServices.description') }}</p>
+        <h2 class="page-title">{{ t('adminServices.title') }}</h2>
+        <p class="page-desc">{{ t('adminServices.description') }}</p>
       </div>
       <div class="svc-head-right">
         <span class="svc-deps">
@@ -131,10 +131,8 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
 
 <style scoped>
-.svc-page { padding: 28px calc(var(--space-xl) + var(--space-sm)); color: rgba(255,255,255,0.9); }
-.svc-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: calc(var(--space-lg) + var(--space-xs)); }
-.svc-title { font-size: 18px; font-weight: 700; margin: 0; }
-.svc-sub { font-size: 12px; color: rgba(255,255,255,0.4); margin: var(--space-xs) 0 0; }
+.svc-page > .page-header { margin-bottom: var(--space-lg); }
+.svc-page { padding: var(--admin-page-top) var(--admin-page-inset); color: rgba(255,255,255,0.9); }
 .svc-head-right { display: flex; align-items: center; gap: var(--space-md); }
 .svc-deps { display: flex; gap: 6px; }
 .dep { font-size: 11px; padding: 3px 9px; border-radius: 6px; }

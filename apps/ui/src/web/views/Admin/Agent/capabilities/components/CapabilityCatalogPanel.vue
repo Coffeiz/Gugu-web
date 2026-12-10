@@ -24,7 +24,7 @@
     <div v-if="props.mcpError" class="llm-msg llm-msg--error">{{ props.mcpError }}</div>
     <div v-else-if="props.mcpSaved" class="mcp-platform-saved">{{ t('capabilityUi.mcpSaved') }}</div>
     <div v-if="error" class="llm-msg llm-msg--error">{{ error }}</div>
-    <div v-else-if="loading && !catalog" class="presets-loading">{{ t('capabilityUi.loading') }}</div>
+    <div v-else-if="loading && !catalog" class="admin-state admin-state--compact">{{ t('capabilityUi.loading') }}</div>
     <template v-else-if="catalog">
       <div class="capability-catalog-summary">
         <span>{{ t('capabilityUi.tools') }} {{ catalog.tools.length }}</span>

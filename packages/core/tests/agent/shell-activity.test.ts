@@ -73,6 +73,13 @@ it('只有可以归因的搜索退出码才显示未找到匹配，历史摘要�
   expect(event).toMatchObject({ shellDescription: '搜索项目文件', shellActivity: { action: 'search', target: 'src', noMatches: true }, detailsAvailable: true })
   expect(event).not.toHaveProperty('toolInput')
   expect(event).not.toHaveProperty('toolResult')
+  const [wrapped] = projectAgentTimelineEvents([{ id: 2, displayTimeline: [
+    { kind: 'tool', toolName: 'call_tool', toolInput: { tool_name: 'shell',
+      arguments: { command: 'rg synthetic-token src', description: '搜索项目文件' } }, toolResult: miss },
+  ] }])
+  expect(wrapped).toMatchObject({ toolName: 'call_tool', toolDisplayName: 'shell', shellDescription: '搜索项目文件' })
+  expect(wrapped).not.toHaveProperty('toolInput')
+  expect(wrapped).not.toHaveProperty('toolResult')
 })
 
 it('单条未匹配的命令只展示可执行文件名，保留已识别动作和复杂命令的处理', () => {

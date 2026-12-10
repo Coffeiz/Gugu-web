@@ -58,9 +58,9 @@
           </div>
         </div>
 
-        <div v-if="presetsLoading" class="presets-loading">{{ t('agent.loading') }}</div>
+        <div v-if="presetsLoading" class="admin-state admin-state--compact">{{ t('agent.loading') }}</div>
 
-        <p v-else-if="!presets.length" class="presets-loading">暂无模型预设</p>
+        <p v-else-if="!presets.length" class="admin-state admin-state--compact">暂无模型预设</p>
         <div v-else class="preset-list">
           <div
             v-for="p in presets"
@@ -658,17 +658,6 @@ onMounted(async () => {
 <style scoped>
 .agent-page { min-height: 100%; display: flex; flex-direction: column; }
 
-.page-header {
-  padding: calc(var(--space-xl) + var(--space-sm)) calc(var(--space-xl) + var(--space-md)) 0;
-  flex-shrink: 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-.page-header-actions { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: var(--space-xs); }
-.page-header-actions > .data-header-control { height: 32px; box-sizing: border-box; }
-.page-title { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1; }
-.page-desc  { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 6px; }
 
 /* ── 标签栏 ── */
 .agent-tabs, .behavior-tabs {

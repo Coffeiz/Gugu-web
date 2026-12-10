@@ -417,9 +417,10 @@ export function createImProductionResources(options: ImProductionResourcesOption
       base: builtins,
       directory: mcpTools.directory,
       authorize: authorizeTool,
-      runtime: { dispatchForAgent(owner, server, name, args, signal) {
+      confirmation: ownerTools?.mcpConfirmation,
+      runtime: { dispatchForAgent(owner, server, name, args, signal, authorize) {
         return mcpTools.dispatch(owner, server, name, args, signal, async current =>
-          current.confirm_mode === 'auto' && await authorizeTool(identity, name))
+          await authorizeTool(identity, name) && (authorize ? await authorize() : current.confirm_mode === 'auto'))
       } },
     }) : builtins
     let snapshotReads = 0

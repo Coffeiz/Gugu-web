@@ -5,7 +5,7 @@ import type { createSubagentDeliveryStore } from './delivery-store.js'
 import type { DelegatedAgentInput } from './contracts.js'
 import { delegatedTerminalOutcome } from './runner.js'
 import { searcherDefinition } from './searcher/definition.js'
-import { toolDisplayIdentity } from '../sessions/tool-labels.js'
+import { projectToolDisplayFields } from '../sessions/tool-labels.js'
 import { searcherModuleIds } from './searcher/context.js'
 
 export class SubagentServiceError extends Error {
@@ -53,7 +53,7 @@ export function createSubagentService(ports: {
     return outcome?.status ?? (checkpoint?.status === 'running' || checkpoint?.status === 'waiting' ? checkpoint.status : saved)
   }
 
-  return {
+  const service = {
     async catalog(identity: RunIdentity) {
       try { await binding(identity) }
       catch (error) { if (error instanceof SubagentServiceError) return []; throw error }
@@ -156,7 +156,7 @@ export function createSubagentService(ports: {
           messages: items.filter(item => item.kind === 'assistant' && item.text && (!finalMessage || item.text.trim() !== finalMessage)).slice(-2)
             .map(item => item.text!.slice(0, 600)),
           toolCalls: items.filter(item => item.kind === 'tool' && item.toolName).slice(-8)
-            .map(item => ({ name: presentation ? toolDisplayIdentity(item.toolName, item.toolInput).name : item.toolName!,
+            .map(item => ({ ...(presentation ? projectToolDisplayFields(item) : { name: item.toolName! }),
               status: item.toolStatus ?? 'unknown',
               ...(item.toolDurationMs !== undefined ? { elapsedMs: item.toolDurationMs } : {}) })),
         }
@@ -184,6 +184,20 @@ export function createSubagentService(ports: {
       const executions = await ports.deliveries.activeExecutions(parent)
       const results = await Promise.allSettled(executions.map(execution => ports.requestCancellation(execution)))
       if (results.some(result => result.status === 'rejected')) throw new Error('子运行取消请求未全部提交')
+    },
+  }
+  return {
+    ...service,
+    async snapshot(parent: RunIdentity, childId: string) {
+      try {
+        const result = await service.inspect(parent, childId, undefined, 1, true)
+        return result.view === 'run'
+          ? { run: result.run, rounds: result.rounds, task: result.task, finalMessage: result.finalMessage }
+          : null
+      } catch (error) {
+        if (error instanceof SubagentServiceError && ['RUN_NOT_FOUND', 'AGENT_UNAVAILABLE'].includes(error.code)) return null
+        throw error
+      }
     },
   }
 }

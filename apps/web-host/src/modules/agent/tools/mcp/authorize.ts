@@ -16,9 +16,11 @@ export function createWebAgentMcpRunAuthorization(pool: Pick<Pool, 'query'>, lea
 
       const active = await pool.query(`SELECT 1 FROM conversation_sessions s
         JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
+        JOIN users u ON u.id=s.user_id
         WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3
           AND d.run_id=$3 AND d.state='selected' AND d.token=$4 AND d.fence=$5
-          AND d.lease_expires_at>clock_timestamp()`,
+          AND d.lease_expires_at>clock_timestamp() AND NOT d.cancel_requested
+          AND u.is_active AND COALESCE(u.account_status,'active')='active'`,
       [expected.ownerId, expected.sessionId, expected.runId, lease.token, lease.fence])
       signal?.throwIfAborted()
       return active.rowCount === 1
