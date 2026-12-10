@@ -255,7 +255,7 @@ try {
     clientId: string
     controller: AbortController
     done: Promise<void>
-    result?: { text: string; userMessageId: number } | CoreError
+    result?: Awaited<ReturnType<typeof compactDesktopConversation>> | CoreError
   }>()
   function readCompactionEvents(id: number, runId: string | undefined, after: number, stateOnly: boolean) {
     const entry = runId ? compactions.get(runId) : [...compactions.values()].find(item => item.sessionId === id && !item.result)
@@ -274,7 +274,9 @@ try {
         if (status === 'cancelled') events.push({ type: 'done', interrupted: true, cancelled: true })
         else events.push({ type: 'error', message: result.message })
       } else {
-        events.push({ type: 'content', text: result.text }, { type: 'done' })
+        if (result.marker) events.push({ type: 'display_event', item: result.marker, command_reply: true })
+        else events.push({ type: 'content', text: result.text })
+        events.push({ type: 'done', command_reply: true })
       }
     }
     return { runId: entry.runId, status, cursor: events.length, events: stateOnly ? [] : events.slice(after), hasMore: false,

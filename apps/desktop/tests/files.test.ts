@@ -11,7 +11,8 @@ import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { createHash } from 'node:crypto'
 import { lstat, mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { desktopFiles } from '../src/main/files/ipc'
@@ -379,6 +380,82 @@ it('拖出解析已选工作区的文件和目录，拒绝链接和越界路径'
   }
 })
 
+it('按绝对路径处理文件和文件夹时不等待无关工作区的项目资料', async () => {
+  picked = join(directory, '无关工作区')
+  await mkdir(picked)
+  let failProject = false
+  files = desktopFiles(join(directory, 'Gugu-data'), native, join(directory, 'app', 'workspaces.json'), undefined, async () => {
+    if (failProject) throw new Error('无关项目资料不可用')
+    return { name: '合成项目', startDate: '', createdAt: '2026-12-01', deletedAt: null }
+  })
+  const { id } = await call({ action: 'workspace-add' }) as { id: string }
+  await call({ action: 'project-workspace-binding', projectId: 12, directoryId: id, bound: true })
+  const folder = join(await files.personalRoot(), '合成目录')
+  await mkdir(folder)
+  const child = join(folder, '合成.txt')
+  await writeFile(child, '合成文件')
+  failProject = true
+
+  const signal = new AbortController().signal
+  const { groups } = await files.globalFileSearch([child, folder], 'OR', 2, signal)
+  expect(groups).toMatchObject([
+    { type: 'file', items: [{ path_file: { location: { value: child } } }] },
+    { type: 'folder', items: [{ path_file: { location: { value: folder } } }] },
+  ])
+  await expect(files.openAgentFolder(folder, signal)).resolves.toMatchObject({ file: { location: { value: folder } } })
+  await expect(files.agentLibraryFileReference({ path: child }, signal)).resolves.toMatch(/^path-/u)
+  await expect(files.agentReadSendFile(child, signal)).resolves.toMatchObject({ data: Buffer.from('合成文件') })
+  for (const [path, kind] of [[child, 'file'], [folder, 'folder']] as const) {
+    const link = await call({ action: 'resolve-library-link', url: pathToFileURL(path).href }) as { id: string; kind: string }
+    expect(link).toMatchObject({ kind })
+    await expect(files.resolveWorkspaceReference(link.id)).resolves.toMatchObject({ path })
+  }
+  const input = { path: folder, kind: 'folder' }
+  const expected = await files.agentTrashLibraryItem(input, signal)
+  expect(typeof expected).toBe('string')
+  expect(trashed).toEqual([])
+  await expect(files.agentTrashLibraryItem({ ...input, expected }, signal)).resolves.toBe(true)
+  expect(trashed).toEqual([folder])
+  expect(await readFile(join(directory, '系统回收站测试项-1', '合成.txt'), 'utf8')).toBe('合成文件')
+})
+
+it('定向废纸篓校验支持项目和工作区，并拒绝库外路径、根目录、链接及被替换的目标', async () => {
+  picked = join(directory, '绑定工作区')
+  await mkdir(picked)
+  files = desktopFiles(join(directory, 'Gugu-data'), native, join(directory, 'app', 'workspaces.json'), undefined,
+    async () => ({ name: '合成项目', startDate: '2026-12-01', createdAt: '2026-12-01', deletedAt: null }))
+  await call({ action: 'workspace-add' })
+  await call({ action: 'upload', directoryId: 'project:12', path: '项目文件.txt', data: bytes('项目正文') })
+  const projectRoot = await files.agentProjectFilePath(12)
+  expect(projectRoot).not.toBeNull()
+  const projectPath = join(projectRoot!, '项目文件.txt')
+  const workspacePath = join(picked, '待删除目录')
+  await mkdir(workspacePath)
+  const outside = join(directory, '库外.txt')
+  await writeFile(outside, '库外')
+
+  const signal = new AbortController().signal
+  const preflight = (path: string, kind = 'file') => files.agentTrashLibraryItem({ path, kind }, signal)
+  const projectVersion = await preflight(projectPath)
+  expect(typeof projectVersion).toBe('string')
+  const folderVersion = await preflight(workspacePath, 'folder')
+  expect(typeof folderVersion).toBe('string')
+  await expect(preflight(workspacePath)).resolves.toBeNull()
+  await expect(preflight(picked, 'folder')).resolves.toBeNull()
+  await expect(preflight(outside)).resolves.toBeNull()
+  if (process.platform !== 'win32') {
+    const link = join(picked, '链接.txt')
+    await symlink(outside, link)
+    await expect(preflight(link)).resolves.toBeNull()
+  }
+  await rename(projectPath, join(dirname(projectPath), '原文件.txt'))
+  await writeFile(projectPath, '替换后的文件')
+  await expect(files.agentTrashLibraryItem({ path: projectPath, kind: 'file', expected: projectVersion }, signal)).resolves.toBeNull()
+  expect(trashed).toEqual([])
+  await expect(files.agentTrashLibraryItem({ path: workspacePath, kind: 'folder', expected: folderVersion }, signal)).resolves.toBe(true)
+  expect(trashed).toEqual([workspacePath])
+})
+
 it('按名称打开个人文件根目录中的文件夹，其他位置的同名目录仍需准确路径', async () => {
   const root = await files.personalRoot()
   const path = join(root, '报价方案')
@@ -526,6 +603,23 @@ it('展示文件支持唯一文件名和本轮绝对引用，同名时要求准�
   await writeFile(join(root, '合成.jpg'), '另一份合成图片')
   await expect(files.resolvePresentation('合成.jpg')).resolves.toMatchObject({ error: expect.stringContaining('同名') })
   await expect(files.resolvePresentation('/personal/资料/合成.jpg')).resolves.toMatchObject(match)
+})
+
+it('批量发送能为同目录 Markdown 和 Word 的宿主绝对路径生成文件库引用', async () => {
+  const root = await files.personalRoot()
+  const folder = join(root, '成品')
+  await mkdir(folder)
+  const signal = new AbortController().signal
+  for (const ext of ['md', 'docx']) {
+    const path = join(folder, `合成报告.${ext}`)
+    await writeFile(path, '合成文件')
+    await expect(files.openAgentFolder(path, signal)).resolves.toHaveProperty('error')
+    const referenceId = await files.agentLibraryFileReference({ path }, signal)
+    expect(referenceId).toMatch(/^path-/)
+    await expect(files.agentPresentFileReference({ path, referenceId, referenceOnly: true }, signal))
+      .resolves.toMatchObject({ opened: true, name: '合成报告', ext, referenceId })
+  }
+  await expect(files.agentLibraryFileReference({ path: join(root, '不存在.md') }, signal)).resolves.toBeNull()
 })
 
 it('图片按用户偏好选择预览或系统打开，不支持预览的文件交给系统', () => {

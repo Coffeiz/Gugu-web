@@ -224,13 +224,17 @@ export function createDesktopChatEventStream(
           if (terminal) return
           // 原生 IPC 的回复和推送走不同通道。短命令已落库时，用同一条发送回执确认完成。
           if (!runId && !errorSent && persistedUser && command.action === 'send'
-            && !command.attachments?.length && !command.references?.length
-            && parseAgentCommand(command.text)?.name === 'workspace') {
+            && !command.attachments?.length && !command.references?.length) {
+            const name = parseAgentCommand(command.text)?.name
             const reply = messages[messages.indexOf(persistedUser) + 1]
-            if (reply?.role === 'assistant' && !reply.runId && reply.text.trim()) {
-              if (!contentReceived) push({ type: 'content', text: reply.text })
-              terminal = { type: 'done', command_reply: true }
-              return
+            if ((name === 'workspace' || name === 'compact') && reply?.role === 'assistant' && !reply.runId) {
+              const marker = name === 'compact' ? reply.toolTimeline?.find(item => item.kind === 'context_compacted') : undefined
+              if (marker || reply.text.trim()) {
+                if (marker) push({ type: 'display_event', item: marker, command_reply: true })
+                else if (!contentReceived) push({ type: 'content', text: reply.text })
+                terminal = { type: 'done', command_reply: true }
+                return
+              }
             }
           }
           const outcome = runId ? messages.findLast(message => message.runId === runId && message.runOutcome)?.runOutcome : undefined

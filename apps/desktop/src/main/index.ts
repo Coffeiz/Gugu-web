@@ -56,6 +56,7 @@ import { DESKTOP_CHANNELS, type DesktopAppearancePreferences, type DesktopProjec
 import { registerChatFabWindow } from './chat-fab-window.js'
 import { registerPreviewWindows } from './preview-windows.js'
 import { registerProjectWindows } from './project-windows.js'
+import { createWorkspaceWindowOrder } from './workspace-window-order.js'
 import { createDroppedFileReferences } from './files/dropped-references.js'
 import { desktopLogHandlers } from './log/read.js'
 import { createDesktopRuntimeLog, desktopLogSinks } from './log/index.js'
@@ -75,7 +76,7 @@ import {
   shell,
 } from 'electron'
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
-import { lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -176,6 +177,7 @@ else {
   let transitioning = false
   let tray: Tray | undefined
   let openMainWindow = () => {}
+  let activateWorkspace = () => {}
   let workspaceWindow: BrowserWindow | undefined
   let disposeWorkspace: (keep?: BrowserWindow) => Promise<void> = async () => {}
   const installationDirectory = app.getPath('userData')
@@ -198,7 +200,7 @@ else {
   app.on('window-all-closed', () => {
     if (!desktopPlatform().mac && !tray && !transitioning && !applicationClosing) app.quit()
   })
-  app.on('second-instance', () => openMainWindow())
+  app.on('second-instance', () => activateWorkspace())
 
   async function startWorkspace(
     workspaces: Awaited<ReturnType<typeof createDesktopWorkspaces>>,
@@ -226,6 +228,7 @@ else {
       if (shutdown) return shutdown
       closing = true
       openMainWindow = () => {}
+      activateWorkspace = () => {}
       gatewayPower?.close()
       if (tray && !tray.isDestroyed()) tray.destroy()
       tray = undefined
@@ -669,46 +672,11 @@ else {
           return droppedReferences.resolve(params.id, true)
         if (method === 'agent.files.resolve' && Object.keys(params).length === 1 && typeof params.path === 'string')
           return files.agentResolveFile(params.path)
-        if (method === 'agent.files.libraryFileReference' && Object.keys(params).length === 1
-          && typeof params.path === 'string' && isAbsolute(params.path) && params.path.length <= 4096) {
-          const path = params.path
-          const { groups } = await files.globalFileSearch([path], 'OR', 1, signal)
-          const hit = groups.find(group => group.type === 'file')?.items.find(item => item.path_file.location.value === path)
-          if (!hit) return null
-          const { directoryId, relativePath } = hit.path_file
-          const reference = await files.handlers[DESKTOP_CHANNELS.files]!({ action: 'reference', directoryId, path: relativePath })
-          if (!reference || typeof reference !== 'object' || !('id' in reference) || typeof reference.id !== 'string') return null
-          const file = await files.resolveWorkspaceReference(reference.id)
-          signal.throwIfAborted()
-          return file?.path === path ? reference.id : null
-        }
-        if (method === 'agent.files.deleteItem') {
-          const { path, kind, expected } = params
-          if (typeof path !== 'string' || !isAbsolute(path) || path.length > 4096
-            || (kind !== 'file' && kind !== 'folder') || (expected !== undefined && typeof expected !== 'string')
-            || Object.keys(params).length !== (expected === undefined ? 2 : 3))
-            throw new DesktopError('invalid_request', '废纸篓请求无效')
-          const { groups } = await files.globalFileSearch([path], 'OR', 2, signal)
-          const hit = groups.find(group => group.type === kind)?.items.find(item =>
-            item.path_file.relativePath && item.path_file.location.value === path)
-          if (!hit) return null
-          const { directoryId, relativePath } = hit.path_file
-          const reference = await files.handlers[DESKTOP_CHANNELS.files]!({ action: 'reference', directoryId, path: relativePath, kind })
-          if (!reference || typeof reference !== 'object' || !('id' in reference) || typeof reference.id !== 'string') return null
-          const item = await files.resolveWorkspaceReference(reference.id)
-          if (!item || item.path !== path) return null
-          const target = await desktopTrashTarget(path, dirname(path))
-          const info = await lstat(path, { bigint: true })
-          if (target.path !== path || [info.dev, info.ino, info.birthtimeNs].join('.') !== item.fileIdentity
-            || (kind === 'folder' ? !info.isDirectory() : !info.isFile())
-            || [info.dev, info.ino, info.mode, info.ctimeNs].join(':') !== target.identity) return null
-          const version = JSON.stringify([reference.id, target.identity])
-          if (expected === undefined) return version
-          if (version !== expected) return null
-          signal.throwIfAborted()
-          await shell.trashItem(path)
-          return true
-        }
+        if (method === 'agent.files.libraryFileReference')
+          return files.agentLibraryFileReference(params, signal)
+        if (method === 'agent.files.present' && params.referenceOnly === true && params.hostIdentity === undefined)
+          return files.agentPresentFileReference(params, signal)
+        if (method === 'agent.files.deleteItem') return files.agentTrashLibraryItem(params, signal)
         if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
           && typeof params.path === 'string' && params.path.length <= 4096 && typeof params.referenceOnly === 'boolean') {
           return files.openAgentFolder(params.path, signal, params.referenceOnly ? undefined : path => shell.openPath(path))
@@ -882,6 +850,8 @@ else {
         const stop = chatFab.watchMain(window)
         scope.add(() => { if (!window.isDestroyed()) stop() })
       }
+      const workspaceWindowOrder = createWorkspaceWindowOrder()
+      scope.add(workspaceWindowOrder.dispose)
       const createWindow = async (staging = false) => {
         const size = staging ? previousBounds : smoke ? undefined : mainWindowSize.read()
         const display = size?.x !== undefined && size.y !== undefined
@@ -894,6 +864,7 @@ else {
         mainWindow = window
         workspaceWindow = window
         if (!staging) bindChatFab(window)
+        workspaceWindowOrder.track(window, true)
         if (!smoke) {
           const saveBounds = () => {
             try {
@@ -1194,11 +1165,13 @@ else {
       }
       const projectWindows = registerProjectWindows({
         ipc: scope.ipc,
+        trackWindow: workspaceWindowOrder.track,
         mainWindow: () => mainWindow, uiUrl: trustedUiUrl, preload, quitting: () => quitting,
         trustsChatPanel: chatFab.trustsPanel, readProject, dataDirectory, isWorkspaceBoundToProject: files.isWorkspaceBoundToProject,
       })
       const previewWindowManager = registerPreviewWindows({
         ipc: scope.ipc,
+        trackWindow: workspaceWindowOrder.track,
         mainWindow: () => mainWindow, uiUrl: trustedUiUrl, preload, dataDirectory,
         trustsProject: projectWindows.trusts,
         trustsChatPanel: chatFab.trustsPanel,
@@ -1399,7 +1372,15 @@ else {
       const onActivate = () => {
         // 独立聊天可见时，应用激活不应额外恢复或聚焦工作台。
         if (chatFab.hasVisibleDetachedWindow()) return
+        // Dock 激活会交回当前窗口层级，只有工作区没有可见窗口时才打开主窗口。
+        if (workspaceWindowOrder.front()) return
         openMainWindow()
+      }
+      activateWorkspace = () => {
+        if (closing || quitting || transitioning || chatFab.hasVisibleDetachedWindow()) return
+        const front = workspaceWindowOrder.front()
+        if (front) front.focus()
+        else openMainWindow()
       }
       powerMonitor.on('suspend', onSuspend)
       powerMonitor.on('resume', onResume)
@@ -1436,6 +1417,7 @@ else {
           if (mainWindow === previousWindow) mainWindow = undefined
         })
         bindChatFab(previousWindow)
+        workspaceWindowOrder.track(previousWindow, true)
       }
       const window = mainWindow ?? await createWindow(Boolean(previousWindow))
       if (window.isDestroyed()) throw new DesktopError('startup_failed', '工作区窗口未能打开')

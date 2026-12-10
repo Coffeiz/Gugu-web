@@ -1526,20 +1526,21 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await vi.waitFor(() => expect(resumedEvents[0]).toMatchObject({ type: 'projected',
         event: { type: '_context_compaction', phase: 'started' } }))
       release()
-      const expected = '上下文已经整理好了，旧对话已压缩为摘要。'
+      const marker = expect.objectContaining({ kind: 'context_compacted', eventId: expect.any(String) })
       const persisted = expect.arrayContaining([
         expect.objectContaining({ text: '合成回答 11' }),
         expect.objectContaining({ text: '/compact', clientMessageId: request.operationId }),
-        expect.objectContaining({ text: expected }),
+        expect.objectContaining({ text: '', toolTimeline: [marker] }),
       ])
       await expect(pending).resolves.toEqual(persisted)
       await expect(resumed).resolves.toEqual(persisted)
-      expect(resumedEvents).toContainEqual(expect.objectContaining({ type: 'content', text: expected }))
+      expect(resumedEvents).toContainEqual(expect.objectContaining({ type: 'projected',
+        event: { type: 'display_event', item: marker, command_reply: true } }))
       expect(events.slice(1)).toEqual([
         expect.objectContaining({ type: 'session_id', session_id: id, user_message_id: expect.any(Number) }),
         expect.objectContaining({ type: 'projected', event: { type: '_context_compaction', phase: 'completed', reason: 'manual_compact' } }),
-        expect.objectContaining({ type: 'content', text: expected }),
-        expect.objectContaining({ type: 'projected', event: { type: 'done' } }),
+        expect.objectContaining({ type: 'projected', event: { type: 'display_event', item: marker, command_reply: true } }),
+        expect.objectContaining({ type: 'projected', event: { type: 'done', command_reply: true } }),
       ])
       await expect(command(request)).resolves.toEqual(persisted)
       expect(providerStarted).toHaveBeenCalledTimes(1)

@@ -66,6 +66,7 @@ function currentPreviewWorkspace(response: Response) {
 async function callPreviewCore(endpoint: string, method: string, args: unknown[], checkingWorkspace = false): Promise<DesktopReply<unknown>> {
   const response = await fetch(endpoint, {
     method: 'POST',
+    ...(method === 'appearance' ? { signal: AbortSignal.timeout(10_000) } : {}),
     headers: { 'Content-Type': 'application/json',
       ...(!checkingWorkspace && previewWorkspace ? { 'X-Gugu-Workspace': previewWorkspace } : {}) },
     body: JSON.stringify({ method, args }),

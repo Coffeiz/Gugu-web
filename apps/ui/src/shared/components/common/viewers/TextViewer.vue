@@ -1,5 +1,9 @@
 <template>
   <div ref="viewerRoot" class="tv-wrap">
+    <DocumentFindBar v-if="findAvailable" ref="findBar" v-model="findQuery"
+      :open="findOpen" :current="findCurrent" :total="findTotal"
+      :can-edit="isMarkdownFile && editable && !editing"
+      @open="openFind" @close="closeFind()" @step="stepFind" @edit="startEdit" />
     <div v-if="loading" class="tv-status">
       <div class="tv-spinner" />
       <span>{{ t('viewerUi.loading') }}</span>
@@ -94,9 +98,6 @@
       </div>
     </template>
     <div v-else ref="tvScroll" class="tv-scroll" @scroll="onScroll">
-      <button v-if="editable" class="tv-edit-toggle" :title="t('viewerUi.edit')" @click="startEdit">
-        <Icon name="action.edit" :size="13" />
-      </button>
       <!-- Markdown 渲染；txt/代码类扩展名走上面的 CodeMirror，不会落到这里 -->
       <div v-if="mdHtml" ref="mdRoot" class="tv-md" v-html="mdHtml" @click="onMdClick" />
     </div>
@@ -108,6 +109,8 @@
 import { ref, watch, nextTick, computed, defineAsyncComponent, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import DocumentFindBar from './DocumentFindBar.vue'
+import { useDocumentFind } from './useDocumentFind'
 import SelectionToolbar from '../selection/SelectionToolbar.vue'
 import { readRenderedSelection } from '../selection/selectionDraft'
 import Icon from '@/components/common/icons/Icon.vue'
@@ -431,6 +434,15 @@ const saveError = ref('')
 
 const cmView       = ref<any>(null)   // 当前 CodeMirror 的 EditorView 实例（@ready 拿到；EditorView 动态导入，标 any）
 const cmExtensions = ref<any[]>([])     // 基础扩展 + 按需加载的语言扩展（CM6 扩展类型复杂，标 any）
+let editorFind: typeof import('./documentFindEditor') | undefined
+const findAvailable = computed(() => !loading.value && !error.value && !isHtmlFile.value && (isMarkdownFile.value || isCodeExt.value))
+const { bar: findBar, open: findOpen, query: findQuery, current: findCurrent, total: findTotal,
+  show: openFind, close: closeFind, step: stepFind } = useDocumentFind({
+  available: findAvailable, root: viewerRoot, markdown: mdRoot, viewport: tvScroll, editor: cmView,
+  content: () => isMarkdownFile.value && !editing.value ? mdHtml.value : editText.value,
+  fileKey: () => props.fileKey,
+  editorMarks: (...args) => editorFind?.updateEditorFind(...args),
+})
 let cmLoadSeq = 0
 
 // vue-codemirror 的 <Codemirror> 组件内部本来就默认带了一份 basicSetup（含行号+代码折叠两个
@@ -451,7 +463,8 @@ async function ensureCm() {
 
 async function loadCmExtensions(ext: string, source = '') {
   const cm = await ensureCm()
-  const { acceptCompletion } = await import('@codemirror/autocomplete')
+  const [{ acceptCompletion }, find] = await Promise.all([import('@codemirror/autocomplete'), import('./documentFindEditor')])
+  editorFind = find
   const theme = cm.EditorView.theme({
     '&': { height: '100%', fontSize: 'var(--tv-font-size, 13px)' },
     '&.cm-focused': { outline: 'none' },
@@ -464,7 +477,7 @@ async function loadCmExtensions(ext: string, source = '') {
   })
   const loader = CM_LANG_LOADERS[(ext || '').toUpperCase()]
   const langExt = loader ? await loader(source) : null
-  cmExtensions.value = [theme, cm.EditorView.lineWrapping, cm.highlighting, ...(langExt ? [langExt] : []),
+  cmExtensions.value = [theme, cm.EditorView.lineWrapping, cm.highlighting, find.documentFindExtension, ...(langExt ? [langExt] : []),
     // 补全菜单打开时 Tab 接受当前项；没有补全时由 CodeMirror 默认缩进处理。
     cm.keymap.of([{ key: 'Tab', run: acceptCompletion }]),
   ]
@@ -1139,20 +1152,6 @@ onBeforeUnmount(() => {
 .tv-html-canvas-fit { position: relative; flex: 0 0 auto; overflow: hidden; }
 .tv-html-frame-canvas { position: absolute; top: 0; left: 0; transform-origin: top left; }
 
-/* ── 编辑入口（浮在只读视图右上角） ── */
-.tv-edit-toggle {
-  position: absolute; top: 10px; right: 14px; z-index: 2;
-  width: 26px; height: 26px; border-radius: 7px;
-  border: 1px solid var(--border-subtle); background: var(--action-soft); color: var(--action-primary);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-hover-control) var(--motion-ease-standard),
-    border-color var(--motion-hover-control) var(--motion-ease-standard),
-    color var(--motion-hover-control) var(--motion-ease-standard);
-}
-.tv-edit-toggle:hover { background: var(--action-soft-hover); border-color: var(--action-outline); color: var(--action-primary-hover); }
-
 /* ── md 编辑模式底部操作条 ── */
 .tv-edit-bar {
   flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
@@ -1324,8 +1323,6 @@ onBeforeUnmount(() => {
 .tv-md :deep(h3) { font-size: 1.15em; }
 
 .tv-md :deep(p)  { margin: 0.8em 0; }
-.tv-md :deep(a)  { color: var(--action-primary); text-decoration: none; }
-.tv-md :deep(a:hover) { text-decoration: underline; }
 /* 代码块容器 */
 .tv-md :deep(.md-pre) {
   position: relative;

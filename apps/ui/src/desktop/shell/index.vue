@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DesktopWindowsChrome from './components/DesktopWindowsChrome.vue'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 const windowsChrome = (window as Window & { guguWindowChrome?: { platform: string } }).guguWindowChrome?.platform === 'win32'
 import OnboardingModal from '@/components/onboarding/OnboardingModal.vue'
 import { configureOnboardingGuideSave, onboardingGuideState, setOnboardingGuideState, shouldShowOnboarding } from '@/composables/onboarding/useOnboardingGuide'
@@ -324,9 +325,14 @@ onMounted(() => perform(async () => {
     void refreshAppearance().catch(() => { /* 等待下一次偏好更新。 */ })
   })
   pendingOperation.value = localStorage.getItem(PENDING_OPERATION_KEY) ?? ''
-  if (pendingOperation.value) await recoverPendingOperation()
-  const appearance = await refreshAppearance()
-  void syncDesktopFileOpenPreference(appearance.fileOpenPreference).catch(error => showAppError(errorMessage(error)))
+  if (pendingOperation.value) await recoverPendingOperation().catch(reason => {
+    error.value = errorMessage(reason)
+  })
+  const appearance = await refreshAppearance().catch(reason => {
+    error.value = errorMessage(reason)
+    return undefined
+  })
+  if (appearance) void syncDesktopFileOpenPreference(appearance.fileOpenPreference).catch(error => showAppError(errorMessage(error)))
   void desktopData.onboarding().then(state => setOnboardingGuideState(state.guide)).catch(error => showAppError(errorMessage(error)))
   if (route.name === 'home' && !menuNavigationRequested) {
     const defaultView = preferences.defaultView
@@ -369,6 +375,7 @@ onMounted(() => perform(async () => {
     <ActionButton v-if="pendingOperation" fit variant="secondary"
       :disabled="busy" @click="perform(recoverPendingOperation)">{{ $t('pageUi.checkPending') }}</ActionButton>
     <WorkspaceRouteSkeleton v-if="pendingSkeleton" desktop :route-name="pendingSkeleton" />
+    <PageLoadingState v-else-if="activeSection === 'home' && busy" />
     <div v-show="!pendingSkeleton" class="desktop-route-host">
     <DevWorkbench
       v-if="DevWorkbench && activeSection === 'dev-workbench'"

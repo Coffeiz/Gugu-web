@@ -29,6 +29,11 @@ test('聊天流保持前端事件顺序，异常不泄露原文，续看和取�
     userIdFromRequest: () => 'owner-a', service,
   })
   assert.equal((await app.inject({ method: 'POST', url: '/api/v1/agent/chat', payload: { message: 'hi' } })).statusCode, 401)
+  for (const message of ['/compact', '/workspace show']) {
+    const unsupported = await app.inject({ method: 'POST', url: '/api/v1/agent/chat', headers: { authorization: 'test' }, payload: { message } })
+    assert.equal(unsupported.statusCode, 422)
+    assert.match(unsupported.json().detail, /当前网页聊天入口不支持/)
+  }
   const response = await app.inject({ method: 'POST', url: '/api/v1/agent/chat', headers: { authorization: 'test', 'x-client-id': 'client' }, payload: { message: 'hi' } })
   assert.match(response.headers['content-type']!, /^text\/event-stream/)
   const events = response.body.trim().split('\n\n').map(line => JSON.parse(line.slice(6)))

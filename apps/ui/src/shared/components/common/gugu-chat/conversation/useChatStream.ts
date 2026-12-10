@@ -428,6 +428,7 @@ export function useChatStream(options: {
           } else if (evt.type === 'display_event') {
             if (!live()) continue
             const item = evt.item
+            if (item.kind === 'context_compacted' && evt.command_reply === true) receivedAssistantContent = true
             currentRunId = item.runId
             currentRoundId = item.roundId
             if (item.kind === 'tool') {

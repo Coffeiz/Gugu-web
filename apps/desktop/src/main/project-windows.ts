@@ -15,6 +15,7 @@ const projectChannels = new Set<string>([
 export function registerProjectWindows(options: {
   ipc?: Pick<typeof ipcMain, 'handle'>
   mainWindow: () => BrowserWindow | undefined
+  trackWindow?: (window: BrowserWindow) => void
   trustsChatPanel?: (event: IpcMainInvokeEvent) => boolean
   uiUrl: string
   preload: string
@@ -78,6 +79,7 @@ export function registerProjectWindows(options: {
       show: false,
       webPreferences: windowOptions(options.preload).webPreferences,
     })
+    options.trackWindow?.(window)
     secureWindow(window)
     // 项目归属校验与窗口首帧并行，校验完成前只允许读取外观。
     const verification = Promise.resolve().then(() => options.readProject(id))

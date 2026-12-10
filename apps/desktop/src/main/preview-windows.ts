@@ -11,6 +11,7 @@ import { createMainWindowSizeStore, desktopWindowMaterial, presentDesktopSeconda
 export function registerPreviewWindows(options: {
   ipc?: Pick<typeof ipcMain, 'handle'>
   mainWindow: () => BrowserWindow | undefined
+  trackWindow?: (window: BrowserWindow) => void
   uiUrl: string
   preload: string
   dataDirectory?: string
@@ -78,6 +79,7 @@ export function registerPreviewWindows(options: {
       show: false,
       webPreferences: windowOptions(options.preload).webPreferences,
     })
+    options.trackWindow?.(window)
     secureWindow(window)
     const publishState = () => {
       if (!window.isDestroyed()) window.webContents.send(channels.stateChanged, readState(window))

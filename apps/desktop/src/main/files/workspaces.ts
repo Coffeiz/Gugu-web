@@ -165,6 +165,12 @@ export function fileWorkspaces(root: string, registry?: string, protectedRoot?: 
   }
 
   return {
+    async bindingContaining(path: string, managedPersonal: string) {
+      const rows = await load()
+      const current = currentPersonal(rows)
+      if (contains(current === personal ? managedPersonal : current.root, path)) return current
+      return rows.find(row => row.id !== 'personal' && contains(row.root, path))
+    },
     async list() {
       await managedRoots()
       const rows = await load()

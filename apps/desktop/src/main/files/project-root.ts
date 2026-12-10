@@ -37,7 +37,7 @@ async function existingProjectDirectories(root: string, id: number) {
   return result
 }
 
-function projectTarget(root: string, id: number, project: Awaited<ReturnType<ReadProjectFilesMetadata>>) {
+export function projectTarget(root: string, id: number, project: Awaited<ReturnType<ReadProjectFilesMetadata>>) {
   const date = project.startDate || project.createdAt
   const normalizedDate = /^\d{4}-(0[1-9]|1[0-2])-/.test(date) ? date : ''
   const name = project.name.replace(/[\x00-\x1f]/g, '_')

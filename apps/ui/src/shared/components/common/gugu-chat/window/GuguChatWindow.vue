@@ -763,6 +763,10 @@ defineExpose({
   background: var(--surface-card-solid);
   color: var(--content-secondary);
 }
+:deep(.chat-folder-card-tile > svg) {
+  inline-size: min(44%, 36px);
+  block-size: auto;
+}
 :deep(.chat-folder-card-more) {
   background: var(--surface-soft);
   color: var(--content-secondary);

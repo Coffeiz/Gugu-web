@@ -2,6 +2,7 @@ import { agentChatClientMessageIdSchema, agentChatLocaleSchema, agentChatRunIdSc
 import { selectionSnapshotSchema } from '@gugu/core/agent'
 import { Readable } from 'node:stream'
 import { encodeAgentChatSse } from '@gugu/core/agent/chat-sse'
+import { parseAgentCommand } from '@gugu/core/agent/commands/menu'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { AgentChatEvent, AgentChatService as CoreAgentChatService } from '@gugu/core/agent'
 import { z } from 'zod'
@@ -73,6 +74,9 @@ export function registerAgentChatRoutes(app: FastifyInstance, options: AgentChat
   app.post('/api/v1/agent/chat', { preHandler: options.requireUser }, async (request, reply) => {
     const body = chatBody.safeParse(request.body)
     if (!body.success) return reply.code(422).send({ detail: '聊天请求无效' })
+    const command = parseAgentCommand(body.data.message)
+    if (command?.recognized)
+      return reply.code(422).send({ detail: `当前网页聊天入口不支持 /${command.name} 命令。` })
     const origin = request.headers['x-client-id']
     const connection = requestStreamSignal(request, reply)
     try {

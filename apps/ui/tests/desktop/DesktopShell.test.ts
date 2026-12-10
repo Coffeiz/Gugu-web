@@ -91,6 +91,21 @@ async function clickButton(container: ParentNode, label: string) {
   button.click()
 }
 
+it('启动时偏好读取失败仍进入项目页，同时显示错误', async () => {
+  const { host, router, cleanup } = await mountShell('home', {
+    appearance: async () => { throw new Error('预览服务未就绪') },
+    clients: async () => ok([]),
+  }, async () => [])
+  try {
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.name).toBe('projects')
+      expect(host.querySelector('.desktop-error')?.textContent).toContain('预览服务未就绪')
+    })
+  } finally {
+    cleanup()
+  }
+})
+
 it('离开终端页再返回时，保留所有终端、当前选择和终端视图实例', async () => {
   const { host, router, cleanup } = await mountShell('terminals', { clients: async () => ok([]) })
   const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.terminal-item')]

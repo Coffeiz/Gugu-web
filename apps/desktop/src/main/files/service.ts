@@ -9,12 +9,13 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { agentDownloadsLimit } from '@gugu/core/tools'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
+import { desktopTrashTarget } from '../../../../../packages/core/src/runtime/desktop-shell-trash.js'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
 import { FILE_KEYWORD_SEARCH_BUDGET_MS, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
 import { DesktopError } from '../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../platform/remote-filesystem.js'
-import { resolveProjectFileRoot, stageDesktopProjectDirectory, type ReadProjectFilesMetadata } from './project-root.js'
+import { projectTarget, resolveProjectFileRoot, stageDesktopProjectDirectory, type ReadProjectFilesMetadata } from './project-root.js'
 import type { DesktopFileDirectory } from '@gugu/core/desktop'
 
 export function encodeWorkspaceFileReferenceId(file: { directoryId: DesktopFileDirectory; relativePath: string; identity?: string; kind?: 'folder' }) {
@@ -960,12 +961,24 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     }
     const boundProjects = new Set<number>()
     const scannedRoots = new Set<string>()
+    const exactBindings = exactPaths && new Set<DesktopFileDirectory>()
+    if (exactPaths && exactBindings) {
+      const { personal } = await workspaces.managedRoots()
+      for (const path of exactPaths) {
+        signal?.throwIfAborted()
+        const binding = await workspaces.bindingContaining(path, personal)
+        if (binding) exactBindings.add(binding.id)
+      }
+    }
     for (const { id, name } of await workspaces.list()) {
       if (deadline !== undefined && performance.now() >= deadline) { partial = true; break }
       signal?.throwIfAborted()
       if (readProject && id !== 'personal') {
-        for (const projectId of (await workspaces.get(id)).projectIds ?? []) {
+        const binding = await workspaces.get(id)
+        for (const projectId of binding.projectIds ?? []) {
           boundProjects.add(projectId)
+          // 精确搜索仅在请求工作区根目录时才需要绑定项目的显示名称。
+          if (exactPaths && !exactPaths.includes(binding.root)) continue
           const project = await readProject(projectId).catch(error => {
             if (error.code === 'not_found') return null
             throw error
@@ -973,7 +986,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           if (project && !project.deletedAt) await addProjectFolder(project.name, id)
         }
       }
-      if (budget.remaining <= 0) continue
+      if (budget.remaining <= 0 || (exactBindings && !exactBindings.has(id))) continue
       const files = await scope(id).catch(skipUnavailableRoot)
       if (files) {
         const root = await files.locate([]).catch(skipUnavailableRoot)
@@ -1039,42 +1052,94 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     }
   }
 
+  async function locateLibraryPath(path: string, allowRoot = false) {
+    const managed = await workspaces.managedRoots()
+    const binding = await workspaces.bindingContaining(path, managed.personal)
+    let directoryId: DesktopFileDirectory
+    let rootPath: string
+    let rootLabel: string
+    if (binding) {
+      directoryId = binding.id
+      rootPath = await workspaces.resolveRoot(binding)
+      rootLabel = binding.name
+    } else {
+      const projectPath = relative(managed.project, path).split(sep).join('/')
+      const match = /^(?<root>(?:\d{4}\/\d{2}\/)?[^/]+ #(?<id>[1-9]\d*))(?:\/.+)?$/u.exec(projectPath)?.groups
+      const id = Number(match?.id)
+      if (!readProject || !match?.root || !Number.isSafeInteger(id)) return null
+      const project = await readProject(id)
+      const target = projectTarget(managed.project, id, project)
+      if (project.deletedAt || target.target !== join(managed.project, match.root)) return null
+      directoryId = `project:${id}`
+      rootPath = await workspaceFiles('personal', async () => managed.project).locate(target.parts)
+      rootLabel = basename(rootPath)
+    }
+    const local = relative(rootPath, path)
+    if ((!local && !allowRoot) || isAbsolute(local) || local === '..' || local.startsWith('..' + sep)
+      || join(rootPath, local) !== path) return null
+    return { directoryId, rootLabel, relativePath: local.split(sep).join('/'),
+      files: workspaceFiles(directoryId, async () => rootPath, native, thumbnailCache, Boolean(binding?.smb)) }
+  }
+
+  function unavailableLibraryPath(error: unknown): null {
+    if (['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'not_found', 'forbidden', 'invalid_request'].includes(
+      (error as NodeJS.ErrnoException | null)?.code ?? '')) return null
+    throw error
+  }
+
+  async function referenceLibraryPath(path: string, kind?: 'file' | 'folder') {
+    const target = await locateLibraryPath(path, kind === undefined)
+    if (!target) return null
+    const { files, relativePath } = target
+    const type = kind ?? ((await lstat(await files.locate(segments(relativePath, true)))).isDirectory() ? 'folder' : 'file')
+    const reference = await files.reference(relativePath, undefined, type)
+    const resolved = await resolveWorkspaceReference(reference.id)
+    return resolved?.path === path ? { id: reference.id, kind: type } : null
+  }
+
+  async function agentTrashLibraryItem(params: Record<string, unknown>, signal: AbortSignal) {
+    const { path, kind, expected } = params
+    if (typeof path !== 'string' || !isAbsolute(path) || path.length > 4096 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(path)
+      || (kind !== 'file' && kind !== 'folder') || (expected !== undefined && typeof expected !== 'string')
+      || Object.keys(params).length !== (expected === undefined ? 2 : 3))
+      throw new DesktopError('invalid_request', '废纸篓请求无效')
+    signal.throwIfAborted()
+    try {
+      const library = await locateLibraryPath(path)
+      if (!library) return null
+      const { directoryId, relativePath, files } = library
+      await files.locate(segments(relativePath))
+      const target = await desktopTrashTarget(path, dirname(path))
+      const info = await lstat(path, { bigint: true })
+      if (target.path !== path || (kind === 'folder' ? !info.isDirectory() : !info.isFile())
+        || [info.dev, info.ino, info.mode, info.ctimeNs].join(':') !== target.identity) return null
+      const reference = encodeWorkspaceFileReferenceId({ directoryId, relativePath, identity: identityOf(info),
+        ...(kind === 'folder' ? { kind } : {}) })
+      const version = JSON.stringify([reference, target.identity])
+      if (expected === undefined) return version
+      if (version !== expected) return null
+    } catch (error) {
+      return unavailableLibraryPath(error)
+    }
+    signal.throwIfAborted()
+    if (!native) throw new DesktopError('unsupported', '当前环境不支持系统废纸篓')
+    await native.trash(path)
+    return true
+  }
+
   async function resolveAgentFolderPath(input: string) {
     const path = input.replace(/[/\\]+$/u, '')
     if (!isAbsolute(path) || path.split(sep).some(part => part === '.' || part === '..'))
       throw new DesktopError('invalid_request', '文件夹路径无效')
 
-    function relativeInside(root: string) {
-      const local = relative(root, path)
-      return isAbsolute(local) || local === '..' || local.startsWith('..' + sep)
-        ? null : local.split(sep).join('/')
-    }
-
-    async function folderAt(directoryId: DesktopFileDirectory, local: string, label?: string) {
-      const files = await scope(directoryId)
-      const reference = await files?.reference(local, undefined, 'folder')
-      const folder = reference && await resolveWorkspaceReference(reference.id)
-      if (!folder || folder.type !== 'folder' || folder.path !== path)
-        throw new DesktopError('not_found', '文件夹不存在或已移动')
-      return { path: folder.path, referenceId: reference.id, name: label ?? reference.label }
-    }
-
-    for (const binding of await workspaces.list()) {
-      const root = await workspaces.get(binding.id).then(workspaces.resolveRoot).catch(error => {
-        if (['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'not_found', 'forbidden', 'conflict'].includes(error.code)) return null
-        throw error
-      })
-      const local = root === null ? null : relativeInside(root)
-      if (local !== null) return folderAt(binding.id, local, local === '' ? binding.name : undefined)
-    }
-
-    if (readProject) {
-      const local = relativeInside((await workspaces.managedRoots()).project)
-      const match = local?.match(/^(?:\d{4}\/\d{2}\/)?([^/]+) #([1-9]\d*)(?:\/(.+))?$/u)
-      if (match && Number.isSafeInteger(Number(match[2])))
-        return folderAt(`project:${Number(match[2])}`, match[3] ?? '', match[3] ? undefined : match[1])
-    }
-    throw new DesktopError('forbidden', '文件夹不在已授权的文件目录内')
+    const target = await locateLibraryPath(path, true).catch(unavailableLibraryPath)
+    if (!target) throw new DesktopError('forbidden', '文件夹不在已授权的文件目录内')
+    const { files, relativePath, rootLabel } = target
+    const reference = await files.reference(relativePath, undefined, 'folder')
+    const folder = await resolveWorkspaceReference(reference.id)
+    if (!folder || folder.type !== 'folder' || folder.path !== path)
+      throw new DesktopError('not_found', '文件夹不存在或已移动')
+    return { path: folder.path, referenceId: reference.id, name: relativePath ? reference.label : rootLabel }
   }
 
   async function openAgentFolder(query: string, signal: AbortSignal, openFolder?: (path: string) => Promise<string>) {
@@ -1123,23 +1188,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
 
   async function resolveAuthorizedAbsoluteFile(path: string, identity?: string) {
     if (!isAbsolute(path) || path.split(/[\\/]/u).some(part => part === '.' || part === '..')) return undefined
-    const beneath = (root: string) => {
-      const local = relative(root, path)
-      return local && !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep) ? local.split(sep).join('/') : null
-    }
-    for (const { id } of await workspaces.list()) {
-      const root = await workspaces.get(id).then(workspaces.resolveRoot).catch(error => {
-        if (['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'conflict', 'forbidden', 'not_found'].includes((error as NodeJS.ErrnoException).code ?? '')) return null
-        throw error
-      })
-      const local = root && beneath(root)
-      if (local) return (await scope(id))?.preview(local, identity)
-    }
-    const projectPath = beneath((await workspaces.managedRoots()).project)
-    if (!projectPath) return undefined
-    const file = await resolveAgentFile('/project/' + projectPath)
-    return file && (identity === undefined || file.previewFile.workspaceFile.identity === identity)
-      ? file.previewFile : undefined
+    const target = await locateLibraryPath(path).catch(unavailableLibraryPath)
+    return target?.files.preview(target.relativePath, identity)
   }
 
   async function resolveHostPresentation(path: string, identity: string) {
@@ -1256,17 +1306,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
             if (url.host || url.search || url.hash) return null
             localPath = fileURLToPath(url)
           } catch { return null }
-          const { groups } = await globalFileSearch([localPath], 'OR', 1)
-          for (const group of groups) {
-            const hit = group.items.find(item => item.path_file.location.value === localPath)
-            if (!hit) continue
-            const { directoryId, relativePath } = hit.path_file
-            const kind = group.type === 'folder' ? 'folder' : 'file'
-            const reference = await (await scope(directoryId))?.reference(relativePath, undefined, kind)
-            if (!reference) return null
-            return (await resolveWorkspaceReference(reference.id))?.path === localPath ? { id: reference.id, kind } : null
-          }
-          return null
+          return await referenceLibraryPath(localPath).catch(unavailableLibraryPath)
         }
         case 'workspace-list': return await workspaces.list()
         case 'project-workspaces': {
@@ -1924,7 +1964,34 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         }
       } finally { await handle.close() }
     },
+    async agentLibraryFileReference(params: Record<string, unknown>, signal: AbortSignal) {
+      const { path } = params
+      if (Object.keys(params).length !== 1 || typeof path !== 'string' || !isAbsolute(path) || path.length > 4096)
+        throw new DesktopError('invalid_request', '文件库引用路径无效')
+      signal.throwIfAborted()
+      const reference = await referenceLibraryPath(path, 'file').catch(unavailableLibraryPath)
+      signal.throwIfAborted()
+      return reference?.id ?? null
+    },
+    async agentPresentFileReference(params: Record<string, unknown>, signal: AbortSignal) {
+      const { path, referenceId } = params
+      if (typeof path !== 'string' || path.length > 4096 || params.referenceOnly !== true
+        || (referenceId !== undefined && typeof referenceId !== 'string')
+        || Object.keys(params).length !== (referenceId === undefined ? 2 : 3))
+        throw new DesktopError('invalid_request', '文件展示参数无效')
+      signal.throwIfAborted()
+      const result = await resolvePresentation(path, referenceId)
+      const file = result.preview
+      if (!file) return { error: result.error }
+      const id = encodeWorkspaceFileReferenceId(file.workspaceFile)
+      const target = await resolveWorkspaceReference(id)
+      signal.throwIfAborted()
+      if (!target) return { error: '文件已移动或不可访问' }
+      const name = file.ext ? file.displayName.slice(0, -(file.ext.length + 1)) : file.displayName
+      return { opened: true, name, ext: file.ext, path: target.path, referenceId: id }
+    },
     agentResolveFile: resolveAgentFile,
+    agentTrashLibraryItem,
     resolveAgentFolderPath,
     openAgentFolder,
     resolveWorkspaceReference,

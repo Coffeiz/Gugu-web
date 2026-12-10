@@ -205,6 +205,10 @@ export function desktopCorePreview(desktopRoot) {
             }
             if (method === 'agent.files.workspaceRoot' && Object.keys(params).length === 1 && typeof params.directoryId === 'string')
               return files.agentWorkspaceRoot(params.directoryId)
+            if (method === 'agent.files.libraryFileReference')
+              return files.agentLibraryFileReference(params, signal)
+            if (method === 'agent.files.present' && params.referenceOnly === true)
+              return files.agentPresentFileReference(params, signal)
             if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
               && typeof params.path === 'string' && params.path.length <= 4096 && params.referenceOnly === true)
               return files.openAgentFolder(params.path, signal)

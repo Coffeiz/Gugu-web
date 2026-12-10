@@ -1,3 +1,5 @@
+import { updateDisplayItem } from '../agent/runner/display-timeline.js'
+import type { DisplayItem } from '../agent/models.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { CoreError, dataContext, DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '../contracts/index.js'
@@ -34,8 +36,8 @@ export async function compactDesktopConversation(db: Kysely<Database>, ownerId: 
     : sql`(conversation_sessions.source IS NULL OR conversation_sessions.source='web')`
   const target = sql`user_id=${owner} AND id=${id} AND ${scope}`
   const claim = sql`${target} AND active_run_id=${operation} AND execution_state='baseline_updating'`
-  const previous = await sql<{ id: number; command: string; text: string | null }>`
-    SELECT m.id, m.content AS command, reply.content AS text
+  const previous = await sql<{ id: number; command: string; text: string | null; timeline: string | null }>`
+    SELECT m.id, m.content AS command, reply.content AS text, reply.display_timeline AS timeline
     FROM conversation_sessions JOIN conversation_messages m ON m.session_id=conversation_sessions.id
     LEFT JOIN conversation_messages reply ON reply.session_id=conversation_sessions.id AND reply.conversation_seq=m.conversation_seq+1 AND reply.role='assistant'
     WHERE conversation_sessions.user_id=${owner} AND conversation_sessions.id=${id} AND ${scope}
@@ -44,15 +46,23 @@ export async function compactDesktopConversation(db: Kysely<Database>, ownerId: 
   if (previous.rows[0]) {
     if (previous.rows[0].command !== command.text || previous.rows[0].text === null)
       throw new CoreError('conflict', '消息标识已被使用')
-    return { text: previous.rows[0].text, userMessageId: previous.rows[0].id }
+    return { text: previous.rows[0].text, userMessageId: previous.rows[0].id, marker: previous.rows[0].timeline ? (JSON.parse(previous.rows[0].timeline) as DisplayItem[])[0] : undefined }
   }
-  async function record(tx: Transaction<Database>, text: string) {
+  async function record(tx: Transaction<Database>, text: string, applied = false) {
     const held = await sql`SELECT id FROM conversation_sessions WHERE ${claim}`.execute(tx)
     if (!held.rows.length) throw new CoreError('conflict', '会话历史已变化')
     if (command.queueClaim)
       await createSqlAgentPendingQueue(db, 'sqlite', {}).consumeClaim(tx, ownerId, id, command.queueClaim.key, command.queueClaim.token)
     const saved = await appendDesktopAgentTurn(tx, ownerId, id, command.text, text, command.clientId, Boolean(command.im))
-    return { text, userMessageId: saved.userMessageId! }
+    const userMessageId = saved.userMessageId!
+    const marker = applied && !command.im ? updateDisplayItem([], {
+      kind: 'context_compacted', runId: operation, roundId: operation,
+    }, { anchorMessageId: String(userMessageId), now: nowUtc() })[0] : undefined
+    if (marker) {
+      await sql`UPDATE conversation_messages SET content='',display_timeline=${JSON.stringify([marker])}
+        WHERE session_id=${id} AND id=${saved.messages[1]!.id}`.execute(tx)
+    }
+    return { text, userMessageId, marker }
   }
   const held = await sql`UPDATE conversation_sessions SET active_run_id=${operation},execution_state='baseline_updating'
     WHERE ${target} AND active_run_id IS NULL AND execution_state='idle' RETURNING id`.execute(db)
@@ -115,7 +125,7 @@ export async function compactDesktopConversation(db: Kysely<Database>, ownerId: 
         context_epoch=${next?.contextEpoch ?? snapshot.contextEpoch},snapshot_hash=${next?.snapshotHash ?? null},
         snapshot_expires_at=${next?.snapshotExpiresAt ? databaseTime(new Date(next.snapshotExpiresAt).toISOString(), 'sqlite') : null}
         WHERE ${claim}`.execute(tx)
-      const reply = await record(tx, text)
+      const reply = await record(tx, text, true)
       await enqueueAgentRagRebuildInTransaction(tx, 'sqlite', ownerId, 'conversation')
       return reply
     })

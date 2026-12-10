@@ -168,8 +168,8 @@ describe('GuguChatInteraction', () => {
     expect(mounted.host.querySelector('.interaction-title')?.textContent).toBe('确认操作')
   })
 
-  it('选择确认项会发出消息和选项，并立即禁用重复提交', async () => {
-    const msg = interactionMessage([{ id: 'confirm', label: '确认', token: 'yes' }])
+  it('确认按钮由同一区域的提交状态和结果依次替换', async () => {
+    const msg = reactive(interactionMessage([{ id: 'confirm', label: '确认', token: 'yes' }]))
     mounted = mountInteraction(msg)
     const button = mounted.host.querySelector('.interaction-option') as HTMLButtonElement
 
@@ -178,8 +178,15 @@ describe('GuguChatInteraction', () => {
     await nextTick()
 
     expect(mounted.onSelect).toHaveBeenCalledWith(msg, { id: 'confirm', label: '确认', token: 'yes' })
-    expect(button.disabled).toBe(true)
+    expect(mounted.host.querySelector('.interaction-option')).toBeNull()
     expect(mounted.host.querySelector('.interaction-resolved')?.textContent).toContain('chatUi.confirmationSubmitting')
+
+    Object.assign(msg.interaction!, { resolved: true, responseText: '已确认', selectedOptionId: 'confirm', submitting: true })
+    await nextTick()
+    expect(mounted.host.querySelector('.interaction-option')).toBeNull()
+    expect(mounted.host.querySelector('.interaction-response')).toBeNull()
+    expect(mounted.host.querySelectorAll('.interaction-resolved')).toHaveLength(1)
+    expect(mounted.host.querySelector('.interaction-resolved')?.textContent).toBe('已确认')
   })
 
   it('开放问题仅有自定义回复入口时直接激活输入，不再发起按钮提交', async () => {

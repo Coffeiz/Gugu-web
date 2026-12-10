@@ -14,7 +14,7 @@
       class="interaction-body interaction-body-markdown" :text="msg.interaction.body" />
     <div v-else-if="!isChoice" class="interaction-body">{{ msg.interaction?.body }}</div>
     <!-- 空 options 的存量提问（兜底按钮上线前创建的）不渲染空按钮区，避免悬空分隔线 -->
-    <div v-if="!msg.interaction?.emailCompose && displayOptions.length" class="interaction-actions"
+    <div v-if="!confirmationFeedback && !msg.interaction?.emailCompose && displayOptions.length" class="interaction-actions"
          :role="isChoice ? 'group' : undefined" :aria-label="isChoice ? msg.interaction?.title : undefined">
       <ActionButton v-for="option in displayOptions" :key="option.id" class="interaction-option" fit
                     :variant="isChoice ? 'secondary' : 'primary'"
@@ -34,6 +34,9 @@
         </template>
         <template v-else>{{ option.label }}</template>
       </ActionButton>
+    </div>
+    <div v-else-if="confirmationFeedback" class="interaction-actions">
+      <div class="interaction-resolved interaction-confirmation-feedback" role="status">{{ confirmationFeedback }}</div>
     </div>
     <form v-if="showAnswerInput && !resolved && !expired"
           class="interaction-answer" @submit.prevent="submitAnswer">
@@ -91,15 +94,15 @@
         </ul>
       </li>
     </ol>
-    <div v-else-if="!msg.interaction?.emailCompose && resolved && msg.interaction?.responseText && !answerShownByOptions" class="interaction-response">
+    <div v-else-if="!confirmationFeedback && !msg.interaction?.emailCompose && resolved && msg.interaction?.responseText && !answerShownByOptions" class="interaction-response">
       {{ msg.interaction.customAnswer || msg.interaction.responseText }}
     </div>
-    <div v-if="submitting" class="interaction-resolved">{{ t(isMultiple ? 'chatUi.multiSubmitting' : 'chatUi.confirmationSubmitting') }}</div>
-    <div v-else-if="expired" class="interaction-resolved">{{ t('chatUi.expired') }}</div>
-    <div v-else-if="resolved && isPausedConfirmation && msg.interaction?.selectedOptionId === 'cancel'" class="interaction-resolved">
+    <div v-if="!confirmationFeedback && submitting" class="interaction-resolved">{{ t(isMultiple ? 'chatUi.multiSubmitting' : 'chatUi.confirmationSubmitting') }}</div>
+    <div v-else-if="!confirmationFeedback && expired" class="interaction-resolved">{{ t('chatUi.expired') }}</div>
+    <div v-else-if="!confirmationFeedback && resolved && isPausedConfirmation && msg.interaction?.selectedOptionId === 'cancel'" class="interaction-resolved">
       {{ t('chatUi.confirmationDeniedContinue') }}
     </div>
-    <div v-else-if="resolved && !msg.interaction?.submissionRejected && !(isPausedConfirmation && msg.interaction?.selectedOptionId === 'confirm')" class="interaction-resolved">{{ t('chatUi.submitted') }}</div>
+    <div v-else-if="!confirmationFeedback && resolved && !msg.interaction?.submissionRejected && !(isPausedConfirmation && msg.interaction?.selectedOptionId === 'confirm')" class="interaction-resolved">{{ t('chatUi.submitted') }}</div>
   </div>
 </template>
 
@@ -145,6 +148,18 @@ const isPausedConfirmation = computed(() => Boolean(
 ))
 const secretFields = computed(() => (props.msg.interaction?.secretFields || [])
   .filter(field => field && field.name))
+const confirmationFeedback = computed(() => {
+  const interaction = props.msg.interaction
+  if (interaction?.kind !== 'confirm'
+    || interaction.emailCompose || interaction.questions?.length || secretFields.value.length) return ''
+  if (expired.value) return t('chatUi.expired')
+  if (resolved.value) {
+    if (isPausedConfirmation.value && interaction.selectedOptionId === 'cancel')
+      return t('chatUi.confirmationDeniedContinue')
+    return interaction.responseText || t('chatUi.submitted')
+  }
+  return submitting.value ? t('chatUi.confirmationSubmitting') : ''
+})
 const isChoice = computed(() => {
   const interaction = props.msg.interaction
   return !secretFields.value.length && (interaction?.kind === 'choice' ||
@@ -409,6 +424,7 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 .interaction-question-answers li { padding: 7px 9px; border-radius: var(--control-radius); background: var(--surface-soft); color: var(--content-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .interaction-response { margin-top: 8px; padding: 7px 9px; border-radius: var(--control-radius); background: var(--surface-soft); color: var(--content-secondary); font-size: var(--font-size-sm); white-space: pre-wrap; }
 .interaction-resolved { margin-top: 8px; color: var(--content-tertiary); font-size: var(--font-size-xs); }
+.interaction-confirmation-feedback { display: flex; align-items: center; min-height: 34px; margin-top: 0; }
 </style>
 
 <style scoped src="./interaction-choice.css"></style>

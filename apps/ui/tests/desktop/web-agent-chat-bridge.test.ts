@@ -457,6 +457,32 @@ it.each([false, true])('桌面 /workspace 缺少完成推送时从持久回复�
   }
 })
 
+it('压缩推送全部丢失时，从持久回执恢复压缩标记并正常结束', async () => {
+  const marker = { kind: 'context_compacted', eventId: 'compact-marker', runId: 'compact-run', roundId: 'compact-round' }
+  vi.stubGlobal('guguDesktop', {
+    onAgentChatEvent: () => () => {},
+    async agentSessions() {
+      return { ok: true, result: [
+        { id: 11, role: 'user', text: '/compact', clientMessageId: 'compact-client' },
+        { id: 12, role: 'assistant', text: '', toolTimeline: [marker] },
+      ] }
+    },
+  })
+  try {
+    const stream = createDesktopChatEventStream({
+      action: 'send', id: 12, text: '/compact', operationId: crypto.randomUUID(), clientMessageId: 'compact-client',
+    }, new AbortController().signal)
+    const wire = await new Response(stream).text()
+    expect(wire.split('\n\n').filter(Boolean).map(frame => JSON.parse(frame.slice(6)))).toEqual([
+      { type: 'session_id', session_id: 12, user_message_id: 11, client_message_id: 'compact-client' },
+      { type: 'display_event', item: marker, command_reply: true },
+      { type: 'done', command_reply: true },
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('桌面流丢失终态时提示连接中断，保留持久发送回执', async () => {
   const operationId = crypto.randomUUID()
   const runId = 'current-run'
