@@ -1,7 +1,6 @@
 const SCROLL_SURFACE_SELECTOR = [
   '.scroll-surface:not(.scroll-surface--hidden):not(.scrollbar-preview)',
   '.page-content',
-  '.task-grid',
   '.col-body',
 ].join(',')
 

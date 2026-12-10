@@ -26,6 +26,10 @@ const addWorkspaceOption = 'add-workspace'
 const projectRoot = computed(() => `project:${props.projectId}` as const)
 const workspaces = computed(() => rows.value.filter(row => row.available))
 const isProjectRoot = computed(() => props.directoryId === projectRoot.value)
+const selectedIcon = computed(() => {
+  if (props.directoryId === PERSONAL_WORKSPACE_ID) return 'user.default'
+  return isProjectRoot.value ? 'file.folder-chart' : 'file.folder'
+})
 const selectedLabel = computed(() => props.directoryId === PERSONAL_WORKSPACE_ID ? t('filesUi.personalFiles') : rows.value.find(row => row.id === props.directoryId)?.name ?? t('filesUi.projectFiles'))
 const menuAnchor = ref<HTMLElement | null>(null)
 const menuOpen = ref(false)
@@ -102,7 +106,7 @@ void refresh().then(() => {
     <ActionButton variant="secondary" fit :disabled="busy"
       :aria-label="t('projectWorkspaceUi.select')" :aria-expanded="menuOpen" :title="selectedLabel"
       @click.stop="toggleMenu">
-      <Icon :name="isProjectRoot ? 'file.folder-chart' : 'file.folder'" size="sm" tone="inherit" />
+      <Icon :name="selectedIcon" size="sm" tone="inherit" />
       <span class="workspace-label">{{ selectedLabel }}</span>
       <FlipChevron :open="menuOpen" :size="9" />
     </ActionButton>
@@ -114,7 +118,7 @@ void refresh().then(() => {
       </button>
       <button type="button" class="ctx-item popup-menu-item" :class="{ active: directoryId === PERSONAL_WORKSPACE_ID }"
         @click="select(PERSONAL_WORKSPACE_ID)">
-        <Icon name="file.folder" size="sm" tone="inherit" />
+        <Icon name="user.default" size="sm" tone="inherit" />
         {{ t('filesUi.personalFiles') }}
       </button>
       <template v-if="workspaces.length">

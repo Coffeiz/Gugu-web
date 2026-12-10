@@ -37,7 +37,6 @@ html[data-theme][data-family] *::-webkit-scrollbar {
 
 html[data-theme][data-family] .scroll-surface,
 html[data-theme][data-family] .page-content,
-html[data-theme][data-family] .task-grid,
 html[data-theme][data-family] .col-body {
   scrollbar-gutter: auto;
   scrollbar-width: none;
@@ -46,14 +45,12 @@ html[data-theme][data-family] .col-body {
 /* 应用滚动面隐藏原生滚动条，不占用内容宽度；可见滑块由独立浮层绘制。 */
 html[data-theme][data-family] .scroll-surface:not(.scroll-surface--hidden):not(.scrollbar-preview),
 html[data-theme][data-family] .page-content,
-html[data-theme][data-family] .task-grid,
 html[data-theme][data-family] .col-body {
   overflow-y: auto;
 }
 
 html[data-theme][data-family] .scroll-surface:not(.scroll-surface--hidden):not(.scrollbar-preview)::-webkit-scrollbar,
 html[data-theme][data-family] .page-content::-webkit-scrollbar,
-html[data-theme][data-family] .task-grid::-webkit-scrollbar,
 html[data-theme][data-family] .col-body::-webkit-scrollbar {
   display: none;
   width: 0;

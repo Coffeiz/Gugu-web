@@ -288,7 +288,7 @@ export const sharedUiMessages = {
       dark: 'ダーク',
       themeMode: 'テーマモード',
       switchTheme: 'テーマモードを切り替え',
-      submitFeedback: 'フィードバックを送る',
+      submitFeedback: 'ご意見',
       profile: '個人設定',
       support: 'GUGU を支援',
       supportHint: 'プロジェクトを支援する方法を選択',
