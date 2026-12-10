@@ -1,87 +1,54 @@
 <script setup lang="ts">
 import PageLoadingState from '../PageLoadingState.vue'
 import { useI18n } from 'vue-i18n'
-import CalendarSkeleton from '@/views/Calendar/components/CalendarSkeleton.vue'
 import MailRouteSkeleton from '@/views/Mail/MailRouteSkeleton.vue'
 import TerminalSkeleton from '@/views/Terminals/components/TerminalSkeleton.vue'
 import ProjectsSkeleton from '@/views/Projects/components/ProjectsSkeleton.vue'
 import ScrollableCardLayout from '@/components/common/layout/ScrollableCardLayout.vue'
-import PageSkeleton from './PageSkeleton.vue'
-import NoteDetailSkeleton from './NoteDetailSkeleton.vue'
-import SkeletonBlock from './SkeletonBlock.vue'
 
-defineProps({ routeName: String, desktop: Boolean })
+defineProps({ routeName: String, desktop: Boolean, delayed: Boolean })
 const { t } = useI18n()
 </script>
 
 <template>
   <div class="workspace-route-skeleton" :class="{ 'is-desktop': desktop }" role="status" :aria-label="t('common.status.loading')">
-    <PageLoadingState class="route-loading-state" />
+    <PageLoadingState class="route-loading-state" :delayed="delayed" />
     <div v-if="routeName === 'Calendar'" class="calendar-route" aria-hidden="true">
-      <div class="route-toolbar glass-card">
-        <SkeletonBlock style="--skeleton-width: 184px" />
-        <SkeletonBlock style="--skeleton-width: 116px" />
-      </div>
+      <div class="route-toolbar glass-card" />
       <div class="calendar-route-body">
-        <div class="route-calendar-grid glass-card"><CalendarSkeleton /></div>
-        <div class="route-panel glass-card">
-          <SkeletonBlock style="--skeleton-width: 62%; --skeleton-height: 16px" />
-          <SkeletonBlock style="--skeleton-width: 34%" />
-          <SkeletonBlock style="--skeleton-width: 54%" />
-        </div>
+        <div class="route-panel glass-card" />
+        <div class="route-panel glass-card" />
       </div>
     </div>
     <div v-else-if="routeName === 'Projects'" class="projects-route" aria-hidden="true">
-      <ProjectsSkeleton />
+      <ProjectsSkeleton :show-content="false" />
     </div>
     <div v-else-if="routeName === 'MindNotes'" class="notes-route" aria-hidden="true">
-      <div class="route-toolbar glass-card"><SkeletonBlock style="--skeleton-width: 148px" /></div>
-      <div class="route-panel glass-card"><PageSkeleton variant="list" :count="5" /></div>
-      <NoteDetailSkeleton class="glass-card" />
+      <div class="route-toolbar glass-card" />
+      <div class="route-panel glass-card" />
+      <div class="route-panel glass-card" />
     </div>
     <div v-else-if="routeName === 'MindCanvas'" class="canvas-route" aria-hidden="true">
-      <div class="canvas-route-toolbar glass-card">
-        <SkeletonBlock v-for="control in 6" :key="control" class="canvas-route-control" />
-      </div>
-      <div class="canvas-route-drawer glass-card">
-        <SkeletonBlock v-for="control in 2" :key="control" class="canvas-route-control" />
-      </div>
+      <div class="canvas-route-toolbar glass-card" />
+      <div class="canvas-route-drawer glass-card" />
     </div>
-    <MailRouteSkeleton v-else-if="routeName === 'mail'" aria-hidden="true" />
-    <TerminalSkeleton v-else-if="routeName === 'Terminals'" aria-hidden="true" />
-    <ScrollableCardLayout v-else-if="['Schedules', 'Skills', 'SkillsHome', 'SkillsMcp'].includes(routeName ?? '')"
+    <MailRouteSkeleton v-else-if="routeName === 'mail' || routeName === 'contacts'"
+      :contacts="routeName === 'contacts'" aria-hidden="true" />
+    <TerminalSkeleton v-else-if="routeName === 'Terminals'" :show-content="false" aria-hidden="true" />
+    <ScrollableCardLayout v-else-if="['Schedules', 'Skills', 'SkillsHome', 'SkillsMcp', 'Notifications'].includes(routeName ?? '')"
       class="card-route" aria-hidden="true">
-      <template #actions>
-        <SkeletonBlock style="--skeleton-width: var(--toolbar-action-min-width); --skeleton-height: var(--toolbar-compact-control-height)" />
-      </template>
-      <template v-if="routeName === 'SkillsHome' || routeName === 'Skills'">
-        <section v-for="group in 2" :key="group" class="route-skill-group">
-          <SkeletonBlock style="--skeleton-width: 76px" />
-          <PageSkeleton collection="skills" :count="2" />
-        </section>
-      </template>
-      <PageSkeleton v-else-if="routeName === 'SkillsMcp'" collection="mcp" />
-      <PageSkeleton v-else-if="routeName === 'Schedules'" collection="schedules" />
+      <template #actions><div class="route-action-space" /></template>
     </ScrollableCardLayout>
     <div v-else class="panel-route" aria-hidden="true">
-      <div v-if="routeName === 'Files'" class="route-toolbar glass-card">
-        <SkeletonBlock style="--skeleton-width: 144px" />
-        <SkeletonBlock style="--skeleton-width: 160px" />
-      </div>
-      <div class="route-panel glass-card">
-        <SkeletonBlock v-if="routeName !== 'Files'" style="--skeleton-width: 100px; --skeleton-height: 28px" />
-        <PageSkeleton v-if="routeName === 'Files'" collection="files" />
-        <PageSkeleton v-else variant="list" />
-      </div>
+      <div v-if="routeName === 'Files'" class="route-toolbar glass-card" />
+      <div class="route-panel glass-card" />
     </div>
   </div>
 </template>
 
 <style scoped>
-.workspace-route-skeleton { position: relative; }
-.route-loading-state { position: absolute; inset: 0; z-index: 2; }
-.workspace-route-skeleton :deep(.skeleton-block) { visibility: hidden; }
-.workspace-route-skeleton { height: 100%; }
+.workspace-route-skeleton { position: relative; height: 100%; }
+.route-loading-state { position: absolute; inset: 0; z-index: 9; }
 .calendar-route, .panel-route { display: flex; flex-direction: column; gap: var(--space-md); height: 100%; }
 .route-toolbar {
   gap: var(--space-xs);
@@ -100,7 +67,6 @@ const { t } = useI18n()
   grid-template-columns: minmax(0, 1fr) 260px;
   gap: var(--space-md);
 }
-.route-calendar-grid { position: relative; min-width: 0; overflow: hidden; }
 .route-panel { flex: 1; min-width: 0; min-height: 0; display: grid; align-content: start; gap: var(--space-lg); padding: var(--page-content-inset); overflow: hidden; }
 .projects-route { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); height: 100%; }
 .notes-route {
@@ -113,7 +79,6 @@ const { t } = useI18n()
   padding: 0 var(--space-xl) var(--space-xl);
 }
 .notes-route > .route-toolbar { grid-column: 1 / -1; }
-.notes-route > .note-detail-skeleton { grid-column: 2; }
 .canvas-route { position: fixed; inset: 0; z-index: 8; background: var(--mind-canvas-bg, #e8ebf3); }
 .canvas-route-toolbar, .canvas-route-drawer {
   position: absolute;
@@ -140,8 +105,7 @@ const { t } = useI18n()
   flex-direction: column;
 }
 .card-route { height: 100%; }
-.route-skill-group { display: grid; gap: var(--space-md); }
-.route-skill-group + .route-skill-group { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--content-divider); }
+.route-action-space { height: var(--toolbar-compact-control-height); }
 .is-desktop { position: relative; width: 100%; }
 .is-desktop .notes-route { padding: 0; }
 .is-desktop .canvas-route {
@@ -158,5 +122,4 @@ const { t } = useI18n()
   top: calc(50% - (var(--desktop-topbar-height) - var(--desktop-workspace-edge)) / 2);
   right: calc(var(--floating-edge) - var(--desktop-workspace-edge) - 1px);
 }
-.canvas-route-control { --skeleton-width: 14px; --skeleton-height: 14px; }
 </style>

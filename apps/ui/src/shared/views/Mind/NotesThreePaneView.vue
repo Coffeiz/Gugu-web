@@ -882,11 +882,15 @@ onBeforeUnmount(() => {
 }
 .ntp-list-scroll {
   /* 补回被覆盖的上半段，让卡片初始位置保持不变。 */
-  /* 横向扩展滚动视口并补足内容内边距，给卡片外阴影留空间且不改变卡片几何位置。 */
-  flex: 1; min-width: 0; min-height: 0; overflow-y: auto; margin-inline: calc(-1 * var(--space-xs)); padding: calc(var(--space-xl) + var(--space-xs)) var(--space-xs) var(--page-content-inset);
-  /* 顶部渐变淡出到日期滑条下方，底部渐隐到新建按钮上方，避免卡片硬切。 */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 64px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 64px), transparent 100%);
+  /* 让视口占满面板内宽，卡片仍对齐工具栏，外阴影在两侧留白内淡出。 */
+  flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
+  margin-inline: calc(-1 * var(--page-content-inset));
+  padding: calc(var(--space-xl) + var(--space-xs)) var(--page-content-inset) var(--page-content-inset);
+  /* 上下边缘继续在日期滑条与新建按钮附近淡出。 */
+  mask-image:
+    linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 64px), transparent 100%),
+    linear-gradient(to right, transparent, #000 var(--page-content-inset), #000 calc(100% - var(--page-content-inset)), transparent);
+  mask-composite: intersect;
 }
 .ntp-state { color: var(--text-secondary); }
 .ntp-empty-state { --empty-description-width: 220px; }

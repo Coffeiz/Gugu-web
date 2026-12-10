@@ -280,7 +280,6 @@ watch(selected, client => {
 .contacts-profile-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .contacts-back { display: none; margin-block-end: var(--space-md); }
 @container (max-width: 740px) {
-  .contacts-page .mail-columns:not(.show-reading) { grid-template-rows: auto minmax(0, 1fr); }
   .contacts-back { display: inline-flex; }
 }
 </style>

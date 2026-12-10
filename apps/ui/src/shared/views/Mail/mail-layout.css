@@ -6,6 +6,7 @@
 @container (max-width: 740px) {
   .mail-columns { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
   .mail-columns:not(.show-reading) .mail-content, .show-reading .mail-list, .show-reading .mail-folders { display: none; }
+  .contacts-page .mail-columns:not(.show-reading) { grid-template-rows: auto minmax(0, 1fr); }
   .mail-columns.show-reading { grid-template-rows: minmax(0, 1fr); }
 }
 

@@ -3,7 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ClientFields, ClientSummary } from '@gugu/core'
 import ContactsPage from '@/views/Contacts/index.vue'
-import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
+import WorkspaceRouteSkeleton from '@/components/common/feedback/skeleton/WorkspaceRouteSkeleton.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { clientsApi } from '@/services/api'
 import { useLiveStore } from '@/stores/live'
@@ -65,7 +65,7 @@ watch(() => live.rev.clients, async () => {
 </script>
 
 <template>
-  <PageLoadingState v-if="loading" />
+  <WorkspaceRouteSkeleton v-if="loading" route-name="contacts" delayed />
   <div v-else-if="failed" role="alert">
     <p>{{ $t('pageUi.contactsLoadFailed') }}</p>
     <ActionButton variant="secondary" @click="load">{{ $t('skills.retry') }}</ActionButton>

@@ -97,7 +97,7 @@ onBeforeUnmount(() => {
 
 <style src="./account-popup.css"></style>
 <style scoped>
-.account-popup-summary { display: grid; gap: var(--space-xs); padding: var(--space-sm); border-bottom: 1px solid var(--content-divider); color: var(--content-primary); font-size: var(--font-size-xs); }
+.account-popup-summary { display: grid; gap: var(--space-xs); padding: var(--space-sm); border-bottom: 1px solid var(--settings-popup-divider, var(--content-divider)); color: var(--content-primary); font-size: var(--font-size-xs); }
 .settings-popup.is-compact {
   inline-size: max-content;
   max-inline-size: calc(100vw - 16px);

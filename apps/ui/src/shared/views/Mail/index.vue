@@ -6,6 +6,7 @@ import { PhArrowClockwise, PhCaretLeft, PhPlus, PhPencilSimpleLine, PhArchive, P
 import { RiInboxLine, RiMailOpenLine, RiMailUnreadLine, RiReplyLine, RiShareForwardFill } from '@remixicon/vue'
 import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
 import SkeletonBlock from '@/components/common/feedback/skeleton/SkeletonBlock.vue'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
@@ -729,14 +730,11 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
             <MailMessageEditor v-model="compose.text" />
           </section>
         </section>
-        <article v-else-if="reading" class="mail-message mail-loading" role="status">
+        <article v-else-if="reading" class="mail-message mail-loading">
           <MailMessageHeading v-if="activeMessage" :message="activeMessage" :account="accountLabels.get(activeMessage.accountId)" />
-          <span class="mail-loading-status">{{ $t('pageUi.loadingMail') }}</span>
-          <SkeletonGate>
-            <div class="mail-loading-lines" aria-hidden="true">
-              <SkeletonBlock v-for="width in ['90%', '76%', '84%', '52%']" :key="width" :style="{ '--skeleton-width': width }" />
-            </div>
-          </SkeletonGate>
+          <div class="mail-loading-body" role="status">
+            <PageLoadingState :label="$t('pageUi.loadingMail')" />
+          </div>
         </article>
         <article v-else-if="selected" class="mail-message" :class="{ 'has-html': readingHtml }">
           <MailMessageHeading :message="selected" :account="activeMessage ? accountLabels.get(activeMessage.accountId) : undefined"
@@ -858,8 +856,8 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
   border-radius: var(--radius-xs); background: var(--surface-soft);
   color: var(--content-secondary); font-size: var(--font-size-sm);
 }
-.mail-loading-status { display: block; padding: var(--page-content-inset) var(--page-content-inset) 0; color: var(--content-secondary); }
-.mail-loading-lines { display: grid; gap: var(--space-md); padding: var(--page-content-inset); }
+.mail-loading { display: flex; flex-direction: column; min-height: 100%; }
+.mail-loading-body { display: flex; flex: 1; }
 .mail-error { color: var(--status-danger); }
 h2, h3 { margin: 0; }
 .mail-pane-toolbar h2, .mail-reading-scroll h2 { font-size: var(--font-size-title); overflow-wrap: anywhere; }
