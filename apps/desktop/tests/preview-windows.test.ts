@@ -146,6 +146,10 @@ it('独立 Markdown 窗口在同一工作区打开跨目录链接，并拒绝越
   const listDirectory = vi.fn(async (_directoryId: string, path: string) => {
     if (path === '') return [directory('docs', 'docs')]
     if (path === 'docs') return [directory('architecture', 'docs/architecture')]
+    if (path === 'packages/charts') return ['a.png', 'b.png'].map(name => ({
+      name, relativePath: `packages/charts/${name}`, kind: 'file' as const, size: 10, mimeType: 'image/png',
+    }))
+    if (path === 'packages') return [directory('charts', 'packages/charts')]
     if (path === 'docs/architecture') return [{
       name: 'account-api.md', relativePath: 'docs/architecture/account-api.md',
       kind: 'file' as const, size: 10, mimeType: 'text/markdown',
@@ -174,6 +178,17 @@ it('独立 Markdown 窗口在同一工作区打开跨目录链接，并拒绝越
   await expect(read({ sender: state.windows[1]!.sender })).resolves.toMatchObject({
     ok: true, result: { workspaceFile: { directoryId, relativePath: 'docs/architecture/account-api.md' } },
   })
+
+  listDirectory.mockClear()
+  const resolveImages = state.handlers.get(previewWindowChannels.resolveImages)!
+  const paths = ['../charts/a.png', '../charts/b.png', '../../../private.png', link.relativeHref]
+  await expect(resolveImages({ sender: {} }, paths)).resolves.toMatchObject({ ok: false })
+  await expect(resolveImages({ sender }, paths)).resolves.toEqual({ ok: true, result: [
+    { path: paths[0], name: 'a.png', relativePath: 'packages/charts/a.png' },
+    { path: paths[1], name: 'b.png', relativePath: 'packages/charts/b.png' },
+  ] })
+  expect(listDirectory.mock.calls.filter(([, path]) => path === 'packages/charts')).toHaveLength(1)
+
 })
 
 it('聊天附件由主窗口打开独立预览，重复打开聚焦，内容令牌支持 Range', async () => {

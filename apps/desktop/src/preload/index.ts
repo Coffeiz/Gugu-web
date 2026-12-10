@@ -288,6 +288,7 @@ globalThis.document?.addEventListener('click', event => {
 
 const previewWindow: PreviewWindowBridge = {
   open: file => ipcRenderer.invoke(previewWindowChannels.open, file),
+  resolveImages: paths => ipcRenderer.invoke(previewWindowChannels.resolveImages, paths),
   read: () => ipcRenderer.invoke(previewWindowChannels.read),
   close: () => ipcRenderer.invoke(previewWindowChannels.close),
   reveal: () => ipcRenderer.invoke(previewWindowChannels.reveal),

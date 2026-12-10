@@ -46,10 +46,26 @@ export const desktopPathFileAccess: PathFileAccess = {
   },
   async resolveRelative(file, paths) {
     if (!isLocalFile(file)) return pathFilesApi.resolveRelative(file, paths)
+    if (previewWindowBridge && new URLSearchParams(window.location.search).get('filePreview') === '1') {
+      const resolved: Array<{ path: string; file: { name: string; relativePath: string }; folder: null }> = []
+      for (let offset = 0; offset < paths.length; offset += 128) {
+        const reply = await previewWindowBridge.resolveImages(paths.slice(offset, offset + 128))
+        if (reply.ok === false) throw new Error(reply.error.message)
+        for (const { path, name, relativePath } of reply.result)
+          resolved.push({ path, file: { name, relativePath }, folder: null })
+      }
+      return resolved
+    }
     await requestLocalFile({ action: 'reference', ...localTarget(file), kind: 'file', identity: file.identity })
+    const directories = new Map<string, Promise<PathFileEntry[]>>()
     const lookup = async (parts: readonly string[], name: string, kind: 'file' | 'directory') => {
-      const entries = await requestLocalFile<PathFileEntry[]>({ action: 'list', directoryId: file.directoryId, path: parts.join('/') })
-      const entry = entries.find(item => item.name === name && item.kind === kind)
+      const path = parts.join('/')
+      let entries = directories.get(path)
+      if (!entries) {
+        entries = requestLocalFile<PathFileEntry[]>({ action: 'list', directoryId: file.directoryId, path })
+        directories.set(path, entries)
+      }
+      const entry = (await entries).find(item => item.name === name && item.kind === kind)
       return entry ? { relativePath: entry.relativePath, name: entry.name } : null
     }
     return resolveRelativeReferences(file.relativePath.split('/').slice(0, -1), paths, {

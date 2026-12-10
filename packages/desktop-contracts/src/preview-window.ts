@@ -17,6 +17,7 @@ export type DesktopPreviewWindowFile = DesktopPreviewFile | (DesktopPreviewMetad
 export const previewWindowChannels = {
   open: 'gugu:preview-window:open',
   read: 'gugu:preview-window:read',
+  resolveImages: 'gugu:preview-window:resolve-images',
   close: 'gugu:preview-window:close',
   reveal: 'gugu:preview-window:reveal',
   state: 'gugu:preview-window:state',
@@ -28,6 +29,7 @@ export type DesktopPreviewWindowControl = 'read' | 'fullscreen' | 'pin'
 
 export interface PreviewWindowBridge {
   open(file: DesktopPreviewRequest): Promise<DesktopReply<null>>
+  resolveImages(paths: string[]): Promise<DesktopReply<Array<{ path: string; relativePath: string; name: string }>>>
   read(): Promise<DesktopReply<DesktopPreviewWindowFile>>
   close(): Promise<DesktopReply<null>>
   reveal(): Promise<DesktopReply<null>>

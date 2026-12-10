@@ -927,21 +927,24 @@ async function resolveMdRelativeImages() {
   if (!source && typeof fileContext.filePath === 'string' && pathFilesApi.resolveRelative)
     source = (await filesApi.location(fileContext.filePath).catch(() => null))?.pathFile
   if (source && pathFilesApi.resolveRelative) {
-    const paths = localImages.map(image => image.getAttribute('src') || '')
+    const paths = [...new Set(localImages.map(image => image.getAttribute('src') || ''))]
     try {
       const resolved = await pathFilesApi.resolveRelative(source, paths)
       if (mdRoot.value !== root) return
       releaseMdObjectUrls()
       const byPath = new Map(resolved.map(item => [item.path, item.file]))
-      for (const img of localImages) {
+      const { directoryId } = source
+      await Promise.allSettled(localImages.map(async img => {
         const file = byPath.get(img.getAttribute('src') || '')
-        if (!file || !isImageExt(file.name.split('.').pop() || '')) continue
-        const response = await fetch(pathFilesApi.contentUrl({ directoryId: source.directoryId, relativePath: file.relativePath }), { credentials: 'include', cache: 'no-cache' })
-        if (!response.ok || mdRoot.value !== root) continue
-        const url = URL.createObjectURL(await response.blob())
+        if (!file || !isImageExt(file.name.split('.').pop() || '')) return
+        const response = await fetch(pathFilesApi.contentUrl({ directoryId, relativePath: file.relativePath }), { credentials: 'include', cache: 'no-cache' })
+        if (!response.ok || mdRoot.value !== root) return
+        const blob = await response.blob()
+        if (mdRoot.value !== root || !root.contains(img)) return
+        const url = URL.createObjectURL(blob)
         mdObjectUrls.add(url)
-        if (img.isConnected) img.src = url
-      }
+        img.src = url
+      }))
     } catch { /* 图片解析失败时保留原始内容 */ }
     return
   }

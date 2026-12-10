@@ -121,6 +121,40 @@ export function registerPreviewWindows(options: {
     }
   }
 
+  async function resolvePreviewReferences(source: DesktopPreviewFile['workspaceFile'], paths: string[]) {
+    const list = options.listDirectory
+    if (!list) throw new DesktopError('invalid_request', '无法解析预览链接')
+    const { directoryId, relativePath, identity } = source
+    await options.reference({ action: 'reference', directoryId, path: relativePath, identity })
+    const entriesByPath = new Map<string, ReturnType<typeof list>>()
+    const lookup = async (parts: readonly string[], name: string, kind: 'file' | 'directory') => {
+      const path = parts.join('/')
+      let entries = entriesByPath.get(path)
+      if (!entries) {
+        entries = list(directoryId, path)
+        entriesByPath.set(path, entries)
+      }
+      return (await entries).find(entry => entry.kind === kind && entry.name === name) ?? null
+    }
+    return resolveRelativeReferences(relativePath.split('/').slice(0, -1), paths, {
+      fileAt: (parts, name) => lookup(parts, name, 'file'),
+      folderAt: (parts, name) => lookup(parts, name, 'directory'),
+    })
+  }
+
+  ipc.handle(channels.resolveImages, (event, paths: unknown) => {
+    const file = find(event)?.file
+    const source = file && 'workspaceFile' in file && /^(md|markdown)$/i.test(file.ext) ? file.workspaceFile : undefined
+    return desktopReply(!!source, async () => {
+      if (!source || !Array.isArray(paths) || paths.length > 128 ||
+        !paths.every(path => typeof path === 'string' && path.length <= 2048))
+        throw new DesktopError('invalid_request', '预览图片链接无效')
+      const resolved = await resolvePreviewReferences(source, paths)
+      return resolved.flatMap(({ path, file }) => file?.mimeType?.startsWith('image/')
+        ? [{ path, name: file.name, relativePath: file.relativePath }] : [])
+    })
+  })
+
   ipc.handle(channels.open, (event, file: DesktopPreviewRequest | undefined) => {
     const main = options.mainWindow()
     const mainTrusted = !!main && trustedCaller(event, [main], options.uiUrl)
@@ -130,25 +164,10 @@ export function registerPreviewWindows(options: {
       const source = sourceFile && 'workspaceFile' in sourceFile && /^(md|markdown)$/i.test(sourceFile.ext)
         ? sourceFile.workspaceFile : undefined
       return desktopReply(!!source, async () => {
-        const list = options.listDirectory
-        if (!source || !list || typeof file.relativeHref !== 'string' || file.relativeHref.length > 2048)
+        if (!source || typeof file.relativeHref !== 'string' || file.relativeHref.length > 2048)
           throw new DesktopError('invalid_request', '预览链接无效')
-        const { directoryId, relativePath, identity } = source
-        await options.reference({ action: 'reference', directoryId, path: relativePath, identity })
-        const entriesByPath = new Map<string, ReturnType<typeof list>>()
-        const lookup = async (parts: readonly string[], name: string, kind: 'file' | 'directory') => {
-          const path = parts.join('/')
-          let entries = entriesByPath.get(path)
-          if (!entries) {
-            entries = list(directoryId, path)
-            entriesByPath.set(path, entries)
-          }
-          return (await entries).find(entry => entry.kind === kind && entry.name === name) ?? null
-        }
-        const [resolved] = await resolveRelativeReferences(relativePath.split('/').slice(0, -1), [file.relativeHref], {
-          fileAt: (parts, name) => lookup(parts, name, 'file'),
-          folderAt: (parts, name) => lookup(parts, name, 'directory'),
-        })
+        const { directoryId } = source
+        const [resolved] = await resolvePreviewReferences(source, [file.relativeHref])
         const linked = resolved?.file
         if (!linked) throw new DesktopError('not_found', '找不到链接指向的文件')
         const ext = linked.name.includes('.') ? linked.name.split('.').at(-1)! : ''
