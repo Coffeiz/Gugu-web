@@ -23,7 +23,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --list-card-bg: var(--mind-notes-list-card-bg);
   --list-card-border: var(--border-default);
   --list-card-hover-offset: -1px;
-  --list-card-selected-overlay: color-mix(in srgb, white 25%, transparent);
+  --list-card-selected-overlay: color-mix(in srgb, white 10%, transparent);
   --list-card-selected-border: var(--sidebar-item-active-border);
   --list-card-selected-fg: var(--sidebar-item-active-fg);
   --card-overlay-motion: opacity var(--motion-hover-card) ease;

@@ -1,6 +1,6 @@
 import { appendWorkspaceAgentInstructions, assembleSubagentCatalog, backgroundWaitAnchorKind, builtinSubagentCatalog } from '@gugu/core/agent'
 import { canonicalAgentToolName } from '@gugu/core/agent'
-import { AgentRunReconstructionVersionError as AgentReconstructionVersionError, createAgentCompactionPort, createAgentRunReconstructor, createAgentRunToolPorts, createLazyAgentCompactionPort, restoreAgentRequestPrefix } from '@gugu/core/agent'
+import { AgentRunReconstructionVersionError as AgentReconstructionVersionError, createAgentCompactionPort, createAgentRunReconstructor, createLazyAgentCompactionPort, restoreAgentRequestPrefix } from '@gugu/core/agent'
 import type { AgentObservationPort, AgentProviderAuxiliaryPorts, AgentRunBinding, AgentRuntimeOptions, CanonicalContextPorts, CanonicalRunContext, CanonicalRunPreparationPorts, ContextDataPorts, ContextSourcePorts, CurrentTurnSources, RunIdentity, HistoryIdentity } from '@gugu/core/agent'
 import { adapterFor, type ProviderRuntimeOptions } from '@gugu/core/providers'
 import { createProviderReasoningPersistence } from './reasoning/active.js'
@@ -15,11 +15,11 @@ import type { AgentUsageConfig } from './usage.js'
 import { persistRunCompaction, type StageCompactedReflection } from '../chat/compact.js'
 import { createCanonicalHistoryWriter } from '../chat/write.js'
 import type { AgentToolRegistryOptions, createAgentToolRegistry } from '../tools/registry.js'
-import { createMcpAgentToolPorts, type AgentMcpToolPortsOptions } from '../tools/mcp/ports.js'
+import { bindWebChatMcp, createWebAgentToolPorts } from '../tools/chat.js'
+import type { AgentMcpToolPortsOptions } from '../tools/mcp/ports.js'
 import { createAgentContextSources, type AgentContextAssemblyOptions } from '../context/assemble.js'
 import { createAuthorizedWebAgentProductionRagRunPorts } from '../rag/production.js'
 import { createWebAgentMcpRunPreparation } from '../tools/mcp/prepare.js'
-import { createWebAgentMcpRunAuthorization } from '../tools/mcp/authorize.js'
 import { createAgentMemoryVectorSearchFactory } from '../memory/vectors.js'
 import { createWebAgentReflectionFinalizer, type AgentReflectionTurn } from '../memory/reflection/queue.js'
 import { formatAgentHistoryMessageTime } from '../context/time.js'
@@ -63,39 +63,8 @@ export interface WebAgentReconstructionResources {
   interactionActivation?: PersistentAgentRuntimeOptions['interactionActivation']
 }
 
-/** 同一个租约绑定注册器同时提供 Provider schema 和 Harness 实际分派端口。 */
-export function createWebAgentToolPorts(
-  lease: Pick<AgentDispatchLease, 'identity'>,
-  registry: Pick<ReturnType<typeof createAgentToolRegistry>, 'capabilities' | 'tools'>,
-  preparation: Omit<CanonicalRunPreparationPorts, 'discover'>,
-  mcp?: AgentMcpToolPortsOptions,
-): { tools: typeof registry.tools; preparation: CanonicalRunPreparationPorts } {
-  const identity = Object.freeze({ ...lease.identity })
-  const matchesLease = (candidate: RunIdentity) => candidate.ownerId === identity.ownerId
-    && candidate.sessionId === identity.sessionId && candidate.runId === identity.runId
-  const boundRegistry = mcp ? createMcpAgentToolPorts({
-    base: registry,
-    ...mcp,
-    async configured(candidate, name, signal) {
-      if (!matchesLease(candidate)) return false
-      const configuration = await preparation.configuration(candidate, signal ?? new AbortController().signal)
-      return configuration.identity.ownerId === identity.ownerId
-        && configuration.identity.subject.kind === 'session'
-        && configuration.identity.subject.id === identity.sessionId
-        && configuration.source === 'web'
-        && ((mcp.services && name.startsWith('mcp_') && configuration.toolNames.includes('call_tool') && configuration.toolNames.includes('search_tools'))
-          || configuration.toolNames.some(tool => canonicalAgentToolName(tool) === canonicalAgentToolName(name)))
-        && (!mcp.configured || await mcp.configured(candidate, name, signal))
-    },
-  }) : registry
-  return createAgentRunToolPorts({
-    identity, registry: boundRegistry, preparation, lazyMcp: Boolean(mcp?.services),
-    configurationMatches(configuration) {
-      return configuration.source === 'web' && configuration.identity.subject.kind === 'session'
-        && configuration.identity.subject.id === identity.sessionId
-    },
-  })
-}
+export { createWebAgentToolPorts } from '../tools/chat.js'
+
 export interface WebAgentReconstructorOptions {
   publishBackgroundRun?(identity: RunIdentity, status: 'running' | 'completed' | 'failed'): Promise<void>
   authorizeReasoning?(lease: AgentDispatchLease): Promise<boolean>
@@ -197,15 +166,7 @@ export function createWebAgentRagResources(options: {
       enabledClientTools: Boolean(ragOptions.core),
       enabledClientDelete: Boolean(toolPorts.clientDelete?.confirmation),
       lease, selection: binding.selection })
-    const mcpAuthorization = createWebAgentMcpRunAuthorization(options.rag.pool, lease)
-    const mcp = options.remaining.mcp ? {
-      ...options.remaining.mcp,
-      confirmation: options.mcpConfirmation?.(lease) ?? options.remaining.mcp.confirmation,
-      async authorize(identity: RunIdentity, name: string, signal?: AbortSignal) {
-        if (!await mcpAuthorization.authorize(identity, name, signal)) return false
-        return options.remaining.mcp!.authorize(identity, name, signal)
-      },
-    } : undefined
+    const mcp = bindWebChatMcp(options.rag.pool, lease, options.remaining.mcp, options.mcpConfirmation)
     const configuration = createWebAgentMcpRunPreparation(rag, mcp?.services ? undefined : mcp, options.observation)
     const compactionInstruction = binding.compactionInstruction ?? options.compactionInstruction ?? ''
     let providerBinding: {
@@ -246,7 +207,7 @@ export function createWebAgentRagResources(options: {
           reflectionEnabled() ? options.reflection?.stageCompaction : undefined, options.delegateCompaction)
       },
     }
-    return { ...options.remaining, ...(mcp ? { mcp } : {}), context, source, ragContext: rag.ragContext, toolRegistry: rag.toolRegistry,
+    return { ...options.remaining, mcp, context, source, ragContext: rag.ragContext, toolRegistry: rag.toolRegistry,
       preparation: { ...options.remaining.preparation, configuration },
       async bindProvider(provider, selected) {
         providerBinding = { provider, selected }

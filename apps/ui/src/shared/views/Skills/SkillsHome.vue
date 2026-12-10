@@ -13,10 +13,7 @@
         <div class="error-banner" role="alert">{{ error }} <button @click="load">{{ t('skills.retry') }}</button></div>
       </template>
       <SkeletonGate v-if="tab === 'local' && loading && !loaded && !skills.length">
-        <section v-for="group in 2" :key="group" class="skill-group">
-          <SkeletonBlock class="skill-group-title" style="--skeleton-width: 76px" />
-          <PageSkeleton collection="skills" :count="2" />
-        </section>
+        <PageSkeleton collection="skills" />
       </SkeletonGate>
       <template v-if="tab === 'local' && (loaded || !loading) && !error && !skills.length" #empty>
         <FirstUseEmptyState :title="t('skills.emptyTitle')" :description="t('skills.emptyHint')">
@@ -25,19 +22,11 @@
         </FirstUseEmptyState>
       </template>
       <template v-if="tab === 'local' && skills.length">
-        <section v-if="userSkills.length || !clawhubSkills.length" class="skill-group" aria-labelledby="user-skills-heading">
-          <h2 id="user-skills-heading" class="skill-group-title">{{ t('skills.managedByUser') }}</h2>
-          <div v-if="userSkills.length" class="skill-group-grid card-collection--skills">
+        <section v-if="userSkills.length" class="skill-group" aria-labelledby="user-skills-heading">
+          <h2 id="user-skills-heading" class="skill-group-title">{{ t('skills.userSkills') }}</h2>
+          <div class="skill-group-grid card-collection--skills">
             <SkillCard v-for="skill in userSkills" :key="skill.id" :skill="skill" @toggle="toggleSkill" @edit="openEdit" @remove="removeSkill" />
           </div>
-          <p v-else class="skill-group-empty">{{ t('skills.userManagedEmpty') }}</p>
-        </section>
-        <section v-if="assistantSkills.length || !clawhubSkills.length" class="skill-group" aria-labelledby="assistant-skills-heading">
-          <h2 id="assistant-skills-heading" class="skill-group-title">{{ t('skills.managedByAssistant') }}</h2>
-          <div v-if="assistantSkills.length" class="skill-group-grid card-collection--skills">
-            <SkillCard v-for="skill in assistantSkills" :key="skill.id" :skill="skill" @toggle="toggleSkill" @edit="openEdit" @remove="removeSkill" />
-          </div>
-          <p v-else class="skill-group-empty">{{ t('skills.assistantManagedEmpty') }}</p>
         </section>
         <section v-if="clawhubSkills.length" class="skill-group" aria-labelledby="clawhub-skills-heading">
           <h2 id="clawhub-skills-heading" class="skill-group-title">{{ t('skills.installedFromClawHub') }}</h2>
@@ -66,7 +55,6 @@
 
 <script setup lang="ts">
 import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
-import SkeletonBlock from '@/components/common/feedback/skeleton/SkeletonBlock.vue'
 import PageSkeleton from '@/components/common/feedback/skeleton/PageSkeleton.vue'
 
 import { skillAccessKey } from '@/services/resourceAccess'
@@ -87,7 +75,6 @@ import ClawHubSearch from './components/ClawHubSearch.vue'
 import SkillCard from './components/SkillCard.vue'
 import SkillForm from './components/SkillForm.vue'
 import { RESOURCE_REFRESH_EVENTS } from '@/services/resourceRefreshEvents'
-import { groupSkillsByManager } from './skillGroups'
 
 const {
   skills, tools, toolsLoaded, toolsLoading, toolsError,
@@ -95,9 +82,7 @@ const {
 } = useUserSkills()
 const clawhubSkills = computed(() => skills.value.filter(skill => skill.storage_source === 'clawhub'))
 const installedClawHubSlugs = computed(() => new Set(clawhubSkills.value.map(skill => skill.id)))
-const ownedSkills = computed(() => skills.value.filter(skill => skill.storage_source === 'user'))
-const userSkills = computed(() => groupSkillsByManager(ownedSkills.value).user)
-const assistantSkills = computed(() => groupSkillsByManager(ownedSkills.value).assistant)
+const userSkills = computed(() => skills.value.filter(skill => skill.storage_source === 'user'))
 const { t } = useI18n()
 const uiStore = useUiStore()
 const route = useRoute()
@@ -157,7 +142,6 @@ async function removeSkill(skill: UserSkillItem) {
 .skill-group + .skill-group { margin-top:var(--space-xl); padding-top:var(--space-lg); border-top:1px solid var(--content-divider); }
 .skill-group-title { margin:0 0 var(--space-md); color:var(--text-primary); font-size:14px; font-weight:600; }
 .skill-group-grid :deep(.skill-card) { height:100%; }
-.skill-group-empty { margin:0; padding:var(--space-lg); border:1px dashed var(--content-outline); border-radius:var(--radius-sm); color:var(--text-secondary); font-size:12px; text-align:center; }
 .error-banner { padding:var(--space-sm) var(--space-md); border-radius:var(--radius-xs); color:var(--danger-fg); background:var(--danger-bg); font-size:12px; margin-bottom:var(--space-md); }
 .error-banner button { margin-left:var(--space-sm); border:0; background:transparent; color:inherit; cursor:pointer; }
 </style>

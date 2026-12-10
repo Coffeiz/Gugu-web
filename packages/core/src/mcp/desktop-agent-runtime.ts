@@ -138,7 +138,7 @@ export function createDesktopMcpAgentRuntime(db: Kysely<Database>, ownerId: stri
     services: async (owner: string) => isLocalOwner(owner) && (options.enabled?.() ?? true)
       ? (await configs(owner)).filter(row => row.enabled && row.transport === 'http').map(({ name }) => ({ name })) : [],
     directory: async (owner: string, lookup?: McpToolLookup) => isLocalOwner(owner) ? loadDirectory(owner, lookup) : [],
-    async dispatchForAgent(owner: string, serverId: string, toolName: string, args: unknown, signal?: AbortSignal, authorize?: () => Promise<boolean>) {
+    async dispatchForAgent(owner: string, serverId: string, toolName: string, args: unknown, signal?: AbortSignal, authorize?: (server: McpStoredServer) => Promise<boolean>) {
       signal?.throwIfAborted()
       if (!isLocalOwner(owner)) return { error: 'MCP 工具不可用，请重新加载工具目录', executed: false as const }
       const row = (await configs(owner)).find(item => item.id === serverId)
@@ -164,7 +164,7 @@ export function createDesktopMcpAgentRuntime(db: Kysely<Database>, ownerId: stri
         const current = (await configs(owner)).find(item => item.id === serverId)
         if (!current || !current.enabled || desktopMcpConfigDigest([current]) !== desktopMcpConfigDigest([row]))
           return { error: 'MCP 配置已变更，请重新加载工具目录', executed: false as const }
-        if (!await (options.enabled?.() ?? true) || (authorize && !await authorize()))
+        if (!await (options.enabled?.() ?? true) || (authorize && !await authorize(current)))
           return { error: '当前会话无权调用该 MCP 工具', executed: false as const }
         signal?.throwIfAborted()
         dispatched = true

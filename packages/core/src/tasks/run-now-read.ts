@@ -96,7 +96,7 @@ export function createKyselyScheduledTaskExecutionReader<DB>(
   filesystemAuthorizationEnabled: () => boolean = () => false,
 ) {
   const readWorkspace = createWorkspaceShellTargetReader(db, backend)
-  return async (rawOwner: string, rawTaskId: string, now = Date.now()): Promise<{ plan: ScheduledTaskExecutionPlan } | { error: string }> => {
+  return async (rawOwner: string, rawTaskId: string, now = Date.now(), claimedOnce = false): Promise<{ plan: ScheduledTaskExecutionPlan } | { error: string }> => {
     const ownerId = dataContext(rawOwner).ownerId
     const id = taskId(rawTaskId)
     const user = backend === 'sqlite' ? ownerId.replaceAll('-', '') : ownerId
@@ -105,9 +105,10 @@ export function createKyselyScheduledTaskExecutionReader<DB>(
         FROM calendar_events AS event WHERE event.id=scheduled_tasks.event_id
           AND event.user_id=scheduled_tasks.user_id AND event.deleted_at IS NULL
       ) END AS payload,event_id,channels,delivery_targets,authorized_tools,model_id,
-      ${backend === 'postgres' ? sql`execution_mode` : sql`'instruction' AS execution_mode`},
+      execution_mode,
       email_attachment_file_paths,workspace_id,filesystem_authorization_grant_id,schedule_kind,end_at
-      FROM scheduled_tasks WHERE id=${id} AND user_id=${user} AND enabled=TRUE`.execute(db)
+      FROM scheduled_tasks WHERE id=${id} AND user_id=${user}
+        AND (enabled=TRUE ${backend === 'sqlite' && claimedOnce ? sql`OR (schedule_kind='once' AND last_run_at IS NOT NULL)` : sql``})`.execute(db)
     if (!row || (row.event_id != null && row.payload == null)) return { error: '任务不存在或已停用' }
     const endsAt = timestamp(row.end_at)
     if (row.schedule_kind !== 'once' && endsAt !== null && endsAt <= now) return { error: '任务已结束' }

@@ -97,7 +97,7 @@ export async function listUserSkillBundles(dataRoot: string, ownerId: string) {
       category: typeof fields.category === 'string' ? fields.category : 'personal',
       related_tools: Array.isArray(fields.related_tools) ? fields.related_tools.filter((tool): tool is string => typeof tool === 'string') : [],
       body: document.body, source: 'user', storage_source: item.storage_source,
-      managed_by: fields.managed_by === 'assistant' ? 'assistant' as const : 'user' as const,
+      managed_by: 'user' as const,
       enabled: bundleEnabled(document.metadata), content_digest: document.contentDigest,
       created_at: null, updated_at: null, storage_kind: 'file' as const })
   }

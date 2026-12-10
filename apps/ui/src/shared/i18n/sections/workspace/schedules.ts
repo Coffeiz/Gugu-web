@@ -36,7 +36,7 @@ export const scheduleUi = {
     groupUnavailable: 'Original group (currently unavailable): {chatId}',
     targetLoadFailed: 'Could not load private chat status',
     channelUnavailablePreserved: 'Platform paused; destination is preserved',
-    wechatNeedsMessage: 'Send Gugu a message on WeChat, then reopen this form',
+    wechatNeedsMessage: 'Send GUGU a message on WeChat, then reopen this form',
   },
 } as const
 
@@ -107,7 +107,7 @@ export const scheduleMessages = {
     schedules: {
       create: 'タスクを作成',
       emptyTitle: '定期タスクはありません',
-      emptyHint: '定期的な作業や一回限りのリマインダーを咕咕に任せて、時間どおりに通知します。',
+      emptyHint: '定期的な作業や一回限りのリマインダーを GUGU に任せて、時間どおりに通知します。',
       createFirst: '最初の定期タスクを作成',
       saveFailed: '保存に失敗：{message}',
       editTitle: 'タスクを編集',
@@ -168,7 +168,7 @@ export const scheduleMessages = {
     schedules: {
       create: 'New task',
       emptyTitle: 'No scheduled tasks yet',
-      emptyHint: 'Let Gugu handle recurring work or one-time reminders.',
+      emptyHint: 'Let GUGU handle recurring work or one-time reminders.',
       createFirst: 'Create your first scheduled task',
       saveFailed: 'Save failed: {message}',
       editTitle: 'Edit task',

@@ -1,3 +1,6 @@
+import { createDesktopMcpAgentRuntime } from '#core-source/mcp/desktop-agent-runtime.js'
+import { createDesktopMcpCrypto } from '#core-source/mcp/desktop-crypto.js'
+import { createNodeProviderTransport, desktopTransportOptions } from '#core-source/agent/providers/transport/node.js'
 import { createDesktopRunModelTransport } from '@gugu/core/desktop/model-transport'
 import { createHash, randomUUID } from 'node:crypto'
 import { CoreError, DEFAULT_LLM_CONTEXT_TOKENS } from '../../../../../packages/core/src/contracts/index.js'
@@ -13,7 +16,7 @@ import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '../.
 import type { ScheduledTaskExecutionPlan } from '../../../../../packages/core/src/tasks/run-now-read.js'
 import type { ToolDefinition } from '../../../../../packages/core/src/agent/tools/index.js'
 import { sceneAllowsPrompt } from '#core-source/agent/scenes/index.js'
-import { createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledOwnerToolDefinitions, createScheduledTaskRunToolPorts } from '#core-source/agent/scenes/task/index.js'
+import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledOwnerToolDefinitions, createScheduledTaskRunToolPorts } from '#core-source/agent/scenes/task/index.js'
 import type { DesktopAgentRuntimePort } from '../../../../../packages/core/src/runtime/desktop-agent-port.js'
 import type { AgentObservationPort } from '../../../../../packages/core/src/agent/observation.js'
 import type { CanonicalRunContext } from '../../../../../packages/core/src/agent/models.js'
@@ -24,6 +27,7 @@ const unavailable = async (): Promise<never> => { throw new CoreError('conflict'
 
 export function createDesktopScheduledAgent(options: {
   core: SqlDataRuntime
+  databasePath: string
   promptDirectory: string
   observation?: AgentObservationPort
   model(modelId?: string): Promise<{ id: string; config: ProviderConfig }>
@@ -67,9 +71,16 @@ export function createDesktopScheduledAgent(options: {
         const identity = { ownerId: task.ownerId, sessionId: `scheduled-task:${task.id}`, runId: randomUUID() }
         const accessScopeHash = digest(identity)
         const ownerDefinitions = task.groupScope ? definitions : await options.ownerTools(config, identity, assertTarget)
+        await assertTarget()
+        const mcpRuntime = createDesktopMcpAgentRuntime(options.core.db, task.ownerId, createDesktopMcpCrypto(options.databasePath), {
+          transport: () => createNodeProviderTransport(desktopTransportOptions(false, options.resolveProxy)),
+          builtinNames: async () => new Set(ownerDefinitions.map(tool => tool.definition.name)),
+        })
+        const bindMcp = createScheduledMcpToolResources(options.core, { directory: mcpRuntime.directory, runtime: mcpRuntime }, clock.now)
         const { tools, preparation } = createScheduledTaskRunToolPorts({
           identity, task, assertLease: assertTarget, isCurrent: async () => true,
           core: options.core, ownerDefinitions, shell: options.shell?.(task),
+          mcp: await bindMcp(task, identity, !isTrial),
           definitions: task.groupScope ? options.groupTools?.(task) ?? [] : [],
           filterConfigured: options.filterTools,
           isGroupMemoryCurrent: async () => Boolean(scope && target && (await options.authorizeIm(target))?.groupMemoryEnabled),

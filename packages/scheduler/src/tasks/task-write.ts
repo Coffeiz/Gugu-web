@@ -68,7 +68,8 @@ export function normalizeScheduledTaskChannels(value: unknown): string {
 export function normalizeScheduledTaskTools(value: unknown): string[] {
   if (value == null) return []
   if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) throw new TypeError('authorized_tools 必须是字符串数组')
-  return value.includes('send_email') ? ['send_email'] : []
+  return [...new Set(value.filter(name => name === 'send_email'
+    || (name.length <= 64 && /^mcp_[A-Za-z0-9_]+_[A-Za-z0-9_]+$/u.test(name))))]
 }
 
 export function normalizeScheduledTaskContext(value: string | null): string | null {

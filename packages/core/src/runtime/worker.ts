@@ -880,7 +880,9 @@ try {
                   ...(group ? { groupScope: {
                     ownerId, platform: group.platform, botId: group.botId, scopeType: 'group', scopeId: group.recipient,
                   } } : {}),
-                  authorizedTools: [], emailAttachmentFilePaths: [],
+                  authorizedTools: Array.isArray(task.authorized_tools)
+                    ? task.authorized_tools.filter((name): name is string => typeof name === 'string') : [],
+                  emailAttachmentFilePaths: [],
                   workspaceId: null, filesystemGrantId: null,
                 }, fireAt === undefined, assertLease)
                 run.result = { ...outcome, text: outcome.text.slice(0, 4000) }

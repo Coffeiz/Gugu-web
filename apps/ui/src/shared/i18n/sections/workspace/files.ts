@@ -19,8 +19,8 @@ Object.assign(filesUi['zh-CN'], {
   archiveFailed: '操作失败，请稍后重试。',
   downloadFailed: '下载失败，请稍后重试。',
 })
-Object.assign(filesUi['ja-JP'], { loading: '読み込み中…', loadMoreFolders: 'フォルダーをさらに表示', desktopReferenceOnly: 'このワークスペースに接続済みの Gugu デスクトップアプリでファイルを開いてください。' })
-Object.assign(filesUi['en-US'], { loading: 'Loading…', loadMoreFolders: 'Load more folders', desktopReferenceOnly: 'Open this file in the Gugu desktop app connected to this workspace.' })
+Object.assign(filesUi['ja-JP'], { loading: '読み込み中…', loadMoreFolders: 'フォルダーをさらに表示', desktopReferenceOnly: 'このワークスペースに接続済みの GUGU デスクトップアプリでファイルを開いてください。' })
+Object.assign(filesUi['en-US'], { loading: 'Loading…', loadMoreFolders: 'Load more folders', desktopReferenceOnly: 'Open this file in the GUGU desktop app connected to this workspace.' })
 Object.assign(filesUi['ja-JP'], {
   fileNameWithoutExtension: 'ファイル名（拡張子なし）', fileExtension: 'ファイル拡張子', extensionInvalid: '拡張子は英数字、アンダースコア、ハイフンの 1～10 文字で入力してください。FILE は使用できません。',
   compress: '圧縮', extract: '解凍', archiveCompressTitle: '選択項目を圧縮', archiveExtractTitle: 'ファイルを解凍',
@@ -77,22 +77,22 @@ Object.assign(filesUi['zh-CN'], {
   saveDesktopWorkspaceName: '保存', desktopNoProjectFolders: '暂无项目文件夹',
 })
 Object.assign(filesUi['ja-JP'], {
-  revealDesktopFileNative: '咕咕デスクトップアプリでファイルマネージャーを開いてください。', relinkDesktopWorkspaceNative: '咕咕デスクトップアプリでワークスペースの場所を再設定してください。',
+  revealDesktopFileNative: 'GUGU デスクトップアプリでファイルマネージャーを開いてください。', relinkDesktopWorkspaceNative: 'GUGU デスクトップアプリでワークスペースの場所を再設定してください。',
   addDesktopFile: 'ファイルを追加',
   dragDesktopFileFailed: 'ファイルをドラッグできません',
   workspaceDisconnected: 'ワークスペースを利用できません', workspaceReconnectHint: 'Finder の接続画面が開いている場合は、接続を完了するかキャンセルしてから再試行してください。Finder から共有フォルダーをマウントすることもできます。', workspaceReconnect: '再接続',
   localWorkspaceType: "ローカルフォルダー", managedWorkspaceType: "サンドボックス", chooseWorkspaceFolder: "フォルダーを選択", localWorkspaceHint: "デバイスのフォルダーをファイル庫に追加します。",
-  addDesktopWorkspace: 'ワークスペースを追加', addDesktopWorkspaceNative: '咕咕デスクトップアプリでフォルダーを選び、ワークスペースを追加してください。', revealDesktopFile: 'システムで表示', revealPreviewFolder: 'ファイルの場所を開く', relinkDesktopWorkspace: '場所を再設定',
+  addDesktopWorkspace: 'ワークスペースを追加', addDesktopWorkspaceNative: 'GUGU デスクトップアプリでフォルダーを選び、ワークスペースを追加してください。', revealDesktopFile: 'システムで表示', revealPreviewFolder: 'ファイルの場所を開く', relinkDesktopWorkspace: '場所を再設定',
   unbindDesktopWorkspace: '関連付けを解除', unbindDesktopWorkspaceMessage: '「{name}」の関連付けを解除しますか？元のフォルダとファイルは保持されます。',
   saveDesktopWorkspaceName: '保存', desktopNoProjectFolders: 'プロジェクトフォルダはありません',
 })
 Object.assign(filesUi['en-US'], {
-  revealDesktopFileNative: 'Open Gugu Desktop to show the folder in your file manager.', relinkDesktopWorkspaceNative: 'Open Gugu Desktop to relocate the workspace.',
+  revealDesktopFileNative: 'Open GUGU Desktop to show the folder in your file manager.', relinkDesktopWorkspaceNative: 'Open GUGU Desktop to relocate the workspace.',
   addDesktopFile: 'Add files',
   dragDesktopFileFailed: 'Could not drag file out',
   workspaceDisconnected: 'Workspace unavailable', workspaceReconnectHint: 'If the Finder connection prompt is open, finish or cancel it before retrying. You can also mount the shared folder in Finder.', workspaceReconnect: 'Reconnect',
   localWorkspaceType: "Local folder", managedWorkspaceType: "Sandbox directory", chooseWorkspaceFolder: "Choose folder", localWorkspaceHint: "Choose a folder on this device to add it to the file library.",
-  addDesktopWorkspace: 'Add workspace', addDesktopWorkspaceNative: 'Open the Gugu desktop app to choose a folder and add a workspace.', revealDesktopFile: 'Show in file manager', revealPreviewFolder: 'Open containing folder', relinkDesktopWorkspace: 'Relocate',
+  addDesktopWorkspace: 'Add workspace', addDesktopWorkspaceNative: 'Open the GUGU desktop app to choose a folder and add a workspace.', revealDesktopFile: 'Show in file manager', revealPreviewFolder: 'Open containing folder', relinkDesktopWorkspace: 'Relocate',
   unbindDesktopWorkspace: 'Unbind workspace', unbindDesktopWorkspaceMessage: 'Unbind “{name}”? The original folder and files will be kept.',
   saveDesktopWorkspaceName: 'Save', desktopNoProjectFolders: 'No project folders',
 })
@@ -105,15 +105,15 @@ Object.assign(filesUi['zh-CN'], {
 })
 Object.assign(filesUi['en-US'], {
   workEnvironment: 'Work environment', desktopFileOpenPreference: 'File opening method',
-  desktopFileSettings: 'Files', preferGuguPreview: 'Prefer Gugu preview',
-  openFile: 'Open', previewInGugu: 'Preview in Gugu', openInSystem: 'Open in default app',
-  desktopPreviewUnsupported: 'Gugu cannot preview this file format yet.',
+  desktopFileSettings: 'Files', preferGuguPreview: 'Prefer GUGU preview',
+  openFile: 'Open', previewInGugu: 'Preview in GUGU', openInSystem: 'Open in default app',
+  desktopPreviewUnsupported: 'GUGU cannot preview this file format yet.',
 })
 Object.assign(filesUi['ja-JP'], {
   workEnvironment: '作業環境', desktopFileOpenPreference: 'ファイルの開き方',
-  desktopFileSettings: 'ファイル', preferGuguPreview: '咕咕のプレビューを優先',
-  openFile: '開く', previewInGugu: '咕咕でプレビュー', openInSystem: '既定のアプリで開く',
-  desktopPreviewUnsupported: 'このファイル形式は咕咕でプレビューできません。',
+  desktopFileSettings: 'ファイル', preferGuguPreview: 'GUGU のプレビューを優先',
+  openFile: '開く', previewInGugu: 'GUGU でプレビュー', openInSystem: '既定のアプリで開く',
+  desktopPreviewUnsupported: 'このファイル形式は GUGU でプレビューできません。',
 })
 
 export const fileMessages = {

@@ -124,14 +124,12 @@ export function patchSkillDocument(source: string, patch: SkillDocumentPatch) {
 }
 
 /** 根据共享规则生成可移植的用户技能文档。 */
-export function createUserSkillDocument(input: UserSkillInput & { enabled?: boolean; managed_by?: 'user' | 'assistant' }, knownTools: ReadonlySet<string>) {
+export function createUserSkillDocument(input: UserSkillInput & { enabled?: boolean }, knownTools: ReadonlySet<string>) {
   if (input.enabled !== undefined && typeof input.enabled !== 'boolean')
     throw new CoreError('invalid_request', '技能启用状态无效')
-  if (input.managed_by !== undefined && input.managed_by !== 'user' && input.managed_by !== 'assistant')
-    throw new CoreError('invalid_request', '技能管理者无效')
   const skill = normalizeUserSkill(input, knownTools, body => createHash('sha256').update(body).digest('hex'))
   return serializeSkillDocument({ name: skill.name, description: skill.description_short, metadata: { gugu: {
     enabled: input.enabled ?? true, description_long: skill.description_long, category: skill.category,
-    related_tools: skill.related_tools, managed_by: input.managed_by ?? 'user',
+    related_tools: skill.related_tools, managed_by: 'user',
   } } }, skill.body)
 }

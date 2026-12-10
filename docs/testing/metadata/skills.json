@@ -23,14 +23,6 @@
     "keyBehavior": "工具卡片长名称和说明可省略显示且悬停可读取全文",
     "ci": "test:fast"
   },
-  "apps/ui/tests/skills/skillGroups.test.ts": {
-    "domain": "frontend-skills",
-    "layer": "L0",
-    "owner": "apps/ui/views/Skills",
-    "productionEntry": "apps/ui/src/shared/views/Skills/skillGroups.ts",
-    "keyBehavior": "助手管理的 Skill 单独归组，旧记录与未标记记录默认归为用户管理",
-    "ci": "frontend-test"
-  },
   "apps/ui/tests/skills/composables/useMcpStatusLoader.test.ts": {
     "domain": "skills-mcp",
     "layer": "L1",

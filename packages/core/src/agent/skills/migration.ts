@@ -19,6 +19,10 @@ export interface LegacySkillForMigration {
 
 /** 旧技能编号作为稳定目录名，名称支持中文且不会因同名发生碰撞。 */
 export function projectLegacySkillBundle(skill: LegacySkillForMigration) {
+  return legacySkillBundle(skill, 'user')
+}
+
+function legacySkillBundle(skill: LegacySkillForMigration, manager: string) {
   if (!/^U[1-9][0-9]*$/u.test(skill.id))
     throw new CoreError('invalid_request', '旧技能标识无效')
   if (!skill.name.trim() || !skill.description_short.trim())
@@ -33,7 +37,7 @@ export function projectLegacySkillBundle(skill: LegacySkillForMigration) {
         description_long: skill.description_long,
         category: skill.category,
         related_tools: [...skill.related_tools],
-        managed_by: skill.managed_by,
+        managed_by: manager,
       },
     },
   }
@@ -42,6 +46,11 @@ export function projectLegacySkillBundle(skill: LegacySkillForMigration) {
     source: serializeSkillDocument(frontmatter, skill.body),
     enabled: skill.enabled,
   }
+}
+
+// 旧版本可能已经写完文件，但还没提交迁移状态。
+function matchesLegacySkillSource(source: string, skill: LegacySkillForMigration, expected: string) {
+  return source === expected || source === legacySkillBundle(skill, skill.managed_by).source
 }
 
 /** 逐项落盘后核对内容；中途失败可重新执行，已有不同内容时保留并报告冲突。 */
@@ -58,7 +67,7 @@ export async function migrateLegacySkillBundle(
     if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error
   }
   const existing = await readUserSkillBundle(dataRoot, ownerId, bundle.slug)
-  if (existing.source !== bundle.source)
+  if (!matchesLegacySkillSource(existing.source, skill, bundle.source))
     throw new CoreError('conflict', '技能目录已有不同内容，无法迁移')
   return { slug: bundle.slug, enabled: bundle.enabled, created: false }
 }
@@ -90,7 +99,7 @@ export async function migrateLegacySkillBundles(
       if (error.code === 'ENOENT') throw new CoreError('conflict', '技能目录不完整，无法迁移')
       throw error
     })
-    if (existing.source !== bundle.source) throw new CoreError('conflict', '技能目录已有不同内容，无法迁移')
+    if (!matchesLegacySkillSource(existing.source, skill, bundle.source)) throw new CoreError('conflict', '技能目录已有不同内容，无法迁移')
   }
   const results = []
   for (const skill of skills) results.push(await migrateLegacySkillBundle(dataRoot, ownerId, skill))
@@ -226,7 +235,7 @@ export async function cutoverLegacySkillBundles<DB>(options: {
     for (const skill of skills) {
       const expected = projectLegacySkillBundle(skill)
       const current = await readUserSkillBundle(options.dataRoot, owner, expected.slug)
-      if (current.source !== expected.source) throw new CoreError('conflict', '迁移期间技能文件已变化')
+      if (!matchesLegacySkillSource(current.source, skill, expected.source)) throw new CoreError('conflict', '迁移期间技能文件已变化')
       const result = await sql`UPDATE user_skills SET source='migrated' WHERE owner_id=${key} AND skill_id=${skill.id} AND source='user'`.execute(tx)
       if (Number(result.numAffectedRows) !== 1) throw new CoreError('conflict', '迁移期间旧技能已变化')
     }

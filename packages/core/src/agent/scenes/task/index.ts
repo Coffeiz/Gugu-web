@@ -6,3 +6,5 @@ export { createScheduledTaskGroupMemoryReader } from './group-memory.js'
 export { createScheduledTaskGroupTools, createScheduledTaskGroupScopeVerifier, createScheduledTaskGroupMemoryAuthorizer } from './group-tools.js'
 export { createScheduledTaskHarness, scheduledTaskProviderSelection } from './agent-harness.js'
 export { createScheduledTaskContextLoader } from './owner-context.js'
+
+export { createScheduledMcpToolResources, type ScheduledMcpToolsOptions } from './mcp.js'

@@ -7,7 +7,6 @@ type RunnerOptions = Parameters<typeof createCanonicalRunner>[0]
 export interface DelegatedAgentPreset {
   readonly agentId: string
   readonly toolNames: readonly string[]
-  readonly allowsMcp?: boolean
   prepareContext(launch: DelegatedAgentLaunch, signal: AbortSignal): Promise<PrepareContextInput>
 }
 
@@ -37,7 +36,7 @@ export function createDelegatedAgentHarness(preset: DelegatedAgentPreset, launch
         if ('kind' in loaded) throw new Error('子 Agent 模型上下文不可用')
         if (loaded.modelIdentity !== launch.modelIdentity) throw new Error('子 Agent 模型绑定不匹配')
         const allowed = new Set<string>([...preset.toolNames, 'shell', 'agent_message'])
-        const tools = (loaded.capabilities?.tools ?? []).filter(tool => allowed.has(tool.name) || (preset.allowsMcp === true && tool.name.startsWith('mcp_')))
+        const tools = (loaded.capabilities?.tools ?? []).filter(tool => allowed.has(tool.name))
         const input = await preset.prepareContext(launch, signal)
         if (launch.previousRunId) {
           const previous = await options.runtime.store.read({ ...identity, runId: launch.previousRunId })

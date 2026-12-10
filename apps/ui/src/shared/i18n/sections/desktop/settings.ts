@@ -62,7 +62,7 @@ export const desktopSettingsMessages = {
     },
     desktopTelegram: {
       platformUnavailable: 'デスクトップでのローカル接続は未対応です',
-      native: 'Gugu デスクトップアプリで Telegram に接続してください。',
+      native: 'GUGU デスクトップアプリで Telegram に接続してください。',
       stop: '接続を停止',
       resume: '接続を再開',
       refresh: '更新',
@@ -79,7 +79,7 @@ export const desktopSettingsMessages = {
     desktopAgentModel: {
       hint: 'チャットでモデルを選択できます。API キーはこの端末に暗号化して保存されます。',
       deleteMessage: 'この端末から「{model}」のモデル設定を削除しますか？',
-      native: 'Gugu デスクトップアプリで設定してください。',
+      native: 'GUGU デスクトップアプリで設定してください。',
       passed: 'モデル接続テストに成功しました',
     },
     desktopByok: {
@@ -107,7 +107,7 @@ export const desktopSettingsMessages = {
     },
     desktopTelegram: {
       platformUnavailable: 'Local desktop connection is not available yet',
-      native: 'Connect Telegram in the Gugu desktop app.',
+      native: 'Connect Telegram in the GUGU desktop app.',
       stop: 'Stop connection',
       resume: 'Resume connection',
       refresh: 'Refresh',
@@ -124,7 +124,7 @@ export const desktopSettingsMessages = {
     desktopAgentModel: {
       hint: 'Choose a model in chat. API keys are encrypted on this device.',
       deleteMessage: 'Delete the “{model}” model configuration from this device?',
-      native: 'Configure the model in the Gugu desktop app.',
+      native: 'Configure the model in the GUGU desktop app.',
       passed: 'Model connection test passed',
     },
     desktopByok: {

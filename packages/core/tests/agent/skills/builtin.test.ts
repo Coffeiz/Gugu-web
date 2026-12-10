@@ -47,7 +47,7 @@ describe('内置Skill文档到注册器', () => {
     expect(catalog.find(item => item.key === 'im-bind')?.related_tools).toEqual([])
     expect(catalog.find(item => item.key === 'canvas')?.related_tools).toContain('open_item')
     expect((await registry.load('S4', identity, signal())).content).toContain('桌面工具返回的本机绝对路径')
-    expect((await registry.load('S10', identity, signal())).content).toContain('managed_by=assistant')
+    expect((await registry.load('S10', identity, signal())).content).toContain('新建 Skill 统一归入用户技能')
     expect(catalog.some(item => item.key === 'smart-view')).toBe(false)
   })
   it('扁平frontmatter提取元数据，正文digest对齐Python SHA256前16hex', async () => {

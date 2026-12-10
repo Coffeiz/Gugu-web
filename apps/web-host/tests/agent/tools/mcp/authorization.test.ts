@@ -63,7 +63,9 @@ test('replaced MCP dispatch lease is denied before the runtime can call the remo
   assert.equal(dispatched, 0)
 })
 
-test('Web reconstruction resources recheck the PostgreSQL lease before delegating MCP authorization', async () => {
+for (const confirmationRequired of [false, true]) {
+test(confirmationRequired ? '主会话需要确认但确认端口不可用时不装配 MCP'
+  : 'Web 重建在委托 MCP 授权前复核 PostgreSQL 租约', async () => {
   let active = false, delegated = 0
   const pool = { async query() { return { rowCount: active ? 1 : 0, rows: [] } } }
   const resourcesForLease = createWebAgentRagResources({
@@ -75,6 +77,7 @@ test('Web reconstruction resources recheck the PostgreSQL lease before delegatin
     },
     rag: { core: { db: {}, backend: 'postgres' } as never, pool: pool as never, storageRoot: '/tmp', enabled: () => true },
     compactionInstruction: '合成压缩指令',
+    ...(confirmationRequired ? { mcpConfirmation: () => undefined } : {}),
     remaining: {
       context: {} as never, preparation: {} as never, runtime: {} as never, executor: {} as never, provider: {} as never,
       materialize: async () => ({} as never),
@@ -93,9 +96,15 @@ test('Web reconstruction resources recheck the PostgreSQL lease before delegatin
     release() {},
   } as never)
 
+  if (confirmationRequired) {
+    assert.equal(resources.mcp, undefined)
+    assert.equal(delegated, 0)
+    return
+  }
   assert.equal(await resources.mcp?.authorize(lease.identity, 'mcp_places_lookup'), false)
   assert.equal(delegated, 0)
   active = true
   assert.equal(await resources.mcp?.authorize(lease.identity, 'mcp_places_lookup'), true)
   assert.equal(delegated, 1)
 })
+}

@@ -55,7 +55,7 @@ export const authMessages = {
   },
   'ja-JP': {
     auth: {
-      insufficientCredits: 'Gugu Cloud のクレジットが不足しています',
+      insufficientCredits: 'GUGU Cloud のクレジットが不足しています',
       openBilling: '利用枠を確認',
       accountSecuritySignIn: 'パスワードを変更するには、先にアカウントにログインしてください。',
       passwordChangeSignInAgain: '変更後は新しいパスワードで再度ログインしてください。',
@@ -109,7 +109,7 @@ export const authMessages = {
   },
   'en-US': {
     auth: {
-      insufficientCredits: 'Insufficient Gugu Cloud credits',
+      insufficientCredits: 'Insufficient GUGU Cloud credits',
       openBilling: 'View billing',
       accountSecuritySignIn: 'Sign in to your account before changing its password.',
       passwordChangeSignInAgain: 'After changing your password, sign in again with the new password.',

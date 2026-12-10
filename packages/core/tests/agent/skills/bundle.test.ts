@@ -123,6 +123,7 @@ it('迁移记录保持原编号、停用状态及全部业务元数据', () => {
   expect(bundle.enabled).toBe(false)
   expect(parseSkillDocument(bundle.source)).toMatchObject({ name: '合成技能', body: '原正文\n' })
   expect(bundle.source).toContain('legacy_id: U42')
+  expect(bundle.source).toContain('managed_by: user')
   expect(bundle.source).toContain('enabled: false')
   expect(bundle.source).toContain('description_long: 详细描述')
   expect(bundle.source).toContain('list_projects')
@@ -145,10 +146,14 @@ it('迁移可重试，目标内容改变后拒绝覆盖', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-skill-migration-'))
   const owner = 'e52bdfa2-4ed7-47ac-aedf-3da3c305aad3'
   const skill = { id: 'U17', name: '合成技能', description_short: '描述', description_long: null,
-    category: 'personal', related_tools: [], body: '原正文', enabled: true, managed_by: 'user' }
+    category: 'personal', related_tools: [], body: '原正文', enabled: true, managed_by: 'assistant' }
   try {
     expect(await migrateLegacySkillBundle(root, owner, skill)).toEqual({ slug: 'u17', enabled: true, created: true })
     expect(await migrateLegacySkillBundle(root, owner, skill)).toEqual({ slug: 'u17', enabled: true, created: false })
+    const oldSource = projectLegacySkillBundle(skill).source.replace('managed_by: user', 'managed_by: assistant')
+    await writeFile(join(root, owner, '.agent', 'skills', 'user', 'u17', 'SKILL.md'), oldSource)
+    expect(await migrateLegacySkillBundles(root, owner, async () => [skill]))
+      .toEqual([{ slug: 'u17', enabled: true, created: false }])
     await expect(migrateLegacySkillBundle(root, owner, { ...skill, body: '不同正文' })).rejects.toMatchObject({ code: 'conflict' })
     expect((await readUserSkillBundle(root, owner, 'u17')).body).toBe('原正文')
   } finally { await rm(root, { recursive: true, force: true }) }
@@ -207,7 +212,7 @@ it('管理列表读取当前用户文件技能和停用状态，不泄露物理�
     await createUserSkillBundle(root, owner, 'demo', '---\nname: 示例\ndescription: 描述\nmetadata:\n  gugu:\n    enabled: false\n    managed_by: assistant\n    related_tools: [search]\n---\n正文')
     await createUserSkillBundle(root, other, 'private', '---\nname: 其他用户\ndescription: 描述\n---\n正文')
     const result = await listUserSkillBundles(root, owner)
-    expect(result.skills).toEqual([expect.objectContaining({ id: 'demo', enabled: false, managed_by: 'assistant',
+    expect(result.skills).toEqual([expect.objectContaining({ id: 'demo', enabled: false, managed_by: 'user',
       related_tools: ['search'], body: '正文', storage_kind: 'file' })])
     expect(JSON.stringify(result)).not.toContain(root)
     expect(JSON.stringify(result)).not.toContain('其他用户')
@@ -760,11 +765,12 @@ it('Agent 文件技能写入只接受受限字段并将身份交给宿主事务'
   const execute = vi.fn(async () => ({ kind: 'completed' as const, successful: true, mutated: true, value: { id: 'demo' } }))
   const reconcile = vi.fn(async () => ({ kind: 'unknown' as const }))
   const tools = createFileSkillManagementWriteTools({ execute, reconcile })
-  const create = { skill_name: '整理', description_short: '整理资料', body: '正文', related_tools: [], managed_by: 'assistant' }
+  const create = { skill_name: '整理', description_short: '整理资料', body: '正文', related_tools: [] }
   const identity = { ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }
   const scope = { identity, roundId: 'round', signal: new AbortController().signal } as Parameters<typeof tools[0]['execute']>[1]
   const call = { id: 'call', name: 'create_skill', input: create }
   expect(tools[0]!.validate(create).success).toBe(true)
+  expect(tools[0]!.validate({ ...create, managed_by: 'assistant' })).toMatchObject({ success: true, data: create })
   expect(tools[0]!.validate({ ...create, ownerId: identity.ownerId }).success).toBe(false)
   expect(tools[1]!.validate({ id: '../outside', body: '改' }).success).toBe(false)
   expect(tools[1]!.validate({ id: 'demo' }).success).toBe(false)
@@ -781,10 +787,10 @@ it('Agent 文件技能写入只接受受限字段并将身份交给宿主事务'
   expect(reconcile).toHaveBeenCalledWith('update', update, { ...identity, roundId: 'round' }, updateCall)
 })
 
-it('Agent 创建技能时在文档保留管理者和已校验的关联工具', () => {
+it('Agent 创建技能时在文档按用户技能保存并校验关联工具', () => {
   const source = createUserSkillDocument({ name: '整理', description_short: '整理资料', description_long: null,
-    category: 'personal', body: '正文', related_tools: ['read_file'], managed_by: 'assistant' }, new Set(['read_file']))
-  expect(parseSkillDocument(source).metadata).toMatchObject({ metadata: { gugu: { managed_by: 'assistant', related_tools: ['read_file'] } } })
+    category: 'personal', body: '正文', related_tools: ['read_file'] }, new Set(['read_file']))
+  expect(parseSkillDocument(source).metadata).toMatchObject({ metadata: { gugu: { managed_by: 'user', related_tools: ['read_file'] } } })
   expect(() => createUserSkillDocument({ name: '整理', description_short: '整理资料', description_long: null,
     category: 'personal', body: '正文', related_tools: ['unknown'] }, new Set())).toThrow('未知工具')
 })
@@ -839,8 +845,8 @@ it('Agent 编辑文件技能保留厂商元数据并校验新关联工具', asyn
   expect(parseSkillDocument(result)).toMatchObject({ name: '新名称', body: '原正文\n',
     metadata: { metadata: { vendor: { requires: ['git'] }, gugu: { related_tools: ['read_file'] } } } })
   expect(() => updateAgentSkillDocument(original, { id: 'demo', related_tools: ['unknown'] }, new Set())).toThrow('未知工具')
-  const created = createAgentSkillDocument({ skill_name: '示例', description_short: '描述', body: '正文', related_tools: [], managed_by: 'assistant' }, new Set())
-  expect(parseSkillDocument(created).metadata).toMatchObject({ metadata: { gugu: { managed_by: 'assistant' } } })
+  const created = createAgentSkillDocument({ skill_name: '示例', description_short: '描述', body: '正文', related_tools: [] }, new Set())
+  expect(parseSkillDocument(created).metadata).toMatchObject({ metadata: { gugu: { managed_by: 'user' } } })
 })
 
 it('收据提交结果未知时先恢复文件，再重试同一技能操作', async () => {
@@ -892,7 +898,7 @@ it('本地 Agent 技能文件事务支持创建、更新及提交失败后的恢
   const port = createDurableFileSkillManagementPort({ core, adapter, async authorize() { return true } })
   const identity = { ownerId: '00000000-0000-4000-8000-000000000001', sessionId: '1', runId: 'run' }
   const scope = { identity, roundId: 'round', signal: new AbortController().signal } as Parameters<typeof port.execute>[2]
-  const input = { skill_name: '示例', description_short: '描述', body: '初版', related_tools: ['read_file'], managed_by: 'assistant' as const }
+  const input = { skill_name: '示例', description_short: '描述', body: '初版', related_tools: ['read_file'] }
   const call = { id: 'create', name: 'create_skill', input }
   try {
     const created = await port.execute('create', input, scope, call)

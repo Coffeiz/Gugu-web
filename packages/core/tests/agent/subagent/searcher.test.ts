@@ -40,7 +40,7 @@ function runtime(tools: ToolPort, provider: Ports['runtime']['provider'],
   }
 }
 
-it('Searcher 可以在第九轮后正常交付结果', async () => {
+it('Searcher 只暴露搜索工具，并能完成多轮调查', async () => {
   const rounds: number[] = []
   const options = runtime({
     async dispatch() { return { kind: 'completed', successful: true, mutated: false, value: '合成证据' } },
@@ -55,14 +55,15 @@ it('Searcher 可以在第九轮后正常交付结果', async () => {
   }, async candidate => ({
     modelIdentity: '合成模型', contextWindow: 100_000, accessScopeHash: '合成授权',
     input: { ...candidate, fixedPrefix: [], history: [] },
-    capabilities: { toolNames: ['web_search'], tools: [{ name: 'web_search', schema: {} }] },
+    capabilities: { toolNames: ['web_search', 'mcp_places_lookup'],
+      tools: [{ name: 'web_search', schema: {} }, { name: 'mcp_places_lookup', schema: {} }] },
   }))
   const child = { ...identity, sessionId: '2', runId: '多轮子运行' }
   const traces: unknown[] = []
   const harness = createDelegatedAgentHarness(searcherPreset,
     { parent: identity, identity: child, childId: 'aabbccdd', modelIdentity: '合成模型', input: { task: '执行十轮合成检查' } }, { ...options, runtime: { ...options.runtime,
       observation: { record(event) { traces.push(event.attributes?.subagent_trace) } },
-    } })
+    } }, prepared => expect(prepared).toEqual(['web_search']))
   expect((await collect(harness.start(child))).state).toMatchObject({ status: 'completed', text: '已核对全部合成资料' })
   expect(rounds).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
   expect(traces).toContainEqual({
@@ -94,9 +95,6 @@ it.each([
   ['shell', 'confirmed', false],
   ['shell', 'confirmed', true],
   ['shell', 'cancelled', false],
-  ['mcp_places_lookup', 'confirmed', false],
-  ['mcp_places_lookup', 'confirmed', true],
-  ['mcp_places_lookup', 'cancelled', false],
 ] as const)('将 %s 确认交给父会话，并在原子 Run 消费 %s 回执（重启=%s）', async (toolName, status, restart) => {
   const parent = identity
   const child = { ...parent, sessionId: '2', runId: '合成子运行' }

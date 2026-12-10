@@ -33,7 +33,7 @@ test('Web Agent 文件技能创建、更新、收据重放和撤销使用同一 
     const port = createDurableFileSkillManagementPort({ core, adapter, async authorize() { return true } })
     const identity = { ownerId: randomUUID(), sessionId: '1', runId: 'test-run' }
     const scope = { identity, roundId: 'round', signal: new AbortController().signal } as Parameters<typeof port.execute>[2]
-    const create = { skill_name: '示例', description_short: '描述', body: '初版', related_tools: ['read_file'], managed_by: 'assistant' as const }
+    const create = { skill_name: '示例', description_short: '描述', body: '初版', related_tools: ['read_file'] }
     const createCall = { id: 'create', name: 'create_skill', input: create }
     const [createTool, updateTool] = createFileSkillManagementWriteTools(port)
     assert.equal(createTool!.validate(create).success, true)

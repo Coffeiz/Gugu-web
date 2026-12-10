@@ -10,14 +10,14 @@ export function applyGreetingPatches(messages: Record<'zh-CN' | 'ja-JP' | 'en-US
   ] } })
   Object.assign(messages['ja-JP'], { greetingUi: { fallbacks: [
     'おかえりなさい。\n最近のこと、進んでいても引っかかっていても、一緒に少しずつ進めよう。\nまずは何から話そうか？',
-    '咕咕はここにいるよ。\n忘れそうなことも、考えを整理したいことも、一緒に見ていこう。\n今日は何から始めたい？',
+    'GUGU はここにいるよ。\n忘れそうなことも、考えを整理したいことも、一緒に見ていこう。\n今日は何から始めたい？',
     'やあ、いるよ。\n進めたいことでも、整理したい考えでも、ただ話したいだけでも大丈夫。\n聞かせて。',
     '来たよ。\nやることも、覚えておきたいことも、考えたいことも一緒に整えよう。\nどれからにする？',
     '待ってたよ。\nここには、やったことや考えたこと、話したことが少しずつ積み重なっていく。\n今日は何を話そうか？',
   ] } })
   Object.assign(messages['en-US'], { greetingUi: { fallbacks: [
     'Welcome back.\nWhatever has been moving or feeling stuck lately, we can take it forward together.\nWhat would you like to untangle first?',
-    'Gugu is here.\nI can help keep an eye on what matters and hold onto the things that are easy to forget.\nWhere should we start today?',
+    'GUGU is here.\nI can help keep an eye on what matters and hold onto the things that are easy to forget.\nWhere should we start today?',
     'Hey, I’m here.\nWhether you want to move something forward, clear your head, or simply talk, I’m listening.\nTell me what’s on your mind.',
     'Hi there~\nLet’s sort through the things you want to do, remember, or think through.\nWhich one should we pick up first?',
     'I’ve been here waiting for you.\nThis space will slowly gather what you’ve done, thought, and talked about.\nWhat would you like to talk about today?',

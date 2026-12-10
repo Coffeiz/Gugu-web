@@ -169,7 +169,7 @@ it('桌面 Agent 技能收据提交后进入文件撤销栈', async () => {
     const port = createDurableFileSkillManagementPort({ core: runtime, adapter, async authorize() { return true } })
     const identity = { ownerId, sessionId: '1', runId: 'run' }
     const scope = { identity, roundId: 'round', signal: new AbortController().signal } as Parameters<typeof port.execute>[2]
-    const input = { skill_name: '示例', description_short: '描述', body: '正文', related_tools: [], managed_by: 'assistant' as const }
+    const input = { skill_name: '示例', description_short: '描述', body: '正文', related_tools: [] }
     const call = { id: 'create', name: 'create_skill', input }
     const result = await port.execute('create', input, scope, call)
     expect(result).toEqual({ kind: 'unknown' })

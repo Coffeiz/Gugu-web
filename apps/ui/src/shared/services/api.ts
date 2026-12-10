@@ -332,7 +332,7 @@ export interface UserSkillItem {
   body: string
   source: string
   storage_source: 'user' | 'clawhub'
-  managed_by: 'user' | 'assistant'
+  managed_by: 'user'
   enabled: boolean
   content_digest: string
   created_at: string | null

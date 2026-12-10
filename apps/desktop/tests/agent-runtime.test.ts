@@ -255,7 +255,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       requests.push(body)
       const call = requests.length === 1
       const delta = call ? { tool_calls: [{ index: 0, id: 'create-skill', type: 'function', function: { name: 'create_skill',
-        arguments: JSON.stringify({ skill_name: '合成技能', description_short: '整理资料', body: '技能正文', related_tools: [], managed_by: 'assistant' }) } }] } : { content: '完成' }
+        arguments: JSON.stringify({ skill_name: '合成技能', description_short: '整理资料', body: '技能正文', related_tools: [] }) } }] } : { content: '完成' }
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: call ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
     })
@@ -282,7 +282,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     })
     await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8_000 }).toBe('completed')
     const skills = await listUserSkillBundles(directory, ownerId)
-    expect(skills.skills).toMatchObject([{ name: '合成技能', body: '技能正文', managed_by: 'assistant' }])
+    expect(skills.skills).toMatchObject([{ name: '合成技能', body: '技能正文', managed_by: 'user' }])
     expect(await service.handlers[DESKTOP_CHANNELS.files]!({ action: 'undo-trash', directoryId: 'skill-packages' })).toEqual({ changed: true })
     expect((await listUserSkillBundles(directory, ownerId)).skills).toEqual([])
     expect(await service.handlers[DESKTOP_CHANNELS.files]!({ action: 'redo-trash', directoryId: 'skill-packages' })).toEqual({ changed: true })

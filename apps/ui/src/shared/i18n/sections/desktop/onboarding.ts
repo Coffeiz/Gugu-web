@@ -3,7 +3,7 @@ type LocaleMessages = Record<string, any>
 export function applyOnboardingPatches(messages: Record<'zh-CN' | 'ja-JP' | 'en-US', LocaleMessages>) {
   Object.assign((messages['zh-CN'] as Record<string, any>).onboardingUi, { brand: '咕咕', apiKey: 'API Key', progress: '引导进度' })
   Object.assign((messages['ja-JP'] as Record<string, any>).onboardingUi, { brand: 'グーグー', apiKey: 'API Key', progress: 'ガイドの進行状況' })
-  Object.assign((messages['en-US'] as Record<string, any>).onboardingUi, { brand: 'Gugu', apiKey: 'API key', progress: 'Guide progress' })
+  Object.assign((messages['en-US'] as Record<string, any>).onboardingUi, { brand: 'GUGU', apiKey: 'API key', progress: 'Guide progress' })
   Object.assign((messages['zh-CN'] as Record<string, any>).onboardingUi, { modelSettings: '模型设置', style: { mode: '显示模式', glass: 'Aero 毛玻璃', glassHint: '轻盈通透，适合日常工作', mono: 'Mono 素雅', monoHint: '克制清晰，突出内容' } })
   Object.assign((messages['ja-JP'] as Record<string, any>).onboardingUi, { modelSettings: 'モデル設定', style: { mode: '表示モード', glass: 'Aero ガラス', glassHint: '軽やかで透明感のある表示', mono: 'Mono シンプル', monoHint: '内容を引き立てる簡潔な表示' } })
   Object.assign((messages['en-US'] as Record<string, any>).onboardingUi, { modelSettings: 'Model settings', style: { mode: 'Display mode', glass: 'Aero glass', glassHint: 'Light and translucent for everyday work', mono: 'Mono minimal', monoHint: 'Quiet and focused on content' } })

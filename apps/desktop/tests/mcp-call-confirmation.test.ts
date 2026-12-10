@@ -9,9 +9,9 @@ import { createSqliteAgentAdmission } from '../../../packages/core/src/agent/run
 import type { RunCheckpoint } from '../../../packages/core/src/agent/models.js'
 import { createSqliteAgentRunStore, createSqliteAgentRunLeasePort } from '../../../packages/core/src/agent/run/sqlite-store.js'
 import { loadSqliteAgentRunSecret } from '../../../packages/core/src/agent/run/sqlite-secret.js'
-import { createSqliteToolConfirmation, describeSqliteDelegatedConfirmation } from '../../../packages/core/src/agent/interactions/sqlite-confirmation.js'
+import { createSqliteToolConfirmation } from '../../../packages/core/src/agent/interactions/sqlite-confirmation.js'
 
-it('桌面能从子运行已持久化的 MCP 意图读取确认，撤权后拒绝准备', async () => {
+it('桌面聊天能读取已持久化的 MCP 确认，撤权后拒绝准备', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-searcher-mcp-'))
   try {
     const path = join(directory, 'core.db')
@@ -19,7 +19,7 @@ it('桌面能从子运行已持久化的 MCP 意图读取确认，撤权后拒�
     const { runtime, ownerId } = await openSqliteRuntime(path)
     try {
       const { db } = runtime
-      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成子会话'))
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成主会话'))
       const { identity } = await createSqliteAgentAdmission(db).prepare(ownerId, {
         session_id: session.id, message: '合成请求',
       })
@@ -39,7 +39,7 @@ it('桌面能从子运行已持久化的 MCP 意图读取确认，撤权后拒�
       const pending = await confirmation.gate.prepare(call, scope, 'args-a', snapshot)
       expect(pending.ok).toBe(true)
       if (!pending.ok) throw new Error('未准备确认')
-      const prompt = await db.transaction().execute(tx => describeSqliteDelegatedConfirmation(tx, identity, pending.value))
+      const prompt = await db.transaction().execute(tx => confirmation.describe(tx, identity, pending.value))
       expect(prompt).toMatchObject({ kind: 'confirm', body: '调用 MCP 工具「mcp_places_lookup」' })
       expect(prompt.body).not.toContain('合成地点')
       authorized = false

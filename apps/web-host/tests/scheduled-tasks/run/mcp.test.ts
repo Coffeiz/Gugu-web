@@ -6,6 +6,7 @@ import { Pool } from 'pg'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createMcpServerConfigLister } from '@gugu/core/mcp/server-list'
 import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { normalizeScheduledTaskTools } from '@gugu/scheduler/tasks'
 import { createKyselyScheduledTaskExecutionReader } from '@gugu/core/tasks/execution-read'
 import { createMcpRuntime } from '../../../src/modules/mcp/runtime.js'
 import { createMcpSkillToolDirectory } from '../../../src/modules/mcp/skill-tool-directory.js'
@@ -112,7 +113,8 @@ test('定时 MCP 经 SDK 执行，按任务及当前确认模式授权，并拒�
     assert.ok(automaticResult.kind === 'completed' && automaticResult.successful)
     assert.equal(calls, 1)
     await pool.query("UPDATE user_mcp_servers SET confirm_mode='confirm_all' WHERE id=$1", [serverId])
-    await pool.query("UPDATE scheduled_tasks SET authorized_tools='[\"mcp_test_ping\"]' WHERE id=1")
+    await pool.query('UPDATE scheduled_tasks SET authorized_tools=$1 WHERE id=1',
+      [JSON.stringify(normalizeScheduledTaskTools(['mcp_test_ping', 'mcp_test_ping', 'shell']))])
     const historical = await prepare()
     assert.ok(historical.names.includes('mcp_test_ping'))
     const approved = await historical.dispatch()

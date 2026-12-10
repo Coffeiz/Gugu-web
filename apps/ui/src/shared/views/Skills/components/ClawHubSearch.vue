@@ -216,7 +216,7 @@ async function install(skill: ClawHubSkill) {
         <p>{{ skill.description }}</p>
         <footer class="clawhub-actions app-card-actions">
           <ActionButton fit variant="secondary" aria-haspopup="dialog" @click="openDetails(skill)">
-            {{ t('clawhub.viewDetails') }} <Icon name="action.chevron-next" :size="14" />
+            {{ t('clawhub.viewDetails') }}
           </ActionButton>
           <ActionButton fit :variant="isInstalled(skill) ? 'secondary' : 'primary'"
             :disabled="Boolean(installing) || isInstalled(skill)" @click="install(skill)">
@@ -239,9 +239,12 @@ async function install(skill: ClawHubSkill) {
           <div class="clawhub-card-head"><div class="clawhub-title"><span class="clawhub-rank">{{ index + 1 }}</span><h3>{{ skill.name }}</h3></div><span>{{ skill.owner }}</span></div>
           <p>{{ skill.description }}</p>
           <footer class="clawhub-actions app-card-actions">
-            <span v-if="skill.downloads != null" class="clawhub-downloads">{{ t('clawhub.downloads', { count: skill.downloads.toLocaleString() }) }}</span>
+            <span v-if="skill.downloads != null" class="clawhub-downloads"
+              :title="t('clawhub.downloads', { count: skill.downloads.toLocaleString() })">
+              {{ t('clawhub.downloads', { count: skill.downloads.toLocaleString() }) }}
+            </span>
             <ActionButton fit variant="secondary" aria-haspopup="dialog" @click="openDetails(skill)">
-              {{ t('clawhub.viewDetails') }} <Icon name="action.chevron-next" :size="14" />
+              {{ t('clawhub.viewDetails') }}
             </ActionButton>
             <ActionButton fit :variant="isInstalled(skill) ? 'secondary' : 'primary'"
               :disabled="Boolean(installing) || isInstalled(skill)" @click="install(skill)">
@@ -320,13 +323,17 @@ async function install(skill: ClawHubSkill) {
 .clawhub-card-head span { overflow-wrap: anywhere; }
 .clawhub-card p { margin: var(--space-xs) 0 var(--space-md); overflow-wrap: anywhere; }
 .clawhub-actions.app-card-actions {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs);
+  flex-wrap: nowrap; gap: var(--space-xs);
   margin-top: auto;
 }
+.clawhub-actions > .app-action-button { flex-shrink: 0; }
 .clawhub-section-heading { display:flex; align-items:baseline; gap:var(--space-md); margin-bottom:var(--space-md); }
 .clawhub-section-heading h2 { margin:0; color:var(--text-primary); font-size:var(--font-size-heading-sm); }
 .clawhub-section-heading span, .clawhub-downloads { color:var(--content-secondary); font-size:var(--font-size-xs); }
-.clawhub-downloads { margin-right:auto; }
+.clawhub-downloads {
+  flex: 1 1 auto; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
 .clawhub-detail {
   display: flex; flex-direction: column; min-width: 0; max-height: min(84dvh, 780px);
   container-type: inline-size;

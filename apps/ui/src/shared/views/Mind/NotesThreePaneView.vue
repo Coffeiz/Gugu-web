@@ -910,7 +910,12 @@ onBeforeUnmount(() => {
 }
 .ntp-day-label:first-child { padding-top: var(--space-xs); }
 .ntp-day-label .n { font-weight: 400; opacity: var(--mind-notes-meta-opacity, 0.7); }
-.ntp-item { display: block; width: 100%; padding: var(--space-md); margin-bottom: var(--space-xs); }
+.ntp-item {
+  display: block;
+  width: 100%;
+  padding: var(--space-md);
+  margin-bottom: var(--space-xs);
+}
 /* 便签四色 tint 消费主题 token（tokens/components/mind.css 定义亮暗两套值）——
    不能像 NoteCard 旧底稿那样硬编码浅色 rgb，暗色下会变成浅底配浅字不可读 */
 .ntp-item.tint-palette { background: var(--note-paper-palette); }

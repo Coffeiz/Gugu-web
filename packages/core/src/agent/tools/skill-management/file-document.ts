@@ -6,7 +6,7 @@ import type { FileSkillCreateInput, FileSkillUpdateInput } from './file-tools.js
 export function createAgentSkillDocument(input: FileSkillCreateInput, knownTools: ReadonlySet<string>) {
   return createUserSkillDocument({ name: input.skill_name, description_short: input.description_short,
     description_long: input.description_long ?? null, category: input.category ?? 'personal',
-    related_tools: input.related_tools, body: input.body, managed_by: input.managed_by }, knownTools)
+    related_tools: input.related_tools, body: input.body }, knownTools)
 }
 
 /** 只更新 Agent 显式传入的字段，保留第三方 frontmatter。 */

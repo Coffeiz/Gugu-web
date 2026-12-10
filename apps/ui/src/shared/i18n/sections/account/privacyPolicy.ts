@@ -101,9 +101,9 @@ export const privacyPolicy = {
   'en-US': `# Privacy Policy
 
 > Effective date: 2026-09-01 | Version: 1.3
-> Product: Gugu (gugugu.site)
+> Product: GUGU (gugugu.site)
 
-This policy explains what Gugu collects, how it is used, who may receive it, and how you can view, change, or delete your data.
+This policy explains what GUGU collects, how it is used, who may receive it, and how you can view, change, or delete your data.
 
 **We collect information to provide and improve Gugu.** We do not sell your data, use it for advertising, or use it for purposes unrelated to the service.
 
@@ -115,7 +115,7 @@ This policy explains what Gugu collects, how it is used, who may receive it, and
 - **Username and email** for sign-in, identification, and password recovery
 - **Password**, stored only as a bcrypt hash
 
-### While you use Gugu
+### While you use GUGU
 - **Workspace data**: projects, stages, todos, calendar events, reminders, contacts, notes, and canvases
 - **Files** and metadata such as names, sizes, and types
 - **Conversation history**, including messages and tool-call records
@@ -124,7 +124,7 @@ This policy explains what Gugu collects, how it is used, who may receive it, and
 
 ### Optional IM connections (Feishu / QQ / WeChat)
 - **Bot credentials**: App Secrets and WeChat iLink bot tokens are encrypted with AES-256-GCM; public identifiers such as App IDs are stored in plaintext
-- **Messages and attachments**: relayed through Gugu for processing and stored with web conversations; chat attachments not saved to the file library are temporary
+- **Messages and attachments**: relayed through GUGU for processing and stored with web conversations; chat attachments not saved to the file library are temporary
 
 ### Operations and security
 We collect basic product events, administrator audit events, and privacy-preserving perception telemetry. Telemetry stores only structured intent, ambiguity, emotion, and correction fields; it does not store conversation text.
@@ -138,13 +138,13 @@ We do not intentionally collect your legal name, phone number, government ID, de
 The services actually enabled depend on the site configuration.
 
 - **AI providers**: conversation content and task context may be sent to the configured provider, such as Anthropic, OpenAI, Alibaba Cloud, DeepSeek, MiniMax, or Zhipu GLM. Provider privacy policies also apply, and overseas providers may process data outside China.
-- **File storage**: files remain on the Gugu server with local storage, or are stored by Alibaba Cloud OSS when configured.
-- **Web search**: search terms may be sent to the configured provider, such as Tavily, Baidu Search, or You.com. Gugu does not intentionally send your account identity with the query.
+- **File storage**: files remain on the GUGU server with local storage, or are stored by Alibaba Cloud OSS when configured.
+- **Web search**: search terms may be sent to the configured provider, such as Tavily, Baidu Search, or You.com. GUGU does not intentionally send your account identity with the query.
 - **IM and email**: IM messages follow the relevant platform policy. SMTP is used only for administrator feedback notifications and does not include passwords or API keys.
 
 ## 4. AI Memory
 
-After conversations, Gugu asynchronously extracts stable facts, recent memories, long-term summaries, current state, and interpretation hints. They are stored in your private account space, are not shared or used to train AI models, and can be viewed with \`/memory\`, removed with \`/forget <content>\`, or cleared in Personal Settings.
+After conversations, GUGU asynchronously extracts stable facts, recent memories, long-term summaries, current state, and interpretation hints. They are stored in your private account space, are not shared or used to train AI models, and can be viewed with \`/memory\`, removed with \`/forget <content>\`, or cleared in Personal Settings.
 
 ## 5. Retention and Deletion
 
@@ -156,11 +156,11 @@ Passwords use bcrypt hashes, IM secrets use AES-256-GCM encryption, traffic uses
 
 ## 7. Tokens, Cookies, and Local Storage
 
-Gugu does not use cookies for advertising or cross-site tracking. Browser login uses HttpOnly, SameSite cookies with a server-configured JWT lifetime, and write requests are protected by a CSRF token. Browser login tokens are not stored in local storage. Logging out or changing the password immediately revokes previously issued user login tokens. Tokens contain only the user ID and role needed for authentication, never passwords or API keys.
+GUGU does not use cookies for advertising or cross-site tracking. Browser login uses HttpOnly, SameSite cookies with a server-configured JWT lifetime, and write requests are protected by a CSRF token. Browser login tokens are not stored in local storage. Logging out or changing the password immediately revokes previously issued user login tokens. Tokens contain only the user ID and role needed for authentication, never passwords or API keys.
 
 ## 8. Children
 
-Users under 14 should use Gugu with a parent or guardian. We do not intentionally collect additional information from children or use it for commercial purposes.
+Users under 14 should use GUGU with a parent or guardian. We do not intentionally collect additional information from children or use it for commercial purposes.
 
 ## 9. Changes and Contact
 
@@ -169,11 +169,11 @@ Material changes will update the effective date and be announced on the site or 
   'ja-JP': `# プライバシーポリシー
 
 > 発効日：2026-09-01　|　バージョン：1.3
-> サービス：Gugu（gugugu.site）
+> サービス：GUGU（gugugu.site）
 
-このポリシーでは、Gugu が収集する情報、その利用目的、第三者への提供、データの確認・変更・削除方法を説明します。
+このポリシーでは、GUGU が収集する情報、その利用目的、第三者への提供、データの確認・変更・削除方法を説明します。
 
-**情報は Gugu の提供と改善のために収集します。** データを販売したり、広告配信やサービスと無関係な目的に利用したりすることはありません。
+**情報は GUGU の提供と改善のために収集します。** データを販売したり、広告配信やサービスと無関係な目的に利用したりすることはありません。
 
 ---
 
@@ -196,7 +196,7 @@ Material changes will update the effective date and be announced on the site or 
 
 ## 4. AI メモリ
 
-Gugu は会話後にメモリを非同期で整理します。メモリはアカウント専用領域に保存され、共有や AI モデルの学習には使いません。\`/memory\` で確認し、\`/forget <内容>\` または個人設定で削除できます。
+GUGU は会話後にメモリを非同期で整理します。メモリはアカウント専用領域に保存され、共有や AI モデルの学習には使いません。\`/memory\` で確認し、\`/forget <内容>\` または個人設定で削除できます。
 
 ## 5. 保持と削除
 

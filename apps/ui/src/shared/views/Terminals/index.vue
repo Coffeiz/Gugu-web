@@ -452,7 +452,7 @@ onUnmounted(() => {
 }
 .terminal-add.app-action-button.is-secondary {
   border:1px solid var(--inline-action-border);
-  border-radius:var(--radius-xs);
+  border-radius:var(--radius-sm);
   background:var(--inline-action-bg);
   color:var(--inline-action-fg);
 }

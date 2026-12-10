@@ -186,7 +186,7 @@ export const devToolsMessages = {
     devHome: {
       tool: 'ツール',
       standalone: '独立アプリ',
-      guguDev: 'Gugu Dev',
+      guguDev: 'GUGU Dev',
       note: 'LoopScope は独立アプリです。ここでは起動と postMessage による開発セッション情報の受け渡しを行います。',
       tools: {
         loopScope: {
@@ -203,7 +203,7 @@ export const devToolsMessages = {
         email: {
           label: 'メールスタイルラボ',
           eyebrow: 'EMAIL LAB',
-          description: 'Gugu のメールテンプレート、テーマ、配色を確認し、登録メールへテスト送信します。',
+          description: 'GUGU のメールテンプレート、テーマ、配色を確認し、登録メールへテスト送信します。',
         },
         attention: {
           label: '注意力スコアリング',
@@ -231,15 +231,15 @@ export const devToolsMessages = {
       modeActive: 'アクティブ',
       modeQuiet: '静か',
       modeAutonomous: '自律',
-      aliases: '咕咕の別名（カンマ区切り）',
-      aliasPlaceholder: '咕咕',
+      aliases: 'GUGU の別名（カンマ区切り）',
+      aliasPlaceholder: 'GUGU',
       message: '現在のグループメッセージ',
-      messagePlaceholder: '例：咕咕、見て。 または、なぜこの音楽はこんなに良いの？',
+      messagePlaceholder: '例：GUGU、見て。 または、なぜこの音楽はこんなに良いの？',
       conversationTitle: '最近の話題ウィンドウ',
       conversationHint: 'アンカーの前後に最大 5 件ずつ入力できます',
-      anchorMessage: '咕咕が最後に送信したメッセージ',
+      anchorMessage: 'GUGU が最後に送信したメッセージ',
       anchorMessagePlaceholder: 'プラットフォームが受理した最終メッセージを入力',
-      gapSeconds: '咕咕のメッセージからの秒数',
+      gapSeconds: 'GUGU のメッセージからの秒数',
       memberActiveAge: 'メンバーが最終返信を受け取ってからの秒数',
       memberActiveDisabled: '空欄は無効',
       memberActiveTtl: 'メンバー有効化 TTL',
@@ -340,7 +340,7 @@ export const devToolsMessages = {
     devHome: {
       tool: 'Tool',
       standalone: 'Standalone app',
-      guguDev: 'Gugu Dev',
+      guguDev: 'GUGU Dev',
       note: 'LoopScope is a standalone app. This page launches it and passes the current development-session connection through postMessage.',
       tools: {
         loopScope: {
@@ -357,7 +357,7 @@ export const devToolsMessages = {
         email: {
           label: 'Email style lab',
           eyebrow: 'EMAIL LAB',
-          description: 'Preview Gugu email templates, themes, and palettes, then send a test email to the registered address.',
+          description: 'Preview GUGU email templates, themes, and palettes, then send a test email to the registered address.',
         },
         attention: {
           label: 'Attention scoring sandbox',
@@ -385,16 +385,16 @@ export const devToolsMessages = {
       modeActive: 'Active',
       modeQuiet: 'Quiet',
       modeAutonomous: 'Autonomous',
-      aliases: 'Gugu aliases (comma separated)',
-      aliasPlaceholder: 'Gugu',
+      aliases: 'GUGU aliases (comma separated)',
+      aliasPlaceholder: 'GUGU',
       message: 'Current group message',
-      messagePlaceholder: 'For example: Gugu, take a look; or why is this music so good?',
+      messagePlaceholder: 'For example: GUGU, take a look; or why is this music so good?',
       conversationTitle: 'Recent topic window',
       conversationHint: 'Enter up to five group messages before and after the anchor',
-      anchorMessage: 'Gugu’s latest delivered message',
+      anchorMessage: 'GUGU’s latest delivered message',
       anchorMessagePlaceholder: 'Enter a final message accepted by the platform',
-      gapSeconds: 'Seconds since Gugu’s message',
-      memberActiveAge: 'Seconds since this member received Gugu’s final reply',
+      gapSeconds: 'Seconds since GUGU’s message',
+      memberActiveAge: 'Seconds since this member received GUGU’s final reply',
       memberActiveDisabled: 'Blank means inactive',
       memberActiveTtl: 'Member activation TTL',
       beforeAnchor: 'Group messages before anchor (one per line, max 5)',

@@ -50,7 +50,7 @@ export const perceptionMessages = {
   'ja-JP': {
     perception: {
       title: '認識診断',
-      description: '咕咕の「ユーザー意図の理解」健全性 · アクティブユーザーのみ、ユーザー単位のマクロ平均',
+      description: 'GUGU の「ユーザー意図の理解」健全性 · アクティブユーザーのみ、ユーザー単位のマクロ平均',
       excludeDevelopers: '開発者を除外',
       range: '認識診断の期間',
       exporting: 'エクスポート中…',
@@ -92,7 +92,7 @@ export const perceptionMessages = {
   'en-US': {
     perception: {
       title: 'Perception diagnostics',
-      description: 'How well Gugu understands user intent · active users only, macro-averaged by user',
+      description: 'How well GUGU understands user intent · active users only, macro-averaged by user',
       excludeDevelopers: 'Exclude developers',
       range: 'Perception diagnostic range',
       exporting: 'Exporting…',

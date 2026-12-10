@@ -1279,7 +1279,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const authorizeCloudModel = (modelId: string, url: string, signal?: AbortSignal) =>
     hostRequest('agent.cloud.authorize', { modelId, url }, signal)
   const scheduledAgent = createDesktopScheduledAgent({
-    core, promptDirectory, observation, filterTools: configuredAgentTools,
+    core, databasePath, promptDirectory, observation, filterTools: configuredAgentTools,
     shell: task => createDesktopScheduledShellBinding(task, readDesktopShellPreferences),
     async ownerTools(config, identity, assertCurrent) {
       const prepared = await prepareRunRuntime(null, config, undefined, false, undefined, undefined, 'zh-CN', false, {

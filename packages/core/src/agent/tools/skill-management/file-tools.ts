@@ -4,12 +4,15 @@ import type { ToolDefinition, ToolScope } from '../contracts.js'
 
 const slug = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u)
 const category = z.enum(['personal', 'productivity', 'research', 'creative', 'other'])
-const createInput = z.strictObject({
+const createInput = z.preprocess(value => {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !('managed_by' in value)) return value
+  const { managed_by: _legacyManager, ...input } = value
+  return input
+}, z.strictObject({
   skill_name: z.string().min(1).max(120), description_short: z.string().min(1).max(100),
   description_long: z.string().max(500).optional(), category: category.optional(),
   related_tools: z.array(z.string().min(1).max(80)).max(32), body: z.string().min(1).max(20000),
-  managed_by: z.enum(['user', 'assistant']),
-})
+}))
 const updateInput = z.strictObject({
   id: slug, skill_name: z.string().min(1).max(120).optional(), description_short: z.string().min(1).max(100).optional(),
   description_long: z.string().max(500).nullable().optional(), category: category.optional(),
@@ -40,8 +43,8 @@ export function createFileSkillManagementWriteTools(port: FileSkillManagementPor
           description_short: { type: 'string', minLength: 1, maxLength: 100 },
           description_long: { type: 'string', maxLength: 500 }, category: { type: 'string', enum: category.options },
           related_tools: { type: 'array', maxItems: 32, items: { type: 'string', maxLength: 80 } },
-          body: { type: 'string', minLength: 1, maxLength: 20000 }, managed_by: { type: 'string', enum: ['user', 'assistant'] },
-        }, required: ['skill_name', 'description_short', 'related_tools', 'body', 'managed_by'], additionalProperties: false },
+          body: { type: 'string', minLength: 1, maxLength: 20000 },
+        }, required: ['skill_name', 'description_short', 'related_tools', 'body'], additionalProperties: false },
       } } },
       effect: 'write', validate: input => createInput.safeParse(input),
       execute: (input, scope, call) => port.execute('create', createInput.parse(input), scope, call),

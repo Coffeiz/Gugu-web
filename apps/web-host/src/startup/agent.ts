@@ -1,4 +1,4 @@
-import { createMcpAgentToolPorts, createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js'
+import { createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js'
 import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
@@ -1153,7 +1153,7 @@ export async function createAgentServices(options: AgentDependencies) {
         interactionActivation,
         executor: noUnisolatedExecution,
         provider: { continuationStore: providerContinuationStore, continuationTtlMs: 35 * 60_000, diagnose() { writeTimestampedAgentDiagnostic('Web Agent Provider 调用失败') } },
-        mcp: trustedIntents ? createWebAgentMcpProductionPorts({ directory: mcpSkillTools, runtime: mcpRuntime, services: mcpSkillTools.services }) : undefined,
+        mcp: createWebAgentMcpProductionPorts({ directory: mcpSkillTools, runtime: mcpRuntime, services: mcpSkillTools.services }),
       },
     })
     const dispatch = createPostgresAgentDispatch(pool, config.secretKey)
@@ -1264,43 +1264,13 @@ export async function createAgentServices(options: AgentDependencies) {
           kind: "completed", successful: false, executed: false, mutated: false,
           value: { error: "当前子任务没有可用的 Shell 执行范围" },
         }), "按父会话权限执行 Shell。", false)
-        const registry = createToolRegistry({
+        const tools = createToolRegistry({
           tools: [...createSubagentServiceTools(subagents, 'child'), ...(referenceSearch ? [referenceSearch] : []), ...(search.httpGet ? [createHttpGetTool(search.httpGet)] : []),
             ...(search.webSearch ? [search.webSearch] : [])],
           confirmationGatedDestructiveTools: [referenceShell ?? shell],
           authorize: async (candidate, name) => matches(candidate) && filterConfiguredWebAgentTools([name]).length === 1
             && Boolean(await readSubagentParent(parent)) && (!imBinding || await imBinding.authorize()) && await workspaceCurrent(),
         })
-        const authorizeMcp = async (candidate: RunIdentity, requestSignal: AbortSignal) =>
-          readMcpSettings().enabled === true
-          && filterConfiguredWebAgentTools(['call_tool', 'search_tools']).length === 2
-          && Boolean(await shellAuthorization.authorize(candidate, requestSignal))
-          && await workspaceCurrent()
-          && (!imBinding || await imBinding.authorize())
-        const mcpConfirmation = trustedIntents ? createWebAgentToolConfirmation({
-          pool, intents: trustedIntents, delegated: { identity, accessVersion: accessScopeHash }, action: 'call_mcp_tool',
-          ...shellAuthorization,
-          async describe(_candidate, snapshot) {
-            if (!snapshot.displaySummary) throw new Error('MCP 调用确认摘要不可用')
-            return { summary: snapshot.displaySummary }
-          },
-        }) : undefined
-        const readMcpPolicy = createMcpConfirmationPolicy(createMcpServerConfigLister(core.db), () => mcpAutomaticMode(parent))
-        const tools = mcpConfirmation ? createMcpAgentToolPorts({
-          base: registry, directory: mcpSkillTools, runtime: mcpRuntime,
-          authorize: (candidate, name, requestSignal = new AbortController().signal) =>
-            filterConfiguredWebAgentTools([name]).length === 1 ? authorizeMcp(candidate, requestSignal) : Promise.resolve(false),
-          confirmation: {
-            gate: mcpConfirmation.gate,
-            async readPolicy(owner, tool, requestSignal) {
-              const policy = await readMcpPolicy(owner, tool, requestSignal)
-              if (parentInput.source === 'im' && parentInput.im.platform === 'wechat' && policy?.mode !== 'auto') return null
-              return policy
-            },
-            claim: (reference, requestSignal) => core.db.transaction().execute(tx =>
-              mcpConfirmation.claim(tx, reference, requestSignal)),
-          },
-        }) : registry
         const store = createPostgresAgentRunStore<CanonicalRunContext>(pool, config.secretKey, {
           trackSubagentExecution: true,
           onSubagentDeliveryCommitted: notifySubagent,

@@ -8,6 +8,7 @@
     "node": ">=26.13.0 <27"
   },
   "exports": {
+    "./agent/scenes/chat": "./dist/agent/scenes/chat/tools.js",
     "./agent/scenes/task": "./dist/agent/scenes/task/index.js",
     "./workspaces/task-filesystem-authorize": "./dist/workspaces/task-filesystem-authorize.js",
     "./workspaces/task-filesystem-revoke": "./dist/workspaces/task-filesystem-revoke.js",
