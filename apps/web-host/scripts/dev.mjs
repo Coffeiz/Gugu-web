@@ -52,6 +52,15 @@ function launch(command, args, cwd, env) {
   return { child, exited }
 }
 
+async function stopHost(hostProcess) {
+  hostProcess.child.kill('SIGTERM')
+  // 开发宿主关闭 HTTP 后仍可能被依赖的长连接保活。
+  const deadline = setTimeout(() => hostProcess.child.kill('SIGKILL'), 30_000)
+  deadline.unref()
+  try { await hostProcess.exited }
+  finally { clearTimeout(deadline) }
+}
+
 async function run(label, args, { command = process.execPath, cwd = host } = {}) {
   if (stopping) throw new Error('开发监听已停止')
   const task = launch(command, args, cwd)
@@ -79,7 +88,8 @@ async function prepare() {
   }
   await run('Web Host 类型检查', [tsc, '-p', 'tsconfig.build.json', '--noEmit', '--incremental',
     '--tsBuildInfoFile', 'dist/.dev-check.tsbuildinfo'])
-  await run('Web Host 模块检查', ['--import', 'tsx', '--input-type=module', '-e', "await import('./src/main.ts')"])
+  // 此处只检查模块能否加载，不等待依赖留下的异步资源。
+  await run('Web Host 模块检查', ['--import', 'tsx', '--input-type=module', '-e', "await import('./src/main.ts'); process.exit(0)"])
 }
 
 /** 首先完成安装和编译。编译中新增的变更要重新检查后才能切换进程。 */
@@ -90,10 +100,7 @@ async function rebuild() {
   try {
     await prepare()
     if (stopping || revision !== target) return
-    if (runningHost) {
-      runningHost.child.kill('SIGTERM')
-      await runningHost.exited
-    }
+    if (runningHost) await stopHost(runningHost)
     if (stopping || revision !== target) return
     installNeeded = sharedBuildNeeded = skillsBuildNeeded = false
     const next = launch(process.execPath, hostArgs, host, hostEnv)
@@ -153,7 +160,7 @@ function stop() {
   clearTimeout(timer)
   for (const watcher of watchers) watcher.close()
   build?.child.kill('SIGTERM')
-  runningHost?.child.kill('SIGTERM')
+  if (runningHost) void stopHost(runningHost)
 }
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)

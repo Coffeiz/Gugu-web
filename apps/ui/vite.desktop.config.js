@@ -8,7 +8,6 @@ const __dirname = import.meta.dirname
 // 本地共享模块随源码更新，避免浏览器继续加载旧的预构建导出。
 const desktopSourceEntries = {
   '@gugu/desktop-contracts/file-preview': 'desktop-contracts/src/file-preview.ts',
-  '@gugu/core/agent/sessions/tool-labels': 'core/src/agent/sessions/tool-labels.ts',
   '@gugu/core/contracts': 'core/src/contracts/index.ts',
   '@gugu/core/desktop': 'core/src/contracts/desktop.ts',
   '@gugu/core/agent/shell-activity': 'core/src/agent/shell-activity.ts',

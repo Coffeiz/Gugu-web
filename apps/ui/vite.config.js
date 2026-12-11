@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, normalizePath } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'node:path'
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs'
@@ -73,25 +73,35 @@ const devSourceEntries = {
   '@gugu/charts/theme': 'node_modules/@gugu/charts/src/theme.mjs',
   '@gugu/charts/diagram-source': 'node_modules/@gugu/charts/src/diagram-source.mjs',
   '@gugu/charts/svg-style': 'node_modules/@gugu/charts/src/svg-style.mjs',
+  '@gugu/core/agent/sessions/tool-labels': 'node_modules/@gugu/core/src/agent/sessions/tool-labels.ts',
 }
+const devCoreSource = normalizePath(resolve(__dirname, 'node_modules/@gugu/core/src'))
 const devSourceUrls = {
   name: 'gugu-dev-source-urls',
   apply: 'serve',
   enforce: 'pre',
-  resolveId(id) {
+  async resolveId(id, importer, options) {
     if (Object.hasOwn(devSourceEntries, id)) return resolve(__dirname, devSourceEntries[id])
+    if (!id.startsWith('.') || !importer) return
+    const sourceRoot = normalizePath(realpathSync(devCoreSource))
+    if (!importer.startsWith(`${devCoreSource}/`) && !importer.startsWith(`${sourceRoot}/`)) return
+    const resolved = await this.resolve(id, importer, { ...options, skipSelf: true })
+    // 相对导入也沿用 workspace 链接，避免 Vite 生成含中文目录的 /@fs/ URL。
+    if (resolved?.id.startsWith(`${sourceRoot}/`)) {
+      return { ...resolved, id: devCoreSource + resolved.id.slice(sourceRoot.length) }
+    }
   },
   configureServer(server) {
     // 保留无中文的模块 URL，同时监听 workspace 源文件。node_modules 下的链接不会触发热更新。
-    const chartSources = new Map(Object.entries(devSourceEntries)
-      .filter(([id]) => id.startsWith('@gugu/charts/'))
+    const workspaceSources = new Map(Object.entries(devSourceEntries)
+      .filter(([id]) => id.startsWith('@gugu/'))
       .map(([, path]) => {
         const id = resolve(__dirname, path)
         return [realpathSync(id), id]
       }))
-    server.watcher.add([...chartSources.keys()])
+    server.watcher.add([...workspaceSources.keys()])
     server.watcher.on('change', file => {
-      const id = chartSources.get(file)
+      const id = workspaceSources.get(file)
       if (!id) return
       const module = server.moduleGraph.getModuleById(id)
       if (!module) return
@@ -133,13 +143,14 @@ const localRuntimeAliases = process.env.VITE_USE_LOCAL_RUNTIME === '1'
 export default defineConfig({
   // 编辑器按需加载，提前优化这些依赖以避免首次打开时重建缓存使旧模块地址失效。
   optimizeDeps: {
+    exclude: ['@gugu/core/agent/sessions/tool-labels'],
     include: [
       // 通过预构建 URL 加载共享契约，避免开发工作区中文路径生成失效的 /@fs/ URL。
       '@gugu/core/contracts', '@gugu/core/desktop', '@gugu/core/agent/chat-sse', '@gugu/auth/contracts', '@gugu/email/contracts',
       '@gugu/core/preferences/text-upload', '@gugu/core/im/user-bots',
       '@gugu/core/agent/commands/help', '@gugu/core/agent/commands/menu', '@gugu/core/agent/tool-result-format',
       '@gugu/core/agent/config/voice-availability', '@gugu/core/agent/sessions/state-labels', '@gugu/core/agent/sessions/ui-labels',
-      '@gugu/core/agent/sessions/tool-labels', '@gugu/core/agent/shell-activity',
+      '@gugu/core/agent/shell-activity',
       '@gugu/desktop-contracts/file-preview',
       'vue-codemirror', 'codemirror', '@codemirror/view', '@codemirror/state',
       '@codemirror/language', '@codemirror/autocomplete', '@lezer/highlight',
