@@ -196,15 +196,15 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
       const draftAttachmentId = '2'.repeat(32)
       const draftBytes = Buffer.from([99, 0, 100])
       const fileBytes = Buffer.from([0, 255, 17])
-      await mkdir(join(directory, 'agent-attachments'))
-      await writeFile(join(directory, 'agent-attachments', attachmentId), fileBytes)
+      await mkdir(join(directory, '.chat_attachments'))
+      await writeFile(join(directory, '.chat_attachments', attachmentId), fileBytes)
       const sqliteOwner = ownerId.replaceAll('-', '')
       await sql`INSERT INTO chat_attachments(attach_id,user_id,message_id,storage_key,name,ext,kind,size,state,created_at)
-        SELECT ${attachmentId},${sqliteOwner},id,${'agent-attachments/' + attachmentId},'测试附件','bin','file',
+        SELECT ${attachmentId},${sqliteOwner},id,${'.chat_attachments/' + attachmentId},'测试附件','bin','file',
           ${fileBytes.length},'attached','2026-01-01 00:00:00' FROM conversation_messages`.execute(runtime.db)
-      await writeFile(join(directory, 'agent-attachments', draftAttachmentId), draftBytes)
+      await writeFile(join(directory, '.chat_attachments', draftAttachmentId), draftBytes)
       await sql`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
-        VALUES(${draftAttachmentId},${sqliteOwner},${'agent-attachments/' + draftAttachmentId},'草稿附件','bin','file',
+        VALUES(${draftAttachmentId},${sqliteOwner},${'.chat_attachments/' + draftAttachmentId},'草稿附件','bin','file',
           ${draftBytes.length},'draft','2026-01-01 00:00:00')`.execute(runtime.db)
       await sql`UPDATE conversation_pending_queues SET items=${JSON.stringify([{
         key: 1, text: '合成草稿', attachments: [{ attach_id: draftAttachmentId }],
@@ -245,7 +245,7 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
           importDesktopBusinessArchive(target.runtime.db, target.ownerId, path, digest, undefined, targetMemory, storage)
         const preview = await importZip(exported)
         expect(preview.added).toBeGreaterThanOrEqual(18)
-        expect(await readdir(targetRoot)).not.toContain('agent-attachments')
+        expect(await readdir(targetRoot)).not.toContain('.chat_attachments')
         expect((await discoverUserSkillBundles(targetRoot, target.ownerId)).skills).toEqual([])
 
         const brokenZip = { ...zip }
@@ -266,7 +266,7 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
         const brokenBytes = zipSync(brokenZip, { level: 0 })
         await writeFile(brokenArchive, brokenBytes)
         await expect(importZip(brokenArchive, createHash('sha256').update(brokenBytes).digest('hex'))).rejects.toThrow()
-        expect(await readdir(join(targetRoot, 'agent-attachments'))).toEqual([])
+        expect(await readdir(join(targetRoot, '.chat_attachments'))).toEqual([])
         expect((await sql`SELECT attach_id FROM chat_attachments`.execute(target.runtime.db)).rows).toEqual([])
         expect((await sql`SELECT id FROM conversation_messages`.execute(target.runtime.db)).rows).toEqual([])
 
@@ -280,7 +280,7 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
         const drafts = await sql<{ items: string }>`SELECT items FROM conversation_pending_queues`.execute(target.runtime.db)
         const draft = JSON.parse(drafts.rows[0]!.items)[0]
         expect(draft).toMatchObject({ text: '合成草稿', attachments: [{ name: '草稿附件', size_bytes: draftBytes.length }] })
-        expect(await readFile(join(targetRoot, 'agent-attachments', draft.attachments[0].attach_id))).toEqual(draftBytes)
+        expect(await readFile(join(targetRoot, '.chat_attachments', draft.attachments[0].attach_id))).toEqual(draftBytes)
         const attachments = createDesktopChatAttachmentStore(target.runtime.db)
         const restoredDraftId = draft.attachments[0].attach_id
         await expect(attachments.download(target.ownerId, restoredDraftId)).rejects.toMatchObject({ code: 'not_found' })
@@ -297,7 +297,7 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
         await writeFile(referencePath, '目标端编辑')
         expect(await importZip(exported, preview.digest)).toMatchObject({ added: 0 })
         expect(await readFile(referencePath, 'utf8')).toBe('目标端编辑')
-        expect(await readdir(join(targetRoot, 'agent-attachments'))).toHaveLength(2)
+        expect(await readdir(join(targetRoot, '.chat_attachments'))).toHaveLength(2)
         await targetMemory.flush()
         await targetMemory.flushImportedIm()
         expect(await targetMemory.readTarget('memory')).toBe('合成个人记忆')

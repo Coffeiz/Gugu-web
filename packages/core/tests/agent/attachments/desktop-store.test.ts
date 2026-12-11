@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import SQLite from 'better-sqlite3'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'kysely'
@@ -39,7 +40,7 @@ it('本机附件暂存后随消息原子认领、历史可重读且重复消息�
       ])
       await expect(store.download('ffffffff-ffff-4fff-8fff-ffffffffffff', attachId)).rejects.toMatchObject({ code: 'not_found' })
       await expect(store.download(ownerId, attachId)).resolves.toEqual({
-        storageKey: `agent-attachments/${attachId}`, name: '设计稿', ext: 'txt', mime: 'text/plain', size: 14,
+        storageKey: `.chat_attachments/${attachId}`, name: '设计稿', ext: 'txt', mime: 'text/plain', size: 14,
       })
       expect(await admission.prepare(ownerId, input)).toMatchObject({ identity: first.identity, userMessageId: first.userMessageId, replay: true })
       await expect(runtime.db.transaction().execute(tx => claimDesktopChatAttachments(tx, ownerId, first.userMessageId + 1, [attachId])))
@@ -94,7 +95,7 @@ it('仅图片可发送，其他无文字附件被拒绝后仍可继续编辑草�
       await expect(admission.prepare(ownerId, { session_id: session.id, message: '', attachments: [videoId] }))
         .rejects.toMatchObject({ code: 'invalid_request' })
       expect(await readDesktopAgentMessages(runtime.db, ownerId, session.id)).toHaveLength(0)
-      expect(await store.deleteDraft(ownerId, videoId)).toBe(`agent-attachments/${videoId}`)
+      expect(await store.deleteDraft(ownerId, videoId)).toBe(`.chat_attachments/${videoId}`)
 
       const attachId = 'ffeeddccbbaa99887766554433221100'
       await store.stage(ownerId, { attachId, name: '图片', ext: 'png', mime: 'image/png', size: 48, voice: false })
@@ -104,5 +105,41 @@ it('仅图片可发送，其他无文字附件被拒绝后仍可继续编辑草�
       expect(await createSqliteAgentSessionSource(runtime.db).currentTurn(identity))
         .toMatchObject({ currentUser: { message: { content: expect.stringContaining(attachId) } } })
     } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('升级旧附件表保留记录和字节，拒绝再写旧路径', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-attachment-cutover-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+    await runtime.close()
+    const old = new SQLite(path)
+    const owner = ownerId.replaceAll('-', '')
+    const id = 'a'.repeat(32)
+    try {
+      const { sql: schema } = old.prepare("SELECT sql FROM sqlite_schema WHERE name='chat_attachments'").get() as { sql: string }
+      old.exec('DROP TABLE chat_attachments')
+      old.exec(schema.replace('.chat_attachments/', 'agent-attachments/'))
+      old.prepare("DELETE FROM gugu_logical_migrations WHERE id='0074_desktop_chat_attachment_directory'").run()
+      old.prepare(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
+        VALUES (?,?,?,'旧附件','txt','text',0,'draft','2026-01-01')`).run(id, owner, `agent-attachments/${id}`)
+    } finally { old.close() }
+    await mkdir(join(directory, 'agent-attachments'))
+    await writeFile(join(directory, 'agent-attachments', id), '')
+    const upgraded = await openSqliteRuntime(path)
+    try {
+      expect((await sql`SELECT storage_key FROM chat_attachments`.execute(upgraded.runtime.db)).rows).toEqual([{ storage_key: `.chat_attachments/${id}` }])
+      expect(await readFile(join(directory, '.chat_attachments', id), 'utf8')).toBe('')
+      expect((await sql`SELECT id FROM conversation_sessions WHERE id=${session.id}`.execute(upgraded.runtime.db)).rows).toHaveLength(1)
+      await expect(sql`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
+        VALUES (${id},${owner},${'agent-attachments/' + id},'旧附件','txt','text',0,'draft','2026-01-01')`.execute(upgraded.runtime.db)).rejects.toThrow()
+      const store = createDesktopChatAttachmentStore(upgraded.runtime.db)
+      expect(await store.deleteDraft(ownerId, id)).toBe(`.chat_attachments/${id}`)
+      await store.stage(ownerId, { attachId: id, name: '新附件', ext: 'txt', mime: 'text/plain', size: 5, voice: false })
+      expect(await store.deleteDraft(ownerId, id)).toBe(`.chat_attachments/${id}`)
+    } finally { await upgraded.runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

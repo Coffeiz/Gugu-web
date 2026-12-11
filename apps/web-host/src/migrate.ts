@@ -1,3 +1,6 @@
+import { loadConfig } from './config.js'
+import { resolveConfigOverridePath } from './adapters/config/config-override-file.js'
+import { copyOldWebChatAttachmentFiles } from './modules/agent/attachments/persistence.js'
 import { Pool } from 'pg'
 import { createPostgresPool } from '@gugu/database/postgres/pool'
 import { PostgresMigrationError, migratePostgres } from '@gugu/database/postgres'
@@ -10,6 +13,9 @@ try {
     throw new Error('数据库配置无效')
   const pool = createPostgresPool(Pool, { connectionString, max: 1 })
   try {
+    if (action === 'apply') await copyOldWebChatAttachmentFiles(
+      loadConfig(process.env, resolveConfigOverridePath(process.env)).storageLocalPath,
+    )
     reportMigration(await migratePostgres(pool, action))
   } finally {
     await pool.end()

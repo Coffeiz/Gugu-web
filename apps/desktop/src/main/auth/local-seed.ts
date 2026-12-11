@@ -75,12 +75,12 @@ export function createLocalWorkspaceSync(options: {
         } finally { source.close() }
 
         signal.throwIfAborted()
-        const attachments = join(dirname(local.database), 'agent-attachments')
+        const attachments = join(dirname(local.database), '.chat_attachments')
         const attachmentInfo = await lstat(attachments).catch((error: NodeJS.ErrnoException) => {
           if (error.code !== 'ENOENT') throw error
         })
         if (attachmentInfo?.isDirectory()) {
-          await cp(attachments, join(directory, 'agent-attachments'), { recursive: true, verbatimSymlinks: true })
+          await cp(attachments, join(directory, '.chat_attachments'), { recursive: true, verbatimSymlinks: true })
         }
         const filesRoot = join(directory, 'files')
         await stageWorkspaceMemory(local, filesRoot, signal)

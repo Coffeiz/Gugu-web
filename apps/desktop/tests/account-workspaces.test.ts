@@ -23,7 +23,7 @@ function legacyDatabase(root: string, owner: string, bound = false) {
   } finally { db.close() }
 }
 
-it('本地旧库保留原 UID 和附件，SaaS 和同 UID 的 WebHost 分别分配工作区', async () => fixture(async (root, files) => {
+it('本地旧库保留原 UID 与旧附件字节，SaaS 和同 UID 的 WebHost 分别分配工作区', async () => fixture(async (root, files) => {
   const localUid = randomUUID(), remoteId = randomUUID()
   legacyDatabase(root, localUid)
   await mkdir(join(files, localUid, 'personal'), { recursive: true })
@@ -38,6 +38,8 @@ it('本地旧库保留原 UID 和附件，SaaS 和同 UID 的 WebHost 分别分�
   expect(personal.files).toBe(join(files, 'local'))
   expect(await readFile(join(personal.files, 'personal', 'original'), 'utf8')).toBe('原有个人文件')
   expect(await readFile(join(personal.directory, localUid, '.agent', 'prompt', 'persona.md'), 'utf8')).toBe('本机人格')
+  await expect(readFile(join(personal.directory, '.chat_attachments', 'fixture'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await readFile(join(root, 'agent-attachments', 'fixture'), 'utf8')).toBe('本机附件')
   expect(await readFile(join(personal.directory, 'agent-attachments', 'fixture'), 'utf8')).toBe('本机附件')
   const db = new DatabaseSync(personal.database, { readOnly: true })
   try { expect(db.prepare('SELECT title FROM example').get()?.title).toBe('旧数据') }

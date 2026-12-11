@@ -1578,7 +1578,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const operationRoot = join(runtimeRoot, 'agent-file-save-receipts')
     await mkdir(operationRoot, { recursive: true, mode: 0o700 })
     const receiptPath = join(operationRoot, `${operationId}.json`)
-    const sourcePath = join(runtimeRoot, 'agent-attachments', attachId)
+    const sourcePath = join(runtimeRoot, '.chat_attachments', attachId)
     const persist = async (receipt: Record<string, unknown>) => {
       const temp = join(operationRoot, `.gugu-save-${randomUUID()}`)
       try {

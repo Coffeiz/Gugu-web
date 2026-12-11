@@ -209,7 +209,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       LIMIT 1`.execute(db)
     signal.throwIfAborted()
     const attachment = rows[0]
-    if (!attachment || attachment.storage_key !== `agent-attachments/${attachId}`
+    if (!attachment || attachment.storage_key !== `.chat_attachments/${attachId}`
       || !Number.isSafeInteger(Number(attachment.size)) || Number(attachment.size) < 0
       || !await authorizeSearchRecovery(identity)) return null
     return {
@@ -218,7 +218,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       kind: attachment.kind,
       extension: attachment.ext,
       size_bytes: Number(attachment.size),
-      root: join(dirname(databasePath), 'agent-attachments'),
+      root: join(dirname(databasePath), '.chat_attachments'),
       relativePath: attachId,
     }
   }
@@ -941,7 +941,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         const [card] = await readDesktopChatAttachmentDrafts(db, identity.ownerId, [id])
         if (card?.size_bytes === draftSize && card.kind === 'image')
           file = { attach_id: id, name: card.name, kind: card.kind, extension: card.ext,
-            size_bytes: draftSize, root: join(dirname(databasePath), 'agent-attachments'), relativePath: id }
+            size_bytes: draftSize, root: join(dirname(databasePath), '.chat_attachments'), relativePath: id }
       }
       if (!file || file.kind !== 'image' || file.size_bytes > IM_IMAGE_MAX_INPUT_BYTES
         || (expectedSize !== undefined && file.size_bytes !== expectedSize)) return null
@@ -988,9 +988,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         JOIN agent_run_admissions r ON r.user_id=a.user_id AND r.user_message_id=a.message_id
         WHERE r.user_id=${owner} AND r.session_id=${Number(identity.sessionId)} AND r.run_id=${identity.runId}
           AND a.attach_id=${attachId} AND a.state='attached'`.execute(db)
-      if (rows[0]?.storage_key !== `agent-attachments/${attachId}` || Number(rows[0].size) !== Number(attachment.size))
+      if (rows[0]?.storage_key !== `.chat_attachments/${attachId}` || Number(rows[0].size) !== Number(attachment.size))
         throw new CoreError('not_found', '附件已过期或文件丢失')
-      const handle = await openFile(`${dirname(databasePath)}/agent-attachments/${attachId}`,
+      const handle = await openFile(`${dirname(databasePath)}/.chat_attachments/${attachId}`,
         fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
       try {
         const info = await handle.stat()
@@ -1149,7 +1149,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           const cards = await readDesktopChatAttachmentDrafts(db, identity.ownerId, ids)
           const files: CurrentTurnAttachment[] = cards.map(card => ({ ...card, size: card.size_bytes }))
           const prepared = await resolveCurrentTurnTextAttachments(text, files, async attachment => {
-            const handle = await openFile(join(dirname(databasePath), 'agent-attachments', attachment.attach_id),
+            const handle = await openFile(join(dirname(databasePath), '.chat_attachments', attachment.attach_id),
               fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
             try {
               const stat = await handle.stat()

@@ -8,7 +8,7 @@ import { createChatAttachmentDraftDeleter } from '@gugu/core/agent/attachments/d
 import { createPostgresChatAttachmentDraftDeletePorts } from '../../../src/modules/agent/attachments/persistence.js'
 
 const owner = '11111111-1111-4111-8111-111111111111'
-const key = `${owner}/.chat_staging/attachment.txt`
+const key = `${owner}/.chat_attachments/attachment.txt`
 
 function database(state: string, referenced = false) {
   const calls: string[] = []
@@ -32,7 +32,7 @@ async function setup() {
   return { root, storage, file }
 }
 
-test('删除 draft 后以共享 storage_key 锁复核引用并清理 Local 字节', async () => {
+test('删除 draft 后以共享 storage_key 锁复核引用并清理 Local 字节', { skip: process.platform !== 'linux' && '物理删除依赖 Linux 目录锚定' }, async () => {
   const paths = await setup()
   const db = database('draft')
   try {
@@ -71,12 +71,12 @@ test('批量清理只按 owner 删除 draft 行并在事务提交后返回去重
   const client = { async query(sql: string, values?: unknown[]) {
     calls.push({ sql, values })
     if (sql.includes('DELETE FROM chat_attachments') && sql.includes('RETURNING storage_key'))
-      return { rows: [{ storage_key: key }, { storage_key: key }, { storage_key: `${owner}/.chat_staging/second.txt` }], rowCount: 3 }
+      return { rows: [{ storage_key: key }, { storage_key: key }, { storage_key: `${owner}/.chat_attachments/second.txt` }], rowCount: 3 }
     return { rows: [], rowCount: null }
   }, release() {} }
   const pool = { async connect() { return client } } as unknown as Pick<Pool, 'connect'>
   const ports = createPostgresChatAttachmentDraftDeletePorts(pool, '/tmp/synthetic-attachment-storage')
-  assert.deepEqual(await ports.deleteDraftRows(owner), [key, key, `${owner}/.chat_staging/second.txt`])
+  assert.deepEqual(await ports.deleteDraftRows(owner), [key, key, `${owner}/.chat_attachments/second.txt`])
   const deletion = calls.find(call => call.sql.includes('DELETE FROM chat_attachments'))
   assert.ok(deletion?.sql.includes("state='draft'"))
   assert.deepEqual(deletion?.values, [owner])

@@ -8,6 +8,7 @@ import {
   existsSync,
   fsyncSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -112,6 +113,29 @@ function snapshotSqlite(db: SQLite.Database, snapshot: string, exclusiveDriver?:
   db.prepare('VACUUM INTO ?').run(snapshot)
 }
 
+function retainLegacyAttachmentFiles(db: SQLite.Database) {
+  const rows = db.prepare("SELECT attach_id, size FROM chat_attachments WHERE storage_key='agent-attachments/' || attach_id")
+    .all() as { attach_id: string; size: number }[]
+  if (!rows.length) return
+  const root = dirname(db.name)
+  const oldDirectory = join(root, 'agent-attachments'), newDirectory = join(root, '.chat_attachments')
+  mkdirSync(newDirectory, { recursive: true, mode: 0o700 })
+  if (!lstatSync(oldDirectory).isDirectory() || !lstatSync(newDirectory).isDirectory())
+    throw new DatabaseError('storage_error', '附件目录不可用')
+  for (const { attach_id, size } of rows) {
+    if (!/^[a-f0-9]{32}$/u.test(attach_id)) throw new DatabaseError('storage_error', '附件标识无效')
+    const from = join(oldDirectory, attach_id), to = join(newDirectory, attach_id)
+    const original = lstatSync(from)
+    if (!original.isFile() || original.size !== size) throw new DatabaseError('storage_error', '旧附件缺失或大小不符')
+    try { linkSync(from, to) }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      const existing = lstatSync(to)
+      if (existing.dev !== original.dev || existing.ino !== original.ino) throw error
+    }
+  }
+}
+
 export function upgradeExistingSqlite(db: SQLite.Database, exclusiveDriver?: typeof SQLite) {
   const info = validateSqliteBaseline(db)
   if (migrateSqliteLogical(db, 'check') === 'applied') {
@@ -137,6 +161,7 @@ export function upgradeExistingSqlite(db: SQLite.Database, exclusiveDriver?: typ
   pruneUpgradeBackups(db.name, basename(backup))
 
   const status = db.transaction(() => {
+    retainLegacyAttachmentFiles(db)
     const status = migrateSqliteLogical(db, 'apply')
     validateSqliteBaseline(db)
     if (migrateSqliteLogical(db, 'check') !== 'applied' || db.pragma('quick_check', { simple: true }) !== 'ok')

@@ -41,7 +41,7 @@ async function copyLegacyEntry(from: string, to: string) {
 }
 
 async function copyLegacySettings(root: string, directory: string) {
-  const settings = /^(?:agent-model|auxiliary-models|embedding-model|mail-version-key|file-workspaces\.json|agent-attachments|blob_storage|im-(?:qq|wechat|feishu|telegram)(?:-[A-Za-z0-9_-]+)?)$/u
+  const settings = /^(?:agent-model|auxiliary-models|embedding-model|mail-version-key|file-workspaces\.json|blob_storage|im-(?:qq|wechat|feishu|telegram)(?:-[A-Za-z0-9_-]+)?)$/u
   for (const sourceRoot of [root, join(root, 'credentials')]) {
     if (!(await info(sourceRoot))?.isDirectory()) continue
     for (const name of (await readdir(sourceRoot)).filter(name => settings.test(name)))
@@ -102,6 +102,7 @@ export async function createDesktopWorkspaces(root: string, filesRoot: string, h
           } finally { db.close(); await rm(copy, { force: true }) }
         }
         await copyLegacySettings(root, directory)
+        await copyLegacyEntry(join(root, 'agent-attachments'), join(directory, 'agent-attachments'))
         // 文本偏好以数据库父目录为根，升级后仍按原 UID 寻址。
         const oldPrompt = join(directory, '.agent', 'prompt')
         if (await info(oldPrompt)) {

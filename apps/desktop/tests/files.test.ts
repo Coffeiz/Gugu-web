@@ -496,7 +496,7 @@ it('工具搜索支持 AND、本机绝对路径和工作区边界', async () => 
 })
 
 it('保存已授权聊天附件时原子写入、保留同名文件并恢复重复调用', async () => {
-  const sourceRoot = join(directory, 'app', 'agent-attachments')
+  const sourceRoot = join(directory, 'app', '.chat_attachments')
   await mkdir(sourceRoot)
   const source = bytes('附件正文')
   const attachId = 'b'.repeat(32)
@@ -539,7 +539,7 @@ it('保存已授权聊天附件时原子写入、保留同名文件并恢复重�
 })
 
 it('附件保存到当前会话指定的本机工作区目录并拒绝未登记目录', async () => {
-  const sourceRoot = join(directory, 'app', 'agent-attachments')
+  const sourceRoot = join(directory, 'app', '.chat_attachments')
   const workspaceRoot = join(directory, 'external-workspace')
   await mkdir(sourceRoot)
   await mkdir(workspaceRoot)

@@ -1,3 +1,13 @@
+/** 已保存的聊天附件统一按用户分区，存储路径不使用原始文件名。 */
+export const CHAT_ATTACHMENT_DIRECTORY = '.chat_attachments'
+
+export function chatAttachmentStorageKey(owner: string, attachId: string, extension: string) {
+  if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/u.test(owner) || !/^(?:[a-f0-9]{16}|[a-f0-9]{32})$/u.test(attachId))
+    throw new TypeError('聊天附件归属或标识无效')
+  const ext = extension.toLowerCase()
+  return `${owner}/${CHAT_ATTACHMENT_DIRECTORY}/${attachId}.${/^[a-z0-9]{1,16}$/u.test(ext) ? ext : 'bin'}`
+}
+
 export const CHAT_ATTACHMENT_STAGING_BYTES = 1024 * 1024 * 1024
 export const CHAT_ATTACHMENT_AUDIO_MATERIALIZE_BYTES = 64 * 1024 * 1024
 

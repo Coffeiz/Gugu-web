@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readFile, realpath, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DESKTOP_CHANNELS, type DesktopAgentAttachment, type DesktopAgentAttachmentCommand } from '@gugu/core/desktop'
-import { CHAT_ATTACHMENT_AUDIO_MATERIALIZE_BYTES, CHAT_ATTACHMENT_STAGING_BYTES, parseChatAttachmentFilename } from '@gugu/core/agent/attachments/staging'
+import { CHAT_ATTACHMENT_AUDIO_MATERIALIZE_BYTES, CHAT_ATTACHMENT_DIRECTORY, CHAT_ATTACHMENT_STAGING_BYTES, parseChatAttachmentFilename } from '@gugu/core/agent/attachments/staging'
 import { ATTACHMENT_MAX_BYTES } from '@gugu/core/agent/attachments/limits'
 import { DesktopError } from '../core-host.js'
 import type { IpcHandlers, IpcHost } from '../ipc/types.js'
@@ -17,7 +17,7 @@ import type { createDesktopRecordingTranscriber } from './voice-recording.js'
  */
 export const MAX_DESKTOP_ATTACHMENT_BYTES = ATTACHMENT_MAX_BYTES
 
-function attachmentRoot(dataDirectory: string) { return resolve(dataDirectory, 'agent-attachments') }
+function attachmentRoot(dataDirectory: string) { return resolve(dataDirectory, CHAT_ATTACHMENT_DIRECTORY) }
 
 export async function writeDesktopAgentAttachment(dataDirectory: string, attachId: string, bytes: Uint8Array, maxBytes = MAX_DESKTOP_ATTACHMENT_BYTES) {
   if (!/^[0-9a-f]{32}$/.test(attachId) || bytes.byteLength > maxBytes)
@@ -114,7 +114,7 @@ export async function readDesktopAgentAttachmentContent(dataDirectory: string, a
   attachment: DesktopAgentAttachmentMetadata, maxBytes = MAX_DESKTOP_ATTACHMENT_BYTES) {
   if (!/^[0-9a-f]{32}$/.test(attachId)) throw new DesktopError('invalid_request', '附件标识无效')
   const root = attachmentRoot(dataDirectory)
-  if (attachment.storageKey !== `agent-attachments/${attachId}`
+  if (attachment.storageKey !== `${CHAT_ATTACHMENT_DIRECTORY}/${attachId}`
     || typeof attachment.name !== 'string' || attachment.name.length > 255
     || typeof attachment.ext !== 'string' || attachment.ext.length > 16
     || (attachment.mime !== null && typeof attachment.mime !== 'string')
@@ -160,7 +160,7 @@ export function desktopAgentAttachmentHandlers(host: IpcHost, dataDirectory: str
       if (command.action === 'deleteDraft') {
         if (!/^[0-9a-f]{32}$/.test(command.attachId)) throw new DesktopError('invalid_request', '附件标识无效')
         const key = await host.request<string | null>('agent.attachments.deleteDraft', { attach_id: command.attachId })
-        if (key === `agent-attachments/${command.attachId}`) await removeFile(command.attachId)
+        if (key === `${CHAT_ATTACHMENT_DIRECTORY}/${command.attachId}`) await removeFile(command.attachId)
         return null
       }
       if (command.action === 'download') return readDesktopAgentAttachment(host, dataDirectory, command.attachId, MAX_DESKTOP_ATTACHMENT_BYTES, true)

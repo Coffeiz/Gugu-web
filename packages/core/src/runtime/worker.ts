@@ -455,18 +455,18 @@ try {
             result = await attachments.stage(ownerId, job.params.attachment as Parameters<typeof attachments.stage>[1])
           else if (job.method === 'agent.attachments.deleteDraft') result = await attachments.deleteDraft(ownerId, job.params.attach_id as string)
           else if (job.method === 'agent.attachments.clearDrafts') {
-            const root = join(dirname(config.database), 'agent-attachments')
+            const root = join(dirname(config.database), '.chat_attachments')
             const clearDrafts = createChatAttachmentDraftClearer({
               deleteDraftRows: attachments.deleteDraftRows,
               async removeUnreferenced(_ownerId, key) {
                 // SQLite 约束保证 storage_key 唯一，并且只能指向对应附件 ID。
-                if (!/^agent-attachments\/[0-9a-f]{32}$/.test(key)) return false
+                if (!/^\.chat_attachments\/[0-9a-f]{32}$/.test(key)) return false
                 const directory = await lstat(root).catch((error: NodeJS.ErrnoException) => {
                   if (error.code === 'ENOENT') return null
                   throw error
                 })
                 if (!directory?.isDirectory() || directory.isSymbolicLink()) return false
-                await rm(join(await realpath(root), key.slice('agent-attachments/'.length)), { force: true })
+                await rm(join(await realpath(root), key.slice('.chat_attachments/'.length)), { force: true })
                 return true
               },
               clearLegacy: async () => 0,
@@ -537,7 +537,7 @@ try {
               })
               result = { reset: keys !== null }
               if (keys) for (const key of keys) {
-                if (/^agent-attachments\/[a-f0-9]{32}$/u.test(key))
+                if (/^\.chat_attachments\/[a-f0-9]{32}$/u.test(key))
                   await rm(join(dirname(config.database), key), { force: true }).catch(() => undefined)
               }
               break

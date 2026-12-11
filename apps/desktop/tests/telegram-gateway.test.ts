@@ -36,7 +36,7 @@ it('Telegram 使用一次性私聊绑定码，收件箱仅保存绑定后的授�
   const attachId = 'a'.repeat(32)
   await writeDesktopAgentAttachment(directory, attachId, bytes)
   const reference = vi.fn(async () => ({
-    attachId, storageKey: `agent-attachments/${attachId}`, name: '图片', ext: 'jpg',
+    attachId, storageKey: `.chat_attachments/${attachId}`, name: '图片', ext: 'jpg',
     mime: 'image/jpeg', size: bytes.length, kind: 'image', transcript: null,
   }))
   const offsets: unknown[] = []

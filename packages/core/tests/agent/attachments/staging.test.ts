@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { classifyChatAttachment, parseChatAttachmentFilename, planChatAttachmentProcessing, assertChatAttachmentCapacity } from '../../../src/agent/attachments/staging.js'
+import { chatAttachmentStorageKey, classifyChatAttachment, parseChatAttachmentFilename, planChatAttachmentProcessing, assertChatAttachmentCapacity } from '../../../src/agent/attachments/staging.js'
 
 describe('聊天附件暂存规则', () => {
+it('附件存储键限定用户目录且不会将不安全扩展名解释为路径', () => {
+  const owner = '11111111-1111-4111-8111-111111111111'
+  const id = 'a'.repeat(16)
+  expect(chatAttachmentStorageKey(owner, id, 'PNG')).toBe(`${owner}/.chat_attachments/${id}.png`)
+  expect(chatAttachmentStorageKey(owner, id, '../png')).toBe(`${owner}/.chat_attachments/${id}.bin`)
+  expect(() => chatAttachmentStorageKey('../owner', id, 'png')).toThrow()
+  expect(() => chatAttachmentStorageKey(owner, '../image', 'png')).toThrow()
+})
+
 it('分类与 Python 保持扩展名语义，Office 可提取文档归为文本', () => {
   expect(classifyChatAttachment('PNG')).toBe('image')
   expect(classifyChatAttachment('webm')).toBe('audio')

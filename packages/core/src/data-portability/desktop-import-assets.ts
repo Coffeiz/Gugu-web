@@ -55,7 +55,7 @@ export async function restoreArchiveAttachment(options: {
   if (!parsed.success || parsed.data.asset.size !== parsed.data.size || (parsed.data.state === 'attached') !== (messageId !== null))
     throw new CoreError('invalid_request', '归档附件元数据无效')
   const { name, ext, mime, kind, size, duration, img_width, img_height, state, attached_at, asset, extra } = parsed.data
-  const storageKey = 'agent-attachments/' + attachId
+  const storageKey = '.chat_attachments/' + attachId
   const hash = createHash('sha256')
   let written = 0
   async function* bytes() {
@@ -70,7 +70,7 @@ export async function restoreArchiveAttachment(options: {
   }
 
   if (applying) {
-    const directory = await ensureSkillDirectory(root, join(root, 'agent-attachments'))
+    const directory = await ensureSkillDirectory(root, join(root, '.chat_attachments'))
     const stage = await mkdtemp(join(directory, '.archive-'))
     const target = join(directory, attachId)
     try {

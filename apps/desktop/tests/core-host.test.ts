@@ -989,7 +989,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       }) as { ok: boolean; result: { attach_id: string } }
       expect(draftAttachment.ok).toBe(true)
       const draftId = draftAttachment.result.attach_id
-      const draftPath = join(dirname(database), 'agent-attachments', draftId)
+      const draftPath = join(dirname(database), '.chat_attachments', draftId)
       expect(readFileSync(draftPath, 'utf8')).toBe('合成未发送内容')
       const clearAttachments = workspaceHandlers(host, async () => null)[DESKTOP_CHANNELS.clearAgentAttachments]!
       await expect(clearAttachments()).resolves.toEqual({ deleted: 1 })
@@ -1630,8 +1630,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       })
       const source = await host.request<{ id: number }>('agent.sessions.create', { title: '合成附件来源' }, randomUUID())
       const target = await host.request<{ id: number }>('agent.sessions.create', { title: '合成附件目标' }, randomUUID())
-      mkdirSync(join(root, 'agent-attachments'), { recursive: true })
-      writeFileSync(join(root, 'agent-attachments', attachId), png)
+      mkdirSync(join(root, '.chat_attachments'), { recursive: true })
+      writeFileSync(join(root, '.chat_attachments', attachId), png)
       await host.request('agent.attachments.stage', { attachment: {
         attachId, name: '样本', ext: 'png', mime: 'image/png', size: png.length, voice: false,
       } })
@@ -1691,7 +1691,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await expect(host.request('agent.attachments.forSession', { id })).resolves.toEqual([])
       await expect(host.request('agent.attachments.download', { attach_id: attachId })).rejects.toMatchObject({ code: 'not_found' })
       await expect(host.request('agent.attachments.deleteDraft', { attach_id: attachId }))
-        .resolves.toBe(`agent-attachments/${attachId}`)
+        .resolves.toBe(`.chat_attachments/${attachId}`)
       const params = { id, text: '合成提问', reply: '合成回复' }
       const operation = randomUUID()
       await host.request('agent.sessions.append', params, operation)
@@ -2396,8 +2396,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const { runtime, ownerId } = await openSqliteRuntime(database)
     const attachId = randomUUID().replaceAll('-', '')
     const bytes = Buffer.from('89504e470d0a1a0a', 'hex')
-    mkdirSync(join(root, 'agent-attachments'))
-    writeFileSync(join(root, 'agent-attachments', attachId), bytes)
+    mkdirSync(join(root, '.chat_attachments'))
+    writeFileSync(join(root, '.chat_attachments', attachId), bytes)
     const call = { id: 'synthetic-image', name: 'similar_image_search', input: { attach_id: attachId } }
     const session = await (async () => {
       try {

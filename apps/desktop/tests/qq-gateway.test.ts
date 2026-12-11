@@ -290,7 +290,7 @@ it('桌面 QQ 引用同会话 AMR 时重新暂存原语音，区分来源缺失�
     }, undefined, report, {
       host: { async request<T>(method: string) {
         expect(method).toBe('agent.attachments.download')
-        return { storageKey: 'agent-attachments/' + id, name: '示例', ext: 'amr', mime: 'audio/amr', size: storedSize } as T
+        return { storageKey: '.chat_attachments/' + id, name: '示例', ext: 'amr', mime: 'audio/amr', size: storedSize } as T
       } },
       encryption, dataDirectory: directory, references,
     })

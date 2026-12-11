@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import test from 'node:test'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Pool, PoolClient } from 'pg'
 import { encode } from 'silk-wasm'
-import { createPostgresAgentAttachmentUploadOperations } from '../../../src/modules/agent/attachments/persistence.js'
+import { createPostgresAgentAttachmentUploadOperations, copyOldWebChatAttachmentFiles } from '../../../src/modules/agent/attachments/persistence.js'
 
 function database(options: { used?: number; failInsert?: boolean } = {}) {
   const calls: Array<{ sql: string; values?: unknown[] }> = []
@@ -58,7 +58,7 @@ test('草稿记录提交失败时回滚数据库并删除刚写入的孤儿字�
       path: source, name: '草稿', ext: 'txt', mime: 'text/plain', size: 9, voice: false,
     }), /synthetic insert failure/)
     assert.ok(db.calls.some(call => call.sql === 'ROLLBACK'))
-    const directory = path.join(storage, '11111111-1111-4111-8111-111111111111', '.chat_staging')
+    const directory = path.join(storage, '11111111-1111-4111-8111-111111111111', '.chat_attachments')
     assert.deepEqual(await readdir(directory), [])
   } finally { await rm(root, { recursive: true, force: true }) }
 })
@@ -73,7 +73,7 @@ test('同一 owner 连续上传时复用已创建的私有暂存目录', async (
     const owner = '11111111-1111-4111-8111-111111111111'
     await operations.stage(owner, { path: source, name: '第一份', ext: 'txt', mime: 'text/plain', size: 9, voice: false })
     await operations.stage(owner, { path: source, name: '第二份', ext: 'txt', mime: 'text/plain', size: 9, voice: false })
-    const directory = path.join(storage, owner, '.chat_staging')
+    const directory = path.join(storage, owner, '.chat_attachments')
     assert.equal((await readdir(directory)).length, 2)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
@@ -146,5 +146,26 @@ test('Web 聊天录音把所属用户的转写结果和草稿一起保存', asyn
     assert.equal(result.transcript, '测试语音转写')
     const insert = db.calls.find(call => call.sql.startsWith('INSERT INTO chat_attachments'))
     assert.deepEqual(JSON.parse(String(insert?.values?.at(-1))), { transcript: result.transcript })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('保留旧附件字节并幂等建立新路径', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'gugu-attachment-cleanup-'))
+  const owner = '11111111-1111-4111-8111-111111111111'
+  const old = path.join(root, owner, '.chat_staging')
+  const preserved = [path.join(root, owner, '.chat_attachments'), path.join(root, owner, 'personal'),
+    path.join(root, 'other', '.chat_staging')]
+  try {
+    for (const directory of [old, ...preserved]) {
+      await mkdir(directory, { recursive: true })
+      await writeFile(path.join(directory, 'sample'), '合成文件')
+    }
+    await writeFile(path.join(old, 'previous.png'), '旧附件')
+    await (await import('node:fs/promises')).unlink(path.join(old, 'sample'))
+    await copyOldWebChatAttachmentFiles(root)
+    await copyOldWebChatAttachmentFiles(root)
+    assert.equal(await readFile(path.join(preserved[0]!, 'previous.png'), 'utf8'), '旧附件')
+    assert.equal(await readFile(path.join(old, 'previous.png'), 'utf8'), '旧附件')
+    for (const directory of preserved) assert.equal(await readFile(path.join(directory, 'sample'), 'utf8'), '合成文件')
   } finally { await rm(root, { recursive: true, force: true }) }
 })

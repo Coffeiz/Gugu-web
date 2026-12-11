@@ -713,7 +713,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     const recentResult = conversationResults.at(-1) as string | Array<{ text: string }>
     const recent = JSON.parse(typeof recentResult === 'string' ? recentResult : recentResult[0]!.text)
     expect(recent).toMatchObject({ count: 1, items: [{ attach_id: attachmentId, name: '合成图片.png', state: 'draft' }] })
-    expect(JSON.stringify(recent)).not.toContain('agent-attachments/')
+    expect(JSON.stringify(recent)).not.toContain('.chat_attachments/')
 
     await send({ action: 'send', id: searchSession.id, text: '合成文件预览', operationId: randomUUID() })
     expect(presentedFiles).toEqual([JSON.stringify({ path: '/personal/合成预览.png' })])

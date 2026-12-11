@@ -177,7 +177,7 @@ export async function exportDesktopRelatedRecords(
         for (const row of rows) {
           after = row.attach_id
           if (row.state === 'draft' && !draftAttachments.has(row.attach_id)) continue
-          if (!/^[a-f0-9]{32}$/u.test(row.attach_id) || row.storage_key !== 'agent-attachments/' + row.attach_id)
+          if (!/^[a-f0-9]{32}$/u.test(row.attach_id) || row.storage_key !== '.chat_attachments/' + row.attach_id)
             throw new CoreError('storage_error', '对话附件路径无效')
           const file = await openLocalFile(attachmentRoot, row.storage_key)
           if (!file) throw new CoreError('storage_error', '部分对话附件已丢失，无法生成完整归档')

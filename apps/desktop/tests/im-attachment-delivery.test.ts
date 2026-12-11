@@ -47,7 +47,7 @@ it('仅向仍授权的原会话发送密封收件中的本地附件', async () =
       signal: new AbortController().signal, authorize: async () => authorized,
       media: { platform: 'wechat', sender: { file, image: vi.fn() } } })
     const request = { platform: 'wechat', connectionId: 'connection', eventKey: desktopImEventKey(event), sealedEvent: 'AQ==',
-      attachId, attachment: { storageKey: `agent-attachments/${attachId}`, name: '示例', ext: 'txt', mime: 'text/plain', size: bytes.length } }
+      attachId, attachment: { storageKey: `.chat_attachments/${attachId}`, name: '示例', ext: 'txt', mime: 'text/plain', size: bytes.length } }
     expect(await sender.send({ ...request, eventKey: 'other' })).toBe('rejected')
     expect(await sender.send({ ...request, attachId: 'b'.repeat(32) })).toBe('rejected')
     expect(await sender.send({ ...request, attachment: { ...request.attachment, name: '目录/示例' } })).toBe('rejected')
@@ -87,7 +87,7 @@ it('QQ 群媒体投递复核原群、群工具权限与发言人，且拒绝群�
       signal: new AbortController().signal, authorize: async () => authorized,
       media: { platform: 'qq', sender: { media }, mediaUpload: { upload } } })
     const request = { platform: 'qq', connectionId: 'group-connection', eventKey: desktopImEventKey(event), sealedEvent: 'AQ==',
-      attachId, attachment: { storageKey: `agent-attachments/${attachId}`, name: '群附件', ext: 'png', mime: 'image/png', size: bytes.length } }
+      attachId, attachment: { storageKey: `.chat_attachments/${attachId}`, name: '群附件', ext: 'png', mime: 'image/png', size: bytes.length } }
     expect(await sender.send({ ...request, eventKey: 'other' })).toBe('rejected')
     expect(await sender.send({ ...request, filePath: '/personal/private.txt', attachId: undefined })).toBe('rejected')
     expect(await sender.send(request)).toBe('accepted')

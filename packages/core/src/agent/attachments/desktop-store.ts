@@ -1,3 +1,4 @@
+import { CHAT_ATTACHMENT_DIRECTORY } from './staging.js'
 import { sql, type Kysely } from 'kysely'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import { databaseTime, nowUtc } from '../../data/codec.js'
@@ -38,7 +39,7 @@ export async function stageDesktopChatAttachment(tx: Kysely<Database>, ownerId: 
   const transcript = input.transcript?.trim()
   const quoted = input.quoted === true ? true : undefined
   const extra = transcript || reservation || quoted ? JSON.stringify({ transcript, im: reservation, quoted }) : null
-  const storageKey = `agent-attachments/${input.attachId}`
+  const storageKey = `${CHAT_ATTACHMENT_DIRECTORY}/${input.attachId}`
   const { rows: usedRows } = await sql<{ used: number }>`SELECT coalesce(sum(size),0) AS used FROM chat_attachments
     WHERE user_id=${owner} AND state IN ('draft','attached')`.execute(tx)
   assertChatAttachmentCapacity(Number(usedRows[0]?.used ?? 0), input.size, CHAT_ATTACHMENT_STAGING_BYTES)
@@ -78,7 +79,7 @@ export function createDesktopChatAttachmentStore(db: Kysely<Database>) {
             OR (${includeLocalDraft ? 1 : 0}=1 AND a.state='draft' AND a.message_id IS NULL
               AND (a.extra IS NULL OR CASE WHEN json_valid(a.extra) THEN json_type(a.extra,'$.im') IS NULL ELSE 0 END)))`.execute(db)
       const attachment = rows[0]
-      if (!attachment || attachment.storageKey !== `agent-attachments/${attachId}`
+      if (!attachment || attachment.storageKey !== `${CHAT_ATTACHMENT_DIRECTORY}/${attachId}`
         || !Number.isSafeInteger(Number(attachment.size)) || Number(attachment.size) < 0)
         throw new CoreError('not_found', '附件不存在或已过期')
       return { ...attachment, size: Number(attachment.size) }
@@ -108,7 +109,7 @@ export async function readDesktopChatAttachmentDrafts(
       json_extract(extra,'$.quoted') AS quoted
     FROM chat_attachments
     WHERE user_id=${owner} AND state='draft' AND attach_id IN (${sql.join(unique)})
-      AND storage_key='agent-attachments/' || attach_id
+      AND storage_key=${CHAT_ATTACHMENT_DIRECTORY + '/'} || attach_id
       AND (json_extract(extra,'$.im') IS NULL OR (
         json_extract(extra,'$.im.clientId')=${clientId ?? null} AND EXISTS (
           SELECT 1 FROM desktop_im_sessions s WHERE s.owner_id=${owner} AND s.session_id=${sessionId ?? null}

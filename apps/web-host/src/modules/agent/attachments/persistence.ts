@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, link, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { execFile as execFileCallback } from 'node:child_process'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
@@ -9,11 +9,38 @@ import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import { imageSizeFromFile } from 'image-size/fromFile'
 import { CoreError } from '@gugu/core'
 import { removeLocalTree } from '@gugu/fs/node'
-import { assertChatAttachmentCapacity, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/core/agent/attachments/staging'
+import { assertChatAttachmentCapacity, chatAttachmentStorageKey, CHAT_ATTACHMENT_STAGING_BYTES, classifyChatAttachment, planChatAttachmentProcessing } from '@gugu/core/agent/attachments/staging'
 import type { AgentAttachmentUploadOperations, AgentAttachmentUploadInput } from './upload.js'
 import type { ChatAttachmentDraftDeletePorts } from '@gugu/core/agent/attachments/delete-draft'
 import type { ChatAttachmentDraftClearPorts } from '@gugu/core/agent/attachments/clear-drafts'
 import { normalizeFileOwnerId } from '../../files/store.js'
+
+export async function copyOldWebChatAttachmentFiles(storageRoot: string) {
+  const owners = await readdir(storageRoot, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return []
+    throw error
+  })
+  for (const owner of owners) {
+    if (!owner.isDirectory() || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(owner.name)) continue
+    const legacy = path.join(storageRoot, owner.name, '.chat_staging')
+    const directory = await lstat(legacy).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (!directory?.isDirectory()) continue
+    for (const file of await readdir(legacy, { withFileTypes: true })) {
+      if (!file.isFile()) continue
+      const target = await stagingPath(storageRoot, `${owner.name}/.chat_attachments/${file.name}`, true)
+      const source = path.join(legacy, file.name)
+      try { await link(source, target) }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+        const [before, after] = await Promise.all([lstat(source), lstat(target)])
+        if (before.dev !== after.dev || before.ino !== after.ino) throw error
+      }
+    }
+  }
+}
 
 const execFile = promisify(execFileCallback)
 const inside = (root: string, candidate: string) => candidate === root || candidate.startsWith(`${root}${path.sep}`)
@@ -21,7 +48,7 @@ const inside = (root: string, candidate: string) => candidate === root || candid
 interface UsedBytesRow extends QueryResultRow { used: string | number }
 interface DraftAttachmentRow extends QueryResultRow { state: string; storage_key: string }
 
-async function stagingPath(rootPath: string, key: string): Promise<string> {
+async function stagingPath(rootPath: string, key: string, allowExisting = false): Promise<string> {
   const segments = key.split('/')
   if (segments.length !== 3 || segments.some(segment => !segment || segment === '.' || segment === '..' || segment.includes('\\') || segment.includes('\0')))
     throw new Error('附件存储位置无效')
@@ -35,7 +62,7 @@ async function stagingPath(rootPath: string, key: string): Promise<string> {
     try {
       const info = await lstat(current)
       if (info.isSymbolicLink() || (!last && !info.isDirectory()) || (last && !info.isFile())) throw new Error('附件存储位置无效')
-      if (last) throw Object.assign(new Error('附件暂存标识冲突'), { code: 'EEXIST' })
+      if (last && !allowExisting) throw Object.assign(new Error('附件暂存标识冲突'), { code: 'EEXIST' })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       if (!last) await mkdir(current, { mode: 0o700 })
@@ -134,8 +161,8 @@ export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, '
         : undefined
       if (input.voice && transcribe && !transcript) throw new CoreError('invalid_request', '语音转写失败或未识别到语音，请检查语音模型后重试')
       const kind = input.voice ? 'voice' : classifyChatAttachment(ext)
-      const subdir = input.voice ? '.voice' : '.chat_staging'
-      const storageKey = `${owner}/${subdir}/${attachId}.${ext || 'bin'}`
+      const storageKey = input.voice ? `${owner}/.voice/${attachId}.${ext || 'bin'}`
+        : chatAttachmentStorageKey(owner, attachId, ext)
       let target: string | null = null
       let ownsTarget = false
       let client: PoolClient | undefined

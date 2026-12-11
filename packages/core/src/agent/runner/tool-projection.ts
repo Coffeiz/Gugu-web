@@ -12,7 +12,7 @@ function redactToolCredentials(text: string): string {
 export function redactToolError(text: string, keepPaths = false): string {
   const clean = redactToolCredentials(text)
   const message = keepPaths ? clean : clean
-    .replace(/(?:\.{0,2}\/)?(?:uploads|\.agent|\.thumbs|\.chat_staging)\/[^\s'"]*|\/(?:home|opt|Users|var|etc|root|tmp|private)\/[^\s'"]*/g, '‹路径已隐藏›')
+    .replace(/(?:\.{0,2}\/)?(?:uploads|\.agent|\.thumbs|\.chat_attachments|\.chat_staging)\/[^\s'"]*|\/(?:home|opt|Users|var|etc|root|tmp|private)\/[^\s'"]*/g, '‹路径已隐藏›')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '‹id已隐藏›')
   return message.replace(/\n?\s*File "[^"]+", line \d+[^\n]*(?:\n\s+[^\n]+)?/g, '')
     .trim()

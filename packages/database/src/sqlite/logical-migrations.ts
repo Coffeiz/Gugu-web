@@ -42,8 +42,11 @@ export function migrateSqliteLogical(db: SQLite.Database, action: MigrationActio
       : []
     for (const [index, entry] of applied.entries()) {
       const plan = plans[index]
-      if (!plan || plan.id !== entry.id || plan.checksum !== entry.checksum
-        || entry.definitionHash !== fingerprint(plan))
+      const priorAttachmentRevision = entry.id === '0074_desktop_chat_attachment_directory'
+        && entry.checksum === '5f90194ba85ffb001183b129de063b85b1fab2c65b9403ac7dc8a6d6a231bffc'
+      if (!plan || plan.id !== entry.id || (plan.checksum !== entry.checksum && !priorAttachmentRevision)
+        || (entry.definitionHash !== fingerprint(plan) && !(priorAttachmentRevision
+          && entry.definitionHash === fingerprint({ ...plan, indexes: [], triggers: [] }))))
         throw new DatabaseError('schema_upgrade_required', 'SQLite 逻辑迁移记录或结构不兼容')
     }
     const pending = plans.slice(applied.length)
