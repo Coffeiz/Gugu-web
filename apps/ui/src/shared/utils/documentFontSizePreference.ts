@@ -1,7 +1,7 @@
 const DOCUMENT_FONT_SIZE_KEY = 'gugu-document-font-size'
 const MIN_DOCUMENT_FONT_SIZE = 10
 const MAX_DOCUMENT_FONT_SIZE = 24
-const DEFAULT_DOCUMENT_FONT_SIZE = 13
+export const DEFAULT_DOCUMENT_FONT_SIZE = 14
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 

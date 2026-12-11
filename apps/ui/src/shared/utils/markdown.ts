@@ -64,6 +64,45 @@ export function sanitizeHtml(html: string): string {
   )
 }
 
+function isPreviewImageUrlAllowed(value: string): boolean {
+  try {
+    const base = new URL(document.baseURI)
+    const url = new URL(value, base)
+    return url.protocol === 'https:' || url.protocol === 'data:' || url.protocol === 'blob:'
+      || (url.protocol === base.protocol && url.host === base.host
+        && (url.protocol === 'http:' || url.protocol === 'gugu-desktop:'))
+  } catch { return false }
+}
+
+function hasAllowedPreviewImageCandidates(srcset: string): boolean {
+  // URL 在第一个空白处结束，逗号也可能属于 URL（例如 data: 图片）。
+  const candidate = /[\t\n\f\r ,]*([^\t\n\f\r ]+)(?:[\t\n\f\r ]+([^,]*))?/gy
+  let pos = 0
+  while (pos < srcset.length) {
+    candidate.lastIndex = pos
+    const match = candidate.exec(srcset)
+    if (!match) return /^[\t\n\f\r ,]*$/.test(srcset.slice(pos))
+    const url = match[1]!
+    if (!isPreviewImageUrlAllowed(url.replace(/,+$/, ''))) return false
+    // URL 尾部的逗号已结束此候选，接下来可能是另一个 URL。
+    pos = url.endsWith(',') ? pos + match[0].indexOf(url) + url.length : candidate.lastIndex
+  }
+  return true
+}
+
+/** 文件预览跨宿主共用：本地图片与外部 HTTPS 图片均可显示。 */
+export function sanitizeMarkdownPreviewHtml(html: string): string {
+  const template = document.createElement('template')
+  template.innerHTML = sanitizeHtml(html)
+  for (const image of template.content.querySelectorAll('img, picture source')) {
+    const src = image.getAttribute('src')
+    if (src && !isPreviewImageUrlAllowed(src)) image.removeAttribute('src')
+    const srcset = image.getAttribute('srcset')
+    if (srcset && !hasAllowedPreviewImageCandidates(srcset)) image.removeAttribute('srcset')
+  }
+  return template.innerHTML
+}
+
 // 聊天专用消毒：在通用严格策略之上，**只额外放行 `gugu://` 协议**——咕咕回复里的动作链接
 // `[文案](gugu://bind-im/qq)` / `gugu://open-object/file/<路径引用>` 靠它保住 href，由 GuguChat 的
 // onChatActionClick 委托严格匹配处理（受控白名单动作）。on*/script/javascript: 仍照样剥。
@@ -83,9 +122,9 @@ export function sanitizeChatHtml(html: string): string {
  */
 function ensureExternalLinksOpenInNewTab(html: string, preserveChatActions = false): string {
   if (typeof document === 'undefined' || !html) return html
-  const root = document.createElement('div')
+  const root = document.createElement('template')
   root.innerHTML = html
-  root.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {
+  root.content.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {
     const href = (anchor.getAttribute('href') || '').trim()
     if (preserveChatActions && href.toLowerCase().startsWith('gugu:')) {
       anchor.removeAttribute('target')

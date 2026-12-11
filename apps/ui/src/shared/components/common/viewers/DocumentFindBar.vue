@@ -99,7 +99,6 @@ defineExpose({
 }
 .document-find-popover :deep(.search-input) {
   flex: 1 1 8rem;
-  max-width: 18rem;
   min-width: 0;
 }
 .document-find-action.app-action-button.is-fit {

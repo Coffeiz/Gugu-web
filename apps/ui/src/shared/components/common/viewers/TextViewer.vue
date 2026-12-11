@@ -118,7 +118,8 @@ import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import { filesApi } from '@/services/api'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
-import { sanitizeHtml, splitYamlFrontmatter } from '@/utils/markdown'
+import { DEFAULT_DOCUMENT_FONT_SIZE } from '@/utils/documentFontSizePreference'
+import { sanitizeHtml, sanitizeMarkdownPreviewHtml, splitYamlFrontmatter } from '@/utils/markdown'
 import {
   downloadMarkdownMathPng,
   normalizeMarkdownMathSource,
@@ -157,7 +158,7 @@ let CM: any = null   // 加载完后缓存 { EditorView, basicSetup }，见 ensu
 const props = defineProps({
   blobUrl:  { type: String, default: null },
   ext:      { type: String, default: null },
-  fontSize: { type: Number, default: 13 },
+  fontSize: { type: Number, default: DEFAULT_DOCUMENT_FONT_SIZE },
   // 文件标识：滚动位置按它存进 localStorage，刷新（重载/组件重建）后据此还原
   fileKey:  { type: String, default: null },
   // 文件库预览时用于解析 Markdown 相对链接；聊天附件等非文件库内容不传此值。
@@ -466,7 +467,7 @@ async function loadCmExtensions(ext: string, source = '') {
   const [{ acceptCompletion }, find] = await Promise.all([import('@codemirror/autocomplete'), import('./documentFindEditor')])
   editorFind = find
   const theme = cm.EditorView.theme({
-    '&': { height: '100%', fontSize: 'var(--tv-font-size, 13px)' },
+    '&': { height: '100%', fontSize: 'var(--tv-font-size)' },
     '&.cm-focused': { outline: 'none' },
     '.cm-content': {
       fontFamily: "var(--font-family-mono)",
@@ -740,7 +741,7 @@ async function renderMarkdown(text: string) {
     else _tvMarkedPlain = renderer
   }
 
-  return sanitizeHtml(renderer.parse(normalizeMarkdownMathSource(text)) as string)
+  return sanitizeMarkdownPreviewHtml(renderer.parse(normalizeMarkdownMathSource(text)) as string)
 }
 
 function renderMermaidBlocks(): Promise<void> {
@@ -1304,7 +1305,7 @@ onBeforeUnmount(() => {
   margin: 0 auto;
   overflow-wrap: anywhere;
   color: var(--content-primary, #24292f);
-  font-size: var(--tv-font-size, 15px);
+  font-size: var(--tv-font-size);
   line-height: 1.75;
   font-family: var(--font-family-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
 }

@@ -37,7 +37,7 @@ it('路径 Markdown 能进入编辑，保存到原工作区和相对路径后渲
   app.use(createPinia()).use(i18n).mount(host)
   try {
     await vi.waitFor(() => expect(host.querySelector('.tv-md')?.textContent).toContain('原始内容'))
-    host.querySelector<HTMLButtonElement>('.tv-edit-toggle')!.click()
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('viewerUi.edit')}"]`)!.click()
     await vi.waitFor(() => expect(host.querySelector('textarea')).not.toBeNull())
     const editor = host.querySelector('textarea')!
     editor.value = '# 修改后的内容'
@@ -69,6 +69,27 @@ it('路径 Markdown 的相对图片通过授权目录解析并加载', async () 
     await vi.waitFor(() => expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:resolved-image'))
     expect(resolve).toHaveBeenCalledWith(file, ['%E5%9B%BE.png'])
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('path='), expect.objectContaining({ credentials: 'include' }))
+  } finally { app.unmount(); host.remove() }
+})
+
+it('Markdown 文件预览允许 HTTPS 图片并过滤外部 HTTP 图片地址', async () => {
+  const sourceText = [
+    '![安全徽标](https://badges.example.test/license.svg)',
+    '<img alt="外部 HTTP" src="http://badges.example.test/license.svg">',
+    '<img alt="响应式徽标" src="https://badges.example.test/license.svg" srcset="https://badges.example.test/license.svg 1x, https://badges.example.test/license-hd.svg 2x">',
+    '<picture><source srcset="https://badges.example.test/license.svg 1x, http://badges.example.test/license-hd.svg 2x"><img alt="后备徽标" src="https://badges.example.test/license.svg"></picture>',
+  ].join('\n\n')
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ render: () => h(TextViewer, { sourceText, ext: 'md', fileKey: 'badges' }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll('img')).toHaveLength(4))
+    expect(host.querySelector('img[alt="安全徽标"]')?.getAttribute('src')).toBe('https://badges.example.test/license.svg')
+    expect(host.querySelector('img[alt="外部 HTTP"]')?.getAttribute('src')).toBeNull()
+    expect(host.querySelector('img[alt="响应式徽标"]')?.getAttribute('srcset')).toContain('https://badges.example.test/license-hd.svg 2x')
+    expect(host.querySelector('picture source')?.getAttribute('srcset')).toBeNull()
+    expect(host.querySelector('img[alt="后备徽标"]')?.getAttribute('src')).toBe('https://badges.example.test/license.svg')
   } finally { app.unmount(); host.remove() }
 })
 

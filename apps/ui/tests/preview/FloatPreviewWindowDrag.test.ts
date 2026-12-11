@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Blob as NodeBlob } from 'node:buffer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive } from 'vue'
 import { createPinia } from 'pinia'
@@ -123,9 +124,14 @@ it('手动调整后打开另一种格式，保留窗口尺寸', async () => {
 
 
 it('同一 Word 文件更新时浮窗复用预览组件，切换文件时重新挂载', async () => {
-  let finishRefresh: (blob: Blob) => void = () => {}
+  let revision = 0
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => `blob:synthetic-${++revision}`
+    static revokeObjectURL = vi.fn()
+  })
+  let finishRefresh: (blob: NodeBlob) => void = () => {}
   const readContent = vi.fn()
-    .mockResolvedValueOnce(new Blob(['旧版']))
+    .mockResolvedValueOnce(new NodeBlob(['旧版']))
     .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve }))
   const win = reactive({
     id: 7,
@@ -143,12 +149,12 @@ it('同一 Word 文件更新时浮窗复用预览组件，切换文件时重新�
   win.reloadToken++
   await vi.waitFor(() => expect(readContent).toHaveBeenCalledTimes(2))
   expect(viewer()).toBe(original)
-  finishRefresh(new Blob(['新版']))
+  finishRefresh(new NodeBlob(['新版']))
   await vi.waitFor(() => expect(viewer()?.dataset.officeUrl).not.toBe(originalUrl))
   expect(viewer()).toBe(original)
 
   const refreshedUrl = original.dataset.officeUrl
-  win.file = { ...win.file, filePath: 'second.docx', readContent: vi.fn().mockResolvedValue(new Blob(['另一份'])) }
+  win.file = { ...win.file, filePath: 'second.docx', readContent: vi.fn().mockResolvedValue(new NodeBlob(['另一份'])) }
   await vi.waitFor(() => {
     expect(viewer()?.dataset.officeUrl).toMatch(/^blob:/)
     expect(viewer()?.dataset.officeUrl).not.toBe(refreshedUrl)
