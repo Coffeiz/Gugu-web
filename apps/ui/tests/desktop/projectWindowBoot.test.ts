@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import desktopHtml from '../../desktop.html?raw'
-import { finishDesktopProjectBoot, notifyDesktopWindowPainted } from '@desktop/windowPresentation'
+import { finishDesktopSecondaryBoot, notifyDesktopWindowPainted } from '@desktop/windowPresentation'
 
 const mountDesktop = vi.hoisted(() => vi.fn())
 vi.mock('@desktop/main', () => ({ mountDesktop }))
@@ -70,20 +70,45 @@ it('独立窗口在内容绘制后通知桌面宿主', () => {
   expect(painted).toHaveBeenCalledOnce()
 })
 
-it('项目数据立即就绪时仍保留启动骨架，文件区留给文件列表渲染', async () => {
+it.each([
+  ['project-boot', 'project-app', 'projectWindow=3'],
+  ['preview-boot', 'preview-app', 'filePreview=1'],
+])('数据立即就绪时，%s 等到宿主显示才交接', async (bootId, mountId, query) => {
   const shown = Promise.withResolvers<void>()
   vi.stubGlobal('guguDesktopWaitForBootShown', () => shown.promise)
-  history.replaceState(null, '', '/desktop.html?projectWindow=3#project-boot')
+  history.replaceState(null, '', `/desktop.html?${query}#${bootId}`)
   const parsed = new DOMParser().parseFromString(desktopHtml, 'text/html')
   document.body.append(parsed.getElementById('app')!)
-  const boot = document.getElementById('project-boot')!
-  const finished = finishDesktopProjectBoot()
+  const boot = document.getElementById(bootId)!
+  const finished = finishDesktopSecondaryBoot()
   await Promise.resolve()
   expect(boot.isConnected).toBe(true)
-  expect(boot.querySelector('.desktop-project-boot-sidebar')).not.toBeNull()
-  expect(boot.querySelector('#project-boot-feedback')?.childElementCount).toBe(0)
+  expect(boot.querySelector('[role="status"]')).not.toBeNull()
+  expect(boot.querySelector('button')).not.toBeNull()
   shown.resolve()
   await finished
   expect(boot.isConnected).toBe(false)
-  expect(document.getElementById('project-app')).not.toBeNull()
+  expect(document.getElementById(mountId)).not.toBeNull()
+})
+
+it('预览启动壳先于 Vue 挂载通知开窗，启动失败仍保留预览标题栏与关闭按钮', async () => {
+  const mount = Promise.withResolvers<void>()
+  mountDesktop.mockReturnValueOnce(mount.promise)
+  const painted = vi.fn()
+  vi.stubGlobal('guguDesktopBootPainted', painted)
+  history.replaceState(null, '', '/desktop.html?filePreview=1#preview-boot')
+  const parsed = new DOMParser().parseFromString(desktopHtml, 'text/html')
+  document.body.append(parsed.getElementById('app')!)
+
+  await import('@desktop/bootstrap')
+  await vi.waitFor(() => expect(painted).toHaveBeenCalledOnce())
+  const close = document.querySelector('#preview-boot .fpw-title .fpw-close-btn')
+  expect(close?.getAttribute('aria-label')).toBe('关闭')
+  expect(document.querySelector('#preview-boot .fpw-body [role="status"]')).not.toBeNull()
+
+  mount.reject(new Error('合成启动故障'))
+  await vi.waitFor(() => {
+    expect(document.querySelector('#preview-boot-feedback [role="alert"]')?.textContent).toContain('文件预览启动未完成')
+  })
+  expect(document.querySelector('#preview-boot-close')).toBe(close)
 })

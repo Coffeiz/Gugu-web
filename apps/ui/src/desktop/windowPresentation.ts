@@ -3,8 +3,12 @@ export function notifyDesktopWindowPainted() {
   if (painted) requestAnimationFrame(() => requestAnimationFrame(() => painted()))
 }
 
-export async function finishDesktopProjectBoot() {
-  const boot = document.querySelector('#project-boot:target')
+export function activeDesktopSecondaryBoot() {
+  return document.querySelector<HTMLElement>('.desktop-secondary-boot:is(:target, [data-boot-active])')
+}
+
+export async function finishDesktopSecondaryBoot() {
+  const boot = activeDesktopSecondaryBoot()
   if (!boot) return
   const waitForShown = (window as Window & { guguDesktopWaitForBootShown?: () => Promise<void> }).guguDesktopWaitForBootShown
   await waitForShown?.()

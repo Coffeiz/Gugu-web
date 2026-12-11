@@ -38,7 +38,14 @@ export function registerPreviewWindows(options: {
 
   const url = new URL(options.uiUrl)
   url.searchParams.set('filePreview', '1')
-  const windows = new Map<string, { window: BrowserWindow; file: DesktopPreviewWindowFile; reveal?: () => Promise<unknown> }>()
+  url.hash = 'preview-boot'
+  type PreviewEntry = {
+    window: BrowserWindow
+    ready: Promise<DesktopPreviewWindowFile>
+    file?: DesktopPreviewWindowFile
+    reveal?: () => Promise<unknown>
+  }
+  const windows = new Map<string, PreviewEntry>()
   const externalContent = new Map<string, (range: string | null) => Promise<Response>>()
   const find = (event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>) =>
     [...windows.values()].find(({ window }) => trustedCaller(event, [window], url.href))
@@ -55,8 +62,10 @@ export function registerPreviewWindows(options: {
       || (file.sizeBytes !== undefined && (typeof file.sizeBytes !== 'number' || !Number.isFinite(file.sizeBytes)))
       || (target.identity !== undefined && typeof target.identity !== 'string'))
       throw new DesktopError('invalid_request', '预览文件无效')
-    await options.reference(command)
-    return openWindow(JSON.stringify([target.directoryId, target.relativePath, target.identity ?? null]), file, () => options.reveal(target))
+    return openWindow(JSON.stringify([target.directoryId, target.relativePath, target.identity ?? null]), file, async () => {
+      await options.reference(command)
+      return file
+    }, () => options.reveal(target))
   }
 
   function focusExisting(key: string) {
@@ -67,12 +76,13 @@ export function registerPreviewWindows(options: {
     return true
   }
 
-  async function openWindow(key: string, file: DesktopPreviewWindowFile, reveal?: () => Promise<unknown>, onClose?: () => void) {
+  async function openWindow(key: string, metadata: Pick<DesktopPreviewMetadata, 'ext' | 'mimeType'>,
+    prepare: (window: BrowserWindow) => Promise<DesktopPreviewWindowFile>, reveal?: () => Promise<unknown>, onClose?: () => void) {
     if (focusExisting(key)) return null
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
     const window = new BrowserWindow({
       ...desktopWindowMaterial(),
-      ...desktopPreviewBounds(file, area, lastSize),
+      ...desktopPreviewBounds(metadata, area, lastSize),
       title: '咕咕 · 文件预览',
       frame: process.platform === 'win32',
       ...(process.platform === 'win32' ? { titleBarStyle: 'hidden' as const, roundedCorners: true } : {}),
@@ -97,12 +107,17 @@ export function registerPreviewWindows(options: {
     window.on('enter-full-screen', publishState)
     window.on('leave-full-screen', publishState)
     window.on('always-on-top-changed', publishState)
-    windows.set(key, { window, file, reveal })
+    // 内容准备与窗口启动并行，授权完成前不开放文件和关联操作。
+    const ready = Promise.resolve().then(() => prepare(window))
+    const entry: PreviewEntry = { window, ready, reveal }
+    void ready.then(file => { entry.file = file }, () => { /* 错误由预览窗口的读取 IPC 显示。 */ })
+    windows.set(key, entry)
     window.once('closed', () => { windows.delete(key); onClose?.() })
     try {
       await presentDesktopSecondaryWindow(window, url.href)
     } catch (error) {
-      if (!window.isDestroyed()) window.destroy()
+      if (window.isDestroyed()) return null
+      window.destroy()
       throw error
     }
     return null
@@ -114,9 +129,9 @@ export function registerPreviewWindows(options: {
     const token = randomUUID()
     externalContent.set(token, content)
     try {
-      await openWindow(key ?? token, {
+      await openWindow(key ?? token, file, async () => ({
         ...file, contentUrl: `gugu-desktop://app/__local-files/preview/${token}`, ...(!reveal ? { canReveal: false } : {}),
-      }, reveal, () => externalContent.delete(token))
+      }), reveal, () => externalContent.delete(token))
     } catch (error) {
       externalContent.delete(token)
       throw error
@@ -186,9 +201,14 @@ export function registerPreviewWindows(options: {
         throw new DesktopError('invalid_request', '预览附件无效')
       const key = `attachment:${file.attachmentId}`
       if (focusExisting(key)) return null
-      const { displayName, ext, mime, data } = await options.readAttachment(file.attachmentId)
-      await openExternal({ displayName, ext, mimeType: mime, sizeBytes: data.byteLength },
-        async range => attachmentContent(data, mime, range), undefined, key)
+      const readAttachment = options.readAttachment
+      const token = randomUUID()
+      await openWindow(key, { ext: '' }, async window => {
+        const { displayName, ext, mime, data } = await readAttachment(file.attachmentId)
+        if (!window.isDestroyed()) externalContent.set(token, async range => attachmentContent(data, mime, range))
+        return { displayName, ext, mimeType: mime, sizeBytes: data.byteLength, canReveal: false,
+          contentUrl: `gugu-desktop://app/__local-files/preview/${token}` }
+      }, undefined, () => externalContent.delete(token))
       return null
     })
     if (file && typeof file === 'object' && 'libraryPath' in file) return desktopReply(mainTrusted || chatTrusted, async () => {
@@ -206,7 +226,7 @@ export function registerPreviewWindows(options: {
 
   ipc.handle(channels.read, event => {
     const entry = find(event)
-    return desktopReply(!!entry, async () => entry!.file)
+    return desktopReply(!!entry, async () => entry!.ready)
   })
   ipc.handle(channels.state, (event, action: unknown, enabled: unknown) => {
     const entry = find(event)
@@ -229,7 +249,7 @@ export function registerPreviewWindows(options: {
   })
   ipc.handle(channels.reveal, event => {
     const entry = find(event)
-    return desktopReply(!!entry?.reveal, async () => { await entry?.reveal?.(); return null })
+    return desktopReply(!!entry?.file && !!entry.reveal, async () => { await entry?.reveal?.(); return null })
   })
 
   return {
@@ -239,7 +259,7 @@ export function registerPreviewWindows(options: {
       return externalContent.get(token)?.(range) ?? Promise.resolve(new Response(null, { status: 404 }))
     },
     trustsSelection(event: Parameters<typeof find>[0]) {
-      return Boolean(find(event))
+      return Boolean(find(event)?.file)
     },
     trusts(event: IpcMainInvokeEvent, channel: string, argument: unknown) {
       if (channel !== DESKTOP_CHANNELS.files || !argument || typeof argument !== 'object') return false

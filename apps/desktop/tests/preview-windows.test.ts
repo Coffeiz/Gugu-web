@@ -73,7 +73,7 @@ it('Agent 可复用现有预览窗口并在重复调用时聚焦同一文件', a
   await expect(preview.open(file)).resolves.toBeNull()
   expect(reference).toHaveBeenCalledWith({ action: 'reference', directoryId: 'personal', path: '资料/预览.png' })
   expect(state.windows).toHaveLength(1)
-  expect(state.windows[0]?.loaded).toBe('gugu-desktop://app/desktop.html?filePreview=1')
+  expect(state.windows[0]?.loaded).toBe('gugu-desktop://app/desktop.html?filePreview=1#preview-boot')
   expect(state.windows[0]?.visible).toBe(true)
 
   await expect(preview.open(file)).resolves.toBeNull()
@@ -194,9 +194,8 @@ it('独立 Markdown 窗口在同一工作区打开跨目录链接，并拒绝越
 it('聊天附件由主窗口打开独立预览，重复打开聚焦，内容令牌支持 Range', async () => {
   const sender = {}
   const attachmentId = 'a'.repeat(32)
-  const readAttachment = vi.fn(async () => ({
-    displayName: '聊天图片', ext: 'png', mime: 'image/png', data: Uint8Array.of(1, 2, 3),
-  }))
+  const pending = Promise.withResolvers<{ displayName: string; ext: string; mime: string; data: Uint8Array }>()
+  const readAttachment = vi.fn(() => pending.promise)
   const preview = registerPreviewWindows({
     mainWindow: () => ({ webContents: sender }) as never,
     uiUrl: 'gugu-desktop://app/desktop.html', preload: '/synthetic/preload.cjs',
@@ -210,6 +209,8 @@ it('聊天附件由主窗口打开独立预览，重复打开聚焦，内容令�
   expect(readAttachment).not.toHaveBeenCalled()
 
   await expect(open({ sender }, { attachmentId })).resolves.toMatchObject({ ok: true })
+  expect(state.windows[0]?.visible).toBe(true)
+  pending.resolve({ displayName: '聊天图片', ext: 'png', mime: 'image/png', data: Uint8Array.of(1, 2, 3) })
   expect(state.windows[0]?.loaded).toContain('filePreview=1')
   expect(readAttachment).toHaveBeenCalledExactlyOnceWith(attachmentId)
   const event = { sender: state.windows[0]!.sender }
@@ -269,6 +270,27 @@ it('受信任的聊天面板能预览附件和文件库卡片', async () => {
   expect(readAttachment).toHaveBeenCalledOnce()
   expect(resolveLibraryPath).toHaveBeenCalledOnce()
   expect(state.windows).toHaveLength(2)
+})
+
+it('文件校验延迟时先展示预览窗口，通过后才返回文件元数据和开放文件操作', async () => {
+  const verification = Promise.withResolvers<null>()
+  const file = { workspaceFile: { directoryId: 'personal' as const, relativePath: '说明.md' }, displayName: '说明', ext: 'md' }
+  const preview = registerPreviewWindows({
+    mainWindow: () => undefined, uiUrl: 'gugu-desktop://app/desktop.html', preload: '/synthetic/preload.cjs',
+    trustsProject: async () => false, reference: () => verification.promise, reveal: async () => {},
+  })
+  const opening = preview.open(file)
+  await vi.waitFor(() => expect(state.windows[0]?.visible).toBe(true))
+  const event = { sender: state.windows[0]!.sender } as never
+  expect(preview.trustsSelection(event)).toBe(false)
+  const read = vi.fn()
+  const reading = Promise.resolve(state.handlers.get(previewWindowChannels.read)!(event)).then(read)
+  await opening
+  expect(read).not.toHaveBeenCalled()
+  verification.resolve(null)
+  await reading
+  expect(read).toHaveBeenCalledWith({ ok: true, result: file })
+  expect(preview.trustsSelection(event)).toBe(true)
 })
 
 it('原生预览尺寸跨文件格式复用并限制在当前屏幕内', () => {

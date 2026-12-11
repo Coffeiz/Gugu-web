@@ -67,7 +67,8 @@
       <VideoViewer v-else-if="isVid && videoSrc" :src="videoSrc ?? undefined" :refresh-src="!win.file.attach_id ? refreshVideoSource : undefined" :fullscreen="Boolean(nativeState?.fullscreen)" />
       <OfficeViewer :key="documentViewerKey" v-else-if="isOffice && (!isCsv || !csvTextMode) && (blobUrl || (isXlsx && typeof win.file.filePath === 'string'))" :blobUrl="blobUrl ?? undefined" :ext="win.file.ext ?? ''" :file-path="typeof win.file.filePath === 'string' ? win.file.filePath : undefined" :file-version="win.file.version" :content-revision="officeContentRevision" :workspace-file="win.file.workspaceFile" @content-size="onOfficeContentSize" @csv-render-failed="onCsvRenderFailed" />
       <TextViewer :key="documentViewerKey" v-else-if="isText && (!isCsv || csvTextMode) && (blobUrl || isVirtual)" :blobUrl="blobUrl ?? undefined" :source-text="win.sourceText" :save-source="win.saveSource" :read-only="(!!win.textFallback && !win.file.workspaceFile?.identity) || !!win.file.contentUrl" :ext="win.file.ext" :fontSize="textFontSize" :fileKey="previewDocumentKey(win.file)" :fileContext="win.file" @content-saved="onTextContentSaved" @refresh="refreshHtmlPreview" />
-      <div v-if="loading && !placeholderReady && !((isOffice || isText) && blobUrl)" class="fpw-status fpw-loading">
+      <PageLoadingState v-if="showNativeLoading" class="fpw-native-loading" :label="t('viewerUi.loading')" :delayed="false" />
+      <div v-else-if="!nativeWindow && loading && !placeholderReady && !((isOffice || isText) && blobUrl)" class="fpw-status fpw-loading">
         <div class="fpw-spinner"></div>
         <span>{{ t('viewerUi.loading') }}</span>
       </div>
@@ -128,6 +129,9 @@ import { ref, computed, watch, onUnmounted , type PropType} from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
+import './preview-window-chrome.css'
+import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
+import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import Icon from '@/components/common/icons/Icon.vue'
 import FileInfoPopup from '@/components/common/file-browser/FileInfoPopup.vue'
 import type { PreviewFile, PreviewWindow } from '@/stores/preview'
@@ -269,6 +273,15 @@ const loading         = ref(false)
 const error           = ref<string | null>(null)
 const placeholderReady = ref(false)
 const imageReady       = ref(false)
+const nativeContentPending = computed(() => props.nativeWindow && !error.value && !placeholderReady.value
+  && (loading.value && !((isOffice.value || isText.value) && blobUrl.value)
+    || isImg.value && !!blobUrl.value && !imageReady.value))
+const nativeInitialLoad = ref(true)
+const delayedNativeLoading = useDelayedSkeleton(() => !nativeInitialLoad.value && nativeContentPending.value)
+const showNativeLoading = computed(() => nativeContentPending.value && (nativeInitialLoad.value || delayedNativeLoading.value))
+watch(nativeContentPending, (pending, wasPending) => {
+  if (wasPending && !pending) nativeInitialLoad.value = false
+})
 // 首张图片显示后，切换同目录图片时保持预览窗可见；新图加载期间由加载态/占位图覆盖内容。
 const imageWasPresented = ref(false)
 
@@ -941,70 +954,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.fpw-btn.fpw-close-btn:hover { background: var(--close-button-danger-bg); color: var(--close-button-danger-fg); }
-.fpw-root {
-  position: fixed;
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--card-radius);
-  overflow: visible;
-  background: rgba(242, 243, 248, 0.96);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 12px 48px rgba(20, 25, 60, 0.22), 0 2px 8px rgba(0,0,0,0.08);
-  min-width: 320px;
-  min-height: 240px;
-  user-select: none;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  will-change: transform;
-}
-.fpw-root.fpw-native {
-  inset: 0;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  box-shadow: none;
-  will-change: auto;
-}
-.fpw-root.fpw-native-windows { border-radius: 0; }
-.fpw-native .fpw-title {
-  app-region: drag;
-  -webkit-app-region: drag;
-}
-.fpw-native .fpw-actions {
-  app-region: no-drag;
-  -webkit-app-region: no-drag;
-}
-.fpw-native.fpw-native-fullscreen,
-.fpw-native-fullscreen .fpw-title {
-  border-radius: 0;
-}
-.fpw-root.fpw-ready {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-}
-
-/* ── 标题栏 ── */
-.fpw-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 10px 9px 12px;
-  background: rgba(255, 255, 255, 0.55);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
-  border-radius: var(--card-radius) var(--card-radius) 0 0;
-  cursor: grab;
-  flex-shrink: 0;
-  min-width: 0;
-}
-.fpw-title:active { cursor: grabbing; }
-.fpw-maximized-bar { cursor: default; }
-.fpw-maximized-bar:active { cursor: default; }
-
 .fpw-ext {
   font-size: 8px;
   font-weight: 800;
@@ -1027,21 +976,6 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-.fpw-actions {
-  display: flex;
-  gap: 1px;
-  flex-shrink: 0;
-  margin-left: 4px;
-}
-.fpw-btn {
-  width: 26px; height: 26px;
-  border-radius: 6px; border: none;
-  background: none;
-  color: var(--text-secondary);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
 .fpw-csv-toggle {
   width: auto;
   min-width: 26px;
@@ -1049,7 +983,6 @@ onUnmounted(() => {
   white-space: nowrap;
   flex: 0 0 auto;
 }
-.fpw-btn:hover { background: rgba(0,0,0,0.1); color: var(--text-primary); }
 .fpw-btn[aria-pressed='true'].active { color: var(--text-primary); background: var(--status-info-bg); }
 .fpw-font-size {
   font-size: 10px; font-weight: 600; color: var(--text-secondary);
@@ -1057,18 +990,17 @@ onUnmounted(() => {
 }
 
 /* ── 内容区 ── */
-.fpw-body {
-  flex: 1;
-  position: relative;
-  overflow: hidden;
-  background: rgba(220, 222, 232, 0.5);
-  border-radius: 0 0 var(--card-radius) var(--card-radius);
-}
 .fpw-body:has(.tv-wrap) {
   background: #fff;
 }
 
 /* ── 状态 ── */
+.fpw-native-loading {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  pointer-events: none;
+}
 .fpw-status {
   position: absolute; inset: 0;
   display: flex; flex-direction: column;

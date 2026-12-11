@@ -115,7 +115,7 @@ export async function mountDesktop() {
     chatFabHost.dropReferences([reference], selection)
   }, true)
   const router = createDesktopRouter()
-  app.use(pinia).use(i18n).use(ArcoVue).use(router).mount(nativeProject ? '#project-app' : '#app')
+  app.use(pinia).use(i18n).use(ArcoVue).use(router).mount(nativeProject ? '#project-app' : nativePreview ? '#preview-app' : '#app')
   if (nativeChatPanel) installMailLinks(to => chatFabHost.openMainReference('mail', to))
   else if (!nativePreview && !nativeProject) installMailLinks(to => openMailComposer(router, to))
   installOverlayScrollbars()

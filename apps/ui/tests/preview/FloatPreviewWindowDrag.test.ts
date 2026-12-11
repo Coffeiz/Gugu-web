@@ -81,8 +81,9 @@ describe('浮动预览窗保留实际拖动边界', () => {
   })
 })
 
-it('桌面图片使用本地文件身份读取，读取失败仍显示预览窗口和错误', async () => {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }))
+it('桌面图片读取时显示统一加载状态，失败后保留预览窗口和错误', async () => {
+  const pending = Promise.withResolvers<Response>()
+  const fetchMock = vi.fn().mockReturnValue(pending.promise)
   vi.stubGlobal('fetch', fetchMock)
   const win = {
     id: 7, file: { displayName: 'sample.png', ext: 'PNG', workspaceFile: {
@@ -95,9 +96,14 @@ it('桌面图片使用本地文件身份读取，读取失败仍显示预览窗�
   app = createApp({ render: () => h(FloatPreviewWindow, { win, nativeWindow: true }) })
   app.provide(pathFileAccessKey, desktopPathFileAccess)
   app.use(createPinia()).use(i18n).mount(host)
+  const loading = () => host?.querySelector('.page-loading-state [role="status"]')
+  await vi.waitFor(() => expect(loading()?.textContent).toContain(i18n.global.t('viewerUi.loading')))
+  expect(host.querySelector('.fpw-close-btn')).not.toBeNull()
+  pending.resolve(new Response(null, { status: 404 }))
   await vi.waitFor(() => {
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('identity=sample-identity'), expect.anything())
     expect(host?.querySelector('.fpw-native.fpw-ready .fpw-error')?.textContent).toContain('HTTP 404')
+    expect(loading()).toBeNull()
   })
 })
 

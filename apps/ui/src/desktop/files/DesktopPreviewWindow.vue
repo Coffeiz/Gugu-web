@@ -6,11 +6,11 @@ import { previewWindowBridge } from './previewWindowBridge'
 import { isTextFallbackCandidate, type PreviewWindow } from '@/stores/preview'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import type { DesktopPreviewWindowState } from '@gugu/desktop-contracts'
-import { notifyDesktopWindowPainted } from '../windowPresentation'
+import { finishDesktopSecondaryBoot } from '../windowPresentation'
 
 const preview = shallowRef<PreviewWindow>()
 const failed = ref(false)
-watch(() => Boolean(preview.value || failed.value), () => notifyDesktopWindowPainted(), { flush: 'post', once: true })
+watch(preview, () => { void finishDesktopSecondaryBoot() }, { flush: 'post', once: true })
 const hideReveal = ref(false)
 const windowState = shallowRef<DesktopPreviewWindowState>({ fullscreen: false, pinned: false })
 const unsubscribe = previewWindowBridge?.onStateChanged(state => { windowState.value = state })
@@ -19,8 +19,10 @@ onUnmounted(() => unsubscribe?.())
 onMounted(async () => {
   try {
     if (!previewWindowBridge) { failed.value = true; return }
-    const [reply, state] = await Promise.all([previewWindowBridge.read(), previewWindowBridge.state('read')])
-    if (state.ok) windowState.value = state.result
+    void previewWindowBridge.state('read').then(state => {
+      if (state.ok) windowState.value = state.result
+    }).catch(() => { /* 状态读取失败时仍可打开预览。 */ })
+    const reply = await previewWindowBridge.read()
     if (!reply?.ok) { failed.value = true; return }
     hideReveal.value = 'canReveal' in reply.result && reply.result.canReveal === false
     preview.value = {
@@ -51,6 +53,8 @@ async function reveal() {
 <template>
   <FloatPreviewWindow v-if="preview" :win="preview" native-window :hide-native-reveal="hideReveal" :native-state="windowState" @close="close" @reveal="reveal"
     @toggle-fullscreen="toggleWindow('fullscreen')" @toggle-pin="toggleWindow('pin')" />
-  <p v-else-if="failed" role="alert">{{ $t('pageUi.previewFailed') }}</p>
+  <Teleport v-else-if="failed" to="#preview-boot-feedback">
+    <p role="alert">{{ $t('pageUi.previewFailed') }}</p>
+  </Teleport>
   <AppToast />
 </template>

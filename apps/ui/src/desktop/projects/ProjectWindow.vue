@@ -15,7 +15,7 @@ import { applyThemePalette } from '@/composables/core/useTheme'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { projectWindowBridge, projectWindowResult } from './projectWindowBridge'
-import { finishDesktopProjectBoot } from '../windowPresentation'
+import { finishDesktopSecondaryBoot } from '../windowPresentation'
 
 const props = defineProps({ projectId: { type: Number, required: true } })
 const previewStore = usePreviewStore()
@@ -68,7 +68,7 @@ onMounted(async () => {
     error.value = cause instanceof Error ? cause.message : '项目加载失败'
   } finally {
     loading.value = false
-    await finishDesktopProjectBoot()
+    await finishDesktopSecondaryBoot()
   }
 })
 onUnmounted(() => {

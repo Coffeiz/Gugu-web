@@ -9,8 +9,9 @@ const spies = vi.hoisted(() => ({
 const boot = vi.hoisted(() => {
   const button = {}
   const addEventListener = vi.fn()
-  vi.stubGlobal('document', { addEventListener, getElementById: (id: string) => id === 'project-boot-close' ? button : null })
-  return { button, addEventListener }
+  const querySelector = vi.fn()
+  vi.stubGlobal('document', { addEventListener, querySelector, getElementById: (id: string) => id === 'project-boot-close' ? button : null })
+  return { button, addEventListener, querySelector }
 })
 vi.mock('electron', () => ({
   webUtils: { getPathForFile: spies.getPathForFile },
@@ -36,6 +37,23 @@ it('项目窗口在组件挂载前可用骨架按钮或系统操作关闭，挂�
   expect(flushAndClose).toHaveBeenCalledOnce()
   expect(spies.invoke).toHaveBeenCalledTimes(2)
   stop()
+})
+
+it('预览静态骨架上的关闭图标和 Escape 在 Vue 挂载前即可请求关闭', () => {
+  const click = (target: unknown) => {
+    for (const [, listener] of boot.addEventListener.mock.calls.filter(([event]) => event === 'click'))
+      listener({ target })
+  }
+  const [, keydown] = boot.addEventListener.mock.calls.find(([event]) => event === 'keydown')!
+  spies.invoke.mockClear()
+  boot.querySelector.mockReturnValue(null)
+  click({ closest: () => null })
+  keydown({ key: 'Escape' })
+  expect(spies.invoke).not.toHaveBeenCalled()
+  click({ closest: (selector: string) => selector === '#preview-boot:is(:target, [data-boot-active]) #preview-boot-close' ? {} : null })
+  boot.querySelector.mockReturnValueOnce({})
+  keydown({ key: 'Escape' })
+  expect(spies.invoke.mock.calls).toEqual([['gugu:preview-window:close'], ['gugu:preview-window:close']])
 })
 
 it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron 对象', async () => {

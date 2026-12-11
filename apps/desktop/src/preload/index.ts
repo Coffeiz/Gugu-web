@@ -233,19 +233,25 @@ const bridge: DesktopBridge = Object.freeze({
   undoRedo: (contextId: string, undoId: string, operationId: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.undoRedo, contextId, undoId, operationId),
 })
 contextBridge.exposeInMainWorld('guguDesktop', bridge)
-if (new URLSearchParams(globalThis.location?.search).has('projectWindow')) {
+const bootQuery = new URLSearchParams(globalThis.location?.search)
+if (bootQuery.size && typeof MutationObserver !== 'undefined') {
   const shown = new Promise<void>(resolve => ipcRenderer.once(desktopBootShownChannel, () => resolve()))
   contextBridge.exposeInMainWorld('guguDesktopWaitForBootShown', () => shown)
-  // 静态骨架在入口模块下载前即可绘制，由 preload 通知主进程。
+  // 在入口模块下载之前识别已解析完的静态窗口骨架。
   const observeBoot = () => {
-    if (!document.getElementById('project-app')) return
+    const boot = Array.from(document.querySelectorAll<HTMLElement>('.desktop-secondary-boot[data-boot-query]'))
+      .find(shell => bootQuery.has(shell.dataset.bootQuery ?? ''))
+    if (!boot?.nextElementSibling) return
     observer.disconnect()
-    // 首帧绘制时浏览器可能还没解析 URL 片段目标。
-    document.documentElement.dataset.desktopProjectBoot = 'true'
-    requestAnimationFrame(() => requestAnimationFrame(() => ipcRenderer.send(desktopBootPaintedChannel)))
+    boot.dataset.bootActive = 'true'
+    if (/Windows/i.test(navigator.userAgent) && boot.classList.contains('fpw-native'))
+      boot.classList.add('fpw-native-windows')
+    // 隐藏的 BrowserWindow 可能暂停动画帧。静态框架解析完成后先请求显示，由浏览器绘制首帧。
+    ipcRenderer.send(desktopBootPaintedChannel)
   }
   const observer = new MutationObserver(observeBoot)
   observer.observe(document, { childList: true, subtree: true })
+  document.addEventListener('DOMContentLoaded', () => observer.disconnect(), { once: true })
   observeBoot()
 }
 contextBridge.exposeInMainWorld('guguDesktopBootPainted', () => ipcRenderer.send(desktopBootPaintedChannel))
@@ -300,6 +306,16 @@ const previewWindow: PreviewWindowBridge = {
   },
 }
 contextBridge.exposeInMainWorld('guguPreviewWindow', previewWindow)
+
+function closePreviewBeforeMount() {
+  void previewWindow.close().catch(() => { /* 窗口销毁时 IPC 可能提前结束。 */ })
+}
+globalThis.document?.addEventListener('click', event => {
+  if ((event.target as Element | null)?.closest?.('#preview-boot:is(:target, [data-boot-active]) #preview-boot-close')) closePreviewBeforeMount()
+})
+globalThis.document?.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.querySelector('#preview-boot:is(:target, [data-boot-active])')) closePreviewBeforeMount()
+})
 
 contextBridge.exposeInMainWorld('guguChatFabHost', {
   attach: () => ipcRenderer.invoke(chatFabChannels.attach),
