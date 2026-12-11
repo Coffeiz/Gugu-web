@@ -382,3 +382,36 @@ export const chatMessages = {
     },
   },
 } as const
+
+export const imageGenerationStatus = {
+  'zh-CN': {
+    queued: '图片生成已排队',
+    waiting: '等待确认生成图片',
+    running: '正在生成图片…',
+    partial: '部分图片未能生成',
+    failed: '图片生成失败',
+    cancelled: '图片生成已取消',
+    stopped: '图片生成已停止',
+    unknown: '图片生成结果未知',
+  },
+  'ja-JP': {
+    queued: '画像生成の順番待ち',
+    waiting: '画像生成の確認待ち',
+    running: '画像を生成中…',
+    partial: '一部の画像を生成できませんでした',
+    failed: '画像の生成に失敗しました',
+    cancelled: '画像の生成を中止しました',
+    stopped: '画像生成は停止しました',
+    unknown: '画像の生成結果を確認できません',
+  },
+  'en-US': {
+    queued: 'Image generation queued',
+    waiting: 'Waiting for approval to generate images',
+    running: 'Generating images…',
+    partial: 'Some images could not be generated',
+    failed: 'Image generation failed',
+    cancelled: 'Image generation cancelled',
+    stopped: 'Image generation stopped',
+    unknown: 'Image generation outcome unknown',
+  },
+} as const

@@ -16,6 +16,10 @@
       </span>
       <FlipChevron :open="expanded" :size="10" :transition="chevronTransition" aria-hidden="true" />
     </GuguChatActivityLine>
+    <div v-if="imageGenerations.length" class="activity-image-generations">
+      <ImageGenerationStatus v-for="{ id, state, aspectRatio, seed } in imageGenerations" :key="id"
+        :state="state" :aspect-ratio="aspectRatio" :seed="seed" />
+    </div>
     <Transition name="activity-expand">
       <div v-if="expanded" class="activity-reveal">
         <div class="activity-details">
@@ -36,8 +40,9 @@ import { useI18n } from 'vue-i18n'
 import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import GuguChatActivityLine from './GuguChatActivityLine.vue'
 import GuguChatToolBubble from './GuguChatToolBubble.vue'
+import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
 import type { ChatMessage } from '../../chatTypes'
-import { formatToolDuration, toolActivityIdentity, toolActivityLabel, toolGroupElapsedMs } from './toolActivity'
+import { formatToolDuration, imageGenerationCallKey, toolActivityIdentity, toolActivityLabel, toolGroupElapsedMs, toolImageGenerationAspectRatio, toolImageGenerationState } from './toolActivity'
 
 const props = defineProps<{
   tools: ChatMessage[]
@@ -46,12 +51,19 @@ const props = defineProps<{
   expanded: boolean
   expandedTools: ReadonlySet<string>
   awaitingReply: boolean
+  imageResultKeys?: ReadonlySet<string>
   replyStatus?: string
   elapsedMs?: number
 }>()
 defineEmits<{ toggle: []; detail: [id: number, expanded: boolean] }>()
 
 const { t, te } = useI18n()
+const imageGenerations = computed(() => props.tools.flatMap(tool => {
+  const key = imageGenerationCallKey(tool, tool.toolCallId)
+  const waitingForImage = tool._replayedTool === false && props.awaitingReply && Boolean(key && !props.imageResultKeys?.has(key))
+  const state = toolImageGenerationState(tool, waitingForImage)
+  return state ? [{ id: tool.id, state, aspectRatio: toolImageGenerationAspectRatio(tool), seed: key }] : []
+}))
 const chevronTransition = 'transform var(--motion-hover-card) var(--motion-ease-emphasis)'
 const running = computed(() => props.tools.filter(tool => !tool.toolStatus || tool.toolStatus === 'running'))
 const waiting = computed(() => props.tools.find(tool => tool.toolStatus === 'waiting'))
@@ -195,6 +207,7 @@ onScopeDispose(() => {
   inline-size: var(--chat-assistant-bubble-max-width, 88%);
   color: var(--content-secondary);
 }
+.activity-image-generations { display: grid; gap: 6px; margin-block-start: 4px; }
 .activity-meta, .activity-duration { font-size: var(--font-size-xs); color: var(--content-secondary); }
 .activity-duration { flex: none; color: var(--content-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 :deep(.tool-event-head) {

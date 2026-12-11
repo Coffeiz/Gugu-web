@@ -93,6 +93,48 @@ test.describe('GuguChat 悬浮窗', () => {
     await expect(page.locator('.ai-fab')).toBeVisible()
   })
 
+  test('只包含成图的助手消息在聊天布局中可见', async ({ page }) => {
+    await page.addInitScript(() => {
+      document.cookie = 'gugu_user_csrf_token=synthetic-e2e; path=/'
+    })
+    await page.route('**/api/v1/**', route => route.fulfill({ json: {} }))
+    await page.route('**/api/v1/auth/me', route => route.fulfill({ json: {
+      id: 'synthetic-image-user', username: 'synthetic', displayName: '合成用户',
+      timezone: 'Asia/Shanghai', imChannels: [],
+    } }))
+    const id = 880017
+    const createdAt = '2026-10-22T10:02:00Z'
+    const session = { id, title: '合成生图会话', source: 'web', chatType: 'private', updatedAt: createdAt, createdAt }
+    const attachId = 'a'.repeat(32)
+    await page.route('**/api/v1/agent/sessions', route => route.fulfill({ json: [session] }))
+    await page.route(`**/api/v1/agent/sessions/${id}/messages*`, route => route.fulfill({ json: {
+      session, messages: [], active: false, pagination: { hasMore: false, hasNewer: false },
+      timelineEvents: [{
+        kind: 'assistant', eventId: 'synthetic-image-result', runId: 'synthetic-image-run',
+        roundId: 'round-1', messageId: 2, timelineOrder: '2000000', createdAt, updatedAt: createdAt,
+        text: '', generatedImageToolCallId: 'image-call',
+        files: [{ attach_id: attachId, name: '生成图片.png', ext: 'png', kind: 'image', img_width: 1500, img_height: 2000 }],
+      }],
+    } }))
+    await page.route(`**/api/v1/agent/sessions/${id}/interactions`, route => route.fulfill({ json: { items: [] } }))
+    await page.route(`**/api/v1/agent/sessions/${id}/pins`, route => route.fulfill({ json: { items: [] } }))
+    await page.route(`**/api/v1/agent/attachment/${attachId}/thumb?*`, route => route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEN0AAAAASUVORK5CYII=', 'base64'),
+    }))
+
+    await page.goto('/')
+    await page.locator('.ai-fab').click()
+    const chatWindow = page.locator('.chat-window')
+    await chatWindow.locator('.popup-icon-btn[title="展开"]').click()
+    await page.locator(`.exp-session-item[data-session-id="${id}"] .exp-session-title`).click()
+
+    const image = chatWindow.getByRole('img', { name: '生成图片.png' })
+    await expect(image).toBeVisible()
+    await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+    await expect(chatWindow.getByText('正在加载图片…')).toHaveCount(0)
+  })
+
   test('生成中发的消息进了排队，切到新会话后不会被发进新会话', async ({ page }) => {
     await page.goto('/')
     await page.locator('.ai-fab').click()

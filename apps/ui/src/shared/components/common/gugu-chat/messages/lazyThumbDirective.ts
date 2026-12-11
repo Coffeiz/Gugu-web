@@ -17,7 +17,7 @@ function releaseAttachmentUrl(el: ThumbEl) {
 }
 
 export function bindLazyThumb(el: ThumbEl, id: string | undefined | null, size = 'card',
-  readAttachment?: (id: string) => Promise<Blob>) {
+  readAttachment?: (id: string) => Promise<Blob>, onUnavailable?: () => void, eager = false) {
   releaseAttachmentUrl(el)
   el._thumbObs?.disconnect()
   el._thumbObs = null
@@ -38,29 +38,40 @@ export function bindLazyThumb(el: ThumbEl, id: string | undefined | null, size =
     ? getThumbUrl(key, pathFilesApi.sandboxContentUrl(id))
     : isAttach ? getThumbUrl(key, `${API_BASE}/agent/attachment/${id}/thumb?size=${size}`)
       : getThumb(id, size)
-  const obs = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return
-    obs.disconnect(); el._thumbObs = null
-    const current = () => el._thumbGeneration === generation && el._thumbKey === String(id)
+  const current = () => el._thumbGeneration === generation && el._thumbKey === String(id)
+  const load = () => {
+    const unavailable = () => { if (current()) onUnavailable?.() }
     if (readLocal && typeof id === 'string') {
       void readLocal(id).then(blob => {
         if (!current()) return
         el._attachmentUrl = URL.createObjectURL(blob)
         el.src = el._attachmentUrl
-      }).catch(() => {})
+      }).catch(unavailable)
     } else {
-      void fetchThumb().then(url => { if (url && current()) el.src = url })
+      void fetchThumb().then(url => {
+        if (url && current()) el.src = url
+        else if (!url) unavailable()
+      }).catch(unavailable)
     }
+  }
+  if (eager) {
+    load()
+    return
+  }
+  const obs = new IntersectionObserver(([entry]) => {
+    if (!entry?.isIntersecting || !current() || el._thumbObs !== obs) return
+    obs.disconnect(); el._thumbObs = null
+    load()
   }, { rootMargin: '200px' })
   obs.observe(el)
   el._thumbObs = obs
 }
 
-export function makeLazyThumbDirective(size: string, readAttachment?: (id: string) => Promise<Blob>) {
+export function makeLazyThumbDirective(size: string, readAttachment?: (id: string) => Promise<Blob>, onUnavailable?: () => void, eager = false) {
   return {
-    mounted(el: ThumbEl, { value }: { value: string | undefined | null }) { bindLazyThumb(el, value, size, readAttachment) },
+    mounted(el: ThumbEl, { value }: { value: string | undefined | null }) { bindLazyThumb(el, value, size, readAttachment, onUnavailable, eager) },
     updated(el: ThumbEl, { value, oldValue }: { value: string | undefined | null; oldValue: string | undefined | null }) {
-      if (value !== oldValue) bindLazyThumb(el, value, size, readAttachment)
+      if (value !== oldValue) bindLazyThumb(el, value, size, readAttachment, onUnavailable, eager)
     },
     unmounted(el: ThumbEl) {
       releaseAttachmentUrl(el)

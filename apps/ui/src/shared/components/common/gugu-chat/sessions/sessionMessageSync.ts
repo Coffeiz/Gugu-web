@@ -82,6 +82,7 @@ export function mapSessionMessageDelta(
     ? {
         id: mkid(), dbId: event.messageId, role: 'ai', text: displayQQFaces(event.text || ''), html: null,
         files: event.files?.length ? event.files as ChatFile[] : undefined,
+        generatedImageToolCallId: typeof event.generatedImageToolCallId === 'string' ? event.generatedImageToolCallId : undefined,
         linkButtons: event.linkButtons, time: displayTime(event.completedAt || event.createdAt),
         runId: event.runId, roundId: event.roundId,
         _timelineOrder: event.timelineOrder, _createdAt: event.createdAt,
@@ -104,6 +105,7 @@ export function mapSessionMessageDelta(
         toolStatus: event.toolStatus || (event.toolResult !== undefined ? 'success' : 'running'),
         shellActivity: event.shellActivity, shellDescription: event.shellDescription,
         toolInput: event.toolInput, toolResult: event.toolResult,
+        imageGenerationOutcome: event.imageGenerationOutcome,
         toolDetailsAvailable: event.detailsAvailable,
         _toolDetailsSource: event.detailSource,
         toolDurationMs: event.toolDurationMs,

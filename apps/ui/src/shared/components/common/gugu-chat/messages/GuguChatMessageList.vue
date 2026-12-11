@@ -13,7 +13,7 @@
       <!-- v-memo：同一帧内其它消息在变（比如正在流式输出的那条）时，跳过这一行没变的
            子树重新生成——虚拟列表已经把同时挂载的行数摁在个位数附近，这里收益比之前小，
            但仍能省掉一趟不必要的 vnode diff。 -->
-      <div v-for="{ row, msg, messageIndex, tools, timestamp, elapsedMs } in rowsWithMsg" :key="String(row.key)" :data-index="row.index"
+      <div v-for="{ row, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio } in rowsWithMsg" :key="String(row.key)" :data-index="row.index"
            :data-message-id="String(msg.id)" :ref="measureRow"
            :class="['msg-virtual-row', { 'is-tool-row': msg.role === 'tool', 'is-interaction-row': msg.role === 'interaction' }]"
            :style="{ transform: `translateY(${row.start}px)` }">
@@ -22,6 +22,7 @@
             class="msg tool" :data-db-id="msg.dbId || ''" :tools="tools" :session-id="sessionId" :subagent-names="projection.subagentNames"
             :expanded="expandedActivityIds.has(msg.id)" :expanded-tools="expandedToolMessageIds"
             :awaiting-reply="streaming && statusKind !== 'compaction' && row.index === projection.openGroupIndex" :elapsed-ms="elapsedMs"
+            :image-result-keys="projection.imageResultKeys"
             :reply-status="statusKind === 'model' ? statusTyped : undefined"
             @toggle="toggleActivity(msg.id)" @detail="setToolExpanded"
           />
@@ -30,10 +31,10 @@
           {{ t('chatUi.contextCompacted') }}
         </div>
         <div v-else :class="['msg', msg.role]" :data-db-id="msg.dbId || ''"
-           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id), msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
+           v-memo="[timestamp, canPin, msg.dbId, msg._syncKey, pinnedMessages?.has(messagePinKey(msg)), msg.role, msg.subagentOutput, msg.subagentElapsedMs, msg.subagentOutput && expandedActivityIds.has(msg.id), msg.speakerLabel, msg.text, msg.html, msg.streaming, messageIndex < messages.length - 1, msg.references, msg.roundId, msg.runOutcome, msg.linkButtons, msg.generatedImageToolCallId, generatedImageRatio, sourceByMessage.get(msg.id), msg.interaction?.resolved, msg.interaction?.expired, msg.interaction?.selectedOptionId, msg.interaction?.selectedOptionIds, msg.interaction?.customAnswer, msg.interaction?.emailCompose, msg.interaction?.questions, msg.interaction?.questionAnswers, emailTools.get(msg.interaction?.toolCallId ?? ''), msg.interaction?.selectionMode, msg.interaction?.allowTextInput, msg.interaction?.customInputActive, msg.interaction?.taskPaused, msg.interaction?.submitting, msg.interaction?.responseText, msg.interaction?.secretFields, interactionAnswerMode, msg.files?.length, msg.files?.map(f => `${f.file_path ?? ''}:${f.attach_id ?? ''}:${f.ext ?? ''}:${f.transcript ?? ''}:${f.transcript_status ?? ''}:${f.transcript_origin ?? ''}`).join(','), msg.quotedText, copiedId === msg.id, voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId), voicePlayingId && msg.files?.some(f => f.attach_id === voicePlayingId) ? voiceBars.join(',') : '']">
           <GuguChatMessageRow
             :subagent-expanded="msg.subagentOutput && expandedActivityIds.has(msg.id)" @toggle-subagent="toggleActivity(msg.id)"
-            :msg="msg" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
+            :msg="msg" :generated-image-ratio="generatedImageRatio" :email-tool="emailTools.get(msg.interaction?.toolCallId ?? '')" :timestamp="timestamp" :sources="sourceByMessage.get(msg.id)" :has-following-message="messageIndex < messages.length - 1" :session-id="sessionId" :is-group-session="isGroupSession" :interaction-answer-mode="interactionAnswerMode"
             :copied-id="copiedId" :voice-playing-id="voicePlayingId" :voice-bars="voiceBars"
             @copy="$emit('copy', $event)" @quote="$emit('quote', $event)" @pin="$emit('pin', $event)"
             :can-pin="canPin && Boolean(msg.dbId) && (msg.role === 'user' || msg._syncKey === `message:${msg.dbId}` || Boolean(msg._syncKey?.startsWith('event:')))"
@@ -100,7 +101,7 @@ import { useChatSources } from '../sessions/useChatSources'
 import type { ChatSource } from '../sessions/chatSources'
 import { agentApi } from '@/services/api'
 import { chatToolDetailsKey } from '../conversation/chatPresentationAccess'
-import { needsSubagentDetails, projectChatRows } from './tools/toolActivity'
+import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from './tools/toolActivity'
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
@@ -366,7 +367,9 @@ const rowsWithMsg = computed(() => virtualRows.value.flatMap(row => {
   if (!projected) return []
   const { msg, messageIndex, tools, elapsedMs } = projected
   const timestamp = tools ? undefined : msg.time
-  return [{ row, msg, messageIndex, tools, timestamp, elapsedMs }]
+  const imageCallKey = imageGenerationCallKey(msg, msg.generatedImageToolCallId)
+  const generatedImageRatio = imageCallKey ? projection.value.imageGenerationRatios.get(imageCallKey) : undefined
+  return [{ row, msg, messageIndex, tools, timestamp, elapsedMs, generatedImageRatio }]
 }))
 const visibleChatMessages = computed(() => rowsWithMsg.value.map(row => row.msg))
 const sourcesForMessage = useChatSources(() => props.sessionId, () => props.messages, () => visibleChatMessages.value)

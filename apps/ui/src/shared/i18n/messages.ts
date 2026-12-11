@@ -13,7 +13,7 @@ import { adminStorageUi } from './sections/admin/storage'
 import { adminRuntimeUi } from './sections/admin/runtime'
 import { adminUsageUi } from './sections/admin/usage'
 import { profileGuguUi } from './sections/account/gugu'
-import { chatUi, chatComposer, chatMessages } from './sections/agent/chat'
+import { chatUi, chatComposer, chatMessages, imageGenerationStatus } from './sections/agent/chat'
 import { toolNames } from './sections/agent/toolNames'
 import { perceptionUi, perceptionMessages } from './sections/agent/perception'
 import { memorySettingsUi, memoryMaintenanceUi } from './sections/agent/memorySettings'
@@ -72,7 +72,7 @@ function composeLocale<Locale extends SupportedLocale>(locale: Locale) {
     filesViewUi: filesViewUi[locale],
     profileGuguUi: profileGuguUi[locale],
     profileDataUi: profileDataUi[locale],
-    chatUi: chatUi[locale],
+    chatUi: { ...chatUi[locale], imageGeneration: imageGenerationStatus[locale] },
     chatComposer: chatComposer[locale],
     perceptionUi: perceptionUi[locale],
     mindEditorUi: mindEditorUi[locale],

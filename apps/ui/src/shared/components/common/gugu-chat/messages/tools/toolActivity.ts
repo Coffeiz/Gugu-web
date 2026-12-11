@@ -1,5 +1,6 @@
-import { isSubagentTool, resolveToolDisplayLabel, subagentDisplayName, subagentResult, subagentToolTarget, toolDisplayIdentity } from '@gugu/core/agent/sessions/tool-labels'
+import { isSubagentTool, readImageGenerationOutcome, resolveToolDisplayLabel, subagentDisplayName, subagentResult, subagentToolTarget, toolDisplayIdentity } from '@gugu/core/agent/sessions/tool-labels'
 import { describeShellActivity } from '@gugu/core/agent/shell-activity'
+import type { ImageGenerationState } from '@/components/common/models/ImageGenerationStatus.vue'
 import type { ChatMessage } from '../../chatTypes'
 
 export function formatToolDuration(elapsed?: number) {
@@ -29,13 +30,29 @@ export function toolGroupElapsedMs(tools: readonly ChatMessage[]) {
   return tools.length ? end - start : undefined
 }
 
+export function imageGenerationCallKey(message: ChatMessage, callId?: string) {
+  return callId && message.runId && message.roundId
+    ? JSON.stringify([message.runId, message.roundId, callId]) : undefined
+}
+
 export function projectChatRows(messages: readonly ChatMessage[]) {
   const rows: { msg: ChatMessage; messageIndex: number; tools?: ChatMessage[]; elapsedMs?: number }[] = []
   const rowIndexByMessageIndex: number[] = []
   const runs = new Map<string, { user?: ChatMessage; last: ChatMessage; lastToolRow?: number }>()
   const creditFailures = new Map<string, NonNullable<ChatMessage['runOutcome']>>()
   const lastRunMessage = new Map<string, number>()
+  const imageResultKeys = new Set<string>()
+  const imageGenerationRatios = new Map<string, number>()
   for (const [index, msg] of messages.entries()) {
+    if (msg.role === 'ai' && msg.files?.length) {
+      const key = imageGenerationCallKey(msg, msg.generatedImageToolCallId)
+      if (key) imageResultKeys.add(key)
+    }
+    if (msg.role === 'tool' && msg.toolName === 'generate_image') {
+      const key = imageGenerationCallKey(msg, msg.toolCallId)
+      const ratio = toolImageGenerationAspectRatio(msg)
+      if (key && ratio !== undefined) imageGenerationRatios.set(key, ratio)
+    }
     if (!msg.runId) continue
     lastRunMessage.set(msg.runId, index)
     if (msg.role === 'user' && msg.runOutcome?.errorCode === 'insufficient_credits')
@@ -113,7 +130,7 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
     const elapsed = end - start
     if (Number.isFinite(elapsed) && elapsed >= 0) rows[lastToolRow]!.elapsedMs = elapsed
   }
-  return { rows, rowIndexByMessageIndex, openGroupIndex, subagentNames }
+  return { rows, rowIndexByMessageIndex, openGroupIndex, subagentNames, imageResultKeys, imageGenerationRatios }
 }
 
 export function shellActivityForMessage(msg: Pick<ChatMessage, 'toolName' | 'toolInput' | 'toolResult' | 'shellActivity'>) {
@@ -124,6 +141,42 @@ export const toolStatusKeys = {
   queued: 'toolQueued', running: 'toolRunning', waiting: 'toolWaiting', success: 'toolDone', error: 'toolFailed',
   skipped: 'toolSkipped', cancelled: 'toolCancelled', stopped: 'toolStopped', unknown: 'toolResultUnknown',
 } as const
+
+export function toolImageGenerationState(tool: ChatMessage, waitingForImage = false): ImageGenerationState | undefined {
+  if (tool.toolName !== 'generate_image') return
+  switch (tool.toolStatus) {
+    case 'queued':
+    case 'waiting':
+    case 'running':
+    case 'cancelled':
+    case 'unknown':
+      return tool.toolStatus
+    case 'stopped':
+    case 'skipped':
+      return 'stopped'
+    case 'success':
+    case 'error': {
+      const outcome = tool.imageGenerationOutcome ?? readImageGenerationOutcome(tool.toolResult)
+        ?? (tool.toolStatus === 'success' ? 'completed' : 'failed')
+      return outcome === 'completed' ? (waitingForImage ? 'loading' : undefined) : outcome
+    }
+    default:
+      return 'running'
+  }
+}
+
+export function toolImageGenerationAspectRatio(tool: ChatMessage): number | undefined {
+  const input = toolActivityIdentity(tool).input
+  if (!input || typeof input !== 'object') return
+  const args = input as Record<string, unknown>
+  for (const value of [args.size, args.aspect_ratio]) {
+    if (typeof value !== 'string') continue
+    const match = /^(\d{1,8})[x:](\d{1,8})$/u.exec(value)
+    if (!match) continue
+    const ratio = Number(match[1]) / Number(match[2])
+    if (ratio >= 1 / 3 && ratio <= 3) return ratio
+  }
+}
 
 export type ToolActivityRow = Pick<ChatMessage, 'toolName' | 'toolDisplayName' | 'toolInput' | 'toolResult' | 'shellActivity'
   | 'shellDescription' | 'toolLabel' | 'toolLabelOverride' | 'toolStatus' | 'toolDurationMs'>

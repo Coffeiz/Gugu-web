@@ -53,6 +53,7 @@ export interface ChatMessage {
   text: string
   html?: string | null
   files?: ChatFile[]
+  generatedImageToolCallId?: string
   references?: ChatReference[]
   /** send_link_buttons 的 Web 渲染（PRD-LLM-24）：URL 均经服务端安全校验。 */
   linkButtons?: { message: string; buttons: { id: string; label: string; url: string }[] }
@@ -93,6 +94,7 @@ export interface ChatMessage {
   toolStatus?: 'queued' | 'running' | 'waiting' | 'success' | 'error' | 'skipped' | 'cancelled' | 'stopped' | 'unknown'
   toolInput?: unknown
   toolResult?: unknown
+  imageGenerationOutcome?: 'completed' | 'partial' | 'failed' | 'unknown'
   /** 历史工具详情在首次展开时由服务端按归属读取。 */
   toolDetailsAvailable?: boolean
   _toolDetailsLoaded?: boolean

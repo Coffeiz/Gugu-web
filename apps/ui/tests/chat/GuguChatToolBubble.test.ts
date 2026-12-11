@@ -191,7 +191,7 @@ it('等待时取消不会被晚到响应打开，再次点击使用已缓存详�
   bubble.click()
   bubble.click()
   await nextTick()
-  expect(bubble.host.querySelector('button')?.getAttribute('aria-busy')).toBe('false')
+  expect(bubble.host.querySelector('button')?.getAttribute('aria-busy')).toBeNull()
   request.resolve({ toolResult: '缓存结果' })
   await settle()
   expect(bubble.changes).not.toHaveBeenCalled()

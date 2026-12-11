@@ -123,6 +123,16 @@
         <GuguChatStreamPreview />
       </section>
 
+      <section id="image-generation" class="design-section">
+        <div class="section-heading">
+          <div>
+            <h2>生图状态</h2>
+            <p>每次调用使用三个邻近色，两种主色的饱和度略有变化，另一个接近中性色。成图淡入前延续同一套配色。</p>
+          </div>
+        </div>
+        <ImageGenerationPreview />
+      </section>
+
       <section class="design-section">
         <div class="section-heading"><div><span class="section-kicker">02 · FOUNDATIONS</span><h2>颜色、字体与空间</h2><p>公开 API 保持简单；内部 palette 只服务主题实现。字号 / 间距 / 圆角均不超过五档。</p></div></div>
         <div class="subsection first-subsection">
@@ -397,6 +407,7 @@ import { useTheme, type ThemePalette } from '@/composables/core/useTheme'
 import ThemeSwitcher from './ThemeSwitcher.vue'
 import GuguChatMock from './GuguChatMock.vue'
 import GuguChatStreamPreview from './GuguChatStreamPreview.vue'
+import ImageGenerationPreview from './ImageGenerationPreview.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 

@@ -9,13 +9,148 @@ import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/G
 import GuguChatSubagentStatus from '@/components/common/gugu-chat/messages/tools/GuguChatSubagentStatus.vue'
 import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
 import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
-import { chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
-import { formatToolDuration, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
+import GuguChatGeneratedImage from '@/components/common/gugu-chat/messages/GuguChatGeneratedImage.vue'
+import { mapSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
+import { chatAttachmentImageKey, chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { formatToolDuration, imageGenerationCallKey, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
 function message(id: number, role: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return { id, role, text: '', time: '', ...extra }
 }
+
+it('生图占位层在折叠的工具组中仍可见，成功后移除，失败后保留', async () => {
+  const tools = reactive([message(1, 'tool', {
+    toolName: 'generate_image', toolStatus: 'waiting', toolInput: { size: '1536x2048' },
+  })])
+  const tool = tools[0]!
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(GuguChatToolActivity, {
+      tools, expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
+    }),
+  })
+  app.use(i18n).mount(host)
+  try {
+    const card = () => host.querySelector<HTMLElement>('.image-generation-status')
+    const assertState = (state: string) => {
+      expect(card()?.textContent).toContain(i18n.global.t(`chatUi.imageGeneration.${state}`))
+      expect(card()?.querySelector('.image-generation-status__track')).toBeNull()
+      expect(host.querySelector('.activity-details')).toBeNull()
+    }
+    assertState('waiting')
+    tool.toolStatus = 'running'
+    await nextTick()
+    assertState('running')
+    expect(card()?.style.getPropertyValue('--image-status-ratio')).toBe('0.75')
+    expect(card()?.querySelector('.image-generation-status__veil')).not.toBeNull()
+    tool.toolStatus = 'success'
+    await nextTick()
+    expect(card()).toBeNull()
+    tool.imageGenerationOutcome = 'partial'
+    await nextTick()
+    assertState('partial')
+    tool.toolStatus = 'error'
+    tool.imageGenerationOutcome = undefined
+    await nextTick()
+    assertState('failed')
+    tool.toolResult = '{"status":"unknown"}'
+    await nextTick()
+    assertState('unknown')
+  } finally {
+    app.unmount()
+  }
+})
+
+it('生图成功事件先到时保留占位，只有匹配的附件消息到达才交接', async () => {
+  const tool = message(1, 'tool', {
+    toolName: 'generate_image', toolStatus: 'success', toolCallId: 'image-call', runId: 'r', roundId: 'first',
+    _replayedTool: false,
+  })
+  const files = [{ attach_id: 'synthetic-image', name: 'image.png', ext: 'png', img_width: 1536, img_height: 2048 }]
+  const event = { kind: 'assistant', eventId: 'result', generatedImageToolCallId: 'image-call',
+    runId: 'r', roundId: 'first', createdAt: '2026-01-01T00:00:00Z', files }
+  const messages = ref([tool])
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(GuguChatToolActivity, {
+      tools: [tool], expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: true,
+      imageResultKeys: projectChatRows(messages.value).imageResultKeys,
+    }),
+  })
+  app.use(i18n).mount(host)
+  try {
+    expect(host.querySelector('[data-state="loading"]')).not.toBeNull()
+    messages.value.push(...mapSessionMessageDelta({ timelineEvents: [{ ...event, eventId: 'other', roundId: 'second' }] }, () => 2, role => ({ role })))
+    await nextTick()
+    expect(host.querySelector('[data-state="loading"]')).not.toBeNull()
+    messages.value.push(...mapSessionMessageDelta({ timelineEvents: [event] }, () => 3, role => ({ role })))
+    await nextTick()
+    expect(projectChatRows(messages.value).imageResultKeys.has(imageGenerationCallKey(tool, tool.toolCallId)!)).toBe(true)
+    expect(host.querySelector('.image-generation-status')).toBeNull()
+  } finally {
+    app.unmount()
+  }
+})
+
+it('未指定比例时成图先保留正方形覆盖层，加载后调整到目标画幅', async () => {
+  const host = document.createElement('div')
+  const file = { attach_id: 'synthetic-image', _thumbUrl: '/test-image.png' }
+  const app = createApp({ render: () => h(GuguChatGeneratedImage, { file }) })
+  app.use(i18n).mount(host)
+  try {
+    const frame = host.querySelector('button')!
+    expect(frame.style.getPropertyValue('--generated-image-ratio')).toBe('1')
+    expect(frame.querySelector('[data-state="loading"]')).not.toBeNull()
+    const image = frame.querySelector('img')!
+    Object.defineProperties(image, { naturalWidth: { value: 1536 }, naturalHeight: { value: 2048 } })
+    image.dispatchEvent(new Event('load'))
+    await vi.waitFor(() => expect(frame.querySelector('.image-generation-status')).toBeNull())
+    expect(frame.style.getPropertyValue('--generated-image-ratio')).toBe('0.75')
+    expect(frame.contains(image)).toBe(true)
+  } finally {
+    app.unmount()
+  }
+})
+
+it('冷启动和虚拟行重新挂载时直接加载成图，保持已知画幅和完成态', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  class ImageURL extends URL {
+    static createObjectURL = vi.fn(() => 'blob:restored-image')
+    static revokeObjectURL = vi.fn()
+  }
+  vi.stubGlobal('URL', ImageURL)
+  const host = document.createElement('div')
+  const attachments = vi.fn(async () => new Blob(['synthetic'], { type: 'image/png' }))
+  const visible = ref(true)
+  const app = createApp({ render: () => visible.value && h(GuguChatGeneratedImage, {
+    file: { attach_id: 'restored-image', img_width: 1536, img_height: 1024 },
+  }) })
+  app.provide(chatAttachmentImageKey, attachments).use(i18n).mount(host)
+  try {
+    for (let mounts = 1; mounts <= 2; mounts++) {
+      const frame = host.querySelector('button')!
+      expect(frame.style.getPropertyValue('--generated-image-ratio')).toBe('1.5')
+      expect(frame.querySelector('[data-state="running"]')).toBeNull()
+      const image = frame.querySelector('img')!
+      await vi.waitFor(() => expect(image.getAttribute('src')).toBe('blob:restored-image'))
+      expect(attachments).toHaveBeenCalledTimes(mounts)
+      Object.defineProperties(image, { naturalWidth: { value: 1536 }, naturalHeight: { value: 1024 } })
+      image.dispatchEvent(new Event('load'))
+      await nextTick()
+      expect(frame.querySelector('.image-generation-status')).toBeNull()
+      if (mounts === 2) break
+      visible.value = false
+      await nextTick()
+      expect(ImageURL.revokeObjectURL).toHaveBeenCalledWith('blob:restored-image')
+      visible.value = true
+      await nextTick()
+    }
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})
 
 it('续轮余额不足提示跟在工具和已输出的正文之后，仅展示一次', () => {
   const runId = 'credit-run'

@@ -34,7 +34,7 @@
       </button>
     </template>
   </div>
-  <div v-if="messageFiles.length" class="msg-files" :class="{ 'has-image-gallery': imageCount > 1 }">
+  <div v-if="messageFiles.length" class="msg-files" :class="{ 'has-image-gallery': imageCount > 1 && !msg.generatedImageToolCallId }">
     <template v-for="f in messageFiles" :key="f.file_path || f.attach_id || f.name">
     <!-- 语音条：点一下播放（带鉴权拉 blob），不是文件卡 -->
     <template v-if="f.kind === 'voice'">
@@ -59,6 +59,9 @@
     <div v-if="f.transcript && isTranscriptOpen(f)" class="msg-voice-transcript">{{ f.transcript }}</div>
     <div v-else-if="f.transcript_status === 'empty' && isTranscriptOpen(f)" class="msg-voice-transcript">{{ t('chat.transcriptionEmpty') }}</div>
     </template>
+    <GuguChatGeneratedImage v-else-if="msg.generatedImageToolCallId && isImageFile(f)" :file="f"
+      :initial-aspect-ratio="generatedImageRatio"
+      @open="$emit('openFile', $event)" />
     <button v-else-if="f.qq_face || isImageFile(f)" type="button" class="msg-image-attachment"
             :class="{ 'msg-image-attachment--sticker': f.qq_face }"
             :aria-label="f.qq_face ? t('chat.viewEmoji') : attachmentName(f)" @click="$emit('openFile', f)">
@@ -178,6 +181,7 @@ import { translateAgentError } from '@/i18n'
  */
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import GuguChatCitations from './GuguChatCitations.vue'
+import GuguChatGeneratedImage from './GuguChatGeneratedImage.vue'
 import type { ChatSource } from '../sessions/chatSources'
 import GuguChatInteraction from '../interactions/GuguChatInteraction.vue'
 import { findClickedChatReference, type ChatMessage, type ChatFile, type ChatReference, type InteractionAnswerMode } from '../chatTypes'
@@ -195,6 +199,7 @@ const props = defineProps<{
   canPin?: boolean
   pinned?: boolean
   msg: ChatMessage
+  generatedImageRatio?: number
   emailTool?: { status: ChatMessage['toolStatus']; result: unknown }
   timestamp?: string
   sources?: readonly ChatSource[]
@@ -317,9 +322,9 @@ const emit = defineEmits<{
   referenceClick: [reference: ChatReference]
 }>()
 
-const readBillingUrl = inject(chatBillingUrlKey)
+const readBillingUrl = inject(chatBillingUrlKey, () => undefined)
 const billingUrl = computed(() => readBillingUrl?.())
-const readAttachmentImage = inject(chatAttachmentImageKey)
+const readAttachmentImage = inject(chatAttachmentImageKey, undefined)
 const vLazyThumb = makeLazyThumbDirective('card', readAttachmentImage)
 // QQ 表情需要保留 GIF/动画 WebP，不能走会转成 JPEG 的 card 缩略图端点。
 const vLazyFace = makeLazyThumbDirective('full', readAttachmentImage)
