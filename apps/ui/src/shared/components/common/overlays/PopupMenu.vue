@@ -23,6 +23,7 @@ const props = defineProps({
   position: { type: Object as PropType<{ x: number; y: number } | null>, default: null },
   centered: { type: Boolean, default: false },
   horizontalAlign: { type: String as PropType<'start' | 'center'>, default: 'center' },
+  matchAnchorWidth: { type: Boolean, default: false },
   style: { type: Object as PropType<Record<string, string | number | undefined>>, default: () => ({}) },
 })
 const emit = defineEmits<{ 'after-leave': [] }>()
@@ -66,7 +67,8 @@ function position() {
   }
   if (!rect) return
   const measuredWidth = popupRef.value?.offsetWidth || rect.width
-  const popupWidth = props.placement === 'bottom' ? Math.max(rect.width, measuredWidth) : measuredWidth
+  const anchorWidth = props.matchAnchorWidth ? Math.min(rect.width, Math.max(0, window.innerWidth - 12)) : undefined
+  const popupWidth = anchorWidth ?? (props.placement === 'bottom' ? Math.max(rect.width, measuredWidth) : measuredWidth)
   const popupHeight = popupRef.value?.offsetHeight || 0
   const rawLeft = props.horizontalAlign === 'center'
     ? rect.left + (rect.width - popupWidth) / 2
@@ -83,7 +85,12 @@ function position() {
   const top = props.placement === 'top'
     ? Math.max(6, rawTop)
     : Math.max(6, Math.min(rawTop, window.innerHeight - popupHeight - 6))
-  popupStyle.value = { ...popupStyle.value, ...props.style, left: `${left}px`, top: `${top}px`, minWidth: props.placement === 'bottom' ? `${rect.width}px` : undefined, zIndex: popupZ.value || nextZ() }
+  popupStyle.value = {
+    ...popupStyle.value, ...props.style, left: `${left}px`, top: `${top}px`,
+    width: anchorWidth === undefined ? props.style.width : `${anchorWidth}px`,
+    minWidth: anchorWidth === undefined && props.placement === 'bottom' ? `${rect.width}px` : undefined,
+    zIndex: popupZ.value || nextZ(),
+  }
 }
 function refresh() { void nextTick(position) }
 function observePopupSize() {
@@ -101,7 +108,7 @@ watch(() => props.style, value => {
   }
   popupStyle.value = next
 }, { deep: true })
-watch(() => [props.anchor, props.position, props.placement, props.centered, props.horizontalAlign], () => {
+watch(() => [props.anchor, props.position, props.placement, props.centered, props.horizontalAlign, props.matchAnchorWidth], () => {
   if (props.show) refresh()
 })
 watch(() => props.anchor, () => { if (props.show) void nextTick(observePopupSize) })

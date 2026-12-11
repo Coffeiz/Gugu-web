@@ -38,88 +38,60 @@
       />
 
       <!-- ── LLM 预设 ── -->
-      <div v-if="activeTab === 'llm'">
-        <!-- 标题行 -->
-        <div class="presets-header">
-          <div>
-            <h3 class="presets-title">{{ t('agent.presetTitle') }}</h3>
-            <p class="presets-desc">{{ t('agent.presetDescription') }}</p>
+      <ModelPresetList
+        v-if="activeTab === 'llm'"
+        :title="t('profileByokUi.generalModel')"
+        :description="t('agent.presetDescription')"
+        :loading="presetsLoading"
+        :empty="!presets.length"
+        :empty-text="t('profileByokUi.emptyGeneralTitle')"
+        @create="openNewPreset"
+      >
+        <template #header-controls>
+          <div class="strategy-select" :title="t('agentConfigUi.concurrencyHint')">
+            <span>{{ t('agent.concurrency') }}</span>
+            <input type="number" min="1" max="64" class="conc-input"
+                   v-model.number="agentDraft.worker_concurrency" :aria-label="t('agent.concurrency')" @change="saveConcurrency" />
           </div>
-          <div class="presets-header-right">
-            <div class="strategy-select" :title="t('agentConfigUi.concurrencyHint')">
-              <span>{{ t('agent.concurrency') }}</span>
-              <input type="number" min="1" max="64" class="conc-input"
-                     v-model.number="agentDraft.worker_concurrency" :aria-label="t('agent.concurrency')" @change="saveConcurrency" />
-            </div>
-            <button class="btn-primary" @click="openNewPreset">
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 1v11M1 6.5h11"/></svg>
-            {{ t('agent.createPreset') }}
-            </button>
-          </div>
-        </div>
+        </template>
 
-        <div v-if="presetsLoading" class="admin-state admin-state--compact">{{ t('agent.loading') }}</div>
-
-        <p v-else-if="!presets.length" class="admin-state admin-state--compact">暂无模型预设</p>
-        <div v-else class="preset-list">
-          <div
-            v-for="p in presets"
-            :key="p.id"
-            class="preset-card"
-            :class="{ 'preset-card--active': p.id === activePresetId }"
-          >
-            <div class="preset-card-left">
-              <span class="provider-dot" :class="`dot-${p.provider}`"></span>
-            </div>
-            <div class="preset-card-body">
-              <div class="preset-card-top">
-                <span class="preset-name">{{ p.model || p.provider }}</span>
-                <span v-if="p.id === activePresetId" class="active-badge">{{ t('agent.current') }}</span>
-                <span class="provider-label">{{ p.provider }}</span>
-              </div>
-              <div class="preset-card-meta">
-                <span class="preset-meta-item">out {{ p.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS }}</span>
-                <span class="preset-meta-item">ctx {{ p.context_tokens ?? DEFAULT_LLM_CONTEXT_TOKENS }}</span>
-                                <span v-if="p.thinking === 'adaptive'" class="preset-meta-item preset-meta-think"><Icon name="admin.brain" size="xs" />{{ t('agent.thinking') }}</span>
-                <span v-if="p.image" class="preset-meta-item preset-meta-media"><Icon name="admin.eye" size="xs" />{{ t('agent.image') }}</span>
-                <span v-if="p.video" class="preset-meta-item preset-meta-media"><Icon name="admin.video" size="xs" />{{ t('agent.video') }}</span>
-                <span v-if="p.audio" class="preset-meta-item preset-meta-media"><Icon name="admin.microphone" size="xs" />{{ t('agent.audio') }}</span>
-                <span class="preset-key" :title="typeof p.api_key === 'string' ? p.api_key : t('agent.unsetKey')">{{ typeof p.api_key === 'string' ? p.api_key : t('agent.unsetKey') }}</span>
-              </div>
-            </div>
-            <div class="preset-card-actions">
-              <button class="pca-btn" @click="openEditPreset(p)">{{ t('agent.edit') }}</button>
-              <button class="pca-btn" :class="{ 'pca-btn--testing': testingId === p.id }" @click="testPreset(p.id)">
-                {{ testingId === p.id ? t('agent.testing') : t('agent.test') }}
-              </button>
-              <button class="pca-btn" :class="{ 'pca-btn--testing': probingId === p.id }" @click="probeMedia(p.id)">
-                {{ probingId === p.id ? t('agent.probing') : t('agent.probe') }}
-              </button>
-              <button
-                v-if="p.id !== activePresetId"
-                class="pca-btn pca-btn--activate"
-                :class="{ 'pca-btn--activating': activatingId === p.id }"
-                @click="activatePreset(p.id)"
-              >{{ activatingId === p.id ? t('agent.switching') : t('agent.setCurrent') }}</button>
-              <button
-                v-if="p.id !== activePresetId || presets.length === 1"
-                class="pca-btn pca-btn--del"
-                @click="deletePreset(p.id)"
-              >{{ t('agent.delete') }}</button>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="llmMsg && !editTarget" class="llm-msg" :class="{ 'llm-msg--error': llmMsgError }">
-          <span v-if="!llmMsgParts.length" class="llm-msg__dot" :class="llmMsgError ? 'is-error' : 'is-success'" aria-hidden="true"></span>
-          <template v-if="llmMsgParts.length">
-            <template v-for="(part, index) in llmMsgParts" :key="part.key">
-              <span class="llm-msg__part" :class="`is-${part.status}`"><span v-if="index" class="llm-msg__separator">｜</span><span class="llm-msg__dot" aria-hidden="true"></span>{{ part.label }}：{{ part.text }}</span>
-            </template>
+        <ModelPresetCard
+          v-for="p in presets"
+          :key="p.id"
+          :model="p.model || p.provider"
+          :provider="p.provider"
+          :active="p.id === activePresetId"
+          :credential="p.api_key || t('agent.unsetKey')"
+          :actions="[
+            { id: 'edit', label: t('agent.edit'), run: () => openEditPreset(p) },
+            { id: 'test', label: t(testingId === p.id ? 'agent.testing' : 'agent.test'), pending: testingId === p.id, run: () => testPreset(p.id) },
+            { id: 'probe', label: t(probingId === p.id ? 'agent.probing' : 'agent.probe'), pending: probingId === p.id, run: () => probeMedia(p.id) },
+            ...(p.id !== activePresetId ? [{ id: 'activate', variant: 'activate' as const, label: t(activatingId === p.id ? 'agent.switching' : 'agent.setCurrent'), pending: activatingId === p.id, run: () => activatePreset(p.id) }] : []),
+            ...(p.id !== activePresetId || presets.length === 1 ? [{ id: 'delete', variant: 'del' as const, label: t('agent.delete'), run: () => deletePreset(p.id) }] : []),
+          ]"
+        >
+          <template #metadata>
+            <span class="preset-meta-item">out {{ p.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS }}</span>
+            <span class="preset-meta-item">ctx {{ p.context_tokens ?? DEFAULT_LLM_CONTEXT_TOKENS }}</span>
+            <span v-if="p.thinking === 'adaptive'" class="preset-meta-item preset-meta-think"><Icon name="admin.brain" size="xs" />{{ t('agent.thinking') }}</span>
+            <span v-if="p.image" class="preset-meta-item preset-meta-media"><Icon name="admin.eye" size="xs" />{{ t('agent.image') }}</span>
+            <span v-if="p.video" class="preset-meta-item preset-meta-media"><Icon name="admin.video" size="xs" />{{ t('agent.video') }}</span>
+            <span v-if="p.audio" class="preset-meta-item preset-meta-media"><Icon name="admin.microphone" size="xs" />{{ t('agent.audio') }}</span>
           </template>
-          <template v-else>{{ llmMsg }}</template>
-        </div>
-      </div>
+        </ModelPresetCard>
+
+        <template #feedback>
+          <div v-if="llmMsg && !editTarget" class="llm-msg" :class="{ 'llm-msg--error': llmMsgError }">
+            <span v-if="!llmMsgParts.length" class="llm-msg__dot" :class="llmMsgError ? 'is-error' : 'is-success'" aria-hidden="true"></span>
+            <template v-if="llmMsgParts.length">
+              <template v-for="(part, index) in llmMsgParts" :key="part.key">
+                <span class="llm-msg__part" :class="`is-${part.status}`"><span v-if="index" class="llm-msg__separator">｜</span><span class="llm-msg__dot" aria-hidden="true"></span>{{ part.label }}：{{ part.text }}</span>
+              </template>
+            </template>
+            <template v-else>{{ llmMsg }}</template>
+          </div>
+        </template>
+      </ModelPresetList>
 
       <LlmPresetEditor
         v-if="editTarget"
@@ -281,6 +253,7 @@
         @save="saveSearch('similar')"
       />
 
+      <ImageGenerationConfig v-if="activeTab === 'image-generation'" />
       <VoiceModelConfig
         v-if="activeTab === 'voice'"
       />
@@ -297,7 +270,7 @@
 
 <script setup lang="ts">
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { useRoute } from 'vue-router'
 import CapabilityCatalogPanel from './capabilities/components/CapabilityCatalogPanel.vue'
@@ -305,17 +278,20 @@ import UsagePanel from './observability/components/UsagePanel.vue'
 import PromptPanel from './prompting/components/PromptPanel.vue'
 import StateLabelsPanel from './prompting/components/StateLabelsPanel.vue'
 import { useAgentRuntimeConfig } from './runtime-config/useAgentRuntimeConfig'
-import { newLlmPresetDraft, editLlmPresetDraft, type LlmPresetDraft, type LlmPresetRecord } from './llm/presetDraft'
-import { useLlmPresets, type LlmMessagePart } from './llm/useLlmPresets'
+import { applyLlmPresetProvider, newLlmPresetDraft, editLlmPresetDraft, type LlmPresetDraft, type LlmPresetRecord } from './llm/presetDraft'
+import { useLlmPresets } from './llm/useLlmPresets'
 import { useConfigStore } from '@/stores/config'
 import { useAdminStore } from '@/stores/admin'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
 import Checkbox from '@/components/common/controls/Checkbox.vue'
+import ModelPresetCard from './components/ModelPresetCard.vue'
+import ModelPresetList from './components/ModelPresetList.vue'
 import LlmPresetEditor from './llm/components/LlmPresetEditor.vue'
 import DeepResearchConfig from './runtime-config/components/DeepResearchConfig.vue'
 import ParallelToolExecutionControl from './runtime-config/components/ParallelToolExecutionControl.vue'
 import SimilarImageConfig from './runtime-config/components/SimilarImageConfig.vue'
 import { useMultimodalProbe } from './llm/useMultimodalProbe'
+import ImageGenerationConfig from './runtime-config/components/ImageGenerationConfig.vue'
 import VoiceModelConfig from './runtime-config/components/VoiceModelConfig.vue'
 import { useI18n } from 'vue-i18n'
 import { MODEL_PROVIDERS } from '@/utils/modelProviders'
@@ -348,8 +324,9 @@ const mcpSaving = ref(false)
 const mcpSaved = ref(false)
 const mcpError = ref('')
 const tabs = computed(() => [
-  { key: 'llm',      label: t('agent.llm') },
-  { key: 'voice',    label: t('admin.voiceModel') },
+  { key: 'llm',      label: t('profileByokUi.generalModel') },
+  { key: 'voice',    label: t('profileByokUi.speechModel') },
+  { key: 'image-generation', label: t('profileByokUi.imageGeneration') },
   { key: 'prompts',  label: t('agent.prompts') },
 ])
 const activeTab = ref(standaloneMode.value || 'llm')
@@ -546,17 +523,7 @@ function setEditProvider(key: string) {
   const target = editTarget.value
   const pv = PROVIDERS.value.find(p => p.key === key)
   if (!pv || !target) return
-  target.provider = key
-  target.base_url = ''
-  target.model    = pv.model
-  // mimo 同时提供两套 API：默认 openai 格式；切到别的 provider 清掉（走自动判定）
-  target.api_format = key === 'mimo' ? 'openai' : ''
-  target.deployment_mode = key === 'local' ? 'local' : 'cloud'
-  target.ollama_mode = key === 'ollama' ? 'local' : (target.ollama_mode || 'local')
-  if (key === 'ollama') {
-    target.ollama_api_mode = 'native'
-    target.ollama_keep_alive = target.ollama_keep_alive || '5m'
-  }
+  applyLlmPresetProvider(target, pv)
   syncDefaultWebSearch()
   modelOptions.value = []
   modelListError.value = ''

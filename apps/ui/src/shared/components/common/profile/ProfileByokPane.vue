@@ -71,6 +71,11 @@
             <div class="byok-editor-title">{{ t('profileByokUi.editTitle') }}</div>
             <div class="byok-form-grid">
               <SpeechModelFields v-if="editors[item.id].capability === 'speech_to_text'" :draft="editors[item.id]" v-model:api-key="editors[item.id].value" :keep-key="true" :load-models="() => loadSpeechModels(editors[item.id])" />
+              <template v-else-if="editors[item.id].capability === 'image_generation'">
+                <ImageGenerationDestination v-model:base-url="editors[item.id].base_url" :disabled="saving || testing !== null">
+                  <input v-model="editors[item.id].value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKeyKeep')" />
+                </ImageGenerationDestination>
+              </template>
               <template v-else>
               <div class="provider-selection-row" :class="{ 'provider-selection-row--single': !childProviderOptionsFor(editors[item.id]).length }">
                 <ProviderSelect :model-value="editors[item.id].provider === 'glm-coding' ? 'glm' : editors[item.id].provider" :providers="providerOptionsFor(editors[item.id].capability)" @update:model-value="applyProvider(editors[item.id], $event)" />
@@ -83,7 +88,7 @@
               </template>
               <input v-if="editors[item.id].capability === 'embedding'" v-model.number="editors[item.id].dimensions" class="form-input" type="number" min="0" step="1" :placeholder="t('profileByokUi.dimensionsOptional')" />
               <template v-if="editors[item.id].capability === 'llm'"><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div><AdminSelect v-model="editors[item.id].thinking_mode" :options="thinkingOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(editors[item.id], $event)" /><div v-if="usesGenericThinkingToggle(editors[item.id])" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div></div><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div><div class="byok-budget-grid"><input v-model.number="editors[item.id].context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" /><input v-model.number="editors[item.id].max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" /></div></div></template>
-              <div v-if="providerWebSearchAvailable(editors[item.id])" class="byok-subsection"><div class="setting-choice-row"><div class="setting-choice-row__copy"><div class="byok-subsection-title">{{ t('llmExtraUi.webSearch') }}</div><div class="byok-subsection-hint">{{ editors[item.id].provider === 'minimax' ? t('llmExtraUi.minimaxWebSearchHint') : t('llmExtraUi.webSearchHint') }}</div></div><div class="setting-choice-row__options"><ToggleSwitch :model-value="editors[item.id].web_search_enabled" :aria-label="t('llmExtraUi.webSearch')" @update:model-value="editors[item.id].web_search_enabled = $event" /></div></div></div>
+              <div v-if="editors[item.id].capability === 'llm' && providerWebSearchAvailable(editors[item.id])" class="byok-subsection"><div class="setting-choice-row"><div class="setting-choice-row__copy"><div class="byok-subsection-title">{{ t('llmExtraUi.webSearch') }}</div><div class="byok-subsection-hint">{{ editors[item.id].provider === 'minimax' ? t('llmExtraUi.minimaxWebSearchHint') : t('llmExtraUi.webSearchHint') }}</div></div><div class="setting-choice-row__options"><ToggleSwitch :model-value="editors[item.id].web_search_enabled" :aria-label="t('llmExtraUi.webSearch')" @update:model-value="editors[item.id].web_search_enabled = $event" /></div></div></div>
               <MultimodalCapabilities v-if="editors[item.id].capability === 'llm'" :model="editors[item.id]" :dims="localizedMediaDimensions" :probe-label="t('profileByokUi.detect')" :probing-label="t('profileByokUi.detecting')" :title="t('profileByokUi.multimodal')" :probing="mediaTesting" @probe="probeMedia" />
             </div>
             <div class="byok-editor-actions"><div v-if="mediaFeedbackTarget === String(item.id) && mediaFeedback" class="byok-editor-feedback pm-msg" :class="mediaFeedbackType" role="status">{{ mediaFeedback }}</div><ActionButton fit variant="secondary" :disabled="testing === item.id" @click="test(item, editors[item.id])">{{ testing === item.id ? t('profileByokUi.testing') : t('profileByokUi.test') }}</ActionButton><ActionButton fit variant="secondary" @click="closeEditor(item.id)">{{ t('profileByokUi.cancel') }}</ActionButton><ActionButton fit :disabled="saving || !editors[item.id].provider" @click="saveEditor(item.id)">{{ saving ? t('profileByokUi.saving') : t('profileByokUi.saveConfig') }}</ActionButton></div>
@@ -100,12 +105,14 @@
         </div>
       </template>
     </div>
-    <BaseModal :show="Boolean(newEditor)" teleport-to="body" width="520px"
-      background="var(--surface-card-solid)" blur="none" @close="closeNewEditor">
-      <div v-if="newEditor" class="byok-editor byok-editor--new" role="dialog" aria-modal="true" :aria-label="newEditorTitle">
-        <div class="byok-editor-title">{{ newEditorTitle }}</div>
-        <div class="byok-form-grid">
+    <ModelSettingsDialog :show="Boolean(newEditor)" :title="newEditorTitle" @close="closeNewEditor">
+      <template v-if="newEditor">
           <SpeechModelFields v-if="newEditor.capability === 'speech_to_text'" :draft="newEditor" v-model:api-key="newEditor.value" :load-models="() => loadSpeechModels(newEditor)" />
+          <template v-else-if="newEditor.capability === 'image_generation'">
+            <ImageGenerationDestination v-model:base-url="newEditor.base_url" :disabled="saving || testing !== null">
+              <input v-model="newEditor.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKey')" />
+            </ImageGenerationDestination>
+          </template>
           <template v-else>
           <div class="provider-selection-row" :class="{ 'provider-selection-row--single': !childProviderOptionsFor(newEditor).length }">
             <ProviderSelect :model-value="newEditor.provider === 'glm-coding' ? 'glm' : newEditor.provider" :providers="providerOptionsFor(newEditor.capability)" @update:model-value="applyProviderTo(newEditor, $event)" />
@@ -143,12 +150,11 @@
               </div>
             </div>
           <MultimodalCapabilities v-if="newEditor.capability === 'llm'" :model="newEditor" :dims="localizedMediaDimensions" :probe-label="t('profileByokUi.detect')" :probing-label="t('profileByokUi.detecting')" :title="t('profileByokUi.multimodal')" :probing="mediaTesting" @probe="probeNewVision" />
-        </div>
-        <div class="byok-editor-actions"><div v-if="mediaFeedbackTarget === 'new' && mediaFeedback" class="byok-editor-feedback pm-msg" :class="mediaFeedbackType" role="status">{{ mediaFeedback }}</div><ActionButton fit variant="secondary" :disabled="testing === -1 || !newEditor.provider || (keyRequiredFor(newEditor) && !newEditor.value)" @click="testNewEditor">{{ testing === -1 ? t('profileByokUi.testing') : t('profileByokUi.test') }}</ActionButton><ActionButton fit variant="secondary" :disabled="saving" @click="closeNewEditor">{{ t('profileByokUi.cancel') }}</ActionButton><ActionButton fit :disabled="saving || !newEditor.provider || (keyRequiredFor(newEditor) && !newEditor.value)" @click="saveNewEditor">{{ saving ? t('profileByokUi.saving') : t('profileByokUi.saveConfig') }}</ActionButton></div>
-        <p v-if="message && messageCapability === newEditor.capability" class="byok-message pm-msg"
-          :class="messageType" role="status">{{ message }}</p>
-      </div>
-    </BaseModal>
+      </template>
+      <template v-if="newEditor" #actions>
+        <div v-if="message && messageCapability === newEditor.capability" class="byok-editor-feedback pm-msg" :class="messageType" role="status">{{ message }}</div><div v-else-if="mediaFeedbackTarget === 'new' && mediaFeedback" class="byok-editor-feedback pm-msg" :class="mediaFeedbackType" role="status">{{ mediaFeedback }}</div><ActionButton fit variant="secondary" :disabled="testing === -1 || !newEditor.provider || (keyRequiredFor(newEditor) && !newEditor.value)" @click="testNewEditor">{{ testing === -1 ? t('profileByokUi.testing') : t('profileByokUi.test') }}</ActionButton><ActionButton fit variant="secondary" :disabled="saving" @click="closeNewEditor">{{ t('profileByokUi.cancel') }}</ActionButton><ActionButton fit :disabled="saving || !newEditor.provider || (keyRequiredFor(newEditor) && !newEditor.value)" @click="saveNewEditor">{{ saving ? t('profileByokUi.saving') : t('profileByokUi.saveConfig') }}</ActionButton>
+      </template>
+    </ModelSettingsDialog>
   </div>
 </template>
 
@@ -160,10 +166,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type PropType } from 
 import { byokApi } from '@/services/api'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
-import BaseModal from '@/components/common/overlays/BaseModal.vue'
+import ModelSettingsDialog from './ModelSettingsDialog.vue'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import SpeechModelFields from '@/components/common/models/SpeechModelFields.vue'
+import ImageGenerationDestination from '@/components/common/models/ImageGenerationDestination.vue'
 import ProviderSelect from '@/components/common/models/ProviderSelect.vue'
 import InterfaceTypeSelect from '@/components/common/models/InterfaceTypeSelect.vue'
 import MultimodalCapabilities from '@/components/common/controls/MultimodalCapabilities.vue'
@@ -184,6 +191,7 @@ const modelProviders: readonly ProviderOption[] = MODEL_PROVIDERS
 const groups = [
   { value: 'llm', labelKey: 'profileByokUi.generalModel', icon: 'communication.chat', emptyTitleKey: 'profileByokUi.emptyGeneralTitle', emptyHintKey: 'profileByokUi.emptyGeneralHint' },
   { value: 'speech_to_text', labelKey: 'profileByokUi.speechModel', icon: 'communication.microphone', emptyTitleKey: 'profileByokUi.emptySpeechTitle', emptyHintKey: 'profileByokUi.emptySpeechHint' },
+  { value: 'image_generation', labelKey: 'profileByokUi.imageGeneration', icon: 'user.data', emptyTitleKey: 'profileByokUi.emptyImageGeneration', emptyHintKey: 'profileByokUi.imageGenerationHint' },
   { value: 'embedding', labelKey: 'profileByokUi.embeddingModel', icon: 'user.data', emptyTitleKey: 'profileByokUi.emptyEmbeddingTitle', emptyHintKey: 'profileByokUi.emptyEmbeddingHint' },
 ]
 const mediaDimensions = [{ key: 'image', labelKey: 'profileByokUi.image' }, { key: 'video', labelKey: 'profileByokUi.video' }, { key: 'audio', labelKey: 'profileByokUi.audio' }] as const
@@ -249,9 +257,6 @@ function displayInterfaceFor(item: Pick<Item, 'provider' | 'api_format'>) {
   if (openaiProtocolProviders.has(item.provider)) return 'openai'
   return t('profileByokUi.autoProtocol')
 }
-function interfaceValueFor(draft: Pick<Editor, 'provider' | 'api_format'>) {
-  return draft.api_format || defaultInterfaceFor(draft.provider)
-}
 function applyInterface(draft: Editor, value: string) {
   if (draft.provider === 'glm' && draft.base_url.includes('/api/coding/')) draft.provider = 'glm-coding'
   draft.api_format = value
@@ -272,7 +277,7 @@ const props = defineProps({
 const emit = defineEmits<{ selectDefaultModel: [id: string] }>()
 const visibleGroups = computed(() => groups.filter(group =>
   (!props.capability || group.value === props.capability)
-  && (!props.deviceApi || group.value === props.capability || group.value === 'speech_to_text' || group.value === 'embedding')))
+  && (!props.deviceApi || group.value === props.capability || group.value === 'speech_to_text' || group.value === 'embedding' || group.value === 'image_generation')))
 const modelApi = props.deviceApi ?? byokApi
 const fetchCapabilities = props.deviceApi?.capabilities ?? byokApi.capabilities
 const probeCapability = props.deviceApi?.mediaCapabilityProbe ?? byokApi.mediaCapabilityProbe
@@ -480,8 +485,8 @@ async function fetchModels() {
   modelLoading.value = true; modelError.value = ''; modelMenuOpen.value = true
   try {
     const result = await modelApi.modelsPreview({ provider: draft.provider, base_url: draft.base_url, api_format: draft.api_format, api_key: draft.value, credential_id: draft.id, ...deviceOptions(draft) })
-    modelOptions.value = result.models || []
-    if (!modelOptions.value.length) modelError.value = '提供商没有返回可用模型'
+    modelOptions.value = result.models
+    if (!modelOptions.value.length) modelError.value = t('profileByokUi.noModels')
   } catch (e) { modelOptions.value = []; modelError.value = e instanceof Error ? e.message : '获取模型列表失败' }
   finally { modelLoading.value = false }
 }
@@ -594,7 +599,11 @@ async function rebuildVectors(_item: Item) {
   } catch (e) { message.value = e instanceof Error ? e.message : '重建失败'; messageType.value = 'err' }
 }
 function setActiveEditor(id: number) { editor.value = editors.value[id] || null }
-function openEditor(capability: string, item?: Item) { if (item) { if (editors.value[item.id]) { closeEditor(item.id); return } lastEditorWasExisting.value = true; const draft: Editor = { id: item.id, capability, provider: item.provider, value: '', api_format: item.api_format || '', base_url: item.base_url || '', model: item.model || '', dimensions: (item as Item).dimensions ?? null, max_tokens: item.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS, context_tokens: item.context_tokens ?? DEFAULT_LLM_CONTEXT_TOKENS, thinking: item.thinking, reasoning_effort: item.reasoning_effort, web_search_enabled: Boolean(item.web_search_enabled), thinking_mode: thinkingModeFor(item.thinking, item.reasoning_effort), image: Boolean(item.image), video: Boolean(item.video), audio: Boolean(item.audio), image_detail: item.image_detail || 'auto', local_runtime: item.local_runtime, ollama_mode: item.ollama_mode, ollama_api_mode: item.api_format === 'native' ? 'native' : 'openai' }; editors.value[item.id] = draft; editor.value = draft; newEditor.value = null } else { editor.value = null; newWebSearchTouched.value = false; newEditor.value = { capability, provider: '', value: '', api_format: '', base_url: '', model: '', dimensions: null, max_tokens: DEFAULT_LLM_OUTPUT_TOKENS, context_tokens: DEFAULT_LLM_CONTEXT_TOKENS, thinking: null, reasoning_effort: null, web_search_enabled: false, thinking_mode: 'default', image: false, video: false, audio: false, image_detail: 'auto', ollama_mode: 'local', ollama_api_mode: 'native' } } modelOptions.value = []; modelError.value = ''; modelMenuOpen.value = false; message.value = ''; messageParts.value = []; mediaFeedback.value = ''; mediaFeedbackTarget.value = null }
+function openEditor(capability: string, item?: Item) { if (item) { if (editors.value[item.id]) { closeEditor(item.id); return } lastEditorWasExisting.value = true; const draft: Editor = { id: item.id, capability, provider: item.provider, value: '', api_format: item.api_format || '', base_url: item.base_url || '', model: item.model || '', dimensions: (item as Item).dimensions ?? null, max_tokens: item.max_tokens ?? DEFAULT_LLM_OUTPUT_TOKENS, context_tokens: item.context_tokens ?? DEFAULT_LLM_CONTEXT_TOKENS, thinking: item.thinking, reasoning_effort: item.reasoning_effort, web_search_enabled: Boolean(item.web_search_enabled), thinking_mode: thinkingModeFor(item.thinking, item.reasoning_effort), image: Boolean(item.image), video: Boolean(item.video), audio: Boolean(item.audio), image_detail: item.image_detail || 'auto', local_runtime: item.local_runtime, ollama_mode: item.ollama_mode, ollama_api_mode: item.api_format === 'native' ? 'native' : 'openai' }; editors.value[item.id] = draft; editor.value = draft; newEditor.value = null } else { editor.value = null; newWebSearchTouched.value = false; newEditor.value = { capability, provider: '', value: '', api_format: '', base_url: '', model: '', dimensions: null, max_tokens: DEFAULT_LLM_OUTPUT_TOKENS, context_tokens: DEFAULT_LLM_CONTEXT_TOKENS, thinking: null, reasoning_effort: null, web_search_enabled: false, thinking_mode: 'default', image: false, video: false, audio: false, image_detail: 'auto', ollama_mode: 'local', ollama_api_mode: 'native' }
+  if (capability === 'image_generation') Object.assign(newEditor.value, {
+    provider: 'minimax', model: 'MiniMax-H3-Image', api_format: 'minimax-image', base_url: 'https://api.minimax.cn',
+  })
+  } modelOptions.value = []; modelError.value = ''; modelMenuOpen.value = false; message.value = ''; messageParts.value = []; mediaFeedback.value = ''; mediaFeedbackTarget.value = null }
 function applyProviderTo(target: Editor, value: string) { applyProvider(target, value) }
 function closeNewEditor() {
   if (saving.value) return
@@ -614,6 +623,7 @@ async function testNewEditor() { if (!newEditor.value) return; const draft = new
 function clearClosingEditor(id: number) { closingEditors.value.delete(id) }
 function closeEditor(id?: number) { if (id !== undefined) { closingEditors.value.add(id); delete editors.value[id] }; editor.value = id !== undefined && editor.value?.id === id ? null : editor.value; modelMenuOpen.value = false }
 async function saveEditor(id: number) { const draft = editors.value[id]; if (!draft) return; saving.value = true; message.value = ''; messageCapability.value = draft.capability; try { const payload: Record<string, unknown> = { provider: draft.provider, capability: draft.capability, api_format: draft.api_format, base_url: draft.base_url, model: draft.model, ...deviceOptions(draft), dimensions: draft.capability === 'embedding' ? (draft.dimensions || 0) : undefined, max_tokens: draft.max_tokens, context_tokens: draft.context_tokens, thinking: draft.thinking, reasoning_effort: draft.reasoning_effort, web_search_enabled: draft.capability === 'llm' && providerWebSearchAvailable(draft) && draft.web_search_enabled, image: draft.image, video: draft.video, audio: draft.audio, image_detail: draft.image_detail }; // 切到无鉴权本地服务时显式 PATCH 空串，把旧云端 Key 清掉——漏发会把旧 Key 留给新 endpoint（跨 Provider 泄漏）
+if (draft.capability !== 'llm') delete payload.web_search_enabled
 if (draft.value || !keyRequiredFor(draft)) payload.value = draft.value; await modelApi.update(id, payload); delete editors.value[id]; if (editor.value?.id === id) editor.value = null; message.value = '模型配置已保存'; messageType.value = 'ok'; // 整表重拉让 needsReconfigure 提示随最新校验状态即时消失，不必手动刷新页面
 await load(); notifyQuotaChanged() } catch (e) { message.value = e instanceof Error ? e.message : '保存失败'; messageType.value = 'err' } finally { saving.value = false } }
 async function setDefaultModel(id: string) {
@@ -753,14 +763,6 @@ onBeforeUnmount(() => { stopRebuildPolling() })
 .byok-message-dot.is-supported { color: var(--status-success, #5ab899); }
 .byok-message-dot.is-unsupported { color: var(--status-danger, #e07878); }
 .byok-editor-feedback::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 var(--space-xs) 1px 0; border-radius: 50%; background: currentColor; }
-.byok-editor--new {
-  margin: 0;
-  min-height: 0;
-  padding: var(--space-lg);
-  overflow-y: auto;
-  border: 0;
-  background: transparent;
-}
 .provider-selection-row { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-xs); grid-column:1 / -1; }
 .provider-selection-row--single { grid-template-columns:1fr; }
 .provider-selection-row .provider-select { min-width:0; width:100%; }

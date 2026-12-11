@@ -9,7 +9,7 @@
          :duration 定时收尾——进场根节点自身没有任何过渡属性（见下方过渡注释），
          不给固定时长的话 Vue 监听不到 transitionend、会立刻摘掉 enter-active，
          玻璃 ramp 就跑不完。 -->
-    <Transition name="bm" appear :duration="{ enter: MODAL_ENTER_MS, leave: MODAL_LEAVE_MS }">
+    <Transition name="bm" appear :duration="{ enter: MODAL_ENTER_MS, leave: MODAL_LEAVE_MS }" @after-leave="$emit('after-close')">
       <div v-if="show" class="bm-center" :class="{ 'bm-contained': contained }" :style="{ zIndex: myZ }">
         <div class="bm-card" :style="cardStyle" ref="card" @mousedown.capture="raise" @mousedown="dragCard">
           <slot />
@@ -41,7 +41,7 @@ const props = defineProps({
   teleportTo: { type: String, default: '' },
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'after-close'])
 
 const MODAL_ENTER_MS = 240
 const MODAL_LEAVE_MS = 180

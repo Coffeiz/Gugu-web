@@ -6,6 +6,7 @@
     :selected-label="selectedLabel"
     :placeholder="placeholder"
     :aria-label="ariaLabel"
+    :disabled="disabled"
     trigger-class="provider-trigger"
     :popup-class="popupClass ? `provider-popup ${popupClass}` : 'provider-popup'"
   >
@@ -51,6 +52,7 @@ const props = defineProps({
   placeholder: { type: String, default: '' },
   ariaLabel: { type: String, default: '' },
   popupClass: { type: String, default: '' },
+  disabled: Boolean,
 })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const { t } = useI18n()

@@ -55,6 +55,23 @@ export function newLlmPresetDraft(defaults: { base_url: string; model: string })
   }
 }
 
+export function applyLlmPresetProvider(
+  draft: LlmPresetDraft,
+  provider: { key: string; base_url: string; model: string },
+) {
+  draft.provider = provider.key
+  draft.base_url = provider.base_url
+  draft.model = provider.model
+  // 接口能力返回后可根据所选协议更新默认地址。
+  draft.api_format = provider.key === 'mimo' ? 'openai' : ''
+  draft.deployment_mode = provider.key === 'local' ? 'local' : 'cloud'
+  draft.ollama_mode = provider.key === 'ollama' ? 'local' : (draft.ollama_mode || 'local')
+  if (provider.key === 'ollama') {
+    draft.ollama_api_mode = 'native'
+    draft.ollama_keep_alive = draft.ollama_keep_alive || '5m'
+  }
+}
+
 export function editLlmPresetDraft(preset: LlmPresetRecord): LlmPresetDraft {
   return {
     ...preset,

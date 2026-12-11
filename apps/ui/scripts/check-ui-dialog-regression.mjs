@@ -39,7 +39,7 @@ const requiredByokContracts = [
   "profileByokUi.deleteTitle",
   "profileByokUi.deleteMessage",
   "profileByokUi.deleteConfirm",
-  "gugu-quota-changed",
+  "gugu-model-settings-changed",
 ]
 const missingContracts = requiredByokContracts.filter(contract => !byokSource.includes(contract))
 

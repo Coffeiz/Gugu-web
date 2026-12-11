@@ -1,47 +1,42 @@
 <template>
-  <section>
-    <div class="presets-header">
-      <div>
-        <h3 class="presets-title">{{ t('agent.voiceTitle') }}</h3>
-        <p class="presets-desc">{{ t('agentConfigUi.voiceHint') }}</p>
-      </div>
-      <button type="button" class="btn-primary" @click="openCreate">＋ {{ t('agentConfigUi.voiceAddPreset') }}</button>
-    </div>
-    <div v-if="loading" class="admin-state admin-state--compact" role="status">{{ t('agent.loading') }}</div>
-    <div v-else class="preset-list">
-      <p v-if="!items.length" class="presets-desc">{{ t('agentConfigUi.voiceEmpty') }}</p>
-      <article v-for="item in items" :key="item.id" class="preset-card" :class="{ 'preset-card--active': item.id === activeId }">
-        <div class="preset-card-left"><span class="provider-dot" :class="`dot-${item.provider}`" aria-hidden="true"></span></div>
-        <div class="preset-card-body">
-          <div class="preset-card-top">
-            <span class="preset-name">{{ item.model }}</span>
-            <span v-if="item.id === activeId" class="active-badge">{{ t('agent.current') }}</span>
-            <span class="provider-label">{{ providerLabel(item.provider) }}</span>
-          </div>
-          <div class="preset-card-meta">
-            <span class="preset-meta-item">{{ item.api_format }}</span>
-            <span class="preset-key">{{ item.api_key || t(item.has_api_key ? 'profileByokUi.encrypted' : 'agent.unsetKey') }}</span>
-          </div>
-        </div>
-        <div class="preset-card-actions">
-          <button type="button" class="pca-btn" @click="openEdit(item)">{{ t('agent.edit') }}</button>
-          <button type="button" class="pca-btn" :disabled="testing" @click="test({ ...item, api_key: '' })">{{ t(testing ? 'agent.testing' : 'agent.test') }}</button>
-          <button v-if="item.id !== activeId" type="button" class="pca-btn pca-btn--activate" :disabled="!!activatingId" @click="activate(item.id)">{{ t(activatingId === item.id ? 'agent.switching' : 'agentConfigUi.voiceUse') }}</button>
-          <button v-else type="button" class="pca-btn" :disabled="!!activatingId" @click="confirmDeactivate">{{ t('agentConfigUi.voiceDeactivate') }}</button>
-          <button type="button" class="pca-btn pca-btn--del" :disabled="!!deletingId" @click="confirmDelete(item)">{{ t('agent.delete') }}</button>
-        </div>
-      </article>
-    </div>
-    <div v-if="message && !editorOpen" class="llm-msg" :class="{ 'llm-msg--error': messageIsError }" role="status">{{ message }}</div>
-    <VoicePresetEditor :allow-local="allowLocal" :show="editorOpen" :draft="draft" :is-new="isNew" :saving="saving" :testing="testing" :error="error" :message="message" :load-models="() => loadModels(draft)" @close="editorOpen = false" @save="saveDraft" @test="testDraft" />
-  </section>
+  <ModelPresetList
+    :title="t('profileByokUi.speechModel')"
+    :description="t('agentConfigUi.voiceHint')"
+    :loading="loading"
+    :empty="!items.length"
+    :empty-text="t('agentConfigUi.voiceEmpty')"
+    @create="openCreate"
+  >
+    <ModelPresetCard
+      v-for="item in items"
+      :key="item.id"
+      :model="item.model"
+      :provider="item.provider"
+      :active="item.id === activeId"
+      :detail="item.api_format"
+      :credential="item.api_key || t(item.has_api_key ? 'profileByokUi.encrypted' : 'agent.unsetKey')"
+      :actions="[
+        { id: 'edit', label: t('agent.edit'), run: () => openEdit(item) },
+        { id: 'test', label: t(testing ? 'agent.testing' : 'agent.test'), disabled: testing, run: () => test({ ...item, api_key: '' }) },
+        item.id === activeId
+          ? { id: 'deactivate', label: t('agentConfigUi.voiceDeactivate'), disabled: !!activatingId, run: confirmDeactivate }
+          : { id: 'activate', variant: 'activate', label: t(activatingId === item.id ? 'agent.switching' : 'agentConfigUi.voiceUse'), disabled: !!activatingId, run: () => activate(item.id) },
+        { id: 'delete', variant: 'del', label: t('agent.delete'), disabled: !!deletingId, run: () => confirmDelete(item) },
+      ]"
+    />
+    <template #feedback>
+      <div v-if="message && !editorOpen" class="llm-msg" :class="{ 'llm-msg--error': messageIsError }" role="status">{{ message }}</div>
+    </template>
+  </ModelPresetList>
+  <VoicePresetEditor :allow-local="allowLocal" :show="editorOpen" :draft="draft" :is-new="isNew" :saving="saving" :testing="testing" :error="error" :message="message" :load-models="() => loadModels(draft)" @close="editorOpen = false" @save="saveDraft" @test="testDraft" />
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
-import { MODEL_PROVIDERS } from '@/utils/modelProviders'
+import ModelPresetCard from '../../components/ModelPresetCard.vue'
+import ModelPresetList from '../../components/ModelPresetList.vue'
 import { speechProviderDefaults } from '@/utils/speechModelConfig'
 import VoicePresetEditor from './VoicePresetEditor.vue'
 import { useVoicePresets, type VoicePreset, type VoicePresetDraft } from '../useVoicePresets'
@@ -54,14 +49,9 @@ const { items, activeId, loading, saving, activatingId, deletingId, testing, err
 const editorOpen = ref(false)
 const isNew = ref(true)
 const draft = ref<VoicePresetDraft>(emptyDraft())
-const providerLabels = computed(() => Object.fromEntries(MODEL_PROVIDERS.map(item => [item.value, t(item.labelKey)])))
 
 function emptyDraft(): VoicePresetDraft {
   return { ...speechProviderDefaults('openai'), dashscope_service: 'qwen3-asr' } as VoicePresetDraft
-}
-
-function providerLabel(provider: string) {
-  return providerLabels.value[provider] || provider
 }
 
 function openCreate() {

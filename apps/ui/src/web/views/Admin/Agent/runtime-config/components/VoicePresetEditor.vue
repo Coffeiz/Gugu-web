@@ -1,22 +1,19 @@
 <template>
-  <BaseModal :show="show" width="620px" background="var(--modal-card-bg)" teleport-to="body" @close="$emit('close')">
-    <div class="preset-editor-content">
-      <h4 class="modal-title">{{ t(isNew ? 'adminLlmUi.newPreset' : 'adminLlmUi.editPreset') }}</h4>
-      <SpeechModelFields :draft="draft" v-model:api-key="draft.api_key" :keep-key="!!draft.has_api_key" :allow-local="allowLocal" :load-models="loadModels" />
-      <div class="modal-actions app-card-actions">
-        <span class="save-hint" :class="{ error: !!error }" role="status">{{ error || message }}</span>
-        <button type="button" class="btn-ghost" :disabled="testing || saving || !canSave" @click="$emit('test')">{{ t(testing ? 'agent.testing' : 'agent.test') }}</button>
-        <button type="button" class="btn-ghost" :disabled="saving" @click="$emit('close')">{{ t('adminLlmUi.cancel') }}</button>
-        <button type="button" class="btn-primary" :disabled="saving || testing || !canSave" @click="$emit('save')">{{ t(saving ? 'adminLlmUi.saving' : 'adminLlmUi.save') }}</button>
-      </div>
-    </div>
-  </BaseModal>
+  <ModelSettingsDialog :show="show" :title="t(isNew ? 'adminLlmUi.newPreset' : 'adminLlmUi.editPreset')" :error="error" :message="message" @close="$emit('close')">
+    <SpeechModelFields :draft="draft" v-model:api-key="draft.api_key" :keep-key="!!draft.has_api_key" :allow-local="allowLocal" :load-models="loadModels" />
+    <template #actions>
+      <ActionButton type="button" fit variant="secondary" :disabled="testing || saving || !canSave" @click="$emit('test')">{{ t(testing ? 'agent.testing' : 'agent.test') }}</ActionButton>
+      <ActionButton type="button" fit variant="secondary" :disabled="saving" @click="$emit('close')">{{ t('adminLlmUi.cancel') }}</ActionButton>
+      <ActionButton type="button" fit :disabled="saving || testing || !canSave" @click="$emit('save')">{{ t(saving ? 'adminLlmUi.saving' : 'adminLlmUi.save') }}</ActionButton>
+    </template>
+  </ModelSettingsDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import BaseModal from '@/components/common/overlays/BaseModal.vue'
+import ModelSettingsDialog from '@/components/common/profile/ModelSettingsDialog.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import SpeechModelFields from '@/components/common/models/SpeechModelFields.vue'
 import type { VoicePresetDraft } from '../useVoicePresets'
 
@@ -35,5 +32,3 @@ defineEmits<{ close: []; save: []; test: [] }>()
 const { t } = useI18n()
 const canSave = computed(() => !!props.draft.model.trim())
 </script>
-
-<style scoped src="../../components/model-preset-editor.css"></style>

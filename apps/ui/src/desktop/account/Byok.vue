@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
+import ImageGenerationDestination from '@/components/common/models/ImageGenerationDestination.vue'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { desktopRemoteByok } from '@desktop/bridge/bridge'
@@ -11,6 +12,7 @@ const props = defineProps({ origin: { type: String, required: true }, accountId:
 const { t } = useI18n()
 const capabilities = computed(() => [
   { value: 'llm', label: t('pageUi.dialogue') },
+  { value: 'image_generation', label: t('profileByokUi.imageGeneration') },
   { value: 'embedding', label: t('pageUi.embedding') },
   { value: 'speech_to_text', label: t('pageUi.speechRecognition') },
   { value: 'deep_research', label: t('pageUi.deepResearch') },
@@ -59,13 +61,30 @@ function edit(item?: ByokSummary) {
 
 function setCapability(value: string) {
   switch (value) {
+    case 'image_generation':
+      Object.assign(draft, { capability: value, provider: 'minimax', api_format: 'minimax-image', base_url: 'https://api.minimax.cn', model: 'MiniMax-H3-Image' })
+      break
     case 'llm':
+      Object.assign(draft, blank())
+      break
     case 'embedding':
     case 'speech_to_text':
     case 'deep_research':
     case 'similar_image_search':
+      if (draft.capability === 'image_generation') Object.assign(draft, blank())
       draft.capability = value
   }
+}
+
+function testImageGeneration() {
+  void perform(async () => {
+    const result = await request({ action: 'test-preview', input: {
+      ...draft, credential_id: editing.value ?? undefined,
+    } })
+    if (!result || !('ok' in result)) throw new Error(t('pageUi.connectionTestFailed'))
+    if (!result.ok) throw new Error(result.message || t('pageUi.connectionTestFailed'))
+    message.value = result.message || t('pageUi.connectionTestPassed')
+  })
 }
 
 function save() {
@@ -84,8 +103,9 @@ function save() {
 function test(item: ByokSummary) {
   void perform(async () => {
     const result = await request({ action: 'test', id: item.id })
-    if (!result || !('ok' in result) || !result.ok) throw new Error(t('pageUi.connectionTestFailed'))
-    message.value = t('pageUi.connectionTestPassed')
+    if (!result || !('ok' in result)) throw new Error(t('pageUi.connectionTestFailed'))
+    if (!result.ok) throw new Error(result.message || t('pageUi.connectionTestFailed'))
+    message.value = result.message || t('pageUi.connectionTestPassed')
   })
 }
 
@@ -127,12 +147,18 @@ onMounted(() => void perform(refresh))
       <form @submit.prevent="save">
         <h3>{{ editing === null ? $t('pageUi.addCredential') : $t('pageUi.editCredential') }}</h3>
         <label>{{ $t('pageUi.capabilities') }} <SelectPopup :model-value="draft.capability" @update:model-value="setCapability" :options="capabilities" :disabled="busy || editing !== null" /></label>
-        <label>{{ $t('pageUi.provider') }} <input v-model.trim="draft.provider" required maxlength="64" :disabled="busy"></label>
-        <label>{{ $t('pageUi.apiFormat') }} <input v-model.trim="draft.api_format" maxlength="32" :disabled="busy"></label>
-        <label>{{ $t('pageUi.baseUrl') }} <input v-model.trim="draft.base_url" type="url" maxlength="500" :disabled="busy"></label>
-        <label>{{ $t('pageUi.model') }} <input v-model.trim="draft.model" maxlength="200" :disabled="busy"></label>
-        <label>{{ $t('pageUi.apiKey') }} <input v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
+        <ImageGenerationDestination v-if="draft.capability === 'image_generation'" v-model:base-url="draft.base_url" :disabled="busy">
+          <label>{{ $t('pageUi.apiKey') }} <input v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
+        </ImageGenerationDestination>
+        <template v-else>
+          <label>{{ $t('pageUi.provider') }} <input v-model.trim="draft.provider" required maxlength="64" :disabled="busy"></label>
+          <label>{{ $t('pageUi.apiFormat') }} <input v-model.trim="draft.api_format" maxlength="32" :disabled="busy"></label>
+          <label>{{ $t('pageUi.baseUrl') }} <input v-model.trim="draft.base_url" type="url" maxlength="500" :disabled="busy"></label>
+          <label>{{ $t('pageUi.model') }} <input v-model.trim="draft.model" maxlength="200" :disabled="busy"></label>
+          <label>{{ $t('pageUi.apiKey') }} <input v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
+        </template>
         <div class="actions">
+          <ActionButton v-if="draft.capability === 'image_generation'" fit variant="secondary" :disabled="busy || (!draft.value && editing === null)" @click="testImageGeneration">{{ t('pageUi.test') }}</ActionButton>
           <ActionButton fit type="submit" :disabled="busy">{{ $t('common.actions.save') }}</ActionButton>
           <ActionButton v-if="editing !== null" fit variant="secondary" :disabled="busy" @click="edit()">{{ $t('pageUi.cancelEdit') }}</ActionButton>
         </div>

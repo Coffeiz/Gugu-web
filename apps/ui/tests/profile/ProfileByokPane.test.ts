@@ -10,7 +10,7 @@ const model = { id: 1, capability: 'speech_to_text', provider: 'deepseek', model
 const state = (selected: boolean, enabled = !selected) => ({
   items: [{ ...model, enabled }], cloudVoice: { selected },
 })
-const deviceApi = { list: vi.fn(), selectCloudVoice: vi.fn(), update: vi.fn() }
+const deviceApi = { list: vi.fn(), selectCloudVoice: vi.fn(), update: vi.fn(), create: vi.fn(), testPreview: vi.fn() }
 
 let app: ReturnType<typeof createApp>
 let root: HTMLDivElement
@@ -36,6 +36,7 @@ beforeEach(() => {
   deviceApi.list.mockReset().mockResolvedValue(state(false))
   deviceApi.selectCloudVoice.mockReset().mockResolvedValue(undefined)
   deviceApi.update.mockReset()
+  deviceApi.create.mockReset()
 })
 
 afterEach(() => {
@@ -83,4 +84,63 @@ describe('切换模型配置', () => {
     expect(root.querySelector('.byok-cloud')).toBe(cloud)
     expect(root.textContent).toContain(model.model)
   })
+})
+
+
+it('生图固定为 H3，按所选地区测试和保存，并排在向量模型之前', async () => {
+  deviceApi.create.mockResolvedValue({ id: 2 })
+  await mountPane()
+  const section = Array.from(root.querySelectorAll('.byok-group')).find(node =>
+    node.querySelector('.byok-empty')?.textContent?.includes('未配置生图模型'))
+  expect(section).toBeDefined()
+  const embedding = Array.from(root.querySelectorAll('.byok-group')).find(node =>
+    node.querySelector('.byok-empty')?.textContent?.includes('Embedding'))
+  expect(embedding).toBeDefined()
+  expect(section!.compareDocumentPosition(embedding!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  section!.querySelector<HTMLButtonElement>('.pm-style-chip')!.click()
+  await nextTick()
+  const dialog = document.querySelector('[role="dialog"]')!
+  expect(dialog.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('MiniMax-H3-Image')
+  const keyField = dialog.querySelector('input[type=password]')!
+  const modelField = dialog.querySelector('input[readonly]')!
+  expect(keyField.compareDocumentPosition(modelField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(dialog.querySelector('.provider-trigger')?.textContent).toContain('MiniMax')
+  button(dialog, 'https://api.minimax.cn').click()
+  await vi.waitFor(() => expect(button(document.body, 'https://api.minimax.io')).toBeDefined())
+  button(document.body, 'https://api.minimax.io').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  expect(dialog.querySelector('.model-fetch-btn')).toBeNull()
+  deviceApi.testPreview.mockResolvedValueOnce({ ok: true, message: 'MiniMax 凭据验证通过' })
+  const input = dialog.querySelector<HTMLInputElement>('input[type=password]')!
+  input.value = 'synthetic-key'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  button(dialog, '测试').click()
+  await vi.waitFor(() => expect(deviceApi.testPreview).toHaveBeenCalledWith(expect.objectContaining({
+    capability: 'image_generation', provider: 'minimax', api_format: 'minimax-image', base_url: 'https://api.minimax.io',
+  })))
+  await vi.waitFor(() => expect(dialog.textContent).toContain('MiniMax 凭据验证通过'))
+  button(dialog, '保存配置').click()
+  await vi.waitFor(() => expect(deviceApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    capability: 'image_generation', provider: 'minimax', api_format: 'minimax-image',
+    model: 'MiniMax-H3-Image', base_url: 'https://api.minimax.io', value: 'synthetic-key',
+  })))
+})
+
+it('已保存的 ASR 和生图模型在编辑时不显示联网搜索', async () => {
+  deviceApi.list.mockResolvedValue({ items: [
+    { ...model, provider: 'deepseek', api_format: 'deepseek-asr', enabled: true },
+    { id: 2, capability: 'image_generation', provider: 'minimax', api_format: 'minimax-image',
+      base_url: 'https://api.minimax.cn', model: 'MiniMax-H3-Image', enabled: true },
+  ] })
+  await mountPane()
+  const sections = Array.from(root.querySelectorAll('.byok-card')).filter(card =>
+    card.textContent?.includes(model.model) || card.textContent?.includes('MiniMax-H3-Image'))
+  expect(sections).toHaveLength(2)
+  for (const section of sections) {
+    button(section, '编辑').click()
+    await nextTick()
+    const editor = section.parentElement?.querySelector('.byok-editor')
+    expect(editor).not.toBeNull()
+    expect(editor?.textContent).not.toContain('联网搜索')
+  }
 })

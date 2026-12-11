@@ -1,144 +1,134 @@
 <template>
-      <Teleport to="body">
-        <Transition name="admin-modal" appear @after-leave="$emit('after-close')">
-        <div v-if="visible && draft" class="modal-mask" @mousedown="onMaskMouseDown" @click="onMaskClick">
-          <div class="modal-box">
-            <div class="modal-body">
-              <h4 class="modal-title">{{ isNew ? t('adminLlmUi.newPreset') : t('adminLlmUi.editPreset') }}</h4>
+  <ModelSettingsDialog :show="visible && Boolean(draft)" :title="t(isNew ? 'adminLlmUi.newPreset' : 'adminLlmUi.editPreset')" width="620px"
+    @close="$emit('close')" @after-close="$emit('after-close')">
+  <div class="modal-field">
+    <label>{{ t('adminLlmUi.provider') }}</label>
+    <div class="provider-selection-row" :class="{ 'provider-selection-row--single': !childProviderOptions.length }">
+      <ProviderSelect
+        :model-value="draft.provider"
+        :providers="providerOptions"
+        @update:model-value="$emit('set-provider', $event)"
+      />
+      <ProviderSelect
+        v-if="childProviderOptions.length"
+        :model-value="childSelection"
+        :providers="childProviderOptions"
+        :placeholder="t('llmExtraUi.childOption')"
+        @update:model-value="$emit('set-provider', `${draft.provider === 'glm-coding' ? 'glm' : draft.provider}|${$event}`)"
+      />
+    </div>
+  </div>
 
-              <div class="modal-field">
-                <label>{{ t('adminLlmUi.provider') }}</label>
-                <div class="provider-selection-row" :class="{ 'provider-selection-row--single': !childProviderOptions.length }">
-                  <ProviderSelect
-                    :model-value="draft.provider"
-                    :providers="providerOptions"
-                    @update:model-value="$emit('set-provider', $event)"
-                  />
-                  <ProviderSelect
-                    v-if="childProviderOptions.length"
-                    :model-value="childSelection"
-                    :providers="childProviderOptions"
-                    :placeholder="t('llmExtraUi.childOption')"
-                    @update:model-value="$emit('set-provider', `${draft.provider === 'glm-coding' ? 'glm' : draft.provider}|${$event}`)"
-                  />
-                </div>
-              </div>
+  <InterfaceTypeSelect
+    v-if="interfaceOptionsFor(draft).length"
+    :label="t('adminLlmUi.interfaceFormat')"
+    :model-value="interfaceValue(draft)"
+    :options="interfaceOptionsFor(draft)"
+    :hint="draft.provider === 'mimo' ? t('llmExtraUi.multimodalHint') : draft.provider === 'local' ? t('llmExtraUi.localApiFormatHint') : draft.provider === 'ollama' ? t('llmExtraUi.ollamaApiFormatHint') : undefined"
+    @update:model-value="pickInterface(draft, String($event))"
+  />
 
-              <InterfaceTypeSelect
-                v-if="interfaceOptionsFor(draft).length"
-                :label="t('adminLlmUi.interfaceFormat')"
-                :model-value="interfaceValue(draft)"
-                :options="interfaceOptionsFor(draft)"
-                :hint="draft.provider === 'mimo' ? t('llmExtraUi.multimodalHint') : draft.provider === 'local' ? t('llmExtraUi.localApiFormatHint') : draft.provider === 'ollama' ? t('llmExtraUi.ollamaApiFormatHint') : undefined"
-                @update:model-value="pickInterface(draft, String($event))"
-              />
+  <div class="modal-field">
+    <label>{{ t('llmExtraUi.baseUrl') }}</label>
+    <input v-model="draft.base_url" :placeholder="draft.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'https://…'" class="form-input" />
+    <div v-if="draft.provider === 'qwen'" class="modal-hint">
+      {{ t('llmExtraUi.bailianHint', { url: draft.api_format === 'anthropic' ? 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic' : 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1' }) }}
+    </div>
+  </div>
 
-              <div class="modal-field">
-                <label>{{ t('llmExtraUi.baseUrl') }}</label>
-                <input v-model="draft.base_url" :placeholder="draft.provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : 'https://…'" class="modal-input" />
-                <div v-if="draft.provider === 'qwen'" class="modal-hint">
-                  {{ t('llmExtraUi.bailianHint', { url: draft.api_format === 'anthropic' ? 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/apps/anthropic' : 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1' }) }}
-                </div>
-              </div>
+  <div class="modal-field">
+    <label>{{ draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.apiKeyOptional') : t('llmExtraUi.apiKey') }}</label>
+    <input v-model="draft.api_key" type="password" autocomplete="new-password"
+      :placeholder="draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.localOllama') : t('llmExtraUi.keepUnchanged')" class="form-input" />
+  </div>
 
-              <div class="modal-field">
-                <label>{{ draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.apiKeyOptional') : t('llmExtraUi.apiKey') }}</label>
-                <input v-model="draft.api_key" type="password" autocomplete="new-password"
-                  :placeholder="draft.provider === 'ollama' && (draft.ollama_mode || 'local') === 'local' ? t('llmExtraUi.localOllama') : t('llmExtraUi.keepUnchanged')" class="modal-input" />
-              </div>
+  <div class="modal-field">
+    <label>{{ t('adminLlmUi.modelName') }}</label>
+    <ModelPicker v-model="draft.model" :models="modelOptions" :open="modelMenuOpen" :loading="modelLoading" :error="modelError" placeholder="qwen-max" @open="$emit('open-model-menu')" @fetch="$emit('fetch-model-list')" @close="$emit('close-model-menu')" @select="$emit('select-model', $event)" />
+  </div>
 
-              <div class="modal-field">
-                <label>{{ t('adminLlmUi.modelName') }}</label>
-                <ModelPicker v-model="draft.model" :models="modelOptions" :open="modelMenuOpen" :loading="modelLoading" :error="modelError" placeholder="qwen-max" @open="$emit('open-model-menu')" @fetch="$emit('fetch-model-list')" @close="$emit('close-model-menu')" @select="$emit('select-model', $event)" />
-              </div>
+  <div class="modal-field-row">
+    <div class="modal-field">
+      <label>{{ t('adminLlmUi.contextTokens') }}</label>
+      <input v-model.number="draft.context_tokens" type="number" min="500" step="500" class="form-input" />
+    </div>
+    <div class="modal-field">
+      <label>{{ t('adminLlmUi.maxTokens') }}</label>
+      <input v-model.number="draft.max_tokens" type="number" min="100" step="100" class="form-input" />
+    </div>
+  </div>
 
-              <div class="modal-field-row">
-                <div class="modal-field">
-                  <label>{{ t('adminLlmUi.contextTokens') }}</label>
-                  <input v-model.number="draft.context_tokens" type="number" min="500" step="500" class="modal-input" />
-                </div>
-                <div class="modal-field">
-                  <label>{{ t('adminLlmUi.maxTokens') }}</label>
-                  <input v-model.number="draft.max_tokens" type="number" min="100" step="100" class="modal-input" />
-                </div>
-              </div>
+  <div class="modal-field">
+    <label>{{ t('profileByokUi.thinkingIntensity') }}</label>
+    <AdminSelect :model-value="thinkingSelection(draft)" :options="thinkingOptions"
+      :placeholder="t('profileByokUi.thinkingPlaceholder')"
+      class="thinking-select" @update:model-value="pickThinking(draft, String($event))" />
+    <div class="thinking-hint">
+      {{ t('profileByokUi.genericThinkingHint') }}
+    </div>
+  </div>
 
-              <div class="modal-field">
-                <label>{{ t('profileByokUi.thinkingIntensity') }}</label>
-                <AdminSelect :model-value="thinkingSelection(draft)" :options="thinkingOptions"
-                  :placeholder="t('profileByokUi.thinkingPlaceholder')"
-                  class="thinking-select" @update:model-value="pickThinking(draft, String($event))" />
-                <div class="thinking-hint">
-                  {{ t('profileByokUi.genericThinkingHint') }}
-                </div>
-              </div>
+  <div v-if="draft.provider === 'deepseek'" class="modal-field">
+    <div class="setting-choice-row">
+      <div class="setting-choice-row__copy">
+        <span class="setting-choice-row__title">{{ t('llmExtraUi.imageDetail') }}</span>
+        <span class="thinking-hint">{{ t('llmExtraUi.imageDetailHint') }}</span>
+      </div>
+      <div class="setting-choice-row__options">
+        <button v-for="detail in imageDetailLevels" :key="detail.key" type="button" class="pm-style-chip"
+          :class="{ active: (draft.image_detail || 'auto') === detail.key }"
+          @click="draft.image_detail = detail.key">{{ detail.label }}</button>
+      </div>
+    </div>
+  </div>
 
-              <div v-if="draft.provider === 'deepseek'" class="modal-field">
-                <div class="setting-choice-row">
-                  <div class="setting-choice-row__copy">
-                    <span class="setting-choice-row__title">{{ t('llmExtraUi.imageDetail') }}</span>
-                    <span class="thinking-hint">{{ t('llmExtraUi.imageDetailHint') }}</span>
-                  </div>
-                  <div class="setting-choice-row__options">
-                    <button v-for="detail in imageDetailLevels" :key="detail.key" type="button" class="toggle-btn"
-                      :class="{ active: (draft.image_detail || 'auto') === detail.key }"
-                      @click="draft.image_detail = detail.key">{{ detail.label }}</button>
-                  </div>
-                </div>
-              </div>
+  <div v-if="draft.provider === 'local'" class="modal-field">
+    <div class="capability-heading">
+      <div class="thinking-label">
+        <span>{{ t('llmExtraUi.localCapabilities') }}</span>
+        <span class="thinking-hint">{{ t('llmExtraUi.localCapabilitiesHint') }}</span>
+      </div>
+      <button type="button" class="capability-probe" :disabled="isNew || capabilityLoading"
+        @click="$emit('probe-capabilities', String(draft.id || ''))">
+        {{ capabilityLoading ? t('llmExtraUi.probing') : t('llmExtraUi.probe') }}
+      </button>
+    </div>
+    <LocalCapabilityOverrides
+      :model="draft"
+      :checked-at="draft.capability_checked_at"
+      :results="capabilityResults"
+      @toggle="forwardCapabilityOverride"
+    />
+  </div>
 
-              <div v-if="draft.provider === 'local'" class="modal-field">
-                <div class="capability-heading">
-                  <div class="thinking-label">
-                    <span>{{ t('llmExtraUi.localCapabilities') }}</span>
-                    <span class="thinking-hint">{{ t('llmExtraUi.localCapabilitiesHint') }}</span>
-                  </div>
-                  <button type="button" class="capability-probe" :disabled="isNew || capabilityLoading"
-                    @click="$emit('probe-capabilities', String(draft.id || ''))">
-                    {{ capabilityLoading ? t('llmExtraUi.probing') : t('llmExtraUi.probe') }}
-                  </button>
-                </div>
-                <LocalCapabilityOverrides
-                  :model="draft"
-                  :checked-at="draft.capability_checked_at"
-                  :results="capabilityResults"
-                  @toggle="forwardCapabilityOverride"
-                />
-              </div>
-
-              <div v-if="providerWebSearchAvailable(draft)" class="modal-field">
-                <div class="setting-choice-row">
-                  <div class="setting-choice-row__copy">
-                    <span class="setting-choice-row__title">{{ t('llmExtraUi.webSearch') }}</span>
-                    <span class="thinking-hint">{{ draft.provider === 'minimax' ? t('llmExtraUi.minimaxWebSearchHint') : t('llmExtraUi.webSearchHint') }}</span>
-                  </div>
-                  <div class="setting-choice-row__options">
-                    <ToggleSwitch :model-value="draft.web_search_enabled"
-                      :aria-label="t('llmExtraUi.webSearch')"
-                      @update:model-value="$emit('set-web-search', $event)" />
-                  </div>
-                </div>
-              </div>
-              <MultimodalCapabilities :model="draft" :dims="mediaDimensions" variant="admin" :probing="probingDim" :probe-label="t('adminLlmUi.detect')" :probing-label="t('adminLlmUi.detecting')" :title="t('adminLlmUi.capabilities')" :hint="t('llmExtraUi.multimodalHint')" @probe="$emit('probe-media', draft.id, $event)" />
-              <div v-if="probeFeedback" class="llm-msg" :class="{ 'llm-msg--error': probeFeedback.isError }" role="status">{{ probeFeedback.text }}</div>
-            </div>
-            <div class="modal-actions app-card-actions">
-              <span class="save-hint" :class="{ error: !!error }">{{ error }}</span>
-              <button class="btn-ghost" @click="$emit('close')">{{ t('adminLlmUi.cancel') }}</button>
-              <button class="btn-primary" :disabled="saving" @click="$emit('save')">
-                <svg v-if="saving" class="spin-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 1v2M6 9v2M1 6h2M9 6h2"/></svg>
-                {{ saving ? t('adminLlmUi.saving') : t('adminLlmUi.save') }}
-              </button>
-            </div>
-          </div>
-        </div>
-        </Transition>
-      </Teleport>
+  <div v-if="providerWebSearchAvailable(draft)" class="modal-field">
+    <div class="setting-choice-row">
+      <div class="setting-choice-row__copy">
+        <span class="setting-choice-row__title">{{ t('llmExtraUi.webSearch') }}</span>
+        <span class="thinking-hint">{{ draft.provider === 'minimax' ? t('llmExtraUi.minimaxWebSearchHint') : t('llmExtraUi.webSearchHint') }}</span>
+      </div>
+      <div class="setting-choice-row__options">
+        <ToggleSwitch :model-value="draft.web_search_enabled"
+          :aria-label="t('llmExtraUi.webSearch')"
+          @update:model-value="$emit('set-web-search', $event)" />
+      </div>
+    </div>
+  </div>
+  <MultimodalCapabilities :model="draft" :dims="mediaDimensions" variant="admin" :probing="probingDim" :probe-label="t('adminLlmUi.detect')" :probing-label="t('adminLlmUi.detecting')" :title="t('adminLlmUi.capabilities')" :hint="t('llmExtraUi.multimodalHint')" @probe="$emit('probe-media', draft.id, $event)" />
+  <div v-if="probeFeedback" class="llm-msg" :class="{ 'llm-msg--error': probeFeedback.isError }" role="status">{{ probeFeedback.text }}</div>
+    <template #actions>
+      <ActionButton type="button" fit variant="secondary" @click="$emit('close')">{{ t('adminLlmUi.cancel') }}</ActionButton>
+      <ActionButton type="button" fit :disabled="saving" @click="$emit('save')">{{ t(saving ? 'adminLlmUi.saving' : 'adminLlmUi.save') }}</ActionButton>
+    </template>
+    <template #status><p v-if="error" class="pm-msg err" role="alert">{{ error }}</p></template>
+  </ModelSettingsDialog>
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
+import ModelSettingsDialog from '@/components/common/profile/ModelSettingsDialog.vue'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import ProviderSelect from '@/components/common/models/ProviderSelect.vue'
 import InterfaceTypeSelect from '@/components/common/models/InterfaceTypeSelect.vue'
 import { apiFormatsFromSnapshot, defaultApiFormatFromSnapshot, defaultApiFormatForProvider, defaultBaseUrlFromSnapshot, retainApiFormatFromSnapshot, type ProviderApiFormatSnapshot } from '@/utils/modelProviders'
@@ -318,16 +308,6 @@ const $emit = defineEmits<{
   (event: 'set-web-search', enabled: boolean): void
   (event: 'set-capability-override', key: string, enabled: boolean): void; (event: 'probe-capabilities', id: string): void; (event: 'probe-media', id: string | number | undefined, dim: string): void
 }>()
-// 拖选文本时在弹窗外松开会把 click 派发到按下/释放目标的公共祖先（即遮罩），
-// 单看 click.self 会误关；只有按下也从遮罩开始才视为点外关闭。
-let maskPressStarted = false
-function onMaskMouseDown(event: MouseEvent) {
-  maskPressStarted = event.target === event.currentTarget
-}
-function onMaskClick(event: MouseEvent) {
-  if (maskPressStarted && event.target === event.currentTarget) $emit('close')
-  maskPressStarted = false
-}
 function forwardCapabilityOverride(key: string, enabled: boolean) {
   $emit('set-capability-override', key, enabled)
 }
