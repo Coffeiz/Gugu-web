@@ -6,6 +6,7 @@ import { pathFileAccessKey, type PathFileAccess } from '@/services/pathFileAcces
 import { pathFilesApi } from '@/services/api'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { runtime } from '@/interaction/runtime'
+import { fileLibraryStateKeys } from '@/utils/fileLibraryState'
 
 vi.mock('@/components/common/file-browser/RuntimeFileCard.vue', () => ({ default: { template: '<div><slot /></div>' } }))
 vi.mock('@/components/common/file-browser/RuntimeFolderCard.vue', () => ({ default: { template: '<div><slot /></div>' } }))
@@ -93,4 +94,53 @@ it('目录订阅触发刷新时仍能显示首次返回的文件', async () => {
   await vi.waitFor(() => expect(host.querySelector('[data-path-file="首屏.txt"]')).not.toBeNull())
   refreshed.resolve([{ name: '刷新.txt', kind: 'file', relativePath: '刷新.txt', size: 1, modifiedAt: '' }])
   await vi.waitFor(() => expect(host.querySelector('[data-path-file="刷新.txt"]')).not.toBeNull())
+})
+
+it('重新打开列表时恢复嵌套展开，访问其他目录时不沿用展开状态', async () => {
+  sessionStorage.removeItem(fileLibraryStateKeys.expanded)
+  const folder = (relativePath: string) => ({
+    name: relativePath.split('/').at(-1)!, relativePath, kind: 'directory' as const, size: 0, modifiedAt: '',
+  })
+  const entries = vi.fn<PathFileAccess['entries']>(async (_id, path) => {
+    if (path === '资料') return [folder('资料/甲')]
+    if (path === '资料/甲') return [folder('资料/甲/乙')]
+    if (path === '资料/甲/乙') return [{ ...folder('资料/甲/乙/文件.txt'), kind: 'file' }]
+    return [folder('其他/甲')]
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  function mount(path: string) {
+    const app = createApp({ setup() { provideRuntime(runtime); return () => h(PathFiles, {
+      directoryId: 'personal', relativePath: path, rememberExpansion: 'desktop', runtimeSurfaceId: 'remember-tree',
+      viewMode: 'list', sortKey: 'name', sortDir: 'asc', reload: 0,
+    }) } }).use(i18n).provide(pathFileAccessKey, { ...pathFilesApi, entries, watchDirectoryUrl: undefined })
+    app.mount(host)
+    return app
+  }
+  let app = mount('资料')
+  const toggle = vi.spyOn(runtime, 'runGroupToggle').mockImplementation(async options => { options.mutate() })
+  vi.stubGlobal('CSS', { ...globalThis.CSS, escape: (value: string) => value })
+  try {
+    for (const path of ['资料/甲', '资料/甲/乙']) {
+      const button = await vi.waitFor(() => {
+        const row = host.querySelector<HTMLButtonElement>(`[data-path-folder="${path}"] button[aria-expanded]`)
+        expect(row).not.toBeNull()
+        return row!
+      })
+      button.click()
+      await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('true'))
+    }
+    app.unmount()
+    app = mount('其他')
+    await vi.waitFor(() => expect(host.querySelector('[data-path-folder="其他/甲"] button[aria-expanded="false"]')).not.toBeNull())
+    app.unmount()
+    app = mount('资料')
+    await vi.waitFor(() => expect(host.querySelector('[data-path-file="资料/甲/乙/文件.txt"]')).not.toBeNull())
+  } finally {
+    toggle.mockRestore()
+    vi.unstubAllGlobals()
+    app.unmount()
+    host.remove()
+    sessionStorage.removeItem(fileLibraryStateKeys.expanded)
+  }
 })

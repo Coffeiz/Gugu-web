@@ -1,11 +1,13 @@
 import { ref } from 'vue'
+import { fileLibraryStateKeys } from './fileLibraryState'
 
 /** 账号切换边界：阻止旧账号的持久化状态和异步响应进入新账号。 */
 export const accountBoundaryEpoch = ref(0)
 
 const ACCOUNT_SCOPED_KEYS = [
   'gugu_audio_file', 'gugu_last_bubble_id', 'gugu_reopen_resume',
-  'gugu_session_id', 'gugu_last_session_id', 'files_nav_path', 'mind-last-canvas-id',
+  'gugu_session_id', 'gugu_last_session_id', 'mind-last-canvas-id',
+  ...Object.values(fileLibraryStateKeys),
 ]
 
 export function getAccountBoundaryEpoch(): number { return accountBoundaryEpoch.value }

@@ -2,6 +2,7 @@ import { nextTick, onUnmounted, type Ref } from 'vue'
 import type { Project } from '@/types/project'
 import type { FileLibraryNavigationTarget, NavSeg } from '@/utils/filesNav'
 import { doneYear, doneMonth } from '@/utils/fileParse'
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 
 type NavigationTarget = FileLibraryNavigationTarget | null
 
@@ -11,9 +12,7 @@ interface NavigationOptions {
     kanbanColumns: Array<{ key: string; label: string }>
   }
   uiStore: { pendingFileTarget: NavigationTarget }
-  navPath: Ref<NavSeg[]>
-  saveNav: () => void
-  loadContents: () => void
+  setPath: (path: NavSeg[]) => void
   clearSelection: () => void
   mainRef: Ref<HTMLElement | null>
 }
@@ -41,7 +40,7 @@ async function resolveTargetPath(target: FileLibraryNavigationTarget, deps: Targ
 }
 
 export function useFileLibraryNavigation(options: NavigationOptions) {
-  const { projectStore, uiStore, navPath, saveNav, loadContents, clearSelection, mainRef } = options
+  const { projectStore, uiStore, setPath, clearSelection, mainRef } = options
 
   function basePath(projectId: number | null): NavSeg[] {
     if (projectId == null) return [{ type: 'personal', name: '个人文件', color: null }]
@@ -63,6 +62,7 @@ export function useFileLibraryNavigation(options: NavigationOptions) {
   }
 
   let flashRequest = 0
+  let navigationRequest = 0
   let flashTimer: ReturnType<typeof setTimeout> | null = null
   let activeFlashElement: HTMLElement | null = null
 
@@ -100,25 +100,27 @@ export function useFileLibraryNavigation(options: NavigationOptions) {
   }
 
   onUnmounted(() => {
+    navigationRequest++
     flashRequest++
     clearFlash()
   })
 
   async function jumpToTarget(target: NavigationTarget) {
     if (!target || (target.kind === 'folder' && !target.pathFile)) return
+    const request = ++navigationRequest
+    const epoch = getAccountBoundaryEpoch()
     let resolved: Awaited<ReturnType<typeof resolveTargetPath>>
     try {
       resolved = await resolveTargetPath(target, { basePath })
     } catch {
       return
     }
+    if (request !== navigationRequest || epoch !== getAccountBoundaryEpoch()) return
     clearSelection()
-    navPath.value = resolved.path
-    saveNav()
-    loadContents()
+    setPath(resolved.path)
     if (target.kind === 'file' && resolved.relativePath) {
       await nextTick()
-      flashFile(resolved.relativePath)
+      if (request === navigationRequest && epoch === getAccountBoundaryEpoch()) flashFile(resolved.relativePath)
     }
   }
 

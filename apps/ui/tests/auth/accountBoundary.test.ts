@@ -11,7 +11,7 @@ describe('账号切换边界', () => {
   it('登录新账号前清理旧账号的会话、媒体和导航状态', () => {
     const keys = [
       'gugu_audio_file', 'gugu_last_bubble_id', 'gugu_reopen_resume',
-      'gugu_session_id', 'gugu_last_session_id', 'files_nav_path', 'mind-last-canvas-id',
+      'gugu_session_id', 'gugu_last_session_id', 'files_nav_path', 'desktop_files_nav_path', 'files_expanded_paths', 'mind-last-canvas-id',
     ]
     keys.forEach(key => {
       localStorage.setItem(key, 'old-account')

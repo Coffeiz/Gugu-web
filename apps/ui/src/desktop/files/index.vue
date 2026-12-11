@@ -22,7 +22,7 @@ import { useProjectStore } from '@/stores/projects'
 import type { DesktopFileDirectory, DesktopProjectDetails } from '@gugu/core/desktop'
 import FileLibraryLocations from '@/views/Files/components/FileLibraryLocations.vue'
 import Icon from '@/components/common/icons/Icon.vue'
-import { useFolderNavigation } from '@/composables/files/useFolderNavigation'
+import { useRememberedFileLibraryNavigation } from '@/composables/files/useRememberedFileLibraryNavigation'
 import { hasShortcutOverlay } from '@/interaction/keyboardShortcuts'
 import { usePathFileSelection } from '@/composables/files/usePathFileSelection'
 import { useSorting } from '@/composables/shared/useSorting'
@@ -53,7 +53,17 @@ const creating = ref(false)
 type Location = { id: string; name: string }
 type Segment = Location & { folder?: FolderCardMeta; target?: Omit<PathFileRef, 'directoryId'> & { directoryId: DesktopFileDirectory } }
 const projectsGroup = 'projects'
-const nav = useFolderNavigation<Segment>({})
+const uiStore = useUiStore()
+const nav = useRememberedFileLibraryNavigation({
+  host: 'desktop',
+  restore: typeof uiStore.pendingFileTarget?.pathFile?.directoryId !== 'string',
+  valid: (entry): entry is Segment =>
+    !!entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string'
+    && 'name' in entry && typeof entry.name === 'string'
+    && (!('target' in entry) || (!!entry.target && typeof entry.target === 'object'
+      && 'directoryId' in entry.target && typeof entry.target.directoryId === 'string'
+      && 'relativePath' in entry.target && typeof entry.target.relativePath === 'string')),
+})
 const { folderStack: breadcrumbs, canGoBack, canGoForward } = nav
 const current = computed(() => breadcrumbs.value.at(-1))
 const target = computed(() => current.value?.target ?? null)
@@ -100,7 +110,7 @@ async function loadProjects() {
     projectsPending.value = false
   }
 }
-watch(isProjects, active => { if (active) void loadProjects() })
+watch(isProjects, active => { if (active) void loadProjects() }, { immediate: true })
 const selection = usePathFileSelection({
   target, container: main, getEntries: () => files.value?.selectableEntries() ?? [],
   getSelectedEntries: () => files.value?.selectedEntries() ?? [],
@@ -157,7 +167,6 @@ function openLocation(folder: FolderCardMeta) {
   }
 }
 
-const uiStore = useUiStore()
 watch(() => uiStore.pendingFileTarget, target => {
   const file = target?.pathFile
   if (!file || typeof file.directoryId !== 'string') return
@@ -269,7 +278,7 @@ async function createFolder() {
         left: selectionRect.left + 'px', top: selectionRect.top + 'px',
         width: selectionRect.width + 'px', height: selectionRect.height + 'px',
       }" />
-      <PathFiles v-if="target" ref="files" :directory-id="target.directoryId" :relative-path="target.relativePath"
+      <PathFiles v-if="target" ref="files" remember-expansion="desktop" :directory-id="target.directoryId" :relative-path="target.relativePath"
         :runtime-surface-id="surfaceId" :view-mode="viewMode" :sort-key="sortKey" :sort-dir="sortDir" :reload="reload"
         native-file-drag :cut-paths="cutPaths" :selected-paths="selectedPaths" :preview-paths="previewPaths" :selection-mode="selectionMode"
         @open-directory="openDirectory" @sort-select="onSortSelect" @select="selection.select"

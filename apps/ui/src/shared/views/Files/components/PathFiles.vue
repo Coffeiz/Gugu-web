@@ -197,7 +197,6 @@ import PageSkeleton from '@/components/common/feedback/skeleton/PageSkeleton.vue
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
-import FileBrowserEmptyState from '@/components/common/file-browser/FileBrowserEmptyState.vue'
 import FileBrowserContextMenu from '@/components/common/file-browser/FileBrowserContextMenu.vue'
 import FileInfoPopup from '@/components/common/file-browser/FileInfoPopup.vue'
 import FileBrowserGrid from '@/components/common/file-browser/FileBrowserGrid.vue'
@@ -229,6 +228,7 @@ import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
 import { accountBoundaryEpoch } from '@/utils/accountBoundary'
+import { readExpandedFilePaths, saveExpandedFilePaths } from '@/utils/fileLibraryState'
 import { fmtBytes } from '@/utils/fileSize'
 import { splitName } from '@/utils/fileParse'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
@@ -243,6 +243,7 @@ const props = defineProps<{
   sortKey: string
   sortDir: 'asc' | 'desc'
   reload: number
+  rememberExpansion?: 'desktop' | 'web'
   cutPaths?: ReadonlySet<string>
   selectionMode?: boolean
   nativeFileDrag?: boolean
@@ -329,6 +330,8 @@ const sortedEntries = computed(() => sortEntries(entries.value))
 
 const listBrowser = ref<InstanceType<typeof FileBrowserList> | null>(null)
 const openPaths = ref(new Set<string>())
+const expansionLocation = computed(() => props.rememberExpansion
+  ? JSON.stringify([props.rememberExpansion, props.directoryId, props.relativePath]) : undefined)
 const treePending = ref(new Set<string>())
 const treeEntries = ref(new Map<string, PathFileEntry[]>())
 const treeChildren = computed(() => new Map([...treeEntries.value].map(([path, children]) => [path, sortEntries(children)])))
@@ -350,6 +353,8 @@ async function toggleFolder(entry: PathFileEntry) {
   if (treePending.value.has(path)) return
   const opening = !openPaths.value.has(path)
   const generation = request
+  const epoch = accountBoundaryEpoch.value
+  const location = expansionLocation.value
   const pendingPaths = treePending.value
   pendingPaths.add(path)
   try {
@@ -365,7 +370,12 @@ async function toggleFolder(entry: PathFileEntry) {
     if (!root || !content) return
     await runtime.runGroupToggle({
       root, content, opening,
-      mutate: () => { if (opening) openPaths.value.add(path); else openPaths.value.delete(path) },
+      mutate: () => {
+        if (generation !== request || epoch !== accountBoundaryEpoch.value || location !== expansionLocation.value) return
+        if (opening) openPaths.value.add(path)
+        else openPaths.value.delete(path)
+        if (location) saveExpandedFilePaths(location, openPaths.value)
+      },
       waitForLayout: nextTick,
       duration: 250,
       easing: 'cubic-bezier(.22,1,.36,1)',
@@ -387,7 +397,7 @@ async function refreshTree(items: readonly PathFileEntry[], directory: PathDirec
       await refreshTree(children, directory, generation)
     } catch {
       if (generation !== request) return
-      openPaths.value.delete(path)
+      if (!expansionLocation.value) openPaths.value.delete(path)
       treeEntries.value.delete(path)
     }
   }))
@@ -401,7 +411,8 @@ async function load(reconnect = false) {
   const location = { directory: props.directoryId, path: props.relativePath, epoch: accountBoundaryEpoch.value }
   if (previousLocation?.directory !== location.directory || previousLocation.path !== location.path
     || previousLocation.epoch !== location.epoch) {
-    openPaths.value.clear()
+    const key = expansionLocation.value
+    openPaths.value = key ? readExpandedFilePaths(key) : new Set<string>()
     treePending.value = new Set<string>()
     treeEntries.value.clear()
     entries.value = []
@@ -432,7 +443,7 @@ async function load(reconnect = false) {
     if (generation === request) {
       if (JSON.stringify(entries.value) !== JSON.stringify(listed)) entries.value = listed
       loaded.value = true
-      await refreshTree(listed, location.directory, generation)
+      if (props.viewMode === 'list') await refreshTree(listed, location.directory, generation)
     }
   } catch (cause) {
     if (generation === request) {
@@ -460,6 +471,9 @@ useFileWatch(() => pathFilesApi.watchDirectoryUrl?.({
 })
 
 watch([() => props.directoryId, () => props.relativePath, () => props.reload, accountBoundaryEpoch], () => load(), { immediate: true })
+watch(() => props.viewMode, mode => {
+  if (mode === 'list' && loaded.value && !pending.value) void refreshTree(entries.value, props.directoryId, request)
+})
 watch([() => props.directoryId, () => props.relativePath, accountBoundaryEpoch], () => {
   cancelRename()
   contextEntry.value = null

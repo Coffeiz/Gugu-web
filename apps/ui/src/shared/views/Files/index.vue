@@ -91,6 +91,7 @@
 
         <!-- ── 回收站视图 ── -->
         <PathFiles v-if="workspaceTarget"
+          remember-expansion="web"
           ref="workspaceFiles" :runtime-surface-id="runtimeBrowserSurfaceId"
           :directory-id="workspaceTarget.directoryId" :relative-path="workspaceTarget.relativePath"
           :view-mode="viewMode" :sort-key="workspaceSortKey" :sort-dir="workspaceSortDir" :reload="workspaceReload"
@@ -155,6 +156,7 @@ import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue
 import PageSkeleton from '@/components/common/feedback/skeleton/PageSkeleton.vue'
 
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { useI18n } from 'vue-i18n'
 import FileStorageUsage from '@/components/common/file-browser/FileStorageUsage.vue'
 import FileTrashToolbarActions from '@/components/common/file-browser/FileTrashToolbarActions.vue'
@@ -264,8 +266,8 @@ const {
   navPath, canGoBack, canGoForward,
   goBack: rawGoBack, goForward: rawGoForward,
   currentType, currentSeg, projectSeg, canUpload,
-  saveNav, enterFolder: rawEnterFolder, navigateTo: rawNavigateTo, restoreNav,
-} = useFilesNav({ loadContents, clearSelection })
+  setPath, enterFolder: rawEnterFolder, navigateTo: rawNavigateTo,
+} = useFilesNav({ loadContents, clearSelection, restore: !uiStore.pendingFileTarget })
 
 function enterFolder(folder: FolderCard): void { withDirectNav(() => rawEnterFolder(folder)) }
 function openWorkspaceDirectory(directory: WorkspaceDirectory): void {
@@ -336,9 +338,7 @@ function goForward(): void { withDirectNav(() => rawGoForward()) }
 const { jumpToTarget, consumePendingTarget } = useFileLibraryNavigation({
   projectStore,
   uiStore,
-  navPath,
-  saveNav,
-  loadContents,
+  setPath,
   clearSelection,
   mainRef,
 })
@@ -375,12 +375,17 @@ const sortedContents = useFileLibrarySorting({ contents, currentType, sortKey, s
 
 onMounted(async () => {
   fetchStorage()
-  // 顶栏搜索点了文件/文件夹：优先定位到目标目录，不走 restoreNav
+  // 顶栏明确选择的目标优先于上次打开的目录。
   const target = consumePendingTarget()
+  if (!target) loadContents()
+  const epoch = getAccountBoundaryEpoch()
+  const initialPath = navPath.value
   if (target?.workspaceDirectoryId == null && projectStore.projects.length === 0) {
     await projectStore.fetchProjects?.()
   }
-  if (target) { jumpToTarget(target) } else { restoreNav(); loadContents() }
+  if (epoch !== getAccountBoundaryEpoch() || navPath.value !== initialPath) return
+  if (target) jumpToTarget(target)
+  else if (['projects', 'status', 'year', 'month'].includes(currentType.value)) loadContents()
 })
 
 // 已在文件库页时再点搜索结果 → 监听信号直接定位
