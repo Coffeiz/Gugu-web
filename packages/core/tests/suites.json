@@ -21,6 +21,7 @@
   "tests/agent/tools/owner-session.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/agent/memory/owner-reflection.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/agent/tools/send-file.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/agent/tools/image-generation.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/agent/tools/group-context.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/im/memory-search-scopes.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/im/shortcut.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
@@ -496,6 +497,7 @@
     "purpose": "contract"
   },
   "tests/agent/sessions/delete.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
+  "tests/agent/sessions/image-generation-status.test.ts": {"markers": [], "layer": "L1", "purpose": "contract"},
   "tests/agent/sessions/application.postgres.test.ts": {
     "markers": [
       "external_service"

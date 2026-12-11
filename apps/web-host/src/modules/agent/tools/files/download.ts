@@ -172,8 +172,12 @@ export function createWebAgentDiskDownloadTool(options: {
   lease: AgentDispatchLease
   storageRoot: string
   open: WebDownloadPort['open']
+  authorizeImOwner?: () => Promise<boolean>
 }) {
-  const authority = createWebAgentRagRunAuthorization(options.pool, options.lease, { enabledWebDownload: true })
+  const { input, identity } = options.lease
+  const imOwner = input.source === 'im' && input.im.chatType === 'c2c' ? options.authorizeImOwner : undefined
+  const authority = imOwner ? undefined
+    : createWebAgentRagRunAuthorization(options.pool, options.lease, { enabledWebDownload: true })
   return createWebDownloadTool({
     fixedDestination: true,
     allowFolderPath: true,
@@ -182,7 +186,12 @@ export function createWebAgentDiskDownloadTool(options: {
     async prepare({ folderPath }, scope) {
       const { ownerId } = scope.identity
       const files = createWorkspaceFileReads(options.pool, options.storageRoot)
-      const authorized = () => authority.authorize(scope.identity, 'web_download', scope.signal)
+      const authorized = async () => {
+        scope.signal.throwIfAborted()
+        if (imOwner) return scope.identity.ownerId === identity.ownerId && scope.identity.sessionId === identity.sessionId
+          && scope.identity.runId === identity.runId && await imOwner()
+        return await authority?.authorize(scope.identity, 'web_download', scope.signal) === true
+      }
       if (!await authorized()) return { error: '下载运行授权已失效' }
       const readFolder = async () => folderPath === undefined ? null
         : (await files.reference(ownerId, 'personal', folderPath, undefined, 'folder').catch(error => {

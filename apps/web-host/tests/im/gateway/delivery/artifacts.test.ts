@@ -133,7 +133,7 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
     await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,source text,bot_id text,chat_type text,chat_id text);
       CREATE TABLE conversation_messages(id integer,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
       CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id text,chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
-      CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint)`)
+      CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint,kind text DEFAULT 'binary')`)
     await pool.query("INSERT INTO conversation_sessions VALUES(91,$1,'web',NULL,NULL,NULL)", [owner])
     const db = pool
     for (const kind of ['telegram', 'feishu', 'qq', 'wechat'] as const) {
@@ -151,6 +151,15 @@ test('真实隔离PG/FS→四平台真实sender/client协议，附件引用受Ru
         assert.equal(await send({ identity: c.identity, deliveryId: 'later', artifact: { attach_id: 'attachment' } }), 'rejected', kind)
         assert.equal(p.requests.length, count)
         if (kind === 'telegram') {
+          await db.query(`UPDATE chat_attachments SET message_id=11,platform='web',kind='image',
+            ext='png',mime='image/png',extra=$1`, [{ generated_image_run_id: c.identity.runId }])
+          assert.equal(deliveryOutcome(await send({ identity: c.identity, deliveryId: 'generated', artifact: { attach_id: 'attachment' } })), 'accepted')
+          assert.match(p.requests.at(-1)?.url ?? '', /\/sendPhoto$/u)
+          await db.query('UPDATE chat_attachments SET extra=$1', [{ generated_image_run_id: 'another-run' }])
+          const generatedCount = p.requests.length
+          assert.equal(await send({ identity: c.identity, deliveryId: 'wrong-run', artifact: { attach_id: 'attachment' } }), 'rejected')
+          assert.equal(p.requests.length, generatedCount)
+          await db.query(`UPDATE chat_attachments SET platform='telegram',kind='binary',ext='txt',mime='text/plain'`)
           const groupScope: ImAttachmentScope = { ...c.scope, chatType: 'group', chatId: '-777' }
           const groupActor = resolveImActor({ ...groupScope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'member', allowedToolNames: ['send_item', 'read_file'] }))
           await db.query("UPDATE conversation_sessions SET source='telegram',bot_id='91',chat_type='group',chat_id='-777'")

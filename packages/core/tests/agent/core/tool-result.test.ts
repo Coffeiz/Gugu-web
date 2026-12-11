@@ -2,6 +2,19 @@ import { describe,expect,it } from 'vitest'
 import { projectPersistentToolInput } from "../../../src/agent/runner/tool-projection.js"
 import { projectPersistentToolResult,redactToolError } from "../../../src/agent/index.js"
 
+it('会话生图详情保留提示词、参考图和输出参数，同时清理凭据', () => {
+  const input = {
+    prompt: '画一个正方形的风景'.repeat(2500),
+    reference_images: [{ path: '/workspace/example.png' }],
+    n: 1,
+    aspect_ratio: '1:1',
+    output_format: 'png',
+  }
+  expect(projectPersistentToolInput({ ...input, api_key: 'synthetic-key' }, 'generate_image')).toEqual({
+    ...input, api_key: '[已隐藏]',
+  })
+})
+
 describe('网页抓取输入的会话展示', () => {
   it('只公开指定请求头，清理引用地址并保留原始参数', () => {
     const referer = 'https://synthetic:synthetic@example.test/watch?token=synthetic#section'

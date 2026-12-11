@@ -1510,7 +1510,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
     enabled: () => false,
   }
   const selected = ['call_tool', 'create_skill', 'update_skill', 'delete_skill', 'note_create', 'note_update', 'open_item',
-    'delete_scheduled_task', 'manage_mcp_servers', 'web_search', 'similar_image_search', 'deep_research']
+    'delete_scheduled_task', 'manage_mcp_servers', 'web_search', 'similar_image_search', 'deep_research', 'synthetic_owner_tool']
   const onlySelected = (names: readonly string[]) => selected.filter(name => names.includes(name))
   const signal = new AbortController().signal
   const missing = createAuthorizedWebAgentProductionRagRunPorts(options)
@@ -1527,12 +1527,15 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
     webSearch: tool('web_search'), similarImageSearch: tool('similar_image_search'), deepResearch: tool('deep_research'),
     mcpManagement: tool('manage_mcp_servers'), skillDelete: tool('delete_skill'),
     scheduledTaskDelete: tool('delete_scheduled_task'),
+    imageGeneration: tool('synthetic_owner_tool'),
   })
   assert.deepEqual(onlySelected((await equipped.configuration(identity, signal)).toolNames), selected)
   assert.deepEqual(onlySelected((await equipped.toolRegistry.capabilities(identity)).map(def => def.name)), selected)
   const scope = { identity, roundId: '1', signal, resolution: null, async execute(): Promise<never> { throw new Error('不执行进程') } }
   const call = { id: 'manage-mcp', name: 'manage_mcp_servers', input: { action: 'list' } }
   assert.equal((await equipped.toolRegistry.tools.dispatch(call, scope)).kind, 'completed')
+  const newTool = await equipped.toolRegistry.tools.dispatch({ id: 'synthetic', name: 'synthetic_owner_tool', input: {} }, scope)
+  assert.deepEqual(newTool.kind === 'completed' ? newTool.value : null, { name: 'synthetic_owner_tool' })
   const presented = await equipped.toolRegistry.tools.dispatch({ id: 'present', name: 'open_item', input: { kind: 'file', item: '/personal/preview.pdf' } }, scope)
   assert.deepEqual(presented.kind === 'completed' ? presented.value : null, {
     ok: true, open_in_browser: true, message: '点击链接打开《preview.pdf》。', link: 'gugu://open-object/file/path-preview', name: 'preview', ext: 'pdf',

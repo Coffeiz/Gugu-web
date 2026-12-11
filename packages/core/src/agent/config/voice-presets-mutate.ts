@@ -2,9 +2,9 @@ import {DEEPSEEK_ASR_MODEL,deepseekAsrEndpoint} from '../providers/deepseek/asr.
 import {maskSecret} from '../../shared/secret-mask.js'
 import {length,strip} from '../../shared/values.js'
 type Document=Record<string,unknown>
-export type VoicePresetMutator=<T>(work:(document:Document)=>T)=>Promise<T>
+export type VoicePresetMutator=<T>(work:(document:Document)=>T,options?:{allowCreate?:boolean})=>Promise<T>
 export class VoicePresetMutationError extends Error {constructor(readonly statusCode:404|422,message:string){super(message)}}
-export class VoicePresetMutationUnavailable extends Error {readonly statusCode=503;constructor(){super('暂时无法保存语音模型配置')}}
+export class VoicePresetMutationUnavailable extends Error {readonly statusCode=503;constructor(cause?:unknown){super('暂时无法保存语音模型配置',{cause})}}
 const fields=['provider','api_key','base_url','model','api_format','dashscope_service'] as const
 const choices:Record<string,readonly string[]>={provider:['openai','qwen','minimax','deepseek','local'],api_format:['openai','dashscope','minimax-asr','deepseek-asr'],dashscope_service:['qwen3-asr','qwen-audio','fun-asr']}
 const record=(value:unknown):value is Document=>value!==null && typeof value==='object' && !Array.isArray(value)
@@ -47,10 +47,10 @@ function collection(document:Document):Document&{items:Document[]} {
 }
 function itemResponse(item:Document,active:unknown){return {...item,api_key:maskSecret(String(item.api_key||'')),has_api_key:Boolean(item.api_key),active:String(item.id||'')===String(active||'')}}
 export function createVoicePresetMutations(mutate:VoicePresetMutator,generateId:()=>string) {
- const commit=async<T>(work:(document:Document)=>T):Promise<T>=>{try{return await mutate(work)}catch(error){if(error instanceof VoicePresetMutationError)throw error;throw new VoicePresetMutationUnavailable()}}
+ const commit=async<T>(work:(document:Document)=>T,options?:{allowCreate?:boolean}):Promise<T>=>{try{return await mutate(work,options)}catch(error){if(error instanceof VoicePresetMutationError)throw error;throw new VoicePresetMutationUnavailable(error)}}
  const find=(presets:Document&{items:Document[]},id:string)=>{const item=presets.items.find(row=>String(row.id)===id);if(!item)throw new VoicePresetMutationError(404,'语音模型配置不存在');return item}
  return {
-  async create(body:unknown){const values=parse(body,false),item=normalized({id:generateId(),...values});return commit(document=>{const presets=collection(document);presets.items.push(item);if(!presets.active_id)presets.active_id=item.id;return {active_id:presets.active_id,item:itemResponse(item,presets.active_id)}})},
+  async create(body:unknown){const values=parse(body,false),item=normalized({id:generateId(),...values});return commit(document=>{const presets=collection(document);presets.items.push(item);if(!presets.active_id)presets.active_id=item.id;return {active_id:presets.active_id,item:itemResponse(item,presets.active_id)}},{allowCreate:true})},
   async update(id:string,body:unknown){const patch=parse(body,true);return commit(document=>{
    const presets=collection(document),item=find(presets,id)
    if(item.api_key&&!patch.api_key && ((patch.provider||item.provider)!==item.provider || String(patch.base_url??item.base_url).replace(/\/+$/,'')!==String(item.base_url).replace(/\/+$/,'')))invalid('服务商或地址已变更，请重新填写 API Key')

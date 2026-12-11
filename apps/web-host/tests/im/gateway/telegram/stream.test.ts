@@ -98,8 +98,8 @@ test('草稿明确失败仅禁预览，仍需正式final；工具只投可信摘
     await push(stream, event(3, 'tool_done', { name: 'get_project', toolCallId: 'synthetic-failure', status: 'error' }))
     await push(stream, event(4, 'final', { text: '正式回复', status: 'completed' }))
     assert.equal(p.calls.filter(call => call.method === 'sendMessageDraft').length, 1)
-    assert.equal(texts(p).length, 1); assert.match(texts(p)[0]!, /查询项目列表完成/)
-    assert.match(texts(p)[0]!, /项目详情未完成/)
+    assert.equal(texts(p).length, 1); assert.match(texts(p)[0]!, /查询项目列表：完成/)
+    assert.match(texts(p)[0]!, /项目详情：未完成/)
     assert.equal((texts(p)[0]!.match(/未完成/g) ?? []).length, 1)
     assert.doesNotMatch(JSON.stringify(p.calls), /synthetic-credential-do-not-send/)
   } finally { await stream.close(); await p.api.close() }
@@ -116,7 +116,7 @@ test('Python分轮基线：隐藏中间轮只正式发送最终轮，开启时�
         event(6, 'final', { text: '最终回复', status: 'completed' })]
       for (const value of values) { p.tick(1100); assert.equal(await push(stream, value), 'accepted') }
       assert.equal(texts(p).length, 1)
-      assert.match(texts(p)[0]!, /最终回复/); assert.match(texts(p)[0]!, /lookup完成/)
+      assert.match(texts(p)[0]!, /最终回复/); assert.match(texts(p)[0]!, /lookup：完成/)
       if (showIntermediateReplies) assert.match(texts(p)[0]!, /中间过程/)
       else assert.doesNotMatch(texts(p)[0]!, /中间过程/)
       assert.doesNotMatch(JSON.stringify(p.calls), /不得外发结果/)
@@ -434,9 +434,9 @@ test('Telegram 仅长工具模式在同一份草稿和最终回复中保留长�
     for (const value of batch) { p.tick(1100); assert.equal(await push(stream, value), 'accepted') }
     const drafts = p.calls.filter(call => call.method === 'sendMessageDraft').map(call => JSON.parse(call.body.toString()))
     assert.equal(new Set(drafts.map(draft => draft.draft_id)).size, 1)
-    assert.ok(drafts.some(draft => draft.text.includes('slow完成')))
+    assert.ok(drafts.some(draft => draft.text.includes('slow：完成')))
     assert.equal(texts(p).length, 1)
-    assert.match(texts(p)[0]!, /slow完成/)
+    assert.match(texts(p)[0]!, /slow：完成/)
     assert.doesNotMatch(texts(p)[0]!, /fast/)
   } finally { await stream.close(); await p.api.close() }
 })

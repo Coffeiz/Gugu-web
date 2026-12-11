@@ -4,12 +4,6 @@ import { desktopDeepResearchInput, desktopSimilarImageHostInput } from '@gugu/co
 import type { createRemoteSessionStore } from '../auth/store.js'
 import { DesktopError } from '../core-host.js'
 
-const methods = new Set([
-  'agent.search.deep_research.available', 'agent.search.similar_image_search.available',
-  'agent.search.deep_research', 'agent.search.similar_image_search',
-])
-export const isDesktopPaidSearchMethod = (method: string) => methods.has(method)
-
 export function createDesktopPaidSearchHost(
   sessions: ReturnType<typeof createRemoteSessionStore>,
   request: typeof fetch,

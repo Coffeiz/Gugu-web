@@ -1,10 +1,11 @@
+import { createDesktopHostRpcDispatcher } from '@gugu/core/desktop/host-rpc'
 import { createLocalWorkspaceSync } from '../../src/main/auth/local-seed.ts'
 import { desktopMediaTools, desktopMediaToolsDirectory } from '../../src/main/agent/media-tools.ts'
 import { createDesktopImVoiceTranscriber, createDesktopVoiceTranscriber } from '../../src/main/agent/auxiliary-model.ts'
 import { transcribeDesktopToolAudio } from '../../src/main/agent/media-transcription.ts'
 import { createImAudioProcessor } from '@gugu/gateway/media/audio'
 import { bindDesktopScheduledIm } from '../../src/main/schedules/im.ts'
-import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from '../../src/main/agent/paid-search-host.ts'
+import { createDesktopPaidSearchHost } from '../../src/main/agent/paid-search-host.ts'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
 import { createDesktopMailService } from '../../src/main/mail/index.ts'
 import { createDesktopProjectSync, createProjectSyncSchedule } from '../../src/main/auth/project-sync.ts'
@@ -32,6 +33,7 @@ import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWec
 import { agentModelPreviewPath, agentSessionPreviewPath, previewAttachmentPath } from '@gugu/desktop-contracts'
 import { desktopPreviewRoutes } from '../../../../packages/desktop-contracts/src/preview-routes.ts'
 import { streamPreviewRunChanges } from '../../src/main/agent/preview-run-changes.ts'
+import { createDesktopCloudImage } from '../../src/main/agent/cloud/image.ts'
 import { createDesktopCloudVoice } from '../../src/main/agent/cloud/voice.ts'
 import { createDesktopRecordingTranscriber } from '../../src/main/agent/voice-recording.ts'
 import { createDesktopRuntimeLog, desktopLogSinks } from '../../src/main/log/index.ts'
@@ -51,7 +53,7 @@ import { DESKTOP_CHANNELS, MAX_FRAME } from '@gugu/core/desktop'
 import { CoreHost, DesktopError, desktopReply, verifyArtifact } from '../../src/main/core-host.ts'
 import { desktopAgentAttachmentHandlers, readDesktopAgentAttachment, removeDesktopAgentAttachmentFiles } from '../../src/main/agent/attachments.ts'
 import { handlePreviewAttachment } from '../../src/main/agent/preview-attachments.ts'
-import { auxiliaryModelHandlers, createDesktopEmbeddingResolver } from '../../src/main/agent/auxiliary-model.ts'
+import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver } from '../../src/main/agent/auxiliary-model.ts'
 import { agentModelHandlers, agentSessionHandlers } from '../../src/main/agent/ipc.ts'
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../../src/main/agent/model.ts'
 import { createDesktopTelegramGateway } from '../../src/main/im/gateway/platforms/telegram/index.ts'
@@ -162,70 +164,92 @@ export function desktopCorePreview(desktopRoot) {
             throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')
           }
           host.onProjectWrite = reason => projectSyncSchedule?.wake(reason)
-          host.setHostRequestHandler(async ({ method, params, signal }) => {
-            if (method === 'agent.memory.compaction.delegated') return await memorySync?.delegated() ?? false
-            if (method === 'agent.memory.history.changed') { memorySync?.wake(); return null }
-            if (method === 'agent.log.append' && params.diagnostic === true && typeof params.line === 'string'
-              && /^\{"event":"scheduled_instruction_failed","phase":"(?:targets|execution)","category":"[a-z_]{1,32}"\}\n$/u.test(params.line)) {
+          const unsupported = () => { throw new DesktopError('unsupported', '浏览器预览未配置此宿主能力') }
+          const scheduledImRpc = (params, signal, method) =>
+            desktopScheduledImRequest(method, params, signal) ?? scheduledIm(method, params, signal)
+          const paidSearchRpc = (params, signal, method) => paidSearch(method, params, signal)
+          const groupGateway = platform => platform === 'qq' ? qq : platform === 'feishu' ? feishu
+            : platform === 'telegram' ? telegram : undefined
+          const hasProjectId = params => Object.keys(params).length === 1
+            && Number.isSafeInteger(params.projectId) && params.projectId > 0
+          host.setHostRequestHandler(createDesktopHostRpcDispatcher({
+            'agent.memory.compaction.delegated': async () => await memorySync?.delegated() ?? false,
+            'agent.memory.history.changed': () => {
+              memorySync?.wake()
+              return null
+            },
+            'agent.log.append': params => {
+              if (params.diagnostic !== true || typeof params.line !== 'string'
+                || !/^\{"event":"scheduled_instruction_failed","phase":"(?:targets|execution)","category":"[a-z_]{1,32}"\}\n$/u.test(params.line))
+                return unsupported()
               diagnostic(params.line)
               return null
-            }
-            if (method === 'agent.tools.policy' && Object.keys(params).length === 0) return { disabledTools: [] }
-            if (method.startsWith('agent.schedules.im.')) return desktopScheduledImRequest(method, params, signal) ?? scheduledIm(method, params, signal)
-            if (method === 'agent.im.sendLinks') return imAttachments.sendLinks(params, signal)
-            if (method === 'agent.im.authorizeGroupTool' || method === 'agent.im.readGroupMemoryContext') {
-              const gateway = params.platform === 'qq' ? qq : params.platform === 'feishu' ? feishu
-                : params.platform === 'telegram' ? telegram : undefined
-              return method === 'agent.im.authorizeGroupTool'
-                ? await gateway?.authorizeGroupTool(params, signal) ?? false
-                : await gateway?.readGroupMemoryContext(params, signal) ?? null
-            }
-            if (method === 'agent.im.snapshot') {
+            },
+            'agent.media.imageGeneration': async (params, signal) => {
+              if (Object.keys(params).length !== 0) return unsupported()
+              return await resolveImageGeneration() ?? await cloudImage.configuration(signal).catch(() => null)
+            },
+            'agent.media.generateCloudImage': (params, signal) => cloudImage.generate(params, signal),
+            'agent.tools.policy': params => Object.keys(params).length === 0 ? { disabledTools: [] } : unsupported(),
+            'agent.schedules.im.privateTarget': scheduledImRpc,
+            'agent.schedules.im.decodeGroup': scheduledImRpc,
+            'agent.schedules.im.groupCatalog': scheduledImRpc,
+            'agent.schedules.im.authorize': scheduledImRpc,
+            'agent.schedules.im.deliver': scheduledImRpc,
+            'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
+            'agent.im.authorizeGroupTool': async (params, signal) =>
+              await groupGateway(params.platform)?.authorizeGroupTool(params, signal) ?? false,
+            'agent.im.readGroupMemoryContext': async (params, signal) =>
+              await groupGateway(params.platform)?.readGroupMemoryContext(params, signal) ?? null,
+            'agent.im.snapshot': async (_params, signal) => {
               const channels = await Promise.all(['feishu', 'qq', 'wechat', 'telegram'].map(async platform =>
-                [platform, Boolean(await (desktopScheduledImRequest('agent.schedules.im.privateTarget', { platform }, signal)
-                ?? scheduledIm('agent.schedules.im.privateTarget', { platform }, signal)))]))
+                [platform, Boolean(await scheduledImRpc({ platform }, signal, 'agent.schedules.im.privateTarget'))]))
               return Object.fromEntries(channels)
-            }
-            if (method === 'agent.memory.resolveEmbedding') return await resolveEmbedding() ?? null
-            if (method === 'agent.schedules.model' && Object.keys(params).length === 0) return model.resolveRunModelSelection()
-            if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)
-              return model.resolveReflectionModel(params.modelIdentity, params.modelId)
-            if (isDesktopPaidSearchMethod(method)) return paidSearch(method, params, signal)
-            if (method === 'agent.email.accounts' && Object.keys(params).length === 0) return desktopMail.listAccounts()
-            if (method === 'agent.email.list') return desktopMail.listForAgent(params, signal)
-            if (method === 'agent.email.attachments') return desktopMail.inspectAgentAttachments(params, signal)
-            if (method === 'agent.email.send') return desktopMail.sendForAgent(params, signal)
-            if (method === 'agent.files.workspaceList' && Object.keys(params).length === 0) return files.agentWorkspaceList()
-            if (Object.keys(params).length === 1 && Number.isSafeInteger(params.projectId) && params.projectId > 0) {
-              if (method === 'agent.files.projectWorkspaceBinding') return files.handlers[DESKTOP_CHANNELS.files]({
+            },
+            'agent.memory.resolveEmbedding': async () => await resolveEmbedding() ?? null,
+            'agent.schedules.model': params =>
+              Object.keys(params).length === 0 ? model.resolveRunModelSelection() : unsupported(),
+            'agent.memory.resolveReflectionModel': params => Object.keys(params).length === 2
+              ? model.resolveReflectionModel(params.modelIdentity, params.modelId) : unsupported(),
+            'agent.search.deep_research': paidSearchRpc,
+            'agent.search.deep_research.available': paidSearchRpc,
+            'agent.search.similar_image_search': paidSearchRpc,
+            'agent.search.similar_image_search.available': paidSearchRpc,
+            'agent.email.accounts': params => Object.keys(params).length === 0 ? desktopMail.listAccounts() : unsupported(),
+            'agent.email.list': (params, signal) => desktopMail.listForAgent(params, signal),
+            'agent.email.attachments': (params, signal) => desktopMail.inspectAgentAttachments(params, signal),
+            'agent.email.send': (params, signal) => desktopMail.sendForAgent(params, signal),
+            'agent.files.workspaceList': params => Object.keys(params).length === 0 ? files.agentWorkspaceList() : unsupported(),
+            'agent.files.projectWorkspaceBinding': params => {
+              if (!hasProjectId(params)) return unsupported()
+              return files.handlers[DESKTOP_CHANNELS.files]({
                 action: 'project-workspace-binding', projectId: params.projectId, directoryId: params.directoryId, bound: params.bound,
               })
-              if (method === 'agent.files.projectOverview') return files.agentProjectFileOverview(params.projectId, signal)
-              if (method === 'agent.files.projectPath') return files.agentProjectFilePath(params.projectId)
-            }
-            if (method === 'agent.files.workspaceRoot' && Object.keys(params).length === 1 && typeof params.directoryId === 'string')
-              return files.agentWorkspaceRoot(params.directoryId)
-            if (method === 'agent.files.libraryFileReference')
-              return files.agentLibraryFileReference(params, signal)
-            if (method === 'agent.files.present' && params.referenceOnly === true)
-              return files.agentPresentFileReference(params, signal)
-            if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
-              && typeof params.path === 'string' && params.path.length <= 4096 && params.referenceOnly === true)
-              return files.openAgentFolder(params.path, signal)
-            if (method === 'agent.files.globalSearch') return files.globalFileSearch(params.queries, params.mode, params.perType, signal)
-            if (method === 'agent.files.searchReferences' && Object.keys(params).length === 1
-              && typeof params.query === 'string' && params.query.length <= 4096)
-              return files.handlers[DESKTOP_CHANNELS.files]({ action: 'search', query: params.query })
-            if (method === 'agent.files.resolveWorkspaceReference' && Object.keys(params).length === 1 && typeof params.id === 'string')
-              return files.resolveWorkspaceReference(params.id)
-            if (method === 'agent.files.resolveDroppedReference') return null
-            if (method === 'agent.media.transcribe')
-              return transcribeDesktopToolAudio(params, signal, (input, requestSignal) => transcribeToolAudio({
+            },
+            'agent.files.projectOverview': (params, signal) =>
+              hasProjectId(params) ? files.agentProjectFileOverview(params.projectId, signal) : unsupported(),
+            'agent.files.projectPath': params => hasProjectId(params) ? files.agentProjectFilePath(params.projectId) : unsupported(),
+            'agent.files.workspaceRoot': params => Object.keys(params).length === 1 && typeof params.directoryId === 'string'
+              ? files.agentWorkspaceRoot(params.directoryId) : unsupported(),
+            'agent.files.libraryFileReference': (params, signal) => files.agentLibraryFileReference(params, signal),
+            'agent.files.present': (params, signal) =>
+              params.referenceOnly === true ? files.agentPresentFileReference(params, signal) : unsupported(),
+            'agent.files.openFolder': (params, signal) => Object.keys(params).length === 2
+              && typeof params.path === 'string' && params.path.length <= 4096 && params.referenceOnly === true
+              ? files.openAgentFolder(params.path, signal) : unsupported(),
+            'agent.files.globalSearch': (params, signal) => files.globalFileSearch(params.queries, params.mode, params.perType, signal),
+            'agent.files.searchReferences': params => Object.keys(params).length === 1
+              && typeof params.query === 'string' && params.query.length <= 4096
+              ? files.handlers[DESKTOP_CHANNELS.files]({ action: 'search', query: params.query }) : unsupported(),
+            'agent.files.resolveWorkspaceReference': params => Object.keys(params).length === 1 && typeof params.id === 'string'
+              ? files.resolveWorkspaceReference(params.id) : unsupported(),
+            'agent.files.resolveDroppedReference': () => null,
+            'agent.media.transcribe': (params, signal) =>
+              transcribeDesktopToolAudio(params, signal, (input, requestSignal) => transcribeToolAudio({
                 type: 'audio', raw: input.bytes, mime: input.mime, ext: input.ext,
-              }, requestSignal))
-            if (method === 'network.resolveProxy') return previewProxy(new URL(params.origin)) ?? null
-            throw new DesktopError('unsupported', '浏览器预览未配置此宿主能力')
-          })
+              }, requestSignal)),
+            'network.resolveProxy': params => previewProxy(new URL(params.origin)) ?? null,
+          }, unsupported))
           return host
         })
         let activeManifest
@@ -278,6 +302,8 @@ export function desktopCorePreview(desktopRoot) {
           const settings = await lifecycle.request('preferences.desktop.get')
           return settings.useSystemProxy ? previewProxy(url) : undefined
         }
+        const resolveImageGeneration = createDesktopImageGenerationResolver(credentialDirectory, encryption)
+        const cloudImage = createDesktopCloudImage({ read: () => remoteSessions.read() }, fetch)
         const cloudVoice = createDesktopCloudVoice({ read: () => remoteSessions.read() }, fetch)
         const audio = createImAudioProcessor(desktopMediaTools(mediaToolsDirectory))
         const transcribeToolAudio = createDesktopVoiceTranscriber(credentialDirectory, encryption, audio, resolveModelProxy, cloudVoice)

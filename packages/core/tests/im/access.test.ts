@@ -172,6 +172,20 @@ test('表情回应只向飞书暴露并执行，发现与派发均复用共享�
   }
 })
 
+test('生图发现及执行只对已验证的主人私聊开放', () => {
+  const actor = resolveImActor(input, resolve)
+  const owner = { ...actor, chatType: 'c2c' as const, role: 'owner' as const, verifiedOwner: true }
+  assert.deepEqual(imVisibleToolNames(owner, ['generate_image']), ['generate_image'])
+  for (const denied of [
+    { ...owner, chatType: 'group' as const },
+    { ...owner, verifiedOwner: false },
+    { ...owner, role: 'member' as const, allowedToolNames: ['generate_image'] },
+  ]) {
+    assert.equal(imCanUseTool(denied, 'generate_image'), false)
+    assert.deepEqual(imVisibleToolNames(denied, ['generate_image']), [])
+  }
+})
+
 test('群owner私人记忆只能来自匹配Bot服务端设置，禁止跨owner或平台授权', () => {
   const actor = resolveImActor(input, resolve)
   assert.deepEqual(imContextPolicy(actor, bot, false), { isIm: true, restricted: true, loadOwnerContext: false,

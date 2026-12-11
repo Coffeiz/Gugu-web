@@ -59,7 +59,8 @@ export type WebCalendarCanvasToolName =
 export function createWebAgentRagRunAuthorization(
   pool: Pick<Pool, 'query'>,
   lease: AgentDispatchLease,
-  options: { enabledPins?: boolean; enabledUnpin?: boolean; enabledShell?: boolean; enabledCalendarCanvasTools?: readonly WebCalendarCanvasToolName[]; enabledConversationRead?: boolean; enabledTime?: boolean; enabledRemember?: boolean; enabledKnowledgeRead?: boolean; enabledKnowledgeWrites?: boolean; enabledKnowledgeDelete?: boolean; enabledGlobalSearch?: boolean; enabledAskUser?: boolean; enabledSkillManagement?: boolean; enabledSkillDelete?: boolean; enabledNoteWrites?: boolean; enabledCallTool?: boolean; enabledMcpManagement?: boolean; enabledScheduledTaskWrites?: boolean; enabledScheduledTaskDelete?: boolean; enabledSendEmail?: boolean; enabledHttpGet?: boolean; enabledWebSearch?: boolean; enabledWebDownload?: boolean; enabledSimilarImageSearch?: boolean; enabledDeepResearch?: boolean; enabledLinkButtons?: boolean; enabledMediaView?: boolean; enabledFilePresent?: boolean; enabledFileDelete?: boolean; enabledSaveAttachment?: boolean; enabledRecentAttachments?: boolean; enabledSendFile?: boolean; enabledCalendarRead?: boolean; enabledUpcoming?: boolean; enabledClientTools?: boolean; enabledClientDelete?: boolean; enabledProjectOverview?: boolean; enabledProjectCreation?: boolean; enabledProjectMutations?: boolean; enabledProjectDelete?: boolean; enabledWorkspaces?: boolean; enabledWorkspaceMutations?: boolean; enabledWorkspaceCreation?: boolean; enabledProjectWorkspaceBinding?: boolean; enabledUndoLastAction?: boolean; enabledScheduledTasks?: boolean; enabledTrashList?: boolean; enabledTrashRestore?: boolean; enabledTrashPurge?: boolean; enabledCanvasReads?: boolean; enabledCanvasPlaceableSearch?: boolean; enabledCanvasCreate?: boolean; enabledCanvasMutations?: boolean; enabledNoteReads?: boolean; enabledNoteLifecycle?: boolean } = {},
+  options: { enabledPins?: boolean; enabledUnpin?: boolean; enabledShell?: boolean; enabledCalendarCanvasTools?: readonly WebCalendarCanvasToolName[]; enabledConversationRead?: boolean; enabledTime?: boolean; enabledRemember?: boolean; enabledKnowledgeRead?: boolean; enabledKnowledgeWrites?: boolean; enabledKnowledgeDelete?: boolean; enabledGlobalSearch?: boolean; enabledAskUser?: boolean; enabledSkillManagement?: boolean; enabledSkillDelete?: boolean; enabledNoteWrites?: boolean; enabledCallTool?: boolean; enabledMcpManagement?: boolean; enabledScheduledTaskWrites?: boolean; enabledScheduledTaskDelete?: boolean; enabledSendEmail?: boolean; enabledHttpGet?: boolean; enabledWebSearch?: boolean; enabledWebDownload?: boolean; enabledSimilarImageSearch?: boolean; enabledDeepResearch?: boolean; enabledLinkButtons?: boolean; enabledMediaView?: boolean; enabledImageGeneration?: boolean; enabledFilePresent?: boolean; enabledFileDelete?: boolean; enabledSaveAttachment?: boolean; enabledRecentAttachments?: boolean; enabledSendFile?: boolean; enabledCalendarRead?: boolean; enabledUpcoming?: boolean; enabledClientTools?: boolean; enabledClientDelete?: boolean; enabledProjectOverview?: boolean; enabledProjectCreation?: boolean; enabledProjectMutations?: boolean; enabledProjectDelete?: boolean; enabledWorkspaces?: boolean; enabledWorkspaceMutations?: boolean; enabledWorkspaceCreation?: boolean; enabledProjectWorkspaceBinding?: boolean; enabledUndoLastAction?: boolean; enabledScheduledTasks?: boolean; enabledTrashList?: boolean; enabledTrashRestore?: boolean; enabledTrashPurge?: boolean; enabledCanvasReads?: boolean; enabledCanvasPlaceableSearch?: boolean; enabledCanvasCreate?: boolean; enabledCanvasMutations?: boolean; enabledNoteReads?: boolean; enabledNoteLifecycle?: boolean } = {},
+  registeredTools?: () => readonly string[],
 ): {
   configuration: CanonicalRunPreparationPorts['configuration']
   authorize(identity: RunIdentity, name: string, signal?: AbortSignal): Promise<boolean>
@@ -90,6 +91,7 @@ export function createWebAgentRagRunAuthorization(
     ...(options.enabledLinkButtons === true ? LINK_BUTTON_TOOLS : []),
     ...(options.enabledShell ? ['shell'] : []),
     ...(options.enabledMediaView === true ? MEDIA_VIEW_TOOLS : []),
+    ...(options.enabledImageGeneration === true && lease.input.source === 'web' ? ['generate_image'] : []),
     ...(options.enabledFilePresent === true ? FILE_PRESENT_TOOLS : []),
     ...(options.enabledFileDelete === true ? FILE_DELETE_TOOLS : []),
     ...(options.enabledSaveAttachment === true ? FILE_SAVE_ATTACHMENT_TOOLS : []),
@@ -126,7 +128,8 @@ export function createWebAgentRagRunAuthorization(
     ...(options.enabledNoteReads === true ? NOTE_READ_TOOLS : []),
     ...(options.enabledNoteLifecycle === true ? NOTE_LIFECYCLE_TOOLS : []),
     ...enabledCalendarCanvasTools])
-  const names = Object.freeze([...allowed])
+  const configuredNames = Object.freeze([...allowed])
+  const names = () => registeredTools?.() ?? configuredNames
   const same = (identity: RunIdentity) => identity.ownerId === expected.ownerId
     && identity.sessionId === expected.sessionId && identity.runId === expected.runId
   const active = async (identity: RunIdentity, signal: AbortSignal): Promise<boolean> => {
@@ -147,11 +150,11 @@ export function createWebAgentRagRunAuthorization(
       return {
         identity: { ownerId: expected.ownerId, workspaceId: null, subject: { kind: 'session', id: expected.sessionId } },
         source: 'web',
-        toolNames: names,
+        toolNames: names(),
       }
     },
     async authorize(identity, name, signal = new AbortController().signal) {
-      return allowed.has(canonicalAgentToolName(name)) && await active(identity, signal)
+      return names().includes(canonicalAgentToolName(name)) && await active(identity, signal)
     },
   }
 }

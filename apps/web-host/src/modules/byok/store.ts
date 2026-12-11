@@ -1,3 +1,4 @@
+import { MINIMAX_IMAGE_MODEL, minimaxImageOrigin } from '@gugu/core/tools/media-generation'
 import { dataContext, CoreError } from '@gugu/core/contracts'
 import { allowsEmptyByokKey, supportsByokWebSearch, canReuseByokKeyForDestination, BYOK_DESTINATION_MISMATCH_MESSAGE } from '@gugu/core/byok/policy'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
@@ -8,12 +9,18 @@ import { resolveModelSelection, type ByokListRow } from '@gugu/core/agent/config
 import { createHmac } from 'node:crypto'
 import type { CredentialDestination } from '@gugu/core/byok/policy'
 
+function assertImageGenerationDestination(input: { provider?: string; api_format?: string; base_url?: string; model?: string }) {
+  if (input.provider !== 'minimax' || input.api_format !== 'minimax-image' || input.model !== MINIMAX_IMAGE_MODEL
+    || !minimaxImageOrigin(input.base_url))
+    throw Object.assign(new Error('仅支持 MiniMax H3 生图模型及官方接口'), { statusCode: 422 })
+}
+
 export class ByokEncryptionUnavailable extends Error {
  readonly statusCode = 503
  constructor(cause: unknown) { super('BYOK 加密服务暂不可用，请联系管理员检查凭据主密钥。', { cause }) }
 }
 
-export interface CredentialInput {provider:string;capability:'llm'|'deep_research'|'similar_image_search'|'speech_to_text'|'embedding';value:string;api_format?:string;base_url?:string;model?:string;dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null;reasoning_effort?:string|null;reasoning_persistence?:string;web_search_enabled?:boolean|null;image?:boolean;video?:boolean;audio?:boolean;image_detail?:string}
+export interface CredentialInput {provider:string;capability:'llm'|'deep_research'|'similar_image_search'|'speech_to_text'|'embedding'|'image_generation';value:string;api_format?:string;base_url?:string;model?:string;dimensions?:number|null;max_tokens?:number|null;context_tokens?:number|null;thinking?:string|null;reasoning_effort?:string|null;reasoning_persistence?:string;web_search_enabled?:boolean|null;image?:boolean;video?:boolean;audio?:boolean;image_detail?:string}
 
 export interface EncryptedCredential {ciphertext:string;nonce:string;encryptedDataKey:string;keyVersion:number}
 
@@ -27,6 +34,7 @@ export interface CreateCredentialOptions {transaction:<T>(work:(query:Query)=>Pr
 export function createCredentialCreator(options:CreateCredentialOptions){
  return async(ownerId:string,input:CredentialInput, makeDefault = true):Promise<CreatedCredential>=>{
   if(!options.enabled())throw Object.assign(new Error('用户 BYOK 未开放'),{statusCode:403})
+  if (input.capability === 'image_generation') assertImageGenerationDestination(input)
   const owner=dataContext(ownerId).ownerId,webSupported=input.capability==='llm'&&supportsByokWebSearch(input.provider,input.api_format??''),web=input.web_search_enabled??webSupported
   if(web&&!webSupported)throw Object.assign(new Error('当前 Provider 或 API 格式不支持联网搜索'),{statusCode:422})
   const allowEmpty=allowsEmptyByokKey(input.capability, input.provider, input.base_url ?? '')
@@ -141,6 +149,7 @@ export function createCredentialPatch<DB>(db:Kysely<DB>,options:CredentialPatchO
    const selected=await sql<Row>`SELECT * FROM user_provider_credentials WHERE user_id=${owner} AND id=${credentialId} FOR UPDATE`.execute(tx)
    const row=selected.rows[0];if(!row)throw new CoreError('not_found','凭据不存在')
    const provider=input.provider??row.provider,format=input.api_format??row.api_format,url=input.base_url??row.base_url,model=input.model??row.model
+   if (row.capability === 'image_generation') assertImageGenerationDestination({ provider, api_format: format, base_url: url, model })
    const allowEmpty=allowsEmptyByokKey(row.capability,provider,url)
    let envelope:Awaited<ReturnType<CredentialPatchOptions['encrypt']>>|null=null
    if(input.value==null){

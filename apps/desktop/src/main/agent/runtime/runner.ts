@@ -1,3 +1,4 @@
+import { bindDesktopImageGeneration } from './image-generation.js'
 import { createMcpConfirmationPolicy } from '#core-source/mcp/agent-tools.js'
 import { createMcpServerConfigLister } from '#core-source/mcp/server-list.js'
 import { createDesktopNativeMemoryHistory } from './memory-history.js'
@@ -169,7 +170,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     hostRequest('agent.shell.trash', { ...target, cwd, workspace: workspace ?? null }, signal)
   const agentWorkspaces = createAgentWorkspaceQueries(createDesktopWorkspaceReadPort(hostRequest))
   const imageProcessor = createImImageProcessor()
-  async function configuredAgentTools(names: readonly string[], signal?: AbortSignal) {
+  async function configuredAgentTools(names: readonly string[], signal?: AbortSignal, registered = false) {
     const disabled = await hostRequest('agent.tools.policy', {}, signal).then(value => {
       if (!value || typeof value !== 'object' || Array.isArray(value)
         || !('disabledTools' in value) || !Array.isArray(value.disabledTools)
@@ -178,7 +179,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       return new Set(value.disabledTools as string[])
     })
     signal?.throwIfAborted()
-    return filterConfiguredAgentTools(names).filter(name => !disabled.has(name))
+    const candidates = registered ? [...new Set(names.map(canonicalAgentToolName))] : filterConfiguredAgentTools(names)
+    return candidates.filter(name => !disabled.has(name))
   }
   const undoStateMachine = createUndoStateMachine(createRuntimeUndoTransactionPort(core), async () => {}, undefined,
     { calendar: createCalendarUndoAdapter('sqlite'), projects: createDesktopProjectUndoAdapter() })
@@ -540,6 +542,48 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         }
       },
     }
+    const mediaReaders: {
+      openAttachment: (...args: [...Parameters<NonNullable<Parameters<typeof createViewMediaTool>[0]['openAttachment']>>, currentSessionOnly?: boolean]) =>
+        ReturnType<NonNullable<Parameters<typeof createViewMediaTool>[0]['openAttachment']>>
+      openPath: (...args: [...Parameters<Parameters<typeof createViewMediaTool>[0]['openPath']>, existingGrantOnly?: boolean]) =>
+        ReturnType<Parameters<typeof createViewMediaTool>[0]['openPath']>
+    } = {
+      async openAttachment(identity, attachId, signal, currentSessionOnly) {
+        const file = await resolveOwnedAttachment(identity, attachId, signal, currentSessionOnly ? 'session' : await attachmentScope(identity, signal))
+        if (!file || !(groupChat ? file.kind === 'image' : ['image', 'video', 'audio', 'voice'].includes(file.kind))) return null
+        const opened = await openLocalFile(file.root, file.relativePath)
+        if (!opened) return null
+        if (opened.size === file.size_bytes) return { ...opened, name: file.name }
+        await opened.handle.close()
+        return null
+      },
+      async openPath(identity, path, signal, scope, call, existingGrantOnly = false) {
+        if (isAbsolute(path)) {
+          if (!await authorize(identity)) return null
+          const slot = /^\/references\/([1-6])$/u.exec(path)
+          const { references } = await readDesktopTurnReferences(db, identity)
+          // 已有历史仍可使用旧引用槽位，新提示使用宿主解析出的真实绝对路径。
+          const candidates = slot ? [references[Number(slot[1]) - 1]] : references.slice(0, 6)
+          for (const ref of candidates) {
+            if (ref?.type !== 'file' || typeof ref.id !== 'string' || (!droppedFileReferenceId.test(ref.id) && !workspaceFileReferenceId.test(ref.id))) continue
+            const file = await resolveReferencedFile(ref.id, signal)
+            if (!scope.resolution && file && (slot || file.path === path)) {
+              const opened = await openDroppedFile(file.path, file.fileIdentity, signal)
+              return opened ? { ...opened, name: file.path } : null
+            }
+          }
+          if (path.startsWith('/references/')) return null
+          if (isHostFilePath(path)) {
+            const result = await authorizeHostFile(path, { path }, scope, call, viewMediaConfirmation, existingGrantOnly)
+            if (!('target' in result)) return result
+            return openDroppedFile(result.target.path, result.target.identity, signal)
+          }
+        }
+        if (scope.resolution) return { error: '媒体目标或授权已变化，请重新发起操作' }
+        const file = await fileSources.resolveFilePath(identity, path, signal)
+        return file ? openLocalFile(file.root, file.relativePath) : null
+      },
+    }
     const viewMedia = createViewMediaTool({
       groupImagesOnly: groupChat,
       streamMiniMaxVideo: isCloudModelId(modelId),
@@ -569,41 +613,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         signal.throwIfAborted()
         return config !== null && (config.capability_overrides?.image ?? config.image ?? adapterFor(config).capabilities(config).image) === true
       },
-      async openAttachment(identity, attachId, signal) {
-        const file = await resolveOwnedAttachment(identity, attachId, signal, await attachmentScope(identity, signal))
-        if (!file || !(groupChat ? file.kind === 'image' : ['image', 'video', 'audio', 'voice'].includes(file.kind))) return null
-        const opened = await openLocalFile(file.root, file.relativePath)
-        if (!opened) return null
-        if (opened.size === file.size_bytes) return { ...opened, name: file.name }
-        await opened.handle.close()
-        return null
-      },
-      async openPath(identity, path, signal, scope, call) {
-        if (isAbsolute(path)) {
-          if (!await authorize(identity)) return null
-          const slot = /^\/references\/([1-6])$/u.exec(path)
-          const { references } = await readDesktopTurnReferences(db, identity)
-          // 已有历史仍可使用旧引用槽位，新提示使用宿主解析出的真实绝对路径。
-          const candidates = slot ? [references[Number(slot[1]) - 1]] : references.slice(0, 6)
-          for (const ref of candidates) {
-            if (ref?.type !== 'file' || typeof ref.id !== 'string' || (!droppedFileReferenceId.test(ref.id) && !workspaceFileReferenceId.test(ref.id))) continue
-            const file = await resolveReferencedFile(ref.id, signal)
-            if (!scope.resolution && file && (slot || file.path === path)) {
-              const opened = await openDroppedFile(file.path, file.fileIdentity, signal)
-              return opened ? { ...opened, name: file.path } : null
-            }
-          }
-          if (path.startsWith('/references/')) return null
-          if (isHostFilePath(path)) {
-            const result = await authorizeHostFile(path, { path }, scope, call, viewMediaConfirmation)
-            if (!('target' in result)) return result
-            return openDroppedFile(result.target.path, result.target.identity, signal)
-          }
-        }
-        if (scope.resolution) return { error: '媒体目标或授权已变化，请重新发起操作' }
-        const file = await fileSources.resolveFilePath(identity, path, signal)
-        return file ? openLocalFile(file.root, file.relativePath) : null
-      },
+      openPath: mediaReaders.openPath,
+      openAttachment: mediaReaders.openAttachment,
       // 响应体由调用方流式消费，传输层必须在读取结束后才关闭；不能经 withTransport 提前 close。
       open: (url, signal) => openStreamedAgentGet(createNodeProviderTransport({
         ...desktopTransportOptions(false, resolveProxy), connectTimeoutMs: 10_000, writeTimeoutMs: 10_000,
@@ -736,7 +747,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       createDesktopMcpManagement({
         core, ownerId, databasePath, interactive, authorizeWrite, resolveProxy, getRuntime: () => mcpRuntime,
       })
-    const { sendFile, memberSendFile, saveAttachment } = createDesktopAttachmentTools({
+    const { sendFile, memberSendFile, saveAttachment, sendImAttachment } = createDesktopAttachmentTools({
       db, interactive, allowFilePath: imChatType === 'c2c' || groupChat, groupChat, workspaceBinding: selection.workspaceBinding,
       authorizeGroupImTool,
       authorize, attachmentScope, resolveOwnedAttachment, hostRequest, digest,
@@ -768,7 +779,23 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         },
       }) : undefined
       : createWebLinkButtonDeliveryPort(authorize)
+    const { imageGeneration, imageConfirmation } = await bindDesktopImageGeneration({
+      core, ownerId, sessionId, authorizeWrite, digest, hostRequest, dataDirectory: dirname(databasePath),
+      enabled: !scheduled && (imSession ? imChatType === 'c2c'
+        && (interactive || (await readDesktopShellPreferences()).automaticMode) : interactive),
+      sendImAttachment: imSession ? sendImAttachment : undefined,
+      allowConfirmation: interactive,
+      readPreferences: readDesktopShellPreferences,
+      withTransport: egress.withTransport,
+      async openReference(reference, scope, call) {
+        const { identity, signal } = scope
+        return 'path' in reference
+          ? mediaReaders.openPath(identity, reference.path, signal, { ...scope, resolution: null }, call, true)
+          : mediaReaders.openAttachment(identity, reference.attach_id, signal, true)
+      },
+    })
     const registry = createOwnerToolRegistry({
+      imageGeneration,
       publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
       ...(sessionId !== null ? { conversationPins: createConversationPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
       ...(listMail ? { listMail } : {}),
@@ -913,7 +940,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const { tools, mcpRuntime, groupTools, groupSkillRegistry, delegation, configuredTools } =
       createDesktopToolRuntime({
         db, ownerId, sessionId, interactive, imSession: Boolean(imSession), groupChat, registry,
-        mcpCrypto, resolveProxy, authorize, hostRequest, configuredAgentTools, desktopPrivateImOwner, skills,
+        mcpCrypto, resolveProxy, authorize, hostRequest,
+        configuredAgentTools: (names, signal) => configuredAgentTools(names, signal, !groupChat),
+        desktopPrivateImOwner, skills,
         authorizeMcp: (identity, signal) => authorizeWrite(db, identity, signal),
         mcpConfirmation: {
           gate: mcpCallConfirmation.gate,
@@ -1035,6 +1064,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         if (name.startsWith('mcp_')) return mcpCallConfirmation.describe(tx, identity, request)
         if (Object.hasOwn(canvasConfirmations, name))
           return canvasConfirmations[name as keyof typeof canvasConfirmations].describe(tx, identity, request)
+        if (name === 'generate_image') return imageConfirmation.describe(tx, identity, request)
         if (name === 'send_email' && emailConfirmation) return emailConfirmation.describe(tx, identity, request)
         const handler = request.toolCall.name === 'shell' ? shellConfirmation
           : request.toolCall.name === 'delete_item' ? deleteItemConfirmation

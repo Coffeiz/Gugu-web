@@ -43,7 +43,9 @@ export function projectPersistentToolInput(value: unknown, toolName?: string): P
   }
   const input = redact(redactToolRequestHeaders(stripHistoryMedia(portableSnapshot(value) as Json),
     toolName === 'http_get' ? projectHttpGetHeader : undefined))
-  return JSON.stringify(input).length <= 16_000 ? input : '[输入过长，已隐藏]'
+  // 生图允许 32,000 字提示词及多个参考图路径，保留正常输入的 JSON 转义余量。
+  const displayLimit = toolName === 'generate_image' ? 512 * 1024 : 16_000
+  return JSON.stringify(input).length <= displayLimit ? input : '[输入过长，已隐藏]'
 }
 
 /**

@@ -148,5 +148,5 @@ export function createDesktopAttachmentTools(options: {
       } }
     },
   }) : undefined
-  return { sendFile, memberSendFile, saveAttachment }
+  return { sendFile, memberSendFile, saveAttachment, sendImAttachment: sendPort.send }
 }

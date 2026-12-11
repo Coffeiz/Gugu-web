@@ -42,6 +42,56 @@ test('test-preview authenticates, validates the draft and returns safe HTTP erro
   assert.deepEqual(savedMissing.json(), { detail: '凭据不存在' })
 })
 
+test('生图草稿经凭据测试路由传递固定型号和地区', async () => {
+  const app = Fastify()
+  apps.push(app)
+  const payload = { capability: 'image_generation', provider: 'minimax', api_format: 'minimax-image',
+    base_url: 'https://api.minimax.io', model: 'MiniMax-H3-Image', value: 'synthetic-key' }
+  registerCredentialTestPreviewRoute(app, {
+    requireUser: async () => {},
+    ownerIdFromRequest: () => ownerId,
+    savedTest: async () => ({ ok: false, status: 0, message: '未调用已保存凭据测试' }),
+    preview: async (owner, input) => {
+      assert.equal(owner, ownerId)
+      assert.deepEqual(input, payload)
+      return { ok: true, status: 200, message: 'MiniMax 凭据验证通过' }
+    },
+  })
+  const response = await app.inject({ method: 'POST', url: '/api/v1/byok/test-preview', payload })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(response.json(), { ok: true, status: 200, message: 'MiniMax 凭据验证通过' })
+})
+
+test('共享生图凭据探针只读取所选地区的模型目录，目录没有 H3 时也能验证鉴权', async () => {
+  for (const baseUrl of ['https://api.minimax.cn', 'https://api.minimax.io']) {
+    const calls: ProviderHttpRequest[] = []
+    const probe = createByokCredentialTestProbe({}, {
+      createTransport: () => ({
+        async request(request: ProviderHttpRequest) {
+          calls.push(request)
+          return {
+            status: 200, headers: {},
+            body: (async function* () {
+              yield new TextEncoder().encode('{"data":[{"id":"MiniMax-M3.1-Flash"}]}')
+            })(),
+            async cancel() {},
+          }
+        },
+        async close() {},
+      }),
+    })
+
+    const result = await probe({ provider: 'minimax', capability: 'image_generation', apiFormat: 'minimax-image',
+      baseUrl, model: 'MiniMax-H3-Image', apiKey: 'synthetic-key' })
+
+    assert.equal(result.ok, true)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]?.method, 'GET')
+    assert.equal(calls[0]?.url, baseUrl + '/v1/models')
+    assert.equal(calls[0]?.headers.Authorization, 'Bearer synthetic-key')
+  }
+})
+
 test('test-preview preserves Pydantic integer coercion for numeric-string integer fields', async () => {
   const app = Fastify()
   apps.push(app)

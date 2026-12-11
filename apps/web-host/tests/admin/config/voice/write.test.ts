@@ -39,11 +39,24 @@ test('真实Python flock与两个Node写入串行化，保留Python更新及全�
   const document=JSON.parse(await readFile(path,'utf8'));assert.deepEqual(document.db,{marker:'preserve',writer:'python'});assert.equal(document.voice_presets.items.length,2);assert.deepEqual(new Set(document.voice_presets.items.map((item:{name:string})=>item.name)),new Set(['预设一','预设二']))
  }finally{if(child?.exitCode===null)child.kill('SIGTERM');await rm(root,{recursive:true,force:true})}
 })
-test('缺失或损坏配置不创建覆盖，非法集合与模型校验失败保留原文',async()=>{
+test('首次保存创建配置，损坏配置和校验失败保留原文',async()=>{
  const root=await mkdtemp(join(tmpdir(),'voice-mutate-')),path=join(root,'override.json'),operations=createVoicePresetFileMutations(path)
  try{
   const draft={name:'测试语音',provider:'local',model:'model'}
-  await assert.rejects(operations.create(draft),{statusCode:503});await assert.rejects(readFile(path),{code:'ENOENT'})
+  const app = Fastify()
+  try {
+   registerVoicePresetMutationRoutes(app, { requireAdmin: async () => {}, operations })
+   const route = '/api/v1/admin/agent/voice-presets'
+   const invalid = await app.inject({ method: 'POST', url: route, payload: {} })
+   assert.equal(invalid.statusCode, 422)
+   await assert.rejects(readFile(path), { code: 'ENOENT' })
+   const writes = await Promise.all([
+    app.inject({ method: 'POST', url: route, payload: draft }),
+    app.inject({ method: 'POST', url: route, payload: { ...draft, model: 'second' } }),
+   ])
+   for (const response of writes) assert.equal(response.statusCode, 200)
+   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).voice_presets.items.map((item: { model: string }) => item.model).sort(), ['model', 'second'])
+  } finally { await app.close() }
   for(const text of ['broken-json',JSON.stringify({voice_presets:{items:null}})]){
    await writeFile(path,text);await assert.rejects(operations.create(draft));assert.equal(await readFile(path,'utf8'),text)
   }

@@ -9,12 +9,15 @@ export interface WebAgentUndoLastActionOptions {
   pool: Pick<Pool, 'query'>
   lease: AgentDispatchLease
   operations: UndoOperations
+  authorizeImOwner?: () => Promise<boolean>
 }
 
 /** 将当前 Web lease 绑定到既有 Core/Host Undo 状态机，并固定撤销目标以支持恢复。 */
 export function createWebAgentUndoLastActionPort(options: WebAgentUndoLastActionOptions) {
   const expected = Object.freeze({ ...options.lease.identity })
-  if (options.lease.input.v !== 2 || options.lease.input.source !== 'web') throw new TypeError('Web Agent 撤销来源无法验证')
+  const { input } = options.lease
+  if (!(input.v === 2 && input.source === 'web') && !(input.source === 'im' && input.im.chatType === 'c2c' && options.authorizeImOwner))
+    throw new TypeError('Agent 撤销来源无法验证')
   const undoContext = `agent:${expected.sessionId}:${expected.runId}`.slice(0, 128)
   return createAgentUndoLastActionPort({
     core: options.core, identity: expected, undoContextId: undoContext,
@@ -26,7 +29,7 @@ export function createWebAgentUndoLastActionPort(options: WebAgentUndoLastAction
           AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp()`,
       [expected.ownerId, expected.sessionId, expected.runId, options.lease.token, options.lease.fence])
       signal.throwIfAborted()
-      return result.rowCount === 1
+      return result.rowCount === 1 && (options.authorizeImOwner ? await options.authorizeImOwner() : true)
     },
     async apply(ownerId, contextId, operationId, resource) {
       if (!['mind', 'calendar', 'scheduled_tasks', 'files', 'projects', 'skills'].includes(resource))

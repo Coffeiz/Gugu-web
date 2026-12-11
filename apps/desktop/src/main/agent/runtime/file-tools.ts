@@ -81,7 +81,7 @@ export async function createDesktopFileTools(options: {
   async function authorizeHostFile(path: string, selector: unknown,
     scope: ToolScope,
     call: ToolCall,
-    confirmation: typeof presentConfirmation): Promise<
+    confirmation: typeof presentConfirmation, existingGrantOnly = false): Promise<
     { target: { path: string; identity: string } } | { error: string }
     | Extract<ToolResult, { kind: 'waiting' }>
   > {
@@ -97,6 +97,7 @@ export async function createDesktopFileTools(options: {
     const snapshot = { targetsDigest: digest(target), versionsDigest: grant.version, targetIds: {} }
     const argsDigest = digest(selector)
     if (!scope.resolution && !grant.permits()) {
+      if (existingGrantOnly) return { error: '请先在本会话授权读取该本机文件' } as const
       const prepared = await confirmation.gate.prepare(call, scope, argsDigest, snapshot)
       return prepared.ok ? { kind: 'waiting', interaction: prepared.value } as const : { error: '无法申请宿主机文件访问授权' } as const
     }

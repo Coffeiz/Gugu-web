@@ -26,6 +26,12 @@ import { partitionToolPlan } from './tool-plan.js'
 const TOKEN_FLUSH_CHARS = 256
 const TOKEN_FLUSH_MS = 200
 
+function generatedImageFiles(artifact: ReturnType<typeof portableSnapshot>) {
+  if (artifact && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact
+    && artifact.kind === 'generated_images' && 'files' in artifact && Array.isArray(artifact.files))
+    return artifact.files
+  return null
+}
 
 
 /**
@@ -156,8 +162,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           const label = Array.from(String(card.name)).map(ch => /[\p{P}\p{S}\s]/u.test(ch) ? `&#${ch.codePointAt(0)};` : ch).join('')
           return [`[${label || '文件库卡片'}](${card.link})`]
         }).join('\n\n') ?? ''
+        const generatedFiles = generatedImageFiles(artifact)
         displayTimeline = updateDisplayItem(displayTimeline, { kind: 'assistant', runId: identity.runId, roundId, text,
-          ...(cards ? {} : buttons ? { linkButtons: artifact } : { files: [artifact] }) }, { anchorMessageId: state.anchorMessageId, now })
+          ...(cards ? {} : buttons ? { linkButtons: artifact } : { files: generatedFiles ?? [artifact] }),
+          ...(generatedFiles && typeof payload.toolCallId === 'string' ? { generatedImageToolCallId: payload.toolCallId } : {}),
+        }, { anchorMessageId: state.anchorMessageId, now })
         artifactDisplay = displayTimeline.at(-1)
       }
       const next = {
@@ -339,7 +348,7 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
         resolution: null,
         completedToolCount: state.completedToolCount + (result.executed === false || resultStatus === 'cancelled' || resultStatus === 'deferred' ? 0 : 1),
         mutated: state.mutated || result.mutated,
-        files: artifact === undefined || isDisplayOnlyArtifact ? state.files : [...state.files, artifact],
+        files: artifact === undefined || isDisplayOnlyArtifact ? state.files : [...state.files, ...(generatedImageFiles(artifact) ?? [artifact])],
         emptyRetries: result.successful ? 0 : state.emptyRetries,
         replyState: toolReplyProgress(state.replyState, result.successful),
       }, 'tool_done', { toolCallId: call.id, name: call.name, status: resultStatus, result: presented, ...(artifact === undefined ? {} : { artifact }) }))!

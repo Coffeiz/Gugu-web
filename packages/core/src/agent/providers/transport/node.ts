@@ -302,3 +302,8 @@ export class NodeProviderTransport implements ProviderTransport {
 }
 
 export function createNodeProviderTransport(options?: NodeProviderTransportOptions): NodeProviderTransport { return new NodeProviderTransport(options) }
+
+/** 模型配置测试统一使用宿主的代理、证书和连接超时；本地地址仍由调用方按模型类型授权。 */
+export function createNodeProviderProbeTransport(environment: NodeJS.ProcessEnv, allowLocal: boolean): NodeProviderTransport {
+  return createNodeProviderTransport({ allowLocal, connectTimeoutMs: 10_000, environment: () => environment })
+}

@@ -11,6 +11,7 @@ export interface WebAgentWorkspaceCreateOptions {
   core: SqlDataRuntime
   pool: Pick<Pool, 'query'>
   lease: AgentDispatchLease
+  authorizeImOwner?: () => Promise<boolean>
   createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number; enabled: boolean }): Promise<{ id: number }>
   createDirectory(ownerId: string, name: string): Promise<{ id: number }>
   readWorkspace(ownerId: string, workspaceId: number, signal: AbortSignal): Promise<Record<string, unknown> | null>
@@ -30,7 +31,9 @@ function operationId(parts: readonly string[]): string {
 /** 每个 Web lease 复用正式工作区服务；持久预留保证不确定写入不会被同一调用重放。 */
 export function createWebAgentWorkspaceCreatePort(options: WebAgentWorkspaceCreateOptions): WorkspaceCreatePort {
   if (!options.core.receipts) throw new Error('工作区创建需要持久调用收据')
-  if (options.lease.input.v !== 2 || options.lease.input.source !== 'web') throw new TypeError('Web Agent 工作区来源无法验证')
+  const { input } = options.lease
+  if (!(input.v === 2 && input.source === 'web') && !(input.source === 'im' && input.im.chatType === 'c2c' && options.authorizeImOwner))
+    throw new TypeError('Agent 工作区来源无法验证')
   const expected = Object.freeze({ ...options.lease.identity })
   const absent = new Error('工作区创建结果收据不存在')
 
@@ -55,7 +58,7 @@ export function createWebAgentWorkspaceCreatePort(options: WebAgentWorkspaceCrea
         AND d.token=$4 AND d.fence=$5 AND d.lease_expires_at>clock_timestamp()`,
     [expected.ownerId, expected.sessionId, expected.runId, options.lease.token, options.lease.fence])
     signal.throwIfAborted()
-    return result.rowCount === 1
+    return result.rowCount === 1 && (options.authorizeImOwner ? await options.authorizeImOwner() : true)
   }
 
   function diagnose(phase: string, reason: string, error?: unknown) {

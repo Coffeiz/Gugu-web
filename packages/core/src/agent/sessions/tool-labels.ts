@@ -24,7 +24,7 @@ export const toolNames = {
     shell_commands: '运行 {first}、{second} 等 {count} 条命令', shell_count: '{label} · {count} 条命令',
     shell_command_target: '运行 {target} 命令',
     shell_build: '构建项目', shell_test: '运行测试', shell_no_matches: '未找到匹配', get_current_time: '获取当前时间',
-    open_item: '打开文件或文件夹', view_media: '查看媒体', list_mail: '查询邮件', send_email: '发送邮件', manage_mcp_servers: '管理 MCP 服务',
+    generate_image: '生成图片', open_item: '打开文件或文件夹', view_media: '查看媒体', list_mail: '查询邮件', send_email: '发送邮件', manage_mcp_servers: '管理 MCP 服务',
     list_skills: '列出技能', update_skill: '更新技能', delete_skill: '删除技能', update_knowledge: '更新知识',
     undo_last_action: '撤销上次操作', stop_recurring: '停用周期任务', choose_no_reply: '跳过回复', set_color: '设置项目颜色',
     add_stage: '添加项目阶段', remove_stage: '移除项目阶段', rename_stage: '重命名项目阶段', set_stages: '设置项目阶段',
@@ -61,7 +61,7 @@ export const toolNames = {
     shell_commands: '{first}、{second} など {count} 件のコマンドを実行', shell_count: '{label} · {count} 件のコマンド',
     shell_command_target: '{target} コマンドを実行',
     shell_build: 'プロジェクトをビルド', shell_test: 'テストを実行', shell_no_matches: '一致する結果なし', get_current_time: '現在時刻を取得',
-    open_item: 'ファイルまたはフォルダーを開く', view_media: 'メディアを表示', list_mail: 'メールを検索', send_email: 'メールを送信', manage_mcp_servers: 'MCP サービスを管理',
+    generate_image: '画像生成', open_item: 'ファイルまたはフォルダーを開く', view_media: 'メディアを表示', list_mail: 'メールを検索', send_email: 'メールを送信', manage_mcp_servers: 'MCP サービスを管理',
     list_skills: 'スキル一覧', update_skill: 'スキルを更新', delete_skill: 'スキルを削除', update_knowledge: '知識を更新',
     undo_last_action: '最後の操作を取り消す', stop_recurring: '繰り返しタスクを停止', choose_no_reply: '返信をスキップ', set_color: 'プロジェクトの色を設定',
     add_stage: 'プロジェクトの段階を追加', remove_stage: 'プロジェクトの段階を削除', rename_stage: 'プロジェクトの段階名を変更', set_stages: 'プロジェクトの段階を設定',
@@ -98,7 +98,7 @@ export const toolNames = {
     shell_commands: 'Run {count} commands ({first}, {second})', shell_count: '{label} · {count} commands',
     shell_command_target: 'Run {target} command',
     shell_build: 'Build project', shell_test: 'Run tests', shell_no_matches: 'No matches found', get_current_time: 'Get current time',
-    open_item: 'Open file or folder', view_media: 'View media', list_mail: 'Find email', send_email: 'Send email', manage_mcp_servers: 'Manage MCP servers',
+    generate_image: 'Generate images', open_item: 'Open file or folder', view_media: 'View media', list_mail: 'Find email', send_email: 'Send email', manage_mcp_servers: 'Manage MCP servers',
     list_skills: 'List skills', update_skill: 'Update skill', delete_skill: 'Delete skill', update_knowledge: 'Update knowledge',
     undo_last_action: 'Undo last action', stop_recurring: 'Stop recurring task', choose_no_reply: 'Skip reply', set_color: 'Set project color',
     add_stage: 'Add project stage', remove_stage: 'Remove project stage', rename_stage: 'Rename project stage', set_stages: 'Set project stages',
@@ -159,6 +159,12 @@ export function subagentResult(value: unknown): Record<string, unknown> | undefi
     try { value = JSON.parse(value) } catch { return }
   }
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
+}
+
+/** 图片附件仍走原有投递流程，状态卡只消费可公开的结果枚举。 */
+export function readImageGenerationOutcome(value: unknown) {
+  const status = subagentResult(value)?.status
+  if (status === 'completed' || status === 'partial' || status === 'failed' || status === 'unknown') return status
 }
 
 export function isSubagentTool(name?: string) {

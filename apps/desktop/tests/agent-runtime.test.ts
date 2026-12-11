@@ -92,6 +92,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.im.authorizeGroupTool') return false
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     })
@@ -129,6 +130,62 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     } finally { releaseProvider() }
   })
 
+  it('主会话发现已配置的生图工具，付费调用先进入持久确认', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-image-confirm-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    let advertisedBody = ''
+    let round = 0
+    let discovered = false
+    const diagnostics: unknown[] = []
+    const provider = createServer(async (request, response) => {
+      advertisedBody = Buffer.concat(await Array.fromAsync(request)).toString('utf8')
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const first = ++round === 1
+      if (!first) discovered ||= advertisedBody.includes('generate_image') && !advertisedBody.includes('"rejected":["generate_image"]')
+      const tool = first ? { index: 0, id: 'synthetic-image-search', type: 'function', function: {
+        name: 'search_tools', arguments: JSON.stringify({ names: ['generate_image'] }),
+      } } : { index: 0, id: 'synthetic-image-call', type: 'function', function: { name: 'call_tool',
+        arguments: JSON.stringify({ tool_name: 'generate_image', arguments: { prompt: '一艘小船', n: 2 } }) } }
+      response.end(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [tool] }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+    const address = provider.address()
+    if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
+    const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      diagnostics.push(method === 'agent.log.append' ? params.line : method)
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.im.authorizeGroupTool') return false
+      if (method === 'agent.media.imageGeneration') return { apiKey: 'synthetic-image-key', baseUrl: 'https://api.minimax.cn', version: 'test-version' }
+      if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method.endsWith('.available')) return false
+      return null
+    })
+    try {
+      const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成生图会话'))
+      const { run_id: runId } = await runs.start(session.id, '生成两张合成图片', randomUUID(), {
+        provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+        api_key: '', model: 'synthetic', context_tokens: 128_000, max_tokens: 512, web_search_enabled: false,
+      }, undefined, true)
+      const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
+      await expect.poll(async () => {
+        const state = await read(session.id, runId, 0, true)
+        return state.status === 'waiting' ? 'waiting' : JSON.stringify({ status: state.status, events: state.events.slice(-6), diagnostics: diagnostics.slice(-10), providerReached: Boolean(advertisedBody) })
+      }, { timeout: 4_000 }).toBe('waiting')
+      const prompts = await sql<{ body: string }>`SELECT body FROM interaction_prompts WHERE session_id=${session.id}`.execute(runtime.db)
+      expect(prompts.rows).toContainEqual({ body: '将向 MiniMax 发送 0 张参考图并请求生成 2 张图片，可能产生费用' })
+      expect(discovered).toBe(true)
+      expect(advertisedBody).not.toContain('synthetic-image-key')
+    } finally {
+      await runs.close()
+      await new Promise<void>(resolve => provider.close(() => resolve()))
+      await runtime.close()
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it('工具执行后续轮返回 402，聊天、历史和 IM 都收到余额不足终态', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-credit-run-'))
     const path = join(directory, 'core.db')
@@ -154,6 +211,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     })
@@ -222,6 +280,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     })
@@ -270,6 +329,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     })
@@ -327,7 +387,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     })
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=', 'base64')
     const id = randomUUID().replaceAll('-', '')
-    const attachmentDirectory = join(directory, 'agent-attachments')
+    const attachmentDirectory = join(directory, '.chat_attachments')
     await mkdir(attachmentDirectory)
     await writeFile(join(attachmentDirectory, id), png)
     await createDesktopChatAttachmentStore(runtime.db).stage(ownerId, {
@@ -412,6 +472,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     }, undefined, loopScope?.observation)
@@ -736,6 +797,7 @@ data: [DONE]
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
       if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.media.imageGeneration') return null
       if (method.endsWith('.available')) return false
       if (method === 'agent.log.append') return null
       if (method === 'agent.im.authorizeGroupTool') return ['list_scheduled_tasks', 'create_scheduled_task', 'update_scheduled_task'].includes(String(params?.name))
@@ -845,6 +907,7 @@ data: [DONE]
           : ['get_current_time', 'call_tool', 'search_tools', 'use_skill'].includes(String(params?.name))
       if (method === 'agent.im.snapshot') return { feishu: false, qq: true, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method === 'agent.media.imageGeneration') return { apiKey: 'synthetic-key', baseUrl: 'https://api.minimax.cn', version: 'synthetic-image' }
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     }, undefined, loopScope?.observation)
@@ -931,7 +994,7 @@ data: [DONE]
     }, undefined, true)
     await expect.poll(async () => (await read(session.id, localRun.run_id, 0)).status, { timeout: 10000 }).toBe('completed')
     const localTools = (requests[0]?.tools as Array<{ function: { name: string } }>).map(tool => tool.function.name)
-    expect(localTools).toEqual(expect.arrayContaining(['http_get', 'call_tool', 'list_projects', 'send_item', 'list_skills', 'use_skill']))
+    expect(localTools).toEqual(expect.arrayContaining(['http_get', 'call_tool', 'list_projects', 'send_item', 'list_skills', 'use_skill', 'generate_image']))
     const localToolReplies = requests.flatMap(request => Array.isArray(request.messages) ? request.messages.filter(message => message.role === 'tool') : [])
     expect(localToolReplies).toContainEqual(expect.objectContaining({ tool_call_id: 'desktop-call-0',
       content: expect.stringContaining(Intl.DateTimeFormat().resolvedOptions().timeZone) }))
@@ -952,6 +1015,7 @@ data: [DONE]
     await expect.poll(async () => (await read(privateTurn.sessionId, privateRun.run_id, 0)).status).toBe('completed')
     expect(requests[0]?.tools).toEqual(expect.arrayContaining([
       expect.objectContaining({ function: expect.objectContaining({ name: 'list_projects' }) }),
+      expect.objectContaining({ function: expect.objectContaining({ name: 'generate_image' }) }),
     ]))
     privateBound = false
     requests.length = 0
@@ -1614,6 +1678,7 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
     }
     if (method === 'agent.memory.resolveReflectionModel') return config
     if (method === 'agent.memory.resolveEmbedding') return null
+    if (method === 'agent.media.imageGeneration') return null
     if (method.endsWith('.available')) return false
     throw new Error('未预期的宿主请求')
   }

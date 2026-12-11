@@ -81,6 +81,14 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
           ? toolEvent.payload.display as Record<string, unknown> : undefined
         const toolDisplay = display?.kind === 'tool' && display.toolCallId === toolCallId ? display : undefined
         const details = imFeishuToolDetails ? toolDisplay : undefined
+        const rawInput = details?.toolInput
+        const imageInput = name === 'generate_image' && rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)
+          ? rawInput as Record<string, unknown> : undefined
+        const input = imageInput ? {
+          n: typeof imageInput.n === 'number' && Number.isSafeInteger(imageInput.n) ? imageInput.n : 1,
+          reference_count: Array.isArray(imageInput.reference_images) ? imageInput.reference_images.length
+            : typeof imageInput.reference_count === 'number' ? imageInput.reference_count : 0,
+        } : rawInput
         const streamEntry: DesktopAgentEventPage['events'][number] = { type: 'im_stream', runEvent: {
           id: event.id, identity: event.identity, sequence: event.sequence, round: event.round, type: event.type,
           payload: { ...(!creditFailure && ['token', 'text_end', 'round_end', 'final'].includes(event.type) && typeof text === 'string' ? { text } : {}),
@@ -90,7 +98,7 @@ export function createDesktopAgentEventReader(db: Kysely<Database>, databasePath
             ...(tool && typeof name === 'string' ? { name } : {}),
             ...(typeof toolDisplay?.toolDurationMs === 'number' ? { toolDurationMs: toolDisplay.toolDurationMs } : {}),
             ...(internalTool && typeof toolDisplay?.subagentTarget === 'string' ? { display: { subagentTarget: toolDisplay.subagentTarget } } : {}),
-            ...(details?.toolInput === undefined ? {} : { input: projectPersistentToolInput(details.toolInput) }),
+            ...(input === undefined ? {} : { input: projectPersistentToolInput(input) }),
             ...(details?.toolResult === undefined ? {} : { result: projectPersistentToolInput(details.toolResult) }) },
         } }
         // 工具结果通知必须在正文流完成后才能发送。

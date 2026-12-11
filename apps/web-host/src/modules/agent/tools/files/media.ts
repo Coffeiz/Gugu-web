@@ -14,9 +14,13 @@ export function createViewMediaTool(options: Omit<Parameters<typeof createCoreVi
   mount(identity: RunIdentity, signal: AbortSignal): Promise<ShellMountPlan | null>
   attachments?: { pool: Pick<Pool, 'query'>; download(ownerId: string, attachId: string): Promise<{ handle: FileHandle }> }
 }) {
-  const { attachments, mount, ...ports } = options
-  return createCoreViewMediaTool({
-    ...ports,
+  return createCoreViewMediaTool({ ...options, ...createWebMediaReaders(options) })
+}
+
+export function createWebMediaReaders(options: Pick<Parameters<typeof createViewMediaTool>[0], 'mount' | 'attachments' | 'authorize'> & { currentSessionOnly?: boolean }):
+  Pick<Parameters<typeof createCoreViewMediaTool>[0], 'openPath' | 'openAttachment'> {
+  const { attachments, mount } = options
+  return {
     async openPath(identity, requested, signal) {
       if (requested.includes('\\') || requested.includes('\0') || requested.split('/').includes('..')) return null
       const plan = await mount(identity, signal)
@@ -35,7 +39,7 @@ export function createViewMediaTool(options: Omit<Parameters<typeof createCoreVi
       return file
     },
     ...(attachments ? { openAttachment: async (identity, attachId, signal) => {
-      const [row] = await readSessionToolAttachments(attachments.pool, identity, [attachId], true)
+      const [row] = await readSessionToolAttachments(attachments.pool, identity, [attachId], !options.currentSessionOnly)
       signal.throwIfAborted()
       if (!row || !['image', 'video', 'audio', 'voice'].includes(row.kind) || !await options.authorize(identity, signal)) return null
       const { handle } = await attachments.download(identity.ownerId, attachId)
@@ -49,5 +53,5 @@ export function createViewMediaTool(options: Omit<Parameters<typeof createCoreVi
       await handle.close()
       return null
     } } : {}),
-  })
+  }
 }

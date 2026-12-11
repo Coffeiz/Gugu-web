@@ -1,5 +1,6 @@
 import { isMiniMaxAnthropicEndpointMigration } from './contracts.js'
 import {deepseekAsrEndpoint} from '../agent/providers/deepseek/asr.js'
+import {minimaxImageOrigin} from '../agent/providers/minimax/image-generation.js'
 import {adapterFor} from '../agent/providers/registry.js'
 
 export interface CredentialDestination {
@@ -9,6 +10,10 @@ export const BYOK_DESTINATION_MISMATCH_MESSAGE='Provider 或自定义 Endpoint �
 
 function effectiveOrigin(value:Pick<CredentialDestination,'provider'|'api_format'|'base_url'|'model'>):string|null{
  try{
+  if(value.provider==='minimax'&&value.api_format==='minimax-image'){
+   const origin=minimaxImageOrigin(value.base_url)
+   return origin ? origin + ':443' : null
+  }
   if(value.provider==='minimax'&&value.api_format==='minimax-asr')return 'https://api.minimax.cn:443'
   if(value.provider==='deepseek'&&value.api_format==='deepseek-asr'){deepseekAsrEndpoint(value.base_url);return 'https://api.deepseek.com:443'}
   const config={provider:value.provider,api_format:value.api_format||undefined,base_url:value.base_url||undefined,model:value.model||''}

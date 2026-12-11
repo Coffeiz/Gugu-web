@@ -351,17 +351,17 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
         return result.rowCount === 1
       })
     },
-    /** 给有外部暂存副作用的工具复查同一 fencing lease；不接受仅匹配 owner/session 的旧租约。 */
-    async isCurrent(lease: AgentDispatchLease): Promise<boolean> {
+    /** 重建阶段可验证已选中的调度租约；执行阶段默认还要求会话已进入该运行。 */
+    async isCurrent(lease: AgentDispatchLease, { requireActiveRun = true } = {}): Promise<boolean> {
       const { ownerId, sessionId, runId } = lease.identity
       if (!ownerId || !/^[1-9]\d*$/.test(sessionId) || !runId || runId.length > 128
         || !lease.token || !Number.isSafeInteger(lease.fence) || lease.fence < 1) return false
       const result = await pool.query(`SELECT 1 FROM conversation_sessions s
         JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id
-        WHERE s.user_id=$1 AND s.id=$2 AND s.active_run_id=$3
+        WHERE s.user_id=$1 AND s.id=$2 AND (NOT $6::boolean OR s.active_run_id=$3)
           AND d.run_id=$3 AND d.state='selected' AND d.token=$4 AND d.fence=$5
           AND d.lease_expires_at>clock_timestamp()`,
-      [ownerId, Number(sessionId), runId, lease.token, lease.fence])
+      [ownerId, Number(sessionId), runId, lease.token, lease.fence, requireActiveRun])
       return result.rowCount === 1
     },
     async setReconstructionStatus(lease: AgentDispatchLease, reason: 'unavailable' | 'version_conflict' | null): Promise<boolean> {

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { DesktopAuxiliaryModelDraft } from '@gugu/core/byok/contracts'
-import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImVoiceTranscriber } from '../src/main/agent/auxiliary-model.js'
+import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from '../src/main/agent/auxiliary-model.js'
 import { desktopAgentAttachmentHandlers } from '../src/main/agent/attachments.js'
 import { createDesktopCloudVoice } from '../src/main/agent/cloud/voice.js'
 import type { RemoteSession } from '@gugu/auth/contracts'
@@ -155,4 +155,38 @@ it('本机语音和 Embedding 独立启用、加密保存，并用各自的协�
     await new Promise<void>(resolve => provider.close(() => resolve()))
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+
+it('生图凭据仅支持标准 H3，默认独立启用且切换或停用后旧绑定失效', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-image-model-'))
+  try {
+    const plaintext = new Map<string, string>()
+    const encryption = {
+      async isAsyncEncryptionAvailable() { return true },
+      async encryptStringAsync(value: string) {
+        const encrypted = randomBytes(32)
+        plaintext.set(encrypted.toString('hex'), value)
+        return encrypted
+      },
+      async decryptStringAsync(value: Buffer) { return { result: plaintext.get(value.toString('hex'))!, shouldReEncrypt: false } },
+    }
+    const request = auxiliaryModelHandlers(directory, encryption)[DESKTOP_CHANNELS.auxiliaryModel]!
+    const bind = createDesktopImageGenerationResolver(directory, encryption)
+    const draft: DesktopAuxiliaryModelDraft = { capability: 'image_generation', provider: 'minimax', api_format: 'minimax-image',
+      model: 'MiniMax-H3-Image', base_url: 'https://api.minimax.cn', value: 'synthetic-key' }
+    await expect(bind()).resolves.toBeNull()
+    await expect(request({ action: 'create', input: { ...draft, model: 'MiniMax-H3-Image-Highspeed' } })).rejects.toMatchObject({ code: 'invalid_request' })
+    await expect(request({ action: 'create', input: draft })).resolves.toMatchObject({ id: 1, enabled: true })
+    const first = await bind()
+    expect(first?.apiKey).toBe(draft.value)
+    expect(JSON.stringify(await request({ action: 'list' }))).not.toContain(draft.value)
+    await expect(request({ action: 'update', id: 1, input: { base_url: 'https://invalid.example.test' } })).rejects.toMatchObject({ code: 'invalid_request' })
+    await expect(request({ action: 'update', id: 1, input: { base_url: 'https://api.minimax.io' } })).rejects.toMatchObject({ code: 'invalid_request' })
+    await request({ action: 'update', id: 1, input: { base_url: 'https://api.minimax.io/v1', value: 'rotated-synthetic-key' } })
+    expect((await bind())?.baseUrl).toBe('https://api.minimax.io')
+    expect((await bind())?.version).not.toBe(first?.version)
+    await request({ action: 'update', id: 1, input: { enabled: false } })
+    await expect(bind()).resolves.toBeNull()
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })

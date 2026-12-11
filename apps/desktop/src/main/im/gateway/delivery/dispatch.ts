@@ -414,7 +414,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 if (entry.type === 'im_compaction' && typeof entry.sequence === 'number'
                   && !options.group && !(connection.platform === 'telegram' && current.stream)
                   && (connection.platform === 'feishu' || preferences?.imToolDisplayMode !== 'off')) {
-                  const notice = formatImCompactionNotice({ phase: entry.phase, applied: entry.applied })
+                  const notice = formatImCompactionNotice({ phase: entry.phase, applied: entry.applied }, preferences?.locale)
                   if (notice) {
                     if (connection.platform === 'qq' && current.stream && entry.phase === 'started'
                       && current.streamOutcome !== 'unknown' && current.streamOutcome !== 'rejected') {

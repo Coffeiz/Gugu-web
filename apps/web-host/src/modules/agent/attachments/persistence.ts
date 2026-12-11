@@ -119,6 +119,19 @@ async function copyStagedFile(source: string, destination: string): Promise<void
   await chmod(destination, 0o600)
 }
 
+async function attachGeneratedImage(client: PoolClient, owner: string, attachId: string,
+  run: NonNullable<AgentAttachmentUploadInput['generatedFor']>) {
+  const { sessionId, runId, messageId, token, fence } = run
+  const attached = await client.query(`UPDATE chat_attachments a SET message_id=m.id,state='attached',attached_at=CURRENT_TIMESTAMP,
+      extra=COALESCE(a.extra,'{}'::jsonb) || jsonb_build_object('generated_image_run_id',$5::text)
+    FROM conversation_messages m JOIN conversation_sessions s ON s.id=m.session_id
+    JOIN agent_run_dispatch d ON d.user_id=s.user_id AND d.session_id=s.id AND d.run_id=s.active_run_id
+    WHERE a.user_id=$1 AND a.attach_id=$2 AND a.state='draft' AND m.id=$3 AND s.user_id=$1 AND s.id=$4
+      AND s.active_run_id=$5 AND d.state='selected' AND d.token=$6 AND d.fence=$7 AND d.lease_expires_at>clock_timestamp()`,
+  [owner, attachId, messageId, sessionId, runId, token, fence])
+  if (attached.rowCount !== 1) throw new CoreError('conflict', '会话附件写入授权已变化')
+}
+
 /** PostgreSQL 事务串行化同 owner 的容量检查，并在提交前写入私有附件字节。 */
 export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, 'connect' | 'query'>, storageRoot: string,
   transcribe?: (ownerId: string, input: { bytes: Uint8Array; mime: string; ext: string }) => Promise<string | null>,
@@ -185,6 +198,7 @@ export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, '
           (attach_id,user_id,message_id,storage_key,platform,platform_message_id,attachment_index,name,ext,mime,kind,size,duration,img_width,img_height,state,extra,created_at,attached_at)
           VALUES($1,$2,NULL,$3,'web',NULL,NULL,$4,$5,$6,$7,$8,$9,$10,$11,'draft',$12,CURRENT_TIMESTAMP,NULL)`,
         [attachId, owner, storageKey, input.name, ext, mime, kind, size, duration, image.width, image.height, transcript ? JSON.stringify({ transcript }) : null])
+        if (input.generatedFor) await attachGeneratedImage(client, owner, attachId, input.generatedFor)
         await client.query('COMMIT')
         return { attach_id: attachId, name: input.name, ext, size, kind, duration, ...(transcript ? { transcript } : {}), img_width: image.width, img_height: image.height, qq_face: null }
       } catch (error) {

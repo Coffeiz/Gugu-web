@@ -27,7 +27,7 @@ import { createAgentToolBrief } from '@gugu/core/agent/tool-brief'
 import type { SharedOwnerToolOptions, ImOwnerToolFactory } from '../modules/agent/tools/registry.js'
 import { createWebRuntimeLog } from '../shared/log-files.js'
 import { createHash, randomUUID } from 'node:crypto'
-import { createNodeProviderTransportFactory, isPublicAddress } from '@gugu/core/providers/node'
+import { createNodeProviderTransport, createNodeProviderTransportFactory, isPublicAddress } from '@gugu/core/providers/node'
 import { validateMcpEndpoint } from '@gugu/core/mcp/server-config'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
 import { resolveFileDirectoryRoot } from '../modules/workspaces/files.js'
@@ -118,6 +118,7 @@ import { createPostgresSecretInteraction } from '../modules/agent/interactions/s
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
 import { createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
 import { createAgentConversationReadPort } from '../modules/agent/tools/conversations.js'
+import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
 import { adapterFor, type ProviderRuntimeOptions } from '@gugu/core/providers'
 import { createMindFileReferenceResolver, createMindFileReferences } from '../modules/mind/file-references.js'
@@ -471,7 +472,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorize: authorization.authorize,
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
-          if (action === 'call_mcp_tool' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
+          if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
             || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
@@ -669,6 +670,12 @@ export async function createAgentServices(options: AgentDependencies) {
     }
     const videoPorts = videoProcessorPorts()
     const audioProcessor = createImAudioProcessor()
+    async function mountAgentMedia(identity: RunIdentity) {
+      if (!bubblewrapRootfs) return null
+      const snapshot = await readAgentShellSnapshot(identity.ownerId, identity.sessionId)
+      return snapshot?.facts.userEnabled
+        ? shellMounts(identity.ownerId, snapshot.workspaceId, snapshot.facts.fullUserSandboxWrite, '.') : null
+    }
     function mediaTool(lease: AgentDispatchLease, resolve: ProviderRuntimeOptions['resolve'], modelIdentity: string | null | undefined,
       authorize?: () => Promise<boolean>, verifiedOwner = false) {
       const egress = createPublicAgentEgress(createSafeEgressSettingsReader(env, overridePath), config.secretKey)
@@ -699,12 +706,7 @@ export async function createAgentServices(options: AgentDependencies) {
           const { config } = await resolve(identity, modelIdentity, signal)
           return (config.capability_overrides?.image ?? config.image ?? adapterFor(config).capabilities(config).image) === true
         },
-        async mount(identity) {
-          if (!bubblewrapRootfs) return null
-          const snapshot = await readAgentShellSnapshot(identity.ownerId, identity.sessionId)
-          if (!snapshot?.facts.userEnabled) return null
-          return shellMounts(identity.ownerId, snapshot.workspaceId, snapshot.facts.fullUserSandboxWrite, '.')
-        },
+        mount: mountAgentMedia,
         ...(lease.input.source === 'web' || verifiedOwner ? { attachments: { pool, download: options.downloadAttachment } } : {}),
         open: egress.open,
         report(error, identity) {
@@ -783,12 +785,79 @@ export async function createAgentServices(options: AgentDependencies) {
         } } : {}),
       })
     }
-    imOwnerTools = async (lease, timezone, authorize, binding, verifiedOwner) => {
-      const canConfirm = lease.input.v === 3 && lease.input.im.chatType === 'c2c' && lease.input.im.platform !== 'wechat'
-      const calendarConfirmation = canConfirm ? makeConfirmation(lease, 'delete_event', authorize) : undefined
+    /** Web 与 IM 主人共用业务工具装配，只有宿主身份、交互和投递端口随会话变化。 */
+    async function ownerRunTools(lease: AgentDispatchLease, timezone: string, binding: Pick<AgentRunBinding, 'resolve' | 'selection'>,
+      imAuthorize?: () => Promise<boolean>, verifiedOwner = false) {
+      const web = lease.input.source === 'web'
+      const privateIm = lease.input.source === 'im' && lease.input.im.chatType === 'c2c' && verifiedOwner
+      const canConfirm = web || (privateIm && lease.input.source === 'im' && lease.input.im.platform !== 'wechat')
+      const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
+      const accessVersion = async (identity: RunIdentity) => imAuthorize
+        ? await imAuthorize() ? lease.input.accessVersion : ''
+        : providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined)
+      const authorization = createWebAgentConfirmationAuthorization({ pool, lease, accessVersion })
+      const authorizeRunWrite: Parameters<typeof createMcpManagementEditOperations>[1]['authorize'] = async (tx, identity, signal) =>
+        (await authorization.authorizeInTransaction(tx, identity, signal))?.endsWith(`:${lease.input.accessVersion}`) === true
+      const unpinConfirmation = confirmation('unpin_message')
+      let webDownload: ReturnType<typeof createWebAgentDiskDownloadTool> | undefined
+      if ((web || privateIm) && process.platform === 'linux') {
+        const downloadEgress = createPublicAgentEgress(createSafeEgressSettingsReader(env, overridePath), config.secretKey)
+        try {
+          downloadEgress.assertConfigured()
+          webDownload = createWebAgentDiskDownloadTool({ pool, lease, storageRoot: config.storageLocalPath, open: downloadEgress.open, authorizeImOwner: imAuthorize })
+        } catch { /* 当前 Host 的公网出站能力不可用。 */ }
+      }
       return {
-        tools: { subagentTools: createSubagentServiceTools(subagents), ...await commonTools(lease, timezone, calendarConfirmation, authorize), ...await ownerFileTools(lease, binding, canConfirm, authorize, verifiedOwner),
-          ...(canConfirm ? { ...confirmedOwnerTools(lease, authorize), mcpManagement: ownerMcpManagement(lease, authorize) } : {}) },
+        ...await ownerFileTools(lease, binding, canConfirm, imAuthorize, verifiedOwner),
+        ...(canConfirm ? { ...confirmedOwnerTools(lease, imAuthorize), mcpManagement: ownerMcpManagement(lease, imAuthorize) } : {}),
+        ...await commonTools(lease, timezone, confirmation('delete_event'), imAuthorize, {
+          create_scheduled_task: confirmation('create_scheduled_task'),
+          update_scheduled_task: confirmation('update_scheduled_task'),
+        }, () => accessVersion(lease.identity)),
+        ...((web || privateIm) ? {
+          imageGeneration: await imageTool(lease, imAuthorize),
+          conversationPins: createConversationPins(core.db, 'postgres'),
+          ...(unpinConfirmation ? { unpinMessage: createUnpinMessageTool(core.db, 'postgres', unpinConfirmation) } : {}),
+          listMail: createListMailTool(async (query, identity, signal) => {
+            if (!await core.db.transaction().execute(tx => authorizeRunWrite(tx, identity, signal)))
+              throw new Error('当前会话无权读取邮箱')
+            return createWebMailRuntime(env).listForAgent(lease.identity.ownerId, query, signal)
+          }),
+          projectWorkspaceBinding: createWebProjectWorkspaceBinding(core.db, authorizeRunWrite),
+          recentAttachments: createWebAgentRecentAttachmentsPort(pool, lease, Date.now, imAuthorize),
+          ...(webDownload ? { webDownload } : {}),
+          workspaceCreation: createWebAgentWorkspaceCreatePort({
+            core,
+            pool,
+            lease,
+            authorizeImOwner: imAuthorize,
+            createDeclaration: (ownerId, input) => workspaceCreate(ownerId, input),
+            createDirectory: (ownerId, name) => workspaceDirectories.create(ownerId, name),
+            async readWorkspace(ownerId, workspaceId, signal) {
+              const row = await agentWorkspaces.get(ownerId, workspaceId, signal)
+              return row ? { ...row } : null
+            },
+            async listWorkspaces(ownerId, signal) {
+              return (await agentWorkspaces.list(ownerId, signal)).map(row => ({ ...row }))
+            },
+          }),
+          ...(core.receipts ? { undoLastAction: createUndoLastActionTool(
+            createWebAgentUndoLastActionPort({ core, pool, lease, operations: agentUndoOperations, authorizeImOwner: imAuthorize }),
+          ) } : {}),
+          ...(memoryEnabled && process.platform === 'linux' && core.receipts && canRebuildAgentMemoryIndex() ? {
+            remember: createLocalAgentRememberPort({
+              core, storageRoot: config.storageLocalPath, authorize: authorizeRunWrite,
+              onMemoryChanged: options.publishPersonalMemoryChanged,
+              embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
+            }),
+          } : {}),
+        } : {}),
+      }
+    }
+    imOwnerTools = async (lease, timezone, authorize, binding, verifiedOwner) => {
+      const canConfirm = verifiedOwner && lease.input.v === 3 && lease.input.im.chatType === 'c2c' && lease.input.im.platform !== 'wechat'
+      return {
+        tools: { ...await ownerRunTools(lease, timezone, binding, authorize, verifiedOwner), subagentTools: createSubagentServiceTools(subagents) },
         ...(verifiedOwner ? { historicalSaveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({
           core, pool, lease, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment,
           authorizeOwner: authorize,
@@ -972,7 +1041,7 @@ export async function createAgentServices(options: AgentDependencies) {
       })
     }, { trash: projectTrashStorage, renameDirectory: projectDirectoryRenamer }, createLocalFileUndoStorage(config.storageLocalPath), createLocalSkillUndoStorage(config.storageLocalPath))
     const writeTitle = createFirstTurnTitleWriter(core.db, 'postgres')
-    async function mcpAutomaticMode(parent: RunIdentity) {
+    async function sessionAutomaticMode(parent: RunIdentity) {
       if (!config.workspaceRuntimeSettings.automaticModeEnabled) return false
       const { rows: [row] } = await pool.query<{ automatic: boolean }>(`
         SELECT p.data_json::jsonb->'automatic_mode_enabled' = 'true'::jsonb AS automatic
@@ -981,13 +1050,32 @@ export async function createAgentServices(options: AgentDependencies) {
         WHERE s.user_id=$1 AND s.id=$2`, [parent.ownerId, parent.sessionId])
       return row?.automatic === true
     }
+    async function imageTool(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
+      const confirmation = lease.input.source === 'im' && lease.input.im.platform === 'wechat'
+        ? undefined : makeConfirmation(lease, 'generate_image', imAuthorize)
+      return bindWebImageGeneration({
+        pool, core, lease, env, configurationPath: overridePath, storageRoot: config.storageLocalPath,
+        authorizeConfiguration: () => imAuthorize ? imAuthorize() : dispatch.isCurrent(lease, { requireActiveRun: false }),
+        authorize: () => imAuthorize ? imAuthorize() : dispatch.isCurrent(lease),
+        automatic: () => sessionAutomaticMode(lease.identity),
+        confirmation,
+        async withTransport(signal, execute) {
+          signal.throwIfAborted()
+          const transport = createNodeProviderTransport({ allowLocal: false, environment: () => env })
+          try { return await execute(transport) }
+          finally { await transport.close() }
+        },
+        mount: mountAgentMedia,
+        download: (owner, id) => options.downloadAttachment(owner, id),
+      })
+    }
     function bindMcpConfirmation(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
       const confirmation = makeConfirmation(lease, 'call_mcp_tool', imAuthorize)
       if (!confirmation) return undefined
       return {
         gate: confirmation.gate,
         readPolicy: createMcpConfirmationPolicy(createMcpServerConfigLister(core.db),
-          () => mcpAutomaticMode(lease.identity)),
+          () => sessionAutomaticMode(lease.identity)),
         claim: (reference: Parameters<typeof confirmation.claim>[1], signal: AbortSignal) =>
           core.db.transaction().execute(tx => confirmation.claim(tx, reference, signal)),
       }
@@ -1008,7 +1096,6 @@ export async function createAgentServices(options: AgentDependencies) {
         core, pool, storageRoot: config.storageLocalPath,
         enabled: () => ragEnabled && canRebuildAgentMemoryIndex(),
         async toolPorts(lease, _binding, context) {
-          const unpinConfirmation = makeConfirmation(lease, 'unpin_message')
           const mcpAuthorization = createWebAgentConfirmationAuthorization({
             pool, lease, accessVersion: identity => providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined),
           })
@@ -1016,27 +1103,13 @@ export async function createAgentServices(options: AgentDependencies) {
             const epoch = await mcpAuthorization.authorizeInTransaction(tx, identity, signal)
             return epoch !== null && epoch.endsWith(`:${lease.input.accessVersion}`)
           }
-          const scheduledEmailAuthorization = trustedIntents ? {
-            create_scheduled_task: makeConfirmation(lease, 'create_scheduled_task'),
-            update_scheduled_task: makeConfirmation(lease, 'update_scheduled_task'),
-          } : undefined
           const fileSkills = lease.input.source === 'web' ? (await fileSkillDefinitions(lease.identity.ownerId)).definitions : []
-          const downloadEgress = createPublicAgentEgress(createSafeEgressSettingsReader(env, overridePath), config.secretKey)
-          let webDownload: ReturnType<typeof createWebAgentDiskDownloadTool> | undefined
-          if (process.platform === 'linux') {
-            try {
-              downloadEgress.assertConfigured()
-              webDownload = createWebAgentDiskDownloadTool({ pool, lease, storageRoot: config.storageLocalPath, open: downloadEgress.open })
-            } catch { /* 当前 Host 的公网出站能力不可用。 */ }
-          }
           return {
-            ...(unpinConfirmation ? { unpinMessage: createUnpinMessageTool(core.db, 'postgres', unpinConfirmation) } : {}),
             askUser: createWebAgentAskUserAuthorization({
               pool, lease,
               enabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
             }),
             callTool: true,
-            mcpManagement: ownerMcpManagement(lease),
             ...await createWebAgentSearchPorts({
               identity: lease.identity, binding: _binding,
               readSafeEgress: createSafeEgressSettingsReader(env, overridePath), secretKey: config.secretKey, digest,
@@ -1048,43 +1121,13 @@ export async function createAgentServices(options: AgentDependencies) {
                 keyForVersion: version => confirmationKeys[String(version)] ?? '',
               },
             }),
-            ...await ownerFileTools(lease, _binding, true),
+            ...await ownerRunTools(lease, await context.loadTimezone(lease.identity), _binding),
             sendFile: createPresentFileTool(createWebAgentFilePresentPort({ pool, ownerId: lease.identity.ownerId, lease,
               storageRoot: config.storageLocalPath }), 'send_item'),
             saveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({ pool, core, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment, lease })),
-            recentAttachments: createWebAgentRecentAttachmentsPort(pool, lease),
             presentFile: createWebAgentFilePresentPort({ pool, ownerId: lease.identity.ownerId, lease,
               storageRoot: config.storageLocalPath }),
-            ...(webDownload ? { webDownload } : {}),
-            ...confirmedOwnerTools(lease),
-            ...await commonTools(lease, await context.loadTimezone(lease.identity), makeConfirmation(lease, 'delete_event'), undefined,
-              scheduledEmailAuthorization, () => providerBinding.accessVersion(lease.identity, lease.input.source === 'web' ? lease.input.model : undefined)),
-            ...(lease.input.source === 'web' ? {
-              listMail: createListMailTool(async (query, identity, signal) => {
-                if (!await core.db.transaction().execute(tx => authorizeRunWrite(tx, identity, signal)))
-                  throw new Error('当前会话无权读取邮箱')
-                return createWebMailRuntime(env).listForAgent(lease.identity.ownerId, query, signal)
-              }),
-            } : {}),
             time: { now: () => new Date(), timezone: (identity: import('@gugu/core/agent').RunIdentity) => context.loadTimezone(identity) },
-            projectWorkspaceBinding: createWebProjectWorkspaceBinding(core.db, authorizeRunWrite),
-            workspaceCreation: createWebAgentWorkspaceCreatePort({
-              core,
-              pool,
-              lease,
-              createDeclaration: (ownerId, input) => workspaceCreate(ownerId, input),
-              createDirectory: (ownerId, name) => workspaceDirectories.create(ownerId, name),
-              async readWorkspace(ownerId, workspaceId, signal) {
-                const row = await agentWorkspaces.get(ownerId, workspaceId, signal)
-                return row ? { ...row } : null
-              },
-              async listWorkspaces(ownerId, signal) {
-                return (await agentWorkspaces.list(ownerId, signal)).map(row => ({ ...row }))
-              },
-            }),
-            ...(core.receipts ? { undoLastAction: createUndoLastActionTool(
-              createWebAgentUndoLastActionPort({ core, pool, lease, operations: agentUndoOperations }),
-            ) } : {}),
             linkButtons: createWebLinkButtonDeliveryPort(async candidate => candidate.ownerId === lease.identity.ownerId
               && candidate.sessionId === lease.identity.sessionId && candidate.runId === lease.identity.runId),
             skills: await createAgentSkillRuntimePorts({
@@ -1093,13 +1136,6 @@ export async function createAgentServices(options: AgentDependencies) {
               fileSkills, isFileSkillEnabled,
               fingerprint: createSecurityEventFingerprint(config.secretKey),
             }),
-            ...(memoryEnabled && process.platform === 'linux' && core.receipts && canRebuildAgentMemoryIndex() ? {
-              remember: createLocalAgentRememberPort({
-                core, storageRoot: config.storageLocalPath, authorize: authorizeRunWrite,
-                onMemoryChanged: options.publishPersonalMemoryChanged,
-                embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
-              }),
-            } : {}),
           }
         },
         embedding: {
@@ -1123,7 +1159,7 @@ export async function createAgentServices(options: AgentDependencies) {
         preparation: {
           capabilities: {
             workspaceSupported: false,
-            async filterConfigured(names) { return filterConfiguredWebAgentTools(names) },
+            async filterConfigured(names) { return names },
             async shellPolicy(identity) {
               const snapshot = identity.subject.kind === 'session'
                 ? await readAgentShellSnapshot(identity.ownerId, identity.subject.id) : null

@@ -42,10 +42,10 @@ export interface ConfigOverrideLock {
 }
 
 /** 文件锁覆盖完整读改写，防止多个 Host 进程相互覆盖配置。 */
-export async function updateConfigOverride(path: string, patch: ConfigDocument, lock: ConfigOverrideLock): Promise<ConfigDocument> {
+export async function updateConfigOverride(path: string, patch: ConfigDocument, lock: ConfigOverrideLock, options: { allowCreate?: boolean } = {}): Promise<ConfigDocument> {
   if (!lock || typeof lock.withExclusive !== 'function') throw new Error('配置跨进程锁不可用')
   return lock.withExclusive(join(dirname(path), `.${basename(path)}.lock`), async () => {
-    if (!existsSync(path)) throw new Error('用户运行配置不存在，拒绝创建')
+    if (!options.allowCreate && !existsSync(path)) throw new MissingConfigOverrideError()
     return writeConfigOverrideLocked(path, patch)
   })
 }
@@ -74,10 +74,10 @@ function writeConfigOverrideLocked(path: string, patch: ConfigDocument, replaceD
 }
 
 /** 数组资源的读取、业务校验及原子发布在同一文件锁内完成。 */
-export async function mutateConfigOverride<T>(path:string,mutate:(document:ConfigDocument)=>T,lock:ConfigOverrideLock):Promise<T> {
+export async function mutateConfigOverride<T>(path:string,mutate:(document:ConfigDocument)=>T,lock:ConfigOverrideLock,options:{allowCreate?:boolean}={}):Promise<T> {
   if(!lock || typeof lock.withExclusive!=='function')throw new Error('配置跨进程锁不可用')
   return lock.withExclusive(join(dirname(path),`.${basename(path)}.lock`),async()=>{
-    if(!existsSync(path))throw new MissingConfigOverrideError()
+    if(!options.allowCreate && !existsSync(path))throw new MissingConfigOverrideError()
     const document=readConfigOverride(path),result=mutate(document)
     writeConfigOverrideLocked(path,document,true)
     return result

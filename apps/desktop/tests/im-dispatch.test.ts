@@ -310,7 +310,7 @@ it('运行期间发送已结束的中间轮和慢工具，最终正文单独投�
         { type: 'display_event', item: { kind: 'tool', eventId: 'slow', toolName: 'list_projects', toolLabelOverride: '查询项目列表', toolStatus: 'success', toolDurationMs: 6000 } },
         ] }
       }
-      expect(sent).toEqual(['阶段回复', '✅ 查询项目列表完成'])
+      expect(sent).toEqual(['阶段回复', '✅ 查询项目列表：完成'])
       return { status: 'completed', cursor: 5, hasMore: false, events: [
         { type: 'display_event', item: { kind: 'tool', eventId: 'slow', toolName: 'list_projects', toolLabelOverride: '查询项目列表', toolStatus: 'success', toolDurationMs: 6000 } },
         { type: 'display_event', item: { kind: 'tool', eventId: 'fast', toolName: 'get_project', toolStatus: 'success', toolDurationMs: 100 } },
@@ -333,7 +333,7 @@ it('运行期间发送已结束的中间轮和慢工具，最终正文单独投�
   }))
   await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
     authorize: async () => !controller.signal.aborted, async send(reply) { sent.push(reply.text); return 'accepted' } })
-  expect(sent).toEqual(['阶段回复', '✅ 查询项目列表完成', '最终正文'])
+  expect(sent).toEqual(['阶段回复', '✅ 查询项目列表：完成', '最终正文'])
 })
 
 it('QQ 过期的中间回复不吞掉同文最终回复，回执繁忙时只补写回执', async () => {
@@ -520,8 +520,8 @@ it('桌面 QQ 重复附件收件只清理本次文件，并将原附件交给 Ag
     await inbox(connection, connectionId, event, undefined, media)
     await inbox(connection, connectionId, event, undefined, media)
     const { attachments } = JSON.parse(Buffer.from(sealedEvent!, 'base64').toString())
-    expect(await readdir(join(directory, 'agent-attachments'))).toEqual(attachments)
-    expect(await readFile(join(directory, 'agent-attachments', attachments[0]))).toEqual(bytes)
+    expect(await readdir(join(directory, '.chat_attachments'))).toEqual(attachments)
+    expect(await readFile(join(directory, '.chat_attachments', attachments[0]))).toEqual(bytes)
     const resolveRunModelSelection = vi.fn(async () => ({ config: {} as never, id: 'synthetic' }))
     const dispatch = createDesktopImDispatch(host, {
       async decryptStringAsync(value) { return { result: value.toString(), shouldReEncrypt: false } },
@@ -627,15 +627,15 @@ it.each(['slow_only', 'off'] as const)('QQ 整理按展示偏好发送主动回�
   const dispatch = createDesktopImDispatch({ request: request as IpcHost['request'] }, {
     async decryptStringAsync() { return { result: JSON.stringify({ event }), shouldReEncrypt: false } },
   }, { resolveRunModelSelection: vi.fn() }, async () => ({
-    theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: false, imToolDisplayMode,
+    theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: false, imToolDisplayMode, locale: 'ja-JP',
   }))
   await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
     authorize: async () => !controller.signal.aborted, send, sendActiveNotice: notices })
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ originalMessageId: 'trigger', text: '最终回复' }), undefined)
   expect(notices.mock.calls).toEqual(imToolDisplayMode === 'off' ? [] : [
-    [expect.objectContaining({ originalMessageId: undefined, text: '上下文较长，正在整理后继续处理。' })],
-    [expect.objectContaining({ originalMessageId: undefined, text: '本次未能整理上下文，继续处理。' })],
-    [expect.objectContaining({ originalMessageId: undefined, text: '上下文整理完成。' })],
+    [expect.objectContaining({ originalMessageId: undefined, text: 'コンテキストを整理しています。完了後に処理を続けます。' })],
+    [expect.objectContaining({ originalMessageId: undefined, text: 'コンテキストを整理できませんでした。処理を続けます。' })],
+    [expect.objectContaining({ originalMessageId: undefined, text: 'コンテキストの整理が完了しました。' })],
   ])
 })
 

@@ -20,7 +20,7 @@ import type { AgentPromptSpec } from './prompt-description.js'
 export function createSqliteToolConfirmation(
   db: Kysely<Database>,
   authorize: (db: Kysely<Database>, identity: RunIdentity, signal: AbortSignal) => Promise<boolean>,
-  action: 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
+  action: 'generate_image' | 'delete_scheduled_task' | 'delete_event' | 'delete_client' | 'delete_skill' | 'delete_knowledge' | 'unpin_message' | 'remove_mcp_server' | 'update_mcp_server' | 'add_mcp_server' | 'call_mcp_tool' | 'shell' | 'open_item' | 'send_item' | 'delete_item' | 'view_media' | 'send_email' | keyof typeof canvasConfirmationLabels,
   describeTarget?: (tx: Transaction<Database>, identity: RunIdentity, input: unknown,
     snapshot: { targetsDigest: string; versionsDigest: string }) => Promise<string | Pick<AgentPromptSpec, 'body' | 'context'>>,
 ) {
@@ -163,7 +163,7 @@ export function createSqliteToolConfirmation(
       } else if (action === 'delete_skill') {
         if (!describeTarget) throw new CoreError('conflict', '文件技能删除确认不可用')
         summary = await describeTarget(tx, identity, input, snapshot).then(value => typeof value === 'string' ? value : value.body)
-      } else if (action === 'delete_knowledge' || action === 'remove_mcp_server' || action === 'update_mcp_server' || action === 'add_mcp_server') {
+      } else if (action === 'generate_image' || action === 'delete_knowledge' || action === 'remove_mcp_server' || action === 'update_mcp_server' || action === 'add_mcp_server') {
         if (!describeTarget) throw new CoreError('conflict', '目标确认不可用')
         summary = await describeTarget(tx, identity, input, snapshot).then(value => typeof value === 'string' ? value : value.body)
       } else if (action === 'delete_scheduled_task') {

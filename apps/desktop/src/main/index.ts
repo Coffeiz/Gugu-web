@@ -1,3 +1,4 @@
+import { createDesktopHostRpcDispatcher, type DesktopHostRpcHandlers } from '@gugu/core/desktop/host-rpc'
 import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-tools.js'
 import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
 import { nativeTheme } from 'electron'
@@ -17,6 +18,7 @@ import { consumeDesktopImText } from './im/gateway/interactions/text.js'
 import { createDesktopQqReferences } from './im/gateway/platforms/qq/references.js'
 import { createDesktopQqGateway } from './im/gateway/platforms/qq/index.js'
 import { createDesktopFeishuGateway } from './im/gateway/platforms/feishu/index.js'
+import { createDesktopCloudImage } from './agent/cloud/image.js'
 import { createDesktopCloudVoice } from './agent/cloud/voice.js'
 import { createDesktopRecordingTranscriber } from './agent/voice-recording.js'
 import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from './im/gateway/platforms/wechat/index.js'
@@ -38,7 +40,7 @@ import { telegramHandlers, pairingHandlers } from './im/ipc.js'
 import { desktopTerminalHandlers } from './terminal/ipc.js'
 import { encodeWorkspaceFileReferenceId } from './files/service.js'
 import { desktopFiles } from './files/ipc.js'
-import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImVoiceTranscriber } from './agent/auxiliary-model.js'
+import { auxiliaryModelHandlers, createDesktopEmbeddingResolver, createDesktopImageGenerationResolver, createDesktopImVoiceTranscriber } from './agent/auxiliary-model.js'
 import { createDesktopWebByokModels } from './agent/web-byok-models.js'
 import { isDesktopByokModelId } from '@gugu/core/desktop/model-transport'
 import { createDesktopCloudModels } from './agent/cloud/models.js'
@@ -91,7 +93,7 @@ import { createLocalWorkspaceSync } from './auth/local-seed.js'
 import { workspaceHandlers } from './workspace/ipc.js'
 import { createDesktopCalendarSync } from './calendar-sync/google-oauth.js'
 import { MAX_DESKTOP_SEARCH_IMAGE_BYTES } from '@gugu/core/agent/search-contracts'
-import { createDesktopPaidSearchHost, isDesktopPaidSearchMethod } from './agent/paid-search-host.js'
+import { createDesktopPaidSearchHost } from './agent/paid-search-host.js'
 import { createDesktopMailService } from './mail/index.js'
 import { createDesktopMailAttachmentResolver } from './mail/attachments.js'
 import { registerDesktopIpc } from './ipc/register.js'
@@ -446,6 +448,7 @@ else {
       scope.add(desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
+      const cloudImage = createDesktopCloudImage(remoteSessionStore, remoteFetch)
       const cloudVoice = createDesktopCloudVoice(remoteSessionStore, remoteFetch)
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
       const webByokModels = createDesktopWebByokModels(remoteSessionStore, remoteFetch)
@@ -573,20 +576,30 @@ else {
       const agentAttachments = desktopAgentAttachmentHandlers(host, dataDirectory,
         createDesktopRecordingTranscriber(dataDirectory, safeStorage, resolveModelProxy, cloudVoice))
       const resolveEmbedding = createDesktopEmbeddingResolver(dataDirectory, safeStorage)
+      const resolveImageGeneration = createDesktopImageGenerationResolver(dataDirectory, safeStorage)
       const agentLogSinks = desktopLogSinks(dataDirectory)
-      host.setHostRequestHandler(async ({ method, params, signal }) => {
-        if (method === 'agent.memory.compaction.delegated') return memorySync.delegated()
-        if (method === 'agent.memory.history.changed') { memorySync.wake(); return null }
-        if (method === 'agent.email.accounts' && Object.keys(params).length === 0)
+      const invalidHostRequest = () => { throw new DesktopError('invalid_request', 'Agent 宿主能力无效') }
+      const scheduledImRpc: DesktopHostRpcHandlers['agent.schedules.im.privateTarget'] =
+        (params, signal, method) => scheduledIm(method, params, signal)
+      const paidSearchRpc: DesktopHostRpcHandlers['agent.search.deep_research'] =
+        (params, signal, method) => paidSearch(method, params, signal)
+      host.setHostRequestHandler(createDesktopHostRpcDispatcher({
+        'agent.memory.compaction.delegated': () => memorySync.delegated(),
+        'agent.memory.history.changed': () => {
+          memorySync.wake()
+          return null
+        },
+        'agent.email.accounts': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
           return desktopMail.listAccounts()
-        if (method === 'agent.email.list') return desktopMail.listForAgent(params, signal)
-        if (method === 'agent.email.attachments')
-          return desktopMail.inspectAgentAttachments(params, signal)
-        if (method === 'agent.email.send') {
+        },
+        'agent.email.list': (params, signal) => desktopMail.listForAgent(params, signal),
+        'agent.email.attachments': (params, signal) => desktopMail.inspectAgentAttachments(params, signal),
+        'agent.email.send': (params, signal) => {
           signal.throwIfAborted()
           return desktopMail.sendForAgent(params, signal)
-        }
-        if (method === 'agent.shell.trash') {
+        },
+        'agent.shell.trash': async (params, signal) => {
           const { path, identity, cwd, workspace } = params
           if (typeof path !== 'string' || !isAbsolute(path) || typeof identity !== 'string'
             || typeof cwd !== 'string' || !isAbsolute(cwd)
@@ -598,151 +611,206 @@ else {
           signal.throwIfAborted()
           await shell.trashItem(path)
           return { ok: true }
-        }
-        if (method === 'agent.tools.policy' && Object.keys(params).length === 0)
+        },
+        'agent.tools.policy': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
           return desktopAgentToolPolicy()
-        if (method === 'agent.clients.changed' && Object.keys(params).length === 0) {
+        },
+        'agent.clients.changed': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.clientsChanged)
           return null
-        }
-        if (method === 'agent.log.append') {
+        },
+        'agent.log.append': params => {
           if (typeof params.diagnostic !== 'boolean' || typeof params.line !== 'string'
             || params.line.length > 16_384 || !/^[^\r\n]+\n$/.test(params.line))
             throw new DesktopError('invalid_request', 'Agent 日志记录无效')
           const append = params.diagnostic ? agentLogSinks.diagnostic : agentLogSinks.regular
           append(params.line)
           return null
-        }
-        if (method.startsWith('agent.schedules.im.')) return scheduledIm(method, params, signal)
-        if (method === 'agent.schedules.modelCatalog' && Object.keys(params).length === 0) return agentModel.listForChat()
-        if (method === 'agent.schedules.model' && (Object.keys(params).length === 0 || Object.keys(params).length === 1 && typeof params.modelId === 'string'))
+        },
+        'agent.schedules.im.privateTarget': scheduledImRpc,
+        'agent.schedules.im.decodeGroup': scheduledImRpc,
+        'agent.schedules.im.groupCatalog': scheduledImRpc,
+        'agent.schedules.im.authorize': scheduledImRpc,
+        'agent.schedules.im.deliver': scheduledImRpc,
+        'agent.schedules.modelCatalog': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
+          return agentModel.listForChat()
+        },
+        'agent.schedules.model': params => {
+          if (Object.keys(params).length !== 0 && (Object.keys(params).length !== 1 || typeof params.modelId !== 'string'))
+            return invalidHostRequest()
           return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
-        if (method === 'agent.cloud.authorize') return isDesktopByokModelId(params.modelId)
-          ? webByokModels.authorize(params.modelId, params.url) : cloudModels.authorize(params.modelId, params.url)
-        if (method === 'agent.memory.resolveReflectionModel' && Object.keys(params).length === 2)
+        },
+        'agent.cloud.authorize': params => {
+          return isDesktopByokModelId(params.modelId)
+            ? webByokModels.authorize(params.modelId, params.url) : cloudModels.authorize(params.modelId, params.url)
+        },
+        'agent.memory.resolveReflectionModel': params => {
+          if (Object.keys(params).length !== 2) return invalidHostRequest()
           return agentModel.resolveReflectionModel(params.modelIdentity, params.modelId)
-        if (method === 'agent.memory.resolveEmbedding' && Object.keys(params).length === 0)
+        },
+        'agent.memory.resolveEmbedding': async params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
           return await resolveEmbedding() ?? null
-        if (method === 'agent.media.transcribe')
+        },
+        'agent.media.imageGeneration': async (params, signal) => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
+          return await resolveImageGeneration() ?? await cloudImage.configuration(signal).catch(() => null)
+        },
+        'agent.media.generateCloudImage': (params, signal) => cloudImage.generate(params, signal),
+        'agent.media.transcribe': (params, signal) => {
           return transcribeDesktopToolAudio(params, signal, (input, requestSignal) =>
             transcribeImVoice(input, requestSignal, async () => !requestSignal.aborted))
-        if (method === 'network.resolveProxy') return await egress.resolveOriginProxy(params.origin) ?? null
-        if (isDesktopPaidSearchMethod(method)) return paidSearch(method, params, signal)
-        if (method === 'agent.files.globalSearch') {
+        },
+        'network.resolveProxy': async params => await egress.resolveOriginProxy(params.origin) ?? null,
+        'agent.search.deep_research': paidSearchRpc,
+        'agent.search.deep_research.available': paidSearchRpc,
+        'agent.search.similar_image_search': paidSearchRpc,
+        'agent.search.similar_image_search.available': paidSearchRpc,
+        'agent.files.globalSearch': (params, signal) => {
           const { queries, mode, perType } = params
           if (!Array.isArray(queries) || queries.length > 8
             || queries.some(term => typeof term !== 'string' || !term.trim() || [...term].length > 64)
             || (mode !== 'OR' && mode !== 'AND') || typeof perType !== 'number' || !Number.isInteger(perType) || perType < 1 || perType > 20)
             throw new DesktopError('invalid_request', '文件搜索参数无效')
           return files.globalFileSearch(queries, mode, perType, signal)
-        }
-        if (method === 'agent.files.downloadTarget' && (Object.keys(params).length === 0
-          || Object.keys(params).length === 1 && typeof params.folderPath === 'string'))
+        },
+        'agent.files.downloadTarget': params => {
+          if (Object.keys(params).length !== 0 && (Object.keys(params).length !== 1 || typeof params.folderPath !== 'string'))
+            return invalidHostRequest()
           return files.agentDownloadTarget(params.folderPath)
-        if (method === 'agent.files.commitDownload') return files.agentCommitDownload(dataDirectory, params, signal)
-        if (method === 'agent.files.recordSkillHistory') return files.agentRecordSkillHistory(params)
-        if (method === 'agent.files.acquireSkillLock') return files.acquireAgentSkillLock(params.operationId, signal ?? AbortSignal.timeout(30_000))
-        if (method === 'agent.files.releaseSkillLock') return files.releaseAgentSkillLock(params.operationId)
-        if (method === 'agent.files.saveAttachment')
-          return files.agentSaveAttachment(params, signal ?? AbortSignal.timeout(30_000))
-        if (method === 'agent.files.workspaceInstructions' && Object.keys(params).length === 1
-          && typeof params.directoryId === 'string' && /^[a-f0-9-]{36}$/iu.test(params.directoryId))
+        },
+        'agent.files.commitDownload': (params, signal) => files.agentCommitDownload(dataDirectory, params, signal),
+        'agent.files.recordSkillHistory': params => files.agentRecordSkillHistory(params),
+        'agent.files.acquireSkillLock': (params, signal) => files.acquireAgentSkillLock(params.operationId, signal ?? AbortSignal.timeout(30_000)),
+        'agent.files.releaseSkillLock': params => files.releaseAgentSkillLock(params.operationId),
+        'agent.files.saveAttachment': (params, signal) => files.agentSaveAttachment(params, signal ?? AbortSignal.timeout(30_000)),
+        'agent.files.workspaceInstructions': params => {
+          if (!(Object.keys(params).length === 1
+            && typeof params.directoryId === 'string' && /^[a-f0-9-]{36}$/iu.test(params.directoryId))) return invalidHostRequest()
           return files.agentWorkspaceInstructions(params.directoryId)
-        if (method === 'agent.files.projectWorkspaceBinding' && Object.keys(params).length === 3)
+        },
+        'agent.files.projectWorkspaceBinding': params => {
+          if (Object.keys(params).length !== 3) return invalidHostRequest()
           return files.handlers[DESKTOP_CHANNELS.files]!({ action: 'project-workspace-binding',
             projectId: params.projectId, directoryId: params.directoryId, bound: params.bound })
-        if (method === 'agent.files.workspaceList' && Object.keys(params).length === 0)
+        },
+        'agent.files.workspaceList': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
           return files.agentWorkspaceList()
-        if (method === 'agent.files.overview' && Object.keys(params).length === 0)
+        },
+        'agent.files.overview': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
           return files.agentOverview()
-        if (method === 'agent.files.projectOverview' && Object.keys(params).length === 1
-          && typeof params.projectId === 'number' && Number.isSafeInteger(params.projectId) && params.projectId > 0)
+        },
+        'agent.files.projectOverview': (params, signal) => {
+          if (!(Object.keys(params).length === 1
+            && typeof params.projectId === 'number' && Number.isSafeInteger(params.projectId) && params.projectId > 0)) return invalidHostRequest()
           return files.agentProjectFileOverview(params.projectId, signal)
-        if (method === 'agent.files.projectPath' && Object.keys(params).length === 1
-          && typeof params.projectId === 'number' && Number.isSafeInteger(params.projectId) && params.projectId > 0)
+        },
+        'agent.files.projectPath': params => {
+          if (!(Object.keys(params).length === 1
+            && typeof params.projectId === 'number' && Number.isSafeInteger(params.projectId) && params.projectId > 0)) return invalidHostRequest()
           return files.agentProjectFilePath(params.projectId)
-        if (method === 'agent.files.searchReferences' && Object.keys(params).length === 1
-          && typeof params.query === 'string' && params.query.length <= 4096)
+        },
+        'agent.files.searchReferences': params => {
+          if (!(Object.keys(params).length === 1
+            && typeof params.query === 'string' && params.query.length <= 4096)) return invalidHostRequest()
           return files.handlers[DESKTOP_CHANNELS.files]!({ action: 'search', query: params.query })
-        if (method === 'agent.files.workspaceRoot' && Object.keys(params).length === 1 && typeof params.directoryId === 'string')
+        },
+        'agent.files.workspaceRoot': params => {
+          if (!(Object.keys(params).length === 1 && typeof params.directoryId === 'string')) return invalidHostRequest()
           return files.agentWorkspaceRoot(params.directoryId)
-        if (method === 'agent.files.resolveWorkspaceReference' && Object.keys(params).length === 1 && typeof params.id === 'string')
+        },
+        'agent.files.resolveWorkspaceReference': params => {
+          if (!(Object.keys(params).length === 1 && typeof params.id === 'string')) return invalidHostRequest()
           return files.resolveWorkspaceReference(params.id)
-        if (method === 'agent.files.resolveDroppedReference' && Object.keys(params).length === 1 && typeof params.id === 'string')
+        },
+        'agent.files.resolveDroppedReference': params => {
+          if (!(Object.keys(params).length === 1 && typeof params.id === 'string')) return invalidHostRequest()
           return droppedReferences.resolve(params.id, true)
-        if (method === 'agent.files.resolve' && Object.keys(params).length === 1 && typeof params.path === 'string')
+        },
+        'agent.files.resolve': params => {
+          if (!(Object.keys(params).length === 1 && typeof params.path === 'string')) return invalidHostRequest()
           return files.agentResolveFile(params.path)
-        if (method === 'agent.files.libraryFileReference')
-          return files.agentLibraryFileReference(params, signal)
-        if (method === 'agent.files.present' && params.referenceOnly === true && params.hostIdentity === undefined)
-          return files.agentPresentFileReference(params, signal)
-        if (method === 'agent.files.deleteItem') return files.agentTrashLibraryItem(params, signal)
-        if (method === 'agent.files.openFolder' && Object.keys(params).length === 2
-          && typeof params.path === 'string' && params.path.length <= 4096 && typeof params.referenceOnly === 'boolean') {
-          return files.openAgentFolder(params.path, signal, params.referenceOnly ? undefined : path => shell.openPath(path))
-        }
-        if (method === 'agent.files.present' && typeof params.path === 'string'
-          && (params.referenceOnly === undefined || params.referenceOnly === true)
-          && Object.keys(params).length === (typeof params.referenceId === 'string' || typeof params.hostIdentity === 'string' ? 2 : 1)
-            + Number(params.referenceOnly === true)) {
-          try {
-            let file
-            if (typeof params.hostIdentity === 'string') {
-              file = await files.resolveHostPresentation(params.path, params.hostIdentity)
-              if (!file) {
-                signal.throwIfAborted()
-                const { path, hostIdentity } = params
-                const extension = extname(path)
-                const ext = extension.slice(1)
-                const name = basename(path, extension)
-                const reference = await droppedReferences.create(path, hostIdentity)
-                if (params.referenceOnly) return { opened: true, name, ext, path, referenceId: reference.id }
-                const system = shouldOpenFileInSystem(fileOpenPreference, ext)
-                if (system) {
-                  if (await shell.openPath(path)) return { error: '无法用系统默认应用打开本机文件' }
-                } else {
-                  if (!previewWindows) return { error: '文件预览窗口尚未就绪' }
-                  await previewWindows.openExternal({ displayName: name, ext },
-                    range => files.hostPresentationContent(path, hostIdentity, range),
-                    async () => {
-                      await files.resolveHostPresentation(path, hostIdentity)
-                      shell.showItemInFolder(path)
-                    })
-                }
-                return { opened: true, name, ext, path, system, referenceId: reference.id }
-              }
-            } else {
-              const result = await files.resolvePresentation(params.path, typeof params.referenceId === 'string' ? params.referenceId : undefined)
-              if (!result.preview) return { error: result.error }
-              file = result.preview
-            }
-            signal.throwIfAborted()
-            const name = file.ext ? file.displayName.slice(0, -(file.ext.length + 1)) : file.displayName
-            const referenceId = encodeWorkspaceFileReferenceId(file.workspaceFile)
-            const target = await files.resolveWorkspaceReference(referenceId)
-            if (!target) return { error: '文件已移动或不可访问' }
-            signal.throwIfAborted()
-            const result = { opened: true, name, ext: file.ext, path: target.path, referenceId }
-            if (params.referenceOnly) return result
-            const system = shouldOpenFileInSystem(fileOpenPreference, file.ext, file.mimeType)
-            if (system) {
-              const { directoryId, relativePath: path, identity } = file.workspaceFile
-              await files.handlers[DESKTOP_CHANNELS.files]!({ action: 'open', directoryId, path, identity })
-            } else {
-              if (!previewWindows) return { error: '文件预览窗口尚未就绪' }
-              await previewWindows.open({ ...file, displayName: name })
-            }
-            return { ...result, system }
-          } catch (error) {
-            signal.throwIfAborted()
-            if (error instanceof DesktopError) return { error: error.message }
-            if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
-              return { error: '文件已移动或不可访问' }
-            throw error
+        },
+        'agent.files.libraryFileReference': (params, signal) => files.agentLibraryFileReference(params, signal),
+        'agent.files.present': async (params, signal) => {
+          if (params.referenceOnly === true && params.hostIdentity === undefined) {
+            return files.agentPresentFileReference(params, signal)
           }
-        }
-        if (method === 'agent.im.sendLinks') return imAttachments.sendLinks(params, signal)
-        if (method === 'agent.im.sendAttachment') {
+          if (typeof params.path === 'string'
+            && (params.referenceOnly === undefined || params.referenceOnly === true)
+            && Object.keys(params).length === (typeof params.referenceId === 'string' || typeof params.hostIdentity === 'string' ? 2 : 1)
+              + Number(params.referenceOnly === true)) {
+            try {
+              let file
+              if (typeof params.hostIdentity === 'string') {
+                file = await files.resolveHostPresentation(params.path, params.hostIdentity)
+                if (!file) {
+                  signal.throwIfAborted()
+                  const { path, hostIdentity } = params
+                  const extension = extname(path)
+                  const ext = extension.slice(1)
+                  const name = basename(path, extension)
+                  const reference = await droppedReferences.create(path, hostIdentity)
+                  if (params.referenceOnly) return { opened: true, name, ext, path, referenceId: reference.id }
+                  const system = shouldOpenFileInSystem(fileOpenPreference, ext)
+                  if (system) {
+                    if (await shell.openPath(path)) return { error: '无法用系统默认应用打开本机文件' }
+                  } else {
+                    if (!previewWindows) return { error: '文件预览窗口尚未就绪' }
+                    await previewWindows.openExternal({ displayName: name, ext },
+                      range => files.hostPresentationContent(path, hostIdentity, range),
+                      async () => {
+                        await files.resolveHostPresentation(path, hostIdentity)
+                        shell.showItemInFolder(path)
+                      })
+                  }
+                  return { opened: true, name, ext, path, system, referenceId: reference.id }
+                }
+              } else {
+                const result = await files.resolvePresentation(params.path, typeof params.referenceId === 'string' ? params.referenceId : undefined)
+                if (!result.preview) return { error: result.error }
+                file = result.preview
+              }
+              signal.throwIfAborted()
+              const name = file.ext ? file.displayName.slice(0, -(file.ext.length + 1)) : file.displayName
+              const referenceId = encodeWorkspaceFileReferenceId(file.workspaceFile)
+              const target = await files.resolveWorkspaceReference(referenceId)
+              if (!target) return { error: '文件已移动或不可访问' }
+              signal.throwIfAborted()
+              const result = { opened: true, name, ext: file.ext, path: target.path, referenceId }
+              if (params.referenceOnly) return result
+              const system = shouldOpenFileInSystem(fileOpenPreference, file.ext, file.mimeType)
+              if (system) {
+                const { directoryId, relativePath: path, identity } = file.workspaceFile
+                await files.handlers[DESKTOP_CHANNELS.files]!({ action: 'open', directoryId, path, identity })
+              } else {
+                if (!previewWindows) return { error: '文件预览窗口尚未就绪' }
+                await previewWindows.open({ ...file, displayName: name })
+              }
+              return { ...result, system }
+            } catch (error) {
+              signal.throwIfAborted()
+              if (error instanceof DesktopError) return { error: error.message }
+              if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+                return { error: '文件已移动或不可访问' }
+              throw error
+            }
+          }
+          return invalidHostRequest()
+        },
+        'agent.files.deleteItem': (params, signal) => files.agentTrashLibraryItem(params, signal),
+        'agent.files.openFolder': (params, signal) => {
+          if (!(Object.keys(params).length === 2
+            && typeof params.path === 'string' && params.path.length <= 4096 && typeof params.referenceOnly === 'boolean')) return invalidHostRequest()
+          return files.openAgentFolder(params.path, signal, params.referenceOnly ? undefined : path => shell.openPath(path))
+        },
+        'agent.im.sendLinks': (params, signal) => imAttachments.sendLinks(params, signal),
+        'agent.im.sendAttachment': async (params, signal) => {
           const isQq = params.platform === 'qq'
           if (isQq) report('gateway.qq_file_delivery_started')
           const outcome = await imAttachments.send(params, signal, files.agentReadSendFile,
@@ -753,16 +821,18 @@ else {
             })
           if (isQq) report('gateway.qq_file_delivery_result', { deliveryOutcome: outcome })
           return outcome
-        }
-        if (method === 'agent.im.authorizeGroupTool') {
+        },
+        'agent.im.authorizeGroupTool': (params, signal) => {
           const groupGateway = params.platform === 'feishu' ? feishuGateway : params.platform === 'telegram' ? gateway : params.platform === 'qq' ? qqGateway : undefined
           return groupGateway && 'authorizeGroupTool' in groupGateway ? groupGateway.authorizeGroupTool(params, signal) : false
-        }
-        if (method === 'agent.im.readGroupMemoryContext' && typeof params.ownerId === 'string') {
+        },
+        'agent.im.readGroupMemoryContext': (params, signal) => {
+          if (typeof params.ownerId !== 'string') return invalidHostRequest()
           const groupGateway = params.platform === 'feishu' ? feishuGateway : params.platform === 'telegram' ? gateway : params.platform === 'qq' ? qqGateway : undefined
           return groupGateway && 'readGroupMemoryContext' in groupGateway ? groupGateway.readGroupMemoryContext(params, signal) : null
-        }
-        if (method === 'agent.im.snapshot' && Object.keys(params).length === 0) {
+        },
+        'agent.im.snapshot': async params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
           const [telegram, wechat, feishu, qq] = await Promise.all([
             gateway.snapshot(), wechatPairing.status(), feishuPairing.status(), qqPairing.status(),
           ])
@@ -772,9 +842,8 @@ else {
             feishu: feishu.enabled && feishuGateway.health().running > 0,
             qq: qq.enabled && qq.bound && qqGateway.health().running > 0,
           }
-        }
-        throw new DesktopError('invalid_request', 'Agent 宿主能力无效')
-      })
+        },
+      } satisfies DesktopHostRpcHandlers, invalidHostRequest))
       await host.request('agent.sessions.recoverStartup')
       void host.request('agent.memory.resumeReflections').catch(() => {})
       async function fileContent(url: URL, range: string | null) {

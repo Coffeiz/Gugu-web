@@ -12,7 +12,7 @@ import { createLlmCapabilityProbe,LlmCapabilityProbeError } from '@gugu/core/age
 
 import type { ProviderConfig,ProviderTransport } from '@gugu/core/providers'
 
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderProbeTransport } from '@gugu/core/providers/node'
 
 import type { LlmStrategyMutator } from '@gugu/core/agent/config/llm-strategy'
 
@@ -94,7 +94,7 @@ export function createAdminLlmCapabilityProbe(options: {
     createTransport(config) {
       if (options.createTransport) return options.createTransport(config)
       const provider = (config.provider ?? '').trim().toLowerCase()
-      return createNodeProviderTransport({ allowLocal: provider === 'local' || provider === 'ollama', environment: () => options.environment ?? process.env })
+      return createNodeProviderProbeTransport(options.environment ?? process.env, provider === 'local' || provider === 'ollama')
     },
   })
 }
@@ -182,11 +182,7 @@ export function createAdminLlmPresetTest(options: Omit<AdminLlmPresetTestOptions
     createTransport(config) {
       if (options.createTransport) return options.createTransport(config)
       const provider = config.provider?.trim().toLowerCase()
-      return createNodeProviderTransport({
-        allowLocal: provider === 'local' || provider === 'ollama',
-        connectTimeoutMs: 10_000,
-        environment: () => options.environment,
-      })
+      return createNodeProviderProbeTransport(options.environment, provider === 'local' || provider === 'ollama')
     },
   })
 }

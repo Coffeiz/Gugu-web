@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const byokCapability = z.enum(['llm', 'embedding', 'speech_to_text', 'deep_research', 'similar_image_search'])
+export const byokCapability = z.enum(['llm', 'embedding', 'speech_to_text', 'deep_research', 'similar_image_search', 'image_generation'])
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const fields = z.object({
   provider: z.string().trim().min(1).max(64),
@@ -37,7 +37,7 @@ export type ByokSummary = z.infer<typeof byokSummary>
 export type ByokCommand = z.infer<typeof byokCommand>
 export type ByokResult = z.infer<typeof byokList> | ByokSummary | z.infer<typeof byokTest> | null
 
-const desktopAuxiliaryCapability = z.enum(['embedding', 'speech_to_text'])
+const desktopAuxiliaryCapability = z.enum(['embedding', 'speech_to_text', 'image_generation'])
 const desktopAuxiliaryDestination = fields.extend({
   local_runtime: z.enum(['llama.cpp', 'vllm', 'other']).optional(),
   ollama_mode: z.enum(['local', 'cloud']).optional(),

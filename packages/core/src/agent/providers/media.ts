@@ -53,24 +53,64 @@ export interface VendorMediaDependencies extends ProviderDriverDependencies {
 const encoder = new TextEncoder()
 function safeFileName(value: string): string { return (value.split(/[\\/]/).at(-1) || 'media').replace(/["\r\n]/g, '_') }
 
-/** 分块multipart不会把大型原视频复制成整份bytes；取消会关闭源迭代器。 */
-export function multipartBody(fields: Readonly<Record<string, string>>, file: {
-  name: string; mime: string; source: AsyncIterable<Uint8Array>
-}, boundary: string, signal: AbortSignal, fieldName = 'file'): AsyncIterable<Uint8Array> {
-  if (!/^[A-Za-z0-9_-]{1,70}$/.test(boundary) || /[\r\n]/.test(file.mime)) throw new ProviderError('input_rejected')
-  if (!/^[A-Za-z0-9_-]+$/.test(fieldName)) throw new ProviderError('input_rejected')
-  return (async function* () {
-    for (const [name, value] of Object.entries(fields)) {
-      throwIfCancelled(signal)
-      if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new ProviderError('input_rejected')
-      yield encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
-    }
-    yield encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${fieldName}"; filename="${safeFileName(file.name)}"\r\nContent-Type: ${file.mime}\r\n\r\n`)
-    for await (const part of file.source) { throwIfCancelled(signal); yield part }
-    throwIfCancelled(signal)
-    yield encoder.encode(`\r\n--${boundary}--\r\n`)
-  })()
+type MultipartFile = {
+  name: string
+  mime: string
+  source: AsyncIterable<Uint8Array>
 }
+
+export function prepareMultipartBody(
+  fields: Readonly<Record<string, string | number | boolean>>,
+  files: readonly (MultipartFile & { fieldName: string })[],
+  boundary: string,
+) {
+  if (!/^[A-Za-z0-9_-]{1,70}$/.test(boundary)) throw new ProviderError('input_rejected')
+  const fieldParts = Object.entries(fields).map(([name, value]) => {
+    if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new ProviderError('input_rejected')
+    return encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
+  })
+  const fileParts = files.map(({ fieldName, name, mime, source }) => {
+    if (!/^[A-Za-z0-9_-]+(?:\[\])?$/.test(fieldName) || /[\r\n]/.test(mime))
+      throw new ProviderError('input_rejected')
+    return {
+      header: encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${fieldName}"; filename="${safeFileName(name)}"\r\nContent-Type: ${mime}\r\n\r\n`),
+      source,
+    }
+  })
+  const separator = encoder.encode('\r\n')
+  const end = encoder.encode(`--${boundary}--\r\n`)
+  const overheadBytes = fieldParts.reduce((total, part) => total + part.byteLength, end.byteLength)
+    + fileParts.reduce((total, part) => total + part.header.byteLength + separator.byteLength, 0)
+  return {
+    contentType: `multipart/form-data; boundary=${boundary}`,
+    overheadBytes,
+    // 按原顺序发送各个文件。取消时关闭当前文件的源迭代器。
+    async *body(signal: AbortSignal) {
+      for (const part of fieldParts) {
+        throwIfCancelled(signal)
+        yield part
+      }
+      for (const { header, source } of fileParts) {
+        throwIfCancelled(signal)
+        yield header
+        for await (const part of source) {
+          throwIfCancelled(signal)
+          yield part
+        }
+        throwIfCancelled(signal)
+        yield separator
+      }
+      throwIfCancelled(signal)
+      yield end
+    },
+  }
+}
+
+export function multipartBody(fields: Readonly<Record<string, string>>, file: MultipartFile,
+  boundary: string, signal: AbortSignal, fieldName = 'file'): AsyncIterable<Uint8Array> {
+  return prepareMultipartBody(fields, [{ ...file, fieldName }], boundary).body(signal)
+}
+
 export function byteSource(bytes: Uint8Array): AsyncIterable<Uint8Array> {
   return (async function* () { yield bytes })()
 }

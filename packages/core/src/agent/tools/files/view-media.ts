@@ -1,3 +1,4 @@
+import { readMediaFile } from './media-file.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { imageSize } from 'image-size'
 import type { FileHandle } from 'node:fs/promises'
@@ -170,26 +171,10 @@ function byteLimit(name: string, mime?: string) {
   return declared?.startsWith('audio/') ? maxAudioBytes : maxMediaBytes
 }
 
-async function readMediaFile(file: OpenedMediaFile, name: string, signal: AbortSignal) {
-  try {
-    if (file.size < 1 || file.size > byteLimit(name)) throw new Error()
-    const bytes = Buffer.alloc(file.size + 1)
-    let size = 0
-    while (size < bytes.length) {
-      signal.throwIfAborted()
-      const { bytesRead } = await file.handle.read(bytes, size, bytes.length - size, size)
-      if (!bytesRead) break
-      size += bytesRead
-    }
-    if (size !== file.size) throw new Error()
-    return bytes.subarray(0, size)
-  } finally { await file.handle.close() }
-}
-
 /** 始终读取原始字节，避免预览缩放改变 Provider 缓存前缀。 */
 export async function readViewMediaImage(file: OpenedMediaFile, signal: AbortSignal) {
   if (file.size > maxBytes) { await file.handle.close(); return null }
-  const bytes = await readMediaFile(file, file.name ?? '', signal)
+  const bytes = await readMediaFile(file, byteLimit(file.name ?? ''), signal)
   const { type, width, height } = imageSize(bytes)
   const mime = type && mediaTypes.get(type)
   return mime && width && height && width * height <= maxPixels ? { bytes, mime } : null
@@ -316,7 +301,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           }
           const streamed = options.groupImagesOnly ? null : await streamLocalVideo(file, name)
           if (streamed) return streamed
-          bytes = await readMediaFile(file, name, signal)
+          bytes = await readMediaFile(file, byteLimit(name), signal)
         } else if ('path' in input) {
           if (options.groupImagesOnly) return error('群聊只支持图片附件和公网图片链接')
           const file = await options.openPath(identity, input.path, signal, scope, call)
@@ -328,7 +313,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           name = file.name ?? input.path
           const streamed = await streamLocalVideo(file, name)
           if (streamed) return streamed
-          bytes = await readMediaFile(file, name, signal)
+          bytes = await readMediaFile(file, byteLimit(name), signal)
         } else {
           name = new URL(input.url).pathname
           if (imageExtensions.has(extensionOf(name)) && !await options.supportsImage(identity, signal))

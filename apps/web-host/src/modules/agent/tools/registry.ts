@@ -20,9 +20,7 @@ export type SharedOwnerToolOptions = Pick<AgentToolRegistryOptions,
   | 'knowledge' | 'knowledgeWrites' | 'skillMetadata' | 'skillManagement' | 'publishClientsChanged'>
 
 export type ImOwnerToolFactory = (lease: AgentDispatchLease, timezone: string, authorize: () => Promise<boolean>, binding: Pick<AgentRunBinding, 'selection' | 'resolve'>, verifiedOwner?: boolean) => Promise<{
-  tools: SharedOwnerToolOptions & Pick<AgentToolRegistryOptions,
-    'clientDelete' | 'projectDelete' | 'scheduledTaskDelete' | 'skillDelete' | 'knowledgeDelete' | 'mcpManagement' | 'sendEmail'
-    | 'subagentTools' | 'canvasBatch' | 'canvasDeleteNote' | 'canvasDisconnect' | 'canvasDelete' | 'shell' | 'diskTrashTools'>
+  tools: Omit<AgentToolRegistryOptions, 'core' | 'authorize'>
   mcpConfirmation?: import('./mcp/ports.js').AgentMcpToolPortsOptions['confirmation']
   historicalSaveAttachment?: AgentToolRegistryOptions['saveAttachment']
   describe?: AgentPromptDescriptionPorts<PoolClient>['describe']

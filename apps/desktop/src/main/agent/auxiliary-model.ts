@@ -1,3 +1,4 @@
+import { MINIMAX_IMAGE_MODEL, minimaxImageOrigin } from '@gugu/core/tools/media-generation'
 import { createHash } from 'node:crypto'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import {
@@ -41,6 +42,11 @@ function auxiliaryConfig(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capa
 }
 
 function destination(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capability'>): string {
+  if (draft.api_format === 'minimax-image') {
+    const origin = draft.provider === 'minimax' && minimaxImageOrigin(draft.base_url)
+    if (!origin) throw new DesktopError('invalid_request', '请选择 MiniMax 国内或海外接口地址')
+    return origin
+  }
   const config = auxiliaryConfig(draft)
   let url: URL
   try {
@@ -70,6 +76,14 @@ function destination(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capabili
 }
 
 function normalizeDraft(input: DesktopAuxiliaryModelDraft, saved?: StoredModel, clearLocalKey = false): DesktopAuxiliaryModelDraft {
+  if (input.capability === 'image_generation') {
+    const origin = minimaxImageOrigin(input.base_url)
+    if (input.provider !== 'minimax' || input.api_format !== 'minimax-image' || input.model !== MINIMAX_IMAGE_MODEL
+      || !origin) throw new DesktopError('invalid_request', '仅支持 MiniMax H3 生图模型及官方接口')
+    const value = resolveKey(input.value, input.provider, origin, saved)
+    if (!value) throw new DesktopError('invalid_request', '请填写 API Key')
+    return { ...input, base_url: origin, value, dimensions: null }
+  }
   const allowed = input.capability === 'speech_to_text' ? speechProviders : embeddingProviders
   const formats = input.capability === 'embedding' ? ['', 'openai', ...(input.provider === 'ollama' ? ['native'] : [])]
     : input.provider === 'deepseek' ? ['deepseek-asr'] : input.provider === 'minimax' ? ['minimax-asr'] : input.provider === 'qwen' ? ['openai', 'dashscope'] : ['', 'openai']
@@ -119,6 +133,16 @@ async function testModel(model: DesktopAuxiliaryModelDraft, resolveProxy: Resolv
 
 function auxiliaryStore(directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2]) {
   return createEncryptedDesktopStore(directory, 'auxiliary-models', encryption, desktopAuxiliaryModelStorage.parse)
+}
+
+export function createDesktopImageGenerationResolver(directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2]) {
+  const store = auxiliaryStore(directory, encryption)
+  return async () => {
+    const model = (await store.read())?.items.find(item => item.enabled && item.capability === 'image_generation')
+    if (!model?.value || model.provider !== 'minimax' || model.model !== MINIMAX_IMAGE_MODEL
+      || !minimaxImageOrigin(model.base_url) || model.api_format !== 'minimax-image') return null
+    return { apiKey: model.value, baseUrl: model.base_url, version: createHash('sha256').update(JSON.stringify(model)).digest('hex') }
+  }
 }
 
 export function createDesktopEmbeddingResolver(directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2]) {

@@ -5,15 +5,40 @@ import { BUILTIN_AGENT_TOOL_STATE_LABELS } from '../agent/sessions/state-labels.
 import type { AgentRunner, PortableValue, RunEvent, RunIdentity } from '../agent/models.js'
 import { normalizePersistentArtifact } from '../agent/context/history/attachment-refs.js'
 
-/** 与旧版 IM 展示保持一致，忽略没有明确结果的完成事件。 */
-export function formatImCompactionNotice({ phase, applied }: { phase?: unknown; applied?: unknown }): string | null {
-  if (phase === 'started') return '上下文较长，正在整理后继续处理。'
-  if (phase !== 'completed' || typeof applied !== 'boolean') return null
-  return applied ? '上下文整理完成。' : '本次未能整理上下文，继续处理。'
+const compactionNotices = {
+  'zh-CN': {
+    started: '上下文较长，正在整理后继续处理。',
+    applied: '上下文整理完成。',
+    skipped: '本次未能整理上下文，继续处理。',
+  },
+  'ja-JP': {
+    started: 'コンテキストを整理しています。完了後に処理を続けます。',
+    applied: 'コンテキストの整理が完了しました。',
+    skipped: 'コンテキストを整理できませんでした。処理を続けます。',
+  },
+  'en-US': {
+    started: 'Organizing the context before continuing.',
+    applied: 'Context organization complete.',
+    skipped: 'Could not organize the context. Continuing.',
+  },
 }
 
-function defaultToolLabel(name: string): string {
-  return Object.hasOwn(BUILTIN_AGENT_TOOL_STATE_LABELS, name) ? BUILTIN_AGENT_TOOL_STATE_LABELS[name]! : name
+/** 忽略没有明确结果的完成事件。 */
+export function formatImCompactionNotice(
+  { phase, applied }: { phase?: unknown; applied?: unknown }, locale?: string | null,
+): string | null {
+  const text = compactionNotices[toolLabelLocale(locale)]
+  if (phase === 'started') return text.started
+  if (phase !== 'completed' || typeof applied !== 'boolean') return null
+  return applied ? text.applied : text.skipped
+}
+
+/** 旧收据的指纹必须与展示文案的标点和语言更新解耦。 */
+function legacyToolNoticeText(name: string, status: unknown): string {
+  const label = Object.hasOwn(BUILTIN_AGENT_TOOL_STATE_LABELS, name) ? BUILTIN_AGENT_TOOL_STATE_LABELS[name]! : name
+  if (status === 'success' || status === 'ok') return `✅ ${label}完成`
+  if (status === 'waiting') return `⏸️ ${label}：任务已暂停，等待确认`
+  return `⚠️ ${label}未完成`
 }
 
 export function resolveImToolLabel(name: string | undefined, display?: unknown, label?: string, locale?: string | null): string {
@@ -33,10 +58,10 @@ export function resolveImToolLabel(name: string | undefined, display?: unknown, 
 function toolStatusText(label: string, status: unknown, locale?: string | null): string {
   const language = toolLabelLocale(locale)
   if (status === 'success' || status === 'ok')
-    return { 'zh-CN': `✅ ${label}完成`, 'ja-JP': `✅ ${label}：完了`, 'en-US': `✅ ${label} completed` }[language]
+    return { 'zh-CN': `✅ ${label}：完成`, 'ja-JP': `✅ ${label}：完了`, 'en-US': `✅ ${label}: completed` }[language]
   if (status === 'waiting')
     return { 'zh-CN': `⏸️ ${label}：任务已暂停，等待确认`, 'ja-JP': `⏸️ ${label}：確認待ち`, 'en-US': `⏸️ ${label}: awaiting confirmation` }[language]
-  return { 'zh-CN': `⚠️ ${label}未完成`, 'ja-JP': `⚠️ ${label}：未完了`, 'en-US': `⚠️ ${label} not completed` }[language]
+  return { 'zh-CN': `⚠️ ${label}：未完成`, 'ja-JP': `⚠️ ${label}：未完了`, 'en-US': `⚠️ ${label}: not completed` }[language]
 }
 
 export function formatImToolStatus(label: string, status: unknown,
@@ -215,10 +240,11 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
         deliveryId => ports.stream!.project({ identity, deliveryId, event: streamed }), signal, fact)
     }
     if (ports.sender.compactionNotice && event.type === 'compaction') {
-      const notice = formatImCompactionNotice(event.payload)
+      const notice = formatImCompactionNotice(event.payload, ports.toolLocale)
       if (notice) {
         try {
-          await deliver(identity, `compaction-notice:${event.sequence}`, notice,
+          // 旧版始终按中文文案登记，恢复时沿用原指纹。
+          await deliver(identity, `compaction-notice:${event.sequence}`, formatImCompactionNotice(event.payload),
             deliveryId => ports.sender.compactionNotice!({ identity, deliveryId, text: notice }), signal)
         } catch (error) {
           if (!(error instanceof ImRunDeliveryBlocked) || !['unknown', 'rejected'].includes(error.reason)) throw error
@@ -233,7 +259,7 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
         try {
           // 提示独立记账，投递不明时不得阻塞后续正文或重复外发。
           // 保留已登记的摘要指纹，避免旧回执在恢复游标时产生冲突。
-          await deliver(identity, `tool-notice:${event.sequence}`, toolStatusText(defaultToolLabel(name), status),
+          await deliver(identity, `tool-notice:${event.sequence}`, legacyToolNoticeText(name, status),
             deliveryId => ports.sender.toolNotice!({ identity, deliveryId, text: notice }), signal)
         } catch (error) {
           if (!(error instanceof ImRunDeliveryBlocked) || !['unknown', 'rejected'].includes(error.reason)) throw error
@@ -267,8 +293,13 @@ function createDelivery<C>(ports: Omit<ImRunDeliveryPorts<C>, 'runner'>) {
       const artifact = normalizePersistentArtifact(value)
       // 链接按钮由工具立即投递，此制品只供会话界面显示。
       if (artifact && typeof artifact === 'object' && !Array.isArray(artifact) && 'kind' in artifact && artifact.kind === 'link_buttons') continue
-      const key = `artifact:${ports.digest(artifact)}`
-      await deliver(identity, key, artifact, deliveryId => ports.sender.artifact({ identity, deliveryId, artifact }), signal, { ...fact, final: false })
+      const files = artifact && typeof artifact === 'object' && !Array.isArray(artifact)
+        && 'kind' in artifact && artifact.kind === 'generated_images' && Array.isArray(artifact.files)
+        ? artifact.files as PortableValue[] : [artifact]
+      for (const file of files) {
+        const key = `artifact:${ports.digest(file)}`
+        await deliver(identity, key, file, deliveryId => ports.sender.artifact({ identity, deliveryId, artifact: file }), signal, { ...fact, final: false })
+      }
     }
     await ports.receipts.advance(identity, sequence, event.sequence)
     return event.sequence

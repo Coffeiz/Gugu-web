@@ -37,7 +37,7 @@ test('外部暂存前的 lease 检查绑定 owner、run、token 和 fencing 值'
   const lease = { identity: { ownerId: 'owner-a', sessionId: '4', runId: 'run-a' }, token: 'lease-token', fence: 7, mode: 'start', cancelRequested: false,
     input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) } } as const
   assert.equal(await dispatch.isCurrent(lease), true)
-  assert.deepEqual(calls, [['owner-a', 4, 'run-a', 'lease-token', 7]])
+  assert.deepEqual(calls, [['owner-a', 4, 'run-a', 'lease-token', 7, true]])
   rowCount = 0
   assert.equal(await dispatch.isCurrent(lease), false)
   assert.equal(calls.length, 2)
@@ -45,6 +45,35 @@ test('外部暂存前的 lease 检查绑定 owner、run、token 和 fencing 值'
   assert.equal(calls.length, 2)
 })
 const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
+
+test('重建可读取已选中的租约，执行须等待会话活跃且仍复查 fencing', { skip: !url && '需要隔离 PostgreSQL' }, async () => {
+  const schema = `dispatch_gate_${randomUUID().replaceAll('-', '')}`
+  const admin = new Pool({ connectionString: url })
+  await admin.query(`CREATE SCHEMA "${schema}"`)
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  try {
+    await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,active_run_id text);
+      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz)`)
+    const ownerId = randomUUID()
+    await pool.query('INSERT INTO conversation_sessions VALUES (4,$1,NULL)', [ownerId])
+    await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,4,'run-a','selected','lease-token',7,clock_timestamp()+interval '1 minute')", [ownerId])
+    const lease = { identity: { ownerId, sessionId: '4', runId: 'run-a' }, token: 'lease-token', fence: 7, mode: 'start', cancelRequested: false,
+      input: { v: 2, source: 'web', userMessageId: 1, locale: 'zh-CN', origin: null, accessVersion: 'a'.repeat(64) } } as const
+    const dispatch = createPostgresAgentDispatch(pool, 'synthetic-key')
+    assert.equal(await dispatch.isCurrent(lease, { requireActiveRun: false }), true)
+    assert.equal(await dispatch.isCurrent(lease), false)
+    assert.equal(await dispatch.isCurrent({ ...lease, fence: 6 }, { requireActiveRun: false }), false)
+    await pool.query("UPDATE conversation_sessions SET active_run_id='run-a'")
+    assert.equal(await dispatch.isCurrent(lease), true)
+    await pool.query("UPDATE agent_run_dispatch SET state='done'")
+    assert.equal(await dispatch.isCurrent(lease, { requireActiveRun: false }), false)
+    assert.equal(await dispatch.isCurrent(lease), false)
+  } finally {
+    await pool.end()
+    await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
+    await admin.end()
+  }
+})
 const interactionTables = `CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id text,receipt text,created_at timestamptz DEFAULT clock_timestamp(),PRIMARY KEY(user_id,session_id,run_id,receipt));
       CREATE TABLE interaction_prompts(id integer PRIMARY KEY,user_id uuid,session_id integer,kind text,schema_json jsonb,status text,expires_at timestamptz);
       CREATE TABLE agent_interaction_bindings(user_id uuid,session_id integer,run_id text,prompt_id integer);

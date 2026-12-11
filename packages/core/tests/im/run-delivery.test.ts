@@ -77,7 +77,7 @@ test('Shell 提示按操作说明显示并兼容已提交的旧回执', async ()
     sender: { ...f.ports.sender, async toolNotice({ text }) { notices.push(text); return 'accepted' } },
   })
   await recovery.recover(identity)
-  assert.deepEqual(notices, ['✅ 搜索内容完成', '⚠️ 搜索内容未完成'])
+  assert.deepEqual(notices, ['✅ 搜索内容：完成', '⚠️ 搜索内容：未完成'])
   assert.equal(f.cursor, 3)
 })
 
@@ -93,7 +93,7 @@ test('抓取网页提示使用中文名称，并跳过已投递的旧回执', as
     sender: { ...f.ports.sender, async toolNotice({ text }) { notices.push(text); return 'accepted' } },
   })
   await recovery.recover(identity)
-  assert.deepEqual(notices, ['✅ 抓取网页完成'])
+  assert.deepEqual(notices, ['✅ 抓取网页：完成'])
   assert.equal(f.cursor, 2)
 })
 
@@ -113,7 +113,7 @@ test('工具完成提示在文本流边界后发送，失败或恢复不影响�
   })
   await recovery.recover(identity)
   await recovery.recover(identity)
-  assert.deepEqual(messages, ['tool_call', 'tool_done', '✅ 获取当前时间完成', 'tool_done', 'final'])
+  assert.deepEqual(messages, ['tool_call', 'tool_done', '✅ 获取当前时间：完成', 'tool_done', 'final'])
   assert.equal(f.cursor, 4)
   assert.equal(f.receipts.get('tool-notice:2')?.state, 'unknown')
 })
@@ -212,7 +212,7 @@ test('子 Agent 派单保留正文收尾信号，并在开启工具提示时只�
   } } })
   await delivery.start(identity)
   await delivery.recover(identity)
-  assert.deepEqual(notices, ['✅ 联系 Searcher完成'])
+  assert.deepEqual(notices, ['✅ 联系 Searcher：完成'])
   assert.deepEqual(projected.map(({ type, payload }) => ({ type, payload })), [
     { type: 'round_end', payload: { text: '我重新派一个任务。' } },
     { type: 'tool_call', payload: {} },
@@ -321,6 +321,19 @@ test('多轮正文、文件与终态累计附件逐项去重，不发送token和
   assert.deepEqual(f.sent.filter(item => item.kind === 'text').map(item => item.value), ['第一轮', '第二轮'])
   await delivery.recover(identity)
   assert.equal(f.sent.length, 3)
+})
+
+test('生图批次逐张投递，终态重复引用不重发', async () => {
+  const files = [{ kind: 'image', attach_id: 'a'.repeat(16) }, { kind: 'image', attach_id: 'b'.repeat(16) }]
+  const artifact = { kind: 'generated_images', files }
+  const f = deliveryFixture([
+    event(1, 'tool_done', { name: 'generate_image', status: 'success', artifact }),
+    event(2, 'final', { status: 'completed', files }),
+  ])
+  const delivery = createImRunDelivery(f.ports)
+  await delivery.start(identity)
+  await delivery.recover(identity)
+  assert.deepEqual(f.sent.filter(item => item.kind === 'artifact').map(item => ({ ...item.value as typeof files[number] })), files)
 })
 
 test('发送被拒绝仍驱动Runner完成，恢复仅补未完成投递', async () => {
@@ -480,25 +493,44 @@ test('启用整理提示时先投影开始事件，再发送提示，完成事�
   assert.deepEqual(ordered, ['compaction', '上下文较长，正在整理后继续处理。', '上下文整理完成。'])
 })
 
+test('恢复投递时用日语发送整理提示，已用旧版中文登记的通知不会重发', async () => {
+  const f = deliveryFixture([
+    event(1, 'compaction', { phase: 'started' }),
+    event(2, 'compaction', { phase: 'completed', applied: true }),
+    event(3, 'compaction', { phase: 'started' }),
+    event(4, 'compaction', { phase: 'completed', applied: false }),
+  ])
+  f.receipts.set('compaction-notice:1', { fingerprint: digest('上下文较长，正在整理后继续处理。'), state: 'accepted' })
+  const notices: string[] = []
+  f.ports.sender.compactionNotice = async ({ text }) => { notices.push(text); return 'accepted' }
+  await createImRunDeliveryRecovery({ ...f.ports, toolLocale: 'ja-JP' }).recover(identity)
+  assert.deepEqual(notices, [
+    'コンテキストの整理が完了しました。',
+    'コンテキストを整理しています。完了後に処理を続けます。',
+    'コンテキストを整理できませんでした。処理を続けます。',
+  ])
+  assert.equal(f.cursor, 4)
+})
+
 test('工具回执按语言显示真实工具名称，Shell 回执缺少说明时显示统一默认名', () => {
   const wrapped = { name: 'call_tool', status: 'success', display: { toolInput: { tool_name: 'get_project' } } }
-  assert.equal(formatImToolReceipt(wrapped), '✅ 项目详情完成')
+  assert.equal(formatImToolReceipt(wrapped), '✅ 项目详情：完成')
   assert.equal(formatImToolReceipt(wrapped, undefined, 'ja-JP'), '✅ プロジェクト詳細：完了')
-  assert.equal(formatImToolReceipt(wrapped, undefined, 'en-US'), '✅ Project details completed')
+  assert.equal(formatImToolReceipt(wrapped, undefined, 'en-US'), '✅ Project details: completed')
   assert.equal(formatImToolReceipt({
     name: 'shell', status: 'error', display: { shellActivity: { action: 'git_diff', target: 'private-file' } },
-  }, undefined, 'en-US'), '⚠️ Run terminal operation not completed')
+  }, undefined, 'en-US'), '⚠️ Run terminal operation: not completed')
 })
 
 test('Shell 回执优先使用历史投影的说明', () => {
   const event = { name: 'shell', status: 'success', display: { shellDescription: '同步项目资料' } }
-  assert.equal(formatImToolReceipt(event), '✅ 同步项目资料完成')
+  assert.equal(formatImToolReceipt(event), '✅ 同步项目资料：完成')
   assert.equal(formatImToolReceipt(event, undefined, 'ja-JP'), '✅ 同步项目资料：完了')
-  assert.equal(formatImToolReceipt(event, undefined, 'en-US'), '✅ 同步项目资料 completed')
+  assert.equal(formatImToolReceipt(event, undefined, 'en-US'), '✅ 同步项目资料: completed')
 })
 
 test('多条 Shell 命令缺少说明时使用统一默认名', () => {
   const receipt = { name: 'shell', status: 'success', display: { toolInput: { command: 'uptime; sysctl -n hw.ncpu; ps | head -6' } } }
-  assert.equal(formatImToolReceipt(receipt), '✅ 执行终端操作完成')
-  assert.equal(formatImToolReceipt(receipt, undefined, 'en-US'), '✅ Run terminal operation completed')
+  assert.equal(formatImToolReceipt(receipt), '✅ 执行终端操作：完成')
+  assert.equal(formatImToolReceipt(receipt, undefined, 'en-US'), '✅ Run terminal operation: completed')
 })

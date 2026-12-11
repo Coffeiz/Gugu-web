@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { registerAdminImagePresetRoutes } from './image-presets.js'
 import { sandboxNetworkPolicy } from './sandbox-network.js'
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
@@ -111,6 +112,7 @@ function stripUnchangedSecrets(patch: ConfigDocument): ConfigDocument {
 }
 
 export function registerAdminConfigRoutes(app: FastifyInstance, options: AdminConfigOptions): void {
+  registerAdminImagePresetRoutes(app, options)
   app.get('/api/v1/admin/config', { preHandler: options.requireAdmin }, async () => ({
     data: currentData(options),
     capabilities: { database_schema_managed_externally: true },
@@ -135,7 +137,7 @@ export function registerAdminConfigRoutes(app: FastifyInstance, options: AdminCo
     if (storage.backend !== undefined && storage.backend !== 'local')
       return reply.code(400).send({ detail: 'Gugu 2.0 自托管版只支持本地文件系统' })
     try {
-      await updateConfigOverride(options.path, clean, createPosixConfigFileLock())
+      await updateConfigOverride(options.path, clean, createPosixConfigFileLock(), { allowCreate: true })
       const restartRequired = Object.keys(clean).some(key => key !== 'agent')
       return { ok: true, restart_required: restartRequired,
         detail: restartRequired ? '配置已保存，重启 Node Host 后生效' : '配置已保存' }

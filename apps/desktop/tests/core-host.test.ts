@@ -13,6 +13,7 @@ import { join, dirname, resolve } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer, request, type Server } from 'node:http'
+import { createDesktopHostRpcDispatcher } from '@gugu/core/desktop/host-rpc'
 import { LocalRuntime } from '@gugu/core/local'
 import { CORE_SCHEMA_VERSION, DESKTOP_CHANNELS, MAX_FRAME, type DesktopAgentChatEvent, type DesktopAgentEventPage } from '@gugu/core/desktop'
 import { serializeAgentKnowledgeEntry } from '@gugu/core/agent/knowledge/entry'
@@ -592,6 +593,64 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         expect.objectContaining({ role: 'assistant', text: '合成回复' }),
       ])
     } finally { releaseModel(); await host.close() }
+  })
+
+  it.each([true, false])('新会话经 Worker 查询生图配置，工具发现仍受会话策略约束（允许：%s）', async allowed => {
+    const database = join(directory(), 'core.db')
+    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const resolveImage = vi.fn(() => ({ managed: true, version: 'synthetic', priceCny: '0.01' }))
+    const generate = vi.fn(() => { throw new Error('工具搜索不应实际生图') })
+    const toolResults: string[] = []
+    const provider = createServer(async (request, response) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of request) chunks.push(chunk)
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        messages: { role: string; content: string | { type: string; text: string }[] }[]
+      }
+      const result = body.messages.find(message => message.role === 'tool')
+      if (result) toolResults.push(typeof result.content === 'string' ? result.content
+        : result.content.filter(part => part.type === 'text').map(part => part.text).join('\n'))
+      const delta = result ? { content: '工具搜索完成' } : { tool_calls: [{
+        index: 0, id: 'discover-image', type: 'function', function: {
+          name: 'search_tools', arguments: '{"names":["generate_image"]}',
+        },
+      }] }
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: result ? 'stop' : 'tool_calls' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+    onTestFinished(() => new Promise<void>(resolve => provider.close(() => resolve())))
+    const address = provider.address()
+    if (!address || typeof address === 'string') throw new Error('合成模型监听失败')
+    const host = await launchCoreHost(process.execPath, entry, database)
+    try {
+      host.setHostRequestHandler(createDesktopHostRpcDispatcher({
+        'agent.tools.policy': () => ({ disabledTools: allowed ? [] : ['generate_image'] }),
+        'agent.media.imageGeneration': resolveImage,
+        'agent.media.generateCloudImage': generate,
+        'agent.search.deep_research.available': () => false,
+        'agent.search.similar_image_search.available': () => false,
+        'agent.im.snapshot': () => ({ qq: false, feishu: false, wechat: false, telegram: false }),
+        'agent.files.overview': () => ({ total: 0, folders: [], files: [], partial: false }),
+        'agent.log.append': () => null,
+      }, () => { throw new DesktopError('unsupported', '测试未配置此宿主能力') }))
+      await host.request('preferences.desktop.update', { patch: { toolInjectionMode: 'description' } })
+      const { id } = await host.request<{ id: number }>('agent.sessions.create', { title: '合成对话' })
+      const { run_id: runId } = await host.request<{ run_id: string }>('agent.sessions.startRun', {
+        id, text: '只查询生图工具', clientId: randomUUID(), interactive: true,
+        model: { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+          api_key: '', model: 'synthetic', context_tokens: 32_000, max_tokens: 512, web_search_enabled: false },
+      })
+      await vi.waitFor(async () => {
+        await expect(host.request('agent.sessions.events', { id, runId, stateOnly: true })).resolves.toMatchObject({ status: 'completed' })
+      }, { timeout: 5_000 })
+      expect(resolveImage).toHaveBeenCalled()
+      expect(generate).not.toHaveBeenCalled()
+      expect(toolResults).toHaveLength(1)
+      expect(JSON.parse(toolResults[0]!)).toMatchObject(allowed
+        ? { results: [expect.objectContaining({ name: 'generate_image' })], rejected: [] }
+        : { results: [], rejected: ['generate_image'] })
+    } finally { await host.close() }
   })
 
   it('桌面问候用本地近七天记忆生成，并校验请求语言', async () => {

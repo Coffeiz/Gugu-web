@@ -8,7 +8,7 @@ export { createByokCredentialTestProbe } from '@gugu/core/byok/credential-probe'
 
 export interface CredentialTestPreviewInput {
   provider: string
-  capability: 'deep_research' | 'similar_image_search' | 'embedding' | 'llm' | 'speech_to_text'
+  capability: 'deep_research' | 'similar_image_search' | 'embedding' | 'llm' | 'speech_to_text' | 'image_generation'
   value?: string
   api_format?: string
   base_url?: string
@@ -87,7 +87,7 @@ export function createCredentialSavedTest<DB>(db: Kysely<DB>, options: Credentia
     if (row.capability === 'embedding' && (!row.base_url || !row.model))
       return { ok: false, status: 0, message: '请先填写 Base URL 和模型名再测试' }
     if (row.capability !== 'llm' && row.capability !== 'speech_to_text' && row.capability !== 'embedding'
-        && row.capability !== 'deep_research' && row.capability !== 'similar_image_search')
+        && row.capability !== 'deep_research' && row.capability !== 'similar_image_search' && row.capability !== 'image_generation')
       return { ok: true, status: 'stored', message: '凭据已保存且可正常解密' }
 
     const probe = await options.probe({ provider: row.provider, capability: row.capability,

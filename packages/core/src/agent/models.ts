@@ -643,6 +643,7 @@ export interface DisplayItem {
   readonly updatedAt: string
   readonly text?: string
   readonly files?: readonly unknown[]
+  readonly generatedImageToolCallId?: string
   readonly linkButtons?: unknown
   readonly toolCallId?: string
   readonly toolName?: string

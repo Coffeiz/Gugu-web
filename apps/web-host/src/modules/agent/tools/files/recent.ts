@@ -10,14 +10,18 @@ export function createWebAgentRecentAttachmentsPort(
   pool: Pick<Pool, 'query'>,
   lease: AgentDispatchLease,
   now: () => number = Date.now,
+  authorizeImOwner?: () => Promise<boolean>,
 ): RecentAttachmentsPort {
-  if (lease.input.v !== 2 || lease.input.source !== 'web') throw new TypeError('Web Agent 附件来源无法验证')
+  if (!(lease.input.v === 2 && lease.input.source === 'web')
+    && !(lease.input.source === 'im' && lease.input.im.chatType === 'c2c' && authorizeImOwner))
+    throw new TypeError('Agent 附件来源无法验证')
   const bound = Object.freeze({ ...lease.identity })
   return {
     async list(identity, signal) {
       signal.throwIfAborted()
       if (identity.ownerId !== bound.ownerId || identity.sessionId !== bound.sessionId || identity.runId !== bound.runId)
         throw new Error('Web Agent 附件运行身份不匹配')
+      if (authorizeImOwner && !await authorizeImOwner()) throw new Error('IM 附件读取授权已失效')
       const staged = await pool.query<AttachmentRow>(`SELECT attach_id,name,ext,kind,platform,size,img_width,img_height,duration,created_at
         FROM chat_attachments WHERE user_id=$1 AND state='draft' ORDER BY created_at DESC`, [bound.ownerId])
       signal.throwIfAborted()

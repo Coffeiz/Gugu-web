@@ -1,12 +1,13 @@
 import { isOpenAiFileAsr, transcribeOpenAiAsr } from '../agent/providers/openai/asr.js'
 import { createHash } from 'node:crypto'
-import { dashscopeAsrServiceForModel, deepResearchProbe, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '../agent/providers/index.js'
-import { createNodeProviderTransport } from '../agent/providers/transport/node.js'
+import { dashscopeAsrServiceForModel, deepResearchProbe, listProviderModels, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '../agent/providers/index.js'
+import { createNodeProviderProbeTransport } from '../agent/providers/transport/node.js'
+import { MINIMAX_IMAGE_MODEL, minimaxImageOrigin } from '../agent/providers/minimax/image-generation.js'
 import { redactToolError } from '../agent/core.js'
 
 export interface CredentialProbeInput {
   provider: string
-  capability: 'deep_research' | 'similar_image_search' | 'embedding' | 'llm' | 'speech_to_text'
+  capability: 'deep_research' | 'similar_image_search' | 'embedding' | 'llm' | 'speech_to_text' | 'image_generation'
   apiFormat: string
   baseUrl: string
   model: string
@@ -62,6 +63,28 @@ function providerErrorStatus(error: unknown): number {
   const options = (error as { options?: { status?: unknown } } | null)?.options
   const status = Number(options?.status)
   return Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0
+}
+
+/** 只读模型目录用来验证鉴权，目录是否含 H3 与生图额度无关。 */
+async function imageGenerationCredentialProbe(input: CredentialProbeInput, transport: ProviderTransport) {
+  const origin = minimaxImageOrigin(input.baseUrl)
+  if (!origin || input.provider !== 'minimax' || input.apiFormat !== 'minimax-image' || input.model !== MINIMAX_IMAGE_MODEL)
+    return { ok: false, status: 0, detail: '', message: '请选择 MiniMax H3 生图模型及国内或海外官方地址' }
+  try {
+    const apiKey = normalizedApiKey(input.apiKey)
+    if (!apiKey) return { ok: false, status: 0, detail: '', message: '请填写 API Key 后再测试' }
+    await listProviderModels({
+      provider: 'minimax', api_format: 'openai', model: MINIMAX_IMAGE_MODEL,
+      base_url: origin + '/v1', api_key: apiKey, timeout_ms: 8_000,
+    }, { transport, digest: requestDigest }, AbortSignal.timeout(8_000))
+    return { ok: true, status: 200, detail: '', message: 'MiniMax 凭据验证通过（未发起生图，未验证生图权限或额度）' }
+  } catch (error) {
+    const status = providerErrorStatus(error)
+    const message = status === 401 || status === 403
+      ? 'MiniMax 鉴权失败，请检查 API Key 和国内或海外地址'
+      : '无法验证 MiniMax 凭据，请检查接口地址或网络'
+    return { ok: false, status, detail: '', message }
+  }
 }
 
 async function nativeAsrProbe(input: CredentialProbeInput, transport: ProviderTransport, includeDetail: boolean): Promise<{ ok: boolean; status?: number; detail: string; message: string }> {
@@ -204,9 +227,10 @@ export function createByokCredentialTestProbe(environment: NodeJS.ProcessEnv, op
   return async (input: CredentialProbeInput) => {
     const local = ['local', 'ollama'].includes(input.provider.trim().toLowerCase())
     const createTransport = () => options.createTransport?.(local)
-      ?? createNodeProviderTransport({ allowLocal: local, connectTimeoutMs: 10_000, environment: () => environment })
+      ?? createNodeProviderProbeTransport(environment, local)
     if (input.capability === 'deep_research') return withTransport(createTransport, transport => deepResearchCredentialProbe(input, transport))
     if (input.capability === 'similar_image_search') return withTransport(createTransport, transport => similarImageCredentialProbe(input, transport))
+    if (input.capability === 'image_generation') return withTransport(createTransport, transport => imageGenerationCredentialProbe(input, transport))
     if (input.capability === 'embedding') {
       let apiKey: string
       try { apiKey = normalizedApiKey(input.apiKey) }

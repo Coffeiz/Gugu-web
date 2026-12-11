@@ -33,10 +33,10 @@ async function reset() {
     .execute()
 }
 
-async function insertCredential(input: { id: number; user: string; baseUrl?: string; capability?: string; provider?: string; apiFormat?: string }) {
+async function insertCredential(input: { id: number; user: string; baseUrl?: string; capability?: string; provider?: string; apiFormat?: string; model?: string }) {
   await db.insertInto('user_provider_credentials').values({
     id: input.id, user_id: input.user, provider: input.provider ?? 'deepseek', api_format: input.apiFormat ?? 'openai',
-    base_url: input.baseUrl ?? 'https://api.deepseek.example/v1', model: 'deepseek-v4', capability: input.capability ?? 'llm', dimensions: null,
+    base_url: input.baseUrl ?? 'https://api.deepseek.example/v1', model: input.model ?? 'deepseek-v4', capability: input.capability ?? 'llm', dimensions: null,
     encrypted_value: 'cipher', nonce: 'nonce', encrypted_data_key: 'wrapped', key_version: 1,
   }).execute()
 }
@@ -65,6 +65,31 @@ describe('BYOK draft connection preview', () => {
     await expect(draft(owner, { ...input, api_format: 'openai' }))
       .resolves.toEqual({ ok: false, status: 0, message: 'MiniMax 语音识别需要选择 MiniMax ASR 接口格式' })
     await expect(saved(owner, 8)).resolves.toEqual({ ok: true, status: 200, message: 'MiniMax ASR 连接正常' })
+  })
+
+  it('生图已保存与草稿凭据走同一只读探测，换区必须重填 Key', async () => {
+    const baseUrl = 'https://api.minimax.io'
+    const model = 'MiniMax-H3-Image'
+    const capability = 'image_generation' as const
+    await insertCredential({ id: 9, user: owner, capability, provider: 'minimax', apiFormat: 'minimax-image', baseUrl, model })
+    const options = {
+      enabled: () => true,
+      decrypt: async () => 'synthetic-key',
+      probe: async (input: unknown) => {
+        probed.push(input)
+        return { ok: true, status: 200, detail: '', message: 'MiniMax 凭据验证通过' }
+      },
+    }
+    const draft = createCredentialTestPreview(db, options)
+    const saved = createCredentialSavedTest(db, options)
+    const input = { capability, provider: 'minimax', api_format: 'minimax-image', model, credential_id: 9 }
+    await expect(draft(owner, { ...input, base_url: 'https://api.minimax.cn' })).resolves.toMatchObject({ ok: false })
+    expect(probed).toHaveLength(0)
+    await expect(draft(owner, { ...input, base_url: baseUrl })).resolves.toMatchObject({ ok: true, status: 200 })
+    await expect(saved(owner, 9)).resolves.toMatchObject({ ok: true, status: 200 })
+    expect(probed).toEqual(Array(2).fill({
+      provider: 'minimax', capability, apiFormat: 'minimax-image', baseUrl, model, apiKey: 'synthetic-key',
+    }))
   })
 
   it('拒绝跨 owner 凭据，不解密、不探测，也不改动持久化数据', async () => {

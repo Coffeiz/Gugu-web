@@ -9,7 +9,7 @@ import type { FastifyReply } from 'fastify'
 
 import { createVoicePresetMutations,VoicePresetMutationError,VoicePresetMutationUnavailable } from '@gugu/core/agent/config/voice-presets-mutate'
 
-import { mutateConfigOverride } from '../../adapters/config/config-override-file.js'
+import { MissingConfigOverrideError, mutateConfigOverride } from '../../adapters/config/config-override-file.js'
 
 import { createPosixConfigFileLock } from '../../adapters/config/posix-config-lock.js'
 
@@ -31,7 +31,7 @@ import { classifyProviderError,minimaxErrorDetails,ProviderError,DEEPSEEK_ASR_MO
 
 import type { CompatibleAsrDependencies,ProviderTransport } from '@gugu/core/providers'
 
-import { createNodeProviderTransport } from '@gugu/core/providers/node'
+import { createNodeProviderProbeTransport } from '@gugu/core/providers/node'
 
 import { redactToolError } from '@gugu/core/agent'
 
@@ -191,12 +191,21 @@ export function registerAdminVoicePresetRoutes(app: FastifyInstance, options: Ad
 }
 
 export function createVoicePresetFileMutations(path:string){
- return createVoicePresetMutations(work=>mutateConfigOverride(path,work,createPosixConfigFileLock()),()=>`v_${randomUUID().replaceAll('-','').slice(0,8)}`)
+ return createVoicePresetMutations((work,options)=>mutateConfigOverride(path,work,createPosixConfigFileLock(),options),()=>`v_${randomUUID().replaceAll('-','').slice(0,8)}`)
 }
 export interface VoicePresetMutationOptions {requireAdmin:preHandlerHookHandler;operations:ReturnType<typeof createVoicePresetFileMutations>}
 export function registerVoicePresetMutationRoutes(app:FastifyInstance,options:VoicePresetMutationOptions):void {
  const preHandler=options.requireAdmin
- const execute=async(work:()=>Promise<unknown>,reply:FastifyReply)=>{try{return await work()}catch(error){if(error instanceof VoicePresetMutationError||error instanceof VoicePresetMutationUnavailable)return reply.code(error.statusCode).send({detail:error.message});throw error}}
+ const execute = async (work: () => Promise<unknown>, reply: FastifyReply) => {
+  try { return await work() }
+  catch (error) {
+   if (error instanceof VoicePresetMutationUnavailable && error.cause instanceof MissingConfigOverrideError)
+    return reply.code(409).send({ detail: 'WebHost 运行配置文件不存在，请配置有效的覆盖文件后再保存语音预设。' })
+   if (error instanceof VoicePresetMutationError || error instanceof VoicePresetMutationUnavailable)
+    return reply.code(error.statusCode).send({ detail: error.message })
+   throw error
+  }
+ }
  app.post<{Body:unknown}>('/api/v1/admin/agent/voice-presets',{preHandler},(request,reply)=>execute(()=>options.operations.create(request.body),reply))
  app.put<{Params:{preset_id:string};Body:unknown}>('/api/v1/admin/agent/voice-presets/:preset_id',{preHandler},(request,reply)=>execute(()=>options.operations.update(request.params.preset_id,request.body),reply))
  app.delete<{Params:{preset_id:string}}>('/api/v1/admin/agent/voice-presets/:preset_id',{preHandler},(request,reply)=>execute(()=>options.operations.delete(request.params.preset_id),reply))
@@ -269,11 +278,7 @@ function upstreamText(body: string, apiKey: string): string {
 /** 管理员配置的语音诊断使用共享 ASR 协议和生产安全传输，不读取用户凭据。 */
 export function createAdminVoiceProbe(environment: NodeJS.ProcessEnv, options: AdminVoiceProbeOptions = {}) {
   return async (input: VoiceProbeInput): Promise<VoiceProbeResult> => {
-    const transport = options.createTransport?.() ?? createNodeProviderTransport({
-      allowLocal: true,
-      connectTimeoutMs: 10_000,
-      environment: () => environment,
-    })
+    const transport = options.createTransport?.() ?? createNodeProviderProbeTransport(environment, true)
     let responseBody = ''
     let responseStatus: number | undefined
     let requestUrl: string | undefined
