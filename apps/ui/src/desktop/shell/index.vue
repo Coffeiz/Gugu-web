@@ -370,7 +370,7 @@ onMounted(() => perform(async () => {
       />
       <GlobalSearch ref="globalSearch" desktop class="topbar-search" />
     </header>
-    <main id="desktop-home" ref="contentArea" class="desktop-workbench" :class="{ 'is-canvas-workspace': visibleSection === 'canvases' }">
+    <main id="desktop-home" ref="contentArea" class="desktop-workbench" :class="{ 'is-canvas-workspace': visibleSection === 'canvases', 'is-mail-workspace': visibleSection === 'mail' }">
     <p v-if="error" class="desktop-error" role="alert">{{ error }}</p>
     <ActionButton v-if="pendingOperation" fit variant="secondary"
       :disabled="busy" @click="perform(recoverPendingOperation)">{{ $t('pageUi.checkPending') }}</ActionButton>
@@ -492,7 +492,8 @@ onMounted(() => perform(async () => {
   box-shadow: 0 12px 34px rgb(0 0 0 / 8%);
   scroll-behavior: smooth;
 }
-.desktop-workbench:has(.desktop-calendar-page) { display: flex; flex-direction: column; }
+.desktop-workbench:has(.desktop-calendar-page), .desktop-workbench.is-mail-workspace { display: flex; flex-direction: column; }
+.desktop-workbench.is-mail-workspace :deep(.mail-page) { flex: 1 1 0; }
 .desktop-workbench:has(.desktop-mind-page) { display: flex; overflow: hidden; }
 .desktop-workbench.is-canvas-workspace { --desktop-workspace-inset: 0px; }
 .desktop-route-host { display: contents; }

@@ -100,11 +100,11 @@
               </svg>
             </button>
           </div>
-          <select v-model="pageSize" class="filter-select" style="height:30px;font-size:12px">
-            <option :value="20">{{ t('adminAudit.perPage', { count: 20 }) }}</option>
-            <option :value="50">{{ t('adminAudit.perPage', { count: 50 }) }}</option>
-            <option :value="100">{{ t('adminAudit.perPage', { count: 100 }) }}</option>
-          </select>
+          <AdminSelect
+            :model-value="String(pageSize)"
+            :options="pageSizeOptions"
+            @update:model-value="pageSize = Number($event)"
+          />
         </div>
       </template>
     </div>
@@ -149,6 +149,9 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
+const pageSizeOptions = computed(() => [20, 50, 100].map(count => ({
+  value: String(count), label: t('adminAudit.perPage', { count }),
+})))
 const actionOptions = computed(() => [
   { value: '', label: t('adminAudit.allActions') },
   { value: 'login', label: t('adminAudit.login') },
@@ -330,12 +333,10 @@ onMounted(() => { load(); loadSecurity() })
 .filter-group  { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .filter-actions { display: flex; align-items: center; gap: var(--space-sm); }
 
-.filter-select,
 .filter-input {
   height: 34px; border-radius: 9px;
   font-size: 13px; padding: 0 var(--space-md); outline: none;
 }
-.filter-select { cursor: pointer; }
 .filter-input  { width: 180px; }
 
 .date-range { display: flex; align-items: center; gap: 6px; }

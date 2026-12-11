@@ -2,10 +2,8 @@
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { mailCommand, type MailAccountSummary, type MailAttachment, type MailCommand, type MailDraft, type MailFolder, type MailInbox, type MailLocatedMessage, type MailMessage, type MailPage, type MailRead } from '@gugu/email/contracts'
-import { PhArrowClockwise, PhCaretLeft, PhPlus, PhPencilSimpleLine, PhArchive, PhTrash, PhFolder, PhImage, PhPaperPlaneTilt, PhFloppyDisk, PhX, PhLink, PhLinkBreak, PhDownloadSimple, PhCaretDown, PhCheck, PhPaperclip } from '@phosphor-icons/vue'
+import { PhArrowClockwise, PhCaretLeft, PhPlus, PhPencilSimpleLine, PhArchive, PhTrash, PhFolder, PhImage, PhPaperPlaneTilt, PhFloppyDisk, PhX, PhLinkBreak, PhDownloadSimple, PhCaretDown, PhCheck, PhPaperclip } from '@phosphor-icons/vue'
 import { RiInboxLine, RiMailOpenLine, RiMailUnreadLine, RiReplyLine, RiShareForwardFill } from '@remixicon/vue'
-import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
-import SkeletonBlock from '@/components/common/feedback/skeleton/SkeletonBlock.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
@@ -665,11 +663,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
             <span>{{ accountLabels.get(located(item)?.accountId ?? '') }}</span>
           </span>
         </button>
-        <div v-if="loading && !hasList" class="mail-list-loading" role="status" aria-live="polite">
-          <SkeletonGate>
-            <div class="mail-list-loading-inner"><SkeletonBlock style="--skeleton-width: 88px; --skeleton-height: 10px" /><span>{{ $t('pageUi.loadingMail') }}</span></div>
-          </SkeletonGate>
-        </div>
+        <PageLoadingState v-if="loading && !hasList" class="mail-loading-state" :label="$t('pageUi.loadingMail')" />
         <FirstUseEmptyState v-else-if="!error && !visibleMessages?.length"
           :title="!accounts.length ? $t('pageUi.noAccounts') : appliedQuery ? $t('pageUi.noMailMatch') : unreadOnly ? $t('pageUi.noUnread') : $t('pageUi.noMail')"
           :description="!accounts.length ? $t('pageUi.addMailHint') : appliedQuery ? $t('pageUi.tryAnother') : ''">
@@ -732,9 +726,7 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
         </section>
         <article v-else-if="reading" class="mail-message mail-loading">
           <MailMessageHeading v-if="activeMessage" :message="activeMessage" :account="accountLabels.get(activeMessage.accountId)" />
-          <div class="mail-loading-body" role="status">
-            <PageLoadingState :label="$t('pageUi.loadingMail')" />
-          </div>
+          <PageLoadingState class="mail-loading-state" :label="$t('pageUi.loadingMail')" />
         </article>
         <article v-else-if="selected" class="mail-message" :class="{ 'has-html': readingHtml }">
           <MailMessageHeading :message="selected" :account="activeMessage ? accountLabels.get(activeMessage.accountId) : undefined"
@@ -846,10 +838,8 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
 .mail-image-status { color: var(--content-secondary); font-size: var(--font-size-sm); }
 .mail-compose-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: var(--space-sm); }
 .mail-row .mail-snippet { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.empty-state-viewport .mail-list-loading { flex: 1; }
-.mail-list-loading { min-height: 140px; display: grid; place-items: center; color: var(--content-secondary); }
+.mail-pane-scroll .mail-loading-state { flex: 1 1 auto; min-height: 0; height: auto; }
 .mail-update-status { margin: 0; padding: 0 var(--space-sm) var(--space-sm); color: var(--content-secondary); font-size: var(--font-size-sm); }
-.mail-list-loading-inner { display: grid; justify-items: center; gap: var(--space-sm); }
 .mail-load-more.app-action-button, .mail-pagination-status { width: 100%; }
 .mail-pagination-status {
   display: grid; place-items: center; min-height: 34px;
@@ -857,7 +847,6 @@ onMounted(async () => { await loadAccounts('', true); accountsLoaded.value = tru
   color: var(--content-secondary); font-size: var(--font-size-sm);
 }
 .mail-loading { display: flex; flex-direction: column; min-height: 100%; }
-.mail-loading-body { display: flex; flex: 1; }
 .mail-error { color: var(--status-danger); }
 h2, h3 { margin: 0; }
 .mail-pane-toolbar h2, .mail-reading-scroll h2 { font-size: var(--font-size-title); overflow-wrap: anywhere; }
