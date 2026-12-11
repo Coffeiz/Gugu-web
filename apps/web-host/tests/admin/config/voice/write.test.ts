@@ -36,7 +36,7 @@ test('真实Python flock与两个Node写入串行化，保留Python更新及全�
   const finished=new Promise<void>((resolve,reject)=>{writer.once('error',reject);writer.once('exit',code=>code===0?resolve():reject(new Error('Python配置写入夹具失败')))})
   await new Promise<void>((resolve,reject)=>{let output='';writer.stdout!.on('data',chunk=>{output+=chunk.toString();if(output.includes('locked'))resolve()});writer.once('error',reject);writer.once('exit',code=>{if(code!==0)reject(new Error('Python未获得配置锁'))})})
   await Promise.all([operations.create({name:'预设一',provider:'local',model:'model-one'}),operations.create({name:'预设二',provider:'local',model:'model-two'})]);await finished
-  const document=JSON.parse(await readFile(path,'utf8'));assert.deepEqual(document.db,{marker:'preserve',writer:'python'});assert.equal(document.voice_presets.items.length,2);assert.deepEqual(new Set(document.voice_presets.items.map((item:{name:string})=>item.name)),new Set(['预设一','预设二']))
+  const document=JSON.parse(await readFile(path,'utf8'));assert.deepEqual(document.db,{marker:'preserve',writer:'python'});assert.equal(document.voice_presets.items.length,2);assert.deepEqual(new Set(document.voice_presets.items.map((item:{model:string})=>item.model)),new Set(['model-one','model-two']))
  }finally{if(child?.exitCode===null)child.kill('SIGTERM');await rm(root,{recursive:true,force:true})}
 })
 test('首次保存创建配置，损坏配置和校验失败保留原文',async()=>{
