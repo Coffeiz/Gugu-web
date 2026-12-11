@@ -3,7 +3,7 @@ import { canonicalAgentToolName } from '../tools/configuration.js'
 import type { Block,CanonicalRunContext,CanonicalMessage,CompactionResult,CurrentUser,EntryInput,FrozenProviderRequest,Json,PersistedHistoryRow,PrepareContextInput,PreparedContext,RagContext,RunIdentity,ToolCall,ToolResult } from '../models.js'
 import { AgentRunError,isEarlyExit } from '../models.js'
 import { collapseConsumedImage,createToolResultCheckpoint,hasInitialInlineImage,restorePreparedContext,savePreparedContext } from './history/attachment-refs.js'
-import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
+import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,isRunQuestionAnswer,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
 import { resolveCallTool } from '../tools/meta/call-adapter.js'
 import { hasOnlyLegacyTimeContext,isInternalUserMessage,lastUserIndex,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
 import type { CanonicalContextPorts,ContextPort,ContextServices,PreparationPorts } from '../ports.js'
@@ -301,7 +301,7 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
     }
     return { ...state, pendingRound, prepared: checkpoint }
   }
-  async function toolResult(state: CanonicalRunContext, call: ToolCall, value: Json, round?: number, isError?: boolean, nativeBlocks = false): Promise<CanonicalRunContext> {
+  async function toolResult(state: CanonicalRunContext, call: ToolCall, value: Json, round?: number, isError?: boolean, nativeBlocks = false, runOnly = false): Promise<CanonicalRunContext> {
     const prepared = await restore(state)
     const pending = state.pendingRound
     const original = pending?.calls.find(item => item.id === call.id)
@@ -315,14 +315,15 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
       - pending.calls.findIndex((item) => item.id === right.callId))
     const messages = canonicalToolRound({ text: pending.text, calls: pending.calls, dispatched: results })
     let assistantEntryId = pending.assistantEntryId, resultEntryId = pending.resultEntryId
+    const persistencePolicy = runOnly ? 'request_only' as const : undefined
     if (assistantEntryId && resultEntryId) {
-      prepared.area.reviseEntry(assistantEntryId, messages[0]!, prepared.area.revision)
-      prepared.area.reviseEntry(resultEntryId, messages[1]!, prepared.area.revision)
+      prepared.area.reviseEntry(assistantEntryId, messages[0]!, prepared.area.revision, persistencePolicy)
+      prepared.area.reviseEntry(resultEntryId, messages[1]!, prepared.area.revision, persistencePolicy)
     }
     else {
       const entries = prepared.area.appendBatch(messages.map((message) => ({
         message,
-        source: 'tool_round' as const, persistencePolicy: 'commit_on_success' as const, roundId: `round-${pending.round}`,
+        source: 'tool_round' as const, persistencePolicy: persistencePolicy ?? 'commit_on_success', roundId: `round-${pending.round}`,
       })), { round: pending.round })
       assistantEntryId = entries[0]!.entryId
       resultEntryId = entries[1]!.entryId
@@ -383,7 +384,8 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
       context: {
         ...context, failedCompactionInput: null, compactions: [...(ports.compactionHistory === 'latest' ? [] : state.compactions), {
           id: `${state.identity.runId}:${context.prepared.area.revision}`,
-          result: { ...result, messages: context.prepared.area.entries.map((entry) => copy(entry.message)) },
+          result: { ...result, messages: context.prepared.area.entries.filter(entry => !isRunQuestionAnswer(entry))
+            .map(entry => copy(entry.message)) },
         }]
       }, applied: true, reason: 'applied' as const
     }
@@ -584,12 +586,13 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
           interaction_id: pending.id,
         }, undefined, true)
       }
+      const runOnly = pending.kind === 'question' && pending.toolCall.name === 'ask_user' && resolution.status === 'answered'
       return toolResult(state, pending.toolCall, {
         status: resolution.status,
         value: pending.kind === 'credential' ? { status: resolution.status === 'answered' ? 'completed' : resolution.status }
           : resolution.status === 'confirmed' ? null : json(resolution.value),
         interaction_id: pending.id,
-      })
+      }, undefined, undefined, false, runOnly)
     },
     async appendReminder(state, prompt) {
       const prepared = await restore(state)
@@ -627,6 +630,7 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
       const summarized = await summarizeContext(state, state.currentProviderInput, signal)
       if (summarized.applied)
         return summarized
+      if (state.prepared.area.entries.some(isRunQuestionAnswer)) return { context: summarized.context, applied: false }
       const prepared = await restore(state, signal)
       const window = pressureWindow(prepared.area)
       const result = enforceProviderOverflow(prepared.area, window)
@@ -643,12 +647,14 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
     },
     async afterFinal(identity, state, outcome) {
       const main = mainRequests.get(key(identity))
+      const hasQuestionAnswer = state.prepared.area.entries.some(isRunQuestionAnswer)
       await ports.finalization.complete({
         identity, modelIdentity: state.modelIdentity,
         accessScopeHash: state.accessScopeHash,
-        request: main?.prepared ?? null, projection: main?.request?.projection ?? null,
+        request: hasQuestionAnswer ? null : main?.prepared ?? null,
+        projection: hasQuestionAnswer ? null : main?.request?.projection ?? null,
         requestSystemPrompt: main?.request?.systemPrompt ?? '', requestTools: main?.request?.tools ?? [],
-        text: outcome.text, providerContextInput: state.currentProviderInput,
+        text: hasQuestionAnswer ? '' : outcome.text, providerContextInput: state.currentProviderInput,
         providerCompacted: state.compactions.length > 0 || state.overflowTrimmed === true, hadTools: outcome.hadTools,
       })
       if (state.compactions.length || state.overflowTrimmed) await ports.persistCompaction?.(state)

@@ -9,6 +9,7 @@ export { buildRunRagContext,createCanonicalContextPort,currentRunQuery,inlineMes
 export { dropOrphanToolResults,enforceProviderOverflow,isContextOverflowError,mergeUsage,providerInputTokens,shouldCompact } from './context/budget.js'
 export { SUMMARY_NOTICE,applyCompaction,compactContext,contentText,createCompactionSummarizer,deterministicSummary,formatCompactedSummary,matchedAtomicUnits,resolveCompactionLimits,stripToolCallInputs,summaryOutputExhausted,trimOldestHistory,unwrapCompactedSummary,validateCompactSummary } from './context/compaction.js'
 export { createAgentCompactionPort, createLazyAgentCompactionPort, DEFAULT_AGENT_COMPACTION_INSTRUCTION, type AgentCompactionOptions } from './context/compaction-runtime.js'
+export { isRunQuestionAnswer } from './context/history/canonical-history.js'
 export { DEFAULT_IDLE_TTL_MS,SNAPSHOT_CONTEXT_VERSION,assertRunCapabilities,contextAccessScopeHash,createCanonicalRunLoader,createCanonicalSourceLoader,discoverToolsAndRecall,ensureSessionSnapshot,invalidateSessionSnapshot,loadContextData,prepareRunCapabilities,prepareRunContextSources,readSessionSnapshot,sessionSnapshotHash,snapshotHistoryBaseline,snapshotIsUsable,snapshotMessageHash,updateBaselineSnapshot,validateSessionSnapshotState,workspaceBindingKey } from './context/prepare.js'
 export { agentContextPolicy } from './scenes/source-policy.js'
 export type { AgentContextPolicy, AgentContextPolicyInput } from './scenes/source-policy.js'

@@ -910,6 +910,11 @@ export function useChatStream(options: {
       return
     }
 
+    const previousQuestions = new Set(messages.value.flatMap(message => {
+      const prompt = message.role === 'interaction' ? message.interaction : undefined
+      return prompt?.kind === 'question' && !prompt.resolved && !prompt.delegated ? [prompt.promptId] : []
+    }))
+
     // 发送新消息只切换订阅，旧 Run 由宿主继续等待和接收结果。
     abortCtrl.value?.abort()
     streaming.value = true; options.clearStatus(); setPreparingStatus()
@@ -987,6 +992,13 @@ export function useChatStream(options: {
 
       resolvedSid = ownerSid
       const r = await consumeStream(streamBody.getReader(), ownerSid, viewGeneration, (_acceptedSessionId, timelineOrder, userMessageId) => {
+        if (userMessageId && _acceptedSessionId === sessionId.value
+          && viewGeneration === options.getViewGeneration() && previousQuestions.size) {
+          // 正文已被宿主接收，收起发送前的问答表单，保留本轮新问题和历史结果。
+          messages.value = messages.value.filter(message => message.role !== 'interaction'
+            || !message.interaction || message.interaction.resolved
+            || !previousQuestions.has(message.interaction.promptId))
+        }
         if (optimisticUserMessage && userMessageId) {
           // 用响应式代理补稳定身份，并折叠历史同步可能已插入的竞态副本。
           messages.value = attachPersistedIdentity(

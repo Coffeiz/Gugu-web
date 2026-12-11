@@ -3,7 +3,7 @@ import { coveredReflectionPrefix, PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/
 import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/core/agent/memory/owner-reflection-edits'
 import { createHash,randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
-import { MessageArea,buildOwnerReflectionInput,runReflection,stableJson,
+import { MessageArea,buildOwnerReflectionInput,isRunQuestionAnswer,runReflection,stableJson,
   type CanonicalRunContext,type RunIdentity } from '@gugu/core/agent'
 import { imContextPolicy } from '@gugu/core/agent/scenes/im'
 import { ownerMemoryLockKey } from '../../../../shared/owner-memory-lock.js'
@@ -377,6 +377,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
       `, [due])
     },
     async historyHook(client,identity,history,checkpoint){
+      if(history.context.prepared.area.entries.some(isRunQuestionAnswer))return
       if(history.outcome!=='success'||!history.text.trim()||await options.memoryEnabled(identity)!==true)return
       const src=await source(identity,client);if(!src)return
       const area=MessageArea.restore(services,history.context.prepared.area),facts=Array.isArray(src.route.payload._batch_messages)?src.route.payload._batch_messages:[src.route.payload]

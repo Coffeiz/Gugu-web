@@ -3,6 +3,7 @@ import type { HarnessExecutorPorts } from './executor/contracts.js'
 import { createHarnessExecutor } from './executor/executor.js'
 import { createCanonicalContextPort } from './context/assemble.js'
 import { createCanonicalRunLoader,requirePreparedCapabilities } from './context/prepare.js'
+import { isRunQuestionAnswer } from './context/history/canonical-history.js'
 import type { CanonicalRunContext,ReplyClassificationContext } from './models.js'
 import type { CanonicalContextPorts,CanonicalRunPreparationPorts,AgentRunnerPorts } from './ports.js'
 import { createPortableReplyPolicy } from './run/lifecycle.js'
@@ -31,7 +32,7 @@ export function createCanonicalRunner(ports: {
       const area = context.prepared.area
       return {
         revision: area.revision, digest: area.digest,
-        entries: area.entries.map(entry => ({ sequence: entry.sequence, source: entry.source,
+        entries: area.entries.filter(entry => !isRunQuestionAnswer(entry)).map(entry => ({ sequence: entry.sequence, source: entry.source,
           persistencePolicy: entry.persistencePolicy, message: entry.message })),
       }
     },

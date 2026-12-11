@@ -5,7 +5,7 @@ import { buildFixedRequestPrefix } from '../../../src/agent/context/assemble.js'
 import { formatSqliteAgentOverview } from '../../../src/agent/context/sqlite-overview.js'
 import type { ContextSourcePorts, CanonicalContextPorts, AgentRunnerPorts } from '../../../src/agent/ports.js'
 import type { CanonicalRunContext, CanonicalMessage, Json, ProviderEvent } from '../../../src/agent/models.js'
-import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, stableJson } from '../../../src/agent/index.js'
+import { agentContextSnapshotPrefix, createWebAgentContextBuilder, contextAccessScopeHash, createCanonicalContextPort, createCanonicalRunner, createCanonicalSourceLoader, createCompactionSummarizer, isEarlyExit, MessageArea, stableJson } from '../../../src/agent/index.js'
 import { connectProviderHarness } from '../../../src/agent/providers/runtime.js'
 import { ProviderError, classifyProviderError } from '../../../src/agent/providers/errors.js'
 import { openaiPolicy } from '../../../src/agent/providers/openai/driver.js'
@@ -158,6 +158,59 @@ it.each([
 function chat(data: JsonObject) { return `data: ${JSON.stringify(data)}\n\ndata: [DONE]\n\n` }
 const tool = (raw: string) => chat({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-a', function: { name: 'lookup', arguments: raw } }] }, finish_reason: 'tool_calls' }] })
 const final = chat({ choices: [{ delta: { content: '已整理合成结果。' }, finish_reason: 'stop' }], usage: { prompt_tokens: 7, completion_tokens: 3 } })
+
+it('两次压缩后主模型请求按原工具回执填入合成表单，摘要和探针不含字段值', async () => {
+  const fields = { phone: '00087654321', documentNumber: '00000019000202000X' }
+  const observations: AgentObservation[] = []
+  const probes: ProviderRequestProbe[] = []
+  const value = setup([final], { observation: { record: event => observations.push(event) }, probeSink: probe => probes.push(probe) })
+  const summarize = vi.fn(async () => '保留填表任务进度')
+  const context = createCanonicalContextPort({ ...value.context, currentRequest: value.provider.currentRequest, compaction: { summarize } })
+  const signal = new AbortController().signal
+  const initial = await context.prepare(identity, signal)
+  if (isEarlyExit(initial)) throw new Error('合成任务应准备成功')
+  const oldCall = { id: 'ask-old', name: 'ask_user', input: { title: '初次填写' } }
+  const oldAnswer = '待替换的合成表单字段'
+  let state = await context.afterRound(initial, { text: '', calls: [oldCall] }, 1)
+  state = await context.resumeInteraction(state, { id: 'old', kind: 'question', toolCall: oldCall }, {
+    interactionId: 'old', receiptId: 'receipt-old', status: 'answered', value: oldAnswer,
+  })
+  const call = { id: 'ask-form', name: 'ask_user', input: { title: '填写表单' } }
+  state = await context.afterRound(state, { text: '', calls: [call] }, 2)
+  state = await context.resumeInteraction(state, { id: 'form', kind: 'question', toolCall: call }, {
+    interactionId: 'form', receiptId: 'receipt-form', status: 'answered', value: {
+      kind: 'question', status: 'answered', prompt_id: 1, option_id: null, value: null, text: '已提交全部答案',
+      answers: Object.entries(fields).map(([question_id, text]) => ({ question_id, text })),
+    },
+  })
+  for (const round of [3, 4, 5, 6]) {
+    const inspect = { id: `inspect-${round}`, name: 'lookup', input: { index: round } }
+    state = await context.afterRound(state, { text: '', calls: [inspect] }, round)
+    state = await context.afterTool(state, inspect, { kind: 'completed', value: '已读取表格结构', successful: true, mutated: false }, round)
+    if (round % 2 === 0) {
+      const compacted = await context.afterUsage(state, { input: 9100, output: 1, cacheRead: 0, cacheWrite: 0, contextInput: 9100 }, signal)
+      expect(compacted.applied).toBe(true)
+      state = structuredClone(compacted.context)
+    }
+  }
+  const events = await all(value.provider.stream({ identity, context: state, round: 7, replyChoice: 'reply', signal }))
+  expect(events.some(event => event.type === 'complete')).toBe(true)
+  const body = value.sent[0]?.body as { messages: { role: string; tool_call_id?: string; content: string }[] }
+  const receipt = body.messages.find(message => message.role === 'tool' && message.tool_call_id === call.id)
+  const answers = JSON.parse(receipt!.content).value.answers as { question_id: string; text: string }[]
+  const form = Object.fromEntries(answers.map(answer => [answer.question_id, answer.text]))
+  expect(form).toEqual(fields)
+  expect(body.messages.some(message => message.tool_call_id === oldCall.id)).toBe(false)
+  expect(JSON.stringify(body.messages)).not.toMatch(/read_conversation|search_conversations/)
+  expect(summarize).toHaveBeenCalledTimes(2)
+  expect(probes).toEqual([])
+  for (const field of [oldAnswer, ...Object.values(fields)]) {
+    expect(JSON.stringify(summarize.mock.calls)).not.toContain(field)
+    expect(JSON.stringify(observations)).not.toContain(field)
+  }
+  const area = MessageArea.restore({ digest, nextId: () => 'unused' }, state.prepared.area)
+  expect(JSON.stringify(area.persistenceDelta('success'))).not.toContain(fields.phone)
+})
 
 function protocolFixture(protocol: string) {
   const config: ProviderConfig = { provider: protocol === 'ollama' ? 'ollama' : protocol === 'anthropic' ? 'anthropic' : 'openai', api_format: protocol, model: 'synthetic-model', reasoning_persistence: 'continuation' }

@@ -1341,9 +1341,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         items: [{ key: 1, text: '等交互结束再发送' }], removedKeys: [],
       })
       const claimWaitingQueue = () => recovered({ ...waitingQueue, queueAction: 'claim', operationId: randomUUID(), key: 1 })
-      const waitingClaim = await claimWaitingQueue() as { claimToken: string }
-      expect(waitingClaim.claimToken).toEqual(expect.any(String))
-      await recovered({ ...waitingQueue, queueAction: 'release', operationId: randomUUID(), key: 1, claimToken: waitingClaim.claimToken })
+      await expect(claimWaitingQueue()).resolves.toMatchObject({ claimToken: null, reason: 'session_active' })
       const requestCount = providerBodies.length
       await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - Date.now()) + 20))
       await expect(claimWaitingQueue()).resolves.toMatchObject({ claimToken: expect.any(String) })

@@ -342,7 +342,7 @@ export function useChatQueue(
         if (!drainViewIsCurrent()) return
         const next = pendingQueue.value.find(item => item.sessionId === drainSessionId)
         if (!next) return
-        if (streaming.value) return
+        if (streaming.value || waitingForInteraction()) return
         let claimedText: string | undefined
         let dispatched = false
         const identity = queueIdentity(next)
@@ -519,9 +519,15 @@ export function useChatQueue(
     }
   }
 
+  function waitingForInteraction() {
+    return messages.value.some(({ interaction }) => interaction?.toolCallId && !interaction.delegated
+      && !interaction.resolved && !interaction.expired
+      && (!interaction.expiresAt || Date.parse(interaction.expiresAt) > Date.now()))
+  }
+
   function shouldQueueInput(fromInput: boolean) {
     return streaming.value || (fromInput && sessionId.value !== null
-      && options.sessions.value.some(session => session.id === sessionId.value && session.isRunning))
+      && (waitingForInteraction() || options.sessions.value.some(session => session.id === sessionId.value && session.isRunning)))
   }
 
   function acceptSteered(sid: number, runId: string, entries: Array<{ key: number; text: string }>) {

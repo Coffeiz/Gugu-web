@@ -78,6 +78,38 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('等待用户选择时，普通输入留在队列，原回复结束后才发送', async () => {
+    const options = createOptions([{ id: 1, role: 'interaction', text: '', time: '12:00', runId: 'question-run',
+      interaction: { promptId: 2, toolCallId: 'ask', kind: 'question', title: '继续吗', body: '', options: [] } }])
+    options.inputText.value = '下一条普通消息'
+    const claim = vi.fn(async () => ({ claim_token: 'queued', text: '下一条普通消息' }))
+    options.queueAccess = { patch: vi.fn(async () => {}), replace: vi.fn(), release: vi.fn(), claim }
+    const send = vi.fn(async () => sseResponse([{ type: 'done' }]))
+    const reply = new TransformStream<Uint8Array>()
+    const resume = vi.fn(async () => new Response(reply.readable))
+    options.httpStream = { send, resume }
+    const stream = useChatStream(options)
+    await stream.send()
+    await stream.drainPendingQueue()
+    expect(stream.pendingQueue.value).toHaveLength(1)
+    expect(claim).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+
+    options.messages.value[0]!.interaction!.resolved = true
+    const writer = reply.writable.getWriter()
+    const resumed = stream.resumeStream(42, 'question-run')
+    try {
+      await vi.waitFor(() => expect(resume).toHaveBeenCalledOnce())
+      await stream.drainPendingQueue()
+      expect(send).not.toHaveBeenCalled()
+      await writer.write(new TextEncoder().encode('data: {"type":"done","run_id":"question-run"}\n\n'))
+    } finally {
+      await writer.abort().catch(() => {})
+      await resumed
+    }
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
   it('发送时在等待滚动和网络前同时显示用户气泡与准备状态', async () => {
     const options = createOptions([])
     options.inputText.value = '测试消息'
@@ -631,7 +663,7 @@ describe('useChatStream 展示事件与生命周期', () => {
     const historyLabel = '合成历史工具'
     const liveLabel = '合成实时工具'
     const tool = (id: string, order: number, label: string) => item(id, 'tool', order, {
-      toolName: 'shell', toolCallId: id, toolStatus: 'running', toolLabelOverride: label,
+      toolName: 'shell', toolCallId: id, toolStatus: 'running', shellDescription: label,
     })
     const options = createOptions([])
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
@@ -695,6 +727,32 @@ describe('useChatStream 展示事件与生命周期', () => {
     await useChatStream(options).send()
 
     expect(options.onAutomaticModeCommand).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['Web', true], ['Web', false], ['桌面', true], ['桌面', false],
+  ] as const)('%s 仅在普通消息被接收后收起先前的问题（%s）', async (platform, accepted) => {
+    const question = (id: number) => ({
+      id, kind: 'question', title: '合成问题', options: [{ id: '__cancel_questions__', token: 'synthetic' }],
+    })
+    const options = createOptions(mapSessionMessageDelta({ interactions: [question(17)] }, () => 7, role => ({ role })))
+    options.inputText.value = '直接回复'
+    const response = () => sseResponse(accepted ? [
+      { type: 'session_id', session_id: 42, run_id: 'run-a', user_message_id: 73 },
+      { type: 'interaction_required', ...question(18), prompt_id: 18 },
+      { type: 'done', waiting_for_interaction: true },
+    ] : [{ type: 'error', message: '合成错误' }])
+    if (platform === '桌面') options.runAccess = {
+      readState: async () => ({ status: 'idle' }),
+      resume: vi.fn(), cancel: vi.fn(), readHistory: vi.fn(), createSession: vi.fn(),
+      send: () => response().body!,
+    }
+    else vi.stubGlobal('fetch', vi.fn(async () => response()))
+
+    await useChatStream(options).send()
+
+    expect(options.messages.value.filter(message => message.role === 'interaction').map(message => message.interaction?.promptId))
+      .toEqual(accepted ? [18] : [17])
   })
 
   it('发送时为乐观气泡和服务端请求分配同一客户端消息身份', async () => {

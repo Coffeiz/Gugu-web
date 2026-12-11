@@ -1,6 +1,6 @@
 import { formatToolResults } from './tool-result-format.js'
 import { placeToolReminder } from '../context/assemble.js'
-import { canonicalEventStats, stableJson } from '../context/history/canonical-history.js'
+import { canonicalEventStats, isRunQuestionAnswer, stableJson } from '../context/history/canonical-history.js'
 import { throwIfCancelled } from './errors.js'
 import type { BranchProviderPort, CanonicalContextPorts, ContextReferenceCodec, ContextServices, ProviderPort, SummaryGenerationPorts } from '../ports.js'
 import type { BranchInput, BranchName, CanonicalRunContext, FrozenProviderRequest, Json, ProviderEvent, ProviderRequest, RunIdentity } from '../models.js'
@@ -291,6 +291,8 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
     const prepared = await restorePreparedContext(context.prepared, identity, { digest: this.options.digest, nextId: this.options.nextId, prepareRequest: (target, currentSignal) => this.prepareRequest({ ...identity, ...target }, currentSignal, context) }, this.options.references, signal)
     const area = prepared.area, continuation = clone((await this.#readContinuation(context))?.value)
     const initialImages = request.round === 1 ? area.entries.filter(entry => Array.isArray(entry.message.content) && hasInitialInlineImage(entry.message.content)).map(entry => entry.entryId) : []
+    const privateRun = context.prepared.area.entries.some(isRunQuestionAnswer)
+    if (privateRun) this.#requests.delete(this.#key(identity))
     const stableMessages = [...area.requestPrefix, ...area.messages]
     const projectionOptions = { continuation, digest: this.options.digest, preserveNativeThinking: true, dynamicTailSize: area.dynamicTail.length }
     const stableHistory = driver.project(formatToolResults(stableMessages), config, policy, { ...projectionOptions, dynamicTailSize: 0 })
@@ -320,7 +322,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
       })
     }
     const dependencies: ProviderDriverDependencies = {
-      digest: this.options.digest, diagnose: this.#diagnose,
+      digest: this.options.digest, diagnose: privateRun ? code => this.#diagnose(code, undefined) : this.#diagnose,
       onStreamEvent: () => {
         if (attemptTiming) attemptTiming.firstStreamEventMs ??= performance.now() - attemptStarted
       },
@@ -337,7 +339,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           }
           const rows = body.messages ?? body.input
           let diagnosticStableRows: number | undefined
-          if (Array.isArray(rows)) {
+          if (!privateRun && Array.isArray(rows)) {
             const wireSystem = body.system ?? body.instructions
             const stableBody = record(driver.buildRequest({ ...input, history: stableHistory, stableHistoryCount: stableHistory.length }, dependencies, true).body)
             const stableRows = stableBody.messages ?? stableBody.input
@@ -360,7 +362,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
               tools: clone(Array.isArray(body.tools) ? body.tools : input.tools) as Json[],
             })
           }
-          if (this.options.probeSink && Array.isArray(rows)) {
+          if (!privateRun && this.options.probeSink && Array.isArray(rows)) {
             probe.current?.fail(new ProviderError('stream_incomplete'))
             probe.current = this.#probe(body as JsonObject, config, policy, diagnosticStableRows, historySanitization)
           }
@@ -381,7 +383,7 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
             cacheSupported: policy.capabilities(config).cache_mode === 'active', stableRowCount: diagnosticStableRows,
           })
           const canonicalStats = canonicalEventStats(area.messages)
-          recordProviderBoundaryObservations({
+          if (!privateRun) recordProviderBoundaryObservations({
             observation: this.options.observation, identity, round: request.round, at: observedAt,
             roundSpanId, protocol: driver.protocol, body: body as JsonObject,
             capabilities: context.capabilities, tools: input.tools,
@@ -391,11 +393,11 @@ export class ProviderRuntime implements ProviderPort<CanonicalRunContext> {
           recordAgentObservation(this.options.observation, {
             identity, kind: 'provider', name: 'request', at: observedAt, round: request.round,
             spanId: `${identity.runId}:round:${request.round}:provider`, parentSpanId: roundSpanId,
-            status: 'sent', input: clone(body),
+            status: 'sent', ...(privateRun ? {} : { input: clone(body) }),
             attributes: {
               protocol: driver.protocol, provider: policy.name, model: config.model,
-              cache_diagnostics: toolDiagnostics,
-              ...(driver.protocol === 'anthropic' && Array.isArray(rows)
+              ...(privateRun ? {} : { cache_diagnostics: toolDiagnostics }),
+              ...(!privateRun && driver.protocol === 'anthropic' && Array.isArray(rows)
                 ? { request_structure: anthropicRequestStructure(rows, this.options.digest) } : {}),
               ...(actualCacheAnchor === undefined ? {} : { cache_anchor: clone(actualCacheAnchor) }),
               ...(historySanitization ? { history_sanitization: clone(historySanitization) } : {}),

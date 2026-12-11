@@ -46,3 +46,25 @@ it('正式 SQLite 损坏队列 JSON 脱敏失败且写事务回滚，合法非�
     } finally { await runtime.close() }
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
+
+it('仅含本机文件引用的排队消息可引导到当前运行', async () => {
+  const connection = new SQLite(':memory:')
+  const owner = randomUUID(), ownerKey = owner.replaceAll('-', '')
+  connection.exec(`
+    CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id text);
+    CREATE TABLE conversation_pending_queues(user_id text,queue_id text,session_id integer,items text,updated_at text,UNIQUE(user_id,queue_id));
+    CREATE TABLE agent_run_checkpoints(user_id text,session_id integer,run_id text,status text,phase text);
+  `)
+  connection.prepare('INSERT INTO conversation_sessions VALUES (1,?)').run(ownerKey)
+  connection.prepare("INSERT INTO agent_run_checkpoints VALUES (?,1,'run-a','running','tools')").run(ownerKey)
+  const db = new Kysely<any>({ dialect: new SqliteDialect({ database: connection }) })
+  try {
+    const queue = createSqlAgentPendingQueue(db, 'sqlite', {})
+    const items = ['drop-example', 'path-example'].map((id, index) => ({
+      key: index + 1, text: '', attachments: [], references: [{ type: 'file', id, label: '示例.md' }],
+    }))
+    await queue.patch(owner, 'session-1', 1, items, [])
+    for (const { key } of items) expect(await queue.steer(owner, 1, 'session-1', key, 'run-a')).toBe(true)
+    expect(await queue.readSteered(owner, 1, 'run-a')).toEqual(items)
+  } finally { await db.destroy() }
+})

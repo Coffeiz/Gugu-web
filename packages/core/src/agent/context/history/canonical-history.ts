@@ -112,14 +112,15 @@ export class MessageArea {
       this.#batches.set(batchId, copy(metadata))
     return copy(entries)
   }
-  reviseEntry(entryId: string, message: CanonicalMessage, expectedRevision: number): MessageEntry {
+  reviseEntry(entryId: string, message: CanonicalMessage, expectedRevision: number, persistencePolicy?: PersistencePolicy): MessageEntry {
     this.#assertRevision(expectedRevision)
     assertCanonicalInput(message)
     const index = this.#entries.findIndex(entry => entry.entryId === entryId)
     if (index < 0)
       throw new Error('Canonical entry 不存在')
     const normalized = canonicalizeMessage(message)
-    const result = { ...this.#entries[index]!, message: normalized, revision: this.#revision + 1 }
+    const result = { ...this.#entries[index]!, message: normalized, revision: this.#revision + 1,
+      ...(persistencePolicy ? { persistencePolicy } : {}) }
     this.#entries[index] = result
     this.#revision++
     return copy(result)
@@ -187,6 +188,12 @@ export class MessageArea {
     if (expectedRevision !== this.#revision)
       throw new Error('MessageArea revision 已变化，拒绝覆盖')
   }
+}
+
+/** 本次 Run 内已回答的问答结果使用既有的 request_only 保存策略。 */
+export function isRunQuestionAnswer(entry: MessageEntry): boolean {
+  return entry.source === 'tool_round' && entry.persistencePolicy === 'request_only'
+    && blocks(entry.message.content).some(block => block.type === 'tool_result' && block.tool_name === 'ask_user')
 }
 
 export function assertCanonicalInput(message: CanonicalMessage): void {

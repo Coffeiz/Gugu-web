@@ -203,6 +203,8 @@ it('桌面事件订阅按提交的游标补读，无需解码运行中的恢复�
         expect(await read(session.id, identity.runId, 1, true, false, false, true))
           .toMatchObject({ status: 'waiting_agent', cursor: 1 })
       } finally { await leases.release(identity, lease) }
+      const next = await createSqliteAgentAdmission(db).prepare(ownerId, { session_id: session.id, message: '后台等待期间的新消息' })
+      expect(next.identity.runId).not.toBe(identity.runId)
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
@@ -911,6 +913,42 @@ it('独占重启结算遗留运行，保留事件并允许会话再次发送', a
         const next = await admission.prepare(ownerId, { ...input, message: '合成新消息' })
         expect(next.identity.runId).not.toBe(identity.runId)
       } finally { await leases.release(identity, lease) }
+    } finally { await runtime.close() }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('等待用户选择时保留会话归属，选项续跑原 Run 后才准入下一条消息', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-question-admission-'))
+  const path = join(directory, 'core.db')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const { db } = runtime
+      const session = await db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '合成会话'))
+      const admission = createSqliteAgentAdmission(db)
+      const { identity } = await admission.prepare(ownerId, { session_id: session.id, message: '请先提问' })
+      const store = createSqliteAgentRunStore(db, await loadSqliteAgentRunSecret(db, path), { async writeHistory() {} })
+      const leases = createSqliteAgentRunLeasePort(db)
+      const firstLease = (await leases.acquire(identity))!
+      const initial = { ...await initialCheckpoint(identity), version: 0, sequence: 0 }
+      await store.create(initial, firstLease, [])
+      const waiting = { ...initial, version: 1, status: 'waiting' as const, phase: 'tools' as const,
+        pending: { id: 'question', kind: 'question' as const, toolCall: { id: 'ask', name: 'ask_user', input: {} } } }
+      try {
+        await store.commit({ identity, lease: firstLease, expectedVersion: 0, checkpoint: waiting,
+          events: [], history: null, interactionReceipt: null })
+      } finally { await leases.release(identity, firstLease) }
+      const followup = { session_id: session.id, message: '下一条普通消息' }
+      await expect(admission.prepare(ownerId, followup)).rejects.toMatchObject({ code: 'conflict' })
+      expect(await admission.active(ownerId, session.id)).toMatchObject({ identity, executionState: 'running' })
+      const resumedLease = (await leases.acquire(identity))!
+      try {
+        await store.commit({ identity, lease: resumedLease, expectedVersion: 1,
+          checkpoint: { ...waiting, version: 2, status: 'completed', phase: 'idle', pending: null },
+          events: [], history: null, interactionReceipt: null })
+      } finally { await leases.release(identity, resumedLease) }
+      expect((await admission.prepare(ownerId, followup)).identity.runId).not.toBe(identity.runId)
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

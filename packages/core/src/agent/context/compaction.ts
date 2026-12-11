@@ -1,7 +1,7 @@
 import { PROTECTED_HISTORY_ROUNDS } from './history/retention.js'
 import type { BranchResult,CanonicalMessage,CompactionResult,CompactionSummaryInput,Json,OpaqueProviderProjection,ProtectedWindow,SummaryGenerationConfig } from '../models.js'
 import type { MessageArea } from './history/canonical-history.js'
-import { blocks,copy,isCompactedSummaryMessage,stableJson,toolCallIds,toolResultIds } from './history/canonical-history.js'
+import { blocks,copy,isCompactedSummaryMessage,isRunQuestionAnswer,stableJson,toolCallIds,toolResultIds } from './history/canonical-history.js'
 import type { CompactionPort,SummaryGenerationPorts } from '../ports.js'
 import { dropOrphanToolResults } from './budget.js'
 import { runContextBranch } from '../memory/reflection.js'
@@ -130,8 +130,18 @@ export async function compactContext<Wire>(area: MessageArea, port: CompactionPo
     for (const index of units.slice(-PROTECTED_HISTORY_ROUNDS).flat())
       keep.add(index)
   }
+  const questionBatches = new Set(entries.filter(isRunQuestionAnswer).map(entry => entry.batchId))
+  const lastQuestionBatch = [...questionBatches].at(-1)
+  if (lastQuestionBatch != null) {
+    for (const [index, sourceIndex] of indexes.entries()) {
+      const batchId = entries[sourceIndex]!.batchId
+      if (batchId === lastQuestionBatch) keep.add(index)
+      else if (questionBatches.has(batchId)) keep.delete(index)
+    }
+  }
   keep.delete(injectionIndex)
-  const compressible = normal.filter((_, index) => index !== injectionIndex && !keep.has(index))
+  const isQuestionBatch = (sourceIndex: number) => questionBatches.has(entries[sourceIndex]!.batchId)
+  const compressible = normal.filter((_, index) => index !== injectionIndex && !keep.has(index) && !isQuestionBatch(indexes[index]!))
   const compressibleContent = compressible.map(message => {
     const text = contentText(message.content).trim()
     return text ? `${message.role === 'user' ? '用户' : '咕咕'}：${text}` : ''
@@ -139,12 +149,12 @@ export async function compactContext<Wire>(area: MessageArea, port: CompactionPo
   const hasContent = compressibleContent.length > 0
   if (!hasContent)
     return empty('no_compressible_history')
-  const projection = options.projection && area.matchesProjection(options.projection, options.modelIdentity) ? copy(options.projection) : null
+  const projection = !questionBatches.size && options.projection && area.matchesProjection(options.projection, options.modelIdentity) ? copy(options.projection) : null
   const previousSummary = previous ? contentText(previous.content).replace(/^\s*【消息时间】[^\n]*\n【消息正文】\n|^\s*【消息正文】\n|^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?: \/ [^\]\n]+)?\]: /u, '') : null
   await options.onStart?.()
   options.signal?.throwIfAborted()
   let text = await port.summarize({
-    history: copy(original), compressible: copy(compressible),
+    history: copy(original.filter((_, index) => !isQuestionBatch(index))), compressible: copy(compressible),
     requestPrefix: area.requestPrefix,
     previousSummary,
     projection, preserveLatestUser: anchor != null

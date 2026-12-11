@@ -1,3 +1,4 @@
+import { droppedFileReferenceId, workspaceFileReferenceId } from './desktop-references.js'
 import { selectionSnapshotSchema } from './selection-reference.js'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely'
@@ -21,11 +22,12 @@ export const pendingQueueAttachmentSchema = z.object({
   img_width: z.number().int().nonnegative().nullish(), img_height: z.number().int().nonnegative().nullish(),
   transcript: z.string().max(8000).optional(),
 })
+const fileReferenceSchema = z.object({
+  type: z.enum(['file', 'folder']), id: z.string().regex(workspaceFileReferenceId), label: z.string().max(512), selection: selectionSnapshotSchema.optional(),
+}).strict()
 export const pendingQueueReferenceSchema = z.union([z.object({ type: z.enum(['project', 'client', 'event', 'conversation', 'canvas_note', 'skill', 'mcp', 'scheduled_task']), id: z.union([z.number().int().positive(), z.string().uuid()]), label: z.string().max(512), selection: selectionSnapshotSchema.optional() }).strict(), z.object({
   type: z.literal('skill'), id: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u), label: z.string().max(512),
-}).strict(), z.object({
-  type: z.enum(['file', 'folder']), id: z.string().regex(/^path-[A-Za-z0-9_-]{1,24000}$/u), label: z.string().max(512), selection: selectionSnapshotSchema.optional(),
-}).strict()])
+}).strict(), fileReferenceSchema])
 export const pendingQueueItemSchema = z.object({ key: z.number().int().positive(), text: z.string().max(200_000), attachments: z.array(pendingQueueAttachmentSchema).max(32).default([]), references: z.array(pendingQueueReferenceSchema).max(50).default([]) }).strict()
 const queueKey = z.number().int().positive()
 export const pendingQueueChangeSchema = z.discriminatedUnion('kind', [
@@ -36,6 +38,9 @@ export const pendingQueueChangeSchema = z.discriminatedUnion('kind', [
 export type PendingQueueChange = z.infer<typeof pendingQueueChangeSchema>
 
 const desktopPendingQueueItemSchema = pendingQueueItemSchema.extend({
+  references: z.array(z.union([
+    pendingQueueReferenceSchema, fileReferenceSchema.extend({ id: z.string().regex(droppedFileReferenceId) }),
+  ])).max(50).default([]),
   modelId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/u).optional(),
 })
 
@@ -68,7 +73,8 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
   const ownerKey = (owner: string) => { const id = dataContext(owner).ownerId; return dialect === 'sqlite' ? id.replaceAll('-', '') : id }
   const validQueue = (id: string) => { if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new TypeError('队列标识无效') }
   const validSession = (id: number) => { if (!Number.isSafeInteger(id) || id < 1) throw new TypeError('会话身份无效') }
-  const validItems = (items: Item[]): Item[] => { const result = z.array(dialect === 'sqlite' ? desktopPendingQueueItemSchema : pendingQueueItemSchema).max(200).safeParse(items); if (!result.success) throw new TypeError('队列项目无效'); return result.data }
+  const itemSchema = dialect === 'sqlite' ? desktopPendingQueueItemSchema : pendingQueueItemSchema
+  const validItems = (items: Item[]): Item[] => { const result = z.array(itemSchema).max(200).safeParse(items); if (!result.success) throw new TypeError('队列项目无效'); return result.data }
   const decode = (value: unknown): unknown => {
     if (dialect !== 'sqlite' || typeof value !== 'string') return value
     try { return JSON.parse(value) }
@@ -117,7 +123,7 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
         const items = current?.sessionId === session && Array.isArray(current.items) ? current.items as Item[] : []
         const item = items.find(value => value?.key === key)
         if (!item || item._claim_token && Number(item._claim_until) > now()) return false
-        const { text, attachments, references } = pendingQueueItemSchema.parse({
+        const { text, attachments, references } = itemSchema.parse({
           key, text: item.text, attachments: item.attachments, references: item.references,
         })
         if ((!text.trim() && !references.length && !attachments.length)
@@ -137,7 +143,7 @@ export function createSqlAgentPendingQueue(db: Db, dialect: 'postgres' | 'sqlite
       const items = current?.sessionId === session && Array.isArray(current.items) ? current.items as Item[] : []
       return items.filter(item => item?._steer_run_id === runId).map(item => {
         const { key, text, attachments, references } = item
-        return pendingQueueItemSchema.parse({ key, text, attachments, references })
+        return itemSchema.parse({ key, text, attachments, references })
       })
     },
     // 调用方持有运行提交事务，并已锁定会话及 checkpoint。

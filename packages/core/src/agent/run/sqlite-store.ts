@@ -375,19 +375,23 @@ export function createSqliteAgentRunLeasePort(
       if (timer) clearTimeout(timer)
       timers.delete(lease.token)
       const { owner, session, run } = sqliteAgentRunScope(identity)
-      // 租约与会话归属同事务归还：等待子代理的运行不占着会话，用户可以继续对话。
-      // 仍在执行中的运行保留会话归属：恢复流程要靠它找到这轮孤儿运行并结算。
+      // 等用户选择时只释放租约。后台 Agent 等待才让出会话，允许发送下一条消息。
       await db.transaction().execute(async tx => {
-        await sql`UPDATE agent_run_leases SET expires_at_ms=0
+        const released = await sql`UPDATE agent_run_leases SET expires_at_ms=0
           WHERE user_id=${owner} AND session_id=${session} AND run_id=${run}
-            AND token=${lease.token} AND fence=${lease.fence}`.execute(tx)
+            AND token=${lease.token} AND fence=${lease.fence} RETURNING run_id`.execute(tx)
+        if (!released.rows.length) return
         await sql`UPDATE conversation_sessions SET
           execution_state=CASE WHEN execution_state='baseline_updating' THEN execution_state ELSE 'idle' END,
           active_run_id=NULL
           WHERE id=${session} AND user_id=${owner} AND active_run_id=${run}
             AND NOT EXISTS(SELECT 1 FROM agent_run_checkpoints c
               WHERE c.user_id=${owner} AND c.session_id=${session} AND c.run_id=${run}
-                AND c.status IN ('preparing','running'))`.execute(tx)
+                AND (c.status IN ('preparing','running') OR (c.status='waiting'
+                  AND NOT EXISTS (SELECT 1 FROM agent_subagent_waits w WHERE w.owner_id=${identity.ownerId}
+                    AND w.parent_session_id=${identity.sessionId} AND w.parent_run_id=${run})
+                  AND NOT EXISTS (SELECT 1 FROM agent_inbox_waits w WHERE w.owner_id=${identity.ownerId}
+                    AND w.session_id=${identity.sessionId} AND w.run_id=${run}))))`.execute(tx)
       })
     },
   }
