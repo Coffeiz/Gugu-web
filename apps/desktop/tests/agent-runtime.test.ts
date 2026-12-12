@@ -845,7 +845,12 @@ data: [DONE]
     expect(JSON.parse(rows[0]!.delivery_targets)).toEqual({ qq: target })
   })
 
-  it('群聊 Owner 的 Shell 跟随会话模式和个人工作区，下一位普通成员不继承权限', async () => {
+  const imageProviders = {
+    minimax: { provider: 'minimax', baseUrl: 'https://api.minimax.cn', model: 'MiniMax-H3-Image' },
+    volcengine: { provider: 'volcengine', baseUrl: 'https://ark.cn-beijing.volces.com', model: 'doubao-seedream-5-5-261028' },
+  } satisfies Record<import('#core-source/agent/providers/media/image-destination.js').ImageGenerationDestination['provider'],
+    { provider: string; baseUrl: string; model: string }>
+  it.each(Object.values(imageProviders))('群聊主人可用 $provider 生图，Shell 跟随会话模式，普通成员不继承权限', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-im-mode-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
@@ -876,7 +881,7 @@ data: [DONE]
         roots.push(params.directoryId)
         return { path: workspace, identity: '合成工作区' }
       }
-      if (method === 'agent.media.imageGeneration') return { apiKey: 'synthetic-key', baseUrl: 'https://api.minimax.cn', version: 'synthetic' }
+      if (method === 'agent.media.imageGeneration') return { ...imageProvider, apiKey: 'synthetic-key', version: 'synthetic' }
       if (method.endsWith('.available')) return false
       return null
     })
@@ -924,7 +929,7 @@ data: [DONE]
     }
   }, 20000)
 
-  it('同一群会话的 IM 收件与桌面续聊使用各自的工具策略', async () => {
+  it.each(Object.values(imageProviders))('同一群会话的 IM 收件与桌面续聊使用各自的工具策略，主人私聊和桌面均可用 $provider 生图', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-group-run-'))
     const path = join(directory, 'core.db')
     await initializeSqlite(path)
@@ -1005,7 +1010,7 @@ data: [DONE]
           : ['get_current_time', 'call_tool', 'search_tools', 'use_skill'].includes(String(params?.name))
       if (method === 'agent.im.snapshot') return { feishu: false, qq: true, wechat: false, telegram: false }
       if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
-      if (method === 'agent.media.imageGeneration') return { apiKey: 'synthetic-key', baseUrl: 'https://api.minimax.cn', version: 'synthetic-image' }
+      if (method === 'agent.media.imageGeneration') return { ...imageProvider, apiKey: 'synthetic-key', version: 'synthetic-image' }
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     }, undefined, loopScope?.observation)

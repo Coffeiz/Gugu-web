@@ -9,7 +9,6 @@ export async function bindDesktopImageGeneration(options: {
   sessionId: number | null
   ownerId: string
   enabled: boolean
-  allowArk: boolean
   sendImAttachment?: ImageGenerationPorts['sendImAttachment']
   allowConfirmation: boolean
   dataDirectory: string
@@ -49,7 +48,7 @@ export async function bindDesktopImageGeneration(options: {
       || !('version' in result) || typeof result.version !== 'string') return null
     const { apiKey, baseUrl, version } = result
     if (!('provider' in result) || result.provider === 'minimax') return { apiKey, baseUrl, version }
-    if (result.provider !== 'volcengine' || !options.allowArk || !('model' in result) || typeof result.model !== 'string') return null
+    if (result.provider !== 'volcengine' || !('model' in result) || typeof result.model !== 'string') return null
     const target = imageGenerationDestination({ provider: result.provider, api_format: 'ark-image', base_url: baseUrl, model: result.model })
     return target?.provider === 'volcengine' ? { provider: target.provider, model: target.model, apiKey, baseUrl: target.base_url, version } : null
   }

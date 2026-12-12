@@ -785,7 +785,6 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       authorizeWrite, authorizeOwner: (identity, signal) => authorizeOwnerTool(identity, 'generate_image', signal),
       enabled: !scheduled && (interactive || Boolean(imSession && (await readDesktopShellPreferences()).automaticMode)),
       sendImAttachment: imSession ? sendImAttachment : undefined,
-      allowArk: !imSession,
       allowConfirmation: interactive,
       readPreferences: readDesktopShellPreferences,
       withTransport: egress.withTransport,

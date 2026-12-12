@@ -55,7 +55,7 @@ export async function bindWebImageGeneration(options: {
     const target = imageGenerationDestination(row ?? (preset && {
       ...preset, api_format: preset.provider === 'volcengine' ? 'ark-image' : 'minimax-image',
     }) ?? {})
-    if (!target || (target.provider === 'volcengine' && lease.input.source !== 'web')) return null
+    if (!target) return null
     try {
       const credential = row ? {
         ciphertext: row.encrypted_value, nonce: row.nonce, encryptedDataKey: row.encrypted_data_key, keyVersion: row.key_version,

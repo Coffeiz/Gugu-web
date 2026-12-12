@@ -33,7 +33,7 @@ function createSeedreamInput(family: keyof typeof imageLimits) {
     reference_images: z.array(imageReference).min(1).max(limits.references).optional(),
     size: z.string().regex(new RegExp(`^(?:${limits.tiers}|[1-9]\\d{0,7}x[1-9]\\d{0,7})$`, 'u'))
       .describe(`${limits.sizeLabel} 或宽x高。显式尺寸的像素面积为 921600–${limits.maximum}，宽高比 1:16–16:1。`).optional(),
-    watermark: z.boolean().describe('默认保留方舟水印。').optional(),
+    watermark: z.boolean().describe('默认不添加可见水印，设为 true 可添加“AI 生成”水印。').optional(),
   }).superRefine((input, context) => {
     if (input.size?.includes('x')) {
       const [width = 0, height = 0] = input.size.split('x').map(Number)
@@ -109,7 +109,7 @@ export function prepareSeedreamImageRequest(input: SeedreamImageInput, images: r
     if (reference?.mime !== 'image/png' || (reference.bytes[25] !== 4 && reference.bytes[25] !== 6))
       throw new Error('透明背景需要含 Alpha 通道的 PNG 参考图')
   }
-  const fields = { ...options, model, response_format: 'url' }
+  const fields = { ...options, watermark: options.watermark ?? false, model, response_format: 'url' }
   const encodedBytes = images.reduce((total, image) => total + 4 * Math.ceil(image.bytes.byteLength / 3)
     + Buffer.byteLength(`data:${image.mime};base64,`) + 4, 0)
   if (Buffer.byteLength(JSON.stringify(fields)) + encodedBytes + 12 > ARK_IMAGE_BODY_LIMIT)

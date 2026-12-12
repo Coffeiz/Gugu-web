@@ -37,7 +37,7 @@ Core 根据 Run 绑定的 Provider 和模型装配 `generate_image`。同一份�
 | `size` | 可选，5.5 / 5.0 支持 `1K`、`1.5K`、`2K`，4.0 支持 `1K`、`2K`、`4K`。显式 `宽x高` 校验像素面积和宽高比 |
 | `output_format` | 仅 5.5 / 5.0 提供 `png` 和 `jpeg`。5.5 默认 PNG，5.0 默认 JPEG |
 | `background` | 仅 5.5 / 5.0 提供。5.5 支持 `auto`、`transparent`、`opaque`。5.0 支持 `transparent`、`opaque`，开启透明输出时需指定 PNG 并提供一张有 Alpha 通道的 PNG 参考图 |
-| `watermark` | 可选，布尔值，默认保留方舟水印 |
+| `watermark` | 可选，布尔值，咕咕默认发送 `false`，显式传 `true` 时添加“AI 生成”可见水印 |
 
 当前接入的 Seedream 模型固定单张输出，Schema 无 `n`、`area` 或 `aspect_ratio`。画幅由显式 `size` 表达。提示词优化模式沿用上游默认行为。 [火山方舟生图 API](https://console.volcengine.com/ark/region:cn-beijing/docs/image-generation-api)
 

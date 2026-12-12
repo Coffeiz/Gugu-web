@@ -182,8 +182,8 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
     assert.equal(probe.apiFormat, 'ark-image')
     await presetStore.activate(arkPreset.id)
 
-    async function dispatchArk(key: string, callId: string) {
-      const tool = await bind()
+    async function dispatchArk(key: string, callId: string, input: typeof lease.input | typeof privateLease | typeof groupLease) {
+      const tool = await bind(input)
       assert.ok(tool)
       const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
       const result = await registry.tools.dispatch({
@@ -197,11 +197,14 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
       assert.equal(requests.at(-1)?.headers?.Authorization, 'Bearer ' + key)
     }
 
-    await dispatchArk('synthetic-ark-admin-key', 'ark-admin')
-    assert.equal(await bind(privateLease), undefined)
+    const sessions = [lease.input, privateLease, groupLease] as const
+    for (const [index, input] of sessions.entries()) {
+      if (input.source === 'im') assert.equal(await bind(input, false), undefined)
+      await dispatchArk('synthetic-ark-admin-key', 'ark-admin-' + index, input)
+    }
     personalProvider = { ...ark, api_format: 'ark-image' }
     await writeFile(configurationPath, JSON.stringify({ image_generation_presets: { active_id: id, items: [preset] } }))
-    await dispatchArk('synthetic-key', 'ark-personal')
+    for (const [index, input] of sessions.entries()) await dispatchArk('synthetic-key', 'ark-personal-' + index, input)
 
     selectedDispatch = false
     assert.equal(await bind(privateLease), undefined)

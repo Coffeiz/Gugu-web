@@ -355,6 +355,18 @@ it('方舟模型列表按官方领域筛选，保留真实返回的旧版与未�
   expect(calls[0]).toMatchObject({ url: ARK_IMAGE_ORIGIN + '/api/v3/models', method: 'GET', headers: { Authorization: 'Bearer synthetic-key' } })
 })
 
+it.each(SEEDREAM_IMAGE_MODELS)('$id 默认关闭可见水印，并尊重显式开关', async ({ id }) => {
+  for (const options of [{}, { watermark: true }, { watermark: false }]) {
+    const input = seedreamImageInputFor(id).parse({ prompt: '画一艘小船', ...options })
+    const send = prepareSeedreamImageRequest(input, [], 'synthetic-key', id)
+    const result = await send({ async request(request) {
+      expect(request.body).toMatchObject({ watermark: options.watermark === true })
+      return response(Buffer.from('{"data":[{"url":"https://images.example.test/p.png"}]}'))
+    } }, scope.signal)
+    expect(result.status).toBe('accepted')
+  }
+})
+
 it('各 Seedream 版本使用各自尺寸和参考图限制，4.0 不公开透明输出参数', async () => {
   const [, pro, flash, legacy] = SEEDREAM_IMAGE_MODELS
   const prompt = '画一艘小船'
@@ -370,7 +382,7 @@ it('各 Seedream 版本使用各自尺寸和参考图限制，4.0 不公开透�
     png[25] = 6
     const send = prepareSeedreamImageRequest(input, [inspectSeedreamReference(png)], 'synthetic-key', model.id)
     const result = await send({ async request(input) {
-      expect(input.body).toMatchObject({ model: model.id, background: 'transparent', image: 'data:image/png;base64,' + png.toString('base64') })
+      expect(input.body).toMatchObject({ model: model.id, watermark: false, background: 'transparent', image: 'data:image/png;base64,' + png.toString('base64') })
       return response(Buffer.from('{"data":[{"url":"https://images.example.test/p.png"}]}'))
     } }, scope.signal)
     expect(result.status).toBe('accepted')

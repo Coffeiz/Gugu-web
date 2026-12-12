@@ -623,7 +623,7 @@ it('桌面生图保存到个人下载，可按普通文件预览并自动发送�
     },
   } as Parameters<typeof bindDesktopImageGeneration>[0]['core']
   const { imageGeneration } = await bindDesktopImageGeneration({
-    core, ownerId, sessionId: 1, enabled: true, allowArk: false, allowConfirmation: false, dataDirectory: directory,
+    core, ownerId, sessionId: 1, enabled: true, allowConfirmation: false, dataDirectory: directory,
     authorizeWrite: async () => true, digest: () => 'synthetic-digest',
     readPreferences: async () => ({ automaticMode: true }),
     openReference: async () => null, withTransport: async (_signal, run) => run({ request: async () => { throw new Error('测试不访问外网') } }),
