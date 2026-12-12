@@ -229,6 +229,7 @@ export function useChatConversation(options: {
   }
   const sessionsLoading = ref(false)
   const sessionsLoadFailed = ref(false)
+  let desktopListRequest: { epoch: number; done: Promise<void> } | undefined
   async function fetchSessions() {
     const version = ++sessionsFetchVersion
     const epoch = getAccountBoundaryEpoch()
@@ -236,7 +237,20 @@ export function useChatConversation(options: {
     sessionsLoadFailed.value = false
     const isCurrent = () => version === sessionsFetchVersion && epoch === getAccountBoundaryEpoch()
     try {
-      const result = await (options.sessionAccess?.listSessions ?? agentApi.listSessions)()
+      // 桌面 Core 串行读取 SQLite。等待期间收到多次刷新，只让最新的一次补读。
+      if (platformAccess && desktopListRequest?.epoch === epoch) {
+        await desktopListRequest.done
+        if (!isCurrent() || disposed) return
+      }
+      const request = (options.sessionAccess?.listSessions ?? agentApi.listSessions)()
+      if (platformAccess) {
+        const pending = { epoch, done: request.then(() => {}, () => {}) }
+        desktopListRequest = pending
+        void pending.done.then(() => {
+          if (desktopListRequest === pending) desktopListRequest = undefined
+        })
+      }
+      const result = await request
       if (isCurrent()) sessions.value = result.filter(session => !sessionsApi.isSessionHidden(session.id))
     } catch {
       if (isCurrent()) sessionsLoadFailed.value = true

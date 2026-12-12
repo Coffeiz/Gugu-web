@@ -131,6 +131,17 @@ test('会话列表只返回 owner 会话，并按 Python 语义投影运行态�
     assert.equal(result.find((row) => row.id === im.id)?.filesystemAuthorized, false)
     assert.equal(result.find((row) => row.id === web.id)?.goalStatus, 'paused')
     assert.deepEqual(activeCalls, [[im.id, web.id]])
+
+    // 补写历史消息的 id 更大，最后一条有效回复以会话序号为准。
+    await pool.query(`INSERT INTO conversation_messages (session_id,role,content,content_json,files,conversation_seq) VALUES
+      ($1,'assistant','补录',NULL,NULL,0),
+      ($1,'assistant','工具事件','{}',NULL,5),
+      ($1,'assistant','',NULL,'null',6),
+      ($1,'assistant','',NULL,'[]',7),
+      ($1,'user','追问',NULL,NULL,8)`, [web.id])
+    assert.equal((await list(owner)).find(row => row.id === web.id)?.lastAssistantId, 4)
+    await pool.query("DELETE FROM conversation_messages WHERE session_id=$1 AND conversation_seq <= 4", [web.id])
+    assert.equal((await list(owner)).find(row => row.id === web.id)?.lastAssistantId, 0)
   } finally {
     await pool.end()
     await admin.query(`DROP SCHEMA "${schema}" CASCADE`)

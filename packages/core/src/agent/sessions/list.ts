@@ -91,7 +91,7 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const sessionSource = desktopIm ? sql`COALESCE(im.platform,s.source)` : sql`s.source`
     const chatType = desktopIm ? sql`CASE WHEN im.platform IS NOT NULL THEN COALESCE(s.chat_type, 'c2c') ELSE s.chat_type END` : sql`s.chat_type`
     const imJoin = desktopIm ? sql`LEFT JOIN desktop_im_sessions im ON im.session_id=s.id AND im.owner_id=s.user_id` : sql``
-    const userConversation = backend === 'sqlite' ? sqliteUserConversation : sql`s.source IS DISTINCT FROM 'subagent'`
+    const userConversation = backend === 'sqlite' ? sqliteUserConversation(owner) : sql`s.source IS DISTINCT FROM 'subagent'`
     const desktopAccessible = desktopIm ? sql`AND (s.source IS NULL OR s.source='web')` : sql``
     const load = async (connection: Kysely<any> | Transaction<any>, web: boolean) => {
       const source = web ? sql`(${sessionSource} IS NULL OR ${sessionSource}='web')` : sql`(${sessionSource} IS NOT NULL AND ${sessionSource}<>'web')`
@@ -103,7 +103,10 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
           const dates = await sql<{ created_at: string; updated_at: string }>`SELECT created_at,updated_at FROM conversation_sessions WHERE user_id=${owner}`.execute(tx)
           for (const row of dates.rows) for (const value of [row.created_at, row.updated_at])
             if (databaseTime(value, 'sqlite') !== value) throw new CoreError('storage_error', '会话时间不是规范 UTC 微秒格式')
-          const first = await load(tx, true), second = await load(tx, false)
+          const first = await load(tx, true)
+          // 桌面端只开放原始来源为 web 或 NULL 的会话，IM 来源全部来自绑定表。
+          const hasIm = !desktopIm || (await sql`SELECT 1 FROM desktop_im_sessions WHERE owner_id=${owner} LIMIT 1`.execute(tx)).rows.length > 0
+          const second = hasIm ? await load(tx, false) : []
           return [first, second] as const
         })
       : await Promise.all([load(db, true), load(db, false)])
@@ -118,7 +121,19 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const [running, grantRows, replies] = await Promise.all([
       runtime.activeStatuses(ids, normalized),
       enabled ? sql<{ subject_id: string; expires_at: string | null }>`SELECT subject_id,expires_at FROM filesystem_authorization_grants WHERE user_id=${owner} AND subject_type='session' AND revoked_at IS NULL ${unexpired}`.execute(db).then(result => result.rows) : Promise.resolve([]),
-      webIds.length ? sql<{ session_id: number; id: number }>`WITH latest AS (SELECT session_id,max(conversation_seq) AS conversation_seq FROM conversation_messages AS message WHERE session_id IN (${sql.join(webIds)}) AND role='assistant' AND content_json IS NULL AND (content<>'' OR (files IS NOT NULL AND ${files} NOT IN ('[]','null'))) GROUP BY session_id) SELECT message.session_id,message.id FROM conversation_messages message JOIN latest ON latest.session_id=message.session_id AND latest.conversation_seq=message.conversation_seq`.execute(db).then(result => result.rows) : Promise.resolve([]),
+      // 按会话倒序走序号索引，找到可见回复即停止，避免聚合整段历史。
+      webIds.length ? sql<{ session_id: number; id: number | null }>`
+        SELECT s.id AS session_id, (
+          SELECT message.id FROM conversation_messages AS message
+          WHERE message.session_id = s.id AND message.role = 'assistant'
+            AND message.content_json IS NULL
+            AND (message.content <> '' OR (message.files IS NOT NULL AND ${files} NOT IN ('[]','null')))
+          ORDER BY message.conversation_seq DESC
+          LIMIT 1
+        ) AS id
+        FROM conversation_sessions AS s
+        WHERE s.user_id = ${owner} AND s.id IN (${sql.join(webIds)})
+      `.execute(db).then(result => result.rows) : Promise.resolve([]),
     ])
     const grants = new Set(grantRows.filter(row => backend === 'postgres' || row.expires_at === null || databaseTime(row.expires_at, 'sqlite') > cutoff!).map(row => /^\d+$/.test(row.subject_id) ? Number(row.subject_id) : 0).filter(id => id > 0))
     const last = new Map(replies.map(row => [row.session_id, row.id]))

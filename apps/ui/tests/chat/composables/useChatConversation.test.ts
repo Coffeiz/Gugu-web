@@ -69,6 +69,15 @@ it('桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补�
     await nextTick()
     expect(resume).not.toHaveBeenCalled()
     expect(listSessions).not.toHaveBeenCalled()
+    let finish!: () => void
+    listSessions.mockImplementationOnce(() => new Promise<never[]>(resolve => { finish = () => resolve([]) }))
+    const requests = [chat.fetchSessions(), chat.fetchSessions(), chat.fetchSessions()]
+    expect(listSessions).toHaveBeenCalledOnce()
+    finish()
+    await Promise.all(requests)
+    expect(listSessions).toHaveBeenCalledTimes(2)
+    expect(chat.sessionsLoading.value).toBe(false)
+    listSessions.mockClear()
     const observing = chat.resumeStream(42, 'active-run')
     notify?.(42)
     await vi.waitFor(() => expect(listSessions).toHaveBeenCalledOnce())

@@ -29,7 +29,7 @@ export function createSqliteConversationSearch<DB>(db: Kysely<DB>): GlobalSearch
       try {
         const result = await sql<{ invalid_count: unknown; titles: unknown; messages: unknown }>`
           WITH owner_sessions AS MATERIALIZED (
-            SELECT s.id,s.title,s.updated_at FROM conversation_sessions AS s WHERE s.user_id=${owner} AND ${sqliteUserConversation}
+            SELECT s.id,s.title,s.updated_at FROM conversation_sessions AS s WHERE s.user_id=${owner} AND ${sqliteUserConversation(owner)}
           ), time_values(value) AS (
             SELECT updated_at FROM owner_sessions UNION ALL
             SELECT m.created_at FROM conversation_messages m JOIN owner_sessions s ON s.id=m.session_id

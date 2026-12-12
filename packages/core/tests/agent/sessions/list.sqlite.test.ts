@@ -45,6 +45,22 @@ test('SQLite 使用 runtime.db 并在缺表时失败关闭', async () => {
       await sql`INSERT INTO filesystem_authorization_grants VALUES (${key},'session','1',NULL,NULL),(${key},'session','2',NULL,'2000-01-01 00:00:00.000000')`.execute(db.db)
       await check(list, owner)
       await sql`UPDATE conversation_sessions SET workspace_id=1 WHERE id=2`.execute(db.db)
+      // 缺少目标的回执、其他用户的同号回执都不能隐藏普通会话。
+      await sql`INSERT INTO conversation_sessions (id,user_id,title,source,title_locked,updated_at,created_at)
+        VALUES (5,${key},'内部搜索任务','web',1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(db.db)
+      await sql`INSERT INTO conversation_messages (session_id,role,content,conversation_seq)
+        VALUES (5,'user','子 Agent 委派',1)`.execute(db.db)
+      const method = 'data-portability.desktop.import-record'
+      await sql`INSERT INTO core_operation_receipts VALUES
+        (${key},${method},'{}'),(${randomUUID().replaceAll('-', '')},${method},'{"targetId":5}')`.execute(db.db)
+      assert.ok((await list(owner)).some(row => row.id === 5))
+      await sql`INSERT INTO core_operation_receipts VALUES (${key},${method},'{"targetId":5}')`.execute(db.db)
+      assert.ok(!(await list(owner)).some(row => row.id === 5))
+      await sql`CREATE TABLE desktop_im_sessions(owner_id text, session_id integer, platform text)`.execute(db.db)
+      const desktop = createSqlAgentSessionLister(db.db, 'sqlite', { ...runtime, desktopImSessions: true })
+      assert.deepEqual((await desktop(owner)).map(row => row.id), [1])
+      await sql`INSERT INTO desktop_im_sessions VALUES (${key},1,'qq')`.execute(db.db)
+      assert.deepEqual((await desktop(owner)).map(row => [row.id, row.source]), [[1, 'qq']])
       const shellDisabled = createSqlAgentSessionLister(db.db, 'sqlite', { ...runtime, workspaceShellSupported: () => false })
       assert.equal((await shellDisabled(owner)).find(row => row.id === 2)?.workspaceName, '工作区')
       await sql`UPDATE workspaces SET enabled=0 WHERE id=1`.execute(db.db)
