@@ -1015,15 +1015,18 @@ export async function createAgentServices(options: AgentDependencies) {
           } },
           readSafeEgress: createSafeEgressSettingsReader(env, overridePath), secretKey: config.secretKey, digest,
         })
-        const { tools, preparation } = await scheduledTools({ identity, task, assertLease, shell: scheduledShell?.(task),
+        const { tools, preparation, readSkillIndex } = await scheduledTools({ identity, task, assertLease, shell: scheduledShell?.(task),
           additionalReadTools: [...(toolsForRun?.(identity) ?? []), ...(webSearch ? [webSearch] : []),
             ...(httpGet && !task.groupScope ? [createHttpGetTool(httpGet)] : [])],
           sendFile: scheduledTaskSupportsFileDelivery(task.channels)
             ? assertCurrent => options.scheduledAttachments.toolForRun(assertCurrent, task.channels.every(channel => ['im', 'feishu', 'qq', 'wechat', 'telegram'].includes(channel))) : undefined })
         return {
-          context: { ...baseContext, load: createScheduledTaskContextLoader({
-            ...scheduledContext, identity, task, model, prompt, memoryEnabled,
-          }) },
+          context: { ...baseContext, async load(candidate, signal) {
+            const builder = scheduledContext.createBuilder(await readSkillIndex(candidate, signal))
+            return createScheduledTaskContextLoader({
+              ...scheduledContext, builder, identity, task, model, prompt, memoryEnabled,
+            })(candidate, signal)
+          } },
           runPreparation: preparation, runtime: { ...runtime, tools }, executor: noUnisolatedExecution,
           provider: {
             transportFactory: createNodeProviderTransportFactory({

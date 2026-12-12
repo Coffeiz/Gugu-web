@@ -134,7 +134,7 @@ test('定时执行按任务 owner 绑定 BYOK，并为每次尝试生成独立�
         assertReleased = async () => { await assert.rejects(model.resolve(identity, model.modelIdentity, signal), /已释放/) }
         if (failBeforeStart) throw new Error('定时 Agent 准备失败')
         const loadOwnerContext = createScheduledTaskContextLoader({
-          ...contextSources, identity, task, model, prompt, memoryEnabled: true,
+          ...contextSources, builder: contextSources.createBuilder(''), identity, task, model, prompt, memoryEnabled: true,
         })
         let modelRound = 0
         const tool = { name: 'get_current_time', schema: { type: 'function', function: {

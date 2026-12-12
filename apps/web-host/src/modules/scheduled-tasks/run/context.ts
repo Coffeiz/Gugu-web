@@ -33,11 +33,13 @@ export function createWebScheduledTaskContextSources(options: {
       loadKnowledge: createAgentKnowledgeOverviewLoader(createLocalAgentKnowledgeReadStore(storageRoot)),
       loadImChannels: createAgentImChannelLoader({ pool, redis, subject: kind, enabled: options.imPlatformEnabled }),
     },
-    builder: createWebAgentContextBuilder({
-      now,
-      staticPrompt: options.staticPrompt,
-      sessionInfo: () => ({}),
-      systemInMessages: () => false,
-    }, null, { includeScopedContext: true }),
+    createBuilder(skillIndex: string) {
+      return createWebAgentContextBuilder({
+        now,
+        staticPrompt: (...args) => ({ ...options.staticPrompt(...args), skillIndex }),
+        sessionInfo: () => ({}),
+        systemInMessages: () => false,
+      }, null, { includeScopedContext: true })
+    },
   }
 }

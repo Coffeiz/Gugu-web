@@ -16,7 +16,8 @@ import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '../.
 import type { ScheduledTaskExecutionPlan } from '../../../../../packages/core/src/tasks/run-now-read.js'
 import type { ToolDefinition } from '../../../../../packages/core/src/agent/tools/index.js'
 import { sceneAllowsPrompt } from '#core-source/agent/scenes/index.js'
-import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledOwnerToolDefinitions, createScheduledTaskRunToolPorts } from '#core-source/agent/scenes/task/index.js'
+import { createScheduledMcpToolResources, createScheduledTaskContextLoader, createScheduledTaskAgentAttempt, createScheduledTaskHarness, createScheduledTaskExecution, createScheduledOwnerToolDefinitions, createScheduledTaskRunToolPorts, createScheduledTaskSkillRuntime } from '#core-source/agent/scenes/task/index.js'
+import type { RunIdentity } from '#core-source/agent/models.js'
 import type { DesktopAgentRuntimePort } from '../../../../../packages/core/src/runtime/desktop-agent-port.js'
 import type { AgentObservationPort } from '../../../../../packages/core/src/agent/observation.js'
 import type { CanonicalRunContext } from '../../../../../packages/core/src/agent/models.js'
@@ -39,7 +40,8 @@ export function createDesktopScheduledAgent(options: {
   loadGroupStyle?: Parameters<typeof createScheduledTaskContextLoader>[0]['loadGroupStyle']
   loadGroupMemory?: (task: ScheduledTaskExecutionPlan) => Promise<string>
   groupTools?(task: ScheduledTaskExecutionPlan): ToolDefinition[]
-  ownerTools(config: ProviderConfig, identity: import('#core-source/agent/models.js').RunIdentity, assertCurrent: () => Promise<void>): Promise<readonly ToolDefinition[]>
+  ownerTools(config: ProviderConfig, identity: RunIdentity, assertCurrent: () => Promise<void>): Promise<readonly ToolDefinition[]>
+  skillResources(identity: RunIdentity): Promise<Pick<Parameters<typeof createScheduledTaskSkillRuntime>[0], 'builtins' | 'dataRoot' | 'mapPath' | 'fingerprint'>>
   shell?(task: ScheduledTaskExecutionPlan): Parameters<typeof createScheduledTaskRunToolPorts>[0]['shell']
   filterTools(names: readonly string[]): Promise<readonly string[]>
 }): DesktopAgentRuntimePort['runScheduledInstruction'] {
@@ -72,14 +74,17 @@ export function createDesktopScheduledAgent(options: {
         const accessScopeHash = digest(identity)
         const ownerDefinitions = task.groupScope ? definitions : await options.ownerTools(config, identity, assertTarget)
         await assertTarget()
+        const skills = await createScheduledTaskSkillRuntime({
+          ...await options.skillResources(identity), identity, channels: task.channels, groupChat: Boolean(task.groupScope),
+        })
         const mcpRuntime = createDesktopMcpAgentRuntime(options.core.db, task.ownerId, createDesktopMcpCrypto(options.databasePath), {
           transport: () => createNodeProviderTransport(desktopTransportOptions(false, options.resolveProxy)),
           builtinNames: async () => new Set(ownerDefinitions.map(tool => tool.definition.name)),
         })
         const bindMcp = createScheduledMcpToolResources(options.core, { directory: mcpRuntime.directory, runtime: mcpRuntime }, clock.now)
-        const { tools, preparation } = createScheduledTaskRunToolPorts({
+        const { tools, preparation, readSkillIndex } = createScheduledTaskRunToolPorts({
           identity, task, assertLease: assertTarget, isCurrent: async () => true,
-          core: options.core, ownerDefinitions, shell: options.shell?.(task),
+          core: options.core, ownerDefinitions, skills, shell: options.shell?.(task),
           mcp: await bindMcp(task, identity, !isTrial),
           definitions: task.groupScope ? options.groupTools?.(task) ?? [] : [],
           filterConfigured: options.filterTools,
@@ -93,6 +98,7 @@ export function createDesktopScheduledAgent(options: {
             digest, nextId: randomUUID,
             load: async (candidate, signal) => {
               await assertTarget()
+              const skillIndex = await readSkillIndex(candidate, signal)
               const load = createScheduledTaskContextLoader({
                 identity, task, prompt, memoryEnabled: true, now: Date.now, currentTimeReminder: false,
                 model: { modelIdentity, accessScopeHash,
@@ -102,7 +108,7 @@ export function createDesktopScheduledAgent(options: {
                 builder: createWebAgentContextBuilder({
                   now: Date.now,
                   staticPrompt: (selection, _identity, style) => ({
-                    ...readAgentPromptSet(options.promptDirectory), timezone, skillIndex: '', now: clock.now(),
+                    ...readAgentPromptSet(options.promptDirectory), timezone, skillIndex, now: clock.now(),
                     locale: selection.locale, groupChat: selection.groupChat, scene: selection.scene,
                     smartView: sceneAllowsPrompt(selection.scene ?? 'default', 'smart_view')
                       ? readAgentPrompt('smart_view.md', options.promptDirectory) : undefined,

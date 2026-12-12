@@ -8,9 +8,12 @@ import test from 'node:test'
 import { Kysely, PostgresDialect, sql } from 'kysely'
 import { Pool } from 'pg'
 import type { RunIdentity } from '@gugu/core/agent'
+import { readAgentPromptSet } from '@gugu/core/agent/context/prompts'
+import { createScheduledTaskContextLoader } from '@gugu/core/agent/scenes/task'
 import { databaseTime, initializeSqlite, openSqliteRuntime, SqlDataRuntime, type Database } from '@gugu/core/data'
 import { createRedisScheduledTaskCommands } from '../../../src/adapters/cache/redis-events.js'
 import { createWebScheduledTaskToolResources } from '../../../src/modules/scheduled-tasks/run/tools.js'
+import { createWebScheduledTaskContextSources } from '../../../src/modules/scheduled-tasks/run/context.js'
 import { createScheduledTaskRunNowRuntime } from '../../../src/modules/scheduled-tasks/run/now.js'
 
 function fakeRedis() {
@@ -591,16 +594,61 @@ test('定时任务可使用当前用户的文件技能且停用后撤权', async
     const time = databaseTime('2020-01-01T00:00:00.000000Z', 'sqlite')
     await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,cron,schedule_kind,start_at,channels,enabled,last_run_failed,created_at,updated_at)
       VALUES(810,${owner.replaceAll('-', '')},'测试任务','测试','*','cron',${time},'web',1,0,${time},${time})`.execute(opened.runtime.db)
-    const { createUserSkillBundle, patchSkillDocument } = await import('@gugu/core/skills')
+    const { createBuiltinSkillDefinitions, createUserSkillBundle, patchSkillDocument } = await import('@gugu/core/skills')
     const { writeFile } = await import('node:fs/promises')
     const original = '---\nname: 测试技能\ndescription: 描述\n---\n技能正文'
     await createUserSkillBundle(directory, owner, 'demo', original)
+    await createUserSkillBundle(directory, owner, 'disabled', patchSkillDocument(original.replace('测试技能', '停用技能'), { enabled: false }))
+    const builtins = await createBuiltinSkillDefinitions([
+      { name: 'im-bind.md', async read() { return original.replace('测试技能', '连接渠道技能') } },
+      { name: 'synthetic.md', async read() { return original.replace('测试技能', '合成内置技能') } },
+    ], new AbortController().signal)
     const resources = createWebScheduledTaskToolResources({ core: opened.runtime, now: () => new Date(), timezone: async () => 'UTC',
-      skillCatalog: { builtins: [], fingerprint: id => `synthetic:${id}`, dataRoot: directory } })
+      skillCatalog: { builtins, fingerprint: id => `synthetic:${id}`, dataRoot: directory } })
     const identity = { ownerId: owner, sessionId: 'scheduled-task:810', runId: 'run' }
     const task = { id: '810', ownerId: owner, workspaceId: null, authorizedTools: [], groupScope: undefined, name: '测试任务', payload: '测试' }
-    const { tools, preparation } = await resources({ identity, task, assertLease: async () => {} })
+    const { tools, preparation, readSkillIndex } = await resources({ identity, task, assertLease: async () => {} })
     const signal = new AbortController().signal
+    const index = await readSkillIndex(identity, signal)
+    assert.match(index, /测试技能/u)
+    assert.match(index, /合成内置技能/u)
+    assert.match(index, /连接渠道技能/u)
+    assert.doesNotMatch(index, /技能正文|停用技能/u)
+    assert.equal(await readSkillIndex({ ...identity, runId: 'other' }, signal), '')
+    const qq = await resources({ identity, task: { ...task, channels: ['qq'] }, assertLease: async () => {} })
+    const qqIndex = await qq.readSkillIndex(identity, signal)
+    assert.match(qqIndex, /测试技能/u)
+    assert.match(qqIndex, /合成内置技能/u)
+    assert.doesNotMatch(qqIndex, /连接渠道技能|停用技能/u)
+    const now = () => Date.parse('2026-01-01T08:00:00Z')
+    const context = createWebScheduledTaskContextSources({
+      pool: { async query() { assert.fail('测试不读取 PostgreSQL') } },
+      storageRoot: directory, redis: { async get() { return null } }, serverTimezone: 'UTC', now,
+      imPlatformEnabled: () => false,
+      staticPrompt: selection => ({ ...readAgentPromptSet(), scene: selection.scene, smartView: '合成站内视图说明',
+        skillIndex: '普通会话旧目录', timezone: 'UTC', now: new Date(now()) }),
+    })
+    for (const [channel, activeIndex] of [['web', index], ['qq', qqIndex]] as const) {
+      const load = createScheduledTaskContextLoader({
+        data: { async loadTimezone() { return 'UTC' }, async loadStylePreferences() { return {} },
+          async loadMemory() { return {} }, async loadImChannels() { return {} } },
+        builder: context.createBuilder(activeIndex), identity, task: { ...task, channels: [channel] },
+        now, memoryEnabled: false, model: { modelIdentity: 'synthetic', accessScopeHash: 'scope', contextWindow: 32_768 },
+        prompt: '合成任务',
+      })
+      const system = (await load(identity, signal)).input.systemPrompt!
+      assert.match(system, /测试技能/u)
+      assert.match(system, /合成内置技能/u)
+      assert.match(system, /先用 `use_skill` 加载相关正文/u)
+      assert.doesNotMatch(system, /普通会话旧目录|技能正文/u)
+      if (channel === 'qq') {
+        assert.match(system, /不输出 gugu-ui 围栏/u)
+        assert.doesNotMatch(system, /合成站内视图说明/u)
+      } else {
+        assert.match(system, /合成站内视图说明/u)
+        assert.doesNotMatch(system, /不输出 gugu-ui 围栏/u)
+      }
+    }
     const configuration = await preparation.configuration(identity, signal)
     const scope = { identity, signal: new AbortController().signal, roundId: '1', resolution: null,
               discoverRelatedTools: () => preparation.discover(configuration, signal),
@@ -609,6 +657,14 @@ test('定时任务可使用当前用户的文件技能且停用后撤权', async
     const result = await call()
     assert.ok(result.kind === 'completed' && result.successful)
     assert.match(JSON.stringify(result.value), /技能正文/u)
+    const builtin = await qq.tools.dispatch({ id: 'builtin', name: 'use_skill', input: { id: 'S2' } }, scope)
+    assert.ok(builtin.kind === 'completed' && builtin.successful)
+    assert.match(JSON.stringify(builtin.value), /技能正文/u)
+    const qqUser = await qq.tools.dispatch({ id: 'qq-user', name: 'use_skill', input: { id: 'demo' } }, scope)
+    assert.ok(qqUser.kind === 'completed' && qqUser.successful)
+    assert.match(JSON.stringify(qqUser.value), /技能正文/u)
+    const qqRestricted = await qq.tools.dispatch({ id: 'restricted', name: 'use_skill', input: { id: 'S1' } }, scope)
+    assert.ok(qqRestricted.kind === 'completed' && !qqRestricted.successful)
     const listing = await tools.dispatch({ id: 'list', name: 'list_skills', input: {} }, scope)
     assert.ok(listing.kind === 'completed' && listing.successful)
     assert.match(JSON.stringify(listing.value), /测试技能/u)
@@ -616,5 +672,6 @@ test('定时任务可使用当前用户的文件技能且停用后撤权', async
     await writeFile(join(directory, owner, '.agent', 'skills', 'user', 'demo', 'SKILL.md'), patchSkillDocument(original, { enabled: false }))
     const revoked = await call()
     assert.ok(revoked.kind === 'completed' && !revoked.successful)
+    assert.doesNotMatch(await readSkillIndex(identity, signal), /测试技能/u)
   } finally { await opened?.runtime.close(); await rm(directory, { recursive: true, force: true }) }
 })

@@ -259,6 +259,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   })
   const { scheduleReflectionRecovery, resumeReflections } = reflection
   let builtinSkills: Promise<BuiltinSkillDefinition[]> | undefined
+  const readBuiltinSkills = () => (builtinSkills ??= createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal))
   let embeddingGeneration = 0
   let memoryEmbedding: {
     settings: RagQueryEmbeddingSettings
@@ -395,7 +396,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       contextScopeKey: groupChat ? 'desktop-im-group' : 'desktop-overview',
     }
     if (config && !groupChat) await memoryFiles?.flush()
-    const builtins = await (builtinSkills ??= createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal))
+    const builtins = await readBuiltinSkills()
     const preferences = await createDesktopAppearanceService(createKyselyPreferenceDocumentStore(db, 'sqlite')).get(ownerId)
     const contextState = createDesktopContextState(resumeIdentity)
     const agentClock = { now: () => new Date(), timezone: async () => contextState.timezone }
@@ -403,7 +404,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const scene: AgentScene = imSession ? 'im' : 'default'
     const sceneBuiltins = imSession ? builtins.filter(skill => imAllowsBuiltinSkill(skill.key)) : builtins
     const isFileSkillEnabled = (owner: string, id: string, source?: 'user' | 'clawhub') => isUserSkillBundleEnabled(knowledgeRoot, owner, id, source)
-    const fileSkills = (await createFileSkillDefinitions({ dataRoot: knowledgeRoot, ownerId,
+    const fileSkills = scheduled ? [] : (await createFileSkillDefinitions({ dataRoot: knowledgeRoot, ownerId,
       mapPath: path => path, isEnabled: isFileSkillEnabled })).definitions
     const fileSkillIndex = fileSkills.length ? ['## 可用文件技能', '按用途选择技能，使用 use_skill 读取正文；目录包含配套文件。',
       ...fileSkills.map(skill => JSON.stringify({ id: skill.id, name: skill.name, description: skill.description, path: skill.path }))].join('\n') : ''
@@ -784,6 +785,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       enabled: !scheduled && (imSession ? imChatType === 'c2c'
         && (interactive || (await readDesktopShellPreferences()).automaticMode) : interactive),
       sendImAttachment: imSession ? sendImAttachment : undefined,
+      allowArk: !imSession,
       allowConfirmation: interactive,
       readPreferences: readDesktopShellPreferences,
       withTransport: egress.withTransport,
@@ -818,7 +820,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       }),
       deepResearch: researchAvailable === true ? deepResearch : undefined,
       similarImageSearch: imageSearchAvailable === true ? similarImageSearch : undefined,
-      skills, skillMetadata, callTool: true, knowledge, viewMedia,
+      skills: scheduled ? undefined : skills, skillMetadata, callTool: true, knowledge, viewMedia,
       ...(knowledgeDeletePort ? { knowledgeDelete: createKnowledgeDeleteTool(knowledgeDeletePort) } : {}),
       knowledgeWrites: createLocalAgentKnowledgeWritePort(core, knowledgeRoot, knowledgeStore, publishDesktopKnowledgeFile),
       presentFile,
@@ -1311,6 +1313,12 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   const scheduledAgent = createDesktopScheduledAgent({
     core, databasePath, promptDirectory, observation, filterTools: configuredAgentTools,
     shell: task => createDesktopScheduledShellBinding(task, readDesktopShellPreferences),
+    async skillResources(identity) {
+      if (identity.ownerId !== ownerId) throw new CoreError('invalid_request', '定时任务技能身份不匹配')
+      const [builtins, secret] = await Promise.all([readBuiltinSkills(), loadSqliteAgentRunSecret(db, databasePath)])
+      return { builtins, dataRoot: knowledgeRoot, mapPath: path => path,
+        fingerprint: owner => createHmac('sha256', secret).update(owner).digest('hex') }
+    },
     async ownerTools(config, identity, assertCurrent) {
       const prepared = await prepareRunRuntime(null, config, undefined, false, undefined, undefined, 'zh-CN', false, {
         identity, assertCurrent,

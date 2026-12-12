@@ -10,7 +10,9 @@ import type { RunIdentity } from '../../models.js'
 import { createAgentRunToolPorts } from '../../run/tool-ports.js'
 import { createScheduledShell, type ScheduledShellBinding } from './shell.js'
 import type { ToolDefinition } from '../../tools/contracts.js'
-import { createSearchToolsTool } from '../../tools/meta/index.js'
+import { createSearchToolsTool, createUseSkillTool } from '../../tools/meta/index.js'
+import type { AgentSkillRuntimePorts } from '../../skills/runtime.js'
+import { formatScheduledTaskSkillIndex } from './skills.js'
 import { createToolRegistry } from '../../tools/registry.js'
 import type { ScheduledTaskExecutionPlan } from '../../../tasks/run-now-read.js'
 import type { AssertScheduledTaskLease } from '@gugu/scheduler'
@@ -64,6 +66,7 @@ export function createScheduledTaskRunToolPorts(options: {
   isGroupMemoryCurrent?(): Promise<boolean>
   definitions: readonly ToolDefinition[]
   ownerDefinitions?: readonly ToolDefinition[]
+  skills?: AgentSkillRuntimePorts
   filterConfigured?(names: readonly string[]): readonly string[] | Promise<readonly string[]>
   shell?: ScheduledShellBinding
   core?: OwnerToolOptions['core']
@@ -81,9 +84,11 @@ export function createScheduledTaskRunToolPorts(options: {
   const ownerDefinitions = task.groupScope
     ? options.ownerDefinitions?.filter(tool => tool.definition.name === 'get_current_time')
     : options.ownerDefinitions
+  const skills = options.skills
   const definitions = [...(ownerDefinitions ?? []), ...options.definitions]
-    .filter(tool => tool.definition.name !== 'search_tools' && sceneAllowsBackgroundTool(scene, tool,
+    .filter(tool => tool.definition.name !== 'search_tools' && (!skills || tool.definition.name !== 'use_skill') && sceneAllowsBackgroundTool(scene, tool,
       Boolean(task.groupScope), tool.definition.name === 'shell' && Boolean(options.shell) && !task.groupScope))
+  if (skills && sceneAllowsTool(scene, 'use_skill')) definitions.push(createUseSkillTool(skills))
   if (options.sendFile) {
     if (options.sendFile.definition.name !== 'send_item' || options.sendFile.destructive || options.sendFile.requiresInteraction)
       throw new Error('定时附件工具定义无效')
@@ -132,7 +137,7 @@ export function createScheduledTaskRunToolPorts(options: {
     },
   })
   const registry: ToolRegistry = options.mcp?.bind(builtins, current) ?? builtins
-  return createAgentRunToolPorts({
+  const ports = createAgentRunToolPorts({
     identity, registry,
     configurationMatches: config => config.source === 'scheduled_task' && config.identity.subject.kind === subject.kind
       && config.identity.subject.id === subject.id && config.identity.workspaceId === selection.workspaceId,
@@ -155,4 +160,16 @@ export function createScheduledTaskRunToolPorts(options: {
       formatPrefix({ original }) { return original.fixedPrefix },
     },
   })
+  return {
+    ...ports,
+    async readSkillIndex(candidate: RunIdentity, signal: AbortSignal) {
+      signal.throwIfAborted()
+      if (!skills || !await current(candidate) || !(await filterConfigured(['use_skill'])).includes('use_skill')) return ''
+      const visible = await skills.skills.catalog(candidate)
+      signal.throwIfAborted()
+      if (!await current(candidate)) return ''
+      signal.throwIfAborted()
+      return formatScheduledTaskSkillIndex(visible)
+    },
+  }
 }

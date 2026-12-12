@@ -614,6 +614,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     await initializeSqlite(path)
     const { runtime, ownerId } = await openSqliteRuntime(path)
     const ownerKey = ownerId.replaceAll('-', '')
+    await createUserSkillBundle(directory, ownerId, 'schedule-format', '---\nname: 合成定时版式\ndescription: 测试定时技能\n---\n## 合成版式正文')
     await sql`INSERT INTO desktop_agent_memory(user_id,target,body)
       VALUES(${ownerKey},'profile',${JSON.stringify([{ text: '合成画像' }])})`.execute(runtime.db)
     const preferences = createKyselyPreferenceDocumentStore(runtime.db, 'sqlite')
@@ -626,6 +627,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     let disabledTools: string[] = []
     const sent: unknown[] = []
     const requests: Record<string, unknown>[] = []
+    let readScheduledSkill = true
     let shellArgs: { command: string; cwd: string; timeout: number; max_output_chars: number; scope: 'system' } | undefined
     const server = createServer(async (request, response) => {
       if (request.url === '/shell-probe') { response.end('合成联网成功'); return }
@@ -636,13 +638,18 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       const shellCall = shellArgs
       shellArgs = undefined
       const call = requests.length === 1
+      const skillCall = readScheduledSkill ? [{ index: call ? 2 : 0, id: 'synthetic-scheduled-skill', type: 'function',
+        function: { name: 'use_skill', arguments: '{"id":"schedule-format"}' } }] : []
+      readScheduledSkill = false
       const delta = shellCall ? { tool_calls: [{ index: 0, id: 'synthetic-scheduled-shell', type: 'function',
         function: { name: 'shell', arguments: JSON.stringify(shellCall) } }] } : call ? { tool_calls: [{ index: 0, id: 'synthetic-create-contact', type: 'function',
         function: { name: 'create_contact', arguments: '{"name":"合成定时联系人"}' } },
         { index: 1, id: 'synthetic-discover', type: 'function',
-          function: { name: 'search_tools', arguments: '{"names":["create_contact","shell"]}' } }] } : { content: requests.length === 2 ? '定时任务已创建联系人' : '定时任务已读取当前时间' }
+          function: { name: 'search_tools', arguments: '{"names":["create_contact","shell"]}' } }, ...skillCall] }
+        : skillCall.length ? { tool_calls: skillCall }
+        : { content: requests.length === 2 ? '定时任务已创建联系人' : '定时任务已读取当前时间' }
       response.writeHead(200, { 'content-type': 'text/event-stream' })
-      response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: call || shellCall ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
+      response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: call || shellCall || skillCall.length ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
     const address = server.address()
@@ -678,6 +685,11 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect(prompt).toContain('合成画像')
     expect(prompt).toContain('当前用户界面语言为「English」')
     expect(prompt).toContain('Telegram：已连')
+    expect(prompt).toContain('合成定时版式')
+    expect(prompt).toContain('先用 `use_skill` 加载相关正文')
+    expect(prompt).toContain('图表与数学表达')
+    expect(prompt).not.toContain('合成版式正文')
+    expect(JSON.stringify(requests[1]?.messages)).toContain('合成版式正文')
     const offered = (requests[0]?.tools as Array<{ function: { name: string } }>).map(tool => tool.function.name)
     expect(offered).toEqual(expect.arrayContaining(['get_current_time', 'get_upcoming', 'list_scheduled_tasks', 'note_search', 'canvas_list', 'http_get', 'global_search', 'create_contact', 'search_tools']))
     expect(offered).toContain('shell')
@@ -718,12 +730,19 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect(JSON.stringify(requests.at(-1)?.tools)).not.toContain('search_memory')
     disabledTools = ['http_get']
     const privateTarget: DesktopScheduleImTarget = { platform: 'qq', chatType: 'c2c' }
+    const privateRequest = requests.length
+    readScheduledSkill = true
     expect((await runs.runScheduledInstruction({
       id: '3', ownerId, name: '合成私聊任务', payload: '汇报个人事务',
       channels: ['qq'], deliveryTargets: { qq: privateTarget }, authorizedTools: [], emailAttachmentFilePaths: [],
       workspaceId: null, filesystemGrantId: null,
     }, true, async () => {})).status).toBe('success')
     expect(JSON.stringify(requests.at(-1)?.messages)).toContain('合成画像')
+    const qqPrompt = JSON.stringify(requests[privateRequest]?.messages)
+    expect(qqPrompt).toContain('合成定时版式')
+    expect(qqPrompt).toContain('不输出 gugu-ui 围栏')
+    expect(qqPrompt).not.toContain('合成版式正文')
+    expect(JSON.stringify(requests[privateRequest + 1]?.messages)).toContain('合成版式正文')
     expect(sent.at(-1)).toMatchObject({ target: privateTarget })
     expect(JSON.stringify(requests.at(-1)?.tools)).not.toContain('http_get')
     const shellTask = {
