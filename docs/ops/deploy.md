@@ -935,8 +935,8 @@ project name、`-p` 参数或 `docker compose down -v` 启动/清理生产环境
 
 更新脚本对分体 PostgreSQL 仍要求环境中提供 `GUGU_DB_PASSWORD`；一体化路径直接使用
 app 内 `/data/.env` 中已生效的数据库密码，不把密码写入命令参数或日志。它不会从仓库
-文件打印管理员凭据。`COSIGN_IDENTITY_REGEXP` 和 `COSIGN_OIDC_ISSUER` 可用于企业部署
-时收紧签名发布者范围。
+文件打印管理员凭据。`COSIGN_IDENTITY_REGEXP` 和 `COSIGN_OIDC_ISSUER` 可用于收紧
+镜像签名的发布者范围。
 
 > 🔥 **dockerd 升级 / 服务器重启后的两个坑（2026-09-12 生产实战）**：
 >

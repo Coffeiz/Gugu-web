@@ -1,0 +1,90 @@
+html[data-theme] .fpw-btn.fpw-close-btn:hover {
+  background: var(--close-button-danger-bg, color-mix(in srgb, currentColor 18%, transparent));
+  color: var(--close-button-danger-fg, light-dark(#c42b1c, #ff7474));
+}
+.fpw-root {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--card-radius, 12px);
+  overflow: visible;
+  background: rgba(242, 243, 248, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 12px 48px rgba(20, 25, 60, 0.22), 0 2px 8px rgba(0,0,0,0.08);
+  min-width: 320px;
+  min-height: 240px;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform;
+}
+.fpw-root.fpw-native {
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-shadow: none;
+  will-change: auto;
+}
+.fpw-root.fpw-native-windows { border-radius: 0; }
+.fpw-native .fpw-title {
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+.fpw-native .fpw-actions {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.fpw-native.fpw-native-fullscreen,
+.fpw-native-fullscreen .fpw-title {
+  border-radius: 0;
+}
+.fpw-root.fpw-ready {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* ── 标题栏 ── */
+.fpw-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px 9px 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: var(--card-radius, 12px) var(--card-radius, 12px) 0 0;
+  cursor: grab;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.fpw-title:active { cursor: grabbing; }
+.fpw-maximized-bar { cursor: default; }
+.fpw-maximized-bar:active { cursor: default; }
+
+.fpw-actions {
+  display: flex;
+  gap: 1px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+.fpw-btn {
+  width: 26px; height: 26px;
+  border-radius: 6px; border: none;
+  background: none;
+  color: var(--text-secondary, light-dark(#595b65, #bdc0cb));
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.fpw-btn:hover { background: rgba(0,0,0,0.1); color: var(--text-primary); }
+.fpw-body {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: rgba(220, 222, 232, 0.5);
+  border-radius: 0 0 var(--card-radius, 12px) var(--card-radius, 12px);
+}

@@ -1,0 +1,37 @@
+{
+  "name": "@gugu/sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./projects": "./src/projects.ts",
+    "./protocol": "./src/protocol.ts",
+    "./events": "./src/events.ts",
+    "./postgres": "./src/postgres.ts",
+    "./workspace": "./src/workspace.ts",
+    "./task-notices": "./src/task-notices.ts",
+    "./preferences": "./src/preferences.ts",
+    "./memory/compaction": "./src/memory/compaction.ts",
+    "./memory/records": "./src/memory/records.ts",
+    "./memory/store": "./src/memory/store.ts",
+    "./memory/replica": "./src/memory/replica.ts",
+    "./memory/dispatch": "./src/memory/dispatch.ts",
+    "./memory/history": "./src/memory/history.ts",
+    "./memory/native-history": "./src/memory/native-history.ts",
+    "./memory/history-replica": "./src/memory/history-replica.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "kysely": "0.29.8",
+    "@gugu/database": "workspace:*",
+    "@gugu/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  },
+  "imports": {
+    "#fields": "./src/project-fields.ts",
+    "#workspace-schema": "./src/workspace-schema.ts",
+    "#memory-transaction": "./src/memory/transaction.ts"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "compat/tests/test_admin_embedding_rebuild_status.py": {
+    "domain": "compatibility",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/config.py",
+    "keyBehavior": "test real worker status protocol without provider",
+    "ci": "backend-pytest"
+  },
+  "compat/tests/test_data_import_resume.py": {
+    "domain": "compatibility",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/data_portability.py",
+    "keyBehavior": "test resume rotates only eligible owner token and disables cache",
+    "ci": "backend-pytest"
+  },
+  "compat/tests/test_im_memory_model_preview_status.py": {
+    "domain": "compatibility",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/agent_admin.py",
+    "keyBehavior": "test model preview status defaults payload and malformed json",
+    "ci": "backend-pytest"
+  },
+  "compat/tests/test_loopscope_proxy.py": {
+    "domain": "compatibility",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/loopscope.py",
+    "keyBehavior": "test proxy keeps repeated query and safe headers without forwarding credentials",
+    "ci": "backend-pytest"
+  },
+  "compat/tests/test_task_filesystem_authorize.py": {
+    "domain": "compatibility",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/scheduled_tasks.py",
+    "keyBehavior": "test task authorization response one time code and policy；test task authorization enabled priority",
+    "ci": "backend-pytest"
+  },
+  "compat/tests/test_task_filesystem_revoke.py": {
+    "domain": "compatibility",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/scheduled_tasks.py",
+    "keyBehavior": "test task revoke clears grant audits and is idempotent",
+    "ci": "backend-pytest"
+  }
+}

@@ -1,0 +1,75 @@
+/* Both hosts mount these rules at the Admin layout boundary. */
+.admin-main {
+  --admin-page-inset: calc(var(--space-xl) + var(--space-md));
+  --admin-page-top: calc(var(--space-xl) + var(--space-sm));
+}
+
+.admin-main :deep(.page-header) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+  padding: var(--admin-page-top) var(--admin-page-inset) 0;
+}
+
+.admin-main :deep(.page-header--inset) { padding: 0; }
+.admin-main :deep(.page-title-block) { min-width: 0; }
+.admin-main :deep(.page-title) {
+  margin: 0;
+  color: var(--content-primary);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.admin-main :deep(.page-desc) {
+  margin: 6px 0 0;
+  color: var(--content-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.admin-main :deep(.header-right),
+.admin-main :deep(.page-header-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  min-height: 32px;
+  margin-top: var(--space-xs);
+}
+.admin-main :deep(.data-header-control) { height: 32px; box-sizing: border-box; }
+
+.admin-main :deep(.admin-state) {
+  margin: 0;
+  padding: calc(2 * var(--space-xl) + var(--space-md)) var(--admin-page-inset);
+  text-align: center;
+  color: var(--content-muted);
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+}
+.admin-main :deep(.admin-state--compact) {
+  padding: var(--space-lg) var(--space-sm);
+  font-size: var(--font-size-sm);
+}
+.admin-main :deep(.admin-state.err),
+.admin-main :deep(.admin-state[role='alert']) { color: var(--status-danger); }
+
+.admin-main :deep(.card-head h3) {
+  margin: 0;
+  color: var(--content-primary);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.admin-main :deep(.card-head p) {
+  margin: var(--space-xs) 0 0;
+  color: var(--content-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+@media (max-width: 780px) {
+  .admin-main { --admin-page-inset: var(--space-lg); }
+}

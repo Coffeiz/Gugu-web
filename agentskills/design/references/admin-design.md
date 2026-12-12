@@ -3,6 +3,10 @@
 > 后台与前台是独立的两套视觉体系，前台浅色毛玻璃，后台深色暗玻璃。
 > 最后更新：2026-07-02（`.icon-btn` 收编为 AdminApp.vue 全局唯一定义；`.popup-menu-dark` 模糊接 `--popup-blur` 变量）
 
+## 当前实现
+
+Admin 使用暗色 Glass 和中性灰调色板。具体表面色阶由 Admin 入口引入的 `apps/ui/src/web/assets/admin-theme.css` 定义，优先于下文的历史色值。可滚动的模型预设弹窗将正文与 `.app-card-actions` 作为同级区域，横贯弹窗的分割线和保存按钮始终在滚动区域之外。表单聚焦通过描边表示，保持填充色并取消外发光。
+
 ## 概述
 
 这是咕咕 Admin 后台（管理员侧）的设计规范手册，给写代码的人（含未来改代码的 AI）对照用。视觉体系与前台完全独立：前台是浅色毛玻璃，后台是**深色 Glassmorphism**——深紫黑渐变背景 + 低透明度白色面板 + 细描边高光，整体更沉稳、信息密度更高（大量表格、日志、配置表单）。当前 Admin 已经是默认暗色产品，但页面仍存在较多局部硬编码值；后续设计令牌迁移会保留这套深色定位，只抽取共享基础尺度和 Admin 专属语义变量。全文按「整体视觉风格 → 色彩系统 → 布局结构 → 侧边栏 → 全局组件（按钮/表单/下拉等）→ 弹窗规范 → 表格规范 → 分页 → 页面列表 → 图标 → z-index → 路由结构」组织，具体页面的样式规则集中在「全局组件」「表格规范」等章节，改代码时直接定位对应章节查数值即可。
@@ -185,7 +189,7 @@ focus：`border-color: rgba(123,127,178,0.4); box-shadow: 0 0 0 3px rgba(123,127
 
 ### `AdminSelect`（暗色下拉选择器）
 
-- Admin 配置项、筛选项和表单单选下拉统一复用 `frontend/src/components/AdminSelect.vue`（基础能力来自 `frontend/src/components/common/controls/SelectPopup.vue`），不得在页面中另写原生 `<select>` 或重复实现列表弹窗。
+- Admin 配置项、筛选项和表单单选下拉统一复用 `apps/ui/src/shared/components/AdminSelect.vue`（基础能力来自 `apps/ui/src/shared/components/common/controls/SelectPopup.vue`），不得在页面中另写原生 `<select>` 或重复实现列表弹窗。
 - 触发器：filter-input 同款样式，`min-width: 120px`
 - 弹窗：使用 `<Teleport to="body">` + `getBoundingClientRect()` 定位，宽度与触发器一致
 - 弹窗样式：`.popup-menu-dark`（见下）

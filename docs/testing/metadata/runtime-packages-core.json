@@ -1,0 +1,530 @@
+{
+  "packages/core/tests/agent/attachments/desktop-store.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/attachments/desktop-store.ts；packages/core/src/agent/providers/openai/history.ts",
+    "keyBehavior": "本机附件暂存后随消息原子认领、历史可重读且重复消息不会重复消费；录音转写可单独发送并随附件进入会话历史和模型上下文；仅图片可发送，其他无文字附件被拒绝后仍可继续编辑草稿",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/attachments/limits.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/attachments/limits.ts",
+    "keyBehavior": "附件统一上限；单文件上限为 100 MB，且展示文案与数值一致；上限是整数字节且可安全参与 Number 比较",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/attachments/recent.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/attachments/recent.ts",
+    "keyBehavior": "以共享格式投影草稿和当前会话附件元数据；拒绝无效时间，不伪造草稿新鲜度",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/chat/service.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/index.ts",
+    "keyBehavior": "Core Agent Chat service；starts an owner-bound run, preserves the client message id, and projects persisted events；returns idle on resume without an active run and rejects a run owned by another account",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/config/byok-list.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/config/byok.ts",
+    "keyBehavior": "列表不开启时拒绝，空列表不检查主密钥，失败不暴露信封",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/config/effective-ai-override.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/config/effective-ai-override.ts",
+    "keyBehavior": "与 Python model_construct 对照：有效字段浅覆盖、未知字段忽略；与 Python model_construct 对照：保留旧版无效预算、类型及内部属性",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/context/fragment-plan.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/context/modules/subagent-catalog.ts；packages/core/src/agent/context/fragment-plan.ts；packages/core/src/agent/context/fragments.ts",
+    "keyBehavior": "按选择和声明顺序加载并分区，完成顺序不影响预算与片段顺序；区分空来源、读取失败与取消，非法来源在读取前拒绝；问候只加载所选画像与摘要，并保持完整场景的原模板投影",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/context/memory-context.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/memory/context.ts",
+    "keyBehavior": "Agent 记忆上下文读取；按 Python read_memory 聚合 owner 记忆字段并尊重直注入上限；不接受无效 owner，并对超长 memory 与 daily 执行旧上下文预算",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/context/prompt-format.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/context/prompts.ts；packages/core/src/agent/index.ts",
+    "keyBehavior": "共享 Agent 提示词和上下文格式；按时区、语言和可信偏好组装静态提示，不把分钟时间写入稳定前缀；非 IM 注入智能界面生成规范，IM 私聊和群聊只注入渠道限制",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/context/snapshot-codec.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/context/snapshot-codec.ts",
+    "keyBehavior": "逐片保存并完整验证后恢复，大小不限制总输入；缺片、重排、修改 manifest 或身份时，任何明文都不交付；取消与密钥失败不会泄露底层异常",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/interactions/consume-secret.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/interactions/consume-secret.ts",
+    "keyBehavior": "提交凭据时 owner、字段、server 槽位、密文、缓存失效和恢复记录原子绑定；拒绝跨 owner、过期 prompt、字段不匹配和不安全 Header，失败不提交副作用；拒绝无效或超出协议上限的 secret 字段定义，失败不提交副作用",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/interactions/consume-text.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/interactions/consume-text.ts",
+    "keyBehavior": "Agent 文本交互消费用例；按 owner 消费文本并把 Run 恢复引用安排在同一提交前；必须先激活带真实选项提问的自定义回答，且拒绝凭据表单",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/interactions/grant-filesystem.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/interactions/grant-filesystem.ts",
+    "keyBehavior": "按 owner 锁定会话、授予完整用户沙箱并写审计；拒绝跨 owner 或关闭的授权能力，已存在授权时幂等返回",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/knowledge/overview.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/knowledge/overview.ts",
+    "keyBehavior": "只读知识清单按 owner scope、有效状态和微秒排序；缺迁移标记、存储失败和越域键均显式失败且不暴露底层错误",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/memory/im-group-daily-compaction.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/memory/im-group-daily-compaction.ts",
+    "keyBehavior": "group daily starts compaction at the Python trigger and splits oldest records first；group compaction requires every date anchor from the selected batch；group daily parsing and rendering preserve Python heading and note order",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/memory/im-maintenance-apply.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/memory/im-maintenance-apply.ts",
+    "keyBehavior": "group maintenance removes similar public profile entries and rejects member identifiers；member maintenance merges profile and patterns, keeps only recent daily entries；group nickname updates preserve the Python members document and do not create new members",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/memory/im-maintenance-preview.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/providers/errors.ts；packages/core/src/memory/im-maintenance-preview.ts",
+    "keyBehavior": "preview splits only on provider context overflow and keeps all source messages in the revision；preview reports oversized and non-overflow provider failures without an applyable plan；single-message overflow retries once without existing memory and blocks destructive fields",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/memory/im-maintenance-source.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/memory/im-maintenance-source.ts",
+    "keyBehavior": "maintenance source reads bounded cursors and only matching group/member messages in order；maintenance source rejects unsafe scope components and invalid ranges before querying",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/memory/maintenance-batches.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/memory/maintenance-batches.ts；packages/core/src/memory/account-cleanup-preview.ts；packages/core/src/memory/account-cleanup-apply.ts",
+    "keyBehavior": "maintenance batching keeps full messages and stable source ids within the budget；oversized messages remain whole and are explicitly marked；maintenance budget uses Python-compatible model context tiers",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/memory/small-memory.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/memory/small-memory.ts",
+    "keyBehavior": "规范小记忆按 Python 衰减、排序和格式返回真实内容；旧数据、超预算和存储失败显式不可用，实际缺失可返回空记忆；预算边界使用 Unicode 字符，等于上限不触发外部检索",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/providers/desktop-dns.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/providers/transport/desktop.ts；packages/core/src/agent/providers/transport/network.ts",
+    "keyBehavior": "桌面 DNS；默认 DNS 返回 Fake IP 时，固定连接目标为本地 DNS 返回的真实地址；正常解析保留系统结果，私网地址可交给允许局域网的宿主处理",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/run/sqlite-retention.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/sessions/desktop.ts；packages/core/src/agent/run/sqlite-retention.ts",
+    "keyBehavior": "事件与检查点带保留期时间列，历史运行按正文时间回填；只有过期终态运行被回收，活跃、租约未过期和未过期运行都保留；删除后磁盘不自动收缩，需要压缩才能回收空闲页",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/run/sqlite-run-store.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/subagent/background-wait.ts；packages/core/src/agent/subagent/inbox.ts；packages/core/src/agent/sessions/desktop-references.ts",
+    "keyBehavior": "桌面快照重启后可恢复，未变上下文复用密文且提交失败不会推进版本；已确认的正文增量仍可从中间游标冷启动补读，桌面与 IM 获得原展示正文；桌面事件订阅按提交的游标补读，无需解码运行中的恢复快照",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/run/sqlite-session-ownership.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/agent/sessions/desktop.ts；packages/core/src/agent/subagent/delivery-store.ts",
+    "keyBehavior": "父运行等待子代理时归还会话执行位，用户可以继续发言且界面仍能读到等待中的运行；仍在执行中的运行保留会话归属，恢复索引才能找到这轮孤儿运行；租约接管必须要求会话空闲，抢占他人运行时整体回滚",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/run/stream-commit.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/models.ts；packages/core/src/agent/run/event-projection.ts",
+    "keyBehavior": "工具解析尚未返回时仍提交并结束这一轮的可见正文；上游停顿时提交短文本，不等下一条 Provider 事件；模型开始思考后立即发布本轮状态，不等待可见正文",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/search-client.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/search-client.ts；packages/core/src/agent/search-contracts.ts",
+    "keyBehavior": "远程搜索只公开服务器确认可用的能力；desktop remote deep research client；uses the authenticated HTTPS origin and sends only a bounded operation request",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/sessions/state.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/sessions/state.ts",
+    "keyBehavior": "Agent 会话状态读取；先校验 owner，再恢复孤儿并刷新状态，最后读取运行态；owner 不存在时不触发恢复或 Redis 状态查询",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/shell-activity.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/shell/index.ts；packages/core/src/agent/shell-activity.ts；packages/core/src/agent/sessions/message-projection.ts",
+    "keyBehavior": "终端工具接受可选的单行说明，历史调用仍可验证；识别简单命令和管道，只投影可展示的目标名称；区分 echo 的文字与后续单独执行的命令",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/skills/bundle.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/skills/clawhub.ts；packages/core/src/agent/skills/clawhub-download.ts；packages/core/src/agent/skills/migration.ts",
+    "keyBehavior": "技能包文档；新建技能使用共享校验并保存元数据；保留上游嵌套元数据和正文原文",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/skills/user-read.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/skills/bundle-store.ts；packages/core/src/agent/skills/bundle.ts",
+    "keyBehavior": "同名文件技能按用户隔离，停用后拒绝读取",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/subagent/delivery-store.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/context/sqlite-source.ts；packages/core/src/agent/run/sqlite-admission.ts；packages/core/src/agent/subagent/delivery-store.ts",
+    "keyBehavior": "迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投递消息；SQLite 重开后 wait 只返回状态，正文在父回执提交前保持可领取；子 checkpoint 已提交而交付未提交时，SQLite 重开后并发 wait 只补交一次 final",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/subagent/searcher.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/run/event-projection.ts；packages/core/src/agent/runner.ts；packages/core/src/agent/subagent/service.ts",
+    "keyBehavior": "Searcher 可以在第九轮后正常交付结果；显式委派的 Shell 只处理单个文件引用；父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前一次性交付",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/citation-site.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/citation-site.ts",
+    "keyBehavior": "优先读取网站声明的名称，也支持结构化发布者和无元数据页面；复用同站点查询，跨站跳转也交给安全传输，并移除查询参数；文章缺少站点元数据时，从同源首页识别站点名",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/knowledge.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/confirmation.ts；packages/core/src/agent/tools/knowledge/index.ts；packages/core/src/agent/knowledge/entry.ts",
+    "keyBehavior": "round-trips Python Knowledge Markdown field order and microsecond timestamps；read_knowledge through the Core tool dispatcher；uses trusted owner for exact reads and returns the full body/version",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/send-file-image.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/files/send-file-image.ts",
+    "keyBehavior": "send_file 网络图片；最多跟随三跳并释放每次响应；超限时中止响应流（声明长度 %s）",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/undo.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/registry.ts；packages/core/src/agent/tools/undo/index.ts",
+    "keyBehavior": "undo_last_action tool；通过真实 ToolRegistry 使用可信 Run 上下文并返回 Host 撤销结果；拒绝模型指定任何目标，并把相同调用坐标交给收据恢复",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/web.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/runtime/desktop-web-download.ts；packages/core/src/agent/tools/web/index.ts；packages/core/src/agent/tools/web/download-to-disk.ts",
+    "keyBehavior": "http_get 单 URL 使用 Python 默认与硬上限，并从可信运行身份传 owner；http_get 批量按输入顺序部分成功，单项异常不泄露异常消息；http_get 单 URL 请求异常返回 Python 兼容错误对象且不泄露异常消息",
+    "ci": "core-node"
+  },
+  "packages/core/tests/files/office-text.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/runtime/desktop-file-excerpt.ts；packages/core/src/files/office-text.ts",
+    "keyBehavior": "Office 正文提取（Python doctext 基线与 ODF 适配）；从 PDF 页文本读取正文；提取 DOCX 段落与表格行，保留表格单元格分隔",
+    "ci": "core-node"
+  },
+  "packages/core/tests/im/desktop-inbox.test.ts": {
+    "domain": "im",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/im/desktop-inbox-store.ts；packages/core/src/agent/memory/reflection/window.ts；packages/core/src/im/desktop-group-context.ts",
+    "keyBehavior": "QQ 群聊保存已确认的 Bot 身份并仅在历史展示映射提及；重启后为同一收件恢复原会话和消息标识，隔离其他连接；桌面收件与附件暂存原子提交，重复收件不创建附件",
+    "ci": "core-node"
+  },
+  "packages/core/tests/im/memory-source.test.ts": {
+    "domain": "im",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/im/access.ts；packages/core/src/im/memory-source.ts",
+    "keyBehavior": "Core IM memory loader只读取当前群公开字段和当前成员字段；Core IM memory loader respects per-scope switches and tombstones；Core IM memory loader拒绝scope身份不匹配与读取期间撤权",
+    "ci": "core-node"
+  },
+  "packages/core/tests/integration/postgres/agent-byok-list.contract.test.ts": {
+    "domain": "integration",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "apps/web-host/src/modules/byok/store.ts；packages/core/src/agent/config/byok.ts",
+    "keyBehavior": "PG BYOK 列表仅属于当前 owner，校验合成信封且不泄露密文",
+    "ci": "core-node"
+  },
+  "packages/core/tests/integration/postgres/agent-history-images.contract.test.ts": {
+    "domain": "integration",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/context/history/images-postgres.ts",
+    "keyBehavior": "历史图片两阶段读取按 owner 与用户消息限制，膨胀时不传输载荷",
+    "ci": "core-node"
+  },
+  "packages/core/tests/mcp/agent-tools.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/mcp/agent-tools.ts",
+    "keyBehavior": "共享 MCP ToolPort；暴露 owner 工具并将外呼不确定状态保留为 unknown",
+    "ci": "core-node"
+  },
+  "packages/core/tests/mcp/desktop-agent-runtime.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/mcp/desktop-agent-runtime.ts；packages/core/src/mcp/desktop-crypto.ts",
+    "keyBehavior": "Desktop 从本地 MCP 配置发现 owner 工具并调用服务端原名",
+    "ci": "core-node"
+  },
+  "packages/core/tests/mcp/server-config-sqlite.test.ts": {
+    "domain": "mcp",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/data/sqlite.ts；packages/core/src/mcp/server-create.ts",
+    "keyBehavior": "Core MCP 配置 CRUD 在 SQLite 保留 owner、凭据和快照事务语义",
+    "ci": "core-node"
+  },
+  "packages/core/tests/mind/rag-freshness.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/rag/index.ts；packages/core/src/mind/rag-index-job.ts；packages/core/src/mind/canvas-read.ts",
+    "keyBehavior": "Mind RAG 持久新鲜度；便签更新在同事务入队，Worker 读取已提交主数据并替换持久投影；无变化不入队，事务回滚撤销队列副作用，owner 任务彼此隔离",
+    "ci": "core-node"
+  },
+  "packages/core/tests/onboarding/reseed.test.ts": {
+    "domain": "onboarding",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/onboarding/reseed.ts",
+    "keyBehavior": "引导内容重播种；只清理当前 owner 的旧引导项目文件，再按其语言重新播种并返回最终状态；无旧项目时仍重置 seed gate 并重新播种，物理文件删除失败时不继续清状态或播种",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/desktop-data-export.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data-portability/desktop-import.ts；packages/core/src/data-portability/desktop-inventory.ts；packages/core/src/projects/colors.ts",
+    "keyBehavior": "超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重复导入去重；旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包并保护重复导入；排除内部子会话及旧归档导入的副本，保留普通同名对话",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/desktop-data-inventory.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/data-portability/desktop-inventory.ts；packages/core/src/agent/skills/bundle-store.ts",
+    "keyBehavior": "用本地 SQLite 统计数据类别且只统计当前 owner 的技能",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/desktop-greeting.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/memory/desktop-files.ts；packages/core/src/data/sqlite.ts；packages/core/src/runtime/desktop-greeting.ts",
+    "keyBehavior": "桌面问候只读取所选记忆，保留 SQLite 优先和旧文件兼容",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/desktop-host-method-policy.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/runtime/desktop-host-method-policy.ts",
+    "keyBehavior": "仅放行桌面 Agent 明确声明的宿主请求",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/desktop-loopscope.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/sessions/desktop.ts；packages/core/src/data/sqlite.ts；packages/core/src/runtime/desktop-loopscope.ts",
+    "keyBehavior": "独立采集 Worker 保留授权会话信息与终态，并注明超出输入预算的事件",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/desktop-resources.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/data/sqlite.ts；packages/core/src/data/schema.ts",
+    "keyBehavior": "桌面 MCP 写入本地数据库，配置密文和重放收据互不泄露",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/desktop-shell.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/providers/tool-result-format.ts；packages/core/src/agent/security/shell-policy.ts；packages/core/src/data/schema.ts",
+    "keyBehavior": "Windows 只接受明确的盘符路径、UNC 共享路径或工作区相对目录；本机模式无需 workdir 也能读取绝对路径，首次确认后沿用会话授权；隔离模式的 workdir 可省略或指向工作区子目录，外部目录不触发宿主授权",
+    "ci": "core-node"
+  },
+  "packages/core/tests/runtime/local-worker-entry.test.ts": {
+    "domain": "runtime",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/runtime/local.ts",
+    "keyBehavior": "LocalRuntime 通过调用方注入的 Worker 入口处理请求；已开始的 IM 收件准备超时可重试，Core 仍能处理后续请求",
+    "ci": "core-node"
+  },
+  "packages/core/tests/scheduled-tasks/desktop.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/data/sqlite.ts；packages/core/src/data/schema.ts",
+    "keyBehavior": "桌面定时提醒使用同一 SQLite 事务写入，且一次性提醒只认领一次",
+    "ci": "core-node"
+  },
+  "packages/core/tests/scheduled-tasks/reminder.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/scenes/task/execute.ts",
+    "keyBehavior": "提醒原样投递，立即执行=%s，无需模型端口",
+    "ci": "core-node"
+  },
+  "packages/core/tests/scheduled-tasks/run-now-read.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/codec.ts；packages/core/src/data/sqlite.ts；packages/core/src/data/runtime.ts",
+    "keyBehavior": "定时推送在正式 SQLite 会话中分离群与私聊，写入失败回滚消息序号；裁剪按摘要水位和锚点顺序保留最新消息，并跳过异主、在途会话和待处理消息；一次运行任务的 Core owner 读取合同",
+    "ci": "core-node"
+  },
+  "packages/core/tests/scheduled-tasks/shell.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/scenes/task/shell.ts；packages/core/src/agent/tools/contracts.ts",
+    "keyBehavior": "任务 Shell 共用主工具定义，撤权后不再发现或执行；沿用主 Agent 危险命令权限并在执行前复核状态；无工作区且无任务文件授权时不开放 Shell",
+    "ci": "core-node"
+  },
+  "packages/core/tests/scheduled-tasks/task-delete-rag-freshness.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/schema.ts；@gugu/scheduler/tasks；packages/core/src/tasks/task-delete-data.ts",
+    "keyBehavior": "定时任务删除与 RAG 墓碑队列原子提交并保持 owner 隔离",
+    "ci": "core-node"
+  },
+  "packages/core/tests/scheduled-tasks/test-notify.test.ts": {
+    "domain": "scheduled-tasks",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "@gugu/scheduler/tasks",
+    "keyBehavior": "测试提醒过滤未知渠道、回退 Web 并按 Python 契约生成消息；空或全部不支持的渠道回退 Web，空名称使用默认标题；多个选中的群投递在发送前拒绝，旧 QQ 字段与未选中的群保持兼容",
+    "ci": "core-node"
+  },
+  "packages/core/tests/terminals/create.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/terminals/create.ts",
+    "keyBehavior": "终端创建按 owner 校验绑定、权限和模式，持久化 Python DTO 并发布事件；终端创建拒绝跨 owner 会话/工作区、停用工作区和缺少 Shell/PTY 权限；OSS 模式拒绝工作区绑定，但可创建无绑定的 agent-events 终端",
+    "ci": "core-node"
+  },
+  "packages/core/tests/terminals/lifecycle.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/terminals/lifecycle.ts",
+    "keyBehavior": "终端 reset 只清运行态，保留工作区绑定、命令历史和输出游标；终端 terminate 原子追加 status 事件并关闭 owner 终端，隔离其他 owner 且 session 删除不泄露",
+    "ci": "core-node"
+  },
+  "packages/core/tests/terminals/pty-state.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/terminals/pty-state.ts",
+    "keyBehavior": "PTY 启动落库复核 owner、mode、session/workspace 和 closed 状态；PTY 自然退出只关闭非 terminated 会话且保留显式停止优先级",
+    "ci": "core-node"
+  },
+  "packages/core/tests/terminals/reopen.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/terminals/reopen.ts",
+    "keyBehavior": "重开 owner 终端将状态置 idle、保留 PTY 和输出游标并提交后发布更新；重开校验 owner、关联会话、页面 Shell 和交互 PTY 权限，失败不写入也不发事件",
+    "ci": "core-node"
+  },
+  "packages/core/tests/unit/data/global-search-sqlite.test.ts": {
+    "domain": "unit",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data/sqlite.ts；packages/core/src/search/sqlite.ts；@gugu/search",
+    "keyBehavior": "正式 SQLite 搜索便签、画布便签和启用中的定时任务并隔离 owner",
+    "ci": "core-node"
+  }
+}

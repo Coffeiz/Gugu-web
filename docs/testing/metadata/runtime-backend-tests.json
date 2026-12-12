@@ -1,0 +1,26 @@
+{
+  "backend/tests/agent/test_conversation_read_parity.py": {
+    "domain": "conversation",
+    "layer": "L1",
+    "owner": "backend/agent",
+    "productionEntry": "backend/agent/tools/conversations.py",
+    "keyBehavior": "test read conversation normalizes legacy numeric arguments；test history search timestamp date only and invalid；test read conversation limits before empty filter and preserves unicode",
+    "ci": "backend-pytest"
+  },
+  "backend/tests/platform/auth/test_auth_avatar.py": {
+    "domain": "account",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/auth.py",
+    "keyBehavior": "test avatar upload uses validated media type and replaces only the owners old avatar；test avatar upload rejects unsupported media before creating files；test avatar upload rejects files over five megabytes without writing them",
+    "ci": "backend-pytest"
+  },
+  "backend/tests/platform/preferences/test_preferences_route.py": {
+    "domain": "account",
+    "layer": "L1",
+    "owner": "backend/app",
+    "productionEntry": "backend/app/api/v1/preferences.py",
+    "keyBehavior": "test preferences route returns defaults and partially updates owner json",
+    "ci": "backend-pytest"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "packages/email/tests/remote-images.test.ts": {
+    "domain": "email",
+    "layer": "L0",
+    "owner": "packages/email",
+    "productionEntry": "packages/email/src/remote-images.ts",
+    "keyBehavior": "只下载邮件中标记的图片，重定向目标重新验证，结果以数据图片返回；宿主传输只补齐未加载图片并保留缓存内容；通用二进制响应须能识别为图片才能加载",
+    "ci": "pnpm --filter @gugu/email test"
+  },
+  "packages/email/tests/service.test.ts": {
+    "domain": "email",
+    "layer": "L0",
+    "owner": "packages/email",
+    "productionEntry": "packages/email/src/service.ts；packages/email/src/contracts.ts",
+    "keyBehavior": "个人邮箱命令；重连留空时复用当前用户保存的凭据，验证失败不覆盖原凭据；聚合收件箱按日期合并账户，保留消息定位和各账户分页，仅查询当前用户",
+    "ci": "pnpm --filter @gugu/email test"
+  },
+  "packages/email/tests/transport.test.ts": {
+    "domain": "email",
+    "layer": "L0",
+    "owner": "packages/email",
+    "productionEntry": "packages/email/src/contracts.ts；packages/email/src/transport.ts",
+    "keyBehavior": "首次打开邮箱只取尾部一页，连续读取复用连接，UID 翻页保持不变；连接验证只认证，固定经过检查的地址并校验原服务名的证书；UIDVALIDITY 过期或缺少定向移动能力时不会修改邮箱",
+    "ci": "pnpm --filter @gugu/email test"
+  }
+}

@@ -1,0 +1,618 @@
+{
+  "apps/ui/e2e/mind-canvas-note.spec.ts": {
+    "domain": "ui",
+    "layer": "L2",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "画布便签从正文按住可拖动，松手后轻点标题或正文才进入编辑",
+    "ci": "frontend-e2e"
+  },
+  "apps/ui/tests/admin/DatabaseInitializationControl.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "部署管理 schema 时隐藏初始化操作并说明通过部署流程准备数据库；传统后端仍显示初始化操作并向调用方发出执行事件",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/admin/SandboxAdmin.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "直连后端未就绪仍可读取配置策略，实际状态保持断网；支持受控出站的后端继续提供代理表单和开关；断网 Bubblewrap 显示实际执行后端并隐藏代理操作",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/admin/StorageSettings.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "Admin 文件存储设置；仅提供 Local 存储路径，不再暴露 OSS 测试入口；遇到旧 OSS 配置时提示不支持且不显示密钥或测试按钮",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/admin/configCapabilities.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "Node Host 明确交由部署迁移 schema 时关闭 Admin 初始化操作；旧 Python Host 未声明部署能力时保留数据库初始化兼容入口",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/admin/storageConfigPatch.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "2.0 管理配置存储补丁；仅提交 Local 配置，旧 OSS 配置不阻断其他 Admin 设置保存",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/admin/useDatabaseInitialization.test.ts": {
+    "domain": "admin",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "旧 Host 支持初始化时仍调用原 API 并返回用户可见结果；初始化 API 返回失败状态时保留服务端安全错误说明",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/api/auth.test.ts": {
+    "domain": "api",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "认证 API 模块；旧 services 入口继续导出同一个认证 API 模块；注册码请求保留持久设备限流头",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/api/calendar.test.ts": {
+    "domain": "api",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "日历 API 模块；旧 services 入口继续导出同一个事件 API 模块；按年月读取并使用幂等键创建事件",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/api/projects.test.ts": {
+    "domain": "api",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "项目 API 模块；创建请求保留项目路径、JSON 参数和幂等键；更新请求保留 mutation 元数据并接受 204 删除响应",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/audio/audio.test.ts": {
+    "domain": "audio",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "音频播放模式；按无循环、单曲、列表、随机的顺序切换并持久化模式；从桌面文件库打开音频时启动播放器并加入同目录曲目",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/calendar/utils/calendarLayout.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "calendarLayout；计算跨天项目分行并保持输入不变；按最大行数截断项目条",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/calendar/utils/chinaHolidays.test.ts": {
+    "domain": "calendar",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "按已公布的安排标记 %s",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/GuguChatInteraction.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "GuguChatInteraction；单题选项卡片将说明里的粗体、行内代码和列表渲染为 Markdown；已提交的问答按题目顺序展示所选标签及自定义回答",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/GuguChatMessageListScroll.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "消息列表可以滚到底并取消旧会话滚动",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/GuguChatQueue.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "从第二条的把手拖到第一条旁的空白处时，以整条气泡为预览并完成排序；单附件直接打开，多附件合并在一个可展开的入口；引导消息进入对话后，队列只保留可见项，最后一项消失时收起整条区域",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/GuguChatWorkspace.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "会话顶栏通过同一个选择器切换已登记目录和个人文件",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/chat-attachments.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "录音上传失败时保留原草稿，且不自动发送已有附件；拖放文件按入口选择引用或附件（引用入口：%s）",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/chat-markdown-references.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "把独占一行的本机文件路径转成可打开的聊天链接；聊天技能菜单使用当前宿主技能列表并只显示已启用技能；后台运行时发送区可以中断，同时保留草稿的发送入口",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/chat-smart-views.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "项目概览按截止日排序，保留进度并仅生成允许的项目入口；今日日程把全天项排在最前面，时间段和详情入口可用；空结果有提示，未知模板与未闭合围栏保留正文",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/chatRuntimeReference.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "GuguChat Runtime 对象引用解析；把项目卡片拖入聊天时解析成项目引用；保留带作用域的文件与文件夹引用解析",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/composables/useChatActions.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "链接按钮点击走应用内项目和画布导航，外站链接保留浏览器默认行为；群聊图片使用直接预览，点击图片不触发下载；useChatActions 工具完成后的资源刷新",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/composables/useChatConversation.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "@gugu/core/agent/chat-sse",
+    "keyBehavior": "桌面忽略 Web 会话通知，并在旧流结束后根据平台通知补读 IM 消息；Web 接入会话接口后仍补读历史并续接实时运行；上翻立即取消待执行的贴底，回到底部后恢复跟随",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/composables/useChatStream.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "useChatStream 展示事件与生命周期；后台运行尚未订阅回复流时仍将消息写入当前会话队列；发送时在等待滚动和网络前同时显示用户气泡与准备状态",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/composables/useChatWindow.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "聊天窗口尺寸切换的底部锚点；分离窗口在原生尺寸落定前保留底部锚点；上翻后展开与缩小保持同一消息内的底部位置，不跳到末尾",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/composables/useStreamText.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "流式正文展示；立即显示首个完整字素，把大批增量分段释放；大批增量时按原文顺序加速追赶",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/lazy-thumb.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "本地附件进入视口才读取，移除图片时释放预览地址",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/selection-reference.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "历史气泡只隐藏早期追加的内部选区上下文；新消息的选区元数据不影响用户正文；阅读态选区保留选中的胶囊身份及前后文本",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/chat/tool-activity.test.ts": {
+    "domain": "chat",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "续轮余额不足提示跟在工具和已输出的正文之后，仅展示一次；确认卡与助手正文按时序切开活动组，相邻工具仍合并；工具前的空白助手占位不产生气泡，链接按钮和后续正文仍显示",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/common/DesktopAgentModel.test.ts": {
+    "domain": "common",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "@gugu/core/desktop；apps/ui/src/desktop/account/DesktopAgentModel.vue",
+    "keyBehavior": "取消删除时保留模型，确认时只删除选中的条目；在模型卡片检测三种媒体并保留未知能力的原设置；%s 添加模型在独立弹窗中打开和取消",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/common/FileSelectionToolbar.test.ts": {
+    "domain": "common",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "文件库选择工具栏归档操作；单选可解压压缩包时同时保留压缩入口且两者之间无分隔线；普通选择不显示解压入口",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/common/ProfileDevicePane.test.ts": {
+    "domain": "common",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "展示同账号的桌面端和浏览器，并在切换账号后清掉旧列表；Web 页面从设备接口读取列表，翻页后显示该页的设备",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/common/markdown.test.ts": {
+    "domain": "common",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "Markdown YAML frontmatter；预览时剥离闭合的元数据，并保留正文起始行以正确映射待办；支持 BOM、CRLF 和 YAML 文档结束符",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/controls/PopupMenu.test.ts": {
+    "domain": "controls",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "向 %s 展开的菜单按按钮中心定位，靠边时限制在视口内",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/design/styles/overlay-scrollbars.test.ts": {
+    "domain": "design",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "普通滚动区继承所在的层叠上下文，弹窗内的滚动区也沿用同一规则",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/MindSkillReferences.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "桌面引用建议；按正文匹配笔记并返回聊天引用所需的 ID；根据名称或描述找到文件技能，返回技能目录编号",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/agent-session-resume.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "@gugu/core/desktop",
+    "keyBehavior": "打开会话自动续看原运行，切走后丢弃增量，停止时只取消本轮；模型失败后保留已提交消息，不把同一条消息恢复为待发送草稿；切回仍在发送的会话，恢复最新工具卡片且只停止当前会话",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/canvasPersistence.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "桌面画布能跨 IPC 保存响应式数据中的连线锚点与视角",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/chat-commands.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "@gugu/core/agent/commands/menu",
+    "keyBehavior": "桌面从 Core 目录展示入口已支持的命令；全角命令和别名使用同一帮助，需进入 Agent 的命令继续走发送流程；桌面独有的 Shell 命令由本地处理，支持全角输入和帮助",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/greeting-access.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "合并同时打开的问候请求，优先展示生成文案；模型请求失败时显示通用问候，下一次打开还能重新生成",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/previewCanvas.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "桌面浏览器预览从 Core 保存并读取画布及其内容和连线",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/projectWindowBoot.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "独立项目启动失败时显示重试，保留同一个骨架关闭按钮；独立窗口在内容绘制后通知桌面宿主",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/desktop/web-agent-chat-bridge.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "@gugu/core/desktop",
+    "keyBehavior": "Desktop 历史映射保留附件、引用、聊天时间线、交互和运行态；Desktop 历史用已持久化的助手时间线显示回答，避免重复气泡；Desktop 搜索跳转通过本地历史分页读取目标消息",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/composables/useDiskTrash.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "磁盘回收站的批量操作；取消清空时保留磁盘条目且不发删除请求；清空只处理确认时的条目，并保留确认期间进入回收站的新文件",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/composables/useFileViewMode.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "重新打开时分别恢复文件库和项目编辑卡的视图",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/composables/usePathFileSelection.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "多选文件和目录时按路径整体下载；未提供归档下载能力时仍可逐个下载所选文件；批量粘贴遇到冲突时保留失败项，并限制在原授权目录内重试",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/fileLinks.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "相对文件链接识别；接受相对路径，排除外链、协议和锚点；聊天中的文件引用",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/fileTypes.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "文件列表图标；Markdown 与 Office/PDF 文件使用对应的 Remix 文件图标；文件后缀输入标准化",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/fileUploadController.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "路径上传先等待同名选择，保留两者会避开已占用后缀，取消不会写入",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/filesNav.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "navPathFor — 根入口切换；personal；projects",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/store/filesCache.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "filesCache 文件元数据缓存；并发详情读取共享一次请求并缓存文件结果；文件变更只更新文件详情缓存",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/useDesktopFileDrag.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "左键拖动在窗内继续跟手，越界后只交接一次且不提交内部落点；窗内拖拽松手不打开文件，下一次单击和键盘激活仍能打开",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/files/workspaceDirectoriesApi.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "Workspace Directory API；把 Python/Core 删除预览的 snake_case 计数转换为 UI 使用的字段",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/i18n/index.test.ts": {
+    "domain": "i18n",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "i18n locale policy；语言选择器使用稳定的原生名称；设置页的跟随系统选项不带状态提示括号",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/im/GroupChatSettings.test.ts": {
+    "domain": "im",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "IM 共享群设置；按统一顺序展示回应、格式、流式、三项记忆和群工具设置；群聊关闭时隐藏群回应和记忆设置，但保留私聊格式与私聊流式",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/interactions/undo/UndoManager.test.ts": {
+    "domain": "interactions",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "UndoManager 快捷键边界；不拦截输入控件和可编辑区域；项目弹层接管文件重做，编辑框保留原生快捷键",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/logging/logLevel.test.ts": {
+    "domain": "logging",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "classifyLogLevel；只按独立的 INFO 级别识别；不会把 error_type 或 exception 字段误判为错误",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/mail/desktopMailAccess.test.ts": {
+    "domain": "mail",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "桌面聚合收件箱可跨 IPC 传递响应式分页游标",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/markdown/markdown.test.ts": {
+    "domain": "markdown",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "sanitizeHtml — 危险载荷必须被中和；剥离 <img onerror>；剥离 <script>",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/mind/composables/useMindEditor.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "笔记 Markdown 表格；保留对齐、行内代码、对象引用及表格后面的正文；插入表格后可增删行和列，保存并重新读取仍保留尺寸",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/mind/composables/useMindRefActions.test.ts": {
+    "domain": "mind",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "useMindRefActions；旧数字文件引用标记为失效，点击时不查询旧接口；平台消息定位使用同一跳转状态，旧请求不会覆盖最近点击",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/preview/DocxOfficePreview.test.ts": {
+    "domain": "preview",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "同一 Word 文档刷新时保留旧页面，更新后恢复滚动位置",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/preview/TextViewerPathEdit.test.ts": {
+    "domain": "preview",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "路径 Markdown 能进入编辑，保存到原工作区和相对路径后渲染新正文；路径 Markdown 的相对图片通过授权目录解析并加载；路径 Markdown 相对文件链接打开解析后的文件预览",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/preview/preview.test.ts": {
+    "domain": "preview",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "@gugu/desktop-contracts/file-preview",
+    "keyBehavior": "文件预览类型判断；桌面默认预览只接受浮动窗口可直接打开的格式；有迷你播放器的界面直接播放音乐，其他类型遵循系统打开偏好",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/profile/DesktopTelegramGateway.test.ts": {
+    "domain": "profile",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/desktop/im/connect/platforms/telegram/DesktopTelegramGateway.vue",
+    "keyBehavior": "Telegram 停用确认取消后保留连接；桌面 Telegram 显示与其他群平台一致的回应、参与度、记忆和工具设置，并保存到本机适配器",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/profile/ProfileGuguClearMemory.test.ts": {
+    "domain": "profile",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "桌面清空记忆只有确认后才调用本机桥接；桌面清理附件只有确认后才调用本机接口，并显示清理数量",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/profile/ProfilePreferencesTimezone.test.ts": {
+    "domain": "profile",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "桌面复用现有时区选择器，保存后以本机偏好格式化时间",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/profile/preferences-decision-guard.test.ts": {
+    "domain": "profile",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "桌面决策守卫读取本机偏好，切换走本地桥接并在保存失败时回滚；桌面工具注入偏好读取和保存使用本机设置；桌面回复风格支持编辑、上传和停用，使用本机偏好接口",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/projects/composables/useProjectColumnViews.test.ts": {
+    "domain": "projects",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "useProjectColumnViews；切换排序后立即重排同列项目，未排期项目按截止日排序时放在最后；文件数派生副本中的 stage todo 变化会刷新项目卡，同时保留稳定引用",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/shared/usePreviewBlobCache.test.ts": {
+    "domain": "shared",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "usePreviewBlobCache；普通预览保留 URL，显式刷新时根据现有查询串追加同一时间版本；按文件路径区分库文件，聊天附件仍按暂存 ID 区分，并命中后刷新 LRU 顺序",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/skills/ClawHubSearch.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "搜索后可安装对应技能并向当前宿主提交来源",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/skills/SkillCard.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "文件技能提供编辑、启停和删除操作",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/skills/SkillDeleteConfirmation.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "取消删除确认时不会删除文件技能",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/skills/composables/useUserSkills.test.ts": {
+    "domain": "skills",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "useUserSkills；从注入的资源接口读取技能与工具；新建技能写入文件接口",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/terminals/index.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "事件流持续连接时列表加载仍结束并展示终端",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/terminals/interactivePtyReconnect.test.ts": {
+    "domain": "terminals",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "握手后的启动错误保留具体原因并等待手动重试；连接持续中断时自动重试次数有上限",
+    "ci": "frontend-test"
+  },
+  "apps/ui/tests/types/live-events.test.ts": {
+    "domain": "types",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/web/main.ts",
+    "keyBehavior": "live-event-v1；接受待发队列变更事件供聊天窗口即时同步；接受 Skill 目录变更事件，使跨端创建能触发页面刷新",
+    "ci": "frontend-test"
+  }
+}

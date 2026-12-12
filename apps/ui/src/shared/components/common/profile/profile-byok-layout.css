@@ -1,0 +1,101 @@
+.byok-group { display: flex; flex-direction: column; gap: var(--space-md); }
+.byok-group-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.byok-group-title { min-width: 0; color: var(--text-primary); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); margin: 0; }
+.byok-group-heading .pm-style-chip { display: inline-flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
+.byok-default-model {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+.byok-card-grid { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--space-sm); }
+.byok-card { display: flex; align-items: center; gap: var(--space-md); min-width: 0; padding: var(--space-md); border: 1px solid var(--control-border); border-radius: var(--card-radius); background: var(--surface-subtle); }
+.byok-summary {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-md);
+}
+.byok-summary-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-soft);
+  color: var(--content-secondary);
+}
+.byok-summary-copy { min-width: 0; }
+.byok-summary-title,
+.byok-summary-hint { margin: 0; overflow-wrap: anywhere; }
+.byok-summary-title {
+  color: var(--content-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-ui);
+}
+.byok-summary-hint {
+  margin-block-start: var(--space-xs);
+  color: var(--content-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-body);
+}
+.byok-empty {
+  padding: var(--space-md);
+  border: 1px dashed var(--panel-divider);
+  border-radius: var(--card-radius);
+  background: var(--surface-subtle);
+}
+.byok-card.byok-cloud {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  background: var(--subpanel-bg);
+}
+.byok-cloud > .byok-summary { flex: 1 1 12rem; }
+.byok-cloud .byok-summary-icon { background: var(--surface-soft); color: var(--content-primary); }
+.byok-card.byok-cloud.is-selected { border-color: var(--choice-chip-border-active); }
+.byok-cloud-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+.byok-card-head { display: flex; flex: 1; min-width: 0; }
+.byok-card-main { min-width: 0; }
+.byok-name { min-width: 0; color: var(--content-primary); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.byok-meta { color: var(--content-secondary); font-size: var(--font-size-xs); line-height: var(--line-height-ui); margin-top: var(--space-xs); overflow-wrap: anywhere; }
+.byok-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; flex-shrink: 0; }
+.byok-card-actions .pm-danger-btn { padding: var(--space-xs) var(--space-sm); border-radius: var(--choice-chip-radius); }
+.byok-form-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-sm); margin: var(--space-sm) 0; }
+.byok-editor { margin-top: var(--space-sm); padding: var(--space-md); border: 1px solid var(--input-border); border-radius: 10px; background: var(--surface-subtle); }
+.byok-editor--expanded { margin-top: 0; border-top: 1px solid var(--input-border); border-left: 0; border-right: 0; border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: inset 1px 0 var(--input-border), inset -1px 0 var(--input-border); }
+.byok-card-grid, .byok-editor { overflow-anchor: none; }
+.byok-card-grid:has(.byok-editor--expanded) { row-gap: var(--space-sm); }
+.byok-card:has(+ .byok-editor--expanded) { margin-bottom: calc(var(--space-sm) * -1); border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.byok-editor--expanded { grid-column: 1; }
+.byok-editor-enter-active { max-height: 420px; box-sizing: border-box; overflow: hidden; transition: max-height .32s cubic-bezier(.22,.61,.36,1), padding .24s ease-out; }
+.byok-editor-leave-active { max-height: 420px; box-sizing: border-box; overflow: hidden; transition: max-height .34s cubic-bezier(.16, 1, .3, 1), padding .26s cubic-bezier(.16, 1, .3, 1); }
+.byok-editor-enter-from, .byok-editor-leave-to { max-height: 0; padding-top: 0; padding-bottom: 0; }
+.byok-editor-enter-to, .byok-editor-leave-from { max-height: 420px; }
+.byok-editor .form-input { height: 34px; box-sizing: border-box; }
+.byok-editor-title { color: var(--text-primary); font-size: 12px; font-weight: 650; }
+.byok-editor-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); }
+.byok-editor .multimodal-capability-row { max-width: 360px; }
+.field-label { display: block; margin-bottom: var(--space-xs); color: var(--text-secondary); font-size: 11px; }
+@media (max-width: 680px) { .byok-card { align-items: flex-start; flex-wrap: wrap; } .byok-card-actions { width: 100%; } }
+.byok-subsection { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-xs); padding-block-start: var(--space-sm); border-top: 1px solid var(--divider-line); }
+.byok-subsection-title { color: var(--text-primary); font-size: 12px; font-weight: 650; }
+.byok-subsection .asel-wrap { min-width: 0; }
+.byok-subsection .asel-trigger { width: 100%; box-sizing: border-box; }
+.byok-subsection-hint { color: var(--text-tertiary, var(--text-secondary)); font-size: 10px; line-height: 1.3; opacity: .72; }
+.byok-budget-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
+.byok-editor-feedback { flex: 1 1 auto; min-width: 0; margin-right: auto; overflow-wrap: anywhere; font-size: 11px; line-height: 1.35; }
+@media (max-width: 680px) { .byok-budget-grid { grid-template-columns: 1fr; } }

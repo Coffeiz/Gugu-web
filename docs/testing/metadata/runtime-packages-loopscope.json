@@ -1,0 +1,10 @@
+{
+  "packages/loopscope/trace.test.js": {
+    "domain": "loopscope",
+    "layer": "L0",
+    "owner": "packages/loopscope",
+    "productionEntry": "packages/loopscope/index.js",
+    "keyBehavior": "trace gate accepts enabled values and rejects disabled values；Core observations replay as Collector snapshots with request context, usage, tools, and terminal status；record remains synchronous when Collector transport is offline",
+    "ci": "pnpm --filter @gugu/loopscope test"
+  }
+}
