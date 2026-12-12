@@ -539,7 +539,7 @@ it('后台同步与远端检查挂起时仍可退出，过期的检查结果无�
   const status = handlers[DESKTOP_CHANNELS.remoteAccount]()
   await vi.waitFor(() => {
     expect(client.restore).toHaveBeenCalledWith(current)
-    expect(sync.background).toHaveBeenCalledWith(current, work)
+    expect(sync.background).toHaveBeenCalledWith(current, work, expect.any(Function))
   })
   await expect(handlers[DESKTOP_CHANNELS.onlineDevices](1)).resolves.toMatchObject({ items: [] })
   await expect(handlers[DESKTOP_CHANNELS.remoteLogout]()).resolves.toEqual({ state: 'signed-out', workspaceChanged: true })
