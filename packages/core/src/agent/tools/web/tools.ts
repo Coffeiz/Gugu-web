@@ -7,6 +7,17 @@ import type { ToolCall, ToolResult } from '../../models.js'
 import type { ProviderHttpResponse } from '../../providers/contracts.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
 
+const proxyParameter = { type: 'boolean',
+  description: '省略时沿用宿主设置。true 要求使用已配置的代理。false 请求直连，管理员要求走代理时不允许直连。' }
+
+function publicProxyError(error: unknown) {
+  if (!(error instanceof ProviderError) || error.code !== 'unsupported') return
+  if (error.options.transportCode === 'proxy_required')
+    return { error_code: 'proxy_required', error: '管理员要求网页请求使用出站代理' }
+  if (error.options.transportCode === 'proxy_unavailable')
+    return { error_code: 'proxy_unavailable', error: '当前目标没有可用的出站代理' }
+}
+
 const schema = z.object({
   url: z.string().optional(),
   urls: z.array(z.string().min(1)).min(1).max(5).optional(),
@@ -159,14 +170,10 @@ async function fetchOne(port: HttpGetPort, ownerId: string, url: string, maxChar
     return await httpGetResult(url, maxChars, response, signal)
   } catch (error) {
     signal.throwIfAborted()
+    const proxyError = publicProxyError(error)
+    if (proxyError) return proxyError
     if (error instanceof ProviderError) {
       switch (error.code) {
-        case 'unsupported':
-          if (error.options.transportCode === 'proxy_required')
-            return { error_code: 'proxy_required', error: '管理员要求网页请求使用出站代理' }
-          if (error.options.transportCode === 'proxy_unavailable')
-            return { error_code: 'proxy_unavailable', error: '当前目标没有可用的出站代理' }
-          break
         case 'timeout':
           return { error_code: 'timeout', error: error.options.timeoutPhase === 'connect'
             ? '连接目标网站超时，请改用其他来源'
@@ -190,7 +197,7 @@ export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
       description: '读取公网 URL 正文；单次最多并行读取 5 个 URL，不跟随重定向。',
       parameters: { type: 'object', properties: {
         url: { type: 'string' }, urls: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 5, uniqueItems: true },
-        use_proxy: { type: 'boolean', description: '本次读取是否使用宿主授权的代理；省略时沿用宿主设置。' },
+        use_proxy: proxyParameter,
         max_chars: { type: 'integer' }, headers: { type: 'object', additionalProperties: { type: 'string' } },
       }, anyOf: [{ required: ['url'], not: { required: ['urls'] } }, { required: ['urls'], not: { required: ['url'] } }] },
     } } },
@@ -241,6 +248,7 @@ const downloadSchema = z.object({
   file_name: z.string().nullable().optional(),
   space: z.enum(['personal', 'project', 'workspace']).nullable().optional(),
   project_id: z.number().int().safe().nullable().optional(),
+  use_proxy: z.boolean().optional(),
 }).strict()
 
 type DownloadLocation = { folderPath?: string; space: 'personal' | 'project' | 'workspace' | null; projectId: number | null }
@@ -280,7 +288,7 @@ export interface WebDownloadPort {
     store(input: { name: string; mimeType: string; data: AsyncIterable<Uint8Array> }, scope: ToolScope, call: ToolCall): Promise<ToolResult>
   } | DownloadTargetError>
   /** 校验并固定公网 DNS 目标，不得自动跟随重定向。 */
-  open(url: string, signal: AbortSignal): Promise<ProviderHttpResponse>
+  open(url: string, signal: AbortSignal, useProxy?: boolean): Promise<ProviderHttpResponse>
   extension(mimeType: string): string | null
   reconcile?(identity: ToolScope['identity'] & { roundId: string }, call: ToolCall): Promise<ToolResult>
 }
@@ -304,7 +312,9 @@ function downloadName(raw: string | null | undefined, url: string, headers: Read
 }
 
 class DownloadCapacityExceeded extends Error {}
-const downloadFailure = (error: string) => ({ kind: 'completed', successful: false, mutated: false, value: { error } } as const)
+const downloadFailure = (error: string, errorCode?: string) => ({
+  kind: 'completed', successful: false, mutated: false, value: { error, ...(errorCode ? { error_code: errorCode } : {}) },
+} as const)
 const downloadRetryDelays = [1000, 2000] as const
 
 function retryableDownloadError(error: unknown): error is ProviderError {
@@ -322,6 +332,7 @@ export function createWebDownloadTool(port: WebDownloadPort): ToolDefinition {
       parameters: { type: 'object', additionalProperties: false, required: ['url'], properties: {
         url: { type: 'string', minLength: 1 },
         file_name: { type: ['string', 'null'] },
+        use_proxy: proxyParameter,
         ...(port.allowFolderPath ? { folder_path: { type: 'string', description: '目标目录内已存在的相对子目录' } } : {}),
         ...(!port.fixedDestination ? {
         space: { type: ['string', 'null'], enum: ['personal', 'project', 'workspace', null] },
@@ -356,9 +367,11 @@ export function createWebDownloadTool(port: WebDownloadPort): ToolDefinition {
       scope.signal.throwIfAborted()
       for (let attempt = 0; ; attempt++) {
         let response: ProviderHttpResponse
-        try { response = await port.open(normalized.url, scope.signal) }
+        try { response = await port.open(normalized.url, scope.signal, args.use_proxy) }
         catch (error) {
           scope.signal.throwIfAborted()
+          const proxyError = publicProxyError(error)
+          if (proxyError) return downloadFailure(proxyError.error, proxyError.error_code)
           if (retryableDownloadError(error) && attempt < downloadRetryDelays.length) {
             await retryClock.sleep(downloadRetryDelays[attempt]!, scope.signal)
             continue

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createCanvas } from '@napi-rs/canvas'
 import { createHash, randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import { ProviderError, type ProviderHttpRequest, type ProviderTransport } from 
 import { createAgentRunner, type AgentRunnerPorts, type RunCheckpoint } from '@gugu/core/agent'
 import { createWebAgentConfirmationAuthorization } from '../../../src/modules/agent/tools/confirm.js'
 import type { ContextSourceSelection } from '@gugu/core/agent'
-import { createHttpGetTool, createToolRegistry } from '@gugu/core/tools'
+import { createHttpGetTool, createToolRegistry, createWebDownloadTool } from '@gugu/core/tools'
 import { createPublicAgentEgress } from '../../../src/adapters/network/safe-egress-proxy.js'
 import { createDesktopRemoteDeepResearchExecutor, createDesktopRemoteSimilarImageExecutor, createWebAgentHttpGetPort, createWebAgentSearchPorts, verifySearchImage } from '../../../src/modules/agent/tools/search.js'
 
@@ -468,4 +469,60 @@ test('公网下载流拒绝私有地址，并保留请求前取消', async () =>
   const controller = new AbortController()
   controller.abort()
   await assert.rejects(egress.open('https://example.test/download', controller.signal), { name: 'AbortError' })
+})
+
+test('网页读取和下载共用管理员代理，无法要求直连绕过，也不会把无代理当作代理成功', async () => {
+  const tunnels: string[] = []
+  const proxy = createServer()
+  proxy.on('connect', (request, socket) => {
+    tunnels.push(request.url ?? '')
+    socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+    socket.once('data', () => {
+      socket.end('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 9\r\nConnection: close\r\n\r\nsynthetic')
+    })
+  })
+  await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve))
+  try {
+    const address = proxy.address()
+    assert.ok(address && typeof address !== 'string')
+    let enabled = true
+    const egress = createPublicAgentEgress(() => ({
+      enabled, proxy_url: `http://127.0.0.1:${address.port}`, proxy_auth_secret: '',
+    }), defaultOptions.secretKey)
+    const registry = createToolRegistry({ authorize: async () => true, tools: [
+      createHttpGetTool(createWebAgentHttpGetPort(egress)),
+      createWebDownloadTool({
+        open: egress.open, extension: () => 'txt',
+        async prepare() {
+          return { capacity: 1024, async store({ data }) {
+            const chunks = await Array.fromAsync(data)
+            return { kind: 'completed', successful: true, mutated: true, value: {
+              body: Buffer.concat(chunks).toString(),
+            } }
+          } }
+        },
+      }),
+    ] })
+    for (const name of ['http_get', 'web_download']) {
+      const dispatch = (extra: { use_proxy?: boolean } = {}) => registry.tools.dispatch({
+        id: name, name, input: { url: 'http://1.1.1.1/sample.txt', ...extra },
+      }, scope)
+      for (const options of [{}, { use_proxy: true }]) {
+        const result = await dispatch(options)
+        assert.ok(result.kind === 'completed' && result.successful)
+        assert.match(JSON.stringify(result.value), /synthetic/u)
+      }
+      const blocked = await dispatch({ use_proxy: false })
+      assert.equal(blocked.kind, 'completed')
+      assert.match(JSON.stringify(blocked.value), /"error_code":"proxy_required"/u)
+      enabled = false
+      const unavailable = await dispatch({ use_proxy: true })
+      assert.equal(unavailable.kind, 'completed')
+      assert.match(JSON.stringify(unavailable.value), /"error_code":"proxy_unavailable"/u)
+      enabled = true
+    }
+    assert.deepEqual(tunnels, Array(4).fill('1.1.1.1:80'))
+  } finally {
+    await new Promise<void>((resolve, reject) => proxy.close(error => error ? reject(error) : resolve()))
+  }
 })

@@ -31,7 +31,7 @@ import { sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from '#core-sourc
 import { imAllowsBuiltinSkill } from '#core-source/agent/scenes/im/index.js'
 import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '#core-source/runtime/desktop-schedules/desktop-im.js'
 import { cleanupDesktopDownloadStaging, createDesktopWebDownload } from '#core-source/runtime/desktop-web-download.js'
-import { openStreamedAgentGet } from '#core-source/agent/tools/web/streamed-http-get.js'
+import { createAgentWebEgress, openStreamedAgentGet } from '#core-source/agent/tools/web/streamed-http-get.js'
 import { manageDesktopSessionShellMode } from '#core-source/agent/sessions/desktop.js'
 import { droppedFileReferenceId, readDesktopTurnReferences, workspaceFileReferenceId } from '#core-source/agent/sessions/desktop-references.js'
 import { openDroppedFile, readDroppedFileExcerpt } from '#core-source/runtime/desktop-file-excerpt.js'
@@ -83,7 +83,7 @@ import { readSqliteOwnerStylePreferences } from '#core-source/agent/context/sqli
 import { createSqliteAgentSessionSource } from '#core-source/agent/context/sqlite-source.js'
 import type { RagQueryEmbeddingSettings } from '#core-source/agent/rag/query-embedding.js'
 import type { CanonicalRunContext, Json, RunIdentity } from '#core-source/agent/models.js'
-import type { ProviderConfig, ProviderTransport } from '#core-source/agent/providers/contracts.js'
+import type { ProviderConfig } from '#core-source/agent/providers/contracts.js'
 import { ProviderError, providerErrorMessage } from '#core-source/agent/providers/errors.js'
 import { supportsCrossRunProviderReasoning } from '#core-source/agent/providers/cross-run-reasoning.js'
 import { adapterFor } from '#core-source/agent/providers/registry.js'
@@ -814,9 +814,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         dataRoot: dirname(databasePath), authorized: authorize,
         readTarget: (signal, folderPath) => hostRequest('agent.files.downloadTarget', folderPath === undefined ? {} : { folderPath }, signal),
         commit: (input, signal) => hostRequest('agent.files.commitDownload', input, signal),
-        open: (url, signal) => openStreamedAgentGet(createNodeProviderTransport({
-          ...desktopTransportOptions(false, resolveProxy), connectTimeoutMs: 10_000, writeTimeoutMs: 10_000,
-        }), url, signal),
+        open: egress.open,
       }),
       deepResearch: researchAvailable === true ? deepResearch : undefined,
       similarImageSearch: imageSearchAvailable === true ? similarImageSearch : undefined,
@@ -1297,15 +1295,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
   }
 
   function publicReadEgress(resolveProxy?: NodeProviderTransportOptions['resolveProxy']) {
-    return {
-      async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T> {
-        signal.throwIfAborted()
-        const transport = createNodeProviderTransport({ ...desktopTransportOptions(false, resolveProxy, useProxy),
-          connectTimeoutMs: 10_000, writeTimeoutMs: 10_000 })
-        try { return await execute(transport) }
-        finally { await transport.close() }
-      },
-    }
+    return createAgentWebEgress((signal, useProxy) => {
+      signal.throwIfAborted()
+      return createNodeProviderTransport({ ...desktopTransportOptions(false, resolveProxy, useProxy),
+        connectTimeoutMs: 10_000, writeTimeoutMs: 10_000 })
+    })
   }
 
   const authorizeCloudModel = (modelId: string, url: string, signal?: AbortSignal) =>

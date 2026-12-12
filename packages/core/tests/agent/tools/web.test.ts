@@ -6,10 +6,11 @@ import { cleanupDesktopDownloadStaging, createDesktopWebDownload } from '../../.
 import { expect, it, vi } from 'vitest'
 import { createHttpGetTool, createWebDownloadTool, type HttpGetPort } from '../../../src/agent/tools/web/index.js'
 import { saveAgentDownloadTo } from '../../../src/agent/tools/web/download-to-disk.js'
-import { openStreamedAgentGet } from '../../../src/agent/tools/web/streamed-http-get.js'
+import { createAgentWebEgress, openStreamedAgentGet } from '../../../src/agent/tools/web/streamed-http-get.js'
 import { createDeepResearchTool, createSimilarImageSearchTool, createWebSearchTool } from '../../../src/agent/tools/search/index.js'
 import { fakeDependencies, fakeResponse } from '../providers/fixtures.js'
 import { ProviderError } from '../../../src/agent/providers/errors.js'
+import { desktopTransportOptions } from '../../../src/agent/providers/transport/desktop.js'
 import { retryClock } from '../../../src/agent/providers/retry.js'
 import { createToolRegistry } from '../../../src/agent/tools/registry.js'
 import { similarImageProbe } from '../../../src/agent/providers/similar-image.js'
@@ -352,6 +353,7 @@ it('web_download 可信目标预检优先于网络，推导文件名并流式限
   })], authorize: async () => true })
   const dispatch = (input: unknown) => registry.tools.dispatch({ id: 'download', name: 'web_download', input }, scope())
   await expect(dispatch({ url: 'example.test', space: 'personal', project_id: 3 })).resolves.toMatchObject({ value: { error: 'space=personal 不能提供 project_id' } })
+  await expect(dispatch({ url: 'example.test', use_proxy: 'socks5://example.test' })).resolves.toMatchObject({ executed: false, value: { error: 'tool_input_invalid' } })
   expect(open).not.toHaveBeenCalled()
   await expect(dispatch({ url: 'example.test/file' })).resolves.toMatchObject({ successful: true, value: { file_id: 7 } })
   expect(open.mock.calls[0]?.[0]).toBe('https://example.test/file')
@@ -390,6 +392,47 @@ it('桌面下载完整落盘暂存后才通知宿主，完成后移除暂存', a
     await expect(registry.tools.dispatch({ id: 'invalid-download', name: 'web_download',
       input: { url: 'https://example.test/sample', folder_path: '../外部' } }, scope())).resolves.toMatchObject({ successful: false })
     expect(commit).toHaveBeenCalledTimes(2)
+    expect(await readdir(dataRoot)).toEqual([])
+  } finally { await rm(dataRoot, { recursive: true, force: true }) }
+})
+
+it('桌面下载沿用系统代理、可按次要求代理或直连，代理缺失时不保存文件', async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), 'gugu-agent-download-proxy-'))
+  const { scope } = mount({ async get() { return httpResponse('') } })
+  const endpoint = { url: 'http://proxy.example.test:8080' }
+  const resolveProxy = vi.fn(async (): Promise<typeof endpoint | undefined> => endpoint)
+  const commit = vi.fn(async () => {})
+  const routes: (string | undefined)[] = []
+  const tool = createDesktopWebDownload({
+    dataRoot, authorized: async () => true, readTarget: async () => 'synthetic-target', commit,
+    open: createAgentWebEgress((_signal, useProxy) => {
+      const transport = desktopTransportOptions(false, resolveProxy, useProxy)
+      return { async request({ url }, signal) {
+        routes.push((await transport.resolveProxy?.(new URL(url), signal))?.url)
+        return fakeResponse(null, { chunks: [new TextEncoder().encode('合成下载')] })
+      } }
+    }).open,
+  })
+  const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+  const dispatch = (options: Record<string, unknown> = {}) => registry.tools.dispatch({
+    id: 'proxy-download', name: 'web_download', input: { url: 'https://example.test/sample', ...options },
+  }, scope())
+  try {
+    expect(tool.definition.schema.function).toMatchObject({ parameters: { properties: { use_proxy: { type: 'boolean' } } } })
+    await expect(dispatch()).resolves.toMatchObject({ successful: true })
+    await expect(dispatch({ use_proxy: true })).resolves.toMatchObject({ successful: true })
+    await expect(dispatch({ use_proxy: false })).resolves.toMatchObject({ successful: true })
+    expect(routes).toEqual([endpoint.url, endpoint.url, undefined])
+    expect(resolveProxy).toHaveBeenCalledTimes(2)
+
+    resolveProxy.mockResolvedValue(undefined)
+    await expect(dispatch()).resolves.toMatchObject({ successful: true })
+    expect(routes.at(-1)).toBeUndefined()
+    await expect(dispatch({ use_proxy: true })).resolves.toMatchObject({
+      successful: false, mutated: false, value: { error_code: 'proxy_unavailable' },
+    })
+    expect(resolveProxy).toHaveBeenCalledTimes(4)
+    expect(commit).toHaveBeenCalledTimes(4)
     expect(await readdir(dataRoot)).toEqual([])
   } finally { await rm(dataRoot, { recursive: true, force: true }) }
 })

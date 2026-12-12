@@ -798,6 +798,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     let researchRound = 0
     let questionRound = 0
     let webReadRound = 0
+    let downloadProxy: boolean | undefined
     let uploadedImageId = ''
     let localImageRound = 0
     let localImageReference: string | undefined
@@ -933,7 +934,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
             const first = webReadRound++ === 0
             const tool = searchScenario === 'http-get' ? 'http_get' : 'web_download'
             const delta = first ? { tool_calls: [{ index: 0, id: 'desktop-http-get', type: 'function', function: {
-              name: tool, arguments: JSON.stringify({ url: 'http://127.0.0.1/' }),
+              name: tool, arguments: JSON.stringify({ url: 'http://127.0.0.1/',
+                ...(tool === 'web_download' && downloadProxy !== undefined ? { use_proxy: downloadProxy } : {}) }),
             } }] } : { content: '已处理网页读取结果' }
             response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
           } else if (searchScenario === 'decision-guard') {
@@ -1246,6 +1248,15 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(downloadEvents).toContainEqual(expect.objectContaining({ type: 'projected',
         event: expect.objectContaining({ type: 'tool_done', name: 'web_download', status: 'error' }) }))
       expect(hostRequests).toContain('agent.files.downloadTarget')
+      expect(hostRequests).not.toContain('agent.files.commitDownload')
+
+      // 本轮要求代理时，没有可用的系统代理应直接返回明确错误，不能尝试直连。
+      await workspaceHandlers(host, async () => null)['gugu:preferences:appearance:update']!({ useSystemProxy: false })
+      downloadProxy = true
+      webReadRound = 0
+      const proxyRequestIndex = providerBodies.length
+      await sessionHandler({ action: 'send', id: downloadSession.id, text: '通过代理下载合成文件', operationId: randomUUID(), stream: true }, () => {})
+      expect(providerBodies[proxyRequestIndex + 1]).toContain('proxy_unavailable')
       expect(hostRequests).not.toContain('agent.files.commitDownload')
 
       await expect(host.request('agent.memory.invalidateEmbedding')).resolves.toBeNull()

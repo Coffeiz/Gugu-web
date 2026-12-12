@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | `url` | 否 | `type='string'` |
 | `urls` | 否 | `type='array'`，`minItems=1`，`maxItems=5`，`items={ type: 'string', minLength: 1 }` |
+| `use_proxy` | 否 | 布尔值。策略与 `web_download` 相同。 |
 | `max_chars` | 否 | `type='integer'` |
 | `headers` | 否 | `type='object'` |
 
@@ -31,3 +32,6 @@
 | --- | --- | --- |
 | `url` | 是 | `type='string'`，`minLength=1` |
 | `file_name` | 否 | `type=['string', 'null']` |
+| `use_proxy` | 否 | 布尔值。省略时沿用宿主设置，`true` 要求使用已配置的代理，`false` 请求直连。 |
+
+桌面端使用系统代理。Web Host 使用管理员的出站代理，启用后禁止通过 `false` 绕过。

@@ -15,13 +15,14 @@ import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '#core-
 import { createSqliteAgentRunCoordination } from '#core-source/agent/run/sqlite-coordination.js'
 import { createDesktopContinuationStore } from '#core-source/runtime/desktop-continuation.js'
 import type { DelegatedAgentLaunch } from '#core-source/agent/subagent/contracts.js'
-import type { ProviderConfig, ProviderTransport } from '#core-source/agent/providers/contracts.js'
+import type { ProviderConfig } from '#core-source/agent/providers/contracts.js'
 import { createDesktopAppearanceService } from '#core-source/preferences/desktop-appearance.js'
 import { createNodeProviderTransport, desktopTransportOptions, createNodeProviderTransportFactory, desktopModelTransportOptions, type ProxyEndpoint } from '#core-source/agent/providers/transport/node.js'
 import { createWebSearchTool } from '#core-source/agent/tools/search/index.js'
 import { createSearcherReferenceSearch, createSearcherReferenceShell } from '#core-source/agent/subagent/searcher/references.js'
 import { createHttpGetTool } from '#core-source/agent/tools/web/index.js'
 import { createAgentHttpGetPort } from '#core-source/agent/tools/web/http-get.js'
+import { createAgentWebEgress } from '#core-source/agent/tools/web/streamed-http-get.js'
 import { createSubagentServiceTools } from '#core-source/agent/tools/subagent/index.js'
 import type { Database } from '#core-source/data/schema.js'
 import { isAbsolute } from 'node:path'
@@ -198,14 +199,10 @@ export function createDesktopSubagentRuntime(options: {
       throw new CoreError('conflict', 'Searcher 模型绑定已失效')
     const preferences = await createDesktopAppearanceService(createKyselyPreferenceDocumentStore(db, 'sqlite')).get(ownerId)
     const resolveProxy = preferences.useSystemProxy ? scheduledAgentProxy : undefined
-    const egress = {
-      async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T> {
-        signal.throwIfAborted()
-        const transport = createNodeProviderTransport(desktopTransportOptions(false, resolveProxy, useProxy))
-        try { return await execute(transport) }
-        finally { await transport.close() }
-      },
-    }
+    const egress = createAgentWebEgress((signal, useProxy) => {
+      signal.throwIfAborted()
+      return createNodeProviderTransport(desktopTransportOptions(false, resolveProxy, useProxy))
+    })
     const webSearch = createWebSearchTool(config, { ...egress, digest })
     const resourceRefs = launch.input.resourceRefs ?? []
     const fileTools = resourceRefs.length ? [createSearcherReferenceSearch(async signal => {

@@ -1,5 +1,20 @@
 import type { ProviderHttpResponse, ProviderTransport } from '../../providers/contracts.js'
 
+/** 宿主决定代理和公网校验。网页读取和流式下载只负责各自的传输生命周期。 */
+export function createAgentWebEgress(createTransport: (signal: AbortSignal, useProxy?: boolean) => ProviderTransport) {
+  return {
+    createTransport,
+    async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean) {
+      const transport = createTransport(signal, useProxy)
+      try { return await execute(transport) }
+      finally { await transport.close?.() }
+    },
+    async open(url: string, signal: AbortSignal, useProxy?: boolean) {
+      return openStreamedAgentGet(createTransport(signal, useProxy), url, signal)
+    },
+  }
+}
+
 /** 流由调用方消费，消费结束、失败或取消后释放出站连接。 */
 export async function openStreamedAgentGet(transport: ProviderTransport, url: string, signal: AbortSignal): Promise<ProviderHttpResponse> {
   let response: ProviderHttpResponse

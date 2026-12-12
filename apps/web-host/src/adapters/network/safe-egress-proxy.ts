@@ -1,8 +1,7 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
-import { openStreamedAgentGet } from '@gugu/core/tools'
+import { createAgentWebEgress } from '@gugu/core/tools'
 import { ProviderError } from '@gugu/core/providers'
-import type { ProviderTransport } from '@gugu/core/providers'
 import { createNodeProviderTransport } from '@gugu/core/providers/node'
 import type { SafeEgressReadSettings } from '@gugu/core/preferences/safe-egress'
 import { validateSafeEgressProxyUrl } from '@gugu/core/preferences/safe-egress-update'
@@ -121,15 +120,7 @@ export function createPublicAgentEgress(readSettings: () => SafeEgressReadSettin
     })
   }
   return {
+    ...createAgentWebEgress(transportFor),
     assertConfigured() { configuredProxy(readSettings(), secretKey) },
-    createTransport: transportFor,
-    async withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T> {
-      const transport = transportFor(signal, useProxy)
-      try { return await execute(transport) }
-      finally { await transport.close() }
-    },
-    async open(url: string, signal: AbortSignal) {
-      return openStreamedAgentGet(transportFor(signal), url, signal)
-    },
   }
 }

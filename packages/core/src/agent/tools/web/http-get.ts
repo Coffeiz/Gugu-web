@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { ProviderTransport } from '../../providers/contracts.js'
+import type { createAgentWebEgress } from './streamed-http-get.js'
 import { ProviderError } from '../../providers/errors.js'
 import type { HttpGetPort } from './tools.js'
 
@@ -8,9 +8,7 @@ const HTTP_GET_TIMEOUT_MS = 20_000
 const HTTP_GET_RETRY_DELAYS = [1000, 2000] as const
 
 /** 通过宿主授权的公网传输执行有界 GET；重定向由工具逐跳重新校验。 */
-export function createAgentHttpGetPort(egress: {
-  withTransport<T>(signal: AbortSignal, execute: (transport: ProviderTransport) => Promise<T>, useProxy?: boolean): Promise<T>
-}): HttpGetPort {
+export function createAgentHttpGetPort(egress: Pick<ReturnType<typeof createAgentWebEgress>, 'withTransport'>): HttpGetPort {
   return { async get(input, callerSignal) {
     const deadline = AbortSignal.timeout(HTTP_GET_TIMEOUT_MS)
     const signal = AbortSignal.any([callerSignal, deadline])

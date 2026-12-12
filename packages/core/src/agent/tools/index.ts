@@ -97,6 +97,6 @@ export { createChooseNoReplyTool } from './meta/index.js'
 export { createImSendFileTool, type ImSendFilePort, type ImSendFileInput } from './files/send-file.js'
 
 export { agentDownloadsLimit, saveAgentDownload } from './web/download-to-disk.js'
-export { openStreamedAgentGet } from './web/streamed-http-get.js'
+export { createAgentWebEgress, openStreamedAgentGet } from './web/streamed-http-get.js'
 
 export { createListMailTool } from './email/list.js'
