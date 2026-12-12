@@ -1,4 +1,4 @@
-import { MINIMAX_IMAGE_MODEL, minimaxImageOrigin } from '@gugu/core/tools/media-generation'
+import { imageGenerationDestination } from '@gugu/core/tools/media-generation'
 import { dataContext, CoreError } from '@gugu/core/contracts'
 import { allowsEmptyByokKey, supportsByokWebSearch, canReuseByokKeyForDestination, BYOK_DESTINATION_MISMATCH_MESSAGE } from '@gugu/core/byok/policy'
 import type { RagQueryEmbeddingSettings } from '@gugu/core/agent/rag'
@@ -10,9 +10,8 @@ import { createHmac } from 'node:crypto'
 import type { CredentialDestination } from '@gugu/core/byok/policy'
 
 function assertImageGenerationDestination(input: { provider?: string; api_format?: string; base_url?: string; model?: string }) {
-  if (input.provider !== 'minimax' || input.api_format !== 'minimax-image' || input.model !== MINIMAX_IMAGE_MODEL
-    || !minimaxImageOrigin(input.base_url))
-    throw Object.assign(new Error('仅支持 MiniMax H3 生图模型及官方接口'), { statusCode: 422 })
+  if (!imageGenerationDestination(input))
+    throw Object.assign(new Error('请选择受支持的生图模型及官方接口'), { statusCode: 422 })
 }
 
 export class ByokEncryptionUnavailable extends Error {

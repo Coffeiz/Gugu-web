@@ -25,7 +25,7 @@ export function useVoicePresets() {
   const saving = ref(false)
   const activatingId = ref('')
   const deletingId = ref('')
-  const testing = ref(false)
+  const testingId = ref<string | null>(null)
   const error = ref('')
   const message = ref('')
   const messageIsError = ref(false)
@@ -122,7 +122,8 @@ export function useVoicePresets() {
   }
 
   async function test(draft: VoicePresetDraft): Promise<boolean> {
-    testing.value = true
+    if (testingId.value !== null) return false
+    testingId.value = draft.id ?? ''
     error.value = ''
     try {
       const { id, provider, api_key, base_url, model, api_format, dashscope_service } = draft
@@ -138,9 +139,9 @@ export function useVoicePresets() {
       report(cause instanceof Error ? cause.message : String(cause), true)
       return false
     } finally {
-      testing.value = false
+      testingId.value = null
     }
   }
 
-  return { items, activeId, loading, saving, activatingId, deletingId, testing, error, message, messageIsError, fetchItems, save, activate: changeActivation, deactivate: () => changeActivation(''), remove, test, loadModels, resetFeedback }
+  return { items, activeId, loading, saving, activatingId, deletingId, testingId, error, message, messageIsError, fetchItems, save, activate: changeActivation, deactivate: () => changeActivation(''), remove, test, loadModels, resetFeedback }
 }

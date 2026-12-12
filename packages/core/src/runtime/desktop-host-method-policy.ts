@@ -83,3 +83,5 @@ export function createDesktopHostRpcDispatcher(handlers: Partial<DesktopHostRpcH
     return handler ? handler(params, signal, method) : unsupported()
   }
 }
+
+export { cloudImageFrames, CloudImageParts } from './cloud-image-frames.js'

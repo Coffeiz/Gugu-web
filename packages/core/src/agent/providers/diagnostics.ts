@@ -1,6 +1,8 @@
 import type { ProviderConfig, ProviderDriverDependencies, ProviderHttpRequest } from './contracts.js'
 import { providerSelection } from './registry.js'
 import { ProviderError } from './errors.js'
+import { arkImageOrigin } from './volcengine/models.js'
+import { arkImageModelIds } from './volcengine/model-list.js'
 import { endpoint, requestJson } from './http.js'
 
 /** 只清理HTTP鉴权token；不可用此规则处理用户正文。 */
@@ -11,6 +13,12 @@ export function normalizedApiKey(value: unknown): string {
 }
 
 export function providerDiagnosticRequest(config: ProviderConfig, kind: 'models' | 'completion' = 'completion'): ProviderHttpRequest {
+  if (kind === 'models' && config.api_format === 'ark-image') {
+    const origin = arkImageOrigin(config.base_url)
+    const key = normalizedApiKey(config.api_key)
+    if (config.provider !== 'volcengine' || !origin || !key) throw new ProviderError('input_rejected')
+    return { url: origin + '/api/v3/models', method: 'GET', headers: { Authorization: `Bearer ${key}` }, timeoutMs: 8000 }
+  }
   const { policy, config: filtered, driver } = providerSelection(config)
   const key = normalizedApiKey(filtered.api_key) || (policy.name === 'ollama' ? 'ollama' : '')
   const base = policy.baseUrl(filtered), anthropic = driver.protocol === 'anthropic'
@@ -28,6 +36,10 @@ export function providerDiagnosticRequest(config: ProviderConfig, kind: 'models'
 }
 
 export async function listProviderModels(config: ProviderConfig, dependencies: ProviderDriverDependencies, signal: AbortSignal): Promise<readonly unknown[]> {
+  if (config.api_format === 'ark-image') {
+    const response = await requestJson(dependencies, providerDiagnosticRequest(config, 'models'), signal)
+    return arkImageModelIds(response).map(id => ({ id }))
+  }
   const { policy, config: selected, driver } = providerSelection(config)
   // 国内 Anthropic 兼容入口使用官方文档公布的目录。
   if (policy.name === 'minimax' && driver.protocol === 'anthropic'

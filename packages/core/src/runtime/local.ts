@@ -30,6 +30,9 @@ export interface LocalRuntimeOptions {
   exclusive?: boolean
   workerEntry?: URL | string
   agentRuntimeModule?: string
+  autoRecover?: boolean
+  onRecovery?: (ok: boolean) => void
+  onTimeout?: (method: string, phase: 'queue_wait' | 'execution' | 'watchdog_timeout', elapsedMs: number) => void
   onWorkerExit?: (exitCode: number, reason: WorkerExitReason, frames: readonly string[]) => void
 }
 export interface LocalHostRequest {
@@ -46,6 +49,10 @@ export class LocalRuntime {
   private hostRequestListeners = new Set<LocalHostRequestHandler>()
   private pending = new Map<number, Pending>()
   private sequence = 0
+  private hostSequence = 0
+  private startingWorker?: Worker
+  private recovering?: Promise<void>
+  private restarts: number[] = []
   private closed = false
   private healthy = true
   private workerExitReason: WorkerExitReason = 'unexpected_exit'
@@ -55,10 +62,17 @@ export class LocalRuntime {
   private constructor(
     private worker: Worker,
     info: { ownerId: string; schemaVersion: string },
-    onWorkerExit?: LocalRuntimeOptions['onWorkerExit'],
+    private readonly database: string,
+    private readonly options: LocalRuntimeOptions,
   ) {
     this.ownerId = info.ownerId
     this.schemaVersion = info.schemaVersion
+    this.bind(worker)
+  }
+  private bind(worker: Worker): void {
+    this.worker = worker
+    this.workerExitReason = 'unexpected_exit'
+    this.healthy = true
     worker.on(
       'message',
       (frame: {
@@ -90,21 +104,26 @@ export class LocalRuntime {
           const requestId = frame.requestId!
           const handler = [...this.hostRequestListeners].at(-1)
           if (!handler) {
-            this.worker.postMessage({ event: 'host_response', requestId,
+            worker.postMessage({ event: 'host_response', requestId,
               error: { code: 'unsupported', message: '桌面 Agent 宿主能力未连接' } })
             return
           }
           const controller = new AbortController()
           this.hostControllers.set(requestId, controller)
           const { method, params } = frame
-          void Promise.resolve().then(() => handler({ requestId, method, params, signal: controller.signal }))
+          void Promise.resolve().then(() => handler({ requestId: ++this.hostSequence, method, params, signal: controller.signal }))
             .then(result => {
-              if (!controller.signal.aborted) this.worker.postMessage({ event: 'host_response', requestId, result })
+              if (!controller.signal.aborted) worker.postMessage({ event: 'host_response', requestId, result })
             })
-            .catch(() => {
-              if (!controller.signal.aborted) this.worker.postMessage({ event: 'host_response', requestId,
-                error: { code: 'storage_error', message: '桌面 Agent 宿主能力执行失败' } })
-            }).finally(() => { this.hostControllers.delete(requestId) })
+            .catch((error: unknown) => {
+              const safe = method === 'agent.media.generateCloudImage' && error instanceof CoreError
+                && (error.code === 'invalid_request' || error.code === 'conflict')
+              if (!controller.signal.aborted) worker.postMessage({ event: 'host_response', requestId,
+                error: safe ? { code: error.code, message: error.message }
+                  : { code: 'storage_error', message: '桌面 Agent 宿主能力执行失败' } })
+            }).finally(() => {
+              if (this.hostControllers.get(requestId) === controller) this.hostControllers.delete(requestId)
+            })
           return
         }
         const pending = this.pending.get(frame.id)
@@ -135,26 +154,57 @@ export class LocalRuntime {
       failed()
     })
     worker.on('exit', exitCode => {
-      if (!this.closed) onWorkerExit?.(exitCode, this.workerExitReason, frames)
       failed()
+      if (this.closed) return
+      this.options.onWorkerExit?.(exitCode, this.workerExitReason, frames)
+      if (!this.closed && this.options.autoRecover && !this.recovering) {
+        this.recovering = this.recover().then(ok => {
+          this.recovering = undefined
+          if (!this.closed) this.options.onRecovery?.(ok)
+        })
+      }
     })
+  }
+  // 仅在旧线程退出、独占锁释放后重开原库。不重放请求，提交结果由持久收据确认。
+  private async recover(): Promise<boolean> {
+    const now = performance.now()
+    this.restarts = this.restarts.filter(time => now - time < 60_000)
+    if (this.restarts.length >= 3) return false
+    this.restarts.push(now)
+    try {
+      await LocalRuntime.start(this.database, false, { ...this.options, ownerId: this.ownerId }, this)
+      if (this.closed || !this.healthy) return false
+      if (this.options.agentRuntimeModule) {
+        await this.enqueue('agent.sessions.recoverStartup', {})
+        if (!this.closed) await this.enqueue('agent.memory.resumeReflections', {})
+      }
+      return this.healthy
+    } catch {
+      this.healthy = false
+      await this.worker.terminate()
+      return false
+    }
   }
   private static async start(
     database: string,
     initialize: boolean,
     options: LocalRuntimeOptions = {},
+    previous?: LocalRuntime,
   ): Promise<LocalRuntime> {
+    const databasePath = resolve(database)
     const worker = new Worker(options.workerEntry ?? new URL('./worker.js', import.meta.url), {
       workerData: {
-        database: resolve(database),
+        database: databasePath,
         initialize,
         ownerId: options.ownerId,
         exclusive: options.exclusive ?? false,
         ...(options.agentRuntimeModule ? { agentRuntimeModule: resolve(options.agentRuntimeModule) } : {}),
       },
     })
+    if (previous) previous.startingWorker = worker
     return new Promise((resolve, reject) => {
       const cleanup = (): void => {
+        if (previous) previous.startingWorker = undefined
         clearTimeout(timer)
         worker.off('error', fail)
         worker.off('exit', fail)
@@ -177,7 +227,16 @@ export class LocalRuntime {
           )
           return
         }
-        resolve(new LocalRuntime(worker, info, options.onWorkerExit))
+        if (previous) {
+          if (previous.closed || previous.ownerId !== info.ownerId || previous.schemaVersion !== info.schemaVersion) {
+            void worker.terminate().then(() => reject(new CoreError('closed', '恢复已取消或工作区不匹配')))
+            return
+          }
+          previous.bind(worker)
+          resolve(previous)
+        } else {
+          resolve(new LocalRuntime(worker, info, databasePath, { ...options }))
+        }
       }
       const timer = setTimeout(() => {
         cleanup()
@@ -219,6 +278,8 @@ export class LocalRuntime {
     params: Fields = {},
     options: CallOptions = {},
   ): Promise<T> {
+    if (!this.closed && this.recovering)
+      return Promise.reject(new CoreError('busy', '本地数据正在恢复，请稍后重试'))
     if (this.closed || !this.healthy)
       return Promise.reject(new CoreError('closed', '数据运行时已关闭'))
     if (method === 'runtime.close')
@@ -243,10 +304,13 @@ export class LocalRuntime {
       const cancel = (): void => {
         Atomics.store(flag, 0, 1)
       }
+      const started = performance.now()
       const timer = setTimeout(() => {
+        const elapsed = Math.round(performance.now() - started)
         cancel()
         // 尚未开始的请求可原子地从队列撤销，不应终止正在执行其他请求的 Worker。
         if (Atomics.compareExchange(flag, 1, 0, 2) === 0) {
+          this.options.onTimeout?.(method, 'queue_wait', elapsed)
           const request = this.pending.get(id)
           this.pending.delete(id)
           request?.dispose()
@@ -254,6 +318,7 @@ export class LocalRuntime {
           return
         }
         if (retryableCommands.has(method)) {
+          this.options.onTimeout?.(method, 'execution', elapsed)
           const request = this.pending.get(id)
           this.pending.delete(id)
           request?.dispose()
@@ -262,6 +327,7 @@ export class LocalRuntime {
         }
         this.healthy = false
         this.workerExitReason = 'watchdog_timeout'
+        this.options.onTimeout?.(method, 'watchdog_timeout', elapsed)
         // 不把未知提交状态报告为已回滚；终止后可凭持久操作 ID 查询。
         void this.worker.terminate()
       }, timeoutMs + 1000)
@@ -299,6 +365,8 @@ export class LocalRuntime {
     for (const pending of this.pending.values()) Atomics.store(pending.flag, 0, 1)
     this.closing = (async () => {
       try {
+        await this.startingWorker?.terminate()
+        await this.recovering
         if (this.healthy) await this.enqueue('runtime.close', {})
       } finally {
         await this.worker.terminate()

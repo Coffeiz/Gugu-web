@@ -16,6 +16,7 @@ describe('输入错误的安全投影', () => {
   it('任意未知字段与原始Zod消息不回显，路径只沿公开schema', () => {
     const result = invalidInputResult(tool, { id: 1, 'token-secret': 'credential' }, { issues: [{ path: ['token-secret'], code: 'unrecognized_keys', message: 'credential', input: 'secret' }] })
     expect(payload(result).issues).toEqual([{ path: '$', rule: 'additionalProperties', message: '包含 schema 未允许的额外字段' }])
+    expect(payload(result).schema_hints).toEqual([expect.stringContaining('id、text、mode、enabled')])
     expect(JSON.stringify(result)).not.toMatch(/token-secret|credential/)
     const custom = invalidInputResult(tool, { id: 1 }, { issues: [{ path: ['token-secret'], code: 'custom', message: 'credential' }] })
     expect(payload(custom).issues[0].path).toBe('$')

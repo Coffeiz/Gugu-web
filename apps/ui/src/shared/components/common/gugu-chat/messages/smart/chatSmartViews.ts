@@ -9,6 +9,10 @@ function object(value: unknown): Fields {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : {}
 }
 
+function parseView(source: string): Fields | undefined {
+  try { return object(JSON.parse(source)) } catch { return undefined }
+}
+
 function text(value: unknown, limit: number) {
   return typeof value === 'string' ? value.trim().slice(0, limit) : ''
 }
@@ -33,6 +37,51 @@ function repairSectionClosures(source: string) {
     if (token === '}' || token === ']') stack.pop()
     return token
   })
+}
+
+/** 只在 list.items 的元素边界恢复被遗漏的对象起始符。 */
+function repairListItems(source: string) {
+  type Frame = { close: string; start: number; listItems?: boolean; missingOpening?: boolean }
+  const stack: Frame[] = []
+  const edits: { start: number; end: number; replacement: string }[] = []
+  const fields = new Set(['label', 'detail', 'icon', 'value', 'action'])
+  let previous = ''
+  let previousEnd = 0
+  for (const { 0: token, index } of source.matchAll(/"(?:\\.|[^"\\])*"|["{}\[\],:]/gu)) {
+    if (token === '"') break
+    const parent = stack.at(-1)
+    const tokenEnd = index + token.length
+    if (parent?.listItems && (previous === '[' || previous === ',') && token.startsWith('"')
+      && !source.slice(previousEnd, index).trim() && /^\s*:/u.test(source.slice(tokenEnd))) {
+      stack.push({ close: '}', start: index, missingOpening: true })
+    } else if (token === '{' || token === '[') {
+      const listItems = token === '[' && parent?.close === '}' &&
+        /^\{\s*"type"\s*:\s*"list"[\s\S]*"items"\s*:\s*$/u.test(source.slice(parent.start, index))
+      stack.push({ close: token === '{' ? '}' : ']', start: index, listItems })
+    } else if (token === '}' || token === ']') {
+      if (parent?.missingOpening) {
+        if (token === '}' && !/^\s*[,\]]/u.test(source.slice(tokenEnd))) break
+        stack.pop()
+        const end = token === '}' ? tokenEnd : index
+        let replacement = 'null'
+        if (token === '}') {
+          const candidate = '{' + source.slice(parent.start, end)
+          try {
+            const row = object(JSON.parse(candidate))
+            if (typeof row.label === 'string' && row.label.trim() && Object.keys(row).every(key => fields.has(key)))
+              replacement = candidate
+          } catch { /* 无法恢复的元素交给布局渲染器隔离，保留同级分组。 */ }
+        }
+        edits.push({ start: parent.start, end, replacement })
+      }
+      if ((!parent?.missingOpening || token === ']') && stack.pop()?.close !== token) break
+    }
+    previous = token
+    previousEnd = tokenEnd
+  }
+  for (const { start, end, replacement } of edits.reverse())
+    source = source.slice(0, start) + replacement + source.slice(end)
+  return source
 }
 
 /** 只补齐布局容器的边界，不补写尚未完成的叶子组件。 */
@@ -84,10 +133,8 @@ export function renderSmartView(source: string, unclosedFence = false) {
   const t = (key: string, values: Record<string, unknown> = {}) => escapeHtml(i18n.global.t(`smartView.${key}`, values))
   const unavailable = `<p class="chat-smart-view-notice">${t('unavailable')}</p>`
   if (source.length > 24_000) return unavailable
-  let view: Fields
-  try {
-    view = object(JSON.parse(source))
-  } catch {
+  let view = parseView(source)
+  if (!view) {
     // 兼容模型漏写 detail 的起始引号。完整字符串原样保留，修复后仍走 JSON 和组件校验。
     let repaired = source.replace(/("detail"\s*:\s*)(\p{Script=Han}[^"\\\r\n{}\[\],]{0,239})"(?=\s*[,}])|"(?:\\.|[^"\\])*"/gu,
       (match, key: string | undefined, detail: string | undefined) =>
@@ -96,10 +143,12 @@ export function renderSmartView(source: string, unclosedFence = false) {
     repaired = repaired.replace(/("(?:detail|text)"\s*:\s*")((?:\\.|[^"\\\r\n]|"(?!\s*(?:\}|,\s*"[^"\r\n]+"\s*:))){0,1000})"(?=\s*(?:\}|,\s*"[^"\r\n]+"\s*:))|"(?:\\.|[^"\\])*"/gu,
       (match, key: string | undefined, detail: string | undefined) =>
         key && detail ? key + detail.replace(/\\.|"/gu, token => token === '"' ? '\\"' : token) + '"' : match)
+    repaired = repairListItems(repaired)
+    view = parseView(repaired)
     // 模型偶尔在 section 同级节点前提前关闭外层 children 和布局对象。
     // 跳过字符串内容，只尝试删除一处多余的闭合符，随后仍需通过完整校验。
     let removed = false
-    if (/^\s*\{\s*"version"\s*:\s*1\s*,\s*"layout"\s*:/u.test(repaired)) {
+    if (!view && /^\s*\{\s*"version"\s*:\s*1\s*,\s*"layout"\s*:/u.test(repaired)) {
       const balanced = repairSectionClosures(repaired)
       repaired = balanced !== repaired ? balanced : repaired.replace(/"(?:\\.|[^"\\])*"|\]\}(\]\})(?=\s*,\s*\{\s*"type"\s*:\s*"section")/gu,
         (match, extra: string | undefined) => {
@@ -107,9 +156,10 @@ export function renderSmartView(source: string, unclosedFence = false) {
           removed = true
           return match.slice(0, -extra.length)
         })
+      view = parseView(repaired)
     }
     // 历史消息可能在围栏内截断，保留之前已完整输出的正文。
-    try { view = object(JSON.parse(repaired)) } catch {
+    if (!view) {
       const recovered = completedLayout(repaired)
       const partial = recovered?.view
       if (partial?.version !== 1 || partial.layout === undefined) return unclosedFence ? '' : unavailable

@@ -27,3 +27,39 @@ test('模型列表权限先于读取/请求，保存凭据仅用于同目的地�
   assert.deepEqual(document,before)
  }finally{await app.close()}
 })
+
+test('方舟生图使用通用模型预览路由，保存密钥仅用于同一方舟目的地',async()=>{
+ const app=Fastify()
+ const seen:unknown[]=[]
+ const operations=createAdminModelDirectory(()=>({}),async input=>{
+  seen.push(input)
+  return {models:['doubao-seedream-5-5-261028'],source:'provider'}
+ })
+ const base='https://ark.cn-beijing.volces.com'
+ let credentialReads=0
+ registerModelDirectoryRoutes(app,{
+  requireAdmin:async(req,reply)=>{if(req.headers.authorization!=='admin')return reply.code(401).send()},
+  operations,
+  imagePresets:{async probeInput(input){
+   credentialReads++
+   assert.deepEqual(input,{preset_id:'image-preset',provider:'volcengine',base_url:base,model:'doubao-seedream-5-5-261028',api_key:''})
+   return {provider:'volcengine',apiFormat:'ark-image',baseUrl:base,apiKey:'synthetic-saved-key',
+    model:'doubao-seedream-5-5-261028',capability:'image_generation'}
+  }},
+ })
+ const url='/api/v1/admin/agent/llm-presets/models-preview'
+ const payload={provider:'volcengine',base_url:base,api_format:'ark-image',preset_id:'image-preset',api_key:''}
+ const headers={authorization:'admin'}
+ try{
+  assert.equal((await app.inject({method:'POST',url,payload})).statusCode,401)
+  assert.equal(credentialReads,0)
+  const saved=await app.inject({method:'POST',url,payload,headers})
+  assert.equal(saved.statusCode,200)
+  assert.deepEqual(saved.json(),{models:['doubao-seedream-5-5-261028'],source:'provider'})
+  assert.deepEqual(seen.at(-1),{provider:'volcengine',base_url:base,api_format:'ark-image',api_key:'synthetic-saved-key'})
+  const preview=await app.inject({method:'POST',url,payload:{...payload,api_key:'synthetic-draft-key'},headers})
+  assert.equal(preview.statusCode,200)
+  assert.equal(credentialReads,1)
+  assert.deepEqual(seen.at(-1),{provider:'volcengine',base_url:base,api_format:'ark-image',api_key:'synthetic-draft-key'})
+ }finally{await app.close()}
+})

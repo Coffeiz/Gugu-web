@@ -118,7 +118,7 @@ export function decorateChatSources(html: string, sources: readonly ChatSource[]
   }
 
   function match(anchor: Element | null) {
-    if (anchor?.tagName !== 'A' || anchor.closest('pre, code') || anchor.querySelector('img')) return
+    if (anchor?.tagName !== 'A' || anchor.closest('pre, code, .chat-smart-view') || anchor.querySelector('img')) return
     const url = sourceUrl(anchor.getAttribute('href'))
     if (!url) return
     const exact = byUrl.get(url.href)

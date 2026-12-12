@@ -38,7 +38,7 @@ export function imageGenerationCallKey(message: ChatMessage, callId?: string) {
 export function projectChatRows(messages: readonly ChatMessage[]) {
   const rows: { msg: ChatMessage; messageIndex: number; tools?: ChatMessage[]; elapsedMs?: number }[] = []
   const rowIndexByMessageIndex: number[] = []
-  const runs = new Map<string, { user?: ChatMessage; last: ChatMessage; lastToolRow?: number }>()
+  const runs = new Map<string, { user?: ChatMessage; last: ChatMessage; lastToolRow?: number; splitAtImage?: boolean }>()
   const creditFailures = new Map<string, NonNullable<ChatMessage['runOutcome']>>()
   const lastRunMessage = new Map<string, number>()
   const imageResultKeys = new Set<string>()
@@ -90,13 +90,20 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
       if (msg.toolName === 'subagent_result') {
         rowIndexByMessageIndex.push(Math.max(0, rows.length - 1))
       } else {
-        if (openGroupIndex === undefined || rows[openGroupIndex]!.msg.runId !== msg.runId) {
-          openGroupIndex = rows.length
+        let groupIndex = openGroupIndex
+        const group = groupIndex === undefined ? undefined : rows[groupIndex]
+        const sameRun = group && group.msg.runId === msg.runId
+        const followsImage = sameRun && group.tools?.at(-1)?.toolName === 'generate_image'
+        // 生图卡是可见的时间线边界。下个工具到达前，保留当前组的执行状态。
+        if (groupIndex === undefined || !sameRun || followsImage) {
+          if (run && followsImage) run.splitAtImage = true
+          groupIndex = rows.length
           rows.push({ msg, messageIndex, tools: [] })
         }
-        rows[openGroupIndex]!.tools!.push(msg)
-        rowIndexByMessageIndex.push(openGroupIndex)
-        if (run) run.lastToolRow = openGroupIndex
+        openGroupIndex = groupIndex
+        rows[groupIndex]!.tools!.push(msg)
+        rowIndexByMessageIndex.push(groupIndex)
+        if (run) run.lastToolRow = groupIndex
       }
       if (output && !shownSubagentOutputs.has(output.key)) {
         shownSubagentOutputs.add(output.key)
@@ -123,8 +130,8 @@ export function projectChatRows(messages: readonly ChatMessage[]) {
       openGroupIndex = undefined
     }
   }
-  for (const { user, last, lastToolRow } of runs.values()) {
-    if (lastToolRow === undefined || !user || user.runOutcome || last.role !== 'ai' || last.streaming) continue
+  for (const { user, last, lastToolRow, splitAtImage } of runs.values()) {
+    if (splitAtImage || lastToolRow === undefined || !user || user.runOutcome || last.role !== 'ai' || last.streaming) continue
     const start = Date.parse(user._createdAt ?? '')
     const end = Date.parse(last._completedAt ?? last._updatedAt ?? '')
     const elapsed = end - start
@@ -158,7 +165,8 @@ export function toolImageGenerationState(tool: ChatMessage, waitingForImage = fa
     case 'error': {
       const outcome = tool.imageGenerationOutcome ?? readImageGenerationOutcome(tool.toolResult)
         ?? (tool.toolStatus === 'success' ? 'completed' : 'failed')
-      return outcome === 'completed' ? (waitingForImage ? 'loading' : undefined) : outcome
+      // 保持实时占位，直到附件接手淡出。工具成功与附件可能在不同帧到达。
+      return outcome === 'completed' ? (waitingForImage ? 'running' : undefined) : outcome
     }
     default:
       return 'running'

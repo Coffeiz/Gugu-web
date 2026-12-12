@@ -4,12 +4,16 @@ import { createApp, h, nextTick, reactive, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter, routerKey } from 'vue-router'
 import { i18n } from '@/i18n'
+import { pathFileAccessKey } from '@/services/pathFileAccess'
+import { pathFilesApi } from '@/services/api'
+import { desktopPathFileAccess } from '@desktop/files/pathFileAccess'
 import { localizedToolStatusLabel } from '@/components/common/gugu-chat/messages/messageDisplay'
 import GuguChatToolActivity from '@/components/common/gugu-chat/messages/tools/GuguChatToolActivity.vue'
 import GuguChatSubagentStatus from '@/components/common/gugu-chat/messages/tools/GuguChatSubagentStatus.vue'
 import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
 import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChatMessageList.vue'
 import GuguChatGeneratedImage from '@/components/common/gugu-chat/messages/GuguChatGeneratedImage.vue'
+import { queueGeneratedImageMotion } from '@/components/common/gugu-chat/messages/generatedImageMotion'
 import { mapSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
 import { chatAttachmentImageKey, chatSubagentSnapshotKey, chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 import { formatToolDuration, imageGenerationCallKey, projectChatRows, toolGroupElapsedMs, toolActivityLabel, toolHasNoMatches } from '@/components/common/gugu-chat/messages/tools/toolActivity'
@@ -62,9 +66,38 @@ it('生图占位层在折叠的工具组中仍可见，成功后移除，失败�
   }
 })
 
-it('生图成功事件先到时保留占位，只有匹配的附件消息到达才交接', async () => {
+it('展开工具组时，每张生图状态卡紧随对应调用，折叠时保留卡片和原顺序', async () => {
+  const host = document.createElement('div')
+  const expanded = ref(true)
+  const tools = [
+    message(1, 'tool', { toolName: 'generate_image', toolStatus: 'error' }),
+    message(2, 'tool', { toolName: 'search_tools', toolStatus: 'success' }),
+    message(3, 'tool', { toolName: 'generate_image', toolStatus: 'running' }),
+    message(4, 'tool', { toolName: 'search_tools', toolStatus: 'success' }),
+    message(5, 'tool', { toolName: 'generate_image', toolStatus: 'unknown' }),
+  ]
+  const app = createApp({ render: () => h(GuguChatToolActivity, {
+    tools, expanded: expanded.value, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
+  }) })
+  app.use(i18n).mount(host)
+  try {
+    const ordered = () => Array.from(host.querySelectorAll('.tool-event-head, .image-generation-status'),
+      element => element.getAttribute('data-state') ?? 'tool')
+    const cards = () => Array.from(host.querySelectorAll('.image-generation-status'))
+    const initialCards = cards()
+    expect(ordered()).toEqual(['tool', 'failed', 'tool', 'tool', 'running', 'tool', 'tool', 'unknown'])
+    expanded.value = false
+    await vi.waitFor(() => expect(ordered()).toEqual(['failed', 'running', 'unknown']))
+    expect(cards()).toEqual(initialCards)
+    expanded.value = true
+    await nextTick()
+    expect(ordered()).toEqual(['tool', 'failed', 'tool', 'tool', 'running', 'tool', 'tool', 'unknown'])
+  } finally { app.unmount() }
+})
+
+it('生图成功事件先到时保持同一个渐变占位，匹配的附件到达后再交接', async () => {
   const tool = message(1, 'tool', {
-    toolName: 'generate_image', toolStatus: 'success', toolCallId: 'image-call', runId: 'r', roundId: 'first',
+    toolName: 'generate_image', toolStatus: 'running', toolCallId: 'image-call', runId: 'r', roundId: 'first',
     _replayedTool: false,
   })
   const files = [{ attach_id: 'synthetic-image', name: 'image.png', ext: 'png', img_width: 1536, img_height: 2048 }]
@@ -74,16 +107,20 @@ it('生图成功事件先到时保留占位，只有匹配的附件消息到达�
   const host = document.createElement('div')
   const app = createApp({
     render: () => h(GuguChatToolActivity, {
-      tools: [tool], expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: true,
+      tools: [messages.value[0]!], expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: true,
       imageResultKeys: projectChatRows(messages.value).imageResultKeys,
     }),
   })
   app.use(i18n).mount(host)
   try {
-    expect(host.querySelector('[data-state="loading"]')).not.toBeNull()
+    const placeholder = host.querySelector('[data-state="running"]')
+    expect(placeholder).not.toBeNull()
+    messages.value[0]!.toolStatus = 'success'
+    await nextTick()
+    expect(host.querySelector('[data-state="running"]')).toBe(placeholder)
     messages.value.push(...mapSessionMessageDelta({ timelineEvents: [{ ...event, eventId: 'other', roundId: 'second' }] }, () => 2, role => ({ role })))
     await nextTick()
-    expect(host.querySelector('[data-state="loading"]')).not.toBeNull()
+    expect(host.querySelector('[data-state="running"]')).toBe(placeholder)
     messages.value.push(...mapSessionMessageDelta({ timelineEvents: [event] }, () => 3, role => ({ role })))
     await nextTick()
     expect(projectChatRows(messages.value).imageResultKeys.has(imageGenerationCallKey(tool, tool.toolCallId)!)).toBe(true)
@@ -111,6 +148,32 @@ it('未指定比例时成图先保留正方形覆盖层，加载后调整到目�
   } finally {
     app.unmount()
   }
+})
+
+it('实时成图从生成画幅过渡到实际尺寸，重新挂载后不重播', async () => {
+  const host = document.createElement('div')
+  const file = { attach_id: 'live-image', _thumbUrl: '/live-test.png', img_width: 1536, img_height: 1024 }
+  const visible = ref(true)
+  queueGeneratedImageMotion([file])
+  const app = createApp({ render: () => visible.value && h(GuguChatGeneratedImage, { file, initialAspectRatio: 1 }) })
+  app.use(i18n).mount(host)
+  try {
+    const frame = host.querySelector('button')!
+    expect(frame.style.getPropertyValue('--generated-image-ratio')).toBe('1')
+    expect(frame.querySelector('[data-state="running"]')).not.toBeNull()
+    const image = frame.querySelector('img')!
+    Object.defineProperties(image, { naturalWidth: { value: 1536 }, naturalHeight: { value: 1024 } })
+    image.dispatchEvent(new Event('load'))
+    await nextTick()
+    expect(frame.style.getPropertyValue('--generated-image-ratio')).toBe('1.5')
+    expect(frame.querySelector('.generated-image-cover-leave-active')).not.toBeNull()
+    visible.value = false
+    await nextTick()
+    visible.value = true
+    await nextTick()
+    expect(host.querySelector('button')?.style.getPropertyValue('--generated-image-ratio')).toBe('1.5')
+    expect(host.querySelector('[data-state="running"]')).toBeNull()
+  } finally { app.unmount() }
 })
 
 it('冷启动和虚拟行重新挂载时直接加载成图，保持已知画幅和完成态', async () => {
@@ -152,6 +215,66 @@ it('冷启动和虚拟行重新挂载时直接加载成图，保持已知画幅�
   }
 })
 
+it.each(['web', 'desktop'] as const)('生成图片在 %s 复用文件右键菜单并定位下载目录', async hostType => {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const relativePath = `download/生成图片-${hostType}.png`
+  const filePath = `/personal/${relativePath}`
+  const id = 'path-' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({
+    directoryId: 'personal', relativePath, identity: '1.2.3', kind: 'file',
+  })))).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '')
+  const reference = vi.fn(async () => ({ type: 'file' as const, id, label: '生成图片' }))
+  const resolveLibraryLink = vi.fn(async () => ({ kind: 'file' as const, id }))
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/', '/files'].map(path => ({ path, component: { render: () => null } })) })
+  await router.push('/')
+  const open = vi.fn()
+  const app = createApp({ render: () => h(GuguChatMessageList, {
+    messages: [message(1, 'ai', { generatedImageToolCallId: 'test',
+      files: [{ file_path: filePath, name: '生成图片', ext: 'png' }] })],
+    sessionId: 1, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
+    voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
+    statusKind: 'hide', statusTyped: '', sessionSettling: false, onOpenFile: open,
+  }) })
+  app.provide(pathFileAccessKey, hostType === 'desktop'
+    ? { ...desktopPathFileAccess, resolveLibraryLink } : { ...pathFilesApi, reference })
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+  const fetchImage = vi.fn(async (_url: string) => new Response('synthetic'))
+  vi.stubGlobal('fetch', fetchImage)
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => 'blob:generated-preview'
+  })
+  try {
+    app.use(router).use(createPinia()).use(i18n).mount(container)
+    const image = await vi.waitFor(() => {
+      const element = container.querySelector('.generated-chat-image img')
+      expect(element).not.toBeNull()
+      return element!
+    })
+    await vi.waitFor(() => expect(image.getAttribute('src')).toBe('blob:generated-preview'))
+    const imageUrl = fetchImage.mock.calls[0]![0]
+    const url = new URL(imageUrl, 'https://synthetic.test')
+    expect(url.pathname.endsWith(hostType === 'desktop' ? '/__local-files/content' : '/files/by-path/content')).toBe(true)
+    expect(url.searchParams.get('path')).toBe(hostType === 'desktop' ? relativePath : filePath)
+    image.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    await nextTick()
+    const item = (key: string) => [...document.querySelectorAll<HTMLButtonElement>('.popup-menu-item')]
+      .find(button => button.textContent?.includes(i18n.global.t(key)))
+    item('filesUi.openFile')!.click()
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ file_path: filePath }))
+    image.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    await nextTick()
+    item('filesUi.revealPreviewFolder')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/files'))
+    if (hostType === 'desktop') expect(resolveLibraryLink).toHaveBeenCalledWith(filePath)
+    else expect(reference).toHaveBeenCalledWith({ directoryId: 'personal', relativePath })
+  } finally {
+    app.unmount()
+    height.mockRestore()
+    vi.unstubAllGlobals()
+    container.remove()
+  }
+})
+
 it('续轮余额不足提示跟在工具和已输出的正文之后，仅展示一次', () => {
   const runId = 'credit-run'
   const runOutcome = { status: 'failed', runId, errorCode: 'insufficient_credits' } as const
@@ -180,6 +303,28 @@ it('确认卡与助手正文按时序切开活动组，相邻工具仍合并', (
   expect(projectChatRows([...messages, message(10, 'ai', { streaming: true })]).openGroupIndex).toBe(7)
   expect(projectChatRows([...messages, message(10, 'ai', { text: '下一段' })]).openGroupIndex).toBeUndefined()
   expect(projectChatRows([message(1, 'tool', { runId: 'a' }), message(2, 'tool', { runId: 'b' })]).rows).toHaveLength(2)
+})
+
+it('每次生图结束当前工具组，失败后后续调用独立成组且耗时只计算本组', () => {
+  const runId = 'image-run'
+  const marker = { runId, _createdAt: '2026-11-22T00:00:00Z' }
+  const user = message(1, 'user', marker)
+  const tools = [
+    message(2, 'tool', { runId, toolName: 'search_tools' }),
+    message(3, 'tool', { runId, toolName: 'generate_image', toolStatus: 'error' }),
+    message(4, 'tool', { runId, toolName: 'manage_mcp_servers' }),
+    message(5, 'tool', { runId, toolName: 'generate_image', toolStatus: 'unknown' }),
+    message(6, 'tool', { runId, toolName: 'search_tools', toolDurationMs: 120 }),
+  ]
+  const previous = projectChatRows([user, ...tools.slice(0, 4)])
+  expect(previous.openGroupIndex).toBe(2)
+  const active = projectChatRows([user, ...tools])
+  expect(active.openGroupIndex).toBe(3)
+  expect(active.rowIndexByMessageIndex).toEqual([0, 1, 1, 2, 2, 3])
+  const completed = projectChatRows([user, ...tools, message(7, 'ai', { runId, text: '完成', _updatedAt: '2026-11-22T00:00:09Z' })])
+  const groups = completed.rows.filter(row => row.tools)
+  expect(groups.map(row => row.tools?.map(tool => tool.id))).toEqual([[2, 3], [4, 5], [6]])
+  expect(groups.map(row => row.elapsedMs ?? toolGroupElapsedMs(row.tools!))).toEqual([undefined, undefined, 120])
 })
 
 it('工具前的空白助手占位不产生气泡，链接按钮和后续正文仍显示', () => {
@@ -233,11 +378,11 @@ it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状�
   })
   app.use(i18n).provide(chatToolDetailsKey, readDetails).mount(host)
   try {
-    await vi.waitFor(() => expect(host.textContent).toContain(i18n.global.t('chatUi.toolActivityParallel', { count: 1 })), { timeout: 2000 })
-    expect(host.textContent).toContain('检索甲')
+    const groupLabel = i18n.global.t('chatUi.toolActivityParallel')
+    expect(host.textContent).toContain(groupLabel)
     tools[0]!.toolStatus = 'success'
     await nextTick()
-    await vi.waitFor(() => expect(host.textContent).toContain('检索乙'))
+    expect(host.textContent).toContain(groupLabel)
     tools[1]!.toolStatus = 'error'
     await nextTick()
     await vi.waitFor(() => expect(host.textContent).toContain(i18n.global.t('chatUi.toolActivityTotal', { count: 2 })))
@@ -252,6 +397,43 @@ it('并行活动共享摘要，逐项按需加载脱敏回执并保留展开状�
     expect(readDetails).toHaveBeenCalledExactlyOnceWith(10, { kind: 'timeline', messageId: 10, index: 0 })
   } finally {
     app.unmount()
+  }
+})
+
+it('并行工具陆续完成时始终保留同一个组摘要，下一批串行工具恢复显示名称', async () => {
+  vi.useFakeTimers()
+  const tools = reactive([message(1, 'tool', { toolLabel: '检索甲', toolStatus: 'running' })])
+  const host = document.createElement('div')
+  const app = createApp({
+    render: () => h(GuguChatToolActivity, { tools, expanded: false, expandedTools: new Set<string>(),
+      sessionId: 10, awaitingReply: true }),
+  }).use(i18n)
+  app.mount(host)
+  const label = () => host.querySelector('.activity-label')
+  try {
+    await vi.advanceTimersByTimeAsync(100)
+    for (const [id, toolLabel] of [[2, '检索乙'], [3, '检索丙'], [4, '检索丁']] as const) {
+      tools.push(message(id, 'tool', { toolLabel, toolStatus: 'running' }))
+      await nextTick()
+    }
+    const summary = label()
+    expect(summary?.textContent).toBe(i18n.global.t('chatUi.toolActivityParallel'))
+    for (const index of [1, 0, 2]) {
+      tools[index]!.toolStatus = 'success'
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(1200)
+      expect(label()).toBe(summary)
+      expect(label()?.textContent).toBe(i18n.global.t('chatUi.toolActivityParallel'))
+    }
+    // 最后一项完成与下一次调用可以在同一次渲染更新中到达。
+    tools[3]!.toolStatus = 'success'
+    tools.push(message(5, 'tool', { toolLabel: '后续串行', toolStatus: 'running' }))
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(label()?.textContent).toBe(i18n.global.t('chatUi.toolActivityRunning', { tool: '后续串行' }))
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
   }
 })
 

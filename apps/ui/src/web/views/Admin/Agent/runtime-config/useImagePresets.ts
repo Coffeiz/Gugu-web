@@ -1,12 +1,13 @@
+import { readAdminModelDirectory } from './modelDirectory'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
 
 export interface ImagePreset {
   id: string
-  provider: 'minimax'
+  provider: 'minimax' | 'volcengine'
   base_url: string
-  model: 'MiniMax-H3-Image'
+  model: string
   has_api_key: boolean
   price_cny?: string
 }
@@ -88,8 +89,13 @@ export function useImagePresets() {
     })
   }
 
+  async function fetchModels({ id, provider, base_url, api_key }: ImagePresetDraft) {
+    return readAdminModelDirectory(admin, { preset_id: id, provider, base_url, api_format: 'ark-image', api_key },
+      t('adminAgentUi.modelsLoadFailed'))
+  }
+
   return {
-    items, activeId, loading, busy, notice, error, loadError, load, resetFeedback, save, test,
+    items, activeId, loading, busy, notice, error, loadError, load, resetFeedback, save, test, fetchModels,
     activate: (id: string) => mutate(`/${encodeURIComponent(id)}/activate`, 'POST'),
     deactivate: () => mutate('/deactivate', 'POST'),
     remove: (id: string) => mutate(`/${encodeURIComponent(id)}`, 'DELETE'),

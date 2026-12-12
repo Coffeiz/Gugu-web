@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { Pool } from 'pg'
 import { resolveImActor } from '@gugu/core/im/access'
 import type { PortableValue } from '@gugu/core/agent'
 import { aggregateImInboundPayloads } from '@gugu/core/im/inbound-batch'
+import { saveAgentDownload } from '../../../../src/modules/agent/tools/files/downloads.js'
+import { personalFileRootPath } from '../../../../src/modules/workspaces/roots.js'
 import { createImRunArtifactSender } from '../../../../src/modules/im/gateway/delivery/artifacts.js'
 import { imAttachmentScopeKey, type ImAttachmentScope } from '../../../../src/modules/im/gateway/inbound/attachments.js'
 import { context, receipt, platform, temporary, fakeDatabase, deliveryOutcome, owner, data, stored } from '../run-sender.fixtures.js'
@@ -119,6 +121,34 @@ test('未知发送错误不重试，不公开源文件内容/路径；本地文�
     await rm(join(root, stored))
     assert.equal(await send({ identity: c.identity, deliveryId: 'missing', artifact: { attach_id: 'attachment' } }), 'rejected')
     assert.equal(p.requests.length, 1)
+  } finally { await p.close() }
+}))
+
+test('个人下载目录里的生成图通过现有 IM 文件路径投递', {
+  skip: process.platform !== 'linux' && '文件库原子写入依赖 Linux 目录锚定',
+}, async () => temporary(async root => {
+  const c = context(), db = fakeDatabase(), p = platform('telegram')
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvt0AAAAASUVORK5CYII=', 'base64')
+  const scope = { identity: c.identity, roundId: '1', signal: new AbortController().signal, resolution: null,
+    async execute(): Promise<never> { throw new Error('测试不执行额外工具') } }
+  const call = { id: 'draw', name: 'generate_image', input: { prompt: '合成图片' } }
+  const pool = { query(sql: string, params: unknown[]) {
+    if (/FROM (projects|workspace_directories)/u.test(sql)) {
+      assert.deepEqual(params, [c.identity.ownerId])
+      return Promise.resolve({ rows: [] })
+    }
+    assert.doesNotMatch(sql, /chat_attachments/u)
+    return db.pool.query(sql, params)
+  } } as Pick<Pool, 'query'>
+  try {
+    const saved = await saveAgentDownload(root, '生成图片.png', [png], scope, call, async () => true)
+    assert.match(saved.value.path, /^\/personal\/download\/[^/]+\.png$/u)
+    assert.deepEqual(await readFile(join(root, personalFileRootPath(c.identity.ownerId), 'download', saved.value.name)), png)
+    const send = createImRunArtifactSender({ ...c, pool, storageRoot: root, messageIds: ['11'],
+      sender: () => p.sender, authorize: async () => true })
+    assert.equal(deliveryOutcome(await send({ identity: c.identity, deliveryId: 'generated-file',
+      artifact: { file_path: saved.value.path, kind: 'image' } })), 'accepted')
+    assert.match(p.requests.at(-1)?.url ?? '', /\/sendPhoto$/u)
   } finally { await p.close() }
 }))
 

@@ -5,7 +5,7 @@ import { personalFileRootPath } from '../../../workspaces/roots.js'
 export { agentDownloadsLimit }
 
 export function saveAgentDownload(
-  storageRoot: string, name: string, data: AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
+  storageRoot: string, name: string, data: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
   authorize: () => Promise<boolean>,
   folderPath?: string,
 ) {

@@ -46,10 +46,10 @@ function fadeLabel(element: Element) {
 <style scoped>
 .activity-line {
   display: flex; align-items: center; gap: 7px;
-  box-sizing: border-box; width: 100%; min-height: 26px;
+  box-sizing: border-box; width: 100%; min-block-size: var(--gugu-chat-tool-capsule-min-height);
   padding: 4px 10px; border: 0;
   background: transparent; color: var(--content-secondary); font: inherit; font-size: var(--font-size-sm);
-  text-align: start;
+  line-height: var(--line-height-ui); text-align: start;
 }
 .activity-summary {
   inline-size: fit-content; max-inline-size: 100%;

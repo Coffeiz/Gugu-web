@@ -1,10 +1,11 @@
 import { getThumb, getCachedThumb, getThumbUrl, getCachedThumbUrl } from '@/composables/shared/useThumbCache'
 import { API_BASE } from '../chatConstants'
 import { pathFilesApi } from '@/services/api'
+import { usePathFileAccess } from '@/services/pathFileAccess'
 
 // IntersectionObserver 懒加载指令：进视口附近才取 card 尺寸缩略图。
 // 值为 file_path → 文件库内容；为 attach_id → 暂存附件缩略图端点。
-export interface ThumbEl extends HTMLImageElement {
+interface ThumbEl extends HTMLImageElement {
   _thumbObs?: IntersectionObserver | null
   _thumbKey?: string
   _thumbGeneration?: number
@@ -16,8 +17,14 @@ function releaseAttachmentUrl(el: ThumbEl) {
   el._attachmentUrl = undefined
 }
 
-export function bindLazyThumb(el: ThumbEl, id: string | undefined | null, size = 'card',
-  readAttachment?: (id: string) => Promise<Blob>, onUnavailable?: () => void, eager = false) {
+function bindLazyThumb(el: ThumbEl, id: string | undefined | null, options: {
+  size: string
+  readAttachment?: (id: string) => Promise<Blob>
+  onUnavailable?: () => void
+  eager: boolean
+  sandboxUrl: (path: string) => string
+}) {
+  const { size, readAttachment, onUnavailable, eager, sandboxUrl } = options
   releaseAttachmentUrl(el)
   el._thumbObs?.disconnect()
   el._thumbObs = null
@@ -35,7 +42,7 @@ export function bindLazyThumb(el: ThumbEl, id: string | undefined | null, size =
   const cached = readLocal ? null : isAttach ? getCachedThumbUrl(key) : getCachedThumb(id, size)
   if (cached) { el.src = cached; return }
   const fetchThumb = () => isSandboxPath
-    ? getThumbUrl(key, pathFilesApi.sandboxContentUrl(id))
+    ? getThumbUrl(key, sandboxUrl(id))
     : isAttach ? getThumbUrl(key, `${API_BASE}/agent/attachment/${id}/thumb?size=${size}`)
       : getThumb(id, size)
   const current = () => el._thumbGeneration === generation && el._thumbKey === String(id)
@@ -68,10 +75,15 @@ export function bindLazyThumb(el: ThumbEl, id: string | undefined | null, size =
 }
 
 export function makeLazyThumbDirective(size: string, readAttachment?: (id: string) => Promise<Blob>, onUnavailable?: () => void, eager = false) {
+  const files = usePathFileAccess()
+  const options = {
+    size, readAttachment, onUnavailable, eager,
+    sandboxUrl: (path: string) => files.sandboxContentUrl?.(path) ?? pathFilesApi.sandboxContentUrl(path),
+  }
   return {
-    mounted(el: ThumbEl, { value }: { value: string | undefined | null }) { bindLazyThumb(el, value, size, readAttachment, onUnavailable, eager) },
+    mounted(el: ThumbEl, { value }: { value: string | undefined | null }) { bindLazyThumb(el, value, options) },
     updated(el: ThumbEl, { value, oldValue }: { value: string | undefined | null; oldValue: string | undefined | null }) {
-      if (value !== oldValue) bindLazyThumb(el, value, size, readAttachment, onUnavailable, eager)
+      if (value !== oldValue) bindLazyThumb(el, value, options)
     },
     unmounted(el: ThumbEl) {
       releaseAttachmentUrl(el)

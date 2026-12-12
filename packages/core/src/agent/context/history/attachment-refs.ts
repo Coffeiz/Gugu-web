@@ -464,12 +464,12 @@ export function normalizePersistentArtifact(value: unknown): PortableValue {
   if (card.kind === 'generated_images') {
     if (Object.keys(card).some(key => key !== 'kind' && key !== 'files')
       || !Array.isArray(card.files) || card.files.length < 1 || card.files.length > 4)
-      throw new AgentRunError('invalid_state', '生成图片附件结构无效')
+      throw new AgentRunError('invalid_state', '生成图片制品结构无效')
     for (const file of card.files) {
-      if (!file || typeof file !== 'object' || Array.isArray(file) || !('attach_id' in file)
-        || typeof file.attach_id !== 'string' || !/^(?:[a-f0-9]{16}|[a-f0-9]{32})$/u.test(file.attach_id)
-        || !('kind' in file) || file.kind !== 'image')
-        throw new AgentRunError('invalid_state', '生成图片附件引用无效')
+      if (!file || typeof file !== 'object' || Array.isArray(file) || !('kind' in file) || file.kind !== 'image'
+        || !('file_path' in file && typeof file.file_path === 'string' && /^\/personal\/download\/[^/]+$/u.test(file.file_path)
+          || 'attach_id' in file && typeof file.attach_id === 'string' && /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/u.test(file.attach_id)))
+        throw new AgentRunError('invalid_state', '生成图片文件引用无效')
       normalizePersistentArtifact(file)
     }
     return artifact

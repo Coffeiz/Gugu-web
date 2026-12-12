@@ -1,7 +1,7 @@
 <template>
   <section class="tool-activity">
     <GuguChatActivityLine button :aria-expanded="expanded" :label="displayedLabel"
-      :indicator="displayedPhase === 'running' ? 'running' : displayedPhase === 'processing' ? 'dots' : 'arrow'"
+      :indicator="displayedPhase === 'running' || displayedPhase === 'parallel' ? 'running' : displayedPhase === 'processing' ? 'dots' : 'arrow'"
       :typing="typing" :motion-key="displayedKey"
       :typewritten="displayedPhase === 'running' || displayedPhase === 'queued'"
       @click="$emit('toggle')">
@@ -16,21 +16,22 @@
       </span>
       <FlipChevron :open="expanded" :size="10" :transition="chevronTransition" aria-hidden="true" />
     </GuguChatActivityLine>
-    <div v-if="imageGenerations.length" class="activity-image-generations">
-      <ImageGenerationStatus v-for="{ id, state, aspectRatio, seed } in imageGenerations" :key="id"
-        :state="state" :aspect-ratio="aspectRatio" :seed="seed" />
+    <div class="activity-timeline">
+      <template v-for="{ tool, image } in timeline" :key="tool.id">
+        <Transition name="activity-expand">
+          <div v-if="expanded" class="activity-reveal">
+            <div class="activity-details">
+              <GuguChatToolBubble
+                :msg="tool" :session-id="sessionId"
+                :subagent-names="subagentNames" :expanded="expandedTools.has(String(tool.id))"
+                @update:expanded="value => $emit('detail', tool.id, value)"
+              />
+            </div>
+          </div>
+        </Transition>
+        <ImageGenerationStatus v-if="image" :state="image.state" :aspect-ratio="image.aspectRatio" :seed="image.seed" />
+      </template>
     </div>
-    <Transition name="activity-expand">
-      <div v-if="expanded" class="activity-reveal">
-        <div class="activity-details">
-          <GuguChatToolBubble
-            v-for="tool in tools" :key="tool.id" :msg="tool" :session-id="sessionId"
-            :subagent-names="subagentNames" :expanded="expandedTools.has(String(tool.id))"
-            @update:expanded="value => $emit('detail', tool.id, value)"
-          />
-        </div>
-      </div>
-    </Transition>
   </section>
 </template>
 
@@ -58,14 +59,19 @@ const props = defineProps<{
 defineEmits<{ toggle: []; detail: [id: number, expanded: boolean] }>()
 
 const { t, te } = useI18n()
-const imageGenerations = computed(() => props.tools.flatMap(tool => {
+const timeline = computed(() => props.tools.map(tool => {
   const key = imageGenerationCallKey(tool, tool.toolCallId)
   const waitingForImage = tool._replayedTool === false && props.awaitingReply && Boolean(key && !props.imageResultKeys?.has(key))
   const state = toolImageGenerationState(tool, waitingForImage)
-  return state ? [{ id: tool.id, state, aspectRatio: toolImageGenerationAspectRatio(tool), seed: key }] : []
+  return { tool, image: state ? { state, aspectRatio: toolImageGenerationAspectRatio(tool), seed: key } : undefined }
 }))
 const chevronTransition = 'transform var(--motion-hover-card) var(--motion-ease-emphasis)'
 const running = computed(() => props.tools.filter(tool => !tool.toolStatus || tool.toolStatus === 'running'))
+// 一批并行调用只剩最后一项时，仍保持组摘要。下一批串行调用可恢复显示工具名。
+const parallelTools = computed<ChatMessage[]>((previous = []) => {
+  const active = running.value
+  return active.length > 1 || previous.some(member => member.id === active[0]?.id) ? active : []
+})
 const waiting = computed(() => props.tools.find(tool => tool.toolStatus === 'waiting'))
 const queued = computed(() => props.tools.find(tool => tool.toolStatus === 'queued'))
 const interrupted = computed(() => props.tools.filter(tool =>
@@ -73,6 +79,7 @@ const interrupted = computed(() => props.tools.filter(tool =>
 ).length)
 const phase = computed(() => {
   if (waiting.value) return 'waiting'
+  if (parallelTools.value.length) return 'parallel'
   if (running.value.length) return 'running'
   if (queued.value) return 'queued'
   return props.awaitingReply ? 'processing' : 'complete'
@@ -80,13 +87,8 @@ const phase = computed(() => {
 const label = computed(() => {
   if (phase.value === 'processing') return props.replyStatus || t('chatUi.toolActivityPreparing')
   if (phase.value === 'waiting') return t('chatUi.toolWaiting')
-  if (phase.value === 'running') {
-    const tool = toolActivityLabel(running.value[0]!, t, te, props.subagentNames)
-    const current = t('chatUi.toolActivityRunning', { tool })
-    return running.value.length > 1
-      ? `${current} · ${t('chatUi.toolActivityParallel', { count: running.value.length - 1 })}`
-      : current
-  }
+  if (phase.value === 'parallel') return t('chatUi.toolActivityParallel')
+  if (phase.value === 'running') return t('chatUi.toolActivityRunning', { tool: toolActivityLabel(running.value[0]!, t, te, props.subagentNames) })
   if (phase.value === 'queued') return `${toolActivityLabel(queued.value!, t, te, props.subagentNames)} · ${t('chatUi.toolQueued')}`
   const onlyTool = props.tools.length === 1 ? props.tools[0] : undefined
   if (onlyTool && toolActivityIdentity(onlyTool).name === 'shell') return toolActivityLabel(onlyTool, t, te, props.subagentNames)
@@ -95,7 +97,7 @@ const label = computed(() => {
 const duration = computed(() => formatToolDuration(props.elapsedMs ?? toolGroupElapsedMs(props.tools)))
 const durationLabel = computed(() => t(props.elapsedMs === undefined
   ? 'chatUi.toolActivityGroupDuration' : 'chatUi.toolActivityDuration', { duration: duration.value }))
-const primaryTool = computed(() => waiting.value ?? running.value[0] ?? queued.value)
+const primaryTool = computed(() => phase.value === 'parallel' ? undefined : waiting.value ?? running.value[0] ?? queued.value)
 const activityKey = computed(() => `${phase.value}:${primaryTool.value?.id ?? ''}`)
 type Activity = { key: string; phase: typeof phase.value; label: string }
 
@@ -178,7 +180,7 @@ function enqueue(activity: Activity) {
 watch([activityKey, label, () => primaryTool.value?._replayedTool], ([key, nextLabel]) => {
   clearTimeout(processingDelay)
   const activity: Activity = { key, phase: phase.value, label: nextLabel }
-  if (primaryTool.value?._replayedTool || activity.phase === 'complete') {
+  if (primaryTool.value?._replayedTool || activity.phase === 'complete' || activity.phase === 'parallel') {
     clearTimeout(animation)
     animation = undefined
     queue.length = 0
@@ -207,7 +209,7 @@ onScopeDispose(() => {
   inline-size: var(--chat-assistant-bubble-max-width, 88%);
   color: var(--content-secondary);
 }
-.activity-image-generations { display: grid; gap: 6px; margin-block-start: 4px; }
+.activity-timeline > .image-generation-status { margin-block-start: 5px; }
 .activity-meta, .activity-duration { font-size: var(--font-size-xs); color: var(--content-secondary); }
 .activity-duration { flex: none; color: var(--content-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 :deep(.tool-event-head) {
@@ -216,8 +218,9 @@ onScopeDispose(() => {
 }
 :deep(.tool-event-head:hover) { background-color: var(--surface-soft-hover); }
 .activity-reveal { display: grid; grid-template-rows: 1fr; contain: inline-size; }
-.activity-details { display: grid; gap: 5px; min-height: 0; overflow: hidden; }
-.activity-details > :first-child { margin-top: 4px; }
+.activity-details { min-height: 0; overflow: hidden; }
+/* 行间距随裁剪层一起收起。 */
+.activity-details > :first-child { margin-block-start: 5px; }
 .activity-expand-enter-active, .activity-expand-leave-active {
   transition: grid-template-rows var(--motion-hover-card) var(--motion-ease-emphasis),
     opacity var(--motion-hover-card) var(--motion-ease-standard);

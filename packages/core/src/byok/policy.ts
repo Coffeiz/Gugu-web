@@ -1,6 +1,7 @@
 import { isMiniMaxAnthropicEndpointMigration } from './contracts.js'
 import {deepseekAsrEndpoint} from '../agent/providers/deepseek/asr.js'
-import {minimaxImageOrigin} from '../agent/providers/minimax/image-generation.js'
+import {arkImageOrigin} from '../agent/providers/volcengine/models.js'
+import {imageGenerationDestination} from '../agent/providers/media/image-destination.js'
 import {adapterFor} from '../agent/providers/registry.js'
 
 export interface CredentialDestination {
@@ -10,9 +11,13 @@ export const BYOK_DESTINATION_MISMATCH_MESSAGE='Provider 或自定义 Endpoint �
 
 function effectiveOrigin(value:Pick<CredentialDestination,'provider'|'api_format'|'base_url'|'model'>):string|null{
  try{
-  if(value.provider==='minimax'&&value.api_format==='minimax-image'){
-   const origin=minimaxImageOrigin(value.base_url)
-   return origin ? origin + ':443' : null
+  if(value.api_format==='ark-image'){
+   const origin=value.provider==='volcengine'&&arkImageOrigin(value.base_url)
+   return origin?origin+':443':null
+  }
+  if(value.api_format==='minimax-image'){
+   const destination=imageGenerationDestination(value)
+   return destination ? destination.base_url + ':443' : null
   }
   if(value.provider==='minimax'&&value.api_format==='minimax-asr')return 'https://api.minimax.cn:443'
   if(value.provider==='deepseek'&&value.api_format==='deepseek-asr'){deepseekAsrEndpoint(value.base_url);return 'https://api.deepseek.com:443'}

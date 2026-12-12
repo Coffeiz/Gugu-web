@@ -15,6 +15,7 @@ import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
+import { bindDesktopImageGeneration } from '../src/main/agent/runtime/image-generation.js'
 import { desktopFiles } from '../src/main/files/ipc'
 import { resolveDesktopChatReferences } from '../../../packages/core/src/agent/sessions/desktop-references.js'
 import { readDroppedFileExcerpt } from '../../../packages/core/src/runtime/desktop-file-excerpt.js'
@@ -603,6 +604,60 @@ it('展示文件支持唯一文件名和本轮绝对引用，同名时要求准�
   await writeFile(join(root, '合成.jpg'), '另一份合成图片')
   await expect(files.resolvePresentation('合成.jpg')).resolves.toMatchObject({ error: expect.stringContaining('同名') })
   await expect(files.resolvePresentation('/personal/资料/合成.jpg')).resolves.toMatchObject(match)
+})
+
+it('桌面生图保存到个人下载，可按普通文件预览并自动发送给 IM', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvt0AAAAASUVORK5CYII=', 'base64')
+  const ownerId = '00000000-0000-4000-8000-000000000001'
+  const identity = { ownerId, sessionId: '1', runId: 'synthetic-image' }
+  const signal = new AbortController().signal
+  const sent: string[] = []
+  const receipts = new Map<string, unknown>()
+  const core = {
+    db: {}, receipts: true,
+    async operationWithTransaction(_ctx: unknown, id: string, _method: string, _args: unknown, work: () => Promise<unknown>) {
+      if (receipts.has(id)) return { result: receipts.get(id), replayed: true }
+      const result = await work()
+      receipts.set(id, result)
+      return { result, replayed: false }
+    },
+  } as Parameters<typeof bindDesktopImageGeneration>[0]['core']
+  const { imageGeneration } = await bindDesktopImageGeneration({
+    core, ownerId, sessionId: 1, enabled: true, allowArk: false, allowConfirmation: false, dataDirectory: directory,
+    authorizeWrite: async () => true, digest: () => 'synthetic-digest',
+    readPreferences: async () => ({ automaticMode: true }),
+    openReference: async () => null, withTransport: async (_signal, run) => run({ request: async () => { throw new Error('测试不访问外网') } }),
+    async hostRequest(method, params, active) {
+      if (method === 'agent.media.imageGeneration') return { managed: true, version: 'test', priceCny: '0.1' }
+      if (method === 'agent.media.generateCloudImage') return { images: [png.toString('base64')] }
+      if (method === 'agent.files.downloadTarget') return files.agentDownloadTarget()
+      if (method === 'agent.files.commitDownload') return files.agentCommitDownload(directory, params, active!)
+      throw new Error('未声明的 RPC')
+    },
+    async sendImAttachment(input) {
+      expect(input.attachId).toBeUndefined()
+      const path = input.filePath!
+      const image = await files.agentReadSendFile(path, input.signal)
+      expect(image?.data).toEqual(png)
+      expect(image?.mime).toBe('image/png')
+      sent.push(path)
+      return 'sent'
+    },
+  })
+  expect(imageGeneration).toBeDefined()
+  const tools = createToolRegistry({ tools: [imageGeneration!], authorize: async () => true }).tools
+  const result = await tools.dispatch({ id: 'draw', name: 'generate_image', input: { prompt: '合成图片' } }, {
+    identity, roundId: '1', signal, resolution: null, async execute(): Promise<never> { throw new Error('测试不运行其他工具') },
+  })
+  expect(result).toMatchObject({ kind: 'completed', successful: true, value: { media: [{ filePath: sent[0], delivery: 'sent' }] } })
+  const path = sent[0]!
+  expect(path).toMatch(/^\/personal\/download\/[^/]+\.png$/u)
+  const relativePath = path.slice('/personal/'.length)
+  expect(await readFile(join(await files.personalRoot(), relativePath))).toEqual(png)
+  await expect(files.resolvePresentation(path)).resolves.toMatchObject({
+    preview: { workspaceFile: { directoryId: 'personal', relativePath }, ext: 'png' },
+  })
+  expect((await readdir(directory)).some(name => name.startsWith('.gugu-download-') || name === '.chat_attachments')).toBe(false)
 })
 
 it('批量发送能为同目录 Markdown 和 Word 的宿主绝对路径生成文件库引用', async () => {

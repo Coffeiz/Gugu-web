@@ -154,7 +154,7 @@ watch(() => props.sessionId, () => { fileMenu.value = undefined })
 
 function openChatFileMenu(event: MouseEvent) {
   const button = event.target instanceof Element ? event.target.closest<HTMLElement>(
-    'a[href^="gugu://open-object/file/"], a[href^="gugu://resolve-library-link/"], .chat-reference[data-ref-type="file"], button.chat-object-card[data-object-type="file"]',
+    'a[href^="gugu://open-object/file/"], a[href^="gugu://resolve-library-link/"], .chat-reference[data-ref-type="file"], button[data-object-type="file"]',
   ) : null
   if (!button) return
   const href = button.getAttribute('href') ?? ''
@@ -162,7 +162,8 @@ function openChatFileMenu(event: MouseEvent) {
   const file = decodeFile(reference)
   const libraryHref = canResolveLibraryLink && libraryLinkPattern.test(href) ? href : undefined
   const attachment = button.dataset.chatFileReference
-  const attachmentPath = canResolveLibraryLink && attachment && /^\/(?:personal|project|workspace)\//u.test(attachment) ? attachment : undefined
+  const attachmentPath = attachment && (/^\/personal\//u.test(attachment)
+    || canResolveLibraryLink && /^\/(?:project|workspace)\//u.test(attachment)) ? attachment : undefined
   event.preventDefault()
   event.stopPropagation()
   fileMenu.value = { x: event.clientX, y: event.clientY, button, file: file ?? undefined, libraryHref, attachmentPath }

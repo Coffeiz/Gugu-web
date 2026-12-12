@@ -7,7 +7,7 @@ import type { ToolScope } from '../contracts.js'
 export const agentDownloadsLimit = 64 * 1024 * 1024
 
 export async function saveAgentDownload(
-  storageRoot: string, directoryKey: string, name: string, data: AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
+  storageRoot: string, directoryKey: string, name: string, data: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
   authorize: () => Promise<boolean>,
   logicalDirectory = '/personal/download',
   createDirectory = true,
@@ -21,7 +21,7 @@ export async function saveAgentDownload(
 
 /** 共用文件名、容量和授权检查，Host 负责安全地提交文件。 */
 export async function saveAgentDownloadTo(
-  name: string, data: AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
+  name: string, data: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, scope: ToolScope, call: ToolCall,
   authorize: () => Promise<boolean>,
   write: (filename: string, data: AsyncIterable<Uint8Array>, signal: AbortSignal) => Promise<void>,
   logicalDirectory = '/personal/download',

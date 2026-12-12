@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="model-picker">
     <div ref="anchor" class="model-picker-row">
-      <input :value="modelValue" class="form-input" :placeholder="placeholder" :aria-label="t('adminLlmUi.modelName')" :aria-controls="open ? listId : undefined" @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)" @focus="$emit('open')" @keydown.esc.stop="$emit('close')" />
+      <input :value="modelValue" class="form-input" :placeholder="placeholder" :aria-label="ariaLabel || t('adminLlmUi.modelName')" :disabled="inputDisabled" :aria-controls="open ? listId : undefined" @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)" @focus="$emit('open')" @keydown.esc.stop="$emit('close')" />
       <button v-if="showFetch" type="button" class="model-fetch-btn" :disabled="loading || disabled" @mousedown.prevent @click="$emit('fetch')">{{ t(loading ? 'profileByokUi.gettingModels' : 'profileByokUi.getModels') }}</button>
     </div>
     <PopupMenu :show="open" :anchor="anchor" placement="auto" match-anchor-width popup-class="model-options-host">
@@ -10,7 +10,7 @@
         <div v-else-if="loading" class="model-option-hint" role="status">{{ t('profileByokUi.gettingModels') }}</div>
         <div v-else-if="!models.length" class="model-option-hint">{{ t('profileByokUi.noModels') }}</div>
         <div v-else-if="!filteredModels.length" class="model-option-hint">{{ t('profileByokUi.noModelsMatch', { kw: modelValue }) }}</div>
-        <button v-for="model in error ? [] : filteredModels" :key="model" type="button" class="model-option" role="option" :aria-selected="modelValue === model" @mousedown.prevent @click="$emit('select', model)">{{ model }}</button>
+        <button v-for="model in error ? [] : filteredModels" :key="model" type="button" class="model-option" role="option" :aria-selected="modelValue === model" :disabled="optionDisabled?.(model)" @mousedown.prevent @click="$emit('select', model)">{{ optionLabel?.(model) ?? model }}</button>
       </div>
     </PopupMenu>
   </div>
@@ -26,6 +26,11 @@ const props = defineProps({
   open: Boolean,
   loading: Boolean,
   disabled: Boolean,
+  inputDisabled: Boolean,
+  ariaLabel: String,
+  filterQuery: String,
+  optionLabel: Function as PropType<(id: string) => string>,
+  optionDisabled: Function as PropType<(id: string) => boolean>,
   showFetch: { type: Boolean, default: true },
   error: { type: String, default: '' },
   placeholder: { type: String, default: '' },
@@ -35,7 +40,10 @@ const { t } = useI18n()
 const listId = useId()
 const root = ref<HTMLElement | null>(null)
 const anchor = ref<HTMLElement | null>(null)
-const filteredModels = computed(() => props.models.filter(model => model.toLowerCase().includes(props.modelValue.trim().toLowerCase())))
+const query = computed(() => (props.filterQuery ?? props.modelValue).trim().toLowerCase())
+const filteredModels = computed(() => props.models.filter(model =>
+  model.toLowerCase().includes(query.value) || props.optionLabel?.(model).toLowerCase().includes(query.value),
+))
 function closeOutside(event: MouseEvent) {
   if (props.open && !root.value?.contains(event.target as Node)) emit('close')
 }
@@ -52,7 +60,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', closeOutside))
 :global(.popup-menu-host.model-options-host) { max-height: min(180px, calc(100dvh - 12px)); box-sizing: border-box; }
 .model-option { display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text-primary); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .model-option + .model-option { margin-block-start: var(--option-gap); }
-.model-option:hover { background: var(--control-bg-hover); }
+.model-option:disabled { color: var(--text-secondary); cursor: default; }
+.model-option:hover:not(:disabled) { background: var(--control-bg-hover); }
 .model-option-hint { padding: 7px 9px; color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
 .model-option-hint.error { color: var(--status-danger); }
 </style>

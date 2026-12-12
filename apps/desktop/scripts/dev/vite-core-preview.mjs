@@ -442,7 +442,7 @@ export function desktopCorePreview(desktopRoot) {
           ...desktopAgentAttachmentHandlers(lifecycle, directory,
             createDesktopRecordingTranscriber(credentialDirectory, encryption, resolveModelProxy, cloudVoice)),
           ...auxiliaryModelHandlers(credentialDirectory, encryption, resolveModelProxy,
-            () => lifecycle.request('agent.memory.invalidateEmbedding'), cloudVoice),
+            () => lifecycle.request('agent.memory.invalidateEmbedding'), cloudVoice, cloudImage),
           ...agentModelHandlers(model),
           ...telegramHandlers(telegram),
           ...pairingHandlers('wechat', wechatPairing, wechat.health),

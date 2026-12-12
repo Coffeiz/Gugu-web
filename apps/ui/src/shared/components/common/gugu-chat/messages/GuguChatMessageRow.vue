@@ -60,7 +60,7 @@
     <div v-else-if="f.transcript_status === 'empty' && isTranscriptOpen(f)" class="msg-voice-transcript">{{ t('chat.transcriptionEmpty') }}</div>
     </template>
     <GuguChatGeneratedImage v-else-if="msg.generatedImageToolCallId && isImageFile(f)" :file="f"
-      :initial-aspect-ratio="generatedImageRatio"
+      :initial-aspect-ratio="generatedImageRatio" :seed="imageGenerationCallKey(msg, msg.generatedImageToolCallId)"
       @open="$emit('openFile', $event)" />
     <button v-else-if="f.qq_face || isImageFile(f)" type="button" class="msg-image-attachment"
             :class="{ 'msg-image-attachment--sticker': f.qq_face }"
@@ -194,7 +194,7 @@ import {
 import { chatBillingUrlKey, chatAttachmentImageKey } from '../conversation/chatPresentationAccess'
 import { makeLazyThumbDirective } from './lazyThumbDirective'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
-import { formatToolDuration } from './tools/toolActivity'
+import { formatToolDuration, imageGenerationCallKey } from './tools/toolActivity'
 const props = defineProps<{
   canPin?: boolean
   pinned?: boolean

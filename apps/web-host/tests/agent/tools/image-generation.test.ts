@@ -6,6 +6,7 @@ import test from 'node:test'
 import type { ProviderHttpRequest } from '@gugu/core/providers'
 import { createSearchToolsTool, createToolRegistry } from '@gugu/core/tools'
 import { createConfiguredByokEnvelope } from '../../../src/modules/byok/crypto.js'
+import { createImagePresetStore } from '../../../src/modules/agent/tools/image-presets.js'
 import { bindWebImageGeneration } from '../../../src/modules/agent/tools/image-generation.js'
 
 test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默认预设，越权参考图不提交', async () => {
@@ -21,6 +22,7 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
     }
     const requests: ProviderHttpRequest[] = []
     let personalCredential = true
+    let personalProvider = { provider: 'minimax', model: 'MiniMax-H3-Image', api_format: 'minimax-image', base_url: 'https://api.minimax.io' }
     let activeRun = false
     let selectedDispatch = true
     let credentialReads = 0
@@ -34,8 +36,8 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
         async query(sql: string, args: unknown[]) {
           if (sql.includes('user_provider_credentials')) {
             credentialReads++
-            assert.deepEqual(args, [identity.ownerId, 'MiniMax-H3-Image'])
-            return { rows: personalCredential ? [{ id: '1', base_url: 'https://api.minimax.io', encrypted_value: encrypted.ciphertext, nonce: encrypted.nonce,
+            assert.deepEqual(args, [identity.ownerId])
+            return { rows: personalCredential ? [{ id: '1', ...personalProvider, encrypted_value: encrypted.ciphertext, nonce: encrypted.nonce,
               encrypted_data_key: encrypted.encryptedDataKey, key_version: encrypted.keyVersion }] : [] }
           }
           assert.match(sql, /chat_attachments/u)
@@ -121,6 +123,38 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
     await privateTools.dispatch({ id: 'private-im', name: 'generate_image', input: { prompt: '画一只鸟' } }, scope)
     assert.equal(requests.at(-1)?.headers?.Authorization, 'Bearer synthetic-admin-key')
     assert.equal(await bind({ ...privateLease, im: { ...im, chatType: 'group', chatId: '1' } }), undefined)
+    const ark = { provider: 'volcengine', base_url: 'https://ark.cn-beijing.volces.com', model: 'doubao-seedream-5-5-261028' }
+    const presetStore = createImagePresetStore(configurationPath, env)
+    const created = await presetStore.save({ ...ark, base_url: ark.base_url + '/api/v3', api_key: 'synthetic-ark-admin-key' })
+    const arkPreset = created.items.find(item => item.provider === 'volcengine')
+    assert.ok(arkPreset)
+    assert.equal(arkPreset.base_url, ark.base_url)
+    assert.equal(JSON.stringify(created).includes('synthetic-ark-admin-key'), false)
+    const probe = await presetStore.probeInput({ ...ark, preset_id: arkPreset.id, api_key: '' })
+    assert.equal(probe.apiFormat, 'ark-image')
+    await presetStore.activate(arkPreset.id)
+
+    async function dispatchArk(key: string, callId: string) {
+      const tool = await bind()
+      assert.ok(tool)
+      const registry = createToolRegistry({ tools: [tool], authorize: async () => true })
+      const result = await registry.tools.dispatch({
+        id: callId, name: 'generate_image', input: { prompt: '画一只鸟', background: 'transparent' },
+      }, scope)
+      assert.equal(result.kind, 'completed')
+      if (result.kind === 'completed') assert.partialDeepStrictEqual(result.value, {
+        code: 'image_access_denied', error: '火山方舟鉴权或授权失败，请检查 API Key 和模型权限',
+      })
+      assert.equal(requests.at(-1)?.url, ark.base_url + '/api/v3/images/generations')
+      assert.equal(requests.at(-1)?.headers?.Authorization, 'Bearer ' + key)
+    }
+
+    await dispatchArk('synthetic-ark-admin-key', 'ark-admin')
+    assert.equal(await bind(privateLease), undefined)
+    personalProvider = { ...ark, api_format: 'ark-image' }
+    await writeFile(configurationPath, JSON.stringify({ image_generation_presets: { active_id: id, items: [preset] } }))
+    await dispatchArk('synthetic-key', 'ark-personal')
+
     selectedDispatch = false
     assert.equal(await bind(privateLease), undefined)
     selectedDispatch = true

@@ -43,8 +43,8 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
 .tool-event-head {
   display: flex; align-items: center; gap: 7px;
   box-sizing: border-box; inline-size: fit-content; max-inline-size: 100%;
-  min-height: 30px; border: 0; padding: 4px 10px;
-  background: transparent; color: inherit; text-align: start;
+  min-block-size: var(--gugu-chat-tool-capsule-min-height); border: 0; padding: 4px 10px;
+  background: transparent; color: inherit; font: inherit; line-height: var(--line-height-ui); text-align: start;
 }
 .tool-event-head:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .tool-event-state, .tool-event-duration, .tool-event-head :deep(.flip-chevron) { flex: none; }
@@ -54,7 +54,7 @@ const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool
 .tool-event-state.is-success { background: var(--status-success); }
 .tool-event-state.is-error { background: var(--status-danger); }
 .tool-event-state.is-waiting, .tool-event-state.is-skipped { background: var(--status-warning); }
-.tool-event-label { color: var(--content-primary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+.tool-event-label { color: var(--content-primary); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .tool-event-meta { color: var(--content-secondary); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 .tool-event-meta.is-error { color: var(--status-danger); }
 .tool-event-meta.is-visually-hidden {

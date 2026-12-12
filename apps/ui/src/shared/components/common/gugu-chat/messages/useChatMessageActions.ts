@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePreviewStore } from '@/stores/preview'
 import { pathFilesApi } from '@/services/api'
+import { usePathFileAccess } from '@/services/pathFileAccess'
 import { isUnauthorizedResponse } from '@/services/authSession'
 import { showAppError } from '@/composables/core/useAppToast'
 import { selectionMessageText } from '../../selection/selectionDraft'
@@ -12,6 +13,7 @@ import type { ChatFile, ChatMessage } from '../chatTypes'
 
 export function useChatMessageActions(props: { readAttachment?: (id: string) => Promise<Blob> }) {
   const { t } = useI18n()
+  const files = usePathFileAccess()
   const copiedId = ref<number | null>(null)
 
   async function downloadFile(f: ChatFile) {
@@ -38,7 +40,18 @@ export function useChatMessageActions(props: { readAttachment?: (id: string) => 
       return
     }
     if (!f.file_path) return
-    try { pathFilesApi.downloadSandboxPath(f.file_path, `${f.qq_face ? 'QQ表情' : f.name}.${f.ext}`) }
+    try {
+      const filename = `${f.qq_face ? 'QQ表情' : f.name}.${f.ext}`
+      const localUrl = files.sandboxContentUrl?.(f.file_path, true)
+      if (!localUrl) {
+        pathFilesApi.downloadSandboxPath(f.file_path, filename)
+        return
+      }
+      const link = document.createElement('a')
+      link.href = localUrl
+      link.download = filename
+      link.click()
+    }
     catch (e) { console.error('下载失败', e) }
   }
 
@@ -47,7 +60,7 @@ export function useChatMessageActions(props: { readAttachment?: (id: string) => 
     if (canPreview(f)) {
       const displayName = f.qq_face ? 'QQ表情' : f.name
       previewStore.open({
-        contentUrl: f.file_path ? pathFilesApi.sandboxContentUrl(f.file_path) : undefined,
+        contentUrl: f.file_path ? files.sandboxContentUrl?.(f.file_path) ?? pathFilesApi.sandboxContentUrl(f.file_path) : undefined,
         chatLibraryPath: f.file_path,
         mimeType: f.mime,
         sizeBytes: f.size_bytes ?? f.size,

@@ -277,6 +277,7 @@ import CapabilityCatalogPanel from './capabilities/components/CapabilityCatalogP
 import UsagePanel from './observability/components/UsagePanel.vue'
 import PromptPanel from './prompting/components/PromptPanel.vue'
 import StateLabelsPanel from './prompting/components/StateLabelsPanel.vue'
+import { readAdminModelDirectory } from './runtime-config/modelDirectory'
 import { useAgentRuntimeConfig } from './runtime-config/useAgentRuntimeConfig'
 import { applyLlmPresetProvider, newLlmPresetDraft, editLlmPresetDraft, type LlmPresetDraft, type LlmPresetRecord } from './llm/presetDraft'
 import { useLlmPresets } from './llm/useLlmPresets'
@@ -489,27 +490,11 @@ async function fetchModelList() {
   modelListError.value = ''
   modelMenuOpen.value = true
   try {
-    let res
-    if (editIsNew.value || target.api_key.trim()) {
-      // 新建，或编辑时刚填写了尚未保存的 Key：都使用表单里的临时配置，
-      // 避免为了测试鉴权先把密钥持久化。
-      res = await adminStore.authFetch('/api/v1/admin/agent/llm-presets/models-preview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: target.provider,
-          base_url: target.base_url,
-          api_key: target.api_key,
-          api_format: target.api_format || '',
-          local_runtime: target.local_runtime || 'other',
-        }),
-      })
-    } else {
-      res = await adminStore.authFetch(`/api/v1/admin/agent/llm-presets/${target.id}/models`)
-    }
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error(data.detail || t('adminAgentUi.modelsLoadFailed'))
-    modelOptions.value = Array.isArray(data.models) ? data.models : []
+    modelOptions.value = await readAdminModelDirectory(adminStore, {
+      provider: target.provider, base_url: target.base_url, api_key: target.api_key,
+      api_format: typeof target.api_format === 'string' ? target.api_format : '',
+      local_runtime: typeof target.local_runtime === 'string' ? target.local_runtime : 'other',
+    }, t('adminAgentUi.modelsLoadFailed'), editIsNew.value || target.api_key.trim() ? undefined : target.id)
     if (!modelOptions.value.length) modelListError.value = t('adminAgentUi.modelsEmpty')
   } catch (error) {
     modelOptions.value = []

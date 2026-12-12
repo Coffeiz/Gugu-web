@@ -220,6 +220,7 @@ html:root body button:is(:has(> [data-close-icon]), .chat-att-x, .label-reset):n
   --gugu-chat-caption: var(--theme-content-tertiary);
   --gugu-chat-header-height: 50px;
   --gugu-chat-composer-height: 50px;
+  --gugu-chat-tool-capsule-min-height: 26px;
   --gugu-chat-user-bg: var(--action-primary);
   --gugu-chat-composer-bg: color-mix(in srgb,var(--surface-raised) 90%,transparent);
   --gugu-chat-drop-bg: color-mix(in srgb,var(--action-primary) 16%,transparent);

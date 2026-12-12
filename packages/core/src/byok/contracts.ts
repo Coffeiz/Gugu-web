@@ -21,12 +21,14 @@ export const byokList = z.object({
   items: z.array(byokSummary),
 })
 export const byokTest = z.object({ ok: z.boolean(), message: z.string().optional() })
+export const byokModels = z.object({ models: z.array(z.string()) })
 export const byokCommand = z.discriminatedUnion('action', [
   z.object({ action: z.literal('list') }),
   z.object({ action: z.literal('create'), makeDefault: z.boolean().optional(), input: fields.extend({ capability: byokCapability, value: secret }) }),
   z.object({ action: z.literal('update'), id, input: fields.extend({ value: secret, enabled: z.boolean() }).partial() }),
   z.object({ action: z.literal('test'), id }),
   z.object({ action: z.literal('test-preview'), input: fields.partial().required({ provider: true }).extend({ capability: byokCapability, value: secret, credential_id: id.optional() }) }),
+  z.object({ action: z.literal('models-preview'), input: fields.extend({ api_key: secret, credential_id: id.optional() }) }),
   z.object({ action: z.literal('bind'), id }),
   z.object({ action: z.literal('delete'), id }),
 ])
@@ -35,7 +37,7 @@ export const byokTarget = z.object({ origin: z.string().max(2048), accountId: z.
 export type ByokTarget = z.infer<typeof byokTarget>
 export type ByokSummary = z.infer<typeof byokSummary>
 export type ByokCommand = z.infer<typeof byokCommand>
-export type ByokResult = z.infer<typeof byokList> | ByokSummary | z.infer<typeof byokTest> | null
+export type ByokResult = z.infer<typeof byokList> | ByokSummary | z.infer<typeof byokTest> | z.infer<typeof byokModels> | null
 
 const desktopAuxiliaryCapability = z.enum(['embedding', 'speech_to_text', 'image_generation'])
 const desktopAuxiliaryDestination = fields.extend({
@@ -49,6 +51,7 @@ const desktopAuxiliaryFields = desktopAuxiliaryDestination.extend({
 const desktopAuxiliaryDraft = desktopAuxiliaryFields.extend({ value: secret })
 export const desktopAuxiliaryModelCommand = z.discriminatedUnion('action', [
   z.object({ action: z.literal('selectCloudVoice') }),
+  z.object({ action: z.literal('selectCloudImage') }),
   z.object({ action: z.literal('list') }),
   z.object({ action: z.literal('create'), input: desktopAuxiliaryDraft }),
   z.object({ action: z.literal('update'), id, input: desktopAuxiliaryDraft.omit({ capability: true }).partial().extend({ enabled: z.boolean().optional() }) }),
@@ -66,7 +69,7 @@ export type DesktopAuxiliaryModelDraft = z.infer<typeof desktopAuxiliaryDraft>
 export type DesktopAuxiliaryModelCommand = z.infer<typeof desktopAuxiliaryModelCommand>
 export type DesktopAuxiliaryModelSummary = Omit<DesktopAuxiliaryModelDraft, 'value'> & { id: number; enabled: boolean; has_value: boolean }
 export type DesktopAuxiliaryModelResult =
-  | { enabled: true; items: DesktopAuxiliaryModelSummary[]; cloudVoice?: { selected: boolean }; voiceAvailable?: boolean }
+  | { enabled: true; items: DesktopAuxiliaryModelSummary[]; cloudVoice?: { selected: boolean }; cloudImage?: { selected: boolean }; voiceAvailable?: boolean }
   | DesktopAuxiliaryModelSummary
   | { ok: boolean; message: string }
   | { models: string[] }

@@ -16,7 +16,6 @@ export interface AgentAttachmentUploadInput {
   size: number
   voice: boolean
   /** 仅供可信工具写入会话附件，上传路由不会从客户端接受此字段。 */
-  generatedFor?: { sessionId: string; runId: string; messageId: number; token: string; fence: number }
 }
 
 export interface AgentAttachmentUploadOperations {

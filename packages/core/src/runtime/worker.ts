@@ -159,6 +159,8 @@ try {
     const requestId = ++hostRequestSequence
     let timeoutMs = 15_000
     if (method === 'agent.search.deep_research' || method === 'agent.search.similar_image_search') timeoutMs = 120_000
+    // 云生图服务最多等待 780 秒，额外预留结果传输时间。
+    if (method === 'agent.media.generateCloudImage') timeoutMs = 810_000
     // 为 QQ 分块上传和随后提交文件消息预留时间。
     if (method === 'agent.im.sendAttachment') timeoutMs = 330_000
     return new Promise((resolve, reject) => {

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { callDesktopBridge } from '@desktop/bridge/bridge'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { desktopRemoteAccount, hasRemoteAccountBridge } from '@desktop/bridge/bridge'
-import type { RemoteAccountState } from '@gugu/auth/contracts'
+import type { RemoteAccountState, RemoteCreditBalances } from '@gugu/auth/contracts'
 import { showAppError } from '@/composables/core/useAppToast'
 import AccountPopup from '@/components/common/layout/AccountPopup.vue'
 import FeedbackModal from '@/components/common/feedback/FeedbackModal.vue'
@@ -30,24 +30,44 @@ const emit = defineEmits<{
 }>()
 
 const account = ref<RemoteAccountState>(desktopRemoteAccount.cachedStatus())
-const cachedName = ref('')
+const cachedProfile = ref<Extract<RemoteAccountState, { state: 'connected' }>>()
 const accountAvailable = hasRemoteAccountBridge()
 const loginOpen = ref(false)
 const loginRegistration = ref(false)
 const feedbackTarget = ref<{ origin: string; accountId: string }>()
 const signingOut = ref(false)
 const connected = computed(() => account.value?.state === 'connected' ? account.value : undefined)
-const label = computed(() => connected.value?.user.displayName || connected.value?.user.username || cachedName.value || t('navigation.localUser'))
-const summary = ref<import('@gugu/auth/contracts').RemoteCreditBalances | null>(null)
+const profile = computed(() => connected.value ?? (
+  account.value?.state === 'offline' && cachedProfile.value?.origin === account.value.origin
+    ? cachedProfile.value : undefined
+))
+const label = computed(() => profile.value?.user.displayName || profile.value?.user.username || t('navigation.localUser'))
+const managedKey = computed(() => profile.value?.provider === 'managed'
+  ? JSON.stringify([profile.value.origin, profile.value.user.id]) : undefined)
+const fetchedSummary = ref<{ key: string; balances: RemoteCreditBalances }>()
+const summary = computed(() => fetchedSummary.value?.key === managedKey.value ? fetchedSummary.value?.balances : undefined)
+const summaryLoading = ref(false)
 let summaryRequest = 0
+
 async function loadSummary() {
+  const key = managedKey.value
+  if (!key || !connected.value || summaryLoading.value || signingOut.value) return
   const request = ++summaryRequest
-  summary.value = null
-  if (connected.value?.provider !== 'managed') return
-  const load = () => callDesktopBridge(bridge => bridge.remoteCreditBalances())
-  const result = await load().catch(() => null)
-  if (request === summaryRequest) summary.value = result
+  summaryLoading.value = true
+  try {
+    const balances = await callDesktopBridge(bridge => bridge.remoteCreditBalances())
+    if (request === summaryRequest && key === managedKey.value && balances) fetchedSummary.value = { key, balances }
+  } catch { /* 保留同一账号最近一次成功读取的余额。 */ }
+  finally { if (request === summaryRequest) summaryLoading.value = false }
 }
+
+watch(managedKey, () => {
+  ++summaryRequest
+  fetchedSummary.value = undefined
+  summaryLoading.value = false
+  void loadSummary()
+}, { immediate: true })
+
 const accountActions = computed(() => [
   { key: 'feedback', label: t('layout.submitFeedback'), icon: 'status.info', disabled: connected.value?.provider !== 'managed' || signingOut.value },
   { key: 'profile', label: t('navigation.personalSettings'), icon: 'user.default' },
@@ -61,16 +81,17 @@ let refreshId = 0
 async function refreshAccount() {
   if (!accountAvailable || signingOut.value) return
   const id = ++refreshId
-  if (connected.value) cachedName.value = connected.value.user.displayName || connected.value.user.username
+  if (connected.value) cachedProfile.value = connected.value
   else void desktopRemoteAccount.cachedProfile().then(result => {
     if (id === refreshId && !connected.value && result.state === 'connected')
-      cachedName.value = result.user.displayName || result.user.username
+      cachedProfile.value = result
   }).catch(() => {})
   try {
     const result = await desktopRemoteAccount.status()
     if (id === refreshId) {
       account.value = result
-      if (result.state !== 'offline') cachedName.value = ''
+      if (result.state === 'connected') cachedProfile.value = result
+      else if (result.state !== 'offline') cachedProfile.value = undefined
     }
   } catch { /* 个人设置仍可打开。 */ }
 }
@@ -78,7 +99,7 @@ async function refreshAccount() {
 function signedIn(result: RemoteAccountState) {
   ++refreshId
   account.value = result
-  cachedName.value = ''
+  cachedProfile.value = undefined
   loginOpen.value = false
 }
 
@@ -102,7 +123,7 @@ async function selectAccountAction(action: string) {
   ++refreshId
   try {
     account.value = await desktopRemoteAccount.logout()
-    cachedName.value = ''
+    cachedProfile.value = undefined
     feedbackTarget.value = undefined
     window.dispatchEvent(new Event('gugu-chat-models-changed'))
   } catch {
@@ -119,6 +140,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   ++refreshId
+  ++summaryRequest
   window.removeEventListener('focus', refreshAccount)
   window.removeEventListener('gugu-chat-models-changed', refreshAccount)
 })
@@ -168,10 +190,12 @@ onUnmounted(() => {
       </div>
     </nav>
     <AccountPopup class="sidebar-footer" :label="label" :actions="accountActions" compact @select="selectAccountAction" @open="loadSummary">
-        <template v-if="summary" #summary>
-          <strong>{{ summary.plan && summary.plan !== 'free' ? summary.plan.toUpperCase() : $t('auth.freeMembership') }}</strong>
-          <span>{{ $t('auth.creditBalance') }} {{ (summary.freeRemaining + summary.paid).toLocaleString(undefined, { maximumFractionDigits: 1 }) }}</span>
-        </template>
+      <template v-if="managedKey" #summary>
+        <strong v-if="summary">{{ summary.plan && summary.plan !== 'free' ? summary.plan.toUpperCase() : t('auth.freeMembership') }}</strong>
+        <span>{{ t('auth.creditBalance') }} {{ summary
+          ? (summary.freeRemaining + summary.paid).toLocaleString(undefined, { maximumFractionDigits: 1 })
+          : t(summaryLoading ? 'auth.creditBalanceLoading' : 'auth.creditBalanceUnavailable') }}</span>
+      </template>
       <span class="settings-avatar" aria-hidden="true"><Icon name="user.default" size="sm" tone="inherit" /></span>
       <span class="settings-label">{{ label }}</span>
     </AccountPopup>

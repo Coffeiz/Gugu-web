@@ -30,6 +30,7 @@ import { registerAdminPromptRoutes } from './prompts.js'
 import { registerLlmPresetSelectionRoutes } from './llm.js'
 import { registerLlmCapabilityOverrideRoute } from './llm-probe.js'
 import { registerLlmPresetMutationRoutes } from './llm-settings.js'
+import { createImagePresetStore } from '../agent/tools/image-presets.js'
 import { registerModelDirectoryRoutes } from './llm.js'
 import { registerAdminRecentMisreadRoute } from './perception.js'
 import { registerAdminPerceptionExportRoute } from './perception.js'
@@ -170,7 +171,10 @@ export function registerAdminRoutes(app: FastifyInstance, options: WebUiOptions)
   if (options.adminAuth && options.llmPresetSelection) registerLlmPresetSelectionRoutes(app, { ...options.llmPresetSelection, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.llmCapabilityOverrides) registerLlmCapabilityOverrideRoute(app, { ...options.llmCapabilityOverrides, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.llmPresetMutations) registerLlmPresetMutationRoutes(app, { ...options.llmPresetMutations, requireAdmin: options.adminAuth.requireAdmin })
-  if (options.adminAuth && options.modelDirectory) registerModelDirectoryRoutes(app, { ...options.modelDirectory, requireAdmin: options.adminAuth.requireAdmin })
+  if (options.adminAuth && options.modelDirectory) registerModelDirectoryRoutes(app, {
+    ...options.modelDirectory, requireAdmin: options.adminAuth.requireAdmin,
+    imagePresets: options.adminConfig && createImagePresetStore(options.adminConfig.path, options.adminConfig.env),
+  })
   if (options.adminAuth && options.adminRecentMisread) registerAdminRecentMisreadRoute(app, { ...options.adminRecentMisread, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.adminPerceptionExport) registerAdminPerceptionExportRoute(app, { ...options.adminPerceptionExport, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.adminMisreadExport) registerAdminMisreadExportRoute(app, { ...options.adminMisreadExport, requireAdmin: options.adminAuth.requireAdmin })

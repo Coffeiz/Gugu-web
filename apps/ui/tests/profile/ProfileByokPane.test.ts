@@ -10,7 +10,7 @@ const model = { id: 1, capability: 'speech_to_text', provider: 'deepseek', model
 const state = (selected: boolean, enabled = !selected) => ({
   items: [{ ...model, enabled }], cloudVoice: { selected },
 })
-const deviceApi = { list: vi.fn(), selectCloudVoice: vi.fn(), update: vi.fn(), create: vi.fn(), testPreview: vi.fn() }
+const deviceApi = { list: vi.fn(), selectCloudVoice: vi.fn(), selectCloudImage: vi.fn(), update: vi.fn(), create: vi.fn(), testPreview: vi.fn(), modelsPreview: vi.fn() }
 
 let app: ReturnType<typeof createApp>
 let root: HTMLDivElement
@@ -37,6 +37,7 @@ beforeEach(() => {
   deviceApi.selectCloudVoice.mockReset().mockResolvedValue(undefined)
   deviceApi.update.mockReset()
   deviceApi.create.mockReset()
+  deviceApi.modelsPreview.mockReset()
 })
 
 afterEach(() => {
@@ -45,6 +46,19 @@ afterEach(() => {
 })
 
 describe('切换模型配置', () => {
+  it('生图和语音的云端选择互不影响', async () => {
+    deviceApi.list.mockResolvedValueOnce({ ...state(true), cloudImage: { selected: false } })
+      .mockResolvedValueOnce({ ...state(true), cloudImage: { selected: true } })
+    await mountPane()
+    const image = root.querySelectorAll('.byok-cloud')[1]!
+    expect(image.textContent).toContain('扣除积分')
+    expect(root.textContent).not.toContain('未配置生图模型')
+    button(image, '启用').click()
+    await vi.waitFor(() => expect(image.textContent).toContain('已启用'))
+    expect(deviceApi.selectCloudImage).toHaveBeenCalledOnce()
+    expect(deviceApi.selectCloudVoice).not.toHaveBeenCalled()
+  })
+
   it('启用咕咕云后在列表刷新期间保留卡片，刷新成功后显示新状态', async () => {
     const refreshed = Promise.withResolvers<ReturnType<typeof state>>()
     deviceApi.list.mockResolvedValueOnce(state(false)).mockReturnValueOnce(refreshed.promise)
@@ -143,4 +157,73 @@ it('已保存的 ASR 和生图模型在编辑时不显示联网搜索', async ()
     expect(editor).not.toBeNull()
     expect(editor?.textContent).not.toContain('联网搜索')
   }
+})
+
+it('生图表单切换到火山方舟时清空前一供应商的密钥，并保存 Seedream 接入点', async () => {
+  deviceApi.create.mockResolvedValue({ id: 2 })
+  await mountPane()
+  const section = Array.from(root.querySelectorAll('.byok-group')).find(node =>
+    node.querySelector('.byok-empty')?.textContent?.includes('未配置生图模型'))!
+  section.querySelector<HTMLButtonElement>('.pm-style-chip')!.click()
+  await nextTick()
+  const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).at(-1)!
+  const key = dialog.querySelector<HTMLInputElement>('input[type=password]')!
+  key.value = 'synthetic-minimax-key'
+  key.dispatchEvent(new Event('input', { bubbles: true }))
+  button(dialog, 'MiniMax').click()
+  await vi.waitFor(() => expect(button(document.body, '火山方舟')).toBeDefined())
+  button(document.body, '火山方舟').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  await nextTick()
+  expect(key.value).toBe('')
+  const modelField = dialog.querySelector<HTMLInputElement>('input[aria-label^="模型 ID"]')!
+  expect(modelField.value).toBe('doubao-seedream-5-5-261028')
+  modelField.value = 'ep-synthetic-123'
+  modelField.dispatchEvent(new Event('input', { bubbles: true }))
+  key.value = 'synthetic-ark-key'
+  key.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  button(dialog, '保存配置').click()
+  await vi.waitFor(() => expect(deviceApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    capability: 'image_generation', provider: 'volcengine', api_format: 'ark-image',
+    model: 'ep-synthetic-123', base_url: 'https://ark.cn-beijing.volces.com', value: 'synthetic-ark-key',
+  })))
+})
+
+
+it('方舟表单只通过获取列表选择 API 返回的模型', async () => {
+  const listed = 'doubao-seedream-5-0-flash-260915'
+  deviceApi.modelsPreview.mockResolvedValue({ models: [listed, 'doubao-seedream-4-5-251128'] })
+  await mountPane()
+  const section = Array.from(root.querySelectorAll('.byok-group')).find(node =>
+    node.querySelector('.byok-empty')?.textContent?.includes('未配置生图模型'))!
+  section.querySelector<HTMLButtonElement>('.pm-style-chip')!.click()
+  await nextTick()
+  const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).at(-1)!
+  button(dialog, 'MiniMax').click()
+  const openPicker = () => Array.from(document.querySelectorAll('.provider-option'))
+    .findLast(node => node.textContent?.trim() === '火山方舟')
+  await vi.waitFor(() => expect(openPicker()).toBeDefined())
+  openPicker()!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  await nextTick()
+  expect(dialog.querySelectorAll('.image-generation-destination .select-popup-trigger')).toHaveLength(1)
+  expect(dialog.textContent).not.toContain('Doubao-Seedream-5.5')
+  const key = dialog.querySelector<HTMLInputElement>('input[type=password]')!
+  key.value = 'synthetic-ark-key'
+  key.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  const input = dialog.querySelector<HTMLInputElement>('input[aria-label^="模型 ID"]')!
+  const picker = input.closest('.model-picker')!
+  const fetch = button(picker, '获取列表')
+  expect(fetch.classList.contains('model-fetch-btn')).toBe(true)
+  fetch.click()
+  await vi.waitFor(() => expect(deviceApi.modelsPreview).toHaveBeenCalledWith(expect.objectContaining({
+    provider: 'volcengine', api_format: 'ark-image', api_key: 'synthetic-ark-key',
+  })))
+  const list = document.getElementById(input.getAttribute('aria-controls')!)!
+  await vi.waitFor(() => expect(list.textContent).toContain('Doubao-Seedream-5.0-flash'))
+  expect(button(list, 'Doubao-Seedream-4.5 · doubao-seedream-4-5-251128 · 官方已下线').disabled).toBe(true)
+  expect(list.textContent).not.toContain('Doubao-Seedream-5.5')
+  button(list, `Doubao-Seedream-5.0-flash · ${listed}`).click()
+  await nextTick()
+  expect(dialog.querySelector<HTMLInputElement>('input[aria-label^="模型 ID"]')?.value).toBe(listed)
 })

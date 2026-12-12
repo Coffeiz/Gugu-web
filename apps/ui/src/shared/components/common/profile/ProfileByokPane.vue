@@ -19,20 +19,20 @@
               :placeholder="t('chatComposer.model')" :aria-label="t('profileByokUi.defaultModel')"
               :disabled="saving || changingDefault" auto-flip @update:model-value="setDefaultModel" />
           </div>
-          <div v-if="group.value === 'speech_to_text' && cloudVoice" class="byok-card byok-cloud"
-            :class="{ 'is-selected': cloudVoice.selected }">
+          <div v-if="cloudFor(group.value)" class="byok-card byok-cloud"
+            :class="{ 'is-selected': cloudFor(group.value)?.selected }">
             <div class="byok-summary">
               <span class="byok-summary-icon"><Icon name="resource.cloud" /></span>
               <div class="byok-summary-copy">
                 <p class="byok-summary-title">{{ t('profileByokUi.cloudVoice') }}</p>
-                <p class="byok-summary-hint">{{ t('profileByokUi.cloudVoiceDescription') }}</p>
+                <p class="byok-summary-hint">{{ t(group.value === 'image_generation' ? 'profileByokUi.cloudImageDescription' : 'profileByokUi.cloudVoiceDescription') }}</p>
               </div>
             </div>
-            <span v-if="cloudVoice.selected" class="byok-cloud-state">
+            <span v-if="cloudFor(group.value)?.selected" class="byok-cloud-state">
               <Icon name="status.success" size="sm" />
               {{ t('profileByokUi.enabled') }}
             </span>
-            <ActionButton v-else fit variant="secondary" :disabled="saving" @click="selectCloudVoice">
+            <ActionButton v-else fit variant="secondary" :disabled="saving" @click="selectCloud(group.value)">
               {{ t('profileByokUi.useCloudVoice') }}
             </ActionButton>
           </div>
@@ -48,7 +48,7 @@
             <div class="byok-card">
               <div class="byok-card-head">
                 <div class="byok-card-main">
-                  <div class="byok-name">{{ providerLabel(item.provider) }}<span v-if="item.model"> · {{ item.model }}</span><template v-if="item.capability === 'llm'"><span v-for="dim in mediaDimensions.filter(entry => item[entry.key])" :key="dim.key" class="byok-capability-tag">{{ t(dim.labelKey) }}</span></template></div>
+                  <div class="byok-name">{{ providerLabel(item.provider) }}<span v-if="item.model"> · {{ item.provider === 'volcengine' ? seedreamModelLabel(item.model) : item.model }}</span><template v-if="item.capability === 'llm'"><span v-for="dim in mediaDimensions.filter(entry => item[entry.key])" :key="dim.key" class="byok-capability-tag">{{ t(dim.labelKey) }}</span></template></div>
                   <div class="byok-meta">{{ displayInterfaceFor(item) }} · {{ item.has_value ? t('profileByokUi.encrypted') : t('profileByokUi.noCredential') }}</div>
                 </div>
               </div>
@@ -72,7 +72,9 @@
             <div class="byok-form-grid">
               <SpeechModelFields v-if="editors[item.id].capability === 'speech_to_text'" :draft="editors[item.id]" v-model:api-key="editors[item.id].value" :keep-key="true" :load-models="() => loadSpeechModels(editors[item.id])" />
               <template v-else-if="editors[item.id].capability === 'image_generation'">
-                <ImageGenerationDestination v-model:base-url="editors[item.id].base_url" :disabled="saving || testing !== null">
+                <ImageGenerationDestination v-model:base-url="editors[item.id].base_url" v-model:model="editors[item.id].model" :provider="editors[item.id].provider"
+                  :api-key="editors[item.id].value" :fetch-models="() => readModelDirectory(editors[item.id])"
+                  @change-provider="Object.assign(editors[item.id], $event, { value: '' })" :disabled="saving || testing !== null">
                   <input v-model="editors[item.id].value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKeyKeep')" />
                 </ImageGenerationDestination>
               </template>
@@ -109,7 +111,9 @@
       <template v-if="newEditor">
           <SpeechModelFields v-if="newEditor.capability === 'speech_to_text'" :draft="newEditor" v-model:api-key="newEditor.value" :load-models="() => loadSpeechModels(newEditor)" />
           <template v-else-if="newEditor.capability === 'image_generation'">
-            <ImageGenerationDestination v-model:base-url="newEditor.base_url" :disabled="saving || testing !== null">
+            <ImageGenerationDestination v-model:base-url="newEditor.base_url" v-model:model="newEditor.model" :provider="newEditor.provider"
+                  :api-key="newEditor.value" :fetch-models="() => readModelDirectory(newEditor)"
+                  @change-provider="Object.assign(newEditor, $event, { value: '' })" :disabled="saving || testing !== null">
               <input v-model="newEditor.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKey')" />
             </ImageGenerationDestination>
           </template>
@@ -170,6 +174,7 @@ import ModelSettingsDialog from './ModelSettingsDialog.vue'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import SpeechModelFields from '@/components/common/models/SpeechModelFields.vue'
+import { seedreamModelLabel } from '@gugu/core/models/seedream'
 import ImageGenerationDestination from '@/components/common/models/ImageGenerationDestination.vue'
 import ProviderSelect from '@/components/common/models/ProviderSelect.vue'
 import InterfaceTypeSelect from '@/components/common/models/InterfaceTypeSelect.vue'
@@ -272,7 +277,7 @@ const props = defineProps({
   onboarding: { type: Boolean, default: false },
   defaultModelCatalog: { type: Object as PropType<{ defaultId: string | null; items: Array<{ id: string; model: string }> }>, default: undefined },
   changingDefault: { type: Boolean, default: false },
-  deviceApi: { type: Object as PropType<Pick<typeof byokApi, 'create' | 'update' | 'remove' | 'test' | 'testPreview' | 'modelsPreview'> & Partial<Pick<typeof byokApi, 'capabilities' | 'mediaCapabilityProbe'>> & { list(): Promise<Awaited<ReturnType<typeof byokApi.list>> & { cloudVoice?: { selected: boolean } }>; selectCloudVoice?(): Promise<unknown> }>, default: undefined },
+  deviceApi: { type: Object as PropType<Pick<typeof byokApi, 'create' | 'update' | 'remove' | 'test' | 'testPreview' | 'modelsPreview'> & Partial<Pick<typeof byokApi, 'capabilities' | 'mediaCapabilityProbe'>> & { list(): Promise<Awaited<ReturnType<typeof byokApi.list>> & { cloudVoice?: { selected: boolean }; cloudImage?: { selected: boolean } }>; selectCloudImage?(): Promise<unknown>; selectCloudVoice?(): Promise<unknown> }>, default: undefined },
 })
 const emit = defineEmits<{ selectDefaultModel: [id: string] }>()
 const visibleGroups = computed(() => groups.filter(group =>
@@ -411,6 +416,7 @@ function isMinimaxAsr(draft: Pick<Editor, 'capability' | 'provider'>) {
   return draft.capability === 'speech_to_text' && draft.provider === 'minimax'
 }
 function providerLabel(value: string) {
+  if (value === 'volcengine') return t('profileByokUi.imageGenerationArk')
   const provider = modelProviders.find(item => item.value === (value === 'glm-coding' ? 'glm' : value))
   return provider ? t(provider.labelKey) : value
 }
@@ -478,14 +484,21 @@ function keyRequiredFor(draft: Pick<Editor, 'capability' | 'provider' | 'base_ur
   if (draft.provider === 'ollama') return childSelectionFor(draft) === 'cloud'
   return true
 }
+async function readModelDirectory(draft: Editor) {
+  const result = await modelApi.modelsPreview({
+    provider: draft.provider, base_url: draft.base_url, api_format: draft.api_format,
+    api_key: draft.value, credential_id: draft.id, ...deviceOptions(draft),
+  })
+  return result.models
+}
+
 async function fetchModels() {
   const draft = editor.value || newEditor.value
   if (!draft || !draft.provider) return
   if (modelMenuOpen.value && !modelLoading.value) { modelMenuOpen.value = false; return }
   modelLoading.value = true; modelError.value = ''; modelMenuOpen.value = true
   try {
-    const result = await modelApi.modelsPreview({ provider: draft.provider, base_url: draft.base_url, api_format: draft.api_format, api_key: draft.value, credential_id: draft.id, ...deviceOptions(draft) })
-    modelOptions.value = result.models
+    modelOptions.value = await readModelDirectory(draft)
     if (!modelOptions.value.length) modelError.value = t('profileByokUi.noModels')
   } catch (e) { modelOptions.value = []; modelError.value = e instanceof Error ? e.message : '获取模型列表失败' }
   finally { modelLoading.value = false }
@@ -540,14 +553,20 @@ async function probeCardMediaAll(item: Item) {
   finally { mediaTesting.value = null }
 }
 const cloudVoice = ref<{ selected: boolean }>()
-async function selectCloudVoice() {
-  if (saving.value || !props.deviceApi?.selectCloudVoice) return
+const cloudImage = ref<{ selected: boolean }>()
+function cloudFor(capability: string) {
+  if (capability === 'image_generation') return cloudImage.value
+  if (capability === 'speech_to_text') return cloudVoice.value
+}
+async function selectCloud(capability: string) {
+  const select = capability === 'image_generation' ? props.deviceApi?.selectCloudImage : props.deviceApi?.selectCloudVoice
+  if (saving.value || !select) return
   saving.value = true
   message.value = ''
   messageParts.value = []
-  messageCapability.value = 'speech_to_text'
+  messageCapability.value = capability
   try {
-    await props.deviceApi.selectCloudVoice()
+    await select()
     await load()
     notifyModelConfigChanged()
   } catch (cause) {
@@ -559,8 +578,9 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = props.deviceApi ? await props.deviceApi.list() : { ...await byokApi.list(), cloudVoice: undefined }
+    const result = props.deviceApi ? await props.deviceApi.list() : { ...await byokApi.list(), cloudVoice: undefined, cloudImage: undefined }
     cloudVoice.value = result.cloudVoice
+    cloudImage.value = result.cloudImage
     items.value = result.items as Item[]
     needsReconfigure.value = result.status === 'needs_reconfigure'
     hasLoaded.value = true
@@ -656,6 +676,7 @@ async function toggle(item: Item) {
   try {
     const updated = await modelApi.update(item.id, { enabled: !item.enabled })
     Object.assign(item, updated)
+    if (item.capability === 'image_generation' && cloudImage.value) cloudImage.value.selected = !updated.enabled
     if (updated.enabled) {
       if (item.capability === 'speech_to_text' && cloudVoice.value) cloudVoice.value.selected = false
       for (const row of items.value) {

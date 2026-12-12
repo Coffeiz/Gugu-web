@@ -1,5 +1,5 @@
 import type { BindRemoteRequest } from '../shared/remote-request.js'
-import { byokCommand, byokList, byokSummary, byokTest, type ByokCommand, type ByokResult } from './contracts.js'
+import { byokCommand, byokList, byokModels, byokSummary, byokTest, type ByokCommand, type ByokResult } from './contracts.js'
 
 export class RemoteByokError extends Error {
   constructor(readonly code: string, message: string) {
@@ -49,6 +49,7 @@ function route(command: ByokCommand) {
     case 'list': return { path: base, method: 'GET', schema: byokList }
     case 'create': return { path: command.makeDefault ? base : base + '/saved', method: 'POST', schema: byokSummary }
     case 'update': return { path: base + '/' + command.id, method: 'PATCH', schema: byokSummary }
+    case 'models-preview': return { path: base + '/models-preview', method: 'POST', schema: byokModels }
     case 'test-preview': return { path: base + '/test-preview', method: 'POST', schema: byokTest }
     case 'test': return { path: base + '/' + command.id + '/test', method: 'POST', schema: byokTest }
     case 'bind': return { path: base + '/' + command.id + '/default', method: 'PUT' }

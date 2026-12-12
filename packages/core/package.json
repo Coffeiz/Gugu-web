@@ -78,6 +78,7 @@
     "./im/attention/defaults": "./dist/im/attention/defaults.js",
     "./im/attention/algorithm": "./dist/im/attention/algorithm.js",
     "./im/attention/dev-sandbox": "./dist/im/attention/dev-sandbox.js",
+    "./models/seedream": "./dist/agent/providers/volcengine/models.js",
     "./byok/contracts": "./dist/byok/contracts.js",
     "./byok/desktop-inference": "./dist/byok/desktop-inference.js",
     "./byok/client": "./dist/byok/client.js",

@@ -1,3 +1,4 @@
+import { createRuntimeLog } from '@gugu/log/runtime'
 import { createDroppedFileReferences } from '../src/main/files/dropped-references.js'
 import { createLocalWorkspaceSync } from '../src/main/auth/local-seed.js'
 import { resourceHandlers } from '../src/main/mcp/ipc.js'
@@ -333,8 +334,11 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
     const worker = join(root, 'worker.mjs')
     writeFileSync(worker, `
-      import { parentPort } from 'node:worker_threads'
-      parentPort.once('message', () => { throw new Error('合成私有异常') })
+      import { parentPort, workerData } from 'node:worker_threads'
+      parentPort.on('message', frame => {
+        if (workerData.initialize) throw new Error('合成私有异常')
+        parentPort.postMessage({ id: frame.id, result: 42 })
+      })
       parentPort.postMessage({ event: 'ready', ownerId: 'fixture', schemaVersion: ${JSON.stringify(String(CORE_SCHEMA_VERSION))} })
     `)
     const report = vi.fn()
@@ -347,9 +351,81 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await expect.poll(() => report.mock.calls).toEqual([
         ['host.core_worker_exit', { exitCode: 1, code: 'uncaught_exception',
           frames: expect.arrayContaining([expect.stringMatching(/^worker\.mjs:\d+:\d+$/)]) }],
+        ['host.core_recovered'],
       ])
-      await expect(host.request('agent.sessions.events', { id: 1, after: 0 })).rejects.toMatchObject({ code: 'closed' })
+      await expect(host.request('agent.sessions.events', { id: 1, after: 0 })).resolves.toBe(42)
       expect(stopped).toHaveBeenCalledTimes(1)
+    } finally { await host.close() }
+  })
+  it('已提交的对话在回执丢失后自动恢复，收据可查且不重复写入', async () => {
+    const root = directory()
+    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const source = pathToFileURL(resolve(dirname(entry), '../worker.js')).href
+    const worker = join(root, 'lost-reply.mjs')
+    writeFileSync(worker, `
+      import { parentPort, workerData } from 'node:worker_threads'
+      const send = parentPort.postMessage.bind(parentPort)
+      let appendId
+      parentPort.on('message', frame => {
+        if (frame.method === 'agent.sessions.append') appendId = frame.id
+      })
+      parentPort.postMessage = frame => {
+        if (workerData.initialize && appendId && frame.id === appendId && 'result' in frame) return
+        send(frame)
+      }
+      await import(${JSON.stringify(source)})
+    `)
+    const lines: string[] = []
+    const report = createRuntimeLog({ regular: line => lines.push(line), diagnostic: () => {} })
+    const host = await CoreHost.launch(process.execPath, entry, join(root, 'core.db'),
+      undefined, undefined, undefined, worker, desktopAgentRuntimeModule, report)
+    try {
+      const { id } = await host.request<{ id: number }>('agent.sessions.create', { title: '合成会话' })
+      const operationId = randomUUID()
+      await expect(host.request('agent.sessions.append', { id, text: '合成问题', reply: '合成回答' }, operationId))
+        .rejects.toMatchObject({ code: 'unknown_result', operationId })
+      await expect.poll(() => lines.some(line => JSON.parse(line).event === 'host.core_recovered'), { timeout: 10000 }).toBe(true)
+      expect(lines.map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({
+        event: 'host.core_timeout',
+        attributes: { code: 'watchdog_timeout', rpcMethod: 'agent.sessions.append', elapsedMs: expect.any(Number) },
+      }))
+      expect(lines.join('')).not.toContain(operationId)
+      expect(lines.join('')).not.toContain('合成问题')
+      await expect(host.request('operations.get', { operation_id: operationId })).resolves.toMatchObject({ method: 'agent.sessions.append' })
+      const history = await host.request<{ messages: unknown[] }>('agent.sessions.history', { id })
+      expect(history.messages).toHaveLength(2)
+    } finally { await host.close() }
+  }, 30000)
+  it('云生图双向分片保持大图完整，失败时保留安全提示', async () => {
+    const root = directory()
+    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const worker = join(root, 'cloud-image.mjs')
+    writeFileSync(worker, `
+      import { parentPort } from 'node:worker_threads'
+      import { createHash } from 'node:crypto'
+      parentPort.postMessage({ event: 'ready', ownerId: 'fixture', schemaVersion: ${JSON.stringify(String(CORE_SCHEMA_VERSION))} })
+      parentPort.on('message', frame => {
+        if (frame.event === 'host_response') {
+          parentPort.postMessage({ id: frame.requestId, result: frame.error?.message ??
+            createHash('sha256').update(frame.result.images[0]).digest('hex') })
+        } else if (frame.method === 'runtime.close') parentPort.postMessage({ id: frame.id, result: null })
+        else parentPort.postMessage({ event: 'host_request', requestId: frame.id,
+          method: 'agent.media.generateCloudImage', params: { references: ['a'.repeat(500000)], prompt: '合成测试' } })
+      })
+    `)
+    const image = Buffer.alloc(4398630, 7).toString('base64')
+    const host = await CoreHost.launch(process.execPath, entry, join(root, 'core.db'), undefined, undefined, undefined, worker)
+    let calls = 0
+    host.setHostRequestHandler(async ({ method, params }) => {
+      expect(method).toBe('agent.media.generateCloudImage')
+      expect(params).toEqual({ references: ['a'.repeat(500000)], prompt: '合成测试' })
+      if (++calls === 2) throw new DesktopError('invalid_request', '咕咕云余额不足')
+      return { images: [image] }
+    })
+    try {
+      await expect(host.request('schedules.claim')).resolves.toBe(createHash('sha256').update(image).digest('hex'))
+      await expect(host.request('schedules.claim')).resolves.toBe('咕咕云余额不足')
+      expect(calls).toBe(2)
     } finally { await host.close() }
   })
   it('聊天可接收文件夹引用，目录替换后旧引用失效', async () => {

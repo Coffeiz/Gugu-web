@@ -1,5 +1,6 @@
 import type {ProviderConfig,ProviderHttpRequest,ProviderTransport} from '../providers/contracts.js'
 import {providerDiagnosticRequest} from '../providers/diagnostics.js'
+import {arkImageModelIds} from '../providers/volcengine/model-list.js'
 import {adapterFor} from '../providers/registry.js'
 
 export interface LlmModelDirectoryInput {provider?:string;base_url?:string;api_key?:string;api_format?:string}
@@ -13,6 +14,10 @@ export function llmModelDirectoryRequest(input:LlmModelDirectoryInput):ProviderH
  if(config.provider==='qwen'&&config.api_format==='dashscope'){
   const base=config.base_url==='https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'?'https://dashscope.aliyuncs.com/compatible-mode/v1':config.base_url
   return llmModelDirectoryRequest({...config,base_url:base,api_format:'openai'})
+ }
+ if(config.api_format==='ark-image'){
+  try{return providerDiagnosticRequest(config,'models')}
+  catch{throw new LlmModelDirectoryError(400,'请填写火山方舟官方接口及有效的 API Key')}
  }
  // Python Ollama native目录忽略凭据，既不发送Authorization也不校验未使用的key。
  const native=adapterFor(config).name==='ollama'
@@ -97,7 +102,8 @@ export function createLlmModelDirectory(createTransport:()=>ProviderTransport){
    const decoder=new TextDecoder('utf-8',{fatal:true});let body='',bytes=0
    for await(const chunk of response.body){if(signal.aborted)throw new Error('请求已取消');bytes+=chunk.byteLength;if(bytes>64*1024*1024)throw new Error('模型目录过大');body+=decoder.decode(chunk,{stream:true})}
    body+=decoder.decode()
-   return {models:models(decode(body)),source:'provider' as const}
+   const payload=decode(body)
+   return {models:input.api_format==='ark-image'?arkImageModelIds(payload):models(payload),source:'provider' as const}
   }catch(error){if(error instanceof LlmModelDirectoryError)throw error;throw new LlmModelDirectoryError(502,'获取模型列表失败，请检查地址和网络')}
   finally{try{await response?.cancel()}finally{await transport.close?.()}}
  }

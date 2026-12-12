@@ -1116,7 +1116,7 @@ else {
         ...pairingHandlers('qq', qqPairing, qqGateway.health),
         ...agentModelHandlers(agentModel),
         ...auxiliaryModelHandlers(dataDirectory, safeStorage, resolveModelProxy,
-          () => host.request('agent.memory.invalidateEmbedding'), cloudVoice),
+          () => host.request('agent.memory.invalidateEmbedding'), cloudVoice, cloudImage),
         ...files.handlers,
         ...desktopMail.handlers,
         [DESKTOP_CHANNELS.syncLocalWorkspace]: target => {

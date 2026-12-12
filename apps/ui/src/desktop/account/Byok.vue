@@ -6,6 +6,7 @@ import ImageGenerationDestination from '@/components/common/models/ImageGenerati
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { desktopRemoteByok } from '@desktop/bridge/bridge'
+import { seedreamModelLabel } from '@gugu/core/models/seedream'
 import type { ByokCommand, ByokSummary } from '@gugu/core/byok/contracts'
 
 const props = defineProps({ origin: { type: String, required: true }, accountId: { type: String, required: true } })
@@ -76,6 +77,15 @@ function setCapability(value: string) {
   }
 }
 
+async function fetchArkModels() {
+  const result = await request({ action: 'models-preview', input: {
+    provider: draft.provider, api_format: draft.api_format, base_url: draft.base_url,
+    model: draft.model, api_key: draft.value, credential_id: editing.value ?? undefined,
+  } })
+  if (!result || !('models' in result)) throw new Error(t('profileByokUi.imageGenerationLoadFailed'))
+  return result.models
+}
+
 function testImageGeneration() {
   void perform(async () => {
     const result = await request({ action: 'test-preview', input: {
@@ -135,7 +145,7 @@ onMounted(() => void perform(refresh))
     <template v-else>
       <ul v-if="items.length" class="items">
         <li v-for="item in items" :key="item.id">
-          <strong>{{ item.provider }} {{ item.model }}</strong>
+          <strong>{{ item.provider }} {{ item.provider === 'volcengine' ? seedreamModelLabel(item.model) : item.model }}</strong>
           <span>{{ capabilities.find(entry => entry.value === item.capability)?.label }}</span>
           <div class="actions">
             <ActionButton fit variant="secondary" :disabled="busy" @click="edit(item)">{{ $t('pageUi.edit') }}</ActionButton>
@@ -147,7 +157,8 @@ onMounted(() => void perform(refresh))
       <form @submit.prevent="save">
         <h3>{{ editing === null ? $t('pageUi.addCredential') : $t('pageUi.editCredential') }}</h3>
         <label>{{ $t('pageUi.capabilities') }} <SelectPopup :model-value="draft.capability" @update:model-value="setCapability" :options="capabilities" :disabled="busy || editing !== null" /></label>
-        <ImageGenerationDestination v-if="draft.capability === 'image_generation'" v-model:base-url="draft.base_url" :disabled="busy">
+        <ImageGenerationDestination v-if="draft.capability === 'image_generation'" v-model:base-url="draft.base_url" v-model:model="draft.model" :provider="draft.provider"
+                  :api-key="draft.value" :fetch-models="fetchArkModels" @change-provider="Object.assign(draft, $event, { value: '' })" :disabled="busy">
           <label>{{ $t('pageUi.apiKey') }} <input v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
         </ImageGenerationDestination>
         <template v-else>

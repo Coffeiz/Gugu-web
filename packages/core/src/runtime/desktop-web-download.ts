@@ -31,11 +31,29 @@ const extensions = new Map([
   ['text/plain', 'txt'], ['text/html', 'html'], ['text/csv', 'csv'],
 ])
 
-export function createDesktopWebDownload(options: {
+type DesktopDownloadDestination = {
   dataRoot: string
-  authorized(identity: RunIdentity): Promise<boolean>
   readTarget(signal: AbortSignal, folderPath?: string): Promise<unknown>
   commit(input: { target: string; stage: string; filename: string; folderPath?: string }, signal: AbortSignal): Promise<unknown>
+}
+
+/** 已选定的个人文件目录通过桌面 Host 原子提交，Worker 只接触暂存正文。 */
+export function desktopDownloadWriter(options: Pick<DesktopDownloadDestination, 'dataRoot' | 'commit'>, target: string, folderPath?: string) {
+  return async (filename: string, data: AsyncIterable<Uint8Array>, signal: AbortSignal) => {
+    const directory = await mkdtemp(join(options.dataRoot, stagingPrefix))
+    try {
+      await pipeline(Readable.from(data, { objectMode: false }),
+        createWriteStream(join(directory, 'body'), { flags: 'wx', mode: 0o600 }), { signal })
+      signal.throwIfAborted()
+      await options.commit({ filename, target, stage: basename(directory), ...(folderPath === undefined ? {} : { folderPath }) }, signal)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+}
+
+export function createDesktopWebDownload(options: DesktopDownloadDestination & {
+  authorized(identity: RunIdentity): Promise<boolean>
   open: WebDownloadPort['open']
 }) {
   return createWebDownloadTool({
@@ -50,17 +68,7 @@ export function createDesktopWebDownload(options: {
       return {
         capacity: agentDownloadsLimit,
         store: (file, scope, call) => saveAgentDownloadTo(file.name, file.data, scope, call,
-          () => options.authorized(scope.identity), async (filename, data, signal) => {
-            const directory = await mkdtemp(join(options.dataRoot, stagingPrefix))
-            try {
-              await pipeline(Readable.from(data, { objectMode: false }),
-                createWriteStream(join(directory, 'body'), { flags: 'wx', mode: 0o600 }), { signal })
-              signal.throwIfAborted()
-              await options.commit({ filename, target, stage: basename(directory), ...(folderPath === undefined ? {} : { folderPath }) }, signal)
-            } finally {
-              await rm(directory, { recursive: true, force: true })
-            }
-          }, `/personal/${folderPath ?? 'download'}`),
+          () => options.authorized(scope.identity), desktopDownloadWriter(options, target, folderPath), `/personal/${folderPath ?? 'download'}`),
       }
     },
   })

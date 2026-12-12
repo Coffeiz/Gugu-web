@@ -1,3 +1,5 @@
+import { cloudImageFrames, CloudImageParts } from '@gugu/core/desktop/host-rpc'
+import { once } from 'node:events'
 import type { RuntimeLog } from '@gugu/log/runtime'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, realpath, readdir } from 'node:fs/promises'
@@ -161,6 +163,9 @@ export class CoreHost {
   private count = 0
   private sequence = 0
   private healthy = true
+  private recoveryFailed = false
+  private imageChunksAvailable = false
+  private imageInputs = new Map<number, CloudImageParts>()
   private agentChunksAvailable = false
   private undoAvailable = false
   private calendarAvailable = false
@@ -250,6 +255,7 @@ export class CoreHost {
       )
         throw new DesktopError('startup_failed', 'Core 数据库或运行时无法通过启动校验')
       if (typeof ready.ownerId === 'string' && /^[0-9a-f-]{36}$/u.test(ready.ownerId)) host.ownerId = ready.ownerId
+      host.imageChunksAvailable = ready.capabilities.includes('cloud_image_chunks_v1')
       host.agentChunksAvailable = ready.capabilities.includes('agent_response_chunks_v1')
       host.undoAvailable = ready.capabilities.includes('undo_mind_v1')
       host.calendarAvailable = ready.capabilities.includes('calendar_v1')
@@ -264,6 +270,7 @@ export class CoreHost {
   private fail() {
     for (const controller of this.hostControllers.values()) controller.abort()
     this.hostControllers.clear()
+    this.imageInputs.clear()
     this.healthy = false
     if (!this.stopped) this.child.kill()
     if (this.waiting) {
@@ -288,6 +295,17 @@ export class CoreHost {
         const frame: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
         if (!frame || typeof frame !== 'object' || Array.isArray(frame)) throw new Error()
         const message = frame as Record<string, unknown>
+        if (message.v === 2 && message.event === 'core_timeout'
+          && typeof message.method === 'string' && typeof message.phase === 'string'
+          && typeof message.elapsedMs === 'number') {
+          this.report?.('host.core_timeout', { code: message.phase, rpcMethod: message.method, elapsedMs: message.elapsedMs })
+          continue
+        }
+        if (message.v === 2 && message.event === 'core_recovery' && typeof message.ok === 'boolean') {
+          this.recoveryFailed = !message.ok
+          this.report?.(message.ok ? 'host.core_recovered' : 'host.core_recovery_failed')
+          continue
+        }
         if (message.v === 2 && message.event === 'core_worker_exit'
           && typeof message.exitCode === 'number' && Number.isSafeInteger(message.exitCode)
           && typeof message.reason === 'string' && ['out_of_memory', 'uncaught_exception', 'unexpected_exit', 'watchdog_timeout'].includes(message.reason)) {
@@ -307,7 +325,20 @@ export class CoreHost {
           continue
         }
         if (message.v === 2 && message.event === 'host_cancel' && typeof message.requestId === 'number') {
+          this.imageInputs.delete(message.requestId)
           this.hostControllers.get(message.requestId)?.abort()
+          continue
+        }
+        if (message.v === 2 && message.event === 'image_request_chunk' && this.imageChunksAvailable
+          && typeof message.requestId === 'number' && Number.isSafeInteger(message.requestId) && message.requestId > 0) {
+          const id = message.requestId
+          const parts = this.imageInputs.get(id) ?? new CloudImageParts('image_request_chunk')
+          const params = parts.append(message)
+          if (!params) this.imageInputs.set(id, parts)
+          else {
+            this.imageInputs.delete(id)
+            void this.answerHostRequest(id, 'agent.media.generateCloudImage', params)
+          }
           continue
         }
         if (message.v === 2 && message.event === 'host_request'
@@ -363,7 +394,7 @@ export class CoreHost {
   }
   private notifyStopped(): void {
     for (const listener of this.stopListeners) { try { listener() } catch { /* 停机清理不能阻断其他监听器。 */ } }
-    this.stopListeners.clear()
+    if (this.stopped) this.stopListeners.clear()
   }
   onStopped(listener: () => void): () => void {
     if (this.stopped) { listener(); return () => {} }
@@ -404,17 +435,29 @@ export class CoreHost {
         ? error.message : '桌面 Agent 宿主能力执行失败'
       response = { v: 2, event: 'host_response', requestId: id, error: { code, message } }
     }
-    this.hostControllers.delete(id)
-    if (controller.signal.aborted) return
+    if (controller.signal.aborted) {
+      this.hostControllers.delete(id)
+      return
+    }
     let line: string
     try {
       line = JSON.stringify(response) + '\n'
-      if (Buffer.byteLength(line) > MAX_FRAME) throw new Error()
+      if (Buffer.byteLength(line) > MAX_FRAME) {
+        if (!this.imageChunksAvailable || method !== 'agent.media.generateCloudImage' || !response.result) throw new Error()
+        for (const part of cloudImageFrames('image_response_chunk', id, response.result)) {
+          if (!this.healthy || controller.signal.aborted) return
+          if (!this.child.stdin.write(JSON.stringify(part) + '\n'))
+            await once(this.child.stdin, 'drain', { signal: controller.signal })
+        }
+        return
+      }
     } catch {
       line = JSON.stringify({ v: 2, event: 'host_response', requestId: id,
         error: { code: 'invalid_request', message: '桌面 Agent 宿主响应超出长度限制' } }) + '\n'
+    } finally {
+      this.hostControllers.delete(id)
     }
-    if (!this.healthy || !this.child.stdin.write(line)) return
+    if (!this.healthy || controller.signal.aborted || !this.child.stdin.write(line)) return
   }
   request<T = unknown>(method: string, params: Record<string, unknown> = {}, callerOperationId?: string): Promise<T> {
     if (this.closing || !this.healthy)
@@ -523,12 +566,14 @@ export class CoreHost {
             schema_upgrade_required: '本地数据库与当前版本不兼容，请使用匹配的桌面版本，或备份后执行数据库升级',
             database_in_use: '数据库正由其他运行时使用，请先关闭其他实例',
             storage_error: '本地数据操作失败，请刷新数据确认状态',
-            closed: '本地数据进程已停止，请重新启动应用后查看已保存的回复',
+            closed: this.recoveryFailed ? '本地数据恢复失败，请重新启动应用' : '本地数据连接中断，请稍后重新查看已保存的回复',
           }
-          if (undoWrite && (error.code === 'storage_error' || error.code === 'closed'))
+          if (error.code === 'closed' && operationId)
+            throw new DesktopError('unknown_result', '写入结果未确认，请查询操作收据或重新读取数据，勿重复提交', operationId)
+          if (undoWrite && error.code === 'storage_error')
             throw new DesktopError('unknown_result', '撤销结果未确认，请查询操作收据或重新读取数据，勿重复提交', operationId)
           if (error.code === 'busy' && (error.message === '本地数据队列等待超时，请重试'
-            || error.message === '本地请求暂时超时，请重试'))
+            || error.message === '本地请求暂时超时，请重试' || error.message === '本地数据正在恢复，请稍后重试'))
             throw new DesktopError('busy', error.message)
           if (Object.hasOwn(messages, error.code))
             throw new DesktopError(error.code, messages[error.code]!, undefined)

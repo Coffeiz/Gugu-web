@@ -1,14 +1,11 @@
+import { saveAgentDownload } from './files/downloads.js'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { createImageGenerationTool, MINIMAX_IMAGE_MODEL, minimaxImageOrigin, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
+import { createImageGenerationTool, imageGenerationDestination, imageGenerationConfirmationSummary, type ImageGenerationPorts } from '@gugu/core/tools/media-generation'
 import type { Pool } from 'pg'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
 import { createConfiguredByokEnvelope } from '../../byok/crypto.js'
 import { createByokGateReader } from '../../byok/policy.js'
 import type { EmbeddingCredentialEnvelope } from '../../byok/store.js'
-import { createPostgresAgentAttachmentUploadOperations } from '../attachments/persistence.js'
 import type { AgentDispatchLease } from '../run/dispatch.js'
 import type { createWebAgentToolConfirmation } from './confirm.js'
 import { readActiveImagePreset } from './image-presets.js'
@@ -40,32 +37,32 @@ export async function bindWebImageGeneration(options: {
     return identity.ownerId === owner && identity.sessionId === lease.identity.sessionId
       && identity.runId === lease.identity.runId && await options.authorize()
   }
-  const readBinding = async () => {
+  const readBinding = async (): ReturnType<ImageGenerationPorts['binding']> => {
     const document = readConfigOverride(configurationPath)
-    const rows = enabled() ? (await pool.query<EmbeddingCredentialEnvelope & { id: string; base_url: string }>(
-      `SELECT c.id,c.base_url,c.encrypted_value,c.nonce,c.encrypted_data_key,c.key_version
+    const rows = enabled() ? (await pool.query<EmbeddingCredentialEnvelope & {
+      id: string; provider: string; api_format: string; model: string; base_url: string
+    }>(
+      `SELECT c.id,c.provider,c.api_format,c.model,c.base_url,c.encrypted_value,c.nonce,c.encrypted_data_key,c.key_version
        FROM user_provider_credentials c JOIN users u ON u.id=c.user_id
-       WHERE c.user_id=$1 AND c.capability='image_generation' AND c.enabled IS TRUE AND c.provider='minimax'
-       AND c.api_format='minimax-image' AND c.model=$2 AND u.is_active IS TRUE
-       AND COALESCE(u.account_status,'active')='active' ORDER BY c.id LIMIT 1`,
-      [owner, MINIMAX_IMAGE_MODEL])).rows : []
+       WHERE c.user_id=$1 AND c.capability='image_generation' AND c.enabled IS TRUE
+       AND u.is_active IS TRUE AND COALESCE(u.account_status,'active')='active' ORDER BY c.id LIMIT 1`,
+      [owner])).rows : []
     const [row] = rows
-    if (!row) {
-      const preset = readActiveImagePreset(document)
-      if (!preset) return null
-      try {
-        const apiKey = await createConfiguredByokEnvelope(env).decrypt(preset.credential)
-        return /^[\x21-\x7e]+$/u.test(apiKey)
-          ? { apiKey, baseUrl: preset.base_url, version: createHash('sha256').update(JSON.stringify(preset)).digest('hex') } : null
-      } catch { return null }
-    }
-    const baseUrl = minimaxImageOrigin(row.base_url)
-    if (!baseUrl) return null
+    const preset = row ? undefined : readActiveImagePreset(document)
+    const config = row ?? preset
+    if (!config) return null
+    const target = imageGenerationDestination(row ?? (preset && {
+      ...preset, api_format: preset.provider === 'volcengine' ? 'ark-image' : 'minimax-image',
+    }) ?? {})
+    if (!target || (target.provider === 'volcengine' && lease.input.source !== 'web')) return null
     try {
-      const apiKey = await createConfiguredByokEnvelope(env).decrypt({
+      const credential = row ? {
         ciphertext: row.encrypted_value, nonce: row.nonce, encryptedDataKey: row.encrypted_data_key, keyVersion: row.key_version,
-      })
-      return /^[\x21-\x7e]+$/u.test(apiKey) ? { apiKey, baseUrl, version: createHash('sha256').update(JSON.stringify(row)).digest('hex') } : null
+      } : preset!.credential
+      const apiKey = await createConfiguredByokEnvelope(env).decrypt(credential)
+      if (!/^[\x21-\x7e]+$/u.test(apiKey)) return null
+      const binding = { apiKey, baseUrl: target.base_url, version: createHash('sha256').update(JSON.stringify(config)).digest('hex') }
+      return target.provider === 'volcengine' ? { ...binding, provider: target.provider, model: target.model } : binding
     } catch { return null }
   }
   if (!await options.authorizeConfiguration()) return
@@ -74,7 +71,6 @@ export async function bindWebImageGeneration(options: {
   const binding: ImageGenerationPorts['binding'] = async (identity, signal) =>
     await authorize(identity, signal) ? await readBinding() : null
   const media = createWebMediaReaders({ authorize, currentSessionOnly: true, mount: options.mount, attachments: { pool, download: options.download } })
-  const upload = createPostgresAgentAttachmentUploadOperations(pool, options.storageRoot)
   return createImageGenerationTool({
     core, authorize, binding, withTransport: options.withTransport,
     async openReference(reference, scope, call) {
@@ -86,7 +82,7 @@ export async function bindWebImageGeneration(options: {
       if (!confirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }
       const args = createHash('sha256').update(JSON.stringify(call.input)).digest('hex')
       const snapshot = { targetsDigest: fingerprint, versionsDigest: selected.version, targetIds: {},
-        displaySummary: `将向 MiniMax 发送 ${references} 张参考图并请求生成 ${count} 张图片，可能产生费用` }
+        displaySummary: imageGenerationConfirmationSummary(selected, references, count) }
       if (!scope.resolution) {
         const result = await confirmation.gate.prepare(call, scope, args, snapshot)
         return result.ok ? { kind: 'waiting', interaction: result.value } : { error: '无法申请生图确认' }
@@ -95,21 +91,10 @@ export async function bindWebImageGeneration(options: {
       return result.ok && await core.db.transaction().execute(tx => confirmation.claim(tx, result.value, scope.signal))
         ? true : { error: '生图权限、配置或参考图已变化，请重新发起' }
     },
-    async store(identity, image, ordinal, signal) {
-      const directory = await mkdtemp(join(tmpdir(), 'gugu-generated-image-'))
-      try {
-        const path = join(directory, 'image')
-        const name = `生成图片 ${ordinal}`
-        await writeFile(path, image.bytes, { mode: 0o600, signal })
-        if (!await authorize(identity, signal)) throw new Error('生图授权已变化')
-        const file = await upload.stage(owner, {
-          path, name, ext: image.extension, mime: image.mime, size: image.bytes.length, voice: false,
-          generatedFor: { sessionId: identity.sessionId, runId: identity.runId, messageId: lease.input.userMessageId,
-            token: lease.token, fence: lease.fence },
-        })
-        return { attach_id: file.attach_id, name, ext: image.extension, kind: 'image', size_bytes: image.bytes.length,
-          img_width: image.width, img_height: image.height }
-      } finally { await rm(directory, { recursive: true, force: true }) }
+    async store(scope, call, name, bytes) {
+      const saved = await saveAgentDownload(options.storageRoot, name, [bytes], scope, call,
+        () => authorize(scope.identity, scope.signal))
+      return saved.value
     },
   }, selected)
 }

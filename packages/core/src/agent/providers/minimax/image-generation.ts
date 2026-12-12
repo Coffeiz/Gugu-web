@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { imageSize } from 'image-size'
 import { z } from 'zod'
-import type { ProviderHttpResponse, ProviderTransport } from '../contracts.js'
+import type { ProviderTransport } from '../contracts.js'
+import { downloadGeneratedImageBytes, imageReference, imageResponseBytes, type GenerationImage } from '../media/image-generation.js'
+export type { GenerationImage, ImageReference } from '../media/image-generation.js'
 import { byteSource, prepareMultipartBody } from '../media.js'
 
 export const MINIMAX_IMAGE_MODEL = 'MiniMax-H3-Image'
@@ -13,14 +15,10 @@ export function minimaxImageOrigin(value: string | undefined): string | null {
 }
 export const MAX_REFERENCE_IMAGE_BYTES = 64 * 1024 * 1024
 
-const reference = z.union([
-  z.strictObject({ path: z.string().min(1).max(2048) }),
-  z.strictObject({ attach_id: z.string().regex(/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/u) }),
-])
 const dimensions = (value: string, separator: string) => value.split(separator).map(Number)
 export const minimaxImageInput = z.strictObject({
   prompt: z.string().trim().min(1).refine(value => [...value].length <= 32_000),
-  reference_images: z.array(reference).min(1).max(16).optional(),
+  reference_images: z.array(imageReference).min(1).max(16).optional(),
   n: z.number().int().min(1).max(4).optional(),
   size: z.string().regex(/^(?:auto|[1-9]\d{0,7}x[1-9]\d{0,7})$/u)
     .describe('用户指定像素尺寸时填写宽x高，例如 2048x2048。填写具体尺寸时省略 aspect_ratio 和 area。').optional(),
@@ -45,9 +43,6 @@ export const minimaxImageInput = z.strictObject({
   }
 })
 export type MiniMaxImageInput = z.infer<typeof minimaxImageInput>
-export type ImageReference = z.infer<typeof reference>
-export type GenerationImage = { bytes: Uint8Array; mime: string; extension: string; width: number; height: number }
-
 export function inspectGenerationImage(bytes: Uint8Array, referenceImage = false): GenerationImage {
   const { type, width, height } = imageSize(bytes)
   const format = type === 'jpg' ? ['image/jpeg', 'jpg']
@@ -57,21 +52,6 @@ export function inspectGenerationImage(bytes: Uint8Array, referenceImage = false
     ? Math.min(width, height) < 128 || Math.max(width, height) > 8192 || Math.max(width, height) > 4 * Math.min(width, height)
     : width * height > 20_000_000)) throw new Error('图片格式或尺寸不受支持')
   return { bytes, mime: format[0]!, extension: format[1]!, width, height }
-}
-
-async function responseBytes(response: ProviderHttpResponse, limit: number, signal: AbortSignal) {
-  try {
-    if (Number(response.headers['content-length']) > limit) throw new Error('图片响应超过大小限制')
-    const chunks: Uint8Array[] = []
-    let size = 0
-    for await (const chunk of response.body) {
-      signal.throwIfAborted()
-      size += chunk.byteLength
-      if (size > limit) throw new Error('图片响应超过大小限制')
-      chunks.push(chunk)
-    }
-    return Buffer.concat(chunks, size)
-  } finally { await response.cancel() }
 }
 
 export async function prepareMiniMaxImageRequest(input: MiniMaxImageInput, images: readonly GenerationImage[], apiKey: string, baseUrl: string) {
@@ -97,15 +77,11 @@ export async function prepareMiniMaxImageRequest(input: MiniMaxImageInput, image
       return { status: 'rejected' as const, statusCode: response.status }
     }
     const { data } = z.object({ data: z.array(z.object({ url: z.string().optional(), error: z.unknown().optional() })).length(fields.n) })
-      .parse(JSON.parse((await responseBytes(response, 256 * 1024, signal)).toString('utf8')))
+      .parse(JSON.parse((await imageResponseBytes(response, 256 * 1024, signal)).toString('utf8')))
     return { status: 'accepted' as const, links: data.map(item => item.error ? null : item.url ?? null) }
   }
 }
 
 export async function downloadMiniMaxImage(transport: ProviderTransport, link: string, signal: AbortSignal): Promise<GenerationImage> {
-  const url = new URL(link)
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) throw new Error('图片下载地址无效')
-  const response = await transport.request({ url: url.href, method: 'GET', headers: {}, timeoutMs: 60_000 }, signal)
-  if (response.status !== 200) { await response.cancel(); throw new Error('图片下载失败') }
-  return inspectGenerationImage(await responseBytes(response, 24 * 1024 * 1024, signal))
+  return inspectGenerationImage(await downloadGeneratedImageBytes(transport, link, signal))
 }

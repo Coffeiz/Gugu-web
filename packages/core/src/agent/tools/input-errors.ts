@@ -145,6 +145,14 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
     next_action: missing.length ? `请补齐必填字段：${missing.join('、')}。如果当前对话没有提供且无法可靠推断，请先向用户询问，不要提交空参数重试。` : '请根据 issues 修正参数后再调用；不要重复提交相同参数，也不要猜测用户未提供的值。',
   }
   const repair = hints(schema, issues, input)
+  const properties = object(schema.properties) ? schema.properties : {}
+  if (schema.additionalProperties === false && !schema.patternProperties
+    && issues.some(item => item.path === '$' && item.rule === 'additionalProperties')) {
+    const allowed = Object.keys(properties)
+    repair.push(allowed.length
+      ? `当前工具只接受这些顶层字段：${allowed.join('、')}。请移除列表之外的字段并修正其他报错。`
+      : '当前工具不接受顶层字段，请使用空对象。')
+  }
   if (tool.name === 'ask_user' && object(input) && (input.kind === 'questions' || Object.hasOwn(input, 'questions'))) {
     const properties = object(schema.properties) ? schema.properties : {}
     if (!Object.hasOwn(properties, 'questions')) {
@@ -162,7 +170,6 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
     repair.push('stages 使用名称数组 ["开发","上线"]，或对象数组 [{"label":"开发","todos":["接口"]}]；重排现有阶段可带 key。', '请使用扁平数组，不要嵌套数组或继续添加 item/block 包装；保留全部待处理项。')
     payload.next_action = '请按 schema_hints 重建报错数组后再调用；不要重复提交相同参数。'
   }
-  const properties = object(schema.properties) ? schema.properties : {}
   if (issues.some(item => { const field = properties[item.path]; return item.rule === 'type' && object(field) && field.type === 'string' && object(input) && typeof input[item.path] === 'boolean' })) payload.next_action = '请按 schema_hints 把布尔值改成对应的字符串后重试，不要再次传入裸 true/false。'
   if (repair.length) payload.schema_hints = repair
   return { kind: 'completed', value: payload, successful: false, mutated: false, executed: false }

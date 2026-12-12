@@ -1,4 +1,5 @@
 import { localizedToolStatusLabel } from '../messages/messageDisplay'
+import { queueGeneratedImageMotion } from '../messages/generatedImageMotion'
 import { ref, type Ref } from 'vue'
 import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
 import { i18n, translateAgentError } from '@/i18n'
@@ -450,6 +451,10 @@ export function useChatStream(options: {
             else if (delta[0]?.role === 'tool') delta[0]._replayedTool = false
             const reply = delta.find(message => message.role === 'ai')
             if (reply?.text) reply.streaming = true
+            if (evt.replayed !== true && reply?.generatedImageToolCallId && reply.files?.length
+              && !messages.value.some(message => message._syncKey === reply._syncKey && message.files?.length)) {
+              queueGeneratedImageMotion(reply.files)
+            }
             messages.value = mergeSessionMessageDelta(messages.value, delta)
             if (item.kind === 'assistant') {
               const previous = messages.value[syncAiIndex()]

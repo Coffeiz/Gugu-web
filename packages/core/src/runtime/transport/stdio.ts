@@ -1,3 +1,4 @@
+import { cloudImageFrames, CloudImageParts } from '../cloud-image-frames.js'
 import { closeDesktopTerminal } from '../desktop-terminal.js'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -58,19 +59,23 @@ async function main(): Promise<number> {
   const onWorkerExit = (exitCode: number, reason: string, frames: readonly string[]) => {
     if (protocol === 2) void send({ v: protocol, event: 'core_worker_exit', exitCode, reason, frames }).catch(() => {})
   }
+  const options = {
+    exclusive: true, onWorkerExit, ownerId, autoRecover: protocol === 2,
+    onTimeout(method: string, phase: string, elapsedMs: number) {
+      // 仅发送通过 desktopFrame 方法白名单的命令名，不发送参数或操作标识。
+      if (protocol === 2) void send({ v: protocol, event: 'core_timeout', method, phase, elapsedMs }).catch(() => {})
+    },
+    onRecovery(ok: boolean) {
+      void send({ v: protocol, event: 'core_recovery', ok }).catch(() => {})
+    },
+    ...(workerEntry ? { workerEntry: resolve(workerEntry) } : {}),
+    ...(agentRuntimeModule ? { agentRuntimeModule: resolve(agentRuntimeModule) } : {}),
+  }
   let runtime: LocalRuntime
   try {
     runtime = await (existsSync(database)
-      ? LocalRuntime.open(database, {
-          exclusive: true, onWorkerExit, ownerId,
-          ...(workerEntry ? { workerEntry: resolve(workerEntry) } : {}),
-        ...(agentRuntimeModule ? { agentRuntimeModule: resolve(agentRuntimeModule) } : {}),
-        })
-      : LocalRuntime.initialize(database, {
-          exclusive: true, onWorkerExit, ownerId,
-          ...(workerEntry ? { workerEntry: resolve(workerEntry) } : {}),
-        ...(agentRuntimeModule ? { agentRuntimeModule: resolve(agentRuntimeModule) } : {}),
-        }))
+      ? LocalRuntime.open(database, options)
+      : LocalRuntime.initialize(database, options))
   } catch (error) {
     await send({ v: protocol, event: 'failed', error: visible(error) })
     return 2
@@ -80,7 +85,7 @@ async function main(): Promise<number> {
     event: 'ready',
     ...(protocol === 2
       ? {
-          capabilities: ['operation_receipts', 'undo_mind_v1', 'calendar_v1', 'mind_notes_v1', 'mind_canvases_v1', 'agent_response_chunks_v1'],
+          capabilities: ['operation_receipts', 'undo_mind_v1', 'calendar_v1', 'mind_notes_v1', 'mind_canvases_v1', 'agent_response_chunks_v1', 'cloud_image_chunks_v1'],
           schema: runtime.schemaVersion,
           ownerId: runtime.ownerId,
           nodeVersion: process.versions.node,
@@ -94,7 +99,7 @@ async function main(): Promise<number> {
   const unsubscribeMemory = protocol === 2 ? runtime.onAgentMemoryChanged(() => {
     void send({ v: protocol, event: 'agent_memory_changed' }).catch(() => {})
   }) : undefined
-  const pendingHostRequests = new Map<number, { resolve(value: unknown): void; reject(error: unknown): void; dispose(): void }>()
+  const pendingHostRequests = new Map<number, { image?: CloudImageParts; resolve(value: unknown): void; reject(error: unknown): void; dispose(): void }>()
   const unsubscribeHost = protocol === 2 ? runtime.onHostRequest(request => new Promise((resolve, reject) => {
     if (pendingHostRequests.has(request.requestId)) {
       reject(new CoreError('invalid_request', '桌面 Agent 宿主请求标识重复'))
@@ -108,14 +113,24 @@ async function main(): Promise<number> {
     const frame = { v: protocol, event: 'host_request', requestId: request.requestId,
       method: request.method, params: request.params }
     // 宿主请求超限时在本地拒绝，避免错误响应帧被桌面端误认为协议已失步。
-    if (Buffer.byteLength(JSON.stringify(frame)) + 1 > MAX_FRAME) {
+    const image = request.method === 'agent.media.generateCloudImage'
+    const chunked = Buffer.byteLength(JSON.stringify(frame)) + 1 > MAX_FRAME
+    if (chunked && !image) {
       reject(new CoreError('invalid_request', '桌面 Agent 宿主请求超出协议限制'))
       return
     }
     request.signal.addEventListener('abort', abort, { once: true })
     const dispose = () => request.signal.removeEventListener('abort', abort)
-    pendingHostRequests.set(request.requestId, { resolve, reject, dispose })
-    void send(frame).catch(() => {
+    pendingHostRequests.set(request.requestId, { resolve, reject, dispose,
+      ...(image ? { image: new CloudImageParts('image_response_chunk') } : {}) })
+    const transfer = async () => {
+      if (!chunked) return send(frame)
+      for (const part of cloudImageFrames('image_request_chunk', request.requestId, request.params)) {
+        if (request.signal.aborted) return
+        await send(part)
+      }
+    }
+    void transfer().catch(() => {
       pendingHostRequests.delete(request.requestId)
       dispose()
       reject(new CoreError('storage_error', '桌面 Agent 宿主请求无法发送'))
@@ -142,11 +157,24 @@ async function main(): Promise<number> {
         try {
           const request: unknown = JSON.parse(decoder.decode(bytes))
           if (protocol === 2 && request && typeof request === 'object' && !Array.isArray(request)
-            && 'event' in request && request.event === 'host_response'
+            && 'event' in request && (request.event === 'host_response' || request.event === 'image_response_chunk')
             && 'requestId' in request && Number.isSafeInteger(request.requestId) && (request.requestId as number) > 0) {
             const response = request as { requestId: number; result?: unknown; error?: { code?: unknown; message?: unknown } }
             const hostRequest = pendingHostRequests.get(response.requestId)
             if (!hostRequest) continue
+            if (request.event === 'image_response_chunk') {
+              try {
+                if (!hostRequest.image) throw new Error()
+                const result = hostRequest.image.append(request)
+                if (!result) continue
+                hostRequest.resolve(result)
+              } catch {
+                hostRequest.reject(new CoreError('invalid_request', '云端图片传输不完整'))
+              }
+              pendingHostRequests.delete(response.requestId)
+              hostRequest.dispose()
+              continue
+            }
             if (Object.hasOwn(response, 'result') === Object.hasOwn(response, 'error')) throw new Error()
             if (Object.hasOwn(response, 'error') && (typeof response.error?.code !== 'string' || typeof response.error?.message !== 'string')) throw new Error()
             pendingHostRequests.delete(response.requestId)

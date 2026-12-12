@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { agentApi, CLIENT_ID, trackApi } from '@/services/api'
 import { useChatStream } from '@/components/common/gugu-chat/conversation/useChatStream'
+import { takeGeneratedImageMotion } from '@/components/common/gugu-chat/messages/generatedImageMotion'
 import { mapSessionMessageDelta, mergeSessionMessageDelta } from '@/components/common/gugu-chat/sessions/sessionMessageSync'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 
@@ -676,6 +677,22 @@ describe('useChatStream 展示事件与生命周期', () => {
       .toEqual([['past', true], ['live', false]])
     expect(options.setStatus).not.toHaveBeenCalledWith({ kind: 'text', label: historyLabel })
     expect(options.setStatus).toHaveBeenCalledWith({ kind: 'text', label: liveLabel })
+  })
+
+  it('只给实时成图标记一次完成动效，历史回放直接显示结果', async () => {
+    const options = createOptions([])
+    const result = (id: string, sequence: number) => item(id, 'assistant', sequence, {
+      generatedImageToolCallId: id, files: [{ attach_id: id, kind: 'image' }],
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      { type: 'display_event', replayed: true, item: result('past', 1) },
+      { type: 'display_event', item: result('live', 2) },
+      { type: 'done' },
+    ])))
+    await useChatStream(options).resumeStream(42)
+    const files = options.messages.value.flatMap(message => message.files ?? [])
+    expect(files.map(takeGeneratedImageMotion)).toEqual([false, true])
+    expect(files.map(takeGeneratedImageMotion)).toEqual([false, false])
   })
 
   it('工具事件状态和刷新后的卡片都使用管理员覆盖标签', async () => {

@@ -29,6 +29,10 @@ function requestLocalFile<T>(request: Parameters<typeof requestDesktopFile>[0]) 
 }
 
 export const desktopPathFileAccess: PathFileAccess = {
+  sandboxContentUrl(path, download) {
+    const relativePath = /^\/personal\/(.+)$/u.exec(path)?.[1]
+    if (relativePath) return contentUrl({ directoryId: 'personal', relativePath }, download)
+  },
   resolveLibraryLink: url => requestLocalFile({ action: 'resolve-library-link', url }),
   watchDirectoryUrl: file => isLocalFile(file) ? contentUrl(file) + '&watch=1' : pathFilesApi.watchDirectoryUrl(file),
   async fileRevision(file, signal) {

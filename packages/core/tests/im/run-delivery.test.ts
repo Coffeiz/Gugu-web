@@ -323,8 +323,8 @@ test('多轮正文、文件与终态累计附件逐项去重，不发送token和
   assert.equal(f.sent.length, 3)
 })
 
-test('生图批次逐张投递，终态重复引用不重发', async () => {
-  const files = [{ kind: 'image', attach_id: 'a'.repeat(16) }, { kind: 'image', attach_id: 'b'.repeat(16) }]
+test('新生成的路径图片和历史生图附件都可投递，终态重复引用不重发', async () => {
+  const files = [{ kind: 'image', file_path: '/personal/download/生成图片.png' }, { kind: 'image', attach_id: 'b'.repeat(16) }]
   const artifact = { kind: 'generated_images', files }
   const f = deliveryFixture([
     event(1, 'tool_done', { name: 'generate_image', status: 'success', artifact }),

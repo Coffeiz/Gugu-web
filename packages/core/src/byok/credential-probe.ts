@@ -2,7 +2,7 @@ import { isOpenAiFileAsr, transcribeOpenAiAsr } from '../agent/providers/openai/
 import { createHash } from 'node:crypto'
 import { dashscopeAsrServiceForModel, deepResearchProbe, listProviderModels, normalizedApiKey, providerDiagnosticRequest, similarImageProbe, transcribeDashscopeAsr, transcribeDeepSeekAsr, transcribeMiniMax, type AsrDependencies, type CompatibleAsrDependencies, type ProviderConfig, type ProviderHttpResponse, type ProviderTransport } from '../agent/providers/index.js'
 import { createNodeProviderProbeTransport } from '../agent/providers/transport/node.js'
-import { MINIMAX_IMAGE_MODEL, minimaxImageOrigin } from '../agent/providers/minimax/image-generation.js'
+import { imageGenerationDestination } from '../agent/providers/media/image-destination.js'
 import { redactToolError } from '../agent/core.js'
 
 export interface CredentialProbeInput {
@@ -65,24 +65,39 @@ function providerErrorStatus(error: unknown): number {
   return Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0
 }
 
-/** 只读模型目录用来验证鉴权，目录是否含 H3 与生图额度无关。 */
+/** 使用只读模型目录验证鉴权，避免预览配置时产生生图费用。 */
 async function imageGenerationCredentialProbe(input: CredentialProbeInput, transport: ProviderTransport) {
-  const origin = minimaxImageOrigin(input.baseUrl)
-  if (!origin || input.provider !== 'minimax' || input.apiFormat !== 'minimax-image' || input.model !== MINIMAX_IMAGE_MODEL)
-    return { ok: false, status: 0, detail: '', message: '请选择 MiniMax H3 生图模型及国内或海外官方地址' }
+  const target = imageGenerationDestination({
+    provider: input.provider, api_format: input.apiFormat, base_url: input.baseUrl, model: input.model,
+  })
+  if (!target) return { ok: false, status: 0, detail: '', message: '请选择受支持的生图模型及官方接口' }
+  const name = target.provider === 'volcengine' ? '火山方舟' : 'MiniMax'
   try {
     const apiKey = normalizedApiKey(input.apiKey)
     if (!apiKey) return { ok: false, status: 0, detail: '', message: '请填写 API Key 后再测试' }
-    await listProviderModels({
-      provider: 'minimax', api_format: 'openai', model: MINIMAX_IMAGE_MODEL,
-      base_url: origin + '/v1', api_key: apiKey, timeout_ms: 8_000,
-    }, { transport, digest: requestDigest }, AbortSignal.timeout(8_000))
-    return { ok: true, status: 200, detail: '', message: 'MiniMax 凭据验证通过（未发起生图，未验证生图权限或额度）' }
+    const signal = AbortSignal.timeout(8_000)
+    if (target.provider === 'volcengine') {
+      const response = await transport.request({
+        url: target.base_url + '/api/v3/models', method: 'GET',
+        headers: { Authorization: `Bearer ${apiKey}` }, timeoutMs: 8_000,
+      }, signal)
+      await response.cancel()
+      if (response.status !== 200) return {
+        ok: false, status: response.status, detail: '', message: response.status === 401 || response.status === 403
+          ? '火山方舟鉴权失败，请检查 API Key 和账户权限' : '无法验证火山方舟凭据，请检查网络或账户状态',
+      }
+    } else {
+      await listProviderModels({
+        provider: 'minimax', api_format: 'openai', model: target.model,
+        base_url: target.base_url + '/v1', api_key: apiKey, timeout_ms: 8_000,
+      }, { transport, digest: requestDigest }, signal)
+    }
+    return { ok: true, status: 200, detail: '', message: `${name} 凭据验证通过（未发起生图，未验证生图权限或额度）` }
   } catch (error) {
     const status = providerErrorStatus(error)
     const message = status === 401 || status === 403
-      ? 'MiniMax 鉴权失败，请检查 API Key 和国内或海外地址'
-      : '无法验证 MiniMax 凭据，请检查接口地址或网络'
+      ? `${name} 鉴权失败，请检查 API Key 和接口地址`
+      : `无法验证 ${name} 凭据，请检查接口地址或网络`
     return { ok: false, status, detail: '', message }
   }
 }

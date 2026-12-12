@@ -204,6 +204,8 @@ export function visibleError(error: unknown): {
       busy: '本地数据队列已满',
       database_in_use: '数据库正由其他运行时使用，请先关闭其他实例',
     }
+    if (error.code === 'busy' && ['本地数据正在恢复，请稍后重试', '本地数据队列等待超时，请重试', '本地请求暂时超时，请重试'].includes(error.message))
+      return { code: 'busy', message: error.message }
     if (messages[error.code]) return { code: error.code, message: messages[error.code]! }
     if (error.code === 'closed') return { code: 'closed', message: '本地数据进程已停止' }
     if (error.code === 'storage_error')

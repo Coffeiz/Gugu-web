@@ -2,6 +2,7 @@ import { hasInjectionContext, inject, type InjectionKey } from 'vue'
 import { pathFilesApi } from '@/services/api'
 
 export interface PathFileAccess {
+  sandboxContentUrl?: (path: string, download?: boolean) => string | undefined
   watchDirectoryUrl?: typeof pathFilesApi.watchDirectoryUrl
   fileRevision?: (file: Parameters<typeof pathFilesApi.contentUrl>[0], signal: AbortSignal) => Promise<string | undefined>
   downloadArchive?: typeof pathFilesApi.downloadArchive

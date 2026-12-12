@@ -1,27 +1,33 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { MINIMAX_IMAGE_MODEL, minimaxImageOrigin } from '@gugu/core/tools/media-generation'
+import { imageGenerationDestination } from '@gugu/core/tools/media-generation'
 import { mutateConfigOverride, readConfigOverride, type ConfigDocument } from '../../../adapters/config/config-override-file.js'
 import { createPosixConfigFileLock } from '../../../adapters/config/posix-config-lock.js'
 import { createConfiguredByokEnvelope } from '../../byok/crypto.js'
 
 const destination = z.object({
-  provider: z.literal('minimax'),
-  base_url: z.string().max(500).transform((value, ctx) => {
-    const origin = minimaxImageOrigin(value)
-    if (origin) return origin
-    ctx.addIssue({ code: 'custom', message: '请选择 MiniMax 官方接口地址' })
-    return z.NEVER
-  }),
-  model: z.literal(MINIMAX_IMAGE_MODEL),
+  provider: z.enum(['minimax', 'volcengine']),
+  base_url: z.string().max(500),
+  model: z.string().max(200),
 })
+
+function presetTarget(fields: z.infer<typeof destination>) {
+  return imageGenerationDestination({ ...fields, api_format: fields.provider === 'minimax' ? 'minimax-image' : 'ark-image' })
+}
+
+function normalizedPreset<T extends z.infer<typeof destination>>(fields: T, ctx: z.RefinementCtx) {
+  const target = presetTarget(fields)
+  if (target) return { ...fields, base_url: target.base_url }
+  ctx.addIssue({ code: 'custom', message: '请选择受支持的生图模型及官方接口' })
+  return z.NEVER
+}
 const key = z.string().trim().max(4096).regex(/^[\x21-\x7e]*$/u)
-const presetDraft = destination.extend({ api_key: key }).strict()
-const probeDraft = destination.extend({ preset_id: z.uuid().optional(), api_key: key }).strict()
+const presetDraft = destination.extend({ api_key: key }).strict().transform(normalizedPreset)
+const probeDraft = destination.extend({ preset_id: z.uuid().optional(), api_key: key }).strict().transform(normalizedPreset)
 const envelope = z.object({
   ciphertext: z.string(), nonce: z.string(), encryptedDataKey: z.string(), keyVersion: z.number().int(),
 })
-const presetSchema = destination.extend({ id: z.uuid(), credential: envelope })
+const presetSchema = destination.extend({ id: z.uuid(), credential: envelope }).transform(normalizedPreset)
 const collectionSchema = z.object({ active_id: z.uuid().nullable(), items: z.array(presetSchema) })
 type ImagePreset = z.infer<typeof presetSchema>
 
@@ -68,7 +74,7 @@ export function createImagePresetStore(path: string, env: NodeJS.ProcessEnv) {
     const replacement = api_key ? await encrypt(api_key) : undefined
     return mutate(collection => {
       const saved = id ? find(collection.items, id) : undefined
-      if (!replacement && saved?.base_url !== fields.base_url)
+      if (!replacement && (saved?.provider !== fields.provider || saved.base_url !== fields.base_url))
         throw new ImagePresetError(422, '请为选定的接口地址填写 API Key')
       const credential = replacement ?? saved?.credential
       if (!credential) throw new ImagePresetError(422, '请填写 API Key')
@@ -109,12 +115,12 @@ export function createImagePresetStore(path: string, env: NodeJS.ProcessEnv) {
       let apiKey = api_key
       if (!apiKey && preset_id) {
         const saved = find(readCollection(readConfigOverride(path)).items, preset_id)
-        if (saved.base_url !== base_url) throw new ImagePresetError(422, '请为选定的接口地址填写 API Key')
+        if (saved.provider !== provider || saved.base_url !== base_url) throw new ImagePresetError(422, '请为选定的接口地址填写 API Key')
         try { apiKey = await createConfiguredByokEnvelope(env).decrypt(saved.credential) }
         catch { throw new ImagePresetError(422, '凭据无法读取，请重新填写 API Key') }
       }
       if (!apiKey) throw new ImagePresetError(422, '请填写 API Key')
-      return { provider, model, baseUrl: base_url, apiKey, apiFormat: 'minimax-image', capability: 'image_generation' as const }
+      return { provider, model, baseUrl: base_url, apiKey, apiFormat: provider === 'minimax' ? 'minimax-image' : 'ark-image', capability: 'image_generation' as const }
     },
   }
 }

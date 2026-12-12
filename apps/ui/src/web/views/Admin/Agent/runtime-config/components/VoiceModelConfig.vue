@@ -17,7 +17,7 @@
       :credential="item.api_key || t(item.has_api_key ? 'profileByokUi.encrypted' : 'agent.unsetKey')"
       :actions="[
         { id: 'edit', label: t('agent.edit'), run: () => openEdit(item) },
-        { id: 'test', label: t(testing ? 'agent.testing' : 'agent.test'), disabled: testing, run: () => test({ ...item, api_key: '' }) },
+        { id: 'test', label: t(testingId === item.id ? 'agent.testing' : 'agent.test'), disabled: testingId !== null, run: () => test({ ...item, api_key: '' }) },
         item.id === activeId
           ? { id: 'deactivate', label: t('agentConfigUi.voiceDeactivate'), disabled: !!activatingId, run: confirmDeactivate }
           : { id: 'activate', variant: 'activate', label: t(activatingId === item.id ? 'agent.switching' : 'agentConfigUi.voiceUse'), disabled: !!activatingId, run: () => activate(item.id) },
@@ -28,7 +28,7 @@
       <div v-if="message && !editorOpen" class="llm-msg" :class="{ 'llm-msg--error': messageIsError }" role="status">{{ message }}</div>
     </template>
   </ModelPresetList>
-  <VoicePresetEditor :allow-local="allowLocal" :show="editorOpen" :draft="draft" :is-new="isNew" :saving="saving" :testing="testing" :error="error" :message="message" :load-models="() => loadModels(draft)" @close="editorOpen = false" @save="saveDraft" @test="testDraft" />
+  <VoicePresetEditor :allow-local="allowLocal" :show="editorOpen" :draft="draft" :is-new="isNew" :saving="saving" :testing="testingId !== null" :error="error" :message="message" :load-models="() => loadModels(draft)" @close="editorOpen = false" @save="saveDraft" @test="testDraft" />
 </template>
 
 <script setup lang="ts">
@@ -45,7 +45,7 @@ const { t } = useI18n()
 defineProps({ allowLocal: { type: Boolean, default: true } })
 
 const voice = useVoicePresets()
-const { items, activeId, loading, saving, activatingId, deletingId, testing, error, message, messageIsError, fetchItems, save, activate, deactivate, remove, test, loadModels, resetFeedback } = voice
+const { items, activeId, loading, saving, activatingId, deletingId, testingId, error, message, messageIsError, fetchItems, save, activate, deactivate, remove, test, loadModels, resetFeedback } = voice
 const editorOpen = ref(false)
 const isNew = ref(true)
 const draft = ref<VoicePresetDraft>(emptyDraft())

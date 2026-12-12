@@ -1,4 +1,5 @@
-import { MINIMAX_IMAGE_MODEL, minimaxImageOrigin } from '@gugu/core/tools/media-generation'
+import { imageGenerationDestination } from '@gugu/core/tools/media-generation'
+import { SEEDREAM_IMAGE_MODEL } from '@gugu/core/models/seedream'
 import { createHash } from 'node:crypto'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import {
@@ -42,11 +43,6 @@ function auxiliaryConfig(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capa
 }
 
 function destination(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capability'>): string {
-  if (draft.api_format === 'minimax-image') {
-    const origin = draft.provider === 'minimax' && minimaxImageOrigin(draft.base_url)
-    if (!origin) throw new DesktopError('invalid_request', '请选择 MiniMax 国内或海外接口地址')
-    return origin
-  }
   const config = auxiliaryConfig(draft)
   let url: URL
   try {
@@ -77,12 +73,11 @@ function destination(draft: Omit<DesktopAuxiliaryModelDraft, 'value' | 'capabili
 
 function normalizeDraft(input: DesktopAuxiliaryModelDraft, saved?: StoredModel, clearLocalKey = false): DesktopAuxiliaryModelDraft {
   if (input.capability === 'image_generation') {
-    const origin = minimaxImageOrigin(input.base_url)
-    if (input.provider !== 'minimax' || input.api_format !== 'minimax-image' || input.model !== MINIMAX_IMAGE_MODEL
-      || !origin) throw new DesktopError('invalid_request', '仅支持 MiniMax H3 生图模型及官方接口')
-    const value = resolveKey(input.value, input.provider, origin, saved)
+    const target = imageGenerationDestination(input)
+    if (!target) throw new DesktopError('invalid_request', '请选择受支持的生图模型及官方接口')
+    const value = resolveKey(input.value, target.provider, target.base_url, saved)
     if (!value) throw new DesktopError('invalid_request', '请填写 API Key')
-    return { ...input, base_url: origin, value, dimensions: null }
+    return { ...input, ...target, value, dimensions: null }
   }
   const allowed = input.capability === 'speech_to_text' ? speechProviders : embeddingProviders
   const formats = input.capability === 'embedding' ? ['', 'openai', ...(input.provider === 'ollama' ? ['native'] : [])]
@@ -139,9 +134,11 @@ export function createDesktopImageGenerationResolver(directory: string, encrypti
   const store = auxiliaryStore(directory, encryption)
   return async () => {
     const model = (await store.read())?.items.find(item => item.enabled && item.capability === 'image_generation')
-    if (!model?.value || model.provider !== 'minimax' || model.model !== MINIMAX_IMAGE_MODEL
-      || !minimaxImageOrigin(model.base_url) || model.api_format !== 'minimax-image') return null
-    return { apiKey: model.value, baseUrl: model.base_url, version: createHash('sha256').update(JSON.stringify(model)).digest('hex') }
+    if (!model?.value) return null
+    const target = imageGenerationDestination(model)
+    if (!target) return null
+    return { provider: target.provider, model: target.model, apiKey: model.value, baseUrl: target.base_url,
+      version: createHash('sha256').update(JSON.stringify(model)).digest('hex') }
   }
 }
 
@@ -256,6 +253,7 @@ export function auxiliaryModelHandlers(
   directory: string, encryption: Parameters<typeof createEncryptedDesktopStore>[2],
   resolveProxy?: ResolveProxy,
   onEmbeddingChanged?: () => Promise<unknown>, cloud?: DesktopCloudVoice,
+  cloudImage?: { configuration(): Promise<unknown> },
 ): IpcHandlers {
   const store = auxiliaryStore(directory, encryption)
   const read = async (): Promise<ReturnType<typeof desktopAuxiliaryModelStorage.parse>> => await store.read() ?? { nextId: 1, items: [] }
@@ -289,13 +287,24 @@ export function auxiliaryModelHandlers(
       const command = parsed.data
       switch (command.action) {
         case 'list': {
-          const [state, scope] = await Promise.all([read(), cloud?.availableScope()])
+          const [state, scope, image] = await Promise.all([
+            read(), cloud?.availableScope(), cloudImage?.configuration().catch(() => null),
+          ])
           const cloudSelected = await cloud?.selected(state.cloudVoiceScope) === true
           const items = state.items.map(summary)
           if (cloudSelected) for (const item of items) if (item.capability === 'speech_to_text') item.enabled = false
           const voiceAvailable = cloudSelected ? scope === state.cloudVoiceScope
             : items.some(item => item.enabled && item.capability === 'speech_to_text' && supportsConfiguredVoiceModel(item))
-          return { enabled: true, items, voiceAvailable, ...(scope ? { cloudVoice: { selected: cloudSelected } } : {}) }
+          const localImage = items.some(item => item.capability === 'image_generation' && item.enabled)
+          return { enabled: true, items, voiceAvailable, ...(scope ? { cloudVoice: { selected: cloudSelected } } : {}),
+            ...(image ? { cloudImage: { selected: !localImage } } : {}) }
+        }
+        case 'selectCloudImage': {
+          if (!await cloudImage?.configuration()) throw new DesktopError('model_unavailable', '咕咕云生图模型不可用')
+          return mutate(state => {
+            for (const item of state.items) if (item.capability === 'image_generation') item.enabled = false
+            return null
+          })
         }
         case 'selectCloudVoice': {
           const scope = await cloud?.availableScope()
@@ -340,7 +349,10 @@ export function auxiliaryModelHandlers(
         case 'models': {
           const { credential_id, api_key, ...input } = command.input
           const draft = { ...input, model: input.model ?? '' }
-          const baseUrl = destination(draft)
+          const ark = draft.api_format === 'ark-image'
+          const imageTarget = ark ? imageGenerationDestination({ ...draft, model: SEEDREAM_IMAGE_MODEL }) : null
+          if (ark && !imageTarget) throw new DesktopError('invalid_request', '请选择火山方舟官方接口')
+          const baseUrl = imageTarget?.base_url ?? destination(draft)
           const saved = credential_id == null ? undefined : find((await read()).items, credential_id)
           const apiKey = resolveKey(api_key, draft.provider, baseUrl, saved)
           if (!apiKey && !isLoopback(new URL(baseUrl))) throw new DesktopError('invalid_request', '请填写 API Key 后再获取模型列表')

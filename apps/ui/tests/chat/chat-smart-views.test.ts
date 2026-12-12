@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { i18n } from '@/i18n'
 import { sanitizeChatHtml } from '@/utils/markdown'
 import { renderMd, renderMdStream } from '@/components/common/gugu-chat/messages/markdown'
+import { decorateChatSources } from '@/components/common/gugu-chat/sessions/chatSources'
 
 const fence = (data: object) => ['摘要', '', '```gugu-ui', JSON.stringify(data), '```'].join('\n')
 
@@ -552,6 +553,29 @@ it('网页动作沿用聊天外链行为，无效地址不生成导航入口', (
   expect(host.textContent).toContain('普通记录')
 })
 
+it('智能视图中的链接保留完整标题和详情，同一来源在正文仍显示胶囊', () => {
+  const url = 'https://example.com/news'
+  const label = '这是一条应当在智能视图的列表中完整展示的长标题'
+  const detail = '列表中的附加说明应随标题一起保留'
+  const source = fence({ version: 1, layout: { type: 'list', items: [
+    { label, detail, action: { type: 'open-url', url } },
+  ] } }) + `\n\n来源：[示例新闻](${url})`
+  const decorated = decorateChatSources(renderMd(source), [
+    { url, title: '来源标题', site: '示例站点', summary: '', date: '' },
+  ])
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(decorated.html)
+
+  const viewLink = host.querySelector<HTMLAnchorElement>('.chat-smart-view a')
+  expect(viewLink?.href).toBe(url)
+  expect(viewLink?.target).toBe('_blank')
+  expect(viewLink?.textContent).toContain(label)
+  expect(viewLink?.textContent).toContain(detail)
+  expect(viewLink?.classList.contains('chat-source-pill')).toBe(false)
+  expect(host.querySelector<HTMLAnchorElement>('p a.chat-source-pill')?.href).toBe(url)
+  expect(decorated.groups).toHaveLength(1)
+})
+
 it('无效布局和未注册动作不生成控件', () => {
   for (const layout of [
     { type: 'button', label: '执行', action: { type: 'submit', id: 12 } },
@@ -562,6 +586,35 @@ it('无效布局和未注册动作不生成控件', () => {
     expect(host.querySelector('.chat-smart-layout-view')).toBeNull()
     expect(host.textContent).toContain(i18n.global.t('smartView.unavailable'))
   }
+})
+
+it.each([
+  { invalidField: '', expectedRows: 46, expectedNotices: 0 },
+  { invalidField: ',"detail":INVALID', expectedRows: 37, expectedNotices: 1 },
+])('新歌清单列表项漏写左花括号时恢复有效分组 %#', ({ invalidField, expectedRows, expectedNotices }) => {
+  const sections = [9, 10, 12, 8, 7].map((count, group) => ({
+    type: 'section', title: `分组 ${group + 1}`, children: [{
+      type: 'list', items: Array.from({ length: count }, (_, index) => ({
+        label: `条目 ${group + 1}-${index + 1}`,
+        detail: '合成说明包含伪结构：},"label":"文本"',
+        ...(group === 0 && index === 8 ? {} : {
+          action: { type: 'open-url', url: `https://example.com/${group + 1}/${index + 1}` },
+        }),
+      })),
+    }],
+  }))
+  const lead = { type: 'text', text: '合成推荐摘要' }
+  const fixture = { version: 1, layout: { type: 'stack', children: [lead, ...sections] } }
+  const source = JSON.stringify(fixture).replace('{"label":"条目 1-9"', '"label":"条目 1-9"' + invalidField)
+  const host = document.createElement('div')
+  host.innerHTML = sanitizeChatHtml(renderMd(['摘要', '', '```gugu-ui', source, '```', '', '补充说明'].join('\n')))
+
+  expect(host.querySelectorAll('.chat-smart-section')).toHaveLength(5)
+  expect(host.querySelectorAll('.chat-smart-row')).toHaveLength(expectedRows)
+  expect(host.querySelectorAll('.chat-smart-view-notice:not([hidden])')).toHaveLength(expectedNotices)
+  expect(host.textContent).toContain('补充说明')
+  expect(host.querySelector('.chat-smart-section:last-child a')?.getAttribute('href')).toBe('https://example.com/5/1')
+  if (!invalidField) expect([...host.querySelectorAll('.chat-smart-label')].map(node => node.textContent)).toContain('条目 1-9')
 })
 
 it('修复多个同级段落前多写的花括号并保留图表', () => {

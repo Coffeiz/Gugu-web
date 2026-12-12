@@ -186,6 +186,26 @@ it('生图凭据仅支持标准 H3，默认独立启用且切换或停用后旧�
     await request({ action: 'update', id: 1, input: { base_url: 'https://api.minimax.io/v1', value: 'rotated-synthetic-key' } })
     expect((await bind())?.baseUrl).toBe('https://api.minimax.io')
     expect((await bind())?.version).not.toBe(first?.version)
+    const ark = { provider: 'volcengine', api_format: 'ark-image',
+      model: 'doubao-seedream-5-5-261028', base_url: 'https://ark.cn-beijing.volces.com/api/v3' }
+    await expect(request({ action: 'update', id: 1, input: ark })).rejects.toMatchObject({ code: 'invalid_request' })
+    await request({ action: 'update', id: 1, input: { ...ark, value: 'synthetic-ark-key' } })
+    await expect(bind()).resolves.toMatchObject({ provider: ark.provider, model: ark.model, baseUrl: 'https://ark.cn-beijing.volces.com' })
+    await request({ action: 'update', id: 1, input: { model: 'doubao-seedream-5-0-pro-260628' } })
+    await expect(bind()).resolves.toMatchObject({ model: 'doubao-seedream-5-0-pro-260628', apiKey: 'synthetic-ark-key' })
+    await expect(request({ action: 'update', id: 1, input: { model: 'doubao-seedream-4-5-251128' } })).rejects.toMatchObject({ code: 'invalid_request' })
+    await request({ action: 'update', id: 1, input: { model: 'ep-synthetic-123' } })
+    await expect(bind()).resolves.toMatchObject({ model: 'ep-synthetic-123', apiKey: 'synthetic-ark-key' })
+    const cloud = auxiliaryModelHandlers(directory, encryption, undefined, undefined, undefined,
+      { configuration: async () => ({ managed: true, version: 'v1', priceCny: '0.02' }) })[DESKTOP_CHANNELS.auxiliaryModel]!
+    await expect(cloud({ action: 'list' })).resolves.toMatchObject({ cloudImage: { selected: false } })
+    await expect(request({ action: 'selectCloudImage' })).rejects.toMatchObject({ code: 'model_unavailable' })
+    expect(await bind()).not.toBeNull()
+    await cloud({ action: 'selectCloudImage' })
+    await expect(bind()).resolves.toBeNull()
+    await expect(cloud({ action: 'list' })).resolves.toMatchObject({ cloudImage: { selected: true } })
+    await cloud({ action: 'update', id: 1, input: { enabled: true } })
+    await expect(bind()).resolves.toMatchObject({ apiKey: 'synthetic-ark-key' })
     await request({ action: 'update', id: 1, input: { enabled: false } })
     await expect(bind()).resolves.toBeNull()
   } finally { await rm(directory, { recursive: true, force: true }) }
