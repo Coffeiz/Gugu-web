@@ -161,6 +161,24 @@ export function subagentResult(value: unknown): Record<string, unknown> | undefi
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
 }
 
+/** 只投影可由当前用户的附件或文件接口重新授权的图片，不向渲染器传递外链。 */
+export function viewedImage(input: unknown, result: unknown) {
+  const args = subagentResult(input)
+  const value = subagentResult(result)
+  if (!value || typeof value.mime !== 'string' || !/^image\/(?:jpeg|png|gif|webp)$/u.test(value.mime)) return
+  const { width, height, mime, previewReference } = value
+  if (typeof width !== 'number' || typeof height !== 'number' || !(width > 0 && height > 0)) return
+  const image = { mime, img_width: width, img_height: height, ext: mime === 'image/jpeg' ? 'jpg' : mime.slice(6) }
+  if (typeof args?.attach_id === 'string' && /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/u.test(args.attach_id))
+    return { ...image, attach_id: args.attach_id }
+  if (typeof previewReference === 'string' && /^(?:path|drop)-[A-Za-z0-9_-]{1,24000}$/u.test(previewReference))
+    return { ...image, reference: previewReference }
+  const path = value.previewPath ?? args?.path
+  if (typeof path === 'string' && /^\/(?:personal|workspace|project)\//u.test(path)
+    && !/[\\\x00-\x1f]/u.test(path) && path.slice(1).split('/').every(part => part && part !== '.' && part !== '..'))
+    return { ...image, file_path: path }
+}
+
 /** 图片附件仍走原有投递流程，状态卡只消费可公开的结果枚举。 */
 export function readImageGenerationOutcome(value: unknown) {
   const status = subagentResult(value)?.status

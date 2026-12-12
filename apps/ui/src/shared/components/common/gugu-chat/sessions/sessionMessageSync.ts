@@ -105,6 +105,7 @@ export function mapSessionMessageDelta(
         toolStatus: event.toolStatus || (event.toolResult !== undefined ? 'success' : 'running'),
         shellActivity: event.shellActivity, shellDescription: event.shellDescription,
         toolInput: event.toolInput, toolResult: event.toolResult,
+        viewedImage: event.viewedImage,
         imageGenerationOutcome: event.imageGenerationOutcome,
         toolDetailsAvailable: event.detailsAvailable,
         _toolDetailsSource: event.detailSource,

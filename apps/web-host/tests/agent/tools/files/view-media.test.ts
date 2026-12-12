@@ -131,6 +131,11 @@ test('view_media 从已固定的会话挂载读取，拒绝符号链接及范围
       async open() { throw new Error('路径查看不请求网络') },
     })] })
     const call = (path: string) => registry.tools.dispatch({ id: 'image', name: 'view_media', input: { path } }, scope)
+    const relative = await call('image.gif')
+    assert.equal(relative.kind === 'completed' && relative.successful, true)
+    if (relative.kind === 'completed') assert.deepEqual(relative.value, {
+      mime: 'image/gif', width: 2, height: 2, previewPath: '/workspace/image.gif',
+    })
     const valid = await call('/workspace/image.gif')
     assert.equal(valid.kind === 'completed' && valid.successful, true)
     if (valid.kind === 'completed') {

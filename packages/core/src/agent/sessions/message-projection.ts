@@ -1,5 +1,5 @@
 import { projectEmailComposeReceipt } from '../interactions/email-compose.js'
-import { projectToolDisplayFields, readImageGenerationOutcome } from './tool-labels.js'
+import { projectToolDisplayFields, readImageGenerationOutcome, toolDisplayIdentity, viewedImage } from './tool-labels.js'
 import { describeShellActivity } from '../shell-activity.js'
 import { replacePlatformMentionIds, sanitizeMediaPayload } from '../context/messages/index.js'
 
@@ -59,10 +59,13 @@ function projectAgentTimelineEvent(raw: unknown, messageId: number, index: numbe
     ? projectToolDisplayFields({ toolName: item.toolName, toolInput: item.toolInput, shellDescription: item.shellDescription }) : undefined
   const emailReceipt = tool?.name === 'send_email' ? projectEmailComposeReceipt(item.toolResult) : undefined
   const imageGenerationOutcome = tool?.name === 'generate_image' ? readImageGenerationOutcome(item.toolResult) : undefined
+  const image = tool?.name === 'view_media' && item.toolStatus === 'success'
+    ? viewedImage(toolDisplayIdentity(String(item.toolName), item.toolInput).input, item.toolResult) : undefined
   const shellDescription = tool?.shellDescription
   return {
     ...event,
     ...(tool?.name && tool.name !== item.toolName ? { toolDisplayName: tool.name } : {}),
+    ...(image ? { viewedImage: image } : {}),
     ...(emailReceipt ? { toolResult: emailReceipt } : {}),
     ...(imageGenerationOutcome ? { imageGenerationOutcome } : {}),
     ...(shellDescription ? { shellDescription } : {}),

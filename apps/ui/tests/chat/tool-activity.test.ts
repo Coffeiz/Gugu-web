@@ -704,3 +704,49 @@ it('多条命令缺少操作说明时使用默认名', () => {
   const translate = (key: string, values?: Record<string, string>) => i18n.global.t(key, values ?? {}, { locale: 'en-US' })
   expect(toolActivityLabel(tool, translate, key => i18n.global.te(key, 'en-US'))).toBe('Run terminal operation')
 })
+
+it('工具详情收起时仍可折叠和点击已查看图片，实时附件与历史引用按调用顺序展示', async () => {
+  const image = { mime: 'image/png', width: 120, height: 60 }
+  const attach_id = 'a'.repeat(32)
+  const tools = [
+    message(1, 'tool', { toolName: 'view_media', toolStatus: 'success', toolInput: { attach_id }, toolResult: JSON.stringify(image) }),
+    message(2, 'tool', { toolName: 'view_media', toolStatus: 'error', toolInput: { attach_id }, toolResult: image }),
+    message(3, 'tool', { toolName: 'view_media', toolStatus: 'success', toolInput: { attach_id }, toolResult: { mime: 'audio/wav' } }),
+    ...mapSessionMessageDelta({ timelineEvents: [{
+      kind: 'tool', eventId: 'view-4', toolName: 'view_media', toolStatus: 'success',
+      viewedImage: { reference: 'drop-test', ext: 'png', mime: 'image/png' },
+    }] }, () => 4, role => ({ role })),
+  ]
+  const host = document.createElement('div')
+  const onOpenFile = vi.fn(), onReferenceClick = vi.fn()
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const app = createApp({ render: () => h(GuguChatToolActivity, {
+    tools, expanded: false, expandedTools: new Set<string>(), sessionId: 10, awaitingReply: false,
+    onOpenFile, onReferenceClick,
+  }) })
+  app.provide(pathFileAccessKey, desktopPathFileAccess)
+  try {
+    app.use(i18n).mount(host)
+    const summary = host.querySelector<HTMLButtonElement>('.viewed-summary')!
+    expect(summary.textContent).toContain(i18n.global.t('chatUi.viewedImages', { count: 2 }))
+    const thumbnails = () => host.querySelectorAll('img')
+    expect(thumbnails()).toHaveLength(2)
+    thumbnails()[0]!.click()
+    expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ attach_id, img_width: 120, ext: 'png' }))
+    expect(thumbnails()[1]!.getAttribute('src')).toContain('reference=drop-test')
+    thumbnails()[1]!.dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(thumbnails()).toHaveLength(1)
+    host.querySelector<HTMLButtonElement>('button[title="' + i18n.global.t('viewerUi.imageLoadFailed') + '"]')!.click()
+    expect(onReferenceClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'drop-test', type: 'file' }))
+    summary.click()
+    await nextTick()
+    expect(thumbnails()).toHaveLength(0)
+    summary.click()
+    await nextTick()
+    expect(thumbnails()).toHaveLength(2)
+  } finally {
+    app.unmount()
+    vi.unstubAllGlobals()
+  }
+})

@@ -32,6 +32,17 @@
         <ImageGenerationStatus v-if="image" :state="image.state" :aspect-ratio="image.aspectRatio" :seed="image.seed" />
       </template>
     </div>
+    <div v-if="images.length" class="viewed-images">
+      <button type="button" class="viewed-summary" :aria-expanded="imagesOpen" @click="imagesOpen = !imagesOpen">
+        <Icon name="file.image" :size="14" />
+        {{ t('chatUi.viewedImages', { count: images.length }) }}
+        <FlipChevron :open="imagesOpen" :size="10" :transition="chevronTransition" aria-hidden="true" />
+      </button>
+      <div v-if="imagesOpen" class="viewed-strip">
+        <GuguChatViewedImage v-for="({ id, file }, index) in images" :key="id" :file="file" :index="index + 1"
+          @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)" />
+      </div>
+    </div>
   </section>
 </template>
 
@@ -42,7 +53,10 @@ import FlipChevron from '@/components/common/controls/FlipChevron.vue'
 import GuguChatActivityLine from './GuguChatActivityLine.vue'
 import GuguChatToolBubble from './GuguChatToolBubble.vue'
 import ImageGenerationStatus from '@/components/common/models/ImageGenerationStatus.vue'
-import type { ChatMessage } from '../../chatTypes'
+import Icon from '@/components/common/icons/Icon.vue'
+import GuguChatViewedImage from './GuguChatViewedImage.vue'
+import { viewedImage } from '@gugu/core/agent/sessions/tool-labels'
+import type { ChatMessage, ChatFile, ChatReference } from '../../chatTypes'
 import { formatToolDuration, imageGenerationCallKey, toolActivityIdentity, toolActivityLabel, toolGroupElapsedMs, toolImageGenerationAspectRatio, toolImageGenerationState } from './toolActivity'
 
 const props = defineProps<{
@@ -56,9 +70,17 @@ const props = defineProps<{
   replyStatus?: string
   elapsedMs?: number
 }>()
-defineEmits<{ toggle: []; detail: [id: number, expanded: boolean] }>()
+defineEmits<{ openFile: [file: ChatFile]; referenceClick: [reference: ChatReference]; toggle: []; detail: [id: number, expanded: boolean] }>()
 
 const { t, te } = useI18n()
+const imagesOpen = ref(true)
+const images = computed(() => props.tools.flatMap(tool => {
+  if (tool.toolStatus !== 'success') return []
+  const { name, input } = toolActivityIdentity(tool)
+  if (name !== 'view_media') return []
+  const file = tool.viewedImage ?? viewedImage(input, tool.toolResult)
+  return file ? [{ id: tool.id, file }] : []
+}))
 const timeline = computed(() => props.tools.map(tool => {
   const key = imageGenerationCallKey(tool, tool.toolCallId)
   const waitingForImage = tool._replayedTool === false && props.awaitingReply && Boolean(key && !props.imageResultKeys?.has(key))
@@ -208,6 +230,17 @@ onScopeDispose(() => {
 .tool-activity {
   inline-size: var(--chat-assistant-bubble-max-width, 88%);
   color: var(--content-secondary);
+}
+.viewed-summary {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 8px;
+  min-height: var(--gugu-chat-tool-capsule-min-height); cursor: pointer;
+  background: transparent; border: 0; border-radius: var(--radius-sm);
+  color: var(--content-secondary); font-size: var(--font-size-xs);
+}
+.viewed-summary:hover { background: var(--surface-soft-hover); }
+.viewed-strip {
+  display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px 14px;
+  padding-inline-start: 12px; border-inline-start: 1px solid var(--panel-divider);
 }
 .activity-timeline > .image-generation-status { margin-block-start: 5px; }
 .activity-meta, .activity-duration { font-size: var(--font-size-xs); color: var(--content-secondary); }

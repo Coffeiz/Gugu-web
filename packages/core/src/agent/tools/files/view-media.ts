@@ -144,7 +144,7 @@ export function withViewMediaReferences(base: ContextReferenceCodec,
   }
 }
 
-type OpenedMediaFile = { handle: FileHandle; size: number; name?: string }
+type OpenedMediaFile = { handle: FileHandle; size: number; name?: string; previewReference?: string; previewPath?: string }
 
 const imageExtensions = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 const extensionOf = (name: string) => /\.([a-z0-9]+)$/iu.exec(name)?.[1]?.toLowerCase() ?? ''
@@ -244,8 +244,9 @@ export function createViewMediaTool(options: ViewMediaPorts & {
       try {
         const input = value as z.infer<typeof schema>
         if (scope.resolution && !('path' in input)) return error('媒体目标或授权已变化，请重新发起操作')
+        let preview: { previewReference?: string; previewPath?: string } | undefined
         const success = (mime: string, description: string, block?: Json, dimensions?: { width: number; height: number }) => ({
-          kind: 'completed' as const, successful: true, mutated: false, value: { mime, ...dimensions },
+          kind: 'completed' as const, successful: true, mutated: false, value: { mime, ...dimensions, ...(dimensions && preview) },
           modelValue: [{ type: 'text', text: description }, ...(block ? [{ type: 'view-media-ref', id: remember(scopeKey(identity), block,
             mime.startsWith('image/') && ('attach_id' in input || 'path' in input)
               ? { ownerId: identity.ownerId, sessionId: identity.sessionId,
@@ -310,6 +311,8 @@ export function createViewMediaTool(options: ViewMediaPorts & {
             : '无法从会话工作区读取该媒体文件，请检查路径，或重新添加文件引用')
           if ('kind' in file) return file
           if ('error' in file) return error(file.error)
+          if (file.previewReference) preview = { previewReference: file.previewReference }
+          else if (file.previewPath && file.previewPath !== input.path) preview = { previewPath: file.previewPath }
           name = file.name ?? input.path
           const streamed = await streamLocalVideo(file, name)
           if (streamed) return streamed

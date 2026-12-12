@@ -794,7 +794,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const name = relativeParts.at(-1)!
     const extension = extname(name).slice(1).toLowerCase()
     const textExtensions = new Set(['md', 'txt', 'json', 'csv', 'yaml', 'yml', 'log', 'py', 'js', 'mjs', 'cjs', 'ts', 'mts', 'cts', 'tsx', 'jsx', 'vue', 'html', 'css', 'scss', 'java', 'go', 'rs', 'c', 'cpp', 'h', 'hpp', 'sh', 'sql', 'xml', 'toml', 'ini', 'conf', 'env', 'tex', 'svg'])
-    return { id: undefined, name, ...resolved, previewFile, text: textExtensions.has(extension), extensionless: !extension, ...(extension ? { extension } : {}) }
+    return { id: undefined, name, ...resolved, previewFile, previewReference: encodeWorkspaceFileReferenceId(previewFile.workspaceFile), text: textExtensions.has(extension), extensionless: !extension, ...(extension ? { extension } : {}) }
   }
   function projectSearchTarget(readProject: ReadProjectFilesMetadata) {
     const lookup = new Map<number, Promise<boolean>>()

@@ -1211,6 +1211,10 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'waiting' }) }),
         expect.objectContaining({ type: 'projected', event: expect.objectContaining({ type: 'tool_done', name: 'view_media', status: 'success' }) }),
       ]))
+      const viewed = await host.request<{ messages: Array<{ toolTimeline?: unknown[] }> }>('agent.sessions.history', { id: referencePhotoSession.id })
+      expect(viewed.messages.flatMap(message => message.toolTimeline ?? [])).toContainEqual(expect.objectContaining({
+        viewedImage: expect.objectContaining({ reference: photoReference.id, mime: 'image/png' }),
+      }))
       expect(providerBodies[referenceRequestIndex]).toContain(pathInProviderBody(localImageReference))
       expect(providerBodies[referenceRequestIndex]).not.toContain('/references/1')
       expect(providerBodies[referenceRequestIndex + 1]).not.toContain('data:image/png;base64,')

@@ -540,6 +540,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           || (file.extension !== undefined && typeof file.extension !== 'string')) return null
         return {
           name: file.name, root: file.root, relativePath: file.relativePath,
+          previewReference: typeof file.previewReference === 'string' ? file.previewReference : undefined,
           text: file.text, extensionless: file.extensionless,
           ...(typeof file.extension === 'string' ? { extension: file.extension } : {}),
         }
@@ -572,19 +573,22 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
             const file = await resolveReferencedFile(ref.id, signal)
             if (!scope.resolution && file && (slot || file.path === path)) {
               const opened = await openDroppedFile(file.path, file.fileIdentity, signal)
-              return opened ? { ...opened, name: file.path } : null
+              return opened ? { ...opened, name: file.path, previewReference: ref.id } : null
             }
           }
           if (path.startsWith('/references/')) return null
           if (isHostFilePath(path)) {
             const result = await authorizeHostFile(path, { path }, scope, call, viewMediaConfirmation, existingGrantOnly)
             if (!('target' in result)) return result
-            return openDroppedFile(result.target.path, result.target.identity, signal)
+            const reference = await hostRequest('agent.files.libraryFileReference', { path: result.target.path }, signal)
+            const opened = await openDroppedFile(result.target.path, result.target.identity, signal)
+            return opened ? { ...opened, previewReference: typeof reference === 'string' ? reference : undefined } : null
           }
         }
         if (scope.resolution) return { error: '媒体目标或授权已变化，请重新发起操作' }
         const file = await fileSources.resolveFilePath(identity, path, signal)
-        return file ? openLocalFile(file.root, file.relativePath) : null
+        const opened = file && await openLocalFile(file.root, file.relativePath)
+        return opened ? { ...opened, previewReference: file?.previewReference } : null
       },
     }
     const viewMedia = createViewMediaTool({

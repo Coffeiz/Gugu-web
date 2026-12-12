@@ -21,3 +21,20 @@ it('生成附件在历史中保留对应的调用和实际图片尺寸', () => {
     files: [{ attach_id: 'synthetic-image', img_width: 1536, img_height: 2048 }],
   })
 })
+
+it('历史查看图片只投影可预览的附件与工作区引用，不带出外链、宿主路径或失败结果', () => {
+  const image = { mime: 'image/png', width: 100, height: 80 }
+  const attach_id = 'a'.repeat(32)
+  const events = projectAgentTimelineEvents([{ id: 3, displayTimeline: [
+    { attach_id }, { path: '/personal/demo.png' }, { url: 'https://example.test/image.png' },
+    { path: '/private/demo.png' }, { path: '/personal/../demo.png' }, { attach_id },
+  ].map((toolInput, index) => ({ kind: 'tool', toolName: 'view_media', toolInput,
+    toolStatus: index === 5 ? 'error' : 'success', toolResult: JSON.stringify(image) })) }])
+  expect(events[0]).toMatchObject({ viewedImage: { attach_id, img_width: 100, img_height: 80 } })
+  expect(events[1]).toMatchObject({ viewedImage: { file_path: '/personal/demo.png' } })
+  for (const event of events.slice(2)) expect(event).not.toHaveProperty('viewedImage')
+  for (const event of events) {
+    expect(event).not.toHaveProperty('toolInput')
+    expect(event).not.toHaveProperty('toolResult')
+  }
+})

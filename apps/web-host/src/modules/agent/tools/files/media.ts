@@ -36,7 +36,7 @@ export function createWebMediaReaders(options: Pick<Parameters<typeof createView
         try { await plan.close() }
         catch (error) { await file?.handle.close(); throw error }
       }
-      return file
+      return file ? { ...file, previewPath: path } : null
     },
     ...(attachments ? { openAttachment: async (identity, attachId, signal) => {
       const [row] = await readSessionToolAttachments(attachments.pool, identity, [attachId], !options.currentSessionOnly)

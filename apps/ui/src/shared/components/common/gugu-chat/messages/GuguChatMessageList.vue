@@ -24,6 +24,7 @@
             :awaiting-reply="streaming && statusKind !== 'compaction' && row.index === projection.openGroupIndex" :elapsed-ms="elapsedMs"
             :image-result-keys="projection.imageResultKeys"
             :reply-status="statusKind === 'model' ? statusTyped : undefined"
+            @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)"
             @toggle="toggleActivity(msg.id)" @detail="setToolExpanded"
           />
         </div>
