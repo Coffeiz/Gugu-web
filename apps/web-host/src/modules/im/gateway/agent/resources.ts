@@ -336,7 +336,8 @@ export function createImProductionResources(options: ImProductionResourcesOption
       return { identity: { ownerId: identity.ownerId, workspaceId: null, subject: { kind: 'session', id: identity.sessionId } },
         source: actor.platform, toolNames: (await registry.capabilities(identity)).map(tool => tool.name) }
     }
-    const mcpManagement = isVerifiedImOwner(actor) ? options.mcpManagement : undefined
+    const verifiedOwner = isVerifiedImOwner(actor)
+    const mcpManagement = verifiedOwner ? options.mcpManagement : undefined
     const authorizeTool = async (candidate: RunIdentity, name: string) => same(candidate, identity) && await authorizeCurrent()
       && (name !== 'manage_mcp_servers' || mcpManagement?.enabled() === true)
       && await options.access.authorizeTool(actorInput, name, lease.input.im.attention?.disposition === 'run')
@@ -344,8 +345,8 @@ export function createImProductionResources(options: ImProductionResourcesOption
       identity, binding, secretKey: options.secretKey, digest,
       readSafeEgress: createSafeEgressSettingsReader(options.environment, options.configOverridePath ?? resolveConfigOverridePath(options.environment)),
     })
-    const ownerTools = isVerifiedImOwner(actor) && options.imOwnerTools
-      ? await options.imOwnerTools(lease, await services.source.data.loadTimezone(identity), authorizeCurrent, binding, actor.verifiedOwner) : undefined
+    const ownerTools = verifiedOwner && options.imOwnerTools
+      ? await options.imOwnerTools(lease, await services.source.data.loadTimezone(identity), authorizeCurrent, binding, verifiedOwner) : undefined
     const linkProof = createImRunScope({ ...options, identity, actor, scope, messageIds, payload: route.payload,
       authorize: () => authorizeTool(identity, 'send_link_buttons') })
     const linkChannel = { platform: scope.platform, binding: digest([scope.botId, scope.chatType, scope.chatId, scope.platformUserId]) }
@@ -367,7 +368,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
       },
     }) : undefined
     const builtins = createAgentToolRegistry({ core: options.core, authorize: authorizeTool, ...search, callTool: true, skills: skills.tools, mcpManagement: mcpManagement?.tool,
-      ...(isVerifiedImOwner(actor) ? {
+      ...(verifiedOwner ? {
         fileOverview: createProjectFileOverviewPort(options.pool, options.storageRoot),
         calendar: createAgentCalendarReader(createKyselyCalendarAgentReadPort(options.core.db, 'postgres')),
         events: createKyselyCalendarReadPort(options.core.db, 'postgres'),
@@ -399,12 +400,12 @@ export function createImProductionResources(options: ImProductionResourcesOption
         files: createPostgresFileReadOperations(options.pool, options.storageRoot),
         authorizeTool: name => authorizeTool(identity, name),
       }).sendFile) } : {}),
-      ...(process.platform === 'linux' && isVerifiedImOwner(actor) ? {
+      ...(process.platform === 'linux' && verifiedOwner ? {
         saveAttachment: createImSaveAttachmentTool({ ...options, identity, actor, scope, messageIds, payload: route.payload,
-          ownerAttachment: actor.verifiedOwner ? ownerTools?.historicalSaveAttachment : undefined,
+          ownerAttachment: ownerTools?.historicalSaveAttachment,
           authorize: () => authorizeTool(identity, 'save_attachment') }),
       } : {}),
-      ...(isVerifiedImOwner(actor) ? { imOwnerSession: options.ownerSessions.tool({ lease,actor,payload:route.payload,messageIds,authorize:()=>authorizeTool(identity,'bind_web_session') }) } : {}),
+      ...(verifiedOwner ? { imOwnerSession: options.ownerSessions.tool({ lease,actor,payload:route.payload,messageIds,authorize:()=>authorizeTool(identity,'bind_web_session') }) } : {}),
       time: { now: () => new Date(), timezone: () => services.source.data.loadTimezone(identity) },
       memorySearch: createPostgresImMemorySearch({ ...options, lease, actor, bot, configuration }),
       ...(actor.chatType === 'group' && actor.platform !== 'wechat' ? { groupContext: createPostgresImGroupContextSearch({ pool: options.pool,
@@ -412,7 +413,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
         authorize: (id, _actor, signal) => { signal.throwIfAborted(); return authorizeTool(id, 'group_context_search') }, isTombstoned: tombstoned }) } : {}),
       ...(actor.platform === 'feishu' ? { imReaction: { platform: 'feishu' as const, port: createPostgresImReaction({ ...options, lease, actor, bot, configuration }) } } : {}),
     })
-    const mcpTools = isVerifiedImOwner(actor) ? options.mcpTools : undefined
+    const mcpTools = verifiedOwner ? options.mcpTools : undefined
     registry = mcpTools ? createMcpAgentToolPorts({
       base: builtins,
       directory: mcpTools.directory,
@@ -478,14 +479,14 @@ export function createImProductionResources(options: ImProductionResourcesOption
         if (reasoning) await reasoning.checkpointHook(client, id, next, previous)
         else if (next.context?.continuationRef) throw unavailable()
       } },
-      source: { ...services.source, ...(isVerifiedImOwner(actor) && options.storageRoot ? { skillDataRoot: options.storageRoot } : {}) },
+      source: { ...services.source, ...(verifiedOwner && options.storageRoot ? { skillDataRoot: options.storageRoot } : {}) },
       builder: services.builder, materialize: materializer.materialize, toolRegistry: readyRegistry, ragContext, executor,
       ...delivery,
       preparation: { configuration, capabilities: {
         workspaceSupported: false,
         filterConfigured: async (names, _subject, signal) => { signal?.throwIfAborted(); const enabled = new Set((await readyRegistry.capabilities(identity)).map(tool => tool.name)); return names.filter(name => enabled.has(name) || name === 'choose_no_reply') },
         shellPolicy: async () => ({ allowed: (await readyRegistry.capabilities(identity)).some(tool => tool.name === 'shell'), needsConfirmation: false }),
-        shellState: async () => ownerTools?.tools.shell ? 'Shell 使用沙盒内的工作区路径，默认目录由会话工作区决定。' : null,
+        shellState: async () => ownerTools?.shellState?.() ?? null,
         appendShellProtocol: system => system,
         catalog: skills.catalog,
       }, formatPrefix: ({ snapshot }) => agentContextSnapshotPrefix(snapshot) },

@@ -175,7 +175,7 @@ export function createWebAgentDiskDownloadTool(options: {
   authorizeImOwner?: () => Promise<boolean>
 }) {
   const { input, identity } = options.lease
-  const imOwner = input.source === 'im' && input.im.chatType === 'c2c' ? options.authorizeImOwner : undefined
+  const imOwner = input.source === 'im' ? options.authorizeImOwner : undefined
   const authority = imOwner ? undefined
     : createWebAgentRagRunAuthorization(options.pool, options.lease, { enabledWebDownload: true })
   return createWebDownloadTool({

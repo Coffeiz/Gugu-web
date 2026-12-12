@@ -227,6 +227,8 @@ it.each([
       const receipt = { connectionId, eventKey: desktopImEventKey(event), sealedEvent: 'AQ==', name: 'group_context_search' }
       const signal = new AbortController().signal
       expect(await gateway.authorizeGroupTool(receipt, signal)).toBe(true)
+      for (const name of ['shell', 'generate_image'])
+        expect(await gateway.authorizeGroupTool({ ...receipt, name }, signal)).toBe(owner)
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(owner)
       bot.groupWebToolsEnabled = true
       expect(await gateway.authorizeGroupTool({ ...receipt, name: 'http_get' }, signal)).toBe(true)

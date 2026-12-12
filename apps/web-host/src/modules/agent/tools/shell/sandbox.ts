@@ -67,7 +67,8 @@ export function createWebAgentShell(options: {
       const digest = (value: string) => createHash('sha256').update(value).digest('hex')
       const argsDigest = digest(stableJson(input))
       const snapshot = {
-        targetIds: { workspace_id: initial.workspaceId === null ? [] : [initial.workspaceId] },
+        ...(initial.workspaceId === null ? { targetRefs: { workspace: ['personal'] } }
+          : { targetIds: { workspace_id: [initial.workspaceId] } }),
         targetsDigest: digest(initial.workspaceTarget), versionsDigest: digest(snapshotKey),
         displaySummary: `${system ? '允许此会话在未来 30 分钟以 Web Host 服务账号执行宿主机命令' : trash ? '将授权路径移入回收站（可恢复）' : '在沙箱内执行命令'}：${Array.from(input.command).slice(0, 240).join('')}${input.description ? `\n操作说明：${input.description}` : ''}`,
       }

@@ -176,7 +176,7 @@ export function createDesktopRunContextLoader(options: {
   desktopPrivateImOwner: (identity: RunIdentity, signal?: AbortSignal) => Promise<unknown>
   authorizeContext: (identity: RunIdentity) => Promise<boolean>
   readImChannels: (signal?: AbortSignal) => Promise<Record<string, boolean>>
-  readMemberReminder: (identity: RunIdentity, signal?: AbortSignal) => Promise<CanonicalMessage[]>
+  readRequestReminders: (identity: RunIdentity, signal?: AbortSignal) => Promise<CanonicalMessage[]>
   hostRequest: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>
   preferenceFiles: ReturnType<typeof createLocalPreferenceTextFiles>
   preferences: unknown
@@ -193,7 +193,7 @@ export function createDesktopRunContextLoader(options: {
   digest: (value: unknown) => string
 }) {
   const { db, ownerId, contextState, selection, source, contextBuilder, sessionSource, privateImChat, groupChat, canDelegate,
-    desktopPrivateImOwner, authorizeContext, readImChannels, readMemberReminder, hostRequest, preferenceFiles,
+    desktopPrivateImOwner, authorizeContext, readImChannels, readRequestReminders, hostRequest, preferenceFiles,
     preferences, embedding, memoryFiles, resolveProxy, recordMemoryRevision, buildSystemPrompt, sceneBuiltins,
     configuredTools, groupSkillRegistry, loadMailPrompt, readMcpServices, digest } = options
   const load: AgentRuntimeOptions['context']['load'] = async (identity, signal) => {
@@ -216,9 +216,9 @@ export function createDesktopRunContextLoader(options: {
       const userIndex = userSkills.length ? ['## 可用文件技能', ...userSkills.map(({ id, name, description }) =>
         JSON.stringify({ id, name, description }))].join('\n') : ''
       contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences, [builtinIndex, userIndex].filter(Boolean).join('\n\n'))
-      const memberReminder = await readMemberReminder(identity, signal)
+      const reminders = await readRequestReminders(identity, signal)
       return { ...loaded, capabilities: { toolNames: tools.map(tool => tool.name), tools },
-        input: { ...loaded.input, systemPrompt: contextState.systemPrompt, fixedPrefix: [...loaded.input.fixedPrefix, ...memberReminder] } }
+        input: { ...loaded.input, systemPrompt: contextState.systemPrompt, fixedPrefix: [...loaded.input.fixedPrefix, ...reminders] } }
     }
     const turn = await sessionSource.currentTurn(identity, signal)
     const { memory, revision } = await readSqliteAgentMemory(db, ownerId, turn.currentUser?.rawText ?? '', signal, embedding, memoryFiles, resolveProxy)
@@ -250,7 +250,8 @@ export function createDesktopRunContextLoader(options: {
       ? mcpServiceReminder(await readMcpServices(identity.ownerId)) : ''
     const { capabilities, visible } = projectToolCatalog(preferences, tools, mcpReminder)
     return { ...loaded, capabilities, input: {
-      ...loaded.input, ...(capabilities.toolReminder ? { toolReminder: capabilities.toolReminder } : {}),
+      ...loaded.input, fixedPrefix: [...loaded.input.fixedPrefix, ...await readRequestReminders(identity, signal)],
+      ...(capabilities.toolReminder ? { toolReminder: capabilities.toolReminder } : {}),
       latestToolSchemas: visible.map(tool => ({
         type: 'tool-schema' as const, tool_name: tool.name, schema_digest: digest(tool.schema), schema: tool.schema,
       })),
@@ -261,11 +262,11 @@ export function createDesktopRunContextLoader(options: {
     if (!snapshot) throw new Error('运行缺少会话快照')
     const prepared = contextBuilder.buildRequest(readSessionSnapshot(snapshot), selection, identity)
     const prefix = buildFixedRequestPrefix(prepared)
-    const memberReminder = groupChat ? await readMemberReminder(identity, signal) : []
-    const legacy = { prefix, dynamicTail: memberReminder }
-    if (memberReminder.length && context.prepared.requestPrefixSize === prefix.length
+    const reminders = await readRequestReminders(identity, signal)
+    const legacy = { prefix, dynamicTail: reminders }
+    if (reminders.length && context.prepared.requestPrefixSize === prefix.length
       && context.prepared.requestDigest === digest(legacy)) return legacy
-    return { prefix: [...prefix, ...memberReminder], dynamicTail: [] }
+    return { prefix: [...prefix, ...reminders], dynamicTail: [] }
   }
   return { load, prepareRequest }
 }

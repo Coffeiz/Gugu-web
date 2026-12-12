@@ -172,17 +172,21 @@ test('表情回应只向飞书暴露并执行，发现与派发均复用共享�
   }
 })
 
-test('生图发现及执行只对已验证的主人私聊开放', () => {
+test('主人在群聊和私聊都可使用宿主提供的生图和 Shell 工具，普通成员不可继承', () => {
+  const tools = ['generate_image', 'shell']
   const actor = resolveImActor(input, resolve)
   const owner = { ...actor, chatType: 'c2c' as const, role: 'owner' as const, verifiedOwner: true }
-  assert.deepEqual(imVisibleToolNames(owner, ['generate_image']), ['generate_image'])
+  assert.deepEqual(imVisibleToolNames(owner, tools), tools)
+  const group = { ...owner, chatType: 'group' as const }
+  assert.deepEqual(imVisibleToolNames(group, tools), tools)
   for (const denied of [
-    { ...owner, chatType: 'group' as const },
+    { ...group, verifiedOwner: false },
+    { ...group, role: 'member' as const, verifiedOwner: false, allowedToolNames: tools },
     { ...owner, verifiedOwner: false },
-    { ...owner, role: 'member' as const, allowedToolNames: ['generate_image'] },
+    { ...owner, role: 'member' as const, allowedToolNames: tools },
   ]) {
-    assert.equal(imCanUseTool(denied, 'generate_image'), false)
-    assert.deepEqual(imVisibleToolNames(denied, ['generate_image']), [])
+    for (const name of tools) assert.equal(imCanUseTool(denied, name), false)
+    assert.deepEqual(imVisibleToolNames(denied, tools), [])
   }
 })
 

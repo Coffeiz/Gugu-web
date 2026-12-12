@@ -22,6 +22,7 @@ export type SharedOwnerToolOptions = Pick<AgentToolRegistryOptions,
 export type ImOwnerToolFactory = (lease: AgentDispatchLease, timezone: string, authorize: () => Promise<boolean>, binding: Pick<AgentRunBinding, 'selection' | 'resolve'>, verifiedOwner?: boolean) => Promise<{
   tools: Omit<AgentToolRegistryOptions, 'core' | 'authorize'>
   mcpConfirmation?: import('./mcp/ports.js').AgentMcpToolPortsOptions['confirmation']
+  shellState?: () => Promise<string | null>
   historicalSaveAttachment?: AgentToolRegistryOptions['saveAttachment']
   describe?: AgentPromptDescriptionPorts<PoolClient>['describe']
 }>

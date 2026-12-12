@@ -33,7 +33,7 @@ import { createSqlAgentPendingQueue } from '../../../packages/core/src/agent/ses
 import { createSqliteAgentAdmission } from '../../../packages/core/src/agent/run/sqlite-admission.js'
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../packages/core/src/agent/run/sqlite-store.js'
 import type { CanonicalRunContext, RunCheckpoint } from '../../../packages/core/src/agent/models.js'
-import { createDesktopAgentSession, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '../../../packages/core/src/agent/sessions/desktop.js'
+import { createDesktopAgentSession, manageDesktopSessionShellMode, listDesktopAgentSessions, readDesktopAgentHistoryPage } from '../../../packages/core/src/agent/sessions/desktop.js'
 import { createFirstTurnTitleWriter } from '../../../packages/core/src/agent/sessions/title.js'
 import { createDesktopAgentEventReader } from '../../../packages/core/src/runtime/desktop-agent-events.js'
 import { stableJson } from '../../../packages/core/dist/agent/context/history/canonical-history.js'
@@ -845,6 +845,85 @@ data: [DONE]
     expect(JSON.parse(rows[0]!.delivery_targets)).toEqual({ qq: target })
   })
 
+  it('群聊 Owner 的 Shell 跟随会话模式和个人工作区，下一位普通成员不继承权限', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-im-mode-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const workspace = await realpath(directory)
+    let currentEvent = ''
+    const requests: Array<{ tools: { function: { name: string } }[]; messages: { role: string; content: unknown; tool_call_id?: string }[] }> = []
+    const server = createServer(async (request, response) => {
+      const chunks = []
+      for await (const chunk of request) chunks.push(chunk)
+      requests.push(JSON.parse(Buffer.concat(chunks).toString()))
+      const first = requests.length === 1
+      const delta = first ? { tool_calls: [{ index: 0, id: currentEvent, type: 'function', function: {
+        name: 'shell', arguments: JSON.stringify({ command: 'pwd', ...(currentEvent === 'isolated' ? { workdir: tmpdir() } : {}) }),
+      } }] } : { content: '完成' }
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('合成服务未监听')
+    const roots: unknown[] = []
+    const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.authorizeGroupTool') return params.eventKey !== 'member'
+        ? ['shell', 'generate_image', 'get_current_time'].includes(String(params.name)) : params.name === 'get_current_time'
+      if (method === 'agent.files.workspaceRoot') {
+        roots.push(params.directoryId)
+        return { path: workspace, identity: '合成工作区' }
+      }
+      if (method === 'agent.media.imageGeneration') return { apiKey: 'synthetic-key', baseUrl: 'https://api.minimax.cn', version: 'synthetic' }
+      if (method.endsWith('.available')) return false
+      return null
+    })
+    cleanups.push(async () => {
+      await runs.close()
+      await runtime.close()
+      await new Promise<void>(resolve => server.close(() => resolve()))
+      await rm(directory, { recursive: true, force: true })
+    })
+    const preferences = createKyselyPreferenceDocumentStore(runtime.db, 'sqlite')
+    await preferences.write(ownerId, { automatic_mode_enabled: true })
+    const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
+    const connection = { platform: 'qq', connectionId: 'a'.repeat(64), chatType: 'group', ownerPlatformUserId: 'synthetic-owner' }
+    for (const eventKey of ['local', 'member', 'isolated']) {
+      currentEvent = eventKey
+      requests.length = 0
+      roots.length = 0
+      await admitDesktopImEvent(runtime.db, ownerId, { ...connection, eventKey, sealedEvent: 'AQ==' })
+      const turn = await prepareDesktopImEvent(runtime.db, ownerId, connection)
+      if (!turn || turn.eventKey !== eventKey) throw new Error('合成群收件未准备')
+      if (eventKey === 'isolated') await manageDesktopSessionShellMode(runtime.db, ownerId, turn.sessionId, 'isolated')
+      const run = await runs.start(turn.sessionId, '检查目录', turn.clientId, {
+        provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`,
+        api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
+      }, undefined, true, undefined, [], [], undefined, undefined, {
+        id: eventKey === 'member' ? 'synthetic-member' : 'synthetic-owner', name: '小北',
+      })
+      await expect.poll(async () => (await read(turn.sessionId, run.run_id, 0)).status).toBe('completed')
+      const tools = requests[0]!.tools.map(tool => tool.function.name)
+      const reply = requests.flatMap(request => request.messages).find(message => message.tool_call_id === eventKey && message.role === 'tool')
+      const prompt = JSON.stringify(requests[0]!.messages)
+      if (eventKey === 'member') {
+        expect(prompt).not.toContain('当前 Shell 为本机模式')
+        expect(tools).not.toContain('shell')
+        expect(tools).not.toContain('generate_image')
+        expect(roots).toEqual([])
+      } else {
+        expect(tools).toEqual(expect.arrayContaining(['shell', 'generate_image']))
+        expect(roots).toContain('personal')
+        expect(prompt).toContain(eventKey === 'local' ? '当前 Shell 为本机模式' : '当前 Shell 为隔离模式')
+        if (eventKey === 'local') expect(JSON.stringify(reply?.content)).toContain(JSON.stringify(workspace).slice(1, -1))
+        else expect(JSON.stringify(reply?.content)).toContain('隔离模式')
+      }
+      await sql`UPDATE desktop_im_inbox SET state='completed',session_id=${turn.sessionId},run_id=${run.run_id} WHERE event_key=${eventKey}`.execute(runtime.db)
+    }
+  }, 20000)
+
   it('同一群会话的 IM 收件与桌面续聊使用各自的工具策略', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-group-run-'))
     const path = join(directory, 'core.db')
@@ -1036,6 +1115,7 @@ data: [DONE]
       expect.objectContaining({ function: expect.objectContaining({ name: 'list_projects' }) }),
       expect.objectContaining({ function: expect.objectContaining({ name: 'generate_image' }) }),
     ]))
+    expect(JSON.stringify(requests[0]?.messages)).toContain('当前 Shell 为本机模式')
     privateBound = false
     requests.length = 0
     const revoked = await runs.start(privateTurn.sessionId, '绑定已撤销', 'synthetic-revoked', privateModel, undefined, true)

@@ -18,6 +18,7 @@ export async function bindWebImageGeneration(options: {
   configurationPath: string
   env: NodeJS.ProcessEnv
   storageRoot: string
+  verifiedImOwner: boolean
   authorizeConfiguration(): Promise<boolean>
   authorize(): Promise<boolean>
   automatic(): Promise<boolean>
@@ -28,7 +29,7 @@ export async function bindWebImageGeneration(options: {
 }) {
   const { pool, core, lease, configurationPath, env, confirmation } = options
   if (!core.receipts || (lease.input.source !== 'web'
-    && !(lease.input.source === 'im' && lease.input.im.chatType === 'c2c'))) return
+    && !(lease.input.source === 'im' && options.verifiedImOwner))) return
   if (!confirmation && (lease.input.source !== 'im' || !await options.automatic())) return
   const owner = lease.identity.ownerId
   const enabled = createByokGateReader(configurationPath, env)
@@ -81,7 +82,7 @@ export async function bindWebImageGeneration(options: {
       if (!scope.resolution && await options.automatic()) return true
       if (!confirmation) return { error: '当前 IM 渠道需要开启自动模式才能生图' }
       const args = createHash('sha256').update(JSON.stringify(call.input)).digest('hex')
-      const snapshot = { targetsDigest: fingerprint, versionsDigest: selected.version, targetIds: {},
+      const snapshot = { targetsDigest: fingerprint, versionsDigest: selected.version, targetRefs: { image_binding: [selected.version] },
         displaySummary: imageGenerationConfirmationSummary(selected, references, count) }
       if (!scope.resolution) {
         const result = await confirmation.gate.prepare(call, scope, args, snapshot)

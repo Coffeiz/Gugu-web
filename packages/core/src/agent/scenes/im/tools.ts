@@ -1,7 +1,7 @@
 import { canonicalAgentToolName, filterConfiguredAgentTools } from '../../tools/configuration.js'
 import { allowedUserBotTools, normalizeUserBotTools } from '../../../im/user-bots.js'
 import type { ImActor } from '../../../im/access.js'
-import { imOwnerPrivate, isVerifiedImOwner, imOwnerAllowsTool, imFilePathPermission } from './owner/tools.js'
+import { isVerifiedImOwner, imOwnerAllowsTool, imFilePathPermission } from './owner/tools.js'
 import { imMemberAllowsTool } from './member/tools.js'
 
 const imSkillBlacklist = new Set(['im-bind'])
@@ -29,7 +29,6 @@ export function isImInternalDelegationTool(name: unknown): boolean {
 export function imCanUseTool(actor: Pick<ImActor, 'platform' | 'chatType' | 'role' | 'verifiedOwner' | 'allowedToolNames'>, name: string, groupAutoReply = false): boolean {
   name = canonicalAgentToolName(name)
   if (!publicPlatforms.has(actor.platform) || !imAllowsTool(name)) return false
-  if (name === 'generate_image') return imOwnerPrivate(actor)
   if (name === 'choose_no_reply') return actor.chatType === 'group' && groupAutoReply === true
   if (actor.chatType === 'group' && (isImInternalDelegationTool(name) || name === 'bind_web_session')) return false
   if (isVerifiedImOwner(actor)) return imOwnerAllowsTool(actor.platform, name)

@@ -162,6 +162,15 @@ test('隔离PG/Redis：真实Core预检组合绑定、凭据、选择及冻结�
       await reset();await pool.query('UPDATE user_bots SET owner_platform_user_id=NULL')
       assert.equal(await preflight('合成普通问题'),'enqueue')
     })
+    for(const tool of ['shell','generate_image'])await t.test(`群聊 ${tool} 确认只允许发起人恢复`,async()=>{
+      await reset()
+      const group={...scope,chatType:'group' as const,chatId:'synthetic-room'}
+      await run('confirmation',group,tool)
+      await preflight('1',{...group,platformUserId:'9191'})
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_interaction_resumes')).rows[0].n,0)
+      assert.equal(await preflight('1',group),'consumed')
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_interaction_resumes')).rows[0].n,1)
+    })
     await t.test('群成员不能恢复owner-only工具确认，owner撤销及跨scope不能消费原prompt',async()=>{
       await reset();const group={...scope,chatType:'group' as const,chatId:'synthetic-room'}
       await pool.query("UPDATE user_bots SET owner_platform_user_id='9191'")

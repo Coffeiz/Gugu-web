@@ -1,3 +1,4 @@
+import { createAgentToolRegistry } from '../../../src/modules/agent/tools/registry.js'
 import assert from 'node:assert/strict'
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,6 +8,8 @@ import type { ProviderHttpRequest } from '@gugu/core/providers'
 import { createSearchToolsTool, createToolRegistry } from '@gugu/core/tools'
 import { createConfiguredByokEnvelope } from '../../../src/modules/byok/crypto.js'
 import { createImagePresetStore } from '../../../src/modules/agent/tools/image-presets.js'
+import { createWebAgentToolConfirmation } from '../../../src/modules/agent/tools/confirm.js'
+import { createWebAgentShell } from '../../../src/modules/agent/tools/shell/sandbox.js'
 import { bindWebImageGeneration } from '../../../src/modules/agent/tools/image-generation.js'
 
 test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默认预设，越权参考图不提交', async () => {
@@ -28,9 +31,10 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
     let credentialReads = 0
     let mountClosed = false
     const absent = { receipts: true, async operationWithTransaction(_a: unknown, _b: unknown, _c: unknown, _d: unknown, work: () => Promise<unknown>) { return { result: await work() } } }
-    const bind = (input: Parameters<typeof bindWebImageGeneration>[0]['lease']['input'] = lease.input) => bindWebImageGeneration({
+    const bind = (input: Parameters<typeof bindWebImageGeneration>[0]['lease']['input'] = lease.input, verifiedImOwner = true, manual?: ReturnType<typeof createWebAgentToolConfirmation>) => bindWebImageGeneration({
+      verifiedImOwner,
       configurationPath, env, storageRoot: root, lease: { ...lease, input },
-      authorizeConfiguration: async () => selectedDispatch, authorize: async () => activeRun, automatic: async () => true,
+      authorizeConfiguration: async () => selectedDispatch, authorize: async () => activeRun, automatic: async () => !manual,
       core: absent as Parameters<typeof bindWebImageGeneration>[0]['core'],
       pool: {
         async query(sql: string, args: unknown[]) {
@@ -51,7 +55,7 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
           return { status: 403, headers: {}, body: (async function* () {})(), cancel() {} }
         } })
       },
-      confirmation: {} as Parameters<typeof bindWebImageGeneration>[0]['confirmation'],
+      confirmation: manual ?? {} as Parameters<typeof bindWebImageGeneration>[0]['confirmation'],
       async mount() {
         const descriptor = await open(root, 'r')
         return { sandboxCwd: '/workspace', sandboxMounts: [
@@ -122,7 +126,51 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
     const privateTools = createToolRegistry({ tools: [privateTool], authorize: async () => true }).tools
     await privateTools.dispatch({ id: 'private-im', name: 'generate_image', input: { prompt: '画一只鸟' } }, scope)
     assert.equal(requests.at(-1)?.headers?.Authorization, 'Bearer synthetic-admin-key')
-    assert.equal(await bind({ ...privateLease, im: { ...im, chatType: 'group', chatId: '1' } }), undefined)
+    const groupLease = { ...privateLease, im: { ...im, chatType: 'group', chatId: '1' } } as const
+    assert.equal(await bind(groupLease, false), undefined)
+    const groupTool = await bind(groupLease)
+    assert.ok(groupTool)
+    const groupTools = createToolRegistry({ tools: [groupTool], authorize: async () => true }).tools
+    const count = requests.length
+    await groupTools.dispatch({ id: 'group-im', name: 'generate_image', input: { prompt: '画一只鸟' } }, scope)
+    assert.equal(requests.length, count + 1)
+    assert.equal(requests.at(-1)?.headers?.Authorization, 'Bearer synthetic-admin-key')
+    activeRun = false
+    await groupTools.dispatch({ id: 'revoked', name: 'generate_image', input: { prompt: '画一只鸟' } }, scope)
+    assert.equal(requests.length, count + 1)
+    activeRun = true
+    // 走真实确认门，防止个人目录或生图缺少目标标识而在落库前被拒绝。
+    for (const action of ['shell', 'generate_image']) {
+      let saved: import('../../../src/modules/agent/interactions/prompts.js').TrustedPromptIntent | undefined
+      const confirmation = createWebAgentToolConfirmation({
+        lease: { ...lease, input: groupLease }, action, imOwnerAuthorized: true,
+        pool: { async connect() { return { async query() {}, release() {} } } } as never,
+        intents: {
+          async saveIntent(_tx: unknown, _identity: unknown, _request: unknown, intent: typeof saved) { saved = intent },
+          async loadOperation() { return saved?.kind === 'confirmation' ? saved.operation : null },
+        } as never,
+        async authorize() { return 'synthetic-epoch' },
+        async authorizeInTransaction() { return 'synthetic-epoch' },
+        async describe(_binding, snapshot) { return { summary: snapshot.displaySummary! } },
+      })
+      const tool = action === 'generate_image' ? await bind(groupLease, true, confirmation) : createWebAgentShell({
+        rootfs: '/synthetic', confirmation,
+        async read() { return { workspaceId: null, workspaceTarget: 'personal', facts: {
+          adminEnabled: true, userEnabled: true, sandboxEnabled: true, sandboxReady: true, sessionOwned: true,
+          workspaceValid: true, filesystemAuthorizationAvailable: true, fullUserSandboxWrite: false,
+          adminDangerousEnabled: true, userDangerousEnabled: true,
+        } } },
+        async mounts() { throw new Error('确认前不得挂载') },
+        async claim() { throw new Error('确认前不得消费') },
+      })
+      assert.ok(tool)
+      const registry = createAgentToolRegistry({ core: absent as never, ...(action === 'shell' ? { shell: tool } : { imageGeneration: tool }), authorize: async () => true })
+      const result = await registry.tools.dispatch({ name: action, id: 'manual-' + action,
+        input: action === 'shell' ? { command: 'touch example' } : { prompt: '画一只鸟' } }, scope)
+      assert.equal(result.kind, 'waiting', action)
+      assert.ok(saved)
+      assert.equal(requests.length, count + 1)
+    }
     const ark = { provider: 'volcengine', base_url: 'https://ark.cn-beijing.volces.com', model: 'doubao-seedream-5-5-261028' }
     const presetStore = createImagePresetStore(configurationPath, env)
     const created = await presetStore.save({ ...ark, base_url: ark.base_url + '/api/v3', api_key: 'synthetic-ark-admin-key' })

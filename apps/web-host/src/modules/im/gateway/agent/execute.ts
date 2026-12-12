@@ -1,3 +1,4 @@
+import {isVerifiedImOwner} from '@gugu/core/agent/scenes/im'
 import type {Pool} from 'pg'
 import type {Kysely} from 'kysely'
 import {Executor,createMxcExecutor} from '@gugu/core/executor/platform'
@@ -25,7 +26,7 @@ export function createImHarnessExecutorPorts<DB>(options:{pool:Pick<Pool,'connec
  async function authorized(scope:HarnessExecutionScope,signal?:AbortSignal){
   signal?.throwIfAborted()
   if(options.enabled?.()===false||scope.ownerId!==options.identity.ownerId||scope.sessionId!==options.identity.sessionId||scope.runId!==options.identity.runId
-   ||options.actor.ownerId!==scope.ownerId||options.actor.role!=='owner'||options.actor.chatType!=='c2c'||!await options.authorize(signal))throw denied()
+   ||options.actor.ownerId!==scope.ownerId||!isVerifiedImOwner(options.actor)||!await options.authorize(signal))throw denied()
   const rows=await options.pool.query(`SELECT 1 FROM filesystem_authorization_grants g JOIN conversation_sessions s ON s.id::text=g.subject_id AND s.user_id=g.user_id
    WHERE g.user_id=$1 AND s.id=$2 AND g.subject_type='session' AND g.scope='user_sandbox' AND g.permission='read_write'
     AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp())`,[scope.ownerId,scope.sessionId])

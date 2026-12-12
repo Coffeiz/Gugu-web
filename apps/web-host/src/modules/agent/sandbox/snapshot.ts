@@ -58,6 +58,15 @@ export function createAgentShellSnapshotReader<DB>(
     } }
   }
   return Object.assign(read, {
+    async describe(owner: string, session: string) {
+      const snapshot = await read(owner, session)
+      if (!snapshot?.facts.userEnabled) return null
+      const root = snapshot.workspaceId === null ? '个人文件目录' : '会话绑定的工作区'
+      const system = snapshot.systemEnabled
+        ? '可按授权显式申请 scope=system，以 Web Host 服务账号执行，不能访问用户电脑。'
+        : '当前未开放 system 执行。'
+      return `Shell 默认在无网络的沙盒内执行，默认目录为${root}，挂载目录内获准写入的文件可以持久保存。${system}`
+    },
     async readScheduledShellPolicy(owner: string) {
       const runtime = await settings()
       if (!runtime.shellEnabled) return null

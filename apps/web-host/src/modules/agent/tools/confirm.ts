@@ -1,3 +1,4 @@
+import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
 import { canonicalAgentToolName } from '@gugu/core/agent'
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
@@ -157,8 +158,8 @@ export function createWebAgentToolConfirmation(options: WebAgentToolConfirmation
   const now = options.now ?? Date.now
   const source = options.lease?.input
   const sourceAllowed = options.delegated !== undefined || source?.v === 2 && source.source === 'web'
-    || source?.v === 3 && source.source === 'im' && source.im.chatType === 'c2c'
-      && source.im.platform !== 'wechat' && options.imOwnerAuthorized === true
+    || source?.v === 3 && source.source === 'im'
+      && imOwnerCanConfirm(source.im, options.imOwnerAuthorized === true, options.action)
   if (!sourceAllowed || !options.action.trim() || options.action.length > 128
     || !Number.isSafeInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 30
     || typeof options.authorize !== 'function' || typeof options.authorizeInTransaction !== 'function'

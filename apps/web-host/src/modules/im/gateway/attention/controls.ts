@@ -355,6 +355,7 @@ export function createPostgresImControls(options: {
     const checkpoint=await store.readForUpdate(client,target.identity),pending=checkpoint?.pending
     if(!bound||checkpoint?.status!=='waiting'||!pending||pending.id!==bound.interaction_id||pending.toolCall.id!==bound.tool_call_id||bound.tool_call_id!==target.toolCallId)throw fail()
     const schema=bound.schema_json as Record<string,unknown>,context=schema.context as Record<string,unknown>
+    if(pending.kind==='confirmation'&&current.input.im.platformUserId!==scope.platformUserId)throw fail()
     if(context.tool_name!==pending.toolCall.name
       ||(pending.kind==='credential')!==(Array.isArray(schema.secret_fields)&&schema.secret_fields.length>0)
       ||(pending.kind==='confirmation')!==(bound.kind==='confirm')

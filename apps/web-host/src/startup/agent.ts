@@ -1,3 +1,4 @@
+import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
 import { createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js'
 import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
@@ -393,6 +394,8 @@ export async function createAgentServices(options: AgentDependencies) {
     const agentRedisUrl = config.redisUrl
     const providerContinuationStore = createRedisProviderContinuationStore(createRedisExpiringValueStore(agentRedisUrl), config.secretKey)
     const overridePath = config.configOverridePath ?? resolveConfigOverridePath(env)
+    const readSafeEgress = createSafeEgressSettingsReader(env, overridePath)
+    const publicWebEgress = createPublicAgentEgress(readSafeEgress, config.secretKey)
     const override = readConfigOverride(overridePath)
     const agentSettings = objectSetting(override.agent)
     const searchSettings = objectSetting(override.search)
@@ -455,13 +458,18 @@ export async function createAgentServices(options: AgentDependencies) {
         },
       } : {}),
     }
+    function ownerAuthorization(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
+      const accessVersion = async (identity: RunIdentity) => imAuthorize
+        ? await imAuthorize() ? lease.input.accessVersion : ''
+        : providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined)
+      const authorization = createWebAgentConfirmationAuthorization({ pool, lease, accessVersion })
+      const authorizeRunWrite: Parameters<typeof createMcpManagementEditOperations>[1]['authorize'] = async (tx, identity, signal) =>
+        (await authorization.authorizeInTransaction(tx, identity, signal))?.endsWith(`:${lease.input.accessVersion}`) === true
+      return { ...authorization, accessVersion, authorizeRunWrite }
+    }
     const makeConfirmation = (lease: AgentDispatchLease, action: string, imAuthorize?: () => Promise<boolean>) => {
       if (!trustedIntents) return undefined
-      const authorization = createWebAgentConfirmationAuthorization({
-        pool, lease, accessVersion: async identity => imAuthorize
-          ? await imAuthorize() ? lease.input.accessVersion : ''
-          : providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined),
-      })
+      const authorization = ownerAuthorization(lease, imAuthorize)
       const labels: Record<string, string> = {
         delete_event: '软删除日历事件及其提醒，可在当前会话撤销',
         delete_client: '删除联系人，此操作不可恢复',
@@ -530,13 +538,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const mcpUpdateConfirmation = makeConfirmation(lease, 'update_mcp_server', imAuthorize)
       const mcpCreateConfirmation = makeConfirmation(lease, 'add_mcp_server', imAuthorize)
       const mcpCrypto = createConfiguredByokEnvelope(env)
-      const authorization = createWebAgentConfirmationAuthorization({
-        pool, lease, accessVersion: async identity => imAuthorize
-          ? await imAuthorize() ? lease.input.accessVersion : ''
-          : providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined),
-      })
-      const authorizeRunWrite: Parameters<typeof createMcpManagementEditOperations>[1]['authorize'] = async (tx, identity, signal) =>
-        (await authorization.authorizeInTransaction(tx, identity, signal))?.endsWith(`:${lease.input.accessVersion}`) === true
+      const { authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
       const validateMcpToolEndpoint = (endpoint: string) => validateMcpEndpoint(endpoint, isPublicAddress)
       return createMcpManagementTool({
         list: createMcpServerConfigLister(core.db),
@@ -575,9 +577,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const projectDeleteConfirmation = projectDeleteJournal ? confirmation('delete_project') : undefined
       const scheduledTaskDeleteConfirmation = confirmation('delete_scheduled_task')
       const skillDeleteConfirmation = confirmation('delete_skill')
-      const skillAuthorization = createWebAgentConfirmationAuthorization({ pool, lease, accessVersion: async identity => authorize
-        ? await authorize() ? lease.input.accessVersion : ''
-        : providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined) })
+      const skillAuthorization = ownerAuthorization(lease, authorize)
       const knowledgeDeleteConfirmation = process.platform === 'linux' && core.receipts ? confirmation('delete_knowledge') : undefined
       const emailConfirmation = confirmation('send_email')
       const canvasDeleteConfirmation = confirmation('canvas_delete')
@@ -657,7 +657,7 @@ export async function createAgentServices(options: AgentDependencies) {
         ...(skillDeleteConfirmation ? {
           skillDelete: createFileSkillDeleteTool(config.storageLocalPath, skillDeleteConfirmation,
             createDurableFileSkillDeletePort({ core, dataRoot: config.storageLocalPath, confirmation: skillDeleteConfirmation,
-              authorize: async (tx, identity, signal) => (await skillAuthorization.authorizeInTransaction(tx, identity, signal))?.endsWith(`:${lease.input.accessVersion}`) === true,
+              authorize: skillAuthorization.authorizeRunWrite,
               storage: createWebAgentSkillDeleteStorage({ dataRoot: config.storageLocalPath, async publish(ownerId) {
                 await publisher.publishResourceChanged({ ownerId, resource: 'skills', operation: 'refresh' })
               } }),
@@ -677,8 +677,7 @@ export async function createAgentServices(options: AgentDependencies) {
         ? shellMounts(identity.ownerId, snapshot.workspaceId, snapshot.facts.fullUserSandboxWrite, '.') : null
     }
     function mediaTool(lease: AgentDispatchLease, resolve: ProviderRuntimeOptions['resolve'], modelIdentity: string | null | undefined,
-      authorize?: () => Promise<boolean>, verifiedOwner = false) {
-      const egress = createPublicAgentEgress(createSafeEgressSettingsReader(env, overridePath), config.secretKey)
+      authorize?: () => Promise<boolean>) {
       const transportFactory = createNodeProviderTransportFactory({ environment: () => env })
       const authorizeOwner = async () => await dispatch.isCurrent(lease) && (!authorize || await authorize())
       const voice = createImVoiceSelection({ pool, document: () => readConfigOverride(overridePath), environment: env,
@@ -699,7 +698,7 @@ export async function createAgentServices(options: AgentDependencies) {
         async authorize(identity, signal) {
           signal.throwIfAborted()
           return identity.ownerId === lease.identity.ownerId && identity.sessionId === lease.identity.sessionId && identity.runId === lease.identity.runId
-            && await dispatch.isCurrent(lease) && (!authorize || await authorize())
+            && await authorizeOwner()
         },
         async supportsImage(identity, signal) {
           if (!modelIdentity) return false
@@ -707,15 +706,15 @@ export async function createAgentServices(options: AgentDependencies) {
           return (config.capability_overrides?.image ?? config.image ?? adapterFor(config).capabilities(config).image) === true
         },
         mount: mountAgentMedia,
-        ...(lease.input.source === 'web' || verifiedOwner ? { attachments: { pool, download: options.downloadAttachment } } : {}),
-        open: egress.open,
+        ...(lease.input.source === 'web' || authorize ? { attachments: { pool, download: options.downloadAttachment } } : {}),
+        open: publicWebEgress.open,
         report(error, identity) {
           try { agentLog.diagnose('view_media_failed', { identity, phase: 'read', error }) } catch { /* 诊断不得影响工具结果。 */ }
         },
       })
     }
     async function ownerFileTools(lease: AgentDispatchLease, binding: Pick<AgentRunBinding, 'resolve' | 'selection'>,
-      allowsConfirmation: boolean, authorize?: () => Promise<boolean>, verifiedOwner = false) {
+      allowsConfirmation: boolean, authorize?: () => Promise<boolean>) {
       const diagnose = (reason: string) => {
         try {
           agentLog.log.write({ identity: lease.identity, at: Date.now(), level: 'info',
@@ -743,8 +742,10 @@ export async function createAgentServices(options: AgentDependencies) {
         signal.throwIfAborted()
         return snapshot
       }
-      const confirmation = allowsConfirmation && bubblewrapRootfs ? makeConfirmation(lease, 'shell', authorize) : undefined
-      if (!allowsConfirmation) diagnose('confirmation_unavailable')
+      const allowsShell = allowsConfirmation || lease.input.source === 'im'
+        && imOwnerCanConfirm(lease.input.im, !!authorize, 'shell')
+      const confirmation = allowsShell && bubblewrapRootfs ? makeConfirmation(lease, 'shell', authorize) : undefined
+      if (!allowsShell) diagnose('confirmation_unavailable')
       else if (!bubblewrapRootfs) diagnose('sandbox_unavailable')
       else if (!confirmation) diagnose('confirmation_unavailable')
       const imAuthorized = !confirmation || !authorize || await authorize()
@@ -760,7 +761,7 @@ export async function createAgentServices(options: AgentDependencies) {
       const restoreFolder = allowsConfirmation && makeConfirmation(lease, 'restore_folder', authorize)
       const purgeFile = allowsConfirmation && makeConfirmation(lease, 'permanent_delete', authorize)
       return createOwnerFileTools({
-        shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize, verifiedOwner),
+        shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize),
         ...(process.platform === 'linux' && deleteFile && restoreFile && restoreFolder && purgeFile ? { trash: {
           pool, storageRoot: config.storageLocalPath,
           async authorize(identity, signal) {
@@ -787,35 +788,32 @@ export async function createAgentServices(options: AgentDependencies) {
     }
     /** Web 与 IM 主人共用业务工具装配，只有宿主身份、交互和投递端口随会话变化。 */
     async function ownerRunTools(lease: AgentDispatchLease, timezone: string, binding: Pick<AgentRunBinding, 'resolve' | 'selection'>,
-      imAuthorize?: () => Promise<boolean>, verifiedOwner = false) {
+      imAuthorize?: () => Promise<boolean>) {
       const web = lease.input.source === 'web'
-      const privateIm = lease.input.source === 'im' && lease.input.im.chatType === 'c2c' && verifiedOwner
-      const canConfirm = web || (privateIm && lease.input.source === 'im' && lease.input.im.platform !== 'wechat')
+      // 只有已核验的 IM 主人才会携带实时授权回调。
+      const imOwner = lease.input.source === 'im' && imAuthorize ? lease.input.im : undefined
+      const privateIm = imOwner?.chatType === 'c2c'
+      const canConfirm = web || (privateIm && imOwner.platform !== 'wechat')
       const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
-      const accessVersion = async (identity: RunIdentity) => imAuthorize
-        ? await imAuthorize() ? lease.input.accessVersion : ''
-        : providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined)
-      const authorization = createWebAgentConfirmationAuthorization({ pool, lease, accessVersion })
-      const authorizeRunWrite: Parameters<typeof createMcpManagementEditOperations>[1]['authorize'] = async (tx, identity, signal) =>
-        (await authorization.authorizeInTransaction(tx, identity, signal))?.endsWith(`:${lease.input.accessVersion}`) === true
+      const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
       const unpinConfirmation = confirmation('unpin_message')
       let webDownload: ReturnType<typeof createWebAgentDiskDownloadTool> | undefined
-      if ((web || privateIm) && process.platform === 'linux') {
-        const downloadEgress = createPublicAgentEgress(createSafeEgressSettingsReader(env, overridePath), config.secretKey)
+      if ((web || imOwner) && process.platform === 'linux') {
         try {
-          downloadEgress.assertConfigured()
-          webDownload = createWebAgentDiskDownloadTool({ pool, lease, storageRoot: config.storageLocalPath, open: downloadEgress.open, authorizeImOwner: imAuthorize })
+          publicWebEgress.assertConfigured()
+          webDownload = createWebAgentDiskDownloadTool({ pool, lease, storageRoot: config.storageLocalPath, open: publicWebEgress.open, authorizeImOwner: imAuthorize })
         } catch { /* 当前 Host 的公网出站能力不可用。 */ }
       }
       return {
-        ...await ownerFileTools(lease, binding, canConfirm, imAuthorize, verifiedOwner),
+        ...await ownerFileTools(lease, binding, canConfirm, imAuthorize),
         ...(canConfirm ? { ...confirmedOwnerTools(lease, imAuthorize), mcpManagement: ownerMcpManagement(lease, imAuthorize) } : {}),
         ...await commonTools(lease, timezone, confirmation('delete_event'), imAuthorize, {
           create_scheduled_task: confirmation('create_scheduled_task'),
           update_scheduled_task: confirmation('update_scheduled_task'),
         }, () => accessVersion(lease.identity)),
+        ...(web || imOwner ? { imageGeneration: await imageTool(lease, imAuthorize) } : {}),
+        ...(webDownload ? { webDownload } : {}),
         ...((web || privateIm) ? {
-          imageGeneration: await imageTool(lease, imAuthorize),
           conversationPins: createConversationPins(core.db, 'postgres'),
           ...(unpinConfirmation ? { unpinMessage: createUnpinMessageTool(core.db, 'postgres', unpinConfirmation) } : {}),
           listMail: createListMailTool(async (query, identity, signal) => {
@@ -825,7 +823,6 @@ export async function createAgentServices(options: AgentDependencies) {
           }),
           projectWorkspaceBinding: createWebProjectWorkspaceBinding(core.db, authorizeRunWrite),
           recentAttachments: createWebAgentRecentAttachmentsPort(pool, lease, Date.now, imAuthorize),
-          ...(webDownload ? { webDownload } : {}),
           workspaceCreation: createWebAgentWorkspaceCreatePort({
             core,
             pool,
@@ -855,14 +852,20 @@ export async function createAgentServices(options: AgentDependencies) {
       }
     }
     imOwnerTools = async (lease, timezone, authorize, binding, verifiedOwner) => {
-      const canConfirm = verifiedOwner && lease.input.v === 3 && lease.input.im.chatType === 'c2c' && lease.input.im.platform !== 'wechat'
+      if (lease.input.source !== 'im' || !verifiedOwner) return { tools: {} }
+      const tools = await ownerRunTools(lease, timezone, binding, authorize)
+      const canConfirm = lease.input.im.platform !== 'wechat'
       return {
-        tools: { ...await ownerRunTools(lease, timezone, binding, authorize, verifiedOwner), subagentTools: createSubagentServiceTools(subagents) },
-        ...(verifiedOwner ? { historicalSaveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({
+        tools: { ...tools, subagentTools: createSubagentServiceTools(subagents) },
+        historicalSaveAttachment: createSaveAttachmentTool(createWebAgentSaveAttachmentPort({
           core, pool, lease, storageRoot: config.storageLocalPath, downloadAttachment: options.downloadAttachment,
           authorizeOwner: authorize,
-        })) } : {}),
-        mcpConfirmation: canConfirm && verifiedOwner ? bindMcpConfirmation(lease, authorize) : undefined,
+        })),
+        shellState: async () => {
+          if (!tools.shell || !await authorize()) return null
+          return readAgentShellSnapshot.describe(lease.identity.ownerId, lease.identity.sessionId)
+        },
+        mcpConfirmation: canConfirm && lease.input.im.chatType === 'c2c' ? bindMcpConfirmation(lease, authorize) : undefined,
         describe: canConfirm ? interactionActivation.describe : undefined,
       }
     }
@@ -1013,7 +1016,7 @@ export async function createAgentServices(options: AgentDependencies) {
             groupChat: Boolean(task.groupScope), workspaceBinding: null,
             contextPolicy: { loadOwnerContext: !task.groupScope, memoryEnabled: memoryEnabled && !task.groupScope },
           } },
-          readSafeEgress: createSafeEgressSettingsReader(env, overridePath), secretKey: config.secretKey, digest,
+          readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
         })
         const { tools, preparation, readSkillIndex } = await scheduledTools({ identity, task, assertLease, shell: scheduledShell?.(task),
           additionalReadTools: [...(toolsForRun?.(identity) ?? []), ...(webSearch ? [webSearch] : []),
@@ -1054,10 +1057,11 @@ export async function createAgentServices(options: AgentDependencies) {
       return row?.automatic === true
     }
     async function imageTool(lease: AgentDispatchLease, imAuthorize?: () => Promise<boolean>) {
-      const confirmation = lease.input.source === 'im' && lease.input.im.platform === 'wechat'
+      const confirmation = lease.input.source === 'im' && !imOwnerCanConfirm(lease.input.im, !!imAuthorize, 'generate_image')
         ? undefined : makeConfirmation(lease, 'generate_image', imAuthorize)
       return bindWebImageGeneration({
         pool, core, lease, env, configurationPath: overridePath, storageRoot: config.storageLocalPath,
+        verifiedImOwner: !!imAuthorize,
         authorizeConfiguration: () => imAuthorize ? imAuthorize() : dispatch.isCurrent(lease, { requireActiveRun: false }),
         authorize: () => imAuthorize ? imAuthorize() : dispatch.isCurrent(lease),
         automatic: () => sessionAutomaticMode(lease.identity),
@@ -1099,13 +1103,7 @@ export async function createAgentServices(options: AgentDependencies) {
         core, pool, storageRoot: config.storageLocalPath,
         enabled: () => ragEnabled && canRebuildAgentMemoryIndex(),
         async toolPorts(lease, _binding, context) {
-          const mcpAuthorization = createWebAgentConfirmationAuthorization({
-            pool, lease, accessVersion: identity => providerBinding.accessVersion(identity, lease.input.source === 'web' ? lease.input.model : undefined),
-          })
-          const authorizeRunWrite: Parameters<typeof createMcpManagementEditOperations>[1]['authorize'] = async (tx, identity, signal) => {
-            const epoch = await mcpAuthorization.authorizeInTransaction(tx, identity, signal)
-            return epoch !== null && epoch.endsWith(`:${lease.input.accessVersion}`)
-          }
+          const { authorizeRunWrite } = ownerAuthorization(lease)
           const fileSkills = lease.input.source === 'web' ? (await fileSkillDefinitions(lease.identity.ownerId)).definitions : []
           return {
             askUser: createWebAgentAskUserAuthorization({
@@ -1115,7 +1113,7 @@ export async function createAgentServices(options: AgentDependencies) {
             callTool: true,
             ...await createWebAgentSearchPorts({
               identity: lease.identity, binding: _binding,
-              readSafeEgress: createSafeEgressSettingsReader(env, overridePath), secretKey: config.secretKey, digest,
+              readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
               research: {
                 pool, readConfig: () => readConfigOverride(overridePath), environment: env, timezone: serverTimezone,
                 schemaApplied: searchUsageSchemaApplied,
@@ -1168,7 +1166,9 @@ export async function createAgentServices(options: AgentDependencies) {
                 ? await readAgentShellSnapshot(identity.ownerId, identity.subject.id) : null
               return { allowed: snapshot?.facts.userEnabled === true, needsConfirmation: false }
             },
-            async shellState() { return 'Shell 使用沙盒内的工作区路径，默认目录由会话工作区决定。' },
+            async shellState(identity) {
+              return identity.subject.kind === 'session' ? readAgentShellSnapshot.describe(identity.ownerId, identity.subject.id) : null
+            },
             appendShellProtocol(system: string) { return system },
             async catalog(_names, identity, tools, signal, context) {
               signal?.throwIfAborted()
@@ -1274,7 +1274,7 @@ export async function createAgentServices(options: AgentDependencies) {
             modelIdentity, contextWindow: binding.contextWindow, locale: 'zh-CN', groupChat: false,
             workspaceBinding: null, contextPolicy: { loadOwnerContext: false, memoryEnabled: false },
           } },
-          readSafeEgress: createSafeEgressSettingsReader(env, overridePath), secretKey: config.secretKey, digest,
+          readSafeEgress, egress: publicWebEgress, secretKey: config.secretKey, digest,
         })
         const shellAuthorization = createWebDelegatedConfirmationAuthorization(core.db, parent, identity, accessScopeHash)
         const confirmation = trustedIntents && bubblewrapRootfs && launch.workspaceFingerprint

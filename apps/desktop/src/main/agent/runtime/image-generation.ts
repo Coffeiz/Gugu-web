@@ -13,6 +13,7 @@ export async function bindDesktopImageGeneration(options: {
   sendImAttachment?: ImageGenerationPorts['sendImAttachment']
   allowConfirmation: boolean
   dataDirectory: string
+  authorizeOwner?: ImageGenerationPorts['authorize']
   authorizeWrite: Parameters<typeof createSqliteToolConfirmation>[1]
   digest(value: unknown): string
   hostRequest(method: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
@@ -55,8 +56,10 @@ export async function bindDesktopImageGeneration(options: {
   const selectedImageModel = options.enabled && core.receipts
     ? await imageBinding({ ownerId, sessionId: String(options.sessionId), runId: '' }, new AbortController().signal)
     : null
+  const authorize: ImageGenerationPorts['authorize'] = async (identity, signal) =>
+    await authorizeWrite(db, identity, signal) && (!options.authorizeOwner || await options.authorizeOwner(identity, signal))
   const imageGeneration = selectedImageModel ? createImageGenerationTool({
-    core, authorize: (identity, signal) => authorizeWrite(db, identity, signal), binding: imageBinding,
+    core, authorize, binding: imageBinding,
     sendImAttachment: options.sendImAttachment,
     withTransport: options.withTransport,
     async generateManaged(version, requestId, args, references, signal) {
@@ -92,7 +95,7 @@ export async function bindDesktopImageGeneration(options: {
         commit: (input, active) => hostRequest('agent.files.commitDownload', input, active),
       }, target)
       const saved = await saveAgentDownloadTo(name, [bytes], scope, call,
-        () => authorizeWrite(db, identity, signal), write)
+        () => authorize(identity, signal), write)
       return saved.value
     },
   }, selectedImageModel) : undefined

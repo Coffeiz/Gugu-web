@@ -13,6 +13,7 @@ export async function createDesktopFileTools(options: {
   db: SqlDataRuntime['db']
   interactive: boolean
   workspaceDirectoryId?: string
+  authorizeShell(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   readShellMode?: () => Promise<import('#core-source/runtime/desktop-shell.js').DesktopShellMode>
   authorize: (identity: RunIdentity) => Promise<boolean>
   authorizeWrite: Parameters<typeof createSqliteToolConfirmation>[1]
@@ -115,7 +116,9 @@ export async function createDesktopFileTools(options: {
     return root && typeof root === 'object' && 'path' in root && typeof root.path === 'string' && isAbsolute(root.path)
       && 'identity' in root && typeof root.identity === 'string' ? { path: root.path, identity: root.identity } : null
   }
-  const shell = interactive ? await createDesktopShellTool(db, shellConfirmation, digest, readHostAccess, readWorkspace, undefined, moveShellTargetToTrash, options.readShellMode) : undefined
+  const shell = interactive ? await createDesktopShellTool(db, shellConfirmation, digest,
+    async scope => await options.authorizeShell(scope.identity, scope.signal) ? readHostAccess(scope) : null,
+    readWorkspace, undefined, moveShellTargetToTrash, options.readShellMode) : undefined
   const presentFile: NonNullable<Parameters<typeof createOwnerToolRegistry>[0]['presentFile']> = {
     requiresHostConfirmation: true,
     async resolve(identity, selector, signal, { scope, call, batch }) {

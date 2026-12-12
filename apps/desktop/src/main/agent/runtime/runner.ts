@@ -410,12 +410,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       ...fileSkills.map(skill => JSON.stringify({ id: skill.id, name: skill.name, description: skill.description, path: skill.path }))].join('\n') : ''
     const smartView = sceneAllowsPrompt(scene, 'smart_view') ? readAgentPrompt('smart_view.md', promptDirectory) : undefined
     let availableMailPrompt = ''
-    // IM 私聊的 Shell 发现和派发均校验可信主人身份，群聊仍由群工具策略限权。
-    const usesPersonalShellWorkspace = sessionId !== null && (!imSession || (imChatType === 'c2c' && !scheduled))
-    const effectiveShellWorkspaceId = shellWorkspaceId ?? (usesPersonalShellWorkspace ? 'personal' : undefined)
-    const shellWorkspacePrompt = !interactive ? '' : effectiveShellWorkspaceId
-      ? '桌面 Shell 省略 workdir 或传入 "." 时从当前持久工作区根目录执行。创建文件和目录使用相对路径。隔离模式仅访问已挂载的工作区，写入按工具返回完成确认。'
-      : '当前 Shell 未配置持久工作区，默认目录是临时目录，调用结束后清理。需要持久交付时先确认可用工作区。'
+    const shellSession = sessionId !== null && !scheduled ? sessionId : null
+    const effectiveShellWorkspaceId = shellWorkspaceId ?? (shellSession !== null ? 'personal' : undefined)
+    const readShellMode = shellSession === null ? undefined : () => manageDesktopSessionShellMode(db, ownerId, shellSession)
     const buildSystemPrompt = (preferences: Record<string, Json>, skillIndex = groupChat ? '' : [formatBuiltinSkillIndex(sceneBuiltins), fileSkillIndex].filter(Boolean).join('\n\n')) => [buildAgentStaticPrompt({
       ...prompts, smartView,
       chatFileWorkspace: groupChat ? undefined : workspaceBinding
@@ -423,7 +420,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       skillIndex, scene,
       locale: selection.locale, timezone: contextState.timezone, now: new Date(), groupChat,
       ...agentPromptPreferenceFields(preferences),
-    }), shellWorkspacePrompt, availableMailPrompt].filter(Boolean).join('\n\n')
+    }), availableMailPrompt].filter(Boolean).join('\n\n')
     contextState.systemPrompt = buildSystemPrompt(contextState.stylePreferences)
     const { readDesktopImMemory, readMemberReminder } = createDesktopImContext({ db, ownerId, groupChat, memoryFiles, hostRequest })
     const resolveProxy: NodeProviderTransportOptions['resolveProxy'] = preferences.useSystemProxy
@@ -487,6 +484,11 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       const allowed = await hostRequest('agent.im.authorizeGroupTool', { ...receipt, name }, signal)
       signal?.throwIfAborted()
       return allowed === true
+    }
+    // 同一群会话的发言人会变化。每次核验本轮事件，不能把会话级授权当作发言人身份。
+    async function authorizeOwnerTool(identity: RunIdentity, name: string, signal?: AbortSignal) {
+      if (!imSession) return true
+      return groupChat ? authorizeGroupImTool(identity, name, signal) : Boolean(await desktopPrivateImOwner(identity, signal))
     }
     async function attachmentScope(identity: RunIdentity, signal: AbortSignal) {
       if (groupChat) return 'session'
@@ -732,16 +734,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const { sendEmail, listMail, emailConfirmation, availableMailPrompt: loadAvailableMail } = createDesktopEmailTool({
       core, ownerId, hostRequest, authorizeWrite, digest, enabled: interactive,
       imConfirmation: Boolean(imSession),
-      authorize: async identity => await authorize(identity) && (!imSession || (groupChat
-        ? await authorizeGroupImTool(identity, 'send_email')
-        : Boolean(await desktopPrivateImOwner(identity)))),
+      authorize: identity => imSession ? authorizeOwnerTool(identity, 'send_email') : authorize(identity),
     })
     const { shell, deleteItem, presentFile, isHostFilePath, authorizeHostFile, shellConfirmation, deleteItemConfirmation,
       presentConfirmation, sendItemConfirmation, viewMediaConfirmation } = await createDesktopFileTools({
       db, interactive, authorize, authorizeWrite, hostRequest, digest,
       workspaceDirectoryId: effectiveShellWorkspaceId,
-      readShellMode: !imSession && sessionId !== null
-        ? () => manageDesktopSessionShellMode(db, ownerId, sessionId) : undefined,
+      readShellMode,
+      authorizeShell: (identity, signal) => authorizeOwnerTool(identity, 'shell', signal),
       readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash,
     })
     const { management: mcpManagement, mcpCrypto, mcpAddConfirmation, mcpUpdateConfirmation, mcpRemoveConfirmation } =
@@ -781,9 +781,9 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       }) : undefined
       : createWebLinkButtonDeliveryPort(authorize)
     const { imageGeneration, imageConfirmation } = await bindDesktopImageGeneration({
-      core, ownerId, sessionId, authorizeWrite, digest, hostRequest, dataDirectory: dirname(databasePath),
-      enabled: !scheduled && (imSession ? imChatType === 'c2c'
-        && (interactive || (await readDesktopShellPreferences()).automaticMode) : interactive),
+      core, ownerId, sessionId, digest, hostRequest, dataDirectory: dirname(databasePath),
+      authorizeWrite, authorizeOwner: (identity, signal) => authorizeOwnerTool(identity, 'generate_image', signal),
+      enabled: !scheduled && (interactive || Boolean(imSession && (await readDesktopShellPreferences()).automaticMode)),
       sendImAttachment: imSession ? sendImAttachment : undefined,
       allowArk: !imSession,
       allowConfirmation: interactive,
@@ -1085,7 +1085,18 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     const runContext = createDesktopRunContextLoader({
       db, ownerId, contextState, selection, source, contextBuilder, sessionSource, privateImChat: imChatType === 'c2c',
       groupChat: Boolean(groupTools), canDelegate: Boolean(delegation), desktopPrivateImOwner, authorizeContext,
-      readImChannels, readMemberReminder, hostRequest, preferenceFiles, preferences, embedding, memoryFiles,
+      readImChannels, hostRequest, preferenceFiles, preferences, embedding, memoryFiles,
+      async readRequestReminders(identity, signal) {
+        const reminders = groupChat ? await readMemberReminder(identity, signal) : []
+        if (!shell || !readShellMode || !await authorizeOwnerTool(identity, 'shell', signal)
+          || !(await configuredAgentTools(['shell'], signal)).length || !(await readDesktopShellPreferences()).shellEnabled)
+          return reminders
+        const { mode } = await readShellMode()
+        const root = effectiveShellWorkspaceId === 'personal' ? '个人文件根目录' : '已绑定的工作区根目录'
+        const state = mode === 'local' ? '本机模式，使用本机网络，按权限设置确认执行'
+          : '隔离模式，只能访问挂载的工作区，不能联网'
+        return [...reminders, { role: 'user' as const, content: `[system-reminder]当前 Shell 为${state}。默认工作目录为${root}，文件持久保存。workdir 只改变目录，不能切换执行模式。[/system-reminder]` }]
+      },
       resolveProxy, buildSystemPrompt, sceneBuiltins, configuredTools, groupSkillRegistry,
       readMcpServices: owner => mcpRuntime.services(owner), digest,
       async loadMailPrompt(identity, signal) {
