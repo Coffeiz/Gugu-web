@@ -31,10 +31,11 @@
     </div>
 
     <div class="log-table-wrap" ref="tableWrap">
-      <div class="log-table">
+      <div class="log-table log-table--debug">
         <div class="lt-head">
-          <span class="col-src">{{ t('adminLogs.source') }}</span>
           <span class="col-time">{{ t('adminLogs.time') }}</span>
+          <span class="col-level">{{ t('adminLogs.level') }}</span>
+          <span class="col-module">{{ t('adminLogs.source') }}</span>
           <span class="col-msg">{{ t('adminLogs.log') }}</span>
         </div>
 
@@ -45,14 +46,12 @@
             v-for="row in filtered"
             :key="row.id"
             class="lt-row"
-            :class="rowLevel(row.line)"
           >
             <div class="lt-main">
-              <span class="col-src">
-                <span class="src-tag" :class="`src-${row.source}`">{{ row.source }}</span>
-              </span>
               <span class="col-time">{{ row.time }}</span>
-              <LogMessage class="col-msg" :line="row.line" :message="row.message" />
+              <span class="col-level"><span class="level-tag" :class="rowLevel(row.line)">{{ rowLevel(row.line).toUpperCase() || '—' }}</span></span>
+              <span class="col-module">{{ row.source }}</span>
+              <LogMessage class="col-msg" compact :line="row.line" :message="row.message" />
             </div>
           </div>
         </template>
@@ -111,7 +110,7 @@ const levelOptions = [
 
 function rowLevel(line: any) {
   const level = classifyLogLevel(String(line))
-  return level ? `lvl-${level}` : ''
+  return level || (/\bDEBUG\b/.test(line) ? 'debug' : '')
 }
 
 const currentPage = computed(() =>
@@ -127,7 +126,7 @@ const currentRows = computed(() => {
 const filtered = computed(() => {
   let list = currentRows.value
   if (filterSource.value) list = list.filter(r => r.source === filterSource.value)
-  if (filterLevel.value) list = list.filter(r => rowLevel(r.line) === `lvl-${filterLevel.value}`)
+  if (filterLevel.value) list = list.filter(r => rowLevel(r.line) === filterLevel.value)
   const q = filterText.value.trim().toLowerCase()
   if (q) list = list.filter(r => r.line.toLowerCase().includes(q) || r.message.toLowerCase().includes(q))
   return list
@@ -366,41 +365,6 @@ onUnmounted(() => {
 .log-table-wrap {
   flex: 1; padding: 14px calc(var(--space-xl) + var(--space-md)) var(--space-xl); overflow-y: auto; min-height: 0;
 }
-.log-table {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 14px; overflow: hidden;
-}
-
-.lt-head {
-  display: grid; grid-template-columns: 72px 128px 1fr;
-  padding: 10px var(--space-lg);
-  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: rgba(255,255,255,0.25);
-  border-bottom: 1px solid var(--panel-divider);
-}
-
-
-.lt-row { border-bottom: 1px solid var(--panel-divider); }
-.lt-row:last-child { border-bottom: none; }
-
-.lt-main {
-  display: grid; grid-template-columns: 72px 128px 1fr;
-  padding: 6px var(--space-lg); align-items: baseline; gap: 0;
-  font-size: 12px; font-family: var(--font-family-mono);
-}
-
-.lt-row.lvl-error   .col-msg { color: rgba(240,120,120,0.9); }
-.lt-row.lvl-warning .col-msg { color: rgba(230,180,80,0.9); }
-.lt-row.lvl-info    .col-msg { color: rgba(255,255,255,0.7); }
-.col-time { font-size: 11px; color: rgba(255,255,255,0.25); white-space: nowrap; overflow: hidden; padding-top: 1px; }
-.col-msg { color: rgba(255,255,255,0.45); line-height: 1.55; }
-
-.src-tag {
-  display: inline-block; padding: 1px 6px; border-radius: 5px;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap;
-}
-.src-web        { background: rgba(80,140,255,0.12); color: rgba(120,170,255,0.9); }
-.src-worker     { background: rgba(80,200,160,0.12); color: rgba(100,210,170,0.9); }
-.src-gateway { background: rgba(200,140,80,0.12); color: rgba(220,170,100,0.9); }
 </style>
+
+<style scoped src="../../../../shared/components/common/logs/admin-log-table.css"></style>

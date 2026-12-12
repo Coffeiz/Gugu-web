@@ -42,7 +42,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
-import AdminLineChart from '@web/components/admin/AdminLineChart.vue'
+import AdminLineChart from '@/components/admin/AdminLineChart.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import { buildStorageTrend, formatSnapshotDate, type StorageSnapshot } from './storageChart'
 

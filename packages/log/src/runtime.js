@@ -7,7 +7,8 @@ const levels = new Map(Object.entries({
   'host.started': 'info', 'host.stopped': 'info', 'host.start_failed': 'error',
   'host.shutdown_requested': 'info', 'host.shutdown_phase_started': 'info', 'host.shutdown_phase_finished': 'info',
   'host.shutdown_phase_slow': 'warn', 'host.shutdown_phase_failed': 'error',
-  'host.core_worker_exit': 'error',
+  'host.core_worker_exit': 'error', 'host.core_timeout': 'warn',
+  'host.core_recovered': 'info', 'host.core_recovery_failed': 'error',
   'host.stop_failed': 'error', 'host.database_unavailable': 'warn', 'host.rag_unavailable': 'warn',
   'scheduled_tasks.check_failed': 'warn',
   'calendar.sync_failed': 'warn',
@@ -115,6 +116,9 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }) {
         ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}),
         ...(Number.isSafeInteger(upstreamCode) ? { upstreamCode } : {}),
       } : {}),
+      ...(event === 'host.core_timeout' && ['queue_wait', 'execution', 'watchdog_timeout'].includes(code)
+        && Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 && typeof rpcMethod === 'string'
+        && /^[a-z][a-zA-Z0-9_.-]{1,79}$/.test(rpcMethod) ? { code, rpcMethod, elapsedMs } : {}),
       ...(event === 'host.core_worker_exit' && ['out_of_memory', 'uncaught_exception', 'unexpected_exit', 'watchdog_timeout'].includes(code)
         && Number.isSafeInteger(exitCode) ? { code, exitCode } : {}),
       ...(event.startsWith('host.shutdown_phase_') && shutdownPhases.has(phase) ? { phase } : {}),
@@ -133,6 +137,8 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }) {
     const record = { time: new Date().toISOString(), level: levels.get(event), event,
       ...(incident ? { incident } : {}), ...(Object.keys(attributes).length ? { attributes } : {}) }
     writeLogRecord(regular, record)
+    if (['host.core_timeout', 'host.core_recovered', 'host.core_recovery_failed'].includes(event))
+      writeLogRecord(diagnostic, record)
     if (event === 'host.core_worker_exit' && attributes.code) {
       const locations = Array.isArray(frames) ? frames.slice(0, 8)
         .filter(frame => typeof frame === 'string' && /^[\w.-]{1,80}\.(?:[cm]?js|ts):\d{1,9}:\d{1,9}$/.test(frame)) : []

@@ -8,7 +8,7 @@
 import { computed } from 'vue'
 import { Line } from 'vue-chartjs'
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip } from 'chart.js'
-import { fmtTok, lineChartOptions, cssVar, chartThemeKey } from '@/utils/chartKit'
+import { linePointRadius, fmtTok, lineChartOptions, cssVar, chartThemeKey } from '@/utils/chartKit'
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip)
 type ChartDataset = { label?: string; values: Array<number | null>; color?: string }
@@ -30,7 +30,7 @@ const lineDataset = computed(() => {
     backgroundColor: `color-mix(in srgb, ${lineColor} 16%, transparent)`,
     fill: true,
     tension: 0.45,
-    pointRadius: 0,
+    spanGaps: false,
     pointHoverRadius: 4,
     pointBackgroundColor: lineColor,
     borderWidth: 1.5,
@@ -43,6 +43,7 @@ const data = computed(() => ({
     ? props.datasets.map(dataset => ({
         label: dataset.label,
         data: dataset.values,
+        pointRadius: linePointRadius(dataset.values, props.unit),
         ...lineDataset.value,
         ...(dataset.color ? {
           borderColor: dataset.color,
@@ -50,10 +51,11 @@ const data = computed(() => ({
           backgroundColor: dataset.color.replace(/1\)$/, '0.16)'),
         } : {}),
       }))
-    : [{ data: props.values || [], ...lineDataset.value }],
+    : [{ data: props.values || [], pointRadius: linePointRadius(props.values || [], props.unit), ...lineDataset.value }],
 }))
 const options = computed(() => lineChartOptions({
   isTok: true,
+  tickSuffix: props.unit === '%' ? '%' : '',
   yMax: props.yMax,
   showLegend: Boolean(props.datasets?.length && props.datasets.length > 1),
   tooltipLabel: (ctx: any) => `${ctx.dataset.label ? `${ctx.dataset.label}: ` : ''}${fmtTok(Number(ctx.raw) || 0)}${props.unit}`,

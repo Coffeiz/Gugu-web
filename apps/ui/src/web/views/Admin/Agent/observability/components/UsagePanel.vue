@@ -15,7 +15,7 @@ import { computed, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUsage } from '../useUsage'
 import { usageModelKey } from '../usageModelKey'
-import AdminLineChart from '@web/components/admin/AdminLineChart.vue'
+import AdminLineChart from '@/components/admin/AdminLineChart.vue'
 import UsageScenarioTable from './UsageScenarioTable.vue'
 const props = defineProps<{
   period: 'day' | 'week' | 'month'
@@ -32,7 +32,10 @@ const { t } = useI18n()
 const chartData = computed(() => props.period === 'day'
   ? (usage.value?.today_hourly || [])
   : (usage.value?.[props.period === 'week' ? 'week_daily' : 'month_daily'] || []))
-const chartValues = computed(() => chartData.value.map((day: any) => activeMetric.value === 'cache_ratio' ? Number(day.cache_ratio || 0) * 100 : Number(day[activeMetric.value] || 0)))
+const chartValues = computed(() => chartData.value.map((day: any) => {
+  if (activeMetric.value !== 'cache_ratio') return Number(day[activeMetric.value] || 0)
+  return day.tokens_in > 0 && day.cache_ratio != null ? Number(day.cache_ratio) * 100 : null
+}))
 const chartRangeLabel = computed(() => props.period === 'day' ? usage.value?.today?.date || '' : `${chartData.value[0]?.date || ''} – ${chartData.value.at(-1)?.date || ''}`)
 function shiftedAnchor(base: string, offset: number) {
   const next = new Date(`${base}T00:00:00Z`)

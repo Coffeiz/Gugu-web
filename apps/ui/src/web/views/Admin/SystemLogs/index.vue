@@ -197,81 +197,6 @@ onMounted(load)
 .log-table-wrap {
   flex: 1; padding: 14px calc(var(--space-xl) + var(--space-md)) 0; overflow: hidden;
 }
-.log-table {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-.lt-head {
-  display: grid;
-  grid-template-columns: 150px 80px 200px 1fr;
-  padding: 10px var(--space-lg);
-  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: rgba(255,255,255,0.25);
-  border-bottom: 1px solid var(--panel-divider);
-}
-
-
-.lt-row {
-  border-bottom: 1px solid var(--panel-divider);
-  transition: background 0.12s;
-}
-.lt-row:last-child { border-bottom: none; }
-.lt-row.has-tb { cursor: pointer; }
-.lt-row.has-tb:hover { background: rgba(255,255,255,0.03); }
-.lt-row.expanded { background: rgba(255,255,255,0.04); }
-
-.lt-main {
-  display: grid;
-  grid-template-columns: 150px 80px 200px 1fr 18px;
-  padding: 10px var(--space-lg);
-  align-items: center;
-  gap: 0;
-  font-size: 12px;
-}
-
-.col-time   { color: rgba(255,255,255,0.3); font-variant-numeric: tabular-nums; }
-.col-module { color: rgba(255,255,255,0.45); font-family: var(--font-family-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.col-msg    { color: rgba(255,255,255,0.7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.level-tag {
-  display: inline-block; padding: 2px 7px; border-radius: 5px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
-}
-.level-tag.error   { background: rgba(220,80,80,0.15);  color: rgba(240,120,120,0.95); }
-.level-tag.warning { background: rgba(210,160,60,0.15); color: rgba(230,180,80,0.95); }
-.level-tag.info    { background: rgba(80,180,140,0.12); color: rgba(100,200,160,0.9); }
-.level-tag.debug   { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.3); }
-
-.expand-icon {
-  color: rgba(255,255,255,0.25); transform: rotate(-90deg);
-  transition: transform 0.18s; justify-self: end;
-}
-.expand-icon.open { transform: rotate(0deg); color: rgba(255,255,255,0.5); }
-
-.lt-traceback {
-  padding: 0 var(--space-lg) 14px var(--space-lg);
-  position: relative;
-}
-.tb-copy {
-  position: absolute; top: 6px; right: 24px; z-index: 1;
-  padding: 3px 10px; border-radius: 6px;
-  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
-  color: rgba(255,255,255,0.7); font-size: 11px; cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-.tb-copy:hover { background: rgba(255,255,255,0.16); color: rgba(255,255,255,0.95); }
-.lt-traceback pre {
-  margin: 0; padding: var(--space-md) 14px; border-radius: 8px;
-  background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.07);
-  font-family: var(--font-family-mono);
-  font-size: 11px; line-height: 1.6;
-  color: rgba(240,120,120,0.85);
-  overflow-x: auto; white-space: pre;
-}
-
 .pagination {
   display: flex; align-items: center; justify-content: center; gap: var(--space-md);
   padding: var(--space-lg) calc(var(--space-xl) + var(--space-md)) var(--space-xl);
@@ -285,3 +210,5 @@ onMounted(load)
 .pg-btn:disabled { opacity: 0.3; cursor: default; }
 .pg-info { font-size: 12px; color: rgba(255,255,255,0.35); min-width: 60px; text-align: center; }
 </style>
+
+<style scoped src="../../../../shared/components/common/logs/admin-log-table.css"></style>

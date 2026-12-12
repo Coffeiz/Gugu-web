@@ -4,7 +4,7 @@ export type RuntimeEvent =
   | 'host.shutdown_requested' | 'host.shutdown_phase_started' | 'host.shutdown_phase_finished'
   | 'host.shutdown_phase_slow' | 'host.shutdown_phase_failed'
   | 'host.started' | 'host.stopped' | 'host.start_failed' | 'host.stop_failed'
-  | 'host.core_worker_exit'
+  | 'host.core_worker_exit' | 'host.core_timeout' | 'host.core_recovered' | 'host.core_recovery_failed'
   | 'host.database_unavailable' | 'host.rag_unavailable'
   | 'scheduled_tasks.check_failed'
   | 'calendar.sync_failed'

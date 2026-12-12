@@ -28,9 +28,17 @@ export function cssVar(name: string, fallback: string): string {
 // （源码 getBackgroundPoint），margin 不参与该距离。内置 tooltip 受画布高度限制，
 // 多行 tooltip 需要足够图高才能放在数据点上方（容器高度参考 AdminLineChart 的 180px+）。
 
+// 百分比序列的空值表示缺少分母。仅标出没有相邻线段的有效点，避免孤立值不可见。
+export function linePointRadius(values: Array<number | null>, unit: string) {
+  if (unit !== '%') return 0
+  return values.map((value, i) =>
+    value != null && values[i - 1] == null && values[i + 1] == null ? 3 : 0)
+}
+
 export type LineChartOptionsInput = {
   /** Y 轴刻度用 token 缩略（fmtTok）；false 时显示原始数字。 */
   isTok?: boolean
+  tickSuffix?: string
   /** 固定 Y 轴上限；适用于百分比等有明确范围的指标。 */
   yMax?: number
   /** 自定义 tooltip 每行文案；图例启用时默认显示数据系列名称。 */
@@ -94,7 +102,7 @@ export function lineChartOptions(input: LineChartOptionsInput = {}) {
         border: { color: 'transparent' },
         ticks: {
           color: tick, font: { size: 10 }, maxTicksLimit: 4,
-          callback: isTok ? (v: any) => fmtTok(v) : undefined,
+          callback: isTok ? (v: string | number) => fmtTok(Number(v)) + (input.tickSuffix ?? '') : undefined,
         },
         beginAtZero: true,
         // 无界指标留 5% 余量；有界指标遵守调用方给定的上限，不扩展刻度。
