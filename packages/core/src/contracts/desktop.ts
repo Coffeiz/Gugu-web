@@ -816,10 +816,13 @@ export type DesktopFileCommand =
   | { action: 'workspace-rename'; directoryId: DesktopFileDirectory; name: string }
 
 export type DesktopTerminalAction =
-  | { action: 'open' | 'resize'; cols: number; rows: number }
+  | { action: 'open' | 'resize'; cols: number; rows: number; directoryId?: string }
   | { action: 'input'; data: string }
   | { action: 'output' | 'close' }
 
-export type DesktopTerminalCommand = DesktopTerminalAction & { terminalId: string }
+export type DesktopTerminalCommand = (DesktopTerminalAction & { terminalId: string }) | { action: 'directories' }
 
-export type DesktopTerminalResult = { output: string; exited: boolean }
+export type DesktopTerminalResult = { output: string; exited: boolean; directories?: {
+  scope: string
+  workspaces: { id: string; name: string }[]
+} }

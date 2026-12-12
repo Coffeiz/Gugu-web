@@ -14,7 +14,7 @@
       <aside class="terminal-list terminal-panel glass-card">
         <button v-for="item in terminals" :key="item.id" type="button" class="terminal-item selectable-list-card" :aria-pressed="item.id === selectedId" :title="item.name" @click="select(item.id)">
           <span class="terminal-item-icon"><Icon name="admin.terminal" :size="15" /></span>
-          <span class="terminal-item-copy"><b>{{ item.name }}</b><small>{{ item.source === 'agent' ? t('terminals.agentSource') : t('terminals.userSource') }} · {{ statusLabel(item.status) }}</small></span>
+          <span class="terminal-item-copy"><b>{{ item.name }}</b><small>{{ item.source === 'agent' ? t('terminals.agentSource') : directories.label(item) }} · {{ statusLabel(item.status) }}</small></span>
           <span class="terminal-status" :class="item.status"></span>
         </button>
         <ActionButton class="terminal-add" variant="secondary" fit :disabled="!ptyEnabled" @click="createTerminal">
@@ -25,7 +25,27 @@
         <div v-if="selected" class="terminal-main-head">
           <div class="terminal-title">
             <input v-if="renaming" v-model="renameValue" class="terminal-rename" maxlength="200" @keydown.enter="saveRename" @keydown.esc="cancelRename" />
-            <h2 v-else>{{ selected.name }}</h2>
+            <div v-else class="terminal-heading">
+              <h2>{{ selected.name }}</h2>
+              <SelectPopup v-if="selected.source === 'user' && selected.mode === 'interactive-pty' && !selected.sessionId && !selected.runId"
+                class="terminal-directory" :options="directories.options.value" :model-value="directories.value(selected)"
+                :selected-label="directories.label(selected)" :aria-label="t('terminalUi.directory')" auto-flip
+                :disabled="directories.saving.value || !ptyEnabled" @click="directories.refresh" @update:model-value="directories.change(selected, $event)">
+                <template #options="{ select: choose }">
+                  <template v-for="group in directories.groups.value" :key="group.key">
+                    <template v-if="group.title">
+                      <div class="popup-menu-sep" role="separator"></div>
+                      <div class="terminal-directory-heading" role="heading" aria-level="3">{{ group.title }}</div>
+                    </template>
+                    <button v-for="option in group.items" :key="option.value" type="button" class="popup-menu-item" :class="{ active: directories.value(selected) === option.value }"
+                      @mousedown.stop.prevent @click="choose(option.value)">
+                      <Icon :name="option.value === 'personal' ? 'user.default' : option.value.startsWith('project:') ? 'navigation.projects' : 'file.folder-chart'" size="sm" />
+                      {{ option.label }}
+                    </button>
+                  </template>
+                </template>
+              </SelectPopup>
+            </div>
             <span>{{ desktop ? t('terminalUi.desktopSystemShell') : selected.mode === 'agent-events' ? t('terminals.agentEvents') : `${selected.shellMode} · ${selected.networkProfile}` }}<template v-if="!desktop"> · {{ selected.outputChars }} {{ t('terminalUi.characters') }}</template></span>
             <small v-if="selected.sessionId || selected.runId" class="terminal-associations">{{ t('terminals.session') }} {{ selected.sessionId ?? '—' }} · Run {{ selected.runId ?? '—' }}</small>
           </div>
@@ -41,7 +61,7 @@
         </div>
         <template v-if="desktop && ptyEnabled">
           <InteractivePtyTerminal v-for="item in terminals" v-show="item.id === selectedId" :key="item.id"
-            desktop :active="item.id === selectedId" :terminal-id="item.id" :paused="item.status === 'terminated' || item.status === 'exited'"
+            desktop :directory-id="item.directoryId" :active="item.id === selectedId" :terminal-id="item.id" :paused="item.status === 'terminated' || item.status === 'exited'"
             :restart-token="ptyRevisions[item.id] ?? 0" @status="handlePtyStatus" @exit="handlePtyExit" @error="error = $event" />
         </template>
         <KeepAlive v-else-if="!desktop">
@@ -89,6 +109,8 @@
 </template>
 
 <script setup lang="ts">
+import SelectPopup from '@/components/common/controls/SelectPopup.vue'
+import { useTerminalDirectories } from './useTerminalDirectories'
 import FirstUseEmptyState from '@/components/common/layout/FirstUseEmptyState.vue'
 import SkeletonGate from '@/components/common/feedback/skeleton/SkeletonGate.vue'
 import TerminalSkeleton from './components/TerminalSkeleton.vue'
@@ -128,6 +150,7 @@ const route = useRoute()
 const live = useLiveStore()
 const { t, locale } = useI18n()
 
+const directories = useTerminalDirectories(props.desktop, terminals, selectedId, bumpPtyRevision)
 const selected = computed(() => terminals.value.find(item => item.id === selectedId.value) ?? null)
 
 async function load(options: { autoOpen?: boolean } = {}) {
@@ -222,6 +245,7 @@ function handlePtyExit(terminalId: string) {
 
 // 终端输出优先消费统一业务事件；切换终端和断线时仍用 sequence API 补拉，避免 Redis pub/sub 丢消息。
 watch(() => live.resourceEvent, (event) => {
+  if (event?.resource === 'projects' || event?.resource === 'files') void directories.refresh()
   if (props.desktop || !event || event.resource !== 'terminals') return
   if (InteractionSync.isOwnEvent(event.origin)) return
   const payload = event.payload && typeof event.payload === 'object' ? event.payload as Record<string, any> : null
@@ -415,19 +439,29 @@ function closeCurrentTerminal() {
     // 路由离开时请求可能被浏览器取消，后端 detached TTL 仍会回收 PTY。
   })
 }
-onMounted(() => {
+let disposed = false
+let directoryTimer: ReturnType<typeof setInterval> | undefined
+onMounted(async () => {
   if (!props.desktop) {
+    void directories.refresh()
     void load({ autoOpen: true })
     return
   }
-  const item = newDesktopTerminal('terminated')
-  terminals.value = [item]
-  selectedId.value = item.id
+  await directories.refresh()
+  if (disposed) return
+  desktopTerminalNumber = terminals.value.length
+  if (!terminals.value.length) terminals.value = [newDesktopTerminal('terminated')]
+  selectedId.value = terminals.value[0]!.id
+  directoryTimer = setInterval(() => {
+    if (terminals.value.some(item => item.directoryId && item.directoryId !== 'personal')) void directories.refresh()
+  }, 15000)
   enabled.value = true
   ptyEnabled.value = localPtyAvailable
   loading.value = false
 })
 onUnmounted(() => {
+  disposed = true
+  clearInterval(directoryTimer)
   streamGeneration++
   eventsAbortController?.abort()
   if (!props.desktop) closeCurrentTerminal()
@@ -486,7 +520,18 @@ onUnmounted(() => {
 .terminal-event-state { color:var(--content-tertiary); }
 .terminal-cancel { margin-left:var(--space-sm); }
 .terminal-exit-code { margin-left:var(--space-sm); color:var(--content-tertiary); }
-.terminal-title { min-width:0; }
+.terminal-title { min-width:0; max-width:100%; }
+.terminal-heading { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); }
+.terminal-directory-heading {
+  padding:var(--space-xs) 10px;
+  color:var(--popup-item-fg-muted);
+  font-size:11px;
+  font-weight:600;
+}
+.terminal-directory { min-width:0; max-width:min(220px,100%); }
+.terminal-directory :deep(.select-popup-trigger) { height:28px; font-size:12px; gap:var(--space-xs); color:var(--content-secondary); }
+.terminal-directory :deep(.select-popup-trigger span) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.terminal-item-copy small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .terminal-rename { box-sizing:border-box; width:min(320px, 45vw); height:var(--control-height-sm); padding:var(--space-xs) var(--space-sm); border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); font:inherit; line-height:calc(var(--control-height-sm) - 2px); transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .terminal-input input { min-width:0; flex:1; border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); padding:var(--space-sm) var(--space-sm); font:12px ui-monospace,SFMono-Regular,Menlo,monospace; transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }
 .terminal-rename:focus,

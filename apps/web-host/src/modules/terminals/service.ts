@@ -1,3 +1,4 @@
+import { terminalDirectories } from './directories.js'
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
 import { createTerminalCreator, type TerminalCreateAccessSettings } from '@gugu/core/terminals/create'
@@ -91,8 +92,8 @@ export function createPostgresTerminalLifecycle<DB>(options: {
   publisher: Pick<RedisEventPublisher, 'publishResourceChanged'>
   now?: () => Date
 }) {
-  async function stopIfRunning(ownerId: string, terminalId: string) {
-    const state = await readTerminalCleanupState(options.db, 'postgres', ownerId, terminalId)
+  async function stopIfRunning(ownerId: string, terminalId: string, db = options.db) {
+    const state = await readTerminalCleanupState(db, 'postgres', ownerId, terminalId)
     if (state.mode !== 'interactive-pty') return
     const live = options.manager.get(terminalId)
     if (live) {
@@ -103,6 +104,7 @@ export function createPostgresTerminalLifecycle<DB>(options: {
   }
 
   return {
+    ...terminalDirectories(options.db, stopIfRunning, options.publisher),
     async reset(ownerId: string, terminalId: string, origin: string | null): Promise<TerminalListItem> {
       await stopIfRunning(ownerId, terminalId)
       const result = await resetTerminalForOwner(options.db, 'postgres', ownerId, terminalId, options.now)

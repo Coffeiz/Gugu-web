@@ -29,7 +29,7 @@ export interface TerminalWebsocketOptions {
   }
   state: {
     started(owner: string, terminal: string, session: PtySession): Promise<unknown>
-    exited(owner: string, terminal: string): Promise<boolean>
+    exited(owner: string, terminal: string, sandboxId: string): Promise<boolean>
   }
   accountCheckIntervalMs?: number
 }
@@ -199,7 +199,7 @@ async function runSession(ws: WebSocket, owner: string, securityVersion: number,
         if (chunk === null) {
           const stillRunning = Boolean(options.manager.get(terminalId))
           if (!stillRunning) {
-            await options.state.exited(owner, terminalId)
+            await options.state.exited(owner, terminalId, session.handle.sandboxId)
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ type: 'exit' }))
               ws.close(1000, 'exit')

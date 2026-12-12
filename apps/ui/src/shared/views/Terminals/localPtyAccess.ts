@@ -1,8 +1,13 @@
 import type { InjectionKey } from 'vue'
 
+export const localDirectoriesKey: InjectionKey<() => Promise<{
+  scope: string
+  workspaces: { id: string; name: string }[]
+}>> = Symbol('terminalDirectories')
+
 type TerminalSize = { cols: number; rows: number }
 type LocalPty = {
-  open(size: TerminalSize): Promise<void>
+  open(size: TerminalSize, directoryId?: string): Promise<void>
   resize(size: TerminalSize): void
   input(data: string): void
   close(): Promise<void>

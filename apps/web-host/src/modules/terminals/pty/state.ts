@@ -22,8 +22,8 @@ export function createPostgresTerminalPtyStateOperations<DB>(options: {
       try { await options.publisher.publishResourceChanged({ ownerId, resource: 'terminals', operation: 'update', entityId: terminalId }) }
       catch { /* 提交后的状态不因通知失败回滚。 */ }
     },
-    async exited(ownerId, terminalId) {
-      const changed = await markTerminalPtyExited(options.db, 'postgres', ownerId, terminalId)
+    async exited(ownerId, terminalId, sandboxId) {
+      const changed = await markTerminalPtyExited(options.db, 'postgres', ownerId, terminalId, undefined, sandboxId)
       if (changed) {
         try { await options.publisher.publishResourceChanged({ ownerId, resource: 'terminals', operation: 'update', entityId: terminalId }) }
         catch { /* 状态查询仍可恢复当前状态。 */ }

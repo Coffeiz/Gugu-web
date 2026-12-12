@@ -507,7 +507,7 @@ export const preferencesApi = {
 }
 
 export const workspacesApi = {
-  status: () => get<{ globalEnabled: boolean; sandboxEnabled: boolean; systemGlobalEnabled: boolean; userEnabled: boolean; userSystemEnabled: boolean; dangerousGlobalEnabled: boolean; userDangerousEnabled: boolean; automaticModeGlobalEnabled: boolean; userAutomaticModeEnabled: boolean; filesystemAuthorizationEnabled: boolean; workspaceSupported: boolean; storageBackend: 'local' | 'oss'; terminalMode: 'auto' | 'pty_disabled' | 'entry_disabled'; terminalEntryEnabled: boolean; ptyEnabled: boolean; items: { id: number; name: string; enabled: boolean }[] }>('/workspaces'),
+  status: () => get<{ globalEnabled: boolean; sandboxEnabled: boolean; systemGlobalEnabled: boolean; userEnabled: boolean; userSystemEnabled: boolean; dangerousGlobalEnabled: boolean; userDangerousEnabled: boolean; automaticModeGlobalEnabled: boolean; userAutomaticModeEnabled: boolean; filesystemAuthorizationEnabled: boolean; workspaceSupported: boolean; storageBackend: 'local' | 'oss'; terminalMode: 'auto' | 'pty_disabled' | 'entry_disabled'; terminalEntryEnabled: boolean; ptyEnabled: boolean; items: { id: number; name: string; enabled: boolean; kind: string; projectId: number | null; isDefault: boolean; boundSessionCount: number }[] }>('/workspaces'),
   update: (id: number, data: { name?: string; enabled?: boolean }) => request('PATCH', `/workspaces/${id}`, data),
   delete: (id: number) => del(`/workspaces/${id}`),
   current: (sessionId: number) => get(`/workspaces/session/${sessionId}`),
@@ -794,6 +794,7 @@ export function canAccessTerminals(status: TerminalAccessStatus): boolean {
 }
 
 export type TerminalItem = {
+  directoryId?: string
   id: string
   name: string
   sessionId: number | null
@@ -828,6 +829,7 @@ export type TerminalEventItem = {
 }
 
 export const terminalsApi = {
+  bindDirectory: (id: string, directory: string) => post<TerminalItem>(`/terminals/${encodeURIComponent(id)}/directory`, { directory }),
   list: () => get<{ enabled: boolean; ptyEnabled: boolean; items: TerminalItem[] }>('/terminals'),
   create: (data: { name?: string; sessionId?: number; workspaceId?: number; mode?: TerminalItem['mode'] }) => post<TerminalItem>('/terminals', data),
   detail: (id: string) => get<TerminalItem>(`/terminals/${encodeURIComponent(id)}`),

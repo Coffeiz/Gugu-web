@@ -15,7 +15,8 @@ import { searchAccessKey } from '@/services/searchAccess'
 import { desktopSearchAccess } from './search/access'
 import { localPreferencesAccessKey } from '@/services/localPreferencesAccess'
 import { desktopPreferencesAccess } from './account/preferencesAccess'
-import { localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
+import { requestDesktopTerminal } from './bridge/bridge'
+import { localDirectoriesKey, localPtyAccessKey } from '@/views/Terminals/localPtyAccess'
 import { createDesktopPtyTransport } from './terminals/ptyTransport'
 import { mailAccessKey } from '@/api/mail'
 import { desktopMailAccess } from './mail/access'
@@ -94,7 +95,14 @@ export async function mountDesktop() {
     void chatFabHost.openMainReference('mail-draft', JSON.stringify(draft))
   })
   app.provide(localPreferencesAccessKey, desktopPreferencesAccess)
-  if ('guguDesktop' in window) app.provide(localPtyAccessKey, createDesktopPtyTransport)
+  if ('guguDesktop' in window) {
+    app.provide(localPtyAccessKey, createDesktopPtyTransport)
+    app.provide(localDirectoriesKey, async () => {
+      const { directories } = await requestDesktopTerminal({ action: 'directories' })
+      if (!directories) throw new Error('终端目录不可用')
+      return directories
+    })
+  }
   app.provide(openPlatformPreviewKey, openPlatformPreview)
   app.provide(fileOpenAccessKey, {
     canOpenInSystem: canOpenDesktopFile, openInSystem: openDesktopFile, getOpenPreference: getDesktopFileOpenPreference,

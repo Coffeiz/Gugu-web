@@ -53,8 +53,8 @@ export const createDesktopPtyTransport: CreateLocalPty = (terminalId, callbacks)
   }
 
   return {
-    async open(value: Size) {
-      await request({ action: 'open', ...size(value) })
+    async open(value: Size, directoryId = 'personal') {
+      await request({ action: 'open', ...size(value), ...(directoryId === 'personal' ? {} : { directoryId }) })
       void poll()
     },
     resize(value: Size) { void request({ action: 'resize', ...size(value) }) },

@@ -21,6 +21,7 @@ import { useI18n } from 'vue-i18n'
 const props = defineProps({
   terminalId: { type: String, required: true },
   restartToken: Number,
+  directoryId: String,
   desktop: Boolean,
   paused: Boolean,
   active: { type: Boolean, default: true },
@@ -113,7 +114,7 @@ function connectDesktop() {
     },
   })
   desktopTransport = transport
-  void transport.open({ cols: terminal.cols, rows: terminal.rows })
+  void transport.open({ cols: terminal.cols, rows: terminal.rows }, props.directoryId)
 }
 
 function connect(forcePromptRecovery = false) {

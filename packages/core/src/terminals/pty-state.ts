@@ -60,12 +60,13 @@ export async function markTerminalPtyRunning<DB>(
 /** Mark natural exit atomically without overwriting an explicit termination. */
 export async function markTerminalPtyExited<DB>(
   db: Kysely<DB>, dialect: 'postgres' | 'sqlite', rawOwner: string, terminalId: string,
-  now: () => Date = () => new Date(),
+  now: () => Date = () => new Date(), expectedSandboxId?: string,
 ): Promise<boolean> {
   const owner = ownerFor(rawOwner, dialect)
   const timestamp = now().toISOString().replace(/Z$/, '+00:00')
   const updated = await sql`UPDATE terminal_sessions SET status='exited',closed_at=${timestamp},updated_at=${timestamp}
     WHERE owner_id=${owner} AND id=${terminalId} AND mode='interactive-pty' AND status<>'terminated' AND closed_at IS NULL
+    ${expectedSandboxId === undefined ? sql`` : sql`AND pty_sandbox_id=${expectedSandboxId}`}
     RETURNING id`.execute(db)
   return Boolean(updated.rows[0])
 }

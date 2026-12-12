@@ -155,11 +155,36 @@ export function registerTerminalReopenRoute(app: FastifyInstance, options: Termi
 export interface TerminalLifecycleRouteOptions {
   requireUser: preHandlerHookHandler
   ownerIdFromRequest(request: FastifyRequest): string
+  bindDirectory?(owner: string, id: string, directory: string, origin: string | null): Promise<TerminalListItem>
+  reapProjects?(): Promise<void>
   reset(ownerId: string, terminalId: string, origin: string | null): Promise<TerminalListItem>
   terminate(ownerId: string, terminalId: string, origin: string | null): Promise<TerminalListItem>
 }
 
 export function registerTerminalLifecycleRoutes(app: FastifyInstance, options: TerminalLifecycleRouteOptions): void {
+  if (options.bindDirectory) {
+    const bind = options.bindDirectory
+    app.post<{ Params: { terminal_id: string } }>('/api/v1/terminals/:terminal_id/directory', { preHandler: options.requireUser }, async (request, reply) => {
+      const parsed = z.object({ directory: z.string().max(64) }).strict().safeParse(request.body)
+      if (!parsed.success) throw new CoreError('invalid_request', '目录参数无效')
+      const origin = request.headers['x-client-id']
+      try {
+        return await bind(options.ownerIdFromRequest(request), request.params.terminal_id, parsed.data.directory, typeof origin === 'string' ? origin : null)
+      } catch (error) { return sendError(reply, error) }
+    })
+  }
+  if (options.reapProjects) {
+    const reap = options.reapProjects
+    let running = false
+    const timer = setInterval(async () => {
+      if (running) return
+      running = true
+      try { await reap() } catch { app.log.warn('项目终端清理失败，将在下一轮重试') }
+      finally { running = false }
+    }, 15000)
+    timer.unref()
+    app.addHook('onClose', async () => { clearInterval(timer) })
+  }
   const routes = [
     ['reset', options.reset],
     ['terminate', options.terminate],

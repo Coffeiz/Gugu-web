@@ -36,6 +36,8 @@ test('PTY 启动落库复核 owner、mode、session/workspace 和 closed 状态'
     assert.equal(running.ptyCols, 120)
     assert.equal(running.ptyRows, 32)
     assert.equal(running.closedAt, null)
+    // 切换目录后旧沙箱可能迟到退出，不能覆盖新进程的运行状态。
+    assert.equal(await markTerminalPtyExited(state.db, 'sqlite', owner, 'term-open', undefined, 'term-open:653'), false)
     assert.equal((state.native.prepare('SELECT status,pty_pid,pty_sandbox_id FROM terminal_sessions WHERE id=?').get('term-open') as { status: string })?.status, 'running')
     await assert.rejects(markTerminalPtyRunning(state.db, 'sqlite', other, 'term-open', {
       workspaceId: 41, pid: 655, sandboxId: 'foreign', cols: 120, rows: 32,

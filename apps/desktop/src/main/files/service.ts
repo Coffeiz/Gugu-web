@@ -2021,6 +2021,11 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         return entry
       })
     },
+    async terminalRoot(directoryId: string) {
+      const files = await scope(directoryId, true)
+      if (!files) throw new DesktopError('not_found', '终端目录不可用')
+      return files.locate([])
+    },
     async agentWorkspaceRoot(directoryId: string) {
       const path = await workspaces.resolveRoot(await workspaces.get(directoryId))
       const info = await lstat(path, { bigint: true })

@@ -1,7 +1,34 @@
 export const terminalUi = {
-  'zh-CN': { desktopSystemShell: '本机系统 Shell', desktopDeleteMessage: '关闭并移除终端「{name}」？屏幕输出将清除。', desktopResetMessage: '重新启动终端「{name}」？当前进程和屏幕输出将清除，工作区文件会保留。', desktopNative: '请在咕咕桌面应用中启动本地终端。', characters: '字符', errorLabel: '错误', autoStartError: '终端自动开启失败', readError: '终端读取失败', eventsError: '终端事件读取失败', cancelError: '命令取消失败', createError: '终端创建失败', defaultName: '终端 {number}', connecting: '正在连接…', disconnected: '连接已断开，{seconds} 秒后重连…', exited: '终端已退出', retryConnection: '重试连接', connectionFailed: '终端连接失败', invalidOutput: '终端输出格式无效', interactiveLabel: '交互式终端', ptyUnavailable: '交互式 PTY 已被管理员关闭' },
-  'ja-JP': { desktopSystemShell: 'システムシェル', desktopDeleteMessage: 'ターミナル「{name}」を閉じて削除しますか？画面出力は消去されます。', desktopResetMessage: 'ターミナル「{name}」を再起動しますか？現在のプロセスと画面出力は消去され、作業フォルダーのファイルは保持されます。', desktopNative: 'GUGU デスクトップアプリでローカルターミナルを起動してください。', characters: '文字', errorLabel: 'エラー', autoStartError: 'ターミナルの自動起動に失敗しました', readError: 'ターミナルの読み込みに失敗しました', eventsError: 'ターミナルイベントの読み込みに失敗しました', cancelError: 'コマンドのキャンセルに失敗しました', createError: 'ターミナルの作成に失敗しました', defaultName: 'ターミナル {number}', connecting: '接続中…', disconnected: '接続が切断されました。{seconds} 秒後に再接続…', exited: 'ターミナルが終了しました', retryConnection: '再接続', connectionFailed: 'ターミナルの接続に失敗しました', invalidOutput: 'ターミナル出力の形式が無効です', interactiveLabel: 'インタラクティブターミナル', ptyUnavailable: 'インタラクティブ PTY は管理者によって無効化されています' },
-  'en-US': { desktopSystemShell: 'Local system shell', desktopDeleteMessage: 'Close and remove “{name}”? Its screen output will be cleared.', desktopResetMessage: 'Restart “{name}”? This clears the running process and screen output. Workspace files are kept.', desktopNative: 'Open the GUGU desktop app to start a local terminal.', characters: 'chars', errorLabel: 'Error', autoStartError: 'Failed to start terminal automatically', readError: 'Failed to read terminal', eventsError: 'Failed to read terminal events', cancelError: 'Failed to cancel command', createError: 'Failed to create terminal', defaultName: 'Terminal {number}', connecting: 'Connecting…', disconnected: 'Connection lost; reconnecting in {seconds}s…', exited: 'Terminal exited', retryConnection: 'Retry connection', connectionFailed: 'Terminal connection failed', invalidOutput: 'Invalid terminal output format', interactiveLabel: 'Interactive terminal', ptyUnavailable: 'Interactive PTY is disabled by the administrator' },
+  'zh-CN': {
+    directory: '工作目录',
+    activeProjects: '进行中的项目',
+    workspaces: '工作区',
+    unavailableDirectory: '目录不可用',
+    directoryError: '无法加载或切换工作目录，请检查目录状态和权限。',
+    restartWarning: '切换目录将重启终端并中断当前进程。',
+    projectWarning: '项目完成、归档或删除时，将自动停止并移除此终端，项目文件保留。',
+    switch: '切换目录',
+    desktopSystemShell: '本机系统 Shell', desktopDeleteMessage: '关闭并移除终端「{name}」？屏幕输出将清除。', desktopResetMessage: '重新启动终端「{name}」？当前进程和屏幕输出将清除，工作区文件会保留。', desktopNative: '请在咕咕桌面应用中启动本地终端。', characters: '字符', errorLabel: '错误', autoStartError: '终端自动开启失败', readError: '终端读取失败', eventsError: '终端事件读取失败', cancelError: '命令取消失败', createError: '终端创建失败', defaultName: '终端 {number}', connecting: '正在连接…', disconnected: '连接已断开，{seconds} 秒后重连…', exited: '终端已退出', retryConnection: '重试连接', connectionFailed: '终端连接失败', invalidOutput: '终端输出格式无效', interactiveLabel: '交互式终端', ptyUnavailable: '交互式 PTY 已被管理员关闭' },
+  'ja-JP': {
+    directory: '作業フォルダ',
+    activeProjects: '進行中のプロジェクト',
+    workspaces: 'ワークスペース',
+    unavailableDirectory: '利用不可',
+    directoryError: 'フォルダの状態とアクセス権を確認してください。',
+    restartWarning: '切り替えると実行中の処理を中断し、ターミナルを再起動します。',
+    projectWarning: 'プロジェクトの完了、アーカイブ、削除時にターミナルも停止・削除されます。ファイルは残ります。',
+    switch: '切り替え',
+    desktopSystemShell: 'システムシェル', desktopDeleteMessage: 'ターミナル「{name}」を閉じて削除しますか？画面出力は消去されます。', desktopResetMessage: 'ターミナル「{name}」を再起動しますか？現在のプロセスと画面出力は消去され、作業フォルダーのファイルは保持されます。', desktopNative: 'GUGU デスクトップアプリでローカルターミナルを起動してください。', characters: '文字', errorLabel: 'エラー', autoStartError: 'ターミナルの自動起動に失敗しました', readError: 'ターミナルの読み込みに失敗しました', eventsError: 'ターミナルイベントの読み込みに失敗しました', cancelError: 'コマンドのキャンセルに失敗しました', createError: 'ターミナルの作成に失敗しました', defaultName: 'ターミナル {number}', connecting: '接続中…', disconnected: '接続が切断されました。{seconds} 秒後に再接続…', exited: 'ターミナルが終了しました', retryConnection: '再接続', connectionFailed: 'ターミナルの接続に失敗しました', invalidOutput: 'ターミナル出力の形式が無効です', interactiveLabel: 'インタラクティブターミナル', ptyUnavailable: 'インタラクティブ PTY は管理者によって無効化されています' },
+  'en-US': {
+    directory: 'Working directory',
+    activeProjects: 'Active projects',
+    workspaces: 'Workspaces',
+    unavailableDirectory: 'Unavailable',
+    directoryError: 'Cannot load or switch directories. Check access and availability.',
+    restartWarning: 'Switching directories restarts the terminal and interrupts running processes.',
+    projectWarning: 'Completing, archiving or deleting the project stops and removes this terminal. Project files are kept.',
+    switch: 'Switch directory',
+    desktopSystemShell: 'Local system shell', desktopDeleteMessage: 'Close and remove “{name}”? Its screen output will be cleared.', desktopResetMessage: 'Restart “{name}”? This clears the running process and screen output. Workspace files are kept.', desktopNative: 'Open the GUGU desktop app to start a local terminal.', characters: 'chars', errorLabel: 'Error', autoStartError: 'Failed to start terminal automatically', readError: 'Failed to read terminal', eventsError: 'Failed to read terminal events', cancelError: 'Failed to cancel command', createError: 'Failed to create terminal', defaultName: 'Terminal {number}', connecting: 'Connecting…', disconnected: 'Connection lost; reconnecting in {seconds}s…', exited: 'Terminal exited', retryConnection: 'Retry connection', connectionFailed: 'Terminal connection failed', invalidOutput: 'Invalid terminal output format', interactiveLabel: 'Interactive terminal', ptyUnavailable: 'Interactive PTY is disabled by the administrator' },
 } as const
 
 export const terminalMessages = {

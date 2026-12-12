@@ -1180,7 +1180,18 @@ else {
           }
           return null
         },
-        ...desktopTerminalHandlers(host, files.personalRoot),
+        ...desktopTerminalHandlers(host, files.personalRoot, {
+          scope: workspace.uid,
+          list: files.agentWorkspaceList,
+          async resolve(id) {
+            if (id.startsWith('project:')) {
+              const project = await readProject(Number(id.slice(8)))
+              if (project.archived || project.deletedAt || project.status !== 'active')
+                throw new DesktopError('forbidden', '只能绑定进行中的项目')
+            }
+            return files.terminalRoot(id)
+          },
+        }),
         ...scheduleHandlers(host, deliverLocalReminder, true, () => projectSyncSchedule.wake('notices')),
         [DESKTOP_CHANNELS.projectSyncRevision]: async () => projectSyncEpoch + ':' + projectSyncRevision,
         ...createRemoteFeedbackHandlers(remoteSessionStore, remoteFetch),
