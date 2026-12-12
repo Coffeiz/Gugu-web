@@ -30,7 +30,7 @@ const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
 const shellRootfs = process.env.GUGU_BUBBLEWRAP_TEST_ROOTFS
 
-for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取消经 Redis 停止子 Run', '进程重启续跑原子 Run', '授权文件搜索与读取', '授权工作区路径引用', '自动模式使用父工作区 Shell', '普通模式经父会话确认 Shell'] as const) {
+for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '跨父运行续聊', '父取消经 Redis 停止子 Run', '进程重启续跑原子 Run', '授权文件搜索与读取', '授权工作区路径引用', '自动模式使用父工作区 Shell', '普通模式经父会话确认 Shell'] as const) {
   const workspaceMode = mode === '授权工作区路径引用'
   const confirmShell = mode === '普通模式经父会话确认 Shell'
   const shellMode = mode === '自动模式使用父工作区 Shell' || confirmShell
@@ -55,6 +55,9 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
     let parentRequests = 0
     let childStreamClosed = false
     let childStreamStarted = false
+    const directReply = mode === '未等待时直接回复'
+    let releaseChild!: () => void
+    const childGate = new Promise<void>(resolve => { releaseChild = resolve })
     const cancellation = mode === '父取消经 Redis 停止子 Run'
     const restart = mode === '进程重启续跑原子 Run'
     let providerFailure: unknown
@@ -100,7 +103,8 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
               response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: '合成取消前的子内容' } }] })}\n\n`)
               return
             }
-            await waitFor(async () => (await pool.query('SELECT 1 FROM agent_subagent_background_waits LIMIT 1')).rows.length > 0,
+            if (directReply) await childGate
+            else await waitFor(async () => (await pool.query('SELECT 1 FROM agent_subagent_background_waits LIMIT 1')).rows.length > 0,
               AbortSignal.timeout(5000), () => '父 Run 未进入等待')
             if (fileMode && childRequests <= 3) {
               if (childRequests === 2 && (!body.includes('合成授权文件.txt') || body.includes('合成排除文件.txt')))
@@ -122,6 +126,9 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
                 throw new Error('读取正文与授权不一致: ' + JSON.stringify((JSON.parse(body).messages as Array<{role:string;content:unknown}>).filter(message => message.role === 'tool').map(message => message.content)))
               choice = { delta: { content: final }, finish_reason: 'stop' }
             }
+          } else if (directReply && body.includes('synthetic-delegate')) {
+            const content = body.includes(final) ? '收到迟到结果' : body.includes('继续提问') ? '已处理新消息' : '已委派任务'
+            choice = { delta: { content }, finish_reason: 'stop' }
           } else if (body.includes('父会话专属后续提问')) {
             if (body.includes('合成子会话续聊完成')) {
               followupReplies++
@@ -300,6 +307,19 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
       })
       const delegated = await chat('合成委派专用请求')
       assert.equal(delegated.status, 200)
+      if (directReply) {
+        assert.match(await delegated.text(), /已委派任务/u)
+        await waitFor(async () => childRequests === 1, AbortSignal.timeout(5000), () => '子任务未启动')
+        const parent = (await pool.query('SELECT parent_session_id FROM agent_subagent_deliveries')).rows[0]
+        const session = Number(parent.parent_session_id)
+        assert.match(await (await chat('继续提问', session)).text(), /已处理新消息/u)
+        releaseChild()
+        await waitFor(async () => Boolean((await pool.query("SELECT 1 FROM agent_subagent_deliveries WHERE status='completed'")).rowCount),
+          AbortSignal.timeout(5000), () => '子任务未完成')
+        assert.match(await (await chat('查看合成结果', session)).text(), /收到迟到结果/u)
+        assert.equal(childRequests, 1)
+        return
+      }
       if (confirmShell) {
         await waitFor(async () => Boolean((await pool.query(`
           SELECT 1 FROM agent_subagent_executions s JOIN agent_run_checkpoints c ON c.run_id=s.child_run_id
@@ -434,6 +454,7 @@ for (const mode of ['子终态唤醒原父 Run', '跨父运行续聊', '父取�
         assert.equal(parentRequests, 3)
       }
     } finally {
+      releaseChild()
       await stopProcess()
       gate?.release(true)
       await host?.close()

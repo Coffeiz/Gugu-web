@@ -1642,14 +1642,15 @@ it('桌面 Agent 项目字段撤销与重做沿用 SQLite Undo 版本校验', as
   }
 })
 
-it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
+it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件箱等待', '后台等待释放会话', '后台等待超时后交付', '父取消', '进程重启', '授权文件', ...(process.platform === 'darwin' ? ['父会话确认', '父运行结束后后台 Shell', '父运行结束后后台确认'] as const : [])] as const)('Desktop 生产 Run 派单 Searcher 后处理%s', async mode => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-searcher-'))
   const path = join(directory, 'core.db')
   const backgroundConfirmation = mode === '父运行结束后后台确认'
   const timed = mode === '后台等待超时后交付' || mode === '父运行结束后后台 Shell'
   const backgroundShell = mode === '父运行结束后后台 Shell' || backgroundConfirmation
   const detached = timed || mode === '后台等待释放会话' || backgroundShell
-  const privateIm = mode === '主人 IM 私聊交付'
+  const directReply = mode === '主会话直接回复' || mode === '主人 IM 直接回复'
+  const privateIm = mode === '主人 IM 私聊交付' || mode === '主人 IM 直接回复'
   const confirmation = mode === '父会话确认' || backgroundConfirmation
   const hostShell = confirmation || backgroundShell
   const fileMode = mode === '授权文件'
@@ -1724,7 +1725,7 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
           followupReplies++
           block = { type: 'text', text: '父 Agent 收到续聊结果' }
         } else if (messages.includes('followup-message'))
-          block = { type: 'text', text: '已追加核对任务。' }
+          block = { type: 'text', text: '' }
         else
           block = { type: 'tool_use', id: 'followup-message', name: 'agent_message',
             input: { action: 'send', childId: row!.child_id, message: '继续核对合成结论' } }
@@ -1740,7 +1741,7 @@ it.each(['正常交付', '主人 IM 私聊交付', '跨父运行续聊', '收件
         block = mode === '收件箱等待' && parentRequests === 2
           ? { type: 'tool_use', id: 'check-inbox', name: 'agent_inbox', input: {} }
           : detached ? { type: 'tool_use', id: 'background-wait', name: 'agent_wait', input: { childId: row.child_id, ...(timed ? { timeout: 1 } : {}) } }
-          : { type: 'text', text: '已派单，助手正在处理。' }
+          : { type: 'text', text: directReply ? '已派单，助手正在处理。' : '' }
       } else if (timed && JSON.stringify(body.messages).includes('timedOut') && !JSON.stringify(body.messages).includes('合成子任务已经完成')) {
         block = { type: 'text', text: '合成等待已超时，子任务继续运行' }
       } else {
@@ -1886,6 +1887,25 @@ process.stdin.resume()
       expect(childRequests).toBe(1)
       await expect(runs!.respond(session.id, runId, prompt.id, randomUUID(), { token }, config))
         .resolves.toEqual({ runId, awaitingText: false })
+    }
+    if (directReply) {
+      // 子任务仍在阻塞时，父运行必须交付正文且允许同一会话立即处理下一条消息。
+      await expect.poll(() => childRequests).toBe(1)
+      await expect.poll(async () => (await read(session.id, runId, 0)).status).toBe('completed')
+      const page = await read(session.id, runId, 0, false, privateIm)
+      expect(JSON.stringify(page.events)).toContain('已派单，助手正在处理。')
+      const next = await runs.start(session.id, '合成后续提问', privateIm ? 'synthetic-im-next' : randomUUID(), config, undefined, !privateIm)
+      await expect.poll(async () => (await read(session.id, next.run_id, 0)).status).toBe('completed')
+      expect(JSON.stringify((await read(session.id, next.run_id, 0, false, privateIm)).events)).toContain('合成后续回复已完成')
+      expect((await sql`SELECT status FROM agent_subagent_deliveries`.execute(runtime.db)).rows).toEqual([{ status: 'running' }])
+      finishSearcher()
+      await expect.poll(async () => (await sql`SELECT status FROM agent_subagent_deliveries`.execute(runtime.db)).rows)
+        .toEqual([{ status: 'completed' }])
+      const followup = await runs.start(session.id, '查看合成结果', privateIm ? 'synthetic-im-result' : randomUUID(), config, undefined, !privateIm)
+      await expect.poll(async () => (await read(session.id, followup.run_id, 0)).status).toBe('completed')
+      expect(JSON.stringify((await read(session.id, followup.run_id, 0, false, privateIm)).events)).toContain('合成主回复已汇总子任务')
+      expect(childRequests).toBe(1)
+      return
     }
     if (detached) {
       await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8000 }).toBe('completed')

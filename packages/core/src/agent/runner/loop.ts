@@ -781,8 +781,11 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           continue
         }
         if (state.phase === 'decision') {
+          const rawText = ports.sanitizeText(state.text).trim()
+          const text = stripGoalMarker(rawText).trim()
           if ((state.acceptsSubagentFinals || ports.acceptsAgentInbox) && (state.maxRounds === null || state.round < state.maxRounds)) {
-            if (state.acceptsSubagentFinals && await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds)) {
+            // 无工具调用且已有回复时允许本轮收尾。显式 agent_wait 在工具阶段处理，迟到的结果留在会话收件箱。
+            if (!text && state.acceptsSubagentFinals && await ports.store.hasPendingSubagents?.(identity, state.backgroundSubagentIds)) {
               await checkCancellation()
               yield (await commit({ status: 'waiting', agentInboxWaiting: true }, 'run_waiting'))!
               return state
@@ -794,8 +797,6 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
               continue
             }
           }
-          const rawText = ports.sanitizeText(state.text).trim()
-          const text = stripGoalMarker(rawText).trim()
           if (state.goalMode) {
             if (text) {
               yield (await commit({ roundTexts: [...state.roundTexts, text] }, 'token', { text }))!
