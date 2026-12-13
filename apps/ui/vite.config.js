@@ -1,7 +1,8 @@
 import { defineConfig, normalizePath } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'node:path'
-import { readFileSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, realpathSync, readdirSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { execSync } from 'node:child_process'
 import Components from 'unplugin-vue-components/vite'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -76,6 +77,27 @@ const devSourceEntries = {
   '@gugu/core/agent/sessions/tool-labels': 'node_modules/@gugu/core/src/agent/sessions/tool-labels.ts',
 }
 const devCoreSource = normalizePath(resolve(__dirname, 'node_modules/@gugu/core/src'))
+// workspace 包（packages/*）在 node_modules/@gugu 下是软链，源码改动要能热更新。
+function workspacePackageSources() {
+  const scope = resolve(__dirname, 'node_modules/@gugu')
+  if (!existsSync(scope)) return []
+  const entries = []
+  for (const name of readdirSync(scope)) {
+    const src = resolve(scope, name, 'src')
+    if (!existsSync(src)) continue
+    entries.push({ real: realpathSync(src), id: normalizePath(src) })
+  }
+  return entries
+}
+
+function workspaceModuleId(dirs, file) {
+  for (const entry of dirs) {
+    if (file === entry.real || file.startsWith(`${entry.real}/`))
+      return entry.id + file.slice(entry.real.length)
+  }
+  return undefined
+}
+
 const devSourceUrls = {
   name: 'gugu-dev-source-urls',
   apply: 'serve',
@@ -93,21 +115,26 @@ const devSourceUrls = {
   },
   configureServer(server) {
     // 保留无中文的模块 URL，同时监听 workspace 源文件。node_modules 下的链接不会触发热更新。
-    const workspaceSources = new Map(Object.entries(devSourceEntries)
+    // workspace 包在 node_modules/@gugu 下是软链：文件监听报告真实路径，模块图里记的是软链路径，
+    // 两边对不上就触发不了热更新。这里建立「真实路径 → 模块 ID」映射后再失效对应模块。
+    const workspaceFiles = new Map(Object.entries(devSourceEntries)
       .filter(([id]) => id.startsWith('@gugu/'))
       .map(([, path]) => {
         const id = resolve(__dirname, path)
         return [realpathSync(id), id]
       }))
-    server.watcher.add([...workspaceSources.keys()])
-    server.watcher.on('change', file => {
-      const id = workspaceSources.get(file)
+    const workspaceDirs = workspacePackageSources()
+    server.watcher.add([...workspaceFiles.keys(), ...workspaceDirs.map(entry => entry.real)])
+    const invalidateWorkspaceModule = file => {
+      const id = workspaceFiles.get(file) ?? workspaceModuleId(workspaceDirs, file)
       if (!id) return
       const module = server.moduleGraph.getModuleById(id)
       if (!module) return
       server.moduleGraph.invalidateModule(module)
-      server.ws.send({ type: 'full-reload' })
-    })
+      void server.reloadModule(module)
+    }
+    server.watcher.on('change', invalidateWorkspaceModule)
+    server.watcher.on('add', invalidateWorkspaceModule)
     server.middlewares.use(async (req, res, next) => {
       if (req.method !== 'GET' || (req.url ?? '').split('?')[0] !== '/@vite/client') return next()
       try {
@@ -132,6 +159,11 @@ const adminEntry = {
     })
   },
 }
+const devAllowedHosts = (process.env.GUGU_UI_DEV_HOSTS ?? '')
+  .split(',')
+  .map(value => value.trim())
+  .filter(Boolean)
+
 const localRuntimeAliases = process.env.VITE_USE_LOCAL_RUNTIME === '1'
   ? [
       // Integration CI / 本地联调可显式使用 sibling Runtime；生产镜像默认走 npm 包。
@@ -214,7 +246,8 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    // 开发端口可由启动脚本注入，便于与后端端口区分。
+    port: Number(process.env.GUGU_UI_DEV_PORT) || 5173,
     host: true,
     // Dockerfile 等部署文件不属于前端模块，Mutagen 同步时不能触发 Vite HMR。
     watch: {
@@ -223,7 +256,8 @@ export default defineConfig({
     // 与 Admin dev server 保持一致，确保 @vite/client 始终拿到具体布尔值。
     forwardConsole: false,
     // 通过自定义域名/内网穿透访问 dev server 时，需把域名加入白名单，否则 Vite 拦截 Host 头
-    allowedHosts: ['myhome.coffeiz.space'],
+    // 用主机名访问开发服务器时需要放行；额外域名通过 GUGU_UI_DEV_HOSTS 追加。
+    allowedHosts: ['myhome.coffeiz.space', hostname(), ...devAllowedHosts],
     proxy: {
       // Cookie 鉴权的终端 WebSocket 会校验 Origin 与 Host 同源。
       // 终端与其他 API 使用同一个 Node Host，保留浏览器 Host 供 WebSocket 检查。

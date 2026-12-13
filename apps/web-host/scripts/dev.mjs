@@ -10,6 +10,11 @@ const tsc = resolve(host, 'node_modules/typescript/bin/tsc')
 const packages = ['scheduler', 'sandbox', 'database', 'email', 'auth', 'users', 'fs', 'search', 'core', 'gateway']
 const manifests = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc']
 const hostArgs = ['--import', 'tsx', 'src/main.ts']
+const uiDir = resolve(root, 'apps/ui')
+const uiViteEntry = resolve(uiDir, 'node_modules/vite/bin/vite.js')
+const uiDevEnabled = !['0', 'false', 'no', 'off'].includes((process.env.GUGU_UI_DEV ?? '').toLowerCase())
+const uiDevPort = Number(process.env.GUGU_UI_DEV_PORT) || 5173
+const hostPort = Number(process.env.GUGU_WEBUI_PORT) || 9595
 const LOOPSCOPE_ENDPOINT_DEFAULT = 'http://127.0.0.1:4320'
 const LOOPSCOPE_ENABLED_PATTERN = /^(1|true|yes|on)$/i
 
@@ -34,6 +39,7 @@ const hostEnv = { ...process.env, ...(loopScope ? { LOOPSCOPE_ENABLED: 'true', L
 if (loopScope) console.log(`LoopScope trace 已开启 → ${loopScope.endpoint}`)
 const watchers = []
 let runningHost
+let runningUi
 let build
 let timer
 let stopping = false
@@ -69,6 +75,29 @@ async function run(label, args, { command = process.execPath, cwd = host } = {})
     const { code, signal } = await task.exited
     if (code !== 0) throw new Error(`${label}失败（${code ?? signal}）`)
   } finally { build = undefined }
+}
+
+/** 前端热更新：并行拉起 UI 的 Vite 开发服务器，后端与前端共用一个启动入口。 */
+function startUiDev() {
+  if (!uiDevEnabled || runningUi || stopping) return
+  if (!existsSync(uiViteEntry)) {
+    console.warn('未找到 UI 开发服务器入口，前端热更新不可用；请先完成依赖安装')
+    return
+  }
+  const env = {
+    ...process.env,
+    GUGU_UI_DEV_PORT: String(uiDevPort),
+    VITE_API_PROXY_TARGET: `http://127.0.0.1:${hostPort}`,
+  }
+  const task = launch(process.execPath, [uiViteEntry], uiDir, env)
+  runningUi = task
+  void task.exited.then(({ code, signal }) => {
+    if (runningUi === task) runningUi = undefined
+    if (!stopping) console.error(`UI 开发服务器已退出（${code ?? signal}），前端热更新不可用`)
+  }, error => {
+    if (!stopping) console.error('UI 开发服务器启动失败：', error.message)
+  })
+  console.log(`UI 开发服务器启动中 → http://127.0.0.1:${uiDevPort}`)
 }
 
 async function prepare() {
@@ -112,6 +141,7 @@ async function rebuild() {
       if (!stopping) console.error('Web Host 启动失败：', error.message)
     }).finally(() => { if (runningHost === next) runningHost = undefined })
     console.log('开发检查通过，已启动 Web Host')
+    startUiDev()
   } catch (error) {
     if (!stopping) console.error(`${error.message}，保留当前 Web Host，等待下一次源码变更`)
   } finally {
@@ -160,6 +190,7 @@ function stop() {
   clearTimeout(timer)
   for (const watcher of watchers) watcher.close()
   build?.child.kill('SIGTERM')
+  if (runningUi) runningUi.child.kill('SIGTERM')
   if (runningHost) void stopHost(runningHost)
 }
 process.on('SIGINT', stop)
