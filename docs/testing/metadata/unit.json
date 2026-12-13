@@ -59,7 +59,7 @@
     "domain": "test-governance",
     "layer": "L0",
     "owner": "gugu-core",
-    "productionEntry": "packages/core/scripts/test-suites.mjs",
+    "productionEntry": "packages/core/scripts/test-suites.ts",
     "keyBehavior": "快速/集成并集完整且无交集，进程/服务标记自动归慢速，IPC 排除对照",
     "ci": "core-node"
   },

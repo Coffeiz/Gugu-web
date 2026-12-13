@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractQqFaces, normalizeQqAttachmentPlaceholders, normalizeQqFaces, parseQqMessage, qqPlatformSentMs } from '../src/platforms/qq/message.ts'
+import { extractQqFaces, normalizeQqAttachmentPlaceholders, normalizeQqFaces, parseQqMessage, qqPlatformSentMs } from '../dist/platforms/qq/message.js'
 
 const options = { botId: '7', ownerId: 'owner-synthetic' }
 const base = { id: 'event-synthetic', content: ' 合成正文 ', author: { user_openid: 'user-openid', member_openid: 'member-openid', username: '小北' }, group_openid: 'group-synthetic', timestamp: '1760000000' }

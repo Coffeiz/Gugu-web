@@ -58,5 +58,5 @@ Agent 的 `scope=system` 默认关闭。只有管理员设置 `AGENT__SHELL_SYST
 ```sh
 corepack pnpm --filter @gugu/sandbox build
 GUGU_BUBBLEWRAP_TEST_ROOTFS=/var/lib/gugu-sandbox/rootfs \
-  node --test packages/sandbox/tests/linux/isolated-execution.test.mjs
+  node --test packages/sandbox/tests/linux/isolated-execution.test.ts
 ```

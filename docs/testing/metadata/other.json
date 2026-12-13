@@ -103,7 +103,7 @@
     "keyBehavior": "默认不启动以避免与 housekeeping 重复消费；停止等待在途恢复；锁忙时重试",
     "ci": "web-host"
   },
-  "packages/charts/test/worker.test.mjs": {
+  "packages/charts/test/worker.test.ts": {
     "domain": "chart-rendering",
     "layer": "L1",
     "owner": "packages/charts/src/worker.ts + packages/charts/src/svg-style.ts",
@@ -111,7 +111,7 @@
     "keyBehavior": "保留中日韩 Mermaid 布局、标签边界修正、有效 PNG 输出及 worker 大图限制",
     "ci": "manual"
   },
-  "packages/charts/test/render.test.mjs": {
+  "packages/charts/test/render.test.ts": {
     "domain": "chart-rendering",
     "layer": "L1",
     "owner": "packages/charts/src/render.ts",

@@ -1,4 +1,4 @@
-// 由 packages/search/scripts/generate-unicode.py 生成；不要手工编辑映射。
+// 由 packages/search/scripts/generate-unicode.ts 生成；不要手工编辑映射。
 // 来源：CPython 3.14 str.casefold/str.lower，Unicode 16.0.0。搜索索引与查询共用此表。
 // 使用完整映射，不依赖 Node/ICU 的 Unicode 版本；不执行 NFKC 或土耳其语特例。
 const folding: Readonly<Record<number, string>> = Object.freeze({

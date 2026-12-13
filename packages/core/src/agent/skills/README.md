@@ -23,7 +23,7 @@ source: builtin
 | 模块 | 职责 | 不负责 |
 | --- | --- | --- |
 | `builtin.ts` | 读取 Core 打包的 Markdown 文档，解析头部、检查重复文件名、构造可注册定义，按需重读正文并计算摘要。 | 枚举任意宿主目录、从模型参数选择路径、伪造用户资源。 |
-| `packages/core/scripts/build-skills.mjs` | 自动发现 `packages/core/resources/skills/*.md`，验证 frontmatter 并生成 bundled 文档模块；文件名决定稳定键和编号顺序，头部提供描述等元数据。 | 维护手写 manifest、扫描 Host 目录、将 Skill 正文放入工具权限判断。 |
+| `packages/core/scripts/build-skills.ts` | 自动发现 `packages/core/resources/skills/*.md`，验证 frontmatter 并生成 bundled 文档模块；文件名决定稳定键和编号顺序，头部提供描述等元数据。 | 维护手写 manifest、扫描 Host 目录、将 Skill 正文放入工具权限判断。 |
 | `registry.ts` | `register/configure/catalog/load`，元数据快照、配置及授权；正文读取后重新检查可见性。 | 数据库写入、平台身份与授权事实、技能正文的编写。 |
 | `runtime.ts` | 组合单个 Agent Run 的内置定义与 Host 提供的 owner 用户目录/正文端口；统一校验启用项、owner、来源与指纹。 | 查询数据库、生成平台身份/指纹、枚举文件系统或授予工具权限。 |
 | `contracts.ts` | Skill 元数据、定义、加载结果、配置、可信 loader 和注册器契约。 | 工具执行或自动授予关联工具权限。 |

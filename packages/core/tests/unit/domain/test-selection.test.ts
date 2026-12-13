@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { testSuites } from '../../../scripts/test-suites.mjs'
+import { testSuites } from '../../../scripts/test-suites.ts'
 
 it('快速与集成集合覆盖全部已登记测试，边界标记自动归慢速且 IPC 保持独立边界', () => {
   const all = testSuites('all'),

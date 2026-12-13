@@ -9,7 +9,7 @@ corepack pnpm install --filter 'gugu-web...' --filter '@gugu/webui...' --frozen-
 corepack pnpm --filter gugu-web run licenses:generate
 ```
 
-[生成脚本](../../scripts/licenses/generate-licenses.mjs) 读取各包和工作区依赖的清单，按安装版本汇总许可信息。
+[生成脚本](../../scripts/licenses/generate-licenses.ts) 读取各包和工作区依赖的清单，按安装版本汇总许可信息。
 
 | 产物 | 内容 |
 | --- | --- |

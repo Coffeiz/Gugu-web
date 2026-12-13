@@ -861,12 +861,12 @@
     "layer": "L2",
     "purpose": "postgres"
   },
-  "tests/agent/interactions/schema.test.mjs": {
+  "tests/agent/interactions/schema.test.ts": {
     "markers": [],
     "layer": "L1",
     "purpose": "contract"
   },
-  "tests/agent/interactions/action-schema.test.mjs": {
+  "tests/agent/interactions/action-schema.test.ts": {
     "markers": [],
     "layer": "L1",
     "purpose": "contract"

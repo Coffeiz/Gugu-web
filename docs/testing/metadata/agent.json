@@ -919,7 +919,7 @@
     "keyBehavior": "规范命令菜单完整内容及返回值隔离",
     "ci": "core-node"
   },
-  "packages/core/tests/agent/interactions/schema.test.mjs": {
+  "packages/core/tests/agent/interactions/schema.test.ts": {
     "domain": "agent-interactions",
     "layer": "L1",
     "owner": "packages/core/src/agent/interactions",
@@ -927,7 +927,7 @@
     "keyBehavior": "提示表 owner、会话外键、JSON 和级联校验",
     "ci": "core-node"
   },
-  "packages/core/tests/agent/interactions/action-schema.test.mjs": {
+  "packages/core/tests/agent/interactions/action-schema.test.ts": {
     "domain": "agent-interactions",
     "layer": "L1",
     "owner": "packages/core/src/agent/interactions",

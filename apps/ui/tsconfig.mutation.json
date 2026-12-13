@@ -1,8 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "include": [
-    "src/utils/optimisticIntent.ts",
-    "src/utils/optimisticMutation.ts"
+    "src/shared/utils/optimisticIntent.ts",
+    "src/shared/utils/optimisticMutation.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

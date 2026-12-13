@@ -1,25 +1,25 @@
 # 前端质量报告
 
-这两个可选的维护脚本只分析 [apps/ui](../../apps/ui/) 的 TypeScript。日常回归按[测试分层](../../docs/testing/README.md)执行。报告由维护者按需生成，不加入自动 CI。
-
-## 准备
-
-先用仓库锁文件安装 `gugu-web` 依赖。报告脚本使用独立 Python 3.11+ 环境，服务运行和构建不依赖这个环境。
+在仓库根目录安装锁定依赖后手动运行。报告不接入自动 CI。
 
 ```sh
-corepack pnpm install --filter 'gugu-web...' --frozen-lockfile
-python3 -m venv .venv-quality
-. .venv-quality/bin/activate
-python -m pip install lizard pytest
-python -m pytest -q scripts/quality
+corepack pnpm install --frozen-lockfile
+node --test scripts/quality/*.test.ts
+node scripts/quality/crap_report.ts
+node scripts/quality/crap_report.ts --full
+node scripts/quality/mutation_report.ts --language typescript
 ```
 
-## 复杂度和覆盖率
+默认在 `docs/reports/` 写入当天的 JSON 与 Markdown。可使用 `--date YYYY-MM-DD`、`--scope-file` 或 `--report-dir`，输出仅限报告目录及其子目录。覆盖已有报告需要显式指定 `--overwrite`。测试进程失败、超时或分析失败时命令返回非零退出码。报告不收录子进程原始输出。
 
-`python scripts/quality/crap_report.py` 按 [crap_scope.json](crap_scope.json) 列出的源码与用例运行 Vitest，并通过 V8 采集覆盖率。`--full` 扫描指定目录内的 TypeScript 和 TSX 源码。报告以 Lizard 函数区间内的可执行行为分母，计算 `CC² × (1 − Cov)³ + CC`。分数 ≥30 为高风险，≥15 为中风险。分数只用于排序，测试、超时或分析失败会返回非零退出码。
+## CRAP
+
+按 [crap_scope.json](crap_scope.json) 运行指定的 Vitest 用例。全量模式运行前端测试，扫描指定目录的 TS 和 TSX，低风险函数仅计数。未登记用例的条目标记为 `pending_manual`。
+
+复杂度从 1 开始，TypeScript AST 中的条件分支、循环、catch、三元表达式、case 和逻辑运算符 `&&`、`||`、`??` 各计一次。嵌套函数单独计数。与历史 Lizard 报告的计算口径有差异，跨版本比较前应重建基准。
+
+覆盖率取函数区间内 V8 语句起始行的命中比例，同一行取最大命中数。没有可执行行时记为未知。分数为 CC² × (1 − Cov)³ + CC，达到 15 为中风险，达到 30 为高风险，仅供排序。
 
 ## 变异测试
 
-`python scripts/quality/mutation_report.py --language typescript` 按 [mutation_scope.json](mutation_scope.json) 和 [Stryker 配置](../../apps/ui/stryker.config.mjs) 执行。修改源码范围时同步更新两处与相关测试映射。得分分母只计 killed 和 survived。超时、未覆盖、等价、未检查及工具错误独立记录。
-
-报告默认输出到 `docs/reports/`，同日覆盖需要显式添加 `--overwrite`。提交前检查报告中没有运行配置、私有数据和本机路径。
+按 [mutation_scope.json](mutation_scope.json) 核对 Stryker 输出。检出率为检出数除以检出与存活数之和，分母为零时记 0。超时、编译失败、运行错误、未覆盖、等价与未检查分别统计。未检查的变体会使报告失败。

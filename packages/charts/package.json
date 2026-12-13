@@ -19,9 +19,9 @@
     "./worker": "./dist/worker.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/build.mjs",
+    "build": "tsc -p tsconfig.build.json && node scripts/build.ts",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm run build && node --test test/*.test.mjs"
+    "test": "pnpm run build && node --test test/*.test.ts"
   },
   "dependencies": {
     "@mermaid-js/mermaid-zenuml": "1.0.1",

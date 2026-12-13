@@ -13,7 +13,7 @@
 | `apps/ui/e2e/` | `--filter gugu-web test:e2e:stable` | 真实浏览器、Vite 与 Web Host 的稳定路径 |
 | `scripts/`、`loopscope/` 和各领域包 | 见各包脚本及 [Docker release](../../.github/workflows/docker-release.yml) | 构建、发布、依赖、观测和独立领域回归 |
 
-根入口 `test:unit`、`test:integration`、`test:e2e` 和 `test:all` 按 [run-test-tier.mjs](../../scripts/tests/run-test-tier.mjs) 编排。`test:fast` 用于快速反馈，`test:affected` 按变更选取检查。没有准备浏览器服务时可用 `test:all --skip-e2e`，报告时单独列出未覆盖项。
+根入口 `test:unit`、`test:integration`、`test:e2e` 和 `test:all` 按 [run-test-tier.ts](../../scripts/tests/run-test-tier.ts) 编排。`test:fast` 用于快速反馈，`test:affected` 按变更选取检查。没有准备浏览器服务时可用 `test:all --skip-e2e`，报告时单独列出未覆盖项。
 
 当目标分支和默认主线不同时，为 `test:metadata` 和 `test:affected` 指定相同的比较基线。以从本地 `v2.0` 开出的分支为例，在仓库根目录运行以下命令。受影响测试会按变更启动集成套件，运行前先按下节隔离数据库和运行配置。
 
@@ -28,7 +28,7 @@ GITHUB_BASE_SHA=v2.0 corepack pnpm test:affected
 2. 将 `GUGU_CORE_TEST_POSTGRES_URL` 指向专用 Core 数据库。Web Host 的 `GUGU_WEBUI_TEST_DATABASE_URL`、`GUGU_IM_GATEWAY_TEST_DATABASE_URL` 和 `GUGU_DESKTOP_AUTH_TEST_DATABASE_URL` 指向专用 Web 测试库。账号需能在对应库创建临时 schema。桌面认证与同步安装测试使用 `GUGU_DESKTOP_AUTH_TEST_DATABASE_URL`，记忆压缩同步测试使用 `GUGU_WEBUI_TEST_DATABASE_URL`。这些测试会创建和销毁随机命名的临时数据库，对应测试角色还需要建库权限。服务测试使用正式迁移和合成数据。
 3. Redis 按测试域隔离。在专用实例中将 `GUGU_WEBUI_TEST_REDIS_URL`、`GUGU_IM_GATEWAY_TEST_REDIS_URL`、`GUGU_IM_BOOTSTRAP_TEST_REDIS_URL`、`GUGU_DESKTOP_AUTH_TEST_REDIS_URL`、`GUGU_TEST_REDIS_URL`、`GUGU_WORKER_TEST_REDIS_URL` 依次指向逻辑库 9、1、2、3、4、5。不要并发运行共享同一组租约或清理同一逻辑库的套件。
 4. 参照 [Web Host](../../apps/web-host/README.md) 初始化隔离实例，`GUGU_CONFIG_OVERRIDE_FILE` 指向临时配置，存储根与密钥路径均使用临时目录。构建共享包和宿主，执行 `migrate apply` 及 `migrate check`。从 `apps/web-host/` 串行运行 `corepack pnpm exec node --import tsx --test --test-concurrency=1 --test-timeout=120000 "tests/**/*.test.ts"`。
-5. 浏览器回归启动 [模型替身](../../scripts/tests/mock-llm.mjs)、测试 Web Host 和 Vite，设置 `VITE_API_PROXY_TARGET` 与测试账号的 `PLAYWRIGHT_USERNAME`、`PLAYWRIGHT_PASSWORD`。只对合成账号执行写入。外部服务条件不满足的跳过项不能计为已通过。
+5. 浏览器回归启动 [模型替身](../../scripts/tests/mock-llm.ts)、测试 Web Host 和 Vite，设置 `VITE_API_PROXY_TARGET` 与测试账号的 `PLAYWRIGHT_USERNAME`、`PLAYWRIGHT_PASSWORD`。只对合成账号执行写入。外部服务条件不满足的跳过项不能计为已通过。
 
 以下集成用例需要额外的本地环境。运行前按需设置，结束后关闭测试服务并清除临时文件。
 
@@ -38,7 +38,7 @@ GITHUB_BASE_SHA=v2.0 corepack pnpm test:affected
 | 反馈邮件投递 | `GUGU_TEST_SMTP_CERT_DIR` 指向含 `cert.pem` 和 `key.pem` 的临时测试目录。证书应使用专属主题（如 `CN=gugu-synthetic-smtp.test`）和 `subjectAltName=IP:127.0.0.1`，避免和定时任务测试的 `CN=localhost` 证书冲突。仅在这些测试进程中通过 `NODE_EXTRA_CA_CERTS` 指定测试 CA。邮件由测试内的本地收件器接收。 |
 | 真实 Shell、子任务与交互终端 | 在隔离 Linux 测试机按 [Bubblewrap 安装说明](../../apps/web-host/deploy/bubblewrap/README.md) 准备独立运行根和 PTY 启动器。以非 root 账号运行，确保用户会话总线可用（可用 `systemd-run --user --wait --pipe /usr/bin/true` 验证系统命令执行环境），设置 `GUGU_BUBBLEWRAP_TEST_ROOTFS`。 |
 
-新增行为测试使用 `*.test.ts`、`*.test.mjs` 或 `*.spec.ts`，放入所属目录。人工诊断和实验脚本单独命名，说明访问范围、成本与回收方式。确认的缺陷用稳定断言覆盖，禁止把一次性探针、网络凭据或用户数据纳入回归。
+新增行为测试使用 `*.test.ts`、`*.test.ts` 或 `*.spec.ts`，放入所属目录。人工诊断和实验脚本单独命名，说明访问范围、成本与回收方式。确认的缺陷用稳定断言覆盖，禁止把一次性探针、网络凭据或用户数据纳入回归。
 
 ## 新增测试元数据
 

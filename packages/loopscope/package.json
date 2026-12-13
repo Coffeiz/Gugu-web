@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm run build && node --test trace.test.js"
+    "test": "pnpm run build && node --test trace.test.ts"
   },
   "exports": {
     ".": "./dist/index.js"

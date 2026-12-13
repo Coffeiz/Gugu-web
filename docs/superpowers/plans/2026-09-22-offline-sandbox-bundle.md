@@ -67,7 +67,7 @@
 - Create: `scripts/release/build-offline-sandbox-bundle.sh`
 - Create: `docker-compose.offline.yml`
 - Modify: `.github/workflows/docker-release.yml`
-- Test: `scripts/release/offline-bundle.test.mjs`
+- Test: `scripts/release/offline-bundle.test.ts`
 
 **Interfaces:**
 - `build-offline-sandbox-bundle.sh --output <tar> --manifest <json>`。
@@ -96,5 +96,5 @@
 
 - [ ] **Step 1:** 运行 `bash -n` 检查所有新增/修改脚本。
 - [ ] **Step 2:** 运行 `python -m pytest` 的沙盒、Compose 和签名相关测试。
-- [ ] **Step 3:** 运行 `node --test scripts/release/*offline* scripts/release/docker-release-tags.test.mjs`。
+- [ ] **Step 3:** 运行 `node --test scripts/release/*offline* scripts/release/docker-release-tags.test.ts`。
 - [ ] **Step 4:** 运行 `git diff --check`，确认不包含 tar、密码或运行时配置。

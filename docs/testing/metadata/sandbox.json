@@ -7,7 +7,7 @@
     "keyBehavior": "Linux only enables Bubblewrap when detected; execution explicitly selects it, denies network and inherited environment; Windows ProcessContainer probe remains unchanged",
     "ci": "web-host"
   },
-  "packages/sandbox/tests/linux/isolated-execution.test.mjs": {
+  "packages/sandbox/tests/linux/isolated-execution.test.ts": {
     "domain": "sandbox",
     "layer": "L1",
     "owner": "packages/sandbox",

@@ -4,6 +4,7 @@
     "rootDir": "../..",
     "lib": ["ESNext"],
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts"]

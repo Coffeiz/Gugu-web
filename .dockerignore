@@ -7,8 +7,8 @@
 !LICENSE
 !NOTICE
 !licenses/THIRD-PARTY-NOTICES.md
-!scripts/release/stage-web.mjs
-!scripts/release/strip-loopscope.mjs
+!scripts/release/stage-web.ts
+!scripts/release/strip-loopscope.ts
 !apps/web-host/package.json
 !apps/web-host/tsconfig*.json
 !apps/web-host/src/**

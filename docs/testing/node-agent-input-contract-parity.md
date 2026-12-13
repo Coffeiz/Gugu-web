@@ -126,7 +126,7 @@ Python注册/cached validator/Provider Schema最近邻4通过、86未选，0失�
 
 关闭此前保留的Unicode数据库版本差异：生产Python3.14为Unicode16，当前Node所带Unicode18把U+11DE0–U+11DE9额外识别为Nd。旧归一化会把这些Python拒绝的字符串转换成真实ID，不能依赖Node的`\p{Decimal_Number}`决定可写参数。共享实现位于`shared/unicode-decimal.ts`；整数、日期、文件行号及项目阶段/待办编号均直接复用固定规则。
 
-`generate-tool-unicode.py`用Python16生成760个Nd/76组，校验连续0–9及完整覆盖；`--check`只读比较，版本不符拒绝写。未知字符原样保留给validator拒绝，不做NFKC；ASCII符号、仅ID字段允许的#、safe integer、授权与owner边界不变。日期模式使用同一固定字符类，不因Node新增数字触发可信年份查询。
+`generate-tool-unicode.ts`用Python16生成760个Nd/76组，校验连续0–9及完整覆盖；`--check`只读比较，版本不符拒绝写。未知字符原样保留给validator拒绝，不做NFKC；ASCII符号、仅ID字段允许的#、safe integer、授权与owner边界不变。日期模式使用同一固定字符类，不因Node新增数字触发可信年份查询。
 
 Python项目编号先isdigit再int；固定888个isdigit字符与760个Nd分别判断。²/①等非十进制Digit沿用Python转换失败语义，Node报固定安全invalid_request，不再静默忽略它们后生成新编号。此处经工作台会话交接修改项目规则，现位于共享`projects/domain.ts`；未知新字符则不推动编号计数，旧阶段/待办数据不改写。
 

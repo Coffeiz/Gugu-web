@@ -7,7 +7,7 @@ import { createBuiltinSkillDefinitions } from '../../../src/agent/skills/builtin
 import { createSkillRegistry } from '../../../src/agent/skills/index.js'
 import { createAgentSkillRuntimePorts } from '../../../src/agent/skills/runtime.js'
 import { createBundledSkillDocuments } from '../../../dist/agent/skills/bundled.js'
-import { discoverSkillDocuments } from '../../../scripts/build-skills.mjs'
+import { discoverSkillDocuments } from '../../../scripts/build-skills.ts'
 
 const identity = { ownerId: '小北', sessionId: '1', runId: 'run' }
 const signal = () => new AbortController().signal

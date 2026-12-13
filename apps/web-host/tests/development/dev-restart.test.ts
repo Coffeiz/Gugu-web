@@ -10,7 +10,7 @@ import { test } from 'node:test'
 test('热重启先完成安装和编译，失败期间保留原 Host', { skip: process.platform === 'win32', timeout: 20_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-dev-restart-'))
   const host = join(root, 'apps/web-host')
-  const entry = join(host, 'scripts/dev.mjs')
+  const entry = join(host, 'scripts/dev.ts')
   const events = join(root, 'events')
   const fixture = async (path: string, content: string, mode?: number) => {
     await mkdir(dirname(path), { recursive: true })
@@ -18,12 +18,12 @@ test('热重启先完成安装和编译，失败期间保留原 Host', { skip: p
   }
   let supervisor: ReturnType<typeof spawn> | undefined
   try {
-    await fixture(entry, await readFile(new URL('../../scripts/dev.mjs', import.meta.url), 'utf8'))
+    await fixture(entry, await readFile(new URL('../../scripts/dev.ts', import.meta.url), 'utf8'))
     await fixture(events, '')
     await fixture(join(root, 'pnpm-lock.yaml'), '{}')
     await fixture(join(root, 'bin/corepack'), '#!/bin/sh\necho install >> "$GUGU_TEST_EVENTS"\ncase "$(cat pnpm-lock.yaml)" in invalid) exit 1;; esac\n', 0o755)
-    await fixture(join(root, 'packages/charts/scripts/build.mjs'), '')
-    await fixture(join(root, 'packages/core/scripts/build-skills.mjs'), '')
+    await fixture(join(root, 'packages/charts/scripts/build.ts'), '')
+    await fixture(join(root, 'packages/core/scripts/build-skills.ts'), '')
     await fixture(join(root, 'packages/core/src/entry.ts'), '')
     await fixture(join(host, 'node_modules/tsx/package.json'), '{"type":"module","exports":"./index.js"}')
     await fixture(join(host, 'node_modules/tsx/index.js'), '')

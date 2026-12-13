@@ -100,12 +100,12 @@ const sidecarKey = fast ? fingerprintPaths([
   join(root, 'packages'),
   join(desktop, 'package.json'),
   join(desktop, 'scripts/build'),
-  join(root, 'scripts/release/strip-loopscope.mjs'),
+  join(root, 'scripts/release/strip-loopscope.ts'),
   join(desktop, 'electron-builder.yml'),
 ], `${toolchain}:sea=${sea}`) : ''
 await runCachedStep('core-sidecar', sidecarKey, [join(sidecarTarget, 'manifest.json')], async () => {
-  run(join(desktop, 'scripts/build/prepare-sidecar.mjs'), sea ? ['--sea'] : [])
-  if (fast) run(join(desktop, 'scripts/verify/smoke-sidecar.mjs'), sea ? ['--root', sidecarTarget] : [])
+  run(join(desktop, 'scripts/build/prepare-sidecar.ts'), sea ? ['--sea'] : [])
+  if (fast) run(join(desktop, 'scripts/verify/smoke-sidecar.ts'), sea ? ['--root', sidecarTarget] : [])
 }, !existsSync(join(sidecarTarget, 'host/dist/runtime/desktop-loopscope-worker.js')))
 
 const desktopBuildKey = fast ? fingerprintPaths([
@@ -121,7 +121,7 @@ await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/preload/index.cjs'),
   join(desktop, 'dist/preload/chat-fab.cjs'),
   join(desktop, '.tools/agent/runtime.mjs'),
-], () => { run(join(desktop, 'scripts/build/build.mjs')) }, !process.env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim())
+], () => { run(join(desktop, 'scripts/build/build.ts')) }, !process.env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim())
 
 if (fast) {
   const emailKey = fingerprintPaths([
@@ -151,15 +151,15 @@ await runCachedStep('desktop-ui', completeUiKey, [join(root, 'apps/ui/dist-deskt
   runPnpm(['--filter', 'gugu-web', 'build:desktop'])
 }, uiCacheAllowed)
 
-if (!fast) run(join(desktop, 'scripts/verify/smoke-sidecar.mjs'), sea ? ['--root', sidecarTarget] : [])
+if (!fast) run(join(desktop, 'scripts/verify/smoke-sidecar.ts'), sea ? ['--root', sidecarTarget] : [])
 
 // 图标在依赖部署缓存建键前生成，缓存内容与实际打包资源保持一致。
 if (fast) {
   const buildWindowsIcons = options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32')
   const buildMacIcons = options.includes('--mac') || (!options.includes('--win') && process.platform === 'darwin')
   const iconInputs = [
-    join(desktop, 'scripts/build/build-icons.mjs'),
-    join(desktop, 'scripts/build/build-windows-icons.mjs'),
+    join(desktop, 'scripts/build/build-icons.ts'),
+    join(desktop, 'scripts/build/build-windows-icons.ts'),
     join(desktop, 'assets/icon-macos.svg'),
     join(root, 'apps/ui/public/brand'),
     join(root, 'packages/charts'),
@@ -171,13 +171,13 @@ if (fast) {
     ...(buildWindowsIcons ? [join(desktop, 'assets/icon-win-light.ico'), join(desktop, 'assets/icon-win-dark.ico')] : []),
   ]
   await runCachedStep('desktop-icons', iconKey, iconOutputs, () => {
-    run(join(desktop, 'scripts/build/build-icons.mjs'))
-    if (buildWindowsIcons) run(join(desktop, 'scripts/build/build-windows-icons.mjs'))
+    run(join(desktop, 'scripts/build/build-icons.ts'))
+    if (buildWindowsIcons) run(join(desktop, 'scripts/build/build-windows-icons.ts'))
   })
 } else {
-  run(join(desktop, 'scripts/build/build-icons.mjs'))
+  run(join(desktop, 'scripts/build/build-icons.ts'))
   if (options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32'))
-    run(join(desktop, 'scripts/build/build-windows-icons.mjs'))
+    run(join(desktop, 'scripts/build/build-windows-icons.ts'))
 }
 
 let stage = mkdtempSync(join(staging, 'electron-app-'))

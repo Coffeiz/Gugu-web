@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import { testSuites } from './scripts/test-suites.mjs'
+import { testSuites } from './scripts/test-suites.ts'
 
 export default defineConfig({
   test: {

@@ -77,7 +77,7 @@ pnpm --filter @gugu/core migrate check --database "<本地数据库文件>"
 
 ## 分层与真实数据库
 
-`tests/suites.json` 登记文件、分层和用途，`scripts/run-tests.mjs` 检查清单后运行所选集合。仓库根目录执行以下命令。
+`tests/suites.json` 登记文件、分层和用途，`scripts/run-tests.ts` 检查清单后运行所选集合。仓库根目录执行以下命令。
 
 ```sh
 corepack pnpm --filter @gugu/core test:list

@@ -37,8 +37,8 @@
 ## 共享包源码规范
 
 - `packages/*` 的业务实现和 Worker 使用严格 TypeScript，放在 `src/`。公开类型从实现生成，禁止为自有 JS 实现并排手写声明。缺少上游类型的第三方模块只声明实际使用的契约。
-- 编译发布的包通过 `exports` 指向 `dist/`，不提交构建产物。改入口时同步检查开发监听、测试、Web 镜像及桌面打包。测试、构建和运维脚本可直接使用 Node.js 支持的 JS/MJS。
-- 运行 `corepack pnpm check:shared-ts` 检查共享包源码及导出边界。
+- 编译发布的包通过 `exports` 指向 `dist/`，不提交构建产物。改入口时同步检查开发监听、测试、Web 镜像及桌面打包。测试、构建、开发、运维与生成器统一使用 `.ts`。Node 直跑脚本仅使用可擦除类型语法，显式写出相对导入扩展名。
+- 运行 `corepack pnpm check:shared-ts` 检查仓库源码及导出边界。仅保留检查器逐项列出的浏览器静态 Worker、Stryker 配置、生产入口与 LoopScope 独立文档工具。共享包构建后运行 `corepack pnpm typecheck:scripts`，桌面及 Vite 专属脚本另由各端类型检查覆盖。
 
 ## Node 开发监听约定
 

@@ -799,7 +799,7 @@
     "keyBehavior": "单文件/全批20,000,000字节、引用仅reuse、来源索引、取消精确回收当前创建收据、不清理历史",
     "ci": "web-host"
   },
-  "packages/gateway/tests/wechat-message.test.mjs": {
+  "packages/gateway/tests/wechat-message.test.ts": {
     "domain": "im",
     "layer": "L1",
     "owner": "packages/gateway/src/platforms/wechat/message.ts",

@@ -243,7 +243,7 @@ Web RAG/Run 端口回归在 devserver **7/7 通过**，包含新增“Host 显�
 
 ### Prompt Skill Markdown 资源目录约定（2026-11-17）
 
-此项是 `backend/agent/skills/*.md` 的 Prompt Skill 资源加载，不属于 `backend/agent/tools/` 的 `BaseSkill` 工具组盘点。Core Markdown 放在 `packages/core/resources/skills/*.md`；`scripts/build-skills.mjs` 自动扫描该目录的 `.md` 文件，跳过 `README.md`，通过 frontmatter 的 `id` 和元数据生成 bundled 文档及注册项，不读取 `manifest.json`。源码与资源目录统一使用 `skills` 命名。devserver `builtin.test.ts` **8/8 通过**，覆盖无清单自动发现、头部注册、重复 ID 拒绝和正文按需重读。该回归不代表 Python BaseSkill 工具迁移或生产 Agent Run 接线完成。
+此项是 `backend/agent/skills/*.md` 的 Prompt Skill 资源加载，不属于 `backend/agent/tools/` 的 `BaseSkill` 工具组盘点。Core Markdown 放在 `packages/core/resources/skills/*.md`；`scripts/build-skills.ts` 自动扫描该目录的 `.md` 文件，跳过 `README.md`，通过 frontmatter 的 `id` 和元数据生成 bundled 文档及注册项，不读取 `manifest.json`。源码与资源目录统一使用 `skills` 命名。devserver `builtin.test.ts` **8/8 通过**，覆盖无清单自动发现、头部注册、重复 ID 拒绝和正文按需重读。该回归不代表 Python BaseSkill 工具迁移或生产 Agent Run 接线完成。
 
 2026-11-17 Host Skills 模块命名收口：Web Host 相关源码和测试统一放在 `modules/skills/`、`tests/skills/`；目录工厂统一为 `createSkillToolCatalog`，路由/API 行为不变。devserver Node 26.13 对 4 个相关行为测试文件运行，**3 项通过、1 个文件加载失败**；失败文件 `user-list.test.ts` 在导入 `app.ts` 时因 devserver 缺少 `@modelcontextprotocol/client` 依赖未执行，不计通过。其他并行 Mutagen 冲突未处理。
 

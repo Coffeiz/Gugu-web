@@ -1,4 +1,4 @@
-// 由 scripts/generate-tool-unicode.py 生成；不要手工修改数字表。
+// 由 scripts/generate-tool-unicode.ts 生成；不要手工修改数字表。
 // 来源：CPython 3.14 unicodedata.decimal，Unicode 16.0.0；760个数字/76个连续组。
 // 不使用Node/ICU的Unicode属性；十进制转换仅处理Nd，isdigit保留Python的独立判定语义。
 const decimalStarts: readonly number[] = Object.freeze([

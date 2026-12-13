@@ -15,5 +15,5 @@
       "#core-source/*": ["../../packages/core/src/*"]
     }
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts"]
+  "include": ["src/**/*.ts", "scripts/package/**/*.ts", "scripts/build/prepare-media-tools.ts", "scripts/verify/smoke.ts", "scripts/verify/workspace-switch.ts"]
 }

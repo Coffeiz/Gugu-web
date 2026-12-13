@@ -7,7 +7,7 @@ export default {
   tsconfigFile: 'tsconfig.mutation.json',
   reporters: ['clear-text', 'json'],
   jsonReporter: { fileName: '.stryker-report/mutation.json' },
-  vitest: { related: false },
+  vitest: { configFile: 'vitest.mutation.config.ts', related: false },
   concurrency: 2,
   timeoutMS: 20_000,
   dryRunTimeoutMinutes: 2,

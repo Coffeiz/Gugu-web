@@ -10,7 +10,7 @@
     "./scheduler-worker": "./dist/startup/server.js"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "node scripts/dev.ts",
     "prebuild": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/users build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",

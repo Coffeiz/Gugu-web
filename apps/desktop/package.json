@@ -11,20 +11,20 @@
     "node": ">=26.13.0 <27"
   },
   "scripts": {
-    "prepare:sidecar": "node scripts/build/prepare-sidecar.mjs",
-    "smoke:sidecar": "node scripts/verify/smoke-sidecar.mjs",
-    "dev": "node scripts/dev/dev.mjs",
-    "dev:prepare": "node scripts/build/prepare-media-tools.ts && node scripts/build/prepare-sidecar.mjs --development && node scripts/build/build.mjs",
-    "dev:web": "node scripts/dev/dev.mjs --open",
+    "prepare:sidecar": "node scripts/build/prepare-sidecar.ts",
+    "smoke:sidecar": "node scripts/verify/smoke-sidecar.ts",
+    "dev": "node scripts/dev/dev.ts",
+    "dev:prepare": "node scripts/build/prepare-media-tools.ts && node scripts/build/prepare-sidecar.ts --development && node scripts/build/build.ts",
+    "dev:web": "node scripts/dev/dev.ts --open",
     "build": "node scripts/package/package.ts",
     "build:fast": "node scripts/package/package.ts --fast --dir",
-    "build:host": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build.mjs",
-    "typecheck": "tsc -p tsconfig.json",
-    "pretest": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build-agent-runtime.mjs",
+    "build:host": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p ../ui/tsconfig.vite.desktop.json",
+    "pretest": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build-agent-runtime.ts",
     "test": "vitest run",
     "smoke": "node scripts/verify/smoke.ts",
-    "probe:mxc": "node scripts/verify/probe-mxc.mjs",
-    "smoke:mxc": "node scripts/verify/smoke-mxc.mjs --run"
+    "probe:mxc": "node scripts/verify/probe-mxc.ts",
+    "smoke:mxc": "node scripts/verify/smoke-mxc.ts --run"
   },
   "files": [
     "dist",

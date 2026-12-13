@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: '26.13.1'
       - name: 验证 Compose、发布目录和清理策略
-        run: node --test scripts/release/*.test.mjs
+        run: node --test scripts/release/*.test.ts
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
@@ -197,4 +197,4 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           KEEP_LAST_STABLE_VERSIONS: '10'
-        run: node scripts/release/prune-container-tags.mjs
+        run: node scripts/release/prune-container-tags.ts

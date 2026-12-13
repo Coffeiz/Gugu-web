@@ -1,5 +1,5 @@
 {
-  "packages/loopscope/trace.test.js": {
+  "packages/loopscope/trace.test.ts": {
     "domain": "loopscope",
     "layer": "L0",
     "owner": "packages/loopscope",

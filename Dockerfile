@@ -7,10 +7,10 @@ RUN --mount=type=cache,id=gugu-pnpm,target=/pnpm/store \
     pnpm install --store-dir=/pnpm/store --filter '@gugu/webui...' --filter 'gugu-web...' --frozen-lockfile \
     && pnpm --filter @gugu/webui build \
     && pnpm --filter gugu-web build \
-    && node scripts/release/stage-web.mjs /runtime \
+    && node scripts/release/stage-web.ts /runtime \
     && cd /runtime \
     && pnpm install --store-dir=/pnpm/store --filter '@gugu/webui...' --prod --frozen-lockfile --offline \
-    && node /workspace/scripts/release/strip-loopscope.mjs /runtime \
+    && node /workspace/scripts/release/strip-loopscope.ts /runtime \
     && node -e "import('./apps/web-host/dist/main.js')"
 
 # 沙盒运行根不包含应用代码、配置、密钥或编译工具。

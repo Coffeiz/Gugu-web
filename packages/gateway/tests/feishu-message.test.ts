@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractFeishuCardText, parseFeishuEvent, parseFeishuQuoteFacts } from '../src/platforms/feishu/message.ts'
-import type { ParsedFeishuMessage } from '../src/platforms/feishu/message.ts'
+import { extractFeishuCardText, parseFeishuEvent, parseFeishuQuoteFacts } from '../dist/platforms/feishu/message.js'
+import type { ParsedFeishuMessage } from '../dist/platforms/feishu/message.js'
 
 const nowMs = 1800000000000
 const options = { botId: '7', ownerId: 'owner-synthetic', appId: 'cli_expected', botOpenId: 'ou_bot', nowMs }
@@ -128,8 +128,8 @@ test('旧不支持类型、空文本与缺稳定身份直接丢弃，损坏对�
 })
 
 test('引用仅查当前会话的原作者，通讯录不可见时保留原文，当前应用按应用标识确认', async () => {
-  const { readFeishuQuote } = await import('../src/platforms/feishu/media.ts')
-  const { FeishuApiError } = await import('../src/platforms/feishu/client.ts')
+  const { readFeishuQuote } = await import('../dist/platforms/feishu/media.js')
+  const { FeishuApiError } = await import('../dist/platforms/feishu/client.js')
   const raw = event()
   raw.event.message.parent_id = 'om_parent'
   const parsed = message(raw)

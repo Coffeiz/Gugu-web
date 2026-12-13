@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { normalizeTelegramCommand, normalizeTelegramMessage, telegramEntityText } from '../src/platforms/telegram/message.ts'
+import { normalizeTelegramCommand, normalizeTelegramMessage, telegramEntityText } from '../dist/platforms/telegram/message.js'
 
 const options = { botId: '41', ownerId: 'owner-1', botUsername: 'gugu_bot', botPlatformId: '9001' }
 type Message = Record<string, unknown>

@@ -1,0 +1,18 @@
+{
+  "scripts/quality/crap_report.test.ts": {
+    "domain": "quality",
+    "layer": "L0",
+    "owner": "scripts/quality",
+    "productionEntry": "scripts/quality/crap_report.ts",
+    "keyBehavior": "复杂度、覆盖率、范围校验",
+    "ci": "manual"
+  },
+  "scripts/quality/mutation_report.test.ts": {
+    "domain": "quality",
+    "layer": "L0",
+    "owner": "scripts/quality",
+    "productionEntry": "scripts/quality/mutation_report.ts",
+    "keyBehavior": "变异分类、计分和手动执行限制",
+    "ci": "manual"
+  }
+}

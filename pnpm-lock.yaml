@@ -21,7 +21,17 @@ overrides:
 
 importers:
 
-  .: {}
+  .:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@unicode/unicode-16.0.0':
+        specifier: ^2.1.1
+        version: 2.1.1
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   apps/desktop:
     dependencies:
@@ -3086,6 +3096,10 @@ packages:
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
+  '@unicode/unicode-16.0.0@2.1.1':
+    resolution: {integrity: sha512-y3KkXm75CV+yddVBCjuHNV1RC/YEobEMPKG9ytwBWdsgRdrzgcE+0zlCpPMh96TSztzJFtEw3wrrCQUCh2nwBA==}
+    engines: {node: '>=12'}
+
   '@upsetjs/venn.js@2.0.0':
     resolution: {integrity: sha512-WbBhLrooyePuQ1VZxrJjtLvTc4NVfpOyKx0sKqioq9bX1C1m7Jgykkn8gLrtwumBioXIqam8DLxp88Adbue6Hw==}
 
@@ -4305,6 +4319,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
@@ -8374,6 +8389,8 @@ snapshots:
   '@types/ws@8.18.2':
     dependencies:
       '@types/node': 22.20.1
+
+  '@unicode/unicode-16.0.0@2.1.1': {}
 
   '@upsetjs/venn.js@2.0.0':
     optionalDependencies:

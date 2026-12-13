@@ -80,7 +80,7 @@ Python 最近邻串行基准：`test_capability_registry.py`、`test_skill_id_mi
 
 ## 内置 Markdown 技能资源适配
 
-`createBuiltinSkillDefinitions(documents, signal)` 将可信 Host 提供的 `{name,read(signal)}` 文档转换为 SkillDefinition。Core 构建脚本 `scripts/build-skills.mjs` 自动发现 `packages/core/resources/skills/` 下全部 Markdown（README除外），再沿用 Python 扁平 frontmatter 读取 `id`、名称、短/长描述、分类、emoji、来源和关联工具；不使用 `manifest.json` 或手写 ID/文件注册清单。SkillRegistry 对元数据保存独立快照，正文每次加载重读，UTF-8 SHA256前16位与Python摘要一致；重复ID拒绝，加载时ID漂移拒绝。文件操作、定时任务和 Shell 正文仍未复制到 Node 资源目录，因此不会被自动发现或提前启用。
+`createBuiltinSkillDefinitions(documents, signal)` 将可信 Host 提供的 `{name,read(signal)}` 文档转换为 SkillDefinition。Core 构建脚本 `scripts/build-skills.ts` 自动发现 `packages/core/resources/skills/` 下全部 Markdown（README除外），再沿用 Python 扁平 frontmatter 读取 `id`、名称、短/长描述、分类、emoji、来源和关联工具；不使用 `manifest.json` 或手写 ID/文件注册清单。SkillRegistry 对元数据保存独立快照，正文每次加载重读，UTF-8 SHA256前16位与Python摘要一致；重复ID拒绝，加载时ID漂移拒绝。文件操作、定时任务和 Shell 正文仍未复制到 Node 资源目录，因此不会被自动发现或提前启用。
 
 用户技能和 ClawHub 技能分别存放在 `.agent/skills/user/` 和 `.agent/skills/clawhub/`。Web 沙箱只读挂载到 `/skills`，桌面以当前账号的实际目录为准。`use_skill` 加载正文前须验证所属用户、启用状态与当前会话权限。
 

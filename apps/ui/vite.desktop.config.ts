@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
 import base from './vite.config.ts'
-import { desktopCorePreview } from '../desktop/scripts/dev/vite-core-preview.mjs'
+import { desktopCorePreview } from '../desktop/scripts/dev/vite-core-preview.ts'
 
 const __dirname = import.meta.dirname
 
