@@ -16,17 +16,19 @@ function brandColor(): string {
     || '#7b7fb2'
 }
 
+type Platform = 'Web Host' | 'Desktop'
+
 let hasRendered = false
 let rerenderTimer: ReturnType<typeof setTimeout> | undefined
 
-function scheduleRender() {
+function scheduleRender(platform?: Platform) {
   clearTimeout(rerenderTimer)
   rerenderTimer = setTimeout(() => {
-    render()
+    render(platform)
   }, 600)
 }
 
-function render() {
+function render(platform?: Platform) {
   if (hasRendered) return
   hasRendered = true
   const brand = `color:${brandColor()};font-weight:bold`
@@ -36,7 +38,7 @@ function render() {
   const status = isDev ? '● dev' : '● ready'
   const statusColor = isDev ? 'color:#d0a03f;font-weight:bold' : 'color:#3fbf7f;font-weight:bold'
   console.info(
-    `%cgugu v${__APP_RELEASE__}%c · %cruntime v${runtime}%c · %c${status}`,
+    `%cgugu v${__APP_RELEASE__}${platform ? " · " + platform : ""}%c · %cruntime v${runtime}%c · %c${status}`,
     brand, '', 'color:#888', '', statusColor,
   )
   console.info(
@@ -51,6 +53,6 @@ function render() {
  * 启动时保留短暂防抖，给服务端偏好（applyServerTheme）落地的机会；横幅是诊断信息，
  * 不应跟随用户主题切换重复写入 DevTools。浏览器控制台只能追加日志，无法原地更新。
  */
-export function startConsoleBanner() {
-  scheduleRender()
+export function startConsoleBanner(platform?: Platform) {
+  scheduleRender(platform)
 }

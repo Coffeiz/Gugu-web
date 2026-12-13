@@ -1,5 +1,8 @@
+import { startConsoleBanner } from '@/utils/consoleBanner'
 import { chatFab } from './chat-fab/bridge'
 import { activeDesktopSecondaryBoot, notifyDesktopWindowPainted } from './windowPresentation'
+
+startConsoleBanner('Desktop')
 
 function showBootFailure() {
   const root = document.querySelector('#app')

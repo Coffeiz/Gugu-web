@@ -3,9 +3,9 @@ import type { UserConfig } from 'vite'
 import { type Plugin, normalizePath } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'node:path'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, realpathSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, readdirSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { execSync } from 'node:child_process'
+import { uiRelease } from './scripts/ui-release.ts'
 import Components from 'unplugin-vue-components/vite'
 import AutoImport from 'unplugin-auto-import/vite'
 import { ArcoResolver } from 'unplugin-vue-components/resolvers'
@@ -22,52 +22,7 @@ const builtinSkillCards = Object.fromEntries([...legacySkillKeys].flatMap(([id, 
   return name && description ? [[id, { name, description }]] : []
 }))
 
-// 发版门版本号：优先 git 短哈希（只在真发版/换提交时变），无 git（如 zip 部署）回退构建时间戳（每次构建必变）
-const APP_VER = (() => {
-  try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return String(Date.now()) }
-})()
-
-// 语义化发布版本（package.json version，如 1.0.4）与构建时间，供控制台横幅与 version.json
-const APP_RELEASE = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version
-const APP_BUILT_AT = new Date().toLocaleDateString('sv') // 本地日期 YYYY-MM-DD（toISOString 会按 UTC 差一天）
-
-// Runtime 包版本：与实际执行的代码来源保持一致——VITE_USE_LOCAL_RUNTIME=1 时
-// 代码走 sibling 仓库 alias，版本也必须读 sibling；否则读 npm 安装目录。
-// （此前固定 npm 优先，本地联调时 node_modules 里装着旧包就会显示错版本。）
-const RUNTIME_VER = (() => {
-  const npmPackage = resolve(__dirname, 'node_modules/gugu-interaction-runtime/package.json')
-  const siblingPackage = resolve(__dirname, '../../../gugu-interaction-runtime/package.json')
-  const candidates = process.env.VITE_USE_LOCAL_RUNTIME === '1'
-    ? [siblingPackage, npmPackage]
-    : [npmPackage]
-  for (const p of candidates) {
-    try { return JSON.parse(readFileSync(p, 'utf8')).version } catch { /* 下一个路径 */ }
-  }
-  return ''
-})()
-
-// 生成真实 /version.json（此前不存在，SPA fallback 会把请求兜成 index.html，线上无法探测版本）
-const versionJsonPlugin: Plugin = {
-  name: 'gugu-version-json',
-  // closeBundle：产物已写盘后再补 version.json（buildEnd 阶段 dist 还没落盘）
-  closeBundle() {
-    mkdirSync(resolve(__dirname, 'dist'), { recursive: true })
-    writeFileSync(resolve(__dirname, 'dist/version.json'), versionPayload())
-  },
-  configureServer(server) {
-    server.middlewares.use((req, res, next) => {
-      if ((req.url || '').split('?')[0] !== '/version.json') return next()
-      res.setHeader('content-type', 'application/json')
-      res.end(versionPayload())
-    })
-  },
-}
-function versionPayload() {
-  return JSON.stringify({
-    version: APP_RELEASE, commit: APP_VER, built: APP_BUILT_AT,
-    runtime: RUNTIME_VER || null,
-  })
-}
+const release = uiRelease()
 
 // 开发目录含非 ASCII 字符时，Vite 生成的部分绝对文件 URL 返回 404。
 const devSourceEntries: Record<string, string> = {
@@ -197,16 +152,13 @@ export default {
   },
   define: {
     __BUILTIN_SKILL_CARDS__: JSON.stringify(builtinSkillCards),
-    __APP_VERSION__: JSON.stringify(APP_VER),
-    __APP_RELEASE__: JSON.stringify(APP_RELEASE),
-    __APP_BUILT_AT__: JSON.stringify(APP_BUILT_AT),
-    __RUNTIME_VERSION__: JSON.stringify(RUNTIME_VER),
+    ...release.define,
   },
   plugins: [
     vue(),
     devSourceUrls,
     adminEntry,
-    versionJsonPlugin,
+    release.plugin,
     Components({
       resolvers: [ArcoResolver({ sideEffect: true })],
       dts: 'components.d.ts',   // 生成全局组件类型声明，供 vue-tsc / 编辑器识别（已 gitignore）

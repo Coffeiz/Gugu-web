@@ -18,6 +18,7 @@
 !apps/web-host/deploy/bubblewrap/prepare-rootfs.sh
 !apps/ui/package.json
 !apps/ui/vite.config.ts
+!apps/ui/scripts/ui-release.ts
 !apps/ui/tsconfig*.json
 !apps/ui/index.html
 !apps/ui/admin/**
