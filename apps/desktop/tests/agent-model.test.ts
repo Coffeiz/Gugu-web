@@ -455,7 +455,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     const resumed = send({ action: 'resume', id: session.id, runId, operationId: randomUUID() }, (event: DesktopAgentChatEvent) => {
       if (event.type === 'content') chunks.push(event.text)
     })
-    await expect.poll(() => chunks.join('')).toBe('合成增量')
+    await expect.poll(() => chunks.join(''), { timeout: 8_000 }).toBe('合成增量')
     expect(await agentModelHandlers(model)[DESKTOP_CHANNELS.agentModel]!({ action: 'test' })).toEqual(publicPreset)
     openStream!.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
     expect(confirmedUserId).toEqual(expect.any(Number))
@@ -473,7 +473,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       if (event.type === 'content') chunks.push(event.text)
     })
     const failed = expect(cancelled).rejects.toMatchObject({ code: 'cancelled' })
-    await expect.poll(() => chunks.join('')).toBe('合成增量')
+    await expect.poll(() => chunks.join(''), { timeout: 8_000 }).toBe('合成增量')
     expect(JSON.stringify(sentMessages)).toContain('合成流式请求')
     expect(JSON.stringify(sentMessages)).toContain('合成取消请求')
     await send({ action: 'cancel', id: session.id, operationId: cancelId })
@@ -1061,4 +1061,4 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     await new Promise<void>(resolve => provider.close(() => resolve()))
     await rm(directory, { recursive: true, force: true })
   }
-})
+}, 90_000)

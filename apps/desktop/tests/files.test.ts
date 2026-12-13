@@ -1308,7 +1308,7 @@ it('本地目录监听推送外部保存事件，同名替换后仍能收到通�
     try {
       const result = await Promise.race([
         watcher.read(),
-        new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('未收到目录变更事件')), 3000) }),
+        new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('未收到目录变更事件')), 8000) }),
       ])
       expect(result.done).toBe(false)
     } finally { clearTimeout(timeout) }

@@ -121,11 +121,11 @@ test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Ru
  skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis',timeout:120000,
 },async()=>{
  const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
- let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,served=false,mainCalls=0,sent=0,reflectionCalls=0
+ let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,mainCalls=0,sent=0,reflectionCalls=0
  const diagnostics:string[]=[],reflectionWires:string[]=[]
  const message=(n:number,active=false)=>({update_id:55000+n,message:{message_id:56000+n,date:Math.floor(Date.now()/1000),from:{id:active||n===50?202:404,first_name:'合成人物'},
   chat:{id:-505,type:'group'},text:active?'@synthetic_bot 合成冷启动主动消息':`合成冷启动被动消息-${n}`,...(active?{entities:[{type:'mention',offset:0,length:14}]}:{})}})
- let wave:unknown[]=Array.from({length:50},(_,i)=>message(i+1))
+ let wave=Array.from({length:50},(_,i)=>message(i+1))
  const provider:ProviderTransport={async request(request){const body=request.body as Record<string,unknown>
   if(body.stream){mainCalls++;return response(`data: ${JSON.stringify({choices:[{delta:{content:'合成冷启动群回复'},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`)}
   reflectionCalls++
@@ -136,7 +136,12 @@ test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Ru
   if(path.includes("/bot111111111:synthetic-disabled-group/")&&path.endsWith("/getUpdates"))return blocked(signal)
   if(path.endsWith('/getMe'))return response({ok:true,result:{id:303,username:'synthetic_bot'}})
   if(path.endsWith('/getWebhookInfo'))return response({ok:true,result:{url:''}})
-  if(path.endsWith('/getUpdates')){if(path.includes('111111111:synthetic-disabled-group'))return blocked(signal);if(served)return blocked(signal);served=true;return response({ok:true,result:wave})}
+  if(path.endsWith('/getUpdates')){
+   // 只有轮询游标前移才确认上一批消息，故障重试仍能取回未提交的更新。
+   const {offset=0}=JSON.parse(Buffer.from(request.body as Uint8Array).toString())
+   const pending=wave.filter(update=>update.update_id>=offset)
+   return pending.length?response({ok:true,result:pending}):blocked(signal)
+  }
   if(path.endsWith('/sendChatAction'))return response({ok:true,result:true})
   if(path.endsWith('/sendMessage')){sent++;return response({ok:true,result:{message_id:57000+sent}})}
   throw Error('未配置的合成冷启动平台请求')
@@ -175,7 +180,7 @@ test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Ru
   assert.equal((await f.pool.query('SELECT count(*)::integer AS n FROM agent_run_dispatch')).rows[0].n,0)
   assert.equal(mainCalls+reflectionCalls+sent,0)
   await runtime.stop();runtime=undefined
-  wave=[message(51,true)];served=false;runtime=make();await runtime.start()
+  wave=[message(51,true)];runtime=make();await runtime.start()
   await until(async()=>sent===1&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE reason='threshold' AND status='completed'")).rowCount===1,detail)
   await f.pool.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp() WHERE state IN('pending','ready')")
   await until(async()=>reflectionCalls===2&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===2,detail)

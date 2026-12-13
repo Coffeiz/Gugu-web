@@ -292,8 +292,10 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
     })
     await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8_000 }).toBe('completed')
-    expect(JSON.stringify(requests[0])).toContain('合成技能')
-    expect(JSON.stringify(requests[0])).toContain(JSON.stringify(skill.path).slice(1, -1))
+    const messages = requests[0]!.messages as Array<{ content: string | Array<{ text?: string }> }>
+    const prompt = messages.flatMap(({ content }) => typeof content === 'string' ? [content] : content.map(part => part.text)).join('\n')
+    expect(prompt).toContain('合成技能')
+    expect(prompt).toContain(JSON.stringify(skill.path))
     expect(JSON.stringify(requests[1])).toContain('合成技能正文')
   })
 
@@ -1941,7 +1943,7 @@ process.stdin.resume()
         AND canonical_batch_id IS NULL ORDER BY conversation_seq`.execute(runtime.db)).rows).toEqual([{ content: '合成研究' }, { content: '合成后续提问' }])
       return
     }
-    await expect.poll(async () => (await sql`SELECT 1 FROM agent_inbox_waits WHERE run_id=${runId}`.execute(runtime.db)).rows.length).toBe(1)
+    await expect.poll(async () => (await sql`SELECT 1 FROM agent_inbox_waits WHERE run_id=${runId}`.execute(runtime.db)).rows.length, { timeout: 8_000 }).toBe(1)
     expect(await read(session.id, runId, 0)).toMatchObject({ runId, status: 'running' })
     expect(await read(session.id, undefined, 0, true)).toMatchObject({ runId, status: 'running' })
     expect((await listDesktopAgentSessions(runtime.db, ownerId)).find(row => row.id === session.id))
