@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import { createByokGateReader } from '../../src/modules/byok/policy.js'
 
-test('BYOK gate默认、环境JSON、嵌套环境和override优先级及热更新保持Python行为',async()=>{
+test('BYOK gate默认、环境JSON、嵌套环境和override优先级及热更新保持既有行为',async()=>{
  const root=await mkdtemp(join(tmpdir(),'gugu-byok-gate-')),path=join(root,'config.json')
  try{
   await writeFile(path,'{}')

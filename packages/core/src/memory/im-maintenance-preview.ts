@@ -11,7 +11,7 @@ export interface ImMaintenancePreviewPlan extends ImMaintenanceCursor {
   batch_count: number
 }
 
-/** Python worker 的单 scope 预览规则；Host 提供 prompt、模型调用与错误诊断。 */
+/** 单一范围的预览规则，宿主提供提示词、模型调用与错误诊断。 */
 export async function previewImMaintenanceScope(input: {
   scope: ImMaintenanceCursor
   current: unknown

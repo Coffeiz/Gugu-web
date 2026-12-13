@@ -98,7 +98,7 @@ async function transcodeAudio(filePath: string, ext: string, content: Buffer): P
     const isSilk = ['silk', 'sil', 'slk'].includes(ext)
     const args = ['-y']
     if (isSilk) {
-      // Python pilk 与 SILK-WASM 都接受腾讯的 0x02 前缀，解码采样率固定为 24kHz。
+      // SILK-WASM 接受腾讯的 0x02 前缀，解码采样率固定为 24 kHz。
       const decoder = await import('silk-wasm')
       const pcmPath = path.join(directory, 'decoded.pcm')
       const decoded = Buffer.from((await decoder.decode(content, 24_000)).data)
@@ -196,7 +196,7 @@ export function createPostgresAgentAttachmentUploadOperations(pool: Pick<Pool, '
   }
 }
 
-/** PostgreSQL owner/状态事务及与 Python 共享的 storage_key advisory lock；物理字节在行提交后清理。 */
+/** 在 PostgreSQL 中按 owner 和状态执行事务，以 storage_key 加咨询锁。提交后再清理物理文件。 */
 export function createPostgresChatAttachmentDraftDeletePorts(
   pool: Pick<Pool, 'connect'>,
   storageRoot: string,

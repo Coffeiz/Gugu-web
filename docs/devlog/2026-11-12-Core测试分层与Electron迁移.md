@@ -1,5 +1,7 @@
 # Core 测试分层与 Electron 迁移
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围与职责
 
 本轮在 [PR #118](https://github.com/Coffeiz/Gugu-web/pull/118) 继续实现统一迁移清单的 T1 与 N2 验证切片，目标分支为 `v2.0`。Core 继续拥有领域、统一双库数据运行时及执行契约；Electron Host 装配窗口、单实例、数据目录、Node 子进程、权限与更新生命周期。原 Rust Host 已退出当前构建，桌面活动实现统一为 Electron。

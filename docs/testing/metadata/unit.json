@@ -12,7 +12,7 @@
     "layer": "L1",
     "owner": "packages/core/src/files/read.ts:planFileThumbnail",
     "productionEntry": "apps/web-host/src/modules/files/thumbnail.ts",
-    "keyBehavior": "Python 兼容图片 MIME 归一化、generic MIME 识别和缩略图尺寸规则",
+    "keyBehavior": "兼容图片 MIME 归一化、generic MIME 识别和缩略图尺寸规则",
     "ci": "core-node"
   },
   "packages/core/tests/unit/data/global-search-snippet.test.ts": {
@@ -60,7 +60,7 @@
     "layer": "L0",
     "owner": "gugu-core",
     "productionEntry": "packages/core/scripts/test-suites.mjs",
-    "keyBehavior": "快速/集成并集完整且无交集，进程/服务标记自动归慢速，IPC 排除 Python 对照",
+    "keyBehavior": "快速/集成并集完整且无交集，进程/服务标记自动归慢速，IPC 排除对照",
     "ci": "core-node"
   },
   "packages/core/tests/unit/domain/executor.test.ts": {
@@ -140,7 +140,7 @@
     "layer": "L1",
     "owner": "packages/core/src/projects/project-projection.ts",
     "productionEntry": "packages/core/src/shared/timestamps.ts",
-    "keyBehavior": "项目公开DTO和创建事件按Python UTC ISO保留微秒及跨日日期，旧codec入口和SQLite/PG编码及Undo内部值保持不变",
+    "keyBehavior": "项目公开DTO和创建事件按UTC ISO保留微秒及跨日日期，旧codec入口和SQLite/PG编码及Undo内部值保持不变",
     "ci": "core-node"
   },
   "packages/core/tests/unit/data/project-read-query.test.ts": {

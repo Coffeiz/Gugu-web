@@ -7,7 +7,7 @@ export interface ChatAttachmentDraftDeletePorts {
   removeUnreferenced(ownerId: string, storageKey: string): Promise<boolean>
 }
 
-/** Python delete_draft_attachment 用例：先提交草稿行删除，再清理未引用字节。 */
+/** 先提交草稿行删除，再清理未被引用的文件。 */
 export function createChatAttachmentDraftDeleter(ports: ChatAttachmentDraftDeletePorts) {
   return async (ownerId: string, attachmentId: string): Promise<{ deleted: true }> => {
     const result = await ports.removeDraft(ownerId, attachmentId)

@@ -6,7 +6,7 @@ export interface WechatQuote {
 }
 /** iLink通常不给引用原文；保留旧占位，不凭msg_id猜测原文或扩展文件/视频下载。 */
 export declare function extractWechatQuote(refMessage: unknown): WechatQuote;
-/** 保留Python int转换语义；超出JS精确整数范围的值拒绝用作消息顺序。 */
+/** 消息顺序拒绝超出安全整数范围的值。 */
 export declare function wechatPlatformSentMs(message: ObjectValue): number | null;
 export interface WechatInboundPayload extends ObjectValue {
     platform: 'wechat';
@@ -14,7 +14,7 @@ export interface WechatInboundPayload extends ObjectValue {
     bot_id: string;
     owner_user_id: string;
     platform_user_id: string;
-    /** 与Python兼容；这是会话秘密，Host持久化前必须加密，禁止作为可见日志/模型输入。 */
+    /** 会话秘密持久化前必须加密，禁止作为可见日志或模型输入。 */
     message_id: string;
     platform_event_id?: string;
     context_token: string;

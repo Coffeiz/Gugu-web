@@ -75,7 +75,7 @@ test('pattern来源ID不能自造或重复，kind只准两值，失败不改源�
  assert.deepEqual(source,saved)
 })
 
-test('pattern数值按Python有限十进制/Unicode与float转int处理，clip后剔除未知字段',()=>{
+test('pattern数值按有限十进制/Unicode与float转int处理，clip后剔除未知字段',()=>{
  const result=checkOwnerPeriodicOutput('pattern',[pattern('p1',{conf:'1.3',importance:8.9,ts:'1_200.5',secret:'不写入'}),
   pattern('p2',{kind:'inferred',conf:'-2',imp:'-9',ts:null}),pattern('p3',{conf:'０.７',importance:'４',ts:true})],source)
  assert.deepEqual(result.items,[{id:'p1',text:'合成整理p1',kind:'observed',conf:.97,imp:5,ts:1200.5},

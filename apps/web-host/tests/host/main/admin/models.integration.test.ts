@@ -4,15 +4,15 @@ import {randomUUID} from 'node:crypto'
 import {createServer} from 'node:http'
 import {createServer as createSocket} from 'node:net'
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises'
-import {join,resolve} from 'node:path'
+import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {execFileSync} from 'node:child_process'
+import { initializeTestDatabase } from '../../../helpers/postgres.js'
 import {Pool} from 'pg'
 import {startServer} from '../../../../src/main.js'
 import {signedUserToken} from '../../../helpers/auth.js'
 
 test('生产模型目录经真实安全HTTP传输与动态配置，权限/凭据目的地/错误隔离',async()=>{
- const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_WEBUI_TEST_PYTHON;assert.ok(databaseUrl);assert.ok(python)
+ const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL;assert.ok(databaseUrl)
  const schema=`model_directory_${randomUUID().replaceAll('-','')}`,owner=randomUUID(),admin=new Pool({connectionString:databaseUrl,max:1}),root=await mkdtemp(join(tmpdir(),'gugu-model-directory-')),path=join(root,'config.json'),secret='synthetic-model-directory-secret'
  let status=200,payload:unknown={data:[{id:'z-model'},{id:'a-model'},{id:'a-model'}]},raw:string|undefined
  const requests:{url:string;authorization:string|undefined}[]=[]
@@ -21,7 +21,8 @@ test('生产模型目录经真实安全HTTP传输与动态配置，权限/凭据
  await admin.query(`CREATE SCHEMA "${schema}"`);const scoped=new URL(databaseUrl);scoped.searchParams.set('options',`-c search_path=${schema}`)
  let host:Awaited<ReturnType<typeof startServer>>|undefined
  try{
-  execFileSync(python,[resolve('../../compat/support/llm_strategy.py'),'setup'],{encoding:'utf8',cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:path,TEST_SCHEMA:schema,TEST_OWNER:owner},timeout:20000})
+  const setup=new Pool({connectionString:scoped.toString(),max:1})
+  try{await initializeTestDatabase(setup,owner)}finally{await setup.end()}
   const document={ai_presets:{active_id:'a',items:[{id:'a',provider:'local',api_key:'synthetic-saved-key',base_url:baseUrl}]},voice_presets:{active_id:'v',items:[{id:'v',provider:'local',api_key:'synthetic-voice-key',base_url:baseUrl}]},other:{keep:true}}
   const original=JSON.stringify(document);await writeFile(path,original)
   const socket=createSocket();await new Promise<void>(done=>socket.listen(0,'127.0.0.1',done));const address=socket.address();assert.ok(address&&typeof address!=='string');await new Promise<void>(done=>socket.close(()=>done()))

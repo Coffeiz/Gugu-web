@@ -6,7 +6,7 @@ import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const today = new Date().toISOString().slice(0, 10)
-const reportPath = path.join(root, `docs/reports/${today}-TEST-MAINTENANCE.md`)
+const reportPath = path.join(root, `.test-reports/maintenance.md`)
 
 function run(label, args) {
   const result = spawnSync('node', args, { cwd: root, encoding: 'utf8' })
@@ -18,7 +18,7 @@ function run(label, args) {
   return result.stdout.trim()
 }
 
-run('测试清单', ['scripts/tests/collect-test-inventory.mjs', '--output=docs/reports/2026-08-31-TEST-INVENTORY.json'])
+run('测试清单', ['scripts/tests/collect-test-inventory.mjs', '--output=.test-reports/inventory.json'])
 run('测试明细', ['scripts/tests/generate-test-details.mjs'])
 run('领域明细', ['scripts/tests/generate-domain-details.mjs'])
 run('领域审查', ['scripts/tests/generate-domain-audit.mjs'])
@@ -26,7 +26,7 @@ run('helper 审计', ['scripts/tests/audit-test-helpers.mjs'])
 run('边界检查', ['scripts/tests/check-test-boundaries.mjs'])
 run('元数据检查', ['scripts/tests/check-test-metadata.mjs'])
 
-const inventory = JSON.parse(fs.readFileSync(path.join(root, 'docs/reports/2026-08-31-TEST-INVENTORY.json'), 'utf8'))
+const inventory = JSON.parse(fs.readFileSync(path.join(root, '.test-reports/inventory.json'), 'utf8'))
 const policy = JSON.parse(fs.readFileSync(path.join(root, 'docs/testing/skip-policy.json'), 'utf8'))
 const actualSkips = new Set(inventory.items.filter(item => item.hasSkip).map(item => item.file))
 const policyFiles = new Set(policy.items.map(item => item.file))
@@ -70,7 +70,7 @@ const lines = [
   '## 结论',
   '',
   '- [x] 清单无失联文件。',
-  '- [x] `other=0`，所有实际 skip 均有责任人和到期日期。',
+  '- [x] 所有显式跳过项均有责任人和到期日期。',
   '- [x] 新增测试需通过 `test:metadata` 元数据门禁。',
 ]
 fs.writeFileSync(reportPath, `${lines.join('\n')}\n`)

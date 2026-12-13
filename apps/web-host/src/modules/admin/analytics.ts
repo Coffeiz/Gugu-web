@@ -2,7 +2,7 @@ import { readAnalyticsSummary, readAnalyticsTrends, readSessionDepth, readChatFu
 export { readAnalyticsSummary } from '@gugu/core/data'
 import { addUtcDaysToDateKey,dateKeyInTimeZone,startOfDateKeyInTimeZone } from '../../shared/date-time.js';
 
-import { pythonQueryBoolean } from '../../http/python-query.js';
+import { parseQueryBoolean } from '../../http/query-boolean.js';
 
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify';
 
@@ -12,13 +12,13 @@ export function registerAdminAnalyticsRoutes(app:FastifyInstance,options:AdminAn
  const timeZone=(requested:unknown)=>{const fallback=Intl.DateTimeFormat().resolvedOptions().timeZone;try {if(typeof requested==='string' && requested){new Intl.DateTimeFormat('en',{timeZone:requested});return requested}}catch {} return fallback}
  app.get<{Querystring:{exclude_dev?:unknown;include_byok?:unknown;timezone?:unknown}}>('/api/v1/admin/analytics/summary',{preHandler:options.requireAdmin},request=>{
   const now=options.now?.()??new Date(),zone=timeZone(request.query.timezone)
-  return readAnalyticsSummary(options.query,now,startOfDateKeyInTimeZone(dateKeyInTimeZone(now,zone),zone),pythonQueryBoolean(request.query.exclude_dev),pythonQueryBoolean(request.query.include_byok))
+  return readAnalyticsSummary(options.query,now,startOfDateKeyInTimeZone(dateKeyInTimeZone(now,zone),zone),parseQueryBoolean(request.query.exclude_dev),parseQueryBoolean(request.query.include_byok))
  })
  app.get<{Querystring:{exclude_dev?:unknown;include_byok?:unknown;timezone?:unknown;days?:string}}>('/api/v1/admin/analytics/trends',{preHandler:options.requireAdmin},request=>{
   const raw=request.query.days??'30',days=Number(raw)
   if(!/^[-+]?\d+$/.test(raw)||!Number.isInteger(days)||days<7||days>90)throw Object.assign(new Error('天数必须为7到90的整数'),{statusCode:422})
   const now=options.now?.()??new Date(),zone=timeZone(request.query.timezone),first=addUtcDaysToDateKey(dateKeyInTimeZone(now,zone),1-days),keys=Array.from({length:days},(_,index)=>addUtcDaysToDateKey(first,index))
-  return readAnalyticsTrends(options.query,keys,zone,startOfDateKeyInTimeZone(first,zone),pythonQueryBoolean(request.query.exclude_dev),pythonQueryBoolean(request.query.include_byok))
+  return readAnalyticsTrends(options.query,keys,zone,startOfDateKeyInTimeZone(first,zone),parseQueryBoolean(request.query.exclude_dev),parseQueryBoolean(request.query.include_byok))
  })
  const operations={
   'session-depth':(exclude:boolean,_byok:boolean)=>readSessionDepth(options.query,exclude),
@@ -28,5 +28,5 @@ export function registerAdminAnalyticsRoutes(app:FastifyInstance,options:AdminAn
  }
  for(const [path,read] of Object.entries(operations)) app.get<{Querystring:{exclude_dev?:boolean;include_byok?:boolean}}>(`/api/v1/admin/analytics/${path}`,{
   preHandler:options.requireAdmin,
- },request=>read(pythonQueryBoolean(request.query.exclude_dev),pythonQueryBoolean(request.query.include_byok)))
+ },request=>read(parseQueryBoolean(request.query.exclude_dev),parseQueryBoolean(request.query.include_byok)))
 }

@@ -8,7 +8,7 @@ import {
   parseGlobalSearchQuery,
 } from '@gugu/search'
 
-test('global search normalizes repeated keywords with the Python limits and AND/OR fallback', () => {
+test('global search normalizes repeated keywords with the limits and AND/OR fallback', () => {
   assert.deepEqual(normalizeGlobalSearchQueries('', ['部署', ' 部署 ', '上线']), ['部署', '上线'])
   assert.deepEqual(normalizeGlobalSearchQueries('旧入口', []), ['旧入口'])
   assert.equal(normalizeGlobalSearchQueries('', ['x'.repeat(70)])[0]?.length, 64)

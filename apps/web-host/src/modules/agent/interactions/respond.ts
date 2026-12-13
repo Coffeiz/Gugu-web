@@ -5,7 +5,7 @@ import { consumeInteractionAction, InteractionConsumeError } from '@gugu/core/ag
 import { consumeInteractionText, InteractionTextError } from '@gugu/core/agent'
 import type { InteractionActionRecord, InteractionConsumeResult, InteractionPromptRecord } from '@gugu/core/agent/interactions/consume-action'
 import { z } from 'zod'
-import { parsePythonInteger } from '../../../http/request.js'
+import { parseRequestInteger } from '../../../http/request.js'
 import { createPostgresInteractionConsumeStore, createPostgresInteractionTextStore, type InteractionSideEffects } from './consume.js'
 
 export interface AgentInteractionRespondService {
@@ -103,7 +103,7 @@ export function registerAgentInteractionRespondRoute(app: FastifyInstance, optio
   service: AgentInteractionRespondService
 }): void {
   app.post<{ Params: { prompt_id: string } }>('/api/v1/agent/interactions/:prompt_id/respond', { preHandler: options.requireUser }, async (request, reply) => {
-    const promptId = parsePythonInteger(request.params.prompt_id), body = bodySchema.safeParse(request.body)
+    const promptId = parseRequestInteger(request.params.prompt_id), body = bodySchema.safeParse(request.body)
     if (promptId == null || !body.success) return reply.code(422).send({ detail: '交互请求无效' })
     try { return await options.service.respond(options.userIdFromRequest(request), promptId, body.data.token, body.data.event_id ?? undefined, body.data.selected_option_ids, body.data.custom_answer) }
     catch (error) {
@@ -112,7 +112,7 @@ export function registerAgentInteractionRespondRoute(app: FastifyInstance, optio
     }
   })
   app.post<{ Params: { prompt_id: string } }>('/api/v1/agent/interactions/:prompt_id/resume', { preHandler: options.requireUser }, async (request, reply) => {
-    const promptId = parsePythonInteger(request.params.prompt_id), body = bodySchema.safeParse(request.body)
+    const promptId = parseRequestInteger(request.params.prompt_id), body = bodySchema.safeParse(request.body)
     if (promptId == null || !body.success) return reply.code(422).send({ detail: '交互请求无效' })
     const ownerId = options.userIdFromRequest(request)
     try {
@@ -132,7 +132,7 @@ export function registerAgentInteractionRespondRoute(app: FastifyInstance, optio
     }
   })
   if (options.service.resumeText) app.post<{ Params: { prompt_id: string } }>('/api/v1/agent/interactions/:prompt_id/resume-text', { preHandler: options.requireUser }, async (request, reply) => {
-    const promptId = parsePythonInteger(request.params.prompt_id), body = textBodySchema.safeParse(request.body)
+    const promptId = parseRequestInteger(request.params.prompt_id), body = textBodySchema.safeParse(request.body)
     if (promptId == null || !body.success) return reply.code(422).send({ detail: '交互请求无效' })
     try {
       const result = await options.service.resumeText!(options.userIdFromRequest(request), promptId, body.data.text, body.data.event_id ?? undefined)

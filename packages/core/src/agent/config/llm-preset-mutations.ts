@@ -11,7 +11,7 @@ export class LlmPresetMutationError extends Error {
 }
 const fields=['name','provider','base_url','model','max_tokens','context_tokens','thinking','reasoning_effort','reasoning_persistence','image','video','audio','web_search_enabled','image_detail','api_format','ollama_mode','ollama_api_mode','ollama_keep_alive','deployment_mode','local_runtime'] as const
 function normalized(value:unknown):string{return strip(String(value||'')).toLowerCase()}
-/** 与Python配置策略一致；本判断不等于Provider网络探测或能力快照。 */
+/** 仅判断本地配置，不发起网络探测或生成能力快照。 */
 function supportsSearch(provider:unknown,format:unknown):boolean{
  const name=normalized(provider),apiFormat=normalized(format||'openai')
  return ['minimax','glm','deepseek','mimo','ollama'].includes(name)||(name==='qwen'&&['openai','responses'].includes(apiFormat))
@@ -20,7 +20,7 @@ function tokens(max:unknown,context:unknown):void{
  if(Number(max)>=Number(context))throw new LlmPresetMutationError(422,'最大输出 token 数必须小于模型总上下文窗口')
 }
 function imageDetail(value:unknown):unknown{return ['auto','low','high','original'].includes(String(value))?value:'auto'}
-/** 配置写入完成后失效推理状态；DB失败不回滚已经提交的文件，符合Python顺序。 */
+/** 配置写入完成后使推理状态失效。数据库出错不回滚已经提交的文件。 */
 export function createLlmPresetMutations(mutate:LlmStrategyMutator,invalidate:()=>Promise<number>,newId:()=>string){
  const commit=async<T>(work:(doc:Input,presets:Input)=>T):Promise<T>=>{
   let result:T

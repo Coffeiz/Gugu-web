@@ -218,7 +218,7 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
    await db.query('UPDATE users SET is_active=true WHERE id=$1',[owner])
    assert.deepEqual((await db.query('SELECT version,encrypted_payload FROM provider_reasoning_states')).rows[0],before)
   })
-  await t.test('Anthropic/OpenAI/Ollama活动私有值精确重启；仅Anthropic发布Python同形跨Run状态',async()=>{
+  await t.test('Anthropic/OpenAI/Ollama活动私有值精确重启；仅Anthropic发布同形跨Run状态',async()=>{
    for(const format of ['anthropic','openai','ollama'] as const){
     await db.query('DELETE FROM provider_reasoning_states WHERE user_id=$1 AND session_id=1',[owner])
     const id={...identity,runId:`synthetic-${format}`},ctx=await context(id),first=provider()

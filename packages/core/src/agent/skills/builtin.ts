@@ -22,7 +22,7 @@ function clean(value = ''): string {
   return strip(value).replace(/^"+|"+$/gu, '').replace(/^'+|'+$/gu, '')
 }
 
-/** 沿用 Python 扁平 key:value frontmatter，不将此格式扩展为 YAML。 */
+/** 沿用扁平 key:value frontmatter，不将此格式扩展为 YAML。 */
 function parse(document: string): { metadata: Omit<BuiltinSkillDefinition, 'load' | 'id' | 'key'>; body: string } | null {
   const text = document.replace(/\r\n?/gu, '\n')
   const fields = new Map<string, string>()

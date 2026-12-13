@@ -20,8 +20,8 @@ test('日历月视图与周视图可以切换', async ({ page }) => {
   await page.goto('/calendar')
   await expect(page.locator('.cal-page')).toBeVisible()
 
-  const monthButton = page.locator('.view-toggle button').filter({ hasText: '月' })
-  const weekButton = page.locator('.view-toggle button').filter({ hasText: '周' })
+  const monthButton = page.getByRole('tab', { name: '月', exact: true })
+  const weekButton = page.getByRole('tab', { name: '周', exact: true })
   await monthButton.click()
   await expect(page.locator('.month-body')).toBeVisible()
   expect(await page.locator('.month-cell').count()).toBeGreaterThan(0)
@@ -36,7 +36,7 @@ test('日历月视图与周视图可以切换', async ({ page }) => {
 
 test('周视图选中时段的底色与月视图选中日期一致', async ({ page }) => {
   await page.goto('/calendar')
-  await page.locator('.view-toggle button').filter({ hasText: '周' }).click()
+  await page.getByRole('tab', { name: '周', exact: true }).click()
   await expect(page.locator('.week-view')).toBeVisible()
   await page.addStyleTag({ content: '.wv-selected { transition: none !important; }' })
 
@@ -219,8 +219,9 @@ test('周末作为框选头尾时比范围内的周末日期更突出', async ({
       await page.mouse.up()
       await page.waitForTimeout(150)
 
-      const edgeAlpha = await alpha(edgeSelector)
-      const middleAlpha = await alpha('.month-cell.in-range.is-weekend:not(.range-start):not(.range-end)')
+      // 当前设计用日期数字的底色突出范围边界，整格保持与中段同色。
+      const edgeAlpha = await alpha(`${edgeSelector} .cell-num`)
+      const middleAlpha = await alpha('.month-cell.in-range.is-weekend:not(.range-start):not(.range-end) .cell-num')
       expect(edgeAlpha, `${theme} 模式下周末范围边界应强于范围内周末`).toBeGreaterThan(middleAlpha)
     }
   }
@@ -281,7 +282,7 @@ test('框选范围头尾在亮暗主题中都比中段更突出', async ({ page 
     await expect(monday!).toHaveClass(/range-start/)
     await expect(wednesday!).toHaveClass(/range-end/)
 
-    const alpha = async (element: ReturnType<typeof page.locator>) => element.evaluate((node) => {
+    const alpha = async (element: ReturnType<typeof page.locator>) => element.locator('.cell-num').evaluate((node) => {
       const canvas = document.createElement('canvas')
       canvas.width = 1
       canvas.height = 1

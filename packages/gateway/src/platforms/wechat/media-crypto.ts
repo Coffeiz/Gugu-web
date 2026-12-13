@@ -45,12 +45,12 @@ export function encryptAesEcb(plaintext: Uint8Array, key: Uint8Array): Buffer {
   }
 }
 
-/** 严格模式对应 Python media_crypto.decrypt_aes_ecb，拒绝无效 PKCS7。 */
+/** 严格模式拒绝无效的 PKCS7 填充。 */
 export function decryptAesEcb(ciphertext: Uint8Array, key: Uint8Array): Buffer {
   return decrypt(ciphertext, key, false)
 }
 
-/** 入站兼容 Python runtime：仅移除合法 PKCS7，否则保留原始完整块。 */
+/** 入站仅移除合法 PKCS7 填充，否则保留原始完整块。 */
 export function decryptInboundAesEcb(ciphertext: Uint8Array, key: Uint8Array): Buffer {
   return decrypt(ciphertext, key, true)
 }

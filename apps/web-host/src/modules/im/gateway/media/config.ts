@@ -38,7 +38,7 @@ export function resolveImVoiceSettings(document:unknown,environment:NodeJS.Proce
   if(!object(presets))throw invalid()
   presets={...presets,...(env.VOICE_PRESETS__ACTIVE_ID!==undefined?{active_id:env.VOICE_PRESETS__ACTIVE_ID}:{}),
     ...(env.VOICE_PRESETS__ITEMS!==undefined?{items:json(env.VOICE_PRESETS__ITEMS)}:{})}
-  // Python override整段model_validate，不能把环境items混进覆盖后的空集合。
+  // 覆盖配置整段校验，显式空集合不能混入环境变量中的项目。
   if('voice_presets'in document)presets=document.voice_presets??{}
   if(!object(presets))throw invalid()
   const active=presets.active_id??'',items=presets.items??[]
@@ -78,7 +78,7 @@ export function createImVoiceSelection(options:{pool:Pick<Pool,'query'>;document
     let config:ProviderConfig={model:settings.settings.model??'',api_key:normalizedApiKey(settings.settings.api_key??''),base_url:settings.settings.base_url??'',
       api_format:settings.settings.api_format??'openai',dashscope_service:settings.settings.dashscope_service??'qwen3-asr'}
     // 本地请求豁免只来自可信预设的显式身份和目的地，不根据URL猜测。
-    // 其他全局provider仍沿用Python Settings.voice的目的地选择，避免空base改变路由。
+    // 其他全局提供方沿用语音配置的目标选择规则，避免空地址改变路由。
     if(settings.settings.provider==='local'&&config.base_url?.trim())config={...config,provider:'local'}
     if(config.api_format==='deepseek-asr')config={...config,provider:'deepseek'}
     if(config.api_format==='openai'&&settings.settings.provider==='openai')config={...config,provider:'openai'}

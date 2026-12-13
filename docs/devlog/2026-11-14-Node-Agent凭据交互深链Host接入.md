@@ -1,5 +1,7 @@
 # Node Agent 凭据交互深链 Host 接入
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 变更
 
 - 将已有 `GET /api/v1/agent/interactions/{prompt_id}/session` route 与 PostgreSQL lookup 接入 Node Host。

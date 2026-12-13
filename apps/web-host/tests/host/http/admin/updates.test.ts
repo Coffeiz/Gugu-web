@@ -7,7 +7,7 @@ test('生产 createApp 只读挂载部署状态，Compose 模式不可启动镜�
   const app = createApp({
     appName: '合成测试应用',
     isReady: async () => true,
-    adminUpdateMode: resolveAdminUpdateMode('split_compose'),
+    adminUpdateMode: resolveAdminUpdateMode('integrated_compose'),
     adminAuth: {
       registerRoutes() {},
       async verifyAdmin() { return true },

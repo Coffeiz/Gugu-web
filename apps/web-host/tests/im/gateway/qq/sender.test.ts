@@ -153,7 +153,7 @@ test('QQ首帧结果不明不能重开流，DONE失败永不把已见正文当�
     stream.push('完整正文\n'); await stream.flush()
     const result = await stream.finish('完整正文\n尾部')
     assert.equal(result.outcome, 'unknown'); assert.equal(result.closed, false)
-    // 已知stream ID的同index关闭帧按Python最多重试3次，不重新创建首帧。
+    // 已知stream ID的同index关闭帧最多重试3次，不重新创建首帧。
     assert.equal(f.calls.length, firstFails ? 1 : 5)
     assert.deepEqual(f.waits, firstFails ? [] : [500, 1000, 2000])
     if (!firstFails) for (const retry of f.calls.slice(2)) assert.deepEqual(retry.body, f.calls[1]!.body)

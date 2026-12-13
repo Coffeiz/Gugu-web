@@ -1,5 +1,7 @@
 # 离线沙盒一体化分发 Implementation Plan
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** 生成可一次导入的沙盒镜像包，并让 Compose 在本地离线部署时优先使用已导入镜像而不访问 Docker Hub。

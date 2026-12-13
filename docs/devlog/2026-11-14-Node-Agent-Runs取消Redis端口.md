@@ -1,5 +1,7 @@
 # Node Agent Run 取消 Redis 端口
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 新增 Node `CancellationPort` 的 Redis 实现，供后续 Agent Run Host 组合使用。本切片没有注册 `/api/v1/agent/sessions/{session_id}/cancel`，也没有接入聊天执行、SSE 或生产 Host，因此不代表 Agent Chat 已迁移。

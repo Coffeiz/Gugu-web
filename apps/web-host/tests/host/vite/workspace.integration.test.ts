@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { mkdtemp, mkdir, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Pool } from 'pg'
@@ -38,7 +38,6 @@ test('Vite→Node Host→isolated PostgreSQL keeps Local workspace directory CRU
     },
     workspaceDirectories: createPostgresWorkspaceDirectoryOperations(pool, {
       localPath: storageRoot,
-      async prepareDirectoryAcl(directoryPath) { await mkdir(directoryPath, { recursive: true }) },
       async terminateActivePty() {},
     }),
   })

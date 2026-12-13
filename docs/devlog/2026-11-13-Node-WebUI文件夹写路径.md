@@ -1,5 +1,7 @@
 # Node WebUI 文件夹创建、改名与移动写路径
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 目标
 
 将 Python `create_folder`、`rename_folder`、`move_folder` 的 Web 写路径接入 Node Host，同时保留认证 owner、空间归属、版本冲突、撤销记录、Local 路径镜像和提交后资源事件语义。

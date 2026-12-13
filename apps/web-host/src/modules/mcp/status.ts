@@ -17,7 +17,7 @@ function boundedInteger(value:unknown,key:string,min:number,max:number):number{
  if(parsed<min||parsed>max)throw new Error(`MCP 配置 ${key} 无效`)
  return parsed
 }
-/** 按 Python Settings 优先级热读总开关与配置限额。 */
+/** 按配置优先级热读总开关和配置限额。 */
 export function createMcpSettingsReader(overridePath:string,env:NodeJS.ProcessEnv):()=>McpRuntimeSettings{
  return ()=>{
   const environment=Object.fromEntries(Object.entries(env).map(([key,value])=>[key.toUpperCase(),value]))

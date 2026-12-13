@@ -48,7 +48,7 @@ redis.call('DEL', KEYS[1])
 return '1'
 `
 
-/** 复用 Python 确认码键格式，使 Node 签发的确认码可由任一服务兑换。 */
+/** 确认码的签发和兑换共用同一组键。 */
 export function createFilesystemAuthorizationConfirmationStore(
   redis: FilesystemAuthorizationRedisCommands,
   createCode: () => string = () => randomBytes(6).toString('hex'),

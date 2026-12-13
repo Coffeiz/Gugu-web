@@ -8,7 +8,7 @@ import { enqueuePostgresAgentRagRebuild } from '../rag/jobs.js'
 
 export interface AgentChatPreparationPorts {
   observation?: AgentObservationPort
-  /** 按 Python 会话默认值创建会话；调用方不得提交或关闭事务。 */
+  /** 根据会话默认值创建记录，由调用方管理事务边界。 */
   createSession(client: PoolClient, ownerId: string, title: string): Promise<number>
   registerStartup(client: PoolClient, identity: RunIdentity): Promise<boolean>
   resolveAttachments(client: PoolClient, ownerId: string, input: AgentChatInput): Promise<{ cards: readonly Record<string, unknown>[]; attachIds: readonly string[] }>
@@ -29,7 +29,7 @@ export type AgentChatScheduling = { mode: 'direct' } | {
   ttlSeconds: number
 }
 
-/** Python ORM 的客户端默认值须显式写入，不能依赖数据库具有相同的默认值。 */
+/** 显式写入应用层默认值，不能假定数据库默认值相同。 */
 export async function createPostgresWebChatSession(client: PoolClient, ownerId: string, title: string): Promise<number> {
   // IM保留在同一owner行锁内计数和替换；Web也必须参与，避免尚未提交的新会话漏入计数。
   // 调用方可能已持Session锁，NOWAIT避免与IM淘汰候选形成反序等待；失败由外层事务回滚。

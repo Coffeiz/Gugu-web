@@ -9,7 +9,7 @@ import { LlmPresetTestError } from '@gugu/core/agent/config'
 const apps: Array<ReturnType<typeof Fastify>> = []
 afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())) })
 
-test('管理员预设连通性测试验证认证、预设不存在和 Python 兼容结果', async () => {
+test('管理员预设连通性测试验证认证、预设不存在和兼容结果', async () => {
   const app = createApp({
     appName: '合成测试应用',
     isReady: async () => true,

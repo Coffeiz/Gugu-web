@@ -46,7 +46,7 @@ function parseTable(block: string[]): ObjectValue | null {
   return rows.length ? { tag: 'table', page_size: Math.min(Math.max(rows.length, 10), 50), columns, rows } : null
 }
 
-/** 普通卡片与Python一致：表格为原生组件，只有首个Markdown拥有streaming element_id。 */
+/** 普通卡片使用原生表格，仅首个 Markdown 持有流式元素标识。 */
 export function buildFeishuCardElements(text: string): ObjectValue[] {
   const lines = text.split('\n'), elements: ObjectValue[] = []
   let assigned = false, index = 0

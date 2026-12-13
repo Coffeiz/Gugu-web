@@ -12,7 +12,7 @@ const messages: Readonly<Record<string, string>> = {
   '2066': '请求处理超时，请稍后重试',
 }
 const httpMessages: Readonly<Record<string, string>> = { '400': '请求参数不合法，例如音频时长超过接口限制', '401': 'API Key 缺失或无效', '402': '账户余额或资源包不足', '413': '请求体超过 50 MB 限制', '422': '音频内容触发敏感内容检查', '429': '请求触发限流，请稍后重试', '500': 'MiniMax 服务端错误，请稍后重试' }
-// 与Python预算模块的窄窗口清单保持一致；体量/参数错误不能给用户定性成窗口超限。
+// 仅识别明确的上下文窗口超限，不能把请求体积或参数错误归为窗口超限。
 const contextPhrases = ['maximum context length', 'context window exceeded', 'context length exceeded', 'context window exceeds limit', 'input token count exceeds']
 
 export interface MiniMaxErrorDetails {

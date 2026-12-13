@@ -5,7 +5,7 @@
     "owner": "apps/web-host/src/modules/agent/memory/reflection/intervals.ts",
     "productionEntry": "Web 会话收尾 → PostgreSQL 区间领取",
     "keyBehavior": "空库迁移、三分钟续期、跨账号拒绝、并发租约、重启抢占、冻结窗口拆分、并发新消息隔离、压缩事务回滚、压缩与 TTL 共用区间、会话删除级联",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/memory/owner-periodic.test.ts": {
     "domain": "agent-memory",
@@ -13,7 +13,7 @@
     "owner": "packages/core/src/memory/owner-periodic.ts",
     "productionEntry": "活跃owner反思→profile/pattern低频维护准入和结构校验",
     "keyBehavior": "100阈值、整理后+30、7天冷却/失败1小时和两field独立水位；原始列表兼容规范化与严格模型schema分离，70条上限、pattern来源ID/去重/kind/裁剪排序，错误只返回安全reason/index/count，非finite拒绝",
-    "ci": "core-vitest"
+    "ci": "core-node"
   },
   "packages/core/tests/agent/memory/sqlite-context.test.ts": {
     "domain": "agent-memory",
@@ -21,7 +21,7 @@
     "owner": "packages/core/src/agent/memory/sqlite.ts",
     "productionEntry": "Desktop Agent Run → SQLite 记忆快照 → 可选 Embedding 向量召回",
     "keyBehavior": "快照向量使用与 Web 一致的模型标签、按 owner 隔离并关闭传输；Embedding 未命中时不注入不匹配向量",
-    "ci": "core-vitest"
+    "ci": "core-node"
   },
   "packages/core/tests/agent/context/sqlite-overview.test.ts": {
     "domain": "agent-context",
@@ -29,15 +29,7 @@
     "owner": "packages/core/src/agent/context/sqlite-overview.ts",
     "productionEntry": "Desktop Agent Run → owner 限定 SQLite 项目/日历/笔记 → Core 动态快照",
     "keyBehavior": "新 Run 可读取本机会话的 owner 数据并生成共享 Core 快照；其他 Run 无权读取该上下文",
-    "ci": "core-vitest"
-  },
-  "packages/core/tests/runtime/desktop-agent-run.test.ts": {
-    "domain": "agent-runtime",
-    "layer": "L1",
-    "owner": "packages/core/src/runtime/desktop-agent-run.ts",
-    "productionEntry": "Desktop Agent 会话 → SQLite Run Runtime → 本机兼容 Provider 流式响应",
-    "keyBehavior": "新会话上下文准备成功、请求到达本机 Provider、流式完成事件和助手回复持久化",
-    "ci": "core-vitest"
+    "ci": "core-node"
   },
   "packages/core/tests/agent/memory/owner-daily-compaction.test.ts": {
     "domain": "agent-memory",
@@ -45,15 +37,15 @@
     "owner": "packages/core/src/memory/owner-daily-compaction.ts",
     "productionEntry": "owner daily持久维护→严格分组解析/50条触发/最旧100条批次/历史参考规则",
     "keyBehavior": "49/50边界、250条全部处理、冻结尾部及并发新头保护；owner仅需任一可靠日期，查询和参考分别限2000/6000码点、10条去重，旧单行格式不作为生产数据兼容",
-    "ci": "core-vitest"
+    "ci": "core-node"
   },
   "apps/web-host/tests/agent/run/reasoning/persistence.test.ts": {
     "domain": "agent-private-reasoning",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/agent/run/reasoning/active.ts",
     "productionEntry": "Responses Provider → RunStore checkpoint事务 → 私有状态恢复/成功历史事务",
-    "keyBehavior": "真实PG及Responses事件验证精确ref/round/area恢复、密文身份与上下文绑定、原子回滚、授权撤销、off/工具Schema变化/协议拒绝失效；冻结版本防止旧Run清除新状态，网络使用替身；Anthropic/OpenAI Chat/Ollama在off及continuation下当前Run精确恢复（完整响应块含小数工具参数），错协议拒绝；仅Anthropic发布Python同形签名映射并为新Run重绑可信身份，不把活动完整响应块发布为跨Run状态",
-    "ci": "web-host-node"
+    "keyBehavior": "真实PG及Responses事件验证精确ref/round/area恢复、密文身份与上下文绑定、原子回滚、授权撤销、off/工具Schema变化/协议拒绝失效；冻结版本防止旧Run清除新状态，网络使用替身；Anthropic/OpenAI Chat/Ollama在off及continuation下当前Run精确恢复（完整响应块含小数工具参数），错协议拒绝；仅Anthropic发布同形签名映射并为新Run重绑可信身份，不把活动完整响应块发布为跨Run状态",
+    "ci": "web-host"
   },
   "packages/core/tests/agent/tools/owner-session.test.ts": {
     "domain": "agent",
@@ -61,7 +53,7 @@
     "owner": "packages/core/src/agent/tools/conversations.ts",
     "productionEntry": "IM owner私聊生产ToolRegistry→bind_web_session→Host可信绑定端口",
     "keyBehavior": "实际注册器传递可信Run/round/call，拒绝模型指定owner和额外权限字段；bound/denied/unknown与只读恢复保持，取消不执行；Web/群/成员/未知平台即使白名单包含仍拒绝",
-    "ci": "core-vitest"
+    "ci": "core-node"
   },
   "apps/web-host/tests/agent/context/source.postgres.test.ts": {
     "domain": "agent",
@@ -69,7 +61,7 @@
     "owner": "apps/web-host/src/modules/agent/context/source.ts",
     "productionEntry": "Web/IM正式source loader的owned快照与当前消息锚点读取",
     "keyBehavior": "隔离PG验证owner查询边界，单条与多条currentUsers的末条锚点一致，重复锚点、乱序末条、混用两种当前输入契约拒绝；批次内每个消息的完整IM权限由真实materializer验证",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/memory/owner-reflection.test.ts": {
     "domain": "agent-memory",
@@ -77,7 +69,7 @@
     "owner": "packages/core/src/agent/memory/owner-reflection.ts",
     "productionEntry": "Host反思worker复用Core owner增量规则",
     "keyBehavior": "owner profile/pattern相似增删与印证置信、阶段画像转daily、空summary不清空、lens复现后晋升及输入不可变；Host授权/事务/本地文件恢复另验",
-    "ci": "core-vitest"
+    "ci": "core-node"
   },
   "packages/core/tests/agent/tools/send-file.test.ts": {
     "domain": "agent-tools",
@@ -101,7 +93,7 @@
     "owner": "packages/core/src/agent",
     "productionEntry": "持久 Run、Web 交互响应与 Core 删除及邮件工具",
     "keyBehavior": "隔离 PostgreSQL 与 Redis 验证事件重放、交互恢复、MCP 删除与新增及轮换私密凭据、技能及知识删除、定时邮件预授权与邮件发送的可信确认、跨用户拒绝、取消、版本冲突、索引、收据与结果续轮",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/im.test.ts": {
     "domain": "agent-tools",
@@ -109,7 +101,7 @@
     "owner": "packages/core/src/agent/sessions/im-tools.ts",
     "productionEntry": "可信 IM Host 的私聊绑定与飞书回应装配，定时 IM 历史写入",
     "keyBehavior": "隔离 PostgreSQL 与 Redis 验证私聊绑定、Bot 隔离、撤权、重放和定时历史；飞书使用固定消息及凭据、取令牌后复核、已知拒绝及结果未知不重发",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/skills/tools.test.ts": {
     "domain": "agent",
@@ -117,7 +109,7 @@
     "owner": "packages/core/src/agent/tools/meta.ts",
     "productionEntry": "apps/web-host/src/main.ts → per-lease Skill ports → AgentToolRegistry → Core use_skill",
     "keyBehavior": "Head 注册的内置正文与 owner scoped 用户正文仅由可信 Skill loader 发布，撤权后拒绝加载",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/skills/mcp.test.ts": {
     "domain": "skills",
@@ -125,7 +117,7 @@
     "owner": "apps/web-host/src/modules/skills/tool-names.ts",
     "productionEntry": "apps/web-host/src/main.ts → owner scoped MCP skill directory → Core Skill manager",
     "keyBehavior": "Skill 编辑器可保存当前 owner 已发现的 MCP 工具且不会泄露给其他 owner",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/skills/validate.test.ts": {
     "domain": "agent",
@@ -133,7 +125,7 @@
     "owner": "packages/core/src/agent/skills/user-validation.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "技能内容及工具关联校验",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/mcp/directory.test.ts": {
     "domain": "agent",
@@ -141,7 +133,7 @@
     "owner": "packages/core/src/mcp/tool-directory.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "MCP目录快照及失败保留",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/mcp/store.test.ts": {
     "domain": "agent",
@@ -149,7 +141,7 @@
     "owner": "packages/core/src/mcp/snapshot-store.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "MCP快照owner隔离与更新",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/mcp/digest.test.ts": {
     "domain": "agent",
@@ -157,7 +149,7 @@
     "owner": "packages/core/src/mcp/config-digest.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "MCP配置摘要兼容",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/run/recovery.test.ts": {
     "domain": "agent",
@@ -165,7 +157,7 @@
     "owner": "apps/web-host/src/modules/agent/run/recovery.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "恢复时PG与Redis租约交错防误清",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/run/recovery.redis.integration.test.ts": {
     "domain": "agent",
@@ -173,7 +165,7 @@
     "owner": "apps/web-host/src/modules/agent/run/lease.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "Redis原子比较清理保护新运行租约",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/download.test.ts": {
     "domain": "api",
@@ -181,23 +173,23 @@
     "owner": "packages/core/src/agent/attachments/download.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "附件owner隔离和安全文件读取",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/upload.test.ts": {
     "domain": "agent-attachments",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/agent/attachments/upload.ts",
     "productionEntry": "apps/web-host/src/main.ts → createApp authenticated owner route",
-    "keyBehavior": "multipart 文件先于 voice 字段、上传容量流式限制、Python 响应 DTO 与 owner 认证",
-    "ci": "node-webui"
+    "keyBehavior": "multipart 文件先于 voice 字段、上传容量流式限制、响应 DTO 与 owner 认证",
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/delete.test.ts": {
     "domain": "agent-attachments",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/agent/attachments/delete.ts",
     "productionEntry": "apps/web-host/src/main.ts → Core delete use case → PostgreSQL/Local adapter",
-    "keyBehavior": "认证 owner、Python 200/404/409 回执映射及 attached 附件拒删",
-    "ci": "node-webui"
+    "keyBehavior": "认证 owner、200/404/409 回执映射及 attached 附件拒删",
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/clear.test.ts": {
     "domain": "agent-attachments",
@@ -205,7 +197,7 @@
     "owner": "apps/web-host/src/modules/agent/attachments/clear.ts",
     "productionEntry": "apps/web-host/src/main.ts → Core clear use case → PostgreSQL/Local and optional Redis legacy adapter",
     "keyBehavior": "认证 owner、批量删除回执及旧 Redis 清理装配",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/legacy.redis.test.ts": {
     "domain": "agent-attachments",
@@ -213,7 +205,7 @@
     "owner": "apps/web-host/src/adapters/cache/redis-events.ts",
     "productionEntry": "Host Redis RESP adapter for legacy chatfile scan/delete",
     "keyBehavior": "Redis 脚本按 owner 前缀列出兼容旧键并按精确键删除；隔离 RESP server 不代表真实 Redis 验收",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/delete.postgres.test.ts": {
     "domain": "agent-attachments",
@@ -221,7 +213,7 @@
     "owner": "apps/web-host/src/modules/agent/attachments/persistence.ts",
     "productionEntry": "PostgreSQL draft row and shared-storage cleanup adapter with Local FS",
     "keyBehavior": "draft 行锁删除、attached 状态保护、共享 storage_key 引用检查；Pool 为合成替身",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/attachments/staging.postgres.test.ts": {
     "domain": "agent-attachments",
@@ -229,14 +221,14 @@
     "owner": "apps/web-host/src/modules/agent/attachments/persistence.ts",
     "productionEntry": "apps/web-host/src/main.ts PostgreSQL staging adapter with Local storage",
     "keyBehavior": "owner 锁定容量复核、草稿 DTO/字节持久化及写入失败后的孤儿文件清理；Pool 为合成替身",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/attachments/staging.test.ts": {
     "domain": "agent-attachments",
     "layer": "L1",
     "owner": "packages/core/src/agent/attachments/staging.ts",
     "productionEntry": "Core attachment staging rules used by the Web Host",
-    "keyBehavior": "Python 文件名、扩展名分类、音频物化边界及语音过大状态码兼容",
+    "keyBehavior": "文件名、扩展名分类、音频物化边界及语音过大状态码兼容",
     "ci": "core-node"
   },
   "packages/core/tests/agent/attachments/delete.test.ts": {
@@ -261,7 +253,7 @@
     "owner": "packages/core/src/files/read.ts:planAttachmentThumbnail",
     "productionEntry": "apps/web-host/src/modules/agent/attachments/thumbnail.ts",
     "keyBehavior": "附件缩略图 owner 隔离、图片格式、动画原图与安全缓存响应",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/schedules.postgres.test.ts": {
     "domain": "agent-tools",
@@ -269,7 +261,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/registry.ts",
     "productionEntry": "packages/core/src/agent/runtime.ts",
     "keyBehavior": "Host Runtime经共享只读查询及隔离PG验证任务owner、提醒过滤、平台能力、撤权和Provider续轮",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/tools/scheduled-tasks.test.ts": {
     "domain": "agent-tools",
@@ -285,14 +277,14 @@
     "owner": "apps/web-host/src/modules/agent/tools/registry.ts",
     "productionEntry": "packages/core/src/agent/runtime.ts",
     "keyBehavior": "Host Runtime经隔离PG创建项目并向Provider投影字段及幂等冲突，验证重放顺序和owner隔离",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/tools/permissions.test.ts": {
     "domain": "agent-tools",
     "layer": "L1",
     "owner": "packages/core/src/agent/tools/permissions.ts",
     "productionEntry": "packages/core/src/agent/tools/registry.ts",
-    "keyBehavior": "保护Python工具白名单、群聊与固定工具派发规则及发现后撤权；可信上下文由Host提供",
+    "keyBehavior": "保护工具白名单、群聊与固定工具派发规则及发现后撤权；可信上下文由Host提供",
     "ci": "core-node"
   },
   "apps/web-host/tests/agent/tools/clients.postgres.test.ts": {
@@ -301,7 +293,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/registry.ts",
     "productionEntry": "packages/core/src/agent/runtime.ts",
     "keyBehavior": "真实Host Runtime经隔离PG创建更新联系人，验证跨owner写入拒绝及撤权后数据库不变",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/skills/runtime.test.ts": {
     "domain": "agent-tools",
@@ -309,7 +301,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/registry.ts",
     "productionEntry": "packages/core/src/agent/runtime.ts",
     "keyBehavior": "真实Host Runtime经Markdown技能注册器进入Provider续轮，重复加载去重及发现后撤权不泄露正文",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/reads.postgres.test.ts": {
     "domain": "agent-tools",
@@ -317,7 +309,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/registry.ts",
     "productionEntry": "packages/core/src/agent/runtime.ts",
     "keyBehavior": "真实Host Runtime与注册器经隔离PG续轮验证读取owner、项目及阶段修改收据恢复、笔记关系/正文引用与Schema发现、工作区更新/画布详情搜索定位及真实目录副作用与并发去重",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/overview.postgres.test.ts": {
     "domain": "agent-tools",
@@ -325,7 +317,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/overview.ts",
     "productionEntry": "apps/web-host/src/modules/agent/tools/registry.ts",
     "keyBehavior": "真实注册器与隔离PG验证项目概览计数、owner权限、SQL错误脱敏和取消等待清理",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/tools/input-feedback.test.ts": {
     "domain": "agent-tools",
@@ -335,37 +327,13 @@
     "keyBehavior": "真实注册器成功对象报告固定修复路径且并发隔离，错误确认列表字符串和未知写入保持协议，未知键值不泄漏",
     "ci": "core-node"
   },
-  "backend/tests/agent/test_tool_schema_validation.py": {
-    "domain": "agent-tools",
-    "layer": "L1",
-    "owner": "backend/agent/tools/tool_contract.py",
-    "productionEntry": "backend/agent/tools/base.py",
-    "keyBehavior": "真实注册派发保护参数校验与安全修复回执；拒绝非法类型和新数字，成功标签不混入失败或非对象结果",
-    "ci": "backend-pytest"
-  },
   "packages/core/tests/agent/tools/unicode-decimal.test.ts": {
     "domain": "agent-tools",
     "layer": "L1",
     "owner": "packages/core/src/shared/unicode-decimal.ts",
     "productionEntry": "packages/core/src/agent/tools/normalize-input.ts",
-    "keyBehavior": "全Unicode标量独立Python摘要保护固定16 Nd转换与isdigit分类，拒绝新版Unicode字符且保留未知输入",
+    "keyBehavior": "全Unicode标量独立摘要保护固定16 Nd转换与isdigit分类，拒绝新版Unicode字符且保留未知输入",
     "ci": "core-node"
-  },
-  "backend/tests/agent/knowledge/test_search_snippet.py": {
-    "domain": "search",
-    "layer": "L1",
-    "owner": "backend/app/api/v1/search.py",
-    "productionEntry": "backend/app/api/v1/search.py",
-    "keyBehavior": "共享合成Unicode样例保护片段首词选择、码点边界、上下文小写及Python空白与换行语义",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/knowledge/test_search_query.py": {
-    "domain": "search",
-    "layer": "L1",
-    "owner": "backend/app/search/query.py",
-    "productionEntry": "backend/app/search/query.py",
-    "keyBehavior": "保护短语计数限额及完整Unicode折叠、Python空白、先码点截断后首词去重的跨语言基准",
-    "ci": "backend-pytest"
   },
   "packages/core/tests/agent/run/canonical-cancel.test.ts": {
     "domain": "agent-harness",
@@ -373,462 +341,6 @@
     "owner": "packages/core/src/agent",
     "productionEntry": "packages/core/src/agent/runner.ts",
     "keyBehavior": "真实Canonical取消保留完整工具pair与部分正文、不推进摘要水位，下一Run按持久顺序回放",
-    "ci": "core-node"
-  },
-  "backend/tests/agent/test_display_event_contract.py": {
-    "domain": "chat-display-events",
-    "layer": "L1",
-    "owner": "backend/agent/context/display_timeline.py",
-    "productionEntry": "backend/app/db/migrations/display_events.py",
-    "keyBehavior": "工具更新保留首次身份时间序号，版本迁移保留正文及结果，真实 SQL 表重复升级幂等",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_im_web_stream_bridge.py": {
-    "domain": "im-web-stream",
-    "layer": "L1",
-    "owner": "backend/agent/im/stream_bridge.py",
-    "productionEntry": "backend/agent/im/dispatch.py",
-    "keyBehavior": "平台 tuple 不作为第二展示源，公共展示事件透传且不重新生成身份",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_session_badges.py": {
-    "domain": "chat-session-status",
-    "layer": "L1",
-    "owner": "backend/app/api/v1/agent_routes/sessions.py",
-    "productionEntry": "GET /agent/sessions",
-    "keyBehavior": "列表只返回本人 Web 会话的运行状态和完成正文版本，不统计模型内部行、检查点或 IM，不泄露其他账号",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_agent_delete_undo.py": {
-    "domain": "agent-undo",
-    "layer": "L1",
-    "owner": "backend/app/services/undo",
-    "productionEntry": "backend/agent/tools/undo.py 与 backend/app/services/undo/agent.py",
-    "keyBehavior": "Agent 项目和日历软删除可从原会话撤销，日历提醒状态一并恢复，Agent 操作不进入 Web 撤销栈",
-    "ci": "backend-test"
-  },
-  "backend/tests/agent/test_error_presentation.py": {
-    "domain": "agent-provider-errors",
-    "layer": "L0",
-    "owner": "backend/agent",
-    "productionEntry": "backend/agent/errors.py",
-    "keyBehavior": "上游 Responses 流失败与内部异常分开分类，Web 与 IM 错误一致且不泄露原始诊断正文",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_phase2_reasoning_drivers.py": {
-    "domain": "agent-reasoning",
-    "layer": "L1",
-    "owner": "backend/agent",
-    "productionEntry": "agent/loop_drivers.py",
-    "keyBehavior": "Provider 推理状态提取、恢复与 Responses 链路保持一致；流失败不伪装成功或重放已返回的工具调用",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_reasoning_state.py": {
-    "domain": "agent-reasoning",
-    "layer": "L1",
-    "owner": "backend/agent",
-    "productionEntry": "agent/context/reasoning_state.py",
-    "keyBehavior": "Provider 推理状态隔离、指纹校验、过期与冲突处理",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_run_cancellation.py": {
-    "domain": "agent-cancellation",
-    "layer": "L1",
-    "owner": "backend/agent/runtime",
-    "productionEntry": "agent/runtime/cancellation.py",
-    "keyBehavior": "共享取消信号同时停止工具和 Sandbox 请求且完成结果优先",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_context_retention.py": {
-    "domain": "agent-context",
-    "layer": "L1",
-    "owner": "backend/agent/context",
-    "productionEntry": "agent/context/retention.py",
-    "keyBehavior": "上下文保护统一按最近 run 的完整 round 窗口执行",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_context_loader_query_scaling.py": {
-    "domain": "agent-context",
-    "layer": "L1",
-    "owner": "backend/agent/context",
-    "productionEntry": "agent/context/loaders.py:load_files_overview",
-    "keyBehavior": "个人库根目录数量增长时文件概览查询数保持有界，工作区目录不混入个人目录",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_im_source_prompt.py": {
-    "domain": "agent-context",
-    "layer": "L1",
-    "owner": "backend/agent/context",
-    "productionEntry": "agent/context/builder.py:build_split",
-    "keyBehavior": "所有已注册 IM 来源都进入会话提示词，且连接状态显示与平台注册表保持一致",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_model_reasoning_policy.py": {
-    "domain": "agent-reasoning",
-    "layer": "L1",
-    "owner": "backend/agent",
-    "productionEntry": "agent/llm/llm_select.py",
-    "keyBehavior": "模型配置决定推理持久化策略，缺省值安全关闭",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_admin_voice_presets.py": {
-    "domain": "agent-voice",
-    "layer": "L1",
-    "owner": "backend/app/api/v1/agent_admin.py",
-    "productionEntry": "backend/app/api/v1/agent_admin.py 与 backend/app/api/v1/byok.py",
-    "keyBehavior": "语音预设密钥只对原服务商和地址复用；测试、模型列表与运行配置使用一致的语音产品线",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_minimax_voice_audio.py": {
-    "domain": "agent-voice",
-    "layer": "L0",
-    "owner": "backend/agent/providers/minimax",
-    "productionEntry": "backend/agent/providers/minimax/voice.py",
-    "keyBehavior": "语音容器扩展名与 MIME 类型匹配，未知或超时长音频在发起请求前被拒绝",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_group_file_read_boundary.py": {
-    "domain": "agent-file-tools",
-    "layer": "L1",
-    "owner": "backend/agent/tools/files",
-    "productionEntry": "agent/tools/files/read.py",
-    "keyBehavior": "群聊成员只能读取当前消息明确提供的图片附件，不能按 Owner 文件 ID 或历史附件探测私人文件",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_user_skill_manager_migration.py": {
-    "domain": "skills",
-    "layer": "L2",
-    "owner": "backend/alembic/versions",
-    "productionEntry": "backend/alembic/versions/20261009000002_add_user_skill_manager.py",
-    "keyBehavior": "既有 Skill 迁移后仍由用户管理，缺失字段按兼容默认值填充",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/knowledge/test_read_knowledge_tool.py": {
-    "domain": "memory-rag",
-    "layer": "L1",
-    "owner": "backend/agent/tools",
-    "productionEntry": "backend/agent/tools/knowledge.py",
-    "keyBehavior": "knowledge 关键词请求走 BM25，按 id 直读全文且保持 owner 隔离和稳定结果元数据",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_lifecycle.py": {
-    "domain": "memory-rag-cython-lifecycle",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_lifecycle.py",
-    "productionEntry": "backend/agent/rag/index_cache.py 与 Cython 索引/向量生命周期",
-    "keyBehavior": "Cython 索引的构建、快照恢复、数据库加载与生命周期遵循统一 revision 契约",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_runtime.py": {
-    "domain": "memory-rag-cython-runtime",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_runtime.py",
-    "productionEntry": "backend/agent/rag/index_cache.py",
-    "keyBehavior": "普通应用进程可装载 Cython 内核与 tokenizer；缺少构建依赖时明确失败，不静默切换实现",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_tool_media_projection.py": {
-    "domain": "agent-multimodal",
-    "layer": "L1",
-    "owner": "backend/agent/context",
-    "productionEntry": "agent/context/assembly",
-    "keyBehavior": "工具结果中的图像在实时和历史投影中保持多模态内容，不进入文本和文本 Token 估算",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/memory/test_memory_prompt_contract.py": {
-    "domain": "agent-memory",
-    "layer": "L1",
-    "owner": "backend/agent/memory",
-    "productionEntry": "agent/memory/reflection.py 与 agent/memory/memory_compress.py",
-    "keyBehavior": "记忆提示词保留有回顾价值的日常事实并区分计划候选与实际结果",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_reflection_failure_lifecycle.py": {
-    "domain": "agent-reflection",
-    "layer": "L1",
-    "owner": "backend/agent/memory",
-    "productionEntry": "agent/memory/reflection.py、agent/memory/im_reflection.py 与 app/services/conversation_cleanup.py",
-    "keyBehavior": "模型拒绝输入时反思任务终止而暂时故障可重试；已删除会话的缓冲清理不影响其他用户",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_run_preparation_parallel.py": {
-    "domain": "agent-run-preparation",
-    "layer": "L1",
-    "owner": "backend/agent/run",
-    "productionEntry": "agent/run/preparation.py",
-    "keyBehavior": "MCP 发现与 RAG 召回并行执行，保留消息水位且 MCP 失败时取消召回并传播原始错误",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_inline_compaction_progress.py": {
-    "domain": "agent-compaction",
-    "layer": "L1",
-    "owner": "backend/agent/loop",
-    "productionEntry": "backend/agent/loop/context_runtime.py 与 backend/agent/context/compaction.py",
-    "keyBehavior": "压力压缩保护前一 run 窗口和当前用户原文，仅摘要较早执行轮并保留最新工具往返",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_branch_request_prefix.py": {
-    "domain": "agent-context",
-    "layer": "L1",
-    "owner": "backend/agent/context",
-    "productionEntry": "backend/agent/context/provider_runner.py",
-    "keyBehavior": "不同 Provider 的分支请求前缀复用已有 system 消息且不会重复注入提示内容",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_skill_id_migration.py": {
-    "domain": "skills-migration",
-    "layer": "L2",
-    "owner": "backend/alembic/versions",
-    "productionEntry": "backend/alembic/versions/20261013000001_use_skill_ids.py",
-    "keyBehavior": "迁移为既有技能分配稳定顺序 ID 并让后续序列从最大 ID 之后继续",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_anthropic_stream_recovery.py": {
-    "domain": "agent-stream-recovery",
-    "layer": "L2",
-    "owner": "backend/agent/providers",
-    "productionEntry": "backend/agent/loop/provider.py:stream_round",
-    "keyBehavior": "Anthropic 坏流恢复只重放未输出正文的请求，保留请求内容并防止工具重复执行",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_sdk_compat_streaming.py": {
-    "domain": "provider-sdk-compat",
-    "layer": "L1",
-    "owner": "backend/agent/providers",
-    "productionEntry": "backend/agent/providers/__init__.py:build_openai_client",
-    "keyBehavior": "真实 OpenAI 与 Anthropic SDK 在兼容传输上支持流式工具调用、超时分类和超时转换",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_provider_client_pool.py": {
-    "domain": "provider-client-pool",
-    "layer": "L1",
-    "owner": "backend/agent/providers/client_pool.py",
-    "productionEntry": "backend/agent/providers/__init__.py",
-    "keyBehavior": "相同配置跨 run 复用 SDK 客户端，活跃 run 释放前不回收，空闲 TTL 后关闭且配置键不含密钥",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_cache_singleflight.py": {
-    "domain": "provider-cache-singleflight",
-    "layer": "L1",
-    "owner": "backend/agent/providers/cache_singleflight.py",
-    "productionEntry": "backend/agent/loop/provider.py 与后台反思 Provider 请求",
-    "keyBehavior": "相同缓存前缀跨 Worker 串行协调、不同前缀并行，任务结束释放锁，Redis 异常不阻断后台模型请求，诊断只保留脱敏指纹",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_search_limits.py": {
-    "domain": "search",
-    "layer": "L0",
-    "owner": "backend/agent/providers",
-    "productionEntry": "agent/providers/search_limits.py 与 search_http.py",
-    "keyBehavior": "限制响应流和结果大小，截断显式标记，保留完整链接与错误状态",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_provider_web_search.py": {
-    "domain": "search",
-    "layer": "L1",
-    "owner": "backend/agent/providers",
-    "productionEntry": "agent/providers/web_search.py",
-    "keyBehavior": "原生参数、运行快照隔离、模型切换与实际 HTTP 响应边界",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/knowledge/test_search_tool_migration.py": {
-    "domain": "search",
-    "layer": "L0",
-    "owner": "backend/alembic",
-    "productionEntry": "alembic/versions/20261018000001_migrate_search_tool_references.py",
-    "keyBehavior": "旧搜索工具授权和快照转换保留无关字段",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/knowledge/test_search_tool_migration_postgres.py": {
-    "domain": "search",
-    "layer": "L1",
-    "owner": "backend/alembic",
-    "productionEntry": "alembic/versions/20261018000001_migrate_search_tool_references.py",
-    "keyBehavior": "真实 PostgreSQL 临时 schema 验证列约束、默认值和迁移升降级",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_chat_timeline_migration.py": {
-    "domain": "chat-history",
-    "layer": "L1",
-    "owner": "backend/app/db/migrations/chat_timeline.py",
-    "productionEntry": "Alembic 20261022000003 与 run_finalize 展示收尾",
-    "keyBehavior": "历史跨行工具去重且保留真实耗时、模型原文与调用隔离；数据库迁移可重复执行，新 run 收尾不遗留进行中状态",
-    "ci": "backend-test"
-  },
-  "backend/tests/agent/knowledge/test_group_tool_permission_migration.py": {
-    "domain": "group-tool-permissions",
-    "layer": "L1",
-    "owner": "backend/alembic",
-    "productionEntry": "backend/app/models/group_tool_permissions.py 与 Alembic group tool permission migration",
-    "keyBehavior": "迁移保留 provider search 授权并规范旧群工具名称，不丢失无关权限字段",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_llm_read_timeout.py": {
-    "domain": "agent-provider-timeout",
-    "layer": "L0",
-    "owner": "backend/agent/providers",
-    "productionEntry": "backend/agent/loop_drivers.py 与 backend/agent/providers/openai_responses.py",
-    "keyBehavior": "主对话各协议驱动共享五分钟响应读取超时，避免单个驱动回退到旧限制",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_minimax_media_upload.py": {
-    "domain": "provider-media",
-    "layer": "L1",
-    "owner": "backend/agent/providers/minimax",
-    "productionEntry": "backend/agent/providers/minimax/media.py 与 provider adapter upload_media_file",
-    "keyBehavior": "MiniMax 媒体上传正确处理成功、上游失败与缺失凭据，基类不伪装支持上传",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_minimax_error_details.py": {
-    "domain": "agent-provider-error",
-    "layer": "L1",
-    "owner": "backend/agent/providers/minimax",
-    "productionEntry": "backend/agent/providers/minimax/__init__.py 与 backend/agent/errors.py",
-    "keyBehavior": "上游以通用错误码 2013 返回输入上下文超限时按文案判为上下文超限并给专用提示，其它 2013 仍是通用参数错误",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_minimax_video_duration_gate.py": {
-    "domain": "provider-media",
-    "layer": "L1",
-    "owner": "backend/agent/providers",
-    "productionEntry": "backend/agent/providers/media.py 与视频准备/时长探测路径",
-    "keyBehavior": "视频上传前按 Provider 官方时长限制拦截超限或未知时长输入，并复用本地路径探测",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_provider_media.py": {
-    "domain": "provider-media",
-    "layer": "L1",
-    "owner": "backend/agent/providers",
-    "productionEntry": "backend/agent/providers/media.py、minimax/media.py 与各 Provider 的 ASR/media 配置",
-    "keyBehavior": "通用多模态默认值与 Provider 专属图片、视频、音频及 ASR 规格由对应模块提供",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_request_headers.py": {
-    "domain": "provider-request-security",
-    "layer": "L1",
-    "owner": "backend/agent/providers/request_headers.py",
-    "productionEntry": "模型请求历史序列化入口",
-    "keyBehavior": "自定义请求头值在工具历史文本和 JSON 字符串中均脱敏，保留头名称",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_conversation_order.py": {
-    "domain": "conversation-order",
-    "layer": "L1",
-    "owner": "backend/agent/context/conversation_sequence.py",
-    "productionEntry": "IM run 写入、早落库与展示检查点",
-    "keyBehavior": "并发晚到消息排在已完成输出之前；检查点按会话序列重排且不同会话互相隔离",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/context/test_conversation_sequence_migration.py": {
-    "domain": "conversation-order-migration",
-    "layer": "L1",
-    "owner": "backend/alembic/versions 会话序列迁移",
-    "productionEntry": "conversation_messages 序列字段迁移",
-    "keyBehavior": "迁移保留原序列水位并重写冲突上下文序号，不丢消息顺序",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/mcp/test_mcp_schema_snapshot.py": {
-    "domain": "mcp-schema-snapshot",
-    "layer": "L1",
-    "owner": "backend/agent/mcp 与持久化模型",
-    "productionEntry": "用户 MCP 设置更新和 Provider tool schema 读取",
-    "keyBehavior": "schema 快照可离线往返、旧配置发现不能覆盖较新快照、启用服务器发现失败不能报告成功",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/mcp/test_github_compat.py": {
-    "domain": "mcp-github-compatibility",
-    "layer": "L1",
-    "owner": "backend/agent/mcp/github",
-    "productionEntry": "GitHub MCP 参数头兼容适配器",
-    "keyBehavior": "仅官方 GitHub MCP 端点按需重试参数头；普通 MCP 不受影响",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_context_loader_parallel.py": {
-    "domain": "context-loader-concurrency",
-    "layer": "L1",
-    "owner": "backend/agent/run/preparation.py",
-    "productionEntry": "IM 与 Web Agent 请求上下文准备",
-    "keyBehavior": "相互独立的上下文数据库读取并发执行，维持各自结果和异常边界",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/providers/test_rag_query_embedding.py": {
-    "domain": "rag-query-embedding",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_backend.py",
-    "productionEntry": "backend/agent/rag/service.py 与 provider embedding 适配",
-    "keyBehavior": "查询向量按校验后的 provider 配置生成并安全缓存；拒绝无效向量和配置",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_backend.py": {
-    "domain": "rag-cython-backend",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_backend.py",
-    "productionEntry": "backend/agent/rag/service.py",
-    "keyBehavior": "瞬态索引按内容版本更新或失效；投影、切块、排序及增量索引遵循统一检索契约",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_collation.py": {
-    "domain": "rag-cython-collation",
-    "layer": "L0",
-    "owner": "backend/agent/rag/cython_collation.py",
-    "productionEntry": "backend/agent/rag/cython_rank.py",
-    "keyBehavior": "相同分数按稳定的英文区域排序规则处理，反向排序保持前缀顺序",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_projection.py": {
-    "domain": "rag-cython-projection",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_projection.py",
-    "productionEntry": "backend/agent/rag/service.py 的数据源投影",
-    "keyBehavior": "不同数据源保留稳定分块身份、来源和所有者边界；Unicode 切块不拆分码点",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_rank.py": {
-    "domain": "rag-cython-ranking",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_rank.py",
-    "productionEntry": "backend/agent/rag/service.py 的候选排序",
-    "keyBehavior": "置信区间、locale-independent Python lower、去重、来源上限和上下文预算遵循排序契约与确定性边界",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_rag_relevance_corpus.py": {
-    "domain": "rag-cython-quality",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_backend.py + docs/testing/fixtures/rag-relevance-corpus.json",
-    "productionEntry": "旧版 Cython BM25 build_text_index/search 与固定检索语料",
-    "keyBehavior": "共享固定语料验证旧 tokenizer/BM25 的 Recall@3、MRR、同词 group scope 候选过滤及无关查询空结果",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_sidecar.py": {
-    "domain": "rag-cython-sidecar",
-    "layer": "L1",
-    "owner": "backend/agent/rag/cython_sidecar.py",
-    "productionEntry": "backend/agent/rag/sidecar_host.py",
-    "keyBehavior": "sidecar 复用按用户隔离的索引生命周期；拒绝跨所有者访问，查询不卡住事件循环",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/rag/test_cython_tokenizer.py": {
-    "domain": "rag-cython-tokenizer",
-    "layer": "L0",
-    "owner": "backend/agent/rag/cython_tokenizer.pyx",
-    "productionEntry": "backend/agent/rag/cython_backend.py",
-    "keyBehavior": "共享 golden 逐词核对 Cython、Python 参考与 Node RAG 分词，保护 locale-independent 大小写、ASCII 压缩、日期别名和索引查询一致性",
-    "ci": "backend-pytest"
-  },
-  "backend/tests/agent/test_session_display_order.py": {
-    "domain": "im-history-order",
-    "layer": "L1",
-    "owner": "backend/agent/context/session_history.py",
-    "productionEntry": "会话消息分页与历史恢复入口",
-    "keyBehavior": "展示消息和历史页优先按平台实际时间排序，保留稳定的到达时间与序号次序",
-    "ci": "backend-pytest"
-  },
-  "packages/core/tests/agent/context/finalization.test.ts": {
-    "domain": "agent-harness",
-    "layer": "L1",
-    "owner": "packages/core/src/agent",
-    "productionEntry": "packages/core/src/agent/memory/reflection.ts",
-    "keyBehavior": "成功主Run捕获原请求反思快照、原生前缀与回复不重复、策略禁用和缺快照延后、通知不含正文或wire",
     "ci": "core-node"
   },
   "packages/core/tests/agent/context/loading-reflection.test.ts": {
@@ -1092,7 +604,7 @@
     "layer": "L1",
     "owner": "packages/core/src/agent/tools",
     "productionEntry": "packages/core/src/agent/tools/time.ts",
-    "keyBehavior": "可信用户时区的实时日期星期、跨日和夏令时，Python固定偏移名称与非法偏移边界",
+    "keyBehavior": "可信用户时区的实时日期星期、跨日和夏令时，固定偏移名称与非法偏移边界",
     "ci": "core-node"
   },
   "packages/core/tests/agent/tools/files.test.ts": {
@@ -1133,7 +645,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/email.ts",
     "productionEntry": "Web Agent 邮件准备端口，待确认展示和 HTML 安全装配",
     "keyBehavior": "缺能力时拒绝 HTML，附件 owner 校验，未确认时不执行 SMTP",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/sandbox/bubblewrap.integration.test.ts": {
     "domain": "agent-tools",
@@ -1141,7 +653,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/shell/sandbox.ts",
     "productionEntry": "Web Agent 工具注册器和持久确认端口",
     "keyBehavior": "真实 Linux 和隔离 PostgreSQL 中验证 Shell 的属主限制、确认前只读、持久确认防篡改和一次性写入",
-    "ci": "manual"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/tools/email.test.ts": {
     "domain": "agent-tools",
@@ -1236,7 +748,7 @@
     "layer": "L1",
     "owner": "packages/core/src/agent/tools",
     "productionEntry": "packages/core/src/agent/tools/date-input.ts",
-    "keyBehavior": "Python日期候选顺序、中文数字和闰年边界；缺年份仅由可信Host提供",
+    "keyBehavior": "日期候选顺序、中文数字和闰年边界；缺年份仅由可信Host提供",
     "ci": "core-node"
   },
   "packages/core/tests/agent/tools/registration.test.ts": {
@@ -1348,7 +860,7 @@
     "layer": "L1",
     "owner": "packages/core/src/agent/tools",
     "productionEntry": "packages/core/src/agent/tools/schema-selection.ts",
-    "keyBehavior": "真实注册器授权快照限定Schema名称选择，前缀展开/重复/上限保持Python语义且不执行业务工具",
+    "keyBehavior": "真实注册器授权快照限定Schema名称选择，前缀展开/重复/上限保持事件语义且不执行业务工具",
     "ci": "core-node"
   },
   "packages/core/tests/agent/sessions/tools.postgres.test.ts": {
@@ -1437,7 +949,7 @@
     "owner": "apps/web-host/src/modules/agent/tools",
     "productionEntry": "apps/web-host/src/modules/agent/tools/registry.ts",
     "keyBehavior": "可信Host按实际服务与逐调用授权启用工具，验证搜索与任务缺端口拒绝、Memory 工具显式注入/授权后派发、日历创建和更新缺Core端口拒绝、撤权隔离及真实注册器派发",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/tools/overview.test.ts": {
     "domain": "agent-tools",
@@ -1453,15 +965,7 @@
     "owner": "apps/web-host/src/modules/agent/tools",
     "productionEntry": "createAgentToolRegistry → createAgentDiskTrashTools",
     "keyBehavior": "验证路径回收站授权、取消、异常脱敏、确认、并发防重放、恢复和清理，不依赖旧文件表",
-    "ci": "node-webui"
-  },
-  "backend/tests/agent/test_readonly_tool_migration.py": {
-    "domain": "agent-tools",
-    "layer": "L1",
-    "owner": "backend/agent/tools",
-    "productionEntry": "SkillRegistry.dispatch → calendar/workspaces/overview/trash/projects",
-    "keyBehavior": "隔离SQLite实际注册器验证只读聚合、提醒微秒、工作区owner关联、项目阶段/待办、笔记与Schema发现、旧ORM回执及实际持久化",
-    "ci": "manual"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/tools/domain-reads.test.ts": {
     "domain": "agent-tools",
@@ -1604,8 +1108,8 @@
     "layer": "L1",
     "owner": "packages/core/src/mcp",
     "productionEntry": "MCP 声明适配（SDK/manager 尚未接线）",
-    "keyBehavior": "旧 Python schema 命名、校验、降级与描述规则",
-    "ci": "node-webui"
+    "keyBehavior": "旧 schema 命名、校验、降级与描述规则",
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/conversations.sqlite.test.ts": {
     "domain": "agent-tools",
@@ -1613,7 +1117,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/conversations.ts",
     "productionEntry": "临时 SQLite Host 搜索适配器 + 真实 Jieba + 工具注册器 dispatch（Agent Run 尚未接入）",
     "keyBehavior": "临时 SQLite 会话事实表验证 Host 权限拒绝不泄露正文、模型伪传 owner 无效、群聊/工具角色过滤、baseline前历史检索、LIKE元字符字面匹配、多关键词、空结果、Python 结果投影与真实 Jieba 分词、ISO 时区偏移归一化按 fromisoformat 保持",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/calendar-targets.test.ts": {
     "domain": "agent-calendar",
@@ -1621,7 +1125,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/calendar.ts",
     "productionEntry": "Web dispatch lease → 日历提醒目标解析端口（待生产装配）",
     "keyBehavior": "按有效租约解析 owner 私聊目标，拒绝跨用户、当前群和失效租约；使用合成数据库与投递端口",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/search.test.ts": {
     "domain": "agent-search",
@@ -1629,7 +1133,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/search.ts",
     "productionEntry": "Web Run 模型绑定与可信搜索端口",
     "keyBehavior": "可信搜索端口按模型与配置启用；隔离 PostgreSQL 验证深度研究和相似图的并发预留、不同计数范围、单次外呼、未知结果、结果截断及上传前撤权；相似图验证格式、附件归属与私有地址拒绝",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/calendar.test.ts": {
     "domain": "agent-calendar",
@@ -1637,7 +1141,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/calendar.ts",
     "productionEntry": "main.ts → per-lease 日历端口 → Reconstructor → Core ToolRegistry",
     "keyBehavior": "临时 SQLite 验证日历列表与近期安排的 owner 隔离、提醒投影、可信时区、dispatch 授权及日历写入撤权；通过实际 Core Agent Runtime 与 Provider 适配器续轮，依次验证 create_event、update_event、delete_event、canvas_batch、canvas_delete_note、canvas_disconnect 和 canvas_delete；五项危险操作分别等待并恢复可信交互，确认前无副作用，确认后核对活动/便签/关系/画布删除、提醒停用、画布项变化、来源便签保留及适用操作的 Undo 收据；核对 Worker 契约中的提醒名、正文、once 触发时刻、渠道、固定目标与 lead；确认 gate/receipt/claim、lease、Provider transport 和投递目标均为合成依赖",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/workspaces.test.ts": {
     "domain": "agent-tools",
@@ -1645,7 +1149,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/workspaces/create.ts",
     "productionEntry": "main.ts → per-lease workspace creator → Core ToolRegistry → durable receipt runtime",
     "keyBehavior": "真实注册器分派三类工作区创建；临时 SQLite 验证 reservation/result 收据、完整结果恢复、改参和未知结果不重做、并发去重、lease 撤销前置拒绝；Pool/lease/领域服务为合成依赖",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/tools.test.ts": {
     "domain": "agent-rag",
@@ -1653,7 +1157,7 @@
     "owner": "apps/web-host/src/modules/agent/rag/production.ts + agent-rag-run-authorization.ts + apps/web-host/src/modules/agent/rag/context.ts",
     "productionEntry": "Web dispatch lease → Core Run preparation → RAG registry 与 owner 历史正文端口",
     "keyBehavior": "真实 registry dispatch 验证 owner RAG 召回、会话快照去重、租约绑定、Run 替换拒绝和 search_memory 撤权；自动 RAG 经 Core buildRunRagContext 调用正式 SQLite 持久索引，按 lease owner 授权并排除历史已注入正文；read_conversation 仅在 Host 提供正文端口并显式启用时发现，get_current_time 使用 Host 注入时钟/owner 时区且忽略模型时区参数；list_events/get_upcoming 按 Host per-lease 日历端口显式发现并复验 dispatch lease；已退役的 get_dashboard_stats 不进入工具配置和定义；list_workspaces/get_workspace 复用 Core owner-scoped 查询且需 Host workspace 端口；list_clients/list_projects 只读工具按 owner 数据服务及 Web lease 授权发现；list_trash 仅在 Host 提供可信回收站端口时发现，忽略模型 owner、规范化 limit 并验证混合资源排序/限额/微秒/满额提示；关闭开关不访问索引、授权期间取消向上传播；使用临时 SQLite/FS 与合成 PG/auth/config 端口",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/mcp/authorization.test.ts": {
     "domain": "agent-mcp",
@@ -1661,7 +1165,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/mcp/authorize.ts",
     "productionEntry": "Web reconstruction resource factory; main.ts consumer pending",
     "keyBehavior": "Reject MCP dispatch for another owner, a non-MCP tool, a non-Web run, or an expired/replaced PostgreSQL lease before external invocation",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/chat/owner.test.ts": {
     "domain": "agent-rag",
@@ -1669,7 +1173,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/conversations.ts",
     "productionEntry": "Web lease-bound conversation search port",
     "keyBehavior": "跨 owner 的 recent/search/resolve 在访问会话数据源前拒绝；取消优先传播；同 owner 大小写归一后继续委托原查询端口",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/identity.test.ts": {
     "domain": "agent-tools",
@@ -1677,7 +1181,7 @@
     "owner": "apps/web-host/src/modules/agent/run/reconstruct.ts",
     "productionEntry": "Web dispatch lease → Harness ToolPort plan/dispatch/reconcile",
     "keyBehavior": "ToolPort 对 owner/session/run 完整身份绑定；错身份 dispatch 不触达 registry 且返回失败，reconcile fail closed，plan 拒绝；取消优先传播；正确 lease 正常委托",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/mcp/web.test.ts": {
     "domain": "agent-tools",
@@ -1685,7 +1189,7 @@
     "owner": "apps/web-host/src/modules/agent/run/reconstruct.ts + apps/web-host/src/modules/agent/tools/mcp/ports.ts",
     "productionEntry": "Web dispatch lease → current session tool configuration → MCP authorization → owner runtime dispatch",
     "keyBehavior": "MCP 调用前重读当前 Web 会话工具配置；已撤销或未配置的 MCP tool 不触达远端，已配置且授权工具正常执行",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/context.test.ts": {
     "domain": "agent-rag",
@@ -1693,15 +1197,15 @@
     "owner": "apps/web-host/src/modules/agent/rag/run.ts",
     "productionEntry": "Web dispatch lease → owner/session/run memory authorization and persisted snapshot reader",
     "keyBehavior": "每次校验当前 active Run、配置工具名、Registry grant 与 owner scope；快照只接受 owner/session/active_run 一致、版本有效的记录，损坏和取消显式失败",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/index-worker.test.ts": {
     "domain": "agent-rag",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/agent/rag/rebuild.ts",
     "productionEntry": "main.ts 迁移门控 + Host 来源组工厂 + 调度器 + Core 持久 Worker",
-    "keyBehavior": "临时 SQLite 真实 Core 项目、owner FS knowledge 与队列经七类来源 Worker 写入正式索引表；Node 消费 Python MemoryUpdated 产生的 source_id/pending_source_ids 任务形状并全量重建 memory；未就绪任务保持 queued；验证首次基线、幂等、排空、串行、错误、取消停止及禁用边界",
-    "ci": "node-webui"
+    "keyBehavior": "临时 SQLite 真实 Core 项目、owner FS knowledge 与队列经七类来源 Worker 写入正式索引表；Node 消费 MemoryUpdated 产生的 source_id/pending_source_ids 任务形状并全量重建 memory；未就绪任务保持 queued；验证首次基线、幂等、排空、串行、错误、取消停止及禁用边界",
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/index-corruption.test.ts": {
     "domain": "agent-rag",
@@ -1709,15 +1213,15 @@
     "owner": "packages/core/src/agent/rag/persistent-index.ts + rebuild-worker.ts + persistent-writer.ts",
     "productionEntry": "Host SQLite adapter → Core 持久读取器/重建 Worker/写入器",
     "keyBehavior": "损坏 metadata_json 映射为脱敏索引错误；持久任务重建源投影后恢复可读，不回显原始损坏值",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/relevance.test.ts": {
     "domain": "agent-rag-quality",
     "layer": "L2",
     "owner": "packages/core/src/agent/rag/lexical-index.ts + docs/testing/fixtures/rag-relevance-corpus.json",
     "productionEntry": "Host 正式 Jieba → Core RAG lexical index",
-    "keyBehavior": "与旧 Python/Cython 共用中文、英文、混合固定语料，检查 Recall@3、MRR、owner scope、同词 group 干扰过滤及无关查询空结果",
-    "ci": "node-webui"
+    "keyBehavior": "与旧 /Cython 共用中文、英文、混合固定语料，检查 Recall@3、MRR、owner scope、同词 group 干扰过滤及无关查询空结果",
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/jobs.postgres.test.ts": {
     "domain": "agent-rag",
@@ -1725,7 +1229,7 @@
     "owner": "apps/web-host/src/modules/agent/rag/jobs.ts",
     "productionEntry": "Web 用户消息准备与 Canonical 历史写入事务 → owner 级 conversation RAG 持久任务",
     "keyBehavior": "隔离 PostgreSQL 验证全来源重建合并、generation 使旧租约失效，以及队列与会话事务一同回滚",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/jieba.test.ts": {
     "domain": "agent-rag",
@@ -1733,7 +1237,7 @@
     "owner": "apps/web-host/src/modules/agent/rag/jieba.ts + packages/core/src/agent/rag/tokenizer.ts",
     "productionEntry": "Host 1.7.7 Jieba → Core tokenizer",
     "keyBehavior": "实际 Host Jieba 经 Core tokenizer 对照固定 golden 语料，保护词典、HMM=false、ASCII实体和中文切词不漂移",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/rag/memory.test.ts": {
     "domain": "agent-rag",
@@ -1741,7 +1245,7 @@
     "owner": "apps/web-host/src/modules/agent/rag/memory.ts",
     "productionEntry": "Host owner-bound memory RAG 文件读取适配器",
     "keyBehavior": "限制 owner namespace 和 RAG 文件白名单，执行字符/字节上限并拒绝跨 owner、路径穿越、未知文件和符号链接",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/rag/memory-loader.test.ts": {
     "domain": "agent-rag",
@@ -1829,15 +1333,15 @@
     "owner": "apps/web-host/src/modules/agent/tools/memory/search.ts + agent-memory-scopes.ts",
     "productionEntry": "Web owner/可信 IM scope Host 适配器 + 受限本地 memory FS + Core RAG + 实际工具注册器",
     "keyBehavior": "临时 owner 与 IM scope 文件经真实 Host registry dispatch 命中；owner reflection cursor 限定跨群，成员范围只返回本人，群聊不得读取 owner 私人记忆；同名来源键在多个已授权 scope 下均保留；跨 owner 文档不返回、授权撤销不泄露正文、BYOK gate 关闭时不查询或发送凭据",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/voice.test.ts": {
     "domain": "byok",
     "layer": "L1",
     "owner": "packages/core/src/agent/config/voice-availability.ts + apps/web-host/src/modules/agent/voice.ts",
     "productionEntry": "startServer → authenticated Fastify route → owner-scoped PostgreSQL credential → configured envelope decrypt → Core voice support rule",
-    "keyBehavior": "公开配置与有效用户 BYOK 按旧 Python 规则选择语音识别能力；拒绝未支持格式且不暴露凭据",
-    "ci": "node-webui"
+    "keyBehavior": "公开配置与有效用户 BYOK 按旧规则选择语音识别能力；拒绝未支持格式且不暴露凭据",
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/memory/clear.test.ts": {
     "domain": "agent-memory",
@@ -1845,7 +1349,7 @@
     "owner": "packages/core/src/agent/memory-clear.ts + packages/core/src/agent/rag/rebuild-worker.ts + apps/web-host/src/modules/agent/memory.ts",
     "productionEntry": "startServer → authenticated route → Core clearer → Local storage delete → transactionally tombstone old memory projection and enqueue rebuild → context revision publisher → Core worker rebuild",
     "keyBehavior": "临时目录和 SQLite 验证 DELETE 只清认证 owner、generation 更新，旧正文立即隐藏、重建后仍不可见；不支持的来源拒绝入队，墓碑写失败时队列与索引变更一起回滚；清理失败不入队或递增上下文版本",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/sessions/delete.postgres.test.ts": {
     "domain": "agent-sessions",
@@ -1861,7 +1365,7 @@
     "owner": "apps/web-host/src/modules/agent/sessions/delete.ts + apps/web-host/src/app.ts",
     "productionEntry": "startServer → authenticated Fastify route → Core PostgreSQL transaction → storage/Redis cleanup",
     "keyBehavior": "认证 owner、204 删除、404 owner 隔离、422 参数语义",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/tools/charts.test.ts": {
     "domain": "chart-rendering",
@@ -1869,7 +1373,7 @@
     "owner": "apps/web-host/src/modules/agent/charts.ts",
     "productionEntry": "Node Host chart renderer service → @gugu/charts worker",
     "keyBehavior": "Node Host 通过 workspace 包边界渲染 Mermaid/Math PNG、保持数量限制并传播取消",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/config/llm-presets-read.test.ts": {
     "domain": "byok",
@@ -1892,7 +1396,7 @@
     "layer": "L1",
     "owner": "packages/core/src/agent/scenes/greeting/index.ts",
     "productionEntry": "createGreetingGenerator → buildGreetingPrompt + injected context/provider/cache ports",
-    "keyBehavior": "保留 Python locale、owner 问候缓存、锁等待/取消释放、用户时区七日记忆截取和失败语义",
+    "keyBehavior": "保留 locale、owner 问候缓存、锁等待/取消释放、用户时区七日记忆截取和失败语义",
     "ci": "core-node"
   },
   "apps/web-host/tests/agent/tools/misc.test.ts": {
@@ -1901,7 +1405,7 @@
     "owner": "apps/web-host/src/modules/agent/misc.ts + apps/web-host/src/app.ts",
     "productionEntry": "createApp 认证上下文 → Core GreetingGenerator",
     "keyBehavior": "问候路由鉴权后采用认证 owner，支持三种 locale、保持旧响应形状并拒绝无效语言",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/context/greeting.test.ts": {
     "domain": "agent-greeting",
@@ -1909,7 +1413,7 @@
     "owner": "apps/web-host/src/modules/agent/chat/greeting.ts",
     "productionEntry": "PostgreSQL owner 查询 + Local 安全文件读取 + Redis 原子锁适配",
     "keyBehavior": "项目、最近消息和 .agent 记忆均限定 owner；互斥锁以 SET NX 和 token 比对释放",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/capabilities/catalog.test.ts": {
     "domain": "agent-capabilities",
@@ -1941,7 +1445,7 @@
     "owner": "apps/web-host/src/modules/agent/context/attachments.ts + apps/web-host/src/modules/agent/context/message.ts",
     "productionEntry": "Web Run 当前消息物化器 → owner/message 限定 PostgreSQL 元数据 → Local 安全文件读取器 → Core 文本附件投影（生产 Chat resources 尚未接线）",
     "keyBehavior": "临时 Local 文件与合成 PG 适配器验证 owner 和消息绑定、文件大小门及当前消息正文注入；明确记录生产 Agent Chat 未装配",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/chat/web.test.ts": {
     "domain": "agent-sessions",
@@ -1949,7 +1453,7 @@
     "owner": "apps/web-host/src/modules/agent/chat/web.ts + context/agent-references.ts",
     "productionEntry": "Web PostgreSQL 聊天事务准备 factory → owner/platform 引用和附件 → 消息、队列与持久 dispatch",
     "keyBehavior": "经实际准备函数验证附件私有 storage key 不进入消息、claim 失败回滚、业务/MCP 引用按 owner 或 platform scope 解析，且 endpoint/凭据不进入 canonical context；PostgreSQL Pool 为合成适配器",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/chat/service.test.ts": {
     "domain": "agent-sessions",
@@ -1957,7 +1461,7 @@
     "owner": "packages/core/src/agent/chat-service.ts + run/event-stream.ts",
     "productionEntry": "Core Chat 生命周期用例 → Core Run outbox 重放 → Host 持久读取与 Redis 唤醒",
     "keyBehavior": "start/resume 将断连取消传给 outbox 读取；取消订阅不取消已持久化 dispatch Run",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/run/event-stream.test.ts": {
     "domain": "agent-runtime",
@@ -1965,7 +1469,7 @@
     "owner": "packages/core/src/agent/run/event-stream.ts + apps/web-host/src/modules/agent/run/stream.ts",
     "productionEntry": "Web Host Run 事件读取",
     "keyBehavior": "从持久序号重放并跨页读取，拒绝异主事件，丢失通知后再次读取，暂态重建提示保留持久序号",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/interactions/confirmation.test.ts": {
     "domain": "agent-runtime",
@@ -1973,7 +1477,7 @@
     "owner": "apps/web-host/src/modules/agent/tools/confirm.ts",
     "productionEntry": "Trusted Web dispatch lease → account/session/dispatch/execution lease recheck → Core confirmation gate",
     "keyBehavior": "确认授权拒绝异主、停用账号和撤销会话；恢复时 fence 递增但权限 epoch 稳定，当前执行 token/fence 仍须有效，并尊重取消信号",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/chat/route.test.ts": {
     "domain": "agent-sessions",
@@ -1981,7 +1485,7 @@
     "owner": "apps/web-host/src/modules/agent/chat/routes.ts",
     "productionEntry": "Fastify Agent Chat HTTP/SSE route",
     "keyBehavior": "真实 loopback HTTP 断连清理事件订阅且不取消后台 Run，保持路由认证/错误边界",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/chat/preparation.test.ts": {
     "domain": "agent-sessions",
@@ -1989,7 +1493,7 @@
     "owner": "apps/web-host/src/modules/agent/chat/prepare.ts",
     "productionEntry": "PostgreSQL Web Chat 准备事务 → trusted access version resolver → persistent dispatch",
     "keyBehavior": "最终 owner/session/run 解析访问版本；无效版本不得入队且消息/附件事务回滚",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/run/dispatch.postgres.test.ts": {
     "domain": "agent-runtime",
@@ -1997,7 +1501,7 @@
     "owner": "apps/web-host/src/modules/agent/run/dispatch.ts",
     "productionEntry": "Core dispatch worker → PostgreSQL owner/session/run fencing lease → Core Harness resume",
     "keyBehavior": "刷新恢复与 SSE 使用同一 owner 的活跃 Run；已解析交互只随同一 owner/run fencing lease 恢复，claim 与 dispatch 同步续租；Core 收据消费或 Run 终态前不释放 FIFO 后续消息",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/run/dispatch-worker.test.ts": {
     "domain": "agent-runtime",
@@ -2061,7 +1565,7 @@
     "owner": "packages/core/src/agent/runtime.ts",
     "productionEntry": "Core 持久调度 Runtime → PostgreSQL 队列、Redis 唤醒及 Harness",
     "keyBehavior": "启动后从持久队列恢复，依序取消首轮、执行后续运行并提交两条调度终态",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "apps/web-host/tests/agent/run/reconstruct.integration.test.ts": {
     "domain": "agent-sessions",
@@ -2069,7 +1573,7 @@
     "owner": "apps/web-host/src/modules/agent/run/reconstruct.ts",
     "productionEntry": "持久 Web dispatch lease → 恢复模型绑定 → Core checkpoint scope/RAG preparation → Harness 组装",
     "keyBehavior": "隔离 PostgreSQL/Redis 验证实际重建、Run 作用域、嵌套转发搜索和档案写入，以及隐藏工具的错误按原 Provider 调用 ID 续轮",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/context/source-policy.test.ts": {
     "domain": "agent-context",
@@ -2085,14 +1589,38 @@
     "owner": "packages/core/src/agent/tools/files.ts",
     "productionEntry": "apps/web-host/src/main.ts → per-lease file/folder ports → AgentToolRegistry → Core files group",
     "keyBehavior": "真实临时文件系统、临时 SQLite receipts 与合成 lease/文件域操作验证 owner 范围内的读取、列表、文件及文件夹改名、复制、创建及按 ID 移动；Core receipts 验证 create_folder 与 rename_folder 成功结果重放/恢复、改参和未知结果不重复副作用；文件创建收据重放不重复写入，撤权后拒绝调用，任意宿主路径不可由工具输入指定",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/agent/security/shell-command-risk.test.ts": {
     "domain": "agent-security",
     "layer": "L1",
     "owner": "packages/core/src/agent/security/shell-command-risk.ts",
     "productionEntry": "Core Shell command risk classification for Host authorization",
-    "keyBehavior": "Full command classification matches Python safe/write/dangerous cases; exact runtime version queries remain safe and script execution, chaining, redirection and substitutions remain dangerous",
+    "keyBehavior": "Full command classification matches safe/write/dangerous cases; exact runtime version queries remain safe and script execution, chaining, redirection and substitutions remain dangerous",
+    "ci": "core-node"
+  },
+  "apps/web-host/tests/agent/tools/image-generation.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/src/modules/agent/tools/registry.ts；apps/web-host/src/modules/byok/crypto.ts；apps/web-host/src/modules/agent/tools/image-presets.ts",
+    "keyBehavior": "WebHost 生图优先使用启用的个人凭据，否则使用服务器默认预设，越权参考图不提交",
+    "ci": "web-host"
+  },
+  "packages/core/tests/agent/sessions/image-generation-status.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/sessions/message-projection.ts",
+    "keyBehavior": "生成附件在历史中保留对应的调用和实际图片尺寸；历史查看图片只投影可预览的附件与工作区引用，不带出外链、宿主路径或失败结果",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/tools/image-generation.test.ts": {
+    "domain": "agent",
+    "layer": "L0",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/agent/tools/registry.ts；packages/core/src/agent/providers/contracts.ts；packages/core/src/byok/credential-probe.ts",
+    "keyBehavior": "文生图只发送官方模型与声明参数，拒绝无效尺寸及同项混填；图片编辑按混合引用顺序上传字节，下载成功项并保留下载目录文件，无权访问时不向供应商发送",
     "ci": "core-node"
   }
 }

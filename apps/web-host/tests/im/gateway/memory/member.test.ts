@@ -24,12 +24,12 @@ import {createRedisAgentCancellationCommands} from '../../../../src/adapters/cac
 import {createRedisLiveSubscription} from '../../../../src/adapters/cache/redis-live-subscription.js'
 import type {ImReflectionService,ImReflectionServiceOptions} from '../../../../src/modules/im/gateway/memory/contracts.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_WEBUI_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_WEBUI_TEST_REDIS_URL
 const digest=(value:unknown)=>createHash('sha256').update(stableJson(value)).digest('hex')
 test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权限处理群和成员记忆',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需显式隔离PG/Redis及Linux真实FS配置锁环境',timeout:120000,
+ skip:!(databaseUrl&&redisUrl)&&'需显式隔离PG/Redis及Linux真实FS配置锁环境',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!,platform:'qq'})
+ const f=await createImProductionFixture({databaseUrl,platform:'qq'})
  let service:ImReflectionService|undefined
  try{
   await f.pool.query('UPDATE user_bots SET member_memory_enabled=true,group_memory_enabled=true WHERE id=$1',[f.botId])
@@ -63,7 +63,7 @@ test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权
    const identity:RunIdentity={ownerId:f.ownerId,sessionId:String(session.id),runId:randomUUID()}
    const scope={ownerId:f.ownerId,botId:f.botId,platform:'qq' as const,chatType:group?'group' as const:'c2c' as const,chatId:groupId,platformUserId:sender}
    const actorInput={...scope,botMentioned:group,mentionsOtherBot:false},snapshot=await access.snapshot(actorInput),actor=snapshot.actor(actorInput)
-   assert.equal(actor.role,'member')
+   assert.equal(actor.role,group?'member':'unknown')
    const bound=await model.bindRun(identity,actor,snapshot.bot,true,'zh-CN'),selected=await bound.resolve(identity,bound.selection.modelIdentity,new AbortController().signal)
    assert.ok(bound.selection.contextScopeKey)
    const binding={ownerId:f.ownerId,botId:f.botId,platform:'qq' as const},payload={owner_user_id:f.ownerId,platform:'qq',bot_id:f.botId,channel_id:f.botId,
@@ -100,12 +100,19 @@ test('正式配置/Access/PG/Harness/checkpoint→独立反思在重启后按权
    await service.stop();service=createImReflectionService(serviceOptions)
    await f.pool.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp() WHERE session_id=$1",[session.id])
    const before=calls
-   for(let i=0;i<(group?2:1);i++)assert.equal(await service.runOnce(),true)
+   if(!group){
+    // 无绑定的陌生私聊不具备成员身份，也不得新建个人反思任务。
+    assert.equal(await service.runOnce(),false)
+    assert.equal((await f.pool.query('SELECT 1 FROM gugu_im_reflection_jobs WHERE session_id=$1',[session.id])).rowCount,0)
+    assert.equal(calls,before)
+    continue
+   }
+   for(let i=0;i<2;i++)assert.equal(await service.runOnce(),true)
    const jobs=(await f.pool.query('SELECT * FROM gugu_im_reflection_jobs WHERE session_id=$1',[session.id])).rows
-   assert.equal(jobs.filter(row=>row.state==='completed').length,group?2:1);assert.equal(calls,before+(group?2:1))
+   assert.equal(jobs.filter(row=>row.state==='completed').length,2);assert.equal(calls,before+2)
    const codec=createImReflectionCodec(f.secretKey)
    const job=jobs.map(row=>codec.open(row,row.nonce,row.payload,'job') as ImReflectionJob).find(job=>job.scope.type==='platform-user')
-   assert.ok(job);assert.equal(job.scope.id,group?`${groupId}:${sender}`:sender)
+   assert.ok(job);assert.equal(job.scope.id,`${groupId}:${sender}`)
    assert.match(await readFile(join(f.storageRoot,reflectionFileKey(job,'summary')),'utf8'),/合成成员范围总结/)
   }
  }finally{await service?.stop();await f.close()}

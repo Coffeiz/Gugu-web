@@ -1,5 +1,7 @@
 # Node Agent 消息定位路由 Host 状态核验
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 当前实现
 
 检查迁移清单时发现该 route 已在当前树接入 Node Host：Host 传递认证上下文中的 owner，PostgreSQL 查询仅返回展示正文行的位置，并过滤 timeline、summary 与其他用户消息。迁移清单此前仍标记为“Host 未挂载”，本记录更正该状态。

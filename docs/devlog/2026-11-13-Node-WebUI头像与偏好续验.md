@@ -1,5 +1,7 @@
 # Node WebUI 头像和偏好续验
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 复验用户头像读写和通用偏好 API 的 Host 接线、owner 约束与 PostgreSQL 存储。devserver 已运行 Node `v26.13.1`；本轮不需要再次升级运行时。

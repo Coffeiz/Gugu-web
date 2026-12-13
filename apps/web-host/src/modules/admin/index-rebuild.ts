@@ -158,7 +158,7 @@ const lockKey = 'rag:index-rebuild:node-lock'
 const lockTtlSeconds = 86_400
 const statusTtlSeconds = 3_600
 
-/** 管理任务继续使用 Python 共用状态键，Node 单独租约避免重复批次。 */
+/** 管理任务共用状态键，通过独立租约避免重复批次。 */
 export function createRedisAdminIndexRebuildState(redis: AdminIndexRedisCommands | null): AdminIndexRebuildState {
   return {
     available: () => redis !== null,

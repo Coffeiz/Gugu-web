@@ -1,7 +1,7 @@
 import { publicUser } from '../helpers/public-user.js'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -68,20 +68,23 @@ test('认证 WebSocket 经过真实 Bubblewrap PTY 转发输入、尺寸和撤�
     client = new WebSocket(url, [`gugu-auth.${createUserToken(owner, 1, secret)}`])
     const closed = once(client, 'close')
     let output = ''
-    const wrote = new Promise<void>(resolve => client!.on('message', data => {
+    const received = new Promise<void>(resolve => client!.on('message', data => {
       const frame = JSON.parse(String(data))
       if (frame.type === 'ready') {
         client!.send(JSON.stringify({ type: 'resize', cols: 101, rows: 37 }))
         client!.send(JSON.stringify({ type: 'input', data:
-          'test "$PWD" = /workspace/default && test -d /personal && test -d /project && stty size > size && printf "%s%s\\n" WS_ PTY_OK\n',
+          'test "$PWD" = /workspace/default && test -d /personal && test -d /project && test ! -w . && stty size && printf "%s%s\\n" WS_ PTY_OK\n',
         }))
       } else if (frame.type === 'output') {
         output += Buffer.from(frame.data, 'base64').toString('utf8')
         if (output.includes('WS_PTY_OK')) resolve()
       } else if (frame.type === 'error') output += frame.errorCode
     }))
-    await Promise.race([wrote, closed.then(([code]) => assert.fail(`终端提前关闭（${code}）：${output}`))])
-    assert.equal(await readFile(join(scratch, key, 'size'), 'utf8'), '37 101\n')
+    // 交互终端的挂载为只读。通过输出验证实际尺寸，执行失败也要释放 PTY。
+    const timeout = AbortSignal.timeout(8000)
+    await Promise.race([received, closed.then(([code]) => assert.fail(`终端提前关闭（${code}）`)),
+      once(timeout, 'abort').then(() => assert.fail('未收到终端尺寸回执'))])
+    assert.match(output, /37 101\r?\nWS_PTY_OK/)
     assert.ok(manager.get('pty-test'))
     enabled = false
     await closed

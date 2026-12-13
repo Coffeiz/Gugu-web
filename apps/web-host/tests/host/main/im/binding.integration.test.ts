@@ -1,3 +1,6 @@
+import { initializeImDatabase } from '../../../helpers/im.js'
+import { createPostgresRedisBindingConsumer } from '../../../../src/modules/im/gateway/inbound/binding.js'
+import { createRedisStreamCommands } from '../../../../src/adapters/cache/redis-stream-commands.js'
 import type {LightMyRequestResponse} from 'fastify'
 import assert from 'node:assert/strict'
 import { randomUUID,createHmac } from 'node:crypto'
@@ -20,21 +23,23 @@ async function freePort(): Promise<number> {
   return address.port
 }
 
-import {execFileSync} from 'node:child_process'
 import {resolve} from 'node:path'
 import {createRedisValueReader,createRedisScheduledTaskCommands} from '../../../../src/adapters/cache/redis-events.js'
-test('生产Node签发QQ/Telegram绑定码可由真实Python消费者完成绑定',async()=>{
+test('生产Node签发QQ/Telegram绑定码可由实际网关完成绑定',async()=>{
  const configured=process.env.GUGU_WEBUI_TEST_REDIS_URL;assert.ok(configured);assert.ok(databaseUrl)
  const redis=new URL(configured);redis.pathname='/12';const redisUrl=redis.toString(),schema=`binding_main_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:databaseUrl})
  await admin.query(`CREATE SCHEMA "${schema}"`)
  const scoped=new URL(databaseUrl);scoped.searchParams.set('options',`-c search_path=${schema}`)
  const pool=new Pool({connectionString:scoped.toString()}),root=await mkdtemp(join(tmpdir(),'binding-main-')),overridePath=join(root,'override.json'),owner=randomUUID(),other=randomUUID(),secret='synthetic-binding-secret',hosts:Awaited<ReturnType<typeof startServer>>[]=[]
  const commands=createRedisScheduledTaskCommands(redisUrl),get=createRedisValueReader(redisUrl)
- const python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(python)
- const run=(args:string[])=>JSON.parse(execFileSync(python,[resolve('tests/im/fixtures/binding_code_consumer.py'),'--allow-isolated-test-database',...args],{cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:resolve('../../backend'),GUGU_WEBUI_TEST_DATABASE_URL:databaseUrl!,GUGU_WEBUI_TEST_REDIS_URL:redisUrl},encoding:'utf8'}).trim().split('\n').at(-1)!)
+ const redisCommands=createRedisStreamCommands(redisUrl)
  let ids:number[]=[]
  try{
-  await writeFile(overridePath,'{}');ids=run(['init',schema,owner,other]).ids
+  await writeFile(overridePath,'{}')
+  await initializeImDatabase(pool,owner,other)
+  ids=(await pool.query(`INSERT INTO user_bots(user_id, platform, app_secret) VALUES
+   ($1,'qq','synthetic-secret'),($1,'telegram','synthetic-secret'),($2,'qq','synthetic-secret') RETURNING id`,[owner,other])).rows.map(row=>row.id)
+  const consumer=createPostgresRedisBindingConsumer({pool,redis:redisCommands,secretKey:secret,invalidate(){},async publishChanged(){},report(){}})
   for(const redisSetting of [redisUrl,'']) {
    const host=await startServer({GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:overridePath,STORAGE__LOCAL_PATH:join(root,'storage'),GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(await freePort()),GUGU_WEBUI_REDIS_URL:redisSetting});hosts.push(host)
    const headers={authorization:`Bearer ${createUserToken(owner,1,secret)}`}
@@ -55,11 +60,13 @@ test('生产Node签发QQ/Telegram绑定码可由真实Python消费者完成绑�
     assert.notEqual(latest.challenge_id,JSON.parse(stored).challenge_id)
     const winner=repeated.find(item=>createHmac('sha256',secret).update(`${platform==='qq'?'':'telegram:'}${ids[index]}:${owner}:${item.json().code}`).digest('hex')===latest.code_hash)
     assert.ok(winner);body.code=winner.json().code
-    assert.deepEqual(run(['consume',schema,owner,String(ids[index]),platform,body.code]),{consumed:true})
+    const claim=await consumer.consume({ownerId:owner,botId:String(ids[index]),platform,chatType:'c2c',chatId:null,
+     platformUserId:platform==='telegram'?'8181':'synthetic-platform-owner',eventId:randomUUID()},body.code)
+    assert.equal(claim.changed,true)
     assert.equal(await get(`im:${platform}-binding:${ids[index]}`),null)
     assert.equal((await host.app.inject({method:'POST',url:path,headers})).statusCode,409)
    }
    if(redisSetting)await pool.query('UPDATE user_bots SET owner_platform_user_id=NULL,owner_bound_at=NULL')
   }
- }finally{for(const host of hosts)await host.close();for(const id of ids)for(const platform of ['qq','telegram'])await commands.eval("return redis.call('DEL',KEYS[1])",1,`im:${platform}-binding:${id}`);await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();await rm(root,{recursive:true,force:true})}
+ }finally{await redisCommands.close();for(const host of hosts)await host.close();for(const id of ids)for(const platform of ['qq','telegram'])await commands.eval("return redis.call('DEL',KEYS[1])",1,`im:${platform}-binding:${id}`);await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();await rm(root,{recursive:true,force:true})}
 })

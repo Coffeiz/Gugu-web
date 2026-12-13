@@ -171,7 +171,7 @@ export function createImMemoryMaintenancePreviewWorker(ports: ImMemoryMaintenanc
     for (const cursor of cursors) {
       try {
         const [messages, current, stableSystem] = await Promise.all([
-          // 游标追平时仍检查现有记忆，Python 的区间查询在此返回空消息。
+          // 游标追平时区间查询没有新消息，仍需检查已有记忆。
           cursor.first_message_id > cursor.last_message_id ? [] : ports.messages(cursor, cursor.first_message_id, cursor.last_message_id),
           readScope(cursor, ports.storage), ports.readPrompt(cursor.scope_type),
         ])

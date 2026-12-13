@@ -1,5 +1,7 @@
 # DeepSeek 自动缓存与上下文断点专项优化 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：🔲 待实施
 > 创建：2026-08-25
 > 所属层：LLM / DeepSeek Provider / Prompt Cache

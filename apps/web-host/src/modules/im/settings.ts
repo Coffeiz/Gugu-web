@@ -1,5 +1,5 @@
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify'
 import type { AttentionDefaults } from '@gugu/core/im/attention/defaults'
 import { scoreAttentionSandbox, type AttentionSandboxInput } from '@gugu/core/im/attention/dev-sandbox'
@@ -12,10 +12,10 @@ function record(value:unknown):Record<string,unknown> {if(!value || typeof value
 function boolean(value:unknown):boolean {
  if(value===0 || value===1)return Boolean(value)
  if(value===undefined || value===null)throw new Error('IM平台配置无效')
- return pythonQueryBoolean(value)
+ return parseQueryBoolean(value)
 }
 
-/** 与Python先构建环境配置、再合并override一致；每请求重读，不读取.env。 */
+/** 先构建环境配置，再合并覆盖，每次请求重读，不读取 .env。 */
 export function createImPlatformSettingsReader(env:NodeJS.ProcessEnv,overridePath:string):()=>string[] {
  return ()=>{
   const insensitive=Object.fromEntries(Object.entries(env).map(([key,value])=>[key.toLowerCase(),value]))
@@ -29,7 +29,7 @@ export function createImPlatformSettingsReader(env:NodeJS.ProcessEnv,overridePat
   }
   const document=readConfigOverride(overridePath)
   let effective={...base}
-  // Python apply_override在IM校验失败时放弃该override，保留有效环境配置。
+  // IM 覆盖配置校验失败时保留有效环境配置。
   if(Object.hasOwn(document,'im'))try {
    const im=document.im===null?{}:record(document.im)
    for(const platform of platforms)if(Object.hasOwn(im,platform))effective[platform]=boolean(im[platform])

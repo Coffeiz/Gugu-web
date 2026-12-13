@@ -16,7 +16,7 @@ const SOURCE_PRIORITY: Record<string, number> = {
   conversation: 50,
 };
 
-/** 完整执行 Python 旧流水线中的归一化、置信度过滤和统一预算。 */
+/** 依次归一化、过滤置信度并应用统一预算。 */
 export function rankCandidates(
   query: string,
   candidates: RagRankCandidate[],
@@ -168,7 +168,7 @@ export function rankCandidates(
 /**
  * v4 的词法归一化：rank_score / 池内最高分。与 v1 的来源内归一化不同，
  * v4 跨来源统一归一化，保证乘法公式的分数上界语义（PRD §6.4）。
- * 语义混合镜像 Python 诊断探针 apply_confidence_v4：候选池内
+ * 混合检索的置信度计算在候选池内
  * `semantic_norm = cosine / 池最大 cosine`（池最大 ≤ 0 时整体退纯词法，
  * 归一后为负的候选钳到 0 视为无语义），有语义的候选把 v4 的词法位替换成
  * `0.45*lexical_norm + 0.55*semantic_norm`，无语义候选保持纯词法。

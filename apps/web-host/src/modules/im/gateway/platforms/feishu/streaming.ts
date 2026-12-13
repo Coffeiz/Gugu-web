@@ -137,7 +137,7 @@ export function createFeishuStreamingSender(options: {
             settings: JSON.stringify({ config: { streaming_mode: false, summary: { content: preview || '✅' } } }), sequence: ++sequence, uuid: uuid(),
           }) } catch { closed = false }
         }
-        // 即使settings失败也保留Python的整卡收尾尝试，共用前面的sequence。
+        // 即使偏好读取失败，也要沿用既有序号尝试完成整张卡片。
         try { await call('PUT', `/open-apis/cardkit/v1/cards/${cardId}`, {
           card: { type: 'card_json', data: JSON.stringify(card(text, '咕咕', false, presentation.used ? presentation.elements() : undefined)) }, sequence: ++sequence,
         }) } catch { closed = false }

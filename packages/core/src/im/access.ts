@@ -37,7 +37,7 @@ function matches(bot: ImBotAccess | null, scope: ImAccessScope): bot is ImBotAcc
   return !!bot && bot.id === scope.botId && bot.ownerId === scope.ownerId && bot.platform === scope.platform
 }
 
-/** 保留 Python 各平台差异；可信身份的建立及停用检查由 Host 在调用前完成。 */
+/** 保留各平台差异；可信身份的建立及停用检查由 Host 在调用前完成。 */
 export function resolveImAccess(scope: ImAccessScope, bot: ImBotAccess | null): ImAccess {
   const unknown = (): ImAccess => ({ role: 'unknown', allowedToolNames: [...defaultImTools] })
   if (!/^[1-9]\d*$/.test(scope.botId)) return unknown()

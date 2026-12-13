@@ -2,7 +2,7 @@ import type { RagDocument, RagSearchScope } from "../contracts.js";
 import { buildDocuments, type SourceAdapter, validScope } from "./base.js";
 
 export type ConversationSourceRecord = {
-  /** 与 Python record 协议一致：summary="<会话id>:summary"，message="<消息id>"。 */
+  /** 记录标识规则：summary="<会话id>:summary"，message="<消息id>"。 */
   id: string | number;
   kind: "summary" | "message";
   session_id: string | number;
@@ -36,7 +36,7 @@ const buildMetadata = (record: ConversationSourceRecord): Record<string, string 
     metadata.context_before = record.context_before ?? "";
     metadata.context_after = record.context_after ?? "";
     // 每个 chunk 的 context_text 都引用完整当前消息；持久化 metadata 也要
-    // 保留它，避免 Python 从 TS 写入结果恢复时退回到 chunk 正文。
+    // 保留展示字段，避免恢复时把分块正文当作显示内容。
     metadata.context_current = `${record.role ?? ""}：${record.content ?? ""}`;
   }
   return metadata;

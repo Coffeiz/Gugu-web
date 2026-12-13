@@ -69,7 +69,7 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
         failure_code varchar(80)
       )
     `)
-    // Mirrors the Alembic-owned production table contract. The test schema is isolated.
+    // 在独立 schema 中验证持久队列契约。
     await pool.query(`
       CREATE TABLE rag_index_jobs (
         id serial PRIMARY KEY,

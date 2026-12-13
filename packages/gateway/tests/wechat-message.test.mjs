@@ -82,7 +82,7 @@ test('只取首个有效引用，空正文不能仅凭引用触发新消息', ()
   assert.equal(parseWechatMessage({ ...base, item_list: [{ type: 1, text_item: {}, ref_msg: { title: '只有引用' } }] }, options), null)
 })
 
-test('时间戳保留Python整数转换，拒绝布尔无效和不精确排序值', () => {
+test('时间戳保留整数转换，拒绝布尔无效和不精确排序值', () => {
   for (const raw of [1760000123456, '1760000123456', '+1_760_000_123_456', '１７６００００１２３４５６', 1760000123456.7])
     assert.equal(wechatPlatformSentMs({ create_time_ms: raw }), 1760000123456)
   for (const raw of [undefined, true, false, null, '', 'abc', '1.5', 0, -1, Infinity, Number.MAX_SAFE_INTEGER + 1])

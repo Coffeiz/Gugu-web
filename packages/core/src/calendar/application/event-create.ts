@@ -137,7 +137,7 @@ function optionalString(value: unknown, field: string): string | null {
   return value
 }
 
-/** Normalize both snake_case and the API's camelCase aliases to Python's model_dump shape. */
+/** 把下划线字段和 API 驼峰别名归一为统一参数。 */
 export function parseEventCreateInput(value: unknown): CalendarEventCreateInput {
   if (!isObject(value)) throw new EventCreateError(422, '请求内容必须是对象')
   const title = value.title

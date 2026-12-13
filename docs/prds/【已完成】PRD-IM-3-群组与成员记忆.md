@@ -1,9 +1,11 @@
 # 群组与成员记忆 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：🟡 群级记忆与成员批量反思已完成；成员主体归属的自动化回归已完成，真实多人群验收待补
 > 创建：2026-08-04
 > 最近更新：2026-09-22
-> 关联：[`【已完成】PRD-IM-2-IM-LOOP与GATEWAY解耦.md`](./【已完成】PRD-IM-2-IM-LOOP与GATEWAY解耦.md)、[`07-MEMORY-AND-REFLECTION.md`](../agent/07-MEMORY-AND-REFLECTION.md)、[`08-CHANNELS.md`](../agent/08-CHANNELS.md)、[`09-MESSAGE-PROTOCOL.md`](../agent/09-MESSAGE-PROTOCOL.md)、[`【已完成】PRD-IM-11-群成员长期记忆.md`](./【已完成】PRD-IM-11-群成员长期记忆.md)
+> 关联：[`【已完成】PRD-IM-2-IM-LOOP与GATEWAY解耦.md`](【已完成】PRD-IM-2-im-loop与gateway解耦.md)、[`07-MEMORY-AND-REFLECTION.md`](../agent/07-MEMORY-AND-REFLECTION.md)、[`08-CHANNELS.md`](../agent/08-CHANNELS.md)、[`09-MESSAGE-PROTOCOL.md`](../agent/09-MESSAGE-PROTOCOL.md)、[`【已完成】PRD-IM-11-群成员长期记忆.md`](./【已完成】PRD-IM-11-群成员长期记忆.md)
 
 > 当前反思触发阈值以 [PRD-IM-11](./【已完成】PRD-IM-11-群成员长期记忆.md) 为准。本 PRD 的 Phase 2 冻结参数记录首版实现，后续群聊 1 小时活跃窗口、15 分钟空闲收束和私聊逐回合触发均已被新策略替代。
 

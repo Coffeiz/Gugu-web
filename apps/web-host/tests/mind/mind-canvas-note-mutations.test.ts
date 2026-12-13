@@ -20,7 +20,7 @@ const item = {
   createdAt: note.createdAt, updatedAt: note.updatedAt,
 }
 
-test('canvas note creation applies Python defaults, color validation, Markdown indexing, and post-commit event metadata', async () => {
+test('canvas note creation applies defaults, color validation, Markdown indexing, and post-commit event metadata', async () => {
   let persistedInput: unknown
   let event: unknown
   const order: string[] = []

@@ -1,7 +1,7 @@
 import { casefoldSearchText } from '@gugu/search'
 import type { AttentionMessage } from './types.js'
 
-/** 与 Python 相同的 NFKC/casefold 相似度视图，标点与空白不参与匹配。 */
+/** 使用 NFKC 和大小写折叠的相似度视图，忽略标点与空白。 */
 export function normalizeAttentionText(text: string): string {
   return [...casefoldSearchText(String(text || '').normalize('NFKC'))]
     .filter(char => /[\p{L}\p{N}]/u.test(char)).join('')

@@ -1,5 +1,7 @@
 # Admin 沙盒状态误探测 backend Docker
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 背景
 
 分体部署中，backend 与 sandboxd 可以挂载不同的 Docker daemon：backend 使用普通 Docker socket，sandboxd 使用 Rootless Docker socket。Shell readiness 通过 sandboxd 查询执行状态，但 Admin 状态页曾直接在 backend 进程中探测 Docker，导致后台显示“Rootless 未启用、执行器不可用”，而咕咕仍能执行 Shell。

@@ -2,11 +2,11 @@ import type { ProviderConfig } from '@gugu/core/providers'
 import type { EffectiveModelConfiguration } from './files.js'
 import type { ModelSettingsSnapshot } from './selection.js'
 
-/** 来自 Host 已完成环境变量、Python 等价默认值和 override 合并后的模型设置。 */
+/** 来自 Host 已完成环境变量、默认值和 override 合并后的模型设置。 */
 export interface ResolvedPlatformModelSettings {
   readonly ai: ProviderConfig
   readonly ai_presets?: ModelSettingsSnapshot['ai_presets']
-  /** 代表 Python BYOKSettings.enabled；宿主必须先应用真实默认值和环境配置。 */
+  /** 代表 BYOK 开关；宿主必须先应用真实默认值和环境配置。 */
   readonly byokEnabled: boolean
 }
 
@@ -40,7 +40,7 @@ export function resolveHostEffectiveModelConfiguration(input: HostEffectiveModel
     throw new Error('credentials master keys 不可用')
   }
 
-  // 与 Python resolve_run_config_for_user 一致：没有已绑定的用户凭据时，平台模型
+  // 没有已绑定的用户凭据时，平台模型
   // 不需要 BYOK 主密钥。若后续实际读取到用户凭据，解密边界仍会因缺少主密钥而失败。
   const byokEnabled = settings.byokEnabled || settings.ai.deployment_mode === 'local'
 

@@ -222,7 +222,7 @@ const lockKey = 'emb:rebuild:node-lock'
 const lockTtlSeconds = 86_400
 const statusTtlSeconds = 3_600
 
-/** 管理员批量任务与 Python 共用状态键；独立租约防止 Node 管理员重复启动。 */
+/** 管理员批量任务共享状态键，用独立租约防止重复启动。 */
 export function createRedisAdminEmbeddingRebuildState(redis: AdminIndexRedisCommands | null): AdminEmbeddingRebuildState {
   return {
     available: () => redis !== null,

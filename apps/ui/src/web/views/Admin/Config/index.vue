@@ -55,15 +55,7 @@
               </svg>
               {{ testLoading.db ? t('configUi.testing') : t('configUi.test') }}
             </button>
-            <DatabaseInitializationControl
-              :supported="configStore.databaseInitializationSupported"
-              :loading="initing"
-              :label="t('configUi.init')"
-              :loading-label="t('configUi.initializing')"
-              :title="t('configUi.initTitle')"
-              :managed-externally-note="t('configUi.schemaManagedExternally')"
-              @initialize="initDb"
-            />
+            <span class="schema-note">{{ t('configUi.schemaManagedExternally') }}</span>
           </div>
         </div>
       </section>
@@ -202,10 +194,8 @@ import RegistrationVerificationSettings from './components/RegistrationVerificat
 import SecurityAlertSettings from './components/SecurityAlertSettings.vue'
 import OutboundNetworkSettings from './components/OutboundNetworkSettings.vue'
 import ImPlatformSettings from './components/ImPlatformSettings.vue'
-import DatabaseInitializationControl from './components/DatabaseInitializationControl.vue'
 import StorageSettings from './components/StorageSettings.vue'
 import { useSystemSmtpConfiguration } from './composables/useSystemSmtpConfiguration'
-import { useDatabaseInitialization } from './composables/useDatabaseInitialization'
 import { supportedStoragePatch } from './utils/storageConfigPatch'
 
 const { t } = useI18n()
@@ -250,7 +240,6 @@ const redisConnString = computed(() => {
 // ── 连接测试 ──────────────────────────────────────────────────────────────
 const testStatus  = reactive<Record<string, any>>({ db: null, redis: null, smtp: null })
 const testLoading = reactive({ db: false, redis: false })
-const { loading: initing, initialize: initializeDatabase } = useDatabaseInitialization()
 
 async function testDb() {
   testLoading.db = true
@@ -275,11 +264,6 @@ async function testDb() {
   } finally {
     testLoading.db = false
   }
-}
-
-// 手动初始化数据库（重建表）。保存配置后会自动调一次，这里是兜底按钮。
-async function initDb() {
-  if (!initing.value) testStatus.db = await initializeDatabase()
 }
 
 async function testRedis() {
@@ -456,6 +440,7 @@ async function testSmtp() {
   font-family: var(--font-family-mono);
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.schema-note { max-width: 240px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; text-align: right; }
 .test-area { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .test-result {
   display: flex; align-items: center; gap: 5px;

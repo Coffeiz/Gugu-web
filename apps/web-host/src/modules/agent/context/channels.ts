@@ -39,7 +39,7 @@ export function createAgentImChannelLoader(options: {
         const value: unknown = recent ? parseReach(recent) : null
         reach = value && typeof value === 'object' && !Array.isArray(value) && (value as Record<string, unknown>).platform === platform ? value : null
       }
-      // Python 的 bool({}) 为 false；损坏数据不能默认为已连接。
+      // 空对象与损坏数据都不代表已连接。
       const reachable = !!reach && typeof reach === 'object' && !Array.isArray(reach) && Object.keys(reach).length > 0
       channels[platform] = bots.has(platform) || reachable
     }

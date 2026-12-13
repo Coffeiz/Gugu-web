@@ -1,5 +1,7 @@
 # PRD-ARCH-2 Phase 1–4 验证记录
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 已完成
 
 - 根 `package.json` 固定 `pnpm@10.15.0`，并由 `pnpm-workspace.yaml` 纳入仓库内 JS/TS workspace 包。

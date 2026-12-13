@@ -1,5 +1,7 @@
 # Node 终端 Shell 命令生产接线
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 将 `POST /api/v1/terminals/{terminal_id}/input` 与 `POST /api/v1/terminals/{terminal_id}/cancel/{request_id}` 接入 Web Host 生产组合。此切片只实现一次性 Shell 命令；交互 PTY 的创建、重开、重置、终止和 WebSocket attach 仍需独立生命周期。

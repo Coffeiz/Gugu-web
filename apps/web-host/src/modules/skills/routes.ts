@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 import { writeRequestMetadata } from '../../http/request.js'
 import { z } from 'zod'
 import { CoreError } from '@gugu/core'
@@ -27,7 +27,7 @@ export function registerUserSkillListRoute(app: FastifyInstance, options: UserSk
   app.get('/api/v1/skills', { preHandler: options.requireUser }, async (request, reply) => {
     const raw = (request.query as Record<string, unknown>).include_tools
     let includeTools = true
-    try { if (raw !== undefined) includeTools = pythonQueryBoolean(raw) }
+    try { if (raw !== undefined) includeTools = parseQueryBoolean(raw) }
     catch { return reply.code(422).send({ detail: '技能查询参数无效' }) }
     const owner=options.ownerIdFromRequest(request)
     if (includeTools) {

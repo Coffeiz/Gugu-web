@@ -1,5 +1,7 @@
 # Node WebUI 登录会话 Host 验收
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 验收登录、认证 Cookie、当前用户读取和注销后的会话撤销是否能通过 Vite 代理到 Node Host。测试使用合成账号与内存适配器，不触碰真实用户数据。Python 的认证 Cookie 与 token 撤销 pytest 作为行为基准。

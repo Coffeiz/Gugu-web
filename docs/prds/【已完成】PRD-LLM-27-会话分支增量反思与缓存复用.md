@@ -1,5 +1,7 @@
 # PRD-LLM-27：会话分支增量反思与缓存复用
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 状态：实施中（2026-09-20 增加 owner 闲置反思与共享 TTL；2026-09-25 调整为 4 分 30 秒）
 负责人：Agent Runtime / Memory  
 版本：v1  
@@ -338,5 +340,5 @@ LoopScope 必须能按 `chat`、`reflection`、`knowledge`、`compaction` 区分
 - [`PRD-LLM-8-Prompt-Caching优化.md`](./【已完成】PRD-LLM-8-Prompt-Caching优化.md)
 - [`PRD-LLM-14-Batch单一事实源与Canonical History一致性.md`](./【已完成】PRD-LLM-14-Batch单一事实源与Canonical History一致性.md)
 - [`PRD-LLM-23-跨Provider推理状态持久化与续接.md`](./【已完成】PRD-LLM-23-跨Provider推理状态持久化与续接.md)
-- [`PRD-LLM-25-AgentLoop核心职责拆分与模块化重构.md`](./PRD-LLM-25-AgentLoop核心职责拆分与模块化重构.md)——Phase 2 的快照捕获钩子落在 `loop/machine.py` 轮次收尾处，不得破坏 LLM-25 的模块边界
+- [`PRD-LLM-25-AgentLoop核心职责拆分与模块化重构.md`](【已完成】PRD-LLM-25-AgentLoop核心职责拆分与模块化重构.md)——Phase 2 的快照捕获钩子落在 `loop/machine.py` 轮次收尾处，不得破坏 LLM-25 的模块边界
 - [`PRD-KNOWLEDGE-1-统一知识系统.md`](./【已完成】PRD-KNOWLEDGE-1-统一知识系统.md)

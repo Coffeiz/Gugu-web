@@ -9,7 +9,7 @@ export class InteractionNotFoundError extends Error {
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
-function pythonTruthy(value: unknown): boolean {
+function isNonEmptyValue(value: unknown): boolean {
   if (value == null || value === false || value === 0 || value === '') return false
   if (Array.isArray(value)) return value.length > 0
   if (record(value)) return Object.keys(value).length > 0
@@ -38,7 +38,7 @@ export function createSqlAgentInteractionSession(db: Kysely<any>, backend: 'post
       catch { throw new CoreError('storage_error', '交互数据格式无效') }
     }
     const schema = record(decoded) ? decoded : {}, context = record(schema.context) ? schema.context : {}, target = context.secret_target
-    if (!pythonTruthy(schema.secret_fields) || !record(target) || target.kind !== 'mcp_credentials') throw new InteractionNotFoundError()
+    if (!isNonEmptyValue(schema.secret_fields) || !record(target) || target.kind !== 'mcp_credentials') throw new InteractionNotFoundError()
     return { session_id: Number(row.session_id) }
   }
 }

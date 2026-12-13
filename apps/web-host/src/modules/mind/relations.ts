@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { UserFromRequest } from '../../app.js'
-import { parsePythonInteger, writeRequestMetadata } from '../../http/request.js'
+import { parseRequestInteger, writeRequestMetadata } from '../../http/request.js'
 import { MindCanvasRelationMutationError } from '@gugu/core/mind'
 import type { MindRelationResponse } from './canvas.js'
 
@@ -53,8 +53,8 @@ export function registerMindCanvasRelationMutationRoutes(
   app.delete<{ Params: { canvasId: string; relationId: string } }>(
     '/api/v1/mind/canvases/:canvasId/relations/:relationId',
     async (request, reply) => {
-      const canvasId = parsePythonInteger(request.params.canvasId)
-      const relationId = parsePythonInteger(request.params.relationId)
+      const canvasId = parseRequestInteger(request.params.canvasId)
+      const relationId = parseRequestInteger(request.params.relationId)
       const invalid = invalidParams(reply, canvasId, relationId)
       if (invalid) return invalid
       try {
@@ -74,7 +74,7 @@ export function registerMindCanvasRelationMutationRoutes(
   if (options.deleteGlobal) app.delete<{ Params: { relationId: string } }>(
     '/api/v1/mind/relations/:relationId',
     async (request, reply) => {
-      const relationId = parsePythonInteger(request.params.relationId)
+      const relationId = parseRequestInteger(request.params.relationId)
       if (typeof relationId !== 'number')
         return reply.code(422).send({ detail: '关联标识无效' })
       try {

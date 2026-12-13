@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { createSmallAgentMemory } from '../../../src/agent/memory/small-memory.js'
 const owner = randomUUID(), base = `${owner}/.agent/memories/`, encoder = new TextEncoder()
 const make = (input: Record<string, string>) => createSmallAgentMemory({ async read(key) { if (!key.startsWith(base)) throw new Error('越域'); const v = input[key.slice(base.length)]; return v === undefined ? null : encoder.encode(v) } }, () => 86400 * 60)
-it('规范小记忆按 Python 衰减、排序和格式返回真实内容', async () => {
+it('规范小记忆按衰减、排序和格式返回真实内容', async () => {
   const read = make({
     'profile.json': JSON.stringify([{ type: 'note', text: ' 喜欢茶 ' }]),
     'pattern.json': JSON.stringify([{ text: '旧推断', kind: 'inferred', conf: 0.6, imp: 3, ts: 86400 * 15 }, { text: '事实', kind: 'observed', conf: 0.9, imp: 3, ts: 86400 * 40 }]),

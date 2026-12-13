@@ -7,7 +7,7 @@ afterEach(() => {
 })
 
 describe('Workspace Directory API', () => {
-  it('把 Python/Core 删除预览的 snake_case 计数转换为 UI 使用的字段', async () => {
+  it('把 Core 删除预览的 snake_case 计数转换为 UI 使用的字段', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({
       id: 7,
       name: '数据分析',

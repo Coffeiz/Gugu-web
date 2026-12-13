@@ -69,7 +69,7 @@ export function createTerminalCreator<DB>(
       created = serializeTerminalRow(row, options.workspaceSupported ?? false)
     })
     if (!created) throw new Error('终端创建事务没有返回结果')
-    try { await publishCreated(ownerId, created.id, input.origin) } catch { /* 与 Python 一致，通知失败不回滚已提交终端。 */ }
+    try { await publishCreated(ownerId, created.id, input.origin) } catch { /* 创建已提交，刷新失败不回滚终端。 */ }
     return created
   }
 }

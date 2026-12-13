@@ -79,7 +79,7 @@ test('IM元数据失败仅补偿本次draft与文件，权限拒绝和取消不�
     db.fail()
     await assert.rejects(storage.stage(input), error => error instanceof ImAttachmentIngressError && !('cause' in error))
     assert.equal(db.rows.size, 0)
-    assert.deepEqual(await readdir(path.join(root, owner, '.chat_staging')), [])
+    assert.deepEqual(await readdir(path.join(root, owner, '.chat_attachments')), [])
     db.revoke()
     await assert.rejects(storage.stage(input), ImAttachmentIngressError)
     const cancel = new AbortController(); cancel.abort(new Error('合成隐私取消正文'))

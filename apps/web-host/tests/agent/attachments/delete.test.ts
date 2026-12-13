@@ -4,7 +4,7 @@ import { CoreError } from '@gugu/core'
 import { createApp } from '../../../src/app.js'
 import { signedUserToken } from '../../helpers/auth.js'
 
-test('DELETE 草稿附件只把已认证 owner 传给 Core 并保留 Python 回执', async () => {
+test('DELETE 草稿附件只把已认证 owner 传给 Core 并保留回执', async () => {
   const secret = 'synthetic-attachment-delete-secret'
   const owner = 'cfa94a82-62d0-44a3-88bc-8c0cf37e5085'
   const calls: string[][] = []

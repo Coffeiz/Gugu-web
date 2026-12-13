@@ -30,7 +30,7 @@ test('官方 MCP SDK 经注入的受控 fetch 完成握手、工具发现和调�
  }finally{await client.close();await transport.close();server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()))}
 })
 
-test('MCP SDK 工具发现遵守 Python 的八页防御上限',async()=>{
+test('MCP SDK 工具发现遵守标准的八页防御上限',async()=>{
  let pages=0
  const server=createServer(async(req,res)=>{
   const chunks:Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.from(chunk))

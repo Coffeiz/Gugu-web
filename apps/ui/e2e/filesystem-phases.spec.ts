@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { removePersonalFixtures } from './fixtures/personalFiles'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -10,20 +11,15 @@ async function cleanupFixtures(page: Page) {
   const projectIds = [...fixtureProjects]
   fixtureFiles.clear()
   fixtureProjects.clear()
-  if (!names.length && !projectIds.length) return
-  await page.evaluate(async ({ names, projectIds }) => {
+  await removePersonalFixtures(page, names)
+  if (!projectIds.length) return
+  await page.evaluate(async projectIds => {
     const csrfToken = decodeURIComponent(document.cookie.split('; ').find(item => item.startsWith('gugu_user_csrf_token='))?.split('=').slice(1).join('=') ?? '')
     const headers = { 'X-CSRF-Token': csrfToken }
-    if (names.length) {
-      const files = await fetch('/api/v1/files/all', { headers }).then(response => response.ok ? response.json() : [])
-      for (const file of files.filter((item: { displayName?: string }) => names.includes(item.displayName))) {
-        await fetch(`/api/v1/files/${file.id}`, { method: 'DELETE', headers })
-      }
-    }
     for (const id of projectIds) {
       await fetch(`/api/v1/projects/${id}`, { method: 'DELETE', headers })
     }
-  }, { names, projectIds })
+  }, projectIds)
 }
 
 test.afterEach(async ({ page }) => cleanupFixtures(page))
@@ -123,22 +119,35 @@ test.describe('文件浏览阶段 2–4 冒烟', () => {
     await expect(toolbar).toHaveCount(0)
   })
 
-  test('阶段 3：文件操作边界通过右键复制入口可达', async ({ page }) => {
+  for (const action of ['剪切', '复制'] as const) {
+    test(`阶段 3：${action === '剪切' ? '右键' : '批量'}${action}可以进入粘贴流程`, async ({ page }) => {
+      await openPersonalDirectory(page)
+      const name = await uploadFixtureFile(page)
+      const file = page.locator('.fc-card', { hasText: name })
+      const paste = page.getByRole('button', { name: '粘贴', exact: true })
+      await expect(paste).toBeHidden()
+      if (action === '剪切') {
+        await file.click({ button: 'right' })
+        await page.locator('.popup-menu-item', { hasText: action }).click()
+      } else {
+        await page.locator('.select-mode-btn').click()
+        await file.click()
+        await page.locator('.file-selection-toolbar').getByRole('button', { name: action }).click()
+      }
+      await expect(paste).toBeVisible()
+    })
+  }
+
+  test('阶段 4：上传文件后可从右键菜单查看详情并下载', async ({ page }) => {
     await openPersonalDirectory(page)
+    await expect(page.locator('.fub.grid, .fub.list').first()).toBeVisible()
     const name = await uploadFixtureFile(page)
     await page.locator('.fc-card', { hasText: name }).click({ button: 'right' })
-    const copy = page.locator('.popup-menu-item').filter({ hasText: '复制' }).first()
-    await expect(copy).toBeVisible()
-    await copy.click()
-    await expect(page.locator('.file-paste-button')).toBeVisible()
-  })
-
-  test('阶段 4：上传入口与空白区域右键菜单使用共享组件', async ({ page }) => {
-    await openFixtureDirectory(page)
-    await expect(page.locator('.fub.grid, .fub.list').first()).toBeVisible()
-    await page.locator('.files-main').click({ button: 'right', position: { x: 12, y: 12 } })
-    await expect(page.locator('.popup-menu')).toBeVisible()
-    await expect(page.locator('.popup-menu-item').first()).toBeVisible()
+    const menu = page.locator('.popup-menu')
+    await expect(menu.getByText('详细信息', { exact: true })).toBeVisible()
+    const download = page.waitForEvent('download')
+    await menu.getByText('下载', { exact: true }).click()
+    expect((await download).suggestedFilename()).toBe(`${name}.txt`)
   })
 
   test('文件库回收站保留场景扩展且仍由通用面板承载工具栏', async ({ page }) => {

@@ -366,7 +366,7 @@ export function dataContract(label: string, create: () => Promise<ContractFixtur
       })
       expect(cleared).toMatchObject({ version: 4, doneAt: null, client: null, startDate: null, deadline: null, currentStage: null, priority: null, archived: false })
     })
-    it('项目更新用例拒绝跨 owner、墓碑、缺版本和非法字段；版本空补丁保持 Python 无写入语义', async () => {
+    it('项目更新用例拒绝跨 owner、墓碑、缺版本和非法字段；仅含版本的补丁不写入', async () => {
       const { runtime, owner, other } = fixture, context = dataContext(owner), events: ProjectUpdatedEvent[] = []
       const project = await runtime.transaction(context, data => data.projects.create({
         name: '有期限项目', start_date: '2026-01-10', deadline: '2026-01-20',
@@ -380,7 +380,7 @@ export function dataContract(label: string, create: () => Promise<ContractFixtur
         { version: 1, startDate: '2026-01-21' }, { version: 1, currentStage: 'missing' },
         { version: 1, stages: [], currentStage: 's0' }, { version: 1, color: 'invalid' },
       ]) await expect(update(owner, project.id, input)).rejects.toMatchObject({ code: 'invalid_request' })
-      // Python handler 对只有 version（即使陈旧）的 PATCH 不执行 CAS 或写入。
+      // PATCH 只包含 version 时无论版本是否过期，均不执行 CAS 或写入。
       expect(await update(owner, project.id, { version: 9 })).toMatchObject({ version: 1 })
       expect(await runtime.transaction(context, data => data.projects.get(project.id))).toEqual(project)
       expect(events).toEqual([])

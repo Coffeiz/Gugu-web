@@ -69,7 +69,7 @@ packages/
 └── log/                 # 共用结构化日志和诊断契约
 ```
 
-后端新增功能以 Node.js 实现为准；历史 Python 代码仅可用于确认既有业务行为，不是开发、测试或运行目标。具体模块边界和命令见 `agentskills/node-webui/SKILL.md`。
+后端业务由 Node.js 实现。共享逻辑与契约进入工作区共享包，Web Host 和 Desktop 负责各自的宿主适配。模块边界和命令见 `agentskills/node-webui/SKILL.md`。
 
 ---
 
@@ -478,7 +478,7 @@ function darkenHex(hex, amount = 0.60) {
 - [x] 文件上传 + 版本命名归档
 - [x] 日历页面完整实现
 - [x] 文件库页面完整实现
-- [x] 数据库模型 + Alembic 迁移
+- [x] 数据库模型与 `packages/database` 的迁移及校验
 - [x] 后端 CRUD API（项目/文件/事件/客户）
 - [x] 前端接入真实 API
 - [ ] 自然语言管理（进度查询、截稿提醒、排期建议）

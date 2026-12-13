@@ -1,5 +1,7 @@
 # Node WebUI 登录与会话 Vite/隔离 PostgreSQL 闭环
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 前端路径与 Host 行为
 
 前端 `useAuthStore.login()` 以 `X-Auth-Transport: cookie` 调用 `/api/v1/auth/login`，随后读取 `/api/v1/auth/me` 恢复会话。Node Host 根据账户凭据签发 HttpOnly access cookie 与可读 CSRF cookie；用户记录、最近活跃状态和登录事件由 PostgreSQL repository 提供。

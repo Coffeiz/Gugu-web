@@ -1,5 +1,7 @@
 # Node WebUI 通知中心当前树回归
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 路径
 
 前端 `notificationApi` 的通知列表、最新气泡、标已读与清除调用进入 Node Host 认证域，由 PostgreSQL adapter 查询 `site_notifications`、`notification_reads` 和 `notification_dismissals`。所有查询从认证用户取得 owner，并用用户注册时间排除注册前广播。清除只记录当前用户的 dismissal，不删除通知本体。

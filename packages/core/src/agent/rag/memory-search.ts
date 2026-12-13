@@ -32,7 +32,7 @@ export interface MemorySearchPorts {
   snapshot(identity: RunIdentity, signal: AbortSignal): Promise<MemorySearchSnapshot>
   storage(identity: RunIdentity): MemoryRagStorageReader
   scopeState: MemoryRagScopeStatePort
-  /** 缺少可信 embedding 时使用 BM25；失败/空向量遵循 Python 回退语义。 */
+  /** 未配置可信嵌入模型时使用 BM25，区分调用失败与空向量。 */
   vectors?(identity: RunIdentity, signal: AbortSignal): Promise<{
     version: string
     embed(query: string, signal: AbortSignal): Promise<readonly number[]>
@@ -90,7 +90,7 @@ export function createMemorySearch(ports: MemorySearchPorts) {
     ports.scopeState, ports.storage(identity))
     signal.throwIfAborted()
     const documents = prepared.documents.filter(document => scopes.some(scope => exactScopeMatch(document, scope)))
-    // Python memory files can repeat a source key (for example profile:0) in several
+    // Memory files can repeat a source key (for example profile:0) in several
     // authorized IM scopes. The shared lexical index is keyed by document ID, so give
     // each already-authorized scope projection an internal unique key before indexing.
     const indexedDocuments = documents.map(document => ({

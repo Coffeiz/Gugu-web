@@ -4,7 +4,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** Python `normalize_secret_fields` 的共享字段定义校验；无效描述返回 null。 */
+/** 共享的敏感字段定义校验。描述无效时返回 null。 */
 export function normalizeSecretFields(raw: unknown, maxFields = 16): Array<{ name: string; label: string; type: 'secret' }> | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > maxFields) return null
   const result: Array<{ name: string; label: string; type: 'secret' }> = []
@@ -20,7 +20,7 @@ export function normalizeSecretFields(raw: unknown, maxFields = 16): Array<{ nam
   return result
 }
 
-/** Python `validate_secret_values` 的共享规则；只返回当前 prompt 声明的字段。 */
+/** 只返回当前交互声明的敏感字段。 */
 export function validateSecretValues(fields: readonly Record<string, unknown>[], values: unknown): Record<string, string> {
   if (!record(values)) throw new TypeError('敏感字段值必须是 JSON 对象')
   const allowed = new Set(fields.map(field => String(field.name || '')))
@@ -35,7 +35,7 @@ export function validateSecretValues(fields: readonly Record<string, unknown>[],
   return normalized
 }
 
-/** Python `resolved_prompt_result` 的安全回执，不包含提交的敏感值。 */
+/** 交互完成回执不包含用户提交的敏感值。 */
 export function resolvedSecretPromptResult(promptId: number) {
   return { kind: 'form' as const, status: 'answered' as const, prompt_id: promptId, option_id: null, value: null, text: '敏感信息已安全保存' }
 }

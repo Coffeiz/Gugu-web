@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict'
-import {spawnSync} from 'node:child_process'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {fileURLToPath} from 'node:url'
 import test from 'node:test'
 import {openPortableArchive} from '../../../../packages/core/src/data-portability/archive-reader-node.js'
-const python=process.env.GUGU_CORE_GOLDEN_PYTHON
+import { writePortableArchive } from '../helpers/portable-archive.js'
 
-test('跨语言分块归档读取验证context/密钥/布局，并在跨1MiB边界只输出认证明文', {skip:!python&&'需要隔离Python参考运行时'},async()=>{
- const root=fileURLToPath(new URL('../../../../',import.meta.url)),temporary=await mkdtemp(join(tmpdir(),'gugu-archive-reader-'))
+test('分块归档读取验证context/密钥/布局，并在跨1MiB边界只输出认证明文', async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'gugu-archive-reader-'))
  try{
   const path=join(temporary,'synthetic.gupa'),context='data-portability:synthetic-owner:synthetic-job'
-  const script="from types import SimpleNamespace; import sys; from app.services.data_portability import crypto_stream as c; c.get_settings=lambda:SimpleNamespace(secret_key='synthetic-secret'); f=open(sys.argv[1],'wb'); w=c.EncryptedArchiveWriter(f,sys.argv[2]); w.write(bytes(i%251 for i in range(2*1024*1024+17))); w.finish(); f.close()"
-  const result=spawnSync(python!,['-c',script,path,context],{cwd:root,env:{...process.env,PYTHONPATH:join(root,'backend'),GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:join(temporary,'not-created.json')},encoding:'utf8'})
-  assert.equal(result.status,0,'Python参考归档构造失败')
+  const plain=Buffer.from(Array.from({length:2*1024*1024+17},(_,i)=>i%251))
+  await writePortableArchive(path,context,plain)
   const encrypted=await readFile(path),source={size:encrypted.length,readAt:async(offset:number,length:number)=>encrypted.subarray(offset,offset+length)}
   const reader=await openPortableArchive(source,'synthetic-secret',context)
   assert.equal(reader.plaintextSize,2*1024*1024+17)

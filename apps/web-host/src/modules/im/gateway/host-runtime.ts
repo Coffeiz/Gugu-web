@@ -1,21 +1,20 @@
 import { createHash } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 
-export type ImRuntimeOwnership = { runtime: 'python' } | { runtime: 'node'; pythonGatewayStopped: boolean; pythonImConsumerStopped: boolean }
-/** 只读部署归属；这些显式断言不自行停止Python或修改用户配置。 */
+export type ImRuntimeOwnership = { runtime: 'disabled' | 'node' }
+
+/** 消费者必须显式启用。多实例部署由数据库租约保证互斥。 */
 export function readImRuntimeOwnership(env: NodeJS.ProcessEnv): ImRuntimeOwnership {
-  const owner = env.IM__RUNTIME_OWNER?.trim().toLowerCase() || 'python'
-  if (owner === 'python') return { runtime: 'python' }
-  if (owner !== 'node') throw new Error('IM 消费归属配置无效')
-  const truth = (value: string | undefined) => value === 'true' || value === '1'
-  return { runtime: 'node', pythonGatewayStopped: truth(env.IM__PYTHON_GATEWAY_STOPPED), pythonImConsumerStopped: truth(env.IM__PYTHON_WORKER_STOPPED) }
+  const runtime = env.IM__RUNTIME_OWNER?.trim().toLowerCase() || 'disabled'
+  if (runtime !== 'disabled' && runtime !== 'node') throw new Error('IM 消费归属配置无效')
+  return { runtime }
 }
 export interface ImHostOwnershipLease { readonly lost: Promise<void>; close(): Promise<void> }
 /** 装配尚未返回组件但资源清理不确定时，同样不能释放Node唯一归属。 */
 export class ImHostAssemblyCleanupError extends Error {
   constructor() { super('IM 生产装配资源清理未完成') }
 }
-/** Node进程之间互斥；Python不识别此锁，因此仍必须显式完成双消费者停机交接。 */
+/** 使用独占连接持有咨询锁，连接丢失时停机。 */
 export async function acquireImHostOwnership(pool: Pick<Pool, 'connect'>): Promise<ImHostOwnershipLease> {
   let client: PoolClient
   try { client = await pool.connect() } catch { throw new Error('IM 消费归属锁不可用') }
@@ -57,7 +56,7 @@ export interface ImHostComponents {
   close(): Promise<void>
 }
 type LoopName = 'dispatch' | 'delivery' | 'pending' | 'interaction' | 'maintenance'
-/** 正式bootstrap交付完整组件；lazy构造确保Python默认归属零Node连接、零消费者和零后台写入。 */
+/** 按需创建组件，关闭时不连接、不消费、不写入。 */
 export function createImHostLifecycle(options: {
   ownership: ImRuntimeOwnership
   acquire(): Promise<ImHostOwnershipLease>
@@ -68,7 +67,7 @@ export function createImHostLifecycle(options: {
   const interval = options.intervalMs ?? 10000
   if (!Number.isSafeInteger(interval) || interval < 10 || interval > 300000) throw new Error('IM 后台扫描间隔无效')
   const controller = new AbortController(), tasks: Promise<void>[] = [], started: LifecycleService[] = []
-  let state: 'disabled' | 'stopped' | 'starting' | 'running' | 'stopping' | 'uncertain' = options.ownership.runtime === 'python' ? 'disabled' : 'stopped'
+  let state: 'disabled' | 'stopped' | 'starting' | 'running' | 'stopping' | 'uncertain' = options.ownership.runtime === 'disabled' ? 'disabled' : 'stopped'
   let lease: ImHostOwnershipLease | undefined, components: ImHostComponents | undefined, startPromise: Promise<void> | undefined, stopPromise: Promise<void> | undefined
   let construction = Promise.resolve(), finishConstruction = () => {}
   let assemblyCleanupUnknown = false
@@ -127,7 +126,6 @@ export function createImHostLifecycle(options: {
       if (state === 'disabled') return Promise.resolve()
       return startPromise ??= (async () => {
         if (controller.signal.aborted || state !== 'stopped') throw new Error('IM 运行生命周期不可重复启动')
-        if (options.ownership.runtime !== 'node' || !options.ownership.pythonGatewayStopped || !options.ownership.pythonImConsumerStopped) throw new Error('IM 消费归属尚未切换')
         state = 'starting'
         construction = new Promise<void>(resolve => { finishConstruction = resolve })
         try {

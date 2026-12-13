@@ -18,7 +18,7 @@ function sendDetail(reply: FastifyReply, statusCode: number, detail: string) {
   return reply.code(statusCode).send({ detail })
 }
 
-/** 将 Fastify 错误响应统一为既有 FastAPI 的 detail 格式，并隐藏内部异常。 */
+/** 将 Fastify 错误映射为公开的 detail 格式，隐藏内部异常。 */
 export function installHttpErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error, request, reply) => {
     const route = request.routeOptions.url ?? 'unknown'

@@ -1,17 +1,9 @@
-# Memory and Reflection
+# Memory and reflection
 
-## Purpose
+[Index](00-INDEX.md) · [简体中文](../07-MEMORY-AND-REFLECTION.md)
 
-Memory preserves useful user-related long-term information. Knowledge preserves durable project, system, rule, and reference conclusions. Reflection evaluates recent conversation or task facts and decides whether a durable update is justified.
+Session history and summaries support conversation continuity. [Memory](../../../packages/core/src/agent/memory/) stores scoped long-term information. [Knowledge](../../../packages/core/src/agent/knowledge/) holds source documents. [Retrieval](06-RAG-AND-KNOWLEDGE.md) selects evidence for a request.
 
-## Lifecycle
+The host selects records by scope and progress. The [reflection scene](../../../packages/core/src/agent/scenes/reflection/) and `memory/reflection.ts` assemble model input and process responses. Hosts coordinate persistence, progress and retries. Inspect [Web memory](../../../apps/web-host/src/modules/agent/memory/) and [IM jobs](../../../apps/web-host/src/modules/im/gateway/memory/) or the active Desktop account and SQLite store.
 
-capture -> normalize -> ownership and scope checks -> deduplicate -> candidate memory/knowledge -> reflection decision -> persist or reject -> future context retrieval
-
-A reflection task must not treat every conversation sentence as a fact. It should preserve uncertainty, source, time relevance, and user ownership. Sensitive credentials, transient secrets, and unverified guesses must not be stored.
-
-## Reliability
-
-Reflection is asynchronous and must not block the main answer unless explicitly required. Use scope locks, cursors, idempotency keys, retry limits, and compare-and-set writes. A failed reflection keeps the source facts and does not claim that a durable update succeeded.
-
-Context injection remains subject to scope, confidence, and source filters. Deletion or forget operations must remove matching durable records and invalidate derived indexes safely.
+Keep owner conversations, group context and member information separate. Distinguish prepared output, committed changes, cursor updates and later retrieval. Verify revocation, deletion, concurrent tasks and uncertain commits. Clearing history and forgetting a memory are separate actions. See [commands](COMMANDS.md).

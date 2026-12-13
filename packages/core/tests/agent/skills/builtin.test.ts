@@ -50,7 +50,7 @@ describe('内置Skill文档到注册器', () => {
     expect((await registry.load('S10', identity, signal())).content).toContain('新建 Skill 统一归入用户技能')
     expect(catalog.some(item => item.key === 'smart-view')).toBe(false)
   })
-  it('扁平frontmatter提取元数据，正文digest对齐Python SHA256前16hex', async () => {
+  it('扁平frontmatter提取元数据，正文digest对齐SHA256前16hex', async () => {
     const definitions = await createBuiltinSkillDefinitions([{ name: 'writing.md', read: async () => document('正文😀') }], signal())
     const registry = createSkillRegistry({ skills: definitions, authorize: async () => true })
     expect(await registry.catalog(identity)).toEqual([{ id: 'S1', name: '写作', description: '简介', key: 'writing', emoji: '✍️', category: 'write', source: 'builtin', related_tools: ['read_file', 'edit_file'] }])

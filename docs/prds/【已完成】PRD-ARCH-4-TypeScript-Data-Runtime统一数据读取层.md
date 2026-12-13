@@ -1,5 +1,7 @@
 # PRD-ARCH-4：TypeScript Data Runtime 统一数据读取层
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 0～6 已完成；Phase 5 的统一接入入口已完成，线上认证与 Agent 编排仍由 Python/FastAPI 负责（以文末唯一 TODO 为准）
 > 创建：2026-08-28
 > 最近更新：2026-08-28

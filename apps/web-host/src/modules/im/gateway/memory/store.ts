@@ -45,7 +45,7 @@ export function createPostgresImCompact(options: {
   async function authorize(client:PoolClient,scope:ImPreflightScope) {
     await client.query('SELECT b.id FROM user_bots b JOIN users u ON u.id=b.user_id WHERE b.id=$1 AND b.user_id=$2 AND b.platform=$3 FOR SHARE OF b,u',[scope.botId,scope.ownerId,scope.platform])
     const bot=await createPostgresImAccess({query:(q,p)=>client.query(q,p),supportedPlatforms:options.supportedPlatforms}).readBot(scope)
-    // Python受限成员不能执行会话管理指令；不得以“可以在群聊天”扩大历史写权限。
+    // 受限成员可参与群聊，不能据此获取会话管理权限。
     return !!bot&&resolveImAccess(scope,bot).role==='owner'
   }
   async function release(client:PoolClient,owner:string,receipt:Receipt) {

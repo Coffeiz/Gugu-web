@@ -103,7 +103,7 @@ test('父会话投影子运行确认并提交到原子运行，父取消拒绝�
   }
 })
 
-test('interaction history owner-scopes prompts, keeps projected tokens stable for active actions and restores the Python DTO', {
+test('interaction history owner-scopes prompts, keeps projected tokens stable for active actions and restores the DTO', {
   skip: !databaseUrl && 'set GUGU_WEBUI_TEST_DATABASE_URL to run isolated PostgreSQL integration',
 }, async () => {
   const schema = `gugu_interaction_history_${randomUUID().replaceAll('-', '')}`

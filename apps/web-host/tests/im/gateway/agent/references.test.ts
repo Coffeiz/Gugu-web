@@ -18,7 +18,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const entry = (message: CanonicalMessage): MessageEntry => ({ entryId: 'synthetic-entry', sequence: 1, revision: 0,
   source: 'attachment', persistencePolicy: 'already_persisted', message })
 const attachment = () => ({ attach_id: 'synthetic-attachment', name: '合成图片', ext: 'png', mime: 'image/png', kind: 'image',
-  size: png.length, storage_key: `${owner}/.chat_staging/synthetic.png`, platform: 'telegram', state: 'attached',
+  size: png.length, storage_key: `${owner}/.chat_attachments/synthetic.png`, platform: 'telegram', state: 'attached',
   extra: { im_ingress_scope: imAttachmentScopeKey(scope) }, message_id: 11, duration: null })
 const ref = () => ({ type: 'attachment_ref', attach_id: 'synthetic-attachment', name: '合成图片', ext: 'png', mime: 'image/png', kind: 'image', size_bytes: png.length })
 const failure = (error: unknown) => {

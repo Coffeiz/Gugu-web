@@ -7,7 +7,7 @@ import { createPostgresMindReferenceSuggestionPorts } from '../../src/modules/mi
 
 const ownerId = 'd1e37042-3229-4cbe-a260-a63dcb95e001'
 
-test('recent suggestions return owner-scoped resource categories in Python order and enforce the aggregate cap', async () => {
+test('recent suggestions return owner-scoped resource categories in contract order and enforce the aggregate cap', async () => {
   const calls: Array<{ sql: string; values?: unknown[] }> = []
   const pool = {
     async query(sql: string, values?: unknown[]) {

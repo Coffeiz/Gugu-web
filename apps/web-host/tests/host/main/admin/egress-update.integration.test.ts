@@ -1,5 +1,5 @@
-import {execFileSync} from 'node:child_process'
-import {resolve} from 'node:path'
+import {createSafeEgressSettingsReader} from '../../../../src/modules/admin/network.js'
+import {decryptEncryptedString} from '../../../../src/adapters/security/encrypted-string.js'
 import type {LightMyRequestResponse} from 'fastify'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
@@ -19,8 +19,8 @@ async function freePort(): Promise<number> {
   return address.port
 }
 
-test('生产Host安全出站PATCH只写指定段并由真实Python消费者解密使用',async()=>{
- assert.ok(databaseUrl);const python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(python)
+test('生产Host安全出站PATCH只写指定段并由运行时读取器解密使用',async()=>{
+ assert.ok(databaseUrl)
  const root=await mkdtemp(join(tmpdir(),'egress-main-')),path=join(root,'override.json')
  let host:Awaited<ReturnType<typeof startServer>>|undefined
  try{
@@ -34,7 +34,13 @@ test('生产Host安全出站PATCH只写指定段并由真实Python消费者解�
   const response:LightMyRequestResponse=await host.app.inject({method:'PATCH',url,headers,payload:{enabled:'YES',proxy_url:'http://proxy.example:3128/',proxy_username:'synthetic-user',proxy_password:'synthetic-password'}})
   assert.equal(response.statusCode,200,response.body);assert.deepEqual(response.json(),{enabled:true,proxy_url:'http://proxy.example:3128',has_auth:true});assert.equal(response.body.includes('synthetic-password'),false)
   const saved=JSON.parse(await readFile(path,'utf8'));assert.deepEqual(saved.db,document.db);assert.deepEqual(saved.llm_presets,document.llm_presets);assert.ok(saved.safe_egress.proxy_auth_secret.startsWith('gcm1:'));assert.equal((await readFile(path,'utf8')).includes('synthetic-password'),false)
-  const consume=(auth:string[]|null)=>assert.equal(execFileSync(python,[resolve('tests/admin/fixtures/safe_egress_consumer.py'),'--allow-isolated-test-config',path],{cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:resolve('../../backend')},input:JSON.stringify({proxy_url:'http://proxy.example:3128',auth}),encoding:'utf8'}).trim(),'accepted')
+  const read=createSafeEgressSettingsReader({},path)
+  const consume=(auth:string[]|null)=>{
+   const {proxy_url,proxy_auth_secret}=read()
+   assert.equal(proxy_url,'http://proxy.example:3128')
+   if(!auth)return assert.equal(proxy_auth_secret,'')
+   assert.deepEqual(JSON.parse(decryptEncryptedString('synthetic-egress-secret',proxy_auth_secret)),{username:auth[0],password:auth[1]})
+  }
   consume(['synthetic-user','synthetic-password'])
   assert.equal((await host.app.inject({method:'PATCH',url,headers,payload:{proxy_username:'changed-user'}})).statusCode,200);consume(['changed-user','synthetic-password'])
   assert.equal((await host.app.inject({method:'PATCH',url,headers,payload:{clear_credentials:true}})).json().has_auth,false);consume(null)

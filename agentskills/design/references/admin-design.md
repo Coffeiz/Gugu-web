@@ -371,4 +371,4 @@ font-size: 12px; color: rgba(255,255,255,0.35); min-width: 60px; text-align: cen
 ```
 
 Dev 服务器：端口 `5174`，直接打开 `/login`（独立 `vite.admin.config.js`）
-Build 输出：`dist/admin/`，可独立部署到任意 nginx 路径
+构建产物在 `apps/ui/dist/admin/`，由 Web Host 在 `/admin/` 提供。主站与 Admin 共用宿主，分别加载自己的入口。

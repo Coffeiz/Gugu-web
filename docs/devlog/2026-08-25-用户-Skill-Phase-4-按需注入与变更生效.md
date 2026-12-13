@@ -1,5 +1,7 @@
 # 开发记录 · 2026-08-25 · 用户 Skill Phase 4 按需注入与变更生效
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 2026-08-25 · 用户 Skill Phase 4 按需注入与变更生效
 
 - 用户 Skill metadata 现在按 owner 合并到每次运行的 Capability Snapshot；首轮目录只包含简介，不加载 Skill 正文。

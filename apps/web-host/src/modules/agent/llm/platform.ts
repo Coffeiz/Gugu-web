@@ -55,7 +55,7 @@ function parseBoolean(value: unknown): boolean {
   throw new Error('BYOK运行策略布尔值无效')
 }
 
-/** Resolve trusted platform model settings. Precedence matches Python: defaults < environment < config override. */
+/** 可信平台模型配置的优先级为默认值、环境变量、配置覆盖。 */
 export function resolvePlatformModelSettings(document: RecordValue, env: NodeJS.ProcessEnv): PlatformModelSettings {
   const defaults: RecordValue = {
     provider: 'qwen', api_key: '', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-max',

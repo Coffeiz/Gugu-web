@@ -74,10 +74,10 @@ export class WorkerConsumer {
 
   constructor(private readonly options: WorkerConsumerOptions) {
     this.admission = new WorkerAdmission(options.concurrency)
-    const pythonCapacity = Math.min(128, Math.max(1, options.concurrency * 2))
-    this.pendingCapacity = options.pendingCapacity ?? pythonCapacity
-    if (!Number.isSafeInteger(this.pendingCapacity) || this.pendingCapacity < 1 || this.pendingCapacity > pythonCapacity)
-      throw new RangeError('pendingCapacity 必须在 1 到 Python 并发准入上限之间')
+    const maxPendingCapacity = Math.min(128, Math.max(1, options.concurrency * 2))
+    this.pendingCapacity = options.pendingCapacity ?? maxPendingCapacity
+    if (!Number.isSafeInteger(this.pendingCapacity) || this.pendingCapacity < 1 || this.pendingCapacity > maxPendingCapacity)
+      throw new RangeError('pendingCapacity 必须在 1 到 并发准入上限之间')
     this.leaseSeconds = options.leaseSeconds ?? 120
     this.completedSeconds = options.completedSeconds ?? 3600
     this.staleAfterMs = options.staleAfterMs ?? 60_000

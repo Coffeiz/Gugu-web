@@ -31,7 +31,7 @@ function content(raw) {
         return undefined;
     }
 }
-/** 与Python一致递归兼容旧卡片和CardKit2.0，仅抽取markdown/text可读节点。 */
+/** 兼容两代卡片，只递归抽取 Markdown 和文本节点。 */
 export function extractFeishuCardText(value) {
     const parts = [];
     let nodes = 0;

@@ -9,7 +9,7 @@ type Actor = Parameters<typeof imCanUseTool>[0]
 const member: Actor = { allowedToolNames: [], role: 'member', platform: 'qq', chatType: 'group', verifiedOwner: false }
 
 describe('工具发现与派发权限规则', () => {
-  it('旧 Python owner 权限在群聊保留，群成员不能通过白名单提升权限', () => {
+  it('已验证的 owner 权限在群聊保留，群成员不能通过白名单提升权限', () => {
     for (const name of ['get_current_time', 'call_tool', 'search_tools', 'use_skill', 'ask_user'])
       expect(imCanUseTool(member, name)).toBe(true)
     for (const name of ['list_skills', 'create_skill', 'update_skill', 'delete_skill']) {

@@ -25,7 +25,7 @@ export interface OnboardingResetGuideOptions {
   store: OnboardingStore
 }
 
-/** Python 此入口仅要求用户认证，无额外开发者权限；owner 由 Host 注入。 */
+/** 入口要求用户已认证，owner 由宿主注入。 */
 export function registerOnboardingResetGuideRoute(app: FastifyInstance, options: OnboardingResetGuideOptions): void {
   app.post('/api/v1/onboarding/dev/reset-guide', { preHandler: options.requireUser }, request =>
     resetOnboardingGuide(options.store, options.ownerIdFromRequest(request)))

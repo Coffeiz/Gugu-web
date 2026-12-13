@@ -3,25 +3,23 @@ import test from 'node:test'
 import {randomUUID} from 'node:crypto'
 import {mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join,resolve} from 'node:path'
-import {execFileSync} from 'node:child_process'
+import {join} from 'node:path'
+import { initializeTestDatabase } from '../../../helpers/postgres.js'
 import {createServer} from 'node:net'
 import type {LightMyRequestResponse} from 'fastify'
 import {Pool} from 'pg'
 import {startServer} from '../../../../src/main.js'
 import {signedUserToken} from '../../../helpers/auth.js'
-const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redisUrl=process.env.GUGU_WEBUI_TEST_REDIS_URL,python=process.env.GUGU_WEBUI_TEST_PYTHON
+const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redisUrl=process.env.GUGU_WEBUI_TEST_REDIS_URL
 
-test('生产管理员封禁真实认证和SSE失效，解封不恢复旧JWT，审计失败不撤销封禁', {skip:(!databaseUrl||!redisUrl||!python)&&'需要隔离PG/Redis与显式Python'},async()=>{
+test('生产管理员封禁真实认证和SSE失效，解封不恢复旧JWT，审计失败不撤销封禁', {skip:(!databaseUrl||!redisUrl)&&'需要隔离PG/Redis'},async()=>{
  const schema=`ban_host_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:databaseUrl,max:1}),root=await mkdtemp(join(tmpdir(),'gugu-ban-host-'))
  await admin.query(`CREATE SCHEMA "${schema}"`)
  const scoped=new URL(databaseUrl!);scoped.searchParams.set('options',`-c search_path=${schema}`)
  const pool=new Pool({connectionString:scoped.toString(),max:3}),owner=randomUUID(),other=randomUUID(),secret='synthetic-ban-host-secret'
  let host:Awaited<ReturnType<typeof startServer>>|undefined
  try{
-  const env={...process.env,GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:join(root,'nonexistent-config'),PYTHONPATH:'.'}
-  await pool.query(execFileSync(python!,['-c',"from app.models import User,AuditLog; from sqlalchemy.schema import CreateTable; from sqlalchemy.dialects import postgresql; print(';'.join(str(CreateTable(model.__table__).compile(dialect=postgresql.dialect())) for model in [User,AuditLog]))"],{encoding:'utf8',cwd:resolve('../../backend'),env}))
-  await pool.query('CREATE TABLE user_bots(id integer,user_id uuid,platform text,enabled boolean)')
+  await initializeTestDatabase(pool)
   for(const [id,name] of [[owner,'小北'],[other,'小月']])await pool.query("INSERT INTO users(id,username,email,hashed_password,is_active,account_status,security_version,is_developer,created_at) VALUES($1,$2,$3,'synthetic-not-a-password',true,'active',1,false,clock_timestamp())",[id,name,`${id}@example.invalid`])
   const override=join(root,'config.json');await writeFile(override,'{}')
   const socket=createServer();await new Promise<void>(resolve=>socket.listen(0,'127.0.0.1',resolve));const address=socket.address();assert.ok(address&&typeof address!=='string');const port=address.port;await new Promise<void>(resolve=>socket.close(()=>resolve()))

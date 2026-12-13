@@ -23,7 +23,7 @@ test('repeating schedule end is inclusive and naive timestamps mean UTC', () => 
   assert.equal(scheduleStatus(task({ end_at: '2026-09-05T12:00:00', enabled: false }), now), 'ended')
 })
 
-test('task schedule kind rejects invalid persisted values with Python-compatible field error', () => {
+test('task schedule kind rejects invalid persisted values with compatible field error', () => {
   assert.equal(taskScheduleKind(task({ schedule_kind: 'cron' })), 'cron')
   assert.throws(
     () => taskScheduleKind(task({ schedule_kind: 'weekly' })),

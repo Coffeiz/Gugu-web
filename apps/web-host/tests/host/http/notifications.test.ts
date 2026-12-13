@@ -106,7 +106,7 @@ test('notification routes reject malformed limits and read IDs without calling p
   }
 })
 
-test('notification list accepts signed integer limits and applies Python service bounds', async () => {
+test('notification list accepts signed integer limits and applies service bounds', async () => {
   const receivedLimits: number[] = []
   const app = makeApp({
     list: async (_ownerId, _createdAt, limit) => { receivedLimits.push(limit); return [] },

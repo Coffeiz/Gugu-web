@@ -1,5 +1,7 @@
 # Qwen、GLM 与 DeepSeek description 模式 20 轮连续会话测试报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 ## 测试结论
 
 本报告只记录 2026-08-30 本次新测试，不包含历史基线数据。三组测试均使用 devserver 真实 provider、真实 `LLMRunner` 和同一套连续 session 脚本；工具分发被拦截为 no-op，不写入业务数据。

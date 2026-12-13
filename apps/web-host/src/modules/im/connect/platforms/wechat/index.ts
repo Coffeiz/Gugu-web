@@ -6,7 +6,7 @@ import {createWechatPairing,WechatConnectionError,type WechatPairingOptions} fro
 import {insertUserBot,invalidateOwnerImSnapshots} from '@gugu/core/im/user-bot-create'
 import {createRedisExpiringValueStore} from '../../../../../adapters/cache/redis-events.js'
 
-/** 与Python一致固定官方iLink目标；合成服务只由测试依赖或隔离代理提供。 */
+/** 固定官方iLink目标；合成服务只由测试依赖或隔离代理提供。 */
 export function createWechatConnectHostOptions(env:NodeJS.ProcessEnv,redisUrl:string){
  return {portalBase:'https://ilinkai.weixin.qq.com',allowLocal:false,stateAvailable:Boolean(redisUrl),transport:new NodeProviderTransport({environment:()=>env}),store:createRedisExpiringValueStore(redisUrl),generateId:()=>randomUUID().replaceAll('-',''),randomUin:()=>randomInt(0xFFFFFFFF)}
 }

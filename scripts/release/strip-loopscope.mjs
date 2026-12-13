@@ -30,7 +30,7 @@ export function stripWebLoopScope(workspace) {
   writeFileSync(join(modules, 'trace.js'), 'export function createWebLoopScopeTrace() {}\n')
   writeFileSync(join(modules, 'proxy.js'), 'export function registerLoopScopeProxyRoutes() {}\n')
   stripPackage(join(host, 'package.json'))
-  for (const base of [workspace, host]) {
+  for (const base of [workspace, host, join(workspace, 'node_modules/.pnpm')]) {
     rmSync(join(base, 'node_modules/@gugu/loopscope'), { recursive: true, force: true })
   }
 }

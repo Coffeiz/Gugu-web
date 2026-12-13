@@ -9,10 +9,8 @@ import {
 } from '@/composables/calendar/useEventEditForm'
 import type { EventDraft } from '@/composables/calendar/useEventEditForm'
 import type { CalendarRenderItem, CalendarTimeSelection } from '@/views/Calendar/domain/calendarTypes'
-import type { components } from '@/types/api'
+import type { EventResponse } from '@/types/api'
 import { InteractionSync } from '@/interaction/sync/InteractionSync'
-
-type EventResponse = components['schemas']['EventResponse']
 
 interface NewEventForm extends EventDraft {}
 

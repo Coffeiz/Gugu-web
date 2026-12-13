@@ -97,7 +97,7 @@ test('search_conversations 经 Host 适配器和真实工具分派查询 owner �
     assert.equal(foreignHistory.kind === 'completed' && foreignHistory.successful, false)
     assert.match(JSON.stringify(foreignHistory), /对话不存在或不属于你/u)
 
-    // Python 基准允许搜索被 baseline 压缩前仍保留的历史，并把 SQL LIKE 元字符视作字面词。
+    // 允许搜索被 baseline 压缩前仍保留的历史，并把 SQL LIKE 元字符视作字面词。
     const literalHistory = await registry.tools.dispatch({ id: 'literal-1', name: 'search_conversations', input: { queries: ['100%_完成'] } }, scope)
     assert.equal(literalHistory.kind === 'completed' && literalHistory.successful, true)
     assert.deepEqual(literalHistory.kind === 'completed' ? (literalHistory.value as { matches: Array<{ session_id: number; match: { snippet: string } }> }).matches.map(row => ({ session_id: row.session_id, snippet: row.match.snippet })) : [], [
@@ -215,7 +215,7 @@ test('search_conversations 每个会话先取最新命中，避免同会话消�
     assert.equal(result.kind === 'completed' && result.successful, true)
     assert.deepEqual(result.kind === 'completed' ? (result.value as { matches: Array<{ session_id: number }> }).matches.map(row => row.session_id) : [], [51, 52])
 
-    // 工具消息不再属于 Python 会话 RAG 来源；重建必须给旧消息索引写墓碑。
+    // 工具消息不再属于会话 RAG 来源；重建必须给旧消息索引写墓碑。
     await fixtureDb.updateTable('conversation_messages').set({ role: 'tool' }).where('session_id', '=', 51).execute()
     await fixtureDb.updateTable('conversation_messages').set({ role: 'tool' }).where('session_id', '=', 52).execute()
     await enqueueAgentRagRebuild(runtime.db, runtime.backend, owner, 'conversation')

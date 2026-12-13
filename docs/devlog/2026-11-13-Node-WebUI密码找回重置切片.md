@@ -1,5 +1,7 @@
 # Node WebUI 密码找回与重置切片
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 改动
 
 - 将 `/api/v1/auth/forgot-password` 和 `/api/v1/auth/reset-password` 接入 Node Host，邮件发送使用 SMTP；找回请求保持未知账户与发送失败的统一响应，并只向已注册账户返回掩码邮箱。

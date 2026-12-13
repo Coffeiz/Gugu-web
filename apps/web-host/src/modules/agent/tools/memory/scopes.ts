@@ -81,7 +81,7 @@ export function createPostgresAgentImMemoryContextReader(pool: Pick<Pool, 'query
 }
 
 /**
- * 复刻 Python resolve_memory_query_scopes：IM 上下文必须来自可信 Host，
+ * 解析记忆检索范围时，IM 上下文必须来自可信 Host，
  * 跨群范围只能从当前 owner 的 reflection cursor 推导，模型不能提交群/成员 ID。
  */
 export function createPostgresAgentMemoryScopeResolver(db: unknown, options: {

@@ -214,7 +214,7 @@ test('可信准入只复核当前权限和历史，不把已排队文本再次�
   assert.equal(f.db().messages.length, 1);
 });
 
-test('正式群策略保持Python飞书nullable默认、read依赖需at及微信不开放群的边界', async () => {
+test('正式群策略保持飞书nullable默认、read依赖需at及微信不开放群的边界', async () => {
   const cases = [
     { platform: 'feishu' as const, policy: { feishu_group_chat_enabled: null, group_read_enabled: true }, reply: true, passive: false },
     { platform: 'feishu' as const, policy: { feishu_group_chat_enabled: false }, reply: false, passive: false },

@@ -1,5 +1,7 @@
 # Node WebUI 用户 SMTP 配置切片
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 目标与范围
 
 迁移用户 SMTP 配置读取与保存：`GET /api/v1/preferences/smtp`、`PUT /api/v1/preferences/smtp`。配置与测试发送现已分别迁移；邮件预览接口仍待迁移，详见[SMTP 测试发送切片](./2026-11-14-Node-WebUI用户SMTP测试发送切片.md)。WebUI OSS 不属于 Gugu 2.0 支持范围。

@@ -11,7 +11,7 @@ export interface AgentSessionStatePorts {
   isActive(sessionId: number, ownerId: string): Promise<boolean>
 }
 
-/** 读取与 Python get_session_state 相同的 owner 快照，并按恢复后刷新、再检查运行态的顺序执行。 */
+/** 读取当前会话的 owner 快照，并按恢复后刷新、再检查运行态的顺序执行。 */
 export function createAgentSessionStateReader(ports: AgentSessionStatePorts) {
   return async (rawOwnerId: string, sessionId: number) => {
     const ownerId = dataContext(rawOwnerId).ownerId

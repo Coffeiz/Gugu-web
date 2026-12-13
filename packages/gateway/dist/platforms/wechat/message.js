@@ -37,7 +37,7 @@ export function extractWechatQuote(refMessage) {
         return { quotedText: '[视频消息]', mediaItems: [] };
     return { quotedText: title || '[微信暂不支持消息引用识别]', mediaItems: [] };
 }
-/** 保留Python int转换语义；超出JS精确整数范围的值拒绝用作消息顺序。 */
+/** 消息顺序拒绝超出安全整数范围的值。 */
 export function wechatPlatformSentMs(message) {
     const value = message.create_time_ms;
     if (typeof value !== 'number' && typeof value !== 'string')
@@ -80,7 +80,7 @@ export function parseWechatMessage(message, options) {
     if (voices.length)
         body = (body ? body + '\n\n' : '') + voices.join('\n\n');
     const nonText = items.filter(item => item.type !== 1 && item.type !== 3);
-    // 与Python一致：空正文/无当前媒体在引用解析之前早退，不能只凭引用启动Agent。
+    // 空正文且无当前媒体时在解析引用前返回，不能只凭引用启动 Agent。
     if (!body && !nonText.length)
         return null;
     let quote = { quotedText: null, mediaItems: [] };

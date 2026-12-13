@@ -18,7 +18,7 @@ function recordingPool(rows: Array<{ rows: unknown[]; rowCount: number }>) {
   return { pool, calls }
 }
 
-test('workspace list projects owner data, disabled rows and Python preference defaults', async () => {
+test('workspace list projects owner data, disabled rows and preference defaults', async () => {
   const db = recordingPool([
     { rows: [{ data_json: JSON.stringify({ shell_enabled: true, automatic_mode_enabled: true }) }], rowCount: 1 },
     { rows: [
@@ -78,7 +78,7 @@ test('workspace list projects owner data, disabled rows and Python preference de
   assert.match(db.calls[2]!.sql, /WHERE user_id = \$1 AND workspace_id IS NOT NULL/)
 })
 
-test('workspace list falls back to Python shell defaults for malformed preference JSON', async () => {
+test('workspace list falls back to shell defaults for malformed preference JSON', async () => {
   const db = recordingPool([
     { rows: [{ data_json: '{invalid json' }], rowCount: 1 },
     { rows: [], rowCount: 0 },

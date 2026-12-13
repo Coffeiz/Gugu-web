@@ -30,7 +30,7 @@ export async function createFeishuConnection(options) {
     };
     const dispatcher = new EventDispatcher({ logger, loggerLevel: LoggerLevel.trace });
     function matchesApp(data) {
-        // SDK将schema2 header合并到业务event，沿用Python存在app_id时验证实例归属。
+        // SDK 将事件头合并到业务事件，有 app_id 时需核验实例归属。
         if (object(data) && data.app_id && data.app_id !== options.appId) {
             options.report?.('misrouted-event');
             return false;

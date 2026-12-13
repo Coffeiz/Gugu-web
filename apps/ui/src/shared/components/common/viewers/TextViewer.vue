@@ -106,7 +106,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, computed, defineAsyncComponent, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import type { EditorView } from '@codemirror/view'
+import { ref, shallowRef, watch, nextTick, computed, defineAsyncComponent, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import DocumentFindBar from './DocumentFindBar.vue'
@@ -433,7 +434,8 @@ const editText  = ref('')
 const saving    = ref(false)
 const saveError = ref('')
 
-const cmView       = ref<any>(null)   // 当前 CodeMirror 的 EditorView 实例（@ready 拿到；EditorView 动态导入，标 any）
+// CodeMirror 通过对象身份定位文档节点，选区查询不能让 Vue 深度代理视图树。
+const cmView = shallowRef<EditorView | null>(null)
 const cmExtensions = ref<any[]>([])     // 基础扩展 + 按需加载的语言扩展（CM6 扩展类型复杂，标 any）
 let editorFind: typeof import('./documentFindEditor') | undefined
 const findAvailable = computed(() => !loading.value && !error.value && !isHtmlFile.value && (isMarkdownFile.value || isCodeExt.value))
@@ -513,7 +515,7 @@ function readFileSelection() {
   }
 }
 
-function onCmReady({ view }: { view: any }) {
+function onCmReady({ view }: { view: EditorView }) {
   cmView.value = view
   const revision = loadRevision
   requestAnimationFrame(() => {

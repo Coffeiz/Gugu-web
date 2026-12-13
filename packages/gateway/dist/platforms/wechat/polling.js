@@ -105,7 +105,7 @@ export async function connectWechatPolling(options) {
                         await options.enqueue(payload, signal, files);
                         signal.throwIfAborted();
                     }
-                    // 与旧Python先推进cursor不同：入队失败不承认整个响应已消费。
+                    // 入队失败时不能把整个响应标记为已消费。
                     // 崩溃/重读可能重复投递前半批消息，enqueue必须以平台/bot/chat/事件原子去重。
                     const nextCursor = response.get_updates_buf;
                     if (typeof nextCursor === 'string' && nextCursor && nextCursor !== cursor) {

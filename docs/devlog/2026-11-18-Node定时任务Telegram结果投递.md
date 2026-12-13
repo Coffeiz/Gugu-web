@@ -1,5 +1,7 @@
 # Node 定时任务 Telegram 结果投递
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 本切片对照 `backend/app/scheduled_tasks.py` 的 `deliver_to_channels`、`_persist_push_im`、`_deliver_im_files`，以及 `backend/tests/scheduling/tasks/test_scheduled_delivery_targets.py` 的渠道与附件失败语义。旧实现将 Telegram 列为显式 IM 渠道，文字发送成功后继续发送 `send_file` 产生的附件；任一附件未送达会返回“文字已发送，附件发送失败”，避免一次性任务被当作成功删除。
 
 ## 实现

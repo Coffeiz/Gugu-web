@@ -14,7 +14,7 @@ This document defines the visual implementation rules for the Gugu frontend. Whe
 Global styles enter only through:
 
 text
-frontend/src/assets/styles/global.css
+apps/ui/src/shared/assets/styles/global.css
 └── variables.css
     ├── tokens/index.css
     │   ├── foundation/index.css
@@ -29,7 +29,7 @@ frontend/src/assets/styles/global.css
     ├── bridges/index.css
     └── adoption/index.css
 
-The responsibilities are defined in frontend/src/assets/styles/STYLE-OWNERS.md:
+The responsibilities are defined in apps/ui/src/shared/assets/styles/STYLE-OWNERS.md:
 
 - tokens defines variables, not business-node DOM state.
 - theme-refinements.css maps themes to semantic roles; it does not own business component paint.
@@ -85,13 +85,13 @@ Hover changes the component surface itself. Do not place an overlay over text or
 2. Choose the lowest correct layer: foundation for scales, theme for material, palette for color bases, semantic for product roles, and component for component states.
 3. Check Aero/Mono, Light/Dark, and every supported palette.
 4. Define the complete state group and consume it from the owning component. Remove old aliases and duplicate rules.
-5. Register the name, variable, category, type, and usage in frontend/src/views/Design/data/tokenCatalog.ts. The catalog stores metadata only, not copied CSS values.
+5. Register the name, variable, category, type, and usage in apps/ui/src/shared/views/Design/data/tokenCatalog.ts. The catalog stores metadata only, not copied CSS values.
 6. Add a real sample or index entry to /design and verify it uses the actual token.
 7. Add or update component/CSS tests and run typecheck, affected tests, and build checks.
 
 ## The /design Page
 
-/design is an authenticated route. Its entry is frontend/src/views/Design/index.vue and its main view is DesignSystemPage.vue. It is a runtime viewer and interactive sample page.
+/design is an authenticated route. Its entry is apps/ui/src/shared/views/Design/index.vue and its main view is DesignSystemPage.vue. It is a runtime viewer and interactive sample page.
 
 It currently provides:
 
@@ -112,7 +112,7 @@ If an editor is added in the future, it must produce a reviewed code change or d
 
 ## Shared Component Selection
 
-The complete directory and extraction rules are in frontend/src/components/common/README.md.
+The complete directory and extraction rules are in apps/ui/src/shared/components/common/README.md.
 
 | Category | Components | Use |
 |---|---|---|

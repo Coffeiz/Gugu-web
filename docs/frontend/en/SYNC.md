@@ -4,7 +4,7 @@
 
 Use one model for immediate local feedback, server persistence, failure rollback, and multi-client events. Pages must not maintain separate optimistic-update and refresh-suppression implementations.
 
-The shared entry point is frontend/src/interaction/sync/InteractionSync.ts. Business code supplies apply, rollback, and request behavior. InteractionSync owns mutation identity, client identity, and intent lifecycle.
+The shared entry point is apps/ui/src/shared/interaction/sync/InteractionSync.ts. Business code supplies apply, rollback, and request behavior. InteractionSync owns mutation identity, client identity, and intent lifecycle.
 
 ## When to Use It
 

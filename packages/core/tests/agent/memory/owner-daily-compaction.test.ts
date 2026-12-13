@@ -79,7 +79,7 @@ test('历史参考按content_hash去重、最多10条，忽略无正文并明确
  assert.equal(renderOwnerDailyEventReferences([{text:'相同正文'},{text:'相同正文'}]).split('\n').filter(line=>line.startsWith('## ')).length,1)
 })
 
-test('历史参考总渲染正文预算6000码点含标题，不拆Unicode，标记与分隔符合Python独立开销',()=>{
+test('历史参考总渲染正文预算6000码点含标题，不拆Unicode，标记与分隔单独计入开销',()=>{
  const rendered=renderOwnerDailyEventReferences([{title:'甲',text:'😀'.repeat(7000),content_hash:'large'},{title:'乙',text:'不得超预算'}])
  const prefix='【历史事件参考，仅用于去重和背景核对】\n\n',body=rendered.slice(prefix.length)
  assert.equal(Array.from(body).length,6000);assert.ok(body.endsWith('😀'));assert.ok(!rendered.includes('不得超预算'))

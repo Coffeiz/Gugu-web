@@ -1,39 +1,14 @@
-# Agent System Architecture
+# Agent architecture
 
-## Principles
+[Index](00-INDEX.md) · [简体中文](../02-ARCHITECTURE.md)
 
-1. Keep channel adapters separate from Agent orchestration.
-2. Treat canonical history as the semantic source of tool, interaction, and message facts.
-3. Enforce permissions in backend code; prompts never grant capabilities.
-4. Assemble Snapshot, History, RAG, Memory, Knowledge, and the current message in one context pipeline.
-5. Keep confirmation UX separate from the real Shell, identity, network, and quota boundaries.
+Both hosts use [Core](../../../packages/core/src/agent/). `runtime.ts` composes dependencies, `chat-service.ts` orchestrates chat, `runner.ts` prepares execution and `core.ts` advances model rounds. `run/` owns lifecycle, events, leases, checkpoints and recovery.
 
-## Layers
+| Boundary | Responsibility |
+| --- | --- |
+| [Web Host](../../../apps/web-host/src/) | Fastify, authentication, PostgreSQL transactions, Redis coordination, process lifecycle and delivery. |
+| [Desktop](../../../apps/desktop/src/main/) | Electron main process and local Core host, trusted account selection, SQLite, native files and OS permissions. |
+| [Gateway](../../../packages/gateway/) | Platform transport and message adaptation. The host binds identity before the [IM scene](../../../packages/core/src/agent/scenes/) runs. |
+| [UI](../../../apps/ui/) | Shared views consume host results through the appropriate transport. |
 
-Web / QQ / WeChat / Feishu / Telegram / scheduled jobs
-  -> Gateway / Router
-  -> ConversationSession
-  -> Agent orchestration: Run -> Round -> Tool loop
-  -> Context / Capability / Provider
-  -> business tools and sandboxd
-  -> PostgreSQL / Redis / storage
-  -> LoopScope / usage / audit
-
-## Service Ownership
-
-- gugu-backend provides FastAPI APIs and the Web Agent path.
-- gugu-worker consumes IM messages and runs the shared Agent loop.
-- gugu-gateway manages external gateway connections and processes.
-- RAG orchestration and indexing lifecycle run in Python; the Cython kernel provides lexical retrieval and ranking.
-- LoopScope collects development traces without blocking business requests.
-- sandboxd executes Shell commands within the container and quota boundary.
-
-## Module Boundaries
-
-Gateway normalizes platform messages, attachments, identity, and sessions. Orchestration owns Run/Round lifecycle, tool loops, cancellation, retries, and persistence. Context owns context assembly and budget handling. Capability owns registration, filtering, schemas, and dispatch guards. Providers translate canonical context to vendor protocols and back.
-
-RAG, Memory, and Knowledge return structured context to the Context layer and must not bypass ownership checks. Tool execution follows:
-
-schema validation -> ownership/permission -> confirmation -> business service or sandboxd -> canonical result -> history and channel event
-
-Components must not duplicate protocol, authentication, CSRF, client identity, or error conversion.
+Keep common invariants, validation and lifecycle rules in Core. Inject storage, credentials and platform I/O through host ports. A [scene](../../../packages/core/src/agent/scenes/README.md) can narrow access. Model text and client-supplied IDs cannot grant access. Use the [migration contract](../../../packages/database/README.md) for cross-host changes. Observation is optional and cannot block delivery.

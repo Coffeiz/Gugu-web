@@ -53,8 +53,8 @@ export type RagSourceRecord = {
   updated_at?: string;
   metadata?: Record<string, string | number | boolean | null>;
   /**
-   * 稳定版本号的输入字段（与 Python text_version 的 version_parts 对齐）；
-   * 提供时由 worker 计算与 Python text_version 逐位一致的 document_version，
+   * 参与稳定版本号计算的字段；
+   * 提供时由索引任务计算 document_version，
    * 缺省时直接采用 document_version 字段。
    */
   version_parts?: (string | number)[];
@@ -99,7 +99,7 @@ export type RagSearchScope = {
   scope_id?: string;
 };
 
-/** Python 业务层提交给 TS 的完整候选流水线输入。 */
+/** 候选处理的完整输入。 */
 export type RagRankCandidate = {
   id: string;
   source_type: string;
@@ -185,7 +185,7 @@ export type RagRankResult = {
 export type RagQueryEmbeddingSettings = {
   provider: string;
   base_url: string;
-  /** Python 安全校验后固定的目标 IP，阻止直连时 DNS rebinding。 */
+  /** 安全校验后固定目标 IP，防止直连时发生 DNS 重绑定。 */
   pinned_ip: string;
   model: string;
   dimensions: number;

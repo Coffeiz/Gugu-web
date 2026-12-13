@@ -49,6 +49,6 @@ export interface TelegramInboundPayload extends ObjectValue {
 }
 export declare function telegramEntityText(text: string, entity: ObjectValue): string;
 export declare function normalizeTelegramCommand(text: string, entities: readonly unknown[], botUsername: string): readonly [string, string] | null;
-/** 保留 Python parser 的 edited_message 兼容；轮询入口必须另行拒绝编辑事件。 */
+/** 解析器可读取 edited_message，轮询入口必须另行拒绝编辑事件。 */
 export declare function normalizeTelegramMessage(update: ObjectValue, options: TelegramMessageOptions): TelegramInboundPayload | null;
 export {};

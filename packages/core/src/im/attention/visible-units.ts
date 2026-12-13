@@ -17,7 +17,7 @@ const trimChars = new Set(Array.from(' \t\r\n，,。.!！;；:：'))
 const sentenceEnds = new Set(Array.from('。！？!?；;，,\n'))
 const whitespace = (value: string) => strip(value).length === 0
 
-/** 屏蔽代码与引用，同时保留 Python 码点偏移和可见字符位置。 */
+/** 屏蔽代码与引用，同时保留 Unicode 码点偏移和可见字符位置。 */
 export function visibleAttentionUnits(text: string): { units: VisibleAttentionUnit[]; uncertain: boolean; visiblePrefix: number[] } {
   const source = String(text || '')
   const masked = Array.from(source)
@@ -33,7 +33,7 @@ export function visibleAttentionUnits(text: string): { units: VisibleAttentionUn
     }
   }
   mask(patterns[0]!)
-  // 与 Python 的 top-level 分段规则一致：未闭合围栏从开标记处保守截断，
+  // 顶层分段时，未闭合围栏从开标记处保守截断，
   // 包括没有换行、因而不匹配围栏正则的输入。
   if (uncertain) {
     const remaining = masked.join('')

@@ -1,5 +1,7 @@
 # PRD-RAG-7：RAG 全链路 TypeScript 化分阶段迁移
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 1. 状态
 
 **状态：Phase 0–6 已完成（2026-09-09）。写路径已统一走 TS canonical projection，旧 Python 投影、shadow/mode 开关和对应迁移测试已清理；待 devserver 执行一次全量重建以刷新既有索引。**

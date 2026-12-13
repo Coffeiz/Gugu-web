@@ -5,7 +5,7 @@ export interface RelativeReferenceLookup<File, Folder> {
 }
 
 function parts(value: string): string[] | null {
-  // Python urllib.parse.unquote 默认替换非法 UTF-8，保留不完整的百分号序列。
+  // 替换无效 UTF-8 并保留不完整的百分号序列。
   const decoded = value.replace(/(?:%[\da-f]{2})+/gi, run =>
     new TextDecoder().decode(Uint8Array.from(run.slice(1).split('%'), byte => Number.parseInt(byte, 16))))
     .replace(/[\t\r\n]/g, '').replace(/^[\u0000-\u0020]+/, '')
@@ -16,7 +16,7 @@ function parts(value: string): string[] | null {
   return result.length ? result : null
 }
 
-/** 与 Python 文件引用一致：逐段查目录、禁止越过 scope 根，文件匹配优先于同名目录。 */
+/** 文件引用逐段查目录、禁止越过 scope 根，文件匹配优先于同名目录。 */
 export async function resolveRelativeReferences<File, Folder>(
   sourceDirectory: readonly string[], paths: readonly string[], lookup: RelativeReferenceLookup<File, Folder>,
 ): Promise<Array<{ path: string; file: File | null; folder: Folder | null }>> {

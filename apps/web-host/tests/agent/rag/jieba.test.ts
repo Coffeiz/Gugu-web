@@ -15,7 +15,7 @@ test('Host 装配 1.7.7 同版 Jieba 词典与 HMM=false 词项边界', () => {
 test('Host 正式 Jieba 经 Core tokenizer 保持 1.7.7 固定语料词项', async () => {
   const jieba = getAgentRagJieba()
   configureRagJieba(jieba)
-  const fixtureUrl = new URL('../../../../../backend/tests/fixtures/rag_tokenizer_golden.json', import.meta.url)
+  const fixtureUrl = new URL('./tokenizer.json', import.meta.url)
   const cases = JSON.parse(await readFile(fixtureUrl, 'utf8')) as GoldenCase[]
   for (const item of cases) {
     assert.deepEqual(tokenizeRaw(item.text), item.tokens, `tokenizer drift for ${item.text}`)

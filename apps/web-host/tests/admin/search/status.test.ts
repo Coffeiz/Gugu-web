@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {execFileSync} from 'node:child_process'
-import {resolve} from 'node:path'
 import Fastify from 'fastify'
 import {createAdminEmbeddingRebuildStatusReader} from '../../../src/modules/admin/embedding.js'
 import {registerAdminEmbeddingRebuildStatusRoute} from '../../../src/modules/admin/embedding.js'
 import {installHttpErrorHandler} from '../../../src/http/errors.js'
 
-test('管理员状态兼容Python原handler的idle/任意JSON/完整进度，错误终态脱敏',()=>{
- const python=process.env.GUGU_WEBUI_TEST_PYTHON
- assert.ok(python,'需要显式隔离测试Python')
+test('管理员状态保留idle/任意JSON/完整进度，错误终态脱敏',()=>{
  return (async()=>{
   for(const raw of [null,'','{','null','[]','42',JSON.stringify({status:'running',done:3,total:5,tag:'tag',ts:12,message:'进度 /tmp/synthetic-progress'}),JSON.stringify({status:'done',pattern_vectors:4,memory_vectors:8,failed_users:0,rag_failed_users:0,message:'完成',ts:13})]){
    const read=createAdminEmbeddingRebuildStatusReader(async()=>raw)
-   const reference=JSON.parse(execFileSync(python,['-c',"import asyncio,json,os; from app.api.v1 import config; from app.core import redis\nclass Store:\n async def get(self,key):\n  assert key=='emb:rebuild'\n  return json.loads(os.environ['TEST_RAW'])\nredis.get_redis=lambda:Store()\nprint(json.dumps(asyncio.run(config.embedding_rebuild_status())))"],{encoding:'utf8',cwd:resolve('../../backend'),env:{...process.env,GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:'/tmp/nonexistent-admin-rebuild-config',PYTHONPATH:'.',TEST_RAW:JSON.stringify(raw)}}))
-   assert.deepEqual(await read(),reference)
+   const expected=raw===null||raw===''||raw==='{'?{status:'idle'}:JSON.parse(raw)
+   assert.deepEqual(await read(),expected)
   }
   const read=createAdminEmbeddingRebuildStatusReader(async()=>JSON.stringify({status:'error',message:'无法读取 /tmp/synthetic-secret token=syntheticsecretvalue',done:2,total:3,ts:14}))
   const error=await read() as Record<string,unknown>

@@ -14,6 +14,7 @@ import { createSqliteAgentRunCoordination } from '../../../src/agent/run/sqlite-
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
 import { createDesktopAgentSession, listDesktopAgentSessions } from '../../../src/agent/sessions/desktop.js'
 import { createSqlAgentToolEventDetails } from '../../../src/agent/sessions/tool-event-details.js'
+import { initialCheckpoint } from '../../fixtures/run-checkpoint.js'
 import type { RunCheckpoint } from '../../../src/agent/models.js'
 import { initializeSqlite, openSqliteRuntime } from '../../../src/data/sqlite.js'
 
@@ -72,11 +73,13 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
         childCheckpoints: {
           async read(identity) {
             if (identity.runId !== child.runId) return null
-            return { identity, round: 1, status: 'completed', displayTimeline: [
-              { kind: 'tool', roundId: `${child.runId}:1`, toolName: 'call_tool', toolStatus: 'success',
+            const at = new Date(0).toISOString()
+            return { ...await initialCheckpoint(identity), round: 1, status: 'completed', displayTimeline: [
+              { kind: 'tool', eventId: 'event-1', runId: identity.runId, sequence: 1, anchorMessageId: null,
+                timelineOrder: null, createdAt: at, updatedAt: at, roundId: `${child.runId}:1`, toolName: 'call_tool', toolStatus: 'success',
                 toolInput: { tool_name: 'shell', arguments: { description: '检查合成目录', command: '合成命令' } },
                 toolResult: '合成原始输出', toolDurationMs: 180 },
-            ] } as RunCheckpoint<unknown>
+            ] } satisfies RunCheckpoint<unknown>
           },
         },
       })

@@ -14,7 +14,7 @@ function fixture(change?: (components: ImHostComponents) => void) {
     async scanDispatch() { calls.push('dispatch') }, async recoverDeliveries() { calls.push('delivery') },
     async pumpPending() { calls.push('pending') }, async pumpInteractions() { calls.push('interaction') }, async close() { calls.push('resources:close') } }
   change?.(components)
-  const runtime = createImHostLifecycle({ ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+  const runtime = createImHostLifecycle({ ownership: { runtime: 'node' },
     async acquire() { calls.push('lease:acquire'); return lease }, async components() { calls.push('resources:create'); return components }, diagnose: code => diagnostics.push(code) })
   return { runtime, components, lease, calls, diagnostics, lose: () => lose() }
 }
@@ -37,33 +37,30 @@ test('保留扫描单独降级/唤醒，关闭先取消并排空维护再释放�
   assert.ok(f.calls.indexOf('resources:close')<f.calls.indexOf('lease:close'))
 })
 
-test('默认Python归属完全不构造Node消费者，不读取连接/配置或启动扫描', async () => {
-  assert.deepEqual(readImRuntimeOwnership({}), { runtime: 'python' })
-  const runtime = createImHostLifecycle({ ownership: readImRuntimeOwnership({}), async acquire() { assert.fail('Python归属不能取Node锁') },
-    async components() { assert.fail('Python归属不能构造Node资源') }, diagnose() { assert.fail('默认关闭不是运行故障') } })
+test('默认关闭时完全不构造Node消费者，不读取连接/配置或启动扫描', async () => {
+  assert.deepEqual(readImRuntimeOwnership({}), { runtime: 'disabled' })
+  const runtime = createImHostLifecycle({ ownership: readImRuntimeOwnership({}), async acquire() { assert.fail('关闭时不能取Node锁') },
+    async components() { assert.fail('关闭时不能构造Node资源') }, diagnose() { assert.fail('默认关闭不是运行故障') } })
   await runtime.start(); await runtime.stop(); assert.equal(runtime.health().status, 'disabled')
 })
 
-test('实际生产bootstrap默认Python归属不访问PG/Core/配置/凭据，普通clear沿既有删除回调', async () => {
+test('实际生产bootstrap默认关闭时不访问PG/Core/配置/凭据，普通clear沿既有删除回调', async () => {
   const { createNodeImHostRuntime } = await import('../../../src/modules/im/gateway/bootstrap.js')
-  const unreachable = new Proxy({}, { get() { assert.fail('默认Python不能触达Node生产依赖') } })
+  const unreachable = new Proxy({}, { get() { assert.fail('默认关闭时不能触达Node生产依赖') } })
   const runtime = createNodeImHostRuntime({ environment: {}, pool: unreachable, deliveryPool: unreachable, core: unreachable,
     secretKey: 'synthetic-key', redisUrl: null, configOverridePath: 'synthetic-must-not-read.json', storageRoot: 'synthetic-must-not-read',
     promptRoot: 'synthetic-must-not-read', publicAppUrl: null, diagnose() { assert.fail('默认关闭不是错误') } } as unknown as Parameters<typeof createNodeImHostRuntime>[0])
   await runtime.start(); assert.equal(runtime.health().status, 'disabled')
   let removed = 0; await runtime.clearOwner('synthetic-owner', async () => { removed++ }); assert.equal(removed, 1)
-  const ports = new Proxy({}, { get() { assert.fail('默认Python删除必须完全交还既有用例') } })
+  const ports = new Proxy({}, { get() { assert.fail('默认关闭时删除必须完全交还既有用例') } })
   assert.equal(await runtime.removeSession('synthetic-owner', 7, ports as Parameters<typeof runtime.removeSession>[2], async () => { removed++; return true }), true)
   assert.equal(removed, 2)
   await runtime.stop()
 })
 
-test('Node交接缺任一Python停机断言时，获取锁与组件构造前拒绝且错误不含环境原值', async () => {
-  for (const flags of [{}, { IM__PYTHON_GATEWAY_STOPPED: 'true' }, { IM__PYTHON_WORKER_STOPPED: 'true' }]) {
-    const runtime = createImHostLifecycle({ ownership: readImRuntimeOwnership({ IM__RUNTIME_OWNER: 'node', ...flags }),
-      async acquire() { assert.fail('未交接不能取锁') }, async components() { assert.fail('未交接不能建消费者') }, diagnose() {} })
-    await assert.rejects(runtime.start(), { message: 'IM 消费归属尚未切换' })
-  }
+test('IM 仅在显式启用时启动，非法配置报错且不泄露环境值', () => {
+  assert.deepEqual(readImRuntimeOwnership({ IM__RUNTIME_OWNER: ' Node ' }), { runtime: 'node' })
+  assert.deepEqual(readImRuntimeOwnership({ IM__RUNTIME_OWNER: 'disabled' }), { runtime: 'disabled' })
   assert.throws(() => readImRuntimeOwnership({ IM__RUNTIME_OWNER: 'synthetic-private' }), { message: 'IM 消费归属配置无效' })
 })
 
@@ -102,7 +99,7 @@ test('组件启动失败清理已进入start的部分资源，不暴露原始异
 
 test('启动取得归属期间停止，迟到的锁仍释放且不继续构造消费者', async () => {
   let resolve!: (lease: ImHostOwnershipLease) => void, closed = 0
-  const runtime = createImHostLifecycle({ ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+  const runtime = createImHostLifecycle({ ownership: { runtime: 'node' },
     acquire: () => new Promise<ImHostOwnershipLease>(done => { resolve = done }), async components() { assert.fail('停止后不能继续构造') }, diagnose() {} })
   const started = assert.rejects(runtime.start(), { message: 'IM 运行启动未完成' }), stopped = runtime.stop()
   resolve({ lost: new Promise(() => {}), async close() { closed++ } }); await Promise.all([started, stopped])
@@ -122,7 +119,7 @@ const pgUrl = process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 
 test('装配尚未交付组件就清理失败，同样保留消费锁并暴露uncertain', async () => {
   let released = false
-  const runtime = createImHostLifecycle({ ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+  const runtime = createImHostLifecycle({ ownership: { runtime: 'node' },
     acquire: async () => ({ lost: new Promise<void>(() => {}), async close() { released = true } }),
     async components() { throw new ImHostAssemblyCleanupError() }, diagnose() {} })
   await assert.rejects(runtime.start(), { message: 'IM 运行资源清理未完成' })
@@ -155,7 +152,7 @@ test('真实隔离PG：初次握手清理未知后Host保留锁，第二Node仍�
   })
   const idle = () => ({ async start() {}, async stop() {} })
   const runtime = createImHostLifecycle({
-    ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+    ownership: { runtime: 'node' },
     async acquire() { return lease = await acquireImHostOwnership(pool) },
     async components() { return { supervisor, worker: idle(), reflection: idle(),
       async scanDispatch() {}, async recoverDeliveries() {}, async pumpPending() {}, async pumpInteractions() {}, async close() {} } },
@@ -172,7 +169,7 @@ test('真实隔离PG：初次握手清理未知后Host保留锁，第二Node仍�
   }
 })
 
-test('真实隔离PG归属锁：第二Node拒绝，首个释放后可接管，不更改Python或数据库内容', {
+test('真实隔离PG归属锁：第二Node拒绝，首个释放后可接管，不更改数据库内容', {
   skip: !pgUrl && '需要显式隔离PG；不连接用户服务',
 }, async () => {
   const { Pool } = await import('pg'), pool = new Pool({ connectionString: pgUrl, max: 3 })

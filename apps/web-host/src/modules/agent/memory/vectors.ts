@@ -20,7 +20,7 @@ function parseVectors(raw: string | null): unknown {
 }
 
 /**
- * 将 Python memory snapshot 使用的旧向量文件接到 owner-bound BYOK embedding。
+ * 读取已有记忆向量文件，使用绑定到对应 owner 的嵌入模型。
  * 复用 RAG 的固定路径读取、embedding 规则与受控 Provider transport；调用方不能指定 owner 或文件路径。
  */
 export function createAgentMemoryVectorSearchFactory(options: {

@@ -59,7 +59,7 @@ test('GET /api/v1/projects binds the authenticated owner and archived filter', a
   }
 })
 
-test('GET /api/v1/projects/ preserves FastAPI trailing-slash route compatibility', async () => {
+test('项目列表支持末尾带斜杠的路径', async () => {
   let calls = 0
   const app = makeApp(async () => {
     calls += 1

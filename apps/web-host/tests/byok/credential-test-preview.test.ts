@@ -92,7 +92,7 @@ test('共享生图凭据探针只读取所选地区的模型目录，目录没�
   }
 })
 
-test('test-preview preserves Pydantic integer coercion for numeric-string integer fields', async () => {
+test('预设连通性检查将表示整数的字符串转为整数字段', async () => {
   const app = Fastify()
   apps.push(app)
   let receivedId: number | null | undefined
@@ -119,7 +119,7 @@ test('test-preview preserves Pydantic integer coercion for numeric-string intege
   assert.equal(malformed.statusCode, 422)
 })
 
-test('saved credential test rejects exponent-form IDs like FastAPI int path parameters', async () => {
+test('已保存凭据的测试入口拒绝科学计数法 ID', async () => {
   const app = Fastify()
   apps.push(app)
   let reads = 0
@@ -241,7 +241,7 @@ test('BYOK语音草稿经Core DashScope ASR协议发送静音探针且不改写�
   assert.equal(closed, true)
 })
 
-test('百炼语音草稿沿用 Python 的响应字段，地址缺失时不发出请求', async () => {
+test('百炼语音草稿沿用标准的响应字段，地址缺失时不发出请求', async () => {
   let requests = 0
   const probe = createByokCredentialTestProbe({}, {
     createTransport: () => ({
@@ -302,7 +302,7 @@ test('BYOK MiniMax原生ASR通过共享Provider传输上传一分钟内的wav静
   assert.doesNotMatch(body, /synthetic-key/)
 })
 
-test('BYOK深度研究草稿按Python Tavily协议用固定Provider传输发送探针', async () => {
+test('BYOK深度研究草稿按Tavily协议用固定Provider传输发送探针', async () => {
   let captured: ProviderHttpRequest | undefined
   let closed = false
   const probe = createByokCredentialTestProbe({}, {
@@ -334,7 +334,7 @@ test('BYOK深度研究草稿按Python Tavily协议用固定Provider传输发送�
   assert.equal(closed, true)
 })
 
-test('BYOK相似图草稿用有效静态PNG按Python百度协议发起安全探针', async () => {
+test('BYOK相似图草稿用有效静态PNG按百度协议发起安全探针', async () => {
   let captured: ProviderHttpRequest | undefined
   const probe = createByokCredentialTestProbe({}, {
     createTransport: () => ({

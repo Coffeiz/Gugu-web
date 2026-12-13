@@ -109,7 +109,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 function string(value: unknown): string { return typeof value === 'string' ? value : '' }
 
-/** Python `config.test_search` 的配置回退、结果检查与响应文案。 */
+/** `config.test_search` 的配置回退、结果检查与响应文案。 */
 export function createAdminSearchTest(dependencies: {
   readSettings(): AdminSearchTestSettings
   probe(input: { readonly target: AdminSearchTestTarget; readonly provider: string; readonly api_key: string }): Promise<AdminSearchTestProbeResult>

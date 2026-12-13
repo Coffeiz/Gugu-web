@@ -84,7 +84,7 @@ export class ScheduledTaskRunner {
     if (!await this.options.lease.acquire(taskId, owner, this.lockTimeoutMs)) return 'busy'
 
     let startedFor: string | undefined
-    // Python 在获取分布式锁后立即续租，覆盖随后发生的数据库读取和写入。
+    // 获取分布式锁后立即续租，覆盖随后的数据库读写。
     const heartbeat = this.startHeartbeat(taskId, owner)
     try {
       const task = await this.options.repository.getOnce(taskId)

@@ -82,7 +82,7 @@ test('未认证和无效请求不会触发授权操作', async () => {
   } finally { await validated.close() }
 })
 
-test('确认服务不可用保持 Python API 的 503 语义', async () => {
+test('确认服务不可用保持 API 的 503 语义', async () => {
   const app = Fastify()
   registerAgentFilesystemAuthorizationRoutes(app, {
     async requireUser() {},

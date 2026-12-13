@@ -81,7 +81,7 @@ describe('工具注册期公开契约与原子性', () => {
 })
 
 const malformedKeywordCases: [string, unknown][] = [
-  ['Python既有required字符串', { type: 'object', properties: { query: { type: 'string' } }, required: 'query' }],
+  ['已有 required字符串', { type: 'object', properties: { query: { type: 'string' } }, required: 'query' }],
   ['嵌套properties非法type', { type: 'object', properties: { nested: { type: 'object', properties: { value: { type: 'not-a-json-type' } } } } }],
   ['负minLength', { type: 'object', properties: { value: { type: 'string', minLength: -1 } } }],
   ['重复required', { type: 'object', properties: { query: { type: 'string' } }, required: ['query', 'query'] }],

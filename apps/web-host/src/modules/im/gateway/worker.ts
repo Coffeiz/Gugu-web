@@ -27,7 +27,6 @@ export function createNodeImWorker(options: {
   concurrency: number
   batchDelayMs?: number
   /** 部署必须显式停止旧消费者；不同consumer group本身不能防双回复。 */
-  ownership: { runtime: 'node'; pythonGatewayStopped: boolean; pythonImConsumerStopped: boolean }
   diagnose(code: 'queue_unavailable' | 'message_failed', error?: unknown): void
 } & ({ inbound: Pick<ReturnType<typeof createPostgresImInbox>, 'consume'>; commands?: never }
   | { inbound?: never; commands: Commands })) {
@@ -85,8 +84,6 @@ export function createNodeImWorker(options: {
     health() { return { status, messageFailures: consumer.failures } },
     async start() {
       if (loop || status !== 'stopped' || controller.signal.aborted) throw new Error('Node IM 消费者已经启动或停止')
-      if (options.ownership.runtime !== 'node' || options.ownership.pythonGatewayStopped !== true || options.ownership.pythonImConsumerStopped !== true)
-        throw new Error('Node IM 消费归属尚未切换')
       status = 'starting'
       try { if (options.commands) await options.commands.sendCommand(['XGROUP', 'CREATE', NODE_IM_INBOUND_STREAM, group, '0', 'MKSTREAM'], controller.signal) }
       catch (error) {

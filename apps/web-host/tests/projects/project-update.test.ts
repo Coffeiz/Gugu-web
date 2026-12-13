@@ -192,7 +192,7 @@ test('PATCH 按 owner 隔离并用 CAS 将陈旧 version 映射为冲突', async
   assert.equal(fake.events.length, 0)
 })
 
-test('PATCH 缺少 version 时先按 owner 查找项目，且兼容 Python 接受的数字字符串', async () => {
+test('PATCH 缺少 version 时先按 owner 查找项目，且兼容允许的数字字符串', async () => {
   const fake = fakeRuntime()
   const update = createProjectUpdater(fake.runtime)
 
@@ -205,7 +205,7 @@ test('PATCH 缺少 version 时先按 owner 查找项目，且兼容 Python 接�
   assert.equal(response.version, 5)
 })
 
-test('PATCH 先完成 Python schema 校验再查询 owner，并兼容整数/布尔字段的 Pydantic 转换', async () => {
+test('PATCH 先校验输入再查询用户，保留整数和布尔值转换规则', async () => {
   const fake = fakeRuntime()
   const update = createProjectUpdater(fake.runtime)
   const foreignOwnerId = 'ad0902a0-c899-44ee-b180-d54eb04e4604'
@@ -242,7 +242,7 @@ test('PATCH 校验字段、日期和 version 范围；不会部分写入', async
   assert.equal(fake.row.version, 4)
   assert.equal(fake.undo.length, 0)
   assert.equal(fake.events.length, 0)
-  // Python Pydantic 默认忽略额外字段，且 PATCH 的无字段分支不做 version CAS。
+  // 忽略额外字段，PATCH 未提交有效字段时不做版本比对写入。
   const noKnownFields = await update(ownerId, 17, { version: 3, unknownField: true })
   assert.equal(noKnownFields.name, '原项目')
 })

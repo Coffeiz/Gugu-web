@@ -18,8 +18,8 @@ const integerFields = new Set(['session_id', 'key', 'id', 'remove_keys', 'size',
 const floatFields = new Set(['duration'])
 const booleanFields = new Set(['qq_face', 'quoted', 'upload'])
 
-function coercePydanticJsonValues(value: unknown, field = ''): unknown {
-  if (Array.isArray(value)) return value.map((item) => coercePydanticJsonValues(item, field))
+function normalizeQueueFields(value: unknown, field = ''): unknown {
+  if (Array.isArray(value)) return value.map((item) => normalizeQueueFields(item, field))
   if (!value || typeof value !== 'object') {
     if ((integerFields.has(field) || floatFields.has(field)) && typeof value === 'string' && value.trim()) {
       const numeric = Number(value)
@@ -37,7 +37,7 @@ function coercePydanticJsonValues(value: unknown, field = ''): unknown {
     }
     return value
   }
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, coercePydanticJsonValues(item, key)]))
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalizeQueueFields(item, key)]))
 }
 
 function valueAtPath(value: unknown, path: PropertyKey[]): unknown {
@@ -49,7 +49,7 @@ function valueAtPath(value: unknown, path: PropertyKey[]): unknown {
   return current
 }
 
-function pydanticLikeErrors(error: z.ZodError, input: unknown): Array<Record<string, unknown>> {
+function queueValidationErrors(error: z.ZodError, input: unknown): Array<Record<string, unknown>> {
   const output: Array<Record<string, unknown>> = []
   for (const rawIssue of error.issues) {
     const issue = rawIssue as unknown as Record<string, unknown>
@@ -129,8 +129,8 @@ export function registerAgentPendingQueueReplaceRoute(
         return reply.code(422).send({ detail: '队列标识无效' })
       if (queueId.startsWith('session-'))
         return reply.code(409).send({ detail: '会话队列必须使用增量更新' })
-      const parsed = replaceBody.safeParse(coercePydanticJsonValues(request.body))
-      if (!parsed.success) return reply.code(422).send({ detail: pydanticLikeErrors(parsed.error, request.body) })
+      const parsed = replaceBody.safeParse(normalizeQueueFields(request.body))
+      if (!parsed.success) return reply.code(422).send({ detail: queueValidationErrors(parsed.error, request.body) })
       const ownerId = options.userIdFromRequest(request)
       await options.replaceDraft(ownerId, queueId, parsed.data.items)
       return { ok: true, count: parsed.data.items.length }
@@ -149,8 +149,8 @@ export function registerAgentPendingQueuePatchRoute(
       const queueId = request.params.queue_id
       if (!queueId || queueId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(queueId))
         return reply.code(422).send({ detail: '队列标识无效' })
-      const parsed = patchBody.safeParse(coercePydanticJsonValues(request.body))
-      if (!parsed.success) return reply.code(422).send({ detail: pydanticLikeErrors(parsed.error, request.body) })
+      const parsed = patchBody.safeParse(normalizeQueueFields(request.body))
+      if (!parsed.success) return reply.code(422).send({ detail: queueValidationErrors(parsed.error, request.body) })
       const body = parsed.data
       const ownerId = options.userIdFromRequest(request)
       try {

@@ -2,8 +2,8 @@ import { appendFileSync } from 'node:fs'
 
 const stableVersionPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const registries = {
-  ghcr: ['gugu-web', 'gugu-web-backend', 'gugu-web-frontend', 'gugu-sandbox'],
-  dockerHub: ['gugu-web', 'gugu-web-backend', 'gugu-web-frontend', 'gugu-sandbox'],
+  ghcr: ['gugu-web'],
+  dockerHub: ['gugu-web'],
 }
 
 function parseStableVersion(tag) {

@@ -10,7 +10,7 @@ const bot: ImBotAccess = { id: '7', ownerId: 'owner-a', platform: 'qq', ownerPla
 const input: ImActorInput = { ownerId: 'owner-a', botId: '7', platform: 'qq', chatType: 'group', chatId: 'group-a', platformUserId: 'sender-owner', botMentioned: true, mentionsOtherBot: false }
 const resolve = (scope: Parameters<typeof resolveImAccess>[0]) => resolveImAccess(scope, bot)
 
-test('IM展示偏好沿Python默认值，群强制隐藏、飞书私聊强制完整，不改变身份权限',()=>{
+test('IM展示偏好沿默认值，群强制隐藏、飞书私聊强制完整，不改变身份权限',()=>{
   assert.deepEqual(imDisplayPolicy('telegram','c2c',{}),{toolDisplay:'all',showIntermediateReplies:false})
   for(const mode of ['off','slow_only','all'])assert.deepEqual(imDisplayPolicy('telegram','c2c',{im_tool_display_mode:mode,show_intermediate_replies:true}),{toolDisplay:mode,showIntermediateReplies:true})
   assert.deepEqual(imDisplayPolicy('feishu','group',{im_tool_display_mode:'all',show_intermediate_replies:true}),{toolDisplay:'off',showIntermediateReplies:false})

@@ -211,7 +211,7 @@ test('RESTORE 仅恢复相同删除批次、保留物理路径冲突策略并重
   assert.deepEqual(harness.published.slice(-4).map((event: any) => [event.resource, event.operation]), [
     ['projects', 'create'], ['files', 'create'], ['calendar', 'create'], ['scheduled_tasks', 'update'],
   ])
-  assert.equal(harness.undo.length, 0, 'Python restore 不写新的 Undo 操作')
+  assert.equal(harness.undo.length, 0, 'restore 不写新的 Undo 操作')
 })
 
 test('RESTORE 隐藏越权/未删除项目，并对超过 30 天的墓碑返回 410', async () => {

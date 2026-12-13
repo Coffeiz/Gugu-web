@@ -457,7 +457,7 @@ function safeNumber(value: bigint): number {
   return Number(value)
 }
 
-/** 读取 ZIP central directory 的原始条目；JSZip 会按名称折叠重复项，因此在它解压前先保留 Python ZipFile 可见的条目清单。 */
+/** 读取 ZIP central directory 的原始条目；JSZip 会按名称折叠重复项，因此在它解压前先保留 原始条目清单。 */
 function centralDirectory(raw: Buffer): CentralEntry[] {
   const lower = Math.max(0, raw.length - 65_557)
   let eocd = -1

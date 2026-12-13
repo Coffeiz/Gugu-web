@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { RequestContext } from '@gugu/core'
 import type { EventOptions, UserFromRequest, WriteRequestMetadata } from '../../app.js'
-import { parsePythonInteger, writeRequestMetadata } from '../../http/request.js'
+import { parseRequestInteger, writeRequestMetadata } from '../../http/request.js'
 import { registerCalendarSyncRoutes } from './sync/routes.js'
 
 export interface EventUpdateRouteOptions {
@@ -41,8 +41,8 @@ export function registerEventRoutes(
     app.delete('/api/v1/events/:eventId', async (request, reply) => {
       const user = userFromRequest(request)
       const rawId = (request.params as { eventId: string }).eventId
-      const eventId = parsePythonInteger(rawId)
-      const version = parsePythonInteger((request.query as Record<string, unknown>).version)
+      const eventId = parseRequestInteger(rawId)
+      const version = parseRequestInteger((request.query as Record<string, unknown>).version)
       if (eventId === undefined || eventId === null || version === undefined || version === null)
         return reply.code(422).send({ detail: '事件标识或版本无效' })
       await events.delete!(user.requestContext, eventId, version, writeRequestMetadata(request))
@@ -54,7 +54,7 @@ export function registerEventRoutes(
     app.patch('/api/v1/events/:eventId', async (request, reply) => {
       const user = userFromRequest(request)
       const rawId = (request.params as { eventId: string }).eventId
-      const eventId = parsePythonInteger(rawId)
+      const eventId = parseRequestInteger(rawId)
       if (eventId === undefined || eventId === null)
         return reply.code(422).send({ detail: '事件标识无效' })
       return events.update!(
@@ -69,8 +69,8 @@ export function registerEventRoutes(
   app.get('/api/v1/events', async (request, reply) => {
     const user = userFromRequest(request)
     const query = request.query as Record<string, unknown>
-    const year = parsePythonInteger(query.year)
-    const month = parsePythonInteger(query.month)
+    const year = parseRequestInteger(query.year)
+    const month = parseRequestInteger(query.month)
     if (year === null || month === null)
       return reply.code(422).send({ detail: '年份或月份无效' })
     return events.list(user.id, year, month)
@@ -79,7 +79,7 @@ export function registerEventRoutes(
   app.get('/api/v1/events/:eventId', async (request, reply) => {
     const user = userFromRequest(request)
     const rawId = (request.params as { eventId: string }).eventId
-    const eventId = parsePythonInteger(rawId)
+    const eventId = parseRequestInteger(rawId)
     if (eventId === undefined || eventId === null)
       return reply.code(422).send({ detail: '事件标识无效' })
     const event = await events.get(user.id, eventId)

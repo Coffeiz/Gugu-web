@@ -18,7 +18,7 @@ async function withDatabase(work: (pool: Pool) => Promise<void>) {
     max: 3,
   })
   try {
-    // Isolated test copy of the existing Alembic-managed durable queue contract.
+    // 隔离验证持久队列的事务约束。
     await pool.query(`
       CREATE TABLE rag_index_jobs (
         id serial PRIMARY KEY,

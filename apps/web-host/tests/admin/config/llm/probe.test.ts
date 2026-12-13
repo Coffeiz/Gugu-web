@@ -102,7 +102,7 @@ test('能力探测期间预设目的地变化时拒绝回写探测结果', async
   assert.equal(invalidated, 0)
 })
 
-test('Responses 协议只探测 Responses 形状并按 Python 的成功状态语义分类', async () => {
+test('Responses 协议只探测 Responses 形状并按成功状态语义分类', async () => {
   const paths: string[] = []
   const bodies: Array<Record<string, unknown>> = []
   const upstream = createServer((request, response) => {

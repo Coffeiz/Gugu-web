@@ -81,7 +81,7 @@ export function boundedScopeMemory(current: unknown, options: { maxChars?: numbe
   for (const key of ['summary', 'profile', 'pattern', 'memory', 'daily']) {
     const value = source?.[key]
     if (!value) continue
-    const text = typeof value === 'object' ? pythonJson(value) : String(value)
+    const text = typeof value === 'object' ? stringifySpacedJson(value) : String(value)
     const separator = Number(parts.length > 0), label = `${key}: `
     const remaining = maxChars - used - label.length - separator
     if (remaining <= 0) break
@@ -91,12 +91,12 @@ export function boundedScopeMemory(current: unknown, options: { maxChars?: numbe
   return parts.join('\n')
 }
 
-/** Python json.dumps 的默认分隔符会在逗号和冒号后加入一个空格。 */
-function pythonJson(value: unknown): string {
+/** 序列化时在逗号和冒号后保留一个空格。 */
+function stringifySpacedJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
-  if (Array.isArray(value)) return `[${value.map(pythonJson).join(', ')}]`
+  if (Array.isArray(value)) return `[${value.map(stringifySpacedJson).join(', ')}]`
   return `{${Object.entries(value as Record<string, unknown>)
-    .map(([key, item]) => `${JSON.stringify(key)}: ${pythonJson(item)}`)
+    .map(([key, item]) => `${JSON.stringify(key)}: ${stringifySpacedJson(item)}`)
     .join(', ')}}`
 }
 

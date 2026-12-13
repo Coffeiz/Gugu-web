@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {randomUUID,createHash} from 'node:crypto'
-import {execFileSync} from 'node:child_process'
-import {resolve} from 'node:path'
+import { initializeTestDatabase } from '../helpers/postgres.js'
 import {Pool} from 'pg'
 import {createDataImportApplier,createDataImportRollbackCreator,createDataImportRecoverer} from '@gugu/core/data-portability/apply-import'
 import {withPostgresTransaction} from '../../src/adapters/database/postgres-transaction.js'
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex')
 test('真实PG导入确认保护owner/一次性token/模式/互斥/幂等及事务失败回滚',async()=>{
- const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(url);assert.ok(python)
+ const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL;assert.ok(url)
  const schema=`apply_import_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:url,max:1});await admin.query(`CREATE SCHEMA "${schema}"`)
  const pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:4}),owner=randomUUID(),other=randomUUID(),token='synthetic-import-token-12345678901234567890'
  try{
-  await pool.query('CREATE TABLE users(id uuid PRIMARY KEY)');await pool.query('INSERT INTO users VALUES($1),($2)',[owner,other])
-  await pool.query(execFileSync(python,['-c',"from app.models import DataImportJob,DataExportJob;from sqlalchemy.schema import CreateTable;from sqlalchemy.dialects import postgresql;print(';'.join(str(CreateTable(m.__table__).compile(dialect=postgresql.dialect())) for m in [DataImportJob,DataExportJob]))"],{encoding:'utf8',cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:'/tmp/no-apply-config'}}))
+  await initializeTestDatabase(pool,owner,other)
   const insert=async()=>{const id=randomUUID();await pool.query("INSERT INTO data_import_jobs(id,user_id,mode,status,stage,import_token_hash,preview,progress_current,created_at,expires_at,updated_at) VALUES($1,$2,'preflight','preview_ready','preview_ready',$3,'{\"complete\":true,\"conflicts\":{\"total\":0}}',0,clock_timestamp(),clock_timestamp()+interval '1 hour',clock_timestamp())",[id,owner,hash(token)]);return id}
   const apply=createDataImportApplier(work=>withPostgresTransaction(pool,c=>work((sql,args)=>c.query(sql,args))),(sql,args)=>pool.query(sql,args),{verify:(plain,expected)=>hash(plain)===expected})
   const id=await insert();await assert.rejects(()=>apply(other,id,'incremental',token,'synthetic-key'),/找不到此导入任务/);await assert.rejects(()=>apply(owner,id,'incremental','wrong-token-long-enough-123456789012','synthetic-key'),/导入确认令牌无效/);assert.equal((await pool.query('SELECT status FROM data_import_jobs WHERE id=$1',[id])).rows[0].status,'preview_ready')
@@ -29,11 +27,10 @@ test('真实PG导入确认保护owner/一次性token/模式/互斥/幂等及事�
 })
 
  test('真实PG回滚任务保护owner、快照有效期、幂等和跨任务互斥',async()=>{
- const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(url);assert.ok(python)
+ const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL;assert.ok(url)
  const schema=`rollback_import_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:url,max:1});await admin.query(`CREATE SCHEMA "${schema}"`);const pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:4}),owner=randomUUID(),other=randomUUID(),source=randomUUID()
  try{
-  await pool.query('CREATE TABLE users(id uuid PRIMARY KEY)');await pool.query('INSERT INTO users VALUES($1),($2)',[owner,other])
-  await pool.query(execFileSync(python,['-c',"from app.models import DataImportJob,DataExportJob;from sqlalchemy.schema import CreateTable;from sqlalchemy.dialects import postgresql;print(';'.join(str(CreateTable(m.__table__).compile(dialect=postgresql.dialect())) for m in [DataImportJob,DataExportJob]))"],{encoding:'utf8',cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:'/tmp/no-rollback-config'}}))
+  await initializeTestDatabase(pool,owner,other)
   await pool.query("INSERT INTO data_import_jobs(id,user_id,mode,status,stage,rollback_key,rollback_expires_at,progress_current,created_at,updated_at) VALUES($1,$2,'replace','completed','completed','synthetic-snapshot',clock_timestamp()+interval '1 hour',0,clock_timestamp(),clock_timestamp())",[source,owner])
   const rollback=createDataImportRollbackCreator(work=>withPostgresTransaction(pool,c=>work((sql,args)=>c.query(sql,args))),(sql,args)=>pool.query(sql,args),{uuid:randomUUID})
   await assert.rejects(()=>rollback(other,source,'synthetic-rollback-key'),/找不到此导入任务/)
@@ -45,11 +42,10 @@ test('真实PG导入确认保护owner/一次性token/模式/互斥/幂等及事�
  })
 
  test('真实PG显式恢复只重排所属needs_recovery且原子清旧租约与错误',async()=>{
- const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(url);assert.ok(python)
+ const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL;assert.ok(url)
  const schema=`recover_import_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:url,max:1});await admin.query(`CREATE SCHEMA "${schema}"`);const pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:4}),owner=randomUUID(),other=randomUUID(),job=randomUUID()
  try{
-  await pool.query('CREATE TABLE users(id uuid PRIMARY KEY)');await pool.query('INSERT INTO users VALUES($1),($2)',[owner,other])
-  await pool.query(execFileSync(python,['-c',"from app.models import DataImportJob,DataExportJob;from sqlalchemy.schema import CreateTable;from sqlalchemy.dialects import postgresql;print(';'.join(str(CreateTable(m.__table__).compile(dialect=postgresql.dialect())) for m in [DataImportJob,DataExportJob]))"],{encoding:'utf8',cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:'/tmp/no-recover-config'}}))
+  await initializeTestDatabase(pool,owner,other)
   await pool.query("INSERT INTO data_import_jobs(id,user_id,mode,status,stage,staging_key,rollback_key,lease_owner,lease_until,error_code,progress_current,created_at,updated_at) VALUES($1,$2,'replace','needs_recovery','needs_recovery','synthetic-staging','synthetic-snapshot','dead-worker',clock_timestamp()+interval '1 day','replace_needs_recovery',0,clock_timestamp(),clock_timestamp())",[job,owner])
   const recover=createDataImportRecoverer(work=>withPostgresTransaction(pool,c=>work((sql,args)=>c.query(sql,args))),(sql,args)=>pool.query(sql,args))
   await assert.rejects(()=>recover(other,job),/找不到此导入任务/)

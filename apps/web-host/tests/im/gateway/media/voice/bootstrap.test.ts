@@ -3,9 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
 import { spawnSync } from 'node:child_process'
-import { join } from 'node:path'
 import type { ProviderTransport } from '@gugu/core/providers'
-import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
 import { serializeLiveMessage } from '@gugu/core/live-message'
 import { createNodeImHostRuntime } from '../../../../../src/modules/im/gateway/bootstrap.js'
 import { createRedisStreamCommands } from '../../../../../src/adapters/cache/redis-stream-commands.js'
@@ -14,7 +12,6 @@ import { createImProductionFixture } from '../../production.fixtures.js'
 
 const databaseUrl = process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
-const python = process.env.GUGU_IM_FIXTURE_PYTHON
 const response = (value: unknown) => ({ status: 200, headers: {}, body: (async function* () {
   yield value instanceof Uint8Array ? value : Buffer.from(typeof value === 'string' ? value : JSON.stringify(value))
 })(), cancel() {} })
@@ -34,9 +31,9 @@ function blocked(signal: AbortSignal): Promise<never> {
 }
 
 for (const mode of ['asr', 'native', 'native-caption', 'native-empty', 'native-failed', 'native-batch', 'unconfigured', 'batch', 'group', 'group-batch', 'silk'] as const) test(`真实语音bootstrap/${mode}：平台文件→授权claim→生产音频分支→真实Harness→平台结果`, {
-  skip: !(databaseUrl && redisUrl && python) && '需显式独占PG/Redis与离线ORM解释器', timeout: 120000,
+  skip: (process.platform !== 'linux' || !(databaseUrl && redisUrl)) && '需 Linux 附件目录句柄，需显式独占PG/Redis', timeout: 120000,
 }, async () => {
-  const f = await createImProductionFixture({ python: python!, databaseUrl, platform: 'telegram' })
+  const f = await createImProductionFixture({ databaseUrl, platform: 'telegram' })
   const group = mode === 'group' || mode === 'group-batch', batch = mode === 'batch' || mode === 'group-batch' || mode === 'native-batch'
   const native = mode === 'native' || mode.startsWith('native-')
   const usesAsr = mode === 'asr' || batch || group || mode === 'silk' || native && mode !== 'native'
@@ -55,11 +52,8 @@ for (const mode of ['asr', 'native', 'native-caption', 'native-empty', 'native-f
       audio = Buffer.from(encoded.stdout)
     }
     if (mode === 'silk') {
-      const input=join(f.root,'synthetic.pcm'),output=join(f.root,'synthetic.silk')
-      await writeFile(input,audio.subarray(44))
-      const encoded=spawnSync(python!,['-c','import pilk,sys;pilk.encode(sys.argv[1],sys.argv[2],24000,tencent=True)',input,output],{timeout:10000,maxBuffer:1048576,windowsHide:true})
-      assert.equal(encoded.status,0,'SILK仅在测试用参考实现编码；生产解码必须走独立受限Node进程')
-      audio=await readFile(output)
+      const samples = JSON.parse(await readFile(new URL('../silk.json', import.meta.url), 'utf8'))
+      audio = Buffer.from(samples['24000-tone'].silk, 'base64')
     }
     const document = JSON.parse(await readFile(f.configPath, 'utf8'))
     document.ai.audio = native
@@ -112,7 +106,7 @@ for (const mode of ['asr', 'native', 'native-caption', 'native-empty', 'native-f
     previous = new Set(await redis.sendCommand(['EVAL', 'return redis.call("KEYS","*")', '1', 'synthetic-voice-cleanup']) as string[])
     if (native && usesAsr) subscription = await createRedisLiveSubscription(redisUrl!)([`events:${f.ownerId}`, `events:${f.otherOwnerId}`])
     const createRuntime = () => createNodeImHostRuntime({ ...f, redisUrl: redisUrl!, publicAppUrl: 'https://app.example.test',
-      ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+      ownership: { runtime: 'node' },
       mcpRuntime: { async invalidate() { throw new Error('此用例不消费MCP凭据') } }, diagnose: code => diagnostics.push(code),
       testing: { provider: { transport: provider }, intervalMs: 100,
         platform: { transport: () => platform, resolve: async () => [{ address: '11.22.33.44', family: 4 }] } } })
@@ -177,7 +171,7 @@ for (const mode of ['asr', 'native', 'native-caption', 'native-empty', 'native-f
       assert.equal(delivered.length, sentBefore, '重复事件不得重复回复')
     }
     const row = (await f.pool.query('SELECT user_id,session_id,run_id,version,nonce,payload FROM agent_run_checkpoints')).rows[0]
-    const checkpoint = createAgentRunCodec(f.secretKey).decryptCheckpoint({ ownerId: row.user_id, sessionId: String(row.session_id), runId: row.run_id }, Number(row.version), row.nonce, row.payload)
+    const checkpoint = await f.readCheckpoint(row)
     assert.ok(!JSON.stringify(checkpoint).includes(audio.toString('base64')), '正式checkpoint必须只保留授权稳定引用')
   } finally {
     try { await runtime?.stop() } finally {

@@ -12,7 +12,6 @@ import { createImProductionSkills } from '../../../../src/modules/im/gateway/age
 import { createImProductionFixture } from '../production.fixtures.js'
 
 const databaseUrl = process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
-const python = process.env.GUGU_IM_FIXTURE_PYTHON
 
 test('IM 简介模式仅列出当前群聊已开放的工具，全量模式省略重复目录', async () => {
   const identity = { ownerId: 'owner', sessionId: '1', runId: 'run' }
@@ -30,12 +29,12 @@ test('IM 简介模式仅列出当前群聊已开放的工具，全量模式省�
   const builtins = await createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal)
   const weather = builtins.find(skill => skill.key === 'weather')
   assert.ok(weather)
-  assert.ok(!skills.some(skill => skill.id === weather.id))
+  // 关联工具仅作推荐。撤销 use_skill 后，已展示过的内置技能也不能再次加载。
+  assert.ok(skills.some(skill => skill.id === weather.id))
+  available.delete('use_skill')
+  assert.ok(!(await resources.registry.catalog(identity)).some(skill => skill.id === weather.id))
   await assert.rejects(resources.registry.load(weather.id, identity, new AbortController().signal), { code: 'unavailable' })
-  available.add('http_get')
-  assert.ok((await resources.registry.catalog(identity)).some(skill => skill.id === weather.id))
-  available.delete('http_get')
-  await assert.rejects(resources.registry.load(weather.id, identity, new AbortController().signal), { code: 'unavailable' })
+  available.add('use_skill')
   const chart = skills.find(skill => skill.key === 'chart-and-math')
   assert.ok(chart)
   assert.match((await resources.registry.load(chart.id, identity, new AbortController().signal)).content, /Mermaid/u)
@@ -57,7 +56,7 @@ test('IM 简介模式仅列出当前群聊已开放的工具，全量模式省�
   assert.equal(full.toolCatalog, '')
 })
 
-test('IM 私聊加载当前用户文件技能，停用后即时撤权且群聊隔离', async () => {
+test('IM 已验证主人在私聊和群聊均可使用自己的文件技能，成员不可用，停用后即时撤权', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-im-skill-'))
   const ownerId = '00000000-0000-4000-8000-000000000001'
   const identity = { ownerId, sessionId: '1', runId: 'run' }
@@ -69,21 +68,26 @@ test('IM 私聊加载当前用户文件技能，停用后即时撤权且群聊�
     const original = '---\nname: 示例\ndescription: 描述\n---\n私有正文'
     await createUserSkillBundle(root, ownerId, 'demo', original)
     const resources = await createImProductionSkills({ pool, storageRoot: root, identity, actor, loadOwnerContext: true, authorize: async () => true })
-    assert.ok((await resources.registry.catalog(identity)).some(item => item.id === 'demo' && item.path === '/workspace/.agent/skills/demo'))
+    assert.ok((await resources.registry.catalog(identity)).some(item => item.id === 'demo' && item.path === '/skills/user/demo'))
     assert.equal((await resources.registry.load('demo', identity, new AbortController().signal)).content, '私有正文')
     assert.deepEqual(await resources.registry.catalog({ ...identity, ownerId: '00000000-0000-4000-8000-000000000002' }), [])
     const group = await createImProductionSkills({ pool, storageRoot: root, identity, actor: { ...actor, chatType: 'group', chatId: 'group' },
       loadOwnerContext: true, authorize: async () => true })
-    assert.ok(!(await group.registry.catalog(identity)).some(item => item.id === 'demo'))
-    await writeFile(join(root, ownerId, '.agent', 'skills', 'demo', 'SKILL.md'), patchSkillDocument(original, { enabled: false }))
+    assert.ok((await group.registry.catalog(identity)).some(item => item.id === 'demo'))
+    const member = await createImProductionSkills({ pool, storageRoot: root, identity,
+      actor: { ...actor, chatType: 'group', chatId: 'group', platformUserId: 'member', role: 'member', verifiedOwner: false },
+      loadOwnerContext: false, authorize: async () => true })
+    assert.ok(!(await member.registry.catalog(identity)).some(item => item.id === 'demo'))
+    await assert.rejects(member.registry.load('demo', identity, new AbortController().signal))
+    await writeFile(join(root, ownerId, '.agent', 'skills', 'user', 'demo', 'SKILL.md'), patchSkillDocument(original, { enabled: false }))
     await assert.rejects(resources.registry.load('demo', identity, new AbortController().signal))
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 test('生产文件技能使用真实 IM 授权与按需正文：跨用户隔离、成员不可读取owner技能、停用后即时撤权', {
-  skip: !(databaseUrl && python) && '需显式隔离PG及只读ORM编译解释器', timeout: 120000,
+  skip: !(databaseUrl) && '需显式隔离PG', timeout: 120000,
 }, async () => {
-  const f = await createImProductionFixture({ python: python!, databaseUrl })
+  const f = await createImProductionFixture({ databaseUrl })
   const root = await mkdtemp(join(tmpdir(), 'gugu-im-skill-auth-'))
   try {
     const identity = { ownerId: f.ownerId, sessionId: '1', runId: randomUUID() }
@@ -108,7 +112,7 @@ test('生产文件技能使用真实 IM 授权与按需正文：跨用户隔离�
       authorize: () => access.authorizeDelivery(actor, snapshot.bot) })
     assert.ok(!(await restricted.registry.catalog(identity)).some(item => item.id === 'demo'))
     await assert.rejects(restricted.registry.load('demo', identity, new AbortController().signal))
-    const path = join(root, f.ownerId, '.agent', 'skills', 'demo', 'SKILL.md')
+    const path = join(root, f.ownerId, '.agent', 'skills', 'user', 'demo', 'SKILL.md')
     await writeFile(path, patchSkillDocument('---\nname: 合成技能\ndescription: 合成摘要\n---\n仅当前owner正文', { enabled: false }))
     await assert.rejects(resources.registry.load('demo', identity, new AbortController().signal))
     await f.pool.query('UPDATE user_bots SET enabled=false WHERE user_id=$1 AND id=$2', [f.ownerId, f.botId])

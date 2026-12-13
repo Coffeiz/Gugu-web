@@ -97,7 +97,7 @@ test('不存在或不属于当前用户的会话统一返回 404', async () => {
     const zeroId = await app.inject({
       method: 'PATCH', url: '/api/v1/agent/sessions/0', payload: { title: '有效标题' },
     })
-    assert.equal(zeroId.statusCode, 404, '有效整数 ID 的不存在记录沿用 Python 404 语义')
+    assert.equal(zeroId.statusCode, 404, '有效整数 ID 的不存在记录沿用 404 语义')
     assert.deepEqual(lookedUp, [99, 0])
   } finally {
     await app.close()

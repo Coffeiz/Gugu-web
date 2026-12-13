@@ -33,8 +33,8 @@ export function queryInteger(query: Record<string, unknown>, key: string): numbe
   return Number.isSafeInteger(result) ? result : null
 }
 
-/** 对齐 Python int 字段的字符串转换；未提供字段保留 undefined，非法值返回 null。 */
-export function parsePythonInteger(value: unknown): number | null | undefined {
+/** 解析整数字段。缺少输入时保留 undefined，非法值返回 null。 */
+export function parseRequestInteger(value: unknown): number | null | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'string' || !/^[+-]?\d+$/.test(value.trim())) return null
   const parsed = Number(value.trim())

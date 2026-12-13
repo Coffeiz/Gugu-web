@@ -1,5 +1,7 @@
 # N2 LoopScope 只读代理
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 新增 `GET /api/v1/dev/loopscope/{path:path}`，实际消费者是 Vue DevHome bootstrap 后的 LoopScope UI。Python 基线为 `backend/app/api/v1/loopscope.py`。已核实 Python main 直接注册此 router，handler 仅依赖已认证用户，没有额外 developer guard；本次保留该身份边界，不根据 `/dev` 名称推断新权限。
 
 此功能是 Host 专属 HTTP/SSE 协议适配，位于 `apps/web-host/src/modules/loopscope/proxy.ts`，无需在 Core 制造空业务用例。可信 Host 注入 `LOOPSCOPE_ENDPOINT`，保留 Python 默认地址和末尾 `/api` 处理。用户只可请求 health、sessions、reflections、events、指定 session 的 runs 以及 run 的 spans/context/usage 白名单，不可输入任意上游 URL。GET query 保留重复值，不把用户 token/cookie 发给 Collector，不跟随重定向。

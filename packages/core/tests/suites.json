@@ -267,11 +267,9 @@
     "layer": "L2",
     "purpose": "postgres"
   },
-  "tests/golden/python-interop.test.ts": {
-    "markers": [
-      "process"
-    ],
-    "layer": "L2",
+  "tests/golden/project-contracts.test.ts": {
+    "markers": [],
+    "layer": "L1",
     "purpose": "parity"
   },
   "tests/unit/data/contract.test.ts": {
@@ -309,10 +307,8 @@
     "purpose": "contract"
   },
   "tests/golden/service-sequence.test.ts": {
-    "markers": [
-      "process"
-    ],
-    "layer": "L2",
+    "markers": [],
+    "layer": "L1",
     "purpose": "parity"
   },
   "tests/unit/data/exclusive.test.ts": {

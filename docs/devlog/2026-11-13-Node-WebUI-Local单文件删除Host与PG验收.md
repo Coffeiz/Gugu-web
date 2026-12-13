@@ -1,5 +1,7 @@
 # Node WebUI Local 单文件删除 Host 与 PostgreSQL 验收
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 当前实现
 
 `DELETE /api/v1/files/{fid}` 已由 Node Host 挂载在用户认证域。Host 从认证上下文传递 owner；PostgreSQL adapter 以事务读取当前用户的活动文件，移入 Local 回收站、更新 `storage_key`/`deleted_at`/version、写入 Undo 状态并在提交后发布资源更新。

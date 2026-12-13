@@ -3,7 +3,7 @@ import { createDecipheriv, hkdfSync } from 'node:crypto'
 import test from 'node:test'
 import { decryptEncryptedString as decryptSmtpPassword, encryptEncryptedString as encryptSmtpPassword } from '../../src/adapters/security/encrypted-string.js'
 
-test('SMTP password storage uses Python-compatible authenticated encryption and never stores plaintext', () => {
+test('SMTP password storage uses compatible authenticated encryption and never stores plaintext', () => {
   const secretKey = 'synthetic-smtp-test-secret'
   const password = 'synthetic-mail-password'
   const token = encryptSmtpPassword(secretKey, password)

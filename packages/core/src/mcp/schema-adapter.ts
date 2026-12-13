@@ -29,7 +29,7 @@ export function validateInputSchema(schema: unknown): string|null {
  if(value.properties!==undefined&&(!value.properties||typeof value.properties!=='object'||Array.isArray(value.properties)))return 'inputSchema.properties 必须是对象'
  return null
 }
-/** MCP 工具参数复用 Python 兼容归一化和无敏感输入回显的错误投影；失败时调用方不得外呼。 */
+/** MCP 工具参数复用 统一归一化和无敏感输入回显的错误投影；失败时调用方不得外呼。 */
 export function validateInputArguments(name:string,schema:unknown,input:unknown):{success:true;data:Record<string,unknown>}|{success:false;error:Record<string,unknown>}{
  const definition={name,schema:{function:{name,parameters:schema}}} as unknown as PreparedToolDefinition
  const invalid=(value:unknown,error?:unknown)=>{

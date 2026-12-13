@@ -1,5 +1,7 @@
 # Node WebUI Mind 全局关系删除切片
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 迁移范围
 
 - 接入 `DELETE /api/v1/mind/relations/{rid}`，仅匹配当前用户拥有且 `canvas_id IS NULL` 的活动关系；画布关系仍由画布限定的删除路由处理。

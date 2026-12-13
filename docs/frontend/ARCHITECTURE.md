@@ -2,8 +2,10 @@
 
 ## 启动与路由
 
-- `frontend/src/main.ts` 负责版本门、主题、按钮反馈、Runtime、Pinia、i18n、路由和公共组件注册的启动顺序。
-- `router/index.ts` 负责路由、登录态和页面级访问前置条件；不要在页面组件中复制全局登录跳转。
+Web、Admin 与桌面入口分别位于 `apps/ui/src/web/main.ts`、`apps/ui/src/web/admin.ts` 和 `apps/ui/src/desktop/main.ts`。共用组件、领域交互和请求契约位于 `apps/ui/src/shared/`，宿主入口只组合平台专属能力。
+
+- `apps/ui/src/web/main.ts` 负责版本门、主题、按钮反馈、Runtime、Pinia、i18n、路由和公共组件注册的启动顺序。
+- `apps/ui/src/web/router/index.ts` 负责路由、登录态和页面级访问前置条件；不要在页面组件中复制全局登录跳转。
 - `layouts/` 负责页面壳层，`views/` 负责页面组合与流程调度；复杂入口应把状态和请求拆到 composables 或 service。
 
 ## 分层职责
@@ -22,7 +24,7 @@ services / api / utils
 - `composables/` 承载 Vue 生命周期、局部状态、异步流程和业务编排；纯计算进入 `utils/`。
 - `stores/` 持有跨组件或跨页面状态，并负责与 API、Live、缓存和回滚协作；不要在多个页面各自维护同一份服务器实体。
 - `services/api.ts` 是请求协议入口；请求路径、鉴权、CSRF、客户端身份和通用错误转换不在组件内复制。
-- i18n 文案按 `frontend/src/i18n/sections/` 注册，组件不得新增硬编码用户可见文案。
+- i18n 文案按 `apps/ui/src/shared/i18n/sections/` 注册，组件不得新增硬编码用户可见文案。
 
 ## InteractionSync 与 Runtime
 

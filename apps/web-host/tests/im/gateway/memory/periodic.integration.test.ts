@@ -9,19 +9,19 @@ import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-st
 import type {ImReflectionService} from '../../../../src/modules/im/gateway/memory/contracts.js'
 import {createImProductionFixture} from '../production.fixtures.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 const blocked=(signal:AbortSignal):Promise<never>=>new Promise((_resolve,reject)=>{const stop=()=>reject(Error('合成周期轮询停止'));if(signal.aborted)stop();else signal.addEventListener('abort',stop,{once:true})})
 async function until(check:()=>Promise<boolean>,detail:()=>Promise<unknown>){for(let i=0;i<1200;i++){if(await check())return;await delay(25)}assert.fail(JSON.stringify(await detail()))}
 
 test('正式owner周期维护：两field独立水位/纠正/失败冷却/仅活跃触发/计划重启/业务revision',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需任务专用隔离PG/Redis与离线ORM解释器',timeout:240000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需任务专用隔离PG/Redis',timeout:240000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,reflection:ImReflectionService|undefined,baseline:Set<string>|undefined,wake:(()=>void)|undefined
  let initial=true,wave:unknown[]|undefined,mainCalls=0,sent=0,reflectionCalls=0,patternCalls=0,profileCalls=0,validProfile=false
  let profilePrompt='',patternPrompt=''
- const diagnostics:string[]=[],requests:{field:string;corrective:boolean}[]=[],root=join(f.storageRoot,f.ownerId,'.agent')
+ const diagnostics:string[]=[],requests:{field:string;corrective:boolean}[]=[],root=join(f.storageRoot,f.ownerId,'.agent','memories')
  const profilePath=join(root,'profile.json'),patternPath=join(root,'pattern.json'),statePath=join(root,'pattern_maintenance.json')
  const profile=(count:number,offset=0)=>Array.from({length:count},(_,i)=>({type:'note',text:`合成画像-${offset+i}`,ts:1}))
  const patterns=(count:number,offset=0)=>Array.from({length:count},(_,i)=>({id:`p-${offset+i}`,text:`合成行为-${offset+i}`,kind:i%2?'inferred':'observed',conf:.8,imp:3,ts:1}))
@@ -53,11 +53,11 @@ test('正式owner周期维护：两field独立水位/纠正/失败冷却/仅活�
   if(path.endsWith('/getUpdates')){if(initial){initial=false;return response({ok:true,result:[packet(1)]})}
    if(!wave)await Promise.race([new Promise<void>(resolve=>wake=resolve),blocked(signal)])
    const next=wave;wave=undefined;return response({ok:true,result:next})}
-  if(path.endsWith('/sendChatAction'))return response({ok:true,result:true})
+  if(path.endsWith('/sendMessageDraft')||path.endsWith('/sendChatAction'))return response({ok:true,result:true})
   if(path.endsWith('/sendMessage')){sent++;return response({ok:true,result:{message_id:112000+sent}})}
   throw Error('未配置的合成周期平台请求')
  }}
- const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},mcpRuntime:{async invalidate(){}},onReflection(value){reflection=value},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'9.9.9.9',family:4}]}}})
+ const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},mcpRuntime:{async invalidate(){}},onReflection(value){reflection=value},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'9.9.9.9',family:4}]}}})
  const forceDue=()=>f.pool.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp() WHERE state IN('pending','ready','retry','deferred')")
  async function active(n:number){wave=[packet(n)];wake?.();await until(async()=>mainCalls===n&&sent===n&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE window_key='run'")).rowCount===n,detail)
   await forceDue();await until(async()=>(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE window_key='run' AND state='completed'")).rowCount===n,detail)}

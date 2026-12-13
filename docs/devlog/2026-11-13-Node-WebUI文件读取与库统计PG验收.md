@@ -1,5 +1,7 @@
 # Node WebUI 文件读取与库统计 PG 验收
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 补齐 `GET /api/v1/files/{fid}`、`GET /api/v1/files/{fid}/location`、`GET /api/v1/files/summary`、`GET /api/v1/files/library-counts` 与 `GET /api/v1/files/storage` 的真实 PostgreSQL 回归。路由继续从认证 Host 上下文取得 owner；查询验证 owner 过滤、文件/项目/文件夹关联、回收站分类计数、近期记录限制，以及配额账本优先于文件汇总的行为。

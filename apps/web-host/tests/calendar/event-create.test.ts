@@ -242,7 +242,7 @@ test('invalid idempotency keys are rejected before opening a transaction', async
   assert.deepEqual(calls, [])
 })
 
-test('input aliases normalize to Python model_dump fields and malformed fields are rejected', () => {
+test('input aliases normalize to canonical fields and malformed fields are rejected', () => {
   assert.deepEqual(parseEventCreateInput({
     title: 'Review design', date: '2026-11-13', endTime: '10:00', projectId: 12,
   }), {

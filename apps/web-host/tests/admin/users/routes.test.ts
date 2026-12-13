@@ -58,7 +58,7 @@ test('未授权的用户列表查询被拒绝且不访问数据库', async () =>
   } finally { await ctx.cleanup() }
 })
 
-test('列表按创建时间倒序，q 对用户名和邮箱不区分大小写过滤，返回 Python 字段与窗口用量', async () => {
+test('列表按创建时间倒序，q 对用户名和邮箱不区分大小写过滤，返回字段与窗口用量', async () => {
   const ctx = setup()
   try {
     const response = await ctx.app.inject({ url: '/api/v1/admin/users?q=ALPHA', headers: { authorization: 'admin' } })

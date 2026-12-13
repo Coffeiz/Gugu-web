@@ -1,24 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import { createByokEnvelope, createConfiguredByokEnvelope, readConfiguredByokMasterKeys, resolveByokKeyFile } from '../../src/modules/byok/crypto.js'
 
-test('隔离主密钥跨语言加解密、版本轮换和并发首次创建',{skip:!process.env.GUGU_CORE_GOLDEN_PYTHON&&'需要隔离 Python'},async()=>{
+test('首次并发建钥后可独立读取，密钥轮换仍可解密上一版本',{skip:process.platform!=='linux'&&'需要 Linux 目录句柄'},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'byok-test-'))
  try{
-  const path=join(dir,'key'), env={...process.env,CREDENTIALS_MASTER_KEY_FILE:path,CREDENTIALS_MASTER_KEY:'',CREDENTIALS_MASTER_KEY_PREVIOUS:'',CREDENTIALS_MASTER_KEY_VERSION:'1',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:join(dir,'missing')}
+  const path=join(dir,'key')
   const codec=createByokEnvelope({keyFile:path,version:1})
   const rows=await Promise.all(Array.from({length:8},()=>createByokEnvelope({keyFile:path,version:1}).encrypt('合成密钥')))
   assert.equal((await (await import('node:fs/promises')).stat(path)).mode&0o777,0o600)
-  const python=process.env.GUGU_CORE_GOLDEN_PYTHON
-  assert.ok(python)
-  const script='import json,sys\nfrom app.byok.crypto import decrypt_envelope,encrypt_envelope\nr=json.load(sys.stdin)\nprint(json.dumps({"values":[decrypt_envelope(x["ciphertext"],x["nonce"],x["encryptedDataKey"],key_version=1) for x in r],"encrypted":encrypt_envelope("跨语言",key_version=1)}))'
-  const out=JSON.parse(execFileSync(python,['-c',script],{cwd:'../../backend',env,input:JSON.stringify(rows),encoding:'utf8'}))
-  assert.deepEqual(out.values,Array(8).fill('合成密钥'))
-  assert.equal(await codec.decrypt({ciphertext:out.encrypted[0],nonce:out.encrypted[1],encryptedDataKey:out.encrypted[2],keyVersion:1}),'跨语言')
+  assert.deepEqual(await Promise.all(rows.map(row=>codec.decrypt(row))),Array(8).fill('合成密钥'))
+  assert.equal(new Set(rows.map(row=>row.nonce)).size,8)
   const old=await codec.encrypt('旧版本')
   const rotated=createByokEnvelope({keyFile:join(dir,'new'),version:2,previousKey:(await import('node:fs/promises')).readFile(path,'ascii').then(s=>s.trim())})
   assert.equal(await rotated.decrypt(old),'旧版本')
@@ -79,7 +74,7 @@ test('持久主密钥文件变更后当前进程读取最新内容',{skip:proces
 
 test('自定义同步工作区内路径不得创建密钥',async()=>{
  const {resolve}=await import('node:path'),{stat}=await import('node:fs/promises')
- const path=resolve('../../backend/data/synthetic-byok-guard-never')
+ const path=resolve('./synthetic-byok-guard-never')
  await assert.rejects(createConfiguredByokEnvelope({CREDENTIALS_MASTER_KEY_FILE:path}).encrypt('synthetic'))
  await assert.rejects(stat(path),(error:unknown)=>(error as NodeJS.ErrnoException).code==='ENOENT')
 })
@@ -147,7 +142,7 @@ test('密钥文件自身为符号链接时拒绝读取和改权限',async()=>{
  }finally{await rm(dir,{recursive:true,force:true})}
 })
 
-test('主密钥环境优先级与 Python settings 一致', {skip:!process.env.GUGU_CORE_GOLDEN_PYTHON},async()=>{
+test('主密钥优先级依次为显式变量、嵌套变量和 JSON 配置',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'byok-env-'))
  try{
   for(const settings of [
@@ -155,13 +150,10 @@ test('主密钥环境优先级与 Python settings 一致', {skip:!process.env.GU
    {CREDENTIALS_MASTER_KEY:'',BYOK__MASTER_KEY:'nested-synthetic',BYOK:'{"master_key":"json-synthetic"}'},
    {CREDENTIALS_MASTER_KEY:'',BYOK:'{"master_key":"json-synthetic"}'},
   ]){
-   const path=join(dir,`key-${Math.random()}`),env={...process.env,CREDENTIALS_MASTER_KEY_PREVIOUS:'',CREDENTIALS_MASTER_KEY_VERSION:'1',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:join(dir,'missing'),PYTHONPATH:'.',...settings,CREDENTIALS_MASTER_KEY_FILE:path}
-   delete (env as Record<string,string|undefined>).BYOK__MASTER_KEY
-   if('BYOK__MASTER_KEY' in settings)env.BYOK__MASTER_KEY=settings.BYOK__MASTER_KEY
-   const script='import json\nfrom app.byok.crypto import encrypt_envelope\nprint(json.dumps(encrypt_envelope("synthetic",key_version=1)))'
-   const value=JSON.parse(execFileSync(process.env.GUGU_CORE_GOLDEN_PYTHON!,['-c',script],{cwd:'../../backend',env,encoding:'utf8'}))
-   const codec=createConfiguredByokEnvelope(env)
-   assert.equal(await codec.decrypt({ciphertext:value[0],nonce:value[1],encryptedDataKey:value[2],keyVersion:1}),'synthetic')
+   const expected=settings.CREDENTIALS_MASTER_KEY||settings.BYOK__MASTER_KEY||'json-synthetic'
+   const codec=createConfiguredByokEnvelope({...settings,CREDENTIALS_MASTER_KEY_FILE:join(dir,'missing')})
+   const value=await createByokEnvelope({keyFile:null,version:1,masterKey:expected}).encrypt('synthetic')
+   assert.equal(await codec.decrypt(value),'synthetic')
   }
  }finally{await rm(dir,{recursive:true,force:true})}
 })

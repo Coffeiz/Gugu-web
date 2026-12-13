@@ -22,7 +22,7 @@ async function fixture(work:(f:{pool:import('pg').Pool;root:string;c:ReturnType<
     CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,source text,bot_id varchar(128),chat_type text,chat_id text);
     CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,run_id text,role text,chat_type text,platform_user_id text,conversation_seq integer,im_platform_message_id text,content_json jsonb);
     CREATE TABLE gugu_im_inbound_receipts(user_id uuid,session_id integer,message_id integer,run_id text,state text,platform text,bot_id varchar(128),chat_type text,scope_hash text,event_hash text,fingerprint text,sealed_payload jsonb);
-    CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint);
+    CREATE TABLE chat_attachments(attach_id text,user_id uuid,message_id integer,state text,platform text,extra jsonb,storage_key text,name text,ext text,mime text,size bigint,kind text DEFAULT 'file');
     CREATE TABLE projects(id integer,user_id uuid,name text,color text);
     CREATE TABLE files(id integer,user_id uuid,display_name text,ext text,space text,workspace_directory_id integer,storage_key text,project_id integer,stage_name text,mind_map_id integer,size text,size_bytes bigint,mime_type text,created_at timestamptz,deleted_at timestamptz,img_width integer,img_height integer,version integer,storage_backend text);`)
    await pool.query(imGatewaySql.fileTools)
@@ -90,7 +90,7 @@ test('实际registry→文件ports→真实PG/本地FS→真实TG multipart，�
   const registry=createToolRegistry({authorize:async()=>allowed,tools:[createImSendFileTool(ports.sendFile)]})
   const scope={identity:f.c.identity,roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw Error('不能执行Shell')}}
   const first=registry.tools.dispatch({id:'first',name:'send_item',input:{attach_id:'attachment'}},scope)
-  await started
+  assert.equal(await Promise.race([started.then(() => true), first.then(() => false)]),true,'工具未进入平台发送阶段')
   const second=await registry.tools.dispatch({id:'second',name:'send_item',input:{attach_id:'attachment'}},scope)
   assert.deepEqual(second,{kind:'unknown'},'原发送尚未确认时不得猜测成功或再次发送')
   release()

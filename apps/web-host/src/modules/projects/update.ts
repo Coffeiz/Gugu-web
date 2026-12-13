@@ -176,7 +176,7 @@ async function inheritGroupAccess(target: string, directory: boolean): Promise<v
     const mode = current.mode & 0o7777
     await chmod(target, mode | (directory ? 0o070 : 0o060))
   } catch {
-    // Python 的 _inherit_storage_access 同样把属主/权限修复作为尽力而为步骤。
+    // 属主和权限修复失败不回滚已完成的变更。
   }
 }
 

@@ -31,20 +31,6 @@ class MutationReportError(ValueError):
     """范围或报告数据无效。"""
 
 
-def normalize_mutmut_status(value: str) -> str:
-    normalized = value.strip().lower().replace(" ", "_")
-    aliases = {
-        "killed": "killed",
-        "survived": "survived",
-        "timeout": "timeout",
-        "error": "error",
-        "no_tests": "no_coverage",
-        "no_coverage": "no_coverage",
-        "not_checked": "not_checked",
-    }
-    return aliases.get(normalized, "error")
-
-
 def normalize_stryker_status(value: str) -> str:
     normalized = value.strip().lower().replace("_", "")
     aliases = {
@@ -73,8 +59,6 @@ def summarize_statuses(statuses: list[str]) -> dict[str, int | float]:
 
 def _safe_env() -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if not SECRET_ENV.search(key)}
-    env["PYTEST_ADDOPTS"] = ""
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 
 
@@ -84,21 +68,21 @@ def _load_scope(path: Path = SCOPE_PATH) -> dict[str, Any]:
         raise MutationReportError("mutation scope 格式无效")
     if config.get("policy") != "periodic-manual-no-automatic-ci":
         raise MutationReportError("变异测试必须明确保持周期性手动、非自动 CI 策略")
-    for language in ("python", "typescript"):
-        section = config.get(language)
-        if not isinstance(section, dict) or not section.get("targets"):
-            raise MutationReportError(f"{language} mutation scope 为空")
-        for target in section["targets"]:
-            for key in (("pattern", "source", "tests") if language == "python" else ("source", "tests")):
-                if not target.get(key):
-                    raise MutationReportError(f"{language} target 缺少 {key}")
-            for relative in [target["source"], *target["tests"]]:
-                candidate = Path(relative)
-                if candidate.is_absolute() or ".." in candidate.parts:
-                    raise MutationReportError("mutation scope 路径必须是仓库内相对路径")
-                resolved = (ROOT / candidate).resolve()
-                if not resolved.is_relative_to(ROOT.resolve()) or not resolved.is_file():
-                    raise MutationReportError(f"mutation scope 文件不存在或越界：{relative}")
+    language = "typescript"
+    section = config.get(language)
+    if not isinstance(section, dict) or not section.get("targets"):
+        raise MutationReportError(f"{language} mutation scope 为空")
+    for target in section["targets"]:
+        for key in ("source", "tests"):
+            if not target.get(key):
+                raise MutationReportError(f"{language} target 缺少 {key}")
+        for relative in [target["source"], *target["tests"]]:
+            candidate = Path(relative)
+            if candidate.is_absolute() or ".." in candidate.parts:
+                raise MutationReportError("mutation scope 路径必须是仓库内相对路径")
+            resolved = (ROOT / candidate).resolve()
+            if not resolved.is_relative_to(ROOT.resolve()) or not resolved.is_file():
+                raise MutationReportError(f"mutation scope 文件不存在或越界：{relative}")
     return config
 
 
@@ -119,32 +103,6 @@ def _run(command: list[str], *, cwd: Path, timeout: int = 1800) -> dict[str, Any
         "duration_ms": round((time.monotonic() - started) * 1000),
         "_output": completed.stdout,
     }
-
-
-def _parse_mutmut(output: str, targets: list[dict[str, Any]], equivalent: set[str]) -> list[dict[str, str]]:
-    records = []
-    for line in output.splitlines():
-        match = re.match(r"\s+([^:]+):\s+(.+?)\s*$", line)
-        if not match:
-            continue
-        mutant, raw_status = match.groups()
-        matched = next((target for target in targets if (
-            mutant.startswith(target["pattern"].removesuffix("*"))
-            if target["pattern"].endswith("*") else mutant == target["pattern"]
-        )), None)
-        if matched is None:
-            continue
-        status = "equivalent" if mutant in equivalent else normalize_mutmut_status(raw_status)
-        records.append({"id": mutant, "status": status})
-    for target in targets:
-        pattern = target["pattern"]
-        if not any(
-            item["id"].startswith(pattern.removesuffix("*"))
-            if pattern.endswith("*") else item["id"] == pattern
-            for item in records
-        ):
-            records.append({"id": pattern, "status": "not_checked"})
-    return records
 
 
 def _parse_stryker(path: Path, targets: list[dict[str, Any]], equivalent: set[str]) -> list[dict[str, Any]]:
@@ -217,7 +175,7 @@ def _markdown(report: dict[str, Any]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--language", choices=("python", "typescript", "both"), default="both")
+    parser.add_argument("--language", choices=("typescript",), default="typescript")
     parser.add_argument("--date", default=date.today().isoformat())
     parser.add_argument("--report-dir", type=Path, default=REPORT_DIR)
     parser.add_argument("--overwrite", action="store_true")
@@ -241,58 +199,36 @@ def main(argv: list[str] | None = None) -> int:
         print("报告已存在；需要显式传入 --overwrite 才会替换", file=sys.stderr)
         return 2
 
-    selected = ("python", "typescript") if args.language == "both" else (args.language,)
+    language = args.language
     language_results: dict[str, Any] = {}
-    for language in selected:
-        config = scope[language]
-        equivalent = {str(item.get("id")) for item in config.get("equivalent_mutants", [])}
-        if language == "python":
-            backend = ROOT / "backend"
-            executable = backend / ".venv/bin/mutmut"
-            if not executable.is_file():
-                run = None
-                command_result = {"status": "error", "duration_ms": 0, "exit_code": None, "error_type": "mutmut_not_installed"}
-            else:
-                patterns = [target["pattern"] for target in config["targets"]]
-                run = _run([str(executable), "run", *patterns, "--max-children", "2"], cwd=backend)
-                command_result = {key: value for key, value in run.items() if key != "_output"}
-            if run is not None and run["status"] == "passed":
-                results = _run([str(backend / ".venv/bin/mutmut"), "results", "--all", "true"], cwd=backend)
-                command_result["duration_ms"] += results["duration_ms"]
-                if results["status"] != "passed":
-                    command_result.update({key: value for key, value in results.items() if key != "_output"})
-                    mutants = []
-                else:
-                    mutants = _parse_mutmut(results.pop("_output", ""), config["targets"], equivalent)
-            else:
-                mutants = []
-        else:
-            frontend = ROOT / "apps" / "web"
-            run = _run(["corepack", "pnpm", "exec", "stryker", "run", "stryker.config.mjs"], cwd=frontend)
-            command_result = {key: value for key, value in run.items() if key != "_output"}
-            result_path = frontend / ".stryker-report/mutation.json"
-            if result_path.is_file():
-                try:
-                    mutants = _parse_stryker(result_path, config["targets"], equivalent)
-                except (OSError, json.JSONDecodeError):
-                    mutants = []
-                    command_result["status"] = "error"
-                    command_result["error_type"] = "invalid_stryker_report"
-            else:
-                mutants = []
-                command_result["status"] = "error"
-                command_result["error_type"] = "missing_stryker_report"
+    config = scope[language]
+    equivalent = {str(item.get("id")) for item in config.get("equivalent_mutants", [])}
+    frontend = ROOT / "apps" / "ui"
+    run = _run(["corepack", "pnpm", "exec", "stryker", "run", "stryker.config.mjs"], cwd=frontend)
+    command_result = {key: value for key, value in run.items() if key != "_output"}
+    result_path = frontend / ".stryker-report/mutation.json"
+    if result_path.is_file():
+        try:
+            mutants = _parse_stryker(result_path, config["targets"], equivalent)
+        except (OSError, json.JSONDecodeError):
+            mutants = []
+            command_result["status"] = "error"
+            command_result["error_type"] = "invalid_stryker_report"
+    else:
+        mutants = []
+        command_result["status"] = "error"
+        command_result["error_type"] = "missing_stryker_report"
 
-        if command_result["status"] == "passed" and any(item["status"] == "not_checked" for item in mutants):
-            command_result["status"] = "failed"
-            command_result["error_type"] = "mutation_target_not_checked"
+    if command_result["status"] == "passed" and any(item["status"] == "not_checked" for item in mutants):
+        command_result["status"] = "failed"
+        command_result["error_type"] = "mutation_target_not_checked"
 
-        language_results[language] = {
-            "run": command_result,
-            "targets": config["targets"],
-            "mutants": mutants,
-            "summary": summarize_statuses([item["status"] for item in mutants]),
-        }
+    language_results[language] = {
+        "run": command_result,
+        "targets": config["targets"],
+        "mutants": mutants,
+        "summary": summarize_statuses([item["status"] for item in mutants]),
+    }
 
     report = {
         "schema_version": 1,

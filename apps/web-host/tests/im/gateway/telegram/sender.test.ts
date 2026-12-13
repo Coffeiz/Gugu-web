@@ -27,7 +27,7 @@ test('Telegram分片保持UTF16边界、首块引用、末块键盘与全部消�
   const result = await f.sender.text({ ...target, replyToMessageId: '8' }, '😀'.repeat(3_000), { replyMarkup: keyboard })
   assert.equal(result.outcome, 'accepted')
   assert.equal(result.platformMessageIds.length, 2)
-  // Python 出站将引用 ID 转为整数，Telegram Bot API 也使用整数契约。
+  // 出站将引用 ID 转为整数，Telegram Bot API 也使用整数契约。
   assert.equal(f.calls[0]!.payload?.reply_to_message_id, 8)
   assert.equal(f.calls[1]!.payload?.reply_to_message_id, undefined)
   assert.equal(f.calls[0]!.payload?.reply_markup, undefined)

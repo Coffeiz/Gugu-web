@@ -1,10 +1,12 @@
 # PRD-RAG-8：全量 Token + IDF 非线性软重排
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 1/2/3 已完成，待 Phase 4 评估
 > 创建：2026-09-09
 > 更新：2026-09-09
 > 所属层：RAG / TypeScript Worker / Scorer & Ranker
-> 前置 PRD：[`PRD-RAG-7-TS全链路检索分阶段迁移.md`](./PRD-RAG-7-TS全链路检索分阶段迁移.md)
+> 前置 PRD：[`PRD-RAG-7-TS全链路检索分阶段迁移.md`](【已完成】PRD-RAG-7-TS全链路检索分阶段迁移.md)
 > 关联 PRD：[`【已完成】PRD-RAG-6-TypeScript词法检索与评分过滤直接替换.md`](./【已完成】PRD-RAG-6-TypeScript词法检索与评分过滤直接替换.md)
 > 关联代码：`backend/ts/workers/rag/src/ranking/`
 > 离线验证脚本：`backend/ts/workers/rag/scripts/idf-rescore-from-report.ts`

@@ -34,7 +34,7 @@ describe('可信工具注册边界', () => {
     expect(reconcile).toHaveBeenCalledTimes(3)
     expect(f.execute).not.toHaveBeenCalled()
   })
-  it('真实派发返回Python纠错载荷，未知字段名称和值不进入错误', async () => {
+  it('真实派发返回纠错载荷，未知字段名称和值不进入错误', async () => {
     const create = vi.fn().mockResolvedValue({ success: true })
     const f = setup()
     const registry = createToolRegistry({ tools: [createProjectTool({ create })], authorize: async () => true })

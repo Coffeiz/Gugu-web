@@ -89,7 +89,7 @@ function cardFor(attachment: CurrentTurnAttachment, size: number): CurrentTurnAt
 }
 
 /**
- * 将已按 owner+message 读取的附件元数据投影为 Python Web Chat 的当前轮次文本。
+ * 将按 owner 和消息读取的附件元数据投影为 Web 聊天的当前轮次文本。
  * 32 MiB 的源文件门必须先于 readText（Host 的物理字节读取）；失败按旧 read_text
  * 语义注入空内容，同时仍保留聊天卡片。非文本附件只保留卡片，交给媒体切片处理。
  */
@@ -122,7 +122,7 @@ export async function resolveCurrentTurnTextAttachments(
       continue
     }
     let content = ''
-    try { content = await readText(attachment) } catch { /* Python read_text 对解析/存储失败返回空串。 */ }
+    try { content = await readText(attachment) } catch { /* 解析或读取失败时使用空文本。 */ }
     if (typeof content !== 'string') content = ''
     parts.push(`\n\n📎 用户上传的文件${tag}，内容如下：\n\`\`\`\n${content.slice(0, CHAT_ATTACHMENT_TEXT_INJECT_MAX)}\n\`\`\``)
   }

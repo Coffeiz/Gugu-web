@@ -29,7 +29,7 @@ async function fixture(){
  const runtime:ImReflectionRuntime={provider,selection:{modelIdentity:job.modelIdentity,accessScopeHash:job.accessScopeHash,contextWindow:32000},
   usageConfig:{model:'synthetic',provider:'openai',isByok:false},release:()=>provider.close()}
  async function write(memory:string,daily:string){await mkdir(dirname(memoryPath),{recursive:true});await writeFile(memoryPath,memory);await writeFile(dailyPath,daily)}
- const prompt=await readFile(new URL('../../../../../../backend/agent/prompts/im/group_compress.md',import.meta.url),'utf8')
+ const prompt=await readFile(new URL('../../../../../../packages/core/resources/prompts/im/group_compress.md',import.meta.url),'utf8')
  const authorize=async()=>{assertions++;if(!allowed)throw Error('synthetic-private-authorization')}
  return{job,files,runtime,requests,memoryPath,dailyPath,prompt,authorize,write,setOutput(value:unknown){providerOutput=value},setStatus(value:number){status=value},setAllowed(value:boolean){allowed=value},
   onResponse(value:()=>Promise<void>){beforeResponse=value},assertions:()=>assertions,async close(){await provider.close();await rm(root,{recursive:true,force:true})}}

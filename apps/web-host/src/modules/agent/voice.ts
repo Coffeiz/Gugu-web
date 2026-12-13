@@ -18,7 +18,7 @@ export function createPostgresVoiceAvailabilityReader(pool: Pick<Pool, 'query'>,
       FROM user_provider_credentials WHERE user_id=$1 AND capability='speech_to_text' AND enabled IS TRUE ORDER BY id LIMIT 1`, [ownerId])
     const row = result.rows[0]
     if (!row) return base
-    // Python resolves/decrypts the active credential before checking whether its model is supported.
+    // 先加载并解密当前凭据，再检查模型支持。
     await options.decrypt(row)
     let baseUrl = row.base_url.trim()
     if (!baseUrl) {

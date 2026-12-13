@@ -16,7 +16,7 @@ export interface FeishuPrompt {
     }[];
 }
 export declare function feishuFileType(ext: string): string;
-/** 普通卡片与Python一致：表格为原生组件，只有首个Markdown拥有streaming element_id。 */
+/** 普通卡片使用原生表格，仅首个 Markdown 持有流式元素标识。 */
 export declare function buildFeishuCardElements(text: string): ObjectValue[];
 /** 飞书在动作回调中用 raw card 替换原卡片，已处理的选择不再可点击。 */
 export declare function buildFeishuCompletedActionCard(content: string): {

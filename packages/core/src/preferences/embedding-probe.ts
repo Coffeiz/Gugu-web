@@ -3,7 +3,7 @@ import {asciiDecimalDigits} from '../shared/unicode-decimal.js'
 export interface EmbeddingProbeSettings {provider:string;base_url:string;api_key:string;model:string;dimensions:number}
 export interface EmbeddingProbeInput extends Partial<EmbeddingProbeSettings> {multimodal?:boolean}
 const bailian=(provider:string,url:string)=>['bailian','dashscope','aliyun'].includes(provider.trim().toLowerCase())||url.toLowerCase().includes('aliyuncs.com')
-/** 与Python normalize_dimensions一致：空/不可解析为0，数字截断，保留负值。 */
+/** 尺寸归一化：空/不可解析为0，数字截断，保留负值。 */
 export function embeddingDimensions(value:unknown):number {
  if(typeof value==='boolean')return Number(value)
  if(typeof value==='number')return Number.isFinite(value)?Math.trunc(value):0

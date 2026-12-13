@@ -25,7 +25,7 @@ function canvas(overrides: Partial<MindCanvasCreateRecord> = {}): MindCanvasCrea
   }
 }
 
-test('canvas creation keeps Python defaults, owner-scoped project validation, atomic undo, then publishes', async () => {
+test('canvas creation keeps defaults, owner-scoped project validation, atomic undo, then publishes', async () => {
   const order: string[] = []
   let recordedOwner = ''
   let undoRecord: unknown

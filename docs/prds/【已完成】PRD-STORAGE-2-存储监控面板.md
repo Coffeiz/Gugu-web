@@ -1,5 +1,7 @@
 # 存储监控面板 设计笔记
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 已实现（2026-08-09）
 > 创建：2026-08-09
 > 关联模块：`backend/app/core/storage_snapshots.py`（新）、`backend/app/core/video_cache_gc.py`、`backend/app/api/v1/ops_admin.py`、`backend/app/models/__init__.py`（`StorageCategorySnapshot`）、`frontend/src/views/Admin/Ops/Storage.vue`（新）

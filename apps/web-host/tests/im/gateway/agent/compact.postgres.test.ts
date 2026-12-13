@@ -6,11 +6,11 @@ import {createPostgresAgentRunLeasePort} from '../../../../src/modules/agent/run
 import {enqueueAgentRunLocked} from '../../../../src/modules/agent/run/dispatch.js'
 import {createImProductionFixture} from '../production.fixtures.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG：手动压缩与正常Run互斥，原子基线/summary、重放、防撤权、未知与精确过期恢复',{
- skip:!(databaseUrl&&python)&&'需显式隔离PG与离线ORM解释器',timeout:120000,
+ skip:!(databaseUrl)&&'需显式隔离PG',timeout:120000,
 },async t=>{
- const f=await createImProductionFixture({databaseUrl,python:python!})
+ const f=await createImProductionFixture({databaseUrl,})
  try{
   const base={ownerId:f.ownerId,platform:'telegram' as const,botId:f.botId,chatType:'c2c' as const,chatId:null,platformUserId:'202',eventId:'synthetic-command',admissionCutoff:'2026-11-18T00:00:00.000000Z'}
   async function session(source='telegram',sender='202'){

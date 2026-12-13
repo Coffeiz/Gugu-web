@@ -1,5 +1,7 @@
 # N2 运维摘要 Core 与真实 Redis 接通
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 新增目标结构的 `GET /api/v1/admin/ops/summary`，真实消费者为 `apps/web/src/views/Admin/Ops/index.vue`。生产链路为 `main/app → modules/admin/ops-summary → Core admin/ops-summary → createRedisHashReader → Redis ops 按日 hash`；管理员认证由 Host 提供。包导出和生产组合根由主会话增量接线。未修改现有 `domains/admin/admin-ops-summary.ts` 原型，也未将新链路指向旧兼容转发。
 
 ## Python 行为与业务边界

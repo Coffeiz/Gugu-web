@@ -5,7 +5,7 @@ import type { UserFromRequest } from '../../../src/app.js'
 import { registerScheduledTaskWrites } from '../../../src/modules/scheduled-tasks/routes.js'
 import type { createPostgresTaskWrites } from '../../../src/modules/scheduled-tasks/store.js'
 
-test('任务路由转换 Python 接受的数字和布尔输入，并拒绝非法日期', async () => {
+test('任务路由转换允许的数字和布尔输入，并拒绝非法日期', async () => {
   const app = Fastify(), seen: unknown[] = []
   const writes = { async create(_owner: string, body: unknown) { seen.push(body); return { task: { id: 1 }, created: true } }, async update() { return {} } } as unknown as ReturnType<typeof createPostgresTaskWrites>
   registerScheduledTaskWrites(app, (() => ({ requestContext: { data: { ownerId: 'synthetic' } } })) as unknown as UserFromRequest, writes)

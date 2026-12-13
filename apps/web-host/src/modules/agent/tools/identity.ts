@@ -46,7 +46,7 @@ function normalizeTargetId(value: unknown): TypedTargetId {
 }
 
 /**
- * 生成与 Python target_confirmation_identity 一致的确定性身份。
+ * 为待确认目标生成确定性身份。
  * 目标顺序不影响结果，但 action、context、资源类别和整数/字符串类型均参与身份。
  */
 export function targetConfirmationIdentity(

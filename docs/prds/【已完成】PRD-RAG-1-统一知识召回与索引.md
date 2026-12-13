@@ -1,13 +1,15 @@
 # 统一知识召回与索引（通用 RAG）PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 5 跨来源混合召回与 RAG-4 评分过滤已完成；Phase 6 持久化索引首版与质量评估已完成。2026-08-26 起，所有已接入 RAG 来源在同一 owner + snapshot/request revision 内共用一个 TypeScript lexical index，来源过滤只发生在查询阶段。Global Search 仍保留 ILIKE 紧急开关；此前 Rust 迁移方案仅作为历史记录保留。
 > Capability RAG 已完成离线软推荐探针，正式运行时接入后置于 `PRD-LLM-9` 固定 Adapter Tool 与 shadow 验证之后。
 > 创建：2026-08-04
 > 最近更新：2026-08-26
 > 关联模块：`backend/agent/memory/`、`backend/agent/tools/global_search.py`、`backend/agent/tools/conversations.py`
-> 首个试点：[`PRD-MEM-1-记忆召回工具与混合检索.md`](./PRD-MEM-1-记忆召回工具与混合检索.md)
+> 首个试点：[`PRD-MEM-1-记忆召回工具与混合检索.md`](【已完成】PRD-MEM-1-记忆召回工具与混合检索.md)
 > 前置文档：[`【已完成】PRD-IM-3-群组与成员记忆.md`](./【已完成】PRD-IM-3-群组与成员记忆.md)
-> 协作文档：[`PRD-LLM-9-工具与Skill注册制及按需注入.md`](./PRD-LLM-9-工具与Skill注册制及按需注入.md)
+> 协作文档：[`PRD-LLM-9-工具与Skill注册制及按需注入.md`](【已完成】PRD-LLM-9-工具与Skill注册制及按需注入.md)
 
 ## 0. 实施 Todo
 

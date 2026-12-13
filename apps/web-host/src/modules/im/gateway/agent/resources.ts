@@ -164,7 +164,7 @@ export async function createImProductionDelivery(options: DeliveryOptions, input
     try{
       const row=(await options.pool.query('SELECT data_json FROM user_preferences WHERE user_id=$1',[identity.ownerId])).rows[0]
       preferences=typeof row?.data_json==='string'?JSON.parse(row.data_json):row?.data_json??{}
-    }catch{options.diagnose?.('im_preferences_unavailable')} // Python展示偏好读取失败同样采用all/false，不影响身份权限。
+    }catch{options.diagnose?.('im_preferences_unavailable')} // 展示偏好读取失败采用默认设置，不改变身份与权限。
   }
   const toolLocale = input.input.locale ?? (preferences && typeof preferences === 'object'
     && 'locale' in preferences && typeof preferences.locale === 'string' ? preferences.locale : null)
@@ -405,7 +405,7 @@ export function createImProductionResources(options: ImProductionResourcesOption
           ownerAttachment: ownerTools?.historicalSaveAttachment,
           authorize: () => authorizeTool(identity, 'save_attachment') }),
       } : {}),
-      ...(verifiedOwner ? { imOwnerSession: options.ownerSessions.tool({ lease,actor,payload:route.payload,messageIds,authorize:()=>authorizeTool(identity,'bind_web_session') }) } : {}),
+      ...(verifiedOwner && actor.chatType === 'c2c' ? { imOwnerSession: options.ownerSessions.tool({ lease,actor,payload:route.payload,messageIds,authorize:()=>authorizeTool(identity,'bind_web_session') }) } : {}),
       time: { now: () => new Date(), timezone: () => services.source.data.loadTimezone(identity) },
       memorySearch: createPostgresImMemorySearch({ ...options, lease, actor, bot, configuration }),
       ...(actor.chatType === 'group' && actor.platform !== 'wechat' ? { groupContext: createPostgresImGroupContextSearch({ pool: options.pool,

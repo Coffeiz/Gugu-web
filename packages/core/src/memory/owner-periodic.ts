@@ -22,10 +22,10 @@ function repr(value:unknown):string{
    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u0085]/gu,char=>`\\x${char.charCodeAt(0).toString(16).padStart(2,'0')}`)
    .replace(new RegExp(quote,'gu'),`\\${quote}`)+quote
  }
- return pythonString(value)
+ return formatStoredValue(value)
 }
-/** JSON值的Python str语义，不用JSON字符串化替代旧profile的文本规范化。 */
-function pythonString(value:unknown):string{
+/** 保留画像字段的标量和容器文本格式，不能直接对整个值做 JSON 序列化。 */
+function formatStoredValue(value:unknown):string{
  if(value==null)return 'None'
  if(value===true)return 'True';if(value===false)return 'False'
  if(typeof value==='string')return value
@@ -50,7 +50,7 @@ function numeric(value:unknown,integer=false):number{
   const pattern=integer?new RegExp(`^[+-]?${digit}$`,'u'):new RegExp(`^[+-]?(?:(?:${digit})(?:\\.(?:${digit})?)?|\\.(?:${digit}))(?:[eE][+-]?(?:${digit}))?$`,'u')
   if(!pattern.test(text))throw error();number=Number(text.replaceAll('_',''))
  }else throw error()
- // Python会漏过非finite ts或抛未捕获OverflowError；Node JSON和稳定排序不接受这些值。
+ // 拒绝非有限时间戳和溢出值，确保可以稳定排序和编码为 JSON。
  if(!Number.isFinite(number))throw error()
  return integer?Math.trunc(number):number
 }
@@ -85,9 +85,9 @@ export function normalizeOwnerPeriodicItems(kind:OwnerPeriodicField,raw:unknown)
  }
  return raw.flatMap(item=>{
   if(typeof item!=='string'&&!object(item))return[]
-  const text=strip(typeof item==='string'?item:pythonString(truthy(item.text)?item.text:''))
+  const text=strip(typeof item==='string'?item:formatStoredValue(truthy(item.text)?item.text:''))
   if(!text)return[]
-  const type=typeof item==='string'?'note':strip(pythonString(truthy(item.type)?item.type:'note'))
+  const type=typeof item==='string'?'note':strip(formatStoredValue(truthy(item.type)?item.type:'note'))
   return[{type:types.has(type)?type:'note',text,ts:typeof item==='string'?null:has(item,'ts')?json(item.ts):null}]
  })
 }
@@ -101,20 +101,20 @@ export function checkOwnerPeriodicOutput(kind:OwnerPeriodicField,value:unknown,s
  const result:Array<Record<string,Json>>=[],seen=new Set<string>(),sourceIds=new Set<string>()
  if(kind==='pattern'){
   if(!Array.isArray(sourceItems))throw error()
-  for(const item of sourceItems)if(object(item))sourceIds.add(pythonString(truthy(item.id)?item.id:''))
+  for(const item of sourceItems)if(object(item))sourceIds.add(formatStoredValue(truthy(item.id)?item.id:''))
  }
  for(const[index,item]of value.entries()){
   if(!object(item))return rejected('item_not_object',index)
   let text:string
-  try{text=strip(pythonString(truthy(item.text)?item.text:''))}catch{return rejected('text_missing',index)}
+  try{text=strip(formatStoredValue(truthy(item.text)?item.text:''))}catch{return rejected('text_missing',index)}
   if(!text)return rejected('text_missing',index)
   if(kind==='profile'){
-   let type:string;try{type=pythonString(truthy(item.type)?item.type:'note')}catch{return rejected('type_invalid',index)}
+   let type:string;try{type=formatStoredValue(truthy(item.type)?item.type:'note')}catch{return rejected('type_invalid',index)}
    if(!types.has(type))return rejected('type_invalid',index)
    try{result.push({type,text,ts:has(item,'ts')?json(item.ts):null})}catch{return rejected('numeric_field_invalid',index)}
    continue
   }
-  let id:string;try{id=pythonString(truthy(item.id)?item.id:'')}catch{return rejected('source_id_invalid',index)}
+  let id:string;try{id=formatStoredValue(truthy(item.id)?item.id:'')}catch{return rejected('source_id_invalid',index)}
   if(!id||!sourceIds.has(id))return rejected('source_id_invalid',index)
   if(seen.has(id))return rejected('source_id_duplicate',index);seen.add(id)
   if(item.kind!=='observed'&&item.kind!=='inferred')return rejected('kind_invalid',index)

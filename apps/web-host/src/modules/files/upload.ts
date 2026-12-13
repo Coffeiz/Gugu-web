@@ -134,7 +134,7 @@ export async function stageFile(
       imgWidth = dimensions.width
       imgHeight = dimensions.height
     } catch {
-      // 像 Python 上传路径一样，损坏或不受支持的图片不阻止文件上传。
+      // 损坏或不支持的图片不阻止文件上传。
     }
   }
   return { path: filePath, sizeBytes, sha256: hash.digest('hex'), imgWidth, imgHeight }

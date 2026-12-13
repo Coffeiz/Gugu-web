@@ -1,7 +1,7 @@
 type JsonRecord = Record<string, unknown>
 const record = (value: unknown): value is JsonRecord => !!value && typeof value === 'object' && !Array.isArray(value)
 
-function pythonReprString(value: string): string {
+function quoteLabelString(value: string): string {
   const quote = value.includes("'") && !value.includes('"') ? '"' : "'"
   let result = quote
   for (const char of value) {
@@ -16,14 +16,14 @@ function pythonReprString(value: string): string {
   return result + quote
 }
 
-function pythonRepr(value: unknown): string {
+function formatLabelValue(value: unknown): string {
   if (value === null) return 'None'
   if (value === true) return 'True'
   if (value === false) return 'False'
-  if (typeof value === 'string') return pythonReprString(value)
+  if (typeof value === 'string') return quoteLabelString(value)
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  if (Array.isArray(value)) return `[${value.map(pythonRepr).join(', ')}]`
-  if (record(value)) return `{${Object.entries(value).map(([key, item]) => `${pythonReprString(key)}: ${pythonRepr(item)}`).join(', ')}}`
+  if (Array.isArray(value)) return `[${value.map(formatLabelValue).join(', ')}]`
+  if (record(value)) return `{${Object.entries(value).map(([key, item]) => `${quoteLabelString(key)}: ${formatLabelValue(item)}`).join(', ')}}`
   throw new TypeError('状态标签配置包含无效 JSON 值')
 }
 
@@ -34,6 +34,6 @@ export function createAgentStateLabelOverrides(readConfig: () => unknown) {
     if (!record(raw)) return {}
     const overrides = Object.hasOwn(raw, 'overrides') ? raw.overrides : raw
     if (!record(overrides)) return {}
-    return Object.fromEntries(Object.entries(overrides).map(([key, value]) => [key, typeof value === 'string' ? value : pythonRepr(value)]))
+    return Object.fromEntries(Object.entries(overrides).map(([key, value]) => [key, typeof value === 'string' ? value : formatLabelValue(value)]))
   }
 }

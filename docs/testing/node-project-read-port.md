@@ -1,5 +1,7 @@
 # 项目管理读取公共化与工具依赖边界
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 当前共享实现
 
 `@gugu/core`提供`createProjectListing(core,counts,now?)`、`createProjectGetter(core,counts)`、`createProjectFileCountListing(counts)`及`projectResponse`。项目读取复用原SqlDataRuntime仓储；owner、归档、软删与30日回收站过滤、排序和DTO组合迁入公共用例。可注入时钟验证回收站，不创建新项目数据库业务。Host原工厂签名保留，main/routes无需修改。

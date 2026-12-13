@@ -38,7 +38,7 @@ describe('邮件本地化', () => {
     expect(complete).toHaveBeenCalledTimes(3)
   })
 
-  it('按 Python 字符长度接受合法的补充平面 Unicode 文案', async () => {
+  it('按字符长度接受合法的补充平面 Unicode 文案', async () => {
     const source = { ...draft, subject: '😀'.repeat(101), sections: [], actions: [] }
     const complete = vi.fn(async () => JSON.stringify({
       subject: '😀'.repeat(101), title: '标题', body: '正文', sections: [], actions: [],

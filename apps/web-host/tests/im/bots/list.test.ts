@@ -27,7 +27,7 @@ test('Bot列表仅当前owner、真实密文遮蔽、旧模式和工具白名单
 })
 
 test('Python实际密文跨语言解密及损坏/换密钥行为与Python一致',async()=>{
- const token=(await readFile(new URL('../fixtures/python-bot-ciphertext.txt',import.meta.url),'utf8')).trim()
+ const token=(await readFile(new URL('../fixtures/bot-ciphertext.txt',import.meta.url),'utf8')).trim()
  assert.equal(decryptEncryptedString('synthetic-bot-secret',token),'abcdefghi')
  assert.equal(decryptEncryptedString('wrong-key',token),token)
  assert.equal(decryptEncryptedString('synthetic-bot-secret','gcm1:broken'),'gcm1:broken')

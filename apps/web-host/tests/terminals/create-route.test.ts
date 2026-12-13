@@ -4,7 +4,7 @@ import test from 'node:test'
 import { CoreError } from '@gugu/core'
 import { registerTerminalCreateRoute } from '../../src/modules/terminals/routes.js'
 
-test('认证终端创建将 Python DTO 与客户端 origin 交给 Core 并返回 201', async () => {
+test('认证终端创建将 DTO 与客户端 origin 交给 Core 并返回 201', async () => {
   const app = Fastify()
   const calls: unknown[][] = []
   registerTerminalCreateRoute(app, {

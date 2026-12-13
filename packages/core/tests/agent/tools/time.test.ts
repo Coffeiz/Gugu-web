@@ -26,7 +26,7 @@ describe('时间工具真实注册和派发', () => {
     expect(result.events.find(event => event.type === 'tool_done')).toMatchObject({ payload: { status: 'success' } })
     expect(JSON.stringify(result.state)).toContain('12:34:56')
   })
-  it('保持 Python 日期星期结果，并以可信用户时区处理跨日和午夜', async () => {
+  it('保持日期星期结果，并以可信用户时区处理跨日和午夜', async () => {
     const registry = createToolRegistry({ authorize: async () => true, tools: [createTimeTool({
       now: () => new Date('2026-09-24T16:00:00Z'), timezone: async user => {
         expect(user).toEqual(identity)
@@ -51,7 +51,7 @@ describe('时间工具真实注册和派发', () => {
     current = '2026-03-08T07:00:00Z'
     expect(await registry.tools.dispatch(call, scope())).toMatchObject({ value: { time: '03:00:00' } })
   })
-  it('可信Python固定偏移跨日时保留原时区名称，非法偏移仍失败', async () => {
+  it('可信固定偏移跨日时保留原时区名称，非法偏移仍失败', async () => {
     let timezone = 'UTC+08:00'
     const registry = createToolRegistry({ authorize: async () => true, tools: [createTimeTool({
       now: () => new Date('2026-01-01T20:00:00Z'), timezone: async () => timezone,

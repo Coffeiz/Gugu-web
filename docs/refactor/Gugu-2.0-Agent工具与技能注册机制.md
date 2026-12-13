@@ -1,8 +1,10 @@
 # Gugu 2.0 Agent 工具与技能注册机制
 
+> 这里保留注册机制的设计记录。现行注册、发现及可见范围见[工具与技能](../agent/05-TOOLS-AND-SKILLS.md)和[技能目录规范](../../packages/core/src/agent/skills/README.md)。
+
 ## 决策
 
-2.0 的工具（Tools）和可加载正文的技能（Skills）均保持统一注册器方案。延续 Python 的声明、注册、发现、校验与受控调用职责，采用显式 `register()` 和 Host 装配，不使用模块导入副作用修改进程全局注册表，也不另建 Agent 或插件框架。
+工具声明、注册、发现、校验与受控调用由共享 Core 维护，宿主装配可用端口。工具和技能均通过明确的注册入口接入，避免模块导入时修改进程级状态。
 
 注册、配置启用、平台能力、用户权限和操作确认是不同边界。配置只能收紧已装配能力，不能提供凭据、扩大文件授权根、授予用户权限或代替确认。没有真实后端的工具不装配；已注册但被停用的条目不可发现，也不可通过记住名字绕过配置调用。
 
@@ -28,7 +30,7 @@ registry.configure({ groups: { clients: true }, tools: { update_contact: false }
 // Host 将 registry.tools 注入既有 Harness，将 capabilities 接到工具发现端口。
 ```
 
-工具分组对应 Python `BaseSkill` 的领域工具集合，不等同于技能正文。为避免混淆，工具集合使用 `Group` 命名。
+工具组按业务领域集合可执行的工具。技能正文只描述操作方式，不授予工具权限。
 
 当前注册器复用既有 ToolPort/Executor。危险工具在可信持久确认链接通前始终拒绝开放，即使配置设置 true。普通工具不接受模型伪造的交互确认；写入结果未知返回 unknown，不在恢复时重放。当前配置更新不强制中断已经启动的操作，执行中的取消继续遵循 Harness 的 signal 和资源清理契约。
 
@@ -38,7 +40,7 @@ registry.configure({ groups: { clients: true }, tools: { update_contact: false }
 
 实现：`packages/core/src/agent/skills/{contracts,registry,index}.ts`；公开入口 `@gugu/core/skills`。
 
-内置技能沿用 Python 的 Markdown 注册来源：可信 Host 提供文档，Core 读取文件头的 frontmatter（如 `id`、`name`、描述和 `related_tools`）生成定义，再显式注册到 SkillRegistry；正文在调用时按需读取。不能仅凭文件名或另维护一份硬编码目录冒充 Markdown 注册。现有 `createBuiltinSkillDefinitions` 已实现这一解析边界；生产 Host 文档来源及装配尚未完成，仍须按平台能力和授权控制可用技能。
+[内置技能](../../packages/core/resources/skills/README.md)随 Core 一起构建。文件技能由可信宿主在当前账号范围内解析 `SKILL.md` 和 frontmatter。技能名称与描述用于发现，正文按需读取。
 
 - `SkillDefinition` 包含稳定 `id/name/description` 以及可信 `load(identity,signal)`；loader 从共享技能服务读取正文和 contentDigest，不接受模型传入 owner、物理路径或凭据。
 - `createSkillRegistry({skills?,configuration?,authorize})` 创建独立注册器；`register(skill)` 显式注册。空 ID、重名及无效 loader 拒绝。
@@ -80,7 +82,7 @@ Python 最近邻串行基准：`test_capability_registry.py`、`test_skill_id_mi
 
 `createBuiltinSkillDefinitions(documents, signal)` 将可信 Host 提供的 `{name,read(signal)}` 文档转换为 SkillDefinition。Core 构建脚本 `scripts/build-skills.mjs` 自动发现 `packages/core/resources/skills/` 下全部 Markdown（README除外），再沿用 Python 扁平 frontmatter 读取 `id`、名称、短/长描述、分类、emoji、来源和关联工具；不使用 `manifest.json` 或手写 ID/文件注册清单。SkillRegistry 对元数据保存独立快照，正文每次加载重读，UTF-8 SHA256前16位与Python摘要一致；重复ID拒绝，加载时ID漂移拒绝。文件操作、定时任务和 Shell 正文仍未复制到 Node 资源目录，因此不会被自动发现或提前启用。
 
-当前 Core 资源目录中的 Markdown 由构建脚本自动发现，并打包到 `@gugu/core/skills/bundled`；Host 将打包文档交给 `createBuiltinSkillDefinitions` 生成定义，再传给 SkillRegistry 显式注册。Web Host 当前用这些定义生成共享能力目录，但 Agent Run 的 `use_skill` 注册器端口仍未接通。注册后的目录名称/描述固定，正文与摘要可更新；修改目录元数据需重新装配注册器，避免热编辑改变已冻结目录。来源字段限定builtin/user，是相对旧Python任意source字符串的明确收紧。
+用户技能和 ClawHub 技能分别存放在 `.agent/skills/user/` 和 `.agent/skills/clawhub/`。Web 沙箱只读挂载到 `/skills`，桌面以当前账号的实际目录为准。`use_skill` 加载正文前须验证所属用户、启用状态与当前会话权限。
 
 ### 注册期声明校验
 

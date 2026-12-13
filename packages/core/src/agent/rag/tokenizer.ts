@@ -32,7 +32,7 @@ function monthToken(month: number): string {
 
 /** 将明确的日期/月名映射为规范月份词项；不从月份猜测年份。 */
 function dateMonthTokens(text: string): string[] {
-  // Python str.lower() 不依赖进程 locale；Host 使用土耳其语等 locale 时，索引和查询仍须一致。
+  // 小写转换 不依赖进程 locale；Host 使用土耳其语等 locale 时，索引和查询仍须一致。
   const normalized = text.toLowerCase();
   const months = new Set<number>();
 

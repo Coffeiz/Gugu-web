@@ -86,7 +86,7 @@ function scope(value: unknown): AgentKnowledgeScope {
   }
 }
 
-/** 解析 Python KnowledgeStore 的 Markdown frontmatter；主数据仍由 Host 授权 FS 保存。 */
+/** 解析 知识库 的 Markdown frontmatter；主数据仍由 Host 授权 FS 保存。 */
 export function parseAgentKnowledgeEntry(raw: Uint8Array): AgentKnowledgeEntry {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(raw)
   if (!text.startsWith('---\n')) throw new Error('知识文件缺少 frontmatter')
@@ -132,7 +132,7 @@ function iso(value: number): string {
   return `${new Date(seconds * 1000).toISOString().slice(0, 19)}.${fraction}Z`
 }
 
-/** 输出与 Python `_serialize` 相同的字段次序和转义，Host 再通过原子 FS 写入。 */
+/** 输出固定的字段次序和转义，Host 再通过原子 FS 写入。 */
 export function serializeAgentKnowledgeEntry(entry: AgentKnowledgeEntry): Uint8Array {
   const normalized: AgentKnowledgeEntry = { ...entry, history: entry.history.slice(-MAX_HISTORY) }
   const metadata: Array<[string, string]> = [

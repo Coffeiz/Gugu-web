@@ -21,7 +21,7 @@ function row(id: string, ownerId: string, source: string, updatedAt: string, opt
   }
 }
 
-test('终端列表按 owner 清理过期与超额 Agent 记录并返回 Python DTO 顺序', async () => {
+test('终端列表按 owner 清理过期与超额 Agent 记录并返回 DTO 顺序', async () => {
   const file = new SQLite(':memory:')
   const db = new Kysely<Record<string, never>>({ dialect: new SqliteDialect({ database: file }) })
   file.exec(`
@@ -67,7 +67,7 @@ test('终端列表按 owner 清理过期与超额 Agent 记录并返回 Python D
   }
 })
 
-test('终端列表沿用 Python 的 Shell 页面 403 与独立 PTY 禁用状态', async () => {
+test('终端列表沿用 Shell 页面 403 与独立 PTY 禁用状态', async () => {
   const file = new SQLite(':memory:')
   const db = new Kysely<Record<string, never>>({ dialect: new SqliteDialect({ database: file }) })
   file.exec(`CREATE TABLE terminal_sessions(

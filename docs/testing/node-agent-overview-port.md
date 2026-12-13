@@ -1,5 +1,7 @@
 # Node Agent 总览工具的共享查询缺口
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 `get_upcoming`、`get_dashboard_stats`仍依赖阻塞。Python基准为`backend/agent/tools/overview.py`和`backend/app/services/overview.py`。本记录是查询消费契约，不新增工具、SQL或成功响应替身。
 
 ## Python可观察行为

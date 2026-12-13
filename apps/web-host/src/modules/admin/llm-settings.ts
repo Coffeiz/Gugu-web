@@ -18,10 +18,10 @@ import type { FastifyInstance,FastifyReply,preHandlerHookHandler } from 'fastify
 
 import type { createLlmPresetMutations } from '@gugu/core/agent/config/llm-preset-mutations'
 
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 /**
- * Host 必须使用 Python 同一配置路径旁的 .<文件名>.lock，持有 POSIX flock 独占锁直到回调返回。
+ * Host 必须使用 配置路径旁的 .<文件名>.lock，持有 POSIX flock 独占锁直到回调返回。
  * 锁需覆盖读取、修改与原子发布；锁能力不可用时必须抛错，不能退化为进程内锁或其他锁文件。
  */
 export interface ConfigFileLock {
@@ -105,7 +105,7 @@ const strings=['name','provider','api_key','base_url','model','thinking','reason
 const booleans=['image','video','audio','web_search_enabled']
 function boolean(value:unknown):boolean{
  if(value===null||Array.isArray(value))throw new Error('布尔参数无效')
- return value===0||value===1?Boolean(value):pythonQueryBoolean(value)
+ return value===0||value===1?Boolean(value):parseQueryBoolean(value)
 }
 function integer(value:unknown):number{
  if(typeof value==='boolean')return Number(value)

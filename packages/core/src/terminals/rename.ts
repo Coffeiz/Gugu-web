@@ -8,7 +8,7 @@ export interface TerminalRenameRuntime extends Omit<TerminalPageAccessSettings, 
   sandboxUnavailableReason?: string
 }
 
-/** Owner-scoped rename transaction matching Python terminal rename and post-commit refresh. */
+/** 按 owner 限定重命名事务，提交后再刷新。 */
 export function createTerminalRenamer<DB>(
   db: Kysely<DB>,
   dialect: 'postgres' | 'sqlite',
@@ -45,7 +45,7 @@ export function createTerminalRenamer<DB>(
       `.execute(tx)).rows[0]
     })
     try { await publishChanged(dataContext(rawOwnerId).ownerId, terminalId, input.origin) }
-    catch { /* Python commits the rename before publishing; a refresh failure does not roll it back. */ }
+    catch { /* 重命名已提交，刷新失败不回滚变更。 */ }
     return serializeTerminalRow(updated!, options.workspaceSupported)
   }
 }

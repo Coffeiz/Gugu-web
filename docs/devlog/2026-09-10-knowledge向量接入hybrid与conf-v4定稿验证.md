@@ -1,5 +1,7 @@
 # 2026-09-10 knowledge 向量接入 hybrid 融合与 conf-v4 定稿验证
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 背景
 
 PRD-TS-RAG-0.4.0 conf-v4 算法定稿期间，用诊断探针重放真实 LoopScope run 做

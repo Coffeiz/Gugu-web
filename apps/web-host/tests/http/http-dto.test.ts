@@ -17,7 +17,7 @@ test('DTO 校验失败可保留旧 API 的显式 detail 文案', () => {
   assert.deepEqual(result, { ok: false, detail: '联系人请求字段无效' })
 })
 
-test('DTO 校验失败默认将 Zod 问题合并成 FastAPI 兼容的 detail 字符串', () => {
+test('DTO 校验失败默认将 Zod 问题合并成 公开的 detail 字符串', () => {
   const schema = z.object({ name: z.string(), count: z.number().int() })
   const result = validateDto(schema, { name: 1, count: 'bad' })
 

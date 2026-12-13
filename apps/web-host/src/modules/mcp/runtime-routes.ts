@@ -12,7 +12,7 @@ export interface McpRuntimeRouteOptions {
  runtime:McpRuntimeOperations
 }
 function missing(reply:any,error:unknown){if(Number((error as {statusCode?:unknown})?.statusCode)===404)return reply.code(404).send({detail:'MCP server 不存在'});throw error}
-/** MCP 运行时操作维持 Python 管理 API 的 owner 限定及状态 DTO。 */
+/** MCP 运行时管理接口必须限定 owner 并返回状态投影。 */
 export function registerMcpRuntimeRoutes(app:FastifyInstance,options:McpRuntimeRouteOptions):void{
  app.post<{Params:{server_id:string}}>('/api/v1/mcp/servers/:server_id/load_status',{preHandler:options.requireUser},async(request,reply)=>{
   try{return await options.runtime.load(options.ownerIdFromRequest(request),request.params.server_id)}catch(error){return missing(reply,error)}

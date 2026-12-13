@@ -134,7 +134,7 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
   return result
 }
 
-/** Python invalid_input_payload的当前已迁移工具投影，不包含原始输入或Zod异常。 */
+/** 工具输入错误的安全投影，不回显原始值。 */
 export function invalidInputResult(tool: PreparedToolDefinition, input: unknown, error?: unknown): ToolResult {
   const schema = parameters(tool), issues = projectedIssues(schema, input, error)
   const missing = issues.filter(item => item.rule === 'required').map(item => item.path)

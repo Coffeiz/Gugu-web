@@ -21,7 +21,7 @@ LoopScope 是 Gugu 的开发、回归和运行排障工具，不是普通业务�
 
 - token 数量仅来自 Provider usage。禁止引入本地 LLM tokenizer 或字符换算；缺失用量时不生成 token 指标。结构诊断可以记录字节数、字符数、消息数和摘要。
 
-- `_jsonable()` 是 trace 对象序列化工具，不是正文脱敏器；不要把它描述成 redact/sanitize。
+- 序列化 trace 时必须在采集边界排除凭据，不能依赖普通 JSON 编码完成脱敏。
 - `digest` 和 fingerprint 只用于结构比较、缓存诊断和关联，不代替可展开的开发正文。
 - 普通 Gugu 日志仍必须遵循 Node 后端安全规范：使用 `@gugu/log` 的白名单事件字段、fingerprint 与受限诊断日志；该规则不自动套用到 LoopScope trace。
 - 修改 LoopScope trace 字段时，优先保证 Provider 实际输入与 trace 展示一致；不要为了“看起来安全”只记录二次摘要。

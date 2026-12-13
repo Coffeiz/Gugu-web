@@ -77,7 +77,7 @@ test('workspace binding routes pass authenticated owner, IDs, and preserve endpo
   }
 })
 
-test('workspace binding path IDs preserve FastAPI signed integer parsing and reject malformed values', async () => {
+test('工作区绑定路径接受带符号整数 ID 并拒绝非法格式', async () => {
   const app = Fastify({ logger: false })
   installHttpErrorHandler(app)
   const seen: unknown[] = []
@@ -174,7 +174,7 @@ test('PostgreSQL bind/unbind/current session operations preserve owner and enabl
     assert.deepEqual(await operations.current(ownerId, 102), {
       ...workspaceResponse(2, false, 'directory'), name: 'Disabled',
       boundSessionCount: 0,
-    }, 'current session returns its owned disabled workspace as Python get_workspace does')
+    }, '当前会话可读取属于自己的已停用工作区')
 
     await operations.unbind(ownerId, 101)
     assert.equal(await operations.current(ownerId, 101), null)

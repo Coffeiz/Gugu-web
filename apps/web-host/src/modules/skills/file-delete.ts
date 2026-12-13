@@ -17,7 +17,10 @@ export function createWebFileSkillDeleter(options: { pool: Pick<Pool, 'connect'>
     try {
       await client.query('BEGIN')
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`skill:${owner}:${slug}`])
-      const current = await readSkillBundle(options.dataRoot, owner, storageSource, slug)
+      const current = await readSkillBundle(options.dataRoot, owner, storageSource, slug).catch(error => {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CoreError('not_found', '技能不存在')
+        throw error
+      })
       if (current.contentDigest !== expectedDigest) throw new CoreError('conflict', '技能已变化，请刷新后重试')
       const digest = await skillPackageDigest(current.path)
       const operationId = `op-${randomUUID().replaceAll('-', '')}`

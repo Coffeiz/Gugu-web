@@ -21,6 +21,7 @@ interface PostgresMigrationDefinition {
   readonly indexes?: readonly string[]
   readonly prerequisites?: readonly string[]
   readonly downstreamIndexes?: readonly string[]
+  readonly downstreamTriggers?: (client: PoolClient) => Promise<readonly string[]>
   readonly trackedFields?: readonly string[]
   readonly downstreamFields?: readonly string[]
   readonly downstreamRemovedTables?: readonly string[]
@@ -119,7 +120,16 @@ async function definitions(
     JSON.stringify(migration.downstreamFieldDefaults ?? {}),
     downstreamIsApplied, addedFields,
   ])
-  return hash(JSON.stringify(rows))
+  const triggers = new Set(await migration.downstreamTriggers?.(client))
+  if (!triggers.size) return hash(JSON.stringify(rows))
+  // 仅剥离宿主按契约安装且正常启用的触发器。缺失、停用或被替换时拒绝迁移，额外触发器仍计入结构指纹。
+  const baseline = rows.filter(row => {
+    if (row.kind !== 'trigger') return true
+    const [definition, enabled] = JSON.parse(row.detail) as [string, string]
+    return enabled !== 'O' || !triggers.delete(definition)
+  })
+  if (triggers.size) throw new PostgresMigrationError('incompatible', migration.revision)
+  return hash(JSON.stringify(baseline))
 }
 
 async function inspect(

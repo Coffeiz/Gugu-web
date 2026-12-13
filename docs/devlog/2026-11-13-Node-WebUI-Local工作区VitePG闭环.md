@@ -1,5 +1,7 @@
 # Node WebUI Local 工作区 Vite 与 PostgreSQL 闭环
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 为已接入 Node Host 的 Workspace Directory 用户路径补充真实 HTTP 集成证据，覆盖 Files 页面使用的目录列表、创建、改名、删除预览和删除接口。

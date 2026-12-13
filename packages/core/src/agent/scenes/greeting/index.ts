@@ -19,7 +19,7 @@ export interface GreetingGeneratorPorts {
 
 export function cleanGreeting(value: string): string { return value.trim().replace(/^["「」]+|["「」]+$/gu, '') }
 
-/** Python generate() 的 10 分钟缓存和跨进程互斥；模型/文件/Redis transport 留给 Host 注入。 */
+/** 问候的 10 分钟缓存和跨进程互斥；模型/文件/Redis transport 留给 Host 注入。 */
 export function createGreetingGenerator(ports: GreetingGeneratorPorts | (Omit<GreetingGeneratorPorts, 'readContext'> & {
   preparePrompt(ownerId: string, locale: GreetingLocale, now: () => Date, signal: AbortSignal): Promise<string>
 })) {

@@ -7,7 +7,7 @@ export interface ChatAttachmentDraftClearPorts {
   clearLegacy(ownerId: string, removeStorage: (storageKey: string) => Promise<boolean>): Promise<number>
 }
 
-/** Python clear_staged 顺序：先提交 DB 草稿删除，再清理字节和旧 Redis 元数据。 */
+/** 先提交数据库草稿删除，再清理物理文件和历史 Redis 键。 */
 export function createChatAttachmentDraftClearer(ports: ChatAttachmentDraftClearPorts) {
   return async (ownerId: string): Promise<{ deleted: number }> => {
     const storageKeys = new Set(await ports.deleteDraftRows(ownerId))

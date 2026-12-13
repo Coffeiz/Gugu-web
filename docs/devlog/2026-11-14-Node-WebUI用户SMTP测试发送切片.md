@@ -1,5 +1,7 @@
 # Node WebUI 用户 SMTP 测试发送切片
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 迁移 `POST /api/v1/preferences/smtp/test`。桌面设置页可提交 SMTP 参数、密码、收件人和邮件外观；省略收件人时使用当前认证用户邮箱。Gugu 2.0 WebUI 按 Local-only 方案运行，OSS 不在支持范围内。

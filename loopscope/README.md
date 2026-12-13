@@ -1,6 +1,6 @@
 # LoopScope 0.3
 
-LoopScope 是 Gugu monorepo 中暂存的独立 AgentLoop 开发工具。它拥有自己的 frontend、backend、SQLite 和依赖边界，未来可以直接搬到独立仓库。
+LoopScope 是 Gugu monorepo 中暂存的独立 AgentLoop 开发工具。它使用独立的 Vue 前端、TypeScript Collector、SQLite 和依赖工作区。Web Host 与桌面共用 `packages/loopscope/` 观测桥接。
 
 0.3 的核心是 **Context & Usage Provenance**：不仅能看到 Agent 做了什么，还能从 Span 追到源码位置、上下文来源、具体 Prompt/Memory/DB 数据，以及每轮真实 token / cache usage。当前版本还支持首个输入变化点对比、Schema 错误诊断和 Run 导出。
 
@@ -29,7 +29,7 @@ Trace 正文属于受控开发诊断数据，LoopScope 允许在 Context、Input
 
 ## 启动
 
-### Backend（TypeScript Collector）
+### TypeScript Collector
 
 ```bash
 cd loopscope
@@ -73,7 +73,7 @@ docker compose up --build
 
 frontend `4319`、TypeScript Collector `4320` 仍是独立进程，SQLite 放在独立 volume。
 
-若 Node Web Host 也在 Docker 网络里运行，把 `LOOPSCOPE_ENDPOINT` 指到该网络中的 LoopScope backend；宿主机开发继续用 `http://127.0.0.1:4320`。
+若 Node Web Host 也在 Docker 网络里运行，把 `LOOPSCOPE_ENDPOINT` 指到该网络中的 LoopScope Collector；宿主机开发继续用 `http://127.0.0.1:4320`。
 
 ## 独立边界
 

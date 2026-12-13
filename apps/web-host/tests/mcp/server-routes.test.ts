@@ -3,7 +3,7 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import {registerMcpServerCreateRoute,registerMcpServerRoutes} from '../../src/modules/mcp/servers.js'
 
-test('MCP 创建路由使用认证 owner、保留 Python DTO 并返回 201',async()=>{
+test('MCP 创建路由使用认证 owner、保留 DTO 并返回 201',async()=>{
  const app=Fastify(),calls:unknown[][]=[]
  registerMcpServerCreateRoute(app,{requireUser:async(request,reply)=>{if(request.headers.authorization!=='Bearer valid')return reply.code(401).send()},ownerIdFromRequest:()=> 'trusted-owner',create:async(owner,input)=>{calls.push([owner,input]);return {id:'server-id',name:input.name,scope:'user',credential_state:{configured:false,slot_ids:[]}}}})
  try{

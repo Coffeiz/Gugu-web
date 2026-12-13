@@ -4,17 +4,17 @@ import {createImProductionFixture} from './production.fixtures.js'
 import {assertImHostSchema} from '../../../src/modules/im/gateway/host-settings.js'
 import {createGatewayBotConfig} from '../../../src/modules/im/gateway/bot-config.js'
 
-const python=process.env.GUGU_IM_ORM_PYTHON,url=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
-test('真实Python ORM离线DDL+Node显式schema可供正式Core PG/可信Bot读取；只在随机schema与临时配置创建合成记录',{
- skip:(!python||!url)&&'需要显式隔离PG和Python解释器',timeout:120000,
+const url=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
+test('PostgreSQL 迁移后 Core 与网关可读取可信 Bot；只在随机schema与临时配置创建合成记录',{
+ skip:!url&&'需要显式隔离PG',timeout:120000,
 },async()=>{
- const fixture=await createImProductionFixture({python:python!})
+ const fixture=await createImProductionFixture({})
  try{
   await assertImHostSchema(fixture.pool)
   await fixture.pool.query("ALTER TABLE gugu_im_platform_projection DROP CONSTRAINT gugu_im_platform_projection_platform_check; ALTER TABLE gugu_im_platform_projection ADD CONSTRAINT gugu_im_platform_projection_platform_check CHECK (platform='feishu')")
   await assert.rejects(assertImHostSchema(fixture.pool),{message:'Node IM 数据库迁移尚未就绪'})
   const types=(await fixture.pool.query("SELECT data_type FROM information_schema.columns WHERE table_schema=$1 AND table_name='conversation_sessions' AND column_name='bot_id'",[fixture.schema])).rows
-  assert.equal(types[0]?.data_type,'character varying')
+  assert.equal(types[0]?.data_type,'text')
   const reader=createGatewayBotConfig({pool:fixture.pool,secretKey:fixture.secretKey,normalizeOwner:id=>id,supportedPlatforms:()=>['telegram']})
   const bots=await reader.read()
   assert.equal(bots.length,1);assert.equal(bots[0]?.owner,fixture.ownerId);assert.equal(bots[0]?.id,fixture.botId)

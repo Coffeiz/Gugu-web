@@ -6,14 +6,14 @@ import { NodeProviderTransport } from '@gugu/core/providers/node'
 
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
 
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
 function parse(body:unknown):EmbeddingProbeInput {
  if(!object(body))throw new Error('参数无效')
  const out:EmbeddingProbeInput={}
  for(const key of ['provider','base_url','api_key','model'] as const){if(body[key]!==undefined){if(typeof body[key]!=='string')throw new Error('参数无效');out[key]=body[key]}}
- if(body.multimodal!==undefined){const value=body.multimodal;if(Array.isArray(value)||value===null)throw new Error('参数无效');out.multimodal=value===0||value===1?Boolean(value):pythonQueryBoolean(value)}
+ if(body.multimodal!==undefined){const value=body.multimodal;if(Array.isArray(value)||value===null)throw new Error('参数无效');out.multimodal=value===0||value===1?Boolean(value):parseQueryBoolean(value)}
  out.dimensions=embeddingDimensions(body.dimensions);return out
 }
 /** 只读动态配置；不触发向量生成、索引重建或配置保存。 */

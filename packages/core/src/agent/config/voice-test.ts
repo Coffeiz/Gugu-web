@@ -52,7 +52,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** 从 Host 已读取的运行配置中选择 Python 语音服务实际消费的活动预设。 */
+/** 从 Host 已读取的运行配置中选择 语音服务实际消费的活动预设。 */
 export function activeVoiceTestSettings(document: unknown): VoiceTestSettings {
   if (!isRecord(document) || !isRecord(document.voice_presets)) return {}
   const presets = document.voice_presets
@@ -69,7 +69,7 @@ export function activeVoiceTestSettings(document: unknown): VoiceTestSettings {
   }
 }
 
-/** Python `test_voice_preset` 的预设 Key 归属和模型产品线选择。 */
+/** 校验语音预设的密钥归属和模型产品线。 */
 export function resolveVoicePresetTest(document: unknown, input: AdminVoiceTestInput & {
   readonly provider: string
   readonly base_url?: string
@@ -119,7 +119,7 @@ function requireDashscopeService(model: string): string {
   return dashscopeAsrServiceForModel(model)
 }
 
-/** Python `config.test_voice` 的配置优先级、格式规则和可观察响应。 */
+/** 语音测试共用的配置优先级、格式规则和响应。 */
 export function createAdminVoiceConnectionTest(dependencies: {
   readSettings(): VoiceTestSettings
   probe(input: VoiceProbeInput): Promise<VoiceProbeResult>

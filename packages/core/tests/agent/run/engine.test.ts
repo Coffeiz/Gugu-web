@@ -287,7 +287,7 @@ describe('Harness Run生命周期与持久化边界', () => {
     expect(f.ports.tools.dispatch).not.toHaveBeenCalled()
   })
 
-  it('同一请求缺失实际usage不触发压缩，空结果补充两次后按Python契约给出正常空回复文案', async () => {
+  it('同一请求缺失实际usage不触发压缩，空结果补充两次后按契约给出正常空回复文案', async () => {
     const f = fixture([[{ type: 'complete', text: '', calls: [] }]])
     const result = await collect(f.harness.start(identity))
     expect(result.state.status).toBe('completed')

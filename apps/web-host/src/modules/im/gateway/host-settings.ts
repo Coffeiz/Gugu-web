@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 import { readConfigOverride } from '../../../adapters/config/config-override-file.js'
-import { pythonQueryBoolean } from '../../../http/python-query.js'
+import { parseQueryBoolean } from '../../../http/query-boolean.js'
 
 /** 与当前agent配置同源；每次重读，冻结版本由Provider绑定负责，不从入站声明memory。 */
 export function createImRuntimeSettings(configPath: string, environment: NodeJS.ProcessEnv) {
@@ -13,7 +13,7 @@ export function createImRuntimeSettings(configPath: string, environment: NodeJS.
         const aggregate = env.agent ? record(JSON.parse(env.agent)) : {}
         const base = env.agent__memory_enabled ?? aggregate.memory_enabled ?? true
         const value = Object.hasOwn(configured, 'memory_enabled') ? configured.memory_enabled : base
-        return pythonQueryBoolean(value === 0 || value === 1 ? Boolean(value) : value)
+        return parseQueryBoolean(value === 0 || value === 1 ? Boolean(value) : value)
       } catch { throw new Error('IM 记忆配置不可用') }
     },
   }

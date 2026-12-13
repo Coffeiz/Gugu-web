@@ -6,7 +6,7 @@ export interface VoiceAvailabilitySettings {
   readonly dashscope_service?: string
 }
 
-/** 与 Python agent.voice.supports_configured_voice_model 相同的配置可用性规则。 */
+/** 根据语音配置判断模型是否可用。 */
 export function supportsConfiguredVoiceModel(settings: VoiceAvailabilitySettings | null | undefined): boolean {
   const model = typeof settings?.model === 'string' ? settings.model.trim() : ''
   if (!model) return false

@@ -5,6 +5,7 @@ import { conversationRoleSequenceIndex } from '../migrations/0049_conversation_r
 import { logicalMigrations } from '../migrations/catalog.js'
 import { compileLogicalMigrations, type LogicalMigration } from '../migrations/plan.js'
 import { definePostgresMigration, runPostgresMigrations } from './runner.js'
+import { installedPublicSyncTriggers } from './sync-triggers.js'
 
 const baseline = definePostgresMigration({
   revision: '0000_baseline',
@@ -12,6 +13,7 @@ const baseline = definePostgresMigration({
   tables: postgresBaselineTables,
   functions: postgresBaselineFunctions,
   downstreamIndexes: [conversationRoleSequenceIndex],
+  downstreamTriggers: installedPublicSyncTriggers,
   downstreamStages: [
     { revision: '0052_contact_address', addedFields: ['clients.address'] },
     { revision: '0054_im_group_disabled_notices', addedFields: ['user_bots.group_disabled_epoch'] },

@@ -78,7 +78,7 @@ test('群聊历史正文和引用原文按已解析昵称展示，未知平台 I
   assert.equal(message?.quotedText, '@二号小咕 你好')
 })
 
-test('历史正文保留聊天恢复字段并按 Python 优先级生成发生时间', () => {
+test('历史正文保留聊天恢复字段并按优先级生成发生时间', () => {
   const bodyMarker = '<attachmentType="image/jpeg",attachmentIndex=0,description="opaque">'
   const quoteMarker = '<attachmentType="image/png",attachmentIndex=1,description="quoted">'
   const files = [

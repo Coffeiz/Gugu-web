@@ -3,7 +3,7 @@ const invalid = () => new Error('QQ 消息引用或表情准备未完成');
 const indexUrl = 'https://koishi.js.org/QFace/assets/qq_emoji/_index.json';
 const assetsBase = 'https://koishi.js.org/QFace/';
 const indexTtl = 6 * 3600 * 1000, failureDelay = 60_000;
-/** Python QFace选择顺序；只接受固定公共资源目录，不能由索引注入远程目标。 */
+/** QFace选择顺序；只接受固定公共资源目录，不能由索引注入远程目标。 */
 export function selectQqFaceAsset(index, faceId) {
     const id = faceId.trim();
     if (!id)

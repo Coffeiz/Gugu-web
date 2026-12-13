@@ -29,7 +29,7 @@ export function testSuites(suite) {
     postgres: (item) => item.purpose === 'postgres',
     parity: (item) => item.purpose === 'parity',
     all: () => true,
-    default: (item) => item.purpose !== 'postgres' && item.purpose !== 'parity',
+    default: (item) => item.purpose !== 'postgres',
   }
   if (!Object.hasOwn(selectors, suite)) throw new Error('未知 Core 测试层级')
   const selected = Object.entries(manifest)

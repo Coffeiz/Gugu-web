@@ -1,5 +1,7 @@
 # Node WebUI Local 文件夹 ZIP 下载
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 接入前端仍在使用的 `GET /api/v1/folders/{fid}/download`。复用批量下载的 PostgreSQL owner 过滤、Local 安全文件读取和 ZIP 生成；响应以文件夹名生成安全附件名，保留目录层级。不存在或越权文件夹返回 404；空文件夹返回有效空 ZIP。实现仅使用 2.0 Local 文件，不接入 OSS。

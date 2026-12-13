@@ -81,7 +81,7 @@ export function createPostgresImAttentionRuntime(options: {
       // 仅原全量自动回复启用选择门；明确@及只读/仅@模式由正常Ingress处理。
       if (row.group_requires_at || row.group_read_enabled || input.candidates.some(c => c.payload.group_mentioned === true)) return outcome('bypass', null, null)
       let augmented = parsed
-      // 对齐Python：非autonomous在完整批次评分前预转写，不能因后条DIRECT跳过前条语音。
+      // 非自主模式在完整批次评分前先转写，避免后续定向消息跳过前面的语音。
       // prepareVoice只接受Host证明的附件；此处仅投影内存消息，subject及持久原载荷不变。
       if (mode !== 'autonomous' && options.prepareVoice) {
         const transcripts = await options.prepareVoice({ scope, sessionId, candidates: input.candidates }, signal)

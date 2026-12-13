@@ -1,16 +1,9 @@
-# ===== Python / Backend =====
+# 独立工具的本机缓存和 Node 工作区产物
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
-backend/venv/
-backend/.venv/
-backend/*.egg-info/
-backend/build/
-backend/dist/
-packages/core/.venv/
-packages/core/build/
 packages/core/dist/
 packages/core/node_modules/
 packages/database/node_modules/
@@ -21,12 +14,6 @@ packages/sandbox/node_modules/
 packages/sandbox/dist/
 packages/acp/node_modules/
 packages/acp/dist/
-compat/core-python/build/
-compat/core-python/dist/
-compat/core-python/src/*.egg-info/
-compat/desktop-python/build/
-compat/desktop-python/python/*.egg-info/
-packages/core/src/*.egg-info/
 apps/desktop/.tools/
 apps/desktop/node_modules/
 apps/desktop/build/
@@ -43,18 +30,12 @@ apps/web-host/.env.*.local
 /apps/web-host/logs/
 apps/desktop/resources/
 apps/desktop/release/
-apps/desktop/python/*.egg-info/
-backend/env/
-backend/.env
-# 误将 venv 示例路径作为真实目录创建时产生的本地虚拟环境
-backend/path/
 node_modules/
 *.sqlite
 *.db
 .pytest_cache/
 .coverage
 htmlcov/
-backend/mutants/
 apps/ui/.stryker-report/
 apps/ui/.stryker-tmp/
 .mypy_cache/
@@ -77,7 +58,7 @@ apps/ui/yarn-error.log*
 apps/ui/pnpm-debug.log*
 apps/ui/.pnpm-store/
 # 根目录的 package-lock.json 是误操作产物（误在根目录跑 npm install 会留下空 lockfile，
-# 还会让 npm 误判项目根），前端真锁在 apps/ui/package-lock.json 里
+# 还会让 npm 误判项目根），工作区使用根目录 pnpm-lock.yaml
 /package-lock.json
 
 # ===== 通用 =====
@@ -112,7 +93,6 @@ docs/development/local.md
 
 # 用户上传文件（运行时产生，不入版本控制）—— 含咕咕私有记忆 .agent/
 uploads/
-backend/uploads/
 # 统一用户数据根目录（运行时文件、缩略图和私有 .agent/，不入版本控制）
 Gugu-data/
 # 进程 PID 文件（运行时产生）
@@ -126,44 +106,24 @@ backup/
 /packages/email/dist/
 /packages/search/dist/
 *.tsbuildinfo
-gugu-backend-*.tar.gz
 docs/smiley-sans/
-# pip install -e 产生的 egg-info（LoopScope 后端本地安装产物）
-loopscope/backend/*.egg-info/
 
 # 性能 trace / 抓的日志（大文件，勿提交）
 /logs/
 Trace-*.json
 # 前端开发日志
 apps/ui/nohup.out
-# RAG 压测生成的本地 Embedding 缓存（按当前模型可重建）
-backend/scripts/.bench_rag_embeddings.json
-# 真实用户 RAG/LoopScope 诊断输出，只允许留在本机或 devserver
-/backend/scripts/diagnostics/local/
 
-# Rust RAG sidecar 构建产物
 /rust/target/
 
-# TypeScript RAG 本地依赖与可重建索引；部署只消费 backend/bin 中的稳定构建物
-/backend/bin/node_modules/
-/backend/ts/**/node_modules/
-/backend/ts/bin/
-/backend/var/rag-ts-index/
-
-# QQ 引用索引（运行时聊天正文、身份和媒体 URL，不入版本控制）
-/backend/data/qq-ref-index/
-/backend/data/.byok-master-key
-
-# 部署打包产物
-backend.zip
+# 已退役部署的本地配置、数据及备份只留在原机。
+/backend/
+/backend.zip
+/gugu-backend-*.tar.gz
 
 # macOS SMB AppleDouble 资源叉垃圾（在 SMB 上编辑会生成）
 ._*
 .AppleDouble/
-
-# 运行配置时间戳备份（用户数据，只留本地磁盘）
-backend/config.override.json.bak-*
-backend/.env.bak-*
 
 # 终端重定向误操作产物（`git diff > -` 之类会把大文件写到名为 - 的文件）
 /-
@@ -181,10 +141,15 @@ apps/ui/.check-mermaid.mjs
 # 构建产物
 /packages/users/dist/
 
-# Node Web 生产配置
+# Compose 私有环境配置
+/.env
+/.env.*
+!/.env.example
 /.env.node.prod*
 !/.env.node.prod.example
 
 # 本地 ACP 协议探针产物，不入仓
 /_cxs/
 /_codex_probe.py
+/.test-reports/
+/.venv-quality/

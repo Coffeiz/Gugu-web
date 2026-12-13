@@ -84,9 +84,9 @@ export function registerAdminUserRiskRoute(app: FastifyInstance, options: AdminU
 export interface AdminUserStatusRouteOptions {
   requireAdmin: preHandlerHookHandler
   store: AdminUserStatusStore
-  /** 必须在状态事务提交后发布；异常会按 Python events helper 语义忽略。 */
+  /** 状态事务提交后发布，通知失败不回滚已提交的状态。 */
   publishAuthStateChanged: (userId: string) => Promise<unknown>
-  /** 与 Python write_log 对齐，必须实际写入审计记录。 */
+  /** 必须实际写入审计记录。 */
   writeAuditLog: (adminUsername: string, action: 'user', description: string, request: FastifyRequest) => Promise<void>
   adminUsername?: (request: FastifyRequest) => string
   now?: () => Date

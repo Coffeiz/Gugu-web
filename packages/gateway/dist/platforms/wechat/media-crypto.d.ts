@@ -5,9 +5,9 @@ export declare function aeskeyToHex(key: Uint8Array): string;
 /** iLink 要求 base64(ASCII hex)，不能直接编码 16 字节原始密钥。 */
 export declare function aeskeyToB64(key: Uint8Array): string;
 export declare function encryptAesEcb(plaintext: Uint8Array, key: Uint8Array): Buffer;
-/** 严格模式对应 Python media_crypto.decrypt_aes_ecb，拒绝无效 PKCS7。 */
+/** 严格模式拒绝无效的 PKCS7 填充。 */
 export declare function decryptAesEcb(ciphertext: Uint8Array, key: Uint8Array): Buffer;
-/** 入站兼容 Python runtime：仅移除合法 PKCS7，否则保留原始完整块。 */
+/** 入站仅移除合法 PKCS7 填充，否则保留原始完整块。 */
 export declare function decryptInboundAesEcb(ciphertext: Uint8Array, key: Uint8Array): Buffer;
 export declare function genFilekeyHex(): string;
 /** MD5 是 iLink 上传协议字段，不作为安全签名。 */

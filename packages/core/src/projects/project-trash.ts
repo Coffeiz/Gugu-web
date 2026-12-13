@@ -131,7 +131,7 @@ export interface ProjectTrashMetadata {
   clientId?: string | null
 }
 
-/** 恢复过期判断沿用 Python project_trash_cutoff 的 UTC 30 天边界。 */
+/** 回收站恢复使用 UTC 时间计算 30 天截止点。 */
 export class ProjectTrashExpiredError extends Error {
   readonly statusCode = 410
 
@@ -155,7 +155,7 @@ function nullableDate(value: string | Date | null | undefined): string | null {
 
 function projectSnapshot(project: ProjectRecord): Record<string, unknown> {
   let stages: unknown[] = []
-  try { stages = JSON.parse(project.stages_json) as unknown[] } catch { /* 保持 Python 快照对坏数据的空列表兼容 */ }
+  try { stages = JSON.parse(project.stages_json) as unknown[] } catch { /* 快照对无效数据保留空列表。 */ }
   return {
     id: project.id,
     name: project.name,
@@ -379,7 +379,7 @@ export function createProjectTrashService(runtime: ProjectTrashRuntime, storage:
 
         const updatedProject = await tx.updateProject(ownerId, id, projectTrashState(project, null))
         for (const file of related.files) {
-          // 存储端口保留 Python 对普通移动故障的预期路径语义；
+          // 存储端口保留对普通移动故障的预期路径语义；
           // 元数据解析和不安全路径错误必须中止事务。
           const restored = await storage.restoreFromTrash(ownerId, file, updatedProject)
           if (restored.rollback) storageMoves.push(restored.rollback)

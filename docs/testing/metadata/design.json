@@ -5,6 +5,6 @@
     "owner": "apps/ui/utils",
     "productionEntry": "apps/ui/src/shared/utils/consoleBanner.ts",
     "keyBehavior": "主题切换不重复追加控制台横幅",
-    "ci": "frontend-test"
+    "ci": "frontend"
   }
 }

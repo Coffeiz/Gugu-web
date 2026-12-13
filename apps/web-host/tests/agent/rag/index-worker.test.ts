@@ -485,7 +485,7 @@ test('Host Memory 来源经可信 owner scope 与旧版 FS 投影重建正式索
     const oldGroupDirectory = join(storageRoot, owner, '.agent', 'memories', 'im', 'qq', 'bot-a', 'groups', 'group-old')
     await mkdir(oldGroupDirectory, { recursive: true })
     await writeFile(join(oldGroupDirectory, 'profile.json'), JSON.stringify({ text: 'tombstoned group fact' }), 'utf8')
-    // Python MemoryUpdated listener emits a source-level RAG event with this exact
+    // MemoryUpdated listener emits a source-level RAG event with this exact
     // persisted shape; the Node consumer must still rebuild the complete memory source.
     await memoryDb.insertInto('rag_index_jobs').values({
       user_id: ownerKey, source_type: 'memory', source_id: 'memory', pending_source_ids: '["memory"]', version: '', operation: 'upsert',

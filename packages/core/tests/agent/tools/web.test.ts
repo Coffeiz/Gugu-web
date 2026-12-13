@@ -50,7 +50,7 @@ function pdfWithText(text: string): Uint8Array {
   return new TextEncoder().encode(source)
 }
 
-it('http_get 单 URL 使用 Python 默认与硬上限，并从可信运行身份传 owner', async () => {
+it('http_get 单 URL 使用约定默认与硬上限，并从可信运行身份传 owner', async () => {
   const calls: unknown[] = []
   const port: HttpGetPort = { async get(input) { calls.push(input); return httpResponse('页面正文') } }
   const { registry, scope } = mount(port)
@@ -79,7 +79,7 @@ it('http_get 批量按输入顺序部分成功，单项异常不泄露异常消�
   expect(JSON.stringify(result)).not.toContain('凭据和响应正文')
 })
 
-it('http_get 单 URL 请求异常返回 Python 兼容错误对象且不泄露异常消息', async () => {
+it('http_get 单 URL 请求异常返回兼容错误对象且不泄露异常消息', async () => {
   const { registry, scope } = mount({ async get() { throw new TypeError('上游响应和请求头不能泄漏') } })
   const result = await registry.tools.dispatch({ id: 'failed', name: 'http_get', input: { url: 'https://bad.test' } }, scope())
   expect(result).toMatchObject({ successful: true, value: { error: '网页请求失败，请改用其他来源' } })
@@ -190,7 +190,7 @@ it('http_get 对格式错误 PDF 返回明确错误且不泄露解析器异常�
   expect(JSON.stringify(result)).not.toContain('not a pdf')
 })
 
-it('http_get PDF 提取遵守 Python 文档服务 200000 字符上限', async () => {
+it('http_get PDF 提取遵守文档服务 200000 字符上限', async () => {
   const pdf = pdfWithText('x'.repeat(200_100))
   const { registry, scope } = mount({ async get() { return { status: 200, headers: { 'content-type': 'application/pdf' }, body: pdf } } })
   const result = await registry.tools.dispatch({ id: 'pdf-limit', name: 'http_get', input: { url: 'https://example.test/large.pdf' } }, scope())

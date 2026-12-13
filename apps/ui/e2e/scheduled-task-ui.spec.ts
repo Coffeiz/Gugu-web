@@ -105,6 +105,7 @@ test('定时任务页面：时间范围、间隔和渠道选项可切换', async
   await interval.fill('15')
   await expect(page.locator('.chans .app-checkbox')).toHaveCount(2)
   await page.locator('.title-input').fill('间隔任务')
+  await page.locator('.field textarea').fill('间隔提醒内容')
   await page.getByRole('button', { name: '创建', exact: true }).click()
   await expect(page.locator('.task-card', { hasText: '间隔任务' })).toContainText('每 15 分钟')
 })
@@ -187,6 +188,7 @@ test('定时任务页面：精确窗口提交开始和结束边界', async ({ pa
   await end.locator('.time-part').nth(1).fill('30')
 
   await page.locator('.title-input').fill('窗口任务')
+  await page.locator('.field textarea').fill('窗口提醒内容')
   await page.getByRole('button', { name: '创建', exact: true }).click()
   await expect(page.locator('.task-card', { hasText: '窗口任务' })).toBeVisible()
   expect(createBodies.at(-1)).toMatchObject({

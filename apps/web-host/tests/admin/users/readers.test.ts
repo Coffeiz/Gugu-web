@@ -27,7 +27,7 @@ const ids = {
   gamma: '00000000-0000-4000-8000-000000000003',
 }
 
-test('Core 管理员用户列表按 Python 窗口汇总非 BYOK 用量且不依赖旧文件表', async () => {
+test('Core 管理员用户列表按窗口汇总非 BYOK 用量且不依赖旧文件表', async () => {
   const ctx = await fixture()
   try {
     await ctx.db.insertInto('users').values([
@@ -53,7 +53,7 @@ test('Core 管理员用户列表按 Python 窗口汇总非 BYOK 用量且不依�
   } finally { await ctx.close() }
 })
 
-test('Core 风险列表使用五分钟动作阈值、展示窗口，并按 Python 的 updated_at 排序', async () => {
+test('Core 风险列表使用五分钟动作阈值、展示窗口，并按 updated_at 排序', async () => {
   const ctx = await fixture()
   try {
     await ctx.db.insertInto('users').values([

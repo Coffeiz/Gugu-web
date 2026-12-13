@@ -8,7 +8,7 @@ const ownerId = '00000000-0000-4000-8000-000000000061'
 const otherOwnerId = '00000000-0000-4000-8000-000000000062'
 const secret = 'synthetic-test-secret-for-onboarding'
 
-test('历史引导状态按 Python 规则处理重复步骤和空容器', () => {
+test('历史引导状态按约定规则处理重复步骤和空容器', () => {
   const response = onboardingResponse({
     seed: { seeded: true },
     guide: { enabled: ['legacy'], dismissed: {}, completed_at: [], version: 1,

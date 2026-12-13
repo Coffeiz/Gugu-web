@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dateInputNeedsYear, normalizeDateInput } from '../../../src/agent/tools/date-input.js'
 
-// Python 对照：backend/app/core/date_input.py；明确注入年份，避免测试绑定本机时钟。
+// 明确注入年份，避免测试绑定本机时钟。
 const cases: [string, string][] = [
   ['08-23', '2026-08-23'], ['08/23', '2026-08-23'], ['8.23', '2026-08-23'],
   ['2026-08-23', '2026-08-23'], ['2026/08/23', '2026-08-23'], ['08-23-2026', '2026-08-23'],
@@ -11,7 +11,7 @@ const cases: [string, string][] = [
   ['2000-2-29', '2000-02-29'], ['2024-2-29', '2024-02-29'], ['1900-2-28', '1900-02-28'],
   ['\u001c 2026 / 8 / 23 \u0085', '2026-08-23'], ['２０２６年８月２３日', '2026-08-23'], ['٢٠٢٦-٠٨-٢٣', '2026-08-23'],
 ]
-describe('有限日期归一与Python格式对照', () => {
+describe('有限日期归一格式校验', () => {
   it('Python16未定义的新数字不能被Node新版Unicode猜成年月日', () => {
     const newer = (value: string) => value.replace(/[0-9]/g, digit => String.fromCodePoint(0x11de0 + Number(digit)))
     for (const input of [newer('2026年8月23日'), newer('2026-08-23'), newer('8月23日'), newer('08/23')]) {
@@ -31,7 +31,7 @@ describe('有限日期归一与Python格式对照', () => {
     expect(normalizeDateInput('2月29日', 2024)).toBe('2024-02-29')
     expect(normalizeDateInput('2月29日', 2026)).toBeNull()
   })
-  it('保留Python低年份数值格式的MDY优先歧义，不擅自改变基准', () => {
+  it('保留低年份数值格式的MDY优先歧义，不擅自改变基准', () => {
     expect(normalizeDateInput('1年1月1日')).toBe('0001-01-01')
     expect(normalizeDateInput('0001-01-01')).toBe('2001-01-01')
   })

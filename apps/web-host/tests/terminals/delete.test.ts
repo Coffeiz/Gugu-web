@@ -47,7 +47,7 @@ import {registerTerminalDeleteRoute} from '../../src/modules/terminals/routes.js
 import {installHttpErrorHandler} from '../../src/http/errors.js'
 import {CoreError} from '@gugu/core'
 
-test('终端删除HTTP认证、可信owner、客户端origin和404响应符合Python契约',async()=>{
+test('终端删除HTTP认证、可信owner、客户端origin和404响应符合接口契约',async()=>{
  const app=Fastify();installHttpErrorHandler(app)
  const calls:unknown[][]=[]
  registerTerminalDeleteRoute(app,{requireUser:async(request,reply)=>{if(request.headers.authorization!=='user')return reply.code(401).send({detail:'未授权'})},ownerIdFromRequest:()=> 'trusted-owner',remove:async(...args)=>{calls.push(args);if(args[1]==='missing')throw new CoreError('not_found','终端不存在');return {deleted:true,terminalId:args[1]}}})

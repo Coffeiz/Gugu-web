@@ -175,7 +175,7 @@ test('Telegram photo delivery falls back to a bounded document upload only after
   assert.equal(requests.length, 2)
 })
 
-test('Telegram 401 response maps to the Python invalid-token status without exposing upstream text', async () => {
+test('Telegram 401 response maps to the invalid-token status without exposing upstream text', async () => {
   const { db, native } = setup()
   const transport = {
     request: async () => ({ status: 401, headers: new Headers(), body: (async function* () {

@@ -68,7 +68,7 @@ export function registerMcpServerRoutes(app:FastifyInstance,options:McpServerRou
  })
 }
 
-/** 配置创建写入共享表并清除 Python Manager 使用的持久工具声明快照。 */
+/** 创建配置时清除持久化的工具声明快照。 */
 export function registerMcpServerCreateRoute(app:FastifyInstance,options:McpServerCreateRouteOptions):void{
  app.post('/api/v1/mcp/servers',{preHandler:options.requireUser},async(request,reply)=>{
   const parsed=createBody.safeParse(request.body)

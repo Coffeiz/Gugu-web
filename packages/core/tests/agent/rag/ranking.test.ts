@@ -18,7 +18,7 @@ function candidate(id: string, sourceType: string, rawScore: number, text: strin
 beforeAll(() => configureRagJieba({ cut: text => [text] }))
 
 describe('1.7.7 RAG candidate scoring behavior', () => {
-  it('does not use locale-sensitive Turkish I folding to create a Python-incompatible confidence match', () => {
+  it('does not use locale-sensitive Turkish I folding to create a false confidence match', () => {
     const row = candidate('file:turkish-i', 'file', 1, 'ıstanbul')
     expect(queryMatch('Istanbul', row.document)).toBe(0)
   })
@@ -86,7 +86,7 @@ describe('1.7.7 RAG candidate scoring behavior', () => {
     for (const result of results) expect(result.confidence).toBeLessThanOrEqual(result.source_quality + 1e-9)
   })
 
-  it('matches the Python preferred-band golden and excludes unrelated content', () => {
+  it('matches the preferred-band golden and excludes unrelated content', () => {
     const { results, diagnostics } = rankCandidates('缓存', [
       candidate('file:1', 'file', 10, '缓存索引说明'),
       candidate('file:2', 'file', 5, '完全不同的内容'),
@@ -101,7 +101,7 @@ describe('1.7.7 RAG candidate scoring behavior', () => {
     expect(diagnostics.rejected_not_preferred).toBe(1)
   })
 
-  it('matches Python top-k behavior by bypassing confidence and diversity gates', () => {
+  it('matches top-k behavior by bypassing confidence and diversity gates', () => {
     const rows = Array.from({ length: 5 }, (_, index) => candidate(
       `memory:${index}`, 'memory', 5 - index, `缓存相关记录 ${index} 的具体内容`, { parent_id: 'shared' },
     ))
@@ -160,7 +160,7 @@ describe('1.7.7 RAG candidate scoring behavior', () => {
     expect(diagnostics.output_chars).toBe('  缓存上下文  '.length)
   })
 
-  it('accepts the exact Python preferred-confidence threshold boundary', () => {
+  it('accepts the exact preferred-confidence threshold boundary', () => {
     const { results, diagnostics } = rankCandidates('缓存查询', [
       candidate('knowledge:top', 'knowledge', 1, '缓存查询'),
       candidate('knowledge:boundary', 'knowledge', 0.4, '缓存查询次项'),
@@ -183,7 +183,7 @@ describe('1.7.7 RAG candidate scoring behavior', () => {
     expect(diagnostics.rejected_low_score).toBe(1)
   })
 
-  it('matches the Python confidence-v1 golden while retaining knowledge confidence weighting', () => {
+  it('matches the confidence-v1 golden while retaining knowledge confidence weighting', () => {
     const { results, diagnostics } = rankCandidates('缓存', [
       candidate('knowledge:1', 'knowledge', 2, '缓存相关知识', { metadata: { confidence: 'confirmed' } }),
     ], { scoringVersion: 'confidence-v1', maxChars: 1000 })

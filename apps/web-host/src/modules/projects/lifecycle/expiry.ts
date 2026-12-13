@@ -173,7 +173,7 @@ export interface ProjectExpiryWorkerOptions {
   onError(error: unknown): void
 }
 
-/** 显式启用；停止时等待当前批次完成。部署时确保 Python 清理循环已停用。 */
+/** 显式启用，停止时等待当前批次完成。 */
 export function startProjectExpiryWorker(options: ProjectExpiryWorkerOptions): { stop(): Promise<void> } {
   if (!options.enabled) return { async stop() {} }
   const interval = options.intervalMs ?? 3_600_000

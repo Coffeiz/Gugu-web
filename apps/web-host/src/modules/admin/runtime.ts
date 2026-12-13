@@ -112,42 +112,29 @@ export function registerAdminMaintenanceStatusRoutes(app:FastifyInstance,options
  })
 }
 
-export type AdminUpdateMode = 'integrated_compose' | 'split_compose' | 'standalone_app_bundle' | 'unknown'
+export type AdminUpdateMode = 'integrated_compose' | 'unknown'
 
 export function resolveAdminUpdateMode(value: string | undefined): AdminUpdateMode {
-  switch (value?.trim().toLowerCase()) {
-    case 'integrated_compose': return 'integrated_compose'
-    case 'split_compose': return 'split_compose'
-    case 'standalone_app_bundle':
-    case 'standalone_docker': return 'standalone_app_bundle'
-    default: return 'unknown'
-  }
+  return value?.trim().toLowerCase() === 'integrated_compose' ? 'integrated_compose' : 'unknown'
 }
 
-export function registerAdminUpdateStatusRoute(app:FastifyInstance,options:{requireAdmin:preHandlerHookHandler;mode:AdminUpdateMode}):void{
- app.get('/api/v1/admin/update/status',{preHandler:options.requireAdmin},async()=>{
-  if(options.mode==='integrated_compose'||options.mode==='split_compose')return{
-   enabled:false,mode:options.mode,capability:'manual',reason_code:'manual_image_update',
-   reason:'Compose 部署由 Docker/Compose 管理器更新整套镜像；Admin 不执行镜像更新。',
-   current:null,candidate:null,has_update:false,task:null,history:[],
-  }
-  if(options.mode==='standalone_app_bundle')return{
-   enabled:false,mode:options.mode,capability:'manual',reason_code:'node_updater_unavailable',
-   reason:'当前 Node Web Host 未接入签名应用包更新器，请按部署说明手动更新。',
-   current:null,candidate:null,has_update:false,task:null,history:[],
-  }
-  return{
-   enabled:false,mode:'unknown',capability:'manual',reason_code:'deployment_unrecognized',
-   reason:'无法可靠识别 Node Web Host 部署模式，自动更新已关闭。',
-   current:null,candidate:null,has_update:false,task:null,history:[],
-  }
- })
+/** 部署由运维环境管理。管理后台只报告状态，不操作容器或文件。 */
+export function registerAdminUpdateStatusRoute(app: FastifyInstance, options: { requireAdmin: preHandlerHookHandler; mode: AdminUpdateMode }): void {
+  app.get('/api/v1/admin/update/status', { preHandler: options.requireAdmin }, async () => {
+    const compose = options.mode === 'integrated_compose'
+    return {
+      enabled: false, mode: options.mode, capability: 'manual',
+      reason_code: compose ? 'manual_image_update' : 'deployment_unrecognized',
+      reason: compose ? '请通过 Docker Compose 更新 Web Host 镜像。' : '未识别部署方式，请联系部署管理员手动更新。',
+      current: null, candidate: null, has_update: false, task: null, history: [],
+    }
+  })
 }
 
 export function registerAdminOpsSummaryRoute(app:FastifyInstance,options:{requireAdmin:preHandlerHookHandler;hgetall:OpsHashReader;now?:()=>Date}):void {
  const read=createOpsSummaryReader(options.hgetall,options.now)
  app.get('/api/v1/admin/ops/summary',{preHandler:options.requireAdmin},async(request,reply)=>{
-  // Pydantic整数语法；重复查询参数取最后一项，不能被Ajv转换为科学计数法。
+  // 重复查询参数取最后一项，避免 Ajv 将科学计数法当作十进制整数。
   const values=new URL(request.url,'http://host.invalid').searchParams.getAll('days')
   const text=values.length?values.at(-1)!.trim():'1'
   const days=/^[+-]?\d(?:_?\d)*(?:\.0+)?$/.test(text)?Number(text.replaceAll('_','')):NaN
@@ -200,7 +187,7 @@ function roundFour(value:number):number {
  return Math.sign(value)*Number(rounded)/10000
 }
 
-/** 读取Python和Node生产者共用的按日运维hash；不触发采集或清理。 */
+/** 读取按日汇总的运维哈希，不触发采集或清理。 */
 export function createOpsSummaryReader(hgetall:OpsHashReader,now:()=>Date=()=>new Date()) {
  return async(days=1)=>{
 const today = now()

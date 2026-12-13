@@ -1,10 +1,12 @@
 # 群定时任务完整 loop（imctx + 群记忆注入） PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 已实施（代码完成，测试通过，待评审合并）
 > 创建：2026-08-07
 > 最近更新：2026-08-08
 > 关联模块：`backend/app/scheduled_tasks.py`、`backend/agent/runner.py`、`backend/agent/imctx.py`、`backend/agent/im/context_loader.py`
-> 关联文档：[`【已完成】PRD-IM-6-IM会话复用与消息窗口裁剪.md`](./【已完成】PRD-IM-6-IM会话复用与消息窗口裁剪.md)、[`【已完成】PRD-IM-3-群组与成员记忆.md`](./【已完成】PRD-IM-3-群组与成员记忆.md)、[`【已完成】PRD-SCHEDULE-1-定时任务完整AGENTLOOP执行.md`](./【已完成】PRD-SCHEDULE-1-定时任务完整AGENTLOOP执行.md)
+> 关联文档：[`【已完成】PRD-IM-6-IM会话复用与消息窗口裁剪.md`](./【已完成】PRD-IM-6-IM会话复用与消息窗口裁剪.md)、[`【已完成】PRD-IM-3-群组与成员记忆.md`](./【已完成】PRD-IM-3-群组与成员记忆.md)、[`【已完成】PRD-SCHEDULE-1-定时任务完整AGENTLOOP执行.md`](【已完成】PRD-SCHEDULE-1-定时任务完整AgentLoop执行.md)
 
 ## 0. 背景与问题
 

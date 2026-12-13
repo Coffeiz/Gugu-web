@@ -97,7 +97,7 @@ export function createSqlMindCanvasReader(db: Kysely<Database>, backend: Backend
   }
 }
 
-/** Python 数值判断包含 bool，保留其视图投影语义。 */
+/** 视图数值投影包含布尔值。 */
 export function canvasViewSummary(raw: unknown) {
   const data = object(raw)
   const selectNumbers = (source: Record<string, unknown>, keys: string[]) => {
@@ -141,7 +141,7 @@ function audit(relation:CanvasRow,nodes:Map<number,ReturnType<typeof agentCanvas
   target:{node_id:targetId,center:{x:tx+tw/2,y:target.position.y+target.layout.effective_size.h/2}},recommended,status,
   ...(status==='custom'?{reason:'当前端点与按卡片水平投影计算的默认端点不同，可能是有意的回环布局'}:{})}
 }
-/** Agent完整快照与搜索；关系独立分页，搜索保留Python limit+1探测和已删项历史语义。 */
+/** Agent完整快照与搜索；关系独立分页，搜索保留 limit+1探测和已删项历史语义。 */
 export function createAgentCanvasQueries(db:Kysely<Database>,backend:Backend){
  const owner=(raw:string)=>{const id=dataContext(raw).ownerId;return backend==='sqlite'?id.replaceAll('-',''):id}
  function rows(user:string,id:number,liveItems:boolean){
@@ -249,7 +249,7 @@ export function createAgentPlaceableSearch(db: Kysely<Database>, backend: Backen
     }
     const refs = await db.selectFrom('mind_nodes').select(['id', 'ref_type', 'ref_id', 'ref_snapshot']).where('user_id', '=', owner).where('kind', '=', 'ref').where('deleted_at', 'is', null).where('ref_type', 'in', selected).execute()
     signal.throwIfAborted()
-    // Python 的已放置标记包含项/引用的墓碑，但始终保持双方 owner 一致。
+    // 已放置标记包含项/引用的墓碑，但始终保持双方 owner 一致。
     const items = args.canvas_id === undefined ? [] : await db.selectFrom('mind_canvas_items as i').innerJoin('mind_nodes as n', 'n.id', 'i.node_id')
       .select(['i.id', 'n.ref_type', 'n.ref_id', 'n.ref_snapshot']).where('i.canvas_id', '=', args.canvas_id).where('i.user_id', '=', owner).where('n.user_id', '=', owner).where('n.kind', '=', 'ref').execute()
     signal.throwIfAborted()

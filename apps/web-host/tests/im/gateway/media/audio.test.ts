@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
@@ -26,7 +27,12 @@ async function fixture(fn:(root:string)=>Promise<void>){
 const signal=()=>new AbortController().signal
 const silkWorker=fileURLToPath(new URL('../../../../../../packages/gateway/dist/runtime/media/silk-worker.js',import.meta.url))
 
-function assertSilkWav(actual:Uint8Array|null,reference:Buffer){
+// 四种采样率的 1 秒合成信号。参考实现 pilk 0.2.4 独立编码、解码至 24 kHz，
+// 按每三帧 (a,b,c) 加权为 (2a+b)/3 和 (b+2c)/3，取整后保存 16 kHz 小端 PCM 摘要。
+const samples: Record<string, { silk: string; pcm16kSha256: string }> =
+ JSON.parse(await readFile(new URL('./silk.json',import.meta.url),'utf8'))
+
+function assertSilkWav(actual:Uint8Array|null,expectedSha256:string){
  assert.ok(actual)
  const wav=Buffer.from(actual)
  assert.equal(wav.subarray(0,4).toString(),'RIFF')
@@ -38,13 +44,8 @@ function assertSilkWav(actual:Uint8Array|null,reference:Buffer){
  assert.equal(Buffer.from(wav).readUInt16LE(34),16)
  assert.equal(wav.subarray(36,40).toString(),'data')
  assert.equal(Buffer.from(wav).readUInt32LE(40),wav.length-44)
- assert.equal((wav.length-44)/2,Math.floor(reference.length/3))
- for(let i=0;i+6<=reference.length;i+=6){
-  const a=reference.readInt16LE(i),b=reference.readInt16LE(i+2),c=reference.readInt16LE(i+4)
-  const offset=44+i/3*2
-  assert.equal(wav.readInt16LE(offset),Math.round((2*a+b)/3))
-  assert.equal(wav.readInt16LE(offset+2),Math.round((b+2*c)/3))
- }
+ assert.equal(wav.length-44,32000)
+ assert.equal(createHash('sha256').update(wav.subarray(44)).digest('hex'),expectedSha256)
 }
 
 test('真实WAV探测保留毫秒精度，转码得到16k单声道PCM且全部临时目录清理',async()=>fixture(async root=>{
@@ -153,22 +154,17 @@ test('无FFmpeg或ffprobe也能将合成QQ语音转成16 kHz WAV',async()=>fixtu
  assert.deepEqual(await readdir(root),[])
 }))
 
-test('真实pilk合成SILK经独立受限WASM解码，与24k PCM参考相符、标准头兼容且取消超时清理',{
- skip:process.env.GUGU_IM_FIXTURE_PYTHON?false:'需显式已安装pilk的隔离Python，仅用于生成合成参考，不参与生产解码',
-},async()=>fixture(async root=>{
- const input=join(root,'synthetic.pcm'),encoded=join(root,'synthetic.silk'),decoded=join(root,'reference.pcm')
- await writeFile(input,pcm(1,24000).subarray(44))
- await run(process.env.GUGU_IM_FIXTURE_PYTHON!,['-c','import pilk,sys; pilk.encode(sys.argv[1],sys.argv[2],pcm_rate=24000,tencent=True); pilk.decode(sys.argv[2],sys.argv[3])',input,encoded,decoded],{timeout:30_000,windowsHide:true})
- const bytes=await readFile(encoded),reference=await readFile(decoded)
+test('合成 SILK 经受限 WASM 解码，标准头兼容且取消超时清理',async()=>fixture(async root=>{
+ const sample=samples['24000-tone']!
+ const bytes=Buffer.from(sample.silk,'base64')
  const normalized=prepareSilk(bytes,64*1024*1024)
  assert.ok(normalized)
  const absent=join(root,'absent-tool')
  const audio=createImAudioProcessor({temporaryRoot:root,ffmpegPath:absent,ffprobePath:absent})
- const duration=Math.round(reference.length/48000*1000)/1000
- assert.ok(duration>.9&&duration<1.1)
+ const duration=1
  assert.equal(await audio.probeAudioDuration(bytes,'silk',signal()),duration)
  const actual=await audio.toWav(bytes,signal())
- assertSilkWav(actual,reference)
+ assertSilkWav(actual,sample.pcm16kSha256)
  const standard=bytes[0]===2?bytes.subarray(1):bytes
  assert.deepEqual(await audio.toWav(standard,signal()),actual)
  await assert.rejects(run(process.execPath,[silkWorker],{timeout:5000,windowsHide:true}),
@@ -178,32 +174,16 @@ test('真实pilk合成SILK经独立受限WASM解码，与24k PCM参考相符、�
  const controller=new AbortController(),pending=audio.toWav(bytes,controller.signal)
  setTimeout(()=>controller.abort('synthetic-private-reason'),10)
  await assert.rejects(pending,{name:'AbortError',message:'IM 音频处理已取消'})
- assert.deepEqual((await readdir(root)).sort(),['reference.pcm','synthetic.pcm','synthetic.silk'])
+ assert.deepEqual(await readdir(root),[])
 }))
 
-test('四种采样率和音调/静音/扫频/噪声的标准与腾讯SILK WAV均符合pilk参考PCM',{
- skip:process.env.GUGU_IM_FIXTURE_PYTHON?false:'需显式已有pilk隔离Python以生成跨实现参考',timeout:120_000,
-},async()=>fixture(async root=>{
- const generate=`import pathlib,math,struct,pilk,random,sys,json
-root=pathlib.Path(sys.argv[1]); rng=random.Random(71); cases=[]
-for rate in (8000,12000,16000,24000):
- for pattern in ('tone','silence','chirp','noise'):
-  name=f'{rate}-{pattern}'; samples=[]
-  for i in range(rate):
-   value=0 if pattern=='silence' else rng.randrange(-4000,4001) if pattern=='noise' else round(math.sin(i*440*2*math.pi/rate)*4000) if pattern=='tone' else round(math.sin(2*math.pi*(200*i/rate+600*(i/rate)**2))*4000)
-   samples.append(struct.pack('<h',value))
-  (root/(name+'.pcm')).write_bytes(b''.join(samples))
-  pilk.encode(str(root/(name+'.pcm')),str(root/(name+'.silk')),pcm_rate=rate,tencent=True)
-  pilk.decode(str(root/(name+'.silk')),str(root/(name+'.reference.pcm')))
-  cases.append(name)
-print(json.dumps(cases))`
- const {stdout}=await run(process.env.GUGU_IM_FIXTURE_PYTHON!,['-c',generate,root],{timeout:30_000,windowsHide:true})
+test('四种采样率和音调、静音、扫频、噪声的标准与腾讯 SILK 均与参考 PCM 一致',{timeout:120_000},async()=>fixture(async root=>{
  const audio=createImAudioProcessor({temporaryRoot:root})
- for(const name of JSON.parse(stdout) as string[]){
-  const input=await readFile(join(root,name+'.silk'))
-  const reference=await readFile(join(root,name+'.reference.pcm'))
+ for(const rate of [8000,12000,16000,24000]) for(const pattern of ['tone','silence','chirp','noise']){
+  const sample=samples[String(rate)+'-'+pattern]!
+  const input=Buffer.from(sample.silk,'base64')
   for(const bytes of [input,input.subarray(1)]){
-   assertSilkWav(await audio.toWav(bytes,signal()),reference)
+   assertSilkWav(await audio.toWav(bytes,signal()),sample.pcm16kSha256)
   }
  }
 }))

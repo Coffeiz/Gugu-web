@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { toUtcIsoWithOffset } from '../../shared/date-time.js'
-import { parsePythonInteger, writeRequestMetadata } from '../../http/request.js'
+import { parseRequestInteger, writeRequestMetadata } from '../../http/request.js'
 import type { UserFromRequest, WriteRequestMetadata } from '../../app.js'
 import { MindNoteCreateError, MindNoteMutationError } from '@gugu/core/mind'
 
@@ -69,15 +69,15 @@ export function registerMindNoteReadRoutes(
 ): void {
   app.get('/api/v1/mind/notes', async (request, reply) => {
     const query = request.query as Record<string, unknown>
-    const limit = query.limit === undefined ? 50 : parsePythonInteger(query.limit) ?? null
-    const offset = query.offset === undefined ? 0 : parsePythonInteger(query.offset) ?? null
+    const limit = query.limit === undefined ? 50 : parseRequestInteger(query.limit) ?? null
+    const offset = query.offset === undefined ? 0 : parseRequestInteger(query.offset) ?? null
     if (limit === null || limit < 1 || limit > 200 || offset === null || offset < 0)
       return reply.code(422).send({ detail: '分页参数无效' })
     return operations.list(ownerFromRequest(request), limit, offset)
   })
 
   app.get<{ Params: { noteId: string } }>('/api/v1/mind/notes/:noteId', async (request, reply) => {
-    const noteId = parsePythonInteger(request.params.noteId) ?? null
+    const noteId = parseRequestInteger(request.params.noteId) ?? null
     if (noteId === null) return reply.code(422).send({ detail: '便签标识无效' })
     const note = await operations.get(ownerFromRequest(request), noteId)
     if (note === null) return reply.code(404).send({ detail: '便签不存在' })
@@ -131,7 +131,7 @@ export function registerMindNoteMutationRoutes(
   options: MindNoteMutationOptions,
 ): void {
   app.patch<{ Params: { noteId: string } }>('/api/v1/mind/notes/:noteId', async (request, reply) => {
-    const id = parsePythonInteger(request.params.noteId) ?? null
+    const id = parseRequestInteger(request.params.noteId) ?? null
     if (id === null) return reply.code(422).send({ detail: '便签标识无效' })
     const ownerId = userFromRequest(request).requestContext.data.ownerId
     try {
@@ -148,7 +148,7 @@ export function registerMindNoteMutationRoutes(
   })
 
   app.delete<{ Params: { noteId: string } }>('/api/v1/mind/notes/:noteId', async (request, reply) => {
-    const id = parsePythonInteger(request.params.noteId) ?? null
+    const id = parseRequestInteger(request.params.noteId) ?? null
     if (id === null) return reply.code(422).send({ detail: '便签标识无效' })
     const ownerId = userFromRequest(request).requestContext.data.ownerId
     try {

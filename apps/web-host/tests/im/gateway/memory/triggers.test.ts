@@ -10,7 +10,7 @@ import {createImInboundEnvelope} from '../../../../src/modules/im/gateway/inboun
 import {imConversationDigest,imConversationFingerprint,imConversationScopeHash} from '../../../../src/modules/im/gateway/agent/identity.js'
 import {enqueueAgentRunLocked} from '../../../../src/modules/agent/run/dispatch.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('触发器参数或SQL故障固定脱敏，不返回伪空窗口',async()=>{
  assert.throws(()=>createImReflectionTriggers({secretKey:''} as never),ImReflectionTriggerError)
  const triggers=createImReflectionTriggers({secretKey:'synthetic-trigger-key',pool:{async query(){throw Error('synthetic-private-trigger-sql')}} as never})
@@ -23,9 +23,9 @@ test('触发器参数或SQL故障固定脱敏，不返回伪空窗口',async()=>
  }
 })
 test('真实PG Node反思窗口：被动50条/真实Run闲置180秒、重放、撤权与revision隔离',{
- skip:!(databaseUrl&&python)&&'需显式隔离PG与离线ORM解释器',timeout:120000,
+ skip:!(databaseUrl)&&'需显式隔离PG',timeout:120000,
 },async t=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),binding={ownerId:f.ownerId,platform:'telegram' as const,botId:f.botId}
+ const f=await createImProductionFixture({databaseUrl,}),binding={ownerId:f.ownerId,platform:'telegram' as const,botId:f.botId}
  if(!(await f.pool.query("SELECT to_regclass('gugu_im_reflection_trigger_states') AS name")).rows[0].name)
   await f.pool.query(imReflectionSql.reflectionTrigger)
  const triggers=createImReflectionTriggers({pool:f.pool,secretKey:f.secretKey}),envelope=createImInboundEnvelope(f.secretKey)

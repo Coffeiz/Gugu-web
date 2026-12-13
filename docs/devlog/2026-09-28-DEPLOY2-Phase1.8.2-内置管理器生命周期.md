@@ -1,5 +1,7 @@
 # PRD-DEPLOY-2 Phase 1.8.2：内置管理器入口生命周期与故障隔离
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 问题
 
 embedded manager 的 supervisor 配置原本内联在完整 Docker entrypoint 中。入口先执行数据库启动、数据目录守卫和迁移，直接运行会触碰 `/run`、`/data` 等真实路径，无法安全地在普通 pytest 中验证 manager 的启动/失败分支。Shell 的 socket 未配置和客户端断连需要始终 fail-closed，不能改走本机执行器。

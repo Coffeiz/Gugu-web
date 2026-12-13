@@ -1,5 +1,7 @@
 # Node WebUI Local 上传冲突探测
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 接入只读 `POST /api/v1/files/check-conflicts`。Host 从认证请求取 owner，PostgreSQL 按 owner、空间、项目、文件夹及 Workspace 目录匹配，按输入顺序返回，并保留 Python 对点文件和无扩展名文件的命名拆分规则。冲突响应中的现有文件使用 Python `model_dump()` 的 snake_case 字段。未改项目/日历或 OSS 路径。

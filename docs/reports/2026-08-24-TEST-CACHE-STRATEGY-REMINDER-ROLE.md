@@ -1,5 +1,7 @@
 # Reminder role 缓存与协议兼容性测试
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 日期：2026-08-24
 环境：devserver，使用真实 session snapshot、历史消息、工具历史和正式 history adapter 组装；只读请求，不写入会话历史。
 脚本：`backend/scripts/diagnostics/probe_reminder_role_cache.py`

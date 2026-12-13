@@ -8,7 +8,7 @@ export interface AttentionDefaults {
   member_active_ttl_seconds: number
 }
 
-/** Python dev-attention defaults shared with the Web sandbox. */
+/** 开发调试页和 Web 评分沙箱共用默认值。 */
 export function getAttentionDefaults(): AttentionDefaults {
   return {
     algorithm_version: ATTENTION_ALGORITHM_VERSION,

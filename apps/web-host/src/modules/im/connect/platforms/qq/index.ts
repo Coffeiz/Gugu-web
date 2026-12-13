@@ -50,7 +50,7 @@ export function createQqConnector<DB>(db:Kysely<DB>,options:QqConnectOptions) {
    })
    return result
  },async onSaved(owner){
-   try{await invalidateOwnerImSnapshots(db,owner)}catch{/* 与Python渠道失效相同，通知失败不撤销凭据提交。 */}
+   try{await invalidateOwnerImSnapshots(db,owner)}catch{/* 渠道快照失效失败不回滚已提交的绑定。 */}
    try{await options.publishChanged(owner)}catch{/* 允许后续网关扫描读取已保存凭据。 */}
  }})
 }

@@ -23,7 +23,7 @@ function decrypt(key: Buffer, nonce: Buffer, input: Buffer, aad: string): Buffer
   return Buffer.concat([cipher.update(input.subarray(0, -16)), cipher.final()])
 }
 
-/** Python BYOK AES-GCM 信封格式；只处理内存值，调用方不得记录返回的明文。 */
+/** BYOK AES-GCM 信封格式。仅处理内存值，调用方不得记录明文。 */
 export function encryptReasoningPayload(canonicalJson: string, rawKey: string, keyVersion: number): ReasoningCiphertext {
   if (!Number.isSafeInteger(keyVersion) || keyVersion < 1) throw new TypeError('推理状态密钥版本无效')
   const value = Buffer.from(canonicalJson, 'utf8')

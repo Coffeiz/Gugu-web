@@ -1,10 +1,12 @@
 # 事件型长期记忆与压缩去重
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 0–4 已完成，Phase 5 待实施
 
-> 执行边界：记忆反思使用 [PRD-AGENT-5：ContextBranch 反思与压缩统一架构](PRD-AGENT-5-ContextBranch反思与压缩统一架构.md) 的独立分支执行；事件沉淀由 `memory/memory_compress.py` 直接调用共享 `provider_runner`，只追加新增章节，不重写 `memory.md`，重试、输出校验和持久化保护由记忆领域维护。本 PRD 定义事件记忆的领域规则与持久化。
+> 执行边界：记忆反思使用 [PRD-AGENT-5：ContextBranch 反思与压缩统一架构](【已完成】PRD-AGENT-5-ContextBranch反思与压缩统一架构.md) 的独立分支执行；事件沉淀由 `memory/memory_compress.py` 直接调用共享 `provider_runner`，只追加新增章节，不重写 `memory.md`，重试、输出校验和持久化保护由记忆领域维护。本 PRD 定义事件记忆的领域规则与持久化。
 > 创建：2026-08-24
-> 关联文档：[`docs/agent/07-MEMORY-AND-REFLECTION.md`](../agent/07-MEMORY-AND-REFLECTION.md)、[`PRD-MEM-1-记忆召回工具与混合检索.md`](./PRD-MEM-1-记忆召回工具与混合检索.md)、[`PRD-RAG-1-统一知识召回与索引.md`](./PRD-RAG-1-统一知识召回与索引.md)
+> 关联文档：[`docs/agent/07-MEMORY-AND-REFLECTION.md`](../agent/07-MEMORY-AND-REFLECTION.md)、[`PRD-MEM-1-记忆召回工具与混合检索.md`](【已完成】PRD-MEM-1-记忆召回工具与混合检索.md)、[`PRD-RAG-1-统一知识召回与索引.md`](【已完成】PRD-RAG-1-统一知识召回与索引.md)
 > 目标：明确 profile、pattern、memory 的边界，把 memory.md 收敛为事件/对话记忆，并在 daily 压缩时用少量 RAG 历史参考减少重复。
 
 ## 1. 背景

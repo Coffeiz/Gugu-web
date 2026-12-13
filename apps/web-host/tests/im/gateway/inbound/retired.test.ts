@@ -11,11 +11,11 @@ import {createImRetiredInbound} from '../../../../src/modules/im/gateway/inbound
 import {createImProductionFixture} from '../production.fixtures.js'
 import {createImHistoryRetention} from '../../../../src/modules/im/gateway/memory/history.js'
 import {createPostgresChatAttachmentDraftDeletePorts} from '../../../../src/modules/agent/attachments/persistence.js'
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG历史消费墓碑：删除/回滚/并发与当前授权，不因原收据级联消失重复入站',{
- skip:!(databaseUrl&&python)&&'需专用隔离PG及离线ORM解释器',timeout:120000,
+ skip:!(databaseUrl)&&'需专用隔离PG',timeout:120000,
 },async t=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),binding={ownerId:'',platform:'telegram' as const,botId:''}
+ const f=await createImProductionFixture({databaseUrl,}),binding={ownerId:'',platform:'telegram' as const,botId:''}
  binding.ownerId=f.ownerId;binding.botId=f.botId
  const retired=createImRetiredInbound({pool:f.pool,secretKey:f.secretKey})
  let count=0
@@ -77,9 +77,9 @@ test('真实PG历史消费墓碑：删除/回滚/并发与当前授权，不因�
 })
 
 test('真实PG/FS持久回收：实际物理清理失败保留重试，重建后成功；共享附件引用不能误删',{
- skip:!(databaseUrl&&python)||process.platform!=='linux'?'需专用隔离PG及Linux受控FS删除实现':false,timeout:120000,
+ skip:!(databaseUrl)||process.platform!=='linux'?'需专用隔离PG及Linux受控FS删除实现':false,timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),badRoot=join(f.root,'synthetic-file-not-directory')
+ const f=await createImProductionFixture({databaseUrl,}),badRoot=join(f.root,'synthetic-file-not-directory')
  const key=`${f.ownerId}/agent-chat/${randomUUID()}.bin`,path=join(f.storageRoot,key)
  await mkdir(dirname(path),{recursive:true});await writeFile(path,'合成共享字节');await writeFile(badRoot,'合成错误根')
  let port=createPostgresChatAttachmentDraftDeletePorts(f.pool,badRoot,{strictCleanup:true})

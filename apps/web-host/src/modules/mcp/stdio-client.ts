@@ -15,7 +15,7 @@ interface StdioProcess {
 }
 type SpawnProcess=(input:{command:string;cwd:string;workspaceRoot:string})=>Promise<StdioProcess>
 
-/** Python MCP 的工作区规则：<storage>/<owner>/workspace/default；禁止符号链接逃逸。 */
+/** MCP 的工作区规则：<storage>/<owner>/workspace/default；禁止符号链接逃逸。 */
 export async function resolveMcpWorkspaceRoot(storageRoot:string,owner:string):Promise<string>{
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(owner))throw new Error('MCP owner 无效')
  const storageReal=await realpath(storageRoot)

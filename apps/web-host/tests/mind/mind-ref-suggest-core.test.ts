@@ -5,7 +5,7 @@ import { createMindReferenceSuggester } from '../../../../packages/core/src/mind
 
 const owner = 'd1e37042-3229-4cbe-a260-a63dcb95e001'
 
-test('空查询按 Python 引用类别顺序返回最近候选并限制聚合结果', async () => {
+test('空查询按引用类别顺序返回最近候选并限制聚合结果', async () => {
   const calls: unknown[][] = []
   const suggest = createMindReferenceSuggester({
     async recent(ownerId, limit) {

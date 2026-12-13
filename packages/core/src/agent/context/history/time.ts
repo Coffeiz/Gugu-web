@@ -1,6 +1,6 @@
 const historyTimeFormatters = new Map<string, Intl.DateTimeFormat>()
 
-/** 与 Python fmt_local 一致：数据库时间按 UTC 解释，再用可信用户时区输出分钟精度。 */
+/** 数据库时间按 UTC 解释，再用可信用户时区输出到分钟。 */
 export function formatAgentHistoryMessageTime(timestamp: string | number, timezone: string): string {
   const dateInput = typeof timestamp === 'string' && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/u.test(timestamp)
     && !/(?:Z|[+-]\d{2}(?::?\d{2})?)$/iu.test(timestamp)

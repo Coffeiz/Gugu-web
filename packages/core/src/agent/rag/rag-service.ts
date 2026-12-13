@@ -41,7 +41,7 @@ export type RagServiceResult = {
 /**
  * TS RAG 的业务生命周期边界。
  *
- * FastAPI 入口负责数据库读取、owner/scope 权限过滤和结果包装；本服务负责
+ * 宿主负责数据库读取、owner/scope 权限过滤和结果包装；本服务负责
  * 将稳定 source batch 交给 TS worker，并按 scope/revision 复用索引。
  */
 export class TsRagService {

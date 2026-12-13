@@ -8,7 +8,7 @@ import {
 
 const now = new Date('2026-11-14T10:00:00.000Z')
 
-test('note update validates Python fields, derives index values, and accepts only past capture times', () => {
+test('note update validates fields, derives index values, and accepts only past capture times', () => {
   const input = prepareMindNoteUpdate({
     version: '3',
     content_md: '# Updated\n\n- Read [[project:7|Moon plan]]',

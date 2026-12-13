@@ -81,7 +81,7 @@ test('post按原行顺序解析文字链接和at，图片与视频只返回下�
   assert.equal(result.preflight.text, '')
 })
 
-test('图片文件语音视频保留Python资源类型和文件名，不假造已处理媒体', () => {
+test('图片文件语音视频保留资源类型和文件名，不假造已处理媒体', () => {
   for (const [type, key, resourceType, fileName, voice] of [['image', 'image_key', 'image', '图片.jpg', false], ['file', 'file_key', 'file', '合成.txt', false], ['audio', 'file_key', 'file', '语音.opus', true], ['media', 'file_key', 'file', '视频.mp4', false]] as const) {
     const result = message(event(type, { [key]: 'resource-synthetic', file_name: '合成.txt' }))
     assert.deepEqual(result.mediaItems, [{ messageId: 'om_synthetic', resourceKey: 'resource-synthetic', resourceType, fileName, source: 'message', isVoice: voice }])

@@ -16,7 +16,7 @@
 全局样式只能从以下入口进入：
 
 `text
-frontend/src/assets/styles/global.css
+apps/ui/src/shared/assets/styles/global.css
 └── variables.css
     ├── tokens/index.css
     │   ├── foundation/index.css
@@ -32,7 +32,7 @@ frontend/src/assets/styles/global.css
     └── adoption/index.css
 `
 
-具体职责以 `frontend/src/assets/styles/STYLE-OWNERS.md` 为准：
+具体职责以 `apps/ui/src/shared/assets/styles/STYLE-OWNERS.md` 为准：
 
 - `tokens/` 定义变量，不直接决定业务节点的具体 DOM 状态。
 - `theme-refinements.css` 只做主题到语义角色的映射，不拥有业务组件 paint。
@@ -91,13 +91,13 @@ Token 必须沿着“基础值 -> 主题/色板 -> 语义角色 -> 组件契约�
 2. 选择最低且正确的层级：尺寸/字体进 foundation，主题材质进 theme，色基进 palette，产品角色进 semantic，组件状态进 component。
 3. 为所有主题组合检查值：Aero/Mono、Light/Dark、当前所有 palette；不能只在当前截图可见的主题中补值。
 4. 建立完整状态组，并在组件 owner 中消费；删除旧别名和重复 CSS，不能通过选择器优先级压住旧规则。
-5. 在 `frontend/src/views/Design/data/tokenCatalog.ts` 登记名称、变量、类别、类型和用途。目录只保存元数据，不复制 CSS 实际值。
+5. 在 `apps/ui/src/shared/views/Design/data/tokenCatalog.ts` 登记名称、变量、类别、类型和用途。目录只保存元数据，不复制 CSS 实际值。
 6. 在 `/design` 增加真实样板或索引入口，展示默认态与关键交互态，并确认页面使用的是实际 token。
 7. 更新受影响的组件测试、CSS 回归测试和必要的浏览器验证；运行 `corepack pnpm --filter gugu-web run typecheck`、相关测试和构建检查。
 
 ## `/design` 设计系统页面
 
-路由是受认证保护的 `/design`，入口为 `frontend/src/views/Design/index.vue`，主体为 `DesignSystemPage.vue`。它的定位是运行时查看器和可交互样板：
+路由是受认证保护的 `/design`，入口为 `apps/ui/src/shared/views/Design/index.vue`，主体为 `DesignSystemPage.vue`。它的定位是运行时查看器和可交互样板：
 
 - 可以切换 `Aero / Mono`、`Light / Dark / System` 和五种 palette，检查同一 token 在不同主题组合下的结果。
 - 可以查看基础 token：颜色、字号、字体族、间距、圆角、滚动条和动效时长。
@@ -112,7 +112,7 @@ Token 必须沿着“基础值 -> 主题/色板 -> 语义角色 -> 组件契约�
 
 ## 公共组件使用规则
 
-公共组件完整目录和抽取条件见 `frontend/src/components/common/README.md`。选型规则如下：
+公共组件完整目录和抽取条件见 `apps/ui/src/shared/components/common/README.md`。选型规则如下：
 
 | 类别 | 组件 | 使用场景 |
 |---|---|---|

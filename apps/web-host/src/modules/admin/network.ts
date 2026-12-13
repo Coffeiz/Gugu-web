@@ -16,7 +16,7 @@ import { safeEgressRequest } from '../../adapters/network/safe-egress-proxy.js'
 
 import { environmentCa } from '@gugu/core/providers/node'
 
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 
 import { publicSafeEgressSettings,type SafeEgressReadSettings } from '@gugu/core/preferences/safe-egress'
@@ -31,7 +31,7 @@ function parse(value:unknown): Input | null {
  for(const [key,raw] of Object.entries(value)) {
   if(!['enabled','proxy_url','proxy_username','proxy_password','clear_credentials'].includes(key))return null
   if(['enabled','clear_credentials'].includes(key)) {
-   try { const bool=raw===0||raw===1?Boolean(raw):pythonQueryBoolean(raw);if(key==='clear_credentials')result.clear_credentials=bool } catch { return null }
+   try { const bool=raw===0||raw===1?Boolean(raw):parseQueryBoolean(raw);if(key==='clear_credentials')result.clear_credentials=bool } catch { return null }
   } else {
    if(raw!==null && typeof raw!=='string')return null
    result[key as 'proxy_url'|'proxy_username'|'proxy_password']=raw
@@ -95,7 +95,7 @@ function enabled(value: unknown): boolean {
   throw new Error('安全出站配置 enabled 无效')
 }
 
-/** 与 Python 一致：默认 < SAFE_EGRESS JSON < 嵌套环境变量 < override；读取时热更新，不写配置。 */
+/** 配置优先级为默认 < SAFE_EGRESS JSON < 嵌套环境变量 < override；读取时热更新，不写配置。 */
 export function createSafeEgressSettingsReader(env: NodeJS.ProcessEnv, path: string) {
   return (): SafeEgressReadSettings => {
     const normalized = Object.fromEntries(Object.entries(env).map(([key,value]) => [key.toUpperCase(),value]))

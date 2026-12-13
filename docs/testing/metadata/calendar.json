@@ -13,7 +13,7 @@
     "owner": "apps/ui/views/Dashboard",
     "productionEntry": "apps/ui/src/shared/views/Dashboard/components/CalendarPanel.vue",
     "keyBehavior": "快捷编辑提交打开时捕获的事件版本；服务端拒绝并发旧草稿后恢复乐观状态、展示冲突提示并刷新缓存",
-    "ci": "frontend-test"
+    "ci": "frontend"
   },
   "apps/ui/tests/calendar/useCalendarNav.test.ts": {
     "domain": "calendar",
@@ -21,7 +21,7 @@
     "owner": "apps/ui/composables/calendar",
     "productionEntry": "apps/ui/src/shared/composables/calendar/useCalendarNav.ts",
     "keyBehavior": "月/周视图选择可跨页面实例持久化恢复，非法存储值回退到月视图",
-    "ci": "frontend-test"
+    "ci": "frontend"
   },
   "apps/ui/tests/calendar/utils/calendarMoreItems.test.ts": {
     "domain": "calendar",
@@ -29,7 +29,7 @@
     "owner": "apps/ui/views/Calendar",
     "productionEntry": "apps/ui/src/shared/views/Calendar/utils/calendarMoreItems.ts",
     "keyBehavior": "日历更多列表使用更新后的活动数据并移除已删除活动，同时保留项目项",
-    "ci": "frontend-test"
+    "ci": "frontend"
   },
   "apps/web-host/tests/calendar/event-create-postgres.test.ts": {
     "domain": "calendar",
@@ -37,7 +37,7 @@
     "owner": "apps/web-host/src/modules/calendar",
     "productionEntry": "packages/core/src/calendar/create-store.ts",
     "keyBehavior": "隔离 PostgreSQL 验证日历创建事务与独立 Core 连接并发下 RAG 任务合并",
-    "ci": "web-host-node"
+    "ci": "web-host"
   },
   "packages/core/tests/calendar/mutation-store.test.ts": {
     "domain": "calendar",
@@ -53,7 +53,7 @@
     "owner": "packages/core/src/calendar/application/event-read.ts",
     "productionEntry": "apps/web-host/src/main.ts",
     "keyBehavior": "Host及共享Core经真实Fastify与隔离PG保护日历查询认证、owner软删和DTO、SQL错误脱敏及锁等待取消清理",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "packages/core/tests/calendar/read-store.test.ts": {
     "domain": "calendar",
@@ -69,6 +69,6 @@
     "owner": "apps/web-host/src/modules/undo",
     "productionEntry": "apps/web-host/src/modules/undo/persistence/core-operations.ts",
     "keyBehavior": "日历撤销接入 Core 状态机时的事务、幂等和用户隔离",
-    "ci": "web-host-node"
+    "ci": "web-host"
   }
 }

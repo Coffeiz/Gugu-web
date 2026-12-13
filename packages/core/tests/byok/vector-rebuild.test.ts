@@ -83,7 +83,7 @@ it('并发管理重建发布向量后，增量刷新保留新缓存', async () =
   expect(vectors).toEqual(newer)
 })
 
-it('按 Python chunk 规则重建用户 pattern 与 memory 向量，并清除已删除来源的孤儿向量', async () => {
+it('按 chunk 规则重建用户 pattern 与 memory 向量，并清除已删除来源的孤儿向量', async () => {
   const writes: Array<{ kind: string; value: Record<string, { v: number[]; t: string }> }> = []
   const embed = vi.fn(async (_ownerId: string, text: string) => [text.length, 0.5])
   const rebuildMemoryIndex = vi.fn(async () => undefined)

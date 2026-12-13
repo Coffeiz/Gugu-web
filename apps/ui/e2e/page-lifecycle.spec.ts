@@ -27,15 +27,13 @@ test('主应用页面按导航顺序打开后可离开，不残留卡住的旧�
   const calendar = page.locator('.cal-page .cal-main')
   await assertTransition(projects, calendar)
 
-  // /mind 默认恢复上次子视图；此用例固定从笔记页开始，再自然切到画布。
-  await page.evaluate(() => localStorage.setItem('mind-last-mode', 'notes'))
-  await clickNav(page, '思维')
+  await clickNav(page, '笔记')
   const notes = page.locator('.ntp-layout')
   await assertTransition(calendar, notes)
   await expect(notes.locator('.ntp-list-scroll')).toBeVisible()
   await expect(notes.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20000 })
 
-  await page.locator('.mind-tab[href="/mind/canvases"]').click()
+  await clickNav(page, '画布')
   const canvas = page.locator('.canvas-page-canvas.canvas-page-canvas-ready')
   await assertTransition(notes, canvas)
 

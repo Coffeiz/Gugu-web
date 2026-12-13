@@ -33,9 +33,9 @@ function preferences(value: string | null | undefined): Record<string, unknown> 
   try {
     const parsed: unknown = JSON.parse(value || '{}')
     return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
-  } catch { return {} } // 与Python历史JSON偏好损坏时的默认行为一致。
+  } catch { return {} } // 损坏的历史偏好按空对象处理。
 }
-function pythonTruthy(value: unknown): boolean {
+function isNonEmptyValue(value: unknown): boolean {
   if (value === null || value === undefined || value === false || value === 0 || value === '') return false
   if (Array.isArray(value) || typeof value === 'string') return value.length > 0
   if (typeof value === 'object') return Object.keys(value).length > 0
@@ -56,10 +56,10 @@ export function createWorkspaceLister(store: WorkspaceListReadPort, runtime: Wor
       const terminalMode: WorkspaceListTerminalMode = settings.terminalMode === 'pty_disabled' || settings.terminalMode === 'entry_disabled' ? settings.terminalMode : 'auto'
       const prefs = preferences(await store.preferences(ownerId, signal))
       signal?.throwIfAborted()
-      const userEnabled = pythonTruthy(prefs.shell_enabled ?? true)
-      const userSystemEnabled = pythonTruthy(prefs.shell_system_enabled ?? false)
-      const userDangerousEnabled = pythonTruthy(prefs.shell_dangerous_enabled ?? true)
-      const userAutomaticModeEnabled = pythonTruthy(prefs.automatic_mode_enabled ?? false)
+      const userEnabled = isNonEmptyValue(prefs.shell_enabled ?? true)
+      const userSystemEnabled = isNonEmptyValue(prefs.shell_system_enabled ?? false)
+      const userDangerousEnabled = isNonEmptyValue(prefs.shell_dangerous_enabled ?? true)
+      const userAutomaticModeEnabled = isNonEmptyValue(prefs.automatic_mode_enabled ?? false)
       const shellAvailable = settings.shellEnabled && (userEnabled || (settings.shellSystemEnabled && userSystemEnabled))
       const rows = await store.workspaces(ownerId, signal)
       signal?.throwIfAborted()

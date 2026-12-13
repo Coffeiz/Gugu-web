@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '../..')
-const inventoryPath = path.join(root, 'docs/reports/2026-08-31-TEST-INVENTORY.json')
-const outputPath = path.join(root, 'docs/reports/2026-08-31-TEST-INVENTORY-DETAILS.md')
+const inventoryPath = path.join(root, '.test-reports/inventory.json')
+const outputPath = path.join(root, '.test-reports/INVENTORY-DETAILS.md')
 const inventory = JSON.parse(fs.readFileSync(inventoryPath, 'utf8'))
 
 function declaredNames(file) {
@@ -37,9 +37,9 @@ const selected = inventory.items.filter(item => item.domain === 'other' || item.
 const output = [
   '# 测试清单详细测试项',
   '',
-  '> 由 `scripts/tests/generate-test-details.mjs` 根据测试源码生成。用于 Phase 0 人工复核职责、内容和潜在重复，不替代运行器实际收集结果。',
+  '> 由 `scripts/tests/generate-test-details.mjs` 根据测试源码生成。用于 人工复核职责、内容和潜在重复，不替代运行器实际收集结果。',
   '',
-  `- 清单来源：\`docs/reports/2026-08-31-TEST-INVENTORY.json\``,
+  `- 清单来源：\`.test-reports/inventory.json\``,
   `- 条目数：${selected.length}`,
   '',
   ...selected.map(detail),

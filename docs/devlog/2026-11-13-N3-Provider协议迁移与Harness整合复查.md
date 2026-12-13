@@ -1,5 +1,7 @@
 # N3 Provider 协议迁移与 Harness 整合复查
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 本轮在已完成的 Harness 分支上迁移 Provider，保持 `harness/` 的固定 18 文件树。协议、native wire/thinking/signature、历史投影归 `providers/`；Run、历史修订、工具派发、交互恢复和终态仍由现有 Harness/Tools/Executor 负责。共享契约、注册、错误和接线由主 Agent 统一修改，三组协议实现完成后由主 Agent 阅读生产源及测试并自行整合验收。
 
 ## 真实实现与边界

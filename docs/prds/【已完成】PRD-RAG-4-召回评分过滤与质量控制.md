@@ -1,11 +1,13 @@
 # RAG 召回评分、过滤与质量控制
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 0–6 已完成；评分正常路径已迁移至 TypeScript worker
 > 创建：2026-08-25
 > 最近更新：2026-08-25
 > 关联模块：`backend/agent/memory/`、`backend/agent/rag/`、`backend/agent/tools/search_memory.py`、`backend/agent/tools/global_search.py`
-> 前置文档：[PRD-RAG-1-统一知识召回与索引.md](./PRD-RAG-1-统一知识召回与索引.md)、[PRD-MEM-1-记忆召回工具与混合检索.md](./PRD-MEM-1-记忆召回工具与混合检索.md)
-> 测试参考：[2026-08-25-TEST-RAG-QUALITY-FULL-RETEST.md](../../development/2026-08-25-TEST-RAG-QUALITY-FULL-RETEST.md)
+> 前置文档：[PRD-RAG-1-统一知识召回与索引.md](【已完成】PRD-RAG-1-统一知识召回与索引.md)、[PRD-MEM-1-记忆召回工具与混合检索.md](【已完成】PRD-MEM-1-记忆召回工具与混合检索.md)
+> 测试参考：[2026-08-25-TEST-RAG-QUALITY-FULL-RETEST.md](../reports/2026-08-25-TEST-RAG-QUALITY-FULL-RETEST.md)
 
 ## 0. 实施 Todo
 

@@ -1,45 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {execFileSync} from 'node:child_process'
-import {resolve} from 'node:path'
 import Fastify from 'fastify'
 import {createPerceptionEventExporter} from '@gugu/core/perception-export'
 import {registerAdminPerceptionExportRoute} from '../../../../src/modules/admin/perception.js'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
-const python=process.env.GUGU_WEBUI_TEST_PYTHON
 const now=10000
-function reference(raw:string[],hours:string[]){
- assert.ok(python,'需要显式隔离测试Python')
- return JSON.parse(execFileSync(python,['-c',`import asyncio,json,sys
-from app.api.v1 import agent_perception as api
-payload=json.load(sys.stdin)
-class Store:
- async def lrange(self,key,start,stop):
-  assert (key,start,stop)==('perc:events',0,-1)
-  return payload['raw']
-api.get_redis=lambda:Store();api.time.time=lambda:10000.0
-async def main():
- result=[]
- for value in payload['hours']:
-  try:
-   response=await api.export_events(hours=int(value))
-   result.append({'status':response.status_code,'events':json.loads(response.body),'filename':response.headers['content-disposition'],'type':response.headers['content-type']})
-  except Exception: result.append({'status':500})
- print(json.dumps(result))
-asyncio.run(main())`],{encoding:'utf8',input:JSON.stringify({raw,hours}),cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:'/tmp/nonexistent-perception-export'}}))
-}
-test('导出全部遥测列表，Python时间窗含边界、缺时间默认0和稳定排序，无效记录不伪造结果',async()=>{
+test('导出全部遥测列表，时间窗含边界、缺时间默认0和稳定排序，无效记录不伪造结果',async()=>{
  const datasets=[['{',JSON.stringify({ts:10001,kind:'future'}),JSON.stringify({ts:6400,kind:'boundary'}),JSON.stringify({ts:6399.999999,kind:'outside'}),JSON.stringify({kind:'missing'}),JSON.stringify({ts:null,kind:'null'}),JSON.stringify({ts:0,kind:'zero'}),JSON.stringify({ts:10001,kind:'same-time'})],[],['null'],[JSON.stringify({ts:'synthetic'}),JSON.stringify({ts:1})],[JSON.stringify({ts:'𐀀'}),JSON.stringify({ts:'\uE000'})]]
- const hours=['0','1','2','-1','999999999999999999999999','9'.repeat(400)]
- for(const raw of datasets){
-  const expected=reference(raw,hours),read=createPerceptionEventExporter(async(key,start,stop)=>{assert.deepEqual([key,start,stop],['perc:events',0,-1]);return raw},()=>now)
-  for(const [index,value] of hours.entries()){
-   if(expected[index].status===500)await assert.rejects(()=>read(BigInt(value)))
-   else{
-    const actual=await read(BigInt(value));assert.deepEqual(actual.events,expected[index].events)
-    assert.equal(`attachment; filename="${actual.filename}"`,expected[index].filename)
-   }
-  }
+ for(const [i,raw] of datasets.entries()){
+  const read=createPerceptionEventExporter(async(key,start,stop)=>{assert.deepEqual([key,start,stop],['perc:events',0,-1]);return raw},()=>now)
+  if(i===0){
+   assert.deepEqual(await read(1n),{events:[raw[2],raw[1],raw[7]].map(s=>JSON.parse(s!)),filename:'perception_events_1h.json'})
+   const all=await read()
+   assert.equal(all.filename,'perception_events_allh.json')
+   assert.deepEqual(all.events.map(e=>(e as {kind:string}).kind),['missing','null','zero','outside','boundary','future','same-time'])
+   assert.equal((await read(2n)).events.length,4)
+   assert.deepEqual((await read(-1n)).events,[])
+   assert.deepEqual((await read(999999999999999999999999n)).events,all.events)
+   await assert.rejects(()=>read(BigInt('9'.repeat(400))),RangeError)
+  }else if(i===1)assert.deepEqual((await read()).events,[])
+  else if(i===4){
+   assert.deepEqual((await read()).events,[{ts:'\uE000'},{ts:'𐀀'}])
+   await assert.rejects(()=>read(1n),TypeError)
+  }else await assert.rejects(()=>read(),TypeError)
  }
 })
 test('导出管理员鉴权、JSON附件头与查询校验，无Redis503及失败500脱敏',async()=>{

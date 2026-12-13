@@ -569,7 +569,7 @@ async function restoreLocalFile(
     if (error instanceof RestoreStoragePathError || error instanceof CoreError) throw error
     if (['EXDEV', 'EPERM', 'EOPNOTSUPP', 'ENOTSUP', 'EMLINK'].includes((error as NodeJS.ErrnoException).code ?? ''))
       throw new CoreError('storage_error', '文件存储不支持安全恢复')
-    // Python 回收站恢复会在物理文件缺失或搬移失败时仍恢复数据库墓碑。
+    // 物理文件缺失或移动失败时仍恢复数据库中的回收站记录。
     return { storageKey: available.key, displayName: available.name, movedFrom: null, movedTo: null }
   }
 }

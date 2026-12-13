@@ -41,7 +41,7 @@ describe('项目写工具通过 registry 映射到共享领域端口（端口为
     expect(f.apply.mock.calls[1]![0].intent).toEqual({ action: 'update', selector: { project: '按名' }, changes: { deadline: '2026-02-01', client: '' } })
   })
 
-  it('归档默认true及取消归档、语义颜色保持Python结果形状', async () => {
+  it('归档默认true及取消归档、语义颜色保持结果形状', async () => {
     const f = fixture()
     expect(await f.dispatch('archive_project', { project_id: 3 })).toMatchObject({ value: { success: true, project_id: 3, archived: true } })
     expect(f.apply.mock.calls[0]![0].intent).toEqual({ action: 'archive', selector: { project_id: 3 }, archived: true })

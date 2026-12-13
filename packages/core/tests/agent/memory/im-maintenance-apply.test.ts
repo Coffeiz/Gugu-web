@@ -50,7 +50,7 @@ test('member maintenance merges profile and patterns, keeps only recent daily en
   assert.match(result.daily ?? '', /## 2026-01-02\n- 今天去公园/)
 })
 
-test('group nickname updates preserve the Python members document and do not create new members', () => {
+test('group nickname updates preserve the members document and do not create new members', () => {
   const result = applyImMaintenanceOutput({
     scopeType: 'group', now: 100, date: '2026-01-01',
     current: { members: { updated_at: 1, members: { existing: { nicknames: ['小北'] } } } },

@@ -1,5 +1,7 @@
 # N3 Agent Harness 行为迁移与验收映射
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 更新：2026-11-13。基线工作区为 `Ningxue/n3`，参考 HEAD 为 `dbedef7e`。本文只记录 Harness 的职责、旧行为来源与实际验证状态，不把 Provider、工具、数据库适配器、Job 或 Host 的端口定义计为功能迁移。
 
 [逐 Python 定义映射](node-agent-harness-parity.json) 是本专题的细目清单。初始盘点包含用户指定的全部 **58 个 Python 文件、516 个 `test_` 定义**；这是源码定义数，不是 pytest 收集数或参数化用例数。每条保留 Python 节点、源码行、职责分组、TS 对应测试、状态和缺口；当前没有运行结果的条目不能记为通过。生产架构见 [架构说明](../refactor/Gugu-2.0-架构说明.md)，整体进度见 [迁移清单](../refactor/Gugu-2.0-迁移任务清单.md)。

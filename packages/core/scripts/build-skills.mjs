@@ -47,7 +47,7 @@ export async function buildAgentSkills(options = {}) {
     const source = resolve(sourceDirectory ?? join(coreRoot, 'resources/skills'))
     const output = resolve(outputDirectory ?? join(coreRoot, 'dist/agent/skills'))
     const documents = await discoverSkillDocuments(source)
-    // 动态导入必须发生在函数调用时，正常Core编译完成后；不依赖Python源码目录。
+    // 动态导入必须发生在函数调用时，正常Core编译完成后。
     const { createBuiltinSkillDefinitions } = await import(pathToFileURL(builtinModule ?? join(coreRoot, 'dist/agent/skills/builtin.js')).href)
     const definitions = await createBuiltinSkillDefinitions(documents.map(item => ({ name: item.name, async read(signal) { signal.throwIfAborted(); return item.content } })), new AbortController().signal)
     if (definitions.length !== documents.length) throw new Error()

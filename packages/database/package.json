@@ -10,6 +10,7 @@
     "./version": "./dist/version.js",
     "./command": "./dist/shared/command.js",
     "./error": "./dist/shared/error.js",
+    "./postgres/sync-triggers": "./dist/postgres/sync-triggers.js",
     "./postgres/pool": "./dist/postgres/pool.js",
     "./postgres/kysely": "./dist/postgres/kysely.js",
     "./postgres/transaction": "./dist/postgres/transaction.js",

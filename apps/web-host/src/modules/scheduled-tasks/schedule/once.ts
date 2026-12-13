@@ -42,7 +42,7 @@ function record(row: Row): ScheduledTaskRecord {
     lastRunFailed: Boolean(row.last_run_failed) }
 }
 
-/** 一次性任务状态持久化；调用方必须先持有与 Python 兼容的任务租约。 */
+/** 调用方必须持有任务租约才能持久化一次性任务的状态。 */
 export function createPostgresOnceTaskRepository(pool: Pick<Pool, 'query' | 'connect'>): OnceTaskRepository {
   const columns = 'id, user_id::text AS user_id, enabled, start_at, last_run_at, last_run_failed'
   return {
@@ -78,7 +78,7 @@ export function createPostgresOnceTaskRepository(pool: Pick<Pool, 'query' | 'con
   }
 }
 
-/** 只选择从未执行且尚处于 Python 120 秒误触发宽限期内的一次性任务。 */
+/** 只选择从未执行且尚处于 120 秒误触发宽限期内的一次性任务。 */
 export function createPostgresDueOnceTasks(pool: Pick<Pool, 'query'>) {
   return async (now: number): Promise<string[]> => {
     const result = await pool.query<{ id: number }>(`SELECT id FROM scheduled_tasks

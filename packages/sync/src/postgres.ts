@@ -1,5 +1,6 @@
 import { installEnterpriseWorkspace, installEnterpriseNotificationEvents } from '#workspace-schema'
 import type { Pool } from 'pg'
+import { projectSyncTriggers, readSyncInstallation } from '@gugu/database/postgres/sync-triggers'
 import { colors } from '#fields'
 import { installMemoryCompaction } from '@gugu/sync/memory/compaction'
 import { installMemoryRecords } from '@gugu/sync/memory/store'
@@ -13,7 +14,8 @@ export async function installEnterpriseProjectSync(pool: Pool) {
   try {
     await db.query('BEGIN')
     await db.query('SELECT pg_advisory_xact_lock($1)', [enterpriseProjectLock])
-    if (!(await db.query("SELECT to_regclass('gugu_sync.project_sync_changes') AS existing")).rows[0].existing) {
+    const installed = await readSyncInstallation(db)
+    if (!installed.projects) {
       await db.query(`
         LOCK TABLE public.projects IN SHARE ROW EXCLUSIVE MODE;
         CREATE SCHEMA IF NOT EXISTS gugu_sync;
@@ -72,10 +74,7 @@ export async function installEnterpriseProjectSync(pool: Pool) {
           PERFORM pg_notify('gugu_webhost_sync',NEW.owner_id::text || ':projects');
           RETURN NULL;
         END $$;
-        CREATE TRIGGER lock_project_sync BEFORE INSERT OR UPDATE OR DELETE ON public.projects
-          FOR EACH STATEMENT EXECUTE FUNCTION gugu_sync.lock_project_writes();
-        CREATE TRIGGER capture_project_sync AFTER INSERT OR UPDATE OR DELETE ON public.projects
-          FOR EACH ROW EXECUTE FUNCTION gugu_sync.capture_project();
+        ${projectSyncTriggers.join(';')};
         CREATE TRIGGER announce_project_sync AFTER INSERT ON gugu_sync.project_sync_changes
           FOR EACH ROW EXECUTE FUNCTION gugu_sync.announce_project();
       `)
@@ -83,11 +82,11 @@ export async function installEnterpriseProjectSync(pool: Pool) {
     await db.query(`CREATE TABLE IF NOT EXISTS gugu_sync.revoked_sessions (
       digest text PRIMARY KEY, expires_at timestamptz NOT NULL
     )`)
-    if (!(await db.query("SELECT to_regclass('gugu_sync.dirty_canvases') AS existing")).rows[0].existing) {
+    if (!installed.workspace) {
       await db.query('LOCK TABLE public.calendar_events,public.mind_nodes,public.mind_maps,public.mind_canvas_items,public.mind_relations IN SHARE ROW EXCLUSIVE MODE')
       await installEnterpriseWorkspace(db, enterpriseProjectLock)
     }
-    if (!(await db.query("SELECT to_regprocedure('gugu_sync.announce_notifications()') AS existing")).rows[0].existing)
+    if (!installed.notifications)
       await installEnterpriseNotificationEvents(db)
     if (!(await db.query("SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('gugu_sync.memory_compaction_jobs') AND attname='payload' AND NOT attisdropped")).rowCount)
       await installMemoryCompaction(db)

@@ -1,9 +1,11 @@
 # QQ 表情本地缓存 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：讨论稿，未开始实现
 > 创建：2026-08-04
 > 关联模块：`backend/agent/gateway/qq.py`、`backend/agent/im/parsers/qq.py`、`backend/agent/im/media_ingress.py`、`backend/app/core/chat_attach.py`
-> 相关方案：[`【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md`](./【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md)
+> 相关方案：[`【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md`](【已完成】PRD-IM-1-im接入稳定性与qq自建websocket.md)
 
 ## 1. 背景
 

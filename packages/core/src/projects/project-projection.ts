@@ -6,7 +6,7 @@ function stages(raw: string): Record<string, unknown>[] {
   let value: unknown
   try { value = JSON.parse(raw) }
   catch (error) { if (error instanceof SyntaxError) return []; throw error }
-  // Python Project.stages仅容忍解析失败；合法JSON仍须符合API的list[dict]响应契约。
+  // 阶段字段只容忍解析失败，合法 JSON 仍须为对象数组。
   if (!Array.isArray(value) || value.some(stage => stage === null || typeof stage !== 'object' || Array.isArray(stage)))
     throw new CoreError('storage_error', '项目阶段数据无效')
   return value as Record<string, unknown>[]

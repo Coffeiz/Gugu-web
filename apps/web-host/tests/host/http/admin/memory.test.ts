@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { initializeTestDatabase } from '../../../helpers/postgres.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -33,10 +33,9 @@ test('createApp mounts the IM model preview POST behind the shared Admin guard',
 
 const pgUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_WEBUI_TEST_REDIS_URL
-const python = process.env.GUGU_CORE_GOLDEN_PYTHON
 
 test('生产 Host 对没有新增消息的 IM scope 仍调用模型并生成计划', {
-  skip: !pgUrl || !redisUrl || !python, timeout: 30_000,
+  skip: !pgUrl || !redisUrl, timeout: 30_000,
 }, async () => {
   const { startServer } = await import('../../../../src/main.js')
   const schema = `im_preview_${randomUUID().replaceAll('-', '')}`
@@ -62,16 +61,7 @@ test('生产 Host 对没有新增消息的 IM scope 仍调用模型并生成计�
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`)
     await writeFile(config, '{}')
-    const ddl = execFileSync(python!, ['-c', [
-      'from app.models import User, AuditLog, MemoryReflectionCursor',
-      'from sqlalchemy.schema import CreateTable',
-      'from sqlalchemy.dialects import postgresql',
-      'print(";".join(str(CreateTable(m.__table__).compile(dialect=postgresql.dialect())) for m in [User, AuditLog, MemoryReflectionCursor]))',
-    ].join('; ')], {
-      cwd: '../../backend', encoding: 'utf8',
-      env: { ...process.env, GUGU_ENV_FILE: '/dev/null', GUGU_CONFIG_OVERRIDE_FILE: config, PYTHONPATH: '.:../compat/core-python/src' },
-    })
-    await db.query(ddl)
+    await initializeTestDatabase(db)
     await db.query(`INSERT INTO users(id,username,email,hashed_password,is_active,account_status,security_version,is_developer,created_at)
       VALUES($1,'小北','synthetic-preview@example.invalid','synthetic-no-password',true,'active',1,false,now())`, [owner])
     await db.query(`INSERT INTO memory_reflection_cursors(owner_user_id,platform,bot_id,scope_type,scope_id,last_message_id,

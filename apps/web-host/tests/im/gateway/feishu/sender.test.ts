@@ -59,7 +59,7 @@ test('飞书interaction仅携带prompt和一次性action token，不把业务上
   assert.equal(f.calls.length, count)
 })
 
-test('飞书图片与文件按Python上传后发送，已知Office/音频映射及未知扩展不伪造类型', async () => {
+test('飞书图片与文件先上传后发送，已知Office/音频映射及未知扩展不伪造类型', async () => {
   const f = fixture(), data = Buffer.from('合成附件')
   await f.sender.file('oc_synthetic', data, '图片', 'PNG')
   assert.equal(f.calls[0]!.path, '/open-apis/im/v1/images')

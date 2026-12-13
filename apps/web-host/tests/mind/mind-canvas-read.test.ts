@@ -7,7 +7,7 @@ import {
 } from '../../src/modules/mind/canvas.js'
 
 const ownerId = 'owner-mind-canvas'
-test('canvas read routes require a valid id, hide other-owner canvases, and retain Python empty-list contracts', async () => {
+test('canvas read routes require a valid id, hide other-owner canvases, and retain empty-list contracts', async () => {
   const app = Fastify()
   const calls: unknown[][] = []
   const operations: MindCanvasReadOperations = {

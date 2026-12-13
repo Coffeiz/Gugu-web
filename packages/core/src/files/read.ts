@@ -31,7 +31,7 @@ const detectedFormatMimeTypes: Record<string, string> = {
   AVIF: 'image/avif', BMP: 'image/bmp',
 }
 
-/** 依 Python 文件预览规则判断 MIME 和目标尺寸；图像编解码由 Host 的平台适配实现。 */
+/** 按文件预览规则判断 MIME 和目标尺寸；图像编解码由 Host 的平台适配实现。 */
 export function planFileThumbnail(
   declaredMimeType: string | null | undefined,
   detectedFormat: string | null,

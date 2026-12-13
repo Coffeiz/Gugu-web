@@ -49,7 +49,7 @@ export function ownerDailyDatesPreserved(batch:readonly Entry[],memory:string):b
  return incoming.size===0||[...incoming].some(date=>retained.has(date))
 }
 
-/** Python按Unicode码点截断；只用本批日期与正文，不携带profile/pattern。 */
+/** 按 Unicode 码点截断，只使用本批日期和正文，不携带画像或模式。 */
 export function buildOwnerDailyReferenceQuery(batch:readonly Entry[]):string{
  entries(batch)
  const lines=batch.flatMap(([date,note])=>strip(note)?[`- ${strip(date)} ${strip(note)}`]:[])

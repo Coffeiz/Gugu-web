@@ -103,7 +103,7 @@ export interface NodeImHostOptions {
     provider?: ImProductionResourcesOptions['provider']; intervalMs?: number }
 }
 
-/** 默认Python归属不构造任何下方服务；Node显式交接后才进入实际生产组件装配。 */
+/** 仅启用消费时装配平台网关和后台任务。 */
 export function createNodeImHostRuntime(options: NodeImHostOptions) {
   const runAgent = options.runAgent ?? createSerialWorker()
   let reflection: ImReflectionService | undefined, lastIssue: string | null = null
@@ -422,7 +422,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
       sessionDelete=createImSessionDelete({pool:options.pool,secretKey:options.secretKey,pendingAsks,cancellation,
         wakeDispatch:()=>runtime.wake('dispatch'),wakeInteractions:()=>runtime.wake('interaction'),wakeMaintenance:()=>runtime.wake('maintenance'),diagnose:report})
       const workerOptions = { secretKey: options.secretKey, ingress: workerIngress, concurrency: 1,
-        ownership: { runtime: 'node' as const, pythonGatewayStopped: true, pythonImConsumerStopped: true }, diagnose: report }
+        diagnose: report }
       const postgresWorker = createNodeImWorker({ ...workerOptions, inbound })
       const legacyWorker = createNodeImWorker({ ...workerOptions, commands: workerRedis })
       const worker = {
@@ -452,8 +452,8 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
     },
   })
   return { start: runtime.start, stop: runtime.stop, health: () => ({ ...runtime.health(), lastIssue }),
-    async removeSession(ownerId:string,sessionId:number,ports:AgentSessionDeletePorts,legacy:()=>Promise<boolean>):Promise<boolean>{
-      if(runtime.health().ownership==='python')return legacy()
+    async removeSession(ownerId:string,sessionId:number,ports:AgentSessionDeletePorts,remove:()=>Promise<boolean>):Promise<boolean>{
+      if(runtime.health().ownership==='disabled')return remove()
       if(runtime.health().status!=='running'||!sessionDelete)throw new ImSessionDeleteUnavailable()
       return sessionDelete.remove(ownerId,sessionId,ports)
     },

@@ -1,5 +1,7 @@
 # PRD-DEPLOY-2 Phase 1.7：离线包移除重复沙箱镜像
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 问题
 
 候选 app 已把经过验证的 sandbox 与 egress runtime 归档和 manifest 封装进镜像，但离线 Compose 发布包仍重复保存这两份镜像，并另外输出外部 runtime manifest，增加下载体积与导入步骤。

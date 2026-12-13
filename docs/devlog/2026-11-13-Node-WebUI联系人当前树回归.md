@@ -1,5 +1,7 @@
 # Node WebUI 联系人当前树回归
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 路径
 
 前端 `clientsApi` 的列表、创建和删除请求进入 Node Host 认证域，再通过 `@gugu/core` 的数据门面访问 PostgreSQL。三个操作均由认证上下文确定 owner；请求体和 ID 解析保持 Python API 的可见行为。

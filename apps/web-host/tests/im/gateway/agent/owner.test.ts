@@ -11,14 +11,14 @@ import {imActorInputFromPayload} from '@gugu/core/im/access'
 import {createImInboundEnvelope} from '../../../../src/modules/im/gateway/inbound/envelope.js'
 import {decryptAgentDispatchInput} from '../../../../src/modules/agent/run/dispatch.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 const stream=(delta:unknown,finish='stop')=>response(`data: ${JSON.stringify({choices:[{delta,finish_reason:finish}]})}\n\ndata: [DONE]\n\n`)
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成轮询停止'));else signal.addEventListener('abort',()=>reject(Error('合成轮询停止')),{once:true})})}
 test('真实owner绑定工具→本人Web历史继续；拒绝他人会话、成员/群路由、过期与错误Bot，重放不改新绑定',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis与离线ORM解释器',timeout:120000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({python:python!,databaseUrl,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
  await f.insert('user_preferences', { user_id: f.ownerId, data_json: JSON.stringify({ tool_injection_mode: 'full' }) })
  const marker='合成网页事实：下周计划去虚构月城',delivered:string[]=[],diagnostics:string[]=[],bodies:Record<string,unknown>[]=[]
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,previous:Set<string>|undefined,polls=0,mainCalls=0,summaryCalls=0,bindingChecksComplete=false
@@ -97,7 +97,7 @@ test('真实owner绑定工具→本人Web历史继续；拒绝他人会话、成
    throw Error('未配置的合成平台请求')
   }}
   previous=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-owner-session']) as string[])
-  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
    mcpRuntime:{async invalidate(){throw Error('不用MCP')}},diagnose:code=>diagnostics.push(code),testing:{intervalMs:100,provider:{transport:provider},platform:{transport:()=>platform,resolve:async()=>[{address:'11.22.33.44',family:4}]}}})
   await runtime.start()
   for(let i=0;i<500;i++){if(delivered.length===3&&(await f.pool.query("SELECT 1 FROM agent_run_checkpoints WHERE status='completed'")).rows.length===2)break;await delay(40)}

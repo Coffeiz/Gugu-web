@@ -13,7 +13,7 @@ import type { NodeImBotBinding } from '../inbound/inbox.js'
 type Payload=Readonly<Record<string,unknown>>
 const invalid=()=>new Error('IM 私聊会话绑定不可用')
 const positive=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>0&&Number(v)<=2147483647
-/** Node专属显式路由，12小时有效；不能把入站session_id当作绑定或读取Python路由。 */
+/** 显式路由有效期为 12 小时，不能把入站 session_id 当作绑定。 */
 export function createImOwnerSessions(options:{pool:Pick<Pool,'connect'|'query'>;secretKey:string;supportedPlatforms():readonly string[]|Promise<readonly string[]>}){
  if(!options.secretKey)throw invalid()
  const hash=(actor:ImActor)=>createHmac('sha256',options.secretKey).update('gugu-im-owner-session-v1\0')

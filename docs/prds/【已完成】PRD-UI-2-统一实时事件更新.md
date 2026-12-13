@@ -1,11 +1,13 @@
 # 统一实时事件更新 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 已完成；当前后端继续由 Python/FastAPI 负责，业务事件统一使用 canonical envelope，断线通过资源级补偿刷新恢复一致性
 > 创建：2026-08-26
 > 最近更新：2026-08-29
 > 所属层：UI / Runtime
 > 关联模块：`backend/app/core/events.py`、`backend/app/api/v1/live.py`、`frontend/src/stores/live.ts`
-> 关联文档：[`PRD-LoopScope-0.2-Context-Usage-Provenance.md`](./【已完成】PRD-LOOPSCOPE-0.2-CONTEXT-USAGE-PROVENANCE.md)、[`PRD-SHELL-2-共享协作终端.md`](./PRD-SHELL-2-共享协作终端.md)
+> 关联文档：[`PRD-LoopScope-0.2-Context-Usage-Provenance.md`](【已完成】PRD-LoopScope-0.2-Context-Usage-Provenance.md)、[`PRD-SHELL-2-共享协作终端.md`](【已完成】PRD-SHELL-2-共享协作终端.md)
 
 ---
 
@@ -34,7 +36,7 @@
 5. 保持聊天 token 流、日志 tail、文件下载流的独立生命周期和错误语义。
 6. 让 Web、IM、Agent 工具和定时任务都能复用同一套业务事件发布机制。
 7. 事件层继续以 Python/FastAPI 为唯一服务 owner，不再把实时事件作为 TypeScript 后端迁移试点。
-8. 遵循已归档的 [`PRD-ARCH-1-TypeScript后端迁移.md`](./【已归档】PRD-ARCH-1-TYPESCRIPT后端迁移.md) 所确定的 Vue + Vite、Python/FastAPI、Python Worker、PostgreSQL + Redis 分层；TypeScript 仅保留独立 RAG 辅助模块。
+8. 遵循已归档的 [`PRD-ARCH-1-TypeScript后端迁移.md`](【已归档】PRD-ARCH-1-TypeScript后端迁移.md) 所确定的 Vue + Vite、Python/FastAPI、Python Worker、PostgreSQL + Redis 分层；TypeScript 仅保留独立 RAG 辅助模块。
 9. 明确咕咕终端采用“结构化终端事件”定位：以命令、标准输出、错误输出、退出码、状态和时间为实时事件单元，而不是默认实现传统 PTY 终端模拟器。
 
 ### 1.3 核心不变量
@@ -480,8 +482,8 @@ frontend/src/
 
 ## 9. 相关资源
 
-- [`backend/app/core/events.py`](../../backend/app/core/events.py)
-- [`backend/app/api/v1/live.py`](../../backend/app/api/v1/live.py)
-- [`frontend/src/stores/live.ts`](../../frontend/src/stores/live.ts)
-- [`frontend/src/stores/filesCache.ts`](../../frontend/src/stores/filesCache.ts)
-- [`frontend/src/components/common/gugu-chat/composables/useChatConversation.ts`](../../frontend/src/components/common/gugu-chat/composables/useChatConversation.ts)
+- [`backend/app/core/events.py`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/backend/app/core/events.py)
+- [`backend/app/api/v1/live.py`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/backend/app/api/v1/live.py)
+- [`frontend/src/stores/live.ts`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/stores/live.ts)
+- [`frontend/src/stores/filesCache.ts`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/stores/filesCache.ts)
+- [`frontend/src/components/common/gugu-chat/composables/useChatConversation.ts`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/components/common/gugu-chat/composables/useChatConversation.ts)

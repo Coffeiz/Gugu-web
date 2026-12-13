@@ -11,7 +11,7 @@ export interface McpConnectionTestOptions {
  test(owner:string,serverId:string):Promise<{ok:true;tool_count:number;tools:string[]}|{ok:false;error:string;tools:[];error_kind?:string;retryable?:boolean;next_action?:string}>
 }
 
-/** HTTP/SSE 接线和 Python 连接测试 DTO；连接失败作为可展示结果返回 200。 */
+/** HTTP/SSE 接线和 连接测试 DTO；连接失败作为可展示结果返回 200。 */
 export function registerMcpConnectionTestRoute(app:FastifyInstance,options:McpConnectionTestOptions):void{
  app.post<{Params:{server_id:string}}>('/api/v1/mcp/servers/:server_id/test_connection',{preHandler:options.requireUser},async(request,reply)=>{
   try{return await options.test(options.ownerIdFromRequest(request),request.params.server_id)}

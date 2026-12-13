@@ -1,5 +1,7 @@
 # INVEST：RAG 冷构建超时事故的基准测试与两级 O(n²) 修复验证
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 排查日期：2026-09-13
 > 排查环境：本地 Mac（worker 以 tsx 直跑 src / 构建后 bundle 两种方式各测一轮）+ devserver 部署验证
 > 排查对象：`backend/ts/workers/rag` 的 `patchInMemory` 全量补丁路径

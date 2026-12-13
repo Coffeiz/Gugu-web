@@ -97,7 +97,7 @@ describe('群聊 attention-v3 决策', () => {
     expect(scoreAttention(message('他哪会翻跟斗'), { ...snapshot, complete: false }).state).toBe('COLD')
   })
 
-  it('话题局部编辑匹配复用 Python 候选规则，忽略不相关话题', () => {
+  it('话题局部编辑匹配复用候选规则，忽略不相关话题', () => {
     const decision = scoreAttention(message('这咋回事'), topicSnapshot('翻个跟斗', 20))
     expect(decision.sceneType).toBe('ASK')
     expect(decision.sceneScore).toBeCloseTo(.765)
@@ -122,7 +122,7 @@ describe('群聊 attention-v3 决策', () => {
     expect(decideAttention(message('你好', { mentionedOtherMember: true }), empty, 'autonomous').kind).toBe('EXCLUDED')
   })
 
-  it('开发沙盒复用同一 scorer、保留 Python DTO 且不回显正文', () => {
+  it('开发沙盒复用同一 scorer、保留 DTO 且不回显正文', () => {
     expect(attentionDefaults().algorithm_version).toBe('attention-v3.0.7')
     const result = scoreAttentionSandbox({ anchor_text: '翻个跟斗——来了，落地了', text: '他哪会翻跟斗', gap_seconds: 124 }, 1_800_000_000_000)
     expect(result.state).toBe('TOPIC')
@@ -131,7 +131,7 @@ describe('群聊 attention-v3 决策', () => {
     expect(JSON.stringify(result)).not.toContain('翻个跟斗')
   })
 
-  it('问句标点与显式称呼按 Python 子句边界计分', () => {
+  it('问句标点与显式称呼按子句边界计分', () => {
     const cases: Array<[string, number, number]> = [
       ['为什么延期？', 1, .9], ['为什么延期', 1, .9], ['为什么延期。', .65, .585],
       ['请问为什么延期。', 1, .9], ['我想问为什么延期。', 1, .9],

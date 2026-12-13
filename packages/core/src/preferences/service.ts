@@ -134,7 +134,7 @@ export function createPreferenceService(options: PreferenceServiceOptions) {
         if (groupChanged) merged.personality_preference_revision = revision(merged.personality_preference_revision) + 1
       }
       if ('custom_reply_style' in merged) delete merged.custom_reply_style
-      // Python removes this retired key on every update so it cannot leak back into active settings.
+      // 每次更新移除已停用的键，避免重新写回活动配置。
       delete merged.shell_autopilot_enabled
       changed = changed || merged.custom_reply_style_enabled !== oldData.custom_reply_style_enabled
         || merged.personality_preference_enabled !== oldData.personality_preference_enabled

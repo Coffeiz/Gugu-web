@@ -162,7 +162,7 @@ test('错读反思为空时保持脱敏占位导出契约', async () => {
   }
 })
 
-test('感知 Admin 查询参数遵守 FastAPI 标量类型校验并在调用数据源前返回 422', async () => {
+test('感知 Admin 查询参数遵守 标量类型校验并在调用数据源前返回 422', async () => {
   const app = Fastify()
   installHttpErrorHandler(app)
   let dependencyCalls = 0
@@ -198,7 +198,7 @@ test('感知 Admin 查询参数遵守 FastAPI 标量类型校验并在调用数�
   }
 })
 
-test('感知 endpoint 不新增 Python 未声明的数值范围限制', async () => {
+test('感知 endpoint 不新增契约未声明的数值范围限制', async () => {
   const app = Fastify()
   registerAdminPerceptionRoutes(app, {
     requireAdmin: async () => {},

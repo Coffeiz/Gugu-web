@@ -7,7 +7,7 @@ import { installHttpErrorHandler } from '../../../src/http/errors.js'
 
 type DbRow = Record<string, unknown>
 
-test('Host security fingerprint matches the Python HMAC-SHA256 key/value byte contract', () => {
+test('Host security fingerprint matches the HMAC-SHA256 key/value byte contract', () => {
   const fingerprint = createSecurityEventFingerprint('synthetic-secret-key')
   assert.equal(
     fingerprint('00000000-0000-4000-8000-000000000001'),
@@ -93,7 +93,7 @@ test('筛选条件使用参数绑定，按时间窗/上限查询并只投影安�
   } finally { await ctx.cleanup() }
 })
 
-test('默认时间窗与条数匹配Python默认值，超界参数和非法UUID在查询前拒绝', async () => {
+test('默认时间窗与条数匹配默认值，超界参数和非法UUID在查询前拒绝', async () => {
   const ctx = setup()
   try {
     const defaults = await ctx.app.inject({ url: '/api/v1/admin/audit-log/security-events', headers: { authorization: 'admin' } })

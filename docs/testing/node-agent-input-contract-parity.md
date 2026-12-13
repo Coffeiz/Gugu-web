@@ -1,5 +1,7 @@
 # Node Agent 输入契约兼容与回归
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 日期：2026-11-14。从初始只读盘点继续记录实际实施和回归。范围为 Core 九个已有工具：`get_current_time`、`use_skill`、`list_clients`、`create_client`、`update_client`、`list_projects`、`get_project`、`create_project`、`read_file`。这里的“已有实现”不升级为生产 Host 完整迁移；特别是 read_file 仍是 file_id 文本切片。
 
 当前已补统一安全issues/业务错误增强、已列出的有限输入兼容、Python16数字边界及成功对象的input_adaptations；具体边界和证据见后续实施节。未知字段名/任意wrapper键的安全回显、未迁移规则及生产Host装配仍未完成。下方逐工具表保留初始差异，不能当作最新未完成清单。

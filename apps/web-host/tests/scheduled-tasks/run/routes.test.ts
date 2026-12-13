@@ -5,7 +5,7 @@ import { createScheduledTaskRunNow } from '@gugu/scheduler/tasks'
 import { createApp } from '../../../src/app.js'
 import { signedUserToken } from '../../helpers/auth.js'
 
-test('run-now Fastify routes authenticate before owner-scoped run and preserve Python outcomes', async () => {
+test('run-now Fastify routes authenticate before owner-scoped run and preserve outcomes', async () => {
   const secret = 'synthetic-scheduled-task-run-secret'
   const owner = 'e2dc7e3a-e0a7-4ce3-a782-3efb560c6d91'
   const other = '327d3a83-76b8-4577-a4e9-66f38cbd1aa1'

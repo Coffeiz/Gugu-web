@@ -34,7 +34,7 @@ export interface ImPreflightPorts {
   inspectSecret(scope: ImPreflightScope, signal: AbortSignal): Promise<ImSecretStage>
   /** 原子复核 scope/stage/事件幂等并加密暂存；禁止值进入普通历史、日志和恢复 payload。 */
   applySecret(scope: ImPreflightScope, reference: string, action: ImSecretAction, signal: AbortSignal): Promise<ImSecretResult>
-  /** Python QQ 首次私聊绑定规则，必须由既有可信 Bot 服务原子实现。 */
+  /** QQ 首次私聊绑定必须由可信机器人服务原子执行。 */
   bindQqOwnerIfUnbound(scope: ImPreflightScope, signal: AbortSignal): Promise<void>
   consumeBinding(scope: ImPreflightScope, code: string, signal: AbortSignal): Promise<boolean>
   /** 必须复用统一交互及其恢复事务；不得把数字当成模型确认指令。 */

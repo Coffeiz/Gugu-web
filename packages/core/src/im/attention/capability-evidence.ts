@@ -39,7 +39,7 @@ function reportedUnit(unit:string):boolean {
  return /^(?:用户反馈|用户表示|用户提到|文档(?:中|里)?(?:写道|提到|说明|表示)|原文(?:中|里)?(?:写道|提到|说明|表示))/u.test(value)
 }
 
-/** Python v3.0.7 的动作-对象准入规则；start/end 为 Unicode 码点偏移。 */
+/** v3.0.7 的动作-对象准入规则；start/end 为 Unicode 码点偏移。 */
 export function capabilityRequestUnit(unit:string):CapabilityMatch|null {
  const chars=Array.from(unit), normalized=normalizeAttentionText(unit), offsets:number[]=[]
  let cursor=0

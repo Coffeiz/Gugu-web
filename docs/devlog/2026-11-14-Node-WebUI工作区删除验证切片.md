@@ -1,5 +1,7 @@
 # Node WebUI 工作区删除当前树验证
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 行为基准
 
 前端 `frontend/src/services/api.ts` 的 Workspace API 调用 `DELETE /workspaces/{id}`。Python 路由委托 `backend/app/services/workspaces.py::delete_workspace`：仅删除工作区记录；解绑当前用户的会话；停用并解绑普通计划任务；依赖外键清除文件同步绑定、终端会话等引用；保留项目和文件目录。OSS 专用拒绝逻辑不迁入 Gugu 2.0。

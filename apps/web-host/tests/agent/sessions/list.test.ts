@@ -54,7 +54,7 @@ test('会话列表路由只用 Host 可信身份 accessor 的 owner 并映射列
   }
 })
 
-test('会话列表只返回 owner 会话，并按 Python 语义投影运行态、可见回复、工作区和授权', {
+test('会话列表只返回 owner 会话，并按接口约定投影运行态、可见回复、工作区和授权', {
   skip: !databaseUrl && '需要隔离 PostgreSQL：设置 GUGU_WEBUI_TEST_DATABASE_URL',
 }, async () => {
   const schema = `gugu_agent_sessions_${randomUUID().replaceAll('-', '')}`

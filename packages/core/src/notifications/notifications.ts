@@ -90,7 +90,7 @@ export function createKyselyNotificationOperations<DB>(db: Kysely<DB>, backend: 
           ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
         return result.rows.length
       }
-      // 兼容既有 Python/Host：显式 ID 只约束当前用户的 read 行，不筛选通知可见性。
+      // 显式 ID 只约束当前用户的 read 行，不筛选通知可见性。
       const result = ids?.length
         ? await sql`INSERT INTO notification_reads(user_id,notification_id,read_at) VALUES ${sql.join(ids.map(id => sql`(${v.storedOwner},${id},${timestamp})`))} ON CONFLICT(user_id,notification_id) DO NOTHING RETURNING id`.execute(db)
         : await sql`INSERT INTO notification_reads(user_id,notification_id,read_at)

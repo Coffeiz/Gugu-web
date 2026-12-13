@@ -267,6 +267,8 @@ export function createPlatformConnections(options: {
               if (!result.consumed) throw invalid()
               return
             }
+            // 记录可信收件时间，重投和媒体处理不能延长 QQ 被动回复的时限。
+            const receivedAtMs = now()
             const parsed = parseQqMessage(kind, data, { botId: spec.id, ownerId: spec.owner })
             if (parsed && (parsed.payload.bot_mentioned || kind === 'GROUP_AT_MESSAGE_CREATE')
               && await handleDisabledGroup(parsed.payload, signal, async (id, authorize) =>
@@ -299,7 +301,7 @@ export function createPlatformConnections(options: {
                 }
               }catch{/* 体验确认失败不吞掉已准入原消息。 */}
             }
-            await enqueue(materialized, signal)
+            await enqueue({ ...materialized, event_received_ms: receivedAtMs }, signal)
           } })
       } else if (spec.platform === 'feishu') {
         if (!options.feishuNetwork) throw invalid()

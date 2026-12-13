@@ -13,7 +13,7 @@ import { utc } from '../../../src/data/codec.js'
 import { requestJsonSchema } from '../../../src/contracts/index.js'
 
 describe('领域输入与可移植边界', () => {
-  it('阶段待办只接受Python16十进制编号，新Unicode字符不推动计数且非十进制Digit安全失败', () => {
+  it('阶段待办只接受Unicode 16 十进制编号，新Unicode字符不推动计数且非十进制Digit安全失败', () => {
     const newer = String.fromCodePoint(0x11de9)
     const old = [{ key: 's2', label: '准备', todos: [{ id: 't2', text: '原待办' }] },
       { key: `s1${newer}`, label: '历史文本', todos: [{ id: `t${newer}`, text: '历史待办' }] }]

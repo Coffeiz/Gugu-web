@@ -270,7 +270,7 @@ describe('历史加载的水位、所有权与顺序', () => {
     expect([limited.get('1')!.length, limited.get('2')!.length, limited.get('3')!.length]).toEqual([2, 5, 5])
     expect(rows.map(item => item.content)).toEqual(['消息1', '消息2', '消息3'])
   })
-  it('历史快照中的非对象项按 Python 行为保留，仍限制图片数量', () => {
+  it('历史快照中的非对象项按行为保留，仍限制图片数量', () => {
     const payload = [null, '旧内容', { type: 'image', source: 'synthetic' }] as unknown as Block[]
     const limited = limitImageBlocks(new Map([['1', payload]]), ['1'])
     expect(limited.get('1')).toEqual(payload)

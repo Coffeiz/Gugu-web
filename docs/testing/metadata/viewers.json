@@ -1,0 +1,10 @@
+{
+  "apps/ui/tests/viewers/documentFind.test.ts": {
+    "domain": "viewers",
+    "layer": "L0",
+    "owner": "apps/ui",
+    "productionEntry": "apps/ui/src/shared/components/common/viewers/documentFind.ts",
+    "keyBehavior": "纯文本使用不区分大小写的字面匹配，并按编辑器偏移标记当前结果；Markdown 可跨行内加粗或链接查找，跳过隐藏内容和代码工具栏",
+    "ci": "frontend"
+  }
+}

@@ -8,10 +8,10 @@ export const initialReplyState: ReplyState = Object.freeze({
   intentRetries: 0, colonRetries: 0, toolIntentRetries: 0, guardPending: false, colonPending: false,
 })
 
-/** 沿用Python各Provider共用的空答追问，必须进入下一轮请求而不是只增加计数。 */
+/** 空答追问必须进入下一轮请求，不能只增加计数。 */
 export const EMPTY_REPLY_NUDGE = '（把要回复用户的话直接说出来就好，别只在心里想。）'
 
-/** 与 Python ReplyRuntime 相同的跨轮优先顺序；语言分类与文案由策略端口提供。 */
+/** 共享的跨轮优先顺序；语言分类与文案由策略端口提供。 */
 export function decideReply(state: ReplyState, facts: ReplyFacts): ReplyDecision {
   if (state.guardPending) {
     const visible = state.colonPending && !facts.empty && !facts.endsWithColon && !facts.narration && !facts.announcesIntent && !facts.toolProgressOnly && !facts.requiresTools
@@ -79,7 +79,7 @@ export function decideReplyGate(choice: ReplyChoice, text: string, calls: readon
   }
 }
 
-// Python Unicode \b按字母/数字/下划线分界；JS内置\b只按ASCII，不能让混合语言前缀变成误报。
+// Unicode \b按字母/数字/下划线分界；JS内置\b只按ASCII，不能让混合语言前缀变成误报。
 export const unicodeBoundary = String.raw`(?:(?<=[\p{L}\p{N}_])(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_])(?=[\p{L}\p{N}_]))`
 
 export function english(source: string): RegExp { return new RegExp(source.replaceAll(String.raw`\b`, unicodeBoundary), 'iu') }

@@ -1,5 +1,7 @@
 # Node Core 同逻辑回归与分层映射
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 本清单覆盖已经迁移的项目/联系人 Core、SQLite/PG、Worker/传输与桌面 Host。未迁移的 Web 事务、撤销、文件联动、Agent/Provider 不以 Node 对照用例冒充完成。整体状态见 [迁移清单](../refactor/Gugu-2.0-架构与迁移任务清单.md)。
 
 | 行为与边界 | Python 参考 | Node 回归（路径相对 Core） | 分类 |

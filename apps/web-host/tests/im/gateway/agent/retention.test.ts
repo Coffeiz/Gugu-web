@@ -8,11 +8,11 @@ import {createImProductionFixture} from '../production.fixtures.js'
 import {createImSessionRetention,ImSessionRetentionError} from '../../../../src/modules/im/gateway/memory/retention.js'
 import {createPostgresWebChatSession} from '../../../../src/modules/agent/chat/prepare.js'
 
-const ready=!!process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL&&!!process.env.GUGU_IM_FIXTURE_PYTHON
+const ready=!!process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG会话限额：同事务回滚/终端与附件原子性、全部活跃边界、owner竞争与SKIPLOCKED',{
- skip:ready?false:'需显式隔离PG和Python真实ORM解释器',timeout:120000,
+ skip:ready?false:'需显式隔离PG',timeout:120000,
 },async t=>{
- const f=await createImProductionFixture({python:process.env.GUGU_IM_FIXTURE_PYTHON!})
+ const f=await createImProductionFixture({})
  try{
   // 仅代替root尚在装配的永久HMAC墓碑服务；真实写库证明同事务顺序与回滚，不冒充其生产codec。
   await f.pool.query('CREATE TABLE synthetic_retired_sessions(owner_id uuid,session_id integer PRIMARY KEY)')
@@ -40,11 +40,11 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
   await t.test('最旧updated_at相同时按id稳定清理，返回keys但不在未提交时清FS；回滚恢复全体记录',async()=>{
    const ids=await reset(),sessionId=ids[0]!
    const message=await f.insert('conversation_messages',{session_id:sessionId,conversation_seq:1,role:'user',content:'合成待保留正文'})
-   const key=`${f.ownerId}/.chat_staging/retention.bin`,file=join(f.storageRoot,key)
+   const key=`${f.ownerId}/.chat_attachments/retention.bin`,file=join(f.storageRoot,key)
    await mkdir(dirname(file),{recursive:true});await writeFile(file,'synthetic')
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:message.id,attach_id:'synthetic-retention-file',storage_key:key,state:'attached',size:9})
-   await f.insert('terminal_sessions',{id:'synthetic-agent-terminal',owner_id:f.ownerId,session_id:sessionId,source:'agent',status:'running'})
-   await f.insert('terminal_sessions',{id:'synthetic-manual-terminal',owner_id:f.ownerId,session_id:sessionId,source:'user',status:'running'})
+   await f.insert('terminal_sessions',{created_at:new Date(),updated_at:new Date(),id:'synthetic-agent-terminal',owner_id:f.ownerId,session_id:sessionId,source:'agent',status:'running'})
+   await f.insert('terminal_sessions',{created_at:new Date(),updated_at:new Date(),id:'synthetic-manual-terminal',owner_id:f.ownerId,session_id:sessionId,source:'user',status:'running'})
    const client=await f.pool.connect()
    try{
     await client.query('BEGIN')
@@ -105,7 +105,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
      VALUES($1,$2,$3,$4,$5,0,'pending',$6,$7)`,[randomUUID(),f.ownerId,old,run,'c'.repeat(64),Buffer.alloc(12),Buffer.alloc(16)])],
     ['reflection-window',async()=>client.query(`INSERT INTO gugu_im_reflection_trigger_windows(id,user_id,session_id,owner_revision,through_message_id,through_message_seq,scope_versions,reason)
       VALUES($1,$2,$3,0,$4,1,'{}'::jsonb,'threshold')`,[randomUUID(),f.ownerId,old,await message()])],
-    ['python-reflection',async()=>{const id=await message();await client.query(`INSERT INTO memory_reflection_jobs(owner_user_id,platform,bot_id,scope_type,scope_id,from_message_id,to_message_id,
+    ['reflection',async()=>{const id=await message();await client.query(`INSERT INTO memory_reflection_jobs(owner_user_id,platform,bot_id,scope_type,scope_id,from_message_id,to_message_id,
      idempotency_key,extractor_version,task_type,reason,status,retry_count,created_at,updated_at)
      VALUES($1,'telegram',$2,'group','synthetic-group',$3,$3,'synthetic-reflection','im-memory-v1','group','idle','pending',0,now(),now())`,[f.ownerId,f.botId,id])}],
     ['staged',()=>receipt('staged')],
@@ -150,7 +150,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
   })
 
   await t.test('另一保留会话的引用语音保护原来源，引用删除后才可删原会话',async()=>{
-   const ids=await reset(),source=ids[0]!,quoted=ids[1]!,key=`${f.ownerId}/.chat_staging/quoted-voice.ogg`
+   const ids=await reset(),source=ids[0]!,quoted=ids[1]!,key=`${f.ownerId}/.chat_attachments/quoted-voice.ogg`
    const sourceMessage=await f.insert('conversation_messages',{session_id:source,conversation_seq:1,role:'user',content:'合成语音来源'})
    const quoteMessage=await f.insert('conversation_messages',{session_id:quoted,conversation_seq:1,role:'user',content:'合成引用语音'})
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:sourceMessage.id,attach_id:'synthetic-source-voice',storage_key:key,
@@ -183,7 +183,7 @@ test('真实PG会话限额：同事务回滚/终端与附件原子性、全部�
   await t.test('reuse持原附件SHARE期间quota等待，draft提交后以新快照拒删原来源',async()=>{
    const ids=await reset(),source=ids[0]!,message=await f.insert('conversation_messages',{session_id:source,conversation_seq:1,role:'user',content:'合成并发语音来源'})
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:message.id,attach_id:'synthetic-racing-source',
-    storage_key:`${f.ownerId}/.chat_staging/racing.ogg`,state:'attached',kind:'voice',platform:'telegram',
+    storage_key:`${f.ownerId}/.chat_attachments/racing.ogg`,state:'attached',kind:'voice',platform:'telegram',
     extra:{im_ingress_scope:'synthetic-racing-scope',quoted:false}})
    const clone=await f.pool.connect(),quota=await f.pool.connect()
    try{

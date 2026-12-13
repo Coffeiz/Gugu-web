@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import type { UserFromRequest } from '../../app.js'
-import { parsePythonInteger, writeRequestMetadata } from '../../http/request.js'
+import { parseRequestInteger, writeRequestMetadata } from '../../http/request.js'
 import { scheduleStatus, taskScheduleKind } from './schedule/status.js'
 import { ScheduledTaskNotFound, ScheduledTaskRunNowError, InvalidScheduledTaskDeliveryTarget,
   type createScheduledTaskDeleter, type createScheduledTaskTestNotifier } from '@gugu/scheduler/tasks'
@@ -40,7 +40,7 @@ export function registerScheduledTaskList(app: FastifyInstance, userFromRequest:
       && (task.schedule_kind !== 'once' || !task.last_run_at)) }
   })
   app.get<{ Querystring: { event_id?: string } }>('/api/v1/scheduled-tasks', async (request, reply) => {
-    const id = request.query.event_id === undefined ? null : parsePythonInteger(request.query.event_id)
+    const id = request.query.event_id === undefined ? null : parseRequestInteger(request.query.event_id)
     if (request.query.event_id !== undefined && id == null) return reply.code(422).send({ detail: '活动标识无效' })
     return list(userFromRequest(request).requestContext.data.ownerId, id ?? null)
   })
@@ -48,7 +48,7 @@ export function registerScheduledTaskList(app: FastifyInstance, userFromRequest:
 
 export function registerScheduledTaskDelete(app: FastifyInstance, userFromRequest: UserFromRequest, remove: ReturnType<typeof createScheduledTaskDeleter>): void {
   app.delete<{ Params: { taskId: string } }>('/api/v1/scheduled-tasks/:taskId', async (request, reply) => {
-    const id = parsePythonInteger(request.params.taskId)
+    const id = parseRequestInteger(request.params.taskId)
     if (id == null) return reply.code(422).send({ detail: '任务标识无效' })
     try {
       await remove(userFromRequest(request).requestContext.data.ownerId, id, writeRequestMetadata(request).clientId)
@@ -123,8 +123,8 @@ export function registerScheduledTaskWrites(app: FastifyInstance, userFromReques
     } catch (error) { return sendError(error, reply) }
   })
   app.patch<{ Params: { taskId: string }; Querystring: { event_id?: string } }>('/api/v1/scheduled-tasks/:taskId', async (request, reply) => {
-    const id = parsePythonInteger(request.params.taskId), parsed = updateSchema.safeParse(request.body)
-    const eventId = request.query.event_id === undefined ? undefined : parsePythonInteger(request.query.event_id)
+    const id = parseRequestInteger(request.params.taskId), parsed = updateSchema.safeParse(request.body)
+    const eventId = request.query.event_id === undefined ? undefined : parseRequestInteger(request.query.event_id)
     if (id == null || eventId === null || !parsed.success) return reply.code(422).send({ detail: '任务参数无效' })
     try { return await writes.update(userFromRequest(request).requestContext.data.ownerId, id, parsed.data, writeRequestMetadata(request).clientId, eventId) }
     catch (error) { return sendError(error, reply) }
@@ -142,7 +142,7 @@ export type ScheduledTaskRunNow = ReturnType<typeof import('@gugu/scheduler/task
 
 export function registerScheduledTaskRunNow(app: FastifyInstance, userFromRequest: UserFromRequest, runNow: ScheduledTaskRunNow): void {
   app.post<{ Params: { taskId: string } }>('/api/v1/scheduled-tasks/:taskId/run', async (request, reply) => {
-    const id = parsePythonInteger(request.params.taskId)
+    const id = parseRequestInteger(request.params.taskId)
     if (id == null) return reply.code(422).send({ detail: '任务 ID 无效' })
     try {
       return await runNow(userFromRequest(request).requestContext.data.ownerId, String(id))

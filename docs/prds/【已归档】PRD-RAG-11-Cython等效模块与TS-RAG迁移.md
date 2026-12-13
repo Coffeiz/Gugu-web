@@ -1,5 +1,7 @@
 # PRD-RAG-11：RAG 全量迁移到 Python/Cython（历史方案，已被替代）
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：历史方案，已被 2026-11-13 的 2.0 架构决策替代。2.0 改为复用 Gugu 删除前最后完整版本（1.7.7）的 TypeScript RAG 作为 Node/Core 唯一生产检索路径；本 PRD 仅保留当时 Python/Cython 收敛方案的记录，不再作为 2.0 实施目标。新目标见 [架构说明](../refactor/Gugu-2.0-架构说明.md)、[迁移任务清单](../refactor/Gugu-2.0-迁移任务清单.md) 和 [Python → Node 依赖迁移矩阵](../refactor/Gugu-2.0-Python-to-Node-Dependency-Migration.md)。
 > 创建：2026-10-29　|　更新：2026-11-04
 

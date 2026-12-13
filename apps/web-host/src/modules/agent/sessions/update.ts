@@ -106,7 +106,7 @@ export function createAgentSessionRefresher(
         expiresAt: new Date(row.expiresAt).toISOString(),
       })
     } catch {
-      // Python 的 trace 写入是 best-effort，不应改变快照失效的主结果。
+      // 观测写入失败不能影响快照失效。
     }
     return { id: row.id, context_epoch: row.contextEpoch }
   }

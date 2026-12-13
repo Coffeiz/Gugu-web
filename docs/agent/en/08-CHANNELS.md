@@ -1,29 +1,13 @@
-# Agent Channels
+# Channels
 
-## Supported Channels
+[Index](00-INDEX.md) · [简体中文](../08-CHANNELS.md)
 
-Web, QQ, WeChat, Feishu, Telegram, and scheduled jobs use different transport and presentation adapters but share sessions, context assembly, Agent Runs, tools, interactions, and canonical history.
+Web and Desktop use the shared chat service. QQ, WeChat, Feishu and Telegram use [Gateway](../../../packages/gateway/) and host adapters for platform transport, quotes, attachments and delivery.
 
-## Telegram
+1. Parse the event and check deduplication records.
+2. Resolve the bound bot, verified owner, chat type, sender and session. Display names and forwarded text cannot establish owner identity.
+3. Apply chat settings and [group attention](12-GROUP-AUTO-REPLY-ALGORITHM.md). An admitted Run can still remain silent.
+4. The [IM scene](../../../packages/core/src/agent/scenes/im/) uses the common model loop. Keep model and tool support consistent for verified owners. Enforce member scope. Group chats exclude owner file skills. Personal memory retrieval requires a verified owner, a matching bot binding and the group owner memory setting. It does not authorize group reflections to write to private memory.
+5. Track delivery separately from admission and execution. Check receipts before sending again.
 
-Telegram uses the Bot API long-polling Gateway and shares the same Agent Loop, identity checks, sessions, and tool permissions as other channels. It supports direct and group chats, text, files, inline keyboard interactions, and live draft previews in direct chats. Group delivery and available updates remain subject to the bot's Telegram privacy settings and platform rules.
-
-## Mermaid Diagrams
-
-The Web chat and Markdown file viewer render Mermaid code blocks as interactive diagrams with zoom, expanded viewing, and PNG export. IM replies on QQ, WeChat, Feishu, and Telegram render complete Mermaid blocks as PNG and preserve their order relative to surrounding text. Feishu can place diagrams in cards; other channels deliver adjacent image messages. Rendering failures preserve a readable text fallback and do not fail the ordinary reply. See the [Mermaid rendering PRD](../../prds/【已完成】PRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md) for implementation constraints and acceptance criteria.
-
-## Adapter Responsibilities
-
-A channel adapter normalizes platform text, attachments, quotes, identity, group metadata, and external session identifiers. It converts canonical Agent events into platform messages. It must not reimplement context assembly, capability authorization, tool execution, or Run semantics.
-
-Web streaming, IM delivery, and scheduled notifications may expose different event shapes, but they must preserve canonical event identity and terminal status.
-
-## Identity and Ownership
-
-Bind external identities to the correct user and conversation before loading context. Group permissions and cancellation rights are checked against the initiating actor. Cross-user data access always goes through ownership checks.
-
-## Delivery and Recovery
-
-Transport disconnects, duplicate delivery, reconnects, and platform rate limits are handled by the adapter or queue boundary. Canonical history and persisted Run state remain authoritative. A delivery retry must not execute a non-idempotent tool again.
-
-Credentials are injected through protected configuration or environment boundaries and must not appear in argv, URLs, traces, or ordinary logs.
+[Web IM](../../../apps/web-host/src/modules/im/gateway/) defaults to disabled. Set `IM__RUNTIME_OWNER=node` to enable consumption or `disabled` to stop it. Check the database lock, Redis, bot settings and platform connection. [Desktop IM](../../../apps/desktop/src/main/im/) runs under the local host. Stop the original consumer before switching. Changing the consumer does not move user data.

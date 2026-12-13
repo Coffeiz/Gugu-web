@@ -1,5 +1,7 @@
 # Node WebUI Local 文件复制路径
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 接入 `POST /api/v1/files/{fid}/copy`，由 Node Host 认证并从请求上下文确定 owner，Local PostgreSQL adapter 负责复制和覆盖文件。实现覆盖目标空间校验、重名副本、物理文件暂存与失败补偿、版本推进、配额事件、canonical file change、撤销记录及提交后资源事件。覆盖复制遵循 Python API 的 `create` 事件语义；复制到自身仍记录撤销上下文并刷新权威实体。未改项目/日历或 OSS 路径。

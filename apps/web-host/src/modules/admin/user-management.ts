@@ -25,7 +25,7 @@ function sixHourWindowUtc(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), Math.floor(now.getUTCHours() / 6) * 6))
 }
 
-/** 管理员用户列表的查询与 Python 投影规则。 */
+/** 管理员用户列表查询与字段投影。 */
 export function createAdminUserListReader(db: Kysely<any>, now: () => Date = () => new Date()) {
   return async (search?: string) => {
     const users = await db.selectFrom('users').select([
@@ -108,7 +108,7 @@ import { asciiDecimalDigits } from '@gugu/core/shared/unicode-decimal'
 function failure(statusCode: number, message: string): Error & {statusCode: number} {
   return Object.assign(new Error(message), {statusCode})
 }
-/** 保持Python int转换（含Unicode十进制和下划线），不接受JS空串/数组数值转换。 */
+/** 整数接受 Unicode 十进制数字与合法下划线，不隐式转换空串或数组。 */
 function quotaInteger(value: unknown): number {
   if (typeof value === 'boolean') return Number(value)
   if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value)
@@ -150,7 +150,7 @@ export async function updateAdminUserSettings(transaction: AdminSettingsTransact
 import {CoreError} from '@gugu/core/contracts'
 
 export interface AdminBanAudit {operator:string;ip:string|null}
-/** 兼容管理员封禁开关；账户提交与后续审计保持Python两次提交语义。 */
+/** 账户状态和后续审计分别提交。 */
 export function createAdminUserBanToggle<DB>(db:Kysely<DB>,publishAuthStateChanged:(userId:string)=>Promise<unknown>){
  return async(userId:string,audit:AdminBanAudit)=>{
   const changed=await db.transaction().execute(async tx=>{
@@ -161,7 +161,7 @@ export function createAdminUserBanToggle<DB>(db:Kysely<DB>,publishAuthStateChang
    else await sql`UPDATE users SET account_status='suspended',is_active=false,suspended_until=clock_timestamp()+interval '2592000 seconds',suspended_reason='admin_ban_compat',security_version=COALESCE(security_version,0)+1 WHERE id=${user.id}`.execute(tx)
    return {id:user.id,username:user.username,active}
   })
-  try{await publishAuthStateChanged(changed.id)}catch{/* 与Python一致：撤销通知失败不回滚已生效账户状态。 */}
+  try{await publishAuthStateChanged(changed.id)}catch{/* 撤销通知失败不回滚已生效的账户状态。 */}
   const description=`${changed.active?'解封':'封禁'}用户 ${changed.username}`
   // 审计失败向上抛出；不能据此恢复已封禁账户或旧安全版本。
   await sql`INSERT INTO audit_logs(username,action,description,ip,created_at) VALUES(${audit.operator},'user',${description},${audit.ip},clock_timestamp())`.execute(db)

@@ -33,7 +33,7 @@ function truthy(value: unknown): boolean {
   if (typeof value === 'object') return Object.keys(value).length > 0
   return true
 }
-function pythonString(value: unknown): string {
+function formatStoredValue(value: unknown): string {
   if (value instanceof JsonInteger) return value.raw
   if (value === true) return 'True'
   if (value === false) return 'False'
@@ -85,10 +85,10 @@ function sqliteTime(value: Date | string): string {
 }
 function label(schema: Record<string, unknown>, id: string): string {
   const options = Array.isArray(schema.options) ? schema.options : []
-  const found = options.find(item => { const value = object(item).id; return (truthy(value) ? pythonString(value) : '') === id })
+  const found = options.find(item => { const value = object(item).id; return (truthy(value) ? formatStoredValue(value) : '') === id })
   if (!found) return id
   const value = object(found).label
-  return truthy(value) ? pythonString(value) : ''
+  return truthy(value) ? formatStoredValue(value) : ''
 }
 class PromptLockBusy extends Error {}
 
@@ -154,7 +154,7 @@ export function createSqlAgentInteractionHistory(db: Kysely<any>, backend: 'post
       if (!candidates.rows.length) return []
       const ids = candidates.rows.map(row => row.id)
       const actionLock = backend === 'postgres' ? sql` FOR UPDATE` : sql``
-      // Python 旧消费先锁 action；Node 消费先锁 prompt。不得持有 prompt 后等待 action。
+      // 保持动作与提示的加锁顺序，不得持有提示锁后再等待动作锁。
       const actionRows = await sql<Omit<Action, 'usable'>>`SELECT id,prompt_id,option_id,status,expires_at FROM interaction_actions
         WHERE prompt_id IN (${sql.join(ids)}) ORDER BY id${actionLock}`.execute(tx)
       const promptLock = backend === 'postgres' ? sql` FOR UPDATE NOWAIT` : sql``
@@ -181,7 +181,7 @@ export function createSqlAgentInteractionHistory(db: Kysely<any>, backend: 'post
         .sort((left, right) => left.normalizedCreated.localeCompare(right.normalizedCreated) || left.id - right.id) : result.rows
       const prompts = sorted.flatMap(row => {
         const raw = decoded(row.schema_json)
-        // Python 的历史 tool-call SQL 匹配在旧字符串二次解码之前执行。
+        // 工具调用先做历史 SQL 匹配，再二次解码旧字符串。
         if (backend === 'sqlite' && !row.active && window.toolCallIds !== undefined) {
           const id = object(object(raw).context).tool_call_id
           if (typeof id !== 'string' || !window.toolCallIds.includes(id)) return []
@@ -211,7 +211,7 @@ export function createSqlAgentInteractionHistory(db: Kysely<any>, backend: 'post
           options.push(...readResolvedChoiceOptions(row.kind, schema))
           if (options.length && typeof resolved.option_id === 'string') selected = resolved.option_id
         }
-        const call = truthy(context.tool_call_id) ? pythonString(context.tool_call_id) : null
+        const call = truthy(context.tool_call_id) ? formatStoredValue(context.tool_call_id) : null
         const fields = schema.secret_fields, secretFields = Array.isArray(fields) ? fields : typeof fields === 'string' ? Array.from(fields) : fields && typeof fields === 'object' ? Object.keys(fields) : []
         output.push({ id: row.id, session_id: sessionId, kind: row.kind,
           title: route ? `Searcher (${route.child_id}) · ${row.title}` : row.title, body: row.body, tool_call_id: call,

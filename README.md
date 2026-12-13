@@ -13,7 +13,7 @@
 [![status](https://img.shields.io/badge/status-active-success?style=flat)](https://www.gugugu.site)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat)](LICENSE)
 [![Vue](https://img.shields.io/badge/frontend-Vue%203-42b883?style=flat)](apps/ui/)
-[![Python](https://img.shields.io/badge/backend-Python%20latest-3776ab?style=flat)](backend/)
+[![Node.js](https://img.shields.io/badge/WebHost-Node.js%2026-43853d?style=flat)](apps/web-host/)
 
 [中文](README.md) ｜ [English](README_en.md) ｜ [快速部署](docs/quick-deploy.md) ｜ [在线预览](https://www.gugugu.site)
 
@@ -136,83 +136,23 @@
 
 ## 快速开始
 
-### 前置要求
+从源码部署需要 Docker 和支持 `--wait` 的 Compose v2。在仓库根目录用 [.env.example](.env.example) 新建 `.env`，分别设置独立随机的 `SECRET_KEY`、`GUGU_DB_PASSWORD` 和管理员密码 `ADMIN_PASSWORD`。已有配置和数据请先按[升级说明](docs/ops/deploy.md)核对备份、卷名和数据库版本。
 
-- Docker 20+
-- 模型提供商 API Key（BYOK）
-- 首次启动需要访问 Docker Hub；一体化镜像内置 PostgreSQL、Redis 和 Rootless 沙盒运行时
-
-### 国内网络环境
-
-国内用户拉取 Docker Hub 一体化镜像、进行源码开发或安装依赖时，可以按需使用代理或镜像源。快速部署直接运行预构建镜像，不需要先安装 Python、Node 或 Compose。
-
-```bash
-# pnpm / npm 依赖
-pnpm install --registry=https://registry.npmmirror.com
-
-# 本地安装 Python 依赖
-python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r backend/requirements.txt -e "./compat/core-python[postgres]"
-
-# Dev Compose 重新构建镜像时使用清华 PyPI 镜像
-PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
-  docker compose -f docker-compose.dev.yml up -d --build
+```sh
+docker compose build web
+docker compose up -d --wait postgres redis
+docker compose run --rm --no-deps web apps/web-host/dist/migrate.js apply
+docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
+docker compose up -d --wait web
 ```
 
-镜像源只影响当前命令；也可以根据网络情况改用官方源或其他可信镜像。
-
-### 一体化镜像快速部署（推荐，Linux `amd64`）
-
-在专用部署目录执行以下命令：
-
-```bash
-mkdir -p Gugu-data Gugu-config
-docker pull docker.io/coffeiz/gugu-web:latest
-docker run -d --name gugu-web \
-  --restart unless-stopped \
-  --privileged \
-  --publish 9595:9595 \
-  --volume "$PWD/Gugu-data:/data" \
-  --volume "$PWD/Gugu-config:/config" \
-  docker.io/coffeiz/gugu-web:latest
-```
-
-打开 <http://localhost:9595>，Admin 页面为 <http://localhost:9595/admin/>。首次启动会初始化数据库并执行迁移。未设置 `ADMIN_PASSWORD` 时会生成随机密码并保存到 `Gugu-data/.env`，容器日志只打印一次；用 `docker logs gugu-web` 查看并保存。模型 Provider 和 API Key 可在登录后通过 Admin 页面配置。
-
-`Gugu-data` 保存用户数据和运行配置，`Gugu-config` 保存 Admin 配置；升级或重建容器时保留这两个目录。正式部署建议把 `latest` 换成固定版本标签。
-
-Shell 沙盒由镜像内的 Rootless Docker 和沙盒管理器运行，不需要挂载宿主 Docker Socket。外层 app 容器必须启用 `--privileged`；此方式面向可信个人单用户，不适用于多租户、公网或业务服务器。联网搜索由当前模型 Provider 提供；如需 Compose 管理，请使用[快速部署指南](docs/quick-deploy.md)。
-
-分体生产 Compose 继续使用独立 Rootless sandboxd；详细部署边界、Compose 路径和 NAS 图形界面步骤见[快速部署指南](docs/quick-deploy.md)。
-
-开发者需要源码挂载和 Vite 开发服务器时，使用 [Dev Compose](docker-compose.dev.yml)：
-
-```bash
-docker compose -f docker-compose.dev.yml up -d
-```
-
-开发环境还可以访问：
-
-- Backend API 文档：<http://localhost:8000/docs>
-- LoopScope Collector：<http://localhost:4320>
-
-LoopScope 需要先登录咕咕，访问咕咕的 `/dev` 页面，再点击页面里的 LoopScope 入口；这样才能带上当前账号上下文，看到自己账号的数据。直接打开 Collector 地址不会正常显示对应数据。
+默认入口为 [主站](http://127.0.0.1:9595/) 和 [管理后台](http://127.0.0.1:9595/admin/login)。先在管理后台配置模型，再用普通账号打开对话。镜像包含 Web Host、主站和 Admin，PostgreSQL 18 与 Redis 8 各自使用独立服务。桌面端使用 Electron 和本地 SQLite，可单独运行。
 
 ## 配置
 
-README 只保留配置索引，完整变量和运行规则将在 `docs/configuration.md` 中整理。
-
-| 配置用途 | 说明 |
-| --- | --- |
-| Database | 主数据存储，默认使用 PostgreSQL |
-| Redis | 消息、会话和 Runtime 状态 |
-| LLM / BYOK | 模型提供商和个人 API Key |
-| Search | Provider 网页搜索与站内搜索后端 |
-| Mail | 支持 Admin 系统 SMTP 和用户个人 SMTP；咕咕可按授权主动发邮件，定时任务可通过邮件汇报执行结果；Admin 还支持模板编辑、预览、测试发送和中日英多语言更新邮件，用户可在注册或偏好设置中管理订阅 |
-| IM | QQ、微信、飞书、Telegram 连接 |
-| LoopScope | Agent 链路和性能观测 |
-| Sandbox | Shell 执行环境和网络出口 |
-
-部署细节见 [简版部署指南](docs/quick-deploy.md)，复杂的生产排障见 [运维部署文档](docs/ops/deploy.md)。
+- [快速部署](docs/quick-deploy.md)介绍首次启动、验证与排错。[部署手册](docs/ops/deploy.md)覆盖持久化、外部服务、备份、恢复和升级。
+- [Web Host](apps/web-host/README.md) 说明开发环境、HTTP/SSE、登录与运行配置。IM 消费默认关闭，需要时在单个实例启用 `IM__RUNTIME_OWNER=node`。
+- [桌面端](apps/desktop/README.md) 提供本地账号、独立窗口和文件访问。云账号与自部署账号各自管理。
 
 ## Workspace
 
@@ -365,7 +305,7 @@ flowchart LR
 
 在简介模式下，系统向模型注入全部已授权工具的 `description_short` 和自动生成的可用字段签名，同时注入当前可用 Skills 的短简介。模型可以用 `search_tools` 按用途搜索，读取候选的扁平参数摘要，或按精确名称查询完整 Schema，再通过 `call_tool` 执行。调用 `use_skill` 后，系统会读取技能正文并注入当前已授权的关联工具 Schema。
 
-正文编辑契约和工具 Schema 的详细约定见[工具注册与开发文档](backend/agent/tools/README.md)。
+正文编辑契约和工具 Schema 的详细约定见[工具注册与开发文档](packages/core/src/agent/tools/README.md)。
 
 #### Schema 模式取舍
 
@@ -438,11 +378,9 @@ LoopScope 是咕咕 Agent 的开发观测和排障工具，用来还原一次请
 
 ### Shell 沙盒
 
-- Shell 默认使用 `sandbox` 范围和 `network=none`；范围在每次调用开始时固定，绑定工作区时只能访问该工作区对应目录。
-- 沙盒执行通过 `sandboxd` 和 Docker 承载，包含目录边界、配额、生命周期和执行超时控制；`sandboxd` 不可用时不会回退到本机执行。
-- 所有用户沙盒共用项目维护的固定运行时镜像，预装 Python、Node/npm、ffmpeg、Git、curl、jq 和 Bash；用户工作区仍按用户独立挂载，不共享文件和进程。
-- `system` 范围是明确开启的宿主机执行能力，不属于默认沙盒；危险命令、宿主机范围和受控 egress 网络都需要额外配置或确认。
-- 受控 egress 只允许沙盒使用配置的 HTTP(S) 代理和隔离 Docker 网络；默认保持断网。
+- Web 的 Compose 部署默认关闭 Agent Shell 和终端执行。需要隔离执行时，在专用 Linux 服务账号下按 [Bubblewrap 部署说明](apps/web-host/deploy/bubblewrap/README.md) 安装运行根并检查隔离能力。
+- 原生 Web Host 只挂载授权目录，隔离能力不可用时拒绝执行。系统 Shell 还需要管理员授权和用户设置。
+- 桌面端由本机宿主按平台和会话授权解析工作区与 `workdir`。具体权限见[桌面 Shell](docs/architecture/desktop/shell.md)。
 
 ### 凭据与诊断数据
 
@@ -450,7 +388,7 @@ LoopScope 是咕咕 Agent 的开发观测和排障工具，用来还原一次请
 - 日志和安全事件使用 fingerprint 记录关联信息，不直接记录用户正文、附件内容或原始身份标识。
 - LoopScope 是开发诊断工具，可以在受控界面查看 Trace 正文，但不参与工具执行和业务决策；Collector 不可用时不阻塞 Agent 主链路。
 
-更多实现细节见[工具与 Skills 文档](docs/agent/05-TOOLS-AND-SKILLS.md)、[上下文工程文档](docs/agent/04-CONTEXT-ENGINEERING.md)、[工作区 Shell 沙盒设计](docs/prds/【已完成】PRD-SHELL-1-工作区SHELL沙盒.md)和[LoopScope 文档](docs/agent/11-LOOPSCOPE.md)。
+更多实现细节见[工具与 Skills 文档](docs/agent/05-TOOLS-AND-SKILLS.md)、[上下文工程文档](docs/agent/04-CONTEXT-ENGINEERING.md)、[工作区 Shell 沙盒设计](apps/web-host/deploy/bubblewrap/README.md)和[LoopScope 文档](docs/agent/11-LOOPSCOPE.md)。
 
 ## Monorepo 架构
 
@@ -467,13 +405,12 @@ packages/
 ├── gateway/     IM 消息接入与交付
 └── …            桌面契约、文件系统、沙箱、日志、图表与 Trace
 loopscope/        Agent Trace 采集和查看
-backend/          历史 Python 后端与旧运行组件
 docs/             产品、架构、运维与开发文档
 ```
 
 Web UI 通过 HTTP/SSE 调用 Web Host，Desktop UI 通过 Electron IPC 调用本地能力。两端复用 Core 业务 API，由各自的宿主提供可信身份、存储和运行环境。同进程使用包的公开入口，跨进程使用明确的协议契约。
 
-目标架构以 Kysely 作为统一的类型化表访问接口。Database 提供数据库实例装配、表类型、通用事务能力和迁移。Core、Gateway、Auth 与 Users 各自拥有仓储、业务事务和状态规则。Web Host 注入 PostgreSQL，Desktop 注入 SQLite。
+共享数据层以 Kysely 作为统一的类型化表访问接口。Database 提供数据库实例装配、表类型、通用事务能力和迁移。Core、Gateway、Auth 与 Users 各自拥有仓储、业务事务和状态规则。Web Host 注入 PostgreSQL，Desktop 注入 SQLite。
 
 [Database 包](packages/database/README.md) ｜ [数据库基础层实施计划](docs/architecture/database-implementation.md)
 
@@ -481,44 +418,21 @@ Web UI 通过 HTTP/SSE 调用 Web Host，Desktop UI 通过 Electron IPC 调用�
 
 ## 开发
 
-### 环境准备
+使用 Node.js 26.13 或更新的 26.x 和 pnpm 10.15.0。为 Web Host 准备独立的 PostgreSQL 与 Redis，按 [环境变量模板](apps/web-host/.env.example) 向开发进程提供连接信息和密钥。仅对目标开发库执行迁移。
 
-```bash
-# Node 26.13+ LTS
-npm install --global pnpm@10.15.0
-pnpm install
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @gugu/webui build
+corepack pnpm --filter @gugu/webui migrate apply
+corepack pnpm --filter @gugu/webui migrate check
+corepack pnpm --filter @gugu/webui dev
 ```
 
-### 设计规范
+另开终端执行 `corepack pnpm dev:web`。Vite 默认将 API 转发至 9595，可用 `VITE_API_PROXY_TARGET` 修改。Web Host 开发监听会在服务代码或共享包变化后重启进程。桌面开发见 [Desktop](apps/desktop/README.md)。
 
-新增或修改前端界面时，应优先复用现有的设计令牌、共享组件和主题变量，不要在页面里重复定义孤立的颜色、字号、间距、圆角或阴影。新增用户可见文案时应接入统一 i18n，不要直接写死在组件中。登录后访问 [`/design`](http://localhost:5173/design) 可以查看当前运行时实际使用的设计令牌、主题和组件状态；具体视觉与交互约束见[设计规范](agentskills/design/SKILL.md)。
+[前端规范](agentskills/frontend/SKILL.md) · [设计规范](agentskills/design/SKILL.md) · [后端规范](agentskills/node-webui/SKILL.md) · [测试分层](docs/testing/README.md)
 
-### 启动前端
-
-```bash
-pnpm --filter gugu-web dev
-```
-
-### 启动后端
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt -e "../compat/core-python[postgres]"
-make dev-web
-```
-
-### 常用检查
-
-```bash
-pnpm --dir frontend typecheck
-pnpm --dir frontend test:run
-pnpm --dir frontend build
-cd backend && PYTHONPATH=. .venv/bin/pytest
-```
-
-前端复杂拖拽和画布交互依赖已发布的 `gugu-interaction-runtime` npm package。Runtime 本身是独立仓库，不在咕咕 workspace 中直接编译。
+交互 Runtime 默认使用锁文件固定的 npm 包，本地联调可显式切换到相邻 Runtime 仓库的构建制品。
 
 ## 项目状态与 Roadmap
 
@@ -543,11 +457,11 @@ cd backend && PYTHONPATH=. .venv/bin/pytest
 
 提交前建议完成：
 
-```bash
-pnpm --dir frontend typecheck
-pnpm --dir frontend test:run
-pnpm --dir frontend build
-cd backend && PYTHONPATH=. .venv/bin/pytest
+```sh
+corepack pnpm --filter gugu-web typecheck
+corepack pnpm --filter gugu-web test:run
+corepack pnpm --filter gugu-web build
+corepack pnpm --filter @gugu/webui test:fast
 ```
 
 Bug 修复应尽量补充对应的 regression test；报告问题时请提供复现步骤、运行环境、相关日志和脱敏后的截图，不要提交密钥、Token 或用户隐私数据。

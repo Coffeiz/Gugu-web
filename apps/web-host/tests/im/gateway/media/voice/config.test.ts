@@ -25,7 +25,7 @@ test('全局预设按实际独立格式规格，不向普通JSON暴露配置Key�
   let config=document()
   const resolver=createImVoiceSelection({pool:emptyPool,document:()=>config,environment:{},authorize:async()=>true})
   const base=await resolver.select(owner)
-  assert.equal(base.config!.provider,undefined,'Python Settings.voice不复制preset.provider到协议路由')
+  assert.equal(base.config!.provider,undefined,'语音配置不复制preset.provider到协议路由')
   assert.equal(base.profile.maxFileBytes,36*1024*1024);assert.equal(base.profile.maxDurationSeconds,null)
   assert.equal(base.config!.api_key,item.api_key);assert.equal(JSON.stringify(base).includes(item.api_key),false)
   assert.equal(await base.authorizeCurrent(),true)

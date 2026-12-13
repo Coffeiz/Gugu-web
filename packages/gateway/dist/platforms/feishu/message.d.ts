@@ -1,6 +1,6 @@
 type ObjectValue = Record<string, unknown>;
 type MentionFact = boolean | null;
-/** 与Python一致递归兼容旧卡片和CardKit2.0，仅抽取markdown/text可读节点。 */
+/** 兼容两代卡片，只递归抽取 Markdown 和文本节点。 */
 export declare function extractFeishuCardText(value: unknown): string;
 export interface FeishuQuoteFacts {
     text: string | null;

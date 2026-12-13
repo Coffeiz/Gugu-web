@@ -303,7 +303,7 @@ function failure(error: string): ToolResult {
   return { kind: 'completed', value: { error }, successful: false, mutated: false }
 }
 
-/** 对齐 Python splitlines(keepends=True)，保留原始物理换行和绝对行号。 */
+/** 分行时保留原始物理换行和绝对行号。 */
 function selectLines(text: string, target: string) {
   const lines = text.match(/[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]*(?:\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]|$)/gu)?.filter(line => line !== '') ?? []
   const all = strip(target).toLowerCase() === 'all'

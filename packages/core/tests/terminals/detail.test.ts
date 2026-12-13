@@ -51,7 +51,7 @@ test('终端详情返回 owner DTO 并验证关联会话', async () => {
   } finally { await state.db.destroy(); state.close() }
 })
 
-test('Shell 页面拒绝详情，已删除关联会话按 Python 返回 403', async () => {
+test('Shell 页面拒绝详情，已删除关联会话返回 403', async () => {
   const state = database()
   try {
     const read = createTerminalDetailReader(state.db, 'sqlite')

@@ -1,10 +1,12 @@
 # PRD-SCHEDULE-2：定时任务报告阶段改造（execution 产出 report schema，report 纯代码渲染）
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 已实施（代码完成，测试通过，待评审合并）
 > 创建：2026-08-07
 > 最近更新：2026-10-04
 > 关联模块：`backend/app/scheduled_tasks.py`、`backend/agent/runner.py`、`backend/agent/scheduled_report.py`
-> 关联文档：[`【已完成】PRD-SCHEDULE-1-定时任务完整AGENTLOOP执行.md`](./【已完成】PRD-SCHEDULE-1-定时任务完整AGENTLOOP执行.md)、[`【已完成】PRD-IM-7-群定时任务完整LOOP.md`](./【已完成】PRD-IM-7-群定时任务完整LOOP.md)
+> 关联文档：[`【已完成】PRD-SCHEDULE-1-定时任务完整AGENTLOOP执行.md`](【已完成】PRD-SCHEDULE-1-定时任务完整AgentLoop执行.md)、[`【已完成】PRD-IM-7-群定时任务完整LOOP.md`](【已完成】PRD-IM-7-群定时任务完整loop.md)
 
 ## 0. 实施状态
 

@@ -40,7 +40,7 @@ export function registerAttachmentThumbnailRoute(app: FastifyInstance, options: 
           content = canvas.toBuffer('image/jpeg', plan.quality)
           mimeType = plan.mimeType
         } catch {
-          // 对无法解码或无法渲染的图片，按旧 Python 服务行为返回原内容。
+          // 图片无法解码或渲染时返回原始内容。
         }
       }
       return reply.type(mimeType).header('Cache-Control', 'private, max-age=3600').send(content)

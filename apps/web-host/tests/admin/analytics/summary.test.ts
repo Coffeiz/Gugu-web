@@ -59,7 +59,7 @@ test('summary返回完整稳定契约并传递开发者、BYOK与用户时区筛
   } finally { await ctx.cleanup() }
 })
 
-test('省略筛选项采用Python默认值，未知时区回退系统时区', async () => {
+test('省略筛选项采用默认值，未知时区回退系统时区', async () => {
   const ctx = setup()
   try {
     const response = await ctx.app.inject({ url: '/api/v1/admin/analytics/summary', headers: { authorization: 'admin' } })

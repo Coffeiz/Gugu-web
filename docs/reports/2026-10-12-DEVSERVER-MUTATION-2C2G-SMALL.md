@@ -1,5 +1,7 @@
 # devserver 受限资源变异测试小批报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 - 日期：2026-10-12
 - 基线：Mutagen 同步后的工作文件快照；未使用 devserver Git 元数据作为版本依据。
 - 测试范围：`scripts/quality/mutation_scope.json` 登记的 Python 7 个目标，共生成 60 个变异。

@@ -35,7 +35,7 @@ export class SqlProjectRepository implements ProjectRepository {
         .where('archived', '=', this.backend === 'sqlite' ? Number(archived) : archived),
     )
   }
-  /** Python 项目查询契约：owner内存活项目精确优先，包含归档并保留数据库结果顺序。 */
+  /** 项目查询契约：owner内存活项目精确优先，包含归档并保留数据库结果顺序。 */
   async findByName(name: string): Promise<ProjectRecord[]> {
     const query = this.projectRows().where('deleted_at', 'is', null)
     const exact = await query.where('name', '=', name).execute()

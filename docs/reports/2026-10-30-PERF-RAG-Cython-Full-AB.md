@@ -1,5 +1,7 @@
 # Cython RAG 全链路等价与性能 A/B
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 日期：2026-10-30
 范围：devserver 单 owner、只读索引；只执行查询，不修改用户索引/Memory/向量文件，不调用 embedding provider。
 

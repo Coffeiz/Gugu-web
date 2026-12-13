@@ -1,5 +1,7 @@
 # Node WebUI 用户偏好路径闭环
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 目标与范围
 
 前端在启动时通过 `preferencesApi.get()` 读取用户界面与工作区设置，并通过 `PATCH /api/v1/preferences` 保存语言、主题、默认视图、Shell 开关、自动模式、IM 工具展示等偏好。原 Node Host 未注册这两个端点，导致该路径依赖 Python。

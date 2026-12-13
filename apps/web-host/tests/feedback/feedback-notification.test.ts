@@ -66,7 +66,7 @@ test('偏好读取与邮件投递失败明确传给调用方处理', async () =>
   await assert.rejects((await createFeedbackNotifier(preferences(null, []), settings, failedTransport)(notice))())
 })
 
-test('通知正文与已保存正文遵循同一 Python 空白规则，读取失败不撤销写入', async () => {
+test('通知正文与已保存正文遵循同一空白规则，读取失败不撤销写入', async () => {
   const { createFeedbackSubmission } = await import('@gugu/core/feedback')
   const { createFeedbackService } = await import('@gugu/core/feedback')
   let saved = '', notified = '', sent = false

@@ -205,7 +205,7 @@ function leadMinutes(task: EventUpdateReminderRecord, previousBase: number): num
   if (task.schedule_kind !== 'once' || task.start_at === null) return null
   const fireUtc = task.start_at instanceof Date ? task.start_at.getTime() : Date.parse(task.start_at)
   if (!Number.isFinite(fireUtc)) return null
-  // The Python scheduler stores local Asia/Shanghai wall time as an aware datetime.
+  // 调度器按上海本地时间存储带时区的日期时间。
   return Math.round((previousBase - (fireUtc + 8 * 60 * 60 * 1000)) / 60_000)
 }
 

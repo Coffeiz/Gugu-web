@@ -24,7 +24,7 @@
 
 新增分类时如果已有的都不贴切，直接起一个新的大写单词即可，并补充这张表。
 
-历史后端测试和缓存报告统一归档在 [`backend/`](./backend/) 子目录；新报告继续按主题放在本目录或已有的主题子目录，不再写入 `backend/docs/`。
+[历史服务测试与缓存报告](./backend/)保留在原归档目录。新报告按主题存放在本目录或已有主题子目录。当前可执行命令见[测试说明](../testing/README.md)。
 
 ## 文件头格式
 
@@ -53,7 +53,7 @@
 
 凡是由脚本生成或复现的测试报告，必须包含独立的「测试脚本」小节，并明确写出：
 
-- 使用脚本的仓库相对路径，并用 Markdown 链接指向脚本文件，例如 [`compare_full_schema_compaction.py`](../../backend/scripts/diagnostics/compare_full_schema_compaction.py)；
+- 引用仓库中的实际脚本或测试入口，例如[测试清单统计](../../scripts/tests/collect-test-inventory.mjs)。历史验证应注明代码版本、宿主和运行前提。
 - 实际运行命令，以及必要的危险开关（如 `--allow-real-llm`）；
 - 原始脱敏结果的保存位置；结果在 devserver 临时目录时，同时写明临时路径和是否已清理；
 - 测试是否连接真实 provider、真实数据库或真实用户数据，以及数据写入是否被拦截。

@@ -1,5 +1,7 @@
 # ORM 规范化阶段 0 基线
 
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 > 扫描日期：2026-08-15
 > 扫描脚本：`backend/scripts/checks/check_orm_boundaries.py`
 

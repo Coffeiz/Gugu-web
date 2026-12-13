@@ -10,7 +10,7 @@ test('标准 crontab 的数字星期与名称映射到相同星期', () => {
   assert.equal(crontabWeekdayToApscheduler('mon-fri'), 'mon,tue,wed,thu,fri')
 })
 
-test('星期范围、列表和步长保持 Python 定时器的触发日', () => {
+test('星期范围、列表和步长保持定时器的触发日', () => {
   assert.equal(crontabWeekdayToApscheduler('1-5'), 'mon,tue,wed,thu,fri')
   assert.equal(crontabWeekdayToApscheduler('0,6'), 'sun,sat')
   assert.equal(crontabWeekdayToApscheduler('*/2'), 'sun,tue,thu,sat')

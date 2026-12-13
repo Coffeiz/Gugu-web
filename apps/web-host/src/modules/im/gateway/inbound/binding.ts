@@ -6,7 +6,7 @@ import { normalizeOwnerId } from '../../../../shared/owner-context.js'
 import { withPostgresTransaction } from '../../../../adapters/database/postgres-transaction.js'
 import type { RedisCommandClient } from '../../../../workers/redis-stream-queue.js'
 
-/** 与现有issuer/Python共用挑战和预算；验证时不删除，数据库失败后原码仍可重试。 */
+/** 签发与校验共用挑战和预算，校验时不删除，数据库失败后原码仍可重试。 */
 export const IM_BINDING_VALIDATE_SCRIPT = `
 local function kind(key)
  local value=redis.call('TYPE',key)
@@ -58,7 +58,7 @@ function bindingScope(raw: ImPreflightScope): BindingScope | null {
   } catch { throw new ImBindingUnavailable() }
 }
 
-/** 单一Node消费归属下使用；Python不能同时消费同Bot的绑定挑战。无跨库伪事务。 */
+/** 同一机器人的绑定挑战只由一个消费者处理，跨存储操作不假设存在共同事务。 */
 export function createPostgresRedisBindingConsumer(options: {
   pool: Pick<Pool, 'connect'>
   redis: RedisCommandClient
@@ -111,7 +111,7 @@ export function createPostgresRedisBindingConsumer(options: {
         signal?.throwIfAborted()
         const current = await bot(client, scope)
         if (!current) return unchanged()
-        // Python QQ同sender重复事件幂等；Telegram必须每次有尚未消费的有效挑战。
+        // QQ 同一发送者的重复事件幂等，Telegram 每次都需要有效且未消费的挑战。
         if (current.owner_platform_user_id !== null) return unchanged(scope.platform === 'qq' && current.owner_platform_user_id === scope.platformUserId)
         const key = `im:${scope.platform}-binding:${scope.botId}`
         const raw = await options.redis.sendCommand(['GET', key])

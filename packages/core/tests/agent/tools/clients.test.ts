@@ -54,7 +54,7 @@ describe('联系人真实注册器与临时 SQLite 行为', () => {
     expect(ambiguous.candidates).toHaveLength(2)
     expect(value(await call('list_contacts', {})).map((row: any) => row.notes).sort()).toEqual(['', '精确'])
   })
-  it('名称查询剥离Python C0空白但保留BOM，创建名称保持原字面存储', async () => {
+  it('名称查询剥离C0空白但保留BOM，创建名称保持原字面存储', async () => {
     const plain = value(await call('create_contact', { name: '小北' }))
     const bom = value(await call('create_contact', { name: '\ufeff小北' }))
     const spacedName = '\u001c创建原名\u001f'

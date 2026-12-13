@@ -11,7 +11,7 @@ export function digest(value: string): string {
 }
 
 export function contentHashes(value: RagDocument | string): string[] {
-  // 跨轮排除使用 Python IndexDocument.content_hash，口径是正文 content；
+  // 跨轮排除使用 IndexDocument.content_hash，口径是正文 content；
   // text 仍保留作为旧调用方/旧候选的兼容 hash。统一入口的 production
   // document 同时携带两者，因此不能只对 title + summary + content 的 text
   // 计算 hash，否则历史注入的正文 hash 永远无法命中。

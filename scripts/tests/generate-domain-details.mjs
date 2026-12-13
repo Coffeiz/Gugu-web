@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '../..')
-const inventory = JSON.parse(fs.readFileSync(path.join(root, 'docs/reports/2026-08-31-TEST-INVENTORY.json'), 'utf8'))
-const outputPath = path.join(root, 'docs/reports/2026-08-31-TEST-DOMAIN-DETAILS.md')
+const inventory = JSON.parse(fs.readFileSync(path.join(root, '.test-reports/inventory.json'), 'utf8'))
+const outputPath = path.join(root, '.test-reports/DOMAIN-DETAILS.md')
 
 function testNames(file) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
@@ -39,7 +39,7 @@ for (const item of inventory.items) {
 const lines = [
   '# 测试领域详细内容',
   '',
-  '> 由 `scripts/tests/generate-domain-details.mjs` 根据测试源码生成。用于 Phase 2 逐文件核对职责和测试内容，不替代运行器实际收集结果。',
+  '> 由 `scripts/tests/generate-domain-details.mjs` 根据测试源码生成。用于 逐文件核对职责和测试内容，不替代运行器实际收集结果。',
   '',
 ]
 for (const [domain, items] of domains) {

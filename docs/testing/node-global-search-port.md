@@ -1,5 +1,7 @@
 # 全局搜索公共服务与 Agent 依赖边界
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 已公共化的现有Web业务
 
 Core `src/search/query.ts`提供现有Web参数解析与类型；`global-search.ts`提供来源能力、查询快照、顺序调用和分组结果。来源定义和结果白名单在`sources.ts`，实际PG查询在`postgres.ts`、正式SQLite已接来源在`sqlite.ts`。公开应用入口由`@gugu/core`导出，读端口工厂由`@gugu/core/data`导出。

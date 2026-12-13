@@ -1,5 +1,7 @@
 # INVEST：记忆反思缓存 BYOK A/B 与快照来源调查
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 测试/排查日期：2026-10-20
 > 测试/排查环境：devserver 诊断记录；用户 BYOK 的 MiniMax 直连验证
 > 测试/排查对象：MiniMax-M3.1-Flash（Anthropic API 格式）记忆反思请求缓存

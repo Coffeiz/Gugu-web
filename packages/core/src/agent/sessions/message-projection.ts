@@ -100,7 +100,7 @@ export function projectAgentMessageBodies(
   return projectAgentMessageBodiesWithMentions(messages, source, new Map())
 }
 
-/** 组装历史恢复字段，并按 Python 的时间、QQ 附件和群聊提及规则投影。 */
+/** 组装历史恢复字段，并按会话的时间、QQ 附件和群聊提及规则投影。 */
 export function projectAgentMessageBodiesWithMentions(
   messages: AgentMessageProjectionRow[],
   source: string | undefined,

@@ -1,5 +1,7 @@
 # PLAN：Agent run 生命周期下一阶段边界（LLM18-009）
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 创建：2026-09-18
 > 来源：PRD-LLM-18 LLM18-009（评估 IM loop 的 route/policy/execution/delivery 拆分及 web gateway 迁移，形成下一阶段边界结论；不在本阶段扩大 Runner 迁移范围）
 > 前置：Phase 1-2 已落地 `agent/run/`（preparation/execution/finalization 单一实现），`runner.py` 收成 Sink 适配层（f371f185、25773fac）

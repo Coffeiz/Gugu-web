@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdtemp, mkdir, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -57,7 +57,6 @@ test('Vite→Node Host 注册用户并启用引导，不生成示例对象', {
     },
     workspaceDirectories: createPostgresWorkspaceDirectoryOperations(pool, {
       localPath: storageRoot,
-      async prepareDirectoryAcl(directoryPath) { await mkdir(directoryPath, { recursive: true }) },
       async terminateActivePty() {},
     }),
   })

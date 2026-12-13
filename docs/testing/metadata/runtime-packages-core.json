@@ -44,7 +44,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/agent/config/effective-ai-override.ts",
-    "keyBehavior": "与 Python model_construct 对照：有效字段浅覆盖、未知字段忽略；与 Python model_construct 对照：保留旧版无效预算、类型及内部属性",
+    "keyBehavior": "设置构造契约：有效字段浅覆盖、未知字段忽略；设置构造契约：保留旧版无效预算、类型及内部属性",
     "ci": "core-node"
   },
   "packages/core/tests/agent/context/fragment-plan.test.ts": {
@@ -60,7 +60,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/agent/memory/context.ts",
-    "keyBehavior": "Agent 记忆上下文读取；按 Python read_memory 聚合 owner 记忆字段并尊重直注入上限；不接受无效 owner，并对超长 memory 与 daily 执行旧上下文预算",
+    "keyBehavior": "Agent 记忆上下文读取；按 read_memory 聚合 owner 记忆字段并尊重直注入上限；不接受无效 owner，并对超长 memory 与 daily 执行旧上下文预算",
     "ci": "core-node"
   },
   "packages/core/tests/agent/context/prompt-format.test.ts": {
@@ -116,7 +116,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/memory/im-group-daily-compaction.ts",
-    "keyBehavior": "group daily starts compaction at the Python trigger and splits oldest records first；group compaction requires every date anchor from the selected batch；group daily parsing and rendering preserve Python heading and note order",
+    "keyBehavior": "group daily starts compaction at the trigger and splits oldest records first；group compaction requires every date anchor from the selected batch；group daily parsing and rendering preserve heading and note order",
     "ci": "core-node"
   },
   "packages/core/tests/agent/memory/im-maintenance-apply.test.ts": {
@@ -124,7 +124,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/memory/im-maintenance-apply.ts",
-    "keyBehavior": "group maintenance removes similar public profile entries and rejects member identifiers；member maintenance merges profile and patterns, keeps only recent daily entries；group nickname updates preserve the Python members document and do not create new members",
+    "keyBehavior": "group maintenance removes similar public profile entries and rejects member identifiers；member maintenance merges profile and patterns, keeps only recent daily entries；group nickname updates preserve the members document and do not create new members",
     "ci": "core-node"
   },
   "packages/core/tests/agent/memory/im-maintenance-preview.test.ts": {
@@ -148,7 +148,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/memory/maintenance-batches.ts；packages/core/src/memory/account-cleanup-preview.ts；packages/core/src/memory/account-cleanup-apply.ts",
-    "keyBehavior": "maintenance batching keeps full messages and stable source ids within the budget；oversized messages remain whole and are explicitly marked；maintenance budget uses Python-compatible model context tiers",
+    "keyBehavior": "maintenance batching keeps full messages and stable source ids within the budget；oversized messages remain whole and are explicitly marked；maintenance budget uses compatible model context tiers",
     "ci": "core-node"
   },
   "packages/core/tests/agent/memory/small-memory.test.ts": {
@@ -156,7 +156,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/agent/memory/small-memory.ts",
-    "keyBehavior": "规范小记忆按 Python 衰减、排序和格式返回真实内容；旧数据、超预算和存储失败显式不可用，实际缺失可返回空记忆；预算边界使用 Unicode 字符，等于上限不触发外部检索",
+    "keyBehavior": "规范小记忆按衰减、排序和格式返回真实内容；旧数据、超预算和存储失败显式不可用，实际缺失可返回空记忆；预算边界使用 Unicode 字符，等于上限不触发外部检索",
     "ci": "core-node"
   },
   "packages/core/tests/agent/providers/desktop-dns.test.ts": {
@@ -268,7 +268,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/agent/tools/confirmation.ts；packages/core/src/agent/tools/knowledge/index.ts；packages/core/src/agent/knowledge/entry.ts",
-    "keyBehavior": "round-trips Python Knowledge Markdown field order and microsecond timestamps；read_knowledge through the Core tool dispatcher；uses trusted owner for exact reads and returns the full body/version",
+    "keyBehavior": "round-trips Knowledge Markdown field order and microsecond timestamps；read_knowledge through the Core tool dispatcher；uses trusted owner for exact reads and returns the full body/version",
     "ci": "core-node"
   },
   "packages/core/tests/agent/tools/send-file-image.test.ts": {
@@ -292,7 +292,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/runtime/desktop-web-download.ts；packages/core/src/agent/tools/web/index.ts；packages/core/src/agent/tools/web/download-to-disk.ts",
-    "keyBehavior": "http_get 单 URL 使用 Python 默认与硬上限，并从可信运行身份传 owner；http_get 批量按输入顺序部分成功，单项异常不泄露异常消息；http_get 单 URL 请求异常返回 Python 兼容错误对象且不泄露异常消息",
+    "keyBehavior": "http_get 单 URL 使用约定默认与硬上限，并从可信运行身份传 owner；http_get 批量按输入顺序部分成功，单项异常不泄露异常消息；http_get 单 URL 请求异常返回兼容错误对象且不泄露异常消息",
     "ci": "core-node"
   },
   "packages/core/tests/files/office-text.test.ts": {
@@ -300,7 +300,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/runtime/desktop-file-excerpt.ts；packages/core/src/files/office-text.ts",
-    "keyBehavior": "Office 正文提取（Python doctext 基线与 ODF 适配）；从 PDF 页文本读取正文；提取 DOCX 段落与表格行，保留表格单元格分隔",
+    "keyBehavior": "Office 正文提取（文档正文与 ODF 适配）；从 PDF 页文本读取正文；提取 DOCX 段落与表格行，保留表格单元格分隔",
     "ci": "core-node"
   },
   "packages/core/tests/im/desktop-inbox.test.ts": {
@@ -476,7 +476,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "@gugu/scheduler/tasks",
-    "keyBehavior": "测试提醒过滤未知渠道、回退 Web 并按 Python 契约生成消息；空或全部不支持的渠道回退 Web，空名称使用默认标题；多个选中的群投递在发送前拒绝，旧 QQ 字段与未选中的群保持兼容",
+    "keyBehavior": "测试提醒过滤未知渠道、回退 Web 并按接口契约生成消息；空或全部不支持的渠道回退 Web，空名称使用默认标题；多个选中的群投递在发送前拒绝，旧 QQ 字段与未选中的群保持兼容",
     "ci": "core-node"
   },
   "packages/core/tests/terminals/create.test.ts": {
@@ -484,7 +484,7 @@
     "layer": "L0",
     "owner": "packages/core",
     "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/terminals/create.ts",
-    "keyBehavior": "终端创建按 owner 校验绑定、权限和模式，持久化 Python DTO 并发布事件；终端创建拒绝跨 owner 会话/工作区、停用工作区和缺少 Shell/PTY 权限；OSS 模式拒绝工作区绑定，但可创建无绑定的 agent-events 终端",
+    "keyBehavior": "终端创建按 owner 校验绑定、权限和模式，持久化 DTO 并发布事件；终端创建拒绝跨 owner 会话/工作区、停用工作区和缺少 Shell/PTY 权限；OSS 模式拒绝工作区绑定，但可创建无绑定的 agent-events 终端",
     "ci": "core-node"
   },
   "packages/core/tests/terminals/lifecycle.test.ts": {

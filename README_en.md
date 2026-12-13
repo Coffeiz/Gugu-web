@@ -13,7 +13,7 @@ This is a *Vibe Coding project*. Issues and pull requests are welcome.
 [![status](https://img.shields.io/badge/status-active-success?style=flat)](https://www.gugugu.site)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat)](LICENSE)
 [![Vue](https://img.shields.io/badge/frontend-Vue%203-42b883?style=flat)](apps/ui/)
-[![Python](https://img.shields.io/badge/backend-Python%20latest-3776ab?style=flat)](backend/)
+[![Node.js](https://img.shields.io/badge/WebHost-Node.js%2026-43853d?style=flat)](apps/web-host/)
 
 [中文](README.md) ｜ [English](README_en.md) ｜ [Quick Deploy](docs/quick-deploy_en.md) ｜ [Live Demo](https://www.gugugu.site)
 
@@ -134,63 +134,23 @@ Gugu's tools are organized by capability groups. The Agent selects the appropria
 
 ## Quick Start
 
-### Requirements
+Use Docker with Compose v2 and support for `--wait`. For a new installation, create `.env` in the repository root from [.env.example](.env.example). Set distinct random values for `SECRET_KEY`, `GUGU_DB_PASSWORD` and `ADMIN_PASSWORD`. For an existing deployment, [check backups, volume names and database versions](docs/ops/deploy.md) first.
 
-- Docker 20+
-- A model provider API key (BYOK)
-- Access to Docker Hub on first start; the unified image includes PostgreSQL, Redis, and the Rootless sandbox runtime
-
-### Quick deployment with the unified image (Recommended, Linux `amd64`)
-
-Run these commands from a dedicated deployment directory:
-
-```bash
-mkdir -p Gugu-data Gugu-config
-docker pull docker.io/coffeiz/gugu-web:latest
-docker run -d --name gugu-web \
-  --restart unless-stopped \
-  --privileged \
-  --publish 9595:9595 \
-  --volume "$PWD/Gugu-data:/data" \
-  --volume "$PWD/Gugu-config:/config" \
-  docker.io/coffeiz/gugu-web:latest
+```sh
+docker compose build web
+docker compose up -d --wait postgres redis
+docker compose run --rm --no-deps web apps/web-host/dist/migrate.js apply
+docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
+docker compose up -d --wait web
 ```
 
-Open <http://localhost:9595>; the Admin interface is at <http://localhost:9595/admin/>. On first start, the database is initialized and migrations are applied. If `ADMIN_PASSWORD` is omitted, a random password is saved to `Gugu-data/.env` and printed once in the container logs; retrieve and save it with `docker logs gugu-web`. Configure the model provider and API key in Admin after signing in.
-
-`Gugu-data` stores user data and runtime configuration; `Gugu-config` stores Admin configuration. Keep both directories when upgrading or recreating the container. For production, replace `latest` with a fixed release tag.
-
-Shell runs through the Rootless Docker daemon and sandbox manager bundled in the image; do not mount the host Docker socket. The outer app container must run with `--privileged`. This mode is intended for trusted personal, single-user deployments, not multi-tenant, public-facing, or business servers. Web search is provided by the active model Provider. See the [quick deployment guide](docs/quick-deploy_en.md) for Compose management.
-
-Split production Compose continues to use a separate Rootless `sandboxd`; for deployment boundaries, the Compose path, and NAS graphical setup, see the [quick deployment guide](docs/quick-deploy_en.md).
-
-Developers who need source mounts and Vite should use [Dev Compose](docker-compose.dev.yml):
-
-```bash
-docker compose -f docker-compose.dev.yml up -d
-```
-
-Development endpoints:
-
-- Backend API docs: <http://localhost:9595/docs>
-- LoopScope Collector: <http://localhost:4320>
-
-LoopScope must be opened from a logged-in Gugu `/dev` page by selecting the LoopScope entry. Opening the Collector directly will not associate the current account or show its data.
+Open the [admin console](http://127.0.0.1:9595/admin/login) to configure a model. Use a regular account for [the workspace](http://127.0.0.1:9595/). The application image serves the main UI, Admin and the Node.js API. PostgreSQL 18 and Redis 8 run as separate services.
 
 ## Configuration
 
-The README keeps configuration at index level. See the [Deployment Guide](docs/quick-deploy_en.md) for direct Docker image deployment, optional Compose, and configuration locations.
-
-| Configuration | Purpose |
-| --- | --- |
-| Database | Primary data storage, using PostgreSQL by default |
-| Redis | Messages, sessions, and Runtime state |
-| LLM / BYOK | Model providers and personal API keys |
-| Search | Provider web search and in-app search |
-| Mail | Admin system SMTP and personal SMTP; proactive Agent email and scheduled-task reports; Admin templates, previews, test sends, and Chinese/Japanese/English update emails with subscription controls |
-| IM | QQ, WeChat, Feishu, and Telegram connections |
-| LoopScope | Agent traces and performance observability |
-| Sandbox | Shell execution environment and network egress |
+- [Quick deployment](docs/quick-deploy_en.md) covers setup and verification. See the [deployment guide](docs/ops/deploy.md) for storage and upgrades.
+- [Web Host](apps/web-host/README.md) owns HTTP, SSE and server settings. IM consumption is off by default. Set `IM__RUNTIME_OWNER=node` on a single instance when needed.
+- [Desktop](apps/desktop/README.md) runs Electron and SQLite locally. Cloud and self-hosted accounts have separate identities.
 
 ## Workspace
 
@@ -345,7 +305,7 @@ In description mode, the model receives `description_short`, generated available
 
 The Runtime still validates ownership, permissions, parameters, and dangerous operations on the server side. In group chats, data access and tool permissions are isolated by group, member, and message sender. See the [Tools and Skills docs](docs/agent/05-TOOLS-AND-SKILLS.md).
 
-Detailed editor contracts and tool Schema conventions are documented in the [tool registration and development guide](backend/agent/tools/README.md).
+Detailed editor contracts and tool Schema conventions are documented in the [tool registration and development guide](packages/core/src/agent/tools/README.md).
 
 #### Schema Mode Trade-offs
 
@@ -414,10 +374,7 @@ Because Gugu's Agent can read and modify real projects, files, calendars, and ex
 
 ### Shell Sandbox
 
-- Shell defaults to `sandbox` scope and `network=none`; scope is fixed at the start of each call, and a bound workspace can access only its corresponding directory.
-- Sandbox execution runs through `sandboxd` and Docker with directory boundaries, quotas, lifecycle management, and timeouts. If `sandboxd` is unavailable, execution does not fall back to the host.
-- `system` scope is an explicitly enabled host execution capability, not the default sandbox. Dangerous commands, host scope, and controlled egress require additional configuration or confirmation.
-- Controlled egress is limited to a configured HTTP(S) proxy and isolated Docker network, and the sandbox remains offline by default.
+Compose disables Agent Shell and interactive terminal execution. For isolated commands on Linux, run Web Host under a dedicated account and [configure Bubblewrap](apps/web-host/deploy/bubblewrap/README.md). Only authorized directories are mounted. System Shell requires administrator and user approval. [Desktop Shell](docs/architecture/desktop/shell.md) resolves workspaces and `workdir` with platform-specific permissions.
 
 ### Credentials and Diagnostics
 
@@ -425,61 +382,33 @@ Because Gugu's Agent can read and modify real projects, files, calendars, and ex
 - Logs and security events use fingerprints for correlation instead of raw user content or identity values.
 - LoopScope is a development diagnostic tool and does not execute tools or make business decisions. An unavailable Collector does not block the Agent's main path.
 
-For implementation details, see the [Tools and Skills docs](docs/agent/05-TOOLS-AND-SKILLS.md), [Context Engineering docs](docs/agent/04-CONTEXT-ENGINEERING.md), [workspace Shell sandbox design](docs/prds/【已完成】PRD-SHELL-1-工作区SHELL沙盒.md), and [LoopScope docs](docs/agent/11-LOOPSCOPE.md).
+For implementation details, see the [Tools and Skills docs](docs/agent/05-TOOLS-AND-SKILLS.md), [Context Engineering docs](docs/agent/04-CONTEXT-ENGINEERING.md), [workspace Shell sandbox design](docs/prds/【已完成】PRD-SHELL-1-工作区Shell沙盒.md), and [LoopScope docs](docs/agent/11-LOOPSCOPE.md).
 
 ## Project Structure
 
-```text
-gugu/
-├─ apps/ui/      Web workspace and Admin frontend
-├─ backend/       API, Agent, Memory, Tools, and data services
-├─ loopscope/     Agent observability system
-├─ docker/        Deployment and runtime environments
-└─ docs/          Product, architecture, operations, and development docs
-```
-
-The backend is still evolving; use the [Backend overview](docs/backend/OVERVIEW.md) and [Agent architecture docs](docs/agent/02-ARCHITECTURE.md) as the source of truth for module boundaries.
+| Path | Responsibility |
+| --- | --- |
+| [apps/ui](apps/ui/) | Shared Vue interface for Web, Admin and Desktop |
+| [apps/web-host](apps/web-host/) | Fastify HTTP and SSE, PostgreSQL, Redis and background jobs |
+| [apps/desktop](apps/desktop/) | Electron, IPC, local SQLite and native permissions |
+| [packages/core](packages/core/) | Shared business logic, Agent runtime, tools and prompts |
+| [packages/database](packages/database/) | Kysely, table contracts and migrations for both databases |
+| [packages/gateway](packages/gateway/) | IM protocols, media and delivery |
+| [loopscope](loopscope/) | Opt-in development tracing |
 
 ## Development
 
-### Setup
+Use Node.js 26.x from 26.13 and pnpm 10.15.0. Provide the values from the [Web Host template](apps/web-host/.env.example) to the development process. Use dedicated PostgreSQL and Redis instances. Confirm the target database before applying migrations.
 
-```bash
-# Node 26.13+ LTS
-npm install --global pnpm@10.15.0
-pnpm install
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @gugu/webui build
+corepack pnpm --filter @gugu/webui migrate apply
+corepack pnpm --filter @gugu/webui migrate check
+corepack pnpm --filter @gugu/webui dev
 ```
 
-### Design Guidelines
-
-When adding or changing frontend UI, reuse the existing design tokens, shared components, and theme variables before introducing new values. Avoid repeating standalone colors, type sizes, spacing, radii, or shadows inside page components. New user-facing copy must use the centralized i18n system instead of being hard-coded in components. After signing in, open [`/design`](http://localhost:5173/design) to inspect the runtime design tokens, themes, and component states. See the [design guidelines](agentskills/design/SKILL.md) for detailed visual and interaction rules.
-
-### Start the frontend
-
-```bash
-pnpm --filter gugu-web dev
-```
-
-### Start the backend
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt -e "../compat/core-python[postgres]"
-make dev-web
-```
-
-### Checks
-
-```bash
-pnpm --dir frontend typecheck
-pnpm --dir frontend test:run
-pnpm --dir frontend build
-cd backend && PYTHONPATH=. .venv/bin/pytest
-```
-
-Complex frontend drag-and-drop and canvas interactions depend on the published `gugu-interaction-runtime` npm package. The Runtime is maintained in a separate repository and is not compiled directly inside this workspace.
+Run `corepack pnpm dev:web` in a second terminal. Vite proxies the API to port 9595 by default. Use `VITE_API_PROXY_TARGET` to change the address. Web Host reloads when its sources or shared packages change. See the [Desktop guide](apps/desktop/README.md), [design rules](agentskills/design/SKILL.md) and [test guide](docs/testing/README.md).
 
 ## Project Status and Roadmap
 
@@ -504,11 +433,11 @@ Issues, suggestions, and pull requests are welcome.
 
 Before submitting a change, please run the relevant checks:
 
-```bash
-pnpm --dir frontend typecheck
-pnpm --dir frontend test:run
-pnpm --dir frontend build
-cd backend && PYTHONPATH=. .venv/bin/pytest
+```sh
+corepack pnpm --filter gugu-web typecheck
+corepack pnpm --filter gugu-web test:run
+corepack pnpm --filter gugu-web build
+corepack pnpm --filter @gugu/webui test:fast
 ```
 
 Bug fixes should include regression tests where practical. Please provide reproduction steps, environment details, relevant logs, and redacted screenshots. Do not commit secrets, tokens, or personal data.

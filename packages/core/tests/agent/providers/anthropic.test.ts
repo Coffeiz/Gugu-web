@@ -440,7 +440,7 @@ describe('Anthropic真实HTTP协议边界', () => {
     expect(dependencies.diagnose).toHaveBeenCalledWith('provider_usage_sink', expect.any(Error))
   })
 
-  it('非流式实际raw usage与unknown分别交探针，显式null预算沿Python高预算而不回落配置', async () => {
+  it('非流式实际raw usage与unknown分别交探针，显式null预算采用高预算而不回落配置', async () => {
     const raw = { input_tokens: 3, output_tokens: 4, cache_creation_input_tokens: 8, vendor_latency_ms: 11 }
     const f = fixture([{ json: { content: [{ type: 'text', text: '完成' }], usage: raw } }, { json: { content: [] } }])
     const reports: { raw: unknown; usage: unknown }[] = []

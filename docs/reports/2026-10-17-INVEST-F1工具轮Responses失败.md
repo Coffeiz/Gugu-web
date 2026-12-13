@@ -1,5 +1,7 @@
 # INVEST：F1 工具轮后的 Responses 失败
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 排查日期：2026-10-17
 > 排查环境：devserver
 > 排查对象：QQ 私聊、MiniMax-M3.1-Flash-Preview、Responses 协议
@@ -96,7 +98,7 @@ F1 原始请求的重建回放曾连续 3 次收到上游 `response.failed / int
 
 ## 7. 测试脚本与产物
 
-保留可复用脚本 [`probe_responses_trace_replay.py`](../../backend/scripts/diagnostics/probe_responses_trace_replay.py)。初版临时脚本已清理，仓库脚本的原始变体请求与先前保留请求逐字段核对一致；正文提及的原始/非流式/Skill/timeout/强制工具/原始 SSE 变体均可通过该脚本重建。
+保留可复用脚本 [`probe_responses_trace_replay.py`](https://github.com/Coffeiz/Gugu-web/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_responses_trace_replay.py)。初版临时脚本已清理，仓库脚本的原始变体请求与先前保留请求逐字段核对一致；正文提及的原始/非流式/Skill/timeout/强制工具/原始 SSE 变体均可通过该脚本重建。
 
 从 backend 目录执行，路径使用受控目录占位符；每次使用新的输出子目录：
 

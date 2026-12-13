@@ -11,7 +11,7 @@ type Row={message_id:number;session_id:number;role:string;content:string;title:s
 function time(value:unknown):string { return value instanceof Date?value.toISOString():typeof value==='string'?value:'' }
 function escapeLike(value:string):string { return value.replaceAll('\\','\\\\').replaceAll('%','\\%').replaceAll('_','\\_') }
 
-/** 与 Python 会话 adapter 一样，从事实表覆盖压缩水位之前仍保留的历史。 */
+/** 从事实表读取压缩水位之前仍保留的会话历史。 */
 export function createSqlRagConversationSource(db:Kysely<any>,backend:'postgres'|'sqlite') {
  return async (rawOwner:string,scope:{scope_type:string},queries:readonly string[],mode:'OR'|'AND',limit:number,signal?:AbortSignal)=>{
   signal?.throwIfAborted()
@@ -36,7 +36,7 @@ export function createSqlRagConversationSource(db:Kysely<any>,backend:'postgres'
  }
 }
 
-/** Python 会话工具使用事实表候选和统一排序；分词器必须预先由 Host 装配。 */
+/** 会话工具基于事实表召回并统一排序，分词器由宿主预先装配。 */
 export function createSqlRagConversationSearch(db:Kysely<any>,backend:'postgres'|'sqlite',trace?:{identity:RunIdentity;observation?:AgentObservationPort}) {
  const source=createSqlRagConversationSource(db,backend)
  let sequence=0

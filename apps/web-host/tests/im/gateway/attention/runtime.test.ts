@@ -44,7 +44,7 @@ test('注意力转写只增强内存candidate：去除attention_raw_text旧优�
   assert.deepEqual(payload, original); assert.deepEqual(result.subject?.payload, original)
 })
 
-test('非autonomous按Python先完整批预转写：前条语音转为可信CONTINUE时优先于后条DIRECT', async () => {
+test('非autonomous先完整批预转写：前条语音转为可信CONTINUE时优先于后条DIRECT', async () => {
   const f = voiceHarness(async input => { assert.equal(input.candidates.length, 2); return [{ eventId: '1700000000000-1', attachId: 'audio-a', text: '这是详细的补充信息' }] })
   const first = { ...f.message(), reply_target_is_bot: true, reply_to_platform_message_id: 'bot_previous' }
   const second = { ...f.message('咕咕你好'), platform_user_id: 'speaker-b', native_bot_mentioned: true }
@@ -182,7 +182,7 @@ test('真实attention编排：合批选中正确speaker、ASK延迟只存原事�
   } finally { await f.cleanup() }
 })
 
-test('真实当前策略：混批能力请求选实际成员，配置变更/等待期间撤权拒绝；自主模式仅首事件保持Python语义', { skip }, async () => {
+test('真实当前策略：混批能力请求选实际成员，配置变更/等待期间撤权拒绝；自主模式仅首事件保持事件语义', { skip }, async () => {
   const f = await fixture()
   try {
     const first = { eventId: `${f.now()}-1`, payload: f.payload('谢谢', 'synthetic-owner') }

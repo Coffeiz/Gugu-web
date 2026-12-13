@@ -49,7 +49,7 @@ test('POST /api/v1/track authenticates, binds the user, and returns the existing
   }
 })
 
-test('track preserves Python code-point truncation and accepts omitted properties', async () => {
+test('track preserves code-point truncation and accepts omitted properties', async () => {
   const calls: unknown[][] = []
   const app = makeApp({ track: async (...args) => { calls.push(args) } })
   const event = `${'x'.repeat(63)}🙂z`

@@ -127,7 +127,7 @@ function ensureEnabled(runtime: AgentFilesystemAuthorizationRuntime): void {
     throw new AgentFilesystemAuthorizationError(409, '完整用户沙箱授权功能当前未开启')
 }
 
-/** 与 Python 会话路由保持一致的所有者隔离、确认和授权生命周期。 */
+/** 会话路由的所有者隔离、确认和授权生命周期。 */
 export function createAgentSessionFilesystemAuthorization(
   pool: Pool,
   confirmations: FilesystemAuthorizationConfirmationPort,

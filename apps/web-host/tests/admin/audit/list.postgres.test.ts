@@ -20,7 +20,7 @@ test('审计列表通过Host和Core读取隔离PG，排序、零上限、微秒�
   registerAdminAuditLogRoute(app, { requireAdmin: async () => {}, read: createAdminAuditLogReader((sql, values) => pool.query(sql, values)) })
   await admin.query(`CREATE SCHEMA "${schema}"`)
   try {
-    // 与 Python AuditLog 相同的列类型；本测试不声称已验收生产迁移历史。
+    // 按审计表的实际字段类型构造数据；本测试不声称已验收生产迁移历史。
     await pool.query('CREATE TABLE audit_logs (id serial PRIMARY KEY, username varchar(100) NOT NULL, action varchar(50) NOT NULL, description text NOT NULL, ip varchar(60), created_at timestamptz NOT NULL)')
     await pool.query(`INSERT INTO audit_logs (username,action,description,ip,created_at) VALUES
       ('小月','logout','退出','192.0.2.1','2026-11-13T00:00:00Z'),

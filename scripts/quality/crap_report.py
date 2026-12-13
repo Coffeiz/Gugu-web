@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""对显式选定的 Python/TypeScript 文件生成非阻断 CRAP 报告。"""
+"""对显式选定的 TypeScript 文件生成非阻断 CRAP 报告。"""
 from __future__ import annotations
 
 import argparse
-import ast
 from datetime import datetime, timezone
 import importlib.metadata
 import json
@@ -30,7 +29,6 @@ REPORT_STEM_FULL = "{date}-VERIFY-PRD-TEST-2-CRAP-FULL"
 RISK_HIGH = 30.0
 RISK_MEDIUM = 15.0
 FULL_RUN_TIMEOUT_SECONDS = 900
-PYTHON_FULL_SCAN_DOMAIN = "全量扫描（backend/agent + backend/app）"
 TYPESCRIPT_FULL_SCAN_DOMAIN = "全量扫描（apps/ui/src）"
 FULL_SCAN_LAYER = "全量测试套件覆盖率（手动）"
 FULL_SCAN_CI = "CRAP 报告仅周期性手动运行，不由自动 CI 触发"
@@ -83,7 +81,7 @@ def validate_full_scan(config: Any, root: Path = ROOT) -> dict[str, dict[str, An
     if not isinstance(full, dict) or not full:
         raise ReportError("全量模式需要在范围配置中声明 full_scan 段")
     validated: dict[str, dict[str, Any]] = {}
-    for language in ("python", "typescript"):
+    for language in ("typescript",):
         section = full.get(language)
         if section is None:
             continue
@@ -112,10 +110,9 @@ def validate_full_scan(config: Any, root: Path = ROOT) -> dict[str, dict[str, An
 
 def _discover_full_files(full_scan: dict[str, dict[str, Any]], language: str, root: Path = ROOT) -> list[Path]:
     """按 include_dirs 枚举语言源文件；排除显式模式与测试/声明文件。"""
-    suffixes = {".py"} if language == "python" else {".ts", ".tsx"}
-    excluded_names = {"__init__.py"} if language == "python" else set()
+    suffixes = {".ts", ".tsx"}
     excluded_patterns = {
-        "test_", "spec.", ".d.ts", ".stories.", "__generated__",
+        ".test.", ".spec.", ".d.ts", ".stories.", "__generated__",
     }
     configured_exclude = full_scan.get(language, {}).get("exclude", [])
     files: list[Path] = []
@@ -126,8 +123,6 @@ def _discover_full_files(full_scan: dict[str, dict[str, Any]], language: str, ro
                 continue
             relative = path.relative_to(root)
             posix = relative.as_posix()
-            if path.name in excluded_names:
-                continue
             if any(pattern in path.name for pattern in excluded_patterns):
                 continue
             if any(posix.startswith(pattern) or posix == pattern.rstrip("/") for pattern in configured_exclude):
@@ -148,29 +143,17 @@ def _association_index(config: dict[str, Any]) -> dict[tuple[str, str], list[str
 def _run_full_test(language: str, full_scan: dict[str, dict[str, Any]], temp_dir: Path) -> dict[str, Any]:
     """整语言测试套件 + 全源码覆盖率；全量扫描的采集阶段。"""
     coverage_dir = temp_dir / f"{language}-full-coverage"
-    if language == "python":
-        backend = ROOT / "backend"
-        command = [
-            sys.executable, "-m", "pytest", "-q", "--disable-warnings",
-            "--cov=agent", "--cov=app", "--cov-branch",
-            f"--cov-report=json:{coverage_dir / 'coverage.json'}",
-        ]
-        cwd = backend
-        env = _safe_env(temp_dir / f"full-{language}", python_path=backend)
-        coverage_path = coverage_dir / "coverage.json"
-        display = "python -m pytest -q --disable-warnings --cov=agent --cov=app --cov-branch --cov-report=json:<TEMP>（全量测试套件）"
-    else:
-        frontend = ROOT / "apps" / "web"
-        command = [
-            "corepack", "pnpm", "exec", "vitest", "run",
-            "--coverage.enabled", "--coverage.provider=v8",
-            "--coverage.include=src/**",
-            "--coverage.reporter=json", f"--coverage.reportsDirectory={coverage_dir}",
-        ]
-        cwd = frontend
-        env = _safe_env(temp_dir / f"full-{language}")
-        coverage_path = coverage_dir / "coverage-final.json"
-        display = "corepack pnpm exec vitest run --coverage.enabled --coverage.provider=v8 --coverage.include=src/** --coverage.reporter=json --coverage.reportsDirectory=<TEMP>（全量测试套件）"
+    frontend = ROOT / "apps" / "ui"
+    command = [
+        "corepack", "pnpm", "exec", "vitest", "run",
+        "--coverage.enabled", "--coverage.provider=v8",
+        "--coverage.include=src/**",
+        "--coverage.reporter=json", f"--coverage.reportsDirectory={coverage_dir}",
+    ]
+    cwd = frontend
+    env = _safe_env()
+    coverage_path = coverage_dir / "coverage-final.json"
+    display = "corepack pnpm exec vitest run --coverage.enabled --coverage.provider=v8 --coverage.include=src/** --coverage.reporter=json --coverage.reportsDirectory=<TEMP>（全量测试套件）"
 
     started = time.monotonic()
     try:
@@ -211,17 +194,10 @@ def _function_records_full(
         executable, covered = _coverage_for_file(source, coverage_path, language)
     except (ReportError, json.JSONDecodeError, OSError):
         return None
-    python_spans = _python_function_body_spans(source) if language == "python" else None
     source_posix = source.relative_to(ROOT).as_posix()
     functions = []
     for function in analysis.function_list:
-        if python_spans is None:
-            start_line, end_line = function.start_line, function.end_line
-        else:
-            span = python_spans.get((function.name, function.start_line))
-            if span is None:
-                continue
-            start_line, end_line = span
+        start_line, end_line = function.start_line, function.end_line
         coverage = coverage_ratio_for_span(executable, covered, start_line, end_line)
         if coverage is None:
             continue
@@ -258,7 +234,7 @@ def validate_scope(config: Any, root: Path = ROOT) -> list[dict[str, Any]]:
         if not isinstance(item, dict):
             raise ReportError(f"范围第 {index + 1} 项必须是对象")
         language = item.get("language")
-        if language not in {"python", "typescript"}:
+        if language != "typescript":
             raise ReportError(f"范围第 {index + 1} 项 language 无效")
         record: dict[str, Any] = {}
         for key in ("source",):
@@ -311,8 +287,6 @@ def validate_scope(config: Any, root: Path = ROOT) -> list[dict[str, Any]]:
                 raise ReportError(f"范围第 {index + 1} 项缺少 {key}")
             record[key] = value.strip()
         record["language"] = language
-        if language == "python" and Path(record["source"]).suffix != ".py":
-            raise ReportError(f"Python 源文件后缀不匹配：{record['source']}")
         if language == "typescript" and Path(record["source"]).suffix not in {".ts", ".tsx"}:
             raise ReportError(f"TypeScript 源文件后缀不匹配：{record['source']}")
         identity = (language, record["source"])
@@ -323,46 +297,26 @@ def validate_scope(config: Any, root: Path = ROOT) -> list[dict[str, Any]]:
     return validated
 
 
-def _safe_env(temp_dir: Path, *, python_path: Path | None = None) -> dict[str, str]:
+def _safe_env() -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if not SECRET_ENV_PATTERN.search(key)}
-    env["PYTEST_ADDOPTS"] = ""
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["COVERAGE_FILE"] = str(temp_dir / ".coverage")
-    if python_path is not None:
-        env["PYTHONPATH"] = str(python_path)
     return env
 
 
 def _run_test(language: str, entries: list[dict[str, Any]], temp_dir: Path) -> dict[str, Any]:
-    source = ROOT / entries[0]["source"]
-    coverage_path = temp_dir / f"{language}-coverage.json"
-    if language == "python":
-        backend = ROOT / "backend"
-        module = source.relative_to(backend).with_suffix("").as_posix().replace("/", ".")
-        test_paths = sorted({str((ROOT / test).relative_to(backend)) for entry in entries for test in entry["tests"]})
-        command = [
-            sys.executable, "-m", "pytest", "-q", "--disable-warnings",
-            f"--cov={module}", "--cov-branch", f"--cov-report=json:{coverage_path}",
-            *test_paths,
-        ]
-        cwd = backend
-        env = _safe_env(temp_dir, python_path=backend)
-        display = f"python -m pytest -q --disable-warnings --cov={module} --cov-branch --cov-report=json:<TEMP> {', '.join(test_paths)}"
-    else:
-        source_paths = sorted({entry["source"] for entry in entries})
-        test_paths = sorted({str(Path(test).relative_to("apps/ui")) for entry in entries for test in entry["tests"]})
-        coverage_dir = temp_dir / "typescript-coverage"
-        source_patterns = ",".join(str(Path(path).relative_to("apps/ui")) for path in source_paths)
-        command = [
-            "corepack", "pnpm", "exec", "vitest", "run", *test_paths,
-            "--coverage.enabled", "--coverage.provider=v8",
-            f"--coverage.include={source_patterns}",
-            "--coverage.reporter=json", f"--coverage.reportsDirectory={coverage_dir}",
-        ]
-        cwd = ROOT / "apps" / "web"
-        env = _safe_env(temp_dir)
-        coverage_path = coverage_dir / "coverage-final.json"
-        display = f"corepack pnpm exec vitest run {' '.join(test_paths)} --coverage.enabled --coverage.provider=v8 --coverage.include={source_patterns} --coverage.reporter=json --coverage.reportsDirectory=<TEMP>"
+    source_paths = sorted({entry["source"] for entry in entries})
+    test_paths = sorted({str(Path(test).relative_to("apps/ui")) for entry in entries for test in entry["tests"]})
+    coverage_dir = temp_dir / "typescript-coverage"
+    source_patterns = ",".join(str(Path(path).relative_to("apps/ui")) for path in source_paths)
+    command = [
+        "corepack", "pnpm", "exec", "vitest", "run", *test_paths,
+        "--coverage.enabled", "--coverage.provider=v8",
+        f"--coverage.include={source_patterns}",
+        "--coverage.reporter=json", f"--coverage.reportsDirectory={coverage_dir}",
+    ]
+    cwd = ROOT / "apps" / "ui"
+    env = _safe_env()
+    coverage_path = coverage_dir / "coverage-final.json"
+    display = f"corepack pnpm exec vitest run {' '.join(test_paths)} --coverage.enabled --coverage.provider=v8 --coverage.include={source_patterns} --coverage.reporter=json --coverage.reportsDirectory=<TEMP>"
 
     started = time.monotonic()
     try:
@@ -394,9 +348,9 @@ def _coverage_for_file(path: Path, coverage_path: Path, language: str) -> tuple[
     if not coverage_path.is_file():
         raise ReportError(f"测试完成但未生成覆盖率文件：{language}")
     data = json.loads(coverage_path.read_text(encoding="utf-8"))
-    file_map = data.get("files", {}) if language == "python" else data
+    file_map = data
     source_resolved = path.resolve()
-    language_root = ROOT / ("backend" if language == "python" else "apps/ui")
+    language_root = ROOT / "apps/ui"
     record = None
     for key, candidate in file_map.items():
         candidate_path = Path(key)
@@ -410,11 +364,6 @@ def _coverage_for_file(path: Path, coverage_path: Path, language: str) -> tuple[
             break
     if not isinstance(record, dict):
         raise ReportError(f"覆盖率结果未包含显式源码：{path.relative_to(ROOT).as_posix()}")
-
-    if language == "python":
-        executed = {int(line) for line in record.get("executed_lines", [])}
-        missing = {int(line) for line in record.get("missing_lines", [])}
-        return executed | missing, executed
 
     line_counts = record.get("l")
     if isinstance(line_counts, dict) and line_counts:
@@ -449,16 +398,9 @@ def _function_records(entry: dict[str, Any], coverage_path: Path) -> list[dict[s
     unknown_mappings = set(entry.get("function_tests", {})) - function_names
     if unknown_mappings:
         raise ReportError("函数测试关联包含不存在的函数名")
-    python_spans = _python_function_body_spans(source) if entry["language"] == "python" else None
     functions = []
     for function in analysis.function_list:
-        if python_spans is None:
-            start_line, end_line = function.start_line, function.end_line
-        else:
-            span = python_spans.get((function.name, function.start_line))
-            if span is None:
-                raise ReportError(f"无法将复杂度函数映射到 Python AST：{function.name}")
-            start_line, end_line = span
+        start_line, end_line = function.start_line, function.end_line
         coverage = coverage_ratio_for_span(executable, covered, start_line, end_line)
         if coverage is None:
             continue
@@ -482,50 +424,12 @@ def _function_records(entry: dict[str, Any], coverage_path: Path) -> list[dict[s
     return functions
 
 
-def _python_function_body_spans(source: Path) -> dict[tuple[str, int], tuple[int, int]]:
-    """按 AST 建立函数体区间，排除 import 时执行的 def/参数签名行。"""
-    try:
-        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
-    except (OSError, SyntaxError) as exc:
-        raise ReportError(f"无法解析 Python 函数范围：{type(exc).__name__}") from exc
-
-    spans: dict[tuple[str, int], tuple[int, int]] = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        if not node.body:
-            continue
-        body_start = node.body[0].lineno
-        body_end = node.body[-1].end_lineno or node.body[-1].lineno
-        if body_start <= node.lineno:
-            raise ReportError(f"单行 Python 函数无法通过行覆盖率区分定义与函数体：{node.name}")
-        spans[(node.name, node.lineno)] = (body_start, body_end)
-        if node.decorator_list:
-            decorator_start = min(decorator.lineno for decorator in node.decorator_list)
-            spans[(node.name, decorator_start)] = (body_start, body_end)
-    return spans
-
-
-def _function_coverage_span(
-    source: Path, language: str, function_name: str, start_line: int, end_line: int
-) -> tuple[int, int]:
-    """返回函数体覆盖率区间；TypeScript 保留 Lizard 函数区间。"""
-    if language != "python":
-        return start_line, end_line
-    span = _python_function_body_spans(source).get((function_name, start_line))
-    if span is None:
-        raise ReportError(f"无法将复杂度函数映射到 Python AST：{function_name}")
-    return span
-
-
 def _tool_versions() -> dict[str, str]:
     versions = {
         "python": sys.version.split()[0],
         "lizard": importlib.metadata.version("lizard"),
-        "pytest_cov": importlib.metadata.version("pytest-cov"),
-        "coverage": importlib.metadata.version("coverage"),
     }
-    frontend = ROOT / "apps" / "web"
+    frontend = ROOT / "apps" / "ui"
     package_json = json.loads((frontend / "package.json").read_text(encoding="utf-8"))
     versions["vitest"] = _node_package_version(frontend / "node_modules/vitest/package.json")
     versions["vitest_coverage_v8"] = _node_package_version(frontend / "node_modules/@vitest/coverage-v8/package.json")
@@ -566,7 +470,7 @@ def _markdown(report: dict[str, Any]) -> str:
         "",
         "## 范围与方法",
         "",
-        "只分析 scripts/quality/crap_scope.json 中显式列出的源码/测试配对。CRAP = CC² × (1 − Cov)³ + CC。风险标签只用于报告排序，不构成门禁。Python 覆盖率按 AST 函数体区间计算（排除 def 和参数签名行）；TypeScript 按复杂度工具给出的函数区间计算。",
+        "只分析 scripts/quality/crap_scope.json 中显式列出的源码/测试配对。CRAP = CC² × (1 − Cov)³ + CC。风险标签只用于报告排序，不构成门禁。TypeScript 按复杂度工具给出的函数区间计算。",
         "",
         "| 语言 | 源码 | 测试入口 | 领域 / 层级 | CI 状态 | 测试结果 | 耗时 |",
         "|---|---|---|---|---|---|---|",
@@ -594,9 +498,9 @@ def _markdown(report: dict[str, Any]) -> str:
         "## 结果摘要",
         "",
         f"- 函数数：{report['summary']['functions_total']}；CRAP 高风险（≥30）：{report['summary']['complexity_hotspots']}。",
-        f"- 工具版本：lizard {report['tools']['lizard']}、pytest-cov {report['tools']['pytest_cov']}、coverage {report['tools']['coverage']}、Vitest {report['tools']['vitest']}、@vitest/coverage-v8 {report['tools']['vitest_coverage_v8']}。",
+        f"- 工具版本：lizard {report['tools']['lizard']}、Vitest {report['tools']['vitest']}、@vitest/coverage-v8 {report['tools']['vitest_coverage_v8']}。",
         "- 变异统计：本阶段未执行（JSON 中为 null，不是 0 个变异）。",
-        "- 执行策略：CRAP 报告与变异测试仅周期性手动运行，不由自动 CI 触发；普通 pytest/Vitest 仍按现有 workflow 执行。CRAP 分数不会令命令失败；测试、工具或分析失败会显式标记 failed 或 timeout 并返回非零状态。",
+        "- 执行策略：CRAP 报告与变异测试仅周期性手动运行，不由自动 CI 触发；普通 Vitest 仍按现有 workflow 执行。CRAP 分数不会令命令失败；测试、工具或分析失败会显式标记 failed 或 timeout 并返回非零状态。",
         "",
         "## 排除范围与数据边界",
         "",
@@ -609,10 +513,10 @@ def _markdown(report: dict[str, Any]) -> str:
         "",
         "- 编排脚本：scripts/quality/crap_report.py。",
         "- 范围配置：scripts/quality/crap_scope.json。",
-        "- 命令：backend/.venv/bin/python scripts/quality/crap_report.py。",
+        "- 命令：python3 scripts/quality/crap_report.py。",
         "- 原始脱敏结果：同目录 JSON 报告；临时覆盖率文件不保留。",
         "- 真实 provider / 服务 / 数据：否；试点为纯单元测试，未连接真实模型、数据库、Redis、IM、网络或用户文件。",
-        "- 工具文档：[Lizard](https://github.com/terryyin/lizard)、[pytest-cov JSON 报告](https://pytest-cov.readthedocs.io/en/stable/reporting.html)、[Vitest coverage](https://vitest.dev/guide/coverage.html)。",
+        "- 工具文档：[Lizard](https://github.com/terryyin/lizard)、[Vitest coverage](https://vitest.dev/guide/coverage.html)。",
         "",
     ])
     return "\n".join(rows)
@@ -633,7 +537,7 @@ def _markdown_full(report: dict[str, Any]) -> str:
         "## 范围与方法",
         "",
         "全量扫描：lizard 遍历声明目录内的全部源文件计算 CC，覆盖率来自整语言测试套件单次运行"
-        "（pytest --cov=agent --cov=app；vitest --coverage.include=src/**）。"
+        "（vitest --coverage.include=src/**）。"
         "CRAP = CC² × (1 − Cov)³ + CC。风险标签只用于报告排序，不构成门禁。"
         "低风险（<15）条目仅计数，不逐条列出；中/高风险全量列出。",
         "",
@@ -720,12 +624,12 @@ def build_report(scope_config: dict[str, Any], *, language: str = "all", mode: s
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
     report["worktree_dirty"] = dirty.returncode != 0 or bool(dirty.stdout.strip())
 
-    grouped = {key: [entry for entry in report["scope"] if entry["language"] == key] for key in ("python", "typescript")}
+    grouped = {key: [entry for entry in report["scope"] if entry["language"] == key] for key in ("typescript",)}
     associations = _association_index(scope_config)
     with tempfile.TemporaryDirectory(prefix="gugu-crap-") as temp_name:
         temp_dir = Path(temp_name)
         if mode == "full":
-            languages = [lang for lang in ("python", "typescript") if lang in report["full_scan"]]
+            languages = [lang for lang in ("typescript",) if lang in report["full_scan"]]
             if language != "all":
                 languages = [lang for lang in languages if lang == language]
             if not languages:
@@ -745,7 +649,7 @@ def build_report(scope_config: dict[str, Any], *, language: str = "all", mode: s
                     report["errors"].append({"language": lang, "kind": run["status"], "exit_code": run["exit_code"], "error_type": run.get("error_type")})
                     # 失败也尝试提取已写出的覆盖率（个别偶发测试失败时覆盖率仍然有效；
                     # 覆盖率文件缺失时由 _function_records_full 逐文件跳过）。
-                domain = PYTHON_FULL_SCAN_DOMAIN if lang == "python" else TYPESCRIPT_FULL_SCAN_DOMAIN
+                domain = TYPESCRIPT_FULL_SCAN_DOMAIN
                 for source in _discover_full_files(report["full_scan"], lang):
                     try:
                         records = _function_records_full(
@@ -799,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scope-file", type=Path, default=DEFAULT_SCOPE)
     parser.add_argument("--report-dir", type=Path, default=DEFAULT_REPORT_DIR)
-    parser.add_argument("--language", choices=("all", "python", "typescript"), default="all")
+    parser.add_argument("--language", choices=("all", "typescript"), default="all")
     parser.add_argument("--full", action="store_true", help="全量扫描模式：整语言测试套件覆盖率 + 声明目录全部源文件")
     parser.add_argument("--date", help="报告文件名前缀；默认使用本地日期 YYYY-MM-DD")
     parser.add_argument("--overwrite", action="store_true", help="明确允许覆盖同日期的既有报告文件")

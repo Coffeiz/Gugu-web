@@ -1,5 +1,7 @@
 # Canonical Context、History 与 Provider Adapter 分层重构 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 核心链路已完成；历史数据库结构保持兼容，当前重点是运行观测和 Provider 长跑验证
 > 创建：2026-08-25
 > 所属层：LLM / Context Assembly / Provider Adapter

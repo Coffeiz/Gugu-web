@@ -1,28 +1,14 @@
-# Agent Loop
+# Agent loop
 
-## Execution Model
+[Index](00-INDEX.md) · [简体中文](../03-AGENT-LOOP.md)
 
-- Run is one complete request or resumed task, including context, usage, final state, and diagnostics.
-- Round is one model request and response.
-- Tool Call is a model-declared operation that still requires schema, permission, and confirmation checks.
-- Interaction is a persisted wait state for user confirmation, selection, or missing information.
+A Run tracks a task across model rounds, tool calls and interactions. One round may request several tools. Closing a stream or finishing one tool does not establish the final Run state.
 
-## Sequence
+1. The host admits the message, attachments, receipt and Run in a transaction. Retries using a client message ID must match the original input fingerprint within the same owner and session scope.
+2. [Dispatch and recovery](../../../packages/core/src/agent/run/) establish execution ownership and validate durable checkpoints.
+3. The [runner](../../../packages/core/src/agent/runner.ts) assembles authorized scene inputs, model binding, context and capabilities.
+4. The [loop](../../../packages/core/src/agent/core.ts) consumes model events and dispatches tool calls. Results stay associated with their call IDs for the next round.
+5. An interaction can suspend progress. Only an authorized, matching answer consumes a pending request. Reconnection restores the durable projection.
+6. Finalization records the outcome. Host delivery and external side effects each need their own evidence.
 
-channel request -> normalize request -> load session and context -> enforce context budget -> start Run -> start Round -> call provider -> guard output -> persist text or execute guarded tools -> continue or pause -> persist final state -> adapt and send channel output
-
-A Run may contain several Rounds. A paused Interaction resumes the same Run/session; it must not create an unrelated conversation.
-
-## Guards
-
-Context guards protect budget and compression boundaries. Output guards distinguish text, tool calls, interaction requests, errors, retryable errors, and cancellation. Tool guards validate schema, permissions, ownership, destructive confirmation, and sandbox scope. Progress guards decide whether another Round is allowed. Final-output guards ensure one coherent terminal state.
-
-## Tool and Interaction Rules
-
-Every tool call receives a canonical event and result. Invalid arguments become structured tool errors. Destructive actions pause for confirmation. Confirmation actions are one-shot and must be bound to the originating session and user. A failed tool must not be presented as success.
-
-Cancellation stops active work, prevents later rounds, and preserves a structured cancelled state. Retries are finite and must not duplicate non-idempotent side effects.
-
-## Completion
-
-The terminal state is persisted before channel delivery. Channel delivery may retry independently, while canonical history remains the source of truth. Diagnostics and usage are recorded without blocking the user response.
+For a stalled task, correlate admission, lease, last provider round, tool result and final state. See [recovery](10-RELIABILITY.md) before retrying writes.

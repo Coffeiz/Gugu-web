@@ -1,21 +1,13 @@
-# Tools and Skills
+# Tools and skills
 
-## Registry
+[Index](00-INDEX.md) · [简体中文](../05-TOOLS-AND-SKILLS.md)
 
-Tools expose a name, short description, input schema, and execution contract. Skills describe methods and constraints; they do not grant new permissions. The model may see a capability summary first and request a full schema only when needed.
+[Domain tool groups](../../../packages/core/src/agent/tools/README.md) define schemas, effects and handlers. Hosts supply platform ports. Scenes apply trusted identity, configuration and session grants. [Capabilities](../../../packages/core/src/agent/capabilities/) projects the resulting definitions into model declarations and a searchable catalog.
 
-Registration, user settings, session state, platform restrictions, ownership checks, dispatch guards, and confirmation gates determine actual access. Prompt text cannot expand tool permissions.
+If `search_tools` rejects a name, inspect the Run catalog, grants, provider binding and host ports. Retrieve the full schema when required. Dispatch checks arguments, cancellation and execution ownership again. Destructive operations require target-bound confirmation. For uncertain writes, look up the receipt before retrying.
 
-## Tool Lifecycle
+## File skills
 
-tool selection -> schema loading -> argument validation -> ownership and permission checks -> destructive confirmation when required -> execution -> canonical result -> history and channel event
+[Skills](../../../packages/core/src/agent/skills/README.md) use `SKILL.md` frontmatter for discovery and `use_skill` to load authorized instructions. `related_tools` grants no permissions. Under the account data root, user packages live in `.agent/skills/user/<slug>/` and market packages in `.agent/skills/clawhub/<slug>/`. Web Shell sees a read-only `/skills/user/` or `/skills/clawhub/` path. Desktop uses the actual account directory. Group chat must not load private owner file skills.
 
-Tool results must record success, failure, cancellation, timeout, and normalized output separately. A channel must not call a business service directly to fabricate a successful tool result.
-
-## Skills
-
-Skills are reusable instructions loaded within the current session lifecycle. They should explain when to use a capability, expected inputs, safety boundaries, and result handling. Secrets, credentials, and user-specific data do not belong in skill files.
-
-## Adding a Capability
-
-Update the registry, schema, permission filter, dispatch implementation, help/capability text, tests, and the relevant documentation together. Add failure, cancellation, duplicate-execution, ownership, and destructive-confirmation coverage.
+Verify discovery, schema, execution and revocation across hosts and IM identities. Use controlled substitutes for external writes.

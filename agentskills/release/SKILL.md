@@ -22,7 +22,7 @@ description: 发版、PR 编写与合并、版本 tag、CHANGELOG 与生产部�
 2. **打 tag 前核对 CI**：等待 main 合并提交对应的 `Runtime integration` 与 `Docker release` 自动 workflow 均完成且成功；以远端精确 SHA 的状态为准，不在 devserver 重复运行同一套测试、镜像构建或 Trivy 扫描。只有 CI 未覆盖且与本次发布风险直接相关的项目，才做有理由的定向补充验证（release.md §2）。
 3. **版本号与 CHANGELOG**：升号时同步确认 DevTools 控制台 ASCII 横幅版本号（取自 `apps/ui/package.json`，release.md §3）；发布说明按固定结构写（release.md §3.1）。
 4. **打 tag 与发布**：tag/Release 标题用纯 `vx.y.z`；推 tag 后继续监控自动发布 workflow，全部必需 job 成功后才算发布完成；失败恢复规则见 release.md §4。
-5. **生产部署**：生产机为 root@<host> 的 <devserver部署目录>（release.md §5）；回滚时不要 prune 悬空旧镜像。
+5. **生产部署**：按 release.md §5 与部署手册核对镜像摘要、持久卷、备份、迁移和恢复方式，验收完成前保留旧镜像。
 
 ## 提交与推送约束
 

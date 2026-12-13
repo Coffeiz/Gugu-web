@@ -4,31 +4,21 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const root = path.resolve(import.meta.dirname, '../..')
+import { root, hasExplicitSkip, testPattern } from './test-metadata.mjs'
 
-const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
-  encoding: 'utf8',
-}).split('\n').filter(file => file && fs.existsSync(path.join(root, file)))
+const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
+  cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
+}).split('\0').filter(file => file && fs.existsSync(path.join(root, file)))
 
-const testLike = files.filter(file =>
-  /^packages\/gateway\/tests\/.+\.test\.mjs$/.test(file) ||
-  /(^|\/)(test_[^/]+|[^/]+_test)\.py$|\.(test|spec)\.(ts|js)$|\/check-[^/]+\.mjs$/.test(file),
-)
+const testLike = files.filter(file => testPattern.test(file) || /\/check-[^/]+\.mjs$/.test(file))
 
 const known = file => (
-  /^backend\/tests\/.+\.py$/.test(file)
-  || /^packages\/(?:acp|core|email|fs|sandbox)\/tests\/.+\.test\.ts$/.test(file)
+  /^packages\/(?:acp|core|email|fs|gateway|sandbox)\/tests\/.+\.test\.(ts|mjs)$/.test(file)
+  || /^packages\/charts\/test\/.+\.test\.mjs$/.test(file)
   || /^packages\/loopscope\/trace\.test\.js$/.test(file)
-  || /^compat\/tests\/test_[^/]+\.py$/.test(file)
-  || /^packages\/gateway\/tests\/.+\.test\.(ts|mjs)$/.test(file)
-  || /^apps\/desktop\/tests\/.+\.test\.ts$/.test(file)
-  || /^apps\/web-host\/tests\/.+\.test\.ts$/.test(file)
-  || /^backend\/test_[^/]+\.py$/.test(file)
-  || /^scripts\/release\/test_[^/]+\.py$/.test(file)
+  || /^apps\/(web-host|desktop)\/tests\/.+\.test\.ts$/.test(file)
+  || /^scripts\/(release|licenses)\/.+\.test\.mjs$/.test(file)
   || /^scripts\/quality\/test_[^/]+\.py$/.test(file)
-  || /^scripts\/licenses\/tests\/test_[^/]+\.py$/.test(file)
-  || /^backend\/ts\/.+\.test\.ts$/.test(file)
-  || /^loopscope\/backend\/tests\/test_[^/]+\.py$/.test(file)
   || /^loopscope\/.+\.test\.ts$/.test(file)
   || /^apps\/ui\/tests\/.+\.(test|spec)\.ts$/.test(file)
   || /^apps\/ui\/e2e\/[^/]+\.spec\.ts$/.test(file)
@@ -41,18 +31,12 @@ const misplacedFrontendTests = testLike.filter(file =>
   /^apps\/ui\/(src|test)\/.+\.(test|spec)\.ts$/.test(file),
 )
 const misplacedActiveScripts = testLike.filter(file =>
-  /^backend\/scripts\/(diagnostics|benchmarks|smoke|checks)\/(test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(test|spec)\.(ts|js))$/.test(file),
+  /^apps\/(?:desktop|web-host)\/scripts\/(diagnostics|benchmarks|smoke|checks)\/(test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(test|spec)\.(ts|js))$/.test(file),
 )
 const unknown = testLike.filter(file =>
   !known(file) && !misplacedFrontendTests.includes(file) && !misplacedActiveScripts.includes(file),
 )
-const skipFiles = testLike.filter(file => {
-  const source = fs.readFileSync(path.join(root, file), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '')
-    .replace(/^\s*#.*$/gm, '')
-  return /(?:test|it|describe)\.skip\s*\(|pytest\.(?:skip|mark\.skip)|@pytest\.mark\.skip/.test(source)
-})
+const skipFiles = testLike.filter(file => hasExplicitSkip(fs.readFileSync(path.join(root, file), 'utf8')))
 
 if (misplacedFrontendTests.length) {
   console.error('[测试边界] 前端 Vitest 测试必须位于 apps/ui/tests/：')

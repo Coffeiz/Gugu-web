@@ -60,7 +60,7 @@ it('移除视图保留节点和关系，记录detached；节点墓碑不阻止�
  expect(await send('canvas_update_node',{canvas_id:1,item_id:5,x:33},'deleted-layout')).toMatchObject({successful:true,value:{node:{position:{x:33}}}})
  expect(await send('canvas_remove_node',{canvas_id:1,item_id:5},'deleted-node')).toMatchObject({successful:true,value:{removed_item_id:5,node_preserved:true}})
 })
-it('画布便签增量更新正文/摘要/版本，空标题默认值和BOM按Python保留，普通笔记/跨owner不可改',async()=>{
+it('画布便签增量更新正文/摘要/版本，空标题默认值和BOM保留，普通笔记/跨owner不可改',async()=>{
  expect(await send('canvas_update_note',{updates:[{node_id:1,title:' ',content:'# 新正文',color:'sky'},{node_id:2,title:'\ufeff 保留'}]})).toMatchObject({successful:true,value:{count:2,results:[{updated:true,node:{title:'新正文',preview:'新正文'}},{node:{title:'原正文'}}]}})
  const nodes=await rows('mind_nodes');expect(nodes[0]).toMatchObject({content_md:'# 新正文',content_plain:'新正文',color:'project:sky',version:2});expect(nodes[1]).toMatchObject({version:2})
  for(const node_id of [4,5,6,999])expect(await send('canvas_update_note',{node_id,content:'不可改'},randomUUID())).toMatchObject({successful:false,value:{error:'找不到这条画布便签'}})
@@ -118,7 +118,7 @@ it('SQL写入后取消回滚整批，Undo失败也不能留下部分布局或成
  expect(publish).not.toHaveBeenCalled()
 })
 
-it('批处理按Python顺序原子执行，request_id同参重放、异参冲突，非法后项整批回滚',async()=>{
+it('批处理按规定顺序原子执行，request_id同参重放、异参冲突，非法后项整批回滚',async()=>{
  const beforeNodes=await rows('mind_nodes'),beforeItems=await rows('mind_canvas_items')
  const input={canvas_id:1,request_id:'batch-shape',operations:[
   {kind:'create_note',title:'批次便签',content:'正文',position:{x:500,y:30}},
@@ -267,7 +267,7 @@ it.each(['canvas_disconnect','canvas_delete'] as const)('%s 在事务 claim 期�
  expect(publish).not.toHaveBeenCalled()
 })
 
-it('关系断开按Python批量目标排序与结果契约确认，claim失败无副作用且重放不重复通知',async()=>{
+it('关系断开按批量目标排序与结果契约确认，claim失败无副作用且重放不重复通知',async()=>{
  const key=owner.replaceAll('-',''),stamp='2026-11-15 00:00:00.000002'
  await sql`INSERT INTO mind_relations(id,user_id,canvas_id,src_node_id,dst_node_id,rel_type,edge_key,origin,status,created_at,updated_at) VALUES(2,${key},1,1,2,'related','manual','user','confirmed',${stamp},${stamp})`.execute(core.db)
  let prepared:any,receipt:any,allowClaim=false,claimed=false,claimCalls=0

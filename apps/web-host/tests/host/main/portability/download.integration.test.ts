@@ -8,11 +8,11 @@ import test from 'node:test'
 import {Pool} from 'pg'
 import {startServer} from '../../../../src/main.js'
 import {signedUserToken} from '../../../helpers/auth.js'
-import {writePythonPortableArchive} from '../../../helpers/portable-archive.js'
-const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_CORE_GOLDEN_PYTHON
+import {writePortableArchive} from '../../../helpers/portable-archive.js'
+const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 async function port(){const socket=createServer();await new Promise<void>(resolve=>socket.listen(0,'127.0.0.1',resolve));const address=socket.address();assert.ok(address&&typeof address!=='string');await new Promise<void>(resolve=>socket.close(()=>resolve()));return address.port}
 
-test('生产导出下载、HttpOnly 票据与属主删除闭环，读取失败不改记录或文件', {skip:(!url||!python)&&'需要隔离PG/Python'},async()=>{
+test('生产导出下载、HttpOnly 票据与属主删除闭环，读取失败不改记录或文件', {skip:!url&&'需要隔离PG'},async()=>{
  const schema=`export_download_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:url});await admin.query(`CREATE SCHEMA "${schema}"`)
  const scoped=new URL(url!);scoped.searchParams.set('options',`-c search_path=${schema}`)
  const pool=new Pool({connectionString:scoped.toString()}),root=await mkdtemp(join(tmpdir(),'gugu-export-download-main-'))
@@ -22,7 +22,7 @@ test('生产导出下载、HttpOnly 票据与属主删除闭环，读取失败�
    CREATE TABLE user_bots(id integer,user_id uuid,platform text,enabled boolean);
    CREATE TABLE data_export_jobs(id uuid PRIMARY KEY,user_id uuid,status text,artifact_key text,artifact_size bigint,artifact_sha256 text,expires_at timestamptz)`)
   const owner=randomUUID(),other=randomUUID(),job=randomUUID(),key=`${owner.replaceAll('-','')}/.data-portability/exports/${job.replaceAll('-','')}.gupa`,path=join(root,key),plain=Buffer.from('synthetic ZIP download bytes for authenticated Range')
-  await mkdir(dirname(path),{recursive:true});writePythonPortableArchive(path,`data-portability:${owner.replaceAll('-','')}:${job.replaceAll('-','')}`,plain)
+  await mkdir(dirname(path),{recursive:true});await writePortableArchive(path,`data-portability:${owner.replaceAll('-','')}:${job.replaceAll('-','')}`,plain)
   const encrypted=await readFile(path),sha=createHash('sha256').update(encrypted).digest('hex')
   await pool.query("INSERT INTO users(id,username,email,is_active,account_status,security_version,created_at) VALUES($1,'小北','a@example.test',true,'active',1,'2025-01-01'),($2,'小月','b@example.test',true,'active',1,'2025-01-01')",[owner,other])
   await pool.query("INSERT INTO data_export_jobs VALUES($1,$2,'ready',$3,$4,$5,$6)",[job,owner,key,encrypted.length,sha,new Date(Date.now()+3600000).toISOString()])
@@ -49,6 +49,13 @@ test('生产导出下载、HttpOnly 票据与属主删除闭环，读取失败�
   assert.equal((await host.app.inject({method:'DELETE',url:base,headers:foreign})).statusCode,404)
   assert.deepEqual(await readFile(path),encrypted)
   const deleted=await host.app.inject({method:'DELETE',url:base,headers})
+  if(process.platform!=='linux'){
+   // 受控删除依赖 Linux 目录句柄。其他系统必须保留记录和原件。
+   assert.equal(deleted.statusCode,503)
+   assert.deepEqual(await readFile(path),encrypted)
+   assert.equal((await pool.query('SELECT id FROM data_export_jobs WHERE id=$1',[job])).rowCount,1)
+   return
+  }
   assert.equal(deleted.statusCode,204,deleted.body)
   assert.equal(deleted.body,'')
   await assert.rejects(readFile(path),{code:'ENOENT'})

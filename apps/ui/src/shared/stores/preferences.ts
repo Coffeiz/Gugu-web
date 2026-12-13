@@ -24,7 +24,7 @@ function readDesktopProjectArray(key: 'lastStages' | 'stageTemplates'): unknown[
 
 export const usePreferencesStore = defineStore('preferences', () => {
   const desktop = useLocalPreferencesAccess()
-  // 偏好里的松结构数组（阶段/模板元素类型待后端入 OpenAPI 后 gen:types 收紧），暂 any[]
+  // 偏好里的松结构数组（允许用户自定义阶段与模板字段），暂 any[]
   const lastStages       = ref<any[]>(desktop ? readDesktopProjectArray('lastStages') : [])
   const stageTemplates   = ref<any[]>(desktop ? readDesktopProjectArray('stageTemplates') : [])
   const pmStagesExpanded  = ref(Boolean(desktop) && localStorage.getItem(DESKTOP_PROJECT_PREFS + 'pmStagesExpanded') === 'true')
@@ -136,7 +136,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
       stageTemplates.value   = data.stageTemplates ?? []
       pmStagesExpanded.value = data.pmStagesExpanded ?? false
       calendarWeekStart.value = (data as any).calendarWeekStart ?? 'monday'
-      calendarDoneMode.value = (data as any).calendarDoneMode ?? 'done'   // 类型待后端 calendarDoneMode 入 OpenAPI 后 gen:types 收回
+      calendarDoneMode.value = data.calendarDoneMode ?? 'done'
       defaultView.value      = (data as any).defaultView ?? 'projects'
       shellEnabled.value     = (data as any).shellEnabled ?? true
       shellSystemEnabled.value = (data as any).shellSystemEnabled ?? false

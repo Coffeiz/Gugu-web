@@ -66,7 +66,7 @@ function readField(data: Record<string, unknown>, camel: string, snake = camel):
   return data[snake] === undefined ? data[camel] : data[snake]
 }
 
-function pythonTruthy(value: unknown): boolean {
+function isNonEmptyValue(value: unknown): boolean {
   if (value === null || value === undefined || value === false || value === 0 || value === '') return false
   if (Array.isArray(value)) return value.length > 0
   if (isRecord(value)) return Object.keys(value).length > 0
@@ -84,7 +84,7 @@ function normalizeToolInjectionMode(value: unknown): string {
 }
 
 export function readDecisionGuardPreference(data: Record<string, unknown>): boolean {
-  return pythonTruthy(readField(data, 'decisionGuardEnabled', 'decision_guard_enabled') ?? false)
+  return isNonEmptyValue(readField(data, 'decisionGuardEnabled', 'decision_guard_enabled') ?? false)
 }
 
 function normalizePreferences(
@@ -110,23 +110,23 @@ function normalizePreferences(
     lastStages: Array.isArray(stages) && stages.every((item) => typeof item === 'string') ? stages : [],
     stageTemplates: Array.isArray(templates) && templates.every(isRecord) ? templates : [],
     customReplyStyle: text.replyStyle,
-    customReplyStyleEnabled: pythonTruthy(readField(data, 'customReplyStyleEnabled', 'custom_reply_style_enabled')),
-    pmStagesExpanded: pythonTruthy(readField(data, 'pmStagesExpanded', 'pm_stages_expanded')),
+    customReplyStyleEnabled: isNonEmptyValue(readField(data, 'customReplyStyleEnabled', 'custom_reply_style_enabled')),
+    pmStagesExpanded: isNonEmptyValue(readField(data, 'pmStagesExpanded', 'pm_stages_expanded')),
     calendarWeekStart: weekStart === 'sunday' ? 'sunday' : 'monday',
     ...(calendarDoneMode === 'done' || calendarDoneMode === 'deadline' ? { calendarDoneMode } : {}),
     defaultView: typeof defaultView === 'string' && defaultViews.has(defaultView) ? defaultView : 'projects',
-    shellEnabled: pythonTruthy(readField(data, 'shellEnabled', 'shell_enabled') ?? true),
-    shellSystemEnabled: pythonTruthy(readField(data, 'shellSystemEnabled', 'shell_system_enabled') ?? false),
-    shellDangerousEnabled: pythonTruthy(readField(data, 'shellDangerousEnabled', 'shell_dangerous_enabled') ?? true),
-    automaticModeEnabled: pythonTruthy(readField(data, 'automaticModeEnabled', 'automatic_mode_enabled') ?? false),
+    shellEnabled: isNonEmptyValue(readField(data, 'shellEnabled', 'shell_enabled') ?? true),
+    shellSystemEnabled: isNonEmptyValue(readField(data, 'shellSystemEnabled', 'shell_system_enabled') ?? false),
+    shellDangerousEnabled: isNonEmptyValue(readField(data, 'shellDangerousEnabled', 'shell_dangerous_enabled') ?? true),
+    automaticModeEnabled: isNonEmptyValue(readField(data, 'automaticModeEnabled', 'automatic_mode_enabled') ?? false),
     decisionGuardEnabled: readDecisionGuardPreference(data),
     imToolDisplayMode: oneOf(imToolMode, ['off', 'all', 'slow_only']) ? imToolMode : 'all',
-    showIntermediateReplies: pythonTruthy(readField(data, 'showIntermediateReplies', 'show_intermediate_replies') ?? false),
+    showIntermediateReplies: isNonEmptyValue(readField(data, 'showIntermediateReplies', 'show_intermediate_replies') ?? false),
     toolInjectionMode: normalizeToolInjectionMode(readField(data, 'toolInjectionMode', 'tool_injection_mode')),
     personalityPreference: text.personality,
-    personalityPreferenceEnabled: Boolean(text.personality && pythonTruthy(readField(data, 'personalityPreferenceEnabled', 'personality_preference_enabled'))),
+    personalityPreferenceEnabled: Boolean(text.personality && isNonEmptyValue(readField(data, 'personalityPreferenceEnabled', 'personality_preference_enabled'))),
     groupPersonalityPreference: text.groupPersonality,
-    groupPersonalityPreferenceEnabled: Boolean(text.groupPersonality && pythonTruthy(readField(data, 'groupPersonalityPreferenceEnabled', 'group_personality_preference_enabled'))),
+    groupPersonalityPreferenceEnabled: Boolean(text.groupPersonality && isNonEmptyValue(readField(data, 'groupPersonalityPreferenceEnabled', 'group_personality_preference_enabled'))),
     personalityPreferenceRevision: revision(readField(data, 'personalityPreferenceRevision', 'personality_preference_revision')),
     personalityPreferenceUpdatedAt: updatedAt(readField(data, 'personalityPreferenceUpdatedAt', 'personality_preference_updated_at')),
     personalityPreferenceAvailable: personalityAvailable,

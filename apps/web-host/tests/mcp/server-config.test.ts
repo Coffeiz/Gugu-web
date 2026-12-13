@@ -13,7 +13,7 @@ test('MCP 凭据槽位校验与写入前的 Header 安全边界', () => {
  assert.throws(()=>normalizeMcpSlots([{id:'key',target:'query',name:'a'},{id:'key',target:'query',name:'b'}]))
 })
 
-test('MCP server 配置沿用 Python 名称、endpoint 和通用字段边界',()=>{
+test('MCP server 配置沿用名称、endpoint 和通用字段边界',()=>{
  assert.equal(normalizeMcpServerName('  高德-天气  '),'高德-天气')
  for(const name of ['', 'bad name!', 'x'.repeat(65)]) assert.throws(()=>normalizeMcpServerName(name))
  assert.equal(validateMcpEndpoint(' https://mcp.example.com/rpc ',isPublicAddress),'https://mcp.example.com/rpc')

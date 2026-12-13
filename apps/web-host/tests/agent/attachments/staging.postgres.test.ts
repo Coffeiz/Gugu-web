@@ -20,7 +20,7 @@ function database(options: { used?: number; failInsert?: boolean } = {}) {
   return { pool, calls }
 }
 
-test('草稿持久化以 owner 和受控 key 写入 Local 文件并在事务提交后返回 Python DTO', async () => {
+test('草稿持久化以 owner 和受控 key 写入 Local 文件并在事务提交后返回 DTO', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'gugu-attachment-stage-'))
   const source = path.join(root, 'source')
   const storage = path.join(root, 'storage')
@@ -78,7 +78,7 @@ test('同一 owner 连续上传时复用已创建的私有暂存目录', async (
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('有效 SILK 语音按 Python 的 24kHz 单声道路径转换成 MP3 后暂存', async () => {
+test('有效 SILK 语音按 24kHz 单声道路径转换成 MP3 后暂存', async () => {
   const pcm = Buffer.alloc(4800 * 2)
   for (let frame = 0; frame < 4800; frame++) {
     pcm.writeInt16LE(Math.round(Math.sin((frame / 24000) * Math.PI * 2 * 440) * 8000), frame * 2)
@@ -106,7 +106,7 @@ test('有效 SILK 语音按 Python 的 24kHz 单声道路径转换成 MP3 后暂
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('无法解码的 SILK 仍按 Python 缺少解码结果时保留原附件', async () => {
+test('无法解码的 SILK 在缺少解码结果时保留原附件', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'gugu-attachment-invalid-silk-'))
   const source = path.join(root, 'source.silk')
   const storage = path.join(root, 'storage')

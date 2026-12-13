@@ -34,7 +34,7 @@ export interface UserEmbeddingRebuildState {
   release(ownerId: string, token: string): Promise<void>
 }
 
-/** Python Worker 共用 owner 状态键；独立 NX 租约避免同 owner 并发启动。 */
+/** 共用 owner 状态键，用独立 NX 租约避免同一账号并发启动。 */
 export function createRedisUserEmbeddingRebuildState(redis: ScheduledTaskRedisCommands | null): UserEmbeddingRebuildState {
   return {
     available: () => redis !== null,

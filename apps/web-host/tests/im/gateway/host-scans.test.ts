@@ -66,9 +66,9 @@ test('出站恢复验证来源，一项失败仍处理后续项，取消后不�
 })
 
 test('真实PG公平扫描：129条同会话不挡其他会话，33条unknown出站不挡后续且不推进坏收据cursor', {
-  skip: !(process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL && process.env.GUGU_IM_FIXTURE_PYTHON) && '需显式隔离PG及离线ORM解释器', timeout: 120000,
+  skip: !(process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL) && '需显式隔离PG', timeout: 120000,
 }, async () => {
-  const f = await createImProductionFixture({ python: process.env.GUGU_IM_FIXTURE_PYTHON! })
+  const f = await createImProductionFixture({ })
   try {
     const binding = { ownerId: f.ownerId, platform: 'telegram' as const, botId: f.botId }, anchors: { sessionId: number; runId: string }[] = []
     // 准入授权和任务执行是显式端口替身；持久会话/锚点/密封收据/派发密文与扫描SQL全部实际运行。
@@ -94,9 +94,9 @@ test('真实PG公平扫描：129条同会话不挡其他会话，33条unknown出
     assert.deepEqual(kicked, [String(anchors[0]!.sessionId), String(anchors[129]!.sessionId)])
     finishes.forEach(done => done()); await dispatcher.close()
     for (const [index, anchor] of anchors.slice(0, 34).entries()) {
-      await f.insert('agent_run_checkpoints', { user_id: f.ownerId, session_id: anchor.sessionId, run_id: anchor.runId,
+      await f.insert('agent_run_checkpoints', { created_at: new Date(), updated_at: new Date(),  user_id: f.ownerId, session_id: anchor.sessionId, run_id: anchor.runId,
         version: 1, sequence: 1, status: 'completed', phase: 'finalize', nonce: Buffer.alloc(12), payload: Buffer.alloc(16) })
-      await f.insert('agent_run_events', { user_id: f.ownerId, session_id: anchor.sessionId, run_id: anchor.runId,
+      await f.insert('agent_run_events', { created_at: new Date(),  user_id: f.ownerId, session_id: anchor.sessionId, run_id: anchor.runId,
         event_id: randomUUID(), sequence: 1, nonce: Buffer.alloc(12), payload: Buffer.alloc(16) })
       await f.pool.query('INSERT INTO gugu_im_run_delivery(user_id,session_id,run_id,cursor) VALUES($1,$2,$3,0)', [f.ownerId, anchor.sessionId, anchor.runId])
       if (index < 33) await f.pool.query("INSERT INTO gugu_im_delivery_receipts VALUES($1,$2,$3,'final',$4,'unknown',$5)",

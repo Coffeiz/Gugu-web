@@ -1,5 +1,7 @@
 # Node LoopScope Trace 接线
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 采集点对照
 
 | Python 采集点 | Node Core 执行入口 | LoopScope 映射 | 状态与验证 |

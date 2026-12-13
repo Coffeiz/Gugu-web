@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { UserFromRequest, WriteRequestMetadata } from '../../app.js'
-import { parsePythonInteger, writeRequestMetadata } from '../../http/request.js'
+import { parseRequestInteger, writeRequestMetadata } from '../../http/request.js'
 import { MindCanvasItemMutationError, MindCanvasNoteMutationError, MindRefNodeCreateError } from '@gugu/core/mind'
 import type { MindCanvasItemResponse } from './canvas.js'
 import type { MindNoteReadResponse } from './notes.js'
@@ -40,7 +40,7 @@ export function registerMindCanvasItemMutationRoutes(
   options: MindCanvasItemMutationOptions,
 ): void {
   app.post<{ Params: { canvasId: string } }>('/api/v1/mind/canvases/:canvasId/items', async (request, reply) => {
-    const canvasId = parsePythonInteger(request.params.canvasId)
+    const canvasId = parseRequestInteger(request.params.canvasId)
     const invalid = invalidParams(reply, canvasId)
     if (invalid) return invalid
     try {
@@ -59,8 +59,8 @@ export function registerMindCanvasItemMutationRoutes(
   app.patch<{ Params: { canvasId: string; itemId: string } }>(
     '/api/v1/mind/canvases/:canvasId/items/:itemId',
     async (request, reply) => {
-      const canvasId = parsePythonInteger(request.params.canvasId)
-      const itemId = parsePythonInteger(request.params.itemId)
+      const canvasId = parseRequestInteger(request.params.canvasId)
+      const itemId = parseRequestInteger(request.params.itemId)
       const invalid = invalidParams(reply, canvasId, itemId)
       if (invalid) return invalid
       try {
@@ -80,8 +80,8 @@ export function registerMindCanvasItemMutationRoutes(
   app.post<{ Params: { canvasId: string; itemId: string } }>(
     '/api/v1/mind/canvases/:canvasId/items/:itemId/bring-to-front',
     async (request, reply) => {
-      const canvasId = parsePythonInteger(request.params.canvasId)
-      const itemId = parsePythonInteger(request.params.itemId)
+      const canvasId = parseRequestInteger(request.params.canvasId)
+      const itemId = parseRequestInteger(request.params.itemId)
       const invalid = invalidParams(reply, canvasId, itemId)
       if (invalid) return invalid
       try {
@@ -101,8 +101,8 @@ export function registerMindCanvasItemMutationRoutes(
   app.delete<{ Params: { canvasId: string; itemId: string } }>(
     '/api/v1/mind/canvases/:canvasId/items/:itemId',
     async (request, reply) => {
-      const canvasId = parsePythonInteger(request.params.canvasId)
-      const itemId = parsePythonInteger(request.params.itemId)
+      const canvasId = parseRequestInteger(request.params.canvasId)
+      const itemId = parseRequestInteger(request.params.itemId)
       const invalid = invalidParams(reply, canvasId, itemId)
       if (invalid) return invalid
       try {
@@ -151,7 +151,7 @@ export function registerMindCanvasNoteMutationRoutes(
   options: MindCanvasNoteMutationOptions,
 ): void {
   app.post<{ Params: { canvasId: string } }>('/api/v1/mind/canvases/:canvasId/notes', async (request, reply) => {
-    const canvasId = parsePythonInteger(request.params.canvasId)
+    const canvasId = parseRequestInteger(request.params.canvasId)
     if (typeof canvasId !== 'number') return reply.code(422).send({ detail: '画布标识无效' })
     try {
       const item = await options.create(
@@ -169,7 +169,7 @@ export function registerMindCanvasNoteMutationRoutes(
   })
 
   app.patch<{ Params: { nodeId: string } }>('/api/v1/mind/nodes/:nodeId', async (request, reply) => {
-    const nodeId = parsePythonInteger(request.params.nodeId)
+    const nodeId = parseRequestInteger(request.params.nodeId)
     if (typeof nodeId !== 'number') return reply.code(422).send({ detail: '画布便签标识无效' })
     try {
       return await options.update(

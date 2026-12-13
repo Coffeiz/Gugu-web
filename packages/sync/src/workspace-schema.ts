@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg'
+import { notificationSyncTriggers, workspaceSyncTriggers } from '@gugu/database/postgres/sync-triggers'
 
 export async function installEnterpriseWorkspace(db: PoolClient, lock: number) {
   await db.query(String.raw`
@@ -155,15 +156,7 @@ BEGIN
   RETURN NULL;
 END $$;
 `)
-  for (const [table, kind] of [
-    ['calendar_events', 'calendar'], ['mind_nodes', 'note'],
-    ['mind_maps', 'map'], ['mind_canvas_items', 'item'], ['mind_relations', 'relation'],
-  ] as const) {
-    await db.query(`CREATE TRIGGER lock_sync_workspace BEFORE INSERT OR UPDATE OR DELETE ON public.${table}
-      FOR EACH STATEMENT EXECUTE FUNCTION gugu_sync.lock_workspace_trigger();
-      CREATE TRIGGER capture_sync_workspace AFTER INSERT OR UPDATE OR DELETE ON public.${table}
-      FOR EACH ROW EXECUTE FUNCTION gugu_sync.capture_native_workspace('${kind}');`)
-  }
+  await db.query(workspaceSyncTriggers.join(';'))
 }
 
 export async function installEnterpriseNotificationEvents(db: PoolClient) {
@@ -179,11 +172,6 @@ export async function installEnterpriseNotificationEvents(db: PoolClient) {
       END IF;
       RETURN NULL;
     END $$;
-    CREATE TRIGGER sync_notice_history AFTER INSERT OR DELETE ON public.site_notifications
-      FOR EACH ROW EXECUTE FUNCTION gugu_sync.announce_notifications('target');
-    CREATE TRIGGER sync_notice_read AFTER INSERT OR DELETE ON public.notification_reads
-      FOR EACH ROW EXECUTE FUNCTION gugu_sync.announce_notifications('user_id');
-    CREATE TRIGGER sync_notice_dismiss AFTER INSERT OR DELETE ON public.notification_dismissals
-      FOR EACH ROW EXECUTE FUNCTION gugu_sync.announce_notifications('user_id');
+    ${notificationSyncTriggers.join(';')};
   `)
 }

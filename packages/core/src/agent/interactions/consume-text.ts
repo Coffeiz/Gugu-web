@@ -56,7 +56,7 @@ export function canAcceptInteractionText(prompt: {
   return prompt.allowTextInput && (prompt.customInputActive || !prompt.options.some(option => option.id !== '__custom_reply__'))
 }
 
-/** 按 Python consume_text 语义消费一次 ask_user 文本，并原子写入 Node Run 恢复队列。 */
+/** 单次消费 ask_user 文本，原子写入 Run 恢复队列。 */
 export async function consumeInteractionText(
   store: InteractionTextStore,
   options: InteractionTextOptions,

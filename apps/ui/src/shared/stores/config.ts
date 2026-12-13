@@ -30,8 +30,6 @@ export const useConfigStore = defineStore('config', () => {
   // 后端把已存的密钥脱敏成 ****、前端又清空显示，导致「已存」无任何痕迹 → 看着像没保存。
   // 这里记录各保密字段后端当前是否已有值，供 UI 显示「已配置」指示。
   const secretSet = reactive({ embeddingApiKey: false, smtpPassword: false })
-  // 能力未知时先隐藏 DDL 操作；Python 旧 Host 成功读取后按缺少标记恢复兼容按钮。
-  const databaseInitializationSupported = ref(false)
 
   const cfg = reactive({
     db: {
@@ -72,23 +70,14 @@ export const useConfigStore = defineStore('config', () => {
     },
     sandbox: {
       enabled: false,
-      image: 'debian:bookworm-slim',
-      image_digest: '',
       full_user_sandbox_authorization_enabled: true,
       terminal_mode: 'auto' as 'auto' | 'pty_disabled' | 'entry_disabled',
-      rootless_required: false,
-      cpu_limit: 1,
-      memory_limit_bytes: 536870912,
-      pids_limit: 64,
       timeout_seconds: 30,
       output_limit_bytes: 12288,
       persistent_quota_bytes: 536870912,
       ephemeral_quota_bytes: 1073741824,
       network_profile: 'egress',
       egress_proxy_url: '',
-      egress_network_name: 'gugu-sandbox-egress',
-      egress_ttl_seconds: 600,
-      egress_isolation_enabled: false,
     },
     filesync: {
       enabled: false,
@@ -163,8 +152,7 @@ export const useConfigStore = defineStore('config', () => {
     const adminStore = useAdminStore()
     try {
       const res = await adminStore.authFetch('/api/v1/admin/config')
-      const { data, capabilities } = await res.json()
-      databaseInitializationSupported.value = capabilities?.database_schema_managed_externally !== true
+      const { data } = await res.json()
       if (data.db)      Object.assign(cfg.db,      sanitizeForEdit(data.db))
       if (data.redis)   Object.assign(cfg.redis,   sanitizeForEdit(data.redis))
       if (data.storage) Object.assign(cfg.storage, sanitizeForEdit(data.storage))
@@ -224,5 +212,5 @@ export const useConfigStore = defineStore('config', () => {
     }
   }
 
-  return { cfg, loading, saving, saved, saveError, secretSet, databaseInitializationSupported, fetchConfig, saveConfig }
+  return { cfg, loading, saving, saved, saveError, secretSet, fetchConfig, saveConfig }
 })

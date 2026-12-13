@@ -1,5 +1,7 @@
 # Node Agent 危险操作确认端口契约
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 日期：2026-11-14，后续状态增量记录于文末。本文为实现与验收契约，不是功能完成记录。Core confirmation gate 负责核验可信意图和 resolution；Host 仅在 per-lease 确认端口齐备时注册危险工具。真实 PG/Redis 单次 claim 与跨进程恢复未验收，因此这些工具目前只是部分实现。
 
 2026-11-18 当前状态：七项日历/画布工具已进入 Core ToolPort 与 Web per-lease 装配路径；危险项仅在可信密钥和各自 confirmation gate 可用时注册。Host 已接入既有交互激活、投影、响应与恢复队列，不新增 HTTP route。工具仍标为部分实现：真实 PostgreSQL/Redis claim、跨进程恢复、Provider Run 与发布/提醒消费者未验收。后文早期“仍关闭/未接线”描述保留为历史记录，以本段和 [node-agent-tools-parity.md](node-agent-tools-parity.md) 当前状态为准。

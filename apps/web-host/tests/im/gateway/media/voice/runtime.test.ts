@@ -25,7 +25,7 @@ function fixture(format = 'openai') {
 }
 const audio: Pick<AsrDependencies, 'toWav' | 'probeAudioDuration'> = { toWav: async () => Buffer.from('converted-wav'), probeAudioDuration: async () => 1 }
 
-for (const format of ['openai', 'dashscope', 'minimax-asr']) test(`${format}转写按Python空白规则去除NEL/分隔符并保留真实BOM正文`, async () => {
+for (const format of ['openai', 'dashscope', 'minimax-asr']) test(`${format}转写按空白规则去除NEL/分隔符并保留真实BOM正文`, async () => {
   const f = fixture(format), text = '\u001c\u0085 \uFEFF合成识别\u0085'
   const runtime = createImVoiceRuntime({ ownerId: owner, voice: f.voice, mainConfig: textMain,
     authorize: f.authorize, audio, diagnose: code => f.diagnostics.push(code), provider: { transport: { async request() {

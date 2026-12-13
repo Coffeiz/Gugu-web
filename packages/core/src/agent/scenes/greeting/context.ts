@@ -101,7 +101,7 @@ function projectPart(projects: readonly GreetingProject[] | undefined): string {
   return selected.map(item => `- ${item.name}（${item.status === 'pending' ? '待开始' : '进行中'}，${item.progress}%）`).join('\n')
 }
 
-/** 与 Python greeting._recent_context 对齐的纯上下文投影；数据库和文件读取留给 Host 可信端口。 */
+/** 问候场景的近期纯上下文投影；数据库和文件读取留给 Host 可信端口。 */
 export function buildGreetingPrompt(input: GreetingPromptInput, display: {
   includeTime?: boolean
   includeLastSeen?: boolean

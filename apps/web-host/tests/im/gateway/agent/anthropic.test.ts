@@ -8,7 +8,7 @@ import {createNodeImHostRuntime} from '../../../../src/modules/im/gateway/bootst
 import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-stream-commands.js'
 import {createImProductionFixture} from '../production.fixtures.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成轮询停止'));else signal.addEventListener('abort',()=>reject(Error('合成轮询停止')),{once:true})})}
 async function until(check:()=>Promise<boolean>,detail:()=>Promise<unknown>){for(let n=0;n<600;n++){if(await check())return;await delay(40)}assert.fail(JSON.stringify(await detail()))}
@@ -20,9 +20,9 @@ function stream(blocks:Record<string,unknown>[],tool:boolean){
 }
 
 test('正式Anthropic私有续接：真实工具轮/成功跨进程与跨Run，旧 off 预设仍自动续接且无签名外泄',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis与离线ORM解释器；仅平台/Provider网络为替身',timeout:180000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis；仅平台/Provider网络为替身',timeout:180000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
  await f.insert('user_preferences', { user_id: f.ownerId, data_json: JSON.stringify({ tool_injection_mode: 'full' }) })
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,phase=1,emitted=0,mainCalls=0
  const delivered:string[]=[],diagnostics:string[]=[],privateMarker='synthetic-private-anthropic-'
@@ -63,7 +63,7 @@ test('正式Anthropic私有续接：真实工具轮/成功跨进程与跨Run，�
   }}
   baseline=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-anthropic-cleanup']) as string[])
   const start=async()=>{
-   runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+   runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
     mcpRuntime:{async invalidate(){throw Error('本回归不用MCP')}},diagnose:code=>diagnostics.push(code),
     testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'11.22.33.44',family:4}]}}})
    await runtime.start()
@@ -85,7 +85,7 @@ test('正式Anthropic私有续接：真实工具轮/成功跨进程与跨Run，�
   assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM gugu_agent_active_reasoning')).rows[0].n,0)
   const codec=createAgentRunCodec(f.secretKey)
   for(const row of(await f.pool.query('SELECT * FROM agent_run_checkpoints')).rows){
-   const checkpoint=codec.decryptCheckpoint({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},Number(row.version),row.nonce,row.payload)
+   const checkpoint=await f.readCheckpoint(row)
    assert.equal(JSON.stringify(checkpoint).includes(privateMarker),false)
   }
   for(const row of(await f.pool.query('SELECT * FROM agent_run_events')).rows){
@@ -102,9 +102,9 @@ test('正式Anthropic私有续接：真实工具轮/成功跨进程与跨Run，�
 })
 
 for(const protocol of ['openai','ollama'] as const)test(`正式${protocol}私有工具轮：当前Run可恢复但不发布跨Run状态，思考不进入消息或checkpoint`,{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis与离线ORM解释器；平台/Provider网络替身',timeout:180000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis；平台/Provider网络替身',timeout:180000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,mainCalls=0,emitted=false
  const delivered:string[]=[],diagnostics:string[]=[],marker=`synthetic-private-${protocol}-tool`
  try{
@@ -143,16 +143,16 @@ for(const protocol of ['openai','ollama'] as const)test(`正式${protocol}私有
    throw Error('未配置合成平台请求')
   }}
   baseline=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-private-cleanup']) as string[])
-  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
    mcpRuntime:{async invalidate(){throw Error('本回归不用MCP')}},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'11.22.33.44',family:4}]}}})
   await runtime.start()
   await until(async()=>(await f.pool.query("SELECT count(*)::int AS n FROM agent_run_checkpoints WHERE status='completed'")).rows[0].n===1&&delivered.some(text=>text.includes('合成协议公开答复')),
    async()=>({mainCalls,diagnostics,delivered:delivered.length,health:runtime?.health(),checkpoints:(await f.pool.query('SELECT status,phase FROM agent_run_checkpoints')).rows}))
   assert.equal(mainCalls,2)
-  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM provider_reasoning_states')).rows[0].n,0,'Python不支持此协议跨Run私有续接')
+  assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM provider_reasoning_states')).rows[0].n,0,'当前协议不支持跨Run私有续接')
   assert.equal((await f.pool.query('SELECT count(*)::int AS n FROM gugu_agent_active_reasoning')).rows[0].n,0)
   const codec=createAgentRunCodec(f.secretKey)
-  for(const row of(await f.pool.query('SELECT * FROM agent_run_checkpoints')).rows)assert.equal(JSON.stringify(codec.decryptCheckpoint({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},Number(row.version),row.nonce,row.payload)).includes(marker),false)
+  for(const row of(await f.pool.query('SELECT * FROM agent_run_checkpoints')).rows)assert.equal(JSON.stringify(await f.readCheckpoint(row)).includes(marker),false)
   for(const row of(await f.pool.query('SELECT * FROM agent_run_events')).rows)assert.equal(JSON.stringify(codec.decryptEvent({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},row.event_id,Number(row.sequence),row.nonce,row.payload)).includes(marker),false)
   assert.equal(JSON.stringify((await f.pool.query('SELECT content,content_json FROM conversation_messages')).rows).includes(marker),false)
   assert.equal(JSON.stringify(delivered).includes(marker),false);assert.equal(JSON.stringify(diagnostics).includes(marker),false)

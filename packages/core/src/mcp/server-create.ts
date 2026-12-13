@@ -30,7 +30,7 @@ interface StoredServer {
   created_at: Date | string
 }
 
-/** 写入配置并清除旧工具声明快照；旧 Python Manager 下次读取时会据此重新发现工具。 */
+/** 写入配置并清除工具声明快照，下一次读取时重新发现工具。 */
 export function createMcpServerCreator<DB>(db: Kysely<DB>, options: {
   maxServersPerUser: number | null | (() => number | null)
   id(): string

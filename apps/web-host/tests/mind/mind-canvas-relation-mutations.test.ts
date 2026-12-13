@@ -63,7 +63,7 @@ test('canvas relation create keeps owner, Undo, metadata and post-transaction no
   })
 })
 
-test('idempotent relation creation returns existing edge and preserves Python create notification behavior', async () => {
+test('idempotent relation creation returns existing edge and preserves create notification behavior', async () => {
   let publishes = 0
   const runtime: MindRelationCreateRuntime = {
     async transaction(_ownerId, work) {

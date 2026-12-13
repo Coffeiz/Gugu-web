@@ -149,7 +149,7 @@ function cardResponse(row: WorkspaceDirectoryCard) {
   }
 }
 
-/** 注册 Python workspace_directories_router 对应的五条用户接口。 */
+/** 注册工作区目录的用户接口。 */
 export function registerWorkspaceDirectoryRoutes(
   app: FastifyInstance,
   options: WorkspaceDirectoryRouteOptions,
@@ -373,7 +373,7 @@ export function registerWorkspaceDirectoryRoutes(
     return cardResponse(await options.operations.update(ownerId, id, name))
   })
 
-  // Python 当前返回 raw dict（snake_case），而 list/create/update 由响应模型转 camelCase。
+  // 删除预览保留下划线字段，列表、创建和更新响应使用驼峰字段。
   app.get<{ Params: { directory_id: string } }>('/api/v1/workspace-directories/:directory_id/delete-preview', {
     preHandler: options.requireUser,
   }, async (request) => {

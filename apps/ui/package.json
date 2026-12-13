@@ -27,7 +27,6 @@
     "licenses:check": "node ../../scripts/licenses/check-licenses.mjs",
     "test:e2e": "playwright test",
     "test:e2e:stable": "playwright test e2e/smoke.spec.ts e2e/calendar.spec.ts e2e/chat.spec.ts e2e/file-lifecycle.spec.ts e2e/filesystem-phases.spec.ts e2e/mind-canvas-runtime.spec.ts e2e/scheduled-task-ui.spec.ts e2e/scheduled-task-run.spec.ts e2e/theme-divider.spec.ts e2e/page-lifecycle.spec.ts",
-    "gen:types": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/shared/types/api.ts",
     "build:desktop": "vite build --config vite.desktop.config.js"
   },
   "dependencies": {
@@ -109,7 +108,6 @@
     "@vitest/coverage-v8": "4.1.12",
     "esbuild": "^0.28.1",
     "jsdom": "^29.1.1",
-    "openapi-typescript": "^7.13.0",
     "typescript": "~5.6.0",
     "unplugin-auto-import": "^0.18.0",
     "unplugin-vue-components": "^0.27.0",

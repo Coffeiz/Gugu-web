@@ -222,7 +222,7 @@ test('基线或覆盖范围变化时保留旧历史并提交最终回复', async
   }
 })
 
-test('摘要基线指纹与 Python 合成输入的完整 SHA-256 一致', () => {
+test('摘要基线指纹与合成输入的完整 SHA-256 一致', () => {
   assert.equal(canonicalBaselineHash([
     { id: '1', role: 'user', content: '合成问题', content_json: null },
     { id: '2', role: 'assistant', content: '', content_json: [{ type: 'text', text: '合成答案' }] },

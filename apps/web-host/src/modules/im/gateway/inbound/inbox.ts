@@ -99,7 +99,7 @@ function normalize(binding: NodeImBotBinding, value: unknown): ObjectValue {
     platform_user_id: sender, ...(payload.chat_type === 'group' || chatId ? { chat_id: chatId } : {}) }
 }
 
-/** Node专属写入口；不操作Python im:inbound/seen键，也不创建消费者或接管旧Worker。 */
+/** 仅写入网关命名空间，不负责创建或接管消费者。 */
 export function createNodeImInbox(redis: RedisCommandClient, options: { maxLength?: number; maxPayloadBytes?: number } = {}) {
   const maxLength = options.maxLength ?? 10000, maxPayloadBytes = options.maxPayloadBytes ?? 1024 * 1024
   if (!Number.isSafeInteger(maxLength) || maxLength < 1 || maxLength > 1000000 || !Number.isSafeInteger(maxPayloadBytes) || maxPayloadBytes < 1 || maxPayloadBytes > 4 * 1024 * 1024) return invalid()

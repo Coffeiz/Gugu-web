@@ -1,5 +1,4 @@
-import {execFileSync} from 'node:child_process'
-import {resolve} from 'node:path'
+import {activeVoiceTestSettings} from '@gugu/core/agent/config/voice-test'
 import type {LightMyRequestResponse} from 'fastify'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -42,11 +41,10 @@ test('生产Host读取临时语音预设、保持配置原文并随文件更新�
   const protectedBytes=await readFile(path,'utf8')
   const denied=await host.app.inject({method:'PUT',url:`${base}/${id}`,headers,payload:{base_url:'https://other.example.test',api_key:''}});assert.equal(denied.statusCode,422);assert.equal(await readFile(path,'utf8'),protectedBytes)
   const edit=await host.app.inject({method:'PUT',url:`${base}/${id}`,headers,payload:{model:'fun-asr-flash',api_key:''}});assert.equal(edit.statusCode,200);assert.equal(edit.json().item.dashscope_service,'fun-asr');assert.equal(edit.json().item.has_api_key,true)
-  const python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(python)
-  const consume=(model:string)=>assert.equal(execFileSync(python,[resolve('tests/admin/fixtures/voice_config_consumer.py'),'--allow-isolated-test-config',path,model],{cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:resolve('../../backend')},encoding:'utf8'}).trim(),'accepted')
-  consume('fun-asr-flash')
+  const consume=async()=>activeVoiceTestSettings(JSON.parse(await readFile(path,'utf8')))
+  assert.equal((await consume()).model,'fun-asr-flash')
   assert.equal((await host.app.inject({method:'POST',url:`${base}/deactivate`,headers})).statusCode,200)
-  consume('')
+  assert.equal((await consume()).model,undefined)
   assert.equal((await host.app.inject({method:'POST',url:`${base}/${id}/activate`,headers})).json().active_id,id)
   assert.equal((await host.app.inject({method:'DELETE',url:`${base}/${id}`,headers})).json().active_id,'')
   const saved=JSON.parse(await readFile(path,'utf8'));assert.deepEqual(saved.db,{marker:'preserve'});assert.equal(saved.voice_presets.items.length,1)

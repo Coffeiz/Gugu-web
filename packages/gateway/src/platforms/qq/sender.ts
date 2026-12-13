@@ -222,7 +222,7 @@ export function createQqSender(options: {
     async interaction(target: QqTarget, prompt: QqInteractionPrompt, signal?: AbortSignal,authorize?:()=>Promise<boolean>): Promise<QqButtonReceipt> {
       try { validatePrompt(prompt) } catch { return { ...reject(), delivery: 'none', buttonCount: 0 } }
       if (prompt.resolved) return { ...reject(), delivery: 'none', buttonCount: 0 }
-      // 与Python统一出站一致：交互长任务用主动消息，不耗被动回复窗口。
+      // 交互长任务使用主动消息，避免耗尽被动回复窗口。
       const active = { ...target, messageId: undefined }
       const presentation = { ...prompt, ...(prompt.options?.length ? { native_keyboard: true } : {}),
         ...(target.chatType === 'group' && prompt.secret_fields?.length ? { group_secret_blocked: true } : {}) }

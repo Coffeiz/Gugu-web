@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {resolve} from 'node:path'
 import test from 'node:test'
 import {smtpTestMessage} from '@gugu/core/email/smtp-test'
 
-test('SMTP测试邮件与Python实际_build_msg的完整HTML、纯文本、CID图像一致',()=>{
- const python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(python)
- const reference=JSON.parse(execFileSync(python,[resolve('tests/admin/fixtures/smtp_test_message_python.py')],{cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:resolve('../../backend')}}).toString())
+test('SMTP 测试邮件包含纯文本、HTML 和两张可内嵌 PNG',()=>{
  const message=smtpTestMessage()
- assert.deepEqual({...message,images:message.images.map(image=>({cid:image.cid,filename:image.filename,sha256:createHash('sha256').update(Buffer.from(image.base64,'base64')).digest('hex')}))},reference)
+ assert.ok(message.plain.trim())
+ assert.ok(message.subject.trim())
+ assert.equal(message.images.length,2)
+ for(const image of message.images){
+  assert.ok(message.html.includes('cid:'+image.cid))
+  assert.equal(Buffer.from(image.base64,'base64').subarray(1,4).toString(),'PNG')
+ }
 })

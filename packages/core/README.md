@@ -1,6 +1,6 @@
 # @gugu/core
 
-共享 TypeScript 业务能力与 Node 数据运行时，供 Web Host 和桌面 Host 按需装配。2.0 目标以 Node 为唯一运行时；Python 后端仅作为迁移期行为与回归参考，不作为运行时回退。各业务的实际迁移和验收状态以[迁移任务清单](../../docs/refactor/Gugu-2.0-迁移任务清单.md)为准。
+共享 TypeScript 业务能力与 Node 数据运行时。Web Host 注入 PostgreSQL、Redis、HTTP 和网关端口，Desktop 注入 SQLite、IPC 与设备能力。共享规则由 Core 及领域包维护。
 
 认证和用户资料能力已拆到独立包：`@gugu/auth` 提供认证业务、远程认证客户端及契约，`@gugu/users` 提供用户资料、头像等共享能力。Web Host 与 Desktop Host 按需装配这些包；Core 继续接收可信身份，处理各业务自身的归属和授权规则。
 
@@ -29,7 +29,7 @@ IPC 仅暴露明确声明的业务命令，不允许渲染进程指定任意 own
 
 Agent 业务工具注册通过 `@gugu/core/tools/owner` 共用。宿主传入可信授权与领域端口，按实际能力注册 Schema、发现和派发。Web 配置白名单和 PostgreSQL 会话的幂等键生成由 Web Host 装配，Desktop 可提供自己的会话键与本地执行端口。
 
-上述是目标职责，不代表现有业务均已完成共享化、双库适配或端到端验收。新增跨端能力直接遵循该边界；存量按完整业务切片迁移，保留旧 Python 的用户可观察行为与回归作为基准。更详细设计见[架构说明](../../docs/refactor/Gugu-2.0-架构说明.md)。
+新增跨端能力遵循以上边界。各层实际入口见[架构说明](../../docs/architecture/monorepo.md)，测试范围见[测试手册](../../docs/testing/README.md)。
 
 ## 开发与验证
 
@@ -37,11 +37,11 @@ Agent 业务工具注册通过 `@gugu/core/tools/owner` 共用。宿主传入可
 
 ```bash
 npm install --global pnpm@10.15.0
-pnpm --filter @gugu/core install --frozen-lockfile
+corepack pnpm --filter @gugu/core... install --frozen-lockfile
 pnpm --filter @gugu/core test
 ```
 
-包发布编译后的 ESM JS 与声明，运行不需要 TypeScript 加载器或 Python。浏览器/移动宿主可导入 `@gugu/core/contracts`、`/desktop`、`/domain`、`/executor` 契约或 `/executor/policy`；`/local`、`/data`、`/ipc` 与 `/executor/platform` 是 Node 入口。SQLite/PG 驱动和原生执行后端按需加载，不能从 portable 入口隐式导入 MXC、进程或 Electron。
+包发布编译后的 ESM JS 与声明，运行不需要 TypeScript 加载器。浏览器/移动宿主可导入 `@gugu/core/contracts`、`/desktop`、`/domain`、`/executor` 契约或 `/executor/policy`；`/local`、`/data`、`/ipc` 与 `/executor/platform` 是 Node 入口。SQLite/PG 驱动和原生执行后端按需加载，不能从 portable 入口隐式导入 MXC、进程或 Electron。
 
 ```ts
 import { randomUUID } from 'node:crypto'
@@ -75,34 +75,29 @@ pnpm --filter @gugu/core migrate check --database "<本地数据库文件>"
 
 持久收据与业务写入同事务提交。相同操作 ID、方法与参数返回原结果，内容不同则报冲突。进程超时后，可凭操作 ID 查询是否已经提交。
 
-## 分层、差分与真实数据库
+## 分层与真实数据库
 
-`tests/suites.json` 显式记录 marker、layer 和用途；发现文件与清单不一致、选择为空或所需服务/解释器缺失均失败。`process` / `external_service` 自动归入 `slow`，快速层和集成层按 pytest 相同表达式选择。`test` 默认执行快速层及 Node IPC；完整门禁使用 `test:all`，不会把未连接的 PG 当成通过。
+`tests/suites.json` 登记文件、分层和用途，`scripts/run-tests.mjs` 检查清单后运行所选集合。仓库根目录执行以下命令。
 
-```bash
-pnpm --filter @gugu/core test:list
-pnpm --filter @gugu/core test:unit
-pnpm --filter @gugu/core test:ipc
-pnpm --filter @gugu/core typecheck:tests
+```sh
+corepack pnpm --filter @gugu/core test:list
+corepack pnpm --filter @gugu/core typecheck:tests
+corepack pnpm --filter @gugu/core test:unit
+corepack pnpm --filter @gugu/core test:ipc
+corepack pnpm --filter @gugu/core test:parity
 ```
 
-Python 参考测试保留在 `backend/tests/core/`。额外安装 `compat/core-python`，显式指定参考解释器，再执行：
+项目契约使用 [固定样本](tests/fixtures/core-contracts.json) 及真实 Node 业务入口，检查输入、错误、操作序列、备份和恢复。`test:golden` 与 `test:parity` 选择同一套用例。
 
-```bash
-pnpm --filter @gugu/core test:golden
-```
+为 `test:postgres`、`test:integration` 和 `test:all` 配置 `GUGU_CORE_TEST_POSTGRES_URL`，只连接专用测试库。SQLite 与 PostgreSQL 各自运行迁移和业务回归，共同验证归属隔离、事务回滚、时间精度、归档、墓碑和关闭状态。
 
-`GUGU_CORE_GOLDEN_PYTHON` 指向安装了参考包的解释器；`test:parity` 与 `test:golden` 等价。`test:postgres` 必须提供 `GUGU_CORE_TEST_POSTGRES_URL`，连接显式隔离测试库并使用随机临时 schema；不要提供用户部署数据库。`test:integration` / `test:all` 同时要求 PG 与参考解释器，各集合内不重复执行同一文件。根分层、fast、affected 与清单工具已经接入 Core。
-
-共用数据契约在 SQLite/PG 分别覆盖联系人维护、owner 隔离、事务回滚、时间精度、归档/墓碑和关闭状态；Python 对照保护共享语料、维护序列、旧库互读及备份恢复。具体映射及已有严格校验差异见 [回归对照清单](../../docs/testing/node-core-parity.md)。
-
-正式桌面 stdio 位于 `runtime/transport/stdio.ts`，以独占连接防止同一库被多个数据进程并行使用；可注入的进程 IPC 适配复用同一命令/收据契约，不依赖 Electron，也不自动切换传输。Executor 只接受 Host 已建立的授权，实际隔离交给选定后端；不提供无沙箱回退。当前执行去重属于进程内保护，持久 Job/Run 恢复仍属后续 Agent 阶段。
+正式桌面 stdio 位于 `runtime/transport/stdio.ts`，以独占连接防止同一库被多个数据进程并行使用；可注入的进程 IPC 适配复用同一命令/收据契约，不依赖 Electron，也不自动切换传输。Executor 只接受 Host 已建立的授权，实际隔离交给选定后端；不提供无沙箱回退。跨进程恢复依赖持久化运行状态和写操作收据。
 
 v2 ready 声明 `undo_mind_v1` 后，本地 Worker 可在同一事务中提交 Mind 撤销状态与操作收据；相同请求重放不重复返回事件。调用方须保存写请求 UUID，结果未知时查询收据并重读数据。该能力不代表其他资源撤销或桌面 Mind 编辑流程已接通；v1 不开放 Undo。
 
 ## Agent 运行模块
 
-实现按 Python 原职责放在 `agent/runner.ts`、`core.ts`、`models.ts`、`ports.ts`、`context/`、`run/`、`interactions/` 和 `memory/`。原 `agent/harness/` 已移除，不提供旧包导出或转发层。对应测试按职责分布在 `tests/agent/{context,core,run,interactions}/`。Provider、工具及持久 Job、租约与 outbox 通过显式端口接入。详见 [目录职责](src/agent/README.md)。
+共享运行由 `src/agent/runtime.ts` 装配，`runner.ts`、`core.ts` 负责运行和模型轮次。数据契约、生命周期、交互和记忆的边界见 [Agent 目录](src/agent/README.md)。
 
 `@gugu/core/agent` 提供可移植的 Canonical 上下文与 Run 编排；`createCanonicalContextPort` 连接历史准备、稳定引用 checkpoint、工具轮次、交互结果替换和预算/压缩，`createAgentRunner` 协调启动/恢复/取消、工具调度、终态与 outbox。`@gugu/core/executor/runtime` 是现有共用 Executor 的可移植协调器，原 `/executor/platform` 保留同一类的兼容导出；原生后端仍由 Host 显式装配。
 
@@ -110,7 +105,7 @@ v2 ready 声明 `undo_mind_v1` 后，本地 Worker 可在同一事务中提交 M
 
 这些入口不自动创建数据库、连接 Provider、注册工具或接管 Web/IM。生产装配必须实现 owner/session 互斥租约、fenced CAS RunStore、单次交互授权、Provider 归一事件与续接、稳定附件引用、错误清洗和事件发布。`prepareRequest` 必须按 Run 身份恢复同一冻结前缀，不能重启后套用新配置。成功 finalize 的 Canonical delta、用量、摘要水位与 outbox 必须同事务；中间 checkpoint 仅保留可恢复状态，失败不应用待提交压缩，取消只保存允许的中断 delta。工具处于未知状态时只查询收据，不自动重发修改。
 
-完整反思 wire 快照仅保留进程内；Run checkpoint 不含媒体载荷、签名 URL、私有推理或授权材料。续接记录 ID 不是实现完成的证明，真实 Provider/Reasoning/Data 适配及重启恢复仍需独立验收。各 Python 行为与实际 TS 测试状态见 [Harness 映射](../../docs/testing/node-agent-harness-parity.md)，未闭合项不得解释为全部 Agent 已迁移或允许切换生产调用方。
+完整反思请求只保留在进程内。运行检查点不写入媒体载荷、签名 URL、私有推理或授权材料。恢复时按身份、授权版本和当前租约核对持久状态。
 
 ## Provider 协议与 Harness 接线
 
@@ -120,6 +115,6 @@ Node HTTP/DNS/TLS/代理实现单独从 `@gugu/core/providers/node` 导入。可
 
 原生 thinking/signature 和实际请求 wire 仅存在有界进程内状态中，绑定 owner/session/run/model/访问范围；引用过期、进程重启或成功收尾后明确拒绝续接。该实现不是加密的跨进程 ReasoningStore。缓存前缀协调默认只在进程内排序，不共享模型答案；Redis 租约和续租仍需共享 runtime/Host adapter。完整请求探针只交给显式受控 sink，不能直接用于公开日志或用户事件。
 
-Provider 的真实协议逻辑使用注入 HTTP 测试；测试替身只替换外部网络和存储，不能据此宣称已切换 Web/IM/Worker 或完成 BYOK、Tools、RAG、媒体文件探测/转码、数据库/Redis、持久 Job。逐 Python 定义、生产调用点及差异见 [Provider 回归映射](../../docs/testing/node-agent-provider-parity.md)。
+协议测试用注入的 HTTP 服务覆盖请求和响应。生产装配还要验证模型凭据、会话授权、工具选择、媒体访问和任务恢复。具体入口见 [Agent 架构](../../docs/agent/02-ARCHITECTURE.md)。
 
-目标架构、目录职责、迁移 checklist 与当前回归测试对齐任务统一见 [架构与迁移任务清单](../../docs/refactor/Gugu-2.0-架构与迁移任务清单.md)。历史方案和验证记录见 [归档索引](../../docs/refactor/_archive/gugu-2.0/README.md)。
+开发与验收入口见[后端概览](../../docs/backend/OVERVIEW.md)和[数据库迁移](../database/README.md)。

@@ -115,7 +115,7 @@ export function createInMemoryRateLimitCommands(now: () => number = Date.now): R
 }
 
 /**
- * 创建共享 Redis 固定窗口限流器。每个桶首个 INCR 设置一次 TTL；默认 fail-open 与 Python
+ * 创建共享 Redis 固定窗口限流器。每个桶首次递增时设置 TTL。默认放行策略与
  * 认证限流一致，只有明确 failClosed 的调用方会在 Redis 缺失或故障时收到 503。
  */
 function redisFailureCategory(error: unknown): string {
@@ -173,7 +173,7 @@ export function createRedisRateLimiter(
         try { onFailClosedRedisError?.(activeScope, redisFailureCategory(error)) } catch { /* Diagnostics must not alter rate-limit behavior. */ }
         throw unavailableError()
       }
-      // 与 Python 默认认证限流一致：Redis 故障不锁死登录流程。
+      // Redis 故障不能阻断默认登录流程。
     }
   }
 }

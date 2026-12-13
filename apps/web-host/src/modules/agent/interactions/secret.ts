@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { z } from 'zod'
-import { parsePythonInteger } from '../../../http/request.js'
+import { parseRequestInteger } from '../../../http/request.js'
 import { SecretInteractionError } from './secrets.js'
 
 export interface AgentSecretInteractionService {
@@ -30,7 +30,7 @@ export function registerAgentSecretInteractionRoutes(app: FastifyInstance, optio
   service: AgentSecretInteractionService
 }): void {
   async function handle(request: FastifyRequest<{ Params: { prompt_id: string } }>, reply: import('fastify').FastifyReply, cancel: boolean) {
-    const id = parsePythonInteger(request.params.prompt_id)
+    const id = parseRequestInteger(request.params.prompt_id)
     const body = cancel ? null : bodySchema.safeParse(request.body)
     if (id == null || body && !body.success) return reply.code(422).send({ detail: '凭据交互请求无效' })
     try { return await options.service.consume(options.userIdFromRequest(request), id, body?.success ? body.data.values : null) }

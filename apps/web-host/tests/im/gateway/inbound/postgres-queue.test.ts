@@ -73,7 +73,7 @@ test('PostgreSQL 收件跨 worker 重启续接，过期领取不能确认且原�
     assert.equal(await reopened.consume(signal).settleInbound(rowId, original), false)
     assert.equal(await reopened.enqueue(binding, envelope.sealAdmitted(binding, payload)), null)
     worker = createNodeImWorker({ secretKey, inbound: reopened, ingress: createPostgresImIngress({ ...ingressOptions, pool }),
-      batchDelayMs: 1, concurrency: 1, ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+      batchDelayMs: 1, concurrency: 1,
       diagnose: (code, error) => diagnostics.push(error ?? code) })
     await worker.start()
     await until(async () => (await pool.query('SELECT settled_at FROM gugu_im_inbound_queue WHERE id=$1', [rowId])).rows[0]?.settled_at != null)

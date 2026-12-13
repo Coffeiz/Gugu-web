@@ -88,7 +88,7 @@ function urlError(raw:string):string|null {
   if(blocked.has(match[1]!.toLowerCase()))return '该 URL 使用了禁止的危险 Scheme'
   const authority=/^[A-Za-z][A-Za-z0-9+.-]*:\/\/([^/?#]*)/u.exec(raw)?.[1]
   if(authority !== undefined){
-    // 与 Python urlparse 一样拒绝 NFKC 归一化后变为分隔符的字符，
+    // 拒绝 NFKC 归一化后变为分隔符的字符，
     // 防止渲染端与服务端对主机或凭据边界产生不同解释。
     const normalized=authority.replace(/[@:#?]/gu,'').normalize('NFKC')
     if(/[/?#@:]/u.test(normalized))return 'URL 主机格式无效'

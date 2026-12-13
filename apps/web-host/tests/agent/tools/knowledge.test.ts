@@ -76,7 +76,7 @@ test('Host read_knowledge dispatch reads the owner FS and searches the persisten
       input: { keyword: '发布 回滚', scope: 'all' } }, scope)
     assert.deepEqual(all.kind === 'completed' && all.successful && all.value, search.kind === 'completed' && search.value)
 
-    // Python read_knowledge 固定使用 BM25；不能因为 Host 可选 embedding 已配置
+    // read_knowledge 固定使用 BM25；不能因为 Host 可选 embedding 已配置
     // 就暗中改成 hybrid 或发起额外 Provider 请求。
     assert.equal(vectorReads, 0)
     assert.equal(embeddingCalls, 0)

@@ -37,7 +37,7 @@ async function status(transport: ProviderTransport, request: ProviderHttpRequest
   } finally { await response.cancel() }
 }
 
-/** 对已保存模型执行 Python 兼容能力探测；所有网络能力由 Host 的安全 transport 提供。 */
+/** 对已保存模型探测能力。网络请求必须使用宿主提供的安全传输。 */
 export async function probeLlmProviderCapabilities(config: ProviderConfig, transport: ProviderTransport): Promise<ProbeResults> {
   const provider = (config.provider ?? '').trim().toLowerCase()
   if (provider === 'ollama' && (config.ollama_api_mode ?? 'native') === 'native')

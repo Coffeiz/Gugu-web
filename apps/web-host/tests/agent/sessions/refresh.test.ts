@@ -129,7 +129,9 @@ test('PostgreSQL 刷新只递增 epoch 并过期快照，不清空上下文或�
       })
     })
 
+    const before = Date.now()
     assert.deepEqual(await refresh(ownerId, ownId), { id: ownId, context_epoch: 6 })
+    const after = Date.now()
     assert.equal(await refresh(ownerId, foreignId), null)
     const { rows } = await pool.query(
       'SELECT id,user_id,context_epoch,session_context,snapshot_hash,snapshot_expires_at,updated_at FROM conversation_sessions ORDER BY id',
@@ -137,10 +139,10 @@ test('PostgreSQL 刷新只递增 epoch 并过期快照，不清空上下文或�
     assert.equal(rows[0]!.context_epoch, 6)
     assert.deepEqual(rows[0]!.session_context, context)
     assert.equal(rows[0]!.snapshot_hash, 'own-hash')
-    const { rows: expirationRows } = await pool.query<{ expired: boolean }>(
-      'SELECT snapshot_expires_at <= now() AS expired FROM conversation_sessions WHERE id = $1', [ownId],
-    )
-    assert.equal(expirationRows[0]?.expired, true)
+    // 过期时刻取自应用时钟，测试数据库可能运行在不同的主机上。
+    const expires = rows[0]!.snapshot_expires_at.getTime()
+    assert.ok(expires >= before && expires <= after)
+
     assert.ok(new Date(rows[0]!.updated_at).getTime() > new Date(stamp).getTime())
     assert.equal(rows[1]!.context_epoch, 3)
     assert.equal(new Date(rows[1]!.snapshot_expires_at).toISOString(), '2026-12-01T00:00:00.000Z')

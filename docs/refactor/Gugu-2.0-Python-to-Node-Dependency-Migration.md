@@ -1,11 +1,13 @@
 # Gugu 2.0 — Python → Node.js / TypeScript 全量依赖迁移矩阵
 
-> **专题参考**：目标架构与目录职责见[架构说明](Gugu-2.0-架构说明.md)；实施顺序、完成状态与当前任务见[迁移任务清单](Gugu-2.0-迁移任务清单.md)。本表不作为另一份实施路线或完成率清单。
-> **依赖对齐**：Core 与 LoopScope 的 `better-sqlite3` 固定为 13.2.0，类型包固定为 9.6.0；驱动上游使用 SQLite 3.54.1。各目标平台原生制品仍须分别验证，Python 参考后端保持独立依赖。首批 Core 已采用 Kysely、Zod、better-sqlite3、pg 与 Node 26；Drizzle 等并列项保留为原始候选，不代表同时采用。其他依赖只有存在真实迁移调用链及验收结果时才能标为已替换。
-> **桌面路线更新**：目标为 Electron + TS Main/Preload + 独立 Node Core，使用 `electron-builder.yml` 打包；执行契约/策略/平台适配归入 Core `agent/executor/`，桌面 `sandbox/` 只做诊断。旧 Rust Host、依赖与构建配置已清除；Electron 验证切片已实现。目录与剩余验收见[架构说明](Gugu-2.0-架构说明.md)和[迁移任务清单](Gugu-2.0-迁移任务清单.md)。
-> 下文的 PR #116 和 Python 包位置是盘点基线；原 Python Core/Desktop 包当前分别位于 `compat/core-python/`、`compat/desktop-python/`。仍有调用方的 Python 依赖不能直接删除。
+> 这是 2026-11 的依赖盘点。旧服务与兼容包已移除，现行依赖请查阅 [pnpm 工作区](../../pnpm-workspace.yaml)、[锁文件](../../pnpm-lock.yaml)和[许可清单](../../licenses/THIRD-PARTY-NOTICES.md)。
 
-> 状态：技术迁移计划草案（待 PoC 与回归确认）\
+> 对照[当时的架构设计](Gugu-2.0-架构说明.md)和[迁移任务清单](Gugu-2.0-迁移任务清单.md)可查阅各阶段的决策与验收范围。
+> **当时的依赖基线**：Core 与 LoopScope 的 `better-sqlite3` 固定为 13.2.0，类型包固定为 9.6.0；驱动上游使用 SQLite 3.54.1。各目标平台原生制品仍须分别验证。首批 Core 已采用 Kysely、Zod、better-sqlite3、pg 与 Node 26；Drizzle 等并列项保留为原始候选，不代表同时采用。其他依赖只有存在真实迁移调用链及验收结果时才能标为已替换。
+> 桌面端由 Electron 主进程、Preload 与 Node Core 组成。共享执行策略与平台适配由 [Sandbox](../../packages/sandbox/) 提供，运行和构建步骤见[桌面说明](../../apps/desktop/README.md)。
+> 下表保留 PR #116 的包名和历史路径用于追溯。旧版依赖和候选库不属于当前安装步骤。
+
+> 归档类型为技术迁移计划草案。\
 > 基准：`Coffeiz/Gugu-web` PR #116，`codex/core-data-desktop-v2`，提交 `020ed06100bbd1f946ee2f277afa2b537fd64677`\
 > 编制日期：2026-11-11\
 > 目标：以 TypeScript 为统一业务/Agent Core，Node.js 承载 SaaS 和桌面 Runtime，Vue 3 + Vite UI 保留，桌面壳改用 Electron。移动端共享**可移植 TS Core**，不假定可运行完整 Node.js。\
@@ -287,13 +289,13 @@ Core 的 `runtime/transport/stdio.ts` / `ipc.ts` 仅适配传输，复用 `runti
 - [PR #116](https://github.com/Coffeiz/Gugu-web/pull/116)
 - [生产 requirements](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/requirements.txt)
 - [开发 requirements](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/requirements-dev.txt)
-- [Core package](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/packages/core/pyproject.toml)
-- [Desktop host package](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/apps/desktop/pyproject.toml)
+- [Core package](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-core/pyproject.toml)
+- [Desktop host package](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-desktop/pyproject.toml)
 - [RAG Jieba 适配](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/agent/rag/cython_tokenizer.py)
 - [中日文读音](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/app/utils/romaji.py)
 - [音频转码](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/app/core/media_transcode.py)
-- [Core 数据装配](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/packages/core/src/gugu_core/data/unit_of_work.py)
-- [桌面 IPC](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/apps/desktop/native-host/src/core_host.rs)
+- [Core 数据装配](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-core/src/gugu_core/data/unit_of_work.py)
+- [桌面 IPC](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-desktop/src-tauri/src/core_host.rs)
 
 **官方文档/代码参考**
 

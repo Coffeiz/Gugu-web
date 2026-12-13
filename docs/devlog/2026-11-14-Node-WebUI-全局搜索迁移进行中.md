@@ -1,5 +1,7 @@
 # Node WebUI 全局搜索迁移（进行中）
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 把顶栏 `GET /api/v1/search/` 接入 Node WebUI Host 和 PostgreSQL 查询层。此次实现了查询词规范化、OR/AND 过滤、类型筛选、owner 过滤、软删除过滤、基础排序和各结果组投影；工作区文件/文件夹结果会附上已验证的目录路径，MCP 结果不会返回 endpoint 或凭据。

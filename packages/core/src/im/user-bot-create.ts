@@ -25,7 +25,7 @@ export async function insertUserBot<DB>(tx:Kysely<DB>|Transaction<DB>,owner:stri
 export function insertQqBot<DB>(tx:Kysely<DB>|Transaction<DB>,owner:string,input:QqBotInput,encrypted:string):Promise<number>{
  return insertUserBot(tx,owner,{...input,app_id:strip(input.app_id!)},encrypted)
 }
-/** 与 Python IM 渠道失效一致：独立提交，保留旧正文/hash，仅让下一轮重建。 */
+/** 渠道快照失效独立提交，保留旧正文与哈希，下一轮重建。 */
 export async function invalidateOwnerImSnapshots<DB>(db:Kysely<DB>,ownerId:string):Promise<number>{
  const owner=dataContext(ownerId).ownerId
  const result=await sql<{id:number}>`UPDATE conversation_sessions SET snapshot_expires_at=clock_timestamp(),context_epoch=COALESCE(context_epoch,0)+1 WHERE user_id=${owner} AND source IN ('feishu','qq','wechat','telegram') RETURNING id`.execute(db)
@@ -46,10 +46,10 @@ export function createQqBotCreator<DB>(db:Kysely<DB>,options:QqBotCreationOption
    const encrypted=await options.encrypt(strip(input.app_secret!))
    return insertQqBot(tx,owner,input,encrypted)
   })
-  // 与 Python commit→refresh→publish→投影一致，发布失败不撤销已经持久化的凭据。
+  // 先提交，再刷新、发布和投影。发布失败不撤销已经持久化的凭据。
   const response=(await read(owner)).items.find(item=>item.id===id)!
   if(!response)throw new Error('机器人刷新失败')
-  try{await invalidateOwnerImSnapshots(db,owner)}catch{/* Python 的渠道失效为 best-effort；后续仍发布资源变更。 */}
+  try{await invalidateOwnerImSnapshots(db,owner)}catch{/* 快照失效失败不回滚已提交的绑定。 */}
   try{await options.publishChanged(owner)}catch{/* live 不可用不撤销已提交创建。 */}
   return response
  }

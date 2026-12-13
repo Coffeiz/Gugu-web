@@ -3,24 +3,25 @@ import test from 'node:test'
 import {randomUUID} from 'node:crypto'
 import {mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join,resolve} from 'node:path'
-import {execFileSync} from 'node:child_process'
+import {join} from 'node:path'
+import { initializeTestDatabase } from '../../../helpers/postgres.js'
+import {renderEmailPreview} from '@gugu/core/email-preview'
 import {createServer} from 'node:net'
 import type {LightMyRequestResponse} from 'fastify'
 import {Pool} from 'pg'
 import {startServer} from '../../../../src/main.js'
 import {signedUserToken} from '../../../helpers/auth.js'
-const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_WEBUI_TEST_PYTHON
+const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
-test('生产Host完整邮件预览经真实管理员认证，10色板HTML/plain/图片与Python相同，无SMTP或Redis', {skip:(!databaseUrl||!python)&&'需要隔离PG与显式Python'},async()=>{
+test('生产Host完整邮件预览经真实管理员认证，10色板HTML/plain/图片与渲染结果一致，无SMTP或Redis', {skip:!databaseUrl&&'需要隔离 PostgreSQL'},async()=>{
  const schema=`email_preview_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:databaseUrl,max:1}),root=await mkdtemp(join(tmpdir(),'gugu-email-preview-'))
  await admin.query(`CREATE SCHEMA "${schema}"`)
  const scoped=new URL(databaseUrl!);scoped.searchParams.set('options',`-c search_path=${schema}`)
  const pool=new Pool({connectionString:scoped.toString(),max:2}),owner=randomUUID(),secret='synthetic-email-preview-secret'
  let host:Awaited<ReturnType<typeof startServer>>|undefined
- const env={...process.env,GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:join(root,'config.json'),PYTHONPATH:'.'}
+ const env={GUGU_CONFIG_OVERRIDE_FILE:join(root,'config.json')}
  try{
-  await pool.query(execFileSync(python!,['-c',"from app.models import User,AuditLog; from sqlalchemy.schema import CreateTable; from sqlalchemy.dialects import postgresql; print(';'.join(str(CreateTable(model.__table__).compile(dialect=postgresql.dialect())) for model in [User,AuditLog]))"],{encoding:'utf8',cwd:resolve('../../backend'),env}))
+  await initializeTestDatabase(pool)
   await pool.query("INSERT INTO users(id,username,email,hashed_password,is_active,account_status,security_version,is_developer,created_at) VALUES($1,'小北','synthetic-preview@example.invalid','synthetic-not-a-password',true,'active',1,false,clock_timestamp())",[owner])
   await writeFile(env.GUGU_CONFIG_OVERRIDE_FILE,'{}')
   const socket=createServer();await new Promise<void>(resolve=>socket.listen(0,'127.0.0.1',resolve));const address=socket.address();assert.ok(address&&typeof address!=='string');await new Promise<void>(resolve=>socket.close(()=>resolve()))
@@ -31,10 +32,9 @@ test('生产Host完整邮件预览经真实管理员认证，10色板HTML/plain/
   const login:LightMyRequestResponse=await host.app.inject({method:'POST',url:'/api/v1/admin/auth/login',payload:{username:'synthetic-admin',password:'synthetic-password'}})
   assert.equal(login.statusCode,200);const headers={authorization:`Bearer ${login.json().access_token}`}
   const drafts=[];for(const theme of ['light','dark'])for(const palette of ['cafe','neutral','red','blue','green'])drafts.push({...base,theme,palette})
-  const expected=JSON.parse(execFileSync(python!,['-c',"import asyncio,json,sys;from app.api.v1.email_admin import EmailDraft,preview_email;print(json.dumps([asyncio.run(preview_email(EmailDraft.model_validate(value))) for value in json.load(sys.stdin)]))"],{encoding:'utf8',input:JSON.stringify(drafts),maxBuffer:8*1024*1024,cwd:resolve('../../backend'),env}))
-  for(const [index,payload] of drafts.entries()){
+  for(const payload of drafts){
    const response:LightMyRequestResponse=await host.app.inject({method:'POST',url,payload,headers})
-   assert.equal(response.statusCode,200,response.body.slice(0,150));assert.deepEqual(response.json(),expected[index])
+   assert.equal(response.statusCode,200,response.body.slice(0,150));assert.deepEqual(response.json(),renderEmailPreview(payload))
   }
   const unsafe:LightMyRequestResponse=await host.app.inject({method:'POST',url,payload:{...base,actions:[{label:'打开',url:'javascript:alert(1)'}]},headers})
   assert.equal(unsafe.statusCode,400);assert.deepEqual(unsafe.json(),{detail:'操作链接只支持 http、https 或 mailto 协议'})

@@ -1,25 +1,23 @@
+import { initializeImDatabase, readGatewayCredentials } from '../../helpers/im.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {randomUUID} from 'node:crypto'
 import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
-import {execFileSync} from 'node:child_process'
 import {Pool} from 'pg'
 import {createPostgresRuntime} from '../../../../../packages/core/src/data/postgres.js'
 import {createQqBotCreator,invalidateOwnerImSnapshots} from '../../../../../packages/core/src/im/user-bot-create.js'
 import {encryptEncryptedString,decryptEncryptedString} from '../../../src/adapters/security/encrypted-string.js'
-const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_WEBUI_TEST_PYTHON
+const databaseUrl=process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
-test('QQ创建实际加密持久化、owner并发隔离，Python gateway读取及IM快照失效协议', {skip:(!databaseUrl||!python)&&'需要隔离PG与显式Python'},async()=>{
+test('QQ创建实际加密持久化、owner并发隔离，网关读取及IM快照失效协议', {skip:(!databaseUrl)&&'需要隔离PG'},async()=>{
  const schema=`qq_create_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:databaseUrl,max:1}),root=await mkdtemp(join(tmpdir(),'gugu-qq-create-')),owner=randomUUID(),other=randomUUID(),secret='synthetic-qq-encryption-secret'
  await admin.query(`CREATE SCHEMA "${schema}"`)
  const pool=new Pool({connectionString:databaseUrl,options:`-c search_path=${schema}`,max:4}),runtime=await createPostgresRuntime({url:databaseUrl!,schema}),db=runtime.db,override=join(root,'config.json')
  await writeFile(override,JSON.stringify({secret_key:secret,im:{qq:true}}))
- const env={...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:override,TEST_SCHEMA:schema,TEST_OWNER:owner,TEST_OTHER:other,TEST_SECRET:secret}
- const bridge=(action:string,extra:Record<string,string>={})=>JSON.parse(execFileSync(python!,[resolve('../../compat/support/qq_bot_create.py'),action],{encoding:'utf8',cwd:resolve('../../backend'),env:{...env,...extra},timeout:20000}))
  try{
-  bridge('setup')
+  await initializeImDatabase(pool,owner,other)
   let enabled=true,publications=0
   const create=createQqBotCreator(db,{encrypt:value=>encryptEncryptedString(secret,value),decrypt:value=>decryptEncryptedString(secret,value),platforms:()=>enabled?['qq']:[],publishChanged:async who=>{assert.equal(who,owner);assert.equal((await pool.query("SELECT count(*)::int AS n FROM user_bots WHERE user_id=$1 AND platform='qq'",[owner])).rows[0].n,1);publications++}})
   enabled=false;await assert.rejects(()=>create(owner,{app_id:'',app_secret:''}),(e:any)=>e.code==='platform_disabled');enabled=true
@@ -31,16 +29,9 @@ test('QQ创建实际加密持久化、owner并发隔离，Python gateway读取�
   assert.equal(actual.value.name,input.name);assert.equal(actual.value.app_id,'synthetic-app');assert.doesNotMatch(JSON.stringify(actual.value),/synthetic-qq-secret/);assert.equal(publications,1)
   const raw=(await pool.query('SELECT app_secret FROM user_bots WHERE id=$1',[actual.value.id])).rows[0].app_secret
   assert.match(raw,/^gcm1:/);assert.equal(decryptEncryptedString(secret,raw),'synthetic-qq-secret')
-  const pythonResult=bridge('consume',{TEST_BOT:String(actual.value.id)})
-  // 旧 Python API 会把退役的文件读取权限补回响应。
-  pythonResult.response.group_allowed_tools=pythonResult.response.group_allowed_tools.filter((tool:string)=>tool!=='read_file')
   assert.ok(!actual.value.group_allowed_tools.includes('read_file'))
-  assert.deepEqual(actual.value,pythonResult.response);assert.equal(pythonResult.gateway_secret_sha,pythonResult.expected_secret_sha);assert.equal(pythonResult.gateway_app_id,'synthetic-app');assert.equal(pythonResult.gateway_owner,owner)
+  assert.deepEqual(await readGatewayCredentials(pool,secret,owner,'qq'),{appId:'synthetic-app',appSecret:'synthetic-qq-secret'})
   const rows=(await pool.query('SELECT source,context_epoch,snapshot_hash,session_info_hash,snapshot_expires_at<clock_timestamp() AS expired FROM conversation_sessions WHERE user_id=$1 ORDER BY source',[owner])).rows
-  const baseline=bridge('reference',{TEST_INPUT:JSON.stringify(input)})
-  baseline.response.group_allowed_tools=baseline.response.group_allowed_tools.filter((tool:string)=>tool!=='read_file')
-  const {id:nodeId,...nodeResponse}=actual.value,{id:pythonId,...pythonResponse}=baseline.response
-  assert.ok(nodeId);assert.ok(pythonId);assert.deepEqual(nodeResponse,pythonResponse);assert.deepEqual(rows,baseline.snapshots);assert.equal(baseline.publications,1)
   for(const row of rows){assert.equal(row.context_epoch,row.source==='web'?4:5);assert.equal(row.expired,row.source!=='web');assert.equal(row.snapshot_hash,'synthetic-snapshot');assert.equal(row.session_info_hash,'synthetic-session')}
   assert.equal((await pool.query('SELECT context_epoch FROM conversation_sessions WHERE user_id=$1',[other])).rows[0].context_epoch,4)
   assert.equal(await invalidateOwnerImSnapshots(db,other),1)

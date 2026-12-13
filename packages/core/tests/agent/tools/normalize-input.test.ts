@@ -36,7 +36,7 @@ describe('公开工具schema驱动的有限输入兼容', () => {
       changes: [{ file_id: 7, enabled: true, content: '42' }], unknown: '#99' })
     expect(input).toEqual(saved)
   })
-  it('Python空白归一保留BOM并剥离C0，Unicode十进制数字按基准归一', () => {
+  it('空白归一保留BOM并剥离C0，Unicode十进制数字按基准归一', () => {
     expect(normalizeToolInput(definition(), { project_id: '\u001c#3\u001f', archived: '\u001eTRUE\u001f', summary: null }))
       .toEqual({ project_id: 3, archived: true, summary: null })
     expect(normalizeToolInput(definition(), { project_id: '\ufeff3', archived: '\ufefffalse', summary: 0 }))

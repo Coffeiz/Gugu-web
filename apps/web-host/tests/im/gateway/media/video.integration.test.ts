@@ -5,17 +5,16 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {test} from 'node:test'
 import type {ProviderTransport} from '@gugu/core/providers'
-import {createAgentRunCodec} from '@gugu/core/agent/run/codec'
 import {createNodeImHostRuntime} from '../../../../src/modules/im/gateway/bootstrap.js'
 import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-stream-commands.js'
 import {createImProductionFixture} from '../production.fixtures.js'
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield value instanceof Uint8Array?value:Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成轮询停止'));else signal.addEventListener('abort',()=>reject(Error('合成轮询停止')),{once:true})})}
 for(const mode of ['openai','minimax','unsupported'] as const)test(`正式视频bootstrap/${mode}：平台文件→真实探测→Provider视频协议/上传→Harness→稳定checkpoint`,{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis、ffmpeg与离线ORM解释器',timeout:120000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis、ffmpeg',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,previous:Set<string>|undefined,polls=0,uploads=0,mainCalls=0
  const delivered:string[]=[],diagnostics:string[]=[]
  try{
@@ -60,14 +59,14 @@ for(const mode of ['openai','minimax','unsupported'] as const)test(`正式视频
    throw Error('未配置的合成平台请求')
   }}
   previous=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-video-cleanup']) as string[])
-  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
    mcpRuntime:{async invalidate(){throw Error('不用MCP')}},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'11.22.33.44',family:4}]}}})
   await runtime.start()
   for(let i=0;i<500;i++){if(delivered.length&&(await f.pool.query("SELECT 1 FROM agent_run_checkpoints WHERE status='completed'")).rowCount===1)break;await delay(40)}
   assert.equal(delivered.length,1,JSON.stringify({diagnostics,health:runtime.health(),uploads,mainCalls,delivered}));assert.match(delivered[0]!,/合成视频处理结果/)
   assert.equal(mainCalls,1);assert.equal(uploads,mode==='minimax'?1:0,'同一Run多次hydrate必须复用已授权上传引用')
   const row=(await f.pool.query('SELECT user_id,session_id,run_id,version,nonce,payload FROM agent_run_checkpoints')).rows[0]!
-  const checkpoint=createAgentRunCodec(f.secretKey).decryptCheckpoint({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},Number(row.version),row.nonce,row.payload)
+  const checkpoint=await f.readCheckpoint(row)
   assert.ok(!JSON.stringify(checkpoint).includes(bytes.toString('base64')));assert.ok(!JSON.stringify(checkpoint).includes('mm_file://'))
   if(mode!=='unsupported')assert.match(JSON.stringify(checkpoint),/attachment_ref/)
   if(mode==='minimax'){const keys=await redis.sendCommand(['EVAL','return redis.call("KEYS",ARGV[1])','1','synthetic-cache-list','im:node:video-upload:*']) as string[];assert.equal(keys.length,1);assert.ok(!String(await redis.sendCommand(['GET',keys[0]!])).includes('synthetic-video-id'))}

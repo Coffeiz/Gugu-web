@@ -73,7 +73,7 @@ test('运维摘要按日合并工具、安全、邮件和文件系统授权计�
   } finally { await ctx.close() }
 })
 
-test('days 与 FastAPI 一致限制 1 到 14 并在越界前不读取 Redis', async () => {
+test('days 限制在 1 到 14 并在越界前不读取 Redis', async () => {
   const ctx = setup()
   try {
     for (const days of ['0', '15', '1.5', 'bad']) {

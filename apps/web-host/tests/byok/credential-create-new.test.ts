@@ -55,25 +55,19 @@ test('创建凭据时保留通用模型默认绑定、隔离 owner 并回滚失�
  }finally{await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end()}
 })
 
-test('正式 PG 模型和 Python 创建 handler 同语义', {skip:!process.env.GUGU_WEBUI_TEST_DATABASE_URL||!process.env.GUGU_CORE_GOLDEN_PYTHON},async()=>{
- const {Pool}=await import('pg'),{randomUUID}=await import('node:crypto'),{execFileSync}=await import('node:child_process')
+test('正式数据库迁移后凭据密文可读，并发创建只保留一个生效绑定', {skip:!process.env.GUGU_WEBUI_TEST_DATABASE_URL&&'需要隔离 PG'},async()=>{
+ const {Pool}=await import('pg'),{randomUUID}=await import('node:crypto'),{initializeTestDatabase}=await import('../helpers/postgres.js')
  const {createByokEnvelope}=await import('../../src/modules/byok/crypto.js'),{mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path')
  const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL!,schema=`byok_formal_${randomUUID().replaceAll('-','')}`,dir=await mkdtemp(join(tmpdir(),'byok-formal-'))
  const admin=new Pool({connectionString:url,max:1});await admin.query(`CREATE SCHEMA "${schema}"`)
  const pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:4})
  try{
-  const env={...process.env,BYOK_TEST_PG:url.replace(/^postgresql:/,'postgresql+asyncpg:'),BYOK_TEST_SCHEMA:schema,CREDENTIALS_MASTER_KEY:'synthetic-formal-key',CREDENTIALS_MASTER_KEY_FILE:join(dir,'master'),GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:join(dir,'missing'),PYTHONPATH:'.'}
-  const py=JSON.parse(execFileSync(process.env.GUGU_CORE_GOLDEN_PYTHON!,['../apps/web-host/tests/byok/fixtures/create_python.py'],{cwd:'../../backend',env,encoding:'utf8',timeout:60000}))
-  await byokBindings.apply(pool)
+  await initializeTestDatabase(pool,'00000000-0000-4000-8000-000000000072')
   const envelope=createByokEnvelope({keyFile:join(dir,'master'),version:1,masterKey:'synthetic-formal-key'})
   const transaction=async<T>(work:(q:(sql:string,v:readonly unknown[])=>Promise<{rows:Record<string,any>[]}>)=>Promise<T>)=>{const client=await pool.connect();try{await client.query('BEGIN');const result=await work((sql,v)=>client.query(sql,[...v]));await client.query('COMMIT');return result}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}
   const create=createCredentialCreator({transaction,enabled:()=>true,encrypt:envelope.encrypt})
   const result=await create('00000000-0000-4000-8000-000000000072',{provider:'local',capability:'embedding',value:'',dimensions:32})
-  for(const key of ['provider','api_format','capability','base_url','model','max_tokens','context_tokens','thinking','reasoning_effort','reasoning_persistence','web_search_enabled','image','video','audio','image_detail','dimensions','enabled','has_value','last_verified_at'])assert.deepEqual(result[key],py[key],key)
-  const pythonStored=(await pool.query('SELECT encrypted_value,nonce,encrypted_data_key,key_version FROM user_provider_credentials WHERE user_id=$1',['00000000-0000-4000-8000-000000000071'])).rows[0]
-  assert.equal(await envelope.decrypt({ciphertext:pythonStored.encrypted_value,nonce:pythonStored.nonce,encryptedDataKey:pythonStored.encrypted_data_key,keyVersion:pythonStored.key_version}),'')
-  const verified=JSON.parse(execFileSync(process.env.GUGU_CORE_GOLDEN_PYTHON!,['../apps/web-host/tests/byok/fixtures/create_python.py'],{cwd:'../../backend',env:{...env,BYOK_TEST_VERIFY:'1'},encoding:'utf8',timeout:60000}))
-  assert.equal(verified.value,'')
+  assert.equal(result.capability,'embedding');assert.equal(result.dimensions,32);assert.equal(result.has_value,true);assert.equal('encrypted_value' in result,false)
   const stored=(await pool.query('SELECT encrypted_value,nonce,encrypted_data_key,key_version FROM user_provider_credentials WHERE id=$1',[result.id])).rows[0]
   assert.equal(await envelope.decrypt({ciphertext:stored.encrypted_value,nonce:stored.nonce,encryptedDataKey:stored.encrypted_data_key,keyVersion:stored.key_version}),'')
   const owner='00000000-0000-4000-8000-000000000072'
@@ -83,8 +77,8 @@ test('正式 PG 模型和 Python 创建 handler 同语义', {skip:!process.env.G
   try{
    const response=await app.inject({method:'POST',url:'/api/v1/byok',headers:{authorization:'synthetic'},payload:{provider:'local',capability:'embedding',value:'host-synthetic'}})
    assert.equal(response.statusCode,200);assert.equal(response.body.includes('host-synthetic'),false)
-   const hostVerified=JSON.parse(execFileSync(process.env.GUGU_CORE_GOLDEN_PYTHON!,['../apps/web-host/tests/byok/fixtures/create_python.py'],{cwd:'../../backend',env:{...env,BYOK_TEST_VERIFY:'1'},encoding:'utf8',timeout:60000}))
-   assert.equal(hostVerified.value,'host-synthetic')
+   const saved=(await pool.query('SELECT encrypted_value,nonce,encrypted_data_key,key_version FROM user_provider_credentials WHERE user_id=$1 AND id=$2',[owner,response.json().id])).rows[0]
+   assert.equal(await envelope.decrypt({ciphertext:saved.encrypted_value,nonce:saved.nonce,encryptedDataKey:saved.encrypted_data_key,keyVersion:saved.key_version}),'host-synthetic')
   }finally{await app.close()}
   await Promise.all([create(owner,{provider:'local',capability:'embedding',value:'a'}),create(owner,{provider:'local',capability:'embedding',value:'b'})])
   assert.equal((await pool.query("SELECT count(*)::int n FROM user_provider_credentials WHERE user_id=$1 AND capability='embedding' AND enabled",[owner])).rows[0].n,1)

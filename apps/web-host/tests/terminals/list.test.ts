@@ -50,7 +50,7 @@ test('认证终端列表经过 Host 偏好与 MXC 适配进入 Core，并返回 
   } finally { await app.close(); await db.destroy() }
 })
 
-test('Host 列表适配保留 Python 的 Shell 403 错误语义', async () => {
+test('Host 列表适配保留 Shell 403 错误语义', async () => {
   const native = new Database(':memory:')
   const db = new Kysely({ dialect: new SqliteDialect({ database: native }) })
   native.exec(`CREATE TABLE terminal_sessions(id TEXT,owner_id TEXT,session_id INTEGER,workspace_id INTEGER,run_id TEXT,name TEXT,source TEXT,mode TEXT,status TEXT,shell_mode TEXT,network_profile TEXT,last_sequence INTEGER,output_chars INTEGER,pty_pid INTEGER,pty_sandbox_id TEXT,pty_cols INTEGER,pty_rows INTEGER,created_at TEXT,updated_at TEXT,closed_at TEXT); CREATE TABLE terminal_events(terminal_id TEXT,sequence INTEGER);`)

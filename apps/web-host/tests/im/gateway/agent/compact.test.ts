@@ -5,11 +5,11 @@ import {createConfiguredImAgentProviderBinding} from '../../../../src/modules/im
 import {createPostgresImAccess} from '../../../../src/modules/im/gateway/inbound/access.js'
 import {createImProductionFixture} from '../production.fixtures.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON,redisUrl=process.env.GUGU_WEBUI_TEST_REDIS_URL
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_WEBUI_TEST_REDIS_URL
 test('真实当前配置/PG/Web绑定历史/静态来源→ProviderRuntime摘要branch→原子summary与compaction用量，无旧IM Run也可用',{
- skip:!(databaseUrl&&python&&redisUrl)&&'需隔离PG/Redis及POSIX配置锁运行时',timeout:120000,
+ skip:!(databaseUrl&&redisUrl)&&'需隔离PG/Redis及POSIX配置锁运行时',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!})
+ const f=await createImProductionFixture({databaseUrl,})
  try{
   const session=await f.insert('conversation_sessions',{user_id:f.ownerId,title:'旧Web历史',source:'web',last_message_seq:32,execution_state:'idle'})
   for(let i=1;i<=32;i++)await f.insert('conversation_messages',{session_id:session.id,conversation_seq:i,role:i%2?'user':'assistant',content:`合成保留事实${i}`})

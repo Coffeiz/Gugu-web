@@ -245,7 +245,7 @@ export function createPostgresImSecretInput(pool: Pick<Pool, 'connect'>, ports: 
       return result
     } catch { signal.throwIfAborted(); throw new ImSecretInputError() }
   }
-  /** 仅清理有Node交互绑定的到期stage，不清理Python消费者的运行状态。 */
+  /** 仅清理有对应交互绑定的到期暂存项。 */
   async function cleanupExpired(limit = 100): Promise<number> {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new RangeError('凭据清理批量无效')
     try {

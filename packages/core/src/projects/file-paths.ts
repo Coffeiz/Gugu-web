@@ -103,7 +103,7 @@ function folderPathFromStorageKey(ownerId: string, file: ProjectTrashFile): stri
   return logical.slice(scopeLength, -1).map(safeName).join('/')
 }
 
-/** Python `original_path` 关系读取语义：Workspace 严格，MindMap/Project 缺失时保留空名称，坏 folder chain 为空路径。 */
+/** `original_path` 关系读取语义：Workspace 严格，MindMap/Project 缺失时保留空名称，坏 folder chain 为空路径。 */
 export function createProjectTrashOriginalStorageKeyResolver(
   reader: ProjectTrashPathMetadataReader,
 ): OriginalProjectFileKey {
@@ -154,7 +154,7 @@ export function projectOriginalStorageKey(
   })
 }
 
-/** Python files.trash.py 中本地回收站 key 的纯函数等价实现。 */
+/** 生成本地回收站的存储键。 */
 export function projectFileTrashKey(ownerId: string, file: ProjectTrashFile): string {
   return trashKey(ownerId, file)
 }

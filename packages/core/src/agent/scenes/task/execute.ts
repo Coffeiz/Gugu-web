@@ -129,7 +129,7 @@ function allDeliveriesSucceeded(channels: readonly string[], result: Record<stri
     && (result[label] === '已发送' || result[label] === '已保存（实时提示失败）'))
 }
 
-/** 按 Python 定时执行规则最多重试一次，再将末轮正文和附件交给投递端口。 */
+/** 定时执行最多重试一次，再将末轮正文和附件交给投递端口。 */
 export function createScheduledTaskExecution<Artifact>(ports: ScheduledTaskExecutionPorts<Artifact>) {
   const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: ports.timeZone,
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

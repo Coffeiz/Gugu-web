@@ -13,7 +13,7 @@ export type ScheduledTaskSourceRecord = {
   scope: RagSearchScope;
 };
 
-/** 定时任务适配器：固定四行结构，空 payload 也保留换行（与 Python 方言一致）。 */
+/** 定时任务适配器：固定四行结构，空 payload 也保留换行。 */
 export const scheduledTaskAdapter: SourceAdapter<ScheduledTaskSourceRecord> = {
   sourceType: "scheduled_task",
   toDocuments(records): RagDocument[] {

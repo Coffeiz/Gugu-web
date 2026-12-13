@@ -1,25 +1,11 @@
-# Agent System Overview
+# Gugu Agent overview
 
-Gugu Agent is the unified conversation execution layer. It accepts requests from Web, QQ, WeChat, Feishu, Telegram, and scheduled jobs, loads user and session context, selects model capabilities, executes tools when needed, persists structured results, and returns channel-specific output.
+[Index](00-INDEX.md) · [简体中文](../01-OVERVIEW.md)
 
-The web UI and IM gateways are input/output adapters, not the Agent itself. Model providers are execution adapters. The Agent core owns context, tools, skills, task loops, interaction state, and persistence.
+Web, Desktop, linked IM accounts and scheduled triggers can start a Run. The host authenticates the caller, resolves the session and workspace, and supplies the models, data and tools authorized for this Run to the [shared runtime](../../../packages/core/src/agent/README.md).
 
-## Runtime Boundary
+## Following a request
 
-- Vue 3 and TypeScript provide the frontend and browser workflows.
-- Python, FastAPI, SQLAlchemy, PostgreSQL, and Redis provide business APIs, persistence, workers, and orchestration.
-- backend/agent owns routing, context, providers, tools, skills, memory, RAG, and interactions.
-- TypeScript services provide independent LoopScope, file-sync, and canvas-rendering workers. RAG is implemented in Python/Cython; TypeScript is not a complete Agent backend.
-- sandboxd and Docker enforce Shell execution boundaries, permissions, and quotas.
+For a request to summarize project progress in a note, the host first records the message and Run. Admission receipts distinguish retries of the same client message. Core assembles context and publishes the available tools. The model can then query projects and request a note write. The executor checks arguments, permissions and required confirmations. An interaction can pause the Run. The host persists events and delivers the result to a client or IM channel.
 
-## Core Capabilities
-
-A Run may contain multiple model Rounds, tool calls, tool results, retries, and user interactions. Tool calls require schema validation, permission checks, and confirmation where needed. Canonical history is the semantic source of truth; channels and providers only adapt its representation.
-
-Snapshot, History, Memory, Knowledge, RAG, current messages, and capability metadata are assembled by one context pipeline. Memory stores user-related long-term information; Knowledge stores project, system, rule, and reference conclusions.
-
-## High-Level Flow
-
-channel input -> gateway/router -> conversation session -> context assembly -> RAG and capability filtering -> model round -> guarded tool execution or final response -> persistence -> channel output -> LoopScope and usage records
-
-User ownership, dangerous-operation confirmation, sandbox scope, quotas, and system configuration are enforced by backend code, not by model instructions.
+Start with [architecture](02-ARCHITECTURE.md) for host differences, [discovery](05-TOOLS-AND-SKILLS.md) for missing tools, [interactions](09-MESSAGE-PROTOCOL.md) for pending questions and [recovery](10-RELIABILITY.md) for interrupted work. See the [Web Host](../../../apps/web-host/README.md) and [Desktop](../../../apps/desktop/README.md) guides for setup.

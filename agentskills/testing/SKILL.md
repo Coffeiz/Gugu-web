@@ -58,7 +58,7 @@ description: Node.js 后端、Vitest 与 Playwright 测试约定，涵盖测试�
 - Desktop Host 用例从 `apps/desktop/.tools/agent/runtime.mjs` 取运行时装配，该产物由 `apps/desktop/scripts/build-agent-runtime.mjs` 从 `src/` 打包生成。改动 `apps/desktop/src/main/` 或 `packages/core/src/` 后必须先重建该产物再跑用例；否则测的是上一版代码，会出现与源码无关的假回归或假通过。
 - 测试不得读取或写入用户 `.env`、`config.override.json`、真实数据库、真实存储或运行中用户数据。文件与沙盒测试使用临时目录和合成身份；PostgreSQL 集成测试使用专用测试连接、随机 schema，并只清理本次创建的 schema。
 - 诊断、基准和冒烟脚本默认拒绝真实数据库、模型或存储副作用；仅在明确授权并提供专用危险开关后运行。只读脚本也应使用合成身份或临时数据。
-- Python 后端历史测试不是 Node 后端的常规验收门。只有明确核对旧行为或数据迁移时才可作为只读参考；新行为必须由 Node 测试验证，不以旧 Python 测试通过作为交付条件。
+- 后端测试直接使用 Node 和正式迁移。按 `docs/testing/README.md` 配置隔离数据库与 Redis，覆盖行为、数据和权限契约，禁止依赖独立参考服务或业务数据。
 - 测试完成后检查 `git status --short` 和必要的临时存储目录，确保没有生成应被提交的运行时数据；不要清理无法确认归属的用户目录。
 
 ## TypeScript 单测（Core 与前端）
@@ -79,7 +79,7 @@ Node Core 以 `tests/suites.json` 显式分类，提供 unit/integration/ipc/pos
 - CRAP 复杂度/覆盖率报告和变异测试不属于自动 CI，不由 push、PR 或发布流水线触发。
 - 由维护者每季度手动运行；触及登记范围的重大重构或发布前可额外运行。使用各自文档中的显式范围和命令，并审查报告中的风险项。
 - 这些检查是补充性的质量评估，不替代 Node 后端回归、Vitest 或 E2E；现有自动 CI 测试范围保持不变。
-- 变异测试范围和源码→测试映射以 `scripts/quality/mutation_scope.json` 为准；该质量报告工具目前由 Python 脚本实现，手动入口为 `python3 scripts/quality/mutation_report.py --language typescript`。仅运行 TypeScript 范围，报告输出到 `docs/reports/`，同日重跑须显式 `--overwrite`。此脚本是维护工具，不代表 Python 后端是开发目标。
+- 变异测试范围和源码→测试映射以 `scripts/quality/mutation_scope.json` 为准；该质量报告工具目前由 Python 脚本实现，手动入口为 `python3 scripts/quality/mutation_report.py`。仅运行 TypeScript 范围，报告输出到 `docs/reports/`，同日重跑须显式 `--overwrite`。脚本仅用于维护报告。
 - 如需保留同日基线并另存复跑，可传 `--report-dir docs/reports/<run-name>`；只允许写入 `docs/reports/` 内。
 - 变异报告必须把 killed、survived、timeout、编译/运行错误、无覆盖、等价和未检查状态分开。未运行、未覆盖或编译失败的变异不得计入 killed；只有完成行为审查后才能登记等价变异。
 - CRAP 目标预算为 5 分钟，单种语言的变异测试目标预算为 10 分钟；超预算优先排查环境和显式范围，不接入 CI 或放宽异常统计。

@@ -1,6 +1,6 @@
 export interface McpCredentialSlot {id:string;label:string;target:'header'|'query';name:string;prefix:string}
 
-/** Python MCP 配置接口中稳定的名称规则。 */
+/** MCP 配置接口的名称规则。 */
 export function normalizeMcpServerName(raw:string):string {
  const name=raw.trim()
  if(!/^[\p{L}\p{N}_-]{1,64}$/u.test(name))throw new Error('名称只能包含中文、字母、数字、下划线和连字符（1-64 位）')

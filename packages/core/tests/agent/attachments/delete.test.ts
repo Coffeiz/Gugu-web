@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createChatAttachmentDraftDeleter } from '../../../src/agent/attachments/delete-draft.js'
 
 describe('聊天附件草稿删除用例', () => {
-  it('owner 的 draft 删除后才清理未引用字节并返回 Python 回执', async () => {
+  it('owner 的 draft 删除后才清理未引用字节并返回回执', async () => {
     const order: string[] = []
     const removeDraft = vi.fn(async () => { order.push('row'); return { storageKey: 'owner/.chat_staging/a.txt' } })
     const removeUnreferenced = vi.fn(async () => { order.push('bytes'); return true })

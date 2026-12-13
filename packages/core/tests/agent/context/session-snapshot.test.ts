@@ -130,7 +130,7 @@ describe('会话快照事务候选与生命周期', () => {
     const rebuilt = await ensureSessionSnapshot(identity, original, port)
     expect(rebuilt.state.context!.history_baseline_message_seq).toBe(10)
   })
-  it('版本常量与当前Python规则相同，不把变更后的业务revision混成格式版本', () => {
+  it('版本常量遵守快照格式契约，不把变更后的业务revision混成格式版本', () => {
     expect(SNAPSHOT_CONTEXT_VERSION).toBe(3); expect(DEFAULT_IDLE_TTL_MS).toBe(1_800_000)
   })
 })

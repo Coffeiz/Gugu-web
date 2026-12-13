@@ -15,7 +15,7 @@ export function createTerminalDeletion<DB>(db:Kysely<DB>,publishChanged:(ownerId
    await sql`DELETE FROM terminal_events WHERE terminal_id=${terminalId}`.execute(tx)
    await sql`DELETE FROM terminal_sessions WHERE id=${terminalId} AND owner_id=${owner}`.execute(tx)
   })
-  try{await publishChanged(owner,terminalId,origin)}catch{/* 与Python事件总线一致，通知故障不回滚已提交删除。 */}
+  try{await publishChanged(owner,terminalId,origin)}catch{/* 投递失败不影响已提交的删除。 */}
   return {deleted:true,terminalId}
  }
 }

@@ -3,7 +3,7 @@ import { completeQqLines, prepareQqLinkButtonMessage, prepareQqLinkButtons, prep
 
 const map = '[示例店铺](baidumap://map/place/detail?uid=synthetic_poi&src=web.demo)';
 const web = '[示例店铺](https://api.map.baidu.com/place/detail?uid=synthetic_poi&output=html)';
-describe('QQ 出站链接纯规则（Python text.py 行为）', () => {
+describe('QQ 出站链接纯规则', () => {
   it('百度POI转网页，HTTP原文保持，不能猜测其他地图路由', () => {
     expect(prepareQqText(map)).toBe(web); expect(prepareQqText(web)).toBe(web);
     expect(map).toContain('baidumap://');
@@ -38,7 +38,7 @@ describe('QQ 出站链接纯规则（Python text.py 行为）', () => {
     expect(prepareQqLinkButtonMessage('选择', buttons)).toEqual({ text: '选择\n· 应用：QQ 不支持直接打开此链接', supported: prepared.supported, details: { requested_button_count: 3, unsupported_button_ids: ['app'] } });
     expect(prepareQqLinkButtonMessage('选择', [])).toEqual({ text: '选择', supported: [], details: {} });
   });
-  it('只刷新完整行，末尾CR及未完成行保持Python切片行为', () => {
+  it('只刷新完整行，末尾CR及未完成行保持切片行为', () => {
     expect(completeQqLines('首行\r\n尾行')).toBe('首行\r\n'); expect(completeQqLines('尾行')).toBe('');
   });
 });

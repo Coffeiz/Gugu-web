@@ -1,4 +1,4 @@
-import { freezePrivateReflectionWindow, hasPrivateReflectionLedger, observePrivateReflectionTurn, recordPrivateReflectionCompletion, settlePrivateReflectionWindow } from '../../../agent/memory/reflection/intervals.js'
+import { imPrivateSessionSql, freezePrivateReflectionWindow, hasPrivateReflectionLedger, observePrivateReflectionTurn, recordPrivateReflectionCompletion, settlePrivateReflectionWindow } from '../../../agent/memory/reflection/intervals.js'
 import { coveredReflectionPrefix, PRIVATE_REFLECTION_IDLE_SECONDS } from '@gugu/core/agent/memory/reflection/window'
 import { parseCompactionReflectionEdits, type CompactionReflectionEdits } from '@gugu/core/agent/memory/owner-reflection-edits'
 import { createHash,randomUUID } from 'node:crypto'
@@ -35,9 +35,9 @@ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&
 const frozenScopeVersion=(versions:Record<string,unknown>,hash:string):number=>{
   const value=versions[hash];return value===undefined?0:typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:NaN
 }
-class Deferred extends Error{constructor(){super('反思任务等待会话空闲或来源就绪')}}
-class SessionBusy extends Deferred{}
-class OwnerPlanPending extends Deferred{}
+export class ImReflectionDeferred extends Error{constructor(){super('反思任务等待会话空闲或来源就绪')}}
+class SessionBusy extends ImReflectionDeferred{}
+class OwnerPlanPending extends ImReflectionDeferred{}
 class Stale extends Error{constructor(){super('反思任务来源或权限已变化')}}
 const retryMinutes=[1,5,30,120,360]
 
@@ -49,18 +49,18 @@ export async function withImReflectionOwnerLock<T>(pool:ImReflectionServiceOptio
   const fail=()=>{lost=true};client.on('error',fail);client.on('end',fail)
   try{
     const acquired=await client.query('SELECT pg_try_advisory_lock($1,$2) AS held',keys)
-    if(acquired.rows[0]?.held!==true)throw new Deferred();locked=true
+    if(acquired.rows[0]?.held!==true)throw new ImReflectionDeferred();locked=true
     // Web 与 IM 都写入同一份 owner 记忆。连接级锁覆盖 IM 的文件计划与游标提交。
     if (lockSharedMemory) {
       const shared = await client.query('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS held',[ownerMemoryLockKey(ownerId)])
-      if(shared.rows[0]?.held!==true)throw new Deferred();memoryLocked=true
+      if(shared.rows[0]?.held!==true)throw new ImReflectionDeferred();memoryLocked=true
     }
     const assert=async()=>{if(lost)throw invalid()
       const held=await client.query(`SELECT EXISTS(SELECT 1 FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory' AND granted
         AND classid::bigint=$1 AND objid::bigint=$2 AND objsubid=2) AS held`,keys.map(k=>k>>>0))
       if(held.rows[0]?.held!==true)throw invalid()}
     return await work(client,assert)
-  }catch(error){if(!(error instanceof Deferred)&&!(error instanceof Stale)&&!(error instanceof ImOwnerDailyCompactionError)&&!(error instanceof ImOwnerPeriodicError))throw invalid();throw error}
+  }catch(error){if(!(error instanceof ImReflectionDeferred)&&!(error instanceof Stale)&&!(error instanceof ImOwnerDailyCompactionError)&&!(error instanceof ImOwnerPeriodicError))throw invalid();throw error}
   finally{
     if(memoryLocked&&!lost)try{await client.query('SELECT pg_advisory_unlock(hashtextextended($1,0))',[ownerMemoryLockKey(ownerId)])}catch{lost=true}
     if(locked&&!lost)try{await client.query('SELECT pg_advisory_unlock($1,$2)',keys)}catch{lost=true}
@@ -144,7 +144,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
         AND s.active_run_id IS NULL AND (s.execution_state IS NULL OR s.execution_state='idle') AND COALESCE(s.pending_message_count,0)=0
         AND NOT EXISTS(SELECT 1 FROM agent_run_dispatch n WHERE n.user_id=s.user_id AND n.session_id=s.id AND n.state IN ('selected','queued'))`,
       [job.identity.ownerId,job.identity.sessionId,job.identity.runId])).rows
-    if(state.length!==1)throw new Deferred()
+    if(state.length!==1)throw new ImReflectionDeferred()
     const checkpoint=await store.read(job.identity)
     if(!checkpoint||checkpoint.status!=='completed'||!checkpoint.context||checkpoint.context.modelIdentity!==job.modelIdentity||checkpoint.context.accessScopeHash!==job.accessScopeHash)throw new Stale()
     return current
@@ -186,7 +186,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
       JOIN conversation_sessions s ON s.id=j.session_id AND s.user_id=j.user_id
       WHERE j.user_id=$1 AND j.session_id=$2 AND j.window_key='run'
         AND j.state NOT IN ('completed','cancelled','dead') AND u.is_active IS TRUE
-        AND s.chat_type='c2c'
+        AND ${imPrivateSessionSql}
       ORDER BY j.created_at,j.id FOR UPDATE OF j
     `, [identity.ownerId, identity.sessionId])
     const pending: Array<{ row: Row; job: Job }> = []
@@ -298,9 +298,9 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
             WHERE w.id=$1 AND w.user_id=$2 AND w.session_id=$3 FOR UPDATE OF w,st`,[window.id,window.ownerId,window.sessionId])).rows[0]
           if(!state||state.status!=='pending'||state.last_active_run_id!==window.runId||Number(state.active_generation)!==window.activeGeneration||Number(state.owner_revision)!==window.ownerRevision){await client.query('ROLLBACK');return}
           const identity={ownerId:window.ownerId,sessionId:String(window.sessionId),runId}
-          const src=await source(identity,client);if(!src||src.actor.chatType!=='group'||!src.flags.group_memory_enabled||await options.memoryEnabled(identity)!==true)throw new Deferred()
+          const src=await source(identity,client);if(!src||src.actor.chatType!=='group'||!src.flags.group_memory_enabled||await options.memoryEnabled(identity)!==true)throw new ImReflectionDeferred()
           const seed=(await client.query<Row>("SELECT * FROM gugu_im_reflection_jobs WHERE user_id=$1 AND session_id=$2 AND run_id=$3 AND window_key='run' ORDER BY created_at,id LIMIT 1",[window.ownerId,window.sessionId,window.runId])).rows[0]
-          if(!seed)throw new Deferred()
+          if(!seed)throw new ImReflectionDeferred()
           const original=codec.open(seed,seed.nonce,seed.payload,'job') as Job
           if(original.ownerRevision!==window.ownerRevision||!same(original.identity,identity)||stableJson(original.actor)!==stableJson(src.actor))throw new Stale()
           const common={...original,throughMessageId:window.throughMessageId,throughMessageSeq:window.throughMessageSeq,triggerReason:window.reason}
@@ -311,16 +311,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
           const scopes:ImReflectionJob['scope'][]=[groupJob.scope]
           if(src.flags.member_memory_enabled)for(const speaker of new Set(facts.map(fact=>fact.sender))){
             if(src.snapshot.resolve({...src.input,platformUserId:speaker}).role==='member')scopes.push({type:'platform-user',id:`${src.actor.chatId}:${speaker}`})}
-          const ownerId=src.snapshot.bot.ownerPlatformUserId
-          let ownerPending=false
-          if(ownerId){const ownerJob={...common,scope:{type:'owner' as const,id:identity.sessionId}},ownerCursor=await cursor(client,ownerJob,true)
-            const ownerFacts=(await client.query(`SELECT 1 FROM conversation_messages m JOIN gugu_im_inbound_receipts r ON r.message_id=m.id AND r.session_id=m.session_id AND r.user_id=$1
-              WHERE m.session_id=$2 AND m.role='user' AND m.platform_user_id=$3 AND m.conversation_seq>$4 AND m.conversation_seq<=$5 AND r.platform=$6 AND r.bot_id=$7 LIMIT 1`,
-              [window.ownerId,window.sessionId,ownerId,Number(ownerCursor?.node_last_sequence??0),window.throughMessageSeq,src.actor.platform,src.actor.botId])).rowCount
-            if(ownerFacts&&ownerCursor&&!ownerCursor.tombstoned
-              &&await advancedByNode(client,ownerJob,window.scopeVersions[reflectionScopeHash(ownerJob,options.secretKey)]??0,ownerCursor.scope_version)
-              &&await advancedByNode(client,ownerJob,frozenScopeVersion(frozen,reflectionScopeHash(ownerJob,options.secretKey)),ownerCursor.scope_version)){
-              if(imContextPolicy(src.actor,src.snapshot.bot,true).allowMemoryReflection)scopes.push(ownerJob.scope);else ownerPending=true}}
+          // 群聊仅反思群和已核验的成员。允许召回主人记忆不授予写入权。
           for(const scope of scopes){
             let job:Job={...common,id:randomUUID(),scope}
             const cur=await cursor(client,job,true);if(!cur||cur.tombstoned||Number(cur.node_last_sequence)>=job.throughMessageSeq)continue
@@ -337,7 +328,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
                 VALUES($1,$2,$3,$4,$5,$6,$7,'ready',$8,$9,$10) ON CONFLICT(user_id,session_id,run_id,scope_hash,window_key) DO NOTHING`,
                 [job.id,window.ownerId,window.sessionId,window.runId,hash,cur.scope_version,window.id,sealed.nonce,sealed.payload,due])}
           }
-          if(ownerPending)await triggers.deferLocked(client,window.id);else await triggers.completeLocked(client,window.id)
+          await triggers.completeLocked(client,window.id)
           await assertLock();await client.query('COMMIT')
         }catch(error){await client.query('ROLLBACK');throw error}
       })}catch(error){const client=await options.pool.connect();try{await client.query('BEGIN')
@@ -524,7 +515,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
           if(!currentJob.dailyDrain&&!currentJob.periodic&&Number(cur.node_last_sequence)>=currentJob.throughMessageSeq){await client.query("UPDATE gugu_im_reflection_jobs SET state='completed',token=NULL,lease_until=NULL WHERE id=$1 AND token=$2",[row.id,token]);return}
           privateWindow = currentJob.actor.chatType === 'c2c' && currentJob.scope.type === 'owner' && !currentJob.dailyDrain && !currentJob.periodic
           if (privateWindow && !await freezePrivateReflectionWindow(client, currentJob.identity, row.id, token,
-            Number(cur.node_last_sequence), currentJob.throughMessageSeq)) throw new Deferred()
+            Number(cur.node_last_sequence), currentJob.throughMessageSeq)) throw new ImReflectionDeferred()
           let plan:ImReflectionFilePlan
           if(row.plan_nonce&&row.plan_payload)plan=codec.open(row,row.plan_nonce,row.plan_payload,'plan') as ImReflectionFilePlan
           else{
@@ -659,7 +650,7 @@ export function createImReflectionService(options:ImReflectionServiceOptions):Im
           }catch(error){await client.query('ROLLBACK');throw error}
         }, job.scope.type === 'owner')
       }catch(error){
-        const deferred=error instanceof Deferred||signal.aborted,stale=error instanceof Stale||error instanceof ImOwnerPeriodicError&&error.cancelled,
+        const deferred=error instanceof ImReflectionDeferred||signal.aborted,stale=error instanceof Stale||error instanceof ImOwnerPeriodicError&&error.cancelled,
           state=stale?'cancelled':deferred?'deferred':!hasPlan&&(periodicStarted||row.attempts>=5)?'dead':'retry'
         // 同owner文件计划恢复后及时重查，仍不消耗模型重试预算；会话未就绪保持四分钟。
         const delay=error instanceof OwnerPlanPending?1/12:deferred?4:retryMinutes[Math.min(4,Math.max(0,row.attempts-1))]!

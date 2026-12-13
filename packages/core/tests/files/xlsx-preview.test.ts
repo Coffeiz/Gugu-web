@@ -46,7 +46,7 @@ describe('XLSX preview parsing', () => {
     expect(result.sheets[0]?.data.cells).toEqual({ A1: 'sheetjs-value' })
   })
 
-  it('extracts a bounded worksheet view and preserves Python response fields', async () => {
+  it('extracts a bounded worksheet view and preserves response fields', async () => {
     const result = await extractXlsxPreview(archive({
       'xl/workbook.xml': workbook,
       'xl/_rels/workbook.xml.rels': workbookRels,

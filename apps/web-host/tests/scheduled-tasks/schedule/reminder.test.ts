@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { PoolClient } from 'pg'
 import { createPostgresTaskResolver } from '../../../src/modules/scheduled-tasks/store.js'
 
-test('提醒提前量按上海墙上时间计算，跨夏令时切换与 Python 一致', async () => {
+test('提醒提前量按上海墙上时间计算，跨夏令时切换符合时间契约', async () => {
   const cases = [
     ['1991-07-01', '12:00', '1991-07-01T02:30:00Z', 30],
     ['1991-04-14', '03:30', '1991-04-13T17:30:00Z', 120],

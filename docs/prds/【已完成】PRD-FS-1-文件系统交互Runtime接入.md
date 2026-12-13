@@ -1,5 +1,7 @@
 # PRD-FS-1：文件系统交互 Runtime 接入
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 0. 文档状态
 
 | 项目 | 内容 |
@@ -11,7 +13,7 @@
 | 本版结论 | 单卡、多选、文件夹、面包屑、网格/列表和项目文件面板均已迁移到 Runtime Vue API；业务侧只保留声明、Action 适配和文件业务提交 |
 
 > 本 PRD 的执行计划已完成。下方保留最初的目标、边界和阶段拆解作为设计决策记录；实际完成情况以本节和
-> [文件系统 Interaction Runtime Core 重构方案](../../refactor/【已完成】文件系统Interaction%20Runtime%20Core重构方案.md)
+> [文件系统 Interaction Runtime Core 重构方案](../refactor/_archive/【已完成】文件系统Interaction%20Runtime%20Core重构方案.md)
 > 的最终执行记录为准。
 
 ### 0.1 两侧协作边界

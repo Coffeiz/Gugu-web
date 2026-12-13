@@ -187,7 +187,7 @@ test('PostgreSQL 项目创建在单事务内持久化项目与 Undo，并支持 
     const recovered = await createAgentProject(ownerId, agentArgs, uncertainDispatch)
     assert.equal(recovered.idempotent_replay, true)
     assert.equal((await pool.query('SELECT count(*)::integer AS count FROM projects WHERE user_id=$1 AND id=$2', [ownerId, recovered.project_id])).rows[0].count, 1)
-    assert.equal(events.length, 2, 'Agent 创建沿用 Python 行为，不发送 Web 项目事件')
+    assert.equal(events.length, 2, 'Agent 创建遵循创建契约，不发送 Web 项目事件')
     const agentProject = await pool.query(
       'SELECT summary, priority FROM projects WHERE id = $1', [agentFirst.project_id],
     )

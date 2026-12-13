@@ -89,7 +89,7 @@ function readStance(root: string, ownerId: string): Promise<{ value: string; upd
   }).catch(() => null)
 }
 
-/** PostgreSQL 与 owner 本地记忆的可信读取；每类上下文分别容错，保持 Python 问候的降级边界。 */
+/** 通过已验证的 owner 读取 PostgreSQL 和本机记忆，各类问候上下文独立处理读取失败。 */
 function assertGreetingOwner(ownerId: string) {
   if (!ownerPattern.test(ownerId)) throw new TypeError('问候身份无效')
 }
@@ -144,7 +144,7 @@ export function createPostgresGreetingContextReader(pool: Pick<Pool, 'query'>, s
   }
 }
 
-/** Redis 锁与 Python 共用 key/TTL；wait 在 Host 异步轮询，不阻塞事件循环。 */
+/** Redis 租约使用固定键和 TTL，Host 异步轮询等待。 */
 export function createRedisGreetingCache(redis: ScheduledTaskRedisCommands, get: (key: string) => Promise<string | null>, wait: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))): GreetingCache {
   return {
     get,
@@ -191,7 +191,7 @@ function greetingEnabled(overridePath: string, env: NodeJS.ProcessEnv): boolean 
   return Boolean(value)
 }
 
-/** 完整复用 Python 运行配置优先级、模型池选择、BYOK gate/owner 凭据和 Core Provider。 */
+/** 复用运行配置优先级、模型池选择、BYOK gate/owner 凭据和 Core Provider。 */
 export function createStandaloneGreetingCompleter(pool: Pick<Pool, 'query'>, overridePath: string, env: NodeJS.ProcessEnv, createTransport?: (config: ProviderConfig) => ProviderTransport & { close?(): Promise<void> }) {
   const readSelection = async (_ownerId: string, signal: AbortSignal) => {
     signal.throwIfAborted()
