@@ -64,11 +64,23 @@ PR 模板是必须完整填写的描述结构，不替代 §1 的合并门槛、
 
 ## 3. 版本号与 CHANGELOG
 
-- 版本号两处同步：根目录 `package.json` 与 `apps/ui/package.json`。
-- **DevTools 控制台 ASCII 横幅的版本号别忘确认**：浏览器控制台打印的 GUGU 描边字横幅
-  （`apps/ui/src/shared/utils/consoleBanner.ts`）里 `gugu v<版本>` 取自 vite define 注入的
-  `__APP_RELEASE__`，来源是 `apps/ui/package.json` 的 version——因此上面的两处版本号
-  同步漏掉任何一个，横幅就会显示旧版本。发版提交后构建一次，在控制台确认横幅版本已更新。
+根 `package.json` 是产品版本的唯一来源。Desktop、Web Host 和 UI 清单由脚本同步。内部包和 Interaction Runtime 继续独立维护，SaaS 有自己的发布流程。
+
+在仓库根目录运行以下命令。升版命令会修改四份清单，示例只选一条。命令不会提交、打标签或上传制品。
+
+```sh
+pnpm release:version 2.0.0-beta.1 both
+pnpm release:version 2.0.0-rc.1 both
+pnpm release:version 2.0.0 both
+pnpm release:version 2.0.1 desktop
+pnpm release:version 2.0.2 web-host
+```
+
+- `pnpm release:sync` 将根版本同步到应用。运行 `pnpm release:check` 核对版本和发布目标。两条 CI 工作流都做此检查，桌面打包前也会检查。
+- `releaseTarget` 随升版命令写入根清单。选 `both` 时按同一提交分别准备桌面包和 Web 镜像。选 `web-host` 时只发镜像。选 `desktop` 时 Docker CI 仍验证构建，但跳过上传和镜像发布。桌面包由维护者按[桌面打包说明](../../apps/desktop/README.md)独立制作和发布，标签不会自动发布安装包。单端可以跳过不涉及自己的版本，已安装版本不变。
+- 共用一份根 CHANGELOG。共享功能无需平台标记。专属改动在中英文对应条目前加 `[Desktop]`、`[Web Host]`、`[Windows]` 等标记。
+- `apps/ui/scripts/ui-release.ts` 向共享控制台横幅注入版本、Runtime、构建日期与提交标识，并在当前输出目录生成 `version.json`。Web Host 的 Web 与 Admin 共用 `dist/version.json`，独立 Admin 和 Desktop 分别写入 `dist-admin`、`dist-desktop`。
+- 发布前核对控制台 GUGU 横幅和对应的 `/version.json`。桌面开发预览和 `/design` 应显示统一版本和 Desktop，Web 与 Admin 显示同版本和 Web Host。交叉构建两个目标后检查 Web 版本文件没有被覆盖。无 Git 的构建环境保留原有时间戳标识，发布提交另核对镜像 revision。
 - `CHANGELOG.md` 新增版本小节，只写用户可感知的变化；排查细节进 `docs/devlog/`（按日期一篇）。
 - 以上内容随最后一个功能 PR 一起进 dev，不要发版时临时补。
 
@@ -128,12 +140,11 @@ PR 模板是必须完整填写的描述结构，不替代 §1 的合并门槛、
 ## 4. 打 tag 与发布
 
 - **前置条件**：版本 PR 已合并进 main；合并前要求的手动 PR CI 全绿；并且 §2 所述两个 main 自动 workflow 针对**同一个待打 tag 的 main 合并 SHA**均已完成且成功。不得仅凭本地测试、devserver 测试或旧 run 打 tag。
-- **版本 tag 命名只允许 `v<主>.<次>.<补丁>`（如 `v1.0.4`）**：小写 `v` 前缀 + 三段数字，
-  不加日期、后缀或其它前缀；禁止打裸数字（历史上有过 `1.0.0`，与 `v1.0.0` 重复易混）。
+- 附注标签必须是根包版本加小写 `v`，例如 `v2.0.0-beta.1`、`v2.0.0-rc.1` 或 `v2.0.0`。beta、rc 序号从 1 开始。Docker 工作流校验标签与根版本一致，预发布不更新 latest。
   备份/基线等非版本用途的 tag 用 `backup/…`、`baseline-…` 命名，不会触发发布流水线。
 - tag 打在 **main 的合并提交**上，附注 tag。**发布命名口径**：
   - **tag 附注**：单行简式 `vx.y.z：一句话摘要`（v1.1.1 样式），不写完整更新内容；
-  - **GitHub Release**：标题纯 `vx.y.z`，正文放 CHANGELOG 对应版本小节全文（v1.1.0 范式），
+  - **GitHub Release**：标题与完整标签相同，正文放 CHANGELOG 对应版本小节全文（v1.1.0 范式），
     **未来发布正文双语：English 在前、中文在后**（v1.1.1～v1.2.3 的历史正文不追溯）；正文必须包含
     `Contributors` / `贡献者` 和 `Feedback & Issue Reporters` / `反馈与问题报告` 两节。
     流水线默认 `--generate-notes`，发布绿后用
@@ -142,6 +153,8 @@ PR 模板是必须完整填写的描述结构，不替代 §1 的合并门槛、
 推送 tag 前核对本地提交与已验收的 SHA。远端操作遵循 [AGENTS.md](../../AGENTS.md) 的授权和历史保护约定。
 
 ### 发布与验收
+
+仅发桌面时核对 Docker 验证通过且发布任务已跳过，按标签创建双语 Release 并核对桌面安装包。以下镜像步骤仅适用于 both 和 web-host。
 
 1. 监控对应 tag 的 Docker release，检查构建、迁移与页面冒烟、扫描、发布和签名各步骤。构建结果通过 `verified-web` 传递到发布任务，不在发布阶段重新构建。
 2. 检查 `ghcr.io/coffeiz/gugu-web` 和 `docker.io/coffeiz/gugu-web` 的版本标签指向相同摘要，镜像按摘要使用 Cosign 签名。稳定版还更新 `latest`。核对 CI 摘要和发布说明。

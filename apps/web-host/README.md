@@ -2,6 +2,8 @@
 
 `@gugu/webui` 是基于 Node.js 26 和 Fastify 的 Web 宿主，负责 HTTP/SSE、账号、管理后台、共享业务装配、后台任务和 IM 消费。静态资源来自 `apps/ui/dist`。Web 使用 PostgreSQL，部署时应配套独立 Redis。详细边界见[后端概览](../../docs/backend/OVERVIEW.md)。
 
+Web、Admin 和 Desktop 共用仓库根 `package.json` 的产品版本。Web Host 可单独发布镜像。刷新页面后查看 DevTools 的 GUGU 横幅，或访问 `/version.json` 核对当前静态构建。详见[发布规范](../../docs/ops/release.md#3-版本号与-changelog)。
+
 [首次部署](../../docs/quick-deploy.md) · [部署手册](../../docs/ops/deploy.md) · [数据库迁移](../../packages/database/README.md) · [测试](../../docs/testing/README.md)
 
 配置 Redis 时，Admin 认证版本和登录限流在实例间共享；Redis 认证版本不可用时返回 503。未配置 Redis 时使用单进程内存版本和限流，Host 重启会使旧 Admin token 失效，因此该模式只适用于单实例。Admin 审计写入失败不阻断登录。业务 API 需要 PostgreSQL；数据库不可用时只开放 Admin 配置界面和连接测试。未配置 Redis 时，注册的 fail-closed 限流和验证码能力不可用。
