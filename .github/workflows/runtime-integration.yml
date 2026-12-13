@@ -42,6 +42,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
+      - name: 校验产品版本
+        run: node scripts/release/version.ts check
       - uses: pnpm/action-setup@v4
         with:
           version: 10.15.0

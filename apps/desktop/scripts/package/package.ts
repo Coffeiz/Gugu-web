@@ -4,12 +4,14 @@ import { cpSync, mkdirSync, mkdtempSync, existsSync, lstatSync, readdirSync, rmS
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { checkRelease } from '../../../../scripts/release/version.ts'
 import { configureWindowsInstaller } from '../../installer/windows/build.ts'
 import { prepareDesktopMediaTools } from '../build/prepare-media-tools.ts'
 import { fingerprintPaths, workspaceFingerprintPaths } from './cache.ts'
 
 const desktop = fileURLToPath(new URL('../..', import.meta.url)),
   root = resolve(desktop, '../..')
+checkRelease(root)
 const require = createRequire(import.meta.url),
   pnpm = process.env.npm_execpath
 if (!pnpm || !existsSync(pnpm)) throw new Error('请通过 pnpm run build 装配桌面制品')
@@ -137,6 +139,7 @@ if (fast) {
 
 const uiBuildKey = fast ? fingerprintPaths([
   join(root, 'apps/ui'),
+  join(desktop, 'package.json'),
   ...workspaceInputs,
 ], toolchain) : ''
 const uiDependenciesKey = fast ? fingerprintPaths([join(root, 'packages')], toolchain, true) : ''

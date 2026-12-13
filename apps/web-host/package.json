@@ -1,5 +1,6 @@
 {
   "name": "@gugu/webui",
+  "version": "2.0.0-beta.1",
   "private": true,
   "files": ["dist", "deploy/production-entry.mjs"],
   "type": "module",

@@ -1,12 +1,16 @@
 {
   "name": "gugu-web-workspace",
-  "version": "1.7.10",
+  "version": "2.0.0-beta.1",
+  "releaseTarget": "both",
   "private": true,
   "packageManager": "pnpm@10.15.0",
   "engines": {
     "node": ">=26.13.0 <27"
   },
   "scripts": {
+    "release:check": "node scripts/release/version.ts check",
+    "release:sync": "node scripts/release/version.ts sync",
+    "release:version": "node scripts/release/version.ts set",
     "check:shared-ts": "node scripts/tests/check-shared-typescript.ts",
     "dev:web": "pnpm --filter gugu-web dev",
     "dev:loopscope": "pnpm --filter loopscope-web dev",
