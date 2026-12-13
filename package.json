@@ -8,9 +8,9 @@
     "node": ">=26.13.0 <27"
   },
   "scripts": {
-    "release:check": "node scripts/release/version.ts check",
-    "release:sync": "node scripts/release/version.ts sync",
-    "release:version": "node scripts/release/version.ts set",
+    "release:notes": "node scripts/release/changelog.ts notes",
+    "release:check": "node scripts/release/changesets.ts check",
+    "release:version": "node scripts/release/changesets.ts version",
     "check:shared-ts": "node scripts/tests/check-shared-typescript.ts",
     "dev:web": "pnpm --filter gugu-web dev",
     "dev:loopscope": "pnpm --filter loopscope-web dev",
@@ -37,6 +37,13 @@
     "typecheck:scripts": "tsc -p tsconfig.scripts.json"
   },
   "devDependencies": {
+    "@changesets/apply-release-plan": "8.2.0",
+    "@changesets/assemble-release-plan": "7.1.0",
+    "@changesets/cli": "3.2.0",
+    "@changesets/config": "4.1.0",
+    "@changesets/pre": "3.0.1",
+    "@changesets/read": "1.1.0",
+    "@manypkg/get-packages": "3.1.0",
     "@types/node": "26.6.6",
     "@unicode/unicode-16.0.0": "^2.1.1",
     "typescript": "6.0.3"

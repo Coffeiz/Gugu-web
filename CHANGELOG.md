@@ -5,51 +5,9 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+待发布的双语变更见 [.changeset](.changeset/)。
+
 ## [Unreleased]
-
-### What's New
-
-#### New Features
-
-- None.
-
-#### Improvements
-
-- Desktop, Web Host and Admin now share a product version. Console banners identify the platform, including in desktop previews.
-
-#### Fixes
-
-- None.
-
-#### Contributors
-
-- None.
-
-#### Feedback & Issue Reporters
-
-- None.
-
-### 更新内容
-
-#### 新功能
-
-- 暂无。
-
-#### 改进
-
-- Desktop、Web Host 和管理后台统一产品版本。控制台横幅标明平台，桌面开发预览也可查看。
-
-#### 修复
-
-- 暂无。
-
-#### 贡献者
-
-- 暂无。
-
-#### 反馈与问题报告
-
-- 暂无。
 
 ## [1.7.10] - 2026-11-11
 

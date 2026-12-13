@@ -30,9 +30,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+      - run: pnpm --filter gugu-web-workspace install --ignore-scripts --frozen-lockfile
       - name: 校验产品版本、标签与发布目标
         id: product
-        run: node scripts/release/version.ts check
+        run: pnpm release:check
       - name: 验证 Compose、发布目录和清理策略
         run: node --test scripts/release/*.test.ts
       - uses: docker/setup-buildx-action@v3
@@ -76,12 +80,16 @@ jobs:
           exit-code: '1'
       - name: 保存已验证镜像
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.product.outputs.publish_web == 'true'
-        run: docker save -o web.tar gugu-web:ci
+        run: |
+          node scripts/release/changelog.ts notes > release-notes.md
+          docker save -o web.tar gugu-web:ci
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.product.outputs.publish_web == 'true'
         with:
           name: verified-web
-          path: web.tar
+          path: |
+            web.tar
+            release-notes.md
           retention-days: 1
           if-no-files-found: error
 
@@ -179,7 +187,7 @@ jobs:
             args=()
             if [[ "$STABLE" != true ]]; then args+=(--prerelease); fi
             gh release create "$VERSION" "$archive" "$archive.sigstore.json" --verify-tag \
-              --title "$VERSION" --generate-notes "${args[@]}"
+              --title "$VERSION" --notes-file release-notes.md "${args[@]}"
           fi
 
       - name: 同步 Docker Hub Overview

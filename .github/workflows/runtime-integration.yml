@@ -42,13 +42,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
-      - name: 校验产品版本
-        run: node scripts/release/version.ts check
       - uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
       - name: 安装 Core、共享文件包及跨端 BYOK 测试依赖
-        run: pnpm --filter @gugu/core... --filter @gugu/fs... --filter @gugu/webui... install --frozen-lockfile
+        run: pnpm --filter gugu-web-workspace --filter @gugu/core... --filter @gugu/fs... --filter @gugu/webui... install --frozen-lockfile
+      - name: 校验产品版本及双语 Changesets
+        run: pnpm release:check
       - name: 分层清单、项目契约和双库进程测试
         run: |
           pnpm --filter @gugu/fs test

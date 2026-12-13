@@ -28,7 +28,7 @@
     "layer": "L1",
     "owner": "scripts/release",
     "productionEntry": "scripts/release/version.ts",
-    "keyBehavior": "根包同步应用版本，校验标签与发布目标，桌面单端发布跳过镜像推送。",
+    "keyBehavior": "Changesets 固定组升版、根包同步、预发布转正式版、双语归档、标签与发布目标校验。",
     "ci": "docker-release"
   }
 }

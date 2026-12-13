@@ -64,66 +64,44 @@ PR 模板是必须完整填写的描述结构，不替代 §1 的合并门槛、
 
 ## 3. 版本号与 CHANGELOG
 
-根 `package.json` 是产品版本的唯一来源。Desktop、Web Host 和 UI 清单由脚本同步。内部包和 Interaction Runtime 继续独立维护，SaaS 有自己的发布流程。
+Desktop、Web Host 和 UI 使用 Changesets 的 `fixed` 组统一升版，发布后根 `package.json` 镜像产品版本，供构建和横幅读取。只选直接受影响的包，内部包、LoopScope 和 SaaS 独立维护。两条 CI 工作流校验版本和变更记录，桌面打包前检查清单一致性。
 
-在仓库根目录运行以下命令。升版命令会修改四份清单，示例只选一条。命令不会提交、打标签或上传制品。
-
-```sh
-pnpm release:version 2.0.0-beta.1 both
-pnpm release:version 2.0.0-rc.1 both
-pnpm release:version 2.0.0 both
-pnpm release:version 2.0.1 desktop
-pnpm release:version 2.0.2 web-host
-```
-
-- `pnpm release:sync` 将根版本同步到应用。运行 `pnpm release:check` 核对版本和发布目标。两条 CI 工作流都做此检查，桌面打包前也会检查。
 - `releaseTarget` 随升版命令写入根清单。选 `both` 时按同一提交分别准备桌面包和 Web 镜像。选 `web-host` 时只发镜像。选 `desktop` 时 Docker CI 仍验证构建，但跳过上传和镜像发布。桌面包由维护者按[桌面打包说明](../../apps/desktop/README.md)独立制作和发布，标签不会自动发布安装包。单端可以跳过不涉及自己的版本，已安装版本不变。
 - 共用一份根 CHANGELOG。共享功能无需平台标记。专属改动在中英文对应条目前加 `[Desktop]`、`[Web Host]`、`[Windows]` 等标记。
 - `apps/ui/scripts/ui-release.ts` 向共享控制台横幅注入版本、Runtime、构建日期与提交标识，并在当前输出目录生成 `version.json`。Web Host 的 Web 与 Admin 共用 `dist/version.json`，独立 Admin 和 Desktop 分别写入 `dist-admin`、`dist-desktop`。
 - 发布前核对控制台 GUGU 横幅和对应的 `/version.json`。桌面开发预览和 `/design` 应显示统一版本和 Desktop，Web 与 Admin 显示同版本和 Web Host。交叉构建两个目标后检查 Web 版本文件没有被覆盖。无 Git 的构建环境保留原有时间戳标识，发布提交另核对镜像 revision。
-- `CHANGELOG.md` 新增版本小节，只写用户可感知的变化；排查细节进 `docs/devlog/`（按日期一篇）。
-- 以上内容随最后一个功能 PR 一起进 dev，不要发版时临时补。
+- 随 PR 提交 Changeset，只写用户可感知的变化；排查细节进 `docs/devlog/`（按日期一篇）。
+- 变更片段随各自的功能 PR 进入 dev。
 
-### 3.1 发布说明固定结构
+### 3.1 日常双语记录与发布归档
 
-每个版本的 `CHANGELOG.md` 小节和 GitHub Release 正文必须使用同一套结构。Release 正文按
-“English 在前、中文在后”排列；中文版本不要求逐句直译，但功能、修复、贡献者和反馈者必须一一对应。
+每个需要发布的 PR 用 `pnpm exec changeset` 选择包和升版幅度，编辑生成的 `.changeset/*.md` 后一起提交。也可直接新建唯一文件名的 Markdown。兼容修复选 `patch`，兼容新增选 `minor`，不兼容变更选 `major`。同一发布单元取最高级别。纯维护改动可在 PR 说明免写原因。
 
-```markdown
-## What's New
+```md
+---
+"gugu-desktop": patch
+---
 
-### New Features
-- 面向用户的新能力。
-
-### Improvements
-- 面向用户的改进。
-
-### Fixes
-- 用户可感知的修复。
-
-### Contributors
-- Thank you to [@login](https://github.com/login) for PR #123 / the related contribution.
-
-### Feedback & Issue Reporters
-- Thank you to [@login](https://github.com/login) for reporting [#60](https://github.com/Coffeiz/Gugu-web/issues/60).
-
-## 更新内容
-
-### 新功能
-- 面向用户的新能力。
-
-### 改进
-- 面向用户的改进。
-
-### 修复
-- 用户可感知的修复。
-
-### 贡献者
-- 感谢 [@login](https://github.com/login) 提交 PR #123 或参与相关贡献。
-
-### 反馈与问题报告
-- 感谢 [@login](https://github.com/login) 通过 [#60](https://github.com/Coffeiz/Gugu-web/issues/60) 提供反馈。
+- Fixes | Restore the selected language after login. | 登录后恢复已选语言。
 ```
+
+每条独占一行，按 `- 英文分类 | 英文说明 | 中文说明` 填写，正文避免使用竖线。分类可选 New Features、Improvements、Fixes、Contributors、Feedback & Issue Reporters。归档时按此顺序分组，省略空分类，英文在前，中文在后。用 `pnpm release:check` 校验。语义和署名需人工核对。
+
+使用仓库的 `pnpm release:version` 预览，确认后追加 `--write`。直接执行 `changeset version` 会绕过根日志和仓库校验。私有应用不执行 `changeset publish`。
+
+包名为 `gugu-desktop`、`@gugu/webui`、`gugu-web`。共享界面改动可选 `gugu-web`。专属平台标记放在两种语言的句首。归档使用北京时间，标题为 `## [版本] - YYYY-MM-DD`。1.7.10 及更早的记录保持原样。
+
+```sh
+pnpm release:check
+pnpm release:version both
+pnpm release:version both --write
+pnpm release:check
+pnpm --silent release:notes
+```
+
+当前 `.changeset/pre.json` 处于 beta 模式。预发布只汇总新条目，写入后移至 `.changeset/pre/`。切换 rc 时将预发布配置的 tag 改为 `rc` 并确认预览。准备正式版时执行 `pnpm exec changeset pre exit`，再预览并写入，正式版会汇总本轮预发布条目。后续开启新周期用 `pnpm exec changeset pre enter beta`。配置变更与归档一同评审。
+
+经授权可在 Actions 选择 `Prepare version PR`，从 `dev` 手动触发并选择范围。工作流执行版本测试和归档，创建指向 `dev` 的草稿 PR。需允许 Actions 创建 PR。复核正文并补全 PR 模板后按原有 CI 门槛验收。工作流不会合并、打标签或部署。 进入 main 仍走 dev → main。
 
 填写规则：
 
@@ -133,22 +111,18 @@ pnpm release:version 2.0.2 web-host
 - 只感谢确实进入该版本的贡献；未合并 PR、重复 issue、机器人账号和自动生成内容不列入人工致谢，除非发布负责人明确说明其贡献。
 - 修复条目引用 issue 时，使用 `(#N)`；对应的致谢条目再提供完整 issue 链接和报告者账号。
 - 不在发布说明中写邮箱、内部用户名、私有链接、访问令牌或未公开的用户信息。
-- 如果版本没有外部贡献或 issue 反馈，也要保留章节并写“暂无”；不要为了填充而猜测贡献者。
+- 如果版本没有外部贡献或 issue 反馈，省略对应章节；不要为了填充而猜测贡献者。
 
 发版前必须从 GitHub PR/issue 元数据核对登录名和编号，不能根据 commit message、昵称或聊天记录猜测归属。
 
 ## 4. 打 tag 与发布
 
 - **前置条件**：版本 PR 已合并进 main；合并前要求的手动 PR CI 全绿；并且 §2 所述两个 main 自动 workflow 针对**同一个待打 tag 的 main 合并 SHA**均已完成且成功。不得仅凭本地测试、devserver 测试或旧 run 打 tag。
-- 附注标签必须是根包版本加小写 `v`，例如 `v2.0.0-beta.1`、`v2.0.0-rc.1` 或 `v2.0.0`。beta、rc 序号从 1 开始。Docker 工作流校验标签与根版本一致，预发布不更新 latest。
+- 附注标签必须是根包版本加小写 `v`，例如 `v2.0.0-beta.1`、`v2.0.0-rc.1` 或 `v2.0.0`。beta、rc 序号由 Changesets 生成，新周期可从 0 开始。Docker 工作流校验标签与根版本一致，预发布不更新 latest。
   备份/基线等非版本用途的 tag 用 `backup/…`、`baseline-…` 命名，不会触发发布流水线。
 - tag 打在 **main 的合并提交**上，附注 tag。**发布命名口径**：
   - **tag 附注**：单行简式 `vx.y.z：一句话摘要`（v1.1.1 样式），不写完整更新内容；
-  - **GitHub Release**：标题与完整标签相同，正文放 CHANGELOG 对应版本小节全文（v1.1.0 范式），
-    **未来发布正文双语：English 在前、中文在后**（v1.1.1～v1.2.3 的历史正文不追溯）；正文必须包含
-    `Contributors` / `贡献者` 和 `Feedback & Issue Reporters` / `反馈与问题报告` 两节。
-    流水线默认 `--generate-notes`，发布绿后用
-    `gh release edit vx.y.z --title vx.y.z --notes-file <对应 CHANGELOG 小节>` 覆写。
+  - **GitHub Release** 使用完整标签作标题。Docker 工作流创建 Release 时使用该提交中对应版本的双语归档正文。已有 Release 保留原文，重跑后应核对正文。仅发布桌面端时用 `pnpm --silent release:notes` 提取相同格式的正文，随安装包手动发布。
 
 推送 tag 前核对本地提交与已验收的 SHA。远端操作遵循 [AGENTS.md](../../AGENTS.md) 的授权和历史保护约定。
 
