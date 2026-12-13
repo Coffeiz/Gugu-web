@@ -378,7 +378,7 @@ LoopScope 是咕咕 Agent 的开发观测和排障工具，用来还原一次请
 
 ### Shell 沙盒
 
-- Web 的 Compose 部署默认关闭 Agent Shell 和终端执行。需要隔离执行时，在专用 Linux 服务账号下按 [Bubblewrap 部署说明](apps/web-host/deploy/bubblewrap/README.md) 安装运行根并检查隔离能力。
+- Web Compose 默认启用断网的 Agent Shell 和交互终端。使用 AppArmor 的主机需先[加载专用策略并验证](apps/web-host/deploy/bubblewrap/README.md)。
 - 原生 Web Host 只挂载授权目录，隔离能力不可用时拒绝执行。系统 Shell 还需要管理员授权和用户设置。
 - 桌面端由本机宿主按平台和会话授权解析工作区与 `workdir`。具体权限见[桌面 Shell](docs/architecture/desktop/shell.md)。
 

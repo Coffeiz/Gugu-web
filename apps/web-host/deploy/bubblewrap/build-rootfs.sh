@@ -23,12 +23,4 @@ fi
 debootstrap --force-check-gpg --keyring="$keyring" --variant=minbase \
     --include=bash,coreutils,findutils,grep,sed,tar,ca-certificates \
     bookworm "$target" https://deb.debian.org/debian
-install -d -m 0755 "$target/workspace" "$target/project" "$target/personal" "$target/skills"
-# debootstrap 会复制构建机的解析器配置和主机名。运行根只保留固定值。
-rm -f -- "$target/etc/resolv.conf" "$target/etc/hosts" "$target/etc/hostname" \
-    "$target/etc/machine-id" "$target/var/lib/dbus/machine-id"
-printf '%s\n' '# Gugu sandbox has no DNS' > "$target/etc/resolv.conf"
-printf '%s\n' '127.0.0.1 localhost' '::1 localhost' > "$target/etc/hosts"
-printf '%s\n' 'gugu-sandbox' > "$target/etc/hostname"
-: > "$target/etc/machine-id"
-printf '%s\n' 'gugu-bubblewrap-rootfs-v1' > "$target/etc/gugu-sandbox-release"
+exec sh "$(dirname -- "$0")/prepare-rootfs.sh" "$target"

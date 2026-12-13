@@ -12,7 +12,7 @@
     "layer": "L1",
     "owner": "packages/sandbox",
     "productionEntry": "packages/sandbox/src/linux/bubblewrap/command.ts",
-    "keyBehavior": "真实 Linux 命令拥有独立目录视图、网络命名空间与有界执行时间；真实 Linux PTY 传递目录句柄、输入与窗口尺寸，并在关闭后回收 scope",
+    "keyBehavior": "原生 Linux 和容器均隔离目录和网络，命令超时可回收，交互终端可输入、调整尺寸并在关闭后退出。分别校验 systemd 和容器资源限制",
     "ci": "manual"
   }
 }

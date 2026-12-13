@@ -30,7 +30,7 @@ export function inheritBubblewrapMounts(mounts: readonly BubblewrapMount[], firs
 }
 
 /** 只构建隔离参数；调用方仍须固定目录、复核权限并落实进程与资源限制。 */
-export function bubblewrapArguments(request: BubblewrapLaunch): string[] {
+export function bubblewrapArguments(request: BubblewrapLaunch, filterFd?: number): string[] {
   const absolute = (value: string) => typeof value === 'string' && value.startsWith('/')
     && !value.includes('\0') && posix.normalize(value) === value
   if (!absolute(request.rootfs) || request.rootfs === '/' || !absolute(request.cwd)
@@ -52,9 +52,14 @@ export function bubblewrapArguments(request: BubblewrapLaunch): string[] {
   // 独立运行根是只读的。没有整根挂载时，在私有 tmpfs 中创建动态工作区目标。
   const scaffolds = ['/workspace', '/personal', '/project'].filter(root =>
     !targets.has(root) && mounts.some(mount => mount.target.startsWith(`${root}/`)))
+  if (filterFd !== undefined && (!Number.isSafeInteger(filterFd) || filterFd < 3)) throw new Error('隔离策略句柄无效')
+  // Docker 会屏蔽部分 proc 节点。容器内保持 /proc 为空，禁止映射外层进程视图。
+  const isolation = filterFd === undefined
+    ? ['--disable-userns', '--proc', '/proc']
+    : ['--seccomp', String(filterFd), '--dir', '/proc']
   return ['--unshare-all', '--die-with-parent', ...(request.interactive ? [] : ['--new-session']), '--ro-bind', request.rootfs, '/',
-    '--unshare-user', '--disable-userns', '--unshare-net', '--cap-drop', 'ALL', '--hostname', 'gugu-sandbox',
-    '--proc', '/proc', '--dev', '/dev', '--size', '67108864', '--tmpfs', '/tmp',
+    '--unshare-user', ...isolation, '--unshare-net', '--cap-drop', 'ALL', '--hostname', 'gugu-sandbox',
+    '--dev', '/dev', '--size', '67108864', '--tmpfs', '/tmp',
     ...scaffolds.flatMap(root => ['--size', '1048576', '--tmpfs', root]),
     ...mounts.flatMap(mount => mount.descriptor === undefined
       ? [mount.readonly ? '--ro-bind' : '--bind', mount.source, mount.target]

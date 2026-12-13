@@ -374,7 +374,7 @@ Because Gugu's Agent can read and modify real projects, files, calendars, and ex
 
 ### Shell Sandbox
 
-Compose disables Agent Shell and interactive terminal execution. For isolated commands on Linux, run Web Host under a dedicated account and [configure Bubblewrap](apps/web-host/deploy/bubblewrap/README.md). Only authorized directories are mounted. System Shell requires administrator and user approval. [Desktop Shell](docs/architecture/desktop/shell.md) resolves workspaces and `workdir` with platform-specific permissions.
+Compose enables offline Agent Shell and interactive terminals by default. On AppArmor hosts, [load the dedicated profile and verify isolation](apps/web-host/deploy/bubblewrap/README.md). Only authorized directories are mounted. System Shell requires administrator and user approval. [Desktop Shell](docs/architecture/desktop/shell.md) resolves workspaces and `workdir` with platform-specific permissions.
 
 ### Credentials and Diagnostics
 

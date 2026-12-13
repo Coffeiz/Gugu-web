@@ -42,6 +42,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./apps/web-host/deploy/bubblewrap/seccomp.json
+      - apparmor=${GUGU_WEB_APPARMOR_PROFILE:-docker-default}
+    pids_limit: 256
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
     restart: unless-stopped
     stop_grace_period: 60s
     depends_on:
@@ -70,14 +79,14 @@ services:
       GUGU_CONFIG_OVERRIDE_FILE: /config/config.override.json
       GUGU_LOG_FILE: /app/logs/gugu.log
       CREDENTIALS_MASTER_KEY_FILE: /data/byok/.byok-master-key
-      # 此镜像用于 Web 服务，Bubblewrap 由原生 Linux Web Host 提供。
-      GUGU_BUBBLEWRAP_ROOTFS: ""
-      AGENT__SHELL_ENABLED: "false"
+      GUGU_BUBBLEWRAP_ROOTFS: ${GUGU_BUBBLEWRAP_ROOTFS-/var/lib/gugu-sandbox/rootfs}
+      GUGU_BUBBLEWRAP_SCOPE: container
+      AGENT__SHELL_ENABLED: "${AGENT__SHELL_ENABLED:-true}"
       AGENT__SHELL_SYSTEM_ENABLED: "false"
     entrypoint: ["node", "apps/web-host/deploy/production-entry.mjs"]
     command: ["apps/web-host/dist/main.js"]
     ports:
-      - "${GUGU_HTTP_BIND:-127.0.0.1}:${GUGU_HTTP_PORT:-9595}:9595"
+      - "${GUGU_HTTP_BIND:-0.0.0.0}:${GUGU_HTTP_PORT:-9595}:9595"
     volumes:
       - webdata:/data
       - gugu_config:/config

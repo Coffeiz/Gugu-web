@@ -38,7 +38,9 @@ Web Host 需要能访问浏览器提供的公网推送服务。iOS 和 iPadOS �
 
 桌面与 WebUI 的授权职责和审批策略见 [Agent 权限与审批设计](../../docs/architecture/permissions.md)。
 
-有咕咕 Shell 或网页终端需求的 Linux/NAS 部署使用原生 Web Host。管理员运行一次 [Bubblewrap 安装器](deploy/bubblewrap/README.md) 后，Web Host 自动探测标准运行根。默认使用断网沙盒，用户终端策略为「自动」。
+Compose 镜像内置断网沙盒。启用 AppArmor 的宿主请先[加载容器策略并验证](deploy/bubblewrap/README.md)。
+
+原生 Linux 部署使用专用服务账号。管理员运行一次 [Bubblewrap 安装器](deploy/bubblewrap/README.md) 后，Web Host 自动探测标准运行根。默认使用断网沙盒，用户终端策略为「自动」。
 
 咕咕聊天和命令式终端执行单条 `rm` 时，使用现有危险命令权限和一次性确认，将授权路径移入磁盘回收站。支持字面量文件路径、`--` 与短选项 `-r`、`-R`、`-f`，回收项可恢复并沿用 30 天保留期。请用文件库回收站执行永久删除。
 

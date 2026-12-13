@@ -14,6 +14,8 @@
 !apps/web-host/src/**
 !apps/web-host/THIRD_PARTY_NOTICES.md
 !apps/web-host/deploy/production-entry.mjs
+!apps/web-host/deploy/bubblewrap/install-pty.sh
+!apps/web-host/deploy/bubblewrap/prepare-rootfs.sh
 !apps/ui/package.json
 !apps/ui/vite.config.js
 !apps/ui/tsconfig*.json

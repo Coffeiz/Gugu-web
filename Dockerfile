@@ -13,11 +13,29 @@ RUN --mount=type=cache,id=gugu-pnpm,target=/pnpm/store \
     && node /workspace/scripts/release/strip-loopscope.mjs /runtime \
     && node -e "import('./apps/web-host/dist/main.js')"
 
+# 沙盒运行根不包含应用代码、配置、密钥或编译工具。
+FROM debian:bookworm-slim AS sandbox-root
+RUN rm -rf /var/lib/apt/lists/* && mkdir -p /proc /dev /tmp
+
+FROM debian:bookworm-slim AS sandbox-build
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libseccomp-dev
+WORKDIR /workspace
+COPY packages/sandbox/native/linux/ packages/sandbox/native/linux/
+COPY apps/web-host/deploy/bubblewrap/install-pty.sh apps/web-host/deploy/bubblewrap/
+RUN sh apps/web-host/deploy/bubblewrap/install-pty.sh \
+    && cc -O2 -Wall -Wextra -Werror packages/sandbox/native/linux/command-filter.c -lseccomp -o /tmp/filter \
+    && /tmp/filter > /usr/libexec/gugu-command.bpf
+
 FROM node:26.13.1-bookworm-slim AS runtime
 # Gateway 的语音、图片和视频转换由服务进程调用，与 Agent Shell 的开关相互独立。
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg libatomic1 \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg libatomic1 bubblewrap util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && ffmpeg -version > /dev/null && ffprobe -version > /dev/null
+COPY --from=sandbox-root / /var/lib/gugu-sandbox/rootfs/
+COPY --from=sandbox-build /usr/libexec/gugu-* /usr/libexec/
+RUN --mount=type=bind,source=apps/web-host/deploy/bubblewrap/prepare-rootfs.sh,target=/tmp/prepare-rootfs.sh \
+    sh /tmp/prepare-rootfs.sh /var/lib/gugu-sandbox/rootfs \
+    && chmod 0755 /usr/bin/bwrap && bwrap --help | grep -q -- --ro-bind-fd
 ENV NODE_ENV=production \
     GUGU_WEBUI_HOST=0.0.0.0 \
     GUGU_WEBUI_PORT=9595 \
@@ -26,8 +44,10 @@ ENV NODE_ENV=production \
     GUGU_CONFIG_OVERRIDE_FILE=/config/config.override.json \
     CREDENTIALS_MASTER_KEY_FILE=/data/byok/.byok-master-key \
     GUGU_LOG_FILE=/app/logs/gugu.log \
-    GUGU_BUBBLEWRAP_ROOTFS="" \
-    AGENT__SHELL_ENABLED=false \
+    GUGU_BUBBLEWRAP_ROOTFS=/var/lib/gugu-sandbox/rootfs \
+    GUGU_BUBBLEWRAP_SCOPE=container \
+    SANDBOX__NETWORK_PROFILE=none \
+    AGENT__SHELL_ENABLED=true \
     AGENT__SHELL_SYSTEM_ENABLED=false
 WORKDIR /app
 COPY --from=build /runtime/ ./

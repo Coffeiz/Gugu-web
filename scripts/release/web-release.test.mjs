@@ -76,11 +76,15 @@ test('自部署与单应用 Compose 共用镜像构建入口，默认仅发布 W
   const files = ['docker-compose.yml', 'apps/web-host/deploy/compose.yaml']
   for (const file of files) copyFileSync(new URL('../../' + file, import.meta.url), join(root, file))
   writeFileSync(join(root, 'apps/web-host/.env'), '')
-  const services = files.map(file => JSON.parse(execFileSync(command,
+  const resolveServices = (env = {}) => files.map(file => JSON.parse(execFileSync(command,
     [...prefix, '-f', file, 'config', '--format', 'json'], {
       cwd: root, encoding: 'utf8',
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, GUGU_DB_PASSWORD: 'synthetic', SECRET_KEY: 'synthetic' },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, GUGU_DB_PASSWORD: 'synthetic', SECRET_KEY: 'synthetic', ...env },
     })))
+  const services = resolveServices()
+  const [local, localStandalone] = resolveServices({ GUGU_HTTP_BIND: '127.0.0.1' })
+  for (const app of [local.services.web, localStandalone.services['gugu-webui']])
+    assert.equal(app.ports[0].host_ip, '127.0.0.1')
   const [integrated, standalone] = services
   const { web, postgres, redis } = integrated.services
   assert.equal(postgres.ports, undefined)
@@ -91,7 +95,15 @@ test('自部署与单应用 Compose 共用镜像构建入口，默认仅发布 W
   for (const app of [web, standalone.services['gugu-webui']]) {
     assert.equal(realpathSync(app.build.context), realpathSync(root))
     assert.equal(app.build.dockerfile, 'Dockerfile')
-    assert.deepEqual(app.ports.map(({ host_ip, target }) => [host_ip, target]), [['127.0.0.1', 9595]])
+    assert.equal(app.environment.GUGU_BUBBLEWRAP_SCOPE, 'container')
+    assert.equal(app.environment.AGENT__SHELL_SYSTEM_ENABLED, 'false')
+    assert.deepEqual(app.cap_drop, ['ALL'])
+    assert.ok(app.security_opt.includes('no-new-privileges:true'))
+    assert.ok(app.security_opt.some(option => option.startsWith('seccomp=') && option.endsWith('/seccomp.json')))
+    assert.ok(!app.security_opt.some(option => option.includes('unconfined')))
+    assert.ok(Number(app.cpus) > 0 && Number(app.pids_limit) > 0)
+    assert.ok(Number(app.mem_limit) > 0 && app.mem_limit === app.memswap_limit)
+    assert.deepEqual(app.ports.map(({ host_ip, target }) => [host_ip, target]), [['0.0.0.0', 9595]])
     assert.equal(app.volumes.find(v => v.target === '/data').type, 'volume')
   }
   for (const config of services) {

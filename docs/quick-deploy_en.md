@@ -14,7 +14,9 @@ Create the environment file only if it does not exist.
 (umask 077 && test ! -e .env && cp .env.example .env)
 ```
 
-Generate unique random values for `SECRET_KEY`, `GUGU_DB_PASSWORD` and `ADMIN_PASSWORD` using a password manager. Admin login is disabled when the password is empty. The default username is `admin`. Keep `.env` private. Leave `IM__RUNTIME_OWNER=disabled` and the loopback bind address in place initially.
+Generate unique random values for `SECRET_KEY`, `GUGU_DB_PASSWORD` and `ADMIN_PASSWORD` using a password manager. Admin login is disabled when the password is empty. The default username is `admin`. Keep `.env` private. Leave `IM__RUNTIME_OWNER=disabled` in place initially. The web app and admin console listen on all IPv4 interfaces by default. Restrict access to trusted networks. LAN clients can sign in at `http://<server-LAN-IP>:9595`. For local access only, set `GUGU_HTTP_BIND=127.0.0.1`.
+
+The image enables offline Agent Shell and interactive terminals by default. On AppArmor hosts, [load the dedicated profile](../apps/web-host/deploy/bubblewrap/README.md) before startup. Verify sandbox readiness separately after startup.
 
 ## 2. Build, migrate and start
 
@@ -34,7 +36,7 @@ Only start the application after the migration check passes. To use a verified r
 
 1. Sign in to [Admin](http://127.0.0.1:9595/admin/login). Configure a model and test the connection.
 2. Sign in to [Gugu](http://127.0.0.1:9595/) with a regular account. Create a project and upload a test file.
-3. Run `docker compose restart web`, wait for readiness and confirm that settings and files persist. IM requires explicit activation. The Compose image disables Agent Shell and interactive terminal execution.
+3. Run `docker compose restart web`, wait for readiness and confirm that settings and files persist. IM requires explicit activation.
 
 ## Troubleshooting
 

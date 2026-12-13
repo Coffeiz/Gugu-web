@@ -42,3 +42,7 @@ marked, lowlight, QRCode, TanStack Vue Virtual, @phosphor-icons/vue,
 Vite, Vitest 等。完整的版权声明请参见各组件随附的 LICENSE 文件。
 WebHost 与前端的生产依赖清单见 `licenses/THIRD-PARTY-NOTICES.md`，前端页面数据见 `apps/ui/public/licenses.json`。
 ------------------------------------------------------------------------
+
+容器隔离策略基于 Moby profiles 的 seccomp/default.json 和 AppArmor 模板修改。
+Copyright The Moby Authors. Apache License 2.0.
+https://github.com/moby/profiles/tree/a0fa70805f742f7da15b367770d802ea2a86c68b

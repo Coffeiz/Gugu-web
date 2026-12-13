@@ -3,14 +3,22 @@ services:
     build:
       context: ../../..
       dockerfile: Dockerfile
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./bubblewrap/seccomp.json
+      - apparmor=${GUGU_WEB_APPARMOR_PROFILE:-docker-default}
+    pids_limit: 256
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
     restart: unless-stopped
     env_file:
       - ../.env
     environment:
       GUGU_WEBUI_DEPLOYMENT_ENV_FIRST: "true"
       GUGU_UPDATE_DEPLOYMENT_MODE: integrated_compose
-      GUGU_BUBBLEWRAP_ROOTFS: ""
-      AGENT__SHELL_ENABLED: "false"
+      GUGU_BUBBLEWRAP_SCOPE: container
       AGENT__SHELL_SYSTEM_ENABLED: "false"
       GUGU_WEBUI_HOST: 0.0.0.0
       GUGU_WEBUI_PORT: 9595
@@ -19,7 +27,7 @@ services:
       STORAGE__LOCAL_PATH: /data/users
       CREDENTIALS_MASTER_KEY_FILE: /data/keys/.byok-master-key
     ports:
-      - "${GUGU_HTTP_BIND:-127.0.0.1}:${GUGU_WEBUI_PUBLISHED_PORT:-9595}:9595"
+      - "${GUGU_HTTP_BIND:-0.0.0.0}:${GUGU_WEBUI_PUBLISHED_PORT:-9595}:9595"
     volumes:
       - gugu-webui-config:/data
 

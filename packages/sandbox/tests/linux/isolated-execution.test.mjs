@@ -3,10 +3,13 @@ import { mkdtemp, open, readFile, readlink, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
 import { runBubblewrapCommand } from '../../dist/linux/bubblewrap/command.js'
 import { createBubblewrapPtyBridge } from '../../dist/linux/bubblewrap/pty.js'
 
 const rootfs = process.env.GUGU_BUBBLEWRAP_TEST_ROOTFS
+const container = process.env.GUGU_BUBBLEWRAP_SCOPE === 'container'
 const disabled = process.platform !== 'linux' || !rootfs
 
 async function fixture(work) {
@@ -35,16 +38,33 @@ test('真实 Linux 命令拥有独立目录视图、网络命名空间与有界�
       'set -eu', 'test "$PWD" = /workspace', 'test -f /etc/gugu-sandbox-release',
       'test ! -e /proc/self/fd/3', 'test ! -e /proc/self/fd/4', 'test -r /project/sample',
       `test ! -e '${join(other, 'sample')}'`, 'if (echo x > /project/sample) 2>/dev/null; then exit 12; fi',
-      'echo workspace > result', 'readlink /proc/self/ns/net',
+      'echo workspace > result', container ? 'test ! -e /proc/self && test ! -e /app && test ! -e /config' : 'readlink /proc/self/ns/net',
     ].join('; '))
     assert.equal(result.ok, true)
-    assert.notEqual(result.stdout.trim(), await readlink('/proc/self/ns/net'))
+    if (!container) assert.notEqual(result.stdout.trim(), await readlink('/proc/self/ns/net'))
+    const server = createServer(socket => socket.destroy())
+    server.listen(0, '127.0.0.1')
+    try {
+      await once(server, 'listening')
+      const port = server.address().port
+      const probe = await run(`bash -c 'if true >/dev/tcp/127.0.0.1/${port}; then exit 1; fi; echo isolated'`)
+      assert.equal(probe.stdout.trim(), 'isolated')
+      assert.equal(probe.ok, true)
+    } finally { server.close() }
+    if (container) {
+      const restricted = await run([
+        'set -eu', 'test -z "${SECRET_KEY:-}"', 'test "$(ulimit -v)" = 262144',
+        'command -v unshare', 'if unshare -Ur true; then exit 1; fi',
+        'if touch /etc/unexpected; then exit 1; fi',
+      ].join('; '))
+      assert.equal(restricted.ok, true)
+    }
     assert.equal(await readFile(join(workspace, 'result'), 'utf8'), 'workspace\n')
     assert.equal((await run('while :; do :; done', 150)).timedOut, true)
   })
 })
 
-test('真实 Linux PTY 传递目录句柄、输入与窗口尺寸，并在关闭后回收 scope', { skip: disabled }, async () => {
+test('真实 Linux PTY 传递目录句柄、输入与窗口尺寸，并在关闭后回收进程', { skip: disabled }, async () => {
   await fixture(async ({ workspace, mounts }) => {
     const pty = await createBubblewrapPtyBridge(rootfs).open({
       terminalId: 'sandbox-test', sandboxCwd: '/workspace', sandboxMounts: mounts,
@@ -71,13 +91,20 @@ test('真实 Linux PTY 传递目录句柄、输入与窗口尺寸，并在关闭
       assert.equal(await seen, true)
       assert.equal(await readFile(join(workspace, 'result'), 'utf8'), '40 102\n')
       const path = (await readFile(`/proc/${pty.pid}/cgroup`, 'utf8')).trim().split('::')[1]
-      assert.match(path, /\.scope$/)
+      if (container) {
+        assert.equal(path, '/')
+        assert.match(await readFile(`/proc/${pty.pid}/limits`, 'utf8'), /Max address space\s+268435456\s+268435456/)
+      } else assert.match(path, /\.scope$/)
       cgroup = join('/sys/fs/cgroup', path)
       const limit = async name => (await readFile(join(cgroup, name), 'utf8')).trim()
-      assert.equal(await limit('pids.max'), '64')
-      assert.equal(await limit('memory.max'), '268435456')
-      assert.equal(await limit('cpu.max'), '100000 100000')
+      assert.equal(await limit('pids.max'), container ? '256' : '64')
+      assert.equal(await limit('memory.max'), container ? '2147483648' : '268435456')
+      assert.equal(await limit('cpu.max'), container ? '200000 100000' : '100000 100000')
     } finally { await pty.close() }
+    if (container) {
+      await assert.rejects(readFile(`/proc/${pty.pid}/status`), { code: 'ENOENT' })
+      return
+    }
     for (let attempt = 0; attempt < 20; attempt++) {
       const population = await readFile(join(cgroup, 'cgroup.events'), 'utf8').catch(error => {
         if (error.code !== 'ENOENT' && error.code !== 'ENODEV') throw error

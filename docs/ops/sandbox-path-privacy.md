@@ -2,7 +2,7 @@
 
 ## 部署选择
 
-根目录 Compose 中的 Web 容器默认关闭终端和 Agent Shell，不挂载 Docker 套接字。启动 Web 页面成功不代表沙箱可用。需要 Shell 的 Linux 宿主请按 [Bubblewrap 部署说明](../../apps/web-host/deploy/bubblewrap/README.md)准备只读运行根、Bubblewrap、cgroup v2 和 systemd 用户服务，并以专用非 root 账号验证。容器环境同样需要实际满足前置条件。
+两份 Compose 均在 Web 容器内启用断网 Bubblewrap，不挂载 Docker 套接字。按 [Bubblewrap 部署说明](../../apps/web-host/deploy/bubblewrap/README.md) 检查主机策略和资源限制，单独验证沙盒就绪状态。
 
 Web Shell、一次性命令和交互终端使用[共享沙箱实现](../../packages/sandbox/)。缺少隔离条件时保持功能不可用并检查原因，不能回退到宿主 Shell。
 

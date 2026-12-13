@@ -14,7 +14,9 @@
 (umask 077 && test ! -e .env && cp .env.example .env)
 ```
 
-用密码管理器生成互不相同的随机值，填写 `SECRET_KEY`、`GUGU_DB_PASSWORD` 和 `ADMIN_PASSWORD`。管理员用户名默认为 `admin`，密码留空会拒绝登录管理后台。不要把配置文件提交到仓库。初次启动保持 `IM__RUNTIME_OWNER=disabled` 和本机监听。
+用密码管理器生成互不相同的随机值，填写 `SECRET_KEY`、`GUGU_DB_PASSWORD` 和 `ADMIN_PASSWORD`。管理员用户名默认为 `admin`，密码留空会拒绝登录管理后台。不要把配置文件提交到仓库。初次启动保持 `IM__RUNTIME_OWNER=disabled`。默认监听所有 IPv4 接口，管理后台也可通过该端口访问。请限制到可信网段。局域网设备使用 `http://<服务器局域网地址>:9595` 登录同一实例。仅本机使用时设置 `GUGU_HTTP_BIND=127.0.0.1`。
+
+镜像默认启用断网的 Agent Shell 和交互终端。启用 AppArmor 的宿主需先[加载专用策略](../apps/web-host/deploy/bubblewrap/README.md)，启动后按该文档验证沙盒。
 
 ## 2. 构建、迁移与启动
 
@@ -34,7 +36,7 @@ curl -fsS http://127.0.0.1:9595/health/ready
 
 1. 打开[管理后台](http://127.0.0.1:9595/admin/login)，用管理员账号设置模型并测试连接。
 2. 在[主站](http://127.0.0.1:9595/)使用普通账号登录。新建项目、上传一份测试文件并刷新，检查内容可读。
-3. 运行 `docker compose restart web`，等就绪后再次核对文件及设置。IM 需要单独启用，默认镜像关闭 Agent Shell 和交互终端执行。
+3. 运行 `docker compose restart web`，等就绪后再次核对文件及设置。IM 需要单独启用。
 
 ## 4. 常见问题
 

@@ -8,11 +8,11 @@
 | --- | --- | --- |
 | 自部署（内置数据库与 Redis） | [docker-compose.yml](../../docker-compose.yml) 与 [.env.example](../../.env.example) | 创建应用、PostgreSQL 18 和 Redis 8 服务，自动创建五个命名卷 |
 | 外置数据库和 Redis | [apps/web-host/deploy/compose.yaml](../../apps/web-host/deploy/compose.yaml) 与 [Web Host 环境模板](../../apps/web-host/.env.example) | 只启动 `gugu-webui`，服务连接由部署方提供，一个命名卷挂载到 `/data` |
-| 需要隔离终端的 Linux 环境 | [原生 Web Host](../../apps/web-host/README.md) 和 [Bubblewrap](../../apps/web-host/deploy/bubblewrap/README.md) | 独立非 root 服务账号，管理员配置隔离运行根并执行就绪检查 |
+| 原生 Linux 服务 | [原生 Web Host](../../apps/web-host/README.md) 和 [Bubblewrap](../../apps/web-host/deploy/bubblewrap/README.md) | 独立非 root 服务账号，管理员配置隔离运行根并执行就绪检查 |
 
 应用镜像由根 [Dockerfile](../../Dockerfile) 多阶段构建。构建阶段用锁文件安装工作区依赖，编译共享包、Web Host 和主站、Admin，按各包清单收集运行依赖，清除开发观测入口。运行阶段使用 Node.js 26 的 `node` 用户，包含媒体转换需要的 FFmpeg 和 FFprobe。HTTP 监听 9595，静态资源来自 `/app/apps/ui/dist`。主站、管理端、API 和流式消息共用一个来源。
 
-应用容器与 PostgreSQL、Redis 独立运行。Web 容器不挂载宿主 Docker 套接字，默认关闭终端和 Agent Shell。桌面端通过 HTTP 与服务端交换支持的账号和同步数据，本地 SQLite、IPC 和桌面文件访问由 Electron 管理。
+应用容器与 PostgreSQL、Redis 独立运行。Web 容器不挂载宿主 Docker 套接字，默认启用断网终端和 Agent Shell。使用 AppArmor 的主机需先[加载容器策略](../../apps/web-host/deploy/bubblewrap/README.md)。桌面端通过 HTTP 与服务端交换支持的账号和同步数据，本地 SQLite、IPC 和桌面文件访问由 Electron 管理。
 
 ## 2. 连接、账号与密钥
 
@@ -23,7 +23,7 @@
 | `SECRET_KEY` | 签发和校验会话等服务凭据。必须独立生成，在同一部署中保持一致 |
 | `ADMIN_USERNAME`、`ADMIN_PASSWORD` | 管理后台登录。密码未配置时拒绝登录，不会创建可用的默认密码 |
 | `GUGU_ADMIN_ALLOWED_HOSTS` | 根 Compose 传给 `ADMIN_ALLOWED_HOSTS`。使用反向代理时核对实际 Host |
-| `GUGU_HTTP_BIND`、`GUGU_HTTP_PORT` | 根 Compose 默认只发布到 `127.0.0.1:9595`。单应用 Compose 的端口变量为 `GUGU_WEBUI_PUBLISHED_PORT` |
+| `GUGU_HTTP_BIND`、`GUGU_HTTP_PORT` | 两份 Compose 默认发布到 `0.0.0.0:9595`，主站、管理后台与 API 共用端口。防火墙应仅允许可信网段访问。仅本机使用时设为 `127.0.0.1`。单应用 Compose 的端口变量为 `GUGU_WEBUI_PUBLISHED_PORT` |
 | `GUGU_DB_USER`、`GUGU_DB_NAME`、`GUGU_DB_PASSWORD` | 配套 PostgreSQL 初始化账号、库和口令。首次初始化后，修改变量不会轮换数据库已有口令 |
 | `GUGU_REDIS_PASSWORD`、`GUGU_REDIS_IMAGE` | 配套 Redis 的认证与镜像。持久化使用 AOF，升级前核对现有版本 |
 | `GUGU_WEBUI_DATABASE_URL`、`GUGU_WEBUI_REDIS_URL` | 单应用 Compose 使用这两个变量连接独立部署的 PostgreSQL 和 Redis，地址必须从应用容器可达 |

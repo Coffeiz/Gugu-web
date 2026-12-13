@@ -1,9 +1,8 @@
-import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { Writable } from 'node:stream'
-import { bubblewrapArguments, inheritBubblewrapMounts, type BubblewrapMount } from './bubblewrap.js'
+import { type BubblewrapMount } from './bubblewrap.js'
 import type { PtyHandle } from '../../contracts.js'
-import { bubblewrapResourceScope } from './resource-scope.js'
+import { spawnBubblewrap } from './resource-scope.js'
 
 export interface BubblewrapPtySpec {
   terminalId: string
@@ -25,12 +24,9 @@ export function createBubblewrapPtyBridge(rootfs?: string) {
         throw new Error('无可用的断网 Bubblewrap PTY')
       if (spec.authorizeRunning && !await spec.authorizeRunning())
         throw new Error('PTY 授权已失效')
-      const { mounts, descriptors } = inheritBubblewrapMounts(spec.sandboxMounts, 4)
-      const args = bubblewrapArguments({ rootfs, mounts, cwd: spec.sandboxCwd, command: 'bash', interactive: true })
-      const launch = bubblewrapResourceScope('/usr/libexec/gugu-bubblewrap-pty', [String(spec.rows), String(spec.cols), ...args], true)
-      const pty = spawn(launch.binary, launch.args, {
-        cwd: '/', env: launch.env, stdio: ['pipe', 'pipe', 'ignore', 'pipe', ...descriptors],
-      })
+      const pty = spawnBubblewrap({
+        rootfs, mounts: spec.sandboxMounts, cwd: spec.sandboxCwd, command: 'bash', interactive: true,
+      }, true, [String(spec.rows), String(spec.cols)])
       const input = pty.stdin!, output = pty.stdout!, control = pty.stdio[3]
       if (!(control instanceof Writable)) {
         pty.kill('SIGKILL')
