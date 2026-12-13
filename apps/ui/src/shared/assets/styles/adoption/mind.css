@@ -70,6 +70,9 @@ html[data-theme][data-family] .note-card.editing { background: var(--note-surfac
 html[data-theme][data-family] .note-card.canvas-mode:not(.palette-tint) {
   background: var(--note-paper-default-canvas);
 }
+html[data-theme='dark'] .ntp-layout {
+  --note-tint-strength: 10%;
+}
 .palette-tint, .tint-palette {
   --note-tint-accent: oklch(from var(--note-palette-accent) l calc(c * var(--note-tint-saturation)) h);
   --note-paper-palette: color-mix(in srgb, var(--note-tint-accent) var(--note-tint-strength), var(--surface-card-solid));
