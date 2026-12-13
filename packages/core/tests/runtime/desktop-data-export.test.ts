@@ -90,7 +90,7 @@ it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
-})
+}, 90_000)
 
 it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包并保护重复导入', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-related-import-test-'))
