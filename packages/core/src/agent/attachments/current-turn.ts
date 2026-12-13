@@ -1,7 +1,33 @@
 import { createHash } from 'node:crypto'
-import type { Block, HistoryIdentity, RunIdentity } from '../models.js'
+import type { Block, HistoryIdentity, Json, RunIdentity } from '../models.js'
 import type { ContextReferenceCodec } from '../ports.js'
 import { formatAttachmentReferences } from '../context/history/ordering.js'
+
+// 自己说的话和键入的正文完全等价。引用仍须明确区分说话人。
+function voiceText(transcript: string, quoted: boolean) {
+  return quoted ? '（引用消息的语音内容：）' + transcript : transcript
+}
+
+/** 在模型历史投影中恢复语音正文，保留原始消息与附件卡片。 */
+export function withVoiceHistory(role: string, body: string, content: Json | undefined, files: Json[] | null): Json | undefined {
+  if (role !== 'user' || !files?.length) return content
+  const texts = files.flatMap(file => {
+    if (!file || typeof file !== 'object' || Array.isArray(file) || file.kind !== 'voice'
+      || typeof file.transcript !== 'string' || !file.transcript.trim()) return []
+    return [voiceText(file.transcript.trim(), file.quoted === true)]
+  })
+  if (!texts.length) return content
+  const existing = content == null ? (body ? [{ type: 'text', text: body }] : [])
+    : (Array.isArray(content) ? content : [content])
+  const previous = existing.flatMap(block => {
+    if (typeof block === 'string') return [block]
+    if (block && typeof block === 'object' && !Array.isArray(block) && (block.type === 'text' || block.type === 'transcript')
+      && typeof block.text === 'string') return [block.text]
+    return []
+  })
+  if (previous.join('\n\n').trim() === texts.join('\n\n')) return content
+  return [...existing, ...texts.map(text => ({ type: 'text', text }))]
+}
 
 /** 消息发送时认领的附件元数据；存储位置和用户身份仅由 Host 持有。 */
 export interface CurrentTurnAttachment {
@@ -86,7 +112,7 @@ export async function resolveCurrentTurnTextAttachments(
     if (attachment.kind === 'voice' && typeof attachment.transcript === 'string' && attachment.transcript.trim()) {
       const transcript = attachment.transcript.trim()
       cards[cards.length - 1]!.transcript = transcript
-      parts.push(`${parts.length ? "\n\n" : ""}语音转写：${transcript}`)
+      parts.push(`${parts.length ? "\n\n" : ""}${voiceText(transcript, attachment.quoted === true)}`)
       continue
     }
     if (attachment.kind !== 'text') continue

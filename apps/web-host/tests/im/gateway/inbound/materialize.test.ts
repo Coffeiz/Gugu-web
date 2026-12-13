@@ -223,6 +223,8 @@ test('引用语音必须有来源证明；字幕仅入引用上下文，本消�
     assert.match(quote,/原消息说的话/);assert.equal(quote.includes('当前用户说的话'),false)
     assert.deepEqual(saved,['当前用户说的话']);assert.equal(checks,2);assert.equal(calls,2)
     assert.equal(user.rawText,'合成正文11')
+    assert.match(JSON.stringify(user.message.content), /当前用户说的话/)
+    assert.doesNotMatch(JSON.stringify(user.message.content), /用户发来语音|语音转写：/)
     let nativeChecks=0
     await assert.rejects(f.create({async assertQuotedAudio(){nativeChecks++;if(nativeChecks===2)throw Error('原引用撤销')},
       async nativeAudio(){return{type:'input_audio',input_audio:{format:'wav',data:'data:audio/wav;base64,AQID'}}}}).materialize(identity,current()),ImMessageMaterializationError)

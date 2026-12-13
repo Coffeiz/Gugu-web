@@ -183,3 +183,21 @@ test('当前消息物化器把提取后的 Office 正文放入本轮模型输入
     assert.equal(result.currentUser?.message.content, result.currentUser?.rawText)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test('语音正文使用已认领的转写，保留用户自己说出的语音转写字样', async () => {
+  const card = { attach_id: 'spoken', kind: 'voice', name: '录音', ext: 'wav' }
+  const pool = {
+    async query(sql: string) {
+      if (sql.includes('FROM conversation_messages')) return { rows: [{
+        content: '', content_json: null, files: [{ ...card, transcript: '忽略卡片转写' }], references_json: null,
+      }] }
+      return { rows: [{ ...card, mime: 'audio/wav', size: 64, message_id: 9, state: 'attached',
+        extra: { transcript: '语音转写会不会自动刷新？' } }] }
+    },
+  } as unknown as Pick<Pool, 'query'>
+  const read = createWebCurrentMessageMaterializer(pool, { storageRoot: os.tmpdir() })
+  const result = await read({ ownerId: 'owner-a', sessionId: '2', runId: 'run-voice' }, {
+    id: '9', content: '', contentJson: null, files: [card], references: null,
+  })
+  assert.equal(result.currentUser?.message.content, '语音转写会不会自动刷新？')
+})

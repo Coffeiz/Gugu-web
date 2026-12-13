@@ -10,7 +10,7 @@ import type { Block, CanonicalRunContext, Json, RunIdentity } from '../models.js
 import type { ContextSourcePorts } from '../ports.js'
 import { formatGroupMessage, formatQuotedContext } from './history/ordering.js'
 import { requireCanonicalSnapshotEffect } from './snapshot-effect.js'
-import { resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, type CurrentTurnAttachment, type CurrentTurnImagePort } from '../attachments/current-turn.js'
+import { withVoiceHistory, resolveCurrentTurnImages, resolveCurrentTurnTextAttachments, type CurrentTurnAttachment, type CurrentTurnImagePort } from '../attachments/current-turn.js'
 import { readDesktopTurnReferences, resolveDesktopChatReferences } from '../sessions/desktop-references.js'
 
 function scope(ownerId: string, sessionId: string) {
@@ -29,22 +29,6 @@ type HistoryRow = {
 
 function json(value: string): Json {
   return JSON.parse(value) as Json
-}
-
-function historyContent(row: HistoryRow, files: Json[] | null): Json | undefined {
-  const content = row.content_json === null ? undefined : json(row.content_json)
-  if (row.role !== 'user' || !files) return content
-
-  const transcripts = files.flatMap(file => {
-    if (!file || typeof file !== 'object' || Array.isArray(file) || file.kind !== 'voice'
-      || typeof file.transcript !== 'string' || !file.transcript.trim()) return []
-    return [{ type: 'text', text: `语音转写：${file.transcript.trim()}` }]
-  })
-  if (!transcripts.length) return content
-  const existing = content == null
-    ? (row.content ? [{ type: 'text', text: row.content }] : [])
-    : (Array.isArray(content) ? content : [content])
-  return [...existing, ...transcripts]
 }
 
 /** 本机来源只读取可信 owner 的会话。当前输入由已准入的 Run 定位。 */
@@ -93,7 +77,7 @@ export function createSqliteAgentSessionSource(
             if (files !== null && !Array.isArray(files)) throw new Error('Agent 历史附件格式无效')
             return [{
               ...identity, id: String(row.id), conversationSeq: integer(row.conversation_seq), historyAnchorSeq: row.history_anchor_seq,
-              role: row.role, content: row.content, contentJson: historyContent(row, files),
+              role: row.role, content: row.content, contentJson: withVoiceHistory(row.role, row.content, row.content_json === null ? undefined : json(row.content_json), files),
               coversUntilSeq: row.covers_until_seq, runId: row.run_id, roundId: row.round_id,
               canonicalBatchId: row.canonical_batch_id === null ? null : String(row.canonical_batch_id),
               createdAt: utc(row.created_at), sentAt: row.sent_at === null ? null : utc(row.sent_at),

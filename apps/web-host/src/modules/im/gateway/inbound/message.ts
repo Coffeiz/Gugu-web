@@ -216,7 +216,7 @@ export function createImMessageMaterializer(options: {
           // 先在Host完成真实读取；不能让Core兼容性的空文本回落掩盖权限/存储/提取器缺失。
           extracted.set(attachment.attach_id, await resolved.readText(attachment))
         }
-        let text = (await resolveCurrentTurnTextAttachments(row.content, resolved.attachments,
+        let text = (await resolveCurrentTurnTextAttachments(row.content, resolved.attachments.filter(item => item.kind === 'text'),
           async attachment => extracted.get(attachment.attach_id)!)).rawText
         const blocks: Block[] = []
         const quotedImagePositions: number[] = []
@@ -262,7 +262,10 @@ export function createImMessageMaterializer(options: {
               quotedTranscripts.push(`（引用消息的语音内容：）${strip(transcript) || '（引用消息包含一段语音，但这次没听清内容）'}`)
             } else {
               transcripts.push({text:strip(transcript),status:strip(transcript)?'completed':'empty'})
-              text += `\n（用户发来语音，内容是：）${strip(transcript) || '（用户发来一段语音，但这次没听清内容）'}`
+              const spoken = strip(transcript)
+              const body = !spoken ? '（用户发来一段语音，但这次没听清内容）'
+                : attachment.kind === 'voice' ? spoken : '（用户发来音频，内容是：）' + spoken
+              text = [text, body].filter(Boolean).join('\n\n')
             }
           } else if (attachment.kind === 'video') {
             const result=await video(attachment,signal)

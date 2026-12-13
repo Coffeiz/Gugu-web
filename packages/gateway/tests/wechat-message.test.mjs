@@ -34,7 +34,7 @@ test('群作用域与私聊隔离，不从消息声称的owner或channel推断�
 test('平台ASR直接作为对话正文，不请求语音下载；空转写给旧版提示', () => {
   const result = parseWechatMessage({ ...base, item_list: [{ type: 1, text_item: { text: '前文' } }, { type: 3, voice_item: { text: ' 合成转写 ' } }, { type: 3, voice_item: {} }] }, options)
   assert.ok(result)
-  assert.equal(result.payload.text, '前文\n\n🎤 用户发来一条语音（已转文字）：「合成转写」。请直接听懂这段话并自然回应——这是对话内容，不是文件，别问「要不要保存」这类话。\n\n🎤 用户发来一条语音，但转写失败/没听清，麻烦让用户用文字重新说一下。')
+  assert.equal(result.payload.text, '前文\n\n合成转写\n\n🎤 用户发来一条语音，但转写失败/没听清，麻烦让用户用文字重新说一下。')
   assert.deepEqual(result.mediaItems, [])
 })
 

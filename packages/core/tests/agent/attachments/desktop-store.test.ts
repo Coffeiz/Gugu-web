@@ -1,3 +1,4 @@
+import { withVoiceHistory } from '../../../src/agent/attachments/current-turn.js'
 import SQLite from 'better-sqlite3'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -69,12 +70,13 @@ it('录音转写可单独发送并随附件进入会话历史和模型上下文'
         .toMatchObject([{ files: [{ attach_id: attachId, kind: 'voice', transcript }] }])
       const source = createSqliteAgentSessionSource(runtime.db)
       expect(await source.currentTurn(identity))
-        .toMatchObject({ currentUser: { message: { content: `语音转写：${transcript}` }, files: [{ transcript }] } })
+        .toMatchObject({ currentUser: { message: { content: transcript }, files: [{ transcript }] } })
       const { rows } = await source.historyReader.read({ ownerId: identity.ownerId, sessionId: identity.sessionId })
       const restored = restoreHistoryForRequest(rows[0]!, { userTimezone: 'UTC', formatMessageTime: () => '测试时间' })
       expect(restored).not.toBeNull()
+      expect(JSON.stringify(renderOpenaiHistory([restored!]))).not.toContain('语音转写：')
       expect(renderOpenaiHistory([restored!])).toMatchObject([{
-        role: 'user', content: expect.arrayContaining([{ type: 'text', text: expect.stringContaining(`语音转写：${transcript}`) }]),
+        role: 'user', content: expect.arrayContaining([{ type: 'text', text: expect.stringContaining(transcript) }]),
       }])
     } finally { await runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -142,4 +144,15 @@ it('升级旧附件表保留记录和字节，拒绝再写旧路径', async () =
       expect(await store.deleteDraft(ownerId, id)).toBe(`.chat_attachments/${id}`)
     } finally { await upgraded.runtime.close() }
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+it('历史已包含语音正文时不重复拼接，引用语音保留来源', () => {
+  const transcript = '会不会自动刷新？'
+  const file = { kind: 'voice', transcript }
+  expect(withVoiceHistory('user', transcript, undefined, [file])).toBeUndefined()
+  const blocks = [{ type: 'text', text: transcript }]
+  expect(withVoiceHistory('user', '', blocks, [file])).toEqual(blocks)
+  expect(withVoiceHistory('user', '回答这条', undefined, [{ ...file, quoted: true }])).toEqual([
+    { type: 'text', text: '回答这条' }, { type: 'text', text: '（引用消息的语音内容：）' + transcript },
+  ])
 })

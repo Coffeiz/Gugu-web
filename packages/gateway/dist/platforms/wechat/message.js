@@ -75,9 +75,7 @@ export function parseWechatMessage(message, options) {
     const items = rawItems;
     let body = items.map(item => text(field(item, 'text_item').text)).join('').trim();
     const transcripts = items.filter(item => item.type === 3).map(item => text(field(item, 'voice_item').text).trim());
-    const voices = transcripts.map(transcript => transcript
-        ? `🎤 用户发来一条语音（已转文字）：「${transcript}」。请直接听懂这段话并自然回应——这是对话内容，不是文件，别问「要不要保存」这类话。`
-        : '🎤 用户发来一条语音，但转写失败/没听清，麻烦让用户用文字重新说一下。');
+    const voices = transcripts.map(transcript => transcript || '🎤 用户发来一条语音，但转写失败/没听清，麻烦让用户用文字重新说一下。');
     const onlyMissingTranscripts = !body && transcripts.length > 0 && transcripts.every(transcript => !transcript);
     if (voices.length)
         body = (body ? body + '\n\n' : '') + voices.join('\n\n');

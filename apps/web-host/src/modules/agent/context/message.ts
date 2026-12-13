@@ -19,7 +19,7 @@ export function createWebSteeredAttachmentResolver(options: CurrentMessageAttach
     const resolved = await read(identity.ownerId, null, ids.map(attach_id => ({ attach_id })))
     const prepared = await resolveCurrentTurnTextAttachments(text, resolved.attachments, resolved.readText)
     signal?.throwIfAborted()
-    const other = resolved.attachments.filter(attachment => attachment.kind !== 'text')
+    const other = resolved.attachments.filter(attachment => attachment.kind !== 'text' && !(attachment.kind === 'voice' && attachment.transcript?.trim()))
     return { text: [prepared.rawText, ...other.map(attachment => ['image', 'video', 'audio', 'voice'].includes(attachment.kind)
       ? `用户上传了媒体，可用 view_media 查看（attach_id：${attachment.attach_id}）。`
       : `用户附上了文件（attach_id：${attachment.attach_id}）。`)].filter(Boolean).join('\n\n') }
@@ -68,7 +68,7 @@ export async function materializeOwnedWebMessage(
   if (cards.length) {
     const resolved = await readAttachments(cards)
     signal?.throwIfAborted()
-    if (resolved.attachments.some(attachment => attachment.kind !== 'text')) throw new UnsupportedWebAgentMessageError('attachment')
+    if (resolved.attachments.some(attachment => attachment.kind !== 'text' && !(attachment.kind === 'voice' && attachment.transcript?.trim()))) throw new UnsupportedWebAgentMessageError('attachment')
     const materialized = await resolveCurrentTurnTextAttachments(stored.content, resolved.attachments, resolved.readText)
     rawText = materialized.rawText
     if (stored.content_json != null && Array.isArray(stored.content_json)) {

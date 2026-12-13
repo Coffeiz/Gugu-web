@@ -1,3 +1,4 @@
+import { withVoiceHistory } from '@gugu/core/agent'
 import type { Pool } from 'pg'
 import { createPostgresHistoryImages } from '@gugu/core/agent/context/history/images-postgres'
 import type { HistoryReaderPort, PersistedHistoryRow, Json } from '@gugu/core/agent'
@@ -40,7 +41,7 @@ export function createPostgresCanonicalHistoryReader(pool: Pick<Pool, 'query' | 
       if (!result.rows.length) throw new Error('Agent 会话不存在')
       const rows: PersistedHistoryRow[] = result.rows.filter(row => row.id != null).map(row => ({
         ...identity, id: row.id!, conversationSeq: number(row.conversation_seq)!, historyAnchorSeq: number(row.history_anchor_seq),
-        role: row.role!, content: row.content ?? '', contentJson: row.content_json ?? undefined,
+        role: row.role!, content: row.content ?? '', contentJson: withVoiceHistory(row.role!, row.content ?? '', row.content_json ?? undefined, row.files),
         coversUntilSeq: number(row.covers_until_seq), runId: row.run_id, roundId: row.round_id,
         canonicalBatchId: row.canonical_batch_id, platformSentMs: number(row.im_platform_sent_ms),
         eventReceivedMs: number(row.im_event_received_ms), createdAt: row.created_at, sentAt: row.sent_at,
