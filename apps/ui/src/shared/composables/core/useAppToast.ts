@@ -1,3 +1,4 @@
+import { feedbackTiming } from '@/config/feedbackTiming'
 import { readonly, ref } from 'vue'
 import { i18n } from '@/i18n'
 
@@ -35,7 +36,7 @@ export function showAppToast(message: string, options: AppToastOptions = {}) {
     message,
     kind: options.kind ?? 'info',
   }
-  dismissTimer = setTimeout(dismissAppToast, options.duration ?? 3200)
+  dismissTimer = setTimeout(dismissAppToast, options.duration ?? feedbackTiming.toast)
 }
 
 export function showAppError(message: string, duration?: number) {

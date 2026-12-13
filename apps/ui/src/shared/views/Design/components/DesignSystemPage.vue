@@ -186,6 +186,17 @@
             </article>
           </div>
         </div>
+        <div class="subsection">
+          <div class="subheading"><h3>动效与反馈时长</h3><p>开启减少动态效果后，过渡时长归零，阅读和操作等待时间保留。</p></div>
+          <div class="motion-token-grid">
+            <article v-for="token in timingTokens" :key="token.name" class="token-card">
+              <div class="token-meta">
+                <strong>{{ token.label }} · {{ token.value }}</strong>
+                <code v-for="name in token.name.split(' / ')" :key="name">{{ name }}</code>
+              </div>
+            </article>
+          </div>
+        </div>
         <div class="foundation-split">
           <div class="foundation-panel">
             <div class="subheading"><h3>Typography · 5</h3><p>11 / 12 / 14 / 16 / 20</p></div>
@@ -402,6 +413,7 @@
 <script setup lang="ts">
 import { NOTE_COLOR_OPTIONS } from '@/utils/projectColors'
 import { h, ref } from 'vue'
+import { feedbackTiming } from '@/config/feedbackTiming'
 import { PhAddressBook, PhAlarm, PhBrowser, PhCalendarBlank, PhFolder, PhGraph, PhMagnifyingGlass, PhPlus, PhSidebarSimple, PhStack, PhTrash, PhUploadSimple } from '@phosphor-icons/vue'
 import { useTheme, type ThemePalette } from '@/composables/core/useTheme'
 import ThemeSwitcher from './ThemeSwitcher.vue'
@@ -485,6 +497,16 @@ const hoverMotionTokens = [
   { label: 'Micro', name: '--motion-hover-micro', value: '120ms', note: '连接点 / 箭头 / 轻量状态' },
   { label: 'Control', name: '--motion-hover-control', value: '150ms', note: '按钮 / 输入框 / 附加交互' },
   { label: 'Card', name: '--motion-hover-card', value: '250ms', note: '卡片抬起 / 阴影 / 高光' },
+]
+const timingTokens = [
+  { name: '--popup-enter-duration / --popup-leave-duration', label: '浮层进出', value: '150ms / 120ms' },
+  { name: '--modal-enter-duration / --modal-leave-duration', label: '弹窗进出', value: '240ms / 180ms' },
+  { name: '--toast-motion-duration', label: '轻提示进出', value: '200ms' },
+  { name: '--motion-slow', label: '慢速过渡', value: '340ms' },
+  { name: '--motion-media-crossfade', label: '媒体交叉淡化', value: '1000ms' },
+  { name: 'feedbackTiming.toast', label: '轻提示停留', value: feedbackTiming.toast + 'ms' },
+  { name: 'feedbackTiming.copy', label: '复制反馈停留', value: feedbackTiming.copy + 'ms' },
+  { name: 'feedbackTiming.menuClose', label: '移出菜单后等待', value: feedbackTiming.menuClose + 'ms' },
 ]
 const typeScale = [
   {role:'Caption',token:'--font-size-xs',size:'11px',weight:500,sample:'项目阶段 · 刚刚更新'},

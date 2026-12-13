@@ -94,7 +94,7 @@ const { t } = useI18n()
 }
 
 .app-toast-enter-active,
-.app-toast-leave-active { transition: opacity 0.2s, transform 0.2s; }
+.app-toast-leave-active { transition: opacity var(--toast-motion-duration), transform var(--toast-motion-duration); }
 .app-toast-enter-from,
 .app-toast-leave-to { opacity: 0; transform: translate(-50%, -8px); }
 </style>

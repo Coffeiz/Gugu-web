@@ -11,10 +11,6 @@
 :root {
   --glass-blur: blur(20px);
   --popup-blur: blur(12px);
-  --modal-enter-duration: 0.24s;
-  --modal-leave-duration: 0.18s;
-  --modal-enter-easing: cubic-bezier(0.4, 0, 0.2, 1);
-  --modal-leave-easing: cubic-bezier(0.4, 0, 1, 1);
   --glass-shadow: var(--elevation-card);
   --glass-shadow-lg: var(--elevation-card-hover);
   --gugu-body-size: var(--font-size-md);
