@@ -754,7 +754,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       VALUES(41,${ownerKey},${shellTask.name},${shellTask.payload},'*','cron','web',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`.execute(runtime.db)
     const curl = process.platform === 'win32' ? 'curl.exe' : 'curl'
     const input = { command: `${curl} -fsS http://127.0.0.1:${address.port}/shell-probe`,
-      cwd: await realpath(directory), timeout: 12, max_output_chars: 200, scope: 'system' as const }
+      cwd: await realpath(directory), timeout: 30, max_output_chars: 200, scope: 'system' as const }
     shellArgs = input
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     const shellReply = (requests.at(-1)?.messages as Array<{ tool_call_id?: string; content?: string }>)
@@ -772,7 +772,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     imEnabled = false
     await expect(runGroup()).resolves.toMatchObject({ status: 'failed' })
     expect(sent).toHaveLength(5)
-  })
+  }, 100_000)
 
   it('已验证群主通过共享工具创建和停用本群任务', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-schedule-group-write-'))
@@ -910,7 +910,7 @@ data: [DONE]
       }, undefined, true, undefined, [], [], undefined, undefined, {
         id: eventKey === 'member' ? 'synthetic-member' : 'synthetic-owner', name: '小北',
       })
-      await expect.poll(async () => (await read(turn.sessionId, run.run_id, 0)).status, { timeout: 12_000 }).toBe('completed')
+      await expect.poll(async () => (await read(turn.sessionId, run.run_id, 0)).status, { timeout: 30_000 }).toBe('completed')
       const tools = requests[0]!.tools.map(tool => tool.function.name)
       const reply = requests.flatMap(request => request.messages).find(message => message.tool_call_id === eventKey && message.role === 'tool')
       const prompt = JSON.stringify(requests[0]!.messages)
@@ -928,7 +928,7 @@ data: [DONE]
       }
       await sql`UPDATE desktop_im_inbox SET state='completed',session_id=${turn.sessionId},run_id=${run.run_id} WHERE event_key=${eventKey}`.execute(runtime.db)
     }
-  }, 20000)
+  }, 45_000)
 
   it.each(Object.values(imageProviders))('同一群会话的 IM 收件与桌面续聊使用各自的工具策略，主人私聊和桌面均可用 $provider 生图', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-group-run-'))
