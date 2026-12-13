@@ -58,12 +58,13 @@ export default defineConfig(({ command }) => ({
     desktopCorePreview(resolve(__dirname, '../desktop')),
     {
       name: 'desktop-vite-preview-csp',
-      transformIndexHtml(html) {
-        if (!process.env.NODE_ENV || process.env.NODE_ENV !== 'development') return html
-        return html.replace(
-          /connect-src 'none'/,
-          "connect-src 'self' ws://127.0.0.1:5176",
-        )
+      apply: 'serve',
+      transformIndexHtml(html, { server }) {
+        const port = server?.httpServer?.address()?.port ?? server?.config.server.port
+        if (!port) return html
+        // Electron 开发预览只开放当前本地 Vite 端口的热更新连接。
+        return html.replace(/connect-src ([^;]+);/u, (_directive, sources) =>
+          `connect-src ${sources} ws://127.0.0.1:${port} ws://localhost:${port};`)
       },
     },
   ],
