@@ -33,6 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-runtime
       - name: 安装 WebHost、共享包与 Vite 测试依赖
         run: |

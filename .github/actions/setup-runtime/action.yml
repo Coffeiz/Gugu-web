@@ -3,7 +3,6 @@ description: setup-runtime
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/setup-workspace
     - name: Read pinned Runtime commit
       shell: bash
       run: echo "RUNTIME_COMMIT=$(tr -d '[:space:]' < .runtime-version)" >> "$GITHUB_ENV"

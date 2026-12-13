@@ -50,7 +50,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
-      - run: pnpm --filter @gugu/auth build
+      - run: pnpm --filter @gugu/auth... run build
       - name: 构建真实应用与独立 Core
         shell: bash
         run: pnpm --dir apps/desktop build ${{ !inputs.installers && '--dir' || '' }}
