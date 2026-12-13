@@ -4,21 +4,9 @@ __pycache__/
 *$py.class
 *.so
 .Python
-packages/core/dist/
-packages/core/node_modules/
-packages/database/node_modules/
-packages/database/dist/
-packages/fs/node_modules/
-packages/fs/dist/
-packages/sandbox/node_modules/
-packages/sandbox/dist/
-packages/acp/node_modules/
-packages/acp/dist/
 apps/desktop/.tools/
-apps/desktop/node_modules/
 apps/desktop/build/
 apps/desktop/dist/
-apps/web-host/node_modules/
 apps/web-host/dist/
 apps/web-host/.env
 apps/web-host/.env.local
@@ -31,6 +19,7 @@ apps/web-host/.env.*.local
 apps/desktop/resources/
 apps/desktop/release/
 node_modules/
+/packages/*/dist/
 *.sqlite
 *.db
 .pytest_cache/
@@ -42,7 +31,6 @@ apps/ui/.stryker-tmp/
 .ruff_cache/
 
 # ===== Node / Frontend =====
-apps/ui/node_modules/
 apps/ui/dist/
 apps/ui/dist-desktop/
 apps/ui/dist-admin/
@@ -102,9 +90,7 @@ backup/
 
 # 构建产物 / 大字体资源
 /apps/desktop/apps/desktop/.tools/
-/packages/auth/dist/
-/packages/email/dist/
-/packages/search/dist/
+/packages/core/apps/desktop/.tools/
 *.tsbuildinfo
 docs/smiley-sans/
 
@@ -127,9 +113,12 @@ apps/ui/nohup.out
 
 # 终端重定向误操作产物（`git diff > -` 之类会把大文件写到名为 - 的文件）
 /-
+/-.aiff
 
 # Agent 工具运行态目录
 /.mavis/
+.ripwire/
+.ripwire_quality_acks
 
 # 临时脚本与锁文件
 apps/ui/.check-mermaid.mjs
@@ -137,9 +126,6 @@ apps/ui/.check-mermaid.mjs
 
 # `:memory:` sqlite 误落盘
 **/:memory:
-
-# 构建产物
-/packages/users/dist/
 
 # Compose 私有环境配置
 /.env
