@@ -20,7 +20,9 @@ test('导出预览按用户统计引用的附件和记忆，过滤未用草稿�
     const read = createDataExportPreviewReader(runtime.db)
     const preview = await read(owner)
     assert.equal(preview.format_version, '1.0')
-    assert.deepEqual(preview.categories.conversations, { records: 4, bytes: 8 })
+    assert.deepEqual(preview.categories.conversations, { records: 4, bytes: 3 })
+    assert.equal(preview.categories.drafts.bytes, 5)
+    assert.equal(preview.categories.drafts.bytes + preview.categories.conversations.bytes, 8)
     assert.equal(preview.categories.account.records, 1)
     assert.equal(preview.categories.archive_docs.records, 0)
     assert.equal(preview.categories.im_memory.records, 2)
@@ -34,6 +36,9 @@ test('导出预览按用户统计引用的附件和记忆，过滤未用草稿�
       SELECT 'orphan-' || n,$1,'synthetic-' || n,'draft',999 FROM generate_series(1,510) n`, [owner])
     await pool.query("INSERT INTO chat_attachments(attach_id,user_id,storage_key,state,message_id,size) VALUES ('tail',$1,'tail','attached',$2,7)", [owner, message])
     assert.deepEqual((await read(owner)).categories.conversations, { records: 4, bytes: 10 })
+    await pool.query(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,state,message_id,size)
+      VALUES ('quote',$1,'synthetic-sent','attached',$2,3)`, [owner, message])
+    assert.deepEqual((await read(owner)).categories.conversations, { records: 5, bytes: 10 })
     for (const table of ['data_portable_identities', 'data_export_jobs']) {
       assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n, 0)
     }

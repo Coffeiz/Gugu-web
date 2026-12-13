@@ -92,7 +92,7 @@ it('超过 2 MiB 的项目与联系人归档可往返，校验失败回滚且重
   }
 }, 90_000)
 
-it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包并保护重复导入', async () => {
+it.each([false, true])('归档往返恢复附件、草稿与技能包并保护重复导入，附件内容相同=%s', async (sameContent) => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-related-import-test-'))
   try {
     const database = join(directory, 'local.db')
@@ -194,8 +194,8 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
 
       const attachmentId = '1'.repeat(32)
       const draftAttachmentId = '2'.repeat(32)
-      const draftBytes = Buffer.from([99, 0, 100])
       const fileBytes = Buffer.from([0, 255, 17])
+      const draftBytes = sameContent ? fileBytes : Buffer.from([99, 0, 100])
       await mkdir(join(directory, '.chat_attachments'))
       await writeFile(join(directory, '.chat_attachments', attachmentId), fileBytes)
       const sqliteOwner = ownerId.replaceAll('-', '')
@@ -218,7 +218,7 @@ it('旧版归档兼容和桌面完整往返，恢复附件、草稿与技能包�
         includeImMemory: true, attachmentRoot: directory, skillRoot: directory,
       })
       const zip = unzipSync(await readFile(exported))
-      expect(Buffer.from(zip['assets/chat/chat_attachment.bin']!)).toEqual(Buffer.concat([fileBytes, draftBytes]))
+      expect(Buffer.from(zip['assets/chat/chat_attachment.bin']!)).toEqual(sameContent ? fileBytes : Buffer.concat([fileBytes, draftBytes]))
       expect(strFromU8(zip['assets/skills/user/sample-skill/SKILL.md']!)).toContain('测试正文')
       expect(zip).toHaveProperty(['records/conversations/drafts.jsonl'])
       expect(zip).toHaveProperty(['memory/im/scopes.jsonl'])
