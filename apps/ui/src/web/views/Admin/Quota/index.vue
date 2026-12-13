@@ -1,0 +1,287 @@
+<template>
+  <div class="quota-page">
+    <div class="page-header">
+      <div class="page-title-block">
+        <h2 class="page-title">{{ t('adminQuota.title') }}</h2>
+        <p class="page-desc">{{ t('adminQuota.description') }}</p>
+      </div>
+    </div>
+
+    <!-- 全局默认配额 -->
+    <div class="section-wrap">
+      <div class="section-head">
+        <span class="section-label">{{ t('adminQuota.global') }}</span>
+        <span class="section-desc">{{ t('adminQuota.globalHint') }}</span>
+      </div>
+
+      <div class="global-card">
+        <div class="quota-fields">
+          <div class="quota-field">
+            <label class="qf-label">{{ t('adminQuota.searchDaily') }}</label>
+            <div class="qf-input-row">
+              <input v-model.number="globalDraft.searchDaily" class="qf-input" type="number" min="0" :placeholder="t('adminQuota.unlimited')" />
+              <span class="qf-unit">{{ t('adminQuota.dayReset') }}</span>
+            </div>
+            <div class="qf-presets">
+              <button class="preset-chip" @click="globalDraft.searchDaily = null">{{ t('adminQuota.unlimited') }}</button>
+              <button class="preset-chip" @click="globalDraft.searchDaily = 10">10</button>
+              <button class="preset-chip" @click="globalDraft.searchDaily = 30">30</button>
+              <button class="preset-chip" @click="globalDraft.searchDaily = 100">100</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="global-footer">
+          <span class="save-hint" v-if="globalSaved">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round"><path d="M2 6l2.5 2.5 5.5-5"/></svg>
+            {{ t('adminQuota.saved') }}
+          </span>
+          <span v-else />
+          <button class="btn-save" :class="{ loading: globalSaving }" :disabled="globalSaving" @click="saveGlobal">
+            {{ globalSaving ? t('adminQuota.saving') : t('adminQuota.saveGlobal') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 用户配额覆盖 -->
+    <div class="section-wrap">
+      <div class="section-head">
+        <span class="section-label">{{ t('adminQuota.userOverrides') }}</span>
+        <span class="section-desc">{{ t('adminQuota.userOverridesHint') }}</span>
+        <RefreshButton :loading="refreshing" @click="loadUsers(true)" :title="t('adminQuota.refresh')" />
+      </div>
+
+      <div class="users-card override-card">
+        <div v-if="loading" class="admin-state admin-state--compact">{{ t('adminQuota.loading') }}</div>
+        <div v-else-if="!overrideUsers.length" class="admin-state admin-state--compact">
+          {{ t('adminQuota.emptyOverrides') }}
+        </div>
+        <template v-else>
+          <div class="ut-head">
+            <span class="col-user">{{ t('adminQuota.user') }}</span>
+            <span class="col-token">{{ t('adminQuota.searchDaily') }}</span>
+            <span class="col-action"></span>
+          </div>
+          <div v-for="u in overrideUsers" :key="u.id" class="ut-row">
+            <span class="col-user">
+              <span class="avatar-circle" :style="avatarStyle(u)">{{ avatarChar(u) }}</span>
+              <span class="user-info">
+                <span class="display-name">{{ u.display_name || u.username }}</span>
+                <span class="username-sub" v-if="u.display_name">@{{ u.username }}</span>
+              </span>
+            </span>
+            <span class="col-token">
+              <span>{{ u.search_limit_daily }}</span>
+            </span>
+            <span class="col-action">
+              <button class="action-btn" @click="openEdit(u)">{{ t('adminQuota.edit') }}</button>
+              <button class="action-btn danger" @click="clearQuota(u)">{{ t('adminQuota.clear') }}</button>
+            </span>
+          </div>
+        </template>
+      </div>
+
+      <!-- 所有用户 -->
+      <div class="section-head" style="margin-top:20px">
+        <span class="section-label">{{ t('adminQuota.allUsers') }}</span>
+        <span class="section-desc">{{ t('adminQuota.allUsersHint') }}</span>
+        <input v-model="search" class="search-input" :placeholder="t('adminQuota.search')" @input="onSearch" />
+      </div>
+      <div class="users-card all-users-card">
+        <div v-if="loading" class="admin-state admin-state--compact">{{ t('adminQuota.loading') }}</div>
+        <div v-else-if="!allUsers.length" class="admin-state admin-state--compact">{{ t('adminQuota.emptyUsers') }}</div>
+        <template v-else>
+          <div class="ut-head">
+            <span class="col-user">{{ t('adminQuota.user') }}</span>
+            <span class="col-token">{{ t('adminQuota.searchDaily') }}</span>
+            <span class="col-status">{{ t('adminQuota.status') }}</span>
+            <span class="col-action"></span>
+          </div>
+          <div v-for="u in allUsers" :key="u.id" class="ut-row">
+            <span class="col-user">
+              <span class="avatar-circle" :style="avatarStyle(u)">{{ avatarChar(u) }}</span>
+              <span class="user-info">
+                <span class="display-name">{{ u.display_name || u.username }}</span>
+                <span class="username-sub" v-if="u.display_name">@{{ u.username }}</span>
+              </span>
+            </span>
+            <span class="col-token">
+              <span>{{ u.search_limit_daily ?? t('adminQuota.followGlobal') }}</span>
+            </span>
+            <span class="col-status">
+              <span class="quota-badge" :class="(u.search_limit_daily != null) ? 'custom' : 'default'">
+                {{ (u.search_limit_daily != null) ? t('adminQuota.custom') : t('adminQuota.globalDefault') }}
+              </span>
+            </span>
+            <span class="col-action">
+              <button class="action-btn" @click="openEdit(u)">{{ t('adminQuota.editQuota') }}</button>
+            </span>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <UserQuotaEditDialog
+      :user="editTarget"
+      :saving="editSaving"
+      @cancel="editTarget = null"
+      @save="saveEdit"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useAdminStore } from '@/stores/admin'
+import { useI18n } from 'vue-i18n'
+import { useConfigStore } from '@/stores/config'
+import { useQuotaAdmin } from './useQuotaAdmin'
+import RefreshButton from '@/components/common/controls/RefreshButton.vue'
+import UserQuotaEditDialog from './components/UserQuotaEditDialog.vue'
+
+const adminStore  = useAdminStore()
+const { t } = useI18n()
+const configStore = useConfigStore()
+const quotaAdmin = useQuotaAdmin(adminStore, configStore)
+const { globalDraft, globalSaving, globalSaved, saveGlobal, loading, refreshing, search, onSearch, overrideUsers, allUsers, loadUsers, editTarget, editSaving, openEdit, saveEdit, clearQuota, avatarChar, avatarStyle } = quotaAdmin
+
+</script>
+
+<style scoped>
+.quota-page { min-height: 100%; }
+
+
+.section-wrap { padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
+.section-head {
+  display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-md);
+}
+.section-label {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: rgba(255,255,255,0.5);
+}
+.section-desc { font-size: 12px; color: rgba(255,255,255,0.25); flex: 1; }
+
+/* 刷新按钮 .icon-btn 用 Admin 全局样式（AdminApp.vue，统一 34×34） */
+
+/* 全局配额卡片 */
+.global-card {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px; overflow: hidden;
+  padding: calc(var(--space-lg) + var(--space-xs)) 22px var(--space-lg);
+}
+.quota-fields {
+  display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space-lg) + var(--space-xs));
+}
+.quota-field { display: flex; flex-direction: column; gap: var(--space-sm); }
+.qf-label {
+  display: flex; align-items: center; gap: var(--space-sm);
+  font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.4);
+  letter-spacing: 0.04em;
+}
+.qf-hint {
+  font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.2);
+  letter-spacing: 0; text-transform: none;
+}
+.qf-input-row { display: flex; align-items: center; gap: var(--space-sm); }
+.qf-input {
+  flex: 1; height: 34px; padding: 0 var(--space-md); border-radius: 9px;
+  font-size: 13px; outline: none;
+}
+.qf-unit { font-size: 12px; color: rgba(255,255,255,0.3); white-space: nowrap; }
+.qf-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.preset-chip {
+  padding: 3px 10px; border-radius: 7px; font-size: 11px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.4); transition: all 0.12s;
+}
+.preset-chip:hover { background: rgba(255,255,255,0.09); color: rgba(255,255,255,0.7); }
+.global-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 18px; padding-top: 14px;
+  border-top: 1px solid var(--panel-divider);
+}
+.save-hint {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: #5ab899;
+}
+.btn-save {
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 18px; border-radius: 9px; border: none;
+  background: var(--action-primary-bg);
+  color: var(--content-on-accent); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: filter var(--motion-hover-control) var(--motion-ease-standard);
+  box-shadow: none;
+}
+.btn-save:hover:not(.loading) { filter: brightness(1.1); }
+.btn-save.loading { opacity: 0.5; cursor: default; }
+
+/* 用户表格 */
+.users-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px; overflow: hidden;
+}
+.ut-head {
+  display: grid;
+  grid-template-columns: 200px 1fr 80px 120px;
+  padding: 9px var(--space-lg);
+  font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: rgba(255,255,255,0.25);
+  border-bottom: 1px solid var(--panel-divider);
+}
+.ut-row {
+  display: grid;
+  grid-template-columns: 200px 1fr 80px 120px;
+  padding: 10px var(--space-lg); align-items: center;
+  border-bottom: 1px solid var(--panel-divider);
+  font-size: 13px; transition: background 0.12s;
+}
+.ut-row:last-child { border-bottom: none; }
+.ut-row:hover { background: rgba(255,255,255,0.03); }
+.override-card .ut-head, .override-card .ut-row { grid-template-columns: 200px 1fr 120px; }
+
+.col-user { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.avatar-circle {
+  width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.92);
+}
+.user-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.display-name {
+  font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.82);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.username-sub { font-size: 11px; color: rgba(255,255,255,0.3); }
+
+.quota-used  { font-size: 12px; color: rgba(255,255,255,0.75); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
+.quota-sep   { font-size: 12px; color: rgba(255,255,255,0.2); }
+
+
+.quota-badge {
+  display: inline-block; padding: 2px var(--space-sm); border-radius: 20px; font-size: 11px; font-weight: 600;
+}
+.quota-badge.custom  { background: rgba(140,100,200,0.12); color: rgba(170,130,230,0.9); }
+.quota-badge.default { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.3); }
+
+.col-action { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.action-btn {
+  height: 28px; padding: 0 var(--space-md); border-radius: 8px; font-size: 12px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.65); transition: all 0.15s; white-space: nowrap;
+}
+.action-btn:hover { background: rgba(255,255,255,0.13); color: rgba(255,255,255,0.9); border-color: rgba(255,255,255,0.2); }
+.action-btn.danger { border-color: rgba(220,80,80,0.25); color: rgba(220,100,100,0.75); background: rgba(220,80,80,0.06); }
+.action-btn.danger:hover { background: rgba(220,80,80,0.14); color: rgba(240,120,120,0.95); border-color: rgba(220,80,80,0.4); }
+
+.search-input {
+  height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px;
+  outline: none; width: 160px;
+}
+
+/* 最后一行下边距 */
+.section-wrap:last-child { padding-bottom: calc(var(--space-xl) + var(--space-sm)); }
+</style>

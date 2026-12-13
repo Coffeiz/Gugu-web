@@ -1,0 +1,410 @@
+{
+  "apps/desktop/tests/agent-attachments.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/agent/attachments.ts",
+    "keyBehavior": "Desktop 附件桥安全暂存字节，并且仅删除仍处于草稿态的物理文件；桌面附件从本机源路径流式落盘：单个文件不再受 32MB 的 IPC 传输上限约束",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/agent-log.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/web-host/src/shared/log-files.ts；apps/desktop/src/sandbox/diagnostics.ts；apps/web-host/src/modules/agent/run/diagnostics.ts",
+    "keyBehavior": "同一 Core Runner 在两端输出一致的脱敏事件和关联诊断；两端宿主与沙箱诊断遵循相同字段约束，关联详情只写入诊断文件",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/agent-model.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/skills；apps/desktop/src/main/core-host.ts；@gugu/core/desktop",
+    "keyBehavior": "桌面聊天选择模型只更新指定会话；模型列表支持旧版迁移、并发新增、密钥隔离、默认切换及删除",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/agent-runtime.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "packages/core/src/contracts/index.ts；packages/core/src/agent/attachments/desktop-store.ts；apps/desktop/src/main/files/ipc.ts",
+    "keyBehavior": "Desktop Agent Run 真实本机 Provider 接线；桌面运行跨过 46 轮后仍可切换会话并从中间游标补读；工具执行后续轮返回 402，聊天、历史和 IM 都收到余额不足终态",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/agent-session-stream.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/agent/model.ts；apps/desktop/src/main/agent/ipc.ts",
+    "keyBehavior": "桌面会话续看持续到运行终态或调用方断开，不受固定请求时限截断；桌面待发送队列使用 Core SQLite 命令并保留操作标识；桌面运行先发送接收回执，再转发模型思考和工具状态",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/agent-tool-policy.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/agent/tool-policy.ts",
+    "keyBehavior": "desktop Agent 工具策略；将本地文件回收站工具交给桌面 Shell 处理",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/application-menu.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/desktop-contracts；apps/desktop/src/main/application-menu.ts",
+    "keyBehavior": "桌面应用菜单本地化；两端使用 $locale，且编辑保持原生快捷键语义",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/auxiliary-model.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；@gugu/core/byok/contracts；apps/desktop/src/main/agent/auxiliary-model.ts",
+    "keyBehavior": "本机语音和 Embedding 独立启用、加密保存，并用各自的协议测试连接",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/chat-fab-window.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/windows.ts；apps/desktop/src/main/chat-fab-window.ts；apps/desktop/src/chat-fab-channels.ts",
+    "keyBehavior": "悬浮球为阴影留出空间，透明留边可穿透且拖动期间保留指针；独立聊天面板跟随悬浮球，拖回后交给主窗；从主窗拖出紧凑聊天后，首次展开复用脱离时准备的原生视口",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/cloud-attachments.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/providers；apps/desktop/src/main/agent/cloud/attachments.ts",
+    "keyBehavior": "将 $kind 附件作为模型输入发送到云推理接口",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/cloud-models.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/contracts；apps/desktop/src/main/agent/cloud/models.ts；apps/desktop/src/main/agent/model.ts",
+    "keyBehavior": "桌面咕咕云模型；复用目录请求，后台更新期间先显示同一账号的缓存；断网保留显示目录，退出后丢弃未完成的旧账号目录",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/cloud-object-media.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/agent/cloud/object-media.ts",
+    "keyBehavior": "桌面只向 SaaS 申请授权，媒体使用带长度的独立 PUT 流",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/desktop-cli.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/cli-install.ts；packages/cli/src/locale.ts；packages/cli/src/help.ts",
+    "keyBehavior": "开发模式自动监听、生成令牌并发布只有当前用户可读的连接文件；显式端口和令牌优先，smoke 即使有显式配置也不启动；拒绝非法端口或令牌",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/enterprise-project-sync.e2e.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/client；apps/desktop/src/main/core-host.ts；apps/desktop/src/main/auth/preference-sync.ts",
+    "keyBehavior": "WebHost 与桌面同步项目、工作区和任务通知；WebHost 通用设置通过账号事件双向更新",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/feishu-gateway.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/gateway/delivery/dispatch.ts；apps/desktop/src/main/im/gateway/interactions/callback.ts；apps/desktop/src/main/ipc/types.ts",
+    "keyBehavior": "飞书桌面只登记绑定用户私聊，撤权后拒绝入站；飞书桌面按共享群策略登记群收件并启动群会话分发",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/feishu-pairing.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/connect/platforms/feishu/index.ts",
+    "keyBehavior": "飞书扫码替换旧任务，确认后仅通过加密存储保留凭据",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/gateway-power.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/gateway-power.ts",
+    "keyBehavior": "只在插电且有启用的网关时禁止空闲睡眠，拔电或退出时释放；插电期间关闭保活或停用最后一个网关会立即释放睡眠保护",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/im-attachment-delivery.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/gateway/delivery/attachments.ts；apps/desktop/src/main/im/gateway/inbound/inbox.ts；apps/desktop/src/main/agent/attachments.ts",
+    "keyBehavior": "QQ 链接按钮只发往已验证的原会话，权限收回后不出站；仅向仍授权的原会话发送密封收件中的本地附件；QQ 群媒体投递复核原群、群工具权限与发言人，且拒绝群聊文件路径",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/im-callback.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/gateway/interactions/callback.ts；apps/desktop/src/main/ipc/types.ts",
+    "keyBehavior": "仅将匹配已投递提示和绑定用户的 Telegram 回调提交给原运行；QQ 无消息 ID 回调仍需绑定用户和已投递的提示；QQ 群确认只能由原群中的任务发起人提交",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/im-dispatch.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/gateway/inbound/inbox.ts；apps/desktop/src/main/im/gateway/delivery/dispatch.ts；apps/desktop/src/main/core-host.ts",
+    "keyBehavior": "微信回复凭据随事件加密，数据库索引只使用摘要；桌面 IM 等待 MCP 凭据时在普通收件入队前拦截私聊输入；等待运行恢复时从上次游标续读并保留先前的回复正文",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/im-pending-asks.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/gateway/inbound/pending-asks.ts",
+    "keyBehavior": "群消息活动会使旧延迟唤醒失效，并在安静窗口后从加密存储恢复；群内直接提及会取消尚未唤醒的 ASK；群内直接提及先于 ASK 登记到达时，会拒绝已过期的 ASK",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/log-read.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/log/read.ts",
+    "keyBehavior": "只读取固定日志，返回有界的近期完整记录",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/mail-agent.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "packages/core/src/agent/interactions/sqlite-consume.ts；packages/core/src/data/sqlite.ts；packages/core/src/agent/interactions/sqlite-activate.ts",
+    "keyBehavior": "桌面 Agent 邮件宿主端口；重启后按账户、邮箱及 UIDVALIDITY 复用正文，加载图片时不重新读取邮箱；只返回脱敏账户信息，绑定账户版本并按尝试 ID 阻止重复发送",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/mail-oauth.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/email/contracts；apps/desktop/src/main/mail/oauth.ts",
+    "keyBehavior": "并行访问同一邮箱时共用一次刷新并持久化轮换令牌；桌面邮箱以 PKCE 连接 %s，回调检查 state 并隐藏令牌",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/mcp-credential.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/agent/ipc.ts；apps/desktop/src/main/agent/model.ts",
+    "keyBehavior": "确认新增 HTTP MCP 后展示独立的密码字段并保存测试凭据",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/mcp-resource-status.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/mcp/connection.ts；apps/desktop/src/main/mcp/ipc.ts",
+    "keyBehavior": "刷新列表保留当前配置的测试结果，配置变化后清除旧结果",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/media-transcription.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/agent/media-transcription.ts",
+    "keyBehavior": "桌面媒体工具语音转写；通过临时文件交接大于 RPC 帧的音频，调用结束后删除文件",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/native-file-dialogs.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/native-file-dialogs.ts",
+    "keyBehavior": "在 macOS 前台打开独立面板，取消后可以再次选择；只把面板挂到可见窗口，系统调用失败后允许重试",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/native-file-drag.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/preload/native-file-drag.ts",
+    "keyBehavior": "本窗口拖出的文件返回时不提示导入，也不拦截下一次外部导入",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/preview-agent.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/core-host.ts；apps/desktop/src/main/preview-agent.ts",
+    "keyBehavior": "同一桌面宿主向受信预览返回模型和会话，拒绝未授权连接",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/preview-directory.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/preview-directory.ts",
+    "keyBehavior": "预览复用检出目录的原库，存在旧默认端口库时也保留其数据；同一预览目录重建服务后能读取之前保存的加密凭据",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/preview-windows.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/preview-window-bounds.ts；apps/desktop/src/main/preview-windows.ts；@gugu/desktop-contracts",
+    "keyBehavior": "Agent 可复用现有预览窗口并在重复调用时聚焦同一文件；在当前屏幕上按文档类型打开竖版和横版窗口，并保持窗口完全可见；仅预览窗口可切换自己的全屏和置顶状态，并收到系统状态更新",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/profile-presence.e2e.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/client",
+    "keyBehavior": "桌面与网页通过 HTTP 共用资料，在线设备限当前账号",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/project-sync-schedule.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/contracts；apps/desktop/src/main/auth/sync-events.ts；apps/desktop/src/main/auth/project-sync.ts",
+    "keyBehavior": "合并连续项目写入，同步期间的新写入触发下一轮，空闲时定期读取云端；空闲 SSE 保活不发请求，远端只拉对应资源，本地变更只上传",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/project-sync.e2e.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/core-host.ts；@gugu/auth/client；apps/desktop/src/main/auth/project-sync.ts",
+    "keyBehavior": "通过真实 HTTP 同步桌面项目，保留离线提交与并发编辑",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/qq-gateway.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/gateway/delivery/dispatch.ts；@gugu/gateway/qq；apps/desktop/src/main/im/gateway/platforms/qq/index.ts",
+    "keyBehavior": "QQ 绑定消息只用于认证，随后只登记绑定用户的私聊；桌面 QQ 引用与表情配对按连接隔离，并在重开后保留；桌面 QQ 引用同会话 AMR 时重新暂存原语音，区分来源缺失和实际超限",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/qq-pairing.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/connect/platforms/qq/index.ts",
+    "keyBehavior": "QQ 扫码替换旧任务，保存凭据后无需等待网关重连即可返回成功",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/reminders.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/ipc/types.ts；apps/desktop/src/main/schedules/im.ts",
+    "keyBehavior": "已启动的定时指令遇到结果查询繁忙时继续读取，且只启动一次；手动运行等待系统显示事件后才返回已发送；macOS 拒绝通知时返回可操作的错误，关闭后续事件监听",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/remote-feedback.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；@gugu/auth/contracts；apps/desktop/src/main/auth/feedback.ts",
+    "keyBehavior": "submits only to the SaaS account that opened the feedback form",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/remote-notifications-cache.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop；@gugu/auth/contracts；apps/desktop/src/main/auth/notifications.ts",
+    "keyBehavior": "系统通知离线时复用同一账号快照，重连后刷新并隔离其他账号",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/remote-notifications.e2e.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/client；@gugu/core/desktop；apps/desktop/src/main/auth/notifications.ts",
+    "keyBehavior": "账号通知通过 SSE 到达桌面，重连补读并与网页共享已读状态",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/schedule-tools.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/agent/runtime/schedule-tools.ts",
+    "keyBehavior": "桌面会话可以恢复指令任务，改渠道时保留模式和原指令；重新打开基线数据库后保留私聊目标、群目标和任务状态",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/smb-workspaces.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/index.ts",
+    "keyBehavior": "SMB 重连只发起一次连接，合并并发浏览并把下一次请求留给稍后的手动重试；共享地址不保存 SMB 凭据",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/task-notice-sync.e2e.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/client；apps/desktop/src/main/auth/task-notice-sync.ts；apps/desktop/src/main/core-host.ts",
+    "keyBehavior": "任务通知在授权后入队，重启补传并双向同步已读状态",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/telegram-gateway.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/agent/attachments.ts；apps/desktop/src/main/ipc/types.ts；apps/desktop/src/main/im/gateway/delivery/dispatch.ts",
+    "keyBehavior": "Telegram 使用一次性私聊绑定码，收件箱仅保存绑定后的授权私聊并从持久游标续拉",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/terminal.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/desktop",
+    "keyBehavior": "桌面终端使用可信个人目录，渲染端无法指定路径或额外参数",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/web-byok-models.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/contracts；@gugu/core/byok/desktop-inference；apps/desktop/src/main/agent/model.ts",
+    "keyBehavior": "登录后从账号取当前模型，切换只写账号，退出后恢复设备选择；推理传输只向已授权的登录源传递账号令牌，并保留流式分片",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/wechat-gateway.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/gateway/wechat；apps/desktop/src/main/im/gateway/platforms/wechat/index.ts；apps/desktop/src/main/ipc/types.ts",
+    "keyBehavior": "微信桌面轮询只接受绑定私聊，回复携带原会话凭据，停用后停止发送",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/wechat-pairing.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "apps/desktop/src/main/im/connect/platforms/wechat/index.ts",
+    "keyBehavior": "微信扫码替换旧任务，确认后仅通过加密存储保留凭据",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/workspace-queries.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/core/workspaces；packages/core/src/data/sqlite.ts；packages/core/src/agent/sessions/desktop.ts",
+    "keyBehavior": "工作区 Agent 查询复用桌面文件目录登记并过滤个人文件根；工作区工具保留本机路径 IR 和不可用状态；工作区 Agent 查询拒绝未通过文件服务校验的登记结果",
+    "ci": "desktop-node"
+  },
+  "apps/desktop/tests/workspace-sync.e2e.test.ts": {
+    "domain": "desktop",
+    "layer": "L2",
+    "owner": "apps/desktop",
+    "productionEntry": "@gugu/auth/client；apps/desktop/src/main/auth/project-sync.ts；apps/desktop/src/main/core-host.ts",
+    "keyBehavior": "日历、笔记和画布共用同步游标、离线队列与并发规则",
+    "ci": "desktop-node"
+  }
+}

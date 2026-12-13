@@ -1,0 +1,25 @@
+/* Mono / Mono dark values. */
+:root[data-family='mono'][data-theme='dark'] {
+  color-scheme: dark;
+  --theme-chat-main-bg: #201d25;
+  --theme-page: #19171f;
+  --theme-auth-page: #19171f;
+  --theme-sidebar: rgba(25,23,30,.92); --theme-base: #201d25; --theme-glass: rgba(34,31,40,.78); --theme-glass-hover: rgba(43,39,49,.94); --theme-card-solid: #24212a;
+  --theme-soft: rgba(255,255,255,.04); --theme-soft-hover: rgba(255,255,255,.065); --theme-raised: #2b2731; --theme-floating: rgba(39,35,45,.96); --theme-scrim: rgba(0,0,0,.50); --theme-column: rgba(255,255,255,.018);
+  --theme-content-primary: #f0edf3; --theme-content-secondary: #aaa3af; --theme-content-tertiary: #7f7885; --theme-content-disabled: #5e5962; --theme-content-inverse: #17151b;
+  --theme-border-hairline: rgba(255,255,255,.045); --theme-border-subtle: rgba(255,255,255,.075); --theme-border-default: rgba(255,255,255,.105); --theme-border-strong: rgba(255,255,255,.145); --theme-border-hover: rgba(255,255,255,.20);
+  --theme-highlight-rest: rgba(255,255,255,.045); --theme-highlight-side: rgba(255,255,255,.025); --theme-highlight-hover: rgba(255,255,255,.07); --theme-highlight-hover-side: rgba(255,255,255,.04);
+  --theme-sidebar-active-border: var(--action-outline); --theme-sidebar-active-highlight: transparent;
+  --theme-shadow-1: 0 2px 8px rgba(0,0,0,.14),0 10px 24px rgba(0,0,0,0),0 28px 56px rgba(0,0,0,0); --theme-shadow-2: 0 2px 6px rgba(0,0,0,.18),0 10px 24px rgba(0,0,0,.24),0 28px 56px rgba(0,0,0,.32);
+  /* mono 的阴影档本身不含 inset，外投影档直接复用。 */
+  --theme-shadow-1-outer: var(--theme-shadow-1);
+  --theme-shadow-2-outer: var(--theme-shadow-2); --theme-shadow-3: 0 14px 38px rgba(0,0,0,.26); --theme-shadow-4: 0 24px 64px rgba(0,0,0,.34);
+  /* 按钮悬停小投影：静止档与悬停档都固定三层，层数一致才能平滑插值。 */
+  --theme-shadow-control-rest: 0 3px 5px rgba(0,0,0,0),0 10px 18px rgba(0,0,0,0),0 20px 36px rgba(0,0,0,0);
+  --theme-shadow-control: 0 3px 5px rgba(0,0,0,.22),0 10px 18px rgba(0,0,0,.28),0 20px 36px rgba(0,0,0,.33);
+
+  /* GuguChat 发送按钮暗色专用背景：mono dark 用相对更冷的紫调，避免和
+     page radial gradient 抢色。 */
+  --theme-topbar-bg: rgba(36,33,42,.74); --theme-topbar-bg-hover: rgba(42,38,48,.84); --theme-topbar-border: rgba(255,255,255,.05); --theme-topbar-shadow: 0 2px 10px rgba(0,0,0,.10); --theme-topbar-shadow-hover: 0 4px 14px rgba(0,0,0,.15);
+  --theme-project-border: rgba(255,255,255,.075); --theme-project-hover-border: rgba(255,255,255,.12); --theme-project-sheen-rest: rgba(255,255,255,.018); --theme-project-highlight-rest: rgba(255,255,255,.04); --theme-project-sheen-hover: rgba(255,255,255,.035); --theme-project-sheen-hover-mid: rgba(255,255,255,.009); --theme-project-highlight-hover: rgba(255,255,255,.065);
+}

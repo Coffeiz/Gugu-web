@@ -1,0 +1,60 @@
+.selectable-list-card {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  color: var(--content-primary);
+  font: inherit;
+  text-align: start;
+  border: 1px solid var(--list-card-border);
+  border-radius: var(--radius-sm);
+  background: var(--list-card-bg);
+  box-shadow: var(--elevation-card);
+  cursor: pointer;
+  transition: var(--list-card-motion);
+}
+html[data-family='mono'] .selectable-list-card {
+  --list-card-border: var(--border-strong);
+}
+.selectable-list-card::before,
+.selectable-list-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: var(--card-overlay-motion);
+}
+.selectable-list-card::before {
+  background: var(--list-card-selected-overlay);
+}
+.selectable-list-card::after {
+  background: var(--card-hover-overlay);
+  box-shadow: inset 0 1px 0 var(--highlight-soft);
+}
+.selectable-list-card > :where(*) {
+  position: relative;
+  z-index: 1;
+}
+.selectable-list-card:hover:where(:not(:disabled)) {
+  transform: translateY(var(--list-card-hover-offset));
+  border-color: var(--border-hover);
+  box-shadow: var(--elevation-card-hover);
+}
+.selectable-list-card:hover:where(:not(:disabled))::after {
+  opacity: 1;
+}
+.selectable-list-card:is(.selected, [aria-pressed='true']) {
+  color: var(--list-card-selected-fg);
+  border-color: var(--list-card-selected-border);
+}
+.selectable-list-card:is(.selected, [aria-pressed='true'])::before {
+  opacity: 1;
+}
+.selectable-list-card:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .selectable-list-card { --list-card-hover-offset: 0px; }
+}

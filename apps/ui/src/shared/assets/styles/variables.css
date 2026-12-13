@@ -1,0 +1,18 @@
+/* Compatibility entry. New component styles should consume semantic/component tokens directly. */
+@import './tokens/index.css';
+@import './theme-refinements.css';
+@import './scrollbars.css';
+@import './design-overrides.css';
+@import './components/index.css';
+@import './design-theme-fixes.css';
+@import './bridges/index.css';
+@import './adoption/index.css';
+
+:root {
+  --glass-blur: blur(20px);
+  --popup-blur: blur(12px);
+  --glass-shadow: var(--elevation-card);
+  --glass-shadow-lg: var(--elevation-card-hover);
+  --gugu-body-size: var(--font-size-md);
+  --gugu-body-line: var(--line-height-body);
+}

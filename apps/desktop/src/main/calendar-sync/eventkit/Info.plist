@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.gugu.desktop.preview.calendar-bridge</string>
+  <key>CFBundleName</key>
+  <string>咕咕日历</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>咕咕需要读取你选择的系统日历。</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>咕咕需要读取你选择的系统日历。</string>
+</dict>
+</plist>

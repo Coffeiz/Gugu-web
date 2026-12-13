@@ -1,0 +1,58 @@
+{
+  "apps/desktop/tests/files.test.ts": {
+    "domain": "desktop-files",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/files",
+    "productionEntry": "apps/desktop/src/main/files/ipc.ts",
+    "keyBehavior": "本地工作区文件可上传、引用、回收与恢复，禁止路径越界、链接访问和隐式覆盖",
+    "ci": "desktop-vitest"
+  },
+  "apps/desktop/tests/remote-account.test.ts": {
+    "domain": "desktop-auth",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/auth",
+    "productionEntry": "createRemoteAccountHandlers",
+    "keyBehavior": "跨重启恢复加密会话，断网保留，失效和退出清除，令牌按服务器来源隔离",
+    "ci": "desktop-vitest"
+  },
+  "apps/desktop/tests/account-workspaces.test.ts": {
+    "domain": "desktop-auth",
+    "layer": "L2",
+    "owner": "apps/desktop/src/main/auth",
+    "productionEntry": "createDesktopWorkspaces → CoreHost.launch",
+    "keyBehavior": "旧数据迁移、并行启动本地与远程 Core 时的 SQLite 与文件隔离、同步待上传记录保留、跨服务器 UID 冲突处理",
+    "ci": "desktop-vitest"
+  },
+  "apps/ui/tests/desktop/DesktopShell.test.ts": {
+    "domain": "desktop-core-ipc",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/shell/index.vue",
+    "productionEntry": "apps/ui/src/desktop/main.ts",
+    "keyBehavior": "本机项目创建、独立窗口按版本重命名和收据恢复、联系人和日历删除确认、日历版本和撤销重读、本机配色持久化及无桥提示",
+    "ci": "frontend-vitest"
+  },
+  "apps/ui/tests/desktop/DesktopWorkbench.test.ts": {
+    "domain": "desktop-core-ipc",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/DesktopWorkbench.vue",
+    "productionEntry": "apps/ui/desktop.html",
+    "keyBehavior": "旧工作台的笔记与画布契约，待迁到对应现行页面",
+    "ci": "frontend-vitest"
+  },
+  "apps/ui/tests/profile/DesktopSyncSettings.test.ts": {
+    "domain": "desktop-auth",
+    "layer": "L1",
+    "owner": "apps/ui/src/desktop/account/DesktopSyncSettings.vue",
+    "productionEntry": "桌面隐私与同步面板 → 独立记忆授权",
+    "keyBehavior": "切换记忆同步不修改工作区同步，宿主未声明记忆同步时工作区操作仍可用",
+    "ci": "frontend-vitest"
+  },
+  "apps/web-host/tests/sync/memory-compaction.postgres.test.ts": {
+    "domain": "desktop-auth",
+    "layer": "L2",
+    "owner": "packages/sync/src/memory",
+    "productionEntry": "WebHost 记忆同步路由 → PostgreSQL 增量 → 桌面与 WebHost 本地记录",
+    "keyBehavior": "设备独立授权、账号隔离、双向会话增量、错误模型与桌面降级及压缩水位幂等",
+    "ci": "node-webui"
+  }
+}

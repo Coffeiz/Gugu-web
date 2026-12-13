@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>画布便签交互测试</title></head>
+<body><div id="app" style="height: 90vh"></div>
+<script type="module">
+import { createApp, h, reactive } from 'vue'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { projectAccessKey } from '/src/shared/api/projects.ts'
+import { i18n } from '/src/shared/i18n/index.ts'
+import { setupInteractionRuntime } from '/src/shared/interaction/runtime/setup.ts'
+import { mindAccessKey } from '/src/shared/services/mindAccess.ts'
+import MindCanvas from '/src/shared/views/Mind/components/MindCanvas.vue'
+import '/src/shared/assets/styles/global.css'
+
+const items = reactive([{
+  id: 1, canvasId: 1, nodeId: 1, x: 120, y: 120, w: 280, h: 200, z: 1,
+  collapsed: false, data: {},
+  node: { id: 1, kind: 'canvas_note', contentMd: '# 测试便签\n\n画布正文', color: null, version: 1 },
+}])
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: '/', component: { render: () => h(MindCanvas, { items, relations: [], canvasKey: 1 }) } }],
+})
+setupInteractionRuntime()
+const app = createApp({ render: () => h(RouterView) }).use(createPinia()).use(router).use(i18n)
+app.provide(mindAccessKey, {})
+app.provide(projectAccessKey, {})
+await router.isReady()
+app.mount('#app')
+</script></body>
+</html>

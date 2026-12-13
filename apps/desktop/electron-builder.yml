@@ -1,0 +1,68 @@
+appId: com.gugu.desktop.preview
+productName: 咕咕桌面验证
+artifactName: gugu-desktop-${version}-${os}-${arch}.${ext}
+asar: true
+asarUnpack:
+  - dist/native/calendar-bridge
+  - dist/cli/gugu.cjs
+  - dist/native/chat-fab-glass.node
+npmRebuild: false
+directories:
+  output: release
+  buildResources: assets
+files:
+  - '!dist/native/calendar-bridge-*'
+  - dist/**
+  - '!dist/gateway/**'
+  - '!dist/**/*.map'
+  - assets/icon.png
+  - assets/icon.ico
+  - assets/icon-win-*.ico
+  - assets/trayTemplate*.png
+  - ui/**
+  - node_modules/**
+  - '!**/*.tsbuildinfo'
+  - package.json
+  - LICENSE
+publish: null
+win:
+  extraResources:
+    - from: resources/core-sidecar-sea
+      to: core-sidecar
+    - from: resources/media-tools/win32/${arch}
+      to: media-tools
+  extraFiles:
+    - from: assets/cli-win
+      to: cli
+  target: nsis
+  icon: assets/icon.ico
+  signExecutable: false
+nsis:
+  useZip: true
+  include: installer/windows/cli-install.nsh
+  differentialPackage: false
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  selectPerMachineByDefault: false
+  allowToChangeInstallationDirectory: true
+dmg:
+  icon: assets/icon-dmg.icns
+mac:
+  extraResources:
+    - from: resources/core-sidecar
+      to: core-sidecar
+    - from: resources/media-tools/darwin/${arch}
+      to: media-tools
+  target: [dmg, zip]
+  icon: assets/icon.icns
+  category: public.app-category.productivity
+  extendInfo:
+    NSCalendarsUsageDescription: 咕咕需要读取你选择的系统日历。
+    NSCalendarsFullAccessUsageDescription: 咕咕需要读取你选择的系统日历。
+    NSMicrophoneUsageDescription: 咕咕需要访问麦克风，以便录制你在聊天中发送的语音消息。
+  minimumSystemVersion: '13.5'
+  identity: '-'
+  hardenedRuntime: false
+  signIgnore:
+    - core-sidecar/

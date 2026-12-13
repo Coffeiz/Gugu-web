@@ -1,0 +1,23 @@
+/* 画布与抽屉项目卡共用同一套根材质。
+   结构内容由 ProjectCardBody 提供，Runtime 只接管生命周期和代理，不再让两个入口各自
+   维护一份底色、阴影和抓取/落地阶段样式。 */
+.mind-project-card {
+  box-sizing: border-box;
+  font-family: var(--font-sans);
+  background: var(--surface-card-solid);
+  border: 1px solid var(--project-card-border);
+  border-radius: var(--project-card-radius);
+  corner-shape: round;
+  box-shadow: var(--project-card-shadow);
+  user-select: none;
+}
+
+.mind-project-card:hover {
+  border-color: var(--project-card-hover-border);
+  box-shadow: var(--project-card-hover-shadow);
+}
+/* 画布卡片同时挂 .hover-card-fx，全局 .hover-card-fx:hover 的三层阴影与这里的单层打平或被覆盖。
+   显式提一级特异度锁住单层悬停阴影，保证与静止态层数一致、可以淡入。 */
+.mind-project-card.hover-card-fx:hover {
+  box-shadow: var(--project-card-hover-shadow);
+}
