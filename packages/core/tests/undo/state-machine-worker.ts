@@ -1,5 +1,5 @@
-import { openSqliteRuntime } from '../../src/data/sqlite.js'
-import { createUndoStateMachine, createRuntimeUndoTransactionPort } from '../../src/undo/state-machine.js'
+import { openSqliteRuntime } from '../../dist/data/sqlite.js'
+import { createUndoStateMachine, createRuntimeUndoTransactionPort } from '../../dist/undo/state-machine.js'
 const { runtime, ownerId } = await openSqliteRuntime(process.argv[2]!)
 const api = createUndoStateMachine(createRuntimeUndoTransactionPort(runtime), async () => {})
 process.on('message', async message => {

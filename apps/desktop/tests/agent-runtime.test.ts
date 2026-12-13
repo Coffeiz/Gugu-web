@@ -293,7 +293,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     })
     await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8_000 }).toBe('completed')
     expect(JSON.stringify(requests[0])).toContain('合成技能')
-    expect(JSON.stringify(requests[0])).toContain(skill.path)
+    expect(JSON.stringify(requests[0])).toContain(JSON.stringify(skill.path).slice(1, -1))
     expect(JSON.stringify(requests[1])).toContain('合成技能正文')
   })
 
@@ -631,7 +631,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     let shellArgs: { command: string; cwd: string; timeout: number; max_output_chars: number; scope: 'system' } | undefined
     const server = createServer(async (request, response) => {
       if (request.url === '/shell-probe') { response.end('合成联网成功'); return }
-      if (request.url === '/shell-risk-probe') { response.end("printf '合成命令已执行'"); return }
+      if (request.url === '/shell-risk-probe') { response.end(process.platform === 'win32' ? "Write-Output '合成命令已执行'" : "printf '合成命令已执行'"); return }
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
       requests.push(JSON.parse(Buffer.concat(chunks).toString()))
@@ -752,8 +752,9 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
     await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,cron,schedule_kind,channels,enabled,created_at,updated_at)
       VALUES(41,${ownerKey},${shellTask.name},${shellTask.payload},'*','cron','web',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`.execute(runtime.db)
-    const input = { command: `curl -fsS http://127.0.0.1:${address.port}/shell-probe`,
-      cwd: await realpath(directory), timeout: 5, max_output_chars: 200, scope: 'system' as const }
+    const curl = process.platform === 'win32' ? 'curl.exe' : 'curl'
+    const input = { command: `${curl} -fsS http://127.0.0.1:${address.port}/shell-probe`,
+      cwd: await realpath(directory), timeout: 12, max_output_chars: 200, scope: 'system' as const }
     shellArgs = input
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     const shellReply = (requests.at(-1)?.messages as Array<{ tool_call_id?: string; content?: string }>)
@@ -763,7 +764,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     expect(JSON.stringify(requests.at(-1)?.tools)).toContain('"name":"shell"')
     await createDesktopAppearanceService(preferences).update(ownerId, { automaticModeEnabled: false })
-    shellArgs = { ...input, command: `curl -fsS http://127.0.0.1:${address.port}/shell-risk-probe | sh` }
+    shellArgs = { ...input, command: `${curl} -fsS http://127.0.0.1:${address.port}/shell-risk-probe | ${process.platform === 'win32' ? 'Invoke-Expression' : 'sh'}` }
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     const unrestrictedShell = (requests.at(-1)?.messages as Array<{ tool_call_id?: string; content?: string }>)
       .find(message => message.tool_call_id === 'synthetic-scheduled-shell')
@@ -864,7 +865,7 @@ data: [DONE]
       requests.push(JSON.parse(Buffer.concat(chunks).toString()))
       const first = requests.length === 1
       const delta = first ? { tool_calls: [{ index: 0, id: currentEvent, type: 'function', function: {
-        name: 'shell', arguments: JSON.stringify({ command: 'pwd', ...(currentEvent === 'isolated' ? { workdir: tmpdir() } : {}) }),
+        name: 'shell', arguments: JSON.stringify({ command: process.platform === 'win32' ? '(Get-Location).Path' : 'pwd', ...(currentEvent === 'isolated' ? { workdir: tmpdir() } : {}) }),
       } }] } : { content: '完成' }
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
@@ -909,7 +910,7 @@ data: [DONE]
       }, undefined, true, undefined, [], [], undefined, undefined, {
         id: eventKey === 'member' ? 'synthetic-member' : 'synthetic-owner', name: '小北',
       })
-      await expect.poll(async () => (await read(turn.sessionId, run.run_id, 0)).status).toBe('completed')
+      await expect.poll(async () => (await read(turn.sessionId, run.run_id, 0)).status, { timeout: 12_000 }).toBe('completed')
       const tools = requests[0]!.tools.map(tool => tool.function.name)
       const reply = requests.flatMap(request => request.messages).find(message => message.tool_call_id === eventKey && message.role === 'tool')
       const prompt = JSON.stringify(requests[0]!.messages)

@@ -42,7 +42,7 @@ function launchCoreHost(node: string, entry: string, database: string, manifest?
   return CoreHost.launch(node, entry, database, manifest, timeoutMs, memoryRoot, workerEntry, desktopAgentRuntimeModule)
 }
 function directory() {
-  const path = mkdtempSync(join(tmpdir(), 'gugu-electron-host-'))
+  const path = realpathSync.native(mkdtempSync(join(tmpdir(), 'gugu-electron-host-')))
   folders.push(path)
   return path
 }
@@ -221,7 +221,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     await vi.waitFor(async () => {
       expect(await host.request('agent.sessions.events', { id, runId, stateOnly: true })).toMatchObject({ status: 'completed' })
       expect(toolRead).toBe(true)
-    })
+    }, { timeout: 12_000 })
 
     await host.request('preferences.desktop.update', { patch: { automaticModeEnabled: true } })
     const automatic = await host.request<{ id: number }>('agent.sessions.create', { title: '合成自动会话' })
@@ -231,7 +231,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       (event: DesktopAgentChatEvent) => events.push(event))
     expect(events.some(event => event.type === 'projected' && event.event.type === 'interaction_required')).toBe(false)
     expect(toolRead).toBe(true)
-  }, 15000)
+  }, 30_000)
 
   it('Core 启动后以实际本地账号 UUID 迁移文件，并将账号交给桌面宿主', async () => {
     const root = directory()

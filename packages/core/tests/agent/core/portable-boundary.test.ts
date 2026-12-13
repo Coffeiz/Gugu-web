@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
-import { dirname,relative,resolve } from 'node:path'
+import { dirname,relative,resolve,sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { expect,it } from 'vitest'
@@ -33,7 +33,7 @@ it('Agent、Provider和共用Executor可移植入口的运行依赖闭包不装�
       }
       expect(dependency, relative(source, file)).toMatch(/^\./)
       const target = resolve(dirname(file), dependency.replace(/\.js$/, '.ts'))
-      const within = file.startsWith(sandbox + '/') ? sandbox : source
+      const within = file.startsWith(sandbox + sep) ? sandbox : source
       expect(relative(within, target).startsWith('..')).toBe(false)
       if (within === sandbox)
         expect(relative(sandbox, target).replaceAll('\\', '/')).not.toMatch(/^(linux|mxc)\//)

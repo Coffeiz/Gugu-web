@@ -34,7 +34,7 @@ test('正式 SQLite 独立进程并发认领只执行一次', async () => {
     await runtime.close()
     const next = (child: ReturnType<typeof fork>) => new Promise<any>((resolve, reject) => { child.once('message', resolve); child.once('error', reject); child.once('exit', code => { if (code) reject(new Error(`worker exit ${code}`)) }) })
     for (let i = 0; i < 2; i++) {
-      const child = fork(fileURLToPath(new URL('./state-machine-worker.ts', import.meta.url)), [path], { execPath: join(process.cwd(), 'node_modules/.bin/tsx'), execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'] })
+      const child = fork(fileURLToPath(new URL('./state-machine-worker.ts', import.meta.url)), [path], { execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'] })
       children.push(child)
       assert.deepEqual(await next(child), { ready: true })
     }

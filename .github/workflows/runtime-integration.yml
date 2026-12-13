@@ -79,14 +79,17 @@ jobs:
         with:
           version: 10.15.0
       - name: 安装 Electron、Core 与现有前端依赖
+        shell: bash
         run: |
           pnpm --filter gugu-desktop... --filter gugu-web... --filter @gugu/webui... install --frozen-lockfile
           node apps/desktop/node_modules/electron/install.js
       - name: Core 快速层与 Node IPC（不依赖外部服务）
+        shell: bash
         run: |
           pnpm --filter @gugu/core test:unit
           pnpm --filter @gugu/core test:ipc
       - name: Electron Host、窗口/权限/生命周期/更新与故障回归
+        shell: bash
         run: |
           pnpm --filter @gugu/auth build
           pnpm --filter @gugu/gateway build
@@ -233,6 +236,10 @@ jobs:
   web-host:
     name: WebHost / PostgreSQL 与 Redis
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services: &web-services
       postgres:
         image: postgres:18
@@ -295,8 +302,9 @@ jobs:
         working-directory: apps/web-host
         run: |
           pnpm exec tsc -p tsconfig.json
-          node --import tsx --test --test-concurrency=1 --test-timeout=120000 "tests/**/*.test.ts"
+          node --import tsx --test --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} --test-concurrency=1 --test-timeout=120000 "tests/**/*.test.ts"
       - name: 第三方许可检查
+        if: matrix.shard == 1
         run: |
           node --test scripts/licenses/*.test.ts
           node scripts/licenses/generate-licenses.ts

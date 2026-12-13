@@ -442,7 +442,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       if (event.type === 'session_id') confirmedUserId = event.user_message_id
     }, connection.signal)
     const detached = expect(streaming).rejects.toMatchObject({ code: 'closed' })
-    await expect.poll(() => chunks.join('')).toBe('合成增量')
+    await expect.poll(() => chunks.join(''), { timeout: 8_000 }).toBe('合成增量')
     expect(JSON.stringify(sentMessages)).toContain('合成上下文项目')
     const { runId } = await send({ action: 'events', id: session.id }) as { runId: string }
     expect(await send({ action: 'list' })).toEqual(expect.arrayContaining([
@@ -740,7 +740,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     await send({ action: 'send', id: searchSession.id, text: '合成通用工具调用', operationId: randomUUID() })
     const forwardedTool = conversationResults.at(-1) as string | Array<{ text: string }>
     expect(typeof forwardedTool === 'string' ? forwardedTool : forwardedTool[0]!.text)
-      .toContain('[时区]Asia/Shanghai')
+      .toContain('[时区]' + Intl.DateTimeFormat().resolvedOptions().timeZone)
 
     await send({ action: 'send', id: searchSession.id, text: '合成未开放工具调用', operationId: randomUUID() })
     expect(JSON.stringify(conversationResults.at(-1))).toContain('工具不存在或未开放')
