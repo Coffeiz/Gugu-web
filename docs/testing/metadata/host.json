@@ -410,7 +410,7 @@
   "apps/web-host/tests/host/http/loopscope/trace.test.ts": {
     "domain": "loopscope",
     "layer": "L2",
-    "owner": "apps/web-host/src/modules/loopscope/trace.ts + packages/loopscope/trace.js",
+    "owner": "apps/web-host/src/modules/loopscope/trace.ts + packages/loopscope/src/trace.ts",
     "productionEntry": "main.ts → Web Agent Reconstructor → Core AgentObservationPort",
     "keyBehavior": "关闭采集不构造写入器；启用时仅将 Core 观测发往受信 Collector，不暴露 owner 标识",
     "ci": "web-host"

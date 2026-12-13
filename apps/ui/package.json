@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "dev": "vite",
-    "dev:admin": "vite --config vite.admin.config.js",
+    "dev:admin": "vite --config vite.admin.config.ts",
     "build": "vite build",
     "check:layers": "node scripts/check-ui-layer-boundaries.mjs",
     "build:verify": "vite build && node scripts/check-css-glass-regression.mjs && node scripts/check-ui-dialog-regression.mjs",
@@ -14,7 +14,7 @@
     "predev": "pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
     "prebuild": "pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
     "pretypecheck": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/core build && pnpm --filter @gugu/charts build",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.vite.json && vue-tsc --noEmit",
     "typecheck:strict": "vue-tsc -p tsconfig.strict.json --noEmit",
     "i18n:scan": "node scripts/check-i18n-static.mjs",
     "test": "vitest",
@@ -27,7 +27,8 @@
     "licenses:check": "node ../../scripts/licenses/check-licenses.mjs",
     "test:e2e": "playwright test",
     "test:e2e:stable": "playwright test e2e/smoke.spec.ts e2e/calendar.spec.ts e2e/chat.spec.ts e2e/file-lifecycle.spec.ts e2e/filesystem-phases.spec.ts e2e/mind-canvas-runtime.spec.ts e2e/scheduled-task-ui.spec.ts e2e/scheduled-task-run.spec.ts e2e/theme-divider.spec.ts e2e/page-lifecycle.spec.ts",
-    "build:desktop": "vite build --config vite.desktop.config.js"
+    "prebuild:desktop": "pnpm --filter @gugu/charts build",
+    "build:desktop": "vite build --config vite.desktop.config.ts"
   },
   "dependencies": {
     "@gugu/email": "workspace:*",
@@ -103,6 +104,7 @@
     "@stryker-mutator/core": "10.0.0",
     "@stryker-mutator/typescript-checker": "10.0.0",
     "@stryker-mutator/vitest-runner": "10.0.0",
+    "@types/node": "26.6.6",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6.0.8",
     "@vitest/coverage-v8": "4.1.12",

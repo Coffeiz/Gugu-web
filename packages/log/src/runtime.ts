@@ -1,3 +1,41 @@
+export type RuntimeEvent =
+  | 'host.shutdown_requested' | 'host.shutdown_phase_started' | 'host.shutdown_phase_finished'
+  | 'host.shutdown_phase_slow' | 'host.shutdown_phase_failed'
+  | 'host.started' | 'host.stopped' | 'host.start_failed' | 'host.stop_failed'
+  | 'host.core_worker_exit' | 'host.core_timeout' | 'host.core_recovered' | 'host.core_recovery_failed'
+  | 'host.database_unavailable' | 'host.rag_unavailable'
+  | 'scheduled_tasks.check_failed'
+  | 'calendar.sync_failed'
+  | 'web_push.failed'
+  | 'host.trash_purge_unavailable' | 'host.search_usage_unavailable'
+  | 'gateway.started' | 'gateway.stopped' | 'gateway.start_failed' | 'gateway.stop_failed' | 'gateway.degraded'
+  | 'gateway.qq_upload_timing' | 'gateway.qq_upload_failed' | 'gateway.qq_file_message_failed' | 'gateway.qq_file_delivery_started' | 'gateway.qq_file_delivery_result'
+  | 'gateway.rag_timeout' | 'gateway.rag_late_completion'
+  | 'sandbox.probe_failed' | 'sandbox.command_failed' | 'sandbox.system_completed'
+
+export type ShutdownPhase = 'http' | 'gateway' | 'account_memory' | 'web_push' | 'workers' | 'scheduled_runs' | 'agent_runs'
+  | 'mcp' | 'embedding_rebuild' | 'embedding_transport' | 'loopscope' | 'loopscope_transport' | 'im_transports'
+  | 'im_delivery_pool' | 'project_journal_pool' | 'core' | 'postgres_pool'
+
+export type RuntimeLog = (event: RuntimeEvent, details?: {
+  phase?: ShutdownPhase
+  signal?: 'SIGINT' | 'SIGTERM'
+  elapsedMs?: number
+  pid?: number
+  error?: unknown
+  code?: string
+  exitCode?: number
+  frames?: readonly string[]
+  deliveryOutcome?: string
+  uploadMetrics?: Readonly<Record<string, number>>
+  uploadStage?: string
+  httpStatus?: number
+  upstreamCode?: number
+  rpcMethod?: string
+  ok?: boolean
+  timedOut?: boolean
+}) => void
+
 import { writeLogRecord } from './jsonl.js'
 import { randomUUID } from 'node:crypto'
 import { errorFrames, failureCode } from './redact.js'
@@ -64,15 +102,16 @@ const iLinkOperations = new Set([
 ])
 
 /** iLink 错误本身已剥离请求与响应；日志边界仍只接受固定操作名和有限数值。 */
-function safeILinkDetails(error) {
+function safeILinkDetails(error: unknown) {
   if (!(error instanceof Error) || error.name !== 'ILinkApiError') return {}
-  const operation = iLinkOperations.has(error.operation) ? error.operation : undefined
-  const outcome = error.outcome === 'rejected' || error.outcome === 'unknown' ? error.outcome : undefined
-  const failure = ['timeout', 'network', 'protocol'].includes(error.failure) ? error.failure : undefined
-  const statusCode = Number.isInteger(error.statusCode) && error.statusCode >= 100 && error.statusCode <= 599
-    ? error.statusCode : undefined
-  const ret = Number.isSafeInteger(error.ret) && error.ret >= -999999 && error.ret <= 999999 && error.ret !== 0
-    ? error.ret : undefined
+  const { operation: op, outcome: result, failure: reason, statusCode: status, ret: value } = error as Error & Record<string, unknown>
+  const operation = typeof op === 'string' && iLinkOperations.has(op) ? op : undefined
+  const outcome = result === 'rejected' || result === 'unknown' ? result : undefined
+  const failure = typeof reason === 'string' && ['timeout', 'network', 'protocol'].includes(reason) ? reason : undefined
+  const statusCode = typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599
+    ? status : undefined
+  const ret = typeof value === 'number' && Number.isSafeInteger(value) && value >= -999999 && value <= 999999 && value !== 0
+    ? value : undefined
   return {
     ...(operation ? { upstreamOperation: operation } : {}),
     ...(outcome ? { upstreamOutcome: outcome } : {}),
@@ -82,7 +121,11 @@ function safeILinkDetails(error) {
   }
 }
 
-export function createRuntimeLog({ regular, diagnostic, hostKind }) {
+export function createRuntimeLog({ regular, diagnostic, hostKind }: {
+  hostKind?: 'desktop'
+  regular(line: string): void
+  diagnostic(line: string): void
+}): RuntimeLog {
   return (event, details = {}) => {
     if (!levels.has(event)) return
     const { error, code, exitCode, frames, ok, timedOut, phase, signal, elapsedMs, pid, rpcMethod } = details
@@ -90,14 +133,15 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }) {
     const allowedCodes = event === 'gateway.degraded' ? conditions : migrationEvents.has(event) ? migrationConditions : null
     const lifecycle = event.startsWith('host.shutdown_') || event === 'host.started' || event === 'host.stopped' || event === 'host.stop_failed'
     const dispatchFailure = event === 'gateway.degraded' && code === 'dispatch_unavailable'
-    const busyPhase = error?.code === 'busy' && (dispatchFailure || event === 'scheduled_tasks.check_failed')
-      ? error.message === '本地数据队列等待超时，请重试' ? 'queue_wait'
-        : error.message === '本地请求暂时超时，请重试' ? 'execution' : undefined
+    const extra = error && typeof error === 'object' ? error as Record<string, unknown> : undefined
+    const busyPhase = extra?.code === 'busy' && (dispatchFailure || event === 'scheduled_tasks.check_failed')
+      ? extra.message === '本地数据队列等待超时，请重试' ? 'queue_wait'
+        : extra.message === '本地请求暂时超时，请重试' ? 'execution' : undefined
       : undefined
-    const errorCode = incident ? dispatchFailure && error instanceof Error && dispatchErrorCodes.has(error.code)
-      ? error.code : failureCode(error) : undefined
-    const mediaStatus = (code === 'qq-event-failed' && ['qq_media_address', 'qq_media_download'].includes(errorCode)
-      || code === 'feishu-event-failed' && errorCode === 'feishu_media_download') ? error?.httpStatus : undefined
+    const errorCode = incident ? dispatchFailure && typeof extra?.code === 'string' && dispatchErrorCodes.has(extra.code)
+      ? extra.code : failureCode(error) : undefined
+    const mediaStatus = (code === 'qq-event-failed' && ['qq_media_address', 'qq_media_download'].includes(errorCode ?? '')
+      || code === 'feishu-event-failed' && errorCode === 'feishu_media_download') ? extra?.httpStatus : undefined
     const iLinkDetails = typeof code === 'string' && code.startsWith('wechat-') ? safeILinkDetails(error) : {}
     const { uploadStage, httpStatus, upstreamCode, deliveryOutcome } = details
     const attributes = {
@@ -106,31 +150,31 @@ export function createRuntimeLog({ regular, diagnostic, hostKind }) {
         ['prepareMs', 'transferMs', 'putMs', 'finishMs', 'completeMs', 'parts', 'concurrency', 'elapsedMs']
           .flatMap(key => {
             const value = details.uploadMetrics?.[key]
-            return Number.isSafeInteger(value) && value >= 0 ? [[key, value]] : []
+            return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? [[key, value]] : []
           }),
       ) : {}),
-      ...(event === 'gateway.qq_file_delivery_result' && ['accepted', 'rejected', 'unknown'].includes(deliveryOutcome)
+      ...(event === 'gateway.qq_file_delivery_result' && ['accepted', 'rejected', 'unknown'].includes(deliveryOutcome ?? '')
         ? { deliveryOutcome } : {}),
       ...(['gateway.qq_upload_failed', 'gateway.qq_file_message_failed'].includes(event) ? {
-        ...(['input', 'prepare', 'part', 'finish', 'complete', 'close'].includes(uploadStage) ? { uploadStage } : {}),
-        ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}),
+        ...(['input', 'prepare', 'part', 'finish', 'complete', 'close'].includes(uploadStage ?? '') ? { uploadStage } : {}),
+        ...(typeof httpStatus === 'number' && Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}),
         ...(Number.isSafeInteger(upstreamCode) ? { upstreamCode } : {}),
       } : {}),
-      ...(event === 'host.core_timeout' && ['queue_wait', 'execution', 'watchdog_timeout'].includes(code)
-        && Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 && typeof rpcMethod === 'string'
+      ...(event === 'host.core_timeout' && ['queue_wait', 'execution', 'watchdog_timeout'].includes(code ?? '')
+        && typeof elapsedMs === 'number' && Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 && typeof rpcMethod === 'string'
         && /^[a-z][a-zA-Z0-9_.-]{1,79}$/.test(rpcMethod) ? { code, rpcMethod, elapsedMs } : {}),
-      ...(event === 'host.core_worker_exit' && ['out_of_memory', 'uncaught_exception', 'unexpected_exit', 'watchdog_timeout'].includes(code)
+      ...(event === 'host.core_worker_exit' && ['out_of_memory', 'uncaught_exception', 'unexpected_exit', 'watchdog_timeout'].includes(code ?? '')
         && Number.isSafeInteger(exitCode) ? { code, exitCode } : {}),
-      ...(event.startsWith('host.shutdown_phase_') && shutdownPhases.has(phase) ? { phase } : {}),
-      ...(lifecycle && signals.has(signal) ? { signal } : {}),
-      ...(lifecycle && Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 ? { elapsedMs } : {}),
-      ...(lifecycle && Number.isSafeInteger(pid) && pid > 0 ? { pid } : {}),
-      ...(allowedCodes && code !== undefined ? { code: allowedCodes.has(code) ? code : 'unknown' } : {}),
+      ...(event.startsWith('host.shutdown_phase_') && shutdownPhases.has(phase ?? '') ? { phase } : {}),
+      ...(lifecycle && signals.has(signal ?? '') ? { signal } : {}),
+      ...(lifecycle && typeof elapsedMs === 'number' && Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 ? { elapsedMs } : {}),
+      ...(lifecycle && typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0 ? { pid } : {}),
+      ...(allowedCodes && code !== undefined ? { code: allowedCodes.has(code ?? '') ? code : 'unknown' } : {}),
       ...(errorCode ? { errorCode } : {}),
       ...(busyPhase ? { busyPhase } : {}),
-      ...(dispatchFailure && dispatchRpcMethods.has(rpcMethod) ? { rpcMethod } : {}),
+      ...(dispatchFailure && dispatchRpcMethods.has(rpcMethod ?? '') ? { rpcMethod } : {}),
       ...iLinkDetails,
-      ...(Number.isInteger(mediaStatus) && mediaStatus >= 100 && mediaStatus <= 599 ? { httpStatus: mediaStatus } : {}),
+      ...(typeof mediaStatus === 'number' && Number.isInteger(mediaStatus) && mediaStatus >= 100 && mediaStatus <= 599 ? { httpStatus: mediaStatus } : {}),
       ...(event === 'sandbox.system_completed' && typeof ok === 'boolean' ? { ok } : {}),
       ...(event === 'sandbox.system_completed' && typeof timedOut === 'boolean' ? { timedOut } : {}),
     }

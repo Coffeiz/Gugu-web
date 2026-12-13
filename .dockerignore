@@ -17,7 +17,7 @@
 !apps/web-host/deploy/bubblewrap/install-pty.sh
 !apps/web-host/deploy/bubblewrap/prepare-rootfs.sh
 !apps/ui/package.json
-!apps/ui/vite.config.js
+!apps/ui/vite.config.ts
 !apps/ui/tsconfig*.json
 !apps/ui/index.html
 !apps/ui/admin/**
@@ -30,8 +30,6 @@
 !packages/*/native/**
 !packages/*/assets/**
 !packages/*/resources/**
-!packages/loopscope/*.js
-!packages/loopscope/*.d.ts
 **/node_modules
 **/dist
 **/.git

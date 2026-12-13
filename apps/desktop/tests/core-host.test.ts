@@ -2493,6 +2493,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         return resolveModel()
       }
       if (method === 'agent.memory.resolveEmbedding') return null
+      if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
+      if (method === 'agent.media.imageGeneration') return null
       if (method === 'agent.search.deep_research.available') return phase === 'inflight'
       if (method.endsWith('.available')) return false
       if (method === 'agent.search.deep_research') {

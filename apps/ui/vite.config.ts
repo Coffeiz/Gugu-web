@@ -1,4 +1,6 @@
-import { defineConfig, normalizePath } from 'vite'
+import type {} from 'vitest/config'
+import type { UserConfig } from 'vite'
+import { type Plugin, normalizePath } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'node:path'
 import { existsSync, readFileSync, writeFileSync, mkdirSync, realpathSync, readdirSync } from 'node:fs'
@@ -45,7 +47,7 @@ const RUNTIME_VER = (() => {
 })()
 
 // 生成真实 /version.json（此前不存在，SPA fallback 会把请求兜成 index.html，线上无法探测版本）
-const versionJsonPlugin = {
+const versionJsonPlugin: Plugin = {
   name: 'gugu-version-json',
   // closeBundle：产物已写盘后再补 version.json（buildEnd 阶段 dist 还没落盘）
   closeBundle() {
@@ -68,12 +70,12 @@ function versionPayload() {
 }
 
 // 开发目录含非 ASCII 字符时，Vite 生成的部分绝对文件 URL 返回 404。
-const devSourceEntries = {
+const devSourceEntries: Record<string, string> = {
   '@arco-design/web-vue/dist/arco.css': 'node_modules/@arco-design/web-vue/dist/arco.css',
   'xterm/css/xterm.css': 'node_modules/xterm/css/xterm.css',
-  '@gugu/charts/theme': 'node_modules/@gugu/charts/src/theme.mjs',
-  '@gugu/charts/diagram-source': 'node_modules/@gugu/charts/src/diagram-source.mjs',
-  '@gugu/charts/svg-style': 'node_modules/@gugu/charts/src/svg-style.mjs',
+  '@gugu/charts/theme': 'node_modules/@gugu/charts/src/theme.ts',
+  '@gugu/charts/diagram-source': 'node_modules/@gugu/charts/src/diagram-source.ts',
+  '@gugu/charts/svg-style': 'node_modules/@gugu/charts/src/svg-style.ts',
   '@gugu/core/agent/sessions/tool-labels': 'node_modules/@gugu/core/src/agent/sessions/tool-labels.ts',
 }
 const devCoreSource = normalizePath(resolve(__dirname, 'node_modules/@gugu/core/src'))
@@ -90,7 +92,7 @@ function workspacePackageSources() {
   return entries
 }
 
-function workspaceModuleId(dirs, file) {
+function workspaceModuleId(dirs: ReturnType<typeof workspacePackageSources>, file: string) {
   for (const entry of dirs) {
     if (file === entry.real || file.startsWith(`${entry.real}/`))
       return entry.id + file.slice(entry.real.length)
@@ -98,7 +100,7 @@ function workspaceModuleId(dirs, file) {
   return undefined
 }
 
-const devSourceUrls = {
+const devSourceUrls: Plugin = {
   name: 'gugu-dev-source-urls',
   apply: 'serve',
   enforce: 'pre',
@@ -125,7 +127,7 @@ const devSourceUrls = {
       }))
     const workspaceDirs = workspacePackageSources()
     server.watcher.add([...workspaceFiles.keys(), ...workspaceDirs.map(entry => entry.real)])
-    const invalidateWorkspaceModule = file => {
+    const invalidateWorkspaceModule = (file: string) => {
       const id = workspaceFiles.get(file) ?? workspaceModuleId(workspaceDirs, file)
       if (!id) return
       const module = server.moduleGraph.getModuleById(id)
@@ -148,7 +150,7 @@ const devSourceUrls = {
   },
 }
 
-const adminEntry = {
+const adminEntry: Plugin = {
   name: 'admin-entry',
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
@@ -172,7 +174,7 @@ const localRuntimeAliases = process.env.VITE_USE_LOCAL_RUNTIME === '1'
     ]
   : []
 
-export default defineConfig({
+export default {
   // 编辑器按需加载，提前优化这些依赖以避免首次打开时重建缓存使旧模块地址失效。
   optimizeDeps: {
     exclude: ['@gugu/core/agent/sessions/tool-labels'],
@@ -288,4 +290,4 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     include: ['tests/**/*.{test,spec}.{js,ts}'],
   },
-})
+} satisfies UserConfig

@@ -7,7 +7,7 @@ import { createConnection } from 'node:net'
 const host = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const root = resolve(host, '../..')
 const tsc = resolve(host, 'node_modules/typescript/bin/tsc')
-const packages = ['scheduler', 'sandbox', 'database', 'email', 'auth', 'users', 'fs', 'search', 'core', 'gateway']
+const packages = ['log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'users', 'fs', 'search', 'core', 'gateway']
 const manifests = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc']
 const hostArgs = ['--import', 'tsx', 'src/main.ts']
 const uiDir = resolve(root, 'apps/ui')
@@ -105,12 +105,12 @@ async function prepare() {
     await run('开发依赖安装', ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline'], { command: 'corepack', cwd: root })
   }
   if (sharedBuildNeeded) {
-    await run('图表包检查', [resolve(root, 'packages/charts/scripts/build.mjs')])
     for (const name of packages) {
       const project = resolve(root, 'packages', name)
       await run(`${name} 编译`, [tsc, '-p', project, '--incremental', '--noEmitOnError',
         '--tsBuildInfoFile', resolve(project, 'dist/.dev.tsbuildinfo')])
     }
+    await run('图表包检查', [resolve(root, 'packages/charts/scripts/build.mjs')])
   }
   if (skillsBuildNeeded || !existsSync(resolve(root, 'packages/core/dist/agent/skills/bundled.js'))) {
     await run('内置技能编译', [resolve(root, 'packages/core/scripts/build-skills.mjs')])
@@ -177,10 +177,10 @@ const isSource = file => /\.(?:[cm]?[jt]s|json|md|sql)$/u.test(file)
 observe(root, false, file => manifests.includes(file), { install: true })
 observe(host, false, file => file === 'package.json' || /^tsconfig.*\.json$/.test(file), { install: true })
 for (const path of ['src', 'assets']) observe(resolve(host, path), true, isSource)
-for (const name of [...packages, 'charts', 'log', 'loopscope']) {
+for (const name of packages) {
   const project = resolve(root, 'packages', name)
   observe(project, false, file => file === 'package.json', { install: true })
-  observe(project, false, file => /^tsconfig.*\.json$/.test(file) || name === 'loopscope' && /^(?:index|trace)\./.test(file), { shared: true })
+  observe(project, false, file => /^tsconfig.*\.json$/.test(file), { shared: true })
   for (const path of ['src', 'resources', 'scripts']) observe(resolve(project, path), true, isSource, { shared: true })
 }
 

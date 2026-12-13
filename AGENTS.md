@@ -34,6 +34,12 @@
 - 新增 Admin 功能优先创建独立组件或 composable；`index.vue` 只保留页面布局、模块组合和流程调度。
 - 拆分时保持现有 design token、权限边界、数据流和测试覆盖，不为了拆分引入无必要的全局状态或重复 API。
 
+## 共享包源码规范
+
+- `packages/*` 的业务实现和 Worker 使用严格 TypeScript，放在 `src/`。公开类型从实现生成，禁止为自有 JS 实现并排手写声明。缺少上游类型的第三方模块只声明实际使用的契约。
+- 编译发布的包通过 `exports` 指向 `dist/`，不提交构建产物。改入口时同步检查开发监听、测试、Web 镜像及桌面打包。测试、构建和运维脚本可直接使用 Node.js 支持的 JS/MJS。
+- 运行 `corepack pnpm check:shared-ts` 检查共享包源码及导出边界。
+
 ## Node 开发监听约定
 
 - 日常开发优先使用 `corepack pnpm --filter @gugu/webui dev` 监听源码和共享包，不要因每次编辑而手动运行全量 build。仅首次缺少共享包制品、资源生成、发布或需要验证生产构建时执行对应构建。

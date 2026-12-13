@@ -312,6 +312,9 @@ importers:
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
         version: 10.0.0(@stryker-mutator/core@10.0.0(@types/node@26.6.6))(vitest@4.1.12)
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
@@ -633,6 +636,13 @@ importers:
       svgdom:
         specifier: 0.1.28
         version: 0.1.28
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   packages/cli:
     devDependencies:
@@ -868,9 +878,23 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  packages/log: {}
+  packages/log:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
-  packages/loopscope: {}
+  packages/loopscope:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   packages/sandbox:
     devDependencies:

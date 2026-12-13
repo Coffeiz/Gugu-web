@@ -1,3 +1,10 @@
+import type { FileHandle } from 'node:fs/promises'
+
+export interface HistoryPosition {
+  file: string
+  end: number
+}
+
 import { constants } from 'node:fs'
 import { lstat, open, readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
@@ -7,14 +14,14 @@ import { logLineMessage } from '../presentation.js'
 
 export { logLineMessage }
 
-export const openLog = (path) => open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
-export const fileIdentity = (info) => `${info.dev}:${info.ino}`
+export const openLog = (path: string) => open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+export const fileIdentity = (info: { dev: number; ino: number }) => `${info.dev}:${info.ino}`
 
-async function historyFiles(path) {
+async function historyFiles(path: string) {
   if (basename(path) === 'gugu-diag.log') return []
   const directory = dirname(path)
   const names = await readdir(directory, { withFileTypes: true }).catch(() => [])
-  const sortKey = (name) => name.slice(name.indexOf('-', basename(path).length) + 1)
+  const sortKey = (name: string) => name.slice(name.indexOf('-', basename(path).length) + 1)
   const archives = names.filter(entry => entry.isFile() && isLogArchive(path, entry.name))
     .map(entry => entry.name)
     .sort((a, b) => sortKey(b).localeCompare(sortKey(a)))
@@ -30,11 +37,11 @@ const isoTimestamp = /^(?:\{"time":")?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\
 export const ansi = /\x1b\[[0-9;]*[mK]/g
 const chunkSize = 64 * 1024
 
-export function lineDate(line, carried) {
+export function lineDate(line: string, carried: Date) {
   const match = timestamp.exec(line)
   if (!match) {
     const iso = isoTimestamp.exec(line)
-    if (!iso) return carried
+    if (!iso?.[1]) return carried
     const date = new Date(iso[1])
     if (!Number.isFinite(date.getTime())) return carried
     return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(),
@@ -45,13 +52,13 @@ export function lineDate(line, carried) {
   return parsed.getUTCMonth() === Number(month) - 1 && parsed.getUTCDate() === Number(day) ? parsed : carried
 }
 
-export function formatTime(date) {
+export function formatTime(date: Date) {
   if (date.getTime() <= epoch.getTime()) return ''
-  const pad = (value) => String(value).padStart(2, '0')
+  const pad = (value: number) => String(value).padStart(2, '0')
   return `${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`
 }
 
-function splitLines(raw) {
+function splitLines(raw: Buffer) {
   const lines = []
   let start = 0
   for (let index = 0; index < raw.length; index += 1) {
@@ -64,7 +71,7 @@ function splitLines(raw) {
   return lines
 }
 
-async function findPreviousTimestamp(handle, offset) {
+async function findPreviousTimestamp(handle: FileHandle, offset: number) {
   let cursor = Math.max(0, offset)
   try {
     while (cursor > 0) {
@@ -81,7 +88,7 @@ async function findPreviousTimestamp(handle, offset) {
   return epoch
 }
 
-async function readLogPage(file, end, count) {
+async function readLogPage(file: { path: string; file: string }, end: number | undefined, count: number) {
   let handle
   try {
     handle = await openLog(file.path)
@@ -103,7 +110,7 @@ async function readLogPage(file, end, count) {
       if (cursor === 0 || newlineCount >= count + Number(raw.at(-1) === 10)) break
     }
     let lines = splitLines(raw)
-    const discardedPrefix = cursor > 0 && lines.length ? lines[0].length + 1 : 0
+    const discardedPrefix = cursor > 0 && lines[0] ? lines[0].length + 1 : 0
     if (cursor > 0 && lines.length) lines = lines.slice(1)
     if (lines.at(-1)?.length === 0) lines.pop()
     if (!lines.length) return { lines: [], start: cursor, carried: epoch }
@@ -127,7 +134,11 @@ async function readLogPage(file, end, count) {
 }
 
 /** 单来源分页只接受字节偏移或文件身份，路径始终由宿主提供。 */
-export async function readLogHistory(path, { cursor, lines, query }) {
+export async function readLogHistory(path: string, { cursor, lines, query }: {
+  cursor?: HistoryPosition | number | null
+  lines: number
+  query?: string
+}) {
   if (cursor === null) return { lines: [], next: null }
   const needle = query?.trim().toLocaleLowerCase() ?? ''
   const files = await historyFiles(path)
@@ -136,7 +147,7 @@ export async function readLogHistory(path, { cursor, lines, query }) {
   let end = typeof cursor === 'object' ? cursor.end : cursor
   const selected = []
   while (index < files.length && selected.length < lines) {
-    const file = files[index]
+    const file = files[index]!
     const page = await readLogPage(file, end, lines - selected.length)
     let carried = page.carried
     const matching = page.lines.flatMap(line => {

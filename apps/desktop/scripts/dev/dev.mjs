@@ -16,7 +16,7 @@ const electronCli = resolve(desktop, 'node_modules/electron/cli.js')
 const root = resolve(desktop, '../..')
 const tsc = resolve(desktop, 'node_modules/typescript/bin/tsc')
 const desktopBuild = [resolve(desktop, 'scripts/build/build.mjs'), '--native-calendar', '--dev-cli']
-const compiledPackages = ['scheduler', 'sandbox', 'database', 'email', 'auth', 'fs', 'search', 'core', 'gateway']
+const compiledPackages = ['log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'fs', 'search', 'core', 'gateway']
 const hostOutputs = [
   resolve(desktop, 'dist/main/index.cjs'),
   resolve(desktop, 'dist/preload/index.cjs'),
@@ -97,7 +97,7 @@ const bridge = {
   GUGU_DESKTOP_PREVIEW_SECRET: randomBytes(32).toString('hex'),
 }
 process.once('exit', () => rmSync(bridgeDirectory, { recursive: true, force: true }))
-const viteArgs = [viteCli, '--config', 'vite.desktop.config.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort']
+const viteArgs = [viteCli, '--config', 'vite.desktop.config.ts', '--host', '127.0.0.1', '--port', String(port), '--strictPort']
 if (process.argv.includes('--open')) viteArgs.push('--open', previewPath)
 let vite
 let electron
@@ -380,10 +380,9 @@ try {
       watchSource(resolve(desktop, 'src', source), 1)
     watchSource(resolve(root, 'packages/desktop-contracts/src'), 1)
     watchSource(resolve(root, 'packages/cli/src'), 1)
-    for (const pkg of ['scheduler', 'core', 'database', 'email', 'auth', 'fs', 'search', 'gateway', 'log', 'loopscope', 'sandbox', 'charts']) {
+    for (const pkg of compiledPackages) {
       const directory = resolve(desktop, '../../packages', pkg)
-      if (pkg === 'loopscope') watchSource(directory, 2)
-      else for (const source of ['src', 'native', 'resources']) watchSource(resolve(directory, source), 2)
+      for (const source of ['src', 'native', 'resources']) watchSource(resolve(directory, source), 2)
     }
   }
 } catch (error) {

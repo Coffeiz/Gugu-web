@@ -2,7 +2,7 @@ const MAX_DIMENSION = 8_192
 const MAX_PIXELS = 5_000_000
 const TARGET_RASTER_SCALE = 2
 
-function calculateRasterDimensions(width, height, targetScale) {
+function calculateRasterDimensions(width: number, height: number, targetScale: number) {
   if (
     !Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1 ||
     width > MAX_DIMENSION || height > MAX_DIMENSION
@@ -29,11 +29,11 @@ function calculateRasterDimensions(width, height, targetScale) {
 }
 
 /** 在边长与像素预算内计算 Mermaid SVG 的 2x PNG 输出尺寸。 */
-export function calculateMermaidRasterDimensions(width, height) {
+export function calculateMermaidRasterDimensions(width: number, height: number) {
   return calculateRasterDimensions(width, height, TARGET_RASTER_SCALE)
 }
 
 /** 公式按 SVG 原始尺寸输出，避免相对 Mermaid 图片额外放大一倍。 */
-export function calculateMathRasterDimensions(width, height) {
+export function calculateMathRasterDimensions(width: number, height: number) {
   return calculateRasterDimensions(width, height, 1)
 }

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { execSync } from 'node:child_process'
@@ -7,17 +7,17 @@ import AutoImport from 'unplugin-auto-import/vite'
 
 const __dirname = import.meta.dirname
 
-// 发版门版本号（admin dev server 用；生产构建走 vite.config.js）。同 vite.config.js 口径。
+// 发版门版本号（admin dev server 用；生产构建走 vite.config.ts）。同 vite.config.ts 口径。
 const APP_VER = (() => {
   try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return String(Date.now()) }
 })()
 
-function adminEntryPlugin() {
+function adminEntryPlugin(): Plugin {
   return {
     name: 'admin-entry',
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
-        const url = req.url.split('?')[0]
+        const url = (req.url ?? '').split('?')[0]
         const isViteInternal = url.startsWith('/@') || url.startsWith('/__')
         const isApiRequest   = url.startsWith('/api')
         const hasExtension   = /\.[a-z0-9]+$/i.test(url)

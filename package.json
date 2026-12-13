@@ -7,6 +7,7 @@
     "node": ">=26.13.0 <27"
   },
   "scripts": {
+    "check:shared-ts": "node scripts/tests/check-shared-typescript.mjs",
     "dev:web": "pnpm --filter gugu-web dev",
     "dev:loopscope": "pnpm --filter loopscope-web dev",
     "build:web": "pnpm --filter gugu-web build",

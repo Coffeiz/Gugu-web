@@ -1,7 +1,7 @@
 import { eventMessage } from './presentation.js'
 
 /** 日志出口异常不改变业务运行结果。 */
-export function writeLogRecord(sink, record) {
+export function writeLogRecord(sink: (line: string) => void, record: Record<string, unknown>) {
   try {
     const { time: suppliedTime, ...fields } = record ?? {}
     const parsedTime = typeof suppliedTime === 'string' ? Date.parse(suppliedTime) : NaN

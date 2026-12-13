@@ -147,7 +147,7 @@ async function prepareSidecar() {
   // 裁剪开发期文件与异平台二进制，裁剪后再生成清单，保证摘要与实际内容一致。
   if (process.platform === 'win32') {
     const modules = join(host, 'node_modules')
-    const worker = join(modules, '@gugu', 'charts', 'src', 'worker.mjs')
+    const worker = join(modules, '@gugu', 'charts', 'dist', 'worker.js')
     const bundledWorker = join(dirname(worker), 'worker.bundle.mjs')
     await bundleChartWorker(worker, bundledWorker)
     renameSync(bundledWorker, worker)

@@ -7,13 +7,13 @@ import { bundleChartWorker, bundledChartPackages } from '../build/bundle-chart-w
 const defaultRoot = fileURLToPath(new URL('../../resources/core-sidecar/', import.meta.url))
 const root = resolve(process.argv[2] ?? defaultRoot)
 const charts = join(root, 'host', 'node_modules', '@gugu', 'charts')
-const source = join(charts, 'src', 'worker.mjs')
+const source = join(charts, 'dist', 'worker.js')
 const temporary = await mkdtemp(join(charts, '.bundle-probe-'))
 const bundle = join(temporary, 'worker.mjs')
 
 try {
   const result = await bundleChartWorker(source, bundle)
-  const { createChartRenderer } = await import(pathToFileURL(join(charts, 'src', 'render.mjs')).href)
+  const { createChartRenderer } = await import(pathToFileURL(join(charts, 'dist', 'render.js')).href)
   const samples = [
     { type: 'mermaid', source: 'graph TD; A-->B;' },
     { type: 'mermaid', source: 'zenuml\nAlice\nBob\nAlice->Bob: Hello' },

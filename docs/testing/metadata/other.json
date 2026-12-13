@@ -106,7 +106,7 @@
   "packages/charts/test/worker.test.mjs": {
     "domain": "chart-rendering",
     "layer": "L1",
-    "owner": "packages/charts/src/worker.mjs + packages/charts/src/svg-style.mjs",
+    "owner": "packages/charts/src/worker.ts + packages/charts/src/svg-style.ts",
     "productionEntry": "@gugu/charts worker 的 Mermaid → 安全 SVG → Resvg PNG 流程",
     "keyBehavior": "保留中日韩 Mermaid 布局、标签边界修正、有效 PNG 输出及 worker 大图限制",
     "ci": "manual"
@@ -114,7 +114,7 @@
   "packages/charts/test/render.test.mjs": {
     "domain": "chart-rendering",
     "layer": "L1",
-    "owner": "packages/charts/src/render.mjs",
+    "owner": "packages/charts/src/render.ts",
     "productionEntry": "Node Host 与 @gugu/charts 的隔离渲染调用入口",
     "keyBehavior": "Mermaid 与 TeX 返回有效 PNG、请求上限和取消不返回残帧",
     "ci": "manual"

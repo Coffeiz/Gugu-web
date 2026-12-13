@@ -33,32 +33,32 @@ const phases = new Set(['prepare', 'idle', 'provider', 'tools', 'decision'])
 const runErrors = new Set(['not_found', 'conflict', 'lease_lost', 'invalid_state', 'cancelled', 'persistence_unknown', 'model_unavailable', 'closed',
   'SQLITE_BUSY', 'SQLITE_BUSY_SNAPSHOT', 'SQLITE_LOCKED'])
 
-export function runFields(attributes) {
+export function runFields(attributes?: Readonly<Record<string, unknown>>) {
   return Object.fromEntries(Object.entries(attributes ?? {}).filter(([key, value]) =>
     typeof value === 'number' && Number.isFinite(value) && counters.has(key)
     || typeof value === 'boolean' && flags.has(key)
-    || key === 'streamBlockIndex' && Number.isSafeInteger(value) && value >= 0
-    || key === 'httpStatus' && Number.isInteger(value) && value >= 100 && value <= 599
+    || key === 'streamBlockIndex' && typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    || key === 'httpStatus' && typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
     || (key === 'upstreamCode' || key === 'upstreamType') && typeof value === 'string'
       && /^(?:[0-9]{1,8}|[a-z][a-z_]{1,31}|[A-Z][A-Z_]{1,31})$/u.test(value)
     || key === 'tool' && typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(value)
     || typeof value === 'string' && enums.get(key)?.has(value)))
 }
 
-export function runPhase(phase) {
+export function runPhase(phase: string) {
   return phases.has(phase) ? phase : 'unknown'
 }
 
 const imMediaErrors = new Set(['qq_media_address', 'qq_media_download', 'qq_media_size', 'qq_media_stage', 'feishu_media_download', 'feishu_media_stage'])
 
-export function failureCode(error) {
-  const code = error instanceof Error ? error.code : null
-  return typeof code === 'string' && (runErrors.has(code) || enums.get('providerErrorCode').has(code) || imMediaErrors.has(code) || /^(?:\d{2}|P0|XX)[0-9A-Z]{3}$/.test(code))
+export function failureCode(error: unknown) {
+  const code = error instanceof Error && 'code' in error ? error.code : null
+  return typeof code === 'string' && (runErrors.has(code) || enums.get('providerErrorCode')?.has(code) || imMediaErrors.has(code) || /^(?:\d{2}|P0|XX)[0-9A-Z]{3}$/.test(code))
     ? code : 'internal_error'
 }
 
 /** 私有诊断保留堆栈位置，过滤消息、完整路径、连接串和远端返回体。 */
-export function errorFrames(error) {
+export function errorFrames(error: unknown) {
   if (!(error instanceof Error) || typeof error.stack !== 'string') return []
   return error.stack.split('\n').slice(1, 21).flatMap(line => {
     const location = /^\s+at\s.+(?:[\\/]|\()([\w.-]{1,80}\.(?:[cm]?js|ts)):(\d+):(\d+)\)?$/.exec(line)

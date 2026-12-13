@@ -233,7 +233,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 可增删改画布�
       }>
     }
     const vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },

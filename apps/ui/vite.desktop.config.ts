@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
-import base from './vite.config.js'
+import base from './vite.config.ts'
 import { desktopCorePreview } from '../desktop/scripts/dev/vite-core-preview.mjs'
 
 const __dirname = import.meta.dirname
@@ -50,7 +50,7 @@ export default defineConfig(({ command }) => ({
       configureServer(server) {
         server.middlewares.use((req, _res, next) => {
           if ((req.method === 'GET' || req.method === 'HEAD') && /^\/design\/?(?:\?|$)/.test(req.url ?? ''))
-            req.url = req.url.replace(/^\/design\/?/, '/desktop.html')
+            req.url = req.url?.replace(/^\/design\/?/, '/desktop.html')
           next()
         })
       },
@@ -60,7 +60,8 @@ export default defineConfig(({ command }) => ({
       name: 'desktop-vite-preview-csp',
       apply: 'serve',
       transformIndexHtml(html, { server }) {
-        const port = server?.httpServer?.address()?.port ?? server?.config.server.port
+        const address = server?.httpServer?.address()
+        const port = (address && typeof address !== 'string' ? address.port : undefined) ?? server?.config.server.port
         if (!port) return html
         // Electron 开发预览只开放当前本地 Vite 端口的热更新连接。
         return html.replace(/connect-src ([^;]+);/u, (_directive, sources) =>

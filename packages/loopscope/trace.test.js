@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createLoopScopeTrace, loopScopeTraceEnabled } from './trace.js'
+import { createLoopScopeTrace, loopScopeTraceEnabled } from './dist/trace.js'
 
 const identity = { ownerId: 'owner-fixture', sessionId: 'session-fixture', runId: 'run-fixture' }
 const tick = (() => { let at = 1_800_000_000_000; return () => at += 10 })()

@@ -1,10 +1,23 @@
+export type { LoopScopeTraceEvent } from './trace.js'
 export const defaultLoopScopeEndpoint = 'http://127.0.0.1:4320'
 export { createLoopScopeTrace, loopScopeTraceEnabled } from './trace.js'
 
 const readablePaths = new Set(['health', 'sessions', 'reflections', 'events'])
 
 /** 只请求受信 Collector 的只读资源。由宿主注入校验目标且不跟随重定向的传输。 */
-export function createLoopScopeClient({ endpoint = defaultLoopScopeEndpoint, transport }) {
+export function createLoopScopeClient<Response>({ endpoint = defaultLoopScopeEndpoint, transport }: {
+  endpoint?: string
+  transport: {
+    request(input: {
+      url: string
+      method: 'GET'
+      allowLocal: true
+      headers: Readonly<Record<string, string>>
+    }, signal: AbortSignal): Promise<Response>
+  }
+}): {
+  read(path: string, query: string, signal: AbortSignal): Promise<Response | null>
+} {
   const base = endpoint.replace(/\/+$/, '')
   const parsed = new URL(base)
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {

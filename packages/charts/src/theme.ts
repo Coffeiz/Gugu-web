@@ -1,3 +1,17 @@
+export type MermaidThemeColors = {
+  background?: string
+  primaryColor: string
+  primaryTextColor: string
+  primaryBorderColor: string
+  lineColor: string
+  arrowheadColor: string
+  edgeLabelBackground: string
+  secondaryColor: string
+  tertiaryColor: string
+  clusterBkg?: string
+  clusterBorder?: string
+}
+
 export const MERMAID_NEUTRAL_THEME_COLORS = Object.freeze({
   background: '#ffffff',
   primaryColor: '#eff0f2',
@@ -46,7 +60,7 @@ const FAMILY_COLORS = Object.freeze({
   },
 })
 
-function parseColor(color) {
+function parseColor(color: string) {
   const hex = color.match(/^#([\da-f]{6})$/i)
   if (hex) {
     const value = hex[1]
@@ -63,7 +77,7 @@ function parseColor(color) {
   }
 }
 
-function mixColors(foreground, background, amount) {
+function mixColors(foreground: string, background: string, amount: number) {
   const front = parseColor(foreground)
   const back = parseColor(background)
   const frontWeight = amount * front.alpha
@@ -75,12 +89,12 @@ function mixColors(foreground, background, amount) {
   return alpha >= 0.999 ? `rgb(${channels.join(', ')})` : `rgba(${channels.join(', ')}, ${Number(alpha.toFixed(3))})`
 }
 
-function toRgba(color, alpha) {
+function toRgba(color: string, alpha: number) {
   const [red, green, blue] = parseColor(color).channels
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`
 }
 
-function resolveCanvasColor(palette, family, mode) {
+function resolveCanvasColor(palette: typeof PALETTE_COLORS[keyof typeof PALETTE_COLORS], family: keyof typeof FAMILY_COLORS, mode: 'dark' | 'light') {
   const familyColors = FAMILY_COLORS[family]
   if (family !== 'glass' || palette === PALETTE_COLORS.neutral) return familyColors[mode].canvas
 
@@ -95,13 +109,13 @@ function resolveCanvasColor(palette, family, mode) {
 }
 
 /** IM 使用账号已保存的显示主题，按与 Web CSS token 相同的混色比例生成图表颜色。 */
-export function resolveMermaidThemeColors(preferences = {}) {
-  const legacyPalettes = { mist: 'blue', rose: 'red', sky: 'blue', sage: 'green', lavender: 'blue', amber: 'neutral', aero: 'blue', mono: 'neutral', coral: 'red', teal: 'green' }
-  const paletteName = PALETTE_COLORS[preferences.palette]
+export function resolveMermaidThemeColors(preferences: NonNullable<import('./render.js').ChartRequest['theme']> = {}) {
+  const legacyPalettes: Record<string, keyof typeof PALETTE_COLORS> = { mist: 'blue', rose: 'red', sky: 'blue', sage: 'green', lavender: 'blue', amber: 'neutral', aero: 'blue', mono: 'neutral', coral: 'red', teal: 'green' }
+  const paletteName = preferences.palette && PALETTE_COLORS[preferences.palette]
     ? preferences.palette
-    : legacyPalettes[preferences.palette] || 'neutral'
+    : legacyPalettes[preferences.palette ?? ''] || 'neutral'
   const palette = PALETTE_COLORS[paletteName]
-  const familyName = Object.hasOwn(FAMILY_COLORS, preferences.themeFamily) ? preferences.themeFamily : 'glass'
+  const familyName = preferences.themeFamily && Object.hasOwn(FAMILY_COLORS, preferences.themeFamily) ? preferences.themeFamily : 'glass'
   const family = FAMILY_COLORS[familyName]
   const mode = preferences.theme === 'dark' ? 'dark' : 'light'
   const paletteColors = palette[mode]
@@ -139,7 +153,19 @@ export function resolveMermaidThemeColors(preferences = {}) {
 }
 
 /** Web 与 IM 共用的 Mermaid 布局、分组和标签样式。 */
-export function createMermaidThemeConfig(colors, fontFamily) {
+export function createMermaidThemeConfig(colors: MermaidThemeColors, fontFamily: string): {
+  layout: 'dagre'
+  look: 'classic'
+  theme: 'base'
+  htmlLabels: false
+  themeCSS: string
+  themeVariables: MermaidThemeColors & {
+    fontFamily: string
+    cScale8: string
+    nodeTextColor: string
+    textColor: string
+  }
+} {
   return {
     layout: 'dagre',
     look: 'classic',

@@ -1,3 +1,19 @@
+interface WorkerState {
+  child: import('node:child_process').ChildProcessWithoutNullStreams
+  charts: number
+  stopping: boolean
+  closed: Promise<void>
+  pending: { finish(error: unknown): void; read(data: Buffer): void } | null
+}
+export type ChartType = 'mermaid' | 'math'
+export type ChartRequest = {
+  charts: Array<{ type: ChartType; source: string }>
+  theme?: {
+    theme?: 'light' | 'dark' | 'system'
+    themeFamily?: 'glass' | 'mono'
+    palette?: 'cafe' | 'neutral' | 'red' | 'blue' | 'green'
+  }
+}
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -7,17 +23,18 @@ const MAX_PNG_BYTES = 3 * 1024 * 1024
 const WORKER_HEADER_BYTES = 8
 const RENDER_TIMEOUT_MS = 30_000
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-const workerPath = fileURLToPath(new URL('./worker.mjs', import.meta.url))
+const workerPath = fileURLToPath(new URL('./worker.js', import.meta.url))
 
 export class ChartRenderError extends Error {
-  constructor(code) {
+  readonly code: string
+  constructor(code: string) {
     super(code)
     this.name = 'ChartRenderError'
     this.code = code
   }
 }
 
-function validateRequest(request) {
+function validateRequest(request: ChartRequest) {
   if (!request || !Array.isArray(request.charts)) throw new TypeError('charts 必须是数组')
   if (request.charts.length > MAX_CHARTS) throw new RangeError('图表数量超过限制')
   for (const chart of request.charts) {
@@ -37,19 +54,20 @@ export function createChartRenderer({
   maxRssBytes = 350 * 1024 ** 2,
   timeoutMs = RENDER_TIMEOUT_MS,
 } = {}) {
-  let worker
+  let worker: WorkerState | undefined
   let tail = Promise.resolve()
-  let idleTimer
+  let idleTimer: NodeJS.Timeout | undefined
 
-  function setReferenced(child, referenced) {
+  function setReferenced(child: WorkerState['child'], referenced: boolean) {
     const method = referenced ? 'ref' : 'unref'
     child[method]()
-    child.stdin[method]?.()
-    child.stdout[method]?.()
-    child.stderr[method]?.()
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      if (referenced && 'ref' in stream && typeof stream.ref === 'function') stream.ref()
+      if (!referenced && 'unref' in stream && typeof stream.unref === 'function') stream.unref()
+    }
   }
 
-  function retire(instance) {
+  function retire(instance: WorkerState) {
     if (!instance.stopping) {
       instance.stopping = true
       instance.child.kill('SIGKILL')
@@ -58,7 +76,7 @@ export function createChartRenderer({
 
   function start() {
     const child = spawn(process.execPath, [path, '--persistent'], { stdio: ['pipe', 'pipe', 'pipe'] })
-    const instance = { child, charts: 0, stopping: false, pending: null, closed: null }
+    const instance: WorkerState = { child, charts: 0, stopping: false, pending: null, closed: Promise.resolve() }
     instance.closed = new Promise(resolve => {
       child.once('close', () => {
         instance.stopping = true
@@ -83,7 +101,7 @@ export function createChartRenderer({
     return instance
   }
 
-  async function current(signal) {
+  async function current(signal: AbortSignal) {
     if (worker?.stopping) {
       setReferenced(worker.child, true)
       await worker.closed
@@ -95,19 +113,19 @@ export function createChartRenderer({
     return worker
   }
 
-  function renderOne(instance, input, signal) {
+  function renderOne(instance: WorkerState, input: string, signal: AbortSignal): Promise<Buffer | null> {
     return new Promise((resolve, reject) => {
       let bytes = 0
-      const chunks = []
-      let expected
-      const finish = (error, png) => {
+      const chunks: Buffer[] = []
+      let expected: number | undefined
+      const finish = (error: unknown, png: Buffer | null = null) => {
         if (!instance.pending) return
         instance.pending = null
         signal.removeEventListener('abort', abort)
         if (error) reject(error)
         else resolve(png)
       }
-      const fail = code => {
+      const fail = (code: string) => {
         retire(instance)
         finish(new ChartRenderError(code))
       }
@@ -144,7 +162,7 @@ export function createChartRenderer({
     })
   }
 
-  async function run(inputs, signal) {
+  async function run(inputs: string[], signal?: AbortSignal) {
     signal?.throwIfAborted()
     clearTimeout(idleTimer)
     const deadline = new AbortController()
@@ -165,14 +183,14 @@ export function createChartRenderer({
     }
   }
 
-  return async function renderCharts(request, { signal } = {}) {
+  return async function renderCharts(request: ChartRequest, { signal }: { signal?: AbortSignal } = {}): Promise<Array<Buffer | null>> {
     validateRequest(request)
     if (!request.charts.length) return []
     signal?.throwIfAborted()
     const encoded = JSON.stringify(request)
     if (Buffer.byteLength(encoded) > MAX_SOURCE_CHARS * MAX_CHARTS * 4 + 1024)
       throw new RangeError('图表请求超过输入限制')
-    const { charts, theme } = JSON.parse(encoded)
+    const { charts, theme }: ChartRequest = JSON.parse(encoded)
     const inputs = charts.map(chart => JSON.stringify({ charts: [chart], theme }) + '\n')
     const result = tail.then(() => run(inputs, signal))
     tail = result.then(() => undefined, () => undefined)

@@ -1,17 +1,89 @@
+type TraceJson = null | boolean | number | string | TraceJson[] | { [key: string]: TraceJson }
+export interface LoopScopeTraceEvent {
+  identity: { ownerId: string; sessionId: string; runId: string }
+  kind: 'run' | 'round' | 'provider' | 'tool' | 'context' | 'output' | 'history' | 'guard' | 'state'
+  name: string
+  at: number
+  round?: number
+  spanId?: string
+  parentSpanId?: string | null
+  status?: string
+  startedAt?: number
+  endedAt?: number | null
+  durationMs?: number | null
+  input?: unknown
+  output?: unknown
+  attributes?: Readonly<Record<string, unknown>>
+  usage?: Readonly<Partial<Record<'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'contextInput', number | null>>>
+}
 import { createHash } from 'node:crypto'
 
-export const loopScopeTraceEnabled = value => /^(1|true|yes|on)$/i.test(String(value ?? '').trim())
+export const loopScopeTraceEnabled = (value: unknown) => /^(1|true|yes|on)$/i.test(String(value ?? '').trim())
 
 const secretKey = /^(authorization|cookie|set-cookie|api[_-]?key|password|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|credential)$/i
 const secretText = /(?:\bBearer\s+[A-Za-z0-9._~+/-]{12,}\b|\bsk-[A-Za-z0-9]{16,}\b|(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|secret)\s*[=:]\s*[^\s,;]{8,}|\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?)\:\/\/[^\s/@:]+:[^\s/@]+@[^\s]+|\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/gi
-const nowSeconds = () => Date.now() / 1000
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
-const cloneSafe = (value, depth = 0) => {
+type Fields = Record<string, unknown>
+type Usage = Record<string, number>
+type CacheRound = Fields & { at: number; round: number; cache_hit_ratio?: number; cache_read_tokens?: number; input_tokens?: number }
+type TraceAttributes = Fields & {
+  cache_rounds?: CacheRound[]
+  cache_drop_probe?: { event_count: number; events: Fields[] }
+  adapter_calls?: { count: number; success: number; errors: number; canonical_render_calls: number; by_provider: Usage; by_api_format: Usage }
+  tool_schema_errors?: { count: number; by_tool: Usage; by_error_kind: Usage; by_field_path: Usage; by_provider: Usage }
+  reasoning_state?: Fields & { events: Fields[] }
+  canonical_history_fallback?: { count: number }
+  request_timings?: Fields[]
+}
+interface TraceEntry {
+  id: string
+  status: string
+  started_at: number
+  ended_at: number | null
+  duration_ms: number | null
+  input: unknown
+  output: unknown
+  attributes: Fields & Pick<TraceAttributes, 'request_timings'>
+  usage: Usage
+}
+interface Span extends TraceEntry {
+  run_id: string
+  parent_span_id: string | null
+  kind: string
+  name: string
+  code: Fields
+  token_impact?: Fields
+}
+interface Snapshot extends TraceEntry {
+  attributes: TraceAttributes
+  trace_id: string
+  session_key: string
+  external_session_id: string
+  source: string
+  spans: Span[]
+}
+interface Run extends Snapshot {
+  _ownerId: string
+  _spans: Map<string, Span>
+  _startedAtMs: number
+  _output: string
+  _lastRequest: Fields | null
+  _maxSpans: number
+  _traceDisabled?: boolean
+  _adapterRequests: Set<string>
+  _adapterResults: Set<string>
+}
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const runStatus: Record<string, string> = { completed: 'success', failed: 'error', cancelled: 'cancelled', unknown: 'unknown' }
+const isRecord = (value: unknown): value is Fields => value !== null && typeof value === 'object' && !Array.isArray(value)
+function cloneSafe(value: Snapshot): Snapshot
+function cloneSafe(value: Fields): Fields
+function cloneSafe(value: unknown, depth?: number): unknown
+function cloneSafe(value: unknown, depth = 0): unknown {
   if (depth > 64) return '[trace depth limit]'
   if (typeof value === 'string') return value.replace(secretText, '[credential omitted]')
   if (Array.isArray(value)) return value.map(item => cloneSafe(item, depth + 1))
   if (!isRecord(value)) return value
-  const output = {}
+  const output: Fields = {}
   for (const [key, item] of Object.entries(value)) {
     if (secretKey.test(key) && ['string', 'number', 'boolean'].includes(typeof item) && item !== '') output[key] = '[credential omitted]'
     else if (key.toLowerCase() === 'headers' && isRecord(item)) output[key] = Object.fromEntries(Object.keys(item).map(header => [header, '[credential omitted]']))
@@ -19,61 +91,62 @@ const cloneSafe = (value, depth = 0) => {
   }
   return output
 }
-const safeId = value => String(value ?? '').replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 240) || 'unknown'
-const localSpanId = (run, event, value) => {
+const safeId = (value: unknown) => String(value ?? '').replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 240) || 'unknown'
+const localSpanId = (run: Run, event: LoopScopeTraceEvent, value: unknown) => {
   const raw = String(value ?? '')
   const runId = String(event.identity?.runId ?? '')
   const suffix = raw === runId ? '' : raw.startsWith(`${runId}:`) ? raw.slice(runId.length) : `:${safeId(raw)}`
   return `${run.id}${suffix}`
 }
-const textOf = value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)
-const stableText = value => Array.isArray(value) ? `[${value.map(stableText).join(',')}]`
+const textOf = (value: unknown) => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)
+const stableText = (value: unknown): string => Array.isArray(value) ? `[${value.map(stableText).join(',')}]`
   : isRecord(value) ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableText(value[key])}`).join(',')}}`
     : JSON.stringify(value)
-const digestText = value => createHash('sha1').update(stableText(value)).digest('hex').slice(0, 16)
-const contentText = value => typeof value === 'string' ? value
+const digestText = (value: unknown) => createHash('sha1').update(stableText(value)).digest('hex').slice(0, 16)
+const contentText = (value: unknown) => typeof value === 'string' ? value
   : Array.isArray(value) ? value.map(item => isRecord(item) && typeof item.text === 'string' ? item.text : '').filter(Boolean).join('\n')
     : isRecord(value) && typeof value.text === 'string' ? value.text : textOf(value)
-const usageShape = usage => {
+const usageShape = (usage: unknown): Usage => {
   if (!isRecord(usage)) return {}
-  const read = Number.isFinite(usage.cacheRead) ? usage.cacheRead : Number.isFinite(usage.cache_read) ? usage.cache_read : 0
-  const write = Number.isFinite(usage.cacheWrite) ? usage.cacheWrite : Number.isFinite(usage.cache_write) ? usage.cache_write : 0
-  const fresh = Number.isFinite(usage.freshInput) ? usage.freshInput
-    : Number.isFinite(usage.fresh_input) ? usage.fresh_input
-      : Number.isFinite(usage.input) ? usage.input : 0
-  const input = Number.isFinite(usage.contextInput) ? usage.contextInput
-    : Number.isFinite(usage.context_input) ? usage.context_input
-      : (Number.isFinite(usage.freshInput) || Number.isFinite(usage.fresh_input)) && Number.isFinite(usage.input)
+  const read = finite(usage.cacheRead) ? usage.cacheRead : finite(usage.cache_read) ? usage.cache_read : 0
+  const write = finite(usage.cacheWrite) ? usage.cacheWrite : finite(usage.cache_write) ? usage.cache_write : 0
+  const fresh = finite(usage.freshInput) ? usage.freshInput
+    : finite(usage.fresh_input) ? usage.fresh_input
+      : finite(usage.input) ? usage.input : 0
+  const input = finite(usage.contextInput) ? usage.contextInput
+    : finite(usage.context_input) ? usage.context_input
+      : (finite(usage.freshInput) || finite(usage.fresh_input)) && finite(usage.input)
         ? usage.input : fresh + read + write
-  const output = Number.isFinite(usage.output) ? usage.output : 0
+  const output = finite(usage.output) ? usage.output : 0
   return {
     input, output, cache_read: read, cache_write: write, fresh_input: fresh,
     total: input + output, cache_ratio: input ? read / input : 0,
   }
 }
-const addUsage = (current, next) => {
+const addUsage = (current: Usage, next: Usage) => {
   const total = { ...current }
   for (const key of ['input', 'output', 'cache_read', 'cache_write', 'fresh_input']) {
     const value = next[key]
-    if (Number.isFinite(value)) total[key] = (Number.isFinite(total[key]) ? total[key] : 0) + value
+    const previous = total[key]
+    if (finite(value)) total[key] = (finite(previous) ? previous : 0) + value
   }
   total.total = (total.input ?? 0) + (total.output ?? 0)
   total.cache_ratio = total.input ? (total.cache_read ?? 0) / total.input : 0
   return total
 }
-const providerRows = body => Array.isArray(body?.messages) ? body.messages : Array.isArray(body?.input) ? body.input : []
-const userMessage = body => {
+const providerRows = (body: Fields) => Array.isArray(body?.messages) ? body.messages : Array.isArray(body?.input) ? body.input : []
+const userMessage = (body: Fields) => {
   const rows = providerRows(body)
   const message = [...rows].reverse().find(row => isRecord(row) && row.role === 'user')
   return message ? textOf(message.content ?? message) : ''
 }
-const systemText = body => {
+const systemText = (body: Fields) => {
   const value = body?.system ?? body?.instructions ?? providerRows(body).find(row => isRecord(row) && row.role === 'system')?.content
   return contentText(value)
 }
 
-function cacheDropProbe(run, span, previous, current) {
-  if (!previous || !previous.cache_supported || !current.cache_supported
+function cacheDropProbe(run: Run, span: Span, previous: CacheRound | undefined, current: CacheRound) {
+  if (!previous || !finite(previous.cache_hit_ratio) || !finite(current.cache_hit_ratio) || !finite(previous.cache_read_tokens) || !finite(current.input_tokens) || !previous.cache_supported || !current.cache_supported
     || previous.cache_read_tokens < 32_000 || current.input_tokens <= 0 || previous.cache_hit_ratio < 0.5) return
   const drop = previous.cache_hit_ratio - current.cache_hit_ratio
   if (current.cache_hit_ratio > 0.05 && drop < 0.8) return
@@ -103,7 +176,7 @@ function cacheDropProbe(run, span, previous, current) {
   span.attributes = { ...span.attributes, cache_drop_probe: event }
 }
 
-function createRun(event, source, maxSpans) {
+function createRun(event: LoopScopeTraceEvent, source: string, maxSpans: number): Run {
   const identity = event.identity
   const id = `run-${safeId(identity.runId)}`
   const startedAt = event.at / 1000
@@ -116,13 +189,13 @@ function createRun(event, source, maxSpans) {
   }
 }
 
-function spanFor(run, event, id, name, kind, parentSpanId) {
+function spanFor(run: Run, event: LoopScopeTraceEvent, id: string, name: string, kind: string, parentSpanId?: string | null): Span {
   let span = run._spans.get(id)
   if (!span) {
     if (run._spans.size >= run._maxSpans) {
       run.attributes.span_limit_reached = true
       // 根 span 是整条 Run 的锚点，必须优先于普通子 span 保留。
-      if (id === run.id) run._spans.delete(run._spans.keys().next().value)
+      if (id === run.id) run._spans.delete(run._spans.keys().next().value!)
       else
       return { id, run_id: run.id, parent_span_id: parentSpanId ?? null, kind, name, status: 'unknown', started_at: event.at / 1000,
         ended_at: null, duration_ms: null, input: {}, output: {}, attributes: {}, code: {}, usage: {} }
@@ -135,7 +208,7 @@ function spanFor(run, event, id, name, kind, parentSpanId) {
 }
 
 // 缓存标记可以移动，比较模型可见内容时去掉标记，原始请求仍完整保留。
-function comparablePrefix(value) {
+function comparablePrefix(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(comparablePrefix)
   if (!isRecord(value)) return value
   return Object.fromEntries(Object.entries(value)
@@ -143,7 +216,7 @@ function comparablePrefix(value) {
     .map(([key, item]) => [key, comparablePrefix(item)]))
 }
 
-function compareProviderPrefix(previousRun, body, attributes) {
+function compareProviderPrefix(previousRun: Run | undefined, body: Fields, attributes?: Fields) {
   const previous = previousRun?.attributes.cache_rounds?.at(-1)
   const request = previousRun?._lastRequest
   if (!previous || !request || previous.provider !== attributes?.provider
@@ -151,7 +224,7 @@ function compareProviderPrefix(previousRun, body, attributes) {
   const previousRows = providerRows(request)
   const rows = providerRows(body)
   const boundary = previous.stable_message_count
-  if (!Number.isSafeInteger(boundary) || boundary <= 0 || boundary > previousRows.length) return null
+  if (typeof boundary !== 'number' || !Number.isSafeInteger(boundary) || boundary <= 0 || boundary > previousRows.length) return null
   let matched = 0
   while (matched < boundary && matched < rows.length
     && stableText(comparablePrefix(previousRows[matched])) === stableText(comparablePrefix(rows[matched]))) matched++
@@ -167,10 +240,10 @@ function compareProviderPrefix(previousRun, body, attributes) {
   }
 }
 
-function updateRun(run, event, priorRun) {
+function updateRun(run: Run, event: LoopScopeTraceEvent, priorRun?: Run) {
   if (run._traceDisabled) {
     if (event.kind === 'run' && event.name === 'finished') {
-      run.status = ({ completed: 'success', failed: 'error', cancelled: 'cancelled', unknown: 'unknown' })[event.status] ?? event.status ?? 'unknown'
+      run.status = runStatus[event.status ?? ''] ?? event.status ?? 'unknown'
       run.ended_at = event.at / 1000
       run.duration_ms = Math.max(0, event.at - run._startedAtMs)
       if (event.usage) run.usage = usageShape(event.usage)
@@ -210,6 +283,7 @@ function updateRun(run, event, priorRun) {
     const compared = isBranch ? null : compareProviderPrefix(run._lastRequest ? run : priorRun, body, event.attributes)
     const prefixStable = compared?.stable ?? null
     const canonical = isRecord(run.attributes.canonical_events) ? cloneSafe(run.attributes.canonical_events) : null
+    const layout = run._spans.get(`${roundId}:context:provider-layout`)?.output
     const assembly = {
       system: { location: body.system != null ? 'system' : body.instructions != null ? 'instructions' : 'messages[0]', reused: (event.round ?? 0) > 1, source_round: 1 },
       messages: { count: rows.length, round: event.round ?? 0 },
@@ -219,11 +293,11 @@ function updateRun(run, event, priorRun) {
       adapter: { provider: event.attributes?.provider, api_format: event.attributes?.protocol },
       canonical_context: {
         phase: 'provider-input', provider_message_count: rows.length,
-        ...run._spans.get(`${roundId}:context:provider-layout`)?.output,
+        ...(isRecord(layout) ? layout : {}),
         prefix_integrity: compared ?? { stable: null },
       },
     }
-    span.input = {
+    const providerInput = {
       ...(system !== undefined ? { system_prompt: system } : {}),
       messages,
       provider_options: providerOptions,
@@ -237,6 +311,7 @@ function updateRun(run, event, priorRun) {
       },
       assembly,
     }
+    span.input = providerInput
     span.attributes = { ...span.attributes, ...cloneSafe(event.attributes ?? {}), round: event.round ?? 0 }
     span.status = 'running'
     if (!isBranch) {
@@ -246,7 +321,7 @@ function updateRun(run, event, priorRun) {
     const contextId = `${modelSpanId}:context`
     const context = spanFor(run, event, contextId, 'Provider context', 'context', modelSpanId)
     context.input = { protocol: event.attributes?.protocol }
-    context.output = span.input.provider_request
+    context.output = providerInput.provider_request
     context.attributes = { context_source: 'provider_request', provider: event.attributes?.provider, model: event.attributes?.model }
     context.status = 'success'; context.ended_at = event.at / 1000; context.duration_ms = 0
     if (cache && !isBranch) {
@@ -290,7 +365,7 @@ function updateRun(run, event, priorRun) {
     const span = run._spans.get(spanId)
     if (span) {
       span.usage = shapedUsage
-      if (shapedUsage.input > 0) span.token_impact = { prompt_tokens_actual: shapedUsage.input, prompt_tokens_source: 'provider' }
+      if (shapedUsage.input !== undefined && shapedUsage.input > 0) span.token_impact = { prompt_tokens_actual: shapedUsage.input, prompt_tokens_source: 'provider' }
       if (event.attributes?.purpose !== 'branch') {
         const rounds = run.attributes.cache_rounds ?? []
         const current = [...rounds].reverse().find(item => item.round === (event.round ?? 0))
@@ -299,12 +374,13 @@ function updateRun(run, event, priorRun) {
           current.cache_read_tokens = shapedUsage.cache_read
           current.cache_write_tokens = shapedUsage.cache_write
           current.cache_hit_ratio = shapedUsage.cache_ratio
-          const messages = Array.isArray(span.input?.messages) ? [...span.input.messages] : []
-          if (span.input?.snapshot) messages.push(span.input.snapshot)
+          const input = isRecord(span.input) ? span.input : {}
+          const messages = Array.isArray(input.messages) ? [...input.messages] : []
+          if (input.snapshot) messages.push(input.snapshot)
           const summaries = messages.map(row => contentText(row?.content ?? row)).filter(value => value.includes('<compacted-summary>'))
           const memory = [...run._spans.values()].filter(item => item.kind === 'context' && /memory/i.test(item.name))
             .map(item => [item.name, item.output])
-          current.system_digest = digestText(span.input?.system_prompt ?? '')
+          current.system_digest = digestText(input.system_prompt ?? '')
           current.summary_digest = digestText(summaries)
           current.memory_digest = digestText(memory)
           const previous = [...rounds].reverse().find(item => item.round < current.round && Number.isFinite(item.cache_hit_ratio))
@@ -344,12 +420,12 @@ function updateRun(run, event, priorRun) {
     return
   }
   if (event.kind === 'tool') {
-    const hasStart = run._spans.has(spanId) || Number.isFinite(event.startedAt)
+    const hasStart = run._spans.has(spanId) || finite(event.startedAt)
     const span = spanFor(run, event, spanId, event.name, 'tool', event.parentSpanId ? localSpanId(run, event, event.parentSpanId) : roundId)
     if (event.input !== undefined) span.input = cloneSafe(event.input)
     if (event.output !== undefined) span.output = cloneSafe(event.output)
     span.attributes = { ...span.attributes, ...cloneSafe(event.attributes ?? {}) }
-    if (Number.isFinite(event.startedAt)) span.started_at = event.startedAt / 1000
+    if (finite(event.startedAt)) span.started_at = event.startedAt / 1000
     span.status = event.status ?? span.status
     if (event.status !== 'running' && event.status !== 'waiting') {
       span.ended_at = event.at / 1000
@@ -368,7 +444,7 @@ function updateRun(run, event, priorRun) {
       aggregate.by_error_kind[kind] = (aggregate.by_error_kind[kind] ?? 0) + 1
       for (const path of paths) aggregate.by_field_path[path] = (aggregate.by_field_path[path] ?? 0) + 1
       const providers = Object.keys(run.attributes.adapter_calls?.by_provider ?? {})
-      const provider = providers.length === 1 ? providers[0] : 'unknown'
+      const provider = providers.length === 1 ? providers[0]! : 'unknown'
       aggregate.by_provider[provider] = (aggregate.by_provider[provider] ?? 0) + 1
       if (input.schema) span.attributes = { ...span.attributes, schema_digest: digestText(input.schema) }
     }
@@ -380,17 +456,17 @@ function updateRun(run, event, priorRun) {
     if (event.input !== undefined) span.input = cloneSafe(event.input)
     if (event.output !== undefined) span.output = cloneSafe(event.output)
     span.attributes = { ...span.attributes, ...cloneSafe(event.attributes ?? {}) }
-    if (Number.isFinite(event.startedAt)) span.started_at = event.startedAt / 1000
+    if (finite(event.startedAt)) span.started_at = event.startedAt / 1000
     span.status = event.status ?? 'success'
-    span.ended_at = (Number.isFinite(event.endedAt) ? event.endedAt : event.at) / 1000
-    span.duration_ms = Number.isFinite(event.durationMs)
+    span.ended_at = (finite(event.endedAt) ? event.endedAt : event.at) / 1000
+    span.duration_ms = finite(event.durationMs)
       ? Math.max(0, event.durationMs)
       : Math.max(0, (span.ended_at - span.started_at) * 1000)
     if (event.kind === 'state') {
       const allowed = ['phase', 'state_status', 'continuation_attempted', 'continuation_reused', 'continuation_unavailable',
         'state_model', 'state_provider', 'state_api_format', 'state_kind', 'state_size', 'state_version', 'sequence',
         'state_digest', 'invalidated_reason', 'unavailable_reason']
-      const summary = {}
+      const summary: Fields = {}
       for (const key of allowed) {
         const value = span.attributes[key]
         if (typeof value === 'boolean' || typeof value === 'string' && value.length <= 128
@@ -414,9 +490,9 @@ function updateRun(run, event, priorRun) {
     if (event.input !== undefined) span.input = cloneSafe(event.input)
     if (event.output !== undefined) span.output = cloneSafe(event.output)
     span.attributes = { ...span.attributes, ...cloneSafe(event.attributes ?? {}) }
-    if (Number.isFinite(event.startedAt)) span.started_at = event.startedAt / 1000
-    span.status = event.status ?? 'success'; span.ended_at = (Number.isFinite(event.endedAt) ? event.endedAt : event.at) / 1000
-    span.duration_ms = Number.isFinite(event.durationMs)
+    if (finite(event.startedAt)) span.started_at = event.startedAt / 1000
+    span.status = event.status ?? 'success'; span.ended_at = (finite(event.endedAt) ? event.endedAt : event.at) / 1000
+    span.duration_ms = finite(event.durationMs)
       ? Math.max(0, event.durationMs)
       : Math.max(0, (span.ended_at - span.started_at) * 1000)
     if (event.attributes?.context_source === 'canonical_events' && isRecord(event.output)) {
@@ -456,7 +532,7 @@ function updateRun(run, event, priorRun) {
     return
   }
   if (event.kind === 'run' && event.name === 'finished') {
-    run.status = ({ completed: 'success', failed: 'error', cancelled: 'cancelled', unknown: 'unknown' })[event.status] ?? event.status ?? 'unknown'
+    run.status = runStatus[event.status ?? ''] ?? event.status ?? 'unknown'
     run.ended_at = event.at / 1000
     run.duration_ms = Math.max(0, event.at - run._startedAtMs)
     run.output = { text: event.output ?? run._output }
@@ -470,24 +546,24 @@ function updateRun(run, event, priorRun) {
   }
 }
 
-function snapshot(run) {
+function snapshot(run: Run) {
   const { _ownerId, _spans, _startedAtMs, _output, _lastRequest, _maxSpans, _traceDisabled, _adapterRequests, _adapterResults, ...payload } = run
   payload.spans = [..._spans.values()].map(span => ({ ...span }))
   return cloneSafe(payload)
 }
 
-const jsonByteLength = value => Buffer.byteLength(JSON.stringify(value))
+const jsonByteLength = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
 
-function truncateTrace(run, payload, originalBytes, maxBytes) {
+function truncateTrace(run: Run, payload: Snapshot, originalBytes: number, maxBytes: number) {
   const truncation = { trace_capture_original_bytes: originalBytes, trace_capture_max_bytes: maxBytes }
   run.attributes.trace_capture_truncated = truncation
   payload.attributes.trace_capture_truncated = truncation
   let size = jsonByteLength(payload)
   // 保留 span 和结构化字段，优先缩短最大的正文，直到快照进入采集上限。
-  const strings = []
-  const visit = (value, parent, key) => {
+  const strings: { value: string; parent: object; key: string | number }[] = []
+  const visit = (value: unknown, parent?: object, key?: string | number) => {
     if (typeof value === 'string') {
-      if (value.length > 4096) strings.push({ value, parent, key })
+      if (value.length > 4096 && parent && key !== undefined) strings.push({ value, parent, key })
     } else if (Array.isArray(value)) value.forEach((item, index) => visit(item, value, index))
     else if (isRecord(value)) for (const [childKey, item] of Object.entries(value)) visit(item, value, childKey)
   }
@@ -497,7 +573,7 @@ function truncateTrace(run, payload, originalBytes, maxBytes) {
     const shortened = `${item.value.slice(0, 4096)}\n[LoopScope 正文已截短]`
     const saved = jsonByteLength(item.value) - jsonByteLength(shortened)
     if (saved <= 0) continue
-    item.parent[item.key] = shortened
+    Reflect.set(item.parent, item.key, shortened)
     size -= saved
     if (size <= maxBytes) break
   }
@@ -505,22 +581,42 @@ function truncateTrace(run, payload, originalBytes, maxBytes) {
 }
 
 /** 可信 Host 开启采集后才构造；`record` 同步入队且不等待网络 I/O。 */
-export function createLoopScopeTrace({ endpoint, transport, source = 'web', resolveSessionMetadata, maxQueue = 64, maxRuns = 12, maxSpans = 600, maxTraceBytes = 48 * 1024 * 1024, maxQueueBytes = 64 * 1024 * 1024, requestTimeoutMs = 15000 }) {
+export function createLoopScopeTrace({ endpoint, transport, source = 'web', resolveSessionMetadata, maxQueue = 64, maxRuns = 12, maxSpans = 600, maxTraceBytes = 48 * 1024 * 1024, maxQueueBytes = 64 * 1024 * 1024, requestTimeoutMs = 15000 }: {
+  endpoint: string
+  source?: string
+  resolveSessionMetadata?(sessionId: string): Promise<{ title?: string; imPlatform?: string } | undefined>
+  maxQueue?: number
+  maxRuns?: number
+  maxSpans?: number
+  maxTraceBytes?: number
+  maxQueueBytes?: number
+  requestTimeoutMs?: number
+  transport: {
+    request(input: {
+      url: string
+      method: 'POST'
+      allowLocal: true
+      headers: Readonly<Record<string, string>>
+      body: Record<string, TraceJson> | Uint8Array
+    }, signal: AbortSignal): Promise<{ status: number; cancel?(): Promise<void> | void }>
+  }
+}): { record(event: LoopScopeTraceEvent): void; close(drainMs?: number): Promise<void> } {
   const base = String(endpoint ?? '').replace(/\/+$/, '')
   const parsed = new URL(base)
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('LoopScope Collector 地址配置无效')
   if (typeof transport?.request !== 'function') throw new TypeError('LoopScope 安全传输不可用')
-  const runs = new Map(), queue = new Map(), queueSizes = new Map(), terminal = new Map()
+  const runs = new Map<string, Run>(), queue = new Map<string, Snapshot>()
+  const queueSizes = new Map<string, number>(), terminal = new Map<string, Record<string, TraceJson>>()
   let queuedBytes = 0
   let pumping = false, closed = false
-  const request = async (path, body) => {
+  const request = async (path: string, body: Fields) => {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), requestTimeoutMs)
     timer.unref?.()
     try {
       // Collector 与 Host 可独立部署，使用普通 JSON 上报协议。
       const response = await transport.request({
         url: `${base}/api/collector/${path}`, method: 'POST', allowLocal: true,
-        headers: { 'content-type': 'application/json' }, body,
+        headers: { 'content-type': 'application/json' }, body: body as Record<string, TraceJson>,
       }, controller.signal)
       await response.cancel?.()
       if (response.status < 200 || response.status >= 300) throw new Error(`collector_status_${response.status}`)
@@ -537,7 +633,7 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
         const finish = id ? terminal.get(id) : [...terminal.entries()][0]?.[1]
         const finishId = id && finish ? id : [...terminal.keys()][0]
         try {
-          if (id) {
+          if (id && payload) {
             // 会话可能在运行结束前完成自动命名，每次上报读取当前标题。
             const metadata = await resolveSessionMetadata?.(payload.external_session_id).catch(() => undefined)
             await request('runs', { ...payload,
@@ -553,7 +649,7 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
           // spans 快照必须先成功落库，之后才能提交结束摘要。否则 runs 表会显示
           // 已完成，而最后一份 trace 仍停留在 running，Final response 也会丢失。
           // 请求期间如果有更新快照入队，保留较新的那份，不用旧快照覆盖。
-          if (id && !queue.has(id)) {
+          if (id && payload && !queue.has(id)) {
             queue.set(id, payload); queueSizes.set(id, size); queuedBytes += size
           }
           if (finishId && finish) terminal.set(finishId, finish)
@@ -567,7 +663,7 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
   }
   return {
     record(event) {
-      if (closed || !event?.identity || !Number.isFinite(event.at)) return
+      if (closed || !event?.identity || !finite(event.at)) return
       const id = `run-${safeId(event.identity.runId)}`
       let run = runs.get(id)
       if (!run) {
@@ -577,12 +673,12 @@ export function createLoopScopeTrace({ endpoint, transport, source = 'web', reso
         }
         run = createRun(event, source, maxSpans); runs.set(id, run)
       }
-      let priorRun
+      let priorRun: Run | undefined
       if (event.kind === 'provider' && event.name === 'request' && event.round === 1 && !run._lastRequest) {
         for (const candidate of runs.values()) {
           if (candidate !== run && candidate._lastRequest && candidate._ownerId === run._ownerId && candidate.session_key === run.session_key
             && candidate.ended_at !== null && candidate.ended_at <= run.started_at
-            && (!priorRun || candidate.ended_at > priorRun.ended_at)) priorRun = candidate
+            && (!priorRun || candidate.ended_at > (priorRun.ended_at ?? 0))) priorRun = candidate
         }
       }
       updateRun(run, event, priorRun)

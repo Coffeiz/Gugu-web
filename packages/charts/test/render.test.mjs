@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { createChartRenderer, renderCharts } from '../src/render.mjs'
+import { createChartRenderer, renderCharts } from '../dist/render.js'
 
 test('package renderer returns PNG frames for Mermaid and TeX in request order', async () => {
   const result = await renderCharts({ charts: [

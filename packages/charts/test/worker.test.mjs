@@ -7,10 +7,10 @@ import {
   normalizeMermaidDatabaseLabelPosition,
   normalizeMermaidEdgeLabelBounds,
   normalizeMermaidRasterText,
-} from '../src/svg-style.mjs'
-import { calculateMermaidRasterDimensions } from '../src/raster-dimensions.mjs'
+} from '../dist/svg-style.js'
+import { calculateMermaidRasterDimensions } from '../dist/raster-dimensions.js'
 
-const workerPath = fileURLToPath(new URL('../src/worker.mjs', import.meta.url))
+const workerPath = fileURLToPath(new URL('../dist/worker.js', import.meta.url))
 
 test('IM 光栅化时数据库节点标签应回到圆柱中心', () => {
   const document = new DOMParser().parseFromString(
@@ -202,11 +202,12 @@ test('中文 Sankey 能通过图片渲染器输出 PNG', () => {
   assert.doesNotMatch(result.stderr.toString('utf8'), /MERMAID_RENDER_FAILURE/)
 })
 
-test('IM 持久渲染器连续生成流程图、时序图、甘特图和看板 PNG', () => {
+test('IM 持久渲染器连续生成流程图、时序图、ZenUML、甘特图和看板 PNG', () => {
   const sources = [
     'flowchart LR\n A[请求] --> B[服务]\n B --> C[(数据库)]',
     'sequenceDiagram\n actor A as 用户\n participant B as API\n A->>B: 请求\n B-->>A: 结果',
-    'gantt\n title 项目计划\n dateFormat YYYY-MM-DD\n section 准备\n 草稿 :a, 2026-11-28, 1d\n section 收尾\n 验证 :b, after a, 1d',
+    'zenuml\nAlice\nBob\nAlice->Bob: Hello',
+    'gantt\n todayMarker off\n title 项目计划\n dateFormat YYYY-MM-DD\n section 准备\n 草稿 :a, 2026-11-28, 1d\n section 收尾\n 验证 :b, after a, 1d',
     'kanban\n  todo[待开始]\n    a[大纲初稿]\n    b[分镜脚本]\n  doing[进行中]\n    c[选封面候选]',
   ]
   const input = sources.map(source => JSON.stringify({ charts: [{ type: 'mermaid', source }] })).join('\n') + '\n'

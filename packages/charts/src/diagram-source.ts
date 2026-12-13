@@ -1,4 +1,6 @@
-function parseCsvRow(line) {
+export type MermaidSourceOptions = { forRasterizer?: boolean }
+
+function parseCsvRow(line: string) {
   const fields = []
   let value = ''
   let quoted = false
@@ -21,11 +23,11 @@ function parseCsvRow(line) {
   return fields
 }
 
-function escapeCsvField(value) {
+function escapeCsvField(value: string) {
   return `"${value.replaceAll('"', '""')}"`
 }
 
-function normalizeSankeyLabels(source, frontmatterLength) {
+function normalizeSankeyLabels(source: string, frontmatterLength: number) {
   const prefix = source.slice(0, frontmatterLength)
   const body = source.slice(frontmatterLength)
   const lines = body.split(/(?<=\n)/)
@@ -35,8 +37,8 @@ function normalizeSankeyLabels(source, frontmatterLength) {
   }
 
   const aliases = new Map()
-  const labels = {}
-  const aliasFor = (label) => {
+  const labels: Record<string, string> = {}
+  const aliasFor = (label: string) => {
     if (!aliases.has(label)) {
       let index = aliases.size
       let alias = `GuguMermaidNode${index}`
@@ -69,7 +71,7 @@ function normalizeSankeyLabels(source, frontmatterLength) {
 const TIMELINE_LABEL_MAX_WIDTH = 135
 const FULL_WIDTH_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u
 
-function wrapTimelineLabel(label) {
+function wrapTimelineLabel(label: string) {
   if (!FULL_WIDTH_CHARACTER.test(label) || /<br\s*\/?>/i.test(label)) return label
 
   return label.split(/(\s+)/).map((token) => {
@@ -93,7 +95,7 @@ function wrapTimelineLabel(label) {
 }
 
 /** Mermaid 时间线按空格切词；中文连续标签不会换行，按节点可用宽度插入布局断点。 */
-function normalizeTimelineLabels(lines, declarationIndex) {
+function normalizeTimelineLabels(lines: string[], declarationIndex: number) {
   if (declarationIndex < 0 || !/^\s*timeline(?:-beta)?\b/i.test(lines[declarationIndex].trim())) {
     return false
   }
@@ -122,7 +124,7 @@ function normalizeTimelineLabels(lines, declarationIndex) {
 }
 
 /** 将常见别名规范化，并把 Sankey 标签暂时转为解析器可读的 ASCII 标识。 */
-export function prepareMermaidDiagramSource(source, { forRasterizer = false } = {}) {
+export function prepareMermaidDiagramSource(source: string, { forRasterizer = false }: MermaidSourceOptions = {}) {
   const frontmatter = source.match(/^\uFEFF?[ \t]*---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/)
   const prefixLength = frontmatter?.[0].length || 0
   let body = source.slice(prefixLength)
@@ -182,7 +184,7 @@ export function prepareMermaidDiagramSource(source, { forRasterizer = false } = 
 }
 
 /** 恢复渲染后 Sankey 的原始标签；仅修改 SVG 文字，不解释或执行标签内容。 */
-export function restoreMermaidDiagramLabels(root, labels = {}) {
+export function restoreMermaidDiagramLabels(root: Element, labels: Record<string, string> = {}) {
   if (!labels || !Object.keys(labels).length) return
   for (const text of root.getElementsByTagName('text')) {
     const label = labels[text.textContent || '']
@@ -191,6 +193,6 @@ export function restoreMermaidDiagramLabels(root, labels = {}) {
 }
 
 /** 保留字符串接口供仅需规范化源码的调用方使用。 */
-export function normalizeMermaidDiagramSource(source, options = {}) {
+export function normalizeMermaidDiagramSource(source: string, options: MermaidSourceOptions = {}) {
   return prepareMermaidDiagramSource(source, options).source
 }

@@ -55,6 +55,7 @@ jobs:
           pnpm --filter @gugu/core test:all
       - name: 元数据与测试边界
         run: |
+          node scripts/tests/check-shared-typescript.mjs
           node scripts/tests/check-test-metadata.mjs
           node scripts/tests/check-test-boundaries.mjs
 

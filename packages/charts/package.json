@@ -2,37 +2,26 @@
   "name": "@gugu/charts",
   "version": "0.1.0",
   "private": true,
-  "files": ["src", "assets"],
+  "files": [
+    "dist",
+    "assets"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
   },
   "exports": {
-    ".": {
-      "types": "./src/index.d.mts",
-      "import": "./src/index.mjs"
-    },
-    "./diagram-source": {
-      "types": "./src/diagram-source.d.mts",
-      "import": "./src/diagram-source.mjs"
-    },
-    "./render": {
-      "types": "./src/render.d.mts",
-      "import": "./src/render.mjs"
-    },
-    "./svg-style": {
-      "types": "./src/svg-style.d.mts",
-      "import": "./src/svg-style.mjs"
-    },
-    "./theme": {
-      "types": "./src/theme.d.mts",
-      "import": "./src/theme.mjs"
-    },
-    "./worker": "./src/worker.mjs"
+    ".": "./dist/index.js",
+    "./diagram-source": "./dist/diagram-source.js",
+    "./render": "./dist/render.js",
+    "./svg-style": "./dist/svg-style.js",
+    "./theme": "./dist/theme.js",
+    "./worker": "./dist/worker.js"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "test": "node --test test/*.test.mjs"
+    "build": "tsc -p tsconfig.build.json && node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@mermaid-js/mermaid-zenuml": "1.0.1",
@@ -42,5 +31,9 @@
     "mathjax": "4.1.3",
     "mermaid": "12.1.0",
     "svgdom": "0.1.28"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "6.0.3"
   }
 }

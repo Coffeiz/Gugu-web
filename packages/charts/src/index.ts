@@ -1,7 +1,6 @@
-export type { MermaidSourceOptions } from './diagram-source.mjs'
-export { normalizeMermaidDiagramSource, prepareMermaidDiagramSource, restoreMermaidDiagramLabels } from './diagram-source.mjs'
-export type { MermaidThemeColors } from './theme.mjs'
-export { createMermaidThemeConfig, MERMAID_NEUTRAL_THEME_COLORS, resolveMermaidThemeColors } from './theme.mjs'
+export type { MermaidSourceOptions } from './diagram-source.js'
+export type { MermaidThemeColors } from './theme.js'
+export { normalizeMermaidDiagramSource, prepareMermaidDiagramSource, restoreMermaidDiagramLabels } from './diagram-source.js'
 export {
   normalizeMermaidDatabaseLabelPosition,
   normalizeMermaidEdgeLabelBounds,
@@ -15,4 +14,5 @@ export {
   normalizeMermaidRasterTextContrast,
   normalizeMermaidStateDiagramLabelAlignment,
   normalizeMermaidTimelineSectionColors,
-} from './svg-style.mjs'
+} from './svg-style.js'
+export { createMermaidThemeConfig, MERMAID_NEUTRAL_THEME_COLORS, resolveMermaidThemeColors } from './theme.js'

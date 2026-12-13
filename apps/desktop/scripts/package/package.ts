@@ -132,7 +132,7 @@ if (fast) {
   ], toolchain)
   await runCachedStep('email-package', emailKey, [join(root, 'packages/email/dist/service.js')], () =>
     { runPnpm(['--filter', '@gugu/email', 'build']) })
-  run(join(root, 'packages/charts/scripts/build.mjs'))
+  runPnpm(['--filter', '@gugu/charts', 'build'])
 }
 
 const uiBuildKey = fast ? fingerprintPaths([
@@ -145,7 +145,7 @@ const uiEnvFiles = fast && readdirSync(join(root, 'apps/ui')).some((name) => /^\
 const uiCacheAllowed = !uiEnvFiles && !Object.keys(process.env).some((name) => name.startsWith('VITE_'))
 await runCachedStep('desktop-ui', completeUiKey, [join(root, 'apps/ui/dist-desktop/index.html')], () => {
   if (fast) {
-    runPnpm(['--filter', 'gugu-web', 'exec', 'vite', 'build', '--config', 'vite.desktop.config.js'])
+    runPnpm(['--filter', 'gugu-web', 'exec', 'vite', 'build', '--config', 'vite.desktop.config.ts'])
     return
   }
   runPnpm(['--filter', 'gugu-web', 'build:desktop'])

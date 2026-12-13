@@ -1,3 +1,23 @@
+export interface RunIdentity {
+  readonly ownerId: string
+  readonly sessionId: string
+  readonly runId: string
+}
+
+export interface RunEvent {
+  readonly identity: RunIdentity
+  readonly at: number
+  readonly level: 'info' | 'warn' | 'error'
+  readonly event: string
+  readonly round?: number
+  readonly attributes?: Readonly<Record<string, string | number | boolean | null>>
+}
+
+export interface AgentLog {
+  readonly log: { write(event: RunEvent): void }
+  diagnose(code: string, failure?: { identity: RunIdentity; phase: string; error: unknown }): void
+}
+
 import { writeLogRecord } from './jsonl.js'
 import { errorFrames, failureCode, runFields, runPhase } from './redact.js'
 
@@ -7,8 +27,13 @@ const runtimeFailures = new Set([
 ])
 
 /** 两端使用同一事件投影。宿主提供指纹密钥及两个独立的日志出口。 */
-export function createAgentLog({ regular, diagnostic, fingerprint, now = Date.now }) {
-  const runId = ({ ownerId, sessionId, runId }) => fingerprint(JSON.stringify([ownerId, sessionId, runId])).slice(0, 16)
+export function createAgentLog({ regular, diagnostic, fingerprint, now = Date.now }: {
+  regular(line: string): void
+  diagnostic(line: string): void
+  fingerprint(value: string): string
+  now?: () => number
+}): AgentLog {
+  const runId = ({ ownerId, sessionId, runId }: RunIdentity) => fingerprint(JSON.stringify([ownerId, sessionId, runId])).slice(0, 16)
   return {
     log: {
       write({ identity, at, level, event, round, attributes }) {

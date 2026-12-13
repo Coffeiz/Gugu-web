@@ -11,7 +11,7 @@ export async function buildCoreSea({ payload, temp, node }) {
   const config = join(temp, 'sea.json')
   const source = join(payload, 'host/dist/runtime/transport/stdio.js')
   const worker = join(payload, 'host/core-worker.mjs')
-  const chart = join(payload, 'host/node_modules/@gugu/charts/src/worker.mjs')
+  const chart = join(payload, 'host/node_modules/@gugu/charts/dist/worker.js')
   const image = join(payload, 'host/node_modules/@gugu/gateway/dist/runtime/media/image-worker.js')
   const silk = join(payload, 'host/node_modules/@gugu/gateway/dist/runtime/media/silk-worker.js')
   const bundled = await build({

@@ -1,15 +1,16 @@
+const isElement = (node: Node | null): node is Element => node?.nodeType === 1
 const EDGE_LABEL_RADIUS_PX = 8
 const DATABASE_LABEL_VERTICAL_OFFSET_PER_EXTRA_LINE_PX = 10.5
 
-function roundPolylineCorners(path) {
+function roundPolylineCorners(path: string) {
   const pointPattern = /([ML])\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)[,\s]+(-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)/gi
   const segments = [...path.matchAll(pointPattern)]
   if (segments.length < 3 || path.replace(pointPattern, '').replace(/[\s,]+/g, '')) return null
   if (segments[0][1].toUpperCase() !== 'M' || segments.slice(1).some(segment => segment[1].toUpperCase() !== 'L')) return null
 
   const points = segments.map(segment => ({ x: Number(segment[2]), y: Number(segment[3]) }))
-  const format = value => Number(value.toFixed(2)).toString()
-  const point = ({ x, y }) => `${format(x)},${format(y)}`
+  const format = (value: number) => Number(value.toFixed(2)).toString()
+  const point = ({ x, y }: { x: number; y: number }) => `${format(x)},${format(y)}`
   const commands = [`M${point(points[0])}`]
 
   for (let index = 1; index < points.length - 1; index += 1) {
@@ -45,11 +46,11 @@ function roundPolylineCorners(path) {
     commands.push(`L${point(before)}Q${point(current)} ${point(after)}`)
   }
 
-  commands.push(`L${point(points.at(-1))}`)
+  commands.push(`L${point(points[points.length - 1])}`)
   return commands.join('')
 }
 
-function setStyle(element, property, value) {
+function setStyle(element: Element, property: string, value: string) {
   const declarations = new Map(
     (element.getAttribute('style') || '')
       .split(';')
@@ -66,7 +67,7 @@ function setStyle(element, property, value) {
   element.setAttribute('style', [...declarations].map(([name, entry]) => `${name}: ${entry}`).join('; '))
 }
 
-function normalizeRasterColor(color) {
+function normalizeRasterColor(color: string) {
   const hsl = color.match(/^hsl\(\s*(-?[\d.]+)[, ]+([\d.]+)%[, ]+([\d.]+)%\s*\)$/i)
   if (!hsl) return color
   const hue = ((Number(hsl[1]) % 360) + 360) % 360
@@ -84,9 +85,9 @@ function normalizeRasterColor(color) {
 }
 
 /** Resvg 对部分 Mermaid 生成的 HSL 色值会回退成黑色；统一转换 SVG 中的色值。 */
-export function normalizeMermaidRasterColors(root) {
+export function normalizeMermaidRasterColors(root: Element) {
   const hslColor = /hsl\(\s*-?[\d.]+(?:deg)?[, ]+\s*[\d.]+%[, ]+\s*[\d.]+%\s*\)/gi
-  const normalize = value => value.replace(hslColor, color => normalizeRasterColor(color))
+  const normalize = (value: string) => value.replace(hslColor, color => normalizeRasterColor(color))
   for (const element of root.getElementsByTagName('*')) {
     for (const attribute of [...element.attributes]) {
       const value = normalize(attribute.value)
@@ -101,7 +102,7 @@ export function normalizeMermaidRasterColors(root) {
   return root
 }
 
-function styleDeclarations(element) {
+function styleDeclarations(element: Element) {
   return new Map((element.getAttribute('style') || '').split(';').flatMap((entry) => {
     const separator = entry.indexOf(':')
     return separator < 0 ? [] : [[entry.slice(0, separator).trim(), entry.slice(separator + 1).trim()]]
@@ -109,7 +110,7 @@ function styleDeclarations(element) {
 }
 
 /** 按 State Diagram 节点矩形中心设置标签锚点，覆盖 Mermaid 默认左对齐的行坐标。 */
-export function normalizeMermaidStateDiagramLabelAlignment(root) {
+export function normalizeMermaidStateDiagramLabelAlignment(root: Element) {
   for (const node of root.getElementsByTagName('g')) {
     if (!(node.getAttribute('class') || '').split(/\s+/).includes('statediagram-state')) continue
     const box = [...node.getElementsByTagName('rect')].find(rect =>
@@ -149,7 +150,7 @@ export function normalizeMermaidStateDiagramLabelAlignment(root) {
   return root
 }
 
-function matchesSimpleSelector(element, selector) {
+function matchesSimpleSelector(element: Element, selector: string) {
   if (!element || element.nodeType !== 1) return false
   const simple = selector.replace(/:[\w-]+(?:\([^)]*\))?/g, '').trim()
   const tag = simple.match(/^[a-z][\w-]*/i)?.[0]
@@ -158,7 +159,7 @@ function matchesSimpleSelector(element, selector) {
   return [...simple.matchAll(/\.([\w-]+)/g)].every((match) => classes.has(match[1]))
 }
 
-function matchingCssFill(element, root) {
+function matchingCssFill(element: Element, root: Element) {
   let resolved = ''
   let bestSpecificity = -1
   let bestOrder = -1
@@ -169,15 +170,15 @@ function matchingCssFill(element, root) {
       if (!fill) continue
       for (const selector of rule[1].split(',')) {
         const parts = selector.trim().replace(/>/g, ' ').split(/\s+/).filter(Boolean)
-        let candidate = element
+        let candidate: Element | null = element
         let matches = true
         for (let index = parts.length - 1; index >= 0; index -= 1) {
-          while (candidate && !matchesSimpleSelector(candidate, parts[index])) candidate = candidate.parentNode
+          while (candidate && !matchesSimpleSelector(candidate, parts[index])) candidate = candidate.parentNode as Element | null
           if (!candidate || candidate.nodeType !== 1) {
             matches = false
             break
           }
-          candidate = candidate.parentNode
+          candidate = candidate.parentNode as Element | null
         }
         if (!matches) continue
         const specificity = (selector.match(/[.#\[]/g) || []).length
@@ -193,7 +194,7 @@ function matchingCssFill(element, root) {
   return resolved
 }
 
-function svgColor(color) {
+function svgColor(color: string) {
   const normalized = normalizeRasterColor(color.trim())
   const hex = normalized.match(/^#([\da-f]{6})$/i)
   if (hex) return [0, 2, 4].map(index => Number.parseInt(hex[1].slice(index, index + 2), 16))
@@ -202,8 +203,8 @@ function svgColor(color) {
   return rgb.slice(1, 4).map(Number)
 }
 
-function svgContrast(first, second) {
-  const luminance = channels => channels.map((channel) => {
+function svgContrast(first: number[], second: number[]) {
+  const luminance = (channels: number[]) => channels.map((channel) => {
     const value = channel / 255
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0)
@@ -212,7 +213,7 @@ function svgContrast(first, second) {
 }
 
 /** 为自定义深色节点和实体表格修正低对比文字，保留本身已可读的自定义颜色。 */
-export function normalizeMermaidRasterTextContrast(root, defaultTextColor) {
+export function normalizeMermaidRasterTextContrast(root: Element, defaultTextColor: string) {
   const black = [0, 0, 0]
   const white = [255, 255, 255]
   const textElements = [...root.getElementsByTagName('text'), ...root.getElementsByTagName('tspan')]
@@ -220,9 +221,10 @@ export function normalizeMermaidRasterTextContrast(root, defaultTextColor) {
     let container = text.parentNode
     let background = null
     while (container && container !== root) {
-      if (container.nodeType === 1 && container.localName === 'g') {
+      if (isElement(container) && container.localName === 'g') {
+        const group = container
         const shapes = ['rect', 'polygon', 'ellipse', 'circle', 'path']
-          .flatMap(name => [...container.getElementsByTagName(name)])
+          .flatMap(name => [...group.getElementsByTagName(name)])
         const shape = shapes.find(item => item !== text && item.getAttribute('fill') !== 'none')
         if (shape) {
           const fill = styleDeclarations(shape).get('fill') || matchingCssFill(shape, root) || shape.getAttribute('fill')
@@ -245,7 +247,7 @@ export function normalizeMermaidRasterTextContrast(root, defaultTextColor) {
   return root
 }
 
-function normalizeEdgePaths(root) {
+function normalizeEdgePaths(root: Element) {
   const edgeClass = /(?:^|\s)(?:flowchart-link|messageLine\S*|transition|relationshipLine|edgePath|link)(?:\s|$)/
   const edges = [...root.getElementsByTagName('path')].filter((edge) => {
     const className = edge.getAttribute('class') || ''
@@ -264,7 +266,7 @@ function normalizeEdgePaths(root) {
   }
 }
 
-function keepSequenceSelfLoopArrowheadsOnLifeline(root) {
+function keepSequenceSelfLoopArrowheadsOnLifeline(root: Element) {
   const markersById = new Map([...root.getElementsByTagName('marker')].map(marker => [
     marker.getAttribute('id'),
     marker,
@@ -277,14 +279,14 @@ function keepSequenceSelfLoopArrowheadsOnLifeline(root) {
 
     const markerReference = edge.getAttribute('marker-end')?.match(/^url\(#([^)]+)\)$/)
     const marker = markerReference ? markersById.get(markerReference[1]) : null
-    if (!marker) continue
+    if (!marker || !markerReference || !marker.parentNode) continue
 
     // Resvg 会把 Mermaid 的 auto-start-reverse marker 错误反向应用到曲线末端，
     // 让箭头头部越过生命线。自调用箭头改用 auto，并把箭头尖端锚到曲线终点。
     const markerId = `${markerReference[1]}-self-loop`
     let selfLoopMarker = markersById.get(markerId)
     if (!selfLoopMarker) {
-      selfLoopMarker = marker.cloneNode(true)
+      selfLoopMarker = marker.cloneNode(true) as SVGMarkerElement
       selfLoopMarker.setAttribute('id', markerId)
       selfLoopMarker.setAttribute('orient', 'auto')
       selfLoopMarker.setAttribute('refX', '10')
@@ -295,7 +297,7 @@ function keepSequenceSelfLoopArrowheadsOnLifeline(root) {
   }
 }
 
-function normalizePointArrowMarkers(root, arrowheadColor) {
+function normalizePointArrowMarkers(root: Element, arrowheadColor: string) {
   for (const marker of root.getElementsByTagName('marker')) {
     const isEnd = marker.getAttribute('id')?.endsWith('-pointEnd')
     const isStart = marker.getAttribute('id')?.endsWith('-pointStart')
@@ -324,7 +326,7 @@ function normalizePointArrowMarkers(root, arrowheadColor) {
 }
 
 /** 对前端 SVG 与 IM PNG 使用同一套 Mermaid 边线规范，保留非 point 类型的语义箭头。 */
-export function normalizeMermaidEdgeStyles(root, arrowheadColor) {
+export function normalizeMermaidEdgeStyles(root: Element, arrowheadColor: string) {
   normalizeEdgePaths(root)
   keepSequenceSelfLoopArrowheadsOnLifeline(root)
   normalizePointArrowMarkers(root, arrowheadColor)
@@ -332,7 +334,7 @@ export function normalizeMermaidEdgeStyles(root, arrowheadColor) {
 }
 
 /** Resvg 对 Mermaid 内嵌 CSS 的 rx 支持不完整，直接把 Web 同款圆角写入 SVG 节点。 */
-export function normalizeMermaidNodeCorners(root) {
+export function normalizeMermaidNodeCorners(root: Element) {
   for (const node of root.getElementsByTagName('g')) {
     if (!(node.getAttribute('class') || '').split(/\s+/).includes('node')) continue
     for (const shape of node.getElementsByTagName('rect')) {
@@ -344,7 +346,7 @@ export function normalizeMermaidNodeCorners(root) {
 }
 
 /** Mermaid 的 mindmap 根节点标签以 x=0 起绘制；居中锚定可避免文字偏到圆形节点右侧。 */
-export function normalizeMermaidMindmapRootLabel(root) {
+export function normalizeMermaidMindmapRootLabel(root: Element) {
   if (root.getAttribute('aria-roledescription') !== 'mindmap') return root
   const rootNode = [...root.getElementsByTagName('g')].find((node) => {
     const classes = (node.getAttribute('class') || '').split(/\s+/)
@@ -355,7 +357,7 @@ export function normalizeMermaidMindmapRootLabel(root) {
 }
 
 /** Resvg 的 SVG 文本测量会让 Mermaid kanban 列标题偏右；按列边界重新居中。 */
-export function normalizeMermaidKanbanSectionTitles(root) {
+export function normalizeMermaidKanbanSectionTitles(root: Element) {
   for (const cluster of root.getElementsByTagName('g')) {
     const classes = (cluster.getAttribute('class') || '').split(/\s+/)
     if (!classes.includes('cluster') || !classes.some(name => /^section-\d+$/.test(name))) continue
@@ -378,7 +380,7 @@ export function normalizeMermaidKanbanSectionTitles(root) {
 }
 
 /** Resvg 漏掉首列的 Mermaid section 样式；把列底色内联，保持图片与浏览器 SVG 一致。 */
-export function normalizeMermaidKanbanSectionColors(root) {
+export function normalizeMermaidKanbanSectionColors(root: Element) {
   const styles = [...root.getElementsByTagName('style')]
   for (const cluster of root.getElementsByTagName('g')) {
     const section = (cluster.getAttribute('class') || '').split(/\s+/).find(name => /^section-\d+$/.test(name))
@@ -400,7 +402,7 @@ export function normalizeMermaidKanbanSectionColors(root) {
 }
 
 /** Resvg 未能稳定解析 Mermaid 时间线的 HSL 色阶，内联转换后的色值避免整段变黑。 */
-export function normalizeMermaidTimelineSectionColors(root) {
+export function normalizeMermaidTimelineSectionColors(root: Element) {
   const styles = [...root.getElementsByTagName('style')]
   const fills = new Map()
   for (const style of styles) {
@@ -425,7 +427,7 @@ export function normalizeMermaidTimelineSectionColors(root) {
 }
 
 /** Mermaid 数据库节点的多行标签会偏离圆柱中心；统一校正水平与垂直位置。 */
-export function normalizeMermaidDatabaseLabelPosition(root, { rasterizer = false } = {}) {
+export function normalizeMermaidDatabaseLabelPosition(root: Element, { rasterizer = false }: { rasterizer?: boolean } = {}) {
   for (const node of root.getElementsByTagName('g')) {
     if (!(node.getAttribute('class') || '').split(/\s+/).includes('node')) continue
     const databaseShape = [...node.getElementsByTagName('path')].some(path =>
@@ -439,7 +441,7 @@ export function normalizeMermaidDatabaseLabelPosition(root, { rasterizer = false
       if (translated) {
         const lineCount = Math.max(1, ...[...label.getElementsByTagName('text')].map(text =>
           [...text.childNodes].filter(child =>
-            child.nodeType === 1 && child.localName === 'tspan' &&
+            isElement(child) && child.localName === 'tspan' &&
             (child.hasAttribute('y') || child.hasAttribute('dy')),
           ).length,
         ))
@@ -457,7 +459,7 @@ export function normalizeMermaidDatabaseLabelPosition(root, { rasterizer = false
 }
 
 /** svgdom 的文字宽度可能偏小，会让连线标签底色变窄并露出穿过文字的连线。 */
-function expandViewBoxForEdgeLabelBackgrounds(root) {
+function expandViewBoxForEdgeLabelBackgrounds(root: Element) {
   const viewBox = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number)
   if (viewBox?.length !== 4 || !viewBox.every(Number.isFinite)) return
 
@@ -477,14 +479,14 @@ function expandViewBoxForEdgeLabelBackgrounds(root) {
 
       let offsetX = 0
       let offsetY = 0
-      let ancestor = rect
+      let ancestor: Element | null = rect
       while (ancestor && ancestor !== root) {
         const transform = ancestor.getAttribute?.('transform') || ''
         for (const translate of transform.matchAll(/translate\(\s*(-?[\d.]+)(?:[ ,]+(-?[\d.]+))?\s*\)/g)) {
           offsetX += Number(translate[1])
           offsetY += Number(translate[2] || 0)
         }
-        ancestor = ancestor.parentNode
+        ancestor = ancestor.parentNode as Element | null
       }
 
       const left = x + offsetX
@@ -506,7 +508,7 @@ function expandViewBoxForEdgeLabelBackgrounds(root) {
   }
 }
 
-export function normalizeMermaidEdgeLabelBounds(root) {
+export function normalizeMermaidEdgeLabelBounds(root: Element) {
   const cjkCharacter = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
   for (const group of root.getElementsByTagName('g')) {
     if (!(group.getAttribute('class') || '').split(/\s+/).includes('edgeLabel')) continue
@@ -561,7 +563,14 @@ export function normalizeMermaidEdgeLabelBounds(root) {
 }
 
 /** Resvg 会把 svgdom 生成的 CJK 连线文字基线绘制在底色框下方；显式校正文字基线和字重。 */
-export function normalizeMermaidRasterText(root, textColor, options = {}) {
+export function normalizeMermaidRasterText(root: Element, textColor: string, options: {
+  allText?: boolean
+  fontFamily?: string
+  fontWeight?: number
+  strokeWidth?: string
+  colorAllText?: boolean
+  strokeAllText?: boolean
+} = {}) {
   normalizeMermaidDatabaseLabelPosition(root, { rasterizer: true })
 
   if (options.colorAllText) {
@@ -577,7 +586,7 @@ export function normalizeMermaidRasterText(root, textColor, options = {}) {
       const textParts = [text, ...text.getElementsByTagName('tspan')]
       for (const textPart of textParts) {
         setStyle(textPart, 'font-family', options.fontFamily || 'Noto Sans SC')
-        setStyle(textPart, 'font-weight', options.fontWeight || '600')
+        setStyle(textPart, 'font-weight', String(options.fontWeight || '600'))
         if (options.colorAllText) setStyle(textPart, 'fill', textColor)
         if (options.strokeAllText) {
           setStyle(textPart, 'stroke', textColor)
@@ -600,7 +609,7 @@ export function normalizeMermaidRasterText(root, textColor, options = {}) {
           ? 'central'
           : classes.includes('up') ? 'baseline' : classes.includes('down') ? 'hanging' : 'middle'
         setStyle(text, 'dominant-baseline', baseline)
-        if (classes.includes('cause')) {
+        if (classes.includes('cause') && isElement(text.parentNode)) {
           const box = [...text.parentNode.getElementsByTagName('rect')].find(rect =>
             (rect.getAttribute('class') || '').split(/\s+/).includes('ishikawa-label-box'),
           )
@@ -640,7 +649,7 @@ export function normalizeMermaidRasterText(root, textColor, options = {}) {
     const fontSizeValue = text.getAttribute('font-size') || text.getAttribute('style')?.match(/font-size\s*:\s*([\d.]+)px?/)?.[1]
     const fontSize = Number.parseFloat(fontSizeValue || '') || 16
     const lineCount = [...text.childNodes].filter(child =>
-      child.nodeType === 1 && child.localName === 'tspan' &&
+      isElement(child) && child.localName === 'tspan' &&
       (child.hasAttribute('y') || child.hasAttribute('dy')),
     ).length
     const existing = text.getAttribute('transform')

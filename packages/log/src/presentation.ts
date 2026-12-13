@@ -89,35 +89,37 @@ const conditions = new Map(Object.entries({
   migration_unavailable: '无法检查数据库迁移状态', platform_unsupported: '当前平台不支持',
 }))
 
-export function eventMessage(record) {
-  const desktop = record?.attributes?.hostKind === 'desktop'
+export function eventMessage(record: Record<string, unknown>) {
+  if (typeof record?.event !== 'string') return
+  const attributes: Record<string, unknown> = record.attributes && typeof record.attributes === 'object' ? { ...record.attributes } : {}
+  const text = (value: unknown) => typeof value === 'string' ? value : ''
+  const desktop = attributes.hostKind === 'desktop'
   const label = desktop && record.event === 'host.started' ? '桌面 Core 已启动'
     : desktop && record.event === 'host.stopped' ? '桌面 Core 已停止'
       : events.get(record?.event)
   if (!label) return undefined
-  const attributes = record.attributes ?? {}
-  const phase = record.event.startsWith('host.shutdown_phase_') && shutdownPhases.get(attributes.phase)
+  const phase = record.event.startsWith('host.shutdown_phase_') && shutdownPhases.get(text(attributes.phase))
   const details = [
     phase || undefined,
-    ['SIGINT', 'SIGTERM'].includes(attributes.signal) ? attributes.signal : undefined,
+    ['SIGINT', 'SIGTERM'].includes(text(attributes.signal)) ? attributes.signal : undefined,
     Number.isSafeInteger(attributes.elapsedMs) ? `耗时 ${attributes.elapsedMs} 毫秒` : undefined,
     Number.isSafeInteger(record.round) ? `第 ${record.round} 轮` : undefined,
-    conditions.get(attributes.code),
-    providerStages.get(attributes.providerStage),
-    iLinkOperations.has(attributes.upstreamOperation) ? `微信${iLinkOperations.get(attributes.upstreamOperation)}` : undefined,
+    conditions.get(text(attributes.code)),
+    providerStages.get(text(attributes.providerStage)),
+    iLinkOperations.has(text(attributes.upstreamOperation)) ? `微信${iLinkOperations.get(text(attributes.upstreamOperation))}` : undefined,
     attributes.upstreamFailure === 'timeout' ? '上游请求超时' : attributes.upstreamFailure === 'network' ? '上游网络异常'
       : attributes.upstreamFailure === 'protocol' ? '上游响应格式异常' : undefined,
     attributes.upstreamOutcome === 'rejected' ? '上游拒绝' : attributes.upstreamOutcome === 'unknown' ? '上游结果未知' : undefined,
-    Number.isInteger(attributes.httpStatus) && attributes.httpStatus >= 100 && attributes.httpStatus <= 599
+    typeof attributes.httpStatus === 'number' && Number.isInteger(attributes.httpStatus) && attributes.httpStatus >= 100 && attributes.httpStatus <= 599
       ? `HTTP ${attributes.httpStatus}` : undefined,
-    Number.isSafeInteger(attributes.upstreamRet) && attributes.upstreamRet !== 0 && attributes.upstreamRet >= -999999 && attributes.upstreamRet <= 999999
+    typeof attributes.upstreamRet === 'number' && Number.isSafeInteger(attributes.upstreamRet) && attributes.upstreamRet !== 0 && attributes.upstreamRet >= -999999 && attributes.upstreamRet <= 999999
       ? `平台返回码 ${attributes.upstreamRet}` : undefined,
   ].filter(Boolean)
   return [label, ...details].join(' · ')
 }
 
 /** 历史和实时日志共用中文摘要，原始行保留用于检索。 */
-export function logLineMessage(line) {
+export function logLineMessage(line: string) {
   const body = line.replace(/^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s*/, '').trim()
   if (body.startsWith('{')) {
     try { return eventMessage(JSON.parse(body)) } catch { return undefined }

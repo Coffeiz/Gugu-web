@@ -23,6 +23,12 @@
 | `Dockerfile`、`docker-compose.yml`、`apps/web-host/deploy/`、`scripts/` | Web Host 构建、部署与维护 |
 | `agentskills/`、`docs/` | 工程约定、设计和运行说明 |
 
+## 共享包源码与构建
+
+共享包在 `src/` 中使用严格 TypeScript。日志、LoopScope 桥接和图表（包括渲染 Worker）由 TypeScript 同时生成 ESM 和类型声明，包入口从 `dist/` 加载。前端开发时 Vite 直接监听图表源码。Core 构建在宿主编译前准备这三个依赖，单独运行图表或桥接测试时使用对应包的 `pnpm test`，由测试命令先构建。
+
+`corepack pnpm check:shared-ts` 检查共享包源码目录、包根和运行时导出。工程脚本、测试和浏览器静态资源可以保留 JS。发布前同时检查 Web 暂存和桌面 Sidecar 的文件布局。
+
 ## 调用方式与依赖方向
 
 ```mermaid

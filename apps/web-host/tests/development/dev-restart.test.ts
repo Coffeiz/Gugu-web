@@ -60,21 +60,29 @@ test('热重启先完成安装和编译，失败期间保留原 Host', { skip: p
       }
       assert.fail('监听未达到预期状态：' + output)
     }
-    const compiled = 'scheduler\nsandbox\ndatabase\nemail\nauth\nusers\nfs\nsearch\ncore\ngateway\ntsconfig.build.json\nimport\n'
-    assert.equal(await waitFor(current => current.endsWith('start\n')), 'install\n' + compiled + 'start\n')
+    const first = await waitFor(current => current.endsWith('start\n'))
+    const steps = first.trim().split('\n')
+    assert.equal(steps[0], 'install')
+    for (const dependency of ['log', 'loopscope', 'charts']) {
+      assert.ok(steps.includes(dependency) && steps.indexOf(dependency) < steps.indexOf('core'))
+    }
+    assert.deepEqual(steps.slice(-3), ['tsconfig.build.json', 'import', 'start'])
 
     await writeFile(join(root, 'pnpm-lock.yaml'), 'invalid')
     await waitFor(() => output.includes('开发依赖安装失败'))
-    assert.equal(await trace(), 'install\n' + compiled + 'start\ninstall\n')
+    assert.equal(await trace(), first + 'install\n')
 
     await writeFile(join(root, 'packages/core/src/entry.ts'), 'invalid')
     await writeFile(join(root, 'pnpm-lock.yaml'), '{}')
     await waitFor(() => output.includes('core 编译失败'))
-    assert.equal(await trace(), 'install\n' + compiled + 'start\ninstall\ninstall\nscheduler\nsandbox\ndatabase\nemail\nauth\nusers\nfs\nsearch\ncore\n')
+    const failed = (await trace()).slice(first.length).trim().split('\n')
+    assert.deepEqual(failed.slice(0, 2), ['install', 'install'])
+    assert.equal(failed.at(-1), 'core')
+    assert.ok(!failed.includes('stop') && !failed.includes('start'))
 
     await writeFile(join(root, 'packages/core/src/entry.ts'), 'export {}')
     const restarted = await waitFor(current => current.endsWith('stop\nstart\n'))
-    assert.ok(restarted.endsWith(compiled + 'stop\nstart\n'))
+    assert.ok(restarted.endsWith('tsconfig.build.json\nimport\nstop\nstart\n'))
   } finally {
     if (supervisor && supervisor.exitCode === null && supervisor.signalCode === null) {
       const exited = once(supervisor, 'exit')

@@ -52,9 +52,10 @@ export async function buildCore(consume) {
   })
   try {
     const tsc = require.resolve('typescript/bin/tsc')
-    for (const name of ['fs', 'scheduler', 'sandbox', 'database', 'search', 'email'])
+    for (const name of ['log', 'loopscope', 'charts', 'fs', 'scheduler', 'sandbox', 'database', 'search', 'email'])
       await compile([tsc, '-p', resolve(coreRoot, `../${name}/tsconfig.json`)])
 
+    await compile([resolve(coreRoot, '../charts/scripts/build.mjs')])
     const output = resolve(coreRoot, 'dist')
     if (relative(coreRoot, output) !== 'dist' ||
       (existsSync(output) && lstatSync(output).isSymbolicLink()))

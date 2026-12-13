@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-// vite.config.js define 注入的构建版本号
+// vite.config.ts define 注入的构建版本号
 declare const __APP_VERSION__: string
 declare const __BUILTIN_SKILL_CARDS__: Record<string, { name: string; description: string } | undefined>
 declare const __APP_RELEASE__: string

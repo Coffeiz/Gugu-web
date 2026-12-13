@@ -49,7 +49,7 @@ test('Vite→Node Host 磁盘回收站要求认证并使用可信 owner', async 
   let vite: Awaited<ReturnType<typeof viteModule.createServer>> | undefined
   try {
     vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },
