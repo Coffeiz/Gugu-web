@@ -1,0 +1,80 @@
+name: desktop
+on:
+  workflow_call:
+    inputs:
+      installers:
+        required: true
+        type: boolean
+permissions:
+  contents: read
+
+jobs:
+  desktop-node:
+    name: 平台测试 / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel]
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: 单次构建共享包与桌面运行时
+        run: pnpm --filter gugu-desktop run pretest
+      - name: Core 单元与 IPC
+        shell: bash
+        run: |
+          GUGU_CORE_TEST_SUITE=unit pnpm --filter @gugu/core exec vitest run
+          GUGU_CORE_TEST_SUITE=ipc pnpm --filter @gugu/core exec vitest run
+      - name: 桌面类型与宿主回归
+        shell: bash
+        run: |
+          pnpm --filter gugu-desktop typecheck
+          pnpm --filter gugu-desktop exec vitest run
+
+  package:
+    name: 制品冒烟 / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel]
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - run: pnpm --filter @gugu/auth build
+      - name: 构建真实应用与独立 Core
+        shell: bash
+        run: pnpm --dir apps/desktop build ${{ !inputs.installers && '--dir' || '' }}
+      - name: 真实应用创建、重启、收据与 Renderer 隔离
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            executable=$(find apps/desktop/release/win-unpacked -maxdepth 1 -name '*.exe' -print -quit)
+          else
+            application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
+            test -n "$application"
+            executable="$application/Contents/MacOS/咕咕桌面验证"
+            node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
+          fi
+          test -n "$executable"
+          node apps/desktop/scripts/verify/smoke.ts --app "$executable"
+      - name: 保留平台安装制品
+        if: inputs.installers
+        shell: bash
+        run: tar -cf desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar -C apps/desktop/release .
+      - uses: actions/upload-artifact@v4
+        if: inputs.installers
+        with:
+          compression-level: 1
+          name: desktop-electron-${{ runner.os }}-${{ runner.arch }}
+          path: desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar
+          if-no-files-found: error

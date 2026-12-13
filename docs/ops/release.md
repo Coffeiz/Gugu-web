@@ -6,15 +6,8 @@
 
 - 任何进入 main 的代码必须走 dev → main 的 PR，禁止直接 push main。
 - PR 标题与描述按 §1.1 编写；仓库的 `.github/PULL_REQUEST_TEMPLATE.md` 是创建 PR 时的填写模板。
-- **GitHub CI 不随 PR 自动运行**（省 Actions usage，两个 workflow 均已去掉 `pull_request` 触发）。
-  PR 合并前必须**人工手动触发**并等全绿：
-  - 触发方式：GitHub Actions 页对 `Runtime integration` 和 `Docker release` 各点一次
-    “Run workflow”，分支选 PR 源分支；或命令行
-    `gh workflow run runtime-integration.yml --ref <PR分支>` /
-    `gh workflow run docker-release.yml --ref <PR分支>`（GitHub 操作走 `agentskills/local/SKILL.md` 的代理配置）。
-  - docker-release 的 `docker-build` job **已包含 trivy 扫描**（HIGH/CRITICAL、ignore-unfixed、
-    exit-code 1）——两个 workflow 全绿就代表测试、镜像构建和安全门都过了。
-  - 推送 main 会触发两条工作流。版本 tag 只触发镜像发布工作流。
+- **GitHub CI 不随 PR 自动运行**。经用户授权，在 PR 分支运行 `gh workflow run runtime-integration.yml --ref <PR分支> -f mode=full -f base=origin/<目标分支>`，遵循 local skill 的代理配置。
+  核对 PR 最新提交的 Gugu CI 完整验收成功，包含 Docker 构建、启动和 Trivy 扫描。package 包含全部检查，quick 仅用于开发反馈。见[运行与性能说明](ci.md)。
 - PR 合并前的手动 CI 与 main 合并后的自动 CI 是两个不同门禁：前者决定是否合并，后者是发版前置条件（见 §2）。
 
 ### 1.1 PR 标题与描述
@@ -56,10 +49,10 @@ PR 模板是必须完整填写的描述结构，不替代 §1 的合并门槛、
 
 ## 2. 发版前 CI 门禁与补充验证
 
-合并后，核对 main 合并提交的完整 SHA。该提交的 [Runtime integration](../../.github/workflows/runtime-integration.yml) 和 [Docker release](../../.github/workflows/docker-release.yml) 必须均已完成且成功。检查被跳过的任务是否符合事件条件。未经用户授权，不得主动触发 CI、重跑或补跑。
+合并后，核对 main 合并提交的完整 SHA。该提交的 [Gugu CI](../../.github/workflows/runtime-integration.yml) 完整验收必须成功。检查被跳过的任务是否符合事件条件。未经用户授权，不得主动触发 CI、重跑或补跑。
 
-- Runtime integration 覆盖共享 Core、数据库、Web Host、桌面宿主、前端、端到端路径及 LoopScope。数据库和 Redis 使用临时实例，模型用测试服务。
-- Docker release 校验 Compose，构建根 Dockerfile，使用临时卷检查迁移、就绪状态和页面，并在本地候选镜像上运行 Trivy。main 上的工作流只验证，不上传发布镜像。
+- Gugu CI 覆盖共享 Core、数据库、Web Host、桌面宿主、前端、端到端路径及 LoopScope。数据库和 Redis 使用临时实例，模型用测试服务。
+- ci-docker.yml 校验 Compose，构建根 Dockerfile，使用临时卷检查迁移、就绪状态和页面，并在本地候选镜像上运行 Trivy。main 上的工作流只验证，不上传发布镜像。
 - 仅对工作流没有覆盖且与本次变动直接相关的风险做定向验证。例如在脱敏副本上验证迁移与恢复，或核对生产卷的权限。不要在 devserver 重跑整套 CI。未通过门禁时先修复，再核对新的提交。
 
 ## 3. 版本号与 CHANGELOG

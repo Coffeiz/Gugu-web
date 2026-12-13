@@ -1,0 +1,25 @@
+name: runtime
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-runtime
+      - name: Runtime typecheck
+        working-directory: gugu-interaction-runtime
+        run: npm run typecheck
+
+      - name: Runtime tests
+        working-directory: gugu-interaction-runtime
+        run: npm run test
+
+      - name: Runtime build
+        working-directory: gugu-interaction-runtime
+        run: npm run build

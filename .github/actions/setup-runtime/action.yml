@@ -1,0 +1,30 @@
+name: setup-runtime
+description: setup-runtime
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-workspace
+    - name: Read pinned Runtime commit
+      shell: bash
+      run: echo "RUNTIME_COMMIT=$(tr -d '[:space:]' < .runtime-version)" >> "$GITHUB_ENV"
+
+    - name: Checkout pinned Runtime
+      uses: actions/checkout@v4
+      with:
+        repository: Coffeiz/Gugu-interaction-runtime
+        ref: ${{ env.RUNTIME_COMMIT }}
+        path: gugu-interaction-runtime
+        persist-credentials: false
+
+    - name: Recreate local sibling layout
+      shell: bash
+      run: ln -s "$GITHUB_WORKSPACE/gugu-interaction-runtime" "$GITHUB_WORKSPACE/../gugu-interaction-runtime"
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.npm
+        key: runtime-${{ runner.os }}-${{ hashFiles('gugu-interaction-runtime/package-lock.json') }}
+    - name: 安装固定版本运行时依赖
+      shell: bash
+      working-directory: gugu-interaction-runtime
+      run: npm ci --no-audit --no-fund

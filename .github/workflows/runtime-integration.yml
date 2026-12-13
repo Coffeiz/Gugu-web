@@ -1,275 +1,96 @@
-name: Runtime integration
-
-# PR 不自动触发（省 Actions usage）：合并前人工用 workflow_dispatch 跑一次
-# （Actions 页选 PR 分支，或 gh workflow run），全绿再合并，见 docs/ops/release.md §1。
-# push main 保留：合并提交进 main 后自动复验。
+# 保留已注册的手动入口，PR 不自动消耗 Actions 配额。
+name: Gugu CI
+run-name: Gugu CI · ${{ inputs.mode || 'full' }} · ${{ github.ref_name }}
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
+    inputs:
+      mode:
+        description: 验证范围
+        type: choice
+        options: [quick, full, package]
+        default: full
+      base:
+        description: 比较基线，例如 origin/v2.0
+        default: origin/main
+        type: string
 permissions:
   contents: read
-
-env:
-  RUNTIME_REPOSITORY: Coffeiz/Gugu-interaction-runtime
+  actions: read
 
 jobs:
-  core-node:
-    name: Node Core、项目契约与双库
+  plan:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      installers: ${{ steps.plan.outputs.installers }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - id: plan
         env:
-          POSTGRES_USER: core_test
-          POSTGRES_DB: core_test
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - '127.0.0.1:5432:5432'
-        options: >-
-          --health-cmd "pg_isready -U core_test -d core_test"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-    env:
-      GUGU_CORE_TEST_POSTGRES_URL: postgres://core_test@127.0.0.1:5432/core_test
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.15.0
-      - name: 安装 Core、共享文件包及跨端 BYOK 测试依赖
-        run: pnpm --filter gugu-web-workspace --filter @gugu/core... --filter @gugu/fs... --filter @gugu/webui... install --frozen-lockfile
-      - name: 校验产品版本及双语 Changesets
-        run: pnpm release:check
-      - name: 分层清单、项目契约和双库进程测试
-        run: |
-          pnpm --filter @gugu/fs test
-          pnpm --filter @gugu/core test:list
-          pnpm --filter @gugu/core typecheck:tests
-          pnpm --filter @gugu/core test:all
-      - name: 元数据与测试边界
-        run: |
-          node scripts/tests/check-shared-typescript.ts
-          node scripts/tests/check-test-metadata.ts
-          node scripts/tests/check-test-boundaries.ts
+          MODE: ${{ inputs.mode || 'full' }}
+          BASE: ${{ inputs.base || github.event.before }}
+        run: node scripts/ci/plan.ts
 
-  desktop-node:
-    name: Electron / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, macos-15-intel]
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.15.0
-      - name: 安装 Electron、Core 与现有前端依赖
-        shell: bash
-        run: |
-          pnpm --filter gugu-desktop... --filter gugu-web... --filter @gugu/webui... install --frozen-lockfile
-          node apps/desktop/node_modules/electron/install.js
-      - name: Core 快速层与 Node IPC（不依赖外部服务）
-        shell: bash
-        run: |
-          pnpm --filter @gugu/core test:unit
-          pnpm --filter @gugu/core test:ipc
-      - name: Electron Host、窗口/权限/生命周期/更新与故障回归
-        shell: bash
-        run: |
-          pnpm --filter @gugu/auth build
-          pnpm --filter @gugu/gateway build
-          pnpm --filter gugu-desktop typecheck
-          pnpm --filter gugu-desktop test
-      - name: 构建安装制品与完整独立 Core
-        run: pnpm --dir apps/desktop build
-      - name: 真实应用创建、重启、收据与 Renderer 隔离
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            executable=$(find apps/desktop/release/win-unpacked -maxdepth 1 -name '*.exe' -print -quit)
-          else
-            application=$(find apps/desktop/release -maxdepth 2 -name '*.app' -type d -print -quit)
-            test -n "$application"
-            executable="$application/Contents/MacOS/咕咕桌面验证"
-            node apps/desktop/scripts/verify/smoke-sidecar.ts --root "$application/Contents/Resources/core-sidecar"
-          fi
-          test -n "$executable"
-          node apps/desktop/scripts/verify/smoke.ts --app "$executable"
-      - name: 保留平台安装制品
-        shell: bash
-        run: tar -czf desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar.gz -C apps/desktop/release .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-electron-${{ runner.os }}-${{ runner.arch }}
-          path: desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar.gz
-          if-no-files-found: error
+  quality:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'quality')
+    uses: ./.github/workflows/ci-quality.yml
 
-  frontend:
-    runs-on: ubuntu-latest
-    env:
-      VITE_USE_LOCAL_RUNTIME: '1'
-    steps:
-      - name: Checkout Gugu-web
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
+  core:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'core')
+    uses: ./.github/workflows/ci-core.yml
 
-      - name: Read pinned Runtime commit
-        run: echo "RUNTIME_COMMIT=$(tr -d '[:space:]' < .runtime-version)" >> "$GITHUB_ENV"
+  webhost:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'webhost')
+    uses: ./.github/workflows/ci-webhost.yml
 
-      - name: Checkout pinned Runtime
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.RUNTIME_REPOSITORY }}
-          ref: ${{ env.RUNTIME_COMMIT }}
-          path: gugu-interaction-runtime
-          persist-credentials: false
+  desktop:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'desktop')
+    uses: ./.github/workflows/ci-desktop.yml
+    with:
+      installers: ${{ needs.plan.outputs.installers == 'true' }}
 
-      - name: Recreate local sibling layout
-        run: ln -s "$GITHUB_WORKSPACE/gugu-interaction-runtime" "$GITHUB_WORKSPACE/../gugu-interaction-runtime"
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-
-      - name: Setup pnpm
-        run: npm install --global pnpm@10.15.0
-
-      # 集成 job 通过 VITE_USE_LOCAL_RUNTIME=1 显式验证 pinned Runtime 构建产物；
-      # Gugu-web workspace 依赖由根 pnpm lockfile 管理，外部 Runtime 仓库仍用自身 npm lockfile。
-      - name: Install Runtime dependencies for integration alias
-        working-directory: gugu-interaction-runtime
-        run: npm ci --no-audit --no-fund
-
-      - name: Install frontend dependencies
-        run: pnpm install --filter gugu-web... --frozen-lockfile
-
-      - name: Check UI layer dependencies
-        run: pnpm --filter gugu-web run check:layers
-
-      - name: Typecheck
-        run: pnpm --filter gugu-web run typecheck
-
-      - name: Strict typecheck
-        run: pnpm --filter gugu-web run typecheck:strict
-
-      - name: Unit tests
-        run: pnpm --filter gugu-web run test:run
-
-      - name: Test metadata and boundaries
-        run: |
-          node scripts/tests/check-test-metadata.ts
-          node scripts/tests/check-test-boundaries.ts
-
-      - name: Build
-        run: pnpm --filter gugu-web run build
-
-      - name: Failure classification summary
-        if: failure()
-        run: |
-          {
-            echo '### CI 失败分类'
-            echo '- 环境失败：依赖安装、Runtime checkout 或构建环境步骤。'
-            echo '- 代码/测试失败：类型检查、单元测试或构建步骤。'
-            echo '- 测试分类错误：测试元数据或边界检查步骤。'
-          } >> "$GITHUB_STEP_SUMMARY"
+  ui:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'ui')
+    uses: ./.github/workflows/ci-ui.yml
 
   runtime:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'runtime')
+    uses: ./.github/workflows/ci-runtime.yml
+
+  e2e:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'e2e')
+    uses: ./.github/workflows/ci-e2e.yml
+
+  loopscope:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'loopscope')
+    uses: ./.github/workflows/ci-loopscope.yml
+
+  docker:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'docker')
+    uses: ./.github/workflows/ci-docker.yml
+
+  summary:
+    name: ${{ inputs.mode == 'quick' && '快速检查' || '完整验收' }}
+    needs: [plan, quality, core, webhost, desktop, ui, runtime, e2e, loopscope, docker]
+    if: always()
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Gugu-web
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Read pinned Runtime commit
-        run: echo "RUNTIME_COMMIT=$(tr -d '[:space:]' < .runtime-version)" >> "$GITHUB_ENV"
-
-      - name: Checkout pinned Runtime
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.RUNTIME_REPOSITORY }}
-          ref: ${{ env.RUNTIME_COMMIT }}
-          path: gugu-interaction-runtime
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-          cache: npm
-          cache-dependency-path: gugu-interaction-runtime/package-lock.json
-
-      - name: Install Runtime dependencies
-        working-directory: gugu-interaction-runtime
-        run: npm ci --no-audit --no-fund
-
-      - name: Runtime typecheck
-        working-directory: gugu-interaction-runtime
-        run: npm run typecheck
-
-      - name: Runtime tests
-        working-directory: gugu-interaction-runtime
-        run: npm run test
-
-      - name: Runtime build
-        working-directory: gugu-interaction-runtime
-        run: npm run build
-
-  web-host:
-    name: WebHost / PostgreSQL 与 Redis
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    services: &web-services
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: web_test
-          POSTGRES_USER: web_test
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ['127.0.0.1:5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U web_test -d web_test"
-          --health-interval 5s --health-timeout 3s --health-retries 12
-      redis:
-        image: redis:8
-        ports: ['127.0.0.1:6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 3s --health-retries 12
-    env:
-      GUGU_WEBUI_TEST_DATABASE_URL: &db postgres://web_test@127.0.0.1:5432/web_test
-      GUGU_IM_GATEWAY_TEST_DATABASE_URL: *db
-      GUGU_DESKTOP_AUTH_TEST_DATABASE_URL: *db
-      # 1–5 分配给独立服务，6、8、12–14 留给专项测试，9 用于 Web Host。
-      GUGU_WEBUI_TEST_REDIS_URL: &redis redis://127.0.0.1:6379/9
-      GUGU_IM_GATEWAY_TEST_REDIS_URL: redis://127.0.0.1:6379/1
-      GUGU_IM_BOOTSTRAP_TEST_REDIS_URL: redis://127.0.0.1:6379/2
-      GUGU_DESKTOP_AUTH_TEST_REDIS_URL: redis://127.0.0.1:6379/3
-      GUGU_TEST_REDIS_URL: redis://127.0.0.1:6379/4
-      GUGU_WORKER_TEST_REDIS_URL: redis://127.0.0.1:6379/5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -277,212 +98,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
-      - uses: pnpm/action-setup@v4
-      - name: 安装音视频集成测试依赖
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - &build-web
-        name: 安装 WebHost、共享包与 Vite 测试依赖
-        run: |
-          pnpm install --filter @gugu/webui... --filter gugu-web... --frozen-lockfile
-          pnpm --filter @gugu/webui build
-      - &migrate
-        name: 在临时 PostgreSQL 执行和校验迁移
+      - name: 汇总实际耗时
+        continue-on-error: true
         env:
-          GUGU_WEBUI_DATABASE_URL: *db
-          GUGU_WEBUI_REDIS_URL: *redis
-        run: |
-          export SECRET_KEY
-          SECRET_KEY=$(openssl rand -hex 32)
-          export GUGU_CONFIG_OVERRIDE_FILE="$RUNNER_TEMP/override.json"
-          export STORAGE__LOCAL_PATH="$RUNNER_TEMP/storage"
-          mkdir -p "$STORAGE__LOCAL_PATH"
-          printf '{}\n' > "$GUGU_CONFIG_OVERRIDE_FILE"
-          echo "GUGU_CONFIG_OVERRIDE_FILE=$GUGU_CONFIG_OVERRIDE_FILE" >> "$GITHUB_ENV"
-          node apps/web-host/dist/migrate.js apply
-          node apps/web-host/dist/migrate.js check
-      - name: WebHost 类型检查与真实服务集成
-        working-directory: apps/web-host
-        run: |
-          pnpm exec tsc -p tsconfig.json
-          node --import tsx --test --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} --test-concurrency=1 --test-timeout=120000 "tests/**/*.test.ts"
-      - name: 第三方许可检查
-        if: matrix.shard == 1
-        run: |
-          node --test scripts/licenses/*.test.ts
-          node scripts/licenses/generate-licenses.ts
-          node scripts/licenses/check-licenses.ts
-
-  e2e:
-    runs-on: ubuntu-latest
-    services: *web-services
-    env:
-      VITE_USE_LOCAL_RUNTIME: '1'
-      PLAYWRIGHT_USERNAME: north-sample
-      PLAYWRIGHT_BASE_URL: http://127.0.0.1:5173
-      VITE_API_PROXY_TARGET: http://127.0.0.1:9595
-    steps:
-      - name: Checkout Gugu-web
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      # E2E 通过 VITE_USE_LOCAL_RUNTIME=1 验证 pinned Runtime 的本地构建产物；
-      # Gugu-web workspace 依赖由根 pnpm lockfile 管理，外部 Runtime 仓库仍用自身 npm lockfile。
-      - name: Read pinned Runtime commit
-        run: echo "RUNTIME_COMMIT=$(tr -d '[:space:]' < .runtime-version)" >> "$GITHUB_ENV"
-
-      - name: Checkout pinned Runtime
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.RUNTIME_REPOSITORY }}
-          ref: ${{ env.RUNTIME_COMMIT }}
-          path: gugu-interaction-runtime
-          persist-credentials: false
-
-      - name: Recreate local sibling layout
-        run: ln -s "$GITHUB_WORKSPACE/gugu-interaction-runtime" "$GITHUB_WORKSPACE/../gugu-interaction-runtime"
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-
-      - name: Setup pnpm
-        run: npm install --global pnpm@10.15.0
-
-      - name: Install Runtime dependencies for integration alias
-        working-directory: gugu-interaction-runtime
-        run: npm ci --no-audit --no-fund
-
-      - *build-web
-      - *migrate
-      - name: 安装 Chromium
-        run: pnpm --filter gugu-web exec playwright install --with-deps chromium
-      - name: 启动本地模拟模型和 WebHost，通过注册接口创建合成测试账号
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" | node scripts/ci/summary.ts >> "$GITHUB_STEP_SUMMARY"
+      - name: 核对任务执行结果
         env:
-          GUGU_WEBUI_DATABASE_URL: *db
-          GUGU_WEBUI_REDIS_URL: *redis
-          GUGU_WEBUI_HOST: 127.0.0.1
-          GUGU_WEBUI_PORT: '9595'
-          GUGU_WEBUI_ONCE_TASK_WORKER_ENABLED: 'true'
-          AI__PROVIDER: local
-          AI__BASE_URL: http://127.0.0.1:8899/v1
-          AI__API_FORMAT: openai
-          AI__MODEL: e2e-mock
-          AI__API_KEY: synthetic
-          AI__CONTEXT_TOKENS: '65536'
-          SMTP__ENABLED: 'false'
-          SMTP__REGISTRATION_VERIFICATION_ENABLED: 'false'
-          BYOK__ENABLED: 'false'
-          MCP__ENABLED: 'false'
-        run: |
-          set -euo pipefail
-          export SECRET_KEY PLAYWRIGHT_PASSWORD
-          SECRET_KEY=$(openssl rand -hex 32)
-          PLAYWRIGHT_PASSWORD="Tt1!$(openssl rand -hex 16)"
-          echo "::add-mask::$PLAYWRIGHT_PASSWORD"
-          echo "PLAYWRIGHT_PASSWORD=$PLAYWRIGHT_PASSWORD" >> "$GITHUB_ENV"
-          export STORAGE__LOCAL_PATH="$RUNNER_TEMP/storage"
-          export CREDENTIALS_MASTER_KEY_FILE="$RUNNER_TEMP/byok/.key"
-          nohup node scripts/tests/mock-llm.ts > "$RUNNER_TEMP/model.log" 2>&1 &
-          nohup node apps/web-host/dist/main.js > "$RUNNER_TEMP/host.log" 2>&1 &
-          curl --retry 40 --retry-connrefused --retry-delay 1 -fsS "$VITE_API_PROXY_TARGET/health/ready"
-          node --input-type=module <<'JS'
-          const response = await fetch(process.env.VITE_API_PROXY_TARGET + '/api/v1/auth/register', {
-            method: 'POST', headers: { 'content-type': 'application/json', 'x-device-id': 'synthetic-e2e-device' },
-            body: JSON.stringify({ username: process.env.PLAYWRIGHT_USERNAME, email: 'north@example.test',
-              password: process.env.PLAYWRIGHT_PASSWORD, locale: 'zh-CN' }),
-          })
-          if (response.status !== 201) throw new Error('测试账号注册失败 ' + response.status)
-          JS
-
-      - name: Start frontend dev server
-        working-directory: apps/ui
-        run: |
-          nohup pnpm run dev --host 127.0.0.1 --port 5173 --strictPort > /tmp/frontend.log 2>&1 &
-          for i in $(seq 1 40); do
-            curl -sf http://127.0.0.1:5173 > /dev/null && exit 0
-            sleep 1
-          done
-          echo '::error::frontend dev server 未在预期时间内启动'; exit 1
-
-      - name: Run E2E (稳定关键路径)
-        working-directory: apps/ui
-        # 按文件而非 --grep 选测试：chromium 项目依赖 setup 项目（登录态），
-        # --grep 会连 setup 项目里那条不带 @ci 的登录用例一起过滤掉，导致
-        # 依赖链断裂；按路径跑则 setup 依赖照常执行，只是被测文件收窄。
-        run: pnpm run test:e2e:stable
-
-      - name: Upload Playwright report on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: apps/ui/playwright-report/
-
-      - name: Upload Playwright test results on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-test-results
-          path: apps/ui/test-results/
-
-      - name: Failure classification summary
-        if: failure()
-        run: |
-          {
-            echo '### CI 失败分类'
-            echo '- 环境失败：依赖安装、服务启动、fixture/seed 或浏览器安装步骤。'
-            echo '- 代码/测试失败：标记为“代码/测试分类”的测试步骤。'
-            echo '- 测试分类错误：清单、元数据或边界检查步骤失败。'
-            echo '- 具体分类以失败步骤名称和对应日志为准。'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  loopscope:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Gugu-web
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-
-      - name: Install LoopScope dependencies
-        working-directory: loopscope
-        run: npm install --global pnpm@10.15.0 && pnpm install --frozen-lockfile
-
-      - name: Build LoopScope native dependencies
-        working-directory: loopscope
-        run: pnpm rebuild better-sqlite3
-
-      - name: Build LoopScope packages
-        working-directory: loopscope
-        run: pnpm build
-
-      - name: LoopScope collector tests
-        working-directory: loopscope
-        run: pnpm test
-
-      - name: Install LoopScope frontend dependencies
-        run: pnpm install --filter loopscope-web --frozen-lockfile
-
-      - name: LoopScope frontend typecheck
-        working-directory: loopscope/frontend
-        run: pnpm run typecheck
-
-      - name: LoopScope frontend build
-        working-directory: loopscope/frontend
-        run: pnpm run build
-
-      - name: Failure classification summary
-        if: failure()
-        run: |
-          {
-            echo '### CI 失败分类'
-            echo '- 环境失败：依赖安装步骤。'
-            echo '- 代码/测试失败：LoopScope 测试、类型检查或构建步骤。'
-          } >> "$GITHUB_STEP_SUMMARY"
+          MODE: ${{ inputs.mode || 'full' }}
+          JOBS: ${{ needs.plan.outputs.jobs }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: node scripts/ci/plan.ts verify

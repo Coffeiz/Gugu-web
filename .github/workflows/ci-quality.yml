@@ -1,0 +1,23 @@
+name: quality
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-workspace
+      - run: pnpm --filter gugu-web-workspace install --frozen-lockfile --ignore-scripts
+      - run: pnpm release:check
+      - run: node --test scripts/ci/*.test.ts
+      - name: 元数据与测试边界
+        run: |
+          node scripts/tests/check-shared-typescript.ts
+          node scripts/tests/check-test-metadata.ts
+          node scripts/tests/check-test-boundaries.ts

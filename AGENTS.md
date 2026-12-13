@@ -97,7 +97,7 @@
 ## 发版与 PR 规范
 
 - 发版、PR 合并、打 tag、CHANGELOG 与生产部署的操作规范见 `agentskills/release/SKILL.md`；流程细节以 `docs/ops/release.md` 为准。
-- **未经用户授权不得主动触发 GitHub CI**（含 PR workflow、补跑重跑）：CI 不随 PR 自动触发（省 Actions usage），何时触发、触发哪些 workflow 由用户决定；合并前的两 workflow 全绿要求见 release skill。
+- **未经用户授权不得主动触发 GitHub CI**（含 PR workflow、补跑重跑）：CI 不随 PR 自动触发（省 Actions usage），何时触发、触发哪些 workflow 由用户决定；合并前的Gugu CI 完整验收要求见 release skill。
 
 ## Git 提交完整性
 

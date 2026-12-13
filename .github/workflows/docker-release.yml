@@ -1,13 +1,7 @@
 name: Docker release
-
-# PR 不再自动触发（省 Actions usage）：合并前人工用 workflow_dispatch 跑一次
-# （Actions 页选 PR 分支，或 gh workflow run），全绿再合并，见 docs/ops/release.md §1。
-# push main / tags 保留：main 构建部署镜像，tag 触发正式发布（publish job）。
 on:
   push:
-    branches: [main]
     tags: ['v*.*.*']
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,79 +13,7 @@ env:
 
 jobs:
   docker-build:
-    name: 构建并验证 Node WebHost
-    runs-on: ubuntu-latest
-    outputs:
-      publish_web: ${{ steps.product.outputs.publish_web }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.15.0
-      - run: pnpm --filter gugu-web-workspace install --ignore-scripts --frozen-lockfile
-      - name: 校验产品版本、标签与发布目标
-        id: product
-        run: pnpm release:check
-      - name: 验证 Compose、发布目录和清理策略
-        run: node --test scripts/release/*.test.ts
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: gugu-web:ci
-          build-args: |
-            GUGU_VERSION=${{ github.ref_name }}
-            GUGU_REVISION=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: 在临时卷上验证迁移、就绪状态和静态页面
-        env:
-          COMPOSE_PROJECT_NAME: gugu-ci-${{ github.run_id }}-${{ github.run_attempt }}
-          GUGU_NODE_WEB_IMAGE: gugu-web:ci
-        run: |
-          set -euo pipefail
-          export GUGU_DB_PASSWORD SECRET_KEY GUGU_REDIS_PASSWORD
-          GUGU_DB_PASSWORD=$(openssl rand -hex 24)
-          GUGU_REDIS_PASSWORD=$(openssl rand -hex 24)
-          SECRET_KEY=$(openssl rand -hex 32)
-          trap 'docker compose down -v' EXIT
-          docker compose up -d --wait postgres redis
-          docker compose run --no-deps --rm web apps/web-host/dist/migrate.js apply
-          docker compose run --no-deps --rm web apps/web-host/dist/migrate.js check
-          docker compose up --no-build --pull never -d --wait web
-          curl -fsS http://127.0.0.1:9595/health/ready
-          curl -fsS -H 'Accept: text/html' http://127.0.0.1:9595/projects -o /dev/null
-          curl -fsS -H 'Accept: text/html' http://127.0.0.1:9595/admin/login -o /dev/null
-          curl -fsS http://127.0.0.1:9595/licenses.json -o /dev/null
-          # 首次启动会安装同步触发器，部署后的结构仍须通过迁移校验。
-          docker compose run --no-deps --rm web apps/web-host/dist/migrate.js check
-      - name: 扫描待发布的本地镜像
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: gugu-web:ci
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: '1'
-      - name: 保存已验证镜像
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.product.outputs.publish_web == 'true'
-        run: |
-          node scripts/release/changelog.ts notes > release-notes.md
-          docker save -o web.tar gugu-web:ci
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.product.outputs.publish_web == 'true'
-        with:
-          name: verified-web
-          path: |
-            web.tar
-            release-notes.md
-          retention-days: 1
-          if-no-files-found: error
+    uses: ./.github/workflows/ci-docker.yml
 
   publish:
     name: 发布并签名 WebHost 镜像与离线包

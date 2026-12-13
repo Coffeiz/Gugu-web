@@ -17,7 +17,7 @@ const known = file => (
   || /^packages\/charts\/test\/.+\.test\.ts$/.test(file)
   || /^packages\/loopscope\/trace\.test\.ts$/.test(file)
   || /^apps\/(web-host|desktop)\/tests\/.+\.test\.ts$/.test(file)
-  || /^scripts\/(release|licenses|quality)\/.+\.test\.ts$/.test(file)
+  || /^scripts\/(release|licenses|quality|ci)\/.+\.test\.ts$/.test(file)
   || /^loopscope\/.+\.test\.ts$/.test(file)
   || /^apps\/ui\/tests\/.+\.(test|spec)\.ts$/.test(file)
   || /^apps\/ui\/e2e\/[^/]+\.spec\.ts$/.test(file)

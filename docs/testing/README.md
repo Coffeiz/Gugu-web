@@ -2,7 +2,7 @@
 
 ## 回归测试与主动验证脚本
 
-在仓库根目录安装锁定的 Node 和 pnpm 依赖后选择对应回归层。路径与必需服务见 [Runtime integration](../../.github/workflows/runtime-integration.yml)。回归使用合成数据，真实模型调用、诊断和性能实验单独授权。
+在仓库根目录安装锁定的 Node 和 pnpm 依赖后选择对应回归层。路径与必需服务见 [Gugu CI](../ops/ci.md)。回归使用合成数据，真实模型调用、诊断和性能实验单独授权。
 
 | 测试位置 | 运行命令（前缀 `corepack pnpm`） | 范围 |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | `apps/desktop/tests/` | `--filter gugu-desktop test` | Electron 宿主、preload、来源和生命周期。完整包另做[冒烟](../../apps/desktop/README.md) |
 | `apps/ui/tests/` | `--filter gugu-web test:run` | Vitest 组件与共享逻辑 |
 | `apps/ui/e2e/` | `--filter gugu-web test:e2e:stable` | 真实浏览器、Vite 与 Web Host 的稳定路径 |
-| `scripts/`、`loopscope/` 和各领域包 | 见各包脚本及 [Docker release](../../.github/workflows/docker-release.yml) | 构建、发布、依赖、观测和独立领域回归 |
+| `scripts/`、`loopscope/` 和各领域包 | 见各包脚本及 [Docker 验证](../../.github/workflows/ci-docker.yml) | 构建、发布、依赖、观测和独立领域回归 |
 
 根入口 `test:unit`、`test:integration`、`test:e2e` 和 `test:all` 按 [run-test-tier.ts](../../scripts/tests/run-test-tier.ts) 编排。`test:fast` 用于快速反馈，`test:affected` 按变更选取检查。没有准备浏览器服务时可用 `test:all --skip-e2e`，报告时单独列出未覆盖项。
 

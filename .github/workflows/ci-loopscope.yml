@@ -1,0 +1,51 @@
+name: loopscope
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  loopscope:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Gugu-web
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-workspace
+      - name: Install LoopScope dependencies
+        working-directory: loopscope
+        run: pnpm install --frozen-lockfile
+
+      - name: Build LoopScope native dependencies
+        working-directory: loopscope
+        run: pnpm rebuild better-sqlite3
+
+      - name: Build LoopScope packages
+        working-directory: loopscope
+        run: pnpm build
+
+      - name: LoopScope collector tests
+        working-directory: loopscope
+        run: pnpm test
+
+      - name: Install LoopScope frontend dependencies
+        run: pnpm install --filter loopscope-web --frozen-lockfile
+
+      - name: LoopScope frontend typecheck
+        working-directory: loopscope/frontend
+        run: pnpm run typecheck
+
+      - name: LoopScope frontend build
+        working-directory: loopscope/frontend
+        run: pnpm run build
+
+      - name: Failure classification summary
+        if: failure()
+        run: |
+          {
+            echo '### CI 失败分类'
+            echo '- 环境失败：依赖安装步骤。'
+            echo '- 代码/测试失败：LoopScope 测试、类型检查或构建步骤。'
+          } >> "$GITHUB_STEP_SUMMARY"
