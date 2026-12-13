@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -37,7 +37,7 @@ test('Web 发布暂存保留间接生产依赖、源码导出和许可，排除�
   assert.throws(() => stageWeb(root, dest), { code: 'EEXIST' })
 })
 
-test('生产入口只在启动服务时初始化空挂载的用户目录，保留已有数据并拒绝非目录和符号链接', {
+test('容器入口只在启动服务时初始化空挂载的用户目录，保留已有数据并拒绝非目录和符号链接', {
   skip: process.platform === 'win32',
 }, t => {
   const root = fixture(t)
@@ -66,32 +66,34 @@ test('生产入口只在启动服务时初始化空挂载的用户目录，保�
   assert.equal(run('main').status, 1)
 })
 
-test('三套 Compose 配置可解析，默认仅发布 Web 端口，升级复用持久卷，容器不挂宿主 Docker', t => {
+test('自部署与单应用 Compose 共用镜像构建入口，默认仅发布 Web 端口并持久化数据', t => {
   const root = fixture(t)
   const command = process.env.GUGU_COMPOSE_BIN || 'docker'
   const prefix = process.env.GUGU_COMPOSE_BIN ? [] : ['compose']
   if (spawnSync(command, [...prefix, 'version']).status !== 0 && !process.env.CI && !process.env.GUGU_COMPOSE_BIN)
     return t.skip('需要 Docker Compose')
   mkdirSync(join(root, 'apps/web-host/deploy'), { recursive: true })
-  const files = ['docker-compose.yml', 'docker-compose.node.prod.yml', 'apps/web-host/deploy/compose.yaml']
+  const files = ['docker-compose.yml', 'apps/web-host/deploy/compose.yaml']
   for (const file of files) copyFileSync(new URL('../../' + file, import.meta.url), join(root, file))
-  for (const file of ['.env.node.prod', 'apps/web-host/.env']) writeFileSync(join(root, file), '')
+  writeFileSync(join(root, 'apps/web-host/.env'), '')
   const services = files.map(file => JSON.parse(execFileSync(command,
     [...prefix, '-f', file, 'config', '--format', 'json'], {
       cwd: root, encoding: 'utf8',
       env: { PATH: process.env.PATH, HOME: process.env.HOME, GUGU_DB_PASSWORD: 'synthetic', SECRET_KEY: 'synthetic' },
     })))
-  for (const { services: { web, postgres, redis } } of services.slice(0, 2)) {
-    assert.equal(postgres.ports, undefined)
-    assert.equal(redis.ports, undefined)
-    assert.deepEqual(web.ports.map(({ host_ip, target }) => [host_ip, target]), [['127.0.0.1', 9595]])
-    assert.deepEqual(web.volumes.map(v => v.target).sort(), ['/app/logs', '/config', '/data'])
-    assert.deepEqual(web.command, ['apps/web-host/dist/main.js'])
+  const [integrated, standalone] = services
+  const { web, postgres, redis } = integrated.services
+  assert.equal(postgres.ports, undefined)
+  assert.equal(redis.ports, undefined)
+  assert.deepEqual(web.volumes.map(v => v.target).sort(), ['/app/logs', '/config', '/data'])
+  assert.deepEqual(web.command, ['apps/web-host/dist/main.js'])
+  assert.deepEqual(Object.keys(standalone.services), ['gugu-webui'])
+  for (const app of [web, standalone.services['gugu-webui']]) {
+    assert.equal(realpathSync(app.build.context), realpathSync(root))
+    assert.equal(app.build.dockerfile, 'Dockerfile')
+    assert.deepEqual(app.ports.map(({ host_ip, target }) => [host_ip, target]), [['127.0.0.1', 9595]])
+    assert.equal(app.volumes.find(v => v.target === '/data').type, 'volume')
   }
-  assert.equal(services[0].services.web.volumes.find(v => v.target === '/data').type, 'volume')
-  assert.equal(services[1].services.web.volumes.find(v => v.target === '/data').type, 'bind')
-  assert.equal(services[1].volumes.pgdata.external, true)
-  assert.deepEqual(Object.keys(services[2].services), ['gugu-webui'])
   for (const config of services) {
     for (const service of Object.values(config.services)) {
       assert.ok(!service.privileged)

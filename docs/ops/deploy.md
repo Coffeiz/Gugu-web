@@ -6,8 +6,7 @@
 
 | 环境 | 入口 | 持久化与边界 |
 | --- | --- | --- |
-| 首次部署 | [docker-compose.yml](../../docker-compose.yml) 与 [.env.example](../../.env.example) | 创建应用、PostgreSQL 18 和 Redis 8 服务，自动创建五个命名卷 |
-| 已管理卷和数据目录 | [docker-compose.node.prod.yml](../../docker-compose.node.prod.yml) 与 [.env.node.prod.example](../../.env.node.prod.example) | 复用根 Compose 的服务定义，显式指定四个外部卷，绑定已有的数据目录 |
+| 自部署（内置数据库与 Redis） | [docker-compose.yml](../../docker-compose.yml) 与 [.env.example](../../.env.example) | 创建应用、PostgreSQL 18 和 Redis 8 服务，自动创建五个命名卷 |
 | 外置数据库和 Redis | [apps/web-host/deploy/compose.yaml](../../apps/web-host/deploy/compose.yaml) 与 [Web Host 环境模板](../../apps/web-host/.env.example) | 只启动 `gugu-webui`，服务连接由部署方提供，一个命名卷挂载到 `/data` |
 | 需要隔离终端的 Linux 环境 | [原生 Web Host](../../apps/web-host/README.md) 和 [Bubblewrap](../../apps/web-host/deploy/bubblewrap/README.md) | 独立非 root 服务账号，管理员配置隔离运行根并执行就绪检查 |
 
@@ -27,10 +26,10 @@
 | `GUGU_HTTP_BIND`、`GUGU_HTTP_PORT` | 根 Compose 默认只发布到 `127.0.0.1:9595`。单应用 Compose 的端口变量为 `GUGU_WEBUI_PUBLISHED_PORT` |
 | `GUGU_DB_USER`、`GUGU_DB_NAME`、`GUGU_DB_PASSWORD` | 配套 PostgreSQL 初始化账号、库和口令。首次初始化后，修改变量不会轮换数据库已有口令 |
 | `GUGU_REDIS_PASSWORD`、`GUGU_REDIS_IMAGE` | 配套 Redis 的认证与镜像。持久化使用 AOF，升级前核对现有版本 |
-| `GUGU_WEBUI_DATABASE_URL`、`GUGU_WEBUI_REDIS_URL` | 外置服务连接。生产 Compose 可在 `.env.node.prod` 中传入，完整 URL 优先于分项拼接。单应用 Compose 必须提供独立可达的服务地址 |
+| `GUGU_WEBUI_DATABASE_URL`、`GUGU_WEBUI_REDIS_URL` | 单应用 Compose 使用这两个变量连接独立部署的 PostgreSQL 和 Redis，地址必须从应用容器可达 |
 | `IM__RUNTIME_OWNER` | 默认 `disabled`，只在一个实例设置 `node`。启动前检查 Redis 和账号绑定，实例使用 PostgreSQL 归属锁 |
 
-根 Compose 的 [生产入口](../../apps/web-host/deploy/production-entry.mjs) 编码分项连接信息并启动指定的 Node 命令。生产环境中，连接和存储由部署环境优先管理。独立 Redis 口令 `GUGU_WEBUI_REDIS_PASSWORD` 优先于 URL 内口令。更改环境变量后要重建容器。不要将管理员 Web 密码、数据库口令或 BYOK 主密钥互相复用。
+根 Compose 的 [容器入口](../../apps/web-host/deploy/production-entry.mjs) 编码分项连接信息并启动指定的 Node 命令。生产环境中，连接和存储由部署环境优先管理。独立 Redis 口令 `GUGU_WEBUI_REDIS_PASSWORD` 优先于 URL 内口令。更改环境变量后要重建容器。不要将管理员 Web 密码、数据库口令或 BYOK 主密钥互相复用。
 
 ## 3. 持久化
 
@@ -38,7 +37,7 @@
 | --- | --- | --- |
 | `pgdata` | `/var/lib/postgresql` | PostgreSQL 18 的数据库目录与迁移账本 |
 | `redisdata` | `/data`（Redis） | AOF、运行队列和缓存 |
-| `webdata` | `/data`（Web） | `users/` 用户目录和 `byok/.byok-master-key`。生产配置改用 `GUGU_DATA_HOST_DIR` 绑定目录 |
+| `webdata` | `/data`（Web） | `users/` 用户目录和 `byok/.byok-master-key` |
 | `gugu_config` | `/config` | `config.override.json`。新镜像内预置空 JSON 对象，已有卷内容优先 |
 | `gugu_logs` | `/app/logs` | 常规日志和受限诊断日志 |
 
@@ -46,25 +45,29 @@
 
 用户附件、文件库、技能与记忆的目录见[存储说明](../backend/storage.md)。数据库、文件数据和原密钥必须成套恢复。用户自定义模型凭据依赖对应的密钥版本。
 
-## 4. 外部卷与生产部署
+## 4. 自部署启动与升级
 
-生产模板对 `GUGU_PG_VOLUME`、`GUGU_REDIS_VOLUME`、`GUGU_CONFIG_VOLUME`、`GUGU_LOG_VOLUME` 使用外部卷。逐个核实实际卷名、所有者和内容。绑定的 `GUGU_DATA_HOST_DIR` 必须已存在。服务启动时会在该目录内创建缺失的 `users/`，保留已有数据和权限。该子目录必须是可读写的真实目录。迁移和检查命令不创建它。BYOK 密钥目录由密钥服务按需创建。Web 容器使用镜像中的 `node` 用户运行。先按部署环境的 UID 映射核对数据目录、配置卷和日志卷的读写权限，确认可以创建子目录并原子替换配置文件。保留原有文件所有权和密钥权限，避免对整个数据目录递归放开权限。不要直接把其他 PostgreSQL 大版本的数据目录挂给 PostgreSQL 18。大版本变化应先在离线副本上完成数据库工具规定的升级或逻辑导入。
+Web Host 使用同一个应用镜像。以下命令适用于根 Compose 和根目录的 `.env`。外置数据库和 Redis 的部署见下一节。
+
+已有部署切换时，先备份并核实原 Compose 项目名、数据库和 Redis 卷、配置卷、日志卷及用户数据挂载。根 Compose 默认创建命名卷，无法自动识别原来的外部卷和宿主目录。使用自管的 Compose 覆盖文件显式映射原存储，核对渲染后的挂载与连接配置，再执行升级。若原来通过完整连接串使用外部服务，请沿用原服务地址。不要把不同大版本的数据库目录直接挂给 PostgreSQL 18。
+
+Web 容器以 `node` 用户运行。确保数据目录、配置卷及日志卷允许该用户读写。启动服务时会创建缺失的 `users/`，保留已有数据和权限。该子目录须为真实目录。迁移和检查命令不创建它。BYOK 密钥目录由密钥服务按需创建。
 
 以下命令从仓库根目录运行，适用于已核对的环境。每步成功后再进入下一步。选择发行镜像时，用带固定版本或摘要的 `GUGU_NODE_WEB_IMAGE` 与 `pull web` 代替 `build web`。
 
 ```sh
-docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml config --quiet
-docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml build web
-docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml up -d --wait postgres redis
-docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml run --rm --no-deps web apps/web-host/dist/migrate.js check
+docker compose config --quiet
+docker compose build web
+docker compose up -d --wait postgres redis
+docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
 ```
 
 `check` 是只读命令。退出码 2 且状态 `pending` 表示有待应用的迁移。先核对数据库、schema 和备份，再运行以下步骤。结构漂移、未知修订、校验和异常及连接失败均应先排查，禁止跳过校验或手工伪造迁移记录。
 
 ```sh
-docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml run --rm --no-deps web apps/web-host/dist/migrate.js apply
-docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml run --rm --no-deps web apps/web-host/dist/migrate.js check
-docker compose --env-file .env.node.prod -f docker-compose.node.prod.yml up -d --wait web
+docker compose run --rm --no-deps web apps/web-host/dist/migrate.js apply
+docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
+docker compose up -d --wait web
 ```
 
 ## 5. 仅运行应用

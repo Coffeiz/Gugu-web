@@ -131,8 +131,6 @@ apps/ui/.check-mermaid.mjs
 /.env
 /.env.*
 !/.env.example
-/.env.node.prod*
-!/.env.node.prod.example
 
 # 本地 ACP 协议探针产物，不入仓
 /_cxs/

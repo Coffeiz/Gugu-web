@@ -12,7 +12,7 @@
     "layer": "L1",
     "owner": "scripts/release",
     "productionEntry": "scripts/release/stage-web.mjs",
-    "keyBehavior": "Web 发布暂存保留间接生产依赖、源码导出和许可，排除配置、开发工具和本地数据。生产入口只在服务启动时初始化用户目录，保留已有文件，拒绝异常路径。三套 Compose 配置可解析，默认仅发布 Web 端口，升级复用持久卷，容器不挂宿主 Docker",
+    "keyBehavior": "Web 发布暂存保留间接生产依赖、源码导出和许可，排除配置、开发工具和本地数据。容器入口只在服务启动时初始化用户目录，保留已有文件，拒绝异常路径。自部署与单应用 Compose 共用镜像构建入口，默认仅发布 Web 端口并持久化数据，容器不挂宿主 Docker",
     "ci": "docker-release"
   }
 }
