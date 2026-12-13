@@ -46,8 +46,8 @@ export interface RegisterUserRouteOptions {
     input: RegistrationInput,
     proof: RegistrationCodeProof | null,
   ) => Promise<PublicUserRecord>
-  /** Best-effort onboarding seed, invoked after the registration transaction commits. */
-  readonly seedUser: (user: PublicUserRecord, locale?: 'zh-CN' | 'ja-JP' | 'en-US') => Promise<void>
+  /** Best-effort guide initialization, invoked after the registration transaction commits. */
+  readonly initializeGuide: (user: PublicUserRecord) => Promise<void>
   readonly tokenExpiresMinutes?: number
   readonly now?: () => number
 }
@@ -186,7 +186,7 @@ export function registerUserRoute(app: FastifyInstance, options: RegisterUserRou
     }
 
     try {
-      await options.seedUser(user, body.locale)
+      await options.initializeGuide(user)
     } catch {
       // Onboarding is best effort after the account transaction has committed.
     }

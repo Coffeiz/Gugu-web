@@ -2,7 +2,7 @@ import multipart from '@fastify/multipart'
 import { CoreError } from '@gugu/core'
 import { imageSizeFromFile } from 'image-size/fromFile'
 import { createWriteStream } from 'node:fs'
-import { mkdtemp, rm, copyFile, link, lstat, mkdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, copyFile, link, lstat, mkdir, realpath, rename, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -481,7 +481,7 @@ async function availableStorageKey(
 async function storeNewFile(
   client: PoolClient, options: UploadStoreOptions, state: UploadStoreState,
   userId: string, upload: StagedUpload, metadata: { undoContextId: string | null },
-  target: Target, displayName: string, ext: string, source: 'file_upload' | 'onboarding_seed' | 'web_download' = 'file_upload',
+  target: Target, displayName: string, ext: string, source: 'file_upload' | 'web_download' = 'file_upload',
 ): Promise<FileRow> {
   const baseKey = keyFor(userId, upload.input, target, displayName, ext)
   const { key, name } = await availableStorageKey(client, options, userId, baseKey, displayName, ext)
@@ -511,76 +511,6 @@ async function storeNewFile(
   if (metadata.undoContextId && upload.sizeBytes <= UNDO_CONTENT_MAX)
     await insertUndo(client, userId, metadata.undoContextId, 'create', row, null, {})
   return row
-}
-
-export interface RegistrationSeedLocalFile {
-  space: 'project' | 'personal'
-  displayName: string
-  ext: string
-  mimeType: string
-  data: Uint8Array
-}
-
-/**
- * Writes onboarding files through the same Local path, collision and metadata rules
- * as regular uploads, while letting the onboarding adapter keep all rows in its transaction.
- */
-export function createPostgresRegistrationSeedFileWriter(storageRoot: string) {
-  return async function writeSeedFiles(
-    client: PoolClient,
-    userId: string,
-    projectId: number,
-    files: readonly RegistrationSeedLocalFile[],
-  ): Promise<{ filePaths: string[]; rollback(): Promise<void>; finalize(): Promise<void> }> {
-    const state: UploadStoreState = {
-      finalPath: null, createdDestinations: [], rollbackPath: null, replacedDestination: false,
-      stagingDirectories: [], createdArtifacts: [],
-    }
-    const tempDirectory = await mkdtemp(path.join(tmpdir(), 'gugu-onboarding-seed-'))
-    const options: UploadStoreOptions = {
-      storageRoot,
-      async publishChanged() {},
-    }
-    try {
-      const filePaths: string[] = []
-      for (const [index, file] of files.entries()) {
-        const tempPath = path.join(tempDirectory, `seed-${index}`)
-        await writeFile(tempPath, file.data, { mode: 0o600, flag: 'wx' })
-        const input: FileUploadInput = {
-          space: file.space, projectId: file.space === 'project' ? projectId : null,
-          workspaceDirectoryId: null, stageName: '', mindMapId: null,
-          onConflict: 'keep_both', overwriteFilePath: null,
-        }
-        const upload: StagedUpload = {
-          input, originalName: `${file.displayName}.${file.ext}`, mimeType: file.mimeType,
-          path: tempPath, sizeBytes: file.data.byteLength, sha256: '', imgWidth: null, imgHeight: null,
-        }
-        const target = await resolveTarget(client, userId, input)
-        const { displayName, ext } = parseName(upload.originalName)
-        const row = await storeNewFile(client, options, state, userId, upload, { undoContextId: null }, target,
-          displayName, ext, 'onboarding_seed')
-        filePaths.push(row.path)
-      }
-      return {
-        filePaths,
-        async rollback() {
-          for (const destination of state.createdDestinations) await rm(destination, { force: true }).catch(() => undefined)
-          await cleanup()
-        },
-        async finalize() { await cleanup() },
-      }
-    } catch (error) {
-      for (const destination of state.createdDestinations) await rm(destination, { force: true }).catch(() => undefined)
-      await cleanup()
-      throw error
-    }
-
-    async function cleanup() {
-      await rm(tempDirectory, { recursive: true, force: true }).catch(() => undefined)
-      for (const directory of state.stagingDirectories)
-        await rm(directory, { recursive: true, force: true }).catch(() => undefined)
-    }
-  }
 }
 
 const downloadMethod = 'agent.web.download'

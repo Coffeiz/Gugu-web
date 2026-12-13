@@ -219,9 +219,7 @@ import { createPostgresUserUsageTrendsReader } from '../modules/auth/usage-trend
 import { createPostgresUserAvatarOperations } from '../modules/auth/account/avatar-store.js'
 import { createWebHostPreferenceSync, notifyWebHostPreferences } from '../modules/preferences/sync.js'
 import { createPostgresPreferencesStore } from '../modules/preferences/persistence/postgres.js'
-import { createKyselyOnboardingStore, createOnboardingReseeder, createRegistrationSeeder } from '@gugu/core/onboarding'
-import { createPostgresRegistrationSeedOperations } from '../modules/onboarding/seed.js'
-import { createPostgresOnboardingReseedOperations } from '../modules/onboarding/reseed.js'
+import { createKyselyOnboardingStore } from '@gugu/core/onboarding'
 import { createRedisRegistrationCodeStore } from '../modules/auth/registration/codes.js'
 import { createPostgresRegistrationOperations } from '../modules/auth/registration/store.js'
 import { createPostgresPasswordResetStore } from '../modules/auth/password-reset.js'
@@ -693,17 +691,7 @@ export async function createWebUiApp(
     ? createRedisPasswordResetCommands(config.redisUrl)
     : null
   const authEmailSender = createAuthEmailSender(config.smtp)
-  const seedRegistration = createRegistrationSeeder({
-    applySeed: createPostgresRegistrationSeedOperations(pool, {
-      storageRoot: config.storageLocalPath,
-    }),
-    onFailure() { console.error('gugu-webui onboarding seed failed') },
-  })
   const onboarding = createKyselyOnboardingStore(core.db, 'postgres')
-  const onboardingReseed = createOnboardingReseeder(onboarding, {
-    ...createPostgresOnboardingReseedOperations(pool, config.storageLocalPath),
-    seed: seedRegistration,
-  })
   const registrationOperations = createPostgresRegistrationOperations(pool, {
     // 关闭验证码时不会调用此端口；启用验证码但 Redis 不可用时保持 fail-closed。
     registrationCodes: registrationCodeStore ?? {
@@ -1183,7 +1171,6 @@ export async function createWebUiApp(
       await publisher.publishResourceChanged({ ownerId, resource: 'preferences', operation: 'refresh' })
     }) } : {}) },
     onboarding,
-    onboardingReseed,
     feedback,
     adminFeedback: feedback,
     registration: {
@@ -1196,9 +1183,8 @@ export async function createWebUiApp(
         return registrationCodeStore.verify(email, code)
       },
       registerUser: registrationOperations.registerUser,
-      async seedUser(user, locale) {
+      async initializeGuide(user) {
         await onboarding.updateGuide(user.id, { enabled: true })
-        await seedRegistration(user.id, locale)
       },
       tokenExpiresMinutes: config.accessTokenExpiresMinutes,
     },

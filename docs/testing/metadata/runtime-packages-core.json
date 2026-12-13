@@ -367,14 +367,6 @@
     "keyBehavior": "Mind RAG 持久新鲜度；便签更新在同事务入队，Worker 读取已提交主数据并替换持久投影；无变化不入队，事务回滚撤销队列副作用，owner 任务彼此隔离",
     "ci": "core-node"
   },
-  "packages/core/tests/onboarding/reseed.test.ts": {
-    "domain": "onboarding",
-    "layer": "L0",
-    "owner": "packages/core",
-    "productionEntry": "packages/core/src/onboarding/reseed.ts",
-    "keyBehavior": "引导内容重播种；只清理当前 owner 的旧引导项目文件，再按其语言重新播种并返回最终状态；无旧项目时仍重置 seed gate 并重新播种，物理文件删除失败时不继续清状态或播种",
-    "ci": "core-node"
-  },
   "packages/core/tests/runtime/desktop-data-export.test.ts": {
     "domain": "runtime",
     "layer": "L0",

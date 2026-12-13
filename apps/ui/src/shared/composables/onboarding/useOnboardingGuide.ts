@@ -1,4 +1,4 @@
-// 弹窗功能引导状态；播种内容只作为它的只读展示数据来源。
+// 弹窗配置引导的可见性与进度状态。
 import { computed, ref } from 'vue'
 import { onboardingApi } from '@/services/api'
 import { createOnboardingProgressSaver } from './progressSaver'

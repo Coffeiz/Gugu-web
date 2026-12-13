@@ -958,7 +958,6 @@ export const onboardingApi = {
   getState:  ()             => get('/onboarding/state'),
   updateState: (patch: Record<string, unknown>) => request('PATCH', '/onboarding/state', patch),
   reopen:     ()             => post('/onboarding/state/reopen'),
-  devReseed: ()             => post('/onboarding/dev/reseed'),
   devResetGuide: ()         => post('/onboarding/dev/reset-guide'),
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdtemp, mkdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -10,8 +10,8 @@ import { createApp } from '../../../../src/app.js'
 import { createUserRepository } from '../../../../src/modules/auth/account/store.js'
 import { createPostgresRegistrationOperations } from '../../../../src/modules/auth/registration/store.js'
 import { createPostgresWorkspaceDirectoryOperations } from '../../../../src/modules/workspaces/directories.js'
-import { createRegistrationSeeder } from '@gugu/core/onboarding'
-import { createPostgresRegistrationSeedOperations } from '../../../../src/modules/onboarding/seed.js'
+import { createKyselyOnboardingStore } from '@gugu/core/onboarding'
+import { createPostgresRuntime } from '@gugu/core/data'
 
 import { migratePostgres } from '@gugu/database/postgres'
 import { checkDatabaseReadiness } from '../../../../src/database.js'
@@ -19,7 +19,7 @@ import { checkDatabaseReadiness } from '../../../../src/database.js'
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 const secret = 'synthetic-registration-vite-secret'
 
-test('Vite→Node Host 注册用户并播种本地引导内容', {
+test('Vite→Node Host 注册用户并启用引导，不生成示例对象', {
   skip: !databaseUrl && 'set GUGU_WEBUI_TEST_DATABASE_URL to run isolated registration HTTP integration',
 }, async () => {
   const schema = `gugu_register_vite_${randomUUID().replaceAll('-', '')}`
@@ -28,11 +28,8 @@ test('Vite→Node Host 注册用户并播种本地引导内容', {
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}`, max: 4 })
   const storageRoot = await mkdtemp(join(tmpdir(), 'gugu-register-vite-'))
   const userRepository = createUserRepository(pool)
-  const seedFailures: unknown[] = []
-  const seedRegistration = createRegistrationSeeder({
-    applySeed: createPostgresRegistrationSeedOperations(pool, { storageRoot, }),
-    onFailure(error) { seedFailures.push(error) },
-  }, { now: () => new Date('2026-11-14T00:00:00.000Z'), random: () => 0 })
+  const runtime = await createPostgresRuntime({ url: databaseUrl!, schema })
+  const onboarding = createKyselyOnboardingStore(runtime.db, 'postgres')
   const registration = createPostgresRegistrationOperations(pool, {
     registrationCodes: {
       async remainingTtlMs() { return 60_000 },
@@ -48,6 +45,7 @@ test('Vite→Node Host 注册用户并播种本地引导内容', {
       return true
     },
     userAuth: { secret, ...userRepository },
+    onboarding,
     registration: {
       secret,
       verificationRequired: false,
@@ -55,7 +53,7 @@ test('Vite→Node Host 注册用户并播种本地引导内容', {
       userExists: registration.userExists,
       verifyRegistrationCode: async () => false,
       registerUser: registration.registerUser,
-      seedUser(user, locale) { return seedRegistration(user.id, locale) },
+      async initializeGuide(user) { await onboarding.updateGuide(user.id, { enabled: true }) },
     },
     workspaceDirectories: createPostgresWorkspaceDirectoryOperations(pool, {
       localPath: storageRoot,
@@ -159,65 +157,26 @@ test('Vite→Node Host 注册用户并播种本地引导内容', {
     assert.equal(persisted.rows[0]?.email, 'sample.user@example.test')
     assert.deepEqual(JSON.parse(persisted.rows[0]!.locale), { locale: 'zh-CN' })
     assert.equal(persisted.rows[0]?.workspace_count, '0')
-    assert.deepEqual(seedFailures, [])
-
-    const seeded = await pool.query<{
-      project_id: number
-      project_name: string
-      event_count: string
-      file_count: string
-      file_bytes: string
-      state: { seed: { seeded: boolean; project_id: number; project_name: string }; guide: { enabled: boolean } }
-    }>(
-      `SELECT projects.id AS project_id, projects.name AS project_name,
-              (SELECT count(*)::text FROM calendar_events WHERE user_id=$1) AS event_count,
-              (SELECT count(*)::text FROM files WHERE user_id=$1) AS file_count,
-              (SELECT sum(size_bytes)::text FROM files WHERE user_id=$1) AS file_bytes,
-              onboarding.state
-       FROM projects
-       JOIN onboarding_state onboarding ON onboarding.user_id=projects.user_id
-       WHERE projects.user_id=$1`,
-      [registered.user.id],
-    )
-    const seedResult = seeded.rows[0]
-    assert.ok(seedResult)
-    assert.equal(seedResult.project_name, '从这里开始')
-    assert.equal(seedResult.event_count, '1')
-    assert.equal(seedResult.file_count, '2')
-    assert.ok(Number(seedResult.file_bytes) > 0)
-    assert.deepEqual(seedResult.state.seed, {
-      seeded: true, project_id: seedResult.project_id, project_name: '从这里开始',
+    const counts = await pool.query(`SELECT
+      (SELECT count(*)::integer FROM projects WHERE user_id=$1) AS projects,
+      (SELECT count(*)::integer FROM calendar_events WHERE user_id=$1) AS events,
+      (SELECT count(*)::integer FROM mind_nodes WHERE user_id=$1) AS notes,
+      (SELECT count(*)::integer FROM files WHERE user_id=$1) AS files`, [registered.user.id])
+    assert.deepEqual(counts.rows, [{ projects: 0, events: 0, notes: 0, files: 0 }])
+    const guideResponse = await fetch(`${base}/onboarding/state`, { headers: { cookie: cookieHeader } })
+    assert.equal(guideResponse.status, 200)
+    assert.equal((await guideResponse.json()).guide.should_show, true)
+    const removedRoute = await fetch(`${base}/onboarding/dev/reseed`, {
+      method: 'POST', headers: { cookie: cookieHeader },
     })
-    assert.equal(seedResult.state.guide.enabled, true)
-    const seededFiles = await pool.query<{ path: string }>(
-      'SELECT path FROM files WHERE user_id=$1 ORDER BY path', [registered.user.id],
-    )
-    const contents = await Promise.all(seededFiles.rows.map(file => readFile(join(storageRoot, ...file.path.split('/')), 'utf8')))
-    assert.ok(contents.some(content => /^# 给未来的自己\n/.test(content)))
-    assert.ok(contents.some(content => /^# 可以删掉我\n/.test(content)))
+    assert.equal(removedRoute.status, 404)
 
-    await pool.query('ALTER TABLE files ADD CONSTRAINT synthetic_reject_new_files CHECK (size_bytes < 0) NOT VALID')
-    const failedSeedRegistration = await fetch(`${base}/auth/register`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-device-id': 'synthetic-seed-failure' },
-      body: JSON.stringify({
-        username: 'sample-seed-failure', email: 'second@example.test', password: 'Synthetic123!', locale: 'zh-CN',
-      }),
-    })
-    assert.equal(failedSeedRegistration.status, 201)
-    const second = await failedSeedRegistration.json() as { user: { id: string } }
-    assert.equal(seedFailures.length, 1)
-    assert.equal((seedFailures[0] as { code?: string }).code, '23514')
-    const secondSeed = await pool.query(`SELECT
-        (SELECT count(*)::integer FROM files WHERE user_id=$1) AS files,
-        (SELECT count(*)::integer FROM projects WHERE user_id=$1) AS projects,
-        (SELECT count(*)::integer FROM rag_index_jobs WHERE user_id=$1) AS jobs`, [second.user.id])
-    assert.deepEqual(secondSeed.rows, [{ files: 0, projects: 0, jobs: 0 }])
   } finally {
     if (vite) await vite.close()
     await app.close().catch(() => undefined)
     if (previousProxyTarget === undefined) delete process.env.VITE_API_PROXY_TARGET
     else process.env.VITE_API_PROXY_TARGET = previousProxyTarget
+    await runtime.close()
     await pool.end()
     await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(() => undefined)
     await admin.end()

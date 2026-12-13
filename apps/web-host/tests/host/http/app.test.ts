@@ -64,7 +64,7 @@ test('POST /api/v1/auth/register uses the configured registration operation and 
           imChannels: [],
         }
       },
-      async seedUser() {},
+      async initializeGuide() {},
       now: () => 1_800_000_000_000,
     },
   })

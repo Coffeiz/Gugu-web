@@ -267,7 +267,6 @@ export interface WebUiOptions {
   userAvatar?: UserAvatarOperations
   preferences?: PreferencesStore
   onboarding?: OnboardingStore
-  onboardingReseed?: (ownerId: string) => Promise<unknown>
   createWorkspace?: (ownerId: string, input: unknown) => Promise<unknown>
   listWorkspaces?: (ownerId: string) => Promise<unknown>
   workspaceBindings?: WorkspaceBindingOperations

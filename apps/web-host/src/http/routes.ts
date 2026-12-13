@@ -23,7 +23,7 @@ import { registerEmbeddingRebuildStatusRoute } from '../modules/agent/memory/reb
 import { registerEmbeddingRebuildRoute } from '../modules/agent/memory/rebuild.js'
 import { registerUserBotUnbindRoute } from '../modules/im/connect/unbind.js'
 import { registerUserSkillListRoute } from '../modules/skills/routes.js'
-import { registerOnboardingResetGuideRoute, registerOnboardingRoutes, registerOnboardingReseedRoute } from '../modules/onboarding/routes.js'
+import { registerOnboardingResetGuideRoute, registerOnboardingRoutes } from '../modules/onboarding/routes.js'
 import { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import { requestContext } from '@gugu/core'
 import { registerSessionLogout, registerSessionRoutes } from '../modules/auth/session/routes.js'
@@ -297,7 +297,7 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
       ownerIdFromRequest: request => userFromRequest(request).requestContext.data.ownerId,
     }))
   }
-  if (options.onboarding || options.onboardingReseed) {
+  if (options.onboarding) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) => {
       const requireUser = async (request: FastifyRequest) => { void userFromRequest(request) }
       const ownerIdFromRequest = (request: FastifyRequest) => userFromRequest(request).requestContext.data.ownerId
@@ -305,8 +305,6 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
         registerOnboardingResetGuideRoute(routes, { requireUser, ownerIdFromRequest, store: options.onboarding })
         registerOnboardingRoutes(routes, { requireUser, ownerIdFromRequest, store: options.onboarding })
       }
-      if (options.onboardingReseed)
-        registerOnboardingReseedRoute(routes, { requireUser, ownerIdFromRequest, reseed: options.onboardingReseed })
     })
   }
   if (options.listProjects || options.createProject || options.listProjectFileCounts || options.getProject

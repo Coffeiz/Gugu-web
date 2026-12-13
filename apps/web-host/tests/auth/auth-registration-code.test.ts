@@ -34,7 +34,7 @@ interface FixtureOptions {
   failCodeCheck?: boolean
   failRateLimit?: boolean
   failRegistration?: boolean
-  failSeed?: boolean
+  failGuide?: boolean
 }
 
 function createFixture(options: FixtureOptions = {}) {
@@ -75,11 +75,10 @@ function createFixture(options: FixtureOptions = {}) {
       if (options.failRegistration) throw new Error('synthetic persistence failure')
       return createdUser()
     },
-    async seedUser(user, locale) {
-      calls.push('seedUser')
+    async initializeGuide(user) {
+      calls.push('initializeGuide')
       assert.equal(user.id, userId)
-      assert.equal(locale, 'zh-CN')
-      if (options.failSeed) throw new Error('synthetic onboarding seed failure')
+      if (options.failGuide) throw new Error('synthetic guide initialization failure')
     },
   })
 
@@ -123,7 +122,7 @@ test('verified registration normalizes the email, commits with the code, then is
       timezone: null,
       emailSubscribed: true,
     })
-    assert.deepEqual(fixture.calls, ['rateLimit', 'userExists', 'verifyCode', 'registerUser', 'seedUser'])
+    assert.deepEqual(fixture.calls, ['rateLimit', 'userExists', 'verifyCode', 'registerUser', 'initializeGuide'])
     assert.deepEqual(fixture.rateLimits, [{
       bucket: 'register', limit: 10, windowSeconds: 3600,
       deviceLimit: 5, deviceWindowSeconds: 86400, failClosed: true,
@@ -200,7 +199,7 @@ test('required registration code must be present, valid, and checked through the
   }
 })
 
-test('disabled verification skips code checking but still persists a hashed password and seeds after commit', async () => {
+test('disabled verification skips code checking but still persists a hashed password and initializes the guide after commit', async () => {
   const fixture = createFixture({ verificationRequired: false })
   try {
     const response = await fixture.app.inject({
@@ -211,7 +210,7 @@ test('disabled verification skips code checking but still persists a hashed pass
       },
     })
     assert.equal(response.statusCode, 201)
-    assert.deepEqual(fixture.calls, ['rateLimit', 'userExists', 'registerUser', 'seedUser'])
+    assert.deepEqual(fixture.calls, ['rateLimit', 'userExists', 'registerUser', 'initializeGuide'])
     assert.equal(fixture.savedVerification, null)
     assert.equal(fixture.savedInput?.emailSubscribed, false)
     assert.equal(await bcrypt.compare('Synthetic-password-123', fixture.savedPasswordHash!), true)
@@ -278,7 +277,7 @@ test('registration persistence errors do not issue a success token', async () =>
 })
 
 test('best-effort onboarding failure does not undo registration or suppress the authenticated session', async () => {
-  const fixture = createFixture({ verificationRequired: false, failSeed: true })
+  const fixture = createFixture({ verificationRequired: false, failGuide: true })
   try {
     const response = await fixture.app.inject({
       method: 'POST', url: '/api/v1/auth/register',
@@ -294,7 +293,7 @@ test('best-effort onboarding failure does not undo registration or suppress the 
       userId,
       securityVersion: 1,
     })
-    assert.deepEqual(fixture.calls, ['rateLimit', 'userExists', 'registerUser', 'seedUser'])
+    assert.deepEqual(fixture.calls, ['rateLimit', 'userExists', 'registerUser', 'initializeGuide'])
   } finally {
     await fixture.app.close()
   }

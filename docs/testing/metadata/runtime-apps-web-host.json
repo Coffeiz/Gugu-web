@@ -1900,7 +1900,7 @@
     "layer": "L1",
     "owner": "apps/web-host",
     "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/account/store.ts；apps/web-host/src/modules/auth/registration/store.ts",
-    "keyBehavior": "Vite→Node Host 注册用户并播种本地引导内容",
+    "keyBehavior": "Vite→Node Host 注册启用引导，不创建示例对象，旧重播种入口不可用",
     "ci": "node-webui"
   },
   "apps/web-host/tests/host/vite/auth/session.integration.test.ts": {
@@ -2317,38 +2317,6 @@
     "owner": "apps/web-host",
     "productionEntry": "@gugu/core/onboarding；@gugu/core/data",
     "keyBehavior": "PostgreSQL onboarding updates preserve legacy seed state and isolate each user",
-    "ci": "node-webui"
-  },
-  "apps/web-host/tests/onboarding/registration-seed-postgres.test.ts": {
-    "domain": "onboarding",
-    "layer": "L0",
-    "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/onboarding/seed.ts；@gugu/core/onboarding",
-    "keyBehavior": "注册播种在同一事务创建项目、首日活动、Local 文件与状态，重放保持幂等；注册播种编排生成本地化计划并提交到 PostgreSQL 端口与 Local 文件库；第二个 Local 文件插入失败时回滚事务并删除先前已写入的文件",
-    "ci": "node-webui"
-  },
-  "apps/web-host/tests/onboarding/registration-seed.test.ts": {
-    "domain": "onboarding",
-    "layer": "L0",
-    "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/onboarding",
-    "keyBehavior": "生成完整注册计划并一次提交，包含本地化阶段、首日活动和两个项目文件；未知语言回退中文，随机边界值稳定选择首尾内容；原子端口失败不影响已提交的注册调用方，诊断回调失败也不外溢",
-    "ci": "node-webui"
-  },
-  "apps/web-host/tests/onboarding/reseed-postgres.test.ts": {
-    "domain": "onboarding",
-    "layer": "L0",
-    "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/onboarding/reseed.ts",
-    "keyBehavior": "重播种删除项目文件并清理物理存储",
-    "ci": "node-webui"
-  },
-  "apps/web-host/tests/onboarding/reseed.test.ts": {
-    "domain": "onboarding",
-    "layer": "L0",
-    "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/auth/session/token.ts",
-    "keyBehavior": "生产 Host 认证后只按 JWT owner 重播种，并对未认证请求拒绝副作用",
     "ci": "node-webui"
   },
   "apps/web-host/tests/persistence/database.test.ts": {

@@ -221,7 +221,6 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { useStageTemplates } from '@/composables/projects/useStageTemplates'
 import { nextZ, registerPopover } from '@/composables/core/windowz'
 import { usePreferencesStore } from '@/stores/preferences'
-import { onboardingProjectId } from '@/composables/onboarding/useOnboarding'
 import Icon from '@/components/common/icons/Icon.vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
 import { extractProjectAccent, PROJECT_COLOR_OPTIONS } from '@/utils/projectColors'
@@ -350,7 +349,7 @@ function getLastStages(): FormStage[] {
   const toObj = (s: any): FormStage => ({ label: typeof s === 'string' ? s : (s.label ?? ''), todos: [] })
   if (prefsStore.lastStages.length) return prefsStore.lastStages.map(toObj)
   // 兜底复制「最近一个项目」的阶段——但**排除播种的教程项目**（它的阶段是教程，不该当新项目模板）
-  const projects = projectStore.projects.filter(p => p.id !== onboardingProjectId.value)
+  const projects = projectStore.projects
   if (projects.length) {
     const last = [...projects].sort((a, b) => (b.id > a.id ? 1 : -1))[0]
     if (last.stages?.length) return last.stages.map(toObj)

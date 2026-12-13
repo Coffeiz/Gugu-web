@@ -2852,26 +2852,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/onboarding/dev/reseed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Dev Reseed
-         * @description 删掉自己旧的引导项目（含其文件行）→ 清 seeded → 重新播种。供反复测试播种产物。
-         */
-        post: operations["dev_reseed_api_v1_onboarding_dev_reseed_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/onboarding/dev/reset-guide": {
         parameters: {
             query?: never;
@@ -14696,26 +14676,6 @@ export interface operations {
         };
     };
     reopen_onboarding_api_v1_onboarding_state_reopen_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    dev_reseed_api_v1_onboarding_dev_reseed_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -622,34 +622,14 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       user_id,name,kind,directory_id,enabled,is_default,created_at,updated_at)
       VALUES($1,'合成可编辑目录','directory',$2,true,false,now(),now()) RETURNING id`, [owner, mutableDirectory.rows[0]!.id])
     mutableWorkspaceId = mutableWorkspace.rows[0]!.id
-    const seed = await pool.query(`SELECT counts.file_count::integer AS project_files,
-        onboarding.state->'seed'->>'seeded' AS seeded,
-        (SELECT sum(size_bytes) FROM files WHERE user_id=$1) AS file_bytes,
-        (SELECT count(*)::integer FROM calendar_events WHERE user_id=$1) AS events
-      FROM onboarding_state onboarding
-      JOIN project_file_counts counts ON counts.project_id=(onboarding.state->'seed'->>'project_id')::integer
-      WHERE onboarding.user_id=$1`, [owner])
-    assert.equal(seed.rows[0]?.seeded, 'true', '首个账号应完成引导播种')
-    assert.equal(seed.rows[0]?.project_files, 2)
-    assert.equal(seed.rows[0]?.events, 1)
-    assert.ok(Number(seed.rows[0]?.file_bytes) > 0)
-    assert.deepEqual((await pool.query(
-      'SELECT source_type,status FROM rag_index_jobs WHERE user_id=$1 ORDER BY source_type', [owner],
-    )).rows, [{ source_type: 'calendar', status: 'queued' }, { source_type: 'project', status: 'queued' }])
-    const firstFile = await pool.query<{ path: string }>(
-      "SELECT path FROM files WHERE user_id=$1 AND space='project' ORDER BY path LIMIT 1", [owner])
-    assert.match(await readFile(join(root, 'storage', firstFile.rows[0]!.path), 'utf8'), /^# (给未来的自己|第一份记录|可以删掉我)\n/u)
-
     const foreign = randomUUID()
     foreignOwnerId = foreign
     await pool.query("INSERT INTO users(id,username,email,hashed_password) VALUES ($1,'小南','south@example.test','synthetic')", [foreign])
     await pool.query(`INSERT INTO clients(user_id,name,contact,email,phone,notes,created_at)
       VALUES ($1,'合成联系人','合成联系人本人','north-client@example.test','', '',now()),
         ($2,'异主联系人','异主联系人本人','south-client@example.test','', '',now())`, [owner, foreign])
-    const ownerProject = await pool.query<{ id: number; name: string }>(
-      'SELECT id,name FROM projects WHERE user_id=$1 AND deleted_at IS NULL AND archived=false ORDER BY id LIMIT 1', [owner],
-    )
-    assert.ok(ownerProject.rows[0], '首个账号引导应播种一个可列出的项目')
+    const ownerProject = await pool.query<{ id: number; name: string }>(`INSERT INTO projects(user_id,name,status,color,progress,stages_json,version,archived,created_at,updated_at)
+      VALUES ($1,'己方合成项目','active','blue',0,'[]',1,false,now(),now()) RETURNING id,name`, [owner])
     ownerProjectId = ownerProject.rows[0]!.id
     const foreignProject = await pool.query<{ id: number }>(`INSERT INTO projects(user_id,name,status,color,progress,stages_json,version,archived,created_at,updated_at)
       VALUES ($1,'异主合成项目','active','blue',0,'[]',1,false,now(),now()) RETURNING id`, [foreign])

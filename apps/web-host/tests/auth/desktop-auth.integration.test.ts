@@ -44,7 +44,7 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
     registration: {
       secret, verificationRequired: true, async rateLimit() {},
       userExists: registration.userExists, verifyRegistrationCode: codeStore.verify,
-      registerUser: registration.registerUser, async seedUser() {},
+      registerUser: registration.registerUser, async initializeGuide() {},
     },
     registrationCode: {
       registrationVerificationEnabled: true, systemEmailAvailable: true, codeStore,
