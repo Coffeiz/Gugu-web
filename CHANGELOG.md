@@ -7,6 +7,52 @@
 
 ## [Unreleased]
 
+## [1.7.12] - 2026-12-14
+
+### What's New
+
+#### New Features
+
+- None.
+
+#### Improvements
+
+- Show estimated chat attachment size and download progress when saving directly to a file.
+
+#### Fixes
+
+- Count shared chat attachments once in previews and avoid duplicate content within each archive asset stream.
+
+#### Contributors
+
+- Thank you to [@Coffeiz](https://github.com/Coffeiz) for contributing these changes.
+
+#### Feedback & Issue Reporters
+
+- None.
+
+### 更新内容
+
+#### 新功能
+
+- 暂无。
+
+#### 改进
+
+- 单独显示聊天附件预估大小，直接保存文件时显示下载进度。
+
+#### 修复
+
+- 修复聊天附件共享引用被重复计入预览的问题，导出时分别对聊天附件和文件库中的相同内容去重。
+
+#### 贡献者
+
+- 感谢 [@Coffeiz](https://github.com/Coffeiz) 参与这些改动。
+
+#### 反馈与问题报告
+
+- 暂无。
+
 ## [1.7.11] - 2026-11-27
 
 ### What's New
