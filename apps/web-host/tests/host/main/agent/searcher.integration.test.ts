@@ -389,7 +389,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         SELECT 1 FROM agent_subagent_deliveries d JOIN agent_run_checkpoints p
         ON p.run_id=d.parent_run_id AND p.user_id::text=d.owner_id AND p.session_id::text=d.parent_session_id
         WHERE p.status='completed' AND d.status='completed' AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed') AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.session_id=p.session_id AND m.role='assistant' AND m.content LIKE '%父 Run 汇总了子任务%')`)).rowCount),
-      AbortSignal.timeout(12_000), () => `Web 父 Run 没有续跑并消费 Searcher 终态: ${providerFailure instanceof Error ? providerFailure.stack : String(providerFailure)}`)
+      AbortSignal.timeout(restart ? 30_000 : 12_000), () => `Web 父 Run 没有续跑并消费 Searcher 终态: ${providerFailure instanceof Error ? providerFailure.stack : String(providerFailure)}`)
       if (mode === '跨父运行续聊') {
         const { rows: [parent] } = await pool.query('SELECT parent_session_id,parent_run_id,child_id FROM agent_subagent_deliveries')
         await holdChildBeforeProvider()

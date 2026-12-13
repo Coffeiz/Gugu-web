@@ -1315,6 +1315,8 @@ it('本地目录监听推送外部保存事件，同名替换后仍能收到通�
   }
   try {
     await expectNotification()
+    // 首帧是目录快照通知。macOS 会合并刚创建文件与紧随其后的修改事件。
+    if (process.platform === 'darwin') await new Promise(resolve => setTimeout(resolve, 200))
     await writeFile(path, '原地修改')
     await expectNotification()
     const replacement = join(root, '编辑器临时文件.png')

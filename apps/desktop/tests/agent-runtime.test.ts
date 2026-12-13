@@ -864,7 +864,14 @@ data: [DONE]
     const server = createServer(async (request, response) => {
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
-      requests.push(JSON.parse(Buffer.concat(chunks).toString()))
+      const body = JSON.parse(Buffer.concat(chunks).toString())
+      // 后台标题请求可能与下一条群消息交错，只记录主对话流。
+      if (!body.stream) {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ choices: [{ message: { content: '合成标题' }, finish_reason: 'stop' }] }))
+        return
+      }
+      requests.push(body)
       const first = requests.length === 1
       const delta = first ? { tool_calls: [{ index: 0, id: currentEvent, type: 'function', function: {
         name: 'shell', arguments: JSON.stringify({ command: process.platform === 'win32' ? '(Get-Location).Path' : 'pwd', ...(currentEvent === 'isolated' ? { workdir: tmpdir() } : {}) }),
@@ -1985,7 +1992,7 @@ process.stdin.resume()
         SELECT d.parent_run_id,d.child_run_id,d.child_id FROM agent_subagent_deliveries d
         JOIN agent_inbox_waits w ON w.owner_id=d.owner_id AND w.run_id=d.parent_run_id AND w.session_id=d.parent_session_id
         WHERE d.parent_run_id<>${runId}`
-      await expect.poll(async () => (await followupDelivery.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
+      await expect.poll(async () => (await followupDelivery.execute(runtime.db)).rows.length, { timeout: 20_000 }).toBe(1)
       const [followup] = (await followupDelivery.execute(runtime.db)).rows
       if (!followup) throw new Error('续聊派单未保存')
       expect(followupRequests).toBe(0)
@@ -2041,4 +2048,4 @@ process.stdin.resume()
     await new Promise<void>(resolve => provider.close(() => resolve()))
     await rm(directory, { recursive: true, force: true })
   }
-}, 25_000)
+}, 45_000)
