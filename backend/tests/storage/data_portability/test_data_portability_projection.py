@@ -14,6 +14,7 @@ from app.services.data_portability.projection import (
 )
 from app.models import UserPreferences
 from app.services import personality_preferences
+from app.services.data_portability import api_jobs, import_apply
 from app.services.data_portability.producers import build_record_producers
 from app.services.data_portability.identity_map import SQLitePortableIdentityMap
 
@@ -235,6 +236,9 @@ async def test_chat_attachments_are_scoped_by_owned_parent_and_referenced_drafts
     assert identities.get(("chat_attachment", foreign.attach_id)) not in exported_ids
     assert identities.get(("chat_attachment", orphan_draft.attach_id)) not in identities
     assert "storage_key" not in stream.getvalue().decode()
+    categories = (await api_jobs.export_preview(db, user_a.id))["categories"]
+    assert categories["conversations"]["bytes"] == 3
+    assert categories["drafts"]["bytes"] == 5
 
 
 @pytest.mark.asyncio
@@ -289,3 +293,67 @@ async def test_large_export_identity_lookup_uses_private_spill_map(db, user_a):
     assert Path(path).stat().st_mode & 0o777 == 0o600
     identity_map.close()
     assert not Path(path).exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("on_disk", [False, True])
+async def test_export_shared_content_keeps_each_attachment_readable(
+    db, user_a, monkeypatch, tmp_path, request, on_disk,
+):
+    import zipfile
+
+    session = ConversationSession(user_id=user_a.id, title="测试", source="web")
+    db.add(session)
+    await db.flush()
+    payloads = {"a": b"abc", "b": b"abc", "c": b"xyz"}
+    for index, key in enumerate(("a", "a", "b", "c")):
+        message = ConversationMessage(session_id=session.id, role="user", content="附件")
+        db.add(message)
+        await db.flush()
+        db.add(ChatAttachment(
+            attach_id=f"attachment-{index}", user_id=user_a.id, message_id=message.id,
+            storage_key=key, state="attached", size=3,
+        ))
+    await db.flush()
+    restored = []
+
+    async def stat(key):
+        return SimpleNamespace(size=3, mtime=None, checksum=None)
+
+    async def chunks(key):
+        yield payloads[key]
+
+    async def put(key, stream, size, mime):
+        restored.append(stream.read())
+
+    storage = SimpleNamespace(stat=stat, iter_chunks=chunks, put_stream=put)
+    monkeypatch.setattr("app.services.storage.get_storage", lambda: storage)
+    monkeypatch.setattr(import_apply, "get_storage", lambda: storage)
+    preview = await api_jobs.export_preview(db, user_a.id)
+    # 预览只查数据库，三个不同存储键共 9 字节，归档按内容进一步减少到 6 字节。
+    assert preview["categories"]["conversations"]["bytes"] == 9
+    identity_map = SQLitePortableIdentityMap(tmp_path) if on_disk else None
+    if identity_map is not None:
+        request.addfinalizer(identity_map.close)
+    _, _, producers = await build_record_producers(
+        db, user_id=user_a.id, selected_categories={"conversations"}, identity_map=identity_map,
+    )
+    outputs = {}
+    for producer in producers:
+        stream = io.BytesIO()
+        await producer.write(stream)
+        outputs[producer.path] = stream.getvalue()
+    path = "assets/chat/chat_attachment.bin"
+    assert outputs[path] == b"abcxyz"
+    records = outputs["records/conversations/attachments.jsonl"].splitlines()
+    with zipfile.ZipFile(io.BytesIO(), "w") as archive:
+        archive.writestr(path, outputs[path])
+        for line in records:
+            await import_apply._store_asset(
+                archive, json.loads(line)["fields"]["asset"], user_id=user_a.id,
+                job_id=uuid4(), written_storage_keys=[],
+            )
+    assert restored == [b"abc", b"abc", b"abc", b"xyz"]
+    payloads["b"] = b"bad"
+    with pytest.raises(ValueError, match="发生变化"):
+        await next(p for p in producers if p.path == path).write(io.BytesIO())

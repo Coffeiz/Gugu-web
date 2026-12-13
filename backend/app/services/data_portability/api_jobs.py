@@ -42,7 +42,8 @@ async def export_preview(db: AsyncSession, user_id: UUID) -> dict:
     # ChatAttachment.user_id 仅表示上传者；附件仍须符合导出投影中的归属条件。
     draft_ids = await _pending_attachment_ids(db, user_id)
     attachment_spec = next(spec for spec in RECORD_SPECS if spec.model is ChatAttachment)
-    attachment_bytes = 0
+    attached: dict[str, int] = {}
+    drafts: dict[str, int] = {}
     after_id = None
     while True:
         rows = (await db.execute(select_owned_records(
@@ -50,12 +51,14 @@ async def export_preview(db: AsyncSession, user_id: UUID) -> dict:
         ))).scalars().all()
         if not rows:
             break
-        attachment_bytes += sum(
-            int(row.size or 0) for row in rows
-            if row.state != "draft" or row.attach_id in draft_ids
-        )
+        for row in rows:
+            if row.state != "draft":
+                attached[row.storage_key] = int(row.size or 0)
+            elif row.attach_id in draft_ids:
+                drafts[row.storage_key] = int(row.size or 0)
         after_id = getattr(rows[-1], attachment_spec.id_field)
-    grouped["conversations"]["bytes"] = attachment_bytes
+    grouped["conversations"]["bytes"] = sum(attached.values())
+    grouped["drafts"]["bytes"] = sum(size for key, size in drafts.items() if key not in attached)
     grouped["account"]["records"] = 1
     return {"categories": grouped, "format_version": "1.0"}
 

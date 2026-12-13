@@ -88,6 +88,7 @@ async def build_record_producers(
         for asset_spec in asset_specs:
             after_id = None
             asset_offset = 0
+            offsets: dict[tuple[str, int], int] = {}
             asset_path = f"assets/{'files' if asset_spec.model is File else 'chat'}/{asset_spec.record_type}.bin"
             while True:
                 rows = (await db.execute(select_owned_records(
@@ -119,9 +120,14 @@ async def build_record_producers(
                         or (before.checksum and after.checksum and before.checksum != after.checksum)
                     ):
                         raise ValueError("附件在导出校验期间发生变化")
+                    # 每条记录保留各自的身份和 MIME，相同内容共用当前资源流中的字节区间。
+                    key = (digest.hexdigest(), actual_size)
+                    if key not in offsets:
+                        offsets[key] = asset_offset
+                        asset_offset += actual_size
                     identity_map_value = {
                         "path": asset_path,
-                        "offset": asset_offset,
+                        "offset": offsets[key],
                         "size": actual_size,
                         "sha256": digest.hexdigest(),
                         "mime_type": row.mime_type if asset_spec.model is File else row.mime,
@@ -130,14 +136,13 @@ async def build_record_producers(
                         identities.set_metadata(asset_spec.record_type, target_id, identity_map_value)
                     else:
                         identities[(f"asset:{asset_spec.record_type}", target_id)] = identity_map_value
-                    asset_offset += actual_size
                 after_id = getattr(rows[-1], asset_spec.id_field)
             if hasattr(identity_map, "commit"):
                 identity_map.commit()
 
             async def write_assets(stream, selected_spec=asset_spec):
                 after_id = None
-                written = 0
+                written_bytes = 0
                 while True:
                     rows = (await db.execute(select_owned_records(
                         selected_spec, user_id, after_id=after_id, limit=250,
@@ -158,7 +163,9 @@ async def build_record_producers(
                         digest = hashlib.sha256()
                         actual_size = 0
                         async for chunk in storage.iter_chunks(storage_key):
-                            stream.write(chunk)
+                            # 重复项仍重新校验源数据，避免两次扫描期间的变化被忽略。
+                            if metadata["offset"] == written_bytes:
+                                stream.write(chunk)
                             digest.update(chunk)
                             actual_size += len(chunk)
                         after = await storage.stat(storage_key)
@@ -168,7 +175,10 @@ async def build_record_producers(
                             or (before.mtime is not None and after.mtime != before.mtime)
                         ):
                             raise ValueError("附件在导出期间发生变化")
-                        written += 1
+                        if metadata["offset"] > written_bytes:
+                            raise ValueError("附件在导出期间发生变化")
+                        if metadata["offset"] == written_bytes:
+                            written_bytes += actual_size
                     after_id = getattr(rows[-1], selected_spec.id_field)
                 return None
 

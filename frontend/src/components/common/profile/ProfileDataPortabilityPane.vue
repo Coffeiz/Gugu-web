@@ -6,7 +6,9 @@
     <div v-if="preview" class="data-summary">
       <div v-for="category in visibleCategories" :key="category" class="data-summary-row">
         <span>{{ t(`profileDataUi.category_${category}`) }}</span>
-        <span>{{ t('profileDataUi.records', { count: preview.categories[category]?.records ?? 0 }) }}</span>
+        <span>
+          <template v-if="category === 'conversations'">{{ t('profileDataUi.chatBytes', { size: formatBytes(chatBytes) }) }} · </template>
+          {{ t('profileDataUi.records', { count: preview.categories[category]?.records ?? 0 }) }}</span>
       </div>
       <div class="data-summary-total">{{ t('profileDataUi.estimatedBytes', { size: formatBytes(totalBytes) }) }}</div>
     </div>
@@ -107,6 +109,7 @@
       <article v-for="job in jobs" :key="job.id" class="data-job">
         <div class="data-job-copy">
           <strong>{{ statusLabel(job.status) }}</strong>
+          <small v-if="downloading === job.id" role="status">{{ downloadProgress }}</small>
           <small v-if="job.expires_at && job.status === 'ready'">{{ t('profileDataUi.expires', { date: formatDate(job.expires_at) }) }}</small>
           <small v-if="job.status === 'failed'">{{ t('profileDataUi.exportFailed') }}</small>
           <template v-if="['running', 'canceling'].includes(job.status)">
@@ -122,13 +125,13 @@
           </template>
         </div>
         <div class="data-job-actions">
-          <button v-if="job.download_available" class="pm-save-btn" :disabled="downloading === job.id" @click="download(job)">
-            {{ downloading === job.id ? t('common.status.loading') : t('profileDataUi.download') }}
+          <button v-if="job.download_available" class="pm-save-btn" :disabled="!!downloading" @click="download(job)">
+            {{ t('profileDataUi.download') }}
           </button>
           <button v-else-if="['queued', 'running', 'canceling'].includes(job.status)" class="pm-style-chip" :disabled="job.status === 'canceling' || canceling === job.id" @click="cancel(job)">
             {{ job.status === 'canceling' ? t('profileDataUi.canceling') : t('profileDataUi.cancel') }}
           </button>
-          <button v-if="!['queued', 'running', 'canceling'].includes(job.status)" class="pm-danger-btn" :disabled="deleting === job.id" @click="deleteExport(job)">
+          <button v-if="!['queued', 'running', 'canceling'].includes(job.status)" class="pm-danger-btn" :disabled="deleting === job.id || downloading === job.id" @click="deleteExport(job)">
             {{ deleting === job.id ? t('profileDataUi.deleting') : t('profileDataUi.deleteExport') }}
           </button>
         </div>
@@ -155,6 +158,7 @@ const canceling = ref('')
 const deleting = ref('')
 const deletingImport = ref('')
 const downloading = ref('')
+const downloadProgress = ref('')
 const selectedArchive = ref<File | null>(null)
 const archiveInput = ref<HTMLInputElement | null>(null)
 const importTokens = ref<Record<string, string>>({})
@@ -185,10 +189,10 @@ function createIdempotencyKey(): string {
 const visibleCategories = computed(() => Object.keys(preview.value?.categories ?? {}).filter(key =>
   !['archive_docs', 'drafts', 'im_memory'].includes(key),
 ))
-const totalBytes = computed(() => {
-  const total = Object.values(preview.value?.categories ?? {}).reduce((sum, value) => sum + value.bytes, 0)
-  return includeFiles.value ? total : Math.max(0, total - (preview.value?.categories.files?.bytes ?? 0))
-})
+const chatBytes = computed(() => (preview.value?.categories.conversations?.bytes ?? 0)
+  + (includeDrafts.value ? preview.value?.categories.drafts?.bytes ?? 0 : 0))
+const totalBytes = computed(() => chatBytes.value
+  + (includeFiles.value ? preview.value?.categories.files?.bytes ?? 0 : 0))
 onMounted(async () => {
   await Promise.all([loadPreview(), loadJobs(), loadImportJobs()])
   pollTimer = setInterval(() => { void loadJobs(); void loadImportJobs() }, 3000)
@@ -289,6 +293,7 @@ async function deleteExport(job: DataExportJob) {
 
 async function download(job: DataExportJob) {
   downloading.value = job.id
+  downloadProgress.value = t('profileDataUi.preparing')
   error.value = ''
   let writable: { write(data: Uint8Array): Promise<void>; close(): Promise<void>; abort(): Promise<void> } | null = null
   try {
@@ -314,12 +319,19 @@ async function download(job: DataExportJob) {
     if (writable) {
       const writer = writable
       const reader = response.body.getReader()
+      const total = Number(response.headers.get('content-length'))
+      let received = 0
       try {
         while (true) {
           const { done, value } = await reader.read()
           if (done) break
           await writer.write(value)
+          received += value.byteLength
+          downloadProgress.value = total > 0
+            ? `${formatBytes(received)} / ${formatBytes(total)} (${Math.floor(received * 100 / total)}%)`
+            : formatBytes(received)
         }
+        downloadProgress.value = t('profileDataUi.saving')
         await writer.close()
       } catch (cause) {
         await writer.abort()
