@@ -7,7 +7,7 @@ import { cloudAttachmentReferences, createCloudAttachmentCodec, uploadCloudVideo
 import { cloudModelPresetId, cloudSearchUrl, createDesktopRunModelTransport, isCloudModelId, isDesktopHttpCloudGateway } from '#core-source/runtime/desktop-model-transport.js'
 import { desktopMediaTools } from '../media-tools.js'
 import { stageDesktopToolAudio } from '../media-transcription.js'
-import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media'
+import { createImVideoProcessor, videoProcessorPorts } from '@gugu/gateway/media/video'
 import { createUnpinMessageTool } from '#core-source/agent/tools/conversations/pins.js'
 import { createConversationPins } from '#core-source/agent/sessions/pins.js'
 import { imAskUserPolicy } from '#core-source/agent/interactions/prompt-description.js'

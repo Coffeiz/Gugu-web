@@ -12,7 +12,10 @@ export async function executeDesktopHostShell(command: string, cwd: string, time
     cwd, windowsHide: true, windowsVerbatimArguments: false, detached: !windows,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: windows ? {
-      SystemRoot: systemRoot, USERPROFILE: homedir(),
+      SystemRoot: systemRoot, WINDIR: systemRoot, USERPROFILE: homedir(),
+      ComSpec: join(systemRoot, 'System32', 'cmd.exe'),
+      ProgramFiles: process.env.ProgramFiles, ProgramData: process.env.ProgramData,
+      PSModulePath: process.env.PSModulePath,
       // 只传入 PowerShell 初始化需要的系统目录，避免继承宿主凭据。
       TEMP: tmpdir(), TMP: tmpdir(), LOCALAPPDATA: process.env.LOCALAPPDATA, APPDATA: process.env.APPDATA,
       PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD',
