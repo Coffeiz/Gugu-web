@@ -48,7 +48,7 @@ describe('Telegram 入站解析保留 Python 消息契约', () => {
       reply_to_message: { message_id: 30, from: { id: 9001, is_bot: true }, text: '上一条' },
     }))
     assert.partialDeepStrictEqual(result, { chat_type: 'group', bot_mentioned: true, group_mentioned: true, native_bot_mentioned: false,
-      reply_to_message_id: '30', reply_to_platform_message_id: '30', reply_target_sender_id: '9001', reply_target_is_bot: true, quoted_text: '上一条' })
+      reply_to_message_id: '30', reply_to_platform_message_id: '30', reply_target_sender_id: '9001', reply_target_is_bot: true, quoted_text: '发送者：咕咕（自己）\n上一条' })
     assert.equal(parse(message('继续', { reply_to_message: { message_id: 30, from: { id: 9002, is_bot: true } } }))?.bot_mentioned, false)
   })
 
@@ -67,14 +67,28 @@ describe('Telegram 入站解析保留 Python 消息契约', () => {
     })
   }
 
+  it('同群引用区分原作者、当前发言人和代发频道，无作者或跨群时不猜测', () => {
+    const chat = { id: -1007002, type: 'supergroup' }
+    const quote = (fields: Message) => parse(message('怎么看？', {
+      chat, reply_to_message: { message_id: 30, chat, text: '原文', ...fields },
+    }))
+    const from = { id: 45, first_name: '小北', last_name: '同学', username: 'peer' }
+    assert.partialDeepStrictEqual(quote({ from }), { quoted_text: '发送者：小北 同学\n原文', reply_target_sender_id: '45', text: '怎么看？' })
+    assert.partialDeepStrictEqual(quote({ sender_chat: { title: '测试频道' }, from: { id: 9001, is_bot: true } }),
+      { quoted_text: '发送者：测试频道\n原文', reply_target_sender_id: null, bot_mentioned: false })
+    assert.equal(quote({ from: { id: 45 } })?.quoted_text, '原文')
+    assert.equal(quote({ from, chat: { id: -1007003 } })?.quoted_text, null)
+    assert.equal(parse(message('私聊', { reply_to_message: { from, text: '原文' } }))?.quoted_text, '原文')
+  })
+
   it('图片选最大版本，caption 与引用附件保留 bot/chat 作用域', () => {
     const result = parse(message('', {
       message_id: 55, chat: { id: -1007002, type: 'group' }, caption: '请看看这张图', caption_entities: [],
       photo: [{ file_id: 'small-photo', file_size: 100 }, { file_id: 'large-photo', file_size: 900 }],
-      reply_to_message: { message_id: 54, from: { id: 7002 }, document: { file_id: 'quoted-doc', file_size: 25, file_name: 'notes.txt', mime_type: 'text/plain' } },
+      reply_to_message: { message_id: 54, from: { id: 7002, username: 'sample_peer' }, document: { file_id: 'quoted-doc', file_size: 25, file_name: 'notes.txt', mime_type: 'text/plain' } },
     }))
     assert.deepEqual(result?.attachments, [{ file_id: 'large-photo', file_size: 900, file_name: '图片.jpg', mime_type: 'image/jpeg', media_type: 'photo', source_attachment_index: 0 }])
-    assert.partialDeepStrictEqual(result, { text: '请看看这张图', attachment_source_message_id: '41:-1007002:55', quoted_text: '[document 附件]' })
+    assert.partialDeepStrictEqual(result, { text: '请看看这张图', attachment_source_message_id: '41:-1007002:55', quoted_text: '发送者：@sample_peer\n[document 附件]' })
     assert.partialDeepStrictEqual(result?.quoted_attachments[0], { source_platform_message_id: '41:-1007002:54', source_attachment_index: 0 })
     const changed = parse(message('', { photo: [{ file_id: 'p' }] }), { ...options, botId: '42' })
     assert.equal(changed?.attachment_source_message_id, '42:7001:31')

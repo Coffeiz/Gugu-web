@@ -131,6 +131,7 @@ Telegram `User.id` 是成员身份主键；事件通常同时带 `first_name`，
 | 命令 | `MessageEntityBotCommand` / 文本 `/cmd@username` | 规范化 command + 参数 | 只剥离当前 Bot username；转给其他 Bot 的命令忽略 |
 | @提及 | `MessageEntityMention`/`text_mention` | 规范化目标 Bot ID/username、`bot_mentioned` | 必须与当前 Bot 身份精确比较，不能从普通文本猜用户身份 |
 | 回复关系 | `reply_to_message.message_id` | `quoted_message_id`/引用文本 | 只读取事件实际提供的引用；不推断任意历史内容 |
+| 群聊引用原作者 | `reply_to_message.from`、`sender_chat` | 共享引用区的「发送者」 | 普通群和超级群优先姓名，其次 @用户名。代发优先群组或频道名称，不推断匿名管理员身份。按平台 ID 确认咕咕自己。缺失身份时保留原文，私聊不变。文字、说明和媒体占位均适用，不额外请求历史，不以昵称授权。 |
 | 附件 | `photo`、`document` 等 file_id | 附件暂存记录与 `attach_id` | `file_id` 为平台资源定位符，不是本地路径；下载使用 Bot API 且有大小/类型限制 |
 
 ### 4.2 群策略字段复用

@@ -1,3 +1,4 @@
+import { attributedQuote } from '../../ir/quote.js';
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const truthy = (value) => Array.isArray(value) ? value.length > 0 : object(value) ? Object.keys(value).length > 0 : Boolean(value);
 const first = (...values) => values.find(truthy);
@@ -5,6 +6,11 @@ const string = (value) => value === null || value === undefined ? 'None' : Strin
 const usernameOf = (value) => value.replace(/^@+/, '').toLowerCase();
 const textOf = (message) => String(first(message.text, message.caption) ?? '');
 const entitiesOf = (message) => first(message.entities, message.caption_entities);
+function displayName(sender) {
+    const name = [sender.first_name, sender.last_name].map(part => typeof part === 'string' ? part.trim() : '').filter(Boolean).join(' ');
+    const username = typeof sender.username === 'string' ? sender.username.trim() : '';
+    return name || (username ? '@' + username : null);
+}
 function integer(value) {
     if (typeof value === 'number')
         return Number.isFinite(value) ? Math.trunc(value) : null;
@@ -179,8 +185,11 @@ export function normalizeTelegramMessage(update, options) {
     const candidate = object(message.reply_to_message) ? message.reply_to_message : null;
     const reply = candidate && (candidate.chat === undefined || object(candidate.chat) && string(candidate.chat.id) === string(chat.id))
         ? candidate : null;
-    const replySender = reply && object(reply.from) ? reply.from : null;
-    const mentioned = native || command !== null || !!(replySender && string(replySender.id) === botPlatformId);
+    // 代发消息的 from 可能是 Telegram 兼容账号，不能当作原作者或当前机器人。
+    const senderChat = reply && object(reply.sender_chat) ? reply.sender_chat : null;
+    const replySender = reply && !senderChat && object(reply.from) ? reply.from : null;
+    const self = !!botPlatformId && replySender?.id != null && string(replySender.id) === botPlatformId;
+    const mentioned = native || command !== null || self;
     const other = otherMentionFacts(message, botPlatformId, options.botUsername), attention = attentionMentionFacts(message, botPlatformId, options.botUsername);
     const chatId = String(first(chat.id) ?? ''), messageId = String(first(message.message_id) ?? '');
     const key = (id) => `${options.botId}:${chatId}:${string(id)}`;
@@ -189,11 +198,14 @@ export function normalizeTelegramMessage(update, options) {
     if (!quotedText && quotedMedia)
         quotedText = `[${quotedMedia.media_type} 附件]`;
     const replyId = reply?.message_id != null ? string(reply.message_id) : null;
-    const firstName = String(first(sender.first_name) ?? '').trim(), lastName = String(first(sender.last_name) ?? '').trim();
+    if (chat.type !== 'private' && quotedText) {
+        const author = senderChat ? senderChat.title || displayName(senderChat) : replySender && displayName(replySender);
+        quotedText = attributedQuote([...quotedText].slice(0, 2000).join(''), author, self) ?? quotedText;
+    }
     return {
         platform: 'telegram', channel_id: options.botId, bot_id: options.botId, owner_user_id: options.ownerId,
         chat_type: chat.type === 'private' ? 'c2c' : 'group', chat_id: chatId, platform_user_id: string(sender.id),
-        platform_user_name: [firstName, lastName].filter(Boolean).join(' ') || (sender.username ? `@${string(sender.username)}` : null),
+        platform_user_name: displayName(sender),
         message_id: messageId, platform_message_id: messageId, platform_event_id: String(first(update.update_id) ?? ''), text: content, attention_raw_text: text,
         attachments: media ? [{ ...media, source_attachment_index: 0 }] : [],
         quoted_attachments: quotedMedia && replyId !== null ? [{ ...quotedMedia, source_platform_message_id: key(replyId), source_attachment_index: 0 }] : [],
