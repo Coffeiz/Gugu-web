@@ -58,6 +58,7 @@ export interface ParsedFeishuMessage {
     mediaItems: FeishuMediaRequirement[];
     /** Host先消费凭据输入，再下载媒体和远程引用；不能把预检输入提前持久化。 */
     preflight: ObjectValue;
+    appId: string;
     quoteRequest: {
         messageId: string;
         cardContentType: 'user_card_content';

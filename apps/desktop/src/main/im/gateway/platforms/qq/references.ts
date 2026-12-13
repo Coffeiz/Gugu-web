@@ -4,7 +4,7 @@ import { QQ_FACE_PENDING_MS, QQ_REFERENCE_TTL_SECONDS, type QqEmojiRef } from '@
 import { createEncryptedDesktopStore } from '../../../../auth/store.js'
 
 type Entry = Record<string, unknown>
-type Stored = { expires: number; entry: Entry; attachments?: Record<number, string> }
+type Stored = { expires: number; entry: Entry; attachmentOwner?: string; attachments?: Record<number, string> }
 type Face = { expires: number; refs: QqEmojiRef[] }
 type State = { references: Record<string, Stored>; queued: Record<string, Face>; paired: Record<string, Face> }
 
@@ -36,6 +36,14 @@ export function createDesktopQqReferences(directory: string, encryption: Paramet
     ])).digest('hex')
     return prefix + createHash('sha256').update(id).digest('hex')
   }
+  // 同群成员共享原文与作者。附件和分离表情仍按原发送者隔离。
+  const referenceKey = (scope: ImConversationScope, index: string) =>
+    scope.chatType === 'group' && scope.chatId ? key({ ...scope, platformUserId: '' }, index) : key(scope, index)
+  function ownReference(state: State, scope: ImConversationScope, index: string) {
+    const shared = state.references[referenceKey(scope, index)]
+    if (!shared) return state.references[key(scope, index)]
+    return !shared.attachmentOwner || shared.attachmentOwner === scope.platformUserId ? shared : undefined
+  }
   function cap(entries: Record<string, unknown>, limit: number) {
     const keys = Object.keys(entries)
     const overflow = keys.length - limit
@@ -44,31 +52,35 @@ export function createDesktopQqReferences(directory: string, encryption: Paramet
   return {
     remember(scope: ImConversationScope, index: string, entry: Entry, signal: AbortSignal) {
       return access(signal, true, (state, time) => {
-        const id = key(scope, index)
-        const attachments = state.references[id]?.attachments
+        const id = referenceKey(scope, index)
+        const attachments = ownReference(state, scope, index)?.attachments
         delete state.references[id]
-        const { content, sender_id, sender_is_bot } = entry
-        state.references[id] = { expires: time + QQ_REFERENCE_TTL_SECONDS * 1000, entry: { content, sender_id, sender_is_bot }, attachments }
+        const { content, sender_id, sender_is_bot, sender_name } = entry
+        state.references[id] = {
+          expires: time + QQ_REFERENCE_TTL_SECONDS * 1000,
+          entry: { content, sender_id, sender_is_bot, sender_name },
+          attachmentOwner: scope.platformUserId, attachments,
+        }
         cap(state.references, 2_000)
       })
     },
     read(scope: ImConversationScope, index: string, signal: AbortSignal) {
       return access(signal, false, state => {
-        const stored = state.references[key(scope, index)]
+        const stored = state.references[referenceKey(scope, index)] ?? state.references[key(scope, index)]
         if (!stored) return null
-        const indices = Object.keys(stored.attachments ?? {}).map(Number)
+        const indices = Object.keys(ownReference(state, scope, index)?.attachments ?? {}).map(Number)
         const attachments = Array.from({ length: Math.max(-1, ...indices) + 1 }, () => ({}))
         return { ...stored.entry, attachments }
       })
     },
     rememberAttachments(scope: ImConversationScope, index: string, items: Record<number, string>, signal: AbortSignal) {
       return access(signal, true, state => {
-        const source = state.references[key(scope, index)]
+        const source = ownReference(state, scope, index)
         if (source) source.attachments = items
       })
     },
     attachment(scope: ImConversationScope, index: string, fileIndex: number, signal: AbortSignal) {
-      return access(signal, false, state => state.references[key(scope, index)]?.attachments?.[fileIndex] ?? null)
+      return access(signal, false, state => ownReference(state, scope, index)?.attachments?.[fileIndex] ?? null)
     },
     queueFace(scope: ImConversationScope, eventId: string, refs: readonly QqEmojiRef[], signal: AbortSignal) {
       return access(signal, true, (state, time) => {

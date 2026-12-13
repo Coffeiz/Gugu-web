@@ -52,6 +52,7 @@ export interface QqInboundPayload extends ObjectValue {
 export interface ParsedQqMessage {
     payload: QqInboundPayload;
     rawText: string;
+    quoteName?: string;
     preflight: ObjectValue;
     mediaItems: QqMediaRequirement[];
     /** Host用完整scope查询引用索引，不能按裸ref ID跨群或跨Bot查找。 */

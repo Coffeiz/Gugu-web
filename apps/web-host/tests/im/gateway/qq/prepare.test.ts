@@ -12,9 +12,9 @@ import { createPlatformMedia } from '../../../../src/modules/im/gateway/media/pl
 const owner = '11111111-1111-4111-8111-111111111111', master = 'synthetic-reference-master'
 const scope: ImAttachmentScope = { ownerId: owner, botId: '4', platform: 'qq', chatType: 'group', chatId: 'group-a', platformUserId: 'member-a' }
 const signal = new AbortController().signal
-function parsed(id: string, content: string, options: { sender?: string; group?: string; reference?: string; attachments?: unknown[]; private?: boolean } = {}) {
+function parsed(id: string, content: string, options: { nickname?: string; sender?: string; group?: string; reference?: string; attachments?: unknown[]; private?: boolean } = {}) {
   return parseQqMessage(options.private ? 'C2C_MESSAGE_CREATE' : 'GROUP_MESSAGE_CREATE', { id, content,
-    author: { user_openid: options.sender || 'member-a', bot: false }, group_openid: options.group || 'group-a', attachments: options.attachments || [],
+    author: { member_nickname: options.nickname, username: options.nickname && '平台名', user_openid: options.sender || 'member-a', bot: false }, group_openid: options.group || 'group-a', attachments: options.attachments || [],
     message_scene: { ext: [{ key: 'msg_idx', value: `idx-${id}` }, ...(options.reference ? [{ key: 'ref_msg_idx', value: options.reference }] : [])] },
   }, { ownerId: owner, botId: '4' })!
 }
@@ -42,10 +42,10 @@ test('已接收的 QQ 图片按原文标记还原顺序，旧消息与无位置�
 })
 test('同群引用他人恢复正文/附件和reply sender；重建prepare服务仍读同scope加密索引', async () => {
   const f = fixture()
-  await f.prepare.prepare(scope, parsed('one', '合成原消息', { attachments: [{ url: 'https://cdn.example.test/file?sign=synthetic', filename: '合成.png' }] }), signal)
+  await f.prepare.prepare(scope, parsed('one', '合成原消息', { nickname: '小北', attachments: [{ url: 'https://cdn.example.test/file?sign=synthetic', filename: '合成.png' }] }), signal)
   const reopened = createQqMessagePreparer({ redis: f.db.redis, secretKey: master, now: f.db.now, authorize: async () => true, transport: f.transport })
   const reply = await reopened.prepare({ ...scope, platformUserId: 'member-b' }, parsed('reply', '引用它', { sender: 'member-b', reference: 'idx-one' }), signal)
-  assert.equal(reply?.payload.quoted_text, '合成原消息'); assert.equal(reply?.payload.reply_target_sender_id, 'member-a')
+  assert.equal(reply?.payload.quoted_text, '发送者：小北\n合成原消息'); assert.equal(reply?.payload.reply_target_sender_id, 'member-a')
   assert.equal(reply?.payload.reply_target_is_bot, false)
   assert.equal(reply?.mediaItems[0]?.source, 'quote'); assert.equal(reply?.mediaItems[0]?.sourcePlatformMessageId, 'idx-one')
   const inlineText = parseQqMessage('GROUP_AT_MESSAGE_CREATE', {
@@ -54,7 +54,7 @@ test('同群引用他人恢复正文/附件和reply sender；重建prepare服务
     quote: { content: 'QQ 内联引用正文' },
   }, { ownerId: owner, botId: scope.botId })!
   const prepared = await reopened.prepare({ ...scope, platformUserId: 'member-b' }, inlineText, signal)
-  assert.equal(prepared?.payload.quoted_text, 'QQ 内联引用正文')
+  assert.equal(prepared?.payload.quoted_text, '发送者：小北\nQQ 内联引用正文')
   assert.equal(prepared?.mediaItems[0]?.item.url, 'https://cdn.example.test/file?sign=synthetic')
   assert.equal(f.requests.length, 0); assert.ok(!JSON.stringify(f.db.calls).includes('合成原消息'))
   const otherGroup = await reopened.prepare({ ...scope, chatId: 'group-b' }, parsed('other', '引用', { group: 'group-b', reference: 'idx-one' }), signal)

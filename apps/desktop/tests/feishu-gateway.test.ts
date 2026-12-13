@@ -35,11 +35,15 @@ it('飞书桌面只登记绑定用户私聊，撤权后拒绝入站', async () =
         if (request.url.includes('img_missing')) return { status: 404, headers: {}, body: (async function* () {})(), cancel() {} }
         return { status: 200, headers: {}, body: (async function* () { yield jpeg })(), cancel() {} }
       }
+      if (request.url.endsWith('/open-apis/contact/v3/users/ou_peer?user_id_type=open_id')) {
+        const profile = { code: 0, data: { user: { open_id: 'ou_peer', name: '小北' } } }
+        return { status: 200, headers: {}, body: (async function* () { yield Buffer.from(JSON.stringify(profile)) })(), cancel() {} }
+      }
       const parent = /\/messages\/(om_parent|om_other)$/.exec(new URL(request.url).pathname)?.[1]
       if (parent) {
         const response = { code: 0, data: { items: [{
           chat_id: parent === 'om_parent' ? feishuPrivateMessage.message.chat_id : 'oc_other',
-          message_id: parent, msg_type: 'text', body: { content: '{"text":"引用内容"}' },
+          message_id: parent, sender: { id: 'ou_peer', id_type: 'open_id', sender_type: 'user' }, msg_type: 'text', body: { content: '{"text":"引用内容"}' },
         }] } }
         return { status: 200, headers: {}, body: (async function* () { yield Buffer.from(JSON.stringify(response)) })(), cancel() {} }
       }
@@ -148,7 +152,7 @@ it('飞书桌面只登记绑定用户私聊，撤权后拒绝入站', async () =
     expect(transcribe).toHaveBeenCalledOnce()
     expect(admit).toHaveBeenCalledTimes(3)
     expect(admit).toHaveBeenNthCalledWith(1, expect.objectContaining({ platform: 'feishu', ownerId: 'desktop' }), expect.stringMatching(/^[a-f0-9]{64}$/), expect.objectContaining({
-      eventId: feishuPrivateMessage.message.message_id, text: feishuPrivateText, quotedText: '引用内容',
+      eventId: feishuPrivateMessage.message.message_id, text: feishuPrivateText, quotedText: '发送者：小北\n引用内容',
       scope: expect.objectContaining({ platform: 'feishu', chatType: 'c2c', platformUserId: bot.userId }),
     }), feishuPrivateMessage.message.chat_id, expect.objectContaining({ files: [], authorize: expect.any(Function) }))
   } finally { await gateway.stop() }

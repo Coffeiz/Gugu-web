@@ -15,6 +15,8 @@ const base = 'https://open.feishu.cn';
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const segment = '[A-Za-z0-9_-]{1,256}';
 function operation(method, path) {
+    if (method === 'GET' && /^\/open-apis\/contact\/v3\/users\/ou_[A-Za-z0-9_-]{1,128}\?user_id_type=open_id$/.test(path))
+        return 'identity';
     if (method === 'GET' && path === '/open-apis/bot/v3/info')
         return 'identity';
     if (method === 'POST' && /^\/open-apis\/im\/v1\/messages\?receive_id_type=(chat_id|open_id|user_id|union_id|email)$/.test(path))

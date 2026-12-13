@@ -166,7 +166,15 @@ it('桌面 QQ 引用与表情配对按连接隔离，并在重开后保留', asy
     await first.rememberAttachments(scope, 'index', { 2: 'a'.repeat(32) }, signal)
     await first.queueFace(scope, 'face', refs, signal)
     expect(await first.takeFace(other, 'picture', signal)).toEqual([])
+    const group = { ...scope, chatType: 'group', chatId: 'g1' } as const
+    const peer = { ...group, platformUserId: 'member-b' }
+    await first.remember(group, 'original', { sender_id: 'user', sender_name: '小北', content: '群消息' }, signal)
+    await first.rememberAttachments(group, 'original', { 0: 'b'.repeat(32) }, signal)
     const second = open()
+    expect(await second.read(peer, 'original', signal)).toMatchObject({ sender_name: '小北', content: '群消息', attachments: [] })
+    expect(await second.read({ ...peer, chatId: 'g2' }, 'original', signal)).toBeNull()
+    expect(await second.attachment(peer, 'original', 0, signal)).toBeNull()
+    expect(await second.attachment(group, 'original', 0, signal)).toBe('b'.repeat(32))
     expect(await second.read(scope, 'index', signal)).toMatchObject({ content: '测试引用' })
     expect(await second.read(other, 'index', signal)).toBeNull()
     await second.remember(scope, 'index', { content: '测试引用', sender_id: 'user' }, signal)

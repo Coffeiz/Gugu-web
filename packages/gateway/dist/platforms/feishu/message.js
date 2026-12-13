@@ -61,8 +61,9 @@ export function extractFeishuCardText(value) {
 export function parseFeishuQuoteFacts(message, botOpenId) {
     if (!object(message))
         return { text: null, sender_id: null, sender_is_bot: null, platform_sent_ms: null };
-    const sender = object(message.sender) && object(message.sender.sender_id) ? message.sender.sender_id : {};
-    const senderId = string(sender.open_id) || null;
+    const sender = object(message.sender) ? message.sender : {};
+    const nested = object(sender.sender_id) ? sender.sender_id : {};
+    const senderId = string(sender.id) || string(nested.open_id) || null;
     const timestamp = integer(message.create_time);
     const facts = { text: null, sender_id: senderId, sender_is_bot: senderId && botOpenId ? senderId === botOpenId : null, platform_sent_ms: timestamp !== null && timestamp > 0 ? timestamp : null };
     if (message.msg_type === 'text' || message.msg_type === 'interactive') {
@@ -215,7 +216,7 @@ export function parseFeishuEvent(raw, options) {
         native_bot_mentioned: mentions.current, mentions_other_bot: mentions.otherBot, mentions_other_member: mentions.otherMember,
         has_unresolved_mention: mentions.unresolved, bot_mentioned: mentions.botMentioned, group_mentioned: mentions.botMentioned,
         processable_media: false, attachments: [] };
-    return { kind: 'message', payload, mediaItems, quoteRequest: parentId ? { messageId: parentId, cardContentType: 'user_card_content' } : null,
+    return { kind: 'message', payload, mediaItems, appId: options.appId, quoteRequest: parentId ? { messageId: parentId, cardContentType: 'user_card_content' } : null,
         preflight: { platform: 'feishu', channel_id: options.botId, owner_user_id: options.ownerId, platform_user_id: senderId,
             chat_id: chatType === 'group' ? chatId : null, chat_type: chatType, message_id: messageId, text: preflightText,
             attachments: messageType === 'text' ? [] : [{ pending_media: true }] } };

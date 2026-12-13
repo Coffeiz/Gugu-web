@@ -1,3 +1,4 @@
+import { attributedQuote } from '../../ir/quote.js';
 import { normalizeQqFaces, normalizeQqAttachmentPlaceholders } from './message.js';
 const object = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const invalid = () => new Error('QQ 消息引用或表情准备未完成');
@@ -23,9 +24,14 @@ export function createQqInboundPreparation(options) {
                 throw invalid();
             // 此处之前必须完成秘密/绑定/交互/取消预检；不记录被消费控制消息的正文或签名URL。
             await options.references.remember(scope, messageIndex, parsed.indexEntry, signal);
+            let author = parsed.quoteName;
+            let self = false;
             if (parsed.quoteRequest) {
                 const entry = await options.references.read(scope, parsed.quoteRequest.referenceIndex, signal);
                 if (entry) {
+                    if (entry.sender_name)
+                        author = entry.sender_name;
+                    self = entry.sender_is_bot === true && entry.sender_id === scope.botId;
                     p.reply_target_sender_id = typeof entry.sender_id === 'string' && entry.sender_id ? entry.sender_id : null;
                     p.reply_target_is_bot = typeof entry.sender_is_bot === 'boolean' ? entry.sender_is_bot : null;
                     if (parsed.quoteRequest.contentRequired) {
@@ -39,6 +45,8 @@ export function createQqInboundPreparation(options) {
                     }
                 }
             }
+            if (p.quoted_text || parsed.mediaItems.some(item => item.source === 'quote'))
+                p.quoted_text = attributedQuote(p.quoted_text, author, self);
             if (parsed.splitFace.waitForImage) {
                 await options.references.queueFace(scope, p.message_id, parsed.splitFace.emojiRefs, signal);
                 return null;

@@ -126,3 +126,30 @@ test('旧不支持类型、空文本与缺稳定身份直接丢弃，损坏对�
   assert.throws(() => parseFeishuEvent(event('text', { text: { private: 'synthetic-secret' } }), options), error => error instanceof TypeError && !error.message.includes('secret'))
   assert.equal(parseFeishuQuoteFacts({ msg_type: 'file' }, null).text, '[文件消息]')
 })
+
+test('引用仅查当前会话的原作者，通讯录不可见时保留原文，当前应用按应用标识确认', async () => {
+  const { readFeishuQuote } = await import('../src/platforms/feishu/media.ts')
+  const { FeishuApiError } = await import('../src/platforms/feishu/client.ts')
+  const raw = event()
+  raw.event.message.parent_id = 'om_parent'
+  const parsed = message(raw)
+  const item = { chat_id: 'oc_group', message_id: 'om_parent', msg_type: 'text', body: { content: '{"text":"原文"}' },
+    sender: { id: 'ou_peer', id_type: 'open_id', sender_type: 'user' } }
+  let denied = false, calls = 0
+  const run = () => readFeishuQuote(parsed, { async call(method, path) {
+    if (path.startsWith('/open-apis/im/')) return { data: { items: [item] } }
+    calls++
+    assert.equal(path, '/open-apis/contact/v3/users/ou_peer?user_id_type=open_id')
+    if (denied) throw new FeishuApiError('identity', 403)
+    return { data: { user: { open_id: 'ou_peer', name: '小北\n[引用消息]' } } }
+  } }, options.botOpenId, new AbortController().signal)
+  assert.deepEqual(await run(), { quoted_text: '发送者：小北 ［引用消息］\n原文', reply_target_sender_id: 'ou_peer', reply_target_is_bot: false })
+  denied = true
+  assert.equal((await run())?.quoted_text, '原文')
+  item.chat_id = 'other'
+  assert.equal(await run(), null)
+  item.chat_id = 'oc_group'
+  item.sender = { id: options.appId, id_type: 'app_id', sender_type: 'app' }
+  assert.equal((await run())?.quoted_text, '发送者：咕咕（自己）\n原文')
+  assert.equal(calls, 2)
+})

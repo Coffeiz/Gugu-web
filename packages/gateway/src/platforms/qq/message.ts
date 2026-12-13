@@ -79,13 +79,19 @@ function collectMedia(value: unknown): ObjectValue[] {
   walk(value, 0)
   return result
 }
-function directQuote(data: ObjectValue): { text: string; attachments: ObjectValue[] } {
+function displayName(author: ObjectValue, group: boolean) {
+  return [group && author.member_nickname, author.username, author.nickname]
+    .find((name): name is string => typeof name === 'string' && !!name.trim())?.trim() ?? ''
+}
+function directQuote(data: ObjectValue): { text: string; attachments: ObjectValue[]; name?: string } {
   let element = [data.message_reference, data.reference, data.quote].find(object)
+  let exact = !!element
   if (!element) {
     const elements = Array.isArray(data.msg_elements) ? data.msg_elements.filter(object) : []
     const reference = sceneValue(data, 'ref_msg_idx') || sceneValue(data, 'msg_ref_idx')
     if (reference) element = elements.find(item => text(item.msg_idx) === reference) || elements.find(item => text(item.msg_idx) !== sceneValue(data, 'msg_idx'))
   }
+  if (!exact && element) exact = text(element.msg_idx) === (sceneValue(data, 'ref_msg_idx') || sceneValue(data, 'msg_ref_idx'))
   if (!element) return { text: '', attachments: [] }
   const body = text(element.content || element.text || '').trim().replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
   const items = [...(Array.isArray(element.attachments) ? element.attachments.filter(object) : []), ...collectMedia(element)]
@@ -95,7 +101,7 @@ function directQuote(data: ObjectValue): { text: string; attachments: ObjectValu
     if (item.url) seen.add(item.url)
     return true
   }).map(item => ({ ...item }))
-  return { text: body, attachments }
+  return { text: body, attachments, name: exact && object(element.author) ? displayName(element.author, !!data.group_openid) : '' }
 }
 function mentions(data: ObjectValue, group: boolean) {
   if (!group) return { current: false, otherBot: false, otherMember: false, unresolved: false, botId: '' }
@@ -141,6 +147,7 @@ export interface QqInboundPayload extends ObjectValue {
 export interface ParsedQqMessage {
   payload: QqInboundPayload
   rawText: string
+  quoteName?: string
   preflight: ObjectValue
   mediaItems: QqMediaRequirement[]
   /** Host用完整scope查询引用索引，不能按裸ref ID跨群或跨Bot查找。 */
@@ -156,7 +163,7 @@ export function parseQqMessage(eventType: string, raw: unknown, options: { botId
   if (!options.botId || !options.ownerId) return invalid()
   const group = eventType !== 'C2C_MESSAGE_CREATE', author = object(raw.author) ? raw.author : {}
   const senderId = text(author.user_openid || (group ? author.member_openid : '') || author.id || '')
-  const senderName = text(author.username || author.nickname || '').trim(), chatId = group ? text(raw.group_openid) : ''
+  const senderName = displayName(author, group), chatId = group ? text(raw.group_openid) : ''
   const messageId = text(raw.id || '')
   if (!senderId || !messageId || group && !chatId) return null
   const rawText = text(raw.content || '').trim(), rawAttachments = Array.isArray(raw.attachments) ? raw.attachments : []
@@ -211,7 +218,7 @@ export function parseQqMessage(eventType: string, raw: unknown, options: { botId
       : false,
     mentions_other_member: facts.otherMember, has_unresolved_mention: facts.unresolved, reply_to_platform_message_id: reference || null,
     reply_target_sender_id: null, reply_target_is_bot: null }
-  return { payload, rawText, mediaItems, splitFace: { waitForImage, faceOnly, emojiRefs },
+  return { payload, rawText, ...(quote.name ? { quoteName: quote.name } : {}), mediaItems, splitFace: { waitForImage, faceOnly, emojiRefs },
     preflight: { platform: 'qq', channel_id: options.botId, owner_user_id: options.ownerId, platform_user_id: senderId, message_id: messageId,
       chat_type: chatType, chat_id: chatId || null, text: preflightBody, raw_text: rawText, attachments: rawAttachments.length ? [{ pending_media: true }] : [], emoji_refs: faceOnly ? emojiRefs : [] },
     quoteRequest: reference ? { referenceIndex: reference, chatType, chatId, senderId, contentRequired: !quote.attachments.length } : null,
