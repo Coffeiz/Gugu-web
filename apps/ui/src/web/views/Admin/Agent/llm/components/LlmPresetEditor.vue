@@ -1,6 +1,7 @@
 <template>
   <ModelSettingsDialog :show="visible && Boolean(draft)" :title="t(isNew ? 'adminLlmUi.newPreset' : 'adminLlmUi.editPreset')" width="620px"
     @close="$emit('close')" @after-close="$emit('after-close')">
+  <template v-if="draft">
   <div class="modal-field">
     <label>{{ t('adminLlmUi.provider') }}</label>
     <div class="provider-selection-row" :class="{ 'provider-selection-row--single': !childProviderOptions.length }">
@@ -116,6 +117,7 @@
   </div>
   <MultimodalCapabilities :model="draft" :dims="mediaDimensions" variant="admin" :probing="probingDim" :probe-label="t('adminLlmUi.detect')" :probing-label="t('adminLlmUi.detecting')" :title="t('adminLlmUi.capabilities')" :hint="t('llmExtraUi.multimodalHint')" @probe="$emit('probe-media', draft.id, $event)" />
   <div v-if="probeFeedback" class="llm-msg" :class="{ 'llm-msg--error': probeFeedback.isError }" role="status">{{ probeFeedback.text }}</div>
+  </template>
     <template #actions>
       <ActionButton type="button" fit variant="secondary" @click="$emit('close')">{{ t('adminLlmUi.cancel') }}</ActionButton>
       <ActionButton type="button" fit :disabled="saving" @click="$emit('save')">{{ t(saving ? 'adminLlmUi.saving' : 'adminLlmUi.save') }}</ActionButton>

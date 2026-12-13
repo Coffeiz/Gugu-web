@@ -8,6 +8,7 @@ defineProps<{
   openPaths: ReadonlySet<string>
   depth: number
 }>()
+defineSlots<{ default(props: { entry: PathFileEntry; depth: number }): unknown }>()
 const { t } = useI18n()
 </script>
 

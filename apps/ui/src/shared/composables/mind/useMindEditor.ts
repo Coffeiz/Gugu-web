@@ -27,7 +27,7 @@ export { MIND_REF_RE } from '@/utils/mindReferences'
 import { Extension, Node, mergeAttributes } from '@tiptap/core'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { TableKit } from '@tiptap/extension-table'
-import { Lexer } from 'marked'
+import { Lexer, type Tokens } from 'marked'
 import { Blockquote } from '@tiptap/extension-blockquote'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import ListItem from '@tiptap/extension-list-item'
@@ -323,7 +323,7 @@ function readTable(lines: string[], start: number) {
   while (lines[end]?.includes('|') && !/^\s*(?:```|>|#{1,6}\s|[-*+]\s|\d+\.\s)/.test(lines[end]!)) end++
   const token = Lexer.lex(lines.slice(start, end).join('\n'), { gfm: true })[0]
   if (token?.type !== 'table') return
-  return { table: token, end: start + token.raw.trimEnd().split('\n').length }
+  return { table: token as Tokens.Table, end: start + token.raw.trimEnd().split('\n').length }
 }
 
 export function markdownToDoc(md: string | null | undefined): MindDocNode {

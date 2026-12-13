@@ -45,8 +45,8 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.15.0
-      - name: 安装 Core 和共享文件包依赖
-        run: pnpm --filter @gugu/core... --filter @gugu/fs... install --frozen-lockfile
+      - name: 安装 Core、共享文件包及跨端 BYOK 测试依赖
+        run: pnpm --filter @gugu/core... --filter @gugu/fs... --filter @gugu/webui... install --frozen-lockfile
       - name: 分层清单、项目契约和双库进程测试
         run: |
           pnpm --filter @gugu/fs test
@@ -80,7 +80,7 @@ jobs:
           version: 10.15.0
       - name: 安装 Electron、Core 与现有前端依赖
         run: |
-          pnpm --filter gugu-desktop... --filter gugu-web... install --frozen-lockfile
+          pnpm --filter gugu-desktop... --filter gugu-web... --filter @gugu/webui... install --frozen-lockfile
           node apps/desktop/node_modules/electron/install.js
       - name: Core 快速层与 Node IPC（不依赖外部服务）
         run: |
@@ -88,6 +88,7 @@ jobs:
           pnpm --filter @gugu/core test:ipc
       - name: Electron Host、窗口/权限/生命周期/更新与故障回归
         run: |
+          pnpm --filter @gugu/auth build
           pnpm --filter @gugu/gateway build
           pnpm --filter gugu-desktop typecheck
           pnpm --filter gugu-desktop test

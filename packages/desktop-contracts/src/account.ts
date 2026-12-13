@@ -1,9 +1,7 @@
-import type { RemoteCreditBalances, OnlineDevices, RemoteAccountAction, RemoteAccountState, RemoteLoginInput, RemoteRegistrationInput, RemoteCapabilities } from '@gugu/auth/contracts'
+import type { RemoteCreditBalances, DeviceListResult, RemoteAccountAction, RemoteAccountState, RemoteLoginInput, RemoteRegistrationInput, RemoteCapabilities } from '@gugu/auth/contracts'
 import type { DesktopBridge as CoreDesktopBridge, DesktopNotification, DesktopReply } from '@gugu/core/desktop'
 
-export type DesktopOnlineDevices = OnlineDevices | {
-  localDevice: Pick<OnlineDevices['items'][number], 'device_id' | 'platform'>
-}
+export type DesktopOnlineDevices = DeviceListResult
 
 export interface DesktopAccountBridge {
   remoteCreditBalances(): Promise<DesktopReply<RemoteCreditBalances | null>>

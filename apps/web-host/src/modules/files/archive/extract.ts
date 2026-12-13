@@ -4,7 +4,6 @@ import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { createGunzip } from 'node:zlib'
 import * as tar from 'tar'
 import { MAX_ARCHIVE_ENTRIES, MAX_EXTRACT_BYTES, safeArchivePath, splitArchiveFilename } from './rules.js'
 
@@ -70,73 +69,44 @@ export async function extractZip(zipPath: string, stageDirectory: string): Promi
   return { members, skipped }
 }
 
-export async function extractTar(archivePath: string, stageDirectory: string, gzip: boolean): Promise<{ members: ExtractedMember[]; skipped: number }> {
-  const parser = new tar.Parser({ strict: true })
+export async function extractTar(archivePath: string, stageDirectory: string): Promise<{ members: ExtractedMember[]; skipped: number }> {
   const members: ExtractedMember[] = []
   let skipped = 0
   let count = 0
   let total = 0
   let actualTotal = 0
-  let failure: unknown
-  const entryTasks: Promise<void>[] = []
-  const done = new Promise<void>((resolve) => {
-    parser.on('error', (error) => { failure = error })
-    parser.on('end', resolve)
-    parser.on('entry', (entry) => {
-      const index = count++
-      if (count > MAX_ARCHIVE_ENTRIES) {
-        entry.resume()
-        parser.abort(new CoreError('conflict', '压缩包条目过多'))
-        return
-      }
-      let memberName: string
-      try { memberName = safeArchivePath(entry.path) }
-      catch (error) { entry.resume(); parser.abort(error as Error); return }
-      const directory = entry.type === 'Directory'
-      const file = entry.type === 'File'
-      const supported = directory || file
-      const size = file ? Number(entry.size) : 0
-      try {
-        if (!Number.isSafeInteger(size) || size < 0) throw new CoreError('invalid_request', '压缩包损坏')
-        if (supported && memberName) validateMemberName(memberName, directory)
-        total += size
-        if (total > MAX_EXTRACT_BYTES) throw new CoreError('conflict', '解压内容超过安全上限')
-      } catch (error) { entry.resume(); parser.abort(error as Error); return }
-      if (!supported || !memberName) {
-        skipped += supported ? 0 : 1
-        entry.resume()
-        return
-      }
-      if (directory) {
-        members.push({ archivePath: memberName, kind: 'folder', size: 0 })
-        entry.resume()
-        return
-      }
-      const stagedPath = path.join(stageDirectory, `tar-${index}`)
-      let actualFileTotal = 0
-      const meter = new Transform({ transform(chunk: Buffer, _encoding, callback) {
-        const actual = chunk.length
-        actualFileTotal += actual
-        actualTotal += actual
-        if (actualFileTotal > size || actualTotal > total || actualTotal > MAX_EXTRACT_BYTES)
-          return callback(new CoreError('conflict', '解压内容超过安全上限'))
-        callback(null, chunk)
-      } })
-      const entryTask = pipeline(entry, meter, createWriteStream(stagedPath, { flags: 'wx', mode: 0o600 }))
-        .then(async () => {
-          const info = await stat(stagedPath)
-          if (info.size !== size) throw new CoreError('invalid_request', '压缩包损坏')
-          members.push({ archivePath: memberName, kind: 'file', size: info.size, stagedPath })
-        })
-        .catch((error) => { failure = error; parser.abort(error as Error) })
-      entryTasks.push(entryTask)
-    })
-  })
-  const input = createReadStream(archivePath)
-  if (gzip) await pipeline(input, createGunzip(), parser)
-  else await pipeline(input, parser)
-  await done
-  await Promise.all(entryTasks)
-  if (failure) throw failure
+  // tar 8 按流识别 gzip。必须在迭代到下一项前读完当前条目。
+  for await (const entry of tar.entries(createReadStream(archivePath), { strict: true })) {
+    const index = count++
+    if (count > MAX_ARCHIVE_ENTRIES) throw new CoreError('conflict', '压缩包条目过多')
+    const memberName = safeArchivePath(entry.path)
+    const directory = entry.type === 'Directory'
+    if (!directory && entry.type !== 'File') {
+      skipped++
+      continue
+    }
+    const size = entry.size
+    if (!Number.isSafeInteger(size) || size < 0) throw new CoreError('invalid_request', '压缩包损坏')
+    total += size
+    if (total > MAX_EXTRACT_BYTES) throw new CoreError('conflict', '解压内容超过安全上限')
+    if (!memberName) continue
+    validateMemberName(memberName, directory)
+    if (directory) {
+      members.push({ archivePath: memberName, kind: 'folder', size: 0 })
+      continue
+    }
+    const stagedPath = path.join(stageDirectory, `tar-${index}`)
+    let actualFileTotal = 0
+    const meter = new Transform({ transform(chunk: Buffer, _encoding, callback) {
+      actualFileTotal += chunk.length
+      actualTotal += chunk.length
+      if (actualFileTotal > size || actualTotal > total || actualTotal > MAX_EXTRACT_BYTES)
+        return callback(new CoreError('conflict', '解压内容超过安全上限'))
+      callback(null, chunk)
+    } })
+    await pipeline(entry.body, meter, createWriteStream(stagedPath, { flags: 'wx', mode: 0o600 }))
+    if (actualFileTotal !== size) throw new CoreError('invalid_request', '压缩包损坏')
+    members.push({ archivePath: memberName, kind: 'file', size, stagedPath })
+  }
   return { members, skipped }
 }

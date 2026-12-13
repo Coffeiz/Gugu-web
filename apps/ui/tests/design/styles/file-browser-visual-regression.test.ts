@@ -295,7 +295,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
     expect(filesListRows).not.toContain(':where(.file-list .list-row')
     expect(filesListRows).toContain('[data-runtime-compact="true"] { overflow: hidden; }')
     expect(filesListRows).toContain('[data-runtime-compact="true"] > * { min-width: 0; }')
-    expect(filesListRows).toContain('[data-runtime-compact="true"]:is([data-list-columns="4"], [data-list-columns="5"]) > :nth-child(n+4) { overflow: hidden; }')
+    expect(filesListRows).toContain('[data-runtime-compact="true"]:is([data-path-list-row], [data-list-columns="5"]) > :nth-child(n+4) { overflow: hidden; }')
   })
 
   it('列表 compact proxy 只会收窄，窄项目文件区不会抓起一帧反向变宽', () => {

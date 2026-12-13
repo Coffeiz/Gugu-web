@@ -15,7 +15,8 @@ RUN --mount=type=cache,id=gugu-pnpm,target=/pnpm/store \
 
 # 沙盒运行根不包含应用代码、配置、密钥或编译工具。
 FROM debian:bookworm-slim AS sandbox-root
-RUN rm -rf /var/lib/apt/lists/* && mkdir -p /proc /dev /tmp
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* && mkdir -p /proc /dev /tmp
 
 FROM debian:bookworm-slim AS sandbox-build
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libseccomp-dev
@@ -28,7 +29,10 @@ RUN sh apps/web-host/deploy/bubblewrap/install-pty.sh \
 
 FROM node:26.13.1-bookworm-slim AS runtime
 # Gateway 的语音、图片和视频转换由服务进程调用，与 Agent Shell 的开关相互独立。
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg libatomic1 bubblewrap util-linux \
+# 依赖已在构建阶段安装，生产环境只运行 Node。
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+    && apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg libatomic1 bubblewrap util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && ffmpeg -version > /dev/null && ffprobe -version > /dev/null
 COPY --from=sandbox-root / /var/lib/gugu-sandbox/rootfs/

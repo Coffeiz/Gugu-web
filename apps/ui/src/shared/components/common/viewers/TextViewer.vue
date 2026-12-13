@@ -597,6 +597,10 @@ function applyScroll(el: HTMLElement | null) {
   el.scrollTop = max > 0 ? scrollFrac * max : 0
 }
 
+function focusMarkdownEditor() {
+  cmView.value?.focus()
+}
+
 async function startEdit() {
   captureScroll(tvScroll.value)
   taskCheckboxStates = captureTaskCheckboxStates()
@@ -610,7 +614,7 @@ async function startEdit() {
   if (loadSeq !== cmLoadSeq || !editing.value) return
   mdEditorReady.value = true
   await nextTick()
-  cmView.value?.focus()
+  if (loadSeq === cmLoadSeq && editing.value) focusMarkdownEditor()
 }
 function cancelEdit() {
   captureScroll(tvScroll.value)

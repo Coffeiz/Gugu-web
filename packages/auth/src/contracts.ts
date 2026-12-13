@@ -30,6 +30,9 @@ export const onlineDevicesSchema = z.object({
   })).max(50),
 })
 export type OnlineDevices = z.infer<typeof onlineDevicesSchema>
+export type DeviceListResult = OnlineDevices | {
+  localDevice: Pick<OnlineDevices['items'][number], 'device_id' | 'platform'>
+}
 
 export const remoteCreditBalancesSchema = z.object({
   membership: z.object({ plan: z.enum(['free', 'plus', 'pro', 'max']) }).optional(),

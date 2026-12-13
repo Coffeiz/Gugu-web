@@ -324,7 +324,7 @@ export function createWorkspaceFileReads(pool: Pick<Pool, 'query'>, storageRoot:
           await pipeline(archiveBytes(), createWriteStream(input, { flags: 'wx', mode: 0o600 }), { signal })
           const extracted = await (format === 'zip'
             ? extractZip(input, temporary)
-            : extractTar(input, temporary, /(?:\.tar\.gz|\.tgz)$/iu.test(path))).catch(error => {
+            : extractTar(input, temporary)).catch(error => {
             if (error instanceof CoreError) throw error
             throw new CoreError('invalid_request', '压缩包损坏')
           })
