@@ -51,8 +51,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
       - run: pnpm --filter @gugu/auth... run build
+      # 保持平台默认 Shell，Git Bash 的 tar 会把 Windows 盘符当成远程主机。
       - name: 构建真实应用与独立 Core
-        shell: bash
         run: pnpm --dir apps/desktop build ${{ !inputs.installers && '--dir' || '' }}
       - name: 真实应用创建、重启、收据与 Renderer 隔离
         shell: bash

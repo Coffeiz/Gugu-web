@@ -21,10 +21,10 @@ if (import.meta.main) {
   const files = globSync('**/*.test.ts', { cwd: new URL('tests/', root) })
   const isolated = JSON.parse(readFileSync(new URL('isolated.json', import.meta.url), 'utf8'))
   const [index, total] = process.argv.slice(2).map(Number)
-  // 首轮用进程启动成本和文件大小估算，后续可直接使用上轮报告中的毫秒数。
-  const timings = process.env.CI_TIMINGS ? JSON.parse(readFileSync(process.env.CI_TIMINGS, 'utf8')) : {}
+  // 慢文件按历史整秒估算，其他文件按启动成本和文件大小估算。
+  const timings = JSON.parse(readFileSync(process.env.CI_TIMINGS || new URL('weights.json', import.meta.url), 'utf8'))
   const groups = distribute(files, isolated, total, file =>
-    timings[file] ?? 900 + readFileSync(new URL('tests/' + file, root)).length / 10)
+    timings[file] ?? 900 + Math.min(3000, readFileSync(new URL('tests/' + file, root)).length / 10))
   const selected = groups[index]
   if (!selected?.length) throw Error('分片为空或编号无效')
   console.log('测试文件总数及各组数量', files.length, groups.map(g => g.length))
