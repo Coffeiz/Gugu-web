@@ -1,5 +1,7 @@
 # Agent SQLite 三表迁移草案
 
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 本文件仅为 SQL 审查材料，未注册到初始化或升级器，不能用于声称桌面 Agent 可运行。字段、可空性及索引对照 `backend/app/models/__init__.py` 中 ConversationSession、ConversationMessage、ConversationPendingQueue；现有 Core 刷新、会话查询和 pending queue 使用相同列名。ORM 的 Python 侧默认值并非数据库默认值，仅实际声明的 server_default 放入 SQL。调用方必须填写其余非空字段。
 
 - UUID 按 Python SQLite Uuid 表示为 32 位小写十六进制，边界转换有连字符的标准 UUID；现有 Core 队列代码采用此表示。布尔使用 0/1，整数的 JavaScript 读取必须保护安全整数范围。

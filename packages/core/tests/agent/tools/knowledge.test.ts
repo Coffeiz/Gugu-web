@@ -24,7 +24,7 @@ const scope = (ownerId = owner) => ({ identity: identity(ownerId), roundId: 'rou
   resolution: null, execute: async () => { throw new Error('知识读取不能执行宿主进程') } })
 const call = (input: unknown) => ({ id: 'knowledge-call', name: 'read_knowledge', input })
 
-it('round-trips Python Knowledge Markdown field order and microsecond timestamps', () => {
+it('round-trips Knowledge Markdown field order and microsecond timestamps', () => {
   const entry: AgentKnowledgeEntry = {
     id: 'knowledge-roundtrip', title: '回归', content: '正文\n第二行', topic: '知识', keywords: ['回滚'], description: '恢复时使用',
     scope: { type: 'owner', owner_user_id: owner, platform: '', bot_id: '', group_id: '', scope_id: '', project_id: '' },
@@ -71,7 +71,7 @@ describe('read_knowledge through the Core tool dispatcher', () => {
     })
   })
 
-  it('uses BM25 port, owner identity and the Python default limit, then merges chunks by entry', async () => {
+  it('uses BM25 port, owner identity and the default limit, then merges chunks by entry', async () => {
     expect(await registry.tools.dispatch(call({ keyword: '发布 回滚', owner_id: other }), scope())).toMatchObject({
       kind: 'completed', successful: true, value: { strategy: 'bm25', returned: 1, has_more: true,
         entries: [{ knowledge_id: 'k-1', content: '保留\n\n上一版本' }] },
@@ -79,7 +79,7 @@ describe('read_knowledge through the Core tool dispatcher', () => {
     expect(observed).toEqual([{ operation: 'search', current: identity(), keyword: '发布 回滚', scopeType: '', limit: 5 }])
   })
 
-  it('preserves Python handler errors, ID precedence and range checks without searching invalid input', async () => {
+  it('preserves handler errors, ID precedence and range checks without searching invalid input', async () => {
     const missing = await registry.tools.dispatch(call({}), scope())
     expect(missing).toMatchObject({ kind: 'completed', successful: false, executed: true,
       value: { error: expect.stringContaining('keyword') } })
@@ -153,7 +153,7 @@ describe('save_knowledge and update_knowledge through the Core tool dispatcher',
     } finally { writer.configure({}) }
   })
 
-  it('matches Python validation and partial update semantics without committing rejected input', async () => {
+  it('matches validation and partial update semantics without committing rejected input', async () => {
     let committed = 0
     const current: AgentKnowledgeEntry = {
       id: 'k-1', title: '原标题', content: '原正文', topic: '主题', keywords: ['原词'], description: '描述',

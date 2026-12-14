@@ -1,5 +1,5 @@
 import type {FastifyInstance,FastifyRequest,preHandlerHookHandler} from 'fastify'
-import {parsePythonInteger} from '../../../http/request.js'
+import {parseRequestInteger} from '../../../http/request.js'
 
 export interface SecretPromptCancelOptions{
  requireUser:preHandlerHookHandler
@@ -8,7 +8,7 @@ export interface SecretPromptCancelOptions{
 }
 export function registerSecretPromptCancelRoute(app:FastifyInstance,options:SecretPromptCancelOptions):void{
  app.post<{Params:{prompt_id:string}}>('/api/v1/agent/interactions/:prompt_id/secrets/cancel',{preHandler:options.requireUser},(request,reply)=>{
-  const id=parsePythonInteger(request.params.prompt_id)
+  const id=parseRequestInteger(request.params.prompt_id)
   if(id==null)return reply.code(422).send({detail:'交互标识无效'})
   return options.cancel(options.ownerIdFromRequest(request),id)
  })

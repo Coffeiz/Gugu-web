@@ -1,5 +1,7 @@
 # SESSION #388 Responses 回退 400 与 LoopScope 用量归零
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 现象
 
 SESSION #388 的 Responses 请求被上游以 HTTP 400 拒绝，后端记录“Responses 完整请求不兼容”，随后同一 run 回退到 Chat Completions。后台 run 的 usage/cache 统计大多为 0，与模型实际完成回退回答的情况不符。

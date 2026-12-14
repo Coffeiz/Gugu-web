@@ -18,7 +18,7 @@ export function renderSmtpDraftMessage(draft:EmailPreviewDraft):SmtpTestMessage 
  const images=emailTemplateImages(draft.theme === 'dark' ? 'dark' : 'light', normalizeThemePalette(draft.palette))
  let html=rendered.html
  for(const image of images) html=html.replaceAll(`data:image/png;base64,${image.base64}`,`cid:${image.cid}`)
- // Python _build_msg 去掉文档包装，并过滤模板中不在邮件白名单内的静态CSS。
+ // 去掉文档包装，并过滤模板中未获邮件允许的静态 CSS。
  const properties=new Set('background background-color border border-bottom border-left border-radius border-top color display color-scheme font-family font-size font-weight height line-height margin max-height max-width object-fit overflow padding text-align text-decoration width filter'.split(' '))
  html=html.replace(/<style>[\s\S]*?<\/style>/gi,'').replace(/<!doctype html>|<\/?(?:html|head|body)\b[^>]*>/gi,'').replace(/style="([^"]*)"/g,(_,style:string)=>{
   const safe=style.split(';').flatMap(declaration=>{const colon=declaration.indexOf(':');if(colon<0)return [];const key=declaration.slice(0,colon).trim(),value=declaration.slice(colon+1).trim();return properties.has(key)&&value?[`${key}:${value}`]:[]}).join(';')

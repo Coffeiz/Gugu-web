@@ -122,7 +122,7 @@ function noteCapturedAt(value: unknown, now: Date): Date {
   return capturedAt
 }
 
-/** 保持 Python MindNoteCreate 的默认值、字段校验和未来日期边界。 */
+/** 保持 MindNoteCreate 的默认值、字段校验和未来日期边界。 */
 export function prepareMindNoteCreate(value: unknown, now = new Date()): MindNoteCreateInput {
   const body = payloadRecord(value)
   const contentMd = noteContent(value)

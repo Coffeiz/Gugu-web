@@ -1,5 +1,7 @@
 # Node Agent 群聊历史 mention 昵称投影
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 背景
 
 Python `GET /api/v1/agent/sessions/{session_id}/messages` 会把群聊正文和引用原文中的已知平台 mention ID 转成可读昵称。Node 历史 adapter 之前直接向前端暴露原始 ID，导致群聊历史和 Python 行为不一致。

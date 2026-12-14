@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createApp } from '../../../src/app.js'
 import { signedUserToken } from '../../helpers/auth.js'
 
-test('DELETE 全部暂存附件只清当前 owner 并返回 Python deleted 数量', async () => {
+test('DELETE 全部暂存附件只清当前 owner 并返回 deleted 数量', async () => {
   const secret = 'synthetic-attachment-clear-secret'
   const owner = 'cfa94a82-62d0-44a3-88bc-8c0cf37e5085'
   const owners: string[] = []

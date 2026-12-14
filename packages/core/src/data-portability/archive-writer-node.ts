@@ -21,7 +21,7 @@ function encrypt(key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, aad:
   return Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()])
 }
 
-/** 以 Python EncryptedArchiveWriter 的 GUGUPV1 分块格式加密原始上传流。 */
+/** 以 GUGUPV1 分块格式加密原始上传流。 */
 export async function* encryptDataImportUpload(
   source: AsyncIterable<Uint8Array>,
   secretKey: string,

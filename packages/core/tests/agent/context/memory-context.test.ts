@@ -5,7 +5,7 @@ import { loadAgentMemoryContext } from '../../../src/agent/memory/context.js'
 const owner = 'f17421a3-8520-4c8b-92e5-736882f4bd82'
 
 describe('Agent 记忆上下文读取', () => {
-  it('按 Python read_memory 聚合 owner 记忆字段并尊重直注入上限', async () => {
+  it('按 read_memory 聚合 owner 记忆字段并尊重直注入上限', async () => {
     const files: Record<string, string> = {
       [`${owner}/.agent/memories/profile.json`]: JSON.stringify([
         { type: 'name', text: '小北', ts: 1 },

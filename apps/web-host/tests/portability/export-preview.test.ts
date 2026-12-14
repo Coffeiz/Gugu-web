@@ -1,31 +1,51 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {randomUUID} from 'node:crypto'
-import {mkdtemp,writeFile,rm} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
-import {join,resolve} from 'node:path'
-import {execFileSync} from 'node:child_process'
-import {Pool} from 'pg'
-import {createPostgresRuntime} from '@gugu/core/data'
-import {createDataExportPreviewReader} from '@gugu/core/data-portability/export-preview'
-test('导出预览正式PG全模型排除非迁移类别后与历史实现等价，隔离关联owner/草稿引用，统计墓碑与字节且不写数据',async()=>{
- const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(url);assert.ok(python)
- const schema=`export_preview_${randomUUID().replaceAll('-','')}`,owner=randomUUID(),other=randomUUID(),root=await mkdtemp(join(tmpdir(),'export-preview-')),path=join(root,'override.json'),admin=new Pool({connectionString:url,max:1});await admin.query(`CREATE SCHEMA "${schema}"`)
- const pool=new Pool({connectionString:url,options:`-c search_path=${schema}`,max:1}),runtime=await createPostgresRuntime({url,schema});await writeFile(path,JSON.stringify({secret_key:'synthetic-export-preview-key'}))
- const env={...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:join(root,'absent.env'),GUGU_CONFIG_OVERRIDE_FILE:path,TEST_SCHEMA:schema,TEST_OWNER:owner,TEST_OTHER:other}
- const bridge=(action:string,who=owner)=>JSON.parse(execFileSync(python,[resolve('tests/portability/fixtures/export_preview_python.py'),action],{cwd:resolve('../../backend'),env:{...env,TEST_OWNER:who,TEST_OTHER:who===owner?other:owner},encoding:'utf8',timeout:20000}))
- function legacyPortablePreview(id = owner) {
-  const preview = bridge('preview', id)
-  for (const category of ['files', 'feedback', 'workspaces', 'connections']) delete preview.categories[category]
-  return preview
- }
- try{
-  bridge('setup');const read=createDataExportPreviewReader(runtime.db),expected=legacyPortablePreview();assert.deepEqual(await read(owner),expected);assert.deepEqual(await read(other),legacyPortablePreview(other));assert.equal('files' in (await read(owner)).categories,false);assert.equal(expected.categories.conversations.bytes,8);assert.equal(expected.categories.account.records,1);assert.equal(expected.categories.archive_docs.records,0)
-  bridge('cross')
-  assert.deepEqual(await read(owner),legacyPortablePreview());assert.equal((await read(owner)).categories.conversations.bytes,8);assert.equal((await read(owner)).categories.im_memory.records,2)
-  await pool.query("UPDATE conversation_pending_queues SET items='[]'::json WHERE user_id=$1",[owner]);assert.deepEqual(await read(owner),legacyPortablePreview());assert.equal((await read(owner)).categories.conversations.bytes,3)
-  await pool.query("UPDATE conversation_pending_queues SET items='\"legacy-json-string\"'::json WHERE user_id=$1",[owner]);assert.deepEqual(await read(owner),legacyPortablePreview())
-  bridge('large');assert.deepEqual(await read(owner),legacyPortablePreview());assert.equal((await read(owner)).categories.conversations.bytes,10)
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM data_portable_identities')).rows[0].n,0);assert.equal((await pool.query('SELECT count(*)::int AS n FROM data_export_jobs')).rows[0].n,0)
- }finally{await runtime.close();await pool.end();await admin.query(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();await rm(root,{recursive:true,force:true})}
+import { randomUUID } from 'node:crypto'
+import { Pool } from 'pg'
+import { createPostgresRuntime } from '@gugu/core/data'
+import { createDataExportPreviewReader } from '@gugu/core/data-portability/export-preview'
+import { seedPreview } from '../helpers/portable-preview.js'
+
+const url = process.env.GUGU_WEBUI_TEST_DATABASE_URL
+
+test('导出预览按用户统计引用的附件和记忆，过滤未用草稿及跨用户来源，跨页不丢记录', { skip: !url && '需要隔离 PG' }, async () => {
+  const schema = `export_preview_${randomUUID().replaceAll('-', '')}`
+  const owner = randomUUID(), other = randomUUID()
+  const admin = new Pool({ connectionString: url })
+  await admin.query(`CREATE SCHEMA "${schema}"`)
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  const runtime = await createPostgresRuntime({ url: url!, schema })
+  try {
+    const message = await seedPreview(pool, owner, other)
+    const read = createDataExportPreviewReader(runtime.db)
+    const preview = await read(owner)
+    assert.equal(preview.format_version, '1.0')
+    assert.deepEqual(preview.categories.conversations, { records: 4, bytes: 3 })
+    assert.equal(preview.categories.drafts.bytes, 5)
+    assert.equal(preview.categories.drafts.bytes + preview.categories.conversations.bytes, 8)
+    assert.equal(preview.categories.account.records, 1)
+    assert.equal(preview.categories.archive_docs.records, 0)
+    assert.equal(preview.categories.im_memory.records, 2)
+    assert.equal((await read(other)).categories.im_memory.records, 0)
+    assert.equal('files' in (await read(other)).categories, false)
+    await assert.rejects(pool.query('UPDATE conversation_pending_queues SET items=$2::json WHERE user_id=$1',
+      [owner, JSON.stringify('非数组')]), { code: '23514' })
+    await pool.query("UPDATE conversation_pending_queues SET items='[]'::json WHERE user_id=$1", [owner])
+    assert.deepEqual((await read(owner)).categories.conversations, { records: 3, bytes: 3 })
+    await pool.query(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,state,size)
+      SELECT 'orphan-' || n,$1,'synthetic-' || n,'draft',999 FROM generate_series(1,510) n`, [owner])
+    await pool.query("INSERT INTO chat_attachments(attach_id,user_id,storage_key,state,message_id,size) VALUES ('tail',$1,'tail','attached',$2,7)", [owner, message])
+    assert.deepEqual((await read(owner)).categories.conversations, { records: 4, bytes: 10 })
+    await pool.query(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,state,message_id,size)
+      VALUES ('quote',$1,'synthetic-sent','attached',$2,3)`, [owner, message])
+    assert.deepEqual((await read(owner)).categories.conversations, { records: 5, bytes: 10 })
+    for (const table of ['data_portable_identities', 'data_export_jobs']) {
+      assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n, 0)
+    }
+  } finally {
+    await runtime.close()
+    await pool.end()
+    await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
+    await admin.end()
+  }
 })

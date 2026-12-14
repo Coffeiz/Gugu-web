@@ -1,5 +1,7 @@
 # LoopScope Python/TypeScript 功能对照审查
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 结论
 已在迁移期间对照过历史 Python LoopScope API、存储实现、测试和 frontend/src/services/api.ts。Phase 2 的 TypeScript API 已覆盖当前前端实际使用的 health、ingest、sessions、runs、run detail、context、usage 和 spans 接口。
 

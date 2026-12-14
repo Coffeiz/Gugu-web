@@ -1,10 +1,12 @@
-# gugu-desktop：Electron / Node 验证版
+# 咕咕桌面端
 
-Electron 45.3.1 的 TS Main/Preload 复用 `apps/ui/src/desktop/bridge/`，经私有 NDJSON v2 调用随包 Node 26 Core；SQLite 用例在独立 Worker 执行。桌面单用户，支持项目/联系人创建和重读，不依赖 Web 登录、系统 Node 或 Python。职责与阶段状态见 [统一任务清单](../../docs/refactor/Gugu-2.0-迁移任务清单.md)。
+Electron 主进程通过 preload 为 `apps/ui/src/desktop/bridge/` 提供具名接口，经私有 NDJSON v2 调用随包的 Node 26 Core。SQLite 由独立 Worker 操作。本地账号可离线使用，无需启动 Web Host。
 
 当前桌面 Host、依赖、打包与 CI 均以 Electron 实现。
 
 ## 开发与构建
+
+macOS 仅构建 Apple Silicon（arm64）版本。请使用原生 arm64 Node.js 运行开发和打包命令。Windows x64 构建保持不变。
 
 使用 Node 26.13+ 的 26 LTS 和 pnpm 10.15.0，从仓库根执行：
 
@@ -31,7 +33,7 @@ node apps/desktop/scripts/verify/smoke.ts --app apps/desktop/release/win-unpacke
 
 Core 制品包含固定 Node、编译后的 Core/Worker、生产依赖、许可证、版本/ABI 与逐文件摘要。构建/冒烟阶段完整校验制品文件与摘要；正常启动只检查清单、关键文件路径和 Core 握手，不再逐文件读取计算哈希，以避免冷启动磁盘扫描。自动更新仍按更新链验证下载制品。Main/Preload 不加载 SQLite/MXC 原生模块，它们只在独立 Node 使用相应 ABI。运行不下载解释器或从系统 PATH 查找 Node。
 
-`scripts/verify/smoke.ts` 将目录包复制到仓库外的新建临时目录，隐藏窗口完成创建、重启、收据查询、导航拒绝和 Renderer 无 Node 验证；子进程 PATH 不含开发 Node/Python。显式测试目录必须有冒烟标记，不可指向用户数据。`smoke:sidecar` 也在临时副本中运行。
+`scripts/verify/smoke.ts` 将目录包复制到仓库外的新建临时目录，隐藏窗口完成创建、重启、收据查询、导航拒绝和 Renderer 无 Node 验证；子进程 PATH 不含开发机的 Node。显式测试目录必须有冒烟标记，不可指向用户数据。`smoke:sidecar` 也在临时副本中运行。
 
 ## 进程、数据与恢复
 
@@ -41,7 +43,7 @@ Main 的入口、窗口、Core 通信、生命周期与更新分别位于 `index
 
 数据继续使用原 `com.gugu.desktop.preview` 位置及 `core.db` 中的稳定 owner。
 
-桌面 Agent 的记忆正文位于文件库根目录 `Gugu-data/.agent/memories/`。长期记忆和每日记录使用 `memory.md`、`daily.md`，画像、行为模式和摘要使用对应的 JSON 文件。SQLite 继续保存聊天记录、工具回执和检索索引。浏览器开发预览在自己的数据目录下使用独立的 `Gugu-data/.agent/memories/`。
+桌面 Agent 的记忆、技能和附件随当前账号隔离。记忆文件位于 `<账号目录>/.agent/memories/`，技能位于 `<账号目录>/.agent/skills/{user,clawhub}/`，聊天附件位于 `<账号目录>/.chat_attachments/`，个人文件位于 `<账号目录>/personal/`。SQLite 保存会话、运行记录和检索索引。
 
 桌面 Agent 的当前时间、日期上下文和 `get_current_time` 使用运行机器的系统时区；桌面端保存的用户时区偏好及旧会话快照不覆盖机器时区。Web Host 按用户设置的时区运行，两端的时区来源有意不同。
 
@@ -49,13 +51,15 @@ Main 的入口、窗口、Core 通信、生命周期与更新分别位于 `index
 
 桌面 Agent 可使用共享 Core 的 `send_email` 工具。使用前需在桌面邮件页连接发件邮箱；私聊 Agent 可发送纯文本、咕咕模板或经净化的 HTML 邮件，并可附加当前消息中已授权的本机文件引用（最多 5 个，每个不超过 10 MiB、合计不超过 25 MiB）。确认绑定发件账户版本、收件人、邮件内容及附件摘要；发送尝试及结果写入持久回执，结果未知时不会自动重复投递。群聊不注册该工具。邮箱凭据留在 Electron 主进程的系统安全存储中。
 
+桌面预览和 `/design` 共用启动入口，每次加载在控制台打印一次 GUGU 横幅。产品版本取自仓库根 `package.json`，安装包使用同步后的 Desktop 包版本。可在预览服务的 `/version.json` 核对。桌面构建将该文件写入 `apps/ui/dist-desktop/`。
+
 `pnpm run dev` 启动 Electron 和配套 Vite，`pnpm run dev:web` 还会自动在浏览器打开共享预览。使用终端打印的共享预览地址，浏览器和 Electron 的模型、IM 绑定、聊天会话和聊天流都由同一桌面进程提供。桌面进程负责 SQLite 和系统安全存储。独立启动 Vite 时，预览使用按检出目录和端口区分的独立 SQLite 与加密凭据。
 
 开发模式下，Vite 热更新桌面界面。桌面主进程、preload 或共享源码变更时，开发脚本重建所需制品，构建通过后关闭旧 Electron 和 Core，再在原 Vite 地址重启。重载会中断正在执行的本地任务和聊天流。构建失败时保留当前运行实例，保存修复后重新构建。
 
 Electron 单实例和 Core SQLite 独占连接共同保护本地数据；退出/暂停先拒绝新增调用，再关闭数据进程。平台、协议/schema、版本/ABI 或摘要失配时拒绝启动。
 
-schema 为 16。修改生成稳定操作 UUID；未知结果保留标识，不自动重放。重启后读取权威数据，或通过固定收据 API / Core CLI 查询。v1 至 v15 库须停应用后显式备份升级；旧 Python 不写 v16，回滚恢复升级前备份，见 [Core README](../../packages/core/README.md)。
+结构版本由 [Database](../../packages/database/src/version.ts) 定义。写操作使用稳定 UUID，结果未知时凭操作 ID 查询收据再重读权威数据。升级前停止进程并备份数据库及账号目录，回滚时恢复匹配的应用与备份。迁移和校验见 [Core 说明](../../packages/core/README.md)。
 
 v2 侧车声明 `undo_mind_v1` 时，受信桌面桥提供 Mind 撤销预览、撤销和重做；写入由调用方提供稳定操作 UUID。未声明该能力的旧侧车仍可启动，但不开放撤销。结果未知时凭 UUID 查询收据并重新读取数据；v1 不开放这些方法。桌面 Mind 正向编辑界面和其他资源的本地撤销尚未接通。
 

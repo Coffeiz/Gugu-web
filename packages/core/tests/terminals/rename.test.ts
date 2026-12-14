@@ -41,7 +41,7 @@ test('重命名修剪并限制 DTO 名称，提交后发布 owner 变更', async
   } finally { await db.destroy(); native.close() }
 })
 
-test('重命名保留 Python 的 owner、关联会话、Shell 与空名称错误', async () => {
+test('重命名保留 owner、关联会话、Shell 与空名称错误', async () => {
   const state = setup(false)
   try {
     const rename = createTerminalRenamer(state.db, 'sqlite', async () => {})

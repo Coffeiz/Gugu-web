@@ -182,7 +182,7 @@ test('PATCH /api/v1/events/:eventId preserves validation, authentication, and do
   }
 })
 
-test('calendar integer paths and filters preserve FastAPI signed-int parsing and query semantics', async () => {
+test('日程的路径和过滤条件按带符号整数及查询参数规则校验', async () => {
   const calls: unknown[][] = []
   const app = makeApp({
     list: async (ownerId, year, month) => { calls.push(['list', ownerId, year, month]); return [] },

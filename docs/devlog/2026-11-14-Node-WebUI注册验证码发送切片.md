@@ -1,5 +1,7 @@
 # Node WebUI 注册验证码发送切片
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 路径与契约
 
 前端注册页调用 `POST /api/v1/auth/registration-code`。Node Host 已把系统 SMTP 配置构造成认证邮件 sender，并注入验证码路由；路由在 fail-closed 限流、功能开关、邮箱占用检查及 Redis 预留成功后发送邮件。发送失败时清理验证码状态并返回通用 503。实际系统 SMTP 参数只从运行配置读取，测试使用合成配置和替身 transport，不发外部邮件。

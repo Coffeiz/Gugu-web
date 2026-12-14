@@ -4,7 +4,7 @@ export interface UserSkillInput {
  name:string;description_short:string;description_long:string|null;category:string;body:string;related_tools:readonly string[]
 }
 export class UserSkillValidationError extends Error {override name='UserSkillValidationError'}
-/** 与 Python 用户技能注册规则一致；关联工具不授予工具执行权限。 */
+/** 技能的关联工具字段只提供说明，不能授予执行权限。 */
 export function normalizeUserSkill(input:UserSkillInput,knownTools:ReadonlySet<string>,digest:(body:string)=>string){
  const name=strip(input.name||''),description_short=strip(input.description_short||''),description_long=strip(input.description_long||'')||null
  const category=strip(input.category||'personal').toLowerCase(),body=strip(input.body||'')

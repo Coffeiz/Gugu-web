@@ -60,7 +60,7 @@ describe.each(['sqlite', 'postgres'] as const)('通知中心 %s', backend => {
       expect(await ops.markRead(b, registered, null)).toBe(4)
       expect(await ops.markRead(b, registered, [])).toBe(0)
       expect(await ops.countUnread(b, registered)).toBe(0)
-      // 显式 ID 保持 Python 兼容，写入的是调用者自己的 read 行。
+      // 显式 ID 保持原有格式，写入的是调用者自己的 read 行。
       expect(await ops.markRead(a, registered, [3])).toBe(1)
       expect((await ops.list(b, registered, 30)).every(row => !row.unread)).toBe(true)
       expect((await sql`SELECT id FROM site_notifications`.execute(db)).rows).toHaveLength(6)

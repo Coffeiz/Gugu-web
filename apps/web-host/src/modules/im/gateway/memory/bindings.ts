@@ -113,7 +113,7 @@ export function createImProductionReflectionBindings(options: Options): Pick<ImR
           const search=createWebOwnerMemorySearchPort(options.core,{storageRoot:options.storageRoot,
             authorize:async(candidate,readSignal,scopes)=>!readSignal.aborted&&sameIdentity(candidate)&&!!scopes?.length
               &&scopes.every(scope=>scope.type==='owner'&&scope.ownerId===identity.ownerId&&scope.id===identity.ownerId)&&await authorize(),
-            // 独立维护没有主对话快照去重，等价Python memory-compaction；不是Agent Run的空上下文。
+            // 独立维护不使用主对话快照去重。
             snapshot:async(candidate,readSignal)=>{readSignal.throwIfAborted();if(!sameIdentity(candidate)||!await authorize())throw failed();return{revision:`im-owner-daily:${job.id}`,text:''}},
             resolveScopes:async(candidate,_,readSignal)=>{readSignal.throwIfAborted();if(!sameIdentity(candidate)||!await authorize())throw failed();return[{ownerId:identity.ownerId,type:'owner',id:identity.ownerId}]},
           })

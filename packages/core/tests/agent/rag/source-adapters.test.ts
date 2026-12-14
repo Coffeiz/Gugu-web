@@ -41,7 +41,7 @@ const projectionFixture = JSON.parse(readFileSync(new URL('../../../../../docs/t
 const ownerScope = { scope_type: 'owner', scope_id: '' }
 
 describe('1.7.7 RAG source adapter projection compatibility', () => {
-  it('matches the frozen Python-compatible text version digest', () => {
+  it('matches the frozen text version digest', () => {
     expect(textVersion('缓存', '1', '2')).toBe('ad215db968f57716')
     expect(textVersion('', '')).toBe(textVersion('', ''))
   })
@@ -117,7 +117,7 @@ describe('1.7.7 RAG source adapter projection compatibility', () => {
         context_current: 'user：怎么部署' } })
   })
 
-  it('matches the shared Python conversation projection fixture field by field', () => {
+  it('matches the shared conversation projection fixture field by field', () => {
     const documents = conversationAdapter.toDocuments(projectionFixture.records.map(record => ({
       ...record,
       scope: projectionFixture.scope,

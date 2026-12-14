@@ -19,7 +19,7 @@ export interface WebAgentProviderBindingOptions {
 }
 
 /**
- * 文件配置读使用与 Host/Python 写路径相同的 POSIX flock；版本由完整有效配置内容计算，
+ * 文件配置读使用与 宿主 写路径相同的 POSIX flock；版本由完整有效配置内容计算，
  * 凭据在 PG repeatable-read 快照中读取。未提供有效配置和 scope/access 摘要解析器时拒绝创建。
  */
 export function createWebAgentProviderBinding(options: WebAgentProviderBindingOptions) {

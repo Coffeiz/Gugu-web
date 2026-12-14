@@ -53,7 +53,7 @@ async function readCredentials(row: Stored, crypto: McpEnvelopeCrypto) {
     const value: unknown = JSON.parse(raw)
     if (value && typeof value === 'object' && !Array.isArray(value))
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, String(item)]))
-  } catch { /* 兼容旧版损坏密文：与 Python 编辑视图一致，不回显明文。 */ }
+  } catch { /* 历史密文损坏时不回显明文。 */ }
   return {} as Record<string, string>
 }
 
@@ -67,7 +67,7 @@ async function readLegacyValues(row: Stored, crypto: McpEnvelopeCrypto, prefix: 
     const value: unknown = JSON.parse(await crypto.decrypt({ ciphertext, nonce, encryptedDataKey: key, keyVersion: version }))
     if (value && typeof value === 'object' && !Array.isArray(value))
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, String(item)]))
-  } catch { /* 历史密文损坏时与 Python 编辑视图一致，忽略该轨值。 */ }
+  } catch { /* 历史密文损坏时忽略该项。 */ }
   return {} as Record<string, string>
 }
 

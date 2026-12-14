@@ -37,7 +37,7 @@ function fileRow(overrides: Record<string, unknown> = {}) {
   }
 }
 
-test('file detail is owner scoped and maps the Python response fields and UTC timestamp', async () => {
+test('file detail is owner scoped and maps the response fields and UTC timestamp', async () => {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
   const operations = createPostgresFileReadOperations(fakePool((sql, values) => {
     queries.push({ sql, values })

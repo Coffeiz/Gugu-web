@@ -4,7 +4,7 @@ import { createPostgresProjectTrashPathMetadataReader } from '../../src/modules/
 
 const ownerId = '00000000-0000-4000-8000-000000000041'
 
-test('project trash metadata reader scopes all lookups to the owner and returns Python key inputs', async () => {
+test('project trash metadata reader scopes all lookups to the owner and returns key inputs', async () => {
   const calls: Array<{ sql: string; values: unknown[] }> = []
   const reader = createPostgresProjectTrashPathMetadataReader({
     async query(sql: string, values: unknown[]) {

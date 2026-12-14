@@ -23,10 +23,10 @@ function wav(){
  b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(8000,24);b.writeUInt32LE(16000,28)
  b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(16000,40);return b
 }
-const enabled=!!process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL&&!!process.env.GUGU_IM_FIXTURE_PYTHON
+const enabled=!!process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG started整段/草稿来源与安全文件读取，跨speaker篡改及撤权拒绝，passive只读缓存',
- {skip:enabled?false:'需显式隔离PG、Python和Linux本地FS，不等同生产验收'},async()=>{
- const f=await createImProductionFixture({python:process.env.GUGU_IM_FIXTURE_PYTHON!,platform:'telegram'})
+ {skip:enabled?false:'需显式隔离PG和Linux本地FS，不等同生产验收'},async()=>{
+ const f=await createImProductionFixture({platform:'telegram'})
  try{
   const supportedPlatforms=()=>['telegram'],signal=new AbortController().signal
   const binding={ownerId:f.ownerId,botId:f.botId,platform:'telegram' as const}
@@ -109,8 +109,8 @@ test('真实PG started整段/草稿来源与安全文件读取，跨speaker篡�
 })
 
 test('引用语音真实同群原消息/副本双证：attention转写→同事务Run绑定→materializer复用且字幕只入引用上下文',
- {skip:enabled?false:'需显式隔离PG、Python和Linux本地FS，不等同生产验收'},async()=>{
- const f=await createImProductionFixture({python:process.env.GUGU_IM_FIXTURE_PYTHON!,platform:'telegram'})
+ {skip:enabled?false:'需显式隔离PG和Linux本地FS，不等同生产验收'},async()=>{
+ const f=await createImProductionFixture({platform:'telegram'})
  try{
   const signal=new AbortController().signal,supportedPlatforms=()=>['telegram'],groupId='-1001234567'
   const binding={ownerId:f.ownerId,botId:f.botId,platform:'telegram' as const},scope={...binding,chatType:'group' as const,chatId:groupId,platformUserId:'202'}

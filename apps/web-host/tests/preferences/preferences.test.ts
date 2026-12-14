@@ -52,7 +52,7 @@ function makeApp(
   return app
 }
 
-test('GET requires authentication and returns Python defaults with unsupported personality fields explicitly unavailable', async () => {
+test('GET requires authentication and returns defaults with unsupported personality fields explicitly unavailable', async () => {
   const owners: string[] = []
   const app = makeApp({
     async read(ownerId) { owners.push(ownerId); return null },
@@ -218,7 +218,7 @@ test('PATCH merges only supplied general preferences and preserves unrelated JSO
   }
 })
 
-test('PATCH matches Python handling for omitted or invalid optional values and removes the retired shell autopilot key', async () => {
+test('PATCH matches handling for omitted or invalid optional values and removes the retired shell autopilot key', async () => {
   let stored: Record<string, unknown> = {
     theme: 'dark',
     calendar_week_start: 'sunday',

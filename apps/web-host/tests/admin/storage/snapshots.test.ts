@@ -56,7 +56,7 @@ test('未授权的存储快照请求不读取数据库或磁盘', async () => {
   } finally { await ctx.close() }
 })
 
-test('快照按 Python 默认 30 天窗口筛选、升序分组并格式化 UTC 时间', async () => {
+test('快照按约定默认 30 天窗口筛选、升序分组并格式化 UTC 时间', async () => {
   const ctx = setup()
   ctx.rows = [
     { category: 'video_cache', taken_at: '2026-11-13T11:00:00.123000', object_count: 2, total_bytes: '200' },
@@ -128,7 +128,7 @@ test('本地磁盘用 statvfs 口径报告总量、实际使用和调用者可�
   } finally { rmSync(path, { recursive: true, force: true }) }
 })
 
-test('无效本地路径和磁盘查询异常按 Python 约定返回 null', async () => {
+test('无效本地路径和磁盘查询异常按接口约定返回 null', async () => {
   assert.equal(diskUsageForStorage({ localPath: join(tmpdir(), `gugu-missing-${randomUUID()}`) }), null)
   const app = Fastify()
   try {
@@ -144,7 +144,7 @@ test('无效本地路径和磁盘查询异常按 Python 约定返回 null', asyn
   } finally { await app.close() }
 })
 
-test('窗口边界保留 Python datetime 的微秒精度，BIGINT 以精确 JSON 整数发送', async () => {
+test('窗口边界保留 datetime 的微秒精度，BIGINT 以精确 JSON 整数发送', async () => {
   const ctx = setup(() => '2026-11-13T12:00:00.123456Z')
   ctx.rows = [{
     category: 'archive', taken_at: '2026-11-13T12:00:00.123456',

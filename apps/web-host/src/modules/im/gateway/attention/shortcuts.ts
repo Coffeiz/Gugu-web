@@ -26,7 +26,7 @@ export function createImShortcutControls(options: {
       catch (error) {
         signal.throwIfAborted()
         if (!(error instanceof ImShortcutUnavailable)) throw error
-        // 对齐Python非权威快捷状态读取失败后的正常Run路径；固定诊断不冒称控制成功。
+        // 快捷状态读取失败时走正常运行路径，不报告控制成功。
         options.diagnose('shortcut_read_unavailable')
         return command ? { action: 'reply', reply: '当前无法读取任务状态，请稍后重试。' } : { action: 'run' }
       }

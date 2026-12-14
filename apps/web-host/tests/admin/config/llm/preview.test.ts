@@ -6,7 +6,7 @@ import { capabilitySnapshot } from '../../../../../../packages/core/src/agent/pr
 
 const apps: Array<ReturnType<typeof Fastify>> = []
 afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())) })
-test('LLM能力预览保留管理员认证、Python Ollama native快照和输入DTO边界', async () => {
+test('LLM能力预览保留管理员认证、Ollama native快照和输入DTO边界', async () => {
   const app = createApp({
     appName: '合成测试应用', isReady: async () => true,
     adminAuth: { registerRoutes() {}, async verifyAdmin() { return true }, async requireAdmin(request, reply) {

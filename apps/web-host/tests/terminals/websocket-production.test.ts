@@ -143,7 +143,7 @@ test('Vite 将终端 Cookie WebSocket 转发到 Node，并保留同源检查', a
     const address = await app.listen({ host: '127.0.0.1', port: 0 })
     process.env.VITE_API_PROXY_TARGET = address
     vite = await createServer({
-      configFile: fileURLToPath(new URL('vite.config.js', webRoot)),
+      configFile: fileURLToPath(new URL('vite.config.ts', webRoot)),
       root: fileURLToPath(webRoot),
       envDir: false,
       logLevel: 'silent',

@@ -1,5 +1,7 @@
 # Node Telegram Bot 连接与试投递 API 迁移
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 迁移 `POST /api/v1/me/telegram/connect/`、`PUT /api/v1/me/telegram/connect/{bot_id}` 与 `POST /api/v1/scheduled-tasks/test-notify` 的 Telegram 纯文本投递。Python 基线为 `backend/app/api/v1/telegram_connect.py`、`backend/app/services/telegram_connections.py`、`backend/app/services/telegram_bot_api.py`、`backend/app/api/v1/scheduled_tasks.py`、`backend/app/scheduled_tasks.py` 和 `backend/tests/im/telegram/test_telegram_connect.py`。保留 Token 格式校验、`getMe`/`getWebhookInfo` 顺序、无效 Token/Webhook/身份冲突语义、每 owner 单 Bot、跨 owner Bot ID 唯一、密文持久化、替换验证失败不改旧凭据、替换不同 Bot 时清除旧 owner 绑定，以及提交后渠道刷新。试投递按 owner 和当前启用 Bot 解析私聊/群会话，拒绝异主群，验证后返回发送状态且不创建任务。

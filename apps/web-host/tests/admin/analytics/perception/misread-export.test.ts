@@ -2,30 +2,24 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {mkdtemp,mkdir,writeFile,chmod,rm,symlink} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join,resolve} from 'node:path'
-import {execFileSync} from 'node:child_process'
+import {join} from 'node:path'
 import Fastify from 'fastify'
 import {createMisreadMarkdownExporter} from '@gugu/core/perception-misread-export'
 import {createLocalMisreadTextReader,registerAdminMisreadExportRoute} from '../../../../src/modules/admin/perception.js'
 import {installHttpErrorHandler} from '../../../../src/http/errors.js'
 
-test('固定Local错读文件与Python读端一致，空/缺失/UTF8替换及安全路径',async()=>{
- const python=process.env.GUGU_WEBUI_TEST_PYTHON
- assert.ok(python,'需要显式隔离测试Python')
+test('固定Local错读文件，空/缺失/UTF8替换及安全路径',async()=>{
  const root=await mkdtemp(join(tmpdir(),'gugu-misread-markdown-')),storage=join(root,'storage'),directory=join(storage,'_analytics'),file=join(directory,'misread.md')
  await mkdir(directory,{recursive:true})
  const read=createMisreadMarkdownExporter(createLocalMisreadTextReader(storage))
- const reference=()=>JSON.parse(execFileSync(python,['-c',`import asyncio,json,os
-from pathlib import Path
-from agent.memory import store
-from app.services.storage import LocalStorageBackend
-from app.api.v1.agent_perception import misread_export
-store.get_storage=lambda:LocalStorageBackend(Path(os.environ['TEST_STORAGE']))
-response=asyncio.run(misread_export())
-print(json.dumps({'body':response.body.decode(),'type':response.headers['content-type'],'disposition':response.headers['content-disposition']}))`],{encoding:'utf8',cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:'/tmp/nonexistent-misread-md',TEST_STORAGE:storage}}))
  try{
-  assert.equal(await read(),reference().body)
-  for(const bytes of [Buffer.from(' \n\t '),Buffer.from('\u0085合成错读记录 😀\n\n正文\u0085'),Buffer.from([0xff,0x61,0xc3])]){await writeFile(file,bytes);assert.equal(await read(),reference().body)}
+  const empty=await read()
+  assert.match(empty,/^# 错读反思记录\n\n暂无/)
+  await writeFile(file,' \n\t ');assert.equal(await read(),empty)
+  await writeFile(file,'\u0085合成错读记录 😀\n\n正文\u0085')
+  assert.equal(await read(),'合成错读记录 😀\n\n正文')
+  await writeFile(file,Buffer.from([0xff,0x61,0xc3]))
+  assert.equal(await read(),'\ufffda\ufffd')
   await chmod(directory,0)
   try{await assert.rejects(()=>read(),(error:NodeJS.ErrnoException)=>error.code==='EACCES')}finally{await chmod(directory,0o700)}
   await rm(file);const outside=join(root,'outside.md');await writeFile(outside,'synthetic-outside-content');await symlink(outside,file)

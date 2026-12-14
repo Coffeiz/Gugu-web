@@ -11,7 +11,6 @@ import { createImProductionFixture } from './production.fixtures.js'
 
 const databaseUrl = process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
-const python = process.env.GUGU_IM_FIXTURE_PYTHON ?? process.env.GUGU_IM_ORM_PYTHON
 const response = (value: unknown, status = 200) => ({ status, headers: {}, body: (async function* () {
   yield Buffer.from(typeof value === 'string' ? value : JSON.stringify(value))
 })(), cancel() {} })
@@ -36,9 +35,9 @@ const bootstrapCases:Array<{platform:'telegram'|'qq'|'wechat'|'feishu';privateSt
   {platform:'qq',privateStreaming:true,streamRejected:true},
 ]
 for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=false,streamRejected=false,group=false} of bootstrapCases) test(`${platform}${group?'群聊':''}${privateStreaming?'私聊流式':''}${chart?'真实图表':''}${flip?'开关切换':''}${plainFlip?'普通转流式':''}${streamRejected?'零受理回退':''} 正式bootstrap：真实准入/队列/生产资源/Harness/出站；重启重投不再Run`, {
-  skip: !(databaseUrl && redisUrl && python) && '需专属隔离Redis、PG及离线ORM解释器', timeout: 120000,
+  skip: (process.platform !== 'linux' || !(databaseUrl && redisUrl)) && '需 Linux 附件目录句柄，需专属隔离Redis、PG', timeout: 120000,
 }, async () => {
-  const f = await createImProductionFixture({ python: python!, databaseUrl, platform })
+  const f = await createImProductionFixture({ databaseUrl, platform })
   const redis = createRedisStreamCommands(redisUrl!), diagnostics: string[] = [], requests: Record<string, unknown>[] = []
   const ownerPlatformId = platform === 'telegram' ? '202' : platform === 'feishu' ? 'ou_synthetic' : 'synthetic-owner'
   await f.pool.query('UPDATE user_bots SET owner_platform_user_id=$1,app_id=$2,private_streaming_enabled=$4 WHERE id=$3',
@@ -144,7 +143,7 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
       throw new Error(`未配置的合成平台路径：${path}`)
     }, async close() {} }
     return createNodeImHostRuntime({ ...f, redisUrl: redisUrl!, publicAppUrl: 'https://app.example.test',
-      ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+      ownership: { runtime: 'node' },
       mcpRuntime: {
         async invalidate() { throw new Error('此用例不消费MCP凭据') },
         state: (_ownerId, id) => ({ server_id: id, state: 'unloaded', loaded_tool_count: 0, loaded_tool_names: [], last_error: null }),
@@ -202,7 +201,7 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
           body.messages as { role: string; tool_call_id?: string; content?: unknown }[]).find(message =>
           message.role === 'tool' && message.tool_call_id === 'forwarded_time')
         assert.ok(forwarded?.content)
-        assert.equal(JSON.parse(resultText(forwarded.content)).timezone, 'UTC')
+        assert.match(resultText(forwarded.content), /\[时区\]UTC\b/)
       }
     }
     const sessionId = (await f.pool.query('SELECT id FROM conversation_sessions')).rows[0]?.id
@@ -221,7 +220,7 @@ for (const {platform,privateStreaming=false,chart=false,flip=false,plainFlip=fal
     assert.deepEqual([...operations], ['update', 'refresh'])
     if (!group) assert.ok(JSON.stringify(primary!.messages).includes(persona), '必须装配当前owner真实本地persona来源快照')
     const tools = (primary!.tools as { function: { name: string } }[] ?? []).map(tool => tool.function.name)
-    assert.deepEqual(tools.filter(name => name !== 'choose_no_reply'), ['call_tool', 'search_tools', 'use_skill'])
+    assert.deepEqual(tools.filter(name => name !== 'choose_no_reply'), ['call_tool', 'search_tools', 'use_skill', 'ask_user'])
     const catalog = JSON.stringify(primary!.messages)
     if (!group) assert.equal(catalog.includes('`react`'), platform === 'feishu')
     if (probeMcpSchema && !group) for (const name of ownerReadTools)

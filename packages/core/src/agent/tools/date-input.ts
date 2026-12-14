@@ -1,7 +1,7 @@
 import { strip } from '../../shared/values.js'
 import { asciiDecimalDigits, decimalDigitPattern } from '../../shared/unicode-decimal.js'
 
-// Python re 的 \s 不含 BOM，包含四个分隔控制符；\d 对应 Unicode 十进制数字。
+// 约定的 \s 不含 BOM，包含四个分隔控制符；\d 对应 Unicode 十进制数字。
 const whitespace = '[\\u0009-\\u000d\\u001c-\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*'
 const digits = decimalDigitPattern
 const yearMonthDay = new RegExp(`^(${digits}{1,4})${whitespace}年${whitespace}(${digits}{1,2})${whitespace}月${whitespace}(${digits}{1,2})${whitespace}日?$`, 'u')
@@ -24,7 +24,7 @@ function canonical(year: number | undefined, month: number, day: number): string
 }
 
 /**
- * 对照 Python app/core/date_input.py 的有限格式，不处理时间或猜测业务日期。
+ * 只处理明确支持的日期格式，不推断时间或业务日期。
  * 缺年份必须注入可信 defaultYear；不读取本机时钟。无效返回 null，保留原参数交给工具校验。
  */
 export function normalizeDateInput(value: string, defaultYear?: number): string | null {
@@ -38,7 +38,7 @@ export function normalizeDateInput(value: string, defaultYear?: number): string 
   match = dateParts.exec(text)
   if (!match) return null
   const first = match[1]!, second = match[2]!, third = match[3]!
-  // 保持Python的MDY优先，包括0001-01-01被解释为2001-01-01的既有歧义。
+  // 保持MDY优先，包括0001-01-01被解释为2001-01-01的既有歧义。
   if ([2, 4].includes([...third].length) || integer(third) > 31) {
     const candidate = canonical(year(third), integer(first), integer(second))
     if (candidate !== null) return candidate

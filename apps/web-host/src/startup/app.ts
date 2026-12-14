@@ -332,8 +332,6 @@ import {
   createPostgresFileRestoreOperations,
 } from '../modules/files/trash/service.js'
 import { createPostgresFileUpdateOperations, createPostgresFileCopyOperations } from '../modules/files/store.js'
-import { prepareWorkspaceDirectoryAcl } from '../adapters/sandbox/workspace-directory-acl.js'
-import { createSandboxdWorkspacePtyTerminator } from '../adapters/sandbox/sandboxd-pty.js'
 import { createRedisRateLimitCommands, createRedisRegistrationCodeCommands, createRedisPasswordResetCommands, createRedisAgentCancellationCommands, createRedisAgentRunRecoveryState, createRedisAgentSessionReflectionCleaner, createRedisScheduledTaskCommands, createRedisFilesystemAuthorizationCommands, type RedisEventPublisher } from '../adapters/cache/redis-events.js'
 import { createRedisRateLimiter } from '../modules/auth/rate-limit.js'
 import { createWebOnlineDevices } from '../modules/auth/session/online-devices.js'
@@ -588,17 +586,19 @@ export async function createWebUiApp(
       undoContextId: metadata.undoContextId,
       clientId: metadata.clientId,
     })
+  const bubblewrapRootfs = resolveBubblewrapRootfs(env)
+  const terminalPtyManager = createTerminalPtyManager({
+    bridge: createBubblewrapPtyBridge(bubblewrapRootfs),
+  })
   const workspaceCreate = createPostgresWorkspaceCreator(pool)
   const workspaceUpdate = createPostgresWorkspaceUpdater(pool)
   const workspaceBindings = createPostgresWorkspaceBindingOperations(pool)
   const workspaceDelete = createPostgresWorkspaceDeleter(pool)
   const workspaceDirectories = { ...createPostgresWorkspaceDirectoryOperations(pool, {
     localPath: config.storageLocalPath,
-    prepareDirectoryAcl: prepareWorkspaceDirectoryAcl,
-    terminateActivePty: createSandboxdWorkspacePtyTerminator(pool, config.sandboxdSocket),
+    terminateActivePty: id => terminalPtyManager.terminateIfActive(id),
   }), projectSelection: createWebProjectWorkspaceSelection(core.db, pool) }
   const runtimeConfigPath = config.configOverridePath ?? resolveConfigOverridePath(env)
-  const bubblewrapRootfs = resolveBubblewrapRootfs(env)
   const readBubblewrapReadiness = createIsolatedShellReadiness(bubblewrapRootfs)
   const readTerminalSettings = createTerminalRuntimeSettingsReader(runtimeConfigPath, env, readBubblewrapReadiness, 'none')
   const readTerminalAccess = createTerminalAccessReader(readTerminalSettings)
@@ -617,7 +617,7 @@ export async function createWebUiApp(
   const listAgentSessions = createAgentSessionLister(pool, {
     activeStatuses: config.redisUrl ? createPostgresAgentActiveStatusReader(pool, 'generating') : readAgentActiveStatuses,
     filesystemAuthorizationEnabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
-    // Host 尚未探测 sandboxd 就绪状态；与 workspace list 一样禁用 Shell/PTY 展示。
+    // 会话列表与工作区列表一致，不在此处声明 Shell 或 PTY 已就绪。
     workspaceShellSupported: () => false,
   })
   const agentRunRecoveryState = config.redisUrl
@@ -640,7 +640,7 @@ export async function createWebUiApp(
       return active?.identity ? await activeRunReader.store.read(active.identity) : null
     },
     filesystemAuthorizationEnabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
-    // Host 尚未探测 sandboxd 就绪状态；与 workspace list 一样禁用 Shell/PTY 展示。
+    // 会话列表与工作区列表一致，不在此处声明 Shell 或 PTY 已就绪。
     workspaceShellSupported: () => false,
     ...(recoverAgentOrphanedSession ? {
       recoverOrphanedSession: recoverAgentOrphanedSession,
@@ -664,7 +664,7 @@ export async function createWebUiApp(
     {
       enabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
       secretKey: config.secretKey,
-      terminateActivePty: createSandboxdWorkspacePtyTerminator(pool, config.sandboxdSocket),
+      terminateActivePty: id => terminalPtyManager.terminateIfActive(id),
     },
   )
   const publishPendingQueueChanged = async (ownerId: string, sessionId: number, origin?: string) => {
@@ -823,9 +823,6 @@ export async function createWebUiApp(
     },
     snapshot: terminalPtySnapshot,
     ptyEnabled: readPtyEnabled,
-  })
-  const terminalPtyManager = createTerminalPtyManager({
-    bridge: createBubblewrapPtyBridge(bubblewrapRootfs),
   })
   terminalPtyManager.startReaper()
   const runtimeLog = createWebRuntimeLog(config.logFile)
@@ -1762,7 +1759,7 @@ export async function createWebUiApp(
     portabilityJobs: createPortabilityJobReader((sql, values) => pool.query(sql, values)),
     userBotBindingCode: { issue: createPostgresRedisBindingCodeIssuer(pool, config.redisUrl ?? '', config.secretKey) },
     userBotUnbind: { unbind: createPostgresUserBotUnbinder(pool, async ownerId => {
-      try { await invalidateOwnerImSnapshots(core.db, ownerId) } catch { /* 与 Python 一致，失效失败不阻止后续资源通知。 */ }
+      try { await invalidateOwnerImSnapshots(core.db, ownerId) } catch { /* 快照失效失败不阻止后续资源通知。 */ }
       await publishImChannelsChanged(ownerId)
     }) },
     userBotUpdate: { update: createUserBotUpdater(core.db, {
@@ -1842,7 +1839,7 @@ export async function createWebUiApp(
               if (entry.storageKey) await removeStorage(entry.storageKey)
               await legacy.remove(ownerId, entry.id)
               deleted += 1
-            } catch { /* Python 按单个旧记录 best-effort 清理，保留其他记录的进度。 */ }
+            } catch { /* 按单条记录清理，失败不阻止其他记录的清理。 */ }
           }
           return deleted
         },

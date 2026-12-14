@@ -1,3 +1,4 @@
+import type { FileHandle } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { openLocalFile } from '@gugu/fs/node'
@@ -6,6 +7,19 @@ import type { Database } from '../data/schema.js'
 import { CoreError } from '../contracts/index.js'
 import { sqliteUserConversation } from '../agent/sessions/sqlite-user-conversations.js'
 import type { DesktopMemoryFiles } from '../agent/memory/desktop-files.js'
+
+async function* scanAttachment(handle: FileHandle, size: number, emit: boolean) {
+  const digest = createHash('sha256')
+  let count = 0
+  for await (const chunk of handle.createReadStream({ start: 0, autoClose: false })) {
+    count += chunk.length
+    if (count > size) throw new CoreError('storage_error', '对话附件在导出时发生变化')
+    digest.update(chunk)
+    if (emit) yield chunk
+  }
+  if (count !== size) throw new CoreError('storage_error', '对话附件在导出时发生变化')
+  return digest.digest('hex')
+}
 
 export const portablePreferenceKeys = [
   'locale', 'theme', 'theme_family', 'palette', 'last_stages', 'stage_templates',
@@ -160,7 +174,8 @@ export async function exportDesktopRelatedRecords(
     const assetPath = 'assets/chat/chat_attachment.bin'
     const records: string[] = []
     async function* assets() {
-      let offset = 0
+      let end = 0
+      const offsets = new Map<number, Map<string, number>>()
       let after = ''
       for (;;) {
         const { rows } = await sql<Attachment>`
@@ -181,17 +196,26 @@ export async function exportDesktopRelatedRecords(
             throw new CoreError('storage_error', '对话附件路径无效')
           const file = await openLocalFile(attachmentRoot, row.storage_key)
           if (!file) throw new CoreError('storage_error', '部分对话附件已丢失，无法生成完整归档')
-          let size = 0
-          const digest = createHash('sha256')
+          const size = row.size
+          const known = offsets.get(size)
+          let sha256: string
+          let offset: number
           try {
-            if (file.size !== row.size) throw new CoreError('storage_error', '对话附件大小与记录不符')
-            for await (const chunk of file.handle.createReadStream({ autoClose: false })) {
-              size += chunk.length
-              if (size > row.size) throw new CoreError('storage_error', '对话附件在导出时发生变化')
-              digest.update(chunk)
-              yield chunk
+            if (file.size !== size) throw new CoreError('storage_error', '对话附件大小与记录不符')
+            // 首次遇到该大小时直接串流。仅同大小候选需要先校验内容再决定是否写入。
+            const candidate = known ? yield* scanAttachment(file.handle, size, false) : undefined
+            const previous = candidate === undefined ? undefined : known?.get(candidate)
+            if (candidate !== undefined && previous !== undefined) {
+              offset = previous
+              sha256 = candidate
+            } else {
+              sha256 = yield* scanAttachment(file.handle, size, true)
+              if (candidate !== undefined && sha256 !== candidate)
+                throw new CoreError('storage_error', '对话附件在导出时发生变化')
+              offset = end
+              end += size
+              offsets.set(size, (known ?? new Map<string, number>()).set(sha256, offset))
             }
-            if (size !== row.size) throw new CoreError('storage_error', '对话附件在导出时发生变化')
           } finally { await file.handle.close() }
           const { name, ext, mime, kind, duration, img_width, img_height, state, attached_at } = row
           if (state === 'draft')
@@ -199,9 +223,8 @@ export async function exportDesktopRelatedRecords(
           const extra = { ...(row.transcript ? { transcript: row.transcript } : {}), ...(row.quoted ? { quoted: true } : {}) }
           records.push(write('chat_attachment', row.attach_id, row.created_at, null, null, {
             name, ext, mime, kind, size, duration, img_width, img_height, state, attached_at, extra,
-            asset: { path: assetPath, offset, size, sha256: digest.digest('hex'), mime_type: mime },
+            asset: { path: assetPath, offset, size, sha256, mime_type: mime },
           }, ref('message', 'message', row.message_id)))
-          offset += size
         }
       }
     }

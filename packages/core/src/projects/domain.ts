@@ -1,6 +1,6 @@
 import type { Fields, ProjectRecord, Stage, Todo } from '../contracts/index.js'
 import { PROJECT_COLOR_PRESETS } from './colors.js'
-import { invalid, length, object, onlyFields, pythonJson, strip } from '../shared/values.js'
+import { invalid, length, object, onlyFields, stringifySpacedJson, strip } from '../shared/values.js'
 import { asciiDecimalDigits, isDecimalDigits, isDigitString } from '../shared/unicode-decimal.js'
 
 const writable = [
@@ -57,7 +57,7 @@ export function validateStages(value: unknown): asserts value is Stage[] {
 }
 function decimal(value: string): number | null {
   if (!isDecimalDigits(value)) {
-    // Python先isdigit再int：上标/带圈等Digit值会转换失败，不能当普通未知key忽略。
+    // 先判断数字字符，再转整数：上标/带圈等Digit值会转换失败，不能当普通未知key忽略。
     if (isDigitString(value)) invalid('阶段或待办编号不是十进制数字')
     return null
   }
@@ -213,7 +213,7 @@ export function prepareProjectUpdate(fields: Fields, existing?: ProjectRecord): 
     const current = 'current_stage' in values ? values.current_stage : existing?.current_stage
     if (current != null && !values.stages.some((stage) => stage.key === current))
       invalid('当前阶段必须属于阶段列表')
-    values.stages_json = pythonJson(values.stages)
+    values.stages_json = stringifySpacedJson(values.stages)
     delete values.stages
   } else if ('current_stage' in values && values.current_stage !== null) {
     const stages: Stage[] = existing ? JSON.parse(existing.stages_json) : []

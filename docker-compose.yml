@@ -1,109 +1,100 @@
-# Gugu 默认一键部署：一体化应用镜像与可选搜索服务。
-# 一体化 app 内部运行 Rootless Docker；整镜像升级由 Docker/Compose 管理器负责。
-
-name: gugu-web-compose
-
-x-json-file-logging: &json-file-logging
-  driver: json-file
-  options:
-    max-size: "50m"
-    max-file: "3"
-
-x-gugu-data-mount: &gugu-data-mount
-  type: bind
-  source: ${GUGU_DATA_HOST_DIR:-./Gugu-data}
-  target: /data
-  bind:
-    create_host_path: true
-
-x-inotify-limit-group: &inotify-limit-group "${GUGU_INOTIFY_LIMIT_GID:-65534}"
-x-inotify-limit-socket-mount: &inotify-limit-socket-mount
-  type: bind
-  source: ${GUGU_INOTIFY_LIMIT_SOCKET_DIR:-/run/gugu-inotify-limitd}
-  target: /run/gugu-inotify-limitd
-  read_only: true
-  bind:
-    create_host_path: true
-
-x-app-environment: &app-environment
-  GUGU_UNIFIED_APP: "1"
-  # PostgreSQL/Redis 由应用镜像内置托管，避免与 Compose 重复启动同类服务。
-  GUGU_EMBEDDED_DEPS: "1"
-  GUGU_APP_PORT: "8001"
-  GUGU_ENABLE_WORKER: "1"
-  GUGU_ENABLE_GATEWAY: "1"
-  GUGU_ENV_FILE: /data/.env
-  GUGU_DATA_DIR: /data
-    # 用于启动失败时生成宿主机侧可执行的目录修复提示；实际挂载仍由 x-gugu-data-mount 控制。
-  GUGU_DATA_HOST_DIR: ${GUGU_DATA_HOST_DIR:-${PWD}/Gugu-data}
-  SECRET_KEY: ${SECRET_KEY:-}
-  ADMIN_USERNAME: ${ADMIN_USERNAME:-}
-  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-  ADMIN_ALLOWED_HOSTS: ${GUGU_ADMIN_ALLOWED_HOSTS:-}
-  GUGU_ADMIN_ALLOWED_HOSTS: ${GUGU_ADMIN_ALLOWED_HOSTS:-}
-  GUGU_ADMIN_ENTRY_PATH: ${GUGU_ADMIN_ENTRY_PATH:-}
-  GUGU_DB_PASSWORD: ${GUGU_DB_PASSWORD:-}
-  DB__PASSWORD: ${GUGU_DB_PASSWORD:-}
-  DB__HOST: 127.0.0.1
-  DB__PORT: 5432
-  DB__NAME: ${GUGU_DB_NAME:-gugu}
-  DB__USER: ${GUGU_DB_USER:-gugu}
-  REDIS__HOST: 127.0.0.1
-  REDIS__PORT: 6379
-  REDIS__PASSWORD: ${GUGU_REDIS_PASSWORD:-}
-  PUBLIC_APP_URL: ${GUGU_PUBLIC_APP_URL:-http://localhost:9595}
-  STORAGE__LOCAL_PATH: /data/users
-  FILESYNC__WATCH_HARD_LIMIT: ${FILESYNC_WATCH_HARD_LIMIT:-1024000}
-  FILESYNC__WATCH_LIMIT_SOCKET: /run/gugu-inotify-limitd/limitd.sock
-  CREDENTIALS_MASTER_KEY_FILE: /data/byok/.byok-master-key
-  GUGU_CONFIG_OVERRIDE_FILE: /config/config.override.json
-  GUGU_LOG_FILE: /app/logs/gugu.log
-  # 一体化 app 内部运行 Rootless daemon 管理短生命周期沙箱。
-  SANDBOX__ROOTLESS_REQUIRED: "true"
-  SANDBOX__ENABLED: "true"
-  SANDBOX__EGRESS_PROXY_URL: http://egress-proxy:3128
-  SANDBOX__EGRESS_NETWORK_NAME: ${GUGU_SANDBOX_EGRESS_NETWORK_NAME:-gugu-sandbox-egress}
-  SANDBOX__EGRESS_ISOLATION_ENABLED: "true"
-  GUGU_SANDBOXD_SOCKET: /run/gugu/sandboxd.sock
-  GUGU_SANDBOX_MANAGER_MODE: embedded
+name: gugu-web-local
 
 services:
-  app:
-    image: ${GUGU_WEB_IMAGE:-coffeiz/gugu-web:latest}
-    logging: *json-file-logging
-    # embedded Rootless Docker 需要外层容器开放 user namespace/syscall 能力；
-    # daemon 在容器内以非 root 用户运行，app 不挂载宿主 Docker Socket。
-    privileged: true
-    group_add: [*inotify-limit-group]
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${GUGU_DB_USER:-gugu}
+      POSTGRES_DB: ${GUGU_DB_NAME:-gugu}
+      POSTGRES_PASSWORD: ${GUGU_DB_PASSWORD:?请设置 GUGU_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: ${GUGU_REDIS_IMAGE:-redis:8}
+    restart: unless-stopped
+    environment:
+      GUGU_REDIS_PASSWORD: ${GUGU_REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -n "$$GUGU_REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --appendfsync everysec --requirepass "$$GUGU_REDIS_PASSWORD"
+        fi
+        exec redis-server --appendonly yes --appendfsync everysec
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$GUGU_REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: ${GUGU_NODE_WEB_IMAGE:-gugu-node-web:local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./apps/web-host/deploy/bubblewrap/seccomp.json
+      - apparmor=${GUGU_WEB_APPARMOR_PROFILE:-docker-default}
+    pids_limit: 256
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?请设置独立的 SECRET_KEY}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      IM__RUNTIME_OWNER: ${IM__RUNTIME_OWNER:-disabled}
+      GUGU_UPDATE_DEPLOYMENT_MODE: integrated_compose
+      GUGU_WEBUI_HOST: 0.0.0.0
+      GUGU_WEBUI_PORT: "9595"
+      GUGU_WEBUI_DEPLOYMENT_ENV_FIRST: "true"
+      GUGU_DB_HOST: ${GUGU_DB_HOST:-postgres}
+      GUGU_DB_PORT: ${GUGU_DB_PORT:-5432}
+      GUGU_DB_USER: ${GUGU_DB_USER:-gugu}
+      GUGU_DB_NAME: ${GUGU_DB_NAME:-gugu}
+      GUGU_DB_PASSWORD: ${GUGU_DB_PASSWORD:?请设置 GUGU_DB_PASSWORD}
+      GUGU_REDIS_HOST: ${GUGU_REDIS_HOST:-redis}
+      GUGU_REDIS_PORT: ${GUGU_REDIS_PORT:-6379}
+      GUGU_REDIS_PASSWORD: ${GUGU_REDIS_PASSWORD:-}
+      ADMIN_ALLOWED_HOSTS: ${GUGU_ADMIN_ALLOWED_HOSTS:-}
+      GUGU_WEBUI_STATIC_DIR: /app/apps/ui/dist
+      STORAGE__LOCAL_PATH: /data/users
+      GUGU_CONFIG_OVERRIDE_FILE: /config/config.override.json
+      GUGU_LOG_FILE: /app/logs/gugu.log
+      CREDENTIALS_MASTER_KEY_FILE: /data/byok/.byok-master-key
+      GUGU_BUBBLEWRAP_ROOTFS: ${GUGU_BUBBLEWRAP_ROOTFS-/var/lib/gugu-sandbox/rootfs}
+      GUGU_BUBBLEWRAP_SCOPE: container
+      AGENT__SHELL_ENABLED: "${AGENT__SHELL_ENABLED:-true}"
+      AGENT__SHELL_SYSTEM_ENABLED: "false"
+    entrypoint: ["node", "apps/web-host/deploy/production-entry.mjs"]
+    command: ["apps/web-host/dist/main.js"]
     ports:
       - "${GUGU_HTTP_BIND:-0.0.0.0}:${GUGU_HTTP_PORT:-9595}:9595"
-    # 首次启动生成的密钥、数据库密码和管理员密码保存到 Gugu-data/.env。
-    # Admin 不执行 Compose 镜像更新；沙箱 manager 使用 app 内的受限执行接口。
-    environment:
-      <<: *app-environment
-      GUGU_UPDATE_DEPLOYMENT_MODE: integrated_compose
     volumes:
-      - *gugu-data-mount
-      - *inotify-limit-socket-mount
-      - legacy_pgdata:/legacy-pgdata:ro
-      - legacy_redisdata:/legacy-redisdata:ro
+      - webdata:/data
       - gugu_config:/config
       - gugu_logs:/app/logs
-    healthcheck:
-      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9595/health"]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-      retries: 3
-    restart: unless-stopped
 
 volumes:
+  pgdata:
+  redisdata:
+  webdata:
   gugu_config:
   gugu_logs:
-  # 保留旧默认 Compose 的卷名，仅只读挂载以识别尚未迁移的 PostgreSQL 数据。
-  # 自定义过旧项目名/卷名的部署可通过 GUGU_LEGACY_PGDATA_VOLUME 指定原卷名。
-  legacy_pgdata:
-    name: ${GUGU_LEGACY_PGDATA_VOLUME:-gugu-web-compose_pgdata}
-  # 旧默认 Compose 的 Redis AOF 卷，迁移时只读探测，防止丢弃未处理的 IM Stream。
-  legacy_redisdata:
-    name: ${GUGU_LEGACY_REDISDATA_VOLUME:-gugu-web-compose_redisdata}

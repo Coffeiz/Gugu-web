@@ -6,7 +6,7 @@ import { lowerSearchText, searchSnippet } from '@gugu/search'
 interface Example { name: string; text: string; queries: string[]; expected: string }
 const examples = JSON.parse(readFileSync(new URL('../../fixtures/search-snippet.json', import.meta.url), 'utf8')) as Example[]
 
-describe('搜索片段沿用Python选择与截取契约', () => {
+describe('搜索片段沿用选择与截取契约', () => {
   for (const example of examples) it(example.name, () => {
     expect(searchSnippet(example.text, example.queries)).toBe(example.expected)
   })

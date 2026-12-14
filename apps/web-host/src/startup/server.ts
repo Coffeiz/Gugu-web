@@ -81,8 +81,8 @@ async function startHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
       adminVoicePresetTest: createAdminVoicePresetTestOperations(config.configOverridePath, env),
       adminSearchTest: { test: createAdminSearchTestOperations(config.configOverridePath, env) },
     })
-    app.get('/health/im', async (_request, reply) => ownership.runtime === 'python'
-      ? { ownership: 'python', status: 'disabled' }
+    app.get('/health/im', async (_request, reply) => ownership.runtime === 'disabled'
+      ? { ownership: 'disabled', status: 'disabled' }
       : reply.code(503).send({ ownership: 'node', status: 'unavailable' }))
     try {
       await listen(app, config.host, config.port)

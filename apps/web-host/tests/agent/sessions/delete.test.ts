@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createApp } from '../../../src/app.js'
 import { signedUserToken } from '../../helpers/auth.js'
 
-test('会话删除认证后只使用可信 owner，并保留 Python 的 204/404/422 语义', async () => {
+test('会话删除认证后只使用可信 owner，并保留 204/404/422 语义', async () => {
   const secret = 'synthetic-session-delete-secret'
   const owner = '8f5048f4-8e16-43d0-9a8d-3c08087f5131'
   const calls: Array<{ ownerId: string; sessionId: number }> = []

@@ -62,7 +62,7 @@ export function serializeTerminalRow(row: TerminalRecordRow, workspaceSupported 
   }
 }
 
-/** Shared terminal page policy, retention cleanup, Agent cap, owner filtering and Python DTO. */
+/** 共享终端页面权限、保留期、Agent 数量上限、用户过滤和返回字段。 */
 export function createTerminalListReader<DB>(
   db: Kysely<DB>,
   dialect: 'postgres' | 'sqlite',

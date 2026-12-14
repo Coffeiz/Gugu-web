@@ -3,7 +3,7 @@ import { classifyShellCommandRisk } from '../../../src/agent/security/shell-comm
 import { evaluateSandboxShell } from '../../../src/agent/security/shell-policy.js'
 
 describe('classifyShellCommandRisk', () => {
-  it('matches the Python baseline for safe, write, and dangerous command classes', () => {
+  it('matches the baseline for safe, write, and dangerous command classes', () => {
     const cases = [
       ['cat README.md', 'safe'],
       ['pwd && rm -rf tmp', 'dangerous'],

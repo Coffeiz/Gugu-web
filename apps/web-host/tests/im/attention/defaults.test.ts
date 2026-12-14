@@ -4,7 +4,7 @@ import { getAttentionDefaults } from '@gugu/core/im/attention/defaults'
 import { createApp } from '../../../src/app.js'
 import { signedUserToken } from '../../helpers/auth.js'
 
-test('注意力默认值接口要求认证并返回 Python 兼容算法契约', async () => {
+test('注意力默认值接口要求认证并返回兼容算法契约', async () => {
   const secret = 'synthetic-attention-secret', owner = 'e2dc7e3a-e0a7-4ce3-a782-3efb560c6d91'
   let reads = 0
   const app = createApp({ appName: 'Gugu', isReady: async () => true,

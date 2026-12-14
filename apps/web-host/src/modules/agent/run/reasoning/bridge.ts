@@ -50,7 +50,7 @@ function anthropicPayload(value: unknown): Record<string, unknown> {
   return value
 }
 
-/** 与Python跨Run载荷一致，只发布签名thinking映射；完整响应块仅属于活动Run。 */
+/** 跨 Run 只发布签名与推理映射，完整响应块仅属于活动 Run。 */
 export async function commitStagedAnthropicReasoning(client: PoolClient, provider: Pick<ProviderRuntime, 'withStagedContinuation'>,
   context: CanonicalRunContext, binding: ProviderReasoningBinding, key: string, keyVersion: number): Promise<number> {
   if (binding.identity.apiFormat !== 'anthropic' || binding.runId !== context.identity.runId
@@ -97,7 +97,7 @@ function reasoningItems(value: unknown): Record<string, unknown>[] {
   return value as Record<string, unknown>[]
 }
 
-/** 必须由历史 writer 在同一事务内调用；只支持与 Python payload 已核实一致的 Responses。 */
+/** 与历史记录同事务写入，仅支持已验证的 Responses 载荷。 */
 export async function commitStagedResponsesReasoning(client: PoolClient, provider: Pick<ProviderRuntime, 'withStagedContinuation'>,
   context: CanonicalRunContext, binding: ResponsesReasoningBinding, key: string, keyVersion: number): Promise<number> {
   validateBinding(binding, context.identity, context.modelIdentity, context.accessScopeHash)

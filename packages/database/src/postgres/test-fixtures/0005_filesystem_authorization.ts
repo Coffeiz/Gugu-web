@@ -1,6 +1,6 @@
 import { definePostgresMigration } from '../runner.js'
 
-/** 会话与定时任务共用的授权记录，对齐旧 Python Alembic 表。 */
+/** 会话与定时任务共用的授权记录。 */
 export const filesystemAuthorization = definePostgresMigration({
   revision: '0005_filesystem_authorization',
   tables: ['filesystem_authorization_grants'],

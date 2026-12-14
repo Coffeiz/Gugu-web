@@ -55,7 +55,7 @@ test('管理员邮件翻译先认证，再经 Core Provider transport 返回双�
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
 })
 
-test('模型调用失败映射为 Python 兼容的 502 通用错误且不泄露异常', async () => {
+test('模型调用失败映射为兼容的 502 通用错误且不泄露异常', async () => {
   const app = createApp({ appName: '合成应用', isReady: async () => true, adminAuth,
     adminEmailTranslate: { async translate() { throw new Error('synthetic-secret and upstream body') } },
   } as unknown as Parameters<typeof createApp>[0])

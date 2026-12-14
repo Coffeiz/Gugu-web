@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 import type { createLlmCapabilityOverrideSetter } from '@gugu/core/agent/config/llm-capability-overrides'
 
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 
 import { createLlmCapabilityProbe,LlmCapabilityProbeError } from '@gugu/core/agent/config'
@@ -64,7 +64,7 @@ function parse(value:unknown):Record<string,boolean>|null{
  const result:Record<string,boolean>={}
  try{for(const [key,raw] of Object.entries(value)){
   if(raw===null||Array.isArray(raw))return null
-  Object.defineProperty(result,key,{value:raw===0||raw===1?Boolean(raw):pythonQueryBoolean(raw),enumerable:true,writable:true,configurable:true})
+  Object.defineProperty(result,key,{value:raw===0||raw===1?Boolean(raw):parseQueryBoolean(raw),enumerable:true,writable:true,configurable:true})
  }}catch{return null}
  return result
 }

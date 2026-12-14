@@ -49,7 +49,7 @@ describe('修复回执经过实际注册器调用', () => {
     expect(payload(await f.dispatch({ project_id: 12, file_id: '7', label: '已有顶层字段' })).input_adaptations)
       .toEqual(['entries:flattened_items_hoisted', 'entries[0].file_id:string_to_integer'])
   })
-  it('项目envelope、别名、颜色、日期及阶段业务标签保持Python顺序', async () => {
+  it('项目envelope、别名、颜色、日期及阶段业务标签保持顺序', async () => {
     const create = vi.fn().mockResolvedValue({ success: true })
     const registry = createToolRegistry({ tools: [createProjectTool({ create })], authorize: async () => true, normalizationYear: () => 2026 })
     const result = await registry.tools.dispatch({ id: 'project', name: 'create_project', input: { tool_name: 'create_project', arguments: {

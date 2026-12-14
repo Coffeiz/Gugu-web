@@ -58,7 +58,7 @@ it('真实注册器复用SQLite搜索，固定每类20条、过滤软删并隔�
   expect(await sql`SELECT * FROM projects ORDER BY id`.execute(core.db)).toEqual(before)
 })
 
-it('queries覆盖单词串并归一去重，AND与旧q工作，无命中补Python提示', async () => {
+it('queries覆盖单词串并归一去重，AND与旧q工作，无命中补提示', async () => {
   const result = value(await dispatch({ query: '不使用', queries: [' alpha ', 'ALPHA', 'beta'], mode: 'AND', types: ['project'] }))
   expect(result.queries).toEqual(['alpha', 'beta'])
   expect(result.mode).toBe('AND')

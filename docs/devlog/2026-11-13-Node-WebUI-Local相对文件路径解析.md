@@ -1,5 +1,7 @@
 # Node WebUI Local 相对文件路径解析
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 接入 `POST /api/v1/files/{fid}/resolve-paths`，复用文件读取 Host 和 PostgreSQL adapter。验证批次与路径片段上限，拒绝绝对 URL/路径、反斜线和 NUL；相对路径仅在来源文件 owner 与逻辑 scope 内解析，并支持父目录、URL 编码、查询参数、文件和文件夹结果。无效相对目标返回空结果，来源文件不存在返回 404。

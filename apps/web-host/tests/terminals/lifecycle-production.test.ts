@@ -46,7 +46,7 @@ function authOptions() {
   }
 }
 
-test('认证 reset/terminate 先停止实际 PTY，再经 Core 持久化各自 Python 生命周期语义', async () => {
+test('认证 reset/terminate 先停止实际 PTY，再经 Core 持久化各自生命周期语义', async () => {
   const state = setup()
   const stopped: string[] = []
   const published: unknown[] = []

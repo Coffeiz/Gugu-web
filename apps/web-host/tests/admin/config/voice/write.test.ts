@@ -23,21 +23,16 @@ test('语音预设CRUD持久化、目的地密钥隔离、失败回滚及停用�
   assert.equal((await request('POST','/missing/activate')).statusCode,404)
  }finally{await app.close();await rm(root,{recursive:true,force:true})}
 })
-import {spawn} from 'node:child_process'
-import {resolve} from 'node:path'
-test('真实Python flock与两个Node写入串行化，保留Python更新及全部新增预设',async()=>{
- const python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(python)
+test('多方同时写入时保留其他配置段及全部新增语音预设',async()=>{
  const root=await mkdtemp(join(tmpdir(),'voice-mutate-')),path=join(root,'override.json'),operations=createVoicePresetFileMutations(path)
- let child:ReturnType<typeof spawn>|undefined
  try{
   await writeFile(path,JSON.stringify({db:{marker:'preserve'}}))
-  child=spawn(python,[resolve('tests/admin/fixtures/voice_config_lock_writer.py'),'--allow-isolated-test-config',path],{cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:resolve('../../backend')},stdio:['ignore','pipe','pipe']})
-  const writer=child
-  const finished=new Promise<void>((resolve,reject)=>{writer.once('error',reject);writer.once('exit',code=>code===0?resolve():reject(new Error('Python配置写入夹具失败')))})
-  await new Promise<void>((resolve,reject)=>{let output='';writer.stdout!.on('data',chunk=>{output+=chunk.toString();if(output.includes('locked'))resolve()});writer.once('error',reject);writer.once('exit',code=>{if(code!==0)reject(new Error('Python未获得配置锁'))})})
+  const {createLlmStrategyFileMutator}=await import('../../../../src/modules/admin/llm-strategy.js')
+  const mutate=createLlmStrategyFileMutator(path)
+  const finished=mutate(document=>{Object.assign(document.db as object,{writer:'node'})})
   await Promise.all([operations.create({name:'预设一',provider:'local',model:'model-one'}),operations.create({name:'预设二',provider:'local',model:'model-two'})]);await finished
-  const document=JSON.parse(await readFile(path,'utf8'));assert.deepEqual(document.db,{marker:'preserve',writer:'python'});assert.equal(document.voice_presets.items.length,2);assert.deepEqual(new Set(document.voice_presets.items.map((item:{model:string})=>item.model)),new Set(['model-one','model-two']))
- }finally{if(child?.exitCode===null)child.kill('SIGTERM');await rm(root,{recursive:true,force:true})}
+  const document=JSON.parse(await readFile(path,'utf8'));assert.deepEqual(document.db,{marker:'preserve',writer:'node'});assert.equal(document.voice_presets.items.length,2);assert.deepEqual(new Set(document.voice_presets.items.map((item:{model:string})=>item.model)),new Set(['model-one','model-two']))
+ }finally{await rm(root,{recursive:true,force:true})}
 })
 test('首次保存创建配置，损坏配置和校验失败保留原文',async()=>{
  const root=await mkdtemp(join(tmpdir(),'voice-mutate-')),path=join(root,'override.json'),operations=createVoicePresetFileMutations(path)

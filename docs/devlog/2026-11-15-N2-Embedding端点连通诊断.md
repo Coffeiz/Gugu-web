@@ -1,5 +1,7 @@
 # N2 Embedding 端点连通诊断
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围与真实调用链
 
 补齐 `POST /api/v1/admin/config/test-embedding`。实际调用方为 `apps/web/src/views/Admin/Agent/memory/components/MemoryRecallPanel.vue` 的向量模型测试流程。生产链路为 `main → createEmbeddingFileProbe → modules/admin/embedding-probe → Core preferences/embedding-probe → NodeProviderTransport → 目标端点`；管理员认证由已有 Host hook 建立。组合根和包导出由主会话增量接入。

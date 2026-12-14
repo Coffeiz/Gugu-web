@@ -1,5 +1,7 @@
 # Agnes Responses 工具调用续接失败：调查与修复
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 现象与影响
 
 使用 Agnes 的 OpenAI-compatible Responses API 时，普通 Chat Completions 正常，但涉及工具调用的对话偶发在后续 Responses 请求收到 400/404。曾观察到完整请求不兼容后本轮回退到 Chat Completions；因此对话有时仍能完成，但 Responses 工具续接和缓存行为不稳定。

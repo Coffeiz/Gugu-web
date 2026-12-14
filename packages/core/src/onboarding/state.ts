@@ -15,7 +15,7 @@ function record(value: unknown): Record<string, unknown> {
     : {}
 }
 
-function pythonTruthy(value: unknown): boolean {
+function isNonEmptyValue(value: unknown): boolean {
   if (Array.isArray(value)) return value.length > 0
   if (value && typeof value === 'object') return Object.keys(value).length > 0
   return Boolean(value)
@@ -51,8 +51,8 @@ function normalizeGuide(value: unknown): Record<string, unknown> {
     current_step: GUIDE_STEPS.includes(source.current_step as GuideStep) ? source.current_step : 'locale',
     completed_steps: rawSteps.filter((step): step is GuideStep =>
       typeof step === 'string' && GUIDE_STEPS.includes(step as GuideStep)),
-    enabled: pythonTruthy(source.enabled),
-    dismissed: pythonTruthy(source.dismissed),
+    enabled: isNonEmptyValue(source.enabled),
+    dismissed: isNonEmptyValue(source.dismissed),
   }
 }
 
@@ -88,7 +88,7 @@ export function normalizeOnboardingState(value: unknown): Record<string, unknown
 function shouldShow(value: Record<string, unknown>): boolean {
   return Boolean(value.enabled)
     && !value.dismissed
-    && !pythonTruthy(value.completed_at)
+    && !isNonEmptyValue(value.completed_at)
     && value.version === GUIDE_VERSION
 }
 

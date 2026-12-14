@@ -15,7 +15,7 @@ export class ImOwnerDailyCompactionError extends Error{
 }
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
 const denied=(error:unknown)=>object(error)&&['forbidden','unauthorized','permission_denied','access_denied','lease_lost','cancelled'].includes(String(error.code))
-/** Python owner daily独立JSON请求；仅把新增章节追加到既有主档，不发送整份memory或聊天快照。 */
+/** 账号每日维护单独请求 JSON，只追加新增章节，不发送完整记忆或聊天快照。 */
 export async function prepareImOwnerDailyPlan(input:{
  job:ImReflectionJob;runtime:ImReflectionRuntime;files:Pick<ReturnType<typeof createImReflectionFiles>,'readDaily'|'planOwnerDaily'>
  entries:readonly (readonly [string,string])[];prompt:string;authorize():Promise<void>

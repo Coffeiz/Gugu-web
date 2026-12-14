@@ -35,7 +35,7 @@ const canUseKeylessEmbedding = (input: CredentialTestPreviewInput): boolean =>
   input.capability === 'embedding' && (input.provider === 'local' ||
     (input.provider === 'ollama' && !((input.base_url ?? '').includes('ollama.com'))))
 
-/** 按 Python test-preview 契约验证草稿，所有读取按认证 owner 限定且不写入。 */
+/** 按预览 契约验证草稿，所有读取按认证 owner 限定且不写入。 */
 export function createCredentialTestPreview<DB>(db: Kysely<DB>, options: CredentialTestPreviewOptions) {
   return async (ownerId: string, input: CredentialTestPreviewInput) => {
     if (!options.enabled()) throw Object.assign(new Error('用户 BYOK 未开放'), { statusCode: 403 })

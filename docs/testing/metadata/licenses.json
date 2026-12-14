@@ -1,0 +1,10 @@
+{
+  "scripts/licenses/generate-licenses.test.ts": {
+    "domain": "licenses",
+    "layer": "L1",
+    "owner": "scripts/licenses",
+    "productionEntry": "scripts/licenses/generate-licenses.ts",
+    "keyBehavior": "许可清单沿工作区链接追踪多版本依赖，排除开发包和未使用的包，缺失必需依赖时失败",
+    "ci": "web-host"
+  }
+}

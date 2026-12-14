@@ -24,7 +24,7 @@ export interface CalendarAgentReadPort {
   findByTitle?(ownerId: string, title: string, signal?: AbortSignal): Promise<readonly CalendarEventProjectionInput[]>
 }
 
-/** Python round 的 half-even，保留旧提醒的微秒，不用 JS Math.round 改变半分钟边界。 */
+/** 采用 half-even，保留旧提醒的微秒，不用 JS Math.round 改变半分钟边界。 */
 function reminderLead(event: CalendarEventProjectionInput, task: EventUpdateReminderRecord): number | null {
   if (task.reminder_lead_minutes !== null) return task.reminder_lead_minutes
   if (task.schedule_kind !== 'once' || task.start_at === null) return null
@@ -101,7 +101,7 @@ export function createCalendarEventReader(port: CalendarEventReadPort) {
       signal?.throwIfAborted()
       const ownerId = owner(rawOwner)
       integer(year, '年份'); integer(month, '月份')
-      // 与Python及旧Host一致：两者均为非零整数时才按文本前缀筛选。
+      // 两者均为非零整数时才按文本前缀筛选。
       const prefix = year && month ? `${year}-${String(month).padStart(2, '0')}` : undefined
       const rows = await port.list(ownerId, prefix, signal).finally(() => signal?.throwIfAborted())
       return rows.map(calendarEventResponse)

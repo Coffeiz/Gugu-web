@@ -280,7 +280,7 @@ describe('个人设置中的 IM 群权限', () => {
     contextTool.click()
     await flushUi()
     expect(mocks.update).toHaveBeenCalledWith(7, {
-      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'send_item', 'group_context_search'],
+      group_allowed_tools: ['web_search', 'http_get', 'similar_image_search', 'send_item', 'view_media', 'group_context_search'],
     })
   })
 

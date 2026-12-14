@@ -14,7 +14,7 @@ const configured = {
   dashscope_service: 'fun-asr',
 }
 
-test('语音测试按 Python 配置回退、遮罩 Key 回退和产品线并调用探针', async () => {
+test('语音测试按配置回退、遮罩 Key 回退和产品线并调用探针', async () => {
   const probes: unknown[] = []
   const testVoice = createAdminVoiceConnectionTest({
     readSettings: () => configured,
@@ -30,7 +30,7 @@ test('语音测试按 Python 配置回退、遮罩 Key 回退和产品线并调�
   assert.deepEqual(probes[1], { ...configured, api_key: 'stored-secret', model: 'qwen3-asr-flash', dashscope_service: 'fun-asr' })
 })
 
-test('不支持的格式、模型和产品线在发起网络请求前按 Python 语义拒绝', async () => {
+test('不支持的格式、模型和产品线在发起网络请求前按接口约定拒绝', async () => {
   const calls: unknown[] = []
   const testVoice = createAdminVoiceConnectionTest({
     readSettings: () => configured,

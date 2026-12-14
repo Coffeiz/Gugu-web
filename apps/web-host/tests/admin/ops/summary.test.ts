@@ -73,7 +73,7 @@ test('运维摘要按日合并工具、安全、邮件和文件系统授权计�
   } finally { await ctx.close() }
 })
 
-test('days 与 FastAPI 一致限制 1 到 14 并在越界前不读取 Redis', async () => {
+test('days 限制在 1 到 14 并在越界前不读取 Redis', async () => {
   const ctx = setup()
   try {
     for (const days of ['0', '15', '1.5', 'bad']) {
@@ -100,7 +100,7 @@ test('无计数时保留完整零值摘要且 P99 为空', async () => {
   } finally { await ctx.close() }
 })
 
-test('days拒绝科学计数法并按Python保留整数小数及最后一个重复参数',async()=>{
+test('days拒绝科学计数法并保留整数小数及最后一个重复参数',async()=>{
  const ctx=setup();try{
   assert.equal((await ctx.app.inject({url:'/api/v1/admin/ops/summary?days=1e0',headers:{authorization:'admin'}})).statusCode,422)
   assert.equal((await ctx.app.inject({url:'/api/v1/admin/ops/summary?days=1.0',headers:{authorization:'admin'}})).statusCode,200)

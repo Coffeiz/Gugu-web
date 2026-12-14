@@ -34,7 +34,7 @@ test('SQLite 独立连接等待写锁并发创建、恢复和删除默认关系'
     const insertItem = locker.prepare("INSERT INTO mind_canvas_items (user_id,canvas_id,node_id,x,y,w,h,z,collapsed,data_json,created_at,updated_at,deleted_at) VALUES (?,1,?,0,0,NULL,NULL,0,0,'{}',?,?,NULL)")
     for (const id of [1, 2]) { insertNode.run(id, owner, stamp, stamp, stamp); insertItem.run(owner, id, stamp, stamp) }
     insertNode.run(3, owner, stamp, stamp, stamp)
-    const workerPath = fileURLToPath(new URL('../fixtures/mind-relation-sqlite-worker.mjs', import.meta.url))
+    const workerPath = fileURLToPath(new URL('../fixtures/mind-relation-sqlite-worker.ts', import.meta.url))
     const next = (child: ReturnType<typeof fork>) => new Promise<Record<string, unknown>>((resolve, reject) => { child.once('message', message => resolve(message as Record<string, unknown>)); child.once('error', reject) })
     for (let i = 0; i < 2; i++) { const child = fork(workerPath, [path], { execArgv: [], stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }); children.push(child); assert.deepEqual(await next(child), { ready: true }) }
     async function race(command = 'run') {

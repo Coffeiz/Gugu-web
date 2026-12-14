@@ -36,7 +36,7 @@ describe('创建项目工具的领域注入边界', () => {
     expect(await f.tools.tools.dispatch({ ...f.call, input }, f.scope)).toMatchObject({ successful: false, executed: false })
     expect(f.create).toHaveBeenCalledTimes(1)
   })
-  it('摘要按Python Unicode字符计数，200个emoji合法且201个拒绝', async () => {
+  it('摘要按 Unicode字符计数，200个emoji合法且201个拒绝', async () => {
     const f = setup()
     expect(await f.tools.tools.dispatch({ ...f.call, input: { ...args, summary: '🌙'.repeat(200) } }, f.scope)).toMatchObject({ successful: true })
     expect(await f.tools.tools.dispatch({ ...f.call, input: { ...args, summary: '🌙'.repeat(201) } }, f.scope)).toMatchObject({ successful: false, executed: false })

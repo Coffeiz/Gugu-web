@@ -11,16 +11,16 @@ import {createPostgresChatAttachmentDraftDeletePorts} from '../../../../src/modu
 import {createImInboundEnvelope} from '../../../../src/modules/im/gateway/inbound/envelope.js'
 import {imConversationDigest,imConversationFingerprint,imConversationScopeHash} from '../../../../src/modules/im/gateway/agent/identity.js'
 
-const url=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const url=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('非法owner/key/构造错误固定，未授权路径不进入FS或SQL',async()=>{
  const client={async query(){assert.fail('非法key不能入队')}} as unknown as PoolClient
  await assert.rejects(enqueueCleanupLocked(client,'00000000-0000-4000-8000-000000000001',['00000000-0000-4000-8000-000000000001/../other/file']),ImHistoryRetentionError)
  assert.throws(()=>createImHistoryRetention({} as never),ImHistoryRetentionError)
 })
 test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次/墓碑/事务与提交后安全FS回收',{
- skip:!(url&&python)&&'需显式隔离PG与离线ORM解释器，本地FS来自专用临时fixture',timeout:120000,
+ skip:!(url)&&'需显式隔离PG，本地FS来自专用临时fixture',timeout:120000,
 },async t=>{
- const f=await createImProductionFixture({databaseUrl:url,python:python!,platform:'telegram'}),{Pool}=await import('pg')
+ const f=await createImProductionFixture({databaseUrl:url,platform:'telegram'}),{Pool}=await import('pg')
  const pool=new Pool({connectionString:url,options:`-c search_path=${f.schema} -c lock_timeout=2000`,max:2,connectionTimeoutMillis:2000})
  const retired=createImRetiredInbound({pool,secretKey:f.secretKey}),storage=createPostgresChatAttachmentDraftDeletePorts(pool,f.storageRoot)
  let pending:'clear'|'pending'|'unknown'='clear',failure=false,failKey:string|null=null
@@ -56,7 +56,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
   await mkdir(dirname(join(f.storageRoot,key)),{recursive:true});await writeFile(join(f.storageRoot,key),'synthetic-bytes')
   await f.insert('chat_attachments',{user_id:f.ownerId,attach_id:id,message_id:message,storage_key:key,platform:'telegram',state:'attached',size:15,name:'合成附件',ext:'bin',mime:'application/octet-stream',kind:'file',extra})
  }
- async function checkpoint(session:number,run:string,status:string){await f.insert('agent_run_checkpoints',{user_id:f.ownerId,session_id:session,run_id:run,version:1,sequence:1,status,phase:'idle',nonce:Buffer.alloc(12),payload:Buffer.alloc(16)})}
+ async function checkpoint(session:number,run:string,status:string){await f.insert('agent_run_checkpoints',{ created_at: new Date(), updated_at: new Date(), user_id:f.ownerId,session_id:session,run_id:run,version:1,sequence:1,status,phase:'idle',nonce:Buffer.alloc(12),payload:Buffer.alloc(16)})}
  try{
   await t.test('Node可信目标与generation同事务；2602条按500/102收敛2000，永久墓碑随delete提交',async()=>{
    const target=await seed(2601,1000),foreign=await seed(2601,1000,f.otherOwnerId)
@@ -107,7 +107,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
   await t.test('Node事件以delivery cursor为准，Web/legacy事件以ack为准，不永久误阻塞Node未ack事件',async()=>{
    for(const node of[false,true]){
     const target=await seed(),run=node?target.runId:'synthetic-web-run';await checkpoint(target.s.id,run,'completed')
-    await f.insert('agent_run_events',{user_id:f.ownerId,session_id:target.s.id,run_id:run,event_id:'synthetic-event',sequence:1,nonce:Buffer.alloc(12),payload:Buffer.alloc(16)})
+    await f.insert('agent_run_events',{ created_at: new Date(), user_id:f.ownerId,session_id:target.s.id,run_id:run,event_id:'synthetic-event',sequence:1,nonce:Buffer.alloc(12),payload:Buffer.alloc(16)})
     await retention.schedule(f.ownerId,target.s.id);assert.equal((await retention.scan()).deferred,1)
     if(node){await pool.query('INSERT INTO gugu_im_run_delivery VALUES($1,$2,$3,1)',[f.ownerId,target.s.id,run]);await pool.query('DELETE FROM gugu_im_inbound_receipts WHERE session_id=$1 AND run_id=$2',[target.s.id,run])}
     else await pool.query('UPDATE agent_run_events SET acknowledged_at=clock_timestamp() WHERE user_id=$1 AND session_id=$2',[f.ownerId,target.s.id])
@@ -126,7 +126,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    const target=await seed(2010),sourceRun='synthetic-draft-source',scope='synthetic-draft-scope'
    for(const seq of[1,2]){await pool.query('UPDATE conversation_messages SET run_id=$2 WHERE id=$1',[target.bySeq(seq),sourceRun]);await target.receipt(seq,sourceRun)}
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=ANY($1::integer[])',[[target.bySeq(1),target.bySeq(2)],sourceRun])
-   const key=`${f.ownerId}/.chat_staging/draft-reference.bin`
+   const key=`${f.ownerId}/.chat_attachments/draft-reference.bin`
    await attachment(target.s.id,target.bySeq(1),key,'synthetic-lock-source',{quoted:false,im_ingress_scope:scope})
    await pool.query("UPDATE chat_attachments SET kind='voice' WHERE attach_id='synthetic-lock-source'")
    await retention.schedule(f.ownerId,target.s.id)
@@ -159,7 +159,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=ANY($1::integer[])',[[target.bySeq(1),target.bySeq(2)],sourceRun])
    await pool.query('UPDATE conversation_messages SET run_id=$2 WHERE id=ANY($1::integer[])',[[target.bySeq(3),target.bySeq(2010)],quoteRun]);await target.receipt(3,quoteRun)
    await pool.query('UPDATE gugu_im_inbound_receipts SET run_id=$2 WHERE message_id=$1',[target.bySeq(2010),quoteRun])
-   const key=`${f.ownerId}/.chat_staging/quoted-source.bin`
+   const key=`${f.ownerId}/.chat_attachments/quoted-source.bin`
    await attachment(target.s.id,target.bySeq(1),key,'synthetic-source-voice',{im_ingress_scope:scope,quoted:false})
    await attachment(target.s.id,target.bySeq(2010),key,'synthetic-quoted-voice',{im_ingress_scope:scope,quoted:true})
    await pool.query("UPDATE chat_attachments SET kind='voice' WHERE user_id=$1 AND storage_key=$2",[f.ownerId,key])
@@ -181,7 +181,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    assert.equal((await pool.query('SELECT id FROM interaction_prompts WHERE id=$1',[exact.id])).rowCount,1)
   })
   await t.test('删除失败时墓碑/附件/消息同回滚；提交后才实际FS回收，共享引用保留，失败队列可重启重试',async()=>{
-   const target=await seed(),keys=['orphan','shared','retry'].map(name=>`${f.ownerId}/.chat_staging/${name}.bin`)
+   const target=await seed(),keys=['orphan','shared','retry'].map(name=>`${f.ownerId}/.chat_attachments/${name}.bin`)
    for(const[index,key]of keys.entries())await attachment(target.s.id,target.bySeq(index+1),key,`synthetic-old-${index}`)
    await attachment(target.s.id,target.bySeq(2005),keys[1]!,'synthetic-shared-survivor')
    failure=true;await retention.schedule(f.ownerId,target.s.id);await assert.rejects(retention.scan(),ImHistoryRetentionError)
@@ -195,7 +195,7 @@ test('正式PG schema历史保留：有界裁剪/覆盖水位/引用完整批次
    await assert.rejects(readFile(join(f.storageRoot,keys[2]!)),{code:'ENOENT'});assert.equal(diagnostics.some(code=>code.includes('synthetic-private')),false)
   })
   await t.test('quota共用FS队列不随session消失，回滚无回收；新generation不被旧回收CAS吞掉',async()=>{
-   const target=await seed(1,null),key=`${f.ownerId}/.chat_staging/after-session.bin`;await mkdir(dirname(join(f.storageRoot,key)),{recursive:true});await writeFile(join(f.storageRoot,key),'synthetic')
+   const target=await seed(1,null),key=`${f.ownerId}/.chat_attachments/after-session.bin`;await mkdir(dirname(join(f.storageRoot,key)),{recursive:true});await writeFile(join(f.storageRoot,key),'synthetic')
    const client=await pool.connect();try{await client.query('BEGIN');await enqueueCleanupLocked(client,f.ownerId,[key]);await client.query('ROLLBACK')
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM gugu_im_history_retention_storage')).rows[0].n,0)
     await client.query('BEGIN');await enqueueCleanupLocked(client,f.ownerId,[key]);await client.query('DELETE FROM conversation_sessions WHERE id=$1',[target.s.id]);await client.query('COMMIT')

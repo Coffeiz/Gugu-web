@@ -1,6 +1,6 @@
 # Agent RAG
 
-gugu 2.0 的检索层。纯 Node / TypeScript 实现，不保留 Python 运行时依赖。
+咕咕的共享检索层，由 Node.js 和 TypeScript 实现。
 
 一句话职责：**把 8 类业务来源投影成可重建的词法索引，在可信 owner scope 下完成「授权 → 召回 → 融合 → 排序 → 预算裁剪 → 上下文注入」的统一检索。**
 
@@ -284,7 +284,7 @@ $$
 | scheduled_task | `scheduled-task-source.ts` + `adapters/scheduled-tasks.ts` | 定时任务共享读取服务 | 固定四行：任务 / 计划 / 状态 / payload（空 payload 保留换行） |
 | conversation | `conversation-index-source.ts`（重建）、`conversation-source.ts`（检索） | 持久重建按 owner 读摘要与消息，保留 baseline、角色、群 scope 与相邻上下文 | 排序用 `ranking_text`（正文），展示用 `context_text`（前文 + 当前 + 后文） |
 | canvas | `canvas-source.ts` + `adapters/canvas.ts` | Mind `listForRag`，按稳定 ID 分页 | 存活画布 / 项 / 节点约束 |
-| knowledge | `knowledge-source.ts` | Host 注入的 owner 授权 FS 读取 Markdown 主数据；DB 只存索引投影 | 复用 `AgentKnowledgeReadStore`，与 Python 一致的 summary / keywords / scope / metadata |
+| knowledge | `knowledge-source.ts` | Host 注入的 owner 授权 FS 读取 Markdown 主数据；DB 只存索引投影 | 复用 `AgentKnowledgeReadStore`，保留 summary / keywords / scope / metadata |
 | memory | `memory-loader.ts`、`memory-source.ts`、`memory-scope-state.ts` | Host 以 owner 限定枚举 `memory_reflection_cursors`；Core 从 owner-bound FS 读索引 / legacy / group / member 文件 | 完整 owner/scope 状态与 tombstone 由 SQL reader 复核 |
 
 `journal` 只存在于 ranker 的来源质量常量里，是保留的历史排序类别，1.7.7 没有对应来源生产者。**不要因为 ranker 认识某个类型就认为来源已接入。**
@@ -293,7 +293,7 @@ $$
 
 `adapters/base.ts` 的统一口径：
 
-- **分块**：段落 → 句 → 块，单块 1000 字符、重叠 150 字符；长度按 Unicode 码点计数（对齐 Python `len`/slice 口径），含 emoji 等非 BMP 字符时边界不漂移。
+- **分块**：段落 → 句 → 块，单块 1000 字符、重叠 150 字符；长度按 Unicode 码点计数，含 emoji 等非 BMP 字符时边界不漂移。
 - **文档键**：`parent_id = document_id = "{source_type}:{source_id}"`；wire id = `"{source_type}:{parent_id}:{chunk_index}"`。
 - **正文投影**：`text = title + summary + chunk 正文`（参与索引与排序），`content` 只保留 chunk 正文（参与引用与 hash），`context_text` 是有限上下文（只展示，不参与排序）。
 - **summary 去自重复**：summary 本身是正文前缀时（如 memory 的截断拷贝）不拼进 `text`，否则会自我重复命中。
@@ -302,21 +302,10 @@ $$
 ### 分词适配
 
 - 中文分词依赖 `@node-rs/jieba@2.0.1` 包内词典，**固定 `HMM=false`**；实例由可信 Host 通过 `configureRagJieba` 注入，未注入直接拒绝检索。
-- 旧 Python 侧用 `rjieba`，两边共享 tokenizer golden 与代表性语料，但**未做全量逐 token 等价量化**（OOV、Unicode 输入的边界仍未覆盖）。
+- 使用固定分词样本验证词典、混合文字和边界行为。更新分词器后同步检查索引与查询的一致性，不能由有限样本推断全部输入等价。
 - 月份别名归一：`2026-11` / `11月` / `十一月` / `November` → `month_11`；不推断年份。
 
-### 与旧实现的对应关系
-
-迁移基线是 Git tag `v1.7.7`（commit `14c544f1faf1193e8a073844af4a5d7a4872045c`）下的 `backend/ts/workers/rag`，许可证 Apache-2.0。旧目录 25 个 TS 文件中，24 个模块映射到本目录；`index.ts` 是旧 sidecar 的 stdin/stdout 协议与组合根，由 Core Worker contracts + Host 生命周期组合替代。
-
-两处有意的口径替换：
-
-| 旧实现 | 2.0 现状 |
-| --- | --- |
-| `QueryEmbeddingSettings.pinned_ip` | 可信 Host 的统一 Node Provider transport：DNS 校验 + 连接 pinning |
-| embedding 结果 `http_status` | Core 风格的 `httpStatus` |
-
-旧 Worker 依赖 `ali-oss@6.23.0` 未迁入，因为 Host storage 走授权 FS 端口。
+索引读写与查询共享分词协议。生产装配由宿主提供数据库、文件访问、模型选择与授权。
 
 ## 安全与隔离
 
@@ -374,28 +363,6 @@ $$
 
 ## 相关文档
 
-| 文档 | 用途 |
-| --- | --- |
-| `docs/prds/【已完成】PRD-TS-RAG-0.4.0-算法设计.md` | confidence-v4 与 IDF 非线性重排的完整推导、阈值与开放项 |
-| `docs/prds/PRD-RAG-11-全量KNN与HNSW检索评估.md` | 全语料精确 KNN 与 HNSW 的评估计划（尚未执行） |
-| `docs/prds/【已完成】PRD-RAG-2-持久化检索索引与搜索加速.md` | 持久索引与增量同步的设计来源 |
-| `docs/prds/【已完成】PRD-RAG-4-召回评分过滤与质量控制.md` | 召回评分与过滤策略 |
-| `docs/prds/【已完成】PRD-RAG-9-增量索引重建与来源级同步.md` | 来源级增量重建 |
-| `docs/prds/【已归档】PRD-RAG-11-Cython等效模块与TS-RAG迁移.md` | 从 Python/Cython 迁到 TS 的原始边界 |
-| `docs/testing/node-agent-tools-parity.md` | 与旧实现的行为差异记录（行为或安全差异必须写在这里） |
-| `docs/testing/fixtures/rag-relevance-corpus.json` | 与旧 Cython 共享的词法质量语料 |
-| `docs/testing/fixtures/rag-conversation-projection.json` | 会话来源投影的逐字段基准 |
-
-## 与旧栈的关系
-
-本目录是 2.0 的 Node-only 实现。**旧 Gugu-web 仓库的 Python/Cython 轨道是另一件事**：按 2026-11-26 的核查记录，`main` 分支默认仍是 `search.rag_backend=typescript`，Cython 仅在开发环境显式启用，PR #112「RAG 迁移到 Cython」仍处于 open、未合并状态。
-
-也就是说 Python/Cython 的生产切换并未真正完成，两套实现目前并存但职责已分清：
-
-| | 旧 Gugu-web（Python/Cython） | 本目录（Node/TS） |
-| --- | --- | --- |
-| 定位 | 存量系统，切换未完成 | 2.0 唯一运行目标 |
-| 依赖 | `rjieba`、Python 运行时 | `@node-rs/jieba@2.0.1`，无 Python 运行时依赖 |
-| 关系 | 行为基准与对照来源 | 不引用、不桥接、不回退 |
-
-测试位于 `packages/core/tests/agent/rag/`：`ranking` / `tokenizer` / `scoped-search` / `context-builder` / `source-adapters` / `memory-search` / `memory-loader` / `query-embedding` / `service-cache` / `ttl-cache`。
+- [检索与知识](../../../../../docs/agent/06-RAG-AND-KNOWLEDGE.md)
+- [数据存储](../../../../../docs/backend/storage.md)
+- [测试与隔离](../../../../../docs/testing/README.md)

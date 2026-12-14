@@ -29,7 +29,7 @@ export function createAccountDeleter(ports: AccountDeletionPorts) {
     try {
       await ports.clearEphemeralData(ownerId)
     } catch {
-      // Python 兼容语义：Redis / 暂存清理失败不阻止数据库级联删除。
+      // Redis 或暂存清理失败不阻止数据库级联删除。
     }
 
     if (!await ports.deleteDatabaseUser(ownerId))

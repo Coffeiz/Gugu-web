@@ -1,10 +1,12 @@
 # IM Loop 与 Gateway 解耦 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 全部完成（Phase 0～6）
 > 创建：2026-08-03
 > 最近更新：2026-09-06
 > 关联模块：`backend/agent/gateway/qq.py`、`backend/agent/gateway/feishu.py`、`backend/agent/gateway/wechat.py`、`backend/worker.py`、`backend/agent/runner.py`
-> 关联文档：[`【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md`](./【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md)、[`【已完成】PRD-IM-3-群组与成员记忆.md`](./【已完成】PRD-IM-3-群组与成员记忆.md)、[`08-CHANNELS.md`](../agent/08-CHANNELS.md)、[`09-MESSAGE-PROTOCOL.md`](../agent/09-MESSAGE-PROTOCOL.md)
+> 关联文档：[`【已完成】PRD-IM-1-IM接入稳定性与QQ自建WEBSOCKET.md`](【已完成】PRD-IM-1-im接入稳定性与qq自建websocket.md)、[`【已完成】PRD-IM-3-群组与成员记忆.md`](./【已完成】PRD-IM-3-群组与成员记忆.md)、[`08-CHANNELS.md`](../agent/08-CHANNELS.md)、[`09-MESSAGE-PROTOCOL.md`](../agent/09-MESSAGE-PROTOCOL.md)
 
 > 当前平台边界（2026-10-07）：本文提及微信 `wechat_group_id`、群聊归一化及群作用域测试，描述的是 Gugu 内部协议/处理能力，不代表当前官方 ClawBot/iLink 能提供真实微信群聊事件。官方 ClawBot 当前仅支持私聊；普通微信群聊未开放，属于平台限制。
 
@@ -78,7 +80,7 @@ flowchart TD
 
 ### 审查结论
 
-Phase 5 已完成上述职责收口。历史审查中记录的 P1/P2 已逐项修复；当前唯一保留的重复代码是 `run_collect()` 与 `run_stream()` 的 token 消费循环，这是流式平台输出的必要差异，其他上下文、权限、session、附件、持久化、反思和压缩收尾均由同一套组件驱动。详细证据和测试命令见 [Phase 5 代码审查报告](./PRD-IM-2-PHASE5-代码审查报告.md)。
+Phase 5 已完成上述职责收口。历史审查中记录的 P1/P2 已逐项修复；当前唯一保留的重复代码是 `run_collect()` 与 `run_stream()` 的 token 消费循环，这是流式平台输出的必要差异，其他上下文、权限、session、附件、持久化、反思和压缩收尾均由同一套组件驱动。详细证据和测试命令见 [Phase 5 代码审查报告](report/PRD-IM-2-Phase5-代码审查报告.md)。
 
 ### 运行时生命周期边界（2026-09-06 固化）
 

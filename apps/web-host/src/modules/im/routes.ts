@@ -1,7 +1,7 @@
 import type { createPostgresUserBotsReader } from './bots.js'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { createQqBotCreator, QqBotInput } from '@gugu/core/im/user-bot-create'
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 import type { createUserBotUpdater, UserBotPatch } from '@gugu/core/im/user-bot-update'
 import type { createUserBotDeleter } from '@gugu/core/im/user-bot-delete'
 import type { Pool } from 'pg'
@@ -11,7 +11,7 @@ function body(value:unknown):QqBotInput|null{
  const input=value as Record<string,unknown>,result:QqBotInput={name:'',app_id:'',app_secret:'',sandbox:false,enabled:true}
  for(const field of ['name','app_id','app_secret'] as const){if(input[field]!==undefined){if(typeof input[field]!=='string')return null;result[field]=input[field]}}
  try{
-  for(const field of ['sandbox','enabled'] as const)if(input[field]!==undefined){const raw=input[field];result[field]=raw===0||raw===1?Boolean(raw):pythonQueryBoolean(raw)}
+  for(const field of ['sandbox','enabled'] as const)if(input[field]!==undefined){const raw=input[field];result[field]=raw===0||raw===1?Boolean(raw):parseQueryBoolean(raw)}
  }catch{return null}
  return result
 }
@@ -36,7 +36,7 @@ function parse(value:unknown):UserBotPatch|null {
  if(!value||typeof value!=='object'||Array.isArray(value))return null
  const body=value as Record<string,unknown>,result:UserBotPatch={}
  for(const key of ['name','app_id','app_secret','group_response_mode','group_attention_mode','group_message_format','private_message_format'] as const)if(body[key]!==undefined){if(body[key]!==null&&typeof body[key]!=='string')return null;result[key]=body[key] as string|null}
- for(const key of ['sandbox','enabled','group_chat_enabled','feishu_group_chat_enabled','group_requires_at','group_read_enabled','group_memory_enabled','group_owner_memory_enabled','member_memory_enabled','private_streaming_enabled'] as const)if(body[key]!==undefined){const raw=body[key];if(raw===null){result[key]=null;continue}if(Array.isArray(raw))return null;try{result[key]=raw===0||raw===1?Boolean(raw):pythonQueryBoolean(raw)}catch{return null}}
+ for(const key of ['sandbox','enabled','group_chat_enabled','feishu_group_chat_enabled','group_requires_at','group_read_enabled','group_memory_enabled','group_owner_memory_enabled','member_memory_enabled','private_streaming_enabled'] as const)if(body[key]!==undefined){const raw=body[key];if(raw===null){result[key]=null;continue}if(Array.isArray(raw))return null;try{result[key]=raw===0||raw===1?Boolean(raw):parseQueryBoolean(raw)}catch{return null}}
  if(body.group_allowed_tools!==undefined){const raw=body.group_allowed_tools;if(raw!==null&&(!Array.isArray(raw)||raw.some(tool=>typeof tool!=='string')))return null;result.group_allowed_tools=raw as string[]|null}
  return result
 }

@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.vite.json",
+  "compilerOptions": {
+    "paths": {
+      "#core-source/*": [
+        "../../packages/core/src/*"
+      ]
+    }
+  },
+  "include": [
+    "vite.desktop.config.ts"
+  ]
+}

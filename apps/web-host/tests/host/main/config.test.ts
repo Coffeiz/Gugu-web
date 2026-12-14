@@ -77,7 +77,7 @@ test('loadConfig keeps Admin credentials, host policy, and storage location priv
   }), /ACCESS_TOKEN_EXPIRE_MINUTES/)
 })
 
-test('loadConfig reads workspace runtime capabilities with strict Python-aligned settings', () => {
+test('loadConfig reads workspace runtime capabilities with strict standard settings', () => {
   const config = loadConfig({
     GUGU_WEBUI_DATABASE_URL: 'postgres://db.invalid/gugu',
     SECRET_KEY: 'synthetic-secret',
@@ -103,7 +103,7 @@ test('loadConfig reads workspace runtime capabilities with strict Python-aligned
   }), /SANDBOX__TERMINAL_MODE/)
 })
 
-test('loadConfig keeps the Python-default file sync side effects enabled unless explicitly disabled', () => {
+test('loadConfig keeps the default file sync side effects enabled unless explicitly disabled', () => {
   assert.equal(loadConfig({
     GUGU_WEBUI_DATABASE_URL: 'postgres://db.invalid/gugu',
     SECRET_KEY: 'synthetic-secret',

@@ -5,7 +5,7 @@ import { authApi } from '@/api/auth'
 import { getCsrfHeaders } from '@/services/api'
 import { clearBrowserPush, pushSubscriptionId, waitForPushChange } from '@/services/browserPush'
 import { getAuthDeviceId } from '@/utils/authDevice'
-import type { components } from '@/types/api'
+import type { UserResponse } from '@/types/api'
 import { getLocale } from '@/i18n'
 import { clearGreeting } from '@/composables/shared/useGreeting'
 import { beginAccountBoundary, getAccountBoundaryEpoch } from '@/utils/accountBoundary'
@@ -19,8 +19,6 @@ import { usePreviewBlobCache } from '@/composables/shared/usePreviewBlobCache'
 import { onboardingGuideState } from '@/composables/onboarding/useOnboardingGuide'
 import { setUserTimezone } from '@/utils/userTimezone'
 import { InteractionSync } from '@/interaction/sync/InteractionSync'
-
-type UserResponse = components['schemas']['UserResponse']
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1'
 
@@ -135,7 +133,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   // 仅在用户没有手动时区时，把浏览器探测结果回写到 user.timezone（避免每次加载都写）。
   // 后端据此让「今天 / 日期归属」按用户本地算；探测失败则不写，后端回退服务器 LOCAL_TZ。
-  // 见 docs/backend/时区与时钟迁移方案.md Phase 3。
+  // Web 以用户资料为准，桌面端的时间来源由本机提供。
   function _syncTimezone() {
     let tz: string | undefined
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone } catch { return }

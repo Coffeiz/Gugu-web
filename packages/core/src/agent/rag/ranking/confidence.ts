@@ -54,7 +54,7 @@ export const SOURCE_QUALITY: Record<string, number> = {
 };
 
 export function queryMatch(query: string, document: RagDocument): number {
-  // Python 的 re.UNICODE 会把中文视为词字符，不能用 JS 的 \W 直接等价替换。
+  // 中文也属于词字符，不能直接使用 JavaScript 的 ASCII 非词字符判断。
   const meaningful = new Set(tokenize(query).filter((token) => !/^[\d\p{P}\p{S}_]+$/u.test(token)));
   if (!meaningful.size) return 0;
   const text = rankingText(document);

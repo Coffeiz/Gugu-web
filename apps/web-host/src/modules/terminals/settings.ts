@@ -136,9 +136,12 @@ async function probeRootfs(rootfs: string) {
 export async function isolatedShellReadiness(rootfs?: string) {
   const supported = Boolean(rootfs && process.platform === 'linux' && process.getuid?.() !== 0
     && await probeRootfs(rootfs).catch(() => false))
+  const reason = process.env.GUGU_BUBBLEWRAP_SCOPE === 'container'
+    ? '容器沙盒未就绪，请检查用户命名空间、AppArmor、seccomp 和 cgroup v2 限额'
+    : '独立文件系统沙盒未就绪，请检查运行环境、Bubblewrap、AppArmor 和 systemd 用户服务'
   return { executionBackend: 'bubblewrap' as const, supported, checkAvailable: Boolean(rootfs), methods: supported ? ['bubblewrap'] : [],
     proxyEnforcement: false, proxyEnforcementReason: '当前 Bubblewrap 后端仅支持断网执行',
-    ...(supported ? {} : { reason: '独立文件系统沙盒未就绪，请检查运行环境、Bubblewrap、AppArmor 和 systemd 用户服务' }),
+    ...(supported ? {} : { reason }),
   }
 }
 

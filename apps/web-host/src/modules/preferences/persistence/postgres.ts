@@ -5,7 +5,7 @@ import { createLocalPreferenceTextFiles } from './personality-files.js'
 import { decryptEncryptedString as decryptSmtpPassword } from '../../../adapters/security/encrypted-string.js'
 import type { UserSmtpSettings, UserSmtpSettingsStore } from '../smtp.js'
 
-/** PostgreSQL persistence for the Python-compatible per-user preference document. */
+/** 按用户持久化偏好文档。 */
 export function createPostgresPreferencesStore(
   pool: Pick<Pool, 'query'>,
   options: {

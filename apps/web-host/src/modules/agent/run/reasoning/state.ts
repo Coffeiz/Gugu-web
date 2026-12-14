@@ -66,7 +66,7 @@ export async function loadReasoningState(client: PoolClient, identity: Reasoning
   return { version: row.version, value, stateKind: row.state_kind, unavailableReason: null }
 }
 
-/** 仅接受可与 Python canonical JSON 无歧义互通的子集，其他状态明确拒绝。 */
+/** 仅接受可以无歧义编码成规范 JSON 的状态子集。 */
 function portable(value: unknown, seen = new Set<object>()): void {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return
   if (typeof value === 'number' && Number.isSafeInteger(value)) return

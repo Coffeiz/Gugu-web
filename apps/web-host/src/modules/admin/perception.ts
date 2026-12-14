@@ -11,7 +11,7 @@ import { openLocalFile } from '@gugu/fs/node'
 
 import type { createAdminMisreadReader } from '@gugu/core/perception-recent-misread'
 
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 
 import type { createPerceptionStatsReader } from '@gugu/core/perception-stats'
@@ -55,7 +55,7 @@ function parseQueryFloat(query: PerceptionQuery, key: string, fallback: number):
   if (/^[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|inf(?:inity)?|nan)$/i.test(numeric)) return Number(numeric)
   throw { key, value, kind: 'float_parsing' }
 }
-function parseQueryBoolean(query: PerceptionQuery, key: string, fallback = false): boolean {
+function parsePerceptionBoolean(query: PerceptionQuery, key: string, fallback = false): boolean {
   const value = lastQueryValue(query[key])
   if (value === undefined) return fallback
   if (typeof value === 'boolean') return value
@@ -190,7 +190,7 @@ export function registerAdminPerceptionRoutes(app: FastifyInstance, options: Adm
         min_n: parseQueryInteger(query, 'min_n', 10),
         ambig_hi: parseQueryFloat(query, 'ambig_hi', 60),
       }
-      excludeDev = parseQueryBoolean(query, 'exclude_dev')
+      excludeDev = parsePerceptionBoolean(query, 'exclude_dev')
     } catch (error) {
       return parseFailure(reply, error) ?? reply.code(500).send({ detail: '服务器内部错误，请稍后重试' })
     }
@@ -216,7 +216,7 @@ export function registerAdminPerceptionRoutes(app: FastifyInstance, options: Adm
     let requested: number, excludeDev: boolean
     try {
       requested = parseQueryInteger(query, 'n', 30)
-      excludeDev = parseQueryBoolean(query, 'exclude_dev')
+      excludeDev = parsePerceptionBoolean(query, 'exclude_dev')
     } catch (error) { return parseFailure(reply, error) ?? reply.code(500).send({ detail: '服务器内部错误，请稍后重试' }) }
     const n = Math.max(1, Math.min(requested || 30, 200))
     let cases = (await options.misreadCases()).slice(0, excludeDev ? 200 : n)
@@ -261,7 +261,7 @@ export interface AdminRecentMisreadOptions {
  available():boolean
  read:ReturnType<typeof createAdminMisreadReader>
 }
-// Pydantic 接受整数小数串和数字间的下划线；保留巨整数，由各读取用例应用其范围规则。
+// 接受数值为整数的小数串和数字间的下划线，保留大整数交由各读取用例校验范围。
 export function parsePerceptionInteger(value:unknown,fallback:bigint):bigint{
  const last=Array.isArray(value)?value.at(-1):value
  if(last===undefined)return fallback
@@ -275,7 +275,7 @@ export function parsePerceptionInteger(value:unknown,fallback:bigint):bigint{
 }
 export function registerAdminRecentMisreadRoute(app:FastifyInstance,options:AdminRecentMisreadOptions):void{
  app.get('/api/v1/admin/perception/misread/recent',{preHandler:options.requireAdmin},(request,reply)=>{
-  const query=request.query as Record<string,unknown>,requested=parsePerceptionInteger(query.n,30n),n=requested>200n?200:requested<0n?1:Number(requested),excludeDev=pythonQueryBoolean(query.exclude_dev)
+  const query=request.query as Record<string,unknown>,requested=parsePerceptionInteger(query.n,30n),n=requested>200n?200:requested<0n?1:Number(requested),excludeDev=parseQueryBoolean(query.exclude_dev)
   if(!options.available())return reply.code(503).send({detail:'感知记录服务不可用'})
   return options.read({n,excludeDev})
  })
@@ -297,7 +297,7 @@ function float(value:unknown,fallback:number):number{
 export function registerAdminPerceptionStatsRoute(app:FastifyInstance,options:AdminPerceptionStatsOptions):void{
  app.get('/api/v1/admin/perception',{preHandler:options.requireAdmin},async(request,reply)=>{
   const query=request.query as Record<string,unknown>
-  const parsed={hours:parsePerceptionInteger(query.hours,168n),limit:parsePerceptionInteger(query.limit,20000n),minEvents:parsePerceptionInteger(query.min_events,1n),minN:parsePerceptionInteger(query.min_n,10n),rateHi:float(query.rate_hi,0.25),ambigHi:float(query.ambig_hi,60),excludeDev:pythonQueryBoolean(query.exclude_dev)}
+  const parsed={hours:parsePerceptionInteger(query.hours,168n),limit:parsePerceptionInteger(query.limit,20000n),minEvents:parsePerceptionInteger(query.min_events,1n),minN:parsePerceptionInteger(query.min_n,10n),rateHi:float(query.rate_hi,0.25),ambigHi:float(query.ambig_hi,60),excludeDev:parseQueryBoolean(query.exclude_dev)}
   if(!options.available())return reply.code(503).send({detail:'感知记录服务不可用'})
   const value=await options.read(parsed)
   const json=JSON as typeof JSON&{rawJSON(value:string):unknown}

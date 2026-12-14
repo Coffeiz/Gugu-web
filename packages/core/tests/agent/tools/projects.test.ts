@@ -29,7 +29,7 @@ async function fixture() {
 }
 
 describe('项目列表工具真实注册与 SQLite 查询', () => {
-  it('保留 Python 投影、状态/归档筛选并按更新时间排序', async () => {
+  it('保留投影、状态/归档筛选并按更新时间排序', async () => {
     const f = await fixture()
     try {
       const first = await f.runtime.transaction(dataContext(f.ownerId), data => data.projects.create({
@@ -89,7 +89,7 @@ describe('项目列表工具真实注册与 SQLite 查询', () => {
     } finally { await f.close() }
   })
 
-  it('历史非法阶段 JSON 遵循 Python 空列表行为，合法 null 结构明确失败', async () => {
+  it('历史非法阶段 JSON 遵循空列表行为，合法 null 结构明确失败', async () => {
     const f = await fixture()
     try {
       await f.runtime.transaction(dataContext(f.ownerId), data => data.projects.create({ name: '历史项目' }))
@@ -112,7 +112,7 @@ describe('项目列表工具真实注册与 SQLite 查询', () => {
 
 
 describe('项目详情工具真实 SQLite 与明确文件概览端口', () => {
-  it('项目名称查询采用Python空白语义，BOM按真实名称字符保留', async () => {
+  it('项目名称查询采用空白语义，BOM按真实名称字符保留', async () => {
     const f = await fixture()
     try {
       const rows = await f.runtime.transaction(dataContext(f.ownerId), async data => [

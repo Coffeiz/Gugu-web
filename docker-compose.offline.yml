@@ -1,7 +1,0 @@
-# 离线 Compose 覆盖层：app 镜像已内置沙箱 runtime，仅禁止 Compose 拉取 app/附加服务。
-# docker compose -f docker-compose.yml -f docker-compose.offline.yml up -d
-
-services:
-  app:
-    image: ${GUGU_WEB_IMAGE:-coffeiz/gugu-web:latest}
-    pull_policy: never

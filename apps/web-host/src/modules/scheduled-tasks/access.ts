@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { z } from 'zod'
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
-import { parsePythonInteger } from '../../http/request.js'
+import { parseRequestInteger } from '../../http/request.js'
 
 const object=z.record(z.string(),z.unknown())
 
@@ -36,12 +36,12 @@ const confirmBody=z.object({confirm_code:z.string().min(1).max(128)})
 
 export function registerTaskFilesystemAuthorizationRoutes(app:FastifyInstance,options:TaskFilesystemAuthorizationOptions):void{
  app.post<{Params:{task_id:string}}>('/api/v1/scheduled-tasks/:task_id/filesystem-authorization/request',{preHandler:options.requireUser},(request,reply)=>{
-  const id=parsePythonInteger(request.params.task_id)
+  const id=parseRequestInteger(request.params.task_id)
   if(id==null)return reply.code(422).send({detail:'任务标识无效'})
   return options.request(options.ownerIdFromRequest(request),id)
  })
  app.post<{Params:{task_id:string}}>('/api/v1/scheduled-tasks/:task_id/filesystem-authorization',{preHandler:options.requireUser},(request,reply)=>{
-  const id=parsePythonInteger(request.params.task_id),parsed=confirmBody.safeParse(request.body)
+  const id=parseRequestInteger(request.params.task_id),parsed=confirmBody.safeParse(request.body)
   if(id==null||!parsed.success)return reply.code(422).send({detail:'任务授权参数无效'})
   return options.confirm(options.ownerIdFromRequest(request),id,parsed.data.confirm_code)
  })

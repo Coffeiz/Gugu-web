@@ -36,7 +36,7 @@ export function createScheduledTaskContextLoader(options: {
     async loadFilesOverview() { return {} },
     async loadKnowledge() { return [] },
     ...options.data,
-    // Python 定时任务不读取最近笔记；群资料已由定时执行用例独立核验并注入。
+    // 定时任务不读取最近笔记；群资料已由定时执行用例独立核验并注入。
     async loadNotes() { return [] },
     async loadImMemory() { return {} },
   }

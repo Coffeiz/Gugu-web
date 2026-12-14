@@ -10,6 +10,7 @@ Database 负责类型化表访问的基础设施。职责包括 Kysely 实例装
 | `@gugu/database/postgres/kysely` | 装配 PostgreSQL 实例或接入已有池适配器 |
 | `@gugu/database/sqlite/kysely` | 从原生句柄装配 SQLite 实例，写事务使用 `BEGIN IMMEDIATE` |
 | `@gugu/database/postgres` | PostgreSQL 迁移 |
+| `@gugu/database/postgres/sync-triggers` | Web Host 同步触发器的定义和安装状态 |
 | `@gugu/database/postgres/transaction` | 通用 PostgreSQL 事务执行器 |
 | `@gugu/database/sqlite` | SQLite 初始化和迁移 |
 | `@gugu/database/sqlite/driver`、`@gugu/database/sqlite/validate` | SQLite 驱动、配置和结构验证 |
@@ -49,6 +50,7 @@ pnpm --filter @gugu/core migrate check --database "<数据库文件>"
 - `check` 只读取迁移状态和结构。待执行时输出 `pending` 并退出 2，状态完整时输出 `applied`。
 - `apply` 成功后输出 `applied`。已应用且检查通过时输出 `unchanged`。遇到结构冲突或版本不兼容时以非零状态退出。
 - PostgreSQL 在目标 schema 使用事务级锁和 `gugu_schema_migrations` 记录顺序、SQL 校验和与结构指纹。所有待执行步骤在同一事务提交。
+- 使用 `public` 时，Web Host 首次启动会安装项目、工作区和通知同步。安装和复查共用[触发器定义](src/postgres/sync-triggers.ts)。复查按 `gugu_sync` 的安装状态逐组核对触发器，仅将定义完全匹配且正常启用的条目从基线指纹中分离。无关触发器仍参与校验。该规则不重写已记录的基线或迁移编号。
 - SQLite 新库通过临时文件初始化后原子发布。覆盖安装或应用内更新后的首次启动会检查原数据库及迁移台账。待迁移时，在原库旁生成带时间戳的 `*.before-upgrade-*.bak` 快照，再事务性升级并校验。macOS 独占启动会先完成 WAL 检查点，再尝试同卷写时复制克隆；其他情况使用 SQLite 一致快照。备份仅包含数据库。本地文件库和附件文件无需备份。备份失败会阻止升级，升级或校验失败会回滚。手动执行 `migrate apply` 走同一升级流程。
 - 每个数据库最多保留一份临时升级快照。新快照写入成功后清理旧快照；升级通过校验并提交后清理临时快照；升级失败则回滚事务并保留快照。清理失败会在后续启动重试。同目录的手动备份和其他库的备份由用户管理。
 - 新增迁移统一登记在 `src/migrations/catalog.ts`，每项指定稳定编号、目标引擎和受管理对象。

@@ -105,7 +105,7 @@ test('日志写入失败时不移动文件，缺失源文件不写移动日志',
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('Local 项目文件物理移入回收站，再恢复时按 Python 规则解决同名冲突', async () => {
+test('Local 项目文件物理移入回收站，再恢复时按约定规则解决同名冲突', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'gugu-project-trash-'))
   try {
     const source = path.join(root, originalKey)
@@ -152,7 +152,7 @@ test('Local 存储 adapter 对 owner key 越界拒绝操作，缺失源文件返
   }
 })
 
-test('Python-compatible resolver owner-scopes MindMap metadata and follows its key layout', async () => {
+test('compatible resolver owner-scopes MindMap metadata and follows its key layout', async () => {
   const calls: unknown[] = []
   const resolveKey = createProjectTrashOriginalStorageKeyResolver({
     async getOwnedProject(owner, id) {
@@ -210,7 +210,7 @@ test('workspace restore uses stable directory_name and rejects missing or delete
   }
 })
 
-test('Python-compatible resolver matches missing MindMap and invalid folder fallbacks', async () => {
+test('compatible resolver matches missing MindMap and invalid folder fallbacks', async () => {
   const resolveKey = createProjectTrashOriginalStorageKeyResolver({
     async getOwnedProject() { return null },
     async getOwnedWorkspaceDirectory() { return null },

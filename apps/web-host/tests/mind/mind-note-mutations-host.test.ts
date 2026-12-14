@@ -71,7 +71,7 @@ test('note mutations require auth and bind trusted owner plus Undo/client metada
   }
 })
 
-test('note mutation routes map Python-compatible not-found, conflict, and validation outcomes', async () => {
+test('note mutation routes map compatible not-found, conflict, and validation outcomes', async () => {
   const app = makeApp([])
   try {
     for (const [payload, expected] of [

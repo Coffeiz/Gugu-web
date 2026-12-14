@@ -8,7 +8,7 @@ import { test, expect, type Locator } from '@playwright/test'
  * 被 E2E 留下业务数据。
  */
 test('画布首屏、项目抽屉和相机控制可用', async ({ page }) => {
-  await page.goto('/mind/canvases')
+  await page.goto('/canvases')
 
   await expect(page.locator('.canvas-page-canvas-ready')).toBeVisible({ timeout: 15000 })
   await expect(page.locator('.mind-canvas')).toBeVisible()
@@ -61,31 +61,28 @@ for (const theme of ['light', 'dark'] as const) {
       localStorage.setItem('gugu-theme', theme)
     }, { theme })
 
-    await page.goto('/mind/canvases')
+    await page.goto('/canvases')
     await expect(page.locator('.canvas-page-canvas-ready')).toBeVisible({ timeout: 15000 })
 
     const toolbar = page.locator('.canvas-toolbar')
-    const topCapsule = page.locator('.mind-tabs')
     // 真正的毛玻璃 paint 在 DrawerShell 根节点；data-layout-surface 挂在内部 viewport，
     // 后者只负责布局/命中，拿它读 computed style 会产生“没有 blur”的假阴性。
     const drawer = page.locator('.canvas-drawer')
     const projectViewport = page.locator('[data-layout-surface="mind:project-drawer"]')
 
     await expect(toolbar).toBeVisible()
-    await expect(topCapsule).toBeVisible()
     await page.getByRole('button', { name: '项目素材' }).click()
     await expect(projectViewport.locator('.projects-panel.visible')).toBeVisible()
     await expect(drawer).toBeVisible()
 
     const toolbarBefore = await readChromeStyle(toolbar)
     const drawerBefore = await readChromeStyle(drawer)
-    const capsuleStyle = await readChromeStyle(topCapsule)
+    expect(toolbarBefore.backdrop).toBe(drawerBefore.backdrop)
 
     for (const style of [toolbarBefore, drawerBefore]) {
       expect(style.background).not.toBe('rgba(0, 0, 0, 0)')
       expect(style.border).not.toBe('rgba(0, 0, 0, 0)')
       expect(style.backdrop).not.toBe('none')
-      expect(style.backdrop).toBe(capsuleStyle.backdrop)
     }
 
     await toolbar.hover()

@@ -67,7 +67,7 @@ test('SSE after cursor 不是非负整数或 owner 不匹配时按请求错误�
   } finally { await app.close(); await db.destroy() }
 })
 
-test('未关闭终端空闲时按 Python 有界轮询 30 次后发送结束帧', async () => {
+test('未关闭终端空闲时按有界轮询 30 次后发送结束帧', async () => {
   const state = setup()
   try {
     const response = await state.app.inject({ method: 'GET', url: '/api/v1/terminals/active/events', headers: { authorization: 'synthetic-user' } })

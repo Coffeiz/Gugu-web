@@ -1,6 +1,0 @@
-node_modules/
-dist/
-.git/
-*.tsbuildinfo
-auto-imports.d.ts
-components.d.ts

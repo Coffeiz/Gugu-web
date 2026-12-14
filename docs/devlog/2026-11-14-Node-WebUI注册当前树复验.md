@@ -1,5 +1,7 @@
 # Node WebUI 注册与 onboarding 配额闭环
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 当前路径
 
 `POST /api/v1/auth/register` 已挂到 Node Host，并注入 PostgreSQL 注册事务、Redis 限流/验证码校验、Local 默认 Workspace ACL 与注册后 onboarding seed。邮箱验证关闭时，此注册主路径此前曾由浏览器确认成功。

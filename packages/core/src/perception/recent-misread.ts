@@ -14,7 +14,7 @@ export function createAdminMisreadReader<DB>(db:Kysely<DB>,readList:PerceptionLi
    const rows=(await sql<{id:string}>`SELECT id FROM users WHERE is_developer = true`.execute(db)).rows
    const developers=new Set(rows.map(row=>String(row.id).slice(0,8)))
    cases=cases.filter(value=>{
-    // Python 在该分支要求字典；损坏的非对象记录不得被默默视为正常案例。
+    // 该分支要求对象；损坏的非对象记录不得被默默视为正常案例。
     if(!value||typeof value!=='object'||Array.isArray(value))throw new TypeError('错读案例记录格式无效')
     return !developers.has((value as Record<string,unknown>).u as string)
    }).slice(0,count)

@@ -146,7 +146,7 @@ describe('主题 CSS 回归契约', () => {
     }
     expect(semanticCss).toContain('--brand-logo-color: var(--theme-brand-logo-color);')
     expect(brandComponent).toContain('background: var(--brand-logo-color);')
-    expect(brandComponent).toContain('mask-image: url(\'/brand/wordmark.svg\');')
+    expect(brandComponent).toMatch(/mask-image:\s*url\(['"][^'"]*\/brand\/wordmark\.svg['"]\)/)
   })
 
   it('面板颜色与视觉材质分层，palette 改色不吞掉 family 效果', () => {
@@ -287,10 +287,10 @@ describe('主题 CSS 回归契约', () => {
   it('Mono 导航不再被旧 chrome 边框覆盖，Admin 与前台复用同一组选中 token', () => {
     expect(surfacesCss).not.toMatch(/html\[data-family='mono'\] \.sidebar\s*\{/)
 
-    const adminLayoutVue = load('../../../web/layouts/AdminLayout.vue')
-    expect(adminLayoutVue).toContain('background: var(--sidebar-bg);')
-    expect(adminLayoutVue).toContain('border-right: 1px solid var(--sidebar-border);')
-    expect(adminLayoutVue).not.toContain('.nav-item.active {')
+    const adminLayoutCss = load('../../../web/layouts/admin-layout.css')
+    expect(adminLayoutCss).toContain('background: var(--sidebar-bg);')
+    expect(adminLayoutCss).toContain('border-right: 1px solid var(--sidebar-border);')
+    expect(adminLayoutCss).not.toContain('.nav-item.active {')
     expect(productCss).toContain(':is(.sidebar, .admin-sidebar) .nav-item.active')
     expect(productCss).toContain('background: var(--sidebar-item-active);')
     expect(productCss).toContain('border-color: var(--sidebar-item-active-border);')
@@ -476,7 +476,8 @@ describe('主题 CSS 回归契约', () => {
     expect(componentSurfacesCss).not.toContain('--file-card-bg-selected:')
     expect(componentSurfacesCss).not.toContain('--folder-card-bg-selected:')
     expect(componentSurfacesCss).toContain('--file-card-border-selected: color-mix(in srgb,var(--action-primary) 55%,transparent);')
-    expect(componentSurfacesCss).toContain('--file-card-selection-overlay: color-mix(in srgb,var(--action-primary) 14%,transparent);')
+    expect(componentSurfacesCss).toContain('--file-card-selection-overlay: color-mix(in srgb,var(--action-primary) 10%,transparent);')
+    expect(componentSurfacesCss).toContain('--folder-card-selection-overlay: color-mix(in srgb,var(--action-primary) 10%,transparent);')
     expect(componentSurfacesCss).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
     expect(componentSurfacesCss).toContain('--file-card-preselection-thumb-overlay: color-mix(in srgb,var(--action-primary) 16%,transparent);')
 
@@ -500,9 +501,9 @@ describe('主题 CSS 回归契约', () => {
     const darkTokens = cssBlock(componentSurfacesCss, "html[data-theme='dark'][data-family]")
     expect(darkTokens).toContain('--folder-card-bg-base: var(--file-card-bg);')
     expect(darkTokens).toContain('--file-card-border-selected: var(--action-outline);')
-    expect(darkTokens).toContain('--file-card-selection-overlay: color-mix(in srgb,var(--action-primary) 8%,transparent);')
+    expect(darkTokens).not.toContain('--file-card-selection-overlay:')
     expect(darkTokens).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
-    expect(darkTokens).toContain('--folder-card-selection-overlay: color-mix(in srgb,var(--action-primary) 8%,transparent);')
+    expect(darkTokens).not.toContain('--folder-card-selection-overlay:')
 
     // Legacy bridge / Mono adoption 不得重新获得 fc-card paint 或 border ownership。
     expect(themeAdoptionCss).not.toMatch(/html\[data-theme[^\n]*\.fc-card/)
@@ -512,10 +513,10 @@ describe('主题 CSS 回归契约', () => {
   it('Glass 亮色品牌配色的文件与文件夹选择层使用当前主题主色', () => {
     const paletteSelection = cssBlock(componentSurfacesCss, "html[data-theme='light'][data-family='glass'][data-palette]")
     expect(paletteSelection).toContain('--file-card-border-selected: var(--action-outline);')
-    expect(paletteSelection).toContain('--file-card-selection-overlay: color-mix(in srgb,var(--action-primary) 14%,transparent);')
+    expect(paletteSelection).not.toContain('--file-card-selection-overlay:')
     expect(paletteSelection).toContain('--file-card-selection-thumb-overlay: color-mix(in srgb,var(--action-primary) 28%,transparent);')
     expect(paletteSelection).toContain('--file-card-preselection-bg: color-mix(in srgb,var(--action-primary) 6%,var(--file-card-bg));')
-    expect(paletteSelection).toContain('--folder-card-selection-overlay: color-mix(in srgb,var(--action-primary) 14%,transparent);')
+    expect(paletteSelection).not.toContain('--folder-card-selection-overlay:')
     expect(paletteSelection).not.toMatch(/rgba\(123,\s*127,\s*178/)
   })
 
@@ -527,8 +528,8 @@ describe('主题 CSS 回归契约', () => {
     expect(productCss).not.toContain('--glass-card-blur:')
 
     expect(appSidebarVue).not.toContain('backdrop-filter:')
-    const adminLayoutVue = load('../../../web/layouts/AdminLayout.vue')
-    expect(adminLayoutVue).toContain('backdrop-filter: var(--popup-blur);')
+    const adminLayoutCss = load('../../../web/layouts/admin-layout.css')
+    expect(adminLayoutCss).toContain('backdrop-filter: var(--popup-blur);')
 
     const notes = load('../../views/Mind/NotesThreePaneView.vue')
     for (const pane of ['ntp-list-surface', 'ntp-detail']) {
@@ -584,7 +585,7 @@ describe('主题 CSS 回归契约', () => {
     expect(publicPagesCss).toContain("html[data-theme='dark'][data-family] .auth-page .field input")
     expect(publicPagesCss).toContain("html[data-theme='dark'][data-family] .privacy-page .privacy-header")
 
-    const selectors = cssSelectors(publicPagesCss)
+    const selectors = cssSelectors(publicPagesCss.replace("@import './admin-login.css';", load('./adoption/admin-login.css')))
     expect(selectors.length).toBeGreaterThan(0)
     expect(selectors.every(selector =>
       selector.startsWith("html[data-theme='dark'][data-family]") || selector.startsWith('.admin-login')

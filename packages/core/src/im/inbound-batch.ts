@@ -38,7 +38,7 @@ function orderKey(item: ImInboundItem): readonly [bigint, bigint] {
     ? [BigInt(Math.trunc(sent)), arrival[1]] : arrival
 }
 
-/** 对齐 Python inbound_batch：先稳定排序，每条当前 Bot mention/问答恢复单独成段。 */
+/** 入站批次先稳定排序，每条当前 Bot mention/问答恢复单独成段。 */
 export function partitionImInboundBatch<T extends ImBatchMessage>(batch: readonly ImInboundItem<T>[]): ImInboundItem<T>[][] {
   if (!batch.length) return []
   const scope = imConversationKey(batch[0]!.message)

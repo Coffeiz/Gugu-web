@@ -40,8 +40,6 @@ interface DirectoryCounts {
 
 export interface WorkspaceDirectoryRuntime {
   localPath: string
-  /** 创建目录或修复已有目录权限，必须使用 Host 的沙盒 ACL 事实源。 */
-  prepareDirectoryAcl(directoryPath: string): Promise<void>
   /** 对 DB 中仍标记打开的 PTY 做 terminate(force=true)；运行时不存在时应安全无操作。 */
   terminateActivePty(terminalId: string): Promise<void>
   now?: () => Date
@@ -227,7 +225,7 @@ function mapTransactionError(error: unknown): unknown {
   return conflictOnUnique(error) ? new CoreError('conflict', 'Workspace 已存在') : error
 }
 
-/** PostgreSQL 与本地存储端口；事务/PTY/磁盘次序与 Python workspace_directories_router 一致。 */
+/** 按数据库事务、终端停止和磁盘清理的顺序处理工作区。 */
 export function createPostgresWorkspaceDirectoryOperations(
   pool: Pool,
   runtime: WorkspaceDirectoryRuntime,
@@ -241,12 +239,7 @@ export function createPostgresWorkspaceDirectoryOperations(
          FROM workspace_directories WHERE user_id = $1 AND deleted_at IS NULL
          ORDER BY is_default DESC, name`, [user],
       )
-      const resultCards = await cards(pool, user, result.rows, runtime.localPath)
-      for (const row of result.rows) {
-        const path = await workspaceRoot(runtime, user, row.directory_name)
-        if (await existingPath(path)) await runtime.prepareDirectoryAcl(path)
-      }
-      return resultCards
+      return cards(pool, user, result.rows, runtime.localPath)
     },
 
     async create(rawOwnerId, rawName) {
@@ -284,8 +277,8 @@ export function createPostgresWorkspaceDirectoryOperations(
           [row.id, user, segment],
         )
         row.directory_name = segment
-        const root = await workspaceRoot(runtime, user, segment)
-        await runtime.prepareDirectoryAcl(root)
+        const tree = createLocalFileTree(runtime.localPath, workspaceDirectoryPath(user, segment))
+        if (!await tree.ensureRoot()) throw new CoreError('storage_error', '无法创建工作区目录')
         await ensureWorkspaceBinding(client, user, row)
         return cardById(client, user, Number(row.id), runtime.localPath)
       }, mapTransactionError)
@@ -396,7 +389,7 @@ export function createPostgresWorkspaceDirectoryOperations(
           await rm(tombstone, { recursive: true, force: true })
         }
       } catch {
-        // Python API treats post-commit physical cleanup as best-effort.
+        // 事务已提交，残留目录留待后续清理。
       }
       return { ok: true, workspaceDirectoryId: id }
     },

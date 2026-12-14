@@ -90,7 +90,7 @@ test('Vite forwards password recovery and reset requests to the Node Host withou
       }>
     }
     vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },
@@ -233,7 +233,7 @@ test('Vite routes password recovery and reset through Node Host to isolated Post
       }>
     }
     vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },

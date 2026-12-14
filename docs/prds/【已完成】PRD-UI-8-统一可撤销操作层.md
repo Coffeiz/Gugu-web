@@ -1,9 +1,11 @@
 # PRD-UI-8：统一可撤销操作层
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 0–4 已完成（文件库、项目、日历、思维画布、历史面板与保留期清理）
 > 创建：2026-09-09
 > 所属层：UI / Runtime / Domain Services
-> 关联文档：[PRD-UI-2-统一实时事件更新.md](./【已完成】PRD-UI-2-统一实时事件更新.md)、[PRD-UI-7-本地交互与服务端同步一致性.md](./【已完成】PRD-UI-7-本地交互与服务端同步一致性.md)、[PRD-FS-4-顶层Workspace文件库空间.md](./PRD-FS-4-顶层Workspace文件库空间.md)、[文件存储架构方案.md](../refactor/【已完成】文件存储架构方案.md)
+> 关联文档：[PRD-UI-2-统一实时事件更新.md](./【已完成】PRD-UI-2-统一实时事件更新.md)、[PRD-UI-7-本地交互与服务端同步一致性.md](./【已完成】PRD-UI-7-本地交互与服务端同步一致性.md)、[PRD-FS-4-顶层Workspace文件库空间.md](【已完成】PRD-FS-4-顶层Workspace文件库空间.md)、[文件存储架构方案.md](../refactor/_archive/【已完成】文件存储架构方案.md)
 > 关联模块：backend/app/services/、backend/app/core/events.py、frontend/src/interaction/、frontend/src/stores/
 
 ---

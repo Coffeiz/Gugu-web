@@ -27,7 +27,7 @@ function note(overrides: Partial<MindNoteReadResponse> = {}): MindNoteReadRespon
   }
 }
 
-test('Mind note routes preserve pagination defaults and reject values outside Python bounds', async () => {
+test('Mind note routes preserve pagination defaults and reject values outside bounds', async () => {
   const app = Fastify()
   const calls: unknown[][] = []
   const operations = {

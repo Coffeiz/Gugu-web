@@ -62,7 +62,7 @@ return picked
 const invalid = () => new Error('QQ 引用或表情状态暂时不可用')
 const object = (value: unknown): value is Value => !!value && typeof value === 'object' && !Array.isArray(value)
 
-/** Node专属加密引用索引与FIFO；不读取旧Python JSONL，也不清理其他消费者状态。 */
+/** 加密引用索引与先进先出队列只清理自身状态。 */
 export function createQqReferenceStore(options: { redis: RedisCommandClient; secretKey: string; now?(): number }) {
   if (!options.secretKey) throw invalid()
   const envelope = createImInboundEnvelope(options.secretKey), now = options.now ?? Date.now
@@ -79,7 +79,7 @@ export function createQqReferenceStore(options: { redis: RedisCommandClient; sec
     return prefix(scope) + hash([scope.chatType, scope.chatId || scope.platformUserId, id])
   }
   function faceKey(scope: ImAttachmentScope): string {
-    // Python群队列没有speaker；Node按原任务隔离发言人，防他人图片吃掉本人的待配对表情。
+    // 群聊按发言人隔离待配对表情。
     return `im:node:qq:face:v1:${hash([scope.ownerId, scope.botId, scope.chatType, scope.chatId, scope.platformUserId])}`
   }
   function sealed(scope: ImAttachmentScope, eventId: string, fields: Value): Value {

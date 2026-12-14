@@ -32,6 +32,22 @@ const spec: MxcPtyLaunchSpec = {
   environment: { PATH: '/usr/bin:/bin' },
 }
 
+test('工作区撤权等待启动中的目标 PTY 退出，重复清理不影响其他终端', async () => {
+  const { manager, closed } = fixture()
+  const other = { ...spec, terminalId: 'term-2' }
+  await manager.start(other)
+  const opening = manager.startWithSubscription(spec)
+  const stopping = manager.terminateIfActive(spec.terminalId)
+  const { queue } = await opening
+  await stopping
+  await manager.terminateIfActive(spec.terminalId)
+  assert.equal(await queue.take(), null)
+  assert.equal(manager.get(spec.terminalId), undefined)
+  assert.deepEqual(closed, [spec.terminalId])
+  assert.ok(manager.get(other.terminalId))
+  await manager.closeAll()
+})
+
 test('terminal PTY manager subscribes before forwarding output and ends detached readers on exit', async () => {
   const { manager, streams, closed } = fixture()
   const { queue } = await manager.startWithSubscription(spec)

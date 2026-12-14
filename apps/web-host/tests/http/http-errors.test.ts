@@ -4,7 +4,7 @@ import Fastify from 'fastify'
 import { CoreError } from '@gugu/core'
 import { installHttpErrorHandler } from '../../src/http/errors.js'
 
-test('未捕获 CoreError 保持 Python API 的 detail 形状和领域状态码', async () => {
+test('未捕获 CoreError 保持 API 的 detail 形状和领域状态码', async () => {
   const app = Fastify()
   installHttpErrorHandler(app)
   app.get('/missing', async () => {
@@ -32,7 +32,7 @@ test('未捕获 CoreError 保持 Python API 的 detail 形状和领域状态码'
   }
 })
 
-test('内部 CoreError 不泄露异常消息，并返回 Python 风格的 500 detail', async () => {
+test('内部 CoreError 不泄露异常消息，并返回标准 500 detail', async () => {
   const app = Fastify()
   installHttpErrorHandler(app)
   app.get('/internal', async () => {

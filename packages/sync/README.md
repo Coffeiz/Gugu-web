@@ -102,6 +102,8 @@ IM 记忆留在各端，待确认平台、机器人、群聊和成员身份的�
 
 ## 维护与验证
 
+Web Host 使用 `public` 时，在数据库迁移完成后安装同步。项目、工作区和通知写入所需的触发器与迁移校验共用[数据库契约](../database/src/postgres/sync-triggers.ts)。调整触发器时，在独立测试库验证首次安装、重启、重复执行 `check` 与 `apply`，并保留对定义漂移的拒绝测试。见[集成用例](../../apps/web-host/tests/database/enterprise-sync.postgres.test.ts)。
+
 - 兼容变更保留已有客户端的字段、回执和冲突语义。新增能力用独立版本字段声明。
 - WebHost 验证时，先构建 WebHost 和 Core，在隔离 PostgreSQL 上运行 WebHost 迁移，再启动连接临时 Redis 的 WebHost。设置 `GUGU_ENTERPRISE_SYNC_TEST_ORIGIN` 和 `GUGU_WEBUI_DATABASE_URL`，运行 `corepack pnpm --filter gugu-desktop exec vitest run tests/enterprise-project-sync.e2e.test.ts`。测试仅接受回环地址及 `/tmp/gugu-enterprise-db.*` 下的临时 PostgreSQL socket，并自行创建临时桌面 SQLite。
 - WebHost 端到端测试验证网页登录、桌面登录、项目和工作区双向提交、画布卡片、通知完整文本和已读回传、两端 SSE、通用设置双向更新、匿名请求拒绝及设备会话撤销。

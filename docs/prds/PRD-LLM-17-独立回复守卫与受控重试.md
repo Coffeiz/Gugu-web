@@ -1,5 +1,7 @@
 # PRD-LLM-17：独立回复守卫与受控重试
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：规划中，尚未实施
 > 创建：2026-08-31
 > 所属层：Agent / LLM Reliability / Context Boundary / LoopScope

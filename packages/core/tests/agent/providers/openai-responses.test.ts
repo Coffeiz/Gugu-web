@@ -236,7 +236,7 @@ describe('Responses真实请求与流终态', () => {
       expect(result.state.status).toBe('completed'); expect(value.sent).toHaveLength(1)
       const body = value.sent[0]!.body as JsonObject
       expect(body.instructions).toBe('基础人格\n\n---\n\n[system-reminder]\n会话快照')
-      // 与Python标准上下文一致：当前用户经正式准备后保留消息正文封套。
+      // 标准上下文约定：当前用户经正式准备后保留消息正文封套。
       expect(body.input).toEqual([{ role: 'user', content: '读取合成信息' }])
       expect(value.complete).toHaveBeenCalledTimes(1)
       const completed = value.complete.mock.calls[0]![0]

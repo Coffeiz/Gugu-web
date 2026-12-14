@@ -5,6 +5,14 @@
     "owner": "apps/ui/utils",
     "productionEntry": "apps/ui/src/shared/utils/consoleBanner.ts",
     "keyBehavior": "主题切换不重复追加控制台横幅",
-    "ci": "frontend-test"
+    "ci": "frontend"
+  },
+  "apps/ui/tests/design/uiRelease.test.ts": {
+    "domain": "frontend-ui",
+    "layer": "L1",
+    "owner": "apps/ui/scripts",
+    "productionEntry": "apps/ui/scripts/ui-release.ts",
+    "keyBehavior": "横幅与构建版本文件使用根包版本，产物写入当前输出目录。",
+    "ci": "frontend"
   }
 }

@@ -2,8 +2,10 @@
 
 ## Startup and Routing
 
-- frontend/src/main.ts owns version gating, theme, button feedback, Runtime, Pinia, i18n, router, and shared component registration order.
-- router/index.ts owns routes, authentication, and page-level access prerequisites. Pages must not duplicate global login redirects.
+Web, Admin and Desktop use `apps/ui/src/web/main.ts`, `apps/ui/src/web/admin.ts` and `apps/ui/src/desktop/main.ts`. Shared views, interactions and contracts live in `apps/ui/src/shared/`.
+
+- apps/ui/src/web/main.ts owns version gating, theme, button feedback, Runtime, Pinia, i18n, router, and shared component registration order.
+- apps/ui/src/web/router/index.ts owns routes, authentication, and page-level access prerequisites. Pages must not duplicate global login redirects.
 - layouts own the application shell. views own page composition and flow coordination. Complex entry points move state and requests into composables or services.
 
 ## Layer Responsibilities
@@ -22,7 +24,7 @@ services / api / utils
 - composables own Vue lifecycle, local state, async flows, and business orchestration. Pure calculations belong in utils.
 - stores own state shared across components/pages and coordinate API, Live, cache, and rollback. Do not maintain the same server entity independently in several pages.
 - services/api.ts is the request protocol boundary. Components must not duplicate paths, auth, CSRF, client identity, or common error conversion.
-- Register user-facing i18n text through frontend/src/i18n/sections/. Components must not add hard-coded visible copy.
+- Register user-facing i18n text through apps/ui/src/shared/i18n/sections/. Components must not add hard-coded visible copy.
 
 ## InteractionSync and Runtime
 

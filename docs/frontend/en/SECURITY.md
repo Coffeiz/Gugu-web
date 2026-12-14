@@ -2,15 +2,15 @@
 
 ## Requests and Identity
 
-- Route all ordinary API requests through frontend/src/services/api.ts. Do not duplicate authentication, CSRF, or error parsing in pages.
-- User requests use user_token; administrative requests use a separate admin_token. Tokens must not appear in URLs, visible logs, error messages, or commits.
+- Route all ordinary API requests through apps/ui/src/shared/services/api.ts and the shared client at apps/ui/src/shared/api/client.ts. Do not duplicate authentication, CSRF, or error parsing in pages.
+- User and admin requests use separate HttpOnly session cookies. Keep credentials out of URLs, client storage, visible logs, error messages and commits.
 - Unsafe methods automatically carry X-CSRF-Token. Write requests carry the current tab's X-Client-Id for Live echo detection.
 - The server is the authority for authorization. Frontend route guards and hidden buttons are user experience only, not data boundaries.
 - The request layer owns 401 cleanup and login redirection. Components must not copy this behavior.
 
 ## HTML, Markdown, and Links
 
-- v-html may only receive sanitized output from frontend/src/utils/markdown.ts.
+- v-html may only receive sanitized output from apps/ui/src/shared/utils/markdown.ts.
 - Markdown must pass through DOMPurify. Never write user input, server-returned HTML, or streamed HTML directly into the DOM.
 - Normal Markdown allows only safe URL protocols. gugu:// action links are allowed only through sanitizeChatHtml and a controlled action matcher.
 - External links use target=_blank and rel=noopener noreferrer. Do not concatenate unescaped href, title, or HTML attributes.

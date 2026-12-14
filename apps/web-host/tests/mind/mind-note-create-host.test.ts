@@ -58,7 +58,7 @@ test('note create requires auth and binds the trusted owner and write metadata b
   }
 })
 
-test('note create maps Python-compatible validation failures to HTTP 422', async () => {
+test('note create maps compatible validation failures to HTTP 422', async () => {
   const app = makeApp([])
   try {
     const response = await app.inject({

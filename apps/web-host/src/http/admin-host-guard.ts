@@ -9,7 +9,7 @@ function normalizeHostname(value: string | undefined): string | null {
   return ascii || null
 }
 
-/** Match Python's optional allowlist for /api/v1/admin routes. */
+/** 管理路由按配置校验允许的 Host。 */
 export function createAdminHostGuard(configuredHosts: string): preHandlerHookHandler {
   const allowedHosts = new Set(
     configuredHosts.split(',').map((host) => normalizeHostname(host) ?? '').filter(Boolean),

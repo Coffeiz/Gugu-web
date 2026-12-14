@@ -21,7 +21,7 @@ function bigrams(chars: readonly string[]) {
   return new Set(chars.slice(1).map((char, index) => chars[index]! + char))
 }
 
-/** Python pattern/profile 共用的保守匹配：归一相等、至少六字符的子串或 bigram Jaccard。 */
+/** pattern/profile 共用的保守匹配：归一相等、至少六字符的子串或 bigram Jaccard。 */
 export function similarRememberText(left: string, right: string): boolean {
   const a = normalizedText(left), b = normalizedText(right)
   if (!a || !b) return false

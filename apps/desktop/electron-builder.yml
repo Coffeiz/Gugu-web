@@ -54,7 +54,11 @@ mac:
       to: core-sidecar
     - from: resources/media-tools/darwin/${arch}
       to: media-tools
-  target: [dmg, zip]
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
   icon: assets/icon.icns
   category: public.app-category.productivity
   extendInfo:

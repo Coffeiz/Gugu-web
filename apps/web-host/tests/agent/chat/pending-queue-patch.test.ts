@@ -138,7 +138,7 @@ test('空 patch 不创建或发布，错队列/越权保持 409/404，非法 pay
   } finally { await app.close() }
 })
 
-test('PATCH payload 保持 Pydantic 的常见 JSON 类型强制与附件 extra 忽略语义', async () => {
+test('PATCH payload 保持 常见 JSON 类型转换与附件 extra 忽略语义', async () => {
   const app = Fastify(), accepted: unknown[][] = []
   registerAgentPendingQueuePatchRoute(app, {
     async requireUser() {},
@@ -159,7 +159,7 @@ test('PATCH payload 保持 Pydantic 的常见 JSON 类型强制与附件 extra �
       [],
     ])
     const booleanInteger = await app.inject({ method: 'PATCH', url: '/api/v1/agent/pending-queues/session-1', payload: {
-      session_id: true, items: [{ key: true, text: 'Pydantic int 接受 bool' }],
+      session_id: true, items: [{ key: true, text: '整数字段接受布尔值' }],
     } })
     assert.equal(booleanInteger.statusCode, 200)
     assert.equal((accepted[1]?.[2] as number), 1)

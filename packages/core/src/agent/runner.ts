@@ -18,7 +18,7 @@ export function createCanonicalRunner(ports: {
   runtime: Omit<AgentRunnerPorts<CanonicalRunContext>, 'context' | 'execution' | 'reply'>
   replyContext?(context: CanonicalRunContext): ReplyClassificationContext | Promise<ReplyClassificationContext>
 }) {
-  return createAgentRunner({
+  return createAgentRunner<CanonicalRunContext>({
     ...ports.runtime,
     context: createCanonicalContextPort(ports.runPreparation ? {
       ...ports.context,

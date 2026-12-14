@@ -35,7 +35,7 @@ export function createScheduledMcpToolResources(core: SqlDataRuntime, options: S
         if (modes.get(tool.server_id) === 'confirm_all') requiredTaskGrant.add(tool.name)
       }
     } catch {
-      // 与 Python 一致，MCP 发现失败只移除此轮的远端能力。
+      // MCP 发现失败只移除本轮的远端能力。
       return undefined
     }
     if (!available.length) return undefined

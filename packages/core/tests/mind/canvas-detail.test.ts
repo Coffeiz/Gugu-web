@@ -38,7 +38,7 @@ it('真实SQLite画布快照独立关系分页、几何审计、搜索探测、�
   expect(await call('canvas_search',{canvas_id:1,queries:['检索','不存在'],mode:'AND'})).toMatchObject({value:{count:0,matches:[]}})
   expect(await call('canvas_focus_node',{canvas_id:1,item_id:2})).toMatchObject({value:{title:'检索 条件',focus_link:'gugu://focus-canvas/1/2'}})
   file.prepare('UPDATE mind_canvas_items SET deleted_at=? WHERE id=2').run(time)
-  // Python search保留未过滤item墓碑的历史行为，get/focus则排除。
+  // search保留未过滤item墓碑的历史行为，get/focus则排除。
   expect(await call('canvas_search',{canvas_id:1})).toMatchObject({value:{count:2}})
   expect(await call('canvas_focus_node',{canvas_id:1,item_id:2})).toMatchObject({successful:false})
   expect(await call('canvas_get',{canvas_id:1,limit:0})).toMatchObject({successful:false,executed:false})

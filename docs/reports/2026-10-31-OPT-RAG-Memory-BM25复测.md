@@ -1,5 +1,7 @@
 # OPT：Memory prepare 与独立 BM25 复测
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 测试/排查日期：2026-10-31
 > 测试/排查环境：devserver 授权账号只读 A/B；本地隔离测试环境
 > 测试/排查对象：Cython RAG Memory prepare 与 BM25 查询内核
@@ -151,15 +153,15 @@ BM25 内核在扫描 posting 时记录首次命中的文档 ID，评分完成后
 
 ### 独立 BM25 脚本
 
-- 脚本：[`bench_cython_rag.py`](../../backend/scripts/benchmarks/bench_cython_rag.py)
-- TS 对照：[`bench_rag_bm25.ts`](../../backend/scripts/benchmarks/bench_rag_bm25.ts)
+- 脚本：[`bench_cython_rag.py`](https://github.com/Coffeiz/Gugu-web/blob/7e72d847b6c6892eca44af37277058beea102287/backend/scripts/benchmarks/bench_cython_rag.py)
+- TS 对照：[`bench_rag_bm25.ts`](https://github.com/Coffeiz/Gugu-web/blob/7e72d847b6c6892eca44af37277058beea102287/backend/scripts/benchmarks/bench_rag_bm25.ts)
 - 命令：`PYTHONPATH=. .venv/bin/python scripts/benchmarks/bench_cython_rag.py`
 - 语料与临时编译产物在系统临时目录中生成并随进程清理；没有保存原始用户数据。
 - 未连接真实 provider、数据库或真实用户数据；无持久数据写入。
 
 ### Memory/RAG 真实端到端探针
 
-- 脚本：[`benchmark_rag_cython_full_real.py`](../../backend/scripts/benchmarks/benchmark_rag_cython_full_real.py)
+- 脚本：[`benchmark_rag_cython_full_real.py`](https://github.com/Coffeiz/Gugu-web/blob/7e72d847b6c6892eca44af37277058beea102287/backend/scripts/benchmarks/benchmark_rag_cython_full_real.py)
 - 命令：`PYTHONPATH=. .venv/bin/python scripts/benchmarks/benchmark_rag_cython_full_real.py --owner-user-id '<已授权单用户 UUID>' --allow-real-data --queries 40 --iterations 3 --profile-one-query --stratified-content-queries --synthetic-vector-replay`
 - 另外以 `--profile-memory-prepare` 单独采集 Memory prepare 调用栈；启用该选项的延迟不用于性能结论。
 - 连接 devserver 数据库与 StorageReader，以 owner 隔离只读读取真实索引/Memory；不写业务数据库、持久索引或向量缓存。TS/Cython 索引、编译产物和快照使用系统临时目录，进程结束清理。

@@ -5,7 +5,7 @@ import {
 } from '@gugu/gateway'
 import type { RedisCommandClient } from '../../../../workers/redis-stream-queue.js'
 
-/** 与Node持久派发保留期一致；Python旧取消水位仅600秒。 */
+/** 取消水位的保留期与持久派发记录一致。 */
 export const PENDING_ASK_RUN_PROOF_TTL_SECONDS = 7 * 24 * 60 * 60
 const index = 'im:node:{pending-ask}:due:v1'
 const prefix = 'im:node:{pending-ask}:v1:'
@@ -74,7 +74,7 @@ if s and s.resume~=ARGV[3] then return 0 end
 redis.call('DEL',KEYS[1]); redis.call('ZREM',KEYS[2],id); return 1
 `
 
-/** Node独占状态；聊天、身份、平台token只存在于带scope AAD的密文，不能与Python消费者共享。 */
+/** 聊天、身份和平台令牌仅存在于以作用域为附加认证数据的密文中。 */
 export function createRedisImPendingAskStore(options: { redis: RedisCommandClient; secretKey: string; now?(): number }) {
   if (!options.secretKey) throw failure()
   const now = options.now ?? Date.now

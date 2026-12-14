@@ -85,7 +85,7 @@ function messageTimeMs(message: MessageRow): string {
 }
 
 /**
- * 按 Python display-message store 的排序和游标规则读取消息页，并组装会话恢复所需数据。
+ * 按展示历史的排序和游标规则读取消息页，并组装会话恢复所需数据。
  */
 export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHistoryRuntime = {}) {
   return {

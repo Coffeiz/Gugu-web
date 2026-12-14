@@ -264,6 +264,8 @@ export class CoreHost {
       return host
     } catch (error) {
       host.fail()
+      // 等待失败的子进程释放数据库和文件句柄，再允许下一次启动。
+      await host.close()
       throw error
     }
   }

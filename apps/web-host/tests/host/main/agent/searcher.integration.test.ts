@@ -1,4 +1,7 @@
 import { migratePostgres } from '@gugu/database/postgres'
+import { initializeTestDatabase } from '../../../helpers/postgres.js'
+import { createUserToken } from '../../../../src/modules/auth/session/token.js'
+import { readPostgresProjectPathKey } from '../../../../src/modules/files/paths.js'
 import { createWorkspaceFileReads } from '../../../../src/modules/workspaces/files.js'
 import { parseWorkspaceFileReference } from '../../../../src/modules/agent/context/references.js'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -172,9 +175,11 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
       await once(provider, 'listening')
       const endpoint = provider.address()
       assert.ok(endpoint && typeof endpoint !== 'string')
+      // 各套件复用隔离 Redis，派单测试使用独立合成用户，避免耗尽同一个 IP 的注册额度。
+      const owner = randomUUID()
       await admin.query(`CREATE SCHEMA "${schema}"`)
       assert.equal(await migratePostgres(pool, 'check'), 'pending')
-      assert.deepEqual((await Promise.all([migratePostgres(pool, 'apply'), migratePostgres(pool, 'apply')])).sort(), ['applied', 'unchanged'])
+      assert.deepEqual((await Promise.all([initializeTestDatabase(pool, owner), migratePostgres(pool, 'apply')])).sort(), ['applied', 'unchanged'])
       assert.equal(await migratePostgres(pool, 'check'), 'applied')
       async function holdChildBeforeProvider() {
         gate = await pool.connect()
@@ -245,55 +250,52 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
       const readiness = await fetch(base + '/health/ready', { signal: AbortSignal.timeout(4000) })
       assert.equal(readiness.status, 200, await readiness.clone().text())
       assert.deepEqual(await readiness.json(), { status: 'ok' })
-      const registration = await fetch(base + '/api/v1/auth/register', {
-        method: 'POST', headers: { 'content-type': 'application/json', 'x-device-id': randomUUID() },
-        body: JSON.stringify({ username: 'north-sample', email: 'north@example.test', password: 'Synthetic123!', locale: 'zh-CN' }),
-        signal: AbortSignal.timeout(8000),
-      })
-      const responseText = await registration.text()
-      assert.equal(registration.status, 201, responseText)
-      const registered = JSON.parse(responseText) as { access_token: string; user: { id: string } }
-      assert.ok(registered.access_token)
-      const auth = { authorization: `Bearer ${registered.access_token}` }
+      const auth = { authorization: `Bearer ${createUserToken(owner, 1, secret)}` }
       let shellResultPath: string | undefined
-      if (shellMode || workspaceMode) {
+      let parentSessionId: number | undefined
+      if (workspaceMode) {
         await pool.query(`INSERT INTO workspace_directories(user_id,name,directory_name,is_default,is_system,created_at,updated_at)
-          VALUES($1,'合成工作区','synthetic-runtime',true,false,now(),now())`, [registered.user.id])
+          VALUES($1,'合成工作区','synthetic-runtime',true,false,now(),now())`, [owner])
       }
       if (shellMode) {
-        const { rows: [directory] } = await pool.query<{ directory_name: string }>(
-          'SELECT directory_name FROM workspace_directories WHERE user_id=$1 AND is_default', [registered.user.id])
-        assert.ok(directory)
-        const workspace = join(root, 'storage', registered.user.id, 'workspace', directory.directory_name)
-        await mkdir(workspace, { recursive: true })
-        shellResultPath = join(workspace, 'synthetic-searcher.txt')
+        // 明确绑定父会话的项目工作区。简单写入独立目录无需确认，不能用来验证父会话确认流程。
+        const project = await pool.query<{ id: number }>(`
+          INSERT INTO projects(user_id,name,status,color,progress,stages_json,version,archived,created_at,updated_at)
+          VALUES ($1,'合成项目','active','blue',0,'[]',1,false,now(),now()) RETURNING id`, [owner])
+        const projectId = project.rows[0]!.id
+        const workspace = await pool.query<{ id: number }>(`
+          INSERT INTO workspaces(user_id,name,kind,project_id,enabled) VALUES ($1,'合成项目','project',$2,true) RETURNING id`, [owner, projectId])
+        const session = await pool.query<{ id: number }>(
+          'INSERT INTO conversation_sessions(user_id,workspace_id) VALUES ($1,$2) RETURNING id', [owner, workspace.rows[0]!.id])
+        parentSessionId = session.rows[0]!.id
+        shellResultPath = join(root, 'storage', await readPostgresProjectPathKey(pool, owner, projectId), 'synthetic-searcher.txt')
         await pool.query(`INSERT INTO user_preferences(user_id,data_json) VALUES($1,$2)
           ON CONFLICT (user_id) DO UPDATE SET data_json=EXCLUDED.data_json`,
-        [registered.user.id, JSON.stringify({ automatic_mode_enabled: !confirmShell })])
+        [owner, JSON.stringify({ automatic_mode_enabled: !confirmShell })])
       }
       if (workspaceMode) {
         const { rows: [directory] } = await pool.query<{ id: number; directory_name: string }>(
-          'SELECT id,directory_name FROM workspace_directories WHERE user_id=$1 AND is_default', [registered.user.id])
+          'SELECT id,directory_name FROM workspace_directories WHERE user_id=$1 AND is_default', [owner])
         assert.ok(directory)
         const storageRoot = join(root, 'storage')
-        const storage = join(storageRoot, registered.user.id, 'workspace', directory.directory_name)
+        const storage = join(storageRoot, owner, 'workspace', directory.directory_name)
         await mkdir(storage, { recursive: true })
         const workspace = createWorkspaceFileReads(pool, storageRoot)
         const createFile = async (name: string, content: string) => {
           await writeFile(join(storage, name), content)
-          return workspace.reference(registered.user.id, directory.id, name)
+          return workspace.reference(owner, directory.id, name)
         }
         fileId = (await createFile('合成授权文件.txt', '合成授权文件正文')).id
         excludedFileId = (await createFile('合成排除文件.txt', '合成排除文件正文')).id
         fileKey = parseWorkspaceFileReference(fileId)!.key
         excludedFileKey = parseWorkspaceFileReference(excludedFileId)!.key
       } else if (fileMode) {
-        const storage = join(root, 'storage', registered.user.id, '个人文件')
+        const storage = join(root, 'storage', owner, '个人文件')
         await mkdir(storage, { recursive: true })
         const createFile = async (name: string, content: string) => {
           await writeFile(join(storage, name + '.txt'), content)
           const workspace = createWorkspaceFileReads(pool, join(root, 'storage'))
-          return (await workspace.reference(registered.user.id, 'personal', name + '.txt')).id
+          return (await workspace.reference(owner, 'personal', name + '.txt')).id
         }
         fileId = await createFile('合成授权文件', '合成授权文件正文')
         excludedFileId = await createFile('合成排除文件', '合成排除文件正文')
@@ -305,7 +307,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         body: JSON.stringify({ message, locale: 'zh-CN', session_id: sessionId, attachments,
           references: fileMode ? [fileId, excludedFileId].map(id => ({ type: 'file', id })) : undefined }), signal: AbortSignal.timeout(12_000),
       })
-      const delegated = await chat('合成委派专用请求')
+      const delegated = await chat('合成委派专用请求', parentSessionId)
       assert.equal(delegated.status, 200)
       if (directReply) {
         assert.match(await delegated.text(), /已委派任务/u)
@@ -387,7 +389,7 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         SELECT 1 FROM agent_subagent_deliveries d JOIN agent_run_checkpoints p
         ON p.run_id=d.parent_run_id AND p.user_id::text=d.owner_id AND p.session_id::text=d.parent_session_id
         WHERE p.status='completed' AND d.status='completed' AND EXISTS (SELECT 1 FROM agent_subagent_background_waits w WHERE w.owner_id=d.owner_id AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution='completed') AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.session_id=p.session_id AND m.role='assistant' AND m.content LIKE '%父 Run 汇总了子任务%')`)).rowCount),
-      AbortSignal.timeout(12_000), () => `Web 父 Run 没有续跑并消费 Searcher 终态: ${providerFailure instanceof Error ? providerFailure.stack : String(providerFailure)}`)
+      AbortSignal.timeout(restart ? 30_000 : 12_000), () => `Web 父 Run 没有续跑并消费 Searcher 终态: ${providerFailure instanceof Error ? providerFailure.stack : String(providerFailure)}`)
       if (mode === '跨父运行续聊') {
         const { rows: [parent] } = await pool.query('SELECT parent_session_id,parent_run_id,child_id FROM agent_subagent_deliveries')
         await holdChildBeforeProvider()

@@ -1,5 +1,7 @@
 # 持久化检索索引与搜索加速
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 4 已完成首版灰度接入；数据库 chunk 持久化、BM25 倒排索引与 Global Search 后端切换已落地。Global Search 默认仍使用 ILIKE；RAG 词法召回当前固定使用 TypeScript BM25 worker。Rust/Python 仅保留在历史评估记录中。
 > 本文只描述索引存储、检索实现和性能优化，不替代 `PRD-RAG-1-统一知识召回与索引` 的 RAG 业务协议。
 
@@ -192,7 +194,7 @@ Global Search / Knowledge Retriever
 | 空闲卸载 TTL | 30 分钟 |
 | 全局缓存上限 | 512MB |
 
-详细数据见 [`2026-08-24-TEST-RAG-INDEX-PERSISTENCE-BM25-CACHE.md`](../../reports/2026-08-24-TEST-RAG-INDEX-PERSISTENCE-BM25-CACHE.md)。
+详细数据见 [`2026-08-24-TEST-RAG-INDEX-PERSISTENCE-BM25-CACHE.md`](../reports/2026-08-24-TEST-RAG-INDEX-PERSISTENCE-BM25-CACHE.md)。
 
 ### Phase 4：Global Search 灰度接入
 
@@ -224,7 +226,7 @@ Phase 4 TODO / 验收：
 
 > **运行时制品约束（2026-08-24）**：sidecar 不在业务环境自行构建。Docker/Linux 首期统一消费 release pipeline 生成并验收的 `x86_64-unknown-linux-musl` 稳定制品；业务代码只启动项目内固定路径或镜像内制品。ARM 作为未来独立制品维护。
 
-评估报告：[`2026-08-24-TEST-RAG-PHASE5-RUST-TANTIVY-EVALUATION.md`](../../reports/2026-08-24-TEST-RAG-PHASE5-RUST-TANTIVY-EVALUATION.md)
+评估报告：[`2026-08-24-TEST-RAG-PHASE5-RUST-TANTIVY-EVALUATION.md`](../reports/2026-08-24-TEST-RAG-PHASE5-RUST-TANTIVY-EVALUATION.md)
 
 结论：独立 Rust BM25 原型和 Tantivy sidecar 曾完成算法级对照，但该方案已被后续 TypeScript worker 迁移取代。当前运行时固定使用 TypeScript BM25 worker，不再通过 Admin 在 Rust/Python 之间切换。
 

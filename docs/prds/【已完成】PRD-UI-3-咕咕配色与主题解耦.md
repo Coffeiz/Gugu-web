@@ -1,5 +1,7 @@
 # PRD-UI-3：咕咕配色选项与 Aero/Mono 主题解耦
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 0-3 已完成，进入持续视觉回归
 > 创建：2026-08-27
 > 最近更新：2026-08-28
@@ -145,7 +147,7 @@ Aero/Mono 主题文件只拥有视觉体系相关变量和规则：
 
 ### 3.1 状态管理
 
-扩展 [useTheme.ts](<本地用户目录>/Desktop/workspace/Gugu-web/frontend/src/composables/useTheme.ts)：
+扩展 useTheme.ts（原路径 `本地用户目录>/Desktop/workspace/Gugu-web/frontend/src/composables/useTheme.ts`）：
 
 ```ts
 export type ThemePalette = 'aero' | 'mono' | 'rose' | 'sky' | 'sage'

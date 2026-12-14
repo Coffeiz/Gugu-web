@@ -26,7 +26,7 @@ function encrypt(key:Buffer,nonce:Buffer,plain:Buffer,aad:string):Buffer{const c
 
 function decrypt(key:Buffer,nonce:Buffer,value:Buffer,aad:string):Buffer{if(value.length<16)throw new Error('凭据信封无效');const cipher=createDecipheriv('aes-256-gcm',key,nonce);cipher.setAAD(Buffer.from(aad));cipher.setAuthTag(value.subarray(-16));return Buffer.concat([cipher.update(value.subarray(0,-16)),cipher.final()])}
 
-/** 显式路径优先。默认使用宿主持久数据目录，保持 Python 的密钥文件名。 */
+/** 优先使用显式路径。默认使用宿主持久数据目录和既有密钥文件名。 */
 export function resolveByokKeyFile(env:NodeJS.ProcessEnv):string{
  const explicit=env.CREDENTIALS_MASTER_KEY_FILE?.trim()
  if(explicit)return resolve(explicit)
@@ -147,14 +147,14 @@ export function createByokEnvelope(options:ByokEnvelopeOptions){
  }
 }
 
-/** 与 Python 信封兼容；调用方负责从安全存储提供主密钥。 */
+/** 沿用已有密钥信封，主密钥由调用方从安全存储提供。 */
 export function encryptByokEnvelope(plaintext: string, rawKey: string, keyVersion: number) {
   if (!plaintext || !rawKey || !Number.isSafeInteger(keyVersion) || keyVersion < 1) throw new TypeError('凭据加密参数无效')
   const dataKey = randomBytes(32), nonce = randomBytes(12), wrapNonce = randomBytes(12)
   return { ciphertext: encrypt(dataKey, nonce, Buffer.from(plaintext), 'gugu-byok-envelope-v1').toString('base64'), nonce: nonce.toString('base64'),
     encryptedDataKey: Buffer.concat([wrapNonce, encrypt(key(rawKey), wrapNonce, dataKey, `b'gugu-byok-envelope-v1':${keyVersion}`)]).toString('base64'), keyVersion }
 }
-/** 兼容 Python BYOK 信封；密钥由宿主显式提供，不读取或生成用户配置。 */
+/** 读取 BYOK 信封。密钥由宿主显式提供，不读取或生成用户配置。 */
 export function decryptByokCredential(row: Pick<ByokCredential, 'encrypted_value' | 'nonce' | 'encrypted_data_key' | 'key_version'>, keyForVersion: (version: number) => string): string {
   const raw = keyForVersion(row.key_version)
   if (!raw) throw new Error('凭据主密钥不可用')

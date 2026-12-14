@@ -1,5 +1,7 @@
 # 开发记录 · 2026-07-16 · ProjectModal 面板拆分：InfoPanel / StagesPanel 抽取收尾
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 2026-07-16 · ProjectModal 面板拆分：InfoPanel / StagesPanel 抽取收尾
 
 阶段 6 的剩余工作：抽取 `ProjectInfoPanel`、`ProjectStagesPanel` 和对应的 composable。

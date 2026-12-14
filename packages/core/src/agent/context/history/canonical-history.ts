@@ -340,7 +340,7 @@ export function isCompactedSummaryMessage(message: CanonicalMessage): boolean {
   return text.startsWith('<compacted-summary>') && text.endsWith('</compacted-summary>')
 }
 
-/** 与 Python budget.atomic_message_units 相同，连续结果必须和调用同进同出。 */
+/** 连续的工具结果和工具调用必须作为一个整体进出上下文。 */
 export function atomicMessageUnits(messages: readonly CanonicalMessage[]): number[][] {
   const units: number[][] = []
   for (let index = 0;index < messages.length;) {

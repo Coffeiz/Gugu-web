@@ -1,5 +1,7 @@
 # Node Agent RunStore 持久化基础
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 为 Core Agent Harness 提供 PostgreSQL RunStore adapter，支撑后续 Web 聊天迁移所需的加密 checkpoint、事件 outbox、版本比较与 lease fencing。

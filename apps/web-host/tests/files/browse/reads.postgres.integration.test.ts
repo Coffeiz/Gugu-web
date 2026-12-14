@@ -78,12 +78,14 @@ test('PostgreSQL 文件摘要、分类计数和存储用量按用户物理目录
       operations,
     })
 
+    const projectKey = `${owner}/项目文件/2026/01/项目甲 #7/项目目录/项目文件.md`
+    const locationUrl = `/api/v1/files/by-path/location?${new URLSearchParams({ path: projectKey })}`
     const [summary, counts, storage, detail, location] = await Promise.all([
       app.inject({ url: '/api/v1/files/summary?recent_limit=2', headers: { authorization: 'Bearer files-read-test' } }),
       app.inject({ url: '/api/v1/files/library-counts', headers: { authorization: 'Bearer files-read-test' } }),
       app.inject({ url: '/api/v1/files/storage', headers: { authorization: 'Bearer files-read-test' } }),
-      app.inject({ url: `/api/v1/files/by-path?${new URLSearchParams({ path: `${owner}/项目文件/2026/01/项目甲 #7/项目目录/项目文件.md` })}`, headers: { authorization: 'Bearer files-read-test' } }),
-      app.inject({ url: `/api/v1/files/by-path/location?${new URLSearchParams({ path: `${owner}/项目文件/2026/01/项目甲 #7/项目目录/项目文件.md` })}`, headers: { authorization: 'Bearer files-read-test' } }),
+      app.inject({ url: `/api/v1/files/by-path?${new URLSearchParams({ path: projectKey })}`, headers: { authorization: 'Bearer files-read-test' } }),
+      app.inject({ url: locationUrl, headers: { authorization: 'Bearer files-read-test' } }),
     ])
     assert.equal(summary.statusCode, 200, summary.body)
     assert.deepEqual(summary.json<{ recentFiles: Array<{ filePath: string }> }>().recentFiles.map((file) => file.filePath), [
@@ -99,7 +101,11 @@ test('PostgreSQL 文件摘要、分类计数和存储用量按用户物理目录
     assert.equal(detail.statusCode, 200, detail.body)
     assert.equal(detail.json<{ projectName: string; folderName: string }>().projectName, '项目甲')
     assert.equal('folderName' in detail.json(), false)
-    assert.equal(location.statusCode, 404, '物理目录缺失时不能返回可定位的文件路径')
+    assert.equal(location.statusCode, 200, location.body)
+    assert.deepEqual(location.json().pathFile, { directoryId: 'project:7', relativePath: '项目目录/项目文件.md' })
+    assert.equal(await operations.openContent(owner, projectKey), null, '登记路径不能替代缺失的物理文件')
+    const otherLocation = await app.inject({ url: locationUrl, headers: { authorization: 'Bearer files-read-other' } })
+    assert.equal(otherLocation.statusCode, 404)
     assert.equal((await app.inject({ url: '/api/v1/files/library-counts' })).statusCode, 401)
     await pool.query(`INSERT INTO files(user_id,display_name,ext,space,workspace_directory_id,path,project_id,stage_name,mind_map_id,size,size_bytes,mime_type,created_at,deleted_at,img_width,img_height,version) VALUES
         ('${owner}','合成图片','PNG','personal',NULL,'${owner}/个人文件/thumbnail.png',NULL,'',NULL,'1 B',1,'image/png','2026-11-13T14:00:00Z',NULL,1,1,1),

@@ -8,7 +8,7 @@ export interface TerminalDetailRuntime extends Omit<TerminalPageAccessSettings, 
   sandboxUnavailableReason?: string
 }
 
-/** Owner-scoped terminal detail with the same page and linked-session authorization as Python. */
+/** 终端详情需校验 owner、页面权限和关联会话权限。 */
 export function createTerminalDetailReader<DB>(
   db: Kysely<DB>,
   dialect: 'postgres' | 'sqlite',

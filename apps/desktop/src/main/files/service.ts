@@ -77,6 +77,13 @@ async function renameIntoVacantFile(source: string, target: string) {
   } finally { await placeholder.close() }
 }
 
+// Windows 不允许目录重命名覆盖已有目录（包括空目录）；POSIX 先独占占位，避免覆盖原有空目录。
+async function publishDirectory(source: string, target: string) {
+  if (process.platform === 'win32') return rename(source, target)
+  await mkdir(target)
+  try { await rename(source, target) } catch (error) { await rmdir(target); throw error }
+}
+
 async function publishFile(source: string, target: string) {
   try { await link(source, target) }
   catch (error) {
@@ -436,8 +443,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
     } else if (info.isFile()) {
       await publishFile(source, target)
     } else {
-      await mkdir(target)
-      try { await rename(source, target) } catch (error) { await rmdir(target); throw error }
+      await publishDirectory(source, target)
     }
   }
 
@@ -1480,8 +1486,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
                 || identityOf(held) !== entry.heldIdentity || !(entry.directory ? held.isDirectory() : held.isFile()))
                 throw new DesktopError('conflict', '回收项已变化')
               if (entry.directory) {
-                await mkdir(target)
-                try { await rename(entry.shareTrash, target) } catch (error) { await rmdir(target); throw error }
+                await publishDirectory(entry.shareTrash, target)
               } else await renameIntoVacantFile(entry.shareTrash, target)
               stack.pop()
               const identity = identityOf(await lstat(target, { bigint: true }))
@@ -1498,8 +1503,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
               if (entry.directory) {
                 await cp(entry.backup, staged, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true })
                 identity = identityOf(await lstat(staged, { bigint: true }))
-                await mkdir(target)
-                try { await rename(staged, target) } catch (error) { await rmdir(target); throw error }
+                await publishDirectory(staged, target)
               } else {
                 await copyFile(entry.backup, staged, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
                 identity = identityOf(await lstat(staged, { bigint: true }))

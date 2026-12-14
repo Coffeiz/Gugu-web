@@ -8,6 +8,11 @@ import { withPostgresTransaction } from '../../../../adapters/database/postgres-
 import type { AgentReflectionTurn } from './queue.js'
 import type { createReflectionModelScope } from '../../llm/recovery.js'
 
+// 已验证的 IM 主人可以绑定自己的 Web 私聊。绑定后会话仍保留 Web 的空 chat_type。
+export const imPrivateSessionSql = `(s.chat_type='c2c' OR (
+  s.chat_type IS NULL AND s.chat_id IS NULL AND (s.source='web' OR s.source IS NULL)
+))`
+
 type Anchor = Pick<AgentReflectionTurn, 'userMessageId' | 'modelIdentity' | 'accessScopeHash'> & {
   runId: string
   modelScope: string
@@ -39,7 +44,7 @@ export async function observePrivateReflectionTurn(
   const { rows: [window] } = await client.query<{ due: string }>(`
     INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,completed_through,idle_due_at)
     SELECT s.id,s.user_id,$3,0,clock_timestamp()+$4*interval '1 second'
-    FROM conversation_sessions s WHERE s.id=$1 AND s.user_id=$2 AND s.chat_type='c2c'
+    FROM conversation_sessions s WHERE s.id=$1 AND s.user_id=$2 AND ${imPrivateSessionSql}
     ON CONFLICT(session_id) DO UPDATE SET
       idle_due_at=CASE WHEN excluded.observed_through>web_reflection_intervals.observed_through
         THEN greatest(web_reflection_intervals.idle_due_at,excluded.idle_due_at)
@@ -63,7 +68,7 @@ export async function freezePrivateReflectionWindow(
     INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,idle_due_at,frozen,lease_token,lease_until)
     SELECT s.id,s.user_id,$5,clock_timestamp(),$6::jsonb,j.token,j.lease_until
     FROM conversation_sessions s JOIN gugu_im_reflection_jobs j ON j.session_id=s.id AND j.user_id=s.user_id
-    WHERE s.id=$1 AND s.user_id=$2 AND s.chat_type='c2c' AND j.id=$3 AND j.token=$4
+    WHERE s.id=$1 AND s.user_id=$2 AND ${imPrivateSessionSql} AND j.id=$3 AND j.token=$4
       AND j.lease_until>clock_timestamp()
     ON CONFLICT(session_id) DO UPDATE SET
       frozen=excluded.frozen,lease_token=excluded.lease_token,lease_until=excluded.lease_until,retry_at=NULL
@@ -100,7 +105,7 @@ export async function recordPrivateReflectionCompletion(
   const result = await client.query(`
     INSERT INTO web_reflection_intervals(session_id,user_id,observed_through,completed_through,idle_due_at)
     SELECT s.id,s.user_id,$3,$3,clock_timestamp() FROM conversation_sessions s
-    WHERE s.id=$1 AND s.user_id=$2 AND s.chat_type='c2c'
+    WHERE s.id=$1 AND s.user_id=$2 AND ${imPrivateSessionSql}
     ON CONFLICT(session_id) DO UPDATE SET
       observed_through=greatest(web_reflection_intervals.observed_through,excluded.observed_through),
       completed_through=greatest(web_reflection_intervals.completed_through,excluded.completed_through)

@@ -28,7 +28,7 @@ test('Admin 状态标签目录需要管理员认证并返回特殊状态和工�
   } finally { await app.close() }
 })
 
-test('Admin 状态标签更新验证 DTO 并保留 Python 空 overrides 默认值', async () => {
+test('Admin 状态标签更新验证 DTO 并保留空 overrides 默认值', async () => {
   const app = Fastify()
   const writes: Array<Record<string, string>> = []
   registerAgentStateLabelRoutes(app, {
@@ -46,7 +46,7 @@ test('Admin 状态标签更新验证 DTO 并保留 Python 空 overrides 默认�
   } finally { await app.close() }
 })
 
-test('生产组合保留无关配置，读取排序目录并按 Python 清理覆盖', async () => {
+test('生产组合保留无关配置，读取排序目录并按规则清理覆盖', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gugu-state-labels-'))
   const path = join(dir, 'runtime.json')
   await writeFile(path, JSON.stringify({ database: { url: 'sqlite://synthetic' }, state_labels: { overrides: { _thinking: '旧值' } } }))

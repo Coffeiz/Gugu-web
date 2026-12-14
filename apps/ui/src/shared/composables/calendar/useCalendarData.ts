@@ -7,10 +7,9 @@ import { extractProjectAccent } from '@/utils/projectColors'
 import { normalizeEvent, normalizeProjectTimeline, toRenderItem } from '@/views/Calendar/domain/calendarNormalizer'
 import type { CalendarRenderItem } from '@/views/Calendar/domain/calendarTypes'
 import type { Project } from '@/types/project'
-import type { components } from '@/types/api'
+import type { EventResponse } from '@/types/api'
 
 type CalendarEvent = CalendarRenderItem
-type EventResponse = components['schemas']['EventResponse']
 
 // 日历页会同时读取当前月、相邻月和“即将到来”月份。缓存放在 composable 模块作用域，
 // 保留原页面在同一次前端会话中切换视图时的缓存行为，但不再让入口文件管理缓存细节。

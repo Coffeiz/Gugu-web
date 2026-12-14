@@ -35,9 +35,9 @@ description: 画布（Mind）和便签的开发指南。涵盖内容卡片约定
 
 ## 搜索对 title 的依赖
 
-`app/api/v1/search.py` 的搜索同时匹配 `title` 与 `content_plain`，且 `title` 精确/前缀命中加权更高。`title` 字段**不能删除**，它是搜索质量与结果标题的依赖。
+`apps/web-host/src/modules/search/` 和 `packages/core/src/search/` 中的笔记搜索同时匹配 `title` 与 `content_plain`，且 `title` 精确/前缀命中加权更高。`title` 字段**不能删除**，它是搜索质量与结果标题的依赖。
 
 ## 版本与软删
 
-- 更新走乐观并发：`update_mind_note(db, node_id, user_id, client_version, fields)`，`client_version` 不匹配则失败。
+- 更新由 `packages/core/src/mind/note-mutations.ts` 处理。请求携带 `version`，写入时校验归属和版本，版本冲突时拒绝覆盖。
 - 删除为软删（`deleted_at`），查询一律过滤 `deleted_at IS NULL`。

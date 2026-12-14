@@ -7,7 +7,7 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import { registerAdminConfigRoutes } from '../../../src/modules/admin/config.js'
 
-test('Node Admin 配置说明数据库 schema 由部署迁移管理，保留 Python 配置字段契约', async () => {
+test('Node Admin 配置说明数据库 schema 由部署迁移管理，保留配置字段契约', async () => {
   const root = await mkdtemp(join(tmpdir(), 'admin-config-capability-'))
   const path = join(root, 'override.json')
   await writeFile(path, JSON.stringify({ smtp: { host: 'mail.synthetic.invalid' } }))
@@ -53,7 +53,7 @@ test('Node 2.0 Admin 连接测试拒绝已退役的 OSS 类型且不回显提交
   }
 })
 
-test('Node Redis 连通测试保留 Python 的 PONG 成功提示', async () => {
+test('Node Redis 连通测试保留 PONG 成功提示', async () => {
   const root = await mkdtemp(join(tmpdir(), 'admin-config-redis-'))
   const path = join(root, 'override.json')
   await writeFile(path, '{}')

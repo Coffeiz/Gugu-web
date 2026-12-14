@@ -13,7 +13,7 @@ export function signExportDownloadTicket(secret:string,owner:string,job:string,e
  return `${payload}:${createHmac('sha256',secret).update(payload,'ascii').digest('hex')}`
 }
 
-/** 与Python相同：有效期内可重复下载；一次验证不消费票据。 */
+/** 有效期内可重复下载，单次验证不消费票据。 */
 export function verifyExportDownloadTicket(secret:string,ticket:string|undefined,job:string,now:number=Math.floor(Date.now()/1000)):string|null{
  if(!ticket)return null
  const parts=ticket.split(':');if(parts.length!==4)return null

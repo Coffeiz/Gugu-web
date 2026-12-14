@@ -117,7 +117,7 @@ test('Vite→Node Host→隔离 PostgreSQL 完成会话授权申请、确认、�
       }>
     }
     vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },

@@ -33,7 +33,7 @@ test('交互深链查询限定 owner 与 prompt，且不投影敏感字段', asy
   assert.equal(JSON.stringify(result).includes('hidden-server'), false)
 })
 
-test('空 secret_fields 即使带有 MCP target 也按 Python 语义隐藏深链', async () => {
+test('空 secret_fields 即使带有 MCP target 也按接口约定隐藏深链', async () => {
   const pool = {
     async query() {
       return {
@@ -55,7 +55,7 @@ test('空 secret_fields 即使带有 MCP target 也按 Python 语义隐藏深链
   )
 })
 
-test('凭据交互深链仅回显所属会话，不回显敏感字段；过期提示仍按 Python 路由解析', {
+test('凭据交互深链仅回显所属会话，不回显敏感字段；过期提示仍按路由解析', {
   skip: !databaseUrl && '需要隔离 PostgreSQL：设置 GUGU_WEBUI_TEST_DATABASE_URL',
 }, async () => {
   const schema = `gugu_interaction_session_${randomUUID().replaceAll('-', '')}`

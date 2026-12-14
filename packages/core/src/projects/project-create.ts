@@ -79,11 +79,11 @@ export interface ProjectCreateOptions {
   idempotencyKey?: string | null
   undoContextId?: string | null
   clientId?: string | null
-  /** Agent 创建按 Python 原始工具参数计算 fingerprint，不采用归一化后的数据库字段。 */
+  /** Agent 创建按原始工具参数计算 fingerprint，不采用归一化后的数据库字段。 */
   fingerprintPayload?: unknown
   /** Agent 工具写入摘要与优先级；默认保持现有 Web 创建字段映射。 */
   includeAgentFields?: boolean
-  /** 默认发送 Web 项目事件；Agent 工具显式关闭以保持其 Python 行为。 */
+  /** 默认发送 Web 项目事件，Agent 工具显式关闭。 */
   publishEvent?: boolean
   /** Agent 未指定有效颜色时，在事务中选择用户尚未使用的预设。 */
   selectUnusedColor?: boolean
@@ -118,7 +118,7 @@ function idempotencyValues(key: string | null | undefined, payload: unknown) {
 function createPayload(input: Fields, includeAgentFields: boolean): Fields {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new CoreError('invalid_request', '请求内容必须是对象')
-  // HTTP callers send Python's CamelModel aliases; internal callers still use snake_case.
+  // HTTP 接受驼峰别名，内部调用仍使用下划线字段。
   // Prefer the public camelCase property if both spellings are supplied, including explicit null.
   const startDate = input.startDate === undefined ? input.start_date : input.startDate
   const currentStage = input.currentStage === undefined ? input.current_stage : input.currentStage

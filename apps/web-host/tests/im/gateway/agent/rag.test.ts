@@ -150,7 +150,7 @@ test('只有当前已验证owner与显式group-owner政策可读owner；撤权/�
   assert.doesNotMatch(JSON.stringify(restored), /本群公开记忆|部署过去事实/)
 }))
 
-test('Telegram群owner不走旧Python缺平台分支的owner回落，私聊仅真实owner可自动检索', { skip: !url && '需任务隔离PG/FS', timeout: 30000 }, async () => fixture(async f => {
+test('Telegram群owner必须验证平台身份，私聊仅真实owner可自动检索', { skip: !url && '需任务隔离PG/FS', timeout: 30000 }, async () => fixture(async f => {
   await f.write('owner', '部署owner私人记忆')
   const path = join(f.root, f.owner, '.agent/memories/im/telegram/97/groups/room/memory.md')
   await mkdir(dirname(path), { recursive: true }); await writeFile(path, '部署Telegram本群公开记忆')

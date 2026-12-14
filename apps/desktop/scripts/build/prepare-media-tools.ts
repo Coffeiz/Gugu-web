@@ -68,8 +68,8 @@ export async function prepareWindowsMediaTools(desktop: string, arch: string) {
 }
 
 async function prepareMacMediaTools(desktop: string, arch: string) {
-  if (!['arm64', 'x64'].includes(arch) || arch !== process.arch)
-    throw new Error('macOS 媒体工具需要使用目标架构的 Node 和构建环境')
+  if (arch !== 'arm64' || process.arch !== 'arm64')
+    throw new Error('macOS 媒体工具仅支持 Apple Silicon 和 arm64 Node.js')
   const x264 = '31e19f92f00c7003fa115047ce50978bc98c3a0d'
   const sources = [
     { name: `ffmpeg-${version}.tar.xz`, url: `https://ffmpeg.org/releases/ffmpeg-${version}.tar.xz`,
@@ -105,15 +105,14 @@ async function prepareMacMediaTools(desktop: string, arch: string) {
     }
     const env = { ...process.env, CC: 'clang', MACOSX_DEPLOYMENT_TARGET: '13.5',
       PKG_CONFIG_LIBDIR: join(prefix, 'lib', 'pkgconfig'), PKG_CONFIG_PATH: '' }
-    const target = arch === 'arm64' ? 'arm64' : 'x86_64'
-    const archFlags = `-arch ${target}`
+    const archFlags = '-arch arm64'
     const x264Dir = join(stage, 'x264')
-    run(x264Dir, './configure', [`--prefix=${prefix}`, `--host=${target}-apple-darwin`,
+    run(x264Dir, './configure', [`--prefix=${prefix}`, '--host=arm64-apple-darwin',
       `--extra-cflags=${archFlags}`, `--extra-ldflags=${archFlags}`,
       '--enable-static', '--disable-cli', '--disable-opencl', '--disable-asm'], env)
     run(x264Dir, 'make', ['-j', jobs, 'install'], env)
     const ffmpegDir = join(stage, 'ffmpeg')
-    run(ffmpegDir, './configure', ['--cc=clang', `--arch=${arch === 'arm64' ? 'aarch64' : target}`,
+    run(ffmpegDir, './configure', ['--cc=clang', '--arch=aarch64',
       `--extra-cflags=${archFlags}`, `--extra-ldflags=${archFlags}`, '--disable-autodetect', '--disable-doc', '--disable-debug',
       '--disable-ffplay', '--disable-x86asm', '--enable-gpl', '--enable-libx264', '--pkg-config-flags=--static'], env)
     run(ffmpegDir, 'make', ['-j', jobs, 'ffmpeg', 'ffprobe'], env)

@@ -24,7 +24,7 @@ function timestamp(value: Date | string): number {
   return result
 }
 
-/** 与 Python `is_task_ended` 一致：once 不因 end_at 结束，naive 时间按 UTC 解释。 */
+/** once 不因 end_at 结束，naive 时间按 UTC 解释。 */
 export function isTaskEnded(
   task: Pick<ScheduledTaskStatusRecord, 'schedule_kind' | 'end_at'>,
   now: Date | string | number = Date.now(),

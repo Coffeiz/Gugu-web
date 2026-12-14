@@ -15,7 +15,7 @@ it('读取配置失败向调用方传播，不把失败伪装成默认配置', (
   expect(labels).toThrow(error)
 })
 
-it('拆分候选遵循 Python 空白集合，保留 BOM 并剥离 U+0085', () => {
+it('拆分候选遵循空白集合，保留 BOM 并剥离 U+0085', () => {
   const labels = createAgentUiLabels({ defaultStateLabels: DEFAULT_AGENT_STATE_LABELS, stateLabelOverrides: () => ({ _thinking: '\u0085甲\u0085|\ufeff乙\ufeff|\u001c丙\u001f|\u0085', _context_compaction: '\ufeff' }) })
   expect(labels()).toEqual({ thinking: ['甲', '\ufeff乙\ufeff', '丙'], contextCompacting: ['\ufeff'] })
 })

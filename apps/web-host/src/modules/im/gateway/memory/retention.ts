@@ -73,7 +73,7 @@ export function createImSessionRetention(options:{
    await options.beforeDeleteLocked(client,ownerId,sessionId)
    const deleted=await deleteAgentSessionLocked(client,ownerId,sessionId)
    if(!deleted)throw new ImSessionRetentionError('unavailable')
-   // 与Python一致：历史已超限时每次仅替换1个oldest，不批量扫掉既有存量。
+   // 历史已超限时每次仅替换最早的一项，避免批量清除存量。
    return {deleted:[{sessionId,storageKeys:deleted.storageKeys}]}
   }catch(error){
    if(error instanceof ImSessionRetentionError)throw error

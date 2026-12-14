@@ -6,7 +6,7 @@ import { array, clone, object, record, text } from '../values.js'
 
 const nativeThinking = new Set(['thinking', 'redacted_thinking'])
 
-/** 历史中的旧字符串参数沿用 Python 规则；只在投影副本中转换，不改 Canonical。 */
+/** 历史中的旧字符串参数沿用既有规则；只在投影副本中转换，不改 Canonical。 */
 function historicalInput(value: unknown): JsonObject {
   if (typeof value === 'string') {
     try { return object(JSON.parse(value)) } catch { return {} }

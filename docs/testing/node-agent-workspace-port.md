@@ -1,5 +1,7 @@
 # Node Agent 工作区公共查询与会话绑定边界
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 正式SQLite的表依赖、owner/外键语义、版本化迁移和最小验收门槛见[工作区SQLite迁移边界](node-workspace-sqlite-migration-boundary.md)。当前不放宽会话/任务的workspace NULL限制。
 
 ## 已公共化的既有会话绑定

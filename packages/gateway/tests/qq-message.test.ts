@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractQqFaces, normalizeQqAttachmentPlaceholders, normalizeQqFaces, parseQqMessage, qqPlatformSentMs } from '../src/platforms/qq/message.ts'
+import { extractQqFaces, normalizeQqAttachmentPlaceholders, normalizeQqFaces, parseQqMessage, qqPlatformSentMs } from '../dist/platforms/qq/message.js'
 
 const options = { botId: '7', ownerId: 'owner-synthetic' }
 const base = { id: 'event-synthetic', content: ' 合成正文 ', author: { user_openid: 'user-openid', member_openid: 'member-openid', username: '小北' }, group_openid: 'group-synthetic', timestamp: '1760000000' }
@@ -133,7 +133,7 @@ test('缺失引用内容只返回ownerBot会话索引需求，不伪造数据库
   assert.equal('bound' in code, false)
 })
 
-test('timestamp沿Python整数秒/毫秒规则，不猜ISO文本或布尔值', () => {
+test('timestamp沿整数秒/毫秒规则，不猜ISO文本或布尔值', () => {
   assert.equal(qqPlatformSentMs({ timestamp: '1760000000' }), 1760000000000)
   assert.equal(qqPlatformSentMs({ timestamp: 1760000000000 }), 1760000000000)
   assert.equal(qqPlatformSentMs({ timestamp: true }), null)

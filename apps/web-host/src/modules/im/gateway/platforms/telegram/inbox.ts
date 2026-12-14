@@ -3,7 +3,7 @@ import type { RedisCommandClient } from '../../../../../workers/redis-stream-que
 import { NODE_IM_INBOUND_STREAM, NODE_IM_ATTENTION_TTL_SECONDS, nodeImAttentionKeys } from '../../inbound/inbox.js'
 import { createImInboundEnvelope } from '../../inbound/envelope.js'
 
-/** 独立 Node 命名空间；不读取、清理或 ACK Python 的入站消息。 */
+/** 独立命名空间只读取、确认和清理本消费者的入站事件。 */
 export { NODE_IM_INBOUND_STREAM }
 export const TELEGRAM_ENQUEUE_SCRIPT = `
 local stream, dedup, cursor = KEYS[1], KEYS[2], KEYS[3]
@@ -58,7 +58,7 @@ redis.call('SET', cursor, update_id, 'EX', 518400)
 return 1
 `
 
-/** 对照 Python Telegram 的原子入队/48 小时去重/6 天游标契约。 */
+/** Telegram 原子入队、48 小时去重与 6 天游标。 */
 export function createTelegramInbox(redis: RedisCommandClient, botId: string, ownerId: string, secretKey: string) {
   if (!/^[1-9]\d*$/.test(botId) || !ownerId) throw new TypeError('Telegram 入站身份无效')
   const scope = createHash('sha256').update(JSON.stringify([ownerId, botId])).digest('hex')

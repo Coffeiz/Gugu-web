@@ -1,5 +1,7 @@
 # Node WebUI Live SSE Host 切片
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 将 `/api/v1/live/stream` 接到认证后的 Node Host。流订阅当前 owner 频道和广播频道，首帧后及每条 Redis 消息前重新读取 PostgreSQL 用户状态，校验账号可用性与 token security version；客户端断开时取消等待并释放订阅。Redis 未配置时保留已认证的 SSE 路由并发 reset 提示。

@@ -16,7 +16,7 @@ it('attachment full size preserves GIF/WebP animation and QQ face originals', ()
   ]) expect(planAttachmentThumbnail(input)).toEqual({ kind: 'raw', mimeType: input.mimeType })
 })
 
-it('attachment thumbnail uses bounded JPEG profiles and Python unknown-size default', () => {
+it('attachment thumbnail uses bounded JPEG profiles and unknown-size default', () => {
   expect(planAttachmentThumbnail({ kind: 'image', ext: 'png', mimeType: 'image/png', qqFace: false, size: 'tiny' })).toEqual({
     kind: 'resize', mimeType: 'image/jpeg', maxDimension: 20, quality: 80,
   })

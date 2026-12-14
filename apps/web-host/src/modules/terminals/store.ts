@@ -9,7 +9,7 @@ type TerminalListHostRuntime = () => Promise<TerminalListRuntime>
 
 /** PostgreSQL preference lookup and 隔离就绪状态 stay in Web Host; list rules and cleanup stay in Core. */
 export function createPostgresTerminalListReader<DB>(pool: Pool, db: DB, readRuntime: TerminalListHostRuntime) {
-  // Gugu 2.0 Web Host rejects non-local storage backends during config loading, matching Python's workspace_shell_supported().
+  // Web Host 在读取配置时拒绝非本地存储。
   const readList = createTerminalListReader(db as Parameters<typeof createTerminalListReader>[0], 'postgres', { workspaceSupported: true })
   return async (ownerId: string) => {
     const [preference, settings] = await Promise.all([

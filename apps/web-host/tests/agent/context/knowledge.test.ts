@@ -61,7 +61,7 @@ test('知识上下文只返回认证 owner 的活跃 owner scope 标题并按更
   assert.equal(JSON.stringify(result).includes('knowledge_id'), false)
 })
 
-test('知识清单存储异常按 Python 上下文 loader 回退为空，取消仍然中断', async () => {
+test('知识清单存储异常按上下文 loader 回退为空，取消仍然中断', async () => {
   const broken = createAgentKnowledgeOverviewLoader(store({}, { async list() { throw new Error('synthetic storage failure') } }))
   assert.deepEqual(await broken({ ownerId: owner, sessionId: '9' }), [])
 

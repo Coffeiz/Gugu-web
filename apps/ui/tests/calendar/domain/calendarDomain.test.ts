@@ -1,10 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import type { components } from '@/types/api'
+import type { EventResponse } from '@/types/api'
 import { canDrag, canResize, getDisplayColor, typeLabel } from '@/views/Calendar/domain/calendarRules'
 import { normalizeEvent, normalizeProjectTimeline, toRenderItem } from '@/views/Calendar/domain/calendarNormalizer'
-
-type EventResponse = components['schemas']['EventResponse']
 
 describe('calendar domain', () => {
   it('分别归一化活动和项目时间线，并保留渲染适配所需字段', () => {

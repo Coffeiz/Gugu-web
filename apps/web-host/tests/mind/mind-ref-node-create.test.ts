@@ -18,7 +18,7 @@ const referenceNode: MindReferenceNodeSnapshot = {
 }
 const metadata = { undoContextId: 'mind-tab', clientId: 'mind-client', mutationId: 'mutation-31' }
 
-test('reference node creation snapshots the owned target, records Python-compatible Undo and publishes after commit', async () => {
+test('reference node creation snapshots the owned target, records compatible Undo and publishes after commit', async () => {
   const order: string[] = []
   let undo: unknown
   let event: unknown
@@ -79,7 +79,7 @@ test('idempotent reference creation reuses node without another Undo or change e
   assert.equal(eventCount, 0)
 })
 
-test('reference type, id and missing owner-scoped target fail with Python-compatible statuses', async () => {
+test('reference type, id and missing owner-scoped target fail with compatible statuses', async () => {
   let transactions = 0
   const runtime: MindRefNodeCreateRuntime = {
     async transaction(_ownerId, work) {

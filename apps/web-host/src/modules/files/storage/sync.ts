@@ -154,7 +154,7 @@ async function enqueueMirrorOut(client: PoolClient, ownerId: string, binding: Bi
   )
 }
 
-/** Best-effort mirror of Python's canonical file update side effects within the current DB transaction. */
+/** 在当前数据库事务中同步文件更新的关联状态。 */
 export async function recordCanonicalFileChange(
   client: PoolClient,
   options: { ownerId: string; storageRoot: string; storageKey: string; observedFingerprint: string; enabled: boolean },

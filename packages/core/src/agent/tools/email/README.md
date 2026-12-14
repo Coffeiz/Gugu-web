@@ -16,7 +16,7 @@
 
 ## 邮件样式
 
-与旧 Python 邮件能力一致，`format` 有三个选项：
+邮件内容的`format` 有三个选项：
 
 - `plain`：纯文本。
 - `template`：咕咕模板 HTML 与纯文本，默认格式。模板类型可用 `notification`（默认）、`reminder`、`report`、`security`、`test`，可设置标题、摘要、分段、操作链接与配色。

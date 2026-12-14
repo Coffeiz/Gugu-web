@@ -95,7 +95,7 @@ test('PATCH maps pre-lookup schema errors to HTTP 422 without opening persistenc
   }
 })
 
-test('GET and PATCH project routes follow FastAPI signed integer path parsing and owner context', async () => {
+test('读取和修改项目时校验带符号整数路径和用户归属', async () => {
   const app = Fastify({ logger: false })
   installHttpErrorHandler(app)
   const calls: unknown[] = []

@@ -1,5 +1,7 @@
 # Node WebUI 构建静态资源 Host 验收
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 验证 Node Host 可直接承载主站与 Admin 的真实 Vite 构建产物，并保留 SPA 历史路由和 API 404 边界。该路径复用 WebUI 共用的 Vue 构建结果；Python API 没有对应的静态文件路由，因此这里以 Vite 构建产物和 Node Host 行为作为基线。

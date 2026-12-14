@@ -100,12 +100,12 @@ test('PostgreSQL orphan recovery preserves live leases, isolates owners, and cle
   assert.deepEqual(await read(pgLiveId), { execution_state: 'running', active_run_id: 'run-pg-live' })
   assert.deepEqual(reaped, [orphanId])
 
-  const pythonClaimId = await insert(ownerId, 'running', 'new-python-run')
+  const priorClaimId = await insert(ownerId, 'running', 'prior-run')
   const oldSnapshot = createPostgresAgentOrphanRecovery(pool!, {
     async probe() { return { redisOk: true, active: true, stale: true, snapshot: '{"done":false,"owner_run_id":"old-run"}' } },
     async reapIfStale() { throw new Error('不得清理旧快照以覆盖新 run') },
     async compressionLockExists() { return false },
   })
-  assert.equal(await oldSnapshot(ownerId, pythonClaimId), false)
-  assert.equal((await read(pythonClaimId))?.active_run_id, 'new-python-run')
+  assert.equal(await oldSnapshot(ownerId, priorClaimId), false)
+  assert.equal((await read(priorClaimId))?.active_run_id, 'prior-run')
 })

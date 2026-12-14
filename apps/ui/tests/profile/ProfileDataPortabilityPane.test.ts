@@ -6,6 +6,8 @@ import ProfileDataPortabilityPane from '@/components/common/profile/ProfileDataP
 
 const mocks = vi.hoisted(() => ({
   importJobs: [] as Array<Record<string, unknown>>,
+  listExports: vi.fn().mockResolvedValue([]),
+  downloadExport: vi.fn(),
   listImports: vi.fn(),
   resumeImport: vi.fn(),
   deleteImport: vi.fn(),
@@ -22,7 +24,8 @@ vi.mock('@/services/api', () => ({
       format_version: '1.0',
     }),
     createExport: mocks.createExport,
-    listExports: vi.fn().mockResolvedValue([]),
+    listExports: mocks.listExports,
+    downloadExport: mocks.downloadExport,
     listImports: mocks.listImports,
     resumeImport: mocks.resumeImport,
     deleteImport: mocks.deleteImport,
@@ -135,4 +138,29 @@ it('Web 导出忽略旧预览返回的文件库类别', async () => {
   button.click()
   await flushUi()
   expect(mocks.createExport).toHaveBeenCalledExactlyOnceWith(['projects'], expect.any(String))
+})
+
+it('按已写入的分块显示下载进度，保存成功后恢复下载按钮', async () => {
+  mocks.listExports.mockResolvedValueOnce([{ id: 'export', status: 'ready', download_available: true }])
+  const writer = { write: vi.fn(), close: vi.fn(), abort: vi.fn() }
+  vi.stubGlobal('showSaveFilePicker', async () => ({ createWritable: async () => writer }))
+  try {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const body = new ReadableStream<Uint8Array>({ start(c) { controller = c } })
+    mocks.downloadExport.mockResolvedValueOnce(new Response(body, { headers: { 'Content-Length': '4' } }))
+    const root = mountPane()
+    await flushUi()
+    const button = root.querySelector<HTMLButtonElement>('.data-job-actions .pm-save-btn')!
+    button.click()
+    controller.enqueue(new Uint8Array(2))
+    await vi.waitFor(() => expect(root.textContent).toContain('2 B / 4 B (50%)'))
+    expect(button.disabled).toBe(true)
+    controller.enqueue(new Uint8Array(2))
+    controller.close()
+    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    expect(writer.close).toHaveBeenCalledOnce()
+    expect(root.textContent).not.toContain('50%')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

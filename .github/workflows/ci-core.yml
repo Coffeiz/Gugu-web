@@ -1,0 +1,39 @@
+name: core
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  core-node:
+    name: Node Core、项目契约与双库
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: core_test
+          POSTGRES_DB: core_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - '127.0.0.1:5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U core_test -d core_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      GUGU_CORE_TEST_POSTGRES_URL: postgres://core_test@127.0.0.1:5432/core_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: 安装 Core、共享文件包及跨端 BYOK 测试依赖
+        run: pnpm --filter gugu-web-workspace --filter @gugu/core... --filter @gugu/fs... --filter @gugu/webui... install --frozen-lockfile
+      - name: 分层清单、项目契约和双库进程测试
+        run: |
+          pnpm --filter @gugu/fs test
+          pnpm --filter @gugu/core test:list
+          pnpm --filter @gugu/core typecheck:tests
+          pnpm --filter @gugu/core test:all

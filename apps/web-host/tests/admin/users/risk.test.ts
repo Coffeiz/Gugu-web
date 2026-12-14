@@ -75,7 +75,7 @@ test('风险列表按展示窗口聚合、保留已冻结用户并应用五分�
   } finally { await ctx.cleanup() }
 })
 
-test('展示窗口接受Python的上下界；没有分页参数时即使带limit仍返回全部符合条件的项目', async () => {
+test('展示窗口接受上下界；没有分页参数时即使带limit仍返回全部符合条件的项目', async () => {
   const ctx = setup()
   try {
     for (const windowMinutes of [1, 43_200]) {

@@ -45,13 +45,13 @@ test('Core SQLite and Redis lease runtime preserves trial, formal retry, failure
     opened = await openSqliteRuntime(path)
     const owner = opened.ownerId, storedOwner = owner.replaceAll('-', '')
     const time = databaseTime('2020-01-01T00:00:00.000000Z', 'sqlite')
-    await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,cron,schedule_kind,start_at,channels,enabled,last_run_failed,created_at,updated_at)
-      VALUES(810,${storedOwner},'普通任务','做一件事','*','cron',${time},'web',1,0,${time},${time})`.execute(opened.runtime.db)
-    await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,cron,schedule_kind,start_at,channels,enabled,last_run_at,last_run_failed,created_at,updated_at)
-      VALUES(811,${storedOwner},'失败一次性任务','做一件事','@once','once',${time},'web',1,${time},1,${time},${time})`.execute(opened.runtime.db)
+    await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,execution_mode,cron,schedule_kind,start_at,channels,enabled,last_run_failed,created_at,updated_at)
+      VALUES(810,${storedOwner},'普通任务','做一件事','instruction','*','cron',${time},'web',1,0,${time},${time})`.execute(opened.runtime.db)
+    await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,execution_mode,cron,schedule_kind,start_at,channels,enabled,last_run_at,last_run_failed,created_at,updated_at)
+      VALUES(811,${storedOwner},'失败一次性任务','做一件事','instruction','@once','once',${time},'web',1,${time},1,${time},${time})`.execute(opened.runtime.db)
     const future = databaseTime('2099-01-01T00:00:00.000000Z', 'sqlite')
-    await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,cron,schedule_kind,start_at,channels,enabled,last_run_at,last_run_failed,created_at,updated_at)
-      VALUES(812,${storedOwner},'未来日期失败任务','做一件事','@once','once',${future},'web',1,${time},1,${time},${time})`.execute(opened.runtime.db)
+    await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,execution_mode,cron,schedule_kind,start_at,channels,enabled,last_run_at,last_run_failed,created_at,updated_at)
+      VALUES(812,${storedOwner},'未来日期失败任务','做一件事','instruction','@once','once',${future},'web',1,${time},1,${time},${time})`.execute(opened.runtime.db)
     const notifications: string[] = [], executions: boolean[] = []
     const db = opened.runtime.db
     await db.updateTable('scheduled_tasks').set({ channels: 'qq,feishu', delivery_targets: JSON.stringify({
@@ -448,7 +448,7 @@ test('实际 Redis 租约在模型返回前被接管时，旧任务不投递且�
     const time = databaseTime('2026-01-01T00:00:00.000000Z', 'sqlite')
     await db.insertInto('scheduled_tasks').values({
       id, user_id: ownerId.replaceAll('-', ''), name: '合成任务', payload: '合成指令', cron: '0 0 * * *',
-      schedule_kind: 'cron', channels: 'web', enabled: 1, delivery_targets: '{}', authorized_tools: '[]', email_attachment_file_paths: '[]',
+      schedule_kind: 'cron', execution_mode: 'instruction', channels: 'web', enabled: 1, delivery_targets: '{}', authorized_tools: '[]', email_attachment_file_paths: '[]',
       created_at: time, updated_at: time,
     }).execute()
     let attempts = 0
@@ -489,7 +489,7 @@ test('定时任务通过任务租约发现并调用共享工具，拒绝异次�
     const id = 716
     await db.insertInto('scheduled_tasks').values({
       id, user_id: ownerId.replaceAll('-', ''), name: '当前用户的例行汇报', payload: '查看定时任务', cron: '0 0 * * *',
-      schedule_kind: 'cron', channels: 'web', enabled: 1, delivery_targets: '{}',
+      schedule_kind: 'cron', execution_mode: 'instruction', channels: 'web', enabled: 1, delivery_targets: '{}',
       // 已保存授权不能让定时任务取得尚未接通的交互式删除权限。
       authorized_tools: '["delete_scheduled_task"]', email_attachment_file_paths: '[]',
       created_at: time, updated_at: time,
@@ -554,7 +554,7 @@ test('HTTP 等待超时后，Host 关闭仍等待定时投递和租约释放', a
     const time = databaseTime('2026-01-01T00:00:00.000000Z', 'sqlite')
     await db.insertInto('scheduled_tasks').values({
       id: 743, user_id: ownerId.replaceAll('-', ''), name: '等待运行', payload: '合成指令', cron: '0 0 * * *',
-      schedule_kind: 'cron', channels: 'web', enabled: 1, delivery_targets: '{}',
+      schedule_kind: 'cron', execution_mode: 'instruction', channels: 'web', enabled: 1, delivery_targets: '{}',
       authorized_tools: '[]', email_attachment_file_paths: '[]', created_at: time, updated_at: time,
     }).execute()
     const redis = fakeRedis()

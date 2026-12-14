@@ -8,7 +8,7 @@ function redactToolCredentials(text: string): string {
     .replace(/\b(?:sk-[A-Za-z0-9]{16,}|(?:api[_-]?key|token|secret|bearer)["'=:\s]+[A-Za-z0-9._-]{12,})/gi, '‹密钥已隐藏›')
 }
 
-/** 对应Python公共错误出口的处理顺序；不用于正常业务正文。 */
+/** 公共错误出口使用固定处理顺序，不用于正常业务正文。 */
 export function redactToolError(text: string, keepPaths = false): string {
   const clean = redactToolCredentials(text)
   const message = keepPaths ? clean : clean

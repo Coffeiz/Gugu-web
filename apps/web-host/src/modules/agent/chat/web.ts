@@ -11,7 +11,7 @@ import { registerAgentRunStartupLocked } from '../run/start.js'
 /**
  * Web 聊天的真实 PostgreSQL 准备链：会话、启动登记、消息、RAG job、附件认领、
  * 待发送队列和持久 dispatch 均复用同一事务。未找到或不属于当前 owner 的附件
- * 遵循 Python 聊天气泡行为先忽略；若已解析附件在 claim 时失效，整笔事务回滚。
+ * 按聊天展示规则先忽略；若已解析附件在 claim 时失效，整笔事务回滚。
  */
 export function createPostgresWebAgentChatPreparation(
   pool: Pick<Pool, 'connect'>,

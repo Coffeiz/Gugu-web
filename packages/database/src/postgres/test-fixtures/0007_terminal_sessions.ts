@@ -1,6 +1,6 @@
 import { definePostgresMigration } from '../runner.js'
 
-/** 终端会话和可重放事件的完整当前 schema，对齐 Python 后续 Alembic revisions。 */
+/** 终端会话和可重放事件的表结构。 */
 export const terminalSessions = definePostgresMigration({
   revision: '0007_terminal_sessions',
   tables: ['terminal_sessions', 'terminal_events'],

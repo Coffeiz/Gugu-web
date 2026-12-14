@@ -5,7 +5,7 @@ import {createImReflectionFiles,type ImReflectionFilePlan} from './files.js'
 import type {ImReflectionJob,ImReflectionRuntime} from './contracts.js'
 
 export class ImGroupDailyCompactionError extends Error{constructor(){super('群每日记忆沉淀暂不可用');this.name='ImGroupDailyCompactionError'}}
-/** Python同义独立ContextBranch；不加载主对话wire、工具或历史，也不自行写文件/记录用量。 */
+/** 独立上下文分支不加载主对话、工具或历史，不自行写文件或记录用量。 */
 export async function prepareImGroupDailyPlan(input:{
  job:ImReflectionJob;runtime:ImReflectionRuntime;files:Pick<ReturnType<typeof createImReflectionFiles>,'read'|'planGroupDaily'>
  entries:readonly (readonly [string,string])[];prompt:string;authorize():Promise<void>;signal?:AbortSignal

@@ -2,6 +2,7 @@
   "name": "@gugu/sync",
   "version": "0.1.0",
   "private": true,
+  "files": ["src"],
   "type": "module",
   "exports": {
     "./projects": "./src/projects.ts",

@@ -34,8 +34,8 @@ function update(event?: Event) {
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(() => { selection.value = props.read() })
 }
-function dismiss(event?: KeyboardEvent) {
-  if (event && event.key !== 'Escape') return
+function dismiss(event?: Event) {
+  if (event instanceof KeyboardEvent && event.key !== 'Escape') return
   cancelAnimationFrame(frame)
   selection.value = null
 }

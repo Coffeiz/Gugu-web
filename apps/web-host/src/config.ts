@@ -41,7 +41,6 @@ export interface WebUiConfig {
   readonly storageLocalPath: string
   readonly filesyncEnabled: boolean
   readonly personalityPreferenceEnabled: boolean
-  readonly sandboxdSocket: string
   readonly configOverridePath: string | null
 }
 
@@ -291,10 +290,6 @@ export function loadConfig(env: NodeJS.ProcessEnv, configOverridePath: string | 
       enumerable: false,
     },
     configOverridePath: { value: configOverridePath, enumerable: false },
-    sandboxdSocket: {
-      value: env.GUGU_SANDBOXD_SOCKET?.trim() || '/run/gugu/sandboxd.sock',
-      enumerable: false,
-    },
   })
   Object.defineProperty(config, 'workspaceRuntimeSettings', {
     value: workspaceRuntimeSettings,

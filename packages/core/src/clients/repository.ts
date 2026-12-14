@@ -20,7 +20,7 @@ export class SqlClientRepository implements ClientRepository {
   async list(): Promise<ClientRecord[]> {
     return (await this.ownedQuery().orderBy('created_at', 'desc').orderBy('id', 'desc').execute()).map(clientRecord)
   }
-  /** 与 Python SQL 仓储一致：owner 内精确优先，再交给对应数据库执行模糊匹配。 */
+  /** owner 内精确优先，再交给对应数据库执行模糊匹配。 */
   async findByName(name: string): Promise<ClientRecord[]> {
     const query = this.ownedQuery()
     const exact = await query.where('name', '=', name).execute()

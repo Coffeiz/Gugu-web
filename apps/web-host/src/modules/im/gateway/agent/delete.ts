@@ -1,3 +1,4 @@
+import {createAgentRunCodec} from '@gugu/core/agent/run/codec'
 import type {Pool,PoolClient} from 'pg'
 import {deleteAgentSessionLocked,cleanupDeletedAgentSession,type AgentSessionDeletePorts} from '@gugu/core/agent-sessions'
 import type {CancellationPort,RunIdentity} from '@gugu/core/agent'
@@ -6,7 +7,7 @@ import {decryptAgentDispatchInput,type ImAgentDispatchInput} from '../../../agen
 import {createImInboundEnvelope} from '../inbound/envelope.js'
 import {createImRetiredInbound} from '../inbound/retired.js'
 import {enqueueCleanupLocked} from '../memory/history.js'
-import {withImReflectionOwnerLock} from '../memory/jobs.js'
+import {ImReflectionDeferred,withImReflectionOwnerLock} from '../memory/jobs.js'
 import {imActorInputForDispatch} from './reconstruct.js'
 import {createImRunSourceProof} from './scope.js'
 import type {ImPendingAskScope} from '@gugu/gateway'
@@ -33,13 +34,14 @@ const quotedDependency=`SELECT 1 FROM chat_attachments a JOIN conversation_messa
   AND(q.state='attached' AND qm.session_id<>$2 AND qs.user_id=$1 OR q.state='draft' AND q.created_at>clock_timestamp()-interval '24 hours')`
 type Decision={kind:'missing'}|{kind:'deleted';node:boolean;keys:string[]}|{kind:'busy';cancel:RunIdentity[]}
 
-/** Web认证owner的显式删除；Node事实及删除在同Session事务内判定，不清Python状态。 */
+/** Web 已认证 owner 发起显式删除，在同一会话事务中核对状态并删除。 */
 export function createImSessionDelete(options:ImSessionDeleteOptions){
  const waitMs=options.cancelWaitMs??3000
  if(!options.secretKey||!Number.isSafeInteger(waitMs)||waitMs<0||waitMs>3000||typeof options.pendingAsks?.cancel!=='function'
   ||typeof options.pendingAsks?.hasPending!=='function'||typeof options.cancellation?.request!=='function'||typeof options.cancellation?.notify!=='function'
   ||[options.wakeDispatch,options.wakeInteractions,options.wakeMaintenance].some(fn=>typeof fn!=='function'))throw new ImSessionDeleteUnavailable()
  const retired=createImRetiredInbound(options),envelope=createImInboundEnvelope(options.secretKey)
+ const runCodec=createAgentRunCodec(options.secretKey)
  const diagnose=(code:'session_delete_notification_pending'|'session_delete_cleanup_pending')=>{try{options.diagnose?.(code)}catch{}}
  async function isNode(client:PoolClient,ownerId:string,sessionId:number){const owned=(await client.query(`SELECT EXISTS(SELECT 1 FROM gugu_im_inbound_receipts WHERE user_id=$1 AND session_id=$2)
    OR EXISTS(SELECT 1 FROM gugu_im_inbound_segments WHERE user_id=$1 AND session_id=$2)
@@ -82,7 +84,7 @@ export function createImSessionDelete(options:ImSessionDeleteOptions){
   const node=await isNode(client,ownerId,sessionId)
   if(!node){const deleted=await deleteAgentSessionLocked(client,ownerId,sessionId);if(!deleted)throw new ImSessionDeleteUnavailable();return{kind:'deleted',node:false,keys:deleted.storageKeys}}
   await authorizeOwner(client,ownerId,sessionId)
-  // Node延迟ASK只取消本Session真实scope；不能清旧Python Redis，也不能扩大到owner其他Bot/群。
+  // 只取消当前会话和范围的延迟提问，不能扩大到同一账号的其他机器人。
   if(session.chat_type==='group'){
    if(!['feishu','qq','telegram'].includes(session.source)||!session.bot_id||!session.chat_id)throw new ImSessionDeleteBusy()
    const scope:ImPendingAskScope={ownerId,platform:session.source,botId:session.bot_id,groupId:session.chat_id}
@@ -124,13 +126,25 @@ export function createImSessionDelete(options:ImSessionDeleteOptions){
    OR EXISTS(SELECT 1 FROM gugu_im_reflection_jobs WHERE user_id=$1 AND session_id=$2 AND plan_payload IS NOT NULL AND state NOT IN('completed','cancelled','dead'))
    OR EXISTS(SELECT 1 FROM memory_reflection_jobs j WHERE j.owner_user_id=$1 AND j.status NOT IN('completed','dead') AND
     (EXISTS(SELECT 1 FROM conversation_messages m WHERE m.session_id=$2 AND m.id>=j.from_message_id AND m.id<=j.to_message_id)
-     OR(j.from_message_id IS NULL OR j.to_message_id IS NULL) AND j.platform=$3 AND j.bot_id=$4))
-   OR EXISTS(SELECT 1 FROM agent_run_events e WHERE e.user_id=$1 AND e.session_id=$2 AND CASE WHEN
-    EXISTS(SELECT 1 FROM gugu_im_inbound_receipts r WHERE r.user_id=e.user_id AND r.session_id=e.session_id AND r.run_id=e.run_id AND r.state='dispatched')
-    OR EXISTS(SELECT 1 FROM gugu_im_run_delivery d WHERE d.user_id=e.user_id AND d.session_id=e.session_id AND d.run_id=e.run_id)
-    THEN e.sequence>coalesce((SELECT d.cursor FROM gugu_im_run_delivery d WHERE d.user_id=e.user_id AND d.session_id=e.session_id AND d.run_id=e.run_id),0)
-    ELSE e.acknowledged_at IS NULL END) AS busy`,[ownerId,sessionId,session.source,session.bot_id])).rows[0]?.busy
+     OR(j.from_message_id IS NULL OR j.to_message_id IS NULL) AND j.platform=$3 AND j.bot_id=$4)) AS busy`,[ownerId,sessionId,session.source,session.bot_id])).rows[0]?.busy
   if(busy!==false||session.execution_state!=='idle'||session.active_run_id!=null||Number(session.pending_message_count)!==0)throw new ImSessionDeleteBusy()
+  // 机器人被停用或解绑后无法再取得出站授权。只允许丢弃已核验的取消终态，不能跳过其他待投递事件。
+  const pending=await client.query(`SELECT e.run_id,e.event_id,e.sequence,e.nonce,
+    CASE WHEN a.cancel_requested AND c.status='cancelled' AND EXISTS(
+      SELECT 1 FROM gugu_im_inbound_receipts r WHERE r.user_id=e.user_id AND r.session_id=e.session_id AND r.run_id=e.run_id AND r.state='dispatched'
+    ) THEN e.payload END AS payload
+   FROM agent_run_events e LEFT JOIN agent_run_dispatch a USING(user_id,session_id,run_id)
+   LEFT JOIN agent_run_checkpoints c USING(user_id,session_id,run_id)
+   LEFT JOIN gugu_im_run_delivery d USING(user_id,session_id,run_id)
+   WHERE e.user_id=$1 AND e.session_id=$2 AND CASE WHEN d.run_id IS NOT NULL OR
+    EXISTS(SELECT 1 FROM gugu_im_inbound_receipts r WHERE r.user_id=e.user_id AND r.session_id=e.session_id AND r.run_id=e.run_id AND r.state='dispatched')
+    THEN e.sequence>coalesce(d.cursor,0) ELSE e.acknowledged_at IS NULL END`,[ownerId,sessionId])
+  for(const row of pending.rows){
+   if(!row.payload)throw new ImSessionDeleteBusy()
+   const identity={ownerId,sessionId:String(sessionId),runId:row.run_id}
+   const event=runCodec.decryptEvent(identity,row.event_id,Number(row.sequence),row.nonce,row.payload)
+   if(event.type!=='final'||event.payload.status!=='cancelled')throw new ImSessionDeleteBusy()
+  }
   await client.query(`SELECT a.attach_id FROM chat_attachments a JOIN conversation_messages m ON m.id=a.message_id
    WHERE a.user_id=$1 AND m.session_id=$2 ORDER BY a.attach_id FOR UPDATE OF a`,[ownerId,sessionId])
   if((await client.query(quotedDependency,[ownerId,sessionId])).rows.length)throw new ImSessionDeleteBusy()
@@ -145,7 +159,7 @@ export function createImSessionDelete(options:ImSessionDeleteOptions){
   try{
    const ownerId=normalizeOwnerId(rawOwner);if(!Number.isSafeInteger(sessionId)||sessionId<1)throw new ImSessionDeleteUnavailable()
    const deadline=Date.now()+waitMs;let requested=false
-   // 旧Python会话不受其他Node会话反思锁影响。锁内判定后直接复用原删除SQL，无probe/fallback缝隙。
+   // 没有网关运行记录的会话不受其他会话反思锁影响，锁内判定后直接执行删除。
    const initial=await options.pool.connect();let legacy:Decision|null=null
    try{await initial.query('BEGIN');const session=await initial.query('SELECT id FROM conversation_sessions WHERE user_id=$1 AND id=$2 FOR NO KEY UPDATE',[ownerId,sessionId])
     if(!session.rowCount)legacy={kind:'missing'}
@@ -158,7 +172,7 @@ export function createImSessionDelete(options:ImSessionDeleteOptions){
     const outcome=await withImReflectionOwnerLock(options.pool,ownerId,async(client,assert)=>{
      await client.query('BEGIN');try{await assert();const result=await decide(client,ownerId,sessionId);await assert();await client.query('COMMIT');return{decision:result}}
      catch(error){await client.query('ROLLBACK');if(error instanceof ImSessionDeleteBusy||error instanceof ImSessionDeleteUnavailable)return{error};throw error}
-    }).catch(error=>{if(requested&&Date.now()<deadline&&(error instanceof ImSessionDeleteBusy||error instanceof Error&&error.message==='反思任务等待会话空闲或可信快照'))return{kind:'busy' as const,cancel:[]};throw error})
+    }).catch(error=>{if(requested&&Date.now()<deadline&&(error instanceof ImSessionDeleteBusy||error instanceof ImReflectionDeferred))return{kind:'busy' as const,cancel:[]};throw error})
     let decision:Decision
     if('error'in outcome){if(outcome.error instanceof ImSessionDeleteBusy&&requested&&Date.now()<deadline)decision={kind:'busy',cancel:[]};else throw outcome.error}
     else if('decision'in outcome)decision=outcome.decision!
@@ -175,7 +189,7 @@ export function createImSessionDelete(options:ImSessionDeleteOptions){
     await new Promise<void>(resolve=>setTimeout(resolve,Math.min(75,Math.max(1,deadline-Date.now()))))
    }
   }catch(error){if(error instanceof ImSessionDeleteBusy||error instanceof ImSessionDeleteUnavailable)throw error
-   if(error instanceof Error&&error.message==='反思任务等待会话空闲或可信快照')throw new ImSessionDeleteBusy()
+   if(error instanceof ImReflectionDeferred)throw new ImSessionDeleteBusy()
    throw new ImSessionDeleteUnavailable()}
  }}
 }

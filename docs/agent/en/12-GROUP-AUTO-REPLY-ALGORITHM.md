@@ -161,7 +161,6 @@ Only a final reply accepted by the platform updates the topic anchor and that me
 
 ## Code entry points
 
-- Scoring and structural routing: `backend/agent/im/auto_reply/attention_algorithm.py`, `runtime.py`
-- Open-question waiting: `backend/agent/im/auto_reply/pending_ask.py`
-- In-Run reply/silence choice: `backend/agent/im/auto_reply/decision.py`
-- Detailed specifications: [PRD-IM-17](../../prds/PRD-IM-17-群聊注意力门控.md), [PRD-IM-16](../../prds/PRD-IM-16-群聊自动回复选择门.md)
+- [Shared scoring](../../../packages/core/src/im/attention/algorithm.ts) and [thresholds](../../../packages/core/src/im/attention/types.ts).
+- [Web gateway attention](../../../apps/web-host/src/modules/im/gateway/attention/) handles admission, waiting and receipts.
+- The [IM scene](../../../packages/core/src/agent/scenes/im/) handles reply or silence within the Run.

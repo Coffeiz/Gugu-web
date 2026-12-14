@@ -109,7 +109,7 @@ function workerFixture(entries: Entry[] = [], handle: Handler = async () => null
   diagnose?: Parameters<typeof createNodeImWorker>[0]['diagnose']) {
   const redis = commandFixture(entries), diagnoses: string[] = []
   const worker = createNodeImWorker({ secretKey: secret, commands: redis.commands, ingress: { handle }, concurrency,
-    ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true },
+
     diagnose: (code, error) => { diagnoses.push(code); diagnose?.(code, error) } })
   return { ...redis, redis, worker, diagnoses }
 }
@@ -118,24 +118,13 @@ function batchWorkerFixture(entries: Entry[], ingress: Required<Pick<IngressPort
   const redis = commandFixture(entries), diagnoses: string[] = []
   const worker = createNodeImWorker({ secretKey: secret, commands: redis.commands,
     ingress: { ...ingress, prepareAdmitted: ingress.prepareAdmitted ?? ingress.prepare }, concurrency, batchDelayMs,
-    ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true }, diagnose: code => { diagnoses.push(code) } })
+ diagnose: code => { diagnoses.push(code) } })
   return { ...redis, redis, worker, diagnoses }
 }
 function groupEvent(id: string, chat = 'synthetic-group', sender = 'synthetic-sender') {
   const payload = envelope.open(binding, event(id, sender).payload)
   return { id, payload: envelope.sealAdmitted(binding, { ...payload, chat_type: 'group', chat_id: chat }) }
 }
-
-test('Python Gateway或消费者未停止时不发送任何Redis命令，消费归属不能只靠分组隔离', async () => {
-  for (const ownership of [{ runtime: 'node' as const, pythonGatewayStopped: false, pythonImConsumerStopped: true },
-    { runtime: 'node' as const, pythonGatewayStopped: true, pythonImConsumerStopped: false }]) {
-    const redis = commandFixture()
-    const worker = createNodeImWorker({ secretKey: secret, commands: redis.commands, ingress: { handle: async () => null }, concurrency: 1, ownership, diagnose() {} })
-    await assert.rejects(worker.start(), /消费归属尚未切换/)
-    assert.equal(redis.calls.length, 0)
-    await worker.stop()
-  }
-})
 
 test('真实解封保留凭据与附件，仅在ingress提交及lease完成后ACK，不把密封头当正文', async () => {
   const started = deferred(), commit = deferred()
@@ -355,7 +344,7 @@ test('停止等待已开始batch事务响应取消，缺半个批次端口拒绝
   assert.deepEqual(f.acknowledgements, [])
   assert.throws(() => createNodeImWorker({ secretKey: secret, commands: commandFixture().commands, concurrency: 1,
     ingress: { async handle() { return null }, async prepare() { return true } },
-    ownership: { runtime: 'node', pythonGatewayStopped: true, pythonImConsumerStopped: true }, diagnose() {} }), /必须同时配置/)
+ diagnose() {} }), /必须同时配置/)
 })
 
 test('准入已满且防抖未到期时stop仍立即排空，不等待计时器释放容量', { timeout: 2000 }, async () => {

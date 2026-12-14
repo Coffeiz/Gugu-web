@@ -77,7 +77,7 @@ describe('技能包文档', () => {
 
   it('技能目录位于用户 UUID 下，拒绝路径穿越', () => {
     const owner = 'e52bdfa2-4ed7-47ac-aedf-3da3c305aad3'
-    expect(userSkillDirectory('/synthetic', owner, 'demo-skill')).toBe(`/synthetic/${owner}/.agent/skills/user/demo-skill`)
+    expect(userSkillDirectory('/synthetic', owner, 'demo-skill')).toBe(join('/synthetic', owner, '.agent', 'skills', 'user', 'demo-skill'))
     expect(() => userSkillDirectory('/synthetic', owner, '../other')).toThrow()
   })
 })

@@ -1,15 +1,13 @@
 // 项目看板领域模型——Projects 模块的单一类型来源（P1-b TS 严格化）。
-// 服务端字段绑定 OpenAPI 生成的 ProjectResponse（避免手抄漂移），只在前端收紧两处 + 追加瞬态：
+// 服务端字段绑定 共享接口中的 ProjectResponse（避免手抄漂移），只在前端收紧两处 + 追加瞬态：
 //   - status：后端是宽松 string，前端收紧成三态联合；
 //   - stages：后端是 `{[k]:unknown}[]`（未结构化），前端收紧成 ProjectStage[]。
 // 收紧发生在 api 边界（stores/projects.ts 的 fetch/create 处一次性 cast），下游全用紧类型。
 // 下划线前缀（_savedDone / _stageBeforeDone）= 纯前端瞬态，不落库，仅供乐观更新/还原逻辑用。
-import type { components } from '@/types/api'
+import type { ProjectResponse } from '@/types/api'
 
-// 生成的 API 类型可能落后于当前后端 schema；在这里保留删除时间的边界字段，
-// 同时兼容旧实例偶尔返回的 snake_case 字段，避免回收站把普通项目当成已删除项目。
-type ProjectWire = components['schemas']['ProjectResponse'] & {
-  deletedAt?: string | null
+// 回收站记录也可能来自本地事件，保留其原始删除时间字段。
+type ProjectWire = ProjectResponse & {
   deleted_at?: string | null
 }
 

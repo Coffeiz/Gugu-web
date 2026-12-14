@@ -1,5 +1,7 @@
 # TEST：LLM-16 5 工具多模型 Schema 模式复测
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 测试日期：2026-09-01
 > 测试环境：devserver `<测试网络地址>`，使用当前运行配置中的真实 provider
 > 测试对象：MiniMax、GLM、DeepSeek、Qwen；description/full 两种 Schema 注入模式
@@ -123,7 +125,7 @@ GLM description/full 和 MiniMax description/full 的额外续轮较多，直接
 
 ## 8. 测试脚本与原始结果
 
-测试脚本：[`probe_schema_accumulation_5tools.py`](../../backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
+测试脚本：[`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
 
 实际运行命令（四个模型均相同，仅替换 `--preset` 和输出文件名）：
 

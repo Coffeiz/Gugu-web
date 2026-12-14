@@ -5,7 +5,7 @@
     "owner": "packages/core/src/agent/skills/bundle-store.ts",
     "productionEntry": "apps/web-host/src/modules/skills/routes.ts",
     "keyBehavior": "认证后按 owner 读取 Skills 首屏记录，不触发工具发现",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/web-host/tests/skills/tool-names.test.ts": {
     "domain": "skills",
@@ -13,7 +13,7 @@
     "owner": "apps/web-host/src/modules/skills/tool-names.ts",
     "productionEntry": "apps/web-host/src/main.ts → Core Skill manager → Host MCP 工具目录",
     "keyBehavior": "普通 Skill 保存只校验内置工具且不触发 MCP 外呼；显式关联 MCP 工具时按认证 owner 发现",
-    "ci": "node-webui"
+    "ci": "web-host"
   },
   "apps/ui/tests/skills/SkillForm.test.ts": {
     "domain": "frontend-skills",
@@ -21,7 +21,7 @@
     "owner": "apps/ui/skills",
     "productionEntry": "apps/ui/src/shared/views/Skills/components/SkillForm.vue",
     "keyBehavior": "工具卡片长名称和说明可省略显示且悬停可读取全文",
-    "ci": "test:fast"
+    "ci": "frontend"
   },
   "apps/ui/tests/skills/composables/useMcpStatusLoader.test.ts": {
     "domain": "skills-mcp",
@@ -29,6 +29,6 @@
     "owner": "apps/ui/skills/composables",
     "productionEntry": "apps/ui/src/shared/views/Mcp/composables/useMcpStatusLoader.ts",
     "keyBehavior": "启用且未加载的 MCP 状态受并发上限控制并逐项更新，取消后丢弃过期结果",
-    "ci": "frontend-test"
+    "ci": "frontend"
   }
 }

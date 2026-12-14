@@ -1,5 +1,7 @@
 # PRD-LLM-27 反思缓存 A/B 报告（standalone vs append_reuse）
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 - 时间：2026-09-18T02:47:54
 - 会话：387（owner 019eec39…）
 - 模型：minimax / MiniMax-M3（用户真实配置，BYOK 覆盖生效）

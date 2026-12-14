@@ -44,7 +44,7 @@ test('空库统一迁移只读检查、整体回滚、串行落库并拒绝结�
     await pool.query('ALTER TABLE conversation_sessions DROP COLUMN model_id')
     await assert.rejects(migratePostgres(pool, 'check'), { code: 'incompatible', revision: '0000_baseline' })
     await pool.query(`ALTER TABLE scheduled_tasks DROP COLUMN model_id;
-      DELETE FROM gugu_schema_migrations WHERE revision='0072_scheduled_task_model'`)
+      DELETE FROM gugu_schema_migrations WHERE revision >= '0072_scheduled_task_model'`)
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')
     assert.equal(await migratePostgres(pool, 'check'), 'applied')

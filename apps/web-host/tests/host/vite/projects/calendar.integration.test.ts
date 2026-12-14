@@ -230,7 +230,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 完成项目、日历与正文
       }>
     }
     const vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },

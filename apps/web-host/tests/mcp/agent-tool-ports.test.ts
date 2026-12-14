@@ -69,7 +69,7 @@ test('Agent discovery and dispatch recheck permission, and uncertain remote outc
   assert.equal(calls, 1)
 })
 
-test('MCP 参数校验失败保留 Python 错误结果，但不得记为已执行或有副作用', async () => {
+test('MCP 参数校验失败保留错误结果，但不得记为已执行或有副作用', async () => {
   const payload = JSON.stringify({ error: 'tool_input_invalid', issues: [{ path: 'query', rule: 'required' }] })
   const invalid = fixture({ runtime: { async dispatchForAgent() { return { result: payload, executed: false } } } })
   assert.deepEqual(await invalid.ports.tools.dispatch(call, scope), {

@@ -147,7 +147,7 @@ test('相同 Idempotency-Key 和内容重放同一项目且不重复 Undo 或事
   assert.equal(fake.events.length, 1)
 })
 
-test('创建缺省字段与 Python schema 默认值一致', async () => {
+test('创建缺省字段与共享 schema 默认值一致', async () => {
   const fake = fakeRuntime()
   const create = createProjectCreator(fake.runtime)
   const result = await create(ownerId, { name: '默认项目' })

@@ -1,5 +1,7 @@
 # PR6 第四批收尾清单
 
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 ## 当前基线
 
 - Gugu-web：`runtime-integration-backup-20260731`

@@ -36,7 +36,7 @@ L4/L5 若未来支持用户拖动，优先在产品交互明确后评估独立�
 
 ## 3. 桌面间距规则
 
-全局距离使用 `apps/web/src/assets/styles/tokens/primitives.css` 中现有 `--space-*` 令牌。桌面 Chrome 与页面容器的外层距离统一使用小距离令牌，页面内领域布局不因本规则被重排。
+全局距离使用 `apps/ui/src/shared/assets/styles/tokens/primitives.css` 中现有 `--space-*` 令牌。桌面 Chrome 与页面容器的外层距离统一使用小距离令牌，页面内领域布局不因本规则被重排。
 
 | 距离 | 规范 | 说明 |
 |---|---|---|

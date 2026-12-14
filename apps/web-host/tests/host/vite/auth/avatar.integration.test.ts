@@ -73,7 +73,7 @@ test('Vite→Node Host→isolated PostgreSQL uploads an authenticated Local avat
       }>
     }
     vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },

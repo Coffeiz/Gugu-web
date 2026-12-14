@@ -1,5 +1,7 @@
 # PRD-FS-4：顶层 Workspace 文件库空间
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 1、Phase 2、Phase 3、Phase 4 已完成，Phase 5 待验收
 > 创建：2026-09-07
 > 关联：PRD-SHELL-4、PRD-FS-3、PRD-SHELL-1、PRD-LLM-9

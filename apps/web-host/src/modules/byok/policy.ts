@@ -35,7 +35,7 @@ export function createByokGateReader(overridePath:string,env:NodeJS.ProcessEnv):
   const override=readConfigOverride(overridePath)
   if(override.byok!==undefined&&override.byok!==null){
    const value=object(override.byok)
-   // Python apply_override使用model_construct，已有配置的truthiness必须保持。
+   // 配置浅覆盖必须保留已有字段的真假值语义。
    if(Object.hasOwn(value,'enabled'))enabled=truthy(value.enabled)
   }
   if(override.ai!==undefined){

@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 const hkdfInfo = Buffer.from('gugu-user-bot-secret-v1', 'utf8')
 const encryptedPrefix = 'gcm1:'
 
-/** 与 Python EncryptedString 共用 HKDF-SHA256 + AES-256-GCM 存储格式。 */
+/** 加密字段使用 HKDF-SHA256 + AES-256-GCM 存储格式。 */
 export function encryptEncryptedString(secretKey: string, password: string): string {
   if (!password) return ''
   if (password.startsWith(encryptedPrefix)) return password
@@ -14,7 +14,7 @@ export function encryptEncryptedString(secretKey: string, password: string): str
   return encryptedPrefix + Buffer.concat([iv, ciphertext]).toString('base64')
 }
 
-/** 与 Python EncryptedString 兼容：旧明文和无法解密的值按原样交还调用方。 */
+/** 兼容已有存储格式，旧明文和无法解密的值按原样交还调用方。 */
 export function decryptEncryptedString(secretKey: string, value: string): string {
   if (!value || !value.startsWith(encryptedPrefix)) return value
   try {

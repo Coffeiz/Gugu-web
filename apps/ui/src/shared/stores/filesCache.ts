@@ -5,7 +5,7 @@ import { useLiveStore } from '@/stores/live'
 import type { LiveEventPayload } from '@/types/live-events'
 import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 
-/** 文件库元数据以路径为身份；不依赖旧 OpenAPI 中的文件/文件夹 ID 字段。 */
+/** 文件库元数据以路径为身份。 */
 export interface FileMeta {
   filePath?: string
   folderPath?: string | null

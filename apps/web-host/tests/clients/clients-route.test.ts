@@ -113,7 +113,7 @@ test('client delete is owner scoped and preserves the 204 and 404 responses', as
   }
 })
 
-test('client delete accepts signed integer IDs and matches Python for nonpositive IDs', async () => {
+test('client delete accepts signed integer IDs and returns the expected status for nonpositive IDs', async () => {
   const { app, calls } = makeApp()
   try {
     const positiveSign = await app.inject({

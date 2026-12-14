@@ -231,7 +231,7 @@ export function createEmailRecipientCounter(query: EmailRecipientQuery) {
       try {
         const data: unknown = JSON.parse(row.data_json || '{}')
         locale = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string,unknown>).locale : undefined
-      } catch { /* 对齐 Python：损坏的偏好不影响收件人数，使用默认语言。 */ }
+      } catch { /* 偏好损坏时使用默认语言，不影响收件人数。 */ }
       const key = locale === 'en-US' || locale === 'ja-JP' ? locale : 'zh-CN'
       locale_counts[key]++
     }
@@ -254,7 +254,7 @@ export function createEmailRecipientLister(query: EmailRecipientQuery) {
         const value: unknown = JSON.parse(row.data_json || '{}')
         locale = value && typeof value === 'object' && !Array.isArray(value)
           ? (value as Record<string, unknown>).locale : undefined
-      } catch { /* 损坏的偏好按 Python 行为使用中文。 */ }
+      } catch { /* 偏好损坏时使用中文。 */ }
       result[locale === 'ja-JP' || locale === 'en-US' ? locale : 'zh-CN'].push(email)
     }
     return result

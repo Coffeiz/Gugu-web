@@ -14,8 +14,8 @@ export function createUserBotDeleter<DB>(db:Kysely<DB>,options:UserBotDeleteOpti
    if(!row)throw new CoreError('not_found','机器人不存在')
    return row.platform
   })
-  try{await options.clearReach(owner,platform)}catch{/* Python clear_imreach的清理失败不影响删除。 */}
-  try{await invalidateOwnerImSnapshots(db,owner)}catch{/* 与Python渠道失效的尽力语义一致。 */}
+  try{await options.clearReach(owner,platform)}catch{/* 清理渠道可达地址失败不回滚解绑。 */}
+  try{await invalidateOwnerImSnapshots(db,owner)}catch{/* 快照失效失败不回滚解绑。 */}
   try{await options.publishChanged(owner)}catch{/* 已提交删除不会因live故障回滚。 */}
  }
 }

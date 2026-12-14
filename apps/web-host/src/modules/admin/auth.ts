@@ -276,7 +276,7 @@ export function createAdminAuthAdapter(options: AdminAuthOptions): AdminAuthAdap
     try {
       await options.audit?.(username, 'login', detail, request)
     } catch {
-      // Audit is best effort in the Python admin-auth contract.
+      // 管理员认证审计失败不影响认证结果。
     }
   }
 

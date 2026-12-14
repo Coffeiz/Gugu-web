@@ -1,10 +1,7 @@
 import { hasInjectionContext, inject, type InjectionKey } from 'vue'
-import type { components } from '@/types/api'
+import type { ProjectCreate, ProjectResponse, ProjectUpdate } from '@/types/api'
 import type { RequestMeta } from '@/api/client'
 import type { ClientFields } from '@gugu/core'
-
-type Schemas = components['schemas']
-type ProjectResponse = Schemas['ProjectResponse']
 
 export interface ProjectWorkspaceBinding {
   id: number | `desktop:${string}`
@@ -26,8 +23,8 @@ export interface ProjectAccess {
   list(archived?: boolean, deleted?: boolean): Promise<ProjectResponse[]>
   fileCounts?(): Promise<{ projectId: number; fileCount: number }[]>
   get(id: number): Promise<ProjectResponse>
-  create(data: Schemas['ProjectCreate'], idempotencyKey?: string): Promise<ProjectResponse>
-  update(id: number, data: Schemas['ProjectUpdate'], meta?: RequestMeta): Promise<ProjectResponse>
+  create(data: ProjectCreate, idempotencyKey?: string): Promise<ProjectResponse>
+  update(id: number, data: ProjectUpdate, meta?: RequestMeta): Promise<ProjectResponse>
   delete(id: number): Promise<unknown>
   purge?(id: number): Promise<unknown>
   restore(id: number): Promise<unknown>

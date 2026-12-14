@@ -8,14 +8,12 @@ import {
   normalizeStages, transitionProjectStage, transitionProjectStatus, transitionProjectTodos, type ProjectStateTransition,
 } from '@/utils/projectStages'
 import { DEFAULT_PROJECT_COLOR } from '@/utils/projectColors'
-import type { components } from '@/types/api'
+import type { EventResponse, ProjectResponse, ProjectUpdate } from '@/types/api'
 import { getAccountBoundaryEpoch } from '@/utils/accountBoundary'
 import { InteractionSyncEventQueue } from '@/interaction/sync/InteractionSyncEventQueue'
 import { InteractionSync } from '@/interaction/sync/InteractionSync'
 import type { DesktopProjectDetails } from '@gugu/core/desktop'
 import type { LiveEventPayload } from '@/types/live-events'
-
-type EventResponse = components['schemas']['EventResponse']
 
 // 新建项目表单草案：stages 允许字符串（只有名字）或 {label, todos} 对象，与 Project 的结构化 stage 不同。
 interface ProjectDraft {
@@ -192,8 +190,7 @@ export const useProjectStore = defineStore('projects', () => {
     deletedError.value = null
     const requestEpoch = getAccountBoundaryEpoch()
     try {
-      // 旧后端不识别 deleted 查询参数时会返回普通项目列表；没有墓碑时间的记录
-      // 不能进入回收站，避免把全部项目误显示成已删除项目。
+      // 只有带删除时间的项目才能出现在回收站。
       const nextProjects = (await projectsApi.list(false, true))
         .map(mapProjectResponse)
         .filter(project => Boolean(project.deletedAt))
@@ -249,7 +246,7 @@ export const useProjectStore = defineStore('projects', () => {
           },
           request: mutation => projectsApi.update(
             id,
-            { ...payload, version } as unknown as components['schemas']['ProjectUpdate'],
+            { ...payload, version } as unknown as ProjectUpdate,
             { mutationId: mutation.mutationId },
           ),
         })
@@ -470,7 +467,7 @@ export const useProjectStore = defineStore('projects', () => {
   let lastHandledEventTick = 0
   function applyCanonicalProjectEvent(event: LiveEventPayload): boolean {
     const id = Number(event.entity_id)
-    const payload = event.payload as components['schemas']['ProjectResponse'] | undefined
+    const payload = event.payload as ProjectResponse | undefined
     if (!Number.isFinite(id)) return false
     if (event.operation === 'delete') {
       projects.value = projects.value.filter(project => project.id !== id)

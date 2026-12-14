@@ -4,7 +4,7 @@ LoopScope is a development and regression observability tool for Agent Runs. It 
 
 ## Boundary
 
-Gugu Agent remains Python/FastAPI, Python workers, and Python IM gateways. The trace bridge sends controlled snapshots to the TypeScript Collector and SQLite-backed LoopScope UI. Collector, HTTP, or SQLite failure must never block replies, tool execution, persistence, or channel delivery.
+Web Host and Desktop use the shared Node.js Agent observation port and [trace bridge](../../../packages/loopscope/). The trace bridge sends controlled snapshots to the TypeScript Collector and SQLite-backed LoopScope UI. Collector, HTTP, or SQLite failure must never block replies, tool execution, persistence, or channel delivery.
 
 ## Model
 
@@ -18,4 +18,4 @@ Compare ordered provider input messages, ignoring object-key order but preservin
 
 ## Privacy and Usage
 
-Development traces may contain controlled input/output for diagnosis, but tokens, cookies, API keys, credentials, and ordinary visible logs must remain protected. LoopScope cannot execute tools or mutate Agent state.
+Development traces may contain controlled input/output for diagnosis, but tokens, cookies, API keys, credentials, and ordinary visible logs must remain protected. Use provider usage only when supplied. Web development uses a same-site HttpOnly cookie for Gugu API access. LoopScope cannot execute tools or mutate Agent state. See the [Collector and UI guide](../../../loopscope/README.md).

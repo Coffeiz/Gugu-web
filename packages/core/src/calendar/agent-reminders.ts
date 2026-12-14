@@ -15,7 +15,7 @@ export interface ResolvedCalendarReminder {
 
 const channels = new Set(['web', 'feishu', 'qq', 'wechat', 'telegram'])
 
-/** 时区规则与 Python SCHEDULE_TZ 一致：事件日期/时间按 Asia/Shanghai 墙上时间计算。 */
+/** 时区规则以调度时区为准：事件日期/时间按 Asia/Shanghai 墙上时间计算。 */
 export function prepareCalendarEventReminder(
   event: CalendarEventCreateInput,
   intent: CalendarReminderIntent,

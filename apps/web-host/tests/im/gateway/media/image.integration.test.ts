@@ -7,17 +7,16 @@ import {test} from 'node:test'
 import {createRequire} from 'node:module'
 import type {ProviderTransport} from '@gugu/core/providers'
 import type {CanonicalRunContext,Json} from '@gugu/core/agent'
-import {createAgentRunCodec} from '@gugu/core/agent/run/codec'
 import {createNodeImHostRuntime} from '../../../../src/modules/im/gateway/bootstrap.js'
 import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-stream-commands.js'
 import {createImProductionFixture} from '../production.fixtures.js'
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield value instanceof Uint8Array?value:Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成轮询停止'));else signal.addEventListener('abort',()=>reject(Error('合成轮询停止')),{once:true})})}
 for(const scenario of ['bmp','tiff','png','duplicate-png'] as const)test(`正式图片bootstrap/${scenario}：平台文件→真实解码/副本→Provider→Harness；原件与稳定引用保留`,{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis、ffmpeg与离线ORM解释器',timeout:120000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis、ffmpeg',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,previous:Set<string>|undefined,polls=0,calls=0
  const sent:string[]=[],diagnostics:string[]=[]
  const duplicate=scenario==='duplicate-png',ext=duplicate?'png':scenario
@@ -42,7 +41,7 @@ for(const scenario of ['bmp','tiff','png','duplicate-png'] as const)test(`正式
    const stored=(await f.pool.query('SELECT attach_id,message_id::text FROM chat_attachments ORDER BY message_id,attachment_index')).rows
    assert.equal(stored.length,duplicate?2:1)
    const checkpointRow=(await f.pool.query('SELECT * FROM agent_run_checkpoints')).rows[0]!
-   const saved=createAgentRunCodec(f.secretKey).decryptCheckpoint<CanonicalRunContext>({ownerId:checkpointRow.user_id,sessionId:String(checkpointRow.session_id),runId:checkpointRow.run_id},Number(checkpointRow.version),checkpointRow.nonce,checkpointRow.payload)
+   const saved=await f.readCheckpoint<CanonicalRunContext>(checkpointRow)
    const users=saved.context!.prepared.area.entries.filter(item=>item.message.role==='user'&&stored.some(file=>file.message_id===String(item.message._history_id)))
    assert.equal(users.length,duplicate?2:1)
    for(const user of users){const content=user.message.content
@@ -63,7 +62,7 @@ for(const scenario of ['bmp','tiff','png','duplicate-png'] as const)test(`正式
    throw Error('未配置合成图片平台请求')
   }}
   previous=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-image-cleanup']) as string[])
-  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
    mcpRuntime:{async invalidate(){throw Error('不用MCP')}},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'11.22.33.44',family:4}]}}})
   await runtime.start()
   for(let i=0;i<500;i++){if(sent.length&&(await f.pool.query("SELECT 1 FROM agent_run_checkpoints WHERE status='completed'")).rowCount===1)break;await delay(40)}
@@ -74,7 +73,7 @@ for(const scenario of ['bmp','tiff','png','duplicate-png'] as const)test(`正式
   const checkpoints=(await f.pool.query('SELECT * FROM agent_run_checkpoints')).rows
   assert.equal(checkpoints.length,1)
   const row=checkpoints[0]!
-  const checkpoint=createAgentRunCodec(f.secretKey).decryptCheckpoint<CanonicalRunContext>({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},Number(row.version),row.nonce,row.payload)
+  const checkpoint=await f.readCheckpoint<CanonicalRunContext>(row)
   assert.match(JSON.stringify(checkpoint),/attachment_ref/);assert.ok(!JSON.stringify(checkpoint).includes(bytes.toString('base64')))
  }finally{try{await runtime?.stop()}finally{if(previous){const keys=await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-image-cleanup']) as string[];for(const key of keys.filter(key=>!previous!.has(key)))await redis.sendCommand(['EVAL','return redis.call("DEL",KEYS[1])','1',key])}await redis.close();await f.close()}}
 })

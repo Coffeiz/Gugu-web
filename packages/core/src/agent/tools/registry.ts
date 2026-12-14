@@ -25,7 +25,7 @@ function withInputAdaptations(result: ToolResult, adaptations: readonly string[]
   const wire = definition.schema
   const parameters = record(wire.function) ? wire.function.parameters : wire.input_schema
   const properties = record(parameters) && record(parameters.properties) ? parameters.properties : null
-  // 与Python相同提示多余参数；仅输出固定安全字段名，其余归并，不能回显用户构造的键或值。
+  // 提示多余参数；仅输出固定安全字段名，其余归并，不能回显用户构造的键或值。
   const safeFields = new Set(['owner_id','ownerId','timezone','version','stages','current_stage','input_adaptations'])
   const ignored = properties && record(input) ? [...new Set(Object.keys(input).filter(key => !Object.hasOwn(properties,key))
     .map(key => safeFields.has(key) ? key : '[未声明字段]'))].sort() : []
@@ -154,7 +154,7 @@ export function createToolRegistry(options: ToolRegistryOptions): {
       if (!parsed.success) return invalidInputResult(tool.definition, normalized, parsed.error)
       if (scope.resolution !== null && (!tool.confirmationReplay || !tool.requiresInteraction || scope.resolution.status !== 'confirmed'))
         return rejected('工具不接受交互确认')
-      // Python在成功回执中补这项业务事实；数组名字本身仍交给项目领域服务处理。
+      // 成功回执补充业务事实，数组名称仍交给项目领域服务处理。
       if (['create_project','set_stages'].includes(call.name) && record(normalized) && Array.isArray(normalized.stages)
         && normalized.stages.some(stage => typeof stage === 'string')) adaptations.push('stages:stage_names_to_objects')
       const effect = tool.effectForInput?.(parsed.data) ?? tool.effect

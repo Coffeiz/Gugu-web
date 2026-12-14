@@ -242,7 +242,7 @@ test('Agent 会话运行态读取复用 genstream 状态键并按 done 区分活
   ])
 })
 
-test('Agent 孤儿 run 探测区分活跃租约与僵尸快照，并复用 Python genstream 键', async () => {
+test('Agent 孤儿 run 探测区分活跃租约与僵尸快照，并复用 genstream 键', async () => {
   const values = {
     'genstream:state:11': '{"done":false,"owner_run_id":"dead-run"}',
     'genstream:state:12': '{"done":false,"owner_run_id":"live-run"}',

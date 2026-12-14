@@ -36,7 +36,7 @@ function unionBranch(schema: Schema, input: unknown, field: string): unknown {
     if (integers.length === 1) return integers[0]
   }
   if (matches.length === 1) return matches[0]
-  // 与 Python string|object 联合类型一致：数值可转string，boolean不可转。
+  // 数值可转string，boolean不可转。
   if (!matches.length && type === 'number') {
     const strings = branches.filter(branch => schemaTypes(branch).has('string'))
     if (strings.length === 1) return strings[0]

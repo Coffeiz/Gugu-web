@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 export const previewSchema = z.object({
   provider: z.string().min(1).max(64),
@@ -15,7 +15,7 @@ export type PreviewInput = z.infer<typeof previewSchema>
 
 const bool = z.preprocess(value => {
   if (value === 0 || value === 1) return Boolean(value)
-  try { return pythonQueryBoolean(value) } catch { return value }
+  try { return parseQueryBoolean(value) } catch { return value }
 }, z.boolean())
 
 const integer = z.preprocess(value => {
@@ -76,12 +76,12 @@ export const testSchema = z.object({
   api_format: z.string().max(32).default(''),
   base_url: z.string().max(500).default(''),
   model: z.string().max(200).default(''),
-  dimensions: z.preprocess(pydanticIntegerInput, z.number().int().min(0).max(65_536).nullable().optional()),
-  credential_id: z.preprocess(pydanticIntegerInput, z.number().int().nullable().optional()),
+  dimensions: z.preprocess(normalizeIntegerInput, z.number().int().min(0).max(65_536).nullable().optional()),
+  credential_id: z.preprocess(normalizeIntegerInput, z.number().int().nullable().optional()),
 })
 
-/** 复现 Pydantic int 对整数数字字符串的请求 DTO 转换；非整数文本仍交给 schema 拒绝。 */
-function pydanticIntegerInput(value: unknown): unknown {
+/** 将表示整数的字符串转为数字，其余输入交给 schema 校验。 */
+function normalizeIntegerInput(value: unknown): unknown {
   if (typeof value !== 'string') return value
   const normalized = value.trim()
   return /^[+-]?\d+$/.test(normalized) ? Number(normalized) : value
@@ -93,7 +93,7 @@ export const mediaSchema = z.object({
   base_url: z.string().max(500).default(''),
   model: z.string().max(200).default(''),
   api_key: z.string().max(20_000).default(''),
-  credential_id: z.preprocess(pydanticIntegerInput, z.number().int().nullable().optional()),
+  credential_id: z.preprocess(normalizeIntegerInput, z.number().int().nullable().optional()),
   dim: z.enum(['image', 'audio', 'video']),
 })
 
@@ -103,7 +103,7 @@ export const modelsSchema = z.object({
   base_url: z.string().max(500).default(''),
   model: z.string().max(200).default(''),
   api_key: z.string().max(20000).default(''),
-  credential_id: z.preprocess(pydanticIntegerInput,z.number().int().nullable().optional()),
+  credential_id: z.preprocess(normalizeIntegerInput,z.number().int().nullable().optional()),
 })
 
-export const testParams = z.object({ credential_id: z.preprocess(pydanticIntegerInput, z.number().int()) })
+export const testParams = z.object({ credential_id: z.preprocess(normalizeIntegerInput, z.number().int()) })

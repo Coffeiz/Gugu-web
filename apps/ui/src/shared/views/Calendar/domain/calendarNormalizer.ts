@@ -1,7 +1,5 @@
-import type { components } from '@/types/api'
+import type { EventResponse } from '@/types/api'
 import type { CalendarItem, EventCalendarItem, ProjectCalendarItem, CalendarRenderItem } from './calendarTypes'
-
-type EventResponse = components['schemas']['EventResponse']
 
 const TYPE_ACCENT: Record<string, string> = {
   meeting: '#7b7fb2',

@@ -11,7 +11,7 @@ it('附件存储键限定用户目录且不会将不安全扩展名解释为路�
   expect(() => chatAttachmentStorageKey(owner, '../image', 'png')).toThrow()
 })
 
-it('分类与 Python 保持扩展名语义，Office 可提取文档归为文本', () => {
+it('分类按扩展名判断类型，Office 可提取文档归为文本', () => {
   expect(classifyChatAttachment('PNG')).toBe('image')
   expect(classifyChatAttachment('webm')).toBe('audio')
   expect(classifyChatAttachment('mkv')).toBe('video')
@@ -21,7 +21,7 @@ it('分类与 Python 保持扩展名语义，Office 可提取文档归为文本'
   expect(classifyChatAttachment('unknown')).toBe('binary')
 })
 
-it('文件名按最后扩展名切分并应用 Python 的空名回退', () => {
+it('文件名按最后扩展名切分并应用标准的空名回退', () => {
   expect(parseChatAttachmentFilename('报告.final.PDF')).toEqual({ name: '报告.final', ext: 'PDF' })
   expect(parseChatAttachmentFilename('.profile')).toEqual({ name: 'file', ext: 'profile' })
   expect(parseChatAttachmentFilename('无后缀')).toEqual({ name: '无后缀', ext: '' })

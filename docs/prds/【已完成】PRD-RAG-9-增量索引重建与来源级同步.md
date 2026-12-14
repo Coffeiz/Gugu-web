@@ -1,10 +1,12 @@
 # PRD-RAG-9：增量索引重建与来源级同步
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 0–4 已实施；Phase 5 收敛完成（2026-09-13，见实施报告）
 > 创建：2026-09-09
 > 更新：2026-09-13（补记查询侧 delta sync 恢复层；Phase 5 收敛与验收落档）
 > 所属层：RAG / Source Projection / TypeScript Worker
-> 前置 PRD：[`PRD-RAG-7-TS全链路检索分阶段迁移.md`](./PRD-RAG-7-TS全链路检索分阶段迁移.md)
+> 前置 PRD：[`PRD-RAG-7-TS全链路检索分阶段迁移.md`](【已完成】PRD-RAG-7-TS全链路检索分阶段迁移.md)
 > 关联规范：[`RAG 与 Knowledge 架构`](../agent/06-RAG-AND-KNOWLEDGE.md)
 > 关联代码：`backend/agent/rag/`、`backend/agent/events/`、`backend/ts/workers/rag/`
 

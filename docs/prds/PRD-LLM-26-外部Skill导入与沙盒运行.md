@@ -1,5 +1,7 @@
 # PRD-LLM-26：外部 Skill 导入与沙盒运行
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：提案
 > 创建：2026-09-16
 > 所属层：Agent / Skill Registry / Sandbox Runtime

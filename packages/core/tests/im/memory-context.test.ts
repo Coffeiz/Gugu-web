@@ -28,7 +28,7 @@ test('每个来源最多50条，3000Unicode字符预算不截断emoji或扩大�
   assert.equal(bounded.includes('\ufffd'), false)
 })
 
-test('支持Python列表和text/content选择规则，不把JSON对象repr注入上下文', () => {
+test('支持列表和text/content选择规则，不把JSON对象repr注入上下文', () => {
   const actual = formatGroupMemory({ group: { profile: [{ text: '画像一' }, { text: '', content: '画像二' }, '', null, true, 0] } })
   assert.ok(actual.endsWith('- 画像一\n- 画像二\n- None\n- True\n- 0'))
   assert.equal(formatGroupMemory({ group: { profile: { other: '不应出现' } } }), '')

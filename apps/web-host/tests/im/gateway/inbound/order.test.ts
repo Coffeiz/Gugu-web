@@ -8,11 +8,11 @@ import {createImDispatchOrder} from '../../../../src/modules/im/gateway/inbound/
 import {createPostgresAgentDispatch,enqueueAgentRunLocked,type AgentDispatchInput} from '../../../../src/modules/agent/run/dispatch.js'
 import {registerAgentRunStartupLocked} from '../../../../src/modules/agent/run/start.js'
 import {createImProductionFixture} from '../production.fixtures.js'
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('真实PG跨会话IM顺序：同peer先入队先领取，其他Bot/群/peer隔离，完整密封证明和逆序early锚点保留',{
- skip:!(databaseUrl&&python)&&'需隔离PG及离线ORM解释器',timeout:120000,
+ skip:!(databaseUrl)&&'需隔离PG',timeout:120000,
 },async t=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),binding={ownerId:'',platform:'telegram' as const,botId:''}
+ const f=await createImProductionFixture({databaseUrl,}),binding={ownerId:'',platform:'telegram' as const,botId:''}
  binding.ownerId=f.ownerId;binding.botId=f.botId
  let count=0
  const guard=createImDispatchOrder({secretKey:f.secretKey}),dispatch=createPostgresAgentDispatch(f.pool,f.secretKey,30000,['im'],{beforeClaim:guard.beforeClaim})

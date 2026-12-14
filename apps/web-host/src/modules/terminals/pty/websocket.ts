@@ -91,7 +91,7 @@ function validateMessage(value: unknown):
   throw new Error('PTY 客户端消息无效')
 }
 
-/** Attach the Python-compatible WebSocket protocol to Fastify's actual HTTP server. */
+/** 把终端 WebSocket 协议接入 Fastify 的 HTTP 服务。 */
 export function registerTerminalWebsocket(server: Server, options: TerminalWebsocketOptions): () => Promise<void> {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   const pathPattern = /^\/api\/v1\/terminals\/([^/]+)\/ws\/?$/

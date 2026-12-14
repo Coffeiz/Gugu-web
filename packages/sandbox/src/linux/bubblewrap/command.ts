@@ -1,7 +1,6 @@
-import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import { bubblewrapArguments, inheritBubblewrapMounts, type BubblewrapLaunch } from './bubblewrap.js'
-import { bubblewrapResourceScope } from './resource-scope.js'
+import { type BubblewrapLaunch } from './bubblewrap.js'
+import { spawnBubblewrap } from './resource-scope.js'
 
 export interface BubblewrapCommandLimits {
   timeoutMs: number
@@ -21,11 +20,7 @@ export async function runBubblewrapCommand(
     || !Number.isInteger(limits.outputBytes) || limits.outputBytes < 1 || limits.outputBytes > 1_048_576)
     throw new Error('沙盒执行限额无效')
   signal?.throwIfAborted()
-  const { mounts, descriptors } = inheritBubblewrapMounts(request.mounts, 3)
-  const launch = bubblewrapResourceScope('/usr/bin/bwrap', bubblewrapArguments({ ...request, mounts }), limits.resourceScope === true)
-  const child = spawn(launch.binary, launch.args, {
-    cwd: '/', env: launch.env, stdio: ['ignore', 'pipe', 'pipe', ...descriptors],
-  })
+  const child = spawnBubblewrap(request, limits.resourceScope === true)
   let timedOut = false
   let truncated = false
   let remaining = limits.outputBytes

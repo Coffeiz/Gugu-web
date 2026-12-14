@@ -1,5 +1,7 @@
 # PRD-AGENT-5：ContextBranch 反思与压缩统一架构
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 状态：Phase 0–5 已完成
 负责人：Agent Runtime  版本：v1
 

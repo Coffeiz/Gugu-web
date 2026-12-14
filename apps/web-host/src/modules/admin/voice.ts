@@ -212,7 +212,7 @@ export function registerVoicePresetsReadRoute(app:FastifyInstance,options:VoiceP
  app.get('/api/v1/admin/agent/voice-presets',{preHandler:options.requireAdmin},()=>options.read())
 }
 
-const pythonBoolean = z.preprocess(value => {
+const booleanInput = z.preprocess(value => {
   if (value === 0 || value === 1) return Boolean(value)
   if (typeof value === 'string') {
     if (['true', '1', 'yes', 'on', 'y', 't'].includes(value.toLowerCase())) return true
@@ -226,7 +226,7 @@ const request = z.object({
   base_url: z.string().max(500).optional().default(''),
   api_key: z.string().max(4096).optional().default(''),
   model: z.string().max(200).optional().default(''),
-  use_config: pythonBoolean.optional().default(true),
+  use_config: booleanInput.optional().default(true),
 })
 const presetRequest = request.omit({ use_config: true }).extend({
   provider: z.enum(['openai', 'qwen', 'minimax', 'deepseek', 'local']),

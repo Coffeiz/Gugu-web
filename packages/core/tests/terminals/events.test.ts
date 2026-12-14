@@ -249,7 +249,7 @@ test('命令先持久化运行状态，取消仅作用于匹配的 owner 和终�
   assert.deepEqual(events, ['running', '命令已取消'])
 })
 
-test('终端事件页按 owner/cursor 排序并返回关闭状态和 Python 事件 DTO', async () => {
+test('终端事件页按 owner/cursor 排序并返回关闭状态和事件 DTO', async () => {
   const native = new SQLite(':memory:')
   const db = new Kysely<Record<string, never>>({ dialect: new SqliteDialect({ database: native }) })
   native.exec(`CREATE TABLE terminal_sessions(id TEXT PRIMARY KEY,owner_id TEXT,session_id INTEGER,last_sequence INTEGER,closed_at TEXT);

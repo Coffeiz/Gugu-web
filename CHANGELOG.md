@@ -5,6 +5,8 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+待发布的双语变更见 [.changeset](.changeset/)。
+
 ## [Unreleased]
 
 ## [1.7.10] - 2026-11-11
@@ -1860,8 +1862,8 @@
 - **项目编辑卡文件操作**（`views/Projects/components/ProjectModal.vue`）：修复多选删除、复制文件夹、粘贴重复文件、空白区域退出多选及跨页面缓存闪回问题。
 - **画布卡片与连接线显示**（`views/Mind/`、`composables/usePhysicsDrag.ts`）：补齐卡片圆角、连接点层级与拖拽落地状态，修复部分卡片切换时的闪烁和连接线显示异常。
 
-- **项目抽屉与画布之间的拖拽收尾**（`composables/{usePhysicsDrag,useCardDrag}.ts`、`views/Mind/components/{CanvasSidebar,ProjectDrawerCard,ProjectRefCard}.vue`）：修复一系列抽屉↔画布拖拽体验问题——抽屉虚线占位框离场时跳动、画布卡拖回抽屉短暂变透明才淡入、飞行克隆偶发退化成缩小动画、揭示瞬间本体与克隆短暂重叠、某状态最后一张卡拖出/首张卡拖入时整块分组瞬间增删且丢失让位动画、飞行中途重新抓起后无法放回画布。详细排查过程见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-15 条目。
-- **项目分组标题与年/月目录按钮的让位动画**（`views/Mind/components/CanvasSidebar.vue`、`views/Projects/components/DoneColumn.vue`）：让 `project-group-title`、`year-row`、`month-row` 和未设置日期按钮都作为 TransitionGroup 的直接子项参与 FLIP 平移过渡，组内卡片增减时不再因 flex 重排瞬间跳位。详细排查过程见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-16 条目。
+- **项目抽屉与画布之间的拖拽收尾**（`composables/{usePhysicsDrag,useCardDrag}.ts`、`views/Mind/components/{CanvasSidebar,ProjectDrawerCard,ProjectRefCard}.vue`）：修复一系列抽屉↔画布拖拽体验问题——抽屉虚线占位框离场时跳动、画布卡拖回抽屉短暂变透明才淡入、飞行克隆偶发退化成缩小动画、揭示瞬间本体与克隆短暂重叠、某状态最后一张卡拖出/首张卡拖入时整块分组瞬间增删且丢失让位动画、飞行中途重新抓起后无法放回画布。详细排查过程见 [DEVLOG.md](docs/devlog/README.md) 2026-07-15 条目。
+- **项目分组标题与年/月目录按钮的让位动画**（`views/Mind/components/CanvasSidebar.vue`、`views/Projects/components/DoneColumn.vue`）：让 `project-group-title`、`year-row`、`month-row` 和未设置日期按钮都作为 TransitionGroup 的直接子项参与 FLIP 平移过渡，组内卡片增减时不再因 flex 重排瞬间跳位。详细排查过程见 [DEVLOG.md](docs/devlog/README.md) 2026-07-16 条目。
 - **渐变色项目首次拖入画布失败**（`backend/app/models/__init__.py`）：`MindNode.color` 由 `varchar(30)` 加宽到 `varchar(300)`，修复渐变色项目首次创建画布引用节点时 `StringDataRightTruncationError`。
 
 
@@ -1945,7 +1947,7 @@
 
 ### 重构
 
-- **文件浏览层渐进式模块化**（`components/common/{FileBrowserGrid,FileBrowserList,FileBrowserBreadcrumb,FileBrowserContextMenu,FileBrowserContextMenuContent}.vue`、`composables/files/`）：文件库和项目文件区共享展示外壳、选择状态、目录导航、排序投影、操作 facade、上传生命周期和右键菜单内容；保留页面级缓存副作用、全局导航、回收站和现有拖拽卡片结构，用户界面与文件 API 不变。详细边界见 [【已完成】文件浏览系统模块化重构方案](docs/refactor/【已完成】文件浏览系统模块化重构方案.md)。
+- **文件浏览层渐进式模块化**（`components/common/{FileBrowserGrid,FileBrowserList,FileBrowserBreadcrumb,FileBrowserContextMenu,FileBrowserContextMenuContent}.vue`、`composables/files/`）：文件库和项目文件区共享展示外壳、选择状态、目录导航、排序投影、操作 facade、上传生命周期和右键菜单内容；保留页面级缓存副作用、全局导航、回收站和现有拖拽卡片结构，用户界面与文件 API 不变。详细边界见 [【已完成】文件浏览系统模块化重构方案](docs/refactor/_archive/【已完成】文件浏览系统模块化重构方案.md)。
 
 - **文件缓存三套并存收敛为单一 `filesCache` store（Tier 3-A）+ 一批 ProjectModal bug**（`views/Dashboard/{index.vue,components/FilePanel.vue}`、`views/Projects/components/ProjectModal.vue`、`composables/useFileUpload.ts`、`services/cache.ts`、后端 `agent/tools/files.py`）：此前文件列表有三套并行缓存（全局 `filesCache` store / ProjectModal 本地 refs / Dashboard 的 `services/cache` sessionStorage），一处改动另两套要靠全量重拉或重进页面才对齐。现全部收敛到单一全局 `filesCache` store——Dashboard/FilePanel 与 ProjectModal 的文件/文件夹列表都从 store 派生（computed），删除各自本地并行缓存，所有增删改走 store 增量 API，单一数据源。顺带修 Phase B 暴露的 4 个问题：① 项目卡里拖文件/文件夹进另一文件夹误跳回项目根（去掉多余的 `_pmResetNav`，改按被删文件夹精确 prune 历史）；② 文件夹拖不进面包屑（`resolveBcTarget` 对 `idx>=0` 也 `acceptsFolders:true`）；③ 上传同名文件夹静默合并（`checkUploadConflicts` 解析每个文件的目标文件夹后再查冲突，嵌套同名文件也弹覆盖/保留两者，共享给文件库）；④ 咕咕删文件夹后文件回到上层目录（`_delete_folder` 对齐 REST：BFS 整棵子树，文件软删进回收站、子文件夹硬删，不再把文件移到根）。
 - **文件库实时同步细粒度化 + client-id 回声抑制（Tier 3-B）**（后端 `app/core/{events,security}.py`、`app/api/v1/{files,folders,trash}.py`、`agent/tools/{base,files}.py`；前端 `services/api.ts`、`stores/{live,filesCache}.ts`、`views/Files/index.vue`；文档 `docs/backend/STORAGE.md` §2.8.8）：把「任意改动 → 全库重拉」升级为三档处理。每标签页生成 `CLIENT_ID`，写操作带 `X-Client-Id` 头；后端 `get_client_id` 依赖读头 → `events.publish` 带 `origin`，删除类端点再带 `file_op={op:remove,kind,id/ids}`（咕咕删除工具经结果 `_file_op` 字段带；agent 无 client-id → `origin=None` 不抑制，所有端刷新）。前端 `live.ts` 暴露 `fileEvent` 细粒度通道（`rev.files` 仍照旧 bump 供预览窗/回收站/计数等粗信号消费），`filesCache` 独家消费：① `origin===自己` → 跳过（**回声抑制**，本页已乐观更新，零重拉）；② `remove` → 本地直接剔除（**零网络**，文件夹级联）；③ 其余 → 防抖合并全量刷新。`Files/index.vue` 的 `contents` 快照改由 `watch([allFiles,allFolders])` 重投影；还原（回收站→库）是唯一不乐观更新的写操作、回声被抑制拉不回 → 显式 `cacheStore.refresh()`；断线重连 `_catchUp` 对 files 额外 poke 一次 refresh 补漏。效果：发起页零重拉、其它端删除零网络、增改合并刷新，消除大文件量下的重拉性能天花板，并顺带解决 Tier 2 的回声成本（需重启后端生效）。
@@ -1987,7 +1989,7 @@
 - **QQ 彻底移除 botpy 依赖**（`agent/adapters/qq.py`、`requirements.txt`）：收发两侧全部改为自建 raw WebSocket/HTTP，不再需要 qq-botpy 包。
 - **项目许可证改为 Apache-2.0**（`LICENSE`、`README.md`）：项目开源协议从 MIT 调整为 Apache License 2.0，并补齐许可证文件与前端包元数据。
 - **咕咕聊天改用虚拟滚动**（`components/common/GuguChat.vue`）：长会话不再一次性渲染全部消息，打开更快、滚动更流畅。
-- **记忆系统拆分为用户画像/行为模式两个文件**（`agent/memory/store.py`、`agent/memory/reflection.py`）：不再用一份文件混装稳定身份和行为习惯，各自判断标准更清晰、不共用不必要的置信度/衰减机制。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-08 条目。
+- **记忆系统拆分为用户画像/行为模式两个文件**（`agent/memory/store.py`、`agent/memory/reflection.py`）：不再用一份文件混装稳定身份和行为习惯，各自判断标准更清晰、不共用不必要的置信度/衰减机制。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-08 条目。
 - **`/memory` `/forget` 命令适配 profile+pattern 拆分**（`agent/commands.py`）：`/memory` 分开展示「关于你」（画像）和「行为习惯」（模式），`/forget` 同时搜索两者。
 - **`complete_json` 支持 temperature 参数**（`agent/memory/_llm.py`）：默认 0.3，稳定性要求高的调用方（如批量删除类）可传更低值。
 - **Admin 数据总览排除新手引导教程项目**（`app/api/v1/admin_analytics.py`）：每个新用户注册都会播种一个引导项目，不计入项目相关统计指标。
@@ -1996,9 +1998,9 @@
 
 - **咕咕新增站内全局搜索工具**（`agent/tools/global_search.py`、`app/api/v1/search.py`）：一次性跨项目/文件/文件夹/日程/客户/对话搜索，复用顶栏全局搜索同一套查询逻辑，定位“东西在哪”比挨个调专用工具更快更全。
 - **飞书支持图文消息/视频/转发卡片入站**（`agent/adapters/feishu.py`）：图文消息拼接段落文字并下载内嵌图片/视频，视频消息复用附件下载逻辑，转发的卡片消息抽取可读文字。
-- **定时任务按需精简工具/上下文，省 token**（`agent/tools/scheduled_tasks.py`、`agent/runner.py`、`agent/context/builder.py`）：创建/修改任务时顺手判断这个任务用得上哪些工具组、要不要带项目/日历/文件/记忆，存下来执行时按需注入；判断不出来就用回全量，安全优先。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-08 条目。
+- **定时任务按需精简工具/上下文，省 token**（`agent/tools/scheduled_tasks.py`、`agent/runner.py`、`agent/context/builder.py`）：创建/修改任务时顺手判断这个任务用得上哪些工具组、要不要带项目/日历/文件/记忆，存下来执行时按需注入；判断不出来就用回全量，安全优先。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-08 条目。
 - **文件上传同名冲突支持覆盖/保留两者/跳过**（`views/Files/index.vue`、`Projects/components/ProjectModal.vue`）：上传前列出冲突文件，可选覆盖、保留两者或跳过。
-- **`http_get` 按 Content-Type 自动提取正文**（`agent/tools/web.py`）：HTML/PDF 自动提取正文，不再把截断的原始响应喂给模型。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-06 条目。
+- **`http_get` 按 Content-Type 自动提取正文**（`agent/tools/web.py`）：HTML/PDF 自动提取正文，不再把截断的原始响应喂给模型。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-06 条目。
 - **飞书 IM 支持流式输出**（`agent/runner.py`、`agent/adapters/feishu.py`）：新增 `run_stream` 逐字 yield token，飞书端实时 patch 卡片内容，体感速度与 web 端对齐。
 - **微信 iLink 接入「正在输入」状态**（`agent/adapters/wechat.py`、`wechat_client.py`、`wechat_config_cache.py`、`wechat_typing.py`）：咕咕思考时在微信端显示“对方正在输入…”，缓解等待感。
 - **个人设置支持自助注销账号**（`components/common/ProfileModal.vue`、`app/api/v1/auth.py`）：需输入密码二次确认，注销后账号与全部数据永久删除。
@@ -2008,18 +2010,18 @@
 - **项目支持归档/查看已归档/取消归档**（`views/Projects/index.vue`）：网页端补齐入口，之前只有咕咕自己能归档。
 - **IM 慢工具触发时先发一句进度声明**（`agent/tools/base.py`）：缓解飞书/QQ/微信这类非流式渠道调慢工具时的干等感。
 - **浮动预览窗四角都能拖拽调整大小**（`components/common/FloatPreviewWindow.vue`）：之前只有右下角一个手柄能拉伸。
-- **文件预览窗支持直接编辑文本/代码文件**（`components/common/viewers/TextViewer.vue`）：代码类文件改用 CodeMirror 6，直接编辑、自动保存。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-07 条目。
+- **文件预览窗支持直接编辑文本/代码文件**（`components/common/viewers/TextViewer.vue`）：代码类文件改用 CodeMirror 6，直接编辑、自动保存。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-07 条目。
 
 ### 修复
 
 - **咕咕无法查看已归档项目**（`agent/tools/projects.py`）：`list_projects` 一直写死过滤掉已归档项目，问“归档的 XX 项目”也查不到，现在支持按 `archived` 参数查已归档一批。
 - **看板已完成列玻璃质感跟另外两列不一致**（`Projects/components/{KanbanColumn,DoneColumn}.vue`、`Schedules/index.vue`）：已完成列一直是历史遗留的写死样式、连 `backdrop-filter` 都没有，改成跟另外两列一样接入全局 `.glass-card`，定时任务页大版面顺带一起统一。
-- **IM/定时任务推送里混入模型过程性旁白**（`agent/runner.py`、`agent/context/builder.py`、`agent/skills/weather.md`）：多轮工具调用间的过渡话被原样拼进推送内容，现在只取最后一轮总结文本；顺带修了天气 skill 容易查出超大 JSON 被截断、逼模型反复重试的问题。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-08 条目。
+- **IM/定时任务推送里混入模型过程性旁白**（`agent/runner.py`、`agent/context/builder.py`、`agent/skills/weather.md`）：多轮工具调用间的过渡话被原样拼进推送内容，现在只取最后一轮总结文本；顺带修了天气 skill 容易查出超大 JSON 被截断、逼模型反复重试的问题。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-08 条目。
 - **文件库改名输入框不支持中文输入法**（`views/Files/index.vue`）：敲回车上屏候选词会被误判成确认改名，已修复。
-- **docx/xlsx/pptx 预览「转换失败 (500)」**（`app/api/v1/files.py`）：部署配置问题导致转换失败，已修复。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-06 条目。
+- **docx/xlsx/pptx 预览「转换失败 (500)」**（`app/api/v1/files.py`）：部署配置问题导致转换失败，已修复。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-06 条目。
 - **`http_get` 反复超时后咕咕答非所问**（`agent/prompts/skills.md`）：现在会如实告知连不上，不再用无关话搪塞。
-- **弹窗叠在浮动窗口上打开时，淡入动画期间毛玻璃完全不模糊**（`components/common/BaseModal.vue`）：进场动画改为“玻璃 ramp”修复。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-06 条目。
-- **弹窗毛玻璃背景/阴影全局失真**（`components/common/BaseModal.vue`）：scoped CSS 没生效导致，改用 prop 传值修复。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-06 条目。
+- **弹窗叠在浮动窗口上打开时，淡入动画期间毛玻璃完全不模糊**（`components/common/BaseModal.vue`）：进场动画改为“玻璃 ramp”修复。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-06 条目。
+- **弹窗毛玻璃背景/阴影全局失真**（`components/common/BaseModal.vue`）：scoped CSS 没生效导致，改用 prop 传值修复。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-06 条目。
 - **定时任务生成的消息误报「IM 渠道未连」**（`agent/runner.py`）：现在跟直接对话一样读取真实连接状态。
 - **浮动预览窗打开低分辨率图片先猜大窗口再骤缩**（`components/common/FloatPreviewWindow.vue`）：改为等真图加载完再定尺寸。
 - **记忆 summary 快照里的相对时间没法换算**（`agent/memory/reflection.py`）：补充当前日期，涉及时间点换算成绝对日期。
@@ -2048,7 +2050,7 @@
 
 ### 安全
 
-- **全项目安全审计 + 一批修复**（`app/core/ratelimit.py` 新增 + `agent/tools/{files,base}.py` + `app/api/v1/{auth,admin_auth,config}.py` + `app/main.py`；报告 [docs/security/安全审计报告-2026-07-03.md](docs/security/安全审计报告-2026-07-03.md)）：对认证授权/注入·SSRF·文件/密钥·配置·日志三个攻击面做了一轮完整审计，核心结论是应用层内核扎实，修复了 SSRF 重定向绕过、全站无限流、邀请码注册竞态等 9 项真实问题。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-04 条目。
+- **全项目安全审计 + 一批修复**（`app/core/ratelimit.py` 新增 + `agent/tools/{files,base}.py` + `app/api/v1/{auth,admin_auth,config}.py` + `app/main.py`；报告 [docs/security/安全审计报告-2026-07-03.md](docs/security/_archive/安全审计报告-2026-07-03.md)）：对认证授权/注入·SSRF·文件/密钥·配置·日志三个攻击面做了一轮完整审计，核心结论是应用层内核扎实，修复了 SSRF 重定向绕过、全站无限流、邀请码注册竞态等 9 项真实问题。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-04 条目。
 - **IM Bot 凭据补上静态加密**（`app/core/crypto.py` 新增 + 迁移 `20260702000002`）：`UserBot.app_secret`（飞书/QQ/微信机器人密钥）实际是明文落库，跟隐私政策承诺的“AES-256-GCM 加密存储”不符。新增 `EncryptedString` 类型让读写对业务代码透明加解密，迁移原地加密历史明文行，`app_id`（公开标识符）保持明文不影响绑定流程查询。
 - **IM 收发日志脱敏**（新增 `agent/logsafe.py` + `agent/adapters/{qq,feishu,wechat}.py` + `worker.py`）：网关/worker 此前打印聊天原文（收到消息前 40 字符、回复全文不截断），跟项目已有的脱敏红线不一致。新增 `logsafe.fingerprint()`（md5 前 8 位，不可逆）替代原文打印，5 处日志点覆盖“收到没/是否重复处理”等排查场景。
 
@@ -2060,7 +2062,7 @@
 ### 新增
 
 - **记忆向量语义检索（可选自托管 embedding，默认关闭）**（新 `agent/memory/embedding.py` + `store.py` + `Admin/Agent/index.vue` 配置 UI）：记忆检索从词法（bigram）升级到向量语义，facts 超注入上限时按语义相关性挑而非字面重叠。定位为共享 embedding 基建，走 OpenAI 兼容 `/embeddings`（支持自托管 Ollama），per-user 规模不需要向量数据库、Python 暴力 cosine 即可；默认关闭、全链路退回词法，对现有行为零副作用。设计见 `docs/agent/参考/咕咕改进方案-MAIBOT借鉴.md` 改进一。
-- **飞书 / 微信支持消息引用识别，QQ 协议层做不到**（`agent/adapters/{feishu,wechat}.py`）：用户“引用/回复”某条历史消息时，之前咕咕感知不到“这句话针对哪条历史消息”。QQ 官方机器人协议层拿不到引用内容、判定不可行；飞书需要额外反查 API 且要处理卡片消息的嵌套结构；微信 iLink 直接内嵌了被引用消息全文，最省事。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-04 条目。
+- **飞书 / 微信支持消息引用识别，QQ 协议层做不到**（`agent/adapters/{feishu,wechat}.py`）：用户“引用/回复”某条历史消息时，之前咕咕感知不到“这句话针对哪条历史消息”。QQ 官方机器人协议层拿不到引用内容、判定不可行；飞书需要额外反查 API 且要处理卡片消息的嵌套结构；微信 iLink 直接内嵌了被引用消息全文，最省事。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-04 条目。
 - **反馈信号采集器 + 关系温度 + 时长锚点（感知系统 step2 采集侧）**（`memory/reflection.py` + 新 `memory/temperature.py` + `context/builder.py`）：学习闭环的燃料源从“仅用户显式纠正”加宽一个数量级——反思顺带判“用户这句怎么接上一轮”（确认夸赞/改写重问/顺着聊/无视跳开等枚举）；`temperature.py` 用 28 天滑动窗口聚合出关系温度供语气校准；`read_memory` 注入“记忆从 N 天前开始积累”的硬数字锚点，防模型编造“这几个月的观察”这类无据时间词。设计见 `docs/agent/proposals/反馈信号系统-设计.md`。
 - **感知诊断面板：反馈信号分布 + 数据导出**（`api/v1/agent_perception.py`、`Admin/Perception/index.vue`）：配合反馈信号采集，面板加正/负向信号分布条，加“下载完整记录”按钮导出脱敏后的原始事件 JSON 供离线分析。
 - **支持拖文件夹上传（保留目录结构）+ 统一三处上传逻辑**（新增 `composables/useFileUpload.ts`）：拖放此前只读扁平 `FileList`，拖文件夹进来会被当空文件静默失败；上传文件/文件库/项目编辑卡三处还各自维护一套并发策略不一致的实现。新 composable 用 `webkitGetAsEntry()` 递归展开文件夹结构、统一并发调度，三处收敛成同一份逻辑。
@@ -2071,14 +2073,14 @@
 - **拖拽克隆缩略图看不出模糊 + 聊天窗大小切换偶发闪烁**（`assets/styles/global.css`、`components/common/GuguChat.vue`）：图片缩略图区单独挂 `backdrop-filter` 让“背后模糊”透出来；`resizing` 状态改成监听真实 `transitionend` 而非硬编码定时器，掉帧时不再提前触发闪烁。
 - **pointer 模式下松手指针原地不动、卡片悬浮态卡在“未悬停”**（`composables/usePhysicsDrag.ts`）：`_revealWithoutStaleHover` 是给已淘汰的原生拖拽设计的治标手法，文件卡/项目卡全转 pointer 模式后这手法反而帮倒忙，导致 `:hover` 卡死不刷新。pointer 模式下不再套用。
 - **文件复制/剪切跨空间粘贴静默失败**（`app/api/v1/files.py`、`Files/index.vue`、`ProjectModal.vue`）：`copy_file`/`update_file` 此前无条件从源文件继承 `project_id`，项目文件复制到个人文件库表面成功、实际还留在原项目。改按调用方显式传入的 `project_id` 决定目标空间。
-- **文件拖拽两处静默失效**（`composables/useFileDragDrop.ts`、`views/Files/index.vue`）：`data-folder-key` 混用带前缀字符串导致 `Number()` 转出 `NaN`、面包屑落点判定读到被提前清空的拖拽状态，两个独立 bug 都是“看起来有反应、实际没挪窝”。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-03 条目。
+- **文件拖拽两处静默失效**（`composables/useFileDragDrop.ts`、`views/Files/index.vue`）：`data-folder-key` 混用带前缀字符串导致 `Number()` 转出 `NaN`、面包屑落点判定读到被提前清空的拖拽状态，两个独立 bug 都是“看起来有反应、实际没挪窝”。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-03 条目。
 - **项目编辑卡文件拖拽统一为 pointer 模式，抽取共享 composable**（新增 `composables/useFileDragDrop.ts`；`views/Files/index.vue`、`views/Projects/components/ProjectModal.vue`）：项目编辑卡此前仍是原生 HTML5 拖拽，跟文件库改造前一样有归位悬停跳变的风险。把拖拽编排抽成共享 composable，文件库和项目编辑卡都改为消费它，差异点（data 属性名、面包屑放置规则、落地后刷新策略）做成配置项。
 - **文件卡拖拽改用 pointer 模式，根治归位悬停跳变**（`composables/usePhysicsDrag.ts`、`views/Files/index.vue`）：perf trace 定位根因——原生 HTML5 拖拽期间浏览器暂停 `mouseover`/`mouseout` 派发，抓起卡片时缓存的 `:hover=true` 直到 `dragend` 才刷新，导致归位揭示时 hover 高亮跳变。改用项目看板已验证的 pointer 模式（`setPointerCapture`）根治，不再在揭示时机上打补丁。
-- **快速重新抓拖拽落地中的卡片会抓到隐形克隆**（`composables/usePhysicsDrag.ts`）：Chrome trace 定位——两次拖拽间隔（约 310ms）可能短于落地动画复位源卡 `display`/`opacity` 的耗时（420~580ms），此时重新抓取量到的尺寸是 0×0，克隆不可见。入口处强制先复位源卡再量尺寸。顺带定版拖拽克隆的白底/毛玻璃比例，详见 [docs/development/design.md](docs/development/design.md)。
+- **快速重新抓拖拽落地中的卡片会抓到隐形克隆**（`composables/usePhysicsDrag.ts`）：Chrome trace 定位——两次拖拽间隔（约 310ms）可能短于落地动画复位源卡 `display`/`opacity` 的耗时（420~580ms），此时重新抓取量到的尺寸是 0×0，克隆不可见。入口处强制先复位源卡再量尺寸。顺带定版拖拽克隆的白底/毛玻璃比例，详见 [docs/development/design.md](https://github.com/Coffeiz/Gugu-web/blob/0b2381bdf2a25458ddbab7746c139945c648a961/docs/development/design.md)。
 
 ## [0.15.2] - 2026-07-02 · 商用就绪安全加固（多用户隔离/删除确认门/全链路可观测/隐私合规）+ 窗口系统 + 后台运维面板
 
-> 对照一份外部商用就绪评审逐条核实（[docs/security/商用就绪评审-核实版.md](docs/security/商用就绪评审-核实版.md)）后，把放量前四项必须项（P0-2 多用户隔离、P0-3 删除确认门、P0-4 可观测、P0-5 隐私合规）主体落地，并搭起后端首套自动化测试基础设施（此前是 0）；成本防护（原 P0-1）经产品阶段判断降级为 P2、量起来再做。另有窗口层级系统重构、附件回查、图片搜索、微信语音、后台数据面板拆页等功能更新。
+> 对照一份外部商用就绪评审逐条核实（[docs/security/商用就绪评审-核实版.md](docs/security/_archive/商用就绪评审-核实版.md)）后，把放量前四项必须项（P0-2 多用户隔离、P0-3 删除确认门、P0-4 可观测、P0-5 隐私合规）主体落地，并搭起后端首套自动化测试基础设施（此前是 0）；成本防护（原 P0-1）经产品阶段判断降级为 P2、量起来再做。另有窗口层级系统重构、附件回查、图片搜索、微信语音、后台数据面板拆页等功能更新。
 
 ### 新增
 
@@ -2095,7 +2097,7 @@
 
 ### 改进
 
-- **毛玻璃三档统一收变量 + 拖拽克隆体毛玻璃**（`variables.css` + `global.css` + 12 个组件）：全站 blur 值此前散写多种数值。统一为三档并全走 CSS 变量（大面板/小弹窗/拖拽克隆，详见 [docs/development/design.md](docs/development/design.md)），拖拽克隆体新增毛玻璃背景，文件库/编辑卡/看板拖拽克隆全站一致。
+- **毛玻璃三档统一收变量 + 拖拽克隆体毛玻璃**（`variables.css` + `global.css` + 12 个组件）：全站 blur 值此前散写多种数值。统一为三档并全走 CSS 变量（大面板/小弹窗/拖拽克隆，详见 [docs/development/design.md](https://github.com/Coffeiz/Gugu-web/blob/0b2381bdf2a25458ddbab7746c139945c648a961/docs/development/design.md)），拖拽克隆体新增毛玻璃背景，文件库/编辑卡/看板拖拽克隆全站一致。
 - **后台刷新按钮全局统一 + 用户管理操作按钮横排**（`AdminApp.vue` + 12 个 Admin 页面）：所有页面刷新按钮统一为方形图标钮样式（抽成 Admin 全局共用），各页删除本地重复定义；用户管理操作列加宽并禁折行，修复加 DEV 按钮后被挤成竖排。
 
 ### 修复
@@ -2114,7 +2116,7 @@
 
 ### 修复
 
-- **日历磨砂玻璃“白带”根治 + `GlassBg` 活玻璃组件**（`layouts/DefaultLayout.vue`、`views/Calendar/index.vue`、`components/common/GlassBg.vue`）：顶栏与日历工具栏在 hover 时下沿闪白带，改用不依赖 `backdrop-filter` 的 `<GlassBg>` 根治，并把日历各 hover/高光改为合成层友好的 opacity 叠层。详见 [DEVLOG.md](docs/DEVLOG.md) 2026-07-01 条目。
+- **日历磨砂玻璃“白带”根治 + `GlassBg` 活玻璃组件**（`layouts/DefaultLayout.vue`、`views/Calendar/index.vue`、`components/common/GlassBg.vue`）：顶栏与日历工具栏在 hover 时下沿闪白带，改用不依赖 `backdrop-filter` 的 `<GlassBg>` 根治，并把日历各 hover/高光改为合成层友好的 opacity 叠层。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-01 条目。
 - **日历快速点击/切换面板“变暗”修复**：真因是 `.glass-card:hover` 的背景过渡在快速交互时掉帧、`cal-main` 背景朝基态淡回。中和 `cal-main:hover`，与基态一致、无可闪变化。
 - **日历 hover/选中统一淡入淡出 + 叠加**（月/周/全天/日期头四处一致）：悬停与选中反馈改为 opacity 淡入淡出、可叠加（悬停已选中格 = 相加变深），并给全天区补上悬停高亮、日期头拆成选中/悬停两层。
 - **日历点击选中不再“先变淡 / 闪现旧格”**：全天/日期头/月格的 mousedown 不再提前清空选区（只有真拖到别的天才进 range 选择），单击直接切到选中暗色；月视图多选后点单日不再闪现上一个单日格。
@@ -2134,9 +2136,9 @@
 ### 改进
 
 - **默认问候接入感知：从“催人门卫”变“热络老友”**（`agent/greeting.py`）：原 prompt 明写“优先挑最近在推进的项目提”，一开口就催。系统性重做——项目/日程从必提清单降为可选话头且只问体验角度、读 per-user stance 定口吻、已完成项目和过去事件从上下文剔除不再查岗、结尾主动递一个轻话头。
-- **咕咕相处方式重构：persona 纯人格 + 反思驱动 stance 选行为模块**（`prompts/persona.md` + `prompts/behaviors/*.md` + `agent/behaviors.py` + `memory/{store,reflection}.py` + `context/builder.py`）：解决“总爱把对话往推进项目上带、想闲聊时没闲聊感”。persona 瘦身为纯人格，相处行为抽成独立模块（`baseline`/`companion`/`execution`/`record`/`query`/`reflect` 等），模块选择从“正则猜本句”改为反思（异步 LLM）产出的 stance 驱动。详见 [docs/agent/10-感知系统.md](docs/agent/10-感知系统.md) §2.6。
-- **错读需求案例收集器 + companion 松绑（感知系统续）**（`memory/reflection.py` + `prompts/reflection.md` + `behaviors/companion.md`）：反思检测到感知误读纠正时，吐脱敏的结构化诊断 `miss{read_as, actual, pattern}`（固定枚举、零泄漏），持久化进全局 md + admin 下载端点，后台 Perception 面板加“错读案例”预览栏，给后续“需求发现闭环”攒燃料。`companion` 松绑，区分真上心帮忙与生产力式硬推。详见 [docs/agent/10-感知系统.md](docs/agent/10-感知系统.md) §11。
-- **前端引入 TypeScript 工具链 + api 层迁移（JS→TS 阶段 0+1，纯内部、无用户可见变化）**（`frontend/tsconfig.json` + `vite.config.js` + `services/api.ts` + `types/api.ts` + `package.json`）：为渐进式 JS→TS 迁移搭好地基——`tsconfig` 以 `strict:false` 起步只查新写的 TS，`npm run typecheck` 作类型门禁；`npm run gen:types` 用 `openapi-typescript` 从后端 OpenAPI 生成入库的类型文件，`services/api.js → api.ts` 泛型化。约定：新代码一律 TS，改到的 JS 顺带转、不主动批量重写。详见 [docs/product/前端-JS转TS迁移指南.md](docs/product/前端-JS转TS迁移指南.md)。
+- **咕咕相处方式重构：persona 纯人格 + 反思驱动 stance 选行为模块**（`prompts/persona.md` + `prompts/behaviors/*.md` + `agent/behaviors.py` + `memory/{store,reflection}.py` + `context/builder.py`）：解决“总爱把对话往推进项目上带、想闲聊时没闲聊感”。persona 瘦身为纯人格，相处行为抽成独立模块（`baseline`/`companion`/`execution`/`record`/`query`/`reflect` 等），模块选择从“正则猜本句”改为反思（异步 LLM）产出的 stance 驱动。详见 [docs/agent/10-感知系统.md](docs/agent/_archive/10-感知系统.md) §2.6。
+- **错读需求案例收集器 + companion 松绑（感知系统续）**（`memory/reflection.py` + `prompts/reflection.md` + `behaviors/companion.md`）：反思检测到感知误读纠正时，吐脱敏的结构化诊断 `miss{read_as, actual, pattern}`（固定枚举、零泄漏），持久化进全局 md + admin 下载端点，后台 Perception 面板加“错读案例”预览栏，给后续“需求发现闭环”攒燃料。`companion` 松绑，区分真上心帮忙与生产力式硬推。详见 [docs/agent/10-感知系统.md](docs/agent/_archive/10-感知系统.md) §11。
+- **前端引入 TypeScript 工具链 + api 层迁移（JS→TS 阶段 0+1，纯内部、无用户可见变化）**（`frontend/tsconfig.json` + `vite.config.js` + `services/api.ts` + `types/api.ts` + `package.json`）：为渐进式 JS→TS 迁移搭好地基——`tsconfig` 以 `strict:false` 起步只查新写的 TS，`npm run typecheck` 作类型门禁；`npm run gen:types` 用 `openapi-typescript` 从后端 OpenAPI 生成入库的类型文件，`services/api.js → api.ts` 泛型化。约定：新代码一律 TS，改到的 JS 顺带转、不主动批量重写。详见 [docs/product/前端-JS转TS迁移指南.md](docs/product/_archibe/【已完成】前端-JS转TS迁移指南.md)。
 - **导航栏文字对比度提升**（`components/common/NavItem.vue` + `AppSidebar.vue`）：导航项默认文字 `rgba(30,32,40,.62)→.8`、hover `.82→.92`，分组标题 `#8a8fa8→#6e7289`，可读性更清晰（“即将上线”占位项仍保持淡、表示禁用）。
 - **Calendar 视图迁移到 TypeScript**（`views/Calendar/index.vue` → `<script setup lang="ts">`）：JS→TS 迁移延续，vue-tsc 0 错。
 
@@ -2158,7 +2160,7 @@
 
 ### 安全
 
-- **工具错误信息脱敏（防原始异常透传泄露）**（`agent/tools/base.py`）：在工具执行唯一咽喉 `registry.dispatch` 加 `sanitize_error()` 兜底，抹掉路径/UUID/DB 连接串/API key/traceback，一处覆盖全部工具。原始异常仍进服务端日志，排查不丢。详见 [docs/security/安全-工具错误信息脱敏.md](docs/security/安全-工具错误信息脱敏.md)。
+- **工具错误信息脱敏（防原始异常透传泄露）**（`agent/tools/base.py`）：在工具执行唯一咽喉 `registry.dispatch` 加 `sanitize_error()` 兜底，抹掉路径/UUID/DB 连接串/API key/traceback，一处覆盖全部工具。原始异常仍进服务端日志，排查不丢。详见 [docs/security/安全-工具错误信息脱敏.md](docs/security/_archive/安全-工具错误信息脱敏.md)。
 
 ### 改进
 
@@ -2179,7 +2181,7 @@
 
 ### 改进
 
-- **意图守卫：治“说了要做却没动手”（咕咕“我去查一下”然后停住）**（`agent/core.py`）：回复循环里“自由文字+无工具=终止态”，模型随口宣告意图就触发结束。新增确定性守卫 `_announces_intent`，检测“我去/我来/这就…+ 查/搜/建/改”这类将来式宣告且本轮零工具，逼一轮当场调工具；问句/征询硬排除，只追一次不死循环。详见 [docs/agent/31-多步执行与防停顿.md](docs/agent/31-多步执行与防停顿.md)。
+- **意图守卫：治“说了要做却没动手”（咕咕“我去查一下”然后停住）**（`agent/core.py`）：回复循环里“自由文字+无工具=终止态”，模型随口宣告意图就触发结束。新增确定性守卫 `_announces_intent`，检测“我去/我来/这就…+ 查/搜/建/改”这类将来式宣告且本轮零工具，逼一轮当场调工具；问句/征询硬排除，只追一次不死循环。详见 [docs/agent/31-多步执行与防停顿.md](docs/agent/_archive/31-多步执行与防停顿.md)。
 - **mimo 深度思考可与“多轮工具调用”共存 + 记忆/反思走结构化输出（json_object）**（`agent/core.py` + `agent/memory/_llm.py`）：mimo 文档硬性要求多轮 Function Call 必须把上一轮 `reasoning_content` 完整回传，否则 400，而 openai 路此前完全没读它，开思考时多步调工具就会 400。现在流式里捕获并在所有 assistant 回填点统一带回；记忆/反思对 mimo 开 `response_format=json_object` + 关思考，避免大 JSON 被推理挤到截断。仅 mimo 生效，其它厂商行为不变。
 - **个人设置：加“重开浏览器接续上次对话”开关 + 接入咕咕独立成面板**（`ProfileModal.vue` + `GuguChat.vue`）：新增“重开浏览器接着上次 / 开新对话”开关（默认开新，会话 id 存 localStorage 跨浏览器留最近一段）；把“接入咕咕”（飞书/QQ/微信扫码连接）从“咕咕设置”面板拆出单独成一个 nav 面板。
 
@@ -2226,7 +2228,7 @@
 
 > 本版两根主线：① 给决策环最上游的“感知”装上**可观测 + 可 per-user 成长**的体系——A+B 感知遥测 + 误判捕获 + Admin 诊断面板 / 情境行为模块库 / per-user 解读先验 lens，**观测与学习全在异步反思里、零聊天延迟**；② 记忆补齐 **Phase 2b**——facts 升级为带置信/重要度/时间衰减的结构化 `facts.json`、反思增量化、事件总线、`/memory`·`/forget` 控制命令。外加 IM 跨 session 续接、会话一句话总结、在线/离线状态、一轮时区显示统一。
 
-### 感知系统 P0–P2（新子系统，详见 [docs/agent/10-感知系统.md](docs/agent/10-感知系统.md)）
+### 感知系统 P0–P2（新子系统，详见 [docs/agent/10-感知系统.md](docs/agent/_archive/10-感知系统.md)）
 
 把“感知用户要什么”从隐式变显式、可观测、可学，全程不给聊天热路径加 LLM 跳。
 
@@ -2383,7 +2385,7 @@ agent 工具层 `_delete_project` 还在导入已被移除的函数（“删项�
 
 ### 精力系统：耗尽硬拦 + 满额冻结 + 逐字流式提示
 
-精力（Token 配额）从“软降级”改为“硬拦”，新增满额冻结与全局逐字流式。详见 [docs/agent/12-精力系统.md](docs/agent/12-精力系统.md)。
+精力（Token 配额）从“软降级”改为“硬拦”，新增满额冻结与全局逐字流式。详见 [docs/agent/12-精力系统.md](docs/agent/_archive/12-精力系统.md)。
 
 - **耗尽硬拦**（`web.py` / `profiles/base.py`）：6h/周配额用尽后不再软降级，改为直接回一句“咕咕累了，休息会儿再来～”并 return，聊天/查询一律不放行。
 - **封顶 + 满额冻结记账**（新增 `agent/quota.py` `cap_usage`）：记账前按 6h 剩余额度封顶本轮用量，精力条最多 100% 不越线；6h 已满则本轮不写 `AgentUsage`，web 与 runner（IM/定时任务）两处记账都接。
@@ -2392,7 +2394,7 @@ agent 工具层 `_delete_project` 还在导入已被移除的函数（“删项�
 
 ### 对话框默认问候改为咕咕生成（轻量直连 + 打字机动画，不计精力）
 
-打开对话框时那句默认问候，从写死的固定文案改成咕咕在进入全新对话时生成一句，带点记忆、像熟人开口。详见 [docs/agent/proposals/对话默认问候-生成方案.md](docs/agent/proposals/对话默认问候-生成方案.md)。
+打开对话框时那句默认问候，从写死的固定文案改成咕咕在进入全新对话时生成一句，带点记忆、像熟人开口。详见 [docs/agent/proposals/对话默认问候-生成方案.md](docs/agent/_archive/proposals/对话默认问候-生成方案.md)。
 
 - **后端轻量生成**（`agent/greeting.py` + `GET /agent/greeting`）：组装记忆上下文后轻量 LLM 直连生成，不走 agent 循环、不计入精力/配额。
 - **只在进入“全新对话”时生成**（`useGreeting.js` + `GuguChat.vue`）：`GuguChat` 挂载时据 `SESSION_KEY` 判断，有可恢复会话不生成，无则才后台预取。
@@ -2417,7 +2419,7 @@ agent 工具层 `_delete_project` 还在导入已被移除的函数（“删项�
 
 ### 新手引导 Phase 1：注册播种 + 欢迎/引导气泡 + 高亮（独立子系统 `backend/onboarding/`）
 
-新用户首次进来不再是空房间——咕咕提前布置好一个“活的示例项目”并主动打招呼。独立子系统、不依赖 agent，文案全静态随机、不过 LLM。详见 [docs/agent/proposals/新手引导-实现方案.md](docs/agent/proposals/新手引导-实现方案.md)。
+新用户首次进来不再是空房间——咕咕提前布置好一个“活的示例项目”并主动打招呼。独立子系统、不依赖 agent，文案全静态随机、不过 LLM。详见 [docs/agent/proposals/新手引导-实现方案.md](docs/agent/_archive/proposals/新手引导-实现方案.md)。
 
 - **注册播种**（`onboarding/seed.py`）：建引导项目（三阶段带待办）+ 2 个 markdown 欢迎文件 + 日历活动“和咕咕的第一天”，幂等、一账号一次。
 - **自有数据 + claim-once**（`onboarding/models.py` `OnboardingState`）：一用户一行 JSON 状态，各气泡首次 claim 返回随机文案，之后返空，天然只触发一次、跨设备有效。
@@ -2457,7 +2459,7 @@ agent 工具层 `_delete_project` 还在导入已被移除的函数（“删项�
 - **`edit_file` 差异校验**（`files.py`）：原文 ≥200 字且改后 <50% 时加 `warning`，逼模型读回核对。
 - **工具调用轨迹日志**（`tools/base.py`）：`registry.dispatch` 每次落一行 JSON 到 `agent.traj`，排查一目了然。
 - **工具注册契约 fail-fast**（`SkillRegistry.add`）：重名/空名等违规启动期即抛错，不留到运行时。
-- **可靠性架构文档**：新增 [docs/agent/03-可靠性.md](docs/agent/03-可靠性.md)（Execution Verifier：信 Tool 不信 Assistant）。
+- **可靠性架构文档**：新增 [docs/agent/03-可靠性.md](docs/agent/_archive/03-可靠性.md)（Execution Verifier：信 Tool 不信 Assistant）。
 
 ### Agent 人格与知识边界
 
@@ -2560,7 +2562,7 @@ agent 工具层 `_delete_project` 还在导入已被移除的函数（“删项�
 - **慢尾兜底**：`core._stream_round` 对 429/超时/网络/5xx 在出 token 前退避重试。
 - **配额耗尽能力降级**：不再一刀切拦死，降到只读工具集+婉拒重操作，查询/对话照常。
 - **连接池 + SSE**：SSE 鉴权改不查 DB，池调优修“试运行/重启后整站卡死”。
-- 压测详见 [docs/ops/2026-06-25-TEST-CONCURRENCY-LOAD.md](docs/ops/2026-06-25-TEST-CONCURRENCY-LOAD.md)。
+- 压测详见 [docs/ops/2026-06-25-TEST-CONCURRENCY-LOAD.md](docs/reports/2026-06-25-TEST-CONCURRENCY-LOAD.md)。
 
 ### 定时任务 + 提醒工作流
 

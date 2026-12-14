@@ -339,7 +339,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       assert.equal((await db.query('SELECT state FROM gugu_im_reflection_jobs WHERE id=$1',[b.row.id])).rows[0].state,'cancelled')
       assert.equal(reflectionCalls,before+1,'B不能借A的同群进度重新调用Provider或重学旧事实')
     })
-    await t.test('关闭群私人记忆召回不禁止owner学习，成员来源仍等待有效 owner 授权而不吞掉idle窗口',async()=>{
+    await t.test('关闭主人记忆召回后群聊空闲窗口正常完成，群主身份不授予私人记忆写入权',async()=>{
       assert.equal((await db.query('SELECT group_owner_memory_enabled FROM user_bots WHERE id=91')).rows[0].group_owner_memory_enabled,false)
       const actual=await run(19,true);assert.equal(actual.checkpoint?.status,'completed')
       const armed=(await db.query('SELECT last_active_run_id,idle_due_at FROM gugu_im_reflection_trigger_states WHERE session_id=19')).rows[0]
@@ -349,7 +349,7 @@ test('真实PG/Redis/Linux FS：Canonical成功事务登记→独立Provider反�
       const scanner=createImReflectionService({...options,passiveMemoryEnabled:async()=>true})
       try{await scanner.runOnce()}finally{await scanner.stop()}
       const windows=(await db.query('SELECT reason,status FROM gugu_im_reflection_trigger_windows WHERE user_id=$1 AND session_id=19',[owner])).rows
-      assert.deepEqual(windows,[{reason:'idle',status:'pending'}],'私人召回开关不等同禁止学习；缺少有效 owner 授权来源时保留窗口')
+      assert.deepEqual(windows,[{reason:'idle',status:'completed'}],'群聊反思不等待私人记忆写入授权')
       const codec=createImReflectionCodec(secret),rows=(await db.query('SELECT * FROM gugu_im_reflection_jobs WHERE session_id=19')).rows
       assert.ok(rows.length>0)
       assert.ok(rows.every(row=>(codec.open(row,row.nonce,row.payload,'job') as ImReflectionJob).actor.role==='owner'),'可信群主身份不因缺少 mention 伪装成成员')

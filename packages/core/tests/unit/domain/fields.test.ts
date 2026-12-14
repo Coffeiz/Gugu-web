@@ -6,7 +6,7 @@ import {
   replaceProjectStages,
 } from '../../../src/index.js'
 
-describe('Python 字段契约的边界回归', () => {
+describe('字段契约的边界回归', () => {
   it.each([
     [{ name: '小北', email: null, phone: null, notes: '' }, true],
     [{ email: null, phone: '' }, false],

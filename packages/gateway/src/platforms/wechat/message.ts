@@ -38,7 +38,7 @@ export function extractWechatQuote(refMessage: unknown): WechatQuote {
   return { quotedText: title || '[微信暂不支持消息引用识别]', mediaItems: [] }
 }
 
-/** 保留Python int转换语义；超出JS精确整数范围的值拒绝用作消息顺序。 */
+/** 消息顺序拒绝超出安全整数范围的值。 */
 export function wechatPlatformSentMs(message: ObjectValue): number | null {
   const value = message.create_time_ms
   if (typeof value !== 'number' && typeof value !== 'string') return null
@@ -58,7 +58,7 @@ export interface WechatInboundPayload extends ObjectValue {
   bot_id: string
   owner_user_id: string
   platform_user_id: string
-  /** 与Python兼容；这是会话秘密，Host持久化前必须加密，禁止作为可见日志/模型输入。 */
+  /** 会话秘密持久化前必须加密，禁止作为可见日志或模型输入。 */
   message_id: string
   platform_event_id?: string
   context_token: string
@@ -106,7 +106,7 @@ export function parseWechatMessage(message: unknown, options: { botId: string; o
   const onlyMissingTranscripts = !body && transcripts.length > 0 && transcripts.every(transcript => !transcript)
   if (voices.length) body = (body ? body + '\n\n' : '') + voices.join('\n\n')
   const nonText = items.filter(item => item.type !== 1 && item.type !== 3)
-  // 与Python一致：空正文/无当前媒体在引用解析之前早退，不能只凭引用启动Agent。
+  // 空正文且无当前媒体时在解析引用前返回，不能只凭引用启动 Agent。
   if (!body && !nonText.length) return null
   let quote: WechatQuote = { quotedText: null, mediaItems: [] }
   for (const item of items) {

@@ -22,7 +22,7 @@ test('oversized messages remain whole and are explicitly marked', () => {
   assert.equal(batch?.hasOversizedItem, true)
 })
 
-test('maintenance budget uses Python-compatible model context tiers', () => {
+test('maintenance budget uses compatible model context tiers', () => {
   assert.deepEqual(resolveMaintenanceBudget({ context_tokens: 4096, max_tokens: 8000 }), {
     outputTokens: 1024, batchChars: 1000, existingMemoryChars: 400,
   })
@@ -48,7 +48,7 @@ test('existing scope memory is bounded without returning complete source data', 
   assert.doesNotMatch(value, /profile/)
 })
 
-test('structured scope memory uses Python JSON spacing before applying the character budget', () => {
+test('structured scope memory uses JSON spacing before applying the character budget', () => {
   assert.equal(
     boundedScopeMemory({ summary: { a: 1, b: [2, 3] } }),
     'summary: {"a": 1, "b": [2, 3]}',

@@ -162,7 +162,7 @@ export function createLocalAgentRememberPort(options: {
         const allowed = await core.db.transaction().execute(tx => options.authorize(tx, identity, signal))
         if (allowed && !signal.aborted) await refreshPatternVectors(owner, signal)
       } catch {
-        // 向量补齐失败时保留已提交的档案与重建调度，沿用 Python 的尽力同步。
+        // 向量补齐失败时保留已提交的档案与重建调度。
       }
     }
     return { kind: 'completed', successful: true, mutated: !receipt.replayed, value: {

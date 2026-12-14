@@ -21,7 +21,7 @@ const extractableOfficeExtensions = new Set(['pdf', 'docx', 'doc', 'odt', 'rtf',
 const audioProcessingExtensions = new Set(['webm', 'opus', 'silk', 'sil', 'slk', 'amr', 'aac', 'wma'])
 const nativeAudioExtensions = new Set(['mp3', 'wav', 'flac', 'm4a', 'ogg'])
 
-/** 对应 Python chat_attach.file_types.kind_for_ext；SVG 按原行为保持 binary。 */
+/** 根据文件扩展名判断类型，SVG 按二进制文件处理。 */
 export function classifyChatAttachment(extension: string): ChatAttachmentKind {
   const ext = extension.toLowerCase()
   if (imageExtensions.has(ext)) return 'image'
@@ -31,7 +31,7 @@ export function classifyChatAttachment(extension: string): ChatAttachmentKind {
   return 'binary'
 }
 
-/** 对应 Python UploadFile.filename.rsplit('.', 1)，不对展示名做路径解释。 */
+/** 只取展示名最后一个点后的部分，不将文件名解释为路径。 */
 export function parseChatAttachmentFilename(filename: string | null | undefined): { name: string; ext: string } {
   const source = filename || 'file'
   const index = source.lastIndexOf('.')

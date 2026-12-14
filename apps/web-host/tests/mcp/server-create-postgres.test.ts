@@ -19,7 +19,7 @@ import { createAgentSecretInteractionService, registerAgentSecretInteractionRout
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
-test('MCP 创建限定 owner、仅保存信封密文并失效旧 Python 工具快照', {
+test('MCP 创建限定 owner、仅保存信封密文并失效旧工具快照', {
   skip: !databaseUrl && '需要隔离 PostgreSQL',
 }, async () => {
   const schema = `gugu_mcp_create_${randomUUID().replaceAll('-', '')}`

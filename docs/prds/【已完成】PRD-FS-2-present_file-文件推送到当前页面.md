@@ -1,5 +1,7 @@
 # PRD-FS-2：present_file 文件推送到用户当前页面
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：已实现
 > 创建：2026-09-04
 > 关联模块：`backend/agent/tools/files.py`、`backend/app/api/v1/live.py`、`backend/app/core/events.py`、`frontend/src/stores/live.ts`、`frontend/src/stores/preview.ts`

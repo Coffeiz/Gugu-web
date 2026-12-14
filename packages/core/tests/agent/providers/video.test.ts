@@ -15,7 +15,7 @@ describe('共享Provider视频决策，媒体端口明确替身',()=>{
   await expect(prepareProviderVideo(source,config,deps(120),signal)).rejects.toMatchObject({reason:'duration_limit'})
   expect(await prepareProviderVideo(source,config,deps(119.999),signal)).toEqual({type:'video_url',video_url:{url:'data:video/mp4;base64,AQID'},fps:2,media_resolution:'default'})
  })
- it('OpenAI按Python实际分支不转码，inline超限先拒绝源读取',async()=>{
+ it('OpenAI按实际分支不转码，inline超限先拒绝源读取',async()=>{
   const d=deps();d.probeVideo=async()=>({duration:1,width:4000,height:2000,bitRate:999999999});d.transcodeVideo=async()=>{throw Error('OpenAI分支不调用转码')}
   expect((await prepareProviderVideo(source,config,d,signal)).type).toBe('video_url')
   await expect(prepareProviderVideo({...source,size:36*1024*1024+1,bytes:undefined,stream:async function*(){throw Error('不应读完整源')}},config,d,signal)).rejects.toMatchObject({reason:'size'})

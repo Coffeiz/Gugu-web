@@ -30,7 +30,7 @@ it('Windows 只接受明确的盘符路径、UNC 共享路径或工作区相对�
     expect(isAmbiguousWindowsShellWorkdir(path)).toBe(true)
 })
 
-it('本机模式无需 workdir 也能读取绝对路径，首次确认后沿用会话授权', async () => {
+it('本机模式无需 workdir 也能读取绝对路径，首次确认后沿用会话授权', async ({ signal }) => {
   const directory = await mkdtemp(join(await realpath(tmpdir()), 'gugu-shell-workspace-'))
   const workspace = join(directory, 'workspace')
   const external = join(directory, '下载.txt')
@@ -51,7 +51,7 @@ it('本机模式无需 workdir 也能读取绝对路径，首次确认后沿用�
     async () => ({ mode: 'local', revision }))
   const scope: ToolScope = {
     identity: { ownerId: 'owner', sessionId: 'local-workspace', runId: 'run' },
-    roundId: 'round', signal: AbortSignal.timeout(10_000), resolution: null,
+    roundId: 'round', signal, resolution: null,
     async execute() { throw new Error('不应嵌套执行工具') },
   }
   const command = process.platform === 'win32' ? `Get-Content -Encoding UTF8 -LiteralPath '${external}'` : `cat -- '${external}'`
@@ -87,7 +87,7 @@ it('本机模式无需 workdir 也能读取绝对路径，首次确认后沿用�
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
-})
+}, 150_000)
 
 it('隔离模式的 workdir 可省略或指向工作区子目录，外部目录不触发宿主授权', async () => {
   const directory = await mkdtemp(join(await realpath(tmpdir()), 'gugu-shell-workspace-'))

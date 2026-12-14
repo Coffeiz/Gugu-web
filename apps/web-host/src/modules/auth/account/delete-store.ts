@@ -52,7 +52,7 @@ export function createPostgresAccountDeleter(
               'SELECT 1 FROM chat_attachments WHERE user_id=$1 AND storage_key=$2 LIMIT 1',[ownerId,key])
             if(!stillReferenced.rows.length)await removeLocalTree(root,key)
           })
-        }catch{/* Python 兼容语义：暂存物理对象清理失败不阻止注销。 */}
+        }catch{/* 清理暂存文件失败不阻止注销。 */}
       }
       const legacyKeys=await clearLegacyAttachments(ownerId)
       for(const key of legacyKeys){

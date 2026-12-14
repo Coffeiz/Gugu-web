@@ -1,4 +1,4 @@
-/** 按Python Unicode码点计数遮蔽密钥，保留可识别的首尾字符。 */
+/** 按 Unicode码点计数遮蔽密钥，保留可识别的首尾字符。 */
 export function maskSecret(secret:string):string {
  const characters=Array.from(secret)
  if(!characters.length)return ''

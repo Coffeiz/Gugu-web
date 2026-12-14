@@ -10,7 +10,7 @@ const required = {
   SECRET_KEY: 'synthetic-secret',
 }
 
-test('personality preference availability follows the Python-compatible default and environment switch', () => {
+test('personality preference availability follows the compatible default and environment switch', () => {
   assert.equal(loadConfig(required).personalityPreferenceEnabled, true)
   assert.equal(loadConfig({ ...required, AGENT__PERSONALITY_PREFERENCE_ENABLED: 'false' }).personalityPreferenceEnabled, false)
   assert.throws(

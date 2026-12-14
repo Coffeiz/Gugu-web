@@ -104,7 +104,7 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
     assert.deepEqual(foreignResult.groups.map(value => value.items.map(item => item.id)), [[3], [3]])
     assert.equal((await search(`q=${encodeURIComponent('机密正文')}&types=skill`)).total, 0)
   })
-  it('认证HTTP链保留Python空白和casefold去重，原始词仍用于真实PG匹配', async () => {
+  it('认证HTTP链保留空白和casefold去重，原始词仍用于真实PG匹配', async () => {
     await pool.query("INSERT INTO projects VALUES (100,$1,'Straße','','active','',NULL,'2026-01-01'),(101,$1,'STRASSE','','active','',NULL,'2026-01-01')", [owner])
     try {
       const urlQuery = (values: string[]) => new URLSearchParams([
@@ -134,7 +134,7 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
     assert.deepEqual(scan.groups[0]!.items.map(item => item.id), [5])
     assert.equal(scan.total, 1)
   })
-  it('消息实际查询复用Python片段首词选择和控制空白边界', async () => {
+  it('消息实际查询复用片段首词选择和控制空白边界', async () => {
     await pool.query("INSERT INTO conversation_sessions VALUES (20,$1,'折叠片段','2026-01-03'),(21,$1,'空白片段','2026-01-02')", [owner])
     try {
       await pool.query('INSERT INTO conversation_messages VALUES (20,20,$1,$3),(21,21,$2,$3)',
@@ -142,7 +142,7 @@ describe('共享Core搜索与认证Host路由的真实隔离PostgreSQL', { skip:
       const query = new URLSearchParams([['queries', 'ss'], ['queries', 'needle'], ['types', 'conversation'], ['mode', 'OR']])
       const result = await search(query.toString())
       const items = result.groups[0]!.items
-      // ss先casefold命中ß，但lower无法定位，Python此时退回前60码点，不选择后面的needle。
+      // ss先casefold命中ß，但lower无法定位，此时退回前60码点，不选择后面的needle。
       assert.equal(items.find(item => item.id === 20)!.subtitle, '甲'.repeat(60))
       assert.equal(items.find(item => item.id === 21)!.subtitle, '\ufeffneedle\ufeff')
     } finally {

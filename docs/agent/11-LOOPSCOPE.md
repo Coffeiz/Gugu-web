@@ -10,7 +10,7 @@ LoopScope 是 Gugu 的 AgentLoop 开发观测工具。它不参与业务决策�
 
 ## 1. 定位与边界
 
-LoopScope 服务于开发、回归和真实运行诊断，当前由独立 TypeScript Collector、SQLite 和 Vue 前端组成。Gugu 仍由 Python/FastAPI、Python Agent/Worker 和 Python IM 网关运行；Gugu 侧只保留可关闭的 trace bridge。
+LoopScope 服务于开发、回归和真实运行诊断，当前由独立 TypeScript Collector、SQLite 和 Vue 前端组成。Web Host 与桌面共用 Node.js Agent Runtime。宿主通过可选的观测端口把开发记录发送给 Collector。
 
 ```text
 Gugu Agent / IM / Web
@@ -196,7 +196,7 @@ total       = input + output
 cache_ratio = cache_read / input
 ```
 
-Anthropic 风格的 `input_tokens` 与 `cache_read_input_tokens` 分列，LoopScope 会合并为可比较的 `input`；OpenAI/DeepSeek 风格的 prompt tokens 可能已经包含 cache hit，不能再次相加。UI 同时显示 usage 来源是 Provider reported 还是 local estimate。
+Anthropic 风格的 `input_tokens` 与 `cache_read_input_tokens` 分列，LoopScope 会合并为可比较的 `input`；OpenAI/DeepSeek 风格的 prompt tokens 可能已经包含 cache hit，不能再次相加。用量来自 Provider。缺失字段时保留缺失状态，不使用本地估算值冒充实测数据。
 
 Provider 能力至少分为：
 
@@ -211,7 +211,7 @@ Provider 能力至少分为：
 LoopScope 只负责观测，不维护上下文工程或工具 Schema 的完成度结论。权威内容归位如下：
 
 - 上下文组成、Canonical Assembly、稳定前缀/动态尾部、压缩、baseline 和缓存边界：见 [04-CONTEXT-ENGINEERING.md](./04-CONTEXT-ENGINEERING.md)。
-- 工具 Schema 的简介/全量模式、注入成本、准确率和 A/B 结果：见 [PRD-LLM-16](../prds/【已完成】PRD-LLM-16-工具SCHEMA语义显式化与注入优化.md) 与 [工具 Schema 优化实施报告](../reports/2026-08-29-OPT-LLM-16-TOOL-SCHEMA-BASELINE.md)。
+- 工具 Schema 的简介/全量模式、注入成本、准确率和 A/B 结果：见 [PRD-LLM-16](../prds/【已完成】PRD-LLM-16-工具Schema语义显式化与注入优化.md) 与 [工具 Schema 优化实施报告](../reports/2026-08-29-OPT-LLM-16-TOOL-SCHEMA-BASELINE.md)。
 - MiniMax、GLM 与 DeepSeek 的实际缓存率、稳定阶段和 Provider 差异：见 [2026-08-26 20 轮缓存测试报告](../reports/2026-08-26-TEST-CACHE-MINIMAX-GLM-DEEPSEEK-20RUN.md)。
 
 LoopScope 中对应的观测入口是 Context Provenance、Token Usage、Cache Diagnostics 和 Prefix Diff；它们用于验证上述文档描述的实现是否在实际 Provider 输入中成立。
@@ -307,72 +307,41 @@ Run 支持多选导出。导出保留原始 Span，并附加按 Round 组织的�
 
 ## 9. 现有实现与目录
 
-```text
-loopscope/
-├─ apps/collector/              # TypeScript Collector HTTP API
-├─ packages/contracts/          # Trace 输入契约和 Zod 校验
-├─ packages/db/                 # Drizzle SQLite 数据访问
-├─ packages/storage/            # Trace 存储和查询
-└─ frontend/
-   ├─ src/components/SessionMonitor.vue  # Session/Run/Span 观测
-   ├─ src/components/TraceSpanCard.vue   # Context、Input、Diff、Schema 详情
-   ├─ src/services/api.ts                # Collector API client
-   └─ src/utils/runExport.ts             # Run/round 导出
-
-backend/agent/runtime/
-└─ loopscope_trace/
-   ├─ state.py                   # Run/Span、usage、snapshot 上报
-   ├─ hooks.py                   # Agent/LLM/Tool/Context hook
-   └─ utils.py                   # JSON 序列化、token 估算、cache diagnostics
-```
-
-常用配置：
-
-| 配置 | 作用 |
-|---|---|
-| `LOOPSCOPE_ENABLED` | Gugu 侧是否启用 trace bridge |
-| `LOOPSCOPE_ENDPOINT` | Collector 接收地址，默认 `http://127.0.0.1:4320` |
-| `LOOPSCOPE_DB_PATH` | Collector SQLite 路径 |
-| `LOOPSCOPE_HOST` / `LOOPSCOPE_PORT` | Collector 监听地址和端口 |
-
-LoopScope 前端默认通过 `/loopscope-api` 访问 Collector，开发时由 Vite 代理到 `127.0.0.1:4320`；不要把 Collector 地址写入用户可见 URL 以传递认证信息。
+- [Core 观测端口](../../packages/core/src/agent/observation.ts)提供运行、模型与工具事件。Web Host 和桌面宿主选择是否装配观测接收方。
+- [共享桥接包](../../packages/loopscope/)负责连接观测事件与 Collector。[Web Host 模块](../../apps/web-host/src/modules/loopscope/)处理开发入口的请求。
+- [LoopScope](../../loopscope/README.md)包含 TypeScript Collector、SQLite 存储和 Vue 前端，有独立的启动步骤。开发时按该文档核对 `LOOPSCOPE_ENABLED` 与 `LOOPSCOPE_ENDPOINT`。
 
 ### 9.1 认证边界
 
-LoopScope 有两条不同的链路：
+Web 的 `/dev` 页面通过 `postMessage` 提供 API 地址。前端使用同站 HttpOnly Cookie 请求 Gugu API，无需把登录凭据交给 LoopScope。桌面开发时从 Collector 的会话列表进入。登录凭据、API Key、Cookie 和数据库密码不得写入 trace 或 URL。
 
-```text
-LoopScope 前端 --Bearer Gugu 登录 Token--> Gugu API（读取受保护的 session/message）
-Gugu bridge   --结构化 trace--> LoopScope Collector（开发数据写入）
-```
-
-- 前端从 Gugu `/dev` 通过 `postMessage` 完成 bootstrap，Token 只放在当前浏览器的 `sessionStorage`，用于请求 Gugu API；不放进 URL、trace payload 或 Collector SQLite。
-- Collector 当前默认绑定本机地址，接收 Gugu bridge 的 trace；它不需要把 Gugu 登录 Token 写入每条 Run。若 Collector 暴露到非本机网络，应在部署层增加独立认证和网络访问控制。
-- Trace 可以包含完整开发上下文，但访问权限依赖 LoopScope 入口、Collector 网络边界和开发环境数据目录，不能把它当作脱敏数据或生产审计数据。
+Collector 默认只监听本机。开发 trace 可以包含完整上下文和工具输入输出，禁止复制到普通日志。若需非本机访问，部署层须设置认证、来源限制和网络访问控制。
 
 ## 10. 验证与测试
 
 ### 10.1 Collector
 
+在仓库根目录运行，安装和原生依赖准备见 [LoopScope 说明](../../loopscope/README.md)。
+
 ```bash
 cd loopscope
+corepack pnpm build
 corepack pnpm test
-corepack pnpm --filter @loopscope/collector build
 ```
 
-重点验证：Trace payload Zod 校验、超大 payload 拒绝、sessions/runs/spans 分页、SQLite migration、CORS 和关闭时 store 正常释放。
+重点检查 trace 契约、请求大小、分页、SQLite 迁移、CORS 和存储释放。
 
-### 10.2 Gugu bridge
+### 10.2 共享桥接与 Web 入口
+
+在仓库根目录运行，先按 [Web Host 说明](../../apps/web-host/README.md)构建共享包。
 
 ```bash
-cd backend
-pytest -q tests/test_loopscope_usage.py \
-  tests/test_loopscope_trace_restore.py \
-  tests/test_loopscope_tokenizer.py \
-  tests/test_context_audit.py
+corepack pnpm --filter @gugu/loopscope test
+cd apps/web-host
+node --import tsx --test tests/host/http/loopscope/*.test.ts
 ```
 
-重点验证：usage 不重复计算、Provider 格式归一、跨进程 trace restore、取消/生成器关闭、无 Collector 时主链路仍成功、日志不写敏感正文。
+检查凭据隔离、Provider 用量和输入快照，以及 Collector 不可达时业务请求仍能完成。
 
 ### 10.3 Prefix Diff 回归
 

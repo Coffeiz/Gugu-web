@@ -24,7 +24,8 @@ it('开发模式自动监听、生成令牌并发布只有当前用户可读的�
     const path = await publishCliConnection(server, directory, settings.token)
     const { port } = JSON.parse(await readFile(path, 'utf8'))
     expect(port).toBeGreaterThan(0)
-    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    // Windows 的 stat 不反映 ACL，文件权限位只在 POSIX 上有意义。
+    if (process.platform !== 'win32') expect((await stat(path)).mode & 0o777).toBe(0o600)
     const url = 'http://127.0.0.1:' + port + '/api/v1/projects'
     expect((await fetch(url)).status).toBe(401)
     const response = await fetch(url, { headers: { Authorization: 'Bearer ' + settings.token } })
@@ -53,7 +54,7 @@ it('拒绝非法端口或令牌', () => {
     expect(() => startDesktopCli(0, invalid, new Map())).toThrow('桌面 CLI 端口或令牌无效')
 })
 
-it('在开发和打包入口之间切换，保留用户自定义脚本', async () => {
+it.skipIf(process.platform === 'win32')('macOS CLI 在开发和打包入口之间切换，保留用户自定义脚本', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gugu-cli-install-test-'))
   const resources = join(home, '模拟旧版', 'Resources')
   const connection = join(home, 'cli-connection.json')

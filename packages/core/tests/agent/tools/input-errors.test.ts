@@ -6,7 +6,7 @@ import type { PreparedToolDefinition, ToolResult } from '../../../src/agent/mode
 function payload(result: ToolResult): Record<string, any> { if (result.kind !== 'completed') throw new Error('未完成'); return result.value as Record<string, any> }
 const tool: PreparedToolDefinition = { name: 'sample', schema: { type: 'function', function: { name: 'sample', parameters: { type: 'object', properties: { id: { type: 'integer' }, text: { type: 'string', minLength: 2, maxLength: 3 }, mode: { type: 'string', enum: ['one', 'two'] }, enabled: { type: 'boolean' } }, required: ['id'], additionalProperties: false } } } }
 describe('输入错误的安全投影', () => {
-  it('缺必填字段保持Python结构并指示先询问，不暴露输入值', () => {
+  it('缺必填字段保持结构并指示先询问，不暴露输入值', () => {
     const result = invalidInputResult(tool, { text: '秘密正文' })
     expect(result).toMatchObject({ executed: false, successful: false, mutated: false })
     expect(payload(result)).toMatchObject({ error: 'tool_input_invalid', tool: 'sample', _schema_recovery: { needed: true, reason: 'validation_error' }, issues: [{ path: 'id', rule: 'required', message: '缺少必填字段 id' }, { path: 'text', rule: 'maxLength', message: '字段长度不能大于 3' }] })

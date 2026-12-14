@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {createMcpSettingsReader} from '../../src/modules/mcp/status.js'
 
-test('MCP stdio limits keep Python defaults and hot-read environment/override values',async()=>{
+test('MCP stdio limits keep defaults and hot-read environment/override values',async()=>{
  const root=await mkdtemp(path.join(tmpdir(),'gugu-mcp-stdio-settings-'))
  const config=path.join(root,'config.json')
  try{

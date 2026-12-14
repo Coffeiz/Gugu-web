@@ -137,7 +137,7 @@ test('读取终端失败时不提交事件或启动命令', async () => {
   } finally { await db.destroy(); native.close() }
 })
 
-test('实时输出按 owner 发送 Python 兼容的临时事件', async () => {
+test('实时输出按 owner 发送兼容的临时事件', async () => {
   let sent: unknown
   const publish = createTerminalLiveOutput({ async publishResourceChanged(input) { sent = input; return true } }, () => new Date('2026-01-01T00:00:00Z'))
   await publish(owner, 'mine', 'request', 'pwd', 'stderr', 'error')
@@ -316,7 +316,7 @@ test('认证重命名持久化 DTO 并在提交后发布 terminals update', asyn
   } finally { await app.close(); await db.destroy() }
 })
 
-test('重命名沿用 Python 422/400/404 和 owner/Shell 边界', async () => {
+test('重命名沿用 422/400/404 和 owner/Shell 边界', async () => {
   const { app, db } = setup()
   try {
     const missingName = await app.inject({ method: 'PATCH', url: '/api/v1/terminals/mine', headers: { authorization: 'synthetic-user' }, payload: {} })

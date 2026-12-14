@@ -57,7 +57,7 @@ export function createSqlImPushWriter<DB>(db: Kysely<DB>, backend: 'postgres' | 
           ${group ? recipient : null},${group ? null : recipient},${chatType},1,0,0,'idle',0,${time},${time})
         RETURNING id`.execute(tx)).rows[0]
       const sessionId = integer(session?.id)
-      // 与 Python ORM 和普通 Agent 写入使用同一行上的消息序号分配。
+      // 与普通 Agent 写入使用同一行上的消息序号分配。
       const { rows: [sequence] } = await sql<{ last_message_seq: number | string }>`
         UPDATE conversation_sessions SET last_message_seq=last_message_seq+1,updated_at=${time}
         WHERE id=${sessionId} AND user_id=${storedOwner} RETURNING last_message_seq`.execute(tx)

@@ -1,11 +1,13 @@
 # Node Agent 工具行为迁移清单
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 联系人条目中保留当时验收使用的旧工具名。当前 Node 工具目录使用 [联系人新名称和参数](../refactor/Gugu-2.0-Agent工具与技能注册机制.md#联系人工具命名)，旧名字仍可用于执行和恢复。历史验收结果记录的是当时的版本。
 
 
 > 当前数据库初始化统一使用 [Database 包的编号迁移](../../packages/database/README.md)。下文中的分模块命令、手工 SQL 和升级步骤为改造期间的历史记录。
 
-盘点日期：2026-11-19。按当前 `backend/agent/tools/` AST 复核为 26 个直接继承 `BaseSkill` 的工具组、109 个静态 `Tool(name=...)` 声明，109 个名称唯一；数字不含动态 MCP。未运行的测试不记为通过；并行会话的未提交文件也不视为发布或生产接入证据。
+盘点日期：2026-11-19。按当时版本的 `backend/agent/tools/` AST 复核为 26 个直接继承 `BaseSkill` 的工具组、109 个静态 `Tool(name=...)` 声明，109 个名称唯一；数字不含动态 MCP。未运行的测试不记为通过；并行会话的未提交文件也不视为发布或生产接入证据。
 
 ## 状态口径
 
@@ -241,7 +243,7 @@ Web RAG/Run 端口回归在 devserver **7/7 通过**，包含新增“Host 显�
 
 ### Prompt Skill Markdown 资源目录约定（2026-11-17）
 
-此项是 `backend/agent/skills/*.md` 的 Prompt Skill 资源加载，不属于 `backend/agent/tools/` 的 `BaseSkill` 工具组盘点。Core Markdown 放在 `packages/core/resources/skills/*.md`；`scripts/build-skills.mjs` 自动扫描该目录的 `.md` 文件，跳过 `README.md`，通过 frontmatter 的 `id` 和元数据生成 bundled 文档及注册项，不读取 `manifest.json`。源码与资源目录统一使用 `skills` 命名。devserver `builtin.test.ts` **8/8 通过**，覆盖无清单自动发现、头部注册、重复 ID 拒绝和正文按需重读。该回归不代表 Python BaseSkill 工具迁移或生产 Agent Run 接线完成。
+此项是 `backend/agent/skills/*.md` 的 Prompt Skill 资源加载，不属于 `backend/agent/tools/` 的 `BaseSkill` 工具组盘点。Core Markdown 放在 `packages/core/resources/skills/*.md`；`scripts/build-skills.ts` 自动扫描该目录的 `.md` 文件，跳过 `README.md`，通过 frontmatter 的 `id` 和元数据生成 bundled 文档及注册项，不读取 `manifest.json`。源码与资源目录统一使用 `skills` 命名。devserver `builtin.test.ts` **8/8 通过**，覆盖无清单自动发现、头部注册、重复 ID 拒绝和正文按需重读。该回归不代表 Python BaseSkill 工具迁移或生产 Agent Run 接线完成。
 
 2026-11-17 Host Skills 模块命名收口：Web Host 相关源码和测试统一放在 `modules/skills/`、`tests/skills/`；目录工厂统一为 `createSkillToolCatalog`，路由/API 行为不变。devserver Node 26.13 对 4 个相关行为测试文件运行，**3 项通过、1 个文件加载失败**；失败文件 `user-list.test.ts` 在导入 `app.ts` 时因 devserver 缺少 `@modelcontextprotocol/client` 依赖未执行，不计通过。其他并行 Mutagen 冲突未处理。
 

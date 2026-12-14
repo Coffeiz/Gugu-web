@@ -8,7 +8,7 @@ export interface ScheduledTaskRedisCommands {
 const renewScript = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end return 0`
 const releaseScript = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`
 
-/** 与 Python worker 共用锁键和 token 语义。 */
+/** 定时任务租约使用一致的锁键和持有者令牌。 */
 export function createScheduledTaskRedisLease(redis: ScheduledTaskRedisCommands): ScheduledTaskLease {
   const key = (id: string) => `scheduled:lock:${id}`
   return {

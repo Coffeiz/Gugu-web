@@ -59,7 +59,7 @@ function createFixture(readStore: MemoryRagStorageReader = store, snapshotRevisi
 }
 
 describe('search_memory 经 Core RAG 和实际工具 dispatch', () => {
-  it('加载隔离 owner 记忆、按 BM25 返回 Python 工具结果主字段，并忽略伪造授权身份', async () => {
+  it('加载隔离 owner 记忆、按 BM25 返回工具结果主字段，并忽略伪造授权身份', async () => {
     const fixture = createFixture()
     const result = await fixture.dispatch({ query: 'coffee', source: 'profile', owner_id: other, group_id: 'forged' })
     expect(result).toMatchObject({ kind: 'completed', successful: true, mutated: false, value: {

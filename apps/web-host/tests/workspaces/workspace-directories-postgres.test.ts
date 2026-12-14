@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, stat, writeFile } from 'node:fs/promises'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -51,13 +51,8 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
 
     let failTermination = false
     const terminated: string[] = []
-    const prepared: string[] = []
     const operations = createPostgresWorkspaceDirectoryOperations(pool, {
       localPath: root,
-      async prepareDirectoryAcl(path) {
-        prepared.push(path)
-        await mkdir(path, { recursive: true, mode: 0o777 })
-      },
       async terminateActivePty(id) {
         terminated.push(id)
         if (failTermination) throw new Error('PTY termination failed')
@@ -69,7 +64,6 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     assert.equal(created.name, '数据分析')
     assert.equal(created.directory_name, `workspace-${created.id}`)
     assert.equal(created.is_default, false)
-    assert.equal(prepared.length, 1, '仅准备用户创建的目录')
     const defaultRows = await pool.query('SELECT name, is_default, is_system FROM workspace_directories WHERE user_id=$1 AND directory_name=$2', [userId, 'default'])
     assert.deepEqual(defaultRows.rows, [])
     const userBindings = await pool.query('SELECT id, name, kind, directory_id, is_default FROM workspaces WHERE user_id=$1 ORDER BY id', [userId])
@@ -79,6 +73,8 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
 
     const bindingId = userBindings.rows[0]!.id
     const physicalRoot = join(root, userId, 'workspace', created.directory_name)
+    assert.equal((await stat(physicalRoot)).mode & 0o777, 0o700, '新建工作区仅对所属用户开放')
+    await chmod(physicalRoot, 0o750)
     await mkdir(join(physicalRoot, '子目录', '空目录'), { recursive: true })
     await writeFile(join(physicalRoot, '根文件.txt'), '根文件')
     await writeFile(join(physicalRoot, '子目录', '文件.txt'), '子目录文件')
@@ -87,6 +83,7 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
     await pool.query('INSERT INTO terminal_sessions(id,owner_id,workspace_id,status) VALUES (\'pty-1\',$1,$2,\'running\')', [userId, bindingId])
 
     const listed = await operations.list(userId)
+    assert.equal((await stat(physicalRoot)).mode & 0o777, 0o750, '列出工作区不得重设已有目录权限')
     assert.equal(listed.length, 1)
     const listedCreated = listed.find((item) => item.id === created.id)!
     assert.deepEqual(
@@ -110,7 +107,6 @@ test('PostgreSQL Workspace Directory CRUD 保持归属、计数、绑定和删�
       [2, 2, 1, 1],
     )
 
-    assert.ok(prepared.includes(physicalRoot))
     failTermination = true
     await assert.rejects(operations.delete(userId, created.id), /PTY termination failed/)
     assert.equal((await pool.query('SELECT deleted_at FROM workspace_directories WHERE id=$1', [created.id])).rows[0]!.deleted_at, null)

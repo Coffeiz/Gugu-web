@@ -5,6 +5,6 @@
     "owner": "apps/ui/forms",
     "productionEntry": "apps/ui/src 全站 Vue 模板",
     "keyBehavior": "字段标题不得通过 label 语义意外聚焦文本输入控件",
-    "ci": "test:fast"
+    "ci": "frontend"
   }
 }

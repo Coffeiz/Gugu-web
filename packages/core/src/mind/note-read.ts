@@ -21,7 +21,7 @@ export function createSqlMindNoteReader(db: Kysely<Database>, backend: Backend) 
       const row = await db.selectFrom('mind_nodes').selectAll().where('id', '=', noteId).where('user_id', '=', ownerId(raw)).where('kind', '=', 'note').where('deleted_at', 'is', null).executeTakeFirst()
       return row ? mindNodeReadResponse(row) : null
     },
-    /** 供可信索引重建读取；覆盖 Python 的 note/suggestion，包含分词版本所需字段。 */
+    /** 供可信索引重建读取；覆盖 note/suggestion，包含分词版本所需字段。 */
     async listForRag(raw:string, id:number|null, signal?:AbortSignal) {
       signal?.throwIfAborted()
       const owner=ownerId(raw)
@@ -41,12 +41,12 @@ type NodeRow = Selectable<MindNodeTable>
 type RelationRow = Selectable<MindRelationTable>
 type Reference = {ref_type:string;ref_id:number|string;label:string|null;path?:string}
 
-/** Python物理行规则（含CRLF和Unicode分隔符），供引用解析与原始行号共用。 */
+/** 物理行规则（含CRLF和Unicode分隔符），供引用解析与原始行号共用。 */
 export function physicalLines(text:string):string[]{
   return text.match(/[^\n\r\v\f\x1c-\x1e\x85\u2028\u2029]*(?:\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]|$)/gu)?.filter(Boolean)??[]
 }
 function lineText(line:string){return line.replace(/(?:\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029])$/u,'')}
-/** 与Python提取器同样忽略围栏、任意长度行内代码、奇数反斜线转义；顺序去重。 */
+/** 忽略围栏、任意长度行内代码、奇数反斜线转义；顺序去重。 */
 export function extractMindReferences(markdown:string):Array<{type:string;id:number|string}>{
   const lines:string[]=[];let fence:string|undefined
   for(const line of physicalLines(markdown)){
@@ -97,7 +97,7 @@ export function createAgentMindReader(db:Kysely<Database>,backend:Backend,
     signal?.throwIfAborted()
     const ids=matches.map(row=>Number(row.id)),empty={related:[] as Record<string,unknown>[],references:new Map<number,Reference[]>()}
     if(!ids.length)return empty
-    // 沿用Python当前list_node_relations语义：不根据canvas可见性或关系deleted_at另加筛选，端点必须存活且同owner。
+    // 读取节点关系时：不根据canvas可见性或关系deleted_at另加筛选，端点必须存活且同owner。
     const relations:RelationRow[]=await tx.selectFrom('mind_relations').selectAll().where('user_id','=',owner)
       .where(eb=>eb.or([eb('src_node_id','in',ids),eb('dst_node_id','in',ids)])).orderBy('created_at','desc').execute()
     const neighborIds=[...new Set(relations.flatMap(row=>[Number(row.src_node_id),Number(row.dst_node_id)]))]

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { agentCommandMenu } from '../../../src/agent/commands/menu.js'
 
-it('返回 Python 规范命令的完整目录及插入文本，调用方修改不会污染下次读取', () => {
+it('返回规范命令的完整目录及插入文本，调用方修改不会污染下次读取', () => {
   const menu = agentCommandMenu()
   expect(menu).toEqual([
     { command: '/stop', label: '停止当前任务', description: '立即停止正在进行的任务', insert: '/stop' },

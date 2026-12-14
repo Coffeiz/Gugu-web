@@ -1,4 +1,4 @@
-import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
+import { initializeTestDatabase } from '../../helpers/postgres.js'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { Pool } from 'pg'
-import { createPostgresRuntime, tablesSql } from '@gugu/core/data'
+import { createPostgresRuntime } from '@gugu/core/data'
 import { createAgentInteractionDescription, createAgentRunner, processOneInteraction, type AgentRunnerPorts } from '@gugu/core/agent'
 import { createPostgresTrustedIntentStore } from '../../../src/modules/agent/interactions/intents.js'
 import { createWebAgentConfirmationAuthorization, createWebAgentToolConfirmation } from '../../../src/modules/agent/tools/confirm.js'
@@ -50,35 +50,29 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
   const scope = { identity, roundId: '1', signal, resolution: null,
     async execute(): Promise<never> { throw new Error('通用执行端口不应被用来绕过 Bubblewrap') } }
   try {
-    await pool.query(`${tablesSql('postgres').receipts};
-      CREATE TABLE users(id uuid PRIMARY KEY,security_version integer,is_active boolean,account_status text);
-      CREATE TABLE user_preferences(user_id uuid,data_json jsonb);
-      CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid,active_run_id text,workspace_id integer);
-      CREATE TABLE workspaces(id integer PRIMARY KEY,user_id uuid,name text,kind text,project_id integer,directory_id integer,enabled boolean);
-      CREATE TABLE workspace_directories(id integer PRIMARY KEY,user_id uuid,directory_name text,is_default boolean,deleted_at timestamptz);
-      CREATE TABLE filesystem_authorization_grants(id integer,user_id uuid,subject_type text,subject_id text,scope text,permission text,revoked_at timestamptz,expires_at timestamptz);
-      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,token text,fence bigint,lease_expires_at timestamptz);
-      CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
-      CREATE TABLE agent_interaction_intents(user_id uuid,session_id integer,run_id text,interaction_id text,tool_call_id text,
-        ciphertext text,nonce text,encrypted_data_key text,key_version integer,expires_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,interaction_id));
-      CREATE TABLE agent_run_interaction_receipts(user_id uuid,session_id integer,run_id text,receipt text);
-      CREATE TABLE agent_interaction_bindings(user_id uuid,session_id integer,run_id text,prompt_id integer,interaction_id text,tool_call_id text);
-      CREATE TABLE agent_interaction_resumes(user_id uuid,session_id integer,run_id text,prompt_id integer,interaction_id text,receipt text);
-      CREATE TABLE interaction_prompts(id integer,user_id uuid,session_id integer,kind text,status text,expires_at timestamptz,schema_json jsonb);
-      CREATE TABLE interaction_actions(prompt_id integer,status text,option_id text,action_type text,context_json jsonb,expires_at timestamptz)`)
-    for (const id of [identity.ownerId, other]) {
-      await mkdir(join(scratch, id, 'workspace/default'), { recursive: true })
-      await pool.query("INSERT INTO users VALUES ($1,1,true,'active')", [id])
+    await initializeTestDatabase(pool, identity.ownerId, other)
+    for (const id of [identity.ownerId, other]) await mkdir(join(scratch, id, 'workspace/default'), { recursive: true })
+    // 使用真实迁移约束，调度、会话和触发消息必须属于同一个用户。
+    async function selectRun(current: ShellLease) {
+      const { ownerId, sessionId, runId } = current.identity
+      await pool.query('INSERT INTO conversation_sessions(id,user_id,workspace_id,active_run_id) VALUES ($1,$2,1,$3)', [sessionId, ownerId, runId])
+      await pool.query("INSERT INTO conversation_messages(id,session_id,conversation_seq,role,content) VALUES ($1,$1,1,'user','合成任务')", [sessionId])
+      await pool.query(`INSERT INTO agent_run_dispatch(user_id,session_id,run_id,state,message_id,nonce,payload,request_expires_at,token,fence,lease_expires_at)
+        VALUES ($1,$2,$3,'selected',$2,'','',now()+interval '5 minutes',$4,1,now()+interval '5 minutes')`,
+      [ownerId, sessionId, runId, current.token])
     }
-    const content = join(scratch, identity.ownerId, 'workspace/default', 'notes.txt')
+    const workspaceFile = join(scratch, identity.ownerId, 'workspace/default', 'notes.txt')
+    const content = join(scratch, identity.ownerId, '个人文件', 'notes.txt')
     const neighbor = join(scratch, other, 'workspace/default', 'notes.txt')
-    await writeFile(content, 'owner\n')
+    await writeFile(workspaceFile, 'owner\n')
     await writeFile(neighbor, 'other\n')
-    await pool.query('INSERT INTO conversation_sessions VALUES (1,$1,$2,1)', [identity.ownerId, identity.runId])
-    await pool.query("INSERT INTO workspaces VALUES (1,$1,'默认','directory',NULL,NULL,1,true)", [identity.ownerId])
-    await pool.query("INSERT INTO workspace_directories VALUES (1,$1,'default',true,NULL)", [identity.ownerId])
-    await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,1,$2,'selected',$3,1,CURRENT_TIMESTAMP+interval '5 minutes')", [identity.ownerId, identity.runId, lease.token])
-    await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,$2,CURRENT_TIMESTAMP+interval '5 minutes')", [identity.ownerId, identity.runId])
+    await pool.query("INSERT INTO workspace_directories(id,user_id,name,directory_name,is_default) VALUES (1,$1,'默认','default',true)", [identity.ownerId])
+    await pool.query("INSERT INTO workspaces(id,user_id,name,kind,directory_id,enabled) VALUES (1,$1,'默认','directory',1,true)", [identity.ownerId])
+    await selectRun(lease)
+    await pool.query(`INSERT INTO agent_run_leases(user_id,session_id,run_id,token,fence,expires_at,created_at,updated_at)
+      VALUES ($1,1,$2,$3,1,now()+interval '5 minutes',now(),now())`, [identity.ownerId, identity.runId, lease.token])
+    await pool.query(`INSERT INTO agent_run_checkpoints(user_id,session_id,run_id,version,sequence,status,phase,nonce,payload,created_at,updated_at)
+      VALUES ($1,1,$2,1,1,'running','tools','','',now(),now())`, [identity.ownerId, identity.runId])
     const intents = createPostgresTrustedIntentStore(() => 'synthetic-shell-master', 1)
     let adminSystemEnabled = false
     const read = createAgentShellSnapshotReader(pool, core.db, async () => ({
@@ -120,27 +114,30 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     const personalFile = join(scratch, identity.ownerId, '个人文件/keep.txt')
     await writeFile(personalFile, 'keep\n')
     await t.test('技能目录以只读方式映射，不能修改技能文件', async () => {
-      const skills = join(scratch, identity.ownerId, '.agent/skills/example')
+      const skills = join(scratch, identity.ownerId, '.agent/skills/user/example')
       await mkdir(skills, { recursive: true })
       await writeFile(join(skills, 'SKILL.md'), '合成技能正文')
       const mounts = createTerminalWorkspaceMounts(pool, core.db, scratch)
       const execute = async (command: string) => executeBubblewrapShell(rootfs!,
         await mounts(identity.ownerId, 1, false, '.'), { command, timeout: 5, maxOutputChars: 1000 }, true, signal)
-      const readSkill = await execute('cat /workspace/.agent/skills/example/SKILL.md')
+      const readSkill = await execute('cat /skills/user/example/SKILL.md')
       assert.equal(readSkill.ok, true)
       assert.equal(readSkill.stdout, '合成技能正文')
-      const writeSkill = await execute('printf changed > /workspace/.agent/skills/example/SKILL.md')
+      const writeSkill = await execute('printf changed > /skills/user/example/SKILL.md')
       assert.equal(writeSkill.ok, false)
       assert.equal(await readFile(join(skills, 'SKILL.md'), 'utf8'), '合成技能正文')
     })
     await symlink('/personal/keep.txt', join(scratch, identity.ownerId, 'workspace/default/personal.txt'))
-    await pool.query(`INSERT INTO filesystem_authorization_grants VALUES (1,$1,'session','1','user_sandbox','read_write',NULL,NULL)`, [identity.ownerId])
+    const grantFiles = (sessionId: string) => pool.query(`INSERT INTO filesystem_authorization_grants
+      (user_id,subject_type,subject_id,scope,permission,granted_at,created_at,updated_at)
+      VALUES ($1,'session',$2,'user_sandbox','read_write',now(),now(),now())`, [identity.ownerId, sessionId])
+    await grantFiles('1')
     const protectedWrite = await dispatch({ id: 'protected-write', name: 'shell', input: { command: 'printf other > /personal/keep.txt' } }, scope)
     assert.equal(protectedWrite.kind, 'waiting')
     const redirected = await dispatch({ id: 'linked-write', name: 'shell', input: { command: 'printf other > personal.txt' } }, scope)
     assert.ok(redirected.kind === 'completed' && !redirected.successful)
     assert.equal(await readFile(personalFile, 'utf8'), 'keep\n')
-    await pool.query('DELETE FROM filesystem_authorization_grants WHERE id=1')
+    await writeFile(content, 'owner\n')
     const systemProbe = { id: 'system-gates', name: 'shell', input: { command: 'pwd', scope: 'system' } }
     const assertSystemDenied = async () => {
       const denied = await dispatch(systemProbe, scope)
@@ -151,21 +148,22 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     adminSystemEnabled = true
     await assertSystemDenied()
     adminSystemEnabled = false
-    await pool.query("INSERT INTO user_preferences VALUES ($1, '{\"shell_system_enabled\":true}')", [identity.ownerId])
+    await pool.query("INSERT INTO user_preferences(user_id,data_json) VALUES ($1, '{\"shell_system_enabled\":true}')", [identity.ownerId])
     await assertSystemDenied()
-    const call = { id: 'shell-write', name: 'shell', input: { command: 'printf "confirmed\\n" >> notes.txt 2>/dev/null' } }
+    // 独立工作区内的简单写入无需确认。个人文件需要有效授权和本次写入确认。
+    const call = { id: 'shell-write', name: 'shell', input: { cwd: '/personal', command: 'printf "confirmed\\n" >> notes.txt 2>/dev/null' } }
     const waiting = await dispatch(call, scope)
     assert.ok(waiting.kind === 'waiting', JSON.stringify(waiting))
     assert.equal(await readFile(content, 'utf8'), 'owner\n')
     const interaction = waiting.interaction.id
     const code = 'synthetic-code'
-    await pool.query('INSERT INTO agent_interaction_bindings VALUES ($1,1,$2,9,$3,$4)', [identity.ownerId, identity.runId, interaction, call.id])
-    await pool.query("INSERT INTO agent_interaction_resumes VALUES ($1,1,$2,9,$3,'web-prompt:9')", [identity.ownerId, identity.runId, interaction])
-    await pool.query("INSERT INTO agent_run_interaction_receipts VALUES ($1,1,$2,'web-prompt:9')", [identity.ownerId, identity.runId])
-    await pool.query("INSERT INTO interaction_prompts VALUES (9,$1,1,'confirm','resolved',CURRENT_TIMESTAMP+interval '2 minutes',$2)", [identity.ownerId,
+    await pool.query("INSERT INTO interaction_prompts(id,user_id,session_id,kind,status,expires_at,schema_json) VALUES (9,$1,1,'confirm','resolved',now()+interval '2 minutes',$2)", [identity.ownerId,
       { context: { confirm_code: code }, resolved_result: { status: 'confirmed', option_id: 'confirm', confirm: true } }])
-    await pool.query("INSERT INTO interaction_actions VALUES (9,'consumed','confirm','confirm',$1,CURRENT_TIMESTAMP+interval '2 minutes')",
+    await pool.query("INSERT INTO interaction_actions(prompt_id,status,option_id,action_type,context_json,expires_at,token_hash) VALUES (9,'consumed','confirm','confirm',$1,now()+interval '2 minutes','synthetic')",
       [{ tool_call_id: call.id, tool_name: 'shell', confirm_code: code }])
+    await pool.query('INSERT INTO agent_interaction_bindings(user_id,session_id,run_id,prompt_id,interaction_id,tool_call_id) VALUES ($1,1,$2,9,$3,$4)', [identity.ownerId, identity.runId, interaction, call.id])
+    await pool.query("INSERT INTO agent_interaction_resumes(user_id,session_id,run_id,prompt_id,interaction_id,receipt,created_at) VALUES ($1,1,$2,9,$3,'web-prompt:9',now())", [identity.ownerId, identity.runId, interaction])
+    await pool.query("INSERT INTO agent_run_interaction_receipts(user_id,session_id,run_id,receipt,created_at) VALUES ($1,1,$2,'web-prompt:9',now())", [identity.ownerId, identity.runId])
     const resume = { ...scope, resolution: { interactionId: interaction, receiptId: 'web-prompt:9', status: 'confirmed' as const, value: {} } }
     const tampered = await dispatch({ ...call, input: { command: 'echo altered >> notes.txt' } }, resume)
     assert.ok(tampered.kind === 'completed' && !tampered.successful)
@@ -175,6 +173,9 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     assert.ok(replay.kind === 'completed' && !replay.successful)
     assert.equal(await readFile(content, 'utf8'), 'owner\nconfirmed\n')
     assert.equal(await readFile(neighbor, 'utf8'), 'other\n')
+    assert.equal(await readFile(workspaceFile, 'utf8'), 'owner\n')
+    // 本例手动续跑过了，不能让下方的真实恢复队列再次领取这条任务。
+    await pool.query('UPDATE agent_interaction_resumes SET completed_at=now() WHERE user_id=$1 AND run_id=$2', [identity.ownerId, identity.runId])
     await t.test('确认后的 rm 回收真实磁盘文件，复用文件库恢复，脚本不能绕过', async () => {
       const mounts = createTerminalWorkspaceMounts(pool, core.db, scratch)
       const execute = async (command: string) => executeBubblewrapShell(rootfs!,
@@ -201,24 +202,6 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     await t.test('网页确认动作经 Redis 写入恢复队列，模型收到真实 Shell 结果', {
       skip: !redisUrl && '需要隔离 Redis',
     }, async () => {
-      await pool.query(`
-        ALTER TABLE conversation_sessions ADD COLUMN execution_state text NOT NULL DEFAULT 'idle';
-        ALTER TABLE agent_run_leases ADD COLUMN token text, ADD COLUMN fence bigint,
-          ADD COLUMN created_at timestamptz, ADD COLUMN updated_at timestamptz, ADD PRIMARY KEY(user_id,session_id);
-        ALTER TABLE agent_run_interaction_receipts ADD COLUMN created_at timestamptz, ADD PRIMARY KEY(user_id,session_id,run_id,receipt);
-        ALTER TABLE agent_interaction_bindings ADD PRIMARY KEY(prompt_id);
-        ALTER TABLE agent_interaction_resumes ADD COLUMN created_at timestamptz, ADD COLUMN completed_at timestamptz,
-          ADD COLUMN claim_token text, ADD COLUMN claim_expires_at timestamptz, ADD PRIMARY KEY(user_id,session_id,run_id,prompt_id);
-        ALTER TABLE interaction_prompts ADD COLUMN title text, ADD COLUMN body text, ADD COLUMN created_at timestamptz, ADD COLUMN resolved_at timestamptz;
-        ALTER TABLE interaction_prompts ADD PRIMARY KEY(id);
-        ALTER TABLE interaction_prompts ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY;
-        ALTER TABLE interaction_actions ADD COLUMN id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-          ADD COLUMN token_hash text, ADD COLUMN consumed_at timestamptz, ADD COLUMN consumed_event_id text, ADD COLUMN created_at timestamptz;
-        CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
-        CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,version bigint,sequence bigint,status text,phase text,nonce bytea,payload bytea,created_at timestamptz,updated_at timestamptz,PRIMARY KEY(user_id,session_id,run_id));
-      ${checkpointContextSql};
-        CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz,acknowledged_at timestamptz,PRIMARY KEY(user_id,session_id,run_id,event_id),UNIQUE(user_id,session_id,run_id,sequence));
-      `)
       await pool.query('UPDATE users SET is_active=TRUE WHERE id=$1', [identity.ownerId])
       const store = createPostgresAgentRunStore<string[]>(pool, 'synthetic-run-key', { async writeHistory() {} })
       const queue = createPostgresInteractionResumeQueue(pool)
@@ -236,8 +219,8 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
       async function exercise(sessionId: string, input: { command: string; scope?: 'system'; cwd?: string }, expectedStdout: string, expectedFile: string) {
         const nextIdentity = { ...identity, sessionId, runId: randomUUID() }
         const nextLease = { ...lease, identity: nextIdentity, token: randomUUID() }
-        await pool.query('INSERT INTO conversation_sessions(id,user_id,workspace_id) VALUES ($2,$1,1)', [identity.ownerId, sessionId])
-        await pool.query("INSERT INTO agent_run_dispatch VALUES ($1,$4,$2,'selected',$3,1,CURRENT_TIMESTAMP+interval '5 minutes')", [identity.ownerId, nextIdentity.runId, nextLease.token, sessionId])
+        await selectRun(nextLease)
+        if (input.scope !== 'system') await grantFiles(sessionId)
         const nextCall = { id: 'shell-resume', name: 'shell', input }
         const beforeConfirmation = await readFile(content, 'utf8')
         let providerRounds = 0
@@ -285,7 +268,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
         assert.equal(providerRounds, 2)
         assert.equal(await readFile(content, 'utf8'), expectedFile)
       }
-      await exercise('2', { command: 'printf "resume\\n" | tee -a notes.txt 2>/dev/null' }, 'resume\n', 'owner\nconfirmed\nresume\n')
+      await exercise('2', { cwd: '/personal', command: 'printf "resume\\n" >> notes.txt; printf "resume\\n"' }, 'resume\n', 'owner\nconfirmed\nresume\n')
       adminSystemEnabled = true
       await writeFile(join(scratch, 'system-only.txt'), 'service-data\n')
       await exercise('3', { command: 'cat system-only.txt 2>/dev/null', cwd: scratch, scope: 'system' },

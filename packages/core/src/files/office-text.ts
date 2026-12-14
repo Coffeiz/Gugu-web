@@ -487,7 +487,7 @@ async function extractPdf(bytes: Uint8Array): Promise<string> {
 }
 
 /**
- * Extract Office text with the same byte, row, column, shape, and character bounds as Python doctext.
+ * 提取 Office 正文时限制字节、行、列、形状和字符数。
  * Extraction is bounded before text reaches an Agent context.
  */
 export async function extractOfficeText(input: Uint8Array, extension: string): Promise<string> {

@@ -1,0 +1,44 @@
+name: ui
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    env:
+      VITE_USE_LOCAL_RUNTIME: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: ./.github/actions/setup-runtime
+      - name: Install frontend dependencies
+        run: pnpm install --filter gugu-web... --frozen-lockfile
+
+      - name: Check UI layer dependencies
+        run: pnpm --filter gugu-web run check:layers
+
+      - name: Typecheck
+        run: pnpm --filter gugu-web run typecheck
+
+      - name: Strict typecheck
+        run: pnpm --filter gugu-web run typecheck:strict
+
+      - name: Unit tests
+        run: pnpm --filter gugu-web run test:run
+
+      - name: Build
+        run: pnpm --filter gugu-web run build
+
+      - name: Failure classification summary
+        if: failure()
+        run: |
+          {
+            echo '### CI 失败分类'
+            echo '- 环境失败：依赖安装、Runtime checkout 或构建环境步骤。'
+            echo '- 代码/测试失败：类型检查、单元测试或构建步骤。'
+            echo '- 测试分类错误：测试元数据或边界检查步骤。'
+          } >> "$GITHUB_STEP_SUMMARY"

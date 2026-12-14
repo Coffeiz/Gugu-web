@@ -179,9 +179,10 @@ test('Web RAG resource factory 将 search_conversations 与 owner read_knowledge
     assert.equal(queryCalls, 0, '重建阶段绑定 Provider 不得在 Harness 激活 dispatch lease 前访问 RAG 授权')
     const identity = lease.identity
     const definitions = await resources.preparation.configuration(identity, new AbortController().signal)
-    assert.deepEqual(definitions.toolNames, ['search_conversations', 'search_memory', 'use_skill', 'list_skills', 'list_contacts', 'list_projects', 'search_tools', 'read_knowledge', 'save_knowledge', 'update_knowledge', 'create_contact', 'update_contact', 'create_event', 'update_event'])
+    const expectedTools = ['create_contact', 'create_event', 'list_contacts', 'list_projects', 'list_skills', 'read_knowledge', 'save_knowledge', 'search_conversations', 'search_memory', 'search_tools', 'update_contact', 'update_event', 'update_knowledge', 'use_skill']
+    assert.deepEqual([...definitions.toolNames].sort(), expectedTools)
     const visibleTools = await resources.toolRegistry.capabilities(identity)
-    assert.deepEqual(visibleTools.map(tool => tool.name).sort(), ['create_contact', 'create_event', 'list_contacts', 'list_projects', 'list_skills', 'read_knowledge', 'save_knowledge', 'search_conversations', 'search_memory', 'search_tools', 'update_contact', 'update_event', 'update_knowledge', 'use_skill'])
+    assert.deepEqual(visibleTools.map(tool => tool.name).sort(), expectedTools)
     const skillResult = await resources.toolRegistry.tools.dispatch({ id: 'load-skill', name: 'use_skill', input: { id: 'S1' } }, {
       identity, roundId: '1', signal: new AbortController().signal, loadedSkills: {}, resolution: null,
       execute: async () => { throw new Error('Skill 加载不能执行宿主命令') },

@@ -25,7 +25,7 @@ describe('Telegram MarkdownV2 回复格式与安全分片', () => {
   ])('危险或无效链接 %s 不成为活动Markdown链接', (url, expected) => {
     const formatted = telegramMarkdownV2(`[unsafe](${url})`)
     expect(formatted).not.toContain('[unsafe](')
-    // 按 Python 的可见降级文本逐字对照，不把链接恢复成可点击格式。
+    // 按标准的可见降级文本逐字对照，不把链接恢复成可点击格式。
     expect(formatted).toBe(expected)
   })
 

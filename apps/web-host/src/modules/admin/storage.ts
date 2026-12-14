@@ -53,7 +53,7 @@ export function createPostgresAdminStorageSnapshotQuery(pool: Pick<Pool, 'query'
   return async (sql, values) => (await pool.query(sql, values as never[])).rows as AdminStorageSnapshotRow[]
 }
 
-/** 与 Python shutil.disk_usage 一样区分实际已用和调用者可用空间。 */
+/** 区分实际已用空间和调用方可用空间。 */
 export function diskUsageForStorage(storage: StorageLocation): StorageDiskUsage | null {
   try {
     const stats = statfsSync(resolve(storage.localPath), { bigint: true })

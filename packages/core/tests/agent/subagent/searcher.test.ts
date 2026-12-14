@@ -146,7 +146,7 @@ it.each([
 const unexpected = async (): Promise<never> => { throw new Error('测试必须从普通 Runner 的工具端口执行') }
 const toolContracts: ReturnType<typeof createSubagentService> = {
   spawn: unexpected, send: unexpected, sendToParent: unexpected, wait: unexpected, waitInbox: unexpected,
-  inspect: unexpected, cancel: unexpected, cancelChildren: unexpected, catalog: unexpected,
+  snapshot: unexpected, inspect: unexpected, cancel: unexpected, cancelChildren: unexpected, catalog: unexpected,
 }
 
 it('父 Run 未调用 wait，子 Agent 的 final 仍在下一次模型调用前一次性交付', async () => {

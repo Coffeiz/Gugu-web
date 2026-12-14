@@ -25,7 +25,7 @@ test('MCP状态按默认/环境JSON/嵌套环境/override优先级热读，不�
  }finally{await rm(root,{recursive:true,force:true})}
 })
 
-test('MCP limits follow Python env and override precedence and hot reload',async()=>{
+test('MCP limits follow env and override precedence and hot reload',async()=>{
  const root=await mkdtemp(join(tmpdir(),'gugu-mcp-settings-')),path=join(root,'config.json')
  try{
   await writeFile(path,'{}')

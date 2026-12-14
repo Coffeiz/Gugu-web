@@ -13,7 +13,7 @@ function decrypt(key:Uint8Array,nonce:Uint8Array,cipher:Buffer,aad:Uint8Array):B
  return Buffer.concat([reader.update(cipher.subarray(0,-16)),reader.final()])
 }
 
-/** 兼容Python GUGUPV1分块AEAD；每个块通过认证后才输出，不落明文临时文件。 */
+/** GUGUPV1分块AEAD；每个块通过认证后才输出，不落明文临时文件。 */
 export async function openPortableArchive(source:PortableArchiveSource,secretKey:string,context:string){
  if(!Number.isSafeInteger(source.size)||source.size<headerSize+16)throw new Error('加密归档头部不完整')
  const footer=await exact(source,source.size-16,16)

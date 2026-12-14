@@ -4,7 +4,7 @@ import SQLite from 'better-sqlite3'
 import { Kysely, SqliteDialect } from 'kysely'
 import { createTerminalMetricsReader, terminalPageAccess } from '../../src/terminals/metrics.js'
 
-test('terminal metrics aggregate only the owner’s records using Python response fields', async () => {
+test('terminal metrics aggregate only the owner’s records using response fields', async () => {
   const native = new SQLite(':memory:')
   const db = new Kysely<Record<string, never>>({ dialect: new SqliteDialect({ database: native }) })
   try {
@@ -16,7 +16,7 @@ test('terminal metrics aggregate only the owner’s records using Python respons
   } finally { await db.destroy() }
 })
 
-test('terminal page access matches Python shell gates and handles malformed preference payloads fail closed by capability', () => {
+test('terminal page access matches shell gates and handles malformed preference payloads fail closed by capability', () => {
   const settings = { sandboxReady: true, terminalMode: 'auto', shellEnabled: true, shellSystemEnabled: true }
   assert.deepEqual(terminalPageAccess({ shell_enabled: false, shell_system_enabled: true }, settings), { allowed: true, reason: '允许访问终端' })
   assert.deepEqual(terminalPageAccess({ shell_enabled: false }, settings), { allowed: false, reason: '用户未开启 Shell' })

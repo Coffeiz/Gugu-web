@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { normalizeTelegramCommand, normalizeTelegramMessage, telegramEntityText } from '../src/platforms/telegram/message.ts'
+import { normalizeTelegramCommand, normalizeTelegramMessage, telegramEntityText } from '../dist/platforms/telegram/message.js'
 
 const options = { botId: '41', ownerId: 'owner-1', botUsername: 'gugu_bot', botPlatformId: '9001' }
 type Message = Record<string, unknown>
@@ -10,7 +10,7 @@ const message = (text = '你好', extra: Message = {}): Message => ({
 })
 const parse = (value: Message, selected = options) => normalizeTelegramMessage({ update_id: 91, message: value }, selected)
 
-describe('Telegram 入站解析保留 Python 消息契约', () => {
+describe('Telegram 入站解析保留消息契约', () => {
   it('私聊身份、原始文本和时间原样投影，不推断所有者权限', () => {
     assert.partialDeepStrictEqual(parse(message()), {
       platform: 'telegram', channel_id: '41', bot_id: '41', owner_user_id: 'owner-1', chat_type: 'c2c',
@@ -116,10 +116,10 @@ describe('Telegram 入站解析保留 Python 消息契约', () => {
     assert.equal(parse(message('合成消息', { entities: [{ type: 'text_mention' }] }))?.has_unresolved_mention, true)
   })
 
-  it('caption实体与原生命令事实保留Python空实体列表优先语义', () => {
+  it('caption实体与原生命令事实保留空实体列表优先语义', () => {
     // native mention 使用 entities or caption_entities；attention 则保留显式空 entities。
     assert.partialDeepStrictEqual(parse(message('', { caption: '@gugu_bot', document: { file_id: 'doc' }, caption_entities: [{ type: 'mention', offset: 0, length: 9 }] })), { native_bot_mentioned: true, bot_mentioned: true, mentions_other_bot: false })
-    // Python 仅在整条文本以斜杠开头时拒绝定向命令，正文引用仍保留。
+    // 仅在整条文本以斜杠开头时拒绝定向命令，正文引用仍保留。
     assert.partialDeepStrictEqual(parse(message('嗨 /help@other_bot', { entities: [{ type: 'bot_command', offset: 2, length: 15 }] })), { text: '嗨 /help@other_bot', bot_mentioned: false, mentions_other_bot: true, telegram_command: null })
   })
 

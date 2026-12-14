@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createApp } from '../../src/app.js'
 
-test('GET /api/v1/site-config is public and preserves Python defaults', async () => {
+test('GET /api/v1/site-config is public and preserves defaults', async () => {
   const app = createApp({ appName: 'Gugu', isReady: async () => true })
   try {
     const response = await app.inject({ method: 'GET', url: '/api/v1/site-config' })

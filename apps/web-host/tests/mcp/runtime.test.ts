@@ -132,7 +132,7 @@ test('禁用时不外连；重连先关闭旧连接，调用复用当前 owner r
  assert.equal(f.stats().transportClosed,2)
 })
 
-test('MCP reconnect keeps the Python total_loaded response field on success and failure',async()=>{
+test('MCP reconnect keeps the total_loaded response field on success and failure',async()=>{
  const successful=fixture()
  assert.deepEqual(await successful.service.reconnect(owner,server),{
   ok:true,state:'ok',tool_count:1,tool_names:['mcp_gaode_geocode'],error:null,total_loaded:1,
@@ -171,7 +171,7 @@ test('HTTP runtime 首次连接失败后可重试并清除已恢复的错误状�
  await service.close()
 })
 
-test('MCP 工具执行只调用当前 owner 已发现的原名工具并投影 Python 兼容文本',async()=>{
+test('MCP 工具执行只调用当前 owner 已发现的原名工具并投影兼容文本',async()=>{
  const f=fixture()
  const controller=new AbortController()
  assert.deepEqual(await f.service.dispatch(owner,server,'mcp_gaode_geocode',{address:'杭州'},controller.signal),{result:'called:geocode:杭州'})
@@ -237,7 +237,7 @@ test('MCP 工具调用拒绝非对象参数，不向 server 发起 tools/call',a
  await f.service.close()
 })
 
-test('MCP 工具调用按 Python 错误契约拒绝缺失或非法字段，不外呼 tools/call',async()=>{
+test('MCP 工具调用按错误契约拒绝缺失或非法字段，不外呼 tools/call',async()=>{
  const f=fixture()
  const missing=await f.service.dispatch(owner,server,'mcp_gaode_geocode',{})
  const short=await f.service.dispatch(owner,server,'mcp_gaode_geocode',{address:'杭'})

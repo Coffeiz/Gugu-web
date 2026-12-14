@@ -40,7 +40,7 @@ test('分析四接口均校验管理员身份，支持过滤并拒绝错误布�
  }finally{await app.close()}
 })
 import {readAnalyticsSummary} from '../../../src/modules/admin/analytics.js'
-test('summary保留Python四位偶数舍入，1/32不向上偏移',async()=>{
+test('summary保留四位偶数舍入，1/32不向上偏移',async()=>{
  const result=await readAnalyticsSummary(async()=>({rows:[{summary:{users:{total:32},im_bots:{users_with_bot:1},funnel:{cohort_7d:32,retained_7d:1,cohort_30d:0,retained_30d:0}}}]}),new Date(),new Date(),false,false)
  assert.equal(result.im_bots!.adoption_rate,0.0312);assert.equal(result.funnel!.retention_7d,0.0312)
 })

@@ -32,7 +32,7 @@ describe('真实工具注册器同轮并发计划', () => {
     expect(await registry.tools.plan!(calls, identity)).toEqual({ mode: 'parallel', maxConcurrency: 5,
       serialCallIds: ['dangerous', 'parse', 'missing', 'array', 'null', 'ask', 'mcp', 'interactive', 'disabled'] })
     expect(authorize).not.toHaveBeenCalled(); expect(validate).not.toHaveBeenCalled()
-    // Node危险工具尚未开放，保持串行拒绝；这不同于Python已可用危险工具的并发资格。
+    // 未开放的危险工具必须串行拒绝，不得按可用工具并发执行。
     const scope: ToolScope = { identity, roundId: 'round', signal: new AbortController().signal, execute: vi.fn(), resolution: null }
     expect(await registry.tools.dispatch(call('dangerous', 'dangerous'), scope)).toMatchObject({ successful: false, executed: false })
   })

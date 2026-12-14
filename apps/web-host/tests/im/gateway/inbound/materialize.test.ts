@@ -37,7 +37,7 @@ async function fixture() {
     throw new Error('未识别的查询契约')
   } } as unknown as Pick<Pool, 'query'>
   async function add(kind: string, ext: string, mime: string, bytes: Uint8Array, id = 'synthetic-attachment') {
-    const key = `${owner}/.chat_staging/${id}.${ext}`
+    const key = `${owner}/.chat_attachments/${id}.${ext}`
     await mkdir(path.dirname(path.join(directory, key)), { recursive: true })
     await writeFile(path.join(directory, key), bytes)
     attachments.push({ attach_id: id, name: '合成附件', ext, mime, kind, size: bytes.length, storage_key: key,
@@ -290,7 +290,7 @@ test('跨owner/run/锚点、未claim附件、错误群scope和伪造storage_key�
     attachment.extra.im_ingress_scope = 'other-group'
     await assert.rejects(f.create().materialize(identity, current()), ImMessageMaterializationError)
     attachment.extra.im_ingress_scope = imAttachmentScopeKey(scope)
-    f.overrideStorage('00000000-0000-4000-8000-000000000102/.chat_staging/private.png')
+    f.overrideStorage('00000000-0000-4000-8000-000000000102/.chat_attachments/private.png')
     await assert.rejects(f.create().materialize(identity, current()), ImMessageMaterializationError)
     f.overrideStorage(attachment.storage_key); attachment.message_id = 99
     await assert.rejects(f.create().materialize(identity, current()), ImMessageMaterializationError)

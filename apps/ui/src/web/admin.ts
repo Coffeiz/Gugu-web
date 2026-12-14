@@ -1,3 +1,4 @@
+import { startConsoleBanner } from '@/utils/consoleBanner'
 import { pathFileAccessKey } from '@/services/pathFileAccess'
 import { pathFilesApi } from '@/services/api'
 import { scheduleAccessKey } from '@/services/scheduleAccess'
@@ -22,6 +23,7 @@ import Icon from '@/components/common/icons/Icon.vue'
 import { i18n } from '@/i18n'
 
 initializeTheme('dark', 'glass', 'neutral')
+startConsoleBanner('Web Host')
 
 const app = createApp(AdminApp)
 

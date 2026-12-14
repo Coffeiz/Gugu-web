@@ -47,7 +47,7 @@ async function cleanCandidate(client: PoolClient, row: Candidate, storage: Reten
   return { artifacts, cleaned: true }
 }
 
-/** 按 Python UndoService.cleanup_expired 的语义删除过期正文；失败记录保持可重试。 */
+/** 删除过期正文；失败记录保持可重试。 */
 export async function cleanupExpiredUndoArtifacts(
   pool: Pick<Pool, 'connect'>,
   storage: RetentionStorage,

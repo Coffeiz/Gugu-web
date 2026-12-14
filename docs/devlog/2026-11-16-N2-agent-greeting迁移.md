@@ -1,5 +1,7 @@
 # N2 Agent greeting API 迁移
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 迁移旧 FastAPI `GET /api/v1/agent/greeting` 到 Node Web Host。接口仍返回 `{ text, enabled }`，只接受 `zh-CN`、`ja-JP`、`en-US`；无效 locale 返回 422。Host 从认证上下文取得 owner，不采信 query/header 中的身份。

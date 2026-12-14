@@ -12,7 +12,7 @@ const current = { profile: {}, summary: {}, daily: '', memory: '', members: {} }
 const scope = (scope_id: string) => ({ owner_user_id: '00000000-0000-0000-0000-000000000001', platform: 'qq', bot_id: 'synthetic-bot', scope_type: 'group' as const, scope_id })
 const plan = (scope_id: string, revision = scopeRevision(current, [], '')) => ({ ...scope(scope_id), first_message_id: 0, last_message_id: 0, source_message_ids: [], source_revision: revision, output: { daily: `合成记录 ${scope_id}` } })
 
-test('apply requires confirmation and preserves Python missing, running and failed-preview errors', async () => {
+test('apply requires confirmation and preserves missing, running and failed-preview errors', async () => {
   const data = new Map<string, string>()
   const applier = createImMemoryMaintenanceApplier({
     state: { async get(key) { return data.get(key) ?? null }, async delete(key) { data.delete(key) } },
@@ -71,7 +71,7 @@ test('valid confirmed plan is applied through Core rules and deleted after Local
   assert.equal(data.has(IM_MEMORY_MODEL_PREVIEW_PLAN_KEY), false)
 })
 
-test('apply invokes group daily compaction after crossing the Python threshold and keeps apply successful on compaction failure', async () => {
+test('apply invokes group daily compaction after crossing the threshold and keeps apply successful on compaction failure', async () => {
   const daily = `## 2026-01-01\n${Array.from({ length: 99 }, (_, index) => `- 旧记录${index}`).join('\n')}\n`
   const snapshot = { ...current, daily: daily.trim() }
   const groupPlan = { ...plan('g1', scopeRevision(snapshot, [], '')), output: { daily: '新增记录' } }

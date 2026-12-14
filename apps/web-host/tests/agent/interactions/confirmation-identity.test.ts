@@ -19,7 +19,7 @@ test('目标重排不改变身份，但 action、上下文和目标变化会改�
   assert.notEqual(targetConfirmationIdentity('delete_scheduled_task', { task_id: [4, 12] }, { scope: 'workspace' }), original)
 })
 
-test('目标身份保留字符串与整数类型，并按 Python code point 排序 Unicode 目标', () => {
+test('目标身份保留字符串与整数类型，并按 Unicode 码点排序 Unicode 目标', () => {
   const identity = targetConfirmationIdentity('删除', { item: ['😀', '\uE000', '1', 1, 9007199254740993n] })
 
   assert.equal(

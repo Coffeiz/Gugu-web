@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildGreetingPrompt, createGreetingGenerator, normalizeGreetingLocale } from '../../../src/agent/scenes/greeting/index.js'
 
 describe('对话问候', () => {
-  it('按 Python 规则归一语言，并只把近况当作轻松话头', () => {
+  it('按约定规则归一语言，并只把近况当作轻松话头', () => {
     expect(normalizeGreetingLocale('ja_JP')).toBe('ja-JP')
     expect(normalizeGreetingLocale('fr-FR')).toBe('zh-CN')
     const prompt = buildGreetingPrompt({

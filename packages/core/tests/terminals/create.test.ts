@@ -29,7 +29,7 @@ const allowed = {
   settings: { sandboxReady: true, terminalMode: 'auto', shellEnabled: true, shellSystemEnabled: false, fullUserSandboxAuthorizationEnabled: true },
 }
 
-test('终端创建按 owner 校验绑定、权限和模式，持久化 Python DTO 并发布事件', async () => {
+test('终端创建按 owner 校验绑定、权限和模式，持久化 DTO 并发布事件', async () => {
   const state = setup()
   const events: unknown[][] = []
   try {

@@ -1,5 +1,7 @@
 # 反思触发阈值统一 Implementation Plan
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 网页和所有私聊共用可配置反思阈值；所有群聊反思共用 50 条群消息阈值，并保留 4 分 30 秒闲置收束。

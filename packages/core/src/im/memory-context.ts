@@ -25,7 +25,7 @@ function chosenText(value: MemoryRecord): string {
   const selected = value.text || value.content || ''
   return scalar(selected).trim()
 }
-/** 不把任意对象强转成repr；仅支持Python记忆格式中的文本/JSON标量和列表。 */
+/** 不把任意对象强转成repr；仅支持记忆格式中的文本/JSON标量和列表。 */
 function memoryValueText(value: unknown): string {
   if (value === undefined || value === null) return ''
   if (typeof value === 'string') return value.trim()

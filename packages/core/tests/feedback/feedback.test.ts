@@ -10,7 +10,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import { createFeedbackService, createKyselyFeedbackOperations, FeedbackValidationError } from '../../src/feedback/feedback.js'
 
 const url = process.env.GUGU_CORE_TEST_POSTGRES_URL
-it('反馈正文按 Python 空白规则判断并保留 BOM', async () => {
+it('反馈正文按空白规则判断并保留 BOM', async () => {
   const saved: string[] = []
   const service = createFeedbackService({
     async submit(_owner, _username, _category, content) { saved.push(content) },

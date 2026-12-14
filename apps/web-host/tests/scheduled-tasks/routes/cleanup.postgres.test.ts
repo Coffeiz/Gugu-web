@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { Pool } from 'pg'
+import { initializeTestDatabase } from '../../helpers/postgres.js'
 import { createScheduledTaskRedisLease } from '../../../src/modules/scheduled-tasks/run/lease.js'
 import { createPostgresRuntime } from '@gugu/core/data'
 import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '@gugu/core/tasks/list'
@@ -26,17 +27,14 @@ test('真实 PG/Redis：失锁仍执行和持锁未提交启动均不触发列�
   const activeExecutor = await pool.connect()
   const startingExecutor = await pool.connect()
   try {
-    await pool.query(`CREATE TABLE scheduled_tasks (
-      id int PRIMARY KEY, user_id uuid NOT NULL, event_id int, schedule_kind text NOT NULL,
-      start_at timestamptz, end_at timestamptz, last_run_at timestamptz, last_run_failed boolean,
-      enabled boolean NOT NULL, cron text NOT NULL, name text NOT NULL, payload text NOT NULL,
-      channels text NOT NULL, interval_minutes int, workspace_id int, filesystem_authorization_grant_id int,
-      delivery_targets json, authorized_tools json, email_attachment_file_paths json
-    )`)
-    await pool.query(`INSERT INTO scheduled_tasks VALUES
-      ($1,$4,NULL,'once',$5,NULL,$5,FALSE,TRUE,'@once','失锁执行','', 'web',NULL,NULL,NULL,NULL,'[]','[]'),
-      ($2,$4,NULL,'once',$5,NULL,NULL,FALSE,TRUE,'@once','准备启动','', 'web',NULL,NULL,NULL,NULL,'[]','[]'),
-      ($3,$4,NULL,'interval',NULL,$5,$5,FALSE,TRUE,'* * * * *','失锁重复','', 'web',1,NULL,NULL,NULL,'[]','[]')`, [lostId, startingId, repeatingId, owner, old])
+    await initializeTestDatabase(pool, owner)
+    await pool.query(`INSERT INTO scheduled_tasks
+      (id,user_id,schedule_kind,start_at,end_at,last_run_at,last_run_failed,enabled,cron,name,payload,channels,interval_minutes,created_at,updated_at)
+      VALUES
+      ($1,$4,'once',$5,NULL,$5,FALSE,TRUE,'@once','失锁执行','','web',NULL,now(),now()),
+      ($2,$4,'once',$5,NULL,NULL,FALSE,TRUE,'@once','准备启动','','web',NULL,now(),now()),
+      ($3,$4,'interval',NULL,$5,$5,FALSE,TRUE,'* * * * *','失锁重复','','web',1,now(),now())`,
+    [lostId, startingId, repeatingId, owner, old])
     // 两个执行者仍在运行，但其 Redis 锁已消失；另一执行者已持锁、尚未提交启动态。
     assert.equal(await lease.acquire(String(lostId), 'active-lost', 60_000), true)
     assert.equal(await lease.acquire(String(repeatingId), 'active-repeating', 60_000), true)

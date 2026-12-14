@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canvasViewSummary } from '../../src/mind/canvas-read.js'
 
 describe('画布 Agent 视图兼容', () => {
-  it('保留 Python bool 数值语义并排除无效坐标', () => {
+  it('保留 bool 数值语义并排除无效坐标', () => {
     expect(canvasViewSummary(JSON.stringify({ x: false, y: 2, scale: '3', viewport: { width: true, height: null }, last_viewed_at: 3 }))).toEqual({ camera: { x: false, y: 2 }, viewport: { width: true }, last_viewed_at: null })
     expect(canvasViewSummary('{')).toEqual({ camera: null, viewport: null, last_viewed_at: null })
   })

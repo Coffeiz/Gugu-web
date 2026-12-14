@@ -42,7 +42,7 @@ async function inheritGroupAccess(filePath: string): Promise<void> {
     const current = await lstat(filePath)
     await chown(filePath, current.uid, parent.gid)
     await chmod(filePath, (current.mode & 0o7777) | 0o060)
-  } catch { /* 与 Python 存储一致：文件移动成功优先，权限修复为 best-effort */ }
+  } catch { /* 文件移动成功优先，权限修复失败不回滚移动。 */ }
 }
 
 export function projectTrashDirectoryKey(ownerId: string, projectId: number) {
@@ -134,7 +134,7 @@ export function createLocalProjectTrashStorage(
       } catch (error) {
         const missing = ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')
         if ((beforeMove && (journaled || !missing)) || error instanceof ProjectTrashStoragePathError) throw error
-        // Python 捕获 storage.rename_file 异常，继续提交墓碑并保留原 key。
+        // 重命名失败时继续提交墓碑并保留原键。
         return { storageKey: file.path }
       }
     },
@@ -221,7 +221,7 @@ export function createPostgresProjectTrashPathMetadataReader(pool: QueryPool): P
   }
 }
 
-/** 安全移动失败必须穿过旧 Python 兼容 catch，使业务事务回滚。 */
+/** 安全移动失败必须向外抛出，使业务事务回滚。 */
 export class ProjectPathMoveError extends ProjectTrashStoragePathError {
   readonly statusCode: number
   constructor(readonly code: string, message: string) {
@@ -247,7 +247,7 @@ export async function moveProjectFileNoReplace(
     await link(source, target)
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? 'EIO'
-    // 未建立目标时，缺失源仍沿用 Python 的普通缺文件语义。
+    // 尚未建立目标时，源文件缺失按普通缺文件处理。
     if (code === 'ENOENT' || code === 'ENOTDIR') throw error
     throw new ProjectPathMoveError(code, code === 'EEXIST'
       ? '移动目标已存在，已保留源和目标'

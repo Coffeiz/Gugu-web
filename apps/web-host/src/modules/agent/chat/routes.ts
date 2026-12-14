@@ -6,7 +6,7 @@ import { parseAgentCommand } from '@gugu/core/agent/commands/menu'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { AgentChatEvent, AgentChatService as CoreAgentChatService } from '@gugu/core/agent'
 import { z } from 'zod'
-import { parsePythonInteger } from '../../../http/request.js'
+import { parseRequestInteger } from '../../../http/request.js'
 
 const chatBody = z.object({
   message: z.string(),
@@ -91,7 +91,7 @@ export function registerAgentChatRoutes(app: FastifyInstance, options: AgentChat
     }
   })
   app.get<{ Params: { session_id: string }; Querystring: { run_id?: unknown } }>('/api/v1/agent/sessions/:session_id/stream', { preHandler: options.requireUser }, async (request, reply) => {
-    const id = parsePythonInteger(request.params.session_id)
+    const id = parseRequestInteger(request.params.session_id)
     const runId = agentChatRunIdSchema.optional().safeParse(request.query.run_id)
     if (id == null || !runId.success)
       return reply.code(422).send({ detail: '会话或运行 ID 无效' })
@@ -106,7 +106,7 @@ export function registerAgentChatRoutes(app: FastifyInstance, options: AgentChat
   if (readSubagentSnapshot) {
     app.get<{ Params: { session_id: string }; Querystring: { run_id?: unknown; child_id?: unknown } }>(
       '/api/v1/agent/sessions/:session_id/subagent-snapshot', { preHandler: options.requireUser }, async (request, reply) => {
-        const id = parsePythonInteger(request.params.session_id)
+        const id = parseRequestInteger(request.params.session_id)
         const runId = agentChatRunIdSchema.safeParse(request.query.run_id)
         const childId = request.query.child_id
         if (id == null || !Number.isSafeInteger(id) || id < 1 || !runId.success
@@ -118,13 +118,13 @@ export function registerAgentChatRoutes(app: FastifyInstance, options: AgentChat
     )
   }
   app.post<{ Params: { session_id: string } }>('/api/v1/agent/sessions/:session_id/cancel', { preHandler: options.requireUser }, async (request, reply) => {
-    const id = parsePythonInteger(request.params.session_id)
+    const id = parseRequestInteger(request.params.session_id)
     if (id == null) return reply.code(422).send({ detail: '会话 ID 无效' })
     const result = await options.service.cancel(options.userIdFromRequest(request), id)
     return result ?? reply.code(404).send({ detail: '会话不存在' })
   })
   app.post<{ Params: { session_id: string } }>('/api/v1/agent/sessions/:session_id/retry-reconstruction', { preHandler: options.requireUser }, async (request, reply) => {
-    const id = parsePythonInteger(request.params.session_id)
+    const id = parseRequestInteger(request.params.session_id)
     if (id == null) return reply.code(422).send({ detail: '会话 ID 无效' })
     if (!options.service.retryReconstruction) return reply.code(503).send({ detail: '运行恢复服务不可用' })
     const result = await options.service.retryReconstruction(options.userIdFromRequest(request), id)

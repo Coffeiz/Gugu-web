@@ -1,5 +1,7 @@
 # INVEST：内联压缩丢失原生 thinking 前缀
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 排查日期：2026-10-13
 > 排查环境：本地测试环境、devserver
 > 排查对象：QQ 会话的 Anthropic 内联压缩分支
@@ -62,7 +64,7 @@ B 比 A 多命中 9,233 tokens，缓存率提升 10.50 个百分点。两臂都�
 
 ## 测试脚本
 
-- 脚本：[`compare_inline_compaction_thinking.py`](../../backend/scripts/diagnostics/compare_inline_compaction_thinking.py)
+- 脚本：[`compare_inline_compaction_thinking.py`](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_inline_compaction_thinking.py)
 - 在 devserver/backend 运行：
 
   ```bash

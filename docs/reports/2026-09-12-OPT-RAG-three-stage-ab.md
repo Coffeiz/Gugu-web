@@ -1,5 +1,7 @@
 # OPT-RAG：约 1.9 万篇 RAG 三阶段 Python/TS A/B 测试报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 测试日期：2026-09-12
 > 测试环境：devserver `<测试网络地址>`，现有数据库与本地 Storage
 > 测试对象：RAG 全量 worker replace、`index_cache_get`、Memory 来源加载
@@ -117,7 +119,7 @@
 
 ## 6. 测试脚本与复现
 
-脚本：[`rag-three-stage-ab.ts`](../../backend/ts/scripts/rag-three-stage-ab.ts)
+脚本：`rag-three-stage-ab.ts`（原路径 `../../backend/ts/scripts/rag-three-stage-ab.ts`）
 
 devserver 运行时由 backend Python venv 调用 `get_settings()` 读取已有受保护配置，在进程内把数据库 URL 与 Storage 根目录传给 TS 子进程；实际值不打印、不写入命令记录。TS 入口参数为：
 

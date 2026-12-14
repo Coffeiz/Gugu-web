@@ -66,7 +66,7 @@ function splitMemoryBlock(block: string, limit = CHUNK_MAX): string[] {
   return output.filter(Boolean)
 }
 
-/** Python memory store 的 400 字符分块与事件章节上下文规则。 */
+/** 记忆存储的 400 字符分块与事件章节上下文规则。 */
 export function splitUserMemoryVectorChunks(memoryText: string): string[] {
   const text = (memoryText || '').trim()
   if (!text) return []
@@ -155,7 +155,7 @@ async function requireVector(ports: Pick<UserMemoryVectorRebuildPorts, 'embed'>,
 type PatternVectorRefreshPorts = Pick<UserMemoryVectorRebuildPorts, 'readPatterns' | 'readVectors' | 'writeVectors' | 'embed'>
   & Required<Pick<UserMemoryVectorRebuildPorts, 'withSourceLock'>>
 
-/** 对应 Python sync_pattern_vecs 的增量补齐。发布前复核档案和缓存，避免覆盖管理重建。 */
+/** 模式向量的增量补齐。发布前复核档案和缓存，避免覆盖管理重建。 */
 export function createUserPatternVectorRefresher(ports: PatternVectorRefreshPorts) {
   return async (rawOwnerId: string, modelTag: string, signal: AbortSignal): Promise<void> => {
     const ownerId = dataContext(rawOwnerId).ownerId

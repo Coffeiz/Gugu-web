@@ -35,7 +35,7 @@ async function post(
   return readSearchResponse(response, label, signal)
 }
 
-/** BYOK深度研究试呼复用生产 Provider Transport，并按旧Python Provider协议返回统一投影。 */
+/** 自定义模型的深度研究试用复用生产传输并统一投影结果。 */
 export async function deepResearchProbe(
   provider: string, rawApiKey: string, query: string, maxResults: number, depth: string,
   dependencies: ProviderDriverDependencies, signal: AbortSignal,

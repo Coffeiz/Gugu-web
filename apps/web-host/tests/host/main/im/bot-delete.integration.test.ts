@@ -1,10 +1,10 @@
+import { initializeImDatabase } from '../../../helpers/im.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {randomUUID} from 'node:crypto'
 import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
-import {execFileSync} from 'node:child_process'
 import {createServer} from 'node:net'
 import {Pool} from 'pg'
 import {startServer} from '../../../../src/main.js'
@@ -12,12 +12,12 @@ import {signedUserToken} from '../../../helpers/auth.js'
 import {createRedisScheduledTaskCommands,createRedisValueReader} from '../../../../src/adapters/cache/redis-events.js'
 async function freePort(){const s=createServer();await new Promise<void>(r=>s.listen(0,'127.0.0.1',r));const a=s.address();assert.ok(a&&typeof a!=='string');await new Promise<void>(r=>s.close(()=>r()));return a.port}
 test('生产Bot PUT与DELETE真实认证/PG/Redis/SSE，owner隔离且无Redis不撤销持久变更',async()=>{
- const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redisBase=process.env.GUGU_WEBUI_TEST_REDIS_URL,python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(url);assert.ok(redisBase);assert.ok(python)
+ const url=process.env.GUGU_WEBUI_TEST_DATABASE_URL,redisBase=process.env.GUGU_WEBUI_TEST_REDIS_URL;assert.ok(url);assert.ok(redisBase)
  const schema=`bot_host_delete_${randomUUID().replaceAll('-','')}`,admin=new Pool({connectionString:url,max:1}),root=await mkdtemp(join(tmpdir(),'bot-delete-main-')),owner=randomUUID(),other=randomUUID(),secret='synthetic-delete-main-secret';await admin.query(`CREATE SCHEMA "${schema}"`)
  const scoped=new URL(url);scoped.searchParams.set('options',`-c search_path=${schema}`);const pool=new Pool({connectionString:scoped.toString(),max:2}),redisUrl=new URL(redisBase);redisUrl.pathname='/8'
  const commands=createRedisScheduledTaskCommands(redisUrl.toString()),read=createRedisValueReader(redisUrl.toString()),keys=[`imreach:${owner}:qq`,`imreach:${owner}`,`context-revision:${owner}`,`context-revision:${other}`],override=join(root,'config.json'),headers={authorization:`Bearer ${signedUserToken(secret,owner)}`},foreign={authorization:`Bearer ${signedUserToken(secret,other)}`};let host:Awaited<ReturnType<typeof startServer>>|undefined;const abort=new AbortController()
  try{
-  await writeFile(override,JSON.stringify({secret_key:secret,im:{qq:true}}));execFileSync(python,[resolve('../../compat/support/qq_bot_create.py'),'setup'],{cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:'.',GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_TEST_DATABASE_URL:url,TEST_SCHEMA:schema,TEST_OWNER:owner,TEST_OTHER:other},encoding:'utf8'})
+  await writeFile(override,JSON.stringify({secret_key:secret,im:{qq:true}}));await initializeImDatabase(pool,owner,other)
   const port=await freePort(),boot=(redis:string,listenPort:number)=>startServer({GUGU_WEBUI_DATABASE_URL:scoped.toString(),GUGU_WEBUI_SECRET_KEY:secret,GUGU_CONFIG_OVERRIDE_FILE:override,GUGU_WEBUI_HOST:'127.0.0.1',GUGU_WEBUI_PORT:String(listenPort),GUGU_WEBUI_REDIS_URL:redis,STORAGE__LOCAL_PATH:join(root,'storage')});host=await boot(redisUrl.toString(),port)
   const created=await host.app.inject({method:'POST',url:'/api/v1/me/bots',headers,payload:{app_id:'synthetic-app',app_secret:'synthetic-delete-secret'}});assert.equal(created.statusCode,200,created.body);const id=created.json().id,path=`/api/v1/me/bots/${id}`
   assert.equal((await host.app.inject({method:'PUT',url:path,payload:{name:'forbidden'}})).statusCode,401);assert.equal((await host.app.inject({method:'PUT',url:path,headers:foreign,payload:{name:'forbidden'}})).statusCode,404)

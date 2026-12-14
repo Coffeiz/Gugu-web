@@ -27,7 +27,7 @@ test('解压名称冲突时保留扩展名并递增，文件扩展名统一小�
   assert.equal(nextArchiveName('空目录', new Set(['空目录']), true), '空目录 (2)')
 })
 
-test('归档规则保留 Python 限额并识别 ZIP 与 TAR 扩展名', () => {
+test('归档规则保留限额并识别 ZIP 与 TAR 扩展名', () => {
   assert.equal(MAX_COMPRESS_SOURCE_BYTES, 512 * 1024 * 1024)
   assert.equal(MAX_EXTRACT_BYTES, 2 * 1024 * 1024 * 1024)
   assert.equal(MAX_ARCHIVE_ENTRIES, 10_000)

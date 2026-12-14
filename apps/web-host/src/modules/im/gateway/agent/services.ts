@@ -147,7 +147,7 @@ export async function createImAgentContextServices(options: {
     result.personality_preference_revision = revision
     return result
   }
-  // Python的静态群system独立于owner业务快照加载群人格/回复风格。
+  // 群系统上下文独立于主人业务快照加载群人格与回复风格。
   // 受限发言人只使用这一明确的群投影，不开放owner来源或私人人格。
   const restrictedGroupStyle = selection.groupChat && !selection.contextPolicy.loadOwnerContext
     ? await read(identity, options.signal, false, () => groupStyle(identity, options.signal)) : null

@@ -77,11 +77,11 @@ description: Node.js 后端开发约定。涵盖 Host/API、持久化、安全�
 
 ## Node 后端开发与验证入口
 
-- Web Host 日常开发使用 `corepack pnpm --filter @gugu/webui dev`；按 `node-webui` 中的共享包监听和迁移规则操作，不再使用旧 Python 的 `make dev-web` 或 Worker 命令。
-- Web Host 回归使用 `corepack pnpm --filter @gugu/webui test`；Core 回归按 `agentskills/testing/SKILL.md` 选择 suite。根据改动范围执行对应 package 的 typecheck/build，不以启动旧后端或旧 pytest 作为 Node 功能验收。
+- Web Host 日常开发使用 `corepack pnpm --filter @gugu/webui dev`。按 `node-webui` 中的共享包监听和迁移规则操作。
+- Web Host 快速回归使用 `corepack pnpm --filter @gugu/webui test:fast`。完整套件需临时 PostgreSQL 和 Redis，见 `docs/testing/README.md`。Core 回归按 `agentskills/testing/SKILL.md` 选择套件。
 - 数据库迁移集中在 `packages/database/`，Web Host 使用 `corepack pnpm --filter @gugu/webui migrate check|apply`；Desktop SQLite 使用 Core 的迁移入口。任何数据变更先审阅迁移和备份要求，不在 Skill 中写入本机/devserver 路径或凭据。
 - devserver 部署、连接、代理和服务重启命令只查被 Git 忽略的 `agentskills/local/SKILL.md` 及 release skill，不复制到本文件。
 
-## Python 历史代码范围
+## 共享契约
 
-Python 后端仅作为历史行为和已存用户数据迁移的只读参考，不再是新增实现、常规测试、验收或部署目标。不得增加 Python 运行依赖、平行 API、兼容桥、双运行时或 fallback。若旧实现是确认某项兼容规则的唯一来源，应将规则转写成 Node 契约，并在 Node Core/Host 测试中验证。
+Web Host 和 Desktop 复用 Core 的业务契约。历史资料仅用于追溯决策。需要保留的数据语义应由设备和服务端各自的驱动读取，在共享契约和隔离数据库中验证，禁止恢复平行 API、兼容桥和运行时回退。

@@ -1,5 +1,7 @@
 # 引用消息附件复用 PRD【已完成】
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ P0-P3 已实施
 > 创建：2026-08-09
 > 关联模块：`backend/agent/im/parsers/qq.py`、`backend/agent/im/media_ingress_wechat.py`、`backend/agent/im/media_ingress.py`、`backend/app/core/chat_attach.py`

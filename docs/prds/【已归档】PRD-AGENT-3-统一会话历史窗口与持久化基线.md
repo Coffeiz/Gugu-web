@@ -1,13 +1,15 @@
 # PRD-AGENT-3：统一会话历史窗口与持久化基线
 
-> 本文已由 [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](./PRD-AGENT-4-统一ContextBudget上下文压缩重构.md) 替代。当前入口统一调用 baseline coordinator；本文中的 checkpoint、固定窗口和旧预算描述不再作为实现依据。
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
+> 本文已由 [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](【已完成】PRD-AGENT-4-统一ContextBudget上下文压缩重构.md) 替代。当前入口统一调用 baseline coordinator；本文中的 checkpoint、固定窗口和旧预算描述不再作为实现依据。
 
 ## 状态
 
 ✅ 已归档（2026-08-25）
 
 本文的预算、历史窗口、压缩触发和 baseline 提交方案已由
-[`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](./PRD-AGENT-4-统一ContextBudget上下文压缩重构.md)
+[`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](【已完成】PRD-AGENT-4-统一ContextBudget上下文压缩重构.md)
 统一替代。本文仅保留历史背景和迁移上下文；新增实现不得继续引用本文件中的固定窗口、旧 checkpoint
 或本地 token 触发语义。
 

@@ -20,7 +20,7 @@ function legacyPreset(document: RecordValue): RecordValue {
   }
 }
 
-/** 投影 Admin 预设列表；保持 Python 响应字段并避免 GET 写回运行配置。 */
+/** 管理员预设列表只读投影，GET 不写回运行配置。 */
 export function readAdminLlmPresets(raw: unknown) {
   const document = record(raw) ? raw : {}
   const source = Object.hasOwn(document, 'ai_presets')

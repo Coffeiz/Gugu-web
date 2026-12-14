@@ -92,7 +92,7 @@ test('Vite forwards cookie login to Node Host and restores the authenticated ses
       }>
     }
     vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'),
+      configFile: resolve(frontendRoot, 'vite.config.ts'),
       root: frontendRoot,
       logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },

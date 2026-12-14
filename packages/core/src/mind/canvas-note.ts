@@ -103,7 +103,7 @@ function canvasNoteSize(value: unknown, axis: 'w' | 'h'): number | null {
   return Math.min(maximum, Math.max(minimum, numberValue))
 }
 
-/** 保持 Python 画布专属便签默认值、内容投影、色板与版本冲突语义。 */
+/** 保持 画布专属便签默认值、内容投影、色板与版本冲突语义。 */
 export function createMindCanvasNoteMutations(runtime: MindCanvasNoteMutationRuntime) {
   return {
     async create(ownerId: string, canvasId: number, value: unknown, metadata: MindCanvasNoteMutationMetadata) {

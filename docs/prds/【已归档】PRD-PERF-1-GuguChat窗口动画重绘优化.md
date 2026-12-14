@@ -1,5 +1,7 @@
 # GuguChat 窗口展开/收起动画重绘优化 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：⏸️ 暂不实施（现状性能已满足需求，保留低风险优化；后续如出现新的可复现瓶颈再重启评估）
 > 创建：2026-08-06
 > 最近更新：2026-08-06
@@ -22,7 +24,7 @@
 
 ### 现状痛点
 
-- GuguChat 小窗↔大窗的展开/收起动画，通过 CSS `transition: top/left/right/bottom`（[GuguChat.vue:785-793](../../../frontend/src/components/common/GuguChat.vue)）实现位移和尺寸变化。这四个是布局属性，动画期间每一帧都会触发浏览器重新走 layout，无法像 `transform`/`opacity` 那样完全交给合成线程处理。
+- GuguChat 小窗↔大窗的展开/收起动画，通过 CSS `transition: top/left/right/bottom`（GuguChat.vue:785-793（原路径 `../../../frontend/src/components/common/GuguChat.vue`））实现位移和尺寸变化。这四个是布局属性，动画期间每一帧都会触发浏览器重新走 layout，无法像 `transform`/`opacity` 那样完全交给合成线程处理。
 - `.chat-main` 常驻 `backdrop-filter: var(--glass-blur)` 玻璃模糊效果，在窗口连续变尺寸期间要跟着重算模糊采样区域，开销叠加在上面这条布局动画之上，用户反馈"收起放大窗口的时候容易引发重绘，页面会闪一下"。
 - 曾定位到另一个真实的性能问题：`enterExpanded`/`exitExpanded` 里用 `ResizeObserver` 在动画期间持续跟底（`el.scrollTop = 999999`），回调里"写完立刻读"（`lastTop.value = el.scrollTop`）的模式，会在每一帧强制触发一次同步布局（layout thrashing）。这个问题本身独立于上面两点，修复本身不改变任何视觉效果，但当时因为要撤销同批次的其他改动被一并撤销，尚未重新提交。
 
@@ -65,7 +67,7 @@
 
 ### 现状实现
 
-`windowStyle`（[GuguChat.vue:335-348](../../../frontend/src/components/common/GuguChat.vue)）根据 `expanded` 返回不同的 `top/left/right/bottom` 绝对像素值，CSS `transition` 负责平滑过渡。小窗态还额外依赖 `smallH`（跟随消息内容真实高度、由 `contentH`/`syncSmallH` 驱动）计算窗口高度。
+`windowStyle`（GuguChat.vue:335-348（原路径 `../../../frontend/src/components/common/GuguChat.vue`））根据 `expanded` 返回不同的 `top/left/right/bottom` 绝对像素值，CSS `transition` 负责平滑过渡。小窗态还额外依赖 `smallH`（跟随消息内容真实高度、由 `contentH`/`syncSmallH` 驱动）计算窗口高度。
 
 小窗→大窗不是纯粹的"同一份内容被拉伸"，是"内容本身也在重新排版"：
 
@@ -88,7 +90,7 @@
 1. `windowStyle` 重写为恒定返回目标状态的最终样式 + 一个临时 `transform`
 2. `enterExpanded`/`exitExpanded` 新增前后矩形（起止 rect）计算逻辑
 3. CSS transition 从 `top/left/right/bottom` 换成 `transform`
-4. `win-grow`（流式生成时小窗即时长高，见 [GuguChat.vue:40](../../../frontend/src/components/common/GuguChat.vue) 附近注释）依赖同一套 top 过渡机制的即时跟随逻辑，需要重新对齐
+4. `win-grow`（流式生成时小窗即时长高，见 GuguChat.vue:40（原路径 `../../../frontend/src/components/common/GuguChat.vue`） 附近注释）依赖同一套 top 过渡机制的即时跟随逻辑，需要重新对齐
 5. 侧边栏挂载时机、迷你播放器/通知气泡锚点（`miniPlayerStyle`/`notifyAnchor`/`notifyOrigin`，均读 `smallH`/`expanded`）大概率要跟着调整触发时序
 
 **已知缺陷**：动画过程中文字、虚拟列表内容会跟着 `scale()` 整体变形发虚，动画结束瞬间还要"啪"一下切回真实排版（字号跳变、留白跳变），可能比当前的闪烁更违和。

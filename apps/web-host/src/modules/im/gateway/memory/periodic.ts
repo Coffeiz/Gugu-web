@@ -14,7 +14,7 @@ export class ImOwnerPeriodicError extends Error{
 }
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
 
-/** 独立owner维护请求；沿Python把无效JSON投影为空对象后定向纠正一次，不重试Provider错误。 */
+/** 独立维护时对无效 JSON 定向纠正一次，不重试提供方错误。 */
 export async function prepareImOwnerPeriodicPlan(input:{
  job:ImReflectionJob;field:OwnerPeriodicField;runtime:ImReflectionRuntime
  files:Pick<ReturnType<typeof createImReflectionFiles>,'readPeriodic'|'planPeriodic'>

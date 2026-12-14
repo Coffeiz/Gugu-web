@@ -144,7 +144,7 @@ export function createLocalAgentKnowledgeWritePort(core: Pick<SqlDataRuntime, 'd
           const entry = parseAgentKnowledgeEntry(await store.read(key))
           if (entry.id === key.slice(prefix.length, -3) && entry.scope.owner_user_id.toLowerCase() === owner.toLowerCase()) entries.push(entry)
         } catch {
-          // Python KnowledgeStore.list 跳过损坏或不可读的单条记录。
+          // 逐条读取知识，跳过损坏或不可读的记录。
         }
       }
       return entries

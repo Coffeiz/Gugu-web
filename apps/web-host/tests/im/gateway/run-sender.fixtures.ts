@@ -24,7 +24,7 @@ import { createWechatSender } from '@gugu/gateway/wechat'
 export const owner = '00000000-0000-4000-8000-000000000091', other = '00000000-0000-4000-8000-000000000092'
 export const data = Buffer.from('synthetic authorized local artifact')
 export const secretKey = 'synthetic-run-scope-secret'
-export const stored = `${owner}/.chat_staging/synthetic.txt`
+export const stored = `${owner}/.chat_attachments/synthetic.txt`
 export const deliveryOutcome = (value: unknown) => value && typeof value === 'object' && 'outcome' in value ? value.outcome : value
 export function context(platform: ImPlatform = 'telegram', member = false) {
   const scope: ImAttachmentScope = { ownerId: owner, platform, botId: '91', chatType: 'c2c', chatId: null, platformUserId: platform === 'telegram' ? '202' : platform === 'feishu' ? 'ou_synthetic_sender' : 'synthetic_sender' }

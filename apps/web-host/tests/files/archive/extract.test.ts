@@ -134,19 +134,19 @@ test('解压器可读取 Node 归档器生成的 ZIP 目录树和文件正文', 
   }
 })
 
-test('解压器读取 TAR.GZ 流并保留嵌套目录与文件正文', async () => {
+for (const gzip of [false, true]) test(`解压器读取 ${gzip ? 'TAR.GZ' : 'TAR'} 流并保留嵌套目录与文件正文`, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'gugu-archive-tar-test-'))
   const source = path.join(root, 'source')
   const stage = path.join(root, 'stage')
-  const archive = path.join(root, 'source.tar.gz')
+  const archive = path.join(root, gzip ? 'source.tar.gz' : 'source.tar')
   try {
     const file = path.join(source, '资料', '子目录', '说明.txt')
     await mkdir(path.dirname(file), { recursive: true })
     await mkdir(stage)
     await writeFile(file, 'tar-gzip-content')
-    await tar.c({ cwd: source, file: archive, gzip: true }, ['资料'])
+    await tar.c({ cwd: source, file: archive, gzip }, ['资料'])
 
-    const result = await extractTar(archive, stage, true)
+    const result = await extractTar(archive, stage)
     const directory = result.members.find((member) => member.archivePath === '资料/子目录' && member.kind === 'folder')
     const textFile = result.members.find((member) => member.archivePath === '资料/子目录/说明.txt')
     assert.ok(directory)

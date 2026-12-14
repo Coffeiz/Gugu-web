@@ -1,10 +1,12 @@
 # 统一知识系统
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 已完成（核心范围）；来源定期核验和时间降权列为后续质量优化
 > 创建：2026-08-04
 > 最近更新：2026-08-25
 > 关联模块：`backend/agent/knowledge/`、`backend/agent/memory/`、`backend/agent/tools/global_search.py`、`backend/agent/tools/files.py`
-> 关联文档：[`PRD-RAG-1-统一知识召回与索引.md`](./PRD-RAG-1-统一知识召回与索引.md)、[`PRD-MEM-1-记忆召回工具与混合检索.md`](./PRD-MEM-1-记忆召回工具与混合检索.md)、[`07-MEMORY-AND-REFLECTION.md`](../agent/07-MEMORY-AND-REFLECTION.md)
+> 关联文档：[`PRD-RAG-1-统一知识召回与索引.md`](【已完成】PRD-RAG-1-统一知识召回与索引.md)、[`PRD-MEM-1-记忆召回工具与混合检索.md`](【已完成】PRD-MEM-1-记忆召回工具与混合检索.md)、[`07-MEMORY-AND-REFLECTION.md`](../agent/07-MEMORY-AND-REFLECTION.md)
 
 ## 0. 实施状态
 

@@ -43,7 +43,7 @@ function safeEqual(left: string | null, right: string): boolean {
   return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes)
 }
 
-/** Redis-backed registration verification state matching Python TTLs and attempt limits. */
+/** 注册验证的 Redis 状态、有效期和尝试次数限制。 */
 export function createRedisRegistrationCodeStore(
   redis: RegistrationCodeRedisCommands,
   secret: string,

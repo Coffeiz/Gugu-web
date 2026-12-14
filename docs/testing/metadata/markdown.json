@@ -5,7 +5,7 @@
     "owner": "apps/ui/utils",
     "productionEntry": "apps/ui/src/shared/utils/chart/mermaidInteraction.ts",
     "keyBehavior": "Mermaid 图表交互可绑定、更新和清理，避免重复监听与过期状态残留",
-    "ci": "frontend-test"
+    "ci": "frontend"
   },
   "apps/ui/tests/markdown/mermaidPng.test.ts": {
     "domain": "markdown-mermaid",
@@ -13,7 +13,7 @@
     "owner": "apps/ui/utils",
     "productionEntry": "apps/ui/src/shared/utils/chart/mermaidPng.ts",
     "keyBehavior": "Mermaid PNG 导出生成有效图像并在结束后释放临时资源",
-    "ci": "frontend-test"
+    "ci": "frontend"
   },
   "apps/ui/tests/markdown/mermaidRenderer.test.ts": {
     "domain": "markdown-mermaid",
@@ -21,6 +21,6 @@
     "owner": "apps/ui/utils",
     "productionEntry": "apps/ui/src/shared/utils/chart/mermaidRenderer.ts",
     "keyBehavior": "共享 Markdown Mermaid 渲染器更新图表且在卸载后清理 DOM 与交互资源",
-    "ci": "frontend-test"
+    "ci": "frontend"
   }
 }

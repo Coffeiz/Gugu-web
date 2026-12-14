@@ -50,7 +50,7 @@ const segmentedTabs = load('../../components/common/controls/SegmentedTabs.vue')
 const adminUsers = load('../../../web/views/Admin/Users/index.vue')
 const usagePanel = load('../../../web/views/Admin/Agent/observability/components/UsagePanel.vue')
 const actionButton = load('../../components/common/controls/ActionButton.vue')
-const systemLogs = load('../../../web/views/Admin/SystemLogs/index.vue')
+const systemLogs = load('../../components/common/logs/admin-log-table.css')
 const analyticsUsage = load('../../../web/views/Admin/Analytics/Usage.vue')
 const popupMenu = load('../../components/common/overlays/PopupMenu.vue')
 const profileImPane = load('../../im/connect/ImConnectPane.vue')
@@ -207,8 +207,9 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
   })
 
   it('工具详情行区分键盘焦点与悬浮，并保留展开高度动画', () => {
-    expect(chatToolBubble).toContain('.tool-event-head:focus-visible')
-    expect(chatToolBubble).toContain(':title="toolLabel"')
+    const row = load('../../components/common/gugu-chat/messages/tools/GuguChatToolRow.vue')
+    expect(row).toContain('.tool-event-head:focus-visible')
+    expect(row).toContain(':title="label"')
     expect(chatToolBubble).toContain("const detailTransition = 'height var(--motion-hover-card) var(--motion-ease-emphasis)'")
   })
 

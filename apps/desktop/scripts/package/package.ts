@@ -4,12 +4,14 @@ import { cpSync, mkdirSync, mkdtempSync, existsSync, lstatSync, readdirSync, rmS
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { checkRelease } from '../../../../scripts/release/version.ts'
 import { configureWindowsInstaller } from '../../installer/windows/build.ts'
 import { prepareDesktopMediaTools } from '../build/prepare-media-tools.ts'
 import { fingerprintPaths, workspaceFingerprintPaths } from './cache.ts'
 
 const desktop = fileURLToPath(new URL('../..', import.meta.url)),
   root = resolve(desktop, '../..')
+checkRelease(root)
 const require = createRequire(import.meta.url),
   pnpm = process.env.npm_execpath
 if (!pnpm || !existsSync(pnpm)) throw new Error('请通过 pnpm run build 装配桌面制品')
@@ -17,6 +19,10 @@ const fast = process.argv.includes('--fast')
 const options = process.argv.slice(2).filter((option) => option !== '--' && option !== '--sea' && option !== '--fast')
 if (fast && !options.includes('--dir')) options.push('--dir')
 const targetArch = options.includes('--arm64') ? 'arm64' : options.includes('--x64') ? 'x64' : process.arch
+if (options.includes('--arm64') && options.includes('--x64')) throw new Error('每次构建只能指定一种 CPU 架构')
+if ((options.includes('--mac') || process.platform === 'darwin') &&
+    (process.platform !== 'darwin' || process.arch !== 'arm64' || targetArch !== 'arm64'))
+  throw new Error('macOS 仅支持在 Apple Silicon 上使用 arm64 Node.js 构建 arm64 制品')
 if (fast && targetArch !== process.arch) throw new Error('本地快速打包只支持与当前机器相同的 CPU 架构')
 const sea = options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32')
 if (sea && (process.platform !== 'win32' || options.includes('--mac')))
@@ -100,12 +106,12 @@ const sidecarKey = fast ? fingerprintPaths([
   join(root, 'packages'),
   join(desktop, 'package.json'),
   join(desktop, 'scripts/build'),
-  join(root, 'scripts/release/strip-loopscope.mjs'),
+  join(root, 'scripts/release/strip-loopscope.ts'),
   join(desktop, 'electron-builder.yml'),
 ], `${toolchain}:sea=${sea}`) : ''
 await runCachedStep('core-sidecar', sidecarKey, [join(sidecarTarget, 'manifest.json')], async () => {
-  run(join(desktop, 'scripts/build/prepare-sidecar.mjs'), sea ? ['--sea'] : [])
-  if (fast) run(join(desktop, 'scripts/verify/smoke-sidecar.mjs'), sea ? ['--root', sidecarTarget] : [])
+  run(join(desktop, 'scripts/build/prepare-sidecar.ts'), sea ? ['--sea'] : [])
+  if (fast) run(join(desktop, 'scripts/verify/smoke-sidecar.ts'), sea ? ['--root', sidecarTarget] : [])
 }, !existsSync(join(sidecarTarget, 'host/dist/runtime/desktop-loopscope-worker.js')))
 
 const desktopBuildKey = fast ? fingerprintPaths([
@@ -121,7 +127,7 @@ await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/preload/index.cjs'),
   join(desktop, 'dist/preload/chat-fab.cjs'),
   join(desktop, '.tools/agent/runtime.mjs'),
-], () => { run(join(desktop, 'scripts/build/build.mjs')) }, !process.env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim())
+], () => { run(join(desktop, 'scripts/build/build.ts')) }, !process.env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim())
 
 if (fast) {
   const emailKey = fingerprintPaths([
@@ -132,11 +138,12 @@ if (fast) {
   ], toolchain)
   await runCachedStep('email-package', emailKey, [join(root, 'packages/email/dist/service.js')], () =>
     { runPnpm(['--filter', '@gugu/email', 'build']) })
-  run(join(root, 'packages/charts/scripts/build.mjs'))
+  runPnpm(['--filter', '@gugu/charts', 'build'])
 }
 
 const uiBuildKey = fast ? fingerprintPaths([
   join(root, 'apps/ui'),
+  join(desktop, 'package.json'),
   ...workspaceInputs,
 ], toolchain) : ''
 const uiDependenciesKey = fast ? fingerprintPaths([join(root, 'packages')], toolchain, true) : ''
@@ -145,21 +152,21 @@ const uiEnvFiles = fast && readdirSync(join(root, 'apps/ui')).some((name) => /^\
 const uiCacheAllowed = !uiEnvFiles && !Object.keys(process.env).some((name) => name.startsWith('VITE_'))
 await runCachedStep('desktop-ui', completeUiKey, [join(root, 'apps/ui/dist-desktop/index.html')], () => {
   if (fast) {
-    runPnpm(['--filter', 'gugu-web', 'exec', 'vite', 'build', '--config', 'vite.desktop.config.js'])
+    runPnpm(['--filter', 'gugu-web', 'exec', 'vite', 'build', '--config', 'vite.desktop.config.ts'])
     return
   }
   runPnpm(['--filter', 'gugu-web', 'build:desktop'])
 }, uiCacheAllowed)
 
-if (!fast) run(join(desktop, 'scripts/verify/smoke-sidecar.mjs'), sea ? ['--root', sidecarTarget] : [])
+if (!fast) run(join(desktop, 'scripts/verify/smoke-sidecar.ts'), sea ? ['--root', sidecarTarget] : [])
 
 // 图标在依赖部署缓存建键前生成，缓存内容与实际打包资源保持一致。
 if (fast) {
   const buildWindowsIcons = options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32')
   const buildMacIcons = options.includes('--mac') || (!options.includes('--win') && process.platform === 'darwin')
   const iconInputs = [
-    join(desktop, 'scripts/build/build-icons.mjs'),
-    join(desktop, 'scripts/build/build-windows-icons.mjs'),
+    join(desktop, 'scripts/build/build-icons.ts'),
+    join(desktop, 'scripts/build/build-windows-icons.ts'),
     join(desktop, 'assets/icon-macos.svg'),
     join(root, 'apps/ui/public/brand'),
     join(root, 'packages/charts'),
@@ -171,13 +178,13 @@ if (fast) {
     ...(buildWindowsIcons ? [join(desktop, 'assets/icon-win-light.ico'), join(desktop, 'assets/icon-win-dark.ico')] : []),
   ]
   await runCachedStep('desktop-icons', iconKey, iconOutputs, () => {
-    run(join(desktop, 'scripts/build/build-icons.mjs'))
-    if (buildWindowsIcons) run(join(desktop, 'scripts/build/build-windows-icons.mjs'))
+    run(join(desktop, 'scripts/build/build-icons.ts'))
+    if (buildWindowsIcons) run(join(desktop, 'scripts/build/build-windows-icons.ts'))
   })
 } else {
-  run(join(desktop, 'scripts/build/build-icons.mjs'))
+  run(join(desktop, 'scripts/build/build-icons.ts'))
   if (options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32'))
-    run(join(desktop, 'scripts/build/build-windows-icons.mjs'))
+    run(join(desktop, 'scripts/build/build-windows-icons.ts'))
 }
 
 let stage = mkdtempSync(join(staging, 'electron-app-'))

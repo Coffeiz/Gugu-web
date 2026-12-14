@@ -289,7 +289,7 @@ describe('文件读取安全边界', () => {
     await expect(dispatch({ file: personalFilePath }, identity.ownerId, controller.signal)).rejects.toThrow()
     expect(closed).toBe(true)
   })
-  it('普通文本沿用Python替换解码、保留BOM及200000 Unicode字符上限', async () => {
+  it('普通文本沿用替换解码、保留BOM及200000 Unicode字符上限', async () => {
     const bytes = new Uint8Array([239, 187, 191, 255])
     expect(await (await fixture(bytes, { extensionless: false })).dispatch({ file: personalFilePath })).toMatchObject({ value: { content: '\ufeff\ufffd' } })
     const text = '😀'.repeat(200001)
@@ -298,7 +298,7 @@ describe('文件读取安全边界', () => {
 })
 
 
-describe('文本行选择对齐Python Unicode行号与空白规则', () => {
+describe('文本行选择对齐Unicode行号与空白规则', () => {
   it.each([
     { target: '\u001cALL\u001f', content: '甲\r\n乙\n丙', numbered: '1: 甲\n2: 乙\n3: 丙', start: 1, end: 3 },
     { target: '２', content: '乙\n', numbered: '2: 乙', start: 2, end: 2 },

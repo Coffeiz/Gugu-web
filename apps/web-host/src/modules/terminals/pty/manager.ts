@@ -186,6 +186,12 @@ export function createTerminalPtyManager(options: {
       session.queues.clear()
       await session.outputTask
     },
+    // 与启动串行，避免工作区删除或撤权时漏掉正在打开的终端。
+    async terminateIfActive(terminalId: string) {
+      await exclusive(async () => {
+        if (sessions.has(terminalId)) await this.terminate(terminalId)
+      })
+    },
     async reapDetached(at = now()) {
       const expired: string[] = []
       for (const session of [...sessions.values()]) {

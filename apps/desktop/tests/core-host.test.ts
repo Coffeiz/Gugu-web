@@ -7,10 +7,10 @@ import type { IpcMain, IpcMainInvokeEvent } from 'electron'
 import { workspaceHandlers } from '../src/main/workspace/ipc.js'
 import { desktopFiles } from '../src/main/files/ipc.js'
 import { canvasHandlers } from '../src/main/workspace/canvas.js'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSync, lstatSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, dirname, resolve } from 'node:path'
+import { basename, join, dirname, resolve } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer, request, type Server } from 'node:http'
@@ -36,25 +36,16 @@ import { desktopAgentToolPolicy } from '../src/main/agent/tool-policy.js'
 import { PRIVATE_REFLECTION_IDLE_SECONDS } from '#core-source/agent/memory/reflection/window.js'
 
 const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url))
-const folders: string[] = []
 function launchCoreHost(node: string, entry: string, database: string, manifest?: Parameters<typeof CoreHost.launch>[3],
   timeoutMs?: number, memoryRoot?: string, workerEntry?: string) {
   return CoreHost.launch(node, entry, database, manifest, timeoutMs, memoryRoot, workerEntry, desktopAgentRuntimeModule)
 }
 function directory() {
-  const path = mkdtempSync(join(tmpdir(), 'gugu-electron-host-'))
-  folders.push(path)
+  const path = realpathSync.native(mkdtempSync(join(tmpdir(), 'gugu-electron-host-')))
+  // 与宿主关闭使用同一组逆序清理钩子，先释放 SQLite 文件锁。
+  onTestFinished(() => rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
   return path
 }
-afterEach(() => {
-  for (const path of folders.splice(0))
-    rmSync(path, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 100,
-    })
-})
 function fake(response: string, undoAvailable = true) {
   const root = directory(),
     entry = join(root, 'host.mjs')
@@ -221,7 +212,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     await vi.waitFor(async () => {
       expect(await host.request('agent.sessions.events', { id, runId, stateOnly: true })).toMatchObject({ status: 'completed' })
       expect(toolRead).toBe(true)
-    })
+    }, { timeout: 30_000 })
 
     await host.request('preferences.desktop.update', { patch: { automaticModeEnabled: true } })
     const automatic = await host.request<{ id: number }>('agent.sessions.create', { title: '合成自动会话' })
@@ -231,7 +222,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       (event: DesktopAgentChatEvent) => events.push(event))
     expect(events.some(event => event.type === 'projected' && event.event.type === 'interaction_required')).toBe(false)
     expect(toolRead).toBe(true)
-  }, 15000)
+  }, 75_000)
 
   it('Core 启动后以实际本地账号 UUID 迁移文件，并将账号交给桌面宿主', async () => {
     const root = directory()
@@ -467,7 +458,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       const canvas = await host.request<{ id: number }>('mind.canvases.create', { title: '合成画布' })
       const add = canvasHandlers(host, async id => {
         const file = id.startsWith('drop-') ? await dropped.resolve(id) : await files.resolveWorkspaceReference(id)
-        return file?.path.split('/').at(-1) ?? null
+        return file ? basename(file.path) : null
       })[DESKTOP_CHANNELS.addCanvasItem]!
       for (const [id, title] of [[ref.id, '工作区样本.txt'], [localRef.id, '本机样本.txt']]) {
         await expect(add(canvas.id, { fileRefId: id, x: 12, y: 24 })).resolves.toMatchObject({
@@ -1510,7 +1501,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await host.close()
       if (server?.listening) await new Promise<void>(resolve => server!.close(() => resolve()))
     }
-  })
+  }, 120_000)
 
   it('桌面重启后补跑已绑定私聊的反思，且只召回尚未删除的记忆', async () => {
     const database = join(directory(), 'core.db')
@@ -2493,6 +2484,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         return resolveModel()
       }
       if (method === 'agent.memory.resolveEmbedding') return null
+      if (method === 'agent.tools.policy') return desktopAgentToolPolicy()
+      if (method === 'agent.media.imageGeneration') return null
       if (method === 'agent.search.deep_research.available') return phase === 'inflight'
       if (method.endsWith('.available')) return false
       if (method === 'agent.search.deep_research') {

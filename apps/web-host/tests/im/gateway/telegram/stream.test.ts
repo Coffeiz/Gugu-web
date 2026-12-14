@@ -105,7 +105,7 @@ test('草稿明确失败仅禁预览，仍需正式final；工具只投可信摘
   } finally { await stream.close(); await p.api.close() }
 })
 
-test('Python分轮基线：隐藏中间轮只正式发送最终轮，开启时保留全轮及精简工具摘要', async () => {
+test('分轮基线：隐藏中间轮只正式发送最终轮，开启时保留全轮及精简工具摘要', async () => {
   for (const showIntermediateReplies of [false, true]) {
     const m = memory(), p = platform(), stream = create(m, p, { showIntermediateReplies,
       toolSummary: { chatType: 'p2p', includeDetails: false, sanitize: text => text } })

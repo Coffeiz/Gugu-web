@@ -21,7 +21,7 @@ const contextLine=(row:MessageRow):string=>{
  return (row.role==='user'||row.role==='assistant')&&content?`${row.role}：${Array.from(content).slice(0,600).join('')}`:''
 }
 
-/** 将 Python index_builder 的会话记录投影复用到持久索引 Worker。 */
+/** 持久索引重建复用会话记录投影。 */
 export function createConversationRagSource(db:Kysely<any>,backend:'postgres'|'sqlite'):RagRebuildSource {
  return async(rawOwner,sourceId,signal)=>{
   signal?.throwIfAborted()

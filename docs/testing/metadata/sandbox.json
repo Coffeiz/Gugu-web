@@ -5,6 +5,14 @@
     "owner": "packages/sandbox/src/mxc/",
     "productionEntry": "Linux Web Host MXC platform selection and execution adapter",
     "keyBehavior": "Linux only enables Bubblewrap when detected; execution explicitly selects it, denies network and inherited environment; Windows ProcessContainer probe remains unchanged",
-    "ci": "web-host-node"
+    "ci": "web-host"
+  },
+  "packages/sandbox/tests/linux/isolated-execution.test.ts": {
+    "domain": "sandbox",
+    "layer": "L1",
+    "owner": "packages/sandbox",
+    "productionEntry": "packages/sandbox/src/linux/bubblewrap/command.ts",
+    "keyBehavior": "原生 Linux 和容器均隔离目录和网络，命令超时可回收，交互终端可输入、调整尺寸并在关闭后退出。分别校验 systemd 和容器资源限制",
+    "ci": "manual"
   }
 }

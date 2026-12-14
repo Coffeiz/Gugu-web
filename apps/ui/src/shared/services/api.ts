@@ -3,7 +3,7 @@
  */
 import type { CanvasReferenceData } from '@gugu/core/desktop'
 import type { ClientFields, ClientSummary, ClientRelatedItem } from '@gugu/core'
-import type { components } from '@/types/api'
+import type { FileCopyBody, FileResponse, FileUpdate, PreferencesResponse, PreferencesUpdate, TestNotify } from '@/types/api'
 import { BASE_URL, CLIENT_ID, UNDO_CONTEXT_ID, del, get, getCookieValue, getCsrfHeaders, patch, post, put, request, upload, uploadWithProgress } from '@/api/client'
 import type { RequestMeta } from '@/api/client'
 import { getLocale, i18n, type SupportedLocale } from '@/i18n'
@@ -15,11 +15,8 @@ export type { RequestMeta }
 export { authApi } from '@/api/auth'
 export { eventsApi } from '@/api/calendar'
 
-// 后端 Pydantic 模型（由 OpenAPI 生成，见 npm run gen:types）。高频实体直接复用，前后端对齐。
-type Schemas = components['schemas']
-
 export interface FileSummaryResponse {
-  recentFiles: Schemas['FileResponse'][]
+  recentFiles: FileResponse[]
 }
 
 export interface SiteConfig {
@@ -197,7 +194,7 @@ export const scheduledTasksApi = {
   requestFilesystemAuthorization: (id: number) => post<Record<string, any>>(`/scheduled-tasks/${id}/filesystem-authorization/request`),
   confirmFilesystemAuthorization: (id: number, confirmCode: string) => post(`/scheduled-tasks/${id}/filesystem-authorization`, { confirm_code: confirmCode }),
   revokeFilesystemAuthorization: (id: number) => del(`/scheduled-tasks/${id}/filesystem-authorization`),
-  testNotify:   (data: Partial<Schemas['TestNotify']>) => post('/scheduled-tasks/test-notify', data),   // 测试提醒渠道（不建任务）
+  testNotify:   (data: Partial<TestNotify>) => post('/scheduled-tasks/test-notify', data),   // 测试提醒渠道（不建任务）
 }
 
 // ── 用户 BYOK ────────────────────────────────────────────────────────────────
@@ -267,19 +264,19 @@ export const filesApi = {
     trashFileCount: number; trashFolderCount: number
   }>('/files/library-counts'),
   location: (path: string) => get<{
-    file: Schemas['FileResponse']
+    file: FileResponse
     pathFile: PathFileRef
   }>(filePathUrl('location', path)),
   summary: (recentLimit = 12) => get<FileSummaryResponse>(`/files/summary?recent_limit=${recentLimit}`),
-  get:     (path: string) => get<Schemas['FileResponse']>(filePathUrl('', path)),
+  get:     (path: string) => get<FileResponse>(filePathUrl('', path)),
   storage: ()         => get('/files/storage'),
-  update: (path: string, data: Schemas['FileUpdate'] & { workspaceDirectoryId?: number | null }, meta?: RequestMeta) => patch<Schemas['FileResponse']>(filePathUrl('', path), data, meta),
-  saveContent: (path: string, content: string, version: number) => put<Schemas['FileResponse']>(filePathUrl('content', path), { content, version }),
+  update: (path: string, data: FileUpdate & { workspaceDirectoryId?: number | null }, meta?: RequestMeta) => patch<FileResponse>(filePathUrl('', path), data, meta),
+  saveContent: (path: string, content: string, version: number) => put<FileResponse>(filePathUrl('content', path), { content, version }),
   delete:      (path: string, meta?: RequestMeta)   => del(filePathUrl('', path), meta),
   batchDelete: (paths: string[], meta?: RequestMeta)  => post('/files/by-path/batch-delete', { paths }, meta),
-  copy: (path: string, body: Schemas['FileCopyBody'] & { workspaceDirectoryId?: number | null }) => post<Schemas['FileResponse']>(filePathUrl('copy', path), body),
+  copy: (path: string, body: FileCopyBody & { workspaceDirectoryId?: number | null }) => post<FileResponse>(filePathUrl('copy', path), body),
   // 返回单文件信息和短时效签名 URL，供预览入口避免加载整个文件库。
-  getStreamUrl: (path: string) => get<{ file: Schemas['FileResponse']; url: string }>(filePathUrl('stream-url', path)),
+  getStreamUrl: (path: string) => get<{ file: FileResponse; url: string }>(filePathUrl('stream-url', path)),
   xlsxPreview: (path: string) => get<{
     version: number
     sheets: Array<{
@@ -388,8 +385,6 @@ export const userSkillsApi = {
 }
 
 // ── Mind（思维面板 · 记录）─────────────────────────────────────────────────────
-// 类型手写而非取自 Schemas：生成的 src/types/api.ts 要跑起后端才能刷新（npm run gen:types），
-// 等下次刷新后可以换成 Schemas['MindNodeResponse'] 等。
 export interface MindNote {
   id: number
   kind: string
@@ -494,12 +489,12 @@ export const clientsApi = {
 }
 
 export const preferencesApi = {
-  get:    ()                                  => get<Schemas['PreferencesResponse']>('/preferences'),
-  update: (data: Schemas['PreferencesUpdate']) => request<Schemas['PreferencesResponse']>('PATCH', '/preferences', data),
-  uploadPersonality: (file: File) => { const form = new FormData(); form.append('file', file); return upload<Schemas['PreferencesResponse']>('/preferences/personality/upload', form) },
-  uploadGroupPersonality: (file: File) => { const form = new FormData(); form.append('file', file); return upload<Schemas['PreferencesResponse']>('/preferences/group-personality/upload', form) },
-  uploadReplyStyle: (file: File) => { const form = new FormData(); form.append('file', file); return upload<Schemas['PreferencesResponse']>('/preferences/reply-style/upload', form) },
-  updateReplyStyle: (content: string | null) => request<Schemas['PreferencesResponse']>('PATCH', '/preferences/reply-style', { content }),
+  get:    ()                                  => get<PreferencesResponse>('/preferences'),
+  update: (data: PreferencesUpdate) => request<PreferencesResponse>('PATCH', '/preferences', data),
+  uploadPersonality: (file: File) => { const form = new FormData(); form.append('file', file); return upload<PreferencesResponse>('/preferences/personality/upload', form) },
+  uploadGroupPersonality: (file: File) => { const form = new FormData(); form.append('file', file); return upload<PreferencesResponse>('/preferences/group-personality/upload', form) },
+  uploadReplyStyle: (file: File) => { const form = new FormData(); form.append('file', file); return upload<PreferencesResponse>('/preferences/reply-style/upload', form) },
+  updateReplyStyle: (content: string | null) => request<PreferencesResponse>('PATCH', '/preferences/reply-style', { content }),
   getSmtp: () => get<{ host: string; port: number; user: string; fromAddr: string; useSsl: boolean; enabled: boolean; configured: boolean } | null>('/preferences/smtp'),
   saveSmtp: (data: Record<string, unknown>) => request<{ host: string; port: number; user: string; fromAddr: string; useSsl: boolean; enabled: boolean; configured: boolean }>('PUT', '/preferences/smtp', data),
   testSmtp: (data: Record<string, unknown>) => post<{ ok: boolean; message: string }>('/preferences/smtp/test', data),

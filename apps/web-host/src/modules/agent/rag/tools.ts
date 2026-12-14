@@ -17,7 +17,7 @@ export interface WebAgentRagToolPortOptions {
   storageRoot: string
   authorizeMemory(identity: RunIdentity, signal: AbortSignal, scopes?: readonly AuthorizedMemoryScope[]): Promise<boolean>
   snapshot(identity: RunIdentity, signal: AbortSignal): Promise<MemorySearchSnapshot>
-  /** 缺少 BYOK 凭据时保留 Python 的词法检索路径。 */
+  /** 缺少 BYOK 凭据时使用词法检索。 */
   embedding?: {
     resolve(ownerId: string, signal?: AbortSignal): Promise<RagQueryEmbeddingSettings | null>
     createTransport(settings: RagQueryEmbeddingSettings): ProviderTransport
@@ -30,7 +30,7 @@ export interface WebAgentRagToolPorts {
   memorySearch: MemorySearchPort
 }
 
-/** 同时装配会话事实表搜索和 Python Web owner-only memory 搜索，供可信 Web Run 的 registry 使用。 */
+/** 同时装配会话事实表搜索和 仅限当前 Web 用户的记忆 搜索，供可信 Web Run 的 registry 使用。 */
 export function createWebAgentRagToolPorts(options: WebAgentRagToolPortOptions): WebAgentRagToolPorts {
   if (!options.storageRoot.trim()) throw new TypeError('Web Agent RAG 存储根未装配')
   if (typeof options.authorizeMemory !== 'function' || typeof options.snapshot !== 'function')

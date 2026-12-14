@@ -73,7 +73,7 @@ function integer(value: unknown): number | null {
   return Number.isFinite(parsed) ? Math.trunc(parsed) : null
 }
 
-/** Telegram 偏移是 UTF-16；非法半个 surrogate 的位置与 Python 一致向后取整。 */
+/** Telegram 偏移按 UTF-16 计算，落在代理对中间时向后取整。 */
 function utf16Boundary(text: string, offset: number): number {
   let position = 0
   for (const character of text) {
@@ -183,7 +183,7 @@ function attentionMentionFacts(message: ObjectValue, botId: string, botUsername:
   return unresolved ? [current || null, otherBot || null, otherMember || null, true] : [current, otherBot, otherMember, false]
 }
 
-/** 保留 Python parser 的 edited_message 兼容；轮询入口必须另行拒绝编辑事件。 */
+/** 解析器可读取 edited_message，轮询入口必须另行拒绝编辑事件。 */
 export function normalizeTelegramMessage(update: ObjectValue, options: TelegramMessageOptions): TelegramInboundPayload | null {
   const message = first(update.message, update.edited_message)
   if (!object(message) || !object(message.chat) || !object(message.from)) return null

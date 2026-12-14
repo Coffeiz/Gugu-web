@@ -243,7 +243,7 @@ export async function applyCanvasEdits(tx: Transaction<Database>, backend: Backe
   return {value,publications:result.publications,mutated}
 }
 
-/** 批处理按旧 Python 顺序在同一外层事务中复用 Mind 用例；失败由调用方回滚整批。 */
+/** 批处理在同一外层事务中按顺序调用 Mind 用例，失败时回滚整批。 */
 export async function applyCanvasEditBatch(tx:Transaction<Database>,backend:Backend,rawOwner:string,intent:CanvasBatchIntent,context:string,signal:AbortSignal,resolveFileReference?: ResolveCanvasFileReference){
   const publications:CanvasEditPublication[]=[]
   const results:Record<string,unknown>[]=[]

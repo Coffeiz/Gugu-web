@@ -79,7 +79,7 @@ test('login fixed-window buckets isolate peer IP and username without storing ra
   assert.match(storedKeys, new RegExp(createHash('sha256').update('203.0.113.7').digest('hex')))
 })
 
-test('等价 IPv6 地址共用与 Python 相同的限流桶', async () => {
+test('等价 IPv6 地址共用同一限流桶', async () => {
   const memory = memoryRedis()
   const limit = createRedisRateLimiter(memory.redis)
   const options = { bucket: 'adminlogin', limit: 1, windowSeconds: 300 }

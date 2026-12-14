@@ -1,13 +1,7 @@
 name: Docker release
-
-# PR 不再自动触发（省 Actions usage）：合并前人工用 workflow_dispatch 跑一次
-# （Actions 页选 PR 分支，或 gh workflow run），全绿再合并，见 docs/ops/release.md §1。
-# push main / tags 保留：main 构建部署镜像，tag 触发正式发布（publish job）。
 on:
   push:
-    branches: [main]
     tags: ['v*.*.*']
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,362 +10,27 @@ env:
   REGISTRY: ghcr.io
   IMAGE_REPOSITORY: ghcr.io/coffeiz/gugu-web
   DOCKERHUB_IMAGE_REPOSITORY: docker.io/coffeiz/gugu-web
-  DOCKERHUB_BACKEND_IMAGE_REPOSITORY: docker.io/coffeiz/gugu-web-backend
-  DOCKERHUB_FRONTEND_IMAGE_REPOSITORY: docker.io/coffeiz/gugu-web-frontend
-  SANDBOX_IMAGE_REPOSITORY: ghcr.io/coffeiz/gugu-sandbox
-  DOCKERHUB_SANDBOX_IMAGE_REPOSITORY: docker.io/coffeiz/gugu-sandbox
-  DOCKER_BUILDKIT: '1'
 
 jobs:
-  compose-validate:
-    name: Validate Compose files
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Validate Compose interpolation
-        env:
-          GUGU_BACKEND_IMAGE: ghcr.io/coffeiz/gugu-web-backend:ci
-          GUGU_FRONTEND_IMAGE: ghcr.io/coffeiz/gugu-web-frontend:ci
-          GUGU_DB_PASSWORD: ci-only-database-password
-          GUGU_ADMIN_PASSWORD: ci-only-admin-password
-        run: |
-          touch backend/.env
-          GUGU_WEB_IMAGE=coffeiz/gugu-web:ci \
-            GUGU_DATA_HOST_DIR=/tmp/gugu-data \
-            docker compose -f docker-compose.yml config --quiet
-          docker compose -f docker-compose.yml -f docker-compose.offline.yml config --quiet
-          docker compose -f docker-compose.prod.yml config --quiet
-
-      - name: Validate update manifest schema
-        run: node scripts/release/validate-update-manifest.mjs --schema deploy/update-manifest.schema.json
-
-      - name: Test release manifest, image tags and Compose update
-        run: >-
-          node --test
-          scripts/release/validate-update-manifest.test.mjs
-          scripts/release/compose-update.test.mjs
-          scripts/release/docker-release-tags.test.mjs
-          scripts/release/embedded-sandbox-image.test.mjs
-          scripts/release/offline-bundle.test.mjs
-          scripts/release/prune-container-tags.test.mjs
-
-  sandbox-build:
-    # 每次从当前提交构建；同轮扫描后直接打包供 app 镜像内置，tag 发布另保留分体镜像。
-    name: Build & scan sandbox runtime
-    needs: compose-validate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Log in to GHCR
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Resolve sandbox image ref
-        id: img
-        run: echo "ref=${{ startsWith(github.ref, 'refs/tags/v') && format('{0}:ci-{1}', env.SANDBOX_IMAGE_REPOSITORY, github.run_id) || 'gugu-sandbox:ci' }}" >> "$GITHUB_OUTPUT"
-
-      - name: Build sandbox runtime image
-        uses: docker/build-push-action@v6
-        with:
-          context: docker/sandbox
-          file: docker/sandbox/Dockerfile
-          platforms: linux/amd64
-          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          load: true
-          tags: ${{ steps.img.outputs.ref }}
-          no-cache: true
-          build-args: |
-            APT_MIRROR=http://deb.debian.org
-          cache-from: type=gha,scope=sandbox
-          cache-to: type=gha,mode=max,scope=sandbox
-
-      - name: Smoke test sandbox runtime
-        run: |
-          docker run --rm --entrypoint bash ${{ steps.img.outputs.ref }} -lc '
-            set -eu
-            python --version
-            node --version
-            npm --version
-            ffmpeg -version | head -n 1
-            git --version
-            python -c "import matplotlib, PIL; matplotlib.use(\"Agg\"); import matplotlib.pyplot as plt; plt.plot([0, 1], [0, 1]); plt.savefig(\"/tmp/sandbox-smoke.png\")"
-            test -s /tmp/sandbox-smoke.png
-          '
-
-      - name: Scan sandbox image
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ${{ steps.img.outputs.ref }}
-          format: table
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '1'
-
-      - name: Resolve scanned Sandbox image ID
-        id: sandbox-id
-        run: echo "value=$(docker image inspect --format '{{.Id}}' '${{ steps.img.outputs.ref }}')" >> "$GITHUB_OUTPUT"
-
-      - name: Package same-commit embedded runtime bundle
-        uses: ./.github/actions/package-embedded-sandbox-bundle
-        with:
-          sandbox-image-id: ${{ steps.sandbox-id.outputs.value }}
-          source-revision: ${{ github.sha }}
-
   docker-build:
-    # 基础业务镜像并行；app 在同一 runner 组装、校验并扫描本次 sandbox bundle。
-    # CI 在 GitHub 托管 runner（海外）上直连官方源比默认 TUNA（国内镜像）快；
-    # APT_MIRROR / PIP_INDEX_URL 只覆盖声明了这些 ARG 的镜像（backend/app/sandbox），
-    # 未声明的自动忽略。本地/devserver 构建不传参数，仍走 TUNA 默认。
-    name: Build & scan ${{ matrix.name }}
-    needs: [compose-validate, sandbox-build]
-    runs-on: ubuntu-latest
-    # tag 触发时镜像推 :ci-<run_id>，publish 对该 digest 纯复制发布，需要 GHCR 写权限。
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: backend
-            context: .
-            dockerfile: backend/Dockerfile.prod
-            tag: gugu-web-backend:ci
-            ci_image: ghcr.io/coffeiz/gugu-web-backend
-            cache-scope: backend
-            # python slim 自带 ca-certificates，可用 https 官方源
-            apt_mirror: https://deb.debian.org
-          - name: frontend
-            context: .
-            dockerfile: apps/ui/Dockerfile.prod
-            tag: gugu-web-frontend:ci
-            ci_image: ghcr.io/coffeiz/gugu-web-frontend
-            cache-scope: frontend
-            apt_mirror: https://deb.debian.org
-          - name: app
-            context: .
-            dockerfile: Dockerfile
-            tag: gugu-web:ci
-            ci_image: ghcr.io/coffeiz/gugu-web
-            cache-scope: default-compose
-            # python slim 自带 ca-certificates，可用 https 官方源
-            apt_mirror: https://deb.debian.org
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Log in to GHCR
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # tag 触发时临时推送基础镜像供同一 job 的本地候选组装；非 tag 运行不推送。
-      - name: Resolve local image ref
-        id: img
-        run: echo "ref=${{ startsWith(github.ref, 'refs/tags/v') && format('{0}:ci-{1}', matrix.ci_image, github.run_id) || matrix.tag }}" >> "$GITHUB_OUTPUT"
-
-      - name: Build ${{ matrix.name }} image
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/amd64
-          # tag 触发时推 :ci-<run_id>：publish 对同一 digest 纯复制发布，不再重建——
-          # 保证「扫的就是发的」。run_id 隔离同 commit 两个并发运行（main push 与
-          # tag push）互相覆盖中间 tag 的竞态。
-          # push 模式下 tags 只能放全限定名：非限定名（gugu-web:ci）会被 buildx 推到
-          # docker.io/library，而本 job 只登录 GHCR，401 insufficient scopes
-          # （v1.2.3 重打 tag 发布事故 2026-09-16）。
-          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          load: true
-          tags: ${{ startsWith(github.ref, 'refs/tags/v') && format('{0}:ci-{1}', matrix.ci_image, github.run_id) || matrix.tag }}
-          no-cache: false
-          # 版本 label 必须在构建期带真实 tag：publish 复制不改内容，updater 靠
-          # org.opencontainers.image.version 识别当前版本。
-          build-args: |
-            APT_MIRROR=${{ matrix.apt_mirror }}
-            PIP_INDEX_URL=https://pypi.org/simple
-            PACKAGE_REFRESH=${{ github.run_id }}
-            GUGU_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-ci' }}
-            GUGU_REVISION=${{ github.sha }}
-          cache-from: type=gha,scope=${{ matrix.cache-scope }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.cache-scope }}
-
-      - name: Smoke test updater toolchain in app image
-        if: matrix.name == 'app'
-        run: |
-          docker run --rm --entrypoint python3 ${{ steps.img.outputs.ref }} -c 'import updater.daemon'
-          docker run --rm --entrypoint docker ${{ steps.img.outputs.ref }} compose version
-          docker run --rm --entrypoint sh ${{ steps.img.outputs.ref }} -c 'test ! -d /opt/gugu/sandbox'
-
-      - name: Resolve bundled app candidate ref
-        if: matrix.name == 'app'
-        id: candidate
-        run: echo "ref=${{ startsWith(github.ref, 'refs/tags/v') && format('{0}:bundled-ci-{1}', env.IMAGE_REPOSITORY, github.run_id) || format('gugu-web:candidate-{0}', github.run_id) }}" >> "$GITHUB_OUTPUT"
-
-      - name: Assemble and verify bundled app candidate
-        if: matrix.name == 'app'
-        uses: ./.github/actions/assemble-embedded-app-candidate
-        with:
-          base-image: ${{ steps.img.outputs.ref }}
-          candidate-image: ${{ steps.candidate.outputs.ref }}
-          bundle-artifact: embedded-runtime-bundle-${{ github.run_id }}
-          source-revision: ${{ github.sha }}
-
-      # 安全门扫本地加载的镜像（真实文件系统）：不要扫 registry 引用——trivy 会自动
-      # 发现并优先消费 registry 侧可关联的第三方 SBOM referrer，历史构建残留的过期
-      # SBOM 会导致误报已修复的漏洞（v1.0.2 曾因此报 msgpack 1.1.2/setuptools 70.3.0，
-      # 而镜像实际为 1.2.2/84.0.0）。本地 daemon 镜像不涉及 referrer 发现。
-      # skip-files：pip 自带 vendored SBOM（bom.cdx.json），记录的是 pip 内部依赖
-      # （msgpack 1.1.2/setuptools 70.3.0），并非应用实际安装的包（1.2.2/84.0.0，
-      # 构建断言保证）。trivy 会把它当语言专用清单解析成 python-pkg 目标并误报漏洞。
-      # Anthropic SDK 的 beta managed-agents 生成类型文档包含类似密钥的占位符，
-      # 被 Trivy secret 扫描误判为 GCP 服务账号密钥；仅排除扫描日志命中的这些 SDK 文件。
-      - name: Scan ${{ matrix.name }} image
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ${{ matrix.name == 'app' && steps.candidate.outputs.ref || steps.img.outputs.ref }}
-          format: table
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '1'
-          skip-files: ${{ (matrix.name == 'backend' || matrix.name == 'app') && '/opt/venv/lib/python3.14/site-packages/pip/_vendor/bom.cdx.json,/usr/local/lib/python3.14/site-packages/pip/_vendor/bom.cdx.json,/opt/venv/lib/python3.14/site-packages/anthropic/resources/beta/agents/__pycache__/agents.cpython-314.pyc,/opt/venv/lib/python3.14/site-packages/anthropic/resources/beta/agents/agents.py,/opt/venv/lib/python3.14/site-packages/anthropic/types/beta/agent_create_params.py,/opt/venv/lib/python3.14/site-packages/anthropic/types/beta/agent_update_params.py,/opt/venv/lib/python3.14/site-packages/anthropic/types/beta/beta_managed_agents_agent.py,/opt/venv/lib/python3.14/site-packages/anthropic/types/beta/beta_managed_agents_session_agent.py,/opt/venv/lib/python3.14/site-packages/anthropic/types/beta/beta_managed_agents_session_thread_agent.py' || '' }}
-
-      - name: Package standalone app bundle
-        if: matrix.name == 'app' && startsWith(github.ref, 'refs/tags/v')
-        env:
-          CANDIDATE_IMAGE: ${{ steps.candidate.outputs.ref }}
-          VERSION: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          mkdir -p release/app-bundle/app
-          container_id="$(docker create "$CANDIDATE_IMAGE")"
-          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true' EXIT
-          # 先建好目标目录，再复制 /app 的内容，避免 docker cp 对不存在目标目录的处理差异。
-          docker cp "$container_id:/app/." release/app-bundle/app/
-          python3 - "$container_id" release/app-bundle/app/.gugu-app-release.json "$VERSION" <<'PY'
-          import json
-          import subprocess
-          import sys
-          from pathlib import Path
-          inspected = json.loads(subprocess.check_output(['docker', 'inspect', sys.argv[1]], text=True))[0]
-          environment = dict(item.split('=', 1) for item in inspected['Config']['Env'] if '=' in item)
-          version = environment.get('GUGU_IMAGE_VERSION')
-          contract = environment.get('GUGU_APP_RUNTIME_CONTRACT')
-          if version != sys.argv[3] or not contract:
-              raise SystemExit('app 镜像版本或 runtime contract 元数据不匹配')
-          Path(sys.argv[2]).write_text(json.dumps({'version': version, 'runtime_contract': contract}, separators=(',', ':')) + '\n', encoding='utf-8')
-          PY
-          test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' release/app-bundle/app/.gugu-app-release.json)" = "$VERSION"
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path('release/app-bundle/app')
-          total = sum(path.stat().st_size for path in root.rglob('*') if path.is_file() and not path.is_symlink())
-          if not 0 < total <= 1024 * 1024 * 1024:
-              raise SystemExit('app bundle 解压大小超出 1 GiB 限制')
-          Path('release/app-bundle/unpacked-size.txt').write_text(str(total), encoding='ascii')
-          PY
-          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
-            --use-compress-program='gzip -n' \
-            -cf "release/gugu-app-${VERSION}.tar.gz" -C release/app-bundle app
-
-      - name: Upload standalone app bundle
-        if: matrix.name == 'app' && startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
-        with:
-          name: gugu-app-bundle-${{ github.run_id }}
-          path: release/gugu-app-${{ github.ref_name }}.tar.gz
-          if-no-files-found: error
-
-      - name: Push verified bundled app candidate
-        if: matrix.name == 'app' && startsWith(github.ref, 'refs/tags/v')
-        env:
-          CANDIDATE_IMAGE: ${{ steps.candidate.outputs.ref }}
-        run: docker push "$CANDIDATE_IMAGE"
-
-      - name: Record bundled candidate compressed size
-        if: matrix.name == 'app' && startsWith(github.ref, 'refs/tags/v')
-        env:
-          BASE_IMAGE: ${{ steps.img.outputs.ref }}
-          CANDIDATE_IMAGE: ${{ steps.candidate.outputs.ref }}
-        run: |
-          set -euo pipefail
-          version="v0.20.3"
-          curl -fsSL "https://github.com/google/go-containerregistry/releases/download/${version}/go-containerregistry_Linux_x86_64.tar.gz" \
-            | tar -xz -C /usr/local/bin crane
-          crane manifest --platform linux/amd64 "$BASE_IMAGE" > /tmp/gugu-base-manifest.json
-          crane manifest --platform linux/amd64 "$CANDIDATE_IMAGE" > /tmp/gugu-candidate-manifest.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          def compressed_bytes(path):
-              manifest = json.loads(Path(path).read_text(encoding='utf-8'))
-              return int(manifest['config']['size']) + sum(int(layer['size']) for layer in manifest['layers'])
-
-          base = compressed_bytes('/tmp/gugu-base-manifest.json')
-          candidate = compressed_bytes('/tmp/gugu-candidate-manifest.json')
-          delta = candidate - base
-          if delta < 0:
-              raise SystemExit('候选镜像压缩体积小于基础镜像，manifest 对比异常')
-          print(f'基础 app 压缩镜像：{base} bytes')
-          print(f'内置 bundle 压缩增量：{delta} bytes')
-          with open('/tmp/gugu-bundle-size.txt', 'w', encoding='utf-8') as output:
-              output.write(f'{base}\t{delta}\n')
-          PY
-          read -r base_bytes delta_bytes < /tmp/gugu-bundle-size.txt
-          {
-            echo '### 内置 Sandbox 候选镜像'
-            echo "- 候选镜像：$CANDIDATE_IMAGE"
-            echo "- digest：$(crane digest "$CANDIDATE_IMAGE")"
-            echo "- 基础 app 压缩体积：$base_bytes bytes"
-            echo "- bundle 压缩增量：$delta_bytes bytes"
-          } >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/ci-docker.yml
 
   publish:
-    name: Publish Docker Hub app and GHCR business images
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [compose-validate, sandbox-build, docker-build]
+    name: 发布并签名 WebHost 镜像与离线包
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.docker-build.outputs.publish_web == 'true'
+    needs: docker-build
     runs-on: ubuntu-latest
     permissions:
       contents: write
       packages: write
       id-token: write
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0
-
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-web
       - name: Validate release tag
         id: version
         env:
@@ -408,93 +67,51 @@ jobs:
             | tar -xz -C /usr/local/bin crane
           crane version
 
-      # 不再重建镜像：docker-build 已把本轮被 trivy 扫描过的镜像推到
-      # :ci-<run_id>，这里对同一 digest 纯复制到发布 tag——扫的就是发的。
-      # 同仓（GHCR）blob 已存在、秒级完成；跨仓到 Docker Hub 只传层不执行构建。
-      - name: Copy CI images to release tags
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          CI_SUFFIX: ci-${{ github.run_id }}
-          BUNDLED_APP_SUFFIX: bundled-ci-${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          crane copy "${REGISTRY}/coffeiz/gugu-web-backend:${CI_SUFFIX}" "${REGISTRY}/coffeiz/gugu-web-backend:${VERSION}"
-          crane copy "${REGISTRY}/coffeiz/gugu-web-backend:${CI_SUFFIX}" "docker.io/coffeiz/gugu-web-backend:${VERSION}"
-          crane copy "${REGISTRY}/coffeiz/gugu-web-frontend:${CI_SUFFIX}" "${REGISTRY}/coffeiz/gugu-web-frontend:${VERSION}"
-          crane copy "${REGISTRY}/coffeiz/gugu-web-frontend:${CI_SUFFIX}" "docker.io/coffeiz/gugu-web-frontend:${VERSION}"
-          crane copy "${REGISTRY}/coffeiz/gugu-web:${BUNDLED_APP_SUFFIX}" "${REGISTRY}/coffeiz/gugu-web:${VERSION}"
-          crane copy "${REGISTRY}/coffeiz/gugu-web:${BUNDLED_APP_SUFFIX}" "docker.io/coffeiz/gugu-web:${VERSION}"
-          crane copy "${REGISTRY}/coffeiz/gugu-sandbox:${CI_SUFFIX}" "${REGISTRY}/coffeiz/gugu-sandbox:${VERSION}"
-          crane copy "${REGISTRY}/coffeiz/gugu-sandbox:${CI_SUFFIX}" "docker.io/coffeiz/gugu-sandbox:${VERSION}"
-
-      - name: Resolve release digests
-        id: digests
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          {
-            echo "ghcr_backend=$(crane digest "${IMAGE_REPOSITORY}-backend:${VERSION}")"
-            echo "ghcr_frontend=$(crane digest "${IMAGE_REPOSITORY}-frontend:${VERSION}")"
-            echo "ghcr_app=$(crane digest "${IMAGE_REPOSITORY}:${VERSION}")"
-            echo "ghcr_sandbox=$(crane digest "${SANDBOX_IMAGE_REPOSITORY}:${VERSION}")"
-            echo "hub_backend=$(crane digest "${DOCKERHUB_BACKEND_IMAGE_REPOSITORY}:${VERSION}")"
-            echo "hub_frontend=$(crane digest "${DOCKERHUB_FRONTEND_IMAGE_REPOSITORY}:${VERSION}")"
-            echo "hub_app=$(crane digest "${DOCKERHUB_IMAGE_REPOSITORY}:${VERSION}")"
-            echo "hub_sandbox=$(crane digest "${DOCKERHUB_SANDBOX_IMAGE_REPOSITORY}:${VERSION}")"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Tag stable images as latest
-        if: steps.version.outputs.is_stable == 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          crane tag "${IMAGE_REPOSITORY}:${VERSION}" latest
-          crane tag "${DOCKERHUB_IMAGE_REPOSITORY}:${VERSION}" latest
-          crane tag "${SANDBOX_IMAGE_REPOSITORY}:${VERSION}" latest
-          crane tag "${DOCKERHUB_SANDBOX_IMAGE_REPOSITORY}:${VERSION}" latest
-
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@v4.1.2
+      - uses: sigstore/cosign-installer@v4.1.2
         with:
           cosign-release: v3.1.3
-
-      - name: Download standalone app bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: gugu-app-bundle-${{ github.run_id }}
-          path: release/app-bundle
-
-      - name: Sign standalone app bundle
+      - name: 推送同一镜像、核对摘要并签名
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          archive="release/app-bundle/gugu-app-${VERSION}.tar.gz"
-          cosign sign-blob --yes \
-            --bundle "release/app-bundle/gugu-app-${VERSION}.sigstore.json" \
-            "$archive"
-
-      - name: Sign immutable image references
-        env:
-          BACKEND_DIGEST: ${{ steps.digests.outputs.hub_backend }}
-          FRONTEND_DIGEST: ${{ steps.digests.outputs.hub_frontend }}
-          APP_DIGEST: ${{ steps.digests.outputs.hub_app }}
-          SANDBOX_DIGEST: ${{ steps.digests.outputs.hub_sandbox }}
-          # cosign 3.x 把 OCI 1.1 referrers 归在实验开关后面：不开会直接报
-          # invalid argument "oci-1-1"（v1.2.3 发布 2026-09-16 实测）
+          STABLE: ${{ steps.version.outputs.is_stable }}
           COSIGN_EXPERIMENTAL: '1'
         run: |
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${IMAGE_REPOSITORY}-backend@${{ steps.digests.outputs.ghcr_backend }}"
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${DOCKERHUB_BACKEND_IMAGE_REPOSITORY}@${BACKEND_DIGEST}"
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${IMAGE_REPOSITORY}-frontend@${{ steps.digests.outputs.ghcr_frontend }}"
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${DOCKERHUB_FRONTEND_IMAGE_REPOSITORY}@${FRONTEND_DIGEST}"
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${IMAGE_REPOSITORY}@${{ steps.digests.outputs.ghcr_app }}"
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${DOCKERHUB_IMAGE_REPOSITORY}@${APP_DIGEST}"
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${SANDBOX_IMAGE_REPOSITORY}@${{ steps.digests.outputs.ghcr_sandbox }}"
-          cosign sign --yes --registry-referrers-mode=oci-1-1 "${DOCKERHUB_SANDBOX_IMAGE_REPOSITORY}@${SANDBOX_DIGEST}"
+          set -euo pipefail
+          docker load -i web.tar
+          docker tag gugu-web:ci "${IMAGE_REPOSITORY}:${VERSION}"
+          docker push "${IMAGE_REPOSITORY}:${VERSION}"
+          digest=$(crane digest "${IMAGE_REPOSITORY}:${VERSION}")
+          crane copy "${IMAGE_REPOSITORY}@$digest" "${DOCKERHUB_IMAGE_REPOSITORY}:${VERSION}"
+          for image in "$IMAGE_REPOSITORY" "$DOCKERHUB_IMAGE_REPOSITORY"; do
+            test "$(crane digest "$image:$VERSION")" = "$digest"
+            cosign sign --yes --registry-referrers-mode=oci-1-1 "$image@$digest"
+          done
+          archive="gugu-web-${VERSION}.tar"
+          docker save -o "$archive" "${IMAGE_REPOSITORY}:${VERSION}"
+          cosign sign-blob --yes --bundle "$archive.sigstore.json" "$archive"
+          if [[ "$STABLE" == true ]]; then
+            for image in "$IMAGE_REPOSITORY" "$DOCKERHUB_IMAGE_REPOSITORY"; do
+              crane tag "$image@$digest" latest
+              test "$(crane digest "$image:latest")" = "$digest"
+            done
+          fi
+          echo "WebHost $VERSION · $digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: 发布归档和签名包
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          STABLE: ${{ steps.version.outputs.is_stable }}
+        run: |
+          archive="gugu-web-${VERSION}.tar"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" "$archive" "$archive.sigstore.json" --clobber
+          else
+            args=()
+            if [[ "$STABLE" != true ]]; then args+=(--prerelease); fi
+            gh release create "$VERSION" "$archive" "$archive.sigstore.json" --verify-tag \
+              --title "$VERSION" --notes-file release-notes.md "${args[@]}"
+          fi
 
-      # Overview 只是文档同步，失败不得连锁跳过后面的 manifest 与 GitHub Release
-      # （v1.1.3 发布时 Overview 403 连锁 skip 的事故）。
       - name: 同步 Docker Hub Overview
         continue-on-error: true
         if: steps.version.outputs.is_stable == 'true'
@@ -503,118 +120,9 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: coffeiz/gugu-web
-          short-description: Gugu Agent UI：项目、文件、日历与 Agent 沙盒。
+          short-description: Gugu Agent UI：项目、文件、日历与智能助手。
           readme-filepath: ./docs/quick-deploy.md
           enable-url-completion: true
-
-      # 安全门已前移到 docker-build job（扫本地加载镜像的真实文件系统）。
-      # 此处不扫 registry 引用：trivy 会优先消费 registry 侧可关联的第三方 SBOM
-      # referrer，历史构建残留的过期 SBOM 会导致误报（见 docker-build 内注释）。
-
-      - name: Generate update manifest
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          APP_DIGEST: ${{ steps.digests.outputs.hub_app }}
-          BACKEND_DIGEST: ${{ steps.digests.outputs.hub_backend }}
-          FRONTEND_DIGEST: ${{ steps.digests.outputs.hub_frontend }}
-          GIT_SHA: ${{ github.sha }}
-        run: |
-          mkdir -p release
-          python - <<'PY'
-          import hashlib
-          import json
-          import os
-          import re
-          import subprocess
-          import tarfile
-          from datetime import datetime, timezone
-          from pathlib import Path
-
-          version = os.environ['VERSION']
-          archive = Path(f'release/app-bundle/gugu-app-{version}.tar.gz')
-          with tarfile.open(archive, 'r:gz') as bundle:
-              marker = bundle.extractfile('app/.gugu-app-release.json')
-              if marker is None:
-                  raise SystemExit('应用包缺少版本标记')
-              release_info = json.load(marker)
-              unpacked_size = sum(member.size for member in bundle if member.isfile())
-          if release_info.get('version') != version:
-              raise SystemExit('应用包版本标记与 Release 版本不一致')
-          runtime_contract = release_info.get('runtime_contract')
-          if not isinstance(runtime_contract, str) or not runtime_contract:
-              raise SystemExit('应用包缺少有效的 runtime contract')
-          digest = hashlib.sha256()
-          with archive.open('rb') as stream:
-              for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-                  digest.update(chunk)
-          archive_digest = digest.hexdigest()
-          git_sha = os.environ['GIT_SHA']
-          stable_tags = []
-          for tag in subprocess.check_output(['git', 'tag', '--list'], text=True).splitlines():
-              if not re.fullmatch(r'v\d+\.\d+\.\d+', tag) or tag == version:
-                  continue
-              if subprocess.run(['git', 'merge-base', '--is-ancestor', tag, git_sha], check=False).returncode == 0:
-                  stable_tags.append(tag)
-          if stable_tags:
-              def version_key(tag):
-                  return tuple(int(part) for part in tag[1:].split('.'))
-              previous_tag = max(stable_tags, key=version_key)
-              changed_migrations = subprocess.check_output(
-                  ['git', 'diff', '--name-only', previous_tag, git_sha, '--', 'backend/alembic/versions'],
-                  text=True,
-              ).splitlines()
-              database_migration = bool(changed_migrations)
-          else:
-              # 缺少可比较的稳定基线时保守阻止 App Bundle 热更新。
-              database_migration = True
-          print(f'database_migration={database_migration}')
-          manifest = {
-              'schema_version': 3,
-              'version': version,
-              'channel': 'stable',
-              'minimum_version': '0.22.0',
-              'app_image': f"docker.io/coffeiz/gugu-web@{os.environ['APP_DIGEST']}",
-              'split_images': {
-                  'backend_image': f"docker.io/coffeiz/gugu-web-backend@{os.environ['BACKEND_DIGEST']}",
-                  'frontend_image': f"docker.io/coffeiz/gugu-web-frontend@{os.environ['FRONTEND_DIGEST']}",
-              },
-              'architectures': ['linux/amd64'],
-              'database_migration': database_migration,
-              'release_notes_url': f"https://github.com/Coffeiz/Gugu-web/releases/tag/{version}",
-              'rollback_supported': True,
-              'app_bundle': {
-                  'archive': archive.name,
-                  'signature_bundle': f'gugu-app-{version}.sigstore.json',
-                  'sha256': archive_digest,
-                  'runtime_contract': runtime_contract,
-                  'size': archive.stat().st_size,
-                  'unpacked_size': unpacked_size,
-              },
-              'git_sha': git_sha,
-              'published_at': datetime.now(timezone.utc).isoformat(),
-          }
-          Path('release/update-manifest.json').write_text(
-              json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
-          )
-          PY
-
-      - name: Validate generated update manifest
-        run: node scripts/release/validate-update-manifest.mjs release/update-manifest.json
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.version.outputs.version }}
-        run: |
-          # Release 可能已手动创建（如提前按 CHANGELOG 发）或上次运行已建过；
-          # 幂等处理：已存在只补传 manifest 附件，不存在才新建。
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" release/update-manifest.json release/app-bundle/gugu-app-*.tar.gz release/app-bundle/gugu-app-*.sigstore.json --clobber
-          else
-            gh release create "$TAG" release/update-manifest.json release/app-bundle/gugu-app-*.tar.gz release/app-bundle/gugu-app-*.sigstore.json \
-              --title "$TAG" \
-              --generate-notes
-          fi
 
       - name: Prune old stable container tags
         if: steps.version.outputs.is_stable == 'true'
@@ -624,62 +132,4 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           KEEP_LAST_STABLE_VERSIONS: '10'
-        run: node scripts/release/prune-container-tags.mjs
-
-      - name: Write release summary
-        env:
-          TAG: ${{ steps.version.outputs.version }}
-          BACKEND_DIGEST: ${{ steps.digests.outputs.hub_backend }}
-          FRONTEND_DIGEST: ${{ steps.digests.outputs.hub_frontend }}
-          APP_DIGEST: ${{ steps.digests.outputs.hub_app }}
-          SANDBOX_DIGEST: ${{ steps.digests.outputs.hub_sandbox }}
-        run: |
-          {
-            echo '### Docker 发布完成'
-            echo "- 版本：$TAG"
-            echo "- backend digest：$BACKEND_DIGEST"
-            echo "- frontend digest：$FRONTEND_DIGEST"
-            echo "- default Compose app digest：$APP_DIGEST"
-            echo "- sandbox digest：$SANDBOX_DIGEST"
-            echo '- 架构：linux/amd64'
-            echo '- app 镜像：同轮构建并扫描的 Sandbox bundle 已内置并验证；backend/frontend/sandbox 从本轮 CI 镜像复制'
-            echo '- manifest：GitHub Release 资产'
-              } >> "$GITHUB_STEP_SUMMARY"
-
-  offline-bundle:
-    name: Build offline Compose bundle
-    needs: publish
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Pull published app and optional search image
-        env:
-          VERSION: ${{ needs.publish.outputs.version }}
-        run: |
-          set -euo pipefail
-          docker pull "docker.io/coffeiz/gugu-web:${VERSION}"
-          docker tag "docker.io/coffeiz/gugu-web:${VERSION}" coffeiz/gugu-web:latest
-
-      - name: Build one-file offline bundle
-        run: |
-          mkdir -p release/offline
-          scripts/release/build-offline-sandbox-bundle.sh \
-            --output release/offline/gugu-compose-bundle.tar \
-            --image coffeiz/gugu-web:latest \
-
-      - name: Upload offline Compose bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: gugu-compose-bundle-${{ github.ref_name }}
-          path: |
-            release/offline/gugu-compose-bundle.tar
-            docker-compose.yml
-            docker-compose.offline.yml
-          if-no-files-found: error
+        run: node scripts/release/prune-container-tags.ts

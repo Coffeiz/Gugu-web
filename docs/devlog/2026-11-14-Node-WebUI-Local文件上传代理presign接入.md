@@ -1,5 +1,7 @@
 # Node WebUI Local 文件上传代理 presign 接入
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 问题
 
 文件上传弹窗和项目卡片会先请求 `/api/v1/files/presign`，根据返回的 `mode` 选择 OSS 直传或 Local 代理上传。Node WebUI 已有 Local multipart 上传、配额和 PostgreSQL 存储实现，但缺少 presign 路由；切换到 Node 后前端会在上传前收到 404。

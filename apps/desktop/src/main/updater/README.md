@@ -9,7 +9,7 @@
 
 ## 首版分发
 
-GHCR 是更新制品的发布源，HTTPS 静态目录是客户端读取的更新源。每个系统和架构单独使用一个稳定渠道，例如 `stable-darwin-arm64`。GHCR 的 OCI 标签由发布脚本更新，HTTPS 镜像由同步脚本更新。客户端使用 Electron Builder 生成的清单和平台签名校验。
+GHCR 是更新制品的发布源，HTTPS 静态目录是客户端读取的更新源。每个系统和架构单独使用一个稳定渠道，macOS 仅发布到 `stable-darwin-arm64`。GHCR 的 OCI 标签由发布脚本更新，HTTPS 镜像由同步脚本更新。客户端使用 Electron Builder 生成的清单和平台签名校验。
 
 1. 在对应平台设置 `GUGU_DESKTOP_UPDATE_URL` 为 HTTPS 静态站点的更新根地址。macOS 设置 `GUGU_DESKTOP_MAC_SIGN_IDENTITY`，并配置 Apple 公证凭据。Windows 设置 `GUGU_DESKTOP_WIN_PUBLISHER`，并配置签名证书。签名及公证凭据按发布环境的安全配置注入。
 2. 从仓库根目录执行 `pnpm --filter gugu-desktop build --mac --arm64`，或使用 `--win --x64`。启用更新源时，产物写到 `apps/desktop/release/<平台>-<架构>`。构建包含应用内 `app-update.yml` 及发布端的 `latest-mac.yml` 或 `latest.yml`。
@@ -17,8 +17,8 @@ GHCR 是更新制品的发布源，HTTPS 静态目录是客户端读取的更新
 4. 在静态服务的部署环境运行同步。服务需要支持 HEAD 和 HTTP Range。清单文件应配置短缓存或重新验证，版本化文件可以配置长缓存。把同步设为发布流程的部署步骤，同一目标目录的同步任务应串行执行。
 
 ```sh
-node apps/desktop/scripts/update/update-feed.mjs publish ghcr.io/<组织>/<包> darwin-arm64 apps/desktop/release/darwin-arm64
-node apps/desktop/scripts/update/update-feed.mjs sync ghcr.io/<组织>/<包> darwin-arm64 <静态站点更新根目录>
+node apps/desktop/scripts/update/update-feed.ts publish ghcr.io/<组织>/<包> darwin-arm64 apps/desktop/release/darwin-arm64
+node apps/desktop/scripts/update/update-feed.ts sync ghcr.io/<组织>/<包> darwin-arm64 <静态站点更新根目录>
 ```
 
 发布先上传版本制品，之后更新 GHCR 稳定标签。同步先完整下载并校验 SHA-512，再复制版本化文件，最后原子替换客户端清单。旧的安装制品会保留，供差分下载和排查。私有 GHCR 包只需在同步服务器上配置读取凭据。

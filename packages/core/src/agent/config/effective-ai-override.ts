@@ -1,4 +1,4 @@
-/** Python AISettings 的已知字段；is_byok 是运行时属性，序列化时被排除。 */
+/** 模型配置的已知字段。is_byok 只在运行时使用，不参与序列化。 */
 const fields = [
   'provider', 'api_key', 'base_url', 'model', 'max_tokens', 'context_tokens', 'thinking',
   'reasoning_effort', 'reasoning_persistence', 'image', 'image_detail', 'video', 'audio',

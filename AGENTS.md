@@ -30,15 +30,21 @@
 
 ## Admin 前端拆分约定
 
-- 修改 `frontend/src/views/Admin/**/index.vue` 时，不得只继续堆叠模板、样式或业务逻辑；如果触及已有大入口文件，应顺手把可独立的模块、弹窗、表单区块拆到 `components/`，把状态与异步流程拆到 `composables/`，把请求和纯逻辑拆到对应 service/utils。
+- 修改 `apps/ui/src/web/views/Admin/**/index.vue` 时，不得只继续堆叠模板、样式或业务逻辑；如果触及已有大入口文件，应顺手把可独立的模块、弹窗、表单区块拆到 `components/`，把状态与异步流程拆到 `composables/`，把请求和纯逻辑拆到对应 service/utils。
 - 新增 Admin 功能优先创建独立组件或 composable；`index.vue` 只保留页面布局、模块组合和流程调度。
 - 拆分时保持现有 design token、权限边界、数据流和测试覆盖，不为了拆分引入无必要的全局状态或重复 API。
+
+## 共享包源码规范
+
+- `packages/*` 的业务实现和 Worker 使用严格 TypeScript，放在 `src/`。公开类型从实现生成，禁止为自有 JS 实现并排手写声明。缺少上游类型的第三方模块只声明实际使用的契约。
+- 编译发布的包通过 `exports` 指向 `dist/`，不提交构建产物。改入口时同步检查开发监听、测试、Web 镜像及桌面打包。测试、构建、开发、运维与生成器统一使用 `.ts`。Node 直跑脚本仅使用可擦除类型语法，显式写出相对导入扩展名。
+- 运行 `corepack pnpm check:shared-ts` 检查仓库源码及导出边界。仅保留检查器逐项列出的浏览器静态 Worker、Stryker 配置、生产入口与 LoopScope 独立文档工具。共享包构建后运行 `corepack pnpm typecheck:scripts`，桌面及 Vite 专属脚本另由各端类型检查覆盖。
 
 ## Node 开发监听约定
 
 - 日常开发优先使用 `corepack pnpm --filter @gugu/webui dev` 监听源码和共享包，不要因每次编辑而手动运行全量 build。仅首次缺少共享包制品、资源生成、发布或需要验证生产构建时执行对应构建。
 - 监听会重启 Web Host；运行中的 Agent 任务和请求可能中断。修改共享包后应确认监听编译成功，不能用旧制品掩盖编译错误。
-- 新后端功能、缺陷修复、测试和架构演进均以 `apps/web-host/`、`apps/desktop/` 与 `packages/` 中的 Node.js 实现为目标。Python 后端只可作为历史行为和数据迁移的只读参考，不是新增实现、验收或运行目标。
+- 新后端功能、缺陷修复、测试和架构演进均以 `apps/web-host/`、`apps/desktop/` 与 `packages/` 中的 Node.js 实现为目标。历史行为以可运行的 Node 契约和测试记录为准，禁止恢复平行后端、兼容桥或运行时回退。
 
 ## 调试原则
 
@@ -60,14 +66,14 @@
 - 聊天正文、附件名和用户输入不得写入可见日志；使用 `@gugu/log` 的指纹、字段白名单和诊断日志接口，遵循 `agentskills/node-webui/SKILL.md`。
 - 可见错误必须走 Node Host/Core 的统一错误映射和脱敏；原始异常只允许进入受限诊断日志，不得写入常规日志或用户响应。
 - 跨用户读写由可信 owner 上下文和 Core/Host 的 owner 限定端口执行；不得仅凭请求参数中的 owner/id 查询其他用户数据。
-- destructive 工具必须声明 `destructive=True` 并接入 `confirm` 确认门。
+- destructive 工具必须声明 `destructive: true` 并接入 `confirm` 确认门。
 - 外部请求复用 URL 安全校验，禁止自动跟随未经校验的重定向。
 - 不得把 token、密钥或凭据写入 URL、日志或 Git。
 - 排查真实故障时看到的真实用户名/昵称，写代码、测试、commit message 或文档时一律换成虚构占位名（如"小北"/"moon_小北"），不得把真实用户名写进 Git 历史。
 
 ## 用户运行配置保护
 
-- `apps/web-host/config.override.json`、`apps/web-host/.env`、Desktop 的运行配置及 devserver 上对应配置属于用户数据，默认只读。旧 `backend/` 目录中的配置也按用户数据保护，但不作为新后端运行或开发目标。
+- `apps/web-host/config.override.json`、`apps/web-host/.env`、Desktop 的运行配置及 devserver 上对应配置属于用户数据，默认只读。历史安装遗留在工作区的配置、数据和密钥同样受保护，不得随源码清理。
 - Agent、测试脚本、诊断脚本、Mutagen 同步和部署流程不得擅自创建、清空、重写或用本地副本覆盖这些文件；测试必须使用临时目录或显式 mock 配置路径。
 - 用户明确要求修改运行配置时，只修改指定字段，保留其他字段；写入必须使用原子替换并先校验 JSON，禁止把解析失败当成空对象继续写回。
 - 任何配置迁移、恢复或重建操作都必须先生成带时间戳的备份，并在完成后校验数据库、LLM 预设和其他配置段仍然存在；不得在日志中输出密码、Token 或 API Key。
@@ -91,7 +97,7 @@
 ## 发版与 PR 规范
 
 - 发版、PR 合并、打 tag、CHANGELOG 与生产部署的操作规范见 `agentskills/release/SKILL.md`；流程细节以 `docs/ops/release.md` 为准。
-- **未经用户授权不得主动触发 GitHub CI**（含 PR workflow、补跑重跑）：CI 不随 PR 自动触发（省 Actions usage），何时触发、触发哪些 workflow 由用户决定；合并前的两 workflow 全绿要求见 release skill。
+- **未经用户授权不得主动触发 GitHub CI**（含 PR workflow、补跑重跑）：CI 不随 PR 自动触发（省 Actions usage），何时触发、触发哪些 workflow 由用户决定；合并前的Gugu CI 完整验收要求见 release skill。
 
 ## Git 提交完整性
 

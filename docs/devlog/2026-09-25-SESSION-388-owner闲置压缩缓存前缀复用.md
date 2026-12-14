@@ -1,5 +1,7 @@
 # SESSION #388 owner 闲置压缩 cache miss：同进程快照前缀复用
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 现象
 
 2026-09-25 排查 BYOK MiniMax 会话 #388 的自动压缩用量。自动 idle reflection 相关压缩记录中，多次出现约 128 cache-read tokens、53k–84k fresh-input tokens；而同一会话 15:49 左右的一次 inline/context compaction 约有 105,223 cache-read、783 fresh-input，命中约 99.26%。用户没有手动触发压缩。

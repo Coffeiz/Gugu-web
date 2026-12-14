@@ -11,7 +11,7 @@ export function chunkText(text: string, maxChars = 1000, overlap = 150): string[
   if (!normalized) return [];
   const paragraphs = normalized.split(/\n\s*\n/gu).map((part) => part.trim()).filter(Boolean);
   const output: string[] = [];
-  // Python len/slice 按 Unicode 码点计数，JS string 按 UTF-16 码元：含非 BMP 字符
+  // 长度和截取 按 Unicode 码点计数，JS string 按 UTF-16 码元：含非 BMP 字符
   // （emoji、扩展汉字）时边界会漂移，因此 buffer 一律以码点数组持有与测量。
   let buffer: string[] = [];
   for (const paragraph of paragraphs) {
@@ -41,7 +41,7 @@ export function chunkText(text: string, maxChars = 1000, overlap = 150): string[
   return output.filter(Boolean);
 }
 
-/** 与 Python text_version 逐位一致：sha256("\x1f".join([*parts, text]))[:16]。 */
+/** 对版本字段和正文按 U+001F 分隔后计算 SHA-256，保留前 16 位。 */
 export function textVersion(text: string, ...parts: (string | number)[]): string {
   const payload = [...parts.map((part) => String(part ?? "")), text].join("\x1f");
   return createHash("sha256").update(payload, "utf8").digest("hex").slice(0, 16);
@@ -52,7 +52,7 @@ export function buildDocuments(
   maxChars = 1000,
   overlap = 150,
 ): RagDocument[] {
-  // Python _documents 先 strip 再分块、取摘要，这里保持同一口径。
+  // 先去除首尾空白，再分块和生成摘要。
   const normalized = String(record.content || "").trim();
   const chunks = chunkText(normalized, maxChars, overlap);
   if (!chunks.length) return [];
@@ -60,7 +60,7 @@ export function buildDocuments(
   // wire id = _worker_document_key = "{source_type}:{document_id}:{chunkIndex}"（id 双重前缀是现网口径）。
   const parentId = String(record.parent_id ?? `${record.source_type}:${record.id}`);
   const sourceId = String(record.source_id ?? record.id);
-  // 摘要截断与 Python text[:240] 同为码点口径。
+  // 摘要按 Unicode 码点截取前 240 个字符。
   const summary = record.summary ?? Array.from(normalized).slice(0, 240).join("");
   // summary 只是正文前缀（无真实摘要时的截断拷贝，如 memory 系记录）时拼进
   // text 会自我重复；真实摘要（如 knowledge description）与正文无前缀关系，照常保留。
@@ -70,7 +70,7 @@ export function buildDocuments(
   const documentVersion = parts
     ? textVersion(normalized, ...parts)
     : record.document_version;
-  // Python _wire_document 口径：text = title\nsummary\ncontent（检索索引正文），
+  // 索引文档结构：text = title\nsummary\ncontent（检索索引正文），
   // content 只保留 chunk 正文；两侧 BM25 必须索引同一份文本。
   const title = record.title || "未命名";
   return chunks.map((text, chunkIndex) => ({
@@ -100,7 +100,7 @@ export function buildDocuments(
 }
 
 export function validScope(scope: RagSearchScope): boolean {
-  // Python 生产 owner scope 即 scope_type="owner"、scope_id=""，不得比现网更严；
+  // 个人检索范围 即 scope_type="owner"、scope_id=""，不得比现网更严；
   // group scope 必须携带群 id 才构成有效检索边界。
   if (!scope.scope_type) return false;
   if (scope.scope_type === "group" && !scope.scope_id) return false;

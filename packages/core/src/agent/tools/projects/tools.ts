@@ -45,7 +45,7 @@ export function createListProjectsTool(core: SqlDataRuntime): ToolDefinition {
       const projects = await core.transaction(dataContext(scope.identity.ownerId),
         data => data.projects.list(args.archived ?? false), { signal: scope.signal })
       // Core codec 已将时间规范化为 UTC 并保留微秒；字符串排序不受本机时区或毫秒截断影响。
-      // Python Agent 按更新时间降序；通用 Core 列表的创建时间排序不属于工具契约。
+      // Agent 工具 按更新时间降序；通用 Core 列表的创建时间排序不属于工具契约。
       const selected = projects.filter(project => !args.status || project.status === args.status)
         .sort((a, b) => a.updated_at === b.updated_at ? 0 : a.updated_at < b.updated_at ? 1 : -1)
       const value = selected.map(project => {
@@ -64,7 +64,7 @@ export function createListProjectsTool(core: SqlDataRuntime): ToolDefinition {
 
 
 function projectStages(project: ProjectRecord): Stage[] {
-  // 与 Python Project.stages 一致：非法 JSON 是空列表；合法但结构错误的值仍失败。
+  // 阶段字段中非法 JSON 是空列表；合法但结构错误的值仍失败。
   try { return JSON.parse(project.stages_json) as Stage[] }
   catch (error) { if (error instanceof SyntaxError) return []; throw error }
 }

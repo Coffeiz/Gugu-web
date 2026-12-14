@@ -309,7 +309,7 @@ async function refreshVideoSource(): Promise<string> {
 
 const TITLE_H  = 40
 const PAD      = 48
-// 「card」缩略图上限（须与后端 files.py 的 _THUMB_SIZE_MAP["card"] 保持一致）：
+// 卡片缩略图尺寸上限要与宿主的 card 规格保持一致。
 // Pillow 的 thumbnail() 只缩小不放大，缩略图长边小于这个值就说明原图从没被缩过，
 // 即缩略图尺寸 = 原图真实尺寸，可直接当真实尺寸用，不用再套 4K 估算。
 const CARD_THUMB_CAP = 192

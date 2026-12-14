@@ -1,5 +1,7 @@
 # Node WebUI Local 文件正文保存切片
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 当前实现
 
 `PUT /api/v1/files/{fid}/content` 已挂到 Node Host 用户认证域。owner 只从认证后的 RequestContext 获取；PostgreSQL adapter 按 owner 读取文件、执行版本 CAS，在 Local 存储中原子替换正文，并在同一事务内更新文件版本/大小、记录 Undo 前后内容附件。提交后发布文件资源更新事件。

@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {execFileSync} from 'node:child_process'
-import {resolve} from 'node:path'
 import Fastify from 'fastify'
 import {createProviderCapabilityPreview} from '../../../../packages/core/src/byok/capabilities-preview.js'
 import { registerProviderCapabilityPreviewRoute } from '../../src/modules/byok/routes.js'
@@ -15,13 +13,19 @@ const samples=[
  {provider:'local',model:'synthetic-model',api_format:'responses',local_runtime:'vllm'},
  {provider:'custom',model:'synthetic-model',base_url:'https://gateway.example.invalid/v1'},
 ]
-const python=process.env.GUGU_WEBUI_TEST_PYTHON
 
-test('BYOK无凭据能力预览与Python实际handler多Provider/协议完全对照',{skip:!python&&'需要显式测试Python'},async t=>{
- const script="import asyncio,json,sys; from app.api.v1 import byok; byok.require_byok_enabled=lambda:None; payloads=json.load(sys.stdin); print(json.dumps([asyncio.run(byok.preview_provider_capabilities(byok.ProviderCapabilityPreview(**p),None)) for p in payloads]))"
- const expected=JSON.parse(execFileSync(python!,['-c',script],{input:JSON.stringify(samples),encoding:'utf8',cwd:resolve('../../backend'),env:{...process.env,GUGU_ENV_FILE:'/dev/null',GUGU_CONFIG_OVERRIDE_FILE:'/tmp/nonexistent-capability-preview-config',PYTHONPATH:'.:../compat/core-python/src'}}))
+test('无凭据预览区分默认协议、用户选择和模型名称', async t=>{
+ const expected=[
+  ['openai','openai'],['openai','responses'],['anthropic','anthropic'],
+  ['native','openai'],['openai','responses'],['openai','openai'],
+ ]
  const preview=createProviderCapabilityPreview(()=>true)
- for(let index=0;index<samples.length;index++)await t.test(samples[index]!.provider,()=>assert.deepEqual(preview(samples[index]!),expected[index]))
+ for (const [index, item] of samples.entries()) await t.test(item.provider,()=>{
+  const result=preview(item)
+  assert.equal(result.model,item.model)
+  assert.deepEqual([result.default_api_format,result.selected_api_format],expected[index])
+  assert.ok(result.supported_api_formats.includes(result.selected_api_format))
+ })
 })
 
 test('能力预览HTTP认证/gate/DTO限制且不接受或回显额外凭据字段',async()=>{

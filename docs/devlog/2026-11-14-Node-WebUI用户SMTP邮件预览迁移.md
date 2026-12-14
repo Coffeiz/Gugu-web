@@ -1,5 +1,7 @@
 # Node WebUI 用户 SMTP 邮件预览迁移
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 迁移 `POST /api/v1/preferences/smtp/preview`，使开发邮件样式页可由 Node Host 返回预览 HTML。该路由只接收模板、主题和配色，不读取 SMTP 密码、不发信，也不依赖已保存的 SMTP 设置。

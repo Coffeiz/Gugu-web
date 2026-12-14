@@ -26,7 +26,7 @@ function trimCharacters(value: string, characters: ReadonlySet<string>): string 
   while (end > start && characters.has(value[end - 1]!)) end--
   return value.slice(start, end)
 }
-// Python \s包括NEL/分隔控制符且不包括BOM；与str.strip采用同一空白语义。
+// \s包括NEL/分隔控制符且不包括BOM；与str.strip采用同一空白语义。
 const whitespace = '(?:[^\\S\\uFEFF]|[\\u001c-\\u001f\\u0085])'
 const leadingMention = new RegExp(`^${whitespace}*(?:<@!?(?:(?!${whitespace}|>).)+>|[@＠](?:(?!${whitespace}|[/／]).)+)${whitespace}+(?=[/／])`, 'u')
 const commands = new Set<string>(['stop', 'status', 'compact', 'help'])
@@ -148,7 +148,7 @@ export function decideImShortcut(text: string, state: string | null, options: Im
   const denied = { action: 'no_permission' as const, reply: '这个不是你的任务哦，咕咕还在忙～' }
   if (command === 'stop') {
     if (isAgentCommandHelpArgument(argument)) return help('stop')
-    // 显式安全收敛：旧Python斜杠分支未核对发起者；所有取消都必须有可信发起者事实。
+    // 所有取消都必须核对可信发起者身份。
     if (active.size && !allowedToCancel || busy && !allowedToCancel) return denied
     return busy ? { action: 'cancel', reply: '🛑 已停止当前任务' } : { action: 'reply', reply: '现在没有在跑的任务哦～' }
   }
@@ -159,7 +159,7 @@ export function decideImShortcut(text: string, state: string | null, options: Im
   if (intent === 'progress') return busy ? { action: 'reply', reply: progressReply } : { action: 'run' }
   if (intent === 'emotion') return busy ? { action: 'reply', reply: knownState ? replies[state as ImShortcutState] : '马上好啦，我加把劲儿～' } : { action: 'run' }
   if (intent === 'cancel') {
-    // Python先用原文完整匹配；仅在分类时剥掉的其他Unicode空白不能把闲时回答升级为控制。
+    // 先用原文完整匹配；仅在分类时剥掉的其他Unicode空白不能把闲时回答升级为控制。
     if (isExplicitImCancel(text) && active.size && !allowedToCancel || busy && !allowedToCancel) return denied
     return busy ? { action: 'cancel', reply: '好的，那这个先不继续啦～' } : { action: 'run' }
   }

@@ -825,7 +825,7 @@ it('历史对话来源经过真实工具链搜索 baseline 前消息并隔离群
  }finally{await rm(dir,{recursive:true,force:true})}
 })
 
-it('持久 RAG 会话来源按 Python baseline、上下文和群聊授权投影并由 Worker 实际写入',async()=>{
+it('持久 RAG 会话来源按 baseline、上下文和群聊授权投影并由 Worker 实际写入',async()=>{
  const {createConversationRagSource}=await import('../../../src/agent/rag/conversation-index-source.js')
  const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-conversation-index-')),path=join(dir,'core.db')
@@ -863,7 +863,7 @@ it('持久 RAG 会话来源按 Python baseline、上下文和群聊授权投影�
  }finally{await rm(dir,{recursive:true,force:true})}
 })
 
-it('授权知识 Markdown 来源保留 Python record 语义并由持久 Worker 写入 owner 索引',async()=>{
+it('授权知识 Markdown 来源保留 record 语义并由持久 Worker 写入 owner 索引',async()=>{
  const {createKnowledgeRagSource}=await import('../../../src/agent/rag/knowledge-source.js')
  const {createSqlRagRebuildWorker}=await import('../../../src/agent/rag/rebuild-worker.js')
  const dir=await mkdtemp(join(tmpdir(),'gugu-rag-knowledge-source-')),path=join(dir,'core.db')

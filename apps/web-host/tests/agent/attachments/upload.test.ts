@@ -18,7 +18,7 @@ function multipart(filename: string, content: string, voice = false) {
   return { boundary, payload }
 }
 
-test('聊天附件上传保留 Python 文件名、语音字段与响应形状，并把流式字节交给暂存服务', async () => {
+test('聊天附件上传保留文件名、语音字段与响应形状，并把流式字节交给暂存服务', async () => {
   const app = Fastify({ logger: false })
   installHttpErrorHandler(app)
   installFileUploadSupport(app)

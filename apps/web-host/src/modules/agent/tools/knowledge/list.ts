@@ -7,7 +7,7 @@ import { dataContext } from '@gugu/core/contracts'
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/u
 
-/** Python load_knowledge_overview 在知识存储不可用时保留本轮上下文，其它数据仍可继续加载。 */
+/** 知识概览 在知识存储不可用时保留本轮上下文，其它数据仍可继续加载。 */
 export function createAgentKnowledgeOverviewLoader(store: AgentKnowledgeReadStore): ContextDataPorts['loadKnowledge'] {
   const readOverview = createAgentKnowledgeOverview(store)
   return async (identity, signal) => {
@@ -103,7 +103,7 @@ export function createAgentKnowledgeReadPort(core: Pick<SqlDataRuntime, 'db' | '
           title: document.title ?? '', topic: String(metadata.topic ?? ''), description: String(metadata.description ?? ''),
           keywords: String(metadata.keywords ?? ''), confidence: String(metadata.confidence ?? ''),
           source_type: String(metadata.source_type ?? ''), source_ref: String(metadata.source_ref ?? ''),
-          // Python read_knowledge returns the ranked hit text (including the
+          // read_knowledge returns the ranked hit text (including the
           // shared 3000-character/context projection), never the full stored
           // chunk content. Keep the same boundary for tool output.
           source_label: String(metadata.source_label ?? ''), content: item.text,
@@ -116,7 +116,7 @@ export function createAgentKnowledgeReadPort(core: Pick<SqlDataRuntime, 'db' | '
   }
 }
 
-/** Web Run 有 owner 身份、没有可信 IM 群上下文时，只启用 Python 默认 owner scope。 */
+/** Web Run 有 owner 身份、没有可信 IM 群上下文时，只启用 默认 owner scope。 */
 export function createWebOwnerAgentKnowledgeReadPort(core: Pick<SqlDataRuntime, 'db' | 'backend'>,
   store: AgentKnowledgeReadStore, options: {
     timezone(identity: RunIdentity, signal?: AbortSignal): Promise<string>

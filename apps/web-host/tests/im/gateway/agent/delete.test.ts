@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {createAgentRunCodec} from '@gugu/core/agent/run/codec'
 import {test} from 'node:test'
 import {mkdir,writeFile,readFile} from 'node:fs/promises'
 import {dirname,join} from 'node:path'
@@ -16,11 +17,11 @@ import {imActorInputFromPayload} from '@gugu/core/im/access'
 import {createPostgresImAccess} from '../../../../src/modules/im/gateway/inbound/access.js'
 import {createImRunScope,createImRunSourceProof,ImRunScopeError} from '../../../../src/modules/im/gateway/agent/scope.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL
 test('显式Session删除按真实Node事实原子分流；永久去重、持久GC、准确取消和未知副作用保护',{
- skip:!(databaseUrl&&python)&&'需显式隔离PG与离线ORM解释器',timeout:120000,
+ skip:!(databaseUrl)&&'需显式隔离PG',timeout:120000,
 },async t=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),binding={ownerId:f.ownerId,platform:'telegram' as const,botId:f.botId}
+ const f=await createImProductionFixture({databaseUrl,}),binding={ownerId:f.ownerId,platform:'telegram' as const,botId:f.botId}
  const envelope=createImInboundEnvelope(f.secretKey),retired=createImRetiredInbound({pool:f.pool,secretKey:f.secretKey})
  let oldFiles=0,oldReflection=0,wake=0,cancelled:string[]=[],pending=false
  let onCancel:((run:string)=>Promise<void>)|null=null
@@ -59,12 +60,12 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
    const y=await seed();assert.equal(await service.remove(f.otherOwnerId,y.s.id,legacy),false)
    assert.equal((await f.pool.query('SELECT 1 FROM conversation_sessions WHERE id=$1',[y.s.id])).rowCount,1)
   })
-  await t.test('Node Web绑定会话先墓碑+持久GC，不调用Python清理；真实终端来源隔离、GC可重启',async()=>{
-   const x=await seed(),key=`${f.ownerId}/.chat_staging/delete-node.bin`,path=join(f.storageRoot,key)
+  await t.test('Node Web绑定会话先墓碑+持久GC，不调用普通会话清理；真实终端来源隔离、GC可重启',async()=>{
+   const x=await seed(),key=`${f.ownerId}/.chat_attachments/delete-node.bin`,path=join(f.storageRoot,key)
    await mkdir(dirname(path),{recursive:true});await writeFile(path,'synthetic')
    await f.insert('chat_attachments',{user_id:f.ownerId,message_id:x.m.id,attach_id:randomUUID().replaceAll('-',''),storage_key:key,state:'attached',size:9})
-   await f.insert('terminal_sessions',{id:'synthetic-delete-agent',owner_id:f.ownerId,session_id:x.s.id,source:'agent',status:'running'})
-   await f.insert('terminal_sessions',{id:'synthetic-delete-user',owner_id:f.ownerId,session_id:x.s.id,source:'user',status:'running'})
+   await f.insert('terminal_sessions',{ created_at: new Date(), updated_at: new Date(), id:'synthetic-delete-agent',owner_id:f.ownerId,session_id:x.s.id,source:'agent',status:'running'})
+   await f.insert('terminal_sessions',{ created_at: new Date(), updated_at: new Date(), id:'synthetic-delete-user',owner_id:f.ownerId,session_id:x.s.id,source:'user',status:'running'})
    const before=oldReflection;assert.equal(await service.remove(f.ownerId,x.s.id,legacy),true);assert.equal(oldReflection,before);assert.equal(oldFiles,0)
    assert.equal(await retired.seen(binding,x.payload),true);assert.equal((await readFile(path)).toString(),'synthetic')
    const terminals=(await f.pool.query('SELECT id,status FROM terminal_sessions ORDER BY id')).rows
@@ -82,6 +83,28 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
    await f.pool.query("UPDATE agent_run_dispatch SET state='queued' WHERE run_id=$1",[y.run])
    await assert.rejects(createImSessionDelete({...options,cancelWaitMs:0}).remove(f.ownerId,y.s.id,legacy),ImSessionDeleteBusy)
    assert.equal((await f.pool.query('SELECT state,cancel_requested FROM agent_run_dispatch WHERE run_id=$1',[y.run])).rows[0].cancel_requested,true)
+  })
+  await t.test('只有已请求取消且检查点和加密事件均确认取消的 IM 终态可随会话清理',async()=>{
+   const codec=createAgentRunCodec(f.secretKey)
+   for(const [requested,status,type,result] of [
+    [false,'cancelled','final','cancelled'],[true,'completed','final','cancelled'],
+    [true,'cancelled','token','cancelled'],[true,'cancelled','final','completed'],
+    [true,'cancelled','final','cancelled'],
+   ] as const){
+    const x=await seed()
+    await dispatch(x,status)
+    await f.pool.query("UPDATE agent_run_dispatch SET state='done',cancel_requested=$2 WHERE run_id=$1",[x.run,requested])
+    const id=randomUUID()
+    const event=codec.encryptEvent(x.identity,{id,identity:x.identity,sequence:1,round:1,type,payload:{status:result}})
+    await f.pool.query(`INSERT INTO agent_run_events(user_id,session_id,run_id,event_id,sequence,nonce,payload,created_at)
+      VALUES($1,$2,$3,$4,1,$5,$6,now())`,[f.ownerId,x.s.id,x.run,id,event.nonce,event.payload])
+    if(requested&&status==='cancelled'&&type==='final'&&result==='cancelled'){
+     assert.equal(await service.remove(f.ownerId,x.s.id,legacy),true)
+    }else{
+     await assert.rejects(service.remove(f.ownerId,x.s.id,legacy),ImSessionDeleteBusy)
+     assert.equal((await f.pool.query('SELECT 1 FROM agent_run_events WHERE event_id=$1',[id])).rowCount,1)
+    }
+   }
   })
   await t.test('waiting done精确重排后真实dispatch.claim可resume取消；v2 Web Run不被IM删除取消',async()=>{
    const x=await seed();await dispatch(x,'waiting');await f.pool.query("UPDATE agent_run_dispatch SET state='done' WHERE run_id=$1",[x.run])
@@ -127,7 +150,7 @@ test('显式Session删除按真实Node事实原子分流；永久去重、持久
    await f.pool.query("INSERT INTO gugu_im_delivery_receipts VALUES($1,$2,$3,'text',$4,'unknown',$5)",[f.ownerId,x.s.id,x.run,'a'.repeat(64),randomUUID()])
    await assert.rejects(service.remove(f.ownerId,x.s.id,legacy),ImSessionDeleteBusy)
    await withImReflectionOwnerLock(f.pool,f.ownerId,async()=>{await assert.rejects(service.remove(f.ownerId,x.s.id,legacy),ImSessionDeleteBusy)})
-   const source=await seed(),quoted=await seed(false),key=`${f.ownerId}/.chat_staging/quoted-delete.bin`
+   const source=await seed(),quoted=await seed(false),key=`${f.ownerId}/.chat_attachments/quoted-delete.bin`
    for(const[message,quote]of[[source.m.id,false],[quoted.m.id,true]] as const)await f.insert('chat_attachments',{user_id:f.ownerId,message_id:message,attach_id:randomUUID().replaceAll('-',''),storage_key:key,platform:'telegram',state:'attached',kind:'voice',extra:{quoted:quote,im_ingress_scope:'synthetic-same-scope'}})
    await assert.rejects(service.remove(f.ownerId,source.s.id,legacy),ImSessionDeleteBusy)
    const a=await seed(),b=await seed()

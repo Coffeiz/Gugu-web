@@ -1,6 +1,6 @@
 import type { CanvasReferenceData } from '@gugu/core/desktop'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { parsePythonInteger, writeRequestMetadata } from '../../http/request.js'
+import { parseRequestInteger, writeRequestMetadata } from '../../http/request.js'
 import type { MindNoteReadResponse } from './notes.js'
 import type { UserFromRequest, WriteRequestMetadata } from '../../app.js'
 import { MindCanvasMutationError } from '@gugu/core/mind'
@@ -59,13 +59,13 @@ export function registerMindCanvasReadRoutes(
 ): void {
   app.get('/api/v1/mind/canvases', async (request, reply) => {
     const raw = (request.query as Record<string, unknown>).project_id
-    const projectId = raw === undefined ? null : parsePythonInteger(raw)
+    const projectId = raw === undefined ? null : parseRequestInteger(raw)
     if (raw !== undefined && typeof projectId !== 'number') return reply.code(422).send({ detail: '项目标识无效' })
     return operations.listCanvases(ownerFromRequest(request), projectId ?? null)
   })
 
   app.get<{ Params: { canvasId: string } }>('/api/v1/mind/canvases/:canvasId/items', async (request, reply) => {
-    const canvasId = parsePythonInteger(request.params.canvasId)
+    const canvasId = parseRequestInteger(request.params.canvasId)
     if (typeof canvasId !== 'number') return reply.code(422).send({ detail: '画布标识无效' })
     const rows = await operations.listItems(ownerFromRequest(request), canvasId)
     if (rows === null) return reply.code(404).send({ detail: '画布不存在' })
@@ -73,7 +73,7 @@ export function registerMindCanvasReadRoutes(
   })
 
   app.get<{ Params: { canvasId: string } }>('/api/v1/mind/canvases/:canvasId/relations', async (request, reply) => {
-    const canvasId = parsePythonInteger(request.params.canvasId)
+    const canvasId = parseRequestInteger(request.params.canvasId)
     if (typeof canvasId !== 'number') return reply.code(422).send({ detail: '画布标识无效' })
     const rows = await operations.listRelations(ownerFromRequest(request), canvasId)
     if (rows === null) return reply.code(404).send({ detail: '画布不存在' })
@@ -81,7 +81,7 @@ export function registerMindCanvasReadRoutes(
   })
 
   app.get<{ Params: { nodeId: string } }>('/api/v1/mind/nodes/:nodeId/canvas-location', async (request, reply) => {
-    const nodeId = parsePythonInteger(request.params.nodeId)
+    const nodeId = parseRequestInteger(request.params.nodeId)
     if (typeof nodeId !== 'number') return reply.code(422).send({ detail: '节点标识无效' })
     const canvasId = await operations.canvasLocation(ownerFromRequest(request), nodeId)
     if (canvasId === null) return reply.code(404).send({ detail: '画布便签不存在' })
@@ -113,7 +113,7 @@ export function registerMindCanvasMutationRoutes(
   })
 
   app.patch<{ Params: { canvasId: string } }>('/api/v1/mind/canvases/:canvasId', async (request, reply) => {
-    const canvasId = parsePythonInteger(request.params.canvasId)
+    const canvasId = parseRequestInteger(request.params.canvasId)
     if (typeof canvasId !== 'number')
       return reply.code(422).send({ detail: '画布标识无效' })
     const ownerId = userFromRequest(request).requestContext.data.ownerId
@@ -127,7 +127,7 @@ export function registerMindCanvasMutationRoutes(
   })
 
   if (options.delete) app.delete<{ Params: { canvasId: string } }>('/api/v1/mind/canvases/:canvasId', async (request, reply) => {
-    const canvasId = parsePythonInteger(request.params.canvasId)
+    const canvasId = parseRequestInteger(request.params.canvasId)
     if (typeof canvasId !== 'number')
       return reply.code(422).send({ detail: '画布标识无效' })
     const ownerId = userFromRequest(request).requestContext.data.ownerId

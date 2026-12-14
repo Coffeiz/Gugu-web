@@ -1,5 +1,7 @@
 # RAG Phase 5：Rust/Tantivy 与 PostgreSQL 原生检索评估
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 日期：2026-08-24
 > 环境：devserver
 > 结论：Rust/Tantivy sidecar 已完成首版接入；Rust 为默认词法后端，Python BM25 保留为 Admin 可切换的兼容后端。两者共用 owner 级 TTL/LRU/预算缓存。

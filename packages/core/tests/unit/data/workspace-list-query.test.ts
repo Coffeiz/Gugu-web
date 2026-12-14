@@ -67,14 +67,14 @@ describe('工作区公共列表用例与真实Kysely/临时SQLite读适配器', 
       userEnabled: true, userSystemEnabled: false, userDangerousEnabled: true, userAutomaticModeEnabled: false,
     })
   })
-  it('Python空数组/对象以及空串和零为false', async () => {
+  it('空数组/对象以及空串和零为false', async () => {
     preference(JSON.stringify({ shell_enabled: [], shell_system_enabled: {}, shell_dangerous_enabled: '', automatic_mode_enabled: 0 }))
     expect(await createWorkspaceLister(store, { readRuntimeSettings: readSettings })(owner)).toMatchObject({
       userEnabled: false, userSystemEnabled: false, userDangerousEnabled: false, userAutomaticModeEnabled: false,
       terminalEntryEnabled: false, ptyEnabled: false,
     })
   })
-  it('Python非空容器和非空字符串false为true，不按JS空容器真假或字符串语义猜测', async () => {
+  it('非空容器和非空字符串false为true，不按JS空容器真假或字符串语义猜测', async () => {
     preference(JSON.stringify({ shell_enabled: [''], shell_system_enabled: { enabled: false }, shell_dangerous_enabled: 'false', automatic_mode_enabled: -1 }))
     expect(await createWorkspaceLister(store, { readRuntimeSettings: readSettings })(owner)).toMatchObject({
       userEnabled: true, userSystemEnabled: true, userDangerousEnabled: true, userAutomaticModeEnabled: true,

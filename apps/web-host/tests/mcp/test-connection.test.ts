@@ -51,7 +51,7 @@ test('拒绝查询参数槽位凭据且不把秘密写入可见错误',async()=>
  assert.deepEqual(closed,[])
 })
 
-test('工具数超限时按 Python 约定整体失败并返回空工具列表',async()=>{
+test('工具数超限时按接口约定整体失败并返回空工具列表',async()=>{
  const whereCalls:string[][]=[];let maxTools=8
  const testConnection=createPostgresMcpConnectionTester(database(row,whereCalls),{
   decrypt:{async decrypt(input){return input.ciphertext==='cipher-endpoint'?'https://mcp.example/rpc':JSON.stringify({api:'synthetic-secret'})}},

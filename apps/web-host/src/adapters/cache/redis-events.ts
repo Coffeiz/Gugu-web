@@ -12,7 +12,7 @@ type RedisConnection = Socket | TLSSocket
 type RedisReply = string | null
 type RedisCommand = (...parts: string[]) => Promise<RedisReply>
 
-/** 定时任务租约与 Python Worker 共用 Redis 锁。 */
+/** 定时任务租约使用统一的 Redis 锁。 */
 export function createRedisScheduledTaskCommands(redisUrl: string) {
   return {
     set: (key, value, ...options) => withRedis(redisUrl, command => command('SET', key, value, ...options)),
@@ -62,7 +62,7 @@ const contextRevisionResources = new Set([
   'projects', 'calendar', 'files', 'memory', 'preferences', 'timezone', 'im_channels',
 ])
 
-/** 与 Python 管理员认证共用撤销版本。 */
+/** 管理员认证统一使用撤销版本。 */
 export function createRedisAdminAuthVersionStore(redisUrl: string) {
   const key = 'auth:admin:security-version'
   const parseVersion = (value: string | null): number => {
@@ -112,7 +112,7 @@ export function createRedisNotificationPublisher(redisUrl: string) {
   }
 }
 
-/** 与 Python 文件授权运维计数共用键和过期周期。 */
+/** 文件授权运维计数使用统一键和过期周期。 */
 export function createRedisFilesystemRevokeMetric(redisUrl: string): () => Promise<void> {
   return async () => {
     const key = `ops:filesystem-auth:${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`
@@ -158,7 +158,7 @@ export function createRedisFilesystemAuthorizationMetric(redisUrl: string) {
   }
 }
 
-/** 与 Python 管理员邮件投递共用脱敏统计键；调用方负责吞掉旁路故障。 */
+/** 管理员邮件投递使用脱敏统计键；调用方隔离统计故障。 */
 export function createRedisEmailDeliveryMetric(redisUrl: string) {
   return async (metric: { status: 'sent' | 'failed'; elapsed_ms: number; error_code?: string }): Promise<void> => {
     const key = `ops:email:${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`
@@ -172,7 +172,7 @@ export function createRedisEmailDeliveryMetric(redisUrl: string) {
   }
 }
 
-/** 读取与 Python Worker 共用的 Redis 状态键。 */
+/** 读取 Worker 的 Redis 状态键。 */
 export function createRedisValueReader(redisUrl: string): (key: string) => Promise<string | null> {
   return key => withRedis(redisUrl, command => command('GET', key))
 }
@@ -220,7 +220,7 @@ export function createRedisAccountAttachmentCleaner(redisUrl:string) {
   }
 }
 
-/** 列出 Python 旧 chatfile 暂存键；坏 JSON/缺少 storage_key 保留不动以匹配 clear_staged。 */
+/** 列出待清理的历史 chatfile 暂存键。保留损坏或缺少 storage_key 的条目。 */
 export function createRedisLegacyChatAttachmentCleaner(redisUrl: string) {
   const script = `local cursor='0';local entries={};repeat local page=redis.call('SCAN',cursor,'MATCH',ARGV[1],'COUNT','200');cursor=page[1];for _,key in ipairs(page[2]) do local raw=redis.call('GET',key);local id=string.sub(key,#ARGV[2]+1);if not raw then table.insert(entries,{id=id,storageKey=cjson.null}) else local ok,value=pcall(cjson.decode,raw);if ok and type(value)=='table' and type(value.storage_key)=='string' then table.insert(entries,{id=id,storageKey=value.storage_key}) end end end until cursor=='0';if #entries==0 then return '[]' end;return cjson.encode(entries)`
   return {
@@ -269,7 +269,7 @@ export function createRedisAgentCancellationCommands(redisUrl: string): RedisAge
   }
 }
 
-/** 提供与 Python 确认码协议兼容的 Redis 原始命令，并保留 Lua 返回值。 */
+/** 提供确认码使用的 Redis 原始命令，并保留 Lua 返回值。 */
 export function createRedisFilesystemAuthorizationCommands(
   redisUrl: string,
 ): FilesystemAuthorizationRedisCommands {
@@ -380,7 +380,7 @@ export function createRedisAgentActiveStatusReader(redisUrl: string) {
   }
 }
 
-/** Probe/reap the same generation lease keys used by Python genstream. */
+/** 检查并回收失效的生成租约。 */
 export function createRedisAgentRunRecoveryState(redisUrl: string) {
   return {
     async probe(sessionId: number) {
@@ -662,7 +662,7 @@ export function createRedisImOwnerSessionBindings(redisUrl: string) {
   }
 }
 
-/** 飞书绑定产生的可触达地址，沿用Python两个90天协议键，不记录凭据。 */
+/** 飞书绑定产生的可触达地址使用两个有效期 90 天的键，不记录凭据。 */
 export function createRedisFeishuReachWriter(redisUrl:string) {
  return async(ownerId:string,botId:string,openId:string):Promise<void>=>{
   const value=JSON.stringify({platform:'feishu',channel_id:botId,chat_id:null,puid:openId,context_token:''})

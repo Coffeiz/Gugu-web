@@ -1,12 +1,14 @@
 # Gugu 2.0 IM Gateway 迁移清单
 
+> 当前 Web Host 通过 `IM__RUNTIME_OWNER=disabled` 关闭消费，设为 `node` 后由一个实例接管。见[通道架构](../agent/08-CHANNELS.md)和[部署手册](../ops/deploy.md)。下文记录 2026-11 的迁移验收，旧运行时、配置和测试命令均已退役。
+
 > 当前数据库初始化统一使用 [Database 包的编号迁移](../../packages/database/README.md)。下文中的分模块命令、手工 SQL 和升级步骤为改造期间的历史记录。
 
 更新：2026-11-19。基线：远端 `Ningxue/n2-node-webui` 的 `f5a6b91d`；迁移分支：`Ningxue/n2-im-gateway`。Python `backend/agent/gateway/`、`backend/agent/im/` 及 pytest 原样保留。
 
 ## 状态口径
 
-`apps/web-host/src/main.ts` 已调用 `gateway/bootstrap.ts:createNodeImHostRuntime`，装配四平台连接、IM Worker、真实生产 `resources()`、IM-only 调度、交互/延迟唤醒、出站恢复扫描和反思消费者。默认归属仍为 Python，Node 不构造这些依赖或启动消费者；本次没有执行部署切换。配置/扫码/绑定码 API 继续复用，不计作消息运行时验收。
+`apps/web-host/src/main.ts` 已调用 `gateway/bootstrap.ts:createNodeImHostRuntime`，装配四平台连接、IM Worker、真实生产 `resources()`、IM-only 调度、交互/延迟唤醒、出站恢复扫描和反思消费者。当时未切换实际部署的消费者。配置/扫码/绑定码 API 继续复用，不计作消息运行时验收。
 
 以下分别记录“组件实现”“生产入口”“Python 行为回归”“真实平台验收”。代码接通和隔离替身回归不代表真实平台及生产部署已验收，切换仍须独立完成交接条件。
 

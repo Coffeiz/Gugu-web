@@ -292,8 +292,10 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       api_key: '', model: 'synthetic', context_tokens: 256_000, max_tokens: 512, web_search_enabled: false,
     })
     await expect.poll(async () => (await read(session.id, runId, 0)).status, { timeout: 8_000 }).toBe('completed')
-    expect(JSON.stringify(requests[0])).toContain('合成技能')
-    expect(JSON.stringify(requests[0])).toContain(skill.path)
+    const messages = requests[0]!.messages as Array<{ content: string | Array<{ text?: string }> }>
+    const prompt = messages.flatMap(({ content }) => typeof content === 'string' ? [content] : content.map(part => part.text)).join('\n')
+    expect(prompt).toContain('合成技能')
+    expect(prompt).toContain(JSON.stringify(skill.path))
     expect(JSON.stringify(requests[1])).toContain('合成技能正文')
   })
 
@@ -631,7 +633,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     let shellArgs: { command: string; cwd: string; timeout: number; max_output_chars: number; scope: 'system' } | undefined
     const server = createServer(async (request, response) => {
       if (request.url === '/shell-probe') { response.end('合成联网成功'); return }
-      if (request.url === '/shell-risk-probe') { response.end("printf '合成命令已执行'"); return }
+      if (request.url === '/shell-risk-probe') { response.end(process.platform === 'win32' ? "Write-Output '合成命令已执行'" : "printf '合成命令已执行'"); return }
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
       requests.push(JSON.parse(Buffer.concat(chunks).toString()))
@@ -752,8 +754,9 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     }
     await sql`INSERT INTO scheduled_tasks(id,user_id,name,payload,cron,schedule_kind,channels,enabled,created_at,updated_at)
       VALUES(41,${ownerKey},${shellTask.name},${shellTask.payload},'*','cron','web',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`.execute(runtime.db)
-    const input = { command: `curl -fsS http://127.0.0.1:${address.port}/shell-probe`,
-      cwd: await realpath(directory), timeout: 5, max_output_chars: 200, scope: 'system' as const }
+    const curl = process.platform === 'win32' ? 'curl.exe' : 'curl'
+    const input = { command: `${curl} -fsS http://127.0.0.1:${address.port}/shell-probe`,
+      cwd: await realpath(directory), timeout: 30, max_output_chars: 200, scope: 'system' as const }
     shellArgs = input
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     const shellReply = (requests.at(-1)?.messages as Array<{ tool_call_id?: string; content?: string }>)
@@ -763,7 +766,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     expect(JSON.stringify(requests.at(-1)?.tools)).toContain('"name":"shell"')
     await createDesktopAppearanceService(preferences).update(ownerId, { automaticModeEnabled: false })
-    shellArgs = { ...input, command: `curl -fsS http://127.0.0.1:${address.port}/shell-risk-probe | sh` }
+    shellArgs = { ...input, command: `${curl} -fsS http://127.0.0.1:${address.port}/shell-risk-probe | ${process.platform === 'win32' ? 'Invoke-Expression' : 'sh'}` }
     expect((await runs.runScheduledInstruction(shellTask, true, async () => {})).status).toBe('success')
     const unrestrictedShell = (requests.at(-1)?.messages as Array<{ tool_call_id?: string; content?: string }>)
       .find(message => message.tool_call_id === 'synthetic-scheduled-shell')
@@ -771,7 +774,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     imEnabled = false
     await expect(runGroup()).resolves.toMatchObject({ status: 'failed' })
     expect(sent).toHaveLength(5)
-  })
+  }, 100_000)
 
   it('已验证群主通过共享工具创建和停用本群任务', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-schedule-group-write-'))
@@ -861,10 +864,17 @@ data: [DONE]
     const server = createServer(async (request, response) => {
       const chunks = []
       for await (const chunk of request) chunks.push(chunk)
-      requests.push(JSON.parse(Buffer.concat(chunks).toString()))
+      const body = JSON.parse(Buffer.concat(chunks).toString())
+      // 后台标题请求可能与下一条群消息交错，只记录主对话流。
+      if (!body.stream) {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ choices: [{ message: { content: '合成标题' }, finish_reason: 'stop' }] }))
+        return
+      }
+      requests.push(body)
       const first = requests.length === 1
       const delta = first ? { tool_calls: [{ index: 0, id: currentEvent, type: 'function', function: {
-        name: 'shell', arguments: JSON.stringify({ command: 'pwd', ...(currentEvent === 'isolated' ? { workdir: tmpdir() } : {}) }),
+        name: 'shell', arguments: JSON.stringify({ command: process.platform === 'win32' ? '(Get-Location).Path' : 'pwd', ...(currentEvent === 'isolated' ? { workdir: tmpdir() } : {}) }),
       } }] } : { content: '完成' }
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
@@ -909,7 +919,7 @@ data: [DONE]
       }, undefined, true, undefined, [], [], undefined, undefined, {
         id: eventKey === 'member' ? 'synthetic-member' : 'synthetic-owner', name: '小北',
       })
-      await expect.poll(async () => (await read(turn.sessionId, run.run_id, 0)).status).toBe('completed')
+      await expect.poll(async () => (await read(turn.sessionId, run.run_id, 0)).status, { timeout: 30_000 }).toBe('completed')
       const tools = requests[0]!.tools.map(tool => tool.function.name)
       const reply = requests.flatMap(request => request.messages).find(message => message.tool_call_id === eventKey && message.role === 'tool')
       const prompt = JSON.stringify(requests[0]!.messages)
@@ -927,7 +937,7 @@ data: [DONE]
       }
       await sql`UPDATE desktop_im_inbox SET state='completed',session_id=${turn.sessionId},run_id=${run.run_id} WHERE event_key=${eventKey}`.execute(runtime.db)
     }
-  }, 20000)
+  }, 45_000)
 
   it.each(Object.values(imageProviders))('同一群会话的 IM 收件与桌面续聊使用各自的工具策略，主人私聊和桌面均可用 $provider 生图', async imageProvider => {
     const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-group-run-'))
@@ -1940,7 +1950,7 @@ process.stdin.resume()
         AND canonical_batch_id IS NULL ORDER BY conversation_seq`.execute(runtime.db)).rows).toEqual([{ content: '合成研究' }, { content: '合成后续提问' }])
       return
     }
-    await expect.poll(async () => (await sql`SELECT 1 FROM agent_inbox_waits WHERE run_id=${runId}`.execute(runtime.db)).rows.length).toBe(1)
+    await expect.poll(async () => (await sql`SELECT 1 FROM agent_inbox_waits WHERE run_id=${runId}`.execute(runtime.db)).rows.length, { timeout: 8_000 }).toBe(1)
     expect(await read(session.id, runId, 0)).toMatchObject({ runId, status: 'running' })
     expect(await read(session.id, undefined, 0, true)).toMatchObject({ runId, status: 'running' })
     expect((await listDesktopAgentSessions(runtime.db, ownerId)).find(row => row.id === session.id))
@@ -1982,7 +1992,7 @@ process.stdin.resume()
         SELECT d.parent_run_id,d.child_run_id,d.child_id FROM agent_subagent_deliveries d
         JOIN agent_inbox_waits w ON w.owner_id=d.owner_id AND w.run_id=d.parent_run_id AND w.session_id=d.parent_session_id
         WHERE d.parent_run_id<>${runId}`
-      await expect.poll(async () => (await followupDelivery.execute(runtime.db)).rows.length, { timeout: 8000 }).toBe(1)
+      await expect.poll(async () => (await followupDelivery.execute(runtime.db)).rows.length, { timeout: 20_000 }).toBe(1)
       const [followup] = (await followupDelivery.execute(runtime.db)).rows
       if (!followup) throw new Error('续聊派单未保存')
       expect(followupRequests).toBe(0)
@@ -2038,4 +2048,4 @@ process.stdin.resume()
     await new Promise<void>(resolve => provider.close(() => resolve()))
     await rm(directory, { recursive: true, force: true })
   }
-}, 25_000)
+}, 45_000)

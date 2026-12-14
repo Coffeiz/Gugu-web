@@ -636,7 +636,7 @@ describe('真实Provider到Canonical Harness组合', () => {
     await collect(value.harness.start(identity))
     const completion = vi.mocked(value.context.finalization.complete).mock.calls[0]![0]
     const body = value.sent[0]!.body as JsonObject
-    // Python OpenAIAdapter沿用unknown适配器名；协议与模型身份另外精确绑定。
+    // OpenAIAdapter沿用unknown适配器名；协议与模型身份另外精确绑定。
     expect(completion.projection?.wire).toMatchObject({ protocol: 'openai', provider: 'unknown', messages: body.messages })
     expect(completion.requestSystemPrompt).toBe('固定人格')
     expect(completion.projection?.modelIdentity).toBe('model-a')

@@ -1,5 +1,7 @@
 # Node Agent 聊天 Host 缺口核查
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 当前证据
 
 - devserver Node `/health` 返回 200，Vite 代理的合成 `POST /api/v1/agent/chat` 返回 404；当前 Host 没有注册聊天入口，请求未创建会话、未写数据库、未调用模型。

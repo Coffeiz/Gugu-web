@@ -80,6 +80,6 @@ export function createUserBotUnbinder(query:UserBotsQuery,publishChanged:(ownerI
   const owner=dataContext(ownerId).ownerId
   const result=await query("UPDATE user_bots SET owner_platform_user_id=NULL,owner_bound_at=NULL WHERE id=$1 AND user_id=$2 AND platform='qq' RETURNING id",[botId,owner])
   if(!result.rows.length)throw Object.assign(new Error('机器人不存在'),{statusCode:404})
-  try{await publishChanged(owner)}catch{ /* Python事件发布best-effort；不回滚已经提交的解绑。 */ }
+  try{await publishChanged(owner)}catch{ /* 发布失败不回滚已经提交的解绑。 */ }
  }
 }

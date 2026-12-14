@@ -35,7 +35,7 @@ test('语音预设测试需管理员权限并复用已保存凭据且拒绝目�
   } finally { await app.close() }
 })
 
-test('显式新 Key 可测试草稿，DashScope provider-format 错配和未知预设按 Python 状态拒绝', async () => {
+test('显式新 Key 可测试草稿，DashScope provider-format 错配和未知预设按状态拒绝', async () => {
   const calls: unknown[] = []
   const app = Fastify()
   registerAdminVoicePresetTestRoute(app, {

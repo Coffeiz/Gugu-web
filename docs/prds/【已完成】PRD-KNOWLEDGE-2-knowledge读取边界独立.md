@@ -1,5 +1,7 @@
 # PRD-KNOWLEDGE-2：knowledge 读取边界独立与 read_knowledge 工具
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：Phase 1 已实施完成（随 v1.2.3 发布）；2026-10-09 实施调整——`read_knowledge(keyword=...)` 改为复用 Knowledge BM25，`knowledge_id` 保持直读；`search_memory` 仍只服务记忆。
 > 创建：2026-09-13
 > 最近更新：2026-10-09（检索实现调整；下文原始方案保留为历史决策记录）

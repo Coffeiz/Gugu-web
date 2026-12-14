@@ -11,15 +11,15 @@ import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-st
 import {imMemoryMaintenanceScopeFileKey} from '../../../../src/modules/admin/memory-apply.js'
 import {createImProductionFixture} from '../production.fixtures.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 const blocked=(signal:AbortSignal):Promise<never>=>new Promise((_resolve,reject)=>{const stop=()=>reject(Error('合成owner轮询停止'));if(signal.aborted)stop();else signal.addEventListener('abort',stop,{once:true})})
 async function until(check:()=>Promise<boolean>,detail:()=>Promise<unknown>){for(let i=0;i<1200;i++){if(await check())return;await delay(25)}assert.fail(JSON.stringify(await detail()))}
 
 test('正式owner daily：实际owner私聊Run→250条追加沉淀/本人词法历史参考/空JSON重试用量/持久计划恢复',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需任务专用隔离PG/Redis与离线ORM解释器',timeout:180000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需任务专用隔离PG/Redis',timeout:180000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,initial=true,mainCalls=0,sent=0,reflectionCalls=0,compactionCalls=0,rejectThird=true
  const diagnostics:string[]=[],batches:number[]=[],referenceInputs:string[]=[]
  const dailyPath=join(f.storageRoot,f.ownerId,'.agent', 'memories','daily.md'),memoryPath=join(f.storageRoot,f.ownerId,'.agent', 'memories','memory.md')
@@ -51,7 +51,7 @@ test('正式owner daily：实际owner私聊Run→250条追加沉淀/本人词法
   if(path.endsWith('/sendMessage')){sent++;return response({ok:true,result:{message_id:99003}})}
   throw Error('未配置的合成owner平台请求')
  }}
- const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},mcpRuntime:{async invalidate(){}},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'9.9.9.9',family:4}]}}})
+ const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},mcpRuntime:{async invalidate(){}},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'9.9.9.9',family:4}]}}})
  const forceDue=()=>f.pool.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp() WHERE state IN('pending','ready','retry','deferred')")
  try{
   await mkdir(dirname(dailyPath),{recursive:true});await writeFile(dailyPath,renderGroupDailyEntries(Array.from({length:249},(_,i)=>['2026-01-01',`合成茶会待沉淀-${i}`] as [string,string])));await writeFile(memoryPath,oldMemory)

@@ -26,13 +26,23 @@ export function createDataExportPreviewReader<DB>(db:Kysely<DB>) {
   const source=(await sql<{n:unknown}>`SELECT COUNT(*) AS n FROM memory_sources AS r JOIN memory_entries AS e ON e.id=r.entry_id JOIN conversation_messages AS m ON m.id=r.message_id JOIN conversation_sessions AS s ON s.id=m.session_id WHERE e.owner_user_id=${owner} AND s.user_id=${owner}`.execute(db)).rows[0];groups.im_memory!.records+=number(source?.n)
   const pending=new Set<string>()
   for(const row of (await sql<{items:unknown}>`SELECT CAST(items AS TEXT) AS items FROM conversation_pending_queues WHERE user_id=${owner}`.execute(db)).rows){let items=row.items;if(typeof items==='string'){try{items=JSON.parse(items)}catch{throw new CoreError('storage_error','待发送草稿格式无效')}}for(const item of iterable(items)){if(!object(item))continue;for(const attachment of iterable(item.attachments)){if(object(attachment)&&truthy(attachment.attach_id))pending.add(identity(attachment.attach_id))}}}
+  const attached = new Set<string>(), drafts = new Map<string, number>()
   let after:number|undefined
   for(;;){
-   const rows=(await sql<{id:number;attach_id:string;state:string;size:unknown}>`SELECT a.id,a.attach_id,a.state,a.size FROM chat_attachments AS a WHERE a.user_id=${owner} AND (a.state='draft' OR (a.state='attached' AND EXISTS(SELECT 1 FROM conversation_messages AS m JOIN conversation_sessions AS s ON s.id=m.session_id WHERE m.id=a.message_id AND s.user_id=${owner}))) AND ${after===undefined?sql`1=1`:sql`a.id>${after}`} ORDER BY a.id LIMIT 500`.execute(db)).rows
+   const rows=(await sql<{id:number;attach_id:string;storage_key:string;state:string;size:unknown}>`SELECT a.id,a.attach_id,a.storage_key,a.state,a.size FROM chat_attachments AS a WHERE a.user_id=${owner} AND (a.state='draft' OR (a.state='attached' AND EXISTS(SELECT 1 FROM conversation_messages AS m JOIN conversation_sessions AS s ON s.id=m.session_id WHERE m.id=a.message_id AND s.user_id=${owner}))) AND ${after===undefined?sql`1=1`:sql`a.id>${after}`} ORDER BY a.id LIMIT 500`.execute(db)).rows
    if(!rows.length)break
-   for(const row of rows)if(row.state!=='draft'||pending.has(row.attach_id)){groups.conversations!.records++;groups.conversations!.bytes+=number(row.size)}
+   for (const row of rows) {
+    if (row.state === 'draft' && !pending.has(row.attach_id)) continue
+    groups.conversations!.records++
+    if (row.state === 'draft') drafts.set(row.storage_key, number(row.size))
+    else if (!attached.has(row.storage_key)) {
+     attached.add(row.storage_key)
+     groups.conversations!.bytes += number(row.size)
+    }
+   }
    after=rows.at(-1)!.id
   }
+  for (const [key, size] of drafts) if (!attached.has(key)) groups.drafts!.bytes += size
   groups.account!.records=1
   return {categories:groups,format_version:'1.0'}
  }

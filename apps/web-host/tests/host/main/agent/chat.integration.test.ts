@@ -4,6 +4,7 @@ import { createDiskTrash } from '../../../../src/modules/files/trash/disk.js'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { resolveFileDirectoryRoot } from '../../../../src/modules/workspaces/files.js'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createServer as reservePort } from 'node:net'
@@ -635,6 +636,9 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
       VALUES ($1,'异主合成项目','active','blue',0,'[]',1,false,now(),now()) RETURNING id`, [foreign])
     foreignProjectId = foreignProject.rows[0]!.id
     const storageRoot = join(root, 'storage')
+    const projectRoot = await resolveFileDirectoryRoot(pool, owner, { projectId: ownerProjectId })
+    await mkdir(join(storageRoot, projectRoot), { recursive: true })
+    await writeFile(join(storageRoot, projectRoot, '合成项目.txt'), '项目文件正文')
     const personalRoot = (user: string) => `${user}/个人文件`
     const diskTrash = createDiskTrash(storageRoot, async user => personalRoot(user))
     const fixtureTime = Date.now()

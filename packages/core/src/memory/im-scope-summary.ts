@@ -5,7 +5,7 @@ type Cursor = Scope & {last_message_id:number|null;last_reflected_message_id:num
 type Tombstone = Scope & {status:string|null}
 type Count = Scope & {entries:string;pending:string;failed:string}
 const key=(row:Scope)=>JSON.stringify([row.owner_user_id,row.platform,row.bot_id,row.scope_type,row.scope_id])
-// Python 字符串按 Unicode 码点排序；不能用依赖运行环境的语言区域排序。
+// 按 Unicode 码点排序，避免依赖语言区域。
 function compareText(left:string,right:string):number {
  const a=Array.from(left),b=Array.from(right)
  for(let i=0;i<Math.min(a.length,b.length);i++){

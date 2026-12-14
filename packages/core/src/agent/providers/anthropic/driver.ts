@@ -178,7 +178,7 @@ export function anthropicRequest(input: ProviderInvocation, streaming: boolean):
     : input.system && activeCache ? [{ type: 'text', text: input.system, cache_control: { type: 'ephemeral' } }] : input.system
   const parameters = input.policy.parameters(input.config, 'anthropic', input.purpose)
   const json = input.outputMode === 'json' && !input.hasHistory ? input.policy.structuredOutput(input.config) : {}
-  // Python追加分支以32768表达None；Anthropic协议本身必填有限max_tokens。
+  // 追加分支以32768表达None；Anthropic协议本身必填有限max_tokens。
   if (input.maxOutputTokens === null && input.purpose !== 'branch' && input.purpose !== 'standalone') throw new ProviderError('unsupported')
   const maxTokens = input.maxOutputTokens === null && input.purpose === 'branch' ? 32768 : input.maxOutputTokens ?? input.config.max_tokens ?? 8192
   const tools = toolSchemas(input)

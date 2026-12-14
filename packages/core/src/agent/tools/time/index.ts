@@ -8,7 +8,7 @@ export async function readToolClock(options: ToolClock, identity: RunIdentity, s
   const timezone = await options.timezone(identity)
   signal.throwIfAborted()
   const current = options.now()
-  // Python 本机固定偏移名包含 UTC 前缀；Intl 的偏移标识不接受该前缀。
+  // 本机固定偏移名包含 UTC 前缀，Intl 的偏移标识不接受该前缀。
   const intlTimezone = /^UTC[+-]\d{2}:\d{2}$/u.test(timezone) ? timezone.slice(3) : timezone
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: intlTimezone, year: 'numeric', month: '2-digit', day: '2-digit',

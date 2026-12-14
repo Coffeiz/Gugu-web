@@ -8,15 +8,15 @@ import type {ProviderTransport} from '@gugu/core/providers'
 import {createNodeImHostRuntime} from '../../../../src/modules/im/gateway/bootstrap.js'
 import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-stream-commands.js'
 import {createImProductionFixture} from '../production.fixtures.js'
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成轮询停止'));else signal.addEventListener('abort',()=>reject(Error('合成轮询停止')),{once:true})})}
 async function until(check:()=>Promise<boolean>,detail:()=>Promise<unknown>){for(let i=0;i<800;i++){if(await check())return;await delay(25)}assert.fail(JSON.stringify(await detail()))}
 
 test('正式保留bootstrap：50会话替换/提交后FS回收→真实Run成功后2000条裁剪→Redis丢失后旧事件不复活',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis及离线ORM解释器',timeout:180000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis',timeout:180000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,mainCalls=0,sent=0,polls=0
  let push!:()=>void,packet:unknown,initial=true
  const diagnostics:string[]=[]
@@ -37,11 +37,11 @@ test('正式保留bootstrap：50会话替换/提交后FS回收→真实Run成功
    if(!packet)await Promise.race([new Promise<void>(resolve=>push=resolve),blocked(signal)])
    const value=packet;packet=undefined;return response({ok:true,result:[value]})
   }
-  if(path.endsWith('/sendChatAction'))return response({ok:true,result:true})
+  if(path.endsWith('/sendMessageDraft')||path.endsWith('/sendChatAction'))return response({ok:true,result:true})
   if(path.endsWith('/sendMessage')){sent++;return response({ok:true,result:{message_id:14000+sent}})}
   throw Error('未配置的合成保留平台请求')
  }}
- const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+ const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
   mcpRuntime:{async invalidate(){throw Error('本测试不使用MCP')}},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:50,
    platform:{transport:()=>platform,resolve:async()=>[{address:'11.22.33.44',family:4}]}}})
  const detail=async()=>({diagnostics,health:runtime?.health(),mainCalls,sent,polls,
@@ -85,9 +85,14 @@ test('正式保留bootstrap：50会话替换/提交后FS回收→真实Run成功
   await runtime.stop();runtime=undefined
   // 仅清本fixture创建的键，模拟Redis去重/Worker状态丢失；不使用FLUSH或触及其他任务键。
   for(const key of(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-retention-cleanup']) as string[]).filter(key=>!baseline!.has(key)))await redis.sendCommand(['EVAL','return redis.call("DEL",KEYS[1])','1',key])
+  // 清空合成入站队列后，以新 update_id 重放同一消息，避免 Telegram 游标或队列去重掩盖永久墓碑失效。
+  await f.pool.query("DELETE FROM gugu_im_inbound_queue WHERE user_id=$1 AND bot_id=$2",[f.ownerId,f.botId])
+  oldGroup.update_id+=100
   initial=true;polls=0;runtime=make();await runtime.start()
-  await until(async()=>polls>1&&await redis.sendCommand(['EVAL',"return redis.call('XLEN',KEYS[1])",'1','im:node:inbound'])===1
-    &&(await redis.sendCommand(['EVAL',"return redis.call('XPENDING',KEYS[1],ARGV[1])",'1','im:node:inbound','gugu-node-im-v1']) as unknown[])?.[0]===0,detail)
+  await until(async()=>polls>1&&(await f.pool.query(`SELECT 1 FROM gugu_im_inbound_queue q
+   JOIN gugu_im_telegram_cursors c ON c.user_id=q.user_id AND c.bot_id=q.bot_id
+   WHERE q.user_id=$1 AND q.bot_id=$2 AND q.settled_at IS NOT NULL AND c.update_id=$3`,
+   [f.ownerId,f.botId,oldGroup.update_id])).rowCount===1,detail)
   assert.equal(mainCalls,2);assert.equal(sent,2)
   assert.equal((await f.pool.query("SELECT 1 FROM conversation_sessions WHERE chat_type='group'")).rowCount,0)
  }finally{try{await runtime?.stop()}finally{

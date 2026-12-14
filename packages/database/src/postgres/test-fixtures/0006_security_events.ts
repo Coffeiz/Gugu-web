@@ -1,6 +1,6 @@
 import { definePostgresMigration } from '../runner.js'
 
-/** 脱敏安全事件表，对齐旧 Python 的安全事件事实与索引。 */
+/** 脱敏安全事件表及其索引。 */
 export const securityEvents = definePostgresMigration({
   revision: '0006_security_events',
   tables: ['security_events'],

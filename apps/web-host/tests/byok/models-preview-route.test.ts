@@ -7,7 +7,7 @@ const ownerId = '00000000-0000-4000-8000-000000000161'
 const apps: Array<ReturnType<typeof Fastify>> = []
 afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())) })
 
-test('models-preview matches Pydantic integer DTOs without treating an empty ID as zero', async () => {
+test('预览模型时按整数契约处理 ID，空字符串不得转为零', async () => {
   const app = Fastify()
   apps.push(app)
   const seen: Array<number | null | undefined> = []

@@ -134,7 +134,7 @@ function withOversizedDocxEntry(bytes: Uint8Array): Uint8Array {
   return malicious
 }
 
-describe('Office 正文提取（Python doctext 基线与 ODF 适配）', () => {
+describe('Office 正文提取（文档正文与 ODF 适配）', () => {
   it('从 PDF 页文本读取正文', async () => {
     expect(await extractOfficeText(pdfFixture(), 'pdf')).toContain('Gugu PDF text')
   })
@@ -149,7 +149,7 @@ describe('Office 正文提取（Python doctext 基线与 ODF 适配）', () => {
     await expect(extractOfficeText(withOversizedDocxEntry(docxFixture()), 'docx')).rejects.toThrow('解压内容超过安全上限')
   })
 
-  it('按工作表名、行列上限和 Python 兼容格式读取 XLSX', async () => {
+  it('按工作表名、行列上限和兼容格式读取 XLSX', async () => {
     const workbook = XLSX.utils.book_new()
     const sheet = XLSX.utils.aoa_to_sheet([['名称', '数量'], ['苹果', 3]])
     XLSX.utils.book_append_sheet(workbook, sheet, '数据')
@@ -160,7 +160,7 @@ describe('Office 正文提取（Python doctext 基线与 ODF 适配）', () => {
     expect(text).toContain('苹果\t3')
   })
 
-  it('XLSX 日期单元格投影为 Python datetime 的可读文本', async () => {
+  it('XLSX 日期单元格投影为 datetime 的可读文本', async () => {
     const workbook = XLSX.utils.book_new()
     const sheet = XLSX.utils.aoa_to_sheet([['日期'], [new Date('2024-01-02T03:04:05.000Z')]])
     sheet.A2!.z = 'yyyy-mm-dd hh:mm:ss'
@@ -250,7 +250,7 @@ describe('Office 正文提取（Python doctext 基线与 ODF 适配）', () => {
     await expect(extractOfficeText(new Uint8Array(), 'ppt')).rejects.toThrow('另存为')
   })
 
-  it('拒绝超过 Python 同等的 30MB Office 输入上限', async () => {
+  it('拒绝超过同等的 30MB Office 输入上限', async () => {
     await expect(extractOfficeText(new Uint8Array(30 * 1024 * 1024 + 1), 'xlsx')).rejects.toThrow('30MB')
   })
 

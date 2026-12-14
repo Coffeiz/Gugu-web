@@ -181,7 +181,7 @@ test('IM 流式卡片和工具回执使用共享操作说明，标题不包含�
   const display = { shellActivity: { action: 'git_diff', target: '合成内部文件' },
     toolInput: { command: 'git diff 合成内部文件', description: '查看 Git 差异' }, toolLabelOverride: '通用 Shell 标签' }
   for (const [status, expected] of [
-    ['success', '✅ 查看 Git 差异完成'], ['error', '⚠️ 查看 Git 差异未完成'],
+    ['success', '✅ 查看 Git 差异：完成'], ['error', '⚠️ 查看 Git 差异：未完成'],
   ]) {
     const payload = { name: 'shell', status, display }
     const [activity] = await projector.push(runEvent('tool_done', payload))
@@ -269,7 +269,7 @@ test('工具摘要保持回复与轮次顺序，上限24和组件cap保留省略
   const huge = new FeishuPresentation({ chatType: 'p2p', includeDetails: true, sanitize: clean })
   for (let i = 0; i < 24; i++) { huge.append('|a|b|\n|---|---|\n' + '|x|y|\n'.repeat(30)); huge.tool({ type: 'tool_done', name: 'tool', status: 'success' }) }
   function tags(value: any): number { return Array.isArray(value) ? value.reduce((n, item) => n + tags(item), 0) : value && typeof value === 'object' ? Number('tag' in value) + Object.values(value).reduce<number>((n, item) => n + tags(item), 0) : 0 }
-  // 正文可按Python退回单markdown；工具面板不会再把巨大表格放大成无限组件。
+  // 正文可退回单markdown；工具面板不会再把巨大表格放大成无限组件。
   assert.ok(tags(huge.elements()) < 240)
 })
 

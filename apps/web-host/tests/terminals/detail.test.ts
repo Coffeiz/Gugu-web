@@ -41,7 +41,7 @@ function setup(preferences = { shell_enabled: true }) {
   return { app, db, preferenceOwners }
 }
 
-test('认证终端详情沿用 Python DTO 和 owner/session 边界', async () => {
+test('认证终端详情沿用 DTO 和 owner/session 边界', async () => {
   const { app, db, preferenceOwners } = setup()
   try {
     const unauthorized = await app.inject({ method: 'GET', url: '/api/v1/terminals/mine' })

@@ -50,7 +50,7 @@ export function createImVoiceTranscriptStore(options:ImVoiceTranscriptStoreOptio
       const card=files.find(value=>object(value)&&!truthy(value.quoted)&&value.kind==='voice')
       if(!object(card)){await proof.read();return null}
       card.transcript_status=status;card.transcript_scope='message'
-      // Python str.strip包含NEL/文件分隔符，但不把BOM当作空白。
+      // 空白字符包含 NEL 和文件分隔符，保留 BOM。
       const text=status==='completed'&&typeof transcript==='string'?strip(transcript):''
       if(text)card.transcript=text;else delete card.transcript
       const serialized=JSON.stringify(files)

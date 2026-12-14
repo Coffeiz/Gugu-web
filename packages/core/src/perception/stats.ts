@@ -13,7 +13,7 @@ function count(values:unknown[]):Map<unknown,number>{
 }
 function inc(map:Map<unknown,number>,value:unknown):void{const k=key(value);map.set(k,(map.get(k)??0)+1)}
 function common(map:Map<unknown,number>){return [...map].sort((a,b)=>b[1]-a[1])}
-// 直接对 IEEE754 的精确比值做十进制偶数舍入，避免 toFixed/乘幂改变 Python round 的边界。
+// 直接对 IEEE754 的精确比值做十进制偶数舍入，避免 toFixed/乘幂改变 舍入 的边界。
 function round(value:number,digits:number):number{
  if(!Number.isFinite(value))throw new TypeError('遥测数值格式无效')
  if(value===0)return value
@@ -91,7 +91,7 @@ export function aggregatePerceptionStats(input:readonly unknown[],query:Partial<
 export function createPerceptionStatsReader<DB>(db:Kysely<DB>,readList:(key:string,start:number,stop:number|bigint)=>Promise<readonly string[]>,now:()=>number=()=>Date.now()/1000){
  return async(query:Partial<PerceptionStatsQuery>={})=>{
   const q={...defaults,...query},raw=await readList('perc:events',0,q.limit-1n),events:unknown[]=[]
-  for(const line of raw){try{events.push(JSON.parse(line))}catch{/* 与 Python 一致跳过损坏 JSON。 */}}
+  for(const line of raw){try{events.push(JSON.parse(line))}catch{/* 跳过损坏的事件行。 */}}
   const developers=q.excludeDev?new Set((await sql<{id:string}>`SELECT id FROM users WHERE is_developer = true`.execute(db)).rows.map(row=>String(row.id).slice(0,8))):new Set<string>()
   return aggregatePerceptionStats(events,q,developers,now())
  }

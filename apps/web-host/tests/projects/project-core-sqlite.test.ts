@@ -99,7 +99,7 @@ test('Core 项目恢复/Undo 经过临时 SQLite 与真实 Host 文件端口，�
     assert.equal((await getProject(runtime.db as unknown as Session, owner, project.id))!.version, 1)
     assert.equal(events.length, 0)
     failCommit = false
-    // 删除目标在预检查后才出现：安全错误必须穿过 Python 兼容 catch，回滚所有数据库写入。
+    // 删除目标在预检查后才出现：安全错误必须穿过兼容 catch，回滚所有数据库写入。
     conflictMove = 'delete'
     await assert.rejects(service.deleteProject(owner, project.id), { code: 'EEXIST' })
     assert.equal((await readCurrent()).deleted_at, null)

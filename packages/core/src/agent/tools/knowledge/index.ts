@@ -66,7 +66,7 @@ const sourceTypes = new Set<AgentKnowledgeSourceType>(['user', 'file', 'web', 'd
 const confidenceTypes = new Set(['confirmed', 'probable', 'unverified'])
 const captureModes = new Set(['explicit', 'tool_result', 'automatic'])
 const textValue = (value: unknown) => typeof value === 'string' ? value.trim() : ''
-// Python KnowledgeStore._norm removes all whitespace and uses casefold().
+// 移除全部空白并使用 Unicode 大小写折叠。
 const normalizedText = (value: string) => value.replace(/\s+/gu, '').toLocaleLowerCase('und')
 const characterLength = (value: string) => Array.from(value).length
 function normalizedKeywords(value: unknown, stringifyScalars: boolean): string[] {
@@ -163,7 +163,7 @@ function toolFailure(error: string): ToolResult {
   return { kind: 'completed', successful: false, mutated: false, executed: true, value: { error } }
 }
 
-/** Python `save_knowledge` 与 `update_knowledge` 的共享工具组；删除等待确认端口迁移后再开放。 */
+/** `save_knowledge` 与 `update_knowledge` 的共享工具组；删除等待确认端口迁移后再开放。 */
 export function createKnowledgeWriteTools(port: KnowledgeWritePort, now: () => number = () => Date.now() / 1000): ToolDefinition[] {
   if (!port || typeof port.list !== 'function' || typeof port.commit !== 'function') throw new TypeError('知识写入端口未装配')
   const save: ToolDefinition = {
@@ -221,7 +221,7 @@ export function createKnowledgeWriteTools(port: KnowledgeWritePort, now: () => n
         if (projected.reduce((sum, item) => sum + serializeAgentKnowledgeEntry(item).byteLength, 0) > 32 * 1024 * 1024)
           return toolFailure('Knowledge 总量不能超过 32 MB')
       }
-      // Python publishes RagIndexUpdated even when persistence keeps the same version.
+      // 持久化版本未变化时也要发布 RagIndexUpdated。
       await port.commit(scope.identity, next, scope.signal)
       return { kind: 'completed', successful: true, mutated: true, value: { success: true, id: next.id, version: next.version,
         title: next.title, keywords: next.keywords, unchanged, previous: { version: current.version, content: Array.from(current.content).slice(0, 300).join('') },
@@ -238,7 +238,7 @@ const schema = z.object({
   limit: z.number().int().optional(),
 }).passthrough()
 
-/** 对齐 Python read_knowledge：按 ID 直读，关键词查询走统一 BM25 索引。 */
+/** 按 ID 直读，关键词查询走统一 BM25 索引。 */
 export function createKnowledgeReadTool(port: KnowledgeReadPort): ToolDefinition {
   return {
     definition: { name: 'read_knowledge', schema: { type: 'function', function: {

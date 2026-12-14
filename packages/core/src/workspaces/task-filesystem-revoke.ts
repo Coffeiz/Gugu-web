@@ -34,7 +34,7 @@ export async function revokeTaskFilesystemAccessInTransaction<DB>(
   return revokeLockedTaskFilesystemAccess(tx, owner, taskId, row, effects)
 }
 
-/** 撤销任务权限和审计共用事务。确认码撤销沿用 Python 的尽力语义。 */
+/** 任务撤权与审计共用事务，确认码撤销失败不影响已提交的撤权。 */
 export function createTaskFilesystemRevoker<DB>(db: Kysely<DB>, effects: TaskFilesystemRevokeEffects) {
   return async (ownerId: string, taskId: number) => {
     const owner = dataContext(ownerId).ownerId

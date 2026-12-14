@@ -1,5 +1,7 @@
 # RAG 索引 revision 不一致自愈重试 + 内部异常对外文案
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 日期：2026-09-11
 关联：`backend/agent/rag/ts_sidecar.py`、`backend/agent/rag/index_cache.py`、`backend/agent/rag/batch_retriever.py`、`backend/agent/tools/tool_contract.py`、`backend/agent/tools/base.py`、`backend/app/core/rag_index_gc.py`
 

@@ -22,7 +22,7 @@ function viewportPosition(anchor:string,data:Record<string,unknown>,scale:number
   const shift=shifts[anchor]!
   return [x+shift[0],y+shift[1]]
 }
-/** 纯几何规则沿Python layout_engine；无效显式坐标不能回落自动布局。 */
+/** 无效的显式坐标不能回落到自动布局。 */
 export function resolveCanvasPosition(position:CanvasPosition|undefined,data:Record<string,unknown>,last:CanvasGeometry|null,near:CanvasGeometry|null):[number,number] {
   const p=position??{};validate(p)
   if(finite(p.x)&&finite(p.y))return [p.x,p.y]

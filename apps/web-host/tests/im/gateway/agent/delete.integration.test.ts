@@ -8,15 +8,15 @@ import {signedUserToken} from '../../../helpers/auth.js'
 import {createNodeImHostRuntime} from '../../../../src/modules/im/gateway/bootstrap.js'
 import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-stream-commands.js'
 import {createImProductionFixture} from '../production.fixtures.js'
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成请求取消'));else signal.addEventListener('abort',()=>reject(Error('合成请求取消')),{once:true})})}
 async function until(check:()=>Promise<boolean>,detail:()=>Promise<unknown>){for(let i=0;i<800;i++){if(await check())return;await delay(25)}assert.fail(JSON.stringify(await detail()))}
 
 for(const mode of ['completed','active','bot-disabled','owner-unbound','group-disabled'] as const)test(`正式显式删除/${mode}：认证owner取消与删除→Redis丢失后旧事件不复活`,{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis及离线ORM解释器',timeout:120000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
  const active=mode!=='completed',revoked=!['completed','active'].includes(mode),group=mode==='group-disabled'
  const config=JSON.parse(await readFile(f.configPath,'utf8'));config.agent.memory_enabled=false;await writeFile(f.configPath,JSON.stringify(config))
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,mainCalls=0,sent=0,polls=0,aborted=false,initial=true,legacyCalls=0
@@ -31,15 +31,15 @@ for(const mode of ['completed','active','bot-disabled','owner-unbound','group-di
   return response(`data: ${JSON.stringify({choices:[{delta:{content:'合成删除前回复'},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`)
  }}
  const platform:ProviderTransport={async request(request,signal){const path=new URL(request.url).pathname
-  if(accessRevoked&&(path.endsWith('/sendChatAction')||path.endsWith('/sendMessage')))revokedRequests.push(path.split('/').at(-1)!)
+  if(accessRevoked&&(path.endsWith('/sendMessageDraft')||path.endsWith('/sendChatAction')||path.endsWith('/sendMessage')))revokedRequests.push(path.split('/').at(-1)!)
   if(path.endsWith('/getMe'))return response({ok:true,result:{id:303,username:'synthetic_bot'}})
   if(path.endsWith('/getWebhookInfo'))return response({ok:true,result:{url:''}})
   if(path.endsWith('/getUpdates')){polls++;if(initial){initial=false;return response({ok:true,result:[packet]})}return blocked(signal)}
-  if(path.endsWith('/sendChatAction'))return response({ok:true,result:true})
+  if(path.endsWith('/sendMessageDraft')||path.endsWith('/sendChatAction'))return response({ok:true,result:true})
   if(path.endsWith('/sendMessage')){sent++;return response({ok:true,result:{message_id:34000+sent}})}
   throw Error('未配置的合成删除平台请求')
  }}
- const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+ const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
   mcpRuntime:{async invalidate(){}},testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'9.9.9.9',family:4}]}},diagnose:code=>diagnostics.push(code)})
  const ports={async removeIfUnreferenced(){legacyCalls++;return false},async clearReflection(){legacyCalls++}}
  const app=createApp({appName:'合成删除测试',isReady:async()=>true,userAuth:{secret:f.secretKey,async lookupUser(id){return{id,username:'moon_example',displayName:null,email:'moon@example.test',avatarUrl:null,createdAt:null,timezone:null,emailSubscribed:false,imChannels:[],isActive:true}}},
@@ -74,9 +74,14 @@ for(const mode of ['completed','active','bot-disabled','owner-unbound','group-di
   if(revoked)await f.pool.query("UPDATE user_bots SET enabled=true,group_chat_enabled=true,owner_platform_user_id='202' WHERE user_id=$1 AND id=$2",[f.ownerId,f.botId])
   accessRevoked=false
   for(const key of(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-delete-cleanup']) as string[]).filter(key=>!baseline!.has(key)))await redis.sendCommand(['EVAL','return redis.call("DEL",KEYS[1])','1',key])
+  // 清空合成入站队列后，以新 update_id 重放同一消息，避免 Telegram 游标或队列去重掩盖永久墓碑失效。
+  await f.pool.query("DELETE FROM gugu_im_inbound_queue WHERE user_id=$1 AND bot_id=$2",[f.ownerId,f.botId])
+  packet.update_id+=100
   initial=true;polls=0;runtime=make();await runtime.start()
-  await until(async()=>polls>1&&await redis.sendCommand(['EVAL',"return redis.call('XLEN',KEYS[1])",'1','im:node:inbound'])===1
-   &&(await redis.sendCommand(['EVAL',"return redis.call('XPENDING',KEYS[1],ARGV[1])",'1','im:node:inbound','gugu-node-im-v1']) as unknown[])?.[0]===0,async()=>({polls,mainCalls,diagnostics}))
+  await until(async()=>polls>1&&(await f.pool.query(`SELECT 1 FROM gugu_im_inbound_queue q
+   JOIN gugu_im_telegram_cursors c ON c.user_id=q.user_id AND c.bot_id=q.bot_id
+   WHERE q.user_id=$1 AND q.bot_id=$2 AND q.settled_at IS NOT NULL AND c.update_id=$3`,
+   [f.ownerId,f.botId,packet.update_id])).rowCount===1,async()=>({polls,mainCalls,diagnostics}))
   assert.equal(mainCalls,1);assert.equal(sent,sentBefore)
   assert.equal((await f.pool.query("SELECT 1 FROM conversation_sessions WHERE source='telegram' AND user_id=$1",[f.ownerId])).rowCount,0)
  }finally{try{await app.close();await runtime?.stop()}finally{

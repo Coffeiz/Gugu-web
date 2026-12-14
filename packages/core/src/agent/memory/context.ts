@@ -259,7 +259,7 @@ export async function readAgentMemoryStance(storage: AgentMemoryContextStorage, 
   return { stance: String(row?.stance ?? '').trim() || null, ts: finite(row?.ts) }
 }
 
-/** 对应 Python agent.memory.store.read_memory 的 Web snapshot 路径；只读当前 owner 的记忆文件。 */
+/** 记忆读取的 Web snapshot 路径；只读当前 owner 的记忆文件。 */
 export async function loadAgentMemoryContext(input: AgentMemoryContextInput): Promise<AgentMemoryContext> {
   input.signal?.throwIfAborted()
   if (!OWNER.test(input.ownerId)) throw new TypeError('记忆上下文 owner 无效')
@@ -274,7 +274,7 @@ export async function loadAgentMemoryContext(input: AgentMemoryContextInput): Pr
   const patterns = readPatterns(patternRaw, factsRaw, factsMarkdown)
   const firstTs = patterns.map(pattern => pattern.ts).filter((value): value is number => value !== null && value !== 0).sort((a, b) => a - b)[0] ?? null
   const memory = (memoryRaw ?? '').trim()
-  // Python checks the raw pattern count before the renderer applies retirement filtering.
+  // 先按原始数量检查模式，再由渲染层过滤已退役项。
   const patternOver = patterns.length > PATTERN_INJECT_MAX
   const memoryOver = memory.length > MEMORY_INJECT_CHARS
   let queryVector: readonly number[] | null = null

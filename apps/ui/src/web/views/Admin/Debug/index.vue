@@ -157,7 +157,7 @@ function displayMessage(line: string) {
   return line.replace(/^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s*/, '')
 }
 
-let lastLogTime = ''   // 续行 / uvicorn / print / traceback 无时间戳 → 沿用上一条 emit 时间，绝不用接收时间
+let lastLogTime = ''   // 续行和调用栈没有时间戳时沿用上一条记录的发送时间，避免使用接收时间
 function addLine(source: string, line: string, time: any, message?: string) {
   if (searchResults.value !== null || pageIndex.value !== 0) return
   // 优先用后端给的 emit 时间（已解析+继承+归并排序）；退到行内解析；再退到上一条；都没有才空

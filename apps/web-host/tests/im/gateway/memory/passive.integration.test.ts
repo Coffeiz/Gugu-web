@@ -13,15 +13,15 @@ import {encryptEncryptedString} from '../../../../src/adapters/security/encrypte
 import {reflectionFileKey} from '../../../../src/modules/im/gateway/memory/files.js'
 import type {ImReflectionJob,ImReflectionService} from '../../../../src/modules/im/gateway/memory/contracts.js'
 import {createImProductionFixture} from '../production.fixtures.js'
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成轮询停止'));else signal.addEventListener('abort',()=>reject(Error('合成轮询停止')),{once:true})})}
 async function until(check:()=>Promise<boolean>,detail:()=>Promise<unknown>){for(let i=0;i<1200;i++){if(await check())return;await delay(25)}assert.fail(JSON.stringify(await detail()))}
 
 test('正式被动群反思：连续50条窗口/owner与member隔离/idle收束/重启后继续处理持久化窗口',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis和离线ORM解释器',timeout:180000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis和离线ORM解释器',timeout:180000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,reflection:ImReflectionService|undefined,baseline:Set<string>|undefined
  let initial=true,wake:(()=>void)|undefined,packets:unknown[]|undefined,mainCalls=0,sent=0
  const diagnostics:string[]=[],requests:string[]=[]
@@ -49,7 +49,7 @@ test('正式被动群反思：连续50条窗口/owner与member隔离/idle收束/
  try{
   await f.pool.query('UPDATE user_bots SET group_requires_at=true,group_read_enabled=false,group_memory_enabled=true,member_memory_enabled=true,group_owner_memory_enabled=true WHERE user_id=$1 AND id=$2',[f.ownerId,f.botId])
   baseline=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-reflection-cleanup']) as string[])
-  const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+  const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
     mcpRuntime:{async invalidate(){}},onReflection:value=>reflection=value,diagnose:code=>diagnostics.push(code),
     testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'9.9.9.9',family:4}]}}})
   runtime=make()
@@ -66,7 +66,7 @@ test('正式被动群反思：连续50条窗口/owner与member隔离/idle收束/
   assert.equal((await f.pool.query('SELECT passive_count FROM gugu_im_reflection_trigger_states')).rows[0].passive_count,0)
   // 只在合成库推进调度截止时间；调用实际后台服务执行，不替换Run/反思/FS端口。
   await f.pool.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp() WHERE state IN('pending','ready')")
-  await until(async()=>requests.length===3&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===3,detail)
+  await until(async()=>requests.length===2&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===2,detail)
   assert.equal(mainCalls,1);assert.equal(sent,1,'被动反思不能额外回复群聊')
   function assertWindow(wires:string[],first:number,last:number){
    for(const wire of wires){
@@ -76,18 +76,18 @@ test('正式被动群反思：连续50条窗口/owner与member隔离/idle收束/
    }
    for(let n=first;n<=last;n++){
     const count=wires.filter(wire=>new RegExp(`合成被动群消息-${n}(?![0-9])`,'gu').test(wire)).length
-    assert.equal(count,2,'每条消息只进入群范围及发送人自己的范围')
+    assert.equal(count,n===50||n===101?1:2,'主人发言只进入群范围，其他成员另有自己的记忆')
    }
   }
   assertWindow(requests,1,50)
-  assert.deepEqual((await f.pool.query('SELECT scope_type FROM memory_reflection_cursors ORDER BY scope_type')).rows.map(row=>row.scope_type),['group','owner','platform-user'])
-  assert.equal((await f.pool.query('SELECT count(*)::integer AS n FROM gugu_im_reflection_cursor_positions')).rows[0].n,3)
+  assert.deepEqual((await f.pool.query('SELECT scope_type FROM memory_reflection_cursors ORDER BY scope_type')).rows.map(row=>row.scope_type),['group','platform-user'])
+  assert.equal((await f.pool.query('SELECT count(*)::integer AS n FROM gugu_im_reflection_cursor_positions')).rows[0].n,2)
   const forceDue=()=>f.pool.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp() WHERE state IN('pending','ready','retry','deferred')")
   packets=Array.from({length:50},(_,i)=>packet(i+51));wake?.()
   await until(async()=>(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE reason='threshold' AND status='completed'")).rowCount===2,detail)
   await forceDue()
-  await until(async()=>requests.length===5&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===5,detail)
-  assertWindow(requests.slice(3),51,100)
+  await until(async()=>requests.length===4&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===4,detail)
+  assertWindow(requests.slice(2),51,100)
   assert.equal((await f.pool.query('SELECT count(DISTINCT window_key)::integer AS n FROM gugu_im_reflection_jobs')).rows[0].n,3,'原Run及两个阈值窗口保留独立幂等键，第二个窗口不能被吞掉')
   packets=[packet(101),packet(102)];wake?.()
   await until(async()=>(await f.pool.query('SELECT passive_count FROM gugu_im_reflection_trigger_states')).rows[0]?.passive_count===2,detail)
@@ -95,8 +95,8 @@ test('正式被动群反思：连续50条窗口/owner与member隔离/idle收束/
   await reflection!.runOnce()
   await until(async()=>(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE reason='idle' AND status='completed'")).rowCount===1,detail)
   await forceDue()
-  await until(async()=>requests.length===8&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===8,detail)
-  assertWindow(requests.slice(5),101,102)
+  await until(async()=>requests.length===6&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===6,detail)
+  assertWindow(requests.slice(4),101,102)
   const settled=(await f.pool.query('SELECT passive_count,idle_due_at FROM gugu_im_reflection_trigger_states')).rows[0]
   assert.deepEqual(settled,{passive_count:0,idle_due_at:null})
   // 重启后的反思只读取持久化窗口，已有授权来源可以继续使用。
@@ -104,13 +104,13 @@ test('正式被动群反思：连续50条窗口/owner与member隔离/idle收束/
   packets=Array.from({length:50},(_,i)=>packet(i+103));runtime=make();await runtime.start()
   await until(async()=>(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE reason='threshold' AND status='completed'")).rowCount===3,detail)
   await forceDue()
-  await until(async()=>requests.length===10&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===10,detail)
-  assertWindow(requests.slice(8),103,152)
+  await until(async()=>requests.length===8&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===8,detail)
+  assertWindow(requests.slice(6),103,152)
   assert.equal(sent,1);assert.equal(mainCalls,1)
   const codec=createImReflectionCodec(f.secretKey)
   for(const row of(await f.pool.query("SELECT * FROM gugu_im_reflection_jobs WHERE state='completed'")).rows){const job=codec.open(row,row.nonce,row.payload,'job') as ImReflectionJob
    assert.match(await readFile(join(f.storageRoot,reflectionFileKey(job,'summary')),'utf8'),/合成反思结果/)}
-  assert.equal(await reflection!.runOnce(),false);assert.equal(requests.length,10)
+  assert.equal(await reflection!.runOnce(),false);assert.equal(requests.length,8)
  }finally{try{await runtime?.stop()}finally{
   if(baseline)for(const key of(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-reflection-cleanup']) as string[]).filter(key=>!baseline!.has(key)))await redis.sendCommand(['EVAL','return redis.call("DEL",KEYS[1])','1',key])
   await redis.close();await f.close()
@@ -118,14 +118,14 @@ test('正式被动群反思：连续50条窗口/owner与member隔离/idle收束/
 })
 
 test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Run 提供授权来源；idle补齐主动回合',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需专用隔离PG/Redis及离线ORM解释器',timeout:120000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需专用隔离PG/Redis',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!}),redis=createRedisStreamCommands(redisUrl!)
- let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,served=false,mainCalls=0,sent=0,reflectionCalls=0
+ const f=await createImProductionFixture({databaseUrl,}),redis=createRedisStreamCommands(redisUrl!)
+ let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,baseline:Set<string>|undefined,mainCalls=0,sent=0,reflectionCalls=0
  const diagnostics:string[]=[],reflectionWires:string[]=[]
  const message=(n:number,active=false)=>({update_id:55000+n,message:{message_id:56000+n,date:Math.floor(Date.now()/1000),from:{id:active||n===50?202:404,first_name:'合成人物'},
   chat:{id:-505,type:'group'},text:active?'@synthetic_bot 合成冷启动主动消息':`合成冷启动被动消息-${n}`,...(active?{entities:[{type:'mention',offset:0,length:14}]}:{})}})
- let wave:unknown[]=Array.from({length:50},(_,i)=>message(i+1))
+ let wave=Array.from({length:50},(_,i)=>message(i+1))
  const provider:ProviderTransport={async request(request){const body=request.body as Record<string,unknown>
   if(body.stream){mainCalls++;return response(`data: ${JSON.stringify({choices:[{delta:{content:'合成冷启动群回复'},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`)}
   reflectionCalls++
@@ -136,12 +136,17 @@ test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Ru
   if(path.includes("/bot111111111:synthetic-disabled-group/")&&path.endsWith("/getUpdates"))return blocked(signal)
   if(path.endsWith('/getMe'))return response({ok:true,result:{id:303,username:'synthetic_bot'}})
   if(path.endsWith('/getWebhookInfo'))return response({ok:true,result:{url:''}})
-  if(path.endsWith('/getUpdates')){if(path.includes('111111111:synthetic-disabled-group'))return blocked(signal);if(served)return blocked(signal);served=true;return response({ok:true,result:wave})}
+  if(path.endsWith('/getUpdates')){
+   // 只有轮询游标前移才确认上一批消息，故障重试仍能取回未提交的更新。
+   const {offset=0}=JSON.parse(Buffer.from(request.body as Uint8Array).toString())
+   const pending=wave.filter(update=>update.update_id>=offset)
+   return pending.length?response({ok:true,result:pending}):blocked(signal)
+  }
   if(path.endsWith('/sendChatAction'))return response({ok:true,result:true})
   if(path.endsWith('/sendMessage')){sent++;return response({ok:true,result:{message_id:57000+sent}})}
   throw Error('未配置的合成冷启动平台请求')
  }}
- const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+ const make=()=>createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
   mcpRuntime:{async invalidate(){}},diagnose:code=>diagnostics.push(code),testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'9.9.9.9',family:4}]}}})
  const detail=async()=>({mainCalls,sent,reflectionCalls,diagnostics,windows:(await f.pool.query('SELECT reason,status,run_id FROM gugu_im_reflection_trigger_windows')).rows,
   jobs:(await f.pool.query('SELECT state,attempts FROM gugu_im_reflection_jobs')).rows})
@@ -175,18 +180,18 @@ test('纯被动50条仅保留持久窗口，重启后等待首次真实主动 Ru
   assert.equal((await f.pool.query('SELECT count(*)::integer AS n FROM agent_run_dispatch')).rows[0].n,0)
   assert.equal(mainCalls+reflectionCalls+sent,0)
   await runtime.stop();runtime=undefined
-  wave=[message(51,true)];served=false;runtime=make();await runtime.start()
+  wave=[message(51,true)];runtime=make();await runtime.start()
   await until(async()=>sent===1&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE reason='threshold' AND status='completed'")).rowCount===1,detail)
   await f.pool.query("UPDATE gugu_im_reflection_jobs SET next_attempt_at=clock_timestamp() WHERE state IN('pending','ready')")
-  await until(async()=>reflectionCalls===3&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===3,detail)
+  await until(async()=>reflectionCalls===2&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_jobs WHERE state='completed'")).rowCount===2,detail)
   for(let n=1;n<=50;n++){
     const marker=new RegExp(`合成冷启动被动消息-${n}(?![0-9])`,'gu')
     const counts=reflectionWires.map(wire=>(wire.match(marker)??[]).length).sort()
-    assert.deepEqual(counts,[0,1,1],'群与发言者自己的范围各消费一次')
+    assert.deepEqual(counts,n===50?[0,1]:[1,1],'主人只进入群范围，成员消息另外进入该成员自己的范围')
   }
   await f.pool.query("UPDATE gugu_im_reflection_trigger_states SET idle_due_at=clock_timestamp()-interval '1 second'")
-  await until(async()=>reflectionCalls===5&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE reason='idle' AND status='completed'")).rowCount===1,detail)
-  assert.ok(reflectionWires.slice(3).every(wire=>!wire.includes('合成冷启动被动消息-')))
+  await until(async()=>reflectionCalls===3&&(await f.pool.query("SELECT 1 FROM gugu_im_reflection_trigger_windows WHERE reason='idle' AND status='completed'")).rowCount===1,detail)
+  assert.ok(reflectionWires.slice(2).every(wire=>!wire.includes('合成冷启动被动消息-')))
   assert.equal(mainCalls,1);assert.equal(sent,1)
  }finally{try{await runtime?.stop()}finally{
   if(baseline)for(const key of(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-cold-reflection-cleanup']) as string[]).filter(key=>!baseline!.has(key)))await redis.sendCommand(['EVAL','return redis.call("DEL",KEYS[1])','1',key])

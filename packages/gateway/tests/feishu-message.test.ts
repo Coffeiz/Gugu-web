@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extractFeishuCardText, parseFeishuEvent, parseFeishuQuoteFacts } from '../src/platforms/feishu/message.ts'
-import type { ParsedFeishuMessage } from '../src/platforms/feishu/message.ts'
+import { extractFeishuCardText, parseFeishuEvent, parseFeishuQuoteFacts } from '../dist/platforms/feishu/message.js'
+import type { ParsedFeishuMessage } from '../dist/platforms/feishu/message.js'
 
 const nowMs = 1800000000000
 const options = { botId: '7', ownerId: 'owner-synthetic', appId: 'cli_expected', botOpenId: 'ou_bot', nowMs }
@@ -81,7 +81,7 @@ test('post按原行顺序解析文字链接和at，图片与视频只返回下�
   assert.equal(result.preflight.text, '')
 })
 
-test('图片文件语音视频保留Python资源类型和文件名，不假造已处理媒体', () => {
+test('图片文件语音视频保留资源类型和文件名，不假造已处理媒体', () => {
   for (const [type, key, resourceType, fileName, voice] of [['image', 'image_key', 'image', '图片.jpg', false], ['file', 'file_key', 'file', '合成.txt', false], ['audio', 'file_key', 'file', '语音.opus', true], ['media', 'file_key', 'file', '视频.mp4', false]] as const) {
     const result = message(event(type, { [key]: 'resource-synthetic', file_name: '合成.txt' }))
     assert.deepEqual(result.mediaItems, [{ messageId: 'om_synthetic', resourceKey: 'resource-synthetic', resourceType, fileName, source: 'message', isVoice: voice }])
@@ -128,8 +128,8 @@ test('旧不支持类型、空文本与缺稳定身份直接丢弃，损坏对�
 })
 
 test('引用仅查当前会话的原作者，通讯录不可见时保留原文，当前应用按应用标识确认', async () => {
-  const { readFeishuQuote } = await import('../src/platforms/feishu/media.ts')
-  const { FeishuApiError } = await import('../src/platforms/feishu/client.ts')
+  const { readFeishuQuote } = await import('../dist/platforms/feishu/media.js')
+  const { FeishuApiError } = await import('../dist/platforms/feishu/client.js')
   const raw = event()
   raw.event.message.parent_id = 'om_parent'
   const parsed = message(raw)

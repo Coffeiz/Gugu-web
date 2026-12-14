@@ -117,7 +117,7 @@ function eventHash(section: EventSection): string {
   return createHash('sha256').update(payload, 'utf8').digest('hex')
 }
 
-/** 复刻 Python normalize_event_memory + deduplicate_event_sections 的确定性整理。 */
+/** 对事件记忆章节进行确定性归一化与去重。 */
 export function deduplicateGroupEventMemory(text: unknown): string {
   const sections = parseSections(String(text ?? ''))
   if (!sections.length) return normalizeGroupEventMemory(text)

@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { createMindReferenceSuggester, MindReferenceMessage, MindReferenceSuggestionItem } from '@gugu/core/mind'
-import { parsePythonInteger } from '../../http/request.js'
+import { parseRequestInteger } from '../../http/request.js'
 import type { Pool } from 'pg'
 import { listUserSkillBundles } from '@gugu/core/skills'
 
@@ -17,7 +17,7 @@ export function registerMindReferenceSuggestRoute(app: FastifyInstance, options:
     if (raw.q !== undefined && typeof raw.q !== 'string')
       return reply.code(422).send({ detail: 'q 必须是字符串' })
     const rawLimit = raw.limit === undefined ? '6' : raw.limit
-    const limit = parsePythonInteger(rawLimit)
+    const limit = parseRequestInteger(rawLimit)
     if (typeof limit !== 'number' || limit < 1 || limit > 20)
       return reply.code(422).send({ detail: 'limit 必须是 1 到 20 之间的整数' })
     const suggest = raw.disk === '1' ? options.operations.suggestWithDiskFiles ?? options.operations.suggest : options.operations.suggest

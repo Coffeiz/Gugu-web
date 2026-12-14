@@ -1,17 +1,18 @@
-# Agent Commands
+# Slash commands
 
-This document describes the shared slash-command behavior. Commands use either ASCII / or full-width ／, and command names are case-insensitive across Web, QQ, WeChat, Feishu, and Telegram.
+[Index](00-INDEX.md) · [简体中文](../COMMANDS.md)
 
-## Command Groups
+Use `/help` in the current session to see available commands and `/<command> help` for details. Availability varies by host, channel and identity.
 
-- /help, /stop, /status, /compact, /memory, /forget, /workspace, and /new are deterministic control commands handled before the main Agent loop.
-- /goal <objective> creates or manages a persistent task and then enters the normal Agent runner.
-- Shell remains unavailable unless the administrator enables it, the user grants it in tool permissions, and the session is bound to an enabled workspace.
+| Command | Purpose |
+| --- | --- |
+| `/status`, `/stop` | Inspect or stop work. Stopping does not undo completed writes. |
+| `/compact`, `/new` | Compact old history or start a fresh conversation while retaining workspace binding and settings. |
+| `/goal <objective>` | Create a goal. Manage it with `status`, `pause`, `resume` or `cancel`. |
+| `/memory`, `/forget <text>` | Inspect or forget matching personal memories. |
+| `/workspace show`, `/workspace list` | Check the current binding and available workspaces. |
+| `/workspace bind <number>`, `/workspace personal` | Select a listed workspace or personal files. |
+| `/model` | Inspect or select an available model. |
+| `/auto status`, `/auto on`, `/auto off` | Inspect or change automatic mode within existing grants and mandatory confirmations. |
 
-## Safety
-
-/stop is scoped to the task initiator. /workspace delete requires a preview and explicit confirmation. Destructive Shell commands require confirmation, run only within the bound workspace, and cannot use shell=True, command substitution, unrestricted redirection, or arbitrary host paths.
-
-Commands must not be passed to the model as ordinary user content. Unknown or incomplete slash text continues through normal conversation handling.
-
-When adding a command, update backend/agent/commands, backend/agent/router.py, help text, this document, and command regression tests together.
+The [menu](../../../packages/core/src/agent/commands/menu.ts) is a catalog. Hosts authorize execution and supply availability to [help](../../../packages/core/src/agent/commands/help.ts).

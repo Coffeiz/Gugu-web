@@ -6,7 +6,7 @@ import { chooseImInstantReactionEmoji, classifyImShortcutText, decideImShortcut,
 const own = { currentPlatformUserId: 'synthetic-initiator', activePlatformUserIds: ['synthetic-initiator'] }
 const other = { currentPlatformUserId: 'synthetic-other', activePlatformUserIds: ['synthetic-initiator'] }
 
-it('即时表情保持Python关键词优先级、大小写与媒体优先，不参与快捷动作判断', () => {
+it('即时表情保持关键词优先级、大小写与媒体优先，不参与快捷动作判断', () => {
   for (const [text, emoji] of [['HAHA lol', 'LAUGH'], ['thanks!', 'THANKS'], ['搞定', 'DONE'], ['666', 'WOW'], ['emo', 'CRY'],
     ['上线庆祝', 'PARTY'], ['hello', 'OnIt'], ['怎么做？', 'THINKING'], ['普通内容', 'OnIt'], ['谢谢哈哈', 'LAUGH']]) {
     expect(chooseImInstantReactionEmoji(text!, false)).toBe(emoji)
@@ -63,7 +63,7 @@ describe('IM 纯快捷意图保持真实用户输入与取消权限', () => {
     expect(decideImShortcut('/stop', 'thinking', { ...own, activePlatformUserIds: new Set(['synthetic-initiator', 'second-initiator']) }).action).toBe('cancel')
   })
 
-  it('状态话术按真实Python阶段映射，未知阶段不读取对象原型或执行状态', () => {
+  it('状态话术按实际阶段映射，未知阶段不读取对象原型或执行状态', () => {
     const expected = { thinking: '还在想哦，稍等一下下～', searching: '正在查资料，可能还要几秒～', generating: '正在整理内容，马上就好～', waiting_confirm: '在等你确认那一步哦～' }
     for (const [state, reply] of Object.entries(expected)) {
       expect(decideImShortcut('进度', state, own)).toEqual({ action: 'reply', reply })
@@ -90,7 +90,7 @@ describe('IM 纯快捷意图保持真实用户输入与取消权限', () => {
     for (const text of ['/stop help', '/status HELP', '/stop ?', '/status ？','/compact help','／compact　？']) expect(decideImShortcut(text, 'thinking', other).action).toBe('reply')
   })
 
-  it('Unicode空白与码点窗口对齐Python，BOM不误认成可剥前缀', () => {
+  it('Unicode空白与码点窗口遵循统一规则，BOM不误认成可剥前缀', () => {
     expect(parseImShortcutCommand('\u0085/stop\u001cHELP\u0085')).toEqual({ command: 'stop', argument: 'HELP' })
     expect(decideImShortcut('\uFEFF/compact', 'idle')).toEqual({ action: 'run' })
     expect(decideImShortcut('\u0085取消\u0085', 'idle', other)).toEqual({ action: 'run' })

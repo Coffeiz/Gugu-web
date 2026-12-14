@@ -21,7 +21,7 @@ function lensSimilar(a:unknown,b:unknown):boolean{
   return similar(a,b,.5)
 }
 const number=(v:unknown,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
-/** Python owner reflection增量规则；仅纯数据，Host负责授权、墓碑、文件CAS与重试幂等。 */
+/** 账号反思增量规则；仅纯数据，Host负责授权、墓碑、文件CAS与重试幂等。 */
 export function applyOwnerReflectionOutput(input:{current:Readonly<Record<string,Json>>;output:Json;now:number;date:string;nextId():string}):Record<string,Json>{
   if(!Number.isFinite(input.now)||!/^\d{4}-\d{2}-\d{2}$/u.test(input.date)||!object(input.output))throw new Error('反思记忆增量无效')
   const current=structuredClone(input.current),out=input.output,result:Record<string,Json>={}

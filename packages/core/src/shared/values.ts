@@ -27,11 +27,11 @@ export function length(value: string): number {
   return Array.from(value).length
 }
 // 兼容旧 stages_json 的 JSON 分隔符；不替换字符串内部字符。
-export function pythonJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(pythonJson).join(', ')}]`
+export function stringifySpacedJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stringifySpacedJson).join(', ')}]`
   if (value !== null && typeof value === 'object')
     return `{${Object.entries(value)
-      .map(([key, item]) => `${JSON.stringify(key)}: ${pythonJson(item)}`)
+      .map(([key, item]) => `${JSON.stringify(key)}: ${stringifySpacedJson(item)}`)
       .join(', ')}}`
   const result = JSON.stringify(value)
   if (result === undefined) invalid('值不能序列化')

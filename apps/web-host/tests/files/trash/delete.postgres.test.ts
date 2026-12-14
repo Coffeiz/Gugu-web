@@ -265,7 +265,7 @@ test('PostgreSQL Local 删除等待 filesync 路径锁，再移动正文、记�
         operationError = error
       })
       await new Promise((resolve) => setTimeout(resolve, 80))
-      assert.equal(settled, false, '删除应先等待与 Python 文件同步相同的路径事务锁')
+      assert.equal(settled, false, '删除应先等待文件同步使用的路径事务锁')
       await lockHolder.query('COMMIT')
       await removal
       if (operationError) throw operationError

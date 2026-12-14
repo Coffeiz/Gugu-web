@@ -10,7 +10,7 @@ import { createPosixConfigFileLock } from '../../adapters/config/posix-config-lo
 
 import { decryptEncryptedString,encryptEncryptedString } from '../../adapters/security/encrypted-string.js'
 
-import { pythonQueryBoolean } from '../../http/python-query.js'
+import { parseQueryBoolean } from '../../http/query-boolean.js'
 
 const object=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 function parse(body:unknown):SafeEgressPatch {
@@ -21,7 +21,7 @@ function parse(body:unknown):SafeEgressPatch {
   if(key==='enabled'||key==='clear_credentials'){
    if(key==='enabled'&&value===null){patch.enabled=null;continue}
    if(typeof value!=='boolean'&&typeof value!=='string'&&value!==0&&value!==1)throw new SafeEgressUpdateError(422,'安全出站配置参数无效')
-   try{patch[key]=value===0||value===1?Boolean(value):pythonQueryBoolean(value)}catch{throw new SafeEgressUpdateError(422,'安全出站配置参数无效')}
+   try{patch[key]=value===0||value===1?Boolean(value):parseQueryBoolean(value)}catch{throw new SafeEgressUpdateError(422,'安全出站配置参数无效')}
   }else{
    if(value!==null&&typeof value!=='string')throw new SafeEgressUpdateError(422,'安全出站配置参数无效')
    patch[key as 'proxy_url'|'proxy_username'|'proxy_password']=value

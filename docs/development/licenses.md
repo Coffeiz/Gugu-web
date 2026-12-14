@@ -1,26 +1,24 @@
 # 许可证清单与检查
 
-Gugu-web 使用 Apache-2.0 发布，同时维护前端 pnpm 依赖和后端 Python 依赖的第三方许可证清单。
+仓库按 Apache-2.0 发布。前端和 Web Host 按各自 pnpm 生产依赖图生成清单，共用根锁文件。变更工作区的依赖或手工资源声明后，在仓库根目录执行以下命令。
 
 ## 生成清单
 
-在仓库根目录执行：
-
-```bash
+```sh
+corepack pnpm install --filter 'gugu-web...' --filter '@gugu/webui...' --frozen-lockfile
 corepack pnpm --filter gugu-web run licenses:generate
 ```
 
-脚本会生成：
+[生成脚本](../../scripts/licenses/generate-licenses.ts) 读取各包和工作区依赖的清单，按安装版本汇总许可信息。
 
-- `licenses/frontend.json`：从 pnpm 安装的虚拟依赖目录读取前端实际安装包的许可证元数据；版本由根 `pnpm-lock.yaml` 锁定。
-- `licenses/backend.json`：从当前 `backend/.venv` 的 Python 包元数据读取后端依赖。
-- `licenses/manifest.json`：跨项目汇总索引。
-- `licenses/THIRD-PARTY-NOTICES.md`：可随发行物提供的声明清单。
-- `frontend/public/licenses.json`：供前端许可证页面读取的静态数据。
+| 产物 | 内容 |
+| --- | --- |
+| `licenses/frontend.json`、`licenses/web-host.json` | 浏览器工作台与服务端的生产依赖、版本、许可证和来源 |
+| `licenses/manifest.json` | 生成清单的索引 |
+| `licenses/THIRD-PARTY-NOTICES.md` | 随发行物提供的第三方声明 |
+| `apps/ui/public/licenses.json` | 前端许可页面读取的静态数据 |
 
-后端清单必须在目标 Python 环境安装完成后生成。它记录的是当前环境实际安装的版本，不应在未安装完整依赖的开发机上作为发布清单使用。
-
-只更新前端依赖时，可在根目录执行 `corepack pnpm --filter gugu-web run licenses:generate --frontend-only`；该模式保留现有后端清单，不读取本机 Python 环境。
+仅更新 UI 依赖时可带 `--frontend-only` 保留现有 Web Host 清单。发版前完整生成并检查两端，核对应用镜像中额外系统依赖的发行说明。
 
 ## 合规检查
 

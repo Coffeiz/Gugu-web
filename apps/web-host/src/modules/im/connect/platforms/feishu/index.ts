@@ -5,7 +5,7 @@ import {sql,type Kysely} from 'kysely'
 import {createFeishuPairing,type FeishuPairingProtocolOptions} from '@gugu/gateway/feishu'
 import {insertUserBot,invalidateOwnerImSnapshots} from '@gugu/core/im/user-bot-create'
 import {createRedisExpiringValueStore,createRedisFeishuReachWriter} from '../../../../../adapters/cache/redis-events.js'
-/** 与Python一致固定官方设备授权目标；合成门户只能由测试显式注入Core依赖。 */
+/** 固定官方设备授权目标；合成门户只能由测试显式注入Core依赖。 */
 export function createFeishuConnectHostOptions(env:NodeJS.ProcessEnv,redisUrl:string) {
  return {portalBase:'https://accounts.feishu.cn',allowLocal:false,stateAvailable:Boolean(redisUrl),transport:new NodeProviderTransport({environment:()=>env}),store:createRedisExpiringValueStore(redisUrl),saveReach:createRedisFeishuReachWriter(redisUrl),generateId:()=>randomBytes(16).toString('base64url')}
 }
@@ -46,7 +46,7 @@ export function createFeishuConnector<DB>(db:Kysely<DB>,options:FeishuConnectOpt
      if(existing)await sql`UPDATE user_bots SET app_secret=${encrypted},enabled=true WHERE id=${botId} AND user_id=${owner}`.execute(tx)
      return {id:botId,name:existing?.name??'我的飞书机器人',app_id:app}
     })
-    // Python先提交凭据，再提交owner绑定；后一步失败不能误报已回滚凭据。
+    // 先提交凭据，再提交owner绑定；后一步失败不能误报已回滚凭据。
     if(oid)await sql`UPDATE user_bots SET owner_platform_user_id=${String(oid)},owner_bound_at=clock_timestamp() WHERE id=${bot.id} AND user_id=${owner}`.execute(db)
     if(oid)try{await options.saveReach(owner,String(bot.id),String(oid))}catch{/* 可触达缓存失败不撤销已经提交的绑定。 */}
     try{await invalidateOwnerImSnapshots(db,owner)}catch{/* 只失效当前owner的IM来源。 */}

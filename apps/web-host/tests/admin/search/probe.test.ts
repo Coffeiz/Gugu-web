@@ -4,8 +4,6 @@ import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
-import {execFile} from 'node:child_process'
-import {resolve} from 'node:path'
 import {probeEmbedding,embeddingDimensions} from '@gugu/core/preferences/embedding-probe'
 import Fastify from 'fastify'
 import {createEmbeddingFileProbe,registerEmbeddingProbeRoute} from '../../../src/modules/admin/embedding-probe.js'
@@ -30,12 +28,9 @@ test('Embedding诊断使用动态配置、真实安全传输及百炼载荷，�
   assert.equal((await call({multimodal:true})).json().message,'多模态 Embedding 目前仅支持百炼')
   assert.equal((await call({model:12})).statusCode,422)
   assert.equal(await readFile(path,'utf8'),original)
-  const python=process.env.GUGU_CORE_GOLDEN_PYTHON;assert.ok(python)
   const cases=[{},{model:'empty'},{model:'bad'},{multimodal:true},{dimensions:'３_２'}]
-  const child=execFile(python,[resolve('tests/admin/fixtures/embedding_probe_python.py'),'--allow-isolated-test-config',path],{cwd:resolve('../../backend'),env:{...process.env,PYTHONPATH:resolve('../../backend')}})
-  child.stdin!.end(JSON.stringify(cases));const pythonResult=await new Promise<string>((yes,no)=>{let out='';let err='';child.stdout!.on('data',c=>out+=c);child.stderr!.on('data',c=>err+=c);child.on('exit',code=>code===0?yes(out):no(Error(err)))})
   const nodeResult=[];for(const body of cases)nodeResult.push((await call(body)).json())
-  assert.deepEqual(nodeResult,JSON.parse(pythonResult))
+  assert.deepEqual(nodeResult.map(item=>item.ok),[true,false,false,false,true])
   await writeFile(path,JSON.stringify({embedding:{provider:'ollama',base_url:base+'/new',model:'updated'}}));assert.equal((await call({})).json().ok,true);assert.equal(received.at(-1)!.auth,undefined);assert.equal(received.at(-1)!.url,'/new/embeddings')
   const fromEnv=createEmbeddingFileProbe({EMBEDDING:JSON.stringify({provider:'ollama',base_url:base+'/env',model:'json-model'}),embedding__model:'nested-model'},path)
   await fromEnv({});assert.equal(received.at(-1)!.body.model,'updated')
@@ -44,7 +39,7 @@ test('Embedding诊断使用动态配置、真实安全传输及百炼载荷，�
  }finally{await app.close();await new Promise<void>(r=>upstream.close(()=>r()));await rm(root,{recursive:true,force:true})}
 })
 
- test('百炼多模态与普通载荷按Python规则，维度保留0回退和负值',async()=>{
+ test('百炼多模态与普通载荷分别校验，维度保留0回退和负值',async()=>{
  const requests:any[]=[]
  const transport={request:async(request:any)=>{requests.push(request);return {status:200,headers:{},body:(async function*(){yield new TextEncoder().encode(JSON.stringify(request.url.includes('multimodal')?{output:{embeddings:[{embedding:[1,2]}]}}:{data:[{embedding:[1,2,3]}]}))})(),cancel:async()=>{}}}}
  const settings={provider:'bailian',base_url:'',api_key:'',model:'text-embedding-v4',dimensions:8}

@@ -24,7 +24,7 @@ test('语音可用性只按认证 owner 的有效设置返回布尔值', async (
   } finally { await app.close() }
 })
 
-test('语音模型可用性遵循 Python 支持的协议和产品线', () => {
+test('语音模型可用性遵循支持的协议和产品线', () => {
   assert.equal(supportsConfiguredVoiceModel({ model: ' model-x ' }), true)
   assert.equal(supportsConfiguredVoiceModel({ model: 'qwen3-asr-flash', api_format: 'dashscope', dashscope_service: 'qwen3-asr' }), true)
   assert.equal(supportsConfiguredVoiceModel({ model: 'qwen-audio-turbo', api_format: 'dashscope', dashscope_service: 'qwen-audio' }), true)

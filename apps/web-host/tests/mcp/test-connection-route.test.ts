@@ -17,7 +17,7 @@ test('MCP 连接测试要求认证并将 owner/server 交给真实探测器',asy
  }finally{await app.close()}
 })
 
-test('MCP 连接失败保留 Python 的 ok/error/tools 结果，不伪装成成功',async()=>{
+test('MCP 连接失败保留 ok/error/tools 结果，不伪装成成功',async()=>{
  const app=Fastify()
  registerMcpConnectionTestRoute(app,{requireUser:async()=>{},ownerIdFromRequest:()=> 'owner',test:async()=>({ok:false,error:'无法连接 MCP server，请检查地址与网络',tools:[],error_kind:'network',retryable:true})})
  try{

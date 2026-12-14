@@ -5,7 +5,7 @@ import { adminSearchTestSettings, createAdminSearchTest } from '../../../src/mod
 import { createAdminSearchProbe, registerAdminSearchTestRoute } from '../../../src/modules/admin/search.js'
 import type { ProviderHttpRequest, ProviderTransport } from '@gugu/core/providers'
 
-test('搜索测试配置按 Python 顺序读取环境基础值并由 override 文件覆盖', () => {
+test('搜索测试配置按配置优先级读取环境基础值并由 override 文件覆盖', () => {
   const environment = {
     SEARCH__TAVILY_API_KEY: 'env-tavily',
     SEARCH__DEEP_RESEARCH_PROVIDER: 'you',

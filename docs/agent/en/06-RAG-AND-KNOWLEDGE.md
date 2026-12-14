@@ -1,21 +1,9 @@
-# RAG and Knowledge
+# Retrieval and knowledge
 
-## Roles
+[Index](00-INDEX.md) · [简体中文](../06-RAG-AND-KNOWLEDGE.md)
 
-- RAG retrieves scope-filtered candidates for the current request.
-- Memory stores user-related long-term information.
-- Knowledge stores project, system, rule, process, and reference conclusions.
+The [shared TypeScript retrieval layer](../../../packages/core/src/agent/rag/README.md) projects authorized records, recalls candidates, fuses and ranks them, then fits selected evidence into the context budget. Hosts provide trusted identity, storage, source readers and optional vector capabilities.
 
-These systems provide structured context to Context Assembly. They do not bypass authorization or directly rewrite the user message.
+Projects, calendar events, notes, scheduled tasks and canvases preserve owner and live-object constraints. Conversations preserve roles, history boundaries and group scope. Knowledge and memory use authorized file sources and scope checks. Ordinary files still require file-tool authorization.
 
-## Retrieval Pipeline
-
-source and scope filtering -> document projection -> lexical index lookup -> candidate ranking -> confidence and diversity filters -> context injection
-
-Python manages RAG projection, cache, snapshots, and retrieval orchestration; the Cython kernel provides lexical indexing and search. Index versions, scope digests, cache state, candidate counts, accepted/rejected counts, confidence thresholds, and timing belong to diagnostics.
-
-No-hit, low-confidence, unauthorized, duplicate, or stale candidates must not be injected as facts. A disabled or unavailable index must produce an explicit fallback or retryable state, not a false success.
-
-## Updates
-
-Document writes, index patches, scope changes, and cleanup use versions, cursors, locks, or idempotency keys. Background indexing and reflection must not block an unrelated user response. Garbage collection may remove only confirmed derived artifacts, never business source data.
+Source records remain authoritative. Persistent projections and in-process caches can be rebuilt. To debug missing results, check the source, scope, projection revision, filters and final context budget. Verify edits, deletion and revoked access. See [knowledge storage](../../../packages/core/src/agent/knowledge/) and [memory](07-MEMORY-AND-REFLECTION.md).

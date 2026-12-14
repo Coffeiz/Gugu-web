@@ -8,7 +8,7 @@ export class LlmModelDirectoryError extends Error {
  override name='LlmModelDirectoryError'
  constructor(readonly status:400|502,message:string){super(message)}
 }
-/** Python目录API只传四字段，不继承预设的运行时/模型/池选项。 */
+/** 目录查询只传四个字段，不继承预设的运行时、模型或池选项。 */
 export function llmModelDirectoryRequest(input:LlmModelDirectoryInput):ProviderHttpRequest{
  const config:ProviderConfig={provider:input.provider??'openai',base_url:(input.base_url??'').replace(/\/+$/,''),api_key:input.api_key??'',api_format:input.api_format??'',model:''}
  if(config.provider==='qwen'&&config.api_format==='dashscope'){
@@ -19,7 +19,7 @@ export function llmModelDirectoryRequest(input:LlmModelDirectoryInput):ProviderH
   try{return providerDiagnosticRequest(config,'models')}
   catch{throw new LlmModelDirectoryError(400,'请填写火山方舟官方接口及有效的 API Key')}
  }
- // Python Ollama native目录忽略凭据，既不发送Authorization也不校验未使用的key。
+ // Ollama 原生目录查询不发送凭据，也不校验未使用的密钥。
  const native=adapterFor(config).name==='ollama'
  const request=providerDiagnosticRequest(native?{...config,api_key:''}:config,'models')
  const headers={...request.headers}
@@ -93,7 +93,7 @@ function models(payload:unknown):string[]{
 /** 保留目录特有错误DTO，不消费聊天模型或Agent运行时；传输端口仍执行DNS/URL/重定向安全策略。 */
 export function createLlmModelDirectory(createTransport:()=>ProviderTransport){
  return async(input:LlmModelDirectoryInput,signal:AbortSignal=new AbortController().signal)=>{
-  // 与Python相同，配置/凭据构造发生于HTTP异常映射边界之外。
+  // 配置与凭据在 HTTP 异常映射边界之外构造。
   const request=llmModelDirectoryRequest(input),transport=createTransport()
   let response:Awaited<ReturnType<ProviderTransport['request']>>|undefined
   try{

@@ -4,7 +4,7 @@ import {createPortabilityJobReader,type PortabilityJobQuery} from './read-jobs.j
 import type {PortabilityJobTransaction} from './cancel-export.js'
 export const dataExportCategories: ReadonlySet<string> = new Set(['account','preferences','projects','clients','calendar','mind','scheduled_tasks','conversations','drafts','owner_memory','im_memory'])
 
-/** 与现有Python消费者共享持久任务：用户行锁覆盖幂等检查和跨类型互斥。 */
+/** 持久任务使用用户行锁保护幂等检查和跨类型互斥。 */
 export function createDataExportCreator(transaction:PortabilityJobTransaction,query:PortabilityJobQuery,platform:{now():Date;uuid():string}){
  const read=createPortabilityJobReader(query)
  return async(owner:string,selected:readonly string[],idempotencyKey:string)=>{

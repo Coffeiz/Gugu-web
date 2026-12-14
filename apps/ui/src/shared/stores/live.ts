@@ -1,5 +1,5 @@
 /**
- * 实时事件 store：开一条 SSE 订阅 FastAPI `/api/v1/live/stream`，
+ * 实时事件通过 Web Host 的 `/api/v1/live/stream` 订阅，
  * 收到「资源变了」就递增对应 rev 计数，各视图/store watch 自己的 rev 重新拉数据。
  *
  * 这样咕咕在 web 聊天或 IM（飞书/QQ）里改了项目/日历/文件/联系人、或 IM 来了新消息，
@@ -21,7 +21,7 @@ import {
 import { isUnauthorizedResponse } from '@/services/authSession'
 import { notifyLiveResourceChanged } from '@/services/resourceRefreshEvents'
 
-// live 事件与业务 API 使用同一 FastAPI owner，避免回退到已移除的 TS Live 服务。
+// 事件流与业务 API 使用同一宿主和认证会话。
 const LIVE_URL = '/api/v1/live/stream'
 const RESOURCES = ['projects', 'calendar', 'files', 'clients', 'sessions', 'scheduled_tasks', 'mind', 'terminals', 'im_channels', 'skills', 'notifications', 'preferences']
 

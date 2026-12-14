@@ -62,7 +62,7 @@ test('Shell 确认绑定完整命令和工作目录并仅消费一次', async ()
   assert.equal((await gate('owner', input)).allowed, false)
 })
 
-test('Redis 确认码与 Python 键协议兼容、按 owner 和会话身份隔离且只能兑换一次', async () => {
+test('Redis 确认码与确认键协议兼容、按 owner 和会话身份隔离且只能兑换一次', async () => {
   const redis = new MemoryConfirmationRedis()
   const store = createFilesystemAuthorizationConfirmationStore(redis, () => 'a1b2c3d4e5f6')
   const owner = 'owner-1'

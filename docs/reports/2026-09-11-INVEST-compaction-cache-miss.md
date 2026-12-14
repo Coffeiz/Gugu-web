@@ -1,5 +1,7 @@
 # INVEST：会话压缩场景缓存命中率 0.1% 根因分析与修复
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 排查日期：2026-09-10 至 2026-09-11
 > 排查环境：devserver（<测试网络地址>，systemd gugu-backend/gugu-worker，MiniMax-M3 走 anthropic 兼容端点）
 > 排查对象：Admin 用量页 `compaction` 场景缓存命中率（364.7K 输入 / 0.1% 命中）

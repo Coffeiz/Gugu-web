@@ -39,7 +39,7 @@ export interface AdminSecurityEventOptions {
   }>
 }
 
-/** Generate Python security_fingerprint-compatible HMACs for returned user IDs. */
+/** 用 HMAC 对返回的用户标识生成安全指纹。 */
 export function createSecurityEventFingerprint(secretKey: string): (userId: string) => string {
   return (userId) => createHmac('sha256', secretKey).update(userId, 'utf8').digest('hex')
 }
@@ -118,7 +118,7 @@ function securityEventTime(value: Date | string): string {
 }
 
 
-/** 管理员全局安全事件读取；按 Python 窗口和字段边界投影，不返回事件元数据。 */
+/** 管理员全局安全事件读取；按查询窗口和字段边界投影，不返回事件元数据。 */
 export function createAdminSecurityEventReader(
   db: Kysely<any>,
   fingerprintUserId: (userId: string) => string,
@@ -160,7 +160,7 @@ export function createAdminSecurityEventReader(
   }
 }
 
-/** 按 Python 行为先确认目标用户存在，再读取其有限数量的脱敏事件字段。 */
+/** 先确认目标用户存在，再读取其有限数量的脱敏事件字段。 */
 export function createAdminUserSecurityEventReader(db: Kysely<any>) {
   return async (userId: string, limit = 100) => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500)

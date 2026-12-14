@@ -1,5 +1,7 @@
 # Node WebUI 资料设置 Vite 与 PostgreSQL 闭环
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 将登录后的资料与密码设置作为 Node Host WebUI 迁移切片，沿真实 Vite 代理请求验证 `/auth/me` 和 `PATCH /auth/profile`。本次只覆盖登录用户的显示名称、时区、邮件订阅和密码更新；不涉及 OSS，2.0 已确定移除 WebUI 对 OSS 的支持。

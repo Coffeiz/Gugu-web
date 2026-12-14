@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { windowsPowerShell } from '@gugu/sandbox/desktop'
 
 export async function executeDesktopHostShell(command: string, cwd: string, timeout: number, limit: number, signal: AbortSignal) {
@@ -11,7 +11,16 @@ export async function executeDesktopHostShell(command: string, cwd: string, time
   const child = spawn(invocation.executable, invocation.args, {
     cwd, windowsHide: true, windowsVerbatimArguments: false, detached: !windows,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: windows ? { SystemRoot: systemRoot, USERPROFILE: homedir(), PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD', PATH: [join(systemRoot, 'System32'), systemRoot, process.env.PATH ?? ''].join(';') }
+    env: windows ? {
+      SystemRoot: systemRoot, WINDIR: systemRoot, USERPROFILE: homedir(),
+      ComSpec: join(systemRoot, 'System32', 'cmd.exe'),
+      ProgramFiles: process.env.ProgramFiles, ProgramData: process.env.ProgramData,
+      PSModulePath: process.env.PSModulePath,
+      // 只传入 PowerShell 初始化需要的系统目录，避免继承宿主凭据。
+      TEMP: tmpdir(), TMP: tmpdir(), LOCALAPPDATA: process.env.LOCALAPPDATA, APPDATA: process.env.APPDATA,
+      PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD',
+      PATH: [join(systemRoot, 'System32'), systemRoot, process.env.PATH ?? ''].join(';'),
+    }
       : { HOME: homedir(), PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' },
   })
   const outputs: Record<'stdout' | 'stderr', Buffer[]> = { stdout: [], stderr: [] }

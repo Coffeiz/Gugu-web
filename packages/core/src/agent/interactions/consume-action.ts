@@ -173,7 +173,7 @@ export async function consumeInteractionAction(
     if (prompt.expiresAt.getTime() <= timestamp.getTime()) {
       prompt.status = 'expired'
       prompt.resolvedAt = timestamp
-      // 与 Python 行为一致：先提交过期状态，再向调用方报告冲突。
+      // 先提交过期状态，再向调用方报告冲突。
       await tx.commit()
       throw new InteractionConsumeError('interaction_expired', '交互已过期')
     }

@@ -76,7 +76,7 @@ describe('真实正式SQLite的三领域全局搜索切片', () => {
     expect(parseGlobalSearchQuery({ queries: ['a'.repeat(63) + 'ß', 'a'.repeat(63) + 'ss'] }).queries)
       .toEqual(['a'.repeat(63) + 'ß', 'a'.repeat(63) + 's'])
   })
-  it('Python归一化经过实际查询，去重影响AND结果且FEFF不被错误删除', async () => {
+  it('归一化经过实际查询，去重影响AND结果且FEFF不被错误删除', async () => {
     const created = await core.transaction(dataContext(owner), async data => [
       await data.projects.create({ name: 'Straße' }), await data.projects.create({ name: 'STRASSE' }),
     ])

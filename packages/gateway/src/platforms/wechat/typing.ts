@@ -46,7 +46,7 @@ export function createWechatTypingTicketCache(client: Pick<ReturnType<typeof cre
     } catch {
       if (lifetime.signal.aborted || controller.signal.aborted) throw new Error('微信typing配置请求已取消')
       const retry = previous ? Math.min(previous.retry * 2, WECHAT_TICKET_MAX_RETRY_MS) : WECHAT_TICKET_RETRY_MS
-      // Python实际保留之前成功取得的ticket；不能用空字符串覆盖旧值。
+      // 保留已取得的有效票据，不能用空字符串覆盖。
       const entry = { ticket: previous?.ticket ?? '', next: time + retry, retry, failed: true }
       write(user, entry); notify(options, 'ticket-unavailable'); return projected(entry)
     } finally { if (timer) clearTimeout(timer) }

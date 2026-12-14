@@ -1,5 +1,7 @@
 # MiniMax、GLM 与 DeepSeek 真实 Agent 20 轮对话/工具协议测试报告
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 1. 测试结论（不计首轮）
 
 使用 devserver 真实配置，分别对 MiniMax-M3、GLM（glm-4.5-air）和 DeepSeek（deepseek-v4-flash）连续执行 20 个 run。每个 run 真实调用一次 provider，并发送真实工具 schema；工具 dispatch 按脚本安全模式关闭。MiniMax/GLM 测试使用 session 503，DeepSeek 补充测试使用 session 505。

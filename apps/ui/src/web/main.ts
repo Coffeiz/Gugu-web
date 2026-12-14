@@ -35,8 +35,8 @@ import { installOverlayScrollbars } from '@/utils/overlayScrollbars'
 import { i18n } from '@/i18n'
 
 initializeTheme()
-// 横幅在主题初始化后打印，并跟随服务端偏好落地/用户切主题重打
-import('@/utils/consoleBanner').then(({ startConsoleBanner }) => startConsoleBanner())
+// 主题初始化后，每次页面加载只打印一次版本横幅。
+import('@/utils/consoleBanner').then(({ startConsoleBanner }) => startConsoleBanner('Web Host'))
 initializeButtonFeedback()
 setupInteractionRuntime()
 

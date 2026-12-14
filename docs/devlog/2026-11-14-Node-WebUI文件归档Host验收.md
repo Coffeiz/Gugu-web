@@ -1,5 +1,7 @@
 # Node WebUI Local 文件归档 Host 验收
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 验收 Local 文件库的 ZIP 归档与解压路径：Vite API 代理、Node Host 用户认证、PostgreSQL 适配器以及临时磁盘存储。测试数据使用合成用户和文件，PostgreSQL 每次使用随机隔离 schema。

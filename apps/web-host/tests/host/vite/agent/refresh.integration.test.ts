@@ -81,7 +81,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证刷新 owner 会话快�
       }>
     }
     const vite = await viteModule.createServer({
-      configFile: resolve(frontendRoot, 'vite.config.js'), root: frontendRoot, logLevel: 'error',
+      configFile: resolve(frontendRoot, 'vite.config.ts'), root: frontendRoot, logLevel: 'error',
       server: { host: '127.0.0.1', port: 0, strictPort: false },
     })
     viteServers.push(vite)

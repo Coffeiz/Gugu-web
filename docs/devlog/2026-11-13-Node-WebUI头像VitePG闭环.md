@@ -1,5 +1,7 @@
 # Node WebUI 头像 Vite 与 PostgreSQL 闭环
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 为账户资料页头像上传与公开头像读取补充 Vite→Node Host→PostgreSQL/Local 文件系统集成验收。

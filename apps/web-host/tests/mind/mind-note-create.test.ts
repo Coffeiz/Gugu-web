@@ -21,7 +21,7 @@ test('note creation derives searchable plain text and hash from Markdown while a
   assert.equal(input.capturedAt.toISOString(), '2026-11-13T10:00:00.000Z')
 })
 
-test('note creation applies Python-compatible defaults and rejects invalid fields or future capture time', () => {
+test('note creation applies compatible defaults and rejects invalid fields or future capture time', () => {
   assert.deepEqual(prepareMindNoteCreate({}, now), {
     contentMd: '',
     contentPlain: '',

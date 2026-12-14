@@ -1,5 +1,7 @@
 # GuguChat 组件拆分重构方案
 
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
+
 > ✅ **已完成**（2026-08-06）：Phase 0~6 全部落地（Phase 3 含 useChatWindow + GuguChatWindow，Phase 1 收尾、Phase 4 的 useChatStream、Phase 5 的 GuguChatImConnect 均已补齐；`useChatConversation` 也已拆出 `useChatStream`/`useChatSessions`，见 4.3 节）。devserver 用真实模型跑通 e2e（`frontend/e2e/chat.spec.ts`，已接入 CI）过程中顺带修了一个既有 bug（`newSession()` 漏调 `clearStatus()`）。
 >
 > 文档中的未勾选项属于手工验收清单，不是未实现的生产代码；实现状态以第一段结论和当前测试结果为准。

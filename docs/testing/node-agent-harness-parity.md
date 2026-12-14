@@ -1,5 +1,7 @@
 # N3 Agent Harness 行为迁移与验收映射
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 更新：2026-11-13。基线工作区为 `Ningxue/n3`，参考 HEAD 为 `dbedef7e`。本文只记录 Harness 的职责、旧行为来源与实际验证状态，不把 Provider、工具、数据库适配器、Job 或 Host 的端口定义计为功能迁移。
 
 [逐 Python 定义映射](node-agent-harness-parity.json) 是本专题的细目清单。初始盘点包含用户指定的全部 **58 个 Python 文件、516 个 `test_` 定义**；这是源码定义数，不是 pytest 收集数或参数化用例数。每条保留 Python 节点、源码行、职责分组、TS 对应测试、状态和缺口；当前没有运行结果的条目不能记为通过。生产架构见 [架构说明](../refactor/Gugu-2.0-架构说明.md)，整体进度见 [迁移清单](../refactor/Gugu-2.0-迁移任务清单.md)。
@@ -103,7 +105,7 @@ node node_modules/vitest/vitest.mjs run tests/agent/context tests/agent/core tes
 
 ### 当前阶段证据与 Core 审计结论
 
-- **Core：原生 Node 26，30 文件、506 项全部通过，0 失败、0 跳过。** 命令为 Core 目录下 `node scripts/run-tests.mjs unit`，包含全部 23 个 Harness 测试文件；测试源码 `tsc --noEmit`、注册检查和 `git diff --check` 同步通过。目录拆分新增13项合法状态转换及2项凭据持久化边界；原有断言不放宽。此前19文件/383项中的完成先于取消竞态已修复，历史失败记录保留在 JSON，不能把它当作当前结果。
+- **Core：原生 Node 26，30 文件、506 项全部通过，0 失败、0 跳过。** 命令为 Core 目录下 `node scripts/run-tests.ts unit`，包含全部 23 个 Harness 测试文件；测试源码 `tsc --noEmit`、注册检查和 `git diff --check` 同步通过。目录拆分新增13项合法状态转换及2项凭据持久化边界；原有断言不放宽。此前19文件/383项中的完成先于取消竞态已修复，历史失败记录保留在 JSON，不能把它当作当前结果。
 - **Python：原生 Linux/Python 3.12，76 文件、918 项全部通过，0 失败、0 跳过。** collect-only 用时 5.01 秒；串行执行用时 38.32 秒，4 条弃用提示（Sudachi 1 条、Redis setex 3 条）。依赖使用仓库原 requirements、dev 与 compat；隔离副本排除用户 `.env`/override，使用临时 config/storage、fake Redis 和 SQLite，未修改 Python 基准。此前 Windows 因 `fcntl` 导入导致 collection 未完成、0 执行的记录仅作为历史保留。737 是映射选定源码定义数，918 是文件全量执行数，包含参数展开及混合文件其他定义。
 - **737 个定义全部有当前责任与状态。** 381 项有明确 TS 行为映射：149 项完整映射已验收，232 项仍为跨层/API 部分覆盖；另 356 项保留具体 Provider/Tools/Data/Job/Host 或架构差异责任。部分覆盖中包含尚未逐断言核验的组合和 API 差异，不能宣称所有必要 fixture 已齐；`verifiedMigrated` 为 149，不能从两套测试全绿推断全部原 Python 逐断言等价。
 
@@ -227,6 +229,6 @@ Python 基准尝试运行 cancellation、lifecycle、core loop 三个测试文�
 
 顶层仅保留 `commands/config/context/executor/interactions/knowledge/memory/providers/run/sessions/skills/tools`。Run 编码归 `run/codec.ts`；正式 schema 归 `interactions/`；图片读取和消息辅助归 `context/`；BYOK 归 `config/`；待处理队列与标签归 `sessions/`。共用数据库事务借用直接从 Data 导入，删除 Agent 转发和旧别名。草案说明与 SQL 移入 `docs/refactor/agent/`，生产树内不再混放测试。
 
-两个原源码旁的 `.test.mjs` 合同文件已迁入正式测试树，保留原断言，并登记 suites 与元数据；测试发现支持 `.test.ts` 和 `.test.mjs`。本轮 devserver 定向 Core 回归 28 文件、458 项通过，无失败或跳过，覆盖编码隔离、schema owner/外键、快照恢复、消息清理、队列领域入口及运行上下文。并行会话新增 onboarding 文件一度导致清单发现失败，已由相应会话补登记后复跑通过。
+两个原源码旁的 `.test.ts` 合同文件已迁入正式测试树，保留原断言，并登记 suites 与元数据；测试发现支持 `.test.ts` 和 `.test.ts`。本轮 devserver 定向 Core 回归 28 文件、458 项通过，无失败或跳过，覆盖编码隔离、schema owner/外键、快照恢复、消息清理、队列领域入口及运行上下文。并行会话新增 onboarding 文件一度导致清单发现失败，已由相应会话补登记后复跑通过。
 
 本轮最终验证：Core 测试源码类型检查、Core 构建、Web Host 类型检查及构建通过。Host 串行复跑 8 文件、28 项通过、8 项隔离 PG 测试跳过、0 失败。原先并行 Host 测试因 devserver 内存与交换空间耗尽而主动中断（9 通过、1 跳过、5 取消），不计通过；停止本会话进程后以 `--test-concurrency=1` 完整复跑。Host 证据包括临时 SQLite 的队列并发与 owner 隔离、合成 PG client 的加密 RunStore、脱敏 BYOK 及命令/标签路由；没有连接真实 PG/Redis 或付费模型。工具迁移继续暂停。

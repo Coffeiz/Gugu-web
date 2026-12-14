@@ -1,13 +1,15 @@
 # IM 会话复用与消息窗口裁剪 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 已实施（Phase 1～5 代码完成，测试通过；消息物理保留已扩展为所有会话通用）
 > 创建：2026-08-06
 > 最近更新：2026-10-19
 > 关联模块：`backend/app/services/conversation_retention.py`、`backend/agent/im/session.py`、`backend/agent/im/loop.py`、`backend/agent/im/owner_session.py`、`backend/agent/runner.py`、`backend/agent/gateway/web.py`、`backend/app/scheduled_tasks.py`、`backend/app/models/__init__.py`
-> 关联文档：[`【已完成】PRD-IM-2-IM-LOOP与GATEWAY解耦.md`](./【已完成】PRD-IM-2-IM-LOOP与GATEWAY解耦.md)、[`【已完成】PRD-IM-3-群组与成员记忆.md`](./【已完成】PRD-IM-3-群组与成员记忆.md)、[`09-MESSAGE-PROTOCOL.md`](../agent/09-MESSAGE-PROTOCOL.md)
+> 关联文档：[`【已完成】PRD-IM-2-IM-LOOP与GATEWAY解耦.md`](【已完成】PRD-IM-2-im-loop与gateway解耦.md)、[`【已完成】PRD-IM-3-群组与成员记忆.md`](./【已完成】PRD-IM-3-群组与成员记忆.md)、[`09-MESSAGE-PROTOCOL.md`](../agent/09-MESSAGE-PROTOCOL.md)
 
 > 上下文预算、baseline 增量读取、provider overflow 压缩和 retry 统一以
-> [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](./PRD-AGENT-4-统一ContextBudget上下文压缩重构.md)
+> [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](【已完成】PRD-AGENT-4-统一ContextBudget上下文压缩重构.md)
 > 为准。本文只保留 IM 会话复用、物理保留和渠道适配规则，不再定义独立的消息窗口预算。
 
 ## 0. 实施状态
@@ -26,11 +28,11 @@
 
 当前 IM 会话的创建依赖 Redis 缓存，生命周期短，导致同一私聊/群会反复新建 `conversation_sessions` 记录：
 
-- **私聊**：session 唯一性依赖 Redis 绑定 `im:owner-session:{user_id}:{platform}:{puid}`（[owner_session.py](backend/agent/im/owner_session.py#L150-L158)）。普通私聊用户从未绑定 Web session → Redis 无值 → `get_or_create_session` 直接新建（[session.py](backend/agent/im/session.py#L137-L181)）。
-- **群聊**：session 唯一性依赖 Redis key `imsession:{platform}:{bot_id}:{scope_id}`（[session.py](backend/agent/im/session.py#L72)），有 12h 滑动 TTL，过期后也会新建。
+- **私聊**：session 唯一性依赖 Redis 绑定 `im:owner-session:{user_id}:{platform}:{puid}`（owner_session.py（原路径 `backend/agent/im/owner_session.py#L150-L158`））。普通私聊用户从未绑定 Web session → Redis 无值 → `get_or_create_session` 直接新建（session.py（原路径 `backend/agent/im/session.py#L137-L181`））。
+- **群聊**：session 唯一性依赖 Redis key `imsession:{platform}:{bot_id}:{scope_id}`（session.py（原路径 `backend/agent/im/session.py#L72`）），有 12h 滑动 TTL，过期后也会新建。
 
 **后果**：
-1. 同一 peer 的对话被拆到多个 session，咕咕"失忆"，要靠 `_im_continuity_bridge`（[runner.py](backend/agent/runner.py#L180-L229)）打补丁去"猜"上一条对话。
+1. 同一 peer 的对话被拆到多个 session，咕咕"失忆"，要靠 `_im_continuity_bridge`（runner.py（原路径 `backend/agent/runner.py#L180-L229`））打补丁去"猜"上一条对话。
 2. 数据库堆积大量碎片 session，`max_sessions=50` 上限频繁触发，旧 session 被静默删除。
 3. 定时任务推送会新建临时 session，且 `_persist_push_im` 用的 Redis key 是**旧格式**（`imsession:{platform}:{puid}`，2 段），根本路由不到新格式 session（`imsession:{platform}:{bot_id}:{scope_id}`，3 段）——**独立 bug**，定时任务推送的上下文丢失。
 
@@ -46,7 +48,7 @@
 
 ### 1.1 会话复用：`get_or_create_session` 增加作用域查找
 
-**改动点**：[session.py](backend/agent/im/session.py#L137-L181) 的 `get_or_create_session`。
+**改动点**：session.py（原路径 `backend/agent/im/session.py#L137-L181`） 的 `get_or_create_session`。
 
 当前逻辑：`request.session_id` 为空时直接新建。改为：`request.session_id` 为空时，先按作用域查已有 session，命中则复用。
 
@@ -93,7 +95,7 @@ async def get_or_create_session(db, request, user_id, max_sessions: int = 50) ->
 
 ### 1.2 `session_scope_filters` 扩展支持 `platform_user_id`
 
-**改动点**：[session.py](backend/agent/im/session.py#L86-L96)。
+**改动点**：session.py（原路径 `backend/agent/im/session.py#L86-L96`）。
 
 当前签名 `(model, source, chat_id, bot_id)`，私聊时 `chat_id=None` 生成 `chat_id.is_(None)`，无法区分不同私聊对象。扩展为：
 
@@ -114,11 +116,11 @@ def session_scope_filters(model, source, chat_id, bot_id=None, platform_user_id=
     return filters
 ```
 
-**注意**：`_im_continuity_bridge`（[runner.py](backend/agent/runner.py#L180-L229)）也调用 `session_scope_filters`，私聊时需传入 `platform_user_id`，避免匹配到所有私聊 session。
+**注意**：`_im_continuity_bridge`（runner.py（原路径 `backend/agent/runner.py#L180-L229`））也调用 `session_scope_filters`，私聊时需传入 `platform_user_id`，避免匹配到所有私聊 session。
 
 ### 1.3 消息窗口裁剪：跨平台统一 `conversation_retention`
 
-**改动点**：[conversation_retention.py](../../../../backend/app/services/conversation_retention.py)。
+**改动点**：conversation_retention.py（原路径 `../../../../backend/app/services/conversation_retention.py`）。
 
 物理保留策略不属于 QQ、群聊或任何单一入口，由公共服务统一负责计数、裁剪和
 消息附件清理。`agent/im/session.py` 只保留兼容包装，旧调用方无需立即迁移。
@@ -154,20 +156,20 @@ Web、IM 和从数据库重建的记忆上下文统一调用 `context.session_hi
 
 **边界说明**：定时任务按渠道分两类，只有 **IM 渠道**（feishu/qq/wechat）会创建/复用 session：
 
-- **web 渠道**（`{"web", "chat"} & chans`）：走 `_ev.publish(uid, notification=...)` 发网页弹窗/提醒，**不创建 session**，也不调 `_persist_push_im`（[scheduled_tasks.py](backend/app/scheduled_tasks.py#L330-L340)）。用户从弹窗点进去走的是 web 端 GuguChat 的 `source="web"` session，属另一套逻辑，**不在本 PRD 范围内**。
-- **IM 渠道**：`_deliver_im` 发送成功后，才调 `_persist_push_im` 把推送写进 IM 会话历史（[scheduled_tasks.py](backend/app/scheduled_tasks.py#L385-L392)）。**本节的改动只针对 IM 渠道。**
+- **web 渠道**（`{"web", "chat"} & chans`）：走 `_ev.publish(uid, notification=...)` 发网页弹窗/提醒，**不创建 session**，也不调 `_persist_push_im`（scheduled_tasks.py（原路径 `backend/app/scheduled_tasks.py#L330-L340`））。用户从弹窗点进去走的是 web 端 GuguChat 的 `source="web"` session，属另一套逻辑，**不在本 PRD 范围内**。
+- **IM 渠道**：`_deliver_im` 发送成功后，才调 `_persist_push_im` 把推送写进 IM 会话历史（scheduled_tasks.py（原路径 `backend/app/scheduled_tasks.py#L385-L392`））。**本节的改动只针对 IM 渠道。**
 
-**改动点**：[scheduled_tasks.py](backend/app/scheduled_tasks.py#L408-L460) 的 `_persist_push_im`。
+**改动点**：scheduled_tasks.py（原路径 `backend/app/scheduled_tasks.py#L408-L460`） 的 `_persist_push_im`。
 
-1. **修复 Redis key 格式**：`imsession:{platform}:{puid}`（2 段）→ `imsession:{platform}:{bot_id}:{scope_id}`（3 段），与 [session.py](backend/agent/im/session.py#L72) 的 `session_key()` 一致。
+1. **修复 Redis key 格式**：`imsession:{platform}:{puid}`（2 段）→ `imsession:{platform}:{bot_id}:{scope_id}`（3 段），与 session.py（原路径 `backend/agent/im/session.py#L72`） 的 `session_key()` 一致。
 2. **复用所属 session**：从 `delivery_targets` 带上 `bot_id` 和 `scope_id`（私聊 `scope_id=puid`，群聊 `scope_id=chat_id`），优先复用所属 peer 的 session，而不是新建临时会话。
 3. **推送后裁剪**：调用 `trim_session_messages`，避免长会话里推送消息无限累积。
 
-**配套**：`_resolve_delivery_targets`（[scheduled_tasks.py](backend/agent/tools/scheduled_tasks.py#L60-L100)）和 `owner_private_targets`（[scheduled_tasks.py](backend/app/scheduled_tasks.py#L567-L590)）需在 `delivery_targets` 里补 `bot_id` 字段。
+**配套**：`_resolve_delivery_targets`（scheduled_tasks.py（原路径 `backend/agent/tools/scheduled_tasks.py#L60-L100`））和 `owner_private_targets`（scheduled_tasks.py（原路径 `backend/app/scheduled_tasks.py#L567-L590`））需在 `delivery_targets` 里补 `bot_id` 字段。
 
 ### 1.6 群聊被动记录复用查找（已有模式，确认覆盖）
 
-`record_passive_im_message`（[loop.py](backend/agent/im/loop.py#L300-L310)）已有按 `(user_id, source, bot_id, chat_id, chat_type="group")` 回查数据库复用的逻辑。本方案需确认：
+`record_passive_im_message`（loop.py（原路径 `backend/agent/im/loop.py#L300-L310`））已有按 `(user_id, source, bot_id, chat_id, chat_type="group")` 回查数据库复用的逻辑。本方案需确认：
 - 群聊主动消息（走 `get_or_create_session`）与被动记录（走 `record_passive_im_message`）是否命中同一个 session。
 - 私聊是否也需要类似的"Redis miss 时回查数据库"兜底。
 

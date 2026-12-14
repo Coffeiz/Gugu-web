@@ -1,5 +1,7 @@
 # QQ 合并转发消息支持 调查笔记
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：初步调查（代码走查，未放探针、未拿到真实 payload），未评估是否要做
 > 创建：2026-08-09
 > 关联模块：`backend/agent/gateway/qq.py`、`backend/agent/im/parsers/qq.py`、`backend/agent/im/media_ingress.py`

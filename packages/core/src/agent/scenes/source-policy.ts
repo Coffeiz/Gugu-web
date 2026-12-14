@@ -7,7 +7,7 @@ export interface AgentContextPolicyInput {
   actorContext?: { role?: string | null } | null
   /** 兼容尚未携带 actorContext 的历史 IM 请求。 */
   imRole?: string | null
-  /** Python SYSTEM_MEMORY_ENABLED 配置由可信 Host 读取后传入。 */
+  /** SYSTEM_MEMORY_ENABLED 配置由可信 Host 读取后传入。 */
   memoryEnabled: boolean
 }
 

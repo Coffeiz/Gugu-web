@@ -1,5 +1,7 @@
 # Prompt Caching 优化 PRD
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 状态：✅ 已完成并由 PRD-AGENT-4 收口（缓存结构与上下文压缩部分）
 > 创建：2026-08-19
 > 最近更新：2026-08-25
@@ -8,7 +10,7 @@
 > 关联文档：[[../../reports/2026-08-19-INVEST-CROSS-CALL-PROMPT-CACHING.md]]、[[../../reports/2026-08-19-OPT-CACHE-STRATEGY-AGGRESSIVE.md]]
 
 > 说明：本文继续记录 Prompt Cache 的业务目标和 provider 观察结果；上下文预算、压缩触发、baseline
-> 和 retry 的唯一实现规范改为 [`PRD-AGENT-4`](./PRD-AGENT-4-统一ContextBudget上下文压缩重构.md)。
+> 和 retry 的唯一实现规范改为 [`PRD-AGENT-4`](【已完成】PRD-AGENT-4-统一ContextBudget上下文压缩重构.md)。
 > 本文中的旧 20% 压缩目标、固定历史窗口和重复 baseline TODO 均不再作为实现依据。
 
 ---

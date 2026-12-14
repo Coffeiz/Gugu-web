@@ -98,7 +98,7 @@ test('任务改期后，已经排队的旧回调不能再投递或重置新计�
   assert.deepEqual(fires, [7000])
 })
 
-test('一次性调度只触发一次，超过 Python 误点窗口时跳过', async () => {
+test('一次性调度只触发一次，超过误点窗口时跳过', async () => {
   const time = clock()
   const calls: string[] = []
   const worker = createScheduledTaskTimer({

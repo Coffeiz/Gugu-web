@@ -1,9 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { mapProjectResponse } from '@/types/project'
-import type { components } from '@/types/api'
-
-type ProjectResponse = components['schemas']['ProjectResponse']
+import type { ProjectResponse } from '@/types/api'
 
 function projectResponse(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
   return {

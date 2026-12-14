@@ -1,5 +1,7 @@
 # PERF：RAG 完整召回链路 A/B 重放与 hybrid 混合检索延迟发现
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 > 日期：2026-09-14
 > 环境：devserver（i7-6700 @ 3.4GHz）vs 本机（Apple M2），同一真实 owner 数据（21k 持久文档 / 64MB 快照 / 838 条记忆 / 20MB memory_vec.json）
 > 方法：从 LoopScope collector 提取 5 个真实 run 的用户 query，构造 worker 协议级重放脚本，双机交替执行 `prepare_memory` + `unified_query`

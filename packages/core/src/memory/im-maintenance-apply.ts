@@ -165,14 +165,14 @@ export function applyImMaintenanceOutput(input: ImMaintenanceApplyInput): ImMain
   return result
 }
 
-function pythonTruthy(value: unknown): boolean {
+function isNonEmptyValue(value: unknown): boolean {
   if (value == null || value === false || value === 0 || value === '') return false
   if (Array.isArray(value)) return value.length > 0
   if (isRecord(value)) return Object.keys(value).length > 0
   return true
 }
 
-/** Python 预览 Worker 的跨批增量合并；后续批次不得清空先前有效字段。 */
+/** 预览任务跨批增量合并，后续批次不能清空先前有效字段。 */
 export function mergeImMaintenanceOutputs(outputs: readonly unknown[]): RecordValue {
   const merged: RecordValue = {}, members = new Map<string, RecordValue>()
   for (const raw of outputs) {
@@ -180,7 +180,7 @@ export function mergeImMaintenanceOutputs(outputs: readonly unknown[]): RecordVa
     for (const [key, value] of Object.entries(raw)) {
       if (key === 'members' && Array.isArray(value)) {
         for (const item of value) {
-          if (!isRecord(item) || !pythonTruthy(item.platform_user_id)) continue
+          if (!isRecord(item) || !isNonEmptyValue(item.platform_user_id)) continue
           const memberId = String(item.platform_user_id)
           const target = members.get(memberId) ?? { platform_user_id: memberId }
           for (const [field, fieldValue] of Object.entries(item)) {
@@ -190,7 +190,7 @@ export function mergeImMaintenanceOutputs(outputs: readonly unknown[]): RecordVa
               const listValue = Array.isArray(current) ? current : []
               if (!Array.isArray(current)) target[field] = listValue
               listValue.push(...fieldValue)
-            } else if (pythonTruthy(fieldValue)) target[field] = fieldValue
+            } else if (isNonEmptyValue(fieldValue)) target[field] = fieldValue
           }
           members.set(memberId, target)
         }
@@ -198,7 +198,7 @@ export function mergeImMaintenanceOutputs(outputs: readonly unknown[]): RecordVa
         const current = merged[key]
         if (!Array.isArray(current)) merged[key] = []
         ;(merged[key] as unknown[]).push(...value)
-      } else if (pythonTruthy(value)) merged[key] = value
+      } else if (isNonEmptyValue(value)) merged[key] = value
     }
   }
   if (members.size) merged.members = [...members.values()]

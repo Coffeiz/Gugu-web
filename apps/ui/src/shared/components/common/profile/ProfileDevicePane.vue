@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlineDevicesSchema, type OnlineDevices } from '@gugu/auth/contracts'
-import type { DesktopOnlineDevices } from '@gugu/desktop-contracts'
+import { onlineDevicesSchema, type DeviceListResult, type OnlineDevices } from '@gugu/auth/contracts'
 import { request } from '@/api/client'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
@@ -12,7 +11,7 @@ import { fmtLocalDateTime } from '@/utils/dateAttribution'
 type Device = Omit<OnlineDevices['items'][number], 'last_seen_at'> & { last_seen_at: string | null }
 
 const props = defineProps<{
-  loadDevices?: (page: number) => Promise<DesktopOnlineDevices>
+  loadDevices?: (page: number) => Promise<DeviceListResult>
 }>()
 const { t } = useI18n()
 const headingId = useId()

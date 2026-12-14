@@ -37,7 +37,7 @@ test('group daily compaction leaves pending entries untouched when output loses 
   assert.deepEqual(writes, [])
 })
 
-test('group daily below Python trigger does not load prompt or call the model', async () => {
+test('group daily below trigger does not load prompt or call the model', async () => {
   let prompts = 0, completions = 0
   const scope = { owner_user_id: 'synthetic-owner', platform: 'qq', bot_id: 'synthetic-bot', scope_type: 'group' as const, scope_id: 'synthetic-group' }
   const compactor = createImMemoryGroupDailyCompactor({

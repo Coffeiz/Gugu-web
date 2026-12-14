@@ -1,5 +1,7 @@
 # Node WebUI 项目与日历当前树复验
 
+> 本文记录当时的版本与验证环境，历史命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 范围
 
 复核项目 PATCH、DELETE/restore、Local 回收站路径、日历创建事务与提交后副作用，以及 Vite 到 Node Host 的受保护路由。测试在 devserver 执行，不使用 Docker。

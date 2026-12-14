@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 /**
  * CI 关键路径之三：GuguChat 悬浮窗——发消息收到回复、大窗会话列表、
  * 新建会话、收起/关闭。跟另外两条关键路径同一个原则：CI 里接
- * scripts/testing/mock_llm_server.py 的固定回复，不接真实模型、不受限流/网络
+ * scripts/tests/mock-llm.ts 的固定回复，不接真实模型、不受限流/网络
  * 影响。但断言只认"生成了一条新的 AI 回复气泡"，不死抠固定回复的具体
  * 文字——这样本地/devserver 用真实模型跑也一样有效（只是不如 CI 那么
  * 快，回复内容也不确定，但"发了消息、收到回复"这个核心行为一样能测）。
@@ -48,6 +48,8 @@ test.describe('GuguChat 悬浮窗', () => {
     await expect(chatWindow.locator(AI_REPLY)).toHaveCount(aiBubblesBefore + 1, { timeout: aiReplyTimeout })
     await expect(chatWindow.locator(AI_REPLY).last()).not.toBeEmpty()
 
+    // 流式输出首次渲染时可能仍未收到会话确认，等待发言结束后刷新。
+    await expect(chatWindow.locator('.send-btn')).toBeVisible({ timeout: aiReplyTimeout })
     // 会话 id 存在 sessionStorage，刷新同一标签页应该接续，不是新对话——
     // 用户消息和 AI 回复都要落库持久化，不能只验证用户那一半。
     await page.reload()
@@ -78,7 +80,7 @@ test.describe('GuguChat 悬浮窗', () => {
     await expect(chatWindow.locator('.msg')).toHaveCount(0)
 
     // 收起大窗回到小窗，标题栏文案不再是会话标题（大窗才显示会话标题）。
-    await chatWindow.locator('.exp-icon-btn[title="收起"]').click()
+    await chatWindow.getByRole('button', { name: '收起', exact: true }).click()
     await expect(chatWindow.locator('.chat-title')).toHaveText('咕咕')
   })
 
@@ -88,7 +90,7 @@ test.describe('GuguChat 悬浮窗', () => {
     const chatWindow = page.locator('.chat-window')
     await expect(chatWindow).toBeVisible()
 
-    await chatWindow.locator('.popup-close-btn').click()
+    await chatWindow.locator('.chat-close-btn').click()
     await expect(chatWindow).not.toBeVisible()
     await expect(page.locator('.ai-fab')).toBeVisible()
   })
@@ -498,7 +500,9 @@ test.describe('GuguChat 悬浮窗', () => {
     await expect(firstRow).toHaveCount(0)
 
     await scrollContainer.evaluate(element => { element.scrollTop = element.scrollHeight / 2 })
-    const toolHead = chatWindow.locator('.msg-virtual-row.is-tool-row .tool-event-head')
+    const tool = chatWindow.locator('.msg-virtual-row.is-tool-row')
+    await tool.locator('.activity-summary').click()
+    const toolHead = tool.locator('.tool-event-head')
     await expect(toolHead).toBeVisible()
     await toolHead.click()
     await expect(toolHead).toHaveAttribute('aria-expanded', 'true')

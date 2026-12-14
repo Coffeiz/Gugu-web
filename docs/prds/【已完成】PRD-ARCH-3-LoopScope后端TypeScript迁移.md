@@ -1,5 +1,7 @@
 # PRD-ARCH-3 LoopScope 后端 TypeScript 迁移
 
+> 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
+
 ## 1. 文档状态
 
 - 状态：Phase 0、Phase 1、Phase 2、Phase 3 已完成，Phase 4 待实施

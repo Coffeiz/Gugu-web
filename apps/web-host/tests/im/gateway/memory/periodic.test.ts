@@ -32,7 +32,7 @@ async function fixture(){
    return{status,headers:{},body:(async function*(){yield Buffer.from(JSON.stringify(value))})(),cancel(){}}}}
  })
  const runtime:ImReflectionRuntime={provider,selection:{modelIdentity:job.modelIdentity,accessScopeHash:job.accessScopeHash,contextWindow:job.contextWindow},usageConfig:{model:'synthetic',provider:'openai',isByok:false},release:()=>provider.close()}
- const prompt=await readFile(new URL('../../../../../../backend/agent/prompts/memory_compress.md',import.meta.url),'utf8')
+ const prompt=await readFile(new URL('../../../../../../packages/core/resources/prompts/memory_compress.md',import.meta.url),'utf8')
  return{job,files,runtime,requests,memoryPath,dailyPath,prompt,async authorize(){if(!allowed)throw Error('synthetic-private-revocation')},
   async readReferences(query:string,signal:AbortSignal){signal.throwIfAborted();referenceCalls++;assert.ok(Array.from(query).length<=2000);referenceHook?.();if(referenceFailure)throw referenceFailure;return references},
   async write(daily:string,memory=oldMemory){await mkdir(dirname(memoryPath),{recursive:true});await writeFile(memoryPath,memory);await writeFile(dailyPath,daily)},
@@ -48,7 +48,7 @@ async function begin(f:Awaited<ReturnType<typeof fixture>>,field:'profile'|'patt
  await writeFile(path,JSON.stringify(field==='profile'?profile:patterns))
  await writeFile(statePath,JSON.stringify({extra:'保留扩展',pattern_last_attempt_at:2,reviewed_count:7}))
  await f.files.beginPeriodicAttempt(f.job,field,100,f.authorize)
- const prompt=await readFile(new URL(`../../../../../../backend/agent/prompts/${field}_compact.md`,import.meta.url),'utf8')
+ const prompt=await readFile(new URL(`../../../../../../packages/core/resources/prompts/${field}_compact.md`,import.meta.url),'utf8')
  return{path,statePath,prompt,field,attemptAt:100}
 }
 
@@ -71,7 +71,7 @@ test('实际私聊owner独立请求：一次结构纠正、两份真实用量、
  }finally{await f.close()}
 })
 
-test('Provider错误不重试；坏JSON按Python空对象纠正一次，二次失败不写列表且保留费用',async()=>{
+test('Provider错误不重试；坏JSON按空对象纠正一次，二次失败不写列表且保留费用',async()=>{
  for(const mode of['provider','json','schema'] as const){const f=await fixture();try{
   const input=await begin(f),before=await readFile(input.path,'utf8')
   f.queue(mode==='provider'?[{status:400,output:{}}]:mode==='json'?[{output:{},rawContent:'synthetic-private-invalid',usage:{prompt_tokens:3,completion_tokens:1}},{output:{},rawContent:'synthetic-private-invalid-again',usage:{prompt_tokens:5,completion_tokens:2}}]:[{output:{profile:[]}},{output:{profile:[]}}])

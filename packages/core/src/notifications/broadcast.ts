@@ -19,7 +19,7 @@ export function createNotificationBroadcaster(query:NotificationBroadcastQuery,p
   const id=Number(result.rows[0]!.id),note={id,title:input.title,content:input.content,color:input.color,bubble:input.bubble,persist:input.persist}
   let target:string|null=input.target==='all'?'all':null
   if(target===null){const compact=input.target.replace(/^urn:uuid:/i,'').replace(/^\{(.*)\}$/,'$1').replaceAll('-','');if(/^[0-9a-f]{32}$/i.test(compact))target=`${compact.slice(0,8)}-${compact.slice(8,12)}-${compact.slice(12,16)}-${compact.slice(16,20)}-${compact.slice(20)}`.toLowerCase()}
-  if(target!==null)try{await publish(target,note)}catch{/* 与Python广播一致：提交后的实时通知为best-effort。 */}
+  if(target!==null)try{await publish(target,note)}catch{/* 发布失败不回滚通知。 */}
   return {ok:true as const,id}
  }
 }

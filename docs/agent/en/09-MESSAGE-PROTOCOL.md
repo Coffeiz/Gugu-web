@@ -1,17 +1,11 @@
-# Agent Message Protocol
+# Message protocol
 
-## Canonical Events
+[Index](00-INDEX.md) · [简体中文](../09-MESSAGE-PROTOCOL.md)
 
-Canonical history distinguishes user messages, assistant messages, tool calls, tool results, interaction requests, interaction actions, attachments, quotes, errors, and final status. Provider wire formats and channel display formats are adapters around these facts.
+Admission receipts identify replay by owner, session scope and client message ID. A message may contain only attachments or references. Durable Run events record progress, model output, tools, interactions and final state. [Canonical history](../../../packages/core/src/agent/context/history/) preserves roles, order and tool pairing independently of collapsed UI rows.
 
-Every event needs stable identity, ordering, session/run association, and source metadata. Tool-call IDs and tool-result ownership must survive provider and channel conversion.
+[Chat SSE frames](../../../packages/core/src/agent/chat-sse.ts) carry a JSON object on a `data: ` line followed by a blank line. Preserve partial UTF-8 characters and lines across network chunks. On reconnect, reconcile persisted events, cursor and Run state. IM has separate platform delivery receipts.
 
-## Streaming
+[Interactions](../../../packages/core/src/agent/interactions/) distinguish questions, action confirmation, grants and credentials. Only eligible prompts accept direct text. Consume each answer once and restore the resulting state on reconnect. Never log secret answers.
 
-Streaming events may report run start, round start, text deltas, tool calls, tool results, interaction waits, progress, errors, and completion. Clients must tolerate reconnects and repeated delivery by using event identity and persisted status.
-
-A browser disconnect does not automatically cancel a detached server generation. Resume reads the session stream and canonical history. A cancellation request must be authorized and idempotent.
-
-## Attachments and Quotes
-
-Attachments retain safe metadata, ownership, storage identity, and processing state. Quoted content retains source boundaries and must not be confused with the current user instruction. File names, credentials, and raw payloads are not written to visible logs.
+Account-scoped `.chat_attachments/` storage is separate from personal files. Resolve references through authorized records. A snapshot cannot grant access to the original object. Check live references before cleanup.

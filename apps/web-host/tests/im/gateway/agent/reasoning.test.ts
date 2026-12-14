@@ -8,15 +8,15 @@ import {createNodeImHostRuntime} from '../../../../src/modules/im/gateway/bootst
 import {createRedisStreamCommands} from '../../../../src/adapters/cache/redis-stream-commands.js'
 import {createImProductionFixture} from '../production.fixtures.js'
 
-const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL,python=process.env.GUGU_IM_FIXTURE_PYTHON
+const databaseUrl=process.env.GUGU_IM_GATEWAY_TEST_DATABASE_URL,redisUrl=process.env.GUGU_IM_BOOTSTRAP_TEST_REDIS_URL
 const response=(value:unknown)=>({status:200,headers:{},body:(async function*(){yield Buffer.from(typeof value==='string'?value:JSON.stringify(value))})(),cancel(){}})
 function blocked(signal:AbortSignal):Promise<never>{return new Promise((_resolve,reject)=>{if(signal.aborted)reject(Error('合成轮询已停止'));else signal.addEventListener('abort',()=>reject(Error('合成轮询已停止')),{once:true})})}
 async function until(check:()=>Promise<boolean>,diagnostic:()=>unknown){for(let i=0;i<400;i++){if(await check())return;await delay(40)}assert.fail(`合成生产Run未完成：${JSON.stringify(await diagnostic())}`)}
 
 test('正式bootstrap Responses跨Run：两次成功私有续接→第三Run协议拒绝CAS失效，checkpoint/outbox不泄露',{
- skip:!(databaseUrl&&redisUrl&&python)&&'需本任务专用隔离PG/Redis及离线ORM解释器；不等同真实平台验收',timeout:120000,
+ skip:(process.platform !== 'linux' || !(databaseUrl&&redisUrl)) && '需 Linux 附件目录句柄，需本任务专用隔离PG/Redis；不等同真实平台验收',timeout:120000,
 },async()=>{
- const f=await createImProductionFixture({databaseUrl,python:python!,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
+ const f=await createImProductionFixture({databaseUrl,platform:'telegram'}),redis=createRedisStreamCommands(redisUrl!)
  let runtime:ReturnType<typeof createNodeImHostRuntime>|undefined,previous:Set<string>|undefined,polls=0,mainCalls=0
  const delivered:string[]=[],diagnostics:string[]=[],requests:ProviderHttpRequest[]=[]
  let allowSecond!:()=>void,allowThird!:()=>void
@@ -57,7 +57,7 @@ test('正式bootstrap Responses跨Run：两次成功私有续接→第三Run协�
    throw Error('未配置的合成平台请求')
   }}
   previous=new Set(await redis.sendCommand(['EVAL','return redis.call("KEYS","*")','1','synthetic-reasoning-cleanup']) as string[])
-  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node',pythonGatewayStopped:true,pythonImConsumerStopped:true},
+  runtime=createNodeImHostRuntime({...f,redisUrl:redisUrl!,publicAppUrl:'https://app.example.test',ownership:{runtime:'node'},
    mcpRuntime:{async invalidate(){throw Error('本回归不使用MCP')}},diagnose:code=>diagnostics.push(code),
    testing:{provider:{transport:provider},intervalMs:100,platform:{transport:()=>platform,resolve:async()=>[{address:'11.22.33.44',family:4}]}}})
   await runtime.start()
@@ -81,7 +81,7 @@ test('正式bootstrap Responses跨Run：两次成功私有续接→第三Run协�
   assert.equal((await f.pool.query("SELECT count(*)::int AS n FROM agent_run_checkpoints WHERE status='completed'")).rows[0].n,2)
   const codec=createAgentRunCodec(f.secretKey)
   for(const row of(await f.pool.query('SELECT * FROM agent_run_checkpoints')).rows){
-   const value=codec.decryptCheckpoint({ownerId:row.user_id,sessionId:String(row.session_id),runId:row.run_id},Number(row.version),row.nonce,row.payload)
+   const value=await f.readCheckpoint(row)
    assert.equal(JSON.stringify(value).includes('synthetic-private-'),false)
    assert.equal(JSON.stringify(value).includes('encrypted_content'),false)
   }

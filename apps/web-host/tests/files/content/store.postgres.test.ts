@@ -127,7 +127,7 @@ test('PostgreSQL Local 正文保存执行版本 CAS、更新正文并保存撤�
         throw error
       })
       await new Promise((resolve) => setTimeout(resolve, 80))
-      assert.equal(operationSettled, false, '正文写入必须等待 Python 兼容的文件路径事务锁')
+      assert.equal(operationSettled, false, '正文写入必须等待兼容的文件路径事务锁')
       await lockHolder.query('COMMIT')
       updated = await update
     } finally {

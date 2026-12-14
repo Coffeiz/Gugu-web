@@ -191,7 +191,7 @@ CROSS JOIN bot_total bt CROSS JOIN usage_stats ug CROSS JOIN retained_7d r7
 CROSS JOIN retained_30d r30 CROSS JOIN second_project_users sp
 `
 
-/** 将IEEE754实际值按Python round(value,4)的偶数舍入规则投影。 */
+/** 按 IEEE 754 实际值保留四位小数，恰好居中时向偶数舍入。 */
 function roundFour(value:number):number {
  const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,value)
  const bits=view.getBigUint64(0), exponent=Number((bits>>52n)&2047n)-1023-52
