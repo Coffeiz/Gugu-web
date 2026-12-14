@@ -306,6 +306,13 @@ async def project_record(
         # 不导出 platform ids、execution state、Provider/API 快照及上下文 lease。
         fields["source"] = row.source
     elif spec.record_type == "message":
+        if selected_categories is not None and "files" not in selected_categories:
+            fields.pop("files", None)
+            if isinstance(fields.get("references_json"), list):
+                fields["references_json"] = [
+                    ref for ref in fields["references_json"]
+                    if isinstance(ref, dict) and ref.get("type") not in {"file", "folder", "chat_attachment"}
+                ]
         # run/batch 内部 ID 以及平台用户标识属于服务端运行态/绑定身份。
         fields["files"] = _portable_embedded_refs(fields.get("files"), identities, "file_id", "file")
         fields["references"] = _portable_embedded_refs(fields.pop("references_json", None), identities, "id")
@@ -316,7 +323,9 @@ async def project_record(
     elif spec.record_type == "scheduled_task":
         fields["enabled"] = False
     elif spec.record_type == "pending_queue":
-        fields["items"] = _sanitize_pending_items(fields.get("items"), identities)
+        fields["items"] = _sanitize_pending_items(
+            fields.get("items"), identities, include_files=selected_categories is None or "files" in selected_categories,
+        )
     elif spec.record_type == "preferences":
         preferences = fields.pop("data", {})
         from app.services.personality_preferences import read_reply_style_file
@@ -415,7 +424,7 @@ def _portable_embedded_refs(value: Any, identities: dict[tuple[str, str], str], 
     return safe
 
 
-def _sanitize_pending_items(value: Any, identities: dict[tuple[str, str], str]) -> list:
+def _sanitize_pending_items(value: Any, identities: dict[tuple[str, str], str], *, include_files: bool) -> list:
     """草稿只保留 UI 正式字段，剔除 claim token/lease 等并转为 portable refs。"""
     if not isinstance(value, list):
         return []
@@ -425,7 +434,7 @@ def _sanitize_pending_items(value: Any, identities: dict[tuple[str, str], str]) 
             continue
         safe = {key: _json_value(val) for key, val in item.items() if key in {"key", "text"}}
         safe["attachments"] = []
-        for attachment in item.get("attachments", []):
+        for attachment in (item.get("attachments") or []) if include_files else ():
             if not isinstance(attachment, dict):
                 continue
             row = {key: _json_value(val) for key, val in attachment.items() if key not in {"file_id", "attach_id"}}

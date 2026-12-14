@@ -17,6 +17,7 @@
 
 #### Improvements
 
+- One export option now controls project files, library files, and chat and draft attachments.
 - Web exports now use the browser download manager so you can track downloads after closing the page.
 
 #### Fixes
@@ -39,6 +40,7 @@
 
 #### 改进
 
+- 导出时可统一选择是否包含项目文件、文件库文件、聊天附件和草稿附件。
 - 网页导出的归档交由浏览器下载，可在下载列表查看进度，关闭页面后仍可继续下载。
 
 #### 修复

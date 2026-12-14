@@ -7,17 +7,17 @@
       <div v-for="category in visibleCategories" :key="category" class="data-summary-row">
         <span>{{ t(`profileDataUi.category_${category}`) }}</span>
         <span>
-          <template v-if="category === 'conversations'">{{ t('profileDataUi.chatBytes', { size: formatBytes(chatBytes) }) }} · </template>
+          <template v-if="includeFiles && category === 'conversations'">{{ t('profileDataUi.chatBytes', { size: formatBytes(chatBytes) }) }} · </template>
           {{ t('profileDataUi.records', { count: preview.categories[category]?.records ?? 0 }) }}</span>
       </div>
-      <div class="data-summary-total">{{ t('profileDataUi.estimatedBytes', { size: formatBytes(totalBytes) }) }}</div>
+      <div class="data-summary-total">{{ t('profileDataUi.estimatedBytes', { size: formatBytes(includeFiles ? fileBytes : 0) }) }}</div>
     </div>
     <p v-else-if="loading" class="data-muted">{{ t('profileDataUi.preview') }}</p>
     <p v-if="error" class="pm-msg err">{{ error }}</p>
 
     <div class="data-options">
       <Checkbox v-model="includeFiles" class="data-option">
-        {{ t('profileDataUi.includeFiles', { size: formatBytes(preview?.categories.files?.bytes ?? 0) }) }}
+        {{ t('profileDataUi.includeFiles', { size: formatBytes(fileBytes) }) }}
       </Checkbox>
       <Checkbox v-model="includeDrafts" class="data-option">{{ t('profileDataUi.includeDrafts') }}</Checkbox>
       <Checkbox v-model="includeImMemory" class="data-option">{{ t('profileDataUi.includeImMemory') }}</Checkbox>
@@ -190,8 +190,7 @@ const visibleCategories = computed(() => Object.keys(preview.value?.categories ?
 ))
 const chatBytes = computed(() => (preview.value?.categories.conversations?.bytes ?? 0)
   + (includeDrafts.value ? preview.value?.categories.drafts?.bytes ?? 0 : 0))
-const totalBytes = computed(() => chatBytes.value
-  + (includeFiles.value ? preview.value?.categories.files?.bytes ?? 0 : 0))
+const fileBytes = computed(() => chatBytes.value + (preview.value?.categories.files?.bytes ?? 0))
 onMounted(async () => {
   await Promise.all([loadPreview(), loadJobs(), loadImportJobs()])
   pollTimer = setInterval(() => { void loadJobs(); void loadImportJobs() }, 3000)
@@ -245,10 +244,11 @@ async function createExport() {
   error.value = ''
   try {
     const categories = Object.keys(preview.value.categories).filter(key =>
-      key !== 'archive_docs' && (includeFiles.value || key !== 'files'),
+      key !== 'archive_docs'
+      && (includeFiles.value || key !== 'files')
+      && (includeDrafts.value || key !== 'drafts')
+      && (includeImMemory.value || key !== 'im_memory'),
     )
-    if (!includeDrafts.value) categories.splice(categories.indexOf('drafts'), 1)
-    if (!includeImMemory.value) categories.splice(categories.indexOf('im_memory'), 1)
     await dataPortabilityApi.createExport(categories, createIdempotencyKey())
     await loadJobs()
   } catch (cause) {

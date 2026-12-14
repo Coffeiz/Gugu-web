@@ -4,6 +4,7 @@ import { createApp, nextTick } from 'vue'
 import ProfileDataPortabilityPane from '@/components/common/profile/ProfileDataPortabilityPane.vue'
 
 const mocks = vi.hoisted(() => ({
+  createExport: vi.fn(),
   importJobs: [] as Array<Record<string, unknown>>,
   listExports: vi.fn().mockResolvedValue([]),
   createBrowserDownloadTicket: vi.fn(),
@@ -15,7 +16,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/services/api', () => ({
   dataPortabilityApi: {
-    preview: vi.fn().mockResolvedValue({ categories: {}, format_version: '1.0' }),
+    createExport: mocks.createExport,
+    preview: vi.fn().mockResolvedValue({ categories: {
+      projects: { count: 1 }, files: { bytes: 12 }, conversations: { bytes: 30 }, drafts: { bytes: 8 },
+    }, format_version: '1.0' }),
     listExports: mocks.listExports,
     createBrowserDownloadTicket: mocks.createBrowserDownloadTicket,
     listImports: mocks.listImports,
@@ -25,7 +29,7 @@ vi.mock('@/services/api', () => ({
 }))
 
 vi.mock('@/composables/core/useConfirmDialog', () => ({ confirmDialog: mocks.confirm }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string, args?: { size?: string }) => args?.size ?? key }) }))
 
 let app: ReturnType<typeof createApp> | undefined
 let host: HTMLDivElement | undefined
@@ -128,4 +132,24 @@ it('下载凭证过期时提示错误并允许重试', async () => {
   await flushUi()
   expect(root.textContent).toContain('归档已过期')
   expect(button.disabled).toBe(false)
+})
+
+
+it('文件开关合计项目、文件库与附件，关闭时保留对话及草稿类别', async () => {
+  const root = mountPane()
+  await flushUi()
+  const total = () => root.querySelector('.data-summary-total')?.textContent
+  const [files, drafts] = root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+  expect(total()).toBe('50 B')
+  drafts.click()
+  await flushUi()
+  expect(total()).toBe('42 B')
+  drafts.click()
+  files.click()
+  await flushUi()
+  expect(total()).toBe('0 B')
+  expect(root.querySelector('.data-option')?.textContent).toContain('50 B')
+  root.querySelector<HTMLButtonElement>('.pm-save-btn')!.click()
+  await flushUi()
+  expect(mocks.createExport).toHaveBeenCalledWith(['projects', 'conversations', 'drafts'], expect.any(String))
 })

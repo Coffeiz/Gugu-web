@@ -68,21 +68,22 @@ async def build_record_producers(
         include_drafts="drafts" in selected_categories,
     )
     selected_types = {spec.record_type for spec in RECORD_SPECS if spec.category in selected_categories}
+    # 附件沿用对话归档路径，但必须同时选择文件和对话。
+    if "files" not in selected_categories:
+        selected_types.discard("chat_attachment")
     identities = all_identities.view(selected_types) if identity_map is not None else {
         key: value for key, value in all_identities.items() if key[0] in selected_types
     }
     producers: list[ArchiveProducer] = []
 
-    if selected_categories.intersection({"files", "conversations"}):
+    if "files" in selected_categories:
         from app.services.storage import get_storage
         storage = get_storage()
         file_spec = next(spec for spec in RECORD_SPECS if spec.model is File)
         attachment_spec = next(spec for spec in RECORD_SPECS if spec.model is ChatAttachment)
         draft_attach_ids = await _pending_attachment_ids(db, user_id) if "drafts" in selected_categories else set()
-        asset_specs = []
-        if "files" in selected_categories:
-            asset_specs.append(file_spec)
-        if "conversations" in selected_categories:
+        asset_specs = [file_spec]
+        if "chat_attachment" in selected_types:
             asset_specs.append(attachment_spec)
 
         for asset_spec in asset_specs:
@@ -235,7 +236,7 @@ async def build_record_producers(
         producers.append(ArchiveProducer("records/preferences.json", "preferences", write_preferences))
 
     for spec in RECORD_SPECS:
-        if spec.category not in selected_categories or spec.record_type in {"preferences"}:
+        if spec.record_type not in selected_types or spec.record_type == "preferences":
             continue
         path = _PATHS[spec.record_type]
 
