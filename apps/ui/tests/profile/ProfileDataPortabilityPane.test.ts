@@ -7,7 +7,7 @@ import ProfileDataPortabilityPane from '@/components/common/profile/ProfileDataP
 const mocks = vi.hoisted(() => ({
   importJobs: [] as Array<Record<string, unknown>>,
   listExports: vi.fn().mockResolvedValue([]),
-  downloadExport: vi.fn(),
+  createBrowserDownloadTicket: vi.fn(),
   listImports: vi.fn(),
   resumeImport: vi.fn(),
   deleteImport: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock('@/services/api', () => ({
     }),
     createExport: mocks.createExport,
     listExports: mocks.listExports,
-    downloadExport: mocks.downloadExport,
+    createBrowserDownloadTicket: mocks.createBrowserDownloadTicket,
     listImports: mocks.listImports,
     resumeImport: mocks.resumeImport,
     deleteImport: mocks.deleteImport,
@@ -140,27 +140,44 @@ it('Web 导出忽略旧预览返回的文件库类别', async () => {
   expect(mocks.createExport).toHaveBeenCalledExactlyOnceWith(['projects'], expect.any(String))
 })
 
-it('按已写入的分块显示下载进度，保存成功后恢复下载按钮', async () => {
+it('即使支持保存选择器，也只触发同源浏览器下载，凭证不进入链接', async () => {
   mocks.listExports.mockResolvedValueOnce([{ id: 'export', status: 'ready', download_available: true }])
-  const writer = { write: vi.fn(), close: vi.fn(), abort: vi.fn() }
-  vi.stubGlobal('showSaveFilePicker', async () => ({ createWritable: async () => writer }))
+  const picker = vi.fn()
+  vi.stubGlobal('showSaveFilePicker', picker)
+  const path = '/api/v1/data-portability/exports/export/download/browser'
+  mocks.createBrowserDownloadTicket.mockResolvedValueOnce({ url: 'https://example.invalid' + path + '?unused=1' })
+  const links: HTMLAnchorElement[] = []
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    links.push(this)
+  })
   try {
-    let controller!: ReadableStreamDefaultController<Uint8Array>
-    const body = new ReadableStream<Uint8Array>({ start(c) { controller = c } })
-    mocks.downloadExport.mockResolvedValueOnce(new Response(body, { headers: { 'Content-Length': '4' } }))
     const root = mountPane()
     await flushUi()
     const button = root.querySelector<HTMLButtonElement>('.data-job-actions .pm-save-btn')!
     button.click()
-    controller.enqueue(new Uint8Array(2))
-    await vi.waitFor(() => expect(root.textContent).toContain('2 B / 4 B (50%)'))
-    expect(button.disabled).toBe(true)
-    controller.enqueue(new Uint8Array(2))
-    controller.close()
-    await vi.waitFor(() => expect(button.disabled).toBe(false))
-    expect(writer.close).toHaveBeenCalledOnce()
-    expect(root.textContent).not.toContain('50%')
+    button.click()
+    await flushUi()
+    expect(mocks.createBrowserDownloadTicket).toHaveBeenCalledWith('export')
+    expect(picker).not.toHaveBeenCalled()
+    expect(links).toHaveLength(1)
+    expect(links[0]!.href).toBe(window.location.origin + path)
+    expect(links[0]!.hasAttribute('download')).toBe(true)
+    expect(links[0]!.isConnected).toBe(false)
+    expect(button.disabled).toBe(false)
   } finally {
+    click.mockRestore()
     vi.unstubAllGlobals()
   }
+})
+
+it('下载凭证过期时提示错误并允许重试', async () => {
+  mocks.listExports.mockResolvedValueOnce([{ id: 'export', status: 'ready', download_available: true }])
+  mocks.createBrowserDownloadTicket.mockRejectedValueOnce(new Error('归档已过期'))
+  const root = mountPane()
+  await flushUi()
+  const button = root.querySelector<HTMLButtonElement>('.data-job-actions .pm-save-btn')!
+  button.click()
+  await flushUi()
+  expect(root.textContent).toContain('归档已过期')
+  expect(button.disabled).toBe(false)
 })
