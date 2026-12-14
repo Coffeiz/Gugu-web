@@ -97,7 +97,8 @@ RUN mkdir -p /out \
     && tar -xzf /tmp/cosign.tar.gz --strip-components=1 -C /src \
     && rm /tmp/cosign.tar.gz \
     && go mod edit \
-        -require=github.com/klauspost/compress@v1.18.7 \
+        -require=github.com/klauspost/compress@v1.20.2 \
+        -require=github.com/go-openapi/swag/yamlutils@v0.27.1 \
         -require=github.com/go-jose/go-jose/v4@v4.1.6 \
         -require=golang.org/x/crypto@v0.55.0 \
         -require=golang.org/x/mod@v0.40.0 \
@@ -128,7 +129,7 @@ RUN mkdir -p /src /out \
     && tar -xzf /tmp/compose.tar.gz --strip-components=1 -C /src \
     && rm /tmp/compose.tar.gz \
     && go mod edit \
-        -require=github.com/klauspost/compress@v1.18.7 \
+        -require=github.com/klauspost/compress@v1.20.2 \
         -require=github.com/containerd/containerd/v2@v2.4.2 \
         -require=golang.org/x/net@v0.62.0 \
     && go mod tidy \
