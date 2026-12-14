@@ -109,8 +109,8 @@ import { desktopProjectFields, purgeDesktopProject, setDesktopProjectDeleted } f
 import { projectResponse } from '../projects/project-projection.js'
 import { projectRecord } from '../data/codec.js'
 import { createKyselyPreferenceDocumentStore } from '../preferences/document-store.js'
-import { createKyselyOnboardingStore } from '../onboarding/store.js'
-import { createOnboardingService } from '../onboarding/service.js'
+import { desktopOnboarding } from '../onboarding/desktop.js'
+import { markNewDesktopLibrary } from '../onboarding/desktop-examples.js'
 import { createDesktopChatAttachmentStore } from '../agent/attachments/desktop-store.js'
 
 interface Job {
@@ -144,6 +144,8 @@ try {
     await runtime.close()
     throw new CoreError('invalid_request', '本机工作区 UID 与数据库不匹配')
   }
+  const localLibrary = config.exclusive && process.env.GUGU_DESKTOP_LOCAL_OWNER_ID === ownerId
+  if (config.initialize && localLibrary) await markNewDesktopLibrary(runtime.db)
   const context = dataContext(ownerId)
   const desktopSearch = createGlobalSearchOperations([
     ...createKyselySqliteGlobalSearchSources(runtime.db).filter(source => source.type !== 'client'),
@@ -1123,10 +1125,8 @@ try {
           result = outcome.result
         } else if (job.method === 'onboarding.desktop.get') {
           validateCommandParams(job.method, job.params)
-          const onboarding = createOnboardingService(createKyselyOnboardingStore(runtime.db, runtime.backend, { enableNewGuide: true }))
-          if (job.params.reopen === true) result = await onboarding.reopen(ownerId)
-          else if (job.params.patch !== undefined) result = await onboarding.update(ownerId, job.params.patch)
-          else result = await onboarding.get(ownerId)
+          result = await desktopOnboarding(runtime.db, ownerId, job.params,
+            Boolean(localLibrary && process.env.GUGU_DESKTOP_DEV_EXAMPLES === '1'))
         } else if (job.method === 'operations.get') {
           validateCommandParams(job.method, job.params)
           const operationId = job.params.operation_id

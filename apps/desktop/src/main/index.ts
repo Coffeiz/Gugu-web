@@ -343,7 +343,7 @@ else {
           runtime.entry,
           workspace.database,
           runtime.manifest,
-          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, workspace.uid, activeAccount === null,
+          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, workspace.uid, activeAccount === null, !app.isPackaged,
         )
         coreProcess = core
         if (core.ownerId !== workspace.uid) {

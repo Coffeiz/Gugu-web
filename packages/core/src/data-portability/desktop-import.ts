@@ -1,3 +1,4 @@
+import { skipPendingExamples } from '../onboarding/desktop-examples.js'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import { CoreError, dataContext } from '../contracts/index.js'
@@ -29,6 +30,7 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
     createHash('sha256').update(JSON.stringify([method, origin, type, id])).digest('hex')
   try {
     return await withDesktopBusinessArchive(path, expectedDigest, signal, archive => db.transaction().execute(async tx => {
+      await skipPendingExamples(tx)
       const projects = new SqlProjectRepository(tx, owner, 'sqlite', nowUtc)
       async function lookup(type: PortableRecord['type'], portableId: string) {
         const fingerprint = fingerprintFor(archive.origin, type, portableId)
