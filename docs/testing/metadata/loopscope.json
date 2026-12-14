@@ -14,5 +14,21 @@
     "productionEntry": "loopscope/frontend/src/views/Monitor.vue",
     "keyBehavior": "列表刷新时保留用户手动选择的旧 run；显式焦点变化跟随目标 run；当前选择移除后回到最新可用项",
     "ci": "frontend"
+  },
+  "apps/ui/tests/loopscope/assistantRunMapping.test.ts": {
+    "domain": "loopscope-run-history",
+    "layer": "L0",
+    "owner": "loopscope/frontend",
+    "productionEntry": "loopscope/frontend/src/utils/assistantRunMapping.ts",
+    "keyBehavior": "仅按明确 runId 关联运行，并确保无 Run 的命令回复不继承相邻运行",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/loopscope/guguMessageRunId.test.ts": {
+    "domain": "loopscope-run-history",
+    "layer": "L1",
+    "owner": "loopscope/frontend",
+    "productionEntry": "loopscope/frontend/src/services/gugu.ts",
+    "keyBehavior": "历史消息转换保留 runId，使同一运行的多条助手消息准确关联到该运行",
+    "ci": "frontend"
   }
 }

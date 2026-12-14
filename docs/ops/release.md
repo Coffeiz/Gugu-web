@@ -82,7 +82,7 @@ Desktop、Web Host 和 UI 使用 Changesets 的 `fixed` 组统一升版，发布
 
 使用仓库的 `pnpm release:version` 预览，确认后追加 `--write`。直接执行 `changeset version` 会绕过根日志和仓库校验。私有应用不执行 `changeset publish`。
 
-包名为 `gugu-desktop`、`@gugu/webui`、`gugu-web`。共享界面改动可选 `gugu-web`。专属平台标记放在两种语言的句首。归档使用北京时间，标题为 `## [版本] - YYYY-MM-DD`。1.7.10 及更早的记录保持原样。
+包名为 `gugu-desktop`、`@gugu/webui`、`gugu-web`。共享界面改动可选 `gugu-web`。专属平台标记放在两种语言的句首。归档使用北京时间，标题为 `## [版本] - YYYY-MM-DD`。1.x 维护分支的发布记录保留原格式，不计入 2.0 最新版本。
 
 ```sh
 pnpm release:check

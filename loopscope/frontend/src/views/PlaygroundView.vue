@@ -141,6 +141,7 @@ import { getRun, getRunSpans, listRuns, listTraceSessions, subscribeTraceEvents 
 import { useLoopScopeI18n } from '../i18n/index'
 const { t } = useLoopScopeI18n()
 import SessionMonitor from '../components/SessionMonitor.vue'
+import { runForAssistantMessage } from '../utils/assistantRunMapping'
 import { buildTraceRounds } from '../utils/runExport'
 import { prettyJson } from '../utils/prettyJson'
 import { formatCompactNumber } from '../utils/formatNumber'
@@ -245,7 +246,7 @@ function traceSessionKeys() {
   const source = activeSession.value?.source || 'web'
   const collectorSource = ['im', 'feishu', 'qq', 'wechat', 'telegram'].includes(source) ? 'im' : source
   // IM 可以绑定 Web 会话，因此也保留同一会话的 Web Run。
-  return [...new Set([collectorSource, 'web'])].map(origin => `gugu:${origin}:${activeId.value}`)
+  return [...new Set([collectorSource, source, 'web'])].map(origin => `gugu:${origin}:${activeId.value}`)
 }
 async function loadSessionRuns(options: { limit?: number; before?: number } = {}) {
   const sessionKey = activeSessionKey.value
@@ -675,8 +676,7 @@ async function send() {
   }
 }
 function runForAssistant(messageIndex: number) {
-  const message = messages.value[messageIndex]
-  if (message?.runId) return runDetails.value[message.runId] ?? runs.value.find(r => r.id === message.runId)
+  return runForAssistantMessage(messageIndex, messages.value, runs.value, runDetails.value)
 }
 function spanCount(run: TraceRun | TraceRunSummary | undefined, kind: string) { return run?.spans?.filter(s => s.kind === kind).length ?? 0 }
 function fmtMs(v: number | null | undefined) { return v == null ? '—' : v >= 1000 ? `${(v/1000).toFixed(2)}s` : `${Math.round(v)}ms` }

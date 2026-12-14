@@ -42,7 +42,7 @@ test('拒绝缺译、空分类、占位和不对应的平台标记', () => {
 
 test('fixed 组统一预发布和正式版，根包、发布目标和归档一致', async t => {
   const { root, change, read, write } = workspace(t)
-  const legacy = '## [1.7.10] - 2026-11-11\n\n旧版记录\n'
+  const legacy = '## [1.7.12] - 2026-12-14\n\n旧版修复\n\n## [1.7.10] - 2026-11-11\n\n旧版记录\n'
   write('CHANGELOG.md', read('CHANGELOG.md') + '\n' + legacy)
   change('login', 'gugu-desktop: patch')
   const preview = await prepare(root, 'desktop', false, date)

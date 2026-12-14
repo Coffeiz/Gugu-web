@@ -31,7 +31,7 @@ export function validateNotes(body: string) {
   if (counts[0]!.join() !== counts[1]!.join()) throw Error('中英文分类及条目数必须对应')
 }
 
-// 已发布的历史正文保留原格式。新规范从 1.7.10 之后开始。
+// 1.x 维护分支的历史正文保留原格式，不参与 2.0 的发布版本校验。
 export function parseLog(text: string) {
   const [intro, pending, ...history] = text.split(/^## /m)
   const [heading, ...lines] = pending?.split(/\r?\n/) ?? []
@@ -41,11 +41,11 @@ export function parseLog(text: string) {
   const releases = new Map<string, string>()
   for (const block of history) {
     const [header, ...body] = block.split(/\r?\n/)
-    if (header === '[1.7.10] - 2026-11-11') break
     const match = header?.match(/^\[(\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?)\] - (\d{4}-\d{2}-\d{2})$/)
     if (!match || releases.has(match[1]!) || new Date(match[2]!).toISOString().slice(0, 10) !== match[2]) {
       throw Error('版本重复或归档标题有误：' + header)
     }
+    if (match[1]!.startsWith('1.')) break
     const notes = body.join('\n').trim()
     validateNotes(notes)
     releases.set(match[1]!, notes)
