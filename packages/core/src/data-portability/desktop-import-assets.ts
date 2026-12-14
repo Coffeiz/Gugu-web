@@ -17,9 +17,10 @@ import type { DesktopArchiveAssets, PortableRecord } from './desktop-preflight.j
 export interface DesktopImportStorage { attachmentRoot?: string; skillRoot?: string }
 export type ImportFileRollback = Array<() => Promise<void>>
 
+const supportedKinds = new Set(['image', 'audio', 'video', 'text', 'binary', 'file', 'voice'])
 const attachment = z.object({
   name: z.string().min(1).max(255).regex(/^[^/\\\p{Cc}]+$/u),
-  ext: z.string().max(16).regex(/^[a-z0-9_-]*$/iu),
+  ext: z.string().max(20).regex(/^[a-z0-9_-]*$/iu),
   mime: z.string().max(255).regex(/^[^\p{Cc}]+$/u).nullish(),
   kind: z.string().min(1).max(32),
   size: z.number().int().nonnegative(),
@@ -67,6 +68,12 @@ export async function restoreArchiveAttachment(options: {
     }
     if (written !== size || hash.digest('hex') !== asset.sha256)
       throw new CoreError('invalid_request', '归档附件校验失败')
+  }
+
+  // 即使目标端不支持，也必须校验原始范围和摘要，不能把损坏当作跳过。
+  if (!supportedKinds.has(kind) || ext.length > 16) {
+    for await (const _ of bytes()) { /* 不落盘 */ }
+    return null
   }
 
   if (applying) {

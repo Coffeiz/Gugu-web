@@ -367,6 +367,14 @@
     "keyBehavior": "Mind RAG 持久新鲜度；便签更新在同事务入队，Worker 读取已提交主数据并替换持久投影；无变化不入队，事务回滚撤销队列副作用，owner 任务彼此隔离",
     "ci": "core-node"
   },
+  "packages/core/tests/runtime/compat1713.test.ts": {
+    "domain": "runtime",
+    "layer": "L2",
+    "owner": "packages/core",
+    "productionEntry": "packages/core/src/data-portability/desktop-preflight.ts；packages/core/src/data-portability/desktop-import.ts；packages/core/src/data-portability/desktop-import-assets.ts",
+    "keyBehavior": "1.7.13 含文件和无文件归档可增量导入，保留项目、消息、草稿和可用附件，跳过不支持的条目且拒绝摘要不符的归档",
+    "ci": "core-node"
+  },
   "packages/core/tests/runtime/desktop-data-export.test.ts": {
     "domain": "runtime",
     "layer": "L0",
