@@ -15,7 +15,7 @@ const viteCli = resolve(ui, 'node_modules/vite/bin/vite.js')
 const electronCli = resolve(desktop, 'node_modules/electron/cli.js')
 const root = resolve(desktop, '../..')
 const tsc = resolve(desktop, 'node_modules/typescript/bin/tsc')
-const desktopBuild = [resolve(desktop, 'scripts/build/build.ts'), '--native-calendar', '--dev-cli']
+const desktopBuild = [resolve(desktop, 'scripts/build/build.ts'), '--dev-cli']
 const compiledPackages = ['log', 'loopscope', 'charts', 'scheduler', 'sandbox', 'database', 'email', 'auth', 'fs', 'search', 'core', 'gateway']
 const hostOutputs = [
   resolve(desktop, 'dist/main/index.cjs'),

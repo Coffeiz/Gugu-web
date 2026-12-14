@@ -6,6 +6,8 @@ Electron 主进程通过 preload 为 `apps/ui/src/desktop/bridge/` 提供具名�
 
 ## 开发与构建
 
+macOS 仅构建 Apple Silicon（arm64）版本。请使用原生 arm64 Node.js 运行开发和打包命令。Windows x64 构建保持不变。
+
 使用 Node 26.13+ 的 26 LTS 和 pnpm 10.15.0，从仓库根执行：
 
 ```bash

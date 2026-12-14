@@ -6,6 +6,7 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildDesktopAgentRuntime } from './build-agent-runtime.ts'
+if (process.platform === 'darwin' && process.arch !== 'arm64') throw new Error('macOS 桌面构建需要 arm64 Node.js')
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
 async function acquireBuildLock() {
@@ -106,25 +107,16 @@ if (process.platform === 'darwin') {
   const nativeDir = resolve(root, 'dist/native')
   await mkdir(nativeDir, { recursive: true })
   execFileSync('xcrun', ['clang++', '-bundle', '-fobjc-arc', '-undefined', 'dynamic_lookup',
-    '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=13.5',
+    '-arch', 'arm64', '-mmacosx-version-min=13.5',
     '-framework', 'AppKit', '-I', resolve(dirname(process.execPath), '../include/node'),
     resolve(root, 'native/macos/chat-fab-glass.mm'), '-o', resolve(nativeDir, 'chat-fab-glass.node')],
   { stdio: 'inherit' })
   const calendarSource = resolve(root, 'src/main/calendar-sync/eventkit/CalendarBridge.swift')
   const calendarPlist = resolve(root, 'src/main/calendar-sync/eventkit/Info.plist')
   const calendarBinary = resolve(nativeDir, 'calendar-bridge')
-  const calendarArchs = process.argv.includes('--native-calendar')
-    ? [process.arch === 'x64' ? 'x86_64' : process.arch]
-    : ['arm64', 'x86_64']
-  for (const arch of calendarArchs) {
-    execFileSync('xcrun', ['swiftc', '-parse-as-library', '-target', `${arch}-apple-macosx13.5`,
-      '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT', '-Xlinker', '__info_plist', '-Xlinker', calendarPlist,
-      calendarSource, '-o', calendarArchs.length === 1 ? calendarBinary : resolve(nativeDir, `calendar-bridge-${arch}`)], { stdio: 'inherit' })
-  }
-  if (calendarArchs.length > 1) {
-    execFileSync('xcrun', ['lipo', '-create', ...calendarArchs.map(arch => resolve(nativeDir, `calendar-bridge-${arch}`)),
-      '-output', calendarBinary], { stdio: 'inherit' })
-  }
+  execFileSync('xcrun', ['swiftc', '-parse-as-library', '-target', 'arm64-apple-macosx13.5',
+    '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT', '-Xlinker', '__info_plist', '-Xlinker', calendarPlist,
+    calendarSource, '-o', calendarBinary], { stdio: 'inherit' })
 }
 await buildDesktopAgentRuntime()
 } finally {

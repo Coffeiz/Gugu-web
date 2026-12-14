@@ -19,6 +19,10 @@ const fast = process.argv.includes('--fast')
 const options = process.argv.slice(2).filter((option) => option !== '--' && option !== '--sea' && option !== '--fast')
 if (fast && !options.includes('--dir')) options.push('--dir')
 const targetArch = options.includes('--arm64') ? 'arm64' : options.includes('--x64') ? 'x64' : process.arch
+if (options.includes('--arm64') && options.includes('--x64')) throw new Error('每次构建只能指定一种 CPU 架构')
+if ((options.includes('--mac') || process.platform === 'darwin') &&
+    (process.platform !== 'darwin' || process.arch !== 'arm64' || targetArch !== 'arm64'))
+  throw new Error('macOS 仅支持在 Apple Silicon 上使用 arm64 Node.js 构建 arm64 制品')
 if (fast && targetArch !== process.arch) throw new Error('本地快速打包只支持与当前机器相同的 CPU 架构')
 const sea = options.includes('--win') || (!options.includes('--mac') && process.platform === 'win32')
 if (sea && (process.platform !== 'win32' || options.includes('--mac')))
