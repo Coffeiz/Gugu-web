@@ -960,7 +960,7 @@ else {
         secureWindow(window, openExternalLink, {
           uiUrl: trustedUiUrl,
           ...desktopPlatform().microphone,
-        })
+        }, trustedUiUrl)
         try {
           mainWindowLoad = window.loadURL(devUiUrl ?? uiUrl)
           await mainWindowLoad

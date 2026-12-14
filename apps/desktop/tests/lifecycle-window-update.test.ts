@@ -243,6 +243,40 @@ describe('桌面生命周期、窗口与更新边界', () => {
     expect(open({ url: webLink, postBody: {} })).toEqual({ action: 'deny' })
     expect(openExternal.mock.calls).toEqual([[webLink], ['http://example.test/']])
   })
+  it('笔记导出打开系统另存为，拒绝共享会话中的预览窗口、外部下载及伪装文件', () => {
+    const session = { on: vi.fn(), setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() }
+    const uiUrl = 'gugu-desktop://app/desktop.html'
+    function makeWindow(noteExportUrl?: string) {
+      const contents = { session, getURL: vi.fn(() => uiUrl), on: vi.fn(), setWindowOpenHandler: vi.fn(), ipc: { on: vi.fn() } }
+      secureWindow({ webContents: contents } as unknown as BrowserWindow, undefined, undefined, noteExportUrl)
+      return contents
+    }
+    const preview = makeWindow()
+    const main = makeWindow(uiUrl)
+    const handler = session.on.mock.calls.find(([name]) => name === 'will-download')![1]
+    function download(sender = main, name = '会议记录.md', mime = 'text/markdown;charset=utf-8', url = 'blob:gugu-desktop://app/test') {
+      const preventDefault = vi.fn()
+      const setSaveDialogOptions = vi.fn()
+      handler({ preventDefault }, { getURL: () => url, getFilename: () => name, getMimeType: () => mime, setSaveDialogOptions }, sender)
+      return { preventDefault, setSaveDialogOptions }
+    }
+    const note = download()
+    expect(note.preventDefault).not.toHaveBeenCalled()
+    expect(note.setSaveDialogOptions).toHaveBeenCalledWith({ defaultPath: '会议记录.md', filters: [{ name: 'Markdown', extensions: ['md'] }] })
+    expect(download(main, '未命名笔记.md', 'text/markdown').preventDefault).not.toHaveBeenCalled()
+    expect(download(preview, 'mermaid-diagram-123.png', 'image/png').preventDefault).not.toHaveBeenCalled()
+    const blocked = [
+      download(preview), download(main, '../笔记.md'), download(main, '笔记.md.exe'),
+      download(main, '笔记.md', 'text/html'), download(main, '笔记.md', 'text/markdown', 'https://example.test/a.md'),
+    ]
+    main.getURL.mockReturnValue('https://example.test/')
+    blocked.push(download())
+    for (const item of blocked) {
+      expect(item.preventDefault).toHaveBeenCalledOnce()
+      expect(item.setSaveDialogOptions).not.toHaveBeenCalled()
+    }
+  })
+
   it('共享会话只允许已登记主窗口的麦克风，并保留系统授权', async () => {
     const session = { on: vi.fn(), setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() }
     const uiUrl = 'gugu-desktop://app/desktop.html'

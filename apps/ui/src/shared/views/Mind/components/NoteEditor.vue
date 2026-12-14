@@ -188,7 +188,7 @@ import {
   PhAt, PhCaretLeft, PhCheckSquare, PhCode, PhCodeBlock, PhLink, PhListBullets, PhListNumbers,
   PhMinus, PhPlus, PhQuotes, PhTable, PhTextAa, PhTextB, PhTextItalic, PhTextStrikethrough,
 } from '@phosphor-icons/vue'
-import { docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions } from '@/composables/mind/useMindEditor'
+import { docToMarkdown, markdownToDoc, noteEditorOptions } from '@/composables/mind/useMindEditor'
 import { useMindObjectPicker } from '@/composables/mind/useMindObjectPicker'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import ReferenceSuggestMenu from '@/components/common/content/ReferenceSuggestMenu.vue'
@@ -519,7 +519,7 @@ function syncTableAnchor(ed: Editor) {
 
 const editor = useEditor({
   content: markdownToDoc(props.modelValue) as any,
-  extensions: [...mindExtensions(props.placeholder ?? t('mindEditorUi.bodyPlaceholder')), LiveMindMarkdown] as any,
+  ...noteEditorOptions(props.placeholder ?? t('mindEditorUi.bodyPlaceholder')),
   // TipTap 的 autofocus:true 默认落在文档开头；便签/捕捉条打开编辑器都是接着写，光标要落在
   // 文字最后面，跟 defineExpose 里那个 focus('end') 保持一致
   autofocus: props.autofocus ? 'end' : false,
