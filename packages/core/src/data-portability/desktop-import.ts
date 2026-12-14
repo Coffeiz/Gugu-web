@@ -38,10 +38,11 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
         const id = receipt && JSON.parse(receipt.result_json).targetId
         return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
       }
-      const attachmentIds = new Map<string, string>()
+      const attachmentIds = new Map<string, string | null>()
       async function draftAttachments(ids: string[]) {
-        const localIds = ids.map(id => {
+        const localIds = ids.flatMap(id => {
           const local = attachmentIds.get(id)
+          if (local === null) return []
           if (!local) throw new CoreError('invalid_request', '归档草稿缺少附件')
           return local
         })
@@ -81,8 +82,13 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
           const messageId = relations[0] ? await lookup('message', relations[0].target_portable_id) : null
           if (relations.length && messageId === null)
             throw new CoreError('invalid_request', '归档附件缺少关联消息')
-          await restoreArchiveAttachment({ tx, owner, record, created, attachId, messageId,
+          const card = await restoreArchiveAttachment({ tx, owner, record, created, attachId, messageId,
             assets: archive.assets, root: storage.attachmentRoot, applying, rollback, signal })
+          if (!card) {
+            attachmentIds.set(record.portable_id, null)
+            skipped++
+            continue
+          }
         } else if (record.type === 'preferences') {
           const existing = (await sql`SELECT 1 FROM user_preferences WHERE user_id=${owner}`.execute(tx)).rows.length
           if (existing) { skipped++; continue }

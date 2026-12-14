@@ -36,6 +36,9 @@ const memoryPaths = [
   'memory/legacy/summary.md', 'memory/legacy/summary.ts',
 ]
 const skippedPaths = {
+  // 1.7.x 的文件夹和数据库技能不再有对应实体，仍逐项校验归档摘要。
+  'records/files/folders.jsonl': 'files',
+  'records/skills.jsonl': 'skills',
   'records/feedback.jsonl': 'feedback',
   'records/workspaces/directories.jsonl': 'workspaces',
   'records/workspaces/bindings.jsonl': 'workspaces',
@@ -295,7 +298,7 @@ export async function withDesktopBusinessArchive<T>(
       },
       *skills() {
         for (const item of archive.manifest.entries) {
-          if (item.category !== 'skills') continue
+          if (item.category !== 'skills' || !item.path.startsWith('assets/skills/')) continue
           yield { path: item.path, size: item.size, read: () => readEntry(archive.files.get(item.path)!, signal) }
         }
       },
