@@ -63,9 +63,14 @@ export function createWorkspaceWindowOrder() {
     }
   }
 
+  const front = () => [...windows.keys()].findLast(isVisibleWorkspaceWindow)
   return {
     track,
-    front: () => [...windows.keys()].findLast(isVisibleWorkspaceWindow),
+    front,
+    activateFromDock(openMainWindow: () => void) {
+      // 分离聊天和悬浮球不属于工作区，不能阻止 Dock 恢复隐藏的主窗口。
+      if (!front()) openMainWindow()
+    },
     dispose() {
       for (const stop of windows.values()) stop()
     },

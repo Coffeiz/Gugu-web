@@ -44,3 +44,23 @@ it.each([false, true])('主窗口恢复时保留原有前后顺序，主窗口�
   order.dispose()
   expect(order.front()).toBeUndefined()
 })
+
+it('Dock 激活时恢复隐藏的主窗口，已有可见工作区窗口时保留原层级', () => {
+  const order = createWorkspaceWindowOrder()
+  let visible = false
+  let opens = 0
+  const windowStub = (isVisible: () => boolean) => Object.assign(new EventEmitter(), {
+    isDestroyed: () => false, isVisible, isMinimized: () => false,
+  }) as unknown as BrowserWindow
+  order.track(windowStub(() => visible), true)
+  const activate = () => order.activateFromDock(() => { opens++; visible = true })
+  activate()
+  expect(opens).toBe(1)
+  activate()
+  expect(opens).toBe(1)
+  visible = false
+  order.track(windowStub(() => true))
+  activate()
+  expect(opens).toBe(1)
+  order.dispose()
+})

@@ -1449,13 +1449,7 @@ else {
           if (!smoke) await Promise.all(gateways.map(gateway => gateway.resume()))
         }).catch(error => report('host.start_failed', { error }))
       }
-      const onActivate = () => {
-        // 独立聊天可见时，应用激活不应额外恢复或聚焦工作台。
-        if (chatFab.hasVisibleDetachedWindow()) return
-        // Dock 激活会交回当前窗口层级，只有工作区没有可见窗口时才打开主窗口。
-        if (workspaceWindowOrder.front()) return
-        openMainWindow()
-      }
+      const onActivate = () => workspaceWindowOrder.activateFromDock(openMainWindow)
       activateWorkspace = () => {
         if (closing || quitting || transitioning || chatFab.hasVisibleDetachedWindow()) return
         const front = workspaceWindowOrder.front()
