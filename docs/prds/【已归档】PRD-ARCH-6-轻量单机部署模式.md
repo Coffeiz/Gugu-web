@@ -6,7 +6,7 @@
 > 创建：2026-08-31
 > 最近更新：2026-08-31
 > 关联模块：`backend/app/core/config.py`、`backend/app/db/session.py`、`backend/app/core/redis.py`、`backend/app/core/events.py`、`backend/worker.py`、`backend/app/main.py`、`backend/alembic/`、`docker-compose.yml`
-> 背景参考：当前后端 PostgreSQL/Redis 运行链路、`docs/prds/【已完成】PRD-ARCH-5-从安全原点恢复FASTAPI与PYTHON后端.md`、`docs/prds/【已完成】PRD-AGENT-4-统一CONTEXTBUDGET上下文压缩重构.md`
+> 背景参考：当前后端 PostgreSQL/Redis 运行链路、`docs/prds/[已完成]PRD-ARCH-5-从安全原点恢复FASTAPI与PYTHON后端.md`、`docs/prds/[已完成]PRD-AGENT-4-统一CONTEXTBUDGET上下文压缩重构.md`
 
 ## 0. 实际状态
 

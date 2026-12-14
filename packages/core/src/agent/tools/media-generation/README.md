@@ -5,7 +5,7 @@
 ## 目标
 
 - Agent 使用稳定的生成意图调用工具，不直接拼接 MiniMax HTTP 请求。
-- 首版使用 `MiniMax-H3-Image`。视频保留为后续设计，首版范围和验收见 [生图 PRD](../../../../../../docs/prds/【已完成】PRD-MEDIA-1-Agent生图工具与MiniMax接入.md)。
+- 首版使用 `MiniMax-H3-Image`。视频保留为后续设计，首版范围和验收见 [生图 PRD](../../../../../../docs/prds/%5B已完成%5DPRD-MEDIA-1-Agent生图工具与MiniMax接入.md)。
 - 火山方舟支持 Seedream 5.5、5.0-pro、5.0-flash 和 4.0 的单张生成和参考图编辑。字段与验收范围见 [火山方舟生图 PRD](../../../../../../docs/prds/PRD-MEDIA-2-Agent生图工具接入火山方舟.md)。
 - 图片和视频生成结果作为当前对话的附件返回，消息中可预览；附件提供下载操作。
 - 保存到用户文件空间是显式的后续操作，不与对话附件混为一谈。

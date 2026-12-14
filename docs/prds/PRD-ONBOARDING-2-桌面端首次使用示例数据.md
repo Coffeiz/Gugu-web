@@ -4,7 +4,7 @@
 > 创建：2026-12-13
 > 最近更新：2026-12-13
 > 关联模块：`apps/desktop`、`packages/core/src/onboarding`、`packages/core/src/mind`
-> 背景参考：[新用户配置引导](./【已完成】PRD-ONBOARDING-1-新用户配置引导.md)、[现行 WebHost 引导边界](../testing/node-onboarding-core.md)
+> 背景参考：[新用户配置引导](%5B已完成%5DPRD-ONBOARDING-1-新用户配置引导.md)、[现行 WebHost 引导边界](../testing/node-onboarding-core.md)
 
 ## 0. 实际状态
 

@@ -6,7 +6,7 @@
 > 创建：2026-10-13
 > 最近更新：2026-10-13
 > 关联模块：`backend/agent/rag/cython_backend.py`、`backend/agent/rag/README.md`、`backend/agent/memory/embedding.py`
-> 背景参考：[`PRD-RAG-1`](./【已完成】PRD-RAG-1-统一知识召回与索引.md)、[`PRD-RAG-4`](./【已完成】PRD-RAG-4-召回评分过滤与质量控制.md)、[pgvector](https://github.com/pgvector/pgvector)、[USearch](https://github.com/unum-cloud/USearch)
+> 背景参考：[`PRD-RAG-1`](%5B已完成%5DPRD-RAG-1-统一知识召回与索引.md)、[`PRD-RAG-4`](%5B已完成%5DPRD-RAG-4-召回评分过滤与质量控制.md)、[pgvector](https://github.com/pgvector/pgvector)、[USearch](https://github.com/unum-cloud/USearch)
 
 ## 0. 实际状态
 

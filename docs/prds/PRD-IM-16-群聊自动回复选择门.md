@@ -6,7 +6,7 @@
 > 创建：2026-10-27
 > 更新：2026-10-29（明确 @ 消息独立成 run 但继续使用群上下文，权限按发言人单独解析）
 > 范围：QQ、飞书、Telegram 已接入的群聊自动回复
-> 关联：[`PRD-IM-2：IM Loop 与 Gateway 解耦`](./【已完成】PRD-IM-2-im-loop与gateway解耦.md)、[`PRD-IM-3：群组与成员记忆`](./【已完成】PRD-IM-3-群组与成员记忆.md)、[`PRD-IM-15：Telegram Bot 群聊与消息接入`](./【已完成】PRD-IM-15-Telegram-Bot群聊与消息接入.md)
+> 关联：[`PRD-IM-2：IM Loop 与 Gateway 解耦`](%5B已完成%5DPRD-IM-2-im-loop与gateway解耦.md)、[`PRD-IM-3：群组与成员记忆`](%5B已完成%5DPRD-IM-3-群组与成员记忆.md)、[`PRD-IM-15：Telegram Bot 群聊与消息接入`](%5B已完成%5DPRD-IM-15-Telegram-Bot群聊与消息接入.md)
 
 ## 0. 方案状态
 

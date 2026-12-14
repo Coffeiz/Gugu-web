@@ -14,7 +14,7 @@ import { test, expect } from '@playwright/test'
  * 不覆盖附件/语音/IM 扫码连接——这些要么需要真实文件系统之外的设备权限
  * （录音），要么依赖 IM 平台绑定（测试账号没有），硬造出来的用例大概率
  * 靠 test.skip() 兜底、又是一条"全绿但没测什么"的假绿灯，不接入 CI。
- * 这几项仍按 docs/refactor/【已完成】GuguChat组件拆分重构方案.md 第九节的验收清单
+ * 这几项仍按 docs/refactor/_archive/[已完成]GuguChat组件拆分重构方案.md 第九节的验收清单
  * 人工过一遍。
  *
  * 选择器注意：不能直接用 `.msg.ai .msg-bubble` 断言"收到 AI 回复"——生成中的

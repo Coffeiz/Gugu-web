@@ -6,7 +6,7 @@
 > 创建：2026-10-23
 > 最近更新：2026-10-23
 > 关联范围：Agent 单轮工具调度、Shell 执行与工具交互确认
-> 关联文档：`docs/prds/【已完成】PRD-LLM-31-单Round并行工具执行.md`
+> 关联文档：`docs/prds/[已完成]PRD-LLM-31-单Round并行工具执行.md`
 
 ## 0. 决策摘要
 
@@ -55,7 +55,7 @@
 
 ## 6. 依据与验证
 
-- 仓库决策及运行边界见 `docs/prds/【已完成】PRD-LLM-31-单Round并行工具执行.md` §10。
+- 仓库决策及运行边界见 `docs/prds/[已完成]PRD-LLM-31-单Round并行工具执行.md` §10。
 - 当前调度分流见 `backend/agent/loop/tools.py::partition_tool_calls`；并行执行和最大并发配置见 `backend/agent/loop/runner.py` 与 `backend/agent/loop/tool_round.py`。工具确认仍通过各自 dispatch 路径处理。
 - `backend/tests/agent/test_parallel_tool_policy.py` 覆盖并行资格、交互分流与危险 Shell 输入策略；`backend/tests/agent/test_core_loop_characterization.py` 覆盖 Loop 调度及调用顺序行为。此次只记录架构决策，没有在写 ADR 时重新运行测试。
 - 外部框架资料支持区分 Agent/模型的同轮并行意图与运行时并发治理：Anthropic 文档描述独立工具调用并行、依赖调用顺序执行；OpenAI Agents SDK 将模型侧 `parallel_tool_calls` 与 SDK 侧 `max_function_tool_concurrency` 分开配置；LangGraph 将并行作为图工作流分支语义。[Anthropic 文档](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/prompt-templates-and-variables)、[OpenAI Agents SDK 运行指南](https://openai.github.io/openai-agents-python/running_agents/)、[LangGraph 图执行说明](https://langchain-ai.github.io/langgraph/concepts/low_level/)。这些资料不能推出所有 Agent 产品都采用相同实现，也不能证明并行副作用没有冲突。
