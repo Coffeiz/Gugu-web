@@ -117,7 +117,7 @@
       <article v-for="job in jobs" :key="job.id" class="data-job">
         <div class="data-job-copy">
           <strong>{{ statusLabel(job.status) }}</strong>
-          <small v-if="downloading === job.id" role="status">{{ downloadProgress }}</small>
+          <small v-if="downloading === job.id" role="status">{{ t('profileDataUi.preparing') }}</small>
           <small v-if="job.expires_at && job.status === 'ready'">{{ t('profileDataUi.expires', { date: formatDate(job.expires_at) }) }}</small>
           <small v-if="job.status === 'failed'">{{ t('profileDataUi.exportFailed') }}</small>
           <template v-if="['running', 'canceling'].includes(job.status)">
@@ -176,7 +176,6 @@ const canceling = ref('')
 const deleting = ref('')
 const deletingImport = ref('')
 const downloading = ref('')
-const downloadProgress = ref('')
 const selectedArchive = ref<File | null>(null)
 const archiveInput = ref<HTMLInputElement | null>(null)
 const importTokens = ref<Record<string, string>>({})
@@ -347,54 +346,26 @@ async function deleteExport(job: DataExportJob) {
 }
 
 async function download(job: DataExportJob) {
+  if (downloading.value) return
   downloading.value = job.id
-  downloadProgress.value = t('profileDataUi.preparing')
   error.value = ''
-  let writable: { write(data: Uint8Array): Promise<void>; close(): Promise<void>; abort(): Promise<void> } | null = null
   try {
-    const pickerWindow = window as Window & { showSaveFilePicker?: (options: unknown) => Promise<{ createWritable(): Promise<typeof writable> }> }
-    if (!pickerWindow.showSaveFilePicker) {
-      const { url } = await dataPortabilityApi.createBrowserDownloadTicket(job.id)
-      // 用当前页面 origin 下的 API 路径触发原生下载，避免跳到后端监听端口。
-      // Ticket 是 HttpOnly Cookie，浏览器会随同源请求发送；文件名由 Content-Disposition 提供。
-      const ticketUrl = new URL(url, window.location.origin)
-      const downloadUrl = new URL(ticketUrl.pathname + ticketUrl.search, window.location.origin)
-      const link = document.createElement('a')
-      link.href = downloadUrl.href
-      link.style.display = 'none'
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      return
+    const { url } = await dataPortabilityApi.createBrowserDownloadTicket(job.id)
+    // 只使用当前站点的下载路径，由浏览器携带限路径的 HttpOnly 凭证。
+    const path = new URL(url, window.location.origin).pathname
+    if (path !== `/api/v1/data-portability/exports/${encodeURIComponent(job.id)}/download/browser`) {
+      throw new Error(t('profileDataUi.downloadFailed'))
     }
-    const handle = await pickerWindow.showSaveFilePicker({ suggestedName: `gugu-export-${job.id.slice(0, 12)}.zip` })
-    writable = await handle.createWritable()
-    const response = await dataPortabilityApi.downloadExport(job.id)
-    if (!response.body) throw new Error(t('profileDataUi.downloadFailed'))
-    if (writable) {
-      const writer = writable
-      const reader = response.body.getReader()
-      const total = Number(response.headers.get('content-length'))
-      let received = 0
-      try {
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          await writer.write(value)
-          received += value.byteLength
-          downloadProgress.value = total > 0
-            ? `${formatBytes(received)} / ${formatBytes(total)} (${Math.floor(received * 100 / total)}%)`
-            : formatBytes(received)
-        }
-        downloadProgress.value = t('profileDataUi.saving')
-        await writer.close()
-      } catch (cause) {
-        await writer.abort()
-        throw cause
-      }
+    const link = document.createElement('a')
+    link.href = path
+    link.download = ''
+    document.body.appendChild(link)
+    try {
+      link.click()
+    } finally {
+      link.remove()
     }
   } catch (cause) {
-    if (cause instanceof DOMException && cause.name === 'AbortError') return
     error.value = cause instanceof Error ? cause.message : t('profileDataUi.downloadFailed')
   } finally { downloading.value = '' }
 }
