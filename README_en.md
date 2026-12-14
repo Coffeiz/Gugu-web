@@ -156,7 +156,7 @@ Open the [admin console](http://127.0.0.1:9595/admin/login) to configure a model
 
 Gugu does not split projects, calendars, files, and notes into isolated islands. It puts them in one persistent workspace where users and Agents see and operate on the same data.
 
-Interaction data follows a “local immediate feedback, server-side eventual convergence” model. The shared `InteractionSync` coordinates local mutations, server responses, and real-time cross-tab events so individual pages do not need to reimplement optimistic-state orchestration. See the [local interaction and server synchronization PRD](docs/prds/【已完成】PRD-UI-7-本地交互与服务端同步一致性.md) for the detailed boundaries and implementation status.
+Interaction data follows a “local immediate feedback, server-side eventual convergence” model. The shared `InteractionSync` coordinates local mutations, server responses, and real-time cross-tab events so individual pages do not need to reimplement optimistic-state orchestration. See the [local interaction and server synchronization PRD](docs/prds/%5B已完成%5DPRD-UI-7-本地交互与服务端同步一致性.md) for the detailed boundaries and implementation status.
 
 Projects, stages, tasks, calendars, reminders, files, notes, and the infinite canvas are connected. A project can lead to its files and deadlines, while projects, files, and ideas can be placed on the canvas for further organization.
 
@@ -227,7 +227,7 @@ The same Agent Loop can be entered from the Web and messaging channels. Channels
 
 ### Mermaid Diagrams
 
-Mermaid code blocks in chat replies and Markdown files are rendered as diagrams. The Web UI supports expanded viewing, zoom, and PNG downloads. IM replies on QQ, WeChat, Feishu, and Telegram render diagrams as PNG and deliver them in the original reply order; platforms without inline text-and-image support receive adjacent image messages. See the [cross-platform Mermaid rendering specification](docs/prds/【已完成】PRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md) for implementation details and boundaries.
+Mermaid code blocks in chat replies and Markdown files are rendered as diagrams. The Web UI supports expanded viewing, zoom, and PNG downloads. IM replies on QQ, WeChat, Feishu, and Telegram render diagrams as PNG and deliver them in the original reply order; platforms without inline text-and-image support receive adjacent image messages. See the [cross-platform Mermaid rendering specification](docs/prds/%5B已完成%5DPRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md) for implementation details and boundaries.
 
 ### Agent Loop
 
@@ -382,7 +382,7 @@ Compose enables offline Agent Shell and interactive terminals by default. On App
 - Logs and security events use fingerprints for correlation instead of raw user content or identity values.
 - LoopScope is a development diagnostic tool and does not execute tools or make business decisions. An unavailable Collector does not block the Agent's main path.
 
-For implementation details, see the [Tools and Skills docs](docs/agent/05-TOOLS-AND-SKILLS.md), [Context Engineering docs](docs/agent/04-CONTEXT-ENGINEERING.md), [workspace Shell sandbox design](docs/prds/【已完成】PRD-SHELL-1-工作区Shell沙盒.md), and [LoopScope docs](docs/agent/11-LOOPSCOPE.md).
+For implementation details, see the [Tools and Skills docs](docs/agent/05-TOOLS-AND-SKILLS.md), [Context Engineering docs](docs/agent/04-CONTEXT-ENGINEERING.md), [workspace Shell sandbox design](docs/prds/%5B已完成%5DPRD-SHELL-1-工作区Shell沙盒.md), and [LoopScope docs](docs/agent/11-LOOPSCOPE.md).
 
 ## Project Structure
 

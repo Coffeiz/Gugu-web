@@ -165,6 +165,6 @@ frontend/src/                     【条件】仅在网页/私聊阈值仍暴露
 
 ## 7. 关联文档
 
-- [`【已完成】PRD-IM-11-群成员长期记忆.md`](./【已完成】PRD-IM-11-群成员长期记忆.md)：群消息 50 条阈值和 IM 游标任务。
-- [`PRD-LLM-27-会话分支增量反思与缓存复用.md`](【已完成】PRD-LLM-27-会话分支增量反思与缓存复用.md)：追加式分支、快照和缓存前缀约束。
-- [`【已完成】PRD-AGENT-5-ContextBranch反思与压缩统一架构.md`](./【已完成】PRD-AGENT-5-ContextBranch反思与压缩统一架构.md)：分支与领域 writer 职责边界。
+- [`[已完成]PRD-IM-11-群成员长期记忆.md`](%5B已完成%5DPRD-IM-11-群成员长期记忆.md)：群消息 50 条阈值和 IM 游标任务。
+- [`PRD-LLM-27-会话分支增量反思与缓存复用.md`](%5B已完成%5DPRD-LLM-27-会话分支增量反思与缓存复用.md)：追加式分支、快照和缓存前缀约束。
+- [`[已完成]PRD-AGENT-5-ContextBranch反思与压缩统一架构.md`](%5B已完成%5DPRD-AGENT-5-ContextBranch反思与压缩统一架构.md)：分支与领域 writer 职责边界。

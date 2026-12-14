@@ -2,7 +2,7 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 💡 本文仅保留历史背景。当前实现细节以 [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](【已完成】PRD-AGENT-4-统一ContextBudget上下文压缩重构.md) 为准；checkpoint、20%目标和旧双阈值描述均已被 baseline 生命周期替代。
+> 💡 本文仅保留历史背景。当前实现细节以 [`PRD-AGENT-4：统一 ContextBudget 上下文压缩重构`](%5B已完成%5DPRD-AGENT-4-统一ContextBudget上下文压缩重构.md) 为准；checkpoint、20%目标和旧双阈值描述均已被 baseline 生命周期替代。
 >
 > 状态：Phase 0 待评估
 > 创建：2026-08-08

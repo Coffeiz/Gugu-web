@@ -8,7 +8,7 @@
 >
 > 关联模块：`packages/core/src/agent/providers/volcengine/`、`packages/core/src/agent/tools/media-generation/`、`apps/desktop/src/main/agent/runtime/`、`apps/web-host/src/modules/agent/tools/`
 >
-> 背景参考：[火山方舟生图 API](https://console.volcengine.com/ark/region:cn-beijing/docs/image-generation-api)、[MiniMax 生图 PRD](./【已完成】PRD-MEDIA-1-Agent生图工具与MiniMax接入.md)
+> 背景参考：[火山方舟生图 API](https://console.volcengine.com/ark/region:cn-beijing/docs/image-generation-api)、[MiniMax 生图 PRD](%5B已完成%5DPRD-MEDIA-1-Agent生图工具与MiniMax接入.md)
 
 ## 0. 实际状态
 

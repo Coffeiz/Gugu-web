@@ -44,7 +44,7 @@ English companions for the current documents are kept in `en/` with the same fil
 按具体业务域补充实现细节（当前目录中的专题仍以代码为准）：
 
 - 画布、文件、Shell 沙盒和定时任务：见 [Core 工具](../../packages/core/src/agent/tools/README.md)、[沙箱](../../packages/sandbox/) 及对应测试。
-- Mermaid 跨端渲染：见[统一 Mermaid 渲染与跨端 PNG 输出](../prds/【已完成】PRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
+- Mermaid 跨端渲染：见[统一 Mermaid 渲染与跨端 PNG 输出](../prds/%5B已完成%5DPRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
 
 ## 运维文档
 

@@ -184,7 +184,7 @@ Run the command from Step 4. Expected: 49/50 boundaries, both tasks, group-owner
 
 **Files:**
 - Modify: `CHANGELOG.md`
-- Modify: `docs/prds/【已完成】PRD-IM-11-群成员长期记忆.md`
+- Modify: `docs/prds/[已完成]PRD-IM-11-群成员长期记忆.md`
 - Modify: `docs/devlog/README.md`
 - Create: `docs/devlog/2026-09-22-反思触发阈值统一.md`
 

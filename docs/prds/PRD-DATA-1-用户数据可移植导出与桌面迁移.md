@@ -6,7 +6,7 @@
 > 创建：2026-09-28
 > 最近更新：2026-10-05
 > 关联模块：`backend/app/models/__init__.py`、`backend/app/services/storage/`、`backend/agent/memory/`、`backend/app/api/v1/`、`frontend/src/components/common/profile/`
-> 背景参考：`docs/prds/【已完成】PRD-RAG-10-TS查询期数据读取与准备迁移.md`、`docs/prds/【已完成】PRD-STORAGE-1-暂存附件孤儿清理与视频转码缓存.md`
+> 背景参考：`docs/prds/[已完成]PRD-RAG-10-TS查询期数据读取与准备迁移.md`、`docs/prds/[已完成]PRD-STORAGE-1-暂存附件孤儿清理与视频转码缓存.md`
 
 ## 0. 实际状态
 

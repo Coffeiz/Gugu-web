@@ -158,7 +158,7 @@ docker compose up -d --wait web
 
 咕咕不是把项目、日历、文件和笔记分散成几个孤立页面，而是把它们放在同一个持续使用的工作空间里。用户和 Agent 看到的是同一套数据，也可以直接在这套数据上继续操作。
 
-交互数据采用“本地即时反馈、服务端最终收敛”的同步原则。统一的 `InteractionSync` 负责协调本地 mutation、服务端响应和跨标签页实时事件，避免各业务页面重复编排 optimistic 状态。具体边界和实施状态见 [本地交互与服务端同步一致性 PRD](docs/prds/【已完成】PRD-UI-7-本地交互与服务端同步一致性.md)。
+交互数据采用“本地即时反馈、服务端最终收敛”的同步原则。统一的 `InteractionSync` 负责协调本地 mutation、服务端响应和跨标签页实时事件，避免各业务页面重复编排 optimistic 状态。具体边界和实施状态见 [本地交互与服务端同步一致性 PRD](docs/prds/%5B已完成%5DPRD-UI-7-本地交互与服务端同步一致性.md)。
 
 项目、阶段、任务、日历、提醒、文件、笔记和无限画布彼此关联。可以从项目找到文件和截止日期，也可以把项目、文件和想法拖到画布上继续整理。
 
@@ -229,7 +229,7 @@ docker compose up -d --wait web
 
 ### Mermaid 图表
 
-聊天回复和 Markdown 文件中的 Mermaid 代码块会渲染为图表；Web 支持放大查看、缩放和 PNG 下载。QQ、微信、飞书和 Telegram 的 IM 回复会将 Mermaid 图表渲染为 PNG，并按原回复顺序发送；平台不支持内嵌图文时，图表以相邻图片消息呈现。相关实现与边界见 [Mermaid 跨端渲染说明](docs/prds/【已完成】PRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
+聊天回复和 Markdown 文件中的 Mermaid 代码块会渲染为图表；Web 支持放大查看、缩放和 PNG 下载。QQ、微信、飞书和 Telegram 的 IM 回复会将 Mermaid 图表渲染为 PNG，并按原回复顺序发送；平台不支持内嵌图文时，图表以相邻图片消息呈现。相关实现与边界见 [Mermaid 跨端渲染说明](docs/prds/%5B已完成%5DPRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
 
 ### Agent Loop
 
