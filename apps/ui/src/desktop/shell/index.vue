@@ -2,6 +2,7 @@
 import DesktopWindowsChrome from './components/DesktopWindowsChrome.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 const windowsChrome = (window as Window & { guguWindowChrome?: { platform: string } }).guguWindowChrome?.platform === 'win32'
+import { getLocale } from '@/i18n'
 import OnboardingModal from '@/components/onboarding/OnboardingModal.vue'
 import { configureOnboardingGuideSave, onboardingGuideState, setOnboardingGuideState, shouldShowOnboarding } from '@/composables/onboarding/useOnboardingGuide'
 import DesktopAgentModel from '../account/DesktopAgentModel.vue'
@@ -65,7 +66,14 @@ const projectStore = useProjectStore()
 provideMailInboxStatus()
 const preferences = usePreferencesStore()
 const route = useRoute()
-configureOnboardingGuideSave(patch => desktopData.onboarding(patch))
+const waitingForGuide = ref(false)
+configureOnboardingGuideSave(patch => desktopData.onboarding({ ...patch, exampleLocale: getLocale() }))
+watch(shouldShowOnboarding, visible => {
+  if (!visible && waitingForGuide.value) {
+    waitingForGuide.value = false
+    void perform(refresh)
+  }
+})
 function closeOnboarding() {
   if (onboardingGuideState.value) setOnboardingGuideState({ ...onboardingGuideState.value, should_show: false })
 }
@@ -333,13 +341,16 @@ onMounted(() => perform(async () => {
     return undefined
   })
   if (appearance) void syncDesktopFileOpenPreference(appearance.fileOpenPreference).catch(error => showAppError(errorMessage(error)))
-  void desktopData.onboarding().then(state => setOnboardingGuideState(state.guide)).catch(error => showAppError(errorMessage(error)))
+  await desktopData.onboarding().then(state => {
+    setOnboardingGuideState(state.guide)
+    waitingForGuide.value = state.guide.should_show === true && state.seed?.pending === true
+  }).catch(error => showAppError(errorMessage(error)))
   if (route.name === 'home' && !menuNavigationRequested) {
     const defaultView = preferences.defaultView
     const section = defaultView === 'mind' ? 'notes' : defaultView
     await router.replace({ name: section !== 'home' && section !== 'dev-workbench' && router.hasRoute(section) ? section : 'projects' })
   }
-  await refresh()
+  if (!waitingForGuide.value) await refresh()
 }))
 </script>
 
@@ -376,7 +387,7 @@ onMounted(() => perform(async () => {
       :disabled="busy" @click="perform(recoverPendingOperation)">{{ $t('pageUi.checkPending') }}</ActionButton>
     <WorkspaceRouteSkeleton v-if="pendingSkeleton" desktop :route-name="pendingSkeleton" />
     <PageLoadingState v-else-if="activeSection === 'home' && busy" />
-    <div v-show="!pendingSkeleton" class="desktop-route-host">
+    <div v-if="!waitingForGuide" v-show="!pendingSkeleton" class="desktop-route-host">
     <DevWorkbench
       v-if="DevWorkbench && activeSection === 'dev-workbench'"
       :connected="connected"

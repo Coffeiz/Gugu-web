@@ -160,7 +160,7 @@ export function desktopCorePreview(desktopRoot: string) {
           })
           await mkdir(directory, { recursive: true, mode: 0o700 })
           const host = await CoreHost.launch(artifact.node, artifact.entry, workspace.database!,
-            artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule, undefined, mediaToolsDirectory, workspace.uid, activeAccount === null)
+            artifact.manifest, undefined, filesRoot, artifact.workerEntry, artifact.agentRuntimeModule, undefined, mediaToolsDirectory, workspace.uid, activeAccount === null, true)
           if (host.ownerId !== workspace.uid) {
             await host.close()
             throw new DesktopError('startup_failed', '桌面文件目录账号与 Core 不一致')

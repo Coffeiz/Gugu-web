@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mindPreviewText } from '@/utils/mindReferences'
 import { Editor } from '@tiptap/core'
 import {
-  docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions, noteEditorOptions, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, splitMindTitleBody,
+  docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions, noteEditorOptions, noteSelectionContent, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, splitMindTitleBody,
 } from '@/composables/mind/useMindEditor'
 import type { MindDocNode } from '@/composables/mind/useMindEditor'
 
@@ -492,4 +492,17 @@ describe('ScopedHistory：undo/redo 按键不泄漏到浏览器文档级 undo �
     expect(editor.getText()).toContain('新输入')
     editor.destroy()
   })
+})
+
+
+it('单选 @ 卡片不提出修改，跨卡片选中文字仍可提出修改', () => {
+  const editor = new Editor({ extensions: mindExtensions(), content: markdownToDoc('甲[[project:7|方案]]乙') })
+  try {
+    editor.commands.setNodeSelection(2)
+    expect(noteSelectionContent(editor.state)).toBeNull()
+    editor.commands.setTextSelection({ from: 2, to: 3 })
+    expect(noteSelectionContent(editor.state)).toBeNull()
+    editor.commands.setTextSelection({ from: 1, to: 4 })
+    expect(noteSelectionContent(editor.state)).toBe('甲\uFFFC乙')
+  } finally { editor.destroy() }
 })

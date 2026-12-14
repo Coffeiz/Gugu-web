@@ -848,6 +848,7 @@
     "layer": "L2",
     "purpose": "postgres"
   },
+  "tests/onboarding/desktop-examples.test.ts": {"markers": [], "layer": "L2", "purpose": "contract"},
   "tests/onboarding/state-store.test.ts": {
     "markers": [
       "external_service"

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getLocale } from '@/i18n'
+import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import type { DesktopOnboardingState } from '@gugu/core/desktop'
 import { setOnboardingGuideState } from '@/composables/onboarding/useOnboardingGuide'
@@ -9,12 +11,35 @@ import { desktopData } from '@desktop/bridge/bridge'
 const { t } = useI18n()
 
 defineProps<{ connected: boolean; busy: boolean }>()
-defineEmits<{ openAppearance: []; refresh: [] }>()
+const emit = defineEmits<{ openAppearance: []; refresh: [] }>()
 
 const onboarding = ref<DesktopOnboardingState | null>(null)
 const onboardingStatus = ref('正在读取…')
 const checkingSandbox = ref(false)
 const sandboxStatus = ref('')
+
+const changingExamples = ref(false)
+const exampleStatus = ref('')
+
+async function changeExamples(action: 'seed' | 'clear') {
+  if (changingExamples.value) return
+  changingExamples.value = true
+  try {
+    if (action === 'clear' && !await confirmDialog({
+      title: t('pageUi.clearExamples'), message: t('pageUi.clearExamplesConfirm'),
+      tone: 'danger', confirmText: t('pageUi.clearExamples'),
+    })) return
+    const state = await desktopData.onboarding({ exampleAction: action, exampleLocale: getLocale() })
+    exampleStatus.value = action === 'clear'
+      ? t('pageUi.examplesRemoved', { count: state.seed.removed })
+      : t(state.seed.existing ? 'pageUi.examplesExist' : 'pageUi.examplesCreated')
+    emit('refresh')
+  } catch {
+    exampleStatus.value = t('pageUi.examplesError')
+  } finally {
+    changingExamples.value = false
+  }
+}
 
 async function checkSandbox() {
   checkingSandbox.value = true
@@ -77,6 +102,9 @@ onMounted(async () => {
       <section class="dev-tool" aria-labelledby="desktop-onboarding">
         <h2 id="desktop-onboarding">{{ $t('pageUi.onboardingStatus') }}</h2>
         <ActionButton fit @click="reopenGuide">{{ $t('pageUi.reopenOnboarding') }}</ActionButton>
+        <ActionButton fit variant="secondary" :disabled="busy || changingExamples" @click="changeExamples('seed')">{{ t('pageUi.seedExamples') }}</ActionButton>
+        <ActionButton fit variant="danger" :disabled="busy || changingExamples" @click="changeExamples('clear')">{{ t('pageUi.clearExamples') }}</ActionButton>
+        <p v-if="exampleStatus" role="status">{{ exampleStatus }}</p>
         <p v-if="!onboarding">{{ onboardingStatus }}</p>
         <p v-else-if="!onboarding.guide.enabled">{{ $t('pageUi.onboardingDisabled') }}</p>
         <p v-else-if="onboarding.guide.completed_at">{{ $t('pageUi.onboardingComplete') }}</p>

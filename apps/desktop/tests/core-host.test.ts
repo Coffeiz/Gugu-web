@@ -2185,6 +2185,31 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         .resolves.toMatchObject({ timezone: null, customReplyStyle: null })
     } finally { await host.close() }
   })
+  it('本地新库引导完成后重启不重复创建，开发清理后重开引导也不补种', async () => {
+    const database = join(directory(), 'core.db')
+    const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')
+    const owner = randomUUID()
+    const launch = (dev: boolean) => CoreHost.launch(process.execPath, entry, database, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, owner, true, dev)
+    let host = await launch(false)
+    try {
+      const onboarding = workspaceHandlers(host, async () => null)['gugu:onboarding:state:get']!
+      expect(await onboarding()).toMatchObject({ seed: { pending: true } })
+      await onboarding({ dismissed: true, exampleLocale: 'en-US' })
+      await expect(onboarding({ exampleAction: 'clear' })).rejects.toThrow()
+    } finally { await host.close() }
+    host = await launch(true)
+    try {
+      const onboarding = workspaceHandlers(host, async () => null)['gugu:onboarding:state:get']!
+      expect(await host.request('calendar.list')).toMatchObject([{ title: 'Review upcoming plans' }])
+      expect(await host.request('mind.notes.list')).toHaveLength(2)
+      expect(await onboarding({ exampleAction: 'clear' })).toMatchObject({ seed: { removed: 4 } })
+      await onboarding(undefined, true)
+      await onboarding({ dismissed: true, exampleLocale: 'zh-CN' })
+      expect(await host.request('mind.notes.list')).toEqual([])
+      expect(await host.request('calendar.list')).toEqual([])
+    } finally { await host.close() }
+  })
   it('引导状态经具名 IPC 从正式 SQLite 读取，并按 owner 当前状态计算展示条件', async () => {
     const root = directory(), database = join(root, 'core.db')
     const entry = resolve(import.meta.dirname, '../../../packages/core/dist/runtime/transport/stdio.js')

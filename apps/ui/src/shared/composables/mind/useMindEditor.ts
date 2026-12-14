@@ -25,7 +25,7 @@ export { MIND_REF_RE } from '@/utils/mindReferences'
  * UI 触发键是 `@`（原 `[[`，2026-07-10 改），只是触发键，写进存储的仍是 `[[...]]`。
  */
 import { Extension, Node, mergeAttributes } from '@tiptap/core'
-import { Plugin, TextSelection } from '@tiptap/pm/state'
+import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { TableKit } from '@tiptap/extension-table'
 import { Lexer, type Tokens } from 'marked'
 import { Blockquote } from '@tiptap/extension-blockquote'
@@ -852,4 +852,13 @@ export function mindExtensions(placeholder = '写点什么…') {
     Placeholder.configure({ placeholder }),
     ScopedHistory,
   ]
+}
+
+
+/** 单独选中引用卡片时没有可供修改的文字。混合选区保留引用占位符。 */
+export function noteSelectionContent({ doc, selection }: EditorState): string | null {
+  const { from, to } = selection
+  if (selection.empty) return null
+  const content = doc.textBetween(from, to, '\n', '\uFFFC')
+  return /[^\s\uFFFC]/u.test(content) ? content : null
 }

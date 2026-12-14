@@ -1,9 +1,9 @@
-import { sql, type Kysely } from 'kysely'
+import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { normalizeOnboardingState, type OnboardingStore } from './state.js'
 
 /** 单个 owner 的状态读写在同一数据库事务内完成。 */
-export function createKyselyOnboardingStore<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite', options: { enableNewGuide?: boolean } = {}): OnboardingStore {
+export function createKyselyOnboardingStore<DB>(db: Kysely<DB>, backend: 'postgres' | 'sqlite', options: { enableNewGuide?: boolean; beforeSave?: (tx: Transaction<DB>, patch: Record<string, unknown>) => Promise<void> } = {}): OnboardingStore {
   const ownerKey = (ownerId: string) => {
     const id = dataContext(ownerId).ownerId
     return backend === 'sqlite' ? id.replaceAll('-', '') : id
@@ -26,6 +26,7 @@ export function createKyselyOnboardingStore<DB>(db: Kysely<DB>, backend: 'postgr
       const state = normalizeOnboardingState(typeof raw === 'string' ? JSON.parse(raw) : raw)
       if (!patch) return state
       const next = normalizeOnboardingState({ ...state, guide: { ...(state.guide as Record<string, unknown>), ...patch } })
+      await options.beforeSave?.(tx, patch)
       const encoded = JSON.stringify(next)
       if (backend === 'postgres') {
         await sql`UPDATE onboarding_state SET state=${encoded}::json,updated_at=CURRENT_TIMESTAMP WHERE user_id=${owner}`.execute(tx)

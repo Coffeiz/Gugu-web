@@ -188,7 +188,7 @@ import {
   PhAt, PhCaretLeft, PhCheckSquare, PhCode, PhCodeBlock, PhLink, PhListBullets, PhListNumbers,
   PhMinus, PhPlus, PhQuotes, PhTable, PhTextAa, PhTextB, PhTextItalic, PhTextStrikethrough,
 } from '@phosphor-icons/vue'
-import { docToMarkdown, markdownToDoc, noteEditorOptions } from '@/composables/mind/useMindEditor'
+import { docToMarkdown, markdownToDoc, noteEditorOptions, noteSelectionContent } from '@/composables/mind/useMindEditor'
 import { useMindObjectPicker } from '@/composables/mind/useMindObjectPicker'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import ReferenceSuggestMenu from '@/components/common/content/ReferenceSuggestMenu.vue'
@@ -229,13 +229,14 @@ function readNoteSelection() {
   const ed = editor.value
   const source = props.selectionSource
   if (!ed?.isFocused || !source) return null
-  const { from, to, empty } = ed.state.selection
-  if (empty) return null
+  const content = noteSelectionContent(ed.state)
+  if (!content) return null
+  const { from, to } = ed.state.selection
   const rect = ed.view.coordsAtPos(from)
   return {
     position: { x: rect.left, y: rect.top },
     location: `编辑器位置 ${from}–${to}${source.revision ? '，已保存版本 ' + source.revision : ''}`,
-    content: ed.state.doc.textBetween(from, to, '\n', '\uFFFC'),
+    content,
     unsaved: true,
     version: source.version,
     resolve: () => ({ type: 'canvas_note' as const, id: source.id, label: source.label }),

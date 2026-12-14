@@ -539,3 +539,42 @@ it('桌面笔记和画布从本地历史撤销与重做，编辑区按键不发�
     cleanup()
   }
 })
+
+it('首次引导稍后再说也按当前语言播种，写入后才读取工作台', async () => {
+  const guide = { enabled: true, current_step: 'locale', completed_steps: [], dismissed: false, completed_at: null, should_show: true }
+  const clients = vi.fn(async () => ok([]))
+  const onboarding = vi.fn(async (patch?: Record<string, unknown>) => ok({
+    guide: { ...guide, ...patch, should_show: !patch?.dismissed }, seed: { pending: !patch },
+  }))
+  const { cleanup } = await mountShell('home', { clients, onboarding }, async () => [])
+  try {
+    await clickButton(document, i18n.global.t('onboardingUi.later'))
+    await vi.waitFor(() => expect(onboarding).toHaveBeenCalledWith(expect.objectContaining({ exampleLocale: 'zh-CN', dismissed: true }), undefined))
+    await vi.waitFor(() => expect(clients).toHaveBeenCalledOnce())
+    expect(clients.mock.invocationCallOrder[0]).toBeGreaterThan(onboarding.mock.invocationCallOrder[1]!)
+  } finally { cleanup() }
+})
+
+it('开发面板可以播种，取消清理不发送请求，确认后才清理', async () => {
+  const onboarding = vi.fn(async () => ok({ guide: { enabled: false }, seed: { removed: 4 } }))
+  const { host, cleanup } = await mountShell('home', { clients: async () => ok([]), onboarding }, async () => [])
+  try {
+    await clickButton(host, i18n.global.t('navigation.devWorkbench'))
+    await clickButton(host, '播种示例')
+    await vi.waitFor(() => expect(host.textContent).toContain('已创建示例'))
+    expect(onboarding).toHaveBeenCalledWith({ exampleAction: 'seed', exampleLocale: 'zh-CN' }, undefined)
+    await clickButton(host, '清理示例')
+    const cancel = await vi.waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>('.confirm-dialog-cancel')
+      expect(button).toBeTruthy()
+      return button!
+    })
+    cancel.click()
+    await vi.waitFor(() => expect(document.querySelector('.confirm-dialog')).toBeNull())
+    expect(onboarding).not.toHaveBeenCalledWith(expect.objectContaining({ exampleAction: 'clear' }), undefined)
+    await clickButton(host, '清理示例')
+    await vi.waitFor(() => expect(document.querySelector('.confirm-dialog')).toBeTruthy())
+    await clickButton(document.querySelector('.confirm-dialog')!, '清理示例')
+    await vi.waitFor(() => expect(host.textContent).toContain('已清理 4 条示例'))
+  } finally { cleanup() }
+})
