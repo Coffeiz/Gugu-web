@@ -4,9 +4,10 @@ import { createApp, nextTick } from 'vue'
 import ProfileDataPortabilityPane from '@/components/common/profile/ProfileDataPortabilityPane.vue'
 
 const mocks = vi.hoisted(() => ({
+  createExport: vi.fn(),
   importJobs: [] as Array<Record<string, unknown>>,
   listExports: vi.fn().mockResolvedValue([]),
-  downloadExport: vi.fn(),
+  createBrowserDownloadTicket: vi.fn(),
   listImports: vi.fn(),
   resumeImport: vi.fn(),
   deleteImport: vi.fn(),
@@ -15,9 +16,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/services/api', () => ({
   dataPortabilityApi: {
-    preview: vi.fn().mockResolvedValue({ categories: {}, format_version: '1.0' }),
+    createExport: mocks.createExport,
+    preview: vi.fn().mockResolvedValue({ categories: {
+      projects: { count: 1 }, files: { bytes: 12 }, conversations: { bytes: 30 }, drafts: { bytes: 8 },
+    }, format_version: '1.0' }),
     listExports: mocks.listExports,
-    downloadExport: mocks.downloadExport,
+    createBrowserDownloadTicket: mocks.createBrowserDownloadTicket,
     listImports: mocks.listImports,
     resumeImport: mocks.resumeImport,
     deleteImport: mocks.deleteImport,
@@ -25,7 +29,7 @@ vi.mock('@/services/api', () => ({
 }))
 
 vi.mock('@/composables/core/useConfirmDialog', () => ({ confirmDialog: mocks.confirm }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string, args?: { size?: string }) => args?.size ?? key }) }))
 
 let app: ReturnType<typeof createApp> | undefined
 let host: HTMLDivElement | undefined
@@ -88,27 +92,64 @@ describe('数据迁移导入任务历史', () => {
   })
 })
 
-it('按已写入的分块显示下载进度，保存成功后恢复下载按钮', async () => {
+it('即使支持保存选择器，也只触发同源浏览器下载，凭证不进入链接', async () => {
   mocks.listExports.mockResolvedValueOnce([{ id: 'export', status: 'ready', download_available: true }])
-  const writer = { write: vi.fn(), close: vi.fn(), abort: vi.fn() }
-  vi.stubGlobal('showSaveFilePicker', async () => ({ createWritable: async () => writer }))
+  const picker = vi.fn()
+  vi.stubGlobal('showSaveFilePicker', picker)
+  const path = '/api/v1/data-portability/exports/export/download/browser'
+  mocks.createBrowserDownloadTicket.mockResolvedValueOnce({ url: 'https://example.invalid' + path + '?unused=1' })
+  const links: HTMLAnchorElement[] = []
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    links.push(this)
+  })
   try {
-    let controller!: ReadableStreamDefaultController<Uint8Array>
-    const body = new ReadableStream<Uint8Array>({ start(c) { controller = c } })
-    mocks.downloadExport.mockResolvedValueOnce(new Response(body, { headers: { 'Content-Length': '4' } }))
     const root = mountPane()
     await flushUi()
     const button = root.querySelector<HTMLButtonElement>('.data-job-actions .pm-save-btn')!
     button.click()
-    controller.enqueue(new Uint8Array(2))
-    await vi.waitFor(() => expect(root.textContent).toContain('2 B / 4 B (50%)'))
-    expect(button.disabled).toBe(true)
-    controller.enqueue(new Uint8Array(2))
-    controller.close()
-    await vi.waitFor(() => expect(button.disabled).toBe(false))
-    expect(writer.close).toHaveBeenCalledOnce()
-    expect(root.textContent).not.toContain('50%')
+    button.click()
+    await flushUi()
+    expect(mocks.createBrowserDownloadTicket).toHaveBeenCalledWith('export')
+    expect(picker).not.toHaveBeenCalled()
+    expect(links).toHaveLength(1)
+    expect(links[0]!.href).toBe(window.location.origin + path)
+    expect(links[0]!.hasAttribute('download')).toBe(true)
+    expect(links[0]!.isConnected).toBe(false)
+    expect(button.disabled).toBe(false)
   } finally {
+    click.mockRestore()
     vi.unstubAllGlobals()
   }
+})
+
+it('下载凭证过期时提示错误并允许重试', async () => {
+  mocks.listExports.mockResolvedValueOnce([{ id: 'export', status: 'ready', download_available: true }])
+  mocks.createBrowserDownloadTicket.mockRejectedValueOnce(new Error('归档已过期'))
+  const root = mountPane()
+  await flushUi()
+  const button = root.querySelector<HTMLButtonElement>('.data-job-actions .pm-save-btn')!
+  button.click()
+  await flushUi()
+  expect(root.textContent).toContain('归档已过期')
+  expect(button.disabled).toBe(false)
+})
+
+
+it('文件开关合计项目、文件库与附件，关闭时保留对话及草稿类别', async () => {
+  const root = mountPane()
+  await flushUi()
+  const total = () => root.querySelector('.data-summary-total')?.textContent
+  const [files, drafts] = root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+  expect(total()).toBe('50 B')
+  drafts.click()
+  await flushUi()
+  expect(total()).toBe('42 B')
+  drafts.click()
+  files.click()
+  await flushUi()
+  expect(total()).toBe('0 B')
+  expect(root.querySelector('.data-option')?.textContent).toContain('50 B')
+  root.querySelector<HTMLButtonElement>('.pm-save-btn')!.click()
+  await flushUi()
+  expect(mocks.createExport).toHaveBeenCalledWith(['projects', 'conversations', 'drafts'], expect.any(String))
 })

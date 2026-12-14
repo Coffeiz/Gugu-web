@@ -1,6 +1,6 @@
 {
   "name": "gugu-web-workspace",
-  "version": "1.7.12",
+  "version": "1.7.13",
   "private": true,
   "packageManager": "pnpm@10.15.0",
   "engines": {

@@ -281,18 +281,6 @@ export const dataPortabilityApi = {
   rollbackImport: (jobId: string, idempotencyKey: string) =>
     post<DataImportJob>(`/data-portability/imports/${encodeURIComponent(jobId)}/rollback`, { idempotency_key: idempotencyKey }),
   recoverImport: (jobId: string) => post<DataImportJob>(`/data-portability/imports/${encodeURIComponent(jobId)}/recover`),
-  async downloadExport(jobId: string): Promise<Response> {
-    const headers: Record<string, string> = {}
-    const response = await fetch(`${BASE_URL}/data-portability/exports/${encodeURIComponent(jobId)}/download`, {
-      headers, credentials: 'include', cache: 'no-store',
-    })
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}))
-      const detail = typeof body.detail === 'string' ? body.detail : i18n.global.t('errors.http', { status: response.status })
-      throw new Error(detail)
-    }
-    return response
-  },
 }
 
 export function uploadDirectWithProgress(url: string, file: File, onProgress: (p: number) => void): Promise<void> {

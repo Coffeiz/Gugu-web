@@ -225,7 +225,7 @@ async def test_chat_attachments_are_scoped_by_owned_parent_and_referenced_drafts
     count = await write_record_stream(
         stream, db, user_id=user_a.id, origin_id=origin_id,
         identities=identities, spec=attachment_spec,
-        selected_categories={"conversations", "drafts"},
+        selected_categories={"conversations", "drafts", "files"},
     )
     lines = [json.loads(line) for line in stream.getvalue().splitlines()]
     exported_ids = {item["portable_id"] for item in lines}
@@ -305,7 +305,15 @@ async def test_export_shared_content_keeps_each_attachment_readable(
     session = ConversationSession(user_id=user_a.id, title="测试", source="web")
     db.add(session)
     await db.flush()
-    payloads = {"a": b"abc", "b": b"abc", "c": b"xyz"}
+    project = Project(user_id=user_a.id, name="项目")
+    db.add(project)
+    await db.flush()
+    db.add_all([
+        File(user_id=user_a.id, project_id=project.id, display_name="项目文件", ext="md",
+             storage_key="project/a", size_bytes=3),
+        File(user_id=user_a.id, display_name="个人文件", ext="md", storage_key="personal/a", size_bytes=3),
+    ])
+    payloads = {"a": b"abc", "b": b"abc", "c": b"xyz", "project/a": b"prj", "personal/a": b"lib"}
     for index, key in enumerate(("a", "a", "b", "c")):
         message = ConversationMessage(session_id=session.id, role="user", content="附件")
         db.add(message)
@@ -336,7 +344,7 @@ async def test_export_shared_content_keeps_each_attachment_readable(
     if identity_map is not None:
         request.addfinalizer(identity_map.close)
     _, _, producers = await build_record_producers(
-        db, user_id=user_a.id, selected_categories={"conversations"}, identity_map=identity_map,
+        db, user_id=user_a.id, selected_categories={"projects", "conversations", "files"}, identity_map=identity_map,
     )
     outputs = {}
     for producer in producers:
@@ -344,6 +352,8 @@ async def test_export_shared_content_keeps_each_attachment_readable(
         await producer.write(stream)
         outputs[producer.path] = stream.getvalue()
     path = "assets/chat/chat_attachment.bin"
+    assert preview["categories"]["files"]["bytes"] == 6
+    assert outputs["assets/files/file.bin"] in (b"prjlib", b"libprj")
     assert outputs[path] == b"abcxyz"
     records = outputs["records/conversations/attachments.jsonl"].splitlines()
     with zipfile.ZipFile(io.BytesIO(), "w") as archive:
@@ -357,3 +367,44 @@ async def test_export_shared_content_keeps_each_attachment_readable(
     payloads["b"] = b"bad"
     with pytest.raises(ValueError, match="发生变化"):
         await next(p for p in producers if p.path == path).write(io.BytesIO())
+
+
+@pytest.mark.asyncio
+async def test_without_files_preserves_project_message_and_draft_text(db, user_a, monkeypatch):
+    session = ConversationSession(user_id=user_a.id, title="会话", source="web")
+    project = Project(user_id=user_a.id, name="项目")
+    db.add_all([session, project])
+    await db.flush()
+    message = ConversationMessage(
+        session_id=session.id, role="user", content="正文", files=[{"attach_id": "attached-a"}],
+        references_json=[{"type": "file", "id": 1}],
+    )
+    db.add(message)
+    await db.flush()
+    db.add_all([
+        File(user_id=user_a.id, project_id=project.id, display_name="项目文件", ext="md", storage_key="project/a"),
+        File(user_id=user_a.id, display_name="个人文件", ext="md", storage_key="personal/a"),
+        ChatAttachment(attach_id="attached-a", user_id=user_a.id, message_id=message.id,
+                       storage_key="chat/a", state="attached", size=3),
+        ChatAttachment(attach_id="draft-a", user_id=user_a.id, storage_key="chat/b", state="draft", size=3),
+        ConversationPendingQueue(user_id=user_a.id, queue_id="queue", session_id=session.id,
+            items=[{"key": "draft", "text": "草稿", "attachments": [{"attach_id": "draft-a"}]}]),
+    ])
+    await db.flush()
+    monkeypatch.setattr("app.services.storage.get_storage", lambda: pytest.fail("关闭文件后不应读取存储"))
+    _, _, producers = await build_record_producers(
+        db, user_id=user_a.id, selected_categories={"projects", "conversations", "drafts"},
+    )
+    records = {}
+    for producer in producers:
+        assert not producer.path.startswith(("assets/", "records/files/"))
+        assert not producer.path.endswith("attachments.jsonl")
+        stream = io.BytesIO()
+        await producer.write(stream)
+        records[producer.path] = [json.loads(line)["fields"] for line in stream.getvalue().splitlines()]
+    assert records["records/projects.jsonl"][0]["name"] == "项目"
+    fields = records["records/conversations/messages.jsonl"][0]
+    assert fields["content"] == "正文"
+    assert not fields.get("files") and not fields.get("references")
+    draft = records["records/conversations/drafts.jsonl"][0]["items"][0]
+    assert draft["text"] == "草稿" and not draft["attachments"]
