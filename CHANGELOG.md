@@ -7,6 +7,52 @@
 
 ## [Unreleased]
 
+## [1.7.13] - 2026-12-14
+
+### What's New
+
+#### New Features
+
+- None.
+
+#### Improvements
+
+- Web exports now use the browser download manager so you can track downloads after closing the page.
+
+#### Fixes
+
+- None.
+
+#### Contributors
+
+- Thank you to [@Coffeiz](https://github.com/Coffeiz) for contributing these changes.
+
+#### Feedback & Issue Reporters
+
+- None.
+
+### 更新内容
+
+#### 新功能
+
+- 暂无。
+
+#### 改进
+
+- 网页导出的归档交由浏览器下载，可在下载列表查看进度，关闭页面后仍可继续下载。
+
+#### 修复
+
+- 暂无。
+
+#### 贡献者
+
+- 感谢 [@Coffeiz](https://github.com/Coffeiz) 参与这些改动。
+
+#### 反馈与问题报告
+
+- 暂无。
+
 ## [1.7.12] - 2026-12-14
 
 ### What's New
