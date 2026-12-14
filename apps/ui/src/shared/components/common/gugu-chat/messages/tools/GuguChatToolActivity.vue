@@ -38,10 +38,16 @@
         {{ t('chatUi.viewedImages', { count: images.length }) }}
         <FlipChevron :open="imagesOpen" :size="10" :transition="chevronTransition" aria-hidden="true" />
       </button>
-      <div v-if="imagesOpen" class="viewed-strip">
-        <GuguChatViewedImage v-for="({ id, file }, index) in images" :key="id" :file="file" :index="index + 1"
-          @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)" />
-      </div>
+      <Transition name="activity-expand">
+        <div v-if="imagesOpen" class="activity-reveal">
+          <div class="activity-details">
+            <div class="viewed-strip">
+              <GuguChatViewedImage v-for="({ id, file }, index) in images" :key="id" :file="file" :index="index + 1"
+                @open-file="$emit('openFile', $event)" @reference-click="$emit('referenceClick', $event)" />
+            </div>
+          </div>
+        </div>
+      </Transition>
     </div>
   </section>
 </template>
@@ -253,7 +259,7 @@ onScopeDispose(() => {
 .activity-reveal { display: grid; grid-template-rows: 1fr; contain: inline-size; }
 .activity-details { min-height: 0; overflow: hidden; }
 /* 行间距随裁剪层一起收起。 */
-.activity-details > :first-child { margin-block-start: 5px; }
+.activity-timeline .activity-details > :first-child { margin-block-start: 5px; }
 .activity-expand-enter-active, .activity-expand-leave-active {
   transition: grid-template-rows var(--motion-hover-card) var(--motion-ease-emphasis),
     opacity var(--motion-hover-card) var(--motion-ease-standard);
