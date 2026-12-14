@@ -411,8 +411,13 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
     isGranted: expect.any(Function), request: expect.any(Function),
   })
   state.events.get(channels.panelReady)!(panel.sender())
+  expect(panel.focus).not.toHaveBeenCalled()
   state.events.get(channels.panelEntered)!(panel.sender())
+  expect(panel.focus).toHaveBeenCalledOnce()
+  expect(main.focus).not.toHaveBeenCalled()
   panel.focus.mockClear()
+  state.events.get(channels.panelEntered)!(panel.sender())
+  expect(panel.focus).not.toHaveBeenCalled()
   const originalFrame = panel.getBounds()
 
   expect(panel.parent).toBeNull()

@@ -5,7 +5,6 @@ export interface FloatingChatPlatform {
   configureWindow?(window: BrowserWindow): void
   preventActivation?(window: BrowserWindow): void
   setGlass?(window: BrowserWindow, enabled: boolean): boolean
-  canFocus(detached: boolean): boolean
   watchFullscreen?(onChange: (bounds?: Rectangle) => void): () => void
 }
 

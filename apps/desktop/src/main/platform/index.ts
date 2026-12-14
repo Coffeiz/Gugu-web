@@ -9,7 +9,7 @@ const developmentPlatform: DesktopPlatform = {
   windowMaterial: {},
   mainWindowOptions: { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 16 } },
   microphone: { isGranted: () => true, request: async () => true },
-  createFloatingChat: () => ({ windowOptions: {}, canFocus: () => true }),
+  createFloatingChat: () => ({ windowOptions: {} }),
 }
 
 export function desktopPlatform(): DesktopPlatform {

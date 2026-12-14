@@ -23,7 +23,6 @@ export const windowsPlatform: DesktopPlatform = {
       window.setBackgroundColor('#00000000')
       return false
     },
-    canFocus: () => true,
     watchFullscreen: watchWindowsFullscreen,
   }),
 }

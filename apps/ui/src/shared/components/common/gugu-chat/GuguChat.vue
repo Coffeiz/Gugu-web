@@ -428,7 +428,11 @@ function closeForHandoff(save: (state: ChatHandoff) => void) {
 function onChatEntered(element: Element) {
   if (!open.value) return
   if (props.standalone && element instanceof HTMLElement) {
-    if (!element.contains(document.activeElement)) element.focus({ preventScroll: true })
+    const active = document.activeElement
+    if (active === document.body || active === element || !active) {
+      if (composerRef.value) composerRef.value.focus()
+      else element.focus({ preventScroll: true })
+    }
     emit('entered')
   }
   animateGreeting(() => open.value)

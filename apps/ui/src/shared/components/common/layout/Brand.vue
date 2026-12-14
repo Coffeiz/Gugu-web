@@ -60,20 +60,20 @@ withDefaults(defineProps<{
 .brand-mark-mask {
   width: 100%;
   height: 100%;
-  -webkit-mask-image: url('../../../../../public/brand/bird-solid.svg');
-  mask-image: url('../../../../../public/brand/bird-solid.svg');
+  -webkit-mask-image: url('/brand/bird-solid.svg');
+  mask-image: url('/brand/bird-solid.svg');
 }
 
 .brand-wordmark-mask {
   width: 100%;
   height: 100%;
-  -webkit-mask-image: url('../../../../../public/brand/wordmark.svg');
-  mask-image: url('../../../../../public/brand/wordmark.svg');
+  -webkit-mask-image: url('/brand/wordmark.svg');
+  mask-image: url('/brand/wordmark.svg');
 }
 
 .brand-wordmark-mask--auth {
-  -webkit-mask-image: url('../../../../../public/brand/wordmark-login.svg');
-  mask-image: url('../../../../../public/brand/wordmark-login.svg');
+  -webkit-mask-image: url('/brand/wordmark-login.svg');
+  mask-image: url('/brand/wordmark-login.svg');
 }
 
 .brand-content {

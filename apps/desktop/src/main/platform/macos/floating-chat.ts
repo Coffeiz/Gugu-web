@@ -26,7 +26,5 @@ export function createMacFloatingChat(preload: string): FloatingChatPlatform {
     },
     preventActivation,
     setGlass: setChatFabGlass ? (window, enabled) => setChatFabGlass(window.getNativeWindowHandle(), enabled) : undefined,
-    // 聚焦独立浮窗可能同时激活主窗，独立模式由用户直接操作浮窗时聚焦。
-    canFocus: detached => !detached,
   }
 }

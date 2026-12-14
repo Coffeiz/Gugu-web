@@ -346,8 +346,7 @@ export function registerChatFabWindow(options: {
   function focusPanel() {
     if (!panel || !panelEntered || !panelFocusRequested || mode === 'dragging' || !panel.isVisible()) return
     panelFocusRequested = false
-    if (platform.canFocus(mode === 'detached')) panel.focus()
-    else panel.moveTop()
+    panel.focus()
   }
 
   function syncPanelWindow() {
