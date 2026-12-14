@@ -12,6 +12,12 @@ type Payload = Record<string, unknown>
 export function createPostgresImInbox(pool: Pick<Pool, 'query' | 'connect'>, secretKey: string) {
   const store = createPostgresInboundStore(pool)
   const envelope = createImInboundEnvelope(secretKey)
+  let arrival = new AbortController()
+  function wake() {
+    const previous = arrival
+    arrival = new AbortController()
+    previous.abort()
+  }
   async function enqueue(binding: NodeImBotBinding, payload: Payload, client: Pick<Pool, 'query'> = pool): Promise<string | null> {
     const serialized = JSON.stringify(payload)
     if (Buffer.byteLength(serialized) > 1_048_576) throw new NodeImInboxError('invalid_input')
@@ -20,7 +26,9 @@ export function createPostgresImInbox(pool: Pick<Pool, 'query' | 'connect'>, sec
     const result = await store.recordInbound({ ownerId: binding.ownerId, connectionId: binding.botId, platform: binding.platform,
       eventKey: String(sealed.message_id), groupId: sealed.chat_type === 'group' ? String(sealed.chat_id) : null, payload: serialized }, client)
     if (result.status === 'unbound') throw new NodeImInboxError('invalid_input')
-    return result.status === 'queued' ? result.id : null
+    if (result.status !== 'queued') return null
+    if (client === pool) wake()
+    return result.id
   }
   function telegram(binding: NodeImBotBinding, previous: Pick<GatewayInbox, 'cursor'>): GatewayInbox {
     if (binding.platform !== 'telegram') throw new NodeImInboxError('invalid_input')
@@ -33,7 +41,7 @@ export function createPostgresImInbox(pool: Pick<Pool, 'query' | 'connect'>, sec
       async commit(updateId, payload) {
         if (!Number.isSafeInteger(updateId) || updateId < 0) throw new TypeError('Telegram 事件 ID 无效')
         const sealed = payload ? envelope.sealAdmitted(binding, payload) : null
-        await withPostgresTransaction(pool, async client => {
+        const inserted = await withPostgresTransaction(pool, async client => {
           const bot = await client.query(`SELECT 1 FROM user_bots
             WHERE user_id=$1 AND id=$2 AND platform='telegram' FOR SHARE`, [binding.ownerId, binding.botId])
           if (bot.rowCount !== 1) throw new NodeImInboxError('invalid_input')
@@ -41,8 +49,10 @@ export function createPostgresImInbox(pool: Pick<Pool, 'query' | 'connect'>, sec
             VALUES ($1,$2,$3) ON CONFLICT (user_id,bot_id) DO UPDATE SET update_id=EXCLUDED.update_id
             WHERE gugu_im_telegram_cursors.update_id < EXCLUDED.update_id RETURNING update_id`,
           [binding.ownerId, binding.botId, updateId])
-          if (advanced.rowCount && sealed) await enqueue(binding, sealed, client)
+          return advanced.rowCount && sealed ? enqueue(binding, sealed, client) : null
         })
+        // 游标和消息必须一起提交成功，唤醒后消费者才能读到新行。
+        if (inserted) wake()
       },
     }
   }
@@ -50,8 +60,16 @@ export function createPostgresImInbox(pool: Pick<Pool, 'query' | 'connect'>, sec
     const queue: StreamQueue = {
       async claimStale() { return [] },
       async consume(count, blockMs) {
+        // 查询前记录当前信号，避免查询尚未返回时错过入站通知。跨进程写入仍由定时扫描发现。
+        const next = arrival.signal
         const rows = await store.listClaimable(count)
-        if (!rows.length) await delay(blockMs, undefined, { signal })
+        if (rows.length) return rows
+        try {
+          await delay(blockMs, undefined, { signal: AbortSignal.any([signal, next]) })
+        } catch (error) {
+          if (signal.aborted || !next.aborted) throw error
+          return store.listClaimable(count)
+        }
         return rows
       },
       // 唯一确认操作在 settleInbound 中执行。

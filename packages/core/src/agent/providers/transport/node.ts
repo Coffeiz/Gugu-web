@@ -87,10 +87,27 @@ export function createNodeProviderTransportFactory(options: NodeProviderTranspor
   } }
 }
 
+type TunnelOptions = { openTunnel?: () => Promise<import('node:net').Socket> }
+
+// 交给 Node Agent 管理空闲连接。仅缺少匹配的空闲连接时才建立 CONNECT。
+function pooledTunnelAgent(secure: boolean) {
+  const limits = { keepAlive: true, maxFreeSockets: 2, timeout: 30_000 }
+  const agent = secure ? new HttpsAgent(limits) : new HttpAgent(limits)
+  agent.createConnection = (options, callback) => {
+    const open = (options as TunnelOptions).openTunnel
+    if (!open || !callback) throw new ProviderError('input_rejected')
+    void open().then(socket => callback(null, socket), error => callback(error, undefined!))
+    return undefined
+  }
+  return agent
+}
+
 /** Node专属入口显式加载；portable Provider索引不依赖Node HTTP/DNS模块。 */
 export class NodeProviderTransport implements ProviderTransport {
   readonly #http: HttpAgent
   readonly #https: HttpsAgent
+  readonly #proxyHttp = pooledTunnelAgent(false)
+  readonly #proxyHttps = pooledTunnelAgent(true)
   readonly #closing = new AbortController()
   readonly #limits = new Map<string, { active: number; queue: Set<() => void> }>()
   #closed = false
@@ -103,7 +120,7 @@ export class NodeProviderTransport implements ProviderTransport {
     const limits = { keepAlive: true, timeout: options.idleTimeoutMs ?? 600_000, maxSockets: options.maxSockets ?? 32, maxFreeSockets: 8 }
     this.#http = new HttpAgent(limits)
     this.#https = new HttpsAgent({ ...limits, ...(options.ca ? { ca: options.ca } : {}) })
-    for (const agent of [this.#http, this.#https]) {
+    for (const agent of [this.#http, this.#https, this.#proxyHttp, this.#proxyHttps]) {
       const getName = agent.getName.bind(agent)
       agent.getName = options => `${getName(options)}:${String((options as typeof options & { pinnedAddress?: string }).pinnedAddress ?? '')}`
     }
@@ -181,11 +198,22 @@ export class NodeProviderTransport implements ProviderTransport {
     const release = await this.#acquire(url.origin, signal)
     report({ poolWaitMs: performance.now() - poolStarted })
     try {
-    const tunnelStarted = performance.now()
-    const tunnel = proxy ? await openProxyTunnel(proxy, target, url, signal, { resolve: this.options.resolveProxy ? undefined : this.options.resolve, timeoutMs: this.options.connectTimeoutMs, ca: this.options.ca, useHostname: proxyResolvesTarget }) : null
-    if (tunnel) report({ proxyTunnelMs: performance.now() - tunnelStarted })
+    const openTunnel = proxy ? async () => {
+      const tunnelStarted = performance.now()
+      const socket = await openProxyTunnel(proxy, target, url, signal, {
+        resolve: this.options.resolveProxy ? undefined : this.options.resolve,
+        timeoutMs: this.options.connectTimeoutMs, ca: this.options.ca, useHostname: proxyResolvesTarget,
+      })
+      report({ proxyTunnelMs: performance.now() - tunnelStarted })
+      if (signal.aborted) { socket.destroy(); throw new ProviderError('cancelled') }
+      return socket
+    } : undefined
+    // 连接池不跨传输实例。代理地址、身份或证书变化后不得复用原连接。
+    const pooled = proxy && input.reuseProxyTunnel ? (secure ? this.#proxyHttps : this.#proxyHttp) : undefined
+    const identity = pooled ? createHash('sha256').update(JSON.stringify([proxy?.url, proxy?.authorization, proxy?.ca])).digest('hex') : ''
+    const tunnel = openTunnel && !pooled ? await openTunnel() : null
     const proxyAgent = tunnel ? secure ? new HttpsAgent({ keepAlive: false }) : new HttpAgent({ keepAlive: false }) : null
-    // 代理隧道按请求关闭；不把不同目标/身份的隧道放入同一个keepalive origin池。
+    // 未显式选择复用的请求保持一次性隧道。
     if (proxyAgent && tunnel) proxyAgent.createConnection = () => tunnel
     return await new Promise<ProviderHttpResponse>((resolve, reject) => {
       let requestStarted = false
@@ -194,8 +222,9 @@ export class NodeProviderTransport implements ProviderTransport {
       let failure: unknown = null
       const requestOptions = {
         method: input.method, headers, signal,
-        pinnedAddress: target.address,
-        agent: proxyAgent ?? (secure ? this.#https : this.#http),
+        pinnedAddress: pooled ? identity + '/' + (proxyResolvesTarget ? url.hostname : target.address) : target.address,
+        ...(pooled ? { openTunnel } : {}),
+        agent: pooled ?? proxyAgent ?? (secure ? this.#https : this.#http),
         // hostname、Host与TLS SNI仍取原域名，lookup只返回已经校验的固定地址。
         // 代理模式由隧道决定连接目标，权威解析模式使用已校验的 IP。
         ...(proxy ? {} : {
@@ -298,7 +327,7 @@ export class NodeProviderTransport implements ProviderTransport {
     })
     } catch (error) { release(); throw error }
   }
-  async close(): Promise<void> { this.#closed = true; this.#closing.abort(); this.#http.destroy(); this.#https.destroy() }
+  async close(): Promise<void> { this.#closed = true; this.#closing.abort(); this.#http.destroy(); this.#https.destroy(); this.#proxyHttp.destroy(); this.#proxyHttps.destroy() }
 }
 
 export function createNodeProviderTransport(options?: NodeProviderTransportOptions): NodeProviderTransport { return new NodeProviderTransport(options) }

@@ -114,6 +114,8 @@ export interface ProviderHttpRequest {
   readonly body?: JsonObject | Uint8Array | AsyncIterable<Uint8Array>
   readonly bodyLength?: number
   readonly timeoutMs?: number
+  /** 仅由使用独立传输实例的可信平台客户端开启。 */
+  readonly reuseProxyTunnel?: boolean
   readonly onTiming?: (timing: ProviderConnectionTiming) => void
   /** 只允许显式 local/ollama 的受信配置；普通 BYOK 不因此获得内网权限。 */
   readonly allowLocal?: boolean

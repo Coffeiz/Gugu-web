@@ -256,7 +256,7 @@ export function createPlatformConnections(options: {
         const lastAck=new Map<string,number>()
         connection = createQqConnection({ getAccessToken: signal => client.getAccessToken(signal), getGateway: (_token, signal) => client.getGateway(signal),
           openSocket: options.qqSocket, clock: options.clock, report: (event, error) => options.report?.(`qq-${event}`, error),
-          onEvent: async (kind, data, signal) => {
+          onEvent: async (kind, data, signal, queueMs = 0) => {
             assertAccepting()
             if (kind === 'INTERACTION_CREATE') {
               // 平台回执只确认收件。按钮授权和一次性消费仍由宿主处理。
@@ -268,7 +268,7 @@ export function createPlatformConnections(options: {
               return
             }
             // 记录可信收件时间，重投和媒体处理不能延长 QQ 被动回复的时限。
-            const receivedAtMs = now()
+            const receivedAtMs = now() - Math.round(queueMs)
             const parsed = parseQqMessage(kind, data, { botId: spec.id, ownerId: spec.owner })
             if (parsed && (parsed.payload.bot_mentioned || kind === 'GROUP_AT_MESSAGE_CREATE')
               && await handleDisabledGroup(parsed.payload, signal, async (id, authorize) =>
