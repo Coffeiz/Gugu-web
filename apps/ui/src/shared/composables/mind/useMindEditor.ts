@@ -215,12 +215,8 @@ function inlineToMd(nodes: MindDocNode[] = []): string {
 
 export function docToMarkdown(doc: MindDocNode | null | undefined): string {
   let result = ''
-  let firstReal = true
-  // 空段落＝用户敲了额外的回车专门空一行，不算独立的块——先攒着数量，等碰到下一个真实块
-  // （或者到文档结尾还没等到）时，一次性换算成该有的空行数：块间恒定 1 条空行（白送，
-  // 不需要额外的空段落），从第 2 条起才需要真的存一个空段落，所以 N 个连续空段落 = 在
-  // 白送的那条之外再叠 N 条 —— 结尾也按同一条规则算，不能因为"后面没有块了"就被吞掉
-  // （最初的写法是拼进上一块字符串再整体 trim()，结尾的空段落全被 trim 吃掉了，白做）。
+  let previousBlock: MindDocNode | undefined
+  // 相邻块只换行，每个空段落额外占一行。开头的空段落沿用原有忽略规则。
   let pendingBlank = 0
   for (const b of doc?.content ?? []) {
     if (b.type === 'paragraph' && !b.content?.length) { pendingBlank++; continue }
@@ -273,13 +269,16 @@ export function docToMarkdown(doc: MindDocNode | null | undefined): string {
       blockStr = inlineToMd(b.content)
     }
 
-    if (!firstReal) result += '\n\n' + '\n'.repeat(pendingBlank)
+    if (previousBlock) {
+      // 表格后至少空一行，避免 Markdown 阅读器把后续正文解析成表格行。
+      const blanks = previousBlock.type === 'table' ? Math.max(1, pendingBlank) : pendingBlank
+      result += '\n'.repeat(blanks + 1)
+    }
     result += blockStr
-    firstReal = false
+    previousBlock = b
     pendingBlank = 0   // 文档开头的空段落（前面还没有真实块）直接扔掉，不是"结尾"情形
   }
-  // 结尾一串空段落：前面必然已经有真实块（否则上面早被当成开头扔掉了），
-  // 同一条规则——白送 1 条 + 每个空段落再叠 1 条
+  // 末尾的换行符只结束当前行，额外的换行才表示空行。
   if (pendingBlank > 0 && result) result += '\n'.repeat(pendingBlank + 1)
   return result
 }
@@ -332,7 +331,6 @@ export function markdownToDoc(md: string | null | undefined): MindDocNode {
   let bullets: MindDocNode[] = []
   let orders: MindDocNode[] = []
   let quotes: MindDocNode[] = []
-  let blankRun = 0
   // 代码块围栏状态机：``` 之间一切原样照抄，空行/`#`/`-`/`>` 这些在代码里没有特殊含义，
   // 必须在「是不是空行」判断之前先检查，不然代码里的空行会被误当成分段信号。
   let inCode = false
@@ -352,13 +350,6 @@ export function markdownToDoc(md: string | null | undefined): MindDocNode {
     if (quotes.length) { content.push({ type: 'blockquote', content: quotes }); quotes = [] }
   }
   const flushGroups = () => { flushTasks(); flushBullets(); flushOrders(); flushQuotes() }
-  // 连续 N 条空行：第 1 条只是常规的块间分隔（默认就有，不用真的存一个空段落），从第 2 条
-  // 起，每多一条空行，多存一个空段落——对应 docToMarkdown 里追加 '\n' 那半边，两边对称
-  // 才能来回不丢。文档开头的空行前面没有块可"隔开"，不生成空段落（guard: content.length）。
-  const flushBlankRun = () => {
-    if (content.length) for (let i = 1; i < blankRun; i++) content.push({ type: 'paragraph' })
-    blankRun = 0
-  }
   const pushCodeBlock = () => {
     const node: MindDocNode = { type: 'codeBlock' }
     if (codeLang) node.attrs = { language: codeLang }
@@ -376,14 +367,17 @@ export function markdownToDoc(md: string | null | undefined): MindDocNode {
   for (let index = 0; index < lines.length; index++) {
     const raw = lines[index]!
     if (inCode) {
-      if (/^\s*```\s*$/.test(raw)) { flushGroups(); flushBlankRun(); pushCodeBlock(); inCode = false; continue }
+      if (/^\s*```\s*$/.test(raw)) { flushGroups(); pushCodeBlock(); inCode = false; continue }
       codeLines.push(raw)
       continue
     }
 
     const line = raw.replace(/\s+$/, '')
-    if (!line.trim()) { flushGroups(); blankRun++; continue }
-    flushBlankRun()
+    if (!line.trim()) {
+      flushGroups()
+      if (content.length && index < lines.length - 1) content.push({ type: 'paragraph' })
+      continue
+    }
 
     const fence = /^\s*```(\S*)\s*$/.exec(line)
     if (fence) { flushGroups(); inCode = true; codeLang = fence[1] || ''; continue }
@@ -448,7 +442,6 @@ export function markdownToDoc(md: string | null | undefined): MindDocNode {
   }
   if (inCode) pushCodeBlock()   // 文档以未闭合的代码围栏结尾，也把已攒的内容存下来，不能悄悄丢掉
   flushGroups()
-  flushBlankRun()   // 文档以空行结尾（结尾多打了几个回车）也要算数，不能只处理中间的
 
   if (!content.length) content.push({ type: 'paragraph' })
   return { type: 'doc', content }
@@ -560,7 +553,6 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
   let quotes: string[] = []
   let taskIdx = 0
   let lineUnit = 0
-  let blankRun = 0
   let inCode = false
   let codeLang = ''
   let codeLines: string[] = []
@@ -580,14 +572,6 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
     if (quotes.length) { out.push(`<blockquote class="np-quote">${quotes.join('')}</blockquote>`); quotes = [] }
   }
   const flushGroups = () => { flushTasks(); flushBullets(); flushOrders(); flushQuotes() }
-  // 跟 markdownToDoc 的 flushBlankRun 对称：连续 N 条空行，从第 2 条起每多一条渲染一个空段落
-  // 占位，data-line-unit 照样递增——保持跟编辑态「点哪行进编辑态就定位到哪行」的计数一致。
-  // 塞一个 &nbsp;（不是空 <p></p>）：编辑态里空段落是 TipTap 塞的 <br>，同样撑出一整行的
-  // 行高；空 <p></p> 没有任何行内内容，行高不生效，会比编辑态矮一截，两边对不齐。
-  const flushBlankRun = () => {
-    if (out.length) for (let i = 1; i < blankRun; i++) out.push(`<p class="np-blank" data-line-unit="${lineUnit++}">&nbsp;</p>`)
-    blankRun = 0
-  }
   // 代码块整块只占一个 data-line-unit（内容是一整块纯文本，不按行拆开可点定位），
   // 跟 NoteEditor.vue focusAtLineUnit 的 LEAF_TYPES 把 codeBlock 当一个不下钻的叶子对应。
   // 语言标签头：没写语言时也要显示 highlightAuto 猜出来的语言名，不然用户不知道自动识别
@@ -609,14 +593,17 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
   for (let index = 0; index < lines.length; index++) {
     const raw = lines[index]!
     if (inCode) {
-      if (/^\s*```\s*$/.test(raw)) { flushGroups(); flushBlankRun(); pushCodeBlock(); inCode = false; continue }
+      if (/^\s*```\s*$/.test(raw)) { flushGroups(); pushCodeBlock(); inCode = false; continue }
       codeLines.push(raw)
       continue
     }
 
     const line = raw.replace(/\s+$/, '')
-    if (!line.trim()) { flushGroups(); blankRun++; continue }
-    flushBlankRun()
+    if (!line.trim()) {
+      flushGroups()
+      if (out.length && index < lines.length - 1) out.push(`<p class="np-blank" data-line-unit="${lineUnit++}">&nbsp;</p>`)
+      continue
+    }
 
     const fence = /^\s*```(\S*)\s*$/.exec(line)
     if (fence) { flushGroups(); inCode = true; codeLang = fence[1] || ''; continue }
@@ -681,7 +668,6 @@ export function mdToPreviewHtml(md: string | null | undefined): string {
   }
   if (inCode) pushCodeBlock()
   flushGroups()
-  flushBlankRun()   // 结尾多打的空行也要渲染出来，不能只处理中间的
   return out.join('')
 }
 
@@ -831,6 +817,14 @@ export const LiveMindMarkdown = Extension.create({
     })]
   },
 })
+
+export function noteEditorOptions(placeholder?: string) {
+  return {
+    extensions: [...mindExtensions(placeholder), LiveMindMarkdown],
+    // 正文空行已有独立段落，复制纯文本时每个段落边界只需要一次换行。
+    coreExtensionOptions: { clipboardTextSerializer: { blockSeparator: '\n' } },
+  }
+}
 
 export function mindExtensions(placeholder = '写点什么…') {
   return [

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mindPreviewText } from '@/utils/mindReferences'
 import { Editor } from '@tiptap/core'
 import {
-  docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, splitMindTitleBody,
+  docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions, noteEditorOptions, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, splitMindTitleBody,
 } from '@/composables/mind/useMindEditor'
 import type { MindDocNode } from '@/composables/mind/useMindEditor'
 
@@ -79,17 +79,46 @@ describe('Mind md⇄doc 往返：稳定形态无损', () => {
   })
 })
 
+describe('复制笔记到纯文本', () => {
+  it.each([0, 1, 2])('部分选中跨段正文，保留 %i 个空行和富文本格式', count => {
+    const gap = '\n'.repeat(count + 1)
+    const editor = new Editor({
+      ...noteEditorOptions(),
+      content: markdownToDoc('前**第一句**' + gap + '第二句后'),
+    })
+    try {
+      editor.commands.setTextSelection({ from: 2, to: editor.state.doc.content.size - 2 })
+      const { text, dom } = editor.view.serializeForClipboard(editor.state.selection.content())
+      expect(text).toBe('第一句' + gap + '第二句')
+      expect(dom.querySelector('strong')?.textContent).toBe('第一句')
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
 describe('Mind md⇄doc 往返：多打的空行不会被吃掉', () => {
-  it('两段之间多一条空行（2 条空行），往返保真', () => {
-    expect(roundTrip('第一段\n\n\n第二段')).toBe('第一段\n\n\n第二段')
+  it('在编辑器内修改正文再打开，普通换行和空行仍能区分', () => {
+    const source = '第一行\n第二行\n\n第三行'
+    const editor = new Editor({ extensions: mindExtensions(), content: markdownToDoc(source) })
+    try {
+      editor.commands.insertContentAt(1, '修改')
+      const saved = docToMarkdown(editor.getJSON() as MindDocNode)
+      expect(saved).toBe('修改' + source)
+      editor.commands.setContent(markdownToDoc(saved))
+      expect(Array.from(editor.view.dom.children, node => node.textContent))
+        .toEqual(['修改第一行', '第二行', '', '第三行'])
+    } finally {
+      editor.destroy()
+    }
   })
-  it('三条连续空行（多空两行），往返保真', () => {
-    expect(roundTrip('第一段\n\n\n\n第二段')).toBe('第一段\n\n\n\n第二段')
-  })
-  it('单条空行（默认块间分隔）不受影响，不会平白多出空段落', () => {
-    const doc = markdownToDoc('第一段\n\n第二段')
-    expect(doc.content?.length).toBe(2)
-    expect(roundTrip('第一段\n\n第二段')).toBe('第一段\n\n第二段')
+  it.each([0, 1, 2, 3])('咕咕写入的正文含 %i 条空行，编辑和预览一致且重复保存不改变间距', count => {
+    const source = '第一段' + '\n'.repeat(count + 1) + '第二段'
+    const doc = markdownToDoc(source)
+    expect(doc.content?.length).toBe(count + 2)
+    expect(doc.content?.slice(1, -1)).toEqual(Array.from({ length: count }, () => ({ type: 'paragraph' })))
+    expect(mdToPreviewHtml(source).match(/class="np-blank"/g) ?? []).toHaveLength(count)
+    expect(roundTrip(roundTrip(source))).toBe(source)
   })
   it('文档开头的空行不产生多余空段落', () => {
     expect(markdownToDoc('\n\n第一段').content?.length).toBe(1)
@@ -115,7 +144,7 @@ describe('Mind md⇄doc 往返：多打的空行不会被吃掉', () => {
     const html = mdToPreviewHtml('第一段\n\n\n第二段')
     expect(html).toContain('class="np-blank"')
     expect(html).toContain('<p data-line-unit="0">第一段</p>')
-    expect(html).toContain('<p data-line-unit="2">第二段</p>')
+    expect(html).toContain('<p data-line-unit="3">第二段</p>')
   })
 })
 
@@ -227,8 +256,8 @@ describe('Mind md⇄doc 往返：规整与幂等', () => {
     const headings = '# 标题\n\n## 二级\n\n### 三级\n\n###### 六级'
     expect(roundTrip(headings)).toBe(headings)
     const preview = mdToPreviewHtml(headings)
-    expect(preview).toContain('<h2 data-line-unit="1">二级</h2>')
-    expect(preview).toContain('<h3 data-line-unit="2">三级</h3>')
+    expect(preview).toContain('<h2 data-line-unit="2">二级</h2>')
+    expect(preview).toContain('<h3 data-line-unit="4">三级</h3>')
   })
   it('f(f(x)) === f(x)（幂等）', () => {
     const once = roundTrip('## 二级标题\n\n正文 [[file:9|报告]]\n\n- [x] 做完了')
@@ -366,7 +395,7 @@ describe('Mind md⇄doc 往返：代码块/引用块/有序列表/分割线（20
     expect(html).toContain('<blockquote class="np-quote">')
     expect(html).toContain('data-line-unit="0"')
     expect(html).toContain('data-line-unit="1"')
-    expect(html).toContain('class="np-code-block" data-line-unit="2"')
+    expect(html).toContain('class="np-code-block" data-line-unit="3"')
   })
 
   it('只读预览：代码块按语言语法高亮，跟 GuguChat 聊天同一套 hljs token class', () => {

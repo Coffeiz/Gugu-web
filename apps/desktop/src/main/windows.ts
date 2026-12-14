@@ -213,7 +213,7 @@ export function windowOptions(
 const editingFocus = new WeakMap<Electron.WebContents, EditingFocus>()
 const rendererEditKeys = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
 const securedDownloadSessions = new WeakSet<Electron.Session>()
-const securedDownloadContents = new WeakSet<Electron.WebContents>()
+const noteExportWindows = new WeakMap<Electron.WebContents, string>()
 
 export function dispatchWindowEdit(contents: Electron.WebContents, action: ApplicationEditAction) {
   if (contents.isDestroyed()) return
@@ -244,7 +244,7 @@ function mediaOrigin(value: string) {
   return url ? `${url.protocol}//${url.host}` : undefined
 }
 
-export function secureWindow(window: BrowserWindow, openExternal?: (url: string, fallbackUrl?: string) => void, microphone?: MicrophonePermission) {
+export function secureWindow(window: BrowserWindow, openExternal?: (url: string, fallbackUrl?: string) => void, microphone?: MicrophonePermission, noteExportUrl?: string) {
   window.webContents.ipc.on(nativeEditingChannel, (event, focus: unknown) => {
     if (event.senderFrame !== window.webContents.mainFrame) return
     if (focus === 'page' || focus === 'native' || focus === 'editor') editingFocus.set(window.webContents, focus)
@@ -312,16 +312,24 @@ export function secureWindow(window: BrowserWindow, openExternal?: (url: string,
     return !!access && details.mediaType === 'audio'
       && mediaOrigin(requestingOrigin) === mediaOrigin(access.uiUrl) && access.isGranted()
   })
-  securedDownloadContents.add(window.webContents)
+  if (noteExportUrl) noteExportWindows.set(window.webContents, noteExportUrl)
   if (!securedDownloadSessions.has(session)) {
     securedDownloadSessions.add(session)
     session.on('will-download', (event, item, contents) => {
-      // 只允许应用生成的 Mermaid PNG 走系统保存窗口，外部下载仍由专用文件入口处理。
-      if (securedDownloadContents.has(contents) && item.getURL().startsWith('blob:')
-        && item.getMimeType() === 'image/png'
-        && /^mermaid-diagram-[\dTZ-]+\.png$/u.test(item.getFilename())) {
-        item.setSaveDialogOptions({ defaultPath: item.getFilename(), filters: [{ name: 'PNG', extensions: ['png'] }] })
-        return
+      // 同一会话可包含预览窗口。按实际发起窗口校验，只允许应用内生成的特定文件。
+      if (securedWindows.has(contents) && item.getURL().startsWith('blob:')) {
+        const name = item.getFilename()
+        const mime = item.getMimeType().split(';', 1)[0]?.trim().toLowerCase()
+        if (mime === 'image/png' && /^mermaid-diagram-[\dTZ-]+\.png$/u.test(name)) {
+          item.setSaveDialogOptions({ defaultPath: name, filters: [{ name: 'PNG', extensions: ['png'] }] })
+          return
+        }
+        const noteUrl = noteExportWindows.get(contents)
+        if (noteUrl && contents.getURL() === noteUrl && mime === 'text/markdown'
+          && /^[^<>:"/\\|?*\p{Cc}]{1,60}\.md$/u.test(name)) {
+          item.setSaveDialogOptions({ defaultPath: name, filters: [{ name: 'Markdown', extensions: ['md'] }] })
+          return
+        }
       }
       event.preventDefault()
     })
