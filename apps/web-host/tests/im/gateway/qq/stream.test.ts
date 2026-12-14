@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel'
 import { imGatewaySql } from '@gugu/database/postgres/migrations/0013_im_gateway'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
@@ -68,6 +69,10 @@ test('新流以原始消息 ID 发送，恢复时沿用已确认首帧的目标�
 
 test('上一段结束后下一段立即发送首帧，段内继续节流',async()=>{
  const p=platform(),m=memory();let time=1000
+ const timings: unknown[] = []
+ const latency = channel('gugu.gateway.latency')
+ const collect = (sample: unknown) => { timings.push(sample) }
+ latency.subscribe(collect)
  const stream=createPersistentQqProjection({identity,target,policyVersion:'v1',receipts:m.receipts,sender:p.sender,authorize:p.authorize,now:()=>time})
  const push=(sequence:number,type:RunEvent['type'],payload:RunEvent['payload'],round=1)=>stream.project({identity,deliveryId:`d-${sequence}`,event:event(sequence,type,payload,round)})
  try{
@@ -87,7 +92,10 @@ test('上一段结束后下一段立即发送首帧，段内继续节流',async(
   time=1750
   await push(7,'token',{text:'第三行\n'},2)
   assert.deepEqual(p.requests.map(f=>[f.input_state,f.index]),[[1,0],[10,1],[1,0],[1,1]])
- }finally{await p.client.close()}
+  assert.equal(timings.length, 1)
+  assert.deepEqual(Object.keys(timings[0] as object).sort(), ['accepted','platform','projectionToTokenMs','sendToReceiptMs','stage','tokenToSendMs'])
+  assert.equal((timings[0] as { accepted: boolean }).accepted, true)
+ }finally{latency.unsubscribe(collect);await stream.close?.();await p.client.close()}
 })
 
 test('QQ 在等待子 Agent 期间就收到第二轮正文的完成帧', async () => {

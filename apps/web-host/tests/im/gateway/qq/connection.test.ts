@@ -170,3 +170,39 @@ test('业务接收入队失败不提交seq，重连RESUME保持最后已确认�
   assert.deepEqual(f.sockets[1]!.sent[0], { op: 6, d: { token: 'QQBot synthetic-qq-token', session_id: 'synthetic-session', seq: 6 } });
   await f.connection.stop();
 });
+
+test('慢群不阻塞其他群，同群保持顺序，未确认前心跳不跳过慢消息', async () => {
+  const f = fixture(); await flush();
+  const first = f.sockets[0]!;
+  const gate = Promise.withResolvers<void>();
+  f.setHandler(async () => { if (f.events.length === 1) await gate.promise; });
+  try {
+    first.push({ op: 10, d: { heartbeat_interval: 1000 } });
+    first.push({ op: 0, s: 1, t: 'READY', d: { session_id: 'synthetic' } });
+    for (const [s, group] of [[2, 'a'], [3, 'a'], [4, 'b']] as const)
+      first.push({ op: 0, s, t: 'GROUP_MESSAGE_CREATE', d: { id: s, group_openid: group } });
+    first.push({ op: 0, s: 5, t: 'UNKNOWN' });
+    await flush();
+    assert.deepEqual(f.events.map(e => e.data.id), [2, 4]);
+    await f.advance(1000);
+    assert.deepEqual(first.sent.at(-1), { op: 1, d: 1 });
+    gate.resolve(); await flush();
+    assert.deepEqual(f.events.map(e => e.data.id), [2, 4, 3]);
+    await f.advance(1000);
+    assert.deepEqual(first.sent.at(-1), { op: 1, d: 5 });
+  } finally { gate.resolve(); await f.connection.stop(); }
+});
+
+test('并发入站限制四个活跃会话，停止时丢弃尚未启动的任务', async () => {
+  const f = fixture(); await flush();
+  const gate = Promise.withResolvers<void>();
+  f.setHandler(() => gate.promise);
+  for (let s = 1; s <= 40; s++)
+    f.sockets[0]!.push({ op: 0, s, t: 'GROUP_MESSAGE_CREATE', d: { group_openid: String(s) } });
+  await flush();
+  const active = f.events.length;
+  const stop = f.connection.stop();
+  gate.resolve(); await stop;
+  assert.equal(active, 4);
+  assert.equal(f.events.length, 4);
+});

@@ -434,6 +434,8 @@ test('QQ附件即时确认按Bot/目标冷却、准入重投幂等及可信群�
   const socket:QqSocket={send:async()=>{},close:async()=>{},packets:(async function*(){
     yield{op:10,d:{heartbeat_interval:60000}};yield{op:0,t:'READY',s:1,d:{session_id:'synthetic-ack-session'}}
     for(const [index,item]of cases.entries()){
+      // 这个用例逐条改变模拟时间、权限和发送结果，须等上一个场景入队后再切换。
+      await until(() => p.entries().length === index)
       at=item.at;allowed=item.allowed!==false;failAck=item.fail===true
       yield{op:0,t:item.group?'GROUP_AT_MESSAGE_CREATE':'C2C_MESSAGE_CREATE',s:index+2,d:{id:item.id,content:'合成附件确认消息',
         ...(item.group?{group_openid:item.group}:{}),author:{user_openid:item.peer,member_openid:item.peer},

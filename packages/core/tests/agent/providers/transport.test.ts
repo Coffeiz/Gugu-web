@@ -275,8 +275,10 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
     const certificate = syntheticCertificate()
     const target = await listen(createSecureServer(certificate, (_request, response) => response.end('{"tls":true}')))
     const proxy = await listen(createSecureServer(certificate, (_request, response) => { response.writeHead(500); response.end() }))
+    let connects = 0
     const sockets = new Set<Duplex>()
     proxy.value.on('connect', (_request, socket, head) => {
+      connects++
       const upstream = connect({ host: '127.0.0.1', port: Number(new URL(target.base).port) })
       sockets.add(socket); sockets.add(upstream)
       socket.on('error', () => upstream.destroy()); upstream.on('error', () => socket.destroy())
@@ -288,7 +290,12 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
     try {
       const base = target.base.replace('http:', 'https:')
       await expect(requestJson(deps(transport), { url: base, method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)).resolves.toEqual({ tls: true })
-      await expect(requestJson(deps(transport), { url: base.replace('provider.example', 'mismatch.example'), method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)).rejects.toMatchObject({ code: 'network', options: { retryable: false } })
+      const pooled = { url: base, method: 'GET', headers: {}, allowLocal: true, reuseProxyTunnel: true } as const
+      for (let i = 0; i < 3; i++) {
+        await expect(requestJson(deps(transport), pooled, new AbortController().signal)).resolves.toEqual({ tls: true })
+      }
+      expect(connects).toBe(2)
+      await expect(requestJson(deps(transport), { ...pooled, url: base.replace('provider.example', 'mismatch.example'), method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)).rejects.toMatchObject({ code: 'network', options: { retryable: false } })
     } finally { await transport.close(); for (const socket of sockets) socket.destroy(); await close(proxy.value); await close(target.value) }
   })
   it('真实代理CONNECT把目标域名交给代理端解析，代理认证不转发目标，NO_PROXY按域及端口绕过', async () => {
@@ -320,18 +327,23 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
         expect(await requestJson(deps(controlled), { url: target.base, method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)).toEqual({ proxied: true })
         expect(path).toBe('')
       } finally { await ambient.close(); await controlled.close() }
-      let useSystemProxy = false
+      let useSystemProxy = false, credential = 'synthetic-a'
       const desktop = createNodeProviderTransport({
         ...baseOptions, trustEnvironment: false,
-        resolveProxy: async () => useSystemProxy ? { url: proxyUrl.replace('proxy.example', '127.0.0.1') } : undefined,
+        resolveProxy: async () => useSystemProxy ? { url: proxyUrl.replace('proxy.example', '127.0.0.1'), authorization: credential } : undefined,
       })
       try {
+        const request = { url: target.base, method: 'GET', headers: {}, allowLocal: true, reuseProxyTunnel: true } as const
         for (const enabled of [false, true, false]) {
           useSystemProxy = enabled
           path = ''
-          await requestJson(deps(desktop), { url: target.base, method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)
+          await requestJson(deps(desktop), request, new AbortController().signal)
           expect(path).toBe(enabled ? `provider.example:${new URL(target.base).port}` : '')
         }
+        useSystemProxy = true
+        credential = 'synthetic-b'
+        await requestJson(deps(desktop), request, new AbortController().signal)
+        expect(authorization).toBe(credential)
       } finally { await desktop.close() }
       expect(proxyFor(new URL('https://api.provider.example'), { https: { url: 'https://proxy.example' }, noProxy: '.provider.example:443' })).toBeUndefined()
       const environment = proxyOptionsFromEnvironment({ HTTPS_PROXY: 'http://synthetic:proxy@proxy.example:8080', NO_PROXY: 'localhost' })

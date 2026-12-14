@@ -1,3 +1,4 @@
+import { gatewayRequest } from '../../runtime/latency.js'
 import { randomBytes } from 'node:crypto';
 import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
 
@@ -75,7 +76,7 @@ export function createTelegramBotApi(options: { transport?: ProviderTransport } 
       const network = await getTransport();
       if (authorize && !await authorize()) throw new TelegramApiError(operation, 403);
       combined.throwIfAborted();
-      response = await network.request(input, combined);
+      response = await network.request(gatewayRequest('telegram', input), combined);
       combined.throwIfAborted();
       if (response.status >= 300 && response.status < 400) throw new TelegramApiError(operation, response.status);
       const body = await bytes(response, limit, combined);

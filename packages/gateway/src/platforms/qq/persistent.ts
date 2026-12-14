@@ -1,3 +1,4 @@
+import { gatewayLatency, observeQqFirstFrame } from '../../runtime/latency.js'
 import {createHash} from 'node:crypto'
 import {z} from 'zod'
 import {stableJson,type RunIdentity,type RunEvent} from '@gugu/core/agent'
@@ -55,6 +56,7 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
  const targetDigest=(target:QqTarget)=>hash([target,options.policyVersion,options.acceptedEvidence?.scope??null,!!options.charts])
  const legacyTarget=options.legacyMessageId?{...currentTarget,messageId:options.legacyMessageId}:null
  const currentHash=targetDigest(currentTarget),legacyHash=legacyTarget&&targetDigest(legacyTarget),now=options.now??Date.now
+ const latency = gatewayLatency.hasSubscribers ? observeQqFirstFrame() : undefined
  const preparation=options.charts
  let tail:Promise<unknown>=Promise.resolve()
  type Input=Parameters<NonNullable<ImRunDeliveryPorts<unknown>['stream']>['project']>[0]
@@ -132,8 +134,10 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
    if(await options.receipts.begin(identity,key,fingerprint)!=='new')throw new Blocked('unknown')
    if(!await options.authorize()){await options.receipts.settle(identity,key,'rejected');throw new Blocked('rejected')}
    const startedAt=now()
+   const receiptTiming = latency?.sending()
    const receipt=final?await value.finish(text,{allowRewrite:true}):await value.flush()
    const after=value.snapshot()
+   receiptTiming?.(receipt.outcome === 'accepted' && after.index > before.index)
    state.current=after
    if(receipt.outcome==='rejected'&&receipt.definitelyUnsent&&value.snapshot().streamId===null&&value.snapshot().index===0&&await options.authorize()){
     await options.receipts.settle(identity,key,'rejected')
@@ -278,7 +282,10 @@ export function createPersistentQqProjection(options:QqProjectionOptions):NonNul
  }
  return{
   ...(preparation?{prepare:preparation.prepare}:{}),
-  project(input){return enqueue(()=>flushOutcome==='accepted'?project(input):Promise.resolve(flushOutcome))},
+  project(input){
+   if(input.event.type==='token' && typeof input.event.payload.text==='string' && input.event.payload.text.trim())latency?.token()
+   return enqueue(()=>flushOutcome==='accepted'?project(input):Promise.resolve(flushOutcome))
+  },
   async close(){
    stopped=true
    if(timer)clearTimeout(timer)

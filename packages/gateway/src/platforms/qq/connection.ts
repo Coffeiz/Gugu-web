@@ -1,3 +1,4 @@
+import { createQqDispatch } from './dispatch.js'
 import type { GatewayClock, GatewayConnection } from '../../index.js';
 
 export type QqMessageEvent = 'C2C_MESSAGE_CREATE' | 'GROUP_AT_MESSAGE_CREATE' | 'GROUP_MESSAGE_CREATE' | 'INTERACTION_CREATE';
@@ -12,7 +13,7 @@ export interface QqConnectionPorts {
   getGateway(token: string, signal: AbortSignal): Promise<string>;
   /** 可信 Host 工厂负责 URL/DNS/TLS、安全目标与取消；该端口本身不代表生产安全网络已接通。 */
   openSocket(url: string, signal: AbortSignal): Promise<QqSocket>;
-  onEvent(type: QqMessageEvent, data: Readonly<Record<string, unknown>>, signal: AbortSignal): Promise<void>;
+  onEvent(type: QqMessageEvent, data: Readonly<Record<string, unknown>>, signal: AbortSignal, queueMs?: number): Promise<void>;
   onReadyChange?(ready: boolean): void;
   clock?: GatewayClock;
   report?(event: 'connection-failed' | 'event-failed' | 'heartbeat-failed' | 'heartbeat-timeout' | 'cleanup-failed', error?: unknown): void;
@@ -48,6 +49,7 @@ export function createQqConnection(ports: QqConnectionPorts): GatewayConnection 
     while (!lifetime.signal.aborted) {
       const connection = new AbortController();
       const signal = AbortSignal.any([lifetime.signal, connection.signal]);
+      const dispatch = createQqDispatch(ports, signal, seq => { lastSeq = seq }, () => connection.abort());
       let heartbeat: Promise<void> | undefined;
       let heartbeatController: AbortController | undefined;
       let current: QqSocket | undefined;
@@ -77,7 +79,7 @@ export function createQqConnection(ports: QqConnectionPorts): GatewayConnection 
           const sequence = typeof raw.s === 'number' && Number.isSafeInteger(raw.s) ? raw.s : undefined;
           const businessDispatch = raw.op === 0 && typeof raw.t === 'string' && events.has(raw.t);
           // 可处理事件必须先可靠接收入队，再提交RESUME水位，避免失败消息被跳过。
-          if (!businessDispatch && sequence !== undefined) lastSeq = sequence;
+          if (!businessDispatch && sequence !== undefined) dispatch.control(sequence);
           const data = object(raw.d) ? raw.d : {};
           if (raw.op === 10) {
             heartbeatController?.abort(); await heartbeat;
@@ -108,12 +110,7 @@ export function createQqConnection(ports: QqConnectionPorts): GatewayConnection 
               if (sessionId && !ready) { ready = true; ports.onReadyChange?.(true); }
             }
             else if (typeof raw.t === 'string' && events.has(raw.t)) {
-              try { await ports.onEvent(raw.t as QqMessageEvent, data, signal); }
-              catch (error) {
-                if (!signal.aborted) ports.report?.('event-failed', error);
-                break; // 保留最后成功水位，由下一条连接重新接收。
-              }
-              if (sequence !== undefined) lastSeq = sequence;
+              await dispatch.push(raw.t as QqMessageEvent, data, sequence);
             }
           } else if (raw.op === 7) break;
           else if (raw.op === 9) { sessionId = undefined; lastSeq = undefined; break; }
@@ -123,7 +120,7 @@ export function createQqConnection(ports: QqConnectionPorts): GatewayConnection 
         if (ready) ports.onReadyChange?.(false);
         connection.abort(); heartbeatController?.abort();
         signal.removeEventListener('abort', abort);
-        await close(); await heartbeat;
+        await close(); await heartbeat; await dispatch.drain();
         if (socket === current) { socket = undefined; closeSocket = undefined; }
         // 关闭未确认时不能继续建立第二条连接；由可信Host处理清理失败。
         if (cleanupFailed) throw new Error('QQ 连接未能完全停止');

@@ -1,3 +1,4 @@
+import { gatewayRequest } from '../../runtime/latency.js'
 import { randomBytes } from 'node:crypto';
 import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
 
@@ -57,7 +58,7 @@ export function createFeishuClient(options: { appId: string; appSecret: string; 
       const currentTransport = await network();
       if (authorize && !await authorize()) throw new FeishuApiError(op, 403);
       combined.throwIfAborted();
-      response = await currentTransport.request({ url: base + path, method, headers, body, timeoutMs }, combined);
+      response = await currentTransport.request(gatewayRequest('feishu', { url: base + path, method, headers, body, timeoutMs }), combined);
       combined.throwIfAborted();
       if (response.status >= 300 && response.status < 400) throw new FeishuApiError(op, response.status);
       const length = Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-length')?.[1];

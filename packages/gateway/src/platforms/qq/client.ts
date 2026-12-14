@@ -1,3 +1,4 @@
+import { gatewayRequest } from '../../runtime/latency.js'
 import type { ProviderHttpRequest, ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers';
 
 type Method = ProviderHttpRequest['method'];
@@ -43,7 +44,7 @@ export function createQqClient(options: { appId: string; appSecret: string; sand
       combined.throwIfAborted();
       if (!transport) { opening ??= import('@gugu/core/providers/node').then(({ NodeProviderTransport }) => new NodeProviderTransport({ trustEnvironment: false })); transport = await opening; }
       if(authorize&&!await authorize())throw new QqApiError(op,403)
-      response = await transport.request({ url, method, headers: { 'content-type': 'application/json', ...(auth ? { Authorization: `QQBot ${auth}` } : {}) }, ...(body ? { body: Buffer.from(JSON.stringify(body)) } : {}), timeoutMs }, combined);
+      response = await transport.request(gatewayRequest('qq', { url, method, headers: { 'content-type': 'application/json', ...(auth ? { Authorization: `QQBot ${auth}` } : {}) }, ...(body ? { body: Buffer.from(JSON.stringify(body)) } : {}), timeoutMs }), combined);
       combined.throwIfAborted();
       if (response.status >= 300 && response.status < 400) throw new QqApiError(op, response.status);
       const length = Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-length')?.[1];

@@ -319,7 +319,7 @@ export function createQqSender(options: {
               const knownStreamTransient = streamId !== null && error instanceof QqApiError &&
                 (error.statusCode === undefined && error.retryable || error.statusCode !== undefined && (error.statusCode >= 500 || error.statusCode === 401))
               if (signal?.aborted || retries >= 3 || !rateLimited && !serverRetry && !knownStreamTransient) throw error
-              if (rateLimited) flushInterval = Math.min(Math.max(flushInterval, 1000), 2000)
+              if (rateLimited) flushInterval = Math.min(flushInterval * 2, 2000)
               const wait = rateLimited ? Math.min(1000 * 2 ** retries, 4000) : Math.min(500 * 2 ** retries, 2000)
               await (options.sleep ?? (async (ms, signal) => { await delay(ms, undefined, { signal }) }))(wait, signal)
               // 完整body、index、stream_msg_id和msg_seq不变；绝不重新创建首帧。
@@ -344,7 +344,9 @@ export function createQqSender(options: {
           if (!delta || finished || failed) return
           fullText += delta
           if (!fullText.trim() || timer || lifecycle.automaticFlush===false) return
-          timer = setTimeout(() => { timer = undefined; void flush() }, flushInterval)
+          // 首个可发送前缀不等合并窗口；持久化投递自行控制首帧和检查点。
+          if (index === 0 && !(lifecycle.partialText ? qqStreamPrefix(fullText) : completeQqLines(fullText)).trim()) return
+          timer = setTimeout(() => { timer = undefined; void flush() }, index === 0 ? 0 : flushInterval)
         },
         flush,
         finish(finalText?: string, args: { allowRewrite?: boolean } = {}): Promise<QqStreamReceipt> {

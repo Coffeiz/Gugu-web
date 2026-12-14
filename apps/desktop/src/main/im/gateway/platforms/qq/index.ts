@@ -242,8 +242,8 @@ export function createDesktopQqGateway(pairing: Pick<ReturnType<typeof createDes
             }).finally(() => { recovery = undefined })
         },
         report: (event, error) => report?.(`qq-${event}`, error),
-        async onEvent(kind, data, signal) {
-          const eventReceivedMs = Date.now()
+        async onEvent(kind, data, signal, queueMs = 0) {
+          const eventReceivedMs = Date.now() - Math.round(queueMs)
           const current = await readActive()
           if (!current || signal.aborted) return
           if (kind === 'INTERACTION_CREATE' && callback && current.userId) {

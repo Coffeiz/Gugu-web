@@ -1,3 +1,4 @@
+import { gatewayRequest } from '../../runtime/latency.js'
 import { randomInt, randomUUID } from 'node:crypto'
 import { ProviderError } from '@gugu/core/providers'
 import type { ProviderHttpResponse, ProviderTransport } from '@gugu/core/providers'
@@ -93,7 +94,7 @@ export function createILinkClient(options: ILinkClientOptions) {
         const activeTransport = await network()
         if (authorize && await authorize() !== true) throw new ILinkApiError(operation, 'rejected', 403)
         combined.throwIfAborted()
-        response = await activeTransport.request({ url: `${baseUrl}/ilink/bot/${operation}`, method: 'POST', headers: headers(), body: serialized, timeoutMs }, combined)
+        response = await activeTransport.request(gatewayRequest('wechat', { url: `${baseUrl}/ilink/bot/${operation}`, method: 'POST', headers: headers(), body: serialized, timeoutMs }), combined)
         combined.throwIfAborted()
         if (response.status < 200 || response.status >= 300) throw new ILinkApiError(operation,
           response.status >= 300 && response.status < 500 ? 'rejected' : 'unknown', response.status)

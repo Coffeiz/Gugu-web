@@ -1,3 +1,4 @@
+import { gatewayLatency } from './latency.js'
 import { parseImReceivedMessage, type ImConnectionIdentity, type ImReceivedMessage } from '../ir/inbound.js'
 
 export type ImInboundReceipt = { status: 'queued' | 'recorded' | 'duplicate' | 'ignored' }
@@ -10,7 +11,15 @@ export interface ImInboundStore {
 /** 接收已完成平台解析的事件，在写入前核对可信连接身份。 */
 export function receiveMessage(connection: ImConnectionIdentity, event: ImReceivedMessage,
   store: ImInboundStore): Promise<ImInboundReceipt> {
-  return store.recordInbound(parseImReceivedMessage(connection, event))
+  const parsed = parseImReceivedMessage(connection, event)
+  if (!gatewayLatency.hasSubscribers) return store.recordInbound(parsed)
+  const start = performance.now()
+  return store.recordInbound(parsed).finally(() => {
+    gatewayLatency.publish({
+      platform: connection.platform, stage: 'store', storeMs: performance.now() - start,
+      ...(parsed.eventReceivedMs === undefined ? {} : { sinceReceiptMs: Date.now() - parsed.eventReceivedMs }),
+    })
+  })
 }
 
 /** 领取凭据由本地存储生成。确认必须仍绑定该领取，失败则保留原事件供恢复。 */

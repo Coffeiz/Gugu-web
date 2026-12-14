@@ -124,3 +124,32 @@ test('PostgreSQL 收件跨 worker 重启续接，过期领取不能确认且原�
     await admin.end()
   }
 })
+
+for (const duringQuery of [true, false]) {
+  test(`收件提交在${duringQuery ? '查空过程中' : '空闲等待时'}立即唤醒消费者`, { timeout: 2000 }, async () => {
+    const secret = randomUUID()
+    const binding = { ownerId: randomUUID(), botId: '71', platform: 'qq' as const }
+    const sealed = createImInboundEnvelope(secret).sealAdmitted(binding, {
+      platform: 'qq', owner_user_id: binding.ownerId, bot_id: binding.botId, channel_id: binding.botId,
+      chat_type: 'c2c', platform_user_id: 'synthetic-owner', message_id: 'synthetic-101',
+      platform_message_id: 'synthetic-101', text: '合成消息', attachments: [],
+    })
+    const gate = Promise.withResolvers<void>()
+    let queued = false
+    const pool = { async query(_sql: string, args: unknown[]) {
+      if (args.length > 1) { queued = true; return { rows: [{ id: '1-1', bound: true }] } }
+      if (queued) return { rows: [{ id: '1-1', payload: sealed }] }
+      if (duringQuery) await gate.promise
+      return { rows: [] }
+    } } as unknown as Pool
+    const inbox = createPostgresImInbox(pool, secret)
+    const controller = new AbortController()
+    try {
+      const read = inbox.consume(controller.signal).queue.consume(1, 10_000)
+      await delay(0)
+      await inbox.enqueue(binding, sealed)
+      gate.resolve()
+      assert.equal((await read)[0]?.id, '1-1')
+    } finally { controller.abort() }
+  })
+}

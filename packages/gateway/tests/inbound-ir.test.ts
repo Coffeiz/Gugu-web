@@ -57,3 +57,26 @@ test('QQ 已确认的 Bot 平台身份随入站事件序列化恢复', () => {
     platform_bot_user_id: 'synthetic-bot-id', bot_mentioned: true, text: '<@synthetic-bot-id> 你好' })
   assert.equal(parseImReceivedMessage(connection, JSON.parse(JSON.stringify(event))).platformBotUserId, 'synthetic-bot-id')
 })
+
+test('网关耗时只包含阶段、平台和计时信息，收件与代理请求不暴露原始载荷', async () => {
+  const { gatewayLatency, gatewayRequest } = await import('../dist/runtime/latency.js')
+  const { receiveMessage } = await import('../dist/runtime/receive-message.js')
+  const samples: unknown[] = []
+  const listen = (value: unknown) => { samples.push(value) }
+  gatewayLatency.subscribe(listen)
+  try {
+    const connection = { platform: 'qq' as const, ownerId: 'test-owner', botId: 'test-bot' }
+    await receiveMessage(connection, {
+      version: 1, kind: 'message.received', scope: { ...connection, chatType: 'c2c', chatId: null, platformUserId: 'user' },
+      eventId: 'synthetic', text: '合成消息', quotedText: null, botMentioned: false,
+    }, { async recordInbound() { return { status: 'queued' } } })
+    const request = gatewayRequest('qq', { method: 'GET', url: 'https://api.example/synthetic', headers: {} })
+    assert.equal(request.reuseProxyTunnel, true)
+    request.onTiming?.({ reusedSocket: true })
+    request.onTiming?.({ responseHeadersMs: 42 })
+    assert.deepEqual(samples, [
+      { platform: 'qq', stage: 'store', storeMs: (samples[0] as { storeMs: number }).storeMs },
+      { platform: 'qq', stage: 'api', reusedSocket: true, responseHeadersMs: 42 },
+    ])
+  } finally { gatewayLatency.unsubscribe(listen) }
+})
