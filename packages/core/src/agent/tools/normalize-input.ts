@@ -217,6 +217,14 @@ export function normalizeToolInput(definition: PreparedToolDefinition, input: un
   })
   const field = alias[definition.name]
   const source = contactTool ? normalizeContactToolFields(unwrapped) as Record<string, unknown> : { ...unwrapped }
+  // 行编辑仍禁止从顶层猜测或搬移字段，仅接受无歧义的单项包装。
+  const edits = source.line_edits
+  if (definition.name === 'note_update' && object(edits) && Object.keys(edits).length === 1
+    && Object.hasOwn(edits, 'item') && object(edits.item) && object(properties.line_edits)
+    && properties.line_edits.type === 'array') {
+    source.line_edits = [edits.item]
+    adapted(state, 'line_edits', 'item_wrapper_unwrapped')
+  }
   // 专属名称字段即使显式为null/空串，也不能被历史name覆盖。
   if (field && object(functionSchema.properties) && Object.hasOwn(functionSchema.properties, field)
     && Object.hasOwn(source, 'name') && !Object.hasOwn(source, field)) {

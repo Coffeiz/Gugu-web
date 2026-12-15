@@ -1,3 +1,4 @@
+import { repeatedInputHint } from '../tools/input-errors.js'
 import { waitInput } from '../tools/subagent/index.js'
 import { ProviderError, providerFailureFields } from '../providers/errors.js'
 import { mergeUsage } from '../context/budget.js'
@@ -275,6 +276,10 @@ export function createAgentRunner<C>(ports: AgentRunnerPorts<C>): AgentRunner<C>
           callIndex: state.callIndex + (advance ? 1 : 0), replayCall: null, replayResultReady: false,
           inflightCall: null, inflightCalls: state.inflightCalls.filter((item) => item.id !== call.id), resolution: null,
         }, 'tool_done', { toolCallId: call.id, name: call.name, status: 'waiting' }))!
+      }
+      if (!result.successful && result.executed === false) {
+        const value = repeatedInputHint(result.value, state.displayTimeline, identity.runId)
+        if (value !== result.value) result = { ...result, value }
       }
       const context = await ports.context.afterTool(state.context, call, result, state.round)
       const storedResult = state.toolResults.find((item) => item.callId === call.id)?.result

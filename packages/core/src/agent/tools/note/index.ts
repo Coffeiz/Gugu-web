@@ -97,20 +97,23 @@ const noteFields = {
   color: z.enum(PROJECT_COLOR_KEYS).nullable().optional(),
   captured_at: z.string().optional(),
 }
-const noteBodyModes = ['append_markdown', 'line_edits', 'find_replace'] as const
+const noteBodyModes = ['markdown', 'append_markdown', 'line_edits', 'find_replace'] as const
 const mixedNoteBodyModes = noteBodyModes.flatMap((first, index) =>
   noteBodyModes.slice(index + 1).map(second => ({ required: [first, second] })),
 )
 const noteWriteSchemas = {
   note_create: z.object({ ...noteFields, title: z.string().optional(), markdown: z.string().min(1) }).strict(),
   note_update: z.object({
-    ...noteFields, node_id: z.number().int().safe(), append_markdown: z.string().optional(),
+    ...noteFields, node_id: z.number().int().safe(),
+    markdown: z.string().min(1).optional().describe('替换整篇正文，含首行 Markdown 标题。请先读取笔记并传 expected_version。'),
+    append_markdown: z.string().optional(),
     expected_version: z.number().int().nonnegative().optional().describe('当前保存版本，从 note_get 获取；版本不一致时拒绝写入'),
     find_replace: z.object({
       find: z.string().min(1).describe('从 note_get.content_md 逐字复制的非空原文，必须唯一匹配'),
       replace: z.string().describe('替换文字，空字符串删除该处原文'),
     }).strict().optional(),
-    line_edits: z.array(z.object({ target_lines: z.string().regex(/^(all|[0-9]+([-,][0-9]+)?)$/u), content: z.string(), expected: z.string().optional() }).strict()).optional(),
+    line_edits: z.array(z.object({ target_lines: z.string().regex(/^(all|[0-9]+([-,][0-9]+)?)$/u), content: z.string(), expected: z.string().optional() }).strict()).min(1).optional()
+      .describe('非空数组，例如 [{"target_lines":"2","expected":"原文","content":"新文"}]。数字行必须提供 expected。'),
   }).strict(),
 }
 type NoteWriteName = keyof typeof noteWriteSchemas
@@ -183,7 +186,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
     signal.throwIfAborted()
     const create = request.name === 'note_create'
     const args = request.args
-    const mixedBodyUpdate = new MindNoteContentError('正文更新方式只能选一种：append_markdown、line_edits 或 find_replace。')
+    const mixedBodyUpdate = new MindNoteContentError('正文更新方式只能选一种：markdown、append_markdown、line_edits 或 find_replace。')
     let saved: MindNoteReadResponse | undefined
     let callbackError: unknown
     try {
@@ -227,7 +230,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
             if (!before) throw new MindNoteContentError('找不到这条便签')
             if (input.expected_version !== undefined && input.expected_version !== Number(before.version))
               throw new MindNoteContentError('便签版本已变化，请重新读取并确认原文后再修改。')
-            const { title, color, captured_at, append_markdown, line_edits, find_replace } = input
+            const { title, color, captured_at, markdown, append_markdown, line_edits, find_replace } = input
             const bodyModeCount = noteBodyModes.filter(mode => input[mode] !== undefined).length
             if (bodyModeCount > 1) throw mixedBodyUpdate
             if (bodyModeCount === 0 && title === undefined && color === undefined && captured_at === undefined)
@@ -237,6 +240,10 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
             if (color !== undefined) patch.color = color === null ? null : noteColorValue(color)
             const when = capturedAt(captured_at, now, options.timezone)
             if (when !== undefined) patch.capturedAt = when
+            if (markdown !== undefined) {
+              if (!strip(markdown)) throw new MindNoteContentError('markdown 必须是非空字符串。')
+              patch.contentMd = await convertMarkdown(markdown, before.content_md)
+            }
             if (append_markdown !== undefined && !strip(append_markdown))
               throw new MindNoteContentError('append_markdown 必须是非空字符串。')
             if (append_markdown !== undefined) {
@@ -267,7 +274,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
     } catch (error) {
       if (signal.aborted && error === callbackError) throw error
       if (error === mixedBodyUpdate)
-        return failure(mixedBodyUpdate.message, '普通文字追加格式：{"node_id":123,"append_markdown":"追加内容"}，node_id 必须来自 note_search/note_get。')
+        return failure(mixedBodyUpdate.message, '只保留符合用户意图的一种方式。全文替换用 markdown，追加用 append_markdown，局部修改用 find_replace 或 line_edits。')
       if (error === callbackError && error instanceof MindNoteMutationError && error.statusCode === 409)
         return failure('便签刚被修改，请稍后重试；本次只允许追加或修改指定字段')
       if (error === callbackError && (error instanceof MindNoteContentError || error instanceof MindNoteCreateError || error instanceof MindNoteMutationError))
@@ -281,7 +288,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
 export function createNoteWriteTools(port: NoteWritePort): ToolDefinition[] {
   const descriptions = {
     note_create: '创建普通时间流笔记。使用 Markdown 字符串。文件引用使用文件工具返回的 gugu://open-object/file/ 路径链接，标题用于索引。captured_at 可指定归属日期。',
-    note_update: '更新普通笔记。正文更新方式互斥，一次最多传一个：append_markdown（Markdown 追加）、line_edits（按行编辑）或 find_replace（原文唯一匹配时替换）。数字行编辑以 note_get.numbered_content 的物理行号为准，标题和空行均计入；expected 只传原文，不含行号前缀。局部替换优先从 note_get.content_md 复制原文到 find_replace.find，并传入读取到的 expected_version。',
+    note_update: '更新普通笔记。先用 note_get 读取并传 expected_version。正文四选一：全文替换直接传 markdown（含首行标题），追加传 append_markdown，局部替换用 find_replace（find 须唯一匹配原文），多处修改用 line_edits 数组。数字行按 numbered_content 的物理行号定位，含标题与空行，必须提供不带行号的 expected 原文。',
   }
   const names = ['note_create', 'note_update'] as const
   return names.map(name => {

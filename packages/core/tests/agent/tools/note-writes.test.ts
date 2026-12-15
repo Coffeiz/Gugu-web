@@ -90,6 +90,31 @@ it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提
         .toMatchObject({ successful: true, value: { note: { color: 'project:sky' } } })
       expect(await dispatch('clear-color', 'note_update', { node_id: id, color: null }))
         .toMatchObject({ successful: true, value: { note: { color: null } } })
+      const { version } = await core.db.selectFrom('mind_nodes').select('version').where('id', '=', id).executeTakeFirstOrThrow()
+      const full = { node_id: id, markdown: '# 新篇章', expected_version: Number(version) }
+      for (const [key, extra] of Object.entries({
+        stale: { expected_version: full.expected_version - 1 }, blank: { markdown: ' ' }, foreign: { markdown: projectLink(foreign.id) },
+        append: { append_markdown: '追加' }, lines: { line_edits: [{ target_lines: 'all', content: '覆盖' }] },
+        replace: { find_replace: { find: '旧', replace: '新' } },
+      })) {
+        expect(await dispatch('invalid-full-' + key, 'note_update', { ...full, ...extra })).toMatchObject({ successful: false, mutated: false })
+      }
+      expect(await dispatch('full', 'note_update', full)).toMatchObject({
+        successful: true, mutated: true, value: { note: { content_md: full.markdown } },
+      })
+      expect(await dispatch('full', 'note_update', full)).toMatchObject({ successful: true, mutated: false })
+      const item = { target_lines: '1', content: '# 新标题' }
+      const wrapped = (line_edits: unknown) => ({ node_id: String(id), expected_version: full.expected_version + 1, line_edits })
+      expect(await dispatch('missing-original', 'note_update', wrapped({ item })))
+        .toMatchObject({ successful: false, mutated: false, value: { error: expect.stringContaining('expected') } })
+      for (const [i, invalid] of [[], { item, extra: 1 }, { item: { item } }, { item: { ...item, expected: '旧原文' } }].entries()) {
+        expect(await dispatch('invalid-item-' + i, 'note_update', wrapped(invalid))).toMatchObject({ successful: false, mutated: false })
+      }
+      expect(await dispatch('single', 'note_update', wrapped({ item: { ...item, expected: full.markdown } })))
+        .toMatchObject({ successful: true, mutated: true, value: { note: { content_md: item.content } } })
+      const legacy = { node_id: String(id), line_edits: { item: { target_lines: 'all', content: '# 全文' } } }
+      expect(await dispatch('legacy-all', 'note_update', legacy))
+        .toMatchObject({ successful: true, mutated: true, value: { note: { content_md: '# 全文' } } })
       allowed = false
       expect(await dispatch('revoked', 'note_update', { node_id: id, append_markdown: '无权写入' })).toMatchObject({ successful: false })
     } finally { await core.close() }

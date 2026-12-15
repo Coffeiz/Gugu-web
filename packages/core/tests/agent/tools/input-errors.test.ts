@@ -69,3 +69,18 @@ describe('业务错误增强保留返回类型', () => {
     for (const value of [[{ error: 'entry' }], { success: true }, { kind: 'unknown' }, 'not-json']) expect(enrichToolError('sample', value)).toBe(value)
   })
 })
+
+it('同一运行中重复行编辑错误提示切换策略，查询工具不打断，成功后重置', async () => {
+  const { repeatedInputHint } = await import('../../../src/agent/tools/input-errors.js')
+  const { createNoteWriteTools } = await import('../../../src/agent/tools/note/index.js')
+  const note = createNoteWriteTools({ async apply() { throw new Error() }, async reconcile() { throw new Error() } })
+    .find(item => item.definition.name === 'note_update')!
+  const invalid = payload(invalidInputResult(note.definition, { node_id: 1, line_edits: { content: '私密原文' } }))
+  expect(JSON.stringify(invalid.schema_hints)).toContain('target_lines')
+  expect(JSON.stringify(invalid)).not.toContain('私密原文')
+  const last = { kind: 'tool', runId: 'a', toolName: 'note_update', toolResult: invalid } as const
+  expect(repeatedInputHint(invalid, [last, { ...last, toolName: 'search_tools' }], 'a'))
+    .toMatchObject({ next_action: expect.stringMatching(/markdown.*find_replace/) })
+  expect(repeatedInputHint(invalid, [last], 'b')).toEqual(invalid)
+  expect(repeatedInputHint(invalid, [last, { ...last, toolResult: { ok: true } }], 'a')).toEqual(invalid)
+})

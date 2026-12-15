@@ -77,7 +77,9 @@
 
 ### `note_update`
 
-更新普通笔记。正文更新方式互斥，一次最多传一个：append_markdown（Markdown 追加）、line_edits（按行编辑）或 find_replace（原文唯一匹配时替换）。数字行编辑以 note_get.numbered_content 的物理行号为准，标题和空行均计入；expected 只传原文，不含行号前缀。局部替换优先从 note_get.content_md 复制原文到 find_replace.find。
+更新普通笔记。先用 note_get 读取并传 expected_version。正文四选一：全文替换直接传 markdown（含首行标题），追加传 append_markdown，局部替换用 find_replace（find 须唯一匹配原文），多处修改用 line_edits 数组。数字行按 numbered_content 的物理行号定位，含标题与空行，必须提供不带行号的 expected 原文。
+
+仅在用户要求全文替换时使用 markdown。保留 line_edits 的 all 写法。单个 item 包装可还原为单元素数组；不接受混合包装、空数组或缺少原文的数字行编辑。
 
 [字段契约](./index.ts#L106) · write。
 
@@ -87,6 +89,8 @@
 | `color` | `z.enum(PROJECT_COLOR_KEYS).nullable().optional()` |
 | `captured_at` | `z.string().optional()` |
 | `node_id` | `z.number().int().safe()` |
+| `markdown` | 非空 Markdown 全文 |
+| `expected_version` | 可选，读取到的非负版本号；版本冲突时拒绝写入 |
 | `append_markdown` | `z.string().optional()` |
 | `find_replace` | `z.object({ find: z.string().min(1).describe('从 note_get.content_md 逐字复制的非空原文，必须唯一匹配'), replace: z.string().describe('替换文字，空字符串删除该处原文'), }).strict().optional()` |
-| `line_edits` | `z.array(z.object({ target_lines: z.string().regex(/^(all\|[0-9]+([-,][0-9]+)?)$/u), content: z.string(), expected: z.string().optional() }).strict()).optional()` |
+| `line_edits` | `z.array(z.object({ target_lines: z.string().regex(/^(all\|[0-9]+([-,][0-9]+)?)$/u), content: z.string(), expected: z.string().optional() }).strict()).min(1).optional()` |

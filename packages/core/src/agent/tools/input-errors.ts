@@ -1,4 +1,4 @@
-import type { PreparedToolDefinition, ToolResult } from '../models.js'
+import type { DisplayItem, PreparedToolDefinition, ToolResult } from '../models.js'
 
 type Schema = Record<string, unknown>
 interface Issue { path: string; rule: string; message: string }
@@ -122,8 +122,9 @@ function hints(schema: Schema, issues: Issue[], input: unknown): string[] {
     const expected = field.type
     if (item.rule === 'enum' && Array.isArray(field.enum)) result.push(`${item.path} 必须是允许的枚举值：${field.enum.join('、')}。不要传视觉描述或 CSS 值。`)
     else if (expected === 'array') {
-      const example = object(field.items) && Array.isArray(field.items.enum) && field.items.enum.length ? JSON.stringify([field.items.enum[0]]) : '[]'
-      result.push(`${item.path} 必须是数组，例如 ${example}；不要传对象。`)
+      const example = object(field.items) && Array.isArray(field.items.enum) && field.items.enum.length
+        ? `例如 ${JSON.stringify([field.items.enum[0]])}。` : ''
+      result.push(`${item.path} 必须是数组，使用方括号包裹元素，不要传对象。${example}`)
     } else if (expected === 'object') result.push(`${item.path} 必须是对象（{...}），不要传数组或字符串。`)
     else if (expected === 'boolean') result.push(`${item.path} 必须是 boolean：使用 true 或 false，不要加引号。`)
     else if (expected === 'string') {
@@ -166,6 +167,11 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
       payload.next_action = '请按 issues 和 schema_hints 修正后重试。整组标题可以直接根据题目拟定。'
     }
   }
+  if (tool.name === 'note_update' && issues.some(item => item.path.split('.')[0] === 'line_edits')) {
+    const field = properties.line_edits
+    if (object(field) && typeof field.description === 'string') repair.push(`line_edits：${field.description}`)
+    payload.next_action = '全文替换直接使用 markdown；局部修改请先用 note_get 核对原文和版本，按 schema_hints 修正数组。'
+  }
   if (tool.name === 'create_project' && issues.some(item => item.path.split('.')[0] === 'stages')) {
     repair.push('stages 使用名称数组 ["开发","上线"]，或对象数组 [{"label":"开发","todos":["接口"]}]；重排现有阶段可带 key。', '请使用扁平数组，不要嵌套数组或继续添加 item/block 包装；保留全部待处理项。')
     payload.next_action = '请按 schema_hints 重建报错数组后再调用；不要重复提交相同参数。'
@@ -173,6 +179,20 @@ export function invalidInputResult(tool: PreparedToolDefinition, input: unknown,
   if (issues.some(item => { const field = properties[item.path]; return item.rule === 'type' && object(field) && field.type === 'string' && object(input) && typeof input[item.path] === 'boolean' })) payload.next_action = '请按 schema_hints 把布尔值改成对应的字符串后重试，不要再次传入裸 true/false。'
   if (repair.length) payload.schema_hints = repair
   return { kind: 'completed', value: payload, successful: false, mutated: false, executed: false }
+}
+
+// 仅比较同一运行中该工具上一次完成的校验结果，不比较或复制用户正文。
+export function repeatedInputHint(value: unknown, history: readonly Pick<DisplayItem, 'kind' | 'runId' | 'toolName' | 'toolResult'>[], runId: string): unknown {
+  if (!object(value) || value.error !== 'tool_input_invalid' || !Array.isArray(value.issues) || !value.issues.length) return value
+  const previous = history.findLast(item => item.kind === 'tool' && item.runId === runId
+    && item.toolName === value.tool && item.toolResult !== undefined)?.toolResult
+  if (!object(previous) || previous.error !== value.error || !Array.isArray(previous.issues)) return value
+  const shape = (issues: unknown[]) => JSON.stringify(issues.map(issue => object(issue) ? [issue.path, issue.rule] : null))
+  if (shape(previous.issues) !== shape(value.issues)) return value
+  const action = value.tool === 'note_update' && value.issues.some(issue => object(issue) && String(issue.path).split('.')[0] === 'line_edits')
+    ? '不要只改行号或重新生成正文。仅全文替换时改用 markdown；局部修改请用 note_get 读取后改用 find_replace，保留 expected_version。'
+    : `先查看完整工具定义再修正参数。${value.next_action}`
+  return { ...value, next_action: `连续出现相同的参数错误。${action}` }
 }
 
 /** 保留业务对象/JSON字符串原类型与原字段，不修改列表或未知提交状态。 */
