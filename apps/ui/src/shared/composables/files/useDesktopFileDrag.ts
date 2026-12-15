@@ -29,22 +29,23 @@ export function useDesktopFileDrag() {
     stop?.()
     const pointerId = event.pointerId
     let sessionId: string | undefined
-    let preview: Promise<string | undefined> | undefined
-    let handingOff = false
+    let preview: string | undefined
+    let outside = false
+
+    function handOff() {
+      if (!outside || !sessionId || stop !== cleanup) return
+      cleanup()
+      runtime.cancel(sessionId, 'native-file-drag')
+      // 截图未就绪时由主进程使用系统图标，避免等待期间松手而丢失拖动。
+      startNativeDrag(preview)
+    }
 
     function move(pointer: PointerEvent) {
       if (pointer.pointerId !== pointerId) return
       if (!(pointer.buttons & 1)) { cleanup(); return }
-      if (!sessionId || handingOff || (pointer.clientX >= 0 && pointer.clientX < window.innerWidth
-        && pointer.clientY >= 0 && pointer.clientY < window.innerHeight)) return
-      const active = sessionId
-      handingOff = true
-      void Promise.resolve(preview).then(image => {
-        if (stop !== cleanup) return
-        cleanup()
-        runtime.cancel(active, 'native-file-drag')
-        startNativeDrag(image)
-      })
+      outside = pointer.clientX < 0 || pointer.clientX >= window.innerWidth
+        || pointer.clientY < 0 || pointer.clientY >= window.innerHeight
+      if (outside && sessionId) queueMicrotask(handOff)
     }
 
     const finish = (pointer: PointerEvent) => { if (pointer.pointerId === pointerId) cleanup() }
@@ -59,14 +60,16 @@ export function useDesktopFileDrag() {
         const proxy = runtime.getVisualProxy(sessionId)?.element
         const cardSelector = '.fc-card, .folder-card, .list-row'
         const visual = proxy?.matches(cardSelector) ? proxy : proxy?.querySelector<HTMLElement>(cardSelector)
-        preview = toPng(visual ?? card, {
+        // 捕获阶段可能已收到越界坐标，Runtime 在同次移动稍后才激活。
+        if (outside) queueMicrotask(handOff)
+        void toPng(visual ?? card, {
           pixelRatio: 1,
           canvasWidth: Math.min(512, Math.ceil(change.rect.width)),
           canvasHeight: Math.min(512, Math.ceil(change.rect.height)),
           skipFonts: true,
           includeQueryParams: true,
           style: { transform: 'none', margin: '0', backdropFilter: 'none' },
-        }).catch(() => undefined)
+        }).then(image => { preview = image }).catch(() => undefined)
       } else if (change.type === 'move-visual-end' && change.sessionId === sessionId) cleanup()
     })
 

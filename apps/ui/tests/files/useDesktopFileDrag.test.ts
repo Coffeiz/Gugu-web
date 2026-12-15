@@ -47,11 +47,12 @@ it('左键拖动在窗内继续跟手，越界后只交接一次且不提交内�
     move(20)
     expect(captured).toBe(true)
     expect(start).not.toHaveBeenCalled()
+    image.resolve('data:image/png;base64,synthetic')
+    await image.promise
     move(-1)
     move(-2)
     expect(start).not.toHaveBeenCalled()
     expect(nativeDrag.toPng).toHaveBeenCalledExactlyOnceWith(grabbed, expect.objectContaining({ includeQueryParams: true }))
-    image.resolve('data:image/png;base64,synthetic')
     await vi.waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,synthetic'))
     expect(captured).toBe(false)
     expect(nativeDrag.cancel).toHaveBeenCalledExactlyOnceWith('synthetic-session', 'native-file-drag')
@@ -112,4 +113,34 @@ it('窗内拖拽松手不打开文件，下一次单击和键盘激活仍能打�
     scope.stop()
     card.remove()
   }
+})
+
+it.each(['file', 'folder'])('项目 %s 第一次移动就越界时不等待截图或下一次移动', async kind => {
+  let notify!: (event: RuntimeEvent) => void
+  nativeDrag.subscribe.mockImplementation(listener => {
+    notify = listener
+    return () => {}
+  })
+  const image = Promise.withResolvers<string>()
+  nativeDrag.toPng.mockReturnValue(image.promise)
+  const scope = effectScope()
+  const track = scope.run(useDesktopFileDrag)!
+  const start = vi.fn()
+  const card = document.createElement('div')
+  card.hasPointerCapture = () => false
+  card.setPointerCapture = vi.fn()
+  const objectId = `project-path:test:${kind}:project:12:示例`
+  const pointer = { pointerType: 'mouse', pointerId: 3, button: 0, buttons: 1, isPrimary: true }
+  card.addEventListener('pointerdown', event => track(event, objectId, start))
+  try {
+    card.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: 20 }))
+    window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: -2 }))
+    expect(start).not.toHaveBeenCalled()
+    notify({ type: 'move-visual-update', objectId, sessionId: 'project-drag', phase: 'active',
+      rect: { x: 10, y: 10, width: 100, height: 100 } })
+    await vi.waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(undefined), { timeout: 300 })
+    image.resolve('data:image/png;base64,synthetic')
+    await image.promise
+    expect(start).toHaveBeenCalledOnce()
+  } finally { scope.stop() }
 })
