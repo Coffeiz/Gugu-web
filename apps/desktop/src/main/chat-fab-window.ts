@@ -81,6 +81,7 @@ export function registerChatFabWindow(options: {
   let { detachedPosition, expandedSize: floatingSize } = geometryStore?.read() ?? {}
   let panelRequested = false
   let panelOpenSent = false
+  let panelPresentationSynced = false
   let panelEntered = false
   let reopenDockedChat = false
   let panelFocusRequested = false
@@ -226,7 +227,7 @@ export function registerChatFabWindow(options: {
     }
     frame = window.getBounds()
     panelOffset = { x: target.x - frame.x, y: target.y - frame.y }
-    if (!animate || !window.isVisible() || !panelEntered) {
+    if (!animate || !window.isVisible() || !(panelEntered || panelPresentationSynced)) {
       finish()
       return
     }
@@ -317,6 +318,7 @@ export function registerChatFabWindow(options: {
     if (!panelOpenSent) {
       positionPanel()
       panelOpenSent = true
+      panelPresentationSynced = false
       panel.webContents.send(channels.openChat)
       syncPanelHitArea()
     }
@@ -508,9 +510,13 @@ export function registerChatFabWindow(options: {
     if (trustsPanel(event) && id === geometryId) finishPanelGeometry?.()
   })
   ipc.on(channels.panelExpanded, (event, value: unknown) => {
-    if (!trustsPanel(event) || typeof value !== 'boolean' || expanded === value) return
+    if (!trustsPanel(event) || !panelOpenSent || typeof value !== 'boolean') return
+    // 打开时先恢复上次尺寸。之后的切换独立于 Vue 入场回调，避免回调中断后持续瞬切。
+    const animate = panelPresentationSynced || panelEntered
+    panelPresentationSynced = true
+    if (expanded === value) return
     expanded = value
-    positionPanel(true)
+    positionPanel(animate)
   })
   ipc.on(channels.panelReady, event => {
     if (!trustsPanel(event)) return

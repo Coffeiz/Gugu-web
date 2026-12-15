@@ -288,7 +288,7 @@ it('独立聊天面板跟随悬浮球，拖回后交给主窗', async () => {
 
 })
 
-it('从主窗拖出紧凑聊天后，首次展开复用脱离时准备的原生视口', async () => {
+it.each([true, false])('从主窗拖出紧凑聊天后复用原生视口并播放双向动画，收到入场通知=%s', async (entered) => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.y = 100
@@ -308,7 +308,8 @@ it('从主窗拖出紧凑聊天后，首次展开复用脱离时准备的原生�
   })
   const notify = (channel: string, value?: unknown) => state.events.get(channel)!(panel.sender(), value)
   notify(channels.panelReady)
-  notify(channels.panelEntered)
+  notify(channels.panelExpanded, false)
+  if (entered) notify(channels.panelEntered)
   gesture('down', ball.x + ball.width / 2, ball.y + ball.height / 2)
   gesture('move', 1200, 800)
   const beforeRelease = panel.getBounds()
@@ -329,6 +330,7 @@ it('从主窗拖出紧凑聊天后，首次展开复用脱离时准备的原生�
   expect(panel.height).toBeGreaterThan(panel.width)
   notify(channels.panelExpanded, false)
   const collapse = panel.webContents.send.mock.lastCall?.[1]
+  expect(collapse).toMatchObject({ duration: 420, from: geometry.target })
   notify(channels.panelGeometryDone, collapse.id)
   const compact = panel.webContents.send.mock.lastCall?.[1].target
   const oldBall = ball.getBounds()
