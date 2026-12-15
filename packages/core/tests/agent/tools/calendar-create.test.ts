@@ -1,3 +1,4 @@
+import { dataContext } from '../../../src/contracts/index.js'
 import { completedValue } from '../../fixtures/tool-result.js'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -114,4 +115,19 @@ it('全天与定时约束在工具回执中指出要补齐或移除的时间字�
       { path: 'end_time', rule: 'forbidden', message: 'all_day=true 时请移除 end_time。' },
       { path: 'time', rule: 'forbidden', message: 'all_day=true 时请移除 time。' },
     ] } })
+})
+
+it('活动按唯一全名关联，拒绝外部账号 ID，不发布失败操作', async () => {
+  const tools = registry()
+  const create = (id: string) => core.transaction(dataContext(id), data => data.clients.create({ name: '小北' }))
+  const foreign = await create(randomUUID())
+  const own = await create(owner)
+  const run = (fields: Record<string, unknown>) => tools.tools.dispatch(call({
+    title: '讨论', date: '2026-12-10', all_day: true, ...fields,
+  }, randomUUID()), scope())
+  expect(await run({ contact_id: foreign.id })).toMatchObject({ successful: false, value: { candidates: [] } })
+  expect(published).toEqual([])
+  expect(await run({ contact_query: '小北' })).toMatchObject({ successful: true })
+  expect(await core.db.selectFrom('calendar_events').selectAll().execute())
+    .toMatchObject([{ contact_id: own.id, contact_name: '小北' }])
 })

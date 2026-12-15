@@ -215,3 +215,20 @@ it('批量阶段错误在收据持久化和Provider续轮前递归脱敏，正�
  expect(receipt.result_json).not.toMatch(/synthetic-private|synthetic-secret-value/)
  expect(JSON.parse((await persisted())!.stages_json)[0].todos[0]).toEqual({id:'t0',text:'未完',done:false})
 })
+
+it('修改项目拒绝其他账号的联系人，省略保留，显式空值解绑', async () => {
+  const run = (fields: Record<string, unknown>) => registry.tools.dispatch(call('update_project', {
+    project_id: id, ...fields,
+  }, randomUUID()), scope())
+  const create = (user: string) => core.transaction(dataContext(user), data => data.clients.create({ name: '小北' }))
+  const foreign = await create(other)
+  const own = await create(owner)
+  const read = () => core.transaction(dataContext(owner), data => data.projects.get(id))
+  expect(await run({ contact_id: foreign.id, priority: 'high' })).toMatchObject({ successful: false, value: { candidates: [] } })
+  expect(await read()).toMatchObject({ version: 1, contact_id: null })
+  expect(await run({ contact_query: '小北' })).toMatchObject({ successful: true })
+  expect(await run({ priority: 'low' })).toMatchObject({ successful: true })
+  expect(await read()).toMatchObject({ contact_id: own.id, client: '小北' })
+  expect(await run({ contact_id: null })).toMatchObject({ successful: true })
+  expect(await read()).toMatchObject({ contact_id: null, client: null })
+})

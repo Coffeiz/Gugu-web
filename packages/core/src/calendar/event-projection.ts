@@ -5,6 +5,7 @@ export interface CalendarEventProjectionInput {
   time: string | null
   end_time: string | null
   type: string
+  contact_id?: number | null
   client: string | null
   project_id: number | null
   description: string | null
@@ -34,6 +35,7 @@ export function calendarEventRecord(
     time: row.time == null ? null : String(row.time),
     end_time: row.end_time == null ? null : String(row.end_time),
     type: String(row.type),
+    ...(row.contact_id != null ? { contact_id: Number(row.contact_id) } : {}),
     client: row.client == null ? null : String(row.client),
     project_id: row.project_id == null ? null : Number(row.project_id),
     description: row.description == null ? null : String(row.description),
@@ -50,6 +52,7 @@ function commonFields(event: CalendarEventProjectionInput) {
     time: event.time,
     type: event.type,
     client: event.client,
+    ...(event.contact_id != null ? { contact_id: event.contact_id } : {}),
     description: event.description,
   }
 }
@@ -71,6 +74,7 @@ export function calendarEventSnapshot(
 ): Record<string, unknown> {
   return {
     ...commonFields(event),
+    contact_id: event.contact_id ?? null,
     end_time: event.end_time,
     project_id: event.project_id,
     version: Number(event.version || 1),

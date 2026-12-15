@@ -45,7 +45,7 @@
           <!-- 可滚动内容区 -->
           <div class="left-content scroll-surface scroll-surface--compact">
             <ProjectInfoPanel
-              v-model:client="localClient"
+              v-model:client="localClient" :contact-id="project?.contact_id ?? undefined" @selected="selectContact"
               v-model:start-date="localStartDate"
               v-model:deadline="localDeadline"
               :color="localColor"
@@ -170,12 +170,12 @@ watch(() => props.project, async (p, previous, onCleanup) => {
   if (current) initializing.value = false
 })
 
-watch(localClient, v => {
+function selectContact(contact_id: number | null, name: string) {
   if (initializing.value) return
   const id = props.project?.id
   if (!id) return
-  projectStore.updateProjectDebounced(id, { client: v || null })
-})
+  projectStore.updateProjectDebounced(id, { contact_id, client: name || null })
+}
 
 watch(localStartDate, v => {
   if (initializing.value) return

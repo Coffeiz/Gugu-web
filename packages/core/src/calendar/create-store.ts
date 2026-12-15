@@ -1,3 +1,4 @@
+import { resolveContactLink } from '../clients/link.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { calendarEventRecord } from './event-projection.js'
 import { dataContext } from '../contracts/index.js'
@@ -68,7 +69,7 @@ function calendarCreateStore<DB>(db: Kysely<DB>, backend: 'sqlite' | 'postgres',
         const timestamp = backend === 'sqlite' ? sql`${databaseTime(clock(), backend)}` : sql`CURRENT_TIMESTAMP`
         const query: EventCreateTransaction = {
           async findIdempotent(key) {
-            const result = await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version,deleted_at,idempotency_fingerprint FROM calendar_events WHERE user_id=${ownerId} AND idempotency_key=${key} LIMIT 1`.execute(tx)
+            const result = await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version,deleted_at,idempotency_fingerprint FROM calendar_events WHERE user_id=${ownerId} AND idempotency_key=${key} LIMIT 1`.execute(tx)
             const row = result.rows[0]
             return row ? { fingerprint: String(row.idempotency_fingerprint ?? ''), event: calendarEventRecord(row, Number(row.version ?? 1)) } : null
           },
@@ -91,9 +92,10 @@ function calendarCreateStore<DB>(db: Kysely<DB>, backend: 'sqlite' | 'postgres',
             } as EventCreateReminderRecord))
           },
           async insertWithSavepoint(input, idem) {
-            const result = await sql<Record<string, unknown>>`INSERT INTO calendar_events(user_id,title,date,time,end_time,type,contact_name,project_id,description,version,created_at,idempotency_key,idempotency_fingerprint)
-              VALUES(${ownerId},${input.title},${input.date},${input.time},${input.end_time},${input.type},${input.client},${input.project_id},${input.description},1,${timestamp},${idem?.keyHash ?? null},${idem?.fingerprint ?? null})
-              ON CONFLICT(user_id,idempotency_key) DO NOTHING RETURNING id,title,date,time,end_time,type,contact_name AS client,project_id,description,version,deleted_at`.execute(tx)
+            const link = await resolveContactLink(tx, ownerId, backend, input)
+            const result = await sql<Record<string, unknown>>`INSERT INTO calendar_events(user_id,title,date,time,end_time,type,contact_name,contact_id,project_id,description,version,created_at,idempotency_key,idempotency_fingerprint)
+              VALUES(${ownerId},${input.title},${input.date},${input.time},${input.end_time},${input.type},${link.contact_name},${link.contact_id},${input.project_id},${input.description},1,${timestamp},${idem?.keyHash ?? null},${idem?.fingerprint ?? null})
+              ON CONFLICT(user_id,idempotency_key) DO NOTHING RETURNING id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version,deleted_at`.execute(tx)
             const row = result.rows[0]
             if (!row) throw new CalendarEventIdempotencyUniqueViolation()
             return calendarEventRecord(row, Number(row.version ?? 1))

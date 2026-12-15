@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CoreError } from '../../../src/contracts/index.js'
+import { CoreError, dataContext } from '../../../src/contracts/index.js'
 import { createProjectCreator } from '../../../src/projects/project-create.js'
 import type { ProjectCreateRuntime } from '../../../src/projects/project-create.js'
 import { createKyselyProjectCreateRuntime } from '../../../src/projects/create-store.js'
@@ -44,6 +44,27 @@ it('owner 注册表拒绝已退役的文件工具调用', async () => {
 })
 
 describe('真实SQLite项目创建经ToolRegistry与Core应用/数据适配器', () => {
+  it('不存在、模糊或重名的联系人不会写入项目，选择 ID 后仅跟随该联系人', async () => {
+    const f = await setup()
+    const run = (fields: Record<string, unknown>) => f.registry.tools.dispatch({
+      ...f.call, id: randomUUID(), input: { ...args, ...fields },
+    }, f.scope)
+    const ctx = dataContext(f.ownerId)
+    const create = () => f.core.transaction(ctx, data => data.clients.create({ name: '小北' }))
+    expect(await run({ contact_query: '不存在' })).toMatchObject({ successful: false, value: { candidates: [] } })
+    const first = await create()
+    expect(await run({ contact_query: '北' })).toMatchObject({ successful: false, value: { candidates: [{ id: first.id }] } })
+    const second = await create()
+    expect(await run({ contact_query: '小北' })).toMatchObject({ successful: false, value: { candidates: [{ id: first.id }, { id: second.id }] } })
+    expect(await run({ contact_id: 999 })).toMatchObject({ successful: false })
+    expect(await run({ client: '小北' })).toMatchObject({ successful: false })
+    expect(await f.rows()).toEqual([])
+    expect(await run({ contact_id: second.id })).toMatchObject({ successful: true })
+    await f.core.transaction(ctx, data => data.clients.update(second.id, { name: '小南' }))
+    expect(await f.rows()).toMatchObject([{ contact_id: second.id, contact_name: '小南' }])
+    await f.core.transaction(ctx, data => data.clients.delete(second.id))
+    expect(await f.rows()).toMatchObject([{ contact_id: null, contact_name: null }])
+  })
   it.each([null, 42])('旧直接入口非字符串颜色%j仍使用既有默认色', async color => {
     const f = await setup()
     const direct = createAgentProjectCreator(f.runtime)

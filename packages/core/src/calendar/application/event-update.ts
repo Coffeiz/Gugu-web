@@ -9,6 +9,7 @@ export type CalendarEventUpdateFields = Partial<{
   time: string | null
   end_time: string | null
   type: string | null
+  contact_id?: number | null
   client: string | null
   project_id: number | null
   description: string | null
@@ -21,6 +22,7 @@ export interface CalendarEventUpdateRecord {
   time: string | null
   end_time: string | null
   type: string
+  contact_id?: number | null
   client: string | null
   project_id: number | null
   description: string | null
@@ -91,6 +93,7 @@ export interface EventUpdatePublication {
     time: string | null
     endTime: string | null
     type: string
+    contact_id?: number | null
     client: string | null
     projectId: number | null
     description: string | null
@@ -122,7 +125,7 @@ export class EventUpdateError extends Error {
 
 const fieldAliases = [
   ['title', 'title'], ['date', 'date'], ['time', 'time'],
-  ['end_time', 'endTime'], ['type', 'type'], ['client', 'client'],
+  ['end_time', 'endTime'], ['type', 'type'], ['client', 'client'], ['contact_id', 'contactId'],
   ['project_id', 'projectId'], ['description', 'description'],
 ] as const
 
@@ -170,6 +173,7 @@ function parseUpdate(body: unknown): { version: number; fields: CalendarEventUpd
       case 'time': fields.time = parseStringField(value, snake); break
       case 'end_time': fields.end_time = parseStringField(value, snake); break
       case 'type': fields.type = parseStringField(value, snake); break
+      case 'contact_id': fields.contact_id = parseProjectId(value); break
       case 'client': fields.client = parseStringField(value, snake); break
       case 'description': fields.description = parseStringField(value, snake); break
     }
@@ -244,6 +248,7 @@ function response(event: CalendarEventUpdateRecord): EventUpdatePublication['pay
     endTime: event.end_time,
     type: event.type,
     client: event.client,
+    ...(event.contact_id != null ? { contact_id: event.contact_id } : {}),
     projectId: event.project_id,
     description: event.description,
     version: Number(event.version || 1),

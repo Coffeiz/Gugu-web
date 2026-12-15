@@ -1,3 +1,4 @@
+import { resolveContactLink } from '../clients/link.js'
 import { skipPendingExamples } from '../onboarding/desktop-examples.js'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
@@ -31,7 +32,8 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
   try {
     return await withDesktopBusinessArchive(path, expectedDigest, signal, archive => db.transaction().execute(async tx => {
       await skipPendingExamples(tx)
-      const projects = new SqlProjectRepository(tx, owner, 'sqlite', nowUtc)
+      const importedLinks: Array<{ table: 'projects' | 'calendar_events'; id: number; client: string }> = []
+      const projects = new SqlProjectRepository(tx, owner, 'sqlite', nowUtc, true)
       async function lookup(type: PortableRecord['type'], portableId: string) {
         const fingerprint = fingerprintFor(archive.origin, type, portableId)
         const receipt = await tx.selectFrom('core_operation_receipts').select('result_json')
@@ -103,7 +105,7 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
           const body = JSON.stringify(Object.fromEntries(Object.entries(data).filter(([key]) => keys.has(key))))
           await sql`INSERT INTO user_preferences(user_id,updated_at,data_json) VALUES(${owner},${timestamp},${body})`.execute(tx)
         } else if (record.type === 'project') {
-          const { done_at, ...fields } = record.fields
+          const { done_at, contact_id: _sourceContactId, ...fields } = record.fields
           if (done_at != null && typeof done_at !== 'string') throw new CoreError('invalid_request', '项目完成时间无效')
           // 旧归档的项目名可能包含路径保留字符，颜色也可能超出当前色板。
           if (typeof fields.name === 'string') fields.name = safeName(fields.name)
@@ -134,12 +136,19 @@ export async function importDesktopBusinessArchive(db: Kysely<Database>, ownerId
         } else {
           targetId = await restoreDesktopRelatedRecord(tx, owner, record, created, lookup, draftAttachments)
         }
+        if ((record.type === 'project' || record.type === 'calendar_event') && typeof record.fields.client === 'string')
+          importedLinks.push({ table: record.type === 'project' ? 'projects' : 'calendar_events', id: Number(targetId), client: record.fields.client })
         await tx.insertInto('core_operation_receipts').values({
           owner_id: owner, operation_id: operationId, fingerprint, method, created_at: timestamp, result_json: JSON.stringify({ targetId }),
         }).execute()
         added++
       }
       signal?.throwIfAborted()
+      // 联系人可能位于项目之后，等本次导入的记录全部就绪再按本库身份关联。
+      for (const { table, id, client } of importedLinks) {
+        const link = await resolveContactLink(tx, owner, 'sqlite', { client }, true)
+        await tx.updateTable(table).set(link).where('user_id', '=', owner).where('id', '=', id).execute()
+      }
       const memory = await restoreDesktopOwnerMemory(tx, owner, await archive.readOwnerMemory(), memoryFiles)
       const im = await restoreDesktopImMemory(tx, owner, ownerId, archive.readImMemory(), memoryFiles)
       const skills = await restoreArchiveSkills(archive.assets, ownerId, storage.skillRoot, applying, rollback, signal)

@@ -972,6 +972,7 @@ it('持久重建任务消费多个来源 ID，并在新 generation 出现时阻�
    expect((await reader.snapshot(ownerId)).documents.map(x=>x.content)).toEqual(['不得提交','第二条'])
    const {dataContext}=await import('../../../src/contracts/index.js')
    const {createProjectRagSource}=await import('../../../src/agent/rag/project-source.js')
+   await runtime.transaction(dataContext(ownerId), data => data.clients.create({ name: '小北' }))
    const project=await runtime.transaction(dataContext(ownerId),data=>data.projects.create({name:'上线计划',client:'小北',status:'active',progress:40}))
    const projects=createProjectRagSource(runtime)
    expect((await projects(ownerId,String(project.id)))[0]?.content).toContain('联系人：小北')

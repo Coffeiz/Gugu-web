@@ -46,7 +46,7 @@ export async function applyCalendarUndo(client: PoolClient, ownerId: string, ope
         const result = await client.query<Snapshot>('UPDATE calendar_events SET deleted_at=$3, version=COALESCE(version,1)+1 WHERE id=$1 AND user_id=$2 RETURNING version', [id, ownerId, deleting ? (mode === 'redo' ? after[ref]?.deleted_at ?? new Date() : new Date()) : null])
         versions[ref] = Number(result.rows[0]?.version)
       } else if (operation.action === 'update' && target) {
-        const fields = ['title', 'date', 'time', 'end_time', 'type', 'client', 'project_id', 'description', 'deleted_at'].filter(field => field in target)
+        const fields = ['title', 'date', 'time', 'end_time', 'type', 'client', 'contact_id', 'project_id', 'description', 'deleted_at'].filter(field => field in target)
         const result = await client.query<Snapshot>(`UPDATE calendar_events SET ${fields.map((field, i) => `${field === 'client' ? 'contact_name' : field}=$${i + 3}`).join(', ')}, version=COALESCE(version,1)+1 WHERE id=$1 AND user_id=$2 RETURNING version`, [id, ownerId, ...fields.map(field => target[field])])
         versions[ref] = Number(result.rows[0]?.version)
       } else throw new MindUndoUnsupported()

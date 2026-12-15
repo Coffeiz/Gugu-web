@@ -45,11 +45,11 @@ describe('真实 PostgreSQL 的相同业务契约', () => {
       ).rejects.toThrow()
       const project = await runtime.transaction(context, async (data) => {
         expect(await data.projects.list()).toEqual([])
+        await data.clients.create({ name: '小北' })
         const project = await data.projects.create({
           name: 'PG 计划',
           client: '小北',
         })
-        await data.clients.create({ name: '小北' })
         return project
       })
       expect(project.created_at).toBe('2026-11-10 10:00:00.123456+00:00')

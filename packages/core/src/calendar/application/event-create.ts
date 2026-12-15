@@ -7,6 +7,7 @@ export interface CalendarEventCreateInput {
   time: string | null
   end_time: string | null
   type: string
+  contact_id?: number | null
   client: string | null
   project_id: number | null
   description: string | null
@@ -25,6 +26,7 @@ export interface CalendarEventResponse {
   time: string | null
   endTime: string | null
   type: string
+  contact_id?: number | null
   client: string | null
   projectId: number | null
   description: string | null
@@ -164,6 +166,7 @@ export function parseEventCreateInput(value: unknown): CalendarEventCreateInput 
     time: optionalString(value.time, 'time'),
     end_time: optionalString(readAlias(value, 'end_time', 'endTime'), 'end_time'),
     type: eventType,
+    ...(value.contact_id !== undefined ? { contact_id: value.contact_id as number | null } : {}),
     client: optionalString(value.client, 'client'),
     project_id: projectId,
     description: optionalString(value.description, 'description'),

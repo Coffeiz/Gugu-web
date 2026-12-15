@@ -29,6 +29,7 @@ beforeEach(async () => {
   await initializeSqlite(filename)
   const opened = await openSqliteRuntime(filename, { clock: () => '2026-11-15T00:00:00Z' })
   core = opened.runtime; owner = opened.ownerId; other = randomUUID(); queries = 0
+  await core.transaction(dataContext(owner), data => data.clients.create({ name: 'beta' }))
   const rows = await core.transaction(dataContext(owner), async data => [
     await data.projects.create({ name: 'alpha' }), await data.projects.create({ name: 'alpha plan' }),
     await data.projects.create({ name: 'x alpha' }), await data.projects.create({ name: 'alpha beta', client: 'beta' }),

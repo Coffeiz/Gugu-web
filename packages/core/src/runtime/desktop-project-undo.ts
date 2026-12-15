@@ -31,7 +31,7 @@ function projectTarget(row: UndoAdapterContext['row'], mode: 'undo' | 'redo') {
 async function updateProjectFields(tx: UndoAdapterContext['tx'], owner: string, id: number, target: Snapshot, now: string) {
   const fields: Record<string, unknown> = {}
   const mappings: Readonly<Record<string, string>> = {
-    name: 'name', summary: 'summary', client: 'contact_name', status: 'status',
+    name: 'name', summary: 'summary', client: 'contact_name', contact_id: 'contact_id', status: 'status',
     start_date: 'start_date', deadline: 'deadline', color: 'color', progress: 'progress',
     current_stage: 'current_stage', priority: 'priority', archived: 'archived', done_at: 'done_at', deleted_at: 'deleted_at',
   }

@@ -9,22 +9,30 @@ import { useProjectAccess } from '@/api/projects'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import NewContactModal from '@/views/Contacts/components/NewContactModal.vue'
 import { normalizeContactFields } from '@/views/Contacts/contactFields'
-const props = defineProps({ modelValue: { type: String, default: '' } })
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const props = defineProps({ contactId: Number, modelValue: { type: String, default: '' } })
+const emit = defineEmits<{ 'update:modelValue': [value: string]; selected: [id: number | null, name: string] }>()
 const { t } = useI18n()
 const access = useProjectAccess()
-const names = ref<string[]>([])
+const contacts = ref<{ id: number; name: string }[]>([])
 const loading = ref(true)
 const creating = ref(false)
 const saving = ref(false)
 const draft = ref<ClientFields>({ name: '' })
 let active = true
 onScopeDispose(() => { active = false })
-const options = computed(() => [{ value: '', label: t('projectContactUi.none') }, ...names.value.map(name => ({ value: name, label: name }))])
+const options = computed(() => [{ value: '', label: t('projectContactUi.none') }, ...contacts.value.map(({ id, name }) => ({
+  value: String(id), label: contacts.value.some(c => c.id !== id && c.name === name) ? `${name} · #${id}` : name,
+}))])
+const selectedId = computed(() => props.contactId == null ? '' : String(props.contactId))
+function choose(value: string) {
+  const contact = contacts.value.find(c => String(c.id) === value)
+  emit('update:modelValue', contact?.name ?? '')
+  emit('selected', contact?.id ?? null, contact?.name ?? '')
+}
 onMounted(async () => {
   try {
-    const contacts = await access.listContacts?.() ?? []
-    if (active) names.value = [...new Set(contacts.map(contact => contact.name).filter(Boolean))]
+    const rows = await access.listContacts?.() ?? []
+    if (active) contacts.value = rows
   } catch (error) { if (active) showAppError(errorMessage(error)) }
   finally { if (active) loading.value = false }
 })
@@ -39,10 +47,10 @@ async function createContact() {
   if (saving.value || !access.createContact || !draft.value.name.trim()) return
   saving.value = true
   try {
-    const { name } = await access.createContact(normalizeContactFields(draft.value))
+    const contact = await access.createContact(normalizeContactFields(draft.value))
     if (!active) return
-    if (!names.value.includes(name)) names.value.push(name)
-    emit('update:modelValue', name)
+    contacts.value = [...contacts.value, contact]
+    choose(String(contact.id))
     creating.value = false
   } catch (error) { if (active) showAppError(errorMessage(error)) }
   finally { saving.value = false }
@@ -50,16 +58,16 @@ async function createContact() {
 </script>
 
 <template>
-  <SelectPopup class="project-contact-select" :model-value="modelValue" :selected-label="modelValue || t('projectContactUi.none')"
+  <SelectPopup class="project-contact-select" :model-value="selectedId" :selected-label="modelValue || t('projectContactUi.none')"
     :options="options" :disabled="loading" :aria-label="t('projects.client')"
-    @update:model-value="emit('update:modelValue', $event)">
+    @update:model-value="choose">
     <template #trigger="{ label, open }">
       <span class="project-contact-trigger-content">{{ label }}</span>
       <FlipChevron :open="open" :size="11" class="project-contact-chevron" />
     </template>
     <template #options="{ select, close }">
       <button v-for="option in options" :key="option.value" type="button" class="popup-menu-item project-contact-option"
-        :class="{ active: modelValue === option.value }" @mousedown.prevent="select(option.value)">
+        :class="{ active: selectedId === option.value }" @mousedown.prevent="select(option.value)">
         <span>{{ option.label }}</span>
       </button>
       <template v-if="access.createContact">

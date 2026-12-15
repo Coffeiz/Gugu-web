@@ -22,14 +22,14 @@ export function createKyselyCalendarReadPort<DB>(db: Kysely<DB>, backend: 'sqlit
       signal?.throwIfAborted()
       const ownerIdValue = owner(ownerId)
       const filter = datePrefix === undefined ? sql`` : sql` AND date LIKE ${datePrefix + '%'}`
-      const result = await read(() => sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version
+      const result = await read(() => sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version
         FROM calendar_events WHERE user_id=${ownerIdValue} AND deleted_at IS NULL${filter} ORDER BY date`.execute(db), signal)
       return result.rows.map(row => calendarEventRecord(row, Number(row.version ?? 1)))
     },
     async get(ownerId, eventId, signal) {
       signal?.throwIfAborted()
       const ownerIdValue = owner(ownerId)
-      const result = await read(() => sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version
+      const result = await read(() => sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version
         FROM calendar_events WHERE user_id=${ownerIdValue} AND id=${eventId} AND deleted_at IS NULL LIMIT 1`.execute(db), signal)
       const row = result.rows[0]
       return row ? calendarEventRecord(row, Number(row.version ?? 1)) : null
@@ -46,7 +46,7 @@ export function createKyselyCalendarAgentReadPort<DB>(db: Kysely<DB>, backend: '
       const start = query.from ? sql` AND date >= ${query.from}` : sql``
       const end = query.to ? sql` AND date <= ${query.to}` : sql``
       const type = query.type ? sql` AND type = ${query.type}` : sql``
-      const rows = query.subscription ? [] : (await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version
+      const rows = query.subscription ? [] : (await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version
         FROM calendar_events WHERE user_id=${owner} AND deleted_at IS NULL${start}${end}${type} ORDER BY date, COALESCE(time, ''), id LIMIT ${query.limit}`.execute(tx)).rows
       const events = rows.map(row => calendarEventRecord(row, Number(row.version ?? 1)))
       const reminders = new Map<number, import('./application/event-update.js').EventUpdateReminderRecord[]>()
@@ -74,7 +74,7 @@ export function createKyselyCalendarAgentReadPort<DB>(db: Kysely<DB>, backend: '
     const pattern = `%${title}%`
     const matches = backend === 'postgres' ? sql`title ILIKE ${pattern}` : sql`LOWER(title) LIKE LOWER(${pattern})`
     return read(async () => {
-      const rows = await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version
+      const rows = await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version
         FROM calendar_events WHERE user_id=${owner} AND deleted_at IS NULL AND ${matches} ORDER BY id`.execute(db)
       return rows.rows.map(row => calendarEventRecord(row, Number(row.version ?? 1)))
     }, signal)
@@ -82,7 +82,7 @@ export function createKyselyCalendarAgentReadPort<DB>(db: Kysely<DB>, backend: '
     signal?.throwIfAborted()
     const normalized = dataContext(rawOwner).ownerId, owner = backend === 'sqlite' ? normalized.replaceAll('-', '') : normalized
     return read(async () => {
-      const result = await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,project_id,description,version
+      const result = await sql<Record<string, unknown>>`SELECT id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version
         FROM calendar_events WHERE user_id=${owner} AND id=${eventId} AND deleted_at IS NULL LIMIT 1`.execute(db)
       const row = result.rows[0]
       return row ? calendarEventRecord(row, Number(row.version ?? 1)) : null

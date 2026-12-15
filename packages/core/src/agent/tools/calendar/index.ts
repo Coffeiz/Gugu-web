@@ -1,3 +1,5 @@
+import { contactInputs, contactProperties, validContactInput } from '../clients/reference.js'
+import { contactFields, ContactLinkError } from '../../../clients/link.js'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import type { Transaction } from 'kysely'
@@ -56,7 +58,7 @@ export interface CalendarEventCreateRequest {
   identity: RunIdentity
   roundId: string
   toolCallId: string
-  args: { title: string; date: string; all_day: boolean; time?: string; end_time?: string; type?: 'event' | 'deadline'; project_id?: number; description?: string; reminders?: CalendarReminderIntent[] }
+  args: { title: string; date: string; all_day: boolean; time?: string; end_time?: string; type?: 'event' | 'deadline'; contact_id?: number | null; contact_query?: string; project_id?: number; description?: string; reminders?: CalendarReminderIntent[] }
 }
 export interface CalendarEventCreateToolPort {
   apply(input: CalendarEventCreateRequest & { signal: AbortSignal }): Promise<ToolResult>
@@ -108,7 +110,7 @@ export function createCalendarEventCreatePort(
     const event: CalendarEventCreateInput = {
       title: args.title, date: args.date, time: args.all_day ? null : args.time ?? null,
       end_time: args.all_day ? null : args.end_time ?? null, type: args.type ?? 'event',
-      client: null, project_id: args.project_id ?? null, description: args.description ?? null,
+      client: args.contact_query ?? null, contact_id: args.contact_id, project_id: args.project_id ?? null, description: args.description ?? null,
     }
     let prepared: PreparedEventReminder[] = []
     const requests = args.reminders ?? []
@@ -145,6 +147,7 @@ export function createCalendarEventCreatePort(
       return { kind: 'completed', successful: true, mutated: !receipt.replayed, value: receipt.replayed
         ? { ...receipt.result as Record<string, unknown>, idempotent_replay: true } : receipt.result }
     } catch (error) {
+      if (error instanceof ContactLinkError) return { kind: 'completed', successful: false, mutated: false, value: error.result() }
       if (error instanceof CoreError && error.code === 'conflict') return { kind: 'completed', successful: false, mutated: false, value: { error: '该 Idempotency-Key 已用于不同的创建内容' } }
       if (error instanceof EventCreateError) return { kind: 'completed', successful: false, mutated: false,
         value: { error: error.statusCode === 400 && error.message === '关联的项目不存在' ? '项目不存在' : error.message } }
@@ -181,8 +184,8 @@ function validateAllDayTime(value: { all_day?: boolean; time?: string; end_time?
 const calendarCreateSchema = z.object({
   title: z.string(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u), time: z.string().regex(timePattern).optional(),
   end_time: z.string().regex(timePattern).optional(), type: z.enum(['event', 'deadline']).optional(),
-  project_id: z.number().int().safe().optional(), description: z.string().optional(), reminders: z.array(eventReminderSchema).max(20).optional(), all_day: z.boolean(),
-}).passthrough().superRefine(validateAllDayTime)
+  ...contactInputs, project_id: z.number().int().safe().optional(), description: z.string().optional(), reminders: z.array(eventReminderSchema).max(20).optional(), all_day: z.boolean(),
+}).passthrough().refine(validContactInput).superRefine(validateAllDayTime)
 
 export function createCalendarEventCreateTool(port: CalendarEventCreateToolPort): ToolDefinition {
   const request = (args: z.infer<typeof calendarCreateSchema>, identity: RunIdentity, roundId: string, toolCallId: string): CalendarEventCreateRequest => ({ identity, roundId, toolCallId, args })
@@ -192,7 +195,7 @@ export function createCalendarEventCreateTool(port: CalendarEventCreateToolPort)
       parameters: { type: 'object', properties: {
         title: { type: 'string' }, date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
         time: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, end_time: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' },
-        type: { type: 'string', enum: ['event', 'deadline'] }, project_id: { type: 'integer' }, description: { type: 'string' }, all_day: { type: 'boolean' },
+        type: { type: 'string', enum: ['event', 'deadline'] }, ...contactProperties, project_id: { type: 'integer' }, description: { type: 'string' }, all_day: { type: 'boolean' },
         reminders: { type: 'array', maxItems: 20, 'x-empty-string': 'empty-array', items: { type: 'object', properties: {
           lead_minutes: { type: 'integer', minimum: 0 }, channels: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: ['web', 'feishu', 'qq', 'wechat', 'telegram'] } },
           delivery_mode: { type: 'string', enum: ['owner_private', 'current_group'] }, enabled: { type: 'boolean' },
@@ -212,7 +215,7 @@ export interface CalendarEventUpdateRequest {
   identity: RunIdentity
   roundId: string
   toolCallId: string
-  args: { event_id?: number; event?: string; on_date?: string; title?: string; date?: string; all_day?: boolean; time?: string; end_time?: string; type?: 'event' | 'deadline'; project_id?: number; description?: string; reminders?: CalendarReminderIntent[] }
+  args: { event_id?: number; event?: string; on_date?: string; title?: string; date?: string; all_day?: boolean; time?: string; end_time?: string; type?: 'event' | 'deadline'; contact_id?: number | null; contact_query?: string; project_id?: number; description?: string; reminders?: CalendarReminderIntent[] }
 }
 export interface CalendarEventUpdateToolPort {
   apply(input: CalendarEventUpdateRequest & { signal: AbortSignal }): Promise<ToolResult>
@@ -272,7 +275,7 @@ export function createCalendarEventUpdatePort(
     const fields = ['title', 'date', 'time', 'end_time', 'type', 'project_id', 'description', 'reminders'] as const
     if (args.all_day === false && args.time === undefined)
       return { kind: 'completed', successful: false, mutated: false, value: { error: 'all_day=false 时必须提供 time' } }
-    const updates: Record<string, unknown> = {}
+    const updates: Record<string, unknown> = contactFields(args)
     for (const field of fields) if (args[field] !== undefined && field !== 'reminders') updates[field] = args[field]
     if (args.all_day === true) { updates.time = null; updates.end_time = null }
     if (!Object.keys(updates).length && args.reminders === undefined)
@@ -320,6 +323,7 @@ export function createCalendarEventUpdatePort(
       return { kind: 'completed', successful: true, mutated: !receipt.replayed,
         value: receipt.replayed ? { ...receipt.result as Record<string, unknown>, idempotent_replay: true } : receipt.result }
     } catch (error) {
+      if (error instanceof ContactLinkError) return { kind: 'completed', successful: false, mutated: false, value: error.result() }
       if (error instanceof CoreError && error.code === 'conflict') return { kind: 'completed', successful: false, mutated: false,
         value: { error: '该 Idempotency-Key 已用于不同的更新内容' } }
       if (error instanceof EventUpdateError) return { kind: 'completed', successful: false, mutated: false, value: { error: error.message } }
@@ -332,10 +336,10 @@ const eventUpdateSchema = z.object({
   event_id: z.number().int().safe().optional(), event: z.string().optional(), on_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
   title: z.string().optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
   time: z.string().regex(timePattern).optional(), end_time: z.string().regex(timePattern).optional(),
-  type: z.enum(['event', 'deadline']).optional(), project_id: z.number().int().safe().optional(), description: z.string().optional(),
+  type: z.enum(['event', 'deadline']).optional(), ...contactInputs, project_id: z.number().int().safe().optional(), description: z.string().optional(),
   all_day: z.boolean().optional(), reminders: z.union([z.array(eventReminderSchema).max(20), z.literal('')]).optional()
     .transform(value => value === '' ? [] : value),
-}).passthrough().superRefine((value, context) => {
+}).passthrough().refine(validContactInput).superRefine((value, context) => {
   if (value.event_id === undefined && value.event === undefined) context.addIssue({ code: 'custom', message: '需提供 event_id 或事件标题 event' })
   validateAllDayTime(value, context)
 })
@@ -349,7 +353,7 @@ export function createCalendarEventUpdateTool(port: CalendarEventUpdateToolPort)
         event_id: { type: 'integer' }, event: { type: 'string' }, on_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
         title: { type: 'string' }, date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
         time: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, end_time: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' },
-        type: { type: 'string', enum: ['event', 'deadline'] }, project_id: { type: 'integer' }, description: { type: 'string' }, all_day: { type: 'boolean' },
+        type: { type: 'string', enum: ['event', 'deadline'] }, ...contactProperties, project_id: { type: 'integer' }, description: { type: 'string' }, all_day: { type: 'boolean' },
         reminders: { type: 'array', maxItems: 20, 'x-empty-string': 'empty-array', items: { type: 'object', properties: {
           lead_minutes: { type: 'integer', minimum: 0 }, channels: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: ['web', 'feishu', 'qq', 'wechat', 'telegram'] } },
           delivery_mode: { type: 'string', enum: ['owner_private', 'current_group'] }, enabled: { type: 'boolean' },

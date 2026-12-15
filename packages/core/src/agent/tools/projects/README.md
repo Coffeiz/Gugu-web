@@ -6,7 +6,7 @@
 
 目标优先使用 `project_id`，名称定位允许返回歧义候选。读写均限定当前 owner。创建与修改由宿主注入端口；阶段写入与撤销、调用收据同事务。删除前冻结目标及关联资源，经确认后软删。提交状态未知时通过原调用收据恢复。
 
-`list_projects` 默认只读未归档项目，返回 `id`、`name`、`status`、`color`、`deadline`、`start_date`、`client`、`stages_done`、`stages_total`。
+`list_projects` 默认只读未归档项目，返回 `id`、`name`、`status`、`color`、`deadline`、`start_date`、`client`、`contact_id`、`stages_done`、`stages_total`。
 
 `get_project` 另返回 `priority`、`summary`、`files`、`current_stage`、`archived`、`stages`。每个阶段包含 `key`、`label`、`done` 和 `todos`，待办包含 `id`、`text`、`done`。仅在目录可定位时返回 `location`，存在关联工作区时返回 `workspaces`。
 
@@ -49,7 +49,8 @@
 | `project_name` | `z.string()` |
 | `start_date` | `z.string().regex(/^\d{4}-\d{2}-\d{2}$/)` |
 | `deadline` | `z.string().regex(/^\d{4}-\d{2}-\d{2}$/)` |
-| `client` | `z.string().optional()` |
+| `contact_id` | 已有联系人正整数 ID，传 null 解除关联 |
+| `contact_query` | 与 contact_id 互斥，仅唯一精确全名可关联，模糊或重名需确认候选，禁止自动创建 |
 | `summary` | `z.string().refine(value => length(value) <= 200).meta({ maxLength: 200 }).nullable().optional()` |
 | `status` | `z.enum(['pending', 'active', 'done']).optional()` |
 | `priority` | `z.enum(['high', 'medium', 'low']).optional()` |
@@ -69,7 +70,8 @@
 | `status` | `z.enum(['pending', 'active', 'done']).optional()` |
 | `start_date` | `date.optional()` |
 | `deadline` | `date.optional()` |
-| `client` | `z.string().optional()` |
+| `contact_id` | 已有联系人正整数 ID，传 null 解除关联 |
+| `contact_query` | 与 contact_id 互斥，仅唯一精确全名可关联，模糊或重名需确认候选，禁止自动创建 |
 | `project_name` | `z.string().optional()` |
 | `summary` | `z.string().nullable().optional().refine(value => value == null \|\| [...value].length <= 200)` |
 | `priority` | `z.enum(['high', 'medium', 'low', 'none']).optional()` |

@@ -1,3 +1,4 @@
+export { matchContact } from '../clients/link.js'
 import { CoreError, dataContext } from '../contracts/index.js'
 import type { Fields, ProjectRecord } from '../contracts/index.js'
 import { prepareProjectUpdate, validateStages } from './domain.js'
@@ -46,6 +47,7 @@ export interface ProjectUpdateMetadata {
 const publicFields: Record<string, string> = {
   name: 'name',
   client: 'client',
+  contact_id: 'contact_id',
   status: 'status',
   startDate: 'start_date',
   start_date: 'start_date',
@@ -208,6 +210,7 @@ function snapshot(project: ProjectRecord): Record<string, unknown> {
     name: project.name,
     summary: project.summary,
     client: project.client,
+    contact_id: project.contact_id ?? null,
     status: project.status,
     start_date: project.start_date,
     deadline: project.deadline,

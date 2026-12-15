@@ -1,3 +1,4 @@
+import { resolveContactLink } from '../clients/link.js'
 import type { WorkspaceSyncSchema } from './postgres.js'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
@@ -52,7 +53,11 @@ export async function applyWorkspaceRecord(
   if (kind === 'calendar') {
     const { project_sync_id, ...calendar } = workspaceData.calendar.parse(data)
     const projectId = typeof project_sync_id === 'string' ? await localProjectId(db, backend, owner, project_sync_id, schema) : project_sync_id
-    const fields = { ...calendar, deleted_at: null, ...(projectId !== undefined ? { project_id: projectId } : {}) }
+    const existing = id === undefined ? undefined : await db.selectFrom('calendar_events')
+      .select(['contact_id', 'contact_name']).where('user_id', '=', owner).where('id', '=', id).executeTakeFirst()
+    const link = existing?.contact_id != null && existing.contact_name === calendar.contact_name
+      ? existing : await resolveContactLink(db, owner, backend, { client: calendar.contact_name }, true)
+    const fields = { ...calendar, ...link, deleted_at: null, ...(projectId !== undefined ? { project_id: projectId } : {}) }
     if (id === undefined) {
       const row = await db.insertInto('calendar_events').values({
         project_id: null, ...fields, user_id: owner, created_at: time, version: 1,

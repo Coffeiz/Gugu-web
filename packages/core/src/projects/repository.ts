@@ -1,3 +1,4 @@
+import { resolveContactLink } from '../clients/link.js'
 import { sql } from 'kysely'
 import type { Insertable, Kysely, Selectable, SelectQueryBuilder, Transaction, Updateable } from 'kysely'
 import type { Fields, ProjectRecord } from '../contracts/index.js'
@@ -14,6 +15,7 @@ export class SqlProjectRepository implements ProjectRepository {
     private owner: string,
     private backend: Backend,
     private clock: Clock,
+    private historical = false,
   ) {}
   private projectRows() {
     return this.db
@@ -63,7 +65,10 @@ export class SqlProjectRepository implements ProjectRepository {
   }
   async create(values: Fields): Promise<ProjectRecord> {
     const time = databaseTime(this.clock(), this.backend)
-    const { client, ...rest } = values
+    const { client, contact_id, ...rest } = values
+    const link = client !== undefined || contact_id !== undefined
+      ? await resolveContactLink(this.db, this.owner, this.backend, { client, contact_id }, this.historical)
+      : undefined
     const inserted: Insertable<ProjectTable> = {
       name: '',
       summary: null,
@@ -87,7 +92,7 @@ export class SqlProjectRepository implements ProjectRepository {
       ...rest,
       user_id: this.owner,
     }
-    if (client !== undefined) inserted.contact_name = client as string | null
+    if (link) Object.assign(inserted, link)
     if (this.backend === 'sqlite') inserted.archived = Number(inserted.archived)
     const row = await this.db
       .insertInto('projects')
@@ -97,12 +102,15 @@ export class SqlProjectRepository implements ProjectRepository {
     return projectRecord(row)
   }
   async update(id: number, version: number, values: Fields): Promise<boolean> {
-    const { client, ...rest } = values
+    const { client, contact_id, ...rest } = values
+    const link = client !== undefined || contact_id !== undefined
+      ? await resolveContactLink(this.db, this.owner, this.backend, { client, contact_id }, this.historical)
+      : undefined
     const changed: Updateable<ProjectTable> = {
       ...rest,
       updated_at: databaseTime(this.clock(), this.backend),
     }
-    if (client !== undefined) changed.contact_name = client as string | null
+    if (link) Object.assign(changed, link)
     if ('archived' in values)
       changed.archived =
         this.backend === 'sqlite' ? Number(values.archived) : (values.archived as boolean)

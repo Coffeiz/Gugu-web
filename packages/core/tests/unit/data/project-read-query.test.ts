@@ -48,12 +48,13 @@ describe('项目公共读取与真实正式SQLite项目仓储/显式计数投影
   })
   it('完整DTO含计数、未知阶段字段保留，owner和缺失/软删查询均隔离', async () => {
     await projection()
+    const contact = await core.transaction(dataContext(owner), data => data.clients.create({ name: '小北' }))
     const project = await create('完整项目', { summary: '摘要', priority: 'high', client: '小北', status: 'active',
       start_date: '2026-11-01', deadline: '2026-11-30', stages: [{ key: 's0', label: '设计', extra: '历史字段', todos: [] }], current_stage: 's0' })
     const foreign = await create('其他用户', {}, other)
     await sql`INSERT INTO project_file_counts VALUES(${project.id},5),(${foreign.id},9)`.execute(core.db)
     const get = createProjectGetter(core, port())
-    expect(await get(owner.toUpperCase(), project.id)).toEqual({ id: project.id, name: '完整项目', client: '小北', status: 'active',
+    expect(await get(owner.toUpperCase(), project.id)).toEqual({ id: project.id, name: '完整项目', contact_id: contact.id, client: '小北', status: 'active',
       startDate: '2026-11-01', deadline: '2026-11-30', color: project.color, progress: 0,
       stages: [{ key: 's0', label: '设计', extra: '历史字段', todos: [] }], currentStage: 's0', archived: false, priority: 'high',
       version: project.version, doneAt: null, updatedAt: '2026-11-15T12:00:00+00:00', deletedAt: null, createdAt: '2026-11-15', fileCount: 5 })

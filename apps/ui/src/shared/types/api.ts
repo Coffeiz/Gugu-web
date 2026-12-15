@@ -6,6 +6,7 @@ export type EventResponse = {
   time?: string | null
   endTime?: string | null
   type: string
+  contact_id?: number | null
   client: string | null
   projectId: number | null
   description?: string | null
@@ -18,6 +19,7 @@ export type EventCreate = {
   time?: string | null
   endTime?: string | null
   type: string
+  contact_id?: number | null
   client?: string | null
   projectId?: number | null
   description?: string | null
@@ -29,6 +31,7 @@ export type EventUpdate = {
   time?: string | null
   endTime?: string | null
   type?: string | null
+  contact_id?: number | null
   client?: string | null
   projectId?: number | null
   description?: string | null
@@ -133,6 +136,7 @@ export type PreferencesUpdate = {
 
 export type ProjectCreate = {
   name: string
+  contact_id?: number | null
   client?: string | null
   status: 'pending' | 'active' | 'done'
   startDate?: string | null
@@ -146,6 +150,7 @@ export type ProjectCreate = {
 export type ProjectResponse = {
   id: number
   name: string
+  contact_id?: number | null
   client: string | null
   status: string
   startDate: string | null
@@ -166,6 +171,7 @@ export type ProjectResponse = {
 
 export type ProjectUpdate = {
   name?: string | null
+  contact_id?: number | null
   client?: string | null
   status?: ('pending' | 'active' | 'done') | null
   startDate?: string | null

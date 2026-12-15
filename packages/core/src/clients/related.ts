@@ -19,7 +19,7 @@ export async function readClientRelated(db: Kysely<Database>, rawOwner: string, 
   const mentions = (markdown: string) => extractMindReferences(markdown).some(ref => ref.type === 'client' && ref.id === id)
   const [projects, notes, canvases] = await Promise.all([
     db.selectFrom('projects').select(['id', 'name as title', 'updated_at as updatedAt'])
-      .where('user_id', '=', owner).where('deleted_at', 'is', null).where('contact_name', '=', contact.name).execute(),
+      .where('user_id', '=', owner).where('deleted_at', 'is', null).where('contact_id', '=', id).execute(),
     db.selectFrom('mind_nodes').select(['id', 'title', 'updated_at as updatedAt', 'content_md'])
       .where('user_id', '=', owner).where('deleted_at', 'is', null).where('kind', '=', 'note')
       .where('content_md', 'like', '%[[client:%').execute(),

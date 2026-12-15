@@ -124,7 +124,7 @@ function createPayload(input: Fields, includeAgentFields: boolean): Fields {
   const currentStage = input.currentStage === undefined ? input.current_stage : input.currentStage
   const payload: Fields = {
     name: input.name,
-    client: input.client === undefined ? null : input.client,
+    ...(input.contact_id !== undefined ? { contact_id: input.contact_id } : { client: input.client ?? null }),
     status: input.status === undefined ? 'pending' : input.status,
     start_date: startDate === undefined ? null : startDate,
     deadline: input.deadline === undefined ? null : input.deadline,
@@ -146,6 +146,7 @@ function projectSnapshot(project: ProjectRecord): Record<string, unknown> {
     id: project.id,
     name: project.name,
     client: project.client,
+    contact_id: project.contact_id ?? null,
     status: project.status,
     start_date: project.start_date,
     deadline: project.deadline,

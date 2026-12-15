@@ -23,7 +23,7 @@
         <div class="section-row">
           <div class="field">
             <span class="section-label">{{ t('projects.client') }}</span>
-            <ProjectContactSelect v-if="show" v-model="form.client" />
+            <ProjectContactSelect v-if="show" v-model="form.client" :contact-id="form.contact_id ?? undefined" @selected="form.contact_id = $event" />
           </div>
           <div class="field">
             <label>{{ t('projects.period') }}</label>
@@ -362,6 +362,7 @@ const defaultForm = () => {
   return {
     name:             '',
     client:           '',
+    contact_id: null as number | null,
     startDate:        todayIso(),
     deadline:         weekLaterIso(),
     status:           'pending',
@@ -517,7 +518,7 @@ async function handleCreate() {
   try {
     await projectStore.addProject({
       name,
-      client: form.client.trim(),
+      contact_id: form.contact_id,
       startDate: form.startDate,
       deadline: form.deadline,
       status: form.status,

@@ -1,3 +1,4 @@
+import { resolveContactLink } from '../clients/link.js'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { databaseTime, nowUtc, utc, type Clock } from '../data/codec.js'
@@ -12,7 +13,7 @@ import type { CalendarEventDeletePublication, CalendarEventDeleteStore, Calendar
 
 type Backend = 'sqlite' | 'postgres'
 type Row = Record<string, unknown>
-const eventFields = sql`id,title,date,time,end_time,type,contact_name AS client,project_id,description,version,deleted_at`
+const eventFields = sql`id,title,date,time,end_time,type,contact_name AS client,contact_id,project_id,description,version,deleted_at`
 
 function reminder(row: Row, backend: Backend) {
   const start = row.start_at
@@ -52,7 +53,11 @@ function adapter<DB>(tx: Transaction<DB>, backend: Backend, rawOwner: string, cl
       return result.rows.map(row => reminder(row, backend))
     },
     async updateEventIfVersion(id: number, version: number, fields: CalendarEventUpdateFields) {
-      const names: Record<keyof CalendarEventUpdateFields, string> = { title: 'title', date: 'date', time: 'time', end_time: 'end_time', type: 'type', client: 'contact_name', project_id: 'project_id', description: 'description' }
+      if ('client' in fields || 'contact_id' in fields) {
+        const link = await resolveContactLink(tx, owner, backend, fields)
+        fields = { ...fields, contact_id: link.contact_id, client: link.contact_name }
+      }
+      const names: Record<keyof CalendarEventUpdateFields, string> = { title: 'title', date: 'date', time: 'time', end_time: 'end_time', type: 'type', client: 'contact_name', contact_id: 'contact_id', project_id: 'project_id', description: 'description' }
       const assignments = Object.entries(fields).map(([key, value]) => {
         const name = names[key as keyof CalendarEventUpdateFields]
         if (!name) throw new Error('不支持的日历字段')

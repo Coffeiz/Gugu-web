@@ -30,6 +30,7 @@ describe('真实临时SQLite联系人名称查询', () => {
     await runtime.transaction(dataContext(owner), data => data.clients.update(contact.id, { address: '示例路 10 号' }))
     expect((await runtime.transaction(dataContext(owner), data => data.clients.list()))[0]?.address).toBe('示例路 10 号')
     await runtime.transaction(dataContext(owner), data => data.projects.create({ name: '合作项目', client: '小北' }))
+    await add('小北', other)
     await runtime.transaction(dataContext(other), data => data.projects.create({ name: '他人项目', client: '小北' }))
     const refsToSend = [{ type: 'client', id: contact.id, label: '小北' }]
     expect(await resolveDesktopChatReferences(runtime.db, owner, refsToSend, '检查联系人')).toContain('示例路 10 号')

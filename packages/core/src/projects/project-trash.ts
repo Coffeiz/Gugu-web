@@ -38,6 +38,7 @@ export interface ProjectTrashEvent extends Record<string, unknown> {
   time: string | null
   end_time: string | null
   type: string
+  contact_id?: number | null
   client: string | null
   project_id: number | null
   description: string | null
@@ -160,6 +161,7 @@ function projectSnapshot(project: ProjectRecord): Record<string, unknown> {
     id: project.id,
     name: project.name,
     client: project.client,
+    contact_id: project.contact_id ?? null,
     status: project.status,
     start_date: project.start_date,
     deadline: project.deadline,

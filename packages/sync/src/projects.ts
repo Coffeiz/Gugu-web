@@ -12,6 +12,9 @@ export function createProjectSyncStore(pool: Pool, options: {
   canChangeProjectPath?: (db: PoolClient, owner: string, projectId: number) => Promise<boolean>
   onPush?: (db: PoolClient, owner: string, count: number) => Promise<unknown>
 } = {}) {
+  // 跨库不传本地 ID。名称变更时只绑定目标账号唯一精确匹配的联系人。
+  const contactId = (name: string) => `(SELECT CASE WHEN count(*)=1 THEN min(c.id) END
+    FROM public.clients c WHERE c.user_id=$1 AND c.name=${name})`
   const table = options.enterprise ? 'gugu_sync.project_sync_changes' : 'gugu_saas.project_sync_changes'
   const extraFields = Object.keys(projectFields).slice(2)
   const columns = 'name, summary, status, start_date, deadline, priority, archived, contact_name AS client, color, progress, stages_json, current_stage, done_at'
@@ -109,6 +112,8 @@ export function createProjectSyncStore(pool: Pool, options: {
              deadline=CASE WHEN $10::jsonb ? 'deadline' THEN $10::jsonb->>'deadline' ELSE deadline END,
              priority=CASE WHEN $10::jsonb ? 'priority' THEN $10::jsonb->>'priority' ELSE priority END,
              archived=coalesce(($10::jsonb->>'archived')::boolean,archived),
+             ${options.enterprise ? `contact_id=CASE WHEN $10::jsonb ? 'client' AND contact_name IS DISTINCT FROM ($10::jsonb->>'client')
+               THEN ${contactId("($10::jsonb->>'client')")} ELSE contact_id END,` : ''}
              contact_name=CASE WHEN $10::jsonb ? 'client' THEN $10::jsonb->>'client' ELSE contact_name END,
              color=CASE WHEN $10::jsonb ? 'color' THEN $10::jsonb->>'color' ELSE color END,
              progress=coalesce(($10::jsonb->>'progress')::integer,progress),
@@ -126,8 +131,8 @@ export function createProjectSyncStore(pool: Pool, options: {
         } else {
           if (!data) throw new Error('缺少初始项目快照')
         const { rows: [created] } = await db.query(
-            `INSERT INTO public.projects(user_id,name,summary,status,start_date,deadline,priority,progress,stages_json,contact_name,color,current_stage,version,archived,done_at,created_at,updated_at,deleted_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$9,$10,$11,$12,$13,1,$8,CASE WHEN $4::varchar='done' THEN coalesce($15::timestamptz,now()) END,now(),now(),$14)
+            `INSERT INTO public.projects(user_id,name,summary,status,start_date,deadline,priority,progress,stages_json,contact_name,${options.enterprise ? 'contact_id,' : ''}color,current_stage,version,archived,done_at,created_at,updated_at,deleted_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$9,$10,$11,${options.enterprise ? contactId('$11') + ',' : ''}$12,$13,1,$8,CASE WHEN $4::varchar='done' THEN coalesce($15::timestamptz,now()) END,now(),now(),$14)
              RETURNING id, ${columns}`,
             [owner, data.name, data.summary ?? null, data.status ?? 'pending', data.start_date ?? null,
               data.deadline ?? null, data.priority ?? null, data.archived ?? false, data.progress ?? 0, JSON.stringify(data.stages ?? []),

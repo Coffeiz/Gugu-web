@@ -1,3 +1,4 @@
+import { contactInputs, contactProperties, validContactInput } from '../clients/reference.js'
 import { createHash } from 'node:crypto'
 import type { Transaction } from 'kysely'
 import type { Database } from '../../../data/schema.js'
@@ -53,7 +54,7 @@ export function createListProjectsTool(core: SqlDataRuntime): ToolDefinition {
         return {
           id: project.id, name: project.name, status: project.status,
           color: projectColorKey(project.color), deadline: project.deadline,
-          start_date: project.start_date, client: project.client,
+          start_date: project.start_date, client: project.client, contact_id: project.contact_id ?? null,
           stages_done: stages.filter(stage => stage.done).length, stages_total: stages.length,
         }
       })
@@ -126,7 +127,7 @@ export function createGetProjectTool(options: {
         id: project.id, name: project.name, status: project.status, priority: project.priority,
         summary: project.summary, files, ...(location ? { location } : {}),
         ...(workspaces?.length ? { workspaces } : {}),
-        client: project.client, start_date: project.start_date,
+        client: project.client, contact_id: project.contact_id ?? null, start_date: project.start_date,
         deadline: project.deadline, color: projectColorKey(project.color), current_stage: project.current_stage,
         archived: project.archived, stages: stages.map(stage => ({
           key: stage.key ?? null, label: stage.label ?? null, done: stage.done === undefined ? false : stage.done,
@@ -139,11 +140,11 @@ export function createGetProjectTool(options: {
 
 const projectInput = z.object({
   project_name: z.string(), start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  client: z.string().optional(), summary: z.string().refine(value => length(value) <= 200).meta({ maxLength: 200 }).nullable().optional(),
+  ...contactInputs, summary: z.string().refine(value => length(value) <= 200).meta({ maxLength: 200 }).nullable().optional(),
   status: z.enum(['pending', 'active', 'done']).optional(), priority: z.enum(['high', 'medium', 'low']).optional(),
   color: z.enum(PROJECT_COLOR_KEYS).optional(),
   stages: z.array(z.union([z.string().min(1), z.object({ label: z.string().min(1), todos: z.array(z.string().min(1)).optional() }).strict()])).min(1).optional(),
-}).strict()
+}).strict().refine(validContactInput)
 export type CreateProjectArguments = z.infer<typeof projectInput>
 export interface CreateProjectToolResult {
   success: boolean
@@ -167,7 +168,7 @@ export interface ProjectCreatePort {
 export function createProjectTool(port: ProjectCreatePort): ToolDefinition {
   return {
     definition: { name: 'create_project', schema: { type: 'function', function: {
-      name: 'create_project', description: '创建项目，填写名称、开始日期、截止日期，可设置颜色、优先级和阶段。',
+      name: 'create_project', description: '创建项目，填写名称、开始日期、截止日期，可设置颜色、优先级和阶段。关联已有联系人传 contact_id 或 contact_query（唯一全名），不要猜测或自动新建。',
       parameters: z.toJSONSchema(projectInput) as Record<string, Json>,
     } } },
     effect: 'write',
@@ -190,6 +191,7 @@ export interface AgentProjectChanges {
   start_date?: string
   deadline?: string
   client?: string
+  contact_id?: number | null
   summary?: string | null
   priority?: 'high' | 'medium' | 'low' | null
 }
@@ -227,10 +229,10 @@ const selectorFields = { project_id: z.number().int().safe().optional(), project
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const updateInput = z.object({ ...selectorFields,
   status: z.enum(['pending', 'active', 'done']).optional(),
-  start_date: date.optional(), deadline: date.optional(), client: z.string().optional(),
+  start_date: date.optional(), deadline: date.optional(), ...contactInputs,
   project_name: z.string().optional(), summary: z.string().nullable().optional().refine(value => value == null || [...value].length <= 200),
   priority: z.enum(['high', 'medium', 'low', 'none']).optional(),
-}).passthrough()
+}).passthrough().refine(validContactInput)
 const colorInput = z.object({ ...selectorFields, color: z.enum(PROJECT_COLOR_KEYS) }).passthrough()
 const archiveInput = z.object({ ...selectorFields, archived: z.boolean().optional() }).passthrough()
 const schemas = { update_project: updateInput, set_color: colorInput, archive_project: archiveInput }
@@ -251,8 +253,9 @@ function mutationIntent(name: MutationName, input: unknown): ProjectMutationInte
   }
   const args = input as z.infer<typeof updateInput>
   const changes: AgentProjectChanges = {}
-  for (const field of ['status', 'start_date', 'deadline', 'client', 'summary'] as const)
+  for (const field of ['status', 'start_date', 'deadline', 'contact_id', 'summary'] as const)
     if (Object.hasOwn(args, field)) Object.assign(changes, { [field]: args[field] })
+  if (args.contact_query !== undefined) changes.client = args.contact_query
   if (Object.hasOwn(args, 'project_name')) changes.name = args.project_name
   if (Object.hasOwn(args, 'priority')) changes.priority = args.priority === 'none' ? null : args.priority
   return { action: 'update', selector: selector(args), changes }
@@ -265,14 +268,14 @@ export function createProjectMutationTools(port: ProjectMutationPort): ToolDefin
     update_project: { type: 'object', properties: {
       project_id: { type: 'integer' }, project: { type: 'string' }, project_name: { type: 'string' },
       status: { type: 'string', enum: ['pending', 'active', 'done'] }, start_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
-      deadline: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, client: { type: 'string' },
+      deadline: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, ...contactProperties,
       summary: { type: ['string', 'null'], maxLength: 200 }, priority: { type: 'string', enum: ['high', 'medium', 'low', 'none'] },
     }, required: [] },
     set_color: { type: 'object', properties: { project_id: { type: 'integer' }, project: { type: 'string' }, color: { type: 'string', enum: [...PROJECT_COLOR_KEYS] } }, required: ['color'] },
     archive_project: { type: 'object', properties: { project_id: { type: 'integer' }, project: { type: 'string' }, archived: { type: 'boolean' } }, required: [] },
   }
   const descriptions: Record<MutationName, string> = {
-    update_project: '修改项目状态、日期、优先级或项目摘要；优先级传 none 可清除。',
+    update_project: '修改项目状态、日期、优先级或项目摘要；优先级传 none 可清除。联系人传 contact_id 或 contact_query（唯一全名），contact_id 为 null 解除关联。',
     set_color: '设置项目颜色。', archive_project: '归档或取消归档项目，省略时默认归档。',
   }
   return (Object.keys(schemas) as MutationName[]).map(name => ({

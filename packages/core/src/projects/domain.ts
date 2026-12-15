@@ -7,6 +7,7 @@ const writable = [
   'name',
   'summary',
   'client',
+  'contact_id',
   'status',
   'start_date',
   'deadline',

@@ -7,11 +7,13 @@ import { compileLogicalMigrations, type LogicalMigration } from '../migrations/p
 import { definePostgresMigration, runPostgresMigrations } from './runner.js'
 import { installedPublicSyncTriggers } from './sync-triggers.js'
 
+const contactConstraints = ['projects.projects_contact_id_fkey', 'calendar_events.calendar_events_contact_id_fkey']
 const baseline = definePostgresMigration({
   revision: '0000_baseline',
   sql: postgresBaselineSql,
   tables: postgresBaselineTables,
   functions: postgresBaselineFunctions,
+  downstreamFields: contactConstraints,
   downstreamIndexes: [conversationRoleSequenceIndex],
   downstreamTriggers: installedPublicSyncTriggers,
   downstreamStages: [
@@ -19,6 +21,7 @@ const baseline = definePostgresMigration({
     { revision: '0054_im_group_disabled_notices', addedFields: ['user_bots.group_disabled_epoch'] },
     { revision: '0057_subagent_wait_deadline', addedFields: ['agent_subagent_waits.deadline_ms'] },
     { revision: '0072_scheduled_task_model', addedFields: ['conversation_sessions.model_id', 'scheduled_tasks.model_id'] },
+    { revision: '0076_contact_links', addedFields: ['projects.contact_id', 'calendar_events.contact_id'] },
   ],
 })
 
@@ -31,6 +34,7 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
   return compileLogicalMigrations('postgres', items).map(item => definePostgresMigration({
     revision: item.id, sql: item.checksumInput, statements: item.statements,
     tables: item.tables ?? [], createdObjects: item.createdObjects,
+    ...(item.id === '0076_contact_links' ? { trackedFields: ['projects.contact_id', 'calendar_events.contact_id', ...contactConstraints] } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))
 }

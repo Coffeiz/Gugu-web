@@ -3,7 +3,7 @@
     <div class="info-block">
       <div class="section">
         <label class="section-label">{{ t('projects.client') }}</label>
-        <ProjectContactSelect v-model="client" />
+        <ProjectContactSelect v-model="client" :contact-id="contactId" @selected="(id, name) => emit('selected', id, name)" />
       </div>
 
       <hr class="col-divider" />
@@ -47,6 +47,7 @@ import Icon from '@/components/common/icons/Icon.vue'
 import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 const props = defineProps({
+  contactId: Number,
   client: { type: String, required: true },
   startDate: { type: String, required: true },
   deadline: { type: String, required: true },
@@ -55,7 +56,7 @@ const props = defineProps({
   infoExpanded: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['update:client', 'update:startDate', 'update:deadline', 'set-color'])
+const emit = defineEmits(['selected', 'update:client', 'update:startDate', 'update:deadline', 'set-color'])
 const client = computedModel('client')
 const startDate = computedModel('startDate')
 const deadline = computedModel('deadline')

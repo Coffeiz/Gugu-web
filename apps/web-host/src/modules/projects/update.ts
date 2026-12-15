@@ -1,3 +1,4 @@
+import { matchContact } from '@gugu/core/project-update'
 import type { Fields, ProjectRecord } from '@gugu/core'
 import type { Pool, PoolClient } from 'pg'
 import { withPostgresTransaction } from '../../adapters/database/postgres-transaction.js'
@@ -14,7 +15,7 @@ type EventPublisher = (event: ProjectUpdatedEvent) => Promise<void>
 
 type DirectoryRenamer = (ownerId: string, oldPrefix: string, newPrefix: string, beforeMove?: (from: string, to: string) => Promise<void>, onMoved?: () => void) => Promise<void>
 
-const columns = `id, user_id::text AS user_id, name, summary, contact_name AS client, status,
+const columns = `id, user_id::text AS user_id, name, summary, contact_name AS client, contact_id, status,
   start_date, deadline, color, progress, stages_json, current_stage, priority, version, archived,
   done_at::text AS done_at, created_at::text AS created_at, updated_at::text AS updated_at,
   deleted_at::text AS deleted_at`
@@ -25,6 +26,7 @@ function project(row: Record<string, unknown>): ProjectRecord {
     user_id: String(row.user_id),
     name: String(row.name),
     summary: row.summary == null ? null : String(row.summary),
+    contact_id: row.contact_id == null ? null : Number(row.contact_id),
     client: row.client == null ? null : String(row.client),
     status: String(row.status),
     start_date: row.start_date == null ? null : String(row.start_date),
@@ -46,7 +48,7 @@ function project(row: Record<string, unknown>): ProjectRecord {
 const fieldColumns: Record<string, string> = {
   name: 'name',
   summary: 'summary',
-  client: 'contact_name',
+  client: 'contact_name', contact_id: 'contact_id',
   status: 'status',
   start_date: 'start_date',
   deadline: 'deadline',
@@ -69,6 +71,14 @@ function transactionAdapter(client: PoolClient): ProjectUpdateTransaction {
     },
 
     async updateIfVersion(ownerId, projectId, version, fields: Fields) {
+      if ('client' in fields || 'contact_id' in fields) {
+        const link = await matchContact(fields, async (id, name, fuzzy) => {
+          const condition = id != null ? 'id = $2' : fuzzy ? "lower(name) LIKE lower($2) ESCAPE '!'" : 'name = $2'
+          return (await client.query<{ id: number; name: string }>(
+            `SELECT id,name FROM clients WHERE user_id=$1 AND ${condition} ORDER BY id LIMIT 10 FOR SHARE`, [ownerId, id ?? name])).rows
+        })
+        fields = { ...fields, client: link.contact_name, contact_id: link.contact_id }
+      }
       const assignments: string[] = []
       const values: unknown[] = [projectId, ownerId, version]
       for (const [field, column] of Object.entries(fieldColumns)) {

@@ -89,7 +89,7 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
     if (state && typeof state.conflictCopies === 'string') {
       state.conflictCopies = z.array(z.number().int().positive()).parse(JSON.parse(state.conflictCopies))
     }
-    const repo = new SqlProjectRepository(tx, owner, 'sqlite', nowUtc)
+    const repo = new SqlProjectRepository(tx, owner, 'sqlite', nowUtc, true)
     const save = (value: State) => sql`INSERT INTO desktop_project_sync (user_id,state_json)
       VALUES (${owner},${JSON.stringify(value)}) ON CONFLICT (user_id)
       DO UPDATE SET state_json=excluded.state_json`.execute(tx)
@@ -144,8 +144,11 @@ export async function desktopProjectSync(db: Kysely<Database>, ownerId: string, 
           await setDesktopProjectDeleted(tx, owner, row.id, false, { syncRestore: true })
           row = await repo.get(row.id, true)
         }
-        if (row) await repo.update(row.id, row.version, fields(change.data))
-        else row = await repo.create({ done_at: change.data.status === 'done' ? nowUtc() : null, ...fields(change.data) })
+        if (row) {
+          const patch = fields(change.data)
+          if (row.client === change.data.client && row.contact_id != null) delete patch.client
+          await repo.update(row.id, row.version, patch)
+        } else row = await repo.create({ done_at: change.data.status === 'done' ? nowUtc() : null, ...fields(change.data) })
       } else if (!ownReceipt && change.operation === 'delete') {
         const stamp = change.deleted_at ?? change.operated_at ?? undefined
         if (!link && !row && change.deleted_data && stamp && Date.parse(stamp) >= Date.now() - PROJECT_TRASH_RETENTION_MS)

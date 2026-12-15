@@ -1,3 +1,4 @@
+import { ContactLinkError } from '../../../clients/link.js'
 import { CoreError, dataContext } from '../../../contracts/index.js'
 import type { ProjectRecord } from '../../../contracts/index.js'
 import { createAgentProjectUpdater } from '../../../projects/project-update.js'
@@ -156,6 +157,7 @@ export function createDurableProjectMutationPort(options: DurableProjectMutation
             try { await options.runtime.renameProjectDirectory(key.context.ownerId,rename.newPrefix,rename.oldPrefix) }
             catch { return {status:'unknown'} }
           }
+          if (error instanceof ContactLinkError) return {status:'rejected',value:error.result()}
           if (error instanceof CoreError && ['invalid_request','not_found','conflict'].includes(error.code))
             return {status:'rejected',value:{error:error.code==='conflict'?'项目刚被其他端修改，请重试':redactToolError(error.message)}}
         }

@@ -1,3 +1,4 @@
+import { contactLinks } from '../migrations/0076_contact_links.js'
 import type SQLite from 'better-sqlite3'
 import { DatabaseError } from '../shared/error.js'
 import { validateSqliteInteractionPrompts } from './interaction-prompts.js'
@@ -184,7 +185,9 @@ export function validateSqliteBaseline(db: SQLite.Database): { owner: string; ve
     || values.migration_revision === '0001_initialize'
   if (values.schema_version !== SCHEMA_VERSION || !knownBaseline)
     throw new DatabaseError('schema_upgrade_required', '本地数据库版本与当前迁移基线不兼容')
-  matchColumns(db, 'projects', PROJECT_COLUMNS)
+  const hasContactLinks = tables.includes('gugu_logical_migrations')
+    && Boolean(db.prepare('SELECT 1 FROM gugu_logical_migrations WHERE id=?').get(contactLinks.id))
+  matchColumns(db, 'projects', hasContactLinks ? [...PROJECT_COLUMNS, 'contact_id'] : PROJECT_COLUMNS)
   uniqueColumns(db, 'projects', ['user_id', 'idempotency_key'])
   matchColumns(db, 'clients', columns(db, 'clients').includes('address') ? [...CLIENT_COLUMNS, 'address'] : CLIENT_COLUMNS)
   matchColumns(db, 'core_operation_receipts', RECEIPT_COLUMNS)
@@ -203,7 +206,7 @@ export function validateSqliteBaseline(db: SQLite.Database): { owner: string; ve
       throw new DatabaseError('storage_error', '画布项目外键缺失，已拒绝打开')
   }
   {
-    matchColumns(db, 'calendar_events', CALENDAR_EVENT_COLUMNS)
+    matchColumns(db, 'calendar_events', hasContactLinks ? [...CALENDAR_EVENT_COLUMNS, 'contact_id'] : CALENDAR_EVENT_COLUMNS)
     uniqueColumns(db, 'calendar_events', ['user_id', 'idempotency_key'])
     matchColumns(db, 'rag_index_jobs', RAG_JOB_COLUMNS)
     uniqueColumns(db, 'rag_index_jobs', ['user_id', 'source_type'])

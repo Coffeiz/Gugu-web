@@ -18,6 +18,7 @@ import type { LiveEventPayload } from '@/types/live-events'
 // 新建项目表单草案：stages 允许字符串（只有名字）或 {label, todos} 对象，与 Project 的结构化 stage 不同。
 interface ProjectDraft {
   name: string
+  contact_id?: number | null
   client?: string | null
   status?: string
   stages: Array<string | { label: string; todos?: ProjectStage['todos'] }>
@@ -132,7 +133,7 @@ export const useProjectStore = defineStore('projects', () => {
       : 'pending'
     const payload = {
       name:         fields.name,
-      client:       fields.client || null,
+      ...(fields.contact_id !== undefined ? { contact_id: fields.contact_id } : { client: fields.client || null }),
       status,
       // normalizeStages 产出具名 ProjectStage[]，create 的 wire 类型要松散索引签名数组，边界收口
       stages:       normalizeStages(fields.stages) as unknown as Record<string, unknown>[],

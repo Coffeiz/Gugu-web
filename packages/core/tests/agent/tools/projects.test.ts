@@ -16,6 +16,7 @@ async function fixture() {
   await initializeSqlite(file)
   let current = '2026-01-01T00:00:00Z'
   const { runtime, ownerId } = await openSqliteRuntime(file, { clock: () => current })
+  await runtime.transaction(dataContext(ownerId), data => data.clients.create({ name: '小北' }))
   let allowed = true
   const registry = createToolRegistry({ tools: [createListProjectsTool(runtime)], authorize: async () => allowed })
   const scope: ToolScope = { identity: { ownerId, sessionId: '1', runId: 'run' }, roundId: 'round',
@@ -51,7 +52,7 @@ describe('项目列表工具真实注册与 SQLite 查询', () => {
       if (all.kind !== 'completed') throw new Error('应返回列表')
       expect(all.value).toEqual([
         { id: first.id, name: '计划项目', status: 'pending', color: 'amber', deadline: '2026-02-01',
-          start_date: '2026-01-01', client: '小北', stages_done: 1, stages_total: 2 },
+          start_date: '2026-01-01', client: '小北', contact_id: 1, stages_done: 1, stages_total: 2 },
         expect.objectContaining({ name: '完成项目', status: 'done', color: 'lavender', stages_total: 0 }),
       ])
       expect(await f.dispatch({ status: 'done' })).toMatchObject({ value: [expect.objectContaining({ name: '完成项目' })] })
@@ -151,7 +152,7 @@ describe('项目详情工具真实 SQLite 与明确文件概览端口', () => {
       const result = await registry.tools.dispatch(call, f.scope)
       expect(result).toEqual({ kind: 'completed', successful: true, mutated: false, value: {
         id: project.id, name: '详情项目', status: 'pending', priority: 'high', summary: '整理旁白',
-        files: { total_file_count: 2, root_file_count: 1, total_folder_count: 2 }, client: '小北',
+        files: { total_file_count: 2, root_file_count: 1, total_folder_count: 2 }, client: '小北', contact_id: 1,
         start_date: null, deadline: null, color: 'sage', current_stage: 's0', archived: false,
         stages: [{ key: 's0', label: '计划', done: true, todos: [{ id: 't0', text: '旁白', done: true }] }],
       } })

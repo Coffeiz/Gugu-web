@@ -138,6 +138,7 @@ describe('共享 SQL 数据契约', () => {
     const owner = dataContext(ownerId),
       other = dataContext(randomUUID())
     try {
+      await runtime.transaction(owner, data => data.clients.create({ name: '小北' }))
       const project = await runtime.transaction(owner, (data) =>
         data.projects.create({ name: '初始计划', client: '小北' }),
       )
@@ -420,4 +421,28 @@ describe('共享 SQL 数据契约', () => {
     db.prepare("INSERT INTO user_mcp_tool_schema_snapshots(user_id,config_digest,schemas,refreshed_at) VALUES (?,'digest','[]',CURRENT_TIMESTAMP)").run(owner)
     db.close(); await opened.runtime.close()
   })
+})
+
+it('升级只关联本账号唯一同名联系人，保留重名和失效的历史文字', async () => {
+  const { initializeSchema } = await import('../../../../database/src/migrations/baseline/sqlite.js')
+  const { migrateSqliteLogical } = await import('../../../../database/src/sqlite/logical-migrations.js')
+  const { logicalMigrations } = await import('../../../../database/src/migrations/catalog.js')
+  const db = new SQLite(':memory:')
+  try {
+    initializeSchema(db)
+    migrateSqliteLogical(db, 'apply', logicalMigrations.filter(item => item.id < '0076_contact_links'))
+    db.exec(`INSERT INTO clients(id,user_id,name,notes,created_at) VALUES
+      (1,'a','小北','',CURRENT_TIMESTAMP),(2,'b','小北','',CURRENT_TIMESTAMP),
+      (3,'a','同名','',CURRENT_TIMESTAMP),(4,'a','同名','',CURRENT_TIMESTAMP);
+      INSERT INTO projects(user_id,name,contact_name,status,color,progress,stages_json,version,archived,created_at,updated_at)
+        VALUES ('a','计划','小北','active','amber',0,'[]',1,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+      INSERT INTO calendar_events(user_id,title,date,type,contact_name,version,created_at) VALUES
+        ('a','讨论','2026-01-01','event','同名',1,CURRENT_TIMESTAMP),
+        ('a','交付','2026-01-02','event','未收录',1,CURRENT_TIMESTAMP)`)
+    migrateSqliteLogical(db, 'apply')
+    expect(db.prepare('SELECT contact_id FROM projects').pluck().get()).toBe(1)
+    expect(db.prepare('SELECT contact_name,contact_id FROM calendar_events ORDER BY id').all()).toEqual([
+      { contact_name: '同名', contact_id: null }, { contact_name: '未收录', contact_id: null },
+    ])
+  } finally { db.close() }
 })

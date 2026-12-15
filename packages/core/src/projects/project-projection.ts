@@ -15,7 +15,7 @@ function stages(raw: string): Record<string, unknown>[] {
 /** 管理API共用投影，避免读取与写入回执出现不同的阶段/时间字段。 */
 export function projectResponse(project: ProjectRecord, fileCount: number) {
   return {
-    id: project.id, name: project.name, client: project.client, status: project.status,
+    id: project.id, name: project.name, client: project.client, contact_id: project.contact_id ?? null, status: project.status,
     startDate: project.start_date, deadline: project.deadline, color: project.color, progress: project.progress,
     stages: stages(project.stages_json), currentStage: project.current_stage, archived: project.archived,
     priority: project.priority, version: project.version || 1,

@@ -51,15 +51,29 @@ export class SqlClientRepository implements ClientRepository {
     )
   }
   async update(id: number, values: Fields): Promise<boolean> {
+    if (!this.db.isTransaction) return this.db.transaction().execute(tx =>
+      new SqlClientRepository(tx, this.owner, this.backend, this.clock).update(id, values))
     const result = await this.db
       .updateTable('clients')
       .set(values)
       .where('id', '=', id)
       .where('user_id', '=', this.owner)
       .executeTakeFirst()
+    if (result.numUpdatedRows === 1n && typeof values.name === 'string') await this.updateLinks(id, values.name)
     return result.numUpdatedRows === 1n
   }
+  private async updateLinks(id: number, name: string | null) {
+    for (const table of ['projects', 'calendar_events'] as const) {
+      await this.db.updateTable(table).set({
+        contact_name: name, contact_id: name === null ? null : id, version: sql<number>`version + 1`,
+      }).where('user_id', '=', this.owner).where('contact_id', '=', id).execute()
+    }
+  }
   async delete(id: number): Promise<boolean> {
+    if (!this.db.isTransaction) return this.db.transaction().execute(tx =>
+      new SqlClientRepository(tx, this.owner, this.backend, this.clock).delete(id))
+    if (this.backend === 'postgres') await this.ownedQuery().where('id', '=', id).forUpdate().execute()
+    await this.updateLinks(id, null)
     const result = await this.db
       .deleteFrom('clients')
       .where('id', '=', id)

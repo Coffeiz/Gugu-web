@@ -1,3 +1,4 @@
+import { ContactLinkError } from '../../../clients/link.js'
 import { createHash } from 'node:crypto'
 import { CoreError } from '../../../contracts/index.js'
 import type { Fields, Stage } from '../../../contracts/index.js'
@@ -31,7 +32,7 @@ function fields(args: AgentProjectCreationArguments): Fields {
   const priority = typeof args.priority === 'string' ? args.priority.trim().toLowerCase() : ''
   const color = typeof args.color === 'string' ? projectColorValue(args.color) : null
   return {
-    name: args.project_name, client: args.client ?? null, summary: args.summary ?? null,
+    name: args.project_name, ...(args.contact_id !== undefined ? { contact_id: args.contact_id } : { client: args.contact_query ?? args.client ?? null }), summary: args.summary ?? null,
     start_date: args.start_date, deadline: args.deadline, status: args.status === undefined ? 'pending' : args.status,
     color: color ?? DEFAULT_PROJECT_COLOR,
     priority: ['high', 'medium', 'low'].includes(priority) ? priority : null, stages, current_stage: stages[0]!.key,
@@ -77,6 +78,7 @@ export function createAgentProjectCreator(runtime: ProjectCreateRuntime) {
         ...(result.created ? {} : { idempotent_replay: true }),
       }
     } catch (error) {
+      if (error instanceof ContactLinkError) return { success: false, ...error.result() }
       if (error !== transactionError && error instanceof CoreError) return { success: false, error: error.message, error_code: error.code,
         ...(options.includeModelFailure && error instanceof ProjectCreateValidationError ? { modelFailure: 'validation' as const }
           : options.includeModelFailure && error instanceof ProjectCreateIdempotencyConflictError ? { modelFailure: 'idempotency_conflict' as const } : {}) }

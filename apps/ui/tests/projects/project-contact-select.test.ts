@@ -5,34 +5,35 @@ import { i18n } from '@/i18n'
 import { projectAccessKey, type ProjectAccess } from '@/api/projects'
 import ProjectContactSelect from '@/views/Projects/components/ProjectContactSelect.vue'
 
-async function render(contacts: { name: string }[], createContact?: ProjectAccess['createContact']) {
+async function render(contacts: { id: number; name: string }[], createContact?: ProjectAccess['createContact']) {
   i18n.global.locale.value = 'zh-CN'
   const host = document.createElement('div')
   document.body.append(host)
-  const changed = vi.fn()
-  const app = createApp(ProjectContactSelect, { modelValue: '', 'onUpdate:modelValue': changed })
+  const changed = vi.fn(), selected = vi.fn()
+  const app = createApp(ProjectContactSelect, { modelValue: '', onSelected: selected, 'onUpdate:modelValue': changed })
   app.use(i18n)
   app.provide(projectAccessKey, { listContacts: async () => contacts, createContact } as ProjectAccess)
   app.mount(host)
   await Promise.resolve(); await nextTick()
   host.querySelector('button')!.click()
   await nextTick()
-  return { host, changed, cleanup() { app.unmount(); host.remove() } }
+  return { host, changed, selected, cleanup() { app.unmount(); host.remove() } }
 }
 
 it('仅选择已有联系人或无，不提供手工输入', async () => {
-  const view = await render([{ name: '小北' }, { name: '小北' }, { name: '小南' }])
+  const view = await render([{ id: 1, name: '小北' }, { id: 2, name: '小北' }, { id: 3, name: '小南' }])
   try {
     expect(view.host.querySelector('input')).toBeNull()
     const options = [...document.querySelectorAll<HTMLButtonElement>('.select-popup-host .popup-menu-item')]
-    expect(options.map(option => option.textContent?.trim())).toEqual(['无', '小北', '小南'])
-    options[1]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    expect(options.map(option => option.textContent?.trim())).toEqual(['无', '小北 · #1', '小北 · #2', '小南'])
+    options[2]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    expect(view.selected).toHaveBeenCalledWith(2, '小北')
     expect(view.changed).toHaveBeenCalledWith('小北')
   } finally { view.cleanup() }
 })
 
 it('从分隔的操作打开新建联系人弹窗，保存后选中联系人', async () => {
-  const createContact = vi.fn().mockResolvedValue({ name: '小北' })
+  const createContact = vi.fn().mockResolvedValue({ id: 4, name: '小北' })
   const view = await render([], createContact)
   try {
     const separator = document.querySelector('.select-popup-host [role="separator"]')

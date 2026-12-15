@@ -335,6 +335,10 @@ export function dataContract(label: string, create: () => Promise<ContractFixtur
     }
     it('项目更新用例双库持久化公开字段、阶段、归档和完成时间，仅修改提交字段', async () => {
       const { runtime, owner } = fixture, context = dataContext(owner), events: ProjectUpdatedEvent[] = []
+      await runtime.transaction(context, async data => {
+        await data.clients.create({ name: '旧联系人' })
+        await data.clients.create({ name: '小北' })
+      })
       const project = await runtime.transaction(context, data => data.projects.create({
         name: '原项目', summary: '保留摘要', client: '旧联系人',
         start_date: '2026-01-01', deadline: '2026-12-31',

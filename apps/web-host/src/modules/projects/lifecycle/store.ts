@@ -18,7 +18,7 @@ import type {
 type EventPublisher = (event: ProjectTrashResourceChangedEvent) => Promise<void>
 
 const projectColumns = `id, user_id::text AS user_id, name, summary,
-  contact_name AS client, status, start_date, deadline, color, progress,
+  contact_name AS client, contact_id, status, start_date, deadline, color, progress,
   stages_json, current_stage, priority, version, archived, done_at::text AS done_at,
   created_at::text AS created_at, updated_at::text AS updated_at,
   deleted_at::text AS deleted_at`
@@ -29,7 +29,7 @@ function recordProject(row: Record<string, unknown>): ProjectRecord {
     user_id: String(row.user_id),
     name: String(row.name),
     summary: row.summary == null ? null : String(row.summary),
-    client: row.client == null ? null : String(row.client),
+    contact_id: row.contact_id == null ? null : Number(row.contact_id), client: row.client == null ? null : String(row.client),
     status: String(row.status),
     start_date: row.start_date == null ? null : String(row.start_date),
     deadline: row.deadline == null ? null : String(row.deadline),
@@ -53,7 +53,7 @@ function eventRow(row: Record<string, unknown>): ProjectTrashEvent {
   return {
     id: id(row.id), user_id: String(row.user_id), title: String(row.title), date: String(row.date),
     time: row.time == null ? null : String(row.time), end_time: row.end_time == null ? null : String(row.end_time),
-    type: String(row.type), client: row.client == null ? null : String(row.client),
+    type: String(row.type), contact_id: row.contact_id == null ? null : Number(row.contact_id), client: row.client == null ? null : String(row.client),
     project_id: row.project_id == null ? null : id(row.project_id),
     description: row.description == null ? null : String(row.description),
     version: Number(row.version || 1), deleted_at: projectTimestamp(row.deleted_at),
@@ -87,7 +87,7 @@ function transactionAdapter(client: Pick<PoolClient, 'query'>, lockCascade = tru
       if (deletedAt !== undefined) eventParams.push(deletedAt)
       const eventsResult = await client.query<Record<string, unknown>>(
         `SELECT id, user_id::text AS user_id, title, date, time, end_time, type,
-                contact_name AS client, project_id, description, version,
+                contact_name AS client, contact_id, project_id, description, version,
                 deleted_at::text AS deleted_at
          FROM calendar_events WHERE user_id = $1 AND project_id = $2 AND ${eventDelete} ORDER BY id ${lockCascade ? 'FOR UPDATE' : ''}`,
         eventParams,

@@ -68,6 +68,7 @@ export interface ProjectRecord {
   name: string
   summary: string | null
   client: string | null
+  contact_id?: number | null
   status: string
   start_date: string | null
   deadline: string | null

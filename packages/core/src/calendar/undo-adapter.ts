@@ -98,7 +98,7 @@ export function createCalendarUndoAdapter(backend: Backend): UndoResourceAdapter
           } else if (operation.action === 'update' && target) {
             const columns: Record<string, string> = {
               title: 'title', date: 'date', time: 'time', end_time: 'end_time', type: 'type',
-              client: 'contact_name', project_id: 'project_id', description: 'description', deleted_at: 'deleted_at',
+              client: 'contact_name', contact_id: 'contact_id', project_id: 'project_id', description: 'description', deleted_at: 'deleted_at',
             }
             const fields = Object.keys(columns).filter(field => field in target)
             const assignments = fields.map(field => {

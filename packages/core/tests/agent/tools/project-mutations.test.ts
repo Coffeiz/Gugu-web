@@ -37,8 +37,8 @@ describe('项目写工具通过 registry 映射到共享领域端口（端口为
     expect(f.apply).toHaveBeenCalledExactlyOnceWith({ identity, roundId: 'round', toolCallId: 'call', signal: f.controller.signal,
       intent: { action: 'update', selector: { project_id: 3 }, changes: { name: '新名', status: 'done', priority: null, summary: null } } })
     // 完成状态的阶段/todo/CAS/Undo/目录副作用均属于共享领域端口；此测试只证明意图映射。
-    await f.dispatch('update_project', { project: '按名', deadline: '2026-02-01', client: '' })
-    expect(f.apply.mock.calls[1]![0].intent).toEqual({ action: 'update', selector: { project: '按名' }, changes: { deadline: '2026-02-01', client: '' } })
+    await f.dispatch('update_project', { project: '按名', deadline: '2026-02-01', contact_id: null })
+    expect(f.apply.mock.calls[1]![0].intent).toEqual({ action: 'update', selector: { project: '按名' }, changes: { deadline: '2026-02-01', contact_id: null } })
   })
 
   it('归档默认true及取消归档、语义颜色保持结果形状', async () => {
@@ -66,7 +66,7 @@ describe('项目写工具通过 registry 映射到共享领域端口（端口为
   it('完整字段和Unicode长度通过；无更改错误由领域端口在owner定位之后决定', async () => {
     const f = fixture()
     await f.dispatch('update_project', { project_id: 3, start_date: '2026-01-01', deadline: '2026-02-01',
-      status: 'active', priority: 'high', summary: '🐦'.repeat(200), client: '小北' })
+      status: 'active', priority: 'high', summary: '🐦'.repeat(200), contact_query: '小北' })
     expect(f.apply).toHaveBeenCalledTimes(1)
     f.apply.mockResolvedValueOnce({ status: 'rejected', value: { error: '未提供可更新的项目内容' } })
     expect(await f.dispatch('update_project', { project_id: 3 })).toMatchObject({ successful: false, mutated: false,
