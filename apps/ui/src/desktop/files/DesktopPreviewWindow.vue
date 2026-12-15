@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWindowTitle } from '@desktop/useWindowTitle'
 import { onMounted, onUnmounted, shallowRef, ref, watch } from 'vue'
 import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
@@ -9,6 +10,12 @@ import type { DesktopPreviewWindowState } from '@gugu/desktop-contracts'
 import { finishDesktopSecondaryBoot } from '../windowPresentation'
 
 const preview = shallowRef<PreviewWindow>()
+useWindowTitle('Preview', () => {
+  const file = preview.value?.file
+  const name = file?.displayName
+  const ext = file?.ext
+  return name && ext && !name.toLowerCase().endsWith(`.${ext.toLowerCase()}`) ? `${name}.${ext}` : name
+})
 const failed = ref(false)
 watch(preview, () => { void finishDesktopSecondaryBoot() }, { flush: 'post', once: true })
 const hideReveal = ref(false)

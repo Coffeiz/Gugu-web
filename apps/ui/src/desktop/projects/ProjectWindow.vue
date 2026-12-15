@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useWindowTitle } from '@desktop/useWindowTitle'
 import DesktopBackdropDefinitions from '../shared/components/DesktopBackdropDefinitions.vue'
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import FilePreviewModal from '@/components/common/file-browser/FilePreviewModal.vue'
 import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vue'
 import { usePreviewStore } from '@/stores/preview'
@@ -20,9 +21,7 @@ import { finishDesktopSecondaryBoot } from '../windowPresentation'
 const props = defineProps({ projectId: { type: Number, required: true } })
 const previewStore = usePreviewStore()
 const projectStore = useProjectStore()
-watch(() => projectStore.modalProject?.name, name => {
-  document.title = name ? `项目 · ${name}` : '咕咕 · 项目'
-}, { immediate: true })
+useWindowTitle('Project', () => projectStore.modalProject?.name)
 provideRuntime(runtime)
 const loading = ref(true)
 const closing = ref(false)

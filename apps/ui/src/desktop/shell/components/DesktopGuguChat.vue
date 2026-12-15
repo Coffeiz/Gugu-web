@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWindowTitle } from '@desktop/useWindowTitle'
 import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
 import { isMailRecipient, openMailComposer, openMailDraft, readMailDraftLocation } from '@/api/mailLinks'
 import { createDesktopGreetingAccess } from '../greeting-access'
@@ -37,6 +38,7 @@ import {
 } from '../agent-chat'
 
 const props = defineProps<{ standalone?: boolean }>()
+if (props.standalone) useWindowTitle('Chat')
 const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 const { settle: settleConfirmDialog } = useConfirmDialog()
 if (props.standalone) {

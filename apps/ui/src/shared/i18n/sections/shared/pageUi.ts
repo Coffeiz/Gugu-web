@@ -1,5 +1,10 @@
 export const pageUi = {
   'zh-CN': {
+    windowWorkbench: "咕咕 · 本地工作台",
+    windowChat: "咕咕聊天",
+    windowBall: "咕咕球",
+    windowPreview: "文件预览",
+    windowProject: "项目编辑",
     networkCommand: "联网命令",
     authorizeNetworkCommand: "授权联网命令",
     command: "命令",
@@ -320,6 +325,11 @@ export const pageUi = {
     embedding: "向量嵌入",
   },
   'en-US': {
+    windowWorkbench: "GUGU · Local workspace",
+    windowChat: "GUGU Chat",
+    windowBall: "GUGU Ball",
+    windowPreview: "File preview",
+    windowProject: "Project editor",
     networkCommand: "Network command",
     authorizeNetworkCommand: "Authorize network command",
     command: "Command",
@@ -640,6 +650,11 @@ export const pageUi = {
     embedding: "Embedding",
   },
   'ja-JP': {
+    windowWorkbench: "GUGU · ローカルワークスペース",
+    windowChat: "GUGU チャット",
+    windowBall: "GUGU ボール",
+    windowPreview: "ファイルプレビュー",
+    windowProject: "プロジェクト編集",
     networkCommand: "ネットワークコマンド",
     authorizeNetworkCommand: "ネットワークコマンドを許可",
     command: "コマンド",

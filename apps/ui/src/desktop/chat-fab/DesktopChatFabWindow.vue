@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useWindowTitle } from '@desktop/useWindowTitle'
 import { onUnmounted, ref } from 'vue'
 import GuguChatFab from '@/components/common/gugu-chat/window/GuguChatFab.vue'
 import { chatFab } from './bridge'
 
+useWindowTitle('Ball')
 const nativeGlass = ref(false)
 const offMaterial = chatFab?.onMaterial(glass => { nativeGlass.value = glass })
 onUnmounted(() => offMaterial?.())

@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useWindowTitle } from '@desktop/useWindowTitle'
 import DesktopWindowsChrome from './components/DesktopWindowsChrome.vue'
 import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
+useWindowTitle('Workbench')
 const windowsChrome = (window as Window & { guguWindowChrome?: { platform: string } }).guguWindowChrome?.platform === 'win32'
 import { getLocale } from '@/i18n'
 import OnboardingModal from '@/components/onboarding/OnboardingModal.vue'
