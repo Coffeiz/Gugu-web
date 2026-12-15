@@ -2,8 +2,17 @@ import type { Json, PortableValue } from '../models.js'
 import { portableSnapshot, redactToolRequestHeaders } from '../context/history/canonical-history.js'
 import { stripHistoryMedia } from '../context/history/ordering.js'
 
+/** 只改展示副本，避免重排查询参数或改变请求签名。 */
+function redactQueryCredentials(text: string): string {
+  return text.replace(/([?&])([^?&=#\s"'<>]+)=([^&#\s"'<>]+)/gu, (field, separator: string, key: string) => {
+    const name = new URLSearchParams(key + '=').keys().next().value
+    return name && /^(?:(?:ac|access[_-]?)?token|api[_-]?key|secret|authorization|sig(?:nature)?|sign|x-(?:amz|goog)-(?:signature|security-token|credential))$/iu.test(name)
+      ? separator + key + '=‹密钥已隐藏›' : field
+  })
+}
+
 function redactToolCredentials(text: string): string {
-  return text
+  return redactQueryCredentials(text)
     .replace(/\b(?:postgres(?:ql)?|redis|rediss|mysql|mongodb):\/\/[^\s'"]+/gi, '‹连接串已隐藏›')
     .replace(/\b(?:sk-[A-Za-z0-9]{16,}|(?:api[_-]?key|token|secret|bearer)["'=:\s]+[A-Za-z0-9._-]{12,})/gi, '‹密钥已隐藏›')
 }
@@ -54,8 +63,9 @@ export function projectPersistentToolInput(value: unknown, toolName?: string): P
  */
 export function projectPersistentToolResult(value: unknown, showPaths = false): PortableValue {
   function visit(input: PortableValue): PortableValue {
-    const pruned = stripHistoryMedia(input as unknown as Json) as PortableValue
+    let pruned = stripHistoryMedia(input as unknown as Json) as PortableValue
     if (typeof pruned === 'string') {
+      pruned = redactQueryCredentials(pruned)
       const trimmed = pruned.trimStart()
       if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
         let parsed: unknown

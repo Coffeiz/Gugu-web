@@ -20,7 +20,7 @@ export function createAgentHttpGetPort(egress: Pick<ReturnType<typeof createAgen
       try {
         const result = await egress.withTransport(signal, async transport => {
           const response = await transport.request({
-            url: input.url, method: 'GET', timeoutMs: 15_000,
+            url: input.url, method: 'GET', signedWebGet: true, timeoutMs: 15_000,
             headers: { 'user-agent': 'curl/8', ...(input.headers ?? {}) },
           }, signal)
           const chunks: Uint8Array[] = []

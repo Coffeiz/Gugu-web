@@ -19,7 +19,7 @@ export function createAgentWebEgress(createTransport: (signal: AbortSignal, useP
 export async function openStreamedAgentGet(transport: ProviderTransport, url: string, signal: AbortSignal): Promise<ProviderHttpResponse> {
   let response: ProviderHttpResponse
   try {
-    response = await transport.request({ url, method: 'GET', headers: { 'User-Agent': 'Gugu-web/1.0' }, timeoutMs: 30_000 }, signal)
+    response = await transport.request({ url, method: 'GET', signedWebGet: true, headers: { 'User-Agent': 'Gugu-web/1.0' }, timeoutMs: 30_000 }, signal)
   } catch (error) {
     await transport.close?.()
     throw error

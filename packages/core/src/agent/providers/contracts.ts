@@ -119,6 +119,8 @@ export interface ProviderHttpRequest {
   readonly onTiming?: (timing: ProviderConnectionTiming) => void
   /** 只允许显式 local/ollama 的受信配置；普通 BYOK 不因此获得内网权限。 */
   readonly allowLocal?: boolean
+  /** 仅供网页抓取和下载传递 HTTPS 链接中的签名令牌。 */
+  readonly signedWebGet?: boolean
 }
 export interface ProviderConnectionTiming {
   dnsMs?: number

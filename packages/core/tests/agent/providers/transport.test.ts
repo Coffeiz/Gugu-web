@@ -1,3 +1,5 @@
+import { createAgentHttpGetPort } from '../../../src/agent/tools/web/http-get.js'
+import { createAgentWebEgress } from '../../../src/agent/tools/web/streamed-http-get.js'
 import { ClientRequest, createServer } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
 import type { Server, IncomingMessage, ServerResponse } from 'node:http'
@@ -273,7 +275,11 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
   })
   it('HTTPS代理隧道仍校验目标TLS域名和可信CA，SNI不被固定IP替换', async () => {
     const certificate = syntheticCertificate()
-    const target = await listen(createSecureServer(certificate, (_request, response) => response.end('{"tls":true}')))
+    const paths: string[] = []
+    const target = await listen(createSecureServer(certificate, (request, response) => {
+      paths.push(request.url!)
+      response.end('{"tls":true}')
+    }))
     const proxy = await listen(createSecureServer(certificate, (_request, response) => { response.writeHead(500); response.end() }))
     let connects = 0
     const sockets = new Set<Duplex>()
@@ -295,6 +301,20 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
         await expect(requestJson(deps(transport), pooled, new AbortController().signal)).resolves.toEqual({ tls: true })
       }
       expect(connects).toBe(2)
+      // 通过真实 CONNECT 验证网页抓取和下载保留签名，普通模型请求仍拒绝同一地址。
+      const signed = '/detail?token=a%2Fb%3D&acToken=sample&dep=SHA'
+      const url = base + signed
+      const signal = new AbortController().signal
+      const egress = createAgentWebEgress(() => createNodeProviderTransport({
+        trustEnvironment: false, ca: certificate.cert,
+        resolve: async host => [{ address: host === 'proxy.example' ? '127.0.0.1' : '1.1.1.1', family: 4 }],
+        proxy: { https: { url: proxy.base.replace('http:', 'https:').replace('provider.example', 'proxy.example'), ca: certificate.cert } },
+      }))
+      await expect(transport.request({ url, method: 'GET', headers: {} }, signal)).rejects.toMatchObject({ code: 'input_rejected' })
+      await createAgentHttpGetPort(egress).get({ ownerId: 'test', url, maxChars: 100 }, signal)
+      const download = await egress.open(url, signal)
+      await download.cancel()
+      expect(paths.slice(-2)).toEqual([signed, signed])
       await expect(requestJson(deps(transport), { ...pooled, url: base.replace('provider.example', 'mismatch.example'), method: 'GET', headers: {}, allowLocal: true }, new AbortController().signal)).rejects.toMatchObject({ code: 'network', options: { retryable: false } })
     } finally { await transport.close(); for (const socket of sockets) socket.destroy(); await close(proxy.value); await close(target.value) }
   })
@@ -525,4 +545,15 @@ describe('真实Node HTTP与分片、取消和响应体', () => {
       next.abort(); await expect(second).rejects.toMatchObject({ code: 'cancelled' })
     } finally { await transport.close(); await close(test.value) }
   })
+})
+
+it('仅 HTTPS 网页读取允许签名令牌，保持原始编码和公网地址校验', async () => {
+  const url = 'https://flight.example/detail?token=a%2Fb%3D&acToken=b&access_token=c&dep=SHA'
+  const resolve = async () => [{ address: '1.1.1.1', family: 4 as const }]
+  const options = { resolve, signedWebGet: true }
+  expect((await resolvePinnedTarget(url, options)).url.href).toBe(url)
+  await expect(resolvePinnedTarget(url, { resolve })).rejects.toMatchObject({ code: 'input_rejected' })
+  for (const blocked of [url.replace('https:', 'http:'), url + '&api_key=test', url + '&authorization=test', url.replace('flight.example', '127.0.0.1')])
+    await expect(resolvePinnedTarget(blocked, options)).rejects.toMatchObject({ code: 'input_rejected' })
+  await expect(resolvePinnedTarget(url, { ...options, resolve: async () => [{ address: '10.0.0.1', family: 4 }] })).rejects.toMatchObject({ code: 'input_rejected' })
 })

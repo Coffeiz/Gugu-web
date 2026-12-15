@@ -167,6 +167,7 @@ export class NodeProviderTransport implements ProviderTransport {
     const proxyResolvesTarget = !!proxy && this.options.localResolution !== 'authoritative'
     const { url, target } = await resolvePinnedTarget(input.url, {
       resolve: this.options.resolve,
+      signedWebGet: input.signedWebGet === true && input.method === 'GET' && !input.allowLocal,
       allowLocal: this.options.allowLocal === true && input.allowLocal === true,
       signal,
       // 代理模式下本地解析只是尽力而为的私网提示，不占用连接级超时预算。

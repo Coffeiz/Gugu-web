@@ -65,3 +65,11 @@ describe('工具结果持久化与展示通用投影', () => {
     expect(JSON.parse(result as string)).toEqual({ failed: [{ error: '/home/synthetic/private.txt' }], result: [{ type: 'text', text: '[视频已查看]' }] })
   })
 })
+
+it('抓取详情和错误隐藏重复、编码及短签名参数，保留普通查询字段', () => {
+  const url = 'https://flight.example/?token=a%2Fb&acToken=synthetic&%74oken=short&X-Amz-Signature=sample&dep=SHA'
+  for (const value of [projectPersistentToolInput({ url }, 'http_get'), projectPersistentToolResult({ url }), redactToolError(url)]) {
+    expect(JSON.stringify(value)).not.toMatch(/a%2Fb|synthetic|short|sample/)
+    expect(JSON.stringify(value)).toContain('dep=SHA')
+  }
+})

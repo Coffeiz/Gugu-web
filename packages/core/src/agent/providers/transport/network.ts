@@ -81,13 +81,16 @@ export const resolveAddresses: AddressResolver = async hostname => (await lookup
   .filter((item): item is ResolvedAddress => item.family === 4 || item.family === 6)
 
 /** 校验与真实连接共用同一次DNS结果；混合公私地址整体拒绝。 */
-export async function resolvePinnedTarget(raw: string, options: { allowLocal?: boolean; resolve?: AddressResolver; signal?: AbortSignal; timeoutMs?: number; proxyResolved?: boolean; localResolution?: 'advisory' | 'authoritative' } = {}): Promise<{ url: URL; target: ResolvedAddress }> {
+export async function resolvePinnedTarget(raw: string, options: { signedWebGet?: boolean; allowLocal?: boolean; resolve?: AddressResolver; signal?: AbortSignal; timeoutMs?: number; proxyResolved?: boolean; localResolution?: 'advisory' | 'authoritative' } = {}): Promise<{ url: URL; target: ResolvedAddress }> {
   let url: URL
   try { url = new URL(raw) } catch { throw new ProviderError('input_rejected') }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash || !url.hostname)
     throw new ProviderError('input_rejected')
-  if ([...url.searchParams.keys()].some(name => /^(api[_-]?key|token|access_token|secret|authorization)$/i.test(name)))
-    throw new ProviderError('input_rejected')
+  const signedWebGet = options.signedWebGet && url.protocol === 'https:' && !options.allowLocal
+  for (const name of url.searchParams.keys()) {
+    if (/^(api[_-]?key|secret|authorization)$/i.test(name) || (!signedWebGet && /^(token|access_token)$/i.test(name)))
+      throw new ProviderError('input_rejected')
+  }
   throwIfCancelled(options.signal)
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
   const family = isIP(hostname)
