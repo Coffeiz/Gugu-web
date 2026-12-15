@@ -424,11 +424,17 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
   expect(panel.visible).toBe(true)
   expect(ball.visible).toBe(true)
 
-  const references = [{ type: 'project', id: 42, label: '示例项目' }]
+  const references = [
+    { type: 'project', id: 42, label: '示例项目' },
+    { type: 'folder', id: 'path-example', label: '示例文件夹' },
+  ]
   const drop = state.events.get(channels.dropReferences)!
   drop(ball.sender(), references)
   expect(panel.webContents.send).not.toHaveBeenCalledWith(channels.droppedReferences, references)
+  ball.moveTop.mockClear()
   drop(main.sender(), references)
+  expect(ball.moveTop).toHaveBeenCalled()
+  expect(ball.focus).not.toHaveBeenCalled()
   expect(panel.webContents.send).toHaveBeenCalledWith(channels.droppedReferences, references)
 
   expect(panel.visible).toBe(true)
@@ -550,6 +556,10 @@ it('只有悬浮球可以接收系统文件，聊天面板就绪后收到引用'
   state.events.get(channels.gesture)!(ball.sender(), 'ready')
   await attaching
 
+  const gesture = state.events.get(channels.gesture)!
+  gesture(ball.sender(), 'down', ball.x + ball.width / 2, ball.y + ball.height / 2)
+  gesture(ball.sender(), 'up', 1060, 580)
+  expect(ball.visible).toBe(true)
   const drop = state.events.get(channels.dropFiles)!
   const paths = ['/synthetic/说明.md']
   drop(main.sender(), paths)
@@ -566,6 +576,12 @@ it('只有悬浮球可以接收系统文件，聊天面板就绪后收到引用'
   await vi.waitFor(() => expect(panel.webContents.send).toHaveBeenCalledWith(
     channels.droppedReference, { ok: true, result: reference },
   ))
+  expect(panel.moveTop).toHaveBeenCalledBefore(ball.moveTop)
+  ball.moveTop.mockClear()
+  state.events.get(channels.panelEntered)!(panel.sender())
+  expect(panel.focus).toHaveBeenCalledBefore(ball.moveTop)
+  expect(ball.visible).toBe(true)
+  expect(ball.focus).not.toHaveBeenCalled()
   expect(createDroppedReference).toHaveBeenCalledExactlyOnceWith(paths[0])
   const messages = panel.webContents.send.mock.calls.map(([channel]) => channel)
   expect(messages.indexOf(channels.openChat)).toBeLessThan(messages.indexOf(channels.droppedReference))

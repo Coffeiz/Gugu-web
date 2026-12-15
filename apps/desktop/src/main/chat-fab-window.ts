@@ -343,10 +343,16 @@ export function registerChatFabWindow(options: {
     }
   }
 
+  // 分离球与聊天窗是独立窗口。只调整可见球的层级，不抢焦点，也不唤醒全屏时隐藏的球。
+  function raiseDetachedBall() {
+    if (mode === 'detached' && ball?.isVisible()) ball.moveTop()
+  }
+
   function focusPanel() {
     if (!panel || !panelEntered || !panelFocusRequested || mode === 'dragging' || !panel.isVisible()) return
     panelFocusRequested = false
     panel.focus()
+    raiseDetachedBall()
   }
 
   function syncPanelWindow() {
@@ -369,6 +375,7 @@ export function registerChatFabWindow(options: {
       panel.showInactive()
       panel.moveTop()
     }
+    if (droppedReferences.length || droppedPaths.length || pendingSelections.length) raiseDetachedBall()
     syncPanelHitArea()
   }
 
