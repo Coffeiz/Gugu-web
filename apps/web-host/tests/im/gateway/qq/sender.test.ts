@@ -278,10 +278,12 @@ test('QQ按钮按40单位最多5行排列，容量不足只发送旧文本恢复
     const wire = buildQqKeyboard({ prompt_id: 7, options: labels.map((label, index) => ({ id: `option-${index}`, label, token: `token-${index}` })) })
     return (wire.content as { rows: { buttons: unknown[] }[] }).rows.map(row => row.buttons.length)
   }
-  assert.deepEqual(counts(['是', '否', '取消', '稍后再说']), [4])
-  assert.deepEqual(counts(['是', '否', '取消', '稍后再说', '自定义']), [4, 1])
+  assert.deepEqual(counts(['是', '否', '取消', '稍后再说']), [3, 1])
+  assert.deepEqual(counts(['是', '否', '取消', '稍后再说', '自定义']), [3, 2])
   assert.deepEqual(counts(['1（主按钮）', '2（次按钮）', '3（文字按钮）', '都没点开', '自定义回复']), [2, 2, 1])
-  assert.deepEqual(counts(['继续聊费马大理石', '看下体型问题', '聊 Anthropic FLT', '看 OpenAI NS', '澳门早茶推荐', '晚安', '继续 Anthropic 细节', '看下体型 + 减肥进展', '自定义回复']), [2, 2, 2, 1, 2])
+  assert.deepEqual(counts(['继续聊费马大理石', '看下体型问题', '聊 Anthropic FLT', '看 OpenAI NS', '澳门早茶推荐', '晚安', '继续 Anthropic 细节', '看下体型 + 减肥进展', '自定义回复']), [5, 4])
+  assert.deepEqual(counts(['删掉个人文件库那份，只以项目目录为准', '两份都留着，我自己处理', '自定义回复']), [1, 1, 1])
+  assert.deepEqual(counts(['确认', '取消']), [2])
   assert.throws(() => counts(Array(11).fill('自定义回复内容很长')), RangeError)
   const f = fixture()
   const result = await f.sender.interaction(target, { prompt_id: 7, options: Array.from({ length: 11 }, (_, index) => ({ id: `option-${index}`, label: '自定义回复内容很长', token: `token-${index}` })) })
@@ -296,6 +298,10 @@ test('QQ 长选项按正文编号发送，仍可通过原生按钮选择每一�
   const options = Array.from({ length: 6 }, (_, index) => ({
     id: `option-${index}`, label: `这是第 ${index + 1} 个用于回归测试的完整选项说明`, token: `token-${index}`,
   }))
+  const direct = fixture()
+  await direct.sender.keyboard(target, '请选择', { prompt_id: 17, options })
+  const text = (direct.calls[0]!.body.markdown as { content: string }).content
+  for (const [index, option] of options.entries()) assert.ok(text.includes(`${index + 1}. ${option.label}`))
   const result = await f.sender.interaction(target, { prompt_id: 17, options })
   assert.equal(result.delivery, 'native')
   const body = f.calls[0]!.body as { keyboard: { content: { rows: { buttons: { render_data: { label: string }; action: { data: string } }[] }[] } }; markdown: { content: string } }

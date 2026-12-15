@@ -67,11 +67,14 @@ function validatePrompt(prompt: QqInteractionPrompt): void {
     throw new Error('QQ 交互提示格式无效')
 }
 function packButtons(buttons: Record<string, unknown>[]): Record<string, unknown> {
-  const rows = packButtonRows(buttons, button => (button.render_data as { label: string }).label, 5)
+  const rows = packButtonRows(buttons, button => (button.render_data as { label: string }).label, 5, 'equal')
   if (rows.length > 5) throw new RangeError('QQ 键盘容量不足')
   return { content: { rows: rows.map(buttons => ({ buttons })) } }
 }
 export function buildQqKeyboard(prompt: QqInteractionPrompt): Record<string, unknown> {
+  return choiceKeyboard(prompt).keyboard
+}
+function choiceKeyboard(prompt: QqInteractionPrompt) {
   validatePrompt(prompt)
   const actions = (prompt.options ?? []).filter(option => option.token)
   const buttons = actions.map((option, index) => ({ id: `gugu-${prompt.prompt_id}-${index + 1}`,
@@ -79,12 +82,13 @@ export function buildQqKeyboard(prompt: QqInteractionPrompt): Record<string, unk
     group_id: `gugu-prompt-${prompt.prompt_id}`,
     action: { type: 1, permission: { type: 2 }, click_limit: 1, data: `${prompt.prompt_id}:${option.token}`, unsupport_tips: '请回复选项序号或选项文字' },
   }))
-  try { return packButtons(buttons) }
+  try { return { keyboard: packButtons(buttons), legend: '' } }
   catch (error) {
     if (!(error instanceof RangeError) || buttons.length > 10) throw error
     // 长选项在正文中完整显示。按钮改用编号，确保每个选项仍有原生回调。
     for (const [index, button] of buttons.entries()) button.render_data.label = String(index + 1)
-    return packButtons(buttons)
+    const legend = actions.map((option, index) => `${index + 1}. ${option.label || option.id || '选项'}`).join('\n')
+    return { keyboard: packButtons(buttons), legend }
   }
 }
 /** 只呈现已授权选项，绝不把token、secret字段值或session写进用户说明。 */
@@ -216,7 +220,9 @@ export function createQqSender(options: {
       try {
         validatePrompt(prompt)
         if (prompt.resolved || prompt.secret_fields?.length || !(prompt.options ?? []).some(option => option.token)) return reject()
-        return postKeyboard(target, text, buildQqKeyboard(prompt), signal,authorize)
+        const { keyboard, legend } = choiceKeyboard(prompt)
+        const content = legend && !text.includes(legend) ? [text, legend].filter(Boolean).join('\n') : text
+        return postKeyboard(target, content, keyboard, signal, authorize)
       } catch { return reject() }
     },
     async interaction(target: QqTarget, prompt: QqInteractionPrompt, signal?: AbortSignal,authorize?:()=>Promise<boolean>): Promise<QqButtonReceipt> {
