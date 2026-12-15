@@ -111,6 +111,13 @@ function estimateRasterTextWidth(text: string, fontSize: number) {
     return width + fontSize * 0.56
   }, 0)
 }
+function inEdgeLabels(element: Element) {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    if (parent.getAttribute('class')?.split(/\s+/).includes('edgeLabels')) return true
+  }
+  return false
+}
+
 // Mermaid Kanban 在逐词拆行时会直接测量内层 tspan。svgdom 的原始字宽不含中文字宽，
 // 导致混排项目名在计算阶段被判断为可放进单行，最终光栅化后溢出卡片。
 const textContentPrototype = window.SVGTextContentElement?.prototype
@@ -121,7 +128,9 @@ if (textContentPrototype && typeof originalGetComputedTextLength === 'function')
     value() {
       const originalWidth = originalGetComputedTextLength.call(this)
       const text = this.textContent || ''
-      if (![...text].some(character => fullWidthTextCharacter.test(character))) return originalWidth
+      // 连线分词测宽时 svgdom 可能只计入部分内层 tspan，导致长英文行没有换行。
+      const edgeLine = this.getAttribute('class')?.split(/\s+/).includes('text-outer-tspan') && inEdgeLabels(this)
+      if (!edgeLine && !fullWidthTextCharacter.test(text)) return originalWidth
       const fontSize = Number.parseFloat(window.getComputedStyle(this).fontSize || '16') || 16
       return Math.max(originalWidth, estimateRasterTextWidth(text, fontSize))
     },
@@ -174,6 +183,13 @@ Object.defineProperty(window.SVGGraphicsElement.prototype, 'getBBox', {
     const lines = positionedLines.length
       ? positionedLines.map(line => line.textContent || '')
       : [this.textContent || '']
+    // Mermaid 按文字包围盒中心平移连线标签。嵌套词段的原始包围盒偏向右侧，
+    // 这里以行锚点为中心，让布局和最终绘制使用同一个中心。
+    if (this.getAttribute('text-anchor') === 'middle' && positionedLines.length && inEdgeLabels(this)) {
+      const width = Math.max(...lines.map(line => estimateRasterTextWidth(line, fontSize)), bounds.width)
+      const height = Math.max(bounds.height, lines.length * fontSize * 1.1)
+      return { ...expandTextBounds(bounds, width, 'middle', 0), y: -height / 2, top: -height / 2, bottom: height / 2, height }
+    }
     const containsFullWidthText = lines.some(line => [...line].some(character => fullWidthTextCharacter.test(character)))
     const measuredWidth = containsFullWidthText
       ? Math.max(...lines.map(line => estimateRasterTextWidth(line, fontSize)))

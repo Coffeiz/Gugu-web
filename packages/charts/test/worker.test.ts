@@ -1,3 +1,4 @@
+import { Resvg } from '@resvg/resvg-js'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -292,4 +293,34 @@ test('用户自有端与 SaaS 跨子图连接时 A2A 图能生成完整 PNG', ()
   assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   assert.ok(png.readUInt32BE(16) > 0 && png.readUInt32BE(20) > 0, 'PNG 应具有有效尺寸')
   assert.doesNotMatch(result.stderr.toString('utf8'), /MERMAID_RENDER_FAILURE/)
+})
+
+test('IM 横向流程图的多词连线标签应在两端节点之间居中，四行文字不越界', () => {
+  const source = 'flowchart LR\n A[左] <-->|MCP stdio<br/>list_peers / ping_peer<br/>spawn_peer / inspect_peer| B[右]'
+  const result = spawnSync(process.execPath, [workerPath], {
+    input: JSON.stringify({ charts: [{ type: 'mermaid', source }], theme: { themeFamily: 'mono', palette: 'cafe' } }),
+    timeout: 20_000,
+  })
+  assert.equal(result.status, 0)
+  const png = result.stdout.subarray(4)
+  const width = png.readUInt32BE(16)
+  const height = png.readUInt32BE(20)
+  const { pixels } = new Resvg(
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}"><image width="${width}" height="${height}" xlink:href="data:image/png;base64,${png.toString('base64')}"/></svg>`,
+  ).render()
+
+  // 左右节点等宽，中央区域内比连线更深的像素只来自标签文字。
+  let left = width, right = 0, top = height, bottom = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = Math.floor(width / 4); x < width * 0.75; x++) {
+      if (pixels[(y * width + x) * 4] >= 90) continue
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+    }
+  }
+  assert.ok(right > left && bottom > top)
+  assert.ok(Math.abs((left + right) / 2 - width / 2) < 10, '标签不应向左侧节点偏移')
+  assert.ok(Math.abs((top + bottom) / 2 - height / 2) < 6, '首末行应留出相近的上下间距')
 })

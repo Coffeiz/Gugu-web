@@ -653,9 +653,10 @@ export function normalizeMermaidRasterText(root: Element, textColor: string, opt
       (child.hasAttribute('y') || child.hasAttribute('dy')),
     ).length
     const existing = text.getAttribute('transform')
-    // Resvg 会把多行中文边标签的可见字形重心画得偏低；额外上移 0.3em，
-    // 使两行及以上的文字整体重新对齐底色框中心，单行标签保持原有校正量。
-    const baselineOffset = fontSize * (lineCount > 1 ? 1.2 : 0.9)
+    // 居中边标签的首行基线在 1em，字形中心约在基线上方 0.42em。
+    // 后续每行间距为 1.1em，整组需再上移总行距的一半。
+    const centeredRows = text.getAttribute('text-anchor') === 'middle' && hasRasterizerBaselineOffset && lineCount > 0
+    const baselineOffset = fontSize * (centeredRows ? 0.58 + (lineCount - 1) * 0.55 : lineCount > 1 ? 1.2 : 0.9)
     const baselineCorrection = `translate(0 ${(-baselineOffset).toFixed(2)})`
     text.setAttribute('transform', existing ? `${baselineCorrection} ${existing}` : baselineCorrection)
   }

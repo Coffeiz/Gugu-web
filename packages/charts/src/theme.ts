@@ -28,35 +28,35 @@ const EDGE_LABEL_RADIUS_PX = 8
 
 const PALETTE_COLORS = Object.freeze({
   cafe: {
-    light: { primary: '#715653', success: '#5e8877', warning: '#917451', info: '#647d8a' },
-    dark: { primary: '#be9d98', success: '#92b9a7', warning: '#c5a77f', info: '#a1b9c5' },
+    light: { primary: '#715653', success: '#5e8877', warning: '#917451' },
+    dark: { primary: '#be9d98', success: '#92b9a7', warning: '#c5a77f' },
   },
   neutral: {
-    light: { primary: '#565b64', success: '#71877c', warning: '#9a8465', info: '#6f8794' },
-    dark: { primary: '#c0c3c9', success: '#a3b9ad', warning: '#c8b48f', info: '#a3bfca' },
+    light: { primary: '#171717', success: '#71877c', warning: '#9a8465' },
+    dark: { primary: '#c0c3c9', success: '#a3b9ad', warning: '#c8b48f' },
   },
   red: {
-    light: { primary: '#a66e73', success: '#778a7d', warning: '#9a8465', info: '#718995' },
-    dark: { primary: '#d0a1a4', success: '#a8bcae', warning: '#c9b48f', info: '#a5c0c9' },
+    light: { primary: '#a66e73', success: '#778a7d', warning: '#9a8465' },
+    dark: { primary: '#d0a1a4', success: '#a8bcae', warning: '#c9b48f' },
   },
   blue: {
-    light: { primary: '#65789a', success: '#718a7f', warning: '#988563', info: '#65789a' },
-    dark: { primary: '#9aaecd', success: '#a4c1b1', warning: '#cbb790', info: '#9aaed2' },
+    light: { primary: '#65789a', success: '#718a7f', warning: '#988563' },
+    dark: { primary: '#9aaecd', success: '#a4c1b1', warning: '#cbb790' },
   },
   green: {
-    light: { primary: '#718a7e', success: '#718a7e', warning: '#978363', info: '#6d8990' },
-    dark: { primary: '#a9c1b4', success: '#a9c1b4', warning: '#c9b58f', info: '#a3c2c8' },
+    light: { primary: '#718a7e', success: '#718a7e', warning: '#978363' },
+    dark: { primary: '#a9c2b5', success: '#a9c2b5', warning: '#c9b58f' },
   },
 })
 
 const FAMILY_COLORS = Object.freeze({
   glass: {
-    light: { canvas: '#eef0f6', imageBackground: '#fcfcfd', text: '#1e2028', secondaryText: '#747985' },
-    dark: { canvas: '#181b2c', imageBackground: '#1e2133', text: 'rgba(255, 255, 255, 0.92)', secondaryText: 'rgba(255, 255, 255, 0.62)' },
+    light: { canvas: '#eef0f6', imageBackground: '#fcfcfd', secondaryText: '#747985' },
+    dark: { canvas: '#181b2c', imageBackground: '#1e2133', secondaryText: 'rgba(255, 255, 255, 0.62)' },
   },
   mono: {
-    light: { canvas: '#f7f5f8', imageBackground: '#fbfafc', text: '#29262e', secondaryText: '#6f6975' },
-    dark: { canvas: '#201d25', imageBackground: '#24212a', text: '#f0edf3', secondaryText: '#aaa3af' },
+    light: { canvas: '#f7f5f8', imageBackground: '#fafafa', secondaryText: '#6f6975' },
+    dark: { canvas: '#201d25', imageBackground: '#24212a', secondaryText: '#aaa3af' },
   },
 })
 
@@ -89,11 +89,6 @@ function mixColors(foreground: string, background: string, amount: number) {
   return alpha >= 0.999 ? `rgb(${channels.join(', ')})` : `rgba(${channels.join(', ')}, ${Number(alpha.toFixed(3))})`
 }
 
-function toRgba(color: string, alpha: number) {
-  const [red, green, blue] = parseColor(color).channels
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`
-}
-
 function resolveCanvasColor(palette: typeof PALETTE_COLORS[keyof typeof PALETTE_COLORS], family: keyof typeof FAMILY_COLORS, mode: 'dark' | 'light') {
   const familyColors = FAMILY_COLORS[family]
   if (family !== 'glass' || palette === PALETTE_COLORS.neutral) return familyColors[mode].canvas
@@ -121,7 +116,10 @@ export function resolveMermaidThemeColors(preferences: NonNullable<import('./ren
   const paletteColors = palette[mode]
   const familyColors = family[mode]
   const canvasColor = resolveCanvasColor(palette, familyName, mode)
-  const primaryColor = mixColors(paletteColors.primary, canvasColor, 0.15)
+  // 对齐 semantic.css 的 --mermaid-* 令牌，节点只在中性底色上混入一次主题色。
+  const dark = mode === 'dark'
+  const primaryColor = mixColors(paletteColors.primary, dark ? '#343434' : '#ffffff', 0.15)
+  const border = dark ? '#5b5b5b' : '#c2c2c2'
   // Web 对非 café 调色板的状态色会混入 18% 次级文字色；IM 复用同一条规则，
   // 这样 Mermaid 自动生成的状态色阶不会比页面上的状态标记更鲜艳。
   const successColor = paletteName === 'cafe'
@@ -130,25 +128,23 @@ export function resolveMermaidThemeColors(preferences: NonNullable<import('./ren
   const warningColor = paletteName === 'cafe'
     ? paletteColors.warning
     : mixColors(paletteColors.warning, familyColors.secondaryText, 0.82)
-  // Mermaid 分组底色属于结构层级，使用不同色相的浅辅色；警告色留给状态和第三色阶。
-  const clusterBackground = mixColors(paletteColors.info, canvasColor, 0.05)
   const tertiaryBackground = mixColors(warningColor, canvasColor, 0.45)
-  const lineColor = familyColors.secondaryText
+  const lineColor = dark ? '#bdbdbd' : '#626262'
 
   return {
     // Web 的 SVG 透明并显示在 surface-card-solid 上；IM PNG 使用同等的
     // 近白/深色卡片底，避免把整张图铺成页面画布色。
     background: familyColors.imageBackground,
     primaryColor,
-    primaryTextColor: familyColors.text,
-    primaryBorderColor: toRgba(paletteColors.primary, 0.34),
+    primaryTextColor: dark ? '#f2f2f2' : '#292929',
+    primaryBorderColor: border,
     lineColor,
     arrowheadColor: lineColor,
     edgeLabelBackground: primaryColor,
     secondaryColor: mixColors(successColor, canvasColor, 0.45),
     tertiaryColor: tertiaryBackground,
-    clusterBkg: clusterBackground,
-    clusterBorder: toRgba(paletteColors.primary, 0.34),
+    clusterBkg: dark ? '#262626' : '#f2f2f2',
+    clusterBorder: border,
   }
 }
 
