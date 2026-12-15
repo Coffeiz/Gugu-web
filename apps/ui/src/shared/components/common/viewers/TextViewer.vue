@@ -741,7 +741,22 @@ async function renderMarkdown(text: string) {
         },
       },
       gfm: true,
-      breaks: false,
+      breaks: true,
+      hooks: {
+        processAllTokens(tokens) {
+          // 只还原顶层正文之间的空行，列表、表格、代码块等仍由 Markdown 控制间距。
+          for (const [i, token] of tokens.entries()) {
+            if (token.type !== 'space' || tokens[i - 1]?.type !== 'paragraph' || tokens[i + 1]?.type !== 'paragraph') continue
+            const lines = token.raw.replace(/[^\n]/g, '').slice(1)
+            if (!lines) continue
+            tokens[i] = {
+              type: 'html', raw: token.raw, block: true, pre: false,
+              text: `<div class="md-blank-lines" aria-hidden="true">${lines}</div>`,
+            }
+          }
+          return tokens
+        },
+      },
     })
     if (highlightDocument) _tvMarked = renderer
     else _tvMarkedPlain = renderer
@@ -1330,6 +1345,9 @@ onBeforeUnmount(() => {
 .tv-md :deep(h3) { font-size: 1.15em; }
 
 .tv-md :deep(p)  { margin: 0.8em 0; }
+.tv-md :deep(.md-blank-lines) { white-space: pre; }
+.tv-md :deep(p:has(+ .md-blank-lines)) { margin-bottom: 0; }
+.tv-md :deep(.md-blank-lines + p) { margin-top: 0; }
 /* 代码块容器 */
 .tv-md :deep(.md-pre) {
   position: relative;

@@ -219,3 +219,23 @@ it('Markdown 同文件换用新 blob 后保留实时滚动位置，换文件从�
     host.remove()
   }
 })
+
+it('Markdown 预览区分换行、单空行和连续空行，保留列表、表格与代码结构', async () => {
+  const source = ['甲', '乙', '  ', '丙', '', '', '丁', '', '- 第一项', '- 第二项', '',
+    '|列|', '|---|', '|值|', '', '```', '一', '', '二', '```'].join('\r\n')
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(source)))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ render: () => h(TextViewer, { blobUrl: 'blob:fixture', ext: 'md' }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('.tv-md p br')).not.toBeNull())
+    const preview = host.querySelector('.tv-md')!
+    const paragraphs = preview.querySelectorAll('p')
+    expect(paragraphs[0]?.nextElementSibling?.textContent).toBe('\n')
+    expect(paragraphs[1]?.nextElementSibling?.textContent).toBe('\n\n')
+    expect(preview.querySelectorAll('li')).toHaveLength(2)
+    expect(preview.querySelector('td')?.textContent).toBe('值')
+    expect(preview.querySelector('pre code')?.textContent).toBe('一\n\n二')
+  } finally { app.unmount(); host.remove() }
+})
