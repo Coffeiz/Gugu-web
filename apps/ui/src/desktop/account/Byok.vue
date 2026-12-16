@@ -137,7 +137,6 @@ onMounted(() => void perform(refresh))
 
 <template>
   <section class="byok">
-    <h2>{{ $t('pageUi.serverModels') }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="needsReconfigure" role="status">{{ $t('pageUi.missingKeys') }}</p>
@@ -159,14 +158,14 @@ onMounted(() => void perform(refresh))
         <label>{{ $t('pageUi.capabilities') }} <SelectPopup :model-value="draft.capability" @update:model-value="setCapability" :options="capabilities" :disabled="busy || editing !== null" /></label>
         <ImageGenerationDestination v-if="draft.capability === 'image_generation'" v-model:base-url="draft.base_url" v-model:model="draft.model" :provider="draft.provider"
                   :api-key="draft.value" :fetch-models="fetchArkModels" @change-provider="Object.assign(draft, $event, { value: '' })" :disabled="busy">
-          <label>{{ $t('pageUi.apiKey') }} <input v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
+          <label>{{ $t('pageUi.apiKey') }} <input class="form-input" v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
         </ImageGenerationDestination>
         <template v-else>
-          <label>{{ $t('pageUi.provider') }} <input v-model.trim="draft.provider" required maxlength="64" :disabled="busy"></label>
-          <label>{{ $t('pageUi.apiFormat') }} <input v-model.trim="draft.api_format" maxlength="32" :disabled="busy"></label>
-          <label>{{ $t('pageUi.baseUrl') }} <input v-model.trim="draft.base_url" type="url" maxlength="500" :disabled="busy"></label>
-          <label>{{ $t('pageUi.model') }} <input v-model.trim="draft.model" maxlength="200" :disabled="busy"></label>
-          <label>{{ $t('pageUi.apiKey') }} <input v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
+          <label>{{ $t('pageUi.provider') }} <input class="form-input" v-model.trim="draft.provider" required maxlength="64" :disabled="busy"></label>
+          <label>{{ $t('pageUi.apiFormat') }} <input class="form-input" v-model.trim="draft.api_format" maxlength="32" :disabled="busy"></label>
+          <label>{{ $t('pageUi.baseUrl') }} <input class="form-input" v-model.trim="draft.base_url" type="url" maxlength="500" :disabled="busy"></label>
+          <label>{{ $t('pageUi.model') }} <input class="form-input" v-model.trim="draft.model" maxlength="200" :disabled="busy"></label>
+          <label>{{ $t('pageUi.apiKey') }} <input class="form-input" v-model="draft.value" type="password" maxlength="20000" autocomplete="new-password" :disabled="busy" :placeholder="editing === null ? '' : $t('pageUi.keepKey')"></label>
         </template>
         <div class="actions">
           <ActionButton v-if="draft.capability === 'image_generation'" fit variant="secondary" :disabled="busy || (!draft.value && editing === null)" @click="testImageGeneration">{{ t('pageUi.test') }}</ActionButton>
@@ -179,8 +178,8 @@ onMounted(() => void perform(refresh))
 </template>
 
 <style scoped>
-.byok { display: grid; gap: 12px; margin-top: 24px; min-width: 0; }
-.byok h2, .byok h3, .byok p { margin: 0; }
+.byok { display: grid; gap: 12px; margin-top: 12px; min-width: 0; }
+.byok h3, .byok p { margin: 0; }
 .byok form, .byok label, .items, .items li { display: grid; gap: 8px; }
 .items { padding: 0; margin: 0; list-style: none; }
 .items li { padding-block: 8px; overflow-wrap: anywhere; }

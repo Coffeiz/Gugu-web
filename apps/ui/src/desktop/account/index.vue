@@ -294,7 +294,10 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
       <div v-if="account.state === 'offline'" class="account-actions">
         <ActionButton fit :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.reconnect') }}</ActionButton>
       </div>
-      <Byok v-if="account.state === 'connected' && account.provider !== 'managed' && byokAvailable && !busy" :key="account.origin + account.user.id" :origin="account.origin" :account-id="account.user.id" />
+      <details v-if="account.state === 'connected' && account.provider !== 'managed' && byokAvailable && !busy" :key="account.origin + account.user.id">
+        <summary class="pm-field-name">{{ t('pageUi.serverModels') }}</summary>
+        <Byok :origin="account.origin" :account-id="account.user.id" />
+      </details>
     </template>
     <form v-else class="account-login" @submit.prevent="registering ? register() : login()">
       <p v-if="registrationNotice" role="status">{{ t('auth.registrationReady') }}</p>
