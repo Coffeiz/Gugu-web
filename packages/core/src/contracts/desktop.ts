@@ -261,6 +261,7 @@ export const DESKTOP_CHANNELS = {
   preferencesChanged: 'gugu:preferences:changed',
   remoteNotificationsChanged: 'gugu:notifications:remote-changed',
   clientsChanged: 'gugu:clients:changed',
+  mindChanged: 'gugu:mind:changed',
   scheduleChanged: 'gugu:schedules:changed',
   calendarSyncChanged: 'gugu:calendar-sync:changed',
   appearance: 'gugu:preferences:appearance:get',
@@ -638,6 +639,7 @@ export interface DesktopBridge {
   resources(command: DesktopResourceCommand): Promise<DesktopReply<unknown>>
   scheduleTask(command: DesktopScheduleCommand): Promise<DesktopReply<DesktopScheduleResult>>
   onClientsChanged?(callback: () => void): () => void
+  onMindChanged?(callback: () => void): () => void
   onScheduleChanged(callback: () => void): () => void
   onCalendarSyncChanged?(callback: () => void): () => void
   createDroppedFileReference?(file: File, allowFolder?: boolean): Promise<DesktopReply<{ type: 'file' | 'folder'; id: string; label: string }>>

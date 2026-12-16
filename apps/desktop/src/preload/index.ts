@@ -166,6 +166,7 @@ const bridge: DesktopBridge = Object.freeze({
   onPreferencesChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.preferencesChanged, callback),
   onRemoteNotificationsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.remoteNotificationsChanged, callback),
   onClientsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.clientsChanged, callback),
+  onMindChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.mindChanged, callback),
   onScheduleChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.scheduleChanged, callback),
   onCalendarSyncChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.calendarSyncChanged, callback),
   readLogs: (kind: Parameters<DesktopBridge['readLogs']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.readLogs, kind),

@@ -621,6 +621,11 @@ else {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.clientsChanged)
           return null
         },
+        'agent.mind.changed': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.mindChanged)
+          return null
+        },
         'agent.log.append': params => {
           if (typeof params.diagnostic !== 'boolean' || typeof params.line !== 'string'
             || params.line.length > 16_384 || !/^[^\r\n]+\n$/.test(params.line))

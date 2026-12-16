@@ -479,6 +479,7 @@ export const desktopData = {
     return watchPreviewChanges('watchProjects', 'projects_changed', listener)
   },
   onClientsChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onClientsChanged?.(listener),
+  onMindChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onMindChanged?.(listener),
   clients: () => call(bridge => bridge.clients()),
   clientRelated: (id: number) => call(bridge => bridge.clientRelated(id)),
   createClient: (fields: Parameters<DesktopBridge['createClient']>[0]) => call(bridge => bridge.createClient(fields)),

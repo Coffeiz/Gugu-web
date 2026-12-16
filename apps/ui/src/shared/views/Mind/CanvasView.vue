@@ -182,7 +182,7 @@ onMounted(async () => {
   if (!store.loaded) void store.fetchNotes().catch(() => {})
   if (!projectStore.projectsLoaded && !projectStore.loading) void projectStore.fetchProjects().catch(() => {})
   try {
-    if (!store.canvasesLoaded) await store.fetchCanvases()
+    await store.fetchCanvases()
     const requestedId = await consumeObjectId()
     const pendingTarget = uiStore.pendingCanvasTarget
     if (pendingTarget && store.canvases.some(canvas => canvas.id === pendingTarget.canvasId)) {

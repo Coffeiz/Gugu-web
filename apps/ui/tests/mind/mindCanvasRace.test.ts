@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beginAccountBoundary } from '@/utils/accountBoundary'
 
@@ -15,8 +16,9 @@ const { api } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/mindAccess', () => ({ useMindAccess: () => api }))
+let rev: { mind: number }
 vi.mock('@/stores/live', () => ({
-  useLiveStore: () => ({ rev: { mind: 0 } }),
+  useLiveStore: () => ({ rev }),
 }))
 
 import { normalizeCanvasRelations, useMindStore } from '@/stores/mind'
@@ -38,11 +40,25 @@ function deferred<T>() {
 
 describe('画布加载竞态', () => {
   beforeEach(() => {
+    rev = reactive({ mind: 0 })
     setActivePinia(createPinia())
     vi.clearAllMocks()
     api.listNotes.mockResolvedValue([])
     api.listCanvases.mockResolvedValue([canvas(1), canvas(2)])
     api.deleteCanvas.mockResolvedValue(undefined)
+  })
+
+  it('收到外部画布变更后更新目录，保留正在查看的画布', async () => {
+    api.listCanvasItems.mockResolvedValue([])
+    api.listCanvasRelations.mockResolvedValue([])
+    const store = useMindStore()
+    await store.fetchCanvases()
+    await store.loadCanvas(2)
+
+    api.listCanvases.mockResolvedValue([canvas(3), canvas(1), canvas(2)])
+    rev.mind++
+    await vi.waitFor(() => expect(store.canvases.map(item => item.id)).toEqual([3, 1, 2]))
+    expect(store.activeCanvasId).toBe(2)
   })
 
   it('删除 pending load 的画布后，旧响应不能重新激活已删除画布', async () => {
@@ -145,6 +161,7 @@ describe('画布加载竞态', () => {
 
 describe('便签搜索目标按 ID 加载', () => {
   beforeEach(() => {
+    rev = reactive({ mind: 0 })
     setActivePinia(createPinia())
     vi.clearAllMocks()
     api.listNotes.mockResolvedValue([])

@@ -672,7 +672,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       const file = await resolveReferencedFile(id, signal)
       return file ? { label: basename(file.path), path: file.path } : null
     }
-    const canvasEdits = core.receipts ? createCanvasEditPort(core, async () => {}, resolveDesktopFileReference) : undefined
+    const publishMindChanged = async () => { await hostRequest('agent.mind.changed', {}) }
+    const canvasEdits = core.receipts ? createCanvasEditPort(core, publishMindChanged, resolveDesktopFileReference) : undefined
     const calendarEvents = createKyselyCalendarAgentReadPort(db, 'sqlite')
     const calendarTargets: CalendarReminderTargetPort = {
       async resolve(identity, reminders, signal) {
@@ -910,20 +911,20 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           throw new CoreError('storage_error', '工作区关联结果无效')
         return result.changed
       } } : {}),
-      ...(core.receipts ? { noteLifecycle: createNoteLifecyclePort(core, async () => {}) } : {}),
+      ...(core.receipts ? { noteLifecycle: createNoteLifecyclePort(core, publishMindChanged) } : {}),
       ...(core.receipts ? { noteWrites: createNoteWritePort(core, { timezone: contextState.timezone,
         async validateFileReference(_owner, id, signal) { return Boolean(await resolveReferencedFile(id, signal)) },
-        async publish() {} }) } : {}),
+        publish: publishMindChanged }) } : {}),
       canvases: createSqlMindCanvasReader(db, 'sqlite'),
       ...(canvasEdits ? {
-        canvasCreation: createCanvasCreationPort(core, async () => {}),
+        canvasCreation: createCanvasCreationPort(core, publishMindChanged),
         canvasEdits, canvasPlacements: canvasEdits, canvasRelations: canvasEdits,
       } : {}),
       ...(core.receipts && interactive ? {
-        canvasBatch: createCanvasBatchPort(core, async () => {}, canvasConfirmations.canvas_batch, resolveDesktopFileReference),
-        canvasDeleteNote: createCanvasDeleteNotePort(core, async () => {}, canvasConfirmations.canvas_delete_note),
-        canvasDisconnect: createCanvasDisconnectPort(core, async () => {}, canvasConfirmations.canvas_disconnect),
-        canvasDelete: createCanvasDeletePort(core, async () => {}, canvasConfirmations.canvas_delete),
+        canvasBatch: createCanvasBatchPort(core, publishMindChanged, canvasConfirmations.canvas_batch, resolveDesktopFileReference),
+        canvasDeleteNote: createCanvasDeleteNotePort(core, publishMindChanged, canvasConfirmations.canvas_delete_note),
+        canvasDisconnect: createCanvasDisconnectPort(core, publishMindChanged, canvasConfirmations.canvas_disconnect),
+        canvasDelete: createCanvasDeletePort(core, publishMindChanged, canvasConfirmations.canvas_delete),
       } : {}),
       canvasPlaceableSearch: createAgentPlaceableSearch(db, 'sqlite', async (_owner, query, limit, signal) => {
         const files = await hostRequest('agent.files.searchReferences', { query }, signal)
