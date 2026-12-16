@@ -2,9 +2,9 @@
 
 Linux Web Host 使用 Bubblewrap、独立的只读运行根和资源限制。Agent Shell、网页单次命令和交互式终端共享目录授权。沙盒默认断网。Windows 桌面继续使用 MXC。
 
-## Docker Compose
+## Docker 一体化镜像
 
-两份 Compose 默认在 Web 容器内启用断网执行，不需要额外沙盒容器、Docker 套接字或特权模式。需要 Linux 用户命名空间、私有 cgroup v2 视图和可用的交换空间限制。保留 Compose 文件相对路径下的 seccomp.json。单独运行镜像而未配置这些限制时，沙盒拒绝执行。
+一体化镜像默认在 Web 容器内启用断网执行，不需要额外沙盒容器、Docker 套接字或特权模式。需要 Linux 用户命名空间、私有 cgroup v2 视图和可用的交换空间限制。单独运行镜像而未配置这些限制时，沙盒拒绝执行。
 
 如果 Docker 启用了 AppArmor，默认策略会阻止沙盒挂载。管理员审核后在 Docker 宿主机从仓库根目录执行一次：
 
@@ -13,12 +13,12 @@ sudo install -m 0644 apps/web-host/deploy/bubblewrap/docker.apparmor /etc/apparm
 sudo apparmor_parser -r /etc/apparmor.d/gugu-web
 ```
 
-在 Compose 读取的环境文件中设置 `GUGU_WEB_APPARMOR_PROFILE=gugu-web`，然后创建或重建 Web 容器。单应用部署使用 `docker compose --env-file apps/web-host/.env -f apps/web-host/deploy/compose.yaml`，服务名为 `gugu-webui`。未使用 AppArmor 的环境无需安装该策略。
+在 `docker run` 的镜像名之前增加 `--security-opt no-new-privileges --security-opt seccomp=./apps/web-host/deploy/bubblewrap/seccomp.json --pids-limit 256 --memory 2g --memory-swap 2g --cpus 2`。使用 AppArmor 时另加 `--security-opt apparmor=gugu-web`。
 
-启动后单独验证命令和交互终端。以下命令适用于根 Compose，成功时输出 `supported: true`。失败时检查主机限制，禁止关闭隔离来绕过检查。显式设置 `GUGU_BUBBLEWRAP_ROOTFS=` 可禁用沙盒。
+启动后单独验证命令和交互终端。以下命令使用示例容器名，成功时输出 `supported: true`。失败时检查主机限制，禁止关闭隔离来绕过检查。显式设置 `GUGU_BUBBLEWRAP_ROOTFS=` 可禁用沙盒。
 
 ```sh
-docker compose exec -T web node --input-type=module -e '
+docker exec -u node gugu-web node --input-type=module -e '
   import { resolveBubblewrapRootfs, isolatedShellReadiness } from "./apps/web-host/dist/modules/terminals/settings.js"
   const status = await isolatedShellReadiness(resolveBubblewrapRootfs(process.env))
   console.log(status)
@@ -26,7 +26,7 @@ docker compose exec -T web node --input-type=module -e '
 '
 ```
 
-容器内 Web 服务和所有沙盒共享 2 CPU、2 GiB 内存、256 个进程或线程，无额外交换空间。每个沙盒进程限制 256 MiB 地址空间和 1024 个文件描述符。沙盒内的 /proc 为空，依赖进程信息的程序可能无法使用。需要每次执行独立资源配额时使用原生部署。
+按上述参数运行时，容器内数据库、缓存、Web 服务和所有沙盒共享 2 CPU、2 GiB 内存、256 个进程或线程，无额外交换空间。每个沙盒进程限制 256 MiB 地址空间和 1024 个文件描述符。沙盒内的 /proc 为空，依赖进程信息的程序可能无法使用。需要每次执行独立资源配额时使用原生部署。
 
 容器策略改自 [Moby profiles](https://github.com/moby/profiles/tree/a0fa70805f742f7da15b367770d802ea2a86c68b)，在默认 seccomp 策略末尾增加用户命名空间、挂载、切换根目录和设置主机名的规则，配合专用 AppArmor 策略。容器以普通用户运行，移除全部 capabilities，禁止提权。Bubblewrap 完成挂载后再为用户命令加载第二层过滤器，阻止创建或加入其他命名空间。
 

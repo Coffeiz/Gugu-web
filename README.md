@@ -37,7 +37,7 @@
 | 管理后台 | 管理用户、模型、BYOK、搜索、邮件通知与订阅发布、文件存储、日志和系统服务；用户也可配置个人 SMTP，让咕咕主动发信或通过定时任务邮件汇报 |
 | 国际化 | 支持中文、英文和日文界面，前端文案通过统一 i18n 管理 |
 | 开发观测 | 使用 LoopScope 查看 Agent Loop、Token、Cache、Tool Call 和性能诊断 |
-| 部署运维 | Docker Compose 部署、统一入口、健康检查、日志、数据卷和备份支持 |
+| 部署运维 | Docker 一体化部署、统一入口、健康检查、日志、数据卷和备份支持 |
 
 ## 为什么做咕咕？
 
@@ -136,21 +136,19 @@
 
 ## 快速开始
 
-从源码部署需要 Docker 和支持 `--wait` 的 Compose v2。在仓库根目录用 [.env.example](.env.example) 新建 `.env`，分别设置独立随机的 `SECRET_KEY`、`GUGU_DB_PASSWORD` 和管理员密码 `ADMIN_PASSWORD`。已有配置和数据请先按[升级说明](docs/ops/deploy.md)核对备份、卷名和数据库版本。
+首次安装请将 [.env.example](.env.example) 复制为 `.env`，设置高强度 `ADMIN_PASSWORD` 并限制文件访问。已有部署请先[核对备份和数据库版本](docs/ops/deploy.md)。
 
 ```sh
-docker compose build web
-docker compose up -d --wait postgres redis
-docker compose run --rm --no-deps web apps/web-host/dist/migrate.js apply
-docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
-docker compose up -d --wait web
+docker build -t gugu-web:local .
+docker run -d --name gugu-web --restart unless-stopped --env-file .env \
+  -p 127.0.0.1:9595:9595 -v gugu-data:/data -v gugu-config:/config gugu-web:local
 ```
 
-默认入口为 [主站](http://127.0.0.1:9595/) 和 [管理后台](http://127.0.0.1:9595/admin/login)。先在管理后台配置模型，再用普通账号打开对话。镜像包含 Web Host、主站和 Admin，PostgreSQL 19 与 Redis 8 各自使用独立服务。桌面端使用 Electron 和本地 SQLite，可单独运行。
+默认入口为 [主站](http://127.0.0.1:9595/) 和 [管理后台](http://127.0.0.1:9595/admin/login)。先在管理后台配置模型，再用普通账号打开对话。镜像包含 Web Host、主站和 Admin，内置 PostgreSQL 19 和 Redis，启动时自动迁移。桌面端使用 Electron 和本地 SQLite，可单独运行。
 
 ## 配置
 
-- [快速部署](docs/quick-deploy.md)介绍首次启动、验证与排错。[部署手册](docs/ops/deploy.md)覆盖持久化、外部服务、备份、恢复和升级。
+- [快速部署](docs/quick-deploy.md)介绍首次启动、验证与排错。[部署手册](docs/ops/deploy.md)覆盖持久化、备份、恢复和升级。
 - [Web Host](apps/web-host/README.md) 说明开发环境、HTTP/SSE、登录与运行配置。IM 消费默认关闭，需要时在单个实例启用 `IM__RUNTIME_OWNER=node`。
 - [桌面端](apps/desktop/README.md) 提供本地账号、独立窗口和文件访问。云账号与自部署账号各自管理。
 
@@ -378,7 +376,7 @@ LoopScope 是咕咕 Agent 的开发观测和排障工具，用来还原一次请
 
 ### Shell 沙盒
 
-- Web Compose 默认启用断网的 Agent Shell 和交互终端。使用 AppArmor 的主机需先[加载专用策略并验证](apps/web-host/deploy/bubblewrap/README.md)。
+- WebHost 镜像 默认启用断网的 Agent Shell 和交互终端。使用 AppArmor 的主机需先[加载专用策略并验证](apps/web-host/deploy/bubblewrap/README.md)。
 - 原生 Web Host 只挂载授权目录，隔离能力不可用时拒绝执行。系统 Shell 还需要管理员授权和用户设置。
 - 桌面端由本机宿主按平台和会话授权解析工作区与 `workdir`。具体权限见[桌面 Shell](docs/architecture/desktop/shell.md)。
 

@@ -37,7 +37,7 @@ This is a *Vibe Coding project*. Issues and pull requests are welcome.
 | Admin console | Models, BYOK, search, mail notifications and subscription publishing, file storage, logs, and system services; users can also configure personal SMTP for proactive mail and scheduled-task reports |
 | Internationalization | Chinese, English, and Japanese UI support with centralized frontend translations |
 | Observability | LoopScope views for Agent Loops, tokens, cache, tool calls, and performance diagnostics |
-| Deployment | Docker Compose deployment with a unified entry point, health checks, logs, volumes, and backup support |
+| Deployment | All-in-one Docker deployment with a unified entry point, health checks, logs, volumes, and backup support |
 
 ## Why Gugu?
 
@@ -134,17 +134,15 @@ Gugu's tools are organized by capability groups. The Agent selects the appropria
 
 ## Quick Start
 
-Use Docker with Compose v2 and support for `--wait`. For a new installation, create `.env` in the repository root from [.env.example](.env.example). Set distinct random values for `SECRET_KEY`, `GUGU_DB_PASSWORD` and `ADMIN_PASSWORD`. For an existing deployment, [check backups, volume names and database versions](docs/ops/deploy.md) first.
+For a new installation, copy [.env.example](.env.example) to `.env`, set a strong `ADMIN_PASSWORD` and protect the file. For upgrades, [check backups and database compatibility](docs/ops/deploy.md) first.
 
 ```sh
-docker compose build web
-docker compose up -d --wait postgres redis
-docker compose run --rm --no-deps web apps/web-host/dist/migrate.js apply
-docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
-docker compose up -d --wait web
+docker build -t gugu-web:local .
+docker run -d --name gugu-web --restart unless-stopped --env-file .env \
+  -p 127.0.0.1:9595:9595 -v gugu-data:/data -v gugu-config:/config gugu-web:local
 ```
 
-Open the [admin console](http://127.0.0.1:9595/admin/login) to configure a model. Use a regular account for [the workspace](http://127.0.0.1:9595/). The application image serves the main UI, Admin and the Node.js API. PostgreSQL 19 and Redis 8 run as separate services.
+Open the [admin console](http://127.0.0.1:9595/admin/login) to configure a model. Use a regular account for [the workspace](http://127.0.0.1:9595/). The application image serves the main UI, Admin and the Node.js API. The same container starts PostgreSQL 19 and Redis and applies migrations automatically.
 
 ## Configuration
 
@@ -374,7 +372,7 @@ Because Gugu's Agent can read and modify real projects, files, calendars, and ex
 
 ### Shell Sandbox
 
-Compose enables offline Agent Shell and interactive terminals by default. On AppArmor hosts, [load the dedicated profile and verify isolation](apps/web-host/deploy/bubblewrap/README.md). Only authorized directories are mounted. System Shell requires administrator and user approval. [Desktop Shell](docs/architecture/desktop/shell.md) resolves workspaces and `workdir` with platform-specific permissions.
+The image enables offline Agent Shell and interactive terminals by default. On AppArmor hosts, [load the dedicated profile and verify isolation](apps/web-host/deploy/bubblewrap/README.md). Only authorized directories are mounted. System Shell requires administrator and user approval. [Desktop Shell](docs/architecture/desktop/shell.md) resolves workspaces and `workdir` with platform-specific permissions.
 
 ### Credentials and Diagnostics
 

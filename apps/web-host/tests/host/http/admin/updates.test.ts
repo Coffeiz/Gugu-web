@@ -3,11 +3,11 @@ import test from 'node:test'
 import { createApp } from '../../../../src/app.js'
 import { resolveAdminUpdateMode } from '../../../../src/modules/admin/runtime.js'
 
-test('生产 createApp 只读挂载部署状态，Compose 模式不可启动镜像更新', async () => {
+test('生产 createApp 只读挂载部署状态，一体化模式不可启动镜像更新', async () => {
   const app = createApp({
     appName: '合成测试应用',
     isReady: async () => true,
-    adminUpdateMode: resolveAdminUpdateMode('integrated_compose'),
+    adminUpdateMode: resolveAdminUpdateMode('standalone'),
     adminAuth: {
       registerRoutes() {},
       async verifyAdmin() { return true },

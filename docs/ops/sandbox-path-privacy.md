@@ -2,7 +2,7 @@
 
 ## 部署选择
 
-两份 Compose 均在 Web 容器内启用断网 Bubblewrap，不挂载 Docker 套接字。按 [Bubblewrap 部署说明](../../apps/web-host/deploy/bubblewrap/README.md) 检查主机策略和资源限制，单独验证沙盒就绪状态。
+一体化镜像在 Web 容器内启用断网 Bubblewrap，不挂载 Docker 套接字。按 [Bubblewrap 部署说明](../../apps/web-host/deploy/bubblewrap/README.md) 检查主机策略和资源限制，单独验证沙盒就绪状态。
 
 Web Shell、一次性命令和交互终端使用[共享沙箱实现](../../packages/sandbox/)。缺少隔离条件时保持功能不可用并检查原因，不能回退到宿主 Shell。
 

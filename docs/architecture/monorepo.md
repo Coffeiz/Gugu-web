@@ -20,7 +20,7 @@
 | `packages/loopscope/`、`loopscope/` | Trace 接入与独立 Collector、存储和查看工具 |
 | `packages/sync/`、`packages/scheduler/`、`packages/email/`、`packages/search/` | 同步契约与规则、任务调度、邮件处理和检索 |
 | `packages/cli/`、`packages/acp/` | 命令行入口与 Agent Client Protocol 适配 |
-| `Dockerfile`、`docker-compose.yml`、`apps/web-host/deploy/`、`scripts/` | Web Host 构建、部署与维护 |
+| `Dockerfile`、`apps/web-host/deploy/`、`scripts/` | Web Host 构建、部署与维护 |
 | `agentskills/`、`docs/` | 工程约定、设计和运行说明 |
 
 ## 共享包源码与构建

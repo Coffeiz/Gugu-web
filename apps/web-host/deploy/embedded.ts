@@ -120,24 +120,25 @@ async function embedded() {
   }
   start('/usr/bin/redis-server', ['--bind', '127.0.0.1', '--dir', '/data/redis', '--appendonly', 'yes'], redis)
   await waitReady('/usr/bin/redis-cli', ['-e', 'ping'], redis)
-  Object.assign(env, { GUGU_DB_HOST: '127.0.0.1', GUGU_DB_PORT: '5432', GUGU_DB_NAME: database,
-    GUGU_DB_USER: user, GUGU_DB_PASSWORD: password, GUGU_REDIS_HOST: '127.0.0.1', GUGU_REDIS_PORT: '6379',
-    GUGU_REDIS_PASSWORD: '', GUGU_WEBUI_REDIS_PASSWORD: '', GUGU_WEBUI_REDIS_URL: '' })
+  env.GUGU_WEBUI_DATABASE_URL = `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@127.0.0.1:5432/${encodeURIComponent(database)}`
+  env.GUGU_WEBUI_REDIS_URL = 'redis://127.0.0.1:6379/0'
+  env.GUGU_WEBUI_REDIS_PASSWORD = ''
+  env.GUGU_UPDATE_DEPLOYMENT_MODE = 'standalone'
 }
 
 async function main() {
-  const internal = env.GUGU_EMBEDDED_DEPS === '1' && !env.GUGU_DB_HOST?.trim() && !env.GUGU_WEBUI_DATABASE_URL?.trim()
-  if (internal) checkCluster()
+  if (env.GUGU_EMBEDDED_DEPS === '0' || [env.GUGU_DB_HOST, env.GUGU_REDIS_HOST,
+    env.GUGU_WEBUI_DATABASE_URL, env.GUGU_WEBUI_REDIS_URL].some(value => value?.trim()))
+    throw new Error('一体化镜像仅支持内置数据库和缓存，请先备份并迁移外部数据')
+  checkCluster()
   directory('/data', web, 0o711)
   for (const path of ['/config', '/data/users', '/data/byok', '/data/logs']) directory(path, web)
   const legacy = existsSync('/data/.env') ? parseEnv(readFileSync('/data/.env', 'utf8')) : {}
   env.SECRET_KEY ||= env.GUGU_WEBUI_SECRET_KEY || legacy.SECRET_KEY || secret('.secret-key')
   env.ADMIN_PASSWORD ||= legacy.ADMIN_PASSWORD
   env.GUGU_WEBUI_DEPLOYMENT_ENV_FIRST = 'true'
-  if (internal) {
-    env.GUGU_DB_PASSWORD ||= legacy.DB__PASSWORD || legacy.GUGU_DB_PASSWORD
-    await embedded()
-  }
+  env.GUGU_DB_PASSWORD ||= legacy.DB__PASSWORD || legacy.GUGU_DB_PASSWORD
+  await embedded()
   const entry = 'apps/web-host/deploy/production-entry.mjs'
   const migration = spawn(process.execPath, [entry, 'apps/web-host/dist/migrate.js', 'apply'], { ...web, env, stdio: 'inherit' })
   services.push(migration)

@@ -112,20 +112,20 @@ export function registerAdminMaintenanceStatusRoutes(app:FastifyInstance,options
  })
 }
 
-export type AdminUpdateMode = 'integrated_compose' | 'unknown'
+export type AdminUpdateMode = 'standalone' | 'unknown'
 
 export function resolveAdminUpdateMode(value: string | undefined): AdminUpdateMode {
-  return value?.trim().toLowerCase() === 'integrated_compose' ? 'integrated_compose' : 'unknown'
+  return value?.trim().toLowerCase() === 'standalone' ? 'standalone' : 'unknown'
 }
 
 /** 部署由运维环境管理。管理后台只报告状态，不操作容器或文件。 */
 export function registerAdminUpdateStatusRoute(app: FastifyInstance, options: { requireAdmin: preHandlerHookHandler; mode: AdminUpdateMode }): void {
   app.get('/api/v1/admin/update/status', { preHandler: options.requireAdmin }, async () => {
-    const compose = options.mode === 'integrated_compose'
+    const standalone = options.mode === 'standalone'
     return {
       enabled: false, mode: options.mode, capability: 'manual',
-      reason_code: compose ? 'manual_image_update' : 'deployment_unrecognized',
-      reason: compose ? '请通过 Docker Compose 更新 Web Host 镜像。' : '未识别部署方式，请联系部署管理员手动更新。',
+      reason_code: standalone ? 'manual_image_update' : 'deployment_unrecognized',
+      reason: standalone ? '请保留数据和配置挂载，使用新版一体化镜像重建容器。' : '未识别部署方式，请联系部署管理员手动更新。',
       current: null, candidate: null, has_update: false, task: null, history: [],
     }
   })

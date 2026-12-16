@@ -10,7 +10,7 @@ vi.mock('@/stores/admin', () => ({ useAdminStore: () => ({ authFetch }) }))
 it.each(['zh-CN', 'en-US', 'ja-JP'] as const)('%s 版本更新页仅查询部署状态，刷新失败保留原状态', async locale => {
   const labels = messages[locale].adminUpdateUi
   authFetch.mockReset()
-    .mockResolvedValueOnce(Response.json({ mode: 'integrated_compose', reason_code: 'manual_image_update' }))
+    .mockResolvedValueOnce(Response.json({ mode: 'standalone', reason_code: 'manual_image_update' }))
     .mockRejectedValueOnce(new Error('synthetic-internal-detail'))
     .mockResolvedValueOnce(Response.json({ mode: 'unknown', reason_code: 'deployment_unrecognized' }))
   const host = document.createElement('div')

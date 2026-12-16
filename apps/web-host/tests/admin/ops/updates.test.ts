@@ -9,7 +9,7 @@ test('更新状态需要管理员认证，并明确提示由部署管理器手�
     requireAdmin: async (request, reply) => {
       if (request.headers.authorization !== 'admin') return reply.code(401).send({ detail: '未登录' })
     },
-    mode: 'integrated_compose',
+    mode: 'standalone',
   })
   try {
     assert.equal((await app.inject({ url: '/api/v1/admin/update/status' })).statusCode, 401)
@@ -17,7 +17,7 @@ test('更新状态需要管理员认证，并明确提示由部署管理器手�
     assert.equal(response.statusCode, 200)
     const status = response.json()
     assert.equal(status.enabled, false)
-    assert.equal(status.mode, 'integrated_compose')
+    assert.equal(status.mode, 'standalone')
     assert.equal(status.capability, 'manual')
     assert.equal(status.reason_code, 'manual_image_update')
     assert.equal(status.task, null)

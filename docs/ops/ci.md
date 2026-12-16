@@ -21,7 +21,7 @@ gh run view <运行编号> --json headSha,conclusion,jobs
 - webhost 独立组维护在 scripts/ci/isolated.json，按进程并发执行纯逻辑和模拟服务测试。新增文件默认进入真实服务组，分片各自启动 PostgreSQL、Redis、执行迁移，组内串行。保留音视频依赖。类型和许可只查一次。
 - desktop 在 Windows x64 和 macOS ARM64 分别跑 Core unit、IPC、宿主测试和类型检查。独立制品任务并行构建真实应用并验证启动、重启与隔离。没有启用快速打包或跨平台复用原生制品。
 - ui、runtime、e2e 共用固定版本外部运行时。UI 保留分层、双类型检查、单测和构建。E2E 保留登录依赖和稳定清单。loopscope 验证原生依赖、采集器和前端。
-- docker 覆盖发布脚本、Compose 迁移和页面冒烟、Trivy。只有标签发布任务获得写权限和签名权限。
+- docker 覆盖发布脚本、一体化容器迁移和页面冒烟、Trivy。只有标签发布任务获得写权限和签名权限。
 
 ## 性能与回归
 

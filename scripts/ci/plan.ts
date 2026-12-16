@@ -39,7 +39,7 @@ export function plan(mode: string, changes: string[], graph = consumers()) {
     if (path === '.runtime-version') {
       for (const key of ['runtime','ui','e2e','desktop','docker']) selected.add(key)
     } else if (path.startsWith('loopscope/')) visit('loopscope')
-    else if (/^(Dockerfile|docker-compose|compose\.ya?ml|\.dockerignore|scripts\/release\/)/.test(path)) selected.add('docker')
+    else if (/^(Dockerfile|\.dockerignore|scripts\/release\/)/.test(path)) selected.add('docker')
     else {
       const root = path.split('/').slice(0,2).join('/')
       if (graph.has(root)) visit(root)

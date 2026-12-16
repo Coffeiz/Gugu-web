@@ -23,7 +23,7 @@ jobs:
       - name: 校验产品版本、标签与发布目标
         id: product
         run: pnpm release:check
-      - name: 验证 Compose、发布目录和清理策略
+      - name: 验证发布目录和清理策略
         run: node --test scripts/release/*.test.ts
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
@@ -38,25 +38,8 @@ jobs:
           cache-to: type=gha,mode=max
       - name: 在临时卷上验证迁移、就绪状态和静态页面
         env:
-          COMPOSE_PROJECT_NAME: gugu-ci-${{ github.run_id }}-${{ github.run_attempt }}
-          GUGU_NODE_WEB_IMAGE: gugu-web:ci
-        run: |
-          set -euo pipefail
-          export GUGU_DB_PASSWORD SECRET_KEY GUGU_REDIS_PASSWORD
-          GUGU_DB_PASSWORD=$(openssl rand -hex 24)
-          GUGU_REDIS_PASSWORD=$(openssl rand -hex 24)
-          SECRET_KEY=$(openssl rand -hex 32)
-          trap 'docker compose down -v' EXIT
-          docker compose up -d --wait postgres redis
-          docker compose run --no-deps --rm web apps/web-host/dist/migrate.js apply
-          docker compose run --no-deps --rm web apps/web-host/dist/migrate.js check
-          docker compose up --no-build --pull never -d --wait web
-          curl -fsS http://127.0.0.1:9595/health/ready
-          curl -fsS -H 'Accept: text/html' http://127.0.0.1:9595/projects -o /dev/null
-          curl -fsS -H 'Accept: text/html' http://127.0.0.1:9595/admin/login -o /dev/null
-          curl -fsS http://127.0.0.1:9595/licenses.json -o /dev/null
-          # 首次启动会安装同步触发器，部署后的结构仍须通过迁移校验。
-          docker compose run --no-deps --rm web apps/web-host/dist/migrate.js check
+          GUGU_STANDALONE_TEST_IMAGE: gugu-web:ci
+        run: node --test scripts/release/web-release.test.ts
       - name: 扫描待发布的本地镜像
         uses: aquasecurity/trivy-action@v0.36.0
         with:
