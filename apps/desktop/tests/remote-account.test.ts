@@ -618,3 +618,27 @@ it.each(['managed', 'self-hosted'] as const)('修改 %s 账号密码后退出，
   expect(switchWorkspace).toHaveBeenCalledExactlyOnceWith(null)
   expect(await store.read()).toBeNull()
 })
+
+it.each(['self-hosted', 'managed'] as const)('%s 只允许当前账号刷新和修改自己的资料', async provider => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-profile-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  await store.write({ ...session, provider })
+  const writes = vi.spyOn(store, 'rememberProfile')
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ...user, displayName: '新昵称' }))
+  const account = createRemoteAccountHandlers(store, createRemoteAuthClient(request))[DESKTOP_CHANNELS.remoteAccount]
+  const target = { origin: session.origin, accountId: session.accountId }
+  const save = { ...target, action: 'save-profile', displayName: ' 新昵称 ' }
+  await expect(account({ ...save, origin: 'https://other.example.test' })).rejects.toMatchObject({ code: 'session_changed' })
+  await expect(account({ ...save, accountId: randomUUID() })).rejects.toMatchObject({ code: 'session_changed' })
+  expect(request).not.toHaveBeenCalled()
+  const saved = await account(save)
+  expect(saved).toMatchObject({ state: 'connected', user: { displayName: '新昵称' } })
+  expect(saved.state === 'connected' && saved.provider === 'managed').toBe(provider === 'managed')
+  const [url, init] = request.mock.calls[0]!
+  expect(String(url)).toBe(session.origin + (provider === 'managed' ? '/api/v1/auth/me' : '/api/v1/users/me'))
+  expect(init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ displayName: '新昵称' }), redirect: 'error' })
+  await expect(account({ ...target, action: 'refresh-profile' })).resolves.toEqual(saved)
+  await Promise.all(writes.mock.results.map(result => result.value))
+  expect(String(request.mock.calls[1]![0])).toBe(session.origin + '/api/v1/auth/me')
+})

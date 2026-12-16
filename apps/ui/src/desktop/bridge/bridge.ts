@@ -104,10 +104,6 @@ export function hasRemoteRegistrationBridge() {
   return typeof ((window as DesktopWindow).guguDesktop ?? createPreviewBridge())?.remoteRegister === 'function'
 }
 
-export function hasRemoteByokBridge() {
-  return typeof ((window as DesktopWindow).guguDesktop ?? createPreviewBridge())?.remoteByok === 'function'
-}
-
 export function desktopRemoteByok(...args: Parameters<DesktopBridge['remoteByok']>) {
   return call(bridge => bridge.remoteByok(...args))
 }
@@ -192,7 +188,13 @@ export const desktopRemoteAccount = {
       confirmedSyncStatus = { account: result, at: Date.now() }
     return result
   },
-  profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => trackDesktopAccount(() => call(bridge => bridge.remoteAccount(action))),
+  profile: (action: import('@gugu/auth/contracts').RemoteAccountAction) => trackDesktopAccount(async () => {
+    const result = await call(bridge => bridge.remoteAccount(action))
+    // 资料响应只更新同一服务器、同一账号的用户信息，保留已有同步状态。
+    if (result.state === 'connected' && cachedAccount?.origin === result.origin && cachedAccount.user.id === result.user.id)
+      return { ...cachedAccount, ...result }
+    return result
+  }),
   projectSync: (action: import('@gugu/auth/contracts').ProjectSyncAction) => {
     confirmedSyncStatus = undefined
     return withAccountWorkspace(trackDesktopAccount(() => call(bridge => bridge.remoteAccount(action))))

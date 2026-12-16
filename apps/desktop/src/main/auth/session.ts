@@ -198,7 +198,7 @@ export function createRemoteAccountHandlers(
       if (!session) return signedOut()
       if (action || profile) {
         const target = value as { origin?: unknown; accountId?: unknown }
-        if (((profile && session.provider !== 'managed') || (action && !session.projectSync))
+        if ((action && !session.projectSync)
           || session.origin !== target.origin || session.accountId !== target.accountId)
           throw new DesktopError('session_changed', '远程账号已切换，请重新打开账号页面')
       }
@@ -212,7 +212,8 @@ export function createRemoteAccountHandlers(
           : await client.restore(session)
         if (!await isCurrent(session)) return signedOut()
         void store.rememberProfile(session, user).catch(() => {})
-        if (profile) return { state: 'connected', origin: session.origin, user, provider: 'managed' }
+        if (profile) return { state: 'connected', origin: session.origin, user,
+          ...(session.provider === 'managed' && { provider: 'managed' as const }) }
         const state = await connected(session, user, action)
         return await isCurrent(session) ? state : signedOut()
       } catch (error) {

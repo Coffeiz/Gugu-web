@@ -48,9 +48,9 @@ export async function readRemoteJson(response: Response, maxBytes = 128 * 1024):
 }
 
 export function createRemoteAuthClient(request: typeof fetch = fetch) {
-  async function json(origin: string, path: 'login' | 'me' | 'register' | 'registration-code' | 'capabilities', init: RequestInit = {}): Promise<unknown> {
+  async function json(origin: string, path: 'login' | 'me' | 'users/me' | 'register' | 'registration-code' | 'capabilities', init: RequestInit = {}): Promise<unknown> {
     try {
-      const response = await request(new URL('/api/v1/auth/' + path, origin), {
+      const response = await request(new URL(path === 'users/me' ? '/api/v1/users/me' : '/api/v1/auth/' + path, origin), {
         ...init, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12_000),
       })
       if (!response.ok) {
@@ -62,7 +62,7 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
         if ((path === 'register' || path === 'registration-code') && response.status === 422)
           throw new RemoteAuthError('invalid_request', '注册信息格式无效')
         if (response.status === 401 || response.status === 403) {
-          if (path === 'me') throw new RemoteAuthError('session_expired', '远程会话已失效，请重新登录')
+          if (path === 'me' || path === 'users/me') throw new RemoteAuthError('session_expired', '远程会话已失效，请重新登录')
           if (response.status === 401) throw new RemoteAuthError('invalid_credentials', '账号或密码错误')
           throw new RemoteAuthError('account_disabled', '服务器拒绝登录，请检查账号状态')
         }
@@ -192,9 +192,9 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       return body.enabled
     },
     async updateProfile(session: RemoteSession, displayName: string | null): Promise<RemoteUser> {
-      if (session.provider !== 'managed' || !bindRemoteSession(request)(session))
-        throw new RemoteAuthError('invalid_request', '需要托管服务会话')
-      const body = await json(session.origin, 'me', {
+      if (!bindRemoteSession(request)(session))
+        throw new RemoteAuthError('invalid_request', '远程会话格式无效')
+      const body = await json(session.origin, session.provider === 'managed' ? 'me' : 'users/me', {
         method: 'PATCH', headers: { Authorization: 'Bearer ' + session.token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ displayName }),
       })

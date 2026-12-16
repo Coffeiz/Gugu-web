@@ -7,3 +7,4 @@
 - Fixes | Long canvas notes now scroll all the way to the card edge. | 修复画布长便签正文在卡片底部提前截断的问题。
 - Improvements | [Desktop] Detached chat now shares appearance and model updates with the main window. | [Desktop] 分离聊天窗口与主窗口同步外观和模型配置变化。
 - Improvements | Workspace toolbars now use consistent heights and spacing. | 统一工作区各页面工具栏高度和按钮间距。
+- Improvements | [Desktop] WebHost and GUGU Cloud accounts can now use the same profile form to edit nicknames. Manage WebHost model credentials in WebHost. | [Desktop] WebHost 与咕咕云账号共用个人资料表单，均可修改昵称。WebHost 模型凭据请在 WebHost 中管理。
