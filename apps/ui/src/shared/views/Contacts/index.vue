@@ -251,8 +251,6 @@ watch(selected, client => {
 .contacts-search { flex: 1; min-width: 0; }
 .contacts-sort.app-action-button {
   flex: none;
-  height: var(--control-height-md);
-  min-height: var(--control-height-md);
   padding-inline: var(--space-sm);
 }
 .contacts-sort :deep(.lh-arrow) { flex: none; }

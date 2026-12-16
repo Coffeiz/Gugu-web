@@ -191,8 +191,6 @@ watch(() => props.showNewFolder, value => {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  padding: var(--toolbar-inset);
-  box-sizing: border-box;
   flex-shrink: 0;
   position: relative;
   isolation: isolate;

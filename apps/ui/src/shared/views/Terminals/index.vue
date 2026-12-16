@@ -506,7 +506,7 @@ onUnmounted(() => {
 .terminal-status.failed { background:var(--danger-fg); }
 .terminal-page-error { margin:0 0 var(--space-md); padding:var(--space-sm) var(--space-md); color:var(--danger-fg); font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
 .terminal-main-head h2 { margin:0; color:var(--content-primary); font-size:14px; overflow-wrap:anywhere; }
-.terminal-title > span { display:block; margin-top:var(--space-xs); color:var(--content-tertiary); font-size:10px; }
+.terminal-title > span { color:var(--content-tertiary); font-size:10px; }
 .terminal-output { min-height:0; flex:1; display:flex; flex-direction:column; overflow:auto; padding:var(--page-content-inset); background:#101319; color:#e7edf7; font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.01em; }
 .terminal-output-empty { color:#778196; }
 .terminal-output-empty { flex:1; min-height:0; display:grid; place-items:center; }
@@ -520,7 +520,7 @@ onUnmounted(() => {
 .terminal-event-state { color:var(--content-tertiary); }
 .terminal-cancel { margin-left:var(--space-sm); }
 .terminal-exit-code { margin-left:var(--space-sm); color:var(--content-tertiary); }
-.terminal-title { min-width:0; max-width:100%; }
+.terminal-title { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-xs) var(--space-sm); min-width:0; max-width:100%; }
 .terminal-heading { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); }
 .terminal-directory-heading {
   padding:var(--space-xs) 10px;
@@ -529,7 +529,7 @@ onUnmounted(() => {
   font-weight:600;
 }
 .terminal-directory { min-width:0; max-width:min(220px,100%); }
-.terminal-directory :deep(.select-popup-trigger) { height:28px; font-size:12px; gap:var(--space-xs); color:var(--content-secondary); }
+.terminal-directory :deep(.select-popup-trigger) { height:var(--toolbar-compact-control-height); font-size:12px; gap:var(--space-xs); color:var(--content-secondary); }
 .terminal-directory :deep(.select-popup-trigger span) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .terminal-item-copy small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .terminal-rename { box-sizing:border-box; width:min(320px, 45vw); height:var(--control-height-sm); padding:var(--space-xs) var(--space-sm); border:1px solid var(--input-border); border-radius:var(--input-radius); outline:none; background:var(--input-bg); color:var(--input-fg); font:inherit; line-height:calc(var(--control-height-sm) - 2px); transition:background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), box-shadow var(--motion-hover-control) var(--motion-ease-standard); }

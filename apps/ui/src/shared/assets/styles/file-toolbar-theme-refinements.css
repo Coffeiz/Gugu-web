@@ -2,7 +2,7 @@
  * contract lives here once instead of being repeated in Files/Project pages and each child.
  * Both light and dark consume the same semantic tokens; theme files only change token values. */
 html[data-theme][data-family] .file-browser-toolbar {
-  --file-toolbar-control-height: var(--control-sm);
+  --file-toolbar-control-height: var(--toolbar-compact-control-height);
   --file-toolbar-icon-size: 13px;
   --file-toolbar-fg: var(--control-fg);
   --file-toolbar-fg-hover: var(--control-fg-strong);

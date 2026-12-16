@@ -4,6 +4,7 @@
 @import '../theme-adoption.css';
 @import '../component-theme-refinements.css';
 @import './calendar.css';
+@import './toolbars.css';
 @import './files.css';
 @import './card-actions.css';
 @import './selectable-list-card.css';
