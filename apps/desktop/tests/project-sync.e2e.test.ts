@@ -278,3 +278,43 @@ it.skipIf(!origin)('通过真实 HTTP 同步桌面项目，保留离线提交与
     await rm(root, { recursive: true, force: true })
   }
 }, 90_000)
+
+const webOrigin = process.env.GUGU_WEBHOST_SYNC_TEST_ORIGIN
+it.skipIf(!webOrigin)('WebHost 自动同步无联系人的新项目，回执丢失重试只创建一次', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-web-sync-'))
+  const entry = fileURLToPath(new URL('../../../packages/core/dist/runtime/transport/stdio.js', import.meta.url))
+  const desktop = await CoreHost.launch(process.execPath, entry, join(root, 'project.db'))
+  try {
+    const username = 'sync_' + randomUUID().slice(0, 8)
+    const password = randomUUID()
+    const registration = await fetch(webOrigin + '/api/v1/auth/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, email: username + '@example.test' }),
+    })
+    expect(registration.status).toBe(201)
+    const { session } = await createRemoteAuthClient().login({ server: webOrigin!, username, password }, randomUUID())
+    let attempts = 0
+    const sync = createDesktopProjectSync({ request: (method, params) => desktop.request(method, params) },
+      async (url, init) => {
+        const response = await fetch(url, init)
+        if (String(url).endsWith('/projects/push') && response.ok && ++attempts === 1) {
+          await response.body?.cancel()
+          throw new Error('模拟回执丢失')
+        }
+        return response
+      })
+    expect(await sync(session, { action: 'enable-auto' })).toMatchObject({ automatic: true })
+    await desktop.request('projects.board.create', { fields: { name: '新项目' } }, randomUUID())
+    await expect(sync.background(session, new Set(['push-projects']))).rejects.toThrow()
+    await sync.background(session, new Set(['push-projects']))
+    expect(attempts).toBe(2)
+    const response = await fetch(webOrigin + '/api/v1/sync/projects/pull', {
+      headers: { Authorization: 'Bearer ' + session.token },
+    })
+    expect(response.status).toBe(200)
+    expect((await response.json()).changes).toMatchObject([{ version: 1, data: { name: '新项目' } }])
+  } finally {
+    await desktop.close()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)

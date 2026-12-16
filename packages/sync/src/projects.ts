@@ -132,7 +132,7 @@ export function createProjectSyncStore(pool: Pool, options: {
           if (!data) throw new Error('缺少初始项目快照')
         const { rows: [created] } = await db.query(
             `INSERT INTO public.projects(user_id,name,summary,status,start_date,deadline,priority,progress,stages_json,contact_name,${options.enterprise ? 'contact_id,' : ''}color,current_stage,version,archived,done_at,created_at,updated_at,deleted_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$9,$10,$11,${options.enterprise ? contactId('$11') + ',' : ''}$12,$13,1,$8,CASE WHEN $4::varchar='done' THEN coalesce($15::timestamptz,now()) END,now(),now(),$14)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$9,$10,$11,${options.enterprise ? contactId('$11::varchar') + ',' : ''}$12,$13,1,$8,CASE WHEN $4::varchar='done' THEN coalesce($15::timestamptz,now()) END,now(),now(),$14)
              RETURNING id, ${columns}`,
             [owner, data.name, data.summary ?? null, data.status ?? 'pending', data.start_date ?? null,
               data.deadline ?? null, data.priority ?? null, data.archived ?? false, data.progress ?? 0, JSON.stringify(data.stages ?? []),
