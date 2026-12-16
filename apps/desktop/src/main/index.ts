@@ -55,6 +55,7 @@ import { bindDesktopScheduledIm } from './schedules/im.js'
 import { scheduleHandlers } from './schedules/ipc.js'
 import { deliverLocalReminder, startLocalReminders } from './schedules/reminders.js'
 import { DESKTOP_CHANNELS, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
+import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
 import { registerChatFabWindow } from './chat-fab-window.js'
 import { registerPreviewWindows } from './preview-windows.js'
 import { registerProjectWindows } from './project-windows.js'
@@ -410,10 +411,15 @@ else {
         for (const notify of notificationListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.scheduleChanged)
       }
+      let sendToChatPanel: ((channel: ChatEvent, ...args: unknown[]) => void) | undefined
+      function broadcastChatEvent(channel: ChatEvent, ...args: unknown[]) {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
+        sendToChatPanel?.(channel, ...args)
+      }
       const preferenceListeners = new Set<() => void>()
       const preferenceSync = createDesktopPreferenceSync(remoteFetch, () => {
         for (const notify of preferenceListeners) notify()
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.preferencesChanged)
+        broadcastChatEvent(DESKTOP_CHANNELS.preferencesChanged)
         applyMenuLocale(preferenceSync.overlay().locale ?? localLocale)
       }, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'),
       patch => host.request('preferences.desktop.update', { patch }))
@@ -907,18 +913,13 @@ else {
         mainWindow: () => mainWindow,
         enabled: () => !smoke && !closing && !quitting && !process.env.WAYLAND_DISPLAY,
       })
-      gateway.onConnectionChanged(() => {
-        if (mainWindow && !mainWindow.isDestroyed())
-          mainWindow.webContents.send(DESKTOP_CHANNELS.telegramConnectionChanged)
-        chatFab.sendToPanel(DESKTOP_CHANNELS.telegramConnectionChanged)
-      })
+      sendToChatPanel = chatFab.sendToPanel
+      gateway.onConnectionChanged(() => broadcastChatEvent(DESKTOP_CHANNELS.telegramConnectionChanged))
       host.onAgentRunChanged((sessionId, runId, interactionChanged) => {
         if (runId) void desktopTrack?.uploadAiActivity(
           () => host.request<boolean>('preferences.agentRunUsedAi', { sessionId, runId }),
         )
-        if (mainWindow && !mainWindow.isDestroyed())
-          mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
-        chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
+        broadcastChatEvent(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
       })
       function bindChatFab(window: BrowserWindow) {
         const stop = chatFab.watchMain(window)
@@ -1086,6 +1087,7 @@ else {
           keepGatewayOnline = updated.keepGatewayOnline !== false
           desktopTrack?.setEnabled(updated.shareUsageStatistics === true)
           gatewayPower?.update()
+          broadcastChatEvent(DESKTOP_CHANNELS.preferencesChanged)
           if (proxyChanged) {
             // QQ/飞书长连接在握手时选定代理，切换系统代理后重连以应用新路由。
             feishu?.refresh()
@@ -1287,17 +1289,10 @@ else {
           return null
         })
       })
-      const chatFabPanelChannels = new Set<string>([
-        DESKTOP_CHANNELS.agentSessions, DESKTOP_CHANNELS.agentAttachment, DESKTOP_CHANNELS.agentModel,
-        DESKTOP_CHANNELS.auxiliaryModel, DESKTOP_CHANNELS.files, DESKTOP_CHANNELS.appearance, DESKTOP_CHANNELS.updateAppearance,
-        DESKTOP_CHANNELS.createDroppedFileReference, DESKTOP_CHANNELS.openDroppedFileReference,
-        DESKTOP_CHANNELS.calendar, DESKTOP_CHANNELS.qqPairing, DESKTOP_CHANNELS.feishuPairing,
-        DESKTOP_CHANNELS.wechatPairing, DESKTOP_CHANNELS.telegramGateway,
-      ])
       registerDesktopIpc(scope.ipc, handlers, {
         authorize: async (event, channel, args) =>
-          !switching && ((!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
-          || (chatFab.trustsPanel(event) && chatFabPanelChannels.has(channel))
+          !switching && ((!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl) && allowsDesktopRequest('main', channel, args[0]))
+          || (chatFab.trustsPanel(event) && allowsDesktopRequest('chat', channel, args[0]))
           || await projectWindows.trusts(event, channel, args[0])
           || previewWindowManager.trusts(event, channel, args[0])),
         onResult: (event, channel, result) => {

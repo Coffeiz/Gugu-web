@@ -25,6 +25,7 @@ import { hasDesktopAgentModelBridge, requestDesktopAgentModel, requestDesktopAux
 import {
   deleteDesktopDraftAttachment, downloadDesktopAgentAttachment, hasDesktopAgentAttachmentBridge, uploadDesktopAgentAttachment,
 } from '../agent-attachment-transport'
+import { useDesktopAppearance } from '../../useDesktopAppearance'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { requestDesktopAgentSessions, subscribeDesktopAgentRunChanges } from '../agent-session-transport'
@@ -43,6 +44,8 @@ const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 const { settle: settleConfirmDialog } = useConfirmDialog()
 if (props.standalone) {
   provideRuntime(runtime)
+  const refreshAppearance = useDesktopAppearance()
+  onMounted(() => { void refreshAppearance().catch(() => { /* 下次聚焦或偏好更新时重新读取。 */ }) })
   usePanelGeometry(() => chat.value?.finishNativeResize())
 }
 

@@ -1,16 +1,8 @@
+import { projectWindowBridge } from './projects/projectWindowBridge'
+import { installChatRuntime } from './chatRuntime'
 import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
 import { installMailLinks, openMailComposer, openMailDraftKey } from '@/api/mailLinks'
 import { installOverlayScrollbars } from '@/utils/overlayScrollbars'
-import { pathFileAccessKey } from '@/services/pathFileAccess'
-import { desktopPathFileAccess } from '@desktop/files/pathFileAccess'
-import { scheduleAccessKey } from '@/services/scheduleAccess'
-import { chatCalendarEventsKey, chatCitationSiteKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
-import { desktopScheduleAccess } from './schedules/access'
-import { projectAccessKey } from '@/api/projects'
-import { desktopProjectAccess } from './projects/access'
-import { mindAccessKey } from '@/services/mindAccess'
-import { desktopMindAccess } from './mind/access'
-import { desktopData, hasDesktopFileDrag, nativeDesktopBridge, requestDesktopFile, startDesktopFileDrag } from './bridge/bridge'
 import { searchAccessKey } from '@/services/searchAccess'
 import { desktopSearchAccess } from './search/access'
 import { localPreferencesAccessKey } from '@/services/localPreferencesAccess'
@@ -26,17 +18,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import ArcoVue from '@arco-design/web-vue'
 import '@arco-design/web-vue/dist/arco.css'
 import '@/assets/styles/global.css'
-import { projectWindowBridge, projectWindowResult } from './projects/projectWindowBridge'
-import { openPlatformPreview, previewWindowBridge } from './files/previewWindowBridge'
-import { desktopCalendarSyncAccess, desktopMcpApi, desktopSkillsApi, readDesktopCitationSite } from './resources/transport'
+import { previewWindowBridge } from './files/previewWindowBridge'
+import { desktopCalendarSyncAccess, desktopMcpApi } from './resources/transport'
 import { calendarSyncAccessKey } from '@/services/calendarSyncAccess'
-import { mcpAccessKey, skillAccessKey } from '@/services/resourceAccess'
-import { canOpenDesktopFile, getDesktopFileOpenPreference, openDesktopFile } from './files/fileOpen'
-import { useProjectStore } from '@/stores/projects'
-import { locateConversationMessageKey, openProjectReferenceKey } from '@/composables/mind/useMindRefActions'
-import { requestDesktopAgentSessions } from './shell/agent-session-transport'
-import { fileOpenAccessKey } from '@/services/fileOpenAccess'
-import { openPlatformPreviewKey } from '@/stores/preview'
+import { mcpAccessKey } from '@/services/resourceAccess'
 import { i18n } from '@/i18n'
 import { setupInteractionRuntime } from '@/interaction/runtime/setup'
 import { initializeDesktopTheme } from '@/composables/core/useTheme'
@@ -74,21 +59,8 @@ export async function mountDesktop() {
     : createApp((await import('./shell/index.vue')).default)
 
   const pinia = createPinia()
-  app.provide(openProjectReferenceKey, async id => {
-    if (projectWindowBridge) {
-      await projectWindowResult(projectWindowBridge.open(id))
-      return true
-    }
-    return useProjectStore(pinia).loadModalProject(id)
-  })
-  app.provide(locateConversationMessageKey, messageId => requestDesktopAgentSessions({ action: 'messageLocation', messageId }))
-  app.provide(pathFileAccessKey, desktopPathFileAccess)
-  app.provide(scheduleAccessKey, desktopScheduleAccess)
-  app.provide(chatCalendarEventsKey, desktopData.calendar)
+  installChatRuntime(app, pinia)
   app.provide(calendarSyncAccessKey, desktopCalendarSyncAccess)
-  app.provide(chatCitationSiteKey, readDesktopCitationSite)
-  app.provide(projectAccessKey, desktopProjectAccess)
-  app.provide(mindAccessKey, desktopMindAccess)
   app.provide(searchAccessKey, desktopSearchAccess)
   app.provide(mailAccessKey, desktopMailAccess)
   if (nativeChatPanel) app.provide(openMailDraftKey, draft => {
@@ -103,16 +75,6 @@ export async function mountDesktop() {
       return directories
     })
   }
-  app.provide(openPlatformPreviewKey, openPlatformPreview)
-  app.provide(fileOpenAccessKey, {
-    canOpenInSystem: canOpenDesktopFile, openInSystem: openDesktopFile, getOpenPreference: getDesktopFileOpenPreference,
-    canBatchDownload: false,
-    revealLocalEntry: nativeDesktopBridge() ? (directoryId, path) => requestDesktopFile({ action: 'reveal', directoryId, path }) : undefined,
-    startNativeDrag: hasDesktopFileDrag() ? startDesktopFileDrag : undefined,
-    createDroppedReference: nativeDesktopBridge()?.createDroppedFileReference ? desktopData.createDroppedFileReference : undefined,
-    openDroppedReference: desktopData.openDroppedFileReference,
-  })
-  app.provide(skillAccessKey, { api: desktopSkillsApi, configureWithChat: false })
   app.provide(mcpAccessKey, {
     api: desktopMcpApi, httpOnly: true, configureWithChat: false, refreshMissingStatuses: false,
   })

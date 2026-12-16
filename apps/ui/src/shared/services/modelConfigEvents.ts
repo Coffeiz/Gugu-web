@@ -1,19 +1,37 @@
-/** 配置事件只传递失效信号，不跨窗口传递模型凭据。 */
+/** 每个窗口共用一个通道，仅广播失效信号。发送端不会收到自身消息。 */
+const eventName = 'gugu-chat-models-changed'
+const channelName = 'gugu-model-config'
+let channel: BroadcastChannel | undefined
+let subscribers = 0
+
+function refreshWindow() {
+  window.dispatchEvent(new Event(eventName))
+}
+
 export function notifyModelConfigChanged() {
-  window.dispatchEvent(new Event('gugu-chat-models-changed'))
-  if (typeof BroadcastChannel !== 'undefined') {
-    const channel = new BroadcastChannel('gugu-model-config')
-    channel.postMessage('changed')
-    channel.close()
-  }
+  refreshWindow()
+  if (typeof BroadcastChannel === 'undefined') return
+  const sender = channel ?? new BroadcastChannel(channelName)
+  sender.postMessage('changed')
+  if (sender !== channel) sender.close()
 }
 
 export function subscribeModelConfigChanged(refresh: () => void) {
-  window.addEventListener('gugu-chat-models-changed', refresh)
-  const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('gugu-model-config') : undefined
-  if (channel) channel.onmessage = event => { if (event.data === 'changed') refresh() }
+  window.addEventListener(eventName, refresh)
+  subscribers++
+  if (!channel && typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel(channelName)
+    // 转发给本窗口的模型缓存和选择器，避免再次向其他窗口广播。
+    channel.onmessage = event => { if (event.data === 'changed') refreshWindow() }
+  }
+  let active = true
   return () => {
-    window.removeEventListener('gugu-chat-models-changed', refresh)
-    channel?.close()
+    if (!active) return
+    active = false
+    window.removeEventListener(eventName, refresh)
+    if (--subscribers === 0) {
+      channel?.close()
+      channel = undefined
+    }
   }
 }
