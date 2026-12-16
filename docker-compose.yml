@@ -2,7 +2,7 @@ name: gugu-web-local
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${GUGU_DB_USER:-gugu}
@@ -42,6 +42,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: runtime
+    user: node
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -62,6 +64,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       IM__RUNTIME_OWNER: ${IM__RUNTIME_OWNER:-disabled}
       GUGU_UPDATE_DEPLOYMENT_MODE: integrated_compose
+      GUGU_EMBEDDED_DEPS: "0"
       GUGU_WEBUI_HOST: 0.0.0.0
       GUGU_WEBUI_PORT: "9595"
       GUGU_WEBUI_DEPLOYMENT_ENV_FIRST: "true"

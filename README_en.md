@@ -144,7 +144,7 @@ docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
 docker compose up -d --wait web
 ```
 
-Open the [admin console](http://127.0.0.1:9595/admin/login) to configure a model. Use a regular account for [the workspace](http://127.0.0.1:9595/). The application image serves the main UI, Admin and the Node.js API. PostgreSQL 18 and Redis 8 run as separate services.
+Open the [admin console](http://127.0.0.1:9595/admin/login) to configure a model. Use a regular account for [the workspace](http://127.0.0.1:9595/). The application image serves the main UI, Admin and the Node.js API. PostgreSQL 19 and Redis 8 run as separate services.
 
 ## Configuration
 

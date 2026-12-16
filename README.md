@@ -146,7 +146,7 @@ docker compose run --rm --no-deps web apps/web-host/dist/migrate.js check
 docker compose up -d --wait web
 ```
 
-默认入口为 [主站](http://127.0.0.1:9595/) 和 [管理后台](http://127.0.0.1:9595/admin/login)。先在管理后台配置模型，再用普通账号打开对话。镜像包含 Web Host、主站和 Admin，PostgreSQL 18 与 Redis 8 各自使用独立服务。桌面端使用 Electron 和本地 SQLite，可单独运行。
+默认入口为 [主站](http://127.0.0.1:9595/) 和 [管理后台](http://127.0.0.1:9595/admin/login)。先在管理后台配置模型，再用普通账号打开对话。镜像包含 Web Host、主站和 Admin，PostgreSQL 19 与 Redis 8 各自使用独立服务。桌面端使用 Electron 和本地 SQLite，可单独运行。
 
 ## 配置
 

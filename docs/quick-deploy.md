@@ -6,7 +6,7 @@
 
 ## 1. 准备
 
-在仓库根目录运行 `docker compose version`，确认 Compose 支持 `up --wait`。本地构建会下载基础镜像、系统依赖和 pnpm 包。应用容器运行 Node.js 26，提供主站、管理后台和 API。PostgreSQL 18 与 Redis 8 使用各自的容器。
+在仓库根目录运行 `docker compose version`，确认 Compose 支持 `up --wait`。本地构建会下载基础镜像、系统依赖和 pnpm 包。应用容器运行 Node.js 26，提供主站、管理后台和 API。PostgreSQL 19 与 Redis 8 使用各自的容器。
 
 仅在还没有 `.env` 时，从模板创建配置文件。
 

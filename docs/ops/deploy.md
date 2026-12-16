@@ -6,13 +6,13 @@
 
 | 环境 | 入口 | 持久化与边界 |
 | --- | --- | --- |
-| 自部署（内置数据库与 Redis） | [docker-compose.yml](../../docker-compose.yml) 与 [.env.example](../../.env.example) | 创建应用、PostgreSQL 18 和 Redis 8 服务，自动创建五个命名卷 |
+| Compose 自部署 | [docker-compose.yml](../../docker-compose.yml) 与 [.env.example](../../.env.example) | 创建应用、PostgreSQL 19 和 Redis 8 服务，自动创建五个命名卷 |
 | 外置数据库和 Redis | [apps/web-host/deploy/compose.yaml](../../apps/web-host/deploy/compose.yaml) 与 [Web Host 环境模板](../../apps/web-host/.env.example) | 只启动 `gugu-webui`，服务连接由部署方提供，一个命名卷挂载到 `/data` |
 | 原生 Linux 服务 | [原生 Web Host](../../apps/web-host/README.md) 和 [Bubblewrap](../../apps/web-host/deploy/bubblewrap/README.md) | 独立非 root 服务账号，管理员配置隔离运行根并执行就绪检查 |
 
 应用镜像由根 [Dockerfile](../../Dockerfile) 多阶段构建。构建阶段用锁文件安装工作区依赖，编译共享包、Web Host 和主站、Admin，按各包清单收集运行依赖，清除开发观测入口。运行阶段使用 Node.js 26 的 `node` 用户，包含媒体转换需要的 FFmpeg 和 FFprobe。HTTP 监听 9595，静态资源来自 `/app/apps/ui/dist`。主站、管理端、API 和流式消息共用一个来源。
 
-应用容器与 PostgreSQL、Redis 独立运行。Web 容器不挂载宿主 Docker 套接字，默认启用断网终端和 Agent Shell。使用 AppArmor 的主机需先[加载容器策略](../../apps/web-host/deploy/bubblewrap/README.md)。桌面端通过 HTTP 与服务端交换支持的账号和同步数据，本地 SQLite、IPC 和桌面文件访问由 Electron 管理。
+Compose 中应用容器与 PostgreSQL、Redis 独立运行。Web 容器不挂载宿主 Docker 套接字，默认启用断网终端和 Agent Shell。使用 AppArmor 的主机需先[加载容器策略](../../apps/web-host/deploy/bubblewrap/README.md)。桌面端通过 HTTP 与服务端交换支持的账号和同步数据，本地 SQLite、IPC 和桌面文件访问由 Electron 管理。
 
 ## 2. 连接、账号与密钥
 
@@ -31,11 +31,22 @@
 
 根 Compose 的 [容器入口](../../apps/web-host/deploy/production-entry.mjs) 编码分项连接信息并启动指定的 Node 命令。生产环境中，连接和存储由部署环境优先管理。独立 Redis 口令 `GUGU_WEBUI_REDIS_PASSWORD` 优先于 URL 内口令。更改环境变量后要重建容器。不要将管理员 Web 密码、数据库口令或 BYOK 主密钥互相复用。
 
+### 在飞牛 fnOS 中从镜像创建容器
+
+默认镜像使用单容器模式（`GUGU_EMBEDDED_DEPS=1`）。启动程序准备挂载权限，以独立的 postgres、redis、node 用户运行数据库、缓存和 Web Host。两份 Compose 显式选择 `runtime` 构建阶段，继续使用独立数据库。
+
+1. 映射 TCP 9595，填写 `ADMIN_USERNAME`、`ADMIN_PASSWORD`。内置模式下数据库、Redis 地址留空。若限制管理入口，填写 `ADMIN_ALLOWED_HOSTS`。
+2. 为 `/data` 和 `/config` 分别绑定专用可写目录。程序会调整目录权限。用户文件在 `/data/users`，数据库在 `/data/postgres`，Redis 在 `/data/redis`，模型密钥在 `/data/byok`，日志在 `/data/logs`。两个挂载一起备份和恢复。
+3. 首次启动时自动生成未提供的服务密钥和内置数据库口令，保存在 `/config` 下。显式提供的口令和密钥须在重建时沿用。默认命令初始化 PostgreSQL 19、启动仅监听本机的数据库和 Redis、执行迁移后启动应用。访问 `/health/ready` 验证。
+4. 使用外部服务时设置 `GUGU_EMBEDDED_DEPS=0`，填写 `GUGU_DB_HOST`、`GUGU_DB_PORT`、`GUGU_DB_USER`、`GUGU_DB_PASSWORD`、`GUGU_DB_NAME` 或完整数据库地址。外部 Redis 可选。单容器默认命令会对指定数据库执行迁移，接入已有数据库前先备份。
+
+升级前检查 `/data/postgres/PG_VERSION`。17、18 等旧版本需要先用原版本导出，在独立的 19 实例中恢复验证。旧版 Python 表结构和压平前的迁移台账须另行核对，禁止强制写入新的基线。原 Compose 使用 18 的部署应在升级前固定原数据库镜像，完成迁移再切换到 19。
+
 ## 3. 持久化
 
 | 根 Compose 卷 | 容器路径 | 内容 |
 | --- | --- | --- |
-| `pgdata` | `/var/lib/postgresql` | PostgreSQL 18 的数据库目录与迁移账本 |
+| `pgdata` | `/var/lib/postgresql` | PostgreSQL 19 的数据库目录与迁移账本 |
 | `redisdata` | `/data`（Redis） | AOF、运行队列和缓存 |
 | `webdata` | `/data`（Web） | `users/` 用户目录和 `byok/.byok-master-key` |
 | `gugu_config` | `/config` | `config.override.json`。新镜像内预置空 JSON 对象，已有卷内容优先 |
@@ -49,7 +60,7 @@
 
 Web Host 使用同一个应用镜像。以下命令适用于根 Compose 和根目录的 `.env`。外置数据库和 Redis 的部署见下一节。
 
-已有部署切换时，先备份并核实原 Compose 项目名、数据库和 Redis 卷、配置卷、日志卷及用户数据挂载。根 Compose 默认创建命名卷，无法自动识别原来的外部卷和宿主目录。使用自管的 Compose 覆盖文件显式映射原存储，核对渲染后的挂载与连接配置，再执行升级。若原来通过完整连接串使用外部服务，请沿用原服务地址。不要把不同大版本的数据库目录直接挂给 PostgreSQL 18。
+已有部署切换时，先备份并核实原 Compose 项目名、数据库和 Redis 卷、配置卷、日志卷及用户数据挂载。根 Compose 默认创建命名卷，无法自动识别原来的外部卷和宿主目录。使用自管的 Compose 覆盖文件显式映射原存储，核对渲染后的挂载与连接配置，再执行升级。若原来通过完整连接串使用外部服务，请沿用原服务地址。不要把不同大版本的数据库目录直接挂给 PostgreSQL 19。
 
 Web 容器以 `node` 用户运行。确保数据目录、配置卷及日志卷允许该用户读写。启动服务时会创建缺失的 `users/`，保留已有数据和权限。该子目录须为真实目录。迁移和检查命令不创建它。BYOK 密钥目录由密钥服务按需创建。
 

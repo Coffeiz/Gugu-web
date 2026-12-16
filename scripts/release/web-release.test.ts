@@ -66,6 +66,26 @@ test('容器入口只在启动服务时初始化空挂载的用户目录，保�
   assert.equal(run('main').status, 1)
 })
 
+test('镜像直启支持分项连接、完整地址和未配置 Redis 的部署', { skip: process.platform === 'win32' }, t => {
+  const root = fixture(t)
+  const entry = fileURLToPath(new URL('../../apps/web-host/deploy/production-entry.mjs', import.meta.url))
+  const probe = join(root, 'check.mjs')
+  writeFileSync(probe, `
+    const { GUGU_WEBUI_DATABASE_URL: db, GUGU_WEBUI_REDIS_URL: redis } = process.env
+    const host = value => value ? new URL(value).hostname : null
+    console.log(JSON.stringify([host(db), host(redis)]))
+  `)
+  const hosts = env => JSON.parse(execFileSync(process.execPath, [entry, probe], { env, encoding: 'utf8' }))
+  const fields = {
+    GUGU_DB_HOST: 'db.example', GUGU_DB_PORT: '5432', GUGU_DB_USER: 'gugu', GUGU_DB_NAME: 'gugu',
+    GUGU_DB_PASSWORD: 'synthetic', GUGU_REDIS_HOST: 'cache.example', GUGU_REDIS_PORT: '6379',
+  }
+  assert.deepEqual(hosts(fields), ['db.example', 'cache.example'])
+  assert.deepEqual(hosts({ ...fields, GUGU_WEBUI_DATABASE_URL: 'postgresql://external.example/gugu',
+    GUGU_WEBUI_REDIS_URL: 'redis://external-cache.example/0' }), ['external.example', 'external-cache.example'])
+  assert.deepEqual(hosts({ GUGU_DB_HOST: '', GUGU_REDIS_HOST: '' }), [null, null])
+})
+
 test('自部署与单应用 Compose 共用镜像构建入口，默认仅发布 Web 端口并持久化数据', t => {
   const root = fixture(t)
   const command = process.env.GUGU_COMPOSE_BIN || 'docker'
@@ -95,6 +115,9 @@ test('自部署与单应用 Compose 共用镜像构建入口，默认仅发布 W
   for (const app of [web, standalone.services['gugu-webui']]) {
     assert.equal(realpathSync(app.build.context), realpathSync(root))
     assert.equal(app.build.dockerfile, 'Dockerfile')
+    assert.equal(app.build.target, 'runtime')
+    assert.equal(app.user, 'node')
+    assert.equal(app.environment.GUGU_EMBEDDED_DEPS, '0')
     assert.equal(app.environment.GUGU_BUBBLEWRAP_SCOPE, 'container')
     assert.equal(app.environment.AGENT__SHELL_SYSTEM_ENABLED, 'false')
     assert.deepEqual(app.cap_drop, ['ALL'])
@@ -114,10 +137,42 @@ test('自部署与单应用 Compose 共用镜像构建入口，默认仅发布 W
   }
 })
 
-test('版本元数据不影响制品层，运行镜像使用非特权用户', () => {
+test('版本元数据不影响制品层，Compose 使用非特权用户，单容器只声明两个挂载', () => {
   const dockerfile = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8')
   const stage = dockerfile.split(/^FROM .* AS runtime$/m).at(-1)
   const lastLayer = [...stage.matchAll(/^(?:COPY|RUN|ADD)\b/gm)].at(-1).index
   for (const key of ['GUGU_VERSION', 'GUGU_REVISION']) assert.ok(stage.indexOf('ARG ' + key) > lastLayer)
-  assert.match(stage, /^USER node$/m)
+  const [runtime, standalone] = stage.split(/^FROM runtime AS standalone$/m)
+  assert.match(runtime, /^USER node$/m)
+  assert.deepEqual(JSON.parse(standalone.match(/^VOLUME (.+)$/m)[1]), ['/data', '/config'])
+})
+
+const image = process.env.GUGU_STANDALONE_TEST_IMAGE
+test('单容器空库初始化、自动迁移、重启持久化和旧库保护', { skip: !image }, async t => {
+  const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim()
+  const id = docker('run', '--network', 'none', '-d', image!)
+  t.after(() => docker('rm', '-fv', id))
+  const run = (...args: string[]) => docker('exec', id, ...args)
+  const ready = async () => {
+    for (let i = 0; i < 60; i++) {
+      if (docker('inspect', '-f', '{{.State.Running}}', id) !== 'true') assert.fail('单容器提前退出')
+      if (run('node', '-e', "fetch('http://127.0.0.1:9595/health/ready').then(r=>console.log(r.status)).catch(()=>{})") === '200') return
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    }
+    assert.fail('单容器启动超时')
+  }
+  await ready()
+  const sql = (query: string) => run('psql', '-U', 'gugu', '-d', 'gugu', '-Atc', query)
+  assert.match(sql('SHOW server_version'), /^19\./)
+  assert.match(run('psql', '--version'), /PostgreSQL\) 19\./)
+  sql('CREATE TABLE persist_probe(id integer); INSERT INTO persist_probe VALUES (19)')
+  run('redis-cli', 'set', 'probe', 'ok')
+  docker('restart', '-t', '35', id)
+  await ready()
+  assert.equal(sql('SELECT id FROM persist_probe'), '19')
+  assert.equal(run('redis-cli', 'get', 'probe'), 'ok')
+  docker('run', '--rm', '--network', 'none', image!, 'sh', '-ec',
+    'mkdir /data/postgres; echo 18 > /data/postgres/PG_VERSION; ' +
+    'if node apps/web-host/deploy/embedded.ts; then exit 1; fi; ' +
+    'test "$(cat /data/postgres/PG_VERSION)" = 18 && test ! -e /data/postgres/base')
 })
