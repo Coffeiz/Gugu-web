@@ -5,6 +5,7 @@ import type { RemoteAccountState } from '@gugu/auth/contracts'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { desktopRemoteAccount, hasRemoteAccountBridge } from '@desktop/bridge/bridge'
+import DesktopTrackSettings from './DesktopTrackSettings.vue'
 import ProjectSync from './ProjectSync.vue'
 
 const { t } = useI18n()
@@ -51,6 +52,10 @@ onMounted(() => {
 </script>
 
 <template>
+  <template v-if="available && account?.state === 'connected' && account.provider === 'managed'">
+    <DesktopTrackSettings />
+    <div class="pm-sep" aria-hidden="true"></div>
+  </template>
   <section v-if="available" class="pm-section sync-settings">
     <p v-if="error" class="pm-field-hint" role="alert">{{ error }}</p>
     <ProjectSync

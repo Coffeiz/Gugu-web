@@ -375,7 +375,7 @@ it('功能使用事件离线重启后只随原服务器和账号补传，且不�
   }
 })
 
-it('桌面统计默认关闭，撤回授权后停止两类上传并清除离线事件', async () => {
+it('桌面统计关闭时不上传，撤回授权后停止两类上传并清除离线事件', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-track-consent-'))
   dirs.push(directory)
   const secureStorage = encryption()
@@ -641,4 +641,26 @@ it.each(['self-hosted', 'managed'] as const)('%s 只允许当前账号刷新和�
   await expect(account({ ...target, action: 'refresh-profile' })).resolves.toEqual(saved)
   await Promise.all(writes.mock.results.map(result => result.value))
   expect(String(request.mock.calls[1]![0])).toBe(session.origin + '/api/v1/auth/me')
+})
+
+it('开启统计后本地账号和自建服务器账号均不采集功能操作和 AI 活跃信号', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-track-local-'))
+  dirs.push(directory)
+  const secureStorage = encryption()
+  const sessions = createRemoteSessionStore(directory, secureStorage)
+  const request = vi.fn<typeof fetch>()
+  const loadUsage = vi.fn(async () => true)
+  const track = createDesktopTrack(directory, secureStorage, sessions, request, true)
+  try {
+    for (const signedIn of [false, true]) {
+      if (signedIn) await sessions.write(session)
+      await track.capture('calendar.create', {}, randomUUID())!()
+      await track.uploadAiActivity(loadUsage)
+    }
+    expect(loadUsage).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+    await expect(readFile(join(directory, 'feature-usage-outbox'))).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    track.stop()
+  }
 })

@@ -14,7 +14,6 @@ import { useI18n } from 'vue-i18n'
 import { callDesktopBridge, desktopRemoteAccount, hasDesktopTelegramGateway, hasRemoteAccountBridge, requestDesktopTelegram, type DesktopTelegramSnapshot } from '@desktop/bridge/bridge'
 import DesktopTelegramGateway from '../im/connect/platforms/telegram/DesktopTelegramGateway.vue'
 import DesktopAgentModel from './DesktopAgentModel.vue'
-import DesktopTrackSettings from './DesktopTrackSettings.vue'
 import DesktopSyncSettings from './DesktopSyncSettings.vue'
 import DesktopFileOpenSettings from './DesktopFileOpenSettings.vue'
 import DesktopWorkspaceSettings from './DesktopWorkspaceSettings.vue'
@@ -145,8 +144,6 @@ onMounted(async () => {
       <DesktopAuxiliaryModels />
     </template>
     <template #desktop-privacy>
-      <DesktopTrackSettings />
-      <div class="pm-sep" aria-hidden="true"></div>
       <DesktopSyncSettings />
     </template>
     <template #desktop-file-settings><DesktopFileOpenSettings /></template>

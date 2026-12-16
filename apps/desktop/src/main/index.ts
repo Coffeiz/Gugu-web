@@ -450,7 +450,7 @@ else {
         syncEvents.start(session)
       }).catch(() => {})
       scope.add(() => { stopSyncSession(); stopMemoryChanges() })
-      desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
+      desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
       scope.add(desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
@@ -1068,17 +1068,17 @@ else {
         [DESKTOP_CHANNELS.appearance]: async (options?: unknown) => {
           if (options && typeof options === 'object' && 'refreshRemote' in options && options.refreshRemote === true)
             void preferenceSync.refresh()
-          return {
-            ...await host.request<DesktopAppearancePreferences>('preferences.desktop.get'),
-            ...preferenceSync.overlay(),
-          }
+          const saved = await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
+          return { ...saved, ...preferenceSync.overlay(), shareUsageStatistics: workspaces.usageStatisticsEnabled(saved.shareUsageStatistics) }
         },
         [DESKTOP_CHANNELS.updateAppearance]: async (patch: unknown) => {
           const local = await preferenceSync.save(patch)
           const saved = local && typeof local === 'object' && !Array.isArray(local) && Object.keys(local).length === 0
             ? await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
             : await host.request<DesktopAppearancePreferences>('preferences.desktop.update', { patch: local })
-          const updated = { ...saved, ...preferenceSync.overlay() }
+          if (local && typeof local === 'object' && Object.hasOwn(local, 'shareUsageStatistics'))
+            await workspaces.setDeviceUsageStatistics(saved.shareUsageStatistics === true)
+          const updated = { ...saved, ...preferenceSync.overlay(), shareUsageStatistics: workspaces.usageStatisticsEnabled(saved.shareUsageStatistics) }
           localLocale = saved.locale
           applyMenuLocale(updated.locale)
           const proxyChanged = useSystemProxy !== (updated.useSystemProxy === true)
