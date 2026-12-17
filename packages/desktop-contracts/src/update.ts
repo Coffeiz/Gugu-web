@@ -9,6 +9,7 @@ export type DesktopUpdateCommand = 'status' | 'check' | 'download' | 'install'
 export interface DesktopUpdateStatus {
   state: 'disabled' | 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'installing' | 'failed'
   currentVersion: string
+  downloadOnly?: boolean
   version?: string
   progress?: number
 }

@@ -4,10 +4,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { desktopRemoteAccount, hasRemoteAccountBridge } from '@desktop/bridge/bridge'
 import type { RemoteAccountState, RemoteCreditBalances } from '@gugu/auth/contracts'
 import { showAppError } from '@/composables/core/useAppToast'
+import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AccountPopup from '@/components/common/layout/AccountPopup.vue'
 import FeedbackModal from '@/components/common/feedback/FeedbackModal.vue'
 import BaseModal from '@/components/common/overlays/BaseModal.vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
+import { useDesktopUpdate } from '../../account/useDesktopUpdate'
 import RemoteAccountPane from '../../account/index.vue'
 import { useMailInboxStatus } from '@/views/Mail/useMailInboxStatus'
 import Brand from '@/components/common/layout/Brand.vue'
@@ -16,6 +18,23 @@ import { useProjectStore } from '@/stores/projects'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
+const update = useDesktopUpdate()
+const updateStatus = update.status
+const updateLabel = computed(() => {
+  const state = updateStatus.value
+  if (!state) return ''
+  if (state.state === 'available') return t('pageUi.newVersion')
+  if (state.state === 'downloading') return t('pageUi.updatePercent', { percent: Math.round(state.progress ?? 0) })
+  if (state.state === 'downloaded') return t(update.verified.value ? 'pageUi.testUpdateVerified' : 'pageUi.installRestart')
+  if (state.state === 'failed' && state.version) return t('pageUi.recheckUpdate')
+  return ''
+})
+const updateTitle = computed(() => updateStatus.value?.state === 'available'
+  ? [updateLabel.value, updateStatus.value.version, t('pageUi.downloadUpdate'), updateStatus.value.downloadOnly ? t('pageUi.testUpdateHint') : ''].filter(Boolean).join(' · ')
+  : update.verified.value ? t('pageUi.repeatUpdateTest') : updateLabel.value)
+function handleUpdate() {
+  if (update.action.value) void update.run(update.action.value.command)
+}
 const { unreadTotal } = useMailInboxStatus()
 const projectStore = useProjectStore()
 
@@ -189,6 +208,12 @@ onUnmounted(() => {
         </button>
       </div>
     </nav>
+    <ActionButton v-if="updateLabel" fit variant="secondary" class="sidebar-update"
+      :progress="updateStatus?.state === 'downloading' ? updateStatus.progress ?? 0 : undefined" :title="updateTitle" :aria-label="updateTitle"
+      :disabled="update.busy.value || !update.action.value" @click="handleUpdate">
+      <Icon :name="updateStatus?.state === 'downloaded' ? 'status.check-circle' : 'action.download'" size="sm" />
+      <span class="nav-label" role="status">{{ updateLabel }}</span>
+    </ActionButton>
     <AccountPopup class="sidebar-footer" :label="label" :actions="accountActions" compact @select="selectAccountAction" @open="loadSummary">
       <template v-if="managedKey" #summary>
         <strong v-if="summary">{{ summary.plan && summary.plan !== 'free' ? summary.plan.toUpperCase() : t('auth.freeMembership') }}</strong>
@@ -270,6 +295,9 @@ onUnmounted(() => {
   text-align: center;
 }
 .soon-badge { margin-inline-start: auto; flex: 0 1 auto; min-inline-size: min-content; padding: 2px 4px; text-align: center; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--content-tertiary); font-size: 9px; font-weight: 600; letter-spacing: .04em; }
+.sidebar-update { flex: none; margin-bottom: var(--space-xs); }
+.sidebar-update :deep(.app-action-button-content) { min-width: 0; }
+.sidebar-update :deep(svg) { flex-shrink: 0; }
 .sidebar-footer { --account-popup-width: trigger; position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: var(--sidebar-footer-inset); border: 1px solid var(--sidebar-user-border); border-radius: var(--radius-sm); background: var(--surface-card-solid); color: var(--content-primary); box-shadow: var(--sidebar-item-active-shadow); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .settings-avatar { display: grid; place-items: center; width: var(--sidebar-avatar-size); height: var(--sidebar-avatar-size); flex: none; border-radius: 50%; background: var(--avatar-fallback-bg); color: var(--content-on-accent); }
 .settings-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }

@@ -1,6 +1,7 @@
 import { DesktopError } from '../core-host.js'
 
 export interface UpdateBackend {
+  downloadOnly?: boolean
   check(): Promise<string | null>
   download(onProgress?: (percent: number) => void): Promise<void>
   install(): void
@@ -28,6 +29,7 @@ export class DesktopUpdater {
   status() {
     return {
       state: this.state,
+      ...(this.backend?.downloadOnly ? { downloadOnly: true } : {}),
       ...(this.progress === undefined ? {} : { progress: this.progress }),
       ...(this.version ? { version: this.version } : {}),
     }
@@ -61,7 +63,7 @@ export class DesktopUpdater {
   download(): Promise<void> {
     if (this.pending)
       return Promise.reject(new DesktopError('update_busy', '更新流程正在进行'))
-    if (!this.backend || this.state !== 'available')
+    if (!this.backend || (this.state !== 'available' && !(this.backend.downloadOnly && this.state === 'downloaded')))
       return Promise.reject(
         new DesktopError('update_unavailable', '没有已确认的可下载更新'),
       )
@@ -89,7 +91,7 @@ export class DesktopUpdater {
     return this.pending
   }
   async install(confirmed: boolean): Promise<void> {
-    if (!confirmed || !this.backend || this.state !== 'downloaded')
+    if (!confirmed || !this.backend || this.backend.downloadOnly || this.state !== 'downloaded')
       throw new DesktopError('update_unavailable', '更新安装需要用户确认及已校验的下载制品')
     this.state = 'installing'
     this.onChange()

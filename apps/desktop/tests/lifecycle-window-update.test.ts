@@ -364,6 +364,20 @@ describe('桌面生命周期、窗口与更新边界', () => {
     expect(contents.copy).toHaveBeenCalledTimes(2)
   })
 
+  it('开发测试包可以重复下载，但不能停工作台或安装', async () => {
+    const stop = vi.fn(async () => {})
+    const backend = { downloadOnly: true, check: async () => '2.0.0-beta.2', download: vi.fn(async () => {}), install: vi.fn() }
+    const updater = new DesktopUpdater(backend, stop)
+    await updater.check()
+    await updater.download()
+    expect(updater.status()).toMatchObject({ state: 'downloaded', downloadOnly: true })
+    await expect(updater.install(true)).rejects.toMatchObject({ code: 'update_unavailable' })
+    expect(stop).not.toHaveBeenCalled()
+    expect(backend.install).not.toHaveBeenCalled()
+    await updater.download()
+    expect(backend.download).toHaveBeenCalledTimes(2)
+  })
+
   it('未确认或未校验的更新不安装，确认后先停写再交给安装器', async () => {
     const events: string[] = [],
       backend = {

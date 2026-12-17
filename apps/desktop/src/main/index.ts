@@ -127,6 +127,7 @@ import {
 } from './windows.js'
 import { desktopUpdateChannels, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
 import { DesktopUpdater } from './updater/index.js'
+import { developmentUpdate } from './updater/development.js'
 import { createElectronUpdateBackend } from './updater/electron.js'
 import { sandboxDiagnostics } from '../sandbox/diagnostics.js'
 
@@ -1015,7 +1016,7 @@ else {
       const updater = new DesktopUpdater(
         app.isPackaged && existsSync(join(resource, 'app-update.yml'))
           ? createElectronUpdateBackend(() => useSystemProxy)
-          : null,
+          : devUiUrl && !smoke ? developmentUpdate(app.getAppPath(), app.getVersion(), fn => scope.add(fn)) : null,
         async () => {
           await closeDesktop()
           quitting = true
@@ -1026,10 +1027,14 @@ else {
       )
       const updateStatus = (): DesktopUpdateStatus => ({ currentVersion: app.getVersion(), ...updater.status() })
       if (updater.status().state !== 'disabled')
-        setTimeout(() => { if (!closing) void updater.check().catch(() => {}) }, 5000).unref()
+        setTimeout(() => { if (!closing && updater.status().state === 'idle') void updater.check().catch(() => {}) }, 5000).unref()
       let installDialogOpen = false
       async function confirmUpdateInstall() {
         if (installDialogOpen || updater.status().state !== 'downloaded') return
+        if (updater.status().downloadOnly) {
+          await dialog.showMessageBox({ message: '差分测试包已下载并校验，不会安装或重启。' })
+          return
+        }
         installDialogOpen = true
         try {
           const install = await dialog.showMessageBox({
