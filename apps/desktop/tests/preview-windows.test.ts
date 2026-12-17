@@ -189,6 +189,17 @@ it('独立 Markdown 窗口在同一工作区打开跨目录链接，并拒绝越
   ] })
   expect(listDirectory.mock.calls.filter(([, path]) => path === 'packages/charts')).toHaveLength(1)
 
+  for (const ext of ['html', 'htm', 'txt']) {
+    await preview.open({ workspaceFile: { directoryId, relativePath: `packages/auth/index.${ext}` },
+      displayName: `index.${ext}`, ext })
+    const result = await resolveImages({ sender: state.windows.at(-1)!.sender }, paths)
+    if (ext === 'txt') expect(result).toMatchObject({ ok: false })
+    else expect(result).toEqual({ ok: true, result: [
+      { path: paths[0], name: 'a.png', relativePath: 'packages/charts/a.png' },
+      { path: paths[1], name: 'b.png', relativePath: 'packages/charts/b.png' },
+    ] })
+  }
+
 })
 
 it('聊天附件由主窗口打开独立预览，重复打开聚焦，内容令牌支持 Range', async () => {

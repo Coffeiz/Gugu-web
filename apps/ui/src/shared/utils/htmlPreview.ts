@@ -1,3 +1,5 @@
+import { isRelativeFileLink } from './fileLinks'
+
 const HTML_PREVIEW_CSP = [
   'default-src data: blob: http: https:',
   "script-src 'unsafe-inline' 'unsafe-eval' data: blob: http: https:",
@@ -17,8 +19,11 @@ const HTML_PREVIEW_CSP = [
  * `about:srcdoc` as the base keeps fragment-only links inside the uploaded
  * document instead of resolving them against the Gugu page URL.
  */
-export function createHtmlPreviewDocument(source: string, position?: { left: number; top: number }): string {
-  const scrollBridge = position ? `<script>
+export function createHtmlPreviewDocument(source: string, position?: { left: number; top: number }, localImages = false): string {
+  // 嵌入本地图片的静态文档只允许预览器自己的滚动和历史脚本运行。
+  const nonce = localImages ? btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))) : ''
+  const policy = nonce ? HTML_PREVIEW_CSP.replace(/script-src [^;]+/, `script-src 'nonce-${nonce}'`) : HTML_PREVIEW_CSP
+  const scrollBridge = position ? `<script${nonce ? ` nonce="${nonce}"` : ''}>
     (() => {
       const previewHistory = [window.location.href];
       let previewIndex = 0;
@@ -69,5 +74,38 @@ export function createHtmlPreviewDocument(source: string, position?: { left: num
       }, { once: true });
     })();
   </script>` : ''
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}"><base href="about:srcdoc">${scrollBridge}${source}`
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><base href="about:srcdoc">${scrollBridge}${source}`
+}
+
+// 在脱离浏览上下文的文档里处理静态 HTML，不在宿主页面触发网络请求或执行用户脚本。
+export function staticPreviewImages(source: string) {
+  if (!/<img\b/i.test(source)) return
+  const doc = document.implementation.createHTMLDocument('')
+  doc.documentElement.innerHTML = source
+  if (doc.querySelector('script, base[href], iframe, object, embed')
+    || [...doc.querySelectorAll('*')].some(node => node.getAttributeNames().some(name => /^on/i.test(name)))) return
+  const images = groupRelativeImages(doc.images)
+  if (images.size) return { doc, images }
+}
+
+export function groupRelativeImages(elements: Iterable<HTMLImageElement>) {
+  const images = new Map<string, HTMLImageElement[]>()
+  for (const img of elements) {
+    const path = img.getAttribute('src')?.trim()
+    if (!path || !isRelativeFileLink(path)) continue
+    const list = images.get(path) ?? []
+    list.push(img)
+    images.set(path, list)
+  }
+  return images
+}
+
+// 隔离窗口不能读取宿主的 blob URL，图片仅在预览副本里内联。
+export function previewImageData(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
 }

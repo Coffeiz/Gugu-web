@@ -36,7 +36,7 @@
         </div>
       </div>
       <div v-if="htmlMode === 'preview'" ref="htmlPreview" class="tv-html-preview" :class="{ 'is-loading': !htmlPreviewLoaded }">
-        <div v-if="htmlCanvas" class="tv-html-canvas-fit" :style="htmlCanvasFitStyle">
+        <div v-if="htmlPreviewDocument && htmlCanvas" class="tv-html-canvas-fit" :style="htmlCanvasFitStyle">
           <iframe
             class="tv-html-frame tv-html-frame-canvas"
             sandbox="allow-scripts allow-forms"
@@ -48,7 +48,7 @@
           />
         </div>
         <iframe
-          v-else
+          v-else-if="htmlPreviewDocument"
           class="tv-html-frame"
           sandbox="allow-scripts allow-forms"
           :srcdoc="htmlPreviewDocument"
@@ -135,7 +135,7 @@ import { useFilesCacheStore, type FileMeta } from '@/stores/filesCache'
 import { usePreviewStore, isPreviewable, isTextMime, isImageExt } from '@/stores/preview'
 import { useUiStore } from '@/stores/ui'
 import { isRelativeFileLink } from '@/utils/fileLinks'
-import { createHtmlPreviewDocument } from '@/utils/htmlPreview'
+import { createHtmlPreviewDocument, groupRelativeImages, previewImageData, staticPreviewImages } from '@/utils/htmlPreview'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 
 const pathFilesApi = usePathFileAccess()
@@ -402,8 +402,7 @@ function traverseHtmlPreview(direction: -1 | 0 | 1) {
   }, '*')
 }
 let htmlScroll = { left: 0, top: 0 }
-const htmlPreviewDocument = computed(() => createHtmlPreviewDocument(editText.value, htmlScroll))
-
+const htmlPreviewDocument = ref('')
 function onHtmlScroll(event: MessageEvent) {
   const frame = htmlPreview.value?.querySelector('iframe')
   if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return
@@ -947,43 +946,44 @@ function releaseMdObjectUrls() {
   mdObjectUrls.clear()
 }
 
-async function resolveMdRelativeImages() {
-  const root = mdRoot.value
-  const fileContext = props.fileContext
-  if (!root || !fileContext || (!fileContext.filePath && !fileContext.workspaceFile)) return
-  const localImages = [...root.querySelectorAll<HTMLImageElement>('img[src]')].filter(img => {
-    const src = img.getAttribute('src') || ''
-    return Boolean(src) && !src.startsWith('#') && !src.startsWith('/') && !src.startsWith('//')
-      && !/^[a-z][a-z\d+.-]*:/i.test(src)
-  })
-  // 普通 Markdown 文档不需要文件路径索引，避免预览一篇文档就拉全量文件/文件夹。
-  if (!localImages.length) return
-  let source = fileContext.workspaceFile
-  if (!source && typeof fileContext.filePath === 'string' && pathFilesApi.resolveRelative)
-    source = (await filesApi.location(fileContext.filePath).catch(() => null))?.pathFile
-  if (source && pathFilesApi.resolveRelative) {
-    const paths = [...new Set(localImages.map(image => image.getAttribute('src') || ''))]
-    try {
-      const resolved = await pathFilesApi.resolveRelative(source, paths)
-      if (mdRoot.value !== root) return
-      releaseMdObjectUrls()
-      const byPath = new Map(resolved.map(item => [item.path, item.file]))
-      const { directoryId } = source
-      await Promise.allSettled(localImages.map(async img => {
-        const file = byPath.get(img.getAttribute('src') || '')
-        if (!file || !isImageExt(file.name.split('.').pop() || '')) return
-        const response = await fetch(pathFilesApi.contentUrl({ directoryId, relativePath: file.relativePath }), { credentials: 'include', cache: 'no-cache' })
-        if (!response.ok || mdRoot.value !== root) return
-        const blob = await response.blob()
-        if (mdRoot.value !== root || !root.contains(img)) return
-        const url = URL.createObjectURL(blob)
-        mdObjectUrls.add(url)
-        img.src = url
-      }))
-    } catch { /* 图片解析失败时保留原始内容 */ }
-    return
+async function loadRelativeImages(
+  images: Map<string, HTMLImageElement[]>, signal: AbortSignal,
+  apply: (images: HTMLImageElement[], blob: Blob) => void | Promise<void>,
+) {
+  const context = props.fileContext
+  if (!images.size || !context || !pathFilesApi.resolveRelative) return
+  let source = context.workspaceFile
+  if (!source && context.filePath)
+    source = (await filesApi.location(context.filePath).catch(() => null))?.pathFile
+  if (!source || signal.aborted) return
+  const { directoryId } = source
+  const paths = [...images.keys()]
+  for (let i = 0; i < paths.length && !signal.aborted; i += 100) {
+    const resolved = await pathFilesApi.resolveRelative(source, paths.slice(i, i + 100)).catch(() => [])
+    if (signal.aborted) return
+    await Promise.allSettled(resolved.map(async ({ path, file }) => {
+      const targets = images.get(path)
+      if (!targets || !file || !isImageExt(file.name.split('.').pop() || '')) return
+      const response = await fetch(pathFilesApi.contentUrl({ directoryId, relativePath: file.relativePath }), {
+        credentials: 'include', cache: 'no-cache', signal,
+      })
+      if (!response.ok || signal.aborted) return
+      const blob = await response.blob()
+      if (!signal.aborted) await apply(targets, blob)
+    }))
   }
-  return
+}
+
+function resolveMdRelativeImages(signal: AbortSignal) {
+  const root = mdRoot.value
+  if (!root) return
+  const images = groupRelativeImages(root.querySelectorAll<HTMLImageElement>('img[src]'))
+  return loadRelativeImages(images, signal, (targets, blob) => {
+    if (root !== mdRoot.value) return
+    const url = URL.createObjectURL(blob)
+    mdObjectUrls.add(url)
+    for (const img of targets) if (root.contains(img)) img.src = url
+  })
 }
 
 watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const, async ([url, ext, sourceText, fileKey], previous) => {
@@ -1044,6 +1044,23 @@ watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const
   if (current()) restoreTextScroll(tvScroll.value)
 }, { immediate: true })
 
+watch([editText, htmlMode, loading, isHtmlFile, () => props.fileContext], async ([text, mode, busy, html, context], _, onCleanup) => {
+  htmlPreviewDocument.value = ''
+  if (!html || mode !== 'preview' || busy) return
+  htmlPreviewLoaded.value = false
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  const local = context && staticPreviewImages(text)
+  if (local) {
+    await loadRelativeImages(local.images, controller.signal, async (images, blob) => {
+      const data = await previewImageData(blob)
+      for (const img of images) img.src = data
+    })
+  }
+  if (controller.signal.aborted) return
+  htmlPreviewDocument.value = createHtmlPreviewDocument(local?.doc.documentElement.outerHTML ?? text, htmlScroll, !!local)
+})
+
 watch([htmlMode, loading], async ([mode, isLoading]) => {
   htmlPreviewObserver?.disconnect()
   htmlPreviewObserver = null
@@ -1076,11 +1093,13 @@ watch(locale, () => renderMermaidBlocks())
 
 // 文件加载期间 .tv-scroll 被 loading 分支暂时移出 DOM；等预览节点真正出现后再渲染图表。
 // 相对路径图片的 blob 替换也必须等节点挂载（flush: 'post'）后做，processText 阶段 mdRoot 还是 null。
-watch([mdHtml, loading, mdRoot], ([html, isLoading]) => {
+watch([mdHtml, loading, mdRoot], ([html, isLoading], _, onCleanup) => {
   if (html && !isLoading) {
     renderMarkdownMath(mdRoot.value, createMathLabels())
     renderMermaidBlocks()
-    resolveMdRelativeImages()
+    const controller = new AbortController()
+    onCleanup(() => { controller.abort(); releaseMdObjectUrls() })
+    void resolveMdRelativeImages(controller.signal)
     nextTick(refreshTableControls)
   } else {
     refreshTableControls()

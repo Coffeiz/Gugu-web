@@ -239,3 +239,28 @@ it('Markdown 预览区分换行、单空行和连续空行，保留列表、表�
     expect(preview.querySelector('pre code')?.textContent).toBe('一\n\n二')
   } finally { app.unmount(); host.remove() }
 })
+
+it('静态 HTML 在隔离预览中显示同目录图片，重复引用只读一次，外链不经过文件库', async () => {
+  const file = { directoryId: 7, relativePath: '资料/图册.html' }
+  const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
+    { path: '图.jpg', file: { relativePath: '资料/图.jpg', name: '图.jpg' }, folder: null },
+  ])
+  const read = vi.fn(async () => new Response(new Uint8Array([1, 2]), { headers: { 'Content-Type': 'image/jpeg' } }))
+  vi.stubGlobal('fetch', read)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(TextViewer, {
+    sourceText: '<img src="图.jpg"><img src="图.jpg"><img src="https://example.test/x.jpg">',
+    ext: 'html', fileContext: { workspaceFile: file },
+  }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('iframe')?.srcdoc).toContain('data:image/jpeg;base64,AQI='))
+    const frame = host.querySelector('iframe')!
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin')
+    expect(frame.srcdoc).toContain("script-src 'nonce-")
+    expect(frame.srcdoc).toContain('https://example.test/x.jpg')
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(file, ['图.jpg'])
+    expect(read).toHaveBeenCalledOnce()
+  } finally { app.unmount() }
+})
