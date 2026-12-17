@@ -89,7 +89,7 @@
           </template>
         </SelectPopup>
         <SelectPopup v-if="automaticModeAvailable" :model-value="automaticModeEnabled ? 'auto' : 'confirm'"
-          :options="approvalOptions" preferred-placement="top" :aria-label="t('chat.automaticMode')"
+          :options="approvalOptions" popup-class="chat-approval-menu" preferred-placement="top" :aria-label="t('chat.automaticMode')"
           :title="t(automaticModeEnabled ? 'chatComposer.auto' : 'chatComposer.confirm')" :disabled="automaticModeSaving"
           @update:model-value="value => { if ((value === 'auto') !== automaticModeEnabled) onToggleAutomaticMode() }">
           <template #trigger="{ label }">
@@ -840,6 +840,11 @@ defineExpose({
 .automatic-mode-btn:disabled { cursor: default; opacity: 0.45; }
 .chat-composer-tools, .chat-composer-tools__group { display: flex; align-items: center; min-width: 0; gap: var(--space-xs); }
 .chat-composer-tools { justify-content: space-between; }
+:global(.select-popup-host.chat-approval-menu) {
+  min-width: 0;
+  width: max-content;
+  max-width: calc(100vw - 12px);
+}
 @container (max-width: 320px) {
   .chat-composer-tools :deep(.chat-composer-approval-label) { display: none; }
 }
