@@ -285,11 +285,11 @@ it('投递已登记后绑定被撤销时结案且不发送平台回复', async (
   expect(send).not.toHaveBeenCalled()
 })
 
-it('运行期间发送已结束的中间轮和慢工具，最终正文单独投递', async () => {
+it.each(['telegram', 'qq'] as const)('%s 运行期间区分中间轮和慢工具回执', async platform => {
   const controller = new AbortController()
-  const connection = { platform: 'telegram', botId: 'bot', ownerId: 'desktop' } as const
+  const connection = { platform, botId: 'bot', ownerId: 'desktop' } as const
   const event = {
-    version: 1, kind: 'message.received', eventId: 'update', platformMessageId: 'reference-index', text: '合成收件',
+    version: 1, kind: 'message.received', eventId: 'update', eventReceivedMs: Date.now() - 61 * 60_000, platformMessageId: 'reference-index', text: '合成收件',
     scope: { ...connection, chatType: 'c2c', chatId: null, platformUserId: 'user' },
     quotedText: null, botMentioned: false,
   } as const
@@ -332,7 +332,12 @@ it('运行期间发送已结束的中间轮和慢工具，最终正文单独投�
     theme: 'system', themeFamily: 'mono', palette: 'neutral', showIntermediateReplies: true, imToolDisplayMode: 'slow_only',
   }))
   await dispatch({ connection, connectionId: 'a'.repeat(64), userId: 'user', signal: controller.signal,
-    authorize: async () => !controller.signal.aborted, async send(reply) { sent.push(reply.text); return 'accepted' } })
+    authorize: async () => !controller.signal.aborted, async send(reply) {
+      if (platform === 'qq' && reply.text.includes('查询项目列表'))
+        expect(reply.processNotice).toEqual({ kind: 'tool', receivedAtMs: event.eventReceivedMs })
+      sent.push(reply.text)
+      return 'accepted'
+    } })
   expect(sent).toEqual(['阶段回复', '✅ 查询项目列表：完成', '最终正文'])
 })
 

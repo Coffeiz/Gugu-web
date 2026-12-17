@@ -4,6 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { QqApiError, type createQqClient } from './client.js'
 import { z } from 'zod'
 import {createHash} from 'node:crypto'
+import type { ImProcessNotice } from '../../ir/reply.js'
+import { createQqNoticePolicy } from './notice-policy.js'
 import { packButtonRows } from '../button-rows.js'
 
 /** 普通 Markdown 可随正文刷新，可能被链接清理或图表解析改写的尾部继续等待。 */
@@ -22,8 +24,7 @@ export interface QqTarget {
   chatType: 'c2c' | 'group'
   messageId?: string
   messageFormat?: 'compat' | 'markdown'
-  /** 中间通知只在原始入站消息的安全窗口内发送。 */
-  processNotice?: { receivedAtMs?: number }
+  processNotice?: ImProcessNotice
   mentionUserId?: string
   mentionUserName?: string
   /** 仅接受Host从当前群授权资料读取的名单。 */
@@ -110,7 +111,6 @@ export function formatQqInteractionFallback(prompt: QqInteractionPrompt): string
 }
 const reject = (): QqReceipt => ({ outcome: 'rejected', platformMessageIds: [] })
 class QqProcessNoticeSuppressed extends Error {}
-const processNoticeMaxAgeMs = (target: QqTarget) => target.chatType === 'group' ? 270_000 : 30 * 60_000
 const valid = (value: string): boolean => /^[A-Za-z0-9_-]{1,256}$/.test(value)
 const passiveRejected = (error: unknown): boolean => error instanceof QqApiError && error.outcome === 'FAILED_CONFIRMED' &&
   [40034005, 40034024, 40034031, 40034128].includes(error.errorCode ?? 0)
@@ -152,12 +152,8 @@ export function createQqSender(options: {
   sleep?(ms: number, signal?: AbortSignal): Promise<void>
 }) {
   if (!options.botId) throw new Error('QQ Bot身份无效')
+  const noticePolicy = createQqNoticePolicy()
   async function sequence(target: QqTarget, stream = false): Promise<number> {
-    if (target.processNotice) {
-      const now = Date.now(), receivedAtMs = target.processNotice.receivedAtMs
-      if (!Number.isSafeInteger(receivedAtMs) || receivedAtMs! <= 0 || receivedAtMs! > now
-        || now - receivedAtMs! >= processNoticeMaxAgeMs(target)) throw new QqProcessNoticeSuppressed()
-    }
     const value = target.messageId ? await options.sequences.nextPassive({ botId: options.botId, messageId: target.messageId, ttlSeconds: 4200 })
       : stream ? await options.sequences.nextStream({ botId: options.botId, ttlSeconds: 600 }) : 1
     if (value === null) throw new QqProcessNoticeSuppressed()
@@ -182,9 +178,9 @@ export function createQqSender(options: {
   async function withPassiveFallback<T>(target: QqTarget, work: (target: QqTarget) => Promise<T>): Promise<T> {
     try { return await work(target) }
     catch (error) {
-      if (target.processNotice && passiveRejected(error)) throw new QqProcessNoticeSuppressed()
       if (!target.messageId || !passiveRejected(error)) throw error
-      return work({ ...target, messageId: undefined })
+      if (error instanceof QqApiError && error.errorCode === 40034128) noticePolicy.markExhausted(target)
+      return work({ ...target, messageId: undefined, processNotice: undefined })
     }
   }
   async function postKeyboard(target: QqTarget, text: string, keyboard: Record<string, unknown>, signal?: AbortSignal,authorize?:()=>Promise<boolean>): Promise<QqReceipt> {
@@ -203,7 +199,13 @@ export function createQqSender(options: {
       if (!validTarget(target)) return reject()
       const ids: string[] = []
       try {
-          const prepared = sender.prepareText(text)
+        let prepared = sender.prepareText(text)
+        if (target.processNotice) {
+          const notice = noticePolicy.prepare(target, prepared)
+          if (!notice) return reject()
+          target = notice.target
+          prepared = notice.text
+        }
         const markdown = (target.messageFormat ?? (target.chatType === 'group' ? 'compat' : 'markdown')) === 'markdown'
         if (target.chatType === 'group') {
           const split = splitQqGroupMentions(prepared, target.mentionUserId, target.knownMemberIds, target.mentionUserName)

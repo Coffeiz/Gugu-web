@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { ProviderHttpRequest } from '@gugu/core/providers'
 import { sendImLinkButtons } from '@gugu/gateway'
 import { createQqClient, QqApiError } from '@gugu/gateway/qq'
-import { buildQqKeyboard, formatQqInteractionFallback, createQqSender, splitQqGroupMentions, type QqSequencePort } from '@gugu/gateway/qq'
+import { buildQqKeyboard, resolveQqNoticeTarget, formatQqInteractionFallback, createQqSender, splitQqGroupMentions, type QqSequencePort } from '@gugu/gateway/qq'
 
 function fixture() {
   const calls: { path: string; body: Record<string, unknown> }[] = [], counters = new Map<string, number>(), sequenceCalls: unknown[] = [], waits: number[] = []
@@ -383,4 +383,66 @@ test('QQ真实client发送Keyboard、链接按钮与协议ACK，ACK不声称消�
     assert.deepEqual(await sender.ackInteraction(''), { outcome: 'rejected', acknowledged: false })
     assert.equal(requests.length, 4)
   } finally { await client.close() }
+})
+
+function notice(receivedAtMs: number, kind: 'tool' | 'intermediate' = 'tool') {
+  const policy = resolveQqNoticeTarget(kind, target.messageId, receivedAtMs)
+  assert.equal(policy.mode, 'passive')
+  return { ...target, ...policy }
+}
+
+test('QQ 长任务私聊和群聊在 60 分钟边界切换为主动，仅发送一次', async t => {
+  const now = 1_800_000_000_000
+  t.mock.timers.enable({ apis: ['Date'], now })
+  for (const chatType of ['c2c', 'group'] as const) {
+    const f = fixture()
+    for (const age of [30 * 60_000, 3_599_999, 3_600_000, 63 * 60_000]) {
+      const result = await f.sender.text({ ...notice(now - age), chatType }, '合成进度')
+      assert.equal(result.outcome, 'accepted')
+    }
+    assert.deepEqual(f.calls.map(call => call.body.msg_id), [target.messageId, target.messageId, undefined, undefined])
+    for (const time of [0, NaN, now + 1]) assert.equal((await f.sender.text(notice(time), '合成进度')).outcome, 'rejected')
+    assert.equal(f.calls.length, 4)
+  }
+})
+
+test('QQ 工具回执只在明确被动拒绝后改发一次，超时和权限错误不重发', async () => {
+  for (const [error, expected] of [
+    [new QqApiError('message', 400, 40034128), 'accepted'],
+    [new QqApiError('message', 503, 40034128), 'unknown'],
+    [new QqApiError('message', 403, 40034105), 'rejected'],
+  ] as const) {
+    const f = fixture()
+    f.setHandler(async () => { if (f.calls.length === 1) throw error; return { id: 'active' } })
+    assert.equal((await f.sender.text(notice(Date.now()), '合成工具')).outcome, expected)
+    assert.deepEqual(f.calls.map(call => call.body.msg_id), expected === 'accepted' ? [target.messageId, undefined] : [target.messageId])
+  }
+})
+
+test('QQ 并行工具按会话滑动限频，同一入站的超量次数合并，正文与中间消息不受限', async t => {
+  const f = fixture(), now = 1_800_000_000_000
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const tool = notice(now - 3_600_000)
+  await Promise.all(Array.from({ length: 18 }, () => f.sender.text(tool, '合成进度')))
+  assert.equal(f.calls.length, 15)
+  assert.equal((await f.sender.text(target, '最终正文')).outcome, 'accepted')
+  assert.equal((await f.sender.text(notice(now, 'intermediate'), '中间正文')).outcome, 'accepted')
+  assert.equal((await f.sender.text({ ...tool, id: 'another' }, '其他会话')).outcome, 'accepted')
+  t.mock.timers.tick(59_999)
+  assert.equal((await f.sender.text(tool, '合成进度')).outcome, 'rejected')
+  t.mock.timers.tick(1)
+  await f.sender.text({ ...tool, messageId: 'other-message' }, '新任务')
+  await f.sender.text(tool, '继续')
+  assert.deepEqual(f.calls.slice(-2).map(call => call.body.markdown), [{ content: '新任务' }, { content: '继续 (+4)' }])
+})
+
+test('QQ 明确耗尽后只对同一入站消息跳过被动重试，不影响新消息和其他会话', async () => {
+  const f = fixture(), tool = notice(Date.now())
+  f.setHandler(async () => {
+    if (f.calls.length === 1) throw new QqApiError('message', 400, 40034128)
+    return { id: 'synthetic' }
+  })
+  for (const dest of [tool, tool, { ...tool, messageId: 'new' }, { ...tool, id: 'another' }])
+    assert.equal((await f.sender.text(dest, '合成进度')).outcome, 'accepted')
+  assert.deepEqual(f.calls.map(call => call.body.msg_id), [target.messageId, undefined, undefined, 'new', target.messageId])
 })
