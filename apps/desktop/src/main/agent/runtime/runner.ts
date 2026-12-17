@@ -157,6 +157,8 @@ const unavailable = async (): Promise<never> => { throw new CoreError('conflict'
 import { createDesktopScheduledAgent } from '../../schedules/agent.js'
 import { createDesktopScheduledShellBinding } from '../../schedules/shell.js'
 import { createDesktopScheduledImContext } from '../../schedules/context.js'
+import { desktopGroupMemoryContext } from './im-memory-context.js'
+import { isVerifiedImOwner } from '#core-source/agent/scenes/im/owner/tools.js'
 import { desktopImGroupRunEvent } from '#core-source/im/desktop-inbox.js'
 
 export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: string, ownerId: string,
@@ -858,7 +860,17 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       }) } : {}),
       ...(interactive ? { askUser: askUserPolicy } : {}),
       httpGet,
-      remember: createSqliteRememberMemory(db, memoryFiles),
+      remember: {
+        ...createSqliteRememberMemory(db, memoryFiles),
+        ...(groupChat ? { async resolveGroup(identity: RunIdentity, signal?: AbortSignal) {
+          const receipt = await desktopImGroupRunEvent(db, identity)
+          if (!receipt) return null
+          const context = desktopGroupMemoryContext(await hostRequest('agent.im.readGroupMemoryContext', { ...receipt, ownerId }, signal), ownerId)
+          if (!context?.groupMemoryEnabled || !context.chatId || !isVerifiedImOwner(context.actor)) return null
+          return { owner_user_id: ownerId, platform: context.platform, bot_id: context.botId,
+            scope_type: 'group' as const, scope_id: context.chatId }
+        } } : {}),
+      },
       memorySearch: createSqliteMemorySearch(db, authorize, embedding, memoryFiles, resolveProxy),
       recentAttachments: {
         async list(identity, signal) {

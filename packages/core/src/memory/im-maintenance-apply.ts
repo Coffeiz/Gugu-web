@@ -20,9 +20,10 @@ export interface ImMaintenanceApplyResult {
 const isRecord = (value: unknown): value is RecordValue => value !== null && typeof value === 'object' && !Array.isArray(value)
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : []
 const text = (value: unknown): string => value == null ? '' : String(value).trim()
-const groupProfileTypes = new Set(['name', 'nature', 'rule', 'role', 'project', 'preference', 'note'])
+export const GROUP_PROFILE_TYPES = ['name', 'nature', 'rule', 'role', 'project', 'preference', 'note'] as const
+const groupProfileTypes = new Set<string>(GROUP_PROFILE_TYPES)
 const memberProfileTypes = new Set(['name', 'address', 'pronoun', 'background', 'preference', 'note'])
-const internalId = /(?:platform_user_id|user_openid|member_openid|group_openid)\s*=/i
+export const internalId = /(?:platform_user_id|user_openid|member_openid|group_openid)\s*=/i
 
 function normalize(value: unknown): string {
   return Array.from(String(value).trim().replace(/^-+/, '').trim().toLowerCase()).filter(char => /[\p{L}\p{N}]/u.test(char)).join('')

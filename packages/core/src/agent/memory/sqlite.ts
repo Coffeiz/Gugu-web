@@ -391,23 +391,41 @@ export function createSqliteRememberMemory(db: Kysely<Database>, disk?: DesktopM
           WHERE s.user_id=${owner} AND s.id=${session} AND s.active_run_id=${run}
             AND l.expires_at_ms > ${Date.now()} AND coalesce(c.cancel_requested,0)=0`.execute(tx)
         if (!authorized.rows.length) return rejected('当前运行无权写入个人记忆')
-        const current = await sql<{ body: string }>`SELECT body FROM desktop_agent_memory
-          WHERE user_id=${owner} AND target=${input.target}`.execute(tx)
+        const group = input.group
+        let raw: string | undefined
+        if (group) {
+          if (disk?.ownerId !== identity.ownerId || group.owner_user_id !== identity.ownerId
+            || group.scope_type !== 'group' || input.target !== 'profile') return rejected('当前群记忆不可用')
+          const deleted = await sql`SELECT 1 FROM desktop_im_memory_tombstones WHERE owner_id=${owner}
+            AND platform=${group.platform} AND bot_id=${group.bot_id} AND scope_type='group' AND scope_id=${group.scope_id}`.execute(tx)
+          if (deleted.rows.length) return rejected('当前群记忆已删除')
+          raw = (await disk.readImScope(group, 'profile.json')) ?? undefined
+        } else {
+          const current = await sql<{ body: string }>`SELECT body FROM desktop_agent_memory
+            WHERE user_id=${owner} AND target=${input.target}`.execute(tx)
+          raw = current.rows[0]?.body ?? (disk?.ownerId === identity.ownerId ? await disk.readTarget(input.target) : undefined)
+        }
         let updated: ReturnType<typeof edit>
-        try { updated = edit(parseRows(current.rows[0]?.body ?? (disk?.ownerId === identity.ownerId ? await disk.readTarget(input.target) : undefined))) }
+        try { updated = edit(parseRows(raw)) }
         catch { return rejected('记忆修改未完成，当前内容未更改') }
         signal.throwIfAborted()
         const body = JSON.stringify(updated.rows)
-        if (Buffer.byteLength(body) > 2_000_000) return rejected('个人记忆容量已满')
-        await sql`INSERT INTO desktop_agent_memory(user_id,target,body) VALUES(${owner},${input.target},${body})
-          ON CONFLICT(user_id,target) DO UPDATE SET body=excluded.body`.execute(tx)
-        await enqueueAgentRagRebuildInTransaction(tx, 'sqlite', identity.ownerId, 'memory')
+        if (Buffer.byteLength(body) > 2_000_000) return rejected('记忆容量已满')
+        if (group) {
+          if ((await disk!.readImScope(group, 'profile.json') ?? undefined) !== raw) return rejected('群画像已变化，请重新读取')
+          signal.throwIfAborted()
+          await disk!.writeImScope(group, 'profile.json', body)
+        } else {
+          await sql`INSERT INTO desktop_agent_memory(user_id,target,body) VALUES(${owner},${input.target},${body})
+            ON CONFLICT(user_id,target) DO UPDATE SET body=excluded.body`.execute(tx)
+          await enqueueAgentRagRebuildInTransaction(tx, 'sqlite', identity.ownerId, 'memory')
+        }
         const result: ToolResult = { kind: 'completed', successful: true, mutated: true, value: updated.value }
         await sql`INSERT INTO desktop_agent_memory_receipts(user_id,session_id,run_id,round_id,call_id,fingerprint,result)
           VALUES(${owner},${session},${run},${identity.roundId},${identity.toolCallId},${fingerprint},${JSON.stringify(result)})`.execute(tx)
         return result
       })
-      await disk?.flush()
+      if (!input.group) await disk?.flush()
       return result
     },
     async reconcile(identity, input) {

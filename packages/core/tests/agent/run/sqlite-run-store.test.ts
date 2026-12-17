@@ -14,6 +14,7 @@ import { createSubagentDeliveryStore } from '../../../src/agent/subagent/deliver
 import { createSqliteAgentRunLeasePort, createSqliteAgentRunStore } from '../../../src/agent/run/sqlite-store.js'
 import { createAgentRunCodec } from '../../../src/agent/run/codec.js'
 import { createDesktopAgentEventReader } from '../../../src/runtime/desktop-agent-events.js'
+import { createDesktopMemoryFiles } from '../../../src/agent/memory/desktop-files.js'
 import { createSqliteRememberMemory } from '../../../src/agent/memory/sqlite.js'
 import { compactDesktopConversation } from '../../../src/runtime/desktop-manual-compaction.js'
 import { applyRememberEdit } from '../../../src/agent/memory/remember.js'
@@ -791,6 +792,18 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
         const call = { ...next.identity, roundId: 'round-1', toolCallId: 'synthetic-memory' }
         const signal = new AbortController().signal
         try {
+          const disk = createDesktopMemoryFiles(runtime.db, directory, next.identity.ownerId)
+          const groupMemory = createSqliteRememberMemory(runtime.db, disk)
+          const group = { owner_user_id: next.identity.ownerId, platform: 'qq' as const, bot_id: '7', scope_type: 'group' as const, scope_id: 'alpha' }
+          const rule = { ...input, group, type: 'rule' as const, text: '本群禁止剧透' }
+          const groupCall = { ...call, toolCallId: 'group-rule' }
+          const written = await groupMemory.mutate(groupCall, rule, signal, rows => applyRememberEdit(rows, rule, 1, () => ''))
+          expect(written).toMatchObject({ successful: true, value: { scope: 'current_group' } })
+          expect(await groupMemory.reconcile(groupCall, rule)).toEqual(written)
+          expect(await groupMemory.reconcile(groupCall, input)).toEqual({ kind: 'unknown' })
+          expect(JSON.parse((await disk.readImScope(group, 'profile.json'))!)).toEqual([{ text: rule.text, type: 'rule', ts: 1 }])
+          expect(await disk.readImScope({ ...group, scope_id: 'beta' }, 'profile.json')).toBeNull()
+          expect(await disk.readTarget('profile')).toBeUndefined()
           const saved = await memory.mutate(call, input, signal, rows => applyRememberEdit(rows, input, 0, () => 'synthetic'))
           expect(saved).toMatchObject({ kind: 'completed', successful: true, mutated: true, value: { added: 1 } })
           expect(await memory.mutate(call, input, signal, () => { throw new Error('重放不得再次编辑') })).toEqual(saved)
