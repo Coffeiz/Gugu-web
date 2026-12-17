@@ -3,7 +3,7 @@ import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { applicationMenuChannels } from '@gugu/desktop-contracts'
 import { nativeEditingChannel, type EditingFocus } from '../src/keyboard-editing.js'
 import { DesktopLifecycle } from '../src/main/lifecycle.js'
-import { DesktopUpdater } from '../src/main/updater/index.js'
+import { createDesktopUpdater, DesktopUpdater, desktopDownloadPage, openDownloadPage } from '../src/main/updater/index.js'
 import {
   createMainWindowSizeStore,
   createProjectWindowBoundsStore,
@@ -441,4 +441,50 @@ describe('桌面生命周期、窗口与更新边界', () => {
       code: 'update_unavailable',
     })
   })
+})
+
+it('官网更新只打开可信页面，重复点击不重复打开，也不下载、退出或安装', async () => {
+  const open = vi.fn(async () => {})
+  const notify = vi.fn(async () => {})
+  const backend = { check: async () => '3.0.0', download: vi.fn(), install: vi.fn() }
+  const stop = vi.fn()
+  const updater = new DesktopUpdater(backend, stop, undefined,
+    () => openDownloadPage('https://example.test/download', open, notify))
+  await expect(updater.download()).rejects.toThrow()
+  await updater.check()
+  const first = updater.download()
+  await expect(updater.download()).rejects.toThrow()
+  await first
+  expect(open).toHaveBeenCalledExactlyOnceWith('https://example.test/download')
+  expect(notify).not.toHaveBeenCalled()
+  expect(updater.status().state).toBe('available')
+  await expect(updater.install(true)).rejects.toThrow()
+  for (const fn of [backend.download, backend.install, stop]) expect(fn).not.toHaveBeenCalled()
+})
+
+it('官网地址为空、非法或浏览器打开失败时向用户说明', async () => {
+  const open = vi.fn(async () => { throw new Error() })
+  const notify = vi.fn(async () => {})
+  for (const url of ['', 'file:///example', 'https://example.test/'])
+    await openDownloadPage(url, open, notify)
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(notify).toHaveBeenCalledTimes(3)
+})
+
+it.each([true, false])('开发和正式入口均只处理官网跳转，不启动后台下载（测试源=%s）', async downloadOnly => {
+  const backend = { downloadOnly, check: async () => '3.0.0', download: vi.fn(), install: vi.fn() }
+  const open = vi.fn(async () => {})
+  const notify = vi.fn(async () => {})
+  const states: string[] = []
+  const updater = createDesktopUpdater(backend, vi.fn(), () => states.push(updater.status().state), open, notify)
+  await updater.check()
+  await updater.download()
+  expect(states).toEqual(['checking', 'available'])
+  expect(updater.status().downloadOnly).toBeUndefined()
+  expect(backend.download).not.toHaveBeenCalled()
+  if (desktopDownloadPage) expect(open).toHaveBeenCalledOnce()
+  else {
+    expect(notify).toHaveBeenCalledOnce()
+    expect(open).not.toHaveBeenCalled()
+  }
 })

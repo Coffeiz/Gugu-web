@@ -126,7 +126,7 @@ import {
   DESKTOP_UI_URL,
 } from './windows.js'
 import { desktopUpdateChannels, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
-import { DesktopUpdater } from './updater/index.js'
+import { createDesktopUpdater } from './updater/index.js'
 import { developmentUpdate } from './updater/development.js'
 import { createElectronUpdateBackend } from './updater/electron.js'
 import { sandboxDiagnostics } from '../sandbox/diagnostics.js'
@@ -1013,7 +1013,7 @@ else {
           undefined, root, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, owner, true),
       })
       scope.add(localSeed.stop)
-      const updater = new DesktopUpdater(
+      const updater = createDesktopUpdater(
         app.isPackaged && existsSync(join(resource, 'app-update.yml'))
           ? createElectronUpdateBackend(() => useSystemProxy)
           : devUiUrl && !smoke ? developmentUpdate(app.getAppPath(), app.getVersion(), fn => scope.add(fn)) : null,
@@ -1024,6 +1024,8 @@ else {
         () => {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(desktopUpdateChannels.changed, updateStatus())
         },
+        url => shell.openExternal(url),
+          async message => { await dialog.showMessageBox({ type: 'info', message }) },
       )
       const updateStatus = (): DesktopUpdateStatus => ({ currentVersion: app.getVersion(), ...updater.status() })
       if (updater.status().state !== 'disabled')
