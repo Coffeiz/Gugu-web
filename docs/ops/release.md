@@ -165,3 +165,7 @@ WebHost 沿用 GHCR、Docker Hub、Cosign 签名及未压缩 tar，稳定版维�
 正式发布工作流在 GitHub Release 完成后将同标签的附件同步到 `releases/<tag>/`。桌面安装包、blockmap、Web Host 离线镜像和签名随对应的 `releaseTarget` 发布。同步失败时，在 Actions 中重跑失败的任务即可复用已有 Release。该目录用于版本归档，桌面更新渠道仍使用原地址。
 
 附件全部上传后，工作流最后写入同目录的 `manifest.json`，包含版本、渠道、文件名、字节数与 SHA-256。发布格式及信任边界见 [更新器说明](../../packages/updater/README.md)。
+
+R2 按产品版本号降序保留最近 5 个正式版和最近 3 个预发布版（Beta 与 RC 合计）。按标签计数，单端发布也占一个名额。补发超出保留范围的旧版本会在当次同步后清理。GitHub Release 历史附件保持不变。
+
+工作流串行重建 `channels/stable.json` 和 `channels/beta.json`，索引上传成功后才删除过期清单中列出的制品及清单本身。未完成上传、未知标签和清单外对象不自动删除。清理中断时可重跑索引任务。
