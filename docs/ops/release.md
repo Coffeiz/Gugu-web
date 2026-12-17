@@ -59,7 +59,7 @@ PR 模板是必须完整填写的描述结构，不替代 §1 的合并门槛、
 
 Desktop、Web Host 和 UI 使用 Changesets 的 `fixed` 组统一升版，发布后根 `package.json` 镜像产品版本，供构建和横幅读取。只选直接受影响的包，内部包、LoopScope 和 SaaS 独立维护。两条 CI 工作流校验版本和变更记录，桌面打包前检查清单一致性。
 
-- `releaseTarget` 随升版命令写入根清单。选 `both` 时按同一提交分别准备桌面包和 Web 镜像。选 `web-host` 时只发镜像。选 `desktop` 时 Docker CI 仍验证构建，但跳过上传和镜像发布。桌面包由维护者按[桌面打包说明](../../apps/desktop/README.md)独立制作和发布，标签不会自动发布安装包。单端可以跳过不涉及自己的版本，已安装版本不变。
+- `releaseTarget` 随升版命令写入根清单。选 `both` 时按同一提交分别准备桌面包和 Web 镜像。选 `web-host` 时只发镜像。选 `desktop` 时 Docker CI 仍验证构建，但跳过上传和镜像发布。桌面安装包由 tag 工作流复用完整 CI 中通过制品冒烟的 Windows 与 macOS 构建，自动附加到同一个 Release。单端可以跳过不涉及自己的版本，已安装版本不变。
 - 共用一份根 CHANGELOG。共享功能无需平台标记。专属改动在中英文对应条目前加 `[Desktop]`、`[Web Host]`、`[Windows]` 等标记。
 - `apps/ui/scripts/ui-release.ts` 向共享控制台横幅注入版本、Runtime、构建日期与提交标识，并在当前输出目录生成 `version.json`。Web Host 的 Web 与 Admin 共用 `dist/version.json`，独立 Admin 和 Desktop 分别写入 `dist-admin`、`dist-desktop`。
 - 发布前核对控制台 GUGU 横幅和对应的 `/version.json`。桌面开发预览和 `/design` 应显示统一版本和 Desktop，Web 与 Admin 显示同版本和 Web Host。交叉构建两个目标后检查 Web 版本文件没有被覆盖。无 Git 的构建环境保留原有时间戳标识，发布提交另核对镜像 revision。
@@ -115,7 +115,7 @@ pnpm --silent release:notes
   备份/基线等非版本用途的 tag 用 `backup/…`、`baseline-…` 命名，不会触发发布流水线。
 - tag 打在 **main 的合并提交**上，附注 tag。**发布命名口径**：
   - **tag 附注**：单行简式 `vx.y.z：一句话摘要`（v1.1.1 样式），不写完整更新内容；
-  - **GitHub Release** 使用完整标签作标题。Docker 工作流创建 Release 时使用该提交中对应版本的双语归档正文。已有 Release 保留原文，重跑后应核对正文。仅发布桌面端时用 `pnpm --silent release:notes` 提取相同格式的正文，随安装包手动发布。
+  - **GitHub Release** 使用完整标签作标题。Product release 创建 Release 时使用该提交中对应版本的双语归档正文。已有 Release 不覆盖，失败时修正后使用新版本。仅发布桌面端也使用相同工作流和归档正文。
 
 推送 tag 前核对本地提交与已验收的 SHA。远端操作遵循 [AGENTS.md](../../AGENTS.md) 的授权和历史保护约定。
 
@@ -123,7 +123,7 @@ pnpm --silent release:notes
 
 仅发桌面时核对 Docker 验证通过且发布任务已跳过，按标签创建双语 Release 并核对桌面安装包。以下镜像步骤仅适用于 both 和 web-host。
 
-1. 监控对应 tag 的 Docker release，检查构建、迁移与页面冒烟、扫描、发布和签名各步骤。构建结果通过 `verified-web` 传递到发布任务，不在发布阶段重新构建。
+1. 监控对应 tag 的 Product release，检查构建、迁移与页面冒烟、扫描、发布和签名各步骤。构建结果通过 `verified-web` 传递到发布任务，不在发布阶段重新构建。
 2. 检查 `ghcr.io/coffeiz/gugu-web` 和 `docker.io/coffeiz/gugu-web` 的版本标签指向相同摘要，镜像按摘要使用 Cosign 签名。稳定版还更新 `latest`。核对 CI 摘要和发布说明。
 3. 核对 GitHub Release 包含 `gugu-web-vx.y.z.tar` 与 `.tar.sigstore.json`。归档包含内置 PostgreSQL 和 Redis 的一体化镜像，离线环境需另备运行参数。按 §3.1 维护说明。
 4. 两个镜像仓库的稳定版标签保留最新 10 个，预发布和其他别名不参与计数。清理失败时检查仓库授权和告警，保留当前线上版本及其回滚依据。
@@ -137,3 +137,14 @@ pnpm --silent release:notes
 按[部署手册](deploy.md)选择与已有数据目录、卷和外部服务匹配的配置。上线前保存当前摘要、环境配置、数据库备份、用户文件和主密钥，验证恢复可行。切换前暂停写流量、IM 和后台任务。在目标库执行 `migrate apply` 与 `migrate check` 后再启动新服务。
 
 逐项检查 `/health`、`/health/ready`、主站与 Admin 静态资源、登录、流式会话和附件读取。反向代理须保留 Host，关闭事件流缓冲，对入口 HTML 重新验证缓存。只在指定实例开启 IM。出现异常先停止新版本写入，再依据迁移兼容性恢复镜像或整套备份，保留旧镜像和卷直到验收结束。
+
+
+## 7. Tag 自动构建与发布
+
+推送与产品版本一致的 vX.Y.Z、vX.Y.Z-beta.N 或 vX.Y.Z-rc.N 附注标签后，Product release 校验 main 历史、产品版本、releaseTarget 和双语归档，然后调用 Gugu CI 的 package 模式。校验、跨平台测试、安装包冒烟、Docker 迁移与页面冒烟、镜像扫描全部通过后才可发布。工作流不自动升号、创建标签或部署。CI 失败会阻止对应 Release，不能用旧提交的成功记录代替。
+
+releaseTarget=both 发布 WebHost 镜像和桌面安装包，web-host 只发布镜像，desktop 只发布安装包。完整 CI 仍验证全部宿主。已验证镜像使用 verified-web 传递，不在发布阶段重建；桌面使用同一次 CI 的 desktop-electron 平台归档，只提取顶层 exe、dmg、zip 和 blockmap，排除解包目录、调试文件和重复归档。
+
+WebHost 沿用 GHCR、Docker Hub、Cosign 签名及未压缩 tar，稳定版维护 latest，预发布不更新 latest。桌面签名能力仍依赖现有打包配置；当前 CI 禁用证书自动发现，自动发布并不表示安装包获得 Apple 公证或 Windows 代码签名。正式发行前按桌面文档核对签名要求。
+
+最终 Release 等待全部目标完成，使用已归档双语正文和完整 tag 作标题。预发布标记 prerelease 且不设 latest。不同 tag 独立执行，同一 tag 串行，不覆盖已有 Release 或制品；不要通过移动标签重发。Docker 发布需要现有 Docker Hub 凭据及 packages/id-token 权限，只有发布任务获写权限。下载 Release 的应用 tar 后按部署手册导入，外部数据库与运行配置另行准备。

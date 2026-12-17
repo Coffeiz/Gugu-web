@@ -1,24 +1,62 @@
-name: Docker release
+name: Product release
 on:
   push:
     tags: ['v*.*.*']
 
 permissions:
   contents: read
+  actions: read
 
 env:
   REGISTRY: ghcr.io
   IMAGE_REPOSITORY: ghcr.io/coffeiz/gugu-web
   DOCKERHUB_IMAGE_REPOSITORY: docker.io/coffeiz/gugu-web
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  docker-build:
-    uses: ./.github/workflows/ci-docker.yml
+  prepare:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.target.outputs.web }}
+      desktop: ${{ steps.target.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - name: Validate annotated tag and release target
+        id: target
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git cat-file -t "$TAG")" = tag
+          node --input-type=module <<'JS'
+          import { checkRelease } from './scripts/release/version.ts'
+          import { appendFileSync } from 'node:fs'
+          const result = checkRelease('.', process.env.TAG)
+          appendFileSync(process.env.GITHUB_OUTPUT, 'web=' + result.publishWeb + '\ndesktop=' + (result.releaseTarget !== 'web-host') + '\n')
+          JS
+          node scripts/release/changelog.ts notes > "$RUNNER_TEMP/notes.md"
+  verify:
+    needs: prepare
+    uses: ./.github/workflows/runtime-integration.yml
+    with:
+      mode: package
+    secrets: inherit
 
   publish:
     name: 发布并签名 WebHost 镜像与离线包
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.docker-build.outputs.publish_web == 'true'
-    needs: docker-build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.prepare.outputs.web == 'true'
+    needs: [prepare, verify]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,21 +134,14 @@ jobs:
             done
           fi
           echo "WebHost $VERSION · $digest" >> "$GITHUB_STEP_SUMMARY"
-      - name: 发布归档和签名包
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
-          STABLE: ${{ steps.version.outputs.is_stable }}
-        run: |
-          archive="gugu-web-${VERSION}.tar"
-          if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release upload "$VERSION" "$archive" "$archive.sigstore.json" --clobber
-          else
-            args=()
-            if [[ "$STABLE" != true ]]; then args+=(--prerelease); fi
-            gh release create "$VERSION" "$archive" "$archive.sigstore.json" --verify-tag \
-              --title "$VERSION" --notes-file release-notes.md "${args[@]}"
-          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-web
+          path: |
+            gugu-web-*.tar
+            gugu-web-*.tar.sigstore.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: 同步 Docker Hub Overview
         continue-on-error: true
@@ -133,3 +164,42 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           KEEP_LAST_STABLE_VERSIONS: '10'
         run: node scripts/release/prune-container-tags.ts
+
+
+  release:
+    needs: [prepare, verify, publish]
+    if: always() && needs.prepare.result == 'success' && needs.verify.result == 'success' && (needs.publish.result == 'success' || (needs.prepare.outputs.web == 'false' && needs.publish.result == 'skipped'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.web == 'true'
+        with:
+          name: published-web
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.desktop == 'true'
+        with:
+          pattern: desktop-electron-*
+          path: desktop-artifacts
+          merge-multiple: true
+      - name: Collect verified installers
+        if: needs.prepare.outputs.desktop == 'true'
+        run: node scripts/release/desktop-assets.ts desktop-artifacts release-assets
+      - name: Create release after every required artifact passed
+        run: |
+          set -euo pipefail
+          node scripts/release/changelog.ts notes > "$RUNNER_TEMP/notes.md"
+          args=()
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease --latest=false); fi
+          gh release create "$TAG" release-assets/* --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"

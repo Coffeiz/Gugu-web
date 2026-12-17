@@ -1,6 +1,6 @@
 # Gugu CI
 
-经授权后使用 Actions 的 Gugu CI，或运行以下命令。手动入口沿用 GitHub 已登记的文件名。PR 默认不触发，推送 main 自动完整验证，版本标签只触发 Docker release。验证工作流只有读取权限。发布工作流复用同一镜像验证，仅在标签和产品目标均满足时向发布任务传递制品。
+经授权后使用 Actions 的 Gugu CI，或运行以下命令。手动入口沿用 GitHub 已登记的文件名。PR 默认不触发，推送 main 自动完整验证，版本标签触发 Product release，并复用 Gugu CI 的 package 模式执行完整检查和安装包冒烟。验证工作流只有读取权限。发布工作流复用同一镜像验证，仅在标签和产品目标均满足时向发布任务传递制品。
 
 ```sh
 gh workflow run runtime-integration.yml --ref <分支> -f mode=full -f base=origin/<目标分支>

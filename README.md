@@ -477,3 +477,5 @@ Bug 修复应尽量补充对应的 regression test；报告问题时请提供复
 - QQ 群：
 
   <img src="docs/assets/QRCode/QQGroup.jpg" alt="QQ群二维码" width="260">
+
+产品版本标签通过完整 CI 后，按 releaseTarget 自动发布 WebHost 镜像和 Windows/macOS 安装包，详见[发布规范](docs/ops/release.md)。
