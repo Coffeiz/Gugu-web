@@ -1,3 +1,4 @@
+import { adminEntryPath } from '@gugu/auth'
 import { createPublicSiteConfig, type PublicSiteConfig } from './modules/site/config.js'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +36,7 @@ export interface WebUiConfig {
     readonly terminalMode: 'auto' | 'pty_disabled' | 'entry_disabled'
   }
   readonly adminUsername: string
+  readonly adminSecurityPath?: string
   readonly adminPassword: string
   readonly adminAllowedHosts: string
   readonly accessTokenExpiresMinutes: number
@@ -262,6 +264,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, configOverridePath: string | 
   })
   Object.defineProperties(config, {
     adminUsername: { value: env.ADMIN_USERNAME?.trim() || 'admin', enumerable: false },
+    adminSecurityPath: { value: adminEntryPath(env.ADMIN_SECURITY_PATH), enumerable: false },
     adminPassword: { value: env.ADMIN_PASSWORD ?? '', enumerable: false },
     adminAllowedHosts: { value: env.ADMIN_ALLOWED_HOSTS?.trim() ?? '', enumerable: false },
     accessTokenExpiresMinutes: {

@@ -43,6 +43,7 @@ RUN --mount=type=bind,source=apps/web-host/deploy/bubblewrap/prepare-rootfs.sh,t
 # 供从镜像创建容器的 NAS 界面展示。敏感值仅在部署时填写。
 ENV SECRET_KEY="" \
     ADMIN_USERNAME=admin \
+    ADMIN_SECURITY_PATH=admin \
     ADMIN_PASSWORD="" \
     ADMIN_ALLOWED_HOSTS="" \
     IM__RUNTIME_OWNER=disabled \

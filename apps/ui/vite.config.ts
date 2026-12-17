@@ -108,11 +108,32 @@ const devSourceUrls: Plugin = {
 const adminEntry: Plugin = {
   name: 'admin-entry',
   configureServer(server) {
-    server.middlewares.use((req, _res, next) => {
-      const url = (req.url || '').split('?')[0]
-      const isAdminPage = url === '/admin' || (url.startsWith('/admin/') && !/\.[a-z0-9]+$/i.test(url))
-      if (isAdminPage) req.url = '/admin/index.html'
-      next()
+    if (server.config.root !== __dirname) return
+    const target = process.env.VITE_API_PROXY_TARGET || 'http://localhost:9595'
+    server.middlewares.use(async (req, res, next) => {
+      const url = (req.url || '').split('?')[0] || '/'
+      const open = /^\/[A-Za-z0-9_-]{16,128}$/.test(url)
+      const page = url === '/admin' || url === '/admin/index.html'
+        || (url.startsWith('/admin/') && !/\.[a-z0-9]+$/i.test(url))
+      if (!open && !page) return next()
+      res.setHeader('Cache-Control', 'no-store')
+      try {
+        const response = await fetch(new URL(open ? url : '/api/v1/admin/entry/check', target), {
+          headers: { cookie: req.headers.cookie ?? '' }, redirect: 'manual', signal: AbortSignal.timeout(5000),
+        })
+        await response.body?.cancel()
+        if (open && response.status === 303 && response.headers.get('location') === '/admin/login') {
+          res.writeHead(303, { Location: '/admin/login', 'Referrer-Policy': 'no-referrer',
+            'Set-Cookie': response.headers.getSetCookie() }).end()
+        } else if (page && response.status === 204) {
+          req.url = '/admin/index.html'
+          next()
+        } else {
+          res.writeHead(404).end('Not Found')
+        }
+      } catch {
+        res.writeHead(502).end('Bad Gateway')
+      }
     })
   },
 }

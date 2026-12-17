@@ -64,7 +64,7 @@ Web Host 需要能访问浏览器提供的公网推送服务。iOS 和 iPadOS �
 
 ## 本地运行
 
-使用 Node 26.13 或更新的 26.x 与 pnpm 10.15.0。在安全环境中按 [.env.example](.env.example) 向进程提供 `SECRET_KEY`、`GUGU_WEBUI_DATABASE_URL`、`GUGU_WEBUI_REDIS_URL` 和独立存储目录。需要管理员登录时设置 `ADMIN_PASSWORD`。优先使用专用开发数据库。首次准备在仓库根目录执行以下命令。
+使用 Node 26.13 或更新的 26.x 与 pnpm 10.15.0。在安全环境中按 [.env.example](.env.example) 向进程提供 `SECRET_KEY`、`GUGU_WEBUI_DATABASE_URL`、`GUGU_WEBUI_REDIS_URL` 和独立存储目录。需要管理员登录时设置 `ADMIN_PASSWORD`。默认从 `/admin` 进入，可用 `ADMIN_SECURITY_PATH` 配置[自定义入口](../../docs/ops/deploy.md#后台安全入口)。优先使用专用开发数据库。首次准备在仓库根目录执行以下命令。
 
 ```sh
 corepack pnpm install --filter '@gugu/webui...' --filter 'gugu-web...' --frozen-lockfile

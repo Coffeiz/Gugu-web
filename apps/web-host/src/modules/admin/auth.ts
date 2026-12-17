@@ -1,3 +1,4 @@
+import { createAdminEntry, ADMIN_ENTRY_TTL } from '@gugu/auth'
 import { createHmac,randomBytes,timingSafeEqual } from 'node:crypto'
 
 import bcrypt from 'bcryptjs'
@@ -16,6 +17,7 @@ export interface AdminIdentity {
 
 export interface AdminAuthOptions {
   readonly username?: string | null
+  readonly securityPath?: string
   readonly password: string
   readonly secret: string
   readonly tokenExpiresMinutes: number
@@ -171,6 +173,14 @@ function parseLoginBody(body: unknown): { username: string; password: string } |
   return { username: value.username, password: value.password }
 }
 
+function secureCookieSuffix(request: FastifyRequest) {
+  const forwardedProtocol = request.headers['x-forwarded-proto']
+  const secure = request.protocol === 'https'
+    || (typeof forwardedProtocol === 'string'
+      && forwardedProtocol.split(',', 1)[0]?.trim().toLowerCase() === 'https')
+  return secure ? '; Secure' : ''
+}
+
 function setAdminCookies(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -178,11 +188,7 @@ function setAdminCookies(
   csrf: string,
   maxAge: number,
 ): void {
-  const forwardedProtocol = request.headers['x-forwarded-proto']
-  const secure = request.protocol === 'https'
-    || (typeof forwardedProtocol === 'string'
-      && forwardedProtocol.split(',', 1)[0]?.trim().toLowerCase() === 'https')
-  const secureSuffix = secure ? '; Secure' : ''
+  const secureSuffix = secureCookieSuffix(request)
   reply.header('set-cookie', [
     `${accessCookie}=${token}; Max-Age=${maxAge}; Path=/; HttpOnly${secureSuffix}; SameSite=Lax`,
     `${csrfCookie}=${csrf}; Max-Age=${maxAge}; Path=/${secureSuffix}; SameSite=Lax`,
@@ -212,6 +218,10 @@ export interface AdminAuthAdapter {
 export function createAdminAuthAdapter(options: AdminAuthOptions): AdminAuthAdapter {
   const username = options.username || 'admin'
   const now = options.now ?? Date.now
+  const entry = createAdminEntry(options.securityPath, timingSafeEqual, now)
+  const signingSecret = entry.enabled
+    ? createHmac('sha256', options.secret).update('admin-entry:' + entry.sessionScope).digest('hex')
+    : options.secret
   let passwordHash: Promise<string> | undefined
 
   async function currentAuthVersion(): Promise<number> {
@@ -238,7 +248,7 @@ export function createAdminAuthAdapter(options: AdminAuthOptions): AdminAuthAdap
 
     let identity: DecodedAdminIdentity
     try {
-      identity = decodeAdminToken(token, options.secret, now())
+      identity = decodeAdminToken(token, signingSecret, now())
     } catch (error) {
       if (error instanceof AdminAuthError) {
         if (error.statusCode === 403 && roleFailureStatus === 503)
@@ -284,6 +294,38 @@ export function createAdminAuthAdapter(options: AdminAuthOptions): AdminAuthAdap
     requireAdmin,
     verifyAdmin,
     registerRoutes(app) {
+      app.get('/api/v1/admin/entry/check', { preHandler: options.hostGuard }, async (request, reply) => {
+        const allowed = entry.allows(request.headers.cookie) || await verifyAdmin(request)
+        return reply.header('Cache-Control', 'no-store').code(allowed ? 204 : 403).send()
+      })
+      if (entry.enabled) {
+        app.addHook('onRequest', async (request, reply) => {
+          const raw = request.url.split('?', 1)[0] ?? '/'
+          const route = request.routeOptions.url ?? ''
+          let path: string
+          try {
+            path = new URL(decodeURIComponent(raw), 'http://localhost').pathname
+          } catch {
+            return reply.code(404).send()
+          }
+          const admin = /^\/admin(?:\/|$)/.test(path)
+          const api = /^\/api\/v1\/admin(?:\/|$)/.test(route) || /^\/api\/v1\/admin(?:\/|$)/.test(path)
+          const candidate = /^\/[A-Za-z0-9_-]{16,128}$/.test(raw)
+          if (!admin && !api && !candidate) return
+          reply.header('Cache-Control', 'no-store')
+          await options.hostGuard.call(request.server, request, reply, () => {})
+          if (reply.sent) return
+          if (candidate) {
+            const token = request.method === 'GET' && entry.issue(raw)
+            if (!token) return reply.code(404).send({ detail: 'Not Found' })
+            return reply.header('Referrer-Policy', 'no-referrer')
+              .header('set-cookie', `gugu_admin_entry=${token}; Max-Age=${ADMIN_ENTRY_TTL}; Path=/; HttpOnly; SameSite=Lax${secureCookieSuffix(request)}`)
+              .redirect('/admin/login', 303)
+          }
+          if (!entry.allows(request.headers.cookie) && !await verifyAdmin(request))
+            return reply.code(404).send({ detail: 'Not Found' })
+        })
+      }
       app.post('/api/v1/admin/auth/login', { preHandler: options.hostGuard }, async (request, reply) => {
         const input = parseLoginBody(request.body)
         if (!input) return reply.code(422).send({ detail: '登录请求字段无效' })
@@ -312,9 +354,13 @@ export function createAdminAuthAdapter(options: AdminAuthOptions): AdminAuthAdap
           if (sendAuthError(reply, error)) return
           throw error
         }
-        const token = signAdminToken(username, 'superadmin', authVersion, options.secret, now(), options.tokenExpiresMinutes)
+        const token = signAdminToken(username, 'superadmin', authVersion, signingSecret, now(), options.tokenExpiresMinutes)
         const csrf = randomBytes(32).toString('base64url')
         setAdminCookies(request, reply, token, csrf, options.tokenExpiresMinutes * 60)
+        if (entry.enabled) {
+          entry.revoke(request.headers.cookie)
+          reply.header('set-cookie', 'gugu_admin_entry=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax')
+        }
         await audit(username, '登录成功', request)
         const result: Record<string, unknown> = { user: { username, role: 'superadmin' } }
         if (request.headers['x-auth-transport'] !== 'cookie') {
@@ -332,6 +378,7 @@ export function createAdminAuthAdapter(options: AdminAuthOptions): AdminAuthAdap
           } catch {
             throw new AdminAuthError('管理员认证服务暂不可用', 503)
           }
+          entry.revoke(request.headers.cookie)
           clearAdminCookies(reply)
           return { ok: true }
         } catch (error) {

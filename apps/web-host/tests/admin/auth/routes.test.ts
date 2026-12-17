@@ -27,7 +27,7 @@ function cookiePair(cookie: string): string {
   return cookie.split(';', 1)[0]!
 }
 
-function createFixture() {
+function createFixture(securityPath?: string) {
   let version = 0
   let failRead = false
   let failIncrement = false
@@ -37,6 +37,7 @@ function createFixture() {
   const audits: Array<[string, string]> = []
   const app = Fastify({ logger: false })
   const adapter = createAdminAuthAdapter({
+    securityPath,
     username: 'admin-example',
     password: 'synthetic-admin-password',
     secret,
@@ -323,4 +324,37 @@ test('admin and superadmin roles are accepted, user tokens are denied, and auth-
   } finally {
     await fixture.app.close()
   }
+})
+
+test('自定义入口校验 Host、页面、登录和管理接口，登录后可刷新，退出后需重新进入', async t => {
+  const path = '/fixture_secure_entry_123'
+  const fixture = createFixture(path)
+  const { app } = fixture
+  t.after(() => app.close())
+  app.get('/admin/login', async () => 'login')
+  app.get('/projects', async () => 'web')
+  const url = '/api/v1/admin/auth/login'
+  const payload = { username: 'admin-example', password: 'synthetic-admin-password' }
+  assert.equal((await app.inject('/projects')).statusCode, 200)
+  assert.equal((await app.inject('/admin/login')).statusCode, 404)
+  assert.equal((await app.inject({ method: 'POST', url, payload })).statusCode, 404)
+  assert.equal((await app.inject('/api/v1/admin/protected')).statusCode, 404)
+  fixture.denyHost = true
+  assert.equal((await app.inject(path)).statusCode, 404)
+  fixture.denyHost = false
+  const opened = await app.inject(path)
+  assert.equal(opened.statusCode, 303)
+  assert.equal(opened.headers.location, '/admin/login')
+  const cookie = cookiePair(responseCookies(opened)[0]!)
+  assert.equal((await app.inject({ url: '/admin/login', headers: { cookie } })).statusCode, 200)
+  assert.equal((await app.inject({ url: '/api/v1/admin/protected', headers: { cookie } })).statusCode, 401)
+  const login = await app.inject({ method: 'POST', url, payload, headers: { cookie } })
+  assert.equal(login.statusCode, 200)
+  assert.equal((await app.inject({ url: '/admin/login', headers: { cookie } })).statusCode, 404)
+  const session = responseCookies(login).map(cookiePair).join('; ')
+  assert.equal((await app.inject({ url: '/admin/login', headers: { cookie: session } })).statusCode, 200)
+  const headers = { authorization: 'Bearer ' + login.json().access_token }
+  assert.equal((await app.inject({ url: '/api/v1/admin/protected', headers })).statusCode, 200)
+  assert.equal((await app.inject({ method: 'POST', url: '/api/v1/admin/auth/logout', headers })).statusCode, 200)
+  assert.equal((await app.inject({ url: '/admin/login', headers: { cookie: session } })).statusCode, 404)
 })
