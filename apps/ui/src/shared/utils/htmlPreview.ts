@@ -22,7 +22,11 @@ const HTML_PREVIEW_CSP = [
 export function createHtmlPreviewDocument(source: string, position?: { left: number; top: number }, localImages = false): string {
   // 嵌入本地图片的静态文档只允许预览器自己的滚动和历史脚本运行。
   const nonce = localImages ? btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))) : ''
-  const policy = nonce ? HTML_PREVIEW_CSP.replace(/script-src [^;]+/, `script-src 'nonce-${nonce}'`) : HTML_PREVIEW_CSP
+  // 自动内联的图片也不能被联网样式通过属性选择器探测。
+  const policy = nonce ? [
+    "default-src 'none'", `script-src 'nonce-${nonce}'`, "style-src 'unsafe-inline'",
+    'img-src data:', 'font-src data:', "form-action 'none'", 'base-uri about:',
+  ].join('; ') : HTML_PREVIEW_CSP
   const scrollBridge = position ? `<script${nonce ? ` nonce="${nonce}"` : ''}>
     (() => {
       const previewHistory = [window.location.href];
@@ -66,6 +70,9 @@ export function createHtmlPreviewDocument(source: string, position?: { left: num
         previewHistory[next] = previewTarget;
         window.location.replace(previewTarget);
       });
+      window.addEventListener('DOMContentLoaded', () => {
+        parent.postMessage({ type: 'gugu-html-preview-loaded' }, '*');
+      }, { once: true });
       window.addEventListener('load', () => {
         window.scrollTo(${JSON.stringify(position.left)}, ${JSON.stringify(position.top)});
         window.addEventListener('scroll', () => {
@@ -110,4 +117,23 @@ export function previewImageData(blob: Blob): Promise<string> {
     reader.onerror = () => reject(reader.error)
     reader.readAsDataURL(blob)
   })
+}
+
+// 同时满足 Web Host 对单路径、条数与总层级的约束，避免一条无效引用拖累整批。
+export function* previewImageBatches(paths: Iterable<string>) {
+  let batch: string[] = []
+  let depth = 0
+  for (const path of paths) {
+    if (path.length > 4096) continue
+    const segments = path.split('/').length
+    if (segments > 64) continue
+    if (batch.length >= 100 || depth + segments > 256) {
+      yield batch
+      batch = []
+      depth = 0
+    }
+    batch.push(path)
+    depth += segments
+  }
+  if (batch.length) yield batch
 }

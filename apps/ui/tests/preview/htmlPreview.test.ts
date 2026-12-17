@@ -75,3 +75,12 @@ describe('HTML 文件预览文档', () => {
   })
 
 })
+
+it('静态副本自动嵌入图片时禁止外部样式、网络请求和表单提交', () => {
+  const doc = new DOMParser().parseFromString(createHtmlPreviewDocument('<img src="data:image/png;base64,AQ==">', { left: 0, top: 0 }, true), 'text/html')
+  const policy = doc.querySelector<HTMLMetaElement>('meta[http-equiv]')!.content
+  expect(policy).toContain("default-src 'none'")
+  expect(policy).toContain("form-action 'none'")
+  expect(policy).not.toMatch(/https?:|wss?:/)
+  expect(policy).toContain(`script-src 'nonce-${doc.querySelector('script')!.nonce}'`)
+})

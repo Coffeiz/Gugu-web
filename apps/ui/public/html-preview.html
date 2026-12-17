@@ -19,7 +19,7 @@
         if (event.source === parent && type === 'gugu-html-preview-traverse')
           frame.contentWindow.postMessage({ type, direction: event.data.direction }, '*')
         if (event.source !== frame.contentWindow || event.origin !== 'null') return
-        if (type === 'gugu-html-preview-history' || type === 'gugu-html-preview-scroll')
+        if (type === 'gugu-html-preview-loaded' || type === 'gugu-html-preview-history' || type === 'gugu-html-preview-scroll')
           parent.postMessage(event.data, '*')
       })
       frame.srcdoc = data

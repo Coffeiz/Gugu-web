@@ -382,7 +382,9 @@ export function createSqliteRememberMemory(db: Kysely<Database>, disk?: DesktopM
     async mutate(identity, input, signal, edit) {
       signal.throwIfAborted()
       if (input.text.length > 4000) return rejected('记忆内容过长')
-      const result = await db.transaction().execute<ToolResult>(async tx => {
+      const group = input.group
+      let published: { previous: string | null; body: string } | undefined
+      const commit = () => db.transaction().execute<ToolResult>(async tx => {
         const { owner, session, run, fingerprint, row } = await receipt(tx, identity, input)
         if (row) return row.fingerprint === fingerprint ? JSON.parse(row.result) as ToolResult : { kind: 'unknown' }
         const authorized = await sql`SELECT 1 FROM conversation_sessions s
@@ -391,7 +393,6 @@ export function createSqliteRememberMemory(db: Kysely<Database>, disk?: DesktopM
           WHERE s.user_id=${owner} AND s.id=${session} AND s.active_run_id=${run}
             AND l.expires_at_ms > ${Date.now()} AND coalesce(c.cancel_requested,0)=0`.execute(tx)
         if (!authorized.rows.length) return rejected('当前运行无权写入个人记忆')
-        const group = input.group
         let raw: string | undefined
         if (group) {
           if (disk?.ownerId !== identity.ownerId || group.owner_user_id !== identity.ownerId
@@ -414,7 +415,6 @@ export function createSqliteRememberMemory(db: Kysely<Database>, disk?: DesktopM
         if (group) {
           if ((await disk!.readImScope(group, 'profile.json') ?? undefined) !== raw) return rejected('群画像已变化，请重新读取')
           signal.throwIfAborted()
-          await disk!.writeImScope(group, 'profile.json', body)
         } else {
           await sql`INSERT INTO desktop_agent_memory(user_id,target,body) VALUES(${owner},${input.target},${body})
             ON CONFLICT(user_id,target) DO UPDATE SET body=excluded.body`.execute(tx)
@@ -423,9 +423,26 @@ export function createSqliteRememberMemory(db: Kysely<Database>, disk?: DesktopM
         const result: ToolResult = { kind: 'completed', successful: true, mutated: true, value: updated.value }
         await sql`INSERT INTO desktop_agent_memory_receipts(user_id,session_id,run_id,round_id,call_id,fingerprint,result)
           VALUES(${owner},${session},${run},${identity.roundId},${identity.toolCallId},${fingerprint},${JSON.stringify(result)})`.execute(tx)
+        if (group) {
+          signal.throwIfAborted()
+          await disk!.writeImScope(group, 'profile.json', body)
+          published = { previous: raw ?? null, body }
+        }
         return result
       })
-      if (!input.group) await disk?.flush()
+      if (group && disk) return disk.withImScopeLock(group, 'profile.json', async () => {
+        try {
+          return await commit()
+        } catch (error) {
+          // 收据插入先于写盘。若最终提交失败，仅撤销本次写入，不覆盖外部改动。
+          if (published && !(await receipt(db, identity, input)).row
+            && await disk.readImScope(group, 'profile.json') === published.body)
+            await disk.writeImScope(group, 'profile.json', published.previous)
+          throw error
+        }
+      })
+      const result = await commit()
+      await disk?.flush()
       return result
     },
     async reconcile(identity, input) {

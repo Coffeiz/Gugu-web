@@ -157,11 +157,14 @@ export function createWorkspaceFileReads(pool: Pick<Pool, 'query'>, storageRoot:
       const sourceDirectory = sourcePath.split('/').slice(0, -1)
       const lookup = async (parts: readonly string[], name: string, kind: 'file' | 'directory') => {
         const relativePath = [...parts, name].join('/')
-        const opened = await (kind === 'file' ? fs.open(relativePath) : fs.openDirectory(relativePath)).catch(error => {
+        let opened
+        try {
+          opened = await (kind === 'file' ? fs.open(relativePath) : fs.openDirectory(relativePath))
+        } catch (error) {
           // 越界链接与不存在的引用同样处理，不影响同一批次的合法图片。
           if (error instanceof UnsafeLocalPathError) return null
           throw error
-        })
+        }
         if (!opened) return null
         await opened.handle.close()
         return { relativePath, name }

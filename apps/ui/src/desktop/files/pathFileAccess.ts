@@ -52,8 +52,9 @@ export const desktopPathFileAccess: PathFileAccess = {
     if (!isLocalFile(file)) return pathFilesApi.resolveRelative(file, paths)
     if (previewWindowBridge && new URLSearchParams(window.location.search).get('filePreview') === '1') {
       const resolved: Array<{ path: string; file: { name: string; relativePath: string }; folder: null }> = []
-      for (let offset = 0; offset < paths.length; offset += 128) {
-        const reply = await previewWindowBridge.resolveImages(paths.slice(offset, offset + 128))
+      const valid = paths.filter(path => path.length <= 2048)
+      for (let offset = 0; offset < valid.length; offset += 128) {
+        const reply = await previewWindowBridge.resolveImages(valid.slice(offset, offset + 128))
         if (reply.ok === false) throw new Error(reply.error.message)
         for (const { path, name, relativePath } of reply.result)
           resolved.push({ path, file: { name, relativePath }, folder: null })

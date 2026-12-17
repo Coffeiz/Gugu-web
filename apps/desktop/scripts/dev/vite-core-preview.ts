@@ -32,6 +32,7 @@ import { createDesktopWechatPairing } from '../../src/main/im/connect/platforms/
 import { createDesktopWechatCursor, createDesktopWechatGateway, createDesktopWechatReach } from '../../src/main/im/gateway/platforms/wechat/index.ts'
 import { agentModelPreviewPath, agentSessionPreviewPath, previewAttachmentPath } from '@gugu/desktop-contracts'
 import { desktopPreviewRoutes } from '../../../../packages/desktop-contracts/src/preview-routes.ts'
+import { createPreviewWorkspaceChanges } from '../../src/main/agent/preview-workspace-changes.ts'
 import { streamPreviewRunChanges } from '../../src/main/agent/preview-run-changes.ts'
 import { createDesktopCloudImage } from '../../src/main/agent/cloud/image.ts'
 import { createDesktopCloudVoice } from '../../src/main/agent/cloud/voice.ts'
@@ -133,6 +134,7 @@ export function desktopCorePreview(desktopRoot: string) {
         let stopRemoteSync: (()=>void) | undefined
         let localSeed: ReturnType<typeof createLocalWorkspaceSync> | null
         const gateways: {start():unknown,stop():unknown}[] = []
+        const previewWorkspaceChanges = createPreviewWorkspaceChanges()
         const streams = new Set<import('node:http').ServerResponse>()
         let lifecycle: DesktopLifecycle
         closeWorkspace = async () => {
@@ -178,6 +180,11 @@ export function desktopCorePreview(desktopRoot: string) {
             'agent.memory.compaction.delegated': async () => await memorySync?.delegated() ?? false,
             'agent.memory.history.changed': () => {
               memorySync?.wake()
+              return null
+            },
+            'agent.mind.changed': params => {
+              if (Object.keys(params).length !== 0) return unsupported()
+              previewWorkspaceChanges.publish('mind_changed')
               return null
             },
             'agent.log.append': params => {
@@ -345,7 +352,10 @@ export function desktopCorePreview(desktopRoot: string) {
         const getDeviceId = () => getDesktopDeviceId(installationDirectory)
         const projectSyncEpoch = randomUUID()
         let projectSyncRevision = 0
-        const projectSync = createDesktopProjectSync(host, fetch, () => { projectSyncRevision++ })
+        const projectSync = createDesktopProjectSync(host, fetch, () => {
+          projectSyncRevision++
+          previewWorkspaceChanges.publish('projects_changed')
+        })
         const remoteSessions = {
           ...installationSessions,
           async read() {
@@ -556,6 +566,7 @@ export function desktopCorePreview(desktopRoot: string) {
             const handler = handlers[channel as keyof typeof handlers] as (...args: unknown[]) => unknown
             const command = args[0]
             if (!wantsChatStream || method !== 'agentSessions') return handler(...args)
+            if (command?.action === 'watchProjects') return previewWorkspaceChanges.stream(res)
             const listeners = command?.action === 'watchPreferences' ? preferenceListeners :
               command?.action === 'watchNotifications' ? notificationListeners : undefined
             if (listeners) {

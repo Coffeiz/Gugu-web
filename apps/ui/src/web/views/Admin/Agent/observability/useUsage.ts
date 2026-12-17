@@ -1,7 +1,7 @@
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
-import { browserTz } from '@/utils/dateAttribution'
+import { browserDayKey, browserTz } from '@/utils/dateAttribution'
 import { excludeDev, includeByok, usageQuery } from '../../Analytics/_shared'
 
 type Counts = { calls: number; tokens_in: number; tokens_out: number; cache_read: number }
@@ -45,7 +45,8 @@ export function useUsage() {
     try {
       const params = new URLSearchParams({ timezone: browserTz() })
       if (activeModel.value) params.set('model', activeModel.value)
-      if (selectedDate.value) params.set('date', selectedDate.value)
+      // 不传日期时服务端可能返回最近有数据的月份，导致趋势和场景月份错位。
+      params.set('date', selectedDate.value || browserDayKey(new Date()))
       const res = await adminStore.authFetch(`/api/v1/admin/agent/usage?${params}${usageQuery('&')}`, { signal })
       if (signal.aborted) return
       if (!res.ok) {

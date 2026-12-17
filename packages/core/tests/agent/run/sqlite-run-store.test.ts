@@ -797,12 +797,28 @@ it('SQLite 共享 Agent 实际执行模型请求，下一轮读取已落库的�
           const group = { owner_user_id: next.identity.ownerId, platform: 'qq' as const, bot_id: '7', scope_type: 'group' as const, scope_id: 'alpha' }
           const rule = { ...input, group, type: 'rule' as const, text: '本群禁止剧透' }
           const groupCall = { ...call, toolCallId: 'group-rule' }
+          await sql`CREATE TEMP TRIGGER fail_group_receipt BEFORE INSERT ON desktop_agent_memory_receipts
+            BEGIN SELECT RAISE(ABORT, '模拟收据失败'); END`.execute(runtime.db)
+          try {
+            await expect(groupMemory.mutate(groupCall, rule, signal, rows => applyRememberEdit(rows, rule, 1, () => ''))).rejects.toThrow()
+            expect(await disk.readImScope(group, 'profile.json')).toBeNull()
+            expect(await groupMemory.reconcile(groupCall, rule)).toEqual({ kind: 'unknown' })
+          } finally { await sql`DROP TRIGGER fail_group_receipt`.execute(runtime.db) }
           const written = await groupMemory.mutate(groupCall, rule, signal, rows => applyRememberEdit(rows, rule, 1, () => ''))
           expect(written).toMatchObject({ successful: true, value: { scope: 'current_group' } })
           expect(await groupMemory.reconcile(groupCall, rule)).toEqual(written)
           expect(await groupMemory.reconcile(groupCall, input)).toEqual({ kind: 'unknown' })
           expect(JSON.parse((await disk.readImScope(group, 'profile.json'))!)).toEqual([{ text: rule.text, type: 'rule', ts: 1 }])
-          expect(await disk.readImScope({ ...group, scope_id: 'beta' }, 'profile.json')).toBeNull()
+          const other = { ...group, scope_id: 'beta' }
+          expect(await disk.readImScope(other, 'profile.json')).toBeNull()
+          const prior = disk.withImScopeLock(other, 'profile.json', async () => {
+            await disk.writeImScope(other, 'profile.json', JSON.stringify([{ text: '原规则', type: 'rule', ts: 1 }]))
+          })
+          const update = { ...rule, group: other }
+          await Promise.all([prior, groupMemory.mutate({ ...groupCall, toolCallId: 'group-next' }, update, signal,
+            rows => applyRememberEdit(rows, update, 2, () => ''))])
+          expect(JSON.parse((await disk.readImScope(other, 'profile.json'))!).map((row: { text: string }) => row.text))
+            .toEqual(['原规则', rule.text])
           expect(await disk.readTarget('profile')).toBeUndefined()
           const saved = await memory.mutate(call, input, signal, rows => applyRememberEdit(rows, input, 0, () => 'synthetic'))
           expect(saved).toMatchObject({ kind: 'completed', successful: true, mutated: true, value: { added: 1 } })

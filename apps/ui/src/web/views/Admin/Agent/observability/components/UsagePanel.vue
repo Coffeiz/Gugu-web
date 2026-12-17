@@ -125,11 +125,12 @@ const summaries = computed(() => {
   const report = usage.value
   if (!report) return []
   const { total, mcp_summary: mcp } = report
-  const source = props.period === 'day' ? report.today : chartData.value.reduce((sum, day) => ({
-    calls: sum.calls + day.calls,
-    tokens_in: sum.tokens_in + day.tokens_in,
-    tokens_out: sum.tokens_out + day.tokens_out,
-    cache_read: sum.cache_read + day.cache_read,
+  // 趋势按选中模型过滤，摘要与全量场景表共用同一统计范围。
+  const source = props.period === 'day' ? report.today : scenarioRows.value.reduce((sum, row) => ({
+    calls: sum.calls + row.calls,
+    tokens_in: sum.tokens_in + row.tokens_in,
+    tokens_out: sum.tokens_out + row.tokens_out,
+    cache_read: sum.cache_read + row.cache_read,
   }), { calls: 0, tokens_in: 0, tokens_out: 0, cache_read: 0 })
   const percent = (ratio: number) => (ratio * 100).toFixed(1) + '%'
   const stat = (label: string, value: string | number, all: string | number) =>

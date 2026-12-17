@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -47,8 +48,16 @@ async function validate(directory) {
       throw new Error('更新制品校验失败')
     names.add(url)
     const blockmap = url + '.blockmap'
+    if (url.endsWith(archive) && !entries.includes(blockmap)) throw new Error('更新制品缺少差分文件')
     if (entries.includes(blockmap)) {
       if (!(await lstat(join(directory, blockmap))).isFile()) throw new Error('差分文件格式无效')
+      const map = JSON.parse(gunzipSync(await readFile(join(directory, blockmap)), { maxOutputLength: 64 * 1024 * 1024 }).toString())
+      const [entry] = map.files
+      if (map.version !== '2' || map.files.length !== 1 || entry.offset !== 0
+        || !Array.isArray(entry.sizes) || !Array.isArray(entry.checksums) || entry.sizes.length !== entry.checksums.length
+        || !entry.sizes.every(n => Number.isSafeInteger(n) && n > 0)
+        || entry.sizes.reduce((a, b) => a + b, 0) !== stat.size)
+        throw new Error('差分文件未覆盖完整制品')
       names.add(blockmap)
     }
   }

@@ -29,6 +29,7 @@ import { createDesktopFeishuPairing } from './im/connect/platforms/feishu/index.
 import { createDesktopWechatPairing } from './im/connect/platforms/wechat/index.js'
 import { openStreamedAgentGet } from '@gugu/core/tools'
 import { createDesktopImDispatch } from './im/gateway/delivery/dispatch.js'
+import { createPreviewWorkspaceChanges } from './agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from './preview-agent.js'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
 import { createRemoteByokClient } from '@gugu/core/byok/client'
@@ -389,13 +390,13 @@ else {
       const getDeviceId = () => getDesktopDeviceId(installationDirectory)
       const projectSyncEpoch = randomUUID()
       let projectSyncRevision = 0
-      const projectSyncListeners = new Set<() => void>()
+      const previewWorkspaceChanges = createPreviewWorkspaceChanges()
       const projectSync = createDesktopProjectSync(host, remoteFetch, () => {
         projectsChanged()
       })
       function projectsChanged() {
         projectSyncRevision++
-        for (const notify of projectSyncListeners) notify()
+        previewWorkspaceChanges.publish('projects_changed')
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.projectsChanged)
       }
       const projectSyncSchedule = createProjectSyncSchedule(() => !suspended && !closing)
@@ -629,6 +630,7 @@ else {
         },
         'agent.mind.changed': params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
+          previewWorkspaceChanges.publish('mind_changed')
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.mindChanged)
           return null
         },
@@ -1235,10 +1237,7 @@ else {
             if (method === 'agent.schedules.im.groupCatalog')
               return host.request('schedules.groupCatalog', { platform: params.platform })
             return scheduledIm(method, params, signal)
-          }, notify => {
-            projectSyncListeners.add(notify)
-            return () => { projectSyncListeners.delete(notify) }
-          }, notify => {
+          }, previewWorkspaceChanges.stream, notify => {
             notificationListeners.add(notify)
             return () => { notificationListeners.delete(notify) }
           }, notify => {

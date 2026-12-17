@@ -150,6 +150,7 @@ test('个人文件缩略图使用当前用户的文件并缩小 JPEG', async () 
     const response = await ctx.app.inject({ url, headers: { authorization: 'user' } })
     assert.equal(response.statusCode, 200)
     assert.match(String(response.headers['content-type']), /^image\/(webp|jpeg)/)
+    assert.equal(response.headers['content-security-policy'], "sandbox; default-src 'none'")
     const { width, height } = imageSize(response.rawPayload)
     assert.deepEqual([width, height], [768, 384])
   } finally {
@@ -206,7 +207,7 @@ for (const [name, storagePath, url] of [
       await writeFile(join(workspace, 'docs/nested/index.html'), '<img src="local.png">')
       await writeFile(join(workspace, 'docs/nested/local.png'), '合成图片')
       await symlink(join(otherWorkspace, 'private.txt'), join(workspace, 'docs/nested/link.png'))
-      const blocked = ['../../../private.png', '%2e%2e%2f%2e%2e%2f%2e%2e%2fprivate.png',
+      const blocked = ['.gugu-hidden.png', '.gugu-cache/a.png', '../../../private.png', '%2e%2e%2f%2e%2e%2f%2e%2e%2fprivate.png',
         'file:///private.png', '/private.png', '..%5cprivate.png', 'link.png', '../../other/private.txt']
       const images = await ctx.app.inject({ method: 'POST', url: `${url}/resolve-relative?path=docs%2Fnested%2Findex.html`,
         headers: { authorization: 'user' }, payload: { paths: [...blocked, 'local.png'] } })

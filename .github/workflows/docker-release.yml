@@ -54,8 +54,8 @@ jobs:
     secrets: inherit
 
   publish:
-    name: 发布并签名 WebHost 镜像与离线包
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.prepare.outputs.web == 'true'
+    name: 校验制品并发布所选平台
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [prepare, verify]
     runs-on: ubuntu-latest
     permissions:
@@ -66,10 +66,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - name: 核对现有发布和双语说明
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/release-tags"
+          if grep -Fxq "$TAG" "$RUNNER_TEMP/release-tags"; then
+            echo '::error::该版本已存在发布或草稿'; exit 1
+          fi
+          node scripts/release/changelog.ts notes > "$RUNNER_TEMP/notes.md"
+          mkdir -p release-assets
       - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.desktop == 'true'
+        with:
+          pattern: desktop-electron-*
+          path: desktop-artifacts
+          merge-multiple: true
+      - name: Collect verified installers
+        if: needs.prepare.outputs.desktop == 'true'
+        run: node scripts/release/desktop-assets.ts desktop-artifacts release-assets
+      - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.web == 'true'
         with:
           name: verified-web
       - name: Validate release tag
+        if: needs.prepare.outputs.web == 'true'
         id: version
         env:
           TAG: ${{ github.ref_name }}
@@ -85,6 +111,7 @@ jobs:
           fi
 
       - name: Log in to GHCR
+        if: needs.prepare.outputs.web == 'true'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -92,6 +119,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Docker Hub
+        if: needs.prepare.outputs.web == 'true'
         uses: docker/login-action@v3
         with:
           registry: docker.io
@@ -99,20 +127,35 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Install crane
+        if: needs.prepare.outputs.web == 'true'
         run: |
           version="v0.20.3"
           curl -fsSL "https://github.com/google/go-containerregistry/releases/download/${version}/go-containerregistry_Linux_x86_64.tar.gz" \
             | tar -xz -C /usr/local/bin crane
           crane version
 
+      - name: 检查两个仓库的版本标签
+        if: needs.prepare.outputs.web == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for image in "$IMAGE_REPOSITORY" "$DOCKERHUB_IMAGE_REPOSITORY"; do
+            crane ls "$image" > "$RUNNER_TEMP/image-tags"
+            if grep -Fxq "$VERSION" "$RUNNER_TEMP/image-tags"; then
+              echo "::error::$image 已有该版本，停止发布"; exit 1
+            fi
+          done
       - uses: sigstore/cosign-installer@v4.1.2
+        if: needs.prepare.outputs.web == 'true'
         with:
           cosign-release: v3.1.3
       - name: 推送同一镜像、核对摘要并签名
+        if: needs.prepare.outputs.web == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          STABLE: ${{ steps.version.outputs.is_stable }}
           COSIGN_EXPERIMENTAL: '1'
+        id: signed
         run: |
           set -euo pipefail
           docker load -i web.tar
@@ -124,24 +167,30 @@ jobs:
             test "$(crane digest "$image:$VERSION")" = "$digest"
             cosign sign --yes --registry-referrers-mode=oci-1-1 "$image@$digest"
           done
-          archive="gugu-web-${VERSION}.tar"
+          archive="release-assets/gugu-web-${VERSION}.tar"
           docker save -o "$archive" "${IMAGE_REPOSITORY}:${VERSION}"
           cosign sign-blob --yes --bundle "$archive.sigstore.json" "$archive"
-          if [[ "$STABLE" == true ]]; then
-            for image in "$IMAGE_REPOSITORY" "$DOCKERHUB_IMAGE_REPOSITORY"; do
-              crane tag "$image@$digest" latest
-              test "$(crane digest "$image:latest")" = "$digest"
-            done
-          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "WebHost $VERSION · $digest" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: published-web
-          path: |
-            gugu-web-*.tar
-            gugu-web-*.tar.sigstore.json
-          if-no-files-found: error
-          retention-days: 7
+      - name: 创建已验证的版本发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease --latest=false); fi
+          gh release create "$TAG" release-assets/* --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"
+      - name: 正式版发布成功后更新镜像别名
+        if: steps.version.outputs.is_stable == 'true'
+        env:
+          DIGEST: ${{ steps.signed.outputs.digest }}
+        run: |
+          set -euo pipefail
+          for image in "$IMAGE_REPOSITORY" "$DOCKERHUB_IMAGE_REPOSITORY"; do
+            crane tag "$image@$DIGEST" latest
+            test "$(crane digest "$image:latest")" = "$DIGEST"
+          done
 
       - name: 同步 Docker Hub Overview
         continue-on-error: true
@@ -164,42 +213,3 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           KEEP_LAST_STABLE_VERSIONS: '10'
         run: node scripts/release/prune-container-tags.ts
-
-
-  release:
-    needs: [prepare, verify, publish]
-    if: always() && needs.prepare.result == 'success' && needs.verify.result == 'success' && (needs.publish.result == 'success' || (needs.prepare.outputs.web == 'false' && needs.publish.result == 'skipped'))
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26.13.1'
-      - uses: actions/download-artifact@v4
-        if: needs.prepare.outputs.web == 'true'
-        with:
-          name: published-web
-          path: release-assets
-      - uses: actions/download-artifact@v4
-        if: needs.prepare.outputs.desktop == 'true'
-        with:
-          pattern: desktop-electron-*
-          path: desktop-artifacts
-          merge-multiple: true
-      - name: Collect verified installers
-        if: needs.prepare.outputs.desktop == 'true'
-        run: node scripts/release/desktop-assets.ts desktop-artifacts release-assets
-      - name: Create release after every required artifact passed
-        run: |
-          set -euo pipefail
-          node scripts/release/changelog.ts notes > "$RUNNER_TEMP/notes.md"
-          args=()
-          if [[ "$TAG" == *-* ]]; then args+=(--prerelease --latest=false); fi
-          gh release create "$TAG" release-assets/* --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"

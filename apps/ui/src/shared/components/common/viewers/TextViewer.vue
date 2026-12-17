@@ -58,7 +58,11 @@
           referrerpolicy="no-referrer"
           :title="t('viewerUi.htmlPreview')"
         />
-        <div v-if="!htmlPreviewLoaded" class="tv-html-loading" role="status" aria-live="polite">
+        <div v-if="htmlFrameFailed" class="tv-html-loading" role="alert">
+          <span>{{ t('pageUi.previewFailed') }}</span>
+          <button class="tv-html-tab" type="button" @click="htmlFrameVersion++">{{ t('viewerUi.refresh') }}</button>
+        </div>
+        <div v-else-if="!htmlPreviewLoaded" class="tv-html-loading" role="status" aria-live="polite">
           <div class="tv-spinner" />
           <span>{{ t('viewerUi.loading') }}</span>
         </div>
@@ -137,7 +141,7 @@ import { useFilesCacheStore, type FileMeta } from '@/stores/filesCache'
 import { usePreviewStore, isPreviewable, isTextMime, isImageExt } from '@/stores/preview'
 import { useUiStore } from '@/stores/ui'
 import { isRelativeFileLink } from '@/utils/fileLinks'
-import { createHtmlPreviewDocument, groupRelativeImages, previewImageData, inspectPreviewImages } from '@/utils/htmlPreview'
+import { createHtmlPreviewDocument, groupRelativeImages, previewImageBatches, previewImageData, inspectPreviewImages } from '@/utils/htmlPreview'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 
@@ -410,7 +414,7 @@ const desktopPreview = document.documentElement.dataset.desktopShell === 'true'
 const htmlFrameVersion = ref(0)
 const htmlFrameSource = computed(() => desktopPreview
   ? { src: '/html-preview.html', key: htmlFrameVersion.value }
-  : { srcdoc: htmlPreviewDocument.value, credentialless: '' })
+  : { srcdoc: htmlPreviewDocument.value, credentialless: '', key: htmlFrameVersion.value })
 function onHtmlScroll(event: MessageEvent) {
   const frame = htmlPreview.value?.querySelector('iframe')
   if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return
@@ -419,12 +423,19 @@ function onHtmlScroll(event: MessageEvent) {
     event.ports[0]?.postMessage(htmlPreviewDocument.value)
     event.ports[0]?.close()
   }
-  if (desktopPreview && type === 'gugu-html-preview-loaded') onHtmlPreviewLoad()
+  if (!htmlPreviewLoaded.value && type === 'gugu-html-preview-loaded') onHtmlPreviewLoad()
   if (type === 'gugu-html-preview-history' && typeof back === 'boolean' && typeof forward === 'boolean')
     htmlHistory.value = { back, forward }
   if (type === 'gugu-html-preview-scroll' && Number.isFinite(left) && Number.isFinite(top))
     htmlScroll = { left, top }
 }
+const htmlFrameFailed = ref(false)
+watch([htmlFrameVersion, htmlPreviewLoaded, htmlPreviewDocument], (_, __, onCleanup) => {
+  htmlFrameFailed.value = false
+  if (!htmlPreviewDocument.value || htmlPreviewLoaded.value) return
+  const timeout = window.setTimeout(() => { htmlFrameFailed.value = true }, 15000)
+  onCleanup(() => window.clearTimeout(timeout))
+})
 function onHtmlPreviewLoad() {
   htmlHistory.value = { back: false, forward: false }
   traverseHtmlPreview(0)
@@ -965,24 +976,26 @@ async function loadRelativeImages(
 ) {
   const context = props.fileContext
   if (!images.size || !context || !pathFilesApi.resolveRelative) return
+  const epoch = getAccountBoundaryEpoch()
+  const current = () => !signal.aborted && epoch === getAccountBoundaryEpoch()
   let source = context.workspaceFile
   if (!source && context.filePath)
     source = (await filesApi.location(context.filePath).catch(() => null))?.pathFile
-  if (!source || signal.aborted) return
+  if (!source) return
   const { directoryId } = source
-  const paths = [...images.keys()]
-  for (let i = 0; i < paths.length && !signal.aborted; i += 100) {
-    const resolved = await pathFilesApi.resolveRelative(source, paths.slice(i, i + 100)).catch(() => [])
-    if (signal.aborted) return
+  for (const batch of previewImageBatches(images.keys())) {
+    if (!current()) return
+    const resolved = await pathFilesApi.resolveRelative(source, batch).catch(() => [])
+    if (!current()) return
     await Promise.allSettled(resolved.map(async ({ path, file }) => {
       const targets = images.get(path)
-      if (!targets || !file || !isImageExt(file.name.split('.').pop() || '')) return
+      if (!targets || !file || file.name.lastIndexOf('.') < 1 || !isImageExt(file.name.split('.').pop() || '')) return
       const response = await fetch(pathFilesApi.contentUrl({ directoryId, relativePath: file.relativePath }), {
         credentials: 'include', cache: 'no-cache', redirect: 'error', signal,
       })
-      if (!response.ok || signal.aborted) return
+      if (!response.ok || !current()) return
       const blob = await response.blob()
-      if (!signal.aborted) await apply(targets, blob)
+      if (current() && blob.type.startsWith('image/')) await apply(targets, blob)
     }))
   }
 }
@@ -1101,6 +1114,7 @@ watch([editText, htmlMode, loading, isHtmlFile, () => props.fileContext], async 
     if (local.interactive && loaded < local.images.size) showAppError(t('viewerUi.localImagesMissing'))
     if (local.interactive && !loaded) return
     pendingHtmlImages.value = undefined
+    if (!loaded) return render(text)
     render(local.doc.documentElement.outerHTML, !local.interactive)
   }
   if (local.interactive) {

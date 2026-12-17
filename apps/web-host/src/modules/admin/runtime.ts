@@ -1,3 +1,4 @@
+import { requestDelta } from './update-client.js'
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
 import { hostname } from 'node:os'
@@ -118,8 +119,23 @@ export function resolveAdminUpdateMode(value: string | undefined): AdminUpdateMo
   return value?.trim().toLowerCase() === 'standalone' ? 'standalone' : 'unknown'
 }
 
-/** 部署由运维环境管理。管理后台只报告状态，不操作容器或文件。 */
-export function registerAdminUpdateStatusRoute(app: FastifyInstance, options: { requireAdmin: preHandlerHookHandler; mode: AdminUpdateMode }): void {
+/** 只有一体化部署可显式接入宿主机预批准的差分任务。 */
+export function registerAdminUpdateStatusRoute(app: FastifyInstance, options: { requireAdmin: preHandlerHookHandler; mode: AdminUpdateMode; socketPath?: string }): void {
+  const socket = options.mode === 'standalone' && options.socketPath
+  if (socket) {
+    app.get('/api/v1/admin/update/status', { preHandler: options.requireAdmin }, async (_, reply) => {
+      try { return { mode: options.mode, capability: 'delta', task: await requestDelta(socket) } }
+      catch { return reply.code(503).send({ detail: '宿主机更新服务不可用' }) }
+    })
+    app.post('/api/v1/admin/update/start', { preHandler: options.requireAdmin }, async (req, reply) => {
+      const body = req.body as { id?: unknown } | null
+      if (!body || typeof body.id !== 'string' || !/^[a-f0-9]{64}$/.test(body.id) || Object.keys(body).length !== 1)
+        return reply.code(400).send({ detail: '请选择已批准的更新' })
+      try { return reply.code(202).send(await requestDelta(socket, body.id)) }
+      catch { return reply.code(409).send({ detail: '无法确认更新状态，请刷新后检查' }) }
+    })
+    return
+  }
   app.get('/api/v1/admin/update/status', { preHandler: options.requireAdmin }, async () => {
     const standalone = options.mode === 'standalone'
     return {

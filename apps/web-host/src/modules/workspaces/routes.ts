@@ -5,7 +5,7 @@ import { CoreError, normalizeWorkspaceDirectoryName } from '@gugu/core'
 import type { UserFromRequest, WebUiOptions } from '../../app.js'
 import type { WorkspaceBindingOperations } from './bindings.js'
 import { renderPathFileThumbnail } from '../files/content.js'
-import { sendContent } from '../files/browse.js'
+import { isolateFileResponse, sendContent } from '../files/browse.js'
 import type { createWorkspaceFileReads, FileDirectory } from './files.js'
 
 export type WorkspaceUpdateRouteHandler = (
@@ -258,8 +258,7 @@ export function registerWorkspaceDirectoryRoutes(
         files.reference(...scope(request), request.query.identity, request.query.kind === 'folder' ? 'folder' : 'file'))
       app.get<FileRequest>(`${prefix}/thumb`, { preHandler: options.requireUser }, async (request, reply) => {
         const rendered = await renderPathFileThumbnail(await files.open(...scope(request)))
-        return reply.type(rendered.mimeType)
-          .header('X-Content-Type-Options', 'nosniff')
+        return isolateFileResponse(reply).type(rendered.mimeType)
           .header('Cache-Control', 'private, no-store')
           .send(rendered.bytes)
       })

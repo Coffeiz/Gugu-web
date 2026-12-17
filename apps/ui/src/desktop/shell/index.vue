@@ -241,26 +241,23 @@ async function refresh() {
 }
 
 const live = useLiveStore()
-let stopProjectsChanged: (() => void) | undefined
+let stopWorkspaceChanged: (() => void) | undefined
 let stopClientsChanged: (() => void) | undefined
-let stopMindChanged: (() => void) | undefined
 function refreshVisibleContacts() {
   if (connected.value && activeSection.value === 'contacts') void refreshContacts()
 }
 onMounted(() => {
-  stopProjectsChanged = desktopData.onProjectsChanged(() => {
+  stopWorkspaceChanged = desktopData.onWorkspaceChanged(() => {
     live.bump('projects')
     live.bump('calendar')
     live.bump('mind')
-  })
+  }, () => live.bump('mind'))
   stopClientsChanged = desktopData.onClientsChanged(() => live.bump('clients'))
-  stopMindChanged = desktopData.onMindChanged(() => live.bump('mind'))
   window.addEventListener('focus', refreshVisibleContacts)
 })
 onUnmounted(() => {
-  stopProjectsChanged?.()
+  stopWorkspaceChanged?.()
   stopClientsChanged?.()
-  stopMindChanged?.()
   window.removeEventListener('focus', refreshVisibleContacts)
 })
 

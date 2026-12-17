@@ -309,16 +309,16 @@ function scheduleFields(data: Record<string, unknown>) {
     .filter(([, value]) => value !== undefined))
 }
 
-function watchPreviewChanges(action: string, eventType: string, listener: () => void, background = false) {
+function watchPreviewChanges(action: string, listeners: Record<string, () => void>, background = false) {
   if (!createPreviewBridge()) return
   const controller = new AbortController()
   let retry: number | undefined
   let delay = 1_000
-  let pending = false
+  const pending = new Set<() => void>()
   const flush = () => {
-    if (!pending || (!background && document.visibilityState !== 'visible')) return
-    pending = false
-    listener()
+    if (!background && document.visibilityState !== 'visible') return
+    for (const listener of pending) listener()
+    pending.clear()
   }
   async function connect() {
     try {
@@ -339,9 +339,9 @@ function watchPreviewChanges(action: string, eventType: string, listener: () => 
           if (done || controller.signal.aborted) break
           for (const raw of decoder.push(value)) {
             const event = JSON.parse(raw)
-            if (event.type !== 'ready' && event.type !== eventType) continue
+            if (!Object.hasOwn(listeners, event.type)) continue
             delay = 1_000
-            pending = true
+            pending.add(listeners[event.type]!)
             flush()
           }
         }
@@ -380,7 +380,7 @@ export const desktopRemoteNotifications = {
   onChanged(listener: () => void) {
     const native = nativeDesktopBridge()
     if (native) return native.onRemoteNotificationsChanged?.(listener)
-    return watchPreviewChanges('watchNotifications', 'notifications_changed', listener)
+    return watchPreviewChanges('watchNotifications', { ready: listener, notifications_changed: listener })
   },
 }
 
@@ -441,7 +441,7 @@ export const desktopData = {
   onPreferencesChanged(listener: () => void) {
     const native = nativeDesktopBridge()
     if (native) return native.onPreferencesChanged?.(listener)
-    return watchPreviewChanges('watchPreferences', 'preferences_changed', listener, true)
+    return watchPreviewChanges('watchPreferences', { ready: listener, preferences_changed: listener }, true)
   },
   agentUsage: () => call(bridge => bridge.agentUsage()),
   agentPreference: (kind: DesktopAgentPreferenceKind, patch?: DesktopAgentPreferencePatch) => call(bridge => patch === undefined ? bridge.agentPreference(kind) : bridge.agentPreference(kind, patch)),
@@ -475,13 +475,17 @@ export const desktopData = {
     return bridge.purgeBoardProject(id)
   }),
   restoreBoardProject: (id: number) => callProjectBoard(bridge => bridge.restoreBoardProject(id)),
-  onProjectsChanged(listener: () => void) {
-    const native = (window as DesktopWindow).guguDesktop
-    if (native) return native.onProjectsChanged?.(listener)
-    return watchPreviewChanges('watchProjects', 'projects_changed', listener)
+  onWorkspaceChanged(projects: () => void, mind: () => void) {
+    const native = nativeDesktopBridge()
+    if (native) {
+      const stopProjects = native.onProjectsChanged?.(projects)
+      const stopMind = native.onMindChanged?.(mind)
+      return () => { stopProjects?.(); stopMind?.() }
+    }
+    // 项目同步和重连都需要刷新整个工作区，笔记变更只刷新笔记与画布。
+    return watchPreviewChanges('watchProjects', { ready: projects, projects_changed: projects, mind_changed: mind })
   },
   onClientsChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onClientsChanged?.(listener),
-  onMindChanged: (listener: () => void) => (window as DesktopWindow).guguDesktop?.onMindChanged?.(listener),
   clients: () => call(bridge => bridge.clients()),
   clientRelated: (id: number) => call(bridge => bridge.clientRelated(id)),
   createClient: (fields: Parameters<DesktopBridge['createClient']>[0]) => call(bridge => bridge.createClient(fields)),
