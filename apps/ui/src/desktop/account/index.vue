@@ -357,16 +357,18 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
           <input v-model="rememberPassword" type="checkbox" :disabled="busy" />
           {{ t('auth.rememberPassword') }}
         </label>
-        <ActionButton v-if="registering" fit variant="secondary" :disabled="busy" @click="showRegistration(false)">
-          {{ t('auth.backToLogin') }}
-        </ActionButton>
-        <ActionButton v-else fit variant="secondary" :disabled="busy || discovering || !canRegister" @click="showRegistration(true)">
-          {{ t('auth.registerNow') }}
-        </ActionButton>
-        <ActionButton class="account-submit" :class="{ 'account-submit--login': !registering }" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && !canRegister)">
-          <i v-if="!registering && !busy" class="ri-login-circle-line account-submit-icon" aria-hidden="true" />
-          <span>{{ t(registering ? (busy ? 'auth.registering' : 'auth.register') : (busy ? 'auth.loggingIn' : 'auth.login')) }}</span>
-        </ActionButton>
+        <div class="account-auth-buttons">
+          <ActionButton v-if="registering" fit variant="secondary" :disabled="busy" @click="showRegistration(false)">
+            {{ t('auth.backToLogin') }}
+          </ActionButton>
+          <ActionButton v-else fit variant="secondary" :disabled="busy || discovering || !canRegister" @click="showRegistration(true)">
+            {{ t('auth.register') }}
+          </ActionButton>
+          <ActionButton class="account-submit" :class="{ 'account-submit--login': !registering }" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && !canRegister)">
+            <i v-if="!registering && !busy" class="ri-login-circle-line account-submit-icon" aria-hidden="true" />
+            <span>{{ t(registering ? (busy ? 'auth.registering' : 'auth.register') : (busy ? 'auth.loggingIn' : 'auth.login')) }}</span>
+          </ActionButton>
+        </div>
       </div>
     </form>
   </section>
@@ -379,6 +381,12 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
 .account-server-choice legend { width: 100%; margin-bottom: var(--space-xs); }
 .account-server-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
 .account-server-buttons :deep(.app-action-button) { width: 100%; }
+.account-auth-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-sm);
+  max-width: 100%;
+}
 .account-submit--login :deep(.app-action-button-content) {
   display: grid;
   grid-template-columns: 1em auto 1em;
