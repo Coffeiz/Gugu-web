@@ -23,7 +23,7 @@
             <span class="tool-event-caption">{{ t('chatUi.input') }}</span>
             <pre>{{ formatValue(msg.toolInput) }}</pre>
           </div>
-          <div v-if="showResult" class="tool-event-section">
+          <div v-if="msg.toolResult !== undefined" class="tool-event-section">
             <span class="tool-event-caption">
               {{ t('chatUi.result') }}
               <span v-if="resultDisplayTruncated" class="tool-event-limit">{{ t('chatUi.outputDisplayLimited', { count: OUTPUT_DISPLAY_LIMIT.toLocaleString() }) }}</span>
@@ -44,15 +44,12 @@ import GuguChatToolRow from './GuguChatToolRow.vue'
 import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import type { ChatMessage } from '../../chatTypes'
 import { agentApi } from '@/services/api'
-import { chatHideSuccessfulShellResultKey, chatToolDetailsKey } from '../../conversation/chatPresentationAccess'
+import { chatToolDetailsKey } from '../../conversation/chatPresentationAccess'
 
 const { t } = useI18n()
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
 
 const props = defineProps<{ msg: ChatMessage; sessionId: number | null; expanded: boolean; subagentNames?: ReadonlyMap<string, string> }>()
-const hideSuccessfulShellResult = inject(chatHideSuccessfulShellResultKey, false)
-const showResult = computed(() => props.msg.toolResult !== undefined
-  && !(hideSuccessfulShellResult && props.msg.toolName === 'shell' && props.msg.toolStatus === 'success'))
 const emit = defineEmits<{ 'update:expanded': [expanded: boolean] }>()
 const detailsLoading = ref(false)
 const detailsError = ref(false)
