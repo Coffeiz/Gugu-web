@@ -203,6 +203,22 @@ for (const [name, storagePath, url] of [
       assert.equal(references.json()[0].file.relativePath, 'docs/nested/child.txt')
       assert.equal(references.json()[1].file, null)
 
+      await writeFile(join(workspace, 'docs/nested/index.html'), '<img src="local.png">')
+      await writeFile(join(workspace, 'docs/nested/local.png'), '合成图片')
+      await symlink(join(otherWorkspace, 'private.txt'), join(workspace, 'docs/nested/link.png'))
+      const blocked = ['../../../private.png', '%2e%2e%2f%2e%2e%2f%2e%2e%2fprivate.png',
+        'file:///private.png', '/private.png', '..%5cprivate.png', 'link.png', '../../other/private.txt']
+      const images = await ctx.app.inject({ method: 'POST', url: `${url}/resolve-relative?path=docs%2Fnested%2Findex.html`,
+        headers: { authorization: 'user' }, payload: { paths: [...blocked, 'local.png'] } })
+      assert.equal(images.statusCode, 200)
+      assert.deepEqual(images.json().slice(0, -1), blocked.map(path => ({ path, file: null, folder: null })))
+      assert.equal(images.json().at(-1).file.relativePath, 'docs/nested/local.png')
+      const raw = await request(`${url}/content?path=docs/nested/index.html`)
+      assert.equal(raw.headers['content-security-policy'], "sandbox; default-src 'none'")
+      // 即使解析后换成符号链接，实际下载时也要重新核对文件。
+      await rename(join(workspace, 'docs/nested/link.png'), join(workspace, 'docs/nested/local.png'))
+      assert.equal((await request(`${url}/content?path=docs/nested/local.png`)).statusCode, 404)
+
       const listing = await request(`${url}/entries`)
       assert.equal(listing.statusCode, 200)
       assert.deepEqual(listing.json().map(({ name, fileCount, folderCount }: { name: string; fileCount: number; folderCount: number }) => ({ name, fileCount, folderCount })),

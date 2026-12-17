@@ -88,6 +88,8 @@ export async function sendContent(
   disposition: 'inline' | 'attachment',
   cacheControl = 'private, max-age=300',
 ) {
+  // 直接打开、流式读取和范围响应共用隔离策略，原文件不能作为宿主同源页面运行。
+  reply.header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "sandbox; default-src 'none'")
   if (source.size === 0 && request.headers.range === undefined) {
     reply
       .code(200)

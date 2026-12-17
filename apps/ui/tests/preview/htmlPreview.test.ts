@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { createHtmlPreviewDocument, staticPreviewImages } from '@/utils/htmlPreview'
+import { createHtmlPreviewDocument, inspectPreviewImages } from '@/utils/htmlPreview'
 
 describe('HTML 文件预览文档', () => {
-  it('含活动内容、自定义基址或非相对路径的页面不引入工作区图片', () => {
-    for (const markup of ['<script>void 0</script>', '<iframe></iframe>', '<base href="./">', '<div onclick="run()"></div>'])
-      expect(staticPreviewImages(markup + '<img src="图.jpg">')).toBeUndefined()
-    expect(staticPreviewImages('<img src="file:///图.jpg"><img src="/图.jpg"><img src="//example.test/a.jpg">')).toBeUndefined()
+  it('脚本和事件处理器需授权，自定义基址和嵌套页面不引入工作区图片', () => {
+    for (const markup of ['<script>void 0</script>', '<div onclick="run()"></div>'])
+      expect(inspectPreviewImages(markup + '<img src="图.jpg">')?.interactive).toBe(true)
+    for (const markup of ['<iframe></iframe>', '<base href="./">'])
+      expect(inspectPreviewImages(markup + '<img src="图.jpg">')).toBeUndefined()
+    expect(inspectPreviewImages('<img src="file:///图.jpg"><img src="/图.jpg"><img src="//example.test/a.jpg">')).toBeUndefined()
   })
 
   it('同页锚点在 srcdoc 中仍指向预览文档，不会解析到宿主应用路由', () => {

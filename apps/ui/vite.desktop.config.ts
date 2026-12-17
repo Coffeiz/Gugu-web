@@ -63,9 +63,10 @@ export default defineConfig(({ command }) => ({
         const address = server?.httpServer?.address()
         const port = (address && typeof address !== 'string' ? address.port : undefined) ?? server?.config.server.port
         if (!port) return html
-        // Electron 开发预览只开放当前本地 Vite 端口的热更新连接。
-        return html.replace(/connect-src ([^;]+);/u, (_directive, sources) =>
-          `connect-src ${sources} ws://127.0.0.1:${port} ws://localhost:${port};`)
+        // Electron 开发预览只开放当前本地 Vite 端口的预览入口和热更新连接。
+        return html.replace('frame-src gugu-desktop://app/html-preview.html', `frame-src http://127.0.0.1:${port}/html-preview.html http://localhost:${port}/html-preview.html`)
+          .replace(/connect-src ([^;]+);/u, (_directive, sources) =>
+            `connect-src ${sources} ws://127.0.0.1:${port} ws://localhost:${port};`)
       },
     },
   ],

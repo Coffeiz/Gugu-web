@@ -207,7 +207,9 @@ describe('桌面生命周期、窗口与更新边界', () => {
     ).toBe(false)
     const hooks = new Map<string, (...args: unknown[]) => unknown>(),
       requests: ((...args: unknown[]) => unknown)[] = []
+    const mainFrame = { url: 'gugu-desktop://app/desktop.html?preview=1' }
     const contents = {
+      mainFrame,
       on: (name: string, handler: (...args: unknown[]) => unknown) =>
         hooks.set(name, handler),
       setWindowOpenHandler: vi.fn(),
@@ -225,6 +227,17 @@ describe('桌面生命周期、窗口与更新边界', () => {
     hooks.get('will-navigate')!({ preventDefault })
     hooks.get('will-download')!({ preventDefault })
     expect(preventDefault).toHaveBeenCalledTimes(2)
+    const navigate = hooks.get('will-frame-navigate')!
+    const preview = { isMainFrame: false, initiator: mainFrame, frame: { parent: mainFrame },
+      url: 'gugu-desktop://app/html-preview.html', preventDefault }
+    navigate(preview)
+    expect(preventDefault).toHaveBeenCalledTimes(2)
+    for (const override of [{ isMainFrame: true }, { initiator: {} }, { frame: null },
+      { url: 'https://example.test/html-preview.html' }, { url: 'gugu-desktop://app/desktop.html' }]) {
+      preventDefault.mockClear()
+      navigate({ ...preview, ...override })
+      expect(preventDefault).toHaveBeenCalledOnce()
+    }
     const permission = vi.fn()
     requests[0]!(null, 'camera', permission)
     expect(permission).toHaveBeenCalledWith(false)

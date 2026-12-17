@@ -274,7 +274,6 @@ export function registerWorkspaceDirectoryRoutes(
               .send({ revision: localFileRevision(await source.handle.stat({ bigint: true })) })
           } finally { await source.handle.close() }
         }
-        reply.header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "sandbox; default-src 'none'")
         return sendContent(reply, request, source, request.query.download === '1' ? 'attachment' : 'inline', 'private, no-store')
       })
       app.post<FileRequest>(`${prefix}/folders`, { preHandler: options.requireUser }, async (request, reply) =>

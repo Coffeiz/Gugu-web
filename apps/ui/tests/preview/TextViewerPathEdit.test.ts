@@ -257,10 +257,80 @@ it('静态 HTML 在隔离预览中显示同目录图片，重复引用只读一�
   try {
     await vi.waitFor(() => expect(host.querySelector('iframe')?.srcdoc).toContain('data:image/jpeg;base64,AQI='))
     const frame = host.querySelector('iframe')!
-    expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin')
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
+    expect(frame.hasAttribute('credentialless')).toBe(true)
+    expect(read).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ redirect: 'error' }))
     expect(frame.srcdoc).toContain("script-src 'nonce-")
     expect(frame.srcdoc).toContain('https://example.test/x.jpg')
     expect(resolve).toHaveBeenCalledExactlyOnceWith(file, ['图.jpg'])
     expect(read).toHaveBeenCalledOnce()
   } finally { app.unmount() }
+})
+
+it('桌面 HTML 经无同源权限的沙箱加载脚本，只向当前预览窗口交付文档', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  document.documentElement.dataset.desktopShell = 'true'
+  const host = document.createElement('div')
+  document.body.append(host)
+  const sourceText = '<canvas></canvas><script>document.body.dataset.ready="true"</script>'
+  const app = createApp({ render: () => h(TextViewer, { sourceText, ext: 'html' }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('iframe')?.src).toMatch(/\/html-preview\.html$/))
+    const frame = host.querySelector('iframe')!
+    expect(frame.hasAttribute('srcdoc')).toBe(false)
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
+    const port = { postMessage: vi.fn(), close: vi.fn() }
+    function request(source: Window | null, origin: string) {
+      window.dispatchEvent(new MessageEvent('message', {
+        source, origin, ports: [port as unknown as MessagePort], data: { type: 'gugu-html-preview-ready' },
+      }))
+    }
+    request(window, 'null')
+    request(frame.contentWindow, 'https://example.test')
+    expect(port.postMessage).not.toHaveBeenCalled()
+    request(frame.contentWindow, 'null')
+    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(sourceText))
+  } finally {
+    delete document.documentElement.dataset.desktopShell
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('交互 HTML 在确认前和取消后不读取图片，确认后保留脚本，切换文件不继承权限', async () => {
+  const { useConfirmDialog } = await import('@/composables/core/useConfirmDialog')
+  const dialog = useConfirmDialog()
+  const file = { workspaceFile: { directoryId: 7, relativePath: '资料/交互.html' } }
+  const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
+    { path: '图.png', file: { relativePath: '资料/图.png', name: '图.png' }, folder: null },
+  ])
+  const read = vi.fn(async () => new Response(new Uint8Array([1, 2]), { headers: { 'Content-Type': 'image/png' } }))
+  vi.stubGlobal('fetch', read)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const source = ref('<img src="图.png"><script>document.title="交互"</script>')
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(TextViewer, { sourceText: source.value, ext: 'html', fileContext: file }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  const load = () => [...host.querySelectorAll('button')].find(item => item.textContent === i18n.global.t('viewerUi.localImages'))
+  try {
+    await vi.waitFor(() => expect(load()).toBeDefined())
+    expect(resolve).not.toHaveBeenCalled()
+    load()!.click()
+    await vi.waitFor(() => expect(dialog.active.value).toBeTruthy())
+    dialog.settle(false)
+    await vi.waitFor(() => expect(load()?.disabled).toBe(false))
+    expect(resolve).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+    load()!.click()
+    await vi.waitFor(() => expect(dialog.active.value).toBeTruthy())
+    dialog.settle(true)
+    await vi.waitFor(() => expect(host.querySelector('iframe')?.srcdoc).toContain('data:image/png;base64,AQI='))
+    expect(host.querySelector('iframe')?.srcdoc).toContain('document.title="交互"')
+    expect(host.querySelector('iframe')?.srcdoc).not.toContain("script-src 'nonce-")
+    source.value = '<img src="另一张.png" onload="run()">'
+    await vi.waitFor(() => expect(load()).toBeDefined())
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(file.workspaceFile, ['图.png'])
+    expect(read).toHaveBeenCalledOnce()
+  } finally { dialog.cancelAll(); app.unmount() }
 })

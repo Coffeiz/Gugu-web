@@ -20,6 +20,8 @@
         </div>
         <div class="tv-html-actions">
           <template v-if="htmlMode === 'preview'">
+            <button v-if="pendingHtmlImages" class="tv-html-tab" type="button" :disabled="readingHtmlImages"
+              @click="loadHtmlImages">{{ t('viewerUi.localImages') }}</button>
             <button v-for="step in htmlHistorySteps" :key="step.direction" type="button" class="tv-html-history"
               :title="t(step.label)" :aria-label="t(step.label)" :disabled="!htmlHistory[step.key]"
               @click="traverseHtmlPreview(step.direction)">
@@ -40,9 +42,9 @@
           <iframe
             class="tv-html-frame tv-html-frame-canvas"
             sandbox="allow-scripts allow-forms"
-            :srcdoc="htmlPreviewDocument"
+            v-bind="htmlFrameSource"
             :style="htmlCanvasFrameStyle"
-            @load="onHtmlPreviewLoad"
+            @load="!desktopPreview && onHtmlPreviewLoad()"
             referrerpolicy="no-referrer"
             :title="t('viewerUi.htmlPreview')"
           />
@@ -51,8 +53,8 @@
           v-else-if="htmlPreviewDocument"
           class="tv-html-frame"
           sandbox="allow-scripts allow-forms"
-          :srcdoc="htmlPreviewDocument"
-          @load="onHtmlPreviewLoad"
+          v-bind="htmlFrameSource"
+          @load="!desktopPreview && onHtmlPreviewLoad()"
           referrerpolicy="no-referrer"
           :title="t('viewerUi.htmlPreview')"
         />
@@ -135,7 +137,8 @@ import { useFilesCacheStore, type FileMeta } from '@/stores/filesCache'
 import { usePreviewStore, isPreviewable, isTextMime, isImageExt } from '@/stores/preview'
 import { useUiStore } from '@/stores/ui'
 import { isRelativeFileLink } from '@/utils/fileLinks'
-import { createHtmlPreviewDocument, groupRelativeImages, previewImageData, staticPreviewImages } from '@/utils/htmlPreview'
+import { createHtmlPreviewDocument, groupRelativeImages, previewImageData, inspectPreviewImages } from '@/utils/htmlPreview'
+import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 
 const pathFilesApi = usePathFileAccess()
@@ -403,10 +406,20 @@ function traverseHtmlPreview(direction: -1 | 0 | 1) {
 }
 let htmlScroll = { left: 0, top: 0 }
 const htmlPreviewDocument = ref('')
+const desktopPreview = document.documentElement.dataset.desktopShell === 'true'
+const htmlFrameVersion = ref(0)
+const htmlFrameSource = computed(() => desktopPreview
+  ? { src: '/html-preview.html', key: htmlFrameVersion.value }
+  : { srcdoc: htmlPreviewDocument.value, credentialless: '' })
 function onHtmlScroll(event: MessageEvent) {
   const frame = htmlPreview.value?.querySelector('iframe')
   if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return
   const { type, left, top, back, forward } = event.data ?? {}
+  if (desktopPreview && type === 'gugu-html-preview-ready') {
+    event.ports[0]?.postMessage(htmlPreviewDocument.value)
+    event.ports[0]?.close()
+  }
+  if (desktopPreview && type === 'gugu-html-preview-loaded') onHtmlPreviewLoad()
   if (type === 'gugu-html-preview-history' && typeof back === 'boolean' && typeof forward === 'boolean')
     htmlHistory.value = { back, forward }
   if (type === 'gugu-html-preview-scroll' && Number.isFinite(left) && Number.isFinite(top))
@@ -965,7 +978,7 @@ async function loadRelativeImages(
       const targets = images.get(path)
       if (!targets || !file || !isImageExt(file.name.split('.').pop() || '')) return
       const response = await fetch(pathFilesApi.contentUrl({ directoryId, relativePath: file.relativePath }), {
-        credentials: 'include', cache: 'no-cache', signal,
+        credentials: 'include', cache: 'no-cache', redirect: 'error', signal,
       })
       if (!response.ok || signal.aborted) return
       const blob = await response.blob()
@@ -1044,21 +1057,59 @@ watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const
   if (current()) restoreTextScroll(tvScroll.value)
 }, { immediate: true })
 
+// 授权仅针对当前预览副本，脚本不能向宿主追加路径或继承上个文件的授权。
+const pendingHtmlImages = shallowRef<{ count: number; load: () => Promise<void> }>()
+const readingHtmlImages = ref(false)
+async function loadHtmlImages() {
+  const request = pendingHtmlImages.value
+  if (!request || readingHtmlImages.value) return
+  readingHtmlImages.value = true
+  try {
+    const approved = await confirmDialog({
+      title: t('viewerUi.localImages'), tone: 'warning', confirmText: t('viewerUi.localImages'),
+      message: t('viewerUi.localImagesWarning', { count: request.count }),
+    })
+    if (approved && request === pendingHtmlImages.value) await request.load()
+  } finally { readingHtmlImages.value = false }
+}
+
 watch([editText, htmlMode, loading, isHtmlFile, () => props.fileContext], async ([text, mode, busy, html, context], _, onCleanup) => {
+  pendingHtmlImages.value = undefined
   htmlPreviewDocument.value = ''
   if (!html || mode !== 'preview' || busy) return
-  htmlPreviewLoaded.value = false
   const controller = new AbortController()
+  const epoch = getAccountBoundaryEpoch()
   onCleanup(() => controller.abort())
-  const local = context && staticPreviewImages(text)
-  if (local) {
+  const current = () => !controller.signal.aborted && epoch === getAccountBoundaryEpoch()
+  const local = (context?.workspaceFile || context?.filePath) ? inspectPreviewImages(text) : undefined
+  function render(source: string, staticImages = false) {
+    htmlPreviewLoaded.value = false
+    htmlFrameVersion.value++
+    htmlPreviewDocument.value = createHtmlPreviewDocument(source, htmlScroll, staticImages)
+  }
+  if (!local) return render(text)
+  async function load() {
+    if (!current() || !local) return
+    let loaded = 0
     await loadRelativeImages(local.images, controller.signal, async (images, blob) => {
       const data = await previewImageData(blob)
+      if (!current()) return
       for (const img of images) img.src = data
+      loaded++
     })
+    if (!current()) return
+    if (local.interactive && loaded < local.images.size) showAppError(t('viewerUi.localImagesMissing'))
+    if (local.interactive && !loaded) return
+    pendingHtmlImages.value = undefined
+    render(local.doc.documentElement.outerHTML, !local.interactive)
   }
-  if (controller.signal.aborted) return
-  htmlPreviewDocument.value = createHtmlPreviewDocument(local?.doc.documentElement.outerHTML ?? text, htmlScroll, !!local)
+  if (local.interactive) {
+    pendingHtmlImages.value = { count: local.images.size, load }
+    render(text)
+  } else {
+    htmlPreviewLoaded.value = false
+    await load()
+  }
 })
 
 watch([htmlMode, loading], async ([mode, isLoading]) => {

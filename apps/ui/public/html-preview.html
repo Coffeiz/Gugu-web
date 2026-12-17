@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<style>body { margin: 0 } iframe { display: block; border: 0; width: 100vw; height: 100vh }</style>
+<body>
+<script>
+  // 仅在无同源权限的沙箱中接收一次文档，让内层 srcdoc 不继承桌面主页面的脚本限制。
+  if (window.origin === 'null' && parent !== window) {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = ({ data }) => {
+      port1.close()
+      if (typeof data !== 'string') return
+      const frame = document.createElement('iframe')
+      frame.sandbox = 'allow-scripts allow-forms'
+      frame.referrerPolicy = 'no-referrer'
+      frame.onload = () => parent.postMessage({ type: 'gugu-html-preview-loaded' }, '*')
+      window.addEventListener('message', event => {
+        const type = event.data?.type
+        if (event.source === parent && type === 'gugu-html-preview-traverse')
+          frame.contentWindow.postMessage({ type, direction: event.data.direction }, '*')
+        if (event.source !== frame.contentWindow || event.origin !== 'null') return
+        if (type === 'gugu-html-preview-history' || type === 'gugu-html-preview-scroll')
+          parent.postMessage(event.data, '*')
+      })
+      frame.srcdoc = data
+      document.body.append(frame)
+    }
+    parent.postMessage({ type: 'gugu-html-preview-ready' }, '*', [port2])
+  }
+</script>

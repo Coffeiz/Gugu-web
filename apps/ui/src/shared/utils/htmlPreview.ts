@@ -78,14 +78,16 @@ export function createHtmlPreviewDocument(source: string, position?: { left: num
 }
 
 // 在脱离浏览上下文的文档里处理静态 HTML，不在宿主页面触发网络请求或执行用户脚本。
-export function staticPreviewImages(source: string) {
+export function inspectPreviewImages(source: string) {
   if (!/<img\b/i.test(source)) return
   const doc = document.implementation.createHTMLDocument('')
   doc.documentElement.innerHTML = source
-  if (doc.querySelector('script, base[href], iframe, object, embed')
-    || [...doc.querySelectorAll('*')].some(node => node.getAttributeNames().some(name => /^on/i.test(name)))) return
+  if (doc.querySelector('base[href], iframe, object, embed')) return
   const images = groupRelativeImages(doc.images)
-  if (images.size) return { doc, images }
+  if (!images.size) return
+  const interactive = !!doc.querySelector('script')
+    || [...doc.querySelectorAll('*')].some(node => node.getAttributeNames().some(name => /^on/i.test(name)))
+  return { doc, images, interactive }
 }
 
 export function groupRelativeImages(elements: Iterable<HTMLImageElement>) {
