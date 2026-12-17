@@ -3,20 +3,8 @@
 
     <div class="page-header">
       <div class="page-title-block">
-        <h2 class="page-title">{{ standaloneMode === 'behavior' ? t('agent.capabilityTitle') : standaloneMode === 'usage' ? t('agent.usageTitle') : t('agent.title') }}</h2>
+        <h2 class="page-title">{{ standaloneMode === 'behavior' ? t('agent.capabilityTitle') : t('agent.title') }}</h2>
         <p class="page-desc">{{ standaloneMode ? t('agent.standaloneDescription') : t('agent.description') }}</p>
-      </div>
-      <div v-if="standaloneMode === 'usage'" class="page-header-actions">
-        <Checkbox class="data-header-control" :model-value="excludeDev" :aria-label="t('adminUsageUi.excludeDevelopers')" @update:model-value="excludeDev = $event">{{ t('adminUsageUi.excludeDevelopers') }}</Checkbox>
-        <Checkbox class="data-header-control" :model-value="includeByok" :aria-label="t('adminUsageUi.includeByok')" @update:model-value="includeByok = $event">{{ t('adminUsageUi.includeByok') }}</Checkbox>
-        <SegmentedTabs
-          :model-value="usagePeriod"
-          :tabs="usagePeriods"
-          size="compact"
-          class="data-header-control"
-          :aria-label="t('adminUsageUi.timezone')"
-          @update:model-value="setUsagePeriod"
-        />
       </div>
     </div>
 
@@ -261,9 +249,6 @@
       <!-- ── 状态命名 ── -->
       <StateLabelsPanel v-if="activeTab === 'behavior' && behaviorTab === 'labels'" />
 
-      <!-- ── 用量统计 ── -->
-      <UsagePanel v-if="activeTab === 'usage'" :period="usagePeriod" :exclude-dev="excludeDev" :include-byok="includeByok" />
-
     </div>
   </div>
 </template>
@@ -274,7 +259,6 @@ import { ref, computed, onMounted } from 'vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { useRoute } from 'vue-router'
 import CapabilityCatalogPanel from './capabilities/components/CapabilityCatalogPanel.vue'
-import UsagePanel from './observability/components/UsagePanel.vue'
 import PromptPanel from './prompting/components/PromptPanel.vue'
 import StateLabelsPanel from './prompting/components/StateLabelsPanel.vue'
 import { readAdminModelDirectory } from './runtime-config/modelDirectory'
@@ -284,7 +268,6 @@ import { useLlmPresets } from './llm/useLlmPresets'
 import { useConfigStore } from '@/stores/config'
 import { useAdminStore } from '@/stores/admin'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
-import Checkbox from '@/components/common/controls/Checkbox.vue'
 import ModelPresetCard from './components/ModelPresetCard.vue'
 import ModelPresetList from './components/ModelPresetList.vue'
 import LlmPresetEditor from './llm/components/LlmPresetEditor.vue'
@@ -298,25 +281,12 @@ import { useI18n } from 'vue-i18n'
 import { MODEL_PROVIDERS } from '@/utils/modelProviders'
 import { usePresetWebSearchDefault } from './llm/usePresetWebSearchDefault'
 import { RESOURCE_REFRESH_EVENTS } from '@/services/resourceRefreshEvents'
-import { excludeDev, includeByok } from '../Analytics/_shared'
 
 const configStore = useConfigStore()
 const adminStore  = useAdminStore()
 const route = useRoute()
 const { t } = useI18n()
-const standaloneMode = computed(() => route.path === '/agent-behavior' ? 'behavior' : route.path === '/agent-usage' ? 'usage' : '')
-type UsagePeriod = 'day' | 'week' | 'month'
-const usagePeriod = ref<UsagePeriod>('day')
-const usagePeriods = computed(() => [
-  { key: 'day', label: t('adminUsageUi.today') },
-  { key: 'week', label: t('adminUsageUi.recent7') },
-  { key: 'month', label: t('adminUsageUi.recent30') },
-])
-function setUsagePeriod(value: string) {
-  if (value === 'day' || value === 'week' || value === 'month') {
-    usagePeriod.value = value
-  }
-}
+const standaloneMode = computed(() => route.path === '/agent-behavior' ? 'behavior' : '')
 const runtimeConfig = useAgentRuntimeConfig()
 const { agentDraft, behaviorSaving, behaviorSaved, behaviorError, resetBehavior, saveBehavior, generalSearchDraft, deepResearchDraft, similarImageDraft, generalSearchSaving, generalSearchSaved, generalSearchError, deepResearchSaving, deepResearchSaved, deepResearchError, deepResearchTest, similarImageSaving, similarImageSaved, similarImageError, resetGeneralSearch, resetDeepResearch, resetSimilarImageSearch, searchTest, testSearch, testDeepResearch, saveDeepResearch, saveSearch } = runtimeConfig
 const llmPresets = useLlmPresets(adminStore, configStore, agentDraft)
