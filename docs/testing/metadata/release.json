@@ -1,4 +1,20 @@
 {
+  "packages/updater/tests/update.test.ts": {
+    "domain": "release",
+    "layer": "L0",
+    "owner": "packages/updater",
+    "productionEntry": "packages/updater/src/index.ts",
+    "keyBehavior": "校验版本顺序、更新地址、发布清单和差分任务边界",
+    "ci": "quality"
+  },
+  "apps/web-host/tests/admin/ops/update-delta.test.ts": {
+    "domain": "release",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "packages/updater/src/delta/zstd.ts",
+    "keyBehavior": "差分还原逐字节一致并拒绝错误基线、清单和损坏补丁",
+    "ci": "web-host"
+  },
   "scripts/release/prune-container-tags.test.ts": {
     "domain": "release",
     "layer": "L1",

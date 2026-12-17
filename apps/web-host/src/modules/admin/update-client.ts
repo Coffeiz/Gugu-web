@@ -1,6 +1,7 @@
 import { request } from 'node:http'
 
-export type DeltaState = { id: string; bytes: number; size: number; phase: 'ready' | 'running' | 'done' | 'failed' }
+import { parseDeltaState, type DeltaState } from '@gugu/updater/contracts'
+export type { DeltaState } from '@gugu/updater/contracts'
 
 export function requestDelta(socketPath: string, id?: string): Promise<DeltaState> {
   return new Promise((resolve, reject) => {
@@ -16,12 +17,10 @@ export function requestDelta(socketPath: string, id?: string): Promise<DeltaStat
       })
       res.on('end', () => {
         try {
-          const { id: key, bytes, size, phase } = JSON.parse(body)
-          if (res.statusCode !== (id ? 202 : 200) || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)
-              || (id && (key !== id || phase !== 'running')) || !Number.isSafeInteger(bytes) || bytes <= 0
-              || !Number.isSafeInteger(size) || size <= 0 || !['ready', 'running', 'done', 'failed'].includes(phase))
+          const task = parseDeltaState(JSON.parse(body))
+          if (res.statusCode !== (id ? 202 : 200) || (id && (task.id !== id || task.phase !== 'running')))
             throw new Error('无效更新状态')
-          resolve({ id: key, bytes, size, phase })
+          resolve(task)
         } catch (error) { reject(error) }
       })
     })

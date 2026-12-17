@@ -1,17 +1,12 @@
 // 仅在发布机和宿主机运行。补丁清单摘要必须由管理员通过可信渠道独立固定。
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { digest } from '../integrity.ts'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
-const digest = async (file: string) => {
-  const hash = createHash('sha256')
-  for await (const bytes of createReadStream(file)) hash.update(bytes)
-  return hash.digest('hex')
-}
 
 export async function pack(base: string, target: string, patch: string) {
   const size = (await stat(target)).size

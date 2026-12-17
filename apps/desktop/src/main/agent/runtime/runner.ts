@@ -31,7 +31,7 @@ import { sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from '#core-sourc
 import { imAllowsBuiltinSkill } from '#core-source/agent/scenes/im/index.js'
 import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '#core-source/runtime/desktop-schedules/desktop-im.js'
 import { cleanupDesktopDownloadStaging, createDesktopWebDownload } from '#core-source/runtime/desktop-web-download.js'
-import { createAgentWebEgress, openStreamedAgentGet } from '#core-source/agent/tools/web/streamed-http-get.js'
+import { createAgentWebEgress } from '#core-source/agent/tools/web/streamed-http-get.js'
 import { manageDesktopSessionShellMode } from '#core-source/agent/sessions/desktop.js'
 import { droppedFileReferenceId, readDesktopTurnReferences, workspaceFileReferenceId } from '#core-source/agent/sessions/desktop-references.js'
 import { openDroppedFile, readDroppedFileExcerpt } from '#core-source/runtime/desktop-file-excerpt.js'
@@ -97,7 +97,7 @@ import { createAgentKnowledgeOverview } from '#core-source/agent/knowledge/overv
 import { createLocalAgentKnowledgeWritePort, createLocalAgentKnowledgeDeletePort } from '#core-source/agent/knowledge/local-write.js'
 import { createLocalAgentKnowledgeReadStore } from '#core-source/agent/knowledge/local-store.js'
 import { createOwnerAgentKnowledgeReadPort } from '#core-source/agent/knowledge/read-port.js'
-import { createAgentHttpGetPort } from '#core-source/agent/tools/web/http-get.js'
+import { desktopReadPorts } from '#core-source/agent/tools/web/desktop-read.js'
 import { createSqlAgentConversationTextReader } from '#core-source/agent/sessions/data.js'
 import { createCoreAgentConversationSearchPort } from '#core-source/agent/sessions/tool-search.js'
 import { createBuiltinSkillDefinitions, formatBuiltinSkillIndex, type BuiltinSkillDefinition } from '#core-source/agent/skills/builtin.js'
@@ -158,7 +158,7 @@ import { createDesktopScheduledAgent } from '../../schedules/agent.js'
 import { createDesktopScheduledShellBinding } from '../../schedules/shell.js'
 import { createDesktopScheduledImContext } from '../../schedules/context.js'
 import { desktopGroupMemoryContext } from './im-memory-context.js'
-import { isVerifiedImOwner } from '#core-source/agent/scenes/im/owner/tools.js'
+import { isVerifiedImOwner, imLocalReadPermission } from '#core-source/agent/scenes/im/owner/tools.js'
 import { desktopImGroupRunEvent } from '#core-source/im/desktop-inbox.js'
 
 export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: string, ownerId: string,
@@ -429,7 +429,10 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       ? async (url, signal) => (await hostRequest('network.resolveProxy', { origin: url.origin }, signal) as ProxyEndpoint | null) ?? undefined
       : undefined
     const egress = publicReadEgress(scheduled ? scheduledAgentProxy : resolveProxy)
-    const httpGet = createAgentHttpGetPort(egress)
+    const { httpGet, open: openToolUrl } = desktopReadPorts(egress, async (identity, signal) => {
+      if (scheduled || !await authorize(identity)) return false
+      return authorizeOwnerTool(identity, imLocalReadPermission, signal)
+    })
     const cloudPreset = cloudModelPresetId(modelId)
     const webSearch = config ? createWebSearchTool(config, {
       ...egress, digest,
@@ -624,10 +627,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       },
       openPath: mediaReaders.openPath,
       openAttachment: mediaReaders.openAttachment,
-      // 响应体由调用方流式消费，传输层必须在读取结束后才关闭；不能经 withTransport 提前 close。
-      open: (url, signal) => openStreamedAgentGet(createNodeProviderTransport({
-        ...desktopTransportOptions(false, resolveProxy), connectTimeoutMs: 10_000, writeTimeoutMs: 10_000,
-      }), url, signal),
+      open: openToolUrl,
       report(error, identity) {
         agentLog.diagnose('view_media_failed', { identity, phase: 'read', error })
       },
@@ -820,7 +820,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         dataRoot: dirname(databasePath), authorized: authorize,
         readTarget: (signal, folderPath) => hostRequest('agent.files.downloadTarget', folderPath === undefined ? {} : { folderPath }, signal),
         commit: (input, signal) => hostRequest('agent.files.commitDownload', input, signal),
-        open: egress.open,
+        open: openToolUrl,
       }),
       deepResearch: researchAvailable === true ? deepResearch : undefined,
       similarImageSearch: imageSearchAvailable === true ? similarImageSearch : undefined,

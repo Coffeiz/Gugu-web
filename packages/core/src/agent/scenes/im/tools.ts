@@ -1,7 +1,7 @@
 import { canonicalAgentToolName, filterConfiguredAgentTools } from '../../tools/configuration.js'
 import { allowedUserBotTools, normalizeUserBotTools } from '../../../im/user-bots.js'
 import type { ImActor } from '../../../im/access.js'
-import { isVerifiedImOwner, imOwnerAllowsTool, imFilePathPermission } from './owner/tools.js'
+import { isVerifiedImOwner, imOwnerAllowsTool, imFilePathPermission, imLocalReadPermission } from './owner/tools.js'
 import { imMemberAllowsTool } from './member/tools.js'
 
 const imSkillBlacklist = new Set(['im-bind'])
@@ -12,7 +12,7 @@ export function imAllowsTool(name: string, delivery?: 'app_card' | 'native'): bo
 
 /** 平台校验可信群事件和 Bot 绑定后，将发言者身份交给共享策略。 */
 export function desktopImGroupToolAllowed(platform: ImActor['platform'], verifiedOwner: boolean, configured: unknown, name: string): boolean {
-  if (name === imFilePathPermission) return isVerifiedImOwner({ role: verifiedOwner ? 'owner' : 'member', verifiedOwner }) && publicPlatforms.has(platform)
+  if (name === imFilePathPermission || name === imLocalReadPermission) return isVerifiedImOwner({ role: verifiedOwner ? 'owner' : 'member', verifiedOwner }) && publicPlatforms.has(platform)
   return imCanUseTool({
     platform, chatType: 'group', role: verifiedOwner ? 'owner' : 'member', verifiedOwner,
     allowedToolNames: verifiedOwner ? null : normalizeUserBotTools(configured),

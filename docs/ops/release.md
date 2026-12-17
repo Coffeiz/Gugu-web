@@ -148,3 +148,20 @@ releaseTarget=both 发布 WebHost 镜像和桌面安装包，web-host 只发布�
 WebHost 沿用 GHCR、Docker Hub、Cosign 签名及未压缩 tar，稳定版维护 latest，预发布不更新 latest。桌面签名能力仍依赖现有打包配置；当前 CI 禁用证书自动发现，自动发布并不表示安装包获得 Apple 公证或 Windows 代码签名。正式发行前按桌面文档核对签名要求。
 
 最终 Release 等待全部目标完成，使用已归档双语正文和完整 tag 作标题。预发布标记 prerelease 且不设 latest。不同 tag 独立执行，同一 tag 串行，不覆盖已有 Release 或制品；不要通过移动标签重发。Docker 发布需要现有 Docker Hub 凭据及 packages/id-token 权限，只有发布任务获写权限。下载 Release 的应用 tar 后按部署手册导入，外部数据库与运行配置另行准备。
+
+### R2 发布产物镜像
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 配置：
+
+| 类型 | 名称 | 值 |
+| --- | --- | --- |
+| Secret | `R2_ACCESS_KEY_ID` | 发布桶的 R2 Access Key ID |
+| Secret | `R2_SECRET_ACCESS_KEY` | 发布桶的 R2 Secret Access Key |
+| Variable | `R2_BUCKET` | 发布桶名称 |
+| Variable | `R2_ENDPOINT` | Cloudflare 控制台提供的 R2 S3 API endpoint |
+
+在 Cloudflare 将凭据的 **Object Read & Write** 权限限定到发布桶。两个 Variable 都为空时跳过 R2 同步，填写任意一个后须配置完整。
+
+正式发布工作流在 GitHub Release 完成后将同标签的附件同步到 `releases/<tag>/`。桌面安装包、blockmap、Web Host 离线镜像和签名随对应的 `releaseTarget` 发布。同步失败时，在 Actions 中重跑失败的任务即可复用已有 Release。该目录用于版本归档，桌面更新渠道仍使用原地址。
+
+附件全部上传后，工作流最后写入同目录的 `manifest.json`，包含版本、渠道、文件名、字节数与 SHA-256。发布格式及信任边界见 [更新器说明](../../packages/updater/README.md)。

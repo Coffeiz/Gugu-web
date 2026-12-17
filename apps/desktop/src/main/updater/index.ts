@@ -1,3 +1,4 @@
+import { isProductVersion, updatePercent, type DesktopUpdateStatus } from '@gugu/updater'
 import { DesktopError } from '../core-host.js'
 
 export interface UpdateBackend {
@@ -7,15 +8,7 @@ export interface UpdateBackend {
   install(): void
 }
 export class DesktopUpdater {
-  private state:
-    | 'disabled'
-    | 'idle'
-    | 'checking'
-    | 'available'
-    | 'downloading'
-    | 'downloaded'
-    | 'installing'
-    | 'failed'
+  private state: DesktopUpdateStatus['state']
   private version?: string
   private progress?: number
   private pending?: Promise<void>
@@ -46,7 +39,7 @@ export class DesktopUpdater {
     this.pending = this.backend
       .check()
       .then((version) => {
-        if (version && !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)) throw new Error()
+        if (version && !isProductVersion(version)) throw new Error()
         this.version = version ?? undefined
         this.state = version ? 'available' : 'idle'
       })
@@ -73,7 +66,7 @@ export class DesktopUpdater {
     this.pending = this.backend
       .download(percent => {
         if (!Number.isFinite(percent)) return
-        this.progress = Math.max(0, Math.min(100, Math.round(percent)))
+        this.progress = updatePercent(percent)
         this.onChange()
       })
       .then(() => {

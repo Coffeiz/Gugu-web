@@ -118,16 +118,11 @@ export async function processQqMedia(
     signal.throwIfAborted()
     if (options.authorize && !await options.authorize()) return false
     const quoted = media.source === 'quote'
-    const quoteName = String(media.item.filename || media.item.file_name || '')
-    const quotedVideo = quoted && /\.(mov|mp4|m4v|webm)$/iu.test(quoteName)
     try {
       if (quoted) {
         if (media.sourcePlatformMessageId && await options.quote(media, media.sourcePlatformMessageId)) continue
-        const mime = String(media.item.content_type || media.item.type || '').split(';', 1)[0]!.trim().toLowerCase()
-        // 引用语音只复用同会话的原附件，缺失时保留消息并提示直接发送。
-        if (qqVoiceExtensions.has(imMediaFilename(quoteName).ext)
-          || (!quotedVideo && mime.includes('/') && mime !== 'application/octet-stream' && !mime.startsWith('image/'))
-          || (!media.item.url && !media.item.file_url && !media.item.download_url)) {
+        // 原附件无法复用时，引用和直发共用下载、格式识别与大小校验。
+        if (!media.item.url && !media.item.file_url && !media.item.download_url) {
           options.quoteFailure('qq_quote_unavailable')
           continue
         }
@@ -139,10 +134,7 @@ export async function processQqMedia(
         if (quoted) options.quoteFailure('qq_quote_unavailable')
         continue
       }
-      if (!quoted) await options.file(media, { ...file, quoted }, index)
-      else if (imImageFormat(file.bytes) || (quotedVideo && !file.voice))
-        await options.file(media, { ...file, quoted, voice: false }, index)
-      else options.quoteFailure('qq_quote_unavailable')
+      await options.file(media, { ...file, quoted }, index)
     } catch (error) {
       signal.throwIfAborted()
       if (!quoted || !(error instanceof QqMediaIngressError)) throw error

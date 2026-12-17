@@ -35,7 +35,7 @@ export function plan(mode: string, changes: string[], graph = consumers()) {
   }
   for (const path of changes) {
     if (/^(docs\/|agentskills\/|\.changeset\/|[^/]+\.md$)/.test(path)) continue
-    if (/^(apps\/desktop\/(native\/|scripts\/|assets\/|resources\/|electron-builder|package.json|src\/main\/update)|packages\/(sandbox|desktop-contracts)\/|.*\/package\.json$)/.test(path)) installers = true
+    if (/^(apps\/desktop\/(native\/|scripts\/|assets\/|resources\/|electron-builder|package.json|src\/main\/update)|packages\/(sandbox|desktop-contracts|updater)\/|.*\/package\.json$)/.test(path)) installers = true
     if (path === '.runtime-version') {
       for (const key of ['runtime','ui','e2e','desktop','docker']) selected.add(key)
     } else if (path.startsWith('loopscope/')) visit('loopscope')

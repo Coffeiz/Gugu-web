@@ -149,3 +149,35 @@ test('QQ 群聊引用未入库的原图时下载图片并归入当前消息，�
     assert.equal(requests.length, 1)
   } finally { await media.close() }
 })
+
+test('QQ 群成员引用没有本地副本的 ZIP 时只下载一次，保留原名、字节和引用归属', async () => {
+  const store = storage()
+  store.value.reuse = async () => null
+  const requests: string[] = []
+  const bytes = Buffer.concat([Buffer.from([80, 75, 5, 6]), Buffer.alloc(18)])
+  const media = createPlatformMedia({ storage: store.value,
+    transport: { async request(input) {
+      requests.push(input.url)
+      return response(200, {}, bytes)
+    }, async close() {} },
+    resolve: async () => [{ address: '9.9.9.9', family: 4 }] })
+  const group = { ...scope, chatType: 'group' as const, chatId: 'synthetic-group' }
+  try {
+    const parsed = parseQqMessage('GROUP_AT_MESSAGE_CREATE', {
+      id: 'reply', content: '保存附件', group_openid: group.chatId,
+      author: { user_openid: group.platformUserId },
+      message_scene: { ext: ['msg_idx=reply-index', 'ref_msg_idx=original-index'] },
+      message_reference: { attachments: [{ file_url: 'https://cdn.example.test/archive', file_name: '合成.01.zip', content_type: 'application/zip' }] },
+    }, { botId: group.botId, ownerId: group.ownerId })!
+    const payload = await media.qq(group, parsed, signal)
+    assert.equal(payload.text, '保存附件')
+    assert.deepEqual(payload.attachments, ['attachment-1'])
+    assert.deepEqual(requests, ['https://cdn.example.test/archive'])
+    const file = store.staged[0] as Parameters<PlatformAttachmentStore['stage']>[0]
+    assert.equal(file.quoted, true)
+    assert.equal(file.sourcePlatformMessageId, 'reply-index')
+    assert.equal(file.name, '合成.01')
+    assert.equal(file.ext, 'zip')
+    assert.deepEqual(file.bytes, bytes)
+  } finally { await media.close() }
+})

@@ -2,6 +2,10 @@
 
 适用于保留了原始 Docker 导入 tar 的自托管部署。首次需要一次手动部署，装入带更新入口的 WebHost 和宿主机工具。管理后台只提交宿主机批准的单次任务。不会自动从互联网发现或下载补丁。
 
+## 安装更新工具
+
+在仓库根目录安装锁定依赖后执行 `corepack pnpm --filter @gugu/updater build`。单独部署宿主工具时，将 `host.ts` 放在工具目录，将 `packages/updater/package.json` 和编译后的 `packages/updater/dist/` 复制到该目录的 `node_modules/@gugu/updater/` 下，保留 `dist/` 层级。宿主工具与包应来自同一次构建。旧版离线补丁清单仍可使用。
+
 ## 制作和分发
 
 发布机和宿主机需要支持直接运行 TypeScript 的 Node.js、支持 `--patch-from` 的 zstd 和足够的内存。当前只处理不超过 1 GiB 的原始归档。保留首次交付的原始 tar，重新导出相同镜像可能产生不同字节。每个目标版本使用唯一镜像标签。

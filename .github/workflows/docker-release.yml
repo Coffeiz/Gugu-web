@@ -213,3 +213,75 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           KEEP_LAST_STABLE_VERSIONS: '10'
         run: node scripts/release/prune-container-tags.ts
+
+  mirror-r2:
+    name: 同步发布产物到 R2
+    needs: publish
+    if: vars.R2_BUCKET != '' || vars.R2_ENDPOINT != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - name: 下载同标签的 GitHub Release 附件
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
+          node scripts/release/r2-manifest.ts "$TAG" release-assets "$RUNNER_TEMP/manifest.json"
+      - name: 按版本上传到 R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          : "${R2_BUCKET:?请配置 R2_BUCKET}" "${R2_ENDPOINT:?请配置 R2_ENDPOINT}"
+          : "${AWS_ACCESS_KEY_ID:?请配置 R2_ACCESS_KEY_ID}" "${AWS_SECRET_ACCESS_KEY:?请配置 R2_SECRET_ACCESS_KEY}"
+          aws s3 cp release-assets/ "s3://${R2_BUCKET}/releases/${TAG}/" \
+            --recursive --no-follow-symlinks --only-show-errors --endpoint-url "$R2_ENDPOINT"
+          aws s3 cp "$RUNNER_TEMP/manifest.json" "s3://${R2_BUCKET}/releases/${TAG}/manifest.json" \
+            --only-show-errors --endpoint-url "$R2_ENDPOINT"
+
+  index-r2:
+    name: 重建 R2 更新渠道索引
+    needs: mirror-r2
+    concurrency:
+      group: gugu-r2-channel-index
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - name: 按版本排序并发布已完成的归档索引
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/channels"
+          aws s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix releases/ \
+            --endpoint-url "$R2_ENDPOINT" --query 'Contents[].Key' --output json > "$RUNNER_TEMP/keys.json"
+          node scripts/release/r2-channels.ts "$RUNNER_TEMP/keys.json" "$RUNNER_TEMP/channels"
+          aws s3 cp "$RUNNER_TEMP/channels/" "s3://${R2_BUCKET}/channels/" --recursive \
+            --cache-control 'no-cache' --only-show-errors --endpoint-url "$R2_ENDPOINT"

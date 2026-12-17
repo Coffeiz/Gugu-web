@@ -1,3 +1,4 @@
+import { ProviderError } from '../../providers/errors.js'
 import { readMediaFile } from './media-file.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { imageSize } from 'image-size'
@@ -208,7 +209,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
   openPath(identity: RunIdentity, path: string, signal: AbortSignal, scope: ToolScope, call: ToolCall):
     Promise<OpenedMediaFile | Extract<ToolResult, { kind: 'waiting' }> | { error: string } | null>
   openAttachment?(identity: RunIdentity, attachId: string, signal: AbortSignal): Promise<OpenedMediaFile | null>
-  open(url: string, signal: AbortSignal): Promise<ProviderHttpResponse>
+  open(url: string, signal: AbortSignal, useProxy?: boolean, identity?: RunIdentity): Promise<ProviderHttpResponse>
   /** 未预期失败只进宿主诊断日志，不暴露给模型；缺省时保持静默。 */
   report?(error: unknown, identity: RunIdentity): void
 }): ToolDefinition {
@@ -222,14 +223,14 @@ export function createViewMediaTool(options: ViewMediaPorts & {
   return {
     definition: { name: 'view_media', schema: { type: 'function', function: {
       name: 'view_media', description: options.groupImagesOnly
-        ? '查看当前群聊中的图片附件（attach_id）或公网 HTTP(S) 图片直链（url）。'
-        : '读取一份图片、视频或音频。已保存到文件库或工作区的媒体使用实际文件路径 path，公网 HTTP(S) 媒体直链使用 url。视频需要主模型支持，音频优先原生输入，否则使用配置的语音转写。'
+        ? '查看当前群聊中的图片附件（attach_id）或授权范围内的 HTTP(S) 图片直链（url）。'
+        : '读取一份图片、视频或音频。已保存到文件库或工作区的媒体使用实际文件路径 path，授权范围内的 HTTP(S) 媒体直链使用 url。视频需要主模型支持，音频优先原生输入，否则使用配置的语音转写。'
         + (options.requiresHostConfirmation ? ' 桌面宿主机绝对路径需要会话文件访问授权，已添加的文件引用可直接读取。' : '')
         + (supportsAttachments ? ' 也可使用 attach_id 读取媒体附件。' : ''),
       parameters: { type: 'object', properties: {
         ...(!options.groupImagesOnly ? { path: { type: 'string', minLength: 1, maxLength: 2048, description: options.requiresHostConfirmation
           ? '会话文件路径或桌面可授权的实际绝对文件路径' : '会话沙箱中实际存在的媒体文件路径' } } : {}),
-        url: { type: 'string', format: 'uri', minLength: 1, maxLength: 2048, description: '公网 HTTP(S) 媒体直链' },
+        url: { type: 'string', format: 'uri', minLength: 1, maxLength: 2048, description: '公网 HTTP(S) 媒体直链。桌面主会话和已验证的桌面 IM 主人也可直连 localhost 或局域网 IP。' },
         ...(supportsAttachments ? { attach_id: { type: 'string', pattern: '^(?:[0-9a-f]{16}|[0-9a-f]{32})$' } } : {}),
       }, oneOf: fields
         .map(field => ({ required: [field], maxProperties: 1 })), additionalProperties: false },
@@ -321,7 +322,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
           name = new URL(input.url).pathname
           if (imageExtensions.has(extensionOf(name)) && !await options.supportsImage(identity, signal))
             return error('当前模型不支持图片输入')
-          const response = await readUrl(options.open, input.url, signal, options.groupImagesOnly === true)
+          const response = await readUrl((url, active) => options.open(url, active, undefined, identity), input.url, signal, options.groupImagesOnly === true)
           bytes = response.bytes
           mimeHint = response.mime
         }
@@ -372,6 +373,7 @@ export function createViewMediaTool(options: ViewMediaPorts & {
         }, { width, height })
       } catch (failure) {
         signal.throwIfAborted()
+        if (failure instanceof ProviderError && failure.code === 'input_rejected') return error('媒体地址或请求未通过网络访问校验，请使用可访问的直链、已授权文件或附件')
         if (failure instanceof VideoMediaError) return error(failure.message)
         try { options.report?.(failure, identity) } catch { /* 诊断不影响工具结果。 */ }
         const status = (failure as { httpStatus?: number } | null)?.httpStatus

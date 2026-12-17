@@ -1,31 +1,27 @@
+import { digest } from '../../../../packages/updater/src/integrity.ts'
+import { desktopSource } from '../../../../packages/updater/src/source.ts'
+import { releaseChannel } from '../../../../packages/updater/src/version.ts'
 import { gunzipSync } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+const hash = (file: string) => digest(file, 'sha512')
 const require = createRequire(import.meta.url)
 const { load } = createRequire(require.resolve('electron-updater/package.json'))('js-yaml')
 const [action, repository, target, destination] = process.argv.slice(2)
 if (!['publish', 'sync'].includes(action) || !/^ghcr\.io\/[a-z0-9][a-z0-9_/-]*\/[a-z0-9][a-z0-9_-]*$/.test(repository ?? '')
-  || !/^(darwin-arm64|win32-(arm64|x64))$/.test(target ?? '') || !destination) {
+  || !target || !destination) {
   throw new Error('用法：node scripts/update/update-feed.ts publish|sync ghcr.io/<组织>/<包> <平台>-<架构> <目录>')
 }
-const channel = `stable-${target}`
-const metadata = target.startsWith('darwin-') ? 'latest-mac.yml' : 'latest.yml'
+const { tag: channel, metadata, archive, path: feedPath } = desktopSource(target)
 const artifactType = 'application/vnd.gugu.desktop.update.v1'
 const mediaType = 'application/octet-stream'
 const oras = (args, cwd) => execFileSync('oras', args, { cwd, stdio: 'inherit' })
 const root = resolve(destination)
-
-async function hash(file) {
-  const digest = createHash('sha512')
-  for await (const chunk of createReadStream(file)) digest.update(chunk)
-  return digest.digest('base64')
-}
 
 async function validate(directory) {
   const manifestPath = join(directory, metadata)
@@ -33,10 +29,9 @@ async function validate(directory) {
   if (!manifestStat.isFile() || manifestStat.size > 128 * 1024) throw new Error('更新清单格式无效')
   const manifest = load(await readFile(manifestPath, 'utf8'))
   const { version, files, path, sha512 } = manifest ?? {}
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version) || !Array.isArray(files) || !files.length)
+  if (typeof version !== 'string' || releaseChannel(version) !== 'stable' || !Array.isArray(files) || !files.length)
     throw new Error('更新清单缺少稳定版本或制品')
   const names = new Set<string>()
-  const archive = target.startsWith('darwin-') ? '.zip' : '.exe'
   const entries = await readdir(directory)
   for (const { url, sha512: expected, size } of files) {
     if (typeof url !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(url) || !url.startsWith(`gugu-desktop-${version}-`)
@@ -76,7 +71,7 @@ if (action === 'publish') {
   try {
     oras(['pull', `${repository}:${channel}`, '--output', stage], undefined)
     const { names } = await validate(stage)
-    const output = join(root, 'stable', target)
+    const output = join(root, feedPath)
     await mkdir(output, { recursive: true })
     for (const name of names) {
       const existing = await lstat(join(output, name)).catch(error => {

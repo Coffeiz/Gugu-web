@@ -1,3 +1,4 @@
+import { compareVersions, isProductVersion } from '@gugu/updater'
 import { constants, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { copyFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -12,7 +13,7 @@ export function developmentUpdate(root: string, current: string, cleanup: (fn: (
   if (process.platform !== 'darwin' || process.arch !== 'arm64' || !existsSync(path)) return null
   try {
     const { port, version, sha512 } = JSON.parse(readFileSync(path, 'utf8'))
-    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !isProductVersion(version) || compareVersions(version, current) <= 0
       || typeof sha512 !== 'string' || !/^[A-Za-z0-9+/]{86}==$/.test(sha512)) return null
     const cache = mkdtempSync(join(homedir(), 'Library/Caches/gugu-update-lab-'))
     cleanup(() => rm(cache, { recursive: true, force: true }))

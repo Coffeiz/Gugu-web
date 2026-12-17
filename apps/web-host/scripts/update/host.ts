@@ -1,10 +1,11 @@
+import type { DeltaState } from '@gugu/updater/contracts'
 // 运行于 Docker 宿主机。Web 容器只能访问专用套接字，不能指定路径、命令或镜像。
 import { createServer } from 'node:http'
 import { chmod, link, lstat, mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { inspectPatch, pack, restore } from './delta.ts'
+import { inspectPatch, pack, restore } from '@gugu/updater/node'
 
 const [action, oldFile, nextFile, patchFile, approval, activate] = process.argv.slice(2)
 const run = promisify(execFile)
@@ -16,7 +17,7 @@ if (action === 'pack' && oldFile && nextFile && patchFile) {
   const info = await inspectPatch(base, patch, approval)
   if (!(await lstat(hook)).isFile() || (await lstat(hook)).mode & 0o022) throw new Error('部署脚本必须为不可由组或其他用户写入的普通文件')
   await mkdir('control', { recursive: true, mode: 0o755 })
-  const state = { id: approval, bytes: info.bytes, size: info.size, phase: 'ready' }
+  const state: DeltaState = { id: approval, bytes: info.bytes, size: info.size, phase: 'ready' }
   const receipt = '.started-' + approval
   // 独占收据阻止进程重启后重放。中断时必须先由宿主机检查实际部署状态。
   try {

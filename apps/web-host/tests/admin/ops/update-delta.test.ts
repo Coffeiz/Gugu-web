@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { pack, restore } from '../../../scripts/update/delta.js'
+import { pack, restore } from '@gugu/updater/node'
 
 test('差分还原逐字节一致，错误基线、清单和损坏补丁不能进入导入步骤', async t => {
   try { execFileSync('zstd', ['--version']) }

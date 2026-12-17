@@ -11,9 +11,9 @@
     "check:layers": "node scripts/check-ui-layer-boundaries.ts",
     "build:verify": "vite build && node scripts/check-css-glass-regression.ts && node scripts/check-ui-dialog-regression.ts",
     "preview": "vite preview",
-    "predev": "pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
-    "prebuild": "pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
-    "pretypecheck": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/core build && pnpm --filter @gugu/charts build",
+    "predev": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
+    "prebuild": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/email build && pnpm --filter @gugu/charts build",
+    "pretypecheck": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/core build && pnpm --filter @gugu/charts build",
     "typecheck": "tsc -p tsconfig.vite.json && vue-tsc --noEmit",
     "typecheck:strict": "vue-tsc -p tsconfig.strict.json --noEmit",
     "i18n:scan": "node scripts/check-i18n-static.ts",
@@ -31,6 +31,7 @@
     "build:desktop": "vite build --config vite.desktop.config.ts"
   },
   "dependencies": {
+    "@gugu/updater": "workspace:*",
     "@gugu/email": "workspace:*",
     "@gugu/auth": "workspace:*",
     "@gugu/charts": "workspace:*",
