@@ -36,13 +36,15 @@ export function createDesktopQqReferences(directory: string, encryption: Paramet
     ])).digest('hex')
     return prefix + createHash('sha256').update(id).digest('hex')
   }
-  // 同群成员共享原文与作者。附件和分离表情仍按原发送者隔离。
+  // 同群按消息索引读取原文、作者和附件。写入附件及配对表情仍限定原发送者。
   const referenceKey = (scope: ImConversationScope, index: string) =>
     scope.chatType === 'group' && scope.chatId ? key({ ...scope, platformUserId: '' }, index) : key(scope, index)
+  function readReference(state: State, scope: ImConversationScope, index: string) {
+    return state.references[referenceKey(scope, index)] ?? state.references[key(scope, index)]
+  }
   function ownReference(state: State, scope: ImConversationScope, index: string) {
-    const shared = state.references[referenceKey(scope, index)]
-    if (!shared) return state.references[key(scope, index)]
-    return !shared.attachmentOwner || shared.attachmentOwner === scope.platformUserId ? shared : undefined
+    const stored = readReference(state, scope, index)
+    return !stored?.attachmentOwner || stored.attachmentOwner === scope.platformUserId ? stored : undefined
   }
   function cap(entries: Record<string, unknown>, limit: number) {
     const keys = Object.keys(entries)
@@ -66,9 +68,9 @@ export function createDesktopQqReferences(directory: string, encryption: Paramet
     },
     read(scope: ImConversationScope, index: string, signal: AbortSignal) {
       return access(signal, false, state => {
-        const stored = state.references[referenceKey(scope, index)] ?? state.references[key(scope, index)]
+        const stored = readReference(state, scope, index)
         if (!stored) return null
-        const indices = Object.keys(ownReference(state, scope, index)?.attachments ?? {}).map(Number)
+        const indices = Object.keys(stored.attachments ?? {}).map(Number)
         const attachments = Array.from({ length: Math.max(-1, ...indices) + 1 }, () => ({}))
         return { ...stored.entry, attachments }
       })
@@ -80,7 +82,7 @@ export function createDesktopQqReferences(directory: string, encryption: Paramet
       })
     },
     attachment(scope: ImConversationScope, index: string, fileIndex: number, signal: AbortSignal) {
-      return access(signal, false, state => ownReference(state, scope, index)?.attachments?.[fileIndex] ?? null)
+      return access(signal, false, state => readReference(state, scope, index)?.attachments?.[fileIndex] ?? null)
     },
     queueFace(scope: ImConversationScope, eventId: string, refs: readonly QqEmojiRef[], signal: AbortSignal) {
       return access(signal, true, (state, time) => {

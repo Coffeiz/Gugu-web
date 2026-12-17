@@ -171,9 +171,13 @@ it('桌面 QQ 引用与表情配对按连接隔离，并在重开后保留', asy
     await first.remember(group, 'original', { sender_id: 'user', sender_name: '小北', content: '群消息' }, signal)
     await first.rememberAttachments(group, 'original', { 0: 'b'.repeat(32) }, signal)
     const second = open()
-    expect(await second.read(peer, 'original', signal)).toMatchObject({ sender_name: '小北', content: '群消息', attachments: [] })
+    expect(await second.read(peer, 'original', signal)).toMatchObject({ sender_name: '小北', content: '群消息', attachments: [{}] })
     expect(await second.read({ ...peer, chatId: 'g2' }, 'original', signal)).toBeNull()
-    expect(await second.attachment(peer, 'original', 0, signal)).toBeNull()
+    await second.rememberAttachments(peer, 'original', { 0: 'c'.repeat(32) }, signal)
+    expect(await second.attachment(peer, 'original', 0, signal)).toBe('b'.repeat(32))
+    for (const isolated of [{ ...peer, chatId: 'g2' }, { ...peer, botId: 'another' }, { ...peer, ownerId: 'another' }, scope]) {
+      expect(await second.attachment(isolated, 'original', 0, signal)).toBeNull()
+    }
     expect(await second.attachment(group, 'original', 0, signal)).toBe('b'.repeat(32))
     expect(await second.read(scope, 'index', signal)).toMatchObject({ content: '测试引用' })
     expect(await second.read(other, 'index', signal)).toBeNull()
@@ -267,7 +271,10 @@ it.each([
   } finally { await gateway.stop() }
 })
 
-it('桌面 QQ 引用同会话 AMR 时重新暂存原语音，区分来源缺失和实际超限', async () => {
+it.each([
+  { group: true, title: '群成员只带引用索引时恢复另一成员的图片' },
+  { group: false, title: '私聊重新暂存原语音，区分来源缺失和实际超限' },
+])('桌面 QQ 引用附件：$title', async ({ group }) => {
   const { mkdtemp, rm } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
@@ -282,14 +289,14 @@ it('桌面 QQ 引用同会话 AMR 时重新暂存原语音，区分来源缺失�
   const boundUser = 'synthetic-member'
   const scope = { platform: 'qq', ownerId: 'desktop', botId: 'app', chatType: 'c2c', chatId: null, platformUserId: boundUser } as const
   const bot = { appId: scope.botId, userId: boundUser, appSecret: 'synthetic-secret', enabled: true, revision: '1',
-    bindingEventId: null, privateStreamingEnabled: false, groupChatEnabled: false }
+    bindingEventId: null, privateStreamingEnabled: false, groupChatEnabled: group }
   const references = createDesktopQqReferences(directory, encryption)
   const signal = new AbortController().signal
   const admit = vi.fn(async (..._args: Parameters<Parameters<typeof createDesktopQqGateway>[1]>) => true)
   const report = vi.fn()
   const connected = Promise.withResolvers<QqConnectionPorts>()
   const id = 'a'.repeat(32)
-  const bytes = Buffer.alloc(77_761)
+  const bytes = group ? Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001', 'hex') : Buffer.alloc(77_761)
   let storedSize = bytes.length
   const gateway = createDesktopQqGateway({ read: async () => bot, consumeBinding: async () => false },
     admit, async () => {}, () => ({ request: async () => { throw new Error('引用测试无需网络') } }),
@@ -300,16 +307,28 @@ it('桌面 QQ 引用同会话 AMR 时重新暂存原语音，区分来源缺失�
     }, undefined, report, {
       host: { async request<T>(method: string) {
         expect(method).toBe('agent.attachments.download')
-        return { storageKey: '.chat_attachments/' + id, name: '示例', ext: 'amr', mime: 'audio/amr', size: storedSize } as T
+        return { storageKey: '.chat_attachments/' + id, name: '示例', ext: group ? 'png' : 'amr', mime: group ? 'image/png' : 'audio/amr', size: storedSize } as T
       } },
       encryption, dataDirectory: directory, references,
     })
   try {
     await writeDesktopAgentAttachment(directory, id, bytes)
-    await references.remember(scope, 'original', { sender_id: boundUser }, signal)
-    await references.rememberAttachments(scope, 'original', { 0: id }, signal)
+    const sourceScope = group ? { ...scope, chatType: 'group' as const, chatId: 'group-test', platformUserId: 'member-a' } : scope
+    await references.remember(sourceScope, 'original', { sender_id: sourceScope.platformUserId }, signal)
+    await references.rememberAttachments(sourceScope, 'original', { 0: id }, signal)
     await gateway.start()
     const { onEvent } = await connected.promise
+    if (group) {
+      await onEvent('GROUP_AT_MESSAGE_CREATE', {
+        id: 'reply', group_openid: 'group-test', author: { member_openid: 'member-b' },
+        content: '请说明用法', mentions: [{ bot: true, is_you: true, id: 'synthetic-bot' }],
+        message_scene: { ext: ['msg_idx=reply', 'ref_msg_idx=original'] },
+      }, signal)
+      expect(admit.mock.lastCall?.[4]?.files).toMatchObject([
+        { quoted: true, mime: 'image/png', bytes: new Uint8Array(bytes) },
+      ])
+      return
+    }
     const reply = (messageId: string, source: string) => onEvent('C2C_MESSAGE_CREATE', {
       id: messageId, content: '听下', author: { user_openid: boundUser },
       message_scene: { ext: ['msg_ref_idx=' + source] },
