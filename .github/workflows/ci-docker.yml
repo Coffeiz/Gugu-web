@@ -32,6 +32,7 @@ jobs:
           load: true
           tags: gugu-web:ci
           build-args: |
+            GUGU_RELEASE_API_ORIGIN=${{ vars.GUGU_RELEASE_API_ORIGIN }}
             GUGU_VERSION=${{ github.ref_name }}
             GUGU_REVISION=${{ github.sha }}
           cache-from: type=gha

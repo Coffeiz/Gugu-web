@@ -162,10 +162,18 @@ WebHost 沿用 GHCR、Docker Hub、Cosign 签名及未压缩 tar，稳定版维�
 
 在 Cloudflare 将凭据的 **Object Read & Write** 权限限定到发布桶。两个 Variable 都为空时跳过 R2 同步，填写任意一个后须配置完整。
 
-正式发布工作流在 GitHub Release 完成后将同标签的附件同步到 `releases/<tag>/`。桌面安装包、blockmap、Web Host 离线镜像和签名随对应的 `releaseTarget` 发布。同步失败时，在 Actions 中重跑失败的任务即可复用已有 Release。该目录用于版本归档，桌面更新渠道仍使用原地址。
+正式发布工作流在 GitHub Release 完成后将同标签的附件同步到 `releases/<tag>/`。桌面安装包、blockmap、Web Host 离线镜像和签名随对应的 `releaseTarget` 发布。同步失败时，在 Actions 中重跑失败的任务即可复用已有 Release。SaaS 使用该目录发现桌面端和 WebHost 的新版本。
 
-附件全部上传后，工作流最后写入同目录的 `manifest.json`，包含版本、渠道、文件名、字节数与 SHA-256。发布格式及信任边界见 [更新器说明](../../packages/updater/README.md)。
+附件全部上传后，工作流最后写入同目录的 `manifest.json`，包含版本、渠道、GitHub 发布时间、发布说明、文件名、字节数与 SHA-256。发布格式及信任边界见 [更新器说明](../../packages/updater/README.md)。
 
 R2 按产品版本号降序保留最近 5 个正式版和最近 3 个预发布版（Beta 与 RC 合计）。按标签计数，单端发布也占一个名额。补发超出保留范围的旧版本会在当次同步后清理。GitHub Release 历史附件保持不变。
 
 工作流串行重建 `channels/stable.json` 和 `channels/beta.json`，索引上传成功后才删除过期清单中列出的制品及清单本身。未完成上传、未知标签和清单外对象不自动删除。清理中断时可重跑索引任务。
+
+### 启用版本检查
+
+1. 在 SaaS Server 设置 `SAAS_RELEASE_PUBLIC_ORIGIN` 为发布桶公开 HTTPS 根地址。不要填写 S3 写入端点。两个渠道文件都应可读，空渠道发布空数组。更新 Server 镜像时先同步包含新版 `@gugu/updater` 的上游源码。
+2. 在 GitHub Actions 的 Repository variables 设置 `GUGU_RELEASE_API_ORIGIN` 为 SaaS 的 HTTPS 根地址（不含路径）。构建时注入桌面主进程和 WebHost 镜像。现有 WebHost 可在容器环境覆盖，桌面安装包须重新构建。未设置时关闭 SaaS 查询，不影响已有的 Electron 测试通道和本地差分任务。
+3. 核对 `/api/v1/releases/latest?product=desktop&channel=stable&platform=win32-x64` 和对应平台的版本、文件大小与摘要。渠道索引缓存最长五分钟。客户端只下载用户选择的完整包，WebHost 差分安装仍需独立批准。
+
+只向发布桶上传可公开的安装包及发布信息。发布说明最多保留 32000 个字符。每个渠道按标签保留，连续单端发版可能使另一个平台在保留范围内没有候选版本。

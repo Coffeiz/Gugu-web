@@ -1,3 +1,4 @@
+import { registerReleaseDiscovery } from './releases.js'
 import { requestDelta } from './update-client.js'
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
@@ -121,6 +122,7 @@ export function resolveAdminUpdateMode(value: string | undefined): AdminUpdateMo
 
 /** 只有一体化部署可显式接入宿主机预批准的差分任务。 */
 export function registerAdminUpdateStatusRoute(app: FastifyInstance, options: { requireAdmin: preHandlerHookHandler; mode: AdminUpdateMode; socketPath?: string }): void {
+  registerReleaseDiscovery(app, options.requireAdmin, options.mode === 'standalone' ? undefined : '')
   const socket = options.mode === 'standalone' && options.socketPath
   if (socket) {
     app.get('/api/v1/admin/update/status', { preHandler: options.requireAdmin }, async (_, reply) => {

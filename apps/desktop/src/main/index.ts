@@ -126,6 +126,8 @@ import {
   DESKTOP_UI_URL,
 } from './windows.js'
 import { desktopUpdateChannels, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
+import { scheduleChecks } from '@gugu/updater'
+import { desktopReleases } from './updater/releases.js'
 import { createDesktopUpdater } from './updater/index.js'
 import { developmentUpdate } from './updater/development.js'
 import { createElectronUpdateBackend } from './updater/electron.js'
@@ -1013,10 +1015,12 @@ else {
           undefined, root, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, owner, true),
       })
       scope.add(localSeed.stop)
+      const lab = !app.isPackaged && devUiUrl && !smoke
+        ? developmentUpdate(app.getAppPath(), app.getVersion(), fn => scope.add(fn)) : null
+      const releaseOrigin = process.env.GUGU_RELEASE_API_ORIGIN?.trim()
       const updater = createDesktopUpdater(
-        app.isPackaged && existsSync(join(resource, 'app-update.yml'))
-          ? createElectronUpdateBackend(() => useSystemProxy)
-          : devUiUrl && !smoke ? developmentUpdate(app.getAppPath(), app.getVersion(), fn => scope.add(fn)) : null,
+        lab ?? (!smoke && releaseOrigin ? desktopReleases(releaseOrigin, app.getVersion(), remoteFetch)
+          : app.isPackaged && existsSync(join(resource, 'app-update.yml')) ? createElectronUpdateBackend(() => useSystemProxy) : null),
         async () => {
           await closeDesktop()
           quitting = true
@@ -1028,8 +1032,10 @@ else {
           async message => { await dialog.showMessageBox({ type: 'info', message }) },
       )
       const updateStatus = (): DesktopUpdateStatus => ({ currentVersion: app.getVersion(), ...updater.status() })
-      if (updater.status().state !== 'disabled')
-        setTimeout(() => { if (!closing && updater.status().state === 'idle') void updater.check().catch(() => {}) }, 5000).unref()
+      const updateSchedule = updater.status().state === 'disabled' ? undefined : scheduleChecks(
+        silent => updater.check(silent), () => closing || suspended,
+      )
+      if (updateSchedule) scope.add(updateSchedule.stop)
       let installDialogOpen = false
       async function confirmUpdateInstall() {
         if (installDialogOpen || updater.status().state !== 'downloaded') return
@@ -1052,7 +1058,7 @@ else {
       }
       const handlers: import('./ipc/types.js').IpcHandlers = {
         [desktopUpdateChannels.command]: async command => {
-          if (command === 'check') await updater.check()
+          if (command === 'check') await (updateSchedule?.run() ?? updater.check())
           else if (command === 'download') await updater.download()
           else if (command === 'install') await confirmUpdateInstall()
           else if (command !== 'status') throw new DesktopError('invalid_request', '更新操作无效')
@@ -1361,7 +1367,7 @@ else {
       async function checkForUpdates() {
         try {
           if (updater.status().state !== 'downloaded') {
-            await updater.check()
+            await (updateSchedule?.run() ?? updater.check())
             if (updater.status().state !== 'available') {
               await dialog.showMessageBox({
                 message: '当前没有可用更新',
@@ -1446,6 +1452,7 @@ else {
           await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
+          updateSchedule?.wake()
           const session = await remoteSessionStore.read().catch(() => null)
           memorySync.setSession(session)
           syncEvents.start(session)

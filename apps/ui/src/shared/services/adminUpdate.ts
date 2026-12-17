@@ -23,3 +23,20 @@ export async function startAdminUpdate(id: string) {
   })
   if (response.status !== 202) throw new Error('更新未确认')
 }
+
+export interface ReleaseStatus {
+  current: string
+  state: 'disabled' | 'current' | 'available' | 'failed'
+  candidate?: { version: string; download_url: string; release_notes: string; sha256: string; size: number } | null
+}
+
+export async function readReleaseStatus(refresh: boolean): Promise<ReleaseStatus> {
+  const response = await useAdminStore().authFetch('/api/v1/admin/update/release' + (refresh ? '?refresh=1' : ''))
+  if (!response.ok) throw Error('版本查询失败')
+  const data: ReleaseStatus = await response.json()
+  if (data.candidate) {
+    const url = new URL(data.candidate.download_url)
+    if (url.protocol !== 'https:' || url.username || url.password) throw Error('下载地址无效')
+  }
+  return data
+}

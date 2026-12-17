@@ -1,22 +1,24 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
-import { startAdminUpdate, readAdminUpdateStatus, type UpdateStatus } from '@/services/adminUpdate'
+import { readReleaseStatus, type ReleaseStatus, startAdminUpdate, readAdminUpdateStatus, type UpdateStatus } from '@/services/adminUpdate'
 
 export function useAdminUpdates() {
   const { t } = useI18n()
   const status = ref<UpdateStatus | null>(null)
+  const release = ref<ReleaseStatus>()
   const loading = ref(false)
   const failed = ref(false)
 
-  async function loadStatus() {
+  async function loadStatus(refresh = true) {
     if (loading.value) return
     loading.value = true
     failed.value = false
     try {
-      status.value = await readAdminUpdateStatus()
-    } catch {
-      failed.value = true
+      const [deployment, discovery] = await Promise.allSettled([readAdminUpdateStatus(), readReleaseStatus(refresh)])
+      if (deployment.status === 'fulfilled') status.value = deployment.value
+      else failed.value = true
+      release.value = discovery.status === 'fulfilled' ? discovery.value : undefined
     } finally {
       loading.value = false
     }
@@ -35,6 +37,6 @@ export function useAdminUpdates() {
     finally { loading.value = false }
   }
 
-  onMounted(loadStatus)
-  return { status, loading, failed, loadStatus, start }
+  onMounted(() => loadStatus(false))
+  return { status, release, loading, failed, loadStatus, start }
 }

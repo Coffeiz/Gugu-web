@@ -1,7 +1,7 @@
-import { isProductVersion, updatePercent, type DesktopUpdateStatus } from '@gugu/updater'
+import { isProductVersion, updatePercent, type ReleaseInfo, type DesktopUpdateStatus } from '@gugu/updater'
 import { DesktopError } from '../core-host.js'
 
-// 签名恢复前仅允许主进程指定的官网地址，更新清单和渲染进程不能提供跳转目标。
+// 旧 Electron 渠道及开发测试源仅使用主进程指定的固定地址。
 export const desktopDownloadPage: string = ''
 
 export async function openDownloadPage(address: string, open: (url: string) => Promise<void>, notify: (message: string) => Promise<void>) {
@@ -15,6 +15,10 @@ export async function openDownloadPage(address: string, open: (url: string) => P
   }
 }
 
+interface ReleaseBackend {
+  check(): Promise<string | null>
+  candidate(): ReleaseInfo | null
+}
 export interface UpdateBackend {
   downloadOnly?: boolean
   check(): Promise<string | null>
@@ -22,9 +26,12 @@ export interface UpdateBackend {
   install(): void
 }
 // 两种构建只在检查更新的数据源上有区别，用户操作统一在这里选择策略。
-export function createDesktopUpdater(backend: UpdateBackend | null, stop: () => Promise<void>, onChange: () => void,
+export function createDesktopUpdater(backend: ReleaseBackend | UpdateBackend | null, stop: () => Promise<void>, onChange: () => void,
   open: (url: string) => Promise<void>, notify: (message: string) => Promise<void>) {
-  return new DesktopUpdater(backend, stop, onChange, () => openDownloadPage(desktopDownloadPage, open, notify))
+  return new DesktopUpdater(backend, stop, onChange, () => {
+    const address = backend && 'candidate' in backend ? backend.candidate()?.download_url : desktopDownloadPage
+    return openDownloadPage(address ?? '', open, notify)
+  })
 }
 
 export class DesktopUpdater {
@@ -33,7 +40,7 @@ export class DesktopUpdater {
   private progress?: number
   private pending?: Promise<void>
   constructor(
-    private backend: UpdateBackend | null,
+    private backend: ReleaseBackend | UpdateBackend | null,
     private stop: () => Promise<void>,
     private onChange: () => void = () => {},
     private manualDownload?: () => Promise<void>,
@@ -41,22 +48,26 @@ export class DesktopUpdater {
     this.state = backend ? 'idle' : 'disabled'
   }
   status() {
+    const info = this.backend && 'candidate' in this.backend ? this.backend.candidate() : null
     return {
+      ...(info && this.version === info.version ? { releaseNotes: info.release_notes } : {}),
       state: this.state,
-      ...(!this.manualDownload && this.backend?.downloadOnly ? { downloadOnly: true } : {}),
+      ...(!this.manualDownload && this.backend && 'downloadOnly' in this.backend && this.backend.downloadOnly ? { downloadOnly: true } : {}),
       ...(this.progress === undefined ? {} : { progress: this.progress }),
       ...(this.version ? { version: this.version } : {}),
     }
   }
-  check(): Promise<void> {
+  check(silent = false): Promise<void> {
     if (this.pending) return this.pending
     if (!this.backend || !['idle', 'available', 'failed'].includes(this.state))
       return Promise.reject(
         new DesktopError('update_unavailable', '当前版本未提供可用的更新通道'),
       )
-    this.state = 'checking'
-    this.version = undefined
-    this.onChange()
+    if (!silent) {
+      this.state = 'checking'
+      this.version = undefined
+      this.onChange()
+    }
     this.pending = this.backend
       .check()
       .then((version) => {
@@ -65,7 +76,7 @@ export class DesktopUpdater {
         this.state = version ? 'available' : 'idle'
       })
       .catch(() => {
-        this.state = 'failed'
+        if (!silent) this.state = 'failed'
         throw new DesktopError('update_failed', '更新检查失败，请稍后重试')
       })
       .finally(() => {
@@ -77,7 +88,7 @@ export class DesktopUpdater {
   download(): Promise<void> {
     if (this.pending)
       return Promise.reject(new DesktopError('update_busy', '更新流程正在进行'))
-    if (!this.backend || (this.state !== 'available' && !(this.backend.downloadOnly && this.state === 'downloaded')))
+    if (!this.backend || (this.state !== 'available' && !('downloadOnly' in this.backend && this.backend.downloadOnly && this.state === 'downloaded')))
       return Promise.reject(
         new DesktopError('update_unavailable', '没有已确认的可下载更新'),
       )
@@ -85,6 +96,7 @@ export class DesktopUpdater {
       this.pending = Promise.resolve().then(this.manualDownload).finally(() => { this.pending = undefined })
       return this.pending
     }
+    if (!('download' in this.backend)) return Promise.reject(new DesktopError('update_unavailable', '仅支持手动下载'))
     this.state = 'downloading'
     this.progress = 0
     this.onChange()
@@ -109,7 +121,7 @@ export class DesktopUpdater {
     return this.pending
   }
   async install(confirmed: boolean): Promise<void> {
-    if (this.manualDownload || !confirmed || !this.backend || this.backend.downloadOnly || this.state !== 'downloaded')
+    if (this.manualDownload || !confirmed || !this.backend || !('install' in this.backend) || this.backend.downloadOnly || this.state !== 'downloaded')
       throw new DesktopError('update_unavailable', '更新安装需要用户确认及已校验的下载制品')
     this.state = 'installing'
     this.onChange()

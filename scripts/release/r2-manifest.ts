@@ -1,11 +1,11 @@
-import { lstat, readdir, writeFile } from 'node:fs/promises'
+import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { digest } from '../../packages/updater/src/integrity.ts'
 import { parseManifest, releaseChannel } from '../../packages/updater/src/index.ts'
 import { checkRelease } from './version.ts'
 
-const [tag, directory, output] = process.argv.slice(2)
-if (!tag || !directory || !output) throw Error('需要发布标签、制品目录和清单路径')
+const [tag, directory, output, metadata] = process.argv.slice(2)
+if (!tag || !directory || !output || !metadata) throw Error('需要发布标签、制品目录、清单路径和发布信息')
 const { version, publishWeb, releaseTarget } = checkRelease('.', tag)
 const files = []
 for (const name of (await readdir(directory)).sort()) {
@@ -18,4 +18,7 @@ const manifest = parseManifest({ schema: 1, version, channel: releaseChannel(ver
 if (publishWeb !== files.some(file => file.name.endsWith('.tar'))
   || (releaseTarget !== 'web-host') !== files.some(file => file.name.endsWith('.exe')))
   throw Error('附件与发布目标不匹配')
-await writeFile(output, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' })
+const { publishedAt, body } = JSON.parse(await readFile(metadata, 'utf8'))
+if (typeof publishedAt !== 'string' || !Number.isFinite(Date.parse(publishedAt)) || typeof body !== 'string')
+  throw Error('发布信息无效')
+await writeFile(output, JSON.stringify({ ...manifest, published_at: publishedAt, release_notes: body.slice(0, 32000) }, null, 2) + '\n', { flag: 'wx' })

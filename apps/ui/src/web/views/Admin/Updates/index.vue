@@ -5,12 +5,29 @@
         <h2 class="page-title">{{ t('adminUpdateUi.title') }}</h2>
         <p class="page-desc">{{ t('adminUpdateUi.description') }}</p>
       </div>
-      <button class="icon-refresh" :disabled="loading" :title="t('adminUpdateUi.refresh')" @click="loadStatus">
+      <button class="icon-refresh" :disabled="loading" :title="t('adminUpdateUi.refresh')" @click="loadStatus()">
         <Icon name="action.refresh" size="sm" />
       </button>
     </header>
 
     <PageLoadingState v-if="loading && !status" />
+    <div v-if="release && status?.mode !== 'unknown'" class="scope-note deployment-note" role="status">
+      <strong>{{ t('pageUi.currentVersion') }} {{ release.current }}</strong>
+      <span v-if="release.state === 'disabled'">{{ t('pageUi.updateDisabled') }}</span>
+      <span v-else-if="release.state === 'failed'">{{ t('pageUi.updateFailed') }}</span>
+      <span v-else-if="release.state === 'current'">{{ t('pageUi.upToDate') }}</span>
+      <template v-else-if="release.candidate">
+        <a :href="release.candidate.download_url" rel="noreferrer" target="_blank">
+          {{ t('pageUi.downloadUpdate') }} · {{ release.candidate.version }} ({{ (release.candidate.size / 1048576).toFixed(1) }} MiB)
+        </a>
+        <span>SHA-256 · {{ release.candidate.sha256 }}</span>
+        <details v-if="release.candidate.release_notes">
+          <summary>{{ t('pageUi.releaseNotes') }}</summary>
+          <div class="release-notes">{{ release.candidate.release_notes }}</div>
+        </details>
+      </template>
+    </div>
+    <div v-else-if="!loading && status?.mode === 'standalone'" class="error-note">{{ t('pageUi.updateFailed') }}</div>
     <div v-if="status" class="scope-note deployment-note" role="status">
       <strong>{{ t(`adminUpdateUi.modes.${status.mode}`) }}</strong>
       <template v-if="'task' in status">
@@ -31,7 +48,7 @@ import PageLoadingState from '@/components/common/feedback/PageLoadingState.vue'
 import { useAdminUpdates } from './useAdminUpdates'
 
 const { t } = useI18n()
-const { status, failed, loading, loadStatus, start } = useAdminUpdates()
+const { status, release, failed, loading, loadStatus, start } = useAdminUpdates()
 </script>
 
 <style scoped>
@@ -39,7 +56,8 @@ const { status, failed, loading, loadStatus, start } = useAdminUpdates()
 .icon-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-glass); color: var(--content-secondary); cursor: pointer; }
 .icon-refresh:disabled { opacity: .5; cursor: default; }
 .scope-note, .error-note { padding: 11px 14px; border: 1px solid var(--panel-glass-border); border-radius: var(--radius-sm); background: var(--panel-glass-bg); color: var(--content-secondary); font-size: 12px; line-height: 1.55; }
-.deployment-note { display: flex; flex-direction: column; gap: var(--space-xs); }
+.deployment-note { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--space-xs); }
+.release-notes { white-space: pre-wrap; }
 .deployment-note strong { color: var(--content-primary); }
 .error-note { display: flex; flex-direction: column; gap: var(--space-xs); border-color: color-mix(in srgb, var(--status-danger) 32%, transparent); background: color-mix(in srgb, var(--status-danger) 8%, var(--panel-glass-bg)); color: var(--status-danger); }
 @media (max-width: 720px) { .updates-page { padding: calc(var(--space-lg) + var(--space-xs)) var(--space-lg); } }

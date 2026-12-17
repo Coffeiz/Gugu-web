@@ -78,6 +78,8 @@ RUN echo 'deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.or
 COPY --chmod=0644 apps/web-host/deploy/embedded.ts /app/apps/web-host/deploy/embedded.ts
 VOLUME ["/data", "/config"]
 CMD ["/usr/bin/tini", "--", "node", "apps/web-host/deploy/embedded.ts"]
+ARG GUGU_RELEASE_API_ORIGIN=""
+ENV GUGU_RELEASE_API_ORIGIN=$GUGU_RELEASE_API_ORIGIN
 ARG GUGU_VERSION=unknown
 ARG GUGU_REVISION=unknown
 LABEL org.opencontainers.image.version=$GUGU_VERSION \

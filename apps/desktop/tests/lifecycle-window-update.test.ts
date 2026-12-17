@@ -488,3 +488,20 @@ it.each([true, false])('开发和正式入口均只处理官网跳转，不启�
     expect(open).not.toHaveBeenCalled()
   }
 })
+
+it('桌面端通过公开版本服务发现新安装包，仅点击下载后在外部打开', async () => {
+  const { desktopReleases } = await import('../src/main/updater/releases.js')
+  const url = 'https://files.example.org/releases/v2.1.0/gugu-desktop-2.1.0-mac-arm64.dmg'
+  const open = vi.fn()
+  const backend = desktopReleases('https://api.example.org', '2.0.0', async () => Response.json({
+    platform: 'darwin-arm64', product: 'desktop', channel: 'stable', version: '2.1.0', download_url: url,
+    published_at: null, release_notes: '更新内容', size: 20, sha256: 'a'.repeat(64),
+  }), 'darwin-arm64')
+  const updater = createDesktopUpdater(backend, vi.fn(), vi.fn(), open, vi.fn())
+  await updater.check(true)
+  expect(updater.status()).toMatchObject({ state: 'available', version: '2.1.0', releaseNotes: '更新内容' })
+  expect(open).not.toHaveBeenCalled()
+  await updater.download()
+  expect(open).toHaveBeenCalledWith(url)
+  await expect(updater.install(true)).rejects.toMatchObject({ code: 'update_unavailable' })
+})

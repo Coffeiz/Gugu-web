@@ -120,7 +120,7 @@ const desktopBuildKey = fast ? fingerprintPaths([
   join(root, 'packages'),
   join(desktop, 'package.json'),
   join(root, 'pnpm-lock.yaml'),
-], toolchain + ':' + (process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '')) : ''
+], toolchain + ':' + (process.env.GUGU_RELEASE_API_ORIGIN?.trim() ?? '') + ':' + (process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '')) : ''
 await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
   join(desktop, 'dist/preload/index.cjs'),

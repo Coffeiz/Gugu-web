@@ -16,10 +16,10 @@ export function planRetention(keys: unknown, tag: string) {
     if (isProductVersion(version)) versions[releaseChannel(version)].add(version)
   }
   const expired: string[] = []
-  const indexes = (['stable', 'beta'] as const).flatMap(channel => {
+  const indexes = (['stable', 'beta'] as const).map(channel => {
     const sorted = [...versions[channel]].sort((a, b) => compareVersions(b, a))
     expired.push(...sorted.slice(limits[channel]))
-    return sorted.length ? [{ schema: 1, channel, versions: sorted.slice(0, limits[channel]) }] : []
+    return { schema: 1, channel, versions: sorted.slice(0, limits[channel]) }
   })
   return { indexes, expired }
 }

@@ -4,7 +4,7 @@
 
 ## 桌面签名待办
 
-签名就绪前，桌面开发版和正式版统一使用官网手动下载。恢复应用内更新的条件和步骤见[桌面更新备忘](../../apps/desktop/src/main/updater/README.md)。Web Host 不受影响。
+签名就绪前，桌面开发版和正式版由用户在外部浏览器手动下载。恢复应用内更新的条件和步骤见[桌面更新备忘](../../apps/desktop/src/main/updater/README.md)。Web Host 不受影响。
 
 ## 构建与测试
 
@@ -55,4 +55,8 @@ releases/v<版本>/<GitHub Release 附件名>
 - [WebHost 宿主工具](../../apps/web-host/scripts/update/README.md) 使用独立批准的补丁清单 SHA-256，要求 zstd 支持 `--patch-from`。基线和目标归档上限均为 1 GiB。`restore` 回调只在还原文件通过校验后运行，回调结束即清理临时目录。Docker 导入、备份和回滚由宿主工具与部署脚本负责。
 - Admin 使用 `parseDeltaState` 读取已批准任务，阶段为 ready、running、done 或 failed。服务端负责管理员鉴权及任务 ID 匹配。
 
-R2 索引目前用于发布归档。切换线上下载源需要部署对应的 Electron 渠道文件或经宿主批准的 WebHost 补丁。发布归档清单、Electron 清单和离线补丁清单各有独立用途。
+## 公共版本发现
+
+SaaS 从公开 R2 渠道索引中选取各平台最近的完整发布，读取清单的 `published_at`、`release_notes` 和制品摘要。旧清单缺少元数据时返回空时间和空说明。客户端调用 `discoverRelease` 查询 `GET /api/v1/releases/latest`，只发送产品、渠道和平台。正式版只查 stable，Beta 和 RC 同时查 beta 与 stable，按版本号选择高于当前版本的最高版本。同号正式版优先于 RC。
+
+`scheduleChecks` 启动 10 秒后首次执行，成功后间隔 6 小时。失败后等待 5 分钟，每次翻倍，最多 6 小时。手动检查立即执行，同一进程合并并发请求。桌面恢复时检查是否过期，宿主关闭时停止计时。版本发现不提交统计，不安装文件，也不生成宿主机差分授权。

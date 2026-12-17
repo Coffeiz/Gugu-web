@@ -8,6 +8,10 @@
           <span>{{ $t('pageUi.currentVersion') }} {{ status.currentVersion }}</span>
           <span v-if="status.version">{{ $t('pageUi.availableVersion') }} {{ status.version }}</span>
         </div>
+        <details v-if="status.releaseNotes" class="pm-field-hint">
+          <summary>{{ $t('pageUi.releaseNotes') }}</summary>
+          <div class="update-notes">{{ status.releaseNotes }}</div>
+        </details>
         <p v-if="status.downloadOnly" class="pm-field-hint">{{ $t('pageUi.testUpdateHint') }}</p>
         <p v-if="feedback || (message && !downloading)" class="pm-field-hint" role="status">{{ feedback || (message ? $t(message) : '') }}</p>
       </div>
@@ -31,6 +35,7 @@ const percent = computed(() => Math.round(status.value?.progress ?? 0))
 </script>
 
 <style scoped>
+.update-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
 .update-card {
   flex-wrap: wrap;
   padding: var(--space-sm) var(--space-md);

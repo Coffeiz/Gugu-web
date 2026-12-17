@@ -234,7 +234,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
-          node scripts/release/r2-manifest.ts "$TAG" release-assets "$RUNNER_TEMP/manifest.json"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json publishedAt,body > "$RUNNER_TEMP/release.json"
+          node scripts/release/r2-manifest.ts "$TAG" release-assets "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/release.json"
       - name: 按版本上传到 R2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
