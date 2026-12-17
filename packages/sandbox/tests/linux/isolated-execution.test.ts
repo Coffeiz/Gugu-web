@@ -116,3 +116,19 @@ test('真实 Linux PTY 传递目录句柄、输入与窗口尺寸，并在关闭
     assert.fail('关闭 PTY 后仍有沙盒进程')
   })
 })
+
+test('容器资源与进程隔离逐项校验，缺失限额时不能通过', async () => {
+  const { containerIsolationChecks } = await import('../../dist/linux/bubblewrap/command.js')
+  const files = new Map([
+    ['cpu.max', '200000 100000'], ['memory.max', '2147483648'], ['memory.swap.max', '0'], ['pids.max', '512'],
+    ['cgroup', '0::/'], ['status', 'NoNewPrivs: 1\nCapBnd: 0000000000000000\nSeccomp: 2'],
+  ])
+  const checks = () => containerIsolationChecks(path => files.get(path.split('/').at(-1)) ?? '')
+  assert.ok(Object.values(checks()).every(Boolean))
+  files.set('status', 'NoNewPrivs: 0\nCapBnd: 00000000a80425fb\nSeccomp: 2')
+  files.set('cpu.max', 'max 100000')
+  files.set('memory.max', 'max')
+  files.delete('memory.swap.max')
+  assert.deepEqual(checks(), { cpu: false, memory: false, swap: false, pids: true, cgroup: true,
+    noNewPrivileges: false, capabilities: false, seccomp: true })
+})

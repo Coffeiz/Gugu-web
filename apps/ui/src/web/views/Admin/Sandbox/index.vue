@@ -31,7 +31,7 @@
       </div>
       <SystemShellSetting v-if="statusLoaded" />
       <div class="config-row terminal-mode-row">
-        <div class="config-row-copy"><span>{{ t('adminSandbox.terminalMode') }}</span><small>{{ t('adminSandbox.terminalModeHint', { entry: terminalModeDraft !== 'entry_disabled' ? t('adminSandbox.enabled') : t('adminSandbox.disabled') }) }}</small></div>
+        <div class="config-row-copy"><span>{{ t('adminSandbox.terminalMode') }}</span><small>{{ t('adminSandbox.terminalModeHint', { entry: terminalEntryAvailable(status, terminalModeDraft) ? t('adminSandbox.enabled') : t('adminSandbox.disabled') }) }}</small></div>
         <AdminSelect
           :model-value="terminalModeDraft"
           :options="terminalModeOptions"
@@ -66,7 +66,7 @@ import SandboxRuntimeStatus from './components/SandboxRuntimeStatus.vue'
 import SystemShellSetting from './components/SystemShellSetting.vue'
 import SandboxNetworkPolicy from './components/SandboxNetworkPolicy.vue'
 import SandboxEgressControls from './components/SandboxEgressControls.vue'
-import { isOfflineOnly, type SandboxStatus } from './sandbox-status'
+import { isOfflineOnly, terminalEntryAvailable, type SandboxStatus } from './sandbox-status'
 import { useI18n } from 'vue-i18n'
 
 const adminStore = useAdminStore()
@@ -90,7 +90,7 @@ const terminalModeOptions = computed(() => [
 ])
 const statusLoaded = ref(false)
 const offlineOnly = computed(() => isOfflineOnly(status))
-const canEnable = computed(() => status.runtime_supported && status.sandbox_ready)
+const canEnable = computed(() => (status.runtime_supported && status.sandbox_ready) || status.pty_ready === true)
 function formatBytes(value: number) {
   if (value >= 1024 * 1024 * 1024) return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`
   return `${Math.round(value / (1024 * 1024))} MB`

@@ -46,7 +46,11 @@ function secret(name: string) {
 
 function start(command: string, args: string[], owner: typeof web, environment = local as NodeJS.ProcessEnv) {
   if (stopping) throw new Error('启动已取消')
-  const child = spawn(command, args, { ...owner, env: environment, stdio: 'inherit' })
+  // 初始化需要调整数据卷属主。Web 服务启动时单独清空能力边界和附加组，不影响数据库进程。
+  const child = owner === web
+    ? spawn('/usr/bin/setpriv', ['--bounding-set=-all', '--no-new-privs', '--clear-groups',
+        '--reuid=' + web.uid, '--regid=' + web.gid, '--', command, ...args], { env: environment, stdio: 'inherit' })
+    : spawn(command, args, { ...owner, env: environment, stdio: 'inherit' })
   services.push(child)
   child.once('error', () => void stop(1))
   child.once('exit', () => void stop(1))

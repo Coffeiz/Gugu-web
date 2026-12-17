@@ -1,3 +1,4 @@
+export { containerIsolationChecks } from './resource-scope.js'
 import { StringDecoder } from 'node:string_decoder'
 import { type BubblewrapLaunch } from './bubblewrap.js'
 import { spawnBubblewrap } from './resource-scope.js'

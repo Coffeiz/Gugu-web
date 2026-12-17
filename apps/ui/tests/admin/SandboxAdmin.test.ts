@@ -64,3 +64,12 @@ it('支持受控出站的后端继续提供代理表单和开关', async () => {
   expect(host.querySelector('input[type="url"]')).not.toBeNull()
   expect(host.querySelector('[aria-label="切换临时公网访问"]')).not.toBeNull()
 })
+
+it('交互终端探测失败时保留命令状态并展开隔离检查', async () => {
+  const { host } = await renderSandbox({ execution_backend: 'bubblewrap', pty_ready: false,
+    runtime_checks: { shell: true, pty: false, memory: true } })
+  expect(host.querySelector('details')?.open).toBe(true)
+  expect(host.textContent).toContain('部分可用')
+  expect(host.textContent).toContain('交互式终端（PTY）')
+  expect(host.textContent).toContain('Shell 命令')
+})

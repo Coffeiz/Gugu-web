@@ -20,16 +20,24 @@ function bubblewrapResourceScope(binary: string, args: readonly string[], enable
 }
 
 // 普通容器没有用户 systemd。先验证部署方实际施加的 cgroup v2 上限，再限制单进程资源。
-function checkContainerLimits() {
-  const read = (key: string) => readFileSync('/sys/fs/cgroup/' + key, 'utf8').trim()
-  const [quota = 0, period = 0] = read('cpu.max').split(/\s+/).map(Number)
-  const status = readFileSync('/proc/self/status', 'utf8')
-  const bounded = (value: number) => Number.isSafeInteger(value) && value > 0
-  if (!bounded(Number(read('memory.max'))) || !bounded(Number(read('pids.max')))
-    || read('memory.swap.max') !== '0' || !bounded(quota) || !bounded(period)
-    || readFileSync('/proc/self/cgroup', 'utf8').trim() !== '0::/'
-    || !/^NoNewPrivs:\s+1$/m.test(status) || !/^CapBnd:\s+0+$/m.test(status) || !/^Seccomp:\s+2$/m.test(status))
-    throw new Error('沙盒容器资源限制未就绪')
+export function containerIsolationChecks(read = (path: string) => readFileSync(path, 'utf8').trim()) {
+  const value = (path: string) => {
+    try { return read(path) } catch { return '' }
+  }
+  const limit = (name: string) => value('/sys/fs/cgroup/' + name)
+  const [quota = 0, period = 0] = limit('cpu.max').split(/\s+/).map(Number)
+  const status = value('/proc/self/status')
+  const bounded = (n: number) => Number.isSafeInteger(n) && n > 0
+  return {
+    cpu: bounded(quota) && bounded(period),
+    memory: bounded(Number(limit('memory.max'))),
+    swap: limit('memory.swap.max') === '0',
+    pids: bounded(Number(limit('pids.max'))),
+    cgroup: value('/proc/self/cgroup') === '0::/',
+    noNewPrivileges: /^NoNewPrivs:\s+1$/m.test(status),
+    capabilities: /^CapBnd:\s+0+$/m.test(status),
+    seccomp: /^Seccomp:\s+2$/m.test(status),
+  }
 }
 
 /** 两个入口共享句柄布局和隔离策略。过滤器打开失败或资源限制缺失时不启动子进程。 */
@@ -38,7 +46,8 @@ export function spawnBubblewrap(request: BubblewrapLaunch, scoped: boolean, dime
   const first = dimensions ? 4 : 3
   const { mounts, descriptors } = inheritBubblewrapMounts(request.mounts, first)
   const binary = dimensions ? '/usr/libexec/gugu-bubblewrap-pty' : '/usr/bin/bwrap'
-  if (container) checkContainerLimits()
+  if (container && !Object.values(containerIsolationChecks()).every(Boolean))
+    throw new Error('沙盒容器资源限制未就绪')
   const filter = container ? openSync('/usr/libexec/gugu-command.bpf', 'r') : undefined
   try {
     const args = bubblewrapArguments({ ...request, mounts }, container ? first + descriptors.length : undefined)

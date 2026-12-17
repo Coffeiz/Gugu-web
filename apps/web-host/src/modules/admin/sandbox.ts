@@ -15,12 +15,13 @@ import { normalizeMxcEgressProxyUrl } from '../terminals/sandbox/proxy.js'
 
 
 
-type ShellRuntimeDiagnostics = MxcDiagnostics & { executionBackend?: 'bubblewrap' }
+type ShellRuntimeDiagnostics = MxcDiagnostics & { executionBackend?: 'bubblewrap'; checks?: Record<string, boolean>; ptySupported?: boolean }
 
 type SandboxDisableSettings = {
   shellEnabled: boolean
   shellDangerousEnabled: boolean
   sandboxEnabled: boolean
+  ptyReady?: boolean
   sandboxReady: boolean
   sandboxReason?: string
   networkProfile: 'none' | 'egress'
@@ -54,6 +55,7 @@ export function registerSandboxDisableRoute(app: FastifyInstance, options: Sandb
 
 type SandboxEnableSettings = {
   sandboxEnabled: boolean
+  ptyReady?: boolean
   sandboxReady: boolean
   sandboxReason?: string
   networkProfile: 'none' | 'egress'
@@ -93,7 +95,7 @@ export function createSandboxRuntimeUpdater(path: string, lock: ConfigOverrideLo
 export function registerSandboxEnableRoute(app: FastifyInstance, options: SandboxEnableRouteOptions): void {
   app.post('/api/v1/admin/sandbox/enable', { preHandler: options.requireAdmin }, async (request, reply) => {
     const [settings, runtime] = await Promise.all([options.readSettings(), options.readiness()])
-    if (!runtime.supported || !settings.sandboxReady) {
+    if (!(runtime.supported && settings.sandboxReady || runtime.ptySupported && settings.ptyReady)) {
       return reply.code(409).send({ detail: settings.sandboxReason ?? runtime.reason ?? 'Shell 隔离执行环境尚未就绪' })
     }
     await options.updateEnabled(true)
@@ -185,6 +187,7 @@ type SandboxStatusSettings = {
   shellEnabled: boolean
   shellDangerousEnabled: boolean
   sandboxEnabled: boolean
+  ptyReady?: boolean
   sandboxReady: boolean
   sandboxReason?: string
   networkProfile: 'none' | 'egress'
@@ -209,7 +212,7 @@ export function projectSandboxStatus(settings: SandboxStatusSettings, runtime: S
         ? runtime.proxyEnforcementReason ?? runtime.reason ?? 'MXC 代理专用出站未就绪'
         : null)
   const egressAvailable = !direct && (settings.networkProfile !== 'egress' || (egressProxyConfigured && egressNetworkReady && !egressConfigError))
-  const state = !runtime.supported ? 'runtime_unavailable'
+  const state = !runtime.supported && !runtime.ptySupported ? 'runtime_unavailable'
     : settings.networkProfile === 'egress' && !egressAvailable ? 'egress_unready'
       : !settings.sandboxEnabled ? 'disabled' : 'ready'
   const message = state === 'runtime_unavailable' ? runtime.reason ?? (direct ? 'Bubblewrap 执行环境不可用' : 'MXC 执行环境不可用')
@@ -222,6 +225,7 @@ export function projectSandboxStatus(settings: SandboxStatusSettings, runtime: S
     shell_enabled: settings.shellEnabled,
     shell_dangerous_enabled: settings.shellDangerousEnabled,
     runtime_supported: runtime.supported,
+    ...(runtime.checks ? { runtime_checks: runtime.checks, pty_ready: settings.ptyReady } : {}),
     runtime_methods: [...runtime.methods],
     ...(direct ? { execution_backend: runtime.executionBackend } : {}),
     readiness_checked: runtime.checkAvailable,

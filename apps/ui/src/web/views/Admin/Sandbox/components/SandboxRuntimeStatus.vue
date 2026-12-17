@@ -17,6 +17,15 @@
         <div><span>{{ t('adminSandbox.dangerousShell') }}</span><strong>{{ status.shell_dangerous_enabled ? t('adminSandbox.enabled') : t('adminSandbox.disabled') }}</strong></div>
         <div v-if="!offlineOnly"><span>{{ t('adminSandbox.proxyOnlyEgress') }}</span><strong>{{ status.egress_network_ready ? t('adminSandbox.ready') : t('adminSandbox.unavailable') }}</strong></div>
       </div>
+      <details v-if="status.runtime_checks" class="runtime-checks" :open="failed">
+        <summary>{{ t('adminSandbox.checks') }}</summary>
+        <div class="status-grid">
+          <div v-for="(passed, key) in status.runtime_checks" :key="key">
+            <span>{{ t('adminSandbox.isolationCheck.' + key) }}</span>
+            <strong :class="{ 'check-failed': !passed }">{{ t(passed ? 'adminSandbox.ready' : 'adminSandbox.unavailable') }}</strong>
+          </div>
+        </div>
+      </details>
       <p v-if="!status.readiness_checked" class="status-note">{{ t('adminSandbox.readinessUnavailable') }}</p>
       <p v-if="status.state === 'egress_unready'" class="status-note">{{ status.egress_config_error }}</p>
     </div>
@@ -35,6 +44,7 @@ const props = defineProps<{
     shell_enabled: boolean
     shell_dangerous_enabled: boolean
     runtime_supported: boolean
+    runtime_checks?: Record<string, boolean>
     runtime_methods: string[]
     readiness_checked: boolean
     egress_network_ready: boolean
@@ -45,14 +55,19 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const headline = computed(() => props.offlineOnly && props.status.state === 'ready'
+const failed = computed(() => Object.values(props.status.runtime_checks ?? {}).includes(false))
+const headline = computed(() => failed.value ? t('adminSandbox.checkFailed') : props.offlineOnly && props.status.state === 'ready'
   ? t('adminSandbox.bubblewrapReady')
   : props.status.message || t('adminSandbox.readingRuntime'))
-const stateLabel = computed(() => props.status.state === 'ready' ? t('adminSandbox.ready')
+const stateLabel = computed(() => failed.value && props.status.state === 'ready' ? t('adminSandbox.partial') : props.status.state === 'ready' ? t('adminSandbox.ready')
   : props.status.state === 'disabled' ? t('adminSandbox.disabled') : t('adminSandbox.unavailable'))
 </script>
 
 <style scoped>
+.runtime-checks { margin-top: var(--space-md); font-size: var(--font-size-sm); }
+.runtime-checks summary { cursor: pointer; }
+.runtime-checks .status-grid { margin-top: var(--space-sm); }
+.runtime-checks .status-grid .check-failed { color: var(--status-danger); }
 .section-wrap { padding: calc(var(--space-lg) + var(--space-xs)) calc(var(--space-xl) + var(--space-md)) 0; }
 .section-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .section-label { color: var(--content-primary); font-size: 13px; font-weight: 600; }

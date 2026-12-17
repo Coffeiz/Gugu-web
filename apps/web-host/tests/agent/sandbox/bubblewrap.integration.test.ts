@@ -76,7 +76,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     const intents = createPostgresTrustedIntentStore(() => 'synthetic-shell-master', 1)
     let adminSystemEnabled = false
     const read = createAgentShellSnapshotReader(pool, core.db, async () => ({
-      shellEnabled: true, shellSystemEnabled: adminSystemEnabled, shellDangerousEnabled: true, sandboxEnabled: true, sandboxReady: true,
+      shellEnabled: true, shellSystemEnabled: adminSystemEnabled, shellDangerousEnabled: true, sandboxEnabled: true, sandboxReady: true, ptyReady: true,
       filesystemAuthorizationEnabled: true, networkProfile: 'none', terminalMode: 'auto', egressProxyUrl: undefined, egressProxyError: undefined,
     }))
     function registryFor(lease: ShellLease) {
