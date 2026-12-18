@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { RunIdentity } from '@gugu/core/agent'
-import type { ProviderConfig, ProviderRuntimeOptions } from '@gugu/core/providers'
+import { withChatReasoning, type ProviderConfig, type ProviderRuntimeOptions } from '@gugu/core/providers'
 import { resolveByokLlm } from './byok.js'
 import type { AgentUsageConfig } from '../run/usage.js'
 import { LlmCredentialUnavailable, type ByokCredential } from '../../byok/store.js'
@@ -28,7 +28,7 @@ export interface RecoverableProviderServices {
   decryptCredential(row: ByokCredential): string
   defaultBaseUrl(provider: string, format: string): string
 }
-type Binding = { v: 1; nonce: string; ownerId: string; sessionId: string; runId: string; modelRef: string; configVersion: string; credentialVersion: string; credentialId?: number | null; contextScopeKey: string; accessScopeHash: string }
+type Binding = { v: 1; effort?: string; nonce: string; ownerId: string; sessionId: string; runId: string; modelRef: string; configVersion: string; credentialVersion: string; credentialId?: number | null; contextScopeKey: string; accessScopeHash: string }
 export class RecoverableProviderVersionError extends Error {}
 function sign(payload: string, secret: string): Buffer { return createHmac('sha256', secret).update(payload).digest() }
 function decode(value: string, secret: string): Binding {
@@ -73,7 +73,7 @@ export function createReflectionModelScope(secret: string) {
 }
 
 /** recovery 必须来自已解密且验证 owner/run 的 checkpoint，不接受 HTTP 请求数据。 */
-export async function bindRecoverableProvider(identity: RunIdentity, services: RecoverableProviderServices, secret: string, signal: AbortSignal, recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, requestedCredentialId?: number | null): Promise<{ modelIdentity: string; contextScopeKey: string; accessScopeHash: string; contextWindow: number; usageConfig: AgentUsageConfig; resolve: ProviderRuntimeOptions['resolve']; release(): void }> {
+export async function bindRecoverableProvider(identity: RunIdentity, services: RecoverableProviderServices, secret: string, signal: AbortSignal, recovery?: { identity: RunIdentity; modelIdentity: string; accessScopeHash: string }, requestedCredentialId?: number | null, requestedEffort?: string): Promise<{ modelIdentity: string; contextScopeKey: string; accessScopeHash: string; contextWindow: number; usageConfig: AgentUsageConfig; resolve: ProviderRuntimeOptions['resolve']; release(): void }> {
   identity = { ...identity }
   if (!secret || !identity.ownerId || !identity.sessionId || !identity.runId) throw new Error('模型身份无效')
   signal.throwIfAborted()
@@ -104,10 +104,13 @@ export async function bindRecoverableProvider(identity: RunIdentity, services: R
       if (snapshot.credential) throw new LlmCredentialUnavailable()
       throw error
     }
+    const selected = withChatReasoning(config, previous ? previous.effort : requestedEffort)
+    const effort = selected === config ? undefined : selected.reasoning_effort
+    config = selected
     const contextWindow = Number(config.context_tokens)
     if (!Number.isSafeInteger(contextWindow) || contextWindow < 1) throw new Error('模型上下文长度无效')
     if (typeof config.model !== 'string' || !config.model.trim() || typeof config.provider !== 'string' || !config.provider.trim()) throw new Error('模型供应商配置无效')
-    const binding: Binding = previous ?? { v: 1, nonce: randomUUID(), ...identity, modelRef: snapshot.modelRef, configVersion: snapshot.configVersion, credentialVersion: snapshot.credentialVersion, credentialId: snapshot.credentialId, contextScopeKey: snapshot.contextScopeKey, accessScopeHash: snapshot.accessScopeHash }
+    const binding: Binding = previous ?? { v: 1, nonce: randomUUID(), ...identity, effort, modelRef: snapshot.modelRef, configVersion: snapshot.configVersion, credentialVersion: snapshot.credentialVersion, credentialId: snapshot.credentialId, contextScopeKey: snapshot.contextScopeKey, accessScopeHash: snapshot.accessScopeHash }
     const payload = Buffer.from(JSON.stringify(binding)).toString('base64url')
     const modelIdentity = recovery?.modelIdentity ?? `gugu-model-v1.${payload}.${sign(payload, secret).toString('base64url')}`
     let released = false

@@ -5,7 +5,7 @@ import { fileLibraryStateKeys } from './fileLibraryState'
 export const accountBoundaryEpoch = ref(0)
 
 const ACCOUNT_SCOPED_KEYS = [
-  'gugu_audio_file', 'gugu_last_bubble_id', 'gugu_reopen_resume',
+  'gugu_chat_reasoning', 'gugu_audio_file', 'gugu_last_bubble_id', 'gugu_reopen_resume',
   'gugu_session_id', 'gugu_last_session_id', 'mind-last-canvas-id',
   ...Object.values(fileLibraryStateKeys),
 ]

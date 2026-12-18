@@ -119,6 +119,8 @@
                 <span v-if="model.free" class="chat-model-free-tag">{{ t('chatComposer.freeModel') }}</span>
               </button>
             </template>
+            <ChatEffortSlider v-if="efforts.length > 1" :key="modelKey + ':' + modelChoice"
+              v-model="effortIndex" :efforts="efforts" />
           </template>
         </SelectPopup>
         <button v-if="voiceInputAvailable" class="att-btn" @click="onStartRecord" :title="t('chat.voiceInput')" :aria-label="t('chat.voiceInput')">
@@ -139,6 +141,8 @@
 </template>
 
 <script setup lang="ts">
+import ChatEffortSlider from './ChatEffortSlider.vue'
+import { useChatReasoning } from './useChatReasoning'
 import ContextMenu from '@/components/common/overlays/ContextMenu.vue'
 import type { SelectionSnapshot } from '../../selection/selectionDraft'
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -655,11 +659,11 @@ function onModelKeydown(event: KeyboardEvent) {
 const selectingModel = ref(false)
 const modelsLoaded = ref(false)
 let pendingModelSelection: Promise<boolean> | undefined
-type ModelOption = { value: string; label: string; free?: boolean }
+type ModelOption = { value: string; label: string; free?: boolean; reasoningEfforts?: string[] }
 const modelCatalog = inject(chatModelCatalogKey)
 const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(props.sessionId)
 const catalogModels = ref<ModelOption[]>(initialCatalog?.items.map(item => ({
-  value: item.id, label: item.model, free: item.free,
+  value: item.id, label: item.model, free: item.free, reasoningEfforts: item.reasoningEfforts,
 })) ?? [])
 const catalogDefaultId = ref(initialCatalog?.defaultId === 'platform' ? '' : initialCatalog?.defaultId ?? '')
 const supportsServerDefault = modelCatalog?.supportsServerDefault === true
@@ -726,6 +730,10 @@ const modelChoice = computed({
     })()
   },
 })
+const { options: efforts, index: effortIndex, effortFor, captureDraft } = useChatReasoning(
+  () => modelAccount.value, () => props.sessionId,
+  () => catalogModels.value.find(item => item.value === modelChoice.value), key => t(key),
+)
 const draftModelId = ref<string>()
 let modelLoadRevision = 0
 async function refreshModels() {
@@ -741,7 +749,7 @@ async function refreshModels() {
     function applyCatalog(catalog: typeof result) {
       if (revision !== modelLoadRevision || key !== modelKey.value) return false
       catalogDefaultId.value = storedId === 'platform' ? '' : storedId ?? catalog.defaultId ?? ''
-      catalogModels.value = catalog.items.map(item => ({ value: item.id, label: item.model, free: item.free }))
+      catalogModels.value = catalog.items.map(item => ({ value: item.id, label: item.model, free: item.free, reasoningEfforts: item.reasoningEfforts }))
       modelsLoaded.value = true
       return true
     }
@@ -780,6 +788,7 @@ onUnmounted(() => {
 })
 
 defineExpose({
+  effortFor, captureDraft,
   pendingModelSelection: () => pendingModelSelection,
   draftModelId: () => draftModelId.value,
   saveDraftModel: (sessionId: number, id: string) => modelCatalog?.select(sessionId, id === 'platform' ? null : id),

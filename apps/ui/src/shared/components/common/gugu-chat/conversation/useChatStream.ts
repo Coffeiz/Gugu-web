@@ -78,7 +78,7 @@ export interface ChatRunAccess {
   createSession: (title: string, greeting?: string) => Promise<{ id: number }>
   resume: (id: number, runId: string, signal: AbortSignal) => ReadableStream<Uint8Array>
   send: (input: {
-    id: number; text: string; clientMessageId: string; modelId?: string
+    id: number; text: string; clientMessageId: string; modelId?: string; reasoningEffort?: string
     attachments: ChatFile[]; references: ChatReference[]; queueClaim?: { key: number; token: string }
   }, signal: AbortSignal) => ReadableStream<Uint8Array>
 }
@@ -771,14 +771,15 @@ export function useChatStream(options: {
     clientMessageId: string,
     modelId: string | undefined,
   ) {
+    const reasoningEffort = options.composerRef.value?.effortFor?.(sessionId, modelId)
     let stream: ReadableStream<Uint8Array>
     if (options.runAccess) {
-      stream = options.runAccess.send({ id: sessionId, text, clientMessageId, modelId, attachments, references,
+      stream = options.runAccess.send({ id: sessionId, text, clientMessageId, modelId, reasoningEffort, attachments, references,
         ...(claimToken ? { queueClaim: { key: itemKey, token: claimToken } } : {}),
       }, new AbortController().signal)
     } else {
       const res = await (options.httpStream ?? chatHttpStream).send({
-        text, clientMessageId, sessionId, queueId, itemKey, claimToken, attachments, references,
+        text, clientMessageId, sessionId, queueId, itemKey, claimToken, attachments, references, reasoningEffort,
       })
       if (isUnauthorizedResponse(res)) return
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -825,6 +826,8 @@ export function useChatStream(options: {
       if (!isQueuedDispatch && (!saved || viewGeneration !== options.getViewGeneration())) return
     }
     const draftModelId = targetSessionId == null ? options.composerRef.value?.draftModelId?.() : undefined
+    const reasoningEffort = options.composerRef.value?.effortFor?.(targetSessionId, queuedModelId)
+    const saveEfforts = targetSessionId == null ? options.composerRef.value?.captureDraft?.() : undefined
     const modelId = queuedModelId
     const queueId = queuedQueueId || queueIdForSession(targetSessionId)
     const queuedIdentity = queuedItemKey !== undefined ? `${queueId}:${queuedItemKey}` : ''
@@ -968,6 +971,7 @@ export function useChatStream(options: {
           const title = text.slice(0, 48) || i18n.global.t('chatUi.newConversation')
           const created = await runAccess.createSession(title, greetingForSession || undefined)
           ownerSid = created.id
+          saveEfforts?.(ownerSid)
           if (draftModelId) await options.composerRef.value?.saveDraftModel?.(created.id, draftModelId)
           if (viewGeneration === options.getViewGeneration() && sessionId.value == null) options.bindNewSessionId(created.id)
           await options.fetchSessions()
@@ -975,12 +979,12 @@ export function useChatStream(options: {
         if (ownerSid == null) throw new Error('会话创建失败')
         runSessionIds.set(requestController, ownerSid)
         streamBody = runAccess.send({
-          id: ownerSid, text, clientMessageId, modelId, attachments: atts, references: refs,
+          id: ownerSid, text, clientMessageId, modelId, reasoningEffort, attachments: atts, references: refs,
           ...(queuedItemKey !== undefined && queuedClaimToken ? { queueClaim: { key: queuedItemKey, token: queuedClaimToken } } : {}),
         }, requestController.signal)
       } else {
         const res = await (options.httpStream ?? chatHttpStream).send({
-          text, clientMessageId, sessionId: ownerSid, queueId, itemKey: queuedItemKey,
+          text, clientMessageId, sessionId: ownerSid, reasoningEffort, queueId, itemKey: queuedItemKey,
           claimToken: queuedClaimToken, attachments: atts, references: refs,
           greeting: greetingForSession,
           ...(draftModelId ? { credentialId: draftModelId === 'platform' ? null : Number(draftModelId) } : {}),
@@ -1000,6 +1004,7 @@ export function useChatStream(options: {
 
       resolvedSid = ownerSid
       const r = await consumeStream(streamBody.getReader(), ownerSid, viewGeneration, (_acceptedSessionId, timelineOrder, userMessageId) => {
+        if (!runAccess) saveEfforts?.(_acceptedSessionId)
         if (userMessageId && _acceptedSessionId === sessionId.value
           && viewGeneration === options.getViewGeneration() && previousQuestions.size) {
           // 正文已被宿主接收，收起发送前的问答表单，保留本轮新问题和历史结果。

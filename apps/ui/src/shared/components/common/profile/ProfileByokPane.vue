@@ -89,7 +89,7 @@
               <ModelPicker v-model="editors[item.id].model" :models="modelOptions" :open="modelMenuOpen && editor?.id === item.id" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="setActiveEditor(item.id); fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
               </template>
               <input v-if="editors[item.id].capability === 'embedding'" v-model.number="editors[item.id].dimensions" class="form-input" type="number" min="0" step="1" :placeholder="t('profileByokUi.dimensionsOptional')" />
-              <template v-if="editors[item.id].capability === 'llm'"><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div><AdminSelect v-model="editors[item.id].thinking_mode" :options="thinkingOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(editors[item.id], $event)" /><div v-if="usesGenericThinkingToggle(editors[item.id])" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div></div><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div><div class="byok-budget-grid"><input v-model.number="editors[item.id].context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" /><input v-model.number="editors[item.id].max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" /></div></div></template>
+              <template v-if="editors[item.id].capability === 'llm'"><div v-if="showThinkingToggle(editors[item.id])" class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div><AdminSelect v-model="editors[item.id].thinking_mode" :options="thinkingOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(editors[item.id], $event)" /><div v-if="usesGenericThinkingToggle(editors[item.id])" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div></div><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div><div class="byok-budget-grid"><input v-model.number="editors[item.id].context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" /><input v-model.number="editors[item.id].max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" /></div></div></template>
               <div v-if="editors[item.id].capability === 'llm' && providerWebSearchAvailable(editors[item.id])" class="byok-subsection"><div class="setting-choice-row"><div class="setting-choice-row__copy"><div class="byok-subsection-title">{{ t('llmExtraUi.webSearch') }}</div><div class="byok-subsection-hint">{{ editors[item.id].provider === 'minimax' ? t('llmExtraUi.minimaxWebSearchHint') : t('llmExtraUi.webSearchHint') }}</div></div><div class="setting-choice-row__options"><ToggleSwitch :model-value="editors[item.id].web_search_enabled" :aria-label="t('llmExtraUi.webSearch')" @update:model-value="editors[item.id].web_search_enabled = $event" /></div></div></div>
               <MultimodalCapabilities v-if="editors[item.id].capability === 'llm'" :model="editors[item.id]" :dims="localizedMediaDimensions" :probe-label="t('profileByokUi.detect')" :probing-label="t('profileByokUi.detecting')" :title="t('profileByokUi.multimodal')" :probing="mediaTesting" @probe="probeMedia" />
             </div>
@@ -129,7 +129,7 @@
           </template>
           <input v-if="newEditor.capability === 'embedding'" v-model.number="newEditor.dimensions" class="form-input" type="number" min="0" step="1" :placeholder="t('profileByokUi.dimensionsOptional')" />
           <template v-if="newEditor.capability === 'llm'">
-            <div class="byok-subsection">
+            <div v-if="showThinkingToggle(newEditor)" class="byok-subsection">
               <div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div>
               <AdminSelect v-model="newEditor.thinking_mode" :options="thinkingOptionsFor(newEditor)" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(newEditor, $event)" />
               <div v-if="usesGenericThinkingToggle(newEditor)" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div>
@@ -391,6 +391,11 @@ function thinkingOptionsFor(draft: Pick<Editor, 'provider' | 'model' | 'api_form
     capabilityIdentityFor(draft),
     t,
   )
+}
+// 强度档位由聊天按会话选择；仅能开关思考的模型仍允许配置开关。
+function showThinkingToggle(draft: Editor) {
+  const options = thinkingOptionsFor(draft)
+  return options.length > 1 && options.every(option => ['default', 'adaptive', 'disabled'].includes(option.value))
 }
 function usesGenericThinkingToggle(draft: Pick<Editor, 'provider' | 'model' | 'api_format' | 'base_url' | 'ollama_mode' | 'ollama_api_mode' | 'local_runtime'>) {
   return capabilitySnapshot.value?.generic_thinking_toggle_supported === true

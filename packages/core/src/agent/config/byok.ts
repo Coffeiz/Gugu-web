@@ -1,3 +1,4 @@
+import { chatReasoningOptions } from '../providers/registry.js'
 import { dataContext } from '../../contracts/index.js'
 
 export interface ByokEnvelope { readonly encrypted_value: string; readonly nonce: string; readonly encrypted_data_key: string; readonly key_version: number }
@@ -28,6 +29,7 @@ export function createByokListService(ports: {
       })
     } catch { status = 'needs_reconfigure' }
     return { enabled: true as const, status, items: rows.map(row => ({
+      ...(row.capability === 'llm' ? chatReasoningOptions({ provider: row.provider, model: row.model, api_format: row.api_format, base_url: row.base_url }) : {}),
       id: row.id, provider: row.provider, api_format: row.api_format, capability: row.capability,
       base_url: row.base_url, model: row.model, max_tokens: row.max_tokens, dimensions: row.dimensions,
       context_tokens: row.context_tokens, thinking: row.thinking, reasoning_effort: row.reasoning_effort,

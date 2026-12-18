@@ -14,6 +14,7 @@ export interface ChatHttpStreamAccess {
     attachments: ChatFile[]
     references: ChatReference[]
     credentialId?: number | null
+    reasoningEffort?: string
     greeting?: string
   }, signal?: AbortSignal): Promise<Response>
   resume(sessionId: number, runId: string | undefined, signal: AbortSignal): Promise<Response>
@@ -28,6 +29,7 @@ export const chatHttpStream: ChatHttpStreamAccess = {
       headers: { 'Content-Type': 'application/json', 'X-Client-Id': CLIENT_ID, ...getCsrfHeaders() },
       body: JSON.stringify({
         message: text,
+        ...(input.reasoningEffort && { reasoning_effort: input.reasoningEffort }),
         client_message_id: clientMessageId,
         locale: getLocale(),
         session_id: sessionId,

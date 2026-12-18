@@ -14,6 +14,7 @@ export const byokSummary = fields.extend({
   capability: byokCapability,
   enabled: z.boolean(),
   has_value: z.boolean(),
+  reasoningEfforts: z.array(z.string()).optional(),
 })
 export const byokList = z.object({
   enabled: z.literal(true),

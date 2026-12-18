@@ -1,5 +1,5 @@
 export type * from './contracts.js'
-export { adapterFor, capabilitySnapshot, providerSelection } from './registry.js'
+export { adapterFor, chatReasoningOptions, withChatReasoning, capabilitySnapshot, providerSelection } from './registry.js'
 export { ProviderRuntime, connectProviderHarness, connectProviderHarnessWithContextFactory } from './runtime.js'
 export type { ProviderContinuationStore, ProviderRuntimeOptions, ProviderContextFactoryInput, ProviderFactoryContext } from './runtime.js'
 export { ProviderError, providerErrorMessage, classifyProviderError } from './errors.js'

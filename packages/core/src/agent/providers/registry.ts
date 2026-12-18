@@ -60,3 +60,16 @@ export function capabilitySnapshot(config: ProviderConfig) {
     ...policy.capabilities(config), overrides: capabilityOverrides(config),
   }
 }
+
+// 聊天只开放当前协议明确支持的分档，不把开关模拟成强度。
+export function chatReasoningOptions(config: ProviderConfig) {
+  const caps = capabilitySnapshot(config)
+  const efforts = caps.reasoning_efforts.filter(value => value !== 'none')
+  return efforts.length && (!caps.reasoning_modes.length || caps.reasoning_modes.includes('adaptive'))
+    ? { reasoningEfforts: efforts } : {}
+}
+
+export function withChatReasoning(config: ProviderConfig, effort: unknown): ProviderConfig {
+  if (typeof effort !== 'string' || !chatReasoningOptions(config).reasoningEfforts?.includes(effort)) return config
+  return { ...config, thinking: 'adaptive', reasoning_effort: effort }
+}

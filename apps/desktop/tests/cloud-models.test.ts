@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { RemoteSession } from '@gugu/auth/contracts'
+import { providerSelection, withChatReasoning, chatReasoningOptions } from '@gugu/core/providers'
 import { createDesktopCloudModels } from '../src/main/agent/cloud/models.js'
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/agent/model.js'
 import { createWebSearchTool } from '#core-source/agent/tools/search/index.js'
@@ -15,6 +16,24 @@ const token = 'a'.repeat(43)
 const path = '/api/v1/desktop/inference/v1/messages'
 
 describe('桌面咕咕云模型', () => {
+  it.each([
+    ['openai', 'gpt-5', 'responses', { reasoning: { effort: 'low' } }],
+    ['anthropic', 'claude-opus-4-6', 'anthropic', { output_config: { effort: 'low' } }],
+  ] as const)('托管 %s 按厂商档位发送，保留网关地址和管理端默认值', async (provider, model, api_format, expected) => {
+    const session: RemoteSession = { provider: 'managed', origin, accountId, token }
+    const cloud = createDesktopCloudModels({ read: async () => session }, async () => Response.json({ models: [{
+      id: presetId, name: 'Example', provider, model, api_format, context_tokens: 4096, max_tokens: 128, thinking_mode: 'high',
+    }] }))
+    const { items: [entry] } = await cloud.list()
+    expect(entry!.reasoningEfforts).toContain('low')
+    const { config } = await cloud.resolve(entry!.id)
+    expect(chatReasoningOptions({ ...config, managed_reasoning: false })).toEqual({})
+    const selected = providerSelection(withChatReasoning(config, 'low'))
+    expect(selected.policy.parameters(selected.config, api_format, 'chat')).toMatchObject(expected)
+    expect(selected.config.base_url).toBe(origin + '/api/v1/desktop/inference/v1')
+    expect(config.reasoning_effort).toBe('high')
+  })
+
   it('复用目录请求，后台更新期间先显示同一账号的缓存', async () => {
     const session: RemoteSession = { provider: 'managed', origin, accountId, token }
     const entry = {

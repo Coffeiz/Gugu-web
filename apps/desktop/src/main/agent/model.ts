@@ -9,7 +9,7 @@ import { constants } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DesktopAgentModel, DesktopAgentModelList, DesktopAgentModelOptions } from '@gugu/core/desktop'
-import { capabilitySnapshot, completeStandaloneText, listProviderModels, normalizedApiKey, ProviderError, providerErrorMessage, supportsProviderSearch, type ProviderConfig } from '@gugu/core/providers'
+import { chatReasoningOptions, capabilitySnapshot, completeStandaloneText, listProviderModels, normalizedApiKey, ProviderError, providerErrorMessage, supportsProviderSearch, type ProviderConfig } from '@gugu/core/providers'
 import { createByokMediaCapabilityProbeRunner } from '@gugu/core/providers/media-probe'
 import { createNodeProviderTransport, desktopModelTransportOptions } from '@gugu/core/providers/node'
 import { createEncryptedDesktopStore } from '../auth/store.js'
@@ -300,7 +300,7 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
       const cloudCatalog = await cloud?.list(waitForRefresh)
       return {
         defaultId: await currentModelId(state),
-        items: [...listSummary(state).items, ...(cloudCatalog?.items ?? [])],
+        items: [...state.items.map(({ id, preset }) => ({ id, ...summary(preset), ...chatReasoningOptions(providerConfig(preset)) })), ...(cloudCatalog?.items ?? [])],
         ...(cloudCatalog?.refreshing ? { refreshing: true as const } : {}),
       }
     },

@@ -10,18 +10,18 @@ const model = { id: 1, capability: 'speech_to_text', provider: 'deepseek', model
 const state = (selected: boolean, enabled = !selected) => ({
   items: [{ ...model, enabled }], cloudVoice: { selected },
 })
-const deviceApi = { list: vi.fn(), selectCloudVoice: vi.fn(), selectCloudImage: vi.fn(), update: vi.fn(), create: vi.fn(), testPreview: vi.fn(), modelsPreview: vi.fn() }
+const deviceApi = { capabilities: vi.fn(), list: vi.fn(), selectCloudVoice: vi.fn(), selectCloudImage: vi.fn(), update: vi.fn(), create: vi.fn(), testPreview: vi.fn(), modelsPreview: vi.fn() }
 
 let app: ReturnType<typeof createApp>
 let root: HTMLDivElement
 
-async function mountPane() {
+async function mountPane(capability?: string) {
   root = document.createElement('div')
   document.body.appendChild(root)
-  app = createApp(ProfileByokPane, { deviceApi })
+  app = createApp(ProfileByokPane, { deviceApi, capability })
   app.use(i18n)
   app.mount(root)
-  await vi.waitFor(() => expect(root.textContent).toContain(model.model))
+  await vi.waitFor(() => expect(root.textContent).toContain(capability === 'llm' ? 'MiniMax-M4' : model.model))
 }
 
 function button(container: ParentNode, label: string) {
@@ -226,4 +226,22 @@ it('方舟表单只通过获取列表选择 API 返回的模型', async () => {
   button(list, `Doubao-Seedream-5.0-flash · ${listed}`).click()
   await nextTick()
   expect(dialog.querySelector<HTMLInputElement>('input[aria-label^="模型 ID"]')?.value).toBe(listed)
+})
+
+it.each([true, false])('个人模型配置只保留纯开关，支持强度档位=%s', async hasLevels => {
+  deviceApi.list.mockResolvedValue({ items: [model, {
+    id: 2, capability: 'llm', provider: 'minimax', model: 'MiniMax-M4', api_format: 'anthropic',
+    base_url: '', enabled: true, thinking: null, reasoning_effort: null,
+  }] })
+  deviceApi.capabilities.mockResolvedValue({
+    selectable_api_formats: ['anthropic'], default_api_format: 'anthropic',
+    reasoning_modes: ['disabled', 'adaptive'], supports_adaptive_thinking: true,
+    reasoning_efforts: hasLevels ? ['low', 'high'] : [],
+  })
+  await mountPane('llm')
+  const card = [...root.querySelectorAll('.byok-card')].find(item => item.textContent?.includes('MiniMax-M4'))!
+  button(card, '编辑').click()
+  await vi.waitFor(() => expect(deviceApi.capabilities).toHaveBeenCalled())
+  await nextTick()
+  expect(root.querySelector('.byok-editor')?.textContent?.includes(i18n.global.t('profileByokUi.thinkingIntensity'))).toBe(!hasLevels)
 })

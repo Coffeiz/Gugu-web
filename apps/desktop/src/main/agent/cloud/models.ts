@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
 import type { RemoteCreditBalances, RemoteSession } from '@gugu/auth/contracts'
-import type { ProviderConfig } from '@gugu/core/providers'
+import { chatReasoningOptions, type ProviderConfig } from '@gugu/core/providers'
 import { cloudModelPresetId, cloudSearchUrl, cloudObjectUploadUrl, cloudVideoUploadUrl, desktopCloudInferencePath } from '@gugu/core/desktop/model-transport'
 import { DesktopError } from '../../core-host.js'
 
@@ -36,7 +36,7 @@ export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSessi
           !Number.isSafeInteger(context_tokens) || !Number.isSafeInteger(max_tokens) ||
           max_tokens < 1 || context_tokens < max_tokens) return []
       const config: ProviderConfig = {
-        provider, api_format, base_url: session.origin + root, model, timeout_ms: 120_000,
+        provider, api_format, managed_reasoning: true, base_url: session.origin + root, model, timeout_ms: 120_000,
         context_tokens, max_tokens, web_search_enabled: web_search_enabled === true,
         cloud_url_media: Array.isArray(url_media) ? url_media.filter(kind => kind === 'image' || kind === 'video') : [],
         image: image === true, audio: audio === true, video: video === true,
@@ -138,7 +138,7 @@ export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSessi
       const models = background ? target.models : (await update ?? target.models)
       if (!background && await currentCatalog() !== target) return { items: [] }
       return {
-        items: (models ?? []).map(({ id, name, free }) => ({ id, free, model: '咕咕云 · ' + name })),
+        items: (models ?? []).map(({ id, name, free, config }) => ({ id, free, ...chatReasoningOptions(config), model: '咕咕云 · ' + name })),
         ...(background && target.pending ? { refreshing: true as const } : {}),
       }
     },

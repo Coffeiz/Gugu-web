@@ -12,7 +12,7 @@ function reasoning(config: ProviderConfig, protocol: string): ReasoningCapabilit
   if (protocol !== 'anthropic') return DEFAULT_REASONING
   let hostname: string
   try { hostname = new URL(config.base_url || 'https://api.anthropic.com/v1').hostname } catch { return DEFAULT_REASONING }
-  if (hostname !== 'api.anthropic.com') return DEFAULT_REASONING
+  if (!config.managed_reasoning && hostname !== 'api.anthropic.com') return DEFAULT_REASONING
   const model = config.model.trim().toLowerCase()
   let efforts: readonly string[] = []
   if (model.startsWith('claude-opus-5')) efforts = ['low', 'medium', 'high', 'xhigh', 'max']

@@ -12,7 +12,7 @@ function official(config: ProviderConfig): boolean {
   try { return new URL(config.base_url || 'https://api.openai.com/v1').hostname === 'api.openai.com' } catch { return false }
 }
 export function openaiReasoningCapabilities(config: ProviderConfig, protocol: string): ReasoningCapabilities {
-  if (!official(config) || !['openai', 'responses'].includes(protocol)) return DEFAULT_REASONING
+  if ((!config.managed_reasoning && !official(config)) || !['openai', 'responses'].includes(protocol)) return DEFAULT_REASONING
   const model = config.model.trim().toLowerCase()
   const efforts = model.startsWith('gpt-5-pro') ? ['high']
     : model.startsWith('gpt-5.6') ? ['none', 'low', 'medium', 'high', 'xhigh', 'max']

@@ -19,6 +19,7 @@ export function configuredResponsesInput(config: ProviderConfig, audioFormats: r
 }
 
 export function genericThinkingToggleSupported(config: ProviderConfig, protocol: ProviderProtocol): boolean {
+  if (config.managed_reasoning === true) return false
   const provider = (config.provider ?? '').toLowerCase()
   let hostname = ''
   try { hostname = new URL(config.base_url ?? '').hostname.toLowerCase() } catch { /* 未配置地址按官方默认能力处理。 */ }

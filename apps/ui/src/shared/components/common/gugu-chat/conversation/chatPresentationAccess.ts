@@ -9,11 +9,11 @@ export interface ChatModelCatalog {
   read(sessionId: number): Promise<string | null>
   snapshot?(sessionId: number | null | undefined): {
     defaultId: string | null
-    items: Array<{ id: string; model: string; free?: boolean }>
+    items: Array<{ id: string; model: string; free?: boolean; reasoningEfforts?: string[] }>
   } | undefined
   list: (waitForRefresh?: boolean) => Promise<{
     defaultId?: string | null
-    items: Array<{ id: string; model: string; free?: boolean }>
+    items: Array<{ id: string; model: string; free?: boolean; reasoningEfforts?: string[] }>
     refreshing?: true
   }>
 }
