@@ -660,3 +660,123 @@ it('聊天中的本机文件链接转成应用内动作，浏览器不会直接�
   expect(link?.getAttribute('href')).toBe('gugu://resolve-library-link/' + encodeURIComponent(url))
   expect(link?.hasAttribute('target')).toBe(false)
 })
+
+it('推理滑块按会话和模型独立记忆，默认继承，未提供档位时隐藏', async () => {
+  const state = reactive({ sessionId: 51 })
+  const stored = new Map<number, string>()
+  const { app, host, composer } = mountComposer({
+    selectionKey: 'test:reasoning', read: async sid => stored.get(sid) ?? 'a',
+    select: async (sid, id) => { stored.set(sid, id ?? 'a') },
+    list: async () => ({ items: ['a', 'b', 'c'].map(id => ({
+      id, model: id, reasoningEfforts: id === 'c' ? undefined : ['low', 'high'],
+    })) }),
+  }, [], state)
+  const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.global.t('chatComposer.model') + '"]')!
+  async function open() {
+    await vi.waitFor(() => expect(trigger()?.disabled).toBe(false))
+    trigger().click()
+    await nextTick()
+    return document.querySelector<HTMLInputElement>('input[type=range]')
+  }
+  async function select(id: string) {
+    const item = [...document.querySelectorAll<HTMLButtonElement>('.chat-composer-option')].find(b => b.textContent?.trim() === id)!
+    item.click()
+    await vi.waitFor(() => expect(trigger()?.textContent?.trim()).toBe(id))
+  }
+  try {
+    const slider = (await open())!
+    expect(slider.value).toBe('0')
+    const levels = document.querySelectorAll<HTMLButtonElement>('.effort-labels button')
+    expect([...levels].map(button => button.textContent?.trim())).toEqual(['effortDefault', 'low', 'high'].map(
+      key => i18n.global.t(key === 'effortDefault' ? 'chatComposer.effortDefault' : 'profileByokUi.' + key)))
+    levels[1].click()
+    await nextTick()
+    expect(slider.value).toBe('1')
+    expect(levels[1].getAttribute('aria-pressed')).toBe('true')
+    const track = slider.previousElementSibling!
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 20))
+    const scale = slider.parentElement!
+    scale.setPointerCapture = vi.fn()
+    const pointer = (name: string, x: number) => scale.dispatchEvent(Object.assign(
+      new MouseEvent(name, { bubbles: true, clientX: x }), { pointerId: 1 }))
+    pointer('pointerdown', 100)
+    pointer('pointermove', 149)
+    await nextTick()
+    expect(levels[1].getAttribute('aria-pressed')).toBe('true')
+    pointer('pointermove', 151)
+    await nextTick()
+    expect(levels[2].getAttribute('aria-pressed')).toBe('true')
+    expect(composer.value?.effortFor()).toBe('low')
+    pointer('pointerup', 160)
+    await nextTick()
+    expect(composer.value?.effortFor()).toBe('high')
+    pointer('pointerdown', 200)
+    pointer('pointerup', 0)
+    pointer('lostpointercapture', 0)
+    scale.click()
+    await nextTick()
+    expect(slider.value).toBe('0')
+    expect(composer.value?.effortFor()).toBeUndefined()
+    pointer('pointerdown', 180)
+    await nextTick()
+    pointer('pointercancel', 180)
+    await nextTick()
+    expect(levels[0].getAttribute('aria-pressed')).toBe('true')
+    slider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    await nextTick()
+    expect(slider.isConnected).toBe(true)
+    slider.value = '2'
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(composer.value?.effortFor()).toBe('high')
+    await select('b')
+    expect((await open())?.value).toBe('0')
+    await select('a')
+    expect((await open())?.value).toBe('2')
+    await select('c')
+    expect(await open()).toBeNull()
+    await select('a')
+    state.sessionId = 52
+    await nextTick()
+    expect((await open())?.value).toBe('0')
+    state.sessionId = 51
+    await nextTick()
+    expect((await open())?.value).toBe('2')
+    localStorage.removeItem('gugu_chat_reasoning')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'gugu_chat_reasoning' }))
+    await nextTick()
+    expect(composer.value?.effortFor()).toBeUndefined()
+    expect(document.querySelector<HTMLInputElement>('input[type=range]')?.value).toBe('0')
+  } finally {
+    app.unmount()
+    host.remove()
+    localStorage.removeItem('gugu_chat_reasoning')
+  }
+})
+
+it('首次发送前选择的推理强度只转入新建的会话', async () => {
+  const state = reactive({ sessionId: null as number | null })
+  const { app, host, composer } = mountComposer({
+    selectionKey: 'test:draft-effort', read: async () => 'a', select: async () => {},
+    list: async () => ({ defaultId: 'a', items: [{ id: 'a', model: 'a', reasoningEfforts: ['low', 'high'] }] }),
+  }, [], state)
+  try {
+    const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.global.t('chatComposer.model') + '"]')
+    await vi.waitFor(() => expect(trigger()?.disabled).toBe(false))
+    trigger()!.click()
+    await nextTick()
+    const slider = document.querySelector<HTMLInputElement>('input[type=range]')!
+    slider.value = '1'
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(composer.value?.effortFor()).toBe('low')
+    const save = composer.value!.captureDraft()
+    state.sessionId = 61
+    await nextTick()
+    save(61)
+    expect(composer.value?.effortFor(61, 'a')).toBe('low')
+    expect(composer.value?.effortFor(62, 'a')).toBeUndefined()
+  } finally {
+    app.unmount()
+    host.remove()
+    localStorage.removeItem('gugu_chat_reasoning')
+  }
+})

@@ -32,9 +32,10 @@
             <img v-if="source.icon" :key="source.icon" :src="source.icon" alt="" referrerpolicy="no-referrer"
               decoding="async" @load="showLoadedImage" />
           </span>
-          {{ source.site }}
+          <span v-if="citationTitle">{{ source.site }}</span>
+          <a v-else :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.site }}</a>
         </div>
-        <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title || source.site }}</a>
+        <a v-if="citationTitle" :href="source.url" target="_blank" rel="noopener noreferrer">{{ citationTitle }}</a>
         <p v-if="source.summary">{{ source.summary }}</p>
         <div v-if="source.date" class="citation-date">{{ source.date }}</div>
       </aside>
@@ -200,6 +201,11 @@ const card = ref<HTMLElement>()
 const previewZ = ref(0)
 const index = ref(0)
 const source = computed(() => active.value?.sources[index.value])
+const citationTitle = computed(() => {
+  const current = source.value
+  const title = current?.title?.trim()
+  return title && title.toLowerCase() !== current?.site.trim().toLowerCase() ? title : ''
+})
 const position = ref<{ left: string; top: string; visibility?: 'hidden' }>({ left: '0px', top: '0px', visibility: 'hidden' })
 let openTimer: ReturnType<typeof setTimeout> | undefined
 let closeTimer: ReturnType<typeof setTimeout> | undefined
@@ -323,15 +329,15 @@ onBeforeUnmount(close)
   background: var(--action-soft-hover); border-color: var(--action-primary); opacity: 1;
 }
 .chat-assistant-content :deep(.md-view .chat-source-icon), .chat-source-icon {
-  display: inline-grid; place-items: center; flex: none; inline-size: 1em; block-size: 1em;
+  position: relative; display: block; flex: none; inline-size: 1em; block-size: 1em; overflow: hidden;
 }
 .chat-assistant-content :deep(.md-view .chat-source-icon::before), .chat-source-icon::before {
-  content: ''; grid-area: 1 / 1; inline-size: 100%; block-size: 100%; background: currentColor;
+  content: ''; position: absolute; inset: 0; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 13.5l4-4m-6 6l-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m5 0l1-1a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .chat-assistant-content :deep(.md-view .chat-source-icon:has(img.is-loaded)::before), .chat-source-icon:has(img.is-loaded)::before { visibility: hidden; }
 .chat-assistant-content :deep(.md-view .chat-source-icon img), .chat-source-icon img {
-  grid-area: 1 / 1; inline-size: 100%; block-size: 100%; margin: 0; border-radius: 0;
+  position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; border-radius: 0;
   object-fit: contain; visibility: hidden;
 }
 .chat-assistant-content :deep(.md-view .chat-source-icon img.is-loaded), .chat-source-icon img.is-loaded { visibility: visible; }
