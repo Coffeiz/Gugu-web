@@ -97,4 +97,4 @@ Desktop 的本地 Agent 日志适配器和 Web Host 共用 `@gugu/log`。运行�
 
 ### 安装包媒体工具
 
-正式打包从校验过的源码编译精简版 FFmpeg、FFprobe 和 x264，首次编译耗时较长。macOS arm64 需要 Xcode 命令行工具与 pkg-config。Windows x64 需要 MSYS2 UCRT64，安装 make、diffutils 及 UCRT64 的 gcc、pkgconf、zlib；非默认安装位置通过 `GUGU_MSYS2_ROOT` 指定。Windows 安装器使用 NSIS 非固实 LZMA，直接将文件解压到目标目录。构建期中间归档不嵌入安装包，禁止启用 /SOLID 或恢复临时目录解包。增加媒体处理功能时同步核对编解码器、容器与滤镜清单。
+正式打包从校验过的源码编译精简版 FFmpeg、FFprobe 和 x264，首次编译耗时较长。macOS arm64 需要 Xcode 命令行工具与 pkg-config。Windows x64 需要 MSYS2 UCRT64，安装 make、diffutils 及 UCRT64 的 gcc、pkgconf、zlib；非默认安装位置通过 `GUGU_MSYS2_ROOT` 指定。Windows 安装器使用 NSIS 非固实 Zlib（全量 LZMA 编译超过 electron-builder 的四分钟限制），直接将文件解压到目标目录。构建期中间归档不嵌入安装包，禁止启用 /SOLID 或恢复临时目录解包。增加媒体处理功能时同步核对编解码器、容器与滤镜清单。

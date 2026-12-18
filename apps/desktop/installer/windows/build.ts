@@ -50,6 +50,8 @@ export async function configureWindowsInstaller(input: {
       config: {
         // electron-builder 会自动加载仓库配置，这里只传安装器专用覆盖项。
         electronVersion: JSON.parse(readFileSync(join(desktopRoot, 'package.json'), 'utf8')).devDependencies.electron,
+        // 构建期归档不会随安装器分发，避免对它执行最高级压缩。
+        compression: 'normal',
         asarUnpack: seaConfig.asarUnpack,
         directories: seaConfig.directories,
         // 资源列表由仓库配置加载，重复传入会并发复制到同一路径。
@@ -97,7 +99,7 @@ export async function configureWindowsInstaller(input: {
         defines.APP_BUILD_DIR = packedDirectory
         for (const key of ['APP_64', 'APP_ARM64', 'APP_32']) delete defines[key]
         // 禁止 /SOLID，避免 NSIS 先解压到临时文件再复制到安装目录。
-        commands.SetCompressor = 'lzma'
+        commands.SetCompressor = 'zlib'
         return false
       },
     })
