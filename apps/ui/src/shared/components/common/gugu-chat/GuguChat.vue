@@ -55,7 +55,7 @@
       :inert="!open"
       ref="windowRef"
       @click.capture="onChatMailLink"
-      :class="{ 'chat-window--standalone': standalone }"
+      :class="{ 'chat-window--standalone': standalone, 'chat-window--compact': !standalone && !expanded }"
       :tabindex="standalone ? -1 : undefined"
       :window-style="standalone ? { zIndex: chatZ } : windowStyle" :expanded="expanded" :resizing="resizing"
       :owner-z="chatZ"

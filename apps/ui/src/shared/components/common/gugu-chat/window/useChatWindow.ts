@@ -192,7 +192,7 @@ export function useChatWindow(options: UseChatWindowOptions) {
       return { top: '12px', right: '12px', bottom: '12px', left: `${left}px`, zIndex: chatZ.value }
     }
     return {
-      top:    `${vh.value - 88 - smallH.value}px`,
+      top:    `max(var(--desktop-topbar-height, -100vh), ${vh.value - 88 - smallH.value}px)`,
       left:   `${vw.value - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--floating-edge')) - SMALL_W}px`,
       right:  'var(--floating-edge)',
       bottom: '88px',
