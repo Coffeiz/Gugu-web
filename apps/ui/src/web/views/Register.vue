@@ -43,15 +43,19 @@
             autocomplete="new-password" :disabled="loading" />
         </div>
 
-        <Checkbox v-if="!registerAdapter" v-model="form.emailSubscribed" class="subscribe-row" :disabled="loading">
-          {{ t('subscriptionUi.subscribe') }}
-        </Checkbox>
-
         <div v-if="error" class="error-msg">{{ error }}</div>
         <div v-if="notice" class="success-msg">{{ notice }}</div>
         <div v-if="configError" class="error-msg">{{ t('auth.registrationConfigFailed') }}</div>
 
-        <button type="submit" class="btn-primary" :disabled="loading || configLoading || configError">
+        <div class="register-options">
+          <Checkbox v-model="accepted" class="agreement" :disabled="loading">
+            <LegalLinks inline />
+          </Checkbox>
+          <Checkbox v-model="form.emailSubscribed" :disabled="loading">
+            {{ t('subscriptionUi.preferenceLabel') }}
+          </Checkbox>
+        </div>
+        <button type="submit" class="btn-primary" :disabled="loading || configLoading || configError || !accepted">
           <span>{{ loading ? t('auth.registering') : t('auth.register') }}</span>
         </button>
       </form>
@@ -60,10 +64,6 @@
         {{ t('auth.hasAccount') }}
         <router-link to="/login">{{ t('auth.loginNow') }}</router-link>
       </div>
-      <div v-if="!registerAdapter" class="card-policy">
-        {{ t('auth.readAndAgree') }}
-        <router-link to="/privacy">{{ t('auth.privacy') }}</router-link>
-      </div>
     </div>
 
     <AuthPageFooter />
@@ -71,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+import LegalLinks from '@/components/common/auth/LegalLinks.vue'
 import { inject, onBeforeUnmount, onMounted, ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -83,7 +84,7 @@ import { fetchSiteConfig } from '@/services/api'
 import { useI18n } from 'vue-i18n'
 import { getRegistrationValidationError } from '@/utils/registrationValidation'
 
-const registerAdapter = inject<((username: string, email: string, password: string) => Promise<void>) | null>('gugu-register-adapter', null)
+const registerAdapter = inject<((username: string, email: string, password: string, emailSubscribed: boolean) => Promise<void>) | null>('gugu-register-adapter', null)
 const router  = useRouter()
 const auth    = useAuthStore()
 const form    = reactive({ username: '', email: '', password: '', confirmPassword: '', verificationCode: '', emailSubscribed: false })
@@ -93,6 +94,7 @@ const notice       = ref('')
 const codeSending  = ref(false)
 const codeCountdown = ref(0)
 const registrationVerificationEnabled = ref(false)
+const accepted = ref(false)
 const configLoading = ref(!registerAdapter)
 const configError = ref(false)
 let countdownTimer: ReturnType<typeof setInterval> | undefined
@@ -135,6 +137,7 @@ async function sendRegistrationCode() {
 }
 
 async function handleRegister() {
+  if (!accepted.value) return
   if (registrationVerificationEnabled.value && !/^\d{6}$/.test(form.verificationCode)) {
     error.value = t('auth.registrationCodeRequired')
     return
@@ -143,7 +146,7 @@ async function handleRegister() {
   if (validationError) { error.value = t(`auth.${validationError}`); return }
   loading.value = true; error.value = ''
   try {
-    if (registerAdapter) await registerAdapter(form.username.trim(), form.email.trim(), form.password)
+    if (registerAdapter) await registerAdapter(form.username.trim(), form.email.trim(), form.password, form.emailSubscribed)
     else await auth.register(form.username, form.email, form.password, form.emailSubscribed, form.verificationCode || undefined)
     router.push('/')
   } catch (e) {
@@ -218,7 +221,8 @@ onBeforeUnmount(() => { if (countdownTimer) clearInterval(countdownTimer) })
   border: 1px solid color-mix(in srgb, var(--status-success) 18%, transparent);
 }
 
-.subscribe-row { width:100%; box-sizing:border-box; justify-content:center; margin:2px 0 14px; color:#8a8fa8; font-size:12px; line-height:1.45; text-align:center; }
+.register-options { display: grid; gap: var(--space-sm, 8px); margin-block: 12px; color: var(--text-secondary); font-size: 13px; }
+.register-options :deep(.app-checkbox__label) { display: block; line-height: 1.5; }
 
 .error-msg {
   font-size: 12px; color: #c05050; margin-bottom: 12px;
@@ -262,11 +266,4 @@ onBeforeUnmount(() => { if (countdownTimer) clearInterval(countdownTimer) })
 }
 .card-footer a { color: var(--action-primary); font-weight: 600; text-decoration: none; }
 .card-footer a:hover { text-decoration: underline; }
-.card-policy {
-  margin-top: 10px; text-align: center;
-  font-size: 11px; color: #a0a4b8;
-}
-.card-policy a { color: #a0a4b8; text-decoration: underline; }
-.card-policy a:hover { color: var(--action-primary); }
-
 </style>

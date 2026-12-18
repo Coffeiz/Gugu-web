@@ -47,6 +47,7 @@
           <slot v-if="desktop && activeNav === 'byok' && $slots['desktop-model']" name="desktop-model" />
           <slot v-else-if="desktop && activeNav === 'workspaces' && $slots['desktop-workspaces']" name="desktop-workspaces" />
           <template v-else-if="desktop && activeNav === 'privacy'">
+            <LegalLinks desktop />
             <slot name="desktop-privacy" />
           </template>
           <slot v-else-if="desktop && activeNav === 'logs'" name="desktop-logs" />
@@ -73,6 +74,7 @@
           </template>
           <template v-else-if="activeNav !== 'data'">
             <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'notifications' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
+              <LegalLinks v-if="activeNav === 'info' && !desktop" />
               <KeepAlive>
                 <ProfileInfoPane v-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
                 <ProfileGuguPane v-else-if="activeNav === 'gugu'" />
@@ -130,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+import LegalLinks from '@/components/common/auth/LegalLinks.vue'
 import { computed, provide, ref, watch, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
