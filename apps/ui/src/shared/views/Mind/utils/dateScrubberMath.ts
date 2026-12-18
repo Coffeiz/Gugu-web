@@ -1,3 +1,5 @@
+import { magneticPosition } from '@/utils/scrubberMotion'
+
 /**
  * 日期滑条的纯数学层。
  *
@@ -71,11 +73,7 @@ export function detentPosition(raw: number, count: number): number {
   const banded = rubberBandPosition(raw, count)
   const last = count - 1
   if (banded < 0 || banded > last) return banded
-  const lower = Math.floor(banded)
-  if (lower >= last) return banded
-  const progress = banded - lower
-  const detent = progress * progress * progress * (progress * (progress * 6 - 15) + 10)
-  return lower + detent
+  return magneticPosition(banded, last)
 }
 
 export function slotOpacity(index: number, position: number): number {
