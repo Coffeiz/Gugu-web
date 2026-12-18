@@ -159,3 +159,29 @@ export function retainApiFormatForProvider(provider: string, selected: string, b
   if (!selected || apiFormatsForProvider(provider, baseUrl, model).includes(selected)) return selected
   return defaultApiFormatForProvider(provider)
 }
+
+/** 仅重名时补充来源，保留厂商原始模型名和选择 ID。 */
+export function modelDisplayOptions<T extends { id: string; model: string; provider?: string }>(
+  items: readonly T[], translate: (key: string) => string,
+) {
+  const counts = new Map<string, number>()
+  const normalize = (value: string) => value.trim().toLowerCase()
+  for (const item of items) {
+    const key = normalize(item.model)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const seen = new Map<string, number>()
+  return items.map(item => {
+    const name = item.model
+    let source = ''
+    if (counts.get(normalize(name))! > 1) {
+      const provider = MODEL_PROVIDERS.find(entry => entry.value === item.provider)
+      source = provider ? translate(provider.labelKey) : item.provider ?? ''
+      const key = JSON.stringify([normalize(name), source])
+      const index = (seen.get(key) ?? 0) + 1
+      seen.set(key, index)
+      if (!source || index > 1) source = [source, '#' + index].filter(Boolean).join(' ')
+    }
+    return { value: item.id, label: source ? name + ' · ' + source : name, name, source }
+  })
+}

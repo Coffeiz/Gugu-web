@@ -514,7 +514,7 @@ export interface DesktopAgentModelOptions {
 export interface DesktopAgentModel extends DesktopAgentModelOptions { baseUrl: string; model: string; provider: string; apiFormat: string }
 export interface DesktopAgentModelEntry extends DesktopAgentModel { id: string }
 export interface DesktopChatModelList {
-  items: Array<{ id: string; model: string; free?: boolean; reasoningEfforts?: string[] }>
+  items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[] }>
   defaultId: string | null
   refreshing?: true
 }

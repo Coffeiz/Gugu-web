@@ -138,7 +138,7 @@ export function createDesktopCloudModels(sessions: { read(): Promise<RemoteSessi
       const models = background ? target.models : (await update ?? target.models)
       if (!background && await currentCatalog() !== target) return { items: [] }
       return {
-        items: (models ?? []).map(({ id, name, free, config }) => ({ id, free, ...chatReasoningOptions(config), model: '咕咕云 · ' + name })),
+        items: (models ?? []).map(({ id, name, free, config }) => ({ id, free, provider: config.provider, ...chatReasoningOptions(config), model: '咕咕云 · ' + name })),
         ...(background && target.pending ? { refreshing: true as const } : {}),
       }
     },

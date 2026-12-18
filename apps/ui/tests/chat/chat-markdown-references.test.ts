@@ -780,3 +780,33 @@ it('首次发送前选择的推理强度只转入新建的会话', async () => {
     localStorage.removeItem('gugu_chat_reasoning')
   }
 })
+
+it('同名模型忽略大小写显示供应商，选中后保留来源并按原 ID 切换', async () => {
+  let selected: string | null = 'first'
+  const select = vi.fn(async (_sid: number, id: string | null) => { selected = id })
+  const { app, host } = mountComposer({
+    selectionKey: 'test:providers', read: async () => selected, select,
+    list: async () => ({ items: [
+      { id: 'first', model: 'deepseek-flash', provider: 'deepseek' },
+      { id: 'second', model: 'DeepSeek-Flash', provider: 'openai' },
+      { id: 'third', model: 'MiniMax-M4', provider: 'minimax' },
+    ] }),
+  }, [], { sessionId: 72 })
+  try {
+    const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="' + i18n.global.t('chatComposer.model') + '"]')!
+    const provider = i18n.global.t('adminAgentUi.providerOpenai')
+    await vi.waitFor(() => expect(trigger()?.textContent).toContain(i18n.global.t('adminAgentUi.providerDeepseek')))
+    trigger().click()
+    await nextTick()
+    const options = [...document.querySelectorAll<HTMLButtonElement>('.chat-composer-option')]
+    expect(options[0]?.textContent).toContain(i18n.global.t('adminAgentUi.providerDeepseek'))
+    expect(options[1]?.textContent).toContain(provider)
+    expect(options[2]?.textContent?.trim()).toBe('MiniMax-M4')
+    options[1]!.click()
+    await vi.waitFor(() => expect(trigger().textContent).toContain('DeepSeek-Flash · ' + provider))
+    expect(select).toHaveBeenCalledWith(72, 'second')
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+})

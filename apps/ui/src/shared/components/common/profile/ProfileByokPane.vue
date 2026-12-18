@@ -183,7 +183,7 @@ import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import ModelPicker from '@/components/common/models/ModelPicker.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { useI18n } from 'vue-i18n'
-import { apiFormatsForProvider, defaultApiFormatFromSnapshot, defaultApiFormatForProvider, defaultBaseUrlFromSnapshot, MODEL_PROVIDERS, retainApiFormatFromSnapshot, type ModelProvider } from '@/utils/modelProviders'
+import { modelDisplayOptions, apiFormatsForProvider, defaultApiFormatFromSnapshot, defaultApiFormatForProvider, defaultBaseUrlFromSnapshot, MODEL_PROVIDERS, retainApiFormatFromSnapshot, type ModelProvider } from '@/utils/modelProviders'
 import { buildThinkingOptionsForIdentity } from '@/utils/llmThinkingOptions'
 import { providerWebSearchAvailable } from '@/utils/providerWebSearch'
 
@@ -275,7 +275,7 @@ const props = defineProps({
   compact: { type: Boolean, default: false },
   capability: { type: String, default: '' },
   onboarding: { type: Boolean, default: false },
-  defaultModelCatalog: { type: Object as PropType<{ defaultId: string | null; items: Array<{ id: string; model: string }> }>, default: undefined },
+  defaultModelCatalog: { type: Object as PropType<{ defaultId: string | null; items: Array<{ id: string; model: string; provider?: string }> }>, default: undefined },
   changingDefault: { type: Boolean, default: false },
   deviceApi: { type: Object as PropType<Pick<typeof byokApi, 'create' | 'update' | 'remove' | 'test' | 'testPreview' | 'modelsPreview'> & Partial<Pick<typeof byokApi, 'capabilities' | 'mediaCapabilityProbe'>> & { list(): Promise<Awaited<ReturnType<typeof byokApi.list>> & { cloudVoice?: { selected: boolean }; cloudImage?: { selected: boolean } }>; selectCloudImage?(): Promise<unknown>; selectCloudVoice?(): Promise<unknown> }>, default: undefined },
 })
@@ -370,9 +370,11 @@ async function loadSpeechModels(draft: Editor): Promise<string[]> {
 }
 function itemsFor(capability: string) { return items.value.filter(item => item.capability === capability) }
 const eligibleDefaultModels = computed(() => itemsFor('llm').filter(item => item.has_value))
-const defaultModelOptions = computed(() => props.defaultModelCatalog
-  ? props.defaultModelCatalog.items.map(item => ({ value: item.id, label: item.model }))
-  : eligibleDefaultModels.value.map(item => ({ value: String(item.id), label: item.model || providerLabel(item.provider) })))
+const defaultModelOptions = computed(() => modelDisplayOptions(
+  props.defaultModelCatalog?.items ?? eligibleDefaultModels.value.map(item => ({
+    id: String(item.id), model: item.model || providerLabel(item.provider), provider: item.provider,
+  })), key => t(key),
+))
 const defaultModelValue = computed(() => {
   if (props.defaultModelCatalog) return props.defaultModelCatalog.defaultId ?? ''
   const selected = eligibleDefaultModels.value.find(item => item.enabled)

@@ -73,6 +73,27 @@ function createSessionManager(historyAccess?: ChatSessionHistoryAccess) {
 describe('会话加载代次', () => {
   afterEach(() => vi.resetAllMocks())
 
+  it('切回活跃会话时立即恢复正文和工具，不把缓存当作新流播放', async () => {
+    const { scope, sessions, sessionId, messages, resumeStream } = createSessionManager({
+      readHistory: async id => ({ messages: [], active: id === 1 }),
+      deleteSession: vi.fn(), renameSession: vi.fn(),
+    })
+    sessionId.value = 1
+    messages.value = [
+      { id: 1, role: 'tool', time: '', text: '', _timelineOrder: 1, toolStatus: 'running', _replayedTool: false },
+      { id: 2, role: 'ai', time: '', text: '已收到的正文', _timelineOrder: 2, streaming: true },
+    ]
+    try {
+      await sessions.loadSession(2)
+      await sessions.loadSession(1)
+      expect(resumeStream).toHaveBeenCalledWith(1)
+      expect(messages.value).toMatchObject([
+        { toolStatus: 'running', _replayedTool: true },
+        { text: '已收到的正文', streaming: false },
+      ])
+    } finally { scope.stop() }
+  })
+
   it('切回桌面运行中的会话时，旧订阅不阻塞续看', async () => {
     const readHistory = vi.fn(async (id: number) => ({ messages: [], active: id === 1 }))
     const { scope, sessions, sessionId, streaming, abortCtrl, resumeStream } = createSessionManager({

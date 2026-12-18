@@ -450,7 +450,8 @@ export function useChatStream(options: {
             if (evt.replayed === true && delta[0]?.role === 'tool') delta[0]._replayedTool = true
             else if (delta[0]?.role === 'tool') delta[0]._replayedTool = false
             const reply = delta.find(message => message.role === 'ai')
-            if (reply?.text) reply.streaming = true
+            // 续接先交付已有正文，后续实时事件再从该文本末尾开始逐字显示。
+            if (reply?.text) reply.streaming = evt.replayed !== true
             if (evt.replayed !== true && reply?.generatedImageToolCallId && reply.files?.length
               && !messages.value.some(message => message._syncKey === reply._syncKey && message.files?.length)) {
               queueGeneratedImageMotion(reply.files)

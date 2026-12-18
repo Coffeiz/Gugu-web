@@ -115,7 +115,8 @@
               <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ t(group.key) }}</div>
               <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
                 :class="{ active: highlightedModel === model.value }" @click="select(model.value)">
-                <span>{{ model.label }}</span>
+                <span>{{ model.name ?? model.label }}</span>
+                <span v-if="model.source" class="chat-model-source">{{ model.source }}</span>
                 <span v-if="model.free" class="chat-model-free-tag">{{ t('chatComposer.freeModel') }}</span>
               </button>
             </template>
@@ -150,6 +151,7 @@ import { useI18n } from 'vue-i18n'
 import { Node } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
+import { modelDisplayOptions } from '@/utils/modelProviders'
 import { chatCommandCatalogKey, chatModelCatalogKey } from '../conversation/chatPresentationAccess'
 import { userSkillsApi, type UserSkillItem } from '@/services/api'
 import { skillAccessKey } from '@/services/resourceAccess'
@@ -659,12 +661,13 @@ function onModelKeydown(event: KeyboardEvent) {
 const selectingModel = ref(false)
 const modelsLoaded = ref(false)
 let pendingModelSelection: Promise<boolean> | undefined
-type ModelOption = { value: string; label: string; free?: boolean; reasoningEfforts?: string[] }
+type ModelOption = { value: string; label: string; name?: string; source?: string; free?: boolean }
 const modelCatalog = inject(chatModelCatalogKey)
 const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(props.sessionId)
-const catalogModels = ref<ModelOption[]>(initialCatalog?.items.map(item => ({
-  value: item.id, label: item.model, free: item.free, reasoningEfforts: item.reasoningEfforts,
-})) ?? [])
+const catalogItems = ref<NonNullable<typeof initialCatalog>['items']>(initialCatalog?.items ?? [])
+const catalogModels = computed(() => modelDisplayOptions(catalogItems.value, key => t(key)).map((option, index) => ({
+  ...option, free: catalogItems.value[index]?.free, reasoningEfforts: catalogItems.value[index]?.reasoningEfforts,
+})))
 const catalogDefaultId = ref(initialCatalog?.defaultId === 'platform' ? '' : initialCatalog?.defaultId ?? '')
 const supportsServerDefault = modelCatalog?.supportsServerDefault === true
 const modelGroups = computed(() => {
@@ -676,7 +679,7 @@ const modelGroups = computed(() => {
     if (source === 'cloud') {
       cloud.push(model)
     } else if (source === 'server') {
-      server.push({ ...model, label: t('chatComposer.defaultModel') })
+      server.push({ value: model.value, label: t('chatComposer.defaultModel') })
     } else {
       custom.push(model)
     }
@@ -749,7 +752,7 @@ async function refreshModels() {
     function applyCatalog(catalog: typeof result) {
       if (revision !== modelLoadRevision || key !== modelKey.value) return false
       catalogDefaultId.value = storedId === 'platform' ? '' : storedId ?? catalog.defaultId ?? ''
-      catalogModels.value = catalog.items.map(item => ({ value: item.id, label: item.model, free: item.free, reasoningEfforts: item.reasoningEfforts }))
+      catalogItems.value = catalog.items
       modelsLoaded.value = true
       return true
     }
@@ -772,7 +775,7 @@ watch([modelAccount, modelKey], ([account], [previousAccount]) => {
   // 同一账号切换会话时保留按钮和上次标签，直到当前会话的模型读取完成。
   if (account !== previousAccount) {
     catalogDefaultId.value = ''
-    catalogModels.value = []
+    catalogItems.value = []
   }
   void refreshModels()
 })
@@ -1069,6 +1072,27 @@ defineExpose({
 <style scoped src="../../controls/model-menu.css"></style>
 
 <style scoped>
+.chat-composer-option > .chat-model-source {
+  flex: 0 0 auto;
+  max-inline-size: 48%;
+  margin-inline-start: auto;
+  padding: 1px var(--space-sm);
+  border: 1px solid var(--choice-chip-border);
+  border-radius: var(--radius-pill);
+  background: var(--action-soft);
+  color: var(--content-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: var(--line-height-ui);
+  text-align: center;
+  text-wrap: balance;
+}
+.chat-composer-option.active > .chat-model-source {
+  border-color: var(--choice-chip-border-active);
+  background: var(--choice-chip-bg-active);
+  color: var(--choice-chip-fg-active);
+}
+.chat-model-source + .chat-model-free-tag { margin-inline-start: 0; }
 .chat-model-free-tag {
   margin-inline-start: auto;
   flex: none;

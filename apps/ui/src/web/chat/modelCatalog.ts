@@ -18,7 +18,7 @@ export function createWebChatModelCatalog(userId: () => number | string | null |
       const defaultItem = items.find(item => item.enabled === true)
       return {
         defaultId: defaultItem ? String(defaultItem.id) : undefined,
-        items: items.filter(item => item.has_value === true).map(item => ({ id: String(item.id), model: item.model || item.provider, reasoningEfforts: item.reasoningEfforts })),
+        items: items.filter(item => item.has_value === true).map(item => ({ id: String(item.id), model: item.model || item.provider, provider: item.provider, reasoningEfforts: item.reasoningEfforts })),
       }
     },
   }
