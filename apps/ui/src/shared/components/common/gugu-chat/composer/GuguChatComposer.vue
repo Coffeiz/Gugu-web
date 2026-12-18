@@ -112,11 +112,10 @@
           </template>
           <template #options="{ select }">
             <template v-for="(group, index) in modelGroups" :key="group.key">
-              <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ t(group.key) }}</div>
+              <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ group.title }}</div>
               <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
                 :class="{ active: highlightedModel === model.value }" @click="select(model.value)">
-                <span>{{ model.name ?? model.label }}</span>
-                <span v-if="model.source" class="chat-model-source">{{ model.source }}</span>
+                <span>{{ model.name ?? model.label }}{{ model.ordinal ? ' · ' + model.ordinal : '' }}</span>
                 <span v-if="model.free" class="chat-model-free-tag">{{ t('chatComposer.freeModel') }}</span>
               </button>
             </template>
@@ -661,7 +660,7 @@ function onModelKeydown(event: KeyboardEvent) {
 const selectingModel = ref(false)
 const modelsLoaded = ref(false)
 let pendingModelSelection: Promise<boolean> | undefined
-type ModelOption = { value: string; label: string; name?: string; source?: string; free?: boolean }
+type ModelOption = { value: string; label: string; name?: string; ordinal?: string; free?: boolean }
 const modelCatalog = inject(chatModelCatalogKey)
 const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(props.sessionId)
 const catalogItems = ref<NonNullable<typeof initialCatalog>['items']>(initialCatalog?.items ?? [])
@@ -673,7 +672,7 @@ const supportsServerDefault = modelCatalog?.supportsServerDefault === true
 const modelGroups = computed(() => {
   const server: ModelOption[] = supportsServerDefault ? [{ value: '', label: t('chatComposer.defaultModel') }] : []
   const cloud: typeof server = []
-  const custom: typeof server = []
+  const custom = new Map<string, typeof server>()
   for (const model of catalogModels.value) {
     const source = modelCatalog?.modelSource?.(model.value)
     if (source === 'cloud') {
@@ -681,13 +680,16 @@ const modelGroups = computed(() => {
     } else if (source === 'server') {
       server.push({ value: model.value, label: t('chatComposer.defaultModel') })
     } else {
-      custom.push(model)
+      const title = model.providerLabel || t('chatComposer.customModels')
+      const options = custom.get(title) ?? []
+      options.push(model)
+      custom.set(title, options)
     }
   }
   return [
-    { key: 'chatComposer.cloudModels', options: cloud },
-    { key: 'chatComposer.serverModels', options: server },
-    { key: 'chatComposer.customModels', options: custom },
+    { key: 'cloud', title: t('chatComposer.cloudModels'), options: cloud },
+    { key: 'server', title: t('chatComposer.serverModels'), options: server },
+    ...Array.from(custom, ([title, options]) => ({ key: 'custom:' + title, title, options })),
   ].filter(group => group.options.length)
 })
 const modelOptions = computed(() => modelGroups.value.flatMap(group => group.options))
@@ -1072,27 +1074,7 @@ defineExpose({
 <style scoped src="../../controls/model-menu.css"></style>
 
 <style scoped>
-.chat-composer-option > .chat-model-source {
-  flex: 0 0 auto;
-  max-inline-size: 48%;
-  margin-inline-start: auto;
-  padding: 1px var(--space-sm);
-  border: 1px solid var(--choice-chip-border);
-  border-radius: var(--radius-pill);
-  background: var(--action-soft);
-  color: var(--content-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  line-height: var(--line-height-ui);
-  text-align: center;
-  text-wrap: balance;
-}
-.chat-composer-option.active > .chat-model-source {
-  border-color: var(--choice-chip-border-active);
-  background: var(--choice-chip-bg-active);
-  color: var(--choice-chip-fg-active);
-}
-.chat-model-source + .chat-model-free-tag { margin-inline-start: 0; }
+
 .chat-model-free-tag {
   margin-inline-start: auto;
   flex: none;

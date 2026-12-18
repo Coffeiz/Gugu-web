@@ -173,15 +173,20 @@ export function modelDisplayOptions<T extends { id: string; model: string; provi
   const seen = new Map<string, number>()
   return items.map(item => {
     const name = item.model
+    const provider = MODEL_PROVIDERS.find(entry => entry.value === item.provider)
+    const providerLabel = provider ? translate(provider.labelKey) : item.provider ?? ''
+    let ordinal = ''
     let source = ''
     if (counts.get(normalize(name))! > 1) {
-      const provider = MODEL_PROVIDERS.find(entry => entry.value === item.provider)
-      source = provider ? translate(provider.labelKey) : item.provider ?? ''
+      source = providerLabel
       const key = JSON.stringify([normalize(name), source])
       const index = (seen.get(key) ?? 0) + 1
       seen.set(key, index)
-      if (!source || index > 1) source = [source, '#' + index].filter(Boolean).join(' ')
+      if (!source || index > 1) {
+        ordinal = '#' + index
+        source = [source, ordinal].filter(Boolean).join(' ')
+      }
     }
-    return { value: item.id, label: source ? name + ' · ' + source : name, name, source }
+    return { value: item.id, label: source ? name + ' · ' + source : name, name, source, providerLabel, ordinal }
   })
 }

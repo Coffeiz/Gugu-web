@@ -799,8 +799,11 @@ it('同名模型忽略大小写显示供应商，选中后保留来源并按原 
     trigger().click()
     await nextTick()
     const options = [...document.querySelectorAll<HTMLButtonElement>('.chat-composer-option')]
-    expect(options[0]?.textContent).toContain(i18n.global.t('adminAgentUi.providerDeepseek'))
-    expect(options[1]?.textContent).toContain(provider)
+    const groups = [...document.querySelectorAll('.chat-model-group-title')].map(el => el.textContent)
+    expect(groups).toContain(i18n.global.t('adminAgentUi.providerDeepseek'))
+    expect(groups).toContain(provider)
+    expect(options[0]?.textContent?.trim()).toBe('deepseek-flash')
+    expect(options[1]?.textContent?.trim()).toBe('DeepSeek-Flash')
     expect(options[2]?.textContent?.trim()).toBe('MiniMax-M4')
     options[1]!.click()
     await vi.waitFor(() => expect(trigger().textContent).toContain('DeepSeek-Flash · ' + provider))
