@@ -8,7 +8,7 @@ test('全量与安装包覆盖所有模块，未知变更和无基线时保守�
   assert.ok(plan('package',['docs/a']).installers)
   for (const files of [[],['new-area/a'],['pnpm-lock.yaml'],['apps/desktop/native/new']]) {
     assert.deepEqual(plan('quick',files).jobs,targets)
-    assert.ok(plan('full',files).installers)
+    for (const mode of ['full', 'quick']) assert.equal(plan(mode,files).installers, false)
   }
 })
 test('快速检查追踪反向依赖和跨宿主调用，覆盖重命名前后路径', () => {

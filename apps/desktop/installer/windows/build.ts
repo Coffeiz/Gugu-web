@@ -44,14 +44,15 @@ export async function configureWindowsInstaller(input: {
       seaConfig.win.signExecutable = true
       seaConfig.win.publisherName = process.env.GUGU_DESKTOP_WIN_PUBLISHER
     }
+    // 只跳过构建期归档压缩。全局 store 会连带关闭 NSIS 自身的压缩。
+    const previousLevel = process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+    process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL = '0'
     await build({
       prepackaged,
       targets: createTargets([Platform.WINDOWS], 'nsis', arch),
       config: {
         // electron-builder 会自动加载仓库配置，这里只传安装器专用覆盖项。
         electronVersion: JSON.parse(readFileSync(join(desktopRoot, 'package.json'), 'utf8')).devDependencies.electron,
-        // 构建期归档不会随安装器分发，避免对它执行最高级压缩。
-        compression: 'normal',
         asarUnpack: seaConfig.asarUnpack,
         directories: seaConfig.directories,
         // 资源列表由仓库配置加载，重复传入会并发复制到同一路径。
@@ -102,6 +103,9 @@ export async function configureWindowsInstaller(input: {
         commands.SetCompressor = 'zlib'
         return false
       },
+    }).finally(() => {
+      if (previousLevel === undefined) delete process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+      else process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL = previousLevel
     })
     builtWindowsInstaller = true
   }

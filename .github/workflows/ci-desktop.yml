@@ -52,9 +52,15 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
       - run: pnpm --filter @gugu/auth... run build
+      - name: 复用同平台同编译参数的媒体工具
+        uses: actions/cache@v4
+        id: media
+        with:
+          path: apps/desktop/resources/media-tools
+          key: desktop-media-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/scripts/build/prepare-media-tools.ts') }}
       # 保持平台默认 Shell，Git Bash 的 tar 会把 Windows 盘符当成远程主机。
       - name: 准备 Windows 媒体工具编译环境
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.media.outputs.cache-hit != 'true'
         uses: msys2/setup-msys2@v2
         id: msys
         with:
@@ -93,11 +99,17 @@ jobs:
       - name: 保留平台安装制品
         if: inputs.installers
         shell: bash
-        run: tar -cf desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar -C apps/desktop/release .
+        run: |
+          cd apps/desktop/release
+          shopt -s nullglob
+          files=(gugu-desktop-*.exe gugu-desktop-*.dmg gugu-desktop-*.zip gugu-desktop-*.blockmap)
+          test "${#files[@]}" -gt 0
+          wc -c "${files[@]}"
+          tar -cf "$GITHUB_WORKSPACE/desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar" "${files[@]}"
       - uses: actions/upload-artifact@v4
         if: inputs.installers
         with:
-          compression-level: 1
+          compression-level: 0
           name: desktop-electron-${{ runner.os }}-${{ runner.arch }}
           path: desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar
           if-no-files-found: error
