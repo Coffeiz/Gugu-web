@@ -105,7 +105,7 @@ jobs:
           files=(gugu-desktop-*.exe gugu-desktop-*.dmg gugu-desktop-*.zip gugu-desktop-*.blockmap)
           test "${#files[@]}" -gt 0
           wc -c "${files[@]}"
-          tar -cf "$GITHUB_WORKSPACE/desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar" "${files[@]}"
+          tar -cf "../../../desktop-electron-${{ runner.os }}-${{ runner.arch }}.tar" "${files[@]}"
       - uses: actions/upload-artifact@v4
         if: inputs.installers
         with:
