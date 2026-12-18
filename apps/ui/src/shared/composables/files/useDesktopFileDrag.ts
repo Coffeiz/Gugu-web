@@ -1,3 +1,4 @@
+import { trackFileGroup } from '@/interaction/runtime/fileGroupDrag'
 import { onScopeDispose } from 'vue'
 import { toPng } from 'html-to-image'
 import { runtime } from '@/interaction/runtime'
@@ -49,28 +50,33 @@ export function useDesktopFileDrag() {
     }
 
     const finish = (pointer: PointerEvent) => { if (pointer.pointerId === pointerId) cleanup() }
+    function activate(id: string, proxy: HTMLElement | undefined, rect: Pick<DOMRect, 'width' | 'height'>) {
+      if (sessionId) return
+      sessionId = id
+      // 捕获指针后，松手仍可能在卡片上合成 click，甚至落到文件名按钮上。
+      window.addEventListener('click', suppressDragClick, true)
+      window.addEventListener('pointerdown', clearDragClickGuard, true)
+      if (!card.hasPointerCapture(pointerId)) card.setPointerCapture(pointerId)
+      const cardSelector = '.fc-card, .folder-card, .list-row'
+      const visual = proxy?.matches(cardSelector) ? proxy : proxy?.querySelector<HTMLElement>(cardSelector)
+      // 捕获阶段可能已收到越界坐标，Runtime 在同次移动稍后才激活。
+      if (outside) queueMicrotask(handOff)
+      void toPng(visual ?? card, {
+        pixelRatio: 1,
+        canvasWidth: Math.min(512, Math.ceil(rect.width)),
+        canvasHeight: Math.min(512, Math.ceil(rect.height)),
+        skipFonts: true,
+        includeQueryParams: true,
+        style: { transform: 'none', margin: '0', backdropFilter: 'none' },
+      }).then(image => { preview = image }).catch(() => undefined)
+    }
+
+    const untrackGroup = trackFileGroup(objectId, (id, proxy) => activate(id, proxy, card.getBoundingClientRect()))
     const unsubscribe = runtime.subscribe(change => {
       if ((change.type !== 'move-visual-update' && change.type !== 'move-visual-end') || change.objectId !== objectId) return
-      if (change.type === 'move-visual-update' && change.phase === 'active' && !sessionId) {
-        sessionId = change.sessionId
-        // 捕获指针后，松手仍可能在卡片上合成 click，甚至落到文件名按钮上。
-        window.addEventListener('click', suppressDragClick, true)
-        window.addEventListener('pointerdown', clearDragClickGuard, true)
-        if (!card.hasPointerCapture(pointerId)) card.setPointerCapture(pointerId)
-        const proxy = runtime.getVisualProxy(sessionId)?.element
-        const cardSelector = '.fc-card, .folder-card, .list-row'
-        const visual = proxy?.matches(cardSelector) ? proxy : proxy?.querySelector<HTMLElement>(cardSelector)
-        // 捕获阶段可能已收到越界坐标，Runtime 在同次移动稍后才激活。
-        if (outside) queueMicrotask(handOff)
-        void toPng(visual ?? card, {
-          pixelRatio: 1,
-          canvasWidth: Math.min(512, Math.ceil(change.rect.width)),
-          canvasHeight: Math.min(512, Math.ceil(change.rect.height)),
-          skipFonts: true,
-          includeQueryParams: true,
-          style: { transform: 'none', margin: '0', backdropFilter: 'none' },
-        }).then(image => { preview = image }).catch(() => undefined)
-      } else if (change.type === 'move-visual-end' && change.sessionId === sessionId) cleanup()
+      if (change.type === 'move-visual-update' && change.phase === 'active' && !sessionId)
+        activate(change.sessionId, runtime.getVisualProxy(change.sessionId)?.element, change.rect)
+      else if (change.type === 'move-visual-end' && change.sessionId === sessionId) cleanup()
     })
 
     function cleanup() {
@@ -78,6 +84,7 @@ export function useDesktopFileDrag() {
       window.removeEventListener('pointerup', finish, true)
       window.removeEventListener('pointercancel', finish, true)
       window.removeEventListener('blur', cleanup)
+      untrackGroup()
       unsubscribe()
       if (card.hasPointerCapture(pointerId)) card.releasePointerCapture(pointerId)
       if (stop === cleanup) stop = undefined
