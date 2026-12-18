@@ -885,7 +885,7 @@ watch(isTypingText, v => {
   if (v) { fabJumping.value = true; setTimeout(() => { fabJumping.value = false }, 350) }
 })
 
-const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(props)
+const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(props, () => messages.value)
 
 watch([open, expanded], ([visible, expandedMode]) => {
   if (props.standalone && visible) emit('presentation', expandedMode)

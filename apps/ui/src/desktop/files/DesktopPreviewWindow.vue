@@ -38,7 +38,9 @@ onMounted(async () => {
       textFallback: isTextFallbackCandidate(reply.result.ext, reply.result.mimeType),
       x: 0, y: 0, w: window.innerWidth, h: window.innerHeight, zIndex: 1, _idx: 0,
     }
-    if ('workspaceFile' in reply.result) {
+    if (reply.result.gallerySize) {
+      preview.value.siblings = Array.from({ length: reply.result.gallerySize }, (_, galleryIndex) => ({ galleryIndex }))
+    } else if ('workspaceFile' in reply.result) {
       void previewWindowBridge.siblings().then(siblings => {
         if (siblings.ok && preview.value) preview.value = { ...preview.value, siblings: siblings.result }
       }).catch(() => { /* 同目录列表不可用时仍可预览当前文件。 */ })
@@ -55,12 +57,16 @@ async function toggleWindow(action: 'fullscreen' | 'pin') {
 
 let navigating = false
 async function navigate(file: PreviewFile) {
-  if (!previewWindowBridge || !preview.value || !file.workspaceFile || navigating) return
+  const target = file.galleryIndex ?? file.workspaceFile?.relativePath
+  if (!previewWindowBridge || !preview.value || target == null || navigating) return
   navigating = true
   try {
-    const reply = await previewWindowBridge.read(file.workspaceFile.relativePath)
+    const reply = await previewWindowBridge.read(target)
     if (reply.ok === false) showAppError(reply.error.message)
-    else preview.value = { ...preview.value, file: reply.result }
+    else {
+      hideReveal.value = 'canReveal' in reply.result && reply.result.canReveal === false
+      preview.value = { ...preview.value, file: reply.result }
+    }
   } catch (error) { showAppError(errorMessage(error)) }
   finally { navigating = false }
 }

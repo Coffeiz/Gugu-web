@@ -7,11 +7,11 @@ import { isUnauthorizedResponse } from '@/services/authSession'
 import { showAppError } from '@/composables/core/useAppToast'
 import { selectionMessageText } from '../../selection/selectionDraft'
 import { API_BASE } from '../chatConstants'
-import { canPreview, fmtSize } from './messageDisplay'
+import { isImageFile, canPreview, fmtSize } from './messageDisplay'
 import { copyTextToClipboard } from './copyTextToClipboard'
 import type { ChatFile, ChatMessage } from '../chatTypes'
 
-export function useChatMessageActions(props: { readAttachment?: (id: string) => Promise<Blob> }) {
+export function useChatMessageActions(props: { readAttachment?: (id: string) => Promise<Blob> }, messages: () => ChatMessage[] = () => []) {
   const { t } = useI18n()
   const files = usePathFileAccess()
   const copiedId = ref<number | null>(null)
@@ -58,8 +58,7 @@ export function useChatMessageActions(props: { readAttachment?: (id: string) => 
   const previewStore = usePreviewStore()
   function openFileFromChat(f: ChatFile) {
     if (canPreview(f)) {
-      const displayName = f.qq_face ? 'QQ表情' : f.name
-      previewStore.open({
+      const toPreview = (f: ChatFile) => ({
         contentUrl: f.file_path ? files.sandboxContentUrl?.(f.file_path) ?? pathFilesApi.sandboxContentUrl(f.file_path) : undefined,
         chatLibraryPath: f.file_path,
         mimeType: f.mime,
@@ -67,12 +66,23 @@ export function useChatMessageActions(props: { readAttachment?: (id: string) => 
         attach_id: f.attach_id ?? null,
         ...(f.attach_id && props.readAttachment ? { readContent: () => props.readAttachment!(f.attach_id!) } : {}),
         ext: (f.ext || '').toUpperCase(),
-        displayName,
+        displayName: f.qq_face ? 'QQ表情' : f.name,
         size: fmtSize(f.size_bytes),
         // 真实像素尺寸（有的话）：预览窗口直接按此定尺，不用再靠缩略图猜大小
         imgWidth: f.img_width ?? null,
         imgHeight: f.img_height ?? null,
-      }, null, true)
+      })
+      const images = new Map<string, ChatFile>()
+      if (isImageFile(f)) {
+        for (const message of messages()) {
+          for (const image of message.files ?? []) {
+            const key = image.attach_id || image.file_path
+            if (key && isImageFile(image) && canPreview(image)) images.set(key, image)
+          }
+        }
+      }
+      const siblings = images.has(f.attach_id || f.file_path || '') ? Array.from(images.values(), toPreview) : []
+      previewStore.open(toPreview(f), siblings, true)
       return
     }
     downloadFile(f)

@@ -342,3 +342,29 @@ it('独立预览窗只切换同目录的图片，定位操作跟随当前图片'
   await state.handlers.get(previewWindowChannels.reveal)!(event)
   expect(reveal).toHaveBeenCalledWith({ directoryId: 'personal', relativePath: 'album/2.png' })
 })
+
+it('会话预览按序号切换附件与文件库图片，拒绝列表外路径', async () => {
+  const image = { displayName: '示例', ext: 'png', workspaceFile: { directoryId: 'personal' as const, relativePath: '示例.png' } }
+  const reveal = vi.fn(async () => {})
+  const main = { sender: {} }
+  registerPreviewWindows({
+    mainWindow: () => undefined, trustsChatPanel: event => event.sender === main.sender,
+    uiUrl: 'gugu-desktop://app/desktop.html', preload: '/synthetic/preload.cjs',
+    trustsProject: async () => false, reference: async () => {}, reveal,
+    resolveLibraryPath: async () => ({ preview: image }),
+    readAttachment: async () => ({ displayName: '附件', ext: 'jpg', mime: 'image/jpeg', data: new Uint8Array([1]) }),
+  })
+  const open = state.handlers.get(previewWindowChannels.open)!
+  const request = { gallery: [{ attachmentId: 'a'.repeat(32) }, { libraryPath: '/personal/示例.png' }], index: 0 }
+  await expect(open({ sender: {} }, request)).resolves.toMatchObject({ ok: false })
+  await expect(open(main, request)).resolves.toMatchObject({ ok: true })
+  const event = { sender: state.windows[0]!.sender }
+  const read = state.handlers.get(previewWindowChannels.read)!
+  await expect(read(event)).resolves.toMatchObject({ ok: true, result: { gallerySize: 2, galleryIndex: 0, canReveal: false } })
+  await expect(read(event, 1)).resolves.toMatchObject({ ok: true, result: { galleryIndex: 1, workspaceFile: image.workspaceFile } })
+  await state.handlers.get(previewWindowChannels.reveal)!(event)
+  expect(reveal).toHaveBeenCalledWith(image.workspaceFile)
+  await expect(read(event, 2)).resolves.toMatchObject({ ok: false })
+  await expect(read(event, '其他.png')).resolves.toMatchObject({ ok: false })
+  await expect(read(event, 0)).resolves.toMatchObject({ ok: true, result: { canReveal: false } })
+})

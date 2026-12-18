@@ -94,10 +94,10 @@
       <!-- 同目录图片左右切换 -->
       <template v-if="canNav">
         <button class="fpw-nav fpw-nav-prev" :title="t('sharedUi.previous')" @click.stop="goPrev">
-          <Icon name="action.back" :size="18" />
+          <Icon name="action.chevron-back" :size="18" />
         </button>
         <button class="fpw-nav fpw-nav-next" :title="t('sharedUi.next')" @click.stop="goNext">
-          <Icon name="action.next" :size="18" />
+          <Icon name="action.chevron-next" :size="18" />
         </button>
       </template>
     </div>

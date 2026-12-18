@@ -1,11 +1,11 @@
 import type { DesktopPreviewRequest, PreviewWindowBridge } from '@gugu/desktop-contracts'
-import { isFloatingPreviewable, isTextFallbackCandidate, type PreviewFile } from '@/stores/preview'
+import { samePreviewFile, isFloatingPreviewable, isTextFallbackCandidate, type PreviewFile } from '@/stores/preview'
 import { showAppError } from '@/composables/core/useAppToast'
 
 export const previewWindowBridge = typeof window === 'undefined' ? undefined
   : (window as Window & { guguPreviewWindow?: PreviewWindowBridge }).guguPreviewWindow
 
-export function openPlatformPreview(file: PreviewFile): boolean {
+export function openPlatformPreview(file: PreviewFile, siblings: PreviewFile[] | null = null): boolean {
   const target = file.workspaceFile
   if (!previewWindowBridge
     || !(isFloatingPreviewable(file.ext, file.mimeType) || isTextFallbackCandidate(file.ext, file.mimeType))) return false
@@ -24,6 +24,12 @@ export function openPlatformPreview(file: PreviewFile): boolean {
     request = { libraryPath: file.chatLibraryPath }
   else return false
 
+  if (!target && siblings && siblings.length > 1) {
+    const index = siblings.findIndex(item => samePreviewFile(item, file))
+    const gallery = siblings.map(item => item.attach_id
+      ? { attachmentId: String(item.attach_id) } : { libraryPath: item.chatLibraryPath ?? '' })
+    if (index >= 0) request = { gallery, index }
+  }
   void previewWindowBridge.open(request).then(reply => {
     if (reply.ok === false) showAppError(reply.error.message)
   }).catch(() => showAppError('无法打开文件预览'))
