@@ -114,3 +114,9 @@ corepack pnpm --filter gugu-web run build              # 构建验证
 需要收起/展开箭头时用公共组件 `components/common/controls/FlipChevron.vue`，默认
 `right-down`（收起朝右、展开朝下），不传 direction，也不要手写 rotate(-90deg) 样式；
 只有确实需要「收起朝下、展开朝上」时才传 `direction="up-down"`。详见 design skill。
+
+## 桌面聊天双窗口一致性
+
+- 主窗口内嵌聊天和分离聊天使用同一份 `DesktopGuguChat.vue`、`installChatRuntime` 与 Pinia 初始化。新增聊天服务在 `apps/ui/src/desktop/chatRuntime.ts` 注册，窗口分支只处理几何、生命周期和导航交接。
+- 新引用来源、卡片或命令必须核对 preload 实际调用的通道和动作、分页及事件订阅。主进程在 `apps/desktop/src/main/chat-runtime.ts` 集中声明聊天权限，先验证窗口身份，混合通道只授权所需操作。聊天共享事件经 `broadcastChatEvent` 分发，模型配置用 `notifyModelConfigChanged` 发送失效信号。
+- 扩展 `apps/ui/tests/desktop/chatRuntime.test.ts` 的双窗口行为用例，通过真实适配器和 preload 验证搜索结果或卡片内容，不能只 mock 服务结果。权限变更还需在 `apps/desktop/tests/chat-fab-window.test.ts` 覆盖越权拒绝。

@@ -57,8 +57,6 @@ const { t } = useI18n()
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: calc(var(--toolbar-compact-control-height) + 2 * var(--toolbar-inset) + 2px);
-  padding: var(--toolbar-inset);
 }
 .calendar-route-body {
   flex: 1;
@@ -93,8 +91,8 @@ const { t } = useI18n()
   left: calc(50% + var(--sidebar-width) / 2);
   bottom: var(--floating-edge);
   transform: translateX(-50%);
-  width: calc(243px + 2 * var(--space-sm) + 2px);
-  height: calc(var(--control-md) + 2 * var(--space-sm) + 2px);
+  /* 五个方形按钮、缩放值、两个分隔线和间距。 */
+  width: calc(5 * var(--toolbar-compact-control-height) + 45px + 2px + 11 * var(--space-xs) + 2 * var(--toolbar-inset) + 2px);
 }
 .canvas-route-drawer {
   right: var(--floating-edge);

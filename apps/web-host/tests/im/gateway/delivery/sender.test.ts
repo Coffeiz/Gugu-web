@@ -29,7 +29,7 @@ test('四平台真实sender保留原生回复目标、微信冻结context_token�
     const c = {
       ...base, scope,
       actor: resolveImActor({ ...scope, botMentioned: true, mentionsOtherBot: false }, () => ({ role: 'owner', allowedToolNames: null })),
-      payload: { ...base.payload, platform_user_id: scope.platformUserId,
+      payload: { ...base.payload, platform_user_id: scope.platformUserId, event_received_ms: Date.now() - 61 * 60_000,
         message_id: originalId ?? wechatPrivateReply.contextToken,
         context_token: kind === 'wechat' ? wechatPrivateReply.contextToken : base.payload.context_token,
         ...(originalId ? { platform_message_id: originalId } : {}),
@@ -62,6 +62,13 @@ test('四平台真实sender保留原生回复目标、微信冻结context_token�
         assert.equal(sent.msg.to_user_id, wechatPrivateReply.recipient)
         assert.equal(sent.msg.context_token, wechatPrivateReply.contextToken)
         assert.equal(sent.msg.item_list[0].text_item.text, wechatPrivateReply.text)
+      }
+      if (kind === 'qq') {
+        const notice = await sender.toolNotice!({ identity: c.identity, deliveryId: 'long-tool', text: '合成工具回执' })
+        assert.equal(deliveryOutcome(notice), 'accepted')
+        const receipt = body(wire.requests.at(-1)!.body)
+        assert.equal(receipt.msg_id, undefined)
+        assert.equal(receipt.markdown.content, '合成工具回执')
       }
       const before = wire.requests.length; allowed = false
       assert.equal(await sender.text({ identity: c.identity, deliveryId: 'revoked', text: '不能发送' }), 'rejected')

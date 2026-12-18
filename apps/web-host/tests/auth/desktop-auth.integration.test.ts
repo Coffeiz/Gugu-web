@@ -60,7 +60,7 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
     const client = createRemoteAuthClient()
     assert.deepEqual(await client.discover(server), {
       version: 1, profile: 'self-hosted', registration: 'email-code',
-      sync: { projects: true, workspace: true, taskNotices: true },
+      sync: { projects: true, workspace: true, contacts: true, taskNotices: true },
     })
     const username = `desktop_${randomUUID().slice(0, 8)}`
     const email = `${username}@example.test`

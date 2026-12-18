@@ -41,3 +41,24 @@ test('独立根未就绪时命令和交互终端都不能启动进程', async ()
   await assert.rejects(pty.startWithSubscription('owner', 'terminal'), /没有可用的 Shell/)
   assert.equal(launches, 0)
 })
+
+test('Shell 和 PTY 分别探测，关闭沙盒时两者均不可用', async () => {
+  const { createTerminalAccessReader, createTerminalRuntimeSettingsReader } = await import('../../src/modules/terminals/settings.js')
+  const { mkdtemp, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const root = await mkdtemp(tmpdir() + '/terminal-probe-')
+  try {
+    for (const supported of [true, false]) for (const ptySupported of [true, false]) {
+      const read = createTerminalRuntimeSettingsReader(root + '/config.json', {}, async () => ({ supported, ptySupported }), 'none')
+      const settings = await read()
+      const access = await createTerminalAccessReader(read)()
+      assert.equal(settings.sandboxReady, supported)
+      assert.equal(settings.ptyReady, ptySupported)
+      assert.equal(access.sandboxReady, supported || ptySupported)
+      assert.equal(access.terminalMode === 'auto', ptySupported)
+    }
+    const read = createTerminalRuntimeSettingsReader(root + '/config.json', { SANDBOX__ENABLED: 'false' },
+      async () => ({ supported: true, ptySupported: true }), 'none')
+    assert.equal((await createTerminalAccessReader(read)()).sandboxReady, false)
+  } finally { await rm(root, { recursive: true }) }
+})

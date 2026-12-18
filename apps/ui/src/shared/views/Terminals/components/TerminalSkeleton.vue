@@ -58,7 +58,8 @@ const { t } = useI18n()
 .terminal-skeleton-add { justify-content: center; }
 .terminal-skeleton-icon { --skeleton-width: 28px; --skeleton-height: 28px; flex: none; }
 .terminal-skeleton-copy { flex: 1; }
-.terminal-skeleton-title, .terminal-skeleton-copy { display: grid; gap: var(--space-xs); }
+.terminal-skeleton-title { display: flex; align-items: center; gap: var(--space-sm); }
+.terminal-skeleton-copy { display: grid; gap: var(--space-xs); }
 .terminal-skeleton-action { --skeleton-width: 56px; --skeleton-height: var(--control-height-sm); }
 .terminal-skeleton-output {
   flex: 1;

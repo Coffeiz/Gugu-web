@@ -9,6 +9,7 @@
     "./protocol": "./src/protocol.ts",
     "./events": "./src/events.ts",
     "./postgres": "./src/postgres.ts",
+    "./contact-schema": "./src/contact-schema.ts",
     "./workspace": "./src/workspace.ts",
     "./task-notices": "./src/task-notices.ts",
     "./preferences": "./src/preferences.ts",
@@ -32,6 +33,7 @@
   },
   "imports": {
     "#fields": "./src/project-fields.ts",
+    "#contact-schema": "./src/contact-schema.ts",
     "#workspace-schema": "./src/workspace-schema.ts",
     "#memory-transaction": "./src/memory/transaction.ts"
   }

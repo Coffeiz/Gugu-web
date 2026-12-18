@@ -31,6 +31,8 @@ test('remember 读写真实档案，提交失败后恢复同一写入、向量�
     const ddl = tablesSql('postgres')
     await pool.query([ddl.receipts, ddl.ragJobs,
       'CREATE TABLE users(id uuid PRIMARY KEY)',
+      'CREATE TABLE user_bots(user_id uuid,id integer,platform text,enabled boolean,group_memory_enabled boolean)',
+      'CREATE TABLE memory_scope_tombstones(owner_user_id uuid,platform text,bot_id text,scope_type text,scope_id text)',
       'CREATE TABLE data_import_jobs(id uuid PRIMARY KEY,user_id uuid NOT NULL,mode text NOT NULL,status text NOT NULL,updated_at timestamptz NOT NULL)',
       'CREATE TABLE memory_reflection_cursors(id integer PRIMARY KEY,owner_user_id uuid,scope_type text,scope_id text,platform text,bot_id text)',
     ].join(';\n'))
@@ -116,6 +118,29 @@ test('remember 读写真实档案，提交失败后恢复同一写入、向量�
     const text = await indexed()
     assert.match(text, /周末优先整理出行计划/u)
     assert.doesNotMatch(text, /工作日上午整理项目资料|过时旧档案/u)
+
+    await pool.query("INSERT INTO user_bots VALUES ($1,7,'qq',true,true)", [ownerId])
+    const group = createAgentToolRegistry({ core, authorize: async () => true,
+      remember: createLocalAgentRememberPort({ core, storageRoot: root, authorize: async () => true,
+        group: { platform: 'qq', botId: '7', chatId: 'alpha' } }) })
+    const groupWrite = (id: string, text: string) => group.tools.dispatch({ id, name: 'remember', input: { type: 'rule', text } }, scope)
+    const groupFile = path.join(directory, 'im', 'qq', '7', 'groups', 'alpha', 'profile.json')
+    const originalProfile = await readJson(profileFile)
+    for (const id of ['rule-1', 'rule-2', 'rule-2']) {
+      const result = await groupWrite(id, id === 'rule-1' ? '禁止剧透' : '发言请文明')
+      assert.ok(result.kind === 'completed' && result.successful)
+      assert.partialDeepStrictEqual(result.value, { scope: 'current_group', target: 'profile' })
+    }
+    await pool.query('UPDATE user_bots SET group_memory_enabled=false')
+    assert.match(JSON.stringify(await groupWrite('disabled', '关闭后不能写入')), /当前群记忆不可用/u)
+    await pool.query('UPDATE user_bots SET group_memory_enabled=true')
+    await pool.query("INSERT INTO memory_scope_tombstones VALUES ($1,'qq','7','group','alpha')", [ownerId])
+    assert.match(JSON.stringify(await groupWrite('deleted', '删除后不能恢复')), /当前群记忆不可用/u)
+    assert.deepEqual((await readJson(groupFile)).map(({ type, text }: { type: string; text: string }) => [type, text]),
+      [['rule', '禁止剧透'], ['rule', '发言请文明']])
+    assert.deepEqual(await readJson(profileFile), originalProfile)
+    assert.equal((await pool.query('SELECT count(*)::integer AS n FROM core_operation_receipts')).rows[0].n, 6)
+    assert.doesNotMatch(await indexed(), /禁止剧透|发言请文明/u)
 
     await unlink(vectorFile)
     await symlink(other, vectorFile)

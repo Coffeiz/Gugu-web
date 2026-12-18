@@ -96,7 +96,7 @@ export function createSyncEvents(pool: Pool | null, accounts: { identity(token: 
       if (owner === 'all') {
         for (const subscribers of streamsByAccount.values()) deliver(subscribers, message, true)
       } else deliver(responses, message, true)
-    } else if (kind === 'preferences' || kind === 'memory') {
+    } else if (kind === 'preferences' || kind === 'memory' || kind === 'contacts') {
       deliver(responses, 'event: ' + kind + '\ndata: refresh\n\n')
     } else if (kind === 'projects' || kind === 'workspace') {
       deliver(responses, 'data: ' + kind + '\n\n')

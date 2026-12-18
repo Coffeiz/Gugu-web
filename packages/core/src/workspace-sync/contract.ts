@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { prepareClientFields } from '../clients/clients.js'
 
 export const workspaceKind = z.enum(['calendar', 'note', 'canvas'])
 export type WorkspaceKind = z.infer<typeof workspaceKind>
@@ -52,10 +53,21 @@ export const workspaceChange = z.discriminatedUnion('kind', [
   revision.extend({ kind: z.literal('note'), data: note.nullable() }),
   revision.extend({ kind: z.literal('canvas'), data: canvas.nullable() }),
 ])
-export const workspaceMutation = identity.extend({
+const mutationBase = identity.extend({
   mutation_id: z.uuid(), base_version: z.number().int().nonnegative().max(2147483646),
   data: z.unknown(),
-}).superRefine((value, context) => {
+})
+const contact = z.strictObject({
+  name: z.string(), email: z.string().nullable(), phone: z.string().nullable(),
+  address: z.string().nullable(), notes: z.string(),
+}).refine(fields => {
+  try { prepareClientFields(fields, true); return !Object.values(fields).some(value => value?.includes('\0')) }
+  catch { return false }
+})
+export const contactChange = revision.extend({ kind: z.literal('contact'), data: contact.nullable() })
+export const contactMutation = mutationBase.extend({ kind: z.literal('contact'), data: contact.nullable() }).strict()
+export type ContactMutation = z.infer<typeof contactMutation>
+export const workspaceMutation = mutationBase.superRefine((value, context) => {
   if (value.data !== null && !workspaceData[value.kind].strict().safeParse(value.data).success)
     context.addIssue({ code: 'custom', path: ['data'], message: '同步字段无效' })
 })

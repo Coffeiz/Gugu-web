@@ -13,22 +13,24 @@ sudo install -m 0644 apps/web-host/deploy/bubblewrap/docker.apparmor /etc/apparm
 sudo apparmor_parser -r /etc/apparmor.d/gugu-web
 ```
 
-在 `docker run` 的镜像名之前增加 `--security-opt no-new-privileges --security-opt seccomp=./apps/web-host/deploy/bubblewrap/seccomp.json --pids-limit 256 --memory 2g --memory-swap 2g --cpus 2`。使用 AppArmor 时另加 `--security-opt apparmor=gugu-web`。
+在 `docker run` 的镜像名之前增加 `--security-opt no-new-privileges --security-opt seccomp=./apps/web-host/deploy/bubblewrap/seccomp.json --cgroupns private --pids-limit 512 --memory 2g --memory-swap 2g --cpus 2`。使用 AppArmor 时另加 `--security-opt apparmor=gugu-web`。
 
-启动后单独验证命令和交互终端。以下命令使用示例容器名，成功时输出 `supported: true`。失败时检查主机限制，禁止关闭隔离来绕过检查。显式设置 `GUGU_BUBBLEWRAP_ROOTFS=` 可禁用沙盒。
+已有容器需要重建才能应用这些参数。先备份并记录原有的 `/data`、`/config` 卷名，停机后复用原卷，避免两个实例同时访问数据库。
+
+启动后在管理后台查看隔离检查，或按 Web 服务的实际权限运行以下命令。普通命令和交互终端分别对应 `supported` 和 `ptySupported`，两项均为 true 表示都可用。失败时检查主机限制，禁止关闭隔离来绕过检查。显式设置 `GUGU_BUBBLEWRAP_ROOTFS=` 可禁用沙盒。
 
 ```sh
-docker exec -u node gugu-web node --input-type=module -e '
+docker exec gugu-web setpriv --bounding-set=-all --no-new-privs --reuid=node --regid=node --clear-groups node --input-type=module -e '
   import { resolveBubblewrapRootfs, isolatedShellReadiness } from "./apps/web-host/dist/modules/terminals/settings.js"
   const status = await isolatedShellReadiness(resolveBubblewrapRootfs(process.env))
   console.log(status)
-  if (!status.supported) process.exitCode = 1
+  if (!status.supported || !status.ptySupported) process.exitCode = 1
 '
 ```
 
-按上述参数运行时，容器内数据库、缓存、Web 服务和所有沙盒共享 2 CPU、2 GiB 内存、256 个进程或线程，无额外交换空间。每个沙盒进程限制 256 MiB 地址空间和 1024 个文件描述符。沙盒内的 /proc 为空，依赖进程信息的程序可能无法使用。需要每次执行独立资源配额时使用原生部署。
+按上述参数运行时，容器内数据库、缓存、Web 服务和所有沙盒共享 2 CPU、2 GiB 内存、512 个进程或线程，无额外交换空间。每个沙盒进程限制 256 MiB 地址空间和 1024 个文件描述符。沙盒内的 /proc 为空，依赖进程信息的程序可能无法使用。需要每次执行独立资源配额时使用原生部署。
 
-容器策略改自 [Moby profiles](https://github.com/moby/profiles/tree/a0fa70805f742f7da15b367770d802ea2a86c68b)，在默认 seccomp 策略末尾增加用户命名空间、挂载、切换根目录和设置主机名的规则，配合专用 AppArmor 策略。容器以普通用户运行，移除全部 capabilities，禁止提权。Bubblewrap 完成挂载后再为用户命令加载第二层过滤器，阻止创建或加入其他命名空间。
+容器策略改自 [Moby profiles](https://github.com/moby/profiles/tree/a0fa70805f742f7da15b367770d802ea2a86c68b)，在默认 seccomp 策略末尾增加用户命名空间、挂载、切换根目录和设置主机名的规则，配合专用 AppArmor 策略。一体化入口需要权限初始化数据库，启动 Web 服务时通过 setpriv 切换到普通用户、清空能力边界集并禁止提权。Bubblewrap 完成挂载后再为用户命令加载第二层过滤器，阻止创建或加入其他命名空间。
 
 ## 原生 Linux
 

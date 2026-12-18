@@ -29,6 +29,7 @@ import { createDesktopFeishuPairing } from './im/connect/platforms/feishu/index.
 import { createDesktopWechatPairing } from './im/connect/platforms/wechat/index.js'
 import { openStreamedAgentGet } from '@gugu/core/tools'
 import { createDesktopImDispatch } from './im/gateway/delivery/dispatch.js'
+import { createPreviewWorkspaceChanges } from './agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from './preview-agent.js'
 import { bindRemoteSession, createRemoteAuthClient } from '@gugu/auth/client'
 import { createRemoteByokClient } from '@gugu/core/byok/client'
@@ -55,6 +56,7 @@ import { bindDesktopScheduledIm } from './schedules/im.js'
 import { scheduleHandlers } from './schedules/ipc.js'
 import { deliverLocalReminder, startLocalReminders } from './schedules/reminders.js'
 import { DESKTOP_CHANNELS, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
+import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
 import { registerChatFabWindow } from './chat-fab-window.js'
 import { registerPreviewWindows } from './preview-windows.js'
 import { registerProjectWindows } from './project-windows.js'
@@ -124,7 +126,10 @@ import {
   DESKTOP_UI_URL,
 } from './windows.js'
 import { desktopUpdateChannels, type DesktopUpdateStatus } from '@gugu/desktop-contracts'
-import { DesktopUpdater } from './updater/index.js'
+import { scheduleChecks } from '@gugu/updater'
+import { desktopReleases } from './updater/releases.js'
+import { createDesktopUpdater } from './updater/index.js'
+import { developmentUpdate } from './updater/development.js'
 import { createElectronUpdateBackend } from './updater/electron.js'
 import { sandboxDiagnostics } from '../sandbox/diagnostics.js'
 
@@ -388,13 +393,13 @@ else {
       const getDeviceId = () => getDesktopDeviceId(installationDirectory)
       const projectSyncEpoch = randomUUID()
       let projectSyncRevision = 0
-      const projectSyncListeners = new Set<() => void>()
+      const previewWorkspaceChanges = createPreviewWorkspaceChanges()
       const projectSync = createDesktopProjectSync(host, remoteFetch, () => {
         projectsChanged()
       })
       function projectsChanged() {
         projectSyncRevision++
-        for (const notify of projectSyncListeners) notify()
+        previewWorkspaceChanges.publish('projects_changed')
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.projectsChanged)
       }
       const projectSyncSchedule = createProjectSyncSchedule(() => !suspended && !closing)
@@ -410,10 +415,15 @@ else {
         for (const notify of notificationListeners) notify()
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.scheduleChanged)
       }
+      let sendToChatPanel: ((channel: ChatEvent, ...args: unknown[]) => void) | undefined
+      function broadcastChatEvent(channel: ChatEvent, ...args: unknown[]) {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
+        sendToChatPanel?.(channel, ...args)
+      }
       const preferenceListeners = new Set<() => void>()
       const preferenceSync = createDesktopPreferenceSync(remoteFetch, () => {
         for (const notify of preferenceListeners) notify()
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.preferencesChanged)
+        broadcastChatEvent(DESKTOP_CHANNELS.preferencesChanged)
         applyMenuLocale(preferenceSync.overlay().locale ?? localLocale)
       }, () => host.request<DesktopAppearancePreferences>('preferences.desktop.get'),
       patch => host.request('preferences.desktop.update', { patch }))
@@ -444,7 +454,7 @@ else {
         syncEvents.start(session)
       }).catch(() => {})
       scope.add(() => { stopSyncSession(); stopMemoryChanges() })
-      desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, networkPreferences.shareUsageStatistics === true)
+      desktopTrack = createDesktopTrack(dataDirectory, safeStorage, remoteSessionStore, remoteFetch, workspaces.usageStatisticsEnabled(networkPreferences.shareUsageStatistics))
       scope.add(desktopTrack.stop)
       const paidSearch = createDesktopPaidSearchHost(remoteSessionStore, remoteFetch, id =>
         readDesktopAgentAttachment(host, dataDirectory, id, MAX_DESKTOP_SEARCH_IMAGE_BYTES))
@@ -616,9 +626,25 @@ else {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           return desktopAgentToolPolicy()
         },
+        'agent.chat.reply': ({ sessionId, runId }) => {
+          if (typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId) || sessionId < 1 ||
+            typeof runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/.test(runId)) return invalidHostRequest()
+          // 仅向一个窗口投递提醒，分离面板隐藏后由主窗播放。
+          if (chatFab.isPanelFocused() || !mainWindow || mainWindow.isDestroyed())
+            chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
+          else mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
+          return null
+        },
         'agent.clients.changed': params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
+          projectSyncSchedule.wake('push-local')
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.clientsChanged)
+          return null
+        },
+        'agent.mind.changed': params => {
+          if (Object.keys(params).length !== 0) return invalidHostRequest()
+          previewWorkspaceChanges.publish('mind_changed')
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.mindChanged)
           return null
         },
         'agent.log.append': params => {
@@ -902,18 +928,13 @@ else {
         mainWindow: () => mainWindow,
         enabled: () => !smoke && !closing && !quitting && !process.env.WAYLAND_DISPLAY,
       })
-      gateway.onConnectionChanged(() => {
-        if (mainWindow && !mainWindow.isDestroyed())
-          mainWindow.webContents.send(DESKTOP_CHANNELS.telegramConnectionChanged)
-        chatFab.sendToPanel(DESKTOP_CHANNELS.telegramConnectionChanged)
-      })
+      sendToChatPanel = chatFab.sendToPanel
+      gateway.onConnectionChanged(() => broadcastChatEvent(DESKTOP_CHANNELS.telegramConnectionChanged))
       host.onAgentRunChanged((sessionId, runId, interactionChanged) => {
         if (runId) void desktopTrack?.uploadAiActivity(
           () => host.request<boolean>('preferences.agentRunUsedAi', { sessionId, runId }),
         )
-        if (mainWindow && !mainWindow.isDestroyed())
-          mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
-        chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
+        broadcastChatEvent(DESKTOP_CHANNELS.agentRunChanged, sessionId, interactionChanged)
       })
       function bindChatFab(window: BrowserWindow) {
         const stop = chatFab.watchMain(window)
@@ -1004,10 +1025,12 @@ else {
           undefined, root, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, owner, true),
       })
       scope.add(localSeed.stop)
-      const updater = new DesktopUpdater(
-        app.isPackaged && existsSync(join(resource, 'app-update.yml'))
-          ? createElectronUpdateBackend(() => useSystemProxy)
-          : null,
+      const lab = !app.isPackaged && devUiUrl && !smoke
+        ? developmentUpdate(app.getAppPath(), app.getVersion(), fn => scope.add(fn)) : null
+      const releaseOrigin = process.env.GUGU_RELEASE_API_ORIGIN?.trim()
+      const updater = createDesktopUpdater(
+        lab ?? (!smoke && releaseOrigin ? desktopReleases(releaseOrigin, app.getVersion(), remoteFetch)
+          : app.isPackaged && existsSync(join(resource, 'app-update.yml')) ? createElectronUpdateBackend(() => useSystemProxy) : null),
         async () => {
           await closeDesktop()
           quitting = true
@@ -1015,13 +1038,21 @@ else {
         () => {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(desktopUpdateChannels.changed, updateStatus())
         },
+        url => shell.openExternal(url),
+          async message => { await dialog.showMessageBox({ type: 'info', message }) },
       )
       const updateStatus = (): DesktopUpdateStatus => ({ currentVersion: app.getVersion(), ...updater.status() })
-      if (updater.status().state !== 'disabled')
-        setTimeout(() => { if (!closing) void updater.check().catch(() => {}) }, 5000).unref()
+      const updateSchedule = updater.status().state === 'disabled' ? undefined : scheduleChecks(
+        silent => updater.check(silent), () => closing || suspended,
+      )
+      if (updateSchedule) scope.add(updateSchedule.stop)
       let installDialogOpen = false
       async function confirmUpdateInstall() {
         if (installDialogOpen || updater.status().state !== 'downloaded') return
+        if (updater.status().downloadOnly) {
+          await dialog.showMessageBox({ message: '差分测试包已下载并校验，不会安装或重启。' })
+          return
+        }
         installDialogOpen = true
         try {
           const install = await dialog.showMessageBox({
@@ -1037,7 +1068,7 @@ else {
       }
       const handlers: import('./ipc/types.js').IpcHandlers = {
         [desktopUpdateChannels.command]: async command => {
-          if (command === 'check') await updater.check()
+          if (command === 'check') await (updateSchedule?.run() ?? updater.check())
           else if (command === 'download') await updater.download()
           else if (command === 'install') await confirmUpdateInstall()
           else if (command !== 'status') throw new DesktopError('invalid_request', '更新操作无效')
@@ -1062,17 +1093,17 @@ else {
         [DESKTOP_CHANNELS.appearance]: async (options?: unknown) => {
           if (options && typeof options === 'object' && 'refreshRemote' in options && options.refreshRemote === true)
             void preferenceSync.refresh()
-          return {
-            ...await host.request<DesktopAppearancePreferences>('preferences.desktop.get'),
-            ...preferenceSync.overlay(),
-          }
+          const saved = await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
+          return { ...saved, ...preferenceSync.overlay(), shareUsageStatistics: workspaces.usageStatisticsEnabled(saved.shareUsageStatistics) }
         },
         [DESKTOP_CHANNELS.updateAppearance]: async (patch: unknown) => {
           const local = await preferenceSync.save(patch)
           const saved = local && typeof local === 'object' && !Array.isArray(local) && Object.keys(local).length === 0
             ? await host.request<DesktopAppearancePreferences>('preferences.desktop.get')
             : await host.request<DesktopAppearancePreferences>('preferences.desktop.update', { patch: local })
-          const updated = { ...saved, ...preferenceSync.overlay() }
+          if (local && typeof local === 'object' && Object.hasOwn(local, 'shareUsageStatistics'))
+            await workspaces.setDeviceUsageStatistics(saved.shareUsageStatistics === true)
+          const updated = { ...saved, ...preferenceSync.overlay(), shareUsageStatistics: workspaces.usageStatisticsEnabled(saved.shareUsageStatistics) }
           localLocale = saved.locale
           applyMenuLocale(updated.locale)
           const proxyChanged = useSystemProxy !== (updated.useSystemProxy === true)
@@ -1081,6 +1112,7 @@ else {
           keepGatewayOnline = updated.keepGatewayOnline !== false
           desktopTrack?.setEnabled(updated.shareUsageStatistics === true)
           gatewayPower?.update()
+          broadcastChatEvent(DESKTOP_CHANNELS.preferencesChanged)
           if (proxyChanged) {
             // QQ/飞书长连接在握手时选定代理，切换系统代理后重连以应用新路由。
             feishu?.refresh()
@@ -1228,10 +1260,7 @@ else {
             if (method === 'agent.schedules.im.groupCatalog')
               return host.request('schedules.groupCatalog', { platform: params.platform })
             return scheduledIm(method, params, signal)
-          }, notify => {
-            projectSyncListeners.add(notify)
-            return () => { projectSyncListeners.delete(notify) }
-          }, notify => {
+          }, previewWorkspaceChanges.stream, notify => {
             notificationListeners.add(notify)
             return () => { notificationListeners.delete(notify) }
           }, notify => {
@@ -1282,17 +1311,10 @@ else {
           return null
         })
       })
-      const chatFabPanelChannels = new Set<string>([
-        DESKTOP_CHANNELS.agentSessions, DESKTOP_CHANNELS.agentAttachment, DESKTOP_CHANNELS.agentModel,
-        DESKTOP_CHANNELS.auxiliaryModel, DESKTOP_CHANNELS.files, DESKTOP_CHANNELS.appearance, DESKTOP_CHANNELS.updateAppearance,
-        DESKTOP_CHANNELS.createDroppedFileReference, DESKTOP_CHANNELS.openDroppedFileReference,
-        DESKTOP_CHANNELS.calendar, DESKTOP_CHANNELS.qqPairing, DESKTOP_CHANNELS.feishuPairing,
-        DESKTOP_CHANNELS.wechatPairing, DESKTOP_CHANNELS.telegramGateway,
-      ])
       registerDesktopIpc(scope.ipc, handlers, {
         authorize: async (event, channel, args) =>
-          !switching && ((!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
-          || (chatFab.trustsPanel(event) && chatFabPanelChannels.has(channel))
+          !switching && ((!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl) && allowsDesktopRequest('main', channel, args[0]))
+          || (chatFab.trustsPanel(event) && allowsDesktopRequest('chat', channel, args[0]))
           || await projectWindows.trusts(event, channel, args[0])
           || previewWindowManager.trusts(event, channel, args[0])),
         onResult: (event, channel, result) => {
@@ -1355,7 +1377,7 @@ else {
       async function checkForUpdates() {
         try {
           if (updater.status().state !== 'downloaded') {
-            await updater.check()
+            await (updateSchedule?.run() ?? updater.check())
             if (updater.status().state !== 'available') {
               await dialog.showMessageBox({
                 message: '当前没有可用更新',
@@ -1440,6 +1462,7 @@ else {
           await host.request('agent.sessions.recoverStartup')
           if (closing || generation !== sleepGeneration || !suspended) return
           suspended = false
+          updateSchedule?.wake()
           const session = await remoteSessionStore.read().catch(() => null)
           memorySync.setSession(session)
           syncEvents.start(session)

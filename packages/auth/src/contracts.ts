@@ -86,6 +86,7 @@ export const remoteCapabilitiesSchema = z.object({
   sync: z.object({
     projects: z.literal(true).optional(),
     workspace: z.literal(true).optional(),
+    contacts: z.literal(true).optional(),
     taskNotices: z.literal(true).optional(),
     preferences: z.literal(true).optional(),
     memory: z.literal(true).optional(),
@@ -116,6 +117,7 @@ export type RemoteRegistrationInput = z.infer<typeof remoteRegistrationInputSche
 
 export const remoteSessionSchema = z.object({
   projectSync: z.literal(true).optional(),
+  contactSync: z.literal(true).optional(),
   workspaceSync: z.literal(true).optional(),
   taskNoticeSync: z.literal(true).optional(),
   preferenceSync: z.literal(true).optional(),

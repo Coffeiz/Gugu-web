@@ -66,14 +66,19 @@ function sceneValue(data: ObjectValue, key: string): string {
   }
   return ''
 }
+function quoteAttachment(item: ObjectValue) {
+  const url = item.url || item.file_url || item.download_url || item.downloadUrl || item.href || item.file || item.image_url || item.origin_url || item.preview_url
+  return { url: typeof url === 'string' ? url : '', filename: item.filename || item.file_name || item.name || '附件',
+    content_type: item.content_type || item.type }
+}
 function collectMedia(value: unknown): ObjectValue[] {
   const result: ObjectValue[] = []; let visited = 0
   function walk(item: unknown, depth: number): void {
     if (++visited > 10000 || depth > 64) return invalid()
     if (Array.isArray(item)) { for (const child of item) walk(child, depth + 1); return }
     if (!object(item)) return
-    const url = item.url || item.file_url || item.download_url || item.downloadUrl || item.href || item.file || item.image_url || item.origin_url || item.preview_url
-    if (typeof url === 'string' && url) result.push({ url, filename: item.filename || item.file_name || item.name || '引用图片.jpg', content_type: item.content_type || item.type })
+    const media = quoteAttachment(item)
+    if (media.url) result.push(media)
     for (const child of Object.values(item)) walk(child, depth + 1)
   }
   walk(value, 0)
@@ -94,7 +99,7 @@ function directQuote(data: ObjectValue): { text: string; attachments: ObjectValu
   if (!exact && element) exact = text(element.msg_idx) === (sceneValue(data, 'ref_msg_idx') || sceneValue(data, 'msg_ref_idx'))
   if (!element) return { text: '', attachments: [] }
   const body = text(element.content || element.text || '').trim().replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
-  const items = [...(Array.isArray(element.attachments) ? element.attachments.filter(object) : []), ...collectMedia(element)]
+  const items = [...(Array.isArray(element.attachments) ? element.attachments.filter(object).map(item => ({ ...item, ...quoteAttachment(item) })) : []), ...collectMedia(element)]
   const seen = new Set<unknown>()
   const attachments = items.filter(item => {
     if (item.url && seen.has(item.url)) return false

@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { createHtmlPreviewDocument } from '@/utils/htmlPreview'
+import { createHtmlPreviewDocument, inspectPreviewImages } from '@/utils/htmlPreview'
 
 describe('HTML 文件预览文档', () => {
+  it('脚本和事件处理器需授权，自定义基址和嵌套页面不引入工作区图片', () => {
+    for (const markup of ['<script>void 0</script>', '<div onclick="run()"></div>'])
+      expect(inspectPreviewImages(markup + '<img src="图.jpg">')?.interactive).toBe(true)
+    for (const markup of ['<iframe></iframe>', '<base href="./">'])
+      expect(inspectPreviewImages(markup + '<img src="图.jpg">')).toBeUndefined()
+    expect(inspectPreviewImages('<img src="file:///图.jpg"><img src="/图.jpg"><img src="//example.test/a.jpg">')).toBeUndefined()
+  })
+
   it('同页锚点在 srcdoc 中仍指向预览文档，不会解析到宿主应用路由', () => {
     const document = new DOMParser().parseFromString(
       createHtmlPreviewDocument('<nav><a href="#map">功能地图</a></nav><section id="map">内容</section>'),
@@ -66,4 +74,13 @@ describe('HTML 文件预览文档', () => {
     }, '*')
   })
 
+})
+
+it('静态副本自动嵌入图片时禁止外部样式、网络请求和表单提交', () => {
+  const doc = new DOMParser().parseFromString(createHtmlPreviewDocument('<img src="data:image/png;base64,AQ==">', { left: 0, top: 0 }, true), 'text/html')
+  const policy = doc.querySelector<HTMLMetaElement>('meta[http-equiv]')!.content
+  expect(policy).toContain("default-src 'none'")
+  expect(policy).toContain("form-action 'none'")
+  expect(policy).not.toMatch(/https?:|wss?:/)
+  expect(policy).toContain(`script-src 'nonce-${doc.querySelector('script')!.nonce}'`)
 })

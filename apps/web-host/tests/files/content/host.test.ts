@@ -16,7 +16,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
 
-async function makeApp(content: Buffer) {
+async function makeApp(content: Buffer, mimeType = 'text/plain') {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'gugu-file-content-'))
   directories.push(directory)
   const diskFilePath = path.join(directory, '合成文件.txt')
@@ -58,7 +58,7 @@ async function makeApp(content: Buffer) {
           handle,
           size: (await handle.stat()).size,
           fileName: '合成 文件.txt',
-          mimeType: 'text/plain',
+          mimeType,
         }
       },
     },
@@ -112,4 +112,15 @@ test('empty Local file download returns an empty body without inventing a byte r
   assert.equal(response.statusCode, 200)
   assert.equal(response.payload, '')
   assert.equal(response.headers['content-length'], '0')
+})
+
+test('原始 HTML 文件的直接预览和范围响应均禁止在宿主来源执行脚本', async () => {
+  const { app, token } = await makeApp(Buffer.from('<html></html>'), 'text/html')
+  const url = '/api/v1/files/by-path/stream?' + new URLSearchParams({ path: `${ownerId}/personal/合成文件.txt` })
+  for (const partial of [false, true]) {
+    const response = await app.inject({ url, headers: { authorization: `Bearer ${token}`, ...(partial ? { range: 'bytes=0-5' } : {}) } })
+    assert.equal(response.statusCode, partial ? 206 : 200)
+    assert.equal(response.headers['x-content-type-options'], 'nosniff')
+    assert.equal(response.headers['content-security-policy'], "sandbox; default-src 'none'")
+  }
 })

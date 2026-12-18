@@ -2,7 +2,8 @@
   <component
     :is="href ? 'a' : 'button'"
     class="app-action-button"
-    :class="[`is-${variant}`, { 'is-fit': fit }]"
+    :class="[`is-${variant}`, { 'is-fit': fit, 'has-progress': progress !== undefined }]"
+    :style="progress === undefined ? undefined : { '--button-progress': Math.min(100, Math.max(0, progress)) + '%' }"
     :disabled="href ? undefined : disabled"
     :type="href ? undefined : type"
     :href="href"
@@ -17,6 +18,7 @@
 withDefaults(defineProps<{
   variant?: 'primary' | 'secondary' | 'danger'
   disabled?: boolean
+  progress?: number
   fit?: boolean
   type?: 'button' | 'submit' | 'reset'
   href?: string
@@ -111,5 +113,15 @@ withDefaults(defineProps<{
 }
 .app-action-button:active:not(:disabled) { transform: translateY(1px); opacity: .93; }
 .app-action-button:disabled { opacity: .5; cursor: default; }
+.app-action-button.has-progress:disabled { opacity: 1; }
+.app-action-button.has-progress::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--button-progress);
+  background: var(--action-soft);
+  pointer-events: none;
+}
 .app-action-button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 </style>

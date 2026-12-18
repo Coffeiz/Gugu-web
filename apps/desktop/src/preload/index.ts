@@ -137,7 +137,7 @@ const bridge: DesktopBridge = Object.freeze({
   auxiliaryModel: (command: Parameters<DesktopBridge['auxiliaryModel']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.auxiliaryModel, command),
   agentModel: (command: Parameters<DesktopBridge['agentModel']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.agentModel, command),
   onAgentRunChanged: (callback: Parameters<NonNullable<DesktopBridge['onAgentRunChanged']>>[0]) => {
-    const listener = (_event: Electron.IpcRendererEvent, sessionId: number, interactionChanged?: true) => callback(sessionId, interactionChanged)
+    const listener = (_event: Electron.IpcRendererEvent, sessionId: number, interactionChanged?: true, replyRunId?: string) => callback(sessionId, interactionChanged, replyRunId)
     ipcRenderer.on(DESKTOP_CHANNELS.agentRunChanged, listener)
     return () => ipcRenderer.removeListener(DESKTOP_CHANNELS.agentRunChanged, listener)
   },
@@ -166,6 +166,7 @@ const bridge: DesktopBridge = Object.freeze({
   onPreferencesChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.preferencesChanged, callback),
   onRemoteNotificationsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.remoteNotificationsChanged, callback),
   onClientsChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.clientsChanged, callback),
+  onMindChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.mindChanged, callback),
   onScheduleChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.scheduleChanged, callback),
   onCalendarSyncChanged: (callback: () => void) => subscribeDesktopEvent(DESKTOP_CHANNELS.calendarSyncChanged, callback),
   readLogs: (kind: Parameters<DesktopBridge['readLogs']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.readLogs, kind),

@@ -1,5 +1,5 @@
 import { resolveQqNoticeTarget, type QqNoticeKind } from '@gugu/gateway/qq'
-import { sendImGroupReplyCharts, type ImLinkButtonWire } from '@gugu/gateway'
+import { sendImGroupReplyCharts, type ImLinkButtonWire, type ImProcessNotice } from '@gugu/gateway'
 import { createDesktopImChartRenderer } from './projection.js'
 import { runDesktopWorkspaceExtra, type DesktopWorkspaceCommands } from '../../../agent/workspace-command.js'
 import type { DesktopImMediaRoute } from './attachments.js'
@@ -357,7 +357,7 @@ export function createDesktopImDispatch(host: IpcHost, encryption: Pick<typeof s
                 ? callRpc<boolean>('im.inbox.delivery', { ...target, action, ...(noticeKey ? { noticeKey } : {}) })
                 : inbox.settleInbound({ eventKey: target.eventKey, runId: target.runId, action, ...(replyFact ? { replyFact } : {}) })
             const preferences = options.group ? undefined : await readPreferences?.()
-            const makeReply = (text: string, deliveryId: string, originalMessageId?: string, processNotice?: { receivedAtMs?: number }) =>
+            const makeReply = (text: string, deliveryId: string, originalMessageId?: string, processNotice?: ImProcessNotice) =>
               createImRequestedReply(event.scope, { ownerId: connection.ownerId, deliveryId, text },
                 originalMessageId ?? (connection.platform === 'qq' ? event.eventId : event.platformMessageId), processNotice)
             async function sendReply(reply: NonNullable<ReturnType<typeof makeReply>>, trackAcceptedFact = false, active = false): Promise<{ outcome: Outcome; replyFact?: AcceptedReplyFact }> {

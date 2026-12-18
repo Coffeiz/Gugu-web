@@ -117,8 +117,8 @@ export const useLiveStore = defineStore('live', () => {
               continue   // 跳过 keepalive 注释行
             }
             const raw = line.slice(5).trim(); if (!raw) continue
-            if (sseEvent === 'preferences' && raw === 'refresh') {
-              bump('preferences')
+            if ((sseEvent === 'preferences' || sseEvent === 'contacts') && raw === 'refresh') {
+              bump(sseEvent === 'contacts' ? 'clients' : 'preferences')
               continue
             }
             try {

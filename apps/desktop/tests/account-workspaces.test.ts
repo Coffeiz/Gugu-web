@@ -33,6 +33,7 @@ it('本地旧库保留原 UID 与旧附件字节，SaaS 和同 UID 的 WebHost �
   await mkdir(join(root, 'agent-attachments'))
   await writeFile(join(root, 'agent-attachments', 'fixture'), '本机附件')
   const manager = await createDesktopWorkspaces(root, files, false)
+  expect(manager.usageStatisticsEnabled()).toBe(false)
   const personal = await manager.resolve(null)
   expect(personal.uid).toBe(localUid)
   expect(personal.files).toBe(join(files, 'local'))
@@ -169,4 +170,30 @@ it('注销遇到归属不匹配的数据库时停止清理', async () => fixture
   legacyDatabase(workspace.directory, randomUUID())
   await expect(manager.removeAccountDatabase(account)).rejects.toThrow('归属不匹配')
   expect((await stat(workspace.database)).isFile()).toBe(true)
+}))
+
+it('新安装默认分享统计，关闭后切换账号及重启均保留选择', async () => fixture(async (root, files) => {
+  const fresh = await createDesktopWorkspaces(root, files, false)
+  expect(fresh.usageStatisticsEnabled(false)).toBe(true)
+  const account = { origin: 'https://cloud.example.test', accountId: randomUUID() }
+  const [workspace] = await Promise.all([
+    fresh.resolve(account),
+    fresh.setDeviceUsageStatistics(false),
+  ])
+  expect(fresh.usageStatisticsEnabled(true)).toBe(false)
+  const restarted = await createDesktopWorkspaces(root, files, true)
+  expect((await restarted.resolve(account)).uid).toBe(workspace.uid)
+  expect(restarted.usageStatisticsEnabled(true)).toBe(false)
+  await restarted.setDeviceUsageStatistics(true)
+  expect(restarted.usageStatisticsEnabled(false)).toBe(true)
+}))
+
+it('旧安装升级保留工作区统计偏好，未选择过的用户保持关闭', async () => fixture(async (root, files) => {
+  await writeFile(join(root, 'workspace-registry.json'), JSON.stringify({ local: randomUUID(), accounts: {} }))
+  const existing = await createDesktopWorkspaces(root, files, false)
+  expect(existing.usageStatisticsEnabled()).toBe(false)
+  expect(existing.usageStatisticsEnabled(false)).toBe(false)
+  expect(existing.usageStatisticsEnabled(true)).toBe(true)
+  await existing.setDeviceUsageStatistics(true)
+  expect(existing.usageStatisticsEnabled(false)).toBe(false)
 }))

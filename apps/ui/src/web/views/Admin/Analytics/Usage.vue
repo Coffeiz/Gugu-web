@@ -6,8 +6,7 @@
         <p class="page-desc">{{ t('adminAnalyticsUi.description') }}</p>
       </div>
       <div class="header-right">
-        <Checkbox class="data-header-control" :model-value="excludeDev" :aria-label="t('adminAnalyticsUi.excludeDevelopers')" @update:model-value="excludeDev = $event; load()">{{ t('adminAnalyticsUi.excludeDevelopers') }}</Checkbox>
-        <Checkbox class="data-header-control" :model-value="includeByok" :aria-label="t('adminAnalyticsUi.includeByok')" @update:model-value="includeByok = $event; load()">{{ t('adminAnalyticsUi.includeByok') }}</Checkbox>
+        <UsageFilters />
         <SegmentedTabs
           :model-value="String(rangeDays)"
           :tabs="ranges"
@@ -259,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Line, Bar, Doughnut } from 'vue-chartjs'
 import {
@@ -268,7 +267,7 @@ import {
 } from 'chart.js'
 import type { Plugin } from 'chart.js'
 import { useAdminStore } from '@/stores/admin'
-import Checkbox from '@/components/common/controls/Checkbox.vue'
+import UsageFilters from './components/UsageFilters.vue'
 import SegmentedTabs from '@/components/common/controls/SegmentedTabs.vue'
 import RefreshButton from '@/components/common/controls/RefreshButton.vue'
 import { browserTz } from '@/utils/dateAttribution'
@@ -418,7 +417,7 @@ async function load() {
 
 function setRange(days: string) { rangeDays.value = Number(days) }
 
-onMounted(load)
+watch([excludeDev, includeByok], () => load(), { immediate: true })
 </script>
 
 <style scoped>

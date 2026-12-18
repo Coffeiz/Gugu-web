@@ -16,6 +16,7 @@ export function createAdminAuth(pool: Pool, config: WebUiConfig) {
     : createInMemoryRateLimitCommands())
   return createAdminAuthAdapter({
     username: config.adminUsername,
+    securityPath: config.adminSecurityPath,
     password: config.adminPassword,
     secret: config.secretKey,
     tokenExpiresMinutes: config.accessTokenExpiresMinutes,

@@ -375,7 +375,7 @@ it('功能使用事件离线重启后只随原服务器和账号补传，且不�
   }
 })
 
-it('桌面统计默认关闭，撤回授权后停止两类上传并清除离线事件', async () => {
+it('桌面统计关闭时不上传，撤回授权后停止两类上传并清除离线事件', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-track-consent-'))
   dirs.push(directory)
   const secureStorage = encryption()
@@ -617,4 +617,50 @@ it.each(['managed', 'self-hosted'] as const)('修改 %s 账号密码后退出，
   await expect(handlers[DESKTOP_CHANNELS.remoteAccount](input)).resolves.toEqual({ state: 'signed-out', workspaceChanged: true })
   expect(switchWorkspace).toHaveBeenCalledExactlyOnceWith(null)
   expect(await store.read()).toBeNull()
+})
+
+it.each(['self-hosted', 'managed'] as const)('%s 只允许当前账号刷新和修改自己的资料', async provider => {
+  const dir = await mkdtemp(join(tmpdir(), 'gugu-profile-'))
+  dirs.push(dir)
+  const store = createRemoteSessionStore(dir, encryption())
+  await store.write({ ...session, provider })
+  const writes = vi.spyOn(store, 'rememberProfile')
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ...user, displayName: '新昵称' }))
+  const account = createRemoteAccountHandlers(store, createRemoteAuthClient(request))[DESKTOP_CHANNELS.remoteAccount]
+  const target = { origin: session.origin, accountId: session.accountId }
+  const save = { ...target, action: 'save-profile', displayName: ' 新昵称 ' }
+  await expect(account({ ...save, origin: 'https://other.example.test' })).rejects.toMatchObject({ code: 'session_changed' })
+  await expect(account({ ...save, accountId: randomUUID() })).rejects.toMatchObject({ code: 'session_changed' })
+  expect(request).not.toHaveBeenCalled()
+  const saved = await account(save)
+  expect(saved).toMatchObject({ state: 'connected', user: { displayName: '新昵称' } })
+  expect(saved.state === 'connected' && saved.provider === 'managed').toBe(provider === 'managed')
+  const [url, init] = request.mock.calls[0]!
+  expect(String(url)).toBe(session.origin + (provider === 'managed' ? '/api/v1/auth/me' : '/api/v1/users/me'))
+  expect(init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ displayName: '新昵称' }), redirect: 'error' })
+  await expect(account({ ...target, action: 'refresh-profile' })).resolves.toEqual(saved)
+  await Promise.all(writes.mock.results.map(result => result.value))
+  expect(String(request.mock.calls[1]![0])).toBe(session.origin + '/api/v1/auth/me')
+})
+
+it('开启统计后本地账号和自建服务器账号均不采集功能操作和 AI 活跃信号', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gugu-track-local-'))
+  dirs.push(directory)
+  const secureStorage = encryption()
+  const sessions = createRemoteSessionStore(directory, secureStorage)
+  const request = vi.fn<typeof fetch>()
+  const loadUsage = vi.fn(async () => true)
+  const track = createDesktopTrack(directory, secureStorage, sessions, request, true)
+  try {
+    for (const signedIn of [false, true]) {
+      if (signedIn) await sessions.write(session)
+      await track.capture('calendar.create', {}, randomUUID())!()
+      await track.uploadAiActivity(loadUsage)
+    }
+    expect(loadUsage).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+    await expect(readFile(join(directory, 'feature-usage-outbox'))).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    track.stop()
+  }
 })

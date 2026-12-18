@@ -3,7 +3,7 @@ import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { applicationMenuChannels } from '@gugu/desktop-contracts'
 import { nativeEditingChannel, type EditingFocus } from '../src/keyboard-editing.js'
 import { DesktopLifecycle } from '../src/main/lifecycle.js'
-import { DesktopUpdater } from '../src/main/updater/index.js'
+import { createDesktopUpdater, DesktopUpdater, desktopDownloadPage, openDownloadPage } from '../src/main/updater/index.js'
 import {
   createMainWindowSizeStore,
   createProjectWindowBoundsStore,
@@ -207,7 +207,9 @@ describe('桌面生命周期、窗口与更新边界', () => {
     ).toBe(false)
     const hooks = new Map<string, (...args: unknown[]) => unknown>(),
       requests: ((...args: unknown[]) => unknown)[] = []
+    const mainFrame = { url: 'gugu-desktop://app/desktop.html?preview=1' }
     const contents = {
+      mainFrame,
       on: (name: string, handler: (...args: unknown[]) => unknown) =>
         hooks.set(name, handler),
       setWindowOpenHandler: vi.fn(),
@@ -225,6 +227,17 @@ describe('桌面生命周期、窗口与更新边界', () => {
     hooks.get('will-navigate')!({ preventDefault })
     hooks.get('will-download')!({ preventDefault })
     expect(preventDefault).toHaveBeenCalledTimes(2)
+    const navigate = hooks.get('will-frame-navigate')!
+    const preview = { isMainFrame: false, initiator: mainFrame, frame: { parent: mainFrame },
+      url: 'gugu-desktop://app/html-preview.html', preventDefault }
+    navigate(preview)
+    expect(preventDefault).toHaveBeenCalledTimes(2)
+    for (const override of [{ isMainFrame: true }, { initiator: {} }, { frame: null },
+      { url: 'https://example.test/html-preview.html' }, { url: 'gugu-desktop://app/desktop.html' }]) {
+      preventDefault.mockClear()
+      navigate({ ...preview, ...override })
+      expect(preventDefault).toHaveBeenCalledOnce()
+    }
     const permission = vi.fn()
     requests[0]!(null, 'camera', permission)
     expect(permission).toHaveBeenCalledWith(false)
@@ -351,6 +364,20 @@ describe('桌面生命周期、窗口与更新边界', () => {
     expect(contents.copy).toHaveBeenCalledTimes(2)
   })
 
+  it('开发测试包可以重复下载，但不能停工作台或安装', async () => {
+    const stop = vi.fn(async () => {})
+    const backend = { downloadOnly: true, check: async () => '2.0.0-beta.2', download: vi.fn(async () => {}), install: vi.fn() }
+    const updater = new DesktopUpdater(backend, stop)
+    await updater.check()
+    await updater.download()
+    expect(updater.status()).toMatchObject({ state: 'downloaded', downloadOnly: true })
+    await expect(updater.install(true)).rejects.toMatchObject({ code: 'update_unavailable' })
+    expect(stop).not.toHaveBeenCalled()
+    expect(backend.install).not.toHaveBeenCalled()
+    await updater.download()
+    expect(backend.download).toHaveBeenCalledTimes(2)
+  })
+
   it('未确认或未校验的更新不安装，确认后先停写再交给安装器', async () => {
     const events: string[] = [],
       backend = {
@@ -414,4 +441,67 @@ describe('桌面生命周期、窗口与更新边界', () => {
       code: 'update_unavailable',
     })
   })
+})
+
+it('官网更新只打开可信页面，重复点击不重复打开，也不下载、退出或安装', async () => {
+  const open = vi.fn(async () => {})
+  const notify = vi.fn(async () => {})
+  const backend = { check: async () => '3.0.0', download: vi.fn(), install: vi.fn() }
+  const stop = vi.fn()
+  const updater = new DesktopUpdater(backend, stop, undefined,
+    () => openDownloadPage('https://example.test/download', open, notify))
+  await expect(updater.download()).rejects.toThrow()
+  await updater.check()
+  const first = updater.download()
+  await expect(updater.download()).rejects.toThrow()
+  await first
+  expect(open).toHaveBeenCalledExactlyOnceWith('https://example.test/download')
+  expect(notify).not.toHaveBeenCalled()
+  expect(updater.status().state).toBe('available')
+  await expect(updater.install(true)).rejects.toThrow()
+  for (const fn of [backend.download, backend.install, stop]) expect(fn).not.toHaveBeenCalled()
+})
+
+it('官网地址为空、非法或浏览器打开失败时向用户说明', async () => {
+  const open = vi.fn(async () => { throw new Error() })
+  const notify = vi.fn(async () => {})
+  for (const url of ['', 'file:///example', 'https://example.test/'])
+    await openDownloadPage(url, open, notify)
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(notify).toHaveBeenCalledTimes(3)
+})
+
+it.each([true, false])('开发和正式入口均只处理官网跳转，不启动后台下载（测试源=%s）', async downloadOnly => {
+  const backend = { downloadOnly, check: async () => '3.0.0', download: vi.fn(), install: vi.fn() }
+  const open = vi.fn(async () => {})
+  const notify = vi.fn(async () => {})
+  const states: string[] = []
+  const updater = createDesktopUpdater(backend, vi.fn(), () => states.push(updater.status().state), open, notify)
+  await updater.check()
+  await updater.download()
+  expect(states).toEqual(['checking', 'available'])
+  expect(updater.status().downloadOnly).toBeUndefined()
+  expect(backend.download).not.toHaveBeenCalled()
+  if (desktopDownloadPage) expect(open).toHaveBeenCalledOnce()
+  else {
+    expect(notify).toHaveBeenCalledOnce()
+    expect(open).not.toHaveBeenCalled()
+  }
+})
+
+it('桌面端通过公开版本服务发现新安装包，仅点击下载后在外部打开', async () => {
+  const { desktopReleases } = await import('../src/main/updater/releases.js')
+  const url = 'https://files.example.org/releases/v2.1.0/gugu-desktop-2.1.0-mac-arm64.dmg'
+  const open = vi.fn()
+  const backend = desktopReleases('https://api.example.org', '2.0.0', async () => Response.json({
+    platform: 'darwin-arm64', product: 'desktop', channel: 'stable', version: '2.1.0', download_url: url,
+    published_at: null, release_notes: '更新内容', size: 20, sha256: 'a'.repeat(64),
+  }), 'darwin-arm64')
+  const updater = createDesktopUpdater(backend, vi.fn(), vi.fn(), open, vi.fn())
+  await updater.check(true)
+  expect(updater.status()).toMatchObject({ state: 'available', version: '2.1.0', releaseNotes: '更新内容' })
+  expect(open).not.toHaveBeenCalled()
+  await updater.download()
+  expect(open).toHaveBeenCalledWith(url)
+  await expect(updater.install(true)).rejects.toMatchObject({ code: 'update_unavailable' })
 })

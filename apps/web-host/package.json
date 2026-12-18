@@ -12,17 +12,18 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "prebuild": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/users build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build",
+    "prebuild": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/users build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
-    "pretest": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/users build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build",
+    "pretest": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/users build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build",
     "test": "node --import tsx --test --test-concurrency=1 --test-timeout=120000 \"tests/**/*.test.ts\"",
     "test:fast": "pnpm run pretest && node --import tsx --test \"tests/http/*.test.ts\" \"tests/auth/*.test.ts\"",
-    "pretypecheck": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/users build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build",
+    "pretypecheck": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/users build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@gugu/updater": "workspace:*",
     "@fastify/multipart": "10.1.4",
     "@fastify/static": "10.1.5",
     "@gugu/auth": "workspace:*",

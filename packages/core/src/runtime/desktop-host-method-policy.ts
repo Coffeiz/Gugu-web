@@ -1,6 +1,8 @@
 /** 桌面宿主 RPC 的传输契约。Worker 只能调用标为 worker 的方法，Core 可以直连宿主。 */
 const desktopHostMethods = {
+  'agent.chat.reply': 'worker',
   'agent.clients.changed': 'worker',
+  'agent.mind.changed': 'worker',
   'agent.cloud.authorize': 'worker',
   'agent.email.accounts': 'worker',
   'agent.email.attachments': 'worker',

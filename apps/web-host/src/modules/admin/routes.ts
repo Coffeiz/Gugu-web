@@ -155,7 +155,7 @@ export function registerAdminRoutes(app: FastifyInstance, options: WebUiOptions)
   if (options.adminAuth && options.accountMemoryCleanup) registerAccountMemoryCleanupRoutes(app, {
     requireAdmin: options.adminAuth.requireAdmin, runtime: options.accountMemoryCleanup,
   })
-  if (options.adminAuth && options.adminUpdateMode) registerAdminUpdateStatusRoute(app, { mode: options.adminUpdateMode, requireAdmin: options.adminAuth.requireAdmin })
+  if (options.adminAuth && options.adminUpdateMode) registerAdminUpdateStatusRoute(app, { mode: options.adminUpdateMode, socketPath: process.env.GUGU_UPDATE_AGENT === '1' ? '/run/gugu-update/update.sock' : undefined, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.storageLiveTotals) registerStorageLiveTotalsRoute(app, { ...options.storageLiveTotals, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.safeEgressRead) registerSafeEgressReadRoute(app, { ...options.safeEgressRead, requireAdmin: options.adminAuth.requireAdmin })
   if (options.adminAuth && options.imMemorySummary) registerImMemorySummaryRoutes(app, { ...options.imMemorySummary, requireAdmin: options.adminAuth.requireAdmin })

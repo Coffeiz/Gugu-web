@@ -474,7 +474,10 @@ async function refreshReferenceStates() {
 }
 watch([displayContentMd, () => props.editing], ([md], [previousMd]) => {
   if (md !== previousMd) expanded.value = false
-  if (!props.editing) { measureClamp(); refreshReferenceStates() }
+  if (!props.editing) {
+    if (!props.canvasMode) measureClamp()
+    refreshReferenceStates()
+  }
 }, { immediate: true })
 
 /** 卡上直接勾待办：点击落在预览里的 checkbox 时翻转对应任务，不进编辑态 */
@@ -526,7 +529,8 @@ defineExpose({ rootEl: cardRef })
    卡内 hover/让位动画都发生在底板内容层，不碰底板的 backdrop。 */
 .note-card {
   position: relative;
-  padding: 11px 13px;
+  --note-inset-block: 11px;
+  padding: var(--note-inset-block) 13px;
   min-height: 140px;   /* 卡片本身兜住方形高度，不依赖 .nc-body 是否渲染（纯标题便签也不会变扁） */
   box-sizing: border-box;
   border-radius: 14px;
@@ -618,9 +622,15 @@ defineExpose({ rootEl: cardRef })
    笔记页时间流原有的裁剪需要。 */
 .note-card.canvas-mode { overflow: visible; }
 .note-card.canvas-mode:not(.editing) { display: flex; flex-direction: column; }
-.note-card.canvas-mode:not(.editing) .nc-head { flex-shrink: 0; }
-.note-card.canvas-mode:not(.editing) .nc-body { flex: 1; min-height: 0; overflow: auto; margin-right: -10px; padding-right: 10px; box-sizing: border-box; }
-.note-card.canvas-mode:not(.editing) .nc-expand { flex-shrink: 0; }
+/* 留白随正文滚动，让可视区域从标题分割线延伸到卡片底边。 */
+.note-card.canvas-mode:not(.editing):has(> .nc-body) { padding-bottom: 0; }
+.note-card.canvas-mode:not(.editing):has(> .nc-body):not(:has(> .nc-head)) { padding-top: 0; }
+.note-card.canvas-mode:not(.editing) .nc-head { flex-shrink: 0; margin-bottom: 0; }
+.note-card.canvas-mode:not(.editing) .nc-body {
+  flex: 1; min-height: 0; overflow: auto; box-sizing: border-box;
+  margin-right: -10px; padding: var(--note-inset-block) 10px var(--note-inset-block) 0;
+}
+.note-card.canvas-mode:not(.editing) .nc-head ~ .nc-body { padding-top: var(--space-xs); }
 
 .nc-head {
   display: flex; align-items: center; gap: 6px;

@@ -1,11 +1,10 @@
+import { isProductVersion } from '../../packages/updater/src/version.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const files = ['package.json', 'apps/desktop/package.json', 'apps/web-host/package.json', 'apps/ui/package.json']
-const productVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:beta|rc)\.(?:0|[1-9]\d*))?$/
-
 export function validate(version: string, target: string) {
-  if (typeof version !== 'string' || !productVersion.test(version)) throw Error('需要 x.y.z、x.y.z-beta.N 或 x.y.z-rc.N')
+  if (!isProductVersion(version)) throw Error('需要 x.y.z、x.y.z-beta.N 或 x.y.z-rc.N')
   if (!['both', 'desktop', 'web-host'].includes(target)) throw Error('发布目标应为 both、desktop 或 web-host')
 }
 

@@ -16,11 +16,13 @@
     "dev": "node scripts/dev/dev.ts",
     "dev:prepare": "node scripts/build/prepare-media-tools.ts && node scripts/build/prepare-sidecar.ts --development && node scripts/build/build.ts",
     "dev:web": "node scripts/dev/dev.ts --open",
+    "prebuild": "pnpm --filter @gugu/updater build",
+    "prebuild:fast": "pnpm --filter @gugu/updater build",
     "build": "node scripts/package/package.ts",
     "build:fast": "node scripts/package/package.ts --fast --dir",
-    "build:host": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build.ts",
+    "build:host": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p ../ui/tsconfig.vite.desktop.json",
-    "pretest": "pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build-agent-runtime.ts",
+    "pretest": "pnpm --filter @gugu/updater build && pnpm --filter @gugu/database build && pnpm --filter @gugu/auth build && pnpm --filter @gugu/search build && pnpm --filter @gugu/core build && pnpm --filter @gugu/gateway build && pnpm --filter @gugu/fs build && node scripts/build/build-agent-runtime.ts",
     "test": "vitest run",
     "smoke": "node scripts/verify/smoke.ts",
     "probe:mxc": "node scripts/verify/probe-mxc.ts",
@@ -37,6 +39,7 @@
     "README.md"
   ],
   "dependencies": {
+    "@gugu/updater": "workspace:*",
     "@gugu/email": "workspace:*",
     "@node-rs/jieba": "2.0.1",
     "electron-updater": "6.8.11"

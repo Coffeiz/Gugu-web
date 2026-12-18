@@ -534,15 +534,6 @@ onUnmounted(() => document.removeEventListener('keydown', onKeyDown))
   user-select: none;
 }
 
-/* ── 工具栏 ── */
-.files-toolbar {
-  display: flex; align-items: center; justify-content: space-between;
-  height: 52px; box-sizing: border-box;
-  padding: 0 var(--space-lg); flex-shrink: 0; gap: var(--space-xs);
-  position: relative; z-index: 20;
-}
-.toolbar-right { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
-
 .bc-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 
 /* ── 内容区 ── */

@@ -20,6 +20,8 @@
         </div>
         <div class="tv-html-actions">
           <template v-if="htmlMode === 'preview'">
+            <button v-if="pendingHtmlImages" class="tv-html-tab" type="button" :disabled="readingHtmlImages"
+              @click="loadHtmlImages">{{ t('viewerUi.localImages') }}</button>
             <button v-for="step in htmlHistorySteps" :key="step.direction" type="button" class="tv-html-history"
               :title="t(step.label)" :aria-label="t(step.label)" :disabled="!htmlHistory[step.key]"
               @click="traverseHtmlPreview(step.direction)">
@@ -36,27 +38,31 @@
         </div>
       </div>
       <div v-if="htmlMode === 'preview'" ref="htmlPreview" class="tv-html-preview" :class="{ 'is-loading': !htmlPreviewLoaded }">
-        <div v-if="htmlCanvas" class="tv-html-canvas-fit" :style="htmlCanvasFitStyle">
+        <div v-if="htmlPreviewDocument && htmlCanvas" class="tv-html-canvas-fit" :style="htmlCanvasFitStyle">
           <iframe
             class="tv-html-frame tv-html-frame-canvas"
             sandbox="allow-scripts allow-forms"
-            :srcdoc="htmlPreviewDocument"
+            v-bind="htmlFrameSource"
             :style="htmlCanvasFrameStyle"
-            @load="onHtmlPreviewLoad"
+            @load="!desktopPreview && onHtmlPreviewLoad()"
             referrerpolicy="no-referrer"
             :title="t('viewerUi.htmlPreview')"
           />
         </div>
         <iframe
-          v-else
+          v-else-if="htmlPreviewDocument"
           class="tv-html-frame"
           sandbox="allow-scripts allow-forms"
-          :srcdoc="htmlPreviewDocument"
-          @load="onHtmlPreviewLoad"
+          v-bind="htmlFrameSource"
+          @load="!desktopPreview && onHtmlPreviewLoad()"
           referrerpolicy="no-referrer"
           :title="t('viewerUi.htmlPreview')"
         />
-        <div v-if="!htmlPreviewLoaded" class="tv-html-loading" role="status" aria-live="polite">
+        <div v-if="htmlFrameFailed" class="tv-html-loading" role="alert">
+          <span>{{ t('pageUi.previewFailed') }}</span>
+          <button class="tv-html-tab" type="button" @click="htmlFrameVersion++">{{ t('viewerUi.refresh') }}</button>
+        </div>
+        <div v-else-if="!htmlPreviewLoaded" class="tv-html-loading" role="status" aria-live="polite">
           <div class="tv-spinner" />
           <span>{{ t('viewerUi.loading') }}</span>
         </div>
@@ -135,7 +141,8 @@ import { useFilesCacheStore, type FileMeta } from '@/stores/filesCache'
 import { usePreviewStore, isPreviewable, isTextMime, isImageExt } from '@/stores/preview'
 import { useUiStore } from '@/stores/ui'
 import { isRelativeFileLink } from '@/utils/fileLinks'
-import { createHtmlPreviewDocument } from '@/utils/htmlPreview'
+import { createHtmlPreviewDocument, groupRelativeImages, previewImageBatches, previewImageData, inspectPreviewImages } from '@/utils/htmlPreview'
+import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 
 const pathFilesApi = usePathFileAccess()
@@ -402,17 +409,33 @@ function traverseHtmlPreview(direction: -1 | 0 | 1) {
   }, '*')
 }
 let htmlScroll = { left: 0, top: 0 }
-const htmlPreviewDocument = computed(() => createHtmlPreviewDocument(editText.value, htmlScroll))
-
+const htmlPreviewDocument = ref('')
+const desktopPreview = document.documentElement.dataset.desktopShell === 'true'
+const htmlFrameVersion = ref(0)
+const htmlFrameSource = computed(() => desktopPreview
+  ? { src: '/html-preview.html', key: htmlFrameVersion.value }
+  : { srcdoc: htmlPreviewDocument.value, credentialless: '', key: htmlFrameVersion.value })
 function onHtmlScroll(event: MessageEvent) {
   const frame = htmlPreview.value?.querySelector('iframe')
   if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return
   const { type, left, top, back, forward } = event.data ?? {}
+  if (desktopPreview && type === 'gugu-html-preview-ready') {
+    event.ports[0]?.postMessage(htmlPreviewDocument.value)
+    event.ports[0]?.close()
+  }
+  if (!htmlPreviewLoaded.value && type === 'gugu-html-preview-loaded') onHtmlPreviewLoad()
   if (type === 'gugu-html-preview-history' && typeof back === 'boolean' && typeof forward === 'boolean')
     htmlHistory.value = { back, forward }
   if (type === 'gugu-html-preview-scroll' && Number.isFinite(left) && Number.isFinite(top))
     htmlScroll = { left, top }
 }
+const htmlFrameFailed = ref(false)
+watch([htmlFrameVersion, htmlPreviewLoaded, htmlPreviewDocument], (_, __, onCleanup) => {
+  htmlFrameFailed.value = false
+  if (!htmlPreviewDocument.value || htmlPreviewLoaded.value) return
+  const timeout = window.setTimeout(() => { htmlFrameFailed.value = true }, 15000)
+  onCleanup(() => window.clearTimeout(timeout))
+})
 function onHtmlPreviewLoad() {
   htmlHistory.value = { back: false, forward: false }
   traverseHtmlPreview(0)
@@ -947,43 +970,46 @@ function releaseMdObjectUrls() {
   mdObjectUrls.clear()
 }
 
-async function resolveMdRelativeImages() {
-  const root = mdRoot.value
-  const fileContext = props.fileContext
-  if (!root || !fileContext || (!fileContext.filePath && !fileContext.workspaceFile)) return
-  const localImages = [...root.querySelectorAll<HTMLImageElement>('img[src]')].filter(img => {
-    const src = img.getAttribute('src') || ''
-    return Boolean(src) && !src.startsWith('#') && !src.startsWith('/') && !src.startsWith('//')
-      && !/^[a-z][a-z\d+.-]*:/i.test(src)
-  })
-  // 普通 Markdown 文档不需要文件路径索引，避免预览一篇文档就拉全量文件/文件夹。
-  if (!localImages.length) return
-  let source = fileContext.workspaceFile
-  if (!source && typeof fileContext.filePath === 'string' && pathFilesApi.resolveRelative)
-    source = (await filesApi.location(fileContext.filePath).catch(() => null))?.pathFile
-  if (source && pathFilesApi.resolveRelative) {
-    const paths = [...new Set(localImages.map(image => image.getAttribute('src') || ''))]
-    try {
-      const resolved = await pathFilesApi.resolveRelative(source, paths)
-      if (mdRoot.value !== root) return
-      releaseMdObjectUrls()
-      const byPath = new Map(resolved.map(item => [item.path, item.file]))
-      const { directoryId } = source
-      await Promise.allSettled(localImages.map(async img => {
-        const file = byPath.get(img.getAttribute('src') || '')
-        if (!file || !isImageExt(file.name.split('.').pop() || '')) return
-        const response = await fetch(pathFilesApi.contentUrl({ directoryId, relativePath: file.relativePath }), { credentials: 'include', cache: 'no-cache' })
-        if (!response.ok || mdRoot.value !== root) return
-        const blob = await response.blob()
-        if (mdRoot.value !== root || !root.contains(img)) return
-        const url = URL.createObjectURL(blob)
-        mdObjectUrls.add(url)
-        img.src = url
-      }))
-    } catch { /* 图片解析失败时保留原始内容 */ }
-    return
+async function loadRelativeImages(
+  images: Map<string, HTMLImageElement[]>, signal: AbortSignal,
+  apply: (images: HTMLImageElement[], blob: Blob) => void | Promise<void>,
+) {
+  const context = props.fileContext
+  if (!images.size || !context || !pathFilesApi.resolveRelative) return
+  const epoch = getAccountBoundaryEpoch()
+  const current = () => !signal.aborted && epoch === getAccountBoundaryEpoch()
+  let source = context.workspaceFile
+  if (!source && context.filePath)
+    source = (await filesApi.location(context.filePath).catch(() => null))?.pathFile
+  if (!source) return
+  const { directoryId } = source
+  for (const batch of previewImageBatches(images.keys())) {
+    if (!current()) return
+    const resolved = await pathFilesApi.resolveRelative(source, batch).catch(() => [])
+    if (!current()) return
+    await Promise.allSettled(resolved.map(async ({ path, file }) => {
+      const targets = images.get(path)
+      if (!targets || !file || file.name.lastIndexOf('.') < 1 || !isImageExt(file.name.split('.').pop() || '')) return
+      const response = await fetch(pathFilesApi.contentUrl({ directoryId, relativePath: file.relativePath }), {
+        credentials: 'include', cache: 'no-cache', redirect: 'error', signal,
+      })
+      if (!response.ok || !current()) return
+      const blob = await response.blob()
+      if (current() && blob.type.startsWith('image/')) await apply(targets, blob)
+    }))
   }
-  return
+}
+
+function resolveMdRelativeImages(signal: AbortSignal) {
+  const root = mdRoot.value
+  if (!root) return
+  const images = groupRelativeImages(root.querySelectorAll<HTMLImageElement>('img[src]'))
+  return loadRelativeImages(images, signal, (targets, blob) => {
+    if (root !== mdRoot.value) return
+    const url = URL.createObjectURL(blob)
+    mdObjectUrls.add(url)
+    for (const img of targets) if (root.contains(img)) img.src = url
+  })
 }
 
 watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const, async ([url, ext, sourceText, fileKey], previous) => {
@@ -1044,6 +1070,62 @@ watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const
   if (current()) restoreTextScroll(tvScroll.value)
 }, { immediate: true })
 
+// 授权仅针对当前预览副本，脚本不能向宿主追加路径或继承上个文件的授权。
+const pendingHtmlImages = shallowRef<{ count: number; load: () => Promise<void> }>()
+const readingHtmlImages = ref(false)
+async function loadHtmlImages() {
+  const request = pendingHtmlImages.value
+  if (!request || readingHtmlImages.value) return
+  readingHtmlImages.value = true
+  try {
+    const approved = await confirmDialog({
+      title: t('viewerUi.localImages'), tone: 'warning', confirmText: t('viewerUi.localImages'),
+      message: t('viewerUi.localImagesWarning', { count: request.count }),
+    })
+    if (approved && request === pendingHtmlImages.value) await request.load()
+  } finally { readingHtmlImages.value = false }
+}
+
+watch([editText, htmlMode, loading, isHtmlFile, () => props.fileContext], async ([text, mode, busy, html, context], _, onCleanup) => {
+  pendingHtmlImages.value = undefined
+  htmlPreviewDocument.value = ''
+  if (!html || mode !== 'preview' || busy) return
+  const controller = new AbortController()
+  const epoch = getAccountBoundaryEpoch()
+  onCleanup(() => controller.abort())
+  const current = () => !controller.signal.aborted && epoch === getAccountBoundaryEpoch()
+  const local = (context?.workspaceFile || context?.filePath) ? inspectPreviewImages(text) : undefined
+  function render(source: string, staticImages = false) {
+    htmlPreviewLoaded.value = false
+    htmlFrameVersion.value++
+    htmlPreviewDocument.value = createHtmlPreviewDocument(source, htmlScroll, staticImages)
+  }
+  if (!local) return render(text)
+  async function load() {
+    if (!current() || !local) return
+    let loaded = 0
+    await loadRelativeImages(local.images, controller.signal, async (images, blob) => {
+      const data = await previewImageData(blob)
+      if (!current()) return
+      for (const img of images) img.src = data
+      loaded++
+    })
+    if (!current()) return
+    if (local.interactive && loaded < local.images.size) showAppError(t('viewerUi.localImagesMissing'))
+    if (local.interactive && !loaded) return
+    pendingHtmlImages.value = undefined
+    if (!loaded) return render(text)
+    render(local.doc.documentElement.outerHTML, !local.interactive)
+  }
+  if (local.interactive) {
+    pendingHtmlImages.value = { count: local.images.size, load }
+    render(text)
+  } else {
+    htmlPreviewLoaded.value = false
+    await load()
+  }
+})
+
 watch([htmlMode, loading], async ([mode, isLoading]) => {
   htmlPreviewObserver?.disconnect()
   htmlPreviewObserver = null
@@ -1076,11 +1158,13 @@ watch(locale, () => renderMermaidBlocks())
 
 // 文件加载期间 .tv-scroll 被 loading 分支暂时移出 DOM；等预览节点真正出现后再渲染图表。
 // 相对路径图片的 blob 替换也必须等节点挂载（flush: 'post'）后做，processText 阶段 mdRoot 还是 null。
-watch([mdHtml, loading, mdRoot], ([html, isLoading]) => {
+watch([mdHtml, loading, mdRoot], ([html, isLoading], _, onCleanup) => {
   if (html && !isLoading) {
     renderMarkdownMath(mdRoot.value, createMathLabels())
     renderMermaidBlocks()
-    resolveMdRelativeImages()
+    const controller = new AbortController()
+    onCleanup(() => { controller.abort(); releaseMdObjectUrls() })
+    void resolveMdRelativeImages(controller.signal)
     nextTick(refreshTableControls)
   } else {
     refreshTableControls()

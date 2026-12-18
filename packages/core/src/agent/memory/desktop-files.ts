@@ -76,10 +76,22 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
     }
   }
 
-  async function publishImScope(scope: ImMemoryScopeFile, filename: string, body: string) {
+  // 独占 Core 内的群画像工具和后台反思共用同一文件队列，比较和替换不可交错。
+  const imWrites = new Map<string, Promise<void>>()
+  async function withImScopeLock<T>(scope: ImMemoryScopeFile, filename: string, operation: () => Promise<T>) {
+    const key = imMemoryScopeFileKey(scope, filename)
+    const result = (imWrites.get(key) ?? Promise.resolve()).then(operation)
+    // 只向调用者返回本次错误，不让失败阻塞同文件后续操作。
+    const tail = result.then(() => {}, () => {})
+    imWrites.set(key, tail)
+    try { return await result }
+    finally { if (imWrites.get(key) === tail) imWrites.delete(key) }
+  }
+
+  async function publishImScope(scope: ImMemoryScopeFile, filename: string, body: string | null) {
     const relative = imMemoryScopeFileKey(scope, filename)
     const segments = relative.split('/')
-    if (Buffer.byteLength(body) > 2_000_000) throw new Error('IM 记忆文件超过写入上限')
+    if (body !== null && Buffer.byteLength(body) > 2_000_000) throw new Error('IM 记忆文件超过写入上限')
     await mkdir(root, { recursive: true, mode: 0o700 })
     const rootInfo = await lstat(root)
     if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new UnsafeLocalPathError()
@@ -97,6 +109,10 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
       throw error
     })
     if (existing && (!existing.isFile() || existing.isSymbolicLink())) throw new UnsafeLocalPathError()
+    if (body === null) {
+      if (existing) await unlink(target)
+      return
+    }
     const temp = join(parent, `.${randomUUID()}.tmp`)
     try {
       const handle = await open(temp, 'wx', 0o600)
@@ -258,7 +274,7 @@ export function createDesktopMemoryFiles(db: Kysely<Database>, root: string, own
       })
     },
     readImScope, listImMemoryFiles, flushImportedIm,
-    writeImScope: publishImScope,
+    withImScopeLock, writeImScope: publishImScope,
   }
 }
 

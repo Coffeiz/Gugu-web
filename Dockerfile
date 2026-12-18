@@ -43,6 +43,7 @@ RUN --mount=type=bind,source=apps/web-host/deploy/bubblewrap/prepare-rootfs.sh,t
 # 供从镜像创建容器的 NAS 界面展示。敏感值仅在部署时填写。
 ENV SECRET_KEY="" \
     ADMIN_USERNAME=admin \
+    ADMIN_SECURITY_PATH=admin \
     ADMIN_PASSWORD="" \
     ADMIN_ALLOWED_HOSTS="" \
     IM__RUNTIME_OWNER=disabled \
@@ -61,7 +62,7 @@ ENV SECRET_KEY="" \
     AGENT__SHELL_ENABLED=true \
     AGENT__SHELL_SYSTEM_ENABLED=false
 WORKDIR /app
-COPY --from=build /runtime/ ./
+COPY --from=build --chmod=a+rX /runtime/ ./
 RUN mkdir -p /data/users /data/byok /data/keys /config /data/logs \
     && printf '{}\n' > /config/config.override.json \
     && chown -R node:node /data /config \
@@ -77,6 +78,8 @@ RUN echo 'deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.or
 COPY --chmod=0644 apps/web-host/deploy/embedded.ts /app/apps/web-host/deploy/embedded.ts
 VOLUME ["/data", "/config"]
 CMD ["/usr/bin/tini", "--", "node", "apps/web-host/deploy/embedded.ts"]
+ARG GUGU_RELEASE_API_ORIGIN=""
+ENV GUGU_RELEASE_API_ORIGIN=$GUGU_RELEASE_API_ORIGIN
 ARG GUGU_VERSION=unknown
 ARG GUGU_REVISION=unknown
 LABEL org.opencontainers.image.version=$GUGU_VERSION \

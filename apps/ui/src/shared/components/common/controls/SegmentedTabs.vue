@@ -78,15 +78,15 @@ const activeIndex = computed(() => Math.max(0, props.tabs.findIndex(tab => tab.k
 .segment-tab:hover:not(.active) { color: var(--content-primary); background: var(--surface-soft-hover); }
 .segment-tab.active { color: var(--content-primary); }
 .segment-tabs.compact {
-  height: 32px;
+  height: var(--segment-compact-height, 32px);
   box-sizing: border-box;
   padding: 2px;
   border-radius: var(--radius-xs);
 }
 .segment-tabs.compact .segment-tab {
-  height: 26px;
-  padding: 0 12px;
+  height: 100%;
+  padding: 0 var(--space-md);
   border-radius: var(--radius-compact);
 }
-.segment-tabs.compact .segment-tab.is-icon-only { width: 26px; padding: 0; }
+.segment-tabs.compact .segment-tab.is-icon-only { aspect-ratio: 1; padding: 0; }
 </style>

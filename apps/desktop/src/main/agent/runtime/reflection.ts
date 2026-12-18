@@ -363,18 +363,20 @@ export function createDesktopReflectionWork(options: {
               throw new Error('reflection_authorization_changed')
             const filename = field === 'daily' || field === 'memory' ? `${field}.md` : `${field}.json`
             const body = field === 'daily' || field === 'memory' ? String(value) : `${JSON.stringify(value, null, 2)}\n`
-            signal.throwIfAborted()
-            const { rows: [claim] } = await sql`SELECT 1 FROM desktop_im_reflection_jobs
-              WHERE owner_id=${owner} AND session_id=${job.session_id} AND run_id=${job.run_id}
-                AND scope_type=${job.scope_type} AND scope_id=${job.scope_id} AND status='processing' AND claimed_at_ms=${claimTime}`.execute(db)
-            if (!claim) throw new Error('reflection_memory_changed')
-            const { rows: tombstone } = await sql`SELECT 1 FROM desktop_im_memory_tombstones
-              WHERE owner_id=${owner} AND platform=${actor.platform} AND bot_id=${actor.botId}
-                AND scope_type=${scope.type} AND scope_id=${scope.id}`.execute(db)
-            if (tombstone.length) throw new Error('reflection_authorization_changed')
-            if (!await applyReflectionFileWrite(rawFiles[field] ?? null, body,
-              () => memoryFiles.readImScope(fileScope, filename),
-              value => memoryFiles.writeImScope(fileScope, filename, value))) throw new Error('reflection_memory_changed')
+            await memoryFiles.withImScopeLock(fileScope, filename, async () => {
+              signal.throwIfAborted()
+              const { rows: [claim] } = await sql`SELECT 1 FROM desktop_im_reflection_jobs
+                WHERE owner_id=${owner} AND session_id=${job.session_id} AND run_id=${job.run_id}
+                  AND scope_type=${job.scope_type} AND scope_id=${job.scope_id} AND status='processing' AND claimed_at_ms=${claimTime}`.execute(db)
+              if (!claim) throw new Error('reflection_memory_changed')
+              const { rows: tombstone } = await sql`SELECT 1 FROM desktop_im_memory_tombstones
+                WHERE owner_id=${owner} AND platform=${actor.platform} AND bot_id=${actor.botId}
+                  AND scope_type=${scope.type} AND scope_id=${scope.id}`.execute(db)
+              if (tombstone.length) throw new Error('reflection_authorization_changed')
+              if (!await applyReflectionFileWrite(rawFiles[field] ?? null, body,
+                () => memoryFiles.readImScope(fileScope, filename),
+                value => memoryFiles.writeImScope(fileScope, filename, value))) throw new Error('reflection_memory_changed')
+            })
           }
           const finalAuthorization = await authorize()
           if (!finalAuthorization || scope.type === 'group' && !finalAuthorization.groupMemoryEnabled

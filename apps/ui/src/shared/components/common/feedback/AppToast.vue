@@ -19,11 +19,16 @@
 </template>
 
 <script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
+import { listenForFormErrors } from '@/utils/formValidation'
 import Icon from '@/components/common/icons/Icon.vue'
 import { useAppToast } from '@/composables/core/useAppToast'
 import { useI18n } from 'vue-i18n'
 
-const { currentToast, dismissAppToast } = useAppToast()
+const { currentToast, dismissAppToast, showAppError } = useAppToast()
+let stopValidation: (() => void) | undefined
+onMounted(() => { stopValidation = listenForFormErrors(showAppError) })
+onUnmounted(() => stopValidation?.())
 const { t } = useI18n()
 </script>
 

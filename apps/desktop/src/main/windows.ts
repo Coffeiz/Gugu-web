@@ -285,7 +285,17 @@ export function secureWindow(window: BrowserWindow, openExternal?: (url: string,
     return { action: 'deny' }
   })
   window.webContents.on('will-navigate', (event) => event.preventDefault())
-  window.webContents.on('will-frame-navigate', (event) => event.preventDefault())
+  window.webContents.on('will-frame-navigate', event => {
+    // 只有桌面主文档可以加载直属的预览沙箱，文件自身不能导航到其他页面。
+    const main = window.webContents.mainFrame
+    if (!event.isMainFrame && event.initiator === main && event.frame?.parent === main) {
+      const page = URL.parse(main.url)
+      if (page?.pathname === '/desktop.html' && (page.protocol === 'gugu-desktop:' && page.host === 'app'
+        || page.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(page.hostname))
+        && event.url === new URL('/html-preview.html', page).href) return
+    }
+    event.preventDefault()
+  })
   const session = window.webContents.session
   securedWindows.add(window.webContents)
   if (microphone) microphoneWindows.set(window.webContents, microphone)

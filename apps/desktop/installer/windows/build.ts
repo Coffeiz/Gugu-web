@@ -57,7 +57,7 @@ export async function configureWindowsInstaller(input: {
           icon: windowsConfig.icon,
           ...(feed ? { signExecutable: true, publisherName: windowsConfig.publisherName } : {}),
         },
-        nsis: { include },
+        nsis: { include, ...(feed ? { useZip: false, differentialPackage: true } : {}) },
         ...(feed ? { publish: seaConfig.publish, forceCodeSigning: true } : {}),
         afterPack: ({ appOutDir, packager }: {
           appOutDir: string

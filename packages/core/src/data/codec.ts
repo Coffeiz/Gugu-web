@@ -51,10 +51,12 @@ export function projectRecord(row: Selectable<ProjectTable>): ProjectRecord {
 }
 export function clientRecord(row: Selectable<ClientTable>): ClientRecord {
   const { name, email, phone, address, notes } = row
+  // Web Host 同步池返回 Date，Core 专用连接保留原始微秒字符串。
+  const createdAt: unknown = row.created_at
   return {
     name, email, phone, address, notes,
     id: integer(row.id),
     user_id: uuid(String(row.user_id)),
-    created_at: utc(row.created_at),
+    created_at: utc(createdAt instanceof Date ? createdAt.toISOString() : createdAt),
   }
 }

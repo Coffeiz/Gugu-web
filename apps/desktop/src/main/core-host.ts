@@ -597,8 +597,8 @@ export class CoreHost {
         const taskNoticeChanged = (method === 'schedules.claim' && Array.isArray(response.result) && response.result.length > 0) ||
           (method === 'schedules.instruction.result' && response.result != null)
         if (taskNoticeChanged || (operationId && (method.startsWith('projects.') || method.startsWith('calendar.') ||
-          method.startsWith('mind.notes.') || canvasesMethod || undoWrite))) {
-          const reason = taskNoticeChanged ? 'notices' : undoWrite ? 'push-local'
+          method.startsWith('clients.') || method.startsWith('mind.notes.') || canvasesMethod || undoWrite))) {
+          const reason = taskNoticeChanged ? 'notices' : undoWrite || method.startsWith('clients.') ? 'push-local'
             : method.startsWith('projects.') ? 'push-projects' : 'push-workspace'
           try { this.onProjectWrite?.(reason) } catch { /* 已提交的本地写入不受同步通知影响。 */ }
         }

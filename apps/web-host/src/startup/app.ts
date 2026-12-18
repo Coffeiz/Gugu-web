@@ -604,7 +604,7 @@ export async function createWebUiApp(
   const readTerminalAccess = createTerminalAccessReader(readTerminalSettings)
   const readPtyEnabled = async () => {
     const settings = await readTerminalAccess()
-    return settings.terminalMode === 'auto' && settings.fullUserSandboxAuthorizationEnabled
+    return settings.sandboxReady && settings.terminalMode === 'auto' && settings.fullUserSandboxAuthorizationEnabled
   }
   const workspaceList = createPostgresWorkspaceLister(pool, {
     async readRuntimeSettings() {
@@ -814,7 +814,10 @@ export async function createWebUiApp(
     const settings = await readTerminalSettings()
     return { ...settings, shellEnabled: settings.shellEnabled && settings.terminalMode !== 'entry_disabled' }
   }
-  const terminalPtySnapshot = createTerminalShellSnapshotReader(core.db, 'postgres', readTerminalExecutionSettings)
+  const terminalPtySnapshot = createTerminalShellSnapshotReader(core.db, 'postgres', async () => {
+    const settings = await readTerminalExecutionSettings()
+    return { ...settings, sandboxReady: settings.ptyReady }
+  })
   const authorizeTerminalPty = createTerminalInputAuthorizer({
     read: async (owner, terminalId) => {
       const value = await readTerminalDetail(owner, terminalId)
@@ -1129,7 +1132,7 @@ export async function createWebUiApp(
     memorySyncReady = Boolean(memoryCompaction)
   }
   const app = createApp({
-    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, preferences: true, memory: memorySync, memoryCompaction, useAccountEventsForLive: !config.redisUrl, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
+    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, preferences: true, memory: memorySync, memoryCompaction, useAccountEventsForLive: !config.redisUrl, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' | 'clients' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
     appName: config.appName,
     publicSiteConfig: config.publicSiteConfig,
     staticRoot: config.staticRoot,

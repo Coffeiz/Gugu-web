@@ -14,7 +14,7 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
   reloadCore?: (signal: AbortSignal) => Promise<void>,
   files?: Parameters<typeof servePreviewFile>[2],
   scheduledIm?: ReturnType<typeof import('./schedules/im.js').bindDesktopScheduledIm>,
-  subscribeProjects?: (notify: () => void) => () => void,
+  streamWorkspaceChanges?: (res: import('node:http').ServerResponse) => Promise<void>,
   subscribeNotifications?: (notify: () => void) => () => void,
   subscribePreferences?: (notify: () => void) => () => void,
   workspace?: { uid: string; available: () => boolean },
@@ -111,8 +111,11 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
       const command = call.args[0]
       if (channel === DESKTOP_CHANNELS.files && (!files || ['open', 'reveal', 'download', 'trash', 'move-dropped', 'workspace-add', 'workspace-relink'].includes(command?.action)))
         throw new DesktopError('unsupported', '请在桌面应用中执行此文件操作')
+      if (streaming && channel === DESKTOP_CHANNELS.agentSessions && command?.action === 'watchProjects' && streamWorkspaceChanges) {
+        await streamWorkspaceChanges(res)
+        return null
+      }
       const feeds = {
-        watchProjects: { subscribe: subscribeProjects, type: 'projects_changed' },
         watchNotifications: { subscribe: subscribeNotifications, type: 'notifications_changed' },
         watchPreferences: { subscribe: subscribePreferences, type: 'preferences_changed' },
       } as const

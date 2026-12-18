@@ -1,3 +1,4 @@
+import { imLocalReadPermission } from '../../src/agent/scenes/im/owner/tools.js'
 import { sceneAllowsTool } from '../../src/agent/scenes/index.js'
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
@@ -239,4 +240,11 @@ test('IM 场景阻止应用内打开和画布定位，保留原生文件交付',
   }
   assert.equal(sceneAllowsTool('im', 'send_item', 'app_card'), false)
   assert.equal(sceneAllowsTool('im', 'send_item', 'native'), true)
+})
+
+test('桌面群聊的公网工具授权不能授予普通成员内网访问', () => {
+  for (const platform of ['qq', 'feishu', 'telegram'] as const) {
+    assert.equal(desktopImGroupToolAllowed(platform, true, [], imLocalReadPermission), true)
+    assert.equal(desktopImGroupToolAllowed(platform, false, ['web_search', 'view_media', imLocalReadPermission], imLocalReadPermission), false)
+  }
 })

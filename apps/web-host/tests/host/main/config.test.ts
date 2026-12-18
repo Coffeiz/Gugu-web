@@ -33,6 +33,7 @@ test('loadConfig supplies stable local defaults and keeps the database URL priva
   })
   assert.equal(config.databaseUrl, 'postgres://synthetic:synthetic-only@db.invalid/gugu_test')
   assert.equal(config.adminUsername, 'admin')
+  assert.equal(config.adminSecurityPath, '/admin')
   assert.equal(config.adminPassword, '')
   assert.equal(config.adminAllowedHosts, '')
   assert.equal(config.accessTokenExpiresMinutes, 10080)
@@ -54,6 +55,7 @@ test('loadConfig keeps Admin credentials, host policy, and storage location priv
   const config = loadConfig({
     GUGU_WEBUI_DATABASE_URL: 'postgres://db.invalid/gugu',
     SECRET_KEY: 'synthetic-secret',
+    ADMIN_SECURITY_PATH: 'synthetic_entry_123',
     ADMIN_USERNAME: 'ops-admin',
     ADMIN_PASSWORD: 'synthetic-admin-password',
     ADMIN_ALLOWED_HOSTS: 'admin.example.test',
@@ -61,6 +63,7 @@ test('loadConfig keeps Admin credentials, host policy, and storage location priv
     ACCESS_TOKEN_EXPIRE_MINUTES: '720',
     STORAGE__LOCAL_PATH: '/srv/gugu/users',
   })
+  assert.equal(config.adminSecurityPath, '/synthetic_entry_123')
   assert.equal(config.adminUsername, 'ops-admin')
   assert.equal(config.adminPassword, 'synthetic-admin-password')
   assert.equal(config.adminAllowedHosts, 'admin.example.test')
@@ -68,7 +71,7 @@ test('loadConfig keeps Admin credentials, host policy, and storage location priv
   assert.equal(config.storageLocalPath, resolve('/srv/gugu/users'))
   assert.equal(config.logFile, resolve('/tmp/synthetic-gugu/logs/gugu.log'))
   assert.equal(Object.keys(config).includes('logFile'), false)
-  for (const value of ['synthetic-admin-password', 'admin.example.test', '/srv/gugu/users'])
+  for (const value of ['/synthetic_entry_123', 'synthetic-admin-password', 'admin.example.test', '/srv/gugu/users'])
     assert.equal(JSON.stringify(config).includes(value), false)
   assert.throws(() => loadConfig({
     GUGU_WEBUI_DATABASE_URL: 'postgres://db.invalid/gugu',

@@ -10,7 +10,7 @@ import { usePanelGeometry } from '../../chat-fab/usePanelGeometry'
 import { chatFabHost } from '../../chat-fab/bridge'
 import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/ui'
-import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatHideSuccessfulShellResultKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
+import { chatBillingUrlKey, chatAttachmentImageKey, chatCommandCatalogKey, chatModelCatalogKey, chatToolDetailsKey, chatSubagentSnapshotKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 import type { DesktopBridge, DesktopChatModelList } from '@gugu/core/desktop'
 import { type ChatReference, type QueuedMessagePayload } from '@/components/common/gugu-chat/chatTypes'
 import type { ChatConversationAccess } from '@/components/common/gugu-chat/conversation/useChatConversation'
@@ -25,6 +25,7 @@ import { hasDesktopAgentModelBridge, requestDesktopAgentModel, requestDesktopAux
 import {
   deleteDesktopDraftAttachment, downloadDesktopAgentAttachment, hasDesktopAgentAttachmentBridge, uploadDesktopAgentAttachment,
 } from '../agent-attachment-transport'
+import { useDesktopAppearance } from '../../useDesktopAppearance'
 import { runtime } from '@/interaction/runtime'
 import { provideRuntime } from '@/interaction/runtime/vue'
 import { requestDesktopAgentSessions, subscribeDesktopAgentRunChanges } from '../agent-session-transport'
@@ -43,6 +44,8 @@ const chat = ref<InstanceType<typeof GuguChat> | null>(null)
 const { settle: settleConfirmDialog } = useConfirmDialog()
 if (props.standalone) {
   provideRuntime(runtime)
+  const refreshAppearance = useDesktopAppearance()
+  onMounted(() => { void refreshAppearance().catch(() => { /* 下次聚焦或偏好更新时重新读取。 */ }) })
   usePanelGeometry(() => chat.value?.finishNativeResize())
 }
 
@@ -114,7 +117,6 @@ if (hasDesktopAgentModelBridge()) {
 provide(chatCommandCatalogKey, listDesktopChatCommands)
 
 provide(chatToolDetailsKey, readDesktopChatToolDetails)
-provide(chatHideSuccessfulShellResultKey, true)
 provide(chatSubagentSnapshotKey, {
   read: (id, runId, childId) => requestDesktopAgentSessions({ action: 'subagentSnapshot', id, runId, childId }),
   subscribe: subscribeDesktopAgentRunChanges,
@@ -165,6 +167,7 @@ const sessionAccess: ChatConversationAccess = {
         ...(workspaceId === PERSONAL_WORKSPACE_ID ? { workspaceAction: 'unlink' } : { workspaceAction: 'bind', directoryId: workspaceId }) })
     },
   },
+  nativeReplyEvents: Boolean(fileBridge()?.onAgentRunChanged),
   subscribeRunChanges: subscribeDesktopAgentRunChanges,
   run: {
     createSession: createDesktopChatSession,

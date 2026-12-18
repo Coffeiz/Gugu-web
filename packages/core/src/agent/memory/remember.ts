@@ -8,7 +8,9 @@ export interface RememberInput {
   target: MemoryTarget
   text: string
   remove: readonly string[]
-  type?: ProfileType
+  type?: ProfileType | typeof import('../../memory/im-maintenance-apply.js').GROUP_PROFILE_TYPES[number]
+  /** 仅由可信群会话解析，绝不从模型参数复制。 */
+  group?: import('../../im/memory-source.js').ImMemoryScopeFile
   importance?: number
 }
 
@@ -64,5 +66,5 @@ export function applyRememberEdit(before: readonly MemoryRow[], input: RememberI
   }
   const added = after.filter(row => !before.some(old => similarRememberText(row.text, old.text))).length
   const removed = before.filter(row => !after.some(next => similarRememberText(row.text, next.text))).length
-  return { rows: after, value: { success: true, target: input.target, added, removed, ...(text ? { remembered: text } : {}) } }
+  return { rows: after, value: { success: true, ...(input.group ? { scope: 'current_group' } : {}), target: input.target, added, removed, ...(text ? { remembered: text } : {}) } }
 }

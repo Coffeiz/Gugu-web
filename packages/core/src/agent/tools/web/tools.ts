@@ -33,7 +33,7 @@ const schema = z.object({
 
 export interface HttpGetPort {
   /** Host 必须固定并校验公网 DNS 目标、拒绝重定向，且在 2 MiB 内返回原始正文。 */
-  get(input: { ownerId: string; url: string; maxChars: number; useProxy?: boolean; headers?: Record<string, string> }, signal: AbortSignal): Promise<{
+  get(input: { ownerId: string; url: string; maxChars: number; useProxy?: boolean; headers?: Record<string, string> }, signal: AbortSignal, identity?: ToolScope['identity']): Promise<{
     status: number; headers: Readonly<Record<string, string>>; body: Uint8Array
   }>
 }
@@ -163,9 +163,9 @@ async function httpGetResult(url: string, maxChars: number, response: Awaited<Re
   return { status: response.status, url, content_type: contentType, body: text.slice(0, maxChars), truncated: text.length > maxChars, total_chars: text.length }
 }
 
-async function fetchOne(port: HttpGetPort, ownerId: string, url: string, maxChars: number, headers: Record<string, string>, signal: AbortSignal, useProxy?: boolean) {
+async function fetchOne(port: HttpGetPort, identity: ToolScope['identity'], url: string, maxChars: number, headers: Record<string, string>, signal: AbortSignal, useProxy?: boolean) {
   try {
-    const response = await port.get({ ownerId, url, maxChars, ...(useProxy === undefined ? {} : { useProxy }), ...(Object.keys(headers).length ? { headers } : {}) }, signal)
+    const response = await port.get({ ownerId: identity.ownerId, url, maxChars, ...(useProxy === undefined ? {} : { useProxy }), ...(Object.keys(headers).length ? { headers } : {}) }, signal, identity)
     signal.throwIfAborted()
     return await httpGetResult(url, maxChars, response, signal)
   } catch (error) {
@@ -181,7 +181,7 @@ async function fetchOne(port: HttpGetPort, ownerId: string, url: string, maxChar
         case 'network':
           return { error_code: 'network', error: '无法连接目标网站或连接中断，请改用其他来源' }
         case 'input_rejected':
-          return { error_code: 'input_rejected', error: '目标地址或请求未通过公网访问校验' }
+          return { error_code: 'input_rejected', error: '目标地址或请求未通过网络访问校验' }
         case 'authentication':
           return { error_code: 'authentication', error: '出站代理认证失败，请联系管理员' }
       }
@@ -194,7 +194,7 @@ async function fetchOne(port: HttpGetPort, ownerId: string, url: string, maxChar
 export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
   return {
     definition: { name: 'http_get', schema: { type: 'function', function: { name: 'http_get',
-      description: '读取公网 URL 正文；单次最多并行读取 5 个 URL，不跟随重定向。',
+      description: '读取 HTTP(S) 正文，桌面主会话和已验证的桌面 IM 主人可直连 localhost 或局域网 IP；单次最多并行读取 5 个 URL，不跟随重定向。',
       parameters: { type: 'object', properties: {
         url: { type: 'string' }, urls: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 5, uniqueItems: true },
         use_proxy: proxyParameter,
@@ -227,7 +227,7 @@ export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
           if ('error' in normalized) return normalized
           const headerResult = validateRequestHeaders(args.headers, normalized.url)
           if ('error' in headerResult) return headerResult
-          return fetchOne(port, scope.identity.ownerId, normalized.url, maxChars, headerResult.headers, scope.signal, args.use_proxy)
+          return fetchOne(port, scope.identity, normalized.url, maxChars, headerResult.headers, scope.signal, args.use_proxy)
         }))
         scope.signal.throwIfAborted()
         return { kind: 'completed', successful: true, mutated: false, value: { results } }
@@ -236,7 +236,7 @@ export function createHttpGetTool(port: HttpGetPort): ToolDefinition {
       if ('error' in normalized) return { kind: 'completed', successful: true, mutated: false, value: normalized }
       const headerResult = validateRequestHeaders(args.headers, normalized.url)
       if ('error' in headerResult) return { kind: 'completed', successful: true, mutated: false, value: headerResult }
-      const result = await fetchOne(port, scope.identity.ownerId, normalized.url, maxChars, headerResult.headers, scope.signal, args.use_proxy)
+      const result = await fetchOne(port, scope.identity, normalized.url, maxChars, headerResult.headers, scope.signal, args.use_proxy)
       return { kind: 'completed', successful: true, mutated: false, value: result }
     },
   }
@@ -288,7 +288,7 @@ export interface WebDownloadPort {
     store(input: { name: string; mimeType: string; data: AsyncIterable<Uint8Array> }, scope: ToolScope, call: ToolCall): Promise<ToolResult>
   } | DownloadTargetError>
   /** 校验并固定公网 DNS 目标，不得自动跟随重定向。 */
-  open(url: string, signal: AbortSignal, useProxy?: boolean): Promise<ProviderHttpResponse>
+  open(url: string, signal: AbortSignal, useProxy?: boolean, identity?: ToolScope['identity']): Promise<ProviderHttpResponse>
   extension(mimeType: string): string | null
   reconcile?(identity: ToolScope['identity'] & { roundId: string }, call: ToolCall): Promise<ToolResult>
 }
@@ -327,7 +327,8 @@ export function createWebDownloadTool(port: WebDownloadPort): ToolDefinition {
   return {
     definition: { name: 'web_download', schema: { type: 'function', function: {
       name: 'web_download',
-      description: (port.fixedDestination ? '下载公网 URL 到个人文件。' : '下载公网 URL 到个人、项目或当前工作区文件目录。')
+      description: (port.fixedDestination ? '下载 HTTP(S) 文件到个人文件。' : '下载 HTTP(S) 文件到个人、项目或当前工作区文件目录。')
+        + '桌面主会话和已验证的桌面 IM 主人可直连 localhost 或局域网 IP。'
         + (port.allowFolderPath ? '可用 folder_path 指定已存在的相对子目录，省略时使用默认下载目录。' : ''),
       parameters: { type: 'object', additionalProperties: false, required: ['url'], properties: {
         url: { type: 'string', minLength: 1 },
@@ -367,11 +368,12 @@ export function createWebDownloadTool(port: WebDownloadPort): ToolDefinition {
       scope.signal.throwIfAborted()
       for (let attempt = 0; ; attempt++) {
         let response: ProviderHttpResponse
-        try { response = await port.open(normalized.url, scope.signal, args.use_proxy) }
+        try { response = await port.open(normalized.url, scope.signal, args.use_proxy, scope.identity) }
         catch (error) {
           scope.signal.throwIfAborted()
           const proxyError = publicProxyError(error)
           if (proxyError) return downloadFailure(proxyError.error, proxyError.error_code)
+          if (error instanceof ProviderError && error.code === 'input_rejected') return downloadFailure('下载地址或请求未通过网络访问校验')
           if (retryableDownloadError(error) && attempt < downloadRetryDelays.length) {
             await retryClock.sleep(downloadRetryDelays[attempt]!, scope.signal)
             continue

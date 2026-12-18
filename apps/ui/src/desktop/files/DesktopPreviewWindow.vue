@@ -2,6 +2,7 @@
 import { useWindowTitle } from '@desktop/useWindowTitle'
 import { onMounted, onUnmounted, shallowRef, ref, watch } from 'vue'
 import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vue'
+import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import { previewWindowBridge } from './previewWindowBridge'
 import { isTextFallbackCandidate, type PreviewWindow } from '@/stores/preview'
@@ -63,5 +64,6 @@ async function reveal() {
   <Teleport v-else-if="failed" to="#preview-boot-feedback">
     <p role="alert">{{ $t('pageUi.previewFailed') }}</p>
   </Teleport>
+  <ConfirmDialog teleport-to="body" />
   <AppToast />
 </template>

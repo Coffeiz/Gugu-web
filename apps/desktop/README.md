@@ -92,3 +92,5 @@ Desktop 的本地 Agent 日志适配器和 Web Host 共用 `@gugu/log`。运行�
 在「个人设置 → 接入咕咕」填写 Bot Token 和允许的 Telegram 私聊用户 ID，保存后即可连接。桌面复用共享 IM Gateway，启用的连接随应用启动恢复，关闭应用时停止。启用前请先停止同一 Bot 在其他宿主上的连接。
 
 凭据和收件箱通过系统凭据存储加密后保存在当前设备。收件箱按 Bot 和授权用户隔离，保留最近 100 条私聊文本，并从本机保存的游标继续拉取。点击「刷新」查看收件箱和连接状态。
+
+产品 tag 的自动发布会从完整 CI 的平台归档提取已验证的 Windows 安装器和 macOS DMG/ZIP，按 releaseTarget 附加到 GitHub Release。代码签名与公证仍按现有打包配置准备，详见[发布规范](../../docs/ops/release.md)。

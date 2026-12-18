@@ -1,4 +1,5 @@
 packages:
+  - "packages/updater"
   - "packages/scheduler"
   - "packages/core"
   - "packages/email"

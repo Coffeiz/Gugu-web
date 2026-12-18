@@ -1,3 +1,4 @@
+import { feedUrl } from '../../../../packages/updater/src/source.ts'
 import { buildSync } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, existsSync, lstatSync, readdirSync, rmSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
@@ -33,14 +34,12 @@ const feed = process.env.GUGU_DESKTOP_UPDATE_URL
 if (fast && feed) throw new Error('本地快速打包不能使用发行更新地址')
 const releaseOptions: string[] = []
 if (feed) {
-  const url = new URL(feed)
   const platform = options.includes('--mac') ? 'darwin' : options.includes('--win') ? 'win32' : undefined
   const arch = options.includes('--arm64') ? 'arm64' : options.includes('--x64') ? 'x64' : undefined
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
-    || !platform || !arch || options.length !== 2)
+  if (!platform || !arch || options.length !== 2)
     throw new Error('更新制品需要 HTTPS 更新根地址及单一平台和架构')
-  const base = url.href.replace(/\/+$/, '')
-  releaseOptions.push('--config.publish.provider=generic', `--config.publish.url=${base}/stable/${platform}-${arch}/`,
+  const base = feedUrl(feed, platform + '-' + arch)
+  releaseOptions.push('--config.publish.provider=generic', `--config.publish.url=${base}`,
     `--config.directories.output=release/${platform}-${arch}`, '--config.forceCodeSigning=true')
   if (platform === 'darwin') {
     const identity = process.env.GUGU_DESKTOP_MAC_SIGN_IDENTITY
@@ -121,7 +120,7 @@ const desktopBuildKey = fast ? fingerprintPaths([
   join(root, 'packages'),
   join(desktop, 'package.json'),
   join(root, 'pnpm-lock.yaml'),
-], toolchain + ':' + (process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '')) : ''
+], toolchain + ':' + (process.env.GUGU_RELEASE_API_ORIGIN?.trim() ?? '') + ':' + (process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '')) : ''
 await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
   join(desktop, 'dist/preload/index.cjs'),

@@ -14,6 +14,13 @@ export const workspaceSyncTriggers = [
   `CREATE TRIGGER capture_sync_workspace AFTER INSERT OR DELETE OR UPDATE ON public.${table} FOR EACH ROW EXECUTE FUNCTION gugu_sync.capture_native_workspace('${kind}')`,
 ])
 
+export const contactSyncTriggers = [
+  'CREATE TRIGGER lock_sync_contacts BEFORE INSERT OR DELETE OR UPDATE ON public.clients FOR EACH STATEMENT EXECUTE FUNCTION gugu_sync.lock_workspace_trigger()',
+  'CREATE TRIGGER capture_sync_contacts AFTER INSERT OR DELETE OR UPDATE ON public.clients FOR EACH ROW EXECUTE FUNCTION gugu_sync.capture_contact()',
+] as const
+
+const saasContactTriggers = contactSyncTriggers.map(statement => statement.replace('gugu_sync.', 'gugu_saas.'))
+
 export const notificationSyncTriggers = [
   "CREATE TRIGGER sync_notice_history AFTER INSERT OR DELETE ON public.site_notifications FOR EACH ROW EXECUTE FUNCTION gugu_sync.announce_notifications('target')",
   "CREATE TRIGGER sync_notice_read AFTER INSERT OR DELETE ON public.notification_reads FOR EACH ROW EXECUTE FUNCTION gugu_sync.announce_notifications('user_id')",
@@ -21,12 +28,20 @@ export const notificationSyncTriggers = [
 ] as const
 
 export async function readSyncInstallation(db: PoolClient) {
-  const result = await db.query<{ schema: string; projects: boolean; workspace: boolean; notifications: boolean }>(`
+  const result = await db.query<{ schema: string; projects: boolean; workspace: boolean; contacts: boolean; saasContacts: boolean; notifications: boolean }>(`
     SELECT current_schema() AS schema,
       to_regclass('gugu_sync.project_sync_changes') IS NOT NULL AS projects,
+      to_regclass('gugu_sync.contact_sync_objects') IS NOT NULL AS contacts,
+      to_regclass('gugu_saas.contact_sync_objects') IS NOT NULL AS "saasContacts",
       to_regclass('gugu_sync.dirty_canvases') IS NOT NULL AS workspace,
       to_regprocedure('gugu_sync.announce_notifications()') IS NOT NULL AS notifications`)
   return result.rows[0]!
+}
+
+// 基线和新增地址列的迁移都核对 clients 表的触发器。
+export async function installedContactSyncTriggers(db: PoolClient) {
+  const state = await readSyncInstallation(db)
+  return state.schema !== 'public' ? [] : state.saasContacts ? saasContactTriggers : state.contacts ? contactSyncTriggers : []
 }
 
 export async function installedPublicSyncTriggers(db: PoolClient) {
@@ -35,6 +50,7 @@ export async function installedPublicSyncTriggers(db: PoolClient) {
   return [
     ...(state.projects ? projectSyncTriggers : []),
     ...(state.workspace ? workspaceSyncTriggers : []),
+    ...(state.saasContacts ? saasContactTriggers : state.contacts ? contactSyncTriggers : []),
     ...(state.notifications ? notificationSyncTriggers : []),
   ]
 }

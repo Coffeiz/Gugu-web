@@ -261,6 +261,7 @@ export const DESKTOP_CHANNELS = {
   preferencesChanged: 'gugu:preferences:changed',
   remoteNotificationsChanged: 'gugu:notifications:remote-changed',
   clientsChanged: 'gugu:clients:changed',
+  mindChanged: 'gugu:mind:changed',
   scheduleChanged: 'gugu:schedules:changed',
   calendarSyncChanged: 'gugu:calendar-sync:changed',
   appearance: 'gugu:preferences:appearance:get',
@@ -622,7 +623,7 @@ export interface DesktopBridge {
   agentAttachment?(command: DesktopAgentAttachmentCommand): Promise<DesktopReply<DesktopAgentAttachment | DesktopAgentAttachmentDownload | null>>
   /** 大附件上传：由 preload 把用户挑定的 File 解析成本机路径后流式落盘，不整块过桥接。 */
   uploadAgentAttachment?(file: File, options: { name: string; mime: string | null; voice: boolean }): Promise<DesktopReply<DesktopAgentAttachment>>
-  onAgentRunChanged?(callback: (sessionId: number, interactionChanged?: true) => void): () => void
+  onAgentRunChanged?(callback: (sessionId: number, interactionChanged?: true, replyRunId?: string) => void): () => void
   onTelegramConnectionChanged?(callback: () => void): () => void
   onAgentChatEvent?(callback: (event: DesktopAgentChatEvent) => void): () => void
   terminal(command: DesktopTerminalCommand): Promise<DesktopReply<DesktopTerminalResult>>
@@ -638,6 +639,7 @@ export interface DesktopBridge {
   resources(command: DesktopResourceCommand): Promise<DesktopReply<unknown>>
   scheduleTask(command: DesktopScheduleCommand): Promise<DesktopReply<DesktopScheduleResult>>
   onClientsChanged?(callback: () => void): () => void
+  onMindChanged?(callback: () => void): () => void
   onScheduleChanged(callback: () => void): () => void
   onCalendarSyncChanged?(callback: () => void): () => void
   createDroppedFileReference?(file: File, allowFolder?: boolean): Promise<DesktopReply<{ type: 'file' | 'folder'; id: string; label: string }>>

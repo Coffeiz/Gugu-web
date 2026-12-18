@@ -21,3 +21,5 @@ export const imFilePathPermission = 'send_item:path'
 export function imOwnerAllowsTool(platform: ImActor['platform'], name: string): boolean {
   return name !== 'react' || platform === 'feishu'
 }
+
+export const imLocalReadPermission = 'web:local-read'

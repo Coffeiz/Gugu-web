@@ -3,8 +3,16 @@ import { sql, type Kysely } from 'kysely'
 import { z } from 'zod'
 import { CoreError, dataContext, type Fields } from '../contracts/index.js'
 import type { Database } from '../data/schema.js'
-import { workspaceChange, workspaceKind, type WorkspaceChange, type WorkspaceData, type WorkspaceKind, type WorkspaceMutation } from './contract.js'
+import { contactChange, workspaceChange, workspaceKind } from './contract.js'
+import { ClientService } from '../clients/service.js'
+import { SqlClientRepository } from '../clients/repository.js'
 import { applyWorkspaceRecord, listWorkspaceRecordVersions, readDesktopWorkspaceRecords } from './records.js'
+
+const syncChange = z.union([workspaceChange, contactChange])
+type WorkspaceChange = z.infer<typeof syncChange>
+type WorkspaceKind = WorkspaceChange['kind']
+type WorkspaceData = WorkspaceChange['data']
+type WorkspaceMutation = Omit<WorkspaceChange, 'version'> & { base_version: number; mutation_id: string }
 
 const cursorSchema = z.string().regex(/^(0|[1-9][0-9]{0,18})$/u)
 const commands = z.discriminatedUnion('action', [
@@ -18,10 +26,10 @@ const commands = z.discriminatedUnion('action', [
   z.object({ action: z.literal('transfer'), offset: z.number().int().nonnegative(), chunk: z.string().max(32_000), final: z.boolean() }),
   z.object({ action: z.literal('receipt'), result: z.object({
     mutation_id: z.uuid(), status: z.enum(['applied', 'conflict', 'invalid']),
-    current: workspaceChange.nullish(),
+    current: syncChange.nullish(),
   }).passthrough() }),
   z.object({ action: z.literal('reject'), mutationId: z.uuid() }),
-  z.object({ action: z.literal('change'), change: workspaceChange, cursor: cursorSchema }),
+  z.object({ action: z.literal('change'), change: syncChange, cursor: cursorSchema }),
   z.object({ action: z.literal('initial-complete'), cursor: cursorSchema }),
 ])
 type Link = {
@@ -37,7 +45,7 @@ function fingerprint(data: WorkspaceData | null) {
   return createHash('sha256').update(JSON.stringify(data)).digest('hex')
 }
 
-const transfers = new WeakMap<Kysely<Database>, { account: string; text: string }>()
+const transfers = new WeakMap<Kysely<Database>, { account: string; contacts: boolean; text: string }>()
 
 function pendingReply(pending?: WorkspaceMutation) {
   if (!pending) return null
@@ -50,11 +58,13 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
   if (!parsed.success || typeof input.account !== 'string' || input.account.length > 4096)
     throw new CoreError('invalid_request', '工作区同步请求无效')
   const command = parsed.data
+  const contacts = input.contacts === true
+  const table = sql.table(contacts ? 'desktop_contact_sync' : 'desktop_workspace_sync')
   const account = input.account
   const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
   if (command.action === 'transfer') {
-    const transfer = command.offset === 0 ? { account, text: '' } : transfers.get(db)
-    if (!transfer || transfer.account !== account || transfer.text.length !== command.offset ||
+    const transfer = command.offset === 0 ? { account, contacts, text: '' } : transfers.get(db)
+    if (!transfer || transfer.account !== account || transfer.contacts !== contacts || transfer.text.length !== command.offset ||
         transfer.text.length + command.chunk.length > 2 * 1024 * 1024) {
       transfers.delete(db)
       throw new CoreError('invalid_request', '工作区同步分段无效')
@@ -65,7 +75,7 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
     const value = commands.safeParse(JSON.parse(transfer.text))
     if (!value.success || (value.data.action !== 'receipt' && value.data.action !== 'change'))
       throw new CoreError('invalid_request', '工作区同步分段内容无效')
-    return desktopWorkspaceSync(db, ownerId, { ...value.data, account })
+    return desktopWorkspaceSync(db, ownerId, { ...value.data, contacts, account })
   }
   return db.transaction().execute(async tx => {
     const { rows: [binding] } = await sql<{ account: string }>`SELECT json_extract(state_json,'$.account') AS account
@@ -75,9 +85,9 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
       throw new CoreError('invalid_request', '工作区同步需要当前账号的资料库绑定')
     }
     const { rows: [stored] } = await sql<{ state_json: string }>`SELECT state_json
-      FROM desktop_workspace_sync WHERE user_id=${owner}`.execute(tx)
+      FROM ${table} WHERE user_id=${owner}`.execute(tx)
     const state = stored ? JSON.parse(stored.state_json) as State : undefined
-    const save = (value: State) => sql`INSERT INTO desktop_workspace_sync(user_id,state_json)
+    const save = (value: State) => sql`INSERT INTO ${table}(user_id,state_json)
       VALUES(${owner},${JSON.stringify(value)}) ON CONFLICT(user_id)
       DO UPDATE SET state_json=excluded.state_json`.execute(tx)
     if (command.action === 'status') return {
@@ -85,6 +95,7 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
       initialized: state?.initialized, cursor: state?.cursor, canvasEnabled: state?.canvasEnabled === true, canvasSeedOnly: state?.canvasSeedOnly,
       rejectedCount: Object.values(state?.links ?? {}).filter(link => link.rejected !== undefined).length,
     }
+    if (state && state.account !== account) throw new CoreError('invalid_request', '同步账号与资料库不匹配')
     if (command.action === 'disable-auto') {
       if (state?.account === account) await save({ ...state, receiveOnly: true })
       return null
@@ -107,14 +118,36 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
       }
       return null
     }
-    if (!state || state.account !== account) throw new CoreError('invalid_request', '尚未开启日历和笔记同步')
+    if (!state) throw new CoreError('invalid_request', '尚未开启工作区同步')
     const active = state
     const clock = async (kind: WorkspaceKind, id: number | undefined) => id === undefined ? undefined :
+      kind === 'contact' ? (await sql<Clock>`SELECT 'contact' AS kind,record_id,generation,operated_at
+        FROM desktop_contact_clock WHERE user_id=${owner} AND record_id=${id}`.execute(tx)).rows[0] :
       kind === 'canvas' ? (await sql<Clock>`SELECT 'canvas' AS kind,record_id,generation,operated_at
         FROM desktop_canvas_clock WHERE user_id=${owner} AND record_id=${id}`.execute(tx)).rows[0] :
         (await sql<Clock>`SELECT kind,record_id,generation,operated_at FROM desktop_workspace_clock
           WHERE user_id=${owner} AND kind=${kind} AND record_id=${id}`.execute(tx)).rows[0]
+    const read = async (kind: WorkspaceKind, id: number) => {
+      if (kind !== 'contact') return (await readDesktopWorkspaceRecords(tx, owner, kind, id))[0]
+      const row = (await sql<{ version: number; name: string; email: string | null; phone: string | null; address: string | null; notes: string }>`
+        SELECT k.revision AS version,c.name,c.email,c.phone,c.address,c.notes FROM clients c
+        JOIN desktop_contact_clock k ON k.user_id=c.user_id AND k.record_id=c.id
+        WHERE c.user_id=${owner} AND c.id=${id}`.execute(tx)).rows[0]
+      if (!row) return undefined
+      const { version, ...data } = row
+      return { version, data }
+    }
     const all = async () => {
+      if (contacts) {
+        const clocks = (await sql<Clock & { revision: number; present: number | null }>`
+          SELECT 'contact' AS kind,k.*,c.id AS present FROM desktop_contact_clock k
+          LEFT JOIN clients c ON c.user_id=k.user_id AND c.id=k.record_id WHERE k.user_id=${owner}`.execute(tx)).rows
+        return {
+          index: new Map(clocks.map(row => ['contact:' + row.record_id, row])),
+          rows: new Map(clocks.filter(row => row.present !== null).map(row =>
+            ['contact:' + row.record_id, { id: row.record_id, version: row.revision, deleted_at: null }])),
+        }
+      }
       const clocks = (await sql<Clock>`SELECT kind,record_id,generation,operated_at FROM desktop_workspace_clock
         WHERE user_id=${owner}`.execute(tx)).rows
       if (active.canvasEnabled && !active.canvasSeedOnly) clocks.push(...(await sql<Clock>`SELECT 'canvas' AS kind,record_id,generation,operated_at
@@ -128,20 +161,27 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
       return { index, rows }
     }
     async function apply(change: WorkspaceChange, own: boolean, reconsider = false) {
+      if (contacts !== (change.kind === 'contact')) throw new CoreError('invalid_request', '同步资源不匹配')
       const link = active.links[change.sync_id]
       if (link && (change.version < link.version || (!reconsider && change.version === link.version))) return false
       const sourceClock = await clock(change.kind, link?.id)
       let id = link?.generation === sourceClock?.generation ? link?.id : undefined
-      const row = id === undefined ? undefined : (await readDesktopWorkspaceRecords(tx, owner, change.kind, id))[0]
+      const row = id === undefined ? undefined : await read(change.kind, id)
       const snapshot = row?.data ?? null
       const samePending = reconsider && active.pending?.sync_id === change.sync_id &&
         fingerprint(active.pending.data) === fingerprint(snapshot) && sourceClock?.operated_at === active.pending.operated_at
       const preserve = !own && !samePending && link && sourceClock &&
         sourceClock.operated_at > change.operated_at && fingerprint(snapshot) !== link.base
       const changed = !own && !preserve && fingerprint(snapshot) !== fingerprint(change.data)
-      if (changed) id = await applyWorkspaceRecord(tx, 'sqlite', owner, change.kind, id, change.data, change.operated_at)
+      if (changed && change.kind === 'contact') {
+        const clients = new ClientService(new SqlClientRepository(tx, owner, 'sqlite', () => change.operated_at))
+        if (change.data === null) {
+          if (id !== undefined && row) await clients.delete(id)
+        } else if (!row || id === undefined) id = (await clients.create(change.data)).id
+        else await clients.update(id, change.data)
+      } else if (changed && change.kind !== 'contact') id = await applyWorkspaceRecord(tx, 'sqlite', owner, change.kind, id, change.data, change.operated_at)
       const settled = changed && id !== undefined
-        ? (await readDesktopWorkspaceRecords(tx, owner, change.kind, id))[0] : row
+        ? await read(change.kind, id) : row
       const synchronized = !own && !preserve || fingerprint(snapshot) === fingerprint(change.data)
       active.links[change.sync_id] = {
         kind: change.kind, id, generation: (await clock(change.kind, id))?.generation,
@@ -158,7 +198,7 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
         if (row.deleted_at) continue
         const rowClock = index.get(key)
         if (known.has(key + ':' + (rowClock?.generation ?? ''))) continue
-        const kind = workspaceKind.parse(key.split(':', 1)[0])
+        const kind = contacts ? 'contact' : workspaceKind.parse(key.split(':', 1)[0])
         state.links[randomUUID()] = { kind, id: row.id, generation: rowClock?.generation, version: 0, base: fingerprint(null) }
         added = true
       }
@@ -180,7 +220,7 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
         const match = link.generation === latest?.generation ? rows.get(key) : undefined
         const revision = Number(match?.version ?? 0)
         if (link.seenVersion === revision) continue
-        const data = !match || match.deleted_at ? null : (await readDesktopWorkspaceRecords(tx, owner, link.kind, Number(match.id)))[0]?.data ?? null
+        const data = !match || match.deleted_at ? null : (await read(link.kind, Number(match.id)))?.data ?? null
         const hash = fingerprint(data)
         if (hash === link.base) {
           link.seenVersion = revision
@@ -230,7 +270,7 @@ export async function desktopWorkspaceSync(db: Kysely<Database>, ownerId: string
     if (!pending || mutationId !== pending.mutation_id) return null
     let changed = false
     if (command.action === 'receipt' && command.result.status === 'applied') {
-      const result = workspaceChange.parse(command.result)
+      const result = syncChange.parse(command.result)
       if (result.sync_id !== pending.sync_id || result.kind !== pending.kind)
         throw new CoreError('invalid_request', '工作区同步回执不匹配')
       await apply(result, true)

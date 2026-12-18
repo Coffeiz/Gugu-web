@@ -64,6 +64,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
   const embeddingInputs: string[] = []
   let summaryRequests = 0
   let conversationId = 0
+  let mindChanges = 0
   let canvasId = 0
   let skillId = ''
   const conversationResults: unknown[] = []
@@ -386,6 +387,7 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     const sessionHandler = (host: CoreHost) => {
       const skillFiles = desktopFiles(join(directory, host.ownerId!))
       host.setHostRequestHandler(async ({ method, params, signal }) => {
+        if (method === 'agent.mind.changed') { mindChanges++; return null }
         if (method === 'agent.files.acquireSkillLock') return skillFiles.acquireAgentSkillLock(params.operationId, signal)
         if (method === 'agent.files.releaseSkillLock') return skillFiles.releaseAgentSkillLock(params.operationId)
         if (method === 'agent.files.recordSkillHistory') return skillFiles.agentRecordSkillHistory(params)
@@ -748,11 +750,15 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     await send({ action: 'send', id: searchSession.id, text: '合成笔记创建', operationId: randomUUID() })
     expect(JSON.stringify(await runtime.request('mind.notes.list', {}))).toContain('合成笔记正文')
 
+    mindChanges = 0
     await send({ action: 'send', id: searchSession.id, text: '合成画布写入', operationId: randomUUID() })
+    expect(mindChanges).toBeGreaterThan(0)
     const canvases = await runtime.request<Array<{ id: number; title: string }>>('mind.canvases.list', {})
     canvasId = canvases.find(canvas => canvas.title === '合成 Agent 画布')?.id ?? 0
     expect(canvasId).toBeGreaterThan(0)
+    mindChanges = 0
     await send({ action: 'send', id: searchSession.id, text: '合成画布写入便签', operationId: randomUUID() })
+    expect(mindChanges).toBeGreaterThan(0)
     expect(JSON.stringify(await runtime.request('mind.canvases.items.list', { canvasId }))).toContain('合成画布便签正文')
 
     await send({ action: 'send', id: searchSession.id, text: '合成活动创建', operationId: randomUUID() })

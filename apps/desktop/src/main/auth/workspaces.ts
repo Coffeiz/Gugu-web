@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { RemoteSession } from '@gugu/auth/contracts'
 
 type Account = Pick<RemoteSession, 'origin' | 'accountId'>
-type Registry = { local: string; legacy?: string; accounts: Record<string, string> }
+type Registry = { local: string; shareUsageStatistics?: boolean; legacy?: string; accounts: Record<string, string> }
 const uidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u
 const key = (account: Account) => createHash('sha256').update(JSON.stringify([
   account.origin, account.accountId.toLowerCase(),
@@ -77,6 +77,11 @@ export async function createDesktopWorkspaces(root: string, filesRoot: string, h
     const legacy = join(root, 'core.db')
     const previous = await info(legacy)
     registry = { local: randomUUID(), accounts: {} }
+    // 仅全新安装使用设备级开关。已有注册表或旧数据继续读取原工作区偏好。
+    if (!previous && !hasLegacySession && !await info(join(root, 'remote-session'))
+      && !await info(join(root, 'device-id')) && !await info(join(root, 'memory-sync'))
+      && !(await readdir(root)).some(name => uidPattern.test(name)))
+      registry.shareUsageStatistics = true
     if (previous) {
       if (!previous.isFile()) throw new Error('旧工作区数据库无效')
       const { owner, bound } = inspectLegacy(legacy)
@@ -135,6 +140,27 @@ export async function createDesktopWorkspaces(root: string, filesRoot: string, h
     }
   }
 
+  // 设置变更与首次登录可能并发，按最新注册表串行合并，避免覆盖账号映射。
+  let writing = Promise.resolve()
+  function updateRegistry(change: (current: Registry) => Registry) {
+    const task = writing.then(async () => {
+      const next = change(registry)
+      await persist(next)
+      registry = next
+    })
+    writing = task.catch(() => {})
+    return task
+  }
+
+  function usageStatisticsEnabled(workspaceValue?: boolean) {
+    return registry.shareUsageStatistics === undefined ? workspaceValue === true : registry.shareUsageStatistics === true
+  }
+
+  async function setDeviceUsageStatistics(enabled: boolean) {
+    if (registry.shareUsageStatistics === undefined) return
+    await updateRegistry(current => ({ ...current, shareUsageStatistics: enabled }))
+  }
+
   async function resolve(account: Account | null) {
     let uid = registry.local
     if (account) {
@@ -145,9 +171,7 @@ export async function createDesktopWorkspaces(root: string, filesRoot: string, h
         uid = account.accountId.toLowerCase()
         while (!uidPattern.test(uid) || occupied.has(uid) || await info(join(root, uid)) || await info(join(filesRoot, uid)))
           uid = randomUUID()
-        const updated = { ...registry, accounts: { ...registry.accounts, [scope]: uid } }
-        await persist(updated)
-        registry = updated
+        await updateRegistry(current => ({ ...current, accounts: { ...current.accounts, [scope]: uid } }))
       }
     }
     const directory = join(root, uid)
@@ -171,7 +195,7 @@ export async function createDesktopWorkspaces(root: string, filesRoot: string, h
     for (const path of paths) await rm(path, { force: true })
   }
 
-  return { resolve, removeAccountDatabase, migrated, hasMixedLegacy: registry.legacy !== undefined }
+  return { resolve, removeAccountDatabase, usageStatisticsEnabled, setDeviceUsageStatistics, migrated, hasMixedLegacy: registry.legacy !== undefined }
 }
 
 export const sameDesktopWorkspaceAccount = (left: Account | null, right: Account | null) =>

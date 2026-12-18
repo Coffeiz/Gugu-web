@@ -5,8 +5,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import { getRegistrationValidationError } from '@/utils/registrationValidation'
-import Byok from './Byok.vue'
-import { DesktopBridgeError, desktopLoginAccountKey, desktopRemoteAccount, hasRemoteAccountBridge, hasRemoteByokBridge, hasRemoteRegistrationBridge } from '@desktop/bridge/bridge'
+import { DesktopBridgeError, desktopLoginAccountKey, desktopRemoteAccount, hasRemoteAccountBridge, hasRemoteRegistrationBridge } from '@desktop/bridge/bridge'
 import type { RemoteAccountState, RemoteCapabilities } from '@gugu/auth/contracts'
 
 const props = defineProps<{ inDialog?: boolean }>()
@@ -15,7 +14,6 @@ const available = hasRemoteAccountBridge()
 const registrationAvailable = hasRemoteRegistrationBridge()
 const registering = defineModel<boolean>('registering', { default: false })
 const { t } = useI18n()
-const byokAvailable = hasRemoteByokBridge()
 const account = ref<RemoteAccountState | null>(null)
 const busy = ref(false)
 const error = ref('')
@@ -124,12 +122,12 @@ function applyAccount(next: RemoteAccountState) {
     displayName.value = next.state === 'connected' ? next.user.displayName ?? '' : ''
     profileSaved.value = false
   }
-  emit('accountState', next)
+  emit('accountState', account.value)
 }
 
 function refreshProfile() {
   const current = account.value
-  if (busy.value || document.visibilityState !== 'visible' || current?.state !== 'connected' || current.provider !== 'managed') return
+  if (busy.value || document.visibilityState !== 'visible' || current?.state !== 'connected') return
   void perform(async () => {
     const result = await desktopRemoteAccount.profile({ action: 'refresh-profile', origin: current.origin, accountId: current.user.id })
     return result.state === 'offline' ? current : result
@@ -138,7 +136,7 @@ function refreshProfile() {
 
 function saveProfile() {
   const current = account.value
-  if (current?.state !== 'connected' || current.provider !== 'managed') return
+  if (current?.state !== 'connected') return
   return perform(async () => {
     const result = await desktopRemoteAccount.profile({
       action: 'save-profile', origin: current.origin, accountId: current.user.id, displayName: displayName.value.trim() || null,
@@ -267,25 +265,28 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
   <ProfileMembershipCredits v-if="available && !props.inDialog && account?.state === 'connected' && account.provider === 'managed'"
     :key="account.origin + account.user.id" :load="loadCreditBalances" />
   <section v-if="available" class="pm-section account-panel" :class="{ 'account-panel--dialog': props.inDialog }" :aria-label="t('desktopSettings.login')">
-    <h3 v-if="!props.inDialog" class="pm-section-label">{{ t(registering ? 'auth.register' : account?.state === 'connected' && account.provider === 'managed' ? 'sharedUi.info' : 'desktopSettings.login') }}</h3>
+    <h3 v-if="!props.inDialog" class="pm-section-label">{{ t(registering ? 'auth.register' : account?.state === 'connected' ? 'sharedUi.info' : 'desktopSettings.login') }}</h3>
     <p v-if="error" class="account-error" role="alert">{{ error }}</p>
     <p v-if="!account && busy" role="status">{{ $t('pageUi.checkingRemote') }}</p>
     <ActionButton v-else-if="!account" fit variant="secondary" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.retry') }}</ActionButton>
     <template v-else-if="account.state === 'connected' || account.state === 'offline'">
-      <div v-if="account.state !== 'connected' || account.provider !== 'managed'" class="account-summary">
-        <strong v-if="account.state === 'connected'">{{ account.user.displayName || account.user.username }}</strong>
-        <strong v-else>{{ $t('pageUi.remoteVerifyFailed') }}</strong>
+      <div v-if="account.state === 'offline'" class="account-summary">
+        <strong>{{ $t('pageUi.remoteVerifyFailed') }}</strong>
         <span>{{ account.origin }}</span>
       </div>
-      <form v-if="account.state === 'connected' && account.provider === 'managed'" class="remote-profile" @submit.prevent="saveProfile">
+      <form v-else-if="account.state === 'connected'" class="remote-profile" @submit.prevent="saveProfile">
         <div class="pm-field">
-          <label class="pm-field-name" for="desktop-saas-display-name">{{ t('sharedUi.nickname') }}</label>
-          <input id="desktop-saas-display-name" v-model="displayName" class="form-input" autocomplete="nickname" :placeholder="account.user.username" maxlength="100" :disabled="busy" @input="profileSaved = false" />
+          <label class="pm-field-name" for="desktop-profile-display-name">{{ t('sharedUi.nickname') }}</label>
+          <input id="desktop-profile-display-name" v-model="displayName" class="form-input" autocomplete="nickname" :placeholder="account.user.username" maxlength="100" :disabled="busy" @input="profileSaved = false" />
         </div>
         <div class="pm-field"><span class="pm-field-name">{{ t('sharedUi.username') }}</span><div class="pm-static">{{ account.user.username }}</div></div>
         <div class="pm-field"><span class="pm-field-name">{{ t('sharedUi.email') }}</span><div class="pm-static">{{ account.user.email }}</div></div>
         <div class="pm-field"><span class="pm-field-name">{{ t('sharedUi.uid') }}</span><div class="pm-static pm-uid">{{ account.user.id }}</div></div>
         <div class="pm-field"><span class="pm-field-name">{{ t('sharedUi.joinedAt') }}</span><div class="pm-static">{{ account.user.createdAt ?? '—' }}</div></div>
+        <div v-if="account.provider !== 'managed'" class="pm-field">
+          <span class="pm-field-name">{{ t('pageUi.serverAddress') }}</span>
+          <div class="pm-static">{{ account.origin }}</div>
+        </div>
         <div class="pm-footer">
           <span v-if="profileSaved" role="status">{{ t('sharedUi.saveSuccess') }}</span>
           <button class="pm-save-btn" type="submit" :disabled="busy || displayName === (account.user.displayName ?? '')">{{ t('sharedUi.save') }}</button>
@@ -294,10 +295,6 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
       <div v-if="account.state === 'offline'" class="account-actions">
         <ActionButton fit :disabled="busy" @click="perform(desktopRemoteAccount.status)">{{ $t('pageUi.reconnect') }}</ActionButton>
       </div>
-      <details v-if="account.state === 'connected' && account.provider !== 'managed' && byokAvailable && !busy" :key="account.origin + account.user.id">
-        <summary class="pm-field-name">{{ t('pageUi.serverModels') }}</summary>
-        <Byok :origin="account.origin" :account-id="account.user.id" />
-      </details>
     </template>
     <form v-else class="account-login" @submit.prevent="registering ? register() : login()">
       <p v-if="registrationNotice" role="status">{{ t('auth.registrationReady') }}</p>
@@ -360,16 +357,18 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
           <input v-model="rememberPassword" type="checkbox" :disabled="busy" />
           {{ t('auth.rememberPassword') }}
         </label>
-        <ActionButton v-if="registering" fit variant="secondary" :disabled="busy" @click="showRegistration(false)">
-          {{ t('auth.backToLogin') }}
-        </ActionButton>
-        <ActionButton v-else fit variant="secondary" :disabled="busy || discovering || !canRegister" @click="showRegistration(true)">
-          {{ t('auth.registerNow') }}
-        </ActionButton>
-        <ActionButton class="account-submit" :class="{ 'account-submit--login': !registering }" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && !canRegister)">
-          <i v-if="!registering && !busy" class="ri-login-circle-line account-submit-icon" aria-hidden="true" />
-          <span>{{ t(registering ? (busy ? 'auth.registering' : 'auth.register') : (busy ? 'auth.loggingIn' : 'auth.login')) }}</span>
-        </ActionButton>
+        <div class="account-auth-buttons">
+          <ActionButton v-if="registering" fit variant="secondary" :disabled="busy" @click="showRegistration(false)">
+            {{ t('auth.backToLogin') }}
+          </ActionButton>
+          <ActionButton v-else fit variant="secondary" :disabled="busy || discovering || !canRegister" @click="showRegistration(true)">
+            {{ t('auth.register') }}
+          </ActionButton>
+          <ActionButton class="account-submit" :class="{ 'account-submit--login': !registering }" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && !canRegister)">
+            <i v-if="!registering && !busy" class="ri-login-circle-line account-submit-icon" aria-hidden="true" />
+            <span>{{ t(registering ? (busy ? 'auth.registering' : 'auth.register') : (busy ? 'auth.loggingIn' : 'auth.login')) }}</span>
+          </ActionButton>
+        </div>
       </div>
     </form>
   </section>
@@ -382,6 +381,12 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
 .account-server-choice legend { width: 100%; margin-bottom: var(--space-xs); }
 .account-server-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
 .account-server-buttons :deep(.app-action-button) { width: 100%; }
+.account-auth-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-sm);
+  max-width: 100%;
+}
 .account-submit--login :deep(.app-action-button-content) {
   display: grid;
   grid-template-columns: 1em auto 1em;

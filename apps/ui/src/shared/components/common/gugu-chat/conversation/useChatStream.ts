@@ -111,7 +111,7 @@ export function useChatStream(options: {
   updateSidebarRun?: (sessionId: number, runId: string, running: boolean) => void
   syncResumedHistory?: (id: number) => Promise<void>
   refreshAfterTools: (usedTools: Set<string>) => Promise<void>
-  playIncomingMessageSfx: () => void
+  playIncomingMessageSfx: (id: number, runId: string) => void
   onQueuePersistenceError?: (error: unknown) => void
   readPendingQueue?: (id: string) => Promise<{ items: import('../chatTypes').QueuedMessagePayload[] }>
   onQueueDispatchError?: (error: unknown) => void
@@ -539,6 +539,9 @@ export function useChatStream(options: {
               options.setStatus({ kind: 'text', label: evt.message })
             }
           } else if (evt.type === 'done') {
+            if (sid != null && receivedAssistantContent && !sawStreamError && !interactionPaused &&
+              !evt.cancelled && !evt.background_wait && !evt.waiting_for_interaction && !evt.command_reply)
+              options.playIncomingMessageSfx(sid, String(evt.core_run_id || evt.run_id || currentRunId || ''))
             finishSteering(sid, String(evt.run_id || currentRunId), live())
             if (evt.command_reply === true) receivedAssistantContent = true
             backgroundWait = evt.background_wait === true

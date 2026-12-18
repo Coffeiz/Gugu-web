@@ -841,13 +841,14 @@ export async function createAgentServices(options: AgentDependencies) {
           ...(core.receipts ? { undoLastAction: createUndoLastActionTool(
             createWebAgentUndoLastActionPort({ core, pool, lease, operations: agentUndoOperations, authorizeImOwner: imAuthorize }),
           ) } : {}),
-          ...(memoryEnabled && process.platform === 'linux' && core.receipts && canRebuildAgentMemoryIndex() ? {
-            remember: createLocalAgentRememberPort({
-              core, storageRoot: config.storageLocalPath, authorize: authorizeRunWrite,
-              onMemoryChanged: options.publishPersonalMemoryChanged,
-              embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
-            }),
-          } : {}),
+        } : {}),
+        ...((web || imOwner) && memoryEnabled && process.platform === 'linux' && core.receipts && canRebuildAgentMemoryIndex() ? {
+          remember: createLocalAgentRememberPort({
+            core, storageRoot: config.storageLocalPath, authorize: authorizeRunWrite,
+            group: imOwner?.chatType === 'group' ? imOwner : undefined,
+            onMemoryChanged: options.publishPersonalMemoryChanged,
+            embedding: { resolve: resolveEmbeddingSettings, createTransport: createEmbeddingTransport },
+          }),
         } : {}),
       }
     }

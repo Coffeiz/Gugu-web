@@ -154,8 +154,8 @@ function pickRef(item: CanvasRefItem) {
   position: absolute; left: calc(50% + var(--sidebar-width) / 2); bottom: var(--floating-edge); z-index: 40;
   transform: translateX(-50%);
 }
-.canvas-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-sm); border-radius: var(--radius-pill); corner-shape: round; }
-.canvas-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: var(--control-md); height: var(--control-md); border: 0; border-radius: 999px; background: none; color: var(--text-secondary); cursor: pointer; }
+.canvas-toolbar { position: relative; display: flex; align-items: center; gap: var(--space-xs); border-radius: var(--radius-pill); corner-shape: round; }
+.canvas-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: var(--toolbar-compact-control-height); height: var(--toolbar-compact-control-height); border: 0; border-radius: 999px; background: none; color: var(--text-secondary); cursor: pointer; }
 .canvas-toolbar button:hover { color: var(--color-primary); background: color-mix(in srgb, var(--action-primary) 11%, transparent); }
 .canvas-toolbar button.active { background: color-mix(in srgb, var(--action-primary) 15%, transparent); color: var(--color-primary); }
 .canvas-toolbar .zoom-label { width: 45px; font-size: 11px; font-weight: 700; }

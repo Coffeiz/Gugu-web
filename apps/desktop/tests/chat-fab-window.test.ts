@@ -1,3 +1,5 @@
+import { allowsDesktopRequest } from '../src/main/chat-runtime.js'
+import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -661,4 +663,36 @@ it('主窗口 WebContents 先销毁时，关闭悬浮球不再发送消息或抛
   main.webContents.send.mockClear()
   expect(() => ball.destroy()).not.toThrow()
   expect(main.webContents.send).not.toHaveBeenCalled()
+})
+
+it('分离聊天窗允许 @ 搜索的全部来源及技能翻页，禁止笔记写入和资源管理', () => {
+  const c = DESKTOP_CHANNELS
+  for (const channel of [c.notes, c.clients, c.projects, c.calendar]) {
+    expect(allowsDesktopRequest('chat', channel)).toBe(true)
+  }
+  for (const offset of [0, 1]) {
+    expect(allowsDesktopRequest('chat', c.resources, { domain: 'skills', action: 'file-list', offset })).toBe(true)
+  }
+  expect(allowsDesktopRequest('chat', c.createNote)).toBe(false)
+  for (const command of [null, undefined, { domain: 'skills', action: 'file-delete' },
+    { domain: 'mcp', action: 'list' }, { domain: 'mcp', action: 'file-list' }]) {
+    expect(allowsDesktopRequest('chat', c.resources, command)).toBe(false)
+  }
+})
+
+it('分离窗按操作区分聊天读取和管理权限，不允许夹带其他设置', () => {
+  const c = DESKTOP_CHANNELS
+  for (const [channel, allowed, forbidden] of [
+    [c.scheduleTask, { action: 'list' }, { action: 'run' }],
+    [c.remoteAccount, { action: 'cached-profile' }, { action: 'delete-account' }],
+    [c.agentModel, { action: 'chat_list' }, { action: 'delete' }],
+    [c.auxiliaryModel, { action: 'list' }, { action: 'update' }],
+    [c.files, { action: 'search' }, { action: 'trash' }],
+    [c.updateAppearance, { automaticModeEnabled: true }, { automaticModeEnabled: true, useSystemProxy: false }],
+  ] as const) {
+    expect(allowsDesktopRequest('chat', channel, allowed)).toBe(true)
+    expect(allowsDesktopRequest('chat', channel, forbidden)).toBe(false)
+    expect(allowsDesktopRequest('main', channel, forbidden)).toBe(true)
+  }
+  expect(allowsDesktopRequest('chat', c.remoteLogout)).toBe(false)
 })

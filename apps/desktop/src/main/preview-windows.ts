@@ -161,7 +161,7 @@ export function registerPreviewWindows(options: {
 
   ipc.handle(channels.resolveImages, (event, paths: unknown) => {
     const file = find(event)?.file
-    const source = file && 'workspaceFile' in file && /^(md|markdown)$/i.test(file.ext) ? file.workspaceFile : undefined
+    const source = file && 'workspaceFile' in file && /^(md|markdown|html?)$/i.test(file.ext) ? file.workspaceFile : undefined
     return desktopReply(!!source, async () => {
       if (!source || !Array.isArray(paths) || paths.length > 128 ||
         !paths.every(path => typeof path === 'string' && path.length <= 2048))

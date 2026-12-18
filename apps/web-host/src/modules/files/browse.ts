@@ -81,6 +81,11 @@ function dispositionHeader(disposition: 'inline' | 'attachment', fileName: strin
     : `attachment; filename*=UTF-8''${encodedFileName(fileName)}`
 }
 
+export function isolateFileResponse(reply: FastifyReply) {
+  // 直接打开、流式读取和范围响应共用隔离策略，原文件不能作为宿主同源页面运行。
+  return reply.header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "sandbox; default-src 'none'")
+}
+
 export async function sendContent(
   reply: FastifyReply,
   request: FastifyRequest,
@@ -88,6 +93,7 @@ export async function sendContent(
   disposition: 'inline' | 'attachment',
   cacheControl = 'private, max-age=300',
 ) {
+  isolateFileResponse(reply)
   if (source.size === 0 && request.headers.range === undefined) {
     reply
       .code(200)

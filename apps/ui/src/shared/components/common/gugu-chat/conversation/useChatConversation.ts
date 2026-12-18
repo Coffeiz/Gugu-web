@@ -44,7 +44,8 @@ export interface ChatConversationAccess extends ChatSessionHistoryAccess {
   queue: ChatQueueAccess
   listSessions: () => Promise<ChatSession[]>
   readPendingQueue: (queueId: string) => Promise<{ items: QueuedMessagePayload[] }>
-  subscribeRunChanges?: (listener: (sessionId?: number, interactionChanged?: true) => void) => () => void
+  nativeReplyEvents?: boolean
+  subscribeRunChanges?: (listener: (sessionId?: number, interactionChanged?: true, replyRunId?: string) => void) => () => void
   readRunState: (id: number) => Promise<{ active: boolean; runId?: string }>
 }
 
@@ -59,7 +60,7 @@ export function useChatConversation(options: {
   messageListRef: Ref<InstanceType<typeof GuguChatMessageList> | null>
   pendingAtt: Ref<ChatFile[]>
   refreshAfterTools: (usedTools: Set<string>) => Promise<void>
-  playIncomingMessageSfx: () => void
+  playIncomingMessageSfx: (id: number, runId: string) => void
   onQueuePersistenceError?: (error: unknown) => void
   onQueueDispatchError?: (error: unknown) => void
   trackMessageSent?: (turn: number) => void
@@ -613,7 +614,7 @@ export function useChatConversation(options: {
     scrollBottom, fetchSessions, updateSidebarRun,
     syncResumedHistory: (id) => sessionsApi.refreshSessionMessages(id),
     refreshAfterTools: options.refreshAfterTools,
-    playIncomingMessageSfx: options.playIncomingMessageSfx,
+    playIncomingMessageSfx: platformAccess?.nativeReplyEvents ? () => {} : options.playIncomingMessageSfx,
     onQueuePersistenceError: options.onQueuePersistenceError,
     onQueueDispatchError: options.onQueueDispatchError,
     readPendingQueue: id => options.sessionAccess ? options.sessionAccess.readPendingQueue(id) : agentApi.getPendingQueue(id),
@@ -697,6 +698,8 @@ export function useChatConversation(options: {
     }
     updateSidebarRun(event.session_id, event.run_id, event.status === 'running', true)
     void fetchSessions()
+    if (event.status === 'completed' && (event.run_id || sessionId.value !== event.session_id || !streaming.value))
+      options.playIncomingMessageSfx(event.session_id, event.run_id ?? event.event_id)
     if (event.status === 'completed' || event.status === 'failed') {
       if (sessionId.value !== event.session_id) return
       if (sessionSettling.value || streaming.value) deferredSessionRefresh.add(event.session_id)
@@ -777,7 +780,11 @@ export function useChatConversation(options: {
       }
     }, 160)
   }
-  const unsubscribePlatform = platformAccess?.subscribeRunChanges?.((id, interactionChanged) => {
+  const unsubscribePlatform = platformAccess?.subscribeRunChanges?.((id, interactionChanged, replyRunId) => {
+    if (id != null && replyRunId) {
+      options.playIncomingMessageSfx(id, replyRunId)
+      return
+    }
     if (interactionChanged && id != null && id === sessionId.value) void refreshSessionMessages(id, true)
     const current = id ?? sessionId.value
     if (current != null) platformChanges.add(current)

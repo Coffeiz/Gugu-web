@@ -26,7 +26,7 @@ import { useDesktopMindHistory } from '../mind/useDesktopMindHistory'
 import { undoShortcutMode } from '@/interaction/undo/UndoManager'
 import { desktopSkillsApi } from '../resources/transport'
 import { notifyResourceChanged } from '@/services/resourceRefreshEvents'
-import { setUserTimezone } from '@/utils/userTimezone'
+import { useDesktopAppearance } from '../useDesktopAppearance'
 import { useLiveStore } from '@/stores/live'
 import { usePreferencesStore } from '@/stores/preferences'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
@@ -241,22 +241,23 @@ async function refresh() {
 }
 
 const live = useLiveStore()
-let stopProjectsChanged: (() => void) | undefined
+let stopWorkspaceChanged: (() => void) | undefined
 let stopClientsChanged: (() => void) | undefined
 function refreshVisibleContacts() {
   if (connected.value && activeSection.value === 'contacts') void refreshContacts()
 }
 onMounted(() => {
-  stopProjectsChanged = desktopData.onProjectsChanged(() => {
+  stopWorkspaceChanged = desktopData.onWorkspaceChanged(() => {
     live.bump('projects')
+    live.bump('clients')
     live.bump('calendar')
     live.bump('mind')
-  })
+  }, () => live.bump('mind'))
   stopClientsChanged = desktopData.onClientsChanged(() => live.bump('clients'))
   window.addEventListener('focus', refreshVisibleContacts)
 })
 onUnmounted(() => {
-  stopProjectsChanged?.()
+  stopWorkspaceChanged?.()
   stopClientsChanged?.()
   window.removeEventListener('focus', refreshVisibleContacts)
 })
@@ -308,32 +309,10 @@ onUnmounted(() => {
   stopProjectUpdates?.()
 })
 
-let stopPreferencesChanged: (() => void) | undefined
-let appearanceRevision = 0
-async function refreshAppearance(refreshRemote = false) {
-  const revision = ++appearanceRevision
-  const appearance = await desktopData.appearance(refreshRemote ? { refreshRemote: true } : undefined)
-  if (revision === appearanceRevision) {
-    preferences.applyDesktopPreferences(appearance)
-    setUserTimezone(appearance.timezone)
-  }
-  return appearance
-}
-function refreshAppearanceOnFocus() {
-  void refreshAppearance(true).catch(() => { /* 下一次事件或回到前台时再读取。 */ })
-}
-onUnmounted(() => {
-  appearanceRevision++
-  stopPreferencesChanged?.()
-  window.removeEventListener('focus', refreshAppearanceOnFocus)
-})
+const refreshAppearance = useDesktopAppearance()
 
 onMounted(() => perform(async () => {
   restoreSidebar()
-  window.addEventListener('focus', refreshAppearanceOnFocus)
-  stopPreferencesChanged = desktopData.onPreferencesChanged(() => {
-    void refreshAppearance().catch(() => { /* 等待下一次偏好更新。 */ })
-  })
   pendingOperation.value = localStorage.getItem(PENDING_OPERATION_KEY) ?? ''
   if (pendingOperation.value) await recoverPendingOperation().catch(reason => {
     error.value = errorMessage(reason)

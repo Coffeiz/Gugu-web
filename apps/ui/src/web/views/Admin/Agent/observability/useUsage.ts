@@ -1,33 +1,65 @@
-import { computed, onMounted, ref, watch, type Ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminStore } from '@/stores/admin'
-import { browserTz } from '@/utils/dateAttribution'
+import { browserDayKey, browserTz } from '@/utils/dateAttribution'
+import { excludeDev, includeByok, usageQuery } from '../../Analytics/_shared'
 
-export function useUsage(filters: { excludeDev: Ref<boolean>; includeByok: Ref<boolean>; date: Ref<string> }) {
+type Counts = { calls: number; tokens_in: number; tokens_out: number; cache_read: number }
+type Bucket = Counts & { date: string; cache_write: number; cache_ratio: number }
+type Scenario = Counts & { scenario: string; cache_ratio: number; cold_calls?: number; warm_cache_ratio?: number | null }
+type Usage = {
+  usage_basis: string
+  timezone: string
+  anchor_date: string
+  current_date: string
+  today: Bucket
+  total: Counts & { cache_ratio: number }
+  today_hourly: Bucket[]
+  week_daily: Bucket[]
+  month_daily: Bucket[]
+  by_model: (Counts & { model: string; provider: string | null })[]
+  by_scenario: Scenario[]
+  by_scenario_week: Scenario[]
+  by_scenario_month: Scenario[]
+  mcp_summary?: { enabled_users: number; enabled_servers: number; calls_total: number }
+}
+
+export function useUsage() {
   const { t } = useI18n()
   const adminStore = useAdminStore()
-  const usage = ref<any | null>(null)
+  const usage = ref<Usage | null>(null)
   const usageLoading = ref(false)
+  const error = ref('')
   const activeModel = ref<string | null>(null)
-  const activeMetric = ref('calls')
-  async function fetchUsage(model = activeModel.value) {
+  const selectedDate = ref('')
+  const refreshKey = ref(0)
+  function refresh() { refreshKey.value++ }
+  function toggleModel(model: string) { activeModel.value = activeModel.value === model ? null : model }
+
+  watch([excludeDev, includeByok, selectedDate, activeModel, refreshKey], async (_, __, onCleanup) => {
+    const controller = new AbortController()
+    const { signal } = controller
+    onCleanup(() => controller.abort())
     usageLoading.value = true
+    error.value = ''
     try {
       const params = new URLSearchParams({ timezone: browserTz() })
-      if (model) params.set('model', model)
-      if (filters.date.value) params.set('date', filters.date.value)
-      if (filters.excludeDev.value) params.set('exclude_dev', 'true')
-      if (filters.includeByok.value) params.set('include_byok', 'true')
-      const res = await adminStore.authFetch(`/api/v1/admin/agent/usage?${params}`)
-      if (!res.ok) throw new Error(`加载失败（${res.status}）`)
-      usage.value = await res.json()
+      if (activeModel.value) params.set('model', activeModel.value)
+      // 不传日期时服务端可能返回最近有数据的月份，导致趋势和场景月份错位。
+      params.set('date', selectedDate.value || browserDayKey(new Date()))
+      const res = await adminStore.authFetch(`/api/v1/admin/agent/usage?${params}${usageQuery('&')}`, { signal })
+      if (signal.aborted) return
+      if (!res.ok) {
+        error.value = t('adminAgentUi.loadFailedStatus', { status: res.status })
+        return
+      }
+      const report = await res.json()
+      if (!signal.aborted) usage.value = report
+    } catch {
+      if (!signal.aborted) error.value = t('chatUi.networkError')
+    } finally {
+      if (!signal.aborted) usageLoading.value = false
     }
-    finally { usageLoading.value = false }
-  }
-  function fmtNum(n: number | null | undefined) { if (n == null) return '0'; if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`; if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`; return String(n) }
-  const metrics = computed(() => [{ key: 'calls', label: t('adminUsageUi.calls'), unit: '次' }, { key: 'tokens_in', label: t('adminUsageUi.input'), unit: '' }, { key: 'tokens_out', label: t('adminUsageUi.output'), unit: '' }, { key: 'cache_ratio', label: t('adminUsageUi.cacheRate'), unit: '%' }, { key: 'cache_write', label: t('adminUsageUi.cacheWrite'), unit: '' }])
-  function toggleModel(model: string) { activeModel.value = activeModel.value === model ? null : model; fetchUsage(activeModel.value) }
-  onMounted(() => fetchUsage())
-  watch([filters.excludeDev, filters.includeByok, filters.date], () => fetchUsage(activeModel.value))
-  return { usage, usageLoading, activeModel, activeMetric, metrics, toggleModel, fmtNum }
+  }, { immediate: true })
+  return { usage, usageLoading, error, selectedDate, activeModel, toggleModel, refresh }
 }

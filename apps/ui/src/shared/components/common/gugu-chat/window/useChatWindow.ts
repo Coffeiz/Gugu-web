@@ -14,6 +14,7 @@ import { animateChatBounds } from './animateChatBounds'
 import { audioTrackKey, useAudioStore } from '@/stores/audio'
 import { useUiStore } from '@/stores/ui'
 import { nextZ, raisePopoversAbove } from '@/composables/core/windowz'
+import { createChatReplySound } from '@/utils/chatReplySound'
 import { playGuguSfx } from '@/services/sfx'
 import { SMALL_W, SMALL_H, SIDEBAR_W, SESSION_KEY, LAST_SESSION_KEY, MINI_PINNED_KEY, REOPEN_RESUME_KEY, LAST_WINDOW_MODE_KEY } from '../chatConstants'
 
@@ -254,8 +255,9 @@ export function useChatWindow(options: UseChatWindowOptions) {
   }
 
   // ── 声音提示：聊天窗被用户看着时不打断；切到别的标签页或收起才提示 ──────
-  function playIncomingMessageSfx() {
-    if (!open.value || document.hidden) playGuguSfx('message')
+  const notifyReply = createChatReplySound(() => playGuguSfx('message'))
+  function playIncomingMessageSfx(runId: string, current: boolean, standalone = false) {
+    notifyReply(runId, current && open.value, options.windowRef.value, standalone)
   }
 
   // ── 持久化 ────────────────────────────────────────────

@@ -56,7 +56,7 @@ it('路径 Markdown 的相对图片通过授权目录解析并加载', async () 
   const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
     { path: '%E5%9B%BE.png', file: { relativePath: '笔记/图.png', name: '图.png' }, folder: null },
   ])
-  const fetchMock = vi.fn(async (url: string) => new Response(url === 'blob:fixture' ? '![图片](图.png)' : '合成图片'))
+  const fetchMock = vi.fn(async (url: string) => new Response(url === 'blob:fixture' ? '![图片](图.png)' : '合成图片', { headers: { 'Content-Type': 'image/png' } }))
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:resolved-image'), revokeObjectURL: vi.fn() }))
   const host = document.createElement('div')
@@ -177,7 +177,7 @@ it('路径预览直接解析相对链接，不再通过文件行号查找位置'
 it('路径预览直接解析相对图片', async () => {
   const locate = vi.spyOn(filesApi, 'location').mockResolvedValue({ file: {} as never, folderPath: [], pathFile: { directoryId: 'personal', relativePath: '笔记/计划.md' } })
   const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([{ path: 'image.png', file: { relativePath: '笔记/image.png', name: 'image.png' }, folder: null }])
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === 'blob:fixture' ? '![图](image.png)' : '图片')))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === 'blob:fixture' ? '![图](image.png)' : '图片', { headers: { 'Content-Type': 'image/png' } })))
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:path-image'), revokeObjectURL: vi.fn() }))
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -238,4 +238,161 @@ it('Markdown 预览区分换行、单空行和连续空行，保留列表、表�
     expect(preview.querySelector('td')?.textContent).toBe('值')
     expect(preview.querySelector('pre code')?.textContent).toBe('一\n\n二')
   } finally { app.unmount(); host.remove() }
+})
+
+it('静态 HTML 在隔离预览中显示同目录图片，重复引用只读一次，外链不经过文件库', async () => {
+  const file = { directoryId: 7, relativePath: '资料/图册.html' }
+  const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
+    { path: '图.jpg', file: { relativePath: '资料/图.jpg', name: '图.jpg' }, folder: null },
+  ])
+  const read = vi.fn(async () => new Response(new Uint8Array([1, 2]), { headers: { 'Content-Type': 'image/jpeg' } }))
+  vi.stubGlobal('fetch', read)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(TextViewer, {
+    sourceText: '<img src="图.jpg"><img src="图.jpg"><img src="https://example.test/x.jpg">',
+    ext: 'html', fileContext: { workspaceFile: file },
+  }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('iframe')?.srcdoc).toContain('data:image/jpeg;base64,AQI='))
+    const frame = host.querySelector('iframe')!
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
+    expect(frame.hasAttribute('credentialless')).toBe(true)
+    expect(read).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ redirect: 'error' }))
+    expect(frame.srcdoc).toContain("script-src 'nonce-")
+    expect(frame.srcdoc).toContain('https://example.test/x.jpg')
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(file, ['图.jpg'])
+    expect(read).toHaveBeenCalledOnce()
+  } finally { app.unmount() }
+})
+
+it('桌面 HTML 经无同源权限的沙箱加载脚本，只向当前预览窗口交付文档', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  document.documentElement.dataset.desktopShell = 'true'
+  const host = document.createElement('div')
+  document.body.append(host)
+  const sourceText = '<canvas></canvas><script>document.body.dataset.ready="true"</script>'
+  const app = createApp({ render: () => h(TextViewer, { sourceText, ext: 'html' }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('iframe')?.src).toMatch(/\/html-preview\.html$/))
+    const frame = host.querySelector('iframe')!
+    expect(frame.hasAttribute('srcdoc')).toBe(false)
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
+    const port = { postMessage: vi.fn(), close: vi.fn() }
+    function request(source: Window | null, origin: string) {
+      window.dispatchEvent(new MessageEvent('message', {
+        source, origin, ports: [port as unknown as MessagePort], data: { type: 'gugu-html-preview-ready' },
+      }))
+    }
+    request(window, 'null')
+    request(frame.contentWindow, 'https://example.test')
+    expect(port.postMessage).not.toHaveBeenCalled()
+    request(frame.contentWindow, 'null')
+    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(sourceText))
+  } finally {
+    delete document.documentElement.dataset.desktopShell
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('桌面预览握手超时可重试，旧窗口迟到的就绪通知不能关闭新窗口的加载状态', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  document.documentElement.dataset.desktopShell = 'true'
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({ render: () => h(TextViewer, { sourceText: '<canvas></canvas>', ext: 'html' }) })
+  try {
+    app.use(createPinia()).use(i18n).mount(host)
+    await vi.advanceTimersByTimeAsync(0)
+    const oldWindow = host.querySelector('iframe')!.contentWindow
+    await vi.advanceTimersByTimeAsync(15000)
+    host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click()
+    await vi.advanceTimersByTimeAsync(0)
+    const currentWindow = host.querySelector('iframe')!.contentWindow
+    expect(currentWindow !== oldWindow).toBe(true)
+    const loaded = async (source: Window | null) => {
+      window.dispatchEvent(new MessageEvent('message', {
+        source, origin: 'null', data: { type: 'gugu-html-preview-loaded' },
+      }))
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    await loaded(oldWindow)
+    expect(host.querySelector('[role="status"]')).not.toBeNull()
+    await loaded(currentWindow)
+    await vi.advanceTimersByTimeAsync(16000)
+    expect(host.querySelector('[role="status"], [role="alert"]')).toBeNull()
+  } finally {
+    app.unmount()
+    host.remove()
+    delete document.documentElement.dataset.desktopShell
+    vi.useRealTimers()
+  }
+})
+
+it('交互 HTML 在确认前和取消后不读取图片，确认后保留脚本，切换文件不继承权限', async () => {
+  const { useConfirmDialog } = await import('@/composables/core/useConfirmDialog')
+  const dialog = useConfirmDialog()
+  const file = { workspaceFile: { directoryId: 7, relativePath: '资料/交互.html' } }
+  const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
+    { path: '图.png', file: { relativePath: '资料/图.png', name: '图.png' }, folder: null },
+  ])
+  const read = vi.fn(async () => new Response(new Uint8Array([1, 2]), { headers: { 'Content-Type': 'image/png' } }))
+  vi.stubGlobal('fetch', read)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const source = ref('<img src="图.png"><script>document.title="交互"</script>')
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(TextViewer, { sourceText: source.value, ext: 'html', fileContext: file }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  const load = () => [...host.querySelectorAll('button')].find(item => item.textContent === i18n.global.t('viewerUi.localImages'))
+  try {
+    await vi.waitFor(() => expect(load()).toBeDefined())
+    expect(resolve).not.toHaveBeenCalled()
+    load()!.click()
+    await vi.waitFor(() => expect(dialog.active.value).toBeTruthy())
+    dialog.settle(false)
+    await vi.waitFor(() => expect(load()?.disabled).toBe(false))
+    expect(resolve).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+    load()!.click()
+    await vi.waitFor(() => expect(dialog.active.value).toBeTruthy())
+    dialog.settle(true)
+    await vi.waitFor(() => expect(host.querySelector('iframe')?.srcdoc).toContain('data:image/png;base64,AQI='))
+    expect(host.querySelector('iframe')?.srcdoc).toContain('document.title="交互"')
+    expect(host.querySelector('iframe')?.srcdoc).not.toContain("script-src 'nonce-")
+    source.value = '<img src="另一张.png" onload="run()">'
+    await vi.waitFor(() => expect(load()).toBeDefined())
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(file.workspaceFile, ['图.png'])
+    expect(read).toHaveBeenCalledOnce()
+  } finally { dialog.cancelAll(); app.unmount() }
+})
+
+it('HTML 图片按路径总层级分批，过长路径、无扩展名和非图片响应不影响合法图片', async () => {
+  const paths = Array.from({ length: 86 }, (_, i) => `assets/pics/${i}.png`)
+  const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockImplementation(async (_, batch) => {
+    if (batch.some(path => path.length > 4096 || path.split('/').length > 64)
+      || batch.reduce((sum, path) => sum + path.split('/').length, 0) > 256) throw new Error('超出批量限制')
+    return batch.map(path => ({ path, file: { relativePath: path, name: path.split('/').at(-1)! }, folder: null }))
+  })
+  const read = vi.fn(async (url: string) => new Response('x', {
+    headers: { 'Content-Type': url.includes('fake.png') ? 'text/plain' : 'image/png' },
+  }))
+  vi.stubGlobal('fetch', read)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const host = document.createElement('div')
+  const sourceText = [...paths, 'a/'.repeat(64) + 'x.png', 'x'.repeat(4096) + '.png', 'png', 'fake.png']
+    .map(path => `<img src="${path}">`).join('')
+  const app = createApp({ render: () => h(TextViewer, {
+    sourceText, ext: 'html', fileContext: { workspaceFile: { directoryId: 7, relativePath: 'index.html' } },
+  }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelector('iframe')?.srcdoc.match(/data:image\/png;base64/g)).toHaveLength(paths.length))
+    expect(host.querySelector('iframe')?.srcdoc).not.toContain('data:text/plain')
+    expect(resolve.mock.calls.length).toBeGreaterThan(1)
+    expect(read).toHaveBeenCalledTimes(paths.length + 1)
+  } finally { app.unmount() }
 })

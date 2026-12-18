@@ -170,7 +170,7 @@ async function handleLogout() {
     showAppError(t('errors.requestFailed'))
     return
   }
-  await router.push('/login')
+  window.location.replace('/admin/login')
 }
 </script>
 

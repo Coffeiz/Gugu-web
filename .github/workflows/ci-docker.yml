@@ -10,8 +10,18 @@ permissions:
 
 jobs:
   docker-build:
-    name: 构建并验证 Node WebHost
-    runs-on: ubuntu-latest
+    name: 构建并验证 WebHost linux/${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
     outputs:
       publish_web: ${{ steps.product.outputs.publish_web }}
     steps:
@@ -22,42 +32,48 @@ jobs:
       - run: pnpm --filter gugu-web-workspace install --ignore-scripts --frozen-lockfile
       - name: 校验产品版本、标签与发布目标
         id: product
-        run: pnpm release:check
+        run: |
+          pnpm release:check
+          echo "IMAGE=ghcr.io/coffeiz/gugu-web:v$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
       - name: 验证发布目录和清理策略
         run: node --test scripts/release/*.test.ts
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
-          load: true
-          tags: gugu-web:ci
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.IMAGE }}
+          outputs: type=docker,dest=${{ runner.temp }}/web-${{ matrix.arch }}.tar
+          provenance: false
           build-args: |
+            GUGU_RELEASE_API_ORIGIN=${{ vars.GUGU_RELEASE_API_ORIGIN }}
             GUGU_VERSION=${{ github.ref_name }}
             GUGU_REVISION=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=web-${{ matrix.arch }}
+          cache-to: type=gha,scope=web-${{ matrix.arch }},mode=max
+      - name: 导入离线包并核对容器平台
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/web-$ARCH.tar"
+          test "$(stat -c %s "$archive")" -lt 2147483648
+          docker load -i "$archive"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE")" = "linux/$ARCH"
       - name: 在临时卷上验证迁移、就绪状态和静态页面
         env:
-          GUGU_STANDALONE_TEST_IMAGE: gugu-web:ci
+          GUGU_STANDALONE_TEST_IMAGE: ${{ env.IMAGE }}
         run: node --test scripts/release/web-release.test.ts
       - name: 扫描待发布的本地镜像
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: gugu-web:ci
+          input: ${{ runner.temp }}/web-${{ matrix.arch }}.tar
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
-      - name: 保存已验证镜像
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.product.outputs.publish_web == 'true'
-        run: |
-          node scripts/release/changelog.ts notes > release-notes.md
-          docker save -o web.tar gugu-web:ci
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.product.outputs.publish_web == 'true'
         with:
-          name: verified-web
-          path: |
-            web.tar
-            release-notes.md
+          name: verified-web-${{ matrix.arch }}
+          path: ${{ runner.temp }}/web-${{ matrix.arch }}.tar
+          compression-level: 0
           retention-days: 1
           if-no-files-found: error

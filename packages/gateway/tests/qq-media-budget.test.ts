@@ -80,8 +80,25 @@ test('引用 MOV 在原附件无法复用时下载并交给入库', async () => 
 })
 
 
-test('小体积引用语音优先复用原附件，原附件不可用时保留正文并提示直接发送', async () => {
+test('引用附件无法复用时与直发使用相同格式识别，保留引用标记', async () => {
+  for (const [filename, content_type] of [
+    ['合成.zip', 'application/zip'], ['合成.zip', 'application/octet-stream'],
+    ['示例.pdf', 'application/pdf'], ['示例.amr', 'audio/amr'], ['未知.xyz', 'application/octet-stream'],
+  ]) {
+    const media = quoted()
+    Object.assign(media.item, { filename, content_type })
+    const received: unknown[] = []
+    await processQqMedia([media], createImMediaBudget(1024, 4, 512), signal, {
+      ...transportOf(32), quote: async () => false, quoteFailure: code => assert.fail(code),
+      file: async (_, file) => { received.push([file.ext, file.mime, file.voice, file.quoted, file.bytes.length]) },
+    })
+    assert.deepEqual(received, [[filename.split('.').pop(), content_type, filename.endsWith('.amr'), true, 32]])
+  }
+})
+
+test('引用语音没有下载地址时优先复用原附件，原附件不可用时保留正文并提示直接发送', async () => {
   const media = quoted()
+  media.item.url = ''
   media.item.filename = '示例.amr'
   media.item.content_type = 'application/octet-stream'
   for (const available of [true, false]) {

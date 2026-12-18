@@ -51,6 +51,7 @@ export function createDesktopSyncEvents(request: typeof fetch, wake: (reason: Sy
               if (eventType) {
                 if (line === 'data: refresh' && eventType === 'notifications') notifications?.()
                 if (line === 'data: refresh' && eventType === 'preferences') preferences?.()
+                if (line === 'data: refresh' && eventType === 'contacts') wake('pull-contacts')
                 if (line === 'data: refresh' && eventType === 'memory') memory?.()
                 continue
               }

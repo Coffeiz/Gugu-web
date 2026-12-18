@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Transaction } from 'kysely'
+import { sql, type Transaction } from 'kysely'
+import { imMemoryScopeFileKey, type ImMemoryScopeFile } from '@gugu/core/im/memory-source'
 import { CoreError } from '@gugu/core'
 import { dataContext } from '@gugu/core/contracts'
 import { embedRagQuery, enqueueAgentRagRebuildInTransaction, invalidateAgentMemoryRagInTransaction,
@@ -23,6 +24,15 @@ const digest = (text: string | null) => createHash('sha256').update(text === nul
 const profileTypes = new Set<string>(PROFILE_TYPES)
 const object = (item: unknown): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item)
 
+function parseGroupRows(raw: string | null): MemoryRow[] {
+  if (raw === null) return []
+  try {
+    const rows: unknown = JSON.parse(raw)
+    if (Array.isArray(rows) && rows.every(row => object(row) && typeof row.text === 'string')) return rows
+  } catch { /* 保留损坏的源文件。 */ }
+  throw new InvalidMemorySnapshot('群画像无法读取，请先修复')
+}
+
 function parseRows(raw: string | null, target: RememberInput['target']): MemoryRow[] {
   if (!raw?.trim()) return []
   let items: unknown
@@ -44,6 +54,7 @@ function parseRows(raw: string | null, target: RememberInput['target']): MemoryR
 export function createLocalAgentRememberPort(options: {
   core: SqlDataRuntime
   storageRoot: string
+  group?: { platform: ImMemoryScopeFile['platform']; botId: string; chatId: string | null }
   authorize(tx: Transaction<Database>, identity: Identity, signal: AbortSignal): Promise<boolean>
   onMemoryChanged?: (owner: string) => void
   embedding?: {
@@ -53,6 +64,21 @@ export function createLocalAgentRememberPort(options: {
 }): RememberMemoryPort {
   const { core, storageRoot } = options
   if (core.backend !== 'postgres' || !core.receipts) throw new Error('记忆写入需要 PostgreSQL 持久收据')
+  const binding = options.group
+  async function memoryKey(tx: Transaction<Database>, owner: string, input: RememberInput) {
+    const group = input.group
+    if (!group) return `${owner}/.agent/memories/${input.target}.json`
+    if (!binding || group.owner_user_id !== owner || group.platform !== binding.platform || group.bot_id !== binding.botId
+      || group.scope_id !== binding.chatId || group.scope_type !== 'group' || input.target !== 'profile')
+      throw new InvalidMemorySnapshot('当前群记忆不可用')
+    const enabled = await sql`SELECT 1 FROM user_bots WHERE user_id=${owner} AND id=${group.bot_id}
+      AND platform=${group.platform} AND enabled IS TRUE AND group_memory_enabled IS TRUE
+      AND NOT EXISTS (SELECT 1 FROM memory_scope_tombstones WHERE owner_user_id=${owner}
+        AND platform=${group.platform} AND bot_id=${group.bot_id} AND scope_type='group' AND scope_id=${group.scope_id})
+      FOR SHARE`.execute(tx)
+    if (!enabled.rows.length) throw new InvalidMemorySnapshot('当前群记忆不可用')
+    return imMemoryScopeFileKey(group, 'profile.json')
+  }
   const vectorStore = createLocalUserMemoryVectorStore(storageRoot)
   async function lockArchive(tx: Transaction<Database>, owner: string) {
     const archive = await lockOwnerMemoryArchive(tx, owner)
@@ -142,7 +168,7 @@ export function createLocalAgentRememberPort(options: {
       const archive = await lockArchive(tx, owner)
       if (archive.busy || !await options.authorize(tx, identity, signal)) throw new Error('记忆发布暂不可用')
       signal.throwIfAborted()
-      const key = `${base}${input.target}.json`
+      const key = await memoryKey(tx, owner, input)
       const current = digest(await read(key))
       const matches = current === plan.after || (archive.revision === plan.archiveRevision && current === plan.before)
       if (matches && current !== plan.after) {
@@ -151,12 +177,12 @@ export function createLocalAgentRememberPort(options: {
         if (input.target === 'pattern') await pruneVectors(base, staged, plan.staleVectorIds)
         await writeLocalFile(storageRoot, key, staged)
       }
-      await enqueueAgentRagRebuildInTransaction(tx, core.backend, owner, 'memory')
+      if (!input.group) await enqueueAgentRagRebuildInTransaction(tx, core.backend, owner, 'memory')
       return { success: matches, added: plan.added, removed: plan.removed }
     })
     await removeLocalTree(storageRoot, stagedKey).catch(() => undefined)
     if (!receipt.result.success) return failure('记忆文件已变化，请重新读取后再试')
-    if (!receipt.replayed) options.onMemoryChanged?.(owner)
+    if (!input.group && !receipt.replayed) options.onMemoryChanged?.(owner)
     if (input.target === 'pattern' && options.embedding && !signal.aborted) {
       try {
         const allowed = await core.db.transaction().execute(tx => options.authorize(tx, identity, signal))
@@ -166,12 +192,16 @@ export function createLocalAgentRememberPort(options: {
       }
     }
     return { kind: 'completed', successful: true, mutated: !receipt.replayed, value: {
-      success: true, target: input.target, added: receipt.result.added, removed: receipt.result.removed,
+      success: true, ...(input.group ? { scope: 'current_group' } : {}), target: input.target, added: receipt.result.added, removed: receipt.result.removed,
       ...(input.text ? { remembered: input.text } : {}),
     } }
   }
 
   return {
+    ...(binding ? { async resolveGroup(identity: Identity) {
+      return binding.chatId ? { owner_user_id: identity.ownerId, platform: binding.platform,
+        bot_id: binding.botId, scope_type: 'group' as const, scope_id: binding.chatId } : null
+    } } : {}),
     async mutate(identity, input, signal, edit) {
       const { context, method, id } = coordinates(identity, 'plan')
       const owner = context.ownerId, base = `${owner}/.agent/memories/`, stagedKey = `${base}.remember/${id}.json`
@@ -182,8 +212,8 @@ export function createLocalAgentRememberPort(options: {
           if (!await options.authorize(tx, identity, signal)) throw new InvalidMemorySnapshot('记忆写入授权已失效')
           const archive = await lockArchive(tx, owner)
           if (archive.busy) throw new InvalidMemorySnapshot('档案迁移期间不能更新记忆')
-          const raw = await read(`${base}${input.target}.json`)
-          const before = await readExisting(base, raw, input.target)
+          const raw = await read(await memoryKey(tx, owner, input))
+          const before = input.group ? parseGroupRows(raw) : await readExisting(base, raw, input.target)
           let next: ReturnType<typeof edit>
           try { next = edit(before) }
           catch { throw new InvalidMemorySnapshot('记忆修改未完成，当前内容未更改') }
@@ -198,7 +228,7 @@ export function createLocalAgentRememberPort(options: {
             typeof row.id === 'string' && retained.get(row.id) !== row.text ? [row.id] : []) : []
           signal.throwIfAborted()
           await writeLocalFile(storageRoot, stagedKey, after)
-          await invalidateAgentMemoryRagInTransaction(tx, core.backend, owner, input.target)
+          if (!input.group) await invalidateAgentMemoryRagInTransaction(tx, core.backend, owner, input.target)
           return { before: digest(raw), after: digest(after), archiveRevision: archive.revision,
             added: next.value.added, removed: next.value.removed, staleVectorIds }
         }, { signal })

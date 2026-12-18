@@ -1,4 +1,4 @@
-import { createServer, request } from 'node:http'
+import { createServer, request, type IncomingMessage } from 'node:http'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { DesktopError } from '../src/main/core-host.js'
+import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
+import { createPreviewWorkspaceChanges } from '../src/main/agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from '../src/main/preview-agent.js'
 
 it('同一桌面宿主向受信预览返回模型和会话，拒绝未授权连接', async () => {
@@ -190,6 +192,46 @@ it('同一桌面宿主向受信预览返回模型和会话，拒绝未授权连�
     expect(reloads).toBe(1)
   } finally {
     if (server) await new Promise<void>(resolve => { server!.close(() => resolve()); server!.closeAllConnections() })
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
+it('桌面预览在同一连接按工作区隔离笔记和项目变更，断开连接结束订阅', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'gugu-'))
+  const socketPath = process.platform === 'win32' ? String.raw`\\.\pipe\gugu-${randomUUID()}` : join(folder, 'agent.sock')
+  const secret = 'synthetic-preview-secret'
+  const current = createPreviewWorkspaceChanges()
+  const other = createPreviewWorkspaceChanges()
+  const stopped = vi.fn()
+  const server = await startDesktopPreviewAgent(socketPath, secret, {
+    [DESKTOP_CHANNELS.agentSessions]: async () => null,
+  }, undefined, undefined, undefined, undefined, undefined, res => current.stream(res).then(stopped))
+  try {
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      const req = request({ socketPath, path: '/__desktop-preview/agent-sessions', method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: secret, Accept: 'text/event-stream' } }, resolve)
+      req.once('error', reject)
+      req.end(JSON.stringify({ method: 'agentSessions', args: [{ action: 'watchProjects' }] }))
+    })
+    const decoder = createAgentChatSseDecoder()
+    const events: unknown[] = []
+    for await (const chunk of response) {
+      for (const frame of decoder.push(chunk)) {
+        events.push(JSON.parse(frame))
+        if (events.length === 1) {
+          expect(events[0]).toEqual({ type: 'ready' })
+          other.publish('projects_changed')
+          current.publish('mind_changed')
+          current.publish('projects_changed')
+        }
+      }
+      if (events.length >= 3) break
+    }
+    expect(events).toEqual([{ type: 'ready' }, { type: 'mind_changed' }, { type: 'projects_changed' }])
+    await vi.waitFor(() => expect(stopped).toHaveBeenCalledOnce())
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(() => resolve()))
     await rm(folder, { recursive: true, force: true })
   }
 })

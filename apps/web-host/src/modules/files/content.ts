@@ -14,7 +14,7 @@ import { lockFileSyncPath, recordCanonicalFileChange } from './storage/sync.js'
 import { imageSize } from 'image-size'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { planFileThumbnail, openAuthorizedRelativeFile } from '@gugu/core/files/read'
-import type { FileContentSource, FileReadOperations } from './browse.js'
+import { isolateFileResponse, type FileContentSource, type FileReadOperations } from './browse.js'
 import { XlsxPreviewError, createXlsxPreviewReader, type XlsxPreviewArchive, type XlsxPreviewArchiveEntry } from '@gugu/core/files/xlsx-preview'
 import { openLocalFile, UnsafeLocalPathError } from '@gugu/fs/node'
 import JSZip from 'jszip'
@@ -388,7 +388,7 @@ export function registerFileThumbnailRoute(app: FastifyInstance, options: FileTh
     const cached = size === 'full' ? undefined : thumbnailCache.get(cacheKey)
     const rendered = cached ?? await createThumbnail(raw, metadata.mimeType ?? source.mimeType, size)
     if (!cached && size !== 'full' && rendered.bytes !== raw) cacheThumbnail(cacheKey, rendered)
-    return reply
+    return isolateFileResponse(reply)
       .type(rendered.mimeType)
       .header('Cache-Control', 'private, max-age=86400')
       .send(rendered.bytes)
@@ -434,7 +434,7 @@ export function registerXlsxPreviewRoutes(app: FastifyInstance, options: XlsxPre
         fileStorageKey(request),
         pathInteger(request.params.image_id, '图片 ID'),
       )
-      return reply.type(result.mime).header('Cache-Control', 'private, max-age=86400').send(Buffer.from(result.content))
+      return isolateFileResponse(reply).type(result.mime).header('Cache-Control', 'private, max-age=86400').send(Buffer.from(result.content))
     } catch (error) { return sendPreviewError(error, reply) }
   })
 }

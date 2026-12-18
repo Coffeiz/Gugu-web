@@ -1,3 +1,8 @@
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { desktopReadPorts, desktopReadAddress } from '../../../src/agent/tools/web/desktop-read.js'
+import { createViewMediaTool } from '../../../src/agent/tools/files/view-media.js'
+import { createNodeProviderTransport } from '../../../src/agent/providers/transport/node.js'
 import { completedValue } from '../../fixtures/tool-result.js'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -524,4 +529,50 @@ it('web_download 取消退避等待后不再发起下一次网络请求', async 
   } finally { vi.useRealTimers(); sleep.mockRestore() }
   expect(open).toHaveBeenCalledTimes(1)
   expect(store).not.toHaveBeenCalled()
+})
+
+it('桌面三个读取工具按本轮身份直连本机，普通成员和默认公网传输均无法访问', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvt0AAAAASUVORK5CYII=', 'base64')
+  const requests: string[] = []
+  const server = createServer((req, res) => {
+    requests.push(req.url!)
+    if (req.url === '/image.png') res.writeHead(200, { 'content-type': 'image/png' }).end(png)
+    else res.writeHead(200, { 'content-type': 'text/plain' }).end('synthetic')
+  })
+  const dataRoot = await mkdtemp(join(tmpdir(), 'gugu-read-'))
+  try {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') throw Error('缺少测试端口')
+    const root = 'http://127.0.0.1:' + address.port
+    const publicReads = createAgentWebEgress(() => createNodeProviderTransport({ trustEnvironment: false }))
+    const ports = desktopReadPorts(publicReads, async identity => identity.runId === 'synthetic-run')
+    const { scope } = mount(ports.httpGet)
+    const registry = createToolRegistry({ authorize: async () => true, tools: [
+      createHttpGetTool(ports.httpGet),
+      createViewMediaTool({ open: ports.open, authorize: async () => true, supportsImage: async () => true, openPath: async () => null }),
+      createDesktopWebDownload({ dataRoot, authorized: async () => true, readTarget: async () => 'test',
+        commit: async () => {}, open: ports.open }),
+    ] })
+    await expect(publicReads.open(root, scope().signal)).rejects.toMatchObject({ code: 'input_rejected' })
+    for (const [name, path] of [['view_media', '/image.png'], ['http_get', '/text'], ['web_download', '/a.txt']] as const) {
+      const call = { id: name, name, input: { url: root + path } }
+      await expect(registry.tools.dispatch(call, scope())).resolves.toMatchObject({ successful: true })
+      const member = scope()
+      member.identity.runId = 'member'
+      await expect(registry.tools.dispatch(call, member)).resolves.toMatchObject({ value: { error: expect.any(String) } })
+    }
+    expect(requests).toEqual(['/image.png', '/text', '/a.txt'])
+  } finally {
+    server.close()
+    await rm(dataRoot, { recursive: true, force: true })
+  }
+})
+
+it('显式局域网地址与回环可以直连，特殊地址和域名不可借用该权限', () => {
+  for (const host of ['localhost', '[::1]', '10.0.0.2', '172.31.0.1', '192.168.1.2'])
+    expect(desktopReadAddress(new URL('http://' + host))).toBeDefined()
+  for (const host of ['169.254.169.254', '100.100.100.200', '0.0.0.0', '[fd00:ec2::254]', 'example.org', 'localhost.example.org'])
+    expect(desktopReadAddress(new URL('http://' + host))).toBeUndefined()
 })

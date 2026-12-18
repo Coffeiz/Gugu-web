@@ -1,0 +1,27 @@
+/* 页面栏包含上下两条边框，面板栏复用面板顶边。允许操作换行时自然增高。 */
+:is(.page-toolbar, .files-toolbar, .route-toolbar, .canvas-toolbar, .canvas-route-toolbar) {
+  min-height: calc(var(--toolbar-row-height) + 2px);
+}
+:is(.mail-pane-toolbar, .terminal-main-head) {
+  min-height: calc(var(--toolbar-row-height) + 1px);
+}
+:is(.page-toolbar, .file-browser-toolbar, .route-toolbar, .canvas-toolbar, .mail-pane-toolbar, .terminal-main-head) {
+  box-sizing: border-box;
+  padding: var(--toolbar-inset);
+}
+:is(.page-toolbar, .files-toolbar) {
+  --segment-compact-height: var(--toolbar-compact-control-height);
+}
+:is(.page-toolbar, .mail-pane-toolbar, .terminal-main-head) .app-action-button.is-fit {
+  height: var(--toolbar-compact-control-height);
+  min-height: var(--toolbar-compact-control-height);
+  padding-block: 0;
+}
+header.mail-pane-toolbar > .search-input {
+  height: var(--toolbar-compact-control-height);
+  min-height: var(--toolbar-compact-control-height);
+}
+header.mail-pane-toolbar > .icon-btn {
+  width: var(--toolbar-compact-control-height);
+  height: var(--toolbar-compact-control-height);
+}
