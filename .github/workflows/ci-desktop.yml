@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   desktop-node:
-    if: github.event.inputs.mode != 'r2-test'
     name: 平台测试 / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
