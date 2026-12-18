@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import type { FileLibraryNavigationTarget } from '@/utils/filesNav'
 import type { PathFileRef } from '@/services/api'
 import { ref, computed } from 'vue'
+import { replyEnabled } from '@/utils/chatReplySound'
 import { playGuguSfx } from '@/services/sfx'
 
 // 导航栏通知中心的持久条目（time 在前端归一成 Date）
@@ -145,7 +146,7 @@ export const useUiStore = defineStore('ui', () => {
     }
     if (bubble) {
       liveNotification.value = { seq: ++_liveSeq, id: n.id ?? null, title: n.title, content: n.content }
-      playGuguSfx('notification')
+      if (replyEnabled('inboxSound')) playGuguSfx('notification')
       _markBubbleSeen(n.id)   // 实时弹过的，下次上线别再补弹
     }
   }
@@ -162,7 +163,7 @@ export const useUiStore = defineStore('ui', () => {
       const last = Number(localStorage.getItem(key) || 0)
       if (bubble.id > last) {
         liveNotification.value = { seq: ++_liveSeq, id: bubble.id, title: bubble.title, content: bubble.content }
-        playGuguSfx('notification')
+        if (replyEnabled('inboxSound')) playGuguSfx('notification')
         _markBubbleSeen(bubble.id, key)
       }
     } catch { /* 静默 */ }

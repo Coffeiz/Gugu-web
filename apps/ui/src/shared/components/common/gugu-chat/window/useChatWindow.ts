@@ -14,6 +14,7 @@ import { animateChatBounds } from './animateChatBounds'
 import { audioTrackKey, useAudioStore } from '@/stores/audio'
 import { useUiStore } from '@/stores/ui'
 import { nextZ, raisePopoversAbove } from '@/composables/core/windowz'
+import { accountBoundaryEpoch } from '@/utils/accountBoundary'
 import { createChatReplySound } from '@/utils/chatReplySound'
 import { playGuguSfx } from '@/services/sfx'
 import { SMALL_W, SMALL_H, SIDEBAR_W, SESSION_KEY, LAST_SESSION_KEY, MINI_PINNED_KEY, REOPEN_RESUME_KEY, LAST_WINDOW_MODE_KEY } from '../chatConstants'
@@ -254,10 +255,13 @@ export function useChatWindow(options: UseChatWindowOptions) {
     open.value = true
   }
 
-  // ── 声音提示：聊天窗被用户看着时不打断；切到别的标签页或收起才提示 ──────
   const notifyReply = createChatReplySound(() => playGuguSfx('message'))
-  function playIncomingMessageSfx(runId: string, current: boolean, standalone = false) {
-    notifyReply(runId, current && open.value, options.windowRef.value, standalone)
+  watch(accountBoundaryEpoch, notifyReply.clear, { flush: 'sync' })
+  onUnmounted(notifyReply.clear)
+  function playIncomingMessageSfx(runId: string, current: boolean, id: number, show: () => void, standalone = false) {
+    notifyReply(runId, current && open.value, options.windowRef.value, standalone, {
+      id, locale: document.documentElement.lang, open: show,
+    })
   }
 
   // ── 持久化 ────────────────────────────────────────────

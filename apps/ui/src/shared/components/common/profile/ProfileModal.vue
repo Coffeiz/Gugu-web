@@ -72,7 +72,7 @@
             </template>
           </template>
           <template v-else-if="activeNav !== 'data'">
-            <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
+            <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'notifications' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
               <KeepAlive>
                 <ProfileInfoPane v-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
                 <ProfileGuguPane v-else-if="activeNav === 'gugu'" />
@@ -83,6 +83,7 @@
                   <template #telegram-status="status"><slot name="telegram-status" v-bind="status" /></template>
                   <template #connection-notice><slot name="im-notice" /></template>
                 </ProfileImPane>
+                <ProfileNotificationsPane v-else-if="activeNav === 'notifications'" :desktop="!!desktop" />
                 <ProfilePreferencesPane v-else-if="activeNav === 'prefs'">
                   <template #desktop-file-settings><slot name="desktop-file-settings" /></template>
                 </ProfilePreferencesPane>
@@ -140,6 +141,7 @@ import ProfileInfoPane from './ProfileInfoPane.vue'
 import ProfileDevicePane from './ProfileDevicePane.vue'
 import ProfileAccountActions from './ProfileAccountActions.vue'
 import ProfileAccountPane from './ProfileAccountPane.vue'
+import ProfileNotificationsPane from './ProfileNotificationsPane.vue'
 import ProfilePreferencesPane from './ProfilePreferencesPane.vue'
 import ProfileGuguPane from './ProfileGuguPane.vue'
 import ProfileImPane from '@/im/connect/ImConnectPane.vue'
@@ -173,6 +175,7 @@ const profileNavItems: ProfileNavItem[] = [
   { key: 'info', label: 'sharedUi.personalInfo', icon: 'user.default' },
   { key: 'account', label: 'sharedUi.accountSecurity', icon: 'user.security' },
   { key: 'prefs', label: 'desktopSettings.general', icon: 'user.settings' },
+  { key: 'notifications', label: 'preferences.notifications', icon: 'admin.bell' },
   { key: 'privacy', label: 'pageUi.desktopPrivacy', icon: 'user.security', desktopOnly: true },
   { key: 'data', label: 'profileDataUi.nav', icon: 'user.data' },
   { divider: true },

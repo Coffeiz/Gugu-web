@@ -396,6 +396,12 @@ function onChatMailLink(event: MouseEvent) {
   })
 }
 
+async function openReply(id: number) {
+  if (!open.value) await openFromFab()
+  raiseChat()
+  await loadSession(id)
+}
+
 async function openFromFab(handoff?: ChatHandoff) {
   if (open.value) return
   chatHandoff.value = false
@@ -484,7 +490,7 @@ function onSelectionDraft(event: Event) {
 onMounted(() => window.addEventListener(selectionDraftEvent, onSelectionDraft))
 onUnmounted(() => window.removeEventListener(selectionDraftEvent, onSelectionDraft))
 
-defineExpose({ finishNativeResize, openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
+defineExpose({ openReply, finishNativeResize, openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
 const emit = defineEmits<{ visibility: [open: boolean]; entered: []; left: []; presentation: [expanded: boolean] }>()
 
 const resolveRuntimeReferences = useRuntimeReferenceResolver()
@@ -673,7 +679,8 @@ const conversation = useChatConversation({
   refreshAfterTools,
   trackMessageSent: props.trackMessageSent,
   onAutomaticModeCommand: () => refreshAutomaticMode().catch(() => {}),
-  playIncomingMessageSfx: (id, runId) => playIncomingMessageSfx(runId, id === sessionId.value, props.standalone),
+  playIncomingMessageSfx: (id, runId) => playIncomingMessageSfx(runId, id === sessionId.value, id,
+    () => void openReply(id), props.standalone),
   onSyncSmallH,
   onQueuePersistenceError: () => showAppError(t('chatUi.pendingQueuePersistFailed')),
   onQueueDispatchError: () => showAppError(t('chatUi.networkError')),

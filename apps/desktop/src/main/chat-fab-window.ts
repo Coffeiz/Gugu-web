@@ -1,6 +1,6 @@
 import { mailDraftLocation } from '@gugu/email/contracts'
 import { chatPanelContentGutter as gutter } from '@gugu/desktop-contracts'
-import { BrowserWindow, ipcMain, screen, type Point, type Rectangle } from 'electron'
+import { BrowserWindow, Notification, ipcMain, screen, type Point, type Rectangle } from 'electron'
 import { chatFabChannels as channels } from '../chat-fab-channels.js'
 import { DesktopError, desktopReply } from './core-host.js'
 import { desktopPlatform } from './platform/index.js'
@@ -75,6 +75,7 @@ export function registerChatFabWindow(options: {
   let droppedPaths: string[] = []
   let droppedReferences: RuntimeReference[] = []
   let pendingSelections: Array<{ reference: RuntimeReference; selection: SelectionSnapshot }> = []
+  let pendingReply: number | undefined
   let panelReady = false
   let expanded = false
   const geometryStore = options.dataDirectory ? createChatFabGeometryStore(options.dataDirectory) : undefined
@@ -319,8 +320,12 @@ export function registerChatFabWindow(options: {
       positionPanel()
       panelOpenSent = true
       panelPresentationSynced = false
-      panel.webContents.send(channels.openChat)
+      if (!pendingReply) panel.webContents.send(channels.openChat)
       syncPanelHitArea()
+    }
+    if (pendingReply) {
+      panel.webContents.send(channels.openChat, pendingReply)
+      pendingReply = undefined
     }
     focusPanel()
     if (droppedReferences.length) {
@@ -641,6 +646,7 @@ export function registerChatFabWindow(options: {
     for (const event of events) emitter.on(event, sync)
     const onClosed = () => {
       mainChatVisible = false
+      pendingReply = undefined
       reopenDockedChat = false
       if (mode === 'detached') syncPanelWindow()
       if (mode === 'snapping') {
@@ -818,6 +824,32 @@ export function registerChatFabWindow(options: {
     }
     openPanel()
   }
+
+  // 仅接收可信聊天窗口的会话编号，不将消息正文传给操作系统。
+  ipc.on(channels.notifyReply, (event, id: unknown, locale: unknown) => {
+    const main = options.mainWindow()
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || typeof locale !== 'string'
+      || !(main && trustedCaller(event, [main], options.uiUrl) || trustsPanel(event))
+      || BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return
+    const body = locale.startsWith('en') ? 'Gugu has a new reply'
+      : locale.startsWith('ja') ? '咕咕から新しい返信があります' : '咕咕有新回复'
+    const notice = new Notification({ title: '咕咕', body, silent: true })
+    notice.once('click', () => {
+      if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame || main !== options.mainWindow()) return
+      if (main && !main.isDestroyed() && (mode !== 'detached' || mainChatVisible)) {
+        if (main.isMinimized()) main.restore()
+        main.show()
+        main.focus()
+        if (mainChatVisible || !ball) {
+          main.webContents.send(channels.openChat, id)
+          return
+        }
+      }
+      pendingReply = id
+      openPanel()
+    })
+    notice.show()
+  })
 
   ipc.on(channels.chatVisible, (event, visible: unknown) => {
     const main = options.mainWindow()

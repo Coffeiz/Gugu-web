@@ -30,7 +30,7 @@ const desktop = window as Window & {
     attach: () => Promise<boolean>
     openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => Promise<DesktopReply<null>>
     onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => void) => () => void
-    onOpenChat: (listener: () => void) => () => void
+    onOpenChat: (listener: (id?: number) => void) => () => void
     dragDockedBall: (action: Gesture, x: number, y: number) => void
     onBallDetached: (listener: (detached: boolean) => void) => () => void
   }
