@@ -1132,7 +1132,7 @@ export async function createWebUiApp(
     memorySyncReady = Boolean(memoryCompaction)
   }
   const app = createApp({
-    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, preferences: true, memory: memorySync, memoryCompaction, useAccountEventsForLive: !config.redisUrl, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
+    ...(projectSchema?.supported ? { enterpriseProjectSync: { pool, preferences: true, memory: memorySync, memoryCompaction, useAccountEventsForLive: !config.redisUrl, storageRoot: config.storageLocalPath, publish: (ownerId: string, resource: 'projects' | 'calendar' | 'mind' | 'notifications' | 'clients' = 'projects') => publisher.publishResourceChanged({ ownerId, resource, operation: 'refresh' }) } } : {}),
     appName: config.appName,
     publicSiteConfig: config.publicSiteConfig,
     staticRoot: config.staticRoot,

@@ -249,6 +249,7 @@ function refreshVisibleContacts() {
 onMounted(() => {
   stopWorkspaceChanged = desktopData.onWorkspaceChanged(() => {
     live.bump('projects')
+    live.bump('clients')
     live.bump('calendar')
     live.bump('mind')
   }, () => live.bump('mind'))

@@ -2,7 +2,9 @@
 
 首次安装请将 [.env.example](../.env.example) 复制为 `.env`，设置高强度 `ADMIN_PASSWORD` 并限制文件访问。已有部署请先[核对备份和数据库版本](ops/deploy.md)。
 
-在仓库根目录运行以下命令。容器内置 PostgreSQL 19 和 Redis，首次启动会初始化数据库并自动迁移。
+使用已发布的多架构镜像时，Docker 会为同一标签自动选择 `linux/amd64` 或 `linux/arm64`。Windows 和 macOS 需要使用 Linux 容器模式。NAS 离线导入时，x86-64 选择 `-linux-amd64.tar`，ARM64 选择 `-linux-arm64.tar`。升级前可在管理后台的「版本更新」查看当前容器平台。使用模拟运行时请按容器平台选择更新包。
+
+从源码构建时，在仓库根目录运行以下命令。容器内置 PostgreSQL 19 和 Redis，首次启动会初始化数据库并自动迁移。
 
 ```sh
 docker build -t gugu-web:local .

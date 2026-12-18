@@ -93,7 +93,9 @@ jobs:
       - uses: actions/download-artifact@v4
         if: needs.prepare.outputs.web == 'true'
         with:
-          name: verified-web
+          pattern: verified-web-*
+          path: verified-web
+          merge-multiple: true
       - name: Validate release tag
         if: needs.prepare.outputs.web == 'true'
         id: version
@@ -158,18 +160,28 @@ jobs:
         id: signed
         run: |
           set -euo pipefail
-          docker load -i web.tar
-          docker tag gugu-web:ci "${IMAGE_REPOSITORY}:${VERSION}"
-          docker push "${IMAGE_REPOSITORY}:${VERSION}"
+          # 直接使用两份通过原生冒烟与扫描的归档，不重建镜像，也不创建临时标签。
+          manifests=()
+          for arch in amd64 arm64; do
+            archive="release-assets/gugu-web-${VERSION}-linux-${arch}.tar"
+            mv "verified-web/web-$arch.tar" "$archive"
+            child=$(crane digest --tarball "$archive")
+            ref="$IMAGE_REPOSITORY@$child"
+            crane push "$archive" "$ref"
+            crane config "$ref" | jq -e --arg arch "$arch" --arg sha "$GITHUB_SHA" '
+              .os == "linux" and .architecture == $arch and .config.Labels["org.opencontainers.image.revision"] == $sha'
+            manifests+=(-m "$ref")
+            cosign sign-blob --yes --bundle "$archive.sigstore.json" "$archive"
+          done
+          crane index append "${manifests[@]}" -t "$IMAGE_REPOSITORY:$VERSION"
           digest=$(crane digest "${IMAGE_REPOSITORY}:${VERSION}")
           crane copy "${IMAGE_REPOSITORY}@$digest" "${DOCKERHUB_IMAGE_REPOSITORY}:${VERSION}"
           for image in "$IMAGE_REPOSITORY" "$DOCKERHUB_IMAGE_REPOSITORY"; do
             test "$(crane digest "$image:$VERSION")" = "$digest"
+            crane manifest "$image@$digest" | jq -e '
+              [.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
             cosign sign --yes --registry-referrers-mode=oci-1-1 "$image@$digest"
           done
-          archive="release-assets/gugu-web-${VERSION}.tar"
-          docker save -o "$archive" "${IMAGE_REPOSITORY}:${VERSION}"
-          cosign sign-blob --yes --bundle "$archive.sigstore.json" "$archive"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "WebHost $VERSION · $digest" >> "$GITHUB_STEP_SUMMARY"
       - name: 创建已验证的版本发布

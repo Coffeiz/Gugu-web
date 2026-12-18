@@ -12,7 +12,7 @@
 
     <PageLoadingState v-if="loading && !status" />
     <div v-if="release && status?.mode !== 'unknown'" class="scope-note deployment-note" role="status">
-      <strong>{{ t('pageUi.currentVersion') }} {{ release.current }}</strong>
+      <strong>{{ t('pageUi.currentVersion') }} {{ release.current }} <span v-if="release.platform">· {{ release.platform }}</span></strong>
       <span v-if="release.state === 'disabled'">{{ t('pageUi.updateDisabled') }}</span>
       <span v-else-if="release.state === 'failed'">{{ t('pageUi.updateFailed') }}</span>
       <span v-else-if="release.state === 'current'">{{ t('pageUi.upToDate') }}</span>

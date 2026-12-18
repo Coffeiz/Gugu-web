@@ -5,13 +5,14 @@ import { DesktopError } from '../core-host.js'
 type Core = { request<T>(method: string, params: Record<string, unknown>): Promise<T> }
 type PullPage = { changes: Array<{ cursor: string }>; next_cursor: string; has_more: boolean }
 type SyncAction = { action: 'enable-auto' | 'enable-workspace' | 'enable-all' | 'disable-all' }
-type SyncResource = 'projects' | 'workspace'
-export type SyncWake = 'catch-up' | 'pull-projects' | 'pull-workspace' | 'push-projects' | 'push-workspace' | 'push-local' | 'notices'
+type SyncResource = 'projects' | 'workspace' | 'contacts'
+export type SyncWake = 'pull-contacts' | 'push-contacts' | 'catch-up' | 'pull-projects' | 'pull-workspace' | 'push-projects' | 'push-workspace' | 'push-local' | 'notices'
 type SyncMode = 'both' | 'push' | 'pull' | 'seed'
 type LocalStatus = ProjectSyncStatus & { cursor?: string; receiveOnly?: boolean; canvasSeedOnly?: boolean }
 
 export function createDesktopProjectSync(core: Core, request: typeof fetch, onChange?: () => void) {
   const projects = createSync(core, request, 'projects')
+  const contacts = createSync(core, request, 'contacts')
   const workspace = createSync(core, request, 'workspace')
   let tail: Promise<unknown> = Promise.resolve()
   function run<T>(work: () => Promise<T>) {
@@ -40,6 +41,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
       if (action?.action === 'disable-all') {
         const account = JSON.stringify([session.origin, session.accountId])
         await core.request('projects.sync.desktop', { action: 'disable-auto', account })
+        if (session.contactSync) await core.request('workspace.sync.desktop', { action: 'disable-auto', account, contacts: true })
         if (session.workspaceSync) await core.request('workspace.sync.desktop', { action: 'disable-auto', account })
         const status = await core.request<ProjectSyncStatus>('projects.sync.desktop', { action: 'status', account })
         return status
@@ -62,6 +64,11 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
       const projectStatus = await projects(session, action?.action === 'enable-auto', markChanged)
       if (!projectStatus.bound) return projectStatus
       const state = await workspace(session, action?.action === 'enable-workspace', markChanged)
+      if (state.bound && session.contactSync) {
+        const result = await contacts(session, true, markChanged)
+        state.unavailable ||= result.unavailable
+        state.rejectedCount = (state.rejectedCount ?? 0) + (result.rejectedCount ?? 0)
+      }
       return { ...projectStatus, workspace: state }
     } finally {
       if (changed) onChange?.()
@@ -79,6 +86,7 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
         const markChanged = () => { changed = true }
         try {
           for (const [resource, sync, enabled] of [
+            ['contacts', contacts, session.contactSync],
             ['projects', projects, session.projectSync],
             ['workspace', workspace, session.workspaceSync],
           ] as const) {
@@ -106,7 +114,9 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
       if (!state.bound || state.receiveOnly) return { ...state, bound: false }
       if (!session.workspaceSync) return state
       const workspace = await core.request<LocalStatus>('workspace.sync.desktop', { action: 'status', account })
+      const contact = session.contactSync && await core.request<LocalStatus>('workspace.sync.desktop', { action: 'status', account, contacts: true })
       return { ...state, workspace: { ...workspace, bound: workspace.bound && !workspace.receiveOnly,
+        rejectedCount: (workspace.rejectedCount ?? 0) + (contact?.rejectedCount ?? 0),
         canvasEnabled: workspace.canvasEnabled && !workspace.canvasSeedOnly } }
     },
     seed<T>(session: RemoteSession, push: () => Promise<T>, signal: AbortSignal) {
@@ -120,8 +130,9 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
         await core.request('workspace.sync.desktop', { action: 'bind-seed', account })
         let changed = false
         const markChanged = () => { changed = true }
+        if (session.contactSync) await core.request('workspace.sync.desktop', { action: 'bind-seed', account, contacts: true })
         async function pull() {
-          for (const synchronizeResource of [projects, workspace]) {
+          for (const synchronizeResource of session.contactSync ? [contacts, projects, workspace] : [projects, workspace]) {
             signal.throwIfAborted()
             const status = await synchronizeResource(session, false, markChanged, 'seed')
             if (!status.bound || status.unavailable) throw new DesktopError('unavailable', '无法读取账号的同步数据，请重试')
@@ -142,9 +153,11 @@ export function createDesktopProjectSync(core: Core, request: typeof fetch, onCh
 function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
   return async function synchronize(session: RemoteSession, enable: boolean, onChange: () => void, mode: SyncMode = 'both'): Promise<ProjectSyncStatus> {
     const send = bindRemoteSession(request)(session)
-    if (!send || !(resource === 'projects' ? session.projectSync : session.workspaceSync)) throw new DesktopError('invalid_request', '当前服务器未开启相应同步能力')
+    if (!send || !(resource === 'projects' ? session.projectSync : resource === 'contacts' ? session.contactSync : session.workspaceSync)) throw new DesktopError('invalid_request', '当前服务器未开启相应同步能力')
     const account = JSON.stringify([session.origin, session.accountId])
-    const local = <T>(params: Record<string, unknown>) => core.request<T>(resource + '.sync.desktop', { ...params, account })
+    const local = <T>(params: Record<string, unknown>) => core.request<T>(
+      resource === 'projects' ? 'projects.sync.desktop' : 'workspace.sync.desktop',
+      { ...params, account, ...(resource === 'contacts' && { contacts: true }) })
     if (enable) await local({ action: 'enable-auto' })
     const status = await local<LocalStatus>({ action: 'status' })
     if (!status.bound) return status
@@ -165,7 +178,7 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
 
     async function apply(action: Record<string, unknown>) {
       const encoded = JSON.stringify(action)
-      if (resource !== 'workspace' || encoded.length <= 32_000) return local(action)
+      if (resource === 'projects' || encoded.length <= 32_000) return local(action)
       let changed: unknown
       for (let offset = 0; offset < encoded.length; offset += 32_000) {
         const chunk = encoded.slice(offset, offset + 32_000)
@@ -184,7 +197,7 @@ function createSync(core: Core, request: typeof fetch, resource: SyncResource) {
             break
           }
           let body = JSON.stringify(resource === 'projects' ? { mutations: [mutation] } : mutation)
-          if (resource === 'workspace' && typeof mutation.transferLength === 'number') {
+          if (resource !== 'projects' && typeof mutation.transferLength === 'number') {
             body = ''
             while (body.length < mutation.transferLength) {
               const chunk = await local<string | null>({ action: 'read-pending', offset: body.length })

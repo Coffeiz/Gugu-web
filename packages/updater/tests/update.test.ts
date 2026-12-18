@@ -33,3 +33,14 @@ test('管理端只接收有效的任务状态和字段', () => {
   assert.throws(() => parseDeltaState({ ...state, phase: 'other' }))
   assert.deepEqual([-1, 2.7, 104].map(updatePercent), [0, 3, 100])
 })
+
+test('双架构归档必须成对提供签名，不能混用旧归档', () => {
+  const files = ['amd64', 'arm64'].flatMap(arch => {
+    const name = 'gugu-web-v2.0.0-linux-' + arch + '.tar'
+    return [name, name + '.sigstore.json'].map(name => ({ name, size: 10, sha256: 'a'.repeat(64) }))
+  })
+  const manifest = { schema: 1, version: '2.0.0', channel: 'stable', files }
+  assert.deepEqual(parseManifest(manifest), manifest)
+  for (const missing of files) assert.throws(() => parseManifest({ ...manifest, files: files.filter(file => file !== missing) }))
+  assert.throws(() => parseManifest({ ...manifest, files: [...files, { ...files[0], name: 'gugu-web-v2.0.0.tar' }] }))
+})

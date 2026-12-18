@@ -1,3 +1,4 @@
+import { webPlatforms, releaseFile, legacyWebFile } from './discovery.ts'
 import { releaseChannel, isProductVersion } from './version.ts'
 
 export interface ReleaseAsset {
@@ -24,8 +25,9 @@ export function parseManifest(input: unknown) {
     return { name, size, sha256 }
   })
   const desktop = ['win-x64.exe', 'mac-arm64.dmg', 'mac-arm64.zip'].map(suffix => 'gugu-desktop-' + version + '-' + suffix)
-  const tar = 'gugu-web-v' + version + '.tar'
-  const web = [tar, tar + '.sigstore.json']
+  const pair = (name: string) => [name, name + '.sigstore.json']
+  const old = pair(legacyWebFile(version))
+  const web = old.some(name => names.has(name)) ? old : webPlatforms.flatMap(platform => pair(releaseFile(platform, version)))
   const allowed = new Set([...web, ...desktop, ...desktop.map(name => name + '.blockmap')])
   for (const name of names) {
     if (!allowed.has(name)) throw Error('制品与版本或平台不匹配')

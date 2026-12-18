@@ -12,6 +12,7 @@ import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 
 const { t } = useI18n()
+defineProps<{ accountId?: string }>()
 const auth = useAuthStore()
 const live = useLiveStore()
 const clients = ref<ClientSummary[]>([])
@@ -32,7 +33,9 @@ async function saveContact(fields: ClientFields, id?: number) {
   busy.value = true
   try {
     const row = id === undefined ? await clientsApi.create(fields) : await clientsApi.update(id, fields)
-    clients.value = id === undefined ? [row, ...clients.value] : clients.value.map(item => item.id === id ? row : item)
+    // 推送刷新可能先于创建请求返回。
+    clients.value = id === undefined ? [row, ...clients.value.filter(item => item.id !== row.id)]
+      : clients.value.map(item => item.id === id ? row : item)
     return row
   } catch (error) { showAppError(errorMessage(error)) }
   finally { busy.value = false }
@@ -71,5 +74,5 @@ watch(() => live.rev.clients, async () => {
     <ActionButton variant="secondary" @click="load">{{ $t('skills.retry') }}</ActionButton>
   </div>
   <ContactsPage v-else :clients="clients" :busy="busy" :save-contact="saveContact"
-    :read-related="clientsApi.related" :starred-key="`gugu.web.contacts.starred.${auth.user?.id}`" @remove="remove" />
+    :read-related="clientsApi.related" :starred-key="`gugu.web.contacts.starred.${accountId ?? auth.user?.id}`" @remove="remove" />
 </template>

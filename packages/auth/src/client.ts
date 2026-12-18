@@ -164,10 +164,10 @@ export function createRemoteAuthClient(request: typeof fetch = fetch) {
       const result = remoteLoginResponseSchema.safeParse(body)
       if (!result.success || !result.data.access_token)
         throw new RemoteAuthError('invalid_response', '服务器未返回可用的登录会话')
-      const { projects, workspace, taskNotices, preferences, memory } = capabilities.sync
+      const { projects, workspace, contacts, taskNotices, preferences, memory } = capabilities.sync
       const session: RemoteSession = {
         provider: capabilities.profile, origin, accountId: result.data.user.id, token: result.data.access_token,
-        projectSync: projects, workspaceSync: workspace, taskNoticeSync: taskNotices, preferenceSync: preferences, memorySync: memory,
+        projectSync: projects, workspaceSync: workspace, contactSync: contacts, taskNoticeSync: taskNotices, preferenceSync: preferences, memorySync: memory,
       }
       const user = await restore(session)
       return { session, user }

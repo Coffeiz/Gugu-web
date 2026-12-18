@@ -6,7 +6,7 @@ import { createProjectSyncStore } from '@gugu/sync/projects'
 import { projectMutations, projectPullQuery } from '@gugu/sync/protocol'
 import { createPostgresKysely } from '@gugu/database/postgres/kysely'
 import { createKyselyNotificationOperations } from '@gugu/core/notifications'
-import { createWorkspaceSyncStore, workspaceBodyLimit } from '@gugu/sync/workspace'
+import { createContactSyncStore, createWorkspaceSyncStore, workspaceBodyLimit } from '@gugu/sync/workspace'
 import { importTaskNotice, parseTaskNotice, taskNoticeBodyLimit } from '@gugu/sync/task-notices'
 import { createSyncEvents } from '@gugu/sync/events'
 import { registerMemorySyncRoutes } from './memory.js'
@@ -23,7 +23,7 @@ export type EnterpriseProjectSync = {
   memory?: ReturnType<typeof createWebHostMemoryReplica>
   memoryCompaction?: ReturnType<typeof createWebHostMemoryCompaction>
   useAccountEventsForLive?: boolean
-  publish(owner: string, resource?: 'projects' | 'calendar' | 'mind' | 'notifications'): Promise<unknown>
+  publish(owner: string, resource?: 'projects' | 'calendar' | 'mind' | 'notifications' | 'clients'): Promise<unknown>
 }
 
 export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAuthOptions, options: EnterpriseProjectSync) {
@@ -32,6 +32,7 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
     canChangeProjectPath: async (db, owner, projectId) => (await readProjectFileCount(db, options.storageRoot, owner, projectId)) === 0,
   })
   const notifications = createKyselyNotificationOperations(createPostgresKysely(options.pool), 'postgres')
+  const contacts = createContactSyncStore(options.pool)
   const workspace = createWorkspaceSyncStore(options.pool, 'gugu_sync')
   const events = createSyncEvents(options.pool, {
     async identity(token: string, phase) {
@@ -53,6 +54,23 @@ export function registerEnterpriseProjectSync(app: FastifyInstance, auth: UserAu
       const device = deviceFor(request)
       return device ? { owner: userFromRequest(request).id, device } : null
     }, options.memoryCompaction)
+    routes.get('/api/v1/sync/contacts/head', request => contacts.head(userFromRequest(request).id))
+    routes.get('/api/v1/sync/contacts/pull', async (request, reply) => {
+      if (!deviceFor(request)) return reply.code(403).send({ detail: '同步需要桌面设备会话' })
+      const result = await contacts.pull(userFromRequest(request).id, request.url)
+      return result ?? reply.code(422).send({ detail: '同步游标无效' })
+    })
+    routes.post('/api/v1/sync/contacts/push', { bodyLimit: workspaceBodyLimit }, async (request, reply) => {
+      if (!deviceFor(request)) return reply.code(403).send({ detail: '同步需要桌面设备会话' })
+      const owner = userFromRequest(request).id
+      const result = await contacts.push(owner, request.body)
+      if (!result) return reply.code(422).send({ detail: '联系人同步请求无效' })
+      if (!options.useAccountEventsForLive && result.results.some(item =>
+        'status' in item && item.status === 'applied' && !('replayed' in item))) {
+        await options.publish(owner, 'clients').catch(() => { /* 已提交的联系人可在重连后读取。 */ })
+      }
+      return result
+    })
     routes.get('/api/v1/sync/workspace/head', request => workspace.heads(userFromRequest(request).id))
     routes.get('/api/v1/sync/workspace/pull', async (request, reply) => {
       if (!deviceFor(request)) return reply.code(403).send({ detail: '同步需要桌面设备会话' })

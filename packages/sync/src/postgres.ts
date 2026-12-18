@@ -1,3 +1,4 @@
+import { installContacts } from '#contact-schema'
 import { installEnterpriseWorkspace, installEnterpriseNotificationEvents } from '#workspace-schema'
 import type { Pool } from 'pg'
 import { projectSyncTriggers, readSyncInstallation } from '@gugu/database/postgres/sync-triggers'
@@ -86,6 +87,7 @@ export async function installEnterpriseProjectSync(pool: Pool) {
       await db.query('LOCK TABLE public.calendar_events,public.mind_nodes,public.mind_maps,public.mind_canvas_items,public.mind_relations IN SHARE ROW EXCLUSIVE MODE')
       await installEnterpriseWorkspace(db, enterpriseProjectLock)
     }
+    if (!installed.contacts) await installContacts(db)
     if (!installed.notifications)
       await installEnterpriseNotificationEvents(db)
     if (!(await db.query("SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('gugu_sync.memory_compaction_jobs') AND attname='payload' AND NOT attisdropped")).rowCount)

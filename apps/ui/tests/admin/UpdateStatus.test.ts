@@ -11,7 +11,7 @@ it.each(['zh-CN', 'en-US', 'ja-JP'] as const)('%s 版本更新页显示部署状
   const labels = messages[locale].adminUpdateUi
   authFetch.mockReset()
     .mockResolvedValueOnce(Response.json({ mode: 'standalone', reason_code: 'manual_image_update' }))
-    .mockResolvedValueOnce(Response.json({ current: '1.0.0', state: 'available', candidate: {
+    .mockResolvedValueOnce(Response.json({ current: '1.0.0', state: 'available', platform: 'linux/arm64', candidate: {
       version: '1.1.0', download_url: 'https://cdn.example.org/gugu.tar', size: 1024, sha256: 'a'.repeat(64), release_notes: '测试说明',
     } }))
     .mockRejectedValueOnce(new Error('synthetic-internal-detail'))
@@ -25,6 +25,7 @@ it.each(['zh-CN', 'en-US', 'ja-JP'] as const)('%s 版本更新页显示部署状
     await vi.waitFor(() => expect(host.textContent).toContain(labels.reasons.manual_image_update))
     expect(host.querySelector('a')?.href).toBe('https://cdn.example.org/gugu.tar')
     expect(host.textContent).toContain('测试说明')
+    expect(host.textContent).toContain('linux/arm64')
     const buttons = host.querySelectorAll('button')
     expect(buttons).toHaveLength(1)
     const refresh = buttons[0]!

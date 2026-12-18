@@ -60,3 +60,9 @@ releases/v<版本>/<GitHub Release 附件名>
 SaaS 从公开 R2 渠道索引中选取各平台最近的完整发布，读取清单的 `published_at`、`release_notes` 和制品摘要。旧清单缺少元数据时返回空时间和空说明。客户端调用 `discoverRelease` 查询 `GET /api/v1/releases/latest`，只发送产品、渠道和平台。正式版只查 stable，Beta 和 RC 同时查 beta 与 stable，按版本号选择高于当前版本的最高版本。同号正式版优先于 RC。
 
 `scheduleChecks` 启动 10 秒后首次执行，成功后间隔 6 小时。失败后等待 5 分钟，每次翻倍，最多 6 小时。手动检查立即执行，同一进程合并并发请求。桌面恢复时检查是否过期，宿主关闭时停止计时。版本发现不提交统计，不安装文件，也不生成宿主机差分授权。
+
+## WebHost 容器架构
+
+根据容器内 Node 的 `process.arch` 将 x64 和 arm64 映射为 `linux/amd64` 和 `linux/arm64`。宿主机系统不参与判断。未支持的架构禁用版本发现。版本 API 的 `platform` 使用 Docker 平台名。
+
+新版本归档名为 `gugu-web-v<版本>-linux-<架构>.tar`，必须同时提供两个架构的 tar 和对应的 `.sigstore.json` 文件。旧版无架构名的归档只匹配 AMD64。两个架构共用渠道保留名额，差分补丁须使用同架构的原始归档制作。

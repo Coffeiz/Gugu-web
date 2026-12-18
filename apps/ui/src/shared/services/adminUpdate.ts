@@ -26,6 +26,7 @@ export async function startAdminUpdate(id: string) {
 
 export interface ReleaseStatus {
   current: string
+  platform?: string
   state: 'disabled' | 'current' | 'available' | 'failed'
   candidate?: { version: string; download_url: string; release_notes: string; sha256: string; size: number } | null
 }

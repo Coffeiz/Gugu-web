@@ -1,18 +1,20 @@
+import { SqlClientRepository } from '../clients/repository.js'
+import { ClientService } from '../clients/service.js'
 import { createHash } from 'node:crypto'
 import { sql, type Kysely, type Transaction } from 'kysely'
 import type { Database } from '../data/schema.js'
 import { readCanvasSnapshot } from './canvas.js'
 import { applyWorkspaceRecord } from './records.js'
-import type { WorkspaceData, WorkspaceKind, WorkspaceMutation } from './contract.js'
+import type { ContactMutation, WorkspaceData, WorkspaceKind, WorkspaceMutation } from './contract.js'
 
 type Row = {
-  record_id: number; kind: WorkspaceKind; sync_id: string; version: number
-  operated_at: Date; cursor: string; data: WorkspaceData | null
+  record_id: number; kind: WorkspaceKind | 'contact'; sync_id: string; version: number
+  operated_at: Date; cursor: string; data: WorkspaceData | ContactMutation['data']
 }
 
 export type WorkspaceSyncSchema = 'gugu_saas' | 'gugu_sync'
 const table = (schema: WorkspaceSyncSchema, name: string) => sql.table(schema + '.' + name)
-const feed = (kind: WorkspaceKind, schema: WorkspaceSyncSchema) => table(schema, kind === 'canvas' ? 'workspace_sync_canvases' : 'workspace_sync_objects')
+const feed = (kind: Row['kind'], schema: WorkspaceSyncSchema) => table(schema, kind === 'contact' ? 'contact_sync_objects' : kind === 'canvas' ? 'workspace_sync_canvases' : 'workspace_sync_objects')
 
 async function lockWorkspaceOwner(db: Kysely<Database>, owner: string) {
   await sql`SELECT pg_advisory_xact_lock(hashtextextended('saas-workspace-sync:' || ${owner}::uuid::text, 0))`.execute(db)
@@ -44,9 +46,12 @@ export async function writeWorkspaceRecord<T>(db: Kysely<Database>, owner: strin
   })
 }
 
-export async function pushWorkspaceChange(db: Kysely<Database>, owner: string, mutation: WorkspaceMutation, schema: WorkspaceSyncSchema = 'gugu_saas') {
+export async function pushWorkspaceChange(db: Kysely<Database>, owner: string, mutation: WorkspaceMutation | ContactMutation, schema: WorkspaceSyncSchema = 'gugu_saas') {
   return db.transaction().execute(async tx => {
-    if (schema === 'gugu_sync') {
+    if (mutation.kind === 'contact') {
+      // 联系人改名或删除会更新关联项目与日历，必须保留它们的原生变更捕获。
+      await sql`SELECT pg_advisory_xact_lock(1937338019::bigint)`.execute(tx)
+    } else if (schema === 'gugu_sync') {
       await sql`SELECT gugu_sync.lock_workspace_writes(), set_config('gugu_sync.applying_workspace', '1', true)`.execute(tx)
     }
     const current = async () => (await sql<Row>`SELECT * FROM ${feed(mutation.kind, schema)}
@@ -61,12 +66,23 @@ export async function pushWorkspaceChange(db: Kysely<Database>, owner: string, m
     const time = new Date(Math.min(Date.now(), Date.parse(mutation.operated_at)))
     const version = row?.version ?? 0
     const stale = version !== mutation.base_version
-    if ((!row && (mutation.data === null || stale)) ||
+    if ((mutation.kind === 'contact' && stale) || (!row && (mutation.data === null || stale)) ||
         (stale && (!row || mutation.base_version <= 0 || mutation.base_version > version || time <= row.operated_at))) {
       return { status: 'conflict', current: row ? change(row) : null }
     }
     let next = row
-    if (row?.data !== null || mutation.data !== null) {
+    if (mutation.kind === 'contact') {
+      const clients = new ClientService(new SqlClientRepository(tx, owner, 'postgres', () => new Date().toISOString()))
+      await sql`SELECT set_config(${schema + '.contact_id'},${mutation.sync_id},true),
+        set_config(${schema + '.contact_time'},${time.toISOString()},true)`.execute(tx)
+      if (mutation.data === null) {
+        if (row?.data) await clients.delete(row.record_id)
+      } else if (row?.data) {
+        const { name, ...fields } = mutation.data
+        await clients.update(row.record_id, 'name' in row.data && row.data.name === name ? fields : mutation.data)
+      } else await clients.create(mutation.data)
+      next = await current()
+    } else if (row?.data !== null || mutation.data !== null) {
       const id = await applyWorkspaceRecord(tx, 'postgres', owner, mutation.kind, row?.record_id, mutation.data, time.toISOString(), schema)
       if (id !== undefined) await publishWorkspaceChange(tx, owner, mutation.kind, id, mutation.sync_id, time, schema)
       next = await current()
@@ -80,8 +96,8 @@ export async function pushWorkspaceChange(db: Kysely<Database>, owner: string, m
 }
 
 function change(row: Row) {
-  const { record_id: _, ...result } = row
-  return { ...result, operated_at: row.operated_at.toISOString() }
+  const { kind, sync_id, version, cursor, data, operated_at } = row
+  return { kind, sync_id, version, cursor, data, operated_at: operated_at.toISOString() }
 }
 
 const cloudFeed = (schema: WorkspaceSyncSchema) => sql`(
@@ -107,7 +123,15 @@ export async function pullWorkspaceChanges(db: Kysely<Database>, owner: string, 
     if (schema === 'gugu_sync') await flushEnterpriseCanvases(db, owner)
     else await enrollCloudCanvases(db, owner, schema)
   }
-  const { rows } = await sql<Row>`SELECT * FROM ${canvas ? cloudFeed(schema) : feed('note', schema)}
+  return pullFeed(db, owner, cursor, limit, canvas ? cloudFeed(schema) : feed('note', schema))
+}
+
+export function pullContactChanges(db: Kysely<Database>, owner: string, cursor: string, schema: WorkspaceSyncSchema = 'gugu_sync') {
+  return pullFeed(db, owner, cursor, 1, feed('contact', schema))
+}
+
+async function pullFeed(db: Kysely<Database>, owner: string, cursor: string, limit: number, source: ReturnType<typeof feed>) {
+  const { rows } = await sql<Row>`SELECT * FROM ${source}
     WHERE owner_id=${owner} AND cursor>${cursor} ORDER BY cursor LIMIT ${limit + 1}`.execute(db)
   const changes = rows.slice(0, limit).map(change)
   return { changes, next_cursor: changes.at(-1)?.cursor ?? cursor, has_more: rows.length > limit }

@@ -1,20 +1,49 @@
 import { compareVersions, isProductVersion, releaseChannel } from './version.ts'
 
 export type Channel = ReturnType<typeof releaseChannel>
-export type ReleasePlatform = 'win32-x64' | 'darwin-arm64' | 'linux-x64'
+export const webPlatforms = ['linux/amd64', 'linux/arm64'] as const
+export const releasePlatforms = ['win32-x64', 'darwin-arm64', ...webPlatforms] as const
+export type ReleasePlatform = typeof releasePlatforms[number]
+
+export function webPlatform(arch: string) {
+  if (arch === 'x64') return 'linux/amd64'
+  if (arch === 'arm64') return 'linux/arm64'
+  return null
+}
+
+export function isReleasePlatform(value: unknown): value is ReleasePlatform {
+  return releasePlatforms.some(platform => platform === value)
+}
+
 export function releaseTarget(platform: string) {
   switch (platform) {
     case 'win32-x64': return { product: 'desktop', suffix: '-win-x64.exe' }
     case 'darwin-arm64': return { product: 'desktop', suffix: '-mac-arm64.dmg' }
-    case 'linux-x64': return { product: 'web-host', suffix: '.tar' }
+    case 'linux/amd64':
+    case 'linux/arm64': return { product: 'web-host', suffix: '-' + platform.replace('/', '-') + '.tar' }
     default: throw Error('不支持的更新平台')
   }
 }
 
-export function releasePath(platform: ReleasePlatform, version: string) {
+export function releaseFile(platform: ReleasePlatform, version: string) {
   if (!isProductVersion(version)) throw Error('无效版本')
   const { product, suffix } = releaseTarget(platform)
-  return '/releases/v' + version + '/' + (product === 'desktop' ? 'gugu-desktop-' : 'gugu-web-v') + version + suffix
+  return (product === 'desktop' ? 'gugu-desktop-' : 'gugu-web-v') + version + suffix
+}
+
+export function releasePath(platform: ReleasePlatform, version: string) {
+  return '/releases/v' + version + '/' + releaseFile(platform, version)
+}
+
+export function legacyWebFile(version: string) {
+  return 'gugu-web-v' + version + '.tar'
+}
+
+// 无架构后缀的历史归档仅在 x86-64 上构建。
+export function releaseFiles(platform: ReleasePlatform, version: string) {
+  const names = [releaseFile(platform, version)]
+  if (platform === 'linux/amd64') names.push(legacyWebFile(version))
+  return names
 }
 
 export function httpsOrigin(address: string) {
@@ -49,7 +78,8 @@ export async function latestRelease(origin: string, platform: ReleasePlatform, c
     typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256) ||
     typeof data.release_notes !== 'string' || data.release_notes.length > 32000 ||
     (data.published_at !== null && (typeof data.published_at !== 'string' || !Number.isFinite(Date.parse(data.published_at)))) ||
-    data.download_url !== httpsOrigin(new URL(data.download_url).origin) + releasePath(platform, data.version))
+    !releaseFiles(platform, data.version).some(name =>
+      data.download_url === httpsOrigin(new URL(data.download_url).origin) + '/releases/v' + data.version + '/' + name))
     throw Error('版本信息无效')
   return data
 }

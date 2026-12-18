@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { archiveKeys, planRetention } from './r2-channels.ts'
@@ -26,4 +30,27 @@ test('仅删除对应版本的合法附件，最后删除清单', () => {
   assert.throws(() => archiveKeys('1.0.10', manifest))
   files.push({ ...files[0]!, name: '../v1.0.10/manifest.json' })
   assert.throws(() => archiveKeys('1.0.1', manifest))
+})
+
+test('新发版拒绝单份旧镜像，双架构制品与签名一起归档和清理', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'release-platforms-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  for (const dir of ['.', 'apps/desktop', 'apps/web-host', 'apps/ui']) {
+    mkdirSync(join(cwd, dir), { recursive: true })
+    writeFileSync(join(cwd, dir, 'package.json'), JSON.stringify({ version: '2.0.0', releaseTarget: 'web-host' }))
+  }
+  writeFileSync(join(cwd, 'metadata.json'), JSON.stringify({ publishedAt: '2026-01-01T00:00:00Z', body: '测试' }))
+  const publish = (directory: string, names: string[]) => {
+    mkdirSync(join(cwd, directory))
+    for (const name of names) writeFileSync(join(cwd, directory, name), '测试')
+    return spawnSync(process.execPath, [join(import.meta.dirname, 'r2-manifest.ts'), 'v2.0.0', directory,
+      'manifest.json', 'metadata.json'], { cwd, encoding: 'utf8' })
+  }
+  const pair = (tar: string) => [tar, tar + '.sigstore.json']
+  const files = [...pair('gugu-web-v2.0.0-linux-amd64.tar'), ...pair('gugu-web-v2.0.0-linux-arm64.tar')]
+  assert.equal(publish('legacy', pair('gugu-web-v2.0.0.tar')).status, 1)
+  const result = publish('both', files)
+  assert.equal(result.status, 0, result.stderr)
+  const manifest = JSON.parse(readFileSync(join(cwd, 'manifest.json'), 'utf8'))
+  assert.deepEqual(archiveKeys('2.0.0', manifest), [...files, 'manifest.json'].map(name => 'releases/v2.0.0/' + name))
 })

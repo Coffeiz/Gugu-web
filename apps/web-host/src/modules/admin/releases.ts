@@ -1,15 +1,16 @@
 import { readFileSync } from 'node:fs'
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify'
-import { discoverRelease, scheduleChecks, type ReleaseInfo } from '@gugu/updater'
+import { discoverRelease, scheduleChecks, webPlatform, type ReleaseInfo } from '@gugu/updater'
 
 export function registerReleaseDiscovery(app: FastifyInstance, requireAdmin: preHandlerHookHandler,
-  origin = process.env.GUGU_RELEASE_API_ORIGIN?.trim(), request = fetch) {
+  origin = process.env.GUGU_RELEASE_API_ORIGIN?.trim(), request = fetch, arch: string = process.arch) {
   const current: string = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version
   let candidate: ReleaseInfo | null = null
   let state = 'pending'
-  const schedule = origin && process.arch === 'x64' ? scheduleChecks(async () => {
+  const platform = webPlatform(arch)
+  const schedule = origin && platform ? scheduleChecks(async () => {
     try {
-      candidate = await discoverRelease(origin, 'linux-x64', current, request)
+      candidate = await discoverRelease(origin, platform, current, request)
       state = candidate ? 'available' : 'current'
     } catch (error) {
       state = 'failed'
@@ -22,6 +23,6 @@ export function registerReleaseDiscovery(app: FastifyInstance, requireAdmin: pre
     if (!schedule) return { current, state: 'disabled' }
     if (state === 'pending' || (req.query as { refresh?: string }).refresh === '1')
       await schedule.run().catch(() => { state = 'failed' })
-    return { current, state, candidate: state === 'available' ? candidate : null }
+    return { current, platform, state, candidate: state === 'available' ? candidate : null }
   })
 }

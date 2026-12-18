@@ -123,9 +123,9 @@ pnpm --silent release:notes
 
 仅发桌面时核对 Docker 验证通过且发布任务已跳过，按标签创建双语 Release 并核对桌面安装包。以下镜像步骤仅适用于 both 和 web-host。
 
-1. 监控对应 tag 的 Product release，检查构建、迁移与页面冒烟、扫描、发布和签名各步骤。构建结果通过 `verified-web` 传递到发布任务，不在发布阶段重新构建。
+1. 监控对应 tag 的 Product release，检查构建、迁移与页面冒烟、扫描、发布和签名各步骤。两种架构使用独立原生运行器，各自导入归档、检查架构并运行冒烟和 Trivy 扫描。通过后将 `verified-web-amd64`、`verified-web-arm64` 传递到发布任务，不在发布阶段重新构建。
 2. 检查 `ghcr.io/coffeiz/gugu-web` 和 `docker.io/coffeiz/gugu-web` 的版本标签指向相同摘要，镜像按摘要使用 Cosign 签名。稳定版还更新 `latest`。核对 CI 摘要和发布说明。
-3. 核对 GitHub Release 包含 `gugu-web-vx.y.z.tar` 与 `.tar.sigstore.json`。归档包含内置 PostgreSQL 和 Redis 的一体化镜像，离线环境需另备运行参数。按 §3.1 维护说明。
+3. 核对 GitHub Release 包含 `gugu-web-vx.y.z-linux-amd64.tar`、`gugu-web-vx.y.z-linux-arm64.tar` 及各自追加 `.sigstore.json` 的签名文件。归档包含内置 PostgreSQL 和 Redis 的一体化镜像，离线环境需另备运行参数。按 §3.1 维护说明。
 4. 两个镜像仓库的稳定版标签保留最新 10 个，预发布和其他别名不参与计数。清理失败时检查仓库授权和告警，保留当前线上版本及其回滚依据。
 
 ### 发布失败处理
@@ -143,9 +143,9 @@ pnpm --silent release:notes
 
 推送与产品版本一致的 vX.Y.Z、vX.Y.Z-beta.N 或 vX.Y.Z-rc.N 附注标签后，Product release 校验 main 历史、产品版本、releaseTarget 和双语归档，然后调用 Gugu CI 的 package 模式。校验、跨平台测试、安装包冒烟、Docker 迁移与页面冒烟、镜像扫描全部通过后才可发布。工作流不自动升号、创建标签或部署。CI 失败会阻止对应 Release，不能用旧提交的成功记录代替。
 
-releaseTarget=both 发布 WebHost 镜像和桌面安装包，web-host 只发布镜像，desktop 只发布安装包。完整 CI 仍验证全部宿主。已验证镜像使用 verified-web 传递，不在发布阶段重建；桌面使用同一次 CI 的 desktop-electron 平台归档，只提取顶层 exe、dmg、zip 和 blockmap，排除解包目录、调试文件和重复归档。
+releaseTarget=both 发布 WebHost 镜像和桌面安装包，web-host 只发布镜像，desktop 只发布安装包。完整 CI 仍验证全部宿主。已验证镜像使用 `verified-web-<架构>` 传递，不在发布阶段重建；桌面使用同一次 CI 的 desktop-electron 平台归档，只提取顶层 exe、dmg、zip 和 blockmap，排除解包目录、调试文件和重复归档。
 
-WebHost 沿用 GHCR、Docker Hub、Cosign 签名及未压缩 tar，稳定版维护 latest，预发布不更新 latest。桌面签名能力仍依赖现有打包配置；当前 CI 禁用证书自动发现，自动发布并不表示安装包获得 Apple 公证或 Windows 代码签名。正式发行前按桌面文档核对签名要求。
+WebHost 以摘要推送两个子镜像，再为同一版本创建包含 linux/amd64 和 linux/arm64 的镜像索引。核对 GHCR 与 Docker Hub 索引摘要和平台列表，分别签署索引和两份离线 tar。稳定版仅在 Release 成功后将 latest 指向该索引，预发布不更新 latest。桌面签名能力仍依赖现有打包配置；当前 CI 禁用证书自动发现，自动发布并不表示安装包获得 Apple 公证或 Windows 代码签名。正式发行前按桌面文档核对签名要求。
 
 最终 Release 等待全部目标完成，使用已归档双语正文和完整 tag 作标题。预发布标记 prerelease 且不设 latest。不同 tag 独立执行，同一 tag 串行，不覆盖已有 Release 或制品；不要通过移动标签重发。Docker 发布需要现有 Docker Hub 凭据及 packages/id-token 权限，只有发布任务获写权限。下载 Release 的应用 tar 后按部署手册导入，外部数据库与运行配置另行准备。
 

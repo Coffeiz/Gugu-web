@@ -628,6 +628,7 @@ else {
         },
         'agent.clients.changed': params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
+          projectSyncSchedule.wake('push-local')
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(DESKTOP_CHANNELS.clientsChanged)
           return null
         },

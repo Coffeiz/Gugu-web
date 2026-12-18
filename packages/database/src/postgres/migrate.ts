@@ -5,7 +5,7 @@ import { conversationRoleSequenceIndex } from '../migrations/0049_conversation_r
 import { logicalMigrations } from '../migrations/catalog.js'
 import { compileLogicalMigrations, type LogicalMigration } from '../migrations/plan.js'
 import { definePostgresMigration, runPostgresMigrations } from './runner.js'
-import { installedPublicSyncTriggers } from './sync-triggers.js'
+import { installedContactSyncTriggers, installedPublicSyncTriggers } from './sync-triggers.js'
 
 const contactConstraints = ['projects.projects_contact_id_fkey', 'calendar_events.calendar_events_contact_id_fkey']
 const baseline = definePostgresMigration({
@@ -35,6 +35,7 @@ export function definePostgresLogicalMigrations(items: readonly LogicalMigration
     revision: item.id, sql: item.checksumInput, statements: item.statements,
     tables: item.tables ?? [], createdObjects: item.createdObjects,
     ...(item.id === '0076_contact_links' ? { trackedFields: ['projects.contact_id', 'calendar_events.contact_id', ...contactConstraints] } : {}),
+    ...(item.id === '0052_contact_address' ? { downstreamTriggers: installedContactSyncTriggers } : {}),
     indexes: item.indexes, prerequisites: item.prerequisites,
   }))
 }

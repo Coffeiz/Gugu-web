@@ -62,7 +62,7 @@ ENV SECRET_KEY="" \
     AGENT__SHELL_ENABLED=true \
     AGENT__SHELL_SYSTEM_ENABLED=false
 WORKDIR /app
-COPY --from=build /runtime/ ./
+COPY --from=build --chmod=a+rX /runtime/ ./
 RUN mkdir -p /data/users /data/byok /data/keys /config /data/logs \
     && printf '{}\n' > /config/config.override.json \
     && chown -R node:node /data /config \

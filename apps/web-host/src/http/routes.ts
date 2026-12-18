@@ -77,7 +77,7 @@ export function registerUserRoutes(app: FastifyInstance, options: WebUiOptions) 
       version: 1,
       profile: 'self-hosted',
       registration: !options.registration ? 'closed' : options.registration.verificationRequired ? 'email-code' : 'password',
-      sync: sync ? { projects: true, workspace: true, taskNotices: true,
+      sync: sync ? { projects: true, workspace: true, contacts: true, taskNotices: true,
         ...(sync.preferences ? { preferences: true } : {}), ...(sync.memory ? { memory: true } : {}),
       } : {},
     } satisfies RemoteCapabilities
