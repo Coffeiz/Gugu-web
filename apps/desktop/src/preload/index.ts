@@ -42,7 +42,7 @@ if (typeof window !== 'undefined') {
     setTimeout(() => { if (droppedPaths === paths) droppedPaths = [] }, 0)
   }, true)
   ipcRenderer.on(DESKTOP_CHANNELS.nativeFileDragSource, (_event, path: unknown) => {
-    setNativeDragSource(typeof path === 'string' ? path : null)
+    setNativeDragSource(Array.isArray(path) && path.every(item => typeof item === 'string') ? path : null)
   })
 }
 
@@ -99,7 +99,7 @@ const bridge: DesktopBridge = Object.freeze({
   mail: (command: Parameters<DesktopBridge['mail']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.mail, command),
   createDroppedFileReference: (file: File, allowFolder?: boolean) => ipcRenderer.invoke(DESKTOP_CHANNELS.createDroppedFileReference, webUtils.getPathForFile(file), allowFolder),
   openDroppedFileReference: (id: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.openDroppedFileReference, id),
-  startFileDrag: (directoryId: Parameters<NonNullable<DesktopBridge['startFileDrag']>>[0], path: string, preview?: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.startFileDrag, directoryId, path, preview),
+  startFileDrag: (directoryId: Parameters<NonNullable<DesktopBridge['startFileDrag']>>[0], path: string | string[], preview?: string) => ipcRenderer.invoke(DESKTOP_CHANNELS.startFileDrag, directoryId, path, preview),
   moveDroppedFiles: async (...[directoryId, path, decide, progress]: Parameters<NonNullable<DesktopBridge['moveDroppedFiles']>>) => {
     const sources = droppedPaths
     droppedPaths = []
@@ -296,7 +296,8 @@ globalThis.document?.addEventListener('click', event => {
 const previewWindow: PreviewWindowBridge = {
   open: file => ipcRenderer.invoke(previewWindowChannels.open, file),
   resolveImages: paths => ipcRenderer.invoke(previewWindowChannels.resolveImages, paths),
-  read: () => ipcRenderer.invoke(previewWindowChannels.read),
+  read: relativePath => ipcRenderer.invoke(previewWindowChannels.read, relativePath),
+  siblings: () => ipcRenderer.invoke(previewWindowChannels.siblings),
   close: () => ipcRenderer.invoke(previewWindowChannels.close),
   reveal: () => ipcRenderer.invoke(previewWindowChannels.reveal),
   state: (action, enabled) => ipcRenderer.invoke(previewWindowChannels.state, action, enabled),

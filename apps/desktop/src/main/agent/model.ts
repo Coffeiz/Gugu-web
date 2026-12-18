@@ -9,7 +9,7 @@ import { constants } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DesktopAgentModel, DesktopAgentModelList, DesktopAgentModelOptions } from '@gugu/core/desktop'
-import { chatReasoningOptions, capabilitySnapshot, completeStandaloneText, listProviderModels, normalizedApiKey, ProviderError, providerErrorMessage, supportsProviderSearch, type ProviderConfig } from '@gugu/core/providers'
+import { chatReasoningOptions, providerCapabilityPreview, capabilitySnapshot, completeStandaloneText, listProviderModels, normalizedApiKey, ProviderError, providerErrorMessage, supportsProviderSearch, type ProviderConfig } from '@gugu/core/providers'
 import { createByokMediaCapabilityProbeRunner } from '@gugu/core/providers/media-probe'
 import { createNodeProviderTransport, desktopModelTransportOptions } from '@gugu/core/providers/node'
 import { createEncryptedDesktopStore } from '../auth/store.js'
@@ -307,7 +307,7 @@ export function createDesktopAgentModelService(store: ReturnType<typeof createDe
     capabilities(model: unknown) {
       const input = model && typeof model === 'object' ? { ...model, apiKey: '' } : model
       const preset = parsePreset(input, 'capabilities')
-      return capabilitySnapshot(providerConfig(preset))
+      return providerCapabilityPreview(providerConfig(preset))
     },
     async probeMedia(draft: unknown, dim: unknown, id?: string | null) {
       if (dim !== 'image' && dim !== 'audio' && dim !== 'video')

@@ -256,7 +256,7 @@ export function hasDesktopFileDrag() {
   return typeof (window as DesktopWindow).guguDesktop?.startFileDrag === 'function'
 }
 
-export function startDesktopFileDrag(directoryId: import('@gugu/core/desktop').DesktopFileDirectory, path: string, preview?: string) {
+export function startDesktopFileDrag(directoryId: import('@gugu/core/desktop').DesktopFileDirectory, path: string | string[], preview?: string) {
   return call(bridge => {
     if (!bridge.startFileDrag) throw new DesktopBridgeError('unsupported', '请在咕咕桌面应用中拖出文件')
     return bridge.startFileDrag(directoryId, path, preview)

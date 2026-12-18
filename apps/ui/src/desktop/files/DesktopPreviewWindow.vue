@@ -5,7 +5,7 @@ import FloatPreviewWindow from '@/components/common/layout/FloatPreviewWindow.vu
 import ConfirmDialog from '@/components/common/overlays/ConfirmDialog.vue'
 import AppToast from '@/components/common/feedback/AppToast.vue'
 import { previewWindowBridge } from './previewWindowBridge'
-import { isTextFallbackCandidate, type PreviewWindow } from '@/stores/preview'
+import { isTextFallbackCandidate, type PreviewFile, type PreviewWindow } from '@/stores/preview'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
 import type { DesktopPreviewWindowState } from '@gugu/desktop-contracts'
 import { finishDesktopSecondaryBoot } from '../windowPresentation'
@@ -38,6 +38,11 @@ onMounted(async () => {
       textFallback: isTextFallbackCandidate(reply.result.ext, reply.result.mimeType),
       x: 0, y: 0, w: window.innerWidth, h: window.innerHeight, zIndex: 1, _idx: 0,
     }
+    if ('workspaceFile' in reply.result) {
+      void previewWindowBridge.siblings().then(siblings => {
+        if (siblings.ok && preview.value) preview.value = { ...preview.value, siblings: siblings.result }
+      }).catch(() => { /* 同目录列表不可用时仍可预览当前文件。 */ })
+    }
   } catch { failed.value = true }
 })
 
@@ -46,6 +51,18 @@ async function toggleWindow(action: 'fullscreen' | 'pin') {
     const reply = await previewWindowBridge?.state(action, !windowState.value[action === 'pin' ? 'pinned' : 'fullscreen'])
     if (reply?.ok === false) showAppError(reply.error.message)
   } catch (error) { showAppError(errorMessage(error)) }
+}
+
+let navigating = false
+async function navigate(file: PreviewFile) {
+  if (!previewWindowBridge || !preview.value || !file.workspaceFile || navigating) return
+  navigating = true
+  try {
+    const reply = await previewWindowBridge.read(file.workspaceFile.relativePath)
+    if (reply.ok === false) showAppError(reply.error.message)
+    else preview.value = { ...preview.value, file: reply.result }
+  } catch (error) { showAppError(errorMessage(error)) }
+  finally { navigating = false }
 }
 
 function close() { void previewWindowBridge?.close() }
@@ -59,7 +76,7 @@ async function reveal() {
 </script>
 
 <template>
-  <FloatPreviewWindow v-if="preview" :win="preview" native-window :hide-native-reveal="hideReveal" :native-state="windowState" @close="close" @reveal="reveal"
+  <FloatPreviewWindow v-if="preview" :win="preview" native-window :hide-native-reveal="hideReveal" :native-state="windowState" @close="close" @reveal="reveal" @navigate="navigate"
     @toggle-fullscreen="toggleWindow('fullscreen')" @toggle-pin="toggleWindow('pin')" />
   <Teleport v-else-if="failed" to="#preview-boot-feedback">
     <p role="alert">{{ $t('pageUi.previewFailed') }}</p>

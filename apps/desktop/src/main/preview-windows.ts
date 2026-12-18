@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { resolveRelativeReferences } from '@gugu/core/files/relative-references'
-import { isPreviewable } from '@gugu/desktop-contracts/file-preview'
+import { isImageExt, isSvgMime, isPreviewable } from '@gugu/desktop-contracts/file-preview'
 import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from 'electron'
 import { desktopPreviewBounds } from './preview-window-bounds.js'
 import { previewWindowChannels as channels, type DesktopPreviewFile, type DesktopPreviewMetadata, type DesktopPreviewRequest, type DesktopPreviewWindowFile } from '@gugu/desktop-contracts'
@@ -62,10 +62,18 @@ export function registerPreviewWindows(options: {
       || (file.sizeBytes !== undefined && (typeof file.sizeBytes !== 'number' || !Number.isFinite(file.sizeBytes)))
       || (target.identity !== undefined && typeof target.identity !== 'string'))
       throw new DesktopError('invalid_request', '预览文件无效')
-    return openWindow(JSON.stringify([target.directoryId, target.relativePath, target.identity ?? null]), file, async () => {
+    const key = workspaceKey(target)
+    const existing = [...windows].find(([windowKey, entry]) =>
+      entry.file && 'workspaceFile' in entry.file ? workspaceKey(entry.file.workspaceFile) === key : windowKey === key)
+    if (existing && focusExisting(existing[0])) return null
+    return openWindow(windows.has(key) ? randomUUID() : key, file, async () => {
       await options.reference(command)
       return file
     }, () => options.reveal(target))
+  }
+
+  function workspaceKey(target: DesktopPreviewFile['workspaceFile']) {
+    return JSON.stringify([target.directoryId, target.relativePath, target.identity ?? null])
   }
 
   function focusExisting(key: string) {
@@ -224,9 +232,43 @@ export function registerPreviewWindows(options: {
     return desktopReply(mainTrusted || chatTrusted || options.trustsProject(event, DESKTOP_CHANNELS.files, command), () => open(file))
   })
 
-  ipc.handle(channels.read, event => {
+  async function imageSiblings(file: DesktopPreviewWindowFile): Promise<DesktopPreviewFile[]> {
+    if (!options.listDirectory || !('workspaceFile' in file) ||
+      !(isImageExt(file.ext) || isSvgMime(file.mimeType))) return []
+    const { directoryId, relativePath, identity } = file.workspaceFile
+    const parent = relativePath.split('/').slice(0, -1).join('/')
+    await options.reference({ action: 'reference', directoryId, path: relativePath, identity })
+    const entries = await options.listDirectory(directoryId, parent)
+    return entries.flatMap(entry => {
+      const ext = entry.name.includes('.') ? entry.name.split('.').at(-1)! : ''
+      if (entry.kind !== 'file' || entry.relativePath.split('/').slice(0, -1).join('/') !== parent
+        || !(isImageExt(ext) || isSvgMime(entry.mimeType))) return []
+      if (entry.relativePath === relativePath) return [file]
+      return [{
+        workspaceFile: { directoryId, relativePath: entry.relativePath },
+        displayName: entry.name, ext, mimeType: entry.mimeType, sizeBytes: entry.size,
+      }]
+    }).sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { numeric: true }))
+  }
+
+  ipc.handle(channels.siblings, event => {
     const entry = find(event)
-    return desktopReply(!!entry, async () => entry!.ready)
+    return desktopReply(!!entry, async () => imageSiblings(entry!.file ?? await entry!.ready))
+  })
+  ipc.handle(channels.read, (event, relativePath: unknown) => {
+    const entry = find(event)
+    return desktopReply(!!entry, async () => {
+      const current = entry!.file ?? await entry!.ready
+      if (relativePath === undefined) return current
+      if (typeof relativePath !== 'string') throw new DesktopError('invalid_request', '预览文件无效')
+      const next = (await imageSiblings(current)).find(file => file.workspaceFile.relativePath === relativePath)
+      if (!next) throw new DesktopError('not_found', '找不到同目录中的图片')
+      const target = next.workspaceFile
+      await options.reference({ action: 'reference', directoryId: target.directoryId, path: target.relativePath, identity: target.identity })
+      entry!.file = next
+      entry!.reveal = () => options.reveal(target)
+      return next
+    })
   })
   ipc.handle(channels.state, (event, action: unknown, enabled: unknown) => {
     const entry = find(event)

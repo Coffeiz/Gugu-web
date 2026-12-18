@@ -747,8 +747,10 @@ function beginCardDrag(entry: PathFileEntry, event: PointerEvent) {
   const startNativeDrag = fileOpenAccess?.startNativeDrag
   if (!props.nativeFileDrag || !startNativeDrag || typeof directoryId !== 'string'
     || renamingPath.value === entry.relativePath || isDownloads(entry)) return
+  const selectedPaths = selected(entry) ? selectedEntries().filter(item => !isDownloads(item)).map(item => item.relativePath) : []
+  const paths = selectedPaths.length > 1 ? selectedPaths : entry.relativePath
   trackDesktopDrag(event, entryObjectId(entry), preview => {
-    void startNativeDrag(directoryId, entry.relativePath, preview)
+    void startNativeDrag(directoryId, paths, preview)
       .catch(error => showAppError(errorMessage(error, t('filesUi.dragDesktopFileFailed'))))
   })
 }
@@ -775,7 +777,8 @@ function previewFile(entry: PathFileEntry) {
   }
   const parentPath = entry.relativePath.slice(0, Math.max(0, entry.relativePath.lastIndexOf('/')))
   const siblings = treeEntries.value.get(parentPath) ?? entries.value
-  previewStore.open(toPreview(entry), siblings.filter(item => item.kind === 'file').map(toPreview), true)
+  previewStore.open(toPreview(entry), siblings.filter(item => item.kind === 'file'
+    && item.relativePath.slice(0, Math.max(0, item.relativePath.lastIndexOf('/'))) === parentPath).map(toPreview), true)
 }
 </script>
 

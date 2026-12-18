@@ -1,3 +1,4 @@
+import { startProviderList } from '@gugu/core/providers/providerlist'
 import { createDesktopHostRpcDispatcher, type DesktopHostRpcHandlers } from '@gugu/core/desktop/host-rpc'
 import { desktopMediaTools, desktopMediaToolsDirectory } from './agent/media-tools.js'
 import { transcribeDesktopToolAudio } from './agent/media-transcription.js'
@@ -348,7 +349,7 @@ else {
           runtime.entry,
           workspace.database,
           runtime.manifest,
-          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, workspace.uid, activeAccount === null, !app.isPackaged,
+          undefined, filesRoot, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, workspace.uid, activeAccount === null, !app.isPackaged, smoke ? undefined : installationDirectory,
         )
         coreProcess = core
         if (core.ownerId !== workspace.uid) {
@@ -1022,7 +1023,7 @@ else {
         source: () => workspaces.resolve(null),
         destination: host,
         launch: (database, root, owner) => CoreHost.launch(runtime.node, runtime.entry, database, runtime.manifest,
-          undefined, root, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, owner, true),
+          undefined, root, runtime.workerEntry, runtime.agentRuntimeModule, report, mediaToolsDirectory, owner, true, false, smoke ? undefined : installationDirectory),
       })
       scope.add(localSeed.stop)
       const lab = !app.isPackaged && devUiUrl && !smoke
@@ -1296,14 +1297,18 @@ else {
         const isTrusted = async () => (!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl))
           || projectWindows.trusts(event, DESKTOP_CHANNELS.startFileDrag, directoryId)
         return desktopReply(isTrusted(), async () => {
-          const file = await files.resolveFileForDrag(directoryId, path)
+          const paths: unknown[] = Array.isArray(path) ? [...new Set<unknown>(path)] : [path]
+          if (!paths.length || !paths.every(item => typeof item === 'string'))
+            throw new DesktopError('invalid_request', '请选择要拖出的文件或文件夹')
+          const resolved = await Promise.all(paths.map(item => files.resolveFileForDrag(directoryId, item)))
+          const file = resolved[0]!
           const cardImage = typeof preview === 'string' && preview.length <= 1_500_000 && preview.startsWith('data:image/png;base64,')
             ? nativeImage.createFromDataURL(preview) : undefined
           const icon = cardImage && !cardImage.isEmpty() ? cardImage : await app.getFileIcon(file, { size: 'normal' })
           if (!await isTrusted()) throw new DesktopError('forbidden', '当前窗口无法拖出文件')
           if (icon.isEmpty()) throw new DesktopError('unsupported', '无法获取系统文件图标')
-          event.sender.send(DESKTOP_CHANNELS.nativeFileDragSource, file)
-          try { event.sender.startDrag({ file, icon }) }
+          event.sender.send(DESKTOP_CHANNELS.nativeFileDragSource, resolved)
+          try { event.sender.startDrag(resolved.length === 1 ? { file, icon } : { file, files: resolved, icon }) }
           catch (error) {
             if (!event.sender.isDestroyed()) event.sender.send(DESKTOP_CHANNELS.nativeFileDragSource, null)
             throw error
@@ -1545,6 +1550,7 @@ else {
 
   void app.whenReady().then(async () => {
       let account = await installationSessions.read()
+      if (!smoke) startProviderList(installationDirectory)
       const workspaces = await createDesktopWorkspaces(installationDirectory, filesRoot, account !== null)
       if (workspaces.migrated && account) {
         await installationSessions.clear()

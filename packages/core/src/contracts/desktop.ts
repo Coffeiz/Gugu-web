@@ -523,6 +523,10 @@ type DesktopAgentModelDraft = DesktopAgentModel & { apiKey: string }
 export type DesktopAgentMediaDimension = 'image' | 'audio' | 'video'
 export interface DesktopAgentMediaResult { dim: DesktopAgentMediaDimension; supported: boolean | null; status: number; detail: string }
 export interface DesktopAgentModelCapabilities {
+  provider_models?: string[]
+  model_ref?: string
+  context_limit?: number
+  output_limit?: number
   default_base_url: string
   default_base_urls: Record<string, string>
   reasoning_modes: readonly string[]
@@ -634,7 +638,7 @@ export interface DesktopBridge {
     progress: (percent: number) => void,
   ): Promise<DesktopReply<{ retained: number }>>
   files(command: DesktopFileCommand): Promise<DesktopReply<unknown>>
-  startFileDrag?(directoryId: DesktopFileDirectory, path: string, preview?: string): Promise<DesktopReply<null>>
+  startFileDrag?(directoryId: DesktopFileDirectory, path: string | string[], preview?: string): Promise<DesktopReply<null>>
   mail(command: import('@gugu/email/contracts').MailCommand | import('@gugu/email/contracts').MailOAuthCommand): Promise<DesktopReply<unknown>>
   resources(command: DesktopResourceCommand): Promise<DesktopReply<unknown>>
   scheduleTask(command: DesktopScheduleCommand): Promise<DesktopReply<DesktopScheduleResult>>

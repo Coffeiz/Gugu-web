@@ -202,6 +202,7 @@ export class CoreHost {
     ownerId?: string,
     localWorkspace = false,
     development = false,
+    providerListDirectory?: string,
   ): Promise<CoreHost> {
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
@@ -215,6 +216,8 @@ export class CoreHost {
     if (mediaToolsDirectory) env.GUGU_DESKTOP_MEDIA_TOOLS = mediaToolsDirectory
     delete env.GUGU_DESKTOP_DEV_EXAMPLES
     if (development && localWorkspace) env.GUGU_DESKTOP_DEV_EXAMPLES = '1'
+    delete env.GUGU_PROVIDERLIST_DIRECTORY
+    if (providerListDirectory) env.GUGU_PROVIDERLIST_DIRECTORY = providerListDirectory
     delete env.GUGU_DESKTOP_LOCAL_OWNER_ID
     if (localWorkspace && ownerId) env.GUGU_DESKTOP_LOCAL_OWNER_ID = ownerId
     delete env.GUGU_DESKTOP_MEMORY_ROOT

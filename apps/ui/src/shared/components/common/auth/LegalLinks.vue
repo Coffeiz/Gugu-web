@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Icon from '../icons/Icon.vue'
 import BaseModal from '../overlays/BaseModal.vue'
 import CloseButton from '../overlays/CloseButton.vue'
 import LegalBody from './LegalBody.vue'
@@ -26,7 +27,7 @@ function show(page: LegalPage) {
   </i18n-t>
   <div v-else class="legal-links" :class="{ 'desktop-links': desktop }">
     <template v-for="(key, page) in legalKeys" :key="page">
-      <button v-if="desktop" type="button" @click="show(page)">{{ t(key) }}<span aria-hidden="true">›</span></button>
+      <button v-if="desktop" type="button" @click="show(page)">{{ t(key) }}<Icon name="action.chevron-next" size="sm" aria-hidden="true" /></button>
       <a v-else :href="'/' + page" target="_blank" rel="noopener">{{ t(key) }}</a>
     </template>
   </div>
@@ -56,7 +57,7 @@ function show(page: LegalPage) {
 .desktop-links { margin: var(--space-lg) var(--space-xl) 0; }
 .legal-links button { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
 .legal-links button:hover { background: var(--action-soft); }
-.legal-links button span { font-size: 18px; color: var(--text-secondary); }
+.legal-links button :deep(svg) { color: var(--text-secondary); }
 .legal-panel { display: flex; flex-direction: column; max-height: 80dvh; min-height: 0; color: var(--text-primary); }
 .legal-panel header { padding: 18px 56px 18px 24px; border-bottom: 1px solid var(--border-default); }
 .legal-panel h2 { font-size: 18px; margin: 0; }

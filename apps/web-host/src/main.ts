@@ -1,3 +1,4 @@
+import { startProviderList } from '@gugu/core/providers/providerlist'
 import { configureDiagnosticLog, createLogWriter, createWebRuntimeLog, webLogFile } from './shared/log-files.js'
 import { timestampConsole } from './shared/logging.js'
 import { pathToFileURL } from 'node:url'
@@ -8,6 +9,7 @@ import { startServer } from './startup/server.js'
 export { startServer } from './startup/server.js'
 
 async function main(logFile: string): Promise<void> {
+  startProviderList(resolve(logFile, '..'))
   const report = createWebRuntimeLog(logFile)
   const server = await startServer({ ...process.env, GUGU_LOG_FILE: logFile })
   let stopping = false

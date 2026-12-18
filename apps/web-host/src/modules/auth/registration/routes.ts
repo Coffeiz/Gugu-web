@@ -1,3 +1,4 @@
+import { issueRegistrationCode, registrationCodeLimits } from '@gugu/core/email/registration'
 import bcrypt from 'bcryptjs'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { createCsrfToken, createUserToken, type PublicUserRecord } from '../session/token.js'
@@ -244,17 +245,6 @@ function parseBody(body: unknown): RegistrationCodeBody | null {
   return { email }
 }
 
-function rateLimitOptions(): RegistrationCodeRateLimit {
-  return {
-    bucket: 'register-code',
-    limit: 5,
-    windowSeconds: 3600,
-    deviceLimit: 3,
-    deviceWindowSeconds: 3600,
-    failClosed: true,
-  }
-}
-
 export function registerRegistrationCodeRoute(
   app: FastifyInstance,
   options: RegistrationCodeRouteOptions,
@@ -266,7 +256,7 @@ export function registerRegistrationCodeRoute(
     const sendRegistrationVerification = options.sendRegistrationVerification
 
     try {
-      await options.rateLimit(request, rateLimitOptions())
+      await options.rateLimit(request, registrationCodeLimits())
     } catch (error) {
       if (error instanceof RateLimitError && error.statusCode === 429)
         return reply.code(429).send({ detail: error.message })
@@ -291,31 +281,8 @@ export function registerRegistrationCodeRoute(
       throw error
     }
 
-    if (await options.emailIsOccupied(email)) return { ok: true }
-
-    let code: string
-    try {
-      code = codeStore.createCode()
-      if (!await codeStore.reserve(email, code)) return { ok: true }
-    } catch {
-      return reply.code(503).send({ detail: '验证码服务暂不可用，请稍后重试' })
-    }
-
-    let sent = false
-    try {
-      sent = await sendRegistrationVerification(email, code)
-    } catch {
-      sent = false
-    }
-    if (!sent) {
-      try {
-        await codeStore.clear(email)
-      } catch {
-        // 清理失败不应把邮件发送失败误报为成功，也不应暴露 Redis 细节。
-      }
-      return reply.code(503).send({ detail: '验证码邮件发送失败，请稍后重试' })
-    }
-    return { ok: true }
+    const result = await issueRegistrationCode(email, codeStore, options.emailIsOccupied, sendRegistrationVerification)
+    return result.ok ? result : reply.code(503).send({ detail: result.detail })
   })
 }
 

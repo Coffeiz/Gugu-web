@@ -84,7 +84,7 @@ import { fetchSiteConfig } from '@/services/api'
 import { useI18n } from 'vue-i18n'
 import { getRegistrationValidationError } from '@/utils/registrationValidation'
 
-const registerAdapter = inject<((username: string, email: string, password: string, emailSubscribed: boolean) => Promise<void>) | null>('gugu-register-adapter', null)
+const registerAdapter = inject<((username: string, email: string, password: string, emailSubscribed: boolean, verificationCode?: string) => Promise<void>) | null>('gugu-register-adapter', null)
 const router  = useRouter()
 const auth    = useAuthStore()
 const form    = reactive({ username: '', email: '', password: '', confirmPassword: '', verificationCode: '', emailSubscribed: false })
@@ -95,7 +95,7 @@ const codeSending  = ref(false)
 const codeCountdown = ref(0)
 const registrationVerificationEnabled = ref(false)
 const accepted = ref(false)
-const configLoading = ref(!registerAdapter)
+const configLoading = ref(true)
 const configError = ref(false)
 let countdownTimer: ReturnType<typeof setInterval> | undefined
 const { t } = useI18n()
@@ -137,7 +137,7 @@ async function sendRegistrationCode() {
 }
 
 async function handleRegister() {
-  if (!accepted.value) return
+  if (!accepted.value || configLoading.value || configError.value) return
   if (registrationVerificationEnabled.value && !/^\d{6}$/.test(form.verificationCode)) {
     error.value = t('auth.registrationCodeRequired')
     return
@@ -146,7 +146,7 @@ async function handleRegister() {
   if (validationError) { error.value = t(`auth.${validationError}`); return }
   loading.value = true; error.value = ''
   try {
-    if (registerAdapter) await registerAdapter(form.username.trim(), form.email.trim(), form.password, form.emailSubscribed)
+    if (registerAdapter) await registerAdapter(form.username.trim(), form.email.trim(), form.password, form.emailSubscribed, form.verificationCode || undefined)
     else await auth.register(form.username, form.email, form.password, form.emailSubscribed, form.verificationCode || undefined)
     router.push('/')
   } catch (e) {
@@ -156,7 +156,7 @@ async function handleRegister() {
   }
 }
 
-onMounted(() => { if (!registerAdapter) void loadRegistrationConfig() })
+onMounted(() => { void loadRegistrationConfig() })
 onBeforeUnmount(() => { if (countdownTimer) clearInterval(countdownTimer) })
 </script>
 

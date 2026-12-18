@@ -245,3 +245,31 @@ it.each([true, false])('个人模型配置只保留纯开关，支持强度档�
   await nextTick()
   expect(root.querySelector('.byok-editor')?.textContent?.includes(i18n.global.t('profileByokUi.thinkingIntensity'))).toBe(!hasLevels)
 })
+
+it('打开模型菜单使用离线供应项，手动获取成功后只显示账号模型', async () => {
+  deviceApi.list.mockResolvedValue({ items: [{
+    id: 2, capability: 'llm', provider: 'minimax', model: 'MiniMax-M4', api_format: 'anthropic',
+    base_url: '', enabled: true, thinking: null, reasoning_effort: null,
+  }] })
+  deviceApi.capabilities.mockResolvedValue({
+    provider: 'minimax', selectable_api_formats: ['anthropic'], default_api_format: 'anthropic',
+    provider_models: ['MiniMax-M4', 'DeepSeek-Flash'],
+  })
+  deviceApi.modelsPreview.mockRejectedValueOnce(new Error('目录不可用')).mockResolvedValueOnce({ models: ['account-only'] })
+  await mountPane('llm')
+  button(root.querySelector('.byok-card')!, '编辑').click()
+  await vi.waitFor(() => expect(deviceApi.capabilities).toHaveBeenCalled())
+  await nextTick()
+  const picker = root.querySelector('.byok-editor .model-picker')!
+  const input = picker.querySelector('input')!
+  input.focus()
+  const options = () => [...document.querySelectorAll('[role=option]')].map(item => item.textContent)
+  await vi.waitFor(() => expect(options()).toContain('DeepSeek-Flash'))
+  expect(deviceApi.modelsPreview).not.toHaveBeenCalled()
+  button(picker, '获取列表').click()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('目录不可用'))
+  expect(options()).toContain('DeepSeek-Flash')
+  button(picker, '获取列表').click()
+  await vi.waitFor(() => expect(options()).toContain('account-only'))
+  expect(options()).not.toContain('DeepSeek-Flash')
+})

@@ -21,6 +21,13 @@ export function samePreviewFile(left: PreviewFile, right: PreviewFile): boolean 
   return left.filePath === right.filePath && left.virtualKey === right.virtualKey
 }
 
+export function adjacentPreviewImage(window: Pick<PreviewWindow, 'file' | 'siblings'>, direction: number): PreviewFile | undefined {
+  const images = window.siblings.filter(file => isImageExt(file.ext) || isSvgMime(file.mimeType))
+  const index = images.findIndex(file => samePreviewFile(file, window.file))
+  if (index < 0 || images.length < 2) return
+  return images[(index + direction + images.length) % images.length]
+}
+
 export function previewDocumentKey(file: PreviewFile | null | undefined): string | undefined {
   if (file?.workspaceFile) return JSON.stringify([file.workspaceFile.directoryId, file.workspaceFile.relativePath])
   return file?.filePath ?? (file?.attach_id == null ? file?.virtualKey : String(file.attach_id))
@@ -211,12 +218,9 @@ export const usePreviewStore = defineStore('preview', () => {
   // 到边界后循环（体验上更顺手，跟大多数看图软件一致）。siblings 不足 2 张图时静默不动。
   function navigate(id: number, dir: number) {
     const w = windows.value.find(w => w.id === id)
-    if (!w || !w.siblings?.length) return
-    const imgs = w.siblings.filter(f => isImageExt(f.ext) || isSvgMime(f.mimeType))
-    const current = w.file.filePath ?? w.file.virtualKey
-    const curIdx = imgs.findIndex(f => (f.filePath ?? f.virtualKey) === current)
-    if (curIdx === -1 || imgs.length < 2) return
-    w.file = imgs[(curIdx + dir + imgs.length) % imgs.length]
+    if (!w) return
+    const next = adjacentPreviewImage(w, dir)
+    if (next) w.file = next
   }
 
   function closeWindow(id: number) {

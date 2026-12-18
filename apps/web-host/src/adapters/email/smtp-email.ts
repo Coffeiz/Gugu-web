@@ -1,3 +1,4 @@
+import { registrationMessage } from '@gugu/core/email/registration'
 import nodemailer, { type Transporter } from 'nodemailer'
 
 export interface SmtpEmailSettings {
@@ -85,9 +86,7 @@ export function createAuthEmailSender(
     },
     async sendRegistrationVerification({ to, code }) {
       if (!/^\d{6}$/.test(code)) return false
-      const subject = '咕咕 · 注册验证码'
-      const text = `你的咕咕注册验证码是：${code}\n\n验证码 10 分钟内有效，请勿向他人透露。`
-      const html = `<p>你的咕咕注册验证码是：</p><p><strong>${code}</strong></p><p>验证码 10 分钟内有效，请勿向他人透露。</p>`
+      const { subject, text, html } = registrationMessage(code)
       try {
         await transport.sendMail({ from, to, subject, text, html })
         return true

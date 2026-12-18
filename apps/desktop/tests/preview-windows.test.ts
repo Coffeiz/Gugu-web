@@ -310,3 +310,35 @@ it('原生预览尺寸跨文件格式复用并限制在当前屏幕内', () => {
   for (const ext of ['png', 'pdf', 'xlsx'])
     expect(desktopPreviewBounds({ ext }, area, lastSize)).toMatchObject({ x: 100, y: 95, width: 800, height: 510 })
 })
+
+it('独立预览窗只切换同目录的图片，定位操作跟随当前图片', async () => {
+  const reference = vi.fn(async () => {})
+  const reveal = vi.fn(async () => {})
+  const listDirectory = vi.fn(async () => [
+    { name: '2.png', relativePath: 'album/2.png', kind: 'file' as const, mimeType: 'image/png', size: 10 },
+    { name: '1.png', relativePath: 'album/1.png', kind: 'file' as const, mimeType: 'image/png', size: 10 },
+    { name: 'notes.txt', relativePath: 'album/notes.txt', kind: 'file' as const, mimeType: 'text/plain', size: 10 },
+  ])
+  const preview = registerPreviewWindows({
+    mainWindow: () => undefined, uiUrl: 'gugu-desktop://app/desktop.html',
+    preload: '/synthetic/preload.cjs', trustsProject: async () => false, listDirectory, reference, reveal,
+  })
+  await preview.open({ workspaceFile: { directoryId: 'personal', relativePath: 'album/1.png' }, displayName: '1', ext: 'png' })
+  const event = { sender: state.windows[0]!.sender }
+  const siblings = state.handlers.get(previewWindowChannels.siblings)!
+  const read = state.handlers.get(previewWindowChannels.read)!
+  await expect(siblings({ sender: {} })).resolves.toMatchObject({ ok: false })
+  await expect(siblings(event)).resolves.toMatchObject({ ok: true, result: [
+    { workspaceFile: { relativePath: 'album/1.png' } },
+    { workspaceFile: { relativePath: 'album/2.png' } },
+  ] })
+  expect(listDirectory).toHaveBeenCalledWith('personal', 'album')
+  await expect(read(event, 'private.png')).resolves.toMatchObject({ ok: false })
+  await expect(read(event, 'album/notes.txt')).resolves.toMatchObject({ ok: false })
+  await expect(read(event, 'album/2.png')).resolves.toMatchObject({
+    ok: true, result: { workspaceFile: { relativePath: 'album/2.png' } },
+  })
+  expect(reference).toHaveBeenCalledWith(expect.objectContaining({ directoryId: 'personal', path: 'album/2.png' }))
+  await state.handlers.get(previewWindowChannels.reveal)!(event)
+  expect(reveal).toHaveBeenCalledWith({ directoryId: 'personal', relativePath: 'album/2.png' })
+})
