@@ -57,6 +57,8 @@ jobs:
     name: 校验制品并发布所选平台
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [prepare, verify]
+    outputs:
+      image_digest: ${{ steps.signed.outputs.digest }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,15 +165,13 @@ jobs:
           # 直接使用两份通过原生冒烟与扫描的归档，不重建镜像，也不创建临时标签。
           manifests=()
           for arch in amd64 arm64; do
-            archive="release-assets/gugu-web-${VERSION}-linux-${arch}.tar"
-            mv "verified-web/web-$arch.tar" "$archive"
+            archive="verified-web/web-$arch.tar"
             child=$(crane digest --tarball "$archive")
             ref="$IMAGE_REPOSITORY@$child"
             crane push "$archive" "$ref"
             crane config "$ref" | jq -e --arg arch "$arch" --arg sha "$GITHUB_SHA" '
               .os == "linux" and .architecture == $arch and .config.Labels["org.opencontainers.image.revision"] == $sha'
             manifests+=(-m "$ref")
-            cosign sign-blob --yes --bundle "$archive.sigstore.json" "$archive"
           done
           crane index append "${manifests[@]}" -t "$IMAGE_REPOSITORY:$VERSION"
           digest=$(crane digest "${IMAGE_REPOSITORY}:${VERSION}")
@@ -192,6 +192,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$TAG" == *-* ]]; then args+=(--prerelease --latest=false); fi
+          shopt -s nullglob
           gh release create "$TAG" release-assets/* --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"
       - name: 正式版发布成功后更新镜像别名
         if: steps.version.outputs.is_stable == 'true'
@@ -228,7 +229,7 @@ jobs:
 
   mirror-r2:
     name: 同步发布产物到 R2
-    needs: publish
+    needs: [prepare, publish]
     if: vars.R2_BUCKET != '' || vars.R2_ENDPOINT != ''
     runs-on: ubuntu-latest
     permissions:
@@ -244,8 +245,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          IMAGE_DIGEST: ${{ needs.publish.outputs.image_digest }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
+          mkdir -p release-assets
+          if [[ "${{ needs.prepare.outputs.desktop }}" == true ]]; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
+          fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json publishedAt,body > "$RUNNER_TEMP/release.json"
           node scripts/release/r2-manifest.ts "$TAG" release-assets "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/release.json"
       - name: 按版本上传到 R2
@@ -261,8 +266,10 @@ jobs:
           set -euo pipefail
           : "${R2_BUCKET:?请配置 R2_BUCKET}" "${R2_ENDPOINT:?请配置 R2_ENDPOINT}"
           : "${AWS_ACCESS_KEY_ID:?请配置 R2_ACCESS_KEY_ID}" "${AWS_SECRET_ACCESS_KEY:?请配置 R2_SECRET_ACCESS_KEY}"
-          aws s3 cp release-assets/ "s3://${R2_BUCKET}/releases/${TAG}/" \
-            --recursive --no-follow-symlinks --only-show-errors --endpoint-url "$R2_ENDPOINT"
+          if [[ "${{ needs.prepare.outputs.desktop }}" == true ]]; then
+            aws s3 cp release-assets/ "s3://${R2_BUCKET}/releases/${TAG}/" \
+              --recursive --no-follow-symlinks --only-show-errors --endpoint-url "$R2_ENDPOINT"
+          fi
           aws s3 cp "$RUNNER_TEMP/manifest.json" "s3://${R2_BUCKET}/releases/${TAG}/manifest.json" \
             --only-show-errors --endpoint-url "$R2_ENDPOINT"
 

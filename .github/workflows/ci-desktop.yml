@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   desktop-node:
+    if: github.event.inputs.mode != 'r2-test'
     name: 平台测试 / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -52,10 +53,30 @@ jobs:
       - uses: ./.github/actions/setup-desktop
       - run: pnpm --filter @gugu/auth... run build
       # 保持平台默认 Shell，Git Bash 的 tar 会把 Windows 盘符当成远程主机。
+      - name: 准备 Windows 媒体工具编译环境
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: UCRT64
+          install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
       - name: 构建真实应用与独立 Core
         env:
+          GUGU_MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
           GUGU_RELEASE_API_ORIGIN: ${{ vars.GUGU_RELEASE_API_ORIGIN }}
         run: pnpm --dir apps/desktop build ${{ !inputs.installers && '--dir' || '' }}
+      - name: 检查 Windows 安装器直接解压应用文件
+        if: inputs.installers && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem apps/desktop/release -Filter 'gugu-desktop-*-win-x64.exe' -File -Recurse)
+          if ($installers.Count -ne 1) { throw '未找到唯一的 Windows 安装器' }
+          $entries = 7z l -slt $installers[0].FullName
+          if ($LASTEXITCODE -ne 0 -or $entries -notcontains 'Solid = -' -or
+              !($entries -match '^Path = .*resources[\\/]app\.asar$') -or
+              ($entries -match '^Path = .*app-(x64|arm64|ia32)\.(7z|zip)$')) {
+            throw '安装器必须直接包含应用文件，禁止固实压缩或嵌套应用归档'
+          }
       - name: 真实应用创建、重启、收据与 Renderer 隔离
         shell: bash
         run: |

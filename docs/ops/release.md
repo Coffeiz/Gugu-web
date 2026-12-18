@@ -125,7 +125,7 @@ pnpm --silent release:notes
 
 1. 监控对应 tag 的 Product release，检查构建、迁移与页面冒烟、扫描、发布和签名各步骤。两种架构使用独立原生运行器，各自导入归档、检查架构并运行冒烟和 Trivy 扫描。通过后将 `verified-web-amd64`、`verified-web-arm64` 传递到发布任务，不在发布阶段重新构建。
 2. 检查 `ghcr.io/coffeiz/gugu-web` 和 `docker.io/coffeiz/gugu-web` 的版本标签指向相同摘要，镜像按摘要使用 Cosign 签名。稳定版还更新 `latest`。核对 CI 摘要和发布说明。
-3. 核对 GitHub Release 包含 `gugu-web-vx.y.z-linux-amd64.tar`、`gugu-web-vx.y.z-linux-arm64.tar` 及各自追加 `.sigstore.json` 的签名文件。归档包含内置 PostgreSQL 和 Redis 的一体化镜像，离线环境需另备运行参数。按 §3.1 维护说明。
+3. Web Host 镜像只发布到 GHCR 和 Docker Hub。GitHub Release 保留说明，R2 只记录 Web Host 镜像元数据。离线部署先按摘要验证镜像签名、拉取目标架构并用 docker save 导出，制作差分时保留首次导出的原始文件。
 4. 两个镜像仓库的稳定版标签保留最新 10 个，预发布和其他别名不参与计数。清理失败时检查仓库授权和告警，保留当前线上版本及其回滚依据。
 
 ### 发布失败处理
@@ -145,9 +145,9 @@ pnpm --silent release:notes
 
 releaseTarget=both 发布 WebHost 镜像和桌面安装包，web-host 只发布镜像，desktop 只发布安装包。完整 CI 仍验证全部宿主。已验证镜像使用 `verified-web-<架构>` 传递，不在发布阶段重建；桌面使用同一次 CI 的 desktop-electron 平台归档，只提取顶层 exe、dmg、zip 和 blockmap，排除解包目录、调试文件和重复归档。
 
-WebHost 以摘要推送两个子镜像，再为同一版本创建包含 linux/amd64 和 linux/arm64 的镜像索引。核对 GHCR 与 Docker Hub 索引摘要和平台列表，分别签署索引和两份离线 tar。稳定版仅在 Release 成功后将 latest 指向该索引，预发布不更新 latest。桌面签名能力仍依赖现有打包配置；当前 CI 禁用证书自动发现，自动发布并不表示安装包获得 Apple 公证或 Windows 代码签名。正式发行前按桌面文档核对签名要求。
+WebHost 以摘要推送两个子镜像，再为同一版本创建包含 linux/amd64 和 linux/arm64 的镜像索引。核对 GHCR 与 Docker Hub 索引摘要和平台列表，分别签署两个仓库的多架构索引。稳定版仅在 Release 成功后将 latest 指向该索引，预发布不更新 latest。桌面签名能力仍依赖现有打包配置；当前 CI 禁用证书自动发现，自动发布并不表示安装包获得 Apple 公证或 Windows 代码签名。正式发行前按桌面文档核对签名要求。
 
-最终 Release 等待全部目标完成，使用已归档双语正文和完整 tag 作标题。预发布标记 prerelease 且不设 latest。不同 tag 独立执行，同一 tag 串行，不覆盖已有 Release 或制品；不要通过移动标签重发。Docker 发布需要现有 Docker Hub 凭据及 packages/id-token 权限，只有发布任务获写权限。下载 Release 的应用 tar 后按部署手册导入，外部数据库与运行配置另行准备。
+最终 Release 等待全部目标完成，使用已归档双语正文和完整 tag 作标题。预发布标记 prerelease 且不设 latest。不同 tag 独立执行，同一 tag 串行，不覆盖已有 Release 或制品；不要通过移动标签重发。Docker 发布需要现有 Docker Hub 凭据及 packages/id-token 权限，只有发布任务获写权限。按摘要从任一仓库拉取镜像，外部数据库与运行配置另行准备。
 
 ### R2 发布产物镜像
 
@@ -162,7 +162,7 @@ WebHost 以摘要推送两个子镜像，再为同一版本创建包含 linux/am
 
 在 Cloudflare 将凭据的 **Object Read & Write** 权限限定到发布桶。两个 Variable 都为空时跳过 R2 同步，填写任意一个后须配置完整。
 
-正式发布工作流在 GitHub Release 完成后将同标签的附件同步到 `releases/<tag>/`。桌面安装包、blockmap、Web Host 离线镜像和签名随对应的 `releaseTarget` 发布。同步失败时，在 Actions 中重跑失败的任务即可复用已有 Release。SaaS 使用该目录发现桌面端和 WebHost 的新版本。
+正式发布工作流在 GitHub Release 完成后将同标签的附件同步到 `releases/<tag>/`。仅桌面安装包和 blockmap 作为附件上传，Web Host 在清单中记录镜像仓库、平台与索引摘要。同步失败时，在 Actions 中重跑失败的任务即可复用已有 Release。SaaS 使用该目录发现桌面端和 WebHost 的新版本。
 
 附件全部上传后，工作流最后写入同目录的 `manifest.json`，包含版本、渠道、GitHub 发布时间、发布说明、文件名、字节数与 SHA-256。发布格式及信任边界见 [更新器说明](../../packages/updater/README.md)。
 

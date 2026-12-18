@@ -17,7 +17,7 @@ on:
       mode:
         description: 验证范围
         type: choice
-        options: [quick, full, package]
+        options: [quick, full, package, r2-test]
         default: full
       base:
         description: 比较基线，例如 origin/v2.0
@@ -29,6 +29,7 @@ permissions:
 
 jobs:
   plan:
+    if: inputs.mode != 'r2-test'
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -97,7 +98,7 @@ jobs:
   summary:
     name: ${{ inputs.mode == 'quick' && '快速检查' || '完整验收' }}
     needs: [plan, quality, core, webhost, desktop, ui, runtime, e2e, loopscope, docker]
-    if: always()
+    if: always() && inputs.mode != 'r2-test'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -117,3 +118,49 @@ jobs:
           JOBS: ${{ needs.plan.outputs.jobs }}
           RESULTS: ${{ toJSON(needs) }}
         run: node scripts/ci/plan.ts verify
+
+  test-installers:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'r2-test'
+    uses: ./.github/workflows/ci-desktop.yml
+    with:
+      installers: true
+
+  test-r2:
+    needs: test-installers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-electron-*
+          path: desktop-artifacts
+          merge-multiple: true
+      - name: 核验双端安装包
+        run: |
+          mkdir release-assets
+          node scripts/release/desktop-assets.ts desktop-artifacts release-assets
+          cd release-assets
+          sha256sum * > SHA256SUMS
+      - name: 上传到独立测试目录并回读校验
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          prefix="ci-tests/desktop/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          target="s3://${R2_BUCKET:?}/$prefix/"
+          aws s3 cp release-assets/ "$target" --recursive --no-follow-symlinks --only-show-errors --endpoint-url "${R2_ENDPOINT:?}"
+          aws s3 cp "$target" readback/ --recursive --only-show-errors --endpoint-url "$R2_ENDPOINT"
+          cmp release-assets/SHA256SUMS readback/SHA256SUMS
+          (cd readback && sha256sum -c ../release-assets/SHA256SUMS)
+          echo "测试目录 `$prefix/`" >> "$GITHUB_STEP_SUMMARY"
+          du -h release-assets/* >> "$GITHUB_STEP_SUMMARY"

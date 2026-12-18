@@ -1,6 +1,7 @@
 appId: com.gugu.desktop.preview
 productName: 咕咕桌面验证
 artifactName: gugu-desktop-${version}-${os}-${arch}.${ext}
+compression: maximum
 asar: true
 asarUnpack:
   - dist/native/calendar-bridge

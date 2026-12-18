@@ -1,3 +1,4 @@
+import { parseWebImage, type ReleaseInfo } from '@gugu/updater'
 import { parseDeltaState, type DeltaState } from '@gugu/updater/contracts'
 import { useAdminStore } from '@/stores/admin'
 
@@ -28,14 +29,16 @@ export interface ReleaseStatus {
   current: string
   platform?: string
   state: 'disabled' | 'current' | 'available' | 'failed'
-  candidate?: { version: string; download_url: string; release_notes: string; sha256: string; size: number } | null
+  candidate?: ReleaseInfo | null
 }
 
 export async function readReleaseStatus(refresh: boolean): Promise<ReleaseStatus> {
   const response = await useAdminStore().authFetch('/api/v1/admin/update/release' + (refresh ? '?refresh=1' : ''))
   if (!response.ok) throw Error('版本查询失败')
   const data: ReleaseStatus = await response.json()
-  if (data.candidate) {
+  if (data.candidate?.image) {
+    data.candidate.image = parseWebImage(data.candidate.image)
+  } else if (data.candidate) {
     const url = new URL(data.candidate.download_url)
     if (url.protocol !== 'https:' || url.username || url.password) throw Error('下载地址无效')
   }
