@@ -1,6 +1,6 @@
 const enums = new Map(Object.entries({
   errorCode: ['upstream_failed', 'tool_failed', 'invalid_arguments', 'result_unknown', 'provider_error', 'rate_limited', 'timeout', 'transport', 'upstream_busy', 'unknown', 'cancelled'],
-  providerErrorCode: ['cancelled', 'timeout', 'authentication', 'rate_limit', 'busy', 'network', 'input_rejected', 'context_overflow', 'unsupported', 'protocol', 'stream_incomplete', 'upstream'],
+  providerErrorCode: ['cancelled', 'timeout', 'authentication', 'rate_limit', 'busy', 'network', 'input_rejected', 'minimax_balance_insufficient', 'context_overflow', 'unsupported', 'protocol', 'stream_incomplete', 'upstream'],
   streamBlockType: ['text', 'tool_use', 'thinking', 'redacted_thinking', 'unknown'],
   streamDeltaType: ['text_delta', 'input_json_delta', 'thinking_delta', 'signature_delta', 'citations_delta', 'unknown'],
   streamEvent: ['message_start', 'message_delta', 'message_stop', 'content_block_start', 'content_block_delta', 'content_block_stop'],

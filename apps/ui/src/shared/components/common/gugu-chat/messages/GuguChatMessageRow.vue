@@ -301,6 +301,7 @@ function toggleTranscript(file: ChatFile) {
 const runOutcomeDetail = computed(() => {
   const outcome = props.msg.runOutcome
   if (outcome?.status !== 'failed') return ''
+  if (outcome.errorCode === 'minimax_balance_insufficient') return t('chatUi.minimaxBalanceInsufficient')
   if (outcome.errorCode === 'tool_result_unknown') return t('chatUi.toolResultUnknown')
   if (!outcome.messageKey) return outcome.message ?? ''
   return translateAgentError(outcome.messageKey, outcome.messageParams)

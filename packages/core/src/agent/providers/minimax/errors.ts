@@ -42,7 +42,7 @@ export function minimaxErrorDetails(input: { readonly body?: unknown; readonly u
   const base = data(body.base_resp, ['status_code', 'status_msg'])
   let host = ''
   try { host = new URL(input.url ?? '').hostname.toLowerCase() } catch { /* body.base_resp可明确标识MiniMax。 */ }
-  if (!['minimax.cn', 'minimaxi.com'].some(suffix => host === suffix || host.endsWith('.' + suffix)) && !(body.base_resp !== null && typeof body.base_resp === 'object' && !Array.isArray(body.base_resp))) return null
+  if (!['minimax.cn', 'minimaxi.com', 'minimax.io'].some(suffix => host === suffix || host.endsWith('.' + suffix)) && !(body.base_resp !== null && typeof body.base_resp === 'object' && !Array.isArray(body.base_resp))) return null
   const candidates: unknown[] = [error.code, error.error_code, base.status_code, body.error_code, body.code]
   const inputMessages = [error.message, error.status_msg, base.status_msg, body.message].filter((value): value is string => typeof value === 'string')
   for (const value of inputMessages) { const match = /\((\d{3,5})\)\s*$/.exec(value); if (match) candidates.push(match[1]) }
