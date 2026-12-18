@@ -964,6 +964,7 @@ export function registerChatFabWindow(options: {
 
   return {
     watchMain,
+    isPanelFocused: () => Boolean(panel && !panel.isDestroyed() && panel.isVisible() && panel.isFocused()),
     hasVisibleDetachedWindow: () => mode === 'detached' && Boolean(ball?.isVisible() || panel?.isVisible()),
     trustsPanel,
     sendToPanel: (channel: string, ...args: unknown[]) => {

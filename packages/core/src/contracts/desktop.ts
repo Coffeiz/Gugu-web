@@ -623,7 +623,7 @@ export interface DesktopBridge {
   agentAttachment?(command: DesktopAgentAttachmentCommand): Promise<DesktopReply<DesktopAgentAttachment | DesktopAgentAttachmentDownload | null>>
   /** 大附件上传：由 preload 把用户挑定的 File 解析成本机路径后流式落盘，不整块过桥接。 */
   uploadAgentAttachment?(file: File, options: { name: string; mime: string | null; voice: boolean }): Promise<DesktopReply<DesktopAgentAttachment>>
-  onAgentRunChanged?(callback: (sessionId: number, interactionChanged?: true) => void): () => void
+  onAgentRunChanged?(callback: (sessionId: number, interactionChanged?: true, replyRunId?: string) => void): () => void
   onTelegramConnectionChanged?(callback: () => void): () => void
   onAgentChatEvent?(callback: (event: DesktopAgentChatEvent) => void): () => void
   terminal(command: DesktopTerminalCommand): Promise<DesktopReply<DesktopTerminalResult>>

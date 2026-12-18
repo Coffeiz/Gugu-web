@@ -218,7 +218,9 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
   const [runChannel, runListener] = spies.on.mock.calls.at(-1)!
   expect(runChannel).toBe('gugu:agent:run-changed')
   runListener({ sender: '仅供主进程使用' }, 42)
-  expect(runChanged).toHaveBeenCalledWith(42, undefined)
+  expect(runChanged).toHaveBeenCalledWith(42, undefined, undefined)
+  runListener({}, 42, undefined, 'run-a')
+  expect(runChanged).toHaveBeenLastCalledWith(42, undefined, 'run-a')
   stopRunChanges()
   expect(spies.removeListener).toHaveBeenCalledWith(runChannel, runListener)
   await bridge.onboarding()

@@ -673,7 +673,7 @@ const conversation = useChatConversation({
   refreshAfterTools,
   trackMessageSent: props.trackMessageSent,
   onAutomaticModeCommand: () => refreshAutomaticMode().catch(() => {}),
-  playIncomingMessageSfx: () => playIncomingMessageSfx(),
+  playIncomingMessageSfx: (id, runId) => playIncomingMessageSfx(runId, id === sessionId.value, props.standalone),
   onSyncSmallH,
   onQueuePersistenceError: () => showAppError(t('chatUi.pendingQueuePersistFailed')),
   onQueueDispatchError: () => showAppError(t('chatUi.networkError')),

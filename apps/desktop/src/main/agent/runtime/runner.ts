@@ -349,7 +349,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         ON im.session_id=s.id AND im.owner_id=s.user_id
       WHERE s.id=${sessionId} AND s.user_id=${dataContext(ownerId).ownerId.replaceAll('-', '')}
     `.execute(db)).rows[0]
-    const imSession = imBinding && resumeIdentity && await isDesktopChatRun(resumeIdentity) ? null : imBinding
+    const desktopReply = desktopChat || Boolean(resumeIdentity && await isDesktopChatRun(resumeIdentity))
+    const imSession = desktopReply ? null : imBinding
     const imChatType = imSession ? imSession.chat_type ?? 'c2c' : undefined
     const askUserPolicy = imSession ? imAskUserPolicy : {}
     const groupChat = imChatType === 'group'
@@ -1252,7 +1253,14 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           scheduleReflectionRecovery(0)
         },
         compaction, finalization: { complete: async input => {
-          if (desktopChat && !imSession) void hostRequest('agent.memory.history.changed', {}).catch(() => {})
+          if (desktopChat && !imSession) {
+            void hostRequest('agent.memory.history.changed', {}).catch(() => {})
+          }
+          if (desktopReply) {
+            void hostRequest('agent.chat.reply', {
+              sessionId: Number(input.identity.sessionId), runId: input.identity.runId,
+            }).catch(() => {})
+          }
           if (groupChat) await enqueueImReflection(input.identity, input.text, input.modelIdentity)
           else await enqueueReflection(input.identity, input.text, input.modelIdentity, input.hadTools)
           if (groupChat) reflectionWork = reflectionWork.then(() => drainReflections()).then(() => memoryFiles?.flush()).catch(() => {})

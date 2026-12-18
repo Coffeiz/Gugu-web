@@ -185,6 +185,8 @@ describe('useChatStream 展示事件与生命周期', () => {
       await writer.abort()
       await running
     }
+    expect(options.playIncomingMessageSfx).toHaveBeenCalledTimes(1)
+    expect(options.playIncomingMessageSfx).toHaveBeenCalledWith(42, 'run-a')
     expect(options.messages.value[0]).toMatchObject({ text: '第一段，新文字', streaming: false })
   })
 

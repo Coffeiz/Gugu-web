@@ -626,6 +626,15 @@ else {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           return desktopAgentToolPolicy()
         },
+        'agent.chat.reply': ({ sessionId, runId }) => {
+          if (typeof sessionId !== 'number' || !Number.isSafeInteger(sessionId) || sessionId < 1 ||
+            typeof runId !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/.test(runId)) return invalidHostRequest()
+          // 仅向一个窗口投递提醒，分离面板隐藏后由主窗播放。
+          if (chatFab.isPanelFocused() || !mainWindow || mainWindow.isDestroyed())
+            chatFab.sendToPanel(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
+          else mainWindow.webContents.send(DESKTOP_CHANNELS.agentRunChanged, sessionId, undefined, runId)
+          return null
+        },
         'agent.clients.changed': params => {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           projectSyncSchedule.wake('push-local')
