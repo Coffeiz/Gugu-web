@@ -162,5 +162,5 @@ jobs:
           aws s3 cp "$target" readback/ --recursive --only-show-errors --endpoint-url "$R2_ENDPOINT"
           cmp release-assets/SHA256SUMS readback/SHA256SUMS
           (cd readback && sha256sum -c ../release-assets/SHA256SUMS)
-          echo "测试目录 `$prefix/`" >> "$GITHUB_STEP_SUMMARY"
+          echo "测试目录 $prefix/" >> "$GITHUB_STEP_SUMMARY"
           du -h release-assets/* >> "$GITHUB_STEP_SUMMARY"
