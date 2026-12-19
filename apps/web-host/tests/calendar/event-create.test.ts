@@ -70,7 +70,7 @@ function makeStore(options: {
         action: 'create',
         targetRefs: [{ kind: 'event', id: 31 }],
         beforeState: { items: {} },
-        afterState: { items: { 'event:31': event() } },
+        afterState: { items: { 'event:31': { ...event(), contact_id: null } } },
         baseVersions: { 'event:31': { version: 0 } },
       })
     },
