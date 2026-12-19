@@ -8,6 +8,7 @@ import { createUserToken } from '../../src/modules/auth/session/token.js'
 import { Pool } from 'pg'
 import { migratePostgres } from '@gugu/database/postgres'
 import { installEnterpriseProjectSync } from '@gugu/sync/postgres'
+import { createPoolErrorTracker } from '../helpers/postgres-pool.js'
 
 // 与桌面登录集成测试共用允许建库的隔离实例，绝不改动测试连接所在库的 public。
 const databaseUrl = process.env.GUGU_DESKTOP_AUTH_TEST_DATABASE_URL
@@ -20,11 +21,11 @@ test('Web Host 联系人同步隔离账号并支持重复迁移，意外或损�
   const url = new URL(databaseUrl!)
   url.pathname = `/${database}`
   const pool = new Pool({ connectionString: url.toString() })
-  // 清理阶段 DROP DATABASE WITH (FORCE) 会终止服务端后端，客户端可能收到迟到的 FATAL；
-  // pg 对空闲连接的 error 事件没有监听器时会把它抛成未捕获异常并让用例失败。
-  admin.on('error', () => {})
-  pool.on('error', () => {})
+  const tracker = createPoolErrorTracker()
+  tracker.track(admin)
+  tracker.track(pool)
   const incompatible = { code: 'incompatible', revision: '0000_baseline' }
+  let failure: unknown
   try {
     await admin.query(`CREATE DATABASE "${database}"`)
     try {
@@ -59,12 +60,25 @@ test('Web Host 联系人同步隔离账号并支持重复迁移，意外或损�
       await pool.query(`CREATE TRIGGER sync_notice_read AFTER INSERT OR DELETE ON public.notification_reads
         FOR EACH ROW EXECUTE FUNCTION gugu_sync.announce_notifications('target')`)
       await assert.rejects(migratePostgres(pool, 'check'), incompatible)
+    } catch (error) {
+      failure = error
     } finally {
-      await pool.end()
-      await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`)
+      tracker.beginCleanup()
+      try {
+        await pool.end()
+        await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`)
+      } catch (error) {
+        tracker.recordCleanupFailure(error)
+      }
     }
   } finally {
-    await admin.end()
+    tracker.beginCleanup()
+    try {
+      await admin.end()
+    } catch (error) {
+      tracker.recordCleanupFailure(error)
+    }
+    await tracker.finish(failure)
   }
 })
 

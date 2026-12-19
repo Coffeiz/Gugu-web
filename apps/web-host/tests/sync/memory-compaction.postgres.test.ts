@@ -21,6 +21,7 @@ import { createMemoryCompactionStore, installMemoryCompaction } from '@gugu/sync
 import { createMemoryRecordStore, installMemoryRecords } from '@gugu/sync/memory/store'
 import { memoryFileDiff, memoryFileRecords, renderMemoryFile } from '@gugu/sync/memory/records'
 import { syncPersonalMemory, type MemoryReplica, type MemoryReplicaState } from '@gugu/sync/memory/replica'
+import { createPoolErrorTracker } from '../helpers/postgres-pool.js'
 
 const command = promisify(execFile)
 
@@ -31,24 +32,25 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
   let started = false
   let admin: Pool | undefined
   let database: string | undefined
+  const tracker = createPoolErrorTracker()
+  let failure: unknown
   try {
     const external = process.env.GUGU_WEBUI_TEST_DATABASE_URL
     if (external) {
       admin = new Pool({ connectionString: external })
+      tracker.track(admin)
       database = `gugu_memory_${randomUUID().replaceAll('-', '')}`
       await admin.query(`CREATE DATABASE "${database}"`)
       const scoped = new URL(external)
       scoped.pathname = '/' + database
       pool = new Pool({ connectionString: scoped.toString() })
-      // 清理阶段 DROP DATABASE WITH (FORCE) 会终止服务端后端，客户端可能收到迟到的 FATAL；
-      // pg 对空闲连接的 error 事件没有监听器时会把它抛成未捕获异常并让用例失败。
-      admin.on('error', () => {})
-      pool.on('error', () => {})
+      tracker.track(pool)
     } else {
       await command('initdb', ['-D', data, '-U', 'memory_test', '-A', 'trust', '--no-locale'])
       await command('pg_ctl', ['-D', data, '-l', join(root, 'postgres.log'), '-o', `-c listen_addresses='' -k ${root}`, '-w', 'start'])
       started = true
       pool = new Pool({ host: root, database: 'postgres', user: 'memory_test', port: 5432 })
+      tracker.track(pool)
     }
     const owner = randomUUID()
     const other = randomUUID()
@@ -365,12 +367,21 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
         dispatch.close()
       }
     })
+  } catch (error) {
+    failure = error
   } finally {
-    await pool?.end()
-    if (admin) {
-      try { if (database) await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`) } finally { await admin.end() }
+    tracker.beginCleanup()
+    try {
+      await pool?.end()
+      if (admin) {
+        try { if (database) await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`) }
+        finally { await admin.end() }
+      }
+    } catch (error) {
+      tracker.recordCleanupFailure(error)
     }
     if (started) await command('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop'])
     await rm(root, { recursive: true, force: true })
+    await tracker.finish(failure)
   }
 })
