@@ -3030,5 +3030,13 @@
     "productionEntry": "@gugu/core；apps/web-host/src/http/errors.ts；apps/web-host/src/app.ts",
     "keyBehavior": "PATCH workspace route passes authenticated owner, path ID, body, and response；PATCH workspace route preserves updater 400 and 404 error status/detail",
     "ci": "web-host"
+  },
+  "apps/web-host/tests/database/postgres-pool.test.ts": {
+    "domain": "database",
+    "layer": "L1",
+    "owner": "apps/web-host",
+    "productionEntry": "apps/web-host/tests/helpers/postgres-pool.ts",
+    "keyBehavior": "建库测试清理阶段只忽略管理员终止类连接错误，正常阶段与清理阶段的其余错误都会让用例失败",
+    "ci": "web-host"
   }
 }
