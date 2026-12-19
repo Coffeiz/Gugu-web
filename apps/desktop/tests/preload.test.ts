@@ -175,6 +175,9 @@ it('Preload 只暴露固定业务函数，不透传任意 channel 或 Electron �
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:search:query', ['样本'])
   await bridge.startFileDrag!('personal', '合成.txt', 'data:image/png;base64,synthetic')
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:files:start-drag', 'personal', '合成.txt', 'data:image/png;base64,synthetic')
+  const dragPaths = ['合成.txt', '资料']
+  await bridge.startFileDrag!('personal', dragPaths)
+  expect(spies.invoke).toHaveBeenLastCalledWith('gugu:files:start-drag', 'personal', dragPaths, undefined)
   await bridge.telegramGateway({ action: 'status' })
   expect(spies.invoke).toHaveBeenLastCalledWith('gugu:im:telegram', { action: 'status' })
   await bridge.agentModel({ action: 'test' })

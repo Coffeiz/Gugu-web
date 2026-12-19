@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 
 const state = vi.hoisted(() => ({
+  notices: [] as EventEmitter[],
   cursor: { x: 0, y: 0 },
   hitCursor: { x: 0, y: 0 },
   attach: new Map<string, (...args: unknown[]) => unknown>(),
@@ -66,7 +67,12 @@ class WindowStub extends EventEmitter {
 
 vi.mock('electron', () => ({
   app: { getAppPath: () => 'synthetic-app' }, nativeTheme: { shouldUseDarkColors: false },
+  Notification: class extends EventEmitter {
+    static isSupported() { return true }
+    show() { state.notices.push(this) }
+  },
   BrowserWindow: class extends WindowStub {
+    static getFocusedWindow() { return null }
     constructor(options: { parent: WindowStub; type?: string; width?: number; height?: number }) {
       super(options.parent)
       this.width = options.width ?? this.width
@@ -101,6 +107,7 @@ const uiUrl = 'gugu-desktop://app/desktop.html'
 afterEach(() => {
   vi.useRealTimers()
   state.hitCursor = { x: 0, y: 0 }
+  state.notices.length = 0
   state.windows.length = 0
   state.windowTypes.length = 0
   state.attach.clear()
@@ -695,4 +702,74 @@ it('分离窗按操作区分聊天读取和管理权限，不允许夹带其他�
     expect(allowsDesktopRequest('main', channel, forbidden)).toBe(true)
   }
   expect(allowsDesktopRequest('chat', c.remoteLogout)).toBe(false)
+})
+
+it('仅信任主窗的有效回复通知，点击后唤醒主窗并打开指定会话', async () => {
+  const main = new WindowStub()
+  await main.loadURL(uiUrl)
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+    enabled: () => false, mainWindow: () => main.asWindow() })
+  const send = state.events.get(channels.notifyReply)!
+  send(new WindowStub().sender(), 8, 'zh-CN')
+  send(main.sender(), -1, 'zh-CN')
+  expect(state.notices).toHaveLength(0)
+  send(main.sender(), 8, 'zh-CN')
+  expect(main.visible).toBe(false)
+  state.notices[0]!.emit('click')
+  expect(main.visible).toBe(true)
+  expect(main.webContents.send).toHaveBeenCalledWith(channels.openChat, 8)
+})
+
+it('通知权限仅对可信窗口开放，站内通知需授权后点击唤醒主窗并打开通知中心', async () => {
+  const main = new WindowStub()
+  await main.loadURL(uiUrl)
+  let permission: 'granted' | 'denied' | 'default' | 'unsupported' = 'default'
+  const request = vi.fn(async () => permission)
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+    enabled: () => false, mainWindow: () => main.asWindow(),
+    notificationPermission: { status: async () => permission, request } })
+  const handle = state.attach.get(channels.notificationPermission)!
+  expect(await handle(new WindowStub().sender(), 'request')).toBe('unsupported')
+  expect(request).not.toHaveBeenCalled()
+  expect(await handle(main.sender(), 'status')).toBe('default')
+  expect(await handle(main.sender(), 'request')).toBe('default')
+  expect(request).toHaveBeenCalledOnce()
+  const notify = state.events.get(channels.notifyInbox)!
+  notify(main.sender(), 'zh-CN')
+  await Promise.resolve()
+  expect(state.notices).toHaveLength(0)
+  permission = 'granted'
+  notify(main.sender(), 'zh-CN')
+  await vi.waitFor(() => expect(state.notices).toHaveLength(1))
+  state.notices[0]!.emit('click')
+  expect(main.visible).toBe(true)
+  expect(main.webContents.send).toHaveBeenCalledWith(channels.openNotifications)
+  notify(main.sender(), 42)
+  await Promise.resolve()
+  expect(state.notices).toHaveLength(1)
+})
+
+it('分离模式点击通知等待面板就绪，保留主窗最小化状态', async () => {
+  vi.useFakeTimers()
+  const main = new WindowStub()
+  await main.loadURL(uiUrl)
+  main.visible = true
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+    prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+  const attaching = state.attach.get(channels.attach)!(main.sender())
+  const ball = state.windows[0]!
+  const gesture = (action: string, x: number) => state.events.get(channels.gesture)!(ball.sender(), action, x, 350)
+  gesture('ready', 500)
+  await attaching
+  gesture('down', 500)
+  gesture('move', 1150)
+  gesture('up', 1150)
+  main.minimized = true
+  state.events.get(channels.notifyReply)!(main.sender(), 42, 'zh-CN')
+  state.notices[0]!.emit('click')
+  const panel = state.windows[1]!
+  expect(panel.webContents.send).not.toHaveBeenCalledWith(channels.openChat, 42)
+  state.events.get(channels.panelReady)!(panel.sender())
+  expect(panel.webContents.send).toHaveBeenCalledWith(channels.openChat, 42)
+  expect(main.focus).not.toHaveBeenCalled()
 })

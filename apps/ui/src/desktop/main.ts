@@ -1,3 +1,4 @@
+import { legalDocuments } from '../shared/legal'
 import { projectWindowBridge } from './projects/projectWindowBridge'
 import { installChatRuntime } from './chatRuntime'
 import { selectionDraftEvent, type SelectionDraft } from '@/components/common/selection/selectionDraft'
@@ -60,6 +61,7 @@ export async function mountDesktop() {
 
   const pinia = createPinia()
   installChatRuntime(app, pinia)
+  app.provide('gugu-legal', legalDocuments)
   app.provide(calendarSyncAccessKey, desktopCalendarSyncAccess)
   app.provide(searchAccessKey, desktopSearchAccess)
   app.provide(mailAccessKey, desktopMailAccess)

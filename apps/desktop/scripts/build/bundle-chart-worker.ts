@@ -9,6 +9,8 @@ export function bundleChartWorker(source, outfile) {
     entryPoints: [source],
     outfile,
     bundle: true,
+    minifyWhitespace: true,
+    minifySyntax: true,
     platform: 'node',
     format: 'esm',
     target: 'node26',

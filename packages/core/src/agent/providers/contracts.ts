@@ -12,6 +12,8 @@ export interface ProviderConfig {
   readonly model: string
   readonly api_format?: string
   readonly base_url?: string
+  /** 托管网关以厂商原生协议透传推理参数，网络请求仍使用网关地址。 */
+  readonly managed_reasoning?: boolean
   readonly api_key?: string
   readonly thinking?: string | null
   readonly reasoning_effort?: string

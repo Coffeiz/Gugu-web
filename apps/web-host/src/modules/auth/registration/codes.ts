@@ -1,9 +1,8 @@
-import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto'
+import { emailKey, codeDigest, safeEqual, generateRegistrationCode,
+  REGISTRATION_CODE_TTL_SECONDS, REGISTRATION_CODE_COOLDOWN_SECONDS, REGISTRATION_CODE_MAX_ATTEMPTS,
+} from '@gugu/core/email/registration'
+export { REGISTRATION_CODE_TTL_SECONDS, REGISTRATION_CODE_COOLDOWN_SECONDS, REGISTRATION_CODE_MAX_ATTEMPTS } from '@gugu/core/email/registration'
 import type { RegistrationCodeTransactionPort } from './store.js'
-
-export const REGISTRATION_CODE_TTL_SECONDS = 10 * 60
-export const REGISTRATION_CODE_COOLDOWN_SECONDS = 60
-export const REGISTRATION_CODE_MAX_ATTEMPTS = 5
 
 export interface RegistrationCodeRedisCommands {
   set(key: string, value: string, ...options: string[]): Promise<string | null>
@@ -28,26 +27,11 @@ if not current or current ~= ARGV[1] then return 0 end
 return redis.call('DEL', KEYS[1])
 `
 
-function emailKey(email: string): string {
-  return createHash('sha256').update(email, 'utf8').digest('hex')
-}
-
-function codeDigest(secret: string, email: string, code: string): string {
-  return createHmac('sha256', secret).update(`${email}\0${code}`, 'utf8').digest('hex')
-}
-
-function safeEqual(left: string | null, right: string): boolean {
-  if (!left) return false
-  const leftBytes = Buffer.from(left, 'ascii')
-  const rightBytes = Buffer.from(right, 'ascii')
-  return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes)
-}
-
 /** 注册验证的 Redis 状态、有效期和尝试次数限制。 */
 export function createRedisRegistrationCodeStore(
   redis: RegistrationCodeRedisCommands,
   secret: string,
-  generateCode: () => string = () => String(randomInt(0, 1_000_000)).padStart(6, '0'),
+  generateCode: () => string = generateRegistrationCode,
 ): RegistrationCodeStore {
   if (!secret) throw new Error('Registration code signing secret is required')
 

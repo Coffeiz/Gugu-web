@@ -36,6 +36,10 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@web/views/ResetPassword.vue'),
   },
   {
+    path: '/terms',
+    component: () => import('@web/views/Privacy.vue'),
+  },
+  {
     path: '/privacy',
     name: 'Privacy',
     component: () => import('@web/views/Privacy.vue'),

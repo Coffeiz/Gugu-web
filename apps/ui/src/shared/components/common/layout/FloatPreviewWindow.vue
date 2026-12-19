@@ -94,10 +94,10 @@
       <!-- 同目录图片左右切换 -->
       <template v-if="canNav">
         <button class="fpw-nav fpw-nav-prev" :title="t('sharedUi.previous')" @click.stop="goPrev">
-          <Icon name="action.back" :size="18" />
+          <Icon name="action.chevron-back" :size="18" />
         </button>
         <button class="fpw-nav fpw-nav-next" :title="t('sharedUi.next')" @click.stop="goNext">
-          <Icon name="action.next" :size="18" />
+          <Icon name="action.chevron-next" :size="18" />
         </button>
       </template>
     </div>
@@ -144,7 +144,7 @@ import { CLIENT_ID, filesApi } from '@/services/api'
 import { usePreviewFileWatch } from '@/composables/files/usePreviewFileWatch'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { isUnauthorizedResponse } from '@/services/authSession'
-import { isImageExt, isVideoExt, isTextExt, isOfficeExt, isCsvExt, isPreviewReloadRequested, isPreviewAffectedByFileEvent, isTextFallbackCandidate, normalizeTextBlob, previewDocumentKey, samePreviewFile, usePreviewStore } from '@/stores/preview'
+import { adjacentPreviewImage, isImageExt, isVideoExt, isTextExt, isOfficeExt, isCsvExt, isPreviewReloadRequested, isPreviewAffectedByFileEvent, isTextFallbackCandidate, normalizeTextBlob, previewDocumentKey, samePreviewFile, usePreviewStore } from '@/stores/preview'
 import { getCachedThumb, getThumb } from '@/composables/shared/useThumbCache'
 import { usePreviewBlobCache, withPreviewCacheBust as withCacheBust } from '@/composables/shared/usePreviewBlobCache'
 import { useWindowDrag } from '@/composables/core/useWindowDrag'
@@ -163,7 +163,7 @@ const props = defineProps({
   hideNativeReveal: Boolean,
   nativeState: Object as PropType<{ fullscreen: boolean; pinned: boolean }>,
 })
-const emit = defineEmits<{ close: []; reveal: []; toggleFullscreen: []; togglePin: [] }>()
+const emit = defineEmits<{ close: []; reveal: []; toggleFullscreen: []; togglePin: []; navigate: [file: PreviewFile] }>()
 const fileOpenAccess = useFileOpenAccess()
 const desktopFile = computed(() => !!fileOpenAccess && !!props.win.file.workspaceFile)
 
@@ -236,10 +236,14 @@ const _SVG_EXTS = new Set(['SVG'])
 const isVector = computed(() => _SVG_EXTS.has((props.win.file.ext ?? '').toUpperCase()))
 
 // ── 图片左右切换（同目录，来自打开时传入的 win.siblings） ─────────────────────
-const navImages = computed(() => (props.win.siblings || []).filter(f => isImageExt(f.ext)))
-const canNav    = computed(() => isImg.value && navImages.value.length > 1)
-function goPrev() { previewStore.navigate(props.win.id, -1) }
-function goNext() { previewStore.navigate(props.win.id, 1) }
+const canNav = computed(() => isImg.value && !!adjacentPreviewImage(props.win, 1))
+function navigateImage(direction: number) {
+  if (!props.nativeWindow) return previewStore.navigate(props.win.id, direction)
+  const next = adjacentPreviewImage(props.win, direction)
+  if (next) emit('navigate', next)
+}
+function goPrev() { navigateImage(-1) }
+function goNext() { navigateImage(1) }
 
 // 方向键只切最顶层窗口（同 ESC：多个预览窗同时开着，谁 z 最大谁响应）
 const _unregArrowNav = registerArrowNav({
@@ -1069,7 +1073,7 @@ onUnmounted(() => {
   pointer-events: none;   /* 隐藏时别挡住底下图片的点击/拖拽 */
   transition: opacity 0.15s, background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-.fpw-body:hover .fpw-nav { opacity: 1; pointer-events: auto; }
+.fpw-body:hover .fpw-nav, .fpw-nav:focus-visible { opacity: 1; pointer-events: auto; }
 .fpw-nav:hover {
   box-shadow:
     0 2px 14px rgba(80, 90, 110, 0.16),

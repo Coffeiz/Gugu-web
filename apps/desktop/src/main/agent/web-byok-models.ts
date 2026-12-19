@@ -52,7 +52,7 @@ export function createDesktopWebByokModels(sessions: { read(): Promise<RemoteSes
       const current = llm.find(item => item.enabled)
       return {
         defaultId: current ? prefix + current.id : platform.id,
-        items: [platform, ...llm.filter(item => item.has_value).map(item => ({ id: prefix + item.id, model: item.model || item.provider }))],
+        items: [platform, ...llm.filter(item => item.has_value).map(item => ({ id: prefix + item.id, provider: item.provider, reasoningEfforts: item.reasoningEfforts, model: item.model || item.provider }))],
       }
     },
     async selectCurrent(id: string) {

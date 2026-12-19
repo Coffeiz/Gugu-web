@@ -146,7 +146,7 @@ async function prepareSidecar() {
   if (!canRunStandalone(embeddedNode))
     throw new Error('复制后的 Node 不能独立运行，请使用官方 Node 发行版准备桌面制品')
   // 裁剪开发期文件与异平台二进制，裁剪后再生成清单，保证摘要与实际内容一致。
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' || process.platform === 'darwin') {
     const modules = join(host, 'node_modules')
     const worker = join(modules, '@gugu', 'charts', 'dist', 'worker.js')
     const bundledWorker = join(dirname(worker), 'worker.bundle.mjs')

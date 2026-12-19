@@ -94,3 +94,7 @@ Desktop 的本地 Agent 日志适配器和 Web Host 共用 `@gugu/log`。运行�
 凭据和收件箱通过系统凭据存储加密后保存在当前设备。收件箱按 Bot 和授权用户隔离，保留最近 100 条私聊文本，并从本机保存的游标继续拉取。点击「刷新」查看收件箱和连接状态。
 
 产品 tag 的自动发布会从完整 CI 的平台归档提取已验证的 Windows 安装器和 macOS DMG/ZIP，按 releaseTarget 附加到 GitHub Release。代码签名与公证仍按现有打包配置准备，详见[发布规范](../../docs/ops/release.md)。
+
+### 安装包媒体工具
+
+正式打包从校验过的源码编译精简版 FFmpeg、FFprobe 和 x264，首次编译耗时较长。macOS arm64 需要 Xcode 命令行工具与 pkg-config。Windows x64 需要 MSYS2 UCRT64，安装 make、diffutils 及 UCRT64 的 gcc、pkgconf、zlib；非默认安装位置通过 `GUGU_MSYS2_ROOT` 指定。Windows 安装器使用 NSIS 非固实 Zlib（全量 LZMA 编译超过 electron-builder 的四分钟限制），直接将文件解压到目标目录。构建期中间归档不嵌入安装包，禁止启用 /SOLID 或恢复临时目录解包。增加媒体处理功能时同步核对编解码器、容器与滤镜清单。

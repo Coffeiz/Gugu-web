@@ -1,3 +1,4 @@
+import { withChatReasoning } from '@gugu/core/providers'
 import { immediateImCommandReply, normalizeImWorkspaceArgument } from '@gugu/core/im/shortcut'
 import { runDesktopWorkspaceExtra, type DesktopWorkspaceCommands } from './workspace-command.js'
 import { cleanGreeting } from '@gugu/core/agent'
@@ -198,7 +199,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               const selection = await model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined)
               if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
               const { operation } = await host.request<{ operation: string }>('agent.sessions.compact', {
-                id, model: selection.config, modelId: selection.id, text: text.trim(), clientId: clientMessageId ?? operationId, ...(queueClaim ? { queueClaim } : {}),
+                id, model: withChatReasoning(selection.config, 'reasoningEffort' in command ? command.reasoningEffort : undefined), modelId: selection.id, text: text.trim(), clientId: clientMessageId ?? operationId, ...(queueClaim ? { queueClaim } : {}),
               })
               active.runId = operation
               if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId: operation })
@@ -208,7 +209,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
             const embedding = await resolveEmbedding?.()
             if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
             const started = await host.request<{ run_id: string; session_id?: number; user_message_id?: number; client_message_id?: string }>('agent.sessions.startRun', {
-              id, text: text.trim(), clientId: clientMessageId ?? operationId, model: selection.config, modelId: selection.id,
+              id, text: text.trim(), clientId: clientMessageId ?? operationId, model: withChatReasoning(selection.config, 'reasoningEffort' in command ? command.reasoningEffort : undefined), modelId: selection.id,
               attachments, references, ...(locale === undefined ? {} : { locale }), ...(queueClaim !== undefined ? { queueClaim } : {}), interactive: Boolean(streaming), ...(embedding ? { embedding } : {}),
             })
             const { run_id: runId } = started

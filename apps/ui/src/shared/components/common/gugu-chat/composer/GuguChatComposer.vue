@@ -112,13 +112,15 @@
           </template>
           <template #options="{ select }">
             <template v-for="(group, index) in modelGroups" :key="group.key">
-              <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ t(group.key) }}</div>
+              <div class="chat-model-section chat-model-group-title" :class="{ 'chat-model-group-title--divided': index > 0 }">{{ group.title }}</div>
               <button v-for="model in group.options" :key="model.value" type="button" class="popup-menu-item chat-composer-option"
                 :class="{ active: highlightedModel === model.value }" @click="select(model.value)">
-                <span>{{ model.label }}</span>
+                <span>{{ model.name ?? model.label }}{{ model.ordinal ? ' · ' + model.ordinal : '' }}</span>
                 <span v-if="model.free" class="chat-model-free-tag">{{ t('chatComposer.freeModel') }}</span>
               </button>
             </template>
+            <ChatEffortSlider v-if="efforts.length > 1" :key="modelKey + ':' + modelChoice"
+              v-model="effortIndex" :efforts="efforts" />
           </template>
         </SelectPopup>
         <button v-if="voiceInputAvailable" class="att-btn" @click="onStartRecord" :title="t('chat.voiceInput')" :aria-label="t('chat.voiceInput')">
@@ -139,6 +141,8 @@
 </template>
 
 <script setup lang="ts">
+import ChatEffortSlider from './ChatEffortSlider.vue'
+import { useChatReasoning } from './useChatReasoning'
 import ContextMenu from '@/components/common/overlays/ContextMenu.vue'
 import type { SelectionSnapshot } from '../../selection/selectionDraft'
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -146,6 +150,7 @@ import { useI18n } from 'vue-i18n'
 import { Node } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import SelectPopup from '@/components/common/controls/SelectPopup.vue'
+import { modelDisplayOptions } from '@/utils/modelProviders'
 import { chatCommandCatalogKey, chatModelCatalogKey } from '../conversation/chatPresentationAccess'
 import { userSkillsApi, type UserSkillItem } from '@/services/api'
 import { skillAccessKey } from '@/services/resourceAccess'
@@ -655,32 +660,36 @@ function onModelKeydown(event: KeyboardEvent) {
 const selectingModel = ref(false)
 const modelsLoaded = ref(false)
 let pendingModelSelection: Promise<boolean> | undefined
-type ModelOption = { value: string; label: string; free?: boolean }
+type ModelOption = { value: string; label: string; name?: string; ordinal?: string; free?: boolean }
 const modelCatalog = inject(chatModelCatalogKey)
 const initialCatalog = props.previewOnly ? undefined : modelCatalog?.snapshot?.(props.sessionId)
-const catalogModels = ref<ModelOption[]>(initialCatalog?.items.map(item => ({
-  value: item.id, label: item.model, free: item.free,
-})) ?? [])
+const catalogItems = ref<NonNullable<typeof initialCatalog>['items']>(initialCatalog?.items ?? [])
+const catalogModels = computed(() => modelDisplayOptions(catalogItems.value, key => t(key)).map((option, index) => ({
+  ...option, free: catalogItems.value[index]?.free, reasoningEfforts: catalogItems.value[index]?.reasoningEfforts,
+})))
 const catalogDefaultId = ref(initialCatalog?.defaultId === 'platform' ? '' : initialCatalog?.defaultId ?? '')
 const supportsServerDefault = modelCatalog?.supportsServerDefault === true
 const modelGroups = computed(() => {
   const server: ModelOption[] = supportsServerDefault ? [{ value: '', label: t('chatComposer.defaultModel') }] : []
   const cloud: typeof server = []
-  const custom: typeof server = []
+  const custom = new Map<string, typeof server>()
   for (const model of catalogModels.value) {
     const source = modelCatalog?.modelSource?.(model.value)
     if (source === 'cloud') {
       cloud.push(model)
     } else if (source === 'server') {
-      server.push({ ...model, label: t('chatComposer.defaultModel') })
+      server.push({ value: model.value, label: t('chatComposer.defaultModel') })
     } else {
-      custom.push(model)
+      const title = model.providerLabel || t('chatComposer.customModels')
+      const options = custom.get(title) ?? []
+      options.push(model)
+      custom.set(title, options)
     }
   }
   return [
-    { key: 'chatComposer.cloudModels', options: cloud },
-    { key: 'chatComposer.serverModels', options: server },
-    { key: 'chatComposer.customModels', options: custom },
+    { key: 'cloud', title: t('chatComposer.cloudModels'), options: cloud },
+    { key: 'server', title: t('chatComposer.serverModels'), options: server },
+    ...Array.from(custom, ([title, options]) => ({ key: 'custom:' + title, title, options })),
   ].filter(group => group.options.length)
 })
 const modelOptions = computed(() => modelGroups.value.flatMap(group => group.options))
@@ -726,6 +735,10 @@ const modelChoice = computed({
     })()
   },
 })
+const { options: efforts, index: effortIndex, effortFor, captureDraft } = useChatReasoning(
+  () => modelAccount.value, () => props.sessionId,
+  () => catalogModels.value.find(item => item.value === modelChoice.value), key => t(key),
+)
 const draftModelId = ref<string>()
 let modelLoadRevision = 0
 async function refreshModels() {
@@ -741,7 +754,7 @@ async function refreshModels() {
     function applyCatalog(catalog: typeof result) {
       if (revision !== modelLoadRevision || key !== modelKey.value) return false
       catalogDefaultId.value = storedId === 'platform' ? '' : storedId ?? catalog.defaultId ?? ''
-      catalogModels.value = catalog.items.map(item => ({ value: item.id, label: item.model, free: item.free }))
+      catalogItems.value = catalog.items
       modelsLoaded.value = true
       return true
     }
@@ -764,7 +777,7 @@ watch([modelAccount, modelKey], ([account], [previousAccount]) => {
   // 同一账号切换会话时保留按钮和上次标签，直到当前会话的模型读取完成。
   if (account !== previousAccount) {
     catalogDefaultId.value = ''
-    catalogModels.value = []
+    catalogItems.value = []
   }
   void refreshModels()
 })
@@ -780,6 +793,7 @@ onUnmounted(() => {
 })
 
 defineExpose({
+  effortFor, captureDraft,
   pendingModelSelection: () => pendingModelSelection,
   draftModelId: () => draftModelId.value,
   saveDraftModel: (sessionId: number, id: string) => modelCatalog?.select(sessionId, id === 'platform' ? null : id),
@@ -1060,6 +1074,7 @@ defineExpose({
 <style scoped src="../../controls/model-menu.css"></style>
 
 <style scoped>
+
 .chat-model-free-tag {
   margin-inline-start: auto;
   flex: none;

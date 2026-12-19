@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Checkbox from '@/components/common/controls/Checkbox.vue'
+import LegalLinks from '@/components/common/auth/LegalLinks.vue'
 import ProfileMembershipCredits from '@/components/common/profile/ProfileMembershipCredits.vue'
 import { callDesktopBridge } from '@desktop/bridge/bridge'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -166,6 +168,7 @@ async function login() {
 }
 
 function showRegistration(show: boolean) {
+  accepted.value = false
   registering.value = show
   error.value = ''
   password.value = confirmPassword.value = ''
@@ -197,7 +200,9 @@ async function sendCode() {
   }
 }
 
+const accepted = ref(false)
 async function register() {
+  if (!accepted.value) return
   const address = serverAddress.value
   if (busy.value || codeSending.value || !canRegister.value) return
   const fields = { username: username.value.trim(), email: email.value.trim(), password: password.value, confirmPassword: confirmPassword.value }
@@ -352,6 +357,9 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
         <span class="pm-field-name">{{ t('auth.confirmPassword') }}</span>
         <input v-model="confirmPassword" class="form-input" type="password" autocomplete="new-password" maxlength="128" required :disabled="busy" :aria-label="t('auth.confirmPassword')" />
       </div>
+      <Checkbox v-if="registering" v-model="accepted" :disabled="busy" class="desktop-agreement">
+        <LegalLinks desktop inline />
+      </Checkbox>
       <div :class="props.inDialog ? 'app-card-actions' : 'account-actions'">
         <label v-if="!registering" class="account-remember">
           <input v-model="rememberPassword" type="checkbox" :disabled="busy" />
@@ -364,7 +372,7 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
           <ActionButton v-else fit variant="secondary" :disabled="busy || discovering || !canRegister" @click="showRegistration(true)">
             {{ t('auth.register') }}
           </ActionButton>
-          <ActionButton class="account-submit" :class="{ 'account-submit--login': !registering }" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && !canRegister)">
+          <ActionButton class="account-submit" :class="{ 'account-submit--login': !registering }" fit type="submit" :disabled="busy || discovering || !capabilities || (registering && (!canRegister || !accepted))">
             <i v-if="!registering && !busy" class="ri-login-circle-line account-submit-icon" aria-hidden="true" />
             <span>{{ t(registering ? (busy ? 'auth.registering' : 'auth.register') : (busy ? 'auth.loggingIn' : 'auth.login')) }}</span>
           </ActionButton>
@@ -375,6 +383,7 @@ const loadCreditBalances = () => callDesktopBridge(bridge => bridge.remoteCredit
 </template>
 
 <style scoped>
+.desktop-agreement { font-size: 13px; color: var(--text-secondary); }
 .account-remember { display: inline-flex; align-items: center; gap: var(--space-xs); margin-inline-end: auto; font-size: var(--font-size-sm); }
 .account-panel--dialog { padding: 0; border: 0; }
 .account-server-choice { min-width: 0; border: 0; padding: 0; margin: 0; }

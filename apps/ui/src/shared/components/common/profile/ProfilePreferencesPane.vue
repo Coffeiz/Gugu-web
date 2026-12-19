@@ -96,22 +96,6 @@
         <div class="pm-style-group"><button class="pm-style-chip" :class="{ active: prefsStore.calendarDoneMode === 'done' }" @click="prefsStore.saveCalendarDoneMode('done')">{{ t('preferences.byCompleted') }}</button><button class="pm-style-chip" :class="{ active: prefsStore.calendarDoneMode === 'deadline' }" @click="prefsStore.saveCalendarDoneMode('deadline')">{{ t('preferences.byDeadline') }}</button></div>
       </div>
     </div>
-    <div v-if="!saas" class="pm-sep"></div>
-    <div v-if="!saas" class="pm-section" :inert="Boolean(desktop)">
-      <div class="pm-section-label">{{ t('preferences.notifications') }}</div>
-      <div class="pm-field-row">
-        <div class="pm-field-desc"><span class="pm-field-name">{{ t('preferences.deadlineNotice') }}</span><span class="pm-field-hint">{{ t('preferences.deadlineNoticeHint') }}</span></div>
-        <div class="pm-coming">{{ t('preferences.unavailable') }}</div>
-      </div>
-      <div class="pm-field-row">
-        <div class="pm-field-desc"><span class="pm-field-name">{{ t('subscriptionUi.preferenceLabel') }}</span><span class="pm-field-hint">{{ t('subscriptionUi.hint') }}</span></div>
-        <ToggleSwitch
-          :model-value="!!authStore.user?.emailSubscribed"
-          :aria-label="t('subscriptionUi.preferenceLabel')"
-          @update:model-value="onEmailSubscriptionChange"
-        />
-      </div>
-    </div>
   </div>
 </template>
 
@@ -224,10 +208,6 @@ async function onTimezoneChange(value: string) {
   try { setUserTimezone((await desktop.updateAppearance({ timezone: value || null })).timezone) }
   catch { showAppError(t('desktopSettings.saveTimezoneFailed')) }
   finally { timezoneSaving.value = false }
-}
-
-function onEmailSubscriptionChange(value: boolean) {
-  void authStore.updateProfilePreference({ emailSubscribed: value }, 'emailSubscribed')
 }
 </script>
 

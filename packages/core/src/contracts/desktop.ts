@@ -498,7 +498,7 @@ export type DesktopAgentSessionCommand =
   | { action: 'queue'; operationId?: string; queueAction: 'release'; queueId: string; sessionId: number; key: number; claimToken: string }
   | { action: 'queue'; operationId?: string; queueAction: 'steer'; queueId: string; sessionId: number; key: number; expectedRunId: string }
   | { action: 'check-send-credits'; id?: number; modelId?: string }
-  | { action: 'send'; stream?: boolean; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
+  | { action: 'send'; stream?: boolean; reasoningEffort?: string; id: number; text: string; locale?: 'zh-CN' | 'ja-JP' | 'en-US'; modelId?: string; clientMessageId?: string; attachments?: string[]; references?: DesktopAgentChatReference[]; queueClaim?: { key: number; token: string }; operationId: string }
 
 export interface DesktopAgentModelOptions {
   contextTokens?: number
@@ -514,7 +514,7 @@ export interface DesktopAgentModelOptions {
 export interface DesktopAgentModel extends DesktopAgentModelOptions { baseUrl: string; model: string; provider: string; apiFormat: string }
 export interface DesktopAgentModelEntry extends DesktopAgentModel { id: string }
 export interface DesktopChatModelList {
-  items: Array<{ id: string; model: string; free?: boolean }>
+  items: Array<{ id: string; model: string; provider?: string; free?: boolean; reasoningEfforts?: string[] }>
   defaultId: string | null
   refreshing?: true
 }
@@ -523,6 +523,10 @@ type DesktopAgentModelDraft = DesktopAgentModel & { apiKey: string }
 export type DesktopAgentMediaDimension = 'image' | 'audio' | 'video'
 export interface DesktopAgentMediaResult { dim: DesktopAgentMediaDimension; supported: boolean | null; status: number; detail: string }
 export interface DesktopAgentModelCapabilities {
+  provider_models?: string[]
+  model_ref?: string
+  context_limit?: number
+  output_limit?: number
   default_base_url: string
   default_base_urls: Record<string, string>
   reasoning_modes: readonly string[]
@@ -634,7 +638,7 @@ export interface DesktopBridge {
     progress: (percent: number) => void,
   ): Promise<DesktopReply<{ retained: number }>>
   files(command: DesktopFileCommand): Promise<DesktopReply<unknown>>
-  startFileDrag?(directoryId: DesktopFileDirectory, path: string, preview?: string): Promise<DesktopReply<null>>
+  startFileDrag?(directoryId: DesktopFileDirectory, path: string | string[], preview?: string): Promise<DesktopReply<null>>
   mail(command: import('@gugu/email/contracts').MailCommand | import('@gugu/email/contracts').MailOAuthCommand): Promise<DesktopReply<unknown>>
   resources(command: DesktopResourceCommand): Promise<DesktopReply<unknown>>
   scheduleTask(command: DesktopScheduleCommand): Promise<DesktopReply<DesktopScheduleResult>>

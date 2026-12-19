@@ -55,7 +55,7 @@
       :inert="!open"
       ref="windowRef"
       @click.capture="onChatMailLink"
-      :class="{ 'chat-window--standalone': standalone }"
+      :class="{ 'chat-window--standalone': standalone, 'chat-window--compact': !standalone && !expanded }"
       :tabindex="standalone ? -1 : undefined"
       :window-style="standalone ? { zIndex: chatZ } : windowStyle" :expanded="expanded" :resizing="resizing"
       :owner-z="chatZ"
@@ -396,9 +396,15 @@ function onChatMailLink(event: MouseEvent) {
   })
 }
 
+async function openReply(id: number) {
+  if (!open.value) await openFromFab()
+  raiseChat()
+  await loadSession(id)
+}
+
 async function openFromFab(handoff?: ChatHandoff) {
-  if (open.value) return
-  chatHandoff.value = false
+  const wasOpen = open.value
+  if (!wasOpen) chatHandoff.value = false
   if (handoff) {
     if (handoff.session !== sessionId.value) {
       if (handoff.session === null) await newSession()
@@ -409,11 +415,15 @@ async function openFromFab(handoff?: ChatHandoff) {
       inputReferences.value = handoff.references
     }
   }
-  openInLastMode()
-  if (handoff) expanded.value = handoff.expanded
-  if (expanded.value) void fetchSessions()
-  props.trackChatEvent?.('chat_open')
-  await restoreWindowScrollPosition(handoff?.session === sessionId.value ? handoff?.scrollAnchor : undefined)
+  if (!wasOpen) {
+    openInLastMode()
+    if (handoff) expanded.value = handoff.expanded
+    if (expanded.value) void fetchSessions()
+    props.trackChatEvent?.('chat_open')
+  } else if (handoff?.expanded !== undefined) {
+    expanded.value = handoff.expanded
+  }
+  if (!wasOpen || handoff) await restoreWindowScrollPosition(handoff?.session === sessionId.value ? handoff?.scrollAnchor : undefined)
 }
 
 function closeForHandoff(save: (state: ChatHandoff) => void) {
@@ -484,7 +494,7 @@ function onSelectionDraft(event: Event) {
 onMounted(() => window.addEventListener(selectionDraftEvent, onSelectionDraft))
 onUnmounted(() => window.removeEventListener(selectionDraftEvent, onSelectionDraft))
 
-defineExpose({ finishNativeResize, openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
+defineExpose({ openReply, finishNativeResize, openFromFab, closeChat, closeForHandoff, receiveDroppedReference, receiveFabReferences, receiveSelectionDraft, onReferenceClick, openChatObject })
 const emit = defineEmits<{ visibility: [open: boolean]; entered: []; left: []; presentation: [expanded: boolean] }>()
 
 const resolveRuntimeReferences = useRuntimeReferenceResolver()
@@ -673,7 +683,8 @@ const conversation = useChatConversation({
   refreshAfterTools,
   trackMessageSent: props.trackMessageSent,
   onAutomaticModeCommand: () => refreshAutomaticMode().catch(() => {}),
-  playIncomingMessageSfx: (id, runId) => playIncomingMessageSfx(runId, id === sessionId.value, props.standalone),
+  playIncomingMessageSfx: (id, runId) => playIncomingMessageSfx(runId, id === sessionId.value, id,
+    () => void openReply(id), props.standalone),
   onSyncSmallH,
   onQueuePersistenceError: () => showAppError(t('chatUi.pendingQueuePersistFailed')),
   onQueueDispatchError: () => showAppError(t('chatUi.networkError')),
@@ -878,7 +889,7 @@ watch(isTypingText, v => {
   if (v) { fabJumping.value = true; setTimeout(() => { fabJumping.value = false }, 350) }
 })
 
-const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(props)
+const { copiedId, downloadFile, openFileFromChat, copyMsg } = useChatMessageActions(props, () => messages.value)
 
 watch([open, expanded], ([visible, expandedMode]) => {
   if (props.standalone && visible) emit('presentation', expandedMode)

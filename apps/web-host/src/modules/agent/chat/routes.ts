@@ -11,6 +11,7 @@ import { parseRequestInteger } from '../../../http/request.js'
 const chatBody = z.object({
   message: z.string(),
   client_message_id: agentChatClientMessageIdSchema.nullish(),
+  reasoning_effort: z.string().min(1).max(24).optional(),
   credential_id: z.number().int().positive().max(2147483647).nullable().optional(),
   locale: agentChatLocaleSchema.nullish(),
   session_id: z.number().int().safe().nullish(),

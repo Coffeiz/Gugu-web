@@ -49,7 +49,7 @@ releases/v<版本>/manifest.json
 releases/v<版本>/<GitHub Release 附件名>
 ```
 
-索引字段为 `schema: 1`、`channel`、`versions`（版本号不带 v）。清单字段为 `schema: 1`、`channel`、`version`、`files`。每个文件包含 `name`、字节数 `size`、小写十六进制 `sha256`。新增平台须同步更新发布收集规则、清单校验和测试。摘要用于检查文件完整性，发布者身份由平台签名或独立可信审批确认。
+索引字段为 `schema: 1`、`channel`、`versions`（版本号不带 v）。桌面单端和历史清单字段为 `schema: 1`、`channel`、`version`、`files`。每个文件包含 `name`、字节数 `size`、小写十六进制 `sha256`。新增平台须同步更新发布收集规则、清单校验和测试。摘要用于检查文件完整性，发布者身份由平台签名或独立可信审批确认。
 
 - [桌面端](../../apps/desktop/src/main/updater/README.md) 使用 HTTPS 静态目录和 Electron 原生 YAML、blockmap 协议，校验 SHA-512。主进程管理代理、下载、安装确认与退出。开发测试模式只下载校验。
 - [WebHost 宿主工具](../../apps/web-host/scripts/update/README.md) 使用独立批准的补丁清单 SHA-256，要求 zstd 支持 `--patch-from`。基线和目标归档上限均为 1 GiB。`restore` 回调只在还原文件通过校验后运行，回调结束即清理临时目录。Docker 导入、备份和回滚由宿主工具与部署脚本负责。
@@ -65,4 +65,6 @@ SaaS 从公开 R2 渠道索引中选取各平台最近的完整发布，读取�
 
 根据容器内 Node 的 `process.arch` 将 x64 和 arm64 映射为 `linux/amd64` 和 `linux/arm64`。宿主机系统不参与判断。未支持的架构禁用版本发现。版本 API 的 `platform` 使用 Docker 平台名。
 
-新版本归档名为 `gugu-web-v<版本>-linux-<架构>.tar`，必须同时提供两个架构的 tar 和对应的 `.sigstore.json` 文件。旧版无架构名的归档只匹配 AMD64。两个架构共用渠道保留名额，差分补丁须使用同架构的原始归档制作。
+包含 Web Host 的发布使用 `schema: 2`，增加 `image` 字段，记录固定的 GHCR 和 Docker Hub 仓库、双架构平台列表和同一个 SHA-256 索引摘要。`files` 只列桌面附件，单独发布 Web Host 时为空。R2 保存发现元数据，镜像从仓库按摘要拉取，部署前核验 Cosign 签名。先更新 SaaS 发现服务再发布新格式。
+
+历史清单继续按架构提供归档，旧版无架构名的归档只匹配 AMD64。离线差分须保留同架构首次交付的原始归档。

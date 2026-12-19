@@ -25,7 +25,7 @@ export type AgentChatScheduling = { mode: 'direct' } | {
    * 解析范围版本，使队列材料绑定本次真实模型/凭据/权限快照。
    */
   accessVersion: string | ((identity: RunIdentity) => Promise<string>)
-  pin?(identity: RunIdentity, credentialId?: number | null): Promise<RunModelPin & { accessVersion: string }>
+  pin?(identity: RunIdentity, credentialId?: number | null, effort?: string): Promise<RunModelPin & { accessVersion: string }>
   ttlSeconds: number
 }
 
@@ -55,6 +55,7 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
     const key = input.client_message_id ? agentChatReceiptKey(ownerId, input.session_id, input.client_message_id, {
       message: input.message, greeting: input.greeting?.trim() || null,
       attachments: input.attachments ?? [], references: input.references ?? [],
+      ...(input.reasoning_effort && { effort: input.reasoning_effort }),
       credential: input.credential_id ?? null, locale: input.locale ?? null,
       queue: input.pending_queue_id ?? null, queueItem: input.pending_queue_item_key ?? null,
       interaction: input.interaction_prompt_id ?? null, interactionEvent: input.interaction_event_id ?? null,
@@ -119,7 +120,7 @@ export function createPostgresAgentChatPreparation(pool: Pick<Pool, 'connect'>, 
       )).rows[0]?.model_id
       const credential = input.credential_id !== undefined ? input.credential_id
         : storedModel === 'platform' ? null : storedModel == null ? undefined : Number(storedModel)
-      const pin = await scheduling.pin?.(identity, credential)
+      const pin = await scheduling.pin?.(identity, credential, input.reasoning_effort)
       if (credential !== undefined && !pin) throw new Error('指定凭据无法绑定到运行')
       if (isNew && input.credential_id !== undefined) await client.query(
         'UPDATE conversation_sessions SET model_id=$3 WHERE id=$1 AND user_id=$2',

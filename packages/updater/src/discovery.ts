@@ -52,17 +52,32 @@ export function httpsOrigin(address: string) {
   return url.origin
 }
 
-export interface ReleaseInfo {
+// 仅接受已核验为同一多架构索引的两个固定仓库。
+export function webImage(digest: string) {
+  if (typeof digest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(digest)) throw Error('镜像摘要无效')
+  return { digest, platforms: webPlatforms, ghcr: 'ghcr.io/coffeiz/gugu-web', dockerhub: 'docker.io/coffeiz/gugu-web' }
+}
+
+export function parseWebImage(input: unknown) {
+  if (!input || typeof input !== 'object') throw Error('缺少镜像信息')
+  const image = input as ReturnType<typeof webImage>
+  const expected = webImage(image.digest)
+  if (image.ghcr !== expected.ghcr || image.dockerhub !== expected.dockerhub ||
+    JSON.stringify(image.platforms) !== JSON.stringify(webPlatforms)) throw Error('镜像来源或平台不匹配')
+  return expected
+}
+
+export type ReleaseInfo = {
   product: string
   channel: Channel
   platform: ReleasePlatform
   version: string
-  download_url: string
   published_at: string | null
   release_notes: string
-  sha256: string
-  size: number
-}
+} & (
+  | { image: ReturnType<typeof webImage>; download_url?: never; sha256?: never; size?: never }
+  | { image?: never; download_url: string; sha256: string; size: number }
+)
 
 export async function latestRelease(origin: string, platform: ReleasePlatform, channel: Channel, request = fetch) {
   const { product } = releaseTarget(platform)
@@ -74,10 +89,16 @@ export async function latestRelease(origin: string, platform: ReleasePlatform, c
   if (response.status !== 200) throw Error('版本查询失败')
   const data = await response.json() as ReleaseInfo
   if (!data || typeof data.version !== 'string' || data.product !== product || data.platform !== platform || data.channel !== channel ||
-    releaseChannel(data.version) !== channel || !Number.isSafeInteger(data.size) || data.size <= 0 ||
-    typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256) ||
+    releaseChannel(data.version) !== channel ||
     typeof data.release_notes !== 'string' || data.release_notes.length > 32000 ||
-    (data.published_at !== null && (typeof data.published_at !== 'string' || !Number.isFinite(Date.parse(data.published_at)))) ||
+    (data.published_at !== null && (typeof data.published_at !== 'string' || !Number.isFinite(Date.parse(data.published_at)))))
+    throw Error('版本信息无效')
+  if ('image' in data) {
+    if (product !== 'web-host' || 'download_url' in data || 'size' in data || 'sha256' in data) throw Error('镜像版本信息无效')
+    return { ...data, image: parseWebImage(data.image) }
+  }
+  if (!Number.isSafeInteger(data.size) || data.size <= 0 ||
+    typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256) ||
     !releaseFiles(platform, data.version).some(name =>
       data.download_url === httpsOrigin(new URL(data.download_url).origin) + '/releases/v' + data.version + '/' + name))
     throw Error('版本信息无效')

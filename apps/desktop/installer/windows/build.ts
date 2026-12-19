@@ -44,6 +44,9 @@ export async function configureWindowsInstaller(input: {
       seaConfig.win.signExecutable = true
       seaConfig.win.publisherName = process.env.GUGU_DESKTOP_WIN_PUBLISHER
     }
+    // 只跳过构建期归档压缩。全局 store 会连带关闭 NSIS 自身的压缩。
+    const previousLevel = process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+    process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL = '0'
     await build({
       prepackaged,
       targets: createTargets([Platform.WINDOWS], 'nsis', arch),
@@ -81,7 +84,7 @@ export async function configureWindowsInstaller(input: {
           if (!readFileSync(packedManifest).equals(readFileSync(builtManifest)))
             throw new Error('Windows 安装包的 Core 与本次构建不一致')
           if (arch === 'x64') {
-            for (const file of ['ffmpeg.exe', 'ffprobe.exe', 'LICENSE', 'README.txt', 'SOURCE.txt']) {
+            for (const file of ['ffmpeg.exe', 'ffprobe.exe', 'LICENSE', 'LICENSE-x264', 'build-source.ts', 'SOURCE.txt']) {
               const packed = readFileSync(join(appOutDir, 'resources', 'media-tools', file))
               if (!packed.equals(readFileSync(join(desktopRoot, 'resources', 'media-tools', 'win32', arch, file))))
                 throw new Error('Windows 安装包的媒体工具与本次构建不一致')
@@ -91,16 +94,18 @@ export async function configureWindowsInstaller(input: {
         },
       },
       publish: 'never',
-      effectiveOptionComputed: ([defines]: [Record<string, string | null>]) => {
-        if (!Object.hasOwn(defines, 'ZIP_COMPRESSION'))
-          throw new Error('Windows 安装器的中间归档必须使用 ZIP')
+      effectiveOptionComputed: ([defines, commands]: [Record<string, string | null>, Record<string, string>]) => {
         if (!packedDirectory) throw new Error('Windows 安装器缺少已打包的应用目录')
-        // 从安装器直接写入目标目录，跳过临时 ZIP 的写入和解压。
+        // 普通构建的 ZIP 和签名更新构建的 7z 都只用于构建期，安装时直接逐文件写入目标目录。
         defines.APP_BUILD_DIR = packedDirectory
-        // ZIP 不嵌入安装器，保留空间估算参数，移除未使用的归档路径。
-        delete defines[arch === 'arm64' ? 'APP_ARM64' : 'APP_64']
+        for (const key of ['APP_64', 'APP_ARM64', 'APP_32']) delete defines[key]
+        // 禁止 /SOLID，避免 NSIS 先解压到临时文件再复制到安装目录。
+        commands.SetCompressor = 'zlib'
         return false
       },
+    }).finally(() => {
+      if (previousLevel === undefined) delete process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL
+      else process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL = previousLevel
     })
     builtWindowsInstaller = true
   }

@@ -1,4 +1,8 @@
 export const chatFabChannels = {
+  notifyReply: 'gugu:chat-fab:notify-reply',
+  notifyInbox: 'gugu:chat-fab:notify-inbox',
+  notificationPermission: 'gugu:chat-fab:notification-permission',
+  openNotifications: 'gugu:chat-fab:open-notifications',
   attach: 'gugu:chat-fab:attach',
   dropReferences: 'gugu:chat-fab:drop-references',
   droppedReferences: 'gugu:chat-fab:dropped-references',

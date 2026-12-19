@@ -186,7 +186,13 @@ function closeAll() { settingsOpen.value = false }
 
 onMounted(() => {
   navigator.serviceWorker?.addEventListener('message', handlePushClick)
+  window.addEventListener('gugu:open-notifications', openNotifications)
   document.addEventListener('click', closeAll)
+})
+onUnmounted(() => {
+  navigator.serviceWorker?.removeEventListener('message', handlePushClick)
+  window.removeEventListener('gugu:open-notifications', openNotifications)
+  document.removeEventListener('click', closeAll)
 })
 watch(() => liveStore.resourceEvent, (event) => {
   if (event?.resource === 'terminals' && event.operation === 'refresh') {
@@ -202,8 +208,6 @@ onMounted(() => {
   window.addEventListener('scroll', updateSettingsPosition, true)
 })
 onUnmounted(() => {
-  navigator.serviceWorker?.removeEventListener('message', handlePushClick)
-  document.removeEventListener('click', closeAll)
   window.removeEventListener('focus', refreshTerminalVisibility)
   window.removeEventListener('resize', updateSettingsPosition)
   window.removeEventListener('scroll', updateSettingsPosition, true)

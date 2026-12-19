@@ -45,7 +45,7 @@
 
   <div class="modal-field">
     <label>{{ t('adminLlmUi.modelName') }}</label>
-    <ModelPicker v-model="draft.model" :models="modelOptions" :open="modelMenuOpen" :loading="modelLoading" :error="modelError" placeholder="qwen-max" @open="$emit('open-model-menu')" @fetch="$emit('fetch-model-list')" @close="$emit('close-model-menu')" @select="$emit('select-model', $event)" />
+    <ModelPicker v-model="draft.model" :models="modelOptions" :offline-models="capabilitySnapshot?.provider === draft.provider ? capabilitySnapshot?.provider_models : []" :open="modelMenuOpen" :loading="modelLoading" :error="modelError" placeholder="qwen-max" @open="$emit('open-model-menu')" @fetch="$emit('fetch-model-list')" @close="$emit('close-model-menu')" @select="$emit('select-model', $event)" />
   </div>
 
   <div class="modal-field-row">

@@ -166,15 +166,22 @@ export function pruneSidecarHost(host, platform = process.platform, arch = proce
   const pdfjsBuild = join(nodeModules, 'pdfjs-dist', 'build')
   if (existsSync(pdfjsBuild)) remove(pdfjsBuild, stats)
 
-  // 服务端通过 mermaid.core.mjs 加载，保留其模块和分块，仅删除浏览器独立包。
-  for (const name of ['mermaid.js', 'mermaid.min.js']) {
-    const browserBundle = join(nodeModules, 'mermaid', 'dist', name)
-    if (existsSync(browserBundle)) remove(browserBundle, stats)
+  // 图表使用打包后的 Worker。MathJax 从 node-main 按需加载 TeX、SVG 及 SVG 字形分块。
+  const unused = [
+    'cytoscape-fcose/demo',
+    'mathjax/output/chtml', 'mathjax/output/chtml.js',
+    ...['cjs', 'mjs', 'chtml', 'chtml.js', 'tex-mml-chtml-mathjax-newcm.js', 'tex-mml-svg-mathjax-newcm.js']
+      .map(name => '@mathjax/mathjax-newcm-font/' + name),
+  ]
+  const math = join(nodeModules, 'mathjax')
+  if (existsSync(math)) {
+    for (const file of readdirSync(math)) {
+      if (/^(?:tex|tex-mml|mml)-(?:chtml|svg)(?:-nofont)?\.js$/.test(file)) unused.push('mathjax/' + file)
+    }
   }
-  // Sidecar 的代码高亮只使用 JS 模块。浏览器主题和 Sass 源码由前端单独构建。
-  for (const name of ['styles', 'scss']) {
-    const browserThemes = join(nodeModules, 'highlight.js', name)
-    if (existsSync(browserThemes)) remove(browserThemes, stats)
+  for (const name of unused) {
+    const path = join(nodeModules, name)
+    if (existsSync(path)) remove(path, stats)
   }
 
   const after = directorySize(host)

@@ -32,7 +32,7 @@ export function createWebAgentRunLifecycle(options: {
   redisUrl: string
   dispatchTtlSeconds: number
   accessVersion(identity: RunIdentity): Promise<string>
-  pin?(identity: RunIdentity, credentialId?: number | null): Promise<RunModelPin & { accessVersion: string }>
+  pin?(identity: RunIdentity, credentialId?: number | null, effort?: string): Promise<RunModelPin & { accessVersion: string }>
   reconstruct: ReturnType<typeof import('./reconstruct.js').createWebAgentReconstructor>
   reconstructChild?: ReturnType<typeof import('./reconstruct.js').createWebAgentReconstructor>
   project(event: import('@gugu/core/agent').RunEvent): Promise<readonly import('../chat/routes.js').AgentChatEvent[]>

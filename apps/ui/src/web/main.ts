@@ -1,3 +1,4 @@
+import { legalDocuments } from '../shared/legal'
 import { installMailLinks, openMailComposer } from '@/api/mailLinks'
 import { calendarSyncAccessKey } from '@/services/calendarSyncAccess'
 import { webCalendarSyncAccess } from './calendarSyncAccess'
@@ -49,6 +50,7 @@ app.provide(pathFileAccessKey, pathFilesApi)
 app.provide(scheduleAccessKey, webScheduleAccess)
 app.provide(projectAccessKey, webProjectAccess)
 app.provide(mindAccessKey, webMindAccess)
+app.provide('gugu-legal', legalDocuments)
 app.use(createPinia())
 app.use(i18n)
 app.use(router)

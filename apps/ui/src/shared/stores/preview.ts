@@ -9,16 +9,25 @@ import type { LiveEventPayload } from '@/types/live-events'
 import type { PathFileRef } from '@/services/api'
 
 // 预览窗口也承载聊天附件等非库文件，故用 Partial<FileMeta>（只需 filePath/ext，其余按需）
-export type PreviewFile = Partial<FileMeta> & { virtualKey?: string; workspaceFile?: PathFileRef; chatLibraryPath?: string; readContent?: () => Promise<Blob>; contentUrl?: string }
+export type PreviewFile = Partial<FileMeta> & { galleryIndex?: number; virtualKey?: string; workspaceFile?: PathFileRef; chatLibraryPath?: string; readContent?: () => Promise<Blob>; contentUrl?: string }
 
-export const openPlatformPreviewKey: InjectionKey<(file: PreviewFile) => boolean> = Symbol()
+export const openPlatformPreviewKey: InjectionKey<(file: PreviewFile, siblings: PreviewFile[] | null) => boolean> = Symbol()
 
 export function samePreviewFile(left: PreviewFile, right: PreviewFile): boolean {
+  if (left.galleryIndex != null || right.galleryIndex != null) return left.galleryIndex === right.galleryIndex
   if (left.workspaceFile || right.workspaceFile)
     return left.workspaceFile?.directoryId === right.workspaceFile?.directoryId
       && left.workspaceFile?.relativePath === right.workspaceFile?.relativePath
   if (left.attach_id || right.attach_id) return left.attach_id === right.attach_id
+  if (left.chatLibraryPath || right.chatLibraryPath) return left.chatLibraryPath === right.chatLibraryPath
   return left.filePath === right.filePath && left.virtualKey === right.virtualKey
+}
+
+export function adjacentPreviewImage(window: Pick<PreviewWindow, 'file' | 'siblings'>, direction: number): PreviewFile | undefined {
+  const images = window.siblings.filter(file => file.galleryIndex != null || isImageExt(file.ext) || isSvgMime(file.mimeType))
+  const index = images.findIndex(file => samePreviewFile(file, window.file))
+  if (index < 0 || images.length < 2) return
+  return images[(index + direction + images.length) % images.length]
 }
 
 export function previewDocumentKey(file: PreviewFile | null | undefined): string | undefined {
@@ -122,7 +131,7 @@ export const usePreviewStore = defineStore('preview', () => {
       void useAudioStore().play(f, siblings ?? [])
       return
     }
-    if (openPlatformPreview?.(f)) return
+    if (openPlatformPreview?.(f, siblings)) return
 
     // Office（前端 HTML 渲染）与图片/视频/文本一样走浮动窗口；抽屉留给 PDF。
     if (isOfficeExt(f.ext)) {
@@ -211,12 +220,9 @@ export const usePreviewStore = defineStore('preview', () => {
   // 到边界后循环（体验上更顺手，跟大多数看图软件一致）。siblings 不足 2 张图时静默不动。
   function navigate(id: number, dir: number) {
     const w = windows.value.find(w => w.id === id)
-    if (!w || !w.siblings?.length) return
-    const imgs = w.siblings.filter(f => isImageExt(f.ext) || isSvgMime(f.mimeType))
-    const current = w.file.filePath ?? w.file.virtualKey
-    const curIdx = imgs.findIndex(f => (f.filePath ?? f.virtualKey) === current)
-    if (curIdx === -1 || imgs.length < 2) return
-    w.file = imgs[(curIdx + dir + imgs.length) % imgs.length]
+    if (!w) return
+    const next = adjacentPreviewImage(w, dir)
+    if (next) w.file = next
   }
 
   function closeWindow(id: number) {

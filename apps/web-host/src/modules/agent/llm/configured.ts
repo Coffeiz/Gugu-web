@@ -94,10 +94,10 @@ export async function createConfiguredWebAgentProviderBinding(options: {
     return binding.bind(...args)
   }
   return {
-    async pin(identity: RunIdentity, credentialId?: number | null) {
+    async pin(identity: RunIdentity, credentialId?: number | null, effort?: string) {
       let bound: Awaited<ReturnType<typeof binding.bind>> | undefined
       try {
-        bound = await bind(identity, new AbortController().signal, undefined, credentialId)
+        bound = await bind(identity, new AbortController().signal, undefined, credentialId, effort)
         return { accessVersion: bound.contextScopeKey, modelIdentity: bound.modelIdentity, accessScopeHash: bound.accessScopeHash }
       } finally { policies.delete(runKey(identity)); bound?.release() }
     },

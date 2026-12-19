@@ -24,7 +24,7 @@ export function consumers() {
 export function plan(mode: string, changes: string[], graph = consumers()) {
   if (!['quick','full','package'].includes(mode)) throw Error('未知 CI 类型')
   const selected = new Set(['quality'])
-  let installers = mode === 'package' || !changes.length
+  let runAll = mode !== 'quick' || !changes.length
   const seen = new Set<string>()
   function visit(root: string) {
     if (seen.has(root)) return
@@ -35,7 +35,7 @@ export function plan(mode: string, changes: string[], graph = consumers()) {
   }
   for (const path of changes) {
     if (/^(docs\/|agentskills\/|\.changeset\/|[^/]+\.md$)/.test(path)) continue
-    if (/^(apps\/desktop\/(native\/|scripts\/|assets\/|resources\/|electron-builder|package.json|src\/main\/update)|packages\/(sandbox|desktop-contracts|updater)\/|.*\/package\.json$)/.test(path)) installers = true
+    if (/^(apps\/desktop\/(native\/|scripts\/|assets\/|resources\/|electron-builder|package.json|src\/main\/update)|packages\/(sandbox|desktop-contracts|updater)\/|.*\/package\.json$)/.test(path)) runAll = true
     if (path === '.runtime-version') {
       for (const key of ['runtime','ui','e2e','desktop','docker']) selected.add(key)
     } else if (path.startsWith('loopscope/')) visit('loopscope')
@@ -43,10 +43,10 @@ export function plan(mode: string, changes: string[], graph = consumers()) {
     else {
       const root = path.split('/').slice(0,2).join('/')
       if (graph.has(root)) visit(root)
-      else installers = true
+      else runAll = true
     }
   }
-  return { mode, installers, jobs: mode !== 'quick' || installers ? targets : [...selected] }
+  return { mode, installers: mode === 'package', jobs: runAll ? targets : [...selected] }
 }
 
 export function verify(expected: string[], results: Record<string,{result:string}>) {
@@ -66,7 +66,7 @@ if (import.meta.main) {
     try {
       const start = git('merge-base','HEAD','--',process.env.BASE || 'origin/main').trim()
       changes = git('diff','--no-renames','--name-only','-z',start,'HEAD').split('\0').filter(Boolean)
-    } catch { console.warn('基线不可用，执行全部测试与安装包验证') }
+    } catch { console.warn('基线不可用，执行全部测试') }
     const result = plan(process.env.MODE || 'full', changes)
     console.log(result)
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,

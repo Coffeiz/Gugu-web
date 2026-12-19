@@ -1,3 +1,4 @@
+import { fileGroupVisual } from './fileGroupDrag'
 import { runtime } from './index'
 import { MIND_CANVAS_OBJECT_TYPE, MIND_PROJECT_OBJECT_TYPE, MIND_PROJECT_DRAWER_SURFACE_ID, resolveMindLandingRect, resolveMindLandingTarget } from './canvas'
 import { TOP_Z } from '@/composables/core/windowz'
@@ -72,7 +73,7 @@ export function setupInteractionRuntime(): void {
   runtime.registerObjectType('file-item', {
     defaultVisualMode: 'detach',
     affordances: { selector: '[data-card-affordances]' },
-    groupVisual: 'default',
+    groupVisual: fileGroupVisual(),
     motion: { enabled: true, profile: { target: targetMotionProfile } },
     preserveMoveTarget: true,
     disableTargetVisualMorph: true,
@@ -85,7 +86,7 @@ export function setupInteractionRuntime(): void {
   runtime.registerObjectType('folder-item', {
     defaultVisualMode: 'detach',
     affordances: { selector: '[data-card-affordances]' },
-    groupVisual: 'default',
+    groupVisual: fileGroupVisual(),
     motion: { enabled: true, profile: { target: targetMotionProfile } },
     preserveMoveTarget: true,
     disableTargetVisualMorph: true,

@@ -32,8 +32,8 @@
 /* 透明窗口的 Shell tint 为 50%。补足模糊取样的 alpha，避免原始图标边缘透出。 */
 html[data-desktop-shell='true'] { --desktop-backdrop-alpha: url(#desktop-backdrop-alpha); }
 
-/* Electron 的拖窗命中区域独立于网页层级，覆盖标题栏的浮层需明确接收鼠标事件。 */
-html[data-desktop-shell='true'] :is(.chat-window, .bm-overlay, .bm-card, .popup-menu-host, .fp-root, .fpw-root:not(.fpw-native)) {
+/* Electron 的拖窗命中区域独立于网页层级。紧凑聊天窗位于标题栏下方，无需覆盖原生拖拽区域。 */
+html[data-desktop-shell='true'] :is(.chat-window:not(.chat-window--compact), .bm-overlay, .bm-card, .popup-menu-host, .fp-root, .fpw-root:not(.fpw-native)) {
   app-region: no-drag;
   -webkit-app-region: no-drag;
 }

@@ -662,6 +662,28 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(options.messages.value.map(message => [message.toolCallId, message.toolStatus, message.toolDurationMs])).toEqual([['a', 'error', 20], ['b', 'success', 12]])
   })
 
+  it('续看时先直接展示回放正文，同一气泡收到实时增量后才启用流式动画', async () => {
+    const options = createOptions([])
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const body = new ReadableStream<Uint8Array>({ start(c) { controller = c } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body)))
+    const consuming = useChatStream(options).resumeStream(42)
+    function emit(text: string, replayed: boolean) {
+      const event = { type: 'display_event', replayed, item: item('reply', 'assistant', 1, { text }) }
+      controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n'))
+    }
+    try {
+      emit('已恢复', true)
+      await vi.waitFor(() => expect(options.messages.value).toMatchObject([{ text: '已恢复', streaming: false }]))
+      const id = options.messages.value[0].id
+      emit('已恢复，继续输出', false)
+      await vi.waitFor(() => expect(options.messages.value).toMatchObject([{ id, text: '已恢复，继续输出', streaming: true }]))
+    } finally {
+      controller.close()
+      await consuming
+    }
+  })
+
   it('续接时历史工具保留在时间线，但只有实时工具进入打字状态', async () => {
     const historyLabel = '合成历史工具'
     const liveLabel = '合成实时工具'

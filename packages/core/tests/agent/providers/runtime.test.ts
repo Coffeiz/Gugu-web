@@ -1018,3 +1018,11 @@ it('余额不足只识别明确的 HTTP 402 合约，且不重试', () => {
   expect(classifyProviderError({ status: 402, body: { error: { code: 'other' } } }).code).toBe('upstream')
   expect(classifyProviderError({ status: 500, body }).code).toBe('upstream')
 })
+
+it('MiniMax 1008 提示检查订阅，不能跳转咕咕云充值或重试', () => {
+  const response = { status: 402, body: { error: { code: '1008', message: 'synthetic-private' } } }
+  const error = classifyProviderError(response, { providerUrl: 'https://api.minimax.cn/anthropic/v1/messages' })
+  expect(error).toMatchObject({ code: 'minimax_balance_insufficient', options: { retryable: false } })
+  expect(error.message).not.toContain('synthetic-private')
+  expect(classifyProviderError(response, { providerUrl: 'https://other.example/v1' }).code).not.toBe(error.code)
+})

@@ -7,25 +7,24 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           {{ t('privacyUi.back') }}
         </router-link>
-        <div class="header-brand">{{ t('privacyUi.title') }}</div>
+        <div class="header-brand">{{ t(isTerms ? 'auth.terms' : 'auth.privacy') }}</div>
         <AuthLanguageSwitcher />
       </div>
-      <div class="privacy-body md-content" v-html="html" />
+      <LegalBody class="privacy-body" :page="isTerms ? 'terms' : 'privacy'" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { marked } from 'marked'
-import { sanitizeHtml } from '@/utils/markdown'
+import { useRoute } from 'vue-router'
+import LegalBody from '@/components/common/auth/LegalBody.vue'
 import { useI18n } from 'vue-i18n'
 import AuthLanguageSwitcher from '@/components/common/auth/AuthLanguageSwitcher.vue'
 import AuthBackground from '@/components/common/auth/AuthBackground.vue'
-import { privacyPolicy } from '@/i18n/sections/account/privacyPolicy'
-
-const { t, locale } = useI18n()
-const html = computed(() => sanitizeHtml(marked(privacyPolicy[locale.value as keyof typeof privacyPolicy]) as string))
+const { t } = useI18n()
+const route = useRoute()
+const isTerms = computed(() => route.path.startsWith('/terms'))
 </script>
 
 <style scoped>
@@ -37,20 +36,6 @@ const html = computed(() => sanitizeHtml(marked(privacyPolicy[locale.value as ke
 .back-link:hover { color: var(--text-primary, #1a1d27); }
 .header-brand { justify-self: center; font-size: 13px; font-weight: 600; color: var(--text-secondary, #6b7280); }
 .privacy-body { padding: 32px 36px 40px; }
-.md-content :deep(h1) { font-size: 22px; font-weight: 700; color: var(--text-primary, #1a1d27); margin: 0 0 6px; }
-.md-content :deep(h2) { font-size: 17px; font-weight: 700; color: var(--text-primary, #1a1d27); margin: 26px 0 10px; }
-.md-content :deep(h3) { font-size: 14px; font-weight: 650; color: var(--text-primary, #1a1d27); margin: 18px 0 7px; }
-.md-content :deep(p), .md-content :deep(li) { font-size: 13px; line-height: 1.75; color: var(--text-primary, #1a1d27); }
-.md-content :deep(p) { margin: 7px 0 10px; }
-.md-content :deep(ul) { margin: 4px 0 10px; padding-left: 20px; }
-.md-content :deep(li) { margin-bottom: 3px; }
-.md-content :deep(blockquote) { margin: 4px 0 20px; padding: 0; border: none; font-size: 12px; color: var(--text-secondary, #6b7280); }
-.md-content :deep(strong) { font-weight: 600; }
-.md-content :deep(table) { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
-.md-content :deep(th) { text-align: left; font-weight: 600; padding: 7px 12px; background: rgba(0,0,0,0.04); border-bottom: 1px solid rgba(0,0,0,0.08); }
-.md-content :deep(td) { padding: 7px 12px; border-bottom: 1px solid rgba(0,0,0,0.05); color: var(--text-primary, #1a1d27); }
-.md-content :deep(a) { color: var(--action-primary); text-decoration: none; }
-.md-content :deep(a:hover) { text-decoration: underline; }
 @media (max-width: 620px) {
   .privacy-page { padding: 16px 8px 28px; }
   .privacy-header { grid-template-columns: 1fr auto; }

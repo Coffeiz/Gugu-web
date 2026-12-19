@@ -6,7 +6,7 @@ type LocalDirectory = Extract<PathFileRef['directoryId'], string>
 type FileOpenAccess = {
   canBatchDownload?: boolean
   revealLocalEntry?(directoryId: LocalDirectory, path: string): Promise<unknown>
-  startNativeDrag?(directoryId: LocalDirectory, path: string, preview?: string): Promise<unknown>
+  startNativeDrag?(directoryId: LocalDirectory, path: string | string[], preview?: string): Promise<unknown>
   canOpenInSystem(file: PathFileRef | undefined): boolean
   openInSystem(file: PathFileRef): Promise<void>
   createDroppedReference?(file: File): Promise<{ type: 'file' | 'folder'; id: string; label: string }>

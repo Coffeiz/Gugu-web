@@ -1,3 +1,4 @@
+import { lookup } from '../providerlist/catalog.js'
 import { createPolicy, DEFAULT_REASONING, configuredResponsesInput } from '../base.js'
 import type { JsonObject, ProviderConfig, ProviderProtocol, ReasoningCapabilities } from '../contracts.js'
 import { minimaxMediaLimits } from './media.js'
@@ -5,6 +6,8 @@ import * as shared from '../policy-utils.js'
 
 function minimaxReasoning(config: ProviderConfig, format: ProviderProtocol): ReasoningCapabilities {
   const value = shared.model(config)
+  const levels = lookup(config)?.reasoning
+  if (Array.isArray(levels) && value !== 'minimax-m3') return shared.reasoning({ modes: ['adaptive'], efforts: levels.filter(level => level !== 'none') })
   if (value === 'minimax-m4' || value.startsWith('minimax-m3.1-flash'))
     return shared.reasoning({ modes: ['adaptive'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] })
   if (!/^(minimax-m3|minimax-m2)/.test(value)) return DEFAULT_REASONING

@@ -255,6 +255,7 @@
 
 <script setup lang="ts">
 import { DEFAULT_LLM_CONTEXT_TOKENS, DEFAULT_LLM_OUTPUT_TOKENS } from '@gugu/core/contracts'
+import { useModelDirectory } from '@/components/common/models/useModelDirectory'
 import { ref, computed, onMounted } from 'vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 import { useRoute } from 'vue-router'
@@ -357,10 +358,10 @@ const editIsNew    = ref(false)
 const webSearchDefault = usePresetWebSearchDefault()
 const editSaving   = ref(false)
 const editError    = ref('')
-const modelOptions = ref<string[]>([])
-const modelListLoading = ref(false)
-const modelListError = ref('')
-const modelMenuOpen = ref(false)
+const { models: modelOptions, loading: modelListLoading, error: modelListError, open: modelMenuOpen, load: loadDirectory } = useModelDirectory(() => {
+  const target = editTarget.value
+  return [target, target?.provider, target?.base_url, target?.api_format, target?.api_key]
+})
 
 
 
@@ -455,23 +456,13 @@ function setPresetWebSearch(enabled: boolean) {
 
 async function fetchModelList() {
   const target = editTarget.value
-  if (!target || modelListLoading.value) return
-  modelListLoading.value = true
-  modelListError.value = ''
-  modelMenuOpen.value = true
-  try {
-    modelOptions.value = await readAdminModelDirectory(adminStore, {
-      provider: target.provider, base_url: target.base_url, api_key: target.api_key,
-      api_format: typeof target.api_format === 'string' ? target.api_format : '',
-      local_runtime: typeof target.local_runtime === 'string' ? target.local_runtime : 'other',
-    }, t('adminAgentUi.modelsLoadFailed'), editIsNew.value || target.api_key.trim() ? undefined : target.id)
-    if (!modelOptions.value.length) modelListError.value = t('adminAgentUi.modelsEmpty')
-  } catch (error) {
-    modelOptions.value = []
-    modelListError.value = error instanceof Error ? error.message : t('adminAgentUi.modelsLoadFailed')
-  } finally {
-    modelListLoading.value = false
-  }
+  if (!target) return
+  const failed = t('adminAgentUi.modelsLoadFailed')
+  await loadDirectory(() => readAdminModelDirectory(adminStore, {
+    provider: target.provider, base_url: target.base_url, api_key: target.api_key,
+    api_format: typeof target.api_format === 'string' ? target.api_format : '',
+    local_runtime: typeof target.local_runtime === 'string' ? target.local_runtime : 'other',
+  }, failed, editIsNew.value || target.api_key.trim() ? undefined : target.id), t('adminAgentUi.modelsEmpty'), failed)
 }
 
 function setEditProvider(key: string) {

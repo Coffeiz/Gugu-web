@@ -47,6 +47,7 @@
           <slot v-if="desktop && activeNav === 'byok' && $slots['desktop-model']" name="desktop-model" />
           <slot v-else-if="desktop && activeNav === 'workspaces' && $slots['desktop-workspaces']" name="desktop-workspaces" />
           <template v-else-if="desktop && activeNav === 'privacy'">
+            <LegalLinks desktop />
             <slot name="desktop-privacy" />
           </template>
           <slot v-else-if="desktop && activeNav === 'logs'" name="desktop-logs" />
@@ -72,7 +73,8 @@
             </template>
           </template>
           <template v-else-if="activeNav !== 'data'">
-            <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
+            <div :inert="desktop && activeNav !== 'prefs' && activeNav !== 'notifications' && activeNav !== 'im' && activeNav !== 'gugu' && activeNav !== 'tools' && activeNav !== 'data'">
+              <LegalLinks v-if="activeNav === 'info' && !desktop" />
               <KeepAlive>
                 <ProfileInfoPane v-if="activeNav === 'info' && !desktop" :external-message="infoMsg" :external-message-type="infoMsgType" />
                 <ProfileGuguPane v-else-if="activeNav === 'gugu'" />
@@ -83,6 +85,7 @@
                   <template #telegram-status="status"><slot name="telegram-status" v-bind="status" /></template>
                   <template #connection-notice><slot name="im-notice" /></template>
                 </ProfileImPane>
+                <ProfileNotificationsPane v-else-if="activeNav === 'notifications'" :desktop="!!desktop" />
                 <ProfilePreferencesPane v-else-if="activeNav === 'prefs'">
                   <template #desktop-file-settings><slot name="desktop-file-settings" /></template>
                 </ProfilePreferencesPane>
@@ -129,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+import LegalLinks from '@/components/common/auth/LegalLinks.vue'
 import { computed, provide, ref, watch, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -140,6 +144,7 @@ import ProfileInfoPane from './ProfileInfoPane.vue'
 import ProfileDevicePane from './ProfileDevicePane.vue'
 import ProfileAccountActions from './ProfileAccountActions.vue'
 import ProfileAccountPane from './ProfileAccountPane.vue'
+import ProfileNotificationsPane from './ProfileNotificationsPane.vue'
 import ProfilePreferencesPane from './ProfilePreferencesPane.vue'
 import ProfileGuguPane from './ProfileGuguPane.vue'
 import ProfileImPane from '@/im/connect/ImConnectPane.vue'
@@ -173,6 +178,7 @@ const profileNavItems: ProfileNavItem[] = [
   { key: 'info', label: 'sharedUi.personalInfo', icon: 'user.default' },
   { key: 'account', label: 'sharedUi.accountSecurity', icon: 'user.security' },
   { key: 'prefs', label: 'desktopSettings.general', icon: 'user.settings' },
+  { key: 'notifications', label: 'preferences.notifications', icon: 'admin.bell' },
   { key: 'privacy', label: 'pageUi.desktopPrivacy', icon: 'user.security', desktopOnly: true },
   { key: 'data', label: 'profileDataUi.nav', icon: 'user.data' },
   { divider: true },

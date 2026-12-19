@@ -399,6 +399,11 @@
     "layer": "L1",
     "purpose": "contract"
   },
+  "tests/agent/providers/providerlist.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/providers/runtime.test.ts": {
     "markers": [],
     "layer": "L1",

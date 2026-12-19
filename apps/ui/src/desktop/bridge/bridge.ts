@@ -126,7 +126,7 @@ async function reloadPreviewWorkspace() {
     if (reply?.ok) break
     await new Promise(resolve => setTimeout(resolve, 500))
   }
-  for (const key of ['gugu-chat-drafts', 'gugu_chat_card_snapshots_v1', 'gugu_last_session_id',
+  for (const key of ['gugu-chat-drafts', 'gugu_chat_reasoning', 'gugu_chat_card_snapshots_v1', 'gugu_last_session_id',
     'gugu-desktop-chat-window-handoff', 'gugu.desktop.pending-operation']) window.localStorage.removeItem(key)
   for (const key of ['gugu_session_id', 'gugu-chat-pending-queue-id-v1',
     'gugu-chat-pending-queue-recovery-v1']) window.sessionStorage.removeItem(key)
@@ -256,7 +256,7 @@ export function hasDesktopFileDrag() {
   return typeof (window as DesktopWindow).guguDesktop?.startFileDrag === 'function'
 }
 
-export function startDesktopFileDrag(directoryId: import('@gugu/core/desktop').DesktopFileDirectory, path: string, preview?: string) {
+export function startDesktopFileDrag(directoryId: import('@gugu/core/desktop').DesktopFileDirectory, path: string | string[], preview?: string) {
   return call(bridge => {
     if (!bridge.startFileDrag) throw new DesktopBridgeError('unsupported', '请在咕咕桌面应用中拖出文件')
     return bridge.startFileDrag(directoryId, path, preview)

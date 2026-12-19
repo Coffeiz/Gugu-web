@@ -17,10 +17,15 @@
       <span v-else-if="release.state === 'failed'">{{ t('pageUi.updateFailed') }}</span>
       <span v-else-if="release.state === 'current'">{{ t('pageUi.upToDate') }}</span>
       <template v-else-if="release.candidate">
-        <a :href="release.candidate.download_url" rel="noreferrer" target="_blank">
+        <template v-if="release.candidate.image">
+          <strong>Web Host · {{ release.candidate.version }}</strong>
+          <code v-for="repo in [release.candidate.image.ghcr, release.candidate.image.dockerhub]" :key="repo"
+            style="overflow-wrap: anywhere">docker pull {{ repo }}@{{ release.candidate.image.digest }}</code>
+        </template>
+        <a v-else :href="release.candidate.download_url" rel="noreferrer" target="_blank">
           {{ t('pageUi.downloadUpdate') }} · {{ release.candidate.version }} ({{ (release.candidate.size / 1048576).toFixed(1) }} MiB)
         </a>
-        <span>SHA-256 · {{ release.candidate.sha256 }}</span>
+        <span v-if="!release.candidate.image">SHA-256 · {{ release.candidate.sha256 }}</span>
         <details v-if="release.candidate.release_notes">
           <summary>{{ t('pageUi.releaseNotes') }}</summary>
           <div class="release-notes">{{ release.candidate.release_notes }}</div>

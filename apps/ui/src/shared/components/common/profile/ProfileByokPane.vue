@@ -86,10 +86,10 @@
               <InterfaceTypeSelect v-if="interfaceOptionsFor(editors[item.id]).length" :label="t('profileByokUi.interfaceFormat')" :model-value="editors[item.id].api_format || defaultInterfaceFor(editors[item.id].provider)" :options="interfaceOptionsFor(editors[item.id])" :hint="interfaceHintFor(editors[item.id])" @update:model-value="applyInterface(editors[item.id], String($event))" />
               <input v-model="editors[item.id].base_url" class="form-input" :placeholder="isMinimaxAsr(editors[item.id]) ? 'https://api.minimax.cn' : t('profileByokUi.baseUrlOptional')" />
               <input v-model="editors[item.id].value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKeyKeep')" />
-              <ModelPicker v-model="editors[item.id].model" :models="modelOptions" :open="modelMenuOpen && editor?.id === item.id" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="setActiveEditor(item.id); fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
+              <ModelPicker v-model="editors[item.id].model" :models="modelOptions" :offline-models="offlineModels" @open="setActiveEditor(item.id); modelMenuOpen = true" :open="modelMenuOpen && editor?.id === item.id" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="setActiveEditor(item.id); fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
               </template>
               <input v-if="editors[item.id].capability === 'embedding'" v-model.number="editors[item.id].dimensions" class="form-input" type="number" min="0" step="1" :placeholder="t('profileByokUi.dimensionsOptional')" />
-              <template v-if="editors[item.id].capability === 'llm'"><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div><AdminSelect v-model="editors[item.id].thinking_mode" :options="thinkingOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(editors[item.id], $event)" /><div v-if="usesGenericThinkingToggle(editors[item.id])" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div></div><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div><div class="byok-budget-grid"><input v-model.number="editors[item.id].context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" /><input v-model.number="editors[item.id].max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" /></div></div></template>
+              <template v-if="editors[item.id].capability === 'llm'"><div v-if="showThinkingToggle(editors[item.id])" class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div><AdminSelect v-model="editors[item.id].thinking_mode" :options="thinkingOptionsFor(editors[item.id])" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(editors[item.id], $event)" /><div v-if="usesGenericThinkingToggle(editors[item.id])" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div></div><div class="byok-subsection"><div class="byok-subsection-title">{{ t('profileByokUi.contextBudget') }}</div><div class="byok-budget-grid"><input v-model.number="editors[item.id].context_tokens" class="form-input" type="number" step="500" :placeholder="t('profileByokUi.inputTokens')" /><input v-model.number="editors[item.id].max_tokens" class="form-input" type="number" step="100" :placeholder="t('profileByokUi.outputTokens')" /></div></div></template>
               <div v-if="editors[item.id].capability === 'llm' && providerWebSearchAvailable(editors[item.id])" class="byok-subsection"><div class="setting-choice-row"><div class="setting-choice-row__copy"><div class="byok-subsection-title">{{ t('llmExtraUi.webSearch') }}</div><div class="byok-subsection-hint">{{ editors[item.id].provider === 'minimax' ? t('llmExtraUi.minimaxWebSearchHint') : t('llmExtraUi.webSearchHint') }}</div></div><div class="setting-choice-row__options"><ToggleSwitch :model-value="editors[item.id].web_search_enabled" :aria-label="t('llmExtraUi.webSearch')" @update:model-value="editors[item.id].web_search_enabled = $event" /></div></div></div>
               <MultimodalCapabilities v-if="editors[item.id].capability === 'llm'" :model="editors[item.id]" :dims="localizedMediaDimensions" :probe-label="t('profileByokUi.detect')" :probing-label="t('profileByokUi.detecting')" :title="t('profileByokUi.multimodal')" :probing="mediaTesting" @probe="probeMedia" />
             </div>
@@ -125,11 +125,11 @@
           <InterfaceTypeSelect v-if="interfaceOptionsFor(newEditor).length" :label="t('profileByokUi.interfaceFormat')" :model-value="newEditor.api_format || defaultInterfaceFor(newEditor.provider)" :options="interfaceOptionsFor(newEditor)" :hint="interfaceHintFor(newEditor)" @update:model-value="applyInterface(newEditor, String($event))" />
           <input v-model="newEditor.base_url" class="form-input" :placeholder="isMinimaxAsr(newEditor) ? 'https://api.minimax.cn' : t('profileByokUi.baseUrlOptional')" />
           <input v-model="newEditor.value" class="form-input" type="password" autocomplete="new-password" :placeholder="t('profileByokUi.apiKey')" />
-          <ModelPicker v-model="newEditor.model" :models="modelOptions" :open="modelMenuOpen && newEditor !== null" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
+          <ModelPicker v-model="newEditor.model" :models="modelOptions" :offline-models="offlineModels" @open="modelMenuOpen = true" :open="modelMenuOpen && newEditor !== null" :loading="modelLoading" :error="modelError" :placeholder="t('profileByokUi.modelOptional')" @fetch="fetchModels()" @close="modelMenuOpen = false" @select="selectModel" />
           </template>
           <input v-if="newEditor.capability === 'embedding'" v-model.number="newEditor.dimensions" class="form-input" type="number" min="0" step="1" :placeholder="t('profileByokUi.dimensionsOptional')" />
           <template v-if="newEditor.capability === 'llm'">
-            <div class="byok-subsection">
+            <div v-if="showThinkingToggle(newEditor)" class="byok-subsection">
               <div class="byok-subsection-title">{{ t('profileByokUi.thinkingIntensity') }}</div>
               <AdminSelect v-model="newEditor.thinking_mode" :options="thinkingOptionsFor(newEditor)" :placeholder="t('profileByokUi.thinkingPlaceholder')" @update:model-value="applyThinkingOption(newEditor, $event)" />
               <div v-if="usesGenericThinkingToggle(newEditor)" class="byok-subsection-hint">{{ t('profileByokUi.genericThinkingHint') }}</div>
@@ -180,10 +180,11 @@ import ProviderSelect from '@/components/common/models/ProviderSelect.vue'
 import InterfaceTypeSelect from '@/components/common/models/InterfaceTypeSelect.vue'
 import MultimodalCapabilities from '@/components/common/controls/MultimodalCapabilities.vue'
 import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
+import { useModelDirectory } from '@/components/common/models/useModelDirectory'
 import ModelPicker from '@/components/common/models/ModelPicker.vue'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import { useI18n } from 'vue-i18n'
-import { apiFormatsForProvider, defaultApiFormatFromSnapshot, defaultApiFormatForProvider, defaultBaseUrlFromSnapshot, MODEL_PROVIDERS, retainApiFormatFromSnapshot, type ModelProvider } from '@/utils/modelProviders'
+import { modelDisplayOptions, apiFormatsForProvider, defaultApiFormatFromSnapshot, defaultApiFormatForProvider, defaultBaseUrlFromSnapshot, MODEL_PROVIDERS, retainApiFormatFromSnapshot, type ModelProvider } from '@/utils/modelProviders'
 import { buildThinkingOptionsForIdentity } from '@/utils/llmThinkingOptions'
 import { providerWebSearchAvailable } from '@/utils/providerWebSearch'
 
@@ -275,7 +276,7 @@ const props = defineProps({
   compact: { type: Boolean, default: false },
   capability: { type: String, default: '' },
   onboarding: { type: Boolean, default: false },
-  defaultModelCatalog: { type: Object as PropType<{ defaultId: string | null; items: Array<{ id: string; model: string }> }>, default: undefined },
+  defaultModelCatalog: { type: Object as PropType<{ defaultId: string | null; items: Array<{ id: string; model: string; provider?: string }> }>, default: undefined },
   changingDefault: { type: Boolean, default: false },
   deviceApi: { type: Object as PropType<Pick<typeof byokApi, 'create' | 'update' | 'remove' | 'test' | 'testPreview' | 'modelsPreview'> & Partial<Pick<typeof byokApi, 'capabilities' | 'mediaCapabilityProbe'>> & { list(): Promise<Awaited<ReturnType<typeof byokApi.list>> & { cloudVoice?: { selected: boolean }; cloudImage?: { selected: boolean } }>; selectCloudImage?(): Promise<unknown>; selectCloudVoice?(): Promise<unknown> }>, default: undefined },
 })
@@ -292,7 +293,7 @@ function deviceOptions(draft: Editor) {
 const localizedMediaDimensions = computed(() => mediaDimensions.map(dim => ({ ...dim, label: t(dim.labelKey) })))
 type MediaProbeResult = { key: string; label: string; text: string; status: 'supported' | 'unsupported' | 'unknown' }
 const hasLoaded = ref(false)
-const items = ref<Item[]>([]); const loading = ref(false); const saving = ref(false); const testing = ref<number | null>(null); const mediaTesting = ref<string | null>(null); const mediaFeedback = ref(''); const mediaFeedbackType = ref<'ok' | 'err'>('ok'); const mediaFeedbackTarget = ref<string | null>(null); const needsReconfigure = ref(false); const error = ref(''); const message = ref(''); const messageParts = ref<MediaProbeResult[]>([]); const messageCapability = ref(''); const messageType = ref('ok'); const editor = ref<Editor | null>(null); const editors = ref<Record<number, Editor>>({}); const closingEditors = ref(new Set<number>()); const newEditor = ref<Editor | null>(null); const lastEditorWasExisting = ref(false); const modelLoading = ref(false); const modelError = ref(''); const modelOptions = ref<string[]>([]); const modelMenuOpen = ref(false);
+const items = ref<Item[]>([]); const loading = ref(false); const saving = ref(false); const testing = ref<number | null>(null); const mediaTesting = ref<string | null>(null); const mediaFeedback = ref(''); const mediaFeedbackType = ref<'ok' | 'err'>('ok'); const mediaFeedbackTarget = ref<string | null>(null); const needsReconfigure = ref(false); const error = ref(''); const message = ref(''); const messageParts = ref<MediaProbeResult[]>([]); const messageCapability = ref(''); const messageType = ref('ok'); const editor = ref<Editor | null>(null); const editors = ref<Record<number, Editor>>({}); const closingEditors = ref(new Set<number>()); const newEditor = ref<Editor | null>(null); const lastEditorWasExisting = ref(false);
 const newWebSearchTouched = ref(false)
 const newEditorTitle = computed(() => {
   const group = groups.find(group => group.value === newEditor.value?.capability)
@@ -313,6 +314,15 @@ function setNewWebSearchEnabled(enabled: boolean) {
 }
 let capabilityRequestId = 0
 const activeCapabilityDraft = computed(() => newEditor.value || editor.value)
+const offlineModels = computed<string[]>(() => {
+  const draft = activeCapabilityDraft.value
+  const snapshot = capabilitySnapshot.value
+  return draft?.capability === 'llm' && snapshot?.provider === draft.provider ? snapshot?.provider_models ?? [] : []
+})
+const { models: modelOptions, loading: modelLoading, error: modelError, open: modelMenuOpen, load: loadDirectory } = useModelDirectory(() => {
+  const draft = activeCapabilityDraft.value
+  return [draft, draft?.provider, draft?.base_url, draft?.api_format, draft?.value]
+})
 watch(() => {
   const draft = activeCapabilityDraft.value
   return draft ? capabilityKeyFor(draft) : ''
@@ -370,9 +380,11 @@ async function loadSpeechModels(draft: Editor): Promise<string[]> {
 }
 function itemsFor(capability: string) { return items.value.filter(item => item.capability === capability) }
 const eligibleDefaultModels = computed(() => itemsFor('llm').filter(item => item.has_value))
-const defaultModelOptions = computed(() => props.defaultModelCatalog
-  ? props.defaultModelCatalog.items.map(item => ({ value: item.id, label: item.model }))
-  : eligibleDefaultModels.value.map(item => ({ value: String(item.id), label: item.model || providerLabel(item.provider) })))
+const defaultModelOptions = computed(() => modelDisplayOptions(
+  props.defaultModelCatalog?.items ?? eligibleDefaultModels.value.map(item => ({
+    id: String(item.id), model: item.model || providerLabel(item.provider), provider: item.provider,
+  })), key => t(key),
+))
 const defaultModelValue = computed(() => {
   if (props.defaultModelCatalog) return props.defaultModelCatalog.defaultId ?? ''
   const selected = eligibleDefaultModels.value.find(item => item.enabled)
@@ -391,6 +403,11 @@ function thinkingOptionsFor(draft: Pick<Editor, 'provider' | 'model' | 'api_form
     capabilityIdentityFor(draft),
     t,
   )
+}
+// 强度档位由聊天按会话选择；仅能开关思考的模型仍允许配置开关。
+function showThinkingToggle(draft: Editor) {
+  const options = thinkingOptionsFor(draft)
+  return options.length > 1 && options.every(option => ['default', 'adaptive', 'disabled'].includes(option.value))
 }
 function usesGenericThinkingToggle(draft: Pick<Editor, 'provider' | 'model' | 'api_format' | 'base_url' | 'ollama_mode' | 'ollama_api_mode' | 'local_runtime'>) {
   return capabilitySnapshot.value?.generic_thinking_toggle_supported === true
@@ -495,13 +512,7 @@ async function readModelDirectory(draft: Editor) {
 async function fetchModels() {
   const draft = editor.value || newEditor.value
   if (!draft || !draft.provider) return
-  if (modelMenuOpen.value && !modelLoading.value) { modelMenuOpen.value = false; return }
-  modelLoading.value = true; modelError.value = ''; modelMenuOpen.value = true
-  try {
-    modelOptions.value = await readModelDirectory(draft)
-    if (!modelOptions.value.length) modelError.value = t('profileByokUi.noModels')
-  } catch (e) { modelOptions.value = []; modelError.value = e instanceof Error ? e.message : '获取模型列表失败' }
-  finally { modelLoading.value = false }
+  await loadDirectory(() => readModelDirectory(draft), t('profileByokUi.noModels'), '获取模型列表失败')
 }
 function selectModel(model: string) { const draft = editor.value || newEditor.value; if (draft) { draft.model = model; syncNewWebSearchDefault(draft) }; modelMenuOpen.value = false }
 function stripStatusMarks(value: string) { return value.replace(/\s*[✅✔☑]\s*$/gu, '').trim() }

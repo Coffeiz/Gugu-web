@@ -114,7 +114,12 @@ export function useChatSessions(options: {
   ) {
     const stableMessages = items
       .filter(message => !message.interaction && (message.dbId != null || message._timelineOrder != null))
-      .map(message => ({ ...message }))
+      // 快照只恢复内容，不继承离开前正在播放的正文和工具动画。
+      .map(message => {
+        if (message.role === 'tool') return { ...message, _replayedTool: true }
+        if (message.role === 'ai' && message.streaming) return { ...message, streaming: false, html: null }
+        return { ...message }
+      })
     if (!stableMessages.length) return
     sessionSnapshots.delete(id)
     sessionSnapshots.set(id, {

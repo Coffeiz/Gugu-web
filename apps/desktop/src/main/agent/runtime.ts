@@ -1,7 +1,10 @@
+import { followProviderList } from '#core-source/agent/providers/providerlist/update.js'
 import { fileURLToPath } from 'node:url'
 import type { DesktopAgentRuntimeModule } from '#core-source/runtime/desktop-agent-port.js'
 import { CoreError } from '#core-source/contracts/index.js'
 import { createDesktopAgentRuns as createRuns } from './runtime/runner.js'
+
+if (process.env.GUGU_PROVIDERLIST_DIRECTORY) followProviderList(process.env.GUGU_PROVIDERLIST_DIRECTORY)
 
 export { CoreError as DesktopAgentCoreError }
 

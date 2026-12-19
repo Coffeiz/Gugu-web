@@ -67,8 +67,11 @@ export async function prepareWindowsMediaTools(desktop: string, arch: string) {
   }
 }
 
-async function prepareMacMediaTools(desktop: string, arch: string) {
-  if (arch !== 'arm64' || process.arch !== 'arm64')
+async function buildMediaTools(desktop: string, arch: string) {
+  const windows = process.platform === 'win32'
+  const suffix = windows ? '.exe' : ''
+  if (windows && arch !== 'x64') throw new Error('Windows 媒体工具仅支持 x64')
+  if (!windows && (arch !== 'arm64' || process.arch !== 'arm64'))
     throw new Error('macOS 媒体工具仅支持 Apple Silicon 和 arm64 Node.js')
   const x264 = '31e19f92f00c7003fa115047ce50978bc98c3a0d'
   const sources = [
@@ -79,11 +82,11 @@ async function prepareMacMediaTools(desktop: string, arch: string) {
   ]
   const cache = join(desktop, '.tools', 'media-tools-cache')
   const stage = join(cache, randomUUID())
-  const destination = join(desktop, 'resources', 'media-tools', 'darwin', arch)
+  const destination = join(desktop, 'resources', 'media-tools', process.platform, arch)
   const key = createHash('sha256').update(readFileSync(new URL(import.meta.url))).update(arch).digest('hex')
   const marker = join(destination, 'SOURCE.txt')
   const files: Array<[string, string]> = [
-    ['ffmpeg/ffmpeg', 'ffmpeg'], ['ffmpeg/ffprobe', 'ffprobe'],
+    ['ffmpeg/ffmpeg' + suffix, 'ffmpeg' + suffix], ['ffmpeg/ffprobe' + suffix, 'ffprobe' + suffix],
     ['ffmpeg/COPYING.GPLv2', 'LICENSE'], ['x264/COPYING', 'LICENSE-x264'],
   ]
   if (existsSync(marker) && readFileSync(marker, 'utf8').startsWith(key + '\n') &&
@@ -103,25 +106,48 @@ async function prepareMacMediaTools(desktop: string, arch: string) {
       await mkdir(directory)
       run(directory, 'tar', ['-xf', archive, '--strip-components', '1'])
     }
-    const env = { ...process.env, CC: 'clang', MACOSX_DEPLOYMENT_TARGET: '13.5',
-      PKG_CONFIG_LIBDIR: join(prefix, 'lib', 'pkgconfig'), PKG_CONFIG_PATH: '' }
-    const archFlags = '-arch arm64'
-    const x264Dir = join(stage, 'x264')
-    run(x264Dir, './configure', [`--prefix=${prefix}`, '--host=arm64-apple-darwin',
-      `--extra-cflags=${archFlags}`, `--extra-ldflags=${archFlags}`,
-      '--enable-static', '--disable-cli', '--disable-opencl', '--disable-asm'], env)
-    run(x264Dir, 'make', ['-j', jobs, 'install'], env)
+    // 保留容器内的解码器，输出仅需 IM 使用的 WAV、H.264/AAC 和 TIFF 转 PNG。
+    const flags = [
+      '--disable-autodetect', '--disable-doc', '--disable-debug', '--disable-ffplay', '--enable-small',
+      '--disable-network', '--disable-devices', '--disable-protocols', '--enable-protocol=file,pipe',
+      '--disable-encoders', '--enable-encoder=libx264,aac,pcm_s16le,png',
+      '--disable-muxers', '--enable-muxer=mp4,wav,image2pipe',
+      '--disable-demuxers', '--enable-demuxer=mov,matroska,avi,asf,flv,mpegps,mpegts,wav,ogg,flac,mp3,aac,amr,image_tiff_pipe',
+      '--disable-filters', '--enable-filter=scale,format,aformat,aresample,transpose,hflip,vflip,rotate,null,anull,crop',
+      '--enable-zlib', '--enable-gpl', '--enable-libx264', '--pkg-config-flags=--static',
+    ]
     const ffmpegDir = join(stage, 'ffmpeg')
-    run(ffmpegDir, './configure', ['--cc=clang', '--arch=aarch64',
-      `--extra-cflags=${archFlags}`, `--extra-ldflags=${archFlags}`, '--disable-autodetect', '--disable-doc', '--disable-debug',
-      '--disable-ffplay', '--disable-x86asm', '--enable-gpl', '--enable-libx264', '--pkg-config-flags=--static'], env)
-    run(ffmpegDir, 'make', ['-j', jobs, 'ffmpeg', 'ffprobe'], env)
-    const configuration = execFileSync(join(ffmpegDir, 'ffmpeg'), ['-hide_banner', '-buildconf'], { encoding: 'utf8' })
-    execFileSync(join(ffmpegDir, 'ffprobe'), ['-version'], { stdio: 'ignore' })
+    if (windows) {
+      const bash = join(process.env.GUGU_MSYS2_ROOT || 'C:\\msys64', 'usr', 'bin', 'bash.exe')
+      if (!existsSync(bash)) throw new Error('构建 Windows 媒体工具需要 MSYS2 UCRT64，请设置 GUGU_MSYS2_ROOT')
+      run(stage, bash, ['-lc', `
+        set -eu
+        prefix="$PWD/prefix"
+        cd x264
+        ./configure --prefix="$prefix" --enable-static --disable-cli --disable-opencl --disable-asm
+        make -j "$JOBS" install
+        cd ../ffmpeg
+        export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+        ./configure --cc=gcc --extra-ldflags=-static --disable-x86asm "$@"
+        make -j "$JOBS" ffmpeg.exe ffprobe.exe
+      `, 'build', ...flags], { ...process.env, MSYSTEM: 'UCRT64', CHERE_INVOKING: '1', JOBS: jobs })
+    } else {
+      const env = { ...process.env, CC: 'clang', MACOSX_DEPLOYMENT_TARGET: '13.5',
+        PKG_CONFIG_LIBDIR: join(prefix, 'lib', 'pkgconfig'), PKG_CONFIG_PATH: '' }
+      const archFlags = ['--extra-cflags=-arch arm64', '--extra-ldflags=-arch arm64']
+      const x264Dir = join(stage, 'x264')
+      run(x264Dir, './configure', [`--prefix=${prefix}`, '--host=arm64-apple-darwin', ...archFlags,
+        '--enable-static', '--disable-cli', '--disable-opencl', '--disable-asm'], env)
+      run(x264Dir, 'make', ['-j', jobs, 'install'], env)
+      run(ffmpegDir, './configure', ['--cc=clang', '--arch=aarch64', ...archFlags, ...flags], env)
+      run(ffmpegDir, 'make', ['-j', jobs, 'ffmpeg', 'ffprobe'], env)
+    }
+    const configuration = execFileSync(join(ffmpegDir, 'ffmpeg' + suffix), ['-hide_banner', '-buildconf'], { encoding: 'utf8' })
+    execFileSync(join(ffmpegDir, 'ffprobe' + suffix), ['-version'], { stdio: 'ignore' })
     await mkdir(destination, { recursive: true })
     await rm(marker, { force: true })
     for (const [from, to] of files) await copyFile(join(stage, from), join(destination, to))
-    for (const binary of ['ffmpeg', 'ffprobe']) await chmod(join(destination, binary), 0o755)
+    if (!windows) for (const binary of ['ffmpeg', 'ffprobe']) await chmod(join(destination, binary), 0o755)
     for (const source of sources) await copyFile(join(cache, source.name), join(destination, source.name))
     await copyFile(new URL(import.meta.url), join(destination, 'build-source.ts'))
     await writeFile(marker, [key, `FFmpeg ${version} / x264 ${x264} (GPL)`,
@@ -132,9 +158,8 @@ async function prepareMacMediaTools(desktop: string, arch: string) {
 }
 
 export async function prepareDesktopMediaTools(desktop: string, arch: string) {
-  if (process.platform === 'darwin') await prepareMacMediaTools(desktop, arch)
-  if (process.platform === 'win32') await prepareWindowsMediaTools(desktop, arch)
+  if (process.platform === 'darwin' || process.platform === 'win32') await buildMediaTools(desktop, arch)
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url)
-  await prepareDesktopMediaTools(resolve(import.meta.dirname, '../..'), process.arch)
+  await (process.platform === 'win32' ? prepareWindowsMediaTools : prepareDesktopMediaTools)(resolve(import.meta.dirname, '../..'), process.arch)

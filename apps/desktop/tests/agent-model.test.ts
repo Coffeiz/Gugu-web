@@ -19,6 +19,14 @@ const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime
 const launchCoreHost = (node: string, entry: string, database: string) =>
   CoreHost.launch(node, entry, database, undefined, undefined, undefined, undefined, desktopAgentRuntimeModule)
 
+it('桌面端无凭据预览读取离线供应项和推理能力', () => {
+  const service = createDesktopAgentModelService({} as ReturnType<typeof createDesktopAgentModelStore>)
+  const preview = service.capabilities({ provider: 'minimax', apiFormat: 'anthropic', model: 'DeepSeek-Flash',
+    baseUrl: 'https://api.minimax.cn/anthropic', apiKey: '' })
+  expect(preview.provider_models).toEqual(expect.arrayContaining(['DeepSeek-Flash', 'MiniMax-M3.1-Flash', 'MiniMax-M3']))
+  expect(preview.reasoning_efforts).toContain('high')
+})
+
 it('桌面聊天选择模型只更新指定会话', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-session-model-'))
   let host: CoreHost | undefined
@@ -1055,8 +1063,6 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
       id: miniMaxId, config: { web_search_enabled: false },
     })
     expect(migrated.items[0]?.baseUrl).toBe('https://api.minimax.cn/anthropic')
-    await expect(service.models({ ...miniMax, baseUrl: 'https://api.minimax.cn/anthropic', apiKey: '' }, miniMaxId))
-      .resolves.toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M3'])
     expect(JSON.stringify(migrated)).not.toContain(miniMax.apiKey)
     for (const baseUrl of ['https://api.minimax.cn.example.test/anthropic', 'https://api.minimax.cn:8443/anthropic']) {
       await expect(service.put({ ...miniMax, baseUrl, apiKey: '' }, miniMaxId)).rejects.toMatchObject({ code: 'invalid_request' })

@@ -1,3 +1,4 @@
+import { lookup, providerModels } from './providerlist/catalog.js'
 import { anthropicDriver, anthropicPolicy } from './anthropic/driver.js'
 import { openaiDriver, openaiPolicy } from './openai/driver.js'
 import { responsesDriver } from './openai/responses.js'
@@ -30,7 +31,25 @@ export function providerSelection(config: ProviderConfig): { policy: ProviderPol
   const selected = adapterFor(config)
   const policy: ProviderPolicy = {
     ...selected,
-    capabilities: value => ({ ...selected.capabilities(value), ...capabilityOverrides(value) }),
+    reasoningCapabilities(value, format) {
+      const native = selected.reasoningCapabilities(value, format)
+      const levels = lookup(value)?.reasoning
+      if (levels === false) return DEFAULT_REASONING
+      if (!Array.isArray(levels)) return native
+      return { ...native, efforts: native.efforts.filter(level => levels.includes(level)) }
+    },
+    capabilities(value) {
+      const native = selected.capabilities(value)
+      const entry = lookup(value)
+      return {
+        ...native,
+        ...(entry?.input && { image: entry.input.includes('image'), audio: entry.input.includes('audio'), video: entry.input.includes('video') }),
+        ...(entry?.reasoning != null && { thinking: !!entry.reasoning }),
+        ...(entry?.tools != null && { tools: entry.tools, parallel_tools: native.parallel_tools && entry.tools }),
+        ...(entry?.structured === false && { structured_json: false, structured_schema: false }),
+        ...capabilityOverrides(value),
+      }
+    },
   }
   const filtered = filterReasoningConfig(config, policy), protocol = policy.protocol(filtered)
   if (!drivers[protocol]) throw new ProviderError('unsupported')
@@ -59,4 +78,26 @@ export function capabilitySnapshot(config: ProviderConfig) {
     generic_thinking_toggle_supported: generic,
     ...policy.capabilities(config), overrides: capabilityOverrides(config),
   }
+}
+
+export function providerCapabilityPreview(config: ProviderConfig) {
+  const entry = lookup(config)
+  return {
+    ...capabilitySnapshot(config),
+    provider_models: providerModels(config),
+    ...(entry && { model_ref: entry.ref, context_limit: entry.context, output_limit: entry.output }),
+  }
+}
+
+// 聊天只开放当前协议明确支持的分档，不把开关模拟成强度。
+export function chatReasoningOptions(config: ProviderConfig) {
+  const caps = capabilitySnapshot(config)
+  const efforts = caps.reasoning_efforts.filter(value => value !== 'none')
+  return efforts.length && (!caps.reasoning_modes.length || caps.reasoning_modes.includes('adaptive'))
+    ? { reasoningEfforts: efforts } : {}
+}
+
+export function withChatReasoning(config: ProviderConfig, effort: unknown): ProviderConfig {
+  if (typeof effort !== 'string' || !chatReasoningOptions(config).reasoningEfforts?.includes(effort)) return config
+  return { ...config, thinking: 'adaptive', reasoning_effort: effort }
 }

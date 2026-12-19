@@ -112,6 +112,12 @@ if (process.platform === 'darwin') {
     '-framework', 'AppKit', '-I', resolve(dirname(process.execPath), '../include/node'),
     resolve(root, 'native/macos/chat-fab-glass.mm'), '-o', resolve(nativeDir, 'chat-fab-glass.node')],
   { stdio: 'inherit' })
+  execFileSync('xcrun', ['clang++', '-bundle', '-fobjc-arc', '-undefined', 'dynamic_lookup',
+    '-arch', 'arm64', '-mmacosx-version-min=13.5',
+    '-framework', 'Foundation', '-framework', 'UserNotifications',
+    '-I', resolve(dirname(process.execPath), '../include/node'),
+    resolve(root, 'native/macos/notification-permission.mm'), '-o', resolve(nativeDir, 'notification-permission.node')],
+  { stdio: 'inherit' })
   const calendarSource = resolve(root, 'src/main/calendar-sync/eventkit/CalendarBridge.swift')
   const calendarPlist = resolve(root, 'src/main/calendar-sync/eventkit/Info.plist')
   const calendarBinary = resolve(nativeDir, 'calendar-bridge')

@@ -307,14 +307,18 @@ let disposeFab: (() => void) | undefined
 
 onMounted(() => {
   if (!chatFabHost) return
-  const offOpen = chatFabHost.onOpenChat(() => {
+  const offOpen = chatFabHost.onOpenChat(id => {
     const raw = localStorage.getItem(handoffKey)
     localStorage.removeItem(handoffKey)
     let handoff: Parameters<InstanceType<typeof GuguChat>['openFromFab']>[0]
     if (raw) {
       try { handoff = JSON.parse(raw) } catch { /* 旧交接数据无法读取时按普通方式打开。 */ }
     }
-    void chat.value?.openFromFab(handoff)
+    const current = chat.value
+    if (!current) return
+    void current.openFromFab(handoff).then(() => {
+      if (id && current === chat.value) return current.openReply(id)
+    })
   })
   const offDrop = chatFabHost.onDroppedReference(reply => chat.value?.receiveDroppedReference(reply))
   const offReferences = chatFabHost.onDroppedReferences((references, selection) => {

@@ -1,3 +1,4 @@
+import { springStep } from '@/utils/scrubberMotion'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { clampScrubberPosition, detentPosition } from '@/views/Mind/utils/dateScrubberMath'
 
@@ -114,12 +115,12 @@ export function useDateScrubberMotion(options: DateScrubberMotionOptions) {
     phase.value = 'settling'
     const frame = (now: number) => {
       if (run !== animationRun) return
-      const elapsed = Math.min(1 / 30, Math.max(1 / 240, (now - previousAt) / 1000))
+      const step = springStep(position, springVelocity, target, now - previousAt)
       previousAt = now
-      springVelocity += (260 * (target - position) - 32 * springVelocity) * elapsed
-      position += springVelocity * elapsed
+      position = step.position
+      springVelocity = step.velocity
       setPosition(position)
-      if (Math.abs(target - position) > 0.002 || Math.abs(springVelocity) > 0.02) {
+      if (step.moving) {
         rafId = requestAnimationFrame(frame)
         return
       }

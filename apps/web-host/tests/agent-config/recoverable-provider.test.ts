@@ -90,3 +90,20 @@ test('已删除的预设不能换用当前模型，暂时的配置读取故障�
     throw unavailable
   } }, key, signal, recovery), error => error === unavailable)
 })
+
+test('推理强度只覆盖本次运行，重建时复用签名档位，不支持的档位保持原配置', async () => {
+  const { services } = setup()
+  const original = services.select
+  const config = { provider: 'minimax', model: 'MiniMax-M3.1-Flash', api_format: 'anthropic', context_tokens: 128000, reasoning_effort: 'low' }
+  services.select = async (...args) => ({ ...await original(...args), config })
+  const key = 'test-effort'
+  const first = await bindRecoverableProvider(identity, services, key, signal, undefined, undefined, 'high')
+  const restored = await bindRecoverableProvider(identity, services, key, signal, { identity, ...first }, undefined, 'low')
+  const other = await bindRecoverableProvider(identity, services, key, signal, undefined, undefined, 'invalid')
+  for (const bound of [first, restored, other]) {
+    const result = await bound.resolve(identity, bound.modelIdentity, signal)
+    assert.equal(result.config.reasoning_effort, bound === other ? 'low' : 'high')
+    bound.release()
+  }
+  assert.equal(config.reasoning_effort, 'low')
+})
