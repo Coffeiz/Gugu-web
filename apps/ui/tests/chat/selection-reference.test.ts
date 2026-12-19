@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { renderedSelectionContent, selectionMessageText } from '@/components/common/selection/selectionDraft'
 
-const reference = { type: 'file' as const, id: 'path-synthetic', label: '提出修改 · 配置.yml' }
+const reference = { type: 'file' as const, id: 'personal/配置.yml', label: '提出修改 · 配置.yml' }
 
 it('历史气泡只隐藏早期追加的内部选区上下文', () => {
   const text = '@提出修改 · 配置.yml 请精简\n\n修改引用 · 提出修改 · 配置.yml · 配置.yml:1:1–2:3\n'

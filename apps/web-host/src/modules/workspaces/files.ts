@@ -1,4 +1,5 @@
 import { CoreError } from '@gugu/core'
+import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { resolveRelativeReferences } from '@gugu/core/files/relative-references'
 import { createLocalFileTree, localFileIdentity, moveLocalEntry, removeLocalTree, UnsafeLocalPathError, watchDirectoryChanges } from '@gugu/fs/node'
 import { randomUUID } from 'node:crypto'
@@ -236,10 +237,11 @@ export function createWorkspaceFileReads(pool: Pick<Pool, 'query'>, storageRoot:
         const identity = await localFileIdentity(opened.handle)
         if (!identity || (expectedIdentity !== undefined && expectedIdentity !== identity))
           throw new CoreError('not_found', '引用文件已移动或不存在')
-        const directoryId = typeof directory === 'object' ? `project:${directory.projectId}` : directory
+        const directoryId = typeof directory === 'object' ? `project:${directory.projectId}` as const
+          : directory === 'personal' ? 'personal' as const : directory
         const sandboxPath = relativePath ? `${sandboxTarget(root)}/${relativePath}` : sandboxTarget(root)
-        const id = Buffer.from(JSON.stringify({ directoryId, relativePath, identity, ...(type === 'folder' ? { kind: type } : {}) })).toString('base64url')
-        return { type, id: `path-${id}`, label: relativePath.split('/').at(-1)!, subtitle: sandboxPath, location: { kind: 'sandbox' as const, value: sandboxPath } }
+        const id = encodeFileReferenceId({ directoryId, relativePath })
+        return { type, id, label: relativePath.split('/').at(-1)!, subtitle: sandboxPath, location: { kind: 'sandbox' as const, value: sandboxPath } }
       } finally {
         await opened.handle.close()
       }

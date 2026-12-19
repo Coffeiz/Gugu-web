@@ -437,7 +437,7 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
 
   const references = [
     { type: 'project', id: 42, label: '示例项目' },
-    { type: 'folder', id: 'path-example', label: '示例文件夹' },
+    { type: 'folder', id: 'personal/示例文件夹', label: '示例文件夹' },
   ]
   const drop = state.events.get(channels.dropReferences)!
   drop(ball.sender(), references)
@@ -647,7 +647,7 @@ it('仅转发可信来源的选区草稿，拒绝超长内容', async () => {
     prewarm: false, enabled: () => true, mainWindow: () => main.asWindow(),
     trustsSelectionSource: event => event.sender === preview.asWindow().webContents })
   const drop = state.events.get(channels.dropReferences)!
-  const reference = [{ type: 'file', id: 'path-synthetic', label: '配置.yml' }]
+  const reference = [{ type: 'file', id: 'personal/配置.yml', label: '配置.yml' }]
   const snapshot = { location: '配置.yml:2:1–2:10', content: '超时: 10', unsaved: false }
 
   drop(new WindowStub().sender(), reference, snapshot)
@@ -743,4 +743,81 @@ it('分离模式点击通知等待面板就绪，保留主窗最小化状态', a
   state.events.get(channels.panelReady)!(panel.sender())
   expect(panel.webContents.send).toHaveBeenCalledWith(channels.openChat, 42)
   expect(main.focus).not.toHaveBeenCalled()
+})
+
+it('分离面板拖动或缩放越过屏幕边缘时，咕咕球钳制在可见区域且不保存越界位置', async () => {
+  vi.useFakeTimers()
+  const dataDirectory = mkdtempSync(join(tmpdir(), 'gugu-fab-'))
+  try {
+    const store = createChatFabGeometryStore(dataDirectory)
+    const main = new WindowStub()
+    await main.loadURL(uiUrl)
+    main.visible = true
+    registerChatFabWindow({ openExternalLink, dataDirectory, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+      prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+    const attaching = state.attach.get(channels.attach)!(main.sender())
+    const ball = state.windows[0]!
+    const gesture = (action: string) => state.events.get(channels.gesture)!(ball.sender(), action, state.cursor.x, state.cursor.y)
+    gesture('ready')
+    await expect(attaching).resolves.toBe(true)
+    state.cursor = { x: ball.x + ball.width / 2, y: ball.y + ball.height / 2 }
+    gesture('down')
+    state.cursor = { x: 1400, y: 760 }
+    gesture('up')
+    expect(ball.parent).toBeNull()
+    gesture('down')
+    gesture('up')
+    const panel = state.windows[1]!
+    state.events.get(channels.panelReady)!(panel.sender())
+    state.events.get(channels.panelEntered)!(panel.sender())
+    state.events.get(channels.panelExpanded)!(panel.sender(), true)
+    const expansion = panel.webContents.send.mock.lastCall?.[1] as { id: number }
+    state.events.get(channels.panelGeometryDone)!(panel.sender(), expansion.id)
+    expect(panel.resizable).toBe(true)
+
+    panel.emit('will-move')
+    panel.setPosition(panel.x + 3000, panel.y + 3000)
+    panel.emit('move')
+    panel.emit('moved')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(ball.x).toBe(1600 - 128)
+    expect(ball.y).toBe(900 - 128)
+    expect(store.read().detachedPosition).toEqual({ x: ball.x, y: ball.y })
+
+    const grown = { ...panel.getBounds(), width: panel.width + 2000, height: panel.height + 2000 }
+    panel.emit('will-resize', { preventDefault: vi.fn() }, grown)
+    panel.setBounds(grown)
+    panel.emit('resize')
+    expect(ball.x).toBe(1600 - 128)
+    expect(ball.y).toBe(900 - 128)
+    panel.emit('resized')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.read().detachedPosition).toEqual({ x: ball.x, y: ball.y })
+  } finally {
+    rmSync(dataDirectory, { recursive: true, force: true })
+  }
+})
+
+it('分离窗口完全落在显示器可见区域外时不算可见，让 Dock 能恢复主窗口', async () => {
+  const main = new WindowStub()
+  await main.loadURL(uiUrl)
+  main.visible = true
+  const manager = registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+    prewarm: false, enabled: () => true, mainWindow: () => main.asWindow() })
+  const attaching = state.attach.get(channels.attach)!(main.sender())
+  const ball = state.windows[0]!
+  const gesture = (action: string) => state.events.get(channels.gesture)!(ball.sender(), action, state.cursor.x, state.cursor.y)
+  gesture('ready')
+  await attaching
+  state.cursor = { x: ball.x + ball.width / 2, y: ball.y + ball.height / 2 }
+  gesture('down')
+  state.cursor = { x: 1150, y: 650 }
+  gesture('up')
+  expect(manager.hasVisibleDetachedWindow()).toBe(true)
+  ball.x = 1600
+  ball.y = 650
+  expect(ball.visible).toBe(true)
+  expect(manager.hasVisibleDetachedWindow()).toBe(false)
+  ball.x = 1600 - 128
+  expect(manager.hasVisibleDetachedWindow()).toBe(true)
 })

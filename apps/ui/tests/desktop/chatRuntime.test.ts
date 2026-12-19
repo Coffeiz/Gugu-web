@@ -48,7 +48,7 @@ it.each(['main', 'chat'] as const)('%s 窗口通过实际预加载桥加载引�
       [c.clients]: [{ id: 2, name: '示例联系人' }],
       [c.projects]: [{ id: 3, name: '示例项目' }],
       [c.calendar]: [{ id: 4, title: '示例日程' }],
-      [c.files]: [{ id: 'path-test', type: 'file', label: '示例文件' }],
+      [c.files]: [{ id: 'personal/示例文件.txt', type: 'file', label: '示例文件' }],
       [c.resources]: cmd?.domain === 'citation' ? { name: '示例站点' }
         : { skills: [{ id: 'demo', name: '示例技能' }], nextOffset: null },
       [c.projectDetails]: { id: 3, name: '示例项目', stages: [], status: 'active' },

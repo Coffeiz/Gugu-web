@@ -1,4 +1,5 @@
 import type { ResolvedObjectPath } from '../../sessions/reference-context.js'
+import { fileReferenceIdPattern } from '../../../contracts/file-reference.js'
 import { z } from 'zod'
 import type { RunIdentity, ToolCall, ToolResult } from '../../index.js'
 import type { ToolDefinition, ToolScope } from '../contracts.js'
@@ -239,7 +240,7 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
             if ('kind' in resolved) return resolved
             if ('error' in resolved) return failure(resolved.error)
             const { file } = resolved
-            const pattern = kind === 'folder' ? /^path-[A-Za-z0-9_-]{1,24000}$/u : /^(?:path|drop)-[A-Za-z0-9_-]{1,24000}$/u
+            const pattern = kind === 'folder' ? fileReferenceIdPattern : { test: (value: string) => fileReferenceIdPattern.test(value) || /^drop-[A-Za-z0-9_-]{1,24000}$/u.test(value) }
             if (!file.referenceId || !pattern.test(file.referenceId)) return failure('无法生成文件库卡片')
             const link = `gugu://open-object/${kind}/${file.referenceId}`
             const name = (file.ext ? `${file.name}.${file.ext}` : file.name).slice(0, 255)
@@ -260,7 +261,7 @@ export function createPresentFileTool(port: FilePresentationPort, mode: 'open_it
         const surface = file.surface === 'system' ? '系统默认应用' : file.surface === 'desktop' ? '桌面预览窗口' : '当前浏览器'
         return { kind: 'completed', successful: true, mutated: false, value: {
           ok: true, open_in_browser: file.surface === 'browser' && !selector.reference_only, message: selector.reference_only || file.surface === 'browser' ? `点击链接打开《${title}》。` : `已在${surface}打开《${title}》。`,
-          ...(file.referenceId && /^(path|drop)-[A-Za-z0-9_-]{1,24000}$/u.test(file.referenceId)
+          ...(file.referenceId && (fileReferenceIdPattern.test(file.referenceId) || /^drop-[A-Za-z0-9_-]{1,24000}$/u.test(file.referenceId))
             ? { link: `gugu://open-object/${selector.kind}/${file.referenceId}` } : {}), name: file.name, ext: file.ext,
           ...(file.location === undefined ? {} : { location: file.location }),
         } }

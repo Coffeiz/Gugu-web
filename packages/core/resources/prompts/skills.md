@@ -45,7 +45,7 @@
 <!-- /scene -->
 
 <!-- scene:object_cards -->
-**文件夹卡片**。复用本轮 @ 文件夹资料的「链接」，或用 `global_search` 的 `types: ["folder"]` 查找目录，取匹配结果的 `link`。同名时按目录路径核对目标。桌面和 Web 统一使用工具或 @ 引用提供的路径链接，格式为 `gugu://open-object/folder/path-…`。回复中用文件夹名作为链接文字，原样复制完整链接。
+**文件夹卡片**。复用本轮 @ 文件夹资料的「链接」，或用 `global_search` 的 `types: ["folder"]` 查找目录，取匹配结果的 `link`。同名时按目录路径核对目标。桌面和 Web 统一使用工具或 @ 引用提供的路径链接，格式为 `gugu://open-object/folder/<逻辑根>/<相对路径>`（如 `gugu://open-object/folder/personal/插画参考`）。回复中用文件夹名作为链接文字，原样复制完整链接。
 <!-- /scene -->
 
 <!-- scene:open_item_reference -->

@@ -18,6 +18,7 @@ import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import { bindDesktopImageGeneration } from '../src/main/agent/runtime/image-generation.js'
 import { desktopFiles } from '../src/main/files/ipc'
 import { resolveDesktopChatReferences } from '../../../packages/core/src/agent/sessions/desktop-references.js'
+import { decodeFileReferenceId } from '../../../packages/core/src/contracts/file-reference.js'
 import { readDroppedFileExcerpt } from '../../../packages/core/src/runtime/desktop-file-excerpt.js'
 import { createDesktopAppearanceService } from '../../../packages/core/src/preferences/desktop-appearance.js'
 import { desktopHostAuthorization } from '../../../packages/core/src/runtime/desktop-shell.js'
@@ -305,7 +306,7 @@ beforeEach(async () => {
 })
 afterEach(async () => rm(directory, { recursive: true, force: true }))
 
-it('文件夹引用可以搜索和打开，目录被同名替换后失效', async () => {
+it('文件夹引用可以搜索和打开，目录被同名替换后按路径指向新目录', async () => {
   const root = await files.personalRoot()
   await mkdir(join(root, '参考目录'))
   const target = { directoryId: 'personal', path: '参考目录' }
@@ -318,7 +319,7 @@ it('文件夹引用可以搜索和打开，目录被同名替换后失效', asyn
   await expect(call(verified)).resolves.toEqual(reference)
   await rename(join(root, target.path), join(root, '原目录'))
   await mkdir(join(root, target.path))
-  expect(await files.resolveWorkspaceReference(reference.id)).toBeNull()
+  expect(await files.resolveWorkspaceReference(reference.id)).toMatchObject({ type: 'folder', path: join(root, target.path) })
   await expect(call(verified)).rejects.toMatchObject({ code: 'not_found' })
 })
 
@@ -404,7 +405,9 @@ it('按绝对路径处理文件和文件夹时不等待无关工作区的项目�
     { type: 'folder', items: [{ path_file: { location: { value: folder } } }] },
   ])
   await expect(files.openAgentFolder(folder, signal)).resolves.toMatchObject({ file: { location: { value: folder } } })
-  await expect(files.agentLibraryFileReference({ path: child }, signal)).resolves.toMatch(/^path-/u)
+  const childReference = await files.agentLibraryFileReference({ path: child }, signal)
+  expect(decodeFileReferenceId(childReference)).toMatchObject({ relativePath: expect.stringContaining('合成') })
+  await expect(files.resolveWorkspaceReference(childReference!)).resolves.toMatchObject({ path: child, type: 'file' })
   await expect(files.agentReadSendFile(child, signal)).resolves.toMatchObject({ data: Buffer.from('合成文件') })
   for (const [path, kind] of [[child, 'file'], [folder, 'folder']] as const) {
     const link = await call({ action: 'resolve-library-link', url: pathToFileURL(path).href }) as { id: string; kind: string }
@@ -564,7 +567,7 @@ it('附件保存到当前会话指定的本机工作区目录并拒绝未登记�
     .rejects.toMatchObject({ code: 'not_found' })
 })
 
-it('工作区引用解析原文件的绝对路径，原件移动后拒绝同名替代文件', async () => {
+it('工作区引用按路径解析，原件移动后指向同名替代文件', async () => {
   const root = await files.personalRoot()
   const relativePath = '合成资料.md'
   const path = join(root, relativePath)
@@ -585,9 +588,8 @@ it('工作区引用解析原文件的绝对路径，原件移动后拒绝同名�
   await rename(path, join(root, '改名.md'))
   await writeFile(path, '替代文件')
   const stale = await render()
-  expect(stale).toContain('引用已失效')
-  expect(stale).not.toContain(path)
-  expect(stale).not.toContain('替代文件')
+  expect(stale).toContain(`[路径]${JSON.stringify(path)}`)
+  expect(stale).toContain('替代文件')
 })
 
 it('展示文件支持唯一文件名和本轮绝对引用，同名时要求准确路径', async () => {
@@ -670,7 +672,7 @@ it('批量发送能为同目录 Markdown 和 Word 的宿主绝对路径生成文
     await writeFile(path, '合成文件')
     await expect(files.openAgentFolder(path, signal)).resolves.toHaveProperty('error')
     const referenceId = await files.agentLibraryFileReference({ path }, signal)
-    expect(referenceId).toMatch(/^path-/)
+    await expect(files.resolveWorkspaceReference(referenceId!)).resolves.toMatchObject({ path, type: 'file' })
     await expect(files.agentPresentFileReference({ path, referenceId, referenceOnly: true }, signal))
       .resolves.toMatchObject({ opened: true, name: '合成报告', ext, referenceId })
   }
@@ -805,9 +807,9 @@ it('上传、查找和引用文件，删除交给系统回收站', async () => {
   await expect(call({ action: 'upload', path, data: bytes('覆盖') })).rejects.toMatchObject({ code: 'conflict' })
   const [hint] = await call({ action: 'search', query: '读书' }) as { id: string; label: string }[]
   expect(hint.label).toBe('读书.md')
-  const ref = JSON.parse(Buffer.from(hint.id.slice(5), 'base64url').toString())
+  const ref = decodeFileReferenceId(hint.id)!
   const url = new URL('https://example.com/content')
-  url.search = new URLSearchParams({ path, identity: ref.identity }).toString()
+  url.search = new URLSearchParams({ path, identity: (await files.resolveWorkspaceReference(hint.id))!.fileIdentity }).toString()
   const response = await files.content(url, null)
   expect(await response.text()).toBe('读书笔记')
   expect(ref.directoryId).toBe('personal')
@@ -1024,10 +1026,9 @@ it('绑定和重新定位保留工作区 ID，解除绑定后保留文件且拒�
   ])
   const [hint] = await call({ action: 'search', directoryId: id, query: '同名' }) as { id: string }[]
   await expect(call({ action: 'search', query: '同名' })).resolves.toHaveLength(2)
-  const reference = JSON.parse(Buffer.from(hint.id.slice(5), 'base64url').toString())
-  expect(reference.directoryId).toBe(id)
+  expect(decodeFileReferenceId(hint.id)?.directoryId).toBe(id)
   const url = new URL('https://example.com/content')
-  url.search = new URLSearchParams({ directoryId: id, path: '同名.md', identity: reference.identity }).toString()
+  url.search = new URLSearchParams({ directoryId: id, path: '同名.md', identity: (await files.resolveWorkspaceReference(hint.id))!.fileIdentity }).toString()
   expect(await (await files.content(url, null)).text()).toBe('外部')
 
   const moved = join(directory, '已移动')
@@ -1064,7 +1065,8 @@ it('项目按 Linux 目录规则落盘，改名及跨月后原文件和引用继
   expect(await readFile(original, 'utf8')).toBe('原文件')
   await expect(files.resolveFileForDrag(id, path)).resolves.toBe(original)
   const hint = await call({ action: 'reference', directoryId: id, path }) as { id: string }
-  const { directoryId, identity } = JSON.parse(Buffer.from(hint.id.slice(5), 'base64url').toString())
+  const { directoryId } = decodeFileReferenceId(hint.id)!
+  const identity = (await files.resolveWorkspaceReference(hint.id))!.fileIdentity
   await expect(call({ action: 'list', path: '' })).resolves.toEqual([])
   await expect(call({ action: 'search', query: '图稿' })).resolves.toEqual([
     expect.objectContaining({ id: hint.id, label: '图稿.md' }),

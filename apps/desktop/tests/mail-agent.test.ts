@@ -297,7 +297,7 @@ describe('桌面 Agent 邮件宿主端口', () => {
     accountId = account!.id
     await expect(service.sendForAgent({
       accountId, accountVersion: account!.version, attachmentDigest: desktopMailAttachmentDigest([file]),
-      attemptId: '00000000-0000-4000-8000-000000000004', fileRefs: ['path-synthetic-ref'],
+      attemptId: '00000000-0000-4000-8000-000000000004', fileRefs: ['personal/资料.txt'],
       draft: { to: ['recipient@example.test'], subject: '并发修改', text: '正文' },
     })).rejects.toMatchObject({ code: 'conflict' })
     expect(sends).toHaveLength(0)

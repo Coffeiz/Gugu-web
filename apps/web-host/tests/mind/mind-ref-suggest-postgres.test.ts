@@ -73,13 +73,13 @@ test('query suggestions reuse typed global search results and return individual 
     ...createPostgresMindReferenceSuggestionPorts(pool), globalSearch: search,
     async matchingFileReferences(owner, query, limit) {
       assert.deepEqual([owner, query, limit], [ownerId, '检索词', 3])
-      return [{ type: 'file', id: 'path-c2FtcGxl', label: '检索词.md', subtitle: '/personal/检索词.md' }]
+      return [{ type: 'file', id: 'personal/检索词.md', label: '检索词.md', subtitle: '/personal/检索词.md' }]
     },
   }).suggest(ownerId, '  检索词  ', 3)
 
   assert.deepEqual(result, [
     { type: 'project', id: 2, label: '项目命中', subtitle: '客户' },
-    { type: 'file', id: 'path-c2FtcGxl', label: '检索词.md', subtitle: '/personal/检索词.md' },
+    { type: 'file', id: 'personal/检索词.md', label: '检索词.md', subtitle: '/personal/检索词.md' },
     { type: 'conversation', id: 19, label: '前文包含需要精确定位的检索词以及后续说明', subtitle: '讨论记录' },
   ])
   const input = searchInput as { requestOwner: string; input: { q: string; queries: string[]; mode: string; perType: number; types: string[] } }

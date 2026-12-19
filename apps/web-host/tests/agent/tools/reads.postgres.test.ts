@@ -272,7 +272,7 @@ test('新增八工具经Host runtime和隔离PG续轮：阶段顺序修改、笔
   const project=await core.transaction(dataContext(owner),data=>data.projects.create({name:'阶段测试',current_stage:'s0',stages:[
     {key:'s0',label:'计划',todos:[{id:'t0',text:'原待办',done:false}]},{key:'s1',label:'执行',todos:[]}]}))
   const foreign=await core.transaction(dataContext(other),data=>data.projects.create({name:'他人私有项目'}))
-  const markdown='# 重构\n正文 [[project:'+project.id+'|旧项目名]] [[project:'+foreign.id+'|不可读]] [[file:path-owned|旧文件名]]'
+  const markdown='# 重构\n正文 [[project:'+project.id+'|旧项目名]] [[project:'+foreign.id+'|不可读]] [[file:personal/资料.md|旧文件名]]'
   await pool.query("INSERT INTO files VALUES(1,$1,$2,'当前文件名','synthetic',NULL)",[owner,project.id])
   await pool.query("INSERT INTO mind_nodes(id,user_id,kind,title,content_md,content_plain,origin,version,captured_at,created_at,updated_at) VALUES "+
     "(1,$1,'note','重构笔记',$3,'重构 条件甲','gugu',1,'2026-11-15 00:00:00.000001+00',now(),now()),"+
@@ -282,7 +282,7 @@ test('新增八工具经Host runtime和隔离PG续轮：阶段顺序修改、笔
     "VALUES($1,1,2,'related','','user','confirmed',now(),now()),($1,1,3,'related','','user','confirmed',now(),now())",[owner])
   const runtime=createPostgresProjectUpdateRuntime(pool,async()=>{throw new Error('阶段工具不应移动物理目录')},async()=>{published++},async()=>1)
   const mutationOptions={core,runtime,metadata:()=>({undoContextId:'stage-session'})}
-  const options={core,notes:createAgentMindReader(core.db,'postgres',async (candidate,id)=>candidate===owner&&id==='path-owned'?{label:'当前文件名'}:null),projectMutations:createDurableProjectMutationPort(mutationOptions),
+  const options={core,notes:createAgentMindReader(core.db,'postgres',async (candidate,id)=>candidate===owner&&id==='personal/资料.md'?{label:'当前文件名'}:null),projectMutations:createDurableProjectMutationPort(mutationOptions),
     authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
   const registry=createAgentToolRegistry(options)
   const reads=await runReadRound(core,owner,'UTC',false,{registry,names,calls:[
@@ -298,7 +298,7 @@ test('新增八工具经Host runtime和隔离PG续轮：阶段顺序修改、笔
   const note=reads.wireResults.get('note') as {node:{numbered_content:string};related:Array<{node:{node_id:number}}>;references:unknown[]}
   assert.match(note.node.numbered_content,/1: # 重构\n2: 正文/)
   assert.deepEqual(note.related.map(row=>row.node.node_id),[2])
-  assert.deepEqual(note.references,[{ref_type:'project',ref_id:project.id,label:'阶段测试'},{ref_type:'file',ref_id:'path-owned',label:'当前文件名'}])
+  assert.deepEqual(note.references,[{ref_type:'project',ref_id:project.id,label:'阶段测试'},{ref_type:'file',ref_id:'personal/资料.md',label:'当前文件名'}])
   assert.doesNotMatch(JSON.stringify(reads.wireResults.get('search')),/他人私有|不应泄漏/)
   const calls=[
     {id:'add',name:'add_stage',input:{project_id:project.id,label:'验收'}},
@@ -413,14 +413,14 @@ test('画布候选/创建和技能目录经真实Host工具续轮及PG共享服�
   await pool.query("INSERT INTO calendar_events VALUES(1,$1,'发布活动','发布说明','小北',now(),NULL)",[owner])
   await createUserSkillBundle(skillRoot,owner,'disabled-brief','---\nname: 停用简报\ndescription: 摘要\nmetadata:\n  gugu:\n    enabled: false\n---\n不应返回正文')
   const defs=await createBuiltinSkillDefinitions([{name:'synthetic.md',read:async()=> '---\nname: 内置简报\ndescription: 摘要\nrelated_tools: canvas_create\n---\n不应返回正文'}],new AbortController().signal)
-  const options={core,canvasCreation:createCanvasCreationPort(core,async()=>{publications++}),canvasPlaceableSearch:createAgentPlaceableSearch(core.db,'postgres',async candidate=>candidate===owner?[{id:'path-safe',label:'发布资料'}]:[]),skillMetadata:withFileSkillMetadata({dataRoot:skillRoot,list:createBuiltinSkillMetadataReader(defs),mapPath:()=>undefined}),
+  const options={core,canvasCreation:createCanvasCreationPort(core,async()=>{publications++}),canvasPlaceableSearch:createAgentPlaceableSearch(core.db,'postgres',async candidate=>candidate===owner?[{id:'personal/发布资料.md',label:'发布资料'}]:[]),skillMetadata:withFileSkillMetadata({dataRoot:skillRoot,list:createBuiltinSkillMetadataReader(defs),mapPath:()=>undefined}),
     authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
   const registry=createAgentToolRegistry(options)
   const calls=[{id:'new',name:'canvas_create',input:{title:'发布画布'}},{id:'placeable',name:'canvas_search_placeable',input:{query:'发布',limit:1}},{id:'skills',name:'list_skills',input:{}}]
   const result=await runReadRound(core,owner,'UTC',false,{registry,names,calls})
   assert.deepEqual(result.wireResults.get('new'),{canvas:{canvas_id:1,title:'发布画布',project_id:null}})
   const candidates=result.wireResults.get('placeable') as {count:number;truncated:boolean;matches:Array<{ref_type:string;ref_id:number|string}>}
-  assert.equal(candidates.count,2);assert.equal(candidates.truncated,true);assert.equal(candidates.matches[0]!.ref_type,'file');assert.equal(candidates.matches[0]!.ref_id,'path-safe')
+  assert.equal(candidates.count,2);assert.equal(candidates.truncated,true);assert.equal(candidates.matches[0]!.ref_type,'file');assert.equal(candidates.matches[0]!.ref_id,'personal/发布资料.md')
   const skills=result.wireResults.get('skills') as {count:number;skills:Array<{id:string;enabled:boolean}>}
   assert.equal(skills.count,2);assert.equal(skills.skills.find(row=>row.id==='disabled-brief')!.enabled,false)
   assert.equal(JSON.stringify(skills).includes('不应返回正文'),false)
@@ -497,15 +497,15 @@ test('画布创建便签/放置引用/端点更新经真实Host与PG续轮，不
   await pool.query("SELECT setval(pg_get_serial_sequence('mind_nodes','id'),2,true),setval(pg_get_serial_sequence('mind_canvas_items','id'),2,true)")
   await pool.query("INSERT INTO mind_relations(id,user_id,canvas_id,src_node_id,dst_node_id,rel_type,edge_key,origin,status,created_at,updated_at) VALUES(1,$1,1,1,2,'related','','user','confirmed',now(),now())",[owner])
   const port=createCanvasEditPort(core,async()=>{events++},async (candidate,id)=>
-    candidate===owner&&id==='path-owned'?{label:'资料.md'}:null)
+    candidate===owner&&id==='personal/资料.md'?{label:'资料.md'}:null)
   const options={core,canvasPlacements:port,canvasRelations:port,authorize:async(identity:{ownerId:string},name:string)=>allowed&&identity.ownerId===owner&&names.includes(name)}
   const registry=createAgentToolRegistry(options)
-  const calls=[{id:'note',name:'canvas_create_note',input:{canvas_id:1,title:'便签',content:'# 新正文',width:300,position:{anchor:'viewport_center'}}},{id:'ref',name:'canvas_add_node',input:{canvas_id:1,ref_type:'file',ref_id:'path-owned',position:{x:-1,y:5}}},{id:'anchor',name:'canvas_update_anchor',input:{canvas_id:1,relation_id:1,source_side:'right',target_side:'left'}},{id:'connect',name:'canvas_connect',input:{canvas_id:1,source_node_id:2,target_node_id:1}}]
+  const calls=[{id:'note',name:'canvas_create_note',input:{canvas_id:1,title:'便签',content:'# 新正文',width:300,position:{anchor:'viewport_center'}}},{id:'ref',name:'canvas_add_node',input:{canvas_id:1,ref_type:'file',ref_id:'personal/资料.md',position:{x:-1,y:5}}},{id:'anchor',name:'canvas_update_anchor',input:{canvas_id:1,relation_id:1,source_side:'right',target_side:'left'}},{id:'connect',name:'canvas_connect',input:{canvas_id:1,source_node_id:2,target_node_id:1}}]
   const result=await runReadRound(core,owner,'UTC',false,{registry,names,calls})
   const note=result.wireResults.get('note') as {node:{node_id:number;position:{x:number;y:number};size:{w:number};preview:string};created:boolean}
   assert.equal(note.created,true);assert.deepEqual(note.node.position,{x:90,y:115});assert.equal(note.node.size.w,300);assert.equal(note.node.preview,'新正文')
   const ref=result.wireResults.get('ref') as {created:boolean;node:{ref_type:string;ref_id:string;position:{x:number;y:number}}}
-  assert.equal(ref.created,true);assert.equal(ref.node.ref_type,'file');assert.equal(ref.node.ref_id,'path-owned');assert.deepEqual(ref.node.position,{x:-1,y:5})
+  assert.equal(ref.created,true);assert.equal(ref.node.ref_type,'file');assert.equal(ref.node.ref_id,'personal/资料.md');assert.deepEqual(ref.node.position,{x:-1,y:5})
   assert.deepEqual(result.wireResults.get('anchor'),{relation_id:1,source_node_id:1,target_node_id:2,source_side:'right',target_side:'left',updated:true})
   const connected=result.wireResults.get('connect') as {relation_id:number;changed:boolean;verification:{geometry_recommendation:unknown}}
   assert.equal(connected.relation_id,1);assert.equal(connected.changed,false);assert.deepEqual(connected.verification.geometry_recommendation,{source_side:'left',target_side:'right'})

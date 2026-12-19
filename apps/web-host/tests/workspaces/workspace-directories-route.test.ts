@@ -236,10 +236,7 @@ for (const [name, storagePath, url] of [
       assert.equal(issued.statusCode, 200)
       assert.equal(issued.json().label, 'referenced.txt')
       const id: string = issued.json().id
-      assert.match(id, /^path-[A-Za-z0-9_-]+$/)
-      const anchor = JSON.parse(Buffer.from(id.slice(5), 'base64url').toString('utf8'))
-      assert.equal(anchor.relativePath, 'docs/referenced.txt')
-      assert.equal(anchor.identity, `${dev}.${ino}.${birthtimeNs}`)
+      assert.match(id, /^(?:personal|project:[1-9]\d*|\d+)\/docs\/referenced\.txt$/u)
       const referenceUrl = `${url}/content?path=docs/referenced.txt&identity=${dev}.${ino}.${birthtimeNs}`
       assert.equal((await request(referenceUrl)).body, '原文件')
       await rename(identityPath, join(workspace, 'docs/renamed.txt'))

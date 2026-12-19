@@ -17,10 +17,10 @@ import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../platform/remote-filesystem.js'
 import { projectTarget, resolveProjectFileRoot, stageDesktopProjectDirectory, type ReadProjectFilesMetadata } from './project-root.js'
 import type { DesktopFileDirectory } from '@gugu/core/desktop'
+import { decodeFileReferenceId, encodeFileReferenceId } from '../../../../../packages/core/src/contracts/file-reference.js'
 
-export function encodeWorkspaceFileReferenceId(file: { directoryId: DesktopFileDirectory; relativePath: string; identity?: string; kind?: 'folder' }) {
-  if (!file.identity) throw new DesktopError('not_found', '文件身份无效')
-  return 'path-' + Buffer.from(JSON.stringify(file)).toString('base64url')
+export function encodeWorkspaceFileReferenceId(file: { directoryId: DesktopFileDirectory; relativePath: string }) {
+  return encodeFileReferenceId(file)
 }
 
 const fileUndoCopies = new Set<string>()
@@ -260,8 +260,7 @@ function workspaceFiles(directoryId: DesktopFileDirectory, workspace: () => Prom
     const info = await lstat(absolutePath, { bigint: true })
     if (!(type === 'folder' ? info.isDirectory() : info.isFile()) || (expectedIdentity !== undefined && expectedIdentity !== identityOf(info)))
       throw new DesktopError('not_found', '引用已移动或类型不符')
-    const id = encodeWorkspaceFileReferenceId({ ...(target ?? { directoryId, relativePath: parts.join('/') }), identity: identityOf(info),
-      ...(type === 'folder' ? { kind: 'folder' as const } : {}) })
+    const id = encodeWorkspaceFileReferenceId(target ?? { directoryId, relativePath: parts.join('/') })
     return { type, id, label: parts.at(-1) ?? basename(absolutePath) }
   }
 
@@ -1035,22 +1034,19 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     }
   }
 
+  /** 引用只表达根与路径；类型和身份都在这里按当前文件系统实时判定。 */
   async function resolveWorkspaceReference(id: string) {
-    if (!/^path-[A-Za-z0-9_-]{1,24000}$/u.test(id)) return null
-    let decoded: unknown
-    try { decoded = JSON.parse(Buffer.from(id.slice(5), 'base64url').toString('utf8')) }
-    catch { return null }
-    if (!decoded || typeof decoded !== 'object') return null
-    const { directoryId, relativePath, identity, kind } = decoded as Record<string, unknown>
-    if (typeof directoryId !== 'string' || typeof relativePath !== 'string'
-      || typeof identity !== 'string' || !/^\d{1,32}\.-?\d{1,32}\.\d{1,32}$/u.test(identity)) return null
+    const decoded = decodeFileReferenceId(id)
+    if (!decoded || typeof decoded.directoryId !== 'string') return null
+    const { directoryId, relativePath } = decoded
     try {
       return await withDirectory(directoryId, async () => {
         const files = await scope(directoryId)
         if (!files) return null
-        const type = kind === 'folder' ? 'folder' : 'file'
-        const path = await files.locateFile(relativePath, identity, type)
-        return { path, fileIdentity: identity, relativePath, directoryId, ...(type === 'folder' ? { type } : {}) }
+        const path = await files.locate(segments(relativePath, true))
+        const info = await lstat(path, { bigint: true })
+        if (!info.isFile() && !info.isDirectory()) return null
+        return { path, fileIdentity: identityOf(info), relativePath, directoryId, type: info.isDirectory() ? 'folder' as const : 'file' as const }
       })
     } catch (error) {
       if (['workspace_unavailable', 'ENOENT', 'ENOTDIR', 'not_found', 'forbidden', 'invalid_request', 'conflict'].includes((error as NodeJS.ErrnoException).code ?? '')) return null
@@ -1119,8 +1115,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       const info = await lstat(path, { bigint: true })
       if (target.path !== path || (kind === 'folder' ? !info.isDirectory() : !info.isFile())
         || [info.dev, info.ino, info.mode, info.ctimeNs].join(':') !== target.identity) return null
-      const reference = encodeWorkspaceFileReferenceId({ directoryId, relativePath, identity: identityOf(info),
-        ...(kind === 'folder' ? { kind } : {}) })
+      const reference = encodeWorkspaceFileReferenceId({ directoryId, relativePath })
       const version = JSON.stringify([reference, target.identity])
       if (expected === undefined) return version
       if (version !== expected) return null
@@ -1185,7 +1180,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     if (matches.length > 1) return { error: '找到多个同名文件夹，请提供准确路径' }
     if (partial) return { error: '全局文件夹搜索未完成，请提供准确路径' }
     const item = matches[0]
-    const referenceId = item && 'link' in item && typeof item.link === 'string' ? item.link.split('/').at(-1) : undefined
+    const referenceId = item && 'link' in item && typeof item.link === 'string' && item.link.startsWith('gugu://open-object/folder/')
+      ? item.link.slice('gugu://open-object/folder/'.length) : undefined
     const folder = referenceId ? await resolveWorkspaceReference(referenceId) : null
     if (!referenceId || folder?.type !== 'folder' || folder.path !== item?.path_file.location.value)
       return { error: '未找到可确认的唯一文件夹，请提供准确路径' }
@@ -1208,9 +1204,9 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
   async function resolvePresentation(path: string, referenceId?: string) {
     if (referenceId) {
       const reference = await resolveWorkspaceReference(referenceId)
-      if (!reference || reference.path !== path) return { error: '引用文件已移动或不可访问' }
+      if (!reference || reference.path !== path || reference.type !== 'file') return { error: '引用文件已移动或不可访问' }
       const files = await scope(reference.directoryId)
-      const preview = await files?.preview(reference.relativePath, reference.fileIdentity)
+      const preview = await files?.preview(reference.relativePath)
       return preview ? { preview } : { error: '引用文件已移动或不可访问' }
     }
     if (isAbsolute(path)) {
@@ -1221,9 +1217,9 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const matches = await searchWorkspaces(path, undefined, true)
     if (matches.length > 1) return { error: '文件库中有多个同名文件，请提供准确路径' }
     const reference = matches[0] && await resolveWorkspaceReference(matches[0].id)
-    if (!reference) return { error: '找不到唯一匹配的文件，请提供准确路径' }
+    if (!reference || reference.type !== 'file') return { error: '找不到唯一匹配的文件，请提供准确路径' }
     const files = await scope(reference.directoryId)
-    const preview = await files?.preview(reference.relativePath, reference.fileIdentity)
+    const preview = await files?.preview(reference.relativePath)
     return preview ? { preview } : { error: '文件已移动或不可访问' }
   }
 
@@ -1301,8 +1297,8 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           if (/^\/(?:personal|project|workspace)\//u.test(command.url)) {
             const resolved = await resolveAgentFile(command.url)
             if (!resolved) return null
-            const { directoryId, relativePath, identity } = resolved.previewFile.workspaceFile
-            const reference = await (await scope(directoryId))?.reference(relativePath, undefined, 'file', identity)
+            const { directoryId, relativePath } = resolved.previewFile.workspaceFile
+            const reference = await (await scope(directoryId))?.reference(relativePath, undefined, 'file')
             return reference ? { id: reference.id, kind: 'file' } : null
           }
           if (!/^file:\/\/\/(?!\/)/i.test(command.url)) return null
@@ -1554,8 +1550,10 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     const identity = identityOf(await lstat(root, { bigint: true }))
     const folder = folderPath === undefined ? 'download' : segments(folderPath).join('/')
     const files = workspaceFiles('personal', async () => root)
-    const directory = folderPath === undefined ? null : await files.reference(folder, undefined, 'folder')
-    return { root, folder, files, token: createHash('sha256').update(JSON.stringify([root, identity, directory?.id ?? null])).digest('hex') }
+    // 令牌绑定目录身份：目录被同名替换后，之前的下载目标立即失效。
+    const folderIdentity = folderPath === undefined ? null
+      : identityOf(await lstat(await files.locate(segments(folder)), { bigint: true }))
+    return { root, folder, files, token: createHash('sha256').update(JSON.stringify([root, identity, folderIdentity])).digest('hex') }
   }
   async function agentSaveAttachmentOnce(params: Record<string, unknown>, signal: AbortSignal) {
     const { operationId, fingerprint, attachId, expectedSize, expectedDigest, name, space, projectId, workspaceDirectoryId, folderPath } = params
@@ -1990,7 +1988,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       const id = encodeWorkspaceFileReferenceId(file.workspaceFile)
       const target = await resolveWorkspaceReference(id)
       signal.throwIfAborted()
-      if (!target) return { error: '文件已移动或不可访问' }
+      if (!target || target.type !== 'file') return { error: '文件已移动或不可访问' }
       const name = file.ext ? file.displayName.slice(0, -(file.ext.length + 1)) : file.displayName
       return { opened: true, name, ext: file.ext, path: target.path, referenceId: id }
     },

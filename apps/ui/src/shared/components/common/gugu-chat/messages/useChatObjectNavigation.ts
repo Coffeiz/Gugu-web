@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n'
 import type { Router } from 'vue-router'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
+import { isWorkspaceFileReference } from '@/composables/mind/fileReference'
 import type { ChatReference } from '../chatTypes'
 
 export function useChatObjectNavigation(props: {
@@ -11,7 +12,7 @@ export function useChatObjectNavigation(props: {
   const { openMindRef } = useMindRefActions()
 
   async function onReferenceClick(reference: Pick<ChatReference, 'type' | 'id' | 'selection'>) {
-    if (reference.type === 'folder' && !String(reference.id).startsWith('path-')) {
+    if (reference.type === 'folder' && !isWorkspaceFileReference(reference.id)) {
       _chatTip(t('mindUi.referenceMissing'))
       return
     }

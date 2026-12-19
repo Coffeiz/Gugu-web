@@ -18,7 +18,8 @@ import { eventsApi } from '@/api/calendar'
 import { errorMessage, showAppError, showAppNotice } from '@/composables/core/useAppToast'
 import { i18n } from '@/i18n'
 
-import { decodeMindFileReference } from './fileReference'
+import { decodeMindFileReference, isMindFileReference, isWorkspaceFileReference } from './fileReference'
+import { encodeFileReferenceId } from '@gugu/core/file-reference'
 
 type LocateConversationMessage = (messageId: number) => Promise<{ id: number; sessionId: number }>
 export const locateConversationMessageKey: InjectionKey<LocateConversationMessage> = Symbol('locateConversationMessage')
@@ -57,7 +58,7 @@ export function useMindRefActions() {
       if (projectStore.error) return 'unknown'
       return projectStore.projects.some(project => project.id === numericId) ? 'available' : 'missing'
     }
-    if (refType === 'file') return typeof refId === 'string' && /^(path|drop)-/u.test(refId) ? 'unknown' : 'missing'
+    if (refType === 'file') return isMindFileReference(refId) ? 'unknown' : 'missing'
     if (refType === 'folder') return decodeMindFileReference(refId) ? 'unknown' : 'missing'
     if (refType === 'event') {
       try {
@@ -83,7 +84,8 @@ export function useMindRefActions() {
     if (!path) return false
     try {
       const reference = await pathFilesApi.reference(path, 'folder')
-      if (reference.id !== id) return false
+      // 链接里的百分号编码写法可能不规范，按同一路径重新编码后再比对，避免把等价写法当成失效。
+      if (reference.id !== encodeFileReferenceId(path)) return false
     } catch (error) {
       if (isNotFound(error)) return false
       throw error
@@ -125,7 +127,7 @@ export function useMindRefActions() {
       try { await fileOpenAccess.openDroppedReference(refId); return true }
       catch (error) { showAppError(errorMessage(error)); return false }
     }
-    if (refType === 'file' && typeof refId === 'string' && refId.startsWith('path-')) {
+    if (refType === 'file' && isWorkspaceFileReference(refId)) {
       const file = decodeMindFileReference(refId)
       if (!file) return false
       if (typeof file.directoryId === 'string' && file.directoryId.startsWith('desktop:') && !fileOpenAccess) {

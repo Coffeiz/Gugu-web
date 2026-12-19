@@ -71,7 +71,7 @@ test('个人记忆保留主要资料链接并原样追加 Markdown，旧章节�
  const f=await fixture()
  try{
   const links=[
-   '[交付文件](gugu://open-object/file/path-c3ludGhldGlj)',
+   '[交付文件](gugu://open-object/file/personal/交付文件.md)',
    '[验收对话](https://chat.example.test/conversations/31)',
    '[验收任务](gugu://open-object/scheduled-task/32)',
    '[改版项目](gugu://open-object/project/33)',

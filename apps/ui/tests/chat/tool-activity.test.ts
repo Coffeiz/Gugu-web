@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
+import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { createApp, h, nextTick, reactive, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter, routerKey } from 'vue-router'
@@ -220,9 +221,7 @@ it.each(['web', 'desktop'] as const)('生成图片在 %s 复用文件右键菜�
   document.body.appendChild(container)
   const relativePath = `download/生成图片-${hostType}.png`
   const filePath = `/personal/${relativePath}`
-  const id = 'path-' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({
-    directoryId: 'personal', relativePath, identity: '1.2.3', kind: 'file',
-  })))).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '')
+  const id = encodeFileReferenceId({ directoryId: 'personal', relativePath })
   const reference = vi.fn(async () => ({ type: 'file' as const, id, label: '生成图片' }))
   const resolveLibraryLink = vi.fn(async () => ({ kind: 'file' as const, id }))
   const router = createRouter({ history: createMemoryHistory(), routes: ['/', '/files'].map(path => ({ path, component: { render: () => null } })) })
@@ -717,6 +716,10 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
       viewedImage: { reference: 'drop-test', ext: 'png', mime: 'image/png' },
     }] }, () => 4, role => ({ role })),
   ]
+  tools.push(message(5, 'tool', {
+    toolName: 'view_media', toolStatus: 'success',
+    toolInput: { path: '/tmp/synthetic.png' }, toolResult: { mime: 'image/png', width: 1440, height: 900 },
+  }))
   const host = document.createElement('div')
   const onOpenFile = vi.fn(), onReferenceClick = vi.fn()
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
@@ -728,7 +731,11 @@ it('工具详情收起时仍可折叠和点击已查看图片，实时附件与�
   try {
     app.use(i18n).mount(host)
     const summary = host.querySelector<HTMLButtonElement>('.viewed-summary')!
-    expect(summary.textContent).toContain(i18n.global.t('chatUi.viewedImages', { count: 2 }))
+    expect(summary.textContent).toContain(i18n.global.t('chatUi.viewedImages', { count: 3 }))
+    const metadata = host.querySelector('.viewed-image-info')
+    expect(metadata?.textContent).toContain('PNG · 1440 × 900')
+    expect(metadata?.querySelector('button, img')).toBeNull()
+    expect(host.textContent).not.toContain('/tmp/synthetic.png')
     const thumbnails = () => host.querySelectorAll('img')
     expect(thumbnails()).toHaveLength(2)
     thumbnails()[0]!.click()

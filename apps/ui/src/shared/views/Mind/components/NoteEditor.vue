@@ -191,6 +191,7 @@ import {
 import { docToMarkdown, markdownToDoc, noteEditorOptions, noteSelectionContent } from '@/composables/mind/useMindEditor'
 import { useMindObjectPicker } from '@/composables/mind/useMindObjectPicker'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
+import { isWorkspaceFileReference } from '@/composables/mind/fileReference'
 import ReferenceSuggestMenu from '@/components/common/content/ReferenceSuggestMenu.vue'
 import type { MindRefSuggestItem } from '@/services/api'
 
@@ -342,7 +343,7 @@ function choose(it: MindRefSuggestItem) {
   if (!ed) return
   ed.chain().focus()
     .deleteRange({ from: picker.from, to: picker.to })   // 连同 `@关键词` 一起删掉
-    .insertContent({ type: 'mindRef', attrs: { refType: it.type, refId: it.id, label: typeof it.id === 'string' && it.id.startsWith('path-') ? it.label.replaceAll(']', '］') : it.label } })
+    .insertContent({ type: 'mindRef', attrs: { refType: it.type, refId: it.id, label: isWorkspaceFileReference(it.id) ? it.label.replaceAll(']', '］') : it.label } })
     .insertContent(' ')
     .run()
   closePicker()

@@ -923,10 +923,10 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
       selection: { contextPolicy: { loadOwnerContext: true, memoryEnabled: true }, contextScopeKey: lease.input.accessVersion, modelIdentity: 'synthetic-model' },
       enabled: async () => true, enabledCanvasReads: true, enabledCanvasPlaceableSearch: true, enabledCanvasCreate: true, enabledCanvasMutations: true, enabledNoteReads: true, enabledNoteLifecycle: true,
       canvases: createSqlMindCanvasReader(runtime.db, 'sqlite'), canvasPlaceableSearch: createAgentPlaceableSearch(runtime.db, 'sqlite', async owner =>
-        owner === identity.ownerId ? [{ id: 'path-safe', label: '安全报告' }] : []),
+        owner === identity.ownerId ? [{ id: 'personal/安全报告.md', label: '安全报告' }] : []),
       canvasCreation: createCanvasCreationPort(runtime, async () => { publications++ }),
       ...createWebAgentCanvasMutationPorts({ core: runtime, publish: async () => { publications++ }, publishNote: async () => { publications++ },
-        resolveFileReference: async (owner, id) => owner === ownerId && id === 'path-safe' ? { label: '安全报告' } : null,
+        resolveFileReference: async (owner, id) => owner === ownerId && id === 'personal/安全报告.md' ? { label: '安全报告' } : null,
       }),
       notes: createAgentMindReader(runtime.db, 'sqlite'),
     })
@@ -982,7 +982,7 @@ test('Web Run 将 owner-scoped 画布、可放置节点和笔记读取经 lease 
     const noteUpdated = await ports.toolRegistry.tools.dispatch({ id: 'canvas-note-update', name: 'canvas_update_note', input: { node_id: newNodeId, title: '代理已更新便签', content: '更新后的正文' } }, scope)
     assert.ok(noteUpdated.kind === 'completed' && noteUpdated.successful && noteUpdated.mutated, JSON.stringify(noteUpdated))
     assert.equal(await runtime.db.selectFrom('mind_nodes').select('title').where('id', '=', newNodeId).executeTakeFirstOrThrow().then(row => row.title), '代理已更新便签')
-    const refAdded = await ports.toolRegistry.tools.dispatch({ id: 'canvas-ref-add', name: 'canvas_add_node', input: { canvas_id: 1, ref_type: 'file', ref_id: 'path-safe' } }, scope)
+    const refAdded = await ports.toolRegistry.tools.dispatch({ id: 'canvas-ref-add', name: 'canvas_add_node', input: { canvas_id: 1, ref_type: 'file', ref_id: 'personal/安全报告.md' } }, scope)
     assert.ok(refAdded.kind === 'completed' && refAdded.successful && refAdded.mutated, JSON.stringify(refAdded))
     const refNodeId = Number(await runtime.db.selectFrom('mind_nodes').select('id').where('user_id', '=', ownerKey).where('kind', '=', 'ref').where('ref_type', '=', 'file').where('title', '=', '安全报告').executeTakeFirstOrThrow().then(row => row.id))
     const connected = await ports.toolRegistry.tools.dispatch({ id: 'canvas-connect', name: 'canvas_connect', input: { canvas_id: 1, source_node_id: 11, target_node_id: 12 } }, scope)
@@ -1523,7 +1523,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
   })
   const equipped = createAuthorizedWebAgentProductionRagRunPorts({
     ...options, callTool: true, noteWrites: {} as never, skillManagement: [tool('create_skill'), tool('update_skill')],
-    enabledFilePresent: true, presentFile: { async resolve() { return { file: { referenceId: 'path-preview', name: 'preview', ext: 'pdf', surface: 'browser' } } } },
+    enabledFilePresent: true, presentFile: { async resolve() { return { file: { referenceId: 'personal/preview.pdf', name: 'preview', ext: 'pdf', surface: 'browser' } } } },
     webSearch: tool('web_search'), similarImageSearch: tool('similar_image_search'), deepResearch: tool('deep_research'),
     mcpManagement: tool('manage_mcp_servers'), skillDelete: tool('delete_skill'),
     scheduledTaskDelete: tool('delete_scheduled_task'),
@@ -1538,7 +1538,7 @@ test('Web Run 仅公布已装配的新工具并在配置与执行授权中复验
   assert.deepEqual(newTool.kind === 'completed' ? newTool.value : null, { name: 'synthetic_owner_tool' })
   const presented = await equipped.toolRegistry.tools.dispatch({ id: 'present', name: 'open_item', input: { kind: 'file', item: '/personal/preview.pdf' } }, scope)
   assert.deepEqual(presented.kind === 'completed' ? presented.value : null, {
-    ok: true, open_in_browser: true, message: '点击链接打开《preview.pdf》。', link: 'gugu://open-object/file/path-preview', name: 'preview', ext: 'pdf',
+    ok: true, open_in_browser: true, message: '点击链接打开《preview.pdf》。', link: 'gugu://open-object/file/personal/preview.pdf', name: 'preview', ext: 'pdf',
   })
   active = false
   const denied = await equipped.toolRegistry.tools.dispatch(call, scope)

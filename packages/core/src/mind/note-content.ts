@@ -54,7 +54,7 @@ export async function convertMindMarkdownLinks(
 ): Promise<string> {
   const parts: string[] = []
   let cursor = 0
-  const tokens = /^ {0,3}(`{3,}|~{3,})[^\r\n]*(?:\r?\n|$)[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*(?=\r?$)|(?![\s\S]))|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)|(?<![!\\])\[([^\[\]\r\n]+)\]\(gugu:\/\/open-object\/(file|project|event)\/([A-Za-z0-9_-]+)\)/gmu
+  const tokens = /^ {0,3}(`{3,}|~{3,})[^\r\n]*(?:\r?\n|$)[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*(?=\r?$)|(?![\s\S]))|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)|(?<![!\\])\[([^\[\]\r\n]+)\]\(gugu:\/\/open-object\/(file|project|event)\/([\p{L}\p{N}\p{M}\-._~%:\/]+)\)/gmu
   const validated = new Set<string>()
   for (const match of markdown.matchAll(tokens)) {
     const [, , , label, type, id] = match

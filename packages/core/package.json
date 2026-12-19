@@ -231,7 +231,8 @@
     "./im/attention/message": "./dist/im/attention/message.js",
     "./im/attention/normalization": "./dist/im/attention/normalization.js",
     "./owner-daily-compaction": "./dist/memory/owner-daily-compaction.js",
-    "./owner-periodic": "./dist/memory/owner-periodic.js"
+    "./owner-periodic": "./dist/memory/owner-periodic.js",
+    "./file-reference": "./dist/contracts/file-reference.js"
   },
   "files": [
     "dist",

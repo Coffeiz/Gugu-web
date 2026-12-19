@@ -1029,9 +1029,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(upload).toMatchObject({ ok: true, result: { attach_id: expect.stringMatching(/^[0-9a-f]{32}$/) } })
       const queuedAttachment = (upload as { result: { attach_id: string } }).result
       const attachId = queuedAttachment.attach_id
-      const reference = { type: 'file', id: `path-${Buffer.from(JSON.stringify({
-        relativePath: 'notes.txt', identity: '1.2.3',
-      })).toString('base64url')}`, label: '本机路径引用' }
+      const reference = { type: 'file', id: 'personal/notes.txt', label: '本机路径引用' }
       await queue({
         action: 'queue', queueAction: 'patch', queueId, sessionId: session.id,
         items: [{ key: 1, text: queuedText, modelId: queuedModelId, attachments: [queuedAttachment], references: [reference] }], removedKeys: [], operationId: randomUUID(),

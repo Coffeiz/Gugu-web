@@ -1,4 +1,5 @@
 import { utc } from '../data/codec.js'
+import { fileReferenceIdPattern } from '../contracts/file-reference.js'
 import type { MindNoteReadResponse } from './note-create.js'
 
 const toUtcIsoWithOffset = (value: unknown) => new Date(utc(value instanceof Date ? value.toISOString() : value).replace(' ', 'T')).toISOString().replace(/Z$/, '+00:00')
@@ -90,7 +91,7 @@ function referenceId(value: unknown): number {
 }
 
 function fileReferenceId(value: unknown): string {
-  if (typeof value !== 'string' || !/^(path|drop)-[A-Za-z0-9_-]{1,24000}$/u.test(value))
+  if (typeof value !== 'string' || !(fileReferenceIdPattern.test(value) || /^drop-[A-Za-z0-9_-]{1,24000}$/u.test(value)))
     throw new MindRefNodeCreateError(422, '请使用文件路径引用')
   return value
 }

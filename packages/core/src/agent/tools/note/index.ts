@@ -1,4 +1,5 @@
 import { noteColorValue } from '../../../mind/note-colors.js'
+import { isFileReferenceId } from '../../../contracts/file-reference.js'
 import { PROJECT_COLOR_KEYS } from '../../../projects/colors.js'
 import { sql } from 'kysely'
 import type { SqlDataRuntime } from '../../../data/runtime.js'
@@ -202,7 +203,7 @@ export function createNoteWritePort(core: SqlDataRuntime, options: {
           const convertMarkdown = (text: string, previous?: string) => convertMindMarkdownLinks(text, async (type, id) => {
             signal.throwIfAborted()
             if (type === 'file') {
-              if (!/^(path|drop)-[A-Za-z0-9_-]{1,24000}$/u.test(id)
+              if (!isFileReferenceId(id)
                 || !await options.validateFileReference?.(owner, id, signal))
                 throw new MindNoteContentError('文件引用无效，请使用工具返回的路径链接')
               return

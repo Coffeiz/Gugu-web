@@ -89,7 +89,9 @@ export function useChatFileCards(html: () => string, unfinishedLine: () => strin
         }
         if (folder) {
           const resolved = await files.reference(file, 'folder')
-          if (!current() || decodeMindFileReference(resolved.id)?.identity !== file.identity) return
+          const resolvedPath = decodeMindFileReference(resolved.id)
+          if (!current() || !resolvedPath || resolvedPath.directoryId !== file.directoryId
+            || resolvedPath.relativePath !== file.relativePath) return
           const entries = await files.entries(file.directoryId, file.relativePath)
           if (current()) folders.value = new Map(folders.value).set(href, entries)
           return

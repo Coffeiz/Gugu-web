@@ -3,6 +3,7 @@ import { chatPanelContentGutter as gutter } from '@gugu/desktop-contracts'
 import { BrowserWindow, Notification, ipcMain, screen, type Point, type Rectangle } from 'electron'
 import { chatFabChannels as channels } from '../chat-fab-channels.js'
 import { DesktopError, desktopReply } from './core-host.js'
+import { fileReferenceIdPattern, isFileReferenceId } from '#core-source/contracts/file-reference.js'
 import { desktopPlatform } from './platform/index.js'
 import { createChatFabGeometryStore, secureWindow, trustedCaller, windowOptions } from './windows.js'
 
@@ -36,7 +37,7 @@ function isRuntimeReference(value: unknown): value is RuntimeReference {
   const { type, id, label } = value as Partial<RuntimeReference>
   if (typeof type !== 'string' || !runtimeReferenceTypes.has(type) || typeof label !== 'string' || label.length > 4096) return false
   return type === 'file' || type === 'folder'
-    ? typeof id === 'string' && /^(path|drop)-[A-Za-z0-9_-]{1,24000}$/u.test(id)
+    ? isFileReferenceId(id)
     : typeof id === 'number' && Number.isSafeInteger(id) && id > 0
 }
 
@@ -99,10 +100,42 @@ export function registerChatFabWindow(options: {
   let stopFullscreenWatch: (() => void) | undefined
   let fullscreenArea: Rectangle | undefined
 
+  function clampBallPosition(position: Point): Point {
+    const center = { x: position.x + extent / 2, y: position.y + extent / 2 }
+    const { workArea } = screen.getDisplayNearestPoint(center)
+    return {
+      x: Math.max(workArea.x, Math.min(position.x, workArea.x + workArea.width - extent)),
+      y: Math.max(workArea.y, Math.min(position.y, workArea.y + workArea.height - extent)),
+    }
+  }
+
+  function pointOnWorkArea(point: Point) {
+    return screen.getAllDisplays().some(({ workArea }) =>
+      point.x >= workArea.x && point.x < workArea.x + workArea.width
+      && point.y >= workArea.y && point.y < workArea.y + workArea.height)
+  }
+
+  function ensureDetachedOnScreen() {
+    if (mode !== 'detached' || !ball) return
+    const { x, y } = ball.getBounds()
+    const clamped = clampBallPosition({ x, y })
+    if (clamped.x !== x || clamped.y !== y) {
+      moveBallAndPanel(clamped.x, clamped.y)
+      saveGeometry()
+    }
+    syncDetachedBall()
+  }
+
+  if (typeof screen.on === 'function') {
+    screen.on('display-removed', ensureDetachedOnScreen)
+    screen.on('display-metrics-changed', ensureDetachedOnScreen)
+    screen.on('display-added', ensureDetachedOnScreen)
+  }
+
   function saveGeometry() {
     if (mode === 'detached' && ball) {
       const { x, y } = ball.getBounds()
-      detachedPosition = { x, y }
+      detachedPosition = clampBallPosition({ x, y })
     } else if (mode === 'docked') {
       detachedPosition = undefined
     }
@@ -118,12 +151,8 @@ export function registerChatFabWindow(options: {
     if (ball.getParentWindow()) ball.setParentWindow(null)
     platform.preventActivation?.(ball)
     ball.setAlwaysOnTop(true, 'floating')
-    const center = { x: position.x + extent / 2, y: position.y + extent / 2 }
-    const { workArea } = screen.getDisplayNearestPoint(center)
-    moveBallAndPanel(
-      Math.max(workArea.x, Math.min(position.x, workArea.x + workArea.width - extent)),
-      Math.max(workArea.y, Math.min(position.y, workArea.y + workArea.height - extent)),
-    )
+    const target = clampBallPosition(position)
+    moveBallAndPanel(target.x, target.y)
     jointMotion = undefined
     mode = 'detached'
     if (platform.watchFullscreen && !stopFullscreenWatch) {
@@ -453,13 +482,10 @@ export function registerChatFabWindow(options: {
         panelOffset = { x: 0, y: 0 }
       }
       const anchor = ball.getBounds()
-      if (resizing && nativeResizeAnchor) {
-        const x = target.x + target.width + nativeResizeAnchor.x
-        const y = target.y + target.height + nativeResizeAnchor.y
-        if (x !== anchor.x || y !== anchor.y) ball.setPosition(x, y)
-      } else {
-        ball.setPosition(anchor.x + bx, anchor.y + by)
-      }
+      const next = clampBallPosition(resizing && nativeResizeAnchor
+        ? { x: target.x + target.width + nativeResizeAnchor.x, y: target.y + target.height + nativeResizeAnchor.y }
+        : { x: anchor.x + bx, y: anchor.y + by })
+      if (next.x !== anchor.x || next.y !== anchor.y) ball.setPosition(next.x, next.y)
     }
     window.on('move', followNativePanel)
     window.on('resize', followNativePanel)
@@ -888,7 +914,7 @@ export function registerChatFabWindow(options: {
           if (validId) break
           throw new DesktopError('invalid_request', '引用标识无效')
         case 'folder':
-          if (typeof id === 'string' && /^path-[A-Za-z0-9_-]{1,24000}$/u.test(id)) break
+          if (typeof id === 'string' && fileReferenceIdPattern.test(id)) break
           throw new DesktopError('invalid_request', '文件夹引用无效')
         case 'skill':
         case 'mcp':
@@ -997,7 +1023,18 @@ export function registerChatFabWindow(options: {
   return {
     watchMain,
     isPanelFocused: () => Boolean(panel && !panel.isDestroyed() && panel.isVisible() && panel.isFocused()),
-    hasVisibleDetachedWindow: () => mode === 'detached' && Boolean(ball?.isVisible() || panel?.isVisible()),
+    hasVisibleDetachedWindow: () => {
+      if (mode !== 'detached') return false
+      if (ball && !ball.isDestroyed() && ball.isVisible()) {
+        const content = ballContentBounds(ball)
+        if (pointOnWorkArea({ x: content.x + content.width / 2, y: content.y + content.height / 2 })) return true
+      }
+      if (panel && !panel.isDestroyed() && panel.isVisible()) {
+        const visual = panelVisualBounds ?? panel.getBounds()
+        if (pointOnWorkArea({ x: visual.x + visual.width / 2, y: visual.y + visual.height / 2 })) return true
+      }
+      return false
+    },
     trustsPanel,
     sendToPanel: (channel: string, ...args: unknown[]) => {
       if (panel && !panel.isDestroyed()) panel.webContents.send(channel, ...args)

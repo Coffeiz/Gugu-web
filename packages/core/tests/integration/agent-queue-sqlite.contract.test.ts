@@ -60,7 +60,7 @@ it('仅含本机文件引用的排队消息可引导到当前运行', async () =
   const db = new Kysely<any>({ dialect: new SqliteDialect({ database: connection }) })
   try {
     const queue = createSqlAgentPendingQueue(db, 'sqlite', {})
-    const items = ['drop-example', 'path-example'].map((id, index) => ({
+    const items = ['drop-example', 'personal/示例.md'].map((id, index) => ({
       key: index + 1, text: '', attachments: [], references: [{ type: 'file', id, label: '示例.md' }],
     }))
     await queue.patch(owner, 'session-1', 1, items, [])

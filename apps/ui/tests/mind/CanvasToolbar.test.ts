@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 
 const { refSuggest } = vi.hoisted(() => ({ refSuggest: vi.fn() }))
@@ -48,13 +49,11 @@ afterEach(() => {
 describe('画布对象选择器', () => {
   it('只展示可加入画布的项目、文件和活动，选择后发出添加事件', async () => {
     const onAddRef = vi.fn()
-    const fileRef = Buffer.from(JSON.stringify({
-      directoryId: 'personal', relativePath: '音乐.mp3', identity: '1.2.3',
-    })).toString('base64url')
+    const fileRef = encodeFileReferenceId({ directoryId: 'personal', relativePath: '音乐.mp3' })
     const results = [
       { type: 'folder', id: 2325, label: '音乐', subtitle: '个人 · 音乐' },
       { type: 'project', id: 12, label: '音乐项目', subtitle: '客户 A' },
-      { type: 'file', id: `path-${fileRef}`, label: '音乐.mp3', subtitle: '个人' },
+      { type: 'file', id: fileRef, label: '音乐.mp3', subtitle: '个人' },
       { type: 'event', id: 56, label: '音乐会', subtitle: '2026-10-12' },
       { type: 'conversation', id: 78, label: '音乐讨论' },
     ]
