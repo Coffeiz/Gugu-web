@@ -2,14 +2,17 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
+import type { AddressInfo } from 'node:net'
 import { createQqConnection } from '../dist/platforms/qq/connection.js'
+import type { QqConnectionPorts, QqMessageEvent } from '../dist/platforms/qq/connection.js'
 import { createNodeProviderTransport } from '@gugu/core/providers/node'
 
 async function inbound() {
-  const done = Promise.withResolvers()
-  const closed = Promise.withResolvers()
-  let start, elapsed
-  const connection = createQqConnection({
+  const done = Promise.withResolvers<void>()
+  const closed = Promise.withResolvers<void>()
+  let start = 0
+  let elapsed = 0
+  const ports: QqConnectionPorts = {
     async getAccessToken() { return 'synthetic' },
     async getGateway() { return 'wss://gateway.example' },
     async openSocket() {
@@ -21,15 +24,17 @@ async function inbound() {
           }
           await closed.promise
         })(),
+        async send() {},
         async close() { closed.resolve() },
       }
     },
-    async onEvent(_, data) {
+    async onEvent(_type: QqMessageEvent, data: Readonly<Record<string, unknown>>) {
       if (data.group_openid === 'slow') await delay(150)
       else elapsed = performance.now() - start
       if (data.group_openid === 'fast') done.resolve()
     },
-  })
+  }
+  const connection = createQqConnection(ports)
   await done.promise
   await connection.stop()
   return elapsed
@@ -51,10 +56,10 @@ await once(proxy, 'listening')
 const transport = createNodeProviderTransport({
   trustEnvironment: false, allowLocal: true,
   resolve: async () => [{ address: '127.0.0.1', family: 4 }],
-  proxy: { http: { url: 'http://proxy.example:' + proxy.address().port } },
+  proxy: { http: { url: 'http://proxy.example:' + (proxy.address() as AddressInfo).port } },
 })
 try {
-  const queue = [], api = []
+  const queue: number[] = [], api: number[] = []
   for (let i = 0; i < 10; i++) {
     queue.push(await inbound())
     const start = performance.now()
@@ -65,9 +70,9 @@ try {
     await response.cancel()
     api.push(performance.now() - start)
   }
-  const median = values => {
+  const median = (values: number[]) => {
     values.sort((a, b) => a - b)
-    return ((values[4] + values[5]) / 2).toFixed(2)
+    return ((values[4]! + values[5]!) / 2).toFixed(2)
   }
   console.log({ queueMedianMs: median(queue), apiMedianMs: median(api), connects })
 } finally {
