@@ -1,13 +1,42 @@
 type Setting = 'sound' | 'system' | 'inboxSound' | 'inboxSystem'
 const key = (kind: Setting) => 'gugu:chat-reply:' + kind
-type NativeHost = { notifyReply?: (id: number, locale: string) => void }
+type PermissionState = NotificationPermission | 'unsupported'
+type NativeHost = {
+  notifyReply?: (id: number, locale: string) => void
+  notifyInbox?: (locale: string) => void
+  notificationPermission?: (action?: 'status' | 'request') => Promise<PermissionState>
+}
 function nativeHost() {
   return (window as Window & { guguChatFabHost?: NativeHost }).guguChatFabHost
 }
+function normalizePermission(value: unknown): PermissionState {
+  return value === 'granted' || value === 'denied' || value === 'default' || value === 'unsupported'
+    ? value : 'default'
+}
 
-export function notificationPermission() {
-  if (nativeHost()?.notifyReply) return 'native'
-  return window.isSecureContext && typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+let nativePermission: PermissionState = 'default'
+export function notificationPermission(): PermissionState {
+  if (nativeHost()?.notificationPermission) return nativePermission
+  return typeof Notification !== 'undefined' && window.isSecureContext ? Notification.permission : 'unsupported'
+}
+export async function refreshNotificationPermission(): Promise<PermissionState> {
+  const host = nativeHost()
+  if (host?.notificationPermission) {
+    try { nativePermission = normalizePermission(await host.notificationPermission('status')) }
+    catch { nativePermission = 'default' }
+    return nativePermission
+  }
+  return notificationPermission()
+}
+export async function requestNotificationPermission(): Promise<PermissionState> {
+  const host = nativeHost()
+  if (host?.notificationPermission) {
+    try { nativePermission = normalizePermission(await host.notificationPermission('request')) }
+    catch { nativePermission = 'default' }
+    return nativePermission
+  }
+  if (typeof Notification === 'undefined' || !window.isSecureContext) return 'unsupported'
+  try { return await Notification.requestPermission() } catch { return notificationPermission() }
 }
 
 // 声音和通知权限按设备保存。每次投递重新读取，让主窗和分离窗立即共享设置。
@@ -24,6 +53,9 @@ function replyText(locale: string) {
   if (locale.startsWith('ja')) return '咕咕から新しい返信があります'
   return '咕咕有新回复'
 }
+function currentLocale() {
+  return (typeof document !== 'undefined' && document.documentElement.lang) || (typeof navigator !== 'undefined' && navigator.language) || 'zh-CN'
+}
 
 type Reply = { id: number; locale: string; open: () => void }
 
@@ -31,6 +63,13 @@ export function createBackgroundNotices(channel: 'inbox' | 'reply') {
   const active = new Map<number, Notification>()
   function show(id: number, title: string, open: () => void) {
     if ((!document.hidden && document.hasFocus()) || !replyEnabled(channel === 'inbox' ? 'inboxSystem' : 'system')) return
+    const host = nativeHost()
+    if (channel === 'inbox' && host?.notifyInbox) {
+      void refreshNotificationPermission().then(state => {
+        if (state === 'granted') host.notifyInbox?.(currentLocale())
+      })
+      return
+    }
     try {
       if (notificationPermission() !== 'granted') return
       active.get(id)?.close()

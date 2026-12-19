@@ -7,6 +7,7 @@ asarUnpack:
   - dist/native/calendar-bridge
   - dist/cli/gugu.cjs
   - dist/native/chat-fab-glass.node
+  - dist/native/notification-permission.node
 npmRebuild: false
 directories:
   output: release

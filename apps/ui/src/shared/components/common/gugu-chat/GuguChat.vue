@@ -403,8 +403,8 @@ async function openReply(id: number) {
 }
 
 async function openFromFab(handoff?: ChatHandoff) {
-  if (open.value) return
-  chatHandoff.value = false
+  const wasOpen = open.value
+  if (!wasOpen) chatHandoff.value = false
   if (handoff) {
     if (handoff.session !== sessionId.value) {
       if (handoff.session === null) await newSession()
@@ -415,11 +415,15 @@ async function openFromFab(handoff?: ChatHandoff) {
       inputReferences.value = handoff.references
     }
   }
-  openInLastMode()
-  if (handoff) expanded.value = handoff.expanded
-  if (expanded.value) void fetchSessions()
-  props.trackChatEvent?.('chat_open')
-  await restoreWindowScrollPosition(handoff?.session === sessionId.value ? handoff?.scrollAnchor : undefined)
+  if (!wasOpen) {
+    openInLastMode()
+    if (handoff) expanded.value = handoff.expanded
+    if (expanded.value) void fetchSessions()
+    props.trackChatEvent?.('chat_open')
+  } else if (handoff?.expanded !== undefined) {
+    expanded.value = handoff.expanded
+  }
+  if (!wasOpen || handoff) await restoreWindowScrollPosition(handoff?.session === sessionId.value ? handoff?.scrollAnchor : undefined)
 }
 
 function closeForHandoff(save: (state: ChatHandoff) => void) {

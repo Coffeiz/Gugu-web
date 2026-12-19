@@ -57,7 +57,7 @@ async function mountShell(section: 'home' | 'contacts' | 'projects' | 'calendar'
       return { ...result, result: { locale: 'zh-CN', timezone: 'UTC', ...result.result } }
     },
   })
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', components: {} }, { path: '/dev', name: 'dev-workbench', components: {} }, { path: '/contacts', name: 'contacts', components: {} }, { path: '/projects', name: 'projects', components: {} }, { path: '/calendar', name: 'calendar', components: {} }, { path: '/notes', name: 'notes', components: {} }, { path: '/canvases', name: 'canvases', components: {} }, { path: '/terminals', name: 'terminals', components: {} }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', components: {} }, { path: '/dev', name: 'dev-workbench', components: {} }, { path: '/contacts', name: 'contacts', components: {} }, { path: '/projects', name: 'projects', components: {} }, { path: '/calendar', name: 'calendar', components: {} }, { path: '/notes', name: 'notes', components: {} }, { path: '/canvases', name: 'canvases', components: {} }, { path: '/terminals', name: 'terminals', components: {} }, { path: '/notifications', name: 'notifications', components: {} }] })
   await router.push({ name: section })
   const host = document.createElement('div')
   document.body.append(host)
@@ -552,6 +552,15 @@ it('首次引导稍后再说也按当前语言播种，写入后才读取工作�
     await vi.waitFor(() => expect(onboarding).toHaveBeenCalledWith(expect.objectContaining({ exampleLocale: 'zh-CN', dismissed: true }), undefined))
     await vi.waitFor(() => expect(clients).toHaveBeenCalledOnce())
     expect(clients.mock.invocationCallOrder[0]).toBeGreaterThan(onboarding.mock.invocationCallOrder[1]!)
+  } finally { cleanup() }
+})
+
+it('收到系统站内通知点击事件后打开通知中心页面', async () => {
+  const { router, cleanup } = await mountShell('home', { clients: async () => ok([]) }, async () => [])
+  try {
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('projects'))
+    window.dispatchEvent(new Event('gugu:open-notifications'))
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('notifications'))
   } finally { cleanup() }
 })
 
