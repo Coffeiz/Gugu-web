@@ -51,6 +51,16 @@ it('迁移旧派单后从同一父会话的新 Run 恢复子 Agent 身份并投�
         await sql`DELETE FROM gugu_logical_migrations WHERE id >= '0073_desktop_subagent_executions'`.execute(tx)
         await sql`DROP TABLE agent_subagent_executions`.execute(tx)
         await sql`DROP TABLE agent_subagent_conversations`.execute(tx)
+        // 后续迁移新增的表、触发器和列一并还原，保证重放顺序与真实旧库一致。
+        await sql`DROP TRIGGER IF EXISTS desktop_contact_insert`.execute(tx)
+        await sql`DROP TRIGGER IF EXISTS desktop_contact_update`.execute(tx)
+        await sql`DROP TRIGGER IF EXISTS desktop_contact_delete`.execute(tx)
+        await sql`DROP TABLE IF EXISTS desktop_contact_clock`.execute(tx)
+        await sql`DROP TABLE IF EXISTS desktop_contact_sync`.execute(tx)
+        await sql`DROP TABLE IF EXISTS conversation_session_send_receipts`.execute(tx)
+        await sql`ALTER TABLE conversation_messages DROP COLUMN origin`.execute(tx)
+        await sql`ALTER TABLE projects DROP COLUMN contact_id`.execute(tx)
+        await sql`ALTER TABLE calendar_events DROP COLUMN contact_id`.execute(tx)
       })
     } finally { await first.runtime.close() }
     const reopened = await openSqliteRuntime(path)
