@@ -26,6 +26,18 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
     max: 5,
   })
   try {
+await pool.query(`
+      CREATE TABLE clients (
+        id serial PRIMARY KEY,
+        user_id uuid NOT NULL,
+        name varchar(200) NOT NULL,
+        contact varchar(200),
+        email varchar(300),
+        phone varchar(50),
+        notes text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+`)
     await pool.query(`
       CREATE TABLE projects (
         id serial PRIMARY KEY,
@@ -43,7 +55,7 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
         time varchar(5),
         end_time varchar(5),
         type varchar(50) NOT NULL,
-        contact_name varchar(200),
+        contact_name varchar, contact_id integer,
         project_id integer,
         description text,
         version integer NOT NULL,
@@ -99,6 +111,8 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
       )
     `)
     const coreRuntime = await createPostgresRuntime({ url: databaseUrl!, schema })
+    // 0076 起日程联系人必须命中真实联系人，先登记与用例输入同名的联系人。
+    await pool.query(`INSERT INTO clients(user_id, name, created_at) VALUES ($1, $2, CURRENT_TIMESTAMP), ($3, $2, CURRENT_TIMESTAMP)`, [ownerId, input.client, otherOwnerId])
     try { await work(pool, coreRuntime) } finally { await coreRuntime.close() }
   } finally {
     await pool.end()
@@ -144,7 +158,7 @@ test('PostgreSQL store scopes project and idempotency, writes Undo in the event 
     before_state: { items: {} },
     after_state: { items: { 'event:1': {
       id: 1, title: input.title, date: input.date, time: input.time, end_time: input.end_time,
-      type: input.type, client: input.client, project_id: 12, description: input.description,
+      type: input.type, client: input.client, contact_id: 1, project_id: 12, description: input.description,
       version: 1, deleted_at: null,
     } } },
     base_versions: { 'event:1': { version: 0 } },

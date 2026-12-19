@@ -22,6 +22,18 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
   })
   try {
     await pool.query(tablesSql('postgres').ragJobs)
+await pool.query(`
+      CREATE TABLE clients (
+        id serial PRIMARY KEY,
+        user_id uuid NOT NULL,
+        name varchar(200) NOT NULL,
+        contact varchar(200),
+        email varchar(300),
+        phone varchar(50),
+        notes text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+`)
     await pool.query(`
       CREATE TABLE calendar_events (
         id serial PRIMARY KEY,
@@ -31,7 +43,7 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
         time varchar(5),
         end_time varchar(5),
         type varchar(50) NOT NULL DEFAULT 'event',
-        contact_name varchar(200),
+        contact_name varchar, contact_id integer,
         project_id integer,
         description text,
         version integer NOT NULL,
