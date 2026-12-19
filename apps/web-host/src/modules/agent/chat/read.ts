@@ -37,6 +37,9 @@ export interface AgentMessageHistoryRuntime {
   nowSeconds?(): number
 }
 
+const agentMessageBlock = `CASE WHEN message.role='user' AND message.content_json->0->>'type'='agent-message'
+  THEN message.content_json->0 ELSE NULL END`
+
 type MessageRow = AgentMessageProjectionRow & {
   conversation_seq: string
   time_key?: string
@@ -139,7 +142,7 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
       const filters = [
         'message.session_id = $1',
         "message.role <> 'summary'",
-        `(message.content_json IS NULL OR ${hasDisplayTimeline})`,
+        `(message.content_json IS NULL OR (${agentMessageBlock}) IS NOT NULL OR ${hasDisplayTimeline})`,
       ]
       if (options.runId !== undefined) {
         params.push(options.runId)
@@ -186,7 +189,8 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
                 message.platform_user_name, message.platform_bot_user_id, message.run_outcome,
                 message.im_platform_sent_ms, message.im_event_received_ms,
                 (${timeKey})::text AS time_key,
-                (message.content_json IS NULL) AS is_display_body,
+                (message.content_json IS NULL OR (${agentMessageBlock}) IS NOT NULL) AS is_display_body,
+                ${agentMessageBlock} AS agent_message,
                 CASE WHEN pg_column_size(message.display_timeline) > 1048576 THEN NULL
                      ELSE message.display_timeline END AS display_timeline,
                 ${hasDisplayTimeline} AS has_display_timeline,
@@ -216,7 +220,7 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
           const probeFilters = [
             'message.session_id = $1',
             "message.role <> 'summary'",
-            `(message.content_json IS NULL OR ${hasDisplayTimeline})`,
+            `(message.content_json IS NULL OR (${agentMessageBlock}) IS NOT NULL OR ${hasDisplayTimeline})`,
           ]
           if (options.runId !== undefined) {
             probeParams.push(options.runId)

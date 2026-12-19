@@ -127,6 +127,8 @@ export function createWebAgentRagResources(options: {
       conversationMessageTime: ragOptions.conversationMessageTime ?? (async (identity, timestamp, signal) =>
         formatAgentHistoryMessageTime(timestamp, await source.data.loadTimezone(identity, signal))),
       enabledPins: Boolean(ragOptions.conversationPins), enabledUnpin: Boolean(toolPorts.unpinMessage),
+      enabledSessions: Boolean(toolPorts.sessions),
+      enabledSessionSend: Boolean(toolPorts.sessions && toolPorts.sessionSend),
       enabledConversationRead: Boolean(toolPorts.conversations), enabledTime: Boolean(toolPorts.time),
       enabledCalendarRead: Boolean(toolPorts.calendar), enabledUpcoming: Boolean(toolPorts.events && toolPorts.time),
       enabledCalendarCanvasTools,

@@ -26,7 +26,7 @@ import { resolveImActor } from '../../../packages/core/src/im/access.js'
 import { createDesktopLoopScope } from '../../../packages/core/dist/runtime/desktop-loopscope.js'
 import { createDesktopProjectUndoAdapter } from '../../../packages/core/src/runtime/desktop-project-undo.js'
 import { createRuntimeUndoTransactionPort, createUndoStateMachine } from '../../../packages/core/src/undo/state-machine.js'
-import { desktopScheduleImConnection, type DesktopScheduleImTarget } from '../../../packages/core/src/runtime/desktop-schedules/desktop-im.js'
+import { desktopScheduleImConnection, type DesktopScheduleImTarget } from '../../../packages/core/src/tasks/desktop-im.js'
 import { createDesktopMemoryFiles } from '../../../packages/core/src/agent/memory/desktop-files.js'
 import { readSqliteAgentMemory } from '../../../packages/core/src/agent/memory/sqlite.js'
 import { createSqlAgentPendingQueue } from '../../../packages/core/src/agent/sessions/pending-queue.js'
@@ -128,6 +128,95 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       expect(JSON.stringify(await readDesktopAgentHistoryPage(runtime.db, ownerId, session.id, undefined,
         () => loadSqliteAgentRunSecret(runtime.db, path)))).toContain('第 50 轮合成正文。')
     } finally { releaseProvider() }
+  })
+
+  it('桌面跨会话发送不设确认门，字符串 ID 直接投递，重复内容只投递一次', { timeout: 25_000 }, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gugu-desktop-session-send-'))
+    const path = join(directory, 'core.db')
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    const [source, target] = await runtime.db.transaction().execute(async tx => [
+      await createDesktopAgentSession(tx, ownerId, '合成发送方'),
+      await createDesktopAgentSession(tx, ownerId, '合成接收方'),
+    ])
+    const privateTarget = { platform: 'qq', chatType: 'c2c', botId: 'synthetic-bot', boundUserId: 'synthetic-owner', recipient: 'synthetic-owner' } as const
+    const connectionId = desktopScheduleImConnection(privateTarget)
+    await sql`UPDATE conversation_sessions SET chat_type='c2c' WHERE id=${target.id}`.execute(runtime.db)
+    await sql`INSERT INTO desktop_im_sessions(owner_id,platform,connection_id,session_id)
+      VALUES(${ownerId.replaceAll('-', '')},'qq',${connectionId},${target.id})`.execute(runtime.db)
+    const outbound: unknown[] = []
+    let sourceRounds = 0
+    let received = ''
+    const debug: unknown[] = []
+    const provider = createServer(async (request, response) => {
+      const body = Buffer.concat(await Array.fromAsync(request)).toString('utf8')
+      const isTarget = body.includes('<<<GUGU_AGENT_MESSAGE_BEGIN>>>')
+      if (isTarget) received = body
+      const round = isTarget ? 0 : ++sourceRounds
+      const tool = round === 1
+        ? { name: 'search_tools', arguments: JSON.stringify({ names: ['session_send'] }) }
+        : (round === 2 || round === 3) ? { name: 'call_tool', arguments: JSON.stringify({
+          tool_name: 'session_send', arguments: { session_id: round === 2 ? String(target.id) : target.id, message: '合成跨会话正文' },
+        }) } : undefined
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const delta = tool ? { tool_calls: [{ index: 0, id: `session-send-${round}`, type: 'function', function: tool }] }
+        : { content: isTarget ? '已处理合成消息' : '已提交合成消息' }
+      response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: tool ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
+    })
+    await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve))
+    const address = provider.address()
+    if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
+    const config = {
+      provider: 'local' as const, api_format: 'openai' as const, base_url: `http://127.0.0.1:${address.port}/v1`,
+      api_key: '', model: 'synthetic', context_tokens: 128_000, max_tokens: 512, web_search_enabled: false,
+    }
+    const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async (method, params) => {
+      debug.push(method === 'agent.log.append' ? params.line : method)
+      if (method === 'agent.schedules.im.privateTarget') return privateTarget
+      if (method === 'agent.schedules.im.deliver') outbound.push(params)
+      if (method === 'agent.sessions.deliveryModel') return { id: 'synthetic', config }
+      if (method === 'agent.tools.policy') return { disabledTools: [] }
+      if (method === 'agent.im.snapshot') return { feishu: false, qq: false, wechat: false, telegram: false }
+      if (method === 'agent.files.overview') return { total: 0, folders: [], files: [], partial: false }
+      if (method.endsWith('.available')) return false
+      return null
+    })
+    try {
+      await runs.start(source.id, '发送一条合成消息', randomUUID(), config, undefined, true)
+      const prompts = async () => (await readDesktopAgentHistoryPage(runtime.db, ownerId, source.id, undefined,
+        () => loadSqliteAgentRunSecret(runtime.db, path))).messages.flatMap(message => message.interactions ?? [])
+      await expect.poll(async () => {
+        const history = await readDesktopAgentHistoryPage(runtime.db, ownerId, target.id)
+        if (history.messages.some(message => message.text === '已处理合成消息' || message.assistantTimeline?.some(event => event.text === '已处理合成消息'))) return 'ok'
+        const state = await sql`SELECT dispatch,target_run_id FROM conversation_session_send_receipts`.execute(runtime.db)
+        return JSON.stringify({ history, state: state.rows, received: Boolean(received), debug: debug.slice(-12) })
+      }, { timeout: 8_000 }).toBe('ok')
+      // 发送不再产生确认提示，两次调用都由回执去重成一条消息。
+      expect(await prompts()).toEqual([])
+      await expect.poll(() => sourceRounds).toBeGreaterThanOrEqual(4)
+      await expect.poll(() => outbound).toEqual([{ target: { platform: 'qq', chatType: 'c2c' },
+        connectionId, text: '已处理合成消息' }])
+      await expect.poll(async () => (await sql<{ dispatch: string }>`SELECT dispatch FROM conversation_session_send_receipts
+        WHERE session_id=${source.id} AND target_session_id=${target.id}`.execute(runtime.db)).rows.map(row => row.dispatch).sort())
+        .toEqual(['replayed', 'started'])
+      const stored = await sql<{ content_json: string }>`SELECT content_json FROM conversation_messages
+        WHERE session_id=${target.id} AND origin='agent'`.execute(runtime.db)
+      expect(stored.rows).toHaveLength(1)
+      expect(JSON.parse(stored.rows[0]!.content_json)).toEqual([
+        { type: 'agent-message', from_session_id: source.id, from_session_title: '合成发送方',
+          from_source: expect.toBeOneOf([null, 'web']), from_message_id: expect.any(Number), sent_at: expect.any(String) },
+        { type: 'text', text: '合成跨会话正文' },
+      ])
+      expect(received).toContain('合成跨会话正文')
+      expect(received).toContain('合成发送方')
+      const rows = (await readDesktopAgentHistoryPage(runtime.db, ownerId, target.id)).messages
+      expect(rows.filter(message => message.agentMessage?.from_session_id === source.id)).toHaveLength(1)
+    } finally {
+      await runs.close()
+      await new Promise<void>(resolve => provider.close(() => resolve()))
+      await runtime.close()
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   it('主会话发现已配置的生图工具，付费调用先进入持久确认', async () => {
@@ -1664,7 +1753,7 @@ it.each(['主会话直接回复', '主人 IM 直接回复', '正常交付', '主
   const confirmation = mode === '父会话确认' || backgroundConfirmation
   const hostShell = confirmation || backgroundShell
   const fileMode = mode === '授权文件'
-  const fileId = 'path-synthetic-reference'
+  const fileId = 'personal/合成证据.txt'
   const fileKey = desktopFileReferenceKey(fileId)
   const filePath = join(directory, '合成证据.txt')
   await writeFile(filePath, '合成本机证据正文')

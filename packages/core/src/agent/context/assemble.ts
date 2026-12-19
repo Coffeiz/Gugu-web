@@ -71,10 +71,17 @@ export function currentRunQuery(input: Pick<PrepareContextInput, 'query' | 'curr
       throw new Error('本轮RAG查询必须是字符串')
     return input.query
   }
+  const queryText = (user: CurrentUser) => {
+    const text = rawUserText(user)
+    if (!text || !Array.isArray(user.message.content)) return text
+    const forwarded = user.message.content.some(block => block !== null && typeof block === 'object'
+      && !Array.isArray(block) && block.type === 'agent-message')
+    return forwarded ? `另一会话转交的任务资料：${text}` : text
+  }
   // 批次与单条是两种入口，不能把同一当前用户再拼一次；相同正文的独立群消息不去重。
   if (input.currentUsers?.length)
-    return input.currentUsers.map(rawUserText).filter(Boolean).join('\n')
-  return input.currentUser ? rawUserText(input.currentUser) : ''
+    return input.currentUsers.map(queryText).filter(Boolean).join('\n')
+  return input.currentUser ? queryText(input.currentUser) : ''
 }
 
 export const inlineMessageTime = wrapMessageTime

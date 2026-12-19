@@ -135,7 +135,7 @@
           :on-submit-telegram-token="submitTelegramToken"
           :on-toggle-platform="toggleImPlatform" :on-set-connect-canvas="setConnectCanvas"
           :on-start-im-connect="startImConnect" :on-cancel-im-connect="cancelImConnect"
-          :on-load-session="loadSession" :on-delete-session="deleteSession" :on-new-session="newSession"
+          :on-load-session="selectSidebarSession" :on-delete-session="deleteSession" :on-new-session="newSession"
           :on-rename-session="renameSession"
         />
       </template>
@@ -738,6 +738,15 @@ const webSessionBadges = useWebSessionBadges({
   accountId: computed(() => props.localSessionBadges ? 'desktop-local' : badgeAuth.user?.id ?? null),
   persist: !props.localSessionBadges,
 })
+
+async function selectSidebarSession(id: number) {
+  const waiting = webSessionBadges.value[id] === 'waiting_confirmation'
+  if (await loadSession(id) !== 'loaded' || !waiting || sessionId.value !== id) return
+  await conversation.waitForStableScrollLayout()
+  if (sessionId.value !== id) return
+  const index = messages.value.findLastIndex(message => message.interaction && !message.interaction.resolved)
+  if (index >= 0) windowRef.value?.messageListRef?.scrollToIndex(index, { align: 'center' })
+}
 
 // 业务空状态可以请求打开聊天并预填一条配置指令；只消费一次，绝不自动发送。
 watch(() => uiStore.pendingChatPrefill, async (prompt) => {

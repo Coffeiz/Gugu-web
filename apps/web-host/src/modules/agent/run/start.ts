@@ -26,8 +26,18 @@ export async function agentRunStartupFailed(client: PoolClient, identity: RunIde
 const registerStartup = `INSERT INTO agent_run_startups (user_id, session_id, run_id, status, created_at, updated_at)
   VALUES ($1, $2, $3, 'pending', clock_timestamp(), clock_timestamp()) ON CONFLICT DO NOTHING`
 
+export function agentRunTransactionQuery(tx: Transaction<Database>) {
+  const executor = tx.getExecutor()
+  return {
+    async query<T extends Record<string, unknown>>(text: string, values: unknown[] = []) {
+      const result = await executor.executeQuery<T>(CompiledQuery.raw(text, values))
+      return { rows: result.rows, rowCount: Number(result.numAffectedRows ?? result.rows.length) }
+    },
+  }
+}
+
 /** 调用方必须已持有同一会话行锁；登记与用户消息事务一同提交。 */
-export async function registerAgentRunStartupLocked(client: PoolClient, identity: RunIdentity): Promise<boolean> {
+export async function registerAgentRunStartupLocked(client: Parameters<typeof enqueueAgentRunLocked>[0], identity: RunIdentity): Promise<boolean> {
   const result = await client.query(registerStartup, parameters(identity))
   return result.rowCount === 1
 }
@@ -52,14 +62,9 @@ export async function registerWebSubagentStartup(tx: Transaction<Database>, iden
     await sql`UPDATE conversation_sessions SET last_message_seq=${message.conversation_seq}
       WHERE user_id=${owner} AND id=${session}`.execute(tx)
   }
-  const executor = tx.getExecutor()
-  await executor.executeQuery(CompiledQuery.raw(registerStartup, parameters(identity)))
-  await enqueueAgentRunLocked({
-    async query<T extends Record<string, unknown>>(text: string, values: unknown[]) {
-      const result = await executor.executeQuery<T>(CompiledQuery.raw(text, values))
-      return { rows: result.rows, rowCount: Number(result.numAffectedRows ?? result.rows.length) }
-    },
-  }, secret, identity, { v: 2, source: 'web', userMessageId: messageId, locale: null, origin: null,
+  const client = agentRunTransactionQuery(tx)
+  await client.query(registerStartup, parameters(identity))
+  await enqueueAgentRunLocked(client, secret, identity, { v: 2, source: 'web', userMessageId: messageId, locale: null, origin: null,
     accessVersion: '0'.repeat(64) }, 604800)
 }
 

@@ -52,6 +52,12 @@ export async function materializeOwnedWebMessage(
   signal?: AbortSignal,
 ): Promise<CurrentTurnSources> {
   if (stored.files != null && !Array.isArray(stored.files)) throw new UnsupportedWebAgentMessageError('content')
+  const structured = stored.content_json
+  if (Array.isArray(structured) && structured.length === 2 && structured[0]?.type === 'agent-message'
+    && Number.isSafeInteger(structured[0].from_session_id) && structured[0].from_session_id > 0
+    && structured[1]?.type === 'text' && structured[1].text === stored.content) {
+    return { currentUser: { persistedMessageId: messageId, message: { role: 'user', content: structured as Json } } }
+  }
   if (parseAgentCommand(stored.content)?.recognized) throw new UnsupportedWebAgentMessageError('command')
   if (stored.references_json != null && !Array.isArray(stored.references_json)) throw new UnsupportedWebAgentMessageError('content')
   const references = (stored.references_json ?? []) as unknown[]

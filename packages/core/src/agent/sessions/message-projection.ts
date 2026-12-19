@@ -8,6 +8,7 @@ export interface AgentMessageProjectionRow {
   role: string
   content: string
   is_display_body: boolean
+  agent_message?: unknown
   display_timeline: unknown
   has_display_timeline: boolean
   files?: unknown
@@ -23,6 +24,19 @@ export interface AgentMessageProjectionRow {
   run_outcome?: unknown
   im_platform_sent_ms?: number | string | null
   im_event_received_ms?: number | string | null
+}
+
+export function agentMessageSource(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const block = value as Record<string, unknown>
+  if (block.type !== 'agent-message' || typeof block.from_session_id !== 'number'
+    || !Number.isSafeInteger(block.from_session_id) || block.from_session_id < 1) return undefined
+  return {
+    from_session_id: block.from_session_id,
+    from_session_title: typeof block.from_session_title === 'string' ? block.from_session_title : '',
+    from_message_id: typeof block.from_message_id === 'number' && Number.isSafeInteger(block.from_message_id) && block.from_message_id > 0 ? block.from_message_id : null,
+    sent_at: typeof block.sent_at === 'string' ? block.sent_at : null,
+  }
 }
 
 function normalizeQqAttachmentPlaceholders(text: string, files: unknown, quoted = false): string {
@@ -57,6 +71,12 @@ function projectAgentTimelineEvent(raw: unknown, messageId: number, index: numbe
     ? describeShellActivity(item.toolInput, item.toolResult) : undefined
   const tool = item.kind === 'tool' && typeof item.toolName === 'string'
     ? projectToolDisplayFields({ toolName: item.toolName, toolInput: item.toolInput, shellDescription: item.shellDescription }) : undefined
+  const sendResult = tool?.name === 'session_send' && item.toolResult && typeof item.toolResult === 'object'
+    ? item.toolResult as Record<string, unknown> : null
+  const sessionSendReceipt = sendResult && typeof sendResult.target_session_id === 'number'
+    && Number.isSafeInteger(sendResult.target_session_id) && sendResult.target_session_id > 0
+    && typeof sendResult.message_id === 'number' && Number.isSafeInteger(sendResult.message_id) && sendResult.message_id > 0
+    ? { target_session_id: sendResult.target_session_id, message_id: sendResult.message_id } : undefined
   const emailReceipt = tool?.name === 'send_email' ? projectEmailComposeReceipt(item.toolResult) : undefined
   const imageGenerationOutcome = tool?.name === 'generate_image' ? readImageGenerationOutcome(item.toolResult) : undefined
   const image = tool?.name === 'view_media' && item.toolStatus === 'success'
@@ -66,6 +86,7 @@ function projectAgentTimelineEvent(raw: unknown, messageId: number, index: numbe
     ...event,
     ...(tool?.name && tool.name !== item.toolName ? { toolDisplayName: tool.name } : {}),
     ...(image ? { viewedImage: image } : {}),
+    ...(sessionSendReceipt ? { sessionSendReceipt } : {}),
     ...(emailReceipt ? { toolResult: emailReceipt } : {}),
     ...(imageGenerationOutcome ? { imageGenerationOutcome } : {}),
     ...(shellDescription ? { shellDescription } : {}),
@@ -133,6 +154,7 @@ export function projectAgentMessageBodiesWithMentions(
       id: message.id,
       role: message.role,
       clientMessageId: message.client_message_id ?? null,
+      ...(message.role === 'user' ? { agentMessage: agentMessageSource(message.agent_message) } : {}),
       timelineOrder: message.id * 1_000_000,
       content,
       files,

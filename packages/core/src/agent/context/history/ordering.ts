@@ -2,7 +2,7 @@
 import { contentText,formatCompactedSummary } from '../compaction.js'
 import type { Block,CanonicalMessage,CurrentUser,HistoryEnvelope,HistoryIdentity,HistoryRenderOptions,Json,PersistedHistoryRow } from '../../models.js'
 import type { HistoryReaderPort } from '../../ports.js'
-import { blocks,copy,normalizeHistoryMessage } from './canonical-history.js'
+import { blocks,copy,formatAgentMessageText,normalizeHistoryMessage } from './canonical-history.js'
 
 export function validSeq(value: number): boolean { return Number.isSafeInteger(value) && value >= 0 }
 
@@ -173,6 +173,13 @@ export function restoreHistoryForRequest(row: PersistedHistoryRow, options: Hist
   if (row.role === 'user' && options.allowHistoricalImages && row.providerImageContent?.some(block => ['image', 'image_url'].includes(block.type)))
     return { ...message, content: copy(row.providerImageContent) }
   const values = blocks(message.content)
+  const agentBlock = row.role === 'user' ? values.find(block => block.type === 'agent-message') : undefined
+  if (agentBlock) {
+    const text = typeof agentBlock.text === 'string' && agentBlock.text
+      ? agentBlock.text
+      : values.filter(block => block.type === 'text').map(block => String(block.text ?? '')).join('')
+    return { ...message, content: [{ type: 'text', text: formatAgentMessageText({ ...agentBlock, text } as unknown as Record<string, unknown>) }] }
+  }
   if (row.role === 'assistant' && !values.some(block => ['tool_call', 'tool_use'].includes(block.type)
     || block.type === 'text' && String(block.text ?? '').trim()) && !row.files?.length && !row.quote)
     return null
@@ -328,6 +335,7 @@ export function formatHistoricalText(envelope: HistoryEnvelope, groupChat: boole
 }
 
 export function wrapMessageTime(content: Json, time?: string | null, speaker?: CurrentUser['groupSpeaker']): Json {
+  if (Array.isArray(content) && blocks(content).some(block => block.type === 'agent-message')) return copy(content)
   const value = (time ?? '').trim().replace(/^\[system-reminder\]\s*|\s*\[\/system-reminder\]$/g, '').replace(/^消息时间：/, '').trim()
   const safe = (field?: string | null) => (field ?? '').replace(/[\r\n\[\]()/:]/gu, ' ').trim()
   const id = safe(speaker?.id)
@@ -405,6 +413,8 @@ export function userTextFromMessage(message: unknown): string {
     return ''
   return value.content.flatMap(item => {
     const block = object(item)
+    if (block?.type === 'agent-message')
+      return typeof block.text === 'string' && block.text ? [block.text] : []
     if (block?.type !== 'text')
       return []
     const text = String(block.text || '')

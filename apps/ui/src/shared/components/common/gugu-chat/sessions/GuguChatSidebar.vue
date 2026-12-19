@@ -12,7 +12,7 @@
         v-if="!localOnly"
         ref="imConnectRef"
         :im-platforms="imPlatforms" :im-open="imOpen" :im-highlight="imHighlight"
-        :bots-of="botsOf" :im-sessions-of="imSessionsOf" :session-id="sessionId"
+        :bots-of="botsOf" :im-sessions-of="imSessionsOf" :session-id="sessionId" :session-badges="sessionBadges"
         :connect="connect" :connect-hint="connectHint" :connect-err="connectErr" :connecting="connecting"
         :format-session-time="formatSessionTime"
         :telegram-token-dialog-open="telegramTokenDialogOpen"
@@ -43,10 +43,7 @@
           <SessionTitleEdit :title="s.title" :running="sessionBadges?.[s.id] === 'running'" :on-rename="(t) => onRenameSession(s.id, t)" />
           <div class="session-meta-row">
             <span v-if="formatSessionTime(s.updatedAt)" class="exp-session-time">{{ formatSessionTime(s.updatedAt) }}</span>
-            <span v-if="sessionBadges?.[s.id]" class="session-state-indicator"
-              :class="sessionBadges[s.id]" role="status"
-              :aria-label="t(sessionBadges[s.id] === 'running' ? 'chatUi.sessionRunning' : 'chatUi.sessionUnread')"
-              :title="t(sessionBadges[s.id] === 'running' ? 'chatUi.sessionRunning' : 'chatUi.sessionUnread')" />
+            <SessionStateIndicator v-if="sessionBadges?.[s.id]" :state="sessionBadges[s.id]!" />
           </div>
         </div>
         <button type="button" class="exp-session-del" @click.stop="onDeleteSession(s.id)" :title="t('common.actions.delete')">
@@ -76,6 +73,8 @@ import { ref, computed, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import GuguChatImConnect from '../im/GuguChatImConnect.vue'
+import type { ChatSessionBadge } from '../chatTypes'
+import SessionStateIndicator from './SessionStateIndicator.vue'
 import SessionTitleEdit from './SessionTitleEdit.vue'
 import type { ChatSession, ImPlatformKey } from '../chatTypes'
 import { effectiveTimezone } from '@/utils/userTimezone'
@@ -97,7 +96,7 @@ defineProps<{
   botsOf: (platform: ImPlatformKey) => ChatImBot[]
   imSessionsOf: (platform: ImPlatformKey) => ChatSession[]
   webSessions: ChatSession[]
-  sessionBadges?: Record<number, 'running' | 'unread'>
+  sessionBadges?: Record<number, ChatSessionBadge>
   sessionId: number | null
   connect: ImConnectState | null
   connectHint: string
@@ -246,9 +245,6 @@ defineExpose({ imGroupEl: computed(() => imConnectRef.value?.imGroupEl ?? null) 
 :deep(.exp-session-item.active .exp-session-title) { font-weight: var(--font-weight-semibold); }
 .is-unread :deep(.exp-session-title) { font-weight:var(--font-weight-semibold); color:var(--content-primary); }
 .session-meta-row { display:flex; align-items:center; gap:var(--space-xs); min-width:0; min-height:12px; padding-right:26px; }
-.session-state-indicator { flex-shrink:0; display:block; color:var(--selection-fg); }
-.session-state-indicator.running { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.session-state-indicator.unread { width:7px; height:7px; border-radius:50%; background:currentColor; }
 :deep(.exp-session-del) {
   width: 22px;
   height: 22px;

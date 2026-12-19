@@ -81,10 +81,14 @@ describe('站内会话运行和未读状态', () => {
     expect(state.badges.value).toEqual({})
   })
 
-  it('IM 会话不参与运行或未读，也不写入已读缓存', async () => {
+  it('IM 显示运行和等待确认，也不写入已读缓存', async () => {
     const state = create([{ id: 2, title: '合成 QQ', source: 'qq', isRunning: true, lastAssistantId: 20 }])
     await nextTick()
-    expect(state.badges.value).toEqual({})
+    expect(state.badges.value[2]).toBe('running')
+    state.sessions.value[0]!.executionPhase = 'waiting_confirmation'
+    expect(state.badges.value[2]).toBe('waiting_confirmation')
+    state.sessions.value[0]!.executionPhase = 'idle'
+    expect(state.badges.value[2]).toBeUndefined()
     expect(localStorage.getItem('gugu:web-session-read:v1:synthetic-a')).toBe('{}')
   })
 
@@ -124,4 +128,14 @@ describe('站内会话运行和未读状态', () => {
     expect(state.badges.value).toEqual({})
     expect(localStorage.getItem('gugu:web-session-read:synthetic-a')).toBeNull()
   })
+})
+
+it('服务端等待确认优先于运行和未读，确认结束后恢复原有未读判断', async () => {
+  const state = create()
+  await nextTick()
+  state.sessions.value = [{ id: 1, title: '合成', isRunning: true, lastAssistantId: 20, executionPhase: 'waiting_confirmation' }]
+  await nextTick()
+  expect(state.badges.value[1]).toBe('waiting_confirmation')
+  state.sessions.value[0]!.executionPhase = 'idle'
+  expect(state.badges.value[1]).toBe('unread')
 })

@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { createPinia, setActivePinia } from 'pinia'
+import { useUiStore } from '@/stores/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { chatToolDetailsKey } from '@/components/common/gugu-chat/conversation/chatPresentationAccess'
 import { readDesktopChatToolDetails } from '../../src/desktop/shell/agent-chat'
+import GuguChatAgentMessageSource from '@/components/common/gugu-chat/messages/GuguChatAgentMessageSource.vue'
 import GuguChatToolBubble from '@/components/common/gugu-chat/messages/tools/GuguChatToolBubble.vue'
 import type { ChatMessage } from '@/components/common/gugu-chat/chatTypes'
 import { agentApi } from '@/services/api'
@@ -237,4 +240,25 @@ it('虚拟滚动卸载后不再请求展开，也不写入旧组件的详情状�
   await settle()
   expect(bubble.changes).not.toHaveBeenCalled()
   expect(bubble.msg._toolDetailsLoaded).toBeUndefined()
+})
+
+it('折叠的跨会话发送回执也能跳转到接收消息', () => {
+  setActivePinia(createPinia())
+  const { host } = mountBubble({ toolName: 'session_send', sessionSendReceipt: { target_session_id: 12, message_id: 34 } })
+  host.querySelector<HTMLButtonElement>('.session-send-receipt')!.click()
+  expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 12, messageId: 34 })
+})
+
+it('点击收到的咕咕消息来源可定位发送会话的原消息', () => {
+  const host = document.createElement('div')
+  const app = createApp(GuguChatAgentMessageSource, {
+    source: { from_session_id: 21, from_session_title: '合成来源', from_message_id: 43, sent_at: null },
+  })
+  app.use(createPinia())
+  app.mount(host)
+  mounted.push({ app, host })
+  const button = host.querySelector('button')!
+  expect(button.textContent).toContain('合成来源')
+  button.click()
+  expect(useUiStore().pendingChatNavigation).toMatchObject({ sessionId: 21, messageId: 43 })
 })

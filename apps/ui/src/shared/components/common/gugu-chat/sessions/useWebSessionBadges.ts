@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
-import type { ChatSession } from '../chatTypes'
+import type { ChatSession, ChatSessionBadge } from '../chatTypes'
 
 /** 仅保存本机当前账号的已读版本；运行状态始终来自服务端快照。 */
 export function useWebSessionBadges(options: {
@@ -51,13 +51,13 @@ export function useWebSessionBadges(options: {
     }
   }, { immediate: true })
 
-  return computed<Record<number, 'running' | 'unread'>>(() => {
-    const result: Record<number, 'running' | 'unread'> = {}
+  return computed<Record<number, ChatSessionBadge>>(() => {
+    const result: Record<number, ChatSessionBadge> = {}
     if (!options.accountId.value || staleSessions.value === options.sessions.value) return result
     for (const session of options.sessions.value) {
-      if (session.source && session.source !== 'web') continue
-      if (session.isRunning) result[session.id] = 'running'
-      else if ((session.lastAssistantId ?? 0) > (readVersions.value[session.id] ?? session.lastAssistantId ?? 0)) {
+      if (session.executionPhase === 'waiting_confirmation') result[session.id] = 'waiting_confirmation'
+      else if (session.executionPhase === 'running' || (session.executionPhase === undefined && session.isRunning)) result[session.id] = 'running'
+      else if ((!session.source || session.source === 'web') && (session.lastAssistantId ?? 0) > (readVersions.value[session.id] ?? session.lastAssistantId ?? 0)) {
         result[session.id] = 'unread'
       }
     }

@@ -14,6 +14,13 @@
     <span v-if="msg.subagentElapsedMs !== undefined" class="msg-speaker-subagent-duration" aria-hidden="true">{{ formatToolDuration(msg.subagentElapsedMs) }}</span>
     <FlipChevron :open="subagentExpanded" aria-hidden="true" />
   </button>
+  <!-- 咕咕消息（来自另一个会话的投递）用 subagent 的标题行形态：小鸟图标 + 名称，
+       来源会话做成一个轻量跳转链接。标题行不做折叠，正文始终展开。 -->
+  <div v-else-if="msg.agentMessage" class="msg-speaker msg-speaker-subagent agent-message-head">
+    <span class="msg-speaker-bird" aria-hidden="true"></span>
+    <span>{{ t('chatUi.agentMessage') }}</span>
+    <GuguChatAgentMessageSource :source="msg.agentMessage" />
+  </div>
   <div v-else-if="memberSpeaker" class="msg-speaker">{{ memberSpeaker }}</div>
   <div v-for="(quote, index) in userMessage.quotes" :key="`message-quote:${index}`" class="msg-quoted" :title="quote">
     {{ displayQQFaces(quote) }}
@@ -105,7 +112,7 @@
     <Transition name="subagent-expand" :css="Boolean(msg.subagentOutput)">
       <div v-if="!msg.subagentOutput || subagentExpanded" class="message-body-reveal" :class="{ 'is-subagent': msg.subagentOutput }">
         <div class="message-body-reveal-inner">
-          <div class="msg-bubble" :class="msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
+          <div class="msg-bubble" :class="msg.agentMessage || msg.role === 'member' ? 'md-body' : 'user-md'" @click="onBodyClick">
             <template v-if="inlineQqMessage">
               <template v-for="(part, index) in inlineQqMessage.parts" :key="index">
                 <button v-if="part.file" type="button" class="msg-image-attachment msg-qq-inline-image"
@@ -181,6 +188,7 @@ import { translateAgentError } from '@/i18n'
  */
 import MarkdownView from '@/components/common/content/MarkdownView.vue'
 import GuguChatCitations from './GuguChatCitations.vue'
+import GuguChatAgentMessageSource from './GuguChatAgentMessageSource.vue'
 import GuguChatGeneratedImage from './GuguChatGeneratedImage.vue'
 import type { ChatSource } from '../sessions/chatSources'
 import GuguChatInteraction from '../interactions/GuguChatInteraction.vue'
@@ -432,4 +440,7 @@ function onBodyClick(event: MouseEvent) {
   color: var(--color-danger, #b85b59);
   font-weight: 600;
 }
+
+/* 咕咕消息的标题行：跟 subagent 标题行同构，来源链接独立可点。 */
+.agent-message-head { gap: var(--space-2); }
 </style>

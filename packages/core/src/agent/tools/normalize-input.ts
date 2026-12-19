@@ -22,7 +22,7 @@ function schemaTypes(schema: Schema): Set<string> {
 function actualType(value: unknown): string {
   return value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
 }
-function unionBranch(schema: Schema, input: unknown, field: string): unknown {
+function unionBranch(schema: Schema, input: unknown): unknown {
   if (!Array.isArray(schema.anyOf)) return null
   const branches = schema.anyOf.filter(object)
   const type = actualType(input)
@@ -30,11 +30,6 @@ function unionBranch(schema: Schema, input: unknown, field: string): unknown {
     const types = schemaTypes(branch)
     return types.has(type) || type === 'number' && typeof input === 'number' && Number.isInteger(input) && types.has('integer')
   })
-  if (typeof input === 'string' && field === 'ref_id' && schema['x-coerce-ref-id'] === true && /^#?[+-]?\d+$/u.test(input.trim())
-    && matches.length === 1 && typeof matches[0]!.pattern === 'string') {
-    const integers = branches.filter(branch => schemaTypes(branch).has('integer'))
-    if (integers.length === 1) return integers[0]
-  }
   if (matches.length === 1) return matches[0]
   // 数值可转string，boolean不可转。
   if (!matches.length && type === 'number') {
@@ -78,7 +73,7 @@ function unwrapArray(schema: Schema, input: Record<string, unknown>, state: Norm
 
 function normalizeValue(schema: unknown, input: unknown, field: string, state: NormalizationState, path: string): unknown {
   if (!object(schema)) return input
-  const branch = unionBranch(schema, input, field)
+  const branch = unionBranch(schema, input)
   if (branch) return normalizeValue(branch, input, field, state, path)
   const types = schemaTypes(schema)
   if (object(input) && types.has('object') && object(schema.properties)) {
@@ -94,6 +89,16 @@ function normalizeValue(schema: unknown, input: unknown, field: string, state: N
         }
         if (child['x-empty-string'] === 'empty-array' && childTypes.size === 1 && childTypes.has('array')) {
           result[key] = []; adapted(state, location, 'empty_string_to_array'); continue
+        }
+      }
+      // 引用 ID 的数字字符串只在非文件引用时转成整数：文件引用的根本身就可能是数字工作区 ID。
+      if (key === 'ref_id' && typeof input[key] === 'string' && object(child) && child['x-coerce-ref-id'] === true
+        && input.ref_type !== 'file') {
+        const text = strip(input[key] as string)
+        const numeric = text.startsWith('#') ? text.slice(1) : text
+        const integer = decimalInteger.test(numeric) ? Number(asciiDecimalDigits(numeric)) : Number.NaN
+        if (Number.isSafeInteger(integer)) {
+          result[key] = integer; adapted(state, location, 'string_to_integer'); continue
         }
       }
       result[key] = normalizeValue(child, input[key], key, state, location)

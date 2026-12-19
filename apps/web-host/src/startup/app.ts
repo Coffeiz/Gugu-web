@@ -263,7 +263,7 @@ import { createWebLoopScopeTrace } from '../modules/loopscope/trace.js'
 import { readWebAgentImPrompt, webAgentPromptRoot } from '../modules/agent/context/prompts.js'
 import { createAgentShellSnapshotReader } from '../modules/agent/sandbox/snapshot.js'
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
-import { createPostgresAgentActiveStatusReader, createPostgresAgentDispatch } from '../modules/agent/run/dispatch.js'
+import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch } from '../modules/agent/run/dispatch.js'
 import { createTrackOperations } from '../modules/site/track.js'
 import { createFeedbackNotifier, createFeedbackService, createFeedbackSubmission, createKyselyFeedbackOperations } from '@gugu/core/feedback'
 import { runBestEffort } from '../shared/best-effort.js'
@@ -615,6 +615,7 @@ export async function createWebUiApp(
     ? createPostgresAgentActiveStatusReader(pool)
     : async () => new Map<number, boolean>()
   const listAgentSessions = createAgentSessionLister(pool, {
+    executionPhases: createPostgresAgentExecutionPhaseReader(pool),
     activeStatuses: config.redisUrl ? createPostgresAgentActiveStatusReader(pool, 'generating') : readAgentActiveStatuses,
     filesystemAuthorizationEnabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
     // 会话列表与工作区列表一致，不在此处声明 Shell 或 PTY 已就绪。

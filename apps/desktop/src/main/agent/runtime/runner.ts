@@ -1,3 +1,4 @@
+import { createDesktopSessionDelivery } from './session-delivery.js'
 import { bindDesktopImageGeneration } from './image-generation.js'
 import { createMcpConfirmationPolicy } from '#core-source/mcp/agent-tools.js'
 import { createMcpServerConfigLister } from '#core-source/mcp/server-list.js'
@@ -29,10 +30,11 @@ import { startDesktopRagWorker, type MemoryRebuild } from './rag-worker.js'
 import { startDesktopAgentRetention } from './retention.js'
 import { sceneAllowsPrompt, sceneAllowsTool, type AgentScene } from '#core-source/agent/scenes/index.js'
 import { imAllowsBuiltinSkill } from '#core-source/agent/scenes/im/index.js'
-import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '#core-source/runtime/desktop-schedules/desktop-im.js'
+import { desktopScheduleImConnection, desktopScheduleImPlatforms } from '#core-source/tasks/desktop-im.js'
 import { cleanupDesktopDownloadStaging, createDesktopWebDownload } from '#core-source/runtime/desktop-web-download.js'
 import { createAgentWebEgress } from '#core-source/agent/tools/web/streamed-http-get.js'
-import { manageDesktopSessionShellMode } from '#core-source/agent/sessions/desktop.js'
+import { createSqlAgentConversationSessionsReader } from '#core-source/agent/sessions/session-tools.js'
+import { createSqliteAgentExecutionPhaseReader, manageDesktopSessionShellMode } from '#core-source/agent/sessions/desktop.js'
 import { droppedFileReferenceId, readDesktopTurnReferences, workspaceFileReferenceId } from '#core-source/agent/sessions/desktop-references.js'
 import { openDroppedFile, readDroppedFileExcerpt } from '#core-source/runtime/desktop-file-excerpt.js'
 import { createDesktopContinuationStore } from '#core-source/runtime/desktop-continuation.js'
@@ -154,9 +156,9 @@ const reflectionModelIdentity = (config: ProviderConfig) =>
   digest([config.provider, config.api_format, config.base_url, config.model])
 const unavailable = async (): Promise<never> => { throw new CoreError('conflict', '当前运行未配置该能力') }
 
-import { createDesktopScheduledAgent } from '../../schedules/agent.js'
-import { createDesktopScheduledShellBinding } from '../../schedules/shell.js'
-import { createDesktopScheduledImContext } from '../../schedules/context.js'
+import { createDesktopScheduledAgent } from '../../scheduled-tasks/agent.js'
+import { createDesktopScheduledShellBinding } from '../../scheduled-tasks/shell.js'
+import { createDesktopScheduledImContext } from '../../scheduled-tasks/context.js'
 import { desktopGroupMemoryContext } from './im-memory-context.js'
 import { isVerifiedImOwner, imLocalReadPermission } from '#core-source/agent/scenes/im/owner/tools.js'
 import { desktopImGroupRunEvent } from '#core-source/im/desktop-inbox.js'
@@ -255,6 +257,26 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     reflectionModelIdentity, isDesktopChatMessage, scheduleAdmittedRuns, scheduleSubagentWake,
     cancelChildren: subagentRuntime.cancelChildren, notify,
   })
+  let deliveryTimer: ReturnType<typeof setTimeout> | undefined
+  let drainingDelivery: Promise<void> | undefined
+  let deliveryRequested = false
+  function wakeSessionDelivery() {
+    if (subagentWakeAbort.signal.aborted) return
+    deliveryRequested = true
+    if (drainingDelivery) return
+    clearTimeout(deliveryTimer)
+    deliveryRequested = false
+    let retry = true
+    drainingDelivery = sessionRuns.drainSessionDeliveries(subagentWakeAbort.signal).then(pending => { retry = pending })
+      .catch(() => { /* 数据已持久化，下次继续尝试。 */ })
+      .finally(() => {
+        drainingDelivery = undefined
+        if (!subagentWakeAbort.signal.aborted) {
+          if (deliveryRequested) wakeSessionDelivery()
+          else if (retry) deliveryTimer = setTimeout(wakeSessionDelivery, 1_000)
+        }
+      })
+  }
   const reflection = createDesktopReflectionRecovery({
     db, ownerId, memoryFiles, hostRequest, reflectionModelIdentity,
     prepareRecovery: (sessionId, config, modelId) => createRunRuntime(sessionId, config, undefined, false, undefined, modelId),
@@ -334,13 +356,13 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
 
   async function isDesktopChatRun(identity: RunIdentity) {
     const owner = identity.ownerId.replaceAll('-', '').toLowerCase()
-    const { rows: [message] } = await sql<{ client_message_id: string | null }>`
-      SELECT m.client_message_id FROM agent_run_admissions a
+    const { rows: [message] } = await sql<{ client_message_id: string | null; origin: string | null }>`
+      SELECT m.client_message_id,m.origin FROM agent_run_admissions a
       JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=a.session_id
       WHERE a.user_id=${owner} AND a.session_id=${identity.sessionId} AND a.run_id=${identity.runId}
         AND m.role='user' AND m.platform_user_id IS NULL
     `.execute(db)
-    return isDesktopChatMessage(message?.client_message_id)
+    return message?.origin === 'agent' || isDesktopChatMessage(message?.client_message_id)
   }
 
   async function prepareRunRuntime(sessionId: number | null, config: ProviderConfig | null, embedding?: RagQueryEmbeddingSettings, interactive = false, resumeIdentity?: RunIdentity, modelId?: string, locale = 'zh-CN', desktopChat = false, scheduled?: { identity: RunIdentity; assertCurrent(): Promise<void> }) {
@@ -803,7 +825,25 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           : mediaReaders.openAttachment(identity, reference.attach_id, signal, true)
       },
     })
+    const reader = createSqlAgentConversationSessionsReader(db, 'sqlite', createSqliteAgentExecutionPhaseReader(db))
+    const sessions = {
+      ...reader,
+      async target(identity: RunIdentity, id: number, signal: AbortSignal) {
+        const target = await reader.target?.(identity, id, signal)
+        if (!target) return null
+        const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
+          SELECT platform,connection_id FROM desktop_im_sessions
+          WHERE owner_id=${dataContext(identity.ownerId).ownerId.replaceAll('-', '')} AND session_id=${id}`.execute(db)
+        if (!binding) return target
+        const platform = desktopScheduleImPlatforms.find(value => value === binding.platform)
+        const current = platform && await privateScheduleImTarget(platform, identity, signal)
+        return current && desktopScheduleImConnection(current) === binding.connection_id ? target : null
+      },
+    }
+    const delivery = interactive ? createDesktopSessionDelivery(db, wakeSessionDelivery) : undefined
     const registry = createOwnerToolRegistry({
+      sessions: delivery ? { ...sessions, receipt: delivery.receipt } : sessions,
+      sessionSend: delivery?.sessionSend,
       imageGeneration,
       publishClientsChanged: () => hostRequest('agent.clients.changed', {}),
       ...(sessionId !== null ? { conversationPins: createConversationPins(db, 'sqlite'), ...(interactive ? { unpinMessage: createUnpinMessageTool(db, 'sqlite', unpinConfirmation) } : {}) } : {}),
@@ -1256,6 +1296,27 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
           if (desktopChat && !imSession) {
             void hostRequest('agent.memory.history.changed', {}).catch(() => {})
           }
+          if (desktopReply && input.text.trim()) {
+            const { rows: [binding] } = await sql<{ platform: string; connection_id: string }>`
+              SELECT im.platform,im.connection_id FROM desktop_im_sessions im
+              JOIN conversation_sessions s ON s.id=im.session_id AND s.user_id=im.owner_id
+              JOIN conversation_session_send_receipts r ON r.target_session_id=s.id
+              WHERE im.owner_id=${ownerId.replaceAll('-', '')} AND s.id=${sessionId}
+                AND coalesce(s.chat_type,'c2c')='c2c' AND r.target_run_id=${input.identity.runId}
+                AND r.dispatch='started'`.execute(db)
+            if (binding) {
+              try {
+                await hostRequest('agent.schedules.im.deliver', {
+                  target: { platform: binding.platform, chatType: 'c2c' },
+                  connectionId: binding.connection_id, text: input.text,
+                }, AbortSignal.timeout(30_000))
+                agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'info', event: 'agent.session.im.sent' })
+              } catch (error) {
+                agentLog.log.write({ identity: input.identity, at: Date.now(), level: 'warn', event: 'agent.session.im.failed' })
+                agentLog.diagnose('finalization_hook_failed', { identity: input.identity, phase: 'finalization', error })
+              }
+            }
+          }
           if (desktopReply) {
             void hostRequest('agent.chat.reply', {
               sessionId: Number(input.identity.sessionId), runId: input.identity.runId,
@@ -1417,6 +1478,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       const { deepResearch, similarImageSearch } = paidSearchTools(signal)
       const recovery = createToolRegistry({ tools: [deepResearch, similarImageSearch], authorize: authorizeSearchRecovery })
       let childSecret: string | undefined
+      await sessionRuns.requeueUnstartedSessionDeliveries()
       await settleExclusiveSqliteAgentRuns(db, databasePath, ownerId, (call, identity) =>
         signal.aborted ? Promise.resolve({ kind: 'unknown' }) : recovery.tools.reconcile(call, identity),
       checkpoint => {
@@ -1433,6 +1495,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
         return true
       })
       await subagentWake.scanBackgroundWaits()
+      wakeSessionDelivery()
     },
     resumeReflections,
     invalidateEmbedding() {
@@ -1447,6 +1510,8 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
     notifyCancel: sessionRuns.notifyCancel,
     async close() {
       subagentWakeAbort.abort()
+      clearTimeout(deliveryTimer)
+      await drainingDelivery
       stopRetention()
       subagentRuntime.clearInteractionTimers()
       await reflection.close()

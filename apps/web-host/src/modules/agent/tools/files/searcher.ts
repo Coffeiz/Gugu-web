@@ -30,9 +30,9 @@ export function createWebSearcherFileAccess(pool: Pick<Pool, 'query'>, storageRo
     for (const raw of row.references_json.slice(0, 6)) {
       const workspace = fileReference(raw)
       if (!workspace || !selected.has(workspace.key) || results.has(workspace.key)) continue
-      const { directory, relativePath, identity, key } = workspace
+      const { directory, relativePath, key } = workspace
       try {
-        const file = await workspaceFiles.reference(parent.ownerId, directory, relativePath, identity)
+        const file = await workspaceFiles.reference(parent.ownerId, directory, relativePath)
         results.set(key, { ref: key, label: file.label, workspace })
       } catch (error) {
         if (!(error instanceof CoreError) || error.code !== 'not_found') throw error
@@ -58,8 +58,8 @@ export function createWebSearcherFileAccess(pool: Pick<Pool, 'query'>, storageRo
           if (!scope.has(ref)) return null
           const [entry] = await listed(parent, [ref], new AbortController().signal)
           if (!entry?.workspace) return null
-          const { directory, relativePath, identity } = entry.workspace
-          try { return await workspaceFiles.open(parent.ownerId, directory, relativePath, identity) }
+          const { directory, relativePath } = entry.workspace
+          try { return await workspaceFiles.open(parent.ownerId, directory, relativePath) }
           catch (error) {
             if (error instanceof CoreError && error.code === 'not_found') return null
             throw error

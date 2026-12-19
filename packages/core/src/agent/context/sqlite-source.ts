@@ -113,10 +113,10 @@ export function createSqliteAgentSessionSource(
     async currentTurn(identity, signal) {
       signal?.throwIfAborted()
       const { owner, session } = scope(identity.ownerId, identity.sessionId)
-      const { rows } = await sql<{ id: number; role: string; content: string; files: string | null; session_context: string | null; created_at: string; chat_type: string | null;
+      const { rows } = await sql<{ id: number; role: string; content: string; content_json: string | null; files: string | null; session_context: string | null; created_at: string; chat_type: string | null;
         platform_user_id: string | null; platform_user_name: string | null; owner_platform_user_id: string | null; quoted_text: string | null;
         im_platform_sent_ms: number | null; im_event_received_ms: number | null }>`
-        SELECT m.id,m.role,m.content,m.files,s.session_context,m.created_at,s.chat_type,m.platform_user_id,m.platform_user_name,m.quoted_text,m.im_platform_sent_ms,m.im_event_received_ms,
+        SELECT m.id,m.role,m.content,m.content_json,m.files,s.session_context,m.created_at,s.chat_type,m.platform_user_id,m.platform_user_name,m.quoted_text,m.im_platform_sent_ms,m.im_event_received_ms,
           s.platform_user_id AS owner_platform_user_id FROM agent_run_admissions a
         JOIN conversation_sessions s ON s.id=a.session_id AND s.user_id=a.user_id
         JOIN conversation_messages m ON m.id=a.user_message_id AND m.session_id=s.id
@@ -128,6 +128,11 @@ export function createSqliteAgentSessionSource(
       const row = rows[0]
       if (!row) throw new Error('运行消息锚点不存在')
       if (row.role === 'system') return { extraReminder: '处理本轮收到的子任务等待回执和结果，并在需要时向用户汇报。' }
+      const stored = row.content_json === null ? null : json(row.content_json)
+      const [meta, body] = Array.isArray(stored) ? stored : []
+      if (meta && typeof meta === 'object' && !Array.isArray(meta) && meta.type === 'agent-message'
+        && body && typeof body === 'object' && !Array.isArray(body) && body.type === 'text' && body.text === row.content)
+        return { currentUser: { persistedMessageId: String(row.id), message: { role: 'user', content: stored } } }
       const cards = row.files === null ? [] : json(row.files)
       if (!Array.isArray(cards)) throw new Error('当前消息附件格式无效')
       const files = cards.map(value => {
