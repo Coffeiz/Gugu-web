@@ -102,5 +102,37 @@
     "productionEntry": "apps/desktop/src/main/workspace-window-order.ts",
     "keyBehavior": "从工作区恢复主窗口时保留原来的前后顺序",
     "ci": "desktop-node"
+  },
+  "apps/desktop/tests/contact-sync.test.ts": {
+    "domain": "desktop",
+    "layer": "L1",
+    "owner": "apps/desktop/src/main/auth/project-sync.ts",
+    "productionEntry": "桌面账号同步 → 联系人双向同步",
+    "keyBehavior": "托管与自部署两种提供方都按游标拉取和上传联系人，回执不产生重复上传，删除随同步下发",
+    "ci": "desktop-node"
+  },
+  "apps/ui/tests/desktop/chatRuntime.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui/src/desktop/chatRuntime.ts",
+    "productionEntry": "桌面聊天运行时安装与预加载桥",
+    "keyBehavior": "模型配置变更只通知本窗口一次，其他窗口消息同步刷新缓存且不回传；主窗口与聊天窗口经实际预加载桥加载引用、卡片与来源",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/desktopUpdatePane.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui/src/desktop/account/DesktopUpdatePane.vue",
+    "productionEntry": "桌面账号面板的更新提示",
+    "keyBehavior": "更新提示跟随主进程状态，测试包只允许重新下载，正式包保留重启确认入口",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/desktop/windowTitle.test.ts": {
+    "domain": "desktop",
+    "layer": "L0",
+    "owner": "apps/ui/src/desktop/useWindowTitle.ts",
+    "productionEntry": "桌面窗口标题",
+    "keyBehavior": "窗口标题随内容加载、改名及语言切换更新",
+    "ci": "frontend"
   }
 }

@@ -34,6 +34,7 @@ import { desktopAgentAttachmentHandlers } from '../src/main/agent/attachments.js
 import { DesktopLifecycle } from '../src/main/lifecycle.js'
 import { desktopAgentToolPolicy } from '../src/main/agent/tool-policy.js'
 import { PRIVATE_REFLECTION_IDLE_SECONDS } from '#core-source/agent/memory/reflection/window.js'
+import { closeHttpServer } from './support/http-server.js'
 
 const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url))
 function launchCoreHost(node: string, entry: string, database: string, manifest?: Parameters<typeof CoreHost.launch>[3],
@@ -925,7 +926,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
             const first = webReadRound++ === 0
             const tool = searchScenario === 'http-get' ? 'http_get' : 'web_download'
             const delta = first ? { tool_calls: [{ index: 0, id: 'desktop-http-get', type: 'function', function: {
-              name: tool, arguments: JSON.stringify({ url: 'http://127.0.0.1/',
+              name: tool, arguments: JSON.stringify({ url: 'http://127.0.0.1:1/',
                 ...(tool === 'web_download' && downloadProxy !== undefined ? { use_proxy: downloadProxy } : {}) }),
             } }] } : { content: '已处理网页读取结果' }
             response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
@@ -1527,7 +1528,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       })
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    onTestFinished(() => new Promise<void>(resolve => server.close(() => resolve())))
+    onTestFinished(() => closeHttpServer(server))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const config = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`, model: 'synthetic' }
@@ -1709,7 +1710,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     } finally {
       release()
       await host.close()
-      await new Promise<void>(resolve => { server.close(() => resolve()) })
+      await closeHttpServer(server)
     }
   }, 15_000)
 
@@ -1788,7 +1789,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(writes).toBe(1)
     } finally {
       await host.close()
-      if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()))
+      if (server.listening) await closeHttpServer(server)
     }
   })
 
@@ -2345,7 +2346,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    onTestFinished(() => new Promise<void>(resolve => server.close(() => resolve())))
+    onTestFinished(() => closeHttpServer(server))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const model = {
@@ -2447,7 +2448,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       })
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    onTestFinished(() => new Promise<void>(resolve => server.close(() => resolve())))
+    onTestFinished(() => closeHttpServer(server))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const config = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`, model: 'synthetic', api_key: '' }

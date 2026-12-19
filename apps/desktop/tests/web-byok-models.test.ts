@@ -8,6 +8,7 @@ import { desktopByokInferenceRoot, desktopByokModelPath, desktopByokRefHeader } 
 import { createDesktopAgentModelService, createDesktopAgentModelStore } from '../src/main/agent/model.js'
 import { createDesktopRunModelTransport } from '#core-source/runtime/desktop-model-transport.js'
 import { createDesktopWebByokModels } from '../src/main/agent/web-byok-models.js'
+import { closeHttpServer } from './support/http-server.js'
 
 it('登录后从账号取当前模型，切换只写账号，退出后恢复设备选择', async () => {
   const original: RemoteSession = {
@@ -120,6 +121,6 @@ it('推理传输只向已授权的登录源传递账号令牌，并保留流式�
       expect(headers).not.toHaveProperty('x-api-key')
     } finally { await transport.close() }
   } finally {
-    await new Promise<void>(resolve => server.close(() => resolve()))
+    await closeHttpServer(server)
   }
 })

@@ -486,5 +486,13 @@
     "productionEntry": "apps/ui/src/web/views/Admin/Agent/runtime-config/useVoicePresets.ts",
     "keyBehavior": "测试期间只标记被选中的语音预设，完成后清除状态",
     "ci": "frontend"
+  },
+  "apps/ui/tests/admin/agent/AgentUsage.test.ts": {
+    "domain": "admin-usage",
+    "layer": "L0",
+    "owner": "apps/ui/src/web/views/Admin/AgentUsage/index.vue",
+    "productionEntry": "管理后台 Agent 用量页",
+    "keyBehavior": "用量页独立加载并可切换趋势指标与周期且保留 MCP 汇总；晚到的旧统计不覆盖新数据；模型筛选只改趋势图，周月摘要仍按全部场景加权计算缓存率",
+    "ci": "frontend"
   }
 }

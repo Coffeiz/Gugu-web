@@ -158,5 +158,13 @@
     "productionEntry": "文件区拖拽悬浮层 → useFileDropHover 覆盖层状态",
     "keyBehavior": "嵌套进入不累积悬浮层，离开外边界或取消拖动后覆盖层被清理",
     "ci": "frontend"
+  },
+  "apps/ui/tests/files/desktopGroupDrag.test.ts": {
+    "domain": "files",
+    "layer": "L0",
+    "owner": "apps/ui/src/shared/composables/files/useDesktopFileDrag.ts",
+    "productionEntry": "文件库多选拖拽与成组代理卡",
+    "keyBehavior": "多选从文件项或文件夹项起拖时，实际叠卡越界只交给系统一次",
+    "ci": "frontend"
   }
 }

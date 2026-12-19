@@ -41,6 +41,7 @@ import { createLocalPreferenceTextFiles } from '../../../packages/core/src/prefe
 import { desktopAgentPreference } from '../../../packages/core/src/preferences/desktop-agent.js'
 import { createDesktopAppearanceService } from '../../../packages/core/src/preferences/desktop-appearance.js'
 import { createKyselyPreferenceDocumentStore } from '../../../packages/core/src/preferences/document-store.js'
+import { closeHttpServer } from './support/http-server.js'
 
 describe('Desktop Agent Run 真实本机 Provider 接线', () => {
   const cleanups: Array<() => Promise<void>> = []
@@ -83,7 +84,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       response.end('data: [DONE]\n\n')
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    cleanups.push(async () => { releaseProvider(); await new Promise<void>(resolve => server.close(() => resolve())) })
+    cleanups.push(async () => { releaseProvider(); await closeHttpServer(server) })
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const runs = createDesktopAgentRuns(runtime, path, ownerId, () => {}, async method => {
@@ -373,7 +374,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     })
-    cleanups.push(async () => { await runs.close(); await runtime.close(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(directory, { recursive: true, force: true }) })
+    cleanups.push(async () => { await runs.close(); await runtime.close(); await closeHttpServer(server); await rm(directory, { recursive: true, force: true }) })
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '技能验证'))
     const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
     const { run_id: runId } = await runs.start(session.id, '使用合成技能', 'synthetic-skill', {
@@ -424,7 +425,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
       if (method.endsWith('.available')) return false
       throw new Error('未预期的宿主请求')
     })
-    cleanups.push(async () => { await runs.close(); await runtime.close(); await new Promise<void>(resolve => server.close(() => resolve())); await rm(directory, { recursive: true, force: true }) })
+    cleanups.push(async () => { await runs.close(); await runtime.close(); await closeHttpServer(server); await rm(directory, { recursive: true, force: true }) })
     const session = await runtime.db.transaction().execute(tx => createDesktopAgentSession(tx, ownerId, '技能验证'))
     const read = createDesktopAgentEventReader(runtime.db, path, ownerId)
     const { run_id: runId } = await runs.start(session.id, '创建技能', 'synthetic-write-skill', {
@@ -473,7 +474,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     cleanups.push(async () => {
       await runs.close()
       await runtime.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      await closeHttpServer(server)
       await rm(directory, { recursive: true, force: true })
     })
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=', 'base64')
@@ -655,7 +656,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     cleanups.push(async () => {
       await (shutdown ?? runs.close())
       await runtime.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      await closeHttpServer(server)
       await rm(directory, { recursive: true, force: true })
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -761,7 +762,7 @@ describe('Desktop Agent Run 真实本机 Provider 接线', () => {
     cleanups.push(async () => {
       await runs.close()
       await runtime.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      await closeHttpServer(server)
       await rm(directory, { recursive: true, force: true })
     })
     const result = await runs.runScheduledInstruction({
@@ -920,7 +921,7 @@ data: [DONE]
     cleanups.push(async () => {
       await runs.close()
       await runtime.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      await closeHttpServer(server)
       await rm(directory, { recursive: true, force: true })
     })
     const started = await runs.start(turn.sessionId, '管理本群提醒', turn.clientId, {
@@ -987,7 +988,7 @@ data: [DONE]
     cleanups.push(async () => {
       await runs.close()
       await runtime.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      await closeHttpServer(server)
       await rm(directory, { recursive: true, force: true })
     })
     const preferences = createKyselyPreferenceDocumentStore(runtime.db, 'sqlite')
@@ -1117,7 +1118,7 @@ data: [DONE]
       await runs.close()
       await loopScope?.close()
       await runtime.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      await closeHttpServer(server)
       await rm(directory, { recursive: true, force: true })
     })
     const connection = { platform: 'qq' as const, connectionId: 'a'.repeat(64) }
@@ -1282,7 +1283,7 @@ data: [DONE]
     cleanups.push(async () => {
       await runs.close()
       await runtime.close()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      await closeHttpServer(server)
       await rm(directory, { recursive: true, force: true })
     })
     const started = await runs.start(turn.sessionId, '合成主动消息', turn.clientId, config, undefined, true,

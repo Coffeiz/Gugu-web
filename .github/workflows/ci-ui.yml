@@ -16,7 +16,8 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-runtime
       - name: Install frontend dependencies
-        run: pnpm install --filter gugu-web... --frozen-lockfile
+        # UI 测试引用 apps/desktop 的真实预加载桥与通道策略，需要桌面端依赖一起安装。
+        run: pnpm install --filter gugu-web... --filter gugu-desktop... --frozen-lockfile
 
       - name: Check UI layer dependencies
         run: pnpm --filter gugu-web run check:layers

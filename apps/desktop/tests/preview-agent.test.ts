@@ -10,6 +10,7 @@ import { DesktopError } from '../src/main/core-host.js'
 import { createAgentChatSseDecoder } from '@gugu/core/agent/chat-sse'
 import { createPreviewWorkspaceChanges } from '../src/main/agent/preview-workspace-changes.js'
 import { startDesktopPreviewAgent } from '../src/main/preview-agent.js'
+import { closeHttpServer } from './support/http-server.js'
 
 it('同一桌面宿主向受信预览返回模型和会话，拒绝未授权连接', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'gugu-'))
@@ -231,7 +232,7 @@ it('桌面预览在同一连接按工作区隔离笔记和项目变更，断开�
     await vi.waitFor(() => expect(stopped).toHaveBeenCalledOnce())
   } finally {
     server.closeAllConnections()
-    await new Promise<void>(resolve => server.close(() => resolve()))
+    await closeHttpServer(server)
     await rm(folder, { recursive: true, force: true })
   }
 })
