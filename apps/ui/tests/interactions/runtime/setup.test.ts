@@ -7,7 +7,7 @@ const runtime = vi.hoisted(() => ({
   configureMotion: vi.fn(),
   subscribe: vi.fn(),
 }))
-vi.mock('@/interaction/runtime/index', () => ({ runtime }))
+vi.mock('@/interaction/runtime/index', () => ({ runtime, createGroupVisualAdapter: vi.fn(() => ({})) }))
 
 import { setupInteractionRuntime } from '@/interaction/runtime/setup'
 import { MIND_CANVAS_OBJECT_TYPE, MIND_PROJECT_OBJECT_TYPE } from '@/interaction/runtime/canvas'

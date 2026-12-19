@@ -59,7 +59,7 @@ function show(page: LegalPage) {
 .legal-links button:hover { background-color: var(--action-soft); }
 .legal-links button :deep(svg) { color: var(--text-secondary); }
 .legal-panel { display: flex; flex-direction: column; max-height: 80dvh; min-height: 0; color: var(--text-primary); }
-.legal-panel header { padding: 18px 56px 18px 24px; border-bottom: 1px solid var(--border-default); }
+.legal-panel header { padding: 18px 56px 18px 24px; border-bottom: 1px solid var(--content-divider); }
 .legal-panel h2 { font-size: 18px; margin: 0; }
 .legal-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px 24px; }
 </style>

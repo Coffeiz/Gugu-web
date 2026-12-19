@@ -142,7 +142,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
 
   it('文件库直接宿主恢复 52px 工具栏高度，共享组件不重复拥有宿主高度', () => {
     expect(browserPanel).not.toContain('height: 52px;')
-    expect(fileToolbar).toContain('--file-toolbar-control-height: var(--control-sm);')
+    expect(fileToolbar).toContain('--file-toolbar-control-height: var(--toolbar-compact-control-height);')
     expect(browserPanel).toContain('gap: var(--space-xs);')
     expect(browserToolbar).not.toContain('height: 52px;')
     expect(projectToolbar).toContain('<FileBrowserToolbar')

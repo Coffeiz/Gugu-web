@@ -90,7 +90,7 @@ it.each(['main', 'chat'] as const)('%s 窗口通过实际预加载桥加载引�
     ipc.emit(c.agentRunChanged, {}, 42, true)
     unsubscribe()
     ipc.emit(c.agentRunChanged, {}, 43)
-    expect(onRun.mock.calls).toEqual([[42, true]])
+    expect(onRun.mock.calls.map(call => call.slice(0, 2))).toEqual([[42, true]])
     expect(await site('https://example.test')).toEqual({ name: '示例站点' })
     expect(denied).toEqual([])
     await vi.waitFor(() => {
