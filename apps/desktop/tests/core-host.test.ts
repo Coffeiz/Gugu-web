@@ -1230,7 +1230,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         (event: DesktopAgentChatEvent) => webReadEvents.push(event))
       expect(webReadEvents).toContainEqual(expect.objectContaining({ type: 'projected',
         event: expect.objectContaining({ type: 'tool_done', name: 'http_get' }) }))
-      expect(providerBodies[webReadRequestIndex + 1]).toContain('目标地址或请求未通过公网访问校验')
+      expect(providerBodies[webReadRequestIndex + 1]).toContain('无法连接目标网站或连接中断')
 
       searchScenario = 'web-download'
       webReadRound = 0
@@ -1979,6 +1979,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         currentStage: 's0',
         stages: [{ key: 's0', label: '制作', todos: [{ id: 't1', text: '整理', done: false }] }],
       }
+      // 项目关联的联系人必须先存在，避免出现无法追溯的客户名。
+      await ipc['gugu:clients:create']!({ name: '小北' })
       const project = await ipc['gugu:projects:board:create']!(fields, operationId) as { id: number; version: number }
       projectId = project.id
       expect(await ipc['gugu:projects:board:create']!(fields, operationId)).toEqual(project)
