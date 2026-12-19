@@ -16,7 +16,7 @@ export interface MindNoteReadResponse {
   refSnapshot: Record<string, unknown> | null
 }
 
-const referencePattern = /\[\[(?<type>[a-z_]+):(?<id>\d+|(?:path|drop)-[A-Za-z0-9_-]+)\|(?<label>[^\]]*)\]\]/g
+const referencePattern = /\[\[(?<type>[a-z_]+):(?<id>[\p{L}\p{N}\p{M}\-._~%:/]+)\|(?<label>[^\]]*)\]\]/gu
 
 export interface MindNoteCreateInput {
   contentMd: string
