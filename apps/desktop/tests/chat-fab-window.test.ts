@@ -720,6 +720,35 @@ it('仅信任主窗的有效回复通知，点击后唤醒主窗并打开指定�
   expect(main.webContents.send).toHaveBeenCalledWith(channels.openChat, 8)
 })
 
+it('通知权限仅对可信窗口开放，站内通知需授权后点击唤醒主窗并打开通知中心', async () => {
+  const main = new WindowStub()
+  await main.loadURL(uiUrl)
+  let permission: 'granted' | 'denied' | 'default' | 'unsupported' = 'default'
+  const request = vi.fn(async () => permission)
+  registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载',
+    enabled: () => false, mainWindow: () => main.asWindow(),
+    notificationPermission: { status: async () => permission, request } })
+  const handle = state.attach.get(channels.notificationPermission)!
+  expect(await handle(new WindowStub().sender(), 'request')).toBe('unsupported')
+  expect(request).not.toHaveBeenCalled()
+  expect(await handle(main.sender(), 'status')).toBe('default')
+  expect(await handle(main.sender(), 'request')).toBe('default')
+  expect(request).toHaveBeenCalledOnce()
+  const notify = state.events.get(channels.notifyInbox)!
+  notify(main.sender(), 'zh-CN')
+  await Promise.resolve()
+  expect(state.notices).toHaveLength(0)
+  permission = 'granted'
+  notify(main.sender(), 'zh-CN')
+  await vi.waitFor(() => expect(state.notices).toHaveLength(1))
+  state.notices[0]!.emit('click')
+  expect(main.visible).toBe(true)
+  expect(main.webContents.send).toHaveBeenCalledWith(channels.openNotifications)
+  notify(main.sender(), 42)
+  await Promise.resolve()
+  expect(state.notices).toHaveLength(1)
+})
+
 it('分离模式点击通知等待面板就绪，保留主窗最小化状态', async () => {
   vi.useFakeTimers()
   const main = new WindowStub()

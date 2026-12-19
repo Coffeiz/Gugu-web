@@ -367,6 +367,13 @@ contextBridge.exposeInMainWorld('guguChatFabHost', {
     return () => ipcRenderer.removeListener(chatFabChannels.openMainReference, receive)
   },
   notifyReply: (id: number, locale: string) => ipcRenderer.send(chatFabChannels.notifyReply, id, locale),
+  notifyInbox: (locale: string) => ipcRenderer.send(chatFabChannels.notifyInbox, locale),
+  notificationPermission: (action: 'status' | 'request' = 'status') => ipcRenderer.invoke(chatFabChannels.notificationPermission, action),
+  onOpenNotifications(listener: () => void) {
+    const receive = () => listener()
+    ipcRenderer.on(chatFabChannels.openNotifications, receive)
+    return () => ipcRenderer.removeListener(chatFabChannels.openNotifications, receive)
+  },
   onOpenChat(listener: (id?: number) => void) {
     const receive = (_event: unknown, id?: number) => listener(id)
     ipcRenderer.on(chatFabChannels.openChat, receive)

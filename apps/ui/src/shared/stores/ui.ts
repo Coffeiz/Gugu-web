@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import type { FileLibraryNavigationTarget } from '@/utils/filesNav'
 import type { PathFileRef } from '@/services/api'
 import { ref, computed } from 'vue'
-import { replyEnabled } from '@/utils/chatReplySound'
+import { createBackgroundNotices, replyEnabled } from '@/utils/chatReplySound'
 import { playGuguSfx } from '@/services/sfx'
 
 // 导航栏通知中心的持久条目（time 在前端归一成 Date）
@@ -129,6 +129,15 @@ export const useUiStore = defineStore('ui', () => {
   // 实时 SSE 到达：按发布方选择的渠道分流——
   // persist=true 进持久列表（导航栏，落库可追踪）；bubble=true 弹气泡（toast，转瞬）。两者独立。
   // 缺省都为 true（兼容旧 payload）。
+  const inboxNotices = createBackgroundNotices('inbox')
+  function rememberInboxNotice(id: number | null) {
+    if (id == null || !replyEnabled('inboxSystem')) return
+    inboxNotices(id, '站内通知', () => {
+      window.focus()
+      window.dispatchEvent(new Event('gugu:open-notifications'))
+    })
+  }
+
   function pushNotification(n: NotifInput) {
     const persist = n.persist !== false
     const bubble  = n.bubble  !== false
@@ -147,6 +156,7 @@ export const useUiStore = defineStore('ui', () => {
     if (bubble) {
       liveNotification.value = { seq: ++_liveSeq, id: n.id ?? null, title: n.title, content: n.content }
       if (replyEnabled('inboxSound')) playGuguSfx('notification')
+      rememberInboxNotice(n.id ?? null)
       _markBubbleSeen(n.id)   // 实时弹过的，下次上线别再补弹
     }
   }
@@ -164,6 +174,7 @@ export const useUiStore = defineStore('ui', () => {
       if (bubble.id > last) {
         liveNotification.value = { seq: ++_liveSeq, id: bubble.id, title: bubble.title, content: bubble.content }
         if (replyEnabled('inboxSound')) playGuguSfx('notification')
+        rememberInboxNotice(bubble.id)
         _markBubbleSeen(bubble.id, key)
       }
     } catch { /* 静默 */ }

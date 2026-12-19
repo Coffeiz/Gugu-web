@@ -4,6 +4,7 @@ import { BrowserWindow, Notification, ipcMain, screen, type Point, type Rectangl
 import { chatFabChannels as channels } from '../chat-fab-channels.js'
 import { DesktopError, desktopReply } from './core-host.js'
 import { desktopPlatform } from './platform/index.js'
+import { createNotificationPermission } from './notifications/permission.js'
 import { createChatFabGeometryStore, secureWindow, trustedCaller, windowOptions } from './windows.js'
 
 // 为悬停缩放后的阴影预留原生透明画布。
@@ -52,6 +53,7 @@ export function registerChatFabWindow(options: {
   enabled: () => boolean
   prewarm?: boolean
   createDroppedReference?: (path: string) => Promise<{ type: 'file' | 'folder'; id: string; label: string }>
+  notificationPermission?: ReturnType<typeof createNotificationPermission>
 }) {
   const platform = desktopPlatform().createFloatingChat(options.preload)
   const address = new URL(options.uiUrl)
@@ -59,6 +61,7 @@ export function registerChatFabWindow(options: {
   const panelAddress = new URL(options.uiUrl)
   panelAddress.searchParams.set('chatFabPanel', '1')
   const ipc = options.ipc ?? ipcMain
+  const notificationPermission = options.notificationPermission ?? createNotificationPermission(options.preload)
   let panel: BrowserWindow | undefined
   let panelResizeTimer: ReturnType<typeof setTimeout> | undefined
   let geometryId = 0
@@ -825,16 +828,34 @@ export function registerChatFabWindow(options: {
     openPanel()
   }
 
+  function replyBody(locale: string) {
+    return locale.startsWith('en') ? 'Gugu has a new reply'
+      : locale.startsWith('ja') ? '咕咕から新しい返信があります' : '咕咕有新回复'
+  }
+  function inboxBody(locale: string) {
+    return locale.startsWith('en') ? 'You have a new notification'
+      : locale.startsWith('ja') ? '新しいお知らせがあります' : '你有一条新通知'
+  }
+  function showSystemNotification(title: string, body: string, onClick: () => void) {
+    if (!Notification.isSupported()) return
+    const notice = new Notification({ title, body, silent: true })
+    notice.once('click', onClick)
+    notice.show()
+  }
+
+  ipc.handle(channels.notificationPermission, (event, action: unknown) => {
+    const main = options.mainWindow()
+    if (!(main && trustedCaller(event, [main], options.uiUrl) || trustsPanel(event))) return Promise.resolve('unsupported')
+    return action === 'request' ? notificationPermission.request() : notificationPermission.status()
+  })
+
   // 仅接收可信聊天窗口的会话编号，不将消息正文传给操作系统。
   ipc.on(channels.notifyReply, (event, id: unknown, locale: unknown) => {
     const main = options.mainWindow()
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || typeof locale !== 'string'
       || !(main && trustedCaller(event, [main], options.uiUrl) || trustsPanel(event))
       || BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return
-    const body = locale.startsWith('en') ? 'Gugu has a new reply'
-      : locale.startsWith('ja') ? '咕咕から新しい返信があります' : '咕咕有新回复'
-    const notice = new Notification({ title: '咕咕', body, silent: true })
-    notice.once('click', () => {
+    showSystemNotification('咕咕', replyBody(locale), () => {
       if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame || main !== options.mainWindow()) return
       if (main && !main.isDestroyed() && (mode !== 'detached' || mainChatVisible)) {
         if (main.isMinimized()) main.restore()
@@ -848,7 +869,25 @@ export function registerChatFabWindow(options: {
       pendingReply = id
       openPanel()
     })
-    notice.show()
+  })
+
+  // 站内通知：只从可信窗口发来，正文不传给系统通知，点击后打开通知中心。
+  ipc.on(channels.notifyInbox, (event, locale: unknown) => {
+    const main = options.mainWindow()
+    if (typeof locale !== 'string'
+      || !(main && trustedCaller(event, [main], options.uiUrl) || trustsPanel(event))
+      || BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return
+    void notificationPermission.status().then(permission => {
+      if (permission !== 'granted') return
+      showSystemNotification('咕咕', inboxBody(locale), () => {
+        if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame || main !== options.mainWindow()) return
+        if (!main || main.isDestroyed()) return
+        if (main.isMinimized()) main.restore()
+        main.show()
+        main.focus()
+        main.webContents.send(channels.openNotifications)
+      })
+    })
   })
 
   ipc.on(channels.chatVisible, (event, visible: unknown) => {

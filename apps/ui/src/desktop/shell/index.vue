@@ -22,6 +22,8 @@ import type { ApplicationMenuBridge, ApplicationMenuCommand } from '@gugu/deskto
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { isNavigationFailure, NavigationFailureType, RouterView, useRoute, useRouter } from 'vue-router'
 import { desktopData, DesktopBridgeError, hasDesktopTelegramGateway, requestDesktopTelegram } from '@desktop/bridge/bridge'
+import { chatFabHost } from '@desktop/chat-fab/bridge'
+import { refreshNotificationPermission, requestNotificationPermission } from '@/utils/chatReplySound'
 import { useDesktopMindHistory } from '../mind/useDesktopMindHistory'
 import { undoShortcutMode } from '@/interaction/undo/UndoManager'
 import { desktopSkillsApi } from '../resources/transport'
@@ -76,6 +78,13 @@ watch(shouldShowOnboarding, visible => {
     void perform(refresh)
   }
 })
+let notificationPermissionRequested = false
+async function requestFirstNotificationPermission() {
+  if (notificationPermissionRequested) return
+  notificationPermissionRequested = true
+  const current = await refreshNotificationPermission()
+  if (current === 'default') await requestNotificationPermission()
+}
 function closeOnboarding() {
   if (onboardingGuideState.value) setOnboardingGuideState({ ...onboardingGuideState.value, should_show: false })
 }
@@ -114,12 +123,46 @@ async function refreshUnreadNotifications() {
   ])
   if (current === notificationRevision) unreadNotifications.value = local + remote
 }
+let stopOpenNotifications: (() => void) | undefined
+const seenInboxNotices = new Set<string>()
+let inboxNoticesReady = false
+let checkingInboxNotices = false
+function noticeKey(source: string, id: number) { return `${source}:${id}` }
+async function checkNewInboxNotices() {
+  if (checkingInboxNotices) return
+  checkingInboxNotices = true
+  try {
+    const [local, remote] = await Promise.all([
+      desktopNotifications.list().catch(() => []),
+      desktopRemoteNotifications.list().catch(() => null),
+    ])
+    const items = [
+      ...local.map(item => ({ ...item, source: item.source ?? 'system', remote: false })),
+      ...(remote?.notices ?? []).map(item => ({ ...item, source: item.source ?? 'system', remote: true })),
+    ].filter(item => item.source === 'system')
+    if (!inboxNoticesReady) {
+      for (const item of items) if (item.id != null) seenInboxNotices.add(noticeKey(item.remote ? 'remote' : 'local', item.id))
+      inboxNoticesReady = true
+      return
+    }
+    const fresh = items.filter(item => item.id != null && item.unread && !seenInboxNotices.has(noticeKey(item.remote ? 'remote' : 'local', item.id)))
+    for (const item of items) if (item.id != null) seenInboxNotices.add(noticeKey(item.remote ? 'remote' : 'local', item.id))
+    if (fresh.length && !document.hasFocus()) {
+      const latest = fresh[0]!
+      uiStore.pushNotification({ id: latest.id ?? undefined, title: latest.title, content: latest.content, source: 'system', persist: false, bubble: true })
+    }
+  } finally { checkingInboxNotices = false }
+}
+function openNotificationsFromSystem() { void navigateTo('notifications') }
 onMounted(() => {
-  stopNotificationUpdates = desktopNotifications.onChanged(() => { void refreshUnreadNotifications() })
-  stopRemoteNotificationUpdates = desktopRemoteNotifications.onChanged(() => { void refreshUnreadNotifications() })
+  stopNotificationUpdates = desktopNotifications.onChanged(() => { void refreshUnreadNotifications(); void checkNewInboxNotices() })
+  stopRemoteNotificationUpdates = desktopRemoteNotifications.onChanged(() => { void refreshUnreadNotifications(); void checkNewInboxNotices() })
+  stopOpenNotifications = chatFabHost?.onOpenNotifications?.(openNotificationsFromSystem)
+  window.addEventListener('gugu:open-notifications', openNotificationsFromSystem)
   void refreshUnreadNotifications()
+  void checkNewInboxNotices()
 })
-onUnmounted(() => { notificationRevision++; stopNotificationUpdates?.(); stopRemoteNotificationUpdates?.() })
+onUnmounted(() => { notificationRevision++; stopNotificationUpdates?.(); stopRemoteNotificationUpdates?.(); stopOpenNotifications?.(); window.removeEventListener('gugu:open-notifications', openNotificationsFromSystem) })
 
 const activeSection = computed(() => String(route.name ?? 'home'))
 const pendingSkeleton = computed(() => skeletonRoute.value?.name === 'notes' ? 'MindNotes' : skeletonRoute.value?.name === 'canvases' ? 'MindCanvas' : undefined)
@@ -325,6 +368,7 @@ onMounted(() => perform(async () => {
   await desktopData.onboarding().then(state => {
     setOnboardingGuideState(state.guide)
     waitingForGuide.value = state.guide.should_show === true && state.seed?.pending === true
+    if (state.guide.should_show === true) void requestFirstNotificationPermission()
   }).catch(error => showAppError(errorMessage(error)))
   if (route.name === 'home' && !menuNavigationRequested) {
     const defaultView = preferences.defaultView

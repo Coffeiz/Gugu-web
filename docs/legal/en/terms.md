@@ -1,6 +1,6 @@
 # Terms of Service
 
-Draft · Updated 2026-12-18 · Effective date pending
+Updated 2026-12-19 · Effective date: 2026-12-19
 
 Check the active account and server. Review permissions and make backups before granting folder access, scheduling actions or migrating data. Each self-hosted operator sets out its own service conditions.
 

@@ -31,6 +31,9 @@ const desktop = window as Window & {
     openMainReference: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => Promise<DesktopReply<null>>
     onOpenMainReference: (listener: (type: ChatReference['type'] | 'mail' | 'mail-draft' | 'canvas' | 'note' | 'scheduled-task', id: ChatReference['id']) => void) => () => void
     onOpenChat: (listener: (id?: number) => void) => () => void
+    notifyInbox?: (locale: string) => void
+    notificationPermission?: (action?: 'status' | 'request') => Promise<NotificationPermission | 'unsupported'>
+    onOpenNotifications?: (listener: () => void) => () => void
     dragDockedBall: (action: Gesture, x: number, y: number) => void
     onBallDetached: (listener: (detached: boolean) => void) => () => void
   }

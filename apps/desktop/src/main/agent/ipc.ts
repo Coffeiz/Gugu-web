@@ -199,7 +199,7 @@ export function agentSessionHandlers(host: IpcHost, model: ReturnType<typeof cre
               const selection = await model.resolveRunModelSelection(modelId ?? await host.request<string | null>('agent.sessions.model', { id }) ?? undefined)
               if (controller.signal.aborted) throw new DesktopError('cancelled', '操作已取消')
               const { operation } = await host.request<{ operation: string }>('agent.sessions.compact', {
-                id, model: selection.config, modelId: selection.id, text: text.trim(), clientId: clientMessageId ?? operationId, ...(queueClaim ? { queueClaim } : {}),
+                id, model: withChatReasoning(selection.config, 'reasoningEffort' in command ? command.reasoningEffort : undefined), modelId: selection.id, text: text.trim(), clientId: clientMessageId ?? operationId, ...(queueClaim ? { queueClaim } : {}),
               })
               active.runId = operation
               if (controller.signal.aborted) await host.request('agent.sessions.cancelRun', { id, runId: operation })

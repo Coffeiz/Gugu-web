@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Draft · Updated 2026-12-18 · Effective date pending
+Updated 2026-12-19 · Effective date: 2026-12-19
 
 To understand where data goes, check where you work and which connections are active. Local desktop accounts keep work on the device. Self-hosted WebHost stores it on the operator's server. Both can use external services you configure.
 

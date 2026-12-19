@@ -48,7 +48,7 @@ it('主动打开才申请权限，拒绝后保持关闭，邮件订阅仍独立�
     await vi.waitFor(() => expect(buttons[1]!.disabled).toBe(true))
     expect(Notice.requestPermission).toHaveBeenCalledOnce()
     expect(buttons[1]!.getAttribute('aria-pressed')).toBe('false')
-    buttons[2]!.click()
+    buttons[4]!.click()
     expect(update).toHaveBeenCalledWith({ emailSubscribed: true }, 'emailSubscribed')
   } finally { app.unmount() }
 })
@@ -62,7 +62,7 @@ it('后台静音可通知，通知不含消息内容，重复完成不再弹出�
   vi.spyOn(window, 'focus').mockImplementation(() => {})
   vi.spyOn(document, 'hasFocus').mockReturnValue(false)
   try {
-    buttons[0]!.click()
+    buttons[2]!.click()
     await nextTick()
     notify('a', true, null, false, reply)
     notify('a', true, null, false, reply)
@@ -76,8 +76,8 @@ it('后台静音可通知，通知不含消息内容，重复完成不再弹出�
     notify.clear()
     Notice.all[1]!.onclick!()
     expect(reply.open).toHaveBeenCalledOnce()
-    buttons[0]!.click()
-    buttons[1]!.click()
+    buttons[2]!.click()
+    buttons[3]!.click()
     notify('c', false, null, false, reply)
     expect(play).toHaveBeenCalledOnce()
     expect(Notice.all).toHaveLength(2)
