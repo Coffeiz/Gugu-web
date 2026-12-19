@@ -35,9 +35,10 @@ export function createPostgresSessionDelivery(options: {
     },
     sessionSend: {
       async commit(sender, input, request, signal) {
-        if (Number(sender.sessionId) === input.session_id)
-        signal.throwIfAborted()
+        if (Number(sender.sessionId) === input.session_id) {
+          signal.throwIfAborted()
           return { kind: 'completed', successful: false, mutated: false, value: { error: '不能向当前会话发送消息' } }
+        }
         const identity = { ownerId: sender.ownerId, sessionId: String(input.session_id), runId: randomUUID() }
         const pin = await options.pin(identity)
         const result = await options.db.transaction().execute(async tx => {
