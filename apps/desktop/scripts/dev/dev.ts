@@ -8,6 +8,7 @@ import { createConnection, createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { prepareDesktopPty } from './prepare-pty.ts'
+import { resolveOrigins } from '../origins.ts'
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const ui = resolve(desktop, '../ui')
@@ -175,6 +176,11 @@ async function resolveLoopScopeEnv() {
 }
 
 const loopScope = await resolveLoopScopeEnv()
+// 开发环境连接本机 Web Host。地址取自 apps/desktop/config/origins.json 的 development 段，
+// 已在外部显式设置时以外部为准。构建同样读这两个变量，所以要在启动构建前写入。
+const developmentOrigins = resolveOrigins('development')
+if (!process.env.GUGU_CLOUD_ORIGIN?.trim()) process.env.GUGU_CLOUD_ORIGIN = developmentOrigins.cloud
+if (!process.env.GUGU_RELEASE_API_ORIGIN?.trim()) process.env.GUGU_RELEASE_API_ORIGIN = developmentOrigins.release
 const electronEnv: NodeJS.ProcessEnv = { ...process.env, ...bridge, GUGU_DESKTOP_DEV_URL: devUrl, GUGU_DESKTOP_DEV_NODE: process.execPath,
   GUGU_DESKTOP_DEV_CORE_SEA: coreSea ? '1' : undefined }
 if (loopScope) {

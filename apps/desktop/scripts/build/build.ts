@@ -6,6 +6,7 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildDesktopAgentRuntime } from './build-agent-runtime.ts'
+import { resolveOrigins } from '../origins.ts'
 if (process.platform === 'darwin' && process.arch !== 'arm64') throw new Error('macOS 桌面构建需要 arm64 Node.js')
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -58,6 +59,8 @@ async function acquireBuildLock() {
 
 const releaseBuildLock = await acquireBuildLock()
 try {
+// 构建产物固定连接官方服务器；地址来自 apps/desktop/config/origins.json，环境变量可覆盖。
+const origins = resolveOrigins('official')
 const gmailClientId = process.env.GUGU_GMAIL_OAUTH_CLIENT_ID?.trim()
 const gmailClientSecret = process.env.GUGU_GMAIL_OAUTH_CLIENT_SECRET?.trim()
 // 桌面 OAuth 客户端属于公开客户端，打包配置只进入 Electron 主进程。
@@ -76,8 +79,8 @@ for (const entry of ['main', 'preload']) {
     ...(entry === 'main' ? {
       banner: { js: 'const guguMainModuleUrl = require("node:url").pathToFileURL(__filename).href;' },
       define: { 'import.meta.url': 'guguMainModuleUrl', ...gmailOAuthDefines,
-        'process.env.GUGU_RELEASE_API_ORIGIN': JSON.stringify(process.env.GUGU_RELEASE_API_ORIGIN?.trim() ?? ''),
-        'process.env.GUGU_CLOUD_ORIGIN': JSON.stringify(process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '') },
+        'process.env.GUGU_RELEASE_API_ORIGIN': JSON.stringify(origins.release),
+        'process.env.GUGU_CLOUD_ORIGIN': JSON.stringify(origins.cloud) },
     } : {}),
     // unzipper 仅在 Open.s3 内延迟加载 AWS SDK，桌面只调用 Open.file / Open.buffer。
     external: ['electron', 'electron-updater', '@node-rs/jieba', '@aws-sdk/client-s3'],
