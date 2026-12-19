@@ -33,7 +33,7 @@ async function withCalendar(mode: Mode, work: (context: {
     await pool.query(`CREATE TABLE calendar_events (
       id integer PRIMARY KEY, user_id uuid NOT NULL, title text NOT NULL,
       date text NOT NULL, time text, end_time text, type text NOT NULL,
-      contact_name text, project_id integer, description text, version integer, deleted_at timestamptz
+      contact_name text, contact_id integer, project_id integer, description text, version integer, deleted_at timestamptz
     )`)
     await pool.query(`INSERT INTO calendar_events
       (id,user_id,title,date,time,end_time,type,contact_name,project_id,description,version,deleted_at)

@@ -114,7 +114,7 @@ export async function registerSqliteAgentRun(tx: Transaction<Database>, identity
   await sql`INSERT INTO agent_run_admissions(user_id,session_id,run_id,user_message_id)
     VALUES(${owner},${session},${identity.runId},${userMessageId})`.execute(tx)
   await sql`UPDATE conversation_sessions SET active_run_id=${identity.runId},execution_state='running',
-    last_message_seq=${sequence},updated_at=${timestamp} WHERE id=${session} AND user_id=${owner}`.execute(tx)
+    last_message_seq=max(last_message_seq,${sequence}),updated_at=${timestamp} WHERE id=${session} AND user_id=${owner}`.execute(tx)
 }
 
 /**

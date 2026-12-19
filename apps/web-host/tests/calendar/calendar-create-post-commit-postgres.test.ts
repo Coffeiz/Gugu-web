@@ -37,7 +37,7 @@ async function withDatabase(work: (pool: Pool, coreRuntime: Awaited<ReturnType<t
         time varchar(5),
         end_time varchar(5),
         type varchar(50) NOT NULL,
-        contact_name varchar(200),
+        contact_name varchar, contact_id integer,
         project_id integer,
         description text,
         version integer NOT NULL,

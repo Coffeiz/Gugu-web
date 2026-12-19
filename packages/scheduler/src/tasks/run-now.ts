@@ -1,3 +1,4 @@
+import { isScheduledTaskWithinEnd } from '../fire-window.js'
 import type { AssertScheduledTaskLease, ScheduledTaskExecutionCallback, ScheduledTaskRunner } from '../runner.js'
 
 export interface ScheduledTaskRunNowRecord {
@@ -43,7 +44,7 @@ export function createScheduledTaskRunNow(options: {
   return async function run(ownerId: string, taskId: string): Promise<RunNowResponse> {
     const task = await options.readOwned(ownerId, taskId)
     if (!task) throw new ScheduledTaskRunNowError('not_found')
-    if (task.scheduleKind !== 'once' && task.endAt !== null && task.endAt <= now())
+    if (!isScheduledTaskWithinEnd(task.scheduleKind, task.endAt, now()))
       return { ok: false as const, msg: '任务已结束，不能立即运行' }
 
     const retryFailedOnce = task.scheduleKind === 'once' && task.lastRunFailed
@@ -69,7 +70,7 @@ export function createScheduledTaskRunNow(options: {
         // 与正式触发共用租约。等待拿锁期间停用或删除的任务不得进入执行器。
         const current = await options.readOwned(ownerId, taskId)
         if (!current?.enabled) return { 错误: '任务不存在或已停用' }
-        if (current.scheduleKind !== 'once' && current.endAt !== null && current.endAt <= now())
+        if (!isScheduledTaskWithinEnd(current.scheduleKind, current.endAt, now()))
           return { 错误: '任务已结束' }
         if (!await prepare()) return delivery!
         delivery = await execute(assertLease)

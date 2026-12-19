@@ -13,6 +13,7 @@ import { renderMd } from '../messages/markdown'
 import { chatHttpStream, type ChatHttpStreamAccess } from './chatHttpStream'
 import { FILE_TOOLS, PROJECT_TOOLS, CALENDAR_TOOLS, MCP_TOOLS, MIND_WRITE_TOOLS, SKILL_TOOLS } from './useChatActions'
 import { notifyResourceChanged } from '@/services/resourceRefreshEvents'
+import { isMindFileReference, isWorkspaceFileReference } from '@/composables/mind/fileReference'
 import type GuguChatComposer from '../composer/GuguChatComposer.vue'
 import { useChatQueue, type ChatQueueAccess } from '../queue/useChatQueue'
 export type { ChatQueueAccess, QueuedMessage } from '../queue/useChatQueue'
@@ -37,8 +38,11 @@ function parseOpenItemResult(result: unknown) {
   if (!value || typeof value !== 'object') return null
   const { ok, open_in_browser, link } = value as Record<string, unknown>
   if (ok !== true || open_in_browser !== true || typeof link !== 'string') return null
-  const match = /^gugu:\/\/open-object\/(file|folder)\/((?:path|drop)-[A-Za-z0-9_-]{1,24000})$/u.exec(link)
-  return match ? { kind: match[1] as 'file' | 'folder', id: match[2]! } : null
+  const match = /^gugu:\/\/open-object\/(file|folder)\/([^\s]+)$/u.exec(link)
+  if (!match) return null
+  const [kind, id] = [match[1] as 'file' | 'folder', match[2]!]
+  if (kind === 'folder' ? !isWorkspaceFileReference(id) : !isMindFileReference(id)) return null
+  return { kind, id }
 }
 
 function attachPersistedIdentity(
@@ -313,6 +317,31 @@ export function useChatStream(options: {
       return true
     }
 
+    // 续看时多条历史状态可能分散在不同传输块中，按帧合并后只更新一次列表。
+    const replayDelta: ChatMessage[] = []
+    let replayFrame: number | null = null
+    let replayAiKey: string | undefined
+    function flushReplay() {
+      if (replayFrame !== null) window.cancelAnimationFrame(replayFrame)
+      replayFrame = null
+      if (!replayDelta.length) return
+      if (live()) {
+        const previousId = aiMessageId
+        messages.value = mergeSessionMessageDelta(messages.value, replayDelta)
+        if (replayAiKey) {
+          aiMessageId = messages.value.find(message => message._syncKey === replayAiKey)?.id ?? null
+          if (previousId != null && previousId !== aiMessageId) {
+            const previous = messages.value.find(message => message.id === previousId)
+            if (previous?.streaming) previous.streaming = false
+          }
+          syncAiIndex()
+        }
+        scheduleStreamScroll()
+      }
+      replayDelta.length = 0
+      replayAiKey = undefined
+    }
+
     let settledRunId: string | undefined
     let sawStreamError = false
     async function settleHistory() {
@@ -358,6 +387,10 @@ export function useChatStream(options: {
             await options.syncResumedHistory?.(sid)
             resumedHistoryReady = true
           }
+          // 这些事件会读写当前时间线，先交付已经收到的历史状态。
+          if ((evt.type === 'display_event' && evt.replayed !== true)
+            || evt.type === 'done' || evt.type === 'error' || evt.type === 'run_waiting'
+            || evt.type === 'interaction_required') flushReplay()
           const eventUserMessageId = Number(evt.user_message_id)
           if (Number.isInteger(eventUserMessageId) && eventUserMessageId > 0) {
             outcomeMessageDbId = eventUserMessageId
@@ -455,6 +488,12 @@ export function useChatStream(options: {
             if (evt.replayed !== true && reply?.generatedImageToolCallId && reply.files?.length
               && !messages.value.some(message => message._syncKey === reply._syncKey && message.files?.length)) {
               queueGeneratedImageMotion(reply.files)
+            }
+            if (evt.replayed === true) {
+              replayDelta.push(...delta)
+              if (reply) replayAiKey = reply._syncKey
+              if (replayFrame === null) replayFrame = window.requestAnimationFrame(flushReplay)
+              continue
             }
             messages.value = mergeSessionMessageDelta(messages.value, delta)
             if (item.kind === 'assistant') {
@@ -629,8 +668,10 @@ export function useChatStream(options: {
           }
         }
       }
+      flushReplay()
       if (sawStreamError && !receivedTerminal && live()) await settleHistory()
     } finally {
+      flushReplay()
       reader.releaseLock()
       if (streamScrollRaf !== null) {
         window.cancelAnimationFrame(streamScrollRaf)

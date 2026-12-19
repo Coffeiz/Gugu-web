@@ -78,7 +78,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
         created_at timestamptz, is_byok boolean);
       CREATE TABLE projects (
         id serial PRIMARY KEY, user_id uuid NOT NULL, name varchar(200) NOT NULL,
-        summary varchar(200), contact_name varchar(200), status varchar(20) NOT NULL,
+        summary varchar(200), contact_name varchar, contact_id integer, status varchar(20) NOT NULL,
         start_date varchar(10), deadline varchar(10), color varchar(300) NOT NULL,
         progress integer NOT NULL, stages_json text NOT NULL, current_stage varchar(100),
         priority varchar(20), version integer NOT NULL, archived boolean NOT NULL,
@@ -98,7 +98,7 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
       CREATE TABLE calendar_events (
         id serial PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL,
         date varchar(10) NOT NULL, time varchar(5), end_time varchar(5), type varchar(50) NOT NULL,
-        contact_name varchar(200), project_id integer, description text, version integer NOT NULL,
+        contact_name varchar, contact_id integer, project_id integer, description text, version integer NOT NULL,
         created_at timestamptz NOT NULL, deleted_at timestamptz,
         idempotency_key varchar(64), idempotency_fingerprint varchar(64),
         CONSTRAINT uq_calendar_events_user_idempotency_key UNIQUE(user_id, idempotency_key)
@@ -181,6 +181,8 @@ test('Vite→生产 main.ts→Node Host→隔离 PostgreSQL 完成项目与日�
        VALUES($1,'other','other@example.invalid',true,'active',1,$2)`, [otherOwnerId, stamp],
     )
     await pool.query(`INSERT INTO user_bots VALUES(10,$1,'qq',true,NULL)` , [ownerId])
+    // 0076 起日程联系人必须命中真实联系人，登记用例里改用的「小北」。
+    await pool.query(`INSERT INTO clients(user_id, name, notes, created_at) VALUES ($1, '小北', '', CURRENT_TIMESTAMP)`, [ownerId])
     await pool.query(`INSERT INTO conversation_sessions VALUES
       (1,$1,'qq','group','group-a','合成群','10'),(2,$2,'qq','group','private-group','其他用户的群','20')`, [ownerId, otherOwnerId])
     const inserted = await pool.query<{ id: number }>(

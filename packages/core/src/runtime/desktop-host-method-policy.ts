@@ -48,6 +48,7 @@ const desktopHostMethods = {
   'agent.schedules.im.deliver': 'worker',
   'agent.schedules.im.groupCatalog': 'worker',
   'agent.schedules.im.privateTarget': 'worker',
+  'agent.sessions.deliveryModel': 'worker',
   'agent.schedules.model': 'worker',
   'agent.schedules.modelCatalog': 'worker',
   'agent.search.deep_research': 'worker',

@@ -12,7 +12,8 @@
             class="exp-session-item" :class="{ active: s.id === sessionId }" @click="onLoadSession(s.id)">
             <span v-if="s.chatType === 'group'" class="exp-session-tag" :title="t('chatUi.groupChat')">{{ t('chatUi.group') }}</span>
             <div class="exp-session-copy">
-              <SessionTitleEdit :title="s.title" :running="s.isRunning === true" :on-rename="(t) => onRenameSession(s.id, t)" />
+              <SessionTitleEdit :title="s.title" :running="sessionBadges?.[s.id] === 'running'" :on-rename="(t) => onRenameSession(s.id, t)" />
+              <SessionStateIndicator v-if="sessionBadges?.[s.id]" :state="sessionBadges[s.id]!" />
               <span v-if="formatSessionTime(s.updatedAt)" class="exp-session-time">{{ formatSessionTime(s.updatedAt) }}</span>
             </div>
             <button class="exp-session-del" @click.stop="onDeleteSession(s.id)" :title="t('common.actions.delete')"><Icon name="action.delete" :size="12" /></button>
@@ -57,6 +58,8 @@ import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/common/icons/Icon.vue'
 import TelegramTokenDialog from './TelegramTokenDialog.vue'
+import type { ChatSessionBadge } from '../chatTypes'
+import SessionStateIndicator from '../sessions/SessionStateIndicator.vue'
 import SessionTitleEdit from '../sessions/SessionTitleEdit.vue'
 import type { ChatSession, ImPlatformKey } from '../chatTypes'
 const { t } = useI18n()
@@ -99,6 +102,7 @@ defineProps<{
   onSetConnectCanvas: (el: Element | import('vue').ComponentPublicInstance | null) => void
   onStartImConnect: (key: ImPlatformKey) => void
   onCancelImConnect: () => void
+  sessionBadges?: Record<number, ChatSessionBadge>
   onLoadSession: (id: number) => void
   onDeleteSession: (id: number) => void
   onRenameSession: (id: number, title: string) => void

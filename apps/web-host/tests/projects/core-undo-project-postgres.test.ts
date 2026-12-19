@@ -22,6 +22,7 @@ test('Core PG 引擎与显式目录端口协调改名、锁和未知提交 journ
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema} -c timezone=Asia/Shanghai` })
   const runtime = await createPostgresRuntime({ url: url!, schema })
   try {
+    await pool.query(`CREATE TABLE clients (id integer PRIMARY KEY,user_id text,name text,contact text,email text,phone text,notes text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP)`)
     await pool.query(`CREATE TABLE projects (id integer PRIMARY KEY,user_id text,name text,start_date text,created_at timestamptz,version integer,stages_json text)`)
     await pool.query(`ALTER TABLE projects ADD COLUMN summary text, ADD COLUMN contact_name text,
       ADD COLUMN status text DEFAULT 'active', ADD COLUMN deadline text,

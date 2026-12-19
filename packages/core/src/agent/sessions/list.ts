@@ -8,6 +8,8 @@ import { databaseTime, nowUtc, utc, type Clock } from '../../data/codec.js'
 type Row = { title_bot_id?: string | null; id: number; title: string; source: string | null; chat_type: string | null; workspace_name: string | null; session_context: unknown; updated_at_iso: string; created_at_iso: string }
 export interface AgentSessionListRuntime {
   activeStatuses(sessionIds: number[], ownerId: string): Promise<Map<number, boolean>>
+  /** 可选执行阶段（运行中/等待确认/空闲）；缺省时由 activeStatuses 推断。 */
+  executionPhases?(sessionIds: number[], ownerId: string): Promise<Map<number, 'idle' | 'running' | 'waiting_confirmation'>>
   filesystemAuthorizationEnabled(): boolean
   workspaceShellSupported(): boolean
   /** SQLite 授权到期比较使用可信 UTC 时钟；PostgreSQL 使用数据库时钟。 */
@@ -118,8 +120,9 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const files = backend === 'postgres' ? sql`message.files::text` : sql`message.files`
     const cutoff = backend === 'sqlite' && enabled ? databaseTime((runtime.clock ?? nowUtc)(), 'sqlite') : null
     const unexpired = backend === 'postgres' ? sql`AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)` : sql``
-    const [running, grantRows, replies] = await Promise.all([
+    const [running, phases, grantRows, replies] = await Promise.all([
       runtime.activeStatuses(ids, normalized),
+      runtime.executionPhases ? runtime.executionPhases(ids, normalized) : Promise.resolve(new Map<number, 'idle' | 'running' | 'waiting_confirmation'>()),
       enabled ? sql<{ subject_id: string; expires_at: string | null }>`SELECT subject_id,expires_at FROM filesystem_authorization_grants WHERE user_id=${owner} AND subject_type='session' AND revoked_at IS NULL ${unexpired}`.execute(db).then(result => result.rows) : Promise.resolve([]),
       // 按会话倒序走序号索引，找到可见回复即停止，避免聚合整段历史。
       webIds.length ? sql<{ session_id: number; id: number | null }>`
@@ -144,6 +147,7 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
         ...projectAgentSessionGoal(state),
         filesystemAuthorized: enabled && grants.has(session.id), filesystemAuthorizationEnabled: enabled,
         updatedAt: isoUtc(session.updated_at_iso), createdAt: isoUtc(session.created_at_iso), isRunning: running.get(session.id),
+        executionPhase: phases.get(session.id) ?? (running.get(session.id) ? 'running' : 'idle'),
       }
       if (!session.source || session.source === 'web') row.lastAssistantId = last.get(session.id) ?? 0
       return row

@@ -11,7 +11,7 @@ import { createSqliteAgentAdmission } from '../run/sqlite-admission.js'
 import { enqueueAgentRagRebuildInTransaction } from '../rag/rebuild-worker.js'
 import { applyAgentGoalCommand, createSqlAgentSessionLister, projectAgentSessionGoal, readAgentSessionContext } from './list.js'
 import { createSqlAgentInteractionHistory, readDelegatedPromptBindings } from './interaction-history.js'
-import { projectAgentTimelineEvents } from './message-projection.js'
+import { agentMessageSource, projectAgentTimelineEvents } from './message-projection.js'
 import { extractPlatformMentionIds, replacePlatformMentionIds } from '../context/messages/mentions.js'
 import { createSqlAgentGroupNames } from './group-names.js'
 import type { DesktopAgentChatReference } from '../../contracts/desktop.js'
@@ -44,8 +44,26 @@ const isRunning = sql<boolean>`((s.execution_state='baseline_updating' AND s.act
       )))
 ))`
 
+/** 桌面会话工具和列表共用当前运行与有效确认的阶段口径。 */
+export function createSqliteAgentExecutionPhaseReader(db: Kysely<Database>) {
+  return async (ids: number[], owner: string) => {
+    if (!ids.length) return new Map<number, 'idle' | 'running' | 'waiting_confirmation'>()
+    const user = dataContext(owner).ownerId.replaceAll('-', '')
+    const { rows } = await sql<{ id: number; phase: 'idle' | 'running' | 'waiting_confirmation' }>`
+      SELECT s.id, CASE WHEN EXISTS (
+        SELECT 1 FROM agent_interaction_bindings b
+        JOIN interaction_prompts p ON p.id=b.prompt_id AND p.user_id=b.user_id AND p.session_id=b.session_id
+        WHERE b.user_id=s.user_id AND b.session_id=s.id AND b.run_id=${currentRun}
+          AND p.status='active' AND julianday(p.expires_at)>julianday('now')
+      ) THEN 'waiting_confirmation' WHEN ${currentRun} IS NOT NULL THEN 'running' ELSE 'idle' END AS phase
+      FROM conversation_sessions s WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)})`.execute(db)
+    return new Map(rows.map(row => [row.id, row.phase]))
+  }
+}
+
 export async function listDesktopAgentSessions(db: Kysely<Database>, owner: string): Promise<DesktopAgentSession[]> {
   const list = createSqlAgentSessionLister(db, 'sqlite', {
+    executionPhases: createSqliteAgentExecutionPhaseReader(db),
     async activeStatuses(ids, ownerId) {
       const user = ownerId.replaceAll('-', '')
       const { rows } = await sql<{ id: number }>`SELECT s.id FROM conversation_sessions s
@@ -76,6 +94,7 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
     workspaceName: workspaceNames.get(Number(row.id)) ?? null,
     goalActive: row.goalActive === true,
     goalStatus: row.goalStatus === 'active' || row.goalStatus === 'paused' ? row.goalStatus : null,
+    executionPhase: row.executionPhase === 'waiting_confirmation' || row.executionPhase === 'running' ? row.executionPhase : 'idle',
     isRunning: row.isRunning === true, lastAssistantId: Number(row.lastAssistantId ?? 0),
   }))
 }
@@ -265,12 +284,13 @@ export async function readDesktopAgentHistoryPage(
   const result = await sql<{
     execution_state: string; session_context: string | null; active: number; id: number | null; seq: number | null; role: DesktopAgentMessage['role'] | null; text: string | null; createdAt: string | null; timeline: string | null
     client_message_id: string | null; run_id: string | null; status: string | null; error_code: unknown
-    files: string | null; references_json: string | null; quoted_text: string | null; is_im: number
+    agent_message: string | null; files: string | null; references_json: string | null; quoted_text: string | null; is_im: number
     chat_type: string | null; owner_platform_user_id: string | null; platform_user_id: string | null; platform_user_name: string | null
   }>`
     SELECT s.execution_state, s.session_context, ${isRunning} AS active, m.id, m.conversation_seq AS seq, m.role, m.content AS text, m.created_at AS "createdAt", m.display_timeline AS timeline,
       s.chat_type, CASE WHEN s.chat_type='group' AND EXISTS (SELECT 1 FROM desktop_im_sessions im
         WHERE im.session_id=s.id AND im.owner_id=s.user_id AND im.platform='qq') THEN s.platform_user_id END AS owner_platform_user_id,
+      CASE WHEN m.origin='agent' AND json_valid(m.content_json) THEN json_extract(m.content_json,'$[0]') END AS agent_message,
       m.files,m.references_json,m.quoted_text,m.platform_user_id,m.platform_user_name,
       EXISTS (SELECT 1 FROM desktop_im_sessions im WHERE im.session_id=s.id AND im.owner_id=s.user_id) AS is_im,
       m.client_message_id, coalesce(a.run_id,m.run_id) AS run_id, CASE WHEN d.startup_failed=1 THEN 'failed' ELSE c.status END AS status,
@@ -346,7 +366,9 @@ export async function readDesktopAgentHistoryPage(
     const interactions = row.role === 'user' && row.run_id ? promptsByRun.get(row.run_id) : undefined
     const body = row.quoted_text ? { text: row.text!, quotedText: row.quoted_text }
       : row.role === 'user' && row.is_im ? splitLegacyDesktopQuote(row.text!) : { text: row.text! }
+    const agentMessage = row.agent_message ? agentMessageSource(JSON.parse(row.agent_message)) : undefined
     const message: DesktopAgentMessage = {
+      ...(agentMessage ? { agentMessage } : {}),
       id: row.id, role: row.role!, ...body,
       text: replacePlatformMentionIds(body.text, mentionNames) ?? body.text,
       ...('quotedText' in body && body.quotedText ? { quotedText: replacePlatformMentionIds(body.quotedText, mentionNames) ?? body.quotedText } : {}),

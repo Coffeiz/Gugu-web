@@ -1,4 +1,4 @@
-import { decodeMindFileReference, folderLinkReference } from '@/composables/mind/fileReference'
+import { decodeMindFileReference, folderLinkReference, isMindFileReference, isWorkspaceFileReference } from '@/composables/mind/fileReference'
 import { usePathFileAccess } from '@/services/pathFileAccess'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { libraryLinkPattern, useChatFileTargets } from './useChatFileTargets'
@@ -161,14 +161,16 @@ export function useChatActions(options: {
     if (mBind) { options.onBindPlatform(mBind[1]); return }
     const folderLink = folderLinkReference(href)
     if (folderLink) {
-      if (!await openMindRef('folder', folderLink)) showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+      // 格式无效与文件不存在要分开提示：前者是链接写坏了，后者是本地文件没了。
+      if (!await openMindRef('folder', folderLink))
+        showAppNotice(i18n.global.t(isWorkspaceFileReference(folderLink) ? 'mindUi.referenceMissing' : 'mindUi.referenceInvalid'))
       return
     }
-    const fileLink = /^gugu:\/\/open-object\/file\/((?:path|drop)-[A-Za-z0-9_-]{1,24000})$/u.exec(href)
+    const fileLink = /^gugu:\/\/open-object\/file\/([^\s]+)$/u.exec(href)
     if (fileLink) {
       try {
         if (!await openMindRef('file', fileLink[1]!, { revealUnsupportedFile: true }))
-          showAppNotice(i18n.global.t('mindUi.referenceMissing'))
+          showAppNotice(i18n.global.t(isMindFileReference(fileLink[1]!) ? 'mindUi.referenceMissing' : 'mindUi.referenceInvalid'))
       } catch (error) { showAppError(errorMessage(error)) }
       return
     }

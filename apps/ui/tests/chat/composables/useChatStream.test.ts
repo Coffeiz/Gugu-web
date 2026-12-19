@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { agentApi, CLIENT_ID, trackApi } from '@/services/api'
@@ -703,6 +703,35 @@ describe('useChatStream 展示事件与生命周期', () => {
     expect(options.setStatus).toHaveBeenCalledWith({ kind: 'text', label: liveLabel })
   })
 
+  it('补发一百次工具调用时批量提交最新状态，再交付实时工具', async () => {
+    const options = createOptions([])
+    const snapshots: ChatMessage[][] = []
+    const stop = watch(options.messages, messages => snapshots.push(messages.slice()), { flush: 'sync' })
+    const replayed = Array.from({ length: 100 }, (_, index) =>
+      ['running', 'success'].map(toolStatus => ({
+        type: 'display_event', replayed: true, item: item(String(index), 'tool', index, {
+          toolName: 'shell', toolCallId: String(index), toolStatus,
+        }),
+      }))).flat()
+    const events = [...replayed, { type: 'display_event', item: item('live', 'tool', 101, {
+      toolName: 'shell', toolCallId: 'live', toolStatus: 'running',
+    }) }, { type: 'done' }]
+    // 每条事件放在独立 SSE 传输块中，批次不依赖网络分块方式。
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) {
+        for (const event of events)
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`))
+        controller.close()
+      },
+    }))))
+    try {
+      await useChatStream(options).resumeStream(42)
+      expect(snapshots.map(messages => messages.length)).toEqual([100, 101])
+      expect(snapshots[0]?.every(message => message._replayedTool && message.toolStatus === 'success')).toBe(true)
+      expect(snapshots[1]?.at(-1)).toMatchObject({ toolCallId: 'live', _replayedTool: false })
+    } finally { stop() }
+  })
+
   it('只给实时成图标记一次完成动效，历史回放直接显示结果', async () => {
     const options = createOptions([])
     const result = (id: string, sequence: number) => item(id, 'assistant', sequence, {
@@ -750,13 +779,13 @@ describe('useChatStream 展示事件与生命周期', () => {
     options.onOpenItem = vi.fn()
     options.inputText.value = '打开合成文件'
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
-      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: CLIENT_ID, result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/path-synthetic1' } },
-      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: 'another-tab', result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/path-synthetic2' } },
+      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: CLIENT_ID, result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/personal/合成1.txt' } },
+      { type: 'tool_done', name: 'open_item', status: 'success', origin_client_id: 'another-tab', result: { ok: true, open_in_browser: true, link: 'gugu://open-object/file/personal/合成2.txt' } },
       { type: 'done' },
     ])))
     await useChatStream(options).send()
     expect(options.onOpenItem).toHaveBeenCalledOnce()
-    expect(options.onOpenItem).toHaveBeenCalledWith({ kind: 'file', id: 'path-synthetic1' })
+    expect(options.onOpenItem).toHaveBeenCalledWith({ kind: 'file', id: 'personal/合成1.txt' })
   })
 
   it('自动模式命令完成后刷新偏好，避免聊天开关与服务端设置脱节', async () => {

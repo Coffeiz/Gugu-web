@@ -77,10 +77,16 @@ it('默认入口读取发布配置，自定义入口使用填写的服务器地�
     expect(request).not.toHaveBeenCalled()
     vi.stubEnv('GUGU_CLOUD_ORIGIN', 'http://default.example.test')
     await expect(discover({})).rejects.toMatchObject({ code: 'invalid_request' })
+    // 本机回环的开发服务器允许 HTTP，其余默认服务器仍必须是 HTTPS。
+    for (const loopback of ['http://127.0.0.1:9595', 'http://localhost:9595', 'http://[::1]:9595']) {
+      vi.stubEnv('GUGU_CLOUD_ORIGIN', loopback)
+      await discover({})
+    }
     vi.stubEnv('GUGU_CLOUD_ORIGIN', 'https://default.example.test')
     await discover({})
     await discover({ server: 'https://custom.example.test' })
     expect(request.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([
+      'http://127.0.0.1:9595', 'http://localhost:9595', 'http://[::1]:9595',
       'https://default.example.test', 'https://custom.example.test',
     ])
   } finally {

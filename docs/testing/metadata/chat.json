@@ -126,5 +126,13 @@
     "productionEntry": "apps/ui/src/shared/components/common/gugu-chat/GuguChat.vue",
     "keyBehavior": "关闭置顶弹层后恢复上次停留的位置",
     "ci": "frontend"
+  },
+  "apps/ui/tests/chat/composables/chatReplySound.test.ts": {
+    "domain": "notifications",
+    "layer": "L0",
+    "owner": "apps/ui/src/shared/utils/chatReplySound.ts",
+    "productionEntry": "聊天回复提示音与桌面站内通知",
+    "keyBehavior": "聊天内聚焦时静音，切出、收起和后台会话各提醒一次且重复事件不补响；桌面站内通知经主进程投递，权限状态从原生宿主刷新，拒绝时不投递",
+    "ci": "frontend"
   }
 }

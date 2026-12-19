@@ -158,6 +158,7 @@ import { attachmentName } from '../messages/messageDisplay'
 import Icon from '@/components/common/icons/Icon.vue'
 import ReferenceSuggestMenu from '@/components/common/content/ReferenceSuggestMenu.vue'
 import { useReferenceSuggest } from '@/composables/mind/useReferenceSuggest'
+import { isMindFileReference } from '@/composables/mind/fileReference'
 import { loadChatCommands, type ChatCommandOption } from './chatCommands'
 import { mindExtensions, type MindDocNode } from '@/composables/mind/useMindEditor'
 import { errorMessage, showAppError } from '@/composables/core/useAppToast'
@@ -270,7 +271,7 @@ useRuntimeAction(async action => {
   await handleRuntimeReferenceDrop(action.type === 'move-group' ? action.objectIds : [action.objectId])
 })
 
-const { items: referenceItems, loading: referenceLoading, active: referenceActive, search: searchReferences, reset: resetReferences, move: moveReferences } = useReferenceSuggest(180, true, item => (item.type !== 'folder' && item.type !== 'file') || /^(path|drop)-/u.test(String(item.id)))
+const { items: referenceItems, loading: referenceLoading, active: referenceActive, search: searchReferences, reset: resetReferences, move: moveReferences } = useReferenceSuggest(180, true, item => (item.type !== 'folder' && item.type !== 'file') || isMindFileReference(item.id))
 const referencePicker = ref({ open: false, query: '', from: 0, to: 0 })
 let lastReferenceQuery: string | null = null
 

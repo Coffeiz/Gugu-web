@@ -1,3 +1,4 @@
+import { isScheduledTaskWithinEnd } from '@gugu/scheduler'
 import type { RunIdentity } from '@gugu/core/agent'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import { createScheduledTaskGroupMemoryAuthorizer, createScheduledTaskGroupScopeVerifier, createScheduledTaskRunToolPorts, createScheduledOwnerToolDefinitions, createScheduledMcpToolResources, createScheduledTaskSkillRuntime, type ScheduledMcpToolsOptions } from '@gugu/core/agent/scenes/task'
@@ -6,7 +7,7 @@ import { createBuiltinSkillMetadataReader, withFileSkillMetadata, type BuiltinSk
 import { createSkillManagementReadTools, type AgentEmailAutomationClaim, type ToolDefinition } from '@gugu/core/tools'
 
 type RunOptions = Pick<Parameters<typeof createScheduledTaskRunToolPorts>[0], 'identity' | 'assertLease'>
-  & { task: Pick<ScheduledTaskExecutionPlan, 'id' | 'ownerId' | 'workspaceId' | 'authorizedTools' | 'groupScope' | 'name' | 'payload'> & Partial<Pick<ScheduledTaskExecutionPlan, 'channels'>> }
+  & { task: Pick<ScheduledTaskExecutionPlan, 'id' | 'ownerId' | 'workspaceId' | 'authorizedTools' | 'groupScope' | 'name' | 'payload'> & Partial<Pick<ScheduledTaskExecutionPlan, 'channels' | 'fireAt'>> }
 
 export function createWebScheduledTaskToolResources(options: {
   core: SqlDataRuntime
@@ -39,7 +40,7 @@ export function createWebScheduledTaskToolResources(options: {
     const { id, ownerId } = task
     async function isCurrent() {
       const current = await readOwned(ownerId, id)
-      return current?.enabled === true && (current.scheduleKind === 'once' || current.endAt === null || current.endAt > now().getTime())
+      return current?.enabled === true && isScheduledTaskWithinEnd(current.scheduleKind, current.endAt, now().getTime(), task.fireAt)
     }
     const enabled = [...(run.additionalReadTools ?? [])]
     if ((skillCatalog && skillMetadata) || bindMcp) {

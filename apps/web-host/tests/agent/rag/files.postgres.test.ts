@@ -163,7 +163,7 @@ test('生产 RAG Worker 从事实表和授权文件重建 PostgreSQL 的八类�
       line_edits: [{ target_lines: '1', content: '# 工具笔记新标题', expected }] })
     const mixed = await dispatch('mixed-note', 'note_update', { ...editInput('# 工具笔记原标题'), append_markdown: '不得一并追加' })
     assert.ok(mixed.kind === 'completed' && !mixed.successful && !mixed.mutated)
-    assert.match((mixed.value as { next_action: string }).next_action, /普通文字追加格式/)
+    assert.match((mixed.value as { next_action: string }).next_action, /只保留符合用户意图的一种方式/)
     const stale = await dispatch('stale-note', 'note_update', editInput('# 过时内容'))
     assert.ok(stale.kind === 'completed' && !stale.successful && !stale.mutated)
     const updated = await dispatch('edit-note', 'note_update', editInput('# 工具笔记原标题'))

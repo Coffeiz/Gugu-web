@@ -3,7 +3,7 @@ import { h, render, type Component } from 'vue'
 import { resolveIcon } from '@/components/common/icons/iconRegistry'
 import { i18n } from '@/i18n'
 import { escapeHtml } from '@/utils/escapeHtml'
-import { decodeMindFileReference, folderLinkReference } from '@/composables/mind/fileReference'
+import { decodeMindFileReference, folderLinkReference, isMindFileReference } from '@/composables/mind/fileReference'
 import { fileIconColor, fileListIcon } from '@/utils/fileTypes'
 
 // Markdown 渲染器输出的是 HTML 字符串，不能直接挂载 Vue 图标组件；这里复用
@@ -76,8 +76,8 @@ function objectCard(href: string, title = '', description?: string): ObjectCard 
       description: metadata?.description || description, href: builtin ? '' : `gugu://open-skill/${id}`,
       type: 'skill', icon: CHAT_SKILL_ICON_PATH, context }
   }
-  const file = /^gugu:\/\/open-object\/file\/((?:path|drop)-[A-Za-z0-9_-]{1,24000})$/.exec(href)
-  if (file) {
+  const file = /^gugu:\/\/open-object\/file\/(.+)$/.exec(href)
+  if (file && isMindFileReference(file[1])) {
     const name = decodeMindFileReference(file[1]!)?.relativePath.split('/').at(-1)
     const filename = name || base.title
     const dot = filename.lastIndexOf('.')

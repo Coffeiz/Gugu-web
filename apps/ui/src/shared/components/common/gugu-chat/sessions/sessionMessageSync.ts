@@ -75,7 +75,7 @@ export function mapSessionMessageDelta(
       time: displayTime(occurredAt), _createdAt: occurredAt,
       _timelineOrder: item.timelineOrder ?? item.id,
       runId, roundId,
-      runOutcome: item.runOutcome,
+      runOutcome: item.runOutcome, agentMessage: item.agentMessage,
     }
   })
   const timeline: ChatMessage[] = (data.timelineEvents || []).map((event: any) => event.kind === 'assistant'
@@ -104,7 +104,7 @@ export function mapSessionMessageDelta(
         runId: event.runId, roundId: event.roundId,
         toolStatus: event.toolStatus || (event.toolResult !== undefined ? 'success' : 'running'),
         shellActivity: event.shellActivity, shellDescription: event.shellDescription,
-        toolInput: event.toolInput, toolResult: event.toolResult,
+        toolInput: event.toolInput, toolResult: event.toolResult, sessionSendReceipt: event.sessionSendReceipt,
         viewedImage: event.viewedImage,
         imageGenerationOutcome: event.imageGenerationOutcome,
         toolDetailsAvailable: event.detailsAvailable,

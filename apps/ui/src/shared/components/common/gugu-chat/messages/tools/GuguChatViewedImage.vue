@@ -1,10 +1,17 @@
 <template>
-  <button type="button" class="viewed-image" :style="{ aspectRatio: ratio }"
+  <button v-if="canPreview" type="button" class="viewed-image" :style="{ aspectRatio: ratio }"
     :aria-label="label" :title="failed ? t('viewerUi.imageLoadFailed') : label" @click="open">
     <Icon v-if="failed" name="file.image" :size="18" />
     <img v-else-if="file.reference" :src="thumbnail" loading="lazy" alt="" @error="failed = true" />
     <img v-else v-lazy-thumb="file.file_path || file.attach_id" alt="" @error="failed = true" />
   </button>
+  <div v-else class="viewed-image-info" :aria-label="label">
+    <span class="viewed-image-icon"><Icon name="file.image" :size="18" /></span>
+    <span class="viewed-image-info-text">
+      <span>{{ label }}</span>
+      <span class="viewed-image-meta">{{ format }}<template v-if="dimensions"> · {{ dimensions }}</template></span>
+    </span>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -22,6 +29,10 @@ const emit = defineEmits<{ openFile: [file: ChatFile]; referenceClick: [referenc
 const { t } = useI18n()
 const files = usePathFileAccess()
 const failed = ref(false)
+const canPreview = computed(() => Boolean(props.file.reference || props.file.file_path || props.file.attach_id))
+const format = computed(() => (props.file.ext ?? '').toUpperCase())
+const dimensions = computed(() => props.file.img_width && props.file.img_height
+  ? `${props.file.img_width} × ${props.file.img_height}` : '')
 const vLazyThumb = makeLazyThumbDirective('card', inject(chatAttachmentImageKey, undefined), () => { failed.value = true })
 const ratio = computed(() => Math.max(0.45, Math.min(1.8, (props.file.img_width || 1) / (props.file.img_height || 1))))
 const label = computed(() => props.file.file_path?.split('/').pop()?.replace(/\.[^.]+$/u, '') || `${t('agent.image')} ${props.index}`)
@@ -46,4 +57,22 @@ function open() {
 }
 .viewed-image:hover { border-color: var(--content-secondary); }
 .viewed-image img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; }
+.viewed-image-info {
+  display: flex; align-items: center; gap: var(--space-sm);
+  padding: var(--space-sm);
+  border: 1px solid var(--panel-divider);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft-hover);
+  color: var(--content-primary);
+  font-size: var(--font-size-xs);
+}
+.viewed-image-icon {
+  display: grid; flex: none; place-items: center;
+  inline-size: 32px; block-size: 32px;
+  border: 1px solid var(--panel-divider);
+  border-radius: var(--radius-sm);
+  color: var(--content-secondary);
+}
+.viewed-image-info-text { display: grid; gap: 2px; }
+.viewed-image-meta { color: var(--content-secondary); font-variant-numeric: tabular-nums; }
 </style>

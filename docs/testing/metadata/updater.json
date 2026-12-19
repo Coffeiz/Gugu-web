@@ -1,0 +1,10 @@
+{
+  "packages/updater/tests/discovery.test.ts": {
+    "domain": "updater",
+    "layer": "L1",
+    "owner": "packages/updater/src/index.ts",
+    "productionEntry": "桌面端更新发现与检查调度",
+    "keyBehavior": "预发布接收同号正式版，正式版不查询测试渠道，拒绝错误制品与降级；启动延迟、退避、手动合并、休眠恢复和停止均按预期；ARM64 客户端拒绝误标的 AMD64 或无架构归档",
+    "ci": "quality"
+  }
+}

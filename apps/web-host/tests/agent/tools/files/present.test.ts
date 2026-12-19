@@ -41,18 +41,19 @@ test('Web 只为当前用户的真实路径签发文件链接，校验身份并�
     const result = await dispatch({ kind: 'file', item: '/personal/voice.mp3' })
     assert.ok(result.kind === 'completed' && result.successful)
     const { link } = result.value as { link: string }
-    assert.match(link, /^gugu:\/\/open-object\/file\/path-/u)
+    assert.equal(link, 'gugu://open-object/file/personal/voice.mp3')
     const folder = await dispatch({ kind: 'folder', item: project.name })
     assert.ok(folder.kind === 'completed' && folder.successful)
-    assert.match((folder.value as { link: string }).link, /^gugu:\/\/open-object\/folder\/path-/u)
+    assert.match((folder.value as { link: string }).link, /^gugu:\/\/open-object\/folder\/project:12(?:\/|$)/u)
 
-    const token = link.split('/').at(-1)!
+    const token = link.slice('gugu://open-object/file/'.length)
     const resolve = createMindFileReferenceResolver(pool, root)
     assert.equal((await resolve(ownerId, token))?.label, 'voice.mp3')
     assert.equal(await resolve(otherOwner, token), null)
     await rename(join(directory, 'voice.mp3'), join(directory, 'backup.mp3'))
     await writeFile(join(directory, 'voice.mp3'), '替换文件')
-    assert.equal(await resolve(ownerId, token), null)
+    // 链接只表达路径：同名文件被替换后仍指向当前路径上的文件，不再因身份变化而失效。
+    assert.equal((await resolve(ownerId, token))?.label, 'voice.mp3')
     const rejected = async (input: unknown, current = identity) => {
       const outcome = await dispatch(input, current)
       assert.ok(outcome.kind === 'completed' && !outcome.successful)

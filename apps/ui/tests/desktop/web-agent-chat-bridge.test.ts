@@ -15,6 +15,7 @@ it('Desktop 历史映射保留附件、引用、聊天时间线、交互和运�
     messages: [{
       id: 12, role: 'user', text: '合成问题', createdAt: '2026-01-01T00:00:00Z', runId: 'synthetic-run',
       files: [{ attach_id: 'synthetic-attachment', name: '录音', ext: 'webm', kind: 'voice', size: 123, duration: 2 }],
+      agentMessage: { from_session_id: 42, from_session_title: '合成来源', from_message_id: 7, sent_at: null },
       references: [{ type: 'project', id: 3, label: '合成项目' }],
       toolTimeline: [{ kind: 'tool', eventId: 'tool-event', runId: 'synthetic-run', roundId: 'r1', sequence: 1,
         anchorMessageId: '12', timelineOrder: '12.1', createdAt: '2026-01-01T00:00:01Z', updatedAt: '2026-01-01T00:00:02Z',
@@ -28,6 +29,7 @@ it('Desktop 历史映射保留附件、引用、聊天时间线、交互和运�
 
   expect(desktopHistoryToWebShape(history, true)).toMatchObject({
     messages: [{ id: 12, role: 'user', content: '合成问题', runId: 'synthetic-run',
+      agentMessage: { from_session_id: 42, from_message_id: 7 },
       files: [{ attach_id: 'synthetic-attachment', kind: 'voice', size_bytes: 123, duration: 2 }],
       references: [{ type: 'project', id: 3, label: '合成项目' }],
     }],

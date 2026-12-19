@@ -6,11 +6,11 @@ import { stableJson } from '#core-source/agent/context/history/canonical-history
 import { createListScheduledTasksTool, createScheduledTaskWriteTools } from '#core-source/agent/tools/scheduled-tasks/index.js'
 import type { createSqliteToolConfirmation } from '#core-source/agent/interactions/sqlite-confirmation.js'
 import { desktopImGroupRunEvent } from '#core-source/im/desktop-inbox.js'
-import { desktopScheduleImDeliveryTargets, desktopScheduleImPlatforms, desktopScheduleImTarget, desktopSchedulePrivateBinding, readDesktopScheduleImTargets, type DesktopScheduleImPlatform, type DesktopScheduleImTarget } from '#core-source/runtime/desktop-schedules/desktop-im.js'
-import { desktopScheduledTasks } from '#core-source/runtime/desktop-schedules/desktop.js'
+import { desktopScheduleImDeliveryTargets, desktopScheduleImPlatforms, desktopScheduleImTarget, desktopSchedulePrivateBinding, readDesktopScheduleImTargets, type DesktopScheduleImPlatform, type DesktopScheduleImTarget } from '#core-source/tasks/desktop-im.js'
+import { desktopScheduledTasks } from '#core-source/tasks/desktop.js'
 import { ScheduledTaskReferenceError } from '@gugu/scheduler/tasks'
 import type { createScheduledTaskQueries } from '#core-source/tasks/task-list.js'
-import type { createDesktopScheduledImContext } from '../../schedules/context.js'
+import type { createDesktopScheduledImContext } from '../../scheduled-tasks/context.js'
 import { desktopGroupMemoryContext } from './im-memory-context.js'
 
 export function createDesktopScheduleTools(options: {

@@ -355,7 +355,7 @@ const savable  = computed(() => /^(md|markdown)$/i.test(props.ext || '') && isSt
 // 不看这个——它们不管是不是真实文件都直接显示 CodeMirror，只是能不能保存的区别，见 isCodeExt）
 // 无扩展名文件（.gitignore/.env 等点文件）同属纯文本：没有 ext 也没有 MIME 可判，直接放行。
 const isTextDocument = computed(() =>
-  !!pathFile.value?.identity || !(props.ext || '').trim() ||
+  !!pathFile.value || !(props.ext || '').trim() ||
   EDITABLE_EXTS.has((props.ext || '').toLowerCase()) || isTextMime(props.fileContext?.mimeType))
 const editable = computed(() => isTextDocument.value && canEditContent.value)
 const isMarkdownFile = computed(() => /^(md|markdown)$/i.test(props.ext || ''))

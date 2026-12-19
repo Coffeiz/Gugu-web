@@ -10,8 +10,11 @@ import type { Database } from '../../data/schema.js'
 import type { RunIdentity } from '../models.js'
 import type { DesktopAgentChatReference } from '../../contracts/desktop.js'
 
-export const workspaceFileReferenceId = /^path-[A-Za-z0-9_-]{1,24000}$/u
-export const droppedFileReferenceId = /^drop-[A-Za-z0-9_-]{1,24000}$/u
+import { droppedFileReferenceIdPattern, fileReferenceIdPattern } from '../../contracts/file-reference.js'
+
+/** 文件库引用 ID（可读路径形态）与拖拽引用 ID（加密令牌）两套，不互相兼容。 */
+export const workspaceFileReferenceId = fileReferenceIdPattern
+export const droppedFileReferenceId = droppedFileReferenceIdPattern
 export function desktopFileReferenceKey(id: string): string {
   return createHash('sha256').update(id).digest('hex').slice(0, 24)
 }

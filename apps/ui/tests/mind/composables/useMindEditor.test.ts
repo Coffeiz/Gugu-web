@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mindPreviewText } from '@/utils/mindReferences'
 import { Editor } from '@tiptap/core'
 import {
-  docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions, noteEditorOptions, noteSelectionContent, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, splitMindTitleBody,
+  docToMarkdown, LiveMindMarkdown, markdownToDoc, mindExtensions, noteEditorOptions, noteSelectionContent, toggleTaskInMd, mdToPreviewHtml, MIND_REF_RE, isMindReferenceToken, splitMindTitleBody,
 } from '@/composables/mind/useMindEditor'
 import type { MindDocNode } from '@/composables/mind/useMindEditor'
 
@@ -439,13 +439,15 @@ describe('MIND_REF_RE', () => {
     expect(MIND_REF_RE.exec(source)?.slice(1)).toEqual(['skill', 'u7', '整理技能'])
     expect(docToMarkdown(markdownToDoc(source))).toBe(source)
     expect(mindPreviewText(source)).toBe('整理技能')
-    expect(MIND_REF_RE.test('[[project:abc|无效项目]]')).toBe(false)
+    expect(isMindReferenceToken('project', 'abc')).toBe(false)
+    expect(isMindReferenceToken('file', 'personal/参考图.jpg')).toBe(true)
+    expect(mindPreviewText('[[project:abc|无效项目]]')).toBe('[[project:abc|无效项目]]')
   })
 })
 
 describe('splitMindTitleBody', () => {
   it('桌面路径引用在标题和摘要显示名称，编辑标题保留原引用', () => {
-    const reference = '[[file:path-' + 'A'.repeat(160) + '|参考图_~1.jpg]]'
+    const reference = '[[file:personal/' + 'A'.repeat(160) + '.jpg|参考图_~1.jpg]]'
     const markdown = '# ' + reference + '\n- [ ] **检查** ' + reference + ' 和 [[project:7|项目]]'
     expect(splitMindTitleBody(markdown)).toEqual({
       titleRaw: '参考图_~1.jpg', titleMarkdown: reference, body: '- [ ] **检查** ' + reference + ' 和 [[project:7|项目]]',

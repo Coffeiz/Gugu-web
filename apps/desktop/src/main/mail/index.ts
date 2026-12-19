@@ -16,6 +16,7 @@ import { isThemePalette } from '../../../../../packages/core/src/preferences/pal
 import { desktopMailAttachmentDigest } from './attachments.js'
 import { createDesktopMailCache } from './cache.js'
 import { createDesktopMailOAuth } from './oauth.js'
+import { isFileReferenceId } from '../../../../../packages/core/src/contracts/file-reference.js'
 
 type AgentAttachmentResolver = (references: readonly string[], signal?: AbortSignal) => Promise<EmailAttachment[]>
 
@@ -186,7 +187,7 @@ export function createDesktopMailService(
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new DesktopError('invalid_request', '邮件附件引用无效')
       const request = input as Record<string, unknown>
       if (Object.keys(request).sort().join(',') !== 'references' || !Array.isArray(request.references)
-        || request.references.length > 5 || request.references.some(id => typeof id !== 'string' || !/^(?:drop|path)-[A-Za-z0-9_-]{1,24000}$/u.test(id)))
+        || request.references.length > 5 || request.references.some(id => !isFileReferenceId(id)))
         throw new DesktopError('invalid_request', '邮件附件引用无效')
       try {
         const files = await resolveAttachments(request.references as string[], signal)
@@ -209,7 +210,7 @@ export function createDesktopMailService(
         || typeof request.accountId !== 'string' || typeof request.accountVersion !== 'string'
         || typeof request.attachmentDigest !== 'string' || !/^[a-f0-9]{64}$/u.test(request.attachmentDigest)
         || !Array.isArray(request.fileRefs) || request.fileRefs.length > 5
-        || request.fileRefs.some(id => typeof id !== 'string' || !/^(?:drop|path)-[A-Za-z0-9_-]{1,24000}$/u.test(id))
+        || request.fileRefs.some(id => !isFileReferenceId(id))
         || new Set(request.fileRefs).size !== request.fileRefs.length)
         throw new DesktopError('invalid_request', '邮件发送请求无效')
       const account = await store.get('desktop', request.accountId)

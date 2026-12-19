@@ -1,3 +1,4 @@
+import { isScheduledTaskWithinEnd } from '@gugu/scheduler'
 import { sql, type Kysely, type QueryExecutorProvider } from 'kysely'
 import { dataContext } from '../contracts/index.js'
 import { integer, utc } from '../data/codec.js'
@@ -43,6 +44,7 @@ export interface ScheduledTaskExecutionPlan {
   name: string
   payload: string
   modelId?: string
+  fireAt?: number
   executionMode?: 'reminder' | 'instruction'
   channels: readonly string[]
   deliveryTargets: Readonly<Record<string, unknown>>
@@ -65,7 +67,7 @@ export interface ScheduledTaskExecutionPlan {
 export async function hasScheduledEmailAuthorization(
   db: QueryExecutorProvider,
   backend: 'sqlite' | 'postgres',
-  task: Pick<ScheduledTaskExecutionPlan, 'id' | 'ownerId' | 'name' | 'payload'>,
+  task: Pick<ScheduledTaskExecutionPlan, 'id' | 'ownerId' | 'name' | 'payload' | 'fireAt'>,
   now: number,
   lock = false,
 ): Promise<boolean> {
@@ -78,7 +80,7 @@ export async function hasScheduledEmailAuthorization(
   const allowed = decoded(row.authorized_tools)
   const end = timestamp(row.end_at)
   return Array.isArray(allowed) && allowed.includes('send_email')
-    && (row.schedule_kind === 'once' || end === null || end > now)
+    && isScheduledTaskWithinEnd(String(row.schedule_kind), end, now, task.fireAt)
 }
 
 function decoded(value: unknown): unknown {
@@ -96,7 +98,7 @@ export function createKyselyScheduledTaskExecutionReader<DB>(
   filesystemAuthorizationEnabled: () => boolean = () => false,
 ) {
   const readWorkspace = createWorkspaceShellTargetReader(db, backend)
-  return async (rawOwner: string, rawTaskId: string, now = Date.now(), claimedOnce = false): Promise<{ plan: ScheduledTaskExecutionPlan } | { error: string }> => {
+  return async (rawOwner: string, rawTaskId: string, now = Date.now(), claimedOnce = false, fireAt?: number): Promise<{ plan: ScheduledTaskExecutionPlan } | { error: string }> => {
     const ownerId = dataContext(rawOwner).ownerId
     const id = taskId(rawTaskId)
     const user = backend === 'sqlite' ? ownerId.replaceAll('-', '') : ownerId
@@ -111,7 +113,7 @@ export function createKyselyScheduledTaskExecutionReader<DB>(
         AND (enabled=TRUE ${backend === 'sqlite' && claimedOnce ? sql`OR (schedule_kind='once' AND last_run_at IS NOT NULL)` : sql``})`.execute(db)
     if (!row || (row.event_id != null && row.payload == null)) return { error: '任务不存在或已停用' }
     const endsAt = timestamp(row.end_at)
-    if (row.schedule_kind !== 'once' && endsAt !== null && endsAt <= now) return { error: '任务已结束' }
+    if (!isScheduledTaskWithinEnd(String(row.schedule_kind), endsAt, now, fireAt)) return { error: '任务已结束' }
     const channels = [...new Set(String(row.channels ?? '').split(',').filter(Boolean))]
     const deliveryTargets = Object.fromEntries(Object.entries(record(decoded(row.delivery_targets)))
       .filter(([channel]) => channels.includes('im') || channels.includes(channel)))
@@ -135,7 +137,7 @@ export function createKyselyScheduledTaskExecutionReader<DB>(
     const authorizedTools = decoded(row.authorized_tools)
     const emailAttachmentFilePaths = decoded(row.email_attachment_file_paths)
     return { plan: {
-      ownerId, id, name: String(row.name), payload: String(row.payload ?? ''), channels, deliveryTargets,
+      ownerId, id, ...(fireAt === undefined ? {} : { fireAt }), name: String(row.name), payload: String(row.payload ?? ''), channels, deliveryTargets,
       ...(typeof row.model_id === 'string' ? { modelId: row.model_id } : {}),
       ...(row.event_id != null || row.execution_mode === 'reminder' ? { executionMode: 'reminder' as const } : {}),
       authorizedTools: Array.isArray(authorizedTools) ? authorizedTools.filter((name): name is string => typeof name === 'string') : [],

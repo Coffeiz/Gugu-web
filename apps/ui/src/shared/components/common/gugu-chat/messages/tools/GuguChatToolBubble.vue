@@ -1,8 +1,14 @@
 <template>
   <div class="tool-detail-row">
+    <div class="tool-heading">
     <GuguChatToolRow :tool="msg" :expanded="expanded" :subagent-names="subagentNames"
       :status-text="statusOverride" :status-error="detailsError" :busy="detailsLoading && expandRequested"
       :elapsed-ms="elapsedMs" @toggle="toggleExpanded" />
+    <button v-if="sendReceipt" type="button" class="session-send-receipt"
+      @click.stop="openSendReceipt">
+      {{ t('chatUi.sessionSendReceipt', { id: sendReceipt.session }) }} <RiArrowRightUpLine size="13px" aria-hidden="true" />
+    </button>
+    </div>
     <Transition
       :css="false"
       @before-enter="prepareDetailEnter"
@@ -37,6 +43,8 @@
 </template>
 
 <script setup lang="ts">
+import { RiArrowRightUpLine } from '@remixicon/vue'
+import { useUiStore } from '@/stores/ui'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatToolResult } from '@gugu/core/agent/tool-result-format'
@@ -50,6 +58,19 @@ const { t } = useI18n()
 const readToolDetails = inject(chatToolDetailsKey, agentApi.getToolEventDetails)
 
 const props = defineProps<{ msg: ChatMessage; sessionId: number | null; expanded: boolean; subagentNames?: ReadonlyMap<string, string> }>()
+function openSendReceipt() {
+  const receipt = sendReceipt.value
+  if (receipt) useUiStore().requestChatNavigation(receipt.session, receipt.message)
+}
+const sendReceipt = computed(() => {
+  if ((props.msg.toolDisplayName ?? props.msg.toolName) !== 'session_send' || props.msg.toolStatus !== 'success') return
+  const value = props.msg.sessionSendReceipt ?? props.msg.toolResult
+  if (!value || typeof value !== 'object') return
+  const { target_session_id: session, message_id: message } = value as Record<string, unknown>
+  if (typeof session === 'number' && Number.isSafeInteger(session) && session > 0
+    && typeof message === 'number' && Number.isSafeInteger(message) && message > 0) return { session, message }
+})
+
 const emit = defineEmits<{ 'update:expanded': [expanded: boolean] }>()
 const detailsLoading = ref(false)
 const detailsError = ref(false)
@@ -230,6 +251,21 @@ function cleanupDetailTransition(element: Element) {
 </script>
 
 <style scoped>
+.tool-heading { display: flex; align-items: center; gap: var(--space-sm); }
+.session-send-receipt {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--content-secondary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.session-send-receipt:hover { color: var(--action-primary); text-decoration: underline; }
+
 .tool-detail-row { min-width: 0; }
 .tool-event-detail {
   margin: 4px 0 6px; padding: 9px 12px 10px;

@@ -1,7 +1,7 @@
 import { MIND_REF_TYPE_ICON_PATH } from '@/components/common/icons/referenceIconPaths'
 export { MIND_REF_TYPE_ICON_PATH } from '@/components/common/icons/referenceIconPaths'
-import { MIND_REF_RE, mindReferenceLabels } from '@/utils/mindReferences'
-export { MIND_REF_RE } from '@/utils/mindReferences'
+import { MIND_REF_RE, isMindReferenceToken, mindReferenceLabels } from '@/utils/mindReferences'
+export { MIND_REF_RE, isMindReferenceToken } from '@/utils/mindReferences'
 /**
  * 便签块编辑器：TipTap 文档 ⇄ Markdown 的双向转换 + 编辑器扩展装配。
  *
@@ -293,10 +293,11 @@ function toTextNode(tok: MarkToken): MindDocNode {
 
 function mdInlineToNodes(text: string): MindDocNode[] {
   const nodes: MindDocNode[] = []
-  const re = new RegExp(MIND_REF_RE.source, 'g')
+  const re = new RegExp(MIND_REF_RE.source, 'gu')
   let last = 0
   let m: RegExpExecArray | null
   while ((m = re.exec(text)) !== null) {
+    if (!isMindReferenceToken(m[1]!, m[2]!)) continue
     if (m.index > last) nodes.push(...tokenizeMarks(text.slice(last, m.index)).map(toTextNode))
     nodes.push({ type: 'mindRef', attrs: { refType: m[1], refId: /^\d+$/.test(m[2]!) ? Number(m[2]) : m[2], label: m[3] } })
     last = m.index + m[0].length
@@ -511,10 +512,11 @@ function marksToHtml(text: string): string {
 /** 先转义再套模板：即便便签正文里写了 HTML，也只会被当文本显示，不会注入。 */
 function inlineToHtml(text: string): string {
   const out: string[] = []
-  const re = new RegExp(MIND_REF_RE.source, 'g')
+  const re = new RegExp(MIND_REF_RE.source, 'gu')
   let last = 0
   let m: RegExpExecArray | null
   while ((m = re.exec(text)) !== null) {
+    if (!isMindReferenceToken(m[1]!, m[2]!)) continue
     if (m.index > last) out.push(marksToHtml(text.slice(last, m.index)))
     out.push(
       `<span class="mind-ref" data-ref-type="${m[1]}" data-ref-id="${m[2]}" title="${esc(mindRefTypeLabel(m[1]))}">` +

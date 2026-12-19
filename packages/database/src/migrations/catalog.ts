@@ -43,4 +43,7 @@ import { contactLinks } from './0076_contact_links.js'
 
 import { desktopContacts } from './0077_desktop_contacts.js'
 
-export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts] as const
+import { conversationMessageOrigin } from './0079_conversation_message_origin.js'
+import { conversationSessionSendReceipts } from './0078_conversation_session_send_receipts.js'
+
+export const logicalMigrations = [conversationRoleSequence, agentChatReceipts, ragSnapshotGeneration, contactAddress, scheduledShellGrants, imGroupDisabledNotices, desktopImReflectionJobColumns, subagentWaitDeadline, conversationPins, calendarSync, calendarSyncOAuth, subagentBackgroundWaits, desktopCheckpointContext, postgresCheckpointContext, desktopProjectSync, desktopProjectSyncUnlink, desktopProjectSyncDirty, desktopProjectSyncDeleteTime, desktopWorkspaceSync, desktopCanvasSync, desktopTaskNoticeSync, desktopTaskNoticeFullContent, scheduledTaskModel, desktopSubagentExecutions, desktopChatAttachmentDirectory, webChatAttachmentCleanup, contactLinks, desktopContacts, conversationSessionSendReceipts, conversationMessageOrigin] as const

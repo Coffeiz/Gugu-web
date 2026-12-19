@@ -154,6 +154,7 @@ test('PATCH 项目转换 camelCase 字段，按 owner/version CAS 更新，并�
     id: 17,
     name: '新项目',
     client: null,
+    contact_id: null,
     status: 'done',
     startDate: '2026-11-02',
     deadline: '2026-12-01',

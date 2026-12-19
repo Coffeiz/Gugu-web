@@ -4,7 +4,7 @@ import { createILinkClient } from '@gugu/gateway/wechat'
 import { createTelegramAdapter } from '@gugu/gateway/telegram'
 import { createQqClient, createQqProactiveSender } from '@gugu/gateway/qq'
 import type { ProviderTransport } from '@gugu/core/providers'
-import { desktopScheduleImTarget, desktopSchedulePrivateBinding, type DesktopScheduleImPlatform, type DesktopScheduleImTarget } from '../../../../../packages/core/src/runtime/desktop-schedules/desktop-im.js'
+import { desktopScheduleImConnection, desktopScheduleImTarget, desktopSchedulePrivateBinding, type DesktopScheduleImPlatform, type DesktopScheduleImTarget } from '../../../../../packages/core/src/tasks/desktop-im.js'
 import { DesktopError } from '../core-host.js'
 
 type Bot = { appId: string; appSecret: string; enabled: boolean; userId: string | null;
@@ -38,10 +38,13 @@ export function createDesktopScheduledIm(options: {
       const bot = await active(target)
       return bot ? { groupMemoryEnabled: bot.groupMemoryEnabled !== false, groupHistorySearchEnabled: bot.groupHistorySearchEnabled === true } : null
     },
-    async deliver(input: unknown, text: string, signal: AbortSignal) {
+    async deliver(input: unknown, text: string, signal: AbortSignal, connectionId?: unknown) {
       const target = desktopScheduleImTarget.parse(input)
       const bot = await active(target)
       if (!bot) throw new DesktopError('conflict', '定时任务的 IM 投递授权已变化')
+      if (connectionId !== undefined && (target.chatType !== 'c2c' || desktopScheduleImConnection({
+        ...target, botId: bot.appId, boundUserId: bot.userId, recipient: bot.userId,
+      }) !== connectionId)) throw new DesktopError('conflict', '会话的私聊绑定已变化')
       const transport = options.transport()
       const group = target.chatType === 'group'
       const recipient = group ? target.recipient : bot.userId
@@ -123,7 +126,7 @@ export function bindDesktopScheduledIm({ feishuPairing, qqPairing, wechatPairing
     if (method === 'agent.schedules.im.decodeGroup') return await readScheduledGroup?.(params, signal) ?? null
     if (method === 'agent.schedules.im.authorize') return scheduledIm.authorize(params.target)
     if (method === 'agent.schedules.im.deliver' && typeof params.text === 'string' && params.text.length <= 8_192) {
-      await scheduledIm.deliver(params.target, params.text, signal)
+      await scheduledIm.deliver(params.target, params.text, signal, params.connectionId)
       return null
     }
     throw new DesktopError('invalid_request', '定时任务宿主能力无效')

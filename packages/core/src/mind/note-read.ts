@@ -1,5 +1,6 @@
 import { sql, type Kysely, type Transaction, type Selectable } from 'kysely'
 import { dataContext } from '../contracts/index.js'
+import { isFileReferenceId } from '../contracts/file-reference.js'
 import type { Backend } from '../data/repositories.js'
 import { strip } from '../shared/values.js'
 import { utc } from '../data/codec.js'
@@ -60,7 +61,7 @@ export function extractMindReferences(markdown:string):Array<{type:string;id:num
     lines.push(line)
   }
   const text=lines.join('').replace(/(?<!`)(?<ticks>`+)(?!`)[\s\S]*?(?<!`)\k<ticks>(?!`)/gu,' ')
-  const pattern=new RegExp('\\[\\[(?<type>[a-z_]+):(?<id>'+decimalDigitPattern+'+|(?:path|drop)-[A-Za-z0-9_-]{1,24000}|[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\\|(?<label>[^\\]]*)\\]\\]','gu')
+  const pattern=new RegExp('\\[\\[(?<type>[a-z_]+):(?<id>[\\p{L}\\p{N}\\p{M}\\-._~%:/]+)\\|(?<label>[^\\]]*)\\]\\]','gu')
   const decimalPattern = new RegExp(`^${decimalDigitPattern}+$`, 'u')
   const refs:Array<{type:string;id:number|string}>=[],seen=new Set<string>()
   for(const match of text.matchAll(pattern)){
@@ -69,7 +70,7 @@ export function extractMindReferences(markdown:string):Array<{type:string;id:num
     if((match.index!-1-before)%2)continue
     const rawId=match.groups!.id!,type=match.groups!.type!
     const decimal = decimalPattern.test(rawId)
-    if (!decimal && !(type === 'file' && /^(path|drop)-/u.test(rawId))
+    if (!decimal && !(type === 'file' && isFileReferenceId(rawId))
       && !(type === 'skill' && /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u.test(rawId))) continue
     const id = decimal ? Number(asciiDecimalDigits(rawId)) : rawId
     const key=type+':'+id

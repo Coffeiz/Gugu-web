@@ -1,10 +1,11 @@
+import { createPostgresSessionDelivery } from '../modules/agent/tools/session-delivery.js'
 import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
 import { createMcpConfirmationPolicy } from '../modules/agent/tools/mcp/ports.js'
 import { createImAudioProcessor, videoProcessorPorts, type ImVoiceInput } from '@gugu/gateway/media'
 import { createImVoiceTranscriber } from '../modules/im/gateway/media/voice.js'
 import { createImVoiceSelection } from '../modules/im/gateway/media/config.js'
 import { createUnpinMessageTool } from '@gugu/core/tools'
-import { createConversationPins } from '@gugu/core/agent-sessions'
+import { createConversationPins, createPostgresAgentConversationSessionsReader } from '@gugu/core/agent-sessions'
 import { createWebScheduledShellBinding } from '../modules/scheduled-tasks/run/shell.js'
 import { createWebMailRuntime } from '../modules/mail/runtime.js'
 import { sceneAllowsPrompt } from '@gugu/core/agent'
@@ -117,7 +118,7 @@ import { createAgentSecretInteractionService } from '../modules/agent/interactio
 import { createInteractionResumeEnqueuer } from '../modules/agent/interactions/resume.js'
 import { createPostgresSecretInteraction } from '../modules/agent/interactions/secrets.js'
 import { createPostgresAgentRunStore } from '../modules/agent/run/store.js'
-import { createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
+import { createPostgresAgentExecutionPhaseReader, createPostgresAgentDispatch, decryptAgentDispatchInput, type AgentDispatchLease } from '../modules/agent/run/dispatch.js'
 import { createAgentConversationReadPort } from '../modules/agent/tools/conversations.js'
 import { bindWebImageGeneration } from '../modules/agent/tools/image-generation.js'
 import { createViewMediaTool, withViewMediaReferences } from '../modules/agent/tools/files/media.js'
@@ -481,7 +482,7 @@ export async function createAgentServices(options: AgentDependencies) {
         authorizeInTransaction: authorization.authorizeInTransaction,
         async describe(_binding, snapshot) {
           if (action === 'generate_image' || action === 'call_mcp_tool' || action === 'unpin_message' || action === 'send_email' || action === 'delete_knowledge' || action === 'update_mcp_server' || action === 'add_mcp_server'
-            || action === 'permanent_delete'
+            || action === 'session_send' || action === 'permanent_delete'
             || action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
             || action === 'create_scheduled_task' || action === 'update_scheduled_task' || action === 'shell') {
             if (!snapshot.displaySummary) throw new Error('操作确认摘要不可用')
@@ -797,6 +798,19 @@ export async function createAgentServices(options: AgentDependencies) {
       const confirmation = (action: string) => canConfirm ? makeConfirmation(lease, action, imAuthorize) : undefined
       const { accessVersion, authorizeRunWrite } = ownerAuthorization(lease, imAuthorize)
       const unpinConfirmation = confirmation('unpin_message')
+      const delivery = createPostgresSessionDelivery({
+        pool, db: core.db, dispatchSecret: config.secretKey, dispatchTtlSeconds: 604800,
+        pin: identity => providerBinding.pin(identity),
+        async notify(identity) {
+          const sessionId = Number(identity.sessionId)
+          const results = await Promise.allSettled([
+            agentRunLifecycle?.service.wake(identity.ownerId, sessionId),
+            publisher.publishResourceChanged({ ownerId: identity.ownerId, resource: 'sessions', operation: 'update', entityId: sessionId, origin: null }),
+          ])
+          if (results.some(result => result.status === 'rejected')) writeTimestampedAgentDiagnostic('跨会话发送的提交后通知失败')
+        },
+      })
+      const sessions = createPostgresAgentConversationSessionsReader(pool, createPostgresAgentExecutionPhaseReader(pool))
       let webDownload: ReturnType<typeof createWebAgentDiskDownloadTool> | undefined
       if ((web || imOwner) && process.platform === 'linux') {
         try {
@@ -806,6 +820,8 @@ export async function createAgentServices(options: AgentDependencies) {
       }
       return {
         ...await ownerFileTools(lease, binding, canConfirm, imAuthorize),
+        sessions: delivery ? { ...sessions, receipt: delivery.receipt } : sessions,
+        sessionSend: delivery?.sessionSend,
         ...(canConfirm ? { ...confirmedOwnerTools(lease, imAuthorize), mcpManagement: ownerMcpManagement(lease, imAuthorize) } : {}),
         ...await commonTools(lease, timezone, confirmation('delete_event'), imAuthorize, {
           create_scheduled_task: confirmation('create_scheduled_task'),

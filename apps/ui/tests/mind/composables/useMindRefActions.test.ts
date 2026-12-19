@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { createPinia, setActivePinia } from 'pinia'
 import { useUiStore } from '@/stores/ui'
 import { fileOpenAccessKey } from '@/services/fileOpenAccess'
@@ -52,16 +53,17 @@ describe('useMindRefActions', () => {
     }).provide(openPlatformPreviewKey, openPreview)
       .provide(pathFileAccessKey, { ...pathFilesApi, download })
     const { openMindRef } = app.runWithContext(useMindRefActions)
-    const clip = { directoryId: 'personal', relativePath: 'drawing.clip', identity: '1.2.3' }
+    const clip = { directoryId: 'personal' as const, relativePath: 'drawing.clip' }
     const jpg = { ...clip, relativePath: 'image.jpg' }
-    const encode = (file: typeof clip) => `path-${Buffer.from(JSON.stringify(file)).toString('base64url')}`
+    const encode = (file: typeof clip) => encodeFileReferenceId(file)
 
     await expect(openMindRef('file', encode(clip))).resolves.toBe(true)
     expect(openInSystem.mock.calls).toEqual(canOpenInSystem ? [[clip]] : [])
     expect(download.mock.calls).toEqual(canOpenInSystem ? [] : [[clip]])
     expect(openPreview).not.toHaveBeenCalled()
     await expect(openMindRef('file', encode(jpg), { preferPreview: true })).resolves.toBe(true)
-    expect(openPreview).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ext: 'jpg', workspaceFile: jpg }))
+    expect(openPreview).toHaveBeenCalledTimes(1)
+    expect(openPreview.mock.calls[0]![0]).toMatchObject({ ext: 'jpg', workspaceFile: jpg })
     expect(openInSystem).toHaveBeenCalledTimes(Number(canOpenInSystem))
     expect(download).toHaveBeenCalledTimes(Number(!canOpenInSystem))
   })

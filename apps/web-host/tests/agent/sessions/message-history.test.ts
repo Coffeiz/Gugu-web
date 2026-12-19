@@ -31,6 +31,19 @@ test('历史投影剥离工具内部输入输出与多媒体载荷', () => {
   assert.equal(events[0]!.detailsAvailable, true)
 })
 
+test('跨会话来源和发送回执只投影导航字段', () => {
+  const [row] = projectMessageBodies([{
+    id: 10, role: 'user', content: '转交资料', is_display_body: true, has_display_timeline: false,
+    display_timeline: null, run_id: 'run', round_id: null, created_at: new Date(),
+    agent_message: { type: 'agent-message', from_session_id: 1, from_session_title: '来源', from_message_id: 3, sent_at: null, private: '不应显示' },
+  }])
+  assert.deepEqual(row?.agentMessage, { from_session_id: 1, from_session_title: '来源', from_message_id: 3, sent_at: null })
+  const [event] = projectTimelineEvents([{ id: 1, displayTimeline: [{ kind: 'tool', toolName: 'session_send',
+    toolResult: { target_session_id: 2, message_id: 10, private: '不应显示' } }] }]) as Array<Record<string, unknown>>
+  assert.deepEqual(event?.sessionSendReceipt, { target_session_id: 2, message_id: 10 })
+  assert.equal(event?.toolResult, undefined)
+})
+
 test('消息正文只返回展示正文，时间线过大时保留正文并标记省略', () => {
   const base = {
     role: 'assistant', content: '已完成', files: null, run_id: 'run-x', round_id: 'round-x',
@@ -305,6 +318,12 @@ test('消息历史按可见行分页、旧到新返回，并排除摘要与纯 c
     const cursorId = (await pool.query<{ id: number }>('SELECT id FROM conversation_messages WHERE session_id=$1 AND conversation_seq=11', [session.id])).rows[0]!.id
     const actualPage = await actual.list(owner, session.id, { throughId: cursorId })
     assert.deepEqual(actualPage.interactions.map((item: unknown) => (item as { id: number }).id), [21])
+    const inserted = await pool.query<{ id: number }>(`INSERT INTO conversation_messages
+      (session_id,role,content,content_json,conversation_seq,created_at)
+      VALUES ($1,'user','接收资料','[{"type":"agent-message","from_session_id":99,"from_session_title":"来源","from_message_id":6},{"type":"text","text":"接收资料"}]',50,now()) RETURNING id`, [session.id])
+    const forwarded = await history.list(owner, session.id, { limit: 1 })
+    assert.equal(forwarded.messages[0]?.id, inserted.rows[0]?.id)
+    assert.equal(forwarded.messages[0]?.agentMessage?.from_session_id, 99)
     const absentThroughCursor = await history.list(owner, session.id, { throughId: 9999 })
     assert.deepEqual(absentThroughCursor.messages, [])
     await assert.rejects(

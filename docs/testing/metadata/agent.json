@@ -1622,5 +1622,21 @@
     "productionEntry": "packages/core/src/agent/tools/registry.ts；packages/core/src/agent/providers/contracts.ts；packages/core/src/byok/credential-probe.ts",
     "keyBehavior": "文生图只发送官方模型与声明参数，拒绝无效尺寸及同项混填；图片编辑按混合引用顺序上传字节，下载成功项并保留下载目录文件，无权访问时不向供应商发送",
     "ci": "core-node"
+  },
+  "packages/core/tests/agent/sessions/session-tools.test.ts": {
+    "domain": "agent",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/tools/conversations/sessions.ts",
+    "productionEntry": "IM 私聊 ToolRegistry → session_send/session_read → 跨会话投递与消息读取",
+    "keyBehavior": "按 owner 与阶段过滤会话并按可展示消息分页；群聊与他人会话拒绝；不限制转发深度、不禁止回发投递来源；只读恢复与去重语义保持",
+    "ci": "core-node"
+  },
+  "packages/core/tests/agent/providers/providerlist.test.ts": {
+    "domain": "agent-provider",
+    "layer": "L1",
+    "owner": "packages/core/src/agent/providers/providerlist/update.ts",
+    "productionEntry": "模型目录更新与供应项能力",
+    "keyBehavior": "手动获取 MiniMax 目录只返回厂商接口实际结果；按供应商和供应项精确关联，推理强度能传入实际协议参数",
+    "ci": "core-node"
   }
 }

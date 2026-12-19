@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../../contracts/index.js'
 import type { AgentSessionRepository } from './application.js'
 import { asciiDecimalDigits, decimalDigitPattern } from '../../shared/unicode-decimal.js'
+import { createSqlAgentConversationSessionsReader } from './session-tools.js'
 
 // 桌面历史、跳转和引用正文使用同一条展示消息条件，查询统一使用 m 作为消息别名。
 export const desktopDisplayMessage = sql`m.role IN ('user','assistant')
@@ -64,6 +65,11 @@ export function createSqlAgentConversationTextReader(db:Kysely<any>,backend:'pos
    messages:result.rows.filter(row=>row.content).map(row=>({role:row.role==='user'?'你':'咕咕',content:[...row.content!].slice(0,1200).join('')}))}
  }
 }
+export function createPostgresAgentConversationSessionsReader(pool: Pick<Pool, 'query' | 'connect'>,
+  executionPhases?: Parameters<typeof createSqlAgentConversationSessionsReader>[2]) {
+  return createSqlAgentConversationSessionsReader(new Kysely<any>({ dialect: new PostgresDialect({ pool: pool as Pool }) }), 'postgres', executionPhases)
+}
+
 export function createPostgresAgentConversationTextReader(pool:Pick<Pool,'query'|'connect'>) {
  return createSqlAgentConversationTextReader(new Kysely<any>({dialect:new PostgresDialect({pool:pool as Pool})}),'postgres')
 }

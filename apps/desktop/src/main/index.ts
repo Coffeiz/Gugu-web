@@ -53,9 +53,9 @@ import { desktopAgentToolPolicy } from './agent/tool-policy.js'
 import { resourceHandlers } from './mcp/ipc.js'
 import { createDesktopClawHubInstaller, createDesktopFileSkillCreator } from './mcp/clawhub-install.js'
 import { listUserSkillBundles } from '@gugu/core/skills'
-import { bindDesktopScheduledIm } from './schedules/im.js'
-import { scheduleHandlers } from './schedules/ipc.js'
-import { deliverLocalReminder, startLocalReminders } from './schedules/reminders.js'
+import { bindDesktopScheduledIm } from './scheduled-tasks/im.js'
+import { scheduleHandlers } from './scheduled-tasks/ipc.js'
+import { deliverLocalReminder, startLocalReminders } from './scheduled-tasks/reminders.js'
 import { DESKTOP_CHANNELS, type DesktopAppearancePreferences, type DesktopProjectDetails } from '@gugu/core/desktop'
 import { allowsDesktopRequest, type ChatEvent } from './chat-runtime.js'
 import { registerChatFabWindow } from './chat-fab-window.js'
@@ -464,6 +464,11 @@ else {
       const cloudModels = createDesktopCloudModels(remoteSessionStore, remoteFetch)
       const webByokModels = createDesktopWebByokModels(remoteSessionStore, remoteFetch)
       const agentModel = createDesktopAgentModelService(createDesktopAgentModelStore(dataDirectory, safeStorage), resolveModelProxy, cloudModels, webByokModels)
+      const resolveRunModel = (params: Record<string, unknown>) => {
+        if (Object.keys(params).length !== 0 && (Object.keys(params).length !== 1 || typeof params.modelId !== 'string'))
+          return invalidHostRequest()
+        return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
+      }
       const admitIm = createDesktopImInbox(host, safeStorage, dataDirectory, agentModel)
       const pendingImAsks = createDesktopImPendingAskStore(dataDirectory, safeStorage)
       const imAttachments = createDesktopImAttachmentSender(dataDirectory, safeStorage, error =>
@@ -573,8 +578,10 @@ else {
       }, join(dataDirectory, 'file-workspaces.json'), [dataDirectory, installationDirectory, filesRoot], readProject, workspace.uid)
       releaseSkillLocks = files.releaseAllAgentSkillLocks
       const desktopMail = createDesktopMailService(dataDirectory, safeStorage, undefined,
-        createDesktopMailAttachmentResolver(async id => id.startsWith('drop-')
-          ? droppedReferences.resolve(id) : files.resolveWorkspaceReference(id)), url => shell.openExternal(url), resolveModelProxy,
+        createDesktopMailAttachmentResolver(async id => {
+          const file = id.startsWith('drop-') ? await droppedReferences.resolve(id) : await files.resolveWorkspaceReference(id)
+          return file && file.type !== 'folder' ? file : null
+        }), url => shell.openExternal(url), resolveModelProxy,
         (bytes, mime, width, height) => {
           const image = nativeImage.createFromBuffer(bytes)
           if (image.isEmpty()) return undefined
@@ -665,11 +672,8 @@ else {
           if (Object.keys(params).length !== 0) return invalidHostRequest()
           return agentModel.listForChat()
         },
-        'agent.schedules.model': params => {
-          if (Object.keys(params).length !== 0 && (Object.keys(params).length !== 1 || typeof params.modelId !== 'string'))
-            return invalidHostRequest()
-          return agentModel.resolveRunModelSelection(typeof params.modelId === 'string' ? params.modelId : undefined)
-        },
+        'agent.sessions.deliveryModel': resolveRunModel,
+        'agent.schedules.model': resolveRunModel,
         'agent.cloud.authorize': params => {
           return isDesktopByokModelId(params.modelId)
             ? webByokModels.authorize(params.modelId, params.url) : cloudModels.authorize(params.modelId, params.url)
@@ -807,7 +811,7 @@ else {
               const name = file.ext ? file.displayName.slice(0, -(file.ext.length + 1)) : file.displayName
               const referenceId = encodeWorkspaceFileReferenceId(file.workspaceFile)
               const target = await files.resolveWorkspaceReference(referenceId)
-              if (!target) return { error: '文件已移动或不可访问' }
+              if (!target || target.type !== 'file') return { error: '文件已移动或不可访问' }
               signal.throwIfAborted()
               const result = { opened: true, name, ext: file.ext, path: target.path, referenceId }
               if (params.referenceOnly) return result
@@ -1083,7 +1087,7 @@ else {
         [DESKTOP_CHANNELS.openDroppedFileReference]: droppedReferences.open,
         ...workspaceHandlers(host, () => sandboxDiagnostics(host, report), files.globalFileSearch, async id => {
           const file = id.startsWith('drop-') ? await droppedReferences.resolve(id) : await files.resolveWorkspaceReference(id)
-          return file ? Array.from(basename(file.path)).slice(0, 255).join('') : null
+          return file && file.type !== 'folder' ? Array.from(basename(file.path)).slice(0, 255).join('') : null
         }),
         [DESKTOP_CHANNELS.deleteBoardProject]: (id: unknown) =>
           files.changeProjectDirectory(id, 'delete', () => host.request('projects.board.delete', { id }), readLifecycleProject),

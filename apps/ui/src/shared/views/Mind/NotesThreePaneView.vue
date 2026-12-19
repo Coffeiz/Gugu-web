@@ -220,7 +220,7 @@ import { useFilesCacheStore } from '@/stores/filesCache'
 import { useMindRefActions } from '@/composables/mind/useMindRefActions'
 import { canLeaveNoteEditor, commitNoteEdit } from '@/composables/mind/noteEditCommit'
 import { mindPreviewText, mindReferenceLabels } from '@/utils/mindReferences'
-import { splitMindTitleBody, combineTitleBody, MIND_REF_RE } from '@/composables/mind/useMindEditor'
+import { splitMindTitleBody, combineTitleBody, MIND_REF_RE, isMindReferenceToken } from '@/composables/mind/useMindEditor'
 import { localDateTimeToUtcIso, localDayKey, parseUtc } from '@/utils/dateAttribution'
 import type { MindNote } from '@/services/api'
 import { useNoteMarkdownTransfer } from '@/composables/mind/useNoteMarkdownTransfer'
@@ -380,7 +380,8 @@ const allRefs = computed<NtpNodeRef[]>(() => {
     out.push({ type, id, label: label || `${refTypeLabel(type)} #${id}` })
   }
   if (n.refType && n.refId != null) push(n.refType, n.refId, refLabel(n.refType, n.refId))
-  for (const m of n.contentMd.matchAll(new RegExp(MIND_REF_RE.source, 'g'))) {
+  for (const m of n.contentMd.matchAll(new RegExp(MIND_REF_RE.source, 'gu'))) {
+    if (!isMindReferenceToken(m[1], m[2])) continue
     push(m[1], /^\d+$/.test(m[2]) ? Number(m[2]) : m[2], m[3] || null)
   }
   return out

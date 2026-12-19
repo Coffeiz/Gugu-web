@@ -4,11 +4,11 @@
       <span>{{ t('profileByokUi.thinkingIntensity') }}</span>
       <strong>{{ efforts[preview]?.label }}</strong>
     </div>
-    <div class="effort-scale" :class="{ pressed: pending !== null }"
+    <div class="effort-scale" :class="{ pressed: pending !== null, 'is-default': position <= 0 }"
+      :style="{ '--fraction': position / (efforts.length - 1) }"
       @pointerdown="start" @pointermove="move" @pointerup="finish"
       @pointercancel="cancel" @lostpointercapture="cancel">
-      <div ref="track" class="effort-track" aria-hidden="true"
-        :style="{ '--progress': (100 * position / (efforts.length - 1)) + '%' }">
+      <div ref="track" class="effort-track" aria-hidden="true">
         <i v-for="(option, i) in efforts" :key="option.value"
           :class="{ filled: i <= position }"></i>
         <b></b>
@@ -104,17 +104,20 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame) })
 .effort-heading strong { color: var(--content-primary); font-weight: 600; }
 .effort-scale {
   --thumb: 1.9em;
+  --track-height: calc(var(--thumb) * 0.95);
   touch-action: none; cursor: grab; user-select: none;
   position: relative; margin: var(--space-sm) calc(50% / var(--steps) - var(--thumb) / 2) var(--space-xs); height: var(--thumb);
-  background: var(--switch-track-bg); border-radius: var(--radius-pill);
 }
+.effort-scale::before {
+  content: ''; position: absolute; inset: 50% 0 auto; height: var(--track-height);
+  --fill-end: clamp(0px, calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fraction)), 100%);
+  transform: translateY(-50%); border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--action-primary-bg) var(--fill-end), var(--switch-track-bg) var(--fill-end));
+}
+.effort-scale.is-default::before { background: var(--switch-track-bg); }
 .effort-track {
   position: absolute; inset: 0 calc(var(--thumb) / 2); display: flex;
   justify-content: space-between; align-items: center;
-}
-.effort-track::before {
-  content: ''; position: absolute; left: calc(var(--thumb) / -2); right: calc(100% - var(--progress));
-  height: 100%; border-radius: var(--radius-pill) 0 0 var(--radius-pill); background: var(--action-primary-bg);
 }
 .effort-track i {
   position: relative; width: .35em; height: .35em; margin: 0 -.175em; border-radius: 50%;
@@ -122,7 +125,7 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame) })
 }
 .effort-track i.filled { background: var(--switch-thumb-bg); }
 .effort-track b {
-  position: absolute; left: var(--progress); border-radius: 50%; background: var(--switch-thumb-bg);
+  position: absolute; left: calc(100% * var(--fraction)); border-radius: 50%; background: var(--switch-thumb-bg);
   width: var(--thumb); height: var(--thumb); margin: 0 calc(var(--thumb) / -2);
   opacity: 1; box-shadow: 0 1px 4px color-mix(in srgb, var(--content-primary) 20%, transparent);
 }

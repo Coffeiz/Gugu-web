@@ -142,7 +142,7 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
 
   it('文件库直接宿主恢复 52px 工具栏高度，共享组件不重复拥有宿主高度', () => {
     expect(browserPanel).not.toContain('height: 52px;')
-    expect(fileToolbar).toContain('--file-toolbar-control-height: var(--control-sm);')
+    expect(fileToolbar).toContain('--file-toolbar-control-height: var(--toolbar-compact-control-height);')
     expect(browserPanel).toContain('gap: var(--space-xs);')
     expect(browserToolbar).not.toContain('height: 52px;')
     expect(projectToolbar).toContain('<FileBrowserToolbar')
@@ -287,7 +287,8 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   })
 
   it('列表行布局不会再被 global reset 清零，并保留当前列排布而不是回退 20.4', () => {
-    expect(filesListRows).toContain('padding-inline: 4px;')
+    expect(filesListRows).toContain('--file-list-inline-inset: var(--space-xs);')
+    expect(filesListRows).toContain('padding-inline: var(--file-list-inline-inset);')
     expect(filesListRows).toContain('column-gap: 8px;')
     expect(filesListRows).toContain('padding: 0 var(--space-md) var(--space-sm);')
     expect(filesListRows).toContain('padding: var(--space-sm) var(--space-md);')

@@ -16,7 +16,7 @@ export interface ConversationPin {
   message_id: number
   event_id: string
   pinned_at: string
-  message: { role: 'assistant' | 'user'; created_at: string; content: string }
+  message: { role: 'assistant' | 'user'; created_at: string; content: string; source?: 'agent' }
 }
 
 export function createConversationPins(db: Kysely<Database>, dialect: 'sqlite' | 'postgres') {
@@ -24,15 +24,20 @@ export function createConversationPins(db: Kysely<Database>, dialect: 'sqlite' |
   type Row = {
     pin_id: string; message_id: number; event_id: string; pinned_at: string
     created_at: Date | string; content: string; role: string; is_display_body: boolean | number; display_timeline: unknown
+    origin: string | null
   }
-  const messageColumns = sql`m.created_at, m.content, m.role, (m.content_json IS NULL) AS is_display_body, m.display_timeline`
+  const messageColumns = sql`m.created_at, m.content, m.role, m.origin, (m.content_json IS NULL) AS is_display_body, m.display_timeline`
   function text(row: Omit<Row, 'pin_id' | 'pinned_at' | 'message_id'>): ConversationPin['message'] | null {
     const created_at = row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at
     if (!row.event_id) {
       const visible = row.role === 'user'
         || (row.role === 'assistant' && row.is_display_body && row.display_timeline == null)
-      if (visible && (row.role === 'user' || row.role === 'assistant') && row.content?.trim())
+      if (visible && (row.role === 'user' || row.role === 'assistant') && row.content?.trim()) {
+        // agent 来源的消息在库里以 user 角色落库（接收方视角），置顶列表要按来源标注，
+        // 否则会被读成"我发的消息"。
+        if (row.origin === 'agent') return { role: 'assistant', created_at, content: row.content, source: 'agent' }
         return { role: row.role, created_at, content: row.content }
+      }
       return null
     }
     let timeline = row.display_timeline

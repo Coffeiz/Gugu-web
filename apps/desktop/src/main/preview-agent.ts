@@ -13,7 +13,7 @@ export async function startDesktopPreviewAgent(socket: string, secret: string, h
   subscribeRunChanges?: Parameters<typeof streamPreviewRunChanges>[1],
   reloadCore?: (signal: AbortSignal) => Promise<void>,
   files?: Parameters<typeof servePreviewFile>[2],
-  scheduledIm?: ReturnType<typeof import('./schedules/im.js').bindDesktopScheduledIm>,
+  scheduledIm?: ReturnType<typeof import('./scheduled-tasks/im.js').bindDesktopScheduledIm>,
   streamWorkspaceChanges?: (res: import('node:http').ServerResponse) => Promise<void>,
   subscribeNotifications?: (notify: () => void) => () => void,
   subscribePreferences?: (notify: () => void) => () => void,

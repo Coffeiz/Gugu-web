@@ -507,6 +507,11 @@
     "layer": "L2",
     "purpose": "postgres"
   },
+  "tests/agent/sessions/session-tools.test.ts": {
+    "markers": [],
+    "layer": "L1",
+    "purpose": "contract"
+  },
   "tests/agent/sessions/list.sqlite.test.ts": {
     "markers": [],
     "layer": "L1",

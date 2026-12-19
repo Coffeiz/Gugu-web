@@ -1,5 +1,6 @@
+import { desktopSessionDeliveryTarget } from '#core-source/agent/sessions/session-tools.js'
 import { randomUUID } from 'node:crypto'
-import { admitSqliteBackgroundWake } from '#core-source/agent/run/sqlite-admission.js'
+import { admitSqliteBackgroundWake, registerSqliteAgentRun } from '#core-source/agent/run/sqlite-admission.js'
 import type { createSqliteAgentAdmission, DesktopGroupSender } from '#core-source/agent/run/sqlite-admission.js'
 import type { DesktopAgentChatReference } from '#core-source/contracts/desktop.js'
 import { createDesktopMcpCrypto } from '#core-source/mcp/desktop-crypto.js'
@@ -17,6 +18,7 @@ import { createSqliteAgentRunStore } from '#core-source/agent/run/sqlite-store.j
 import { loadSqliteAgentRunSecret } from '#core-source/agent/run/sqlite-secret.js'
 import { CoreError, dataContext } from '#core-source/contracts/index.js'
 import { sql } from 'kysely'
+import { databaseTime, nowUtc } from '#core-source/data/codec.js'
 
 export function createDesktopSessionRuns(options: {
   db: SqlDataRuntime['db']
@@ -151,8 +153,98 @@ export function createDesktopSessionRuns(options: {
     return true
   }
 
+  async function requeueUnstartedSessionDeliveries() {
+    const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
+    // 独占恢复时，只重新入队尚未建立检查点的投递。已启动的运行由常规恢复处理。
+    await db.transaction().execute(async tx => {
+      const { rows } = await sql<{ target_session_id: number; target_run_id: string }>`
+        UPDATE conversation_session_send_receipts AS r SET dispatch='queued'
+        WHERE r.dispatch='started'
+          AND EXISTS (SELECT 1 FROM conversation_sessions s WHERE s.user_id=${owner}
+            AND s.id=r.target_session_id AND s.active_run_id=r.target_run_id)
+          AND NOT EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=${owner}
+            AND c.session_id=r.target_session_id AND c.run_id=r.target_run_id)
+          AND NOT EXISTS (SELECT 1 FROM agent_run_controls c WHERE c.user_id=${owner}
+            AND c.session_id=r.target_session_id AND c.run_id=r.target_run_id AND c.cancel_requested=1)
+        RETURNING target_session_id,target_run_id`.execute(tx)
+      for (const row of rows) {
+        await sql`DELETE FROM agent_run_admissions WHERE user_id=${owner}
+          AND session_id=${row.target_session_id} AND run_id=${row.target_run_id}`.execute(tx)
+        await sql`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle' WHERE user_id=${owner}
+          AND id=${row.target_session_id} AND active_run_id=${row.target_run_id}`.execute(tx)
+      }
+    })
+  }
+
+  async function drainSessionDeliveries(signal: AbortSignal) {
+    const owner = dataContext(ownerId).ownerId.replaceAll('-', '')
+    const { rows } = await sql<{ id: number; run_id: string; message_id: number; seq: number }>`
+      SELECT s.id,r.target_run_id AS run_id,m.id AS message_id,m.conversation_seq AS seq
+      FROM conversation_session_send_receipts r JOIN conversation_sessions src ON src.id=r.session_id AND src.user_id=${owner}
+      JOIN conversation_sessions s ON s.id=r.target_session_id AND s.user_id=${owner}
+      JOIN conversation_messages m ON m.id=r.message_id AND m.session_id=s.id AND m.origin='agent'
+      WHERE r.dispatch='queued' AND ${desktopSessionDeliveryTarget}
+        AND NOT EXISTS (SELECT 1 FROM conversation_session_send_receipts earlier
+          WHERE earlier.target_session_id=s.id AND earlier.dispatch='queued' AND earlier.message_id<r.message_id)
+      ORDER BY m.id LIMIT 64`.execute(db)
+    for (const row of rows) {
+      signal.throwIfAborted()
+      if (running.has(row.id) || responding.has(row.id)) continue
+      const state = await admission.active(ownerId, row.id)
+      if (!state || state.identity) continue
+      const identity = { ownerId, sessionId: String(row.id), runId: row.run_id }
+      const prepared = await (async () => {
+        const pinned = await sql<{ model_id: string | null }>`SELECT model_id FROM conversation_sessions WHERE id=${row.id} AND user_id=${owner}`.execute(db)
+        const modelId = pinned.rows[0]?.model_id
+        const selected = await hostRequest('agent.sessions.deliveryModel', modelId ? { modelId } : {}, signal) as { id: string; config: ProviderConfig }
+        const embedding = await hostRequest('agent.memory.resolveEmbedding', {}, signal) as RagQueryEmbeddingSettings | null
+        return { selected, runtime: await createRunRuntime(row.id, selected.config, embedding ?? undefined, true, undefined, selected.id, undefined, true) }
+      })().catch(() => null)
+      if (!prepared) { signal.throwIfAborted(); continue }
+      const { selected, runtime: { agent, drainReflections } } = prepared
+      try {
+        const admitted = await db.transaction().execute(async tx => {
+          signal.throwIfAborted()
+          const lock = await sql`UPDATE conversation_sessions AS s SET execution_state=execution_state
+            WHERE id=${row.id} AND user_id=${owner} AND execution_state='idle' AND active_run_id IS NULL
+              AND ${desktopSessionDeliveryTarget} RETURNING id`.execute(tx)
+          if (!lock.rows.length) return false
+          const receipt = await sql`UPDATE conversation_session_send_receipts SET dispatch='started'
+            WHERE target_session_id=${row.id} AND target_run_id=${row.run_id} AND dispatch='queued'
+            RETURNING message_id`.execute(tx)
+          if (!receipt.rows.length) return false
+          await registerSqliteAgentRun(tx, identity, row.message_id, row.seq, databaseTime(nowUtc(), 'sqlite'))
+          await sql`INSERT INTO desktop_agent_run_models(user_id,session_id,run_id,model_id)
+            VALUES(${owner},${row.id},${row.run_id},${selected.id})`.execute(tx)
+          return true
+        })
+        if (!admitted) { await agent.close(); continue }
+      } catch (error) { await agent.close(); throw error }
+      const done = (async () => {
+        try {
+          for await (const _event of agent.harness.start(identity)) notify(row.id, row.run_id)
+          await drainReflections()
+        } catch (error) {
+          await settleStoppedSqliteAgentRun(db, databasePath, identity)
+          throw error
+        } finally {
+          try { await agent.close() }
+          finally {
+            if (running.get(row.id)?.runId === row.run_id) running.delete(row.id)
+            notify(row.id, row.run_id)
+          }
+        }
+      })()
+      running.set(row.id, { runId: row.run_id, cancel: () => agent.service.cancel(ownerId, row.id), done })
+      runTasks.add(done)
+      void done.finally(() => runTasks.delete(done)).catch(() => {})
+      notify(row.id, row.run_id)
+    }
+    return rows.length > 0
+  }
+
   return {
-    resumeCheckpoint, startBackgroundWake,
+    resumeCheckpoint, startBackgroundWake, drainSessionDeliveries, requeueUnstartedSessionDeliveries,
     async start(sessionId: number, text: string, clientId: string, config: ProviderConfig, embedding?: RagQueryEmbeddingSettings, interactive = false, modelId?: string,
       attachments: string[] = [], references: DesktopAgentChatReference[] = [], queueClaim?: { key: number; token: string }, locale?: string,
       groupSender?: DesktopGroupSender, resumePassiveMessage = false, quotedText?: string) {

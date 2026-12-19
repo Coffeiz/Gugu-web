@@ -43,7 +43,12 @@ test('空库统一迁移只读检查、整体回滚、串行落库并拒绝结�
     ])
     await pool.query('ALTER TABLE conversation_sessions DROP COLUMN model_id')
     await assert.rejects(migratePostgres(pool, 'check'), { code: 'incompatible', revision: '0000_baseline' })
+    // 回退 0072 及之后的账本时同步移除它们在基线表上新增的列与自建表，保持账本与结构一致。
     await pool.query(`ALTER TABLE scheduled_tasks DROP COLUMN model_id;
+      ALTER TABLE projects DROP COLUMN IF EXISTS contact_id;
+      ALTER TABLE calendar_events DROP COLUMN IF EXISTS contact_id;
+      ALTER TABLE conversation_messages DROP COLUMN IF EXISTS origin;
+      DROP TABLE IF EXISTS conversation_session_send_receipts;
       DELETE FROM gugu_schema_migrations WHERE revision >= '0072_scheduled_task_model'`)
     assert.equal(await migratePostgres(pool, 'check'), 'pending')
     assert.equal(await migratePostgres(pool, 'apply'), 'applied')

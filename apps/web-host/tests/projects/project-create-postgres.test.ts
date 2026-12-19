@@ -22,13 +22,25 @@ test('PostgreSQL 项目创建在单事务内持久化项目与 Undo，并支持 
   const coreRuntime = await createPostgresRuntime({ url: databaseUrl!, schema })
   const events: unknown[] = []
   try {
+await pool.query(`
+      CREATE TABLE clients (
+        id serial PRIMARY KEY,
+        user_id uuid NOT NULL,
+        name varchar(200) NOT NULL,
+        contact varchar(200),
+        email varchar(300),
+        phone varchar(50),
+        notes text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+`)
     await pool.query(`
       CREATE TABLE projects (
         id serial PRIMARY KEY,
         user_id uuid NOT NULL,
         name varchar(200) NOT NULL,
         summary varchar(200),
-        contact_name varchar(200),
+        contact_name varchar, contact_id integer,
         status varchar(20) NOT NULL,
         start_date varchar(10),
         deadline varchar(10),

@@ -32,9 +32,21 @@ test('PostgreSQL 项目删除/恢复在无 files 与 folders 表时原子更新�
   const projectPayloads: unknown[] = []
   const stamp = new Date().toISOString()
   try {
+await pool.query(`
+      CREATE TABLE clients (
+        id serial PRIMARY KEY,
+        user_id uuid NOT NULL,
+        name varchar(200) NOT NULL,
+        contact varchar(200),
+        email varchar(300),
+        phone varchar(50),
+        notes text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+`)
     await pool.query(`CREATE TABLE projects (
       id serial PRIMARY KEY, user_id uuid NOT NULL, name varchar(200) NOT NULL,
-      summary varchar(200), contact_name varchar(200), status varchar(20) NOT NULL,
+      summary varchar(200), contact_name varchar, contact_id integer, status varchar(20) NOT NULL,
       start_date varchar(10), deadline varchar(10), color varchar(300) NOT NULL,
       progress integer NOT NULL, stages_json text NOT NULL, current_stage varchar(100),
       priority varchar(20), version integer NOT NULL, archived boolean NOT NULL,
@@ -44,7 +56,7 @@ test('PostgreSQL 项目删除/恢复在无 files 与 folders 表时原子更新�
     await pool.query(`CREATE TABLE calendar_events (
       id serial PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL,
       date varchar(10) NOT NULL, time varchar(5), end_time varchar(5), type varchar(50) NOT NULL,
-      contact_name varchar(200), project_id integer, description text, version integer NOT NULL,
+      contact_name varchar, contact_id integer, project_id integer, description text, version integer NOT NULL,
       deleted_at timestamptz
     )`)
     await pool.query(`CREATE TABLE scheduled_tasks (

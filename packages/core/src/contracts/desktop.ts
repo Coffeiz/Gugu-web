@@ -393,8 +393,9 @@ export type DesktopReply<T> =
       ok: false
       error: { code: string; message: string; operationId?: string }
     }
-export interface DesktopAgentSession { id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
+export interface DesktopAgentSession { executionPhase?: 'idle' | 'running' | 'waiting_confirmation'; id: number; title: string; updatedAt: string; source?: string; chatType?: string; workspaceName?: string | null; isRunning?: boolean; lastAssistantId?: number; goalActive?: boolean; goalStatus?: 'active' | 'paused' | null }
 export interface DesktopAgentMessage {
+  agentMessage?: { from_session_id: number; from_session_title: string; from_message_id: number | null; sent_at: string | null }
   id: number
   role: 'user' | 'assistant'
   text: string

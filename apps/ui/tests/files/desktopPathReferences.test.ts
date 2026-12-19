@@ -14,7 +14,7 @@ it('只有手动重连会在桌面目录请求中带上重连标记', async () =
 
 it('桌面相对引用校验源文件并限制在所属目录根内', async () => {
   request.mockImplementation(async (input: { action: string; path: string }) => {
-    if (input.action === 'reference') return { id: 'path-source' }
+    if (input.action === 'reference') return { id: 'personal/笔记/计划.md' }
     if (input.action === 'list' && input.path === '笔记') return [{ name: '图.png', relativePath: '笔记/图.png', kind: 'file' }]
     return []
   })

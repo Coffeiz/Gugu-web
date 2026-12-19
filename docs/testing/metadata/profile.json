@@ -62,5 +62,21 @@
     "productionEntry": "desktopPreferencesAccess",
     "keyBehavior": "网关保活默认开启，修改经本机接口持久保存且重新挂载恢复",
     "ci": "frontend"
+  },
+  "apps/ui/tests/profile/DesktopAccountProfile.test.ts": {
+    "domain": "profile",
+    "layer": "L0",
+    "owner": "apps/ui/src/desktop/account/index.vue",
+    "productionEntry": "桌面账号资料面板",
+    "keyBehavior": "个人资料可编辑昵称并去除首尾空格；托管账号显示会员积分，自部署账号显示服务器地址",
+    "ci": "frontend"
+  },
+  "apps/ui/tests/profile/ProfileNotificationsPane.test.ts": {
+    "domain": "notifications",
+    "layer": "L0",
+    "owner": "apps/ui/src/shared/components/common/profile/ProfileNotificationsPane.vue",
+    "productionEntry": "资料页通知设置",
+    "keyBehavior": "主动打开才申请通知权限，拒绝后保持关闭且邮件订阅独立更新；后台静音可通知且通知不含消息内容，重复完成不再弹出，账号切换后旧点击失效；工作台只显示站内通知开关，前台不弹系统横幅",
+    "ci": "frontend"
   }
 }

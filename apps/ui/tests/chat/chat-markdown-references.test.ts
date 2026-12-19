@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
+import { encodeFileReferenceId } from '@gugu/core/file-reference'
 import { createApp, effectScope, h, nextTick, reactive, shallowRef } from 'vue'
 import { createPinia } from 'pinia'
 import { i18n } from '@/i18n'
@@ -359,7 +360,7 @@ it('联网来源忽略带凭据和非网页协议的地址', () => {
 })
 
 it('文件夹链接按内联胶囊和独立文件夹卡片渲染', () => {
-  const href = 'gugu://open-object/folder/path-' + btoa(JSON.stringify({ directoryId: 'personal', relativePath: 'reference', identity: '1.2.3' })).replace(/=+$/u, '')
+  const href = 'gugu://open-object/folder/personal/reference'
   const host = document.createElement('div')
   host.innerHTML = renderChatMd('打开 [参考目录](' + href + ') 查看。\n\n[参考目录](' + href + ')')
   const links = host.querySelectorAll('a')
@@ -393,7 +394,7 @@ it('独立对象链接使用统一卡片，连续两张同组，句内和表格�
 })
 
 it('独立文件卡显示路径中的文件名和扩展名', () => {
-  const reference = `path-${btoa(JSON.stringify({ directoryId: 'personal', relativePath: 'docs/example.pdf', identity: '1.2.3' })).replace(/=+$/, '')}`
+  const reference = encodeFileReferenceId({ directoryId: 'personal', relativePath: 'docs/example.pdf' })
   const host = document.createElement('div')
   host.innerHTML = sanitizeChatHtml(renderChatMd(`[打开](gugu://open-object/file/${reference})`))
   const link = host.querySelector('a.chat-object-card')
@@ -404,8 +405,8 @@ it('独立文件卡显示路径中的文件名和扩展名', () => {
 })
 
 it('文件卡按引用读取文件总大小，显示所在文件夹', async () => {
-  const file = { directoryId: 'personal' as const, relativePath: 'docs/example.clip', identity: '1.2.3' }
-  const reference = `path-${btoa(JSON.stringify(file)).replace(/=+$/, '')}`
+  const file = { directoryId: 'personal' as const, relativePath: 'docs/example.clip' }
+  const reference = encodeFileReferenceId(file)
   const contentUrl = vi.fn(() => '/synthetic-file')
   const fetchFile = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, {
     status: 206, headers: { 'Content-Range': 'bytes 0-0/2097152' },
@@ -507,7 +508,7 @@ it('文件技能链接保持目录标识并显示为可打开卡片', () => {
 })
 
 it('聊天历史里的独立裸地址显示卡片，行内和代码内容保持原文', () => {
-  const file = `path-${btoa(JSON.stringify({ directoryId: 'personal', relativePath: 'docs/example.pdf', identity: '1.2.3' })).replace(/=+$/, '')}`
+  const file = encodeFileReferenceId({ directoryId: 'personal', relativePath: 'docs/example.pdf' })
   const project = 'gugu://open-object/project/2'
   const markdown = [
     '下面每个链接单独一行：', '', `gugu://open-object/file/${file}`, '',

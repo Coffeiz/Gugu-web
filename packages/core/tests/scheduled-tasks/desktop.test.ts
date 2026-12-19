@@ -7,10 +7,11 @@ import { sql } from 'kysely'
 import { dataContext } from '../../src/contracts/index.js'
 import { initializeSqlite, openSqliteRuntime } from '../../src/data/sqlite.js'
 import type { Database } from '../../src/data/schema.js'
-import { desktopScheduleImConnection, desktopScheduleImReminderVersion, type DesktopScheduleImTarget } from '../../src/runtime/desktop-schedules/desktop-im.js'
-import { readDesktopScheduledGroups } from '../../src/runtime/desktop-schedules/desktop-group-targets.js'
+import { desktopScheduleImConnection, desktopScheduleImReminderVersion, type DesktopScheduleImTarget } from '../../src/tasks/desktop-im.js'
+import { readDesktopScheduledGroups } from '../../src/tasks/desktop-group-targets.js'
 import { admitDesktopImEvent, prepareDesktopImEvent } from '../../src/im/desktop-inbox.js'
-import { desktopScheduledTasks } from '../../src/runtime/desktop-schedules/desktop.js'
+import { createKyselyRepeatingTaskRepository } from '../../src/tasks/schedule-storage.js'
+import { desktopScheduledTasks } from '../../src/tasks/desktop.js'
 
 it('桌面定时提醒使用同一 SQLite 事务写入，且一次性提醒只认领一次', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gugu-local-schedules-'))
@@ -93,4 +94,32 @@ it('桌面定时提醒使用同一 SQLite 事务写入，且一次性提醒只�
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('桌面执行结束时刻的一轮并保留仍在投递的任务', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'gugu-schedule-expiry-'))
+  const path = join(root, 'core.db')
+  const end = Date.parse('2027-01-05T12:00:00Z')
+  try {
+    await initializeSqlite(path)
+    const { runtime, ownerId } = await openSqliteRuntime(path)
+    try {
+      const service = desktopScheduledTasks(runtime.db, ownerId)
+      const task = await service.create({
+        name: '到期提醒', schedule_kind: 'cron', cron: '* * * * *',
+        start_at: '2027-01-05T11:59:30Z', end_at: new Date(end).toISOString(), channels: ['web'],
+      })
+      const repeating = createKyselyRepeatingTaskRepository(runtime.db, 'sqlite')
+      const [stored] = await repeating.list(end - 1)
+      expect(await repeating.isCurrent(stored!, end)).toBe(true)
+      expect(await repeating.isCurrent(stored!, end + 1)).toBe(false)
+      expect(await repeating.markStarted(stored!, end + 500, end)).toBe(true)
+      await sql`UPDATE scheduled_tasks SET last_run_at=NULL WHERE id=${task.id}`.execute(runtime.db)
+      expect(await service.claim(end + 5_000)).toEqual([expect.objectContaining({ id: task.id })])
+      expect(await service.claim(end + 10_000)).toEqual([])
+      expect(await service.cleanupEnded(end + 121_000, new Set([task.id]))).toBe(0)
+      expect(await service.cleanupEnded(end + 121_000, new Set())).toBe(1)
+      await expect(service.get(task.id)).rejects.toMatchObject({ code: 'not_found' })
+    } finally { await runtime.close() }
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

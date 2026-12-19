@@ -62,6 +62,7 @@ export function startLocalReminders(host: IpcHost, onChanged: () => void, onErro
       }
       const completed = await Promise.allSettled(deliveries)
       const failed = completed.find(result => result.status === 'rejected')
+      if (active && await host.request<number>('schedules.cleanupEnded') && active) onChanged()
       if (failed) throw failed.reason
       reportedError = false
     } catch (error) {

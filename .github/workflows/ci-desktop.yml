@@ -69,6 +69,8 @@ jobs:
         env:
           GUGU_MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
           GUGU_RELEASE_API_ORIGIN: ${{ vars.GUGU_RELEASE_API_ORIGIN }}
+          # 未设置时回落到 apps/desktop/config/origins.json 的 official 段。
+          GUGU_CLOUD_ORIGIN: ${{ vars.GUGU_CLOUD_ORIGIN }}
         run: pnpm --dir apps/desktop build ${{ !inputs.installers && '--dir' || '' }}
       - name: 检查 Windows 安装器直接解压应用文件
         if: inputs.installers && runner.os == 'Windows'

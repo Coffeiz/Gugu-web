@@ -34,6 +34,7 @@ import { desktopAgentAttachmentHandlers } from '../src/main/agent/attachments.js
 import { DesktopLifecycle } from '../src/main/lifecycle.js'
 import { desktopAgentToolPolicy } from '../src/main/agent/tool-policy.js'
 import { PRIVATE_REFLECTION_IDLE_SECONDS } from '#core-source/agent/memory/reflection/window.js'
+import { closeHttpServer } from './support/http-server.js'
 
 const desktopAgentRuntimeModule = fileURLToPath(new URL('../.tools/agent/runtime.mjs', import.meta.url))
 function launchCoreHost(node: string, entry: string, database: string, manifest?: Parameters<typeof CoreHost.launch>[3],
@@ -925,7 +926,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
             const first = webReadRound++ === 0
             const tool = searchScenario === 'http-get' ? 'http_get' : 'web_download'
             const delta = first ? { tool_calls: [{ index: 0, id: 'desktop-http-get', type: 'function', function: {
-              name: tool, arguments: JSON.stringify({ url: 'http://127.0.0.1/',
+              name: tool, arguments: JSON.stringify({ url: 'http://127.0.0.1:1/',
                 ...(tool === 'web_download' && downloadProxy !== undefined ? { use_proxy: downloadProxy } : {}) }),
             } }] } : { content: '已处理网页读取结果' }
             response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
@@ -1029,9 +1030,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(upload).toMatchObject({ ok: true, result: { attach_id: expect.stringMatching(/^[0-9a-f]{32}$/) } })
       const queuedAttachment = (upload as { result: { attach_id: string } }).result
       const attachId = queuedAttachment.attach_id
-      const reference = { type: 'file', id: `path-${Buffer.from(JSON.stringify({
-        relativePath: 'notes.txt', identity: '1.2.3',
-      })).toString('base64url')}`, label: '本机路径引用' }
+      const reference = { type: 'file', id: 'personal/notes.txt', label: '本机路径引用' }
       await queue({
         action: 'queue', queueAction: 'patch', queueId, sessionId: session.id,
         items: [{ key: 1, text: queuedText, modelId: queuedModelId, attachments: [queuedAttachment], references: [reference] }], removedKeys: [], operationId: randomUUID(),
@@ -1232,7 +1231,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         (event: DesktopAgentChatEvent) => webReadEvents.push(event))
       expect(webReadEvents).toContainEqual(expect.objectContaining({ type: 'projected',
         event: expect.objectContaining({ type: 'tool_done', name: 'http_get' }) }))
-      expect(providerBodies[webReadRequestIndex + 1]).toContain('目标地址或请求未通过公网访问校验')
+      expect(providerBodies[webReadRequestIndex + 1]).toContain('无法连接目标网站或连接中断')
 
       searchScenario = 'web-download'
       webReadRound = 0
@@ -1529,7 +1528,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       })
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    onTestFinished(() => new Promise<void>(resolve => server.close(() => resolve())))
+    onTestFinished(() => closeHttpServer(server))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const config = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`, model: 'synthetic' }
@@ -1711,7 +1710,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     } finally {
       release()
       await host.close()
-      await new Promise<void>(resolve => { server.close(() => resolve()) })
+      await closeHttpServer(server)
     }
   }, 15_000)
 
@@ -1790,7 +1789,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(writes).toBe(1)
     } finally {
       await host.close()
-      if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()))
+      if (server.listening) await closeHttpServer(server)
     }
   })
 
@@ -1981,6 +1980,8 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         currentStage: 's0',
         stages: [{ key: 's0', label: '制作', todos: [{ id: 't1', text: '整理', done: false }] }],
       }
+      // 项目关联的联系人必须先存在，避免出现无法追溯的客户名。
+      await ipc['gugu:clients:create']!({ name: '小北' })
       const project = await ipc['gugu:projects:board:create']!(fields, operationId) as { id: number; version: number }
       projectId = project.id
       expect(await ipc['gugu:projects:board:create']!(fields, operationId)).toEqual(project)
@@ -2345,7 +2346,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    onTestFinished(() => new Promise<void>(resolve => server.close(() => resolve())))
+    onTestFinished(() => closeHttpServer(server))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const model = {
@@ -2447,7 +2448,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       })
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    onTestFinished(() => new Promise<void>(resolve => server.close(() => resolve())))
+    onTestFinished(() => closeHttpServer(server))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('合成 Provider 未监听')
     const config = { provider: 'local', api_format: 'openai', base_url: `http://127.0.0.1:${address.port}/v1`, model: 'synthetic', api_key: '' }

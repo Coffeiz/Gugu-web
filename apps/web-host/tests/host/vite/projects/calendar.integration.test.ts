@@ -57,7 +57,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 完成项目、日历与正文
   await pool.query(`
     CREATE TABLE projects (
       id serial PRIMARY KEY, user_id uuid NOT NULL, name varchar(200) NOT NULL,
-      summary varchar(200), contact_name varchar(200), status varchar(20) NOT NULL,
+      summary varchar(200), contact_name varchar, contact_id integer, status varchar(20) NOT NULL,
       start_date varchar(10), deadline varchar(10), color varchar(300) NOT NULL,
       progress integer NOT NULL, stages_json text NOT NULL, current_stage varchar(100),
       priority varchar(20), version integer NOT NULL, archived boolean NOT NULL,
@@ -76,7 +76,7 @@ test('Vite→Node Host→随机 PostgreSQL schema 完成项目、日历与正文
     CREATE TABLE calendar_events (
       id serial PRIMARY KEY, user_id uuid NOT NULL, title varchar(300) NOT NULL,
       date varchar(10) NOT NULL, time varchar(5), end_time varchar(5), type varchar(50) NOT NULL,
-      contact_name varchar(200), project_id integer, description text, version integer NOT NULL,
+      contact_name varchar, contact_id integer, project_id integer, description text, version integer NOT NULL,
       created_at timestamptz NOT NULL, deleted_at timestamptz,
       idempotency_key varchar(64), idempotency_fingerprint varchar(64),
       CONSTRAINT uq_calendar_events_user_idempotency_key UNIQUE(user_id, idempotency_key)

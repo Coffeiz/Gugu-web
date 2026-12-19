@@ -1,3 +1,4 @@
+import { conversationMessageOrigin } from '../migrations/0079_conversation_message_origin.js'
 import { contactLinks } from '../migrations/0076_contact_links.js'
 import type SQLite from 'better-sqlite3'
 import { DatabaseError } from '../shared/error.js'
@@ -70,7 +71,7 @@ function indexColumns(db: SQLite.Database, name: string, expected: string[]): bo
     .map(column => column.name)
   return JSON.stringify(actual) === JSON.stringify(expected)
 }
-function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean): void {
+function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean, hasMessageOrigin: boolean): void {
   const Driver = db.constructor as typeof SQLite
   const expected = new Driver(':memory:')
   try {
@@ -78,6 +79,8 @@ function validateAgentSchema(db: SQLite.Database, hasScheduledTaskModel: boolean
     expected.exec(SQLITE_AGENT_SCHEMA)
     if (hasScheduledTaskModel)
       expected.exec('ALTER TABLE "conversation_sessions" ADD COLUMN "model_id" text')
+    if (hasMessageOrigin)
+      expected.exec('ALTER TABLE "conversation_messages" ADD COLUMN "origin" text')
     const objects = expected.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name <> 'core_runtime_meta' ORDER BY type,name").all() as { type: string; name: string; sql: string }[]
     const lookup = db.prepare('SELECT sql FROM sqlite_master WHERE type=? AND name=?')
     for (const object of objects) {
@@ -198,7 +201,9 @@ export function validateSqliteBaseline(db: SQLite.Database): { owner: string; ve
   uniqueColumns(db, 'mind_nodes', ['user_id', 'ref_type', 'ref_id'])
   const hasScheduledTaskModel = tables.includes('gugu_logical_migrations')
     && Boolean(db.prepare('SELECT 1 FROM gugu_logical_migrations WHERE id=?').get(scheduledTaskModel.id))
-  validateAgentSchema(db, hasScheduledTaskModel)
+  const hasMessageOrigin = tables.includes('gugu_logical_migrations')
+    && Boolean(db.prepare('SELECT 1 FROM gugu_logical_migrations WHERE id=?').get(conversationMessageOrigin.id))
+  validateAgentSchema(db, hasScheduledTaskModel, hasMessageOrigin)
   {
     matchColumns(db, 'mind_maps', MIND_CANVAS_COLUMNS)
     const keys = db.pragma('foreign_key_list(mind_maps)') as { table: string; from: string; to: string; on_delete: string }[]

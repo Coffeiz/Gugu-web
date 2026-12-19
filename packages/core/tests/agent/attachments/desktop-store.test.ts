@@ -125,7 +125,17 @@ it('升级旧附件表保留记录和字节，拒绝再写旧路径', async () =
       const { sql: schema } = old.prepare("SELECT sql FROM sqlite_schema WHERE name='chat_attachments'").get() as { sql: string }
       old.exec('DROP TABLE chat_attachments')
       old.exec(schema.replace('.chat_attachments/', 'agent-attachments/'))
-      old.prepare("DELETE FROM gugu_logical_migrations WHERE id='0074_desktop_chat_attachment_directory'").run()
+      // 从 0074 起重放后续迁移，新增的表、触发器和列一并还原成旧库状态。
+      old.prepare("DELETE FROM gugu_logical_migrations WHERE id >= '0074_desktop_chat_attachment_directory'").run()
+      old.exec('DROP TRIGGER IF EXISTS desktop_contact_insert')
+      old.exec('DROP TRIGGER IF EXISTS desktop_contact_update')
+      old.exec('DROP TRIGGER IF EXISTS desktop_contact_delete')
+      old.exec('DROP TABLE IF EXISTS desktop_contact_clock')
+      old.exec('DROP TABLE IF EXISTS desktop_contact_sync')
+      old.exec('DROP TABLE IF EXISTS conversation_session_send_receipts')
+      old.exec('ALTER TABLE conversation_messages DROP COLUMN origin')
+      old.exec('ALTER TABLE projects DROP COLUMN contact_id')
+      old.exec('ALTER TABLE calendar_events DROP COLUMN contact_id')
       old.prepare(`INSERT INTO chat_attachments(attach_id,user_id,storage_key,name,ext,kind,size,state,created_at)
         VALUES (?,?,?,'旧附件','txt','text',0,'draft','2026-01-01')`).run(id, owner, `agent-attachments/${id}`)
     } finally { old.close() }

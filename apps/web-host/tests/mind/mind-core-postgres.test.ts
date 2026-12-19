@@ -57,12 +57,12 @@ test('PG 画布文件节点按路径引用去重并拒绝数字文件 ID', { ski
     await pool.query(tablesSql('postgres').mindNodes)
     const creator = createMindRefNodeCreator(createSqlMindRefNodeCreateRuntime(runtime.db, 'postgres',
       async () => {}, undefined, undefined, async (candidate, id) =>
-        candidate === owner && id === 'path-owned' ? { label: '资料.md' } : null))
+        candidate === owner && id === 'personal/资料.md' ? { label: '资料.md' } : null))
     const metadata = { undoContextId: null, clientId: null, mutationId: null }
-    const input = { refType: 'file', refId: 'path-owned' }
+    const input = { refType: 'file', refId: 'personal/资料.md' }
     const [first, second] = await Promise.all([creator.create(owner, input, metadata), creator.create(owner, input, metadata)])
     assert.equal(first.id, second.id)
-    assert.deepEqual(first.refSnapshot, { fileReferenceId: 'path-owned' })
+    assert.deepEqual(first.refSnapshot, { fileReferenceId: 'personal/资料.md' })
     await assert.rejects(creator.create(owner, { refType: 'file', refId: 42 }, metadata), /请使用文件路径引用/u)
     await assert.rejects(creator.create(randomUUID(), input, metadata), /引用文件已移动或不可访问/u)
   } finally {

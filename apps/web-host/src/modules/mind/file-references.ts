@@ -1,4 +1,5 @@
 import { CoreError } from '@gugu/core'
+import { decodeFileReferenceId } from '@gugu/core/file-reference'
 import type { Pool } from 'pg'
 import { createDiskFileSearchSources } from '../search/files.js'
 import { createWorkspaceFileReads } from '../workspaces/files.js'
@@ -35,17 +36,14 @@ export function createMindFileReferences(pool: Pool, storageRoot: string, includ
 export function createMindFileReferenceResolver(pool: Pool, storageRoot: string) {
   const files = createWorkspaceFileReads(pool, storageRoot)
   return async (owner: string, id: string) => {
-    if (!/^path-[A-Za-z0-9_-]{1,24000}$/u.test(id)) return null
+    const decoded = decodeFileReferenceId(id)
+    if (!decoded) return null
+    const { directoryId, relativePath } = decoded
+    const directory = typeof directoryId === 'string' && directoryId.startsWith('project:') ? { projectId: Number(directoryId.slice(8)) }
+      : directoryId === 'personal' || typeof directoryId === 'number' ? directoryId : null
+    if (directory === null) return null
     try {
-      const value: unknown = JSON.parse(Buffer.from(id.slice(5), 'base64url').toString('utf8'))
-      if (!value || typeof value !== 'object') return null
-      const { directoryId, relativePath, identity } = value as Record<string, unknown>
-      const project = typeof directoryId === 'string' && /^project:([1-9]\d*)$/u.exec(directoryId)
-      const directory = project ? { projectId: Number(project[1]) }
-        : directoryId === 'personal' || (typeof directoryId === 'number' && Number.isSafeInteger(directoryId) && directoryId > 0) ? directoryId : null
-      if (directory === null || typeof relativePath !== 'string' || typeof identity !== 'string'
-        || !/^\d{1,32}\.\d{1,32}\.\d{1,32}$/u.test(identity)) return null
-      return await files.reference(owner, directory, relativePath, identity)
+      return await files.reference(owner, directory, relativePath)
     } catch (error) {
       if (error instanceof SyntaxError || (error instanceof CoreError && ['not_found', 'forbidden', 'invalid_request'].includes(error.code))) return null
       throw error

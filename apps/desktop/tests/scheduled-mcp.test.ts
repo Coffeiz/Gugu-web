@@ -6,7 +6,7 @@ import { initializeSqlite, openSqliteRuntime } from '../../../packages/core/src/
 import { createDesktopMcpAgentRuntime } from '../../../packages/core/src/mcp/desktop-agent-runtime.js'
 import { createDesktopMcpCrypto } from '../../../packages/core/src/mcp/desktop-crypto.js'
 import { desktopMcp } from '../../../packages/core/src/runtime/desktop-resources.js'
-import { desktopScheduledTasks } from '../../../packages/core/src/runtime/desktop-schedules/desktop.js'
+import { desktopScheduledTasks } from '../../../packages/core/src/tasks/desktop.js'
 import { createScheduledMcpToolResources, createScheduledTaskRunToolPorts } from '../../../packages/core/src/agent/scenes/task/index.js'
 import { createKyselyScheduledTaskExecutionReader } from '../../../packages/core/src/tasks/run-now-read.js'
 

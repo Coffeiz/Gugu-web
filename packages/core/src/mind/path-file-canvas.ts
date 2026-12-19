@@ -1,5 +1,6 @@
 import { sql, type Transaction } from 'kysely'
 import { CoreError, dataContext } from '../contracts/index.js'
+import { isFileReferenceId } from '../contracts/file-reference.js'
 import { databaseTime, nowUtc, type Clock } from '../data/codec.js'
 import type { Backend } from '../data/repositories.js'
 import type { Database } from '../data/schema.js'
@@ -9,7 +10,7 @@ export async function createPathFileCanvasNode(
   tx: Transaction<Database>, backend: Backend, ownerId: string, value: unknown, clock: Clock = nowUtc,
 ) {
   if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string'
-    || !/^(path|drop)-[A-Za-z0-9_-]{1,24000}$/u.test(value.id)
+    || !isFileReferenceId(value.id)
     || !('label' in value) || typeof value.label !== 'string' || !value.label || [...value.label].length > 255)
     throw new CoreError('invalid_request', '画布文件引用无效')
   const canonical = dataContext(ownerId).ownerId

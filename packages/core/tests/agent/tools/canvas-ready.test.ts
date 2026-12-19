@@ -17,7 +17,7 @@ const identity=()=>({ownerId:owner,sessionId:'1',runId:'canvas-ready'})
 const scope=()=>({identity:identity(),roundId:'round',signal:new AbortController().signal,resolution:null,execute:async()=>{throw new Error('不执行进程')}})
 const call=(name:string,input:unknown,id=name)=>({id,name,input})
 const send=(name:string,input:unknown,id=name)=>registry.tools.dispatch(call(name,input,id),scope())
-function mount(){registry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools:[createCanvasCreateTool(createCanvasCreationPort(core,publish)),createCanvasPlaceableSearchTool(createAgentPlaceableSearch(core.db,core.backend,async (candidate,query)=>candidate===owner&&['发布','准备'].includes(query)?[{id:'path-safe',label:'发布资料'}]:[]))]}],authorize:async()=>allowed})}
+function mount(){registry=createToolRegistry({groups:[{id:'canvas',name:'画布',tools:[createCanvasCreateTool(createCanvasCreationPort(core,publish)),createCanvasPlaceableSearchTool(createAgentPlaceableSearch(core.db,core.backend,async (candidate,query)=>candidate===owner&&['发布','准备'].includes(query)?[{id:'personal/发布资料.md',label:'发布资料'}]:[]))]}],authorize:async()=>allowed})}
 beforeEach(async()=>{
   folder=await mkdtemp(join(tmpdir(),'gugu-canvas-ready-'));await initializeSqlite(join(folder,'core.db'))
   const opened=await openSqliteRuntime(join(folder,'core.db'));core=opened.runtime;owner=opened.ownerId;other=randomUUID();allowed=true;publish=vi.fn(async()=>{})
@@ -61,7 +61,7 @@ it('候选按项目/文件/活动分组探测并保留分页count和墓碑标记
   await sql`INSERT INTO mind_canvas_items(user_id,canvas_id,node_id,x,y,z,collapsed,data_json,created_at,updated_at,deleted_at) VALUES(${key},1,${node.id},0,0,0,0,'{}',${stamp},${stamp},${stamp})`.execute(core.db)
   const before=(await sql`SELECT count(*) n FROM mind_nodes`.execute(core.db)).rows
   expect(await send('canvas_search_placeable',{query:'发布',canvas_id:1,limit:1})).toMatchObject({value:{count:2,truncated:true,matches:[{ref_type:'project',ref_id:project.id,node_id:node.id,already_placed:true,canvas_item_id:1}]}})
-  expect(await send('canvas_search_placeable',{queries:['发布','发布'],canvas_id:1,offset:1,limit:2})).toMatchObject({value:{queries:['发布'],count:3,truncated:false,matches:[{ref_type:'file',ref_id:'path-safe'},{ref_type:'event',ref_id:1}]}})
+  expect(await send('canvas_search_placeable',{queries:['发布','发布'],canvas_id:1,offset:1,limit:2})).toMatchObject({value:{queries:['发布'],count:3,truncated:false,matches:[{ref_type:'file',ref_id:'personal/发布资料.md'},{ref_type:'event',ref_id:1}]}})
   expect(await send('canvas_search_placeable',{queries:['发布','准备'],mode:'AND',types:['file']})).toMatchObject({value:{count:1,matches:[{ref_type:'file'}]}})
   expect(await send('canvas_search_placeable',{query:'发布',canvas_id:999})).toMatchObject({successful:false,value:{error:'画布不存在'}})
   expect(await send('canvas_search_placeable',{})).toMatchObject({successful:false,value:{error:'需要提供搜索关键词 query 或 queries'}})

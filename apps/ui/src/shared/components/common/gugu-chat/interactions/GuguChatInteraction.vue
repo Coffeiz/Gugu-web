@@ -1,5 +1,5 @@
 <template>
-  <div class="interaction-bubble" :class="{ 'is-choice': isChoice, 'is-multiple-choice': isMultiple, 'has-question-batch': msg.interaction?.questions?.length && !resolved && !expired }">
+  <div class="interaction-bubble" :class="{ 'is-choice': isChoice, 'is-multiple-choice': isMultiple, 'is-resolved': resolved, 'has-question-batch': msg.interaction?.questions?.length && !resolved && !expired }">
     <div class="interaction-title">
       <span v-if="isChoice" class="interaction-choice-icon"><Icon name="action.list" :size="15" /></span>
       <span>{{ msg.interaction?.title || t('chatUi.confirmRequired') }}</span>
@@ -425,6 +425,10 @@ onBeforeUnmount(() => { if (expiryTimer) clearTimeout(expiryTimer) })
 .interaction-response { margin-top: 8px; padding: 7px 9px; border-radius: var(--control-radius); background: var(--surface-soft); color: var(--content-secondary); font-size: var(--font-size-sm); white-space: pre-wrap; }
 .interaction-resolved { margin-top: 8px; color: var(--content-tertiary); font-size: var(--font-size-xs); }
 .interaction-confirmation-feedback { display: flex; align-items: center; min-height: 34px; margin-top: 0; }
+/* 已确认后只剩一行结果文字：收起按钮行高度和上下留白，避免卡片底部大片空白。 */
+.interaction-bubble.is-resolved { padding-bottom: 10px; }
+.is-resolved .interaction-actions { margin-top: 8px; padding-top: 8px; }
+.is-resolved .interaction-confirmation-feedback { min-height: 0; }
 </style>
 
 <style scoped src="./interaction-choice.css"></style>

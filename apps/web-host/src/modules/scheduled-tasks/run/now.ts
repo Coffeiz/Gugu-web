@@ -54,8 +54,8 @@ export function createScheduledTaskRunNowRuntime<DB, Artifact>(options: {
     notifyTasksChanged: options.notifyTasksChanged,
     onLeaseRenewError() { /* 只记录固定错误，不记录任务内容或凭据。 */ },
   })
-  async function prepare(ownerId: string, taskId: string, isTrial: boolean, disableRecurring?: RecurringStopExecution<Artifact>['disable']) {
-    const result = await readExecution(ownerId, taskId)
+  async function prepare(ownerId: string, taskId: string, isTrial: boolean, disableRecurring?: RecurringStopExecution<Artifact>['disable'], fireAt?: number) {
+    const result = await readExecution(ownerId, taskId, undefined, false, fireAt)
     if ('error' in result) return result
     const groupScope = await readGroupScope(result.plan)
     if (groupScope === null) return { error: '任务群聊目标不可用，已跳过执行' }

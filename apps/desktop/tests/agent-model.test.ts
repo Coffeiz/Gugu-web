@@ -637,11 +637,12 @@ it('模型列表支持旧版迁移、并发新增、密钥隔离、默认切换�
     expect(toolCard).toMatchObject({ detailsAvailable: true })
     expect(toolCard).not.toHaveProperty('toolResult')
     const { messageId, index } = toolCard.detailSource
-    expect(JSON.stringify(await send({ action: 'toolDetails', id: toolsSession.id, messageId, index }))).toContain('公网访问校验')
+    expect(JSON.stringify(await send({ action: 'toolDetails', id: toolsSession.id, messageId, index }))).toContain('test-model')
     await expect(send({ action: 'toolDetails', id: session.id, messageId, index })).rejects.toMatchObject({ code: 'not_found' })
     expect(toolSchema).toEqual(expect.arrayContaining([expect.objectContaining({ function: expect.objectContaining({ name: 'call_tool' }) })]))
-    expect(JSON.stringify(toolResult)).toContain('input_rejected')
-    expect(JSON.stringify(toolResult)).toContain('公网访问校验')
+    // 桌面主会话允许直连本机地址，回环读取由工具正常返回。
+    expect(JSON.stringify(toolResult)).toContain('test-model')
+    expect(JSON.stringify(toolResult)).not.toContain('input_rejected')
     const auxiliary = auxiliaryModelHandlers(directory, encryption)[DESKTOP_CHANNELS.auxiliaryModel]!
     await auxiliary({ action: 'create', input: { capability: 'embedding', provider: 'local', api_format: 'openai',
       base_url: preset.baseUrl, model: 'synthetic-embedding', value: '', dimensions: 3 } })

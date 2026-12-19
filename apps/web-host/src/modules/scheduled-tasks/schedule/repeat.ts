@@ -1,4 +1,4 @@
-import { createScheduledTaskTimer, dispatchRepeatingFire, type ScheduledFire,
+import { createScheduledTaskTimer, dispatchRepeatingFire, expiredBefore, timerFireToleranceMs, type ScheduledFire,
   type AssertScheduledTaskLease, type ScheduledTaskExecutionCallback, type ScheduledTaskLease } from '@gugu/scheduler'
 import { type RepeatingTask, createKyselyRepeatingTaskRepository, createKyselyScheduledFireReceipts } from '@gugu/core/tasks/schedule-storage'
 import { randomUUID } from 'node:crypto'
@@ -12,7 +12,7 @@ export function createRepeatingTaskWorker<DB>(options: {
   backend: 'postgres' | 'sqlite'
   lease: ScheduledTaskLease
   prepare(ownerId: string, taskId: string, isTrial: false,
-    disableRecurring?: (assertLease?: AssertScheduledTaskLease) => Promise<boolean>): Promise<{ execute: ScheduledTaskExecutionCallback } | { error: string }>
+    disableRecurring?: (assertLease?: AssertScheduledTaskLease) => Promise<boolean>, fireAt?: number): Promise<{ execute: ScheduledTaskExecutionCallback } | { error: string }>
   recurringStopEffects?: TaskFilesystemRevokeEffects
   notifyTasksChanged(ownerId: string): Promise<void>
 }) {
@@ -45,27 +45,27 @@ export function createRepeatingTaskWorker<DB>(options: {
     onError() { console.error('周期任务调度失败') },
     async list() {
       const now = Date.now()
-      try { await collectEnded(now) }
+      try { await collectEnded(expiredBefore(now, timerFireToleranceMs)) }
       catch { console.error('周期任务到期维护失败') }
-      return tasks.list(Date.now())
+      return tasks.list(expiredBefore(now, timerFireToleranceMs))
     },
     async dispatch(fire, task) {
       let execute: ScheduledTaskExecutionCallback | undefined
       await dispatchRepeatingFire({
         fire, owner: randomUUID(), lease, receipts, leaseMs,
         async isCurrent() {
-          if (!await tasks.isCurrent(task, Date.now())) return false
+          if (!await tasks.isCurrent(task, fire.fireAt)) return false
           const effects = options.recurringStopEffects
           const disable = task.eventId === null && effects
             ? (assertLease?: AssertScheduledTaskLease) => tasks.stopAfterRun(task, effects, assertLease)
             : undefined
-          const plan = await options.prepare(task.userId, task.id, false, disable)
+          const plan = await options.prepare(task.userId, task.id, false, disable, fire.fireAt)
           if ('error' in plan) return false
           execute = plan.execute
           return true
         },
         async execute(assertLease) {
-          if (!execute || !await tasks.markStarted(task, Date.now())) throw new Error('周期任务计划已变更')
+          if (!execute || !await tasks.markStarted(task, Date.now(), fire.fireAt)) throw new Error('周期任务计划已变更')
           await execute(assertLease)
         },
       })

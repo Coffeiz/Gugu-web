@@ -1,9 +1,10 @@
 import { sql, type Kysely } from 'kysely'
-import { CoreError } from '../../contracts/index.js'
-import { databaseTime, uuid } from '../../data/codec.js'
-import { object, onlyFields, safeInteger } from '../../shared/values.js'
-import { nextRepeatingFire, scheduleTimestamp, validateTaskCron } from '@gugu/scheduler'
-import { createKyselyScheduledTaskReader, projectScheduledTaskForWeb, type ScheduledTaskListRow } from '../../tasks/task-list.js'
+import { CoreError } from '../contracts/index.js'
+import { databaseTime, uuid } from '../data/codec.js'
+import { object, onlyFields, safeInteger } from '../shared/values.js'
+import { nextClaimableRepeatingFire, localClaimWindowMs, expiredBefore, scheduleTimestamp, validateTaskCron } from '@gugu/scheduler'
+import { createKyselyScheduledTaskReader, projectScheduledTaskForWeb, type ScheduledTaskListRow } from './task-list.js'
+import { createKyselyRepeatingTaskRepository } from './schedule-storage.js'
 import { desktopScheduleImDeliveryTargets, desktopScheduleImReminderVersion, readDesktopScheduleImTargets, type DesktopScheduleImTarget } from './desktop-im.js'
 import { createScheduledTask, normalizeScheduledTaskTools, updateScheduledTask, type ScheduledTaskCreateInput } from '@gugu/scheduler/tasks'
 
@@ -82,7 +83,7 @@ export function desktopScheduledTasks<DB>(db: Kysely<DB>, ownerId: string) {
         AND event_id IS NULL AND execution_mode='instruction' AND name=${task.name} AND payload=${task.payload}
         AND channels=${task.channels.join(',')}
         AND json(delivery_targets) IS json(${task.delivery_targets == null ? null : JSON.stringify(task.delivery_targets)})
-        AND (end_at IS NULL OR end_at>=${sqliteTime(new Date(fireAt ?? Date.now()).toISOString())})
+        AND (end_at IS NULL OR end_at>=${sqliteTime(new Date(fireAt === undefined ? Date.now() : fireAt - localClaimWindowMs).toISOString())})
         AND (${stamp} IS NULL OR last_run_at=${stamp} AND (enabled=1 OR schedule_kind='once'))`.execute(db)
       if (!rows.length) throw new CoreError('conflict', '定时任务已变更、停止或过期')
     },
@@ -163,6 +164,15 @@ export function desktopScheduledTasks<DB>(db: Kysely<DB>, ownerId: string) {
       await sql`DELETE FROM scheduled_tasks WHERE id=${id} AND user_id=${key} AND event_id IS ${eventId}`.execute(db)
       return null
     },
+    async cleanupEnded(now: number, protectedIds: ReadonlySet<number>) {
+      const repository = createKyselyRepeatingTaskRepository(db, 'sqlite')
+      const cutoff = expiredBefore(now, localClaimWindowMs)
+      let removed = 0
+      for (const task of await repository.listEnded(cutoff, owner)) {
+        if (!protectedIds.has(Number(task.id)) && await repository.deleteEnded(task, cutoff)) removed++
+      }
+      return removed
+    },
     async claim(now: number, activeInstructions: ReadonlySet<number> = new Set()) {
       const { rows } = await sql<DesktopScheduleClaimRow>`SELECT id,name,payload,channels,delivery_targets,execution_mode,schedule_kind,cron,
           interval_minutes,start_at,end_at,created_at,updated_at,last_run_at FROM scheduled_tasks
@@ -174,13 +184,12 @@ export function desktopScheduledTasks<DB>(db: Kysely<DB>, ownerId: string) {
         if (row.execution_mode === 'instruction' && activeInstructions.has(row.id)) continue
         const start = milliseconds(row.start_at)
         const end = milliseconds(row.end_at)
-        const after = Math.max((milliseconds(row.last_run_at) ?? 0) + 1, milliseconds(row.updated_at) ?? 0, start ?? 0, now - 120_000)
         const due = row.schedule_kind === 'once' ? row.last_run_at == null ? start : null
-          : nextRepeatingFire({
+          : nextClaimableRepeatingFire({
             id: String(row.id), kind: row.schedule_kind, cron: row.cron, intervalMinutes: row.interval_minutes,
-            startAt: start, createdAt: milliseconds(row.created_at)!, endAt: Math.min(end ?? now, now),
-          }, after - 1)
-        if (due == null || !Number.isFinite(due) || due > now || (end !== null && now > end)) continue
+            startAt: start, createdAt: milliseconds(row.created_at)!, endAt: end,
+          }, now, milliseconds(row.last_run_at), milliseconds(row.updated_at))
+        if (due == null || !Number.isFinite(due) || due > now) continue
         await sql`UPDATE scheduled_tasks SET last_run_at=${sqliteTime(new Date(now).toISOString())},last_run_failed=0,
           enabled=CASE WHEN schedule_kind='once' THEN 0 ELSE enabled END
           WHERE id=${row.id} AND user_id=${key}`.execute(db)

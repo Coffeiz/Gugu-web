@@ -187,7 +187,7 @@ export function useDesktopAgentSessions(beforeHistoryMerge: () => void) {
       time: time.format(new Date(row.createdAt)), _createdAt: row.createdAt,
       _timelineOrder: row.id * 1_000_000,
       _syncKey: row.clientMessageId ? `client:${row.clientMessageId}` : `message:${row.id}`,
-      clientMessageId: row.clientMessageId, runOutcome: row.runOutcome,
+      clientMessageId: row.clientMessageId, runOutcome: row.runOutcome, agentMessage: row.agentMessage,
     } as ChatMessage]), ...timelineCards(row.toolTimeline ?? []),
     ...(row.interactions ?? []).flatMap(item => {
       const card = mapSessionInteraction(item, () => nextOptimisticId--)

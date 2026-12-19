@@ -7,7 +7,7 @@ const SCROLL_SURFACE_SELECTOR = [
 const HOST_CLASS = 'overlay-scroll-host'
 const THUMB_ATTRIBUTE = 'data-overlay-scrollbar-thumb'
 const SCROLLBAR_LAYOUT_OWNER = '.kanban, .chat-window, .drawer-shell, .bm-card, .notif-popup, .gs-panel, .nb-item, .popup-menu-host, [data-overlay-scrollbar-owner]'
-const TRACK_INSET_HEADER_SELECTOR = ':scope > [data-scrollbar-inset-header]'
+const TRACK_INSET_HEADER_SELECTOR = ':scope > [data-scrollbar-inset-header], :scope > .workspace-files > .file-browser-list > [data-scrollbar-inset-header]'
 
 type ScrollBinding = {
   thumb: HTMLDivElement

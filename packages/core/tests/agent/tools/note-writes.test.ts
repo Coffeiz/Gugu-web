@@ -23,7 +23,7 @@ it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提
       let allowed = true
       const port = createNoteWritePort(core, {
         now: () => new Date('2026-11-18T15:00:00Z'), timezone: 'Asia/Shanghai',
-        async validateFileReference(owner, id) { return owner === ownerId && id === 'path-synthetic' },
+        async validateFileReference(owner, id) { return owner === ownerId && id === 'personal/合成.md' },
         async publish() { published++ },
       })
       const registry = createToolRegistry({
@@ -40,7 +40,7 @@ it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提
         .toMatchObject({ successful: false, mutated: false, value: { error: '引用对象不存在' } })
       expect(await dispatch('retired-file', 'note_create', { markdown: '[旧文件](gugu://open-object/file/42)' }))
         .toMatchObject({ successful: false, mutated: false, value: { error: expect.stringContaining('文件引用无效') } })
-      expect(await dispatch('foreign-file', 'note_create', { markdown: '[其他文件](gugu://open-object/file/path-foreign)' }))
+      expect(await dispatch('foreign-file', 'note_create', { markdown: '[其他文件](gugu://open-object/file/personal/外部.md)' }))
         .toMatchObject({ successful: false, mutated: false, value: { error: expect.stringContaining('文件引用无效') } })
       const input = { markdown: `# 标题\n\n${projectLink(project.id)}`, captured_at: '11月17日' }
       const created = await dispatch('create', 'note_create', input)
@@ -81,11 +81,11 @@ it('笔记 Markdown 引用必须归属当前 owner，创建和行编辑一次提
         successful: true, mutated: true, value: { note: { content_md: `# 重复重复重复\n\n[[project:${project.id}|引用项目]]` } },
       })
       expect(published).toBe(4)
-      const fileLink = '[文档](gugu://open-object/file/path-synthetic)'
+      const fileLink = '[文档](gugu://open-object/file/personal/合成.md)'
       const example = '\`[示例](gugu://open-object/file/42)\`'
       const code = '\`\`\`md\n[示例](gugu://open-object/file/42)\n\`\`\`'
       expect(await dispatch('append-ref', 'note_update', { node_id: id, append_markdown: [fileLink, example, code].join('\n\n') }))
-        .toMatchObject({ successful: true, value: { note: { content_md: expect.stringContaining(`[[file:path-synthetic|文档]]\n\n${example}\n\n${code}`) } } })
+        .toMatchObject({ successful: true, value: { note: { content_md: expect.stringContaining(`[[file:personal/合成.md|文档]]\n\n${example}\n\n${code}`) } } })
       expect(await dispatch('recolor', 'note_update', { node_id: id, color: 'sky' }))
         .toMatchObject({ successful: true, value: { note: { color: 'project:sky' } } })
       expect(await dispatch('clear-color', 'note_update', { node_id: id, color: null }))

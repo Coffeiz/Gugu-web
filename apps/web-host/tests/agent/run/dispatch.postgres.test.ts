@@ -1,3 +1,10 @@
+import { conversationMessageOrigin } from '../../../../../packages/database/src/migrations/0079_conversation_message_origin.js'
+import { Kysely, PostgresDialect } from 'kysely'
+import type { Database } from "@gugu/core/data"
+import { createPostgresSessionDelivery } from '../../../src/modules/agent/tools/session-delivery.js'
+
+import { createPostgresAgentConversationSessionsReader } from '@gugu/core/agent-sessions'
+
 import { checkpointContextSql } from '../../helpers/checkpoint-schema.js'
 import { createPostgresCurrentTurnReader } from '../../../src/modules/agent/context/source.js'
 import assert from 'node:assert/strict'
@@ -6,13 +13,15 @@ import { test } from 'node:test'
 import { Pool } from 'pg'
 import { withPostgresTransaction } from '../../../src/adapters/database/postgres-transaction.js'
 import { lockAgentRunSession } from '../../../src/modules/agent/run/start.js'
-import { createPostgresAgentActiveStatusReader, createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
+import { createPostgresAgentExecutionPhaseReader, createPostgresAgentActiveStatusReader, createPostgresAgentDispatch, enqueueAgentRunLocked } from '../../../src/modules/agent/run/dispatch.js'
 import { createImHostScans } from '../../../src/modules/im/gateway/host-scans.js'
 import { createPostgresAgentRunLeasePort } from '../../../src/modules/agent/run/lease.js'
 import { subagentDeliverySchema } from '../../../../../packages/database/src/shared/subagent-deliveries.js'
 import { agentInboxSchema } from '../../../../../packages/database/src/shared/agent-inbox.js'
 import { subagentWaitSchema } from '../../../../../packages/database/src/shared/subagent-waits.js'
 import { createAgentRunCodec } from '@gugu/core/agent/run/codec'
+import { canonicalizeMessage, renderCanonicalEvents } from '@gugu/core/agent'
+import { materializeOwnedWebMessage } from '../../../src/modules/agent/context/message.js'
 import type { RunCheckpoint } from '@gugu/core/agent'
 
 test('聊天运行定位限定 owner，区分不存在、空闲及运行中会话', async () => {
@@ -467,4 +476,93 @@ for (const prompt of [
       assert.equal((await pool.query('SELECT active_run_id FROM conversation_sessions')).rows[0].active_run_id, null)
     }
   } finally { await pool.end(); await admin.query(`DROP SCHEMA "${schema}" CASCADE`); await admin.end() }
+})
+
+test('跨会话读取通过 PostgreSQL 真实阶段和 owner 校验', { skip: !url && '需要隔离 PostgreSQL' }, async () => {
+  const schema = `session_tools_${randomUUID().replaceAll('-', '')}`
+  const admin = new Pool({ connectionString: url })
+  await admin.query(`CREATE SCHEMA "${schema}"`)
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  try {
+    await pool.query(`CREATE TABLE conversation_sessions(id integer, user_id uuid, active_run_id text, title text, source text, summary text, updated_at timestamptz);
+      CREATE TABLE conversation_messages(id integer, session_id integer, conversation_seq integer, role text, content text, content_json jsonb, created_at timestamptz, sent_at timestamptz, canonical_batch_id text);
+      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text);
+      CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz);
+      ${interactionTables}`)
+    const ownerId = randomUUID()
+    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'synthetic','本人','web',NULL,now()),(2,$2,NULL,'他人','web',NULL,now()),(3,$1,NULL,'子会话','subagent',NULL,now())", [ownerId, randomUUID()])
+    await pool.query("INSERT INTO interaction_prompts (id,user_id,session_id,status,expires_at) VALUES (1,$1,1,'active',now()+interval '1 hour')", [ownerId])
+    await pool.query("INSERT INTO agent_interaction_bindings VALUES ($1,1,'synthetic',1)", [ownerId])
+    await pool.query("INSERT INTO conversation_messages VALUES (1,1,1,'user','其他正文',NULL,now(),NULL,NULL),(2,1,2,'user','目标正文',NULL,now(),NULL,NULL)")
+    const reader = createPostgresAgentConversationSessionsReader(pool, createPostgresAgentExecutionPhaseReader(pool))
+    const identity = { ownerId, sessionId: '1', runId: 'synthetic' }
+    const signal = new AbortController().signal
+    assert.deepEqual((await reader.list(identity, { status: 'waiting_confirmation', limit: 10 }, signal)).map(item => item.session_id), [1])
+    assert.equal(await reader.read(identity, { session_id: 2, limit: 1 }, signal), null)
+    const result = await reader.read(identity, { session_id: 1, query: '目标', limit: 1 }, signal)
+    assert.equal(result?.execution_phase, 'waiting_confirmation')
+    assert.equal(result?.has_more, false)
+    assert.equal(result?.messages[0]?.message_id, 2)
+    await pool.query("UPDATE interaction_prompts SET expires_at=now()-interval '1 minute'")
+    assert.equal((await reader.list(identity, { status: 'running', limit: 10 }, signal))[0]?.session_id, 1)
+  } finally {
+    await pool.end()
+    await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
+    await admin.end()
+  }
+})
+
+test('跨会话发送原子投递，不设确认门，重放保持一条消息', { skip: !url && '需要隔离 PostgreSQL' }, async () => {
+  const schema = `session_send_${randomUUID().replaceAll('-', '')}`
+  const admin = new Pool({ connectionString: url })
+  await admin.query(`CREATE SCHEMA "${schema}"`)
+  const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
+  const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
+  try {
+    await pool.query(`CREATE TABLE conversation_sessions(id integer,user_id uuid,title text,source text,last_message_seq bigint,updated_at timestamptz,execution_state text,pending_message_count integer);
+      CREATE TABLE conversation_messages(id serial,session_id integer,conversation_seq bigint,role text,content text,content_json jsonb,run_id text,created_at timestamptz,sent_at timestamptz);
+      CREATE TABLE agent_run_startups(user_id uuid,session_id integer,run_id text,status text,created_at timestamptz,updated_at timestamptz);
+      CREATE TABLE agent_run_dispatch(user_id uuid,session_id integer,run_id text,state text,nonce bytea,payload bytea,request_expires_at timestamptz,message_id integer,UNIQUE(user_id,session_id,run_id));
+      CREATE TABLE conversation_session_send_receipts(session_id integer,run_id text,round_id text,tool_call_id text,target_session_id integer,message_id integer,target_run_id text,dispatch text,PRIMARY KEY(session_id,run_id,round_id,tool_call_id))`)
+    for (const migration of conversationMessageOrigin.build(db)) await db.executeQuery(migration.compile())
+    const ownerId = randomUUID(), sender = { ownerId, sessionId: '1', runId: 'synthetic', roundId: 'round' }
+    await pool.query("INSERT INTO conversation_sessions VALUES (1,$1,'来源','web',0,now(),'running',0),(2,$1,'目标','web',0,now(),'idle',0)", [ownerId])
+    let notifications = 0
+    const delivery = createPostgresSessionDelivery({
+      db, pool, dispatchSecret: 'synthetic', dispatchTtlSeconds: 3600,
+      pin: async () => ({ accessVersion: 'a'.repeat(64), modelIdentity: 'gugu-model-v1.a.b', accessScopeHash: 'b'.repeat(64) }),
+      async notify() {
+        notifications++
+        assert.equal((await pool.query('SELECT id FROM conversation_messages WHERE session_id=2')).rowCount, notifications)
+      },
+    })
+    const input = { session_id: 2, message: '合成正文' }
+    const signal = new AbortController().signal
+    const request = (toolCallId: string) => ({ toolCallId })
+    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"started"/)
+    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('call'), signal)), /"dispatch":"replayed"/)
+    const { rows } = await pool.query('SELECT content_json,origin FROM conversation_messages WHERE session_id=2')
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0]?.origin, 'agent')
+    assert.equal(rows[0]?.content_json[0].from_session_id, 1)
+    assert.deepEqual(rows[0]?.content_json[1], { type: 'text', text: input.message })
+    const materialized = await materializeOwnedWebMessage({
+      content: input.message, content_json: rows[0]?.content_json, files: null, references_json: null,
+    }, async () => { throw new Error('咕咕消息不应读取附件') }, '1')
+    const canonical = canonicalizeMessage(materialized.currentUser!.message)
+    const projected = JSON.stringify(renderCanonicalEvents([canonical]))
+    assert.match(projected, /来自会话 #1「来源」/)
+    assert.match(projected, /<<<GUGU_AGENT_MESSAGE_BEGIN>>>.*合成正文.*<<<GUGU_AGENT_MESSAGE_END>>>/)
+    assert.equal(notifications, 1)
+    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('second'), signal)), /"dispatch":"replayed"/)
+    assert.equal(notifications, 1)
+    await pool.query("UPDATE conversation_messages SET created_at=now()-interval '11 minutes'")
+    assert.match(JSON.stringify(await delivery.sessionSend.commit(sender, input, request('third'), signal)), /"dispatch":"queued"/)
+    assert.equal((await pool.query('SELECT id FROM conversation_messages WHERE session_id=2')).rowCount, 2)
+    assert.equal(notifications, 2)
+  } finally {
+    await db.destroy()
+    await admin.query(`DROP SCHEMA "${schema}" CASCADE`)
+    await admin.end()
+  }
 })

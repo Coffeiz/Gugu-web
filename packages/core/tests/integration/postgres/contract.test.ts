@@ -18,7 +18,7 @@ dataContract('隔离 PostgreSQL 的相同项目/联系人契约', async () => {
     await admin.query(`SET search_path TO ${schema}`)
     const definitions = tablesSql('postgres')
     await admin.query(
-      `CREATE TABLE users(id UUID PRIMARY KEY); ${definitions.projects}; ${definitions.clients}; ${definitions.receipts}; ALTER TABLE projects ADD FOREIGN KEY(user_id) REFERENCES users(id); ALTER TABLE clients ADD FOREIGN KEY(user_id) REFERENCES users(id)`,
+      `CREATE TABLE users(id UUID PRIMARY KEY); ${definitions.projects}; ${definitions.clients}; ${definitions.calendarEvents}; ${definitions.receipts}; ALTER TABLE projects ADD FOREIGN KEY(user_id) REFERENCES users(id); ALTER TABLE clients ADD FOREIGN KEY(user_id) REFERENCES users(id); ALTER TABLE calendar_events ADD FOREIGN KEY(user_id) REFERENCES users(id)`,
     )
     await admin.query('INSERT INTO users(id) VALUES($1),($2)', [owner, other])
     runtime = await createPostgresRuntime({

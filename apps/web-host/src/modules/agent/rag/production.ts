@@ -139,6 +139,8 @@ export function createAuthorizedWebAgentProductionRagRunPorts(options: Omit<Para
   enabledPins?: boolean
   enabledUnpin?: boolean
   enabledConversationRead?: boolean
+  enabledSessions?: boolean
+  enabledSessionSend?: boolean
   enabledTime?: boolean
   enabledCalendarCanvasTools?: readonly WebCalendarCanvasToolName[]
   enabledKnowledgeRead?: boolean
@@ -191,6 +193,8 @@ export function createAuthorizedWebAgentProductionRagRunPorts(options: Omit<Para
   }
   const ports = createWebAgentProductionRagRunPorts({
     ...runOptions,
+    sessions: options.enabledSessions ? runOptions.sessions : undefined,
+    sessionSend: options.enabledSessionSend ? runOptions.sessionSend : undefined,
     askUser: enabledAskUser ? runOptions.askUser : undefined,
     workspaceCreation: enabledWorkspaceCreation ? runOptions.workspaceCreation : undefined,
     fileDelete: enabledFileDelete ? runOptions.fileDelete : undefined,

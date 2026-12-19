@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { checkRelease } from '../../../../scripts/release/version.ts'
 import { configureWindowsInstaller } from '../../installer/windows/build.ts'
+import { resolveOrigins } from '../origins.ts'
 import { prepareDesktopMediaTools } from '../build/prepare-media-tools.ts'
 import { fingerprintPaths, workspaceFingerprintPaths } from './cache.ts'
 
@@ -113,6 +114,8 @@ await runCachedStep('core-sidecar', sidecarKey, [join(sidecarTarget, 'manifest.j
   if (fast) run(join(desktop, 'scripts/verify/smoke-sidecar.ts'), sea ? ['--root', sidecarTarget] : [])
 }, !existsSync(join(sidecarTarget, 'host/dist/runtime/desktop-loopscope-worker.js')))
 
+// 缓存键必须包含最终写入产物的地址，否则改了 origins.json 仍会命中旧产物。
+const packagedOrigins = resolveOrigins('official')
 const desktopBuildKey = fast ? fingerprintPaths([
   join(desktop, 'src'),
   join(desktop, 'native'),
@@ -120,7 +123,7 @@ const desktopBuildKey = fast ? fingerprintPaths([
   join(root, 'packages'),
   join(desktop, 'package.json'),
   join(root, 'pnpm-lock.yaml'),
-], toolchain + ':' + (process.env.GUGU_RELEASE_API_ORIGIN?.trim() ?? '') + ':' + (process.env.GUGU_CLOUD_ORIGIN?.trim() ?? '')) : ''
+], toolchain + ':' + packagedOrigins.release + ':' + packagedOrigins.cloud) : ''
 await runCachedStep('desktop-main', desktopBuildKey, [
   join(desktop, 'dist/main/index.cjs'),
   join(desktop, 'dist/preload/index.cjs'),

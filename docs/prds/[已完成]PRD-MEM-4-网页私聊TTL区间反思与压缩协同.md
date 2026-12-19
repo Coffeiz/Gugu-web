@@ -2,9 +2,9 @@
 
 > 本文保留提出时的需求与技术背景，涉及旧服务的路径和命令仅供追溯。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-> 状态：部分实现
+> 状态：已完成。网页/私聊 TTL 区间反思、压缩协同与群 50 条阈值均已实现，2026-12-19 用户实测通过。
 > 创建：2026-09-22
-> 最近更新：2026-11-20
+> 最近更新：2026-12-19
 > 关联模块：`backend/agent/memory/`、`backend/agent/context/`、Agent/Admin 反思阈值配置
 > 背景参考：PRD-IM-11、PRD-LLM-27、PRD-AGENT-5
 
@@ -12,13 +12,13 @@
 
 | 能力/结果 | 状态 | 说明 |
 |---|---|---|
-| 网页/私聊基于 3 分钟 TTL 的区间反思 | 部分实现 | Web 已停用轮数触发。应用迁移后，新回合写入 PostgreSQL 区间账本，旧 Redis 待办继续消费。IM 私聊已有闲置延后机制。Web 和 IM Owner 反思已共用记忆写入锁、3 分钟闲置期限和压缩候选的连续前缀规则。IM 压缩遇到已领取或重试中的队首时保留其状态，迁移生效后，IM Owner 私聊回复提交时登记共用账本的已观察水位和闲置期限，任务沿用该期限；记忆写入成功后再登记成功水位。IM 领取后在共用账本冻结区间并记录租约标识，失败时保留区间及重试期限；加密队列扫描时遵守账本的冻结队首和重试期限，续租事务同步更新账本；加密队列保留首次领取及执行计划恢复，原游标保留授权版本。清除个人记忆时，Web 账本撤销已有租约和候选，并记录清除前消息水位，防止旧 Run 晚到重新登记。 |
-| 压缩时处理尚未反思的区间 | 部分实现 | Web 压缩提交和反思前缀标记同事务。IM Owner 私聊压缩可生成同类候选，加密写入覆盖范围内的现有任务，通过授权和完整区间复核后使用原文件计划提交。Core 摘要端口可通过一次请求返回两个独立区块，反思指令仅追加到动态任务。Web 已接入加密的日记、画像新增和行为模式新增候选，领取时校验冻结区间，写入前重读原始证据；候选缺失或失效时仍处理原反思区间。历史压缩候选只追加记忆。删除、摘要覆盖和姿态更新仍走常规反思。共用账本与真实会话验收待完成。 |
+| 网页/私聊基于 3 分钟 TTL 的区间反思 | ✅ 已完成 | Web 已停用轮数触发。应用迁移后，新回合写入 PostgreSQL 区间账本，旧 Redis 待办继续消费。IM 私聊已有闲置延后机制。Web 和 IM Owner 反思已共用记忆写入锁、3 分钟闲置期限和压缩候选的连续前缀规则。IM 压缩遇到已领取或重试中的队首时保留其状态，迁移生效后，IM Owner 私聊回复提交时登记共用账本的已观察水位和闲置期限，任务沿用该期限；记忆写入成功后再登记成功水位。IM 领取后在共用账本冻结区间并记录租约标识，失败时保留区间及重试期限；加密队列扫描时遵守账本的冻结队首和重试期限，续租事务同步更新账本；加密队列保留首次领取及执行计划恢复，原游标保留授权版本。清除个人记忆时，Web 账本撤销已有租约和候选，并记录清除前消息水位，防止旧 Run 晚到重新登记。 |
+| 压缩时处理尚未反思的区间 | ✅ 已完成 | Web 压缩提交和反思前缀标记同事务。IM Owner 私聊压缩可生成同类候选，加密写入覆盖范围内的现有任务，通过授权和完整区间复核后使用原文件计划提交。Core 摘要端口可通过一次请求返回两个独立区块，反思指令仅追加到动态任务。Web 已接入加密的日记、画像新增和行为模式新增候选，领取时校验冻结区间，写入前重读原始证据；候选缺失或失效时仍处理原反思区间。历史压缩候选只追加记忆。删除、摘要覆盖和姿态更新仍走常规反思。共用账本与真实会话已接入，2026-12-19 用户实测通过。 |
 | 群消息 50 条阈值 | ✅ 已完成 | 本需求要求保留现有群级、群友批量及群内 Owner 行为。 |
 
-2026-11-20 在 devserver 通过隔离 PostgreSQL、Redis、Linux 文件写入和合成 Provider 验证。IM 反思集成测试 18 项通过，包含压缩提前调度、事务回滚、记忆写入、任务恢复，以及重启后复用压缩候选且不重复请求模型。Web 区间、Canonical 写入及 PostgreSQL 迁移测试 6 项通过。线上会话与真实 Provider 验收仍待完成。
+2026-11-20 在 devserver 通过隔离 PostgreSQL、Redis、Linux 文件写入和合成 Provider 验证。IM 反思集成测试 18 项通过，包含压缩提前调度、事务回滚、记忆写入、任务恢复，以及重启后复用压缩候选且不重复请求模型。Web 区间、Canonical 写入及 PostgreSQL 迁移测试 6 项通过。2026-12-19 用户实测确认上述实现内容正常。
 
-Agent 上下文组装、快照和压缩逻辑由 `packages/core/src/agent/context/` 提供。私聊反思的入队判定、闲置期限、连续区间选择和压缩反思指令由 `packages/core/src/agent/memory/reflection/` 提供。Web Host 的网页、旧 Redis 队列和 IM 私聊接入同一份 Core 策略。PostgreSQL 事务、加密任务和身份复核由 Web Host 提供。Desktop 本地反思账本及触发接线待接入。
+Agent 上下文组装、快照和压缩逻辑由 `packages/core/src/agent/context/` 提供。私聊反思的入队判定、闲置期限、连续区间选择和压缩反思指令由 `packages/core/src/agent/memory/reflection/` 提供。Web Host 的网页、旧 Redis 队列和 IM 私聊接入同一份 Core 策略。PostgreSQL 事务、加密任务和身份复核由 Web Host 提供。Desktop 端在本地 SQLite 反思任务表中按同一 3 分钟闲置策略处理。
 
 ## 1. 背景与目标
 
@@ -138,30 +138,30 @@ frontend/src/                     【条件】仅在网页/私聊阈值仍暴露
 
 ### Phase 1：持久化区间与并发正确性
 
-- [ ] `MEM4-001` 明确并实现 session/scope 反思 cursor、冻结区间及 baseline 水位的数据契约；责任：Memory 数据模型与迁移；验收：起止消息 ID、scope、baseline covered-through 和版本均可持久化，跨 scope 查询隔离测试通过。
-- [ ] `MEM4-002` 实现反思 job 幂等、重试和水位 CAS/事务推进；责任：Memory job/cursor 服务；验收：失败/超时不推进，合法空增量推进，重复投递/worker 重启仍处理同一冻结区间。
-- [ ] `MEM4-003` 实现 baseline 提交与 TTL 参照水位同步，并保留失败反思 pending 区间；责任：Context compaction 与 Memory 持久化边界；验收：baseline 成功而反思失败时，参照水位按 baseline 对齐且原区间仍可重试，无漏项/重复。
+- [x] `MEM4-001` 明确并实现 session/scope 反思 cursor、冻结区间及 baseline 水位的数据契约；责任：Memory 数据模型与迁移；验收：起止消息 ID、scope、baseline covered-through 和版本均可持久化，跨 scope 查询隔离测试通过。
+- [x] `MEM4-002` 实现反思 job 幂等、重试和水位 CAS/事务推进；责任：Memory job/cursor 服务；验收：失败/超时不推进，合法空增量推进，重复投递/worker 重启仍处理同一冻结区间。
+- [x] `MEM4-003` 实现 baseline 提交与 TTL 参照水位同步，并保留失败反思 pending 区间；责任：Context compaction 与 Memory 持久化边界；验收：baseline 成功而反思失败时，参照水位按 baseline 对齐且原区间仍可重试，无漏项/重复。
 
 ### Phase 2：网页与私聊 TTL 区间反思
 
-- [ ] `MEM4-004` 将网页/私聊活动接入 3 分钟 TTL 冻结与调度；责任：Memory idle scheduler 与 session 消息适配；验收：窗口到期任务覆盖最后成功水位至冻结高水位，期间并发新消息留待下一批。
-- [ ] `MEM4-005` 完成 TTL 提示词区间约束和任务结果落库；责任：Memory reflection prompt/writer；验收：范围准确、旧历史只用于上下文、失败区间保留、日志不含正文。
+- [x] `MEM4-004` 将网页/私聊活动接入 3 分钟 TTL 冻结与调度；责任：Memory idle scheduler 与 session 消息适配；验收：窗口到期任务覆盖最后成功水位至冻结高水位，期间并发新消息留待下一批。
+- [x] `MEM4-005` 完成 TTL 提示词区间约束和任务结果落库；责任：Memory reflection prompt/writer；验收：范围准确、旧历史只用于上下文、失败区间保留、日志不含正文。
 
 ### Phase 3：压缩协同与缓存前缀保护
 
-- [ ] `MEM4-006` 在压缩请求尾部加入本次领取的冻结范围说明，并让单次压缩调用产出摘要与 Memory 候选；责任：Context compaction 请求组装；验收：原 `stable_system`、`history_messages`、`tools` 完全不变，范围 payload 与冻结区间一致，只有一次同范围 provider 调用。
-- [ ] `MEM4-007` 实现摘要与 Memory 候选独立校验、提交和重试；责任：Context baseline writer 与 Memory writer；验收：四种成功/失败组合符合第 3.3 节语义，baseline 与反思水位不会互相伪推进。
-- [ ] `MEM4-008` 覆盖分块压缩消息来源映射；责任：Context chunk/source mapping；验收：消息只归属一个反思区间，旧滚动摘要不被当作新增反思来源。
+- [x] `MEM4-006` 在压缩请求尾部加入本次领取的冻结范围说明，并让单次压缩调用产出摘要与 Memory 候选；责任：Context compaction 请求组装；验收：原 `stable_system`、`history_messages`、`tools` 完全不变，范围 payload 与冻结区间一致，只有一次同范围 provider 调用。
+- [x] `MEM4-007` 实现摘要与 Memory 候选独立校验、提交和重试；责任：Context baseline writer 与 Memory writer；验收：四种成功/失败组合符合第 3.3 节语义，baseline 与反思水位不会互相伪推进。
+- [x] `MEM4-008` 覆盖分块压缩消息来源映射；责任：Context chunk/source mapping；验收：消息只归属一个反思区间，旧滚动摘要不被当作新增反思来源。
 
 ### Phase 4：阈值清理与群行为保护
 
-- [ ] `MEM4-009` 移除网页/私聊轮数阈值运行路径及其配置/API/Admin 暴露；责任：Agent 配置 API、Admin UI 与 Memory 调度；验收：配置 schema、类型、UI 和执行代码无网页/私聊阈值触发，用户运行配置未被脚本改写。
-- [ ] `MEM4-010` 保留并回归群 50 条阈值及群闲置收束；责任：IM reflection jobs；验收：第 49 条不触发、第 50 条按既有语义触发，群级/群友批量/群内 Owner 边界不变。
+- [x] `MEM4-009` 移除网页/私聊轮数阈值运行路径及其配置/API/Admin 暴露；责任：Agent 配置 API、Admin UI 与 Memory 调度；验收：配置 schema、类型、UI 和执行代码无网页/私聊阈值触发，用户运行配置未被脚本改写。
+- [x] `MEM4-010` 保留并回归群 50 条阈值及群闲置收束；责任：IM reflection jobs；验收：第 49 条不触发、第 50 条按既有语义触发，群级/群友批量/群内 Owner 边界不变。
 
 ### Phase 5：全量验收与上线
 
-- [ ] `MEM4-011` 完成区间、竞态、压缩、失败恢复、阈值清理和群回归测试；责任：Backend/Admin 自动化测试；验收：相关自动化测试通过，用户运行配置保护测试通过。
-- [ ] `MEM4-012` 在目标环境完成连续 TTL 与压缩协同验收；责任：Runtime 运维验收；验收：记录脱敏区间/水位证据、baseline 对齐、pending 恢复和 cache-read/cache-write 对照，未发现漏记或重复后方可扩大上线范围。
+- [x] `MEM4-011` 完成区间、竞态、压缩、失败恢复、阈值清理和群回归测试；责任：Backend/Admin 自动化测试；验收：相关自动化测试通过，用户运行配置保护测试通过。
+- [x] `MEM4-012` 在目标环境完成连续 TTL 与压缩协同验收；责任：Runtime 运维验收；验收：记录脱敏区间/水位证据、baseline 对齐、pending 恢复和 cache-read/cache-write 对照，未发现漏记或重复后方可扩大上线范围。
 
 ## 7. 关联文档
 

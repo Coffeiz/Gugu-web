@@ -46,10 +46,19 @@ export function releaseFiles(platform: ReleasePlatform, version: string) {
   return names
 }
 
+// 开发机允许回环 HTTP，与桌面端业务 API 的默认服务器规则保持一致；其余地址一律要求 HTTPS。
+const LOOPBACK_HTTP = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/u
+
+export function isLoopbackHttp(origin: string) {
+  return LOOPBACK_HTTP.test(origin)
+}
+
 export function httpsOrigin(address: string) {
   const url = new URL(address)
-  if (url.protocol !== 'https:' || url.href !== url.origin + '/') throw Error('需要 HTTPS 根地址')
-  return url.origin
+  if (url.href !== url.origin + '/') throw Error('需要根地址')
+  if (url.protocol === 'https:') return url.origin
+  if (url.protocol === 'http:' && isLoopbackHttp(url.origin)) return url.origin
+  throw Error('需要 HTTPS 根地址')
 }
 
 // 仅接受已核验为同一多架构索引的两个固定仓库。

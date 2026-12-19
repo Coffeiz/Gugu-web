@@ -1,4 +1,4 @@
-import { matchesScheduledGroup, readHostedScheduledGroups } from '../../../../../packages/core/src/runtime/desktop-schedules/desktop-group-targets.js'
+import { matchesScheduledGroup, readHostedScheduledGroups } from '../../../../../packages/core/src/tasks/desktop-group-targets.js'
 import { sql, type Kysely } from 'kysely'
 import type { Database } from '../../../../../packages/core/src/data/schema.js'
 import type { DesktopMemoryFiles } from '../../../../../packages/core/src/agent/memory/desktop-files.js'
@@ -9,7 +9,7 @@ import { createMemorySearchTool } from '../../../../../packages/core/src/agent/t
 import { configureRagJieba } from '../../../../../packages/core/src/agent/rag/tokenizer.js'
 import { getAgentRagJieba } from '../../../../../packages/core/src/agent/rag/node-jieba.js'
 import { groupScopePrefix } from '../../../../../packages/core/src/agent/rag/memory-loader.js'
-import { desktopScheduleImConnection, ownsDesktopScheduleImTarget, readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '../../../../../packages/core/src/runtime/desktop-schedules/desktop-im.js'
+import { desktopScheduleImConnection, ownsDesktopScheduleImTarget, readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '../../../../../packages/core/src/tasks/desktop-im.js'
 import { createDesktopGroupContextSearch } from '../../../../../packages/core/src/im/desktop-group-context.js'
 import { createGroupContextSearchTool } from '../../../../../packages/core/src/agent/tools/im/group-context.js'
 

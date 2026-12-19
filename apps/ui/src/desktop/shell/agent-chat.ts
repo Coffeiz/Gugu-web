@@ -65,6 +65,7 @@ export function desktopHistoryToWebShape(page: DesktopAgentHistoryPage, active =
         id: message.id,
         role: message.role,
         content: message.text,
+        agentMessage: message.agentMessage,
         quotedText: message.quotedText,
         createdAt: message.createdAt,
         clientMessageId: message.clientMessageId,

@@ -9,7 +9,7 @@ Object.assign(chatUi['zh-CN'], {
   modelThinking: '思考中',
   contextCompacted: '上下文已压缩',
   providerInputTooLarge: '这次发给模型的内容太长。请缩短消息、减少附件，或分段发送。',
-  sessionRunning: '运行中', sessionUnread: '有未读回复',
+  sessionRunning: '运行中', sessionWaitingConfirmation: '等待确认', agentMessage: '咕咕消息', sessionSendReceipt: '已发送到 #{id}', sessionUnread: '有未读回复',
   minimaxProviderError: 'MiniMax 请求失败（上游 {tag}，错误码 {minimax_code} / {minimax_error_type}：{minimax_message}）。诊断编号 {diagnostic_id}；MiniMax 请求 ID：{minimax_request_id}',
   minimaxErrorCodes: {
     unknown: '提供商未返回已收录的错误码，请使用诊断编号排查。',
@@ -56,7 +56,7 @@ Object.assign(chatUi['ja-JP'], {
   modelThinking: '思考中',
   contextCompacted: 'コンテキストを圧縮しました',
   providerInputTooLarge: 'モデルに送った内容が長すぎます。メッセージを短くするか、添付を減らすか、分けて送信してください。',
-  sessionRunning: '実行中', sessionUnread: '未読の返信',
+  sessionRunning: '実行中', sessionWaitingConfirmation: '確認待ち', agentMessage: '咕咕メッセージ', sessionSendReceipt: '#{id} に送信済み', sessionUnread: '未読の返信',
   minimaxProviderError: 'MiniMax リクエスト失敗（上流 {tag}、エラーコード {minimax_code} / {minimax_error_type}：{minimax_message}）。診断 ID {diagnostic_id}。MiniMax リクエスト ID：{minimax_request_id}',
   minimaxErrorCodes: {
     unknown: '登録されていないエラーコードです。診断 ID を使ってログを確認してください。',
@@ -103,7 +103,7 @@ Object.assign(chatUi['en-US'], {
   modelThinking: 'Thinking',
   contextCompacted: 'Context compacted',
   providerInputTooLarge: 'The input was too large for the model. Shorten the message, remove attachments, or send it in parts.',
-  sessionRunning: 'Running', sessionUnread: 'Unread reply',
+  sessionRunning: 'Running', sessionWaitingConfirmation: 'Awaiting confirmation', agentMessage: 'Gugu message', sessionSendReceipt: 'Sent to #{id}', sessionUnread: 'Unread reply',
   minimaxProviderError: 'MiniMax request failed (upstream {tag}, error code {minimax_code} / {minimax_error_type}: {minimax_message}). Diagnostic ID {diagnostic_id}; MiniMax request ID: {minimax_request_id}',
   minimaxErrorCodes: {
     unknown: 'MiniMax returned an unrecognized error code. Use the diagnostic ID to inspect the logs.',

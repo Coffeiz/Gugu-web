@@ -1,3 +1,4 @@
+import { desktopScheduleImConnection } from '../../../packages/core/src/tasks/desktop-im.js'
 import { EventEmitter } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,10 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DESKTOP_CHANNELS } from '@gugu/core/desktop'
 import type { IpcHost } from '../src/main/ipc/types.js'
-import { createDesktopScheduledIm } from '../src/main/schedules/im.js'
-import { runScheduledInstruction, scheduleHandlers } from '../src/main/schedules/ipc.js'
+import { createDesktopScheduledIm } from '../src/main/scheduled-tasks/im.js'
+import { runScheduledInstruction, scheduleHandlers } from '../src/main/scheduled-tasks/ipc.js'
 import { CoreHost, DesktopError } from '../src/main/core-host.js'
-import { deliverLocalReminder } from '../src/main/schedules/reminders.js'
+import { deliverLocalReminder } from '../src/main/scheduled-tasks/reminders.js'
 
 const notification = vi.hoisted(() => ({ show: vi.fn() }))
 vi.mock('electron', async () => {
@@ -190,7 +191,11 @@ it('私聊定时任务使用当前 QQ 绑定，发送中换绑时停止投递', 
     }),
   })
   const signal = new AbortController().signal
-  await sender.deliver(target, '合成提醒', signal)
+  const binding = await sender.privateTarget('qq')
+  if (!binding) throw new Error('缺少合成私聊绑定')
+  await expect(sender.deliver(target, '合成提醒', signal, 'stale')).rejects.toMatchObject({ code: 'conflict' })
+  expect(requests).toEqual([])
+  await sender.deliver(target, '合成提醒', signal, desktopScheduleImConnection(binding))
   expect(requests).toEqual(['/app/getAppAccessToken', '/v2/users/new-owner/messages'])
   bot.privateMessageFormat = 'compat'
   await sender.deliver(target, '合成兼容提醒', signal)

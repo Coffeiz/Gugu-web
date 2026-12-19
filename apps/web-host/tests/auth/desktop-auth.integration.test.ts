@@ -13,6 +13,7 @@ import { createUserRepository } from '../../src/modules/auth/account/store.js'
 import { createRedisRegistrationCodeStore } from '../../src/modules/auth/registration/codes.js'
 import { createPostgresRegistrationOperations } from '../../src/modules/auth/registration/store.js'
 import { enterpriseSessionIsRevoked } from '../../src/modules/sync/projects.js'
+import { createPoolErrorTracker } from '../helpers/postgres-pool.js'
 
 const databaseUrl = process.env.GUGU_DESKTOP_AUTH_TEST_DATABASE_URL
 const redisUrl = process.env.GUGU_DESKTOP_AUTH_TEST_REDIS_URL
@@ -22,10 +23,12 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
 }, async () => {
   const admin = new Pool({ connectionString: databaseUrl, max: 1 })
   const database = `gugu_desktop_auth_${randomUUID().replaceAll('-', '')}`
-  await admin.query(`CREATE DATABASE "${database}"`)
+  const tracker = createPoolErrorTracker()
+  tracker.track(admin)
   const isolatedUrl = new URL(databaseUrl!)
   isolatedUrl.pathname = `/${database}`
   const pool = new Pool({ connectionString: isolatedUrl.toString() })
+  tracker.track(pool)
   const secret = randomUUID() + randomUUID()
   const codeStore = createRedisRegistrationCodeStore(createRedisRegistrationCodeCommands(redisUrl!), secret)
   const registration = createPostgresRegistrationOperations(pool, {
@@ -53,7 +56,9 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
     },
     enterpriseProjectSync: { pool, storageRoot: tmpdir(), async publish() {} },
   })
+  let failure: unknown
   try {
+    await admin.query(`CREATE DATABASE "${database}"`)
     await migratePostgres(pool, 'apply')
     await installEnterpriseProjectSync(pool)
     const server = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -83,10 +88,18 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
     await assert.rejects(client.restore(first.session), { code: 'session_expired' })
     assert.equal((await client.restore(second.session)).id, second.user.id)
     await client.logout(second.session)
+  } catch (error) {
+    failure = error
   } finally {
-    await app.close()
-    await pool.end()
-    try { await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`) }
-    finally { await admin.end() }
+    tracker.beginCleanup()
+    try {
+      await app.close()
+      await pool.end()
+      await admin.query(`DROP DATABASE "${database}" WITH (FORCE)`)
+    } catch (error) {
+      tracker.recordCleanupFailure(error)
+    }
+    try { await admin.end() } catch (error) { tracker.recordCleanupFailure(error) }
+    await tracker.finish(failure)
   }
 })

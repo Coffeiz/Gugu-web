@@ -22,6 +22,8 @@ const baseline = definePostgresMigration({
     { revision: '0057_subagent_wait_deadline', addedFields: ['agent_subagent_waits.deadline_ms'] },
     { revision: '0072_scheduled_task_model', addedFields: ['conversation_sessions.model_id', 'scheduled_tasks.model_id'] },
     { revision: '0076_contact_links', addedFields: ['projects.contact_id', 'calendar_events.contact_id'] },
+    // 0079 给消息表加来源列会改变基线结构指纹，登记下游阶段以便账本随迁移刷新。
+    { revision: '0079_conversation_message_origin', addedFields: ['conversation_messages.origin'] },
   ],
 })
 

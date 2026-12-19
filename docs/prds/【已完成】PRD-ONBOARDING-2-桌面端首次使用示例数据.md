@@ -191,7 +191,7 @@ This is your space. I’ve just made it a little easier to get started.
 
 - [x] 打开一张笔记
 - [ ] 整理最近收藏的资料
-- [ ] 写下今天最重要的三件事
+- [x] 写下今天最重要的三件事
 
 ## 我的资料放在哪里？
 

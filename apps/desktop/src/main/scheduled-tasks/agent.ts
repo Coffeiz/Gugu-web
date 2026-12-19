@@ -12,7 +12,7 @@ import type { ProviderConfig } from '../../../../../packages/core/src/agent/prov
 import { ProviderError, providerErrorMessage } from '../../../../../packages/core/src/agent/providers/errors.js'
 import { ProviderStreamSanitizer, stripThinking } from '../../../../../packages/core/src/agent/providers/sanitize.js'
 import { type NodeProviderTransportOptions } from '../../../../../packages/core/src/agent/providers/transport/node.js'
-import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '../../../../../packages/core/src/runtime/desktop-schedules/desktop-im.js'
+import { readDesktopScheduleImTargets, type DesktopScheduleImTarget } from '../../../../../packages/core/src/tasks/desktop-im.js'
 import type { ScheduledTaskExecutionPlan } from '../../../../../packages/core/src/tasks/run-now-read.js'
 import type { ToolDefinition } from '../../../../../packages/core/src/agent/tools/index.js'
 import { sceneAllowsPrompt } from '#core-source/agent/scenes/index.js'

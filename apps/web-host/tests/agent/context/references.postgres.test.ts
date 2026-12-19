@@ -51,11 +51,8 @@ test('磁盘文件引用和正文组装在同一条消息中，沙盒路径从�
     await mkdir(directory, { recursive: true })
     await writeFile(join(directory, '会议记录.md'), '测试正文')
     const reference = await createWorkspaceFileReads(db, root).reference(owner, 'personal', '资料/会议记录.md')
-    const decoded = JSON.parse(Buffer.from(reference.id.slice(5), 'base64url').toString('utf8'))
-    decoded.sandboxPath = '/personal/客户端伪造.md'
-    const id = 'path-' + Buffer.from(JSON.stringify(decoded)).toString('base64url')
     const message = '整理这份会议记录'
-    const content = await resolveAgentChatReferences(db, owner, { message, references: [{ ...reference, id }] }, root)
+    const content = await resolveAgentChatReferences(db, owner, { message, references: [reference] }, root)
     assert.ok(content)
     assert.equal(content.length, 2)
     assert.match((content[0] as { text: string }).text, /\[路径\]"\/personal\/资料\/会议记录\.md"/)

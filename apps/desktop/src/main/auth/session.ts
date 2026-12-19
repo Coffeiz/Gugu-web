@@ -31,7 +31,9 @@ export function createRemoteAccountHandlers(
     const configured = process.env.GUGU_CLOUD_ORIGIN?.trim()
     if (!configured) throw new DesktopError('unsupported', '此构建未配置默认服务器地址')
     const origin = remoteServerOrigin(configured)
-    if (!origin.startsWith('https://')) throw new DesktopError('invalid_request', '默认服务器需要 HTTPS')
+    // 本机回环的开发服务器允许 HTTP；其余默认服务器必须是 HTTPS，避免凭据明文传输。
+    if (!origin.startsWith('https://') && !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/u.test(origin))
+      throw new DesktopError('invalid_request', '默认服务器需要 HTTPS')
     return origin
   }
 

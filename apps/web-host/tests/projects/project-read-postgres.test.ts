@@ -18,7 +18,7 @@ const secret = 'synthetic-project-read-secret'
 const options = { skip: !databaseUrl && '需显式提供隔离的 GUGU_WEBUI_TEST_DATABASE_URL', timeout: 15_000 }
 type CoreRuntime = Awaited<ReturnType<typeof createPostgresRuntime>>
 const validStage = { key: 's0', label: '阶段', todos: [], legacyFlag: { retained: true } }
-const base = { client: null, status: 'active', startDate: null, deadline: null, color: 'synthetic-color', progress: 0,
+const base = { client: null, contact_id: null, status: 'active', startDate: null, deadline: null, color: 'synthetic-color', progress: 0,
   stages: [], currentStage: null, archived: false, priority: null, version: 1, doneAt: null,
   updatedAt: '2026-02-01T00:00:00+00:00', deletedAt: null, fileCount: 0 }
 const first = { ...base, id: 1, name: '活跃项目', client: '小北', startDate: '2026-01-01', deadline: '2026-11-30',
@@ -40,9 +40,21 @@ async function withProjects(mode: 'host' | 'core', work: (context: {
   const storageRoot = await mkdtemp(join(tmpdir(), 'gugu-project-read-path-'))
   let core: CoreRuntime | undefined, app: ReturnType<typeof createApp> | undefined
   try {
+await pool.query(`
+      CREATE TABLE clients (
+        id serial PRIMARY KEY,
+        user_id uuid NOT NULL,
+        name varchar(200) NOT NULL,
+        contact varchar(200),
+        email varchar(300),
+        phone varchar(50),
+        notes text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+`)
     await pool.query(`CREATE TABLE projects (
       id integer PRIMARY KEY, user_id uuid NOT NULL, name varchar(200) NOT NULL, summary varchar(200),
-      contact_name varchar(200), status varchar(20) NOT NULL, start_date varchar(10), deadline varchar(10),
+      contact_name varchar, contact_id integer, status varchar(20) NOT NULL, start_date varchar(10), deadline varchar(10),
       color varchar(300) NOT NULL, progress integer NOT NULL, stages_json text NOT NULL, current_stage varchar(100),
       priority varchar(20), version integer NOT NULL, archived boolean NOT NULL, done_at timestamptz,
       created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, deleted_at timestamptz,

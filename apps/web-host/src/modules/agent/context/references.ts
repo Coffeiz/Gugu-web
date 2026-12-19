@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { formatAgentReferenceBlock, selectionReferenceFields } from '@gugu/core/agent'
 import { CoreError } from '@gugu/core'
+import { decodeFileReferenceId, isWorkspaceFileReferenceId } from '@gugu/core/file-reference'
 import { readFileSkillReference } from '@gugu/core/skills'
 import { readProjectObjectLocation } from '../../files/paths.js'
 import { createWorkspaceFileReads, type FileDirectory } from '../../workspaces/files.js'
@@ -19,19 +20,15 @@ function mcpReferenceId(value: unknown): string | null {
   return `${lower.slice(0, 8)}-${lower.slice(8, 12)}-${lower.slice(12, 16)}-${lower.slice(16, 20)}-${lower.slice(20)}`
 }
 export function parseWorkspaceFileReference(raw: unknown) {
-  if (typeof raw !== 'string' || !/^path-[A-Za-z0-9_-]{1,24000}$/u.test(raw)) return null
-  let value: unknown
-  try { value = JSON.parse(Buffer.from(raw.slice(5), 'base64url').toString('utf8')) }
-  catch { return null }
-  if (!value || typeof value !== 'object') return null
-  const { directoryId, relativePath, identity } = value as Record<string, unknown>
-  if (typeof relativePath !== 'string' || typeof identity !== 'string' || !/^\d{1,32}\.\d{1,32}\.\d{1,32}$/u.test(identity)) return null
+  const decoded = decodeFileReferenceId(raw)
+  if (!decoded || typeof raw !== 'string') return null
+  const { directoryId, relativePath } = decoded
   let directory: FileDirectory
   if (directoryId === 'personal') directory = directoryId
-  else if (typeof directoryId === 'number' && Number.isSafeInteger(directoryId) && directoryId > 0) directory = directoryId
-  else if (typeof directoryId === 'string' && /^project:[1-9]\d{0,9}$/u.test(directoryId)) directory = { projectId: Number(directoryId.slice(8)) }
+  else if (typeof directoryId === 'number') directory = directoryId
+  else if (typeof directoryId === 'string' && directoryId.startsWith('project:')) directory = { projectId: Number(directoryId.slice(8)) }
   else return null
-  return { directory, relativePath, identity, key: createHash('sha256').update(raw).digest('hex').slice(0, 24) }
+  return { directory, relativePath, key: createHash('sha256').update(raw).digest('hex').slice(0, 24) }
 }
 
 /** 返回写入 content_json 的 Canonical 内容；references_json 由调用方保留原始展示数据。 */
@@ -40,12 +37,12 @@ export async function resolveAgentChatReferences(client: Pick<PoolClient, 'query
   const blocks: string[] = []
   for (const ref of (input.references ?? []).slice(0, 6)) {
     const kind = ref.type, raw = ref.id
-    if ((kind === 'file' || kind === 'folder') && typeof raw === 'string' && /^path-[A-Za-z0-9_-]{1,24000}$/.test(raw) && storageRoot) {
+    if ((kind === 'file' || kind === 'folder') && isWorkspaceFileReferenceId(raw) && storageRoot) {
       const reference = parseWorkspaceFileReference(raw)
       if (!reference) continue
-      const { directory, relativePath, identity, key } = reference
+      const { directory, relativePath, key } = reference
       try {
-        const file = await createWorkspaceFileReads(client, storageRoot).reference(owner, directory, relativePath, identity, kind)
+        const file = await createWorkspaceFileReads(client, storageRoot).reference(owner, directory, relativePath, undefined, kind)
         blocks.push(formatAgentReferenceBlock({ kind, id: key }, { 名称: file.label, 相对路径: relativePath,
           ...(kind === 'file' ? selectionReferenceFields(ref.selection) : {}),
           链接: 'gugu://open-object/' + kind + '/' + file.location.value }, file.location))

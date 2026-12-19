@@ -5,6 +5,7 @@ import { sameToolResultControl,snapshotToolResult } from './canonical-history.js
 import type { ContextReferenceCodec,ContextServices,RunCoordination } from '../../ports.js'
 
 import { blocks,copy,mediaTypes,MessageArea,portableSnapshot,snapshotToolCall,stableJson } from './canonical-history.js'
+import { isFileReferenceId, isWorkspaceFileReferenceId } from '../../../contracts/file-reference.js'
 
 /** 只看真实内容块与工具结果内容；工具参数中的同名业务对象不能当作图片消费。 */
 export function hasInitialInlineImage(value: unknown): boolean {
@@ -454,6 +455,13 @@ export async function cacheResultForRun<C>(scope: RunCoordination<C>, call: Tool
 
 
 
+/** 卡片链接只认当前两种形态：可读路径引用，或拖拽进来的加密令牌（仅文件）。 */
+function isObjectCardLink(link: string): boolean {
+  const match = /^gugu:\/\/open-object\/(file|folder)\/([^\s]+)$/u.exec(link)
+  if (!match) return false
+  return match[1] === 'folder' ? isWorkspaceFileReferenceId(match[2]) : isFileReferenceId(match[2])
+}
+
 /** 用户制品卡只保存FS/附件稳定引用；Provider当前媒体正文只走结果hydrate，不能混入卡片。 */
 export function normalizePersistentArtifact(value: unknown): PortableValue {
   const artifact = portableSnapshot(value)
@@ -486,7 +494,7 @@ export function normalizePersistentArtifact(value: unknown): PortableValue {
       const item = entry as Record<string, unknown>
       if (Object.keys(item).some(key => key !== 'name' && key !== 'link' && !(single && key === 'kind'))
         || typeof item.name !== 'string' || item.name.length > 255 || typeof item.link !== 'string'
-        || !/^gugu:\/\/open-object\/(?:file\/(?:path|drop)-|folder\/path-)[A-Za-z0-9_-]{1,24000}$/u.test(item.link))
+        || !isObjectCardLink(item.link))
         throw new AgentRunError('invalid_state', '文件库卡片引用无效')
     }
     return artifact
