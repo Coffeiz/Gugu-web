@@ -40,6 +40,10 @@ test('个人记忆同步保留独立条目与删除，压缩超时降级后只�
       const scoped = new URL(external)
       scoped.pathname = '/' + database
       pool = new Pool({ connectionString: scoped.toString() })
+      // 清理阶段 DROP DATABASE WITH (FORCE) 会终止服务端后端，客户端可能收到迟到的 FATAL；
+      // pg 对空闲连接的 error 事件没有监听器时会把它抛成未捕获异常并让用例失败。
+      admin.on('error', () => {})
+      pool.on('error', () => {})
     } else {
       await command('initdb', ['-D', data, '-U', 'memory_test', '-A', 'trust', '--no-locale'])
       await command('pg_ctl', ['-D', data, '-l', join(root, 'postgres.log'), '-o', `-c listen_addresses='' -k ${root}`, '-w', 'start'])

@@ -26,6 +26,10 @@ test('桌面发现 WebHost 后完成邮箱验证、注册、登录和单设备�
   const isolatedUrl = new URL(databaseUrl!)
   isolatedUrl.pathname = `/${database}`
   const pool = new Pool({ connectionString: isolatedUrl.toString() })
+  // 清理阶段 DROP DATABASE WITH (FORCE) 会终止服务端后端，客户端可能收到迟到的 FATAL；
+  // pg 对空闲连接的 error 事件没有监听器时会把它抛成未捕获异常并让用例失败。
+  admin.on('error', () => {})
+  pool.on('error', () => {})
   const secret = randomUUID() + randomUUID()
   const codeStore = createRedisRegistrationCodeStore(createRedisRegistrationCodeCommands(redisUrl!), secret)
   const registration = createPostgresRegistrationOperations(pool, {

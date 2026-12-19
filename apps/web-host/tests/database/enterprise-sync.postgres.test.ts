@@ -20,6 +20,10 @@ test('Web Host 联系人同步隔离账号并支持重复迁移，意外或损�
   const url = new URL(databaseUrl!)
   url.pathname = `/${database}`
   const pool = new Pool({ connectionString: url.toString() })
+  // 清理阶段 DROP DATABASE WITH (FORCE) 会终止服务端后端，客户端可能收到迟到的 FATAL；
+  // pg 对空闲连接的 error 事件没有监听器时会把它抛成未捕获异常并让用例失败。
+  admin.on('error', () => {})
+  pool.on('error', () => {})
   const incompatible = { code: 'incompatible', revision: '0000_baseline' }
   try {
     await admin.query(`CREATE DATABASE "${database}"`)
