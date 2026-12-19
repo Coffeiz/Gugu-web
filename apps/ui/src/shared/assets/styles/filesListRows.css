@@ -1,13 +1,15 @@
 @import './fileSelectionCheckbox.css';
 
-/* 列表容器：行间距 2px；4px inline inset 统一约束表头、普通行、上传行和 ghost 行的外宽。
+/* 列表容器：行间距用 --option-gap（发丝分隔，1px），纵向相邻行/项之间只留分隔线；
+   4px inline inset 统一约束表头、普通行、上传行和 ghost 行的外宽。
    不再把相同 margin 分散写到每个 child 上。文件库（.file-list）和项目编辑卡
    （.file-list-view）共用，禁止各视图再写一份。 */
 .file-list, .file-list-view {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-inline: 4px;
+  gap: var(--option-gap);
+  --file-list-inline-inset: var(--space-xs);
+  padding-inline: var(--file-list-inline-inset);
 }
 
 /* 表头基础样式（列宽除外）：字体/分隔线/排序按钮交互，全站列表视图共用；
@@ -18,7 +20,7 @@
   grid-template-columns: 2fr 90px 1.2fr 80px 72px 56px;
   column-gap: 8px;
   padding: 0 var(--space-md) var(--space-sm);
-  margin: 0 0 2px;
+  margin: 0 0 var(--option-gap);
   font-size: 10px; font-weight: 600; color: var(--text-secondary);
   text-transform: uppercase; letter-spacing: 0.06em;
   border-bottom: 1px solid rgba(0,0,0,0.06);

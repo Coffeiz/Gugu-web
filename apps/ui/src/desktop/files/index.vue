@@ -319,11 +319,11 @@ async function createFolder() {
   box-sizing: border-box;
   overflow: auto;
   padding: var(--page-content-inset);
+  --scrollbar-overlay-right-offset: -4px;
   position: relative;
 }
 .desktop-file-panel.is-list {
   padding-block-start: 0;
-  --file-list-header-inset: var(--page-content-inset);
 }
 .desktop-file-panel.is-list :deep(.file-browser-list > .list-head) {
   position: sticky;
@@ -332,6 +332,7 @@ async function createFolder() {
   box-sizing: border-box;
   align-items: center;
   min-height: 52px;
+  --file-list-header-inset: calc(var(--page-content-inset) + var(--file-list-inline-inset));
   margin-inline: calc(-1 * var(--file-list-header-inset));
   padding: var(--space-sm) calc(var(--space-md) + var(--file-list-header-inset));
   border-bottom: 1px solid var(--content-divider);

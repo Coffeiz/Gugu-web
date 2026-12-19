@@ -10,7 +10,7 @@
     </div>
     <PageSkeleton v-else-if="loading" :variant="viewMode" :collection="viewMode === 'grid' ? 'files' : undefined" />
     <FileBrowserList ref="listBrowser" v-else-if="(!pending || loaded) && viewMode === 'list'" :layout-collection="runtimeSurfaceId" class="workspace-file-list" :class="{ 'has-system-file-open': fileOpenAccess }">
-      <div class="list-head">
+      <div class="list-head" data-scrollbar-inset-header>
         <button v-for="key in sortColumns" :key="key" class="lh-sortable workspace-file-open"
           :class="{ active: sortKey === key }" type="button" @click="emit('sortSelect', key)">
           {{ t(`filesViewUi.${key}`) }}

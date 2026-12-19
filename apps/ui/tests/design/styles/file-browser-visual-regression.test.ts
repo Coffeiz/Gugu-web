@@ -287,7 +287,8 @@ describe('文件浏览 0.20.4 视觉回归契约', () => {
   })
 
   it('列表行布局不会再被 global reset 清零，并保留当前列排布而不是回退 20.4', () => {
-    expect(filesListRows).toContain('padding-inline: 4px;')
+    expect(filesListRows).toContain('--file-list-inline-inset: var(--space-xs);')
+    expect(filesListRows).toContain('padding-inline: var(--file-list-inline-inset);')
     expect(filesListRows).toContain('column-gap: 8px;')
     expect(filesListRows).toContain('padding: 0 var(--space-md) var(--space-sm);')
     expect(filesListRows).toContain('padding: var(--space-sm) var(--space-md);')
