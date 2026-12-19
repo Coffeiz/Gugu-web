@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { discoverRelease, releasePath, scheduleChecks } from '../src/index.ts'
+import { discoverRelease, httpsOrigin, isLoopbackHttp, releasePath, scheduleChecks } from '../src/index.ts'
 
 test('预发布接收同号正式版，正式版不查询测试渠道，拒绝错误制品和降级', async () => {
   const channels: string[] = []
@@ -64,4 +64,34 @@ test('ARM64 客户端拒绝误标的 AMD64 或无架构归档', async () => {
       download_url: 'https://cdn.example.org/releases/v2.0.0/' + name,
     })))
   }
+})
+
+test('更新源允许本机回环 HTTP，其余来源仍要求 HTTPS', () => {
+  assert.equal(httpsOrigin('https://api.example.org'), 'https://api.example.org')
+  assert.equal(httpsOrigin('http://127.0.0.1:9595'), 'http://127.0.0.1:9595')
+  assert.equal(httpsOrigin('http://localhost:9595'), 'http://localhost:9595')
+  assert.equal(httpsOrigin('http://[::1]:9595'), 'http://[::1]:9595')
+  // 非回环的明文来源仍然拒绝。
+  assert.throws(() => httpsOrigin('http://api.example.org'), /需要 HTTPS 根地址/)
+  assert.throws(() => httpsOrigin('http://192.168.1.10:9595'), /需要 HTTPS 根地址/)
+  assert.throws(() => httpsOrigin('http://127.0.0.1.evil.test:9595'), /需要 HTTPS 根地址/)
+  // 带凭据或路径的根地址不接受。
+  assert.throws(() => httpsOrigin('https://user@api.example.org'), /需要根地址/)
+  assert.throws(() => httpsOrigin('https://api.example.org/path'), /需要根地址/)
+  assert.equal(isLoopbackHttp('http://127.0.0.1:9595'), true)
+  assert.equal(isLoopbackHttp('https://api.example.org'), false)
+})
+
+test('本机回环更新源可以完成版本查询', async () => {
+  const path = releasePath('linux/amd64', '2.0.0')
+  const request: typeof fetch = async (url) => {
+    assert.equal(new URL(String(url)).origin, 'http://127.0.0.1:9595')
+    return Response.json({
+      channel: 'stable', platform: 'linux/amd64', product: 'web-host', version: '2.0.0',
+      release_notes: '', published_at: null, sha256: 'a'.repeat(64), size: 10,
+      download_url: 'http://127.0.0.1:9595' + path,
+    })
+  }
+  const release = await discoverRelease('http://127.0.0.1:9595', 'linux/amd64', '1.0.0', request)
+  assert.equal(release?.version, '2.0.0')
 })
