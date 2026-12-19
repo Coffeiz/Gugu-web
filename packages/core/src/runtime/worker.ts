@@ -1,11 +1,12 @@
+import { expiredBefore, localClaimWindowMs } from '@gugu/scheduler'
 import { createDesktopMemoryTransfer } from './desktop-memory-transfer.js'
 import { prepareDesktopOwnerFiles } from './desktop-owner-files.js'
 import { readClientRelated } from '../clients/related.js'
-import { matchesScheduledGroup, readDesktopScheduledGroups, readHostedScheduledGroups } from './desktop-schedules/desktop-group-targets.js'
+import { matchesScheduledGroup, readDesktopScheduledGroups, readHostedScheduledGroups } from '../tasks/desktop-group-targets.js'
 import { createFileSkillSearchSource } from '../agent/skills/search.js'
 import { cutoverLegacySkillBundles } from '../agent/skills/migration.js'
 import { createKyselySqliteGlobalSearchSources } from '../search/sqlite.js'
-import { desktopScheduleImDeliveryTargets, desktopScheduleImPlatforms, desktopSchedulePrivateBinding, desktopScheduleImReminderVersion, type DesktopScheduleImTarget, ownsDesktopScheduleImTarget, readDesktopScheduleImTargets } from './desktop-schedules/desktop-im.js'
+import { desktopScheduleImDeliveryTargets, desktopScheduleImPlatforms, desktopSchedulePrivateBinding, desktopScheduleImReminderVersion, type DesktopScheduleImTarget, ownsDesktopScheduleImTarget, readDesktopScheduleImTargets } from '../tasks/desktop-im.js'
 import { createGlobalSearchOperations, parseGlobalSearchQuery } from '@gugu/search'
 import { createDesktopImProjectionTransfer } from './desktop-im-projection-transfer.js'
 import { mergeSkillToolCatalog, projectSkillToolCatalog } from '../agent/skills/tool-catalog.js'
@@ -87,7 +88,7 @@ import { createNodeProviderTransport, desktopTransportOptions, type NodeProvider
 import { filterConfiguredAgentTools } from '../agent/tools/configuration.js'
 import { isAllowedDesktopAgentHostRequest } from './desktop-host-method-policy.js'
 import { createDesktopMcpCrypto } from '../mcp/desktop-crypto.js'
-import { desktopScheduledTaskId, desktopScheduledTasks } from './desktop-schedules/desktop.js'
+import { desktopScheduledTaskId, desktopScheduledTasks } from '../tasks/desktop.js'
 import { createLocalPreferenceTextFiles } from '../preferences/text-files.js'
 import { importDesktopBusinessArchive } from '../data-portability/desktop-import.js'
 import { exportDesktopBusinessArchive } from '../data-portability/desktop-export.js'
@@ -835,7 +836,11 @@ try {
               await hostRequest('agent.schedules.im.privateTarget', { platform }, signal) ? platform : null))
             result = { channels: available.filter(Boolean) }
           } else if (job.method === 'schedules.list') result = await desktopScheduledTasks(runtime.db, ownerId).list(job.params.before as number | undefined, eventId)
-          else if (job.method === 'schedules.claim') {
+          else if (job.method === 'schedules.cleanupEnded') {
+            pruneScheduledRuns()
+            result = await desktopScheduledTasks(runtime.db, ownerId).cleanupEnded(Date.now(),
+              new Set([...scheduledRuns.keys(), ...scheduledImReminderClaims.keys()]))
+          } else if (job.method === 'schedules.claim') {
             pruneScheduledRuns()
             const now = Date.now()
             const claims = await runtime.db.transaction().execute(async tx => {
@@ -846,7 +851,7 @@ try {
               return claimed
             })
             for (const [id, claim] of scheduledImReminderClaims) {
-              if (claim.fireAt < now - 120_000) scheduledImReminderClaims.delete(id)
+              if (claim.fireAt <= expiredBefore(now, localClaimWindowMs)) scheduledImReminderClaims.delete(id)
             }
             result = claims.map(claim => {
               if (claim.mode !== 'reminder' || !claim.imDelivery) return claim

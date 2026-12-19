@@ -299,7 +299,7 @@
     "domain": "desktop",
     "layer": "L0",
     "owner": "apps/desktop",
-    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/ipc/types.ts；apps/desktop/src/main/schedules/im.ts",
+    "productionEntry": "@gugu/core/desktop；apps/desktop/src/main/ipc/types.ts；apps/desktop/src/main/scheduled-tasks/im.ts",
     "keyBehavior": "已启动的定时指令遇到结果查询繁忙时继续读取，且只启动一次；手动运行等待系统显示事件后才返回已发送；macOS 拒绝通知时返回可操作的错误，关闭后续事件监听",
     "ci": "desktop-node"
   },

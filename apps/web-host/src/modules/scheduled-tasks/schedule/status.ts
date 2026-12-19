@@ -1,4 +1,4 @@
-import { ScheduleValidationError } from '@gugu/scheduler'
+import { isScheduledTaskWithinEnd, ScheduleValidationError } from '@gugu/scheduler'
 
 const SCHEDULE_KINDS = new Set(['cron', 'interval', 'once'])
 
@@ -33,7 +33,7 @@ export function isTaskEnded(
   if (endAt === null || taskScheduleKind(task) === 'once') return false
   const current = now instanceof Date || typeof now === 'string' ? timestamp(now) : now
   if (!Number.isFinite(current)) throw new RangeError('当前时间无效')
-  return timestamp(endAt) <= current
+  return !isScheduledTaskWithinEnd(taskScheduleKind(task), timestamp(endAt), current)
 }
 
 export function scheduleStatus(

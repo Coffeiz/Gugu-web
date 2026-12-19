@@ -1,3 +1,4 @@
+import { localClaimWindowMs, timerFireToleranceMs } from './fire-window.js'
 export interface ScheduledTaskRecord {
   id: string
   userId: string
@@ -51,7 +52,7 @@ export interface ScheduledTaskRunnerOptions {
   notifyTasksChanged(userId: string): Promise<void>
 }
 
-const ONCE_EXPIRATION_GRACE_MS = 120_000
+const ONCE_EXPIRATION_GRACE_MS = localClaimWindowMs
 const DEFAULT_LOCK_TIMEOUT_MS = 600_000
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 180_000
 const SUCCESSFUL_DELIVERIES = new Set(['已发送', '已保存（实时提示失败）'])
@@ -90,7 +91,7 @@ export class ScheduledTaskRunner {
       const task = await this.options.repository.getOnce(taskId)
       if (!task || !task.enabled || task.scheduleKind !== 'once' || (options.userId !== undefined && task.userId !== options.userId)) return 'not_found'
       const expectedStartAt = options.expectedStartAt
-      if (expectedStartAt !== undefined && (task.startAt !== expectedStartAt || now - expectedStartAt > 1000)) return 'not_due'
+      if (expectedStartAt !== undefined && (task.startAt !== expectedStartAt || now - expectedStartAt > timerFireToleranceMs)) return 'not_due'
       if (task.startAt > now && !(options.allowFutureRetry && task.lastRunFailed)) return 'not_due'
       if (task.lastRunAt !== null && (!task.lastRunFailed || expectedStartAt !== undefined)) return 'already_run'
       if (options.beforeStart && !await options.beforeStart(task)) return 'failed'

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { sql, type Kysely } from 'kysely'
 import { z } from 'zod'
-import { stableJson } from '../../agent/context/history/canonical-history.js'
+import { stableJson } from '../agent/context/history/canonical-history.js'
 
 export const desktopScheduleImPlatforms = ['feishu', 'qq', 'telegram', 'wechat'] as const
 const identifier = z.string().min(1).max(256).regex(/^[A-Za-z0-9_@.:-]+$/u).refine(value => value !== '.' && value !== '..')

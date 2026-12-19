@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { initializeSqlite, openSqliteRuntime } from '#core-source/data/sqlite.js'
 import { createToolRegistry } from '#core-source/agent/tools/registry.js'
-import { desktopScheduledTasks } from '#core-source/runtime/desktop-schedules/desktop.js'
+import { desktopScheduledTasks } from '#core-source/tasks/desktop.js'
 import { createKyselyScheduledTaskReader, createScheduledTaskQueries } from '#core-source/tasks/task-list.js'
 import { createDesktopScheduleTools } from '../src/main/agent/runtime/schedule-tools.js'
 

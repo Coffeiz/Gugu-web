@@ -1,3 +1,4 @@
+import { timerFireToleranceMs } from './fire-window.js'
 import { nextRepeatingFire, type RepeatingSchedule } from './next-fire.js'
 import type { ScheduledFire } from './repeating-dispatch.js'
 
@@ -26,7 +27,7 @@ export function createScheduledTaskTimer<Task extends TimerSchedule>(options: {
   const report = (error: unknown) => { try { options.onError(error) } catch { /* 诊断失败不影响其他任务 */ } }
   const schedule = (task: Task, after: number, epoch: number) => {
     const next = task.kind === 'once'
-      ? (task.startAt >= after - 1000 ? task.startAt : null)
+      ? (task.startAt >= after - timerFireToleranceMs ? task.startAt : null)
       : nextRepeatingFire(task, after)
     if (next === null) { jobs.delete(task.id); return }
     const signature = JSON.stringify(task)
@@ -40,7 +41,7 @@ export function createScheduledTaskTimer<Task extends TimerSchedule>(options: {
           return
         }
         jobs.delete(task.id)
-        if (now - next <= 1000) {
+        if (now - next <= timerFireToleranceMs) {
           const work = Promise.resolve().then(() => options.dispatch({ taskId: task.id, fireAt: next }, task)).catch(report)
           inflight.add(work)
           void work.finally(() => inflight.delete(work))

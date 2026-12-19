@@ -125,6 +125,7 @@ const commandFields: Readonly<Record<string, readonly string[]>> = {
   'schedules.update': ['id', 'fields', 'eventId'],
   'schedules.delete': ['id', 'eventId'],
   'schedules.claim': [],
+  'schedules.cleanupEnded': [],
   'schedules.instruction.start': ['id', 'fireAt'],
   'schedules.instruction.result': ['id'],
   'schedules.reminder.deliverIm': ['id', 'fireAt'],

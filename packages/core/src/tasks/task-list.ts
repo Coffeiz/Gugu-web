@@ -1,3 +1,4 @@
+import { isScheduledTaskWithinEnd } from '@gugu/scheduler'
 import type { Kysely } from 'kysely'
 import { createScheduledTaskListStorage, readScheduledTaskIndexRows } from '@gugu/database/scheduled-tasks'
 import { dataContext } from '../contracts/index.js'
@@ -51,7 +52,7 @@ export function createKyselyScheduledTaskRagReader<DB>(db:Kysely<DB>,backend:Bac
 }
 function status(row: ScheduledTaskListRow, now: string): string {
   if (!['once', 'cron', 'interval'].includes(row.schedule_kind)) throw new Error('数据库中的 schedule_kind 非法')
-  if (row.schedule_kind !== 'once' && row.end_at && utc(row.end_at) <= utc(now)) return 'ended'
+  if (!isScheduledTaskWithinEnd(row.schedule_kind, row.end_at ? Date.parse(utc(row.end_at)) : null, Date.parse(utc(now)))) return 'ended'
   return row.enabled ? 'active' : 'disabled'
 }
 function when(row: ScheduledTaskListRow): string {
