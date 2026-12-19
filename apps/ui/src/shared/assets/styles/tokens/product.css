@@ -124,7 +124,9 @@ html[data-theme][data-family] .chat-window .exp-send-btn {
   color: var(--content-on-accent);
   background: var(--gugu-chat-send-bg);
 }
-html[data-theme][data-family] .chat-window .msg.ai .msg-bubble {
+/* 咕咕消息（.member）与普通咕咕（.ai）共用同一份外投影契约：
+   浅色主题下 member 若只留内高光，气泡会比 ai 明显「扁」一层。 */
+html[data-theme][data-family] .chat-window .msg:is(.ai, .member) .msg-bubble {
   box-shadow: var(--elevation-card);
 }
 html[data-theme][data-family='mono'] .chat-window .msg.ai .msg-bubble {

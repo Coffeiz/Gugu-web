@@ -92,7 +92,7 @@
               <p v-if="pinError" class="chat-pin-status" role="status">{{ t('chatUi.pinFailed') }}</p>
               <article v-for="pin in pins" :key="pin.pin_id">
                 <div class="chat-pin-heading">
-                  <strong>{{ t(pin.message.role === 'user' ? 'chatUi.pinSelf' : 'chatUi.gugu') }}</strong>
+                  <strong>{{ t(pin.message.source === 'agent' ? 'chatUi.agentMessage' : pin.message.role === 'user' ? 'chatUi.pinSelf' : 'chatUi.gugu') }}</strong>
                   <time :datetime="pin.message.created_at">{{ new Date(pin.message.created_at).toLocaleString() }}</time>
                 </div>
                 <div class="chat-pin-body">
