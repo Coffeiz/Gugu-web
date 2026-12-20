@@ -96,7 +96,8 @@ it('目录订阅触发刷新时仍能显示首次返回的文件', async () => {
   await vi.waitFor(() => expect(host.querySelector('[data-path-file="刷新.txt"]')).not.toBeNull())
 })
 
-it.each(['desktop', 'web'] as const)('%s 列表点击名称进入子目录，展开状态独立保存', async (rememberExpansion) => {
+it.each(['desktop', 'web', 'project'] as const)('%s 列表单击原地展开，双击进入目录，仅文件库记忆展开状态', async (surface) => {
+  const rememberExpansion = surface === 'project' ? undefined : surface
   sessionStorage.removeItem(fileLibraryStateKeys.expanded)
   const folder = (relativePath: string) => ({
     name: relativePath.split('/').at(-1)!, relativePath, kind: 'directory' as const, size: 0, modifiedAt: '',
@@ -110,9 +111,11 @@ it.each(['desktop', 'web'] as const)('%s 列表点击名称进入子目录，展
   const host = document.createElement('div')
   document.body.append(host)
   const openDirectory = vi.fn()
+  const select = vi.fn()
   function mount(path: string) {
     const app = createApp({ setup() { provideRuntime(runtime); return () => h(PathFiles, {
-      directoryId: 'personal', relativePath: path, rememberExpansion, runtimeSurfaceId: 'remember-tree', onOpenDirectory: openDirectory,
+      directoryId: surface === 'project' ? 'desktop:workspace' : 'personal', relativePath: path, rememberExpansion,
+      runtimeSurfaceId: 'remember-tree', onOpenDirectory: openDirectory, onSelect: select,
       viewMode: 'list', sortKey: 'name', sortDir: 'asc', reload: 0,
     }) } }).use(i18n).provide(pathFileAccessKey, { ...pathFilesApi, entries, watchDirectoryUrl: undefined })
     app.mount(host)
@@ -128,17 +131,33 @@ it.each(['desktop', 'web'] as const)('%s 列表点击名称进入子目录，展
         expect(row).not.toBeNull()
         return row!
       })
-      button.click()
+      const row = host.querySelector<HTMLElement>(`[data-path-folder="${path}"]`)!
+      const name = row.querySelector<HTMLButtonElement>('.lr-filename')!
+      if (path === '资料/甲') {
+        name.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
+        expect(select).toHaveBeenCalledOnce()
+        expect(toggle).not.toHaveBeenCalled()
+        row.click()
+      } else name.click()
       await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('true'))
     }
-    host.querySelector<HTMLButtonElement>('[data-path-folder="资料/甲/乙"] .lr-filename')!.click()
+    expect(toggle).toHaveBeenCalledTimes(2)
+    expect(openDirectory).not.toHaveBeenCalled()
+    const nested = host.querySelector<HTMLElement>('[data-path-folder="资料/甲/乙"]')!
+    nested.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+    await vi.waitFor(() => expect(nested.querySelector('[aria-expanded="false"]')).not.toBeNull())
+    const name = nested.querySelector<HTMLButtonElement>('.lr-filename')!
+    for (const detail of [1, 2]) name.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+    await vi.waitFor(() => expect(nested.querySelector('[aria-expanded="true"]')).not.toBeNull())
+    expect(openDirectory).toHaveBeenCalledOnce()
     expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ relativePath: '资料/甲/乙' }))
     app.unmount()
     app = mount('其他')
     await vi.waitFor(() => expect(host.querySelector('[data-path-folder="其他/甲"] button[aria-expanded="false"]')).not.toBeNull())
     app.unmount()
     app = mount('资料')
-    await vi.waitFor(() => expect(host.querySelector('[data-path-file="资料/甲/乙/文件.txt"]')).not.toBeNull())
+    const restored = rememberExpansion ? '[data-path-file="资料/甲/乙/文件.txt"]' : '[data-path-folder="资料/甲"] [aria-expanded="false"]'
+    await vi.waitFor(() => expect(host.querySelector(restored)).not.toBeNull())
   } finally {
     toggle.mockRestore()
     vi.unstubAllGlobals()

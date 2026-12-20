@@ -733,8 +733,10 @@ function openEntry(entry: PathFileEntry, event: MouseEvent | KeyboardEvent) {
     emit('select', entry, event)
     return
   }
-  if (entry.kind === 'directory') emit('openDirectory', entry)
-  else openFile(entry)
+  if (entry.kind === 'file') return openFile(entry)
+  // 双击的第二次 click 直接进入目录，避免再次触发展开动画。
+  if (props.viewMode === 'list' && event.detail < 2) return void toggleFolder(entry)
+  emit('openDirectory', entry)
 }
 
 const trackDesktopDrag = useDesktopFileDrag()
