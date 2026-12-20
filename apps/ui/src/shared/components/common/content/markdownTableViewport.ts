@@ -1,5 +1,15 @@
 import './markdownTableViewport.css'
 
+export function wrapMarkdownTablesForScroll(content: HTMLElement): void {
+  for (const table of content.querySelectorAll<HTMLTableElement>('table')) {
+    if (table.parentElement?.classList.contains('md-table-scroll')) continue
+    const wrapper = document.createElement('div')
+    wrapper.className = 'md-table-scroll'
+    table.replaceWith(wrapper)
+    wrapper.appendChild(table)
+  }
+}
+
 function scrollViewport(content: HTMLElement): HTMLElement {
   for (let ancestor = content.parentElement; ancestor; ancestor = ancestor.parentElement) {
     if (/^(auto|scroll|overlay)$/.test(getComputedStyle(ancestor).overflowY)) return ancestor
@@ -105,7 +115,7 @@ export function createMarkdownTableViewport(host: HTMLElement, content: HTMLElem
   }
   function refresh() {
     tables = Array.from(content.querySelectorAll<HTMLTableElement>('table'))
-      .filter(table => !table.closest('.md-floating-table-head') && table.parentElement?.matches('.md-table-scroll, .md-table-wrap'))
+      .filter(table => !table.closest('.md-floating-table-head') && table.parentElement?.matches('.md-table-scroll'))
     for (const table of observedTables) {
       if (!tables.includes(table)) {
         resize?.unobserve(table)

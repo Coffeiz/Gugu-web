@@ -135,7 +135,7 @@ import {
   toggleMarkdownMathSource,
   type MarkdownMathLabels,
 } from '@/utils/chart/math'
-import { createMarkdownTableViewport } from '../content/markdownTableViewport'
+import { createMarkdownTableViewport, wrapMarkdownTablesForScroll } from '../content/markdownTableViewport'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'
 import { useFilesCacheStore, type FileMeta } from '@/stores/filesCache'
 import { usePreviewStore, isPreviewable, isTextMime, isImageExt } from '@/stores/preview'
@@ -226,6 +226,7 @@ function refreshTableControls() {
     tableContent = mdRoot.value
   }
   if (!tableContent || !viewerRoot.value || !tvScroll.value) return
+  wrapMarkdownTablesForScroll(tableContent)
   tableControls ??= createMarkdownTableViewport(viewerRoot.value, tableContent, tvScroll.value)
   tableControls.refresh()
 }
@@ -752,10 +753,6 @@ async function renderMarkdown(text: string) {
             item.type === 'br' && item.raw === '\n' && badge(row[i - 1]) && badge(row[i + 1])
               ? { type: 'text' as const, raw: ' ', text: ' ' } : item)
           return Renderer.prototype.paragraph.call(this, { ...token, tokens })
-        },
-        table(token) {
-          const tableHtml = Renderer.prototype.table.call(this, token)
-          return `<div class="md-table-wrap">${tableHtml}</div>`
         },
         code({ text, lang }) {
           if (String(lang || '').trim().toLowerCase() === 'mermaid') {
@@ -1627,18 +1624,18 @@ onBeforeUnmount(() => {
 .tv-md :deep(table) {
   border-collapse: collapse;
   table-layout: auto;
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
   margin: 0;
   font-size: 1.077em;
 }
-.tv-md :deep(.md-table-wrap) {
+.tv-md :deep(.md-table-scroll) {
+  overscroll-behavior-inline: contain;
   max-width: 100%;
   overflow-x: auto;
   margin: 1em 0;
   -webkit-overflow-scrolling: touch;
 }
-.tv-md :deep(.md-table-wrap > table > thead > tr > th) { position: static; }
+.tv-md :deep(.md-table-scroll > table > thead > tr > th) { position: static; }
 .tv-md :deep(table.md-frontmatter) { margin: 0 0 1.25em; }
 .tv-md :deep(th),
 .tv-md :deep(td) {

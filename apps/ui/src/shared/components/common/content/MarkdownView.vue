@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { renderMarkdown, sanitizeHtml, sanitizeChatHtml } from '@/utils/markdown'
 import { normalizeMarkdownMathSource, renderMarkdownMath } from '@/utils/chart/math'
 import { cleanupMarkdownMermaid, createMermaidRenderLabels, renderMarkdownMermaid } from '@/utils/chart/mermaidRenderer'
-import { createMarkdownTableViewport } from './markdownTableViewport'
+import { createMarkdownTableViewport, wrapMarkdownTablesForScroll } from './markdownTableViewport'
 import { createMarkdownStreamMotion } from './markdownStreamMotion'
 import type { MarkdownMathLabels } from '@/utils/chart/math'
 
@@ -45,13 +45,7 @@ let tableControls: ReturnType<typeof createMarkdownTableViewport> | undefined
 
 function wrapMarkdownTables(): void {
   if (!root.value || !tableHost.value) return
-  for (const table of root.value.querySelectorAll<HTMLTableElement>('table')) {
-    if (table.parentElement?.classList.contains('md-table-scroll')) continue
-    const wrapper = document.createElement('div')
-    wrapper.className = 'md-table-scroll'
-    table.replaceWith(wrapper)
-    wrapper.appendChild(table)
-  }
+  wrapMarkdownTablesForScroll(root.value)
   if (root.value.querySelector('.md-table-scroll > table')) {
     tableControls ??= createMarkdownTableViewport(tableHost.value, root.value)
     tableControls.refresh()

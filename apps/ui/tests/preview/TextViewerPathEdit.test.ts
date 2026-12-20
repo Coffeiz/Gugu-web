@@ -466,3 +466,23 @@ it('勾选后收到相同正文的文件刷新时保留原复选框，外部修�
     await vi.waitFor(() => expect(host.textContent).toContain('新内容'))
   } finally { app.unmount(); host.remove() }
 })
+
+it('原生 HTML 和 Markdown 表格分别滚动，不把后续正文放进滚动区', async () => {
+  const sourceText = '<table><tr><td width="33%">项目</td><td>文件</td></tr></table>\n\n|名称|\n|---|\n|笔记|\n\n后续正文'
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ render: () => h(TextViewer, { sourceText, ext: 'md', fileKey: 'tables' }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => {
+      const tables = Array.from(host.querySelectorAll('table'))
+      expect(tables).toHaveLength(2)
+      const regions = tables.map(table => table.parentElement!)
+      expect(regions[0]).not.toBe(regions[1])
+      for (const region of regions) {
+        expect(region.classList.contains('md-table-scroll')).toBe(true)
+        expect(region.textContent).not.toContain('后续正文')
+      }
+    })
+  } finally { app.unmount(); host.remove() }
+})
