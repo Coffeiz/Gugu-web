@@ -32,10 +32,17 @@
             :runtime-abilities="isDownloads(entry) ? [] : ['move']"
             :runtime-target="entryDropTarget(entry)"
             @pointerdown="beginCardDrag(entry, $event)"
-            @click.stop="openListEntry(entry, $event)" @contextmenu.prevent.stop="openContext(entry, $event)">
+            @click.stop="openEntry(entry, $event)" @contextmenu.prevent.stop="openContext(entry, $event)">
             <span class="lr-name-cell">
-              <Icon v-if="entry.kind === 'directory' && openPaths.has(entry.relativePath)"
-                name="file.folder-open" class="lr-folder-icon" :size="16" :style="{ color: directoryAccent }" />
+              <button v-if="entry.kind === 'directory' && !isDownloads(entry) && !selectionMode"
+                type="button" class="path-folder-disclosure"
+                :aria-label="entryLabel(entry)" :aria-expanded="openPaths.has(entry.relativePath)"
+                :aria-busy="treePending.has(entry.relativePath) || undefined"
+                @pointerdown.stop @click.stop="toggleFolder(entry)">
+                <Icon v-if="openPaths.has(entry.relativePath)" name="file.folder-open"
+                  :size="16" :style="{ color: directoryAccent }" />
+                <component v-else :is="directoryIcon" :size="16" :style="{ color: directoryAccent }" />
+              </button>
               <Icon v-else-if="isDownloads(entry)" name="action.download" class="lr-folder-icon" :size="16" />
               <component v-else-if="entry.kind === 'directory'" :is="directoryIcon" class="lr-folder-icon" :size="16"
                 :style="{ color: directoryAccent }" />
@@ -43,9 +50,7 @@
                 :style="{ color: fileIconColor(fileName(entry).ext) }" />
               <RenameInput v-if="renamingPath === entry.relativePath" v-model="renameName" @commit="commitRename(entry)" @cancel="cancelRename" />
               <button v-else type="button" class="lr-filename workspace-file-open" :title="entry.kind === 'directory' ? `${entryLabel(entry)} · ${folderCountLabel(entry)}` : entryLabel(entry)"
-                :aria-expanded="entry.kind === 'directory' ? openPaths.has(entry.relativePath) : undefined"
-                :aria-busy="treePending.has(entry.relativePath) || undefined"
-                @click.stop="openListEntry(entry, $event)">
+                @click.stop="openEntry(entry, $event)">
                 {{ entryLabel(entry) }}
               </button>
             </span>
@@ -722,15 +727,6 @@ function fileName(entry: PathFileEntry) {
   return base ? { base, ext } : { base: entry.name, ext: '' }
 }
 
-function openListEntry(entry: PathFileEntry, event: MouseEvent) {
-  if (entry.kind === 'directory' && (isDownloads(entry)
-    || !(props.selectionMode || event.ctrlKey || event.metaKey || event.shiftKey))) {
-    void toggleFolder(entry)
-    return
-  }
-  openEntry(entry, event)
-}
-
 function openEntry(entry: PathFileEntry, event: MouseEvent | KeyboardEvent) {
   if (isDownloads(entry)) { emit('openDirectory', entry); return }
   if (props.selectionMode || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -793,6 +789,19 @@ function previewFile(entry: PathFileEntry) {
   padding-inline-start: 6px;
 }
 
+.path-folder-disclosure {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 16px;
+  block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.path-folder-disclosure:hover { background: var(--surface-soft-hover); }
 .downloads-row .lr-folder-icon { color: var(--action-primary); }
 .workspace-error {
   display: grid;

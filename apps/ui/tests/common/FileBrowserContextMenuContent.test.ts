@@ -96,7 +96,7 @@ it('目录订阅触发刷新时仍能显示首次返回的文件', async () => {
   await vi.waitFor(() => expect(host.querySelector('[data-path-file="刷新.txt"]')).not.toBeNull())
 })
 
-it('重新打开列表时恢复嵌套展开，访问其他目录时不沿用展开状态', async () => {
+it.each(['desktop', 'web'] as const)('%s 列表点击名称进入子目录，展开状态独立保存', async (rememberExpansion) => {
   sessionStorage.removeItem(fileLibraryStateKeys.expanded)
   const folder = (relativePath: string) => ({
     name: relativePath.split('/').at(-1)!, relativePath, kind: 'directory' as const, size: 0, modifiedAt: '',
@@ -109,9 +109,10 @@ it('重新打开列表时恢复嵌套展开，访问其他目录时不沿用展�
   })
   const host = document.createElement('div')
   document.body.append(host)
+  const openDirectory = vi.fn()
   function mount(path: string) {
     const app = createApp({ setup() { provideRuntime(runtime); return () => h(PathFiles, {
-      directoryId: 'personal', relativePath: path, rememberExpansion: 'desktop', runtimeSurfaceId: 'remember-tree',
+      directoryId: 'personal', relativePath: path, rememberExpansion, runtimeSurfaceId: 'remember-tree', onOpenDirectory: openDirectory,
       viewMode: 'list', sortKey: 'name', sortDir: 'asc', reload: 0,
     }) } }).use(i18n).provide(pathFileAccessKey, { ...pathFilesApi, entries, watchDirectoryUrl: undefined })
     app.mount(host)
@@ -130,6 +131,8 @@ it('重新打开列表时恢复嵌套展开，访问其他目录时不沿用展�
       button.click()
       await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('true'))
     }
+    host.querySelector<HTMLButtonElement>('[data-path-folder="资料/甲/乙"] .lr-filename')!.click()
+    expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ relativePath: '资料/甲/乙' }))
     app.unmount()
     app = mount('其他')
     await vi.waitFor(() => expect(host.querySelector('[data-path-folder="其他/甲"] button[aria-expanded="false"]')).not.toBeNull())
