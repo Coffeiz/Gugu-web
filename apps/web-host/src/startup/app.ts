@@ -631,7 +631,6 @@ export async function createWebUiApp(
   const listAgentSessions = createAgentSessionLister(pool, {
     executionPhases: createPostgresAgentExecutionPhaseReader(pool),
     activeStatuses: config.redisUrl ? createPostgresAgentActiveStatusReader(pool, 'generating') : readAgentActiveStatuses,
-    filesystemAuthorizationEnabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
     // 会话列表与工作区列表一致，不在此处声明 Shell 或 PTY 已就绪。
     workspaceShellSupported: () => false,
   })
@@ -654,7 +653,6 @@ export async function createWebUiApp(
       const active = await activeRunReader.dispatch.active(ownerId, sessionId)
       return active?.identity ? await activeRunReader.store.read(active.identity) : null
     },
-    filesystemAuthorizationEnabled: () => config.workspaceRuntimeSettings.fullUserSandboxAuthorizationEnabled,
     // 会话列表与工作区列表一致，不在此处声明 Shell 或 PTY 已就绪。
     workspaceShellSupported: () => false,
     ...(recoverAgentOrphanedSession ? {
@@ -1448,7 +1446,6 @@ export async function createWebUiApp(
     workspaceDirectories,
     listAgentSessions,
     readAgentSessionState,
-    agentFilesystemAuthorization: { operations: agentFilesystemAuthorization },
     refreshAgentSession: createPostgresAgentSessionRefresher(pool),
     renameAgentSession: createPostgresAgentSessionRenamer(pool),
     deleteAgentSession: { remove: (ownerId, sessionId) => im

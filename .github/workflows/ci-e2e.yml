@@ -37,8 +37,8 @@ jobs:
       - uses: ./.github/actions/setup-runtime
       - name: 安装 WebHost、共享包与 Vite 测试依赖
         run: |
-          pnpm install --filter @gugu/webui... --filter gugu-web... --frozen-lockfile
-          pnpm --filter @gugu/webui build
+          pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
+          pnpm --filter @gugu/web-host build
       - name: 在临时 PostgreSQL 执行和校验迁移
         env:
           GUGU_WEBUI_DATABASE_URL: postgres://web_test@127.0.0.1:5432/web_test
@@ -58,7 +58,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: 安装 Chromium
-        run: pnpm --filter gugu-web exec playwright install --with-deps chromium
+        run: pnpm --filter @gugu/ui exec playwright install --with-deps chromium
       - name: 启动本地模拟模型和 WebHost，通过注册接口创建合成测试账号
         env:
           GUGU_WEBUI_DATABASE_URL: postgres://web_test@127.0.0.1:5432/web_test

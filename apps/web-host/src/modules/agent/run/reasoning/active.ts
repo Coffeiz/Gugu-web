@@ -1,6 +1,6 @@
 import {createCipheriv,createDecipheriv,createHash,createHmac,hkdfSync,randomBytes} from 'node:crypto'
 import type {Pool,PoolClient} from 'pg'
-import {assertRunCapabilities,stableJson,type CanonicalRunContext,type RunCheckpoint,type RunIdentity} from '@gugu/core/agent'
+import {assertRunCapabilities,isRunQuestionAnswer,stableJson,type CanonicalRunContext,type RunCheckpoint,type RunIdentity} from '@gugu/core/agent'
 import {ProviderError,supportsCrossRunProviderReasoning,type ProviderRuntime} from '@gugu/core/providers'
 import {withPostgresTransaction} from '../../../../adapters/database/postgres-transaction.js'
 import {commitStagedResponsesReasoning,stageLoadedResponsesReasoning,commitStagedAnthropicReasoning,stageLoadedAnthropicReasoning,validatePrivateContinuation,type ProviderReasoningBinding} from './bridge.js'
@@ -150,7 +150,8 @@ export function createProviderReasoningPersistence(options:{pool:Pick<Pool,'quer
   async commitSuccess(client:PoolClient,context:CanonicalRunContext):Promise<void>{
    try{
     validate(context);if(!context.continuationRef)return
-    if(!crossRun)return
+    // 问答回执仅限当前运行，不能把包含回答的模型状态发布给后续运行。
+    if(!crossRun || context.prepared.area.entries.some(isRunQuestionAnswer))return
     const staged=await options.provider.withStagedContinuation(context,async value=>value)
     if(staged.round===0)return
     await (binding.identity.apiFormat==='anthropic'?commitStagedAnthropicReasoning:commitStagedResponsesReasoning)(client,options.provider,context,{...effective(context),expectedVersion:baseVersion},options.secretKey,1)

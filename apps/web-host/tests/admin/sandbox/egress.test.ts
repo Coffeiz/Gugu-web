@@ -7,7 +7,7 @@ import Fastify from 'fastify'
 import { registerSandboxEgressRoutes, createSandboxEgressConfigUpdater } from '../../../src/modules/admin/sandbox.js'
 import { createApp } from '../../../src/app.js'
 
-test('管理员回环代理保存保留其他配置，清空时关闭 egress 网络配置', async () => {
+test('管理员回环代理保存保留其他配置，清空时恢复内置代理', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sandbox-egress-'))
   const path = join(directory, 'config.override.json')
   await writeFile(path, JSON.stringify({ unrelated: { keep: true }, sandbox: { network_profile: 'egress', enabled: true } }))
@@ -28,17 +28,23 @@ test('管理员回环代理保存保留其他配置，清空时关闭 egress 网
     assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { unrelated: { keep: true }, sandbox: { network_profile: 'egress', enabled: true, egress_proxy_url: 'http://127.0.0.1:8123' } })
     const cleared = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/egress/config', headers: { authorization: 'admin' }, payload: { proxy_url: '' } })
     assert.equal(cleared.statusCode, 200)
-    assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { unrelated: { keep: true }, sandbox: { network_profile: 'none', enabled: true, egress_proxy_url: '' } })
+    assert.equal(cleared.json().egress_available, true)
+    assert.equal(cleared.json().egress_proxy_url, '')
+    assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { unrelated: { keep: true }, sandbox: { network_profile: 'egress', enabled: true, egress_proxy_url: '' } })
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
 })
 
-test('egress 校验只报告配置与 Bubblewrap proxy enforcement，不做外网探测', async () => {
+test('通道就绪后管理员可主动测试上游，失败不泄露原始异常', async () => {
   const app = Fastify()
-  let proxyEnforcement = false
+  let proxyEnforcement = false, fail = false
   try {
     registerSandboxEgressRoutes(app, {
       async requireAdmin() {},
       async updateProxy() {},
+      async probe(value) {
+        assert.equal(value, 'http://localhost:9000')
+        if (fail) throw new Error('synthetic-secret')
+      },
       async readSettings() { return { networkProfile: 'egress', egressProxyUrl: 'http://localhost:9000', egressProxyError: undefined } },
       async readiness() { return { supported: true, proxyEnforcement, proxyEnforcementReason: 'Bubblewrap 无代理隔离能力' } },
     })
@@ -47,7 +53,11 @@ test('egress 校验只报告配置与 Bubblewrap proxy enforcement，不做外�
     proxyEnforcement = true
     const valid = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/egress/validate' })
     assert.equal(valid.statusCode, 200)
-    assert.deepEqual(valid.json(), { ok: true, message: '隔离通道已就绪。实际代理连通性在命令执行时验证。', network_name: 'bubblewrap', proxy_configured: true })
+    assert.equal(valid.json().ok, true)
+    fail = true
+    const failed = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/egress/validate' })
+    assert.equal(failed.statusCode, 502)
+    assert.doesNotMatch(failed.body, /synthetic-secret/)
   } finally { await app.close() }
 })
 

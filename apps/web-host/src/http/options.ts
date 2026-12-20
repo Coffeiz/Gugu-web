@@ -160,7 +160,6 @@ import { type AgentPendingQueueReplaceRouteOptions, type AgentPendingQueuePatchR
 import { type AgentPendingQueueClaimRouteOptions } from '../modules/agent/chat/claims.js'
 import { type RenamedAgentSession } from '../modules/agent/sessions/update.js'
 import { type AgentMiscRoutesOptions } from '../modules/agent/misc.js'
-import { type AgentFilesystemAuthorizationRouteOptions } from '../modules/agent/sandbox/routes.js'
 
 export type { UserAuthOptions } from '../modules/auth/contracts.js'
 
@@ -300,7 +299,6 @@ export interface WebUiOptions {
     messageId: number,
     timelineIndex: number,
   ) => Promise<unknown | null>
-  agentFilesystemAuthorization?: Omit<AgentFilesystemAuthorizationRouteOptions, 'requireUser' | 'userIdFromRequest'>
   agentMisc?: Omit<AgentMiscRoutesOptions, 'requireUser'>
   fileReads?: FileReadOperations
   fileUploads?: FileUploadOperations

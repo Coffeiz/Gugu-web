@@ -1,7 +1,7 @@
 ---
-"gugu-desktop": patch
-"gugu-web": patch
-"@gugu/webui": patch
+"@gugu/desktop": patch
+"@gugu/ui": patch
+"@gugu/web-host": patch
 ---
 
 - Fixes | Use standard chevron icons for privacy and terms in desktop settings. | 桌面端隐私政策与服务条款入口改用统一箭头图标。

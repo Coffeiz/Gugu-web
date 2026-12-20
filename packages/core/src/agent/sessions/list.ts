@@ -3,17 +3,14 @@ import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely'
 import { sqliteUserConversation } from './sqlite-user-conversations.js'
 import type { Pool } from 'pg'
 import { CoreError, dataContext } from '../../contracts/index.js'
-import { databaseTime, nowUtc, utc, type Clock } from '../../data/codec.js'
+import { databaseTime, utc } from '../../data/codec.js'
 
 type Row = { title_bot_id?: string | null; id: number; title: string; source: string | null; chat_type: string | null; workspace_name: string | null; session_context: unknown; updated_at_iso: string; created_at_iso: string }
 export interface AgentSessionListRuntime {
   activeStatuses(sessionIds: number[], ownerId: string): Promise<Map<number, boolean>>
   /** 可选执行阶段（运行中/等待确认/空闲）；缺省时由 activeStatuses 推断。 */
   executionPhases?(sessionIds: number[], ownerId: string): Promise<Map<number, 'idle' | 'running' | 'waiting_confirmation'>>
-  filesystemAuthorizationEnabled(): boolean
   workspaceShellSupported(): boolean
-  /** SQLite 授权到期比较使用可信 UTC 时钟；PostgreSQL 使用数据库时钟。 */
-  clock?: Clock
   /** SQLite 必须明确声明工作区存储是否装配；未装配时任何绑定均禁止读取。 */
   sqliteWorkspace?: 'available' | 'unavailable'
   /** 桌面 IM 的会话来源存放在本地连接映射表。 */
@@ -68,17 +65,15 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
   async function guarded<T>(work: () => Promise<T>): Promise<T> {
     try { return await work() } catch (error) {
       const e = error as { code?: string; message?: string }
-      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: (?:conversation_sessions|conversation_messages|workspaces|filesystem_authorization_grants|core_operation_receipts)/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', 'Agent 会话列表所需数据表尚未初始化')
+      if (backend === 'sqlite' && e.code === 'SQLITE_ERROR' && /no such table: (?:conversation_sessions|conversation_messages|workspaces|core_operation_receipts)/.test(e.message ?? '')) throw new CoreError('schema_upgrade_required', 'Agent 会话列表所需数据表尚未初始化')
       throw error
     }
   }
   return async (ownerId: string) => guarded(async () => {
     const normalized = dataContext(ownerId).ownerId, owner = key(normalized)
     const sqliteShell = backend === 'sqlite' ? runtime.workspaceShellSupported() : false
-    const sqliteEnabled = backend === 'sqlite' ? runtime.filesystemAuthorizationEnabled() : false
     if (backend === 'sqlite' && runtime.sqliteWorkspace !== 'available' && runtime.sqliteWorkspace !== 'unavailable') throw new CoreError('schema_upgrade_required', 'SQLite 工作区存储状态未明确装配')
     if (backend === 'sqlite' && runtime.sqliteWorkspace === 'unavailable' && sqliteShell) throw new CoreError('schema_upgrade_required', 'SQLite 工作区存储未装配')
-    if (backend === 'sqlite' && sqliteEnabled) await sql`SELECT 1 FROM filesystem_authorization_grants LIMIT 0`.execute(db)
     const workspaceUnavailable = backend === 'sqlite' && runtime.sqliteWorkspace === 'unavailable'
     const workspaceName = workspaceUnavailable ? sql`NULL` : sql`w.name`
     const workspaceJoin = workspaceUnavailable ? sql`` : sql`LEFT JOIN workspaces w ON w.id=s.workspace_id AND w.user_id=s.user_id AND w.enabled`
@@ -115,15 +110,11 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
     const sessions = [...web, ...im].sort((a, b) => b.updated_at_iso.localeCompare(a.updated_at_iso))
     if (workspaceUnavailable && sessions.some(row => Boolean((row as Row & { unavailable_workspace_bound?: number }).unavailable_workspace_bound))) throw new CoreError('schema_upgrade_required', 'SQLite 会话包含未支持的工作区绑定')
     if (!sessions.length) return []
-    const enabled = backend === 'sqlite' ? sqliteEnabled : runtime.filesystemAuthorizationEnabled()
     const ids = sessions.map(row => row.id), webIds = sessions.filter(row => !row.source || row.source === 'web').map(row => row.id)
     const files = backend === 'postgres' ? sql`message.files::text` : sql`message.files`
-    const cutoff = backend === 'sqlite' && enabled ? databaseTime((runtime.clock ?? nowUtc)(), 'sqlite') : null
-    const unexpired = backend === 'postgres' ? sql`AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)` : sql``
-    const [running, phases, grantRows, replies] = await Promise.all([
+    const [running, phases, replies] = await Promise.all([
       runtime.activeStatuses(ids, normalized),
       runtime.executionPhases ? runtime.executionPhases(ids, normalized) : Promise.resolve(new Map<number, 'idle' | 'running' | 'waiting_confirmation'>()),
-      enabled ? sql<{ subject_id: string; expires_at: string | null }>`SELECT subject_id,expires_at FROM filesystem_authorization_grants WHERE user_id=${owner} AND subject_type='session' AND revoked_at IS NULL ${unexpired}`.execute(db).then(result => result.rows) : Promise.resolve([]),
       // 按会话倒序走序号索引，找到可见回复即停止，避免聚合整段历史。
       webIds.length ? sql<{ session_id: number; id: number | null }>`
         SELECT s.id AS session_id, (
@@ -138,14 +129,12 @@ export function createSqlAgentSessionLister(db: Kysely<any>, backend: 'postgres'
         WHERE s.user_id = ${owner} AND s.id IN (${sql.join(webIds)})
       `.execute(db).then(result => result.rows) : Promise.resolve([]),
     ])
-    const grants = new Set(grantRows.filter(row => backend === 'postgres' || row.expires_at === null || databaseTime(row.expires_at, 'sqlite') > cutoff!).map(row => /^\d+$/.test(row.subject_id) ? Number(row.subject_id) : 0).filter(id => id > 0))
     const last = new Map(replies.map(row => [row.session_id, row.id]))
     return sessions.map(session => {
       const state = readAgentSessionContext(session.session_context, backend), row: Record<string, unknown> = {
         id: session.id, title: session.title_bot_id ? replacePlatformMentionIds(session.title, new Map([[session.title_bot_id, '咕咕']])) : session.title, source: session.source, chatType: session.chat_type,
         workspaceName: session.workspace_name,
         ...projectAgentSessionGoal(state),
-        filesystemAuthorized: enabled && grants.has(session.id), filesystemAuthorizationEnabled: enabled,
         updatedAt: isoUtc(session.updated_at_iso), createdAt: isoUtc(session.created_at_iso), isRunning: running.get(session.id),
         executionPhase: phases.get(session.id) ?? (running.get(session.id) ? 'running' : 'idle'),
       }

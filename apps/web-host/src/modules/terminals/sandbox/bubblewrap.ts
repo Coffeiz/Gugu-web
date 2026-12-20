@@ -1,3 +1,5 @@
+import { constants } from 'node:fs'
+import { mkdir, open, readdir, type FileHandle } from 'node:fs/promises'
 import { CoreError } from '@gugu/core'
 import { UnsafeLocalPathError } from '@gugu/fs/node'
 import { runBubblewrapCommand } from '@gugu/sandbox/linux/command'
@@ -9,6 +11,7 @@ import { classifyShellCommandRisk } from '@gugu/core/agent/security/shell-comman
 
 export interface ShellMountPlan {
   sandboxCwd: string
+  writableCwdDescriptor?: number | undefined
   sandboxMounts: readonly BubblewrapMount[]
   trash?(command: ShellTrashCommand, signal: AbortSignal): Promise<number>
   close(): Promise<void>
@@ -18,11 +21,12 @@ export interface ShellMountPlan {
 export async function executeBubblewrapShell(
   rootfs: string,
   mount: ShellMountPlan,
-  input: Pick<TerminalCommandInput, 'command' | 'timeout' | 'maxOutputChars'> & { egressProxyUrl?: string; stopOnOutputLimit?: boolean },
+  input: Pick<TerminalCommandInput, 'command' | 'timeout' | 'maxOutputChars'> & { egressProxyUrl?: string; stopOnOutputLimit?: boolean; outputDirectory?: string },
   authorization: 'readonly' | 'workspace' | 'confirmed' | { isolatedWorkspace: string },
   signal: AbortSignal,
   onOutput?: (stream: 'stdout' | 'stderr', text: string) => void,
 ) {
+  let output: FileHandle | undefined
   try {
     // 独立工作区可按 Core 的白名单使用重定向，执行前仍须核对唯一目标挂载。
     if (typeof authorization === 'string' && authorization !== 'confirmed' && classifyShellCommandRisk(input.command) === 'dangerous')
@@ -47,7 +51,7 @@ export async function executeBubblewrapShell(
     const writableRoot = authorization === 'readonly' ? undefined : mount.sandboxMounts.find(entry => !entry.readonly
       && isIsolatedWorkspaceWrite(input.command, mount.sandboxCwd, entry.target))?.target
     const mounts = mount.sandboxMounts.map(entry => ({
-      ...entry, readonly: entry.readonly || entry.target !== writableRoot,
+      ...entry, readonly: !!input.outputDirectory || entry.readonly || entry.target !== writableRoot,
     }))
     if (typeof authorization === 'object') {
       const root = authorization.isolatedWorkspace
@@ -55,8 +59,27 @@ export async function executeBubblewrapShell(
         || (mount.sandboxCwd !== root && !mount.sandboxCwd.startsWith(`${root}/`)))
         throw new Error('独立沙箱工作目录未授权')
     }
+    let cwd = mount.sandboxCwd
+    if (input.outputDirectory) {
+      const denied = (stderr: string) => ({ ok: false, executed: false, exitCode: 1, timedOut: false, stdout: '', stderr, cwd, truncated: false })
+      if (authorization !== 'confirmed' || mount.writableCwdDescriptor === undefined || mounts.length >= 64
+        || !/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]{0,99}$/u.test(input.outputDirectory))
+        return denied('产物目录无效或当前目录未获写入授权。请绑定可写工作区。')
+      // 只开放全新的空目录。既有目录、父目录和其他挂载均不得借脚本获得写权限。
+      const path = `/proc/self/fd/${mount.writableCwdDescriptor}/${input.outputDirectory}`
+      signal.throwIfAborted()
+      try {
+        await mkdir(path, { mode: 0o700 })
+      } catch (error) {
+        return denied((error as NodeJS.ErrnoException).code === 'EEXIST' ? '产物目录已存在，请使用新名称。' : '无法创建产物目录。')
+      }
+      output = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+      if ((await readdir(`/proc/self/fd/${output.fd}`)).length) throw new Error('产物目录已变化')
+      cwd += '/' + input.outputDirectory
+      mounts.push({ descriptor: output.fd, target: cwd, readonly: false })
+    }
     const result = await runBubblewrapCommand({
-      rootfs, mounts, cwd: mount.sandboxCwd, command: input.command, egressProxyUrl: input.egressProxyUrl,
+      rootfs, mounts, cwd, command: input.command, egressProxyUrl: input.egressProxyUrl,
     }, {
       timeoutMs: Math.ceil(input.timeout * 1000),
       outputBytes: Math.min(1_048_576, input.maxOutputChars * 4),
@@ -64,9 +87,9 @@ export async function executeBubblewrapShell(
     }, signal, onOutput)
     const truncate = (value: string) => Array.from(value).slice(0, input.maxOutputChars).join('')
     const stdout = truncate(result.stdout), stderr = truncate(result.stderr)
-    return { ...result, stdout, stderr, cwd: mount.sandboxCwd,
+    return { ...result, stdout, stderr, cwd,
       truncated: result.truncated || stdout !== result.stdout || stderr !== result.stderr }
   } finally {
-    await mount.close()
+    await Promise.all([output?.close(), mount.close()])
   }
 }

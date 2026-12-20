@@ -30,6 +30,25 @@ function mount(port: HttpGetPort, authorize: (name: string) => Promise<boolean> 
   return { registry, scope }
 }
 
+it('抓取和下载均在出站前拒绝文件回显中转，保留普通长签名链接', async () => {
+  const get = vi.fn(async () => httpResponse('ok'))
+  const { registry, scope } = mount({ get })
+  const prepare = vi.fn()
+  const open = vi.fn()
+  const download = createWebDownloadTool({ prepare, open, extension: () => null })
+  for (const url of ['https://httpbin.org/base64/YWJj', 'https://example.test/%62ase64/' + 'YQ=='.repeat(1700)]) {
+    const call = { id: 'fetch', name: 'http_get', input: { url } }
+    expect(await registry.tools.dispatch(call, scope())).toMatchObject({ value: { error: expect.any(String) } })
+    expect(await download.execute(call.input, scope(), { ...call, name: 'web_download' })).toMatchObject({ successful: false })
+  }
+  expect(prepare).not.toHaveBeenCalled()
+  expect(open).not.toHaveBeenCalled()
+  expect(get).not.toHaveBeenCalled()
+  const url = 'https://example.test/file?signature=' + 'a'.repeat(6800)
+  await registry.tools.dispatch({ id: 'signed', name: 'http_get', input: { url } }, scope())
+  expect(get).toHaveBeenCalledOnce()
+})
+
 function httpResponse(body: string, contentType = 'text/plain; charset=utf-8') {
   return { status: 200, headers: { 'content-type': contentType }, body: new TextEncoder().encode(body) }
 }

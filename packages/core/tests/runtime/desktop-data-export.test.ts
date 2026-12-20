@@ -344,7 +344,7 @@ it('排除内部子会话及旧归档导入的副本，保留普通同名对话'
       expect(await readDesktopDataInventory(runtime.db, ownerId)).toMatchObject({ desktop_sessions: 1, desktop_messages: 1 })
 
       const list = (db: typeof runtime.db) => createSqlAgentSessionLister(db, 'sqlite', {
-        activeStatuses: async () => new Map(), filesystemAuthorizationEnabled: () => false,
+        activeStatuses: async () => new Map(),
         workspaceShellSupported: () => false, sqliteWorkspace: 'unavailable',
       })
       const query = { q: '内部搜索任务', queries: ['内部搜索任务'], mode: 'OR', perType: 10, types: null } as const

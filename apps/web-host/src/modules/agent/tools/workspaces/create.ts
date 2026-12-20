@@ -4,6 +4,7 @@ import type { RunIdentity, ToolResult } from '@gugu/core/agent'
 import { CoreError, dataContext } from '@gugu/core'
 import type { SqlDataRuntime } from '@gugu/core/data'
 import type { WorkspaceCreateInput, WorkspaceCreatePort } from '@gugu/core/tools'
+import type { AgentWorkspacePayload } from '@gugu/core/workspaces'
 import { diagLogRaw } from '../../../../shared/log-files.js'
 import type { AgentDispatchLease } from '../../run/dispatch.js'
 
@@ -15,7 +16,7 @@ export interface WebAgentWorkspaceCreateOptions {
   createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number; enabled: boolean }): Promise<{ id: number }>
   createDirectory(ownerId: string, name: string): Promise<{ id: number }>
   readWorkspace(ownerId: string, workspaceId: number, signal: AbortSignal): Promise<Record<string, unknown> | null>
-  listWorkspaces(ownerId: string, signal: AbortSignal): Promise<readonly Record<string, unknown>[]>
+  listWorkspaces(ownerId: string, signal: AbortSignal): Promise<readonly AgentWorkspacePayload[]>
 }
 
 function sameLease(identity: RunIdentity, expected: RunIdentity): boolean {
@@ -85,12 +86,18 @@ export function createWebAgentWorkspaceCreatePort(options: WebAgentWorkspaceCrea
     }
   }
 
+  function completed(value: Record<string, unknown>, replayed: boolean): ToolResult {
+    if (value.success === false)
+      return { kind: 'completed', successful: false, mutated: false, executed: false, value }
+    return { kind: 'completed', successful: true, mutated: !replayed, value }
+  }
+
   async function readResult(input: WorkspaceCreateInput): Promise<ToolResult> {
     try {
       const key = coordinates(input)
-      const saved = await options.core.operationWithTransaction(key.context, key.resultId,
+      const saved = await options.core.operationWithTransaction<Record<string, unknown>>(key.context, key.resultId,
         'agent.workspace.create.result', key.params, async () => { throw absent })
-      return { kind: 'completed', successful: true, mutated: false, value: saved.result }
+      return completed(saved.result, true)
     } catch (error) {
       diagnose('reconcile', error === absent ? 'receipt_missing' : 'receipt_read_failed', error)
       return { kind: 'unknown' }
@@ -129,7 +136,7 @@ export function createWebAgentWorkspaceCreatePort(options: WebAgentWorkspaceCrea
           phase = 'read_directory_declaration'
           const rows = await options.listWorkspaces(expected.ownerId, input.signal)
           const workspace = rows.find(row => row.kind === 'directory' && Number(row.directory_id) === directory.id)
-          if (!workspace || !Number.isSafeInteger(Number(workspace.id))) throw new Error('新建工作区目录后未找到对应工作区绑定')
+          if (!workspace || !Number.isSafeInteger(workspace.workspace_id)) throw new Error('新建工作区目录后未找到对应工作区绑定')
           value = { success: true, workspace }
         } else {
           const created = await options.createDeclaration(expected.ownerId, {
@@ -144,14 +151,24 @@ export function createWebAgentWorkspaceCreatePort(options: WebAgentWorkspaceCrea
         }
       } catch (error) {
         input.signal.throwIfAborted()
-        diagnose(phase, 'operation_failed', error)
-        return { kind: 'unknown' }
+        // 仅创建阶段明确拒绝的业务错误可记为失败。创建后的回读失败仍可能已有写入。
+        if (!(error instanceof CoreError) || !['create_directory', 'create_declaration'].includes(phase)
+          || !['conflict', 'invalid_request', 'not_found'].includes(error.code)) {
+          diagnose(phase, 'operation_failed', error)
+          return { kind: 'unknown' }
+        }
+        value = {
+          success: false, code: error.code,
+          error: error.code === 'conflict'
+            ? '工作区创建冲突，请用 list_workspaces 核对已有工作区及同名目录，避免重复创建。'
+            : '工作区创建请求无效，请核对名称、类型和关联项目。',
+        }
       }
       if (!await activeAfterReservation(input.signal, 'before_result')) return { kind: 'unknown' }
       try {
         const saved = await options.core.operationWithTransaction(key.context, key.resultId,
           'agent.workspace.create.result', key.params, async () => value, { signal: input.signal })
-        return { kind: 'completed', successful: true, mutated: !saved.replayed, value: saved.result }
+        return completed(saved.result, saved.replayed)
       } catch (error) {
         input.signal.throwIfAborted()
         diagnose('result', 'receipt_write_failed', error)

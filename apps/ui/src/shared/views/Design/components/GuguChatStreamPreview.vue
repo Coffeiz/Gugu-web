@@ -40,8 +40,8 @@ const previewProps = {
   previewOnly: true, textOnly: true, windowStyle: { position: 'relative' }, ownerZ: 1,
   resizing: false, automaticModeEnabled: false, automaticModeAvailable: false, automaticModeSaving: false,
   isChatDragging: false, currentSessionTitle: '项目安排', currentSessionWorkspaceName: null,
-  currentSessionGoalActive: false, currentSessionGoalStatus: null, filesystemAuthorized: false,
-  filesystemAuthorizationEnabled: false, sessionId: null, interactionAnswerMode: 'inline' as const,
+  currentSessionGoalActive: false, currentSessionGoalStatus: null,
+  sessionId: null, interactionAnswerMode: 'inline' as const,
   presenceKind: '', presenceText: '', presenceTitle: '', isGroupSession: false,
   voicePlayingId: null, voiceBars: [], sessionSettling: false, pendingQueue: [],
   inputText: '', references: [], pendingAtt: [], attUploading: false, recording: false,
@@ -50,7 +50,7 @@ const previewProps = {
   onStopRecord: noop, onFilePicked: noop, onPaste: noop, onSend: noop, onToggleVoice: noop,
   onOpenFile: noop, onDownload: noop, onActionClick: noop, onInteractionSelect: noop,
   onInteractionTextSubmit: noop, onSecretSubmit: noop, onSecretCancel: noop, onReferenceClick: noop,
-  onPromptConnect: noop, onFilesystemAuthorization: noop, onRenameSession: noop, onRaiseChat: noop,
+  onPromptConnect: noop, onRenameSession: noop, onRaiseChat: noop,
   onDragEnter: noop, onDragOver: noop, onDragLeave: noop, onDrop: noop,
 }
 

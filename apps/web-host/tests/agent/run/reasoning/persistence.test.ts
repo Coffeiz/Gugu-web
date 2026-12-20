@@ -125,6 +125,19 @@ test('隔离PG：真实Provider私有状态与checkpoint原子保存、重启精
    await db.query('UPDATE users SET is_active=false WHERE id=$1',[owner]);await assert.rejects(service.ensure(ctx,signal()),AgentReasoningUnavailableError)
    await db.query('UPDATE users SET is_active=true WHERE id=$1',[owner])
   })
+  await t.test('本次提问的回答不发布到跨运行推理表，也不阻塞成功结算',async()=>{
+   const privateContext=structuredClone(ctx)
+   privateContext.prepared.area.entries.push({
+    ...ctx.prepared.area.entries[0]!,source:'tool_round',persistencePolicy:'request_only',
+    message:{role:'user',content:[{type:'tool_result',tool_name:'ask_user',content:'合成回答'}]},
+   })
+   const client=await db.connect()
+   try {
+    await client.query('BEGIN')
+    await service.commitSuccess(client,privateContext)
+    assert.equal((await client.query('SELECT count(*)::int AS n FROM provider_reasoning_states')).rows[0].n,0)
+   } finally {await client.query('ROLLBACK');client.release()}
+  })
   await t.test('成功history、私有成功表与checkpoint同事务：失败回滚后可重试且版本冲突拒绝',async()=>{
    failure=true;const final={...checkpoint(3,ctx),status:'completed' as const,phase:'idle' as const}
    await assert.rejects(store.commit({identity,lease,expectedVersion:2,checkpoint:final,events:[],history:{outcome:'success',context:ctx,text:'合成最终回复'},interactionReceipt:null}))

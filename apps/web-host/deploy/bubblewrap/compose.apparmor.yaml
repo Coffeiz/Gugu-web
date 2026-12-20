@@ -1,0 +1,4 @@
+services:
+  web:
+    security_opt:
+      - apparmor=gugu-web

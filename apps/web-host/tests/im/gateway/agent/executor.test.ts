@@ -20,7 +20,7 @@ async function fixture(work:(f:Fixture)=>Promise<void>){
   await admin.query(`CREATE SCHEMA "${schema}"`)
   await pool.query(`CREATE TABLE users(id uuid, is_active boolean, account_status text, security_version integer);
    CREATE TABLE user_preferences(user_id uuid, data_json jsonb);
-   CREATE TABLE conversation_sessions(id integer,user_id uuid,workspace_id integer);
+   CREATE TABLE conversation_sessions(id integer,user_id uuid,workspace_id integer,source text DEFAULT 'qq');
    CREATE TABLE filesystem_authorization_grants(user_id uuid,subject_type text,subject_id varchar(64),scope text,permission text,revoked_at timestamptz,expires_at timestamptz);
    CREATE TABLE workspaces(id integer,user_id uuid,name text,kind text,project_id integer,directory_id integer,enabled boolean);
    CREATE TABLE workspace_directories(id integer,user_id uuid,name text,directory_name text,is_default boolean,deleted_at timestamptz);`)

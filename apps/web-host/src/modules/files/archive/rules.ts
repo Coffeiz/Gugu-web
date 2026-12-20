@@ -1,3 +1,4 @@
+import { parseArchiveName } from '@gugu/core/file-reference'
 import { CoreError } from '@gugu/core'
 import { lookup as lookupMimeType } from 'mime-types'
 
@@ -41,10 +42,7 @@ export function nextArchiveName(name: string, occupied: Set<string>, directory =
 }
 
 export function supportedArchiveFormat(filename: string, extension: string): 'zip' | 'tar' | null {
-  const value = `${filename}.${extension}`.toLowerCase()
-  if (value.endsWith('.zip')) return 'zip'
-  if (value.endsWith('.tar') || value.endsWith('.tar.gz') || value.endsWith('.tgz')) return 'tar'
-  return null
+  return parseArchiveName(`${filename}.${extension}`)?.format ?? null
 }
 
 export function archiveMimeType(filename: string): string {

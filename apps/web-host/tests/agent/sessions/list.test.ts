@@ -54,7 +54,7 @@ test('会话列表路由只用 Host 可信身份 accessor 的 owner 并映射列
   }
 })
 
-test('会话列表只返回 owner 会话，并按接口约定投影运行态、可见回复、工作区和授权', {
+test('会话列表只返回 owner 会话，并按接口约定投影运行态、可见回复、工作区，不暴露会话授权', {
   skip: !databaseUrl && '需要隔离 PostgreSQL：设置 GUGU_WEBUI_TEST_DATABASE_URL',
 }, async () => {
   const schema = `gugu_agent_sessions_${randomUUID().replaceAll('-', '')}`
@@ -116,7 +116,6 @@ test('会话列表只返回 owner 会话，并按接口约定投影运行态、�
     const activeCalls: number[][] = []
     const list = createAgentSessionLister(pool, {
       activeStatuses: async (ids) => { activeCalls.push(ids); return new Map([[web.id, true], [im.id, false]]) },
-      filesystemAuthorizationEnabled: () => true,
       workspaceShellSupported: () => true,
     })
     const result = await list(owner)
@@ -126,9 +125,8 @@ test('会话列表只返回 owner 会话，并按接口约定投影运行态、�
     assert.equal(result.find((row) => row.id === im.id)?.lastAssistantId, undefined)
     assert.equal(result.find((row) => row.id === web.id)?.isRunning, true)
     assert.equal(result.find((row) => row.id === im.id)?.isRunning, false)
+    assert.ok(result.every(row => !('filesystemAuthorized' in row)))
     assert.equal(result.find((row) => row.id === web.id)?.workspaceName, '合成工作区')
-    assert.equal(result.find((row) => row.id === web.id)?.filesystemAuthorized, true)
-    assert.equal(result.find((row) => row.id === im.id)?.filesystemAuthorized, false)
     assert.equal(result.find((row) => row.id === web.id)?.goalStatus, 'paused')
     assert.deepEqual(activeCalls, [[im.id, web.id]])
 

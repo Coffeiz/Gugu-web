@@ -69,7 +69,11 @@ test('生产 Host 同步工作区导航、终端 API 与 Bubblewrap 就绪状态
       assert.equal((await host.app.inject({ ...request, url: '/api/v1/terminals/metrics' })).statusCode, statusCode)
     }
 
-    for (const sandbox of [{ enabled: false }, { network_profile: 'egress' }]) {
+    await writeFile(config, JSON.stringify({ sandbox: { network_profile: 'egress' } }))
+    const builtin = await host.app.inject({ ...request, url: '/api/v1/workspaces' })
+    assert.equal(builtin.json().terminalEntryEnabled, true)
+    assert.equal(builtin.json().ptyEnabled, true)
+    for (const sandbox of [{ enabled: false }, { network_profile: 'egress', egress_proxy_url: 'invalid' }]) {
       await writeFile(config, JSON.stringify({ sandbox }))
       const disabled: import('fastify').LightMyRequestResponse = await host.app.inject({ ...request, url: '/api/v1/workspaces' })
       assert.equal(disabled.statusCode, 200)

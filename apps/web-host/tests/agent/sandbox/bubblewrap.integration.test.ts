@@ -75,10 +75,12 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
       VALUES ($1,1,$2,1,1,'running','tools','','',now(),now())`, [identity.ownerId, identity.runId])
     const intents = createPostgresTrustedIntentStore(() => 'synthetic-shell-master', 1)
     let adminSystemEnabled = false
+    let fileAccess = true
     const read = createAgentShellSnapshotReader(pool, core.db, async () => ({
       shellEnabled: true, shellSystemEnabled: adminSystemEnabled, shellDangerousEnabled: true, sandboxEnabled: true, sandboxReady: true, ptyReady: true,
-      filesystemAuthorizationEnabled: true, networkProfile: 'none', terminalMode: 'auto', egressProxyUrl: undefined, egressProxyError: undefined,
+      filesystemAuthorizationEnabled: fileAccess, networkProfile: 'none', terminalMode: 'auto', egressProxyUrl: undefined, egressProxyError: undefined,
     }))
+    let automaticOutput = false
     function registryFor(lease: ShellLease) {
       const confirmation = createWebAgentToolConfirmation({
         pool, lease, intents, action: 'shell',
@@ -86,7 +88,10 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
         async describe(_binding, snapshot) { return { summary: snapshot.displaySummary! } },
       })
       const shell = createWebAgentShell({
-        rootfs: rootfs!, confirmation, read: current => read(current.ownerId, current.sessionId),
+        rootfs: rootfs!, confirmation, read: async current => {
+          const snapshot = await read.interactiveWeb(current.ownerId, current.sessionId)
+          return automaticOutput && snapshot ? { ...snapshot, automaticModeEnabled: true } : snapshot
+        },
         mounts: createTerminalWorkspaceMounts(pool, core.db, scratch),
         claim: (reference, requestSignal) => core.db.transaction().execute(tx => confirmation.claim(tx, reference, requestSignal)),
       })
@@ -97,6 +102,13 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     }
     const toolRegistry = registryFor(lease)
     const dispatch = toolRegistry.tools.dispatch
+    for (const cwd of ['/workspace/unbound', '../outside', 'missing-directory']) {
+      const denied = await dispatch({ id: 'denied-' + cwd.length, name: 'shell', input: { command: 'pwd', cwd } }, scope)
+      assert.ok(denied.kind === 'completed' && !denied.successful)
+      assert.equal(denied.executed, false)
+      assert.equal(denied.mutated, false)
+      assert.match((denied.value as { error: string }).error, /未执行/)
+    }
     const listing = await dispatch({ id: 'read', name: 'shell', input: { command: 'cat notes.txt' } }, scope)
     assert.ok(listing.kind === 'completed' && listing.successful, JSON.stringify(listing))
     assert.equal((listing.value as { stdout: string }).stdout, 'owner\n')
@@ -105,14 +117,47 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     assert.equal((absoluteDirectory.value as { stdout: string }).stdout, '/project\n')
     const untrusted = await dispatch({ id: 'read-other', name: 'shell', input: { command: 'cat notes.txt' } }, { ...scope, identity: { ...identity, ownerId: other } })
     assert.ok(untrusted.kind === 'completed' && !untrusted.successful)
+    assert.equal((await read(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, false)
+    assert.equal((await read.interactiveWeb(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, true)
+    await pool.query("UPDATE conversation_sessions SET source='qq' WHERE user_id=$1 AND id=1", [identity.ownerId])
+    assert.equal((await read.interactiveWeb(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, false)
+    await pool.query("UPDATE conversation_sessions SET source='web' WHERE user_id=$1 AND id=1", [identity.ownerId])
+    fileAccess = false
+    assert.equal((await read.interactiveWeb(identity.ownerId, identity.sessionId))?.facts.fullUserSandboxWrite, false)
+    fileAccess = true
+    automaticOutput = true
     const direct = await dispatch({ id: 'workspace-write', name: 'shell', input: {
       command: "printf 'line1\\nline2\\n' > t.txt; cat t.txt; echo \"exit=$?\"; ls -la; wc -l t.txt; grep -n line2 t.txt",
     } }, scope)
     assert.ok(direct.kind === 'completed' && direct.successful, JSON.stringify(direct))
     assert.match((direct.value as { stdout: string }).stdout, /^line1\nline2\nexit=0\n[\s\S]*2:line2\n$/)
     assert.equal(await readFile(join(scratch, identity.ownerId, 'workspace/default/t.txt'), 'utf8'), 'line1\nline2\n')
+    automaticOutput = false
     const personalFile = join(scratch, identity.ownerId, '个人文件/keep.txt')
     await writeFile(personalFile, 'keep\n')
+    await t.test('获准脚本可在起始子目录持久交付，不能改写父目录、只读目录或其他挂载', async () => {
+      const run = (output_dir: string, command: string, cwd = '.') =>
+        dispatch({ id: 'output-' + output_dir, name: 'shell', input: { command, output_dir, cwd } }, scope)
+      const script = `python3 -c 'open("data.bin","wb").write(bytes(range(256))*32)'`
+      assert.equal((await run('待批准', script)).kind, 'waiting')
+      automaticOutput = true
+      try {
+        const created = await run('output', script)
+        assert.ok(created.kind === 'completed' && created.successful, JSON.stringify(created))
+        assert.equal((created.value as { cwd: string }).cwd, '/workspace/default/output')
+        const check = await dispatch({ id: 'read-output', name: 'shell', input: {
+          cwd: 'output', command: `node -p 'require("fs").statSync("data.bin").size'`,
+        } }, scope)
+        assert.ok(check.kind === 'completed' && check.successful)
+        assert.equal((check.value as { stdout: string }).stdout.trim(), '8192')
+        for (const result of [await run('output', script),
+          await run('../bad', script), await run('child', `python3 -c 'open("../notes.txt","w").write("x")'`)]) {
+          assert.ok(result.kind === 'completed' && !result.successful)
+        }
+        assert.equal(await readFile(workspaceFile, 'utf8'), 'owner\n')
+      } finally { automaticOutput = false }
+      assert.equal(await readFile(personalFile, 'utf8'), 'keep\n')
+    })
     await t.test('技能目录以只读方式映射，不能修改技能文件', async () => {
       const skills = join(scratch, identity.ownerId, '.agent/skills/user/example')
       await mkdir(skills, { recursive: true })
@@ -128,13 +173,35 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
       assert.equal(await readFile(join(skills, 'SKILL.md'), 'utf8'), '合成技能正文')
     })
     await symlink('/personal/keep.txt', join(scratch, identity.ownerId, 'workspace/default/personal.txt'))
-    const grantFiles = (sessionId: string) => pool.query(`INSERT INTO filesystem_authorization_grants
-      (user_id,subject_type,subject_id,scope,permission,granted_at,created_at,updated_at)
-      VALUES ($1,'session',$2,'user_sandbox','read_write',now(),now(),now())`, [identity.ownerId, sessionId])
-    await grantFiles('1')
+    await t.test('无绑定会话默认在个人目录在新目录打包，后续调用读取同一归档且原文件受保护', async () => {
+      automaticOutput = true
+      try {
+        await pool.query('UPDATE conversation_sessions SET workspace_id=NULL WHERE user_id=$1 AND id=1', [identity.ownerId])
+        const saved = await dispatch({ id: 'package', name: 'shell', input: {
+          cwd: '.', output_dir: '交付',
+          command: `python3 -c 'open("data.bin","wb").write(bytes(range(256))*32)' && tar -czf result.tar.gz data.bin`,
+        } }, scope)
+        assert.ok(saved.kind === 'completed' && saved.successful)
+        const verify = await dispatch({ id: 'verify-package', name: 'shell', input: {
+          cwd: '/personal/交付', command: 'tar -xOzf result.tar.gz data.bin | wc -c',
+        } }, scope)
+        assert.ok(verify.kind === 'completed' && verify.successful)
+        assert.equal((verify.value as { stdout: string }).stdout.trim(), '8192')
+        const blocked = await dispatch({ id: 'parent', name: 'shell', input: {
+          cwd: '/personal', output_dir: '隔离验证', command: `sh -c 'rm ../keep.txt'`,
+        } }, scope)
+        assert.ok(blocked.kind === 'completed' && !blocked.successful)
+        assert.equal(await readFile(personalFile, 'utf8'), 'keep\n')
+      } finally {
+        automaticOutput = false
+        await pool.query('UPDATE conversation_sessions SET workspace_id=1 WHERE user_id=$1 AND id=1', [identity.ownerId])
+      }
+    })
     const protectedWrite = await dispatch({ id: 'protected-write', name: 'shell', input: { command: 'printf other > /personal/keep.txt' } }, scope)
     assert.equal(protectedWrite.kind, 'waiting')
+    automaticOutput = true
     const redirected = await dispatch({ id: 'linked-write', name: 'shell', input: { command: 'printf other > personal.txt' } }, scope)
+    automaticOutput = false
     assert.ok(redirected.kind === 'completed' && !redirected.successful)
     assert.equal(await readFile(personalFile, 'utf8'), 'keep\n')
     await writeFile(content, 'owner\n')
@@ -150,7 +217,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     adminSystemEnabled = false
     await pool.query("INSERT INTO user_preferences(user_id,data_json) VALUES ($1, '{\"shell_system_enabled\":true}')", [identity.ownerId])
     await assertSystemDenied()
-    // 独立工作区内的简单写入无需确认。个人文件需要有效授权和本次写入确认。
+    // 普通模式下持久写入按次确认，个人文件同时受管理员开关限制。
     const call = { id: 'shell-write', name: 'shell', input: { cwd: '/personal', command: 'printf "confirmed\\n" >> notes.txt 2>/dev/null' } }
     const waiting = await dispatch(call, scope)
     assert.ok(waiting.kind === 'waiting', JSON.stringify(waiting))
@@ -220,7 +287,6 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
         const nextIdentity = { ...identity, sessionId, runId: randomUUID() }
         const nextLease = { ...lease, identity: nextIdentity, token: randomUUID() }
         await selectRun(nextLease)
-        if (input.scope !== 'system') await grantFiles(sessionId)
         const nextCall = { id: 'shell-resume', name: 'shell', input }
         const beforeConfirmation = await readFile(content, 'utf8')
         let providerRounds = 0

@@ -1,5 +1,6 @@
 import { sql, type Kysely, type Transaction } from 'kysely'
 import { createAgentRunCodec, sameRunIdentity } from '../agent/run/codec.js'
+import { isRunQuestionAnswer } from '../agent/context/history/canonical-history.js'
 import { terminalRunStates } from '../agent/run/lifecycle.js'
 import { sqliteAgentRunScope, type PreviousSqliteCheckpoint } from '../agent/run/sqlite-store.js'
 import type { CanonicalRunContext, RunCheckpoint, RunIdentity } from '../agent/models.js'
@@ -74,7 +75,7 @@ export function createDesktopContinuationStore(db: Kysely<Database>, secret: str
         WHERE user_id=${owner} AND session_id=${session} AND run_id<>${run}
           AND run_id IN (SELECT run_id FROM agent_run_checkpoints
             WHERE user_id=${owner} AND session_id=${session} AND status='completed')`.execute(tx)
-      if (!reference || !next.context) return false
+      if (!reference || !next.context || next.context.prepared.area.entries.some(isRunQuestionAnswer)) return false
       const { rows: [row] } = await sql<{ nonce: Uint8Array; payload: Uint8Array }>`
         SELECT nonce,payload FROM desktop_agent_continuations
         WHERE user_id=${owner} AND session_id=${session} AND run_id=${run} AND reference=${reference}`.execute(tx)

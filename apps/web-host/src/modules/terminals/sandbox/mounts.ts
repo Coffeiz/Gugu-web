@@ -12,8 +12,10 @@ import { pinSandboxDirectory } from '../../sandbox/directory.js'
 
 export { sandboxTarget } from '../../workspaces/roots.js'
 
+export class SandboxWorkingDirectoryError extends Error {}
+
 /** 输入 key 必须由 owner 限定的数据库查询产生；不接收客户端提供的挂载列表。 */
-export async function prepareTerminalMounts(root: string, owner: string, primaryKey: string, readonlyKeys: readonly string[], writableKeys: readonly string[], cwd: string, initializeKeys: ReadonlySet<string> = new Set()) {
+export async function prepareTerminalMounts(root: string, owner: string, primaryKey: string, readonlyKeys: readonly string[], writableKeys: readonly string[], cwd: string, initializeKeys: ReadonlySet<string> = new Set(), optionalKeys: ReadonlySet<string> = new Set()) {
   if (!writableKeys.includes(primaryKey) && !readonlyKeys.includes(primaryKey)) throw new Error('终端工作区未授权')
   const keys = [...new Set([...readonlyKeys, ...writableKeys])]
   if (keys.length > 64) throw new Error('终端挂载数量超限')
@@ -23,17 +25,23 @@ export async function prepareTerminalMounts(root: string, owner: string, primary
     ? keys.filter(key => cwd === targets.get(key) || cwd.startsWith(`${targets.get(key)}/`))
       .sort((a, b) => targets.get(b)!.length - targets.get(a)!.length)[0]
     : primaryKey
-  if (!base) throw new Error('终端工作目录未授权')
+  if (!base) throw new SandboxWorkingDirectoryError('终端工作目录未授权')
   const target = targets.get(base)!
   const tail = absolute ? cwd.slice(target.length).replace(/^\//, '') : cwd
   const segments = (tail === '.' && !absolute) || tail === '' ? [] : tail.split('/')
   if (segments.some(part => !part || part === '.' || part === '..' || part.includes('\\') || part.includes('\0')))
-    throw new Error('终端工作目录无效')
+    throw new SandboxWorkingDirectoryError('终端工作目录无效')
   const pinned: Array<Awaited<ReturnType<typeof pinSandboxDirectory>>> = []
   try {
     const sandboxMounts = []
     for (const key of keys) {
-      const item = await pinSandboxDirectory(root, owner, key, initializeKeys.has(key))
+      let item
+      try { item = await pinSandboxDirectory(root, owner, key, initializeKeys.has(key)) }
+      catch (error) {
+        // 缺失的旁支目录不阻塞其他工作区，指定目录仍必须成功固定。
+        if (key !== primaryKey && key !== base && optionalKeys.has(key) && (error as NodeJS.ErrnoException).code === 'ENOENT') continue
+        throw error
+      }
       pinned.push(item)
       sandboxMounts.push({ descriptor: item.fd, target: targets.get(key)!, readonly: !writableKeys.includes(key) })
     }
@@ -41,6 +49,7 @@ export async function prepareTerminalMounts(root: string, owner: string, primary
     pinned.push(directory)
     return {
       sandboxCwd: [target, ...segments].join('/'),
+      writableCwdDescriptor: writableKeys.includes(base) ? directory.fd : undefined,
       sandboxMounts,
       async close() { await Promise.all(pinned.map(item => item.close())) },
     }
@@ -87,7 +96,7 @@ export function createTerminalWorkspaceMounts<DB>(pool: Pick<Pool, 'connect' | '
       writable.push(key)
       workspaceIds.set(key, directory.id)
     }
-    const baseMount = await prepareTerminalMounts(storageRoot, owner, primary, readonly, [...new Set(writable)], cwd, initialize)
+    const baseMount = await prepareTerminalMounts(storageRoot, owner, primary, readonly, [...new Set(writable)], cwd, initialize, new Set(workspaceIds.keys()))
     let skills: Awaited<ReturnType<typeof pinSandboxDirectory>> | undefined
     try {
       try { skills = await pinSandboxDirectory(storageRoot, owner, `${owner}/.agent/skills`) }

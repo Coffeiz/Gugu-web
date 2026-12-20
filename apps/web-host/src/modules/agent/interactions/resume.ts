@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg'
 import { randomUUID } from 'node:crypto'
+import { postgresDelegatedParentActive } from '@gugu/core/agent-sessions'
 import type { InteractionActionRecord, InteractionPromptRecord } from '@gugu/core/agent/interactions/consume-action'
 import { InteractionConsumeError } from '@gugu/core/agent/interactions/consume-action'
 import type { InteractionResolution, RunCheckpoint, RunEvent, RunIdentity } from '@gugu/core/agent'
@@ -91,9 +92,11 @@ export function createInteractionResumeEnqueuer<C>(store: CheckpointReader<C>, r
     if (delegated) {
       const parent = await client.query(`SELECT 1 FROM agent_run_dispatch j
         JOIN agent_run_checkpoints p ON p.user_id=j.user_id AND p.session_id=j.session_id AND p.run_id=j.run_id
+        JOIN agent_subagent_deliveries d ON d.owner_id=j.user_id::text AND d.parent_session_id=j.session_id::text
+          AND d.parent_run_id=j.run_id AND d.child_run_id=$4 AND d.status IN ('queued','running')
         WHERE j.user_id=$1 AND j.session_id=$2 AND j.run_id=$3 AND NOT j.cancel_requested
-          AND p.status IN ('running','waiting') FOR SHARE OF j`,
-      [identity.ownerId, delegated.parent_session_id, delegated.parent_run_id])
+          AND ${postgresDelegatedParentActive} FOR SHARE OF j,d`,
+      [identity.ownerId, delegated.parent_session_id, delegated.parent_run_id, identity.runId])
       if (!parent.rowCount || !['queued', 'running'].includes(delegated.status))
         throw new InteractionConsumeError('interaction_ended', '交互已结束')
     }

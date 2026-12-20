@@ -77,6 +77,12 @@ export function normalizeMarkdownMathSource(source: string) {
           }
         }
         const character = text[cursor]
+        // TeX 字面下划线要连同反斜杠一起保护，否则 marked 会把 \&#95; 中的 & 转义。
+        if (mathDelimiter && character === '\\' && text[cursor + 1] === '_') {
+          result += '&#92;&#95;'
+          cursor += 2
+          continue
+        }
         // marked 会把数学下标中的下划线解析为斜体边界，生成 KaTeX 无法跨越的
         // <em> 节点。用 HTML 实体保留文本值，浏览器建成文本节点时仍还原为下划线。
         result += mathDelimiter && character === '_' ? '&#95;' : character

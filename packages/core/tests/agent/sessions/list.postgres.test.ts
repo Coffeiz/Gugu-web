@@ -4,13 +4,13 @@ import { test } from 'vitest'
 import { Pool } from 'pg'
 import { createPostgresAgentSessionLister } from '../../../src/agent/sessions/list.js'
 
-const runtime = { activeStatuses: async (ids: number[]) => new Map(ids.filter(id => id === 1).map(id => [id, true])), filesystemAuthorizationEnabled: () => true, workspaceShellSupported: () => true }
+const runtime = { activeStatuses: async (ids: number[]) => new Map(ids.filter(id => id === 1).map(id => [id, true])), workspaceShellSupported: () => true }
 async function check(list: (owner: string) => Promise<Record<string, unknown>[]>, owner: string) {
   const result = await list(owner), web = result.find(row => row.id === 1)!, im = result.find(row => row.id === 2)!, blank = result.find(row => row.id === 3)!
   assert.deepEqual(result.map(row => row.id), [3, 2, 1])
-  assert.equal(web.lastAssistantId, 2); assert.equal(web.isRunning, true); assert.equal(web.filesystemAuthorized, true)
+  assert.equal(web.lastAssistantId, 2); assert.equal(web.isRunning, true)
   assert.equal(web.workspaceName, '工作区'); assert.equal(web.goalStatus, 'paused')
-  assert.equal(im.lastAssistantId, undefined); assert.equal(im.isRunning, undefined); assert.equal(im.filesystemAuthorized, false)
+  assert.equal(im.lastAssistantId, undefined); assert.equal(im.isRunning, undefined)
   assert.equal(blank.lastAssistantId, 0); assert.equal(blank.source, ''); assert.equal(blank.workspaceName, null)
   assert.equal(web.updatedAt, '2026-01-01T00:00:00.123456Z')
   assert.equal((await list(randomUUID())).length, 0)

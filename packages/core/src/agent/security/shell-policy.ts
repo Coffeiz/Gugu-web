@@ -71,6 +71,28 @@ export function evaluateSandboxShell(command: string, facts: ShellPolicyFacts, o
 }
 
 
+/** 主会话的目录用于定位。后台入口不能继承前台身份或自动批准设置。 */
+export function userFileScopeEnabled(policy: {
+  enabled: boolean
+  interactiveOwner: boolean
+  explicitGrant: boolean
+}) {
+  return policy.enabled && (policy.interactiveOwner || policy.explicitGrant)
+}
+
+/** 只对临时目录中的受限简单命令免审批。持久写入按用户选择逐次核验。 */
+export function sandboxExecutionPlan(
+  decision: Pick<ShellPolicyDecision, 'risk' | 'needsConfirmation'>,
+  options: { automatic: boolean; hasResolution: boolean; temporaryWrite?: boolean; createsOutput?: boolean },
+) {
+  const writable = decision.risk !== 'safe' || !!options.createsOutput
+  const mode = shellConfirmationMode(options.createsOutput ? { ...decision, needsConfirmation: true } : decision, {
+    system: false, isolatedWorkspace: !!options.temporaryWrite && !options.createsOutput && decision.risk === 'write',
+    approvalPolicy: options.automatic ? 'never' : 'ask', hasResolution: options.hasResolution,
+  })
+  return { mode, writable }
+}
+
 export function shellConfirmationMode(
   decision: Pick<ShellPolicyDecision, 'risk' | 'needsConfirmation'>,
   options: { system: boolean; isolatedWorkspace: boolean; approvalPolicy: ActionApprovalPolicy; hasResolution: boolean },

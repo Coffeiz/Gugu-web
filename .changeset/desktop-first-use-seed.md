@@ -1,6 +1,6 @@
 ---
-"gugu-desktop": patch
-"gugu-web": patch
+"@gugu/desktop": patch
+"@gugu/ui": patch
 ---
 
 - New Features | [Desktop] Start with a sample project, calendar event and two linked notes in your chosen language. | [Desktop] 首次使用时，按所选语言创建示例项目、日程和两篇带引用的笔记。

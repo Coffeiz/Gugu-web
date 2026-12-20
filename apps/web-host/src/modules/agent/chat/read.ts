@@ -5,7 +5,6 @@ import type { Pool } from 'pg'
 import type { RunCheckpoint } from '@gugu/core/agent'
 import { projectAgentHistoryPage, projectAgentMessageBodiesWithMentions, projectAgentTimelineEvents, type AgentInteractionHistoryWindow, type AgentMessageProjectionRow } from '@gugu/core/agent-sessions'
 import { loadGroupMentionNames } from './mentions.js'
-import { readActiveSessionFilesystemGrant } from '../sandbox/authorization.js'
 
 export class AgentSessionNotFoundError extends Error {
   readonly statusCode = 404
@@ -26,7 +25,6 @@ export interface AgentMessagePageOptions {
 export interface AgentMessageHistoryRuntime {
   activeStatuses?(sessionIds: number[], ownerId: string): Promise<Map<number, boolean>>
   readActiveRun?(ownerId: string, sessionId: number): Promise<Pick<RunCheckpoint<unknown>, 'status' | 'displayTimeline' | 'anchorMessageId'> | null>
-  filesystemAuthorizationEnabled?(): boolean
   workspaceShellSupported?(): boolean
   recoverOrphanedSession?(ownerId: string, sessionId: number): Promise<boolean>
   listInteractions?(
@@ -106,17 +104,13 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
       const session = owned.rows[0]!
       if (await runtime.recoverOrphanedSession?.(ownerId, sessionId))
         session.execution_state = 'idle'
-      const filesystemAuthorizationEnabled = runtime.filesystemAuthorizationEnabled?.() ?? false
-      const [activeStatuses, pendingQueue, grant, bot] = await Promise.all([
+      const [activeStatuses, pendingQueue, bot] = await Promise.all([
         runtime.activeStatuses?.([sessionId], ownerId) ?? Promise.resolve(new Map<number, boolean>()),
         pool.query<{ items: unknown }>(
           `SELECT items FROM conversation_pending_queues
            WHERE user_id = $1 AND queue_id = $2 LIMIT 1`,
           [ownerId, `session-${sessionId}`],
         ),
-        filesystemAuthorizationEnabled
-          ? readActiveSessionFilesystemGrant(pool, ownerId, sessionId, new Date())
-          : Promise.resolve(null),
         session.source
           ? pool.query<{ owner_platform_user_id: string | null; bot_platform_user_id: string | null }>(
           `SELECT owner_platform_user_id,bot_platform_user_id FROM user_bots
@@ -305,8 +299,6 @@ export function createAgentMessageHistory(pool: Pool, runtime: AgentMessageHisto
           chatType: session.chat_type,
           ownerPlatformUserId: bot.rows[0]?.owner_platform_user_id ?? null,
           workspaceName: session.workspace_name,
-          filesystemAuthorized: grant !== null,
-          filesystemAuthorizationEnabled,
           ...projectAgentSessionGoal(sessionContext),
         },
         active: Boolean(activeStatuses.get(sessionId)),

@@ -404,6 +404,35 @@ it('独立文件卡显示路径中的文件名和扩展名', () => {
   expect(link?.textContent?.trim()).toBe('example.pdf')
 })
 
+it('文件夹卡片展示两个子目录和 Markdown 文件，目录名含图片后缀也不请求缩略图', async () => {
+  const id = encodeFileReferenceId({ directoryId: 'personal', relativePath: 'reference' })
+  const thumbnailUrl = vi.fn(() => '/thumbnail')
+  const host = document.createElement('div')
+  const app = createApp(GuguChatMessageRow, {
+    msg: { id: 1, role: 'ai', time: '', text: '[参考目录](gugu://open-object/folder/' + id + ')' },
+    sessionId: null, isGroupSession: false, interactionAnswerMode: 'composer',
+    copiedId: null, voicePlayingId: null, voiceBars: [],
+  }).use(i18n).provide(pathFileAccessKey, {
+    ...pathFilesApi, thumbnailUrl,
+    reference: async () => ({ type: 'folder' as const, id, label: 'reference' }),
+    entries: async () => ['人物', '场景.png', 'README.md'].map(name => ({
+      name, relativePath: 'reference/' + name, size: 0, mimeType: null,
+      kind: name === 'README.md' ? 'file' as const : 'directory' as const,
+    })),
+  })
+  app.mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll('.chat-folder-card-tile svg')).toHaveLength(3))
+    const icons = [...host.querySelectorAll('.chat-folder-card-tile svg')].map(icon => icon.innerHTML)
+    expect(host.querySelector<HTMLElement>('.chat-folder-card-tile')?.style.color).toBe('')
+    expect(icons[0]).toBe(icons[1])
+    expect(icons[1]).not.toBe(icons[2])
+    expect(thumbnailUrl).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+  }
+})
+
 it('文件卡按引用读取文件总大小，显示所在文件夹', async () => {
   const file = { directoryId: 'personal' as const, relativePath: 'docs/example.clip' }
   const reference = encodeFileReferenceId(file)

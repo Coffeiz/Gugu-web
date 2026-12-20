@@ -83,7 +83,7 @@ describe('MarkdownView 通知正文', () => {
     const markdown = [
       String.raw`**练习**：$8\div(2\times4)=$，以及 \(a_b + c_d\)。`,
       String.raw`\[`,
-      String.raw`\frac{1}{2}`,
+      String.raw`\mathrm{MEMBER\_ACTIVE}(m)=\frac{t_{end}-t_{start}}{2}`,
       String.raw`\]`,
       '示例：`$x=1$`，价格：$0.15 / $0.60。',
     ].join('\n\n')
@@ -92,7 +92,8 @@ describe('MarkdownView 通知正文', () => {
     try {
       app.mount(host)
       await vi.waitFor(() => expect(host.querySelectorAll('.katex')).toHaveLength(3))
-      expect(host.querySelector('.katex-display')).not.toBeNull()
+      expect(host.querySelector('.katex-display annotation')?.textContent?.trim())
+        .toBe(String.raw`\mathrm{MEMBER\_ACTIVE}(m)=\frac{t_{end}-t_{start}}{2}`)
       expect(host.querySelector('strong')?.textContent).toBe('练习')
       expect(host.querySelector('code')?.textContent).toBe('$x=1$')
       expect(host.textContent).toContain('$0.15 / $0.60')

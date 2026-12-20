@@ -120,6 +120,7 @@ function needsDetails() {
     && msg._toolDetailsSource && sessionId != null)
 }
 const formattedResult = computed(() => {
+  if (props.msg.toolStatus === 'deferred') return t('chatUi.toolDeferred')
   const value = props.msg.toolResult
   const content = typeof value === 'string' ? value : formatValue(value)
   return props.msg.toolName

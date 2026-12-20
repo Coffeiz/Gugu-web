@@ -13,7 +13,7 @@ import { signedUserToken } from '../../../helpers/auth.js'
 
 const databaseUrl = process.env.GUGU_WEBUI_TEST_DATABASE_URL
 
-test('空库生产 Host 默认启用授权，历史仅认同属主会话有效的完整沙箱授权', {
+test('历史不暴露旧会话授权，保留跨账号隔离及授权级联清理', {
   skip: !databaseUrl && '需要隔离 PostgreSQL',
 }, async () => {
   const schema = `agent_history_grants_${randomUUID().replaceAll('-', '')}`
@@ -51,12 +51,12 @@ test('空库生产 Host 默认启用授权，历史仅认同属主会话有效�
       url, headers: { authorization: `Bearer ${signedUserToken(secret, user)}` },
     })
     assert.equal((await history(foreign)).statusCode, 404)
-    async function assertAuthorized(expected: boolean) {
+    async function assertNoGrantProjection() {
       const result = await history()
       assert.equal(result.statusCode, 200, result.body)
-      assert.partialDeepStrictEqual(result.json().session, { filesystemAuthorizationEnabled: true, filesystemAuthorized: expected })
+      assert.equal('filesystemAuthorized' in result.json().session, false)
     }
-    await assertAuthorized(false)
+    await assertNoGrantProjection()
     await pool.query(`INSERT INTO filesystem_authorization_grants
       (user_id,subject_id,subject_type,scope,permission,expires_at,granted_at,created_at,updated_at)
       VALUES($1,$3,'session','user_sandbox','read_only',NULL,now(),now(),now()),
@@ -64,12 +64,12 @@ test('空库生产 Host 默认启用授权，历史仅认同属主会话有效�
             ($1,$3,'scheduled_task','user_sandbox','read_write',NULL,now(),now(),now()),
             ($1,$3,'session','user_sandbox','read_write',now()-interval '1 minute',now(),now(),now()),
             ($2,$3,'session','user_sandbox','read_write',NULL,now(),now(),now())`, [owner, foreign, String(sessionId)])
-    await assertAuthorized(false)
+    await assertNoGrantProjection()
     const result = await pool.query<{ id: number }>(`INSERT INTO filesystem_authorization_grants
       (user_id,subject_id,granted_at,created_at,updated_at) VALUES($1,$2,now(),now(),now()) RETURNING id`, [owner, String(sessionId)])
-    await assertAuthorized(true)
+    await assertNoGrantProjection()
     await pool.query('UPDATE filesystem_authorization_grants SET revoked_at=now() WHERE id=$1', [result.rows[0]!.id])
-    await assertAuthorized(false)
+    await assertNoGrantProjection()
     await pool.query('DELETE FROM users WHERE id=$1', [foreign])
     assert.equal((await pool.query('SELECT 1 FROM filesystem_authorization_grants WHERE user_id=$1', [foreign])).rowCount, 0)
   } finally {

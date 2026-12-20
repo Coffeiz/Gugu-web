@@ -1,3 +1,4 @@
+import { runContainerSystemCommand } from '@gugu/sandbox/linux/command'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
@@ -17,6 +18,15 @@ export async function executeAgentSystemShell(input: {
   const cwd = await realpath(resolve(input.cwd))
   if (!(await stat(cwd)).isDirectory()) throw new Error('system Shell 工作目录无效')
   signal.throwIfAborted()
+  if (process.env.GUGU_BUBBLEWRAP_SCOPE === 'container') {
+    const result = await runContainerSystemCommand(input.command, cwd, {
+      timeoutMs: Math.ceil(input.timeout * 1000), outputBytes: Math.min(1_048_576, input.maxOutputChars * 4),
+    }, signal)
+    const truncate = (text: string) => Array.from(text).slice(0, input.maxOutputChars).join('')
+    const stdout = truncate(result.stdout), stderr = truncate(result.stderr)
+    return { ok: result.ok, stdout, stderr, exit_code: result.exitCode, timed_out: result.timedOut,
+      truncated: result.truncated || stdout !== result.stdout || stderr !== result.stderr, cwd, scope: 'system', network_access: 'host' }
+  }
   const unit = `gugu-agent-system-${randomUUID()}.service`
   const runtime = `/run/user/${uid}`
   const env = { LANG: 'C', XDG_RUNTIME_DIR: runtime, DBUS_SESSION_BUS_ADDRESS: `unix:path=${runtime}/bus` }

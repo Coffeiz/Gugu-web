@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseError } from 'pg'
+import { CoreError } from '@gugu/core'
 import { configureDiagnosticLog } from '../../../src/shared/log-files.js'
 import { createToolRegistry, createWorkspaceTool } from '@gugu/core/tools'
 import { initializeSqlite, openSqliteRuntime } from '@gugu/core/data'
@@ -36,7 +37,7 @@ function hostPort(overrides: Record<string, unknown> = {}) {
     async createDeclaration(ownerId, input) { return { id: input.projectId ?? Number(ownerId.length) } },
     async createDirectory(_ownerId, name) { return { id: name.length } },
     async readWorkspace(ownerId: string, id: number) { return { workspace_id: id, name: '项目绑定', kind: 'project', project_id: 17, owner: ownerId } },
-    async listWorkspaces(ownerId: string) { return [{ id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
+    async listWorkspaces(ownerId: string) { return [{ workspace_id: 61, project_id: null, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
     ...overrides,
   })
 }
@@ -49,7 +50,7 @@ test('真实 ToolRegistry dispatch 将两种工作区创建委托给 Host 领域
     async createDeclaration(ownerId: string, input: { name: string; kind: 'project'; projectId?: number; enabled: boolean }) { calls.push(['declaration', ownerId, input]); return { id: 51 } },
     async createDirectory(ownerId: string, name: string) { calls.push(['directory', ownerId, name]); return { id: 81 } },
     async readWorkspace(ownerId: string, id: number) { return { workspace_id: id, name: '项目绑定', kind: 'project', project_id: 17, owner: ownerId } },
-    async listWorkspaces(ownerId: string) { return [{ id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
+    async listWorkspaces(ownerId: string) { return [{ workspace_id: 61, project_id: null, kind: 'directory', directory_id: 81, name: '物理目录', owner: ownerId }] },
   })
   const registry = createToolRegistry({ groups: [{ id: 'workspaces', name: '工作区', tools: [createWorkspaceTool(port)] }], authorize: async () => true })
   const dispatch = (input: unknown, id = 'create') => registry.tools.dispatch({ id, name: 'create_workspace', input }, scope)
@@ -61,17 +62,17 @@ test('真实 ToolRegistry dispatch 将两种工作区创建委托给 Host 领域
 
   const directory = await dispatch({ workspace_name: '物理目录', kind: 'directory' }, 'directory')
   assert.deepEqual(directory.kind === 'completed' ? directory.value : null, { success: true, workspace: {
-    id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId,
+    workspace_id: 61, project_id: null, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId,
   } })
   assert.deepEqual(calls[1], ['directory', identity.ownerId, '物理目录'])
   const replay = await dispatch({ workspace_name: '物理目录', kind: 'directory' }, 'directory')
   assert.deepEqual(replay.kind === 'completed' ? replay.value : replay, { success: true, workspace: {
-    id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId,
+    workspace_id: 61, project_id: null, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId,
   } })
   assert.equal(calls.length, 2, '重放只读持久回执，不能再次创建目录')
   assert.deepEqual(await port.reconcile({ identity, roundId: 'round-1', toolCallId: 'directory', args: { workspace_name: '物理目录', kind: 'directory' } }), {
     kind: 'completed', successful: true, mutated: false, value: { success: true, workspace: {
-      id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId,
+      workspace_id: 61, project_id: null, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId,
     } },
   })
 })
@@ -105,6 +106,28 @@ test('取消的调用在持久预留和领域副作用前停止', async t => {
   assert.equal(calls, 0)
 })
 
+test('同名工作区拒绝后可回放失败收据，创建成功后的回读冲突仍保留未知状态', async t => {
+  await setup()
+  t.after(cleanup)
+  let calls = 0
+  const port = hostPort({
+    async createDirectory() {
+      if (++calls === 1) throw new CoreError('conflict', '合成私有目录名')
+      return { id: 81 }
+    },
+    async listWorkspaces() { throw new CoreError('conflict', '回读失败') },
+  })
+  const request = { identity, roundId: 'round-1', toolCallId: 'duplicate', args: { workspace_name: '目录', kind: 'directory' as const } }
+  const result = await port.create({ ...request, signal: scope.signal })
+  assert.ok(result.kind === 'completed' && !result.successful && !result.mutated && result.executed === false)
+  assert.equal((result.value as { code: string }).code, 'conflict')
+  assert.doesNotMatch(JSON.stringify(result), /合成私有目录名/)
+  assert.deepEqual(await port.reconcile(request), result)
+  assert.deepEqual(await port.create({ ...request, signal: scope.signal }), result)
+  assert.equal(calls, 1)
+  assert.deepEqual(await port.create({ ...request, toolCallId: 'read-failed', signal: scope.signal }), { kind: 'unknown' })
+})
+
 test('持久预留后创建结果未知时只返回 unknown，重派同一调用不会重复副作用', async t => {
   await setup()
   t.after(cleanup)
@@ -136,7 +159,7 @@ test('并发重派同一个调用最多执行一次创建，旁路重放只读�
   assert.ok(first.kind === 'completed' || first.kind === 'unknown')
   assert.ok(second.kind === 'completed' || second.kind === 'unknown')
   assert.deepEqual(await port.reconcile(request), { kind: 'completed', successful: true, mutated: false,
-    value: { success: true, workspace: { id: 61, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId } } })
+    value: { success: true, workspace: { workspace_id: 61, project_id: null, kind: 'directory', directory_id: 81, name: '物理目录', owner: identity.ownerId } } })
 })
 
 

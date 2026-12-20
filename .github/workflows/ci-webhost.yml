@@ -15,8 +15,8 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - name: 安装 WebHost、共享包与 Vite 测试依赖
         run: |
-          pnpm install --filter @gugu/webui... --filter gugu-web... --frozen-lockfile
-          pnpm --filter @gugu/webui build
+          pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
+          pnpm --filter @gugu/web-host build
       - run: node scripts/ci/webhost.ts 0 4
       - name: WebHost 类型检查
         working-directory: apps/web-host
@@ -71,8 +71,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: 安装 WebHost、共享包与 Vite 测试依赖
         run: |
-          pnpm install --filter @gugu/webui... --filter gugu-web... --frozen-lockfile
-          pnpm --filter @gugu/webui build
+          pnpm install --filter @gugu/web-host... --filter @gugu/ui... --frozen-lockfile
+          pnpm --filter @gugu/web-host build
       - name: 在临时 PostgreSQL 执行和校验迁移
         env:
           GUGU_WEBUI_DATABASE_URL: postgres://web_test@127.0.0.1:5432/web_test

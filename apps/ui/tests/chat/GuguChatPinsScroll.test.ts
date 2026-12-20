@@ -28,7 +28,7 @@ it('关闭置顶弹层后恢复上次停留的位置', async () => {
     render: () => h(GuguChatWindow, {
       sessionId: 1, windowStyle: {}, ownerZ: 1, expanded: false, resizing: false, streaming: false,
       currentSessionTitle: '测试', currentSessionWorkspaceName: null, currentSessionGoalActive: false,
-      currentSessionGoalStatus: null, filesystemAuthorized: false, filesystemAuthorizationEnabled: false,
+      currentSessionGoalStatus: null,
       automaticModeEnabled: false, automaticModeAvailable: false, automaticModeSaving: false,
       interactionAnswerMode: 'composer', isChatDragging: false, presenceKind: 'offline', presenceText: '', presenceTitle: '',
       pinAccess, pinScrollTop: position.value,
@@ -41,7 +41,7 @@ it('关闭置顶弹层后恢复上次停留的位置', async () => {
       onStopRecord: noop, onFilePicked: noop, onPaste: noop, onSend: noop, onStopStreaming: noop,
       onCopy: noop, onToggleVoice: noop, onOpenFile: noop, onDownload: noop, onActionClick: noop,
       onInteractionSelect: noop, onInteractionTextSubmit: noop, onSecretSubmit: noop, onSecretCancel: noop,
-      onReferenceClick: noop, onPromptConnect: noop, onFilesystemAuthorization: noop, onRenameSession: noop,
+      onReferenceClick: noop, onPromptConnect: noop, onRenameSession: noop,
       onEnterExpanded: noop, onExitExpanded: noop, onClose: noop, onRaiseChat: noop,
       onDragEnter: noop, onDragOver: noop, onDragLeave: noop, onDrop: noop,
     }),

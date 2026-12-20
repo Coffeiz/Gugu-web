@@ -1,7 +1,7 @@
 ---
-"gugu-web": patch
-"gugu-desktop": patch
-"@gugu/webui": patch
+"@gugu/ui": patch
+"@gugu/desktop": patch
+"@gugu/web-host": patch
 ---
 
 - New Features | The agent can read another conversation and send a message across sessions, with no confirmation gate and no forwarding depth limit. | Agent 可以跨会话读取并发送咕咕消息，不设确认门，也不限制转发深度。

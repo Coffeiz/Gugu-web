@@ -34,7 +34,7 @@ const status = computed(() => props.tool.toolStatus ?? 'running')
 const label = computed(() => toolActivityLabel(props.tool, t, te, props.subagentNames))
 const noMatches = computed(() => toolHasNoMatches(props.tool))
 const statusText = computed(() => props.statusText
-  ?? (noMatches.value ? t('toolNames.shell_no_matches') : t(`chatUi.${toolStatusKeys[status.value]}`)))
+  ?? (noMatches.value ? t('toolNames.shell_no_matches') : t(`chatUi.${toolStatusKeys[status.value] ?? toolStatusKeys.unknown}`)))
 const compactStatus = computed(() => (status.value === 'success' || status.value === 'error') && !noMatches.value && !props.statusText)
 const duration = computed(() => formatToolDuration(props.elapsedMs ?? props.tool.toolDurationMs))
 </script>

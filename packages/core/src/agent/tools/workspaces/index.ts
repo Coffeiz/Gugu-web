@@ -47,7 +47,7 @@ export function createProjectWorkspaceBindingTool(apply: ProjectWorkspaceBinding
   const name = 'set_project_workspace'
   return {
     definition: { name, schema: { type: 'function', function: { name,
-      description: '将已登记的文件库工作区关联到项目并设为当前文件目录。bound=false 解除关联，若解除的是当前目录，项目回到内置项目文件目录。先用 list_workspaces 获取 workspace_id。',
+      description: '将已登记的文件库工作区设为项目文件目录。仅修改项目，不切换当前会话的 Shell 默认目录。bound=false 解除关联，若解除的是当前目录，项目回到内置项目文件目录。先用 list_workspaces 获取 workspace_id。',
       parameters: z.toJSONSchema(projectWorkspaceSchema) as Record<string, import('../../models.js').Json>,
     } } },
     effect: 'write',

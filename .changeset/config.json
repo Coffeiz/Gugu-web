@@ -3,9 +3,9 @@
   "commit": false,
   "fixed": [
     [
-      "gugu-desktop",
-      "@gugu/webui",
-      "gugu-web"
+      "@gugu/desktop",
+      "@gugu/web-host",
+      "@gugu/ui"
     ]
   ],
   "linked": [],
@@ -17,8 +17,8 @@
   },
   "ignore": [
     "**",
-    "!gugu-desktop",
-    "!gugu-web",
-    "!@gugu/webui"
+    "!@gugu/desktop",
+    "!@gugu/ui",
+    "!@gugu/web-host"
   ]
 }

@@ -17,22 +17,22 @@ jobs:
       - uses: ./.github/actions/setup-runtime
       - name: Install frontend dependencies
         # UI 测试引用 apps/desktop 的真实预加载桥与通道策略，需要桌面端依赖一起安装。
-        run: pnpm install --filter gugu-web... --filter gugu-desktop... --frozen-lockfile
+        run: pnpm install --filter @gugu/ui... --filter @gugu/desktop... --frozen-lockfile
 
       - name: Check UI layer dependencies
-        run: pnpm --filter gugu-web run check:layers
+        run: pnpm --filter @gugu/ui run check:layers
 
       - name: Typecheck
-        run: pnpm --filter gugu-web run typecheck
+        run: pnpm --filter @gugu/ui run typecheck
 
       - name: Strict typecheck
-        run: pnpm --filter gugu-web run typecheck:strict
+        run: pnpm --filter @gugu/ui run typecheck:strict
 
       - name: Unit tests
-        run: pnpm --filter gugu-web run test:run
+        run: pnpm --filter @gugu/ui run test:run
 
       - name: Build
-        run: pnpm --filter gugu-web run build
+        run: pnpm --filter @gugu/ui run build
 
       - name: Failure classification summary
         if: failure()

@@ -51,6 +51,7 @@ test('附件保存走物理路径，恢复收据不重复写入，精确 ID 可�
         assert.equal(owner, ownerId)
         assert.ok(id === 'attachment-1' || id === 'history')
         downloads.push(id)
+        if (id === 'history') return { fileName: '归档.tar.gz', ext: 'gz', mimeType: 'application/gzip', handle: await open(source, 'r') }
         return { fileName: '标题.txt', ext: 'txt', mimeType: 'text/plain', handle: await open(source, 'r') }
       },
     })
@@ -74,6 +75,8 @@ test('附件保存走物理路径，恢复收据不重复写入，精确 ID 可�
     assert.deepEqual(downloads, ['attachment-1'])
     const historical = await dispatch('history', { attach_id: 'history', folder_path: '资料' })
     assert.equal(historical.kind === 'completed' && historical.successful, true)
+    if (historical.kind === 'completed')
+      assert.match((historical.value as { name: string }).name, /^归档-[a-f0-9]{16}\.tar\.gz$/u)
     for (const [id, input] of [
       ['other-owner', { attach_id: 'foreign' }],
       ['missing', { ...target, folder_path: '不存在' }], ['traversal', { ...target, folder_path: '../资料' }],

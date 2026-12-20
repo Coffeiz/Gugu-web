@@ -1,5 +1,5 @@
 {
-  "name": "@gugu/webui",
+  "name": "@gugu/web-host",
   "version": "2.0.0-beta.1",
   "private": true,
   "files": ["dist", "deploy/production-entry.mjs"],

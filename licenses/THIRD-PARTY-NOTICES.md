@@ -1,6 +1,6 @@
 # 第三方组件许可声明
 
-> 由 `corepack pnpm --filter gugu-web run licenses:generate` 按当前安装的前端和 WebHost 生产依赖生成。请勿手动修改。
+> 由 `corepack pnpm --filter @gugu/ui run licenses:generate` 按当前安装的前端和 WebHost 生产依赖生成。请勿手动修改。
 
 ## 咕咕 / 前端
 

@@ -27,9 +27,9 @@ function workspace(t: TestContext) {
     write(dir + '/package.json', JSON.stringify({ name, private: true, version: '2.0.0-beta.1', releaseTarget: 'both' }))
   }
   manifest('.', 'test-workspace')
-  manifest('apps/desktop', 'gugu-desktop')
-  manifest('apps/web-host', '@gugu/webui')
-  manifest('apps/ui', 'gugu-web')
+  manifest('apps/desktop', '@gugu/desktop')
+  manifest('apps/web-host', '@gugu/web-host')
+  manifest('apps/ui', '@gugu/ui')
   write('.changeset/pre.json', '{"mode":"pre","tag":"beta"}')
   return { root, change, read, write }
 }
@@ -44,7 +44,7 @@ test('fixed 组统一预发布和正式版，根包、发布目标和归档一�
   const { root, change, read, write } = workspace(t)
   const legacy = '## [1.7.12] - 2026-12-14\n\n旧版修复\n\n## [1.7.10] - 2026-11-11\n\n旧版记录\n'
   write('CHANGELOG.md', read('CHANGELOG.md') + '\n' + legacy)
-  change('login', 'gugu-desktop: patch')
+  change('login', '"@gugu/desktop": patch')
   const preview = await prepare(root, 'desktop', false, date)
   assert.match(preview, /2\.0\.0-beta\.2/)
   assert.ok(read('.changeset/login.md'))
@@ -68,7 +68,7 @@ test('fixed 组统一预发布和正式版，根包、发布目标和归档一�
 
 test('非法发布目标、非产品包和版本漂移不写入', async t => {
   const { root, change, read, write } = workspace(t)
-  change('login', 'gugu-desktop: patch')
+  change('login', '"@gugu/desktop": patch')
   await assert.rejects(prepare(root, 'bad', true), /发布目标/)
   change('other', 'unknown: patch')
   await assert.rejects(prepare(root, 'desktop', true), /发布应用/)

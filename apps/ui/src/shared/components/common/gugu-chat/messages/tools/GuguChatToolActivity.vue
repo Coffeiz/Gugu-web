@@ -103,7 +103,7 @@ const parallelTools = computed<ChatMessage[]>((previous = []) => {
 const waiting = computed(() => props.tools.find(tool => tool.toolStatus === 'waiting'))
 const queued = computed(() => props.tools.find(tool => tool.toolStatus === 'queued'))
 const interrupted = computed(() => props.tools.filter(tool =>
-  tool.toolStatus === 'cancelled' || tool.toolStatus === 'stopped' || tool.toolStatus === 'skipped' || tool.toolStatus === 'unknown',
+  tool.toolStatus === 'cancelled' || tool.toolStatus === 'stopped' || tool.toolStatus === 'skipped' || tool.toolStatus === 'deferred' || tool.toolStatus === 'unknown',
 ).length)
 const phase = computed(() => {
   if (waiting.value) return 'waiting'

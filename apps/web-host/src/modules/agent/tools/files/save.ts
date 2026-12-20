@@ -1,3 +1,4 @@
+import { parseArchiveName } from '@gugu/core/file-reference'
 import { readSessionToolAttachments } from './session-attachments.js'
 import { createHash } from 'node:crypto'
 import type { FileHandle } from 'node:fs/promises'
@@ -19,7 +20,13 @@ const digest = (value: unknown) => createHash('sha256').update(stableJson(value)
 type SaveInput = Parameters<SaveAttachmentPort['save']>[1]
 
 function saveName(original: string, suffix: string) {
-  const clean = Array.from(posix.basename(original).replace(/[\\/\p{Cc}<>:"|?*]/gu, '_').trim().replace(/^\.+/u, '')).slice(0, 48).join('') || '附件'
+  const sanitized = posix.basename(original).replace(/[\\/\p{Cc}<>:"|?*]/gu, '_').trim().replace(/^\.+/u, '')
+  const archive = parseArchiveName(sanitized)
+  if (archive) {
+    const stem = Array.from(archive.stem).slice(0, 48 - archive.extension.length).join('')
+    return stem + '-' + suffix + archive.extension
+  }
+  const clean = Array.from(sanitized).slice(0, 48).join('') || '附件'
   const extension = posix.extname(clean)
   return clean.slice(0, clean.length - extension.length) + '-' + suffix + extension
 }

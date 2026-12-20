@@ -64,9 +64,11 @@ test('父会话投影子运行确认并提交到原子运行，父取消拒绝�
     assert.equal(await authority.authorize(executor, signal), null, '已结束父运行不能单独授权')
     await pool.query("INSERT INTO agent_subagent_background_waits VALUES ($1,'7','parent-run','eafb1234',NULL)", [owner])
     assert.equal(await authority.authorize(executor, signal), '3:synthetic-scope', '后台等待保留对应子运行的权限')
+    const duringWait = await history(owner, 7, { restoreActive: true })
+    assert.deepEqual(duringWait.map(card => card.options.length), [1, 0], '后台等待只能投影对应派单的确认选项')
     await pool.query("UPDATE agent_subagent_background_waits SET resolution='completed'")
     assert.equal(await authority.authorize(executor, signal), null, '已结算等待不再授权')
-    await pool.query("UPDATE agent_run_checkpoints SET status='waiting' WHERE run_id='parent-run'")
+    assert.deepEqual((await history(owner, 7, { restoreActive: true })).map(card => card.options.length), [0, 0])
 
     const wrongParent = createWebDelegatedConfirmationAuthorization(db, { ...parent, runId: 'wrong-parent' }, executor, 'synthetic-scope')
     assert.equal(await wrongParent.authorize(executor, signal), null)
@@ -79,7 +81,10 @@ test('父会话投影子运行确认并提交到原子运行，父取消拒绝�
       } }, true),
       async wake() { assert.fail('不应唤醒父运行') }, diagnose() { assert.fail('不应尝试唤醒父运行') },
     })
-    const first = await service.respond(owner, 1, cards[0]!.options[0]!.token)
+    const option = duringWait[0]!.options[0]!.token
+    await assert.rejects(service.respond(owner, 1, option), /交互已结束/)
+    await pool.query('UPDATE agent_subagent_background_waits SET resolution=NULL')
+    const first = await service.respond(owner, 1, option)
     assert.equal(first.session_id, 7)
     assert.equal(first.run_id, 'parent-run')
     assert.deepEqual(await service.findResolvedRun?.(owner, 1, cards[0]!.options[0]!.token),
@@ -92,6 +97,7 @@ test('父会话投影子运行确认并提交到原子运行，父取消拒绝�
     try {
       assert.equal(await withPostgresTransaction(reopened, client => claimInteractionResumeLocked(client, executor)), null)
     } finally { await reopened.end() }
+    await pool.query("UPDATE agent_run_checkpoints SET status='waiting' WHERE run_id='parent-run'")
     await pool.query('UPDATE agent_run_dispatch SET cancel_requested=true')
     assert.equal(await authority.authorize(executor, signal), null)
     await assert.rejects(service.respond(owner, 2, cards[1]!.options[0]!.token), /交互已结束/)

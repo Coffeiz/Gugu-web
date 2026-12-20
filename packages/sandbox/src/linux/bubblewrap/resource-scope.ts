@@ -1,6 +1,6 @@
 import { openProxyBridge } from './egress.js'
 import { spawn } from 'node:child_process'
-import { closeSync, openSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
 import { bubblewrapArguments, inheritBubblewrapMounts, type BubblewrapLaunch } from './bubblewrap.js'
 
 /** systemd 在启动子进程前将其加入带资源上限的 cgroup v2 scope。 */
@@ -57,36 +57,60 @@ export async function spawnBubblewrap(request: BubblewrapLaunch, mode: 'command'
     const args = bubblewrapArguments({ ...request, mounts }, container ? first + descriptors.length : undefined, bridge?.path)
     if (filter !== undefined) descriptors.push(filter)
     if (dimensions) args.unshift(...dimensions)
-    const launch = container ? {
-      binary: '/usr/bin/prlimit',
-      // Node 的 V8 会预留较大的虚拟地址空间。仅标准流使用独立地址上限，仍受容器物理内存限制。
-      args: [mode === 'stdio' ? '--as=1073741824' : '--as=268435456', '--nofile=1024', '--core=0', '--', binary, ...args],
-      env: { LANG: 'C' },
-    } : bubblewrapResourceScope(binary, args)
-    // 普通进程启动时就独占进程组。bwrap 创建命名空间后、子进程设置父死信号前也能整体终止。
-    // PTY 则由 forkpty 建立会话，控制管道关闭后由启动器负责回收。
-    const child = spawn(launch.binary, launch.args, {
-      cwd: '/', env: launch.env, detached: !dimensions,
-      stdio: dimensions ? ['pipe', 'pipe', 'ignore', 'pipe', ...descriptors] : [mode === 'stdio' ? 'pipe' : 'ignore', 'pipe', 'pipe', ...descriptors],
-    })
-    if (bridge) child.once('close', bridge.close)
-    const terminate = () => {
-      if (child.exitCode !== null || child.signalCode !== null || !child.pid || child.pid <= 1) return
-      if (dimensions) {
-        child.stdio[3]?.destroy()
-        return
-      }
-      try {
-        process.kill(-child.pid, 'SIGKILL')
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
-      }
-    }
-    return { child, terminate }
+    return launchBubblewrap(container, mode, binary, args, descriptors, bridge?.close)
   } catch (error) {
     bridge?.close()
     throw error
   } finally {
     if (filter !== undefined) closeSync(filter)
   }
+}
+
+/** 仅限已经过 system 授权的一体化容器。普通命令、PTY 和 MCP 无法通过请求参数选择此入口。 */
+export function spawnContainerSystemShell(command: string, cwd: string) {
+  if (process.platform !== 'linux' || process.getuid?.() === 0 || process.env.GUGU_BUBBLEWRAP_SCOPE !== 'container'
+    || !existsSync('/.dockerenv') || !Object.values(containerIsolationChecks()).every(Boolean))
+    throw new Error('容器系统执行环境未就绪')
+  // 只复用当前容器文件系统及网络，屏蔽外层进程、设备与内核视图。保留 PID 隔离以回收后台后代。
+  const filter = openSync('/usr/libexec/gugu-command.bpf', 'r')
+  try {
+    return launchBubblewrap(true, 'command', '/usr/bin/bwrap', [
+      '--unshare-user', '--unshare-pid', '--die-with-parent', '--cap-drop', 'ALL', '--seccomp', '3',
+      '--bind', '/', '/', '--dev', '/dev', '--size', '1048576', '--tmpfs', '/proc', '--size', '1048576', '--tmpfs', '/sys',
+      '--chdir', cwd, '--clearenv', '--setenv', 'LANG', 'C.UTF-8', '--setenv', 'PATH', '/usr/local/bin:/usr/bin:/bin',
+      '--setenv', 'MALLOC_ARENA_MAX', '1', '--setenv', 'NODE_OPTIONS', '--jitless --max-old-space-size=96',
+      '--', '/bin/bash', '--noprofile', '--norc', '-c', command,
+    ], [filter])
+  } finally { closeSync(filter) }
+}
+
+function launchBubblewrap(container: boolean, mode: 'command' | 'stdio' | [string, string],
+  binary: string, args: string[], descriptors: number[], onClose?: () => void) {
+  const dimensions = Array.isArray(mode)
+  const launch = container ? {
+    binary: '/usr/bin/prlimit',
+    // V8 和 FFmpeg 的文件映射需要更多虚拟地址。限制数据段，物理内存仍受容器 cgroup 约束。
+    args: ['--as=1073741824', '--data=268435456', '--nofile=1024', '--core=0', '--', binary, ...args],
+    env: { LANG: 'C' },
+  } : bubblewrapResourceScope(binary, args)
+  // 普通进程启动时就独占进程组。bwrap 创建命名空间后、子进程设置父死信号前也能整体终止。
+  // PTY 则由 forkpty 建立会话，控制管道关闭后由启动器负责回收。
+  const child = spawn(launch.binary, launch.args, {
+    cwd: '/', env: launch.env, detached: !dimensions,
+    stdio: dimensions ? ['pipe', 'pipe', 'ignore', 'pipe', ...descriptors] : [mode === 'stdio' ? 'pipe' : 'ignore', 'pipe', 'pipe', ...descriptors],
+  })
+  if (onClose) child.once('close', onClose)
+  const terminate = () => {
+    if (child.exitCode !== null || child.signalCode !== null || !child.pid || child.pid <= 1) return
+    if (dimensions) {
+      child.stdio[3]?.destroy()
+      return
+    }
+    try {
+      process.kill(-child.pid, 'SIGKILL')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+    }
+  }
+  return { child, terminate }
 }

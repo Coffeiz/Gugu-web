@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { registerAdminImagePresetRoutes } from './image-presets.js'
-import { sandboxNetworkPolicy } from './sandbox-network.js'
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
 import { Client } from 'pg'
@@ -27,7 +26,6 @@ const runtimeSandboxPatch = z.strictObject({
   ephemeral_quota_bytes: quotaBytes.optional(),
   persistent_quota_bytes: quotaBytes.optional(),
   network_profile: z.enum(['none', 'egress']).optional(),
-  direct_network_policy: sandboxNetworkPolicy.optional(),
 })
 
 const searchQuotaPatch = z.strictObject({ default_search_limit_daily: z.number().int().min(0).nullable() })

@@ -23,8 +23,7 @@
       <div class="panel-card">
       <div v-if="configStore.cfg.storage.backend === 'oss'" class="config-row"><span>{{ t('adminSandbox.persistentQuota') }}</span><strong>{{ formatBytes(configStore.cfg.sandbox.persistent_quota_bytes) }}</strong></div>
       <div class="config-row"><span>{{ t('adminSandbox.ephemeralQuota') }}</span><strong>{{ formatBytes(configStore.cfg.sandbox.ephemeral_quota_bytes) }}</strong></div>
-      <SandboxNetworkPolicy v-if="statusLoaded && (offlineOnly || status.network_profile === 'none')" ref="networkPolicy" :saving="quotaSaving" />
-      <div v-else class="config-row"><span>{{ t('adminSandbox.networkPolicy') }}</span><strong>{{ status.network_profile === 'none' ? t('adminSandbox.offline') : status.network_profile }}</strong></div>
+      <SandboxEgressControls v-if="statusLoaded" :status="status" :offline-only="offlineOnly" :reload-status="loadStatus" />
       <div class="config-row config-row-switch">
         <div class="config-row-copy"><span>{{ t('adminSandbox.fullUserSandboxAuthorization') }}</span><small>{{ t('adminSandbox.fullUserSandboxAuthorizationHint') }}</small></div>
         <ToggleSwitch :model-value="configStore.cfg.sandbox.full_user_sandbox_authorization_enabled" :disabled="fullUserSandboxAuthorizationSaving" :aria-label="t('adminSandbox.fullUserSandboxAuthorization')" @update:model-value="toggleFullUserSandboxAuthorization" />
@@ -41,7 +40,6 @@
           @update:model-value="saveTerminalMode"
         />
       </div>
-      <SandboxEgressControls v-if="statusLoaded && (!offlineOnly || status.network_profile === 'egress')" :status="status" :offline-only="offlineOnly" :reload-status="loadStatus" />
       <div class="quota-editor">
         <div v-if="configStore.cfg.storage.backend === 'oss'" class="quota-field"><span>{{ t('adminSandbox.persistentMb') }}</span><input v-model.number="quotaDraft.persistentMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.persistentMb')" /></div>
         <div class="quota-field"><span>{{ t('adminSandbox.ephemeralMb') }}</span><input v-model.number="quotaDraft.ephemeralMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.ephemeralMb')" /></div>
@@ -64,7 +62,6 @@ import ActionButton from '@/components/common/controls/ActionButton.vue'
 import AdminSelect from '@/components/AdminSelect.vue'
 import SandboxRuntimeStatus from './components/SandboxRuntimeStatus.vue'
 import SystemShellSetting from './components/SystemShellSetting.vue'
-import SandboxNetworkPolicy from './components/SandboxNetworkPolicy.vue'
 import SandboxEgressControls from './components/SandboxEgressControls.vue'
 import { isOfflineOnly, terminalEntryAvailable, type SandboxStatus } from './sandbox-status'
 import { useI18n } from 'vue-i18n'
@@ -77,7 +74,6 @@ const error = ref('')
 const status = reactive<SandboxStatus>({ enabled: true, sandbox_ready: false, runtime_supported: false, execution_backend: 'bubblewrap', pty_ready: false, readiness_checked: false, shell_enabled: false, shell_dangerous_enabled: false, state: 'unknown', message: '', network_profile: 'none', egress_proxy_configured: false, egress_proxy_url: '', egress_network_ready: false, egress_config_error: null, egress_available: false, egress_enabled: false })
 const quotaDraft = reactive({ persistentMb: 512, ephemeralMb: 1024 })
 const quotaSaving = ref(false)
-const networkPolicy = ref<InstanceType<typeof SandboxNetworkPolicy> | null>(null)
 const quotaMessage = ref('')
 const quotaError = ref(false)
 const fullUserSandboxAuthorizationSaving = ref(false)
@@ -99,19 +95,16 @@ function syncQuotaDraft() {
   quotaDraft.persistentMb = Math.round(configStore.cfg.sandbox.persistent_quota_bytes / (1024 * 1024))
   quotaDraft.ephemeralMb = Math.round(configStore.cfg.sandbox.ephemeral_quota_bytes / (1024 * 1024))
 }
-function resetQuotaDraft() { networkPolicy.value?.reset(); syncQuotaDraft(); quotaMessage.value = ''; quotaError.value = false }
+function resetQuotaDraft() { syncQuotaDraft(); quotaMessage.value = ''; quotaError.value = false }
 async function saveQuotas() {
   quotaSaving.value = true; quotaMessage.value = ''; quotaError.value = false
   try {
     if (quotaDraft.persistentMb < 64 || quotaDraft.ephemeralMb < 64) throw new Error(t('adminSandbox.quotaTooSmall'))
-    const policy = networkPolicy.value?.draft()
     await configStore.saveConfig({ sandbox: {
       ...(configStore.cfg.storage.backend === 'oss' ? { persistent_quota_bytes: quotaDraft.persistentMb * 1024 * 1024 } : {}),
       ephemeral_quota_bytes: quotaDraft.ephemeralMb * 1024 * 1024,
-      ...(policy ? { direct_network_policy: policy } : {}),
     } })
     if (configStore.saveError) throw new Error(configStore.saveError)
-    if (policy) networkPolicy.value?.commit(policy)
     await loadStatus()
     syncQuotaDraft()
     quotaMessage.value = t('adminSandbox.saved')

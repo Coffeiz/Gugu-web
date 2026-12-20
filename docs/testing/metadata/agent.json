@@ -1500,7 +1500,7 @@
     "layer": "L2",
     "owner": "apps/web-host/src/modules/agent/run/dispatch.ts",
     "productionEntry": "Core dispatch worker → PostgreSQL owner/session/run fencing lease → Core Harness resume",
-    "keyBehavior": "刷新恢复与 SSE 使用同一 owner 的活跃 Run；已解析交互只随同一 owner/run fencing lease 恢复，claim 与 dispatch 同步续租；Core 收据消费或 Run 终态前不释放 FIFO 后续消息",
+    "keyBehavior": "刷新恢复与 SSE 使用同一账号的活跃 Run。交互只随原运行的有效租约恢复，收到回执或运行终结前不释放后续消息。终态提交后进程中断，仅在租约过期时释放对应会话。",
     "ci": "web-host"
   },
   "packages/core/tests/agent/run/dispatch-worker.test.ts": {

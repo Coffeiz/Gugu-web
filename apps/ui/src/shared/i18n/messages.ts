@@ -64,7 +64,6 @@ function composeLocale<Locale extends SupportedLocale>(locale: Locale) {
     ...adminConfigMessages[locale],
     pageUi: pageUi[locale],
     adminSandbox: sandboxMessages[locale].adminSandbox,
-    sandboxNetwork: sandboxMessages[locale].sandboxNetwork,
     agent: { ...agentMessages[locale].agent, ...sandboxMessages[locale].systemShell },
     toolNames: toolNames[locale],
     terminalUi: terminalUi[locale],

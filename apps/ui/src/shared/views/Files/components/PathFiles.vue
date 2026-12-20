@@ -228,6 +228,7 @@ import { type PathDirectory, type PathFileEntry, type PathFileRef } from '@/serv
 import ArchiveOperationDialog from './ArchiveOperationDialog.vue'
 import { useFileWatch } from '@/composables/files/useFileWatch'
 import { usePathFileAccess } from '@/services/pathFileAccess'
+import { parseArchiveName } from '@gugu/core/file-reference'
 import { isPreviewable, usePreviewStore } from '@/stores/preview'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
@@ -337,7 +338,7 @@ const listBrowser = ref<InstanceType<typeof FileBrowserList> | null>(null)
 const openPaths = ref(new Set<string>())
 const expansionLocation = computed(() => props.rememberExpansion
   ? JSON.stringify([props.rememberExpansion, props.directoryId, props.relativePath]) : undefined)
-const treePending = ref(new Set<string>())
+const treePending = ref(new Map<string, boolean>())
 const treeEntries = ref(new Map<string, PathFileEntry[]>())
 const treeChildren = computed(() => new Map([...treeEntries.value].map(([path, children]) => [path, sortEntries(children)])))
 const visibleEntries = computed(() => {
@@ -355,17 +356,22 @@ const visibleEntries = computed(() => {
 
 async function toggleFolder(entry: PathFileEntry) {
   const path = entry.relativePath
-  if (treePending.value.has(path)) return
+  // 加载或动画期间只记录最终想要的展开状态，避免并发执行同一行的 FLIP。
+  const pendingPaths = treePending.value
+  if (pendingPaths.has(path)) {
+    pendingPaths.set(path, !pendingPaths.get(path))
+    return
+  }
   const opening = !openPaths.value.has(path)
   const generation = request
   const epoch = accountBoundaryEpoch.value
   const location = expansionLocation.value
-  const pendingPaths = treePending.value
-  pendingPaths.add(path)
+  pendingPaths.set(path, opening)
+  let reverse = false
   try {
     if (opening) {
       const children = await pathFilesApi.entries(props.directoryId, path)
-      if (generation !== request) return
+      if (generation !== request || !pendingPaths.get(path)) return
       treeEntries.value.set(path, children)
       await nextTick()
     }
@@ -385,11 +391,14 @@ async function toggleFolder(entry: PathFileEntry) {
       duration: 250,
       easing: 'cubic-bezier(.22,1,.36,1)',
     })
+    reverse = generation === request && epoch === accountBoundaryEpoch.value && location === expansionLocation.value
+      && openPaths.value.has(path) === opening && pendingPaths.get(path) !== opening
   } catch (cause) {
     if (generation === request) showAppError(errorMessage(cause))
   } finally {
     pendingPaths.delete(path)
   }
+  if (reverse) await toggleFolder(entry)
 }
 
 async function refreshTree(items: readonly PathFileEntry[], directory: PathDirectory, generation: number) {
@@ -418,7 +427,7 @@ async function load(reconnect = false) {
     || previousLocation.epoch !== location.epoch) {
     const key = expansionLocation.value
     openPaths.value = key ? readExpandedFilePaths(key) : new Set<string>()
-    treePending.value = new Set<string>()
+    treePending.value = new Map<string, boolean>()
     treeEntries.value.clear()
     entries.value = []
     loaded.value = false
@@ -522,7 +531,7 @@ const compressPaths = ref<string[]>([])
 const archiveName = ref('')
 const extracting = ref(false)
 const extractError = ref('')
-const archiveSuffix = /\.(?:tar\.gz|tgz|tar|zip)$/iu
+
 
 function openCompression(entry: PathFileEntry) {
   archiveName.value = entry.kind === 'file' ? fileName(entry).base : entry.name
@@ -560,11 +569,11 @@ async function submitCompression({ name }: { name: string }) {
 }
 
 function isArchive(entry: PathFileEntry) {
-  return entry.kind === 'file' && archiveSuffix.test(entry.name)
+  return entry.kind === 'file' && parseArchiveName(entry.name) !== null
 }
 
 function openExtraction(entry: PathFileEntry) {
-  archiveName.value = entry.name.replace(archiveSuffix, '')
+  archiveName.value = parseArchiveName(entry.name)?.stem ?? entry.name
   archiveTarget.value = fileTarget(entry)
   extractError.value = ''
 }
@@ -734,8 +743,7 @@ function openEntry(entry: PathFileEntry, event: MouseEvent | KeyboardEvent) {
     return
   }
   if (entry.kind === 'file') return openFile(entry)
-  // 双击的第二次 click 直接进入目录，避免再次触发展开动画。
-  if (props.viewMode === 'list' && event.detail < 2) return void toggleFolder(entry)
+  if (props.viewMode === 'list') return void toggleFolder(entry)
   emit('openDirectory', entry)
 }
 
@@ -758,6 +766,7 @@ function fileTarget(entry: PathFileEntry) {
 }
 
 function openFile(entry: PathFileEntry) {
+  if (pathFilesApi.extractArchive && isArchive(entry)) return openExtraction(entry)
   const file = fileTarget(entry)
   const { ext } = fileName(entry)
   if (fileOpenAccess) {

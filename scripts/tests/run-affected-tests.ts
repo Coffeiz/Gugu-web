@@ -53,14 +53,14 @@ if (desktopChanged || webChanged) {
   run('Node Core 受影响快速回归', 'pnpm', ['--filter', '@gugu/core', 'test:unit'], root)
   run('Node Core 受影响进程回归', 'pnpm', ['--filter', '@gugu/core', 'test:ipc'], root)
 }
-if (desktopChanged) run('Electron Host 受影响回归', 'pnpm', ['--filter', 'gugu-desktop', 'test'], root)
+if (desktopChanged) run('Electron Host 受影响回归', 'pnpm', ['--filter', '@gugu/desktop', 'test'], root)
 
-if (webChanged) run('WebHost 受影响回归', 'pnpm', ['--filter', '@gugu/webui', 'test'], root)
+if (webChanged) run('WebHost 受影响回归', 'pnpm', ['--filter', '@gugu/web-host', 'test'], root)
 if (changed.some(file => file.startsWith('scripts/release/')))
   run('发布工具回归', 'node', ['--test', 'scripts/release/*.test.ts'], root)
 
 if (frontendChanged) {
-  run('前端受影响 L0/L1', 'pnpm', ['--filter', 'gugu-web', 'run', 'test:run'], root)
+  run('前端受影响 L0/L1', 'pnpm', ['--filter', '@gugu/ui', 'run', 'test:run'], root)
 }
 
 if (runtimeChanged) {

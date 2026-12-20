@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Pool } from 'pg'
-// 先构建 @gugu/webui，再用 Node 直接运行脚本，测量生产入站实现。
+// 先构建 @gugu/web-host，再用 Node 直接运行脚本，测量生产入站实现。
 import { createPostgresImInbox } from '../dist/modules/im/gateway/inbound/postgres-queue.js'
 import { createImInboundEnvelope } from '../dist/modules/im/gateway/inbound/envelope.js'
 

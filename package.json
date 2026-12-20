@@ -1,5 +1,5 @@
 {
-  "name": "gugu-web-workspace",
+  "name": "gugu-workspace",
   "version": "2.0.0-beta.1",
   "releaseTarget": "both",
   "private": true,
@@ -12,9 +12,9 @@
     "release:check": "node scripts/release/changesets.ts check",
     "release:version": "node scripts/release/changesets.ts version",
     "check:shared-ts": "node scripts/tests/check-shared-typescript.ts",
-    "dev:web": "pnpm --filter gugu-web dev",
+    "dev:web": "pnpm --filter @gugu/ui dev",
     "dev:loopscope": "pnpm --filter loopscope-web dev",
-    "build:web": "pnpm --filter gugu-web build",
+    "build:web": "pnpm --filter @gugu/ui build",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",

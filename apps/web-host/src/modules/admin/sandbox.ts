@@ -4,7 +4,7 @@ import { MissingConfigOverrideError, mutateConfigOverride,type ConfigOverrideLoc
 
 import { createPosixConfigFileLock } from '../../adapters/config/posix-config-lock.js'
 
-import { normalizeSandboxProxyUrl } from '@gugu/sandbox/linux/command'
+import { builtinProxy, testProxyConnection, normalizeSandboxProxyUrl } from '@gugu/sandbox/linux/command'
 
 type ShellRuntimeDiagnostics = SandboxReadiness & {
   executionBackend: 'bubblewrap'
@@ -105,7 +105,6 @@ export function createSandboxEgressConfigUpdater(path: string, lock: ConfigOverr
       if (value !== undefined && (value === null || typeof value !== 'object' || Array.isArray(value)))
         throw new Error('沙盒配置格式无效，已拒绝覆盖')
       const sandbox: Record<string, unknown> = { ...(value as Record<string, unknown> | undefined), egress_proxy_url: proxyUrl }
-      if (!proxyUrl && sandbox.network_profile === 'egress') sandbox.network_profile = 'none'
       document.sandbox = sandbox
     }, lock)
   }
@@ -121,15 +120,14 @@ function parseProxy(value: unknown): string | null {
 }
 
 function status(settings: SandboxNetworkSettings, readiness: SandboxReadiness) {
-  const configured = Boolean(settings.egressProxyUrl)
+  const configured = Boolean(settings.egressProxyUrl && settings.egressProxyUrl !== builtinProxy)
   const error = settings.egressProxyError
-    ?? (!configured ? '尚未配置本机回环 HTTP(S) 代理'
-      : !readiness.supported ? readiness.reason || 'Bubblewrap 执行平台不可用'
+    ?? (!readiness.supported ? readiness.reason || 'Bubblewrap 执行平台不可用'
         : readiness.proxyEnforcement !== true ? readiness.proxyEnforcementReason || 'Bubblewrap 代理专用出站未就绪' : undefined)
   return {
     network_profile: settings.networkProfile,
     egress_proxy_configured: configured,
-    egress_proxy_url: settings.egressProxyUrl ?? '',
+    egress_proxy_url: configured ? settings.egressProxyUrl : '',
     egress_network_ready: readiness.proxyEnforcement === true,
     egress_config_error: error ?? null,
     egress_available: !error,
@@ -139,12 +137,13 @@ function status(settings: SandboxNetworkSettings, readiness: SandboxReadiness) {
 
 export interface SandboxEgressRouteOptions {
   requireAdmin: preHandlerHookHandler
+  probe?: typeof testProxyConnection
   updateProxy(proxyUrl: string): Promise<void>
   readSettings(): Promise<SandboxNetworkSettings>
   readiness(): Promise<SandboxReadiness>
 }
 
-/** 管理员只保存代理地址并检查本地 Bubblewrap 能力，不发起外网探测。 */
+/** 只有管理员主动测试时才连接固定公网目标。 */
 export function registerSandboxEgressRoutes(app: FastifyInstance, options: SandboxEgressRouteOptions): void {
   app.post('/api/v1/admin/sandbox/egress/config', { preHandler: options.requireAdmin }, async (request, reply) => {
     const proxyUrl = parseProxy(request.body)
@@ -158,11 +157,13 @@ export function registerSandboxEgressRoutes(app: FastifyInstance, options: Sandb
     const [settings, readiness] = await Promise.all([options.readSettings(), options.readiness()])
     const current = status(settings, readiness)
     if (!current.egress_available) return reply.code(409).send({ detail: current.egress_config_error })
+    try { await (options.probe ?? testProxyConnection)(settings.egressProxyUrl ?? builtinProxy) }
+    catch { return reply.code(502).send({ detail: '连接测试站点失败，请检查 DNS、网络或上游代理。' }) }
     return {
       ok: true,
-      message: '隔离通道已就绪。实际代理连通性在命令执行时验证。',
+      message: '已通过受控通道连接 example.com 并验证 TLS 证书。',
       network_name: 'bubblewrap',
-      proxy_configured: true,
+      proxy_configured: current.egress_proxy_configured,
     }
   })
 }

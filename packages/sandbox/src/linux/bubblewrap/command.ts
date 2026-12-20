@@ -1,8 +1,9 @@
+export { builtinProxy, testProxyConnection } from './controlled-proxy.js'
 export { normalizeSandboxProxyUrl } from '../../proxy.js'
 export { containerIsolationChecks } from './resource-scope.js'
 import { StringDecoder } from 'node:string_decoder'
 import { type BubblewrapLaunch } from './bubblewrap.js'
-import { spawnBubblewrap } from './resource-scope.js'
+import { spawnBubblewrap, spawnContainerSystemShell } from './resource-scope.js'
 
 export interface BubblewrapCommandLimits {
   timeoutMs: number
@@ -17,11 +18,21 @@ export async function runBubblewrapCommand(
   signal?: AbortSignal,
   onOutput?: (stream: 'stdout' | 'stderr', text: string) => void,
 ) {
+  return runCommand(() => spawnBubblewrap(request, 'command'), limits, signal, onOutput)
+}
+
+/** 调用者必须已核对管理员、用户及会话的 system 授权。 */
+export function runContainerSystemCommand(command: string, cwd: string, limits: BubblewrapCommandLimits, signal: AbortSignal) {
+  return runCommand(() => spawnContainerSystemShell(command, cwd), limits, signal)
+}
+
+async function runCommand(start: () => ReturnType<typeof spawnBubblewrap> | ReturnType<typeof spawnContainerSystemShell>,
+  limits: BubblewrapCommandLimits, signal?: AbortSignal, onOutput?: (stream: 'stdout' | 'stderr', text: string) => void) {
   if (!Number.isInteger(limits.timeoutMs) || limits.timeoutMs < 100 || limits.timeoutMs > 300_000
     || !Number.isInteger(limits.outputBytes) || limits.outputBytes < 1 || limits.outputBytes > 1_048_576)
     throw new Error('沙盒执行限额无效')
   signal?.throwIfAborted()
-  const { child, terminate: stop } = await spawnBubblewrap(request, 'command')
+  const { child, terminate: stop } = await start()
   let timedOut = false
   let truncated = false
   let remaining = limits.outputBytes

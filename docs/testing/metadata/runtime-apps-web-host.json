@@ -628,7 +628,7 @@
     "layer": "L1",
     "owner": "apps/web-host",
     "productionEntry": "@gugu/core/data；apps/web-host/src/modules/agent/tools/confirm.ts；@gugu/core/agent-sessions",
-    "keyBehavior": "父会话投影子运行确认并提交到原子运行，父取消拒绝旧令牌；interaction history owner-scopes prompts, keeps projected tokens stable for active actions and restores the DTO",
+    "keyBehavior": "交互历史按账号隔离并恢复有效选项。父运行已完成但仍在后台等待时，可向对应子运行提交确认。等待结束或父运行取消后拒绝旧令牌。",
     "ci": "web-host"
   },
   "apps/web-host/tests/agent/interactions/respond.test.ts": {
@@ -1804,7 +1804,7 @@
     "layer": "L1",
     "owner": "apps/web-host",
     "productionEntry": "@gugu/database/postgres；apps/web-host/src/modules/workspaces/files.ts；apps/web-host/src/modules/agent/context/references.ts",
-    "keyBehavior": "Web 生产入口派单 Searcher，${mode}",
+    "keyBehavior": "Web 生产入口委派 Searcher，覆盖后台等待、父取消、工作区授权和子任务确认。父任务提交终态后进程退出，重启仍能续跑子任务并只回传一次结果。",
     "ci": "web-host"
   },
   "apps/web-host/tests/host/main/config.test.ts": {

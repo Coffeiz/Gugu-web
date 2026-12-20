@@ -154,10 +154,10 @@ const uiEnvFiles = fast && readdirSync(join(root, 'apps/ui')).some((name) => /^\
 const uiCacheAllowed = !uiEnvFiles && !Object.keys(process.env).some((name) => name.startsWith('VITE_'))
 await runCachedStep('desktop-ui', completeUiKey, [join(root, 'apps/ui/dist-desktop/index.html')], () => {
   if (fast) {
-    runPnpm(['--filter', 'gugu-web', 'exec', 'vite', 'build', '--config', 'vite.desktop.config.ts'])
+    runPnpm(['--filter', '@gugu/ui', 'exec', 'vite', 'build', '--config', 'vite.desktop.config.ts'])
     return
   }
-  runPnpm(['--filter', 'gugu-web', 'build:desktop'])
+  runPnpm(['--filter', '@gugu/ui', 'build:desktop'])
 }, uiCacheAllowed)
 
 if (!fast) run(join(desktop, 'scripts/verify/smoke-sidecar.ts'), sea ? ['--root', sidecarTarget] : [])
@@ -225,7 +225,7 @@ if (deployCacheAllowed) {
     console.log('快速打包：复用生产依赖部署目录')
   } else {
     try {
-      run(pnpm, ['--filter', 'gugu-desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', stage])
+      run(pnpm, ['--filter', '@gugu/desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', stage])
       if (existsSync(cachedStage)) {
         if (!lstatSync(cachedStage).isDirectory() || lstatSync(cachedStage).isSymbolicLink())
           throw new Error('快速打包旧依赖缓存不是普通目录')
@@ -244,7 +244,7 @@ if (deployCacheAllowed) {
 }
 try {
   if (!persistentStage) run(pnpm, [
-    '--filter', 'gugu-desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', stage,
+    '--filter', '@gugu/desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', stage,
   ])
   // 快速缓存保留生产依赖，但每次用本轮构建产物覆盖 Electron 代码与 UI。
   if (fast) {

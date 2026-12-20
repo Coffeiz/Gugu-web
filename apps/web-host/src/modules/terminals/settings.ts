@@ -1,5 +1,5 @@
 import { readConfigOverride } from '../../adapters/config/config-override-file.js'
-import { normalizeSandboxProxyUrl } from '@gugu/sandbox/linux/command'
+import { builtinProxy, normalizeSandboxProxyUrl } from '@gugu/sandbox/linux/command'
 
 const bool = (value: unknown, fallback: boolean): boolean => {
   if (value === undefined) return fallback
@@ -40,7 +40,7 @@ export function createTerminalRuntimeSettingsReader(path: string, environment: N
     try {
       egressProxyUrl = normalizeSandboxProxyUrl(
         sandbox.egress_proxy_url ?? environment.SANDBOX__EGRESS_PROXY_URL ?? sandboxEnv.egress_proxy_url,
-      )
+      ) ?? builtinProxy
     } catch (error) { egressProxyError = error instanceof Error ? error.message : '沙盒 egress 代理配置无效' }
     const terminalMode = String(sandbox.terminal_mode ?? environment.SANDBOX__TERMINAL_MODE ?? sandboxEnv.terminal_mode ?? 'auto').trim().toLowerCase() || 'auto'
     if (terminalMode !== 'auto' && terminalMode !== 'pty_disabled' && terminalMode !== 'entry_disabled')

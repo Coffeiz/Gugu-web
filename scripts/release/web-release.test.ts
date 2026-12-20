@@ -102,6 +102,21 @@ test('单容器空库初始化、自动迁移、重启持久化和旧库保护',
     assert.fail('单容器启动超时')
   }
   await ready()
+  // 镜像包含一份可信工具根。普通 Docker 参数未提供隔离能力时，Web 可用但命令不能执行。
+  run('setpriv', '--bounding-set=-all', '--no-new-privs', '--reuid=node', '--regid=node', '--clear-groups',
+    'node', '--input-type=module', '-e', `
+      import assert from 'node:assert/strict'
+      import { statSync } from 'node:fs'
+      import { isolatedShellReadiness } from './packages/sandbox/dist/linux/bubblewrap/readiness.js'
+      import { runContainerSystemCommand } from './packages/sandbox/dist/linux/bubblewrap/command.js'
+      const root = process.env.GUGU_BUBBLEWRAP_ROOTFS
+      const status = await isolatedShellReadiness(root)
+      assert.equal(status.checks.rootfs, true)
+      assert.equal(status.supported, false)
+      await assert.rejects(runContainerSystemCommand('true', '/', { timeoutMs: 1000, outputBytes: 512 }, new AbortController().signal))
+      const outer = statSync('/usr/local/bin/node'), inner = statSync(root + '/usr/bin/node')
+      assert.deepEqual([outer.dev, outer.ino], [inner.dev, inner.ino])
+    `)
   run('node', '-e', `(async () => {
     for (const path of ['/projects', '/admin/login', '/licenses.json']) {
       const res = await fetch('http://127.0.0.1:9595' + path, { headers: { Accept: 'text/html' } })
@@ -110,8 +125,8 @@ test('单容器空库初始化、自动迁移、重启持久化和旧库保护',
   })()`)
   // 临时卷中的随机口令仅在容器内读取，验证安装同步触发器后迁移台账仍一致。
   run('node', '-e', `
-    const password = require('node:fs').readFileSync('/config/.postgres-password', 'utf8').trim()
-    process.env.GUGU_WEBUI_DATABASE_URL = 'postgresql://gugu:' + password + '@127.0.0.1:5432/gugu'
+    process.env.PGPASSWORD = require('node:fs').readFileSync('/config/.postgres-password', 'utf8').trim()
+    process.env.GUGU_WEBUI_DATABASE_URL = 'postgresql://gugu@127.0.0.1:5432/gugu'
     require('node:child_process').execFileSync(process.execPath, ['apps/web-host/dist/migrate.js', 'check'], { stdio: 'ignore' })
   `)
   const sql = (query: string) => run('psql', '-U', 'gugu', '-d', 'gugu', '-Atc', query)

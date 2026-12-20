@@ -262,13 +262,6 @@ export function useChatSessions(options: {
   const currentSessionGoalStatus = computed(() =>
     !sessionId.value ? null : (sessions.value.find(s => s.id === sessionId.value)?.goalStatus ?? null)
   )
-  const currentSessionFilesystemAuthorized = computed(() =>
-    !sessionId.value ? false : Boolean(sessions.value.find(s => s.id === sessionId.value)?.filesystemAuthorized)
-  )
-  const currentSessionFilesystemAuthorizationEnabled = computed(() =>
-    !sessionId.value ? false : Boolean(sessions.value.find(s => s.id === sessionId.value)?.filesystemAuthorizationEnabled)
-  )
-
   const pendingDeletes = new Map<number, number>()
   const hiddenSessions = new Map<number, number>()
   let loadingView: {
@@ -538,7 +531,6 @@ export function useChatSessions(options: {
 
   return {
     webSessions, imSessions, currentSessionTitle, currentSessionWorkspaceName, currentSessionGoalActive, currentSessionGoalStatus,
-    currentSessionFilesystemAuthorized, currentSessionFilesystemAuthorizationEnabled,
     loadSession, newSession, deleteSession, renameSession, refreshSessionMessages, saveCurrentScrollPosition, currentScrollPosition, isSessionHidden,
   }
 }

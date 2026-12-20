@@ -1,6 +1,6 @@
 ---
-"gugu-desktop": patch
-"gugu-web": patch
+"@gugu/desktop": patch
+"@gugu/ui": patch
 ---
 
 - Fixes | [Desktop] Canvases and notes refresh after Gugu edits them. | [Desktop] 咕咕创建或修改画布和笔记后，主窗口会及时刷新。

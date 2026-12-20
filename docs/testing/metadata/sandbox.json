@@ -12,7 +12,7 @@
     "layer": "L1",
     "owner": "packages/sandbox",
     "productionEntry": "packages/sandbox/src/linux/bubblewrap/",
-    "keyBehavior": "原生和容器分别验证命令、PTY、MCP 标准流、代理通道、目录与网络隔离、授权撤销及限额回收。命令先于在途复核结束时仍需等待授权结果。",
+    "keyBehavior": "原生与容器分别验证独立根内的离线工具、绘图、转码、命令、PTY、MCP 标准流、代理通道、目录与网络隔离、授权撤销及限额回收。容器系统命令限服务账号权限，超时回收后台进程。命令先于在途复核结束时仍需等待授权结果。",
     "ci": "manual"
   },
   "packages/sandbox/tests/mxc-native.test.ts": {

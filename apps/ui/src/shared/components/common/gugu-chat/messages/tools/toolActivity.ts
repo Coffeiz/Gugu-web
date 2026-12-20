@@ -146,7 +146,7 @@ export function shellActivityForMessage(msg: Pick<ChatMessage, 'toolName' | 'too
 
 export const toolStatusKeys = {
   queued: 'toolQueued', running: 'toolRunning', waiting: 'toolWaiting', success: 'toolDone', error: 'toolFailed',
-  skipped: 'toolSkipped', cancelled: 'toolCancelled', stopped: 'toolStopped', unknown: 'toolResultUnknown',
+  deferred: 'toolDeferred', skipped: 'toolSkipped', cancelled: 'toolCancelled', stopped: 'toolStopped', unknown: 'toolResultUnknown',
 } as const
 
 export function toolImageGenerationState(tool: ChatMessage, waitingForImage = false): ImageGenerationState | undefined {
@@ -159,6 +159,7 @@ export function toolImageGenerationState(tool: ChatMessage, waitingForImage = fa
     case 'unknown':
       return tool.toolStatus
     case 'stopped':
+    case 'deferred':
     case 'skipped':
       return 'stopped'
     case 'success':

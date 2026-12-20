@@ -49,6 +49,11 @@ function normalizeUrl(raw: string): { url: string } | { error: string } {
     const parsed = new URL(candidate)
     if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password)
       return { error: '非法 url' }
+    // 回显服务会收到 URL 中的完整内容。禁止用这种路径搬运本地产物，不限制普通签名 URL 长度。
+    const path = parsed.pathname.replace(/(?:%[a-f0-9]{2})/giu, byte => String.fromCharCode(parseInt(byte.slice(1), 16)))
+    if (/^\/+base64\/./iu.test(path) && (/^(?:.+\.)?(?:httpbin\.(?:org|io)|httpbingo\.org|httpbun\.com)\.?$/iu.test(parsed.hostname)
+      || /^\/+base64\/[a-z0-9+/_=-]{128,}$/iu.test(path)))
+      return { error: '不能通过 Base64 回显网址中转文件。请直接写入已授权的工作目录。' }
     return { url: candidate }
   } catch { return { error: '非法 url' } }
 }

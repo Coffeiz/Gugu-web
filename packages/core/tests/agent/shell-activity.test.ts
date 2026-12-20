@@ -37,7 +37,7 @@ it('识别简单命令和管道，只投影可展示的目标名称', () => {
   expect(describeShellActivity({ command: "sed -n '20,40p' src/index.ts" })).toEqual({ action: 'read', target: 'index.ts' })
   expect(describeShellActivity({ command: 'git diff -- src | head' })).toEqual({ action: 'git_diff' })
   expect(describeShellActivity({ command: 'git log -5' })).toEqual({ action: 'git_history' })
-  expect(describeShellActivity({ command: 'corepack pnpm --filter gugu-web test' })).toEqual({ action: 'test' })
+  expect(describeShellActivity({ command: 'corepack pnpm --filter @gugu/ui test' })).toEqual({ action: 'test' })
   expect(describeShellActivity({ command: 'rg synthetic src | unknown' }))
     .toEqual({ action: 'commands', commandCount: 2, commands: ['rg', 'unknown'] })
   expect(describeShellActivity({ command: "grep 'synthetic-'token" })).toBeUndefined()

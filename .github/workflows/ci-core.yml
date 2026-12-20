@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - name: 安装 Core、共享文件包及跨端 BYOK 测试依赖
-        run: pnpm --filter gugu-web-workspace --filter @gugu/core... --filter @gugu/fs... --filter @gugu/webui... install --frozen-lockfile
+        run: pnpm --filter gugu-workspace --filter @gugu/core... --filter @gugu/fs... --filter @gugu/web-host... install --frozen-lockfile
       - name: 分层清单、项目契约和双库进程测试
         run: |
           pnpm --filter @gugu/fs test

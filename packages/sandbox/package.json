@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./public-address": "./dist/public-address.js",
     "./contracts": "./dist/contracts.js",
     "./desktop": "./dist/desktop.js",
     "./executor": "./dist/executor.js",

@@ -404,7 +404,7 @@ for (const prompt of [
   await admin.query(`CREATE SCHEMA "${schema}"`)
   const pool = new Pool({ connectionString: url, options: `-c search_path=${schema}` })
   try {
-    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',pending_message_count integer NOT NULL DEFAULT 0);
+    await pool.query(`CREATE TABLE conversation_sessions(id integer PRIMARY KEY,user_id uuid NOT NULL,execution_state text NOT NULL DEFAULT 'idle',active_run_id text,pending_message_count integer NOT NULL DEFAULT 0);
       CREATE TABLE conversation_messages(id integer PRIMARY KEY,session_id integer,role text,run_outcome jsonb,run_id text,content_json jsonb,content text,files jsonb,references_json jsonb,created_at timestamptz);
       CREATE TABLE agent_run_leases(user_id uuid,session_id integer,run_id text,expires_at timestamptz);
       CREATE TABLE agent_run_checkpoints(user_id uuid,session_id integer,run_id text,status text,updated_at timestamptz DEFAULT clock_timestamp(),PRIMARY KEY(user_id,session_id,run_id));
@@ -448,12 +448,24 @@ for (const prompt of [
     assert.ok(completed.rows[0].completed_at); assert.equal(completed.rows[0].claim_token, null)
     assert.deepEqual(await dispatch.listReady(), [])
     assert.equal((await pool.query("SELECT state FROM agent_run_dispatch WHERE run_id='queued-run'")).rows[0].state, 'queued')
+    // 模拟回答已消费、调度结算丢失，后续轮次正在等待另一项交互。
+    await pool.query("UPDATE agent_interaction_resumes SET completed_at=NULL,created_at=clock_timestamp()-interval '3 minutes' WHERE prompt_id=5")
+    assert.deepEqual(await dispatch.listReady(), [])
+    assert.equal(await dispatch.settleExpired(owner, '1'), false)
+    assert.equal((await pool.query("SELECT status FROM agent_run_checkpoints WHERE run_id='waiting-run'")).rows[0].status, 'waiting')
+    // 终态已提交，进程在释放租约前退出。恢复时不得让旧运行一直占用会话。
     await pool.query("UPDATE agent_run_checkpoints SET status='completed' WHERE run_id='waiting-run'")
+    await pool.query("UPDATE conversation_sessions SET execution_state='running',active_run_id='waiting-run' WHERE id=1")
+    await pool.query("INSERT INTO agent_run_leases VALUES ($1,1,'waiting-run',clock_timestamp()+interval '1 minute')", [owner])
+    assert.equal(await dispatch.settleExpired(owner, '1'), false)
+    assert.equal((await pool.query('SELECT active_run_id FROM conversation_sessions WHERE id=1')).rows[0].active_run_id, 'waiting-run')
+    await pool.query("UPDATE agent_run_leases SET expires_at=clock_timestamp()-interval '1 second'")
     assert.equal(await dispatch.settleExpired(owner, '1'), true)
+    assert.deepEqual((await pool.query('SELECT execution_state,active_run_id FROM conversation_sessions WHERE id=1')).rows,
+      [{ execution_state: 'idle', active_run_id: null }])
     assert.equal((await pool.query("SELECT state FROM agent_run_dispatch WHERE run_id='queued-run'")).rows[0].state, 'selected')
     if (prompt.kind === 'confirm') {
-      await pool.query(`ALTER TABLE conversation_sessions ADD COLUMN active_run_id text;
-        ALTER TABLE agent_run_checkpoints ADD COLUMN version bigint, ADD COLUMN sequence bigint,
+      await pool.query(`ALTER TABLE agent_run_checkpoints ADD COLUMN version bigint, ADD COLUMN sequence bigint,
           ADD COLUMN phase text, ADD COLUMN nonce bytea, ADD COLUMN payload bytea;
         CREATE TABLE agent_run_events(user_id uuid,session_id integer,run_id text,event_id text,sequence bigint,nonce bytea,payload bytea,created_at timestamptz);`)
       const target = { ...identity, runId: 'queued-run' }

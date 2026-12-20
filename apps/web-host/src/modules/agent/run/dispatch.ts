@@ -10,9 +10,12 @@ import { lockAgentRunSession } from './start.js'
 import { claimInteractionResumeLocked } from '../interactions/resume.js'
 import { sealUnrecoverableInteraction } from './store.js'
 
+// 回执和调度结算分两次提交。已消费的回答不能将后续轮次判为恢复超时。
 const expiredInteractionResume = `EXISTS (SELECT 1 FROM agent_interaction_resumes r
   JOIN interaction_prompts p ON p.id=r.prompt_id AND p.user_id=r.user_id AND p.session_id=r.session_id
   WHERE r.user_id=d.user_id AND r.session_id=d.session_id AND r.run_id=d.run_id
+    AND NOT EXISTS (SELECT 1 FROM agent_run_interaction_receipts x
+      WHERE x.user_id=r.user_id AND x.session_id=r.session_id AND x.run_id=r.run_id AND x.receipt=r.receipt)
     AND p.status='resolved' AND r.completed_at IS NULL AND r.created_at<=clock_timestamp()-interval '2 minutes'
     AND (r.claim_expires_at IS NULL OR r.claim_expires_at<=clock_timestamp()))`
 
@@ -501,12 +504,20 @@ export function createPostgresAgentDispatch(pool: Pick<Pool, 'connect' | 'query'
           AND (EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=d.user_id AND c.session_id=d.session_id AND c.run_id=d.run_id AND c.status IN ('completed','cancelled','failed'))
             OR (NOT EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=d.user_id AND c.session_id=d.session_id AND c.run_id=d.run_id) AND EXISTS (SELECT 1 FROM agent_run_startups a WHERE a.user_id=d.user_id AND a.session_id=d.session_id AND a.run_id=d.run_id AND a.status='failed')))`, [ownerId, sessionId, Buffer.alloc(0)])
         if (cleared.rowCount) return true
-        const result = await client.query(`UPDATE agent_run_dispatch d SET state='done',token=NULL,lease_expires_at=NULL
+        const result = await client.query<{ run_id: string }>(`UPDATE agent_run_dispatch d SET state='done',token=NULL,lease_expires_at=NULL
           WHERE d.user_id=$1 AND d.session_id=$2 AND d.state='selected' AND (d.lease_expires_at IS NULL OR d.lease_expires_at<=clock_timestamp())
           AND NOT EXISTS (SELECT 1 FROM agent_run_leases l WHERE l.user_id=$1 AND l.session_id=$2 AND l.expires_at>clock_timestamp())
           AND (EXISTS (SELECT 1 FROM agent_run_checkpoints c WHERE c.user_id=d.user_id AND c.session_id=d.session_id AND c.run_id=d.run_id AND c.status IN ('completed','cancelled','failed','unknown'))
-               OR EXISTS (SELECT 1 FROM agent_run_startups s WHERE s.user_id=d.user_id AND s.session_id=d.session_id AND s.run_id=d.run_id AND s.status='failed'))`, [ownerId,sessionId])
-        if (result.rowCount === 1) { await promoteNext(client, scope); return true }
+               OR EXISTS (SELECT 1 FROM agent_run_startups s WHERE s.user_id=d.user_id AND s.session_id=d.session_id AND s.run_id=d.run_id AND s.status='failed'))
+          RETURNING d.run_id`, [ownerId,sessionId])
+        if (result.rowCount === 1) {
+          // 终态提交和释放会话之间进程可能退出。只清理本次结算的运行，避免阻塞后台回执唤醒。
+          await client.query(`UPDATE conversation_sessions SET active_run_id=NULL,execution_state='idle'
+            WHERE user_id=$1 AND id=$2 AND active_run_id=$3 AND execution_state='running'`,
+          [ownerId, sessionId, result.rows[0]!.run_id])
+          await promoteNext(client, scope)
+          return true
+        }
         const active = await client.query('SELECT 1 FROM agent_run_leases WHERE user_id=$1 AND session_id=$2 AND expires_at>clock_timestamp()', [ownerId, sessionId])
         if (active.rowCount) return false
         const session = await client.query<{ execution_state: string }>('SELECT execution_state FROM conversation_sessions WHERE user_id=$1 AND id=$2', [ownerId, sessionId])

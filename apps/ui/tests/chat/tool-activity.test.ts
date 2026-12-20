@@ -24,6 +24,18 @@ function message(id: number, role: string, extra: Partial<ChatMessage> = {}): Ch
   return { id, role, text: '', time: '', ...extra }
 }
 
+it('暂缓的 Shell 在标题和详情都显示本地化状态，不误报成功', () => {
+  const msg = message(1, 'tool', { toolName: 'shell', toolStatus: 'deferred', toolResult: { status: 'deferred' } })
+  const host = document.createElement('div')
+  const app = createApp({ render: () => h(GuguChatToolBubble, { msg, sessionId: 1, expanded: true }) })
+  app.use(i18n).mount(host)
+  try {
+    const label = i18n.global.t('chatUi.toolDeferred')
+    expect(host.textContent?.split(label)).toHaveLength(3)
+    expect(host.textContent).not.toMatch(/chatUi\.|成功/)
+  } finally { app.unmount() }
+})
+
 it('生图占位层在折叠的工具组中仍可见，成功后移除，失败后保留', async () => {
   const tools = reactive([message(1, 'tool', {
     toolName: 'generate_image', toolStatus: 'waiting', toolInput: { size: '1536x2048' },

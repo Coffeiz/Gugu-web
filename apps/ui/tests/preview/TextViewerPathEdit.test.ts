@@ -100,6 +100,26 @@ it('Markdown 文件预览允许 HTTPS 图片并过滤外部 HTTP 图片地址', 
   } finally { app.unmount(); host.remove() }
 })
 
+it('Markdown 预览为网页和邮件链接使用对应的打开入口', async () => {
+  const sourceText = [
+    '<a href="https://example.test">官网</a>',
+    '<a href="mailto:team@example.test">联系邮箱</a>',
+    '<a href="javascript:void(0)">不安全链接</a>',
+  ].join(' · ')
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ render: () => h(TextViewer, { sourceText, ext: 'md', fileKey: 'external-links' }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll('a')).toHaveLength(3))
+    expect(host.querySelector('a[href="https://example.test"]')?.getAttribute('target')).toBe('_blank')
+    const email = host.querySelector('a[href="mailto:team@example.test"]')
+    expect(email?.getAttribute('target')).toBe('gugu-contact-handler')
+    expect(email?.hasAttribute('rel')).toBe(false)
+    expect(host.querySelector('.tv-md a:last-child')?.hasAttribute('href')).toBe(false)
+  } finally { app.unmount(); host.remove() }
+})
+
 it('路径 Markdown 相对文件链接打开解析后的文件预览', async () => {
   const file = { directoryId: 7, relativePath: '笔记/计划.md' }
   vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([

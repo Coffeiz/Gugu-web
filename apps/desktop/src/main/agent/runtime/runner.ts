@@ -772,6 +772,7 @@ export function createDesktopAgentRuns(core: SqlDataRuntime, databasePath: strin
       workspaceDirectoryId: effectiveShellWorkspaceId,
       readShellMode,
       authorizeShell: (identity, signal) => authorizeOwnerTool(identity, 'shell', signal),
+      authorizeTrash: (identity, signal) => authorizeOwnerTool(identity, 'delete_item', signal),
       readDesktopShellPreferences, resolveReferencedFile, moveShellTargetToTrash,
     })
     const { management: mcpManagement, mcpCrypto, mcpAddConfirmation, mcpUpdateConfirmation, mcpRemoveConfirmation } =

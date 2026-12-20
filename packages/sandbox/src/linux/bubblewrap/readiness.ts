@@ -1,8 +1,7 @@
 import { lstat, mkdtemp, open, readFile, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createServer } from 'node:net'
-import { once } from 'node:events'
+import { builtinProxy } from './controlled-proxy.js'
 import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -10,7 +9,7 @@ import { containerIsolationChecks, runBubblewrapCommand } from './command.js'
 import { openBubblewrapStdio } from './stdio.js'
 import { createBubblewrapPtyBridge } from './pty.js'
 
-const marker = 'gugu-bubblewrap-rootfs-v2'
+const marker = 'gugu-bubblewrap-rootfs-v3'
 
 export function resolveBubblewrapRootfs(env: NodeJS.ProcessEnv): string | undefined {
   const configured = env.GUGU_BUBBLEWRAP_ROOTFS
@@ -69,24 +68,12 @@ async function probeRootfs(rootfs: string) {
         }
       }
 
-      // 仅用临时回环服务验证隔离通道，不向管理员代理或公网发送探测请求。
+      // 验证通道及拒绝策略，不依赖外网。
       async function probeProxy() {
-        const token = randomUUID()
-        const server = createServer(socket => {
-          socket.on('error', () => socket.destroy())
-          socket.end(token + '\n')
-        })
-        server.listen(0, '127.0.0.1')
-        await once(server, 'listening')
-        try {
-          const address = server.address()
-          if (!address || typeof address === 'string') return false
-          const probe = await runBubblewrapCommand({ rootfs, mounts, cwd: '/workspace',
-            egressProxyUrl: `http://127.0.0.1:${address.port}`,
-            command: `bash -c 'if true 2>/dev/null >/dev/tcp/127.0.0.1/${address.port}; then exit 1; fi; cat </dev/tcp/127.0.0.1/18080'`,
-          }, { timeoutMs: 3000, outputBytes: 1024 })
-          return probe.ok && probe.stdout.trim() === token
-        } finally { server.close() }
+        const result = await runBubblewrapCommand({ rootfs, mounts, cwd: '/workspace', egressProxyUrl: builtinProxy,
+          command: "bash -c 'exec 7<>/dev/tcp/127.0.0.1/18080; printf \"CONNECT 127.0.0.1:443 HTTP/1.1\\r\\nHost: 127.0.0.1:443\\r\\n\\r\\n\" >&7; head -1 <&7'",
+        }, { timeoutMs: 3000, outputBytes: 1024 })
+        return result.ok && result.stdout.startsWith('HTTP/1.1 403 ')
       }
 
       async function probePty() {

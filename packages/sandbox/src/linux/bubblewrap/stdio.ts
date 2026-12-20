@@ -14,7 +14,7 @@ export async function openBubblewrapStdio(input: {
     throw new Error('标准流沙盒启动被拒绝')
   const cwd = '/workspace/default'
   const { child, terminate: kill } = await spawnBubblewrap({
-    rootfs, command, cwd, stdio: true,
+    rootfs, command, cwd,
     mounts: [{ descriptor: directory.fd, target: cwd, readonly: false }],
   }, 'stdio')
   const stopWatching = watchSandboxAuthorization(authorizeRunning, kill)

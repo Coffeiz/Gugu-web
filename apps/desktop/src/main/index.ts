@@ -1285,6 +1285,7 @@ else {
       })
       const previewWindowManager = registerPreviewWindows({
         ipc: scope.ipc,
+        openExternalLink,
         trackWindow: workspaceWindowOrder.track,
         mainWindow: () => mainWindow, uiUrl: trustedUiUrl, preload, dataDirectory,
         trustsProject: projectWindows.trusts,

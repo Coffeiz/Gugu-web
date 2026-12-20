@@ -166,6 +166,7 @@ export function registerChatFabWindow(options: {
       })
     }
     syncDetachedBall()
+    if (expanded) syncDetachedStacking()
     options.mainWindow()?.webContents.send(channels.ballDetached, true)
     saveGeometry()
   }
@@ -382,16 +383,18 @@ export function registerChatFabWindow(options: {
     }
   }
 
-  // 分离球与聊天窗是独立窗口。只调整可见球的层级，不抢焦点，也不唤醒全屏时隐藏的球。
-  function raiseDetachedBall() {
-    if (mode === 'detached' && ball?.isVisible()) ball.moveTop()
+  // 紧凑态保留球的操作入口，展开态由聊天窗覆盖球。仅调整可见窗口，不改变焦点。
+  function syncDetachedStacking() {
+    if (mode !== 'detached' || !panel?.isVisible() || !ball?.isVisible()) return
+    if (expanded) panel.moveTop()
+    else ball.moveTop()
   }
 
   function focusPanel() {
     if (!panel || !panelEntered || !panelFocusRequested || mode === 'dragging' || !panel.isVisible()) return
     panelFocusRequested = false
     panel.focus()
-    raiseDetachedBall()
+    syncDetachedStacking()
   }
 
   function syncPanelWindow() {
@@ -414,7 +417,7 @@ export function registerChatFabWindow(options: {
       panel.showInactive()
       panel.moveTop()
     }
-    if (droppedReferences.length || droppedPaths.length || pendingSelections.length) raiseDetachedBall()
+    if (droppedReferences.length || droppedPaths.length) syncDetachedStacking()
     syncPanelHitArea()
   }
 
@@ -551,6 +554,7 @@ export function registerChatFabWindow(options: {
     if (expanded === value) return
     expanded = value
     positionPanel(animate)
+    syncDetachedStacking()
   })
   ipc.on(channels.panelReady, event => {
     if (!trustsPanel(event)) return

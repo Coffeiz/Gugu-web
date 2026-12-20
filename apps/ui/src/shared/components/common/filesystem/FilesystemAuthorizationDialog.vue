@@ -8,7 +8,7 @@
         </div>
         <CloseButton :title="t('common.actions.close')" :disabled="props.busy" @click="emit('close')" />
       </div>
-      <p class="dialog-message">{{ t(props.subjectType === 'session' ? 'common.filesystemAuthSessionMessage' : 'common.filesystemAuthMessage') }}</p>
+      <p class="dialog-message">{{ t('common.filesystemAuthMessage') }}</p>
       <div class="scope-box">
         <strong>{{ t('common.filesystemAuthScope') }}</strong>
         <span>/workspace · /personal · /project</span>
@@ -35,7 +35,6 @@ const props = defineProps<{
   show: boolean
   busy?: boolean
   subjectName?: string
-  subjectType?: 'session' | 'scheduled_task'
 }>()
 const emit = defineEmits<{
   (event: 'close'): void

@@ -17,5 +17,5 @@ runs:
     - name: 安装 Electron、Core 与现有前端依赖
       shell: bash
       run: |
-        pnpm --filter gugu-desktop... --filter gugu-web... --filter @gugu/webui... install --frozen-lockfile
+        pnpm --filter @gugu/desktop... --filter @gugu/ui... --filter @gugu/web-host... install --frozen-lockfile
         node apps/desktop/node_modules/electron/install.js

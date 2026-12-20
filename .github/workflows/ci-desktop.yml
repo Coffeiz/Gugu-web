@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
       - name: 单次构建共享包与桌面运行时
-        run: pnpm --filter gugu-desktop run pretest
+        run: pnpm --filter @gugu/desktop run pretest
       - name: Core 单元与 IPC
         shell: bash
         run: |
@@ -33,8 +33,8 @@ jobs:
       - name: 桌面类型与宿主回归
         shell: bash
         run: |
-          pnpm --filter gugu-desktop typecheck
-          pnpm --filter gugu-desktop exec vitest run
+          pnpm --filter @gugu/desktop typecheck
+          pnpm --filter @gugu/desktop exec vitest run
 
   package:
     name: 制品冒烟 / ${{ matrix.os }}

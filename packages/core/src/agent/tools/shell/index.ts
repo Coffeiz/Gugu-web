@@ -14,7 +14,8 @@ const shellInput = z.object({
   scope: z.enum(['sandbox', 'system']).default('sandbox'),
 }).strict()
 
-export type AgentShellInput = z.output<typeof shellInput>
+const outputDirectory = z.string().max(100).regex(/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]*$/u)
+export type AgentShellInput = z.output<typeof shellInput> & { output_dir?: string | undefined }
 export type AgentShellPort = (input: AgentShellInput, scope: ToolScope, call: ToolCall) => Promise<ToolResult>
 
 const readOnlyGuidance = '每次调用请在 description 中用用户的语言写一句简短的操作目的，例如「检查项目目录」。不要写实际命令、完整路径或敏感信息。工具分别返回 stdout 和 stderr。只读环境检查请直接查询，省略 2>/dev/null 和 2>&1，避免重定向触发不必要的确认。可将相关的只读查询合并在一次调用中。按实际回执汇报，避免对沙盒不允许的读取反复换写法重试。'
@@ -25,13 +26,15 @@ const desktopShellInput = shellInput.omit({ cwd: true, scope: true }).extend({ w
 export type DesktopShellInput = z.output<typeof desktopShellInput>
 
 /** Host 必须校验可信执行范围和单次确认。模型只提供命令参数。 */
-export function createAgentShellTool(execute: AgentShellPort, description?: string, exposeScope = true): ToolDefinition {
+export function createAgentShellTool(execute: AgentShellPort, description?: string, exposeScope = true, exposeOutput = false): ToolDefinition {
   const inputSchema = exposeScope ? shellInput : shellInput.omit({ scope: true }).extend({
     scope: z.literal('sandbox').default('sandbox'),
   })
-  return defineShell(inputSchema, execute,
+  return defineShell(exposeOutput ? inputSchema.extend({ output_dir: outputDirectory.optional() }) : inputSchema, execute,
     description ?? '默认在隔离沙盒执行，目录使用沙盒内路径。独立工作目录允许普通写入和输出重定向；写入文件库或真实项目仍受原有权限和确认限制。显式 system 使用 Web Host 服务账号权限，需要管理员和用户双侧开启；危险命令在普通模式下逐次确认，自动模式下可跳过操作确认。',
-    { cwd: { type: 'string', maxLength: 4096, default: '.' } },
+    { cwd: { type: 'string', maxLength: 4096, default: '.' },
+      ...(exposeOutput ? { output_dir: { type: 'string' as const, maxLength: 100,
+        description: '沙盒产物目录。指定 cwd 内不存在的单层目录名，创建后在其中运行脚本，生成的文件跨调用保留。仅此新目录可写。' } } : {}) },
     exposeScope,
   )
 }

@@ -1,32 +1,14 @@
-import { normalizeSandboxProxyUrl } from '../../proxy.js'
-import { createServer, connect, type Socket } from 'node:net'
-import { connect as connectTls } from 'node:tls'
+import { controlledProxy } from './controlled-proxy.js'
+import type { Socket } from 'node:net'
 import { mkdtemp, rmdir } from 'node:fs/promises'
 import { once } from 'node:events'
 
-// 每个执行实例只有一个固定的上游代理。宿主不解析沙盒提供的目标，也不在宿主 TCP 端口监听。
 export async function openProxyBridge(value: string) {
-  const normalized = normalizeSandboxProxyUrl(value)
-  if (!normalized) throw new Error('沙盒未配置代理')
-  const url = new URL(normalized)
-  const tls = url.protocol === 'https:'
-  const target = { host: '127.0.0.1', port: Number(url.port || (tls ? 443 : 80)) }
+  const server = controlledProxy(value)
   const sockets = new Set<Socket>()
-  const server = createServer(client => {
-    const upstream = tls ? connectTls({ ...target, servername: url.hostname === 'localhost' ? 'localhost' : undefined,
-      rejectUnauthorized: true }) : connect(target)
-    const close = () => {
-      client.destroy()
-      upstream.destroy()
-      sockets.delete(client)
-    }
+  server.on('connection', client => {
     sockets.add(client)
-    for (const socket of [client, upstream]) {
-      socket.on('error', close)
-      socket.once('close', close)
-      socket.setTimeout(60_000, close)
-    }
-    client.pipe(upstream).pipe(client)
+    client.once('close', () => sockets.delete(client))
   })
   server.maxConnections = 16
   const directory = await mkdtemp('/tmp/gugu-egress-')

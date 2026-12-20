@@ -87,11 +87,9 @@ test('Vite→Node Host→随机 PostgreSQL schema 认证读取 owner 会话与�
     },
     listAgentSessions: createAgentSessionLister(pool, {
       activeStatuses: async () => new Map(),
-      filesystemAuthorizationEnabled: () => false,
       workspaceShellSupported: () => false,
     }),
     listAgentMessages: createAgentMessageHistory(pool, {
-      filesystemAuthorizationEnabled: () => false,
       listInteractions: async () => [],
       recoverOrphanedSession: createPostgresAgentOrphanRecovery(pool, {
         async probe() { return { redisOk: true, active: false, stale: false } },

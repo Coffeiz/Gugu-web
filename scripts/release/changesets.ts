@@ -52,7 +52,7 @@ async function loadPlan(directory: string, names: string[]) {
   return { packages, config, changes }
 }
 
-const products = ['gugu-desktop', '@gugu/webui', 'gugu-web']
+const products = ['@gugu/desktop', '@gugu/web-host', '@gugu/ui']
 
 export async function prepare(directory: string, target?: string, write = false,
   date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })) {

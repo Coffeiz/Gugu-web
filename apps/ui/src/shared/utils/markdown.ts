@@ -94,6 +94,13 @@ function hasAllowedPreviewImageCandidates(srcset: string): boolean {
 export function sanitizeMarkdownPreviewHtml(html: string): string {
   const template = document.createElement('template')
   template.innerHTML = sanitizeHtml(html)
+  for (const anchor of template.content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (anchor.getAttribute('href')?.toLowerCase().startsWith('mailto:')) {
+      // 复用桌面端的邮件协议入口，保留 Electron 识别所需的目标名称。
+      anchor.target = 'gugu-contact-handler'
+      anchor.removeAttribute('rel')
+    }
+  }
   for (const image of template.content.querySelectorAll('img, picture source')) {
     const src = image.getAttribute('src')
     if (src && !isPreviewImageUrlAllowed(src)) image.removeAttribute('src')

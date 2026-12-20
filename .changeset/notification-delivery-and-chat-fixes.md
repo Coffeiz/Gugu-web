@@ -1,5 +1,5 @@
 ---
-"gugu-desktop": patch
+"@gugu/desktop": patch
 ---
 
 - Fixes | [Desktop] Ask for system notification permission during first-run setup, deliver inbox notices to the notification center, and keep the selected reasoning effort when compacting a conversation. | [Desktop] 首次引导时申请系统通知权限，站内通知可投递并在点击后打开通知中心，整理会话时沿用当前选择的推理强度。

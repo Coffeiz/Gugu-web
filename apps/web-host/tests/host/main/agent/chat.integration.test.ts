@@ -818,7 +818,7 @@ test('生产 Web Agent 经真实 HTTP/SSE 执行 Node 工具并持久续轮', {
     assert.ok(toolEvents.every(event => event.item.toolLabelOverride === label))
     const history = await host.app.inject({ url: `/api/v1/agent/sessions/${responseSessionId}/messages`, headers: auth })
     assert.equal(history.statusCode, 200, history.body)
-    assert.partialDeepStrictEqual(history.json().session, { filesystemAuthorizationEnabled: true, filesystemAuthorized: false })
+    assert.equal('filesystemAuthorized' in history.json().session, false)
     const historyBody = history.json()
     assert.ok(Array.isArray(historyBody.timelineEvents), `历史消息响应缺少时间线：${JSON.stringify(historyBody)}`)
     assert.ok(historyBody.timelineEvents.some((item: { toolName?: string; toolLabelOverride?: string }) =>

@@ -406,8 +406,10 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
   const main = new WindowStub()
   await main.loadURL(uiUrl)
   main.visible = true
+  const preview = new WindowStub()
   registerChatFabWindow({ openExternalLink, uiUrl, preload: '合成预加载', panelPreload: '合成面板预加载', prewarm: false,
-    enabled: () => true, mainWindow: () => main.asWindow() })
+    enabled: () => true, mainWindow: () => main.asWindow(),
+    trustsSelectionSource: event => event.sender === preview.asWindow().webContents })
   const attaching = state.attach.get(channels.attach)!(main.sender())
   const ball = state.windows[0]!
   const gesture = (action: string, x = 0, y = 0) => state.events.get(channels.gesture)!(ball.sender(), action, x, y)
@@ -452,6 +454,28 @@ it('独立聊天与主窗口重叠时仍保留原生窗口和球', async () => {
   expect(panel.getBounds()).toEqual(originalFrame)
   expect(panel.focus).not.toHaveBeenCalled()
   expect(panel.webContents.send.mock.calls.filter(([channel]) => channel === channels.openChat)).toHaveLength(1)
+
+  // 已展开时从预览器提出修改，引用投递和聚焦都不能把球提到面板前。
+  const expand = (value: boolean) => state.events.get(channels.panelExpanded)!(panel.sender(), value)
+  panel.moveTop.mockClear()
+  ball.moveTop.mockClear()
+  expand(true)
+  expect(panel.moveTop).toHaveBeenCalled()
+  panel.moveTop.mockClear()
+  const selection = { content: '正文', location: '示例.md:1', unsaved: false }
+  const files = [{ type: 'file', id: 'personal/示例.md', label: '示例.md' }]
+  drop(preview.sender(), files, selection)
+  expect(panel.webContents.send).toHaveBeenCalledWith(channels.droppedReferences, files, selection)
+  expect(panel.focus).toHaveBeenCalledBefore(panel.moveTop)
+  expect(ball.moveTop).not.toHaveBeenCalled()
+  expect(ball.pinned).toBe(false)
+  panel.moveTop.mockClear()
+  gesture('down', ball.x + ball.width / 2, ball.y + ball.height / 2)
+  gesture('up', 1190, 530)
+  expect(panel.moveTop).toHaveBeenCalled()
+  expect(ball.moveTop).not.toHaveBeenCalled()
+  expand(false)
+  expect(ball.moveTop).toHaveBeenCalledOnce()
 })
 
 it('拖到屏幕上方后，首次展开复用松手时准备的原生视口', async () => {

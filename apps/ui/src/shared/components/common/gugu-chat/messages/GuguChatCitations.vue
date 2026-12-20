@@ -297,7 +297,7 @@ function onOutsideClick(event: PointerEvent) {
   const target = event.target
   if (target instanceof Node && !active.value?.anchor.contains(target) && !card.value?.contains(target)) close()
 }
-watch(decorated, close)
+watch(decorated, close, { flush: 'post' })
 watch(active, (entry, _previous, onCleanup) => {
   if (!entry) return
   const unregisterPopover = registerPopover(z => { previewZ.value = z })

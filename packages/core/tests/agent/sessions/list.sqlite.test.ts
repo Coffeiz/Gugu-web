@@ -11,13 +11,13 @@ import { createSqlAgentSessionLister } from '../../../src/agent/sessions/list.js
 
 const receiptTable = 'CREATE TABLE core_operation_receipts(owner_id text,method text,result_json text)'
 
-const runtime = { activeStatuses: async (ids: number[]) => new Map(ids.filter(id => id === 1).map(id => [id, true])), filesystemAuthorizationEnabled: () => true, workspaceShellSupported: () => true, sqliteWorkspace: 'available' as const }
+const runtime = { activeStatuses: async (ids: number[]) => new Map(ids.filter(id => id === 1).map(id => [id, true])), workspaceShellSupported: () => true, sqliteWorkspace: 'available' as const }
 async function check(list: (owner: string) => Promise<Record<string, unknown>[]>, owner: string) {
   const result = await list(owner), web = result.find(row => row.id === 1)!, im = result.find(row => row.id === 2)!, blank = result.find(row => row.id === 3)!
   assert.deepEqual(result.map(row => row.id), [3, 2, 1])
-  assert.equal(web.lastAssistantId, 2); assert.equal(web.isRunning, true); assert.equal(web.filesystemAuthorized, true)
+  assert.equal(web.lastAssistantId, 2); assert.equal(web.isRunning, true)
   assert.equal(web.workspaceName, '工作区'); assert.equal(web.goalStatus, 'paused')
-  assert.equal(im.lastAssistantId, undefined); assert.equal(im.isRunning, undefined); assert.equal(im.filesystemAuthorized, false)
+  assert.equal(im.lastAssistantId, undefined); assert.equal(im.isRunning, undefined)
   assert.equal(blank.lastAssistantId, 0); assert.equal(blank.source, ''); assert.equal(blank.workspaceName, null)
   assert.equal(web.updatedAt, '2026-01-01T00:00:00.123456Z')
   assert.equal((await list(randomUUID())).length, 0)
@@ -76,7 +76,7 @@ test('SQLite 使用 runtime.db 并在缺表时失败关闭', async () => {
 })
 
 
-test('SQLite 授权到期按 UTC 微秒严格比较并限制 owner', async () => {
+test('SQLite 会话列表不再投影旧授权记录', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gugu-grant-us-'))
   try {
     const connection = new Kysely<any>({ dialect: new SqliteDialect({ database: new SQLite(':memory:') }) })
@@ -92,9 +92,9 @@ test('SQLite 授权到期按 UTC 微秒严格比较并限制 owner', async () =>
       const owner = randomUUID(), key = owner.replaceAll('-', ''), other = randomUUID().replaceAll('-', '')
       for (let id = 1; id <= 5; id++) await sql`INSERT INTO conversation_sessions (id,user_id,title,source,chat_type,workspace_id,session_context,updated_at,created_at) VALUES (${id},${key},'会话','web','private',NULL,NULL,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(db.db)
       await sql`INSERT INTO filesystem_authorization_grants VALUES (${key},'session','1',NULL,'2026-01-01 00:00:00.123455'),(${key},'session','2',NULL,'2026-01-01 00:00:00.123456'),(${key},'session','3',NULL,'2026-01-01 00:00:00.123457'),(${other},'session','4',NULL,'2027-01-01 00:00:00.000000'),(${key},'session','5',NULL,'2026-01-01T08:00:00.123457+08:00')`.execute(db.db)
-      const list = createSqlAgentSessionLister(db.db, 'sqlite', { ...runtime, clock: () => '2026-01-01T00:00:00.123456Z' })
-      const rows = await list(owner), authorized = new Map(rows.map(row => [row.id, row.filesystemAuthorized]))
-      assert.deepEqual([...authorized].sort(([a], [b]) => Number(a) - Number(b)), [[1, false], [2, false], [3, true], [4, false], [5, true]])
+      const rows = await createSqlAgentSessionLister(db.db, 'sqlite', runtime)(owner)
+      assert.equal(rows.length, 5)
+      assert.ok(rows.every(row => !('filesystemAuthorized' in row)))
     } finally { await db.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
@@ -107,16 +107,14 @@ test('真实 SQLite v6 明确未装配工作区时可列出无绑定会话，启
     try {
       const owner = ownerId.replaceAll('-', '')
       await sql`INSERT INTO conversation_sessions(user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (${owner},'本地会话',0,'','web',1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(db.db)
-      const base = { activeStatuses: async () => new Map<number, boolean>(), workspaceShellSupported: () => false, filesystemAuthorizationEnabled: () => false }
+      const base = { activeStatuses: async () => new Map<number, boolean>(), workspaceShellSupported: () => false }
       const list = createSqlAgentSessionLister(db.db, 'sqlite', { ...base, sqliteWorkspace: 'unavailable' })
       const rows = await list(ownerId)
-      assert.equal(rows.length, 1); assert.equal(rows[0]?.workspaceName, null); assert.equal(rows[0]?.filesystemAuthorized, false)
+      assert.equal(rows.length, 1); assert.equal(rows[0]?.workspaceName, null)
       assert.deepEqual(await list(randomUUID()), [])
       await assert.rejects(createSqlAgentSessionLister(db.db, 'sqlite', base)(ownerId), /未明确装配/)
       await assert.rejects(createSqlAgentSessionLister(db.db, 'sqlite', { ...base, sqliteWorkspace: 'unavailable', workspaceShellSupported: () => true })(ownerId), /工作区存储未装配/)
       await assert.rejects(createSqlAgentSessionLister(db.db, 'sqlite', { ...base, sqliteWorkspace: 'available' })(ownerId), /所需数据表尚未初始化/)
-      await assert.rejects(createSqlAgentSessionLister(db.db, 'sqlite', { ...base, sqliteWorkspace: 'unavailable', filesystemAuthorizationEnabled: () => true })(ownerId), /所需数据表尚未初始化/)
-      await assert.rejects(createSqlAgentSessionLister(db.db, 'sqlite', { ...base, sqliteWorkspace: 'unavailable', filesystemAuthorizationEnabled: () => true })(randomUUID()), /所需数据表尚未初始化/)
     } finally { await db.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
@@ -130,7 +128,7 @@ test('未装配工作区时拒绝有绑定的旧库，包括被列表上限隐�
     const owner = randomUUID(), key = owner.replaceAll('-', '')
     await sql`INSERT INTO conversation_sessions (id,user_id,title,source,chat_type,workspace_id,session_context,updated_at,created_at) VALUES (1,${key},'旧绑定','web','private',42,NULL,'2000-01-01 00:00:00.000000','2000-01-01 00:00:00.000000')`.execute(db)
     for (let i = 0; i < 50; i++) await sql`INSERT INTO conversation_sessions (id,user_id,title,source,chat_type,workspace_id,session_context,updated_at,created_at) VALUES (${i + 2},${key},'新会话','web','private',NULL,NULL,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000')`.execute(db)
-    const list = createSqlAgentSessionLister(db, 'sqlite', { sqliteWorkspace: 'unavailable', activeStatuses: async () => new Map(), filesystemAuthorizationEnabled: () => false, workspaceShellSupported: () => false })
+    const list = createSqlAgentSessionLister(db, 'sqlite', { sqliteWorkspace: 'unavailable', activeStatuses: async () => new Map(), workspaceShellSupported: () => false })
     await assert.rejects(list(owner), /未支持的工作区绑定/)
     assert.deepEqual(await list(randomUUID()), [])
   } finally { await db.destroy() }
@@ -147,7 +145,7 @@ test('SQLite 时间先校验全部会话再分页，拒绝隐藏的非法或非�
         const timestamp = i === 51 ? '2025-01-01 00:00:00.000000' : `2026-01-01 00:00:00.${String(i).padStart(6, '0')}`
         await sql`INSERT INTO conversation_sessions(user_id,title,title_locked,summary,source,context_epoch,created_at,updated_at) VALUES (${owner},${`会话${i}`},0,'','web',1,${timestamp},${timestamp})`.execute(db.db)
       }
-      const list = createSqlAgentSessionLister(db.db, 'sqlite', { sqliteWorkspace: 'unavailable', activeStatuses: async () => new Map(), filesystemAuthorizationEnabled: () => false, workspaceShellSupported: () => false })
+      const list = createSqlAgentSessionLister(db.db, 'sqlite', { sqliteWorkspace: 'unavailable', activeStatuses: async () => new Map(), workspaceShellSupported: () => false })
       const rows = await list(ownerId)
       assert.equal(rows.length, 50); assert.equal(rows[0]?.updatedAt, '2026-01-01T00:00:00.00005Z'); assert.equal(rows[1]?.updatedAt, '2026-01-01T00:00:00.000049Z')
       await sql`UPDATE conversation_sessions SET session_context='not-json' WHERE title='会话50'`.execute(db.db)

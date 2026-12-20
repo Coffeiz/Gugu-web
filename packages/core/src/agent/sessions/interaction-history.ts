@@ -92,6 +92,15 @@ function label(schema: Record<string, unknown>, id: string): string {
 }
 class PromptLockBusy extends Error {}
 
+/**
+ * Web 父运行转入后台等待后已经完成，只有原派单尚未结算时才能继续确认。
+ * 三个授权检查使用同一段固定谓词，p 为父检查点，d 为核对过所有者的子派单。
+ */
+export const postgresDelegatedParentActive = `(p.status IN ('running','waiting') OR (p.status='completed' AND EXISTS (
+  SELECT 1 FROM agent_subagent_background_waits w
+  WHERE w.owner_id=d.owner_id AND w.parent_session_id=d.parent_session_id
+    AND w.child_parent_run_id=d.parent_run_id AND w.child_id=d.child_id AND w.resolution IS NULL)))`
+
 /** 通过真实派单、父子 checkpoint 与交互绑定查询父会话的确认卡。 */
 export async function readDelegatedPromptBindings(db: Kysely<any>, backend: 'postgres' | 'sqlite',
   ownerId: string, sessionId: number, route?: { parentRunId: string; promptId: number }) {
@@ -104,7 +113,7 @@ export async function readDelegatedPromptBindings(db: Kysely<any>, backend: 'pos
   const match = route ? sql`AND p.run_id=${route.parentRunId} AND i.id=${route.promptId}` : sql``
   // 桌面后台子任务可在父 Run 正常结束后申请确认，此时仍须匹配未交付的派单。
   const parentActive = backend === 'sqlite'
-    ? sql`p.status IN ('running','waiting','completed')` : sql`p.status IN ('running','waiting')`
+    ? sql`p.status IN ('running','waiting','completed')` : sql.raw(postgresDelegatedParentActive)
   const { rows } = await sql<{ prompt_id: number; run_id: string; child_id: string; authorized: boolean | number;
     child_session_id: number; child_run_id: string; interaction_id: string }>`
     SELECT i.id AS prompt_id,p.run_id,d.child_id,b.session_id AS child_session_id,b.run_id AS child_run_id,b.interaction_id,

@@ -11,6 +11,16 @@ export function actionApprovalMode(policy: ActionApprovalPolicy, required: boole
   return required && policy === 'ask' ? 'request' : 'execute'
 }
 
+export type TrashAction = 'delete_item' | 'restore_file' | 'restore_folder' | 'permanent_delete'
+
+/** 仅可恢复的文件操作能自动批准。权限授权与永久删除不享受此豁免。 */
+export async function trashApprovalMode(action: TrashAction, scope: Pick<ToolScope, 'resolution'>, automatic: () => Promise<boolean>) {
+  const replay = scope.resolution != null
+  const reversible = action === 'delete_item' || action === 'restore_file' || action === 'restore_folder'
+  const auto = !replay && reversible && await automatic()
+  return actionApprovalMode(auto ? 'never' : 'ask', true, replay)
+}
+
 const text = z.string().min(1)
 const bindingSchema = z.object({ ownerId: text, sessionId: text, runId: text, roundId: text, toolCallId: text, toolName: text, normalizedInputDigest: text }).strict()
 export type ConfirmationBinding = z.infer<typeof bindingSchema>

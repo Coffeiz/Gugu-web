@@ -1,0 +1,26 @@
+# 仅一个服务。沙盒所需的安全策略及资源限制由安装器按平台叠加。
+name: gugu-web
+services:
+  web:
+    image: ${GUGU_IMAGE:-gugu-web:local}
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 45s
+    env_file:
+      - path: ${GUGU_ENV_FILE:-.env}
+        format: raw
+    environment:
+      GUGU_BUBBLEWRAP_SCOPE: container
+      GUGU_BUBBLEWRAP_ROOTFS: ""
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${GUGU_PORT:-9595}:9595"
+    volumes:
+      - data:/data
+      - config:/config
+volumes:
+  data:
+    name: ${GUGU_DATA_VOLUME:-gugu-data}
+  config:
+    name: ${GUGU_CONFIG_VOLUME:-gugu-config}

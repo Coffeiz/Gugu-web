@@ -227,7 +227,8 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
           'import { startServer } from "./src/main.ts"; await startServer()',
         ], {
           cwd: fileURLToPath(new URL('../../../../', import.meta.url)),
-          env: { ...env, GUGU_LOG_FILE: logFile },
+          // 隔离测试库通过环境变量认证，不把凭据拼入连接地址。
+          env: { ...env, PGPASSWORD: process.env.PGPASSWORD, GUGU_LOG_FILE: logFile },
           stdio: 'ignore',
         })
         await once(webProcess, 'spawn')
@@ -419,6 +420,11 @@ for (const mode of ['未等待时直接回复', '子终态唤醒原父 Run', '�
         assert.equal(followupRequests, 0)
         await stopProcess()
         await parentStream
+        // 固定重启时序：父运行已提交后台等待，但进程还没释放会话或完成调度结算。
+        await pool.query(`UPDATE conversation_sessions SET execution_state='running',active_run_id=$3
+          WHERE user_id=$1 AND id=$2`, [owner, parent.parent_session_id, followup.parent_run_id])
+        await pool.query(`UPDATE agent_run_dispatch SET state='selected'
+          WHERE user_id=$1 AND session_id=$2 AND run_id=$3`, [owner, parent.parent_session_id, followup.parent_run_id])
         await gate?.query('SELECT pg_advisory_unlock(918443)')
         gate?.release()
         gate = undefined

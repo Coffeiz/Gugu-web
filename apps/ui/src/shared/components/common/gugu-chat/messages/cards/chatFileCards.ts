@@ -134,22 +134,22 @@ export function useChatFileCards(html: () => string, unfinishedLine: () => strin
           if (pending.value.has(href)) card.append(objectCardLoading(t('viewerUi.loading')))
           continue
         }
-        const children = entries.filter(entry => entry.kind === 'file')
+        const fileCount = entries.filter(entry => entry.kind === 'file').length
         const count = document.createElement('span')
         count.className = 'chat-folder-card-count'
-        count.textContent = t('filesViewUi.folderContents', { files: children.length, folders: entries.length - children.length })
+        count.textContent = t('filesViewUi.folderContents', { files: fileCount, folders: entries.length - fileCount })
         card.append(count)
         const extensionOf = (name: string) => /\.([^./]+)$/.exec(name)?.[1]
-        const isImage = (entry: PathFileEntry) => isImageExt(extensionOf(entry.name))
+        const isImage = (entry: PathFileEntry) => entry.kind === 'file' && isImageExt(extensionOf(entry.name))
         const previews = document.createElement('span')
         previews.className = 'chat-folder-card-previews'
         previews.setAttribute('aria-hidden', 'true')
-        for (const entry of [...children.filter(isImage), ...children.filter(entry => !isImage(entry))].slice(0, 3)) {
+        for (const entry of [...entries.filter(isImage), ...entries.filter(entry => !isImage(entry))].slice(0, 3)) {
           const tile = document.createElement('span')
           tile.className = 'chat-folder-card-tile'
-          const extension = extensionOf(entry.name)
-          tile.style.color = fileIconColor(extension)
-          tile.innerHTML = renderCardIcon(fileListIcon(extension))
+          const extension = entry.kind === 'file' ? extensionOf(entry.name) : undefined
+          if (entry.kind === 'file') tile.style.color = fileIconColor(extension)
+          tile.innerHTML = renderCardIcon(entry.kind === 'directory' ? resolveIcon('file.folder') : fileListIcon(extension))
           if (isImage(entry)) {
             const image = document.createElement('img')
             image.alt = ''
@@ -160,7 +160,7 @@ export function useChatFileCards(html: () => string, unfinishedLine: () => strin
           }
           previews.append(tile)
         }
-        const remaining = children.length - previews.childElementCount
+        const remaining = entries.length - previews.childElementCount
         if (remaining > 0) {
           const more = document.createElement('span')
           more.className = 'chat-folder-card-more'

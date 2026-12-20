@@ -671,9 +671,9 @@ export async function createAgentServices(options: AgentDependencies) {
     }
     const videoPorts = videoProcessorPorts()
     const audioProcessor = createImAudioProcessor()
-    async function mountAgentMedia(identity: RunIdentity) {
+    async function mountAgentMedia(identity: RunIdentity, interactiveWeb = false) {
       if (!bubblewrapRootfs) return null
-      const snapshot = await readAgentShellSnapshot(identity.ownerId, identity.sessionId)
+      const snapshot = await (interactiveWeb ? readAgentShellSnapshot.interactiveWeb : readAgentShellSnapshot)(identity.ownerId, identity.sessionId)
       return snapshot?.facts.userEnabled
         ? shellMounts(identity.ownerId, snapshot.workspaceId, snapshot.facts.fullUserSandboxWrite, '.') : null
     }
@@ -706,7 +706,7 @@ export async function createAgentServices(options: AgentDependencies) {
           const { config } = await resolve(identity, modelIdentity, signal)
           return (config.capability_overrides?.image ?? config.image ?? adapterFor(config).capabilities(config).image) === true
         },
-        mount: mountAgentMedia,
+        mount: identity => mountAgentMedia(identity, lease.input.source === 'web'),
         ...(lease.input.source === 'web' || authorize ? { attachments: { pool, download: options.downloadAttachment } } : {}),
         open: publicWebEgress.open,
         report(error, identity) {
@@ -733,7 +733,8 @@ export async function createAgentServices(options: AgentDependencies) {
         return true
       }
       const readShell = async (identity: import('@gugu/core/agent').RunIdentity, report?: typeof diagnose) => {
-        const snapshot = await readAgentShellSnapshot(identity.ownerId, identity.sessionId, report)
+        const readScope = lease.input.source === 'web' ? readAgentShellSnapshot.interactiveWeb : readAgentShellSnapshot
+        const snapshot = await readScope(identity.ownerId, identity.sessionId, report)
         if (snapshot && !snapshot.facts.userEnabled) report?.('user_disabled')
         return snapshot?.facts.userEnabled ? snapshot : null
       }
@@ -765,6 +766,7 @@ export async function createAgentServices(options: AgentDependencies) {
         shell, read, mounts: shellMounts, viewMedia: mediaTool(lease, binding.resolve, binding.selection.modelIdentity, authorize),
         ...(process.platform === 'linux' && deleteFile && restoreFile && restoreFolder && purgeFile ? { trash: {
           pool, storageRoot: config.storageLocalPath,
+          automatic: () => sessionAutomaticMode(lease.identity),
           async authorize(identity, signal) {
             if (!await authorizeFiles(identity, signal, diagnose)) return false
             const result = await pool.query(`SELECT 1 FROM users WHERE id=$1
@@ -1089,7 +1091,7 @@ export async function createAgentServices(options: AgentDependencies) {
           try { return await execute(transport) }
           finally { await transport.close() }
         },
-        mount: mountAgentMedia,
+        mount: identity => mountAgentMedia(identity),
         download: (owner, id) => options.downloadAttachment(owner, id),
       })
     }

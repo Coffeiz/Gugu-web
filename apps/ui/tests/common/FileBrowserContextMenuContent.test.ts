@@ -41,8 +41,17 @@ describe('路径文件右键归档操作', () => {
     })
     card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
     await nextTick()
-    return { host, compressArchive, extractArchive }
+    return { host, card, compressArchive, extractArchive }
   }
+
+  it.each(['合成.tar-0123456789abcdef.gz', '合成.tar.gz', '合成.zip'])('单击 %s 等待确认后才解压', async name => {
+    const { host, card, extractArchive } = await renderMenu(name, 'file')
+    card.click()
+    await nextTick()
+    expect(extractArchive).not.toHaveBeenCalled()
+    host.querySelector<HTMLButtonElement>('.submit-extract')!.click()
+    await vi.waitFor(() => expect(extractArchive).toHaveBeenCalledWith({ directoryId: 'personal', relativePath: name }, '合成归档'))
+  })
 
   it.each([['合成.zip', 'file'], ['合成.tar.gz', 'file']] as const)('压缩包 %s 提供解压并提交路径', async (name, kind) => {
     const { host, extractArchive } = await renderMenu(name, kind)
@@ -96,7 +105,7 @@ it('目录订阅触发刷新时仍能显示首次返回的文件', async () => {
   await vi.waitFor(() => expect(host.querySelector('[data-path-file="刷新.txt"]')).not.toBeNull())
 })
 
-it.each(['desktop', 'web', 'project'] as const)('%s 列表单击原地展开，双击进入目录，仅文件库记忆展开状态', async (surface) => {
+it.each(['desktop', 'web', 'project'] as const)('%s 列表快速连点原地展开收起，仅文件库记忆展开状态', async (surface) => {
   const rememberExpansion = surface === 'project' ? undefined : surface
   sessionStorage.removeItem(fileLibraryStateKeys.expanded)
   const folder = (relativePath: string) => ({
@@ -148,9 +157,19 @@ it.each(['desktop', 'web', 'project'] as const)('%s 列表单击原地展开，�
     await vi.waitFor(() => expect(nested.querySelector('[aria-expanded="false"]')).not.toBeNull())
     const name = nested.querySelector<HTMLButtonElement>('.lr-filename')!
     for (const detail of [1, 2]) name.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+    await vi.waitFor(() => expect(nested.querySelector('[aria-expanded="false"]:not([aria-busy])')).not.toBeNull())
+    expect(openDirectory).not.toHaveBeenCalled()
+    // 在展开已生效、动画尚未结束时再次点击。
+    toggle.mockImplementationOnce(async options => {
+      options.mutate()
+      name.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    })
+    name.click()
+    await vi.waitFor(() => expect(toggle).toHaveBeenCalledTimes(5))
+    await vi.waitFor(() => expect(nested.querySelector('[aria-expanded="false"]:not([aria-busy])')).not.toBeNull())
+    name.click()
     await vi.waitFor(() => expect(nested.querySelector('[aria-expanded="true"]')).not.toBeNull())
-    expect(openDirectory).toHaveBeenCalledOnce()
-    expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ relativePath: '资料/甲/乙' }))
+    expect(openDirectory).not.toHaveBeenCalled()
     app.unmount()
     app = mount('其他')
     await vi.waitFor(() => expect(host.querySelector('[data-path-folder="其他/甲"] button[aria-expanded="false"]')).not.toBeNull())

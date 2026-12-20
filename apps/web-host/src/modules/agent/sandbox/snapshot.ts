@@ -1,3 +1,4 @@
+import { userFileScopeEnabled } from '@gugu/core/agent'
 import type { Pool } from 'pg'
 import type { Kysely } from 'kysely'
 import { createSessionWorkspaceTargetReader } from '@gugu/core/workspaces/shell-target'
@@ -25,7 +26,7 @@ export function createAgentShellSnapshotReader<DB>(
     }
   }
   const read = async (owner: string, session: string,
-    diagnose?: (reason: 'invalid_session' | 'shell_disabled' | 'sandbox_unavailable' | 'workspace_unavailable' | 'account_unavailable') => void) => {
+    diagnose?: (reason: 'invalid_session' | 'shell_disabled' | 'sandbox_unavailable' | 'workspace_unavailable' | 'account_unavailable') => void, interactiveWeb = false) => {
     const sessionId = Number(session)
     if (!Number.isSafeInteger(sessionId) || sessionId < 1) { diagnose?.('invalid_session'); return null }
     const runtime = await settings()
@@ -33,10 +34,11 @@ export function createAgentShellSnapshotReader<DB>(
     if (!sandboxAvailable(runtime)) {
       diagnose?.('sandbox_unavailable'); return null
     }
-    const { rows: [row] } = await pool.query<{ preferences: unknown; full_write: boolean; security_version: number; workspace_id: number | null }>(`
+    const { rows: [row] } = await pool.query<{ preferences: unknown; web_session: boolean; full_write: boolean; security_version: number; workspace_id: number | null }>(`
       SELECT p.data_json AS preferences, u.security_version, s.workspace_id,
+        (s.source IS NULL OR s.source='web') AS web_session,
         EXISTS(SELECT 1 FROM filesystem_authorization_grants g
-          WHERE $3 AND g.user_id=s.user_id AND g.subject_type='session'
+          WHERE $3 AND s.source IS NOT NULL AND s.source <> 'web' AND g.user_id=s.user_id AND g.subject_type='session'
             AND g.subject_id=s.id::text AND g.scope='user_sandbox' AND g.permission='read_write'
             AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>CURRENT_TIMESTAMP)) AS full_write
       FROM conversation_sessions s JOIN users u ON u.id=s.user_id
@@ -55,11 +57,16 @@ export function createAgentShellSnapshotReader<DB>(
       adminEnabled: runtime.shellEnabled, userEnabled: policy.userEnabled,
       sandboxEnabled: runtime.sandboxEnabled, sandboxReady: runtime.sandboxReady,
       sessionOwned: true, workspaceValid: true, filesystemAuthorizationAvailable: true,
-      fullUserSandboxWrite: row.full_write, adminDangerousEnabled: runtime.shellDangerousEnabled,
+      fullUserSandboxWrite: userFileScopeEnabled({
+        enabled: runtime.filesystemAuthorizationEnabled, interactiveOwner: interactiveWeb && row.web_session === true,
+        explicitGrant: row.full_write === true,
+      }), adminDangerousEnabled: runtime.shellDangerousEnabled,
       userDangerousEnabled: policy.userDangerousEnabled,
     } }
   }
   return Object.assign(read, {
+    // 仅站内主会话的可信调度入口可用；其他入口默认只读取独立授权。
+    interactiveWeb: (owner: string, session: string, diagnose?: Parameters<typeof read>[2]) => read(owner, session, diagnose, true),
     async describe(owner: string, session: string) {
       const snapshot = await read(owner, session)
       if (!snapshot?.facts.userEnabled) return null
@@ -67,7 +74,7 @@ export function createAgentShellSnapshotReader<DB>(
       const system = snapshot.systemEnabled
         ? '可按授权显式申请 scope=system，以 Web Host 服务账号执行，不能访问用户电脑。'
         : '当前未开放 system 执行。'
-      return `Shell 默认在沙盒内执行，${snapshot.egressProxyUrl ? '仅允许通过管理员代理联网' : '禁止联网'}，默认目录为${root}，挂载目录内获准写入的文件可以持久保存。${system}`
+      return `Shell 默认在沙盒内执行，${snapshot.egressProxyUrl ? '仅允许通过管理员代理联网' : '禁止联网'}，默认目录为${root}，每次调用都会重建 /tmp。跨调用产物请直接写入已授权目录：生成文件时用 output_dir 指定新子目录，脚本使用相对路径。后续按返回的 cwd 读取。只读命令看到的挂载状态不代表写入命令的权限。${system}`
     },
     async readScheduledShellPolicy(owner: string) {
       const runtime = await settings()

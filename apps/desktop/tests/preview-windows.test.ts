@@ -52,7 +52,7 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../src/main/windows.js', () => ({
-  desktopWindowMaterial: () => ({}), secureWindow: () => {},
+  desktopWindowMaterial: () => ({}), secureWindow: vi.fn(),
   presentDesktopSecondaryWindow: async (window: { loadURL(url: string): Promise<void>; show(): void }, url: string) => {
     await window.loadURL(url)
     window.show()
@@ -62,19 +62,22 @@ vi.mock('../src/main/windows.js', () => ({
   windowOptions: () => ({ webPreferences: {} }),
 }))
 
+import { secureWindow } from '../src/main/windows.js'
 import { registerPreviewWindows } from '../src/main/preview-windows.js'
 import { previewWindowChannels } from '@gugu/desktop-contracts'
 
 beforeEach(() => { state.windows.length = 0; state.handlers.clear() })
 
 it('Agent 可复用现有预览窗口并在重复调用时聚焦同一文件', async () => {
+  const openExternalLink = vi.fn()
   const reference = vi.fn(async () => null)
   const preview = registerPreviewWindows({ mainWindow: () => undefined, uiUrl: 'gugu-desktop://app/desktop.html',
-    preload: '/synthetic/preload.cjs', trustsProject: () => false, reference, reveal: async () => {} })
+    preload: '/synthetic/preload.cjs', openExternalLink, trustsProject: () => false, reference, reveal: async () => {} })
   const file = { workspaceFile: { directoryId: 'personal' as const, relativePath: '资料/预览.png', identity: '1.2.3' },
     displayName: '预览.png', ext: 'png', mimeType: 'image/png', sizeBytes: 8 }
 
   await expect(preview.open(file)).resolves.toBeNull()
+  expect(secureWindow).toHaveBeenCalledWith(expect.objectContaining({ webContents: state.windows[0]?.sender }), openExternalLink)
   expect(reference).toHaveBeenCalledWith({ action: 'reference', directoryId: 'personal', path: '资料/预览.png' })
   expect(state.windows).toHaveLength(1)
   expect(state.windows[0]?.loaded).toBe('gugu-desktop://app/desktop.html?filePreview=1#preview-boot')

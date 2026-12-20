@@ -27,15 +27,6 @@
     @canplay="onCanPlay"
   />
 
-  <FilesystemAuthorizationDialog
-    :show="sessionAuthorization.open.value"
-    :busy="sessionAuthorization.busy.value"
-    subject-type="session"
-    :subject-name="currentSessionTitle"
-    @close="sessionAuthorization.close"
-    @confirm="confirmSessionAuthorization"
-  />
-
   <!-- 悬浮球 -->
   <GuguChatFab
     v-if="!standalone && !hideFab" ref="fabRef" :drag-fab="dragFab"
@@ -71,8 +62,6 @@
       @workspace-change="updateSessionWorkspace"
       :current-session-goal-active="currentSessionGoalActive"
       :current-session-goal-status="currentSessionGoalStatus"
-      :filesystem-authorized="sessionFilesystemAuthorized"
-      :filesystem-authorization-enabled="currentSessionFilesystemAuthorizationEnabled"
       :session-id="sessionId" :pin-access="pinAccess ?? (badgeAuth.user ? agentApi.pins : undefined)" :pin-account-key="pinAccountKey"
       v-model:pin-scroll-top="pinScrollTop" :on-reveal-pin="(id, eventId) => conversation._revealMessage(id, eventId)"
       :interaction-answer-mode="interactionAnswerMode"
@@ -100,7 +89,6 @@
       :on-secret-cancel="onSecretCancel"
       :on-reference-click="onReferenceClick"
       :on-prompt-connect="promptConnectIM"
-      :on-filesystem-authorization="toggleSessionAuthorization"
       :on-rename-session="renameSession"
       :on-enter-expanded="enterExpanded" :on-exit-expanded="exitExpanded"
       :on-close="closeChat" :on-raise-chat="raiseChat"
@@ -165,7 +153,6 @@ import GuguChatMiniPlayer from './audio/GuguChatMiniPlayer.vue'
 import GuguChatSidebar from './sessions/GuguChatSidebar.vue'
 import GuguChatBindDialog from './im/GuguChatBindDialog.vue'
 import GuguChatWindow from './window/GuguChatWindow.vue'
-import FilesystemAuthorizationDialog from '@/components/common/filesystem/FilesystemAuthorizationDialog.vue'
 import { PERSONAL_WORKSPACE_ID } from '@gugu/core/agent/commands/menu'
 import { resolveWorkspaceChatCommand, type ResolveChatCommand } from './composer/chatCommands'
 import { CHAT_REF_ACCEPTS, CHAT_REF_FAB_SURFACE_ID, findPendingTextInteractionId, type ChatMessage, type ChatFile, type ChatReference, type QueuedMessagePayload, type ImPlatformKey } from './chatTypes'
@@ -185,7 +172,6 @@ import { runChatNavigation } from './sessions/chatNavigation'
 import { restoreStartupSession } from './sessions/sessionLifecycle'
 import { useChatImConnect, type ChatImAccess } from './im/useChatImConnect'
 import { useChatWindow } from './window/useChatWindow'
-import { useChatFilesystemAuthorization } from './sessions/useChatFilesystemAuthorization'
 import { useChatObjectNavigation } from './messages/useChatObjectNavigation'
 import { showAppError } from '@/composables/core/useAppToast'
 import { createDraftQueueRecovery } from './queue/useChatQueue'
@@ -697,7 +683,6 @@ const {
   inputText, inputReferences, thinkingLabels, contextCompactingLabels, streaming, statusKind, statusTyped, isTypingText,
   sessionId, getViewGeneration, isGroupSession,
   sessions, sessionsLoading, sessionsLoadFailed, webSessions, imSessions, currentSessionTitle, currentSessionWorkspaceName, currentSessionGoalActive, currentSessionGoalStatus,
-  currentSessionFilesystemAuthorized, currentSessionFilesystemAuthorizationEnabled,
   restorePendingQueueForDraft,
   fetchSessions, loadSession, newSession, deleteSession, renameSession,
   send, stopStreaming, resumeStream,
@@ -821,10 +806,6 @@ const recoverPendingQueue = createDraftQueueRecovery({
 watch(sessionId, (current, previous) => {
   if (current === null && previous !== null) void recoverPendingQueue()
 })
-
-const { sessionFilesystemAuthorized, sessionAuthorization, toggleSessionAuthorization, confirmSessionAuthorization } =
-  useChatFilesystemAuthorization(sessionId, currentSessionTitle, currentSessionFilesystemAuthorized,
-    currentSessionFilesystemAuthorizationEnabled, sessions, fetchSessions, _chatTip)
 
 const interactionAnswerMode = computed(() => {
   if (!sessionId.value) return 'inline' as const

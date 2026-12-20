@@ -18,7 +18,6 @@ import { registerAgentPendingQueueClaimRoutes } from './chat/claims.js'
 import { registerAgentSessionRenameRoute } from './sessions/update.js'
 import { registerAgentToolEventDetailsRoute } from './chat/tools.js'
 import { registerAgentMiscRoutes } from './misc.js'
-import { registerAgentFilesystemAuthorizationRoutes } from './sandbox/routes.js'
 import type { WebUiOptions } from '../../http/options.js'
 import { registerProtectedDomain } from '../../http/user.js'
 
@@ -26,7 +25,7 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
   if (options.agentSessionModel || options.agentPins || options.agentChat || options.agentInteractionRespond || options.agentSecretInteraction || options.listAgentSessions || options.readAgentSessionState || options.lookupAgentInteractionSession || options.refreshAgentSession
     || options.agentPendingQueueReads || options.agentPendingQueuePatch || options.agentPendingQueueReplace || options.agentPendingQueueClaims
     || options.renameAgentSession || options.deleteAgentSession || options.listAgentMessages || options.locateAgentMessage
-    || options.readAgentToolEventDetails || options.agentFilesystemAuthorization || options.agentMisc) {
+    || options.readAgentToolEventDetails || options.agentMisc) {
     registerProtectedDomain(app, auth, (routes, userFromRequest) =>
       {
         const requireUser = async (request: FastifyRequest) => { void userFromRequest(request) }
@@ -54,13 +53,6 @@ export function registerAgentRoutes(app: FastifyInstance, auth: UserAuthOptions,
         if (options.agentChat) registerAgentChatRoutes(routes, { requireUser, userIdFromRequest, service: options.agentChat })
         if (options.agentInteractionRespond) registerAgentInteractionRespondRoute(routes, { requireUser, userIdFromRequest, service: options.agentInteractionRespond })
         if (options.agentSecretInteraction) registerAgentSecretInteractionRoutes(routes, { requireUser, userIdFromRequest, service: options.agentSecretInteraction })
-        if (options.agentFilesystemAuthorization) {
-          registerAgentFilesystemAuthorizationRoutes(routes, {
-            requireUser,
-            userIdFromRequest,
-            ...options.agentFilesystemAuthorization,
-          })
-        }
         if (options.listAgentSessions) {
           registerAgentSessionRoute(routes, {
             requireUser,

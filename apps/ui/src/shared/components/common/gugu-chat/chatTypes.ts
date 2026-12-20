@@ -93,7 +93,7 @@ export interface ChatMessage {
   shellActivity?: import('@gugu/core/agent/shell-activity').ShellActivity
   toolLabelOverride?: string
   _replayedTool?: boolean
-  toolStatus?: 'queued' | 'running' | 'waiting' | 'success' | 'error' | 'skipped' | 'cancelled' | 'stopped' | 'unknown'
+  toolStatus?: 'queued' | 'running' | 'waiting' | 'success' | 'error' | 'skipped' | 'deferred' | 'cancelled' | 'stopped' | 'unknown'
   toolInput?: unknown
   toolResult?: unknown
   viewedImage?: ChatFile & { reference?: string }
@@ -233,8 +233,6 @@ export interface ChatSession {
   workspaceName?: string | null
   goalActive?: boolean
   goalStatus?: 'active' | 'paused' | null
-  filesystemAuthorized?: boolean
-  filesystemAuthorizationEnabled?: boolean
   // /agent/sessions 已返回这两个 ISO 时间；侧栏用 updatedAt 显示“最后对话时间”。
   updatedAt?: string
   createdAt?: string

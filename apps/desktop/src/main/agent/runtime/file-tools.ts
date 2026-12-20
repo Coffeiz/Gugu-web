@@ -1,3 +1,4 @@
+import { trashApprovalMode } from '#core-source/agent/tools/confirmation.js'
 import { isAbsolute } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'
 import type { SqlDataRuntime } from '#core-source/data/runtime.js'
@@ -13,6 +14,7 @@ export async function createDesktopFileTools(options: {
   db: SqlDataRuntime['db']
   interactive: boolean
   workspaceDirectoryId?: string
+  authorizeTrash(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   authorizeShell(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   readShellMode?: () => Promise<import('#core-source/runtime/desktop-shell.js').DesktopShellMode>
   authorize: (identity: RunIdentity) => Promise<boolean>
@@ -35,7 +37,7 @@ export async function createDesktopFileTools(options: {
   }
   const deleteItem: ToolDefinition = {
     definition: { name: 'delete_item', schema: { type: 'function', function: {
-      name: 'delete_item', description: '将文件库中的文件或文件夹移入系统废纸篓，文件夹包含所有子项。使用搜索结果的本机绝对路径，执行前需确认。',
+      name: 'delete_item', description: '将文件库中的文件或文件夹移入系统废纸篓，文件夹包含所有子项。使用搜索结果的本机绝对路径，普通模式执行前需确认。',
       parameters: { type: 'object', additionalProperties: false, required: ['kind', 'path'],
         properties: { kind: { enum: ['file', 'folder'], type: 'string' }, path: { type: 'string' } } },
     } } },
@@ -43,7 +45,8 @@ export async function createDesktopFileTools(options: {
     validate(input) { return isLibraryItemInput(input) ? { success: true, data: input } : { success: false } },
     async execute(input, scope, call) {
       const fail = (error: string) => ({ kind: 'completed' as const, successful: false, mutated: false, value: { error } })
-      if (!isLibraryItemInput(input) || !await authorizeWrite(db, scope.identity, scope.signal)) return fail('当前会话无权移入废纸篓')
+      if (!interactive || !isLibraryItemInput(input) || !await options.authorizeTrash(scope.identity, scope.signal)
+        || !await authorizeWrite(db, scope.identity, scope.signal)) return fail('当前会话无权移入废纸篓')
       let target: unknown
       try {
         target = await hostRequest('agent.files.deleteItem', input, scope.signal)
@@ -54,15 +57,20 @@ export async function createDesktopFileTools(options: {
           value: { error: '暂时无法核对废纸篓目标，未执行删除。', code: 'trash_target_unavailable' } }
       }
       if (typeof target !== 'string') return fail('找不到类型匹配的文件库目标')
-      const snapshot = { targetsDigest: digest(input), versionsDigest: digest(target), targetIds: {} }
-      const argsDigest = digest(input)
-      if (!scope.resolution) {
-        const prepared = await deleteItemConfirmation.gate.prepare(call, scope, argsDigest, snapshot)
-        return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : fail('无法申请废纸篓操作确认')
+      const mode = await trashApprovalMode('delete_item', scope, async () => (await readDesktopShellPreferences()).automaticMode)
+      if (mode !== 'execute') {
+        const snapshot = { targetsDigest: digest(input), versionsDigest: digest(target), targetIds: {} }
+        const argsDigest = digest(input)
+        if (mode === 'request') {
+          const prepared = await deleteItemConfirmation.gate.prepare(call, scope, argsDigest, snapshot)
+          return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : fail('无法申请废纸篓操作确认')
+        }
+        const confirmed = await deleteItemConfirmation.gate.verify(call, scope, argsDigest, snapshot)
+        if (!confirmed.ok || !await db.transaction().execute(tx => deleteItemConfirmation.claim(tx, confirmed.value, scope.signal)))
+          return fail('废纸篓确认已失效或目标已变化')
       }
-      const confirmed = await deleteItemConfirmation.gate.verify(call, scope, argsDigest, snapshot)
-      if (!confirmed.ok || !await db.transaction().execute(tx => deleteItemConfirmation.claim(tx, confirmed.value, scope.signal)))
-        return fail('废纸篓确认已失效或目标已变化')
+      if (!await options.authorizeTrash(scope.identity, scope.signal) || !await authorizeWrite(db, scope.identity, scope.signal))
+        return fail('当前会话无权移入废纸篓')
       scope.signal.throwIfAborted()
       const moved = await hostRequest('agent.files.deleteItem', { ...input, expected: target }, scope.signal)
       return moved === true ? { kind: 'completed', successful: true, mutated: true, value: { path: input.path, trashed: true } }

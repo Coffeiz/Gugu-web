@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { z } from 'zod'
 import { CoreError } from '@gugu/core'
-import { stableJson, type Json, type RunIdentity, type ToolResult } from '@gugu/core/agent'
+import { trashApprovalMode, type TrashAction as Action, stableJson, type Json, type RunIdentity, type ToolResult } from '@gugu/core/agent'
 import type { ToolDefinition, ToolScope } from '@gugu/core/tools'
 import { createLocalFileTree, UnsafeLocalPathError } from '@gugu/fs/node'
 import type { Pool } from 'pg'
@@ -12,14 +12,13 @@ import type { TrashEntry } from '../../../files/trash/disk.js'
 import type { createWebAgentToolConfirmation } from '../confirm.js'
 
 type Confirmation = ReturnType<typeof createWebAgentToolConfirmation>
-type Action = 'delete_item' | 'restore_file' | 'restore_folder' | 'permanent_delete'
 const trashPrefix = '/trash/'
 const maxBatchSize = 50
 const trashPath = /^\/trash\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u
 const descriptions = {
-  delete_item: '按沙盒映射路径将一个文件或文件夹移入回收站，需确认，可在 30 天内恢复。使用 /workspace、/personal、/project 下的路径，或相对于当前工作区的路径。成功返回回收站路径。',
-  restore_file: '按 list_trash 返回的 /trash 路径恢复文件到原来的沙盒位置，需确认。',
-  restore_folder: '按 list_trash 返回的 /trash 路径恢复文件夹到原来的沙盒位置，需确认。',
+  delete_item: '按沙盒映射路径将一个文件或文件夹移入回收站，普通模式需确认，可在 30 天内恢复。使用 /workspace、/personal、/project 下的路径，或相对于当前工作区的路径。成功返回回收站路径。',
+  restore_file: '按 list_trash 返回的 /trash 路径恢复文件到原来的沙盒位置，普通模式需确认。',
+  restore_folder: '按 list_trash 返回的 /trash 路径恢复文件夹到原来的沙盒位置，普通模式需确认。',
   permanent_delete: '永久删除回收项：path 删除单项，paths 批量删除，all=true 清空。使用 list_trash 返回的路径，操作需确认且不可恢复。',
 } satisfies Record<Action, string>
 const digest = (value: unknown) => createHash('sha256').update(stableJson(value)).digest('hex')
@@ -35,6 +34,7 @@ export function createAgentDiskTrashTools(options: {
   storageRoot: string
   authorize(identity: RunIdentity, signal: AbortSignal): Promise<boolean>
   currentDirectory(identity: RunIdentity): Promise<string | null>
+  automatic(): Promise<boolean>
   confirmations: Record<Action, Confirmation>
   claim(confirmation: Confirmation, reference: Parameters<Confirmation['claim']>[1], signal: AbortSignal): Promise<boolean>
 }): ToolDefinition[] {
@@ -112,18 +112,21 @@ export function createAgentDiskTrashTools(options: {
           if (!plan) return scope.resolution
             ? failure('回收站已变化，请重新查看')
             : success({ deleted_count: 0, note: '回收站是空的' }, false)
-          const confirmationSnapshot = {
-            targetRefs: { disk_path: [digest(plan.path)] },
-            targetsDigest: digest(plan.path), versionsDigest: digest(plan.version), displaySummary: plan.summary,
+          const mode = await trashApprovalMode(action, scope, options.automatic)
+          if (mode !== 'execute') {
+            const confirmationSnapshot = {
+              targetRefs: { disk_path: [digest(plan.path)] },
+              targetsDigest: digest(plan.path), versionsDigest: digest(plan.version), displaySummary: plan.summary,
+            }
+            const argsDigest = digest(args)
+            if (mode === 'request') {
+              const prepared = await confirmation.gate.prepare(call, scope, argsDigest, confirmationSnapshot)
+              return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : failure('无法申请文件操作确认')
+            }
+            const approved = await confirmation.gate.verify(call, scope, argsDigest, confirmationSnapshot)
+            if (!approved.ok || !await options.claim(confirmation, approved.value, signal))
+              return failure('文件操作确认无效、已过期或目标已变化')
           }
-          const argsDigest = digest(args)
-          if (!scope.resolution) {
-            const prepared = await confirmation.gate.prepare(call, scope, argsDigest, confirmationSnapshot)
-            return prepared.ok ? { kind: 'waiting', interaction: prepared.value } : failure('无法申请文件操作确认')
-          }
-          const approved = await confirmation.gate.verify(call, scope, argsDigest, confirmationSnapshot)
-          if (!approved.ok || !await options.claim(confirmation, approved.value, signal))
-            return failure('文件操作确认无效、已过期或目标已变化')
           if (!await options.authorize(scope.identity, signal)
             || digest((await prepare())?.version ?? null) !== digest(plan.version))
             return failure('文件操作权限或目标已变化')

@@ -33,6 +33,7 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
     },
   }
   const confirmation = { gate } as unknown as Options['confirmations']['delete_item']
+  let automatic = false
   let authorized = true
   let authorizationFailure = false
   let abortDuringAuthorization: AbortController | null = null
@@ -42,6 +43,7 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
     async read() { return null },
     async mounts() { throw new Error('回收站不得创建 Shell 挂载') },
     trash: {
+      automatic: async () => automatic,
       async authorize(candidate) {
         if (authorizationFailure) throw new Error('synthetic-private-credential')
         abortDuringAuthorization?.abort()
@@ -88,10 +90,12 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
   assert.notEqual((await call('delete_item', { path: '/etc/example', kind: 'file' }, 'outside')).kind, 'waiting')
   assert.equal((await call('delete_item', { path, kind: 'file' }, 'stale')).kind, 'waiting')
   await writeFile(file, '确认后内容发生变化')
+  automatic = true
   const stale = await call('delete_item', { path, kind: 'file' }, 'stale', true)
   assert.equal(stale.kind === 'completed' && stale.successful, false)
   assert.equal(await readFile(file, 'utf8'), '确认后内容发生变化')
 
+  automatic = false
   assert.equal((await call('delete_item', { path, kind: 'file' }, 'delete')).kind, 'waiting')
   const deleted = await call('delete_item', { path, kind: 'file' }, 'delete', true)
   assert.ok(deleted.kind === 'completed' && deleted.successful)
@@ -126,6 +130,24 @@ test('没有 Shell 和目录授权时按账号路径回收真实文件，确认�
   assert.equal(replay.kind === 'completed' && replay.successful, false)
   assert.equal(await readFile(file, 'utf8'), '确认后内容发生变化')
 
+  automatic = true
+  authorized = false
+  const blocked = await call('delete_item', { path, kind: 'file' }, 'blocked')
+  assert.ok(blocked.kind === 'completed' && !blocked.successful)
+  authorized = true
+  await mkdir(join(storageRoot, root, '资料'))
+  for (const kind of ['file', 'folder'] as const) {
+    const target = kind === 'file' ? path : '/personal/资料'
+    const moved = await call('delete_item', { path: target, kind }, 'auto-' + kind)
+    assert.ok(moved.kind === 'completed' && moved.successful && moved.mutated)
+    const item = { path: (moved.value as { path: string }).path }
+    assert.equal((await call('permanent_delete', item, 'force-' + kind)).kind, 'waiting')
+    assert.equal((await call('permanent_delete', { all: true }, 'empty-' + kind)).kind, 'waiting')
+    const recovered = await call('restore_' + kind, item, 'recover-' + kind)
+    assert.ok(recovered.kind === 'completed' && recovered.successful && recovered.mutated)
+  }
+  assert.equal(await readFile(file, 'utf8'), '确认后内容发生变化')
+  automatic = false
   assert.equal((await call('delete_item', { path, kind: 'file' }, 'delete-again')).kind, 'waiting')
   const second = await call('delete_item', { path, kind: 'file' }, 'delete-again', true)
   assert.ok(second.kind === 'completed' && second.successful)

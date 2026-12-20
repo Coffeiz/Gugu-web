@@ -1,4 +1,12 @@
 {
+  "apps/ui/tests/mind/progressive-search.test.ts": {
+    "domain": "mind-notes",
+    "layer": "L1",
+    "owner": "apps/ui/composables/mind",
+    "productionEntry": "apps/ui/src/shared/composables/mind/useReferenceSuggest.ts；apps/ui/src/web/search/access.ts",
+    "keyBehavior": "分批搜索时已有结果可操作，追加结果保持选中项。新输入、关闭与账号切换隔离迟到批次，分片中断保留命中并报告错误。",
+    "ci": "frontend"
+  },
   "apps/ui/tests/mind/noteDraft.test.ts": {
     "domain": "mind-notes",
     "layer": "L0",

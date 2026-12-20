@@ -13,7 +13,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup-workspace
-      - run: pnpm --filter gugu-web-workspace install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter gugu-workspace install --frozen-lockfile --ignore-scripts
       - run: pnpm release:check
       - run: node --test scripts/ci/*.test.ts packages/updater/tests/*.test.ts
       - name: 元数据与测试边界

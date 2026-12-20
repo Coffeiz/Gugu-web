@@ -10,7 +10,6 @@ export interface BubblewrapLaunch {
   cwd: string
   command: string
   interactive?: boolean
-  stdio?: boolean
   egressProxyUrl?: string
 }
 
@@ -64,7 +63,8 @@ export function bubblewrapArguments(request: BubblewrapLaunch, filterFd?: number
     ...scaffolds.flatMap(root => ['--remount-ro', root]),
     '--chdir', request.cwd, '--clearenv', '--setenv', 'PATH', '/usr/bin:/bin',
     '--setenv', 'LANG', 'C.UTF-8', '--setenv', 'HOME', '/tmp',
-    ...(request.stdio && filterFd !== undefined
+    '--setenv', 'MPLBACKEND', 'Agg', '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
+    ...(filterFd !== undefined
       ? ['--setenv', 'MALLOC_ARENA_MAX', '1', '--setenv', 'NODE_OPTIONS', '--jitless --max-old-space-size=96'] : []),
     ...(request.interactive ? ['--setenv', 'TERM', 'xterm-256color', '--setenv', 'PS1', 'gugu-sandbox:\\w\\$ '] : []),
     ...(proxySocket ? proxyArguments(proxySocket) : ['--']),

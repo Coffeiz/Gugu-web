@@ -31,13 +31,13 @@ existing=false
 if [ -e "$rootfs" ] || [ -L "$rootfs" ]; then
     if [ -L "$rootfs" ] || [ ! -d "$rootfs" ] ||
        [ "$(stat -c '%u:%a' -- "$rootfs")" != '0:755' ] ||
-       ! grep -Eqx 'gugu-bubblewrap-rootfs-v[12]' "$rootfs/etc/gugu-sandbox-release"; then
+       ! grep -Eqx 'gugu-bubblewrap-rootfs-v[123]' "$rootfs/etc/gugu-sandbox-release"; then
         echo '已有运行根无法识别，请先核对该目录' >&2
         exit 2
     fi
     existing=true
     if [ "${1:-}" != --upgrade ]; then
-        if ! grep -qx 'gugu-bubblewrap-rootfs-v2' "$rootfs/etc/gugu-sandbox-release"; then
+        if ! grep -qx 'gugu-bubblewrap-rootfs-v3' "$rootfs/etc/gugu-sandbox-release"; then
             echo '检测到旧版运行根。请停止 Web Host 后用 install.sh --upgrade 升级，旧目录会保留。' >&2
             exit 2
         fi
@@ -56,7 +56,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-sh "$here/build-rootfs.sh" "$scratch/rootfs"
+sh "$here/../../../../packages/sandbox/native/linux/rootfs/build.sh" "$scratch/rootfs"
 sh "$here/install-pty.sh"
 if [ "$existing" = true ]; then
     backup=$base/rootfs.backup.$(date -u +%Y%m%dT%H%M%SZ).$$

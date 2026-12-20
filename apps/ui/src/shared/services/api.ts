@@ -912,9 +912,6 @@ export const agentApi = {
   releasePendingQueueItem: (queueId: string, sessionId: number, key: number, claimToken: string) =>
     post<{ released: boolean }>(`/agent/pending-queues/${encodeURIComponent(queueId)}/items/${key}/release`, { session_id: sessionId, claim_token: claimToken }),
   getSessionState: (sessionId: string) => get<{ executionState: string; pendingMessageCount: number; active: boolean }>(`/agent/sessions/${sessionId}/state`),
-  requestFilesystemAuthorization: (id: number) => post<Record<string, any>>(`/agent/sessions/${id}/filesystem-authorization/request`),
-  confirmFilesystemAuthorization: (id: number, confirmCode: string) => post(`/agent/sessions/${id}/filesystem-authorization`, { confirm_code: confirmCode }),
-  revokeFilesystemAuthorization: (id: number) => del(`/agent/sessions/${id}/filesystem-authorization`),
   cancelSession:   (sessionId: string) => post<{
     ok: boolean; active: boolean; recovered: boolean; cancelled_locally: boolean;
     outcome: 'requested' | 'interrupted' | 'already_completed'

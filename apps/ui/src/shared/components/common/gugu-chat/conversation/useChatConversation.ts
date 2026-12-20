@@ -653,7 +653,7 @@ export function useChatConversation(options: {
       sessionsLoading.value = false
     },
   })
-  const { webSessions, imSessions, currentSessionTitle, currentSessionWorkspaceName, currentSessionGoalActive, currentSessionGoalStatus, currentSessionFilesystemAuthorized, currentSessionFilesystemAuthorizationEnabled, loadSession, newSession, deleteSession, renameSession, refreshSessionMessages } = sessionsApi
+  const { webSessions, imSessions, currentSessionTitle, currentSessionWorkspaceName, currentSessionGoalActive, currentSessionGoalStatus, loadSession, newSession, deleteSession, renameSession, refreshSessionMessages } = sessionsApi
 
   // 队列正文仍以服务端为准：跨浏览器通过用户级 SSE 通知后读取一次快照；
   // 断线重连时也补读当前会话，避免错过 Pub/Sub 不回放的事件。
@@ -843,7 +843,6 @@ export function useChatConversation(options: {
     isTypingText: computed(() => streaming.value && !statusKind.value),
     sessionId, ownerPlatformUserId, isGroupSession, getViewGeneration, captureDraftAttachmentTarget,
     sessions, sessionsLoading, sessionsLoadFailed, webSessions, imSessions, currentSessionTitle, currentSessionWorkspaceName, currentSessionGoalActive, currentSessionGoalStatus,
-    currentSessionFilesystemAuthorized, currentSessionFilesystemAuthorizationEnabled,
     stick,
     fetchSessions, loadSession, newSession, deleteSession, renameSession, resolveSpeaker,
     send, stopStreaming, resumeStream,

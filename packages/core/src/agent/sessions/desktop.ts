@@ -70,7 +70,6 @@ export async function listDesktopAgentSessions(db: Kysely<Database>, owner: stri
         WHERE s.user_id=${user} AND s.id IN (${sql.join(ids)}) AND ${isRunning}`.execute(db)
       return new Map(rows.map(row => [row.id, true]))
     },
-    filesystemAuthorizationEnabled: () => false,
     workspaceShellSupported: () => false,
     sqliteWorkspace: 'unavailable',
     desktopImSessions: true,

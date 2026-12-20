@@ -36,7 +36,7 @@
     "layer": "L1",
     "owner": "scripts/release",
     "productionEntry": "scripts/release/stage-web.ts",
-    "keyBehavior": "Web 发布暂存保留间接生产依赖、源码导出和许可，排除配置、开发工具和本地数据。容器入口只在服务启动时初始化用户目录，保留已有文件，拒绝异常路径。自部署与单应用 Compose 共用镜像构建入口，默认仅发布 Web 端口并持久化数据，沙盒有资源上限且默认关闭系统 Shell，容器不挂宿主 Docker",
+    "keyBehavior": "Web 发布暂存保留间接生产依赖、源码导出和许可，排除配置、开发工具和本地数据。容器入口只在服务启动时初始化用户目录，保留已有文件，拒绝异常路径。实际镜像检查内置运行根与 Node 去重、空库迁移、重启持久化、旧库拒绝，以及缺少资源隔离时拒绝沙盒和容器系统执行。",
     "ci": "docker-release"
   },
   "scripts/release/version.test.ts": {

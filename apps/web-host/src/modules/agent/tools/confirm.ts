@@ -1,5 +1,6 @@
 import { imOwnerCanConfirm } from '@gugu/core/agent/scenes/im'
 import { canonicalAgentToolName } from '@gugu/core/agent'
+import { postgresDelegatedParentActive } from '@gugu/core/agent-sessions'
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { createConfirmationGate, type ConfirmationBinding, type ConfirmationTargetSnapshot } from '@gugu/core/tools'
@@ -110,18 +111,14 @@ export function createWebDelegatedConfirmationAuthorization(db: Kysely<Database>
       JOIN agent_run_leases l ON l.user_id=u.id AND l.session_id=${child.sessionId}
         AND l.run_id=${child.runId} AND l.expires_at>clock_timestamp()
       JOIN agent_subagent_executions s ON s.child_session_id=l.session_id AND s.child_run_id=l.run_id
-      JOIN agent_subagent_deliveries x ON x.child_run_id=s.child_run_id AND x.owner_id=u.id::text
-        AND x.parent_session_id=${parent.sessionId} AND x.parent_run_id=${parent.runId}
-        AND x.status IN ('queued','running')
-      JOIN agent_run_dispatch d ON d.user_id=u.id AND d.session_id=${parent.sessionId}
-        AND d.run_id=${parent.runId} AND NOT d.cancel_requested
-      JOIN agent_run_checkpoints p ON p.user_id=d.user_id AND p.session_id=d.session_id AND p.run_id=d.run_id
+      JOIN agent_subagent_deliveries d ON d.child_run_id=s.child_run_id AND d.owner_id=u.id::text
+        AND d.parent_session_id=${parent.sessionId} AND d.parent_run_id=${parent.runId}
+        AND d.status IN ('queued','running')
+      JOIN agent_run_dispatch j ON j.user_id=u.id AND j.session_id=${parent.sessionId}
+        AND j.run_id=${parent.runId} AND NOT j.cancel_requested
+      JOIN agent_run_checkpoints p ON p.user_id=j.user_id AND p.session_id=j.session_id AND p.run_id=j.run_id
       WHERE u.id=${child.ownerId} AND u.is_active AND COALESCE(u.account_status,'active')='active'
-        AND (p.status IN ('running','waiting') OR (p.status='completed' AND EXISTS (
-          SELECT 1 FROM agent_subagent_background_waits w
-          WHERE w.owner_id=x.owner_id AND w.parent_session_id=x.parent_session_id
-            AND w.child_parent_run_id=x.parent_run_id AND w.child_id=x.child_id
-            AND w.resolution IS NULL)))`.execute(reader)
+        AND ${sql.raw(postgresDelegatedParentActive)}`.execute(reader)
     signal.throwIfAborted()
     return row ? `${row.security_version}:${accessVersion}` : null
   }
