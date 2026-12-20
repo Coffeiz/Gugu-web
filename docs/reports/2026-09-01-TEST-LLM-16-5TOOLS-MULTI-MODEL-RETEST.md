@@ -125,7 +125,7 @@ GLM description/full 和 MiniMax description/full 的额外续轮较多，直接
 
 ## 8. 测试脚本与原始结果
 
-测试脚本：[`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
+测试脚本：[`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
 
 实际运行命令（四个模型均相同，仅替换 `--preset` 和输出文件名）：
 

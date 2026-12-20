@@ -64,7 +64,7 @@ B 比 A 多命中 9,233 tokens，缓存率提升 10.50 个百分点。两臂都�
 
 ## 测试脚本
 
-- 脚本：[`compare_inline_compaction_thinking.py`](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_inline_compaction_thinking.py)
+- 脚本：[`compare_inline_compaction_thinking.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_inline_compaction_thinking.py)
 - 在 devserver/backend 运行：
 
   ```bash

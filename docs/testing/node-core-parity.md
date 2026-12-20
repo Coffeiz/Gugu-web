@@ -47,7 +47,7 @@ Core 的 `openAuthorizedRelativeFile` 只依赖 Host 注入的文件打开端口
 
 `test:all` 每个文件只执行一次；Linux Core job 运行完整 SQLite/PG/进程/parity，桌面矩阵运行 unit、ipc、Host 契约及真实制品。不同平台不能相加成“业务覆盖数”。根 fast/affected 选择快速和必要边界子集，不自动接真实服务。
 
-最终精确提交的两项 CI 结果记录在 [PR #118](https://github.com/Coffeiz/Gugu-web/pull/118)。测试实现、CI 通过、PR 合并和正式发行分别验收。
+最终精确提交的两项 CI 结果记录在 [PR #118](https://github.com/Coffeiz/gugu-workspace/pull/118)。测试实现、CI 通过、PR 合并和正式发行分别验收。
 
 ## 文档约束的补充行为回归
 

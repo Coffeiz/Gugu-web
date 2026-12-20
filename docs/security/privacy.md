@@ -46,7 +46,7 @@
 - **偏好与运行设置**：语言、时区、主题、回复偏好、模型和通知设置，用于按你的选择提供服务
 
 ### IM 接入时（飞书 / QQ / 微信，可选）
-- **Bot 凭据**：你填写的 App ID 和 App Secret（微信为 iLink bot token），仅用于维持机器人连接。**核实说明（2026-07-02 更新）**：`UserBot.app_secret`（真正的密钥/token）已改为 AES-256-GCM 加密后落库（[`app/core/crypto.py`](https://github.com/Coffeiz/Gugu-web/blob/068c5424956cd110ec71b5bbc524df04ea4aad65/backend/app/core/crypto.py)，密钥由服务端 `secret_key` 通过 HKDF 派生，读写对业务代码透明）；`UserBot.app_id` 是公开标识符（不是密钥本身，且被 QQ/飞书绑定流程用于等值查询去重），仍以明文存储。QQ owner 身份绑定使用网页生成的短期验证码，Redis 只保存 HMAC 摘要，不保存验证码明文；访问该字段仍受账号隔离和管理员权限控制保护。
+- **Bot 凭据**：你填写的 App ID 和 App Secret（微信为 iLink bot token），仅用于维持机器人连接。**核实说明（2026-07-02 更新）**：`UserBot.app_secret`（真正的密钥/token）已改为 AES-256-GCM 加密后落库（[`app/core/crypto.py`](https://github.com/Coffeiz/gugu-workspace/blob/068c5424956cd110ec71b5bbc524df04ea4aad65/backend/app/core/crypto.py)，密钥由服务端 `secret_key` 通过 HKDF 派生，读写对业务代码透明）；`UserBot.app_id` 是公开标识符（不是密钥本身，且被 QQ/飞书绑定流程用于等值查询去重），仍以明文存储。QQ owner 身份绑定使用网页生成的短期验证码，Redis 只保存 HMAC 摘要，不保存验证码明文；访问该字段仍受账号隔离和管理员权限控制保护。
 - **消息内容**：你通过飞书 / QQ / 微信发给咕咕 Bot 的消息和文件（含语音 / 音视频），经服务器中转后处理，**处理完成后不会额外留存副本**（对话记录与网页端共用同一份存储；语音另存独立 `.voice/`，与普通聊天附件同为 **7 天**自动清理，早前版本文档写的"30 天"已按代码现状更正）
 
 ### 行为数据

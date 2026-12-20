@@ -482,8 +482,8 @@ frontend/src/
 
 ## 9. 相关资源
 
-- [`backend/app/core/events.py`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/backend/app/core/events.py)
-- [`backend/app/api/v1/live.py`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/backend/app/api/v1/live.py)
-- [`frontend/src/stores/live.ts`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/stores/live.ts)
-- [`frontend/src/stores/filesCache.ts`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/stores/filesCache.ts)
-- [`frontend/src/components/common/gugu-chat/composables/useChatConversation.ts`](https://github.com/Coffeiz/Gugu-web/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/components/common/gugu-chat/composables/useChatConversation.ts)
+- [`backend/app/core/events.py`](https://github.com/Coffeiz/gugu-workspace/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/backend/app/core/events.py)
+- [`backend/app/api/v1/live.py`](https://github.com/Coffeiz/gugu-workspace/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/backend/app/api/v1/live.py)
+- [`frontend/src/stores/live.ts`](https://github.com/Coffeiz/gugu-workspace/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/stores/live.ts)
+- [`frontend/src/stores/filesCache.ts`](https://github.com/Coffeiz/gugu-workspace/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/stores/filesCache.ts)
+- [`frontend/src/components/common/gugu-chat/composables/useChatConversation.ts`](https://github.com/Coffeiz/gugu-workspace/blob/4b915b60f9132130eaab6eaac97bba3bee459aa8/frontend/src/components/common/gugu-chat/composables/useChatConversation.ts)

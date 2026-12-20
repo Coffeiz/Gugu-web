@@ -32,4 +32,4 @@ Web 使用 PostgreSQL，桌面使用 SQLite。分别记录查询计划、扫描�
 
 ### 历史数据
 
-[历史测试报告](../reports/)和[此前的性能记录](https://github.com/Coffeiz/Gugu-web/blob/068c5424956cd110ec71b5bbc524df04ea4aad65/docs/ops/performance.md)可供对照。当时的服务拓扑、缓存设置、端口和测量结果只适用于对应版本。当前部署以[部署说明](deploy.md)为准。
+[历史测试报告](../reports/)和[此前的性能记录](https://github.com/Coffeiz/gugu-workspace/blob/068c5424956cd110ec71b5bbc524df04ea4aad65/docs/ops/performance.md)可供对照。当时的服务拓扑、缓存设置、端口和测量结果只适用于对应版本。当前部署以[部署说明](deploy.md)为准。

@@ -208,5 +208,5 @@ full 失败：
 
 - 20 工具：`/tmp/qwen-20tools-description-full-20260830.json`
 - 5 工具：`/tmp/qwen-5tools-description-full-20260830.json`
-- [`compare_full_schema_compaction.py`](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_full_schema_compaction.py)
-- [`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
+- [`compare_full_schema_compaction.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_full_schema_compaction.py)
+- [`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)

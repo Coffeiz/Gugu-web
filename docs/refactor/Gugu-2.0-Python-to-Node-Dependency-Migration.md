@@ -8,7 +8,7 @@
 > 下表保留 PR #116 的包名和历史路径用于追溯。旧版依赖和候选库不属于当前安装步骤。
 
 > 归档类型为技术迁移计划草案。\
-> 基准：`Coffeiz/Gugu-web` PR #116，`codex/core-data-desktop-v2`，提交 `020ed06100bbd1f946ee2f277afa2b537fd64677`\
+> 基准：`Coffeiz/gugu-workspace` PR #116，`codex/core-data-desktop-v2`，提交 `020ed06100bbd1f946ee2f277afa2b537fd64677`\
 > 编制日期：2026-11-11\
 > 目标：以 TypeScript 为统一业务/Agent Core，Node.js 承载 SaaS 和桌面 Runtime，Vue 3 + Vite UI 保留，桌面壳改用 Electron。移动端共享**可移植 TS Core**，不假定可运行完整 Node.js。\
 > 本文是**依赖替换与迁移验收清单**，不是“npm 包功能已经与 Python 完全等价”的声明。
@@ -286,16 +286,16 @@ Core 的 `runtime/transport/stdio.ts` / `ipc.ts` 仅适配传输，复用 `runti
 
 **仓库固定基准**
 
-- [PR #116](https://github.com/Coffeiz/Gugu-web/pull/116)
-- [生产 requirements](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/requirements.txt)
-- [开发 requirements](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/requirements-dev.txt)
-- [Core package](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-core/pyproject.toml)
-- [Desktop host package](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-desktop/pyproject.toml)
-- [RAG Jieba 适配](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/agent/rag/cython_tokenizer.py)
-- [中日文读音](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/app/utils/romaji.py)
-- [音频转码](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/app/core/media_transcode.py)
-- [Core 数据装配](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-core/src/gugu_core/data/unit_of_work.py)
-- [桌面 IPC](https://github.com/Coffeiz/Gugu-web/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-desktop/src-tauri/src/core_host.rs)
+- [PR #116](https://github.com/Coffeiz/gugu-workspace/pull/116)
+- [生产 requirements](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/requirements.txt)
+- [开发 requirements](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/requirements-dev.txt)
+- [Core package](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-core/pyproject.toml)
+- [Desktop host package](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-desktop/pyproject.toml)
+- [RAG Jieba 适配](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/agent/rag/cython_tokenizer.py)
+- [中日文读音](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/app/utils/romaji.py)
+- [音频转码](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/backend/app/core/media_transcode.py)
+- [Core 数据装配](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-core/src/gugu_core/data/unit_of_work.py)
+- [桌面 IPC](https://github.com/Coffeiz/gugu-workspace/blob/020ed06100bbd1f946ee2f277afa2b537fd64677/gugu-desktop/src-tauri/src/core_host.rs)
 
 **官方文档/代码参考**
 

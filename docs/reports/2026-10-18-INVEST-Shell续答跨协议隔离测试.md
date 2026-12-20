@@ -58,8 +58,8 @@
 
 ## 测试脚本与产物
 
-- 重建请求及 Responses 初始组使用 [`probe_responses_trace_replay.py`](https://github.com/Coffeiz/Gugu-web/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_responses_trace_replay.py)。跨协议转换、原生状态组和结构比较由独立调查进程执行；生成的请求体与结果保存在同一受控目录。
-- 新增 [`probe_saved_provider_request.py`](https://github.com/Coffeiz/Gugu-web/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_saved_provider_request.py)，直接读取保存的 SDK 请求体，以原始 SSE 或非流式方式回放。最终交错流式/非流式组及去重后的规范组使用该脚本，避免重新构造请求引入隐含变量。
+- 重建请求及 Responses 初始组使用 [`probe_responses_trace_replay.py`](https://github.com/Coffeiz/gugu-workspace/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_responses_trace_replay.py)。跨协议转换、原生状态组和结构比较由独立调查进程执行；生成的请求体与结果保存在同一受控目录。
+- 新增 [`probe_saved_provider_request.py`](https://github.com/Coffeiz/gugu-workspace/blob/bc7b4bc2863b38434a5f74ed15691b00ceb30b7b/backend/scripts/diagnostics/probe_saved_provider_request.py)，直接读取保存的 SDK 请求体，以原始 SSE 或非流式方式回放。最终交错流式/非流式组及去重后的规范组使用该脚本，避免重新构造请求引入隐含变量。
 - 原始请求、响应和 summary 位于 `<devserver临时目录>/gugu-responses-isolation-20261018-<随机后缀>/`，根目录权限为 0700，尚未清理；包含真实开发正文，不可提交或公开分享。目录中的原始产物没有凭据或请求头。
 
 从 backend 目录复测保存的规范请求，每次使用新输出目录：

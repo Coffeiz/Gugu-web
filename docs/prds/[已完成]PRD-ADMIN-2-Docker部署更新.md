@@ -89,7 +89,7 @@ Release 关联 `update-manifest.json`：单容器 Admin 只消费其中签名应
   },
   "architectures": ["linux/amd64", "linux/arm64"],
   "database_migration": true,
-  "release_notes_url": "https://github.com/Coffeiz/Gugu-web/releases/tag/v0.4.0",
+  "release_notes_url": "https://github.com/Coffeiz/gugu-workspace/releases/tag/v0.4.0",
   "rollback_supported": true
 }
 ```

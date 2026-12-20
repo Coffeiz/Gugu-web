@@ -90,11 +90,11 @@ A 使用原 run 压缩后实际记录的三个后续请求。B 使用同一压�
 
 ## 测试脚本
 
-- [统一缓存对比入口](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_cache_strategies.py)
-- [长任务回放](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_inline_compaction_progress.py)
-- [JSON 参数严格 A/B](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_reflection_cache_format.py)
-- [内联压缩回归](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/tests/agent/context/test_inline_compaction_progress.py)
-- [Provider 分支回归](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/tests/agent/providers/test_provider_runner_cache.py)
+- [统一缓存对比入口](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/compare_cache_strategies.py)
+- [长任务回放](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_inline_compaction_progress.py)
+- [JSON 参数严格 A/B](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_reflection_cache_format.py)
+- [内联压缩回归](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/tests/agent/context/test_inline_compaction_progress.py)
+- [Provider 分支回归](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/tests/agent/providers/test_provider_runner_cache.py)
 
 命令在 `<devserver仓库根目录>/backend` 执行；替换受控 Collector 路径及源 run，不能复制用户凭据到命令中：
 

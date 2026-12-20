@@ -127,7 +127,7 @@ MiniMax 简介模式在第 4、5、9、10、14、15、19、20 轮多次触发 6 
 
 ## 8. 测试脚本与原始结果
 
-测试脚本：[`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/Gugu-web/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
+测试脚本：[`probe_schema_accumulation_5tools.py`](https://github.com/Coffeiz/gugu-workspace/blob/927a31e30a249a81b851cc7522932470be824e13/backend/scripts/diagnostics/probe_schema_accumulation_5tools.py)
 
 实际运行命令（四个模型均相同，仅替换 `--preset` 和输出文件名）：
 
