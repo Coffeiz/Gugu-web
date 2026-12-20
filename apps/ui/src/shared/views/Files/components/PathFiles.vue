@@ -803,7 +803,6 @@ function previewFile(entry: PathFileEntry) {
   background: transparent;
   cursor: pointer;
 }
-.path-folder-disclosure:hover { background: var(--surface-soft-hover); }
 .downloads-row .lr-folder-icon { color: var(--action-primary); }
 .workspace-error {
   display: grid;
