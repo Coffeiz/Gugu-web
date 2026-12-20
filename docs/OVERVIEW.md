@@ -8,7 +8,7 @@
 
 | 我想做的事 | 从这里开始 |
 | --- | --- |
-| 安装和运行 | [项目说明](../README.md) · [English](../README_en.md) · [快速部署](quick-deploy.md) · [运维手册](ops/deploy.md) |
+| 安装和运行 | [项目说明](../README_zh.md) · [English](../README.md) · [快速部署](quick-deploy.md) · [运维手册](ops/deploy.md) |
 | 理解产品 | [产品概览](product/overview.md) · [主要使用路径](product/mvp.md) |
 | 参与开发 | [工作区架构](architecture/monorepo.md) · [开发约定](../AGENTS.md) · [开发索引](development/README.md) |
 | 修改 Web 服务 | [后端总览](backend/OVERVIEW.md) · [Web Host](../apps/web-host/README.md) · [账号与 API](architecture/account-api.md) |

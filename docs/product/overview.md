@@ -1,6 +1,6 @@
 # 咕咕 · 项目总览
 
-[使用与安装](../../README.md) · [文档导航](../OVERVIEW.md)
+[使用与安装](../../README_zh.md) · [文档导航](../OVERVIEW.md)
 
 ---
 
