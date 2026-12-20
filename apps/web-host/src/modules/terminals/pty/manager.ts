@@ -1,8 +1,8 @@
-import type { MxcPtyBridge, MxcPtyHandle, MxcPtyLaunchSpec } from '@gugu/sandbox/pty'
+import type { PtyBridge, PtyHandle, PtyLaunchSpec } from '@gugu/sandbox/contracts'
 
 interface ManagedPty {
   readonly terminalId: string
-  readonly handle: MxcPtyHandle
+  readonly handle: PtyHandle
   readonly cols: number
   readonly rows: number
   readonly queues: Set<AsyncQueue<Uint8Array | null>>
@@ -47,9 +47,9 @@ class AsyncQueue<T> {
   }
 }
 
-/** 管理单 Web Host 实例持有的 MXC PTY，并限制输出与断线保留时间。 */
+/** 管理单 Web Host 实例持有的 Bubblewrap PTY，并限制输出与断线保留时间。 */
 export function createTerminalPtyManager(options: {
-  bridge: MxcPtyBridge
+  bridge: PtyBridge
   now?: () => number
   detachedTtlMs?: number
   maxOutputBytes?: number
@@ -78,7 +78,7 @@ export function createTerminalPtyManager(options: {
     if (!session) throw new Error('PTY 终端不存在')
     return session
   }
-  async function start(spec: MxcPtyLaunchSpec, subscribe = false) {
+  async function start(spec: PtyLaunchSpec, subscribe = false) {
     return exclusive(async () => {
       if (sessions.has(spec.terminalId)) throw new Error('PTY 终端已经运行')
       const handle = await options.bridge.open(spec)
@@ -118,7 +118,7 @@ export function createTerminalPtyManager(options: {
         }
       }
     } catch {
-      // MXC output failure ends this PTY; the request path will observe the closed queue.
+      // 输出中断时结束当前 PTY，等候请求通过队列关闭获知终态。
     } finally {
       const ownsSession = sessions.get(session.terminalId) === session
       if (ownsSession) sessions.delete(session.terminalId)
@@ -130,8 +130,8 @@ export function createTerminalPtyManager(options: {
     }
   }
   return {
-    async start(spec: MxcPtyLaunchSpec) { return (await start(spec)).session },
-    async startWithSubscription(spec: MxcPtyLaunchSpec) {
+    async start(spec: PtyLaunchSpec) { return (await start(spec)).session },
+    async startWithSubscription(spec: PtyLaunchSpec) {
       const result = await start(spec, true)
       return { session: result.session, queue: result.queue! }
     },

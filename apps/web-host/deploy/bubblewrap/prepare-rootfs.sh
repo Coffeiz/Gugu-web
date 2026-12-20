@@ -12,4 +12,11 @@ printf '%s\n' '# Gugu sandbox has no DNS' > "$target/etc/resolv.conf"
 printf '%s\n' '127.0.0.1 localhost' '::1 localhost' > "$target/etc/hosts"
 printf '%s\n' 'gugu-sandbox' > "$target/etc/hostname"
 : > "$target/etc/machine-id"
-printf '%s\n' 'gugu-bubblewrap-rootfs-v1' > "$target/etc/gugu-sandbox-release"
+# 不挂载宿主 /proc、/home 或依赖目录。降权检查独立运行根的解释器和动态链接库。
+env -i PATH=/usr/sbin:/usr/bin:/bin chroot --userspec=65534:65534 "$target" /bin/sh -ec '
+    /usr/bin/node --version | grep -q "^v26\."
+    /usr/bin/python3 -B -c "import json, sys"
+    /usr/bin/perl -MIO::Select -MIO::Socket::INET -MIO::Socket::UNIX -
+    /bin/bash --version
+' </dev/null >/dev/null
+printf '%s\n' 'gugu-bubblewrap-rootfs-v2' > "$target/etc/gugu-sandbox-release"

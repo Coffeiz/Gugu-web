@@ -22,5 +22,5 @@ test('terminal page access matches shell gates and handles malformed preference 
   assert.deepEqual(terminalPageAccess({ shell_enabled: false }, settings), { allowed: false, reason: '用户未开启 Shell' })
   assert.deepEqual(terminalPageAccess({}, { ...settings, terminalMode: 'entry_disabled' }), { allowed: false, reason: '终端入口已由管理员关闭' })
   assert.deepEqual(terminalPageAccess('{malformed', settings), { allowed: true, reason: '允许访问终端' })
-  assert.deepEqual(terminalPageAccess({}, { ...settings, sandboxReady: false }), { allowed: false, reason: 'MXC 隔离沙盒不可用' })
+  assert.deepEqual(terminalPageAccess({}, { ...settings, sandboxReady: false }), { allowed: false, reason: '隔离沙盒不可用' })
 })

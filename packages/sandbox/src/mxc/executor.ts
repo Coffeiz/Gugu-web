@@ -11,7 +11,7 @@ export interface NativeProcess {
   dispose(): void
 }
 export type NativeSpawn = (request: {
-  containment: { type: 'process' | 'bubblewrap' } | { type: 'seatbelt'; config: { guiAccess: false; keychainAccess: false; nestedPty: false } }
+  containment: { type: 'process' } | { type: 'seatbelt'; config: { guiAccess: false; keychainAccess: false; nestedPty: false } }
   command: string
   workingDirectory: string
   timeoutMs: number
@@ -19,7 +19,6 @@ export type NativeSpawn = (request: {
   network: {
     egress: { default: 'deny' }
     ingress: { default: 'deny'; hostLoopback: 'deny' }
-    runtimeConfig?: { networkProxy: string }
   }
   ui: { disable: true; clipboard: 'none'; injection: false }
   environment: Record<string, string>
@@ -35,19 +34,7 @@ export class MxcExecutor implements ExecutionBackend {
     timeout: true,
     cancellation: true,
   })
-  private networkProxy?: string
-  constructor(private spawn: NativeSpawn, private containment: 'process' | 'bubblewrap' | 'seatbelt' = 'process', networkProxy?: string) {
-    if (networkProxy !== undefined) {
-      let proxy: URL
-      try { proxy = new URL(networkProxy) } catch { throw new ExecutionError('denied', 'MXC 回环代理地址无效') }
-      const port = proxy.port || (proxy.protocol === 'https:' ? '443' : '80')
-      if (!['http:', 'https:'].includes(proxy.protocol) || proxy.username || proxy.password || proxy.search || proxy.hash
-        || proxy.pathname !== '/' || !['localhost', '127.0.0.1'].includes(proxy.hostname.toLowerCase())
-        || Number(port) < 1 || Number(port) > 65535)
-        throw new ExecutionError('denied', 'MXC 只接受本机回环 HTTP/S 代理')
-      this.networkProxy = `${proxy.protocol}//${proxy.hostname.toLowerCase()}:${port}`
-    }
-  }
+  constructor(private spawn: NativeSpawn, private containment: 'process' | 'seatbelt' = 'process') {}
   async execute(policy: ExecutionPolicy, signal?: AbortSignal, onOutput?: (stream: 'stdout' | 'stderr', chunk: Uint8Array) => void): Promise<ExecutionResult> {
     if (signal?.aborted) throw new ExecutionError('cancelled', '执行已取消')
     let child: NativeProcess | undefined
@@ -95,7 +82,6 @@ export class MxcExecutor implements ExecutionBackend {
         network: {
           egress: { default: 'deny' },
           ingress: { default: 'deny', hostLoopback: 'deny' },
-          ...(this.networkProxy ? { runtimeConfig: { networkProxy: this.networkProxy } } : {}),
         },
         ui: { disable: true, clipboard: 'none', injection: false },
         environment: {

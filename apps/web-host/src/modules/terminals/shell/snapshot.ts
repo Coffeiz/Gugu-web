@@ -1,7 +1,7 @@
 import { createTerminalShellFactsReader } from '@gugu/core/terminals/shell-facts'
 import type { Kysely } from 'kysely'
 
-/** Host 提供当前管理配置和 MXC 就绪状态，用户与工作区事实由 Core 按 owner 查询。 */
+/** Host 提供当前管理配置和 Bubblewrap 就绪状态，用户与工作区事实由 Core 按 owner 查询。 */
 export function createTerminalShellSnapshotReader<DB>(db: Kysely<DB>, dialect: 'postgres' | 'sqlite', runtime: () => Promise<{
   shellEnabled: boolean; shellDangerousEnabled: boolean; sandboxEnabled: boolean; sandboxReady: boolean;
   sandboxReason?: string; filesystemAuthorizationEnabled: boolean

@@ -65,7 +65,7 @@ v2 侧车声明 `undo_mind_v1` 时，受信桌面桥提供 Mind 撤销预览、�
 
 ## 原生执行与发行边界
 
-执行契约、策略与 MXC/平台适配归 `packages/sandbox/`，Core `agent/executor/` 保留兼容导出；Host 注入可信授权及后端。桌面 `sandbox/diagnostics.ts` 仅探测并显示脱敏结果，不执行任意命令或修改 ACL。可信 Core 的数据库和密钥不属于工具工作区授权。
+执行契约和平台适配由 [共享沙盒包](../../packages/sandbox/README.md) 维护。Host 注入可信授权。macOS 使用 MXC Seatbelt，Windows 使用 MXC ProcessContainer。桌面构建通过 `scripts/build/prepare-mxc.ts` 将 SDK 和对应平台依赖装入 sidecar。Linux Web Host 不安装桌面 SDK。桌面 `sandbox/diagnostics.ts` 仅探测并显示脱敏结果，不执行任意命令或修改 ACL。可信 Core 的数据库和密钥不属于工具工作区授权。
 
 ```bash
 pnpm --dir apps/desktop probe:mxc
@@ -74,7 +74,7 @@ pnpm --dir apps/desktop smoke:mxc
 
 原生主动验证只操作新建合成资料，覆盖授权写入、只读/越界/网络拒绝、超时和进程终止。严格禁 UI 时 Node 初始化缺口仍存在，未放宽策略；macOS 执行 Adapter、MCP/PTY 和完整 Agent 工具链仍待后续验收。
 
-更新状态机支持检查、下载校验、取消安装及确认后的停写退出；验证制品未配置生产更新通道。Windows 未配置正式签名，macOS 为 ad-hoc 验证签名。macOS 预览构建保留 Core 资源字节以维护摘要；正式签名/公证需统一嵌套代码签名与清单生成顺序。最低 OS 实机、Windows ARM64、干净安装/升级回滚与商业发行另行验收。最终 CI 与合并状态以 [PR #118](https://github.com/Coffeiz/Gugu-web/pull/118) 的精确提交记录为准。
+更新状态机支持检查、下载校验、取消安装及确认后的停写退出；验证制品未配置生产更新通道。Windows 未配置正式签名，macOS 为 ad-hoc 验证签名。macOS 预览构建保留 Core 资源字节以维护摘要；正式签名/公证需统一嵌套代码签名与清单生成顺序。最低 OS 实机、Windows ARM64、干净安装/升级回滚与商业发行另行验收。最终 CI 与合并状态以 [PR #118](https://github.com/Coffeiz/gugu-workspace/pull/118) 的精确提交记录为准。
 
 
 ## 远程账号

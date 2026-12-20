@@ -1,6 +1,6 @@
 # Gugu 2.0 Node WebUI API 迁移清单
 
-> 这是 2026-11 的路由盘点。旧接口名和文件位置仅用于追溯。当下支持的服务由 [Web Host](../../apps/web-host/README.md) 装配，参见[业务模块](../../apps/web-host/src/modules/)和[路由回归](../../apps/web-host/tests/)。
+> 这是 2026-11 的路由盘点。旧接口名和文件位置仅用于追溯。当下支持的服务由 [Web Host](../../apps/web-host/README.md) 装配，参见[业务模块](../../apps/web-host/src/modules/)和[路由回归](../../apps/web-host/tests/)。 下文的 Linux MXC 仅为旧版验收记录。当前 Linux Web Host 统一使用 [原生 Bubblewrap](../../packages/sandbox/README.md)。
 
 > 当前数据库初始化统一使用 [Database 包的编号迁移](../../packages/database/README.md)。下文中的分模块命令、手工 SQL 和升级步骤为改造期间的历史记录。
 

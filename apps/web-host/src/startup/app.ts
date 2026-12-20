@@ -68,12 +68,11 @@ import { createTerminalInputAuthorizer } from '../modules/terminals/pty/access.j
 import { createTerminalShellSnapshotReader } from '../modules/terminals/shell/snapshot.js'
 import { createTerminalWorkspaceMounts } from '../modules/terminals/sandbox/mounts.js'
 import { createBubblewrapPtyBridge } from '@gugu/sandbox/linux/pty'
+import { createIsolatedShellReadiness, resolveBubblewrapRootfs } from '@gugu/sandbox/linux/readiness'
 import { createPostgresTerminalPtyStateOperations } from '../modules/terminals/pty/state.js'
 import {
   createTerminalAccessReader,
   createTerminalRuntimeSettingsReader,
-  createIsolatedShellReadiness,
-  resolveBubblewrapRootfs,
 } from '../modules/terminals/settings.js'
 import { createTerminalCancellationMarkers } from '../modules/terminals/shell/cancel.js'
 import { createTerminalActiveLease } from '../modules/terminals/pty/lease.js'
@@ -133,7 +132,8 @@ import { createMcpServerListReader } from '../modules/mcp/server-list.js'
 import { createPostgresMcpConnectionTester } from '../modules/mcp/test-connection.js'
 import { createMcpSkillToolDirectory } from '../modules/mcp/skill-tool-directory.js'
 import { createMcpRuntime } from '../modules/mcp/runtime.js'
-import { createMcpStdioClientFactory, resolveMcpWorkspaceRoot } from '../modules/mcp/stdio-client.js'
+import { createMcpSandboxSpawner } from '../modules/mcp/sandbox.js'
+import { createMcpStdioClientFactory } from '../modules/mcp/stdio-client.js'
 import { createProductionGreeting, createRedisGreetingCache } from '../modules/agent/chat/greeting.js'
 import { getAttentionDefaults } from '@gugu/core/im/attention/defaults'
 import { createMcpSettingsReader } from '../modules/mcp/status.js'
@@ -418,7 +418,7 @@ export async function createWebUiApp(
     removeSession(ownerId: string, sessionId: number, ports: AgentSessionDeletePorts, legacy: () => Promise<boolean>): Promise<boolean>
   },
 ): Promise<{ app: ReturnType<typeof createApp>; startWorkers(): Promise<void>; startScheduledWorkers(): Promise<void>
-  runAgent: ReturnType<typeof createSerialWorker>; loopScopeTrace: ReturnType<typeof createWebLoopScopeTrace>; agentRunLog: import('@gugu/core/agent').AgentRunLogPort; imOwnerTools: Awaited<ReturnType<typeof createAgentServices>>['imOwnerTools']; registerImSubagentParentBinder: Awaited<ReturnType<typeof createAgentServices>>['registerImSubagentParentBinder']; imMcpDirectory: ReturnType<typeof createMcpSkillToolDirectory>; imFilesystemAuthorization: ReturnType<typeof createAgentSessionFilesystemAuthorization> }> {
+  runAgent: ReturnType<typeof createSerialWorker>; loopScopeTrace: ReturnType<typeof createWebLoopScopeTrace>; agentRunLog: import('@gugu/core/agent').AgentRunLogPort; imOwnerTools: Awaited<ReturnType<typeof createAgentServices>>['imOwnerTools']; registerImSubagentParentBinder: Awaited<ReturnType<typeof createAgentServices>>['registerImSubagentParentBinder']; imMcpDirectory: ReturnType<typeof createMcpSkillToolDirectory>; imHarnessSandbox?: import('../modules/im/gateway/agent/execute.js').ImHarnessSandbox; imFilesystemAuthorization: ReturnType<typeof createAgentSessionFilesystemAuthorization> }> {
   await migrateWebSkillOwners(core, config.storageLocalPath)
   const publisher = redisEvents ?? noRedisEvents
   const byokMasterKeys: Readonly<Record<string, string>> = await readConfiguredByokMasterKeys(env).catch(() => Object.freeze({}))
@@ -463,6 +463,10 @@ export async function createWebUiApp(
   const loopScopeTransport = createNodeProviderTransport({ allowLocal: true, connectTimeoutMs: 5_000, writeTimeoutMs: 10_000, environment: () => env })
   const loopScopeTrace = createWebLoopScopeTrace({ enabled: env.LOOPSCOPE_ENABLED, endpoint: env.LOOPSCOPE_ENDPOINT, transport: loopScopeTransport })
   const recordEmailDelivery = config.redisUrl ? createRedisEmailDeliveryMetric(config.redisUrl) : undefined
+  const bubblewrapRootfs = resolveBubblewrapRootfs(env)
+  const runtimeConfigPath = config.configOverridePath ?? resolveConfigOverridePath(env)
+  const readBubblewrapReadiness = createIsolatedShellReadiness(bubblewrapRootfs)
+  const readTerminalSettings = createTerminalRuntimeSettingsReader(runtimeConfigPath, env, readBubblewrapReadiness, 'none')
   const readMcpSettings = createMcpSettingsReader(resolveConfigOverridePath(env), env)
   const skillToolRegistry = createAgentToolRegistry({ core, authorize: async () => false })
   const capabilitySkills = createBuiltinSkillDefinitions(createBundledSkillDocuments(), new AbortController().signal)
@@ -475,7 +479,16 @@ export async function createWebUiApp(
     async builtinNames(_owner) { return new Set(skillToolRegistry.catalog().map(item => item.name)) },
   })
   const mcpStdioClient = createMcpStdioClientFactory({
-    resolveWorkspaceRoot: owner => resolveMcpWorkspaceRoot(config.storageLocalPath, owner),
+    spawn: createMcpSandboxSpawner({
+      rootfs: bubblewrapRootfs, storageRoot: config.storageLocalPath,
+      async authorize(owner) {
+        if (readMcpSettings().enabled !== true) return false
+        const settings = await readTerminalSettings()
+        if (!settings.sandboxEnabled || !settings.stdioReady) return false
+        const user = await userRepository.lookupUser(owner)
+        return !!user?.isActive && (user.accountStatus ?? 'active') === 'active'
+      },
+    }),
     maxSessions: () => readMcpSettings().stdio_max_sessions,
     maxSessionsPerOwner: () => readMcpSettings().stdio_max_sessions_per_user,
     idleSeconds: () => readMcpSettings().stdio_idle_seconds,
@@ -586,7 +599,6 @@ export async function createWebUiApp(
       undoContextId: metadata.undoContextId,
       clientId: metadata.clientId,
     })
-  const bubblewrapRootfs = resolveBubblewrapRootfs(env)
   const terminalPtyManager = createTerminalPtyManager({
     bridge: createBubblewrapPtyBridge(bubblewrapRootfs),
   })
@@ -598,9 +610,6 @@ export async function createWebUiApp(
     localPath: config.storageLocalPath,
     terminateActivePty: id => terminalPtyManager.terminateIfActive(id),
   }), projectSelection: createWebProjectWorkspaceSelection(core.db, pool) }
-  const runtimeConfigPath = config.configOverridePath ?? resolveConfigOverridePath(env)
-  const readBubblewrapReadiness = createIsolatedShellReadiness(bubblewrapRootfs)
-  const readTerminalSettings = createTerminalRuntimeSettingsReader(runtimeConfigPath, env, readBubblewrapReadiness, 'none')
   const readTerminalAccess = createTerminalAccessReader(readTerminalSettings)
   const readPtyEnabled = async () => {
     const settings = await readTerminalAccess()
@@ -847,7 +856,7 @@ export async function createWebUiApp(
     },
     authorize: authorizeTerminalPty,
     snapshot: terminalPtySnapshot,
-    mounts: createTerminalWorkspaceMounts(pool, core.db, config.storageLocalPath),
+    mounts: shellMounts,
     manager: terminalPtyManager,
   })
   const terminalCommand = config.redisUrl
@@ -2029,6 +2038,7 @@ export async function createWebUiApp(
     }
   })
   return { app, runAgent, loopScopeTrace, agentRunLog, imOwnerTools, registerImSubagentParentBinder, imMcpDirectory: mcpSkillTools, imFilesystemAuthorization: agentFilesystemAuthorization,
+    imHarnessSandbox: bubblewrapRootfs ? { rootfs: bubblewrapRootfs, read: readAgentShellSnapshot, mounts: shellMounts } : undefined,
     async startScheduledWorkers() {
       if (!schedulerOnly || !config.redisUrl) throw new Error('未启用独立调度进程')
       stopScheduledRefresh = await startScheduledTaskRefresh(config.redisUrl, refreshLocalScheduledWorkers)

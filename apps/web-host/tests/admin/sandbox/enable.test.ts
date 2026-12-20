@@ -12,7 +12,7 @@ const settings = {
   filesystemAuthorizationEnabled: true, networkProfile: 'none' as const,
 }
 
-test('启用前要求 MXC 沙盒确实可执行，并原子更新只读配置目标字段', async () => {
+test('启用前要求 Bubblewrap 沙盒确实可执行，并原子更新只读配置目标字段', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sandbox-enable-'))
   const path = join(directory, 'config.override.json')
   await writeFile(path, JSON.stringify({ agent: { shell_dangerous_enabled: false }, sandbox: { network_profile: 'none', enabled: false } }))
@@ -23,7 +23,7 @@ test('启用前要求 MXC 沙盒确实可执行，并原子更新只读配置目
     updateEnabled: createSandboxRuntimeUpdater(path),
     async publishTerminalRefresh() { refreshes++ },
     async readSettings() { return { ...settings, sandboxEnabled: JSON.parse(await readFile(path, 'utf8')).sandbox.enabled } },
-    async readiness() { return { supported: true, methods: ['bubblewrap'], checkAvailable: true, proxyEnforcement: false } },
+    async readiness() { return { supported: true, executionBackend: 'bubblewrap', checkAvailable: true, proxyEnforcement: false } },
   })
   try {
     const response = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/enable' })
@@ -36,10 +36,10 @@ test('启用前要求 MXC 沙盒确实可执行，并原子更新只读配置目
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
 })
 
-test('MXC 不支持或受控 egress 未就绪时拒绝启用且不写配置', async () => {
+test('Bubblewrap 不支持或受控 egress 未就绪时拒绝启用且不写配置', async () => {
   for (const [settingsReady, runtime, expectedMessage] of [
-    [{ ...settings, sandboxReady: false, sandboxReason: 'MXC 不可用' }, { supported: false, methods: [], checkAvailable: true }, 'MXC 不可用'],
-    [{ ...settings, sandboxReady: false, networkProfile: 'egress' as const, sandboxReason: '代理未就绪' }, { supported: true, methods: ['bubblewrap'], checkAvailable: true, proxyEnforcement: false }, '代理未就绪'],
+    [{ ...settings, sandboxReady: false, sandboxReason: 'Bubblewrap 不可用' }, { supported: false, executionBackend: 'bubblewrap', checkAvailable: true }, 'Bubblewrap 不可用'],
+    [{ ...settings, sandboxReady: false, networkProfile: 'egress' as const, sandboxReason: '代理未就绪' }, { supported: true, executionBackend: 'bubblewrap', checkAvailable: true, proxyEnforcement: false }, '代理未就绪'],
   ] as const) {
     let writes = 0
     const app = Fastify()
@@ -48,7 +48,7 @@ test('MXC 不支持或受控 egress 未就绪时拒绝启用且不写配置', as
       async publishTerminalRefresh() { assert.fail('失败的 enable 不应广播刷新') },
       async updateEnabled() { writes += 1 },
       async readSettings() { return settingsReady },
-      async readiness() { return { ...runtime, methods: [...runtime.methods] } },
+      async readiness() { return runtime },
     })
     try {
       const response = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/enable' })
@@ -72,7 +72,7 @@ test('生产 createApp 将启用路由置于真实 Admin guard 后', async () =>
       async updateEnabled() {},
       async publishTerminalRefresh() {},
       async readSettings() { return settings },
-      async readiness() { return { supported: true, methods: ['bubblewrap'], checkAvailable: true, proxyEnforcement: false } },
+      async readiness() { return { supported: true, executionBackend: 'bubblewrap', checkAvailable: true, proxyEnforcement: false } },
     },
   })
   try {

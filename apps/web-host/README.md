@@ -36,13 +36,15 @@ Web 和日历提醒仍会进入站内通知中心。要让关闭网页的用户�
 
 Web Host 需要能访问浏览器提供的公网推送服务。iOS 和 iPadOS 用户先将站点添加到主屏幕，再从主屏幕打开并启用推送。通知横幅只显示通用提示，正文需登录后在通知中心查看。浏览器或系统禁用通知时，可继续在站内查看提醒。
 
-## Shell 沙盒
+## Linux 沙盒
 
 桌面与 WebUI 的授权职责和审批策略见 [Agent 权限与审批设计](../../docs/architecture/permissions.md)。
 
+Web 及 IM 的沙盒命令、交互终端和 MCP stdio 共用 [Bubblewrap 实现](../../packages/sandbox/README.md)。MCP stdio 仅挂载所属账号的默认工作区，始终断网。
+
 一体化镜像内置断网沙盒。启用 AppArmor 的宿主请先[加载容器策略并验证](deploy/bubblewrap/README.md)。
 
-原生 Linux 部署使用专用服务账号。管理员运行一次 [Bubblewrap 安装器](deploy/bubblewrap/README.md) 后，Web Host 自动探测标准运行根。默认使用断网沙盒，用户终端策略为「自动」。
+原生 Linux 部署使用专用服务账号。管理员运行一次 [Bubblewrap 安装器](deploy/bubblewrap/README.md) 后，Web Host 自动探测标准运行根。已有 v1 运行根必须停服并运行安装器的 `--upgrade`，未升级时沙盒不可用。默认断网，用户终端策略为「自动」。
 
 咕咕聊天和命令式终端执行单条 `rm` 时，使用现有危险命令权限和一次性确认，将授权路径移入磁盘回收站。支持字面量文件路径、`--` 与短选项 `-r`、`-R`、`-f`，回收项可恢复并沿用 30 天保留期。请用文件库回收站执行永久删除。
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe,expect,it,vi } from 'vitest'
-import { Executor } from "../../../src/agent/executor/executor.js"
+import { Executor } from "@gugu/sandbox/executor"
 import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,Lease,PersistedHistoryRow,PersistenceDelta,RunCheckpoint,RunEvent,RunIdentity,RunStore } from "../../../src/agent/index.js"
 import { blocks,createCanonicalRunner,AgentRunError,loadSessionHistory,restorePreparedContext,stableJson } from "../../../src/agent/index.js"
 

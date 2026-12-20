@@ -20,9 +20,9 @@ test('确认后的递归 rm 将字面量目标交给回收站，且不启动子�
     async close() { closed++ },
   }
   const input = { command, timeout: 5, maxOutputChars: 100 }
-  await assert.rejects(executeBubblewrapShell('/unused', mount, input, false, signal), /未获得确认/)
+  await assert.rejects(executeBubblewrapShell('/unused', mount, input, 'workspace', signal), /未获得确认/)
   assert.equal(moved, 0)
-  const result = await executeBubblewrapShell('/unused', mount, input, true, signal)
+  const result = await executeBubblewrapShell('/unused', mount, input, 'confirmed', signal)
   assert.equal(result.ok, true)
   assert.equal(moved, 2)
   assert.equal(closed, 2)
@@ -33,7 +33,7 @@ test('无法解析的 rm 拒绝执行，普通重定向仍可写入授权目录'
     assert.equal(parseShellTrash(command), null)
     const result = await executeBubblewrapShell('/unused', {
       sandboxCwd: '/workspace/default', sandboxMounts: [], async close() {},
-    }, { command, timeout: 5, maxOutputChars: 100 }, true, new AbortController().signal)
+    }, { command, timeout: 5, maxOutputChars: 100 }, 'confirmed', new AbortController().signal)
     assert.equal(result.ok, false)
   }
   const root = '/workspace/default'

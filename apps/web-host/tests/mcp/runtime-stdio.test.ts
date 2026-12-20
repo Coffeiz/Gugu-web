@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {mkdtemp,mkdir,realpath,rm,symlink} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
-import path from 'node:path'
 import {PassThrough,Writable} from 'node:stream'
 import {createMcpRuntime} from '../../src/modules/mcp/runtime.js'
-import {createMcpStdioClientFactory,resolveMcpWorkspaceRoot} from '../../src/modules/mcp/stdio-client.js'
+import {createMcpStdioClientFactory} from '../../src/modules/mcp/stdio-client.js'
 
 const owner='00000000-0000-4000-8000-000000000071'
 const server='00000000-0000-4000-8000-000000000073'
@@ -29,11 +26,7 @@ test('stdio MCP 经 Host 隔离进程工厂建立官方客户端，发现工具�
  }finally{await runtime.close()}
 })
 
-test('官方 MCP Client 通过 MXC 标准流收发 JSON-RPC，工作区解析拒绝符号链接逃逸',async()=>{
- const root=await mkdtemp(path.join(tmpdir(),'gugu-mcp-stdio-'))
- const workspacePath=path.join(root,owner,'workspace','default')
- await mkdir(workspacePath,{recursive:true})
- const workspace=await realpath(workspacePath)
+test('官方 MCP Client 通过隔离标准流收发 JSON-RPC，空闲后释放会话',async()=>{
  const stdout=new PassThrough(),stderr=new PassThrough()
  let closed=0
  let processClosed!:()=>void
@@ -53,9 +46,8 @@ test('官方 MCP Client 通过 MXC 标准流收发 JSON-RPC，工作区解析拒
  }})
  const factory=createMcpStdioClientFactory({
   idleSeconds:0.01,maxSessions:2,maxSessionsPerOwner:1,
-  resolveWorkspaceRoot:async()=>workspace,
   spawn:async request=>{
-   assert.deepEqual(request,{command:'node /opt/mcp/server.js',cwd:workspace,workspaceRoot:workspace})
+   assert.deepEqual(request,{command:'node /opt/mcp/server.js',owner})
    return {standardInput:input,standardOutput:stdout,standardError:stderr,async wait(){await processEnded;return {exitCode:0,timedOut:false}},kill(){closed++;input.end();stdout.end();stderr.end();processClosed()},dispose(){}}
   },
  })
@@ -67,10 +59,104 @@ test('官方 MCP Client 通过 MXC 标准流收发 JSON-RPC，工作区解析拒
   await new Promise(resolve=>setTimeout(resolve,30))
   assert.equal(client.isOpen(),false)
   assert.equal(closed,1)
-  assert.equal(await resolveMcpWorkspaceRoot(root,owner),workspace)
-  await rm(path.join(root,owner,'workspace'),{recursive:true,force:true})
-  await mkdir(path.join(root,'outside','default'),{recursive:true})
-  await symlink(path.join(root,'outside'),path.join(root,owner,'workspace'))
-  await assert.rejects(resolveMcpWorkspaceRoot(root,owner),/工作区路径无效/)
- }finally{await rm(root,{recursive:true,force:true})}
+ }finally{input.destroy();stdout.destroy();stderr.destroy()}
+})
+
+test('标准流握手超时和连接前关闭都回收子进程，释放同一用户的唯一名额', async () => {
+  let disposed = 0
+  const factory = createMcpStdioClientFactory({
+    maxSessions: 1,
+    async spawn() {
+      const { resolve, promise } = Promise.withResolvers<{ exitCode: number; timedOut: boolean }>()
+      return {
+        standardInput: new PassThrough(), standardOutput: new PassThrough(), standardError: new PassThrough(),
+        wait: () => promise, kill() { resolve({ exitCode: 1, timedOut: false }) }, dispose() { disposed++ },
+      }
+    },
+  })
+  const config = { owner, command: 'node server.cjs', timeoutSeconds: 0.05 }
+  const client = await factory(config)
+  await assert.rejects(client.connect(), /timeout/)
+  assert.equal(client.isOpen(), false)
+  await client.close()
+  const next = await factory(config)
+  await next.close()
+  assert.equal(disposed, 2)
+})
+
+const testRoot = process.env.GUGU_BUBBLEWRAP_TEST_ROOTFS
+test('真实 MCP stdio 在断网默认目录完成握手和调用，运行中撤权、启动失败与空闲都释放名额', {
+  skip: process.platform !== 'linux' || !testRoot, timeout: 25000,
+}, async () => {
+  const { mkdtemp, mkdir, rm, writeFile, symlink, rename } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { createServer } = await import('node:net')
+  const { once } = await import('node:events')
+  const { setTimeout: delay } = await import('node:timers/promises')
+  const { createMcpSandboxSpawner } = await import('../../src/modules/mcp/sandbox.js')
+  const storageRoot = await mkdtemp(join(tmpdir(), 'gugu-stdio-'))
+  const root = join(storageRoot, owner, 'workspace/default')
+  const service = createServer(socket => socket.end())
+  const clients: Awaited<ReturnType<ReturnType<typeof createMcpStdioClientFactory>>>[] = []
+  let allowed = true
+  const factory = createMcpStdioClientFactory({
+    spawn: createMcpSandboxSpawner({ storageRoot, rootfs: testRoot, authorize: async actor => allowed && actor === owner }),
+    maxSessions: 1, idleSeconds: 10,
+  })
+  const input = { owner, command: 'node server.cjs', timeoutSeconds: 5 }
+  try {
+    service.listen(0, '127.0.0.1')
+    await once(service, 'listening')
+    const address = service.address()
+    assert.ok(address && typeof address !== 'string')
+    await mkdir(root, { recursive: true })
+    await mkdir(join(root, '../other'))
+    await writeFile(join(root, '../other/private'), 'synthetic')
+    await writeFile(join(root, 'server.cjs'), `
+      const fs = require('node:fs')
+      require('node:readline').createInterface({ input: process.stdin }).on('line', async line => {
+        const { id, method } = JSON.parse(line)
+        if (id === undefined) return
+        console.error('合成诊断，不得进入协议流')
+        let result
+        if (method === 'initialize') result = { protocolVersion: '2025-03-26', capabilities: {tools:{}}, serverInfo: {name:'fixture',version:'1'} }
+        if (method === 'tools/list') result = {tools: [{name:'probe',inputSchema:{type:'object'}}]}
+        if (method === 'tools/call') {
+          const connected = await new Promise(resolve => {
+            const socket = require('node:net').connect(${address.port}, '127.0.0.1')
+            socket.once('connect', () => { socket.destroy(); resolve(true) })
+            socket.once('error', () => resolve(false))
+          })
+          const safe = !connected && process.cwd() === '/workspace/default'
+            && !fs.existsSync('../other/private') && !fs.existsSync('/personal/private')
+            && !fs.existsSync('/proc/self/fd/3/../other/private')
+            && !Object.keys(process.env).some(key => /proxy|GUGU_|SECRET/i.test(key))
+          result = {content:[{type:'text',text:safe?'isolated':'unexpected'}]}
+        }
+        console.log(JSON.stringify({ jsonrpc: '2.0', id, result }))
+      })
+    `)
+    await assert.rejects(factory({ ...input, owner: server }), /隔离运行能力不可用/)
+    const client = await factory(input)
+    clients.push(client)
+    await client.connect()
+    assert.equal((await client.listTools()).tools.length, 1)
+    assert.deepEqual((await client.callTool('probe', {} ) as { content: unknown }).content, [{ type: 'text', text: 'isolated' }])
+    allowed = false
+    for (let i = 0; i < 40 && client.isOpen(); i++) await delay(100)
+    assert.equal(client.isOpen(), false)
+    await assert.rejects(factory(input), /隔离运行能力不可用/)
+    allowed = true
+    const next = await factory(input)
+    clients.push(next)
+    await next.close()
+    await rename(root, root + '-backup')
+    await symlink(root + '-backup', root)
+    await assert.rejects(factory(input), /隔离运行能力不可用/)
+  } finally {
+    await Promise.all(clients.map(client => client.close()))
+    service.close()
+    await rm(storageRoot, { recursive: true, force: true })
+  }
 })

@@ -58,7 +58,7 @@ import type { createPostgresImAccess } from '../inbound/access.js'
 import type { ImReflectionService } from '../memory/contracts.js'
 import type { ImAttachmentScope } from '../inbound/attachments.js'
 import { createImSaveAttachmentTool } from './downloads.js'
-import { createImHarnessExecutorPorts } from './execute.js'
+import { createImHarnessExecutorPorts, type ImHarnessSandbox } from './execute.js'
 import { persistRunCompaction } from '../../../agent/chat/compact.js'
 import { createCanonicalHistoryWriter } from '../../../agent/chat/write.js'
 import { createProviderReasoningPersistence } from '../../../agent/run/reasoning/active.js'
@@ -105,6 +105,7 @@ export function imProductionProvider(options: Pick<ImProductionResourcesOptions,
 }
 
 export interface ImProductionResourcesOptions {
+  harnessSandbox?: ImHarnessSandbox
   filesystemAuthorizationEnabled?(): boolean
   pool: Pool; core: SqlDataRuntime; secretKey: string; storageRoot: string; promptRoot: string; redisUrl: string
   imOwnerTools?: ImOwnerToolFactory
@@ -456,7 +457,9 @@ export function createImProductionResources(options: ImProductionResourcesOption
     const ragContext = createPostgresImRagContextBuilder({ ...options, lease, actor, bot, selection,
       enabled: () => selection.contextPolicy.memoryEnabled && authorizeCurrent() })
     const delivery = await createImProductionDelivery(options, { identity, input: lease.input, route, actor, authorizeCurrent })
-    const executor = createImHarnessExecutorPorts({ pool: options.pool, db: options.core.db, storageRoot: options.storageRoot, identity, actor, authorize: authorizeCurrent, enabled: options.filesystemAuthorizationEnabled })
+    const executor = createImHarnessExecutorPorts({
+      sandbox: options.harnessSandbox, identity, actor, authorize: authorizeCurrent, enabled: options.filesystemAuthorizationEnabled,
+    })
     const readyRegistry = registry
     await services.refreshSkillIndex()
     const stableStyle = selection.contextPolicy.loadOwnerContext ? await services.source.data.loadStylePreferences(identity) : {}

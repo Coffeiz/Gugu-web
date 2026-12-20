@@ -33,8 +33,8 @@ function safeError(error:unknown):{last_error:string;errorKind:NonNullable<Runti
  if(/\b(401|403)\b/.test(text))return {last_error:'MCP server 认证失败，请检查凭据',errorKind:'auth'}
  if(/timeout|timed out|超时/i.test(text))return {last_error:'连接 MCP server 超时',errorKind:'timeout'}
  if(text.includes('超出单个 server 上限'))return {last_error:'MCP server 工具数量超出上限，请配置工具白名单后重试',errorKind:'configuration'}
- if(text.includes('stdio MCP 会话数已达上限'))return {last_error:'MCP stdio 会话数已达上限，请稍后重试',errorKind:'configuration'}
- if(text.includes('stdio MCP 隔离运行能力不可用'))return {last_error:'MCP stdio 隔离运行能力不可用',errorKind:'configuration'}
+ if(text.includes('MCP stdio 会话数已达上限'))return {last_error:'MCP stdio 会话数已达上限，请稍后重试',errorKind:'configuration'}
+ if(text.includes('MCP stdio 隔离运行能力不可用'))return {last_error:'MCP stdio 隔离运行能力不可用',errorKind:'configuration'}
  if(text.startsWith('MCP 缺少凭据值'))return {last_error:'MCP 缺少凭据值，请填写凭据后重试',errorKind:'configuration'}
  if(text.startsWith('MCP 凭据不得放入 URL'))return {last_error:'MCP 凭据不得放入 URL；请改用 Header 凭据槽位',errorKind:'configuration'}
  if(text.startsWith('MCP endpoint 无效'))return {last_error:'MCP endpoint 无效',errorKind:'configuration'}
@@ -106,7 +106,7 @@ export function createMcpRuntime(options:{
    let transport:ProviderTransport|undefined,client:RuntimeClient|undefined
    try{
     if(row.transport==='stdio'){
-     if(!row.command.trim()||!options.stdioClient)throw new Error('stdio MCP 隔离运行能力不可用')
+     if(!row.command.trim()||!options.stdioClient)throw new Error('MCP stdio 隔离运行能力不可用')
      client=await options.stdioClient({owner,command:row.command,timeoutSeconds:Math.max(1,Math.min(300,row.timeout_seconds))})
     }else{
      const endpoint=row.encrypted_endpoint?await options.decrypt.decrypt({ciphertext:row.encrypted_endpoint,nonce:row.endpoint_nonce,encryptedDataKey:row.encrypted_endpoint_key,keyVersion:row.endpoint_key_version}):row.endpoint

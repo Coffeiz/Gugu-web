@@ -1,5 +1,5 @@
 import { describe,expect,it,vi } from 'vitest'
-import { ExecutionError } from "../../../src/agent/executor/contracts.js"
+import { ExecutionError } from "@gugu/sandbox/contracts"
 import type {
 AgentRunnerPorts,
 ProviderEvent,

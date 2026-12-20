@@ -1,5 +1,5 @@
 
-import type { ExecutionRequest,ExecutionResult } from './executor/contracts.js'
+import type { ExecutionRequest,ExecutionResult } from '@gugu/sandbox/contracts'
 import type { AgentObservationPort } from './observation.js'
 import type { AgentRunLogPort } from './logging.js'
 import type { CanonicalRunContext } from './models.js'

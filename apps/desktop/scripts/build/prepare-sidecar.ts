@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { stripCoreLoopScope } from '../../../../scripts/release/strip-loopscope.ts'
 import { buildCore } from '../../../../packages/core/scripts/build.ts'
 import { buildDesktopAgentRuntime } from './build-agent-runtime.ts'
+import { prepareDesktopMxc } from './prepare-mxc.ts'
 import { prepareDesktopPty } from '../dev/prepare-pty.ts'
 import { packageSupportsTarget, pruneSidecarHost } from './prune-sidecar.ts'
 import { buildCoreSea } from './build-core-sea.ts'
@@ -127,6 +128,7 @@ async function prepareSidecar() {
     mkdirSync(dirname(destination), { recursive: true })
     cpSync(realpathSync(source), destination, { recursive: true, dereference: true })
   }
+  prepareDesktopMxc(host)
   prepareDesktopPty(join(host, 'package.json'))
   cpSync(join(root, 'LICENSE'), join(host, 'LICENSE'))
   mkdirSync(join(host, 'agent'), { recursive: true })

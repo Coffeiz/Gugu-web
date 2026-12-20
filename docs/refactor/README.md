@@ -16,6 +16,7 @@
 | [Node WebUI API 迁移清单](Gugu-2.0-Node-WebUI-API迁移清单.md) | 从 Python FastAPI 路由逐项追踪 Node method/path、回归位置和未迁移接口 |
 | [Python → Node 依赖迁移矩阵](Gugu-2.0-Python-to-Node-Dependency-Migration.md) | 依赖盘点、候选库和逐项验收门槛；不单独维护整体完成状态 |
 | [IM Gateway 迁移清单](Gugu-2.0-IM-Gateway迁移清单.md) | 四平台运行时、共享 IM/Agent 链路、消费者切换和分层验收 |
+| [共享沙盒包](../../packages/sandbox/README.md) | Web Host 的 Bubblewrap 执行、桌面 MXC 边界、安装和测试 |
 | [历史方案与验证记录](_archive/gugu-2.0/README.md) | 原多端/职责方案、Python 切片、Node 方案与桌面/MXC 实验，供追溯使用 |
 
 详细行为对照见[测试对照清单](../testing/node-core-parity.md)。这些记录只能说明对应提交的验证范围。当前实现的验收以共享包、Web Host 和桌面宿主的实际测试为准。

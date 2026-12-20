@@ -18,17 +18,18 @@ export interface ShellMountPlan {
 export async function executeBubblewrapShell(
   rootfs: string,
   mount: ShellMountPlan,
-  input: Pick<TerminalCommandInput, 'command' | 'timeout' | 'maxOutputChars'>,
-  authorization: boolean | { isolatedWorkspace: string },
+  input: Pick<TerminalCommandInput, 'command' | 'timeout' | 'maxOutputChars'> & { egressProxyUrl?: string; stopOnOutputLimit?: boolean },
+  authorization: 'readonly' | 'workspace' | 'confirmed' | { isolatedWorkspace: string },
   signal: AbortSignal,
   onOutput?: (stream: 'stdout' | 'stderr', text: string) => void,
 ) {
   try {
-    if (authorization === false && classifyShellCommandRisk(input.command) === 'dangerous')
+    // 独立工作区可按 Core 的白名单使用重定向，执行前仍须核对唯一目标挂载。
+    if (typeof authorization === 'string' && authorization !== 'confirmed' && classifyShellCommandRisk(input.command) === 'dangerous')
       throw new Error('危险命令未获得确认')
     const removal = parseShellTrash(input.command)
     if (removal) {
-      if (authorization !== true || !mount.trash) throw new Error('回收操作未获授权')
+      if (authorization !== 'confirmed' || !mount.trash) throw new Error('回收操作未获授权')
       try {
         const count = await mount.trash(removal, signal)
         return { ok: true, exitCode: 0, timedOut: false, stdout: count ? `已移入回收站：${count} 项\n` : '', stderr: '',
@@ -43,25 +44,23 @@ export async function executeBubblewrapShell(
     if (shellTrashPrefix.test(input.command.trim()))
       return { ok: false, exitCode: 1, timedOut: false, stdout: '', stderr: '请使用单条 rm 命令和明确的文件路径',
         cwd: mount.sandboxCwd, truncated: false }
-    const writableRoot = mount.sandboxMounts.find(entry => !entry.readonly
+    const writableRoot = authorization === 'readonly' ? undefined : mount.sandboxMounts.find(entry => !entry.readonly
       && isIsolatedWorkspaceWrite(input.command, mount.sandboxCwd, entry.target))?.target
-    let mounts = mount.sandboxMounts.map(entry => ({
+    const mounts = mount.sandboxMounts.map(entry => ({
       ...entry, readonly: entry.readonly || entry.target !== writableRoot,
     }))
     if (typeof authorization === 'object') {
       const root = authorization.isolatedWorkspace
-      if (!isIsolatedWorkspaceWrite(input.command, mount.sandboxCwd, root) || !/^\/workspace\/[A-Za-z0-9_-]+$/.test(root)
-        || (mount.sandboxCwd !== root && !mount.sandboxCwd.startsWith(`${root}/`))
-        || !mounts.some(entry => entry.target === root && !entry.readonly))
+      if (root !== writableRoot || !/^\/workspace\/[A-Za-z0-9_-]+$/.test(root)
+        || (mount.sandboxCwd !== root && !mount.sandboxCwd.startsWith(`${root}/`)))
         throw new Error('独立沙箱工作目录未授权')
-      mounts = mount.sandboxMounts.map(entry => entry.target === root ? entry : { ...entry, readonly: true })
     }
     const result = await runBubblewrapCommand({
-      rootfs, mounts, cwd: mount.sandboxCwd, command: input.command,
+      rootfs, mounts, cwd: mount.sandboxCwd, command: input.command, egressProxyUrl: input.egressProxyUrl,
     }, {
       timeoutMs: Math.ceil(input.timeout * 1000),
       outputBytes: Math.min(1_048_576, input.maxOutputChars * 4),
-      resourceScope: true,
+      stopOnOutputLimit: input.stopOnOutputLimit,
     }, signal, onOutput)
     const truncate = (value: string) => Array.from(value).slice(0, input.maxOutputChars).join('')
     const stdout = truncate(result.stdout), stderr = truncate(result.stderr)

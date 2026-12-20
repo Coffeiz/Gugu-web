@@ -28,7 +28,7 @@ test('缺少运行配置时停用请求返回明确冲突并且不创建配置',
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
 })
 
-test('停用 MXC Shell 原子关闭后续权限且保留无关配置', async () => {
+test('停用 Bubblewrap Shell 原子关闭后续权限且保留无关配置', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-sandbox-disable-'))
   const path = join(directory, 'config.override.json')
   await writeFile(path, JSON.stringify({ unrelated: { keep: true }, agent: { shell_enabled: true, shell_system_enabled: true, shell_dangerous_enabled: true }, sandbox: { enabled: true, network_profile: 'none' } }))
@@ -46,7 +46,7 @@ test('停用 MXC Shell 原子关闭后续权限且保留无关配置', async () 
         networkProfile: 'none',
       }
     },
-    async readiness() { return { supported: true, methods: ['bubblewrap'], checkAvailable: true, proxyEnforcement: false } },
+    async readiness() { return { supported: true, executionBackend: 'bubblewrap', checkAvailable: true, proxyEnforcement: false } },
   })
   try {
     const response = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/disable' })
@@ -79,7 +79,7 @@ test('生产 createApp 将停用路由置于真实 Admin guard 后', async () =>
         return { shellEnabled: false, shellDangerousEnabled: false, sandboxEnabled: false, sandboxReady: true,
           filesystemAuthorizationEnabled: true, networkProfile: 'none' }
       },
-      async readiness() { return { supported: true, methods: ['bubblewrap'], checkAvailable: true, proxyEnforcement: false } },
+      async readiness() { return { supported: true, executionBackend: 'bubblewrap', checkAvailable: true, proxyEnforcement: false } },
     },
   })
   try {

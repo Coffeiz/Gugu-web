@@ -76,7 +76,7 @@ export const useConfigStore = defineStore('config', () => {
       output_limit_bytes: 12288,
       persistent_quota_bytes: 536870912,
       ephemeral_quota_bytes: 1073741824,
-      network_profile: 'egress',
+      network_profile: 'none',
       egress_proxy_url: '',
     },
     filesync: {

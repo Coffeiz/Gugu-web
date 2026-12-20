@@ -8,8 +8,7 @@ import { posix } from 'node:path'
 import { createLocalFileTree, localEntryKind, readWorkspaceAgentInstructions } from '@gugu/fs/node'
 import { createWorkspaceFileReads, resolveFileDirectoryRoot, type FileDirectory } from '../../workspaces/files.js'
 import type { ShellTrashCommand } from '../shell/trash.js'
-import { constants } from 'node:fs'
-import { mkdir, open, type FileHandle } from 'node:fs/promises'
+import { pinSandboxDirectory } from '../../sandbox/directory.js'
 
 export { sandboxTarget } from '../../workspaces/roots.js'
 
@@ -30,24 +29,21 @@ export async function prepareTerminalMounts(root: string, owner: string, primary
   const segments = (tail === '.' && !absolute) || tail === '' ? [] : tail.split('/')
   if (segments.some(part => !part || part === '.' || part === '..' || part.includes('\\') || part.includes('\0')))
     throw new Error('终端工作目录无效')
-  const pinned: Array<Awaited<ReturnType<typeof pinTerminalDirectory>>> = []
+  const pinned: Array<Awaited<ReturnType<typeof pinSandboxDirectory>>> = []
   try {
-    const paths = new Map<string, string>()
-    const descriptors = new Map<string, number>()
+    const sandboxMounts = []
     for (const key of keys) {
-      const item = await pinTerminalDirectory(root, owner, key, initializeKeys.has(key))
-      pinned.push(item); paths.set(key, item.path)
-      descriptors.set(key, item.fd)
+      const item = await pinSandboxDirectory(root, owner, key, initializeKeys.has(key))
+      pinned.push(item)
+      sandboxMounts.push({ descriptor: item.fd, target: targets.get(key)!, readonly: !writableKeys.includes(key) })
     }
-    const directory = await pinTerminalDirectory(root, owner, [base, ...segments].join('/'))
+    const directory = await pinSandboxDirectory(root, owner, [base, ...segments].join('/'))
     pinned.push(directory)
     return {
       sandboxCwd: [target, ...segments].join('/'),
-      sandboxMounts: keys.map(key => ({ source: paths.get(key)!, descriptor: descriptors.get(key)!,
-        target: targets.get(key)!, readonly: !writableKeys.includes(key) })),
-      cwd: directory.path, readonlyPaths: readonlyKeys.filter(key => !writableKeys.includes(key)).map(key => paths.get(key)!),
-      readwritePaths: writableKeys.map(key => paths.get(key)!), environment: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
-      async close() { for (const item of pinned.reverse()) await item.close() } }
+      sandboxMounts,
+      async close() { await Promise.all(pinned.map(item => item.close())) },
+    }
   } catch (error) {
     for (const item of pinned.reverse()) await item.close().catch(() => {})
     throw error
@@ -92,19 +88,19 @@ export function createTerminalWorkspaceMounts<DB>(pool: Pick<Pool, 'connect' | '
       workspaceIds.set(key, directory.id)
     }
     const baseMount = await prepareTerminalMounts(storageRoot, owner, primary, readonly, [...new Set(writable)], cwd, initialize)
-    let skills: Awaited<ReturnType<typeof pinTerminalDirectory>> | undefined
+    let skills: Awaited<ReturnType<typeof pinSandboxDirectory>> | undefined
     try {
-      try { skills = await pinTerminalDirectory(storageRoot, owner, `${owner}/.agent/skills`) }
+      try { skills = await pinSandboxDirectory(storageRoot, owner, `${owner}/.agent/skills`) }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
       if (skills && baseMount.sandboxMounts.length >= 64) throw new Error('终端挂载数量超限')
     } catch (error) {
-      await baseMount.close()
+      await Promise.all([skills?.close(), baseMount.close()])
       throw error
     }
     const mount = {
       ...baseMount,
       sandboxMounts: skills ? [...baseMount.sandboxMounts,
-        { source: skills.path, descriptor: skills.fd, target: '/skills', readonly: true }] : baseMount.sandboxMounts,
+        { descriptor: skills.fd, target: '/skills', readonly: true }] : baseMount.sandboxMounts,
       async close() { try { await skills?.close() } finally { await baseMount.close() } },
     }
     const trashDirectory: FileDirectory = selected?.kind === 'directory' ? selected.directoryId
@@ -165,47 +161,13 @@ export function createTerminalWorkspaceMounts<DB>(pool: Pick<Pool, 'connect' | '
       const resolved = await resolvePrimary(owner, workspaceId)
       if (!resolved) return undefined
       let directory
-      try { directory = await pinTerminalDirectory(storageRoot, owner, resolved.primary) }
+      try { directory = await pinSandboxDirectory(storageRoot, owner, resolved.primary) }
       catch (error) {
         if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined
         throw error
       }
-      try { return await readWorkspaceAgentInstructions(directory.path) }
+      try { return await readWorkspaceAgentInstructions(`/proc/self/fd/${directory.fd}`) }
       finally { await directory.close() }
     },
   })
-}
-
-/** Linux 目录逐层以 NOFOLLOW 打开，返回的句柄必须保持到子进程退出。 */
-export async function pinTerminalDirectory(root: string, owner: string, key: string, initialize = false) {
-  const segments = key.split('/')
-  if (process.platform !== 'linux' || !/^[0-9a-f-]{36}$/i.test(owner) || segments[0] !== owner || segments.some(segment => !segment || segment === '.' || segment === '..' || segment.includes('\\') || segment.includes('\0')))
-    throw new Error('终端目录无效')
-  const handles: FileHandle[] = []
-  try {
-    let handle = await open(root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
-    handles.push(handle)
-    for (const segment of segments) {
-      const path = `/proc/self/fd/${handle.fd}/${segment}`
-      const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
-      try { handle = await open(path, flags) }
-      catch (error) {
-        if (!initialize || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-        // mkdir 与后续 open 锚定同一个父目录句柄，拒绝并发替换产生的符号链接。
-        try { await mkdir(path, { mode: 0o770 }) }
-        catch (mkdirError) { if ((mkdirError as NodeJS.ErrnoException).code !== 'EEXIST') throw mkdirError }
-        handle = await open(path, flags)
-      }
-      handles.push(handle)
-    }
-    let closed = false
-    return { fd: handle.fd, path: `/proc/${process.pid}/fd/${handle.fd}`, async close() {
-      if (closed) return
-      closed = true
-      for (const item of handles.reverse()) await item.close()
-    } }
-  } catch (error) {
-    for (const handle of handles.reverse()) await handle.close().catch(() => {})
-    throw error
-  }
 }

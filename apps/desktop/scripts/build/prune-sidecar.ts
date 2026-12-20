@@ -145,7 +145,6 @@ export function pruneSidecarHost(host, platform = process.platform, arch = proce
     const sdkArch = arch === 'arm64' ? 'arm64' : 'x64'
     const platformBinaries = {
       darwin: ['libmxc_ffi.dylib', 'mxc-exec-mac'],
-      linux: ['libmxc_ffi.so', 'lxc-exec'],
       win32: ['mxc_ffi.dll', 'wxc-exec.exe'],
     }
     for (const entry of readdirSync(mxcBin, { withFileTypes: true })) {

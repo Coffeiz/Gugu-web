@@ -6,12 +6,12 @@
   <template v-else>
     <div class="config-row config-row-switch">
       <div class="config-row-copy"><span>{{ t('adminSandbox.egress') }}</span><small>{{ egressHint }}</small></div>
-      <ToggleSwitch :model-value="status.network_profile === 'egress'" :disabled="!status.egress_available || egressSaving" :aria-label="t('adminSandbox.switchEgress')" @update:model-value="toggleEgress" />
+      <ToggleSwitch :model-value="status.network_profile === 'egress'" :disabled="(status.network_profile !== 'egress' && !status.egress_available) || egressSaving" :aria-label="t('adminSandbox.switchEgress')" @update:model-value="toggleEgress" />
     </div>
     <div class="egress-editor">
       <span class="egress-label">{{ t('adminSandbox.proxyAddress') }}</span>
       <div class="egress-input-row">
-        <input v-model="proxyDraft" class="egress-input" type="url" inputmode="url" placeholder="http://egress-proxy:3128" autocomplete="off" :aria-label="t('adminSandbox.proxyAddress')" />
+        <input v-model="proxyDraft" class="egress-input" type="url" inputmode="url" placeholder="http://127.0.0.1:3128" autocomplete="off" :aria-label="t('adminSandbox.proxyAddress')" />
         <ActionButton variant="secondary" fit :disabled="egressSaving" @click="saveEgressProxy">{{ egressSaving ? t('adminSandbox.saving') : t('adminSandbox.saveProxy') }}</ActionButton>
         <ActionButton variant="secondary" fit :disabled="egressTesting || !status.egress_proxy_configured" @click="validateEgressProxy">{{ egressTesting ? t('adminSandbox.check') : t('adminSandbox.validate') }}</ActionButton>
       </div>

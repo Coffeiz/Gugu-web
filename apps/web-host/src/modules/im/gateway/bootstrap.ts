@@ -92,6 +92,7 @@ export interface NodeImHostOptions {
   registerImSubagentParentBinder?(binder: ImSubagentParentBinder | undefined, wake?: () => void): void
   filesystemAuthorization?: Parameters<typeof createPostgresImControls>[0]['filesystemAuthorization']
   automaticModeEnabled?: boolean
+  harnessSandbox?: ImProductionResourcesOptions['harnessSandbox']
   imOwnerTools?: ImProductionResourcesOptions['imOwnerTools']
   onReflection?(service: ImReflectionService): void
   observation?: AgentObservationPort
@@ -240,6 +241,7 @@ export function createNodeImHostRuntime(options: NodeImHostOptions) {
         dispatch: dispatchMcp,
       } : undefined
       const production: Omit<ImProductionResourcesOptions, 'reflection'> = {
+        harnessSandbox: options.harnessSandbox,
         filesystemAuthorizationEnabled: () => options.filesystemAuthorization?.enabled() === true,
         pool: options.pool, core: options.core, secretKey: options.secretKey, storageRoot: options.storageRoot, promptRoot: options.promptRoot,
         redisUrl, publicAppUrl: options.publicAppUrl, environment, configOverridePath: configPath, access, model, memoryEnabled, voice, voiceCache, ownerSessions, retention:historyRetention, sender: connections.sender,

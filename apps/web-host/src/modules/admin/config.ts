@@ -26,6 +26,7 @@ const quotaBytes = z.number().int().min(64 * 1024 * 1024).max(Number.MAX_SAFE_IN
 const runtimeSandboxPatch = z.strictObject({
   ephemeral_quota_bytes: quotaBytes.optional(),
   persistent_quota_bytes: quotaBytes.optional(),
+  network_profile: z.enum(['none', 'egress']).optional(),
   direct_network_policy: sandboxNetworkPolicy.optional(),
 })
 
@@ -138,7 +139,7 @@ export function registerAdminConfigRoutes(app: FastifyInstance, options: AdminCo
       return reply.code(400).send({ detail: 'Gugu 2.0 自托管版只支持本地文件系统' })
     try {
       await updateConfigOverride(options.path, clean, createPosixConfigFileLock(), { allowCreate: true })
-      const restartRequired = Object.keys(clean).some(key => key !== 'agent')
+      const restartRequired = Object.keys(clean).some(key => key !== 'agent' && !(key === 'sandbox' && Object.keys(object(clean.sandbox)).every(field => field === 'network_profile')))
       return { ok: true, restart_required: restartRequired,
         detail: restartRequired ? '配置已保存，重启 Node Host 后生效' : '配置已保存' }
     } catch {

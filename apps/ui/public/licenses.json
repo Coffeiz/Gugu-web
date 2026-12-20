@@ -10,6 +10,7 @@
         "packages/charts/package.json",
         "packages/database/package.json",
         "packages/email/package.json",
+        "packages/updater/package.json",
         "pnpm-lock.yaml"
       ],
       "dependencies": [
@@ -1996,7 +1997,7 @@
         },
         {
           "name": "dompurify",
-          "version": "3.4.17",
+          "version": "3.5.1",
           "license": "(MPL-2.0 OR Apache-2.0)",
           "homepage": "https://github.com/cure53/DOMPurify",
           "repository": "git://github.com/cure53/DOMPurify.git"
@@ -2122,7 +2123,7 @@
         },
         {
           "name": "follow-redirects",
-          "version": "1.16.1",
+          "version": "1.16.3",
           "license": "MIT",
           "homepage": "https://github.com/follow-redirects/follow-redirects",
           "repository": "git+ssh://git@github.com/follow-redirects/follow-redirects.git"
@@ -3377,6 +3378,7 @@
         "@gugu/auth",
         "@gugu/charts",
         "@gugu/email",
+        "@gugu/updater",
         "@lezer/highlight",
         "@mermaid-js/mermaid-zenuml",
         "@phosphor-icons/vue",
@@ -3440,6 +3442,7 @@
         "packages/scheduler/package.json",
         "packages/search/package.json",
         "packages/sync/package.json",
+        "packages/updater/package.json",
         "packages/users/package.json",
         "pnpm-lock.yaml"
       ],
@@ -3767,13 +3770,6 @@
           "repository": "https://github.com/adobe/react-spectrum"
         },
         {
-          "name": "@isaacs/fs-minipass",
-          "version": "4.0.1",
-          "license": "ISC",
-          "homepage": "",
-          "repository": "https://github.com/npm/fs-minipass.git"
-        },
-        {
           "name": "@jridgewell/gen-mapping",
           "version": "0.4.0-beta.0",
           "license": "MIT",
@@ -3800,13 +3796,6 @@
           "license": "MIT",
           "homepage": "https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping",
           "repository": "git+https://github.com/jridgewell/sourcemaps.git"
-        },
-        {
-          "name": "@koromix/koffi-darwin-arm64",
-          "version": "3.3.8",
-          "license": "MIT",
-          "homepage": "https://koffi.dev/",
-          "repository": "https://github.com/Koromix/koffi"
         },
         {
           "name": "@larksuiteoapi/node-sdk",
@@ -3842,13 +3831,6 @@
           "license": "MIT",
           "homepage": "https://github.com/mermaid-js/mermaid/tree/develop/packages/mermaid/parser/#readme",
           "repository": "https://github.com/mermaid-js/mermaid.git"
-        },
-        {
-          "name": "@microsoft/mxc-sdk",
-          "version": "1.3.0",
-          "license": "MIT",
-          "homepage": "",
-          "repository": ""
         },
         {
           "name": "@modelcontextprotocol/client",
@@ -4537,13 +4519,6 @@
           "repository": "git://github.com/Chevrotain/chevrotain.git"
         },
         {
-          "name": "chownr",
-          "version": "3.0.0",
-          "license": "BlueOak-1.0.0",
-          "homepage": "",
-          "repository": "git://github.com/isaacs/chownr.git"
-        },
-        {
           "name": "class-variance-authority",
           "version": "0.7.1",
           "license": "Apache-2.0",
@@ -4643,7 +4618,7 @@
         },
         {
           "name": "cross-spawn",
-          "version": "7.0.6",
+          "version": "7.1.2",
           "license": "MIT",
           "homepage": "https://github.com/moxystudio/node-cross-spawn",
           "repository": "git@github.com:moxystudio/node-cross-spawn.git"
@@ -4979,7 +4954,7 @@
         },
         {
           "name": "dompurify",
-          "version": "3.4.17",
+          "version": "3.5.1",
           "license": "(MPL-2.0 OR Apache-2.0)",
           "homepage": "https://github.com/cure53/DOMPurify",
           "repository": "git://github.com/cure53/DOMPurify.git"
@@ -5196,7 +5171,7 @@
         },
         {
           "name": "follow-redirects",
-          "version": "1.16.1",
+          "version": "1.16.3",
           "license": "MIT",
           "homepage": "https://github.com/follow-redirects/follow-redirects",
           "repository": "git+ssh://git@github.com/follow-redirects/follow-redirects.git"
@@ -5538,13 +5513,6 @@
           "repository": "github:fabiospampinato/khroma"
         },
         {
-          "name": "koffi",
-          "version": "3.3.8",
-          "license": "MIT",
-          "homepage": "https://koffi.dev/",
-          "repository": "https://github.com/Koromix/koffi"
-        },
-        {
           "name": "kysely",
           "version": "0.29.8",
           "license": "MIT",
@@ -5734,25 +5702,11 @@
           "repository": "https://github.com/isaacs/minipass"
         },
         {
-          "name": "minizlib",
-          "version": "3.1.0",
-          "license": "MIT",
-          "homepage": "",
-          "repository": "git+https://github.com/isaacs/minizlib.git"
-        },
-        {
           "name": "ms",
           "version": "2.1.3",
           "license": "MIT",
           "homepage": "",
           "repository": "vercel/ms"
-        },
-        {
-          "name": "node-addon-api",
-          "version": "7.1.1",
-          "license": "MIT",
-          "homepage": "https://github.com/nodejs/node-addon-api",
-          "repository": "git://github.com/nodejs/node-addon-api.git"
         },
         {
           "name": "node-addon-api",
@@ -5767,13 +5721,6 @@
           "license": "MIT",
           "homepage": "",
           "repository": "https://github.com/broofa/node-int64"
-        },
-        {
-          "name": "node-pty",
-          "version": "1.1.0",
-          "license": "MIT",
-          "homepage": "https://github.com/microsoft/node-pty",
-          "repository": "git://github.com/microsoft/node-pty.git"
         },
         {
           "name": "node-releases",
@@ -6252,13 +6199,6 @@
           "repository": "git+https://github.com/npm/node-semver.git"
         },
         {
-          "name": "semver",
-          "version": "7.8.6",
-          "license": "ISC",
-          "homepage": "",
-          "repository": "git+https://github.com/npm/node-semver.git"
-        },
-        {
           "name": "set-cookie-parser",
           "version": "3.2.2",
           "license": "MIT",
@@ -6421,10 +6361,10 @@
         },
         {
           "name": "tar",
-          "version": "7.5.23",
+          "version": "8.1.8",
           "license": "BlueOak-1.0.0",
           "homepage": "",
-          "repository": "https://github.com/isaacs/node-tar.git"
+          "repository": "git+https://github.com/isaacs/node-tar.git"
         },
         {
           "name": "thread-stream",
@@ -6568,7 +6508,7 @@
         },
         {
           "name": "ws",
-          "version": "8.22.0",
+          "version": "8.23.2",
           "license": "MIT",
           "homepage": "https://github.com/websockets/ws",
           "repository": "git+https://github.com/websockets/ws.git"
@@ -6602,13 +6542,6 @@
           "repository": "git://github.com/Raynos/xtend.git"
         },
         {
-          "name": "yallist",
-          "version": "5.0.0",
-          "license": "BlueOak-1.0.0",
-          "homepage": "",
-          "repository": "git+https://github.com/isaacs/yallist.git"
-        },
-        {
           "name": "yaml",
           "version": "2.9.1",
           "license": "ISC",
@@ -6639,6 +6572,7 @@
         "@gugu/scheduler",
         "@gugu/search",
         "@gugu/sync",
+        "@gugu/updater",
         "@gugu/users",
         "@larksuiteoapi/node-sdk",
         "@modelcontextprotocol/client",

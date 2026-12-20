@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { PassThrough } from 'node:stream'
 import test from 'node:test'
 import { createTerminalPtyManager } from '../../src/modules/terminals/pty/manager.js'
-import type { MxcPtyBridge, MxcPtyHandle, MxcPtyLaunchSpec } from '@gugu/sandbox/pty'
+import type { PtyBridge, PtyHandle, PtyLaunchSpec } from '@gugu/sandbox/contracts'
 
 function fixture() {
   const streams = new Map<string, PassThrough>()
   const closed: string[] = []
   const writes: Buffer[] = []
-  const bridge: MxcPtyBridge = {
-    async open(spec: MxcPtyLaunchSpec): Promise<MxcPtyHandle> {
+  const bridge: PtyBridge = {
+    async open(spec: PtyLaunchSpec): Promise<PtyHandle> {
       const output = new PassThrough()
       streams.set(spec.terminalId, output)
       return {
@@ -26,10 +26,9 @@ function fixture() {
   return { manager: createTerminalPtyManager({ bridge, detachedTtlMs: 100, now: () => 1000 }), streams, closed, writes }
 }
 
-const spec: MxcPtyLaunchSpec = {
-  terminalId: 'term-1', root: '/srv/synthetic/user', readwritePaths: ['/srv/synthetic/user'],
-  readonlyPaths: [], networkProfile: 'none', cols: 120, rows: 32,
-  environment: { PATH: '/usr/bin:/bin' },
+const spec: PtyLaunchSpec = {
+  terminalId: 'term-1', sandboxCwd: '/workspace', networkProfile: 'none', cols: 120, rows: 32,
+  sandboxMounts: [{ descriptor: 11, target: '/workspace', readonly: true }],
 }
 
 test('工作区撤权等待启动中的目标 PTY 退出，重复清理不影响其他终端', async () => {
@@ -93,11 +92,11 @@ test('detaching a closed WebSocket wakes its output reader and releases queued c
   await state.manager.closeAll()
 })
 
-test('MXC 关闭失败时保留 PTY 句柄以便安全重试', async () => {
+test('Bubblewrap 关闭失败时保留 PTY 句柄以便安全重试', async () => {
   const output = new PassThrough()
   let failClose = true
-  const bridge: MxcPtyBridge = {
-    async open(spec: MxcPtyLaunchSpec): Promise<MxcPtyHandle> {
+  const bridge: PtyBridge = {
+    async open(spec: PtyLaunchSpec): Promise<PtyHandle> {
       return {
         pid: 78, sandboxId: `${spec.terminalId}:78`, async write() {}, async resize() {}, async signal() {},
         async close() {

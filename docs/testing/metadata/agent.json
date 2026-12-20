@@ -395,7 +395,7 @@
     "domain": "security",
     "layer": "L1",
     "owner": "packages/core/src/agent",
-    "productionEntry": "packages/core/src/agent/executor/executor.ts",
+    "productionEntry": "packages/sandbox/src/executor.ts",
     "keyBehavior": "可信Run身份、每调用授权、Executor确认和隔离、未知副作用不重放、取消和错误脱敏",
     "ci": "core-node"
   },

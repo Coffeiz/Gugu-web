@@ -67,7 +67,7 @@
     "domain": "security",
     "layer": "L1",
     "owner": "gugu-core",
-    "productionEntry": "packages/core/src/agent/executor",
+    "productionEntry": "packages/sandbox/src",
     "keyBehavior": "授权绑定/确认门、禁止降级或重放、原生取消与输出限制、错误脱敏",
     "ci": "core-node"
   },

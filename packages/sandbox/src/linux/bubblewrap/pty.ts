@@ -1,59 +1,41 @@
+import { watchSandboxAuthorization } from './authorization.js'
 import { once } from 'node:events'
 import { Writable } from 'node:stream'
-import { type BubblewrapMount } from './bubblewrap.js'
-import type { PtyHandle } from '../../contracts.js'
+import type { PtyBridge, PtyHandle, PtyLaunchSpec } from '../../contracts.js'
 import { spawnBubblewrap } from './resource-scope.js'
 
-export interface BubblewrapPtySpec {
-  terminalId: string
-  sandboxCwd?: string
-  sandboxMounts?: readonly BubblewrapMount[]
-  cols: number
-  rows: number
-  networkProfile: 'none' | 'egress'
-  release?: () => Promise<void>
-  timeoutMs?: number
-  authorizeRunning?(): Promise<boolean>
-}
-
-export function createBubblewrapPtyBridge(rootfs?: string) {
+export function createBubblewrapPtyBridge(rootfs?: string): PtyBridge {
   return {
-    async open(spec: BubblewrapPtySpec): Promise<PtyHandle> {
+    async open(spec: PtyLaunchSpec): Promise<PtyHandle> {
       if (process.platform !== 'linux' || process.getuid?.() === 0 || !rootfs || !spec.sandboxCwd
-        || !spec.sandboxMounts || spec.networkProfile !== 'none')
-        throw new Error('无可用的断网 Bubblewrap PTY')
+        || !spec.sandboxMounts || (spec.networkProfile !== 'none' && !(spec.networkProfile === 'egress' && spec.egressProxyUrl)))
+        throw new Error('无可用的 Bubblewrap PTY')
       if (spec.authorizeRunning && !await spec.authorizeRunning())
         throw new Error('PTY 授权已失效')
-      const pty = spawnBubblewrap({
+      const { child: pty, terminate } = await spawnBubblewrap({
         rootfs, mounts: spec.sandboxMounts, cwd: spec.sandboxCwd, command: 'bash', interactive: true,
-      }, true, [String(spec.rows), String(spec.cols)])
+        egressProxyUrl: spec.networkProfile === 'egress' ? spec.egressProxyUrl : undefined,
+      }, [String(spec.rows), String(spec.cols)])
       const input = pty.stdin!, output = pty.stdout!, control = pty.stdio[3]
       if (!(control instanceof Writable)) {
         pty.kill('SIGKILL')
         throw new Error('PTY 控制管道不可用')
       }
-      for (const stream of [input, control]) stream.on('error', () => pty.kill('SIGKILL'))
+      for (const stream of [input, control]) stream.on('error', terminate)
       let ended = false
       const done = new Promise<void>(resolve => {
         const finish = () => {
           ended = true
           clearTimeout(timer)
-          if (recheck) clearInterval(recheck)
+          stopWatching?.()
           resolve()
         }
         // 取消时客户端可能已停止读取输出，不能等待管道排空才确认进程退出。
         pty.once('exit', finish)
         pty.once('error', finish)
       })
-      const terminate = () => { if (!ended) pty.kill('SIGKILL') }
       const timer = setTimeout(terminate, spec.timeoutMs ?? 900_000)
-      let checking = false
-      const recheck = spec.authorizeRunning && setInterval(() => {
-        if (checking || ended) return
-        checking = true
-        void spec.authorizeRunning!().then(allowed => { if (!allowed) terminate() }, terminate)
-          .finally(() => { checking = false })
-      }, 1000)
+      const stopWatching = spec.authorizeRunning && watchSandboxAuthorization(spec.authorizeRunning, terminate)
       try { await once(pty, 'spawn') }
       catch {
         await done

@@ -41,6 +41,10 @@ test('Admin 保存策略草稿，未装配宿主网络时实际执行保持断�
     assert.equal((await patch({ ephemeral_quota_bytes: quota, direct_network_policy: { mode: 'invalid' } })).statusCode, 422)
     assert.equal(JSON.parse(await readFile(path, 'utf8')).sandbox.ephemeral_quota_bytes, undefined)
     assert.equal((await patch({ ephemeral_quota_bytes: quota, direct_network_policy: configured })).statusCode, 200)
+    assert.equal((await patch({ network_profile: 'direct' })).statusCode, 422)
+    assert.equal((await patch({ network_profile: 'egress' })).statusCode, 200)
+    assert.equal(JSON.parse(await readFile(path, 'utf8')).sandbox.network_profile, 'egress')
+    assert.equal((await patch({ network_profile: 'none' })).statusCode, 200)
     assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), {
       sandbox: { network_profile: 'none', direct_network_policy: configured, ephemeral_quota_bytes: quota },
       agent: { shell_enabled: true },

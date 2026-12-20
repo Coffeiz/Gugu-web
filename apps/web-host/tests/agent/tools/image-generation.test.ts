@@ -59,7 +59,7 @@ test('WebHost 生图优先使用启用的个人凭据，否则使用服务器默
       async mount() {
         const descriptor = await open(root, 'r')
         return { sandboxCwd: '/workspace', sandboxMounts: [
-          { descriptor: descriptor.fd, target: '/workspace', source: root, readonly: true },
+          { descriptor: descriptor.fd, target: '/workspace', readonly: true },
         ], async close() { mountClosed = true; await descriptor.close() } }
       },
       async download() { throw new Error('跨会话附件不可读取') },

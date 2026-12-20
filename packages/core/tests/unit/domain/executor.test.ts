@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
-import { executionPolicy } from '../../../src/agent/executor/policy.js'
+import { executionPolicy } from '@gugu/sandbox/policy'
 import { MxcExecutor } from '@gugu/sandbox/mxc'
-import { Executor } from '../../../src/agent/executor/platform.js'
+import { Executor } from '@gugu/sandbox/executor'
 import type {
   ExecutionGrant,
   ExecutionRequest,
-} from '../../../src/agent/executor/contracts.js'
+} from '@gugu/sandbox/contracts'
 
 function fixture() {
   const request: ExecutionRequest = {

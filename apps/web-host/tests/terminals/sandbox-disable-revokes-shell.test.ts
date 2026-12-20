@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createTerminalShellExecution } from '../../src/modules/terminals/shell/command.js'
 import { createTerminalRuntimeSettingsReader } from '../../src/modules/terminals/settings.js'
-import { createSandboxRuntimeUpdater } from '../../src/modules/admin/sandbox.js'
+import { createSandboxRuntimeUpdater, createSandboxEgressConfigUpdater } from '../../src/modules/admin/sandbox.js'
 
-test('原子停用配置经真实运行设置读取后，中止已运行 MXC 命令', async () => {
+for (const network of ['none', 'egress'] as const) test(`停用沙盒或撤销代理中止运行中的命令（${network}）`, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gugu-shell-revoke-'))
   const path = join(directory, 'config.override.json')
-  await writeFile(path, JSON.stringify({ agent: { shell_enabled: true, shell_dangerous_enabled: false }, sandbox: { enabled: true, network_profile: 'none' } }))
-  const readSettings = createTerminalRuntimeSettingsReader(path, {}, async () => ({ supported: true }))
+  await writeFile(path, JSON.stringify({ agent: { shell_enabled: true, shell_dangerous_enabled: false }, sandbox: { enabled: true, network_profile: network, egress_proxy_url: 'http://127.0.0.1:3128' } }))
+  const readSettings = createTerminalRuntimeSettingsReader(path, {}, async () => ({ supported: true, proxyEnforcement: true }))
   let markStarted!: () => void
   let aborted = false
   const started = new Promise<void>(resolve => { markStarted = resolve })
@@ -19,7 +19,7 @@ test('原子停用配置经真实运行设置读取后，中止已运行 MXC 命
     async read() {
       const settings = await readSettings()
       return {
-        sessionId: null, workspaceId: null,
+        sessionId: null, workspaceId: null, networkProfile: settings.networkProfile, egressProxyUrl: settings.egressProxyUrl,
         facts: {
           adminEnabled: settings.shellEnabled, adminDangerousEnabled: settings.shellDangerousEnabled,
           sandboxEnabled: settings.sandboxEnabled, sandboxReady: settings.sandboxReady,
@@ -40,10 +40,11 @@ test('原子停用配置经真实运行设置读取后，中止已运行 MXC 命
 
   try {
     const pending = execution('owner-a', 'terminal-a', 'request-a', {
-      command: 'pwd', cwd: '.', timeout: 30, maxOutputChars: 100, network: 'none',
+      command: 'pwd', cwd: '.', timeout: 30, maxOutputChars: 100, network,
     }, new AbortController().signal)
     await started
-    await createSandboxRuntimeUpdater(path)(false)
+    if (network === 'none') await createSandboxRuntimeUpdater(path)(false)
+    else await createSandboxEgressConfigUpdater(path)('')
     const result = await pending
     assert.equal(aborted, true)
     assert.equal(result.stderr, 'Shell 权限已变更，命令已中止')

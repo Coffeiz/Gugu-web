@@ -8,6 +8,7 @@
     "packages/charts/package.json",
     "packages/database/package.json",
     "packages/email/package.json",
+    "packages/updater/package.json",
     "pnpm-lock.yaml"
   ],
   "dependencies": [
@@ -1994,7 +1995,7 @@
     },
     {
       "name": "dompurify",
-      "version": "3.4.17",
+      "version": "3.5.1",
       "license": "(MPL-2.0 OR Apache-2.0)",
       "homepage": "https://github.com/cure53/DOMPurify",
       "repository": "git://github.com/cure53/DOMPurify.git"
@@ -2120,7 +2121,7 @@
     },
     {
       "name": "follow-redirects",
-      "version": "1.16.1",
+      "version": "1.16.3",
       "license": "MIT",
       "homepage": "https://github.com/follow-redirects/follow-redirects",
       "repository": "git+ssh://git@github.com/follow-redirects/follow-redirects.git"
@@ -3375,6 +3376,7 @@
     "@gugu/auth",
     "@gugu/charts",
     "@gugu/email",
+    "@gugu/updater",
     "@lezer/highlight",
     "@mermaid-js/mermaid-zenuml",
     "@phosphor-icons/vue",

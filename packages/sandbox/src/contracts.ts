@@ -1,5 +1,3 @@
-
-
 export interface ExecutionRequest {
   id: string
   command: string
@@ -49,6 +47,29 @@ export interface ExecutionService {
     onOutput?: (stream: 'stdout' | 'stderr', chunk: Uint8Array) => void,
   ): Promise<ExecutionResult>
 }
+export interface SandboxMount {
+  readonly descriptor: number
+  readonly target: string
+  readonly readonly: boolean
+}
+
+export interface PtyLaunchSpec {
+  readonly terminalId: string
+  readonly sandboxCwd: string
+  readonly sandboxMounts: readonly SandboxMount[]
+  readonly timeoutMs?: number
+  authorizeRunning?(): Promise<boolean>
+  readonly networkProfile: 'none' | 'egress'
+  readonly egressProxyUrl?: string
+  readonly cols: number
+  readonly rows: number
+  readonly release?: () => Promise<void>
+}
+
+export interface PtyBridge {
+  open(spec: PtyLaunchSpec): Promise<PtyHandle>
+}
+
 export interface PtyHandle {
   readonly pid: number
   readonly sandboxId: string

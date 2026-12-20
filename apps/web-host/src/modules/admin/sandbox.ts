@@ -1,23 +1,19 @@
 import type { FastifyInstance,preHandlerHookHandler } from 'fastify'
 
-import type { MxcDiagnostics } from '@gugu/sandbox/platform'
-
-
-
 import { MissingConfigOverrideError, mutateConfigOverride,type ConfigOverrideLock } from '../../adapters/config/config-override-file.js'
 
 import { createPosixConfigFileLock } from '../../adapters/config/posix-config-lock.js'
 
+import { normalizeSandboxProxyUrl } from '@gugu/sandbox/linux/command'
 
+type ShellRuntimeDiagnostics = SandboxReadiness & {
+  executionBackend: 'bubblewrap'
+  checkAvailable: boolean
+  checks?: Record<string, boolean>
+  ptySupported?: boolean
+}
 
-
-import { normalizeMxcEgressProxyUrl } from '../terminals/sandbox/proxy.js'
-
-
-
-type ShellRuntimeDiagnostics = MxcDiagnostics & { executionBackend?: 'bubblewrap'; checks?: Record<string, boolean>; ptySupported?: boolean }
-
-type SandboxDisableSettings = {
+type SandboxSettings = {
   shellEnabled: boolean
   shellDangerousEnabled: boolean
   sandboxEnabled: boolean
@@ -33,7 +29,7 @@ export interface SandboxDisableRouteOptions {
   requireAdmin: preHandlerHookHandler
   updateDisabled(): Promise<void>
   publishTerminalRefresh(): Promise<void>
-  readSettings(): Promise<SandboxDisableSettings>
+  readSettings(): Promise<SandboxSettings>
   readiness(): Promise<ShellRuntimeDiagnostics>
 }
 
@@ -53,23 +49,11 @@ export function registerSandboxDisableRoute(app: FastifyInstance, options: Sandb
   })
 }
 
-type SandboxEnableSettings = {
-  sandboxEnabled: boolean
-  ptyReady?: boolean
-  sandboxReady: boolean
-  sandboxReason?: string
-  networkProfile: 'none' | 'egress'
-  egressProxyUrl?: string
-  egressProxyError?: string
-  shellEnabled: boolean
-  shellDangerousEnabled: boolean
-}
-
 export interface SandboxEnableRouteOptions {
   requireAdmin: preHandlerHookHandler
   updateEnabled(enabled: boolean): Promise<void>
   publishTerminalRefresh(): Promise<void>
-  readSettings(): Promise<SandboxEnableSettings>
+  readSettings(): Promise<SandboxSettings>
   readiness(): Promise<ShellRuntimeDiagnostics>
 }
 
@@ -110,7 +94,7 @@ type SandboxNetworkSettings = {
   egressProxyUrl?: string
   egressProxyError?: string
 }
-type MxcReadiness = { supported: boolean; reason?: string; proxyEnforcement?: boolean; proxyEnforcementReason?: string }
+type SandboxReadiness = { supported: boolean; reason?: string; proxyEnforcement?: boolean; proxyEnforcementReason?: string }
 
 /** The update is atomic and preserves every unrelated user override section. */
 export function createSandboxEgressConfigUpdater(path: string, lock: ConfigOverrideLock = createPosixConfigFileLock()) {
@@ -133,15 +117,15 @@ function parseProxy(value: unknown): string | null {
   if (Object.keys(body).some(key => key !== 'proxy_url') || typeof body.proxy_url !== 'string' || body.proxy_url.length > 2048) return null
   const raw = body.proxy_url.trim()
   if (!raw) return ''
-  try { return normalizeMxcEgressProxyUrl(raw) ?? '' } catch { return null }
+  try { return normalizeSandboxProxyUrl(raw) ?? '' } catch { return null }
 }
 
-function status(settings: SandboxNetworkSettings, readiness: MxcReadiness) {
+function status(settings: SandboxNetworkSettings, readiness: SandboxReadiness) {
   const configured = Boolean(settings.egressProxyUrl)
   const error = settings.egressProxyError
     ?? (!configured ? '尚未配置本机回环 HTTP(S) 代理'
-      : !readiness.supported ? readiness.reason || 'MXC 执行平台不可用'
-        : readiness.proxyEnforcement !== true ? readiness.proxyEnforcementReason || 'MXC 代理专用出站未就绪' : undefined)
+      : !readiness.supported ? readiness.reason || 'Bubblewrap 执行平台不可用'
+        : readiness.proxyEnforcement !== true ? readiness.proxyEnforcementReason || 'Bubblewrap 代理专用出站未就绪' : undefined)
   return {
     network_profile: settings.networkProfile,
     egress_proxy_configured: configured,
@@ -157,10 +141,10 @@ export interface SandboxEgressRouteOptions {
   requireAdmin: preHandlerHookHandler
   updateProxy(proxyUrl: string): Promise<void>
   readSettings(): Promise<SandboxNetworkSettings>
-  readiness(): Promise<MxcReadiness>
+  readiness(): Promise<SandboxReadiness>
 }
 
-/** 管理员只保存代理地址并检查本地 MXC 能力，不发起外网探测。 */
+/** 管理员只保存代理地址并检查本地 Bubblewrap 能力，不发起外网探测。 */
 export function registerSandboxEgressRoutes(app: FastifyInstance, options: SandboxEgressRouteOptions): void {
   app.post('/api/v1/admin/sandbox/egress/config', { preHandler: options.requireAdmin }, async (request, reply) => {
     const proxyUrl = parseProxy(request.body)
@@ -176,68 +160,42 @@ export function registerSandboxEgressRoutes(app: FastifyInstance, options: Sandb
     if (!current.egress_available) return reply.code(409).send({ detail: current.egress_config_error })
     return {
       ok: true,
-      message: '配置有效；MXC 将保持默认拒绝出站并只使用已配置的本机代理。实际代理连通性在命令执行时验证。',
-      network_name: 'mxc-bubblewrap',
+      message: '隔离通道已就绪。实际代理连通性在命令执行时验证。',
+      network_name: 'bubblewrap',
       proxy_configured: true,
     }
   })
 }
 
-type SandboxStatusSettings = {
-  shellEnabled: boolean
-  shellDangerousEnabled: boolean
-  sandboxEnabled: boolean
-  ptyReady?: boolean
-  sandboxReady: boolean
-  sandboxReason?: string
-  networkProfile: 'none' | 'egress'
-  egressProxyUrl?: string
-  egressProxyError?: string
-}
-
 export interface SandboxStatusRouteOptions {
   requireAdmin: preHandlerHookHandler
-  readSettings(): Promise<SandboxStatusSettings>
+  readSettings(): Promise<SandboxSettings>
   readiness(): Promise<ShellRuntimeDiagnostics>
 }
 
-export function projectSandboxStatus(settings: SandboxStatusSettings, runtime: ShellRuntimeDiagnostics) {
-  const direct = runtime.executionBackend === 'bubblewrap'
-  const egressProxyConfigured = Boolean(settings.egressProxyUrl)
-  const egressNetworkReady = !direct && runtime.proxyEnforcement === true
-  const egressConfigError = settings.egressProxyError
-    ?? (settings.networkProfile === 'egress' && direct ? '当前 Bubblewrap 后端仅支持断网执行，请将网络策略切换为断网'
-      : settings.networkProfile === 'egress' && !egressProxyConfigured ? '尚未配置本机回环 HTTP(S) 代理'
-      : settings.networkProfile === 'egress' && !egressNetworkReady
-        ? runtime.proxyEnforcementReason ?? runtime.reason ?? 'MXC 代理专用出站未就绪'
-        : null)
-  const egressAvailable = !direct && (settings.networkProfile !== 'egress' || (egressProxyConfigured && egressNetworkReady && !egressConfigError))
+export function projectSandboxStatus(settings: SandboxSettings, runtime: ShellRuntimeDiagnostics) {
+  const network = status(settings, runtime)
+  const { egress_available: egressAvailable, egress_config_error: egressConfigError } = network
   const state = !runtime.supported && !runtime.ptySupported ? 'runtime_unavailable'
     : settings.networkProfile === 'egress' && !egressAvailable ? 'egress_unready'
       : !settings.sandboxEnabled ? 'disabled' : 'ready'
-  const message = state === 'runtime_unavailable' ? runtime.reason ?? (direct ? 'Bubblewrap 执行环境不可用' : 'MXC 执行环境不可用')
-    : state === 'egress_unready' ? egressConfigError ?? 'MXC 代理专用出站未就绪'
+  const message = state === 'runtime_unavailable' ? runtime.reason ?? 'Bubblewrap 执行环境不可用'
+    : state === 'egress_unready' ? egressConfigError ?? 'Bubblewrap 代理专用出站未就绪'
       : state === 'disabled' ? 'Shell 沙盒已关闭'
-        : direct ? 'Bubblewrap 执行环境已就绪' : 'MXC Bubblewrap 执行环境已就绪'
+        : 'Bubblewrap 执行环境已就绪'
   return {
     enabled: settings.sandboxEnabled,
     sandbox_ready: settings.sandboxReady,
     shell_enabled: settings.shellEnabled,
     shell_dangerous_enabled: settings.shellDangerousEnabled,
     runtime_supported: runtime.supported,
-    ...(runtime.checks ? { runtime_checks: runtime.checks, pty_ready: settings.ptyReady } : {}),
-    runtime_methods: [...runtime.methods],
-    ...(direct ? { execution_backend: runtime.executionBackend } : {}),
+    runtime_checks: runtime.checks,
+    pty_ready: settings.ptyReady === true,
+    execution_backend: runtime.executionBackend,
     readiness_checked: runtime.checkAvailable,
     state,
     message,
-    network_profile: settings.networkProfile,
-    egress_proxy_configured: egressProxyConfigured,
-    egress_proxy_url: settings.egressProxyUrl ?? '',
-    egress_network_ready: egressNetworkReady,
-    egress_config_error: egressConfigError,
-    egress_available: egressAvailable,
-    egress_enabled: settings.networkProfile === 'egress' && egressAvailable,
+    ...network,
   }
 }
 

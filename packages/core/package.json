@@ -26,9 +26,6 @@
     "./desktop/model-transport": "./dist/runtime/desktop-model-transport.js",
     "./desktop/loopscope-worker": "./dist/runtime/desktop-loopscope-worker.js",
     "./transport": "./dist/runtime/commands.js",
-    "./executor": "./dist/agent/executor/contracts.js",
-    "./executor/policy": "./dist/agent/executor/policy.js",
-    "./executor/runtime": "./dist/agent/executor/executor.js",
     "./agent": "./dist/agent/index.js",
     "./agent/tool-result-format": "./dist/agent/providers/tool-result-format.js",
     "./agent/search-contracts": "./dist/agent/search-contracts.js",
@@ -182,7 +179,6 @@
     "./providers/providerlist": "./dist/agent/providers/providerlist/update.js",
     "./providers/node": "./dist/agent/providers/transport/node.js",
     "./agent/citation-site": "./dist/agent/tools/citation-site.js",
-    "./executor/platform": "./dist/agent/executor/platform.js",
     "./ipc": "./dist/runtime/transport/ipc.js",
     "./data": "./dist/data/index.js",
     "./local": "./dist/runtime/local.js",
@@ -284,7 +280,6 @@
   },
   "optionalDependencies": {
     "better-sqlite3": "13.2.0",
-    "node-pty": "1.1.0",
     "pg": "8.23.1"
   },
   "devDependencies": {
@@ -292,6 +287,7 @@
     "@types/node": "26.6.6",
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
+    "node-pty": "1.1.0",
     "proper-lockfile": "4.1.2",
     "typescript": "6.0.3",
     "vitest": "4.1.12"

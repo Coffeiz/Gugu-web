@@ -45,6 +45,7 @@
     "electron-updater": "6.8.11"
   },
   "devDependencies": {
+    "@gugu/sandbox": "workspace:*",
     "@gugu/scheduler": "workspace:*",
     "@gugu/auth": "workspace:*",
     "@gugu/core": "workspace:*",

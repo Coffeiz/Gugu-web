@@ -23,7 +23,7 @@
       <div class="panel-card">
       <div v-if="configStore.cfg.storage.backend === 'oss'" class="config-row"><span>{{ t('adminSandbox.persistentQuota') }}</span><strong>{{ formatBytes(configStore.cfg.sandbox.persistent_quota_bytes) }}</strong></div>
       <div class="config-row"><span>{{ t('adminSandbox.ephemeralQuota') }}</span><strong>{{ formatBytes(configStore.cfg.sandbox.ephemeral_quota_bytes) }}</strong></div>
-      <SandboxNetworkPolicy v-if="statusLoaded && offlineOnly" ref="networkPolicy" :saving="quotaSaving" />
+      <SandboxNetworkPolicy v-if="statusLoaded && (offlineOnly || status.network_profile === 'none')" ref="networkPolicy" :saving="quotaSaving" />
       <div v-else class="config-row"><span>{{ t('adminSandbox.networkPolicy') }}</span><strong>{{ status.network_profile === 'none' ? t('adminSandbox.offline') : status.network_profile }}</strong></div>
       <div class="config-row config-row-switch">
         <div class="config-row-copy"><span>{{ t('adminSandbox.fullUserSandboxAuthorization') }}</span><small>{{ t('adminSandbox.fullUserSandboxAuthorizationHint') }}</small></div>
@@ -41,7 +41,7 @@
           @update:model-value="saveTerminalMode"
         />
       </div>
-      <SandboxEgressControls v-if="statusLoaded && !offlineOnly" :status="status" :offline-only="offlineOnly" :reload-status="loadStatus" />
+      <SandboxEgressControls v-if="statusLoaded && (!offlineOnly || status.network_profile === 'egress')" :status="status" :offline-only="offlineOnly" :reload-status="loadStatus" />
       <div class="quota-editor">
         <div v-if="configStore.cfg.storage.backend === 'oss'" class="quota-field"><span>{{ t('adminSandbox.persistentMb') }}</span><input v-model.number="quotaDraft.persistentMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.persistentMb')" /></div>
         <div class="quota-field"><span>{{ t('adminSandbox.ephemeralMb') }}</span><input v-model.number="quotaDraft.ephemeralMb" type="number" min="64" step="64" :aria-label="t('adminSandbox.ephemeralMb')" /></div>
@@ -74,7 +74,7 @@ const { t } = useI18n()
 const configStore = useConfigStore()
 const loading = ref(false)
 const error = ref('')
-const status = reactive<SandboxStatus>({ enabled: true, sandbox_ready: false, runtime_supported: false, runtime_methods: [], readiness_checked: false, shell_enabled: false, shell_dangerous_enabled: false, state: 'unknown', message: '', network_profile: 'none', egress_proxy_configured: false, egress_proxy_url: '', egress_network_ready: false, egress_config_error: null, egress_available: false, egress_enabled: false })
+const status = reactive<SandboxStatus>({ enabled: true, sandbox_ready: false, runtime_supported: false, execution_backend: 'bubblewrap', pty_ready: false, readiness_checked: false, shell_enabled: false, shell_dangerous_enabled: false, state: 'unknown', message: '', network_profile: 'none', egress_proxy_configured: false, egress_proxy_url: '', egress_network_ready: false, egress_config_error: null, egress_available: false, egress_enabled: false })
 const quotaDraft = reactive({ persistentMb: 512, ephemeralMb: 1024 })
 const quotaSaving = ref(false)
 const networkPolicy = ref<InstanceType<typeof SandboxNetworkPolicy> | null>(null)

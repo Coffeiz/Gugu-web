@@ -1,12 +1,8 @@
+import { proxyArguments } from './egress.js'
 import { posix } from 'node:path'
 
-export interface BubblewrapMount {
-  /** 源目录由可信 Host 授权并固定；不接受模型提供的宿主路径。 */
-  source: string
-  descriptor?: number
-  target: string
-  readonly: boolean
-}
+import type { SandboxMount } from '../../contracts.js'
+export type BubblewrapMount = SandboxMount
 
 export interface BubblewrapLaunch {
   rootfs: string
@@ -14,13 +10,14 @@ export interface BubblewrapLaunch {
   cwd: string
   command: string
   interactive?: boolean
+  stdio?: boolean
+  egressProxyUrl?: string
 }
 
 /** 把 Host 持有的目录描述符映射到执行器继承的描述符序号。 */
 export function inheritBubblewrapMounts(mounts: readonly BubblewrapMount[], firstDescriptor: number) {
   const descriptors: number[] = []
   const inherited = mounts.map(mount => {
-    if (mount.descriptor === undefined) return mount
     if (!Number.isSafeInteger(mount.descriptor) || mount.descriptor < 3) throw new Error('沙盒目录句柄无效')
     const descriptor = firstDescriptor + descriptors.length
     descriptors.push(mount.descriptor)
@@ -30,7 +27,8 @@ export function inheritBubblewrapMounts(mounts: readonly BubblewrapMount[], firs
 }
 
 /** 只构建隔离参数；调用方仍须固定目录、复核权限并落实进程与资源限制。 */
-export function bubblewrapArguments(request: BubblewrapLaunch, filterFd?: number): string[] {
+export function bubblewrapArguments(request: BubblewrapLaunch, filterFd?: number, proxySocket?: string): string[] {
+  if (!!request.egressProxyUrl !== !!proxySocket) throw new Error('沙盒代理通道未就绪')
   const absolute = (value: string) => typeof value === 'string' && value.startsWith('/')
     && !value.includes('\0') && posix.normalize(value) === value
   if (!absolute(request.rootfs) || request.rootfs === '/' || !absolute(request.cwd)
@@ -38,8 +36,8 @@ export function bubblewrapArguments(request: BubblewrapLaunch, filterFd?: number
     throw new Error('沙盒启动参数无效')
   const targets = new Set<string>()
   for (const mount of request.mounts) {
-    if (!absolute(mount.source) || !absolute(mount.target) || typeof mount.readonly !== 'boolean'
-      || (mount.descriptor !== undefined && (!Number.isSafeInteger(mount.descriptor) || mount.descriptor < 3))
+    if (!absolute(mount.target) || typeof mount.readonly !== 'boolean'
+      || !Number.isSafeInteger(mount.descriptor) || mount.descriptor < 3
       || !['/workspace/', '/personal/', '/project/'].some(prefix => mount.target.startsWith(prefix))
         && !['/workspace', '/personal', '/project', '/skills'].includes(mount.target)
       || targets.has(mount.target)) throw new Error('沙盒挂载参数无效')
@@ -57,17 +55,18 @@ export function bubblewrapArguments(request: BubblewrapLaunch, filterFd?: number
   const isolation = filterFd === undefined
     ? ['--disable-userns', '--proc', '/proc']
     : ['--seccomp', String(filterFd), '--dir', '/proc']
-  return ['--unshare-all', '--die-with-parent', ...(request.interactive ? [] : ['--new-session']), '--ro-bind', request.rootfs, '/',
+  // spawn 的 detached 或 forkpty 已建立独立会话。这里再次 setsid 会让尚未完成初始化的进程脱离回收范围。
+  return ['--unshare-all', '--die-with-parent', '--ro-bind', request.rootfs, '/',
     '--unshare-user', ...isolation, '--unshare-net', '--cap-drop', 'ALL', '--hostname', 'gugu-sandbox',
     '--dev', '/dev', '--size', '67108864', '--tmpfs', '/tmp',
     ...scaffolds.flatMap(root => ['--size', '1048576', '--tmpfs', root]),
-    ...mounts.flatMap(mount => mount.descriptor === undefined
-      ? [mount.readonly ? '--ro-bind' : '--bind', mount.source, mount.target]
-      : [mount.readonly ? '--ro-bind-fd' : '--bind-fd', String(mount.descriptor), mount.target]),
+    ...mounts.flatMap(mount => [mount.readonly ? '--ro-bind-fd' : '--bind-fd', String(mount.descriptor), mount.target]),
     ...scaffolds.flatMap(root => ['--remount-ro', root]),
     '--chdir', request.cwd, '--clearenv', '--setenv', 'PATH', '/usr/bin:/bin',
     '--setenv', 'LANG', 'C.UTF-8', '--setenv', 'HOME', '/tmp',
-    ...(request.interactive ? ['--setenv', 'TERM', 'xterm-256color', '--setenv', 'PS1', 'gugu-sandbox:\\w\\$ ',
-      '--', '/bin/bash', '--noprofile', '--norc', '-i']
-      : ['--', '/bin/sh', '-c', request.command])]
+    ...(request.stdio && filterFd !== undefined
+      ? ['--setenv', 'MALLOC_ARENA_MAX', '1', '--setenv', 'NODE_OPTIONS', '--jitless --max-old-space-size=96'] : []),
+    ...(request.interactive ? ['--setenv', 'TERM', 'xterm-256color', '--setenv', 'PS1', 'gugu-sandbox:\\w\\$ '] : []),
+    ...(proxySocket ? proxyArguments(proxySocket) : ['--']),
+    ...(request.interactive ? ['/bin/bash', '--noprofile', '--norc', '-i'] : ['/bin/sh', '-c', request.command])]
 }

@@ -12,7 +12,8 @@ import { dirname, join, resolve } from 'node:path'
 import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { createMxcExecutor, Executor } from '@gugu/core/executor/platform'
+import { createMxcExecutor } from '@gugu/sandbox/platform'
+import { Executor } from '@gugu/sandbox/executor'
 
 if (!process.argv.includes('--run')) throw new Error('请显式使用 --run 执行隔离验证')
 if (process.platform !== 'win32') throw new Error('本脚本需要 Windows 原生环境')

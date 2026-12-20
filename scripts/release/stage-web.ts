@@ -26,6 +26,8 @@ export function stageWeb(source, destination) {
       if (file !== 'README.md') copy(join(directory, file))
     }
     for (const [name, version] of Object.entries({ ...pkg.dependencies, ...pkg.optionalDependencies } as Record<string,string>)) {
+      if (name === '@microsoft/mxc-sdk' || name === 'node-pty')
+        throw new Error(`Web Host 生产依赖禁止包含桌面组件 ${name}，来源为 ${pkg.name}`)
       if (version.startsWith('workspace:')) {
         if (!/^@gugu\/[a-z0-9-]+$/u.test(name)) throw new Error('未知工作区依赖 ' + name)
         add('packages/' + name.slice('@gugu/'.length))

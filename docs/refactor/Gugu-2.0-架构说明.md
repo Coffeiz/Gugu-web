@@ -79,7 +79,7 @@ flowchart LR
     Core --> Worker["SQLite Worker：完整业务事务"]
     Worker --> DB[("本地 SQLite")]
     Core --> Executor["Core Executor：契约、策略与可选平台适配"]
-    Executor -->|Host 注入的原生后端与授权| Broker["端侧 Broker：Windows MXC / macOS Adapter"]
+    Executor -->|Host 注入的原生后端与授权| Broker["端侧 Broker：Windows ProcessContainer / macOS Seatbelt"]
     Main -. 注入能力 .-> Core
     Broker --> Task["授权范围内的不可信工具进程"]
 ```
@@ -90,7 +90,7 @@ flowchart LR
 - **桌面构建与发布**：一次版本发布使用同一源码提交和版本号，Windows/macOS 在同一发布流水线中作为独立平台任务构建，完成后汇总为同一版本的 artifacts。macOS 签名/公证在 macOS runner 完成；Windows 产物在 Windows runner 构建并按发布配置签名。开发期可产出未签名验证包；正式分发需显式要求签名，缺失凭据时不得静默发布未签名包。CPU 架构与 macOS 是否提供 Universal 包按发行支持矩阵确定；每个平台产物分别做安装/启动 smoke。electron-builder 支持多目标配置，但原生依赖与 macOS 签名存在目标平台约束，不能将“单次流水线”理解成必须由单台机器打包全部平台；参考 [electron-builder 多平台构建](https://www.electron.build/v26/docs/features/multi-platform-build/)、[代码签名](https://www.electron.build/v26/docs/features/code-signing/) 与 [Electron 签名说明](https://www.electronjs.org/docs/latest/tutorial/code-signing)。
 - **Core 进程**：首个 Electron 版本继续随包独立 Node 26，通过固定可执行路径、固定参数和 `shell: false` 启动，清理环境注入；复用现有 NDJSON v2、Worker、schema 17 和操作收据。schema 17 增加可重建的 `knowledge_index_entries` RAG 索引表，schema 16 增加用户偏好文档，schema 15 增加反馈表，schema 14 增加引导状态表，schema 13 增加 SMTP 设置表，schema 12 增加交互动作表，schema 11 增加通知和交互提示表，schema 10 增加定时任务及触发收据表，schema 9 增加画布项和关系表，schema 8 增加日历事件与 RAG 任务表，schema 7 增加 Mind 画布表，schema 6 增加 Agent 会话表，schema 5 增加 Mind 节点表，schema 4 增加 Undo 持久化基础，旧库需显式备份升级；这不代表各业务的双库迁移已经完成。Core 不导入 Electron，不在 UI/Main 执行同步数据库工作，不启动 localhost HTTP 服务或依赖系统 PATH。
 - **运行时版本与 ABI**：Electron 自带 Node 的版本不等于 Core 声明的 Node 26。本阶段保留独立 Node，接受新增包体成本并纳入 N0 预算；`better-sqlite3` 仅在独立 Node 的 Worker 加载，按该 Node ABI 和目标架构装配。未来若改为 Electron `utilityProcess`，须先验证内嵌 Node、Core engines 和原生模块 ABI，再单独决策；启动失败不能自动切换运行时。Electron 原生模块的 ABI 差异见 [官方说明](https://www.electronjs.org/docs/latest/tutorial/using-native-node-modules)。
-- **Executor / 原生 Broker**：`packages/sandbox/` 定义执行请求、确认/取消、策略与能力协商，并提供可选的 MXC/平台适配；授权材料、真实目录和可用原生后端由 Host 注入。`mxc/executor.ts` 封装 SDK 或版本化 native bridge 调用，不依赖 Electron；`mxc/platform.ts` 仅选择已授权且能落实策略的 Adapter。必要的原生 helper 保持有界协议和能力校验。桌面 `sandbox/diagnostics.ts` 只负责探测与脱敏诊断，不再复制执行策略或另建业务执行器。Electron 渲染沙箱不能据此替代 OS 隔离或放宽 MXC 策略。
+- **执行协调器与平台适配**由 [共享沙盒包](../../packages/sandbox/README.md) 维护。Host 传入可信身份、授权材料和真实目录。Linux 仅装配原生 Bubblewrap，桌面单独装配 MXC SDK。桌面 `sandbox/diagnostics.ts` 只负责探测与脱敏诊断。
 - **装配与发行**：按 `apps/desktop/electron-builder.yml` 使用 **electron-builder**，由 `apps/desktop/scripts/package/package.ts` 装配 Core 制品、目标架构依赖与许可证，并生成安装包；`apps/desktop/scripts/verify/smoke.ts` 运行独立制品冒烟。Windows NSIS 定制归入 `apps/desktop/installer/windows/`。固定 Electron、electron-builder 及后续更新依赖的稳定版本后再改锁文件。UI/Main/Preload 可放 ASAR；独立 Node、Core/Worker、生产依赖及原生 helper 通过真实资源目录分发，独立 Node 不依赖 Electron 的 ASAR 虚拟文件系统。pnpm workspace 依赖收集、资源摘要和安装后路径必须实测。参见 [electron-builder 稳定版配置](https://www.electron.build/v26/docs/configuration/) 与 [ASAR 限制](https://www.electronjs.org/docs/latest/tutorial/asar-archives)。
 - **更新**：`main/updater.ts` 管理版本检查、下载/校验及用户确认安装；调用 `lifecycle.ts` 停止接收写入、收敛未完成操作并退出 Core 后再安装。发行签名、更新来源校验、失败后的可启动版本及数据 schema 回滚分别验收；验证版不默认开启生产更新通道。后续可接入 `electron-updater`，具体格式及平台要求按 [官方更新文档](https://www.electron.build/v26/docs/features/auto-update/) 冻结。
 
@@ -343,7 +343,7 @@ packages/ui/                  # 多个 App 确有共用需求时再提取
 | Core Agent | Canonical 历史、Provider 适配、上下文/提示词业务格式、工具及 Run 编排。共享入口覆盖调度、固定请求前缀重建与指纹校验、取消、交互恢复和事件重放 | Host 注入可信身份与数据、授权、持久化、凭据、网络和执行能力，负责进程启停与协议投影 |
 | Core RAG | TypeScript 检索与排序规则，从授权文件与规范业务记录重建派生索引 | 宿主和数据适配器负责授权来源读取和索引持久化 |
 | Core Runtime / Transport | `commands.ts` 统一命令边界；stdio/进程 IPC 只处理编码、消息、背压、超时与错误终态 | Electron IPC 的窗口/frame 来源校验和 Preload 暴露由 Desktop 负责 |
-| Sandbox 包（目标；当前部分实现位于 Core Executor） | 共用执行契约、策略计算、能力协商、MXC/平台适配及执行终态 | Host 注入真实授权、原生后端、私有资源与生命周期；OS 后端强制隔离 |
+| Sandbox 包（目标；当前部分实现位于 Core Executor） | 共用执行契约、策略计算、能力协商、Bubblewrap 与桌面 MXC 适配及执行终态 | Host 注入真实授权、原生后端、私有资源与生命周期；OS 后端强制隔离 |
 | Host Broker | 数据及平台 Adapter 装配、能力协商、进程和资源生命周期 | 业务数据规则继续由 Core 统一维护 |
 | Web Host (`apps/web-host`，当前为 `apps/web-host/`) | HTTP/SSE、认证身份到 DataContext 的可信映射、Core/PG 装配、前端静态资源服务和服务生命周期 | 不复制 Core 领域/仓储实现；不自行持有第二份业务 schema 或绕过命令边界；Linux 执行能力须待隔离验收后显式装配 |
 | FS Adapter | 真实目录、句柄/bookmark、直接读写与路径强制边界 | 文件正文由 FS 持有；以授权根目录和相对路径定位，不另建本地文件对象 ID；机器授权材料不跨设备复制 |
@@ -359,7 +359,7 @@ RAG 复用既有 TypeScript 算法。Node/Core 负责授权数据读取、来源
 
 `runtime/transport/ipc.ts` 是 Core 进程消息传输适配，与 Renderer → Preload → Main 的 Electron IPC 属于两个边界。它通过注入端口连接，不 import Electron，不把原始 IPC 对象交给工具/界面。stdio 与 IPC 复用同一命令、收据、限额和错误契约；每个 Host 在装配时显式选择一种传输，不在异常时自动切换或重放修改。Electron 继续使用 NDJSON v2；通用 IPC 适配已独立回归，其他 Host 接入时仍须显式选择。
 
-执行实现位于 `packages/sandbox/`，Core 的 `agent/executor/` 保留兼容导出：`contracts.ts` / `policy.ts` 不依赖 Electron 或平台 SDK；`mxc/` 和 `linux/bubblewrap/` 中的平台后端仅由获准的 Node Host 显式装配。可移植 Core 入口不主动导入 MXC、Node 进程或原生模块；Linux/NAS 自部署目标使用 Bubblewrap 执行经授权的隔离环境，不再维护 Linux Docker 执行沙箱；SaaS 不装配这条 Linux 执行路径，Mobile 按自身能力集选择实现。共享包中存在 MXC 适配 不代表 Host 自动获得执行权限。`policy.ts` 只能收紧可信 Host 授权并检查可落实能力，最终文件/网络/进程限制仍须由 OS 后端强制执行。Bubblewrap 的 Linux 多用户隔离尚属验收要求，未验证前不得宣称满足多用户通用执行的安全边界，也不得回退到无隔离的宿主机执行。
+执行入口直接使用 `@gugu/sandbox` 的 `/contracts`、`/policy` 和 `/executor`。这些入口不加载平台 SDK、Electron 或进程模块。策略只能收紧可信授权，由具体的进程后端强制执行。Linux 自部署的 Web Host 在服务进程所在环境内调用 Bubblewrap，支持原生与容器两种部署形态，无需额外执行容器或 Docker 套接字。SaaS 不装配此执行路径。
 
 `agent/runner.ts` 组合运行准备与依赖，`agent/core.ts` 管理模型工具循环及事件顺序，`context/`、`run/`、`interactions/` 和 `memory/` 分别承载上下文、运行生命周期、交互和反思，`providers/` 适配模型协议，`tools/` 描述工具意图并通过确认门调用 Executor；三者不自行绕过执行边界。桌面 `diagnostics.ts` 只显示脱敏后的能力/版本与拒绝原因，不运行任意命令、不改 ACL，也不通过诊断结果自动放宽策略。真实目录授权与系统凭据是端侧能力，由 Host 注入；watcher 若接入，只用于刷新派生索引，不参与正文同步或正确性保证。具体平台文件待功能切片时补充，不在主进程入口堆叠实现。
 
@@ -422,13 +422,13 @@ IM 自动保留、删除和回收按 owner 独立协调。成功历史与已提�
 
 ## 4. 多端 FS、沙箱、同步与任务转交
 
-桌面优先原生执行。Windows 的 MXC 1.0.1 是已做有限验证的 Adapter 候选；macOS 原生 Adapter 尚待验证与选择。Electron Renderer 沙箱和 Node Worker 都不能替代不可信执行的 OS 隔离。请求的文件/网络/进程约束无法落实时必须拒绝，不自动回退宿主执行或放宽策略。
+桌面使用 MXC 1.3.0，Windows 选择 ProcessContainer，macOS 选择 Seatbelt。Electron 渲染器和 Node Worker 不提供工具所需的操作系统隔离。请求的文件、网络或进程约束无法落实时必须拒绝执行。
 
 | 平台能力 | 已有事实 | 仍需完成 |
 | --- | --- | --- |
 | Windows MXC | 已验证授权目录、只读/越界拒绝、受控网络拒绝、超时和终止；实验 Host 有固定验证入口 | 严格 UI 策略下 Node 初始化仍有兼容缺口；Node/MCP/PTY、链接/重解析点、继承句柄、完整进程树和真实发行环境验收 |
-| macOS 执行 | Electron 数据制品与实际应用验证已接入三平台矩阵 | 可发布的原生隔离 Adapter、目录授权、网络、进程回收、签名后边界；不能将数据制品通过算作沙箱通过 |
-| Linux / NAS Bubblewrap | 作为自部署多用户的目标执行后端；Linux Docker 执行沙箱不再作为 2.0 维护目标 | Linux 上的用户隔离、授权目录、进程树、资源/网络限制、超时终止与拒绝策略均须实测；完成前不启用多用户通用执行 |
+| macOS 执行 | 通过 MXC Seatbelt 验证授权目录、相邻目录拒绝、超时与取消 | 发行签名环境与目标系统版本需分别验证 |
+| Linux / NAS Bubblewrap | 原生 systemd 与容器分别实测命令、PTY、stdio、代理、目录边界和撤权 | 部署时仍须在目标内核、AppArmor 和 cgroup 配置下检查真实能力 |
 | 本地 FS | 文件正文由授权范围内的本地文件系统持有，按根目录和相对路径直接读写；不以 DB 副本作为正文真源 | 各平台授权目录及路径边界；原子写入、覆盖恢复、删除恢复；派生数据失效后可重建 |
 | 派生索引 / watcher / Secrets | DB 可保存可重建的索引、搜索或预览数据；watcher 不承担文件正文同步 | 索引重建与失效策略；watcher 如启用只能触发刷新；桌面系统凭据接入 |
 | 云同步 | 方向和本地稳定身份/版本底座已有定义 | 实体全局 ID、同步游标、墓碑、冲突/重放/离线恢复、设备绑定与隔离协议 |

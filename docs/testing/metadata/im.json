@@ -307,8 +307,8 @@
     "domain": "im",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/im/gateway/executor.ts",
-    "productionEntry": "正式HarnessExecutorPorts→真实会话沙箱授权/工作区查询→Linux安全目录钉住→正式Executor/MxcExecutor",
-    "keyBehavior": "真实PG/FS验证缺失/过期/撤销授权、跨Run/成员和缺危险确认拒绝，Linux成功执行及取消/SDK加载期间撤权回收目录FD；原生SDK spawn为可控子进程替身，不代表MXC隔离真实验收，Windows显式不支持目录钉住",
+    "productionEntry": "apps/web-host/src/modules/im/gateway/agent/execute.ts；packages/sandbox/src/linux/bubblewrap/command.ts",
+    "keyBehavior": "真实 PostgreSQL 核验已验证主人、当前会话和工作区授权，拒绝普通成员、过期、跨 Run、重复授权与未确认写操作。Linux 实测 Bubblewrap 的命令执行、取消和撤权。",
     "ci": "web-host"
   },
   "apps/web-host/tests/im/gateway/host-runtime.test.ts": {

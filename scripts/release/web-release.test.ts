@@ -26,7 +26,7 @@ test('Web 发布暂存保留间接生产依赖、源码导出和许可，排除�
   file('apps/web-host/package.json', JSON.stringify({ files: ['dist'], dependencies: { '@gugu/core': 'workspace:*' },
     devDependencies: { '@gugu/test': 'workspace:*' } }))
   file('packages/core/package.json', JSON.stringify({ files: ['dist'], dependencies: { '@gugu/sync': 'workspace:*' } }))
-  file('packages/sync/package.json', JSON.stringify({ files: ['src'] }))
+  file('packages/sync/package.json', JSON.stringify({ files: ['src'], devDependencies: { '@microsoft/mxc-sdk': '1' } }))
   const dest = join(root, 'output')
   stageWeb(root, dest)
   for (const path of ['packages/sync/src/index.ts', 'packages/core/dist/index.js', 'apps/web-host/dist/main.js',
@@ -35,6 +35,13 @@ test('Web 发布暂存保留间接生产依赖、源码导出和许可，排除�
   for (const path of ['apps/web-host/config.override.json', 'apps/web-host/.env', 'packages/core/tests', 'packages/test'])
     assert.equal(existsSync(join(dest, path)), false, path)
   assert.throws(() => stageWeb(root, dest), { code: 'EEXIST' })
+  for (const section of ['dependencies', 'optionalDependencies']) {
+    for (const name of ['@microsoft/mxc-sdk', 'node-pty']) {
+      file('packages/sync/package.json', JSON.stringify({ name: '@gugu/sync', files: ['src'], [section]: { [name]: '1' } }))
+      assert.throws(() => stageWeb(root, join(root, section + '-' + name.split('/').at(-1))), error =>
+        error instanceof Error && error.message.includes(name) && error.message.includes('@gugu/sync'))
+    }
+  }
 })
 
 test('容器入口只在启动服务时初始化空挂载的用户目录，保留已有数据并拒绝非目录和符号链接', {

@@ -2,9 +2,6 @@ export { normalizePersistentArtifact } from './context/history/attachment-refs.j
 export type { ConsumedInitialMedia } from './models.js'
 export { sameToolResultControl,snapshotInteraction,snapshotToolResult } from './context/history/canonical-history.js'
 export { partitionToolPlan } from './core.js'
-/** 固定Harness对外API；不隐式加载平台实现。 */
-export type { HarnessExecutionScope,HarnessExecutor,HarnessExecutorPorts } from './executor/contracts.js'
-export { createHarnessExecutor } from './executor/executor.js'
 export { buildRunRagContext,createCanonicalContextPort,currentRunQuery,inlineMessageTime,prepareContext } from './context/assemble.js'
 export { dropOrphanToolResults,enforceProviderOverflow,isContextOverflowError,mergeUsage,providerInputTokens,shouldCompact } from './context/budget.js'
 export { SUMMARY_NOTICE,applyCompaction,compactContext,contentText,createCompactionSummarizer,deterministicSummary,formatCompactedSummary,matchedAtomicUnits,resolveCompactionLimits,stripToolCallInputs,summaryOutputExhausted,trimOldestHistory,unwrapCompactedSummary,validateCompactSummary } from './context/compaction.js'

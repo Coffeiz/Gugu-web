@@ -1,4 +1,4 @@
-import type { ExecutionResult } from '../executor/contracts.js'
+import type { ExecutionResult } from '@gugu/sandbox/contracts'
 import { AgentRunError, type InteractionResolution, type RunCheckpoint, type RunIdentity, type ToolCall, type ToolResult } from '../models.js'
 import type { AgentRunnerPorts } from '../ports.js'
 import { recordAgentObservation } from '../observation.js'

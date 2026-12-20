@@ -105,7 +105,10 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     int result = nonblock(master) || nonblock(STDOUT_FILENO) ? -1 : relay(master);
     close(master);
-    if (result < 0) kill(child, SIGKILL);
+    if (result < 0) {
+        // forkpty 子进程独占会话。连同尚未完成隔离初始化的 bwrap 子进程一起回收。
+        if (kill(-child, SIGKILL) < 0) kill(child, SIGKILL);
+    }
     int status;
     while (waitpid(child, &status, 0) == -1) {
         if (errno != EINTR) return 125;

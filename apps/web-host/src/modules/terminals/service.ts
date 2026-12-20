@@ -49,7 +49,7 @@ export function createPostgresTerminalCreator<DB>(options: {
   }
 }
 
-/** Host preferences and live MXC readiness feed the Core owner transaction. */
+/** Host preferences and live Bubblewrap readiness feed the Core owner transaction. */
 export function createPostgresTerminalReopener<DB>(options: {
   pool: Pool
   db: Kysely<DB>
@@ -130,7 +130,7 @@ export function createPostgresTerminalLifecycle<DB>(options: {
   }
 }
 
-/** 将认证后的终端用例、持久化、确认、挂载和 MXC 组合为同一生命周期。 */
+/** 将认证后的终端用例、持久化、确认、挂载和 Bubblewrap 组合为同一生命周期。 */
 export function createTerminalRuntime<DB>(options: {
   pool: Pick<Pool, 'connect' | 'query'>; db: Kysely<DB>; storageRoot: string
   publisher: Pick<RedisEventPublisher, 'publishResourceChanged'>; confirmations: TerminalConfirmationStore
@@ -150,14 +150,20 @@ export function createTerminalRuntime<DB>(options: {
     read: snapshot, redeem: options.confirmations.redeem, confirm: gate,
     isCancelled: options.cancellation.isRequested,
     async run(owner, terminal, requestId, input, current, confirmed, signal) {
-      if (!options.sandboxRootfs || current.networkProfile !== 'none' || input.network !== 'none')
-        throw new Error('无可用的断网 Bubblewrap 执行环境')
+      if (!options.sandboxRootfs || (input.network === 'egress'
+        && (current.networkProfile !== 'egress' || !current.egressProxyUrl || current.egressProxyError)))
+        throw new Error('无可用的 Bubblewrap 执行环境')
       const mount = await mounts(owner, current.workspaceId, current.facts.fullUserSandboxWrite, input.cwd)
       const publish = createTerminalLiveOutput(options.publisher)
-      return executeBubblewrapShell(options.sandboxRootfs, mount, input, confirmed, signal, (stream, chunk) => {
+      return executeBubblewrapShell(options.sandboxRootfs, mount, {
+        ...input, egressProxyUrl: input.network === 'egress' ? current.egressProxyUrl : undefined,
+      }, confirmed ? 'confirmed' : 'workspace', signal, (stream, chunk) => {
         void publish(owner, terminal, requestId, input.command, stream, chunk).catch(options.diagnose)
       })
     },
   })
-  return createHostTerminalCommandService({ db: options.db, publisher: options.publisher, authorize, read: options.read, execute, diagnose: options.diagnose, lease: options.lease })
+  return {
+    ...createHostTerminalCommandService({ db: options.db, publisher: options.publisher, authorize, read: options.read, execute, diagnose: options.diagnose, lease: options.lease }),
+    async defaultNetwork() { return (await options.runtime()).networkProfile },
+  }
 }

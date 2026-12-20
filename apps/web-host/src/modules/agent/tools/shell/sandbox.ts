@@ -1,3 +1,4 @@
+import { runWhileAuthorized } from '@gugu/sandbox/linux/authorization'
 import type { RuntimeLog } from '@gugu/log/runtime'
 import { createHash } from 'node:crypto'
 import { actionApprovalMode, createHostShellGrants, evaluateSandboxShell, shellConfirmationMode, stableJson, type RunIdentity, type ToolResult } from '@gugu/core/agent'
@@ -9,7 +10,8 @@ import { executeAgentSystemShell } from './system.js'
 import { isIsolatedWorkspaceWrite } from '../../../terminals/shell/workspace-write.js'
 
 type Confirmation = ReturnType<typeof createWebAgentToolConfirmation>
-type Snapshot = {
+export type AgentShellSnapshot = {
+  egressProxyUrl?: string
   workspaceId: number | null
   workspaceTarget: string
   isolatedWorkspace?: string
@@ -28,7 +30,7 @@ const hostGrants = createHostShellGrants(30 * 60 * 1000)
 export function createWebAgentShell(options: {
   log?: RuntimeLog
   rootfs: string
-  read(identity: RunIdentity, signal: AbortSignal): Promise<Snapshot | null>
+  read(identity: RunIdentity, signal: AbortSignal): Promise<AgentShellSnapshot | null>
   mounts(owner: string, workspaceId: number | null, fullWrite: boolean, cwd: string): Promise<ShellMountPlan>
   confirmation: Confirmation
   claim(reference: Parameters<Confirmation['claim']>[1], signal: AbortSignal): Promise<boolean>
@@ -46,13 +48,10 @@ export function createWebAgentShell(options: {
     const facts = trash ? { ...initial.facts, userDangerousEnabled: true } : initial.facts
     const decision = evaluateSandboxShell(input.command, facts, { isolatedWorkspaceWrite: isolatedWorkspace !== null })
     if (!decision.allowed) return rejected(decision.reason)
-    // 独立目录由 workspaceTarget 派生，保留部署前已签发确认的摘要格式。
-    const confirmationSnapshot = ({ isolatedWorkspace: _isolatedWorkspace, automaticModeEnabled: _automaticModeEnabled, ...snapshot }: Snapshot) => stableJson(snapshot)
-    const snapshotKey = confirmationSnapshot(initial)
-    const authorizationKey = stableJson(initial)
+    const snapshotKey = stableJson(initial)
     const stillAuthorized = async () => {
       const current = await options.read(identity, signal)
-      return current !== null && stableJson(current) === authorizationKey
+      return current !== null && stableJson(current) === snapshotKey
     }
     const needsConfirmation = !isolatedWorkspace && (decision.needsConfirmation || (!system && decision.risk === 'write'))
     const systemMode = () => actionApprovalMode(
@@ -84,27 +83,17 @@ export function createWebAgentShell(options: {
     if (!await stillAuthorized()) return rejected('Shell 执行权限已变化')
     if (system && mode === 'verify') hostGrants.approve(identity, snapshotKey)
     if (system && mode === 'execute' && systemMode() !== 'execute') return rejected('宿主机 Shell 授权已过期')
-    const controller = new AbortController()
-    const cancel = () => controller.abort()
-    signal.addEventListener('abort', cancel, { once: true })
-    if (signal.aborted) cancel()
-    let checking = false
-    const timer = setInterval(() => {
-      if (checking || controller.signal.aborted) return
-      checking = true
-      void stillAuthorized().then(allowed => { if (!allowed) cancel() }, cancel).finally(() => { checking = false })
-    }, 1000)
-    try {
+    const run = async (live: AbortSignal): Promise<ToolResult> => {
       if (system) {
         const result = await executeAgentSystemShell({
           command: input.command, cwd: input.cwd, timeout: input.timeout, maxOutputChars: input.max_output_chars,
-        }, controller.signal)
+        }, live)
         options.log?.('sandbox.system_completed', { ok: result.ok, timedOut: result.timed_out })
         return { kind: 'completed', successful: result.ok, mutated: true, executed: true, value: result }
       }
       const mount = await options.mounts(identity.ownerId, initial.workspaceId, decision.fullUserSandboxWrite, input.cwd)
       try {
-        if (!await stillAuthorized()) {
+        if (!await stillAuthorized() || live.aborted) {
           await mount.close()
           return rejected('Shell 执行权限已变化')
         }
@@ -112,23 +101,21 @@ export function createWebAgentShell(options: {
         await mount.close()
         throw error
       }
-      // 确认门与实际挂载分开。普通写入的唯一可写挂载由执行器校验。
-      const authorizedMount = needsConfirmation || isolatedWorkspace ? mount : {
-        ...mount, sandboxMounts: mount.sandboxMounts.map(entry => ({ ...entry, readonly: true })),
-      }
-      const result = await executeBubblewrapShell(options.rootfs, authorizedMount, {
+      const result = await executeBubblewrapShell(options.rootfs, mount, {
         command: input.command, timeout: input.timeout, maxOutputChars: input.max_output_chars,
-      }, isolatedWorkspace ? { isolatedWorkspace } : needsConfirmation, controller.signal)
+        egressProxyUrl: initial.egressProxyUrl,
+      }, isolatedWorkspace ? { isolatedWorkspace } : needsConfirmation ? 'confirmed' : 'readonly', live)
       return { kind: 'completed', successful: result.ok, mutated: needsConfirmation || isolatedWorkspace !== null, executed: true, value: {
         ok: result.ok, stdout: result.stdout, stderr: result.stderr, exit_code: result.exitCode,
-        timed_out: result.timedOut, truncated: result.truncated, cwd: result.cwd, scope: 'sandbox', network_access: 'none',
+        timed_out: result.timedOut, truncated: result.truncated, cwd: result.cwd, scope: 'sandbox', network_access: initial.egressProxyUrl ? 'egress' : 'none',
       } }
+    }
+    try {
+      const execution = await runWhileAuthorized(stillAuthorized, run, signal)
+      return execution.authorized ? execution.value : rejected('Shell 执行权限已变化')
     } catch (error) {
       options.log?.('sandbox.command_failed', { error })
       throw error
-    } finally {
-      clearInterval(timer)
-      signal.removeEventListener('abort', cancel)
     }
   })
 }

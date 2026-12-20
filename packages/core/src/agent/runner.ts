@@ -1,6 +1,6 @@
 
-import type { HarnessExecutorPorts } from './executor/contracts.js'
-import { createHarnessExecutor } from './executor/executor.js'
+import type { HarnessExecutorPorts } from '@gugu/sandbox/contracts'
+import { createHarnessExecutor } from '@gugu/sandbox/executor'
 import { createCanonicalContextPort } from './context/assemble.js'
 import { createCanonicalRunLoader,requirePreparedCapabilities } from './context/prepare.js'
 import { isRunQuestionAnswer } from './context/history/canonical-history.js'

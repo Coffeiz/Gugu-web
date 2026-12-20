@@ -6,13 +6,14 @@ import type { createTerminalRuntimeSettingsReader } from '../../terminals/settin
 export function createAgentShellSnapshotReader<DB>(
   pool: Pick<Pool, 'query'>,
   db: Kysely<DB>,
-  settings: () => Promise<Omit<Awaited<ReturnType<ReturnType<typeof createTerminalRuntimeSettingsReader>>>, 'shellSystemEnabled'> & { shellSystemEnabled?: boolean }>,
+  settings: () => Promise<Omit<Awaited<ReturnType<ReturnType<typeof createTerminalRuntimeSettingsReader>>>, 'shellSystemEnabled' | 'stdioReady'> & { shellSystemEnabled?: boolean }>,
   automaticModeGlobalEnabled = false,
 ) {
   const readWorkspace = createSessionWorkspaceTargetReader(db, 'postgres')
   type Runtime = Awaited<ReturnType<typeof settings>>
   const sandboxAvailable = (runtime: Runtime) =>
-    runtime.sandboxEnabled && runtime.sandboxReady && runtime.networkProfile === 'none'
+    runtime.sandboxEnabled && runtime.sandboxReady && (runtime.networkProfile === 'none'
+      || (runtime.networkProfile === 'egress' && !!runtime.egressProxyUrl && !runtime.egressProxyError))
   function readPolicy(runtime: Runtime, preferences: unknown) {
     const raw = typeof preferences === 'string' ? JSON.parse(preferences) : preferences
     const prefs = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
@@ -46,7 +47,8 @@ export function createAgentShellSnapshotReader<DB>(
     const target = row.workspace_id === null ? null : await readWorkspace(owner, sessionId, { explicitOnly: true })
     if (row.workspace_id !== null && !target) { diagnose?.('workspace_unavailable'); return null }
     const policy = readPolicy(runtime, row.preferences)
-    return { workspaceId: target?.workspaceId ?? null, workspaceTarget: JSON.stringify(target ?? { kind: 'personal' }), securityVersion: row.security_version,
+    return { ...(runtime.networkProfile === 'egress' ? { egressProxyUrl: runtime.egressProxyUrl } : {}),
+      workspaceId: target?.workspaceId ?? null, workspaceTarget: JSON.stringify(target ?? { kind: 'personal' }), securityVersion: row.security_version,
       isolatedWorkspace: target?.kind === 'directory' ? `/workspace/${target.directoryName}` : undefined,
       automaticModeEnabled: policy.automaticModeEnabled,
       systemEnabled: policy.systemEnabled, facts: {
@@ -65,7 +67,7 @@ export function createAgentShellSnapshotReader<DB>(
       const system = snapshot.systemEnabled
         ? '可按授权显式申请 scope=system，以 Web Host 服务账号执行，不能访问用户电脑。'
         : '当前未开放 system 执行。'
-      return `Shell 默认在无网络的沙盒内执行，默认目录为${root}，挂载目录内获准写入的文件可以持久保存。${system}`
+      return `Shell 默认在沙盒内执行，${snapshot.egressProxyUrl ? '仅允许通过管理员代理联网' : '禁止联网'}，默认目录为${root}，挂载目录内获准写入的文件可以持久保存。${system}`
     },
     async readScheduledShellPolicy(owner: string) {
       const runtime = await settings()

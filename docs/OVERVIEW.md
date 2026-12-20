@@ -16,6 +16,7 @@
 | 开发前端 | [前端文档](frontend/README.md) · [共享设计规范](../agentskills/design/references/frontend-design.md) |
 | 修改持久化 | [存储结构](backend/storage.md) · [共享迁移规范](../packages/database/README.md) |
 | 开发 Agent、工具和 IM | [Agent 文档](agent/00-INDEX.md) · [English](agent/en/00-INDEX.md) · [共享 Core](../packages/core/README.md) |
+| 修改执行隔离 | [共享沙盒与调用入口](../packages/sandbox/README.md) · [Linux 安装、升级与验证](../apps/web-host/deploy/bubblewrap/README.md) |
 | 排查运行问题 | [已知问题](ops/known-issues.md) · [性能验证](ops/performance.md) · [LoopScope](../loopscope/README.md) |
 | 验证和发布 | [回归测试](testing/README.md) · [依赖许可](development/licenses.md) · [PR 和发布](ops/release.md) |
 | 数据保护 | [数据处理](security/data-handling.md) · [隐私政策](security/privacy.md) · [沙箱路径](ops/sandbox-path-privacy.md) |

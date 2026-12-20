@@ -125,9 +125,9 @@ describe('领域输入与可移植边界', () => {
     expect(() => utc('2026-02-30 10:00:00')).toThrow('格式无效')
   })
   it('可移植目录不依赖 Node、SQL 或宿主，协议可生成 JSON Schema', () => {
-    for (const directory of ['projects', 'clients', 'shared', 'contracts', 'agent/executor']) {
+    for (const directory of ['projects', 'clients', 'shared', 'contracts', '../../sandbox/src']) {
       const files =
-        directory === 'agent/executor'
+        directory === '../../sandbox/src'
           ? ['contracts.ts', 'policy.ts']
           : directory === 'projects'
             ? ['domain.ts', 'colors.ts']

@@ -164,7 +164,7 @@ async function startHost(env: NodeJS.ProcessEnv, schedulerOnly: boolean) {
       const gateway = createNodeImHostRuntime({ pool, deliveryPool: imDeliveryPool ?? pool, core, redisUrl: config.redisUrl,
         secretKey: config.secretKey, storageRoot: config.storageLocalPath, configOverridePath, environment: env,
         promptRoot, publicAppUrl: config.publicAppUrl, ownership, mcpRuntime: sharedMcp, imOwnerTools: web.imOwnerTools, registerImSubagentParentBinder: web.registerImSubagentParentBinder, mcpDirectory: web.imMcpDirectory,
-        filesystemAuthorization: web.imFilesystemAuthorization,
+        filesystemAuthorization: web.imFilesystemAuthorization, harnessSandbox: web.imHarnessSandbox,
         automaticModeEnabled: config.workspaceRuntimeSettings.automaticModeEnabled,
         runAgent: web.runAgent, observation: web.loopScopeTrace?.forSource('im'), log: web.agentRunLog,
         diagnose(code, error) {

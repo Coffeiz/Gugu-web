@@ -212,7 +212,7 @@
     "layer": "L0",
     "owner": "apps/web-host",
     "productionEntry": "apps/web-host/src/app.ts；apps/web-host/src/modules/admin/sandbox.ts",
-    "keyBehavior": "缺少运行配置时停用请求返回明确冲突并且不创建配置；停用 MXC Shell 原子关闭后续权限且保留无关配置；生产 createApp 将停用路由置于真实 Admin guard 后",
+    "keyBehavior": "缺少运行配置时停用请求返回明确冲突并且不创建配置；停用 Bubblewrap Shell 原子关闭后续权限且保留无关配置；生产 createApp 将停用路由置于真实 Admin guard 后",
     "ci": "web-host"
   },
   "apps/web-host/tests/admin/sandbox/egress.test.ts": {
@@ -220,7 +220,7 @@
     "layer": "L0",
     "owner": "apps/web-host",
     "productionEntry": "apps/web-host/src/modules/admin/sandbox.ts；apps/web-host/src/app.ts",
-    "keyBehavior": "管理员回环代理保存保留其他配置，清空时关闭 egress 网络配置；egress 校验只报告配置与 MXC proxy enforcement，不做外网探测；createApp 的生产路由组合使用 Admin guard 并调用原子代理配置端口",
+    "keyBehavior": "管理员回环代理保存保留其他配置，清空时关闭 egress 网络配置；egress 校验只报告配置与 Bubblewrap proxy enforcement，不做外网探测；createApp 的生产路由组合使用 Admin guard 并调用原子代理配置端口",
     "ci": "web-host"
   },
   "apps/web-host/tests/admin/sandbox/enable.test.ts": {
@@ -228,7 +228,7 @@
     "layer": "L0",
     "owner": "apps/web-host",
     "productionEntry": "apps/web-host/src/modules/admin/sandbox.ts；apps/web-host/src/app.ts",
-    "keyBehavior": "启用前要求 MXC 沙盒确实可执行，并原子更新只读配置目标字段；MXC 不支持或受控 egress 未就绪时拒绝启用且不写配置；生产 createApp 将启用路由置于真实 Admin guard 后",
+    "keyBehavior": "启用前要求 Bubblewrap 沙盒确实可执行，并原子更新只读配置目标字段；Bubblewrap 不支持或受控 egress 未就绪时拒绝启用且不写配置；生产 createApp 将启用路由置于真实 Admin guard 后",
     "ci": "web-host"
   },
   "apps/web-host/tests/admin/sandbox/network.test.ts": {
@@ -251,8 +251,8 @@
     "domain": "admin",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/admin/sandbox.ts；apps/web-host/src/app.ts",
-    "keyBehavior": "管理员沙盒状态反映 MXC、Shell 开关和 egress readiness，不暴露旧 Docker 字段；egress 被选中但代理执行能力未就绪时，管理员看到不可用而不是绿色 ready；生产 createApp 将沙盒状态路由置于真实 Admin guard 后",
+    "productionEntry": "apps/web-host/src/modules/admin/sandbox.ts",
+    "keyBehavior": "管理员查看命令、PTY、MCP 标准流和代理检查，隔离能力不可用时不开放执行，不泄露运行细节。",
     "ci": "web-host"
   },
   "apps/web-host/tests/admin/search/index.test.ts": {
@@ -2067,8 +2067,8 @@
     "domain": "mcp",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/mcp/runtime.ts；apps/web-host/src/modules/mcp/stdio-client.ts",
-    "keyBehavior": "stdio MCP 经 Host 隔离进程工厂建立官方客户端，发现工具并在失效时回收进程；官方 MCP Client 通过 MXC 标准流收发 JSON-RPC，工作区解析拒绝符号链接逃逸",
+    "productionEntry": "apps/web-host/src/modules/mcp/stdio-client.ts；apps/web-host/src/modules/mcp/sandbox.ts",
+    "keyBehavior": "官方客户端经 Bubblewrap 标准流通信，强制断网，仅绑定所属用户默认工作区。握手失败、超时及关闭释放进程和配额。",
     "ci": "web-host"
   },
   "apps/web-host/tests/mcp/server-config.test.ts": {
@@ -2799,27 +2799,11 @@
     "keyBehavior": "认证 reset/terminate 先停止实际 PTY，再经 Core 持久化各自生命周期语义；本机无法定位数据库仍标 running 的 PTY 时返回 503 且不谎报已停止",
     "ci": "web-host"
   },
-  "apps/web-host/tests/terminals/mxc-egress-policy.test.ts": {
-    "domain": "terminals",
-    "layer": "L0",
-    "owner": "apps/web-host",
-    "productionEntry": "@gugu/sandbox/mxc；packages/sandbox/src/policy.ts",
-    "keyBehavior": "MXC 代理模式保持默认拒绝并只声明经验证的回环代理",
-    "ci": "web-host"
-  },
-  "apps/web-host/tests/terminals/mxc-pty-bridge.test.ts": {
-    "domain": "terminals",
-    "layer": "L0",
-    "owner": "apps/web-host",
-    "productionEntry": "@gugu/sandbox/pty",
-    "keyBehavior": "MXC PTY bridge applies an isolated request and forwards terminal controls；MXC PTY bridge only permits the configured egress proxy for egress terminals；MXC PTY bridge fails closed for egress without a proxy and for a root outside granted paths",
-    "ci": "web-host"
-  },
   "apps/web-host/tests/terminals/pty-manager.test.ts": {
     "domain": "terminals",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "apps/web-host/src/modules/terminals/pty/manager.ts；@gugu/sandbox/pty",
+    "productionEntry": "apps/web-host/src/modules/terminals/pty/manager.ts；@gugu/sandbox/contracts",
     "keyBehavior": "工作区撤权只终止目标终端；订阅先于转发，连接退出时释放读写资源，进程数与空闲时长受限",
     "ci": "web-host"
   },
@@ -2827,8 +2811,8 @@
     "domain": "terminals",
     "layer": "L0",
     "owner": "apps/web-host",
-    "productionEntry": "@gugu/core/terminals/list；@gugu/sandbox/pty；apps/web-host/src/modules/terminals/pty/runtime.ts",
-    "keyBehavior": "交互终端将已授权工作区挂为只读，文件删除需走命令确认入口；PTY runtime closes pinned workspace mounts when MXC startup fails；PTY runtime refuses closed terminals and egress without the Host proxy",
+    "productionEntry": "apps/web-host/src/modules/terminals/pty/runtime.ts",
+    "keyBehavior": "交互终端只读绑定，启动失败释放句柄，工作区、代理和用户授权变化时撤权。",
     "ci": "web-host"
   },
   "apps/web-host/tests/terminals/reopen-production.test.ts": {
@@ -2852,7 +2836,7 @@
     "layer": "L0",
     "owner": "apps/web-host",
     "productionEntry": "apps/web-host/src/modules/terminals/shell/command.ts；apps/web-host/src/modules/terminals/settings.ts；apps/web-host/src/modules/admin/sandbox.ts",
-    "keyBehavior": "原子停用配置经真实运行设置读取后，中止已运行 MXC 命令",
+    "keyBehavior": "原子停用配置经真实运行设置读取后，中止已运行 Bubblewrap 命令",
     "ci": "web-host"
   },
   "apps/web-host/tests/terminals/shell-trash.test.ts": {

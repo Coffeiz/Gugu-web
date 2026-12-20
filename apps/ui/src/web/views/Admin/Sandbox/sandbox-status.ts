@@ -2,10 +2,9 @@ export type SandboxStatus = {
   enabled: boolean
   sandbox_ready: boolean
   runtime_supported: boolean
-  pty_ready?: boolean
+  pty_ready: boolean
   runtime_checks?: Record<string, boolean>
-  execution_backend?: 'bubblewrap'
-  runtime_methods: string[]
+  execution_backend: 'bubblewrap'
   readiness_checked: boolean
   shell_enabled: boolean
   shell_dangerous_enabled: boolean
@@ -21,9 +20,7 @@ export type SandboxStatus = {
 }
 
 export function isOfflineOnly(status: SandboxStatus): boolean {
-  // 兼容灰度期间仍未返回执行后端标识的 Web Host。
-  return status.execution_backend === 'bubblewrap' ||
-    (status.runtime_methods.includes('bubblewrap') && !status.egress_network_ready)
+  return !status.egress_network_ready
 }
 
 export function terminalEntryAvailable(status: SandboxStatus, mode: string) {

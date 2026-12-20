@@ -119,7 +119,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
       await writeFile(join(skills, 'SKILL.md'), '合成技能正文')
       const mounts = createTerminalWorkspaceMounts(pool, core.db, scratch)
       const execute = async (command: string) => executeBubblewrapShell(rootfs!,
-        await mounts(identity.ownerId, 1, false, '.'), { command, timeout: 5, maxOutputChars: 1000 }, true, signal)
+        await mounts(identity.ownerId, 1, false, '.'), { command, timeout: 5, maxOutputChars: 1000 }, 'confirmed', signal)
       const readSkill = await execute('cat /skills/user/example/SKILL.md')
       assert.equal(readSkill.ok, true)
       assert.equal(readSkill.stdout, '合成技能正文')
@@ -179,7 +179,7 @@ test('Web Agent 通过持久确认在真实 Bubblewrap 中写入一次，异主�
     await t.test('确认后的 rm 回收真实磁盘文件，复用文件库恢复，脚本不能绕过', async () => {
       const mounts = createTerminalWorkspaceMounts(pool, core.db, scratch)
       const execute = async (command: string) => executeBubblewrapShell(rootfs!,
-        await mounts(identity.ownerId, 1, false, '.'), { command, timeout: 5, maxOutputChars: 1000 }, true, signal)
+        await mounts(identity.ownerId, 1, false, '.'), { command, timeout: 5, maxOutputChars: 1000 }, 'confirmed', signal)
       const file = join(scratch, identity.ownerId, 'workspace/default/t.txt')
       assert.equal((await execute("sh -c 'rm t.txt'")).ok, false)
       assert.equal(await readFile(file, 'utf8'), 'line1\nline2\n')

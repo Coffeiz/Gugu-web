@@ -77,7 +77,7 @@ test('缺少已配置的凭据槽位值时不尝试连接外部服务',async()=>
  assert.deepEqual(closed,[])
 })
 
-test('stdio 连接测试经注入的 MXC client 执行发现并关闭会话',async()=>{
+test('stdio 连接测试经注入的沙盒客户端 执行发现并关闭会话',async()=>{
  const whereCalls:string[][]=[],closed:string[]=[];let spawned:{owner:string;command:string;timeoutSeconds:number}|undefined
  const stdioRow={...row,transport:'stdio',endpoint:'',command:'mcp-sample --read-only',credential_slots:[],encrypted_credentials:''}
  const testConnection=createPostgresMcpConnectionTester(database(stdioRow,whereCalls),{

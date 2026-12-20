@@ -1,8 +1,6 @@
 import { describe,expect,it,vi } from 'vitest'
-import type { ExecutionGrant,ExecutionPolicy,ExecutionRequest } from "../../../src/agent/executor/contracts.js"
-import { Executor } from "../../../src/agent/executor/executor.js"
-import type { HarnessExecutionScope } from "../../../src/agent/index.js"
-import { createHarnessExecutor } from "../../../src/agent/index.js"
+import type { ExecutionGrant,ExecutionPolicy,ExecutionRequest,HarnessExecutionScope } from '@gugu/sandbox/contracts'
+import { Executor,createHarnessExecutor } from '@gugu/sandbox/executor'
 
 const scope = {
   ownerId: '小北', sessionId: 'session-1', runId: 'run-1',

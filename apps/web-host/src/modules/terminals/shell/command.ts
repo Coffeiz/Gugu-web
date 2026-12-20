@@ -1,3 +1,4 @@
+import { runWhileAuthorized } from '@gugu/sandbox/linux/authorization'
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import { z } from 'zod'
 import { type TerminalCommandInput, createTerminalCommandService, type TerminalCommandPorts } from '@gugu/core/terminals/command'
@@ -13,10 +14,11 @@ import { evaluateSandboxShell, type ShellPolicyFacts } from '@gugu/core/agent'
 const body = z.object({
   command: z.string().min(1).max(12000), cwd: z.string().max(1000).default('.'),
   timeout: z.number().min(0.1).max(300).default(30), maxOutputChars: z.number().int().min(1).max(120000).default(12000),
-  network: z.enum(['none', 'egress']).default('none'), confirm: z.boolean().default(false), confirmCode: z.string().nullable().optional(),
+  network: z.enum(['none', 'egress']).optional(), confirm: z.boolean().default(false), confirmCode: z.string().nullable().optional(),
 })
 
 export interface TerminalCommandRouteOptions {
+  defaultNetwork?(): Promise<'none' | 'egress'>
   requireUser: preHandlerHookHandler
   ownerIdFromRequest(request: FastifyRequest): string
   start(owner: string, terminal: string, input: TerminalCommandInput, origin?: string): Promise<{ terminal: TerminalListItem; requestId: string; event: TerminalEventItem }>
@@ -24,12 +26,14 @@ export interface TerminalCommandRouteOptions {
 }
 
 export function registerTerminalCommandRoutes(app: FastifyInstance, options: TerminalCommandRouteOptions) {
-  app.post<{ Params: { terminal_id: string }; Body: unknown }>('/api/v1/terminals/:terminal_id/input', { preHandler: options.requireUser }, request => {
+  app.post<{ Params: { terminal_id: string }; Body: unknown }>('/api/v1/terminals/:terminal_id/input', { preHandler: options.requireUser }, async request => {
     const parsed = body.safeParse(request.body)
     if (!parsed.success) throw Object.assign(new Error('请求参数无效'), { statusCode: 422 })
     const { confirm: _untrustedConfirm, confirmCode, ...input } = parsed.data
+    // 省略时采用管理员当前策略，显式 none 仍然断网。执行前还会重新核对授权。
+    const network = input.network ?? await options.defaultNetwork?.() ?? 'none'
     return options.start(options.ownerIdFromRequest(request), request.params.terminal_id,
-      { ...input, ...(confirmCode ? { confirmCode } : {}) }, writeRequestMetadata(request).clientId ?? undefined)
+      { ...input, network, ...(confirmCode ? { confirmCode } : {}) }, writeRequestMetadata(request).clientId ?? undefined)
   })
   app.post<{ Params: { terminal_id: string; request_id: string } }>('/api/v1/terminals/:terminal_id/cancel/:request_id', { preHandler: options.requireUser }, request =>
     options.cancel(options.ownerIdFromRequest(request), request.params.terminal_id, request.params.request_id))
@@ -89,42 +93,34 @@ export function createTerminalShellExecution(ports: ShellExecutionPorts, interva
     if (!snapshot) return failure('终端不存在')
     const decision = evaluateSandboxShell(input.command, snapshot.facts)
     if (!decision.allowed) return failure(decision.reason)
-    if (snapshot.networkProfile === 'egress' && (!snapshot.egressProxyUrl || snapshot.egressProxyError)) return failure(snapshot.egressProxyError || '后台 egress 尚未配置 MXC 回环代理，当前沙盒保持断网')
+    if (snapshot.networkProfile === 'egress' && (!snapshot.egressProxyUrl || snapshot.egressProxyError)) return failure(snapshot.egressProxyError || '后台 egress 尚未配置 Bubblewrap 回环代理，当前沙盒保持断网')
     if (input.network === 'egress' && snapshot.networkProfile !== 'egress') return failure('受控 egress 尚未配置，当前沙盒保持断网')
     if (decision.needsConfirmation) {
       const confirmation = await ports.confirm(owner, { command: input.command, sessionId: snapshot.sessionId, workspaceId: snapshot.workspaceId, cwd: input.cwd })
       if (!confirmation.allowed) return failure(confirmation.error || '确认服务暂不可用')
     }
-    const latest = await ports.read(owner, terminal)
-    const latestDecision = latest && evaluateSandboxShell(input.command, latest.facts)
-    if (!latest || !latestDecision?.allowed || latest.sessionId !== snapshot.sessionId || latest.workspaceId !== snapshot.workspaceId || latest.workspaceTarget !== snapshot.workspaceTarget || latest.networkProfile !== snapshot.networkProfile || latest.egressProxyUrl !== snapshot.egressProxyUrl || latest.egressProxyError !== snapshot.egressProxyError || latestDecision.fullUserSandboxWrite !== decision.fullUserSandboxWrite)
-      return failure('Shell 权限已变更，命令已中止')
+    const stillAuthorized = (current: ShellSnapshot | null) => {
+      const now = current && evaluateSandboxShell(input.command, current.facts)
+      return !!current && !!now?.allowed && current.sessionId === snapshot.sessionId
+        && current.workspaceId === snapshot.workspaceId && current.workspaceTarget === snapshot.workspaceTarget
+        && current.networkProfile === snapshot.networkProfile && current.egressProxyUrl === snapshot.egressProxyUrl
+        && current.egressProxyError === snapshot.egressProxyError && now.fullUserSandboxWrite === decision.fullUserSandboxWrite
+    }
+    if (!stillAuthorized(await ports.read(owner, terminal))) return failure('Shell 权限已变更，命令已中止')
     if (ports.isCancelled && await ports.isCancelled(owner, terminal, id)) return failure('命令已取消')
-    const controller = new AbortController()
-    const cancel = () => controller.abort()
-    signal.addEventListener('abort', cancel, { once: true })
-    if (signal.aborted) controller.abort()
-    let stopped = false, checking: Promise<void> | undefined, revoked = false, cancelled = false
-    const timer = setInterval(() => {
-      if (checking || stopped) return
-      checking = Promise.all([ports.read(owner, terminal), ports.isCancelled?.(owner, terminal, id) ?? false]).then(([current, requested]) => {
-        if (requested) { cancelled = true; controller.abort(); return }
-        const currentDecision = current && evaluateSandboxShell(input.command, current.facts)
-        if (!current || !currentDecision?.allowed || current.sessionId !== snapshot.sessionId || current.workspaceId !== snapshot.workspaceId || current.workspaceTarget !== snapshot.workspaceTarget || current.networkProfile !== snapshot.networkProfile || current.egressProxyUrl !== snapshot.egressProxyUrl || current.egressProxyError !== snapshot.egressProxyError || currentDecision.fullUserSandboxWrite !== decision.fullUserSandboxWrite) {
-          revoked = true; controller.abort()
-        }
-      }).catch(() => { revoked = true; controller.abort() }).finally(() => { checking = undefined })
-    }, intervalMs)
+    let cancelled = false
+    const check = async () => {
+      const [current, requested] = await Promise.all([ports.read(owner, terminal), ports.isCancelled?.(owner, terminal, id)])
+      cancelled = !!requested
+      return !cancelled && stillAuthorized(current)
+    }
     try {
-      const result = await ports.run(owner, terminal, id, input, snapshot, decision.needsConfirmation, controller.signal)
-      stopped = true
-      clearInterval(timer)
-      await checking
-      return cancelled ? failure('命令已取消') : revoked ? failure('Shell 权限已变更，命令已中止') : result
+      const execution = await runWhileAuthorized(check, live =>
+        ports.run(owner, terminal, id, input, snapshot, decision.needsConfirmation, live), signal, intervalMs)
+      return execution.authorized ? execution.value : failure(cancelled ? '命令已取消' : 'Shell 权限已变更，命令已中止')
     } catch (error) {
-      if (cancelled) return failure('命令已取消')
-      if (revoked) return failure('Shell 权限已变更，命令已中止')
+      if (signal.aborted) return failure('命令已取消')
       throw error
-    } finally { stopped = true; clearInterval(timer); signal.removeEventListener('abort', cancel) }
+    }
   }
 }

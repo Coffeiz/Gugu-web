@@ -11,7 +11,7 @@
       </div>
       <div class="status-grid">
         <div><span>{{ t('adminSandbox.isolationRuntime') }}</span><strong>{{ status.runtime_supported ? t('adminSandbox.ready') : t('adminSandbox.unavailable') }}</strong></div>
-        <div><span>{{ t('adminSandbox.executionBackend') }}</span><strong>{{ offlineOnly ? 'Bubblewrap' : status.runtime_methods.join(', ') || t('adminSandbox.unknown') }}</strong></div>
+        <div><span>{{ t('adminSandbox.executionBackend') }}</span><strong>{{ status.execution_backend === 'bubblewrap' ? 'Bubblewrap' : t('adminSandbox.unknown') }}</strong></div>
         <div><span>{{ t('adminSandbox.shellExecution') }}</span><strong>{{ status.shell_enabled ? t('adminSandbox.enabled') : t('adminSandbox.disabled') }}</strong></div>
         <div><span>{{ t('adminSandbox.sandboxEnabled') }}</span><strong>{{ status.enabled ? t('adminSandbox.enabled') : t('adminSandbox.disabled') }}</strong></div>
         <div><span>{{ t('adminSandbox.dangerousShell') }}</span><strong>{{ status.shell_dangerous_enabled ? t('adminSandbox.enabled') : t('adminSandbox.disabled') }}</strong></div>
@@ -35,23 +35,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { SandboxStatus } from '../sandbox-status'
 
 const props = defineProps<{
   offlineOnly: boolean
-  status: {
-    enabled: boolean
-    sandbox_ready: boolean
-    shell_enabled: boolean
-    shell_dangerous_enabled: boolean
-    runtime_supported: boolean
-    runtime_checks?: Record<string, boolean>
-    runtime_methods: string[]
-    readiness_checked: boolean
-    egress_network_ready: boolean
-    egress_config_error: string | null
-    state: string
-    message: string
-  }
+  status: SandboxStatus
 }>()
 
 const { t } = useI18n()

@@ -117,7 +117,6 @@ async function prepare() {
   }
   await run('Web Host 类型检查', [tsc, '-p', 'tsconfig.build.json', '--noEmit', '--incremental',
     '--tsBuildInfoFile', 'dist/.dev-check.tsbuildinfo'])
-  // MXC 的 CommonJS 探测 Worker 会继承 --input-type，强制 ESM 会导致探测超时。
   // 导入完成后立即退出。若顶层 await 一直未完成且事件循环已空，仍按失败处理。
   await run('Web Host 模块检查', ['--import', 'tsx', '-e',
     "process.exitCode = 1; import('./src/main.ts').then(() => process.exit(0))"])

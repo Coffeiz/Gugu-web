@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { formatAgentHistoryMessageTime } from '../../../src/agent/context/history/time.js'
 import { createHash } from 'node:crypto'
 import { describe,expect,it,vi } from 'vitest'
-import { Executor } from "../../../src/agent/executor/executor.js"
+import { Executor } from "@gugu/sandbox/executor"
 import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,RunCheckpoint,RunEvent,RunStore } from "../../../src/agent/index.js"
 import { createCanonicalContextPort,createCanonicalRunner,createCanonicalSourceLoader,isEarlyExit,restorePreparedContext,stableJson } from "../../../src/agent/index.js"
 import { loadedSkills } from '../../../src/agent/context/loaded-skills.js'

@@ -2,8 +2,9 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Pool } from 'pg'
-import { createPostgresImInbox } from '../src/modules/im/gateway/inbound/postgres-queue.js'
-import { createImInboundEnvelope } from '../src/modules/im/gateway/inbound/envelope.js'
+// 先构建 @gugu/webui，再用 Node 直接运行脚本，测量生产入站实现。
+import { createPostgresImInbox } from '../dist/modules/im/gateway/inbound/postgres-queue.js'
+import { createImInboundEnvelope } from '../dist/modules/im/gateway/inbound/envelope.js'
 
 const secret = randomUUID()
 const binding = { ownerId: randomUUID(), botId: '71', platform: 'qq' as const }

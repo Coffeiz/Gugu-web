@@ -35,15 +35,15 @@
     "domain": "terminals",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/terminals/persistence/metrics.ts + apps/web-host/src/modules/terminals/metrics.ts",
-    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/MXC readiness → Core owner metrics query",
-    "keyBehavior": "页面 Shell 授权与 MXC readiness 失败为 403；成功时只统计认证 owner，响应字段符合时间契约",
+    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/Bubblewrap readiness → Core owner metrics query",
+    "keyBehavior": "页面 Shell 授权与 Bubblewrap readiness 失败为 403；成功时只统计认证 owner，响应字段符合时间契约",
     "ci": "web-host"
   },
   "apps/web-host/tests/terminals/list.test.ts": {
     "domain": "terminals",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/terminals/persistence/list.ts + apps/web-host/src/modules/terminals/list.ts",
-    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/MXC readiness → Core cleanup/list query",
+    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/Bubblewrap readiness → Core cleanup/list query",
     "keyBehavior": "owner-scoped 终端 DTO、30 天/Agent cap 清理、Shell 页面 403 与 PTY capability",
     "ci": "web-host"
   },
@@ -51,7 +51,7 @@
     "domain": "terminals",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/terminals/persistence/detail.ts + apps/web-host/src/modules/terminals/detail.ts",
-    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/MXC readiness → Core detail query",
+    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/Bubblewrap readiness → Core detail query",
     "keyBehavior": "终端 owner 隔离、关联会话授权、页面 Shell 403 与 DTO",
     "ci": "web-host"
   },
@@ -59,7 +59,7 @@
     "domain": "terminals",
     "layer": "L2",
     "owner": "apps/web-host/src/modules/terminals/persistence/rename.ts + apps/web-host/src/modules/terminals/rename.ts",
-    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/MXC readiness → Core rename transaction → terminals update publisher",
+    "productionEntry": "认证 Fastify 路由 → PostgreSQL owner preferences/Bubblewrap readiness → Core rename transaction → terminals update publisher",
     "keyBehavior": "名称 DTO、owner/session/Shell 授权、事务更新和提交后资源通知",
     "ci": "web-host"
   },

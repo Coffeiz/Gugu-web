@@ -41,7 +41,9 @@ corepack pnpm --filter @gugu/core... install --frozen-lockfile
 pnpm --filter @gugu/core test
 ```
 
-包发布编译后的 ESM JS 与声明，运行不需要 TypeScript 加载器。浏览器/移动宿主可导入 `@gugu/core/contracts`、`/desktop`、`/domain`、`/executor` 契约或 `/executor/policy`；`/local`、`/data`、`/ipc` 与 `/executor/platform` 是 Node 入口。SQLite/PG 驱动和原生执行后端按需加载，不能从 portable 入口隐式导入 MXC、进程或 Electron。
+包发布编译后的 ESM JS 与声明，运行不需要 TypeScript 加载器。浏览器和移动宿主可导入 `@gugu/core/contracts`、`/desktop` 和 `/domain`。执行契约、授权策略与协调器直接从 `@gugu/sandbox/contracts`、`/policy` 和 `/executor` 导入。Core 的 `/local`、`/data`、`/ipc` 是 Node 入口。SQLite/PG 驱动和原生执行后端按需加载，不能从 portable 入口隐式导入 MXC、进程或 Electron。
+
+Core 维护执行请求、命令风险和审批规则。Host 绑定可信身份与真实工作区，再调用 [共享沙盒包](../sandbox/README.md)。Linux Web Host 的命令、PTY、IM Harness 和 MCP stdio 统一使用原生 Bubblewrap。桌面 MXC SDK 由桌面构建独立装配。
 
 ```ts
 import { randomUUID } from 'node:crypto'
@@ -99,7 +101,7 @@ v2 ready 声明 `undo_mind_v1` 后，本地 Worker 可在同一事务中提交 M
 
 共享运行由 `src/agent/runtime.ts` 装配，`runner.ts`、`core.ts` 负责运行和模型轮次。数据契约、生命周期、交互和记忆的边界见 [Agent 目录](src/agent/README.md)。
 
-`@gugu/core/agent` 提供可移植的 Canonical 上下文与 Run 编排；`createCanonicalContextPort` 连接历史准备、稳定引用 checkpoint、工具轮次、交互结果替换和预算/压缩，`createAgentRunner` 协调启动/恢复/取消、工具调度、终态与 outbox。`@gugu/core/executor/runtime` 是现有共用 Executor 的可移植协调器，原 `/executor/platform` 保留同一类的兼容导出；原生后端仍由 Host 显式装配。
+`@gugu/core/agent` 提供可移植的 Canonical 上下文与 Run 编排；`createCanonicalContextPort` 连接历史准备、稳定引用 checkpoint、工具轮次、交互结果替换和预算/压缩，`createAgentRunner` 协调启动/恢复/取消、工具调度、终态与 outbox。共用执行协调器位于 `@gugu/sandbox/executor`，由 Host 显式装配原生后端。
 
 推荐通过 `createCanonicalRunner` 的 `runPreparation` 接入标准准备主链：owned 来源读取后并发发现工具与召回 RAG，再按可信入口/主体过滤能力、组装系统规则和技能快照，最后进入 Canonical。能力目录只接收过滤后 Schema 与当前 query；用户 Skill 元数据随首次 session snapshot 候选冻结，后续 Run 复用。定时任务不注入交互历史或 RAG，当前输入仅用于请求。选择后的名称和公开 schema 随 Run context 冻结，Provider 必须使用这一快照；未开放的工具声明在实际派发前拒绝。端口查询须响应取消并在返回前释放资源。自定义完整 `context.load` 可以省略标准准备选项，但必须提供同等准备结果及能力快照，缺失时入口明确失败。
 

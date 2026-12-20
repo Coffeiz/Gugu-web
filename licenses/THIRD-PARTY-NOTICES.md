@@ -289,7 +289,7 @@
 | dfa | 1.2.0 | MIT | https://github.com/devongovett/dfa#readme · git+ssh://git@github.com/devongovett/dfa.git |
 | dijkstrajs | 1.0.3 | MIT | https://github.com/tcort/dijkstrajs · git://github.com/tcort/dijkstrajs |
 | docx-preview | 0.4.0 | Apache-2.0 | git+https://github.com/VolodymyrBaydalka/docxjs.git |
-| dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) | https://github.com/cure53/DOMPurify · git://github.com/cure53/DOMPurify.git |
+| dompurify | 3.5.1 | (MPL-2.0 OR Apache-2.0) | https://github.com/cure53/DOMPurify · git://github.com/cure53/DOMPurify.git |
 | dunder-proto | 1.0.1 | MIT | https://github.com/es-shims/dunder-proto#readme · git+https://github.com/es-shims/dunder-proto.git |
 | echarts | 6.1.0 | Apache-2.0 | https://echarts.apache.org · git+https://github.com/apache/echarts.git |
 | electron-to-chromium | 1.5.427 | ISC | git+https://github.com/Kilian/electron-to-chromium.git |
@@ -307,7 +307,7 @@
 | estree-walker | 2.0.2 | MIT | https://github.com/Rich-Harris/estree-walker |
 | fast-deep-equal | 3.1.3 | MIT | https://github.com/epoberezkin/fast-deep-equal#readme · git+https://github.com/epoberezkin/fast-deep-equal.git |
 | find-up | 4.1.0 | MIT | sindresorhus/find-up |
-| follow-redirects | 1.16.1 | MIT | https://github.com/follow-redirects/follow-redirects · git+ssh://git@github.com/follow-redirects/follow-redirects.git |
+| follow-redirects | 1.16.3 | MIT | https://github.com/follow-redirects/follow-redirects · git+ssh://git@github.com/follow-redirects/follow-redirects.git |
 | fontkit | 2.0.4 | MIT | git://github.com/foliojs/fontkit.git |
 | form-data | 4.0.6 | MIT | git://github.com/form-data/form-data.git |
 | function-bind | 1.1.2 | MIT | https://github.com/Raynos/function-bind · https://github.com/Raynos/function-bind.git |
@@ -534,18 +534,15 @@
 | @internationalized/date | 3.12.4 | Apache-2.0 | https://github.com/adobe/react-spectrum/tree/main/packages/@internationalized/date |
 | @internationalized/number | 3.6.9 | Apache-2.0 | https://github.com/adobe/react-spectrum |
 | @internationalized/string | 3.2.10 | Apache-2.0 | https://github.com/adobe/react-spectrum |
-| @isaacs/fs-minipass | 4.0.1 | ISC | https://github.com/npm/fs-minipass.git |
 | @jridgewell/gen-mapping | 0.4.0-beta.0 | MIT | https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping · git+https://github.com/jridgewell/sourcemaps.git |
 | @jridgewell/resolve-uri | 3.1.2 | MIT | https://github.com/jridgewell/resolve-uri |
 | @jridgewell/sourcemap-codec | 1.6.0 | MIT | https://github.com/jridgewell/sourcemaps/tree/main/packages/sourcemap-codec · git+https://github.com/jridgewell/sourcemaps.git |
 | @jridgewell/trace-mapping | 0.3.31 | MIT | https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping · git+https://github.com/jridgewell/sourcemaps.git |
-| @koromix/koffi-darwin-arm64 | 3.3.8 | MIT | https://koffi.dev/ · https://github.com/Koromix/koffi |
 | @larksuiteoapi/node-sdk | 1.76.0 | MIT | https://github.com/larksuite/node-sdk · https://github.com/larksuite/node-sdk.git |
 | @lukeed/ms | 2.0.2 | MIT | lukeed/ms |
 | @mathjax/mathjax-newcm-font | 4.1.3 | Apache-2.0 | git+https://github.com/mathjax/MathJax-fonts.git |
 | @mermaid-js/mermaid-zenuml | 1.0.1 | MIT | https://github.com/mermaid-js/mermaid |
 | @mermaid-js/parser | 2.0.1 | MIT | https://github.com/mermaid-js/mermaid/tree/develop/packages/mermaid/parser/#readme · https://github.com/mermaid-js/mermaid.git |
-| @microsoft/mxc-sdk | 1.3.0 | MIT |  |
 | @modelcontextprotocol/client | 2.4.0 | Apache-2.0 | https://modelcontextprotocol.io · git+https://github.com/modelcontextprotocol/typescript-sdk.git |
 | @modelcontextprotocol/core | 2.4.0 | Apache-2.0 | https://modelcontextprotocol.io · git+https://github.com/modelcontextprotocol/typescript-sdk.git |
 | @napi-rs/canvas | 0.1.100 | MIT | git+https://github.com/Brooooooklyn/canvas.git |
@@ -644,7 +641,6 @@
 | call-bound | 1.0.4 | MIT | https://github.com/ljharb/call-bound#readme · git+https://github.com/ljharb/call-bound.git |
 | caniuse-lite | 1.0.30001810 | CC-BY-4.0 | browserslist/caniuse-lite |
 | chevrotain | 13.2.0 | Apache-2.0 | https://chevrotain.io/docs/ · git://github.com/Chevrotain/chevrotain.git |
-| chownr | 3.0.0 | BlueOak-1.0.0 | git://github.com/isaacs/chownr.git |
 | class-variance-authority | 0.7.1 | Apache-2.0 | https://github.com/joe-bell/cva#readme · https://github.com/joe-bell/cva.git |
 | clone | 2.1.2 | MIT | git://github.com/pvorb/node-clone.git |
 | clsx | 2.1.1 | MIT | lukeed/clsx |
@@ -659,7 +655,7 @@
 | core-util-is | 1.0.3 | MIT | git://github.com/isaacs/core-util-is |
 | cose-base | 1.0.3 | MIT | https://github.com/iVis-at-Bilkent/cose-base#readme · git+https://github.com/iVis-at-Bilkent/cose-base.git |
 | cose-base | 2.2.0 | MIT | https://github.com/iVis-at-Bilkent/cose-base#readme · git+https://github.com/iVis-at-Bilkent/cose-base.git |
-| cross-spawn | 7.0.6 | MIT | https://github.com/moxystudio/node-cross-spawn · git@github.com:moxystudio/node-cross-spawn.git |
+| cross-spawn | 7.1.2 | MIT | https://github.com/moxystudio/node-cross-spawn · git@github.com:moxystudio/node-cross-spawn.git |
 | cytoscape | 3.34.1 | MIT | http://js.cytoscape.org · https://github.com/cytoscape/cytoscape.js.git |
 | cytoscape-cose-bilkent | 4.1.0 | MIT | https://github.com/cytoscape/cytoscape.js-cose-bilkent · https://github.com/cytoscape/cytoscape.js-cose-bilkent.git |
 | cytoscape-fcose | 2.2.0 | MIT | https://github.com/iVis-at-Bilkent/cytoscape.js-fcose · https://github.com/iVis-at-Bilkent/cytoscape.js-fcose.git |
@@ -707,7 +703,7 @@
 | dequal | 2.0.3 | MIT | lukeed/dequal |
 | dfa | 1.2.0 | MIT | https://github.com/devongovett/dfa#readme · git+ssh://git@github.com/devongovett/dfa.git |
 | dingbat-to-unicode | 1.0.2 | BSD-2-Clause | https://github.com/mwilliamson/dingbat-to-unicode#readme · git+https://github.com/mwilliamson/dingbat-to-unicode.git |
-| dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) | https://github.com/cure53/DOMPurify · git://github.com/cure53/DOMPurify.git |
+| dompurify | 3.5.1 | (MPL-2.0 OR Apache-2.0) | https://github.com/cure53/DOMPurify · git://github.com/cure53/DOMPurify.git |
 | duck | 0.1.12 | BSD | https://github.com/mwilliamson/duck.js.git |
 | dunder-proto | 1.0.1 | MIT | https://github.com/es-shims/dunder-proto#readme · git+https://github.com/es-shims/dunder-proto.git |
 | duplexer2 | 0.1.4 | BSD-3-Clause | deoxxa/duplexer2 |
@@ -738,7 +734,7 @@
 | fastq | 1.20.1 | ISC | https://github.com/mcollina/fastq#readme · git+https://github.com/mcollina/fastq.git |
 | fflate | 0.8.3 | MIT | https://101arrowz.github.io/fflate · https://github.com/101arrowz/fflate |
 | find-my-way | 9.10.0 | MIT | https://github.com/delvedor/find-my-way#readme · git+https://github.com/delvedor/find-my-way.git |
-| follow-redirects | 1.16.1 | MIT | https://github.com/follow-redirects/follow-redirects · git+ssh://git@github.com/follow-redirects/follow-redirects.git |
+| follow-redirects | 1.16.3 | MIT | https://github.com/follow-redirects/follow-redirects · git+ssh://git@github.com/follow-redirects/follow-redirects.git |
 | fontkit | 2.0.4 | MIT | git://github.com/foliojs/fontkit.git |
 | form-data | 4.0.6 | MIT | git://github.com/form-data/form-data.git |
 | fs-extra | 11.3.1 | MIT | https://github.com/jprichardson/node-fs-extra · https://github.com/jprichardson/node-fs-extra |
@@ -787,7 +783,6 @@
 | jws | 4.0.1 | MIT | git://github.com/brianloveswords/node-jws.git |
 | katex | 0.18.2 | MIT | https://katex.org · https://github.com/KaTeX/KaTeX.git |
 | khroma | 2.1.0 | MIT | github:fabiospampinato/khroma |
-| koffi | 3.3.8 | MIT | https://koffi.dev/ · https://github.com/Koromix/koffi |
 | kysely | 0.29.8 | MIT | https://kysely.dev · git+https://github.com/kysely-org/kysely.git |
 | layout-base | 1.0.2 | MIT | https://github.com/iVis-at-Bilkent/layout-base#readme · git+https://github.com/iVis-at-Bilkent/layout-base.git |
 | layout-base | 2.0.1 | MIT | https://github.com/iVis-at-Bilkent/layout-base#readme · git+https://github.com/iVis-at-Bilkent/layout-base.git |
@@ -815,12 +810,9 @@
 | minimalistic-assert | 1.0.1 | ISC | https://github.com/calvinmetcalf/minimalistic-assert · https://github.com/calvinmetcalf/minimalistic-assert.git |
 | minimatch | 10.2.6 | BlueOak-1.0.0 | git@github.com:isaacs/minimatch |
 | minipass | 7.1.3 | BlueOak-1.0.0 | https://github.com/isaacs/minipass |
-| minizlib | 3.1.0 | MIT | git+https://github.com/isaacs/minizlib.git |
 | ms | 2.1.3 | MIT | vercel/ms |
-| node-addon-api | 7.1.1 | MIT | https://github.com/nodejs/node-addon-api · git://github.com/nodejs/node-addon-api.git |
 | node-addon-api | 8.9.2 | MIT | https://github.com/nodejs/node-addon-api · git://github.com/nodejs/node-addon-api.git |
 | node-int64 | 0.4.0 | MIT | https://github.com/broofa/node-int64 |
-| node-pty | 1.1.0 | MIT | https://github.com/microsoft/node-pty · git://github.com/microsoft/node-pty.git |
 | node-releases | 2.0.55 | MIT | https://github.com/chicoxyzzy/node-releases.git |
 | nodemailer | 10.5.0 | MIT-0 | https://nodemailer.com/ · https://github.com/nodemailer/nodemailer.git |
 | object-inspect | 1.13.4 | MIT | https://github.com/inspect-js/object-inspect · git://github.com/inspect-js/object-inspect.git |
@@ -889,7 +881,6 @@
 | scheduler | 0.28.0 | MIT | https://react.dev/ · https://github.com/react/react.git |
 | secure-json-parse | 4.1.1 | BSD-3-Clause | https://github.com/fastify/secure-json-parse#readme · git+https://github.com/fastify/secure-json-parse.git |
 | semver | 7.8.5 | ISC | git+https://github.com/npm/node-semver.git |
-| semver | 7.8.6 | ISC | git+https://github.com/npm/node-semver.git |
 | set-cookie-parser | 3.2.2 | MIT | https://github.com/nfriedly/set-cookie-parser · nfriedly/set-cookie-parser |
 | setimmediate | 1.0.5 | MIT | YuzuJS/setImmediate |
 | setprototypeof | 1.2.0 | ISC | https://github.com/wesleytodd/setprototypeof · https://github.com/wesleytodd/setprototypeof.git |
@@ -913,7 +904,7 @@
 | tabbable | 6.5.0 | MIT | https://github.com/focus-trap/tabbable#readme · git+https://github.com/focus-trap/tabbable.git |
 | tailwind-merge | 3.7.0 | MIT | https://github.com/dcastil/tailwind-merge · https://github.com/dcastil/tailwind-merge.git |
 | tailwindcss | 4.3.3 | MIT | https://tailwindcss.com · https://github.com/tailwindlabs/tailwindcss.git |
-| tar | 7.5.23 | BlueOak-1.0.0 | https://github.com/isaacs/node-tar.git |
+| tar | 8.1.8 | BlueOak-1.0.0 | git+https://github.com/isaacs/node-tar.git |
 | thread-stream | 4.2.1 | MIT | https://github.com/mcollina/thread-stream#readme · git+https://github.com/mcollina/thread-stream.git |
 | tiny-inflate | 1.0.3 | MIT | https://github.com/devongovett/tiny-inflate · git://github.com/devongovett/tiny-inflate.git |
 | tinyexec | 1.3.0 | MIT | https://github.com/tinylibs/tinyexec#readme · git+https://github.com/tinylibs/tinyexec.git |
@@ -934,11 +925,10 @@
 | verkit | 0.3.2 | MIT | https://github.com/sxzz/verkit#readme · git+https://github.com/sxzz/verkit.git |
 | web-push | 4.0.0 | MPL-2.0 | https://github.com/web-push-libs/web-push#readme · git+https://github.com/web-push-libs/web-push.git |
 | which | 2.0.2 | ISC | git://github.com/isaacs/node-which.git |
-| ws | 8.22.0 | MIT | https://github.com/websockets/ws · git+https://github.com/websockets/ws.git |
+| ws | 8.23.2 | MIT | https://github.com/websockets/ws · git+https://github.com/websockets/ws.git |
 | xlsx | 0.20.3 | Apache-2.0 | https://sheetjs.com/ · https://git.sheetjs.com/SheetJS/sheetjs |
 | xml-naming | 0.3.0 | MIT | https://github.com/NaturalIntelligence/xml-naming |
 | xmlbuilder | 10.1.1 | MIT | http://github.com/oozcitak/xmlbuilder-js · git://github.com/oozcitak/xmlbuilder-js.git |
 | xtend | 4.0.2 | MIT | https://github.com/Raynos/xtend · git://github.com/Raynos/xtend.git |
-| yallist | 5.0.0 | BlueOak-1.0.0 | git+https://github.com/isaacs/yallist.git |
 | yaml | 2.9.1 | ISC | https://eemeli.org/yaml/ · github:eemeli/yaml |
 | zod | 4.6.7 | MIT | https://zod.dev · git+https://github.com/colinhacks/zod.git |

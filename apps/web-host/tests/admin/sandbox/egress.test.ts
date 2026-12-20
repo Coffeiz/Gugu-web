@@ -32,7 +32,7 @@ test('管理员回环代理保存保留其他配置，清空时关闭 egress 网
   } finally { await app.close(); await rm(directory, { recursive: true, force: true }) }
 })
 
-test('egress 校验只报告配置与 MXC proxy enforcement，不做外网探测', async () => {
+test('egress 校验只报告配置与 Bubblewrap proxy enforcement，不做外网探测', async () => {
   const app = Fastify()
   let proxyEnforcement = false
   try {
@@ -40,14 +40,14 @@ test('egress 校验只报告配置与 MXC proxy enforcement，不做外网探测
       async requireAdmin() {},
       async updateProxy() {},
       async readSettings() { return { networkProfile: 'egress', egressProxyUrl: 'http://localhost:9000', egressProxyError: undefined } },
-      async readiness() { return { supported: true, proxyEnforcement, proxyEnforcementReason: 'MXC 无代理隔离能力' } },
+      async readiness() { return { supported: true, proxyEnforcement, proxyEnforcementReason: 'Bubblewrap 无代理隔离能力' } },
     })
     const unavailable = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/egress/validate' })
     assert.equal(unavailable.statusCode, 409)
     proxyEnforcement = true
     const valid = await app.inject({ method: 'POST', url: '/api/v1/admin/sandbox/egress/validate' })
     assert.equal(valid.statusCode, 200)
-    assert.deepEqual(valid.json(), { ok: true, message: '配置有效；MXC 将保持默认拒绝出站并只使用已配置的本机代理。实际代理连通性在命令执行时验证。', network_name: 'mxc-bubblewrap', proxy_configured: true })
+    assert.deepEqual(valid.json(), { ok: true, message: '隔离通道已就绪。实际代理连通性在命令执行时验证。', network_name: 'bubblewrap', proxy_configured: true })
   } finally { await app.close() }
 })
 

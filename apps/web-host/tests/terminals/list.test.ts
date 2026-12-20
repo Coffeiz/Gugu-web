@@ -11,7 +11,7 @@ const coreRequire = createRequire(new URL('../../../../packages/core/package.jso
 const Database = coreRequire('better-sqlite3').default ?? coreRequire('better-sqlite3')
 const { Kysely, SqliteDialect } = coreRequire('kysely')
 
-test('认证终端列表经过 Host 偏好与 MXC 适配进入 Core，并返回 owner 的终端', async () => {
+test('认证终端列表经过 Host 偏好与 Bubblewrap 适配进入 Core，并返回 owner 的终端', async () => {
   const native = new Database(':memory:')
   const db = new Kysely({ dialect: new SqliteDialect({ database: native }) })
   native.exec(`CREATE TABLE terminal_sessions(

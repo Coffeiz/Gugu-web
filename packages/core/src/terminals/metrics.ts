@@ -25,7 +25,7 @@ function isNonEmptyValue(value: unknown): boolean {
 
 /** 终端页面的共享策略；运行时隔离能力由可信 Host 探测并传入。 */
 export function terminalPageAccess(rawPreferences: unknown, settings: TerminalPageAccessSettings) {
-  if (!settings.sandboxReady) return { allowed: false, reason: settings.sandboxUnavailableReason || 'MXC 隔离沙盒不可用' }
+  if (!settings.sandboxReady) return { allowed: false, reason: settings.sandboxUnavailableReason || '隔离沙盒不可用' }
   if (settings.terminalMode === 'entry_disabled') return { allowed: false, reason: '终端入口已由管理员关闭' }
   if (!settings.shellEnabled) return { allowed: false, reason: '管理员未开启 Shell 工具' }
   const prefs = preferenceObject(rawPreferences)

@@ -125,7 +125,7 @@ test('view_media 从已固定的会话挂载读取，拒绝符号链接及范围
       async mount() {
         const anchor = await open(root, 'r')
         return { sandboxCwd: '/workspace', sandboxMounts: [
-          { target: '/workspace', source: root, descriptor: anchor.fd, readonly: true },
+          { target: '/workspace', descriptor: anchor.fd, readonly: true },
         ], close: () => anchor.close() }
       },
       async open() { throw new Error('路径查看不请求网络') },

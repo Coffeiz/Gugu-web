@@ -1,7 +1,7 @@
 import { createCanonicalRunner } from './runner.js'
 import type { CanonicalRunContext } from './models.js'
 import type { CanonicalContextPorts, CanonicalRunPreparationPorts, AgentRunnerPorts } from './ports.js'
-import type { HarnessExecutorPorts } from './executor/contracts.js'
+import type { HarnessExecutorPorts } from '@gugu/sandbox/contracts'
 import { connectProviderHarness, connectProviderHarnessWithContextFactory } from './providers/runtime.js'
 import type { ProviderRuntimeOptions, ProviderContextFactoryInput } from './providers/runtime.js'
 import { createAgentChatService, type AgentChatServicePorts } from './chat-service.js'

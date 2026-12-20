@@ -2,13 +2,13 @@
 
 > 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../OVERVIEW.md)。
 
-状态：Linux Agent Shell 和用户终端已接入，并在独立 Linux 环境验证。范围为 Linux/NAS 自部署 Web Host，Windows 桌面继续使用 MXC。原生 Web Host 使用 Node 与 Bubblewrap，默认 Compose 镜像关闭 Shell 与终端执行。通用文件工具只有在对应能力验收后才逐项退役。
+Linux/NAS 自部署 Web Host 的所有沙盒入口均已迁移到原生 Bubblewrap。原生部署使用 v2 运行根，一体化镜像内置相同依赖，默认断网。桌面端的 MXC SDK 独立装配。
 
 ## 目标与现状
 
 Agent 用受授权的 Shell 操作本地文件，支持列目录、读取、搜索、创建、编辑、复制、移动和重命名。默认 sandbox 不暴露宿主系统目录或宿主配置，只提供独立、可控的运行环境和授权文件；只有显式 `scope=system` 且通过独立授权后才允许访问服务所在系统环境。文件正文以本地 FS 为真源；Shell 不直接操作业务数据库。附件读取、展示和发送仍走独立消息接口。删除、覆盖及批量写入必须由执行边界落实确认策略，不能只依赖提示词或命令分类器。
 
-已有 `packages/core/src/agent/security/shell-policy.ts` 的策略、风险分类，`packages/sandbox` 的授权执行接口和 MXC 适配，以及 `apps/web-host/src/modules/terminals/` 的目录解析、授权复核、取消和终端事件可供复用。Linux 接线现已复用这些能力，并以目录句柄建立虚拟挂载目标。具体验收范围见文末。
+命令分类和确认由 `packages/core/src/agent/security/` 负责。执行契约、授权策略、进程隔离和能力探测统一由 [共享沙盒包](../../packages/sandbox/README.md) 维护。Web Host 负责可信身份、目录授权、运行配置及终端事件。
 
 ## 分层与代码位置
 
@@ -24,7 +24,7 @@ Agent ToolRegistry → Core shell 工具 → Host per-lease 执行服务
 | `packages/core/src/agent/security/`（现有） | 复用风险和策略规则；补齐 Agent 与定时主体所需事实，分类不是隔离或完整确认的证明。 |
 | `apps/web-host/src/modules/agent-sessions/tools/agent-shell.ts`（新增） | 从可信 dispatch lease 取 owner/session/run/主体，接确认与恢复、输出及终端记录；不接收模型传入的身份和挂载授权。 |
 | `apps/web-host/src/modules/terminals/`（现有，按需提炼共享服务） | 复用 owner 目录查询、目录句柄固定、执行期间授权复核、沙箱启动和终端事件；避免 Agent 伪造 HTTP 终端请求或复制一套安全逻辑。 |
-| `packages/sandbox/src/`（扩展） | 公共授权和执行契约保留根目录，`linux/bubblewrap/` 存放直连 Bubblewrap 后端，`mxc/` 存放 SDK 适配；Windows 桌面继续使用 MXC。受信任挂载计划和 OS 强制隔离不能由字符串校验代替。 |
+| `packages/sandbox/src/` | 根目录维护跨端授权和执行契约，`linux/bubblewrap/` 提供 Linux 唯一沙盒后端，`mxc/` 仅用于桌面。实际挂载使用可信目录描述符。 |
 | `agent-tool-registry.ts` 和 `main.ts` | 仅在自部署且服务端能力可用时按 lease 注入端口；SaaS 不装配。 |
 
 先抽出 Agent 和终端确实共用的执行服务；确认交互和主体授权各自保留，不把终端自身授权当成 Agent 授权。路径仅是建议的实现落点，修改前仍需核对工作区中其他进行中的改动。
@@ -33,7 +33,7 @@ Agent ToolRegistry → Core shell 工具 → Host per-lease 执行服务
 
 对照 Python `ShellSkill`，模型参数为 `command`（必填）、`cwd`（默认 `.`）、`timeout`（秒）、`max_output_chars` 和 `scope`；网络、owner、工作区、确认凭证均不由模型提供。省略 `scope` 为 sandbox；`scope=system` 必须显式选择，且需要管理员和用户双侧开启、逐调用授权及危险命令确认。system 指 Web Host 服务所在环境，使用服务进程权限；容器部署时不等同于容器宿主机。定时任务不得使用 system。system 的授权、审计、撤权和执行器需独立实现并验收；未完成时明确拒绝，不能回退或自动切换。一个调用执行一次非交互命令，复合命令与管道由受限执行环境中的 shell 处理，不把参数拼进宿主 shell 的启动命令。
 
-默认超时 30 秒、输出 12000 字符。Python Schema 上限分别为 3600 秒、120000 字符；现有 `executionPolicy` 授权超时上限 300 秒、输出上限 1 MiB，首版 Schema 应与实际后端限制一致（超时最多 300 秒），不得默默放宽。字符与字节限制同时生效，截断或输出超限须明确报告；当前 MXC 输出超限会终止并抛错，不能声称已经具有 Python 的截断语义，需实现并测试明确的结果语义。结果至少区分 `ok`、`exit_code`、`stdout`、`stderr`、`timed_out`、`truncated`、取消/授权撤销、执行环境和网络状态；启动前拒绝与启动后结果未知必须可区分。
+默认超时 30 秒、输出 12000 字符。Python Schema 上限分别为 3600 秒、120000 字符；现有 `executionPolicy` 授权超时上限 300 秒、输出上限 1 MiB，首版 Schema 应与实际后端限制一致（超时最多 300 秒），不得默默放宽。字符与字节限制同时生效，截断或输出超限须明确报告；普通命令报告截断，IM Harness 达到输出上限会终止执行并返回超限错误。结果至少区分 `ok`、`exit_code`、`stdout`、`stderr`、`timed_out`、`truncated`、取消/授权撤销、执行环境和网络状态；启动前拒绝与启动后结果未知必须可区分。
 
 每次调用以服务端生成的唯一 request ID 标识，绑定 owner、session、run、round、tool call 和租约。同会话默认串行执行；并行需要明确的调度约束，危险命令不能因并行绕过确认。确认只由服务端签发、绑定完整命令、cwd、主体、工作区和策略版本并单次消费，模型不能自称已确认。定时任务使用独立主体与绑定，不允许等待交互确认的命令；自动模式若支持必须沿用服务端确认门，不能简单跳过校验。
 
@@ -54,7 +54,7 @@ Bubblewrap 在隔离根中映射 `/personal`、`/project`、`/workspace/<目录>
 
 ## 隔离、生命周期与数据
 
-- MXC 1.0.1 Linux Bubblewrap 默认只读暴露宿主 `/etc` 和部分 `/usr`、`/bin`、库及解析器目录，因此直接使用默认后端不满足 sandbox 隐藏宿主系统目录的要求。需要受控的独立 root filesystem 和必要工具/库，并以 OS 级隔离只挂入授权用户目录；沙箱内的 `/bin`、`/usr` 等如存在，应来自独立运行环境而非宿主对应目录。禁止凭路径黑名单或提示词声称满足此边界。Linux 采用直接调用 Bubblewrap 的后端实现最小 root 和 source→target 映射；后端不可用时不降级为默认 MXC。见 [MXC 1.0.1 Bubblewrap 后端](https://github.com/microsoft/mxc/blob/v1.0.1/docs/backends/bwrap/bubblewrap-backend.md)。
+- 使用独立的 v2 运行根，禁止把宿主系统目录、进程、DNS 或凭据带入沙盒。仅通过可信目录描述符映射获准的用户文件。运行根、描述符或隔离能力缺失时拒绝执行。
 - 授权按调用重新读取管理员、用户、主体、工作区、完整沙箱授权和执行后端能力；启动前再次复核，运行期间以独立短事务持续复核，撤权、取消或租约失效终止进程树。执行期间不持有数据库事务或连接。等待确认期间再次校验所有绑定。
 - Linux Bubblewrap 必须实测账号间文件隔离、只读与越界、链接和竞态、进程树回收、CPU/内存/进程数/临时空间限制以及网络隔离；静态 capability 标志或 SDK 存在不等于安全验收。后端不可用、策略无法强制或检查失败时拒绝，不回退普通 `spawn`、宿主 shell 或旧 Docker。
 - 网络由管理员策略决定：默认断网；受控 egress 仅在代理及绕过防护经实测后开启，不能接受模型指定代理、凭据或网络授权。环境变量白名单、固定可执行入口和工作目录由 Host/执行器提供，禁止继承服务密钥及注入变量。
@@ -75,13 +75,13 @@ Bubblewrap 在隔离根中映射 `/personal`、`/project`、`/workspace/<目录>
 
 ## 当前实现状态（2026-11-19）
 
-Linux 的咕咕 Shell 和用户终端由 `packages/sandbox/src/linux/bubblewrap/` 直接启动 Bubblewrap。MXC 的 SDK 适配、平台探测、执行器和 PTY 位于 `packages/sandbox/src/mxc/`，供 Windows 桌面和 Linux MCP stdio 等现有调用方使用。原有包导入路径保持兼容。
+Linux 的 Agent Shell、网页单次命令、PTY、IM Harness 及 MCP stdio 统一由 `packages/sandbox/src/linux/bubblewrap/` 启动。三类进程共用 `resource-scope.ts`。Web Host 不装配桌面 MXC SDK。
 
-Web Host 命令终端与 Agent Shell 已接入同一个断网命令执行器。Host 逐级固定目录并把描述符传给子进程，Bubblewrap 使用 `--bind-fd` 或 `--ro-bind-fd` 完成绑定。临时 Linux 虚拟机验证了工作区写入、项目只读、宿主配置及未授权目录不可见、网络命名空间分离、命令启动后不再持有挂载句柄，以及超时和取消。
+Web Host 命令终端与 Agent Shell 已接入同一个命令执行器，默认断网，获准后可经管理员代理出站。MCP stdio 始终断网。Host 逐级固定目录并把描述符传给子进程，Bubblewrap 使用 `--bind-fd` 或 `--ro-bind-fd` 完成绑定。临时 Linux 虚拟机验证了工作区写入、项目只读、宿主配置及未授权目录不可见、网络命名空间分离、命令启动后不再持有挂载句柄，以及超时和取消。
 
-测试虚拟机通过仅匹配 Bubblewrap 可执行文件的 AppArmor 配置授权创建用户命名空间，系统全局限制仍开启。开发服务器尚未安装同等配置。直接引用 Web Host 的 `/proc/<pid>/fd/<fd>` 在该测试环境被拒绝，不能用这条路径替代句柄传递。
+AppArmor 授权由部署管理员按主机策略配置一次。服务账号不能把宿主路径当作沙盒凭据，执行器只继承经过授权的目录句柄。
 
-PTY 走 Linux `forkpty` 启动器。控制管道处理终端尺寸更新，挂载句柄在子进程启动时继承。一次性命令和 PTY 运行在 systemd 用户 scope 下，限制 CPU、内存、交换空间和进程数。已在独立 Linux 环境使用签名校验构建的 Debian 运行根通过命令与 PTY 的集成用例，覆盖实际资源上限和关闭后 scope 回收。Web Host 已实测使用临时工作区试运行命令与 PTY 判定就绪，缺运行根时保持关闭。Agent 未确认的命令以只读权限挂载用户文件，避免以命令文本分类充当文件写入边界。安装步骤见[Linux 沙盒部署说明](../../apps/web-host/deploy/bubblewrap/README.md)。
+PTY 使用 Linux `forkpty` 启动器，通过控制管道调整尺寸。原生进程使用 systemd 用户 scope，容器使用受限 cgroup、进程资源上限和专用 seccomp 策略。就绪检查分别实测命令、PTY、MCP 标准流和代理。具体配额、安装及升级步骤见 [Linux 沙盒部署说明](../../apps/web-host/deploy/bubblewrap/README.md)。
 
 在 Node 26 的 Linux 虚拟机上，认证 WebSocket 已连接真实 PTY，验证了异主访问拒绝、动态工作区挂载、输入和尺寸调整、撤权退出。挂载目标由沙箱自己的临时文件系统提供，挂载完成后父目录转为只读。Web Agent 通过生产注册器、隔离 PostgreSQL 的可信确认和真实 Bubblewrap 验证了未确认不写入、确认后执行一次、参数篡改与重放拒绝、账号停用拒绝，以及授权绝对路径。该测试使用合成的确认提交记录。
 

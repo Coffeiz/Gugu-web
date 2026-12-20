@@ -20,7 +20,7 @@ function setup(preferences: Record<string, unknown>, ready = true) {
   const pool = { async query(_sql: string, values: string[]) { owners.push(values[0]!); return { rows: [{ data_json: preferences }] } } }
   const read = createPostgresTerminalMetricsReader(pool as never, db, async () => ({
     terminalMode: 'auto', shellEnabled: true, shellSystemEnabled: false,
-    sandboxReady: ready, sandboxUnavailableReason: ready ? undefined : 'MXC Bubblewrap 不可用',
+    sandboxReady: ready, sandboxUnavailableReason: ready ? undefined : 'Bubblewrap 不可用',
   }))
   const app = Fastify()
   installHttpErrorHandler(app)
@@ -45,14 +45,14 @@ test('终端指标走认证 owner、页面 Shell 授权与 Core 聚合', async (
   } finally { await app.close(); await db.destroy() }
 })
 
-test('Shell 页面授权或 MXC readiness 失败时不返回终端指标', async () => {
+test('Shell 页面授权或 Bubblewrap readiness 失败时不返回终端指标', async () => {
   for (const options of [{ preferences: { shell_enabled: false }, ready: true }, { preferences: { shell_enabled: true }, ready: false }]) {
     const { app, db, owners } = setup(options.preferences, options.ready)
     try {
       const result = await app.inject({ method: 'GET', url: '/api/v1/terminals/metrics', headers: { authorization: 'synthetic-user' } })
       assert.equal(result.statusCode, 403)
       assert.deepEqual(owners, [owner])
-      assert.equal(result.json().detail, options.ready ? '用户未开启 Shell' : 'MXC Bubblewrap 不可用')
+      assert.equal(result.json().detail, options.ready ? '用户未开启 Shell' : 'Bubblewrap 不可用')
     } finally { await app.close(); await db.destroy() }
   }
 })

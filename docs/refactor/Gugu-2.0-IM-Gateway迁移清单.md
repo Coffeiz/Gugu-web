@@ -1,6 +1,6 @@
 # Gugu 2.0 IM Gateway 迁移清单
 
-> 当前 Web Host 通过 `IM__RUNTIME_OWNER=disabled` 关闭消费，设为 `node` 后由一个实例接管。见[通道架构](../agent/08-CHANNELS.md)和[部署手册](../ops/deploy.md)。下文记录 2026-11 的迁移验收，旧运行时、配置和测试命令均已退役。
+> 当前 Web Host 通过 `IM__RUNTIME_OWNER=disabled` 关闭消费，设为 `node` 后由一个实例接管。见[通道架构](../agent/08-CHANNELS.md)和[部署手册](../ops/deploy.md)。下文记录 2026-11 的迁移验收，旧运行时、配置和测试命令均已退役。 下文的 Linux MXC 仅为旧版验收记录。当前 Linux Web Host 统一使用 [原生 Bubblewrap](../../packages/sandbox/README.md)。
 
 > 当前数据库初始化统一使用 [Database 包的编号迁移](../../packages/database/README.md)。下文中的分模块命令、手工 SQL 和升级步骤为改造期间的历史记录。
 

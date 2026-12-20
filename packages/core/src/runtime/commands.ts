@@ -263,7 +263,7 @@ export async function desktopFrame(
     }
     const result =
       request.method === 'executor.diagnostics'
-        ? await (desktopShellPlatform()?.diagnostics() ?? (await import('../agent/executor/platform.js')).mxcDiagnostics())
+        ? await desktopShellPlatform()?.diagnostics() ?? { supported: false, methods: [], checkAvailable: false, reason: '当前平台未提供桌面沙盒' }
         : request.method === 'core.info'
           ? {
               protocol,

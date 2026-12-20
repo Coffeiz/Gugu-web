@@ -67,7 +67,7 @@ test('终端执行配置读取管理员覆盖并拒绝无效网络策略', async
     assert.equal((await read()).networkProfile, 'egress')
     assert.equal((await read()).sandboxReady, false)
     await writeFile(file, '{}')
-    assert.equal((await read()).networkProfile, 'egress')
+    assert.equal((await read()).networkProfile, 'none')
     const nested = createTerminalRuntimeSettingsReader(file, { SANDBOX: '{"network_profile":"none","enabled":false}' }, async () => ({ supported: true }))
     assert.equal((await nested()).networkProfile, 'none')
     assert.equal((await nested()).sandboxEnabled, false)
@@ -79,7 +79,7 @@ test('终端执行配置读取管理员覆盖并拒绝无效网络策略', async
     assert.equal((await missingProxyEnforcement()).sandboxReady, false)
     await writeFile(file, JSON.stringify({ sandbox: { network_profile: 'egress', egress_proxy_url: 'http://proxy.example:3128' } }))
     assert.equal((await read()).sandboxReady, false)
-    assert.match((await read()).egressProxyError ?? '', /MXC 代理必须是本机回环 HTTP\/S 地址/)
+    assert.match((await read()).egressProxyError ?? '', /本机回环 HTTP\/S 地址/)
     await writeFile(file, JSON.stringify({ sandbox: { network_profile: 'unsafe' } }))
     await assert.rejects(read(), /网络配置无效/)
     await writeFile(file, '{invalid')
@@ -161,7 +161,7 @@ test('危险 Shell 命令在执行前检查开关并消费确认', async () => {
   assert.equal(runs, 0)
 })
 
-test('管理员配置了受 MXC 限制的回环代理时，后台 egress 通过生产执行端运行', async () => {
+test('管理员配置了受 Bubblewrap 限制的回环代理时，后台 egress 通过生产执行端运行', async () => {
   let runs = 0
   const execute = createTerminalShellExecution({
     read: async () => ({ sessionId: 1, workspaceId: null, networkProfile: 'egress', egressProxyUrl: 'http://127.0.0.1:3128', facts: { adminEnabled: true, userEnabled: true, sandboxEnabled: true, sandboxReady: true,
@@ -174,7 +174,7 @@ test('管理员配置了受 MXC 限制的回环代理时，后台 egress 通过�
   assert.equal(runs, 1)
 })
 
-test('请求级 egress 在 MXC 未实现受控出站时拒绝执行，不静默降级为断网', async () => {
+test('请求级 egress 在 Bubblewrap 未实现受控出站时拒绝执行，不静默降级为断网', async () => {
   let runs = 0
   const execute = createTerminalShellExecution({
     read: async () => ({ sessionId: null, workspaceId: null, networkProfile: 'none', facts: { adminEnabled: true, userEnabled: true, sandboxEnabled: true, sandboxReady: true,
