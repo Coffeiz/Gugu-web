@@ -8,17 +8,16 @@
 
 Give each project its own folder and let AI organize files, capture ideas, and track tasks.
 
-[![Desktop: macOS and Windows](https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows-625657?style=flat-square)](https://github.com/Coffeiz/Gugu-web/releases)
+[![Desktop: macOS and Windows](https://img.shields.io/badge/Desktop-macOS%20%C2%B7%20Windows-625657?style=flat-square)](https://github.com/Coffeiz/gugu-workspace/releases)
 [![Self-host: Docker](https://img.shields.io/badge/Self--host-Docker-54728a?style=flat-square&logo=docker&logoColor=white)](docs/quick-deploy_en.md)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-55796b?style=flat-square)](LICENSE)
 
-[Website](https://www.gugugu.site) · [Download](https://github.com/Coffeiz/Gugu-web/releases) · [Self-host](docs/quick-deploy_en.md) · [Documentation](docs/OVERVIEW.md) · [简体中文](README_zh.md)
+[Website](https://www.gugugu.site) · [Download](https://github.com/Coffeiz/gugu-workspace/releases) · [Self-host](docs/quick-deploy_en.md) · [Documentation](docs/OVERVIEW.md) · [简体中文](README_zh.md)
 
 </div>
 
 <p align="center">
-  <img src="docs/assets/preview-placeholder.svg" width="100%" alt="Workspace overview"><br>
-  <sub>Image placeholder · Workspace overview</sub>
+  <img src="docs/assets/workspace-en.png" width="100%" alt="Gugu workspace with the project board, calendar, and a Markdown preview">
 </p>
 
 ## Features at a glance
@@ -60,102 +59,108 @@ An illustration commission, an animated short, an indie game, a novel in progres
 When you switch projects, open the project editor to find the file you were working on alongside your next task.
 
 <p align="center">
-  <img src="docs/assets/preview-placeholder.svg" width="100%" alt="Project editor demo · Switching projects, stages, tasks, and folders"><br>
-  <sub>Image placeholder · Project editor demo · Switching projects, stages, tasks, and folders</sub>
+  <img src="docs/assets/project-en.gif" width="100%" alt="Choose a contact, rename and reorder stages, then switch from grid to list and expand project folders">
 </p>
 
-## Manage projects with a built-in file manager
+## Organize files and review your work with Gugu
 
-Browse your entire collection in the file library, or work directly with the files in front of you in the project editor.
+Use the **file library** to find and sort assets across projects, or open files alongside tasks in the **project editor**. On desktop, link an existing folder and drag multiple files straight into your creative tools.
 
-| File library | Project workspace |
-| --- | --- |
-| Browse personal files and assets from all your projects | Focus on the current project’s source files and assets |
-| Find and reuse files across folders | Open files while checking progress |
-| Copy or move images, videos, and documents in batches | Switch between project files, personal files, and authorized workspaces |
+Browse images in the same folder or read Markdown in a formatted preview. Select a passage and click **Suggest an edit** to bring the text and a link to the file into GuguChat. Ask Gugu to revise the wording or turn the brief into tasks with time estimates.
 
-Scan thumbnails for references, switch to a list to compare file sizes and modification dates, or flip through images in the same folder without leaving the preview.
-
-On desktop, link an existing folder and drag multiple files into other apps. Keep using the creative tools you know and let Gugu keep the work organized.
+**Smart views** show how the hours add up or how milestones fit together. When it’s time to deliver, ask Gugu to organize assets and check for missing files. Open the files or folders directly from **object cards** in the reply.
 
 <p align="center">
-  <img src="docs/assets/preview-placeholder.svg" width="100%" alt="File library and project editor side by side"><br>
-  <sub>Image placeholder · File library and project editor side by side</sub>
+  <img src="docs/assets/workflow-en.gif" width="100%" alt="Select a passage in a project brief, choose Suggest an edit, and review a breakdown of estimated hours in an expanded GuguChat window">
 </p>
 
-## Suggest edits as you read
+## Keep ideas, feedback, and deadlines connected
 
-Review the document Gugu wrote without switching to source code. Markdown opens in preview mode with a centered reading column and clear spacing between headings and paragraphs. Wide tables scroll sideways without moving the rest of the page.
-
-**Select a passage and click “Suggest an edit.”** Gugu adds the selected text and a reference to the source file to your chat draft. Describe the change and send it. No need to paste a file path or explain which paragraph you mean.
-
-Prefer to make a quick fix yourself? Switch to source mode in an editable document, make the change, then return to the preview to check the layout.
+- **Notes and canvas** — Use `@` in notes to link projects, files, or events and jump back to the original work. Compare creative directions by placing references and sticky notes side by side on the canvas.
+- **Calendar and reminders** — See milestones and deadlines across projects on one calendar to spot conflicts early. Set reminders and schedule recurring tasks.
+- **Away from your desk** — Capture ideas or check progress through QQ, WeChat, Feishu, or Telegram. See [channel support](docs/agent/en/08-CHANNELS.md).
 
 <p align="center">
-  <img src="docs/assets/preview-placeholder.svg" width="100%" alt="Selecting a passage in Markdown preview and suggesting an edit in GuguChat"><br>
-  <sub>Demo placeholder · Select text → Suggest an edit → Add instructions in GuguChat</sub>
+  <img src="docs/assets/planning-en.gif" width="100%" alt="Follow a note to the brand canvas, review cover revisions, then open the calendar to check the handoff time">
 </p>
 
-## Let AI handle the repetitive work
+## Meet Gugu, your workspace agent
 
-Choose a project workspace and describe how you organize files and what you need to deliver. The agent can read and write project files, update tasks, and schedule events.
+Gugu connects your projects, files, notes, and calendar. It can turn feedback in your notes into project tasks and add delivery dates to your calendar. It can also write code and use the terminal, though coding isn’t its specialty.
 
-- **Sort incoming assets.** Create folders by purpose, rename files, or copy them into place. Limit changes to new arrivals to leave linked assets untouched.
-- **Plan production.** Turn the brief and deadline into stages and tasks, leaving time for review and revisions.
-- **Capture ideas.** Save a thought from a conversation as a note linked to the project.
-- **Prepare a handoff.** Check the delivery folder against the brief, flag missing files, and write a guide for the client.
+- **Pick up where you left off.** Gugu uses the current workspace, conversation history, attachments, and tool results to understand the task. It can summarize long conversations and look up earlier discussions in other chats you have access to.
+- **Keep your working preferences.** Long-term memory can retain details like file naming conventions and delivery preferences. When you need to check the original requirements, Gugu can search your knowledge base for the relevant documents.
+- **Follow group conversations.** Gugu uses sender details and quoted replies to follow who’s talking to whom. With automatic replies enabled, it can wait for a pause and check the latest messages before deciding whether to respond. Group rules stay separate from personal preferences, and other members don’t inherit your workspace permissions.
 
-In GuguChat, open an **object card** in a reply to jump straight to the project, file, or note and keep editing. The agent can also use **smart views** to show milestones on a timeline or compare data in a filterable chart.
-
-<p align="center">
-  <img src="docs/assets/preview-placeholder.svg" width="100%" alt="GuguChat organizing files and the results in the file library"><br>
-  <sub>Image placeholder · GuguChat organizing files and the results in the file library</sub>
-</p>
-
-## Keep feedback connected to the work
-
-Jot down an idea or ask Gugu to turn decisions from a conversation into a note. Write in Markdown and use `@` to reference projects, files, and calendar events. When you revisit feedback, open the file it refers to directly from the note.
-
-To compare creative directions, arrange and connect references, sticky notes, and projects on an infinite canvas.
-
-<p align="center">
-  <img src="docs/assets/preview-placeholder.svg" width="100%" alt="Linked notes and visual references"><br>
-  <sub>Image placeholder · Linked notes and visual references</sub>
-</p>
-
-## Spot overlapping deadlines
-
-See milestones and delivery dates across projects alongside your calendar events. Set reminders and schedule recurring tasks. Away from your desk, capture ideas or check progress through QQ, WeChat, Feishu, or Telegram. [Channel support](docs/agent/en/08-CHANNELS.md) varies by platform and permissions.
-
-## How the built-in Agent Harness works
-
-You can organize projects and files without configuring an AI model. When you connect one, Gugu gives the agent tools to work on the same projects you see on screen.
-
-- **Context and memory** — Select a workspace, look up previous material, and carry decisions across conversations. [Context](docs/agent/en/04-CONTEXT-ENGINEERING.md) · [Memory](docs/agent/en/07-MEMORY-AND-REFLECTION.md)
-- **Tools and skills** — Turn recurring steps into reusable skills, connect MCP services, and delegate subtasks. [Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md)
-- **Models and permissions** — Bring your own API key or use models configured on your server. Voice and image capabilities depend on the provider. File access follows workspace permissions. Shell execution depends on the host’s sandbox policy.
+Turn recurring workflows into [skills](docs/agent/en/05-TOOLS-AND-SKILLS.md), connect tools through MCP, or delegate subtasks to other agents. Learn more about [context](docs/agent/en/04-CONTEXT-ENGINEERING.md), [memory and reflection](docs/agent/en/07-MEMORY-AND-REFLECTION.md), and [group replies](docs/agent/en/12-GROUP-AUTO-REPLY-ALGORITHM.md).
 
 ## Get started
 
-1. **Desktop** — Choose a macOS or Windows installer from [Releases](https://github.com/Coffeiz/Gugu-web/releases). Open a local workspace and create your first project.
-2. **Self-hosting** — To run Gugu in a browser, follow the [Docker guide](docs/quick-deploy_en.md). For an existing installation, check the [upgrade and backup guide](docs/ops/deploy.md) first.
-3. **Optional AI setup** — Connect a model, select the project workspace in GuguChat, and specify which folder to work in and what to do.
+Choose **Desktop** to work on one computer. Add **Web Host** when you want browser access or sync across devices. You can manage projects, files, and notes without an AI model.
 
-## Architecture and documentation
+### Install the desktop app
 
-Desktop runs Electron with local SQLite. The self-hosted web app runs Fastify with PostgreSQL and Redis. Both share the Vue workspace and TypeScript Core. The same project can be edited through the UI or through authorized agent tools.
+1. Open [Releases](https://github.com/Coffeiz/gugu-workspace/releases) and select a 2.0 build. Beta builds are marked as pre-releases.
+2. On **macOS (Apple Silicon)**, open the `.dmg` and drag Gugu to Applications. On **Windows (x64)**, run the `.exe` installer.
 
-[Agent guide](docs/agent/en/00-INDEX.md) · [Architecture](docs/architecture/monorepo.md) · [Desktop development](apps/desktop/README.md) · [Web Host development](apps/web-host/README.md) · [CLI](packages/cli/README.md) · [Changelog](CHANGELOG.md)
+> **Desktop builds do not yet have a verified publisher signature.** Only continue if the installer came from this project's Releases page and the warning is about an unidentified developer or unrecognized app.
+>
+> - **macOS** — If Gugu is blocked on first launch, go to **System Settings → Privacy & Security**, find Gugu, click **Open Anyway**, and confirm.
+> - **Windows** — If you see “Windows protected your PC,” select **More info → Run anyway**.
 
-[Privacy](docs/legal/en/privacy.md) · [Terms](docs/legal/en/terms.md) · [Apache 2.0](LICENSE)
+3. Start with a local account. Create a project, open its folder, and add your working files. The desktop app stores workspace records locally in SQLite.
+
+### Self-host with Docker or a NAS
+
+One container runs Web Host, the admin console, PostgreSQL, and Redis. For an existing installation, [check database compatibility and back up your data](docs/ops/deploy.md) before replacing the container.
+
+- **Docker** — Follow the [quick start](docs/quick-deploy_en.md) to set `ADMIN_PASSWORD`, build the image, and start the container. The example only accepts connections from the same computer.
+- **NAS** — Import the `linux-amd64.tar` image for x86-64 or `linux-arm64.tar` for ARM64. Map TCP port `9595` and mount separate writable folders at `/data` and `/config`. Keep both when upgrading. See the [NAS setup guide](docs/ops/deploy.md) for admin settings.
+
+Once `/health/ready` returns HTTP 200, open `/admin/login` on your server to configure it. Use the server root URL to open the workspace.
+
+### Connect your devices and AI models
+
+- **Sync** — In the desktop sign-in dialog, choose **Custom server**, enter the server root URL, and sign in with your web account. Enable automatic sync under **Privacy & Sync**. Conversations and memory have a separate switch.
+- **AI** — Configure your own model or use one supplied by your server. Select a project workspace in GuguChat so the Agent knows which files to work with.
+
+## Documentation
+
+| I want to… | Start here |
+| --- | --- |
+| Explore the workspace | [Product overview](docs/product/overview.md) · [CLI](packages/cli/README.md) |
+| Deploy or upgrade | [Docker](docs/quick-deploy_en.md) · [NAS, backups and migration](docs/ops/deploy.md) · [Shell sandbox](apps/web-host/deploy/bubblewrap/README.md) |
+| Extend the Agent | [Agent guide](docs/agent/en/00-INDEX.md) · [Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Messaging](docs/agent/en/08-CHANNELS.md) |
+| Understand what the Agent remembers | [Context](docs/agent/en/04-CONTEXT-ENGINEERING.md) · [Knowledge retrieval](docs/agent/en/06-RAG-AND-KNOWLEDGE.md) · [Memory](docs/agent/en/07-MEMORY-AND-REFLECTION.md) |
+| Work on the code | [Architecture](docs/architecture/monorepo.md) · [Shared UI](docs/frontend/README.md) · [Core](packages/core/README.md) · [Desktop](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
+
+[All documentation](docs/OVERVIEW.md) · [Changelog](CHANGELOG.md) · [Privacy](docs/legal/en/privacy.md) · [Terms](docs/legal/en/terms.md) · [Apache 2.0](LICENSE)
 
 ## Contributing
 
-[Issues](https://github.com/Coffeiz/Gugu-web/issues) and pull requests are welcome. Include steps to reproduce bugs and remove credentials and private data from screenshots and logs.
+**Report a bug or suggest an improvement.** Search [existing issues](https://github.com/Coffeiz/gugu-workspace/issues) first. For bugs, include the version, platform, steps to reproduce, and expected and actual results. Remove credentials and private data from screenshots and logs. For a feature request, describe the task you want to complete and where you get stuck.
 
-[Email](mailto:coffeiz216@gmail.com) · [Website](https://coffeiz.space)
+**Run Gugu locally.** Fork and clone the repository. With Node.js 26.13+ (26.x) and pnpm 10.15.0, run these commands from the repository root to start the desktop app on a supported platform.
+
+```sh
+pnpm --filter './apps/desktop...' --filter './apps/ui' install --frozen-lockfile
+node apps/desktop/node_modules/electron/install.js
+pnpm --dir apps/desktop dev
+```
+
+For server work, follow the [Web Host setup guide](apps/web-host/README.md). Desktop and web share the Vue interface and TypeScript Core. Put common behavior there and keep platform integrations in the host.
+
+**Open a pull request.** Keep the change focused, update the relevant docs, and run [tests](docs/testing/README.md) and type checks for the affected packages. For user-visible changes, add a [bilingual Changeset](docs/ops/release.md). Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) to explain what changed, how you verified it, and what remains untested.
+
+## Contact and community
 
 <p align="center">
-  <img src="docs/assets/preview-placeholder.svg" width="100%" alt="QQ group QR code"><br>
-  <sub>Image placeholder · QQ group QR code</sub>
+  <a href="https://www.gugugu.site">Gugu website</a> ·
+  <a href="mailto:coffeiz216@gmail.com">coffeiz216@gmail.com</a> ·
+  <a href="https://coffeiz.space">Personal website</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/QRCode/QQGroup.jpg" width="148" alt="Scan with QQ to join the Gugu group"><br>
+  <strong>QQ group</strong> · 699484238
 </p>
