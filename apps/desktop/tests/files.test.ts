@@ -1359,3 +1359,31 @@ it('迁移安装目录和旧文件根中的 Agent 数据，保留冲突与其他
   expect(await prepareDesktopOwnerFiles(root, database, other)).toBe(join(root, other))
   expect(await readFile(join(root, other, '.agent', '私有.md'), 'utf8')).toBe('其他账号')
 })
+
+it('交互搜索跨批次返回所有文件，引用能解析，取消后不能继续拉取', async () => {
+  const { workspaceHandlers } = await import('../src/main/workspace/ipc.js')
+  const root = await files.personalRoot()
+  await Promise.all(Array.from({ length: 135 }, (_, index) => writeFile(join(root, '样例-' + index + '.md'), '')))
+  const search = workspaceHandlers({ async request() { throw new Error('不得调用业务查询') } },
+    async () => null, files.globalFileSearch)[DESKTOP_CHANNELS.search]!
+  const pull = (action: string, id: string) => search(action === 'start' ? ['样例'] : [], { action, id, references: true }) as Promise<import('@gugu/core/desktop').DesktopSearchResult>
+  const key = 'synthetic-request'
+  let batch = (await pull('start', key)).batch!
+  expect(batch.items).toHaveLength(1)
+  expect(batch.done).toBe(false)
+  const ids = new Set<string>()
+  while (true) {
+    expect(batch.items.length).toBeLessThanOrEqual(64)
+    for (const item of batch.items) ids.add(String(item.id))
+    if (batch.done) break
+    batch = (await pull('next', key)).batch!
+  }
+  expect(ids.size).toBe(135)
+  expect(batch.partial).toBe(false)
+  expect(await files.resolveWorkspaceReference([...ids][0]!)).toMatchObject({ type: 'file' })
+  await pull('start', key)
+  const waiting = pull('next', key)
+  await pull('cancel', key)
+  await expect(waiting).resolves.toMatchObject({ batch: { items: [], done: true } })
+  await expect(pull('next', key)).rejects.toThrow()
+})

@@ -309,6 +309,7 @@ export interface WebUiOptions {
   fileContents?: FileContentOperations
   fileUpdates?: FileUpdateOperations
   fileCopies?: FileCopyOperations
+  streamFiles?: import('../modules/search/search.js').GlobalSearchRouteOptions['streamFiles']
   globalSearch?: GlobalSearchOperations
   adminAuth?: AdminAuthAdapter
   adminUpdateMode?: AdminUpdateMode

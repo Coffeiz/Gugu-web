@@ -2,14 +2,14 @@
   <div class="gs-wrap" ref="wrapEl">
     <SearchInput
       ref="inputEl"
-      v-model="q"
+      :model-value="q"
       :active="open"
       clearable
       class="gs-search-input"
       :placeholder="t(desktop ? 'common.desktopSearchPlaceholder' : 'common.searchPlaceholder')"
       @focus="onFocus"
-      @input="onInput"
-      @compositionstart="composing = true"
+      @update:model-value="q = $event; onInput()"
+      @compositionstart="composing = true; reset()"
       @compositionend="onCompositionEnd"
       @keydown.esc="close"
       @clear="clear"
@@ -20,34 +20,29 @@
     <Teleport to="body">
       <transition name="gs-pop">
         <div v-if="open && q.trim()" ref="panelEl" class="gs-panel" :style="panelStyle">
-          <div class="gs-scroll scroll-surface scroll-surface--compact">
-            <div v-if="loading && !loadingMore" class="gs-hint">
-              <Icon name="status.loading" class="gs-spin" size="md" tone="inherit" /> {{ t('common.searching') }}
+          <div data-search-scroll class="gs-scroll scroll-surface scroll-surface--compact">
+            <div v-if="!loading && !partial && !groups.length && !files.length" class="gs-hint">{{ t('common.searchNoResults', { query: q.trim() }) }}</div>
+            <div v-for="g in groups" :key="g.type" class="gs-group">
+              <div class="gs-group-label">{{ g.label }}</div>
+              <button
+                v-for="it in g.items"
+                :key="g.type + '-' + it.id"
+                class="gs-item"
+                @click="go(g.type, it)"
+              >
+                <ReferenceTypeIcon :type="g.type" class="gs-item-icon" :size="14" />
+                <span class="gs-item-title">{{ it.title }}</span>
+                <span v-if="it.subtitle" class="gs-item-sub">{{ it.subtitle }}</span>
+              </button>
             </div>
-            <div v-else-if="failed" class="gs-hint" role="alert">{{ t('common.desktopSearchFailed') }}</div>
-            <div v-else-if="total === 0" class="gs-hint">{{ t('common.searchNoResults', { query: q.trim() }) }}</div>
-            <template v-else>
-              <div v-for="g in groups" :key="g.type" class="gs-group">
-                <div class="gs-group-label">{{ g.label }}</div>
-                <button
-                  v-for="it in g.items"
-                  :key="g.type + '-' + it.id"
-                  class="gs-item"
-                  @click="go(g.type, it)"
-                >
-                  <ReferenceTypeIcon :type="g.type" class="gs-item-icon" :size="14" />
-                  <span class="gs-item-title">{{ it.title }}</span>
-                  <span v-if="it.subtitle" class="gs-item-sub">{{ it.subtitle }}</span>
-                </button>
-              </div>
-            </template>
-            <div v-if="partial && (loadingMore || !loading)" class="gs-hint">
-              <ActionButton v-if="desktop" fit variant="secondary"
-                :disabled="loadingMore" @click="runSearch(q.trim(), expansion + 1)">
-                {{ t(loadingMore ? 'common.searching' : moreFailed ? 'common.actions.retry' : 'common.desktopSearchLoadMore') }}
-              </ActionButton>
-              <span v-else>{{ t('common.desktopSearchPartial') }}</span>
-            </div>
+            <SearchRows v-if="files.length" v-slot="{ item }" :items="files" :height="34">
+              <button class="gs-item" type="button" @click="go(item.kind, item)">
+                <ReferenceTypeIcon :type="item.kind" class="gs-item-icon" :size="14" />
+                <span class="gs-item-title">{{ item.title }}</span>
+                <span class="gs-item-sub">{{ item.subtitle }}</span>
+              </button>
+            </SearchRows>
+            <SearchStatus v-if="loading || partial || groups.length || files.length" :loading="loading" :partial="partial" />
           </div>
         </div>
       </transition>
@@ -57,14 +52,15 @@
 
 <script setup lang="ts">
 import ReferenceTypeIcon from '@/components/common/icons/ReferenceTypeIcon.vue'
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowReactive, onMounted, onBeforeUnmount } from 'vue'
 import { createPressOutsideGuard } from '@/composables/shared/pressOutsideClose'
 import { nextZ } from '@/composables/core/windowz'
 import { useRouter } from 'vue-router'
-import Icon from '@/components/common/icons/Icon.vue'
+import SearchRows from '@/components/common/content/SearchRows.vue'
+import SearchStatus from '@/components/common/content/SearchStatus.vue'
+import { useProgressiveSearch } from '@/composables/useProgressiveSearch'
 import SearchInput from '@/components/common/controls/SearchInput.vue'
-import ActionButton from '@/components/common/controls/ActionButton.vue'
-import { useSearchAccess, type SearchGroup, type SearchItem } from '@/services/searchAccess'
+import { useSearchAccess, type FileHit, type SearchGroup, type SearchItem } from '@/services/searchAccess'
 import { useFileOpenAccess } from '@/services/fileOpenAccess'
 import { shouldOpenFileInSystem } from '@gugu/desktop-contracts/file-preview'
 import { useUiStore } from '@/stores/ui'
@@ -86,14 +82,12 @@ const inputEl = ref<InstanceType<typeof SearchInput> | null>(null)
 const panelEl = ref<HTMLElement | null>(null)
 const q       = ref('')
 const open    = ref(false)
-const loading = ref(false)
-const groups  = ref<SearchGroup[]>([])
-const total   = ref(0)
-const failed = ref(false)
-const partial = ref(false)
-const expansion = ref(0)
-const loadingMore = ref(false)
-const moreFailed = ref(false)
+const groups = ref<SearchGroup[]>([])
+const files = shallowReactive<FileHit[]>([])
+const { loading, partial, reset, search } = useProgressiveSearch(120, () => {
+  groups.value = []
+  files.length = 0
+})
 
 // 面板 Teleport 到 body，脱离页面布局的层叠上下文后再绘制浮层 blur；用 fixed 跟随搜索框定位
 const panelStyle = ref({})
@@ -109,69 +103,24 @@ function updatePanelPos() {
   }
 }
 
-let timer: ReturnType<typeof setTimeout> | null = null
-let reqSeq = 0   // 防抖 + 防乱序：只认最后一次请求的结果
-let searchAbort: AbortController | null = null
 let composing = false
-const SEARCH_DEBOUNCE_MS = 120
 
 function onInput() {
-  // 中文输入法组合拼音时，input 也会连续触发；等候选字确认后再搜，避免无意义请求。
   if (composing) return
   open.value = true
   updatePanelPos()
-  clearTimeout(timer ?? undefined)
-  reqSeq++
-  failed.value = false
-  partial.value = false
-  expansion.value = 0
-  loadingMore.value = false
-  moreFailed.value = false
-  searchAbort?.abort()
-  searchAbort = null
   const text = q.value.trim()
-  if (!text) { groups.value = []; total.value = 0; loading.value = false; return }
-  loading.value = true
-  timer = setTimeout(() => runSearch(text), SEARCH_DEBOUNCE_MS)
+  if (!text || !searchAccess) { reset(); return }
+  const queries = [...new Set(text.split(/\s+/))]
+  search(queries, false, signal => searchAccess.query(queries, signal), result => {
+    groups.value = result.groups.filter(group => group.items.length)
+    if (result.partial) partial.value = true
+  }, hits => files.push(...hits))
 }
 
 function onCompositionEnd() {
   composing = false
   onInput()
-}
-
-async function runSearch(text: string, nextExpansion = 0) {
-  const loadMore = nextExpansion > 0
-  loadingMore.value = loadMore
-  loading.value = true
-  moreFailed.value = false
-  const seq = ++reqSeq
-  searchAbort?.abort()
-  searchAbort = new AbortController()
-  const queries = [...new Set(text.split(/\s+/).map(item => item.trim()).filter(Boolean))]
-  try {
-    if (!searchAccess) throw new Error('搜索接口未装配')
-    const r = await searchAccess.query(queries, searchAbort.signal, nextExpansion || undefined)
-    if (seq !== reqSeq) return   // 有更新的请求了，丢弃这次
-    groups.value = r.groups || []
-    total.value  = r.total || 0
-    partial.value = r.partial === true
-    expansion.value = nextExpansion
-  } catch (error: any) {
-    if (seq !== reqSeq) return
-    if (error?.name === 'AbortError') return
-    if (loadMore) {
-      moreFailed.value = true
-      return
-    }
-    failed.value = props.desktop === true
-    groups.value = []; total.value = 0
-  } finally {
-    if (seq === reqSeq) {
-      loading.value = false
-      loadingMore.value = false
-    }
-  }
 }
 
 function go(type: string, it: SearchItem) {
@@ -221,26 +170,18 @@ function go(type: string, it: SearchItem) {
 }
 
 function clear() {
-  reqSeq++
-  clearTimeout(timer ?? undefined)
-  failed.value = false
-  partial.value = false
-  expansion.value = 0
-  loadingMore.value = false
-  moreFailed.value = false
-  loading.value = false
-  searchAbort?.abort()
-  searchAbort = null
-  q.value = ''; groups.value = []; total.value = 0
+  reset()
+  q.value = ''
   inputEl.value?.focus()
 }
 
 function onFocus() {
+  if (!open.value && q.value.trim()) return onInput()
   open.value = true
   updatePanelPos()
 }
 
-function close() { open.value = false }
+function close() { open.value = false; reset() }
 
 // 拖选保护：面板内拖选文字移出后松开，click 落在外面，不能因此误关
 const pressGuard = createPressOutsideGuard((t: Node) =>
@@ -276,12 +217,10 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onSearchShortcut)
-  searchAbort?.abort()
   document.removeEventListener('mousedown', onDocPress, true)
   document.removeEventListener('click', onDocClick)
   window.removeEventListener('resize', onReposition)
   window.removeEventListener('scroll', onReposition, true)
-  clearTimeout(timer ?? undefined)
 })
 </script>
 
@@ -316,7 +255,7 @@ onBeforeUnmount(() => {
   /* z-index 由 :style 动态 */
 }
 /* 滚动面套浮层滚动条契约；滑块右移进面板内侧，避免压到玻璃面板的圆角边框。 */
-.gs-scroll { max-height: calc(62vh - 12px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; --scrollbar-overlay-right-offset: 4px; }
+.gs-scroll { position: relative; max-height: calc(62vh - 12px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; --scrollbar-overlay-right-offset: 4px; }
 
 .gs-hint {
   display: flex;
@@ -327,8 +266,6 @@ onBeforeUnmount(() => {
   font-size: 13px;
   color: var(--text-secondary);
 }
-.gs-spin { animation: gs-rotate 0.8s linear infinite; }
-@keyframes gs-rotate { to { transform: rotate(360deg); } }
 
 .gs-group { margin-bottom: 4px; }
 .gs-group:last-child { margin-bottom: 0; }

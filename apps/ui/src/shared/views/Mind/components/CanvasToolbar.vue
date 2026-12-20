@@ -7,15 +7,18 @@
       <section class="note-picker glass-card">
         <div class="np-head"><span>{{ t(fileReferencesEnabled ? 'mindUi.addObject' : 'mindUi.addProjectOrEvent') }}</span><CloseButton compact @click="pickerOpen = false" /></div>
         <input v-model="refQuery" class="np-search" :placeholder="t(fileReferencesEnabled ? 'mindUi.searchObjects' : 'mindUi.searchProjectsAndEvents')" autofocus />
-        <div class="np-results">
-          <button v-for="ref in refResults" :key="`${ref.type}-${ref.id}`" class="np-note" @click="pickRef(ref)">
-            <ReferenceTypeIcon :type="ref.type" :size="14" class="np-type-icon" />
-            <div class="np-copy">
-              <strong>{{ ref.label }}</strong>
-              <span>{{ t('mindEditorUi.referenceTypes.' + ref.type) }}{{ ref.subtitle ? ` · ${ref.subtitle}` : '' }}</span>
-            </div>
-          </button>
-          <div v-if="refQuery && !refResults.length" class="np-empty">{{ t('mindUi.noObjects') }}</div>
+        <div data-search-scroll class="np-results">
+          <SearchRows v-slot="{ item: ref }" :items="refResults" :height="54">
+            <button class="np-note" @click="pickRef(ref)">
+              <ReferenceTypeIcon :type="ref.type" :size="14" class="np-type-icon" />
+              <div class="np-copy">
+                <strong>{{ ref.label }}</strong>
+                <span>{{ t('mindEditorUi.referenceTypes.' + ref.type) }}{{ ref.subtitle ? ` · ${ref.subtitle}` : '' }}</span>
+              </div>
+            </button>
+          </SearchRows>
+          <SearchStatus v-if="loading || partial || refResults.length" :loading="loading" :partial="partial" />
+          <div v-if="refQuery && !loading && !partial && !refResults.length" class="np-empty">{{ t('mindUi.noObjects') }}</div>
         </div>
       </section>
     </PopupMenu>
@@ -49,7 +52,9 @@
 </template>
 
 <script setup lang="ts">
-import { useMindAccess } from '@/services/mindAccess'
+import SearchRows from '@/components/common/content/SearchRows.vue'
+import SearchStatus from '@/components/common/content/SearchStatus.vue'
+import { useReferenceSuggest } from '@/composables/mind/useReferenceSuggest'
 import { useDelayedSkeleton } from '@/composables/core/useDelayedSkeleton'
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import CloseButton from '@/components/common/overlays/CloseButton.vue'
@@ -75,12 +80,16 @@ const emit = defineEmits<{
 const showSkeleton = useDelayedSkeleton(() => !!props.loading)
 const { t } = useI18n()
 const fileReferencesEnabled = inject('gugu-canvas-file-references', true)
-const mindApi = useMindAccess()
+
 
 const pickerOpen = ref(false)
 const toolbarRef = ref<HTMLElement | null>(null)
 const refQuery = ref('')
-const refResults = ref<CanvasRefItem[]>([])
+function canPlace(it: MindRefSuggestItem): it is CanvasRefItem {
+  return it.type === 'project' || it.type === 'client' || it.type === 'event'
+    || (fileReferencesEnabled && it.type === 'file' && isMindFileReference(it.id))
+}
+const { items: refResults, loading, partial, search, reset } = useReferenceSuggest(180, fileReferencesEnabled, canPlace)
 const locateOpen = ref(false)
 const cardQuery = ref('')
 const cardResultsEl = ref<HTMLElement | null>(null)
@@ -129,16 +138,12 @@ watch(cardQuery, async () => {
   await nextTick()
   if (cardResultsEl.value) cardResultsEl.value.scrollTop = 0
 })
-watch(refQuery, async (query) => {
-  const value = query.trim()
-  // 只显示可作为独立卡片放置的引用类型。
-  const results = value ? await mindApi.refSuggest(value, 6, fileReferencesEnabled) : []
-  if (query !== refQuery.value) return
-  refResults.value = results.filter((it): it is CanvasRefItem =>
-    it.type === 'project' || it.type === 'client' || (fileReferencesEnabled && it.type === 'file' && isMindFileReference(it.id)) || it.type === 'event',
-  )
+watch([refQuery, pickerOpen], ([query, open]) => {
+  if (open && query.trim()) search(query)
+  else reset()
 })
-function pickRef(item: CanvasRefItem) {
+function pickRef(item: MindRefSuggestItem) {
+  if (!canPlace(item)) return
   emit('addRef', item)
   pickerOpen.value = false
   refQuery.value = ''
@@ -190,7 +195,7 @@ function pickRef(item: CanvasRefItem) {
   border-color: var(--input-border-focus); background: var(--input-bg-focus);
   box-shadow: var(--input-hover-shadow);
 }
-.np-results { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; padding: 0 var(--space-xs); }
+.np-results { position: relative; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; padding: 0 var(--space-xs); }
 .np-note { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-sm); width: 100%; padding: var(--space-sm); border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text-primary); text-align: left; cursor: pointer; transition: background-color var(--motion-hover-control) var(--motion-ease-standard), border-color var(--motion-hover-control) var(--motion-ease-standard), color var(--motion-hover-control) var(--motion-ease-standard); }
 .np-note:hover, .np-note:focus-visible { border-color: transparent; background: var(--popup-item-bg-hover); color: var(--content-primary); outline: none; }
 .np-copy { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; line-height: 1.5; }

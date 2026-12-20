@@ -1,7 +1,7 @@
 import type { BigIntStats } from 'node:fs'
 import { constants } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
-import { link, lstat, mkdir, open, readdir, realpath, rename, rmdir, stat, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, open, opendir, readdir, realpath, rename, rmdir, stat, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { getSystemErrorName } from 'node:util'
 
@@ -503,6 +503,19 @@ export function createLocalFileTree(storageRoot: string, rootKey: string) {
       if (!root) return false
       await root.close()
       return true
+    },
+    // 搜索只需要名称与类型，按批读取固定目录句柄，避免整目录逐条 stat。
+    async *searchEntries(relativePath: string) {
+      const opened = await openAnchoredLocalFile(storageRoot, path(relativePath, true), true)
+      if (!opened) return
+      try {
+        for await (const entry of await opendir(`/proc/self/fd/${opened.handle.fd}`, { bufferSize: 64 })) {
+          if (entry.name.startsWith('.gugu-') || entry.name.includes('\\')) continue
+          if (!entry.isDirectory() && !entry.isFile()) continue
+          yield { kind: entry.isDirectory() ? 'directory' as const : 'file' as const, name: entry.name,
+            relativePath: relativePath ? `${relativePath}/${entry.name}` : entry.name }
+        }
+      } finally { await opened.handle.close() }
     },
     async list(relativePath: string) {
       const entries = await listLocalDirectory(storageRoot, path(relativePath, true))

@@ -199,7 +199,7 @@ const bridge: DesktopBridge = Object.freeze({
   createClient: (fields: Parameters<DesktopBridge['createClient']>[0]) => ipcRenderer.invoke(DESKTOP_CHANNELS.createClient, fields),
   renameClient: (id: number, fields: Parameters<DesktopBridge['renameClient']>[1]) => ipcRenderer.invoke(DESKTOP_CHANNELS.renameClient, id, fields),
   deleteClient: (id: number) => ipcRenderer.invoke(DESKTOP_CHANNELS.deleteClient, id),
-  search: (queries: Parameters<DesktopBridge['search']>[0], expansion?: number) => expansion === undefined
+  search: (queries: Parameters<DesktopBridge['search']>[0], expansion?: Parameters<DesktopBridge['search']>[1]) => expansion === undefined
     ? ipcRenderer.invoke(DESKTOP_CHANNELS.search, queries)
     : ipcRenderer.invoke(DESKTOP_CHANNELS.search, queries, expansion),
   calendar: () => ipcRenderer.invoke(DESKTOP_CHANNELS.calendar),

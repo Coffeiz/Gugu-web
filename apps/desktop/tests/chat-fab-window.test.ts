@@ -680,6 +680,9 @@ it('分离聊天窗允许 @ 搜索的全部来源及技能翻页，禁止笔记�
   for (const offset of [0, 1]) {
     expect(allowsDesktopRequest('chat', c.resources, { domain: 'skills', action: 'file-list', offset })).toBe(true)
   }
+  expect(allowsDesktopRequest('chat', c.search, [], { action: 'start', references: true })).toBe(true)
+  expect(allowsDesktopRequest('chat', c.search, [], { action: 'start', references: false })).toBe(false)
+  expect(allowsDesktopRequest('chat', c.search, [], 'business')).toBe(false)
   expect(allowsDesktopRequest('chat', c.createNote)).toBe(false)
   for (const command of [null, undefined, { domain: 'skills', action: 'file-delete' },
     { domain: 'mcp', action: 'list' }, { domain: 'mcp', action: 'file-list' }]) {

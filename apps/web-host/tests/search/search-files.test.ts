@@ -54,6 +54,11 @@ test('全局搜索匹配 Shell 文件及非默认工作区相对路径，排除�
     }) as typeof result
     assert.deepEqual(exact.groups[0]?.items.map(item => item.path_file.location.value), ['/project/2026/04/测试 #1/验收.md'])
     assert.equal(queries.length, 6)
+    const sources = createDiskFileSearchSources(pool, root)
+    const batches = await Array.fromAsync(sources.stream(owner, parseGlobalSearchQuery({ q: '验收', per_type: '1' }), false, new AbortController().signal))
+    assert.equal(batches.at(-1)?.done, true)
+    assert.deepEqual(batches.flatMap(batch => batch.items.map(item => item.path_file?.location.value)).sort(),
+      paths.map(item => item.location.value).sort())
     const projectFolder = await operations.search(owner, parseGlobalSearchQuery({ q: '测试', types: 'folder' })) as typeof result
     assert.deepEqual(projectFolder.groups[0]?.items.map(({ path_file }) => path_file.location.value),
       ['/project/2026/04/测试 #1'])
@@ -101,4 +106,29 @@ test('关键词扫描可越过旧条目上限，并在时间预算用尽时保�
   })
   assert.deepEqual(matched, ['10001'])
   assert.deepEqual(result, { scannedEntries: 10_002, partial: true })
+})
+
+test('渐进扫描在慢目录完成前返回、去重且取消后不再访问下层目录', async () => {
+  const { searchBatches, walkSearchTree } = await import('@gugu/search')
+  const controller = new AbortController()
+  const visited: string[] = []
+  const stream = searchBatches<string>(controller.signal, false, async (progress, signal) => {
+    await walkSearchTree(signal, async function* (path) {
+      visited.push(path)
+      yield { name: '目录', relativePath: '目录', kind: 'directory' }
+      for (let i = 0; i < 200; i++) yield { name: String(i), relativePath: String(i), kind: 'file' }
+    }, async entry => {
+      progress.visit()
+      await progress.add(entry.name, entry.name)
+      await progress.add(entry.name, entry.name)
+    }, error => { throw error })
+  })
+  const first = await stream.next()
+  assert.deepEqual(first.value?.items, ['目录'])
+  const second = await stream.next()
+  assert.equal(second.value?.items.length, 64)
+  assert.equal(new Set(second.value?.items).size, 64)
+  controller.abort()
+  await assert.rejects(stream.next(), { name: 'AbortError' })
+  assert.deepEqual(visited, [''])
 })

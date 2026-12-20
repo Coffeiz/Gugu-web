@@ -1323,7 +1323,7 @@ else {
       registerDesktopIpc(scope.ipc, handlers, {
         authorize: async (event, channel, args) =>
           !switching && ((!!mainWindow && trustedCaller(event, [mainWindow], trustedUiUrl) && allowsDesktopRequest('main', channel, args[0]))
-          || (chatFab.trustsPanel(event) && allowsDesktopRequest('chat', channel, args[0]))
+          || (chatFab.trustsPanel(event) && allowsDesktopRequest('chat', channel, args[0], args[1]))
           || await projectWindows.trusts(event, channel, args[0])
           || previewWindowManager.trusts(event, channel, args[0])),
         onResult: (event, channel, result) => {

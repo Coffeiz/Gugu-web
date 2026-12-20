@@ -25,6 +25,7 @@ let app: ReturnType<typeof createApp> | undefined
 let host: HTMLDivElement | undefined
 
 function mountToolbar(onAddRef: (item: unknown) => void) {
+  vi.useFakeTimers()
   host = document.createElement('div')
   document.body.append(host)
   app = createApp(CanvasToolbar, { scale: 1, items: [], onAddRef })
@@ -34,11 +35,12 @@ function mountToolbar(onAddRef: (item: unknown) => void) {
 
 async function flushUi() {
   await nextTick()
-  await Promise.resolve()
+  await vi.advanceTimersByTimeAsync(180)
   await nextTick()
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   app?.unmount()
   host?.remove()
   app = undefined

@@ -531,16 +531,21 @@ export async function createWebUiApp(
     createFileSkillSearchSource(config.storageLocalPath),
   ]
   const globalSearch = createGlobalSearchOperations(postgresSearchSources)
-  const webSearch = process.platform === 'linux' ? createGlobalSearchOperations([
+  const diskSearch = process.platform === 'linux' ? createDiskFileSearchSources(pool, config.storageLocalPath) : undefined
+  const webSearch = diskSearch ? createGlobalSearchOperations([
     ...postgresSearchSources,
-    ...createDiskFileSearchSources(pool, config.storageLocalPath),
+    ...diskSearch,
   ]) : globalSearch
   const mindReferencePorts = createPostgresMindReferenceSuggestionPorts(pool, config.storageLocalPath)
   const diskFileReferences = process.platform === 'linux' ? createMindFileReferences(pool, config.storageLocalPath, true) : undefined
   const pathReferenceSuggester = createMindReferenceSuggester({
     ...mindReferencePorts, globalSearch, matchingFileReferences: diskFileReferences,
   })
+  const businessSuggestions = createMindReferenceSuggester({
+    ...mindReferencePorts, globalSearch, matchingFileReferences: async () => [],
+  })
   const mindRefSuggest = {
+    suggestBusiness: diskFileReferences ? businessSuggestions.suggest : pathReferenceSuggester.suggest,
     suggest: (owner: string, query: string, limit: number) =>
       diskFileReferences && query.trim().startsWith('/') ? diskFileReferences(owner, query.trim(), limit)
         : pathReferenceSuggester.suggest(owner, query, limit),
@@ -1549,6 +1554,7 @@ export async function createWebUiApp(
       },
     }),
     globalSearch: webSearch,
+    streamFiles: diskSearch?.stream,
     adminAuth: createAdminAuth(pool, config),
     adminUpdateMode: resolveAdminUpdateMode(env.GUGU_UPDATE_DEPLOYMENT_MODE),
     adminAgentCapabilities: {

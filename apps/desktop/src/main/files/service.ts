@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { readWorkspaceAgentInstructions, watchDirectoryChanges } from '@gugu/fs/node'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, createWriteStream, rmSync, type BigIntStats } from 'node:fs'
-import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, open, opendir, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { Readable, Transform } from 'node:stream'
@@ -11,7 +11,8 @@ import { agentDownloadsLimit } from '@gugu/core/tools'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_LABEL } from '@gugu/core/agent/attachments/limits'
 import { desktopTrashTarget } from '../../../../../packages/core/src/runtime/desktop-shell-trash.js'
 import { createLocalSkillPackageMover, moveSkillPackageToNewDirectory, patchSkillDocument, skillPackageDigest, type SkillDocumentPatch } from '@gugu/core/skills'
-import { FILE_KEYWORD_SEARCH_BUDGET_MS, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
+import type { DesktopSearchResult } from '@gugu/core/desktop'
+import { walkSearchTree, type SearchProgress, FILE_KEYWORD_SEARCH_BUDGET_MS, matchFolderSearchHits, scanFilesystem, type SearchFilesystemEntry } from '@gugu/search'
 import { DesktopError } from '../core-host.js'
 import { fileWorkspaces } from './workspaces.js'
 import { isRemoteFilesystem } from '../platform/remote-filesystem.js'
@@ -847,10 +848,11 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
     return results.slice(0, 30)
   }
 
-  async function globalFileSearch(queries: readonly string[], mode: 'OR' | 'AND' = 'OR', perType = 6, signal?: AbortSignal, maxEntries?: number) {
+  async function globalFileSearch(queries: readonly string[], mode: 'OR' | 'AND' = 'OR', perType = 6, signal?: AbortSignal, maxEntries?: number,
+    progress?: SearchProgress<NonNullable<DesktopSearchResult['batch']>['items'][number]>) {
     const terms = queries.map(term => isAbsolute(term) ? term : term.normalize('NFC').toLowerCase())
     const exactPaths = terms.length > 0 && terms.every(isAbsolute) ? [...new Set(terms)] : null
-    const deadline = terms.length && !exactPaths && maxEntries === undefined
+    const deadline = !progress && terms.length && !exactPaths && maxEntries === undefined
       ? performance.now() + FILE_KEYWORD_SEARCH_BUDGET_MS : undefined
     const budget = { remaining: maxEntries ?? 10_000 }
     let truncated = false
@@ -861,6 +863,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         (error as NodeJS.ErrnoException | null)?.code ?? '',
       )) throw error
       partial = true
+      progress?.skip()
       return null
     }
     type Item = { id: string; title: string; subtitle: string; path_file: {
@@ -871,7 +874,15 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
       folder: { type: 'folder' as const, label: '文件夹', results: [] as Array<{ item: Item; hits: number; rank: number }> },
     }
     type Ranked = { item: Item; hits: number; rank: number }
-    function addResult(kind: 'file' | 'folder', result: Ranked) {
+    async function addResult(kind: 'file' | 'folder', result: Ranked) {
+      if (progress) {
+        const { path_file, title, subtitle } = result.item
+        const id = progress.references
+          ? encodeWorkspaceFileReferenceId({ directoryId: path_file.directoryId, relativePath: path_file.relativePath })
+          : result.item.id
+        await progress.add(path_file.location.value, progress.references ? { kind, id, title, subtitle } : { kind, ...result.item })
+        return
+      }
       const results = groups[kind].results
       const compare = (left: Ranked, right: Ranked) => right.hits - left.hits || left.rank - right.rank
         || left.item.title.localeCompare(right.item.title)
@@ -899,7 +910,7 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         const absolute = await files.locate([])
         const hits = terms.filter(term => isAbsolute(term) ? absolute === term : title.includes(term)).length
         if (terms.length && (mode === 'AND' ? hits !== terms.length : !hits)) return
-        addResult('folder', { item: {
+        await addResult('folder', { item: {
           id: JSON.stringify([directoryId, '']), title: name, subtitle: '项目文件',
           path_file: { directoryId, directoryName: name, relativePath: '', location: { kind: 'host_absolute', value: absolute } },
         }, hits, rank: title === terms[0] ? 0 : 1 })
@@ -933,11 +944,13 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
           }
         }
       }
-      async function match(entry: SearchFilesystemEntry) {
+      // 交互遍历已经校验父目录并过滤链接。用枚举时的目录构造显示路径，打开时重新校验。
+      async function match(entry: SearchFilesystemEntry & { absolutePath?: string }) {
         signal?.throwIfAborted()
+        progress?.visit()
         if (entry.kind === 'directory') await onEntry?.(entry.relativePath)
         const scannedPath = entry.relativePath.normalize('NFC').toLowerCase()
-        const absolute = terms.some(isAbsolute) ? await files.locate(segments(entry.relativePath)) : undefined
+        const absolute = entry.absolutePath ?? (terms.some(isAbsolute) ? await files.locate(segments(entry.relativePath)) : undefined)
         if (terms.length && !terms.some(term => isAbsolute(term) ? absolute === term : scannedPath.includes(term))) return
         const target = await targetFor(entry.relativePath)
         if (!target) return
@@ -947,14 +960,26 @@ export function createDesktopFileService(root: string, native?: NativeFileOperat
         const title = entry.name.normalize('NFC').toLowerCase()
         const primary = terms[0]
         const rank = primary === undefined ? 3 : title === primary ? 0 : title.startsWith(primary) ? 1 : title.includes(primary) ? 2 : 3
-        addResult(entry.kind === 'file' ? 'file' : 'folder', { item: {
+        await addResult(entry.kind === 'file' ? 'file' : 'folder', { item: {
           id: JSON.stringify([target.directoryId, target.relativePath]), title: entry.name,
           subtitle: [directoryName, target.relativePath.split('/').slice(0, -1).join('/')].filter(Boolean).join(' · '),
           path_file: { ...target, directoryName, location: { kind: 'host_absolute', value: absolute ?? await files.locate(segments(entry.relativePath)) } },
         }, hits, rank })
       }
       try {
-        if (deadline !== undefined) {
+        if (progress && !exactPaths) {
+          await walkSearchTree(signal!, async function* (path) {
+            const directory = await files.locate(segments(path, true))
+            for await (const entry of await opendir(directory, { bufferSize: 64 })) {
+              try { segments(entry.name) } catch { continue }
+              if (!entry.isDirectory() && !entry.isFile()) continue
+              const relativePath = path ? path + '/' + entry.name : entry.name
+              if (relativePath.length > 4096) { progress.skip(); continue }
+              yield { name: entry.name, kind: entry.isDirectory() ? 'directory' : 'file',
+                relativePath, absolutePath: join(directory, entry.name) }
+            }
+          }, match, skipUnavailableRoot)
+        } else if (deadline !== undefined) {
           const result = await files.scanSearchEntries({ deadline }, signal, match)
           partial ||= result.partial
         } else {

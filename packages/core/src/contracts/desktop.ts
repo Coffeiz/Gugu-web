@@ -599,6 +599,7 @@ export type DesktopTelegramCommand =
 export type DesktopLogKind = 'regular' | 'diagnostic'
 
 export interface DesktopSearchResult {
+  batch?: import('@gugu/search').SearchBatch<DesktopSearchResult['groups'][number]['items'][number] & { kind: 'file' | 'folder' }>
   total: number
   partial?: boolean
   groups: Array<{
@@ -616,7 +617,7 @@ export interface DesktopSearchResult {
 }
 
 export interface DesktopBridge {
-  search(queries: string[], expansion?: number): Promise<DesktopReply<DesktopSearchResult>>
+  search(queries: string[], expansion?: number | 'business' | { action: 'start' | 'next' | 'cancel'; id: string; references?: boolean }): Promise<DesktopReply<DesktopSearchResult>>
   readLogs(kind: DesktopLogKind): Promise<DesktopReply<{ lines: string[]; truncated: boolean }>>
   qqPairing(command: DesktopQrPairingCommand | { action: 'bindingCode' | 'unbind' } | { action: 'setPrivateMessageFormat' | 'setGroupMessageFormat'; format: 'compat' | 'markdown' }): Promise<DesktopReply<DesktopQrPairingResult | { code: string; expires_in: number }>>
   feishuPairing(command: DesktopQrPairingCommand): Promise<DesktopReply<DesktopQrPairingResult>>

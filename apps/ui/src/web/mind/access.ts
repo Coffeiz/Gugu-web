@@ -1,4 +1,4 @@
-import { del, get, patch, post } from '@/api/client'
+import { request, del, get, patch, post } from '@/api/client'
 import type { MindNote } from '@/services/api'
 import type { MindAccess } from '@/services/mindAccess'
 
@@ -8,8 +8,8 @@ export const webMindAccess: MindAccess = {
   createNote: data => post('/mind/notes', data),
   updateNote: (id, data, meta) => patch(`/mind/notes/${id}`, data, meta),
   deleteNote: (id, meta) => del(`/mind/notes/${id}`, meta),
-  refSuggest: (query, limit = 6, disk = false) =>
-    get(`/mind/ref-suggest?q=${encodeURIComponent(query)}&limit=${limit}${disk ? '&disk=1' : ''}`),
+  refSuggest: (query, limit = 6, disk = false, signal) =>
+    request('GET', `/mind/ref-suggest?q=${encodeURIComponent(query)}&limit=${limit}${disk === 'business' ? '&disk=business' : disk ? '&disk=1' : ''}`, null, false, signal),
   canvasNoteLocation: id => get(`/mind/nodes/${id}/canvas-location`),
   listCanvases: () => get('/mind/canvases'),
   createCanvas: (data = {}) => post('/mind/canvases', data),

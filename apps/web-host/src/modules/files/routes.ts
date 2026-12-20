@@ -95,6 +95,7 @@ export function registerFileRoutes(app: FastifyInstance, auth: UserAuthOptions, 
         requireUser: async (request) => { void userFromRequest(request) },
         ownerIdFromRequest: (request) => userFromRequest(request).requestContext.data.ownerId,
         operations: options.globalSearch!,
+        streamFiles: options.streamFiles,
       })
     })
   }

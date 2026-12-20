@@ -36,6 +36,13 @@ test('global search route requires authentication and forwards owner plus normal
         }
       },
     },
+    async *streamFiles(user, query, references) {
+      assert.equal(user, ownerId)
+      assert.deepEqual(query.queries, ['测试'])
+      assert.equal(references, true)
+      yield { items: [], scanned: 10, done: false, partial: false }
+      yield { items: [], scanned: 20, done: true, partial: true }
+    },
     globalSearch: {
       availableTypes: GLOBAL_SEARCH_TYPES, missingTypes: [],
       async search(ownerId, query) {
@@ -47,6 +54,13 @@ test('global search route requires authentication and forwards owner plus normal
   try {
     const unauthorized = await app.inject({ method: 'GET', url: '/api/v1/search?queries=部署' })
     assert.equal(unauthorized.statusCode, 401)
+    assert.equal((await app.inject({ url: '/api/v1/search/files' })).statusCode, 401)
+    const stream = await app.inject({
+      url: '/api/v1/search/files?queries=测试',
+      headers: { authorization: `Bearer ${signedUserToken(secret, ownerId)}`, 'x-search-references': '1' },
+    })
+    assert.match(String(stream.headers['content-type']), /ndjson/)
+    assert.deepEqual(stream.body.trim().split('\n').map(line => JSON.parse(line).scanned), [10, 20])
 
     const response = await app.inject({
       method: 'GET',
@@ -66,4 +80,34 @@ test('global search rejects malformed pagination before calling persistence', as
   assert.throws(() => parseGlobalSearchQuery({ per_type: '201' }), /per_type/)
   assert.throws(() => parseGlobalSearchQuery({ per_type: '1.5' }), /per_type/)
   assert.throws(() => parseGlobalSearchQuery({ queries: ['ok', 12] }), /搜索关键词/)
+})
+
+test('浏览器收到首批后断开连接会取消宿主遍历', { timeout: 5000 }, async () => {
+  const { default: Fastify } = await import('fastify')
+  const { registerGlobalSearchRoute } = await import('../../src/modules/search/search.js')
+  const app = Fastify()
+  let cancelled!: () => void
+  const stopped = new Promise<void>(resolve => { cancelled = resolve })
+  registerGlobalSearchRoute(app, {
+    requireUser: async () => {},
+    ownerIdFromRequest: () => 'synthetic',
+    operations: { availableTypes: [], missingTypes: [], async search() { throw new Error('不应触发业务搜索') } },
+    async *streamFiles(_, _query, _refs, signal) {
+      signal.addEventListener('abort', cancelled, { once: true })
+      yield { items: [], scanned: 1, done: false, partial: false }
+      await stopped
+    },
+  })
+  const controller = new AbortController()
+  try {
+    const url = await app.listen({ host: '127.0.0.1', port: 0 })
+    const response = await fetch(url + '/api/v1/search/files?q=test', { signal: controller.signal })
+    const first = await response.body!.getReader().read()
+    assert.equal(JSON.parse(new TextDecoder().decode(first.value)).done, false)
+    controller.abort()
+    await stopped
+  } finally {
+    controller.abort()
+    await app.close()
+  }
 })

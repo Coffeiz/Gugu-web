@@ -1,3 +1,5 @@
+import { encodeFileReferenceId } from '@gugu/core/file-reference'
+import { walkSearchTree, searchBatches, type SearchProgress, type SearchFilesystemEntry } from '@gugu/search'
 import { CoreError } from '@gugu/core'
 import { createWorkspaceFileReads } from '../workspaces/files.js'
 import type { ResolvedObjectPath } from '@gugu/core/agent'
@@ -21,6 +23,8 @@ interface PathHit {
   link?: string
   path_file: { directoryId: SearchRoot['directoryId']; relativePath: string; directoryName: string; location: ResolvedObjectPath }
 }
+
+type Hit = { kind: 'file' | 'folder'; id: string; title: string; subtitle: string; path_file?: PathHit['path_file'] }
 
 export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRoot: string) {
   // Core 为每次搜索建立单独的查询快照，文件和文件夹可以共用一次目录遍历。
@@ -47,7 +51,7 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
     ]
   }
 
-  async function scan(owner: string, query: GlobalSearchQuery, signal?: AbortSignal) {
+  async function scan(owner: string, query: GlobalSearchQuery, signal?: AbortSignal, progress?: SearchProgress<Hit>) {
     type Ranked = { item: PathHit; hits: number; rank: number }
     const found: Record<'file' | 'folder', Ranked[]> = { file: [], folder: [] }
     const terms = query.queries.map(term => term.startsWith('/') ? term : term.normalize('NFC').toLowerCase())
@@ -61,13 +65,21 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
     let truncated = false
     const expired = () => {
       signal?.throwIfAborted()
-      if (!browse && performance.now() >= deadline) partial = true
+      if (!progress && !browse && performance.now() >= deadline) partial = true
       return partial
     }
     const complete = () => (['file', 'folder'] as const)
       .every(type => !requested.includes(type) || found[type].length >= query.perType)
     const searchRoots = await roots(owner)
-    function add(kind: 'file' | 'folder', candidate: Ranked) {
+    async function add(kind: 'file' | 'folder', candidate: Ranked) {
+      if (progress) {
+        const { title, subtitle, path_file } = candidate.item
+        const { directoryId, relativePath, location } = path_file
+        await progress.add(location.value, progress.references
+          ? { kind, title, subtitle, id: encodeFileReferenceId({ directoryId, relativePath }) }
+          : { kind, ...candidate.item })
+        return
+      }
       const candidates = found[kind]
       if (kind === 'folder') {
         const previous = candidates.findIndex(entry => entry.item.path_file.location.value === candidate.item.path_file.location.value)
@@ -104,7 +116,7 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
           try {
             const reference = await files.reference(owner, directory, '', undefined, 'folder')
             if (reference.location.value !== sandboxPath) continue
-            add('folder', { item: {
+            await add('folder', { item: {
               id: JSON.stringify([target.directoryId, '']), title: project.name, subtitle: target.name,
               link: 'gugu://open-object/folder/' + reference.id,
               path_file: { directoryId: target.directoryId, directoryName: target.name, relativePath: '', location: reference.location },
@@ -118,6 +130,36 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
     rootsLoop: for (const root of searchRoots) {
       const tree = createLocalFileTree(storageRoot, root.storageKey)
       const sandboxRoot = sandboxTarget(root.storageKey)
+      async function match(entry: SearchFilesystemEntry, directory: string) {
+        const kind = entry.kind === 'file' ? 'file' : 'folder'
+        if (query.types && !query.types.includes(kind)) return
+        const title = entry.name.normalize('NFC').toLowerCase()
+        const path = entry.relativePath.normalize('NFC').toLowerCase()
+        const sandboxPath = `${sandboxRoot}/${entry.relativePath}`
+        const hits = terms.filter(term => term.startsWith('/') ? sandboxPath === term : path.includes(term)).length
+        if (!browse && (query.mode === 'AND' ? hits !== terms.length : hits === 0)) return
+        const rank = browse ? 3 : title === terms[0] ? 0 : title.startsWith(terms[0]!) ? 1 : title.includes(terms[0]!) ? 2 : 3
+        const candidate = {
+          item: {
+            id: JSON.stringify([root.directoryId, entry.relativePath]),
+            title: entry.name, subtitle: [root.name, directory].filter(Boolean).join(' · '),
+            path_file: { directoryId: root.directoryId, directoryName: root.name, relativePath: entry.relativePath, location: { kind: 'sandbox' as const, value: sandboxPath } },
+          },
+          hits, rank,
+        }
+        await add(kind, candidate)
+      }
+      if (progress) {
+        await walkSearchTree(signal!, tree.searchEntries, entry => {
+          progress.visit()
+          if (entry.relativePath.length > 4096) { progress.skip(); return Promise.resolve() }
+          return match(entry, entry.relativePath.split('/').slice(0, -1).join('/'))
+        }, error => {
+          if (!(error instanceof UnsafeLocalPathError) && !['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException)?.code ?? '')) throw error
+          progress.skip()
+        })
+        continue
+      }
       const directories = ['']
       while (directories.length) {
         if (expired()) break rootsLoop
@@ -131,24 +173,8 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
         for (const entry of entries ?? []) {
           if (expired()) break rootsLoop
           if (browse && remaining-- <= 0) { partial = true; break rootsLoop }
-          const kind = entry.kind === 'file' ? 'file' : 'folder'
-          if (kind === 'folder') directories.push(entry.relativePath)
-          if (query.types && !query.types.includes(kind)) continue
-          const title = entry.name.normalize('NFC').toLowerCase()
-          const path = entry.relativePath.normalize('NFC').toLowerCase()
-          const sandboxPath = `${sandboxRoot}/${entry.relativePath}`
-          const hits = terms.filter(term => term.startsWith('/') ? sandboxPath === term : path.includes(term)).length
-          if (!browse && (query.mode === 'AND' ? hits !== terms.length : hits === 0)) continue
-          const rank = browse ? 3 : title === terms[0] ? 0 : title.startsWith(terms[0]!) ? 1 : title.includes(terms[0]!) ? 2 : 3
-          const candidate = {
-            item: {
-              id: JSON.stringify([root.directoryId, entry.relativePath]),
-              title: entry.name, subtitle: [root.name, directory].filter(Boolean).join(' · '),
-              path_file: { directoryId: root.directoryId, directoryName: root.name, relativePath: entry.relativePath, location: { kind: 'sandbox' as const, value: sandboxPath } },
-            },
-            hits, rank,
-          }
-          add(kind, candidate)
+          if (entry.kind !== 'file') directories.push(entry.relativePath)
+          await match(entry, directory)
           if (browse && complete()) { truncated = true; break rootsLoop }
         }
       }
@@ -156,7 +182,7 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
     return { file: found.file.map(result => result.item), folder: found.folder.map(result => result.item), partial, truncated }
   }
 
-  return (['file', 'folder'] as const).map(type => ({
+  const sources = (['file', 'folder'] as const).map(type => ({
     type, label: type === 'file' ? '文件' : '文件夹',
     async searchCoverage(query: GlobalSearchQuery, rawOwner: string) {
       const result = await searches.get(query)?.get(normalizeOwnerId(rawOwner))
@@ -186,4 +212,12 @@ export function createDiskFileSearchSources(pool: Pick<Pool, 'query'>, storageRo
       }))
     },
   } satisfies GlobalSearchSource))
+  return Object.assign(sources, {
+    stream(owner: string, query: GlobalSearchQuery, references: boolean, signal: AbortSignal) {
+      return searchBatches<Hit>(signal, references, async (progress, abort) => {
+        if (!query.queries.length) return
+        await scan(normalizeOwnerId(owner), { ...query, types: ['file', 'folder'] }, abort, progress)
+      })
+    },
+  })
 }

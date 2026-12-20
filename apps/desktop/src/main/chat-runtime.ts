@@ -13,8 +13,11 @@ const chatPreferences = new Set(['automaticModeEnabled', 'imToolDisplayMode', 's
 const chatFiles = new Set(['search', 'reference', 'list', 'open', 'reveal', 'download', 'resolve-library-link', 'workspace-list'])
 
 /** 调用方身份由主进程校验。主窗口还承载其他业务，分离窗仅继承聊天能力。 */
-export function allowsDesktopRequest(window: 'main' | 'chat', channel: string, command?: unknown): boolean {
+export function allowsDesktopRequest(window: 'main' | 'chat', channel: string, command?: unknown, search?: unknown): boolean {
   if (window === 'main' || chatChannels.has(channel)) return true
+  if (channel === channels.search && search && typeof search === 'object' && 'action' in search)
+    return search.action === 'next' || search.action === 'cancel'
+      || (search.action === 'start' && 'references' in search && search.references === true)
   if (channel === channels.projectBoard) return command === 'active'
   if (!command || typeof command !== 'object' || Array.isArray(command)) return false
   if (channel === channels.updateAppearance) {

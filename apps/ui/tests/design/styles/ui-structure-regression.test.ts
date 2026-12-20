@@ -508,8 +508,6 @@ describe('导航 / popup / disclosure 结构回归契约', () => {
     expect(referenceSuggestMenu).not.toContain('PopupMenu')
     expect(referenceSuggestMenu).toContain('background: var(--popup-surface-bg)')
     expect(referenceSuggestMenu).toContain('backdrop-filter: var(--popup-surface-blur)')
-    expect(referenceSuggestMenu).toContain('@mousedown.prevent="$emit(\'choose\', entry.item)"')
-    expect(referenceSuggestMenu).not.toContain('@click="$emit(\'choose\', entry.item)"')
     expect(load('./theme-adoption.css')).toContain('.chat-reference {')
     expect(load('./theme-adoption.css')).toContain('color: var(--content-primary);')
     expect(load('../../components/common/gugu-chat/messages/markdown.ts')).toContain('class="mind-ref chat-reference"')

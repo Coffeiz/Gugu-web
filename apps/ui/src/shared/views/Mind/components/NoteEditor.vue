@@ -158,7 +158,7 @@
       :position="{ left: picker.anchorLeft, top: picker.anchorTop, bottom: picker.anchorBottom }"
       :query="picker.query"
       :items="items"
-      :loading="loading"
+      :loading="loading" :partial="partial"
       :active="active"
       @choose="choose"
     />
@@ -282,7 +282,7 @@ watch(toolbarRef, bar => {
 })
 onBeforeUnmount(() => { if (floatRaf) cancelAnimationFrame(floatRaf) })
 
-const { items, loading, active, search, reset, move } = useMindObjectPicker()
+const { items, loading, partial, active, search, reset, move } = useMindObjectPicker()
 const picker = reactive({ open: false, query: '', from: 0, to: 0, anchorLeft: 0, anchorTop: 0, anchorBottom: 0 })
 let lastPickerQuery: string | null = null
 
@@ -330,7 +330,7 @@ function syncPicker(ed: any) {
 // 连续无结果自动关面板（防误触兜底：色值、随手打的 @xx 等），继续打字不再骚扰
 let emptyStreak = 0
 watch([items, loading], () => {
-  if (!picker.open || loading.value) return
+  if (!picker.open || loading.value || partial.value) return
   if (picker.query && !items.value.length) {
     if (++emptyStreak >= 2) closePicker()
   } else {

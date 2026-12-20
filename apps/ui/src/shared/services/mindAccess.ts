@@ -11,7 +11,7 @@ export interface MindAccess {
   createNote(data: MindNoteCreate): Promise<MindNote>
   updateNote(id: number, data: MindNoteUpdate, meta?: RequestMeta): Promise<MindNote>
   deleteNote(id: number, meta?: RequestMeta): Promise<unknown>
-  refSuggest(query: string, limit?: number, disk?: boolean): Promise<MindRefSuggestItem[]>
+  refSuggest(query: string, limit?: number, disk?: boolean | 'business', signal?: AbortSignal): Promise<MindRefSuggestItem[]>
   canvasNoteLocation(nodeId: number): Promise<{ canvasId: number }>
   listCanvases(): Promise<MindCanvas[]>
   createCanvas(data?: { title?: string; projectId?: number | null }): Promise<MindCanvas>

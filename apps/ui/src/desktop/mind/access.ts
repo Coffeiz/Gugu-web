@@ -16,14 +16,14 @@ export const desktopMindAccess: MindAccess = {
   createNote: data => desktopData.createNote(data.contentMd, data.color ?? undefined) as Promise<MindNote>,
   updateNote: (id, data) => desktopData.updateNote(id, data) as Promise<MindNote>,
   deleteNote: desktopData.deleteNote,
-  async refSuggest(text, limit = 6) {
+  async refSuggest(text, limit = 6, disk) {
     const query = text.trim().toLocaleLowerCase()
     const [notes, clients, projects, events, files, skills] = await Promise.all([
       desktopData.notes(),
       desktopData.clients(),
       query ? desktopData.projects() : [],
       query ? desktopData.calendar() : [],
-      query ? requestDesktopFile({ action: 'search', query }) as Promise<MindRefSuggestItem[]> : [],
+      query && disk !== 'business' ? requestDesktopFile({ action: 'search', query }) as Promise<MindRefSuggestItem[]> : [],
       desktopSkillsApi.list(),
     ])
     const matchingNotes = notes.flatMap(note => {

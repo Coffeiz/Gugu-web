@@ -45,7 +45,7 @@
       :query="referencePicker.query"
       :items="referenceItems"
       :loading="referenceLoading"
-      :active="referenceActive"
+      :active="referenceActive" :partial="referencePartial"
       @choose="chooseReference"
     />
     <ContextMenu :show="!!selectionPreview" :anchor="selectionPreview?.anchor" @close="selectionPreview = null">
@@ -271,7 +271,7 @@ useRuntimeAction(async action => {
   await handleRuntimeReferenceDrop(action.type === 'move-group' ? action.objectIds : [action.objectId])
 })
 
-const { items: referenceItems, loading: referenceLoading, active: referenceActive, search: searchReferences, reset: resetReferences, move: moveReferences } = useReferenceSuggest(180, true, item => (item.type !== 'folder' && item.type !== 'file') || isMindFileReference(item.id))
+const { items: referenceItems, loading: referenceLoading, partial: referencePartial, active: referenceActive, search: searchReferences, reset: resetReferences, move: moveReferences } = useReferenceSuggest(180, true, item => (item.type !== 'folder' && item.type !== 'file') || isMindFileReference(item.id))
 const referencePicker = ref({ open: false, query: '', from: 0, to: 0 })
 let lastReferenceQuery: string | null = null
 
@@ -464,11 +464,17 @@ function chooseCommand(item: ChatCommandOption) {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (referencePicker.value.open && event.key === 'Escape') {
+    event.preventDefault()
+    referencePicker.value.open = false
+    lastReferenceQuery = null
+    resetReferences()
+    return
+  }
   if (referencePicker.value.open && referenceItems.value.length) {
     if (event.key === 'ArrowDown') { event.preventDefault(); moveReferences(1); return }
     if (event.key === 'ArrowUp') { event.preventDefault(); moveReferences(-1); return }
     if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); chooseReference(referenceItems.value[referenceActive.value]); return }
-    if (event.key === 'Escape') { event.preventDefault(); referencePicker.value.open = false; lastReferenceQuery = null; resetReferences(); return }
   }
   if (!commandMenuVisible.value || !filteredCommands.value.length) {
     if (event.key === 'Escape') commandMenuVisible.value = false

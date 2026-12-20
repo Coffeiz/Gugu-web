@@ -435,7 +435,7 @@ export const desktopData = {
       throw new DesktopBridgeError('unsupported', '请更新桌面应用后打开本机文件')
     return bridge.openDroppedFileReference(id)
   }),
-  search: (queries: string[], expansion?: number) => call(bridge => expansion === undefined ? bridge.search(queries) : bridge.search(queries, expansion)),
+  search: (queries: string[], expansion?: Parameters<DesktopBridge['search']>[1]) => call(bridge => expansion === undefined ? bridge.search(queries) : bridge.search(queries, expansion)),
   readLogs: (kind: Parameters<DesktopBridge['readLogs']>[0]) => call(bridge => bridge.readLogs(kind)),
   appearance: (options?: { refreshRemote?: boolean }) => call(bridge => options ? bridge.appearance(options) : bridge.appearance()),
   onPreferencesChanged(listener: () => void) {

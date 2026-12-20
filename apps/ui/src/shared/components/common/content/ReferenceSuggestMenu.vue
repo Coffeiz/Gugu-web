@@ -1,24 +1,18 @@
 <template>
   <Teleport to="body">
     <Transition name="chat-command-pop">
-      <div v-if="show" ref="menuRef" class="reference-picker" role="listbox" :style="menuStyle">
-      <div v-if="loading" class="reference-pick-empty">{{ t('mindEditorUi.searching') }}</div>
-      <div v-else-if="!items.length" class="reference-pick-empty">{{ t('mindEditorUi.noResults', { query }) }}</div>
-      <template v-for="group in groups" :key="group.type">
-        <div class="reference-pick-group-label">
-          <ReferenceTypeIcon :type="group.type" :size="11" />
-          {{ t(`mindEditorUi.referenceTypes.${group.type}`) }}
-        </div>
-        <button v-for="entry in group.entries" :key="`${group.type}-${entry.item.id}`"
-                class="reference-pick-item" :class="{ on: entry.index === active }"
-                type="button"
-                :title="entry.item.label + (entry.item.subtitle ? ` · ${entry.item.subtitle}` : '')"
-                @mousedown.prevent="$emit('choose', entry.item)">
-          <ReferenceTypeIcon :type="group.type" class="reference-pick-icon" :size="14" />
-          <span class="reference-pick-label">{{ entry.item.label }}</span>
-          <span v-if="entry.item.subtitle" class="reference-pick-sub">{{ entry.item.subtitle }}</span>
-        </button>
-      </template>
+      <div v-if="show" ref="menuRef" data-search-scroll class="reference-picker" role="listbox" :style="menuStyle">
+        <div v-if="!loading && !partial && !items.length" class="reference-pick-empty">{{ t('mindEditorUi.noResults', { query }) }}</div>
+        <SearchRows v-slot="{ item, index }" :items="items" :height="30" :active="active">
+          <button class="reference-pick-item" :class="{ on: index === active }" type="button"
+                  :title="item.label + (item.subtitle ? ` · ${item.subtitle}` : '')"
+                  @mousedown.prevent="$emit('choose', item)">
+            <ReferenceTypeIcon :type="item.type" class="reference-pick-icon" :size="14" />
+            <span class="reference-pick-label">{{ item.label }}</span>
+            <span class="reference-pick-sub">{{ item.subtitle || t(`mindEditorUi.referenceTypes.${item.type}`) }}</span>
+          </button>
+        </SearchRows>
+        <SearchStatus v-if="loading || partial || (query && items.length)" :loading="loading" :partial="partial" />
       </div>
     </Transition>
   </Teleport>
@@ -26,7 +20,9 @@
 
 <script setup lang="ts">
 import ReferenceTypeIcon from '@/components/common/icons/ReferenceTypeIcon.vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import SearchStatus from './SearchStatus.vue'
+import SearchRows from './SearchRows.vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MindRefSuggestItem } from '@/services/api'
 import { nextZ, registerPopover } from '@/composables/core/windowz'
@@ -42,6 +38,7 @@ const props = defineProps<{
   ownerZ?: number
   query: string
   items: MindRefSuggestItem[]
+  partial?: boolean
   loading: boolean
   active: number
 }>()
@@ -94,7 +91,7 @@ function scheduleReposition() {
   void nextTick(reposition)
 }
 
-watch(() => [props.show, props.query, props.loading, props.items.length, props.position?.left, props.position?.top, props.position?.bottom, props.anchor, props.offsetX, props.ownerZ, props.placement] as const, (value, oldValue) => {
+watch(() => [props.show, props.query, props.loading, Math.min(12, props.items.length), props.position?.left, props.position?.top, props.position?.bottom, props.anchor, props.offsetX, props.ownerZ, props.placement] as const, (value, oldValue) => {
   if (value[0] && (!oldValue?.[0] || value[9] !== oldValue[9])) raisePopup()
   scheduleReposition()
 })
@@ -109,16 +106,6 @@ onUnmounted(() => {
   unregisterPopover = null
   window.removeEventListener('resize', scheduleReposition)
   window.removeEventListener('scroll', scheduleReposition, true)
-})
-const groups = computed(() => {
-  const result: { type: MindRefSuggestItem['type']; entries: { item: MindRefSuggestItem; index: number }[] }[] = []
-  const byType = new Map<string, (typeof result)[number]>()
-  props.items.forEach((item, index) => {
-    let group = byType.get(item.type)
-    if (!group) { group = { type: item.type, entries: [] }; byType.set(item.type, group); result.push(group) }
-    group.entries.push({ item, index })
-  })
-  return result
 })
 </script>
 
@@ -139,7 +126,6 @@ const groups = computed(() => {
 .chat-command-pop-enter-from,
 .chat-command-pop-leave-to { opacity: 0; transform: translateY(6px) scale(.97); }
 .reference-pick-empty { padding: 10px 12px; color: var(--content-secondary); font-size: 12px; }
-.reference-pick-group-label { display: flex; align-items: center; gap: 5px; padding: 7px 8px 4px; color: var(--content-tertiary); font-size: 11px; font-weight: 650; }
 .reference-pick-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--content-primary); text-align: left; cursor: pointer; }
 .reference-pick-item:hover, .reference-pick-item.on { background: var(--popup-item-bg-hover); }
 .reference-pick-icon { flex: 0 0 auto; color: var(--action-primary); }
