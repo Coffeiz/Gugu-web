@@ -1,12 +1,75 @@
-# Gugu 2.0 Monorepo 架构
+# 咕咕 2.0 系统架构
 
-本文描述当前 Node.js 工作区。跨端能力从共享业务契约、组件和验证规则开始，宿主分别提供网络、数据库、系统权限和设备接口。
+咕咕把项目、文件、笔记、日程与 Agent 放在同一个工作区。桌面端可独立运行，浏览器通过 Web Host 工作。两个宿主复用业务代码，各自管理身份、存储和系统权限。
+
+[文档导航](../OVERVIEW.md) · [桌面端](desktop/README.md) · [后端服务](../backend/OVERVIEW.md) · [账号](ACCOUNTS.md) · [权限](PERMISSIONS.md) · [Agent](../agent/02-ARCHITECTURE.md)
+
+## 一次操作在哪里执行
+
+```mermaid
+flowchart TB
+  U[用户操作项目或发送消息] --> UI[共享 Vue 工作台]
+  M[用户发送 IM 消息] --> GW[Gateway 解析消息与身份]
+  UI -->|IPC| D[Electron 主进程]
+  UI -->|HTTP| W[Fastify Web Host]
+  GW --> H[接入该渠道的宿主]
+  D --> C[宿主内的 Core 实例]
+  W --> C
+  H --> C
+  C --> A[Agent 运行时]
+  A -->|已授权工具| B[项目、文件与笔记用例]
+  C -->|直接操作| B
+  B --> P[当前宿主的存储端口]
+```
+
+用户在界面修改项目时直接调用业务用例。让 Agent 整理项目时，运行时先选择上下文和模型，按[工具权限](PERMISSIONS.md)调用同一组业务能力。任务可委派给[子 Agent](../agent/13-SUBAGENT.md)。MCP 和技能的接入方式见[工具与技能](../agent/05-TOOLS-AND-SKILLS.md)。
+
+## 部署与存储
+
+```mermaid
+flowchart TB
+  U[用户打开工作区] --> D[桌面应用]
+  U --> B[浏览器]
+  D --> L[本机 SQLite 与文件目录]
+  D -->|可选登录与同步| W[自部署 Web Host]
+  D -->|可选登录| S[官方云服务]
+  B --> W
+  W --> P[服务端 PostgreSQL 与持久化目录]
+```
+
+桌面登录服务器后仍在[本机工作区](desktop/DATA.md)执行本地操作。同步服务按账号和授权交换变更，渲染进程不直连服务器数据库。自部署的一体化镜像与持久化配置见 [Web Host](../../apps/web-host/README.md)。
+
+## 数据如何流动
+
+```mermaid
+flowchart TB
+  U[用户在桌面编辑项目] --> A[核验账号与项目归属]
+  A --> L[保存本机变更]
+  L --> UI[本机界面显示结果]
+  L --> Q{该资源已启用同步吗}
+  Q -->|否| Local[保留在本机]
+  Q -->|是| S[同步队列]
+  S -->|连接可用| R[服务器校验身份和变更]
+  R -->|接受| C[记录同步进度]
+  R -->|冲突| F[按资源规则处理冲突]
+```
+
+这里以项目记录为例。文件内容、会话和记忆有独立的同步范围，不能只凭设备在线推断已完成同步。模型调用和外部工具还可能单独传输任务所需内容，见[数据处理边界](../security/data-handling.md)。
+
+## 修改前先查哪里
+
+| 变更 | 先检查 | 回归边界 |
+| --- | --- | --- |
+| 项目、文件或笔记 | Core 用例和宿主的存储端口 | Web 与桌面的归属、撤销、跨账号隔离 |
+| 模型、工具或 IM | [工具注册](../agent/05-TOOLS-AND-SKILLS.md)与 [Gateway](../../packages/gateway/README.md) | 普通会话、IM 主人、普通成员分别能发现和实际执行什么 |
+| 登录与同步 | [账户 API](ACCOUNTS.md)、[同步协议](../../packages/sync/README.md) | 离线写入、重连重放、切换账号与权限撤销 |
+| 安装与更新 | [发布流程](../ops/release.md)、[更新器](../../packages/updater/README.md) | 桌面附件与多架构容器索引分别校验 |
 
 ## 目录与职责
 
 | 目录 | 职责 |
 | --- | --- |
-| `apps/ui/` | Vue 工作台、Web 管理后台与 Desktop renderer。共享展示逻辑，通过各端适配器调用服务 |
+| [`apps/ui/`](../../apps/ui/README.md) | Vue 工作台、Web 管理后台与 Desktop renderer。共享展示逻辑，通过各端适配器调用服务 |
 | `apps/web-host/` | Fastify HTTP/SSE、可信身份、账号用例、PostgreSQL 与后台任务装配 |
 | `apps/desktop/` | Electron 窗口、preload、IPC、Core Host 启停、原生文件和安全凭据适配 |
 | `packages/core/` | 项目、文件、笔记、日程、会话等业务用例，以及 Agent Runtime |
@@ -15,12 +78,13 @@
 | `packages/database/` | Kysely 装配、共享表类型、引擎原语和迁移 |
 | `packages/gateway/` | IM 协议适配、消息归一化及两端可复用的收发逻辑 |
 | `packages/desktop-contracts/` | Desktop 窗口与能力桥接契约 |
-| `packages/fs/`、`packages/sandbox/` | 文件系统操作与沙箱执行基础能力 |
-| `packages/charts/`、`packages/log/` | 图表渲染与结构化日志 |
-| `packages/loopscope/`、`loopscope/` | Trace 接入与独立 Collector、存储和查看工具 |
+| [`packages/fs/`](../../packages/fs/README.md)、`packages/sandbox/` | 文件系统操作与沙箱执行基础能力 |
+| [`packages/charts/`](../../packages/charts/README.md)、[`packages/log/`](../../packages/log/README.md) | 图表渲染与结构化日志 |
+| [`packages/loopscope/`](../../packages/loopscope/README.md)、`loopscope/` | Trace 接入与独立 Collector、存储和查看工具 |
 | `packages/sync/`、`packages/scheduler/`、`packages/email/`、`packages/search/` | 同步契约与规则、任务调度、邮件处理和检索 |
-| `packages/cli/`、`packages/acp/` | 命令行入口与 Agent Client Protocol 适配 |
-| `Dockerfile`、`apps/web-host/deploy/`、`scripts/` | Web Host 构建、部署与维护 |
+| `packages/cli/`、`packages/acp/` | 桌面命令行客户端与 Agent Client Protocol 类型及常量 |
+| [`packages/updater/`](../../packages/updater/README.md) | 版本发现、渠道与平台选择、发布清单和制品校验 |
+| `Dockerfile`、`compose.yaml`、`apps/web-host/deploy/`、`scripts/` | Web Host 构建、部署与维护 |
 | `agentskills/`、`docs/` | 工程约定、设计和运行说明 |
 
 ## 共享包源码与构建
@@ -55,7 +119,7 @@ flowchart LR
 
 Auth 负责凭据验证、登录和会话撤销。Users 负责显示名、头像引用、时区等资料。Web Host 协调注册、停用和注销，Desktop 主进程管理远程账号会话与本机凭据。改密、找回密码及登录标识变更归认证流程。Core 使用可信 `ownerId` 限定资源归属，Web 从认证会话确定 owner，Desktop 由本地宿主确定。
 
-当前已接入 `@gugu/auth` 的登录、会话校验和撤销，Desktop 已接入远程客户端。Users 已接入资料字段处理。独立改密 API 已接入设置页，资料读取、更新和头像上传已接入 Users 路由，其余账号用例仍在迁移中。详见 [账号架构与 API](account-api.md)。
+当前已接入 `@gugu/auth` 的登录、会话校验和撤销，Desktop 已接入远程客户端。Users 已接入资料字段处理。独立改密 API 已接入设置页，资料读取、更新和头像上传已接入 Users 路由，其余账号用例仍在迁移中。详见 [账号架构与 API](ACCOUNTS.md)。
 
 ## Agent、IM 与数据库
 

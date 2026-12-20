@@ -1,5 +1,7 @@
 # Frontend Architecture Guidelines
 
+[简体中文](../ARCHITECTURE.md) · [System architecture](../../architecture/README.md) · [Desktop windows](../DESKTOP-UI.md)
+
 ## Startup and Routing
 
 Web, Admin and Desktop use `apps/ui/src/web/main.ts`, `apps/ui/src/web/admin.ts` and `apps/ui/src/desktop/main.ts`. Shared views, interactions and contracts live in `apps/ui/src/shared/`.

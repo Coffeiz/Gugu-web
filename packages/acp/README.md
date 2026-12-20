@@ -1,8 +1,8 @@
 # @gugu/acp
 
-咕咕作为 **ACP Client**，管理外部编码 agent（Codex、Claude Code）的会话，并作为主控向下发任务、编排多 agent workflow。
+本页记录外部编码 Agent 的接入设计。当前公开入口 [src/index.ts](src/index.ts) 只导出协议定义。内置 Searcher 的派单和报告交付使用 [Core 子 Agent 运行时](../../docs/agent/13-SUBAGENT.md)。
 
-本包当前只承载协议层常量与类型。运行时、会话池、权限裁决、编排层按阶段推进，见 [分阶段路线](#分阶段路线)。
+下文的 ACP Client、会话池、权限裁决和任务编排属于[分阶段规划](#十分阶段路线)。
 
 ---
 

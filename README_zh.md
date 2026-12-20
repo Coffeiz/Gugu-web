@@ -122,8 +122,8 @@
 
 一个容器内包含 Web Host、管理后台、PostgreSQL 和 Redis。已有部署请先[检查数据库兼容性并备份数据](docs/ops/deploy.md)，再更换容器。
 
-- **Docker** — 按[快速部署指南](docs/quick-deploy.md)设置 `ADMIN_PASSWORD`、构建镜像并启动容器。示例默认只允许本机访问。
-- **NAS** — x86-64 设备导入以 `linux-amd64.tar` 结尾的镜像包，ARM64 设备选择 `linux-arm64.tar`。映射 TCP 端口 `9595`，为 `/data` 和 `/config` 分别挂载可写目录，升级时同时保留。管理员账号设置见 [NAS 部署手册](docs/ops/deploy.md)。
+- **Docker** — 按[快速部署指南](docs/quick-deploy.md)设置 `ADMIN_PASSWORD`、拉取或构建镜像并启动容器。示例默认只允许本机访问。
+- **NAS** — 拉取匹配设备架构的镜像，映射 TCP 端口 `9595`，分别挂载 `/data` 和 `/config`。离线导入与备份见 [NAS 部署手册](docs/ops/deploy.md)。
 
 等服务器的 `/health/ready` 返回 HTTP 200 后，访问 `/admin/login` 进入管理后台。日常使用时，打开服务器根地址即可进入工作台。
 
@@ -140,7 +140,7 @@
 | 部署与升级 | [Docker 快速部署](docs/quick-deploy.md) · [NAS、备份与迁移](docs/ops/deploy.md) · [Shell 沙盒](apps/web-host/deploy/bubblewrap/README.md) |
 | 扩展咕咕的能力 | [Agent 指南](docs/agent/00-INDEX.md) · [工具与技能](docs/agent/05-TOOLS-AND-SKILLS.md) · [消息渠道](docs/agent/08-CHANNELS.md) |
 | 咕咕如何查找和记住信息 | [上下文](docs/agent/04-CONTEXT-ENGINEERING.md) · [知识检索](docs/agent/06-RAG-AND-KNOWLEDGE.md) · [记忆与反思](docs/agent/07-MEMORY-AND-REFLECTION.md) |
-| 参与开发 | [架构总览](docs/architecture/monorepo.md) · [共享前端](docs/frontend/README.md) · [Core](packages/core/README.md) · [桌面端](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
+| 参与开发 | [架构总览](docs/architecture/README.md) · [共享前端](docs/frontend/README.md) · [Core](packages/core/README.md) · [桌面端](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
 
 [完整文档目录](docs/OVERVIEW.md) · [更新日志](CHANGELOG.md) · [隐私政策](docs/legal/zh/privacy.md) · [用户协议](docs/legal/zh/terms.md) · [Apache 2.0](LICENSE)
 

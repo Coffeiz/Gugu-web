@@ -30,7 +30,7 @@ Core 决定消息是否触发 Agent、绑定哪个会话、使用哪些场景权
 
 ## 入站 API
 
-Gateway 拥有消息 IR 和入站、投递的状态语义。Web 的 PostgreSQL 仓储位于 Web Host IM 模块，Desktop 的 SQLite 仓储位于 Core IM 模块。Database 提供两端共用的结构与事务基础设施。见 [数据库基础层实施计划](../../docs/architecture/database-implementation.md)。
+Gateway 拥有消息 IR 和入站、投递的状态语义。Web 的 PostgreSQL 仓储位于 Web Host IM 模块，Desktop 的 SQLite 仓储位于 Core IM 模块。Database 提供两端共用的结构与事务基础设施。见 [数据库迁移](../database/README.md#数据库迁移)。
 
 `receiveMessage(connection, event, store)` 接收平台适配器产出的 `ImReceivedMessage`，核对可信连接后，通过 `ImInboundStore.recordInbound` 写入。回执为 `queued`、`recorded`、`duplicate` 或 `ignored`。写入失败或提交结果未知时由适配器抛出错误。
 

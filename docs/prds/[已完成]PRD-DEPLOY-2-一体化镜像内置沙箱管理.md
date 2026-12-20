@@ -6,7 +6,7 @@
 > 创建：2026-09-27
 > 最近更新：2026-10-12
 > 关联模块：`Dockerfile`、`backend/docker-entrypoint.sh`、`backend/agent/sandbox/`、`docker-compose.yml`、`docker-compose.prod.yml`、`.github/workflows/docker-release.yml`
-> 背景参考：`docs/prds/[已完成]PRD-DEPLOY-1-一体化镜像一键部署.md`、`docs/prds/[已完成]PRD-SHELL-1-工作区Shell沙盒.md`、`docs/superpowers/specs/2026-09-22-offline-sandbox-bundle-design.md`
+> 背景参考：`docs/prds/[已完成]PRD-DEPLOY-1-一体化镜像一键部署.md`、`docs/prds/[已完成]PRD-SHELL-1-工作区Shell沙盒.md`
 
 本 PRD 的交付目标与验收均已完成：个人单容器部署无需 Compose、宿主 Docker Socket 或独立 sandboxd，即可通过内置 Rootless Docker 运行隔离 Shell；fnOS 真机上的部署、网络策略、执行链路及相关组合场景此前均已验证通过。
 

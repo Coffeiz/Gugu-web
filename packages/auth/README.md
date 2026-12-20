@@ -8,7 +8,7 @@
 
 Web Host 保留 HTTP 鉴权、Cookie/CSRF 和令牌格式。当前会话按账号安全版本撤销，因此 Web 登出会撤销该账号的旧会话。Desktop 退出远程账号仍清除本机凭据。
 
-[Monorepo 账号架构与 API](../../docs/architecture/account-api.md)
+[账号、身份与云服务边界](../../docs/architecture/ACCOUNTS.md)
 
 ## 服务 API
 

@@ -5,8 +5,8 @@
 ## 生成清单
 
 ```sh
-corepack pnpm install --filter 'gugu-web...' --filter '@gugu/webui...' --frozen-lockfile
-corepack pnpm --filter gugu-web run licenses:generate
+corepack pnpm install --filter '{./apps/ui}...' --filter '{./apps/web-host}...' --frozen-lockfile
+corepack pnpm --filter ./apps/ui run licenses:generate
 ```
 
 [生成脚本](../../scripts/licenses/generate-licenses.ts) 读取各包和工作区依赖的清单，按安装版本汇总许可信息。
@@ -23,7 +23,7 @@ corepack pnpm --filter gugu-web run licenses:generate
 ## 合规检查
 
 ```bash
-corepack pnpm --filter gugu-web run licenses:check
+corepack pnpm --filter ./apps/ui run licenses:check
 ```
 
 策略位于 `licenses/policy.json`：

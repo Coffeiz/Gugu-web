@@ -4,7 +4,7 @@
 
 当前公开入口是 `@gugu/users`。Web Host 已使用该入口处理资料字段。账号创建、停用和注销由 Web Host 的账号用例协调 Auth、Users 和资源清理能力。管理员接口按账号管理需求单独定义。
 
-[Monorepo 账号架构与 API](../../docs/architecture/account-api.md)
+[账号、身份与云服务边界](../../docs/architecture/ACCOUNTS.md)
 
 ## 已接入的 API
 

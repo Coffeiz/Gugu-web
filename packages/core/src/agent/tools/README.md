@@ -34,6 +34,8 @@
 
 每组以 `index.ts` 为入口。小组可直接定义工具，涉及独立端口、事务或共享解析时再拆文件。每组 README 记录工具名、输入字段、返回形状、授权、确认、宿主依赖和失败语义。以注册器暴露的 Schema 和实际校验为准。
 
+桌面端移入系统废纸篓和 Web Host 回收站共用 `trashApprovalMode`。普通模式逐次确认，自动批准仅免除移入和恢复的操作确认。永久删除（含批量、清空）始终确认。已有交互必须核验回执，权限与目标版本仍需校验。
+
 磁盘回收站由 Web Host 注入，包含 `list_trash`、`delete_item`、`restore_file`、`restore_folder` 和 `permanent_delete`，见 [回收站工具定义](../../../../../apps/web-host/src/modules/agent/tools/trash/disk.ts)。
 
 ## 注册与配置

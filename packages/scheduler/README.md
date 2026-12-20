@@ -63,10 +63,10 @@ Core 的 `packages/core/src/tasks/` 装配任务读写、执行计划、仓储�
 
 ## Gugu 独立 Worker
 
-Gugu 的宿主适配器通过 TypeScript API 启动 Worker。调用方可以在自己的服务进程中装配和关闭它。
+Gugu 的宿主适配器通过 TypeScript API 启动 Worker。调用方可以在自己的服务进程中装配和关闭它。下例使用统一命名后的宿主包名，导入时以 [Web Host 的 name 和 exports](../../apps/web-host/package.json) 为准。
 
 ```ts
-import { startScheduledTaskWorker } from '@gugu/webui/scheduler-worker'
+import { startScheduledTaskWorker } from '@gugu/web-host/scheduler-worker'
 
 const worker = await startScheduledTaskWorker(environment)
 // 在服务关闭钩子中等待在途执行结束。
@@ -84,9 +84,9 @@ Worker 与 API 使用同一部署的 PostgreSQL、Redis、现有迁移和执行�
 ```sh
 corepack pnpm --filter @gugu/scheduler build
 corepack pnpm --filter @gugu/core build
-corepack pnpm --filter @gugu/webui exec node --import tsx --test "tests/scheduled-tasks/schedule/*.test.ts" "tests/scheduled-tasks/run/*.test.ts"
+corepack pnpm --filter ./apps/web-host exec node --import tsx --test "tests/scheduled-tasks/schedule/*.test.ts" "tests/scheduled-tasks/run/*.test.ts"
 ```
 
 Web Host 的调度用例验证通过真实调用入口消费包 API。PostgreSQL/Redis 集成用例需要独立测试服务。
 
-使用专用 PostgreSQL 和 Redis 测试服务时，将连接通过 `GUGU_WEBUI_TEST_DATABASE_URL` 和 `GUGU_WEBUI_TEST_REDIS_URL` 注入，然后运行 `corepack pnpm --filter @gugu/webui exec node --import tsx --test tests/host/main/scheduler-worker.integration.test.ts`。用例通过启动 API 创建两个 Worker 实例，验证 API 改期唤醒、重复竞争去重和退出清理。
+使用专用 PostgreSQL 和 Redis 测试服务时，将连接通过 `GUGU_WEBUI_TEST_DATABASE_URL` 和 `GUGU_WEBUI_TEST_REDIS_URL` 注入，然后运行 `corepack pnpm --filter ./apps/web-host exec node --import tsx --test tests/host/main/scheduler-worker.integration.test.ts`。用例通过启动 API 创建两个 Worker 实例，验证 API 改期唤醒、重复竞争去重和退出清理。

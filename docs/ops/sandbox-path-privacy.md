@@ -2,7 +2,7 @@
 
 ## 部署选择
 
-一体化镜像在 Web 容器内启用 Bubblewrap，默认断网，不挂载 Docker 套接字。原生 Linux 需要安装 v2 运行根。按 [Bubblewrap 部署说明](../../apps/web-host/deploy/bubblewrap/README.md) 检查主机策略和资源限制，单独验证沙盒就绪状态。
+一体化镜像在 Web 容器内启用 Bubblewrap，默认断网，不挂载 Docker 套接字。原生 Linux 由管理员一次安装独立 Debian 根和 PTY 启动器。两种部署均不将宿主机的工具目录、家目录或服务配置映射给普通沙盒。按 [Bubblewrap 部署说明](../../apps/web-host/deploy/bubblewrap/README.md) 检查主机策略和资源限制，单独验证沙盒就绪状态。
 
 Web Shell、一次性命令、交互终端、IM Harness 和 MCP stdio 使用[共享沙盒实现](../../packages/sandbox/README.md)。缺少隔离条件时保持功能不可用并检查原因，不能回退到宿主 Shell。管理员可为 Shell 和 PTY 开启受控代理，MCP stdio 始终断网。
 

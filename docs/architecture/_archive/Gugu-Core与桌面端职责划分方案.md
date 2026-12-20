@@ -1,8 +1,8 @@
 # Gugu Core 与桌面端职责划分方案
 
-> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../../OVERVIEW.md)。
+> 本文记录相关版本的设计或验收结果。现行实现请查阅[架构与运行入口](../../OVERVIEW.md)。
 
-> **历史归档（2026-11-12）**：当前架构、完成状态和任务统一见 [当前任务清单](../../../refactor/Gugu-2.0-迁移任务清单.md)与[架构说明](../../../refactor/Gugu-2.0-架构说明.md)。
+> **历史归档（2026-11-12）**：当前架构、完成状态和任务统一见 [当前任务清单](../../refactor/Gugu-2.0-迁移任务清单.md)与[架构说明](../../refactor/Gugu-2.0-架构说明.md)。
 > 本文保留原时点的设计/实现/验证，不维护实时状态；正文中的旧技术路线和待办不能作为当前实施依据。
 
 > **文档类型**：架构方案
@@ -10,13 +10,13 @@
 > **创建及更新**：2026-11-10 / 2026-11-11
 > **代码基线**：`main` 的 1.7.9 squash 提交 `c7f3f6de`，与 `dev` 的 `11757f15` 文件树一致
 > **评审目标**：独立 `v2.0` 分支
-> **历史方案**：[Gugu Core 多端统一架构重构方案](../../../refactor/_archive/gugu-2.0/Gugu-Core多端统一架构重构方案.md)
+> **历史方案**：[Gugu Core 多端统一架构重构方案](../../refactor/_archive/gugu-2.0/Gugu-Core多端统一架构重构方案.md)
 
-首批代码范围与未完成验收见 [Core 项目数据切片实现说明](../../../refactor/_archive/gugu-2.0/Gugu-Core项目数据切片实现说明.md)。
+首批代码范围与未完成验收见 [Core 项目数据切片实现说明](../../refactor/_archive/gugu-2.0/Gugu-Core项目数据切片实现说明.md)。
 
-本轮进展见 [顶层 Core 与数据统一层](../../../refactor/_archive/gugu-2.0/Gugu-Core顶层包与数据统一层.md)、[桌面壳与 MXC 验证](../../../refactor/_archive/gugu-2.0/Gugu-Desktop与MXC验证.md)。P1 两平台可安装制品和完整沙箱验收尚未完成。
+本轮进展见 [顶层 Core 与数据统一层](../../refactor/_archive/gugu-2.0/Gugu-Core顶层包与数据统一层.md)、[桌面壳与 MXC 验证](../../refactor/_archive/gugu-2.0/Gugu-Desktop与MXC验证.md)。P1 两平台可安装制品和完整沙箱验收尚未完成。
 
-2026-11-11 新增 [Node.js / TypeScript 迁移方案](../../../refactor/_archive/gugu-2.0/Gugu-Core迁移Node与TypeScript方案.md)，提议替换本文的 Python Core 技术路线。当前已实现的 Core 仍是 Python；Node 方案尚未实施，产品职责和平台权限边界继续沿用本文。
+2026-11-11 新增 [Node.js / TypeScript 迁移方案](../../refactor/_archive/gugu-2.0/Gugu-Core迁移Node与TypeScript方案.md)，提议替换本文的 Python Core 技术路线。当前已实现的 Core 仍是 Python；Node 方案尚未实施，产品职责和平台权限边界继续沿用本文。
 
 ## 1. 架构结论与范围
 
@@ -81,7 +81,7 @@ Mobile 的入口与 Runtime 是两种角色，可以在同一个 App 内组合�
 | [filesystem_authorization.py](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/app/services/filesystem_authorization.py)、[filesystem_policy.py](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/tools/filesystem_policy.py) | Shell 的 workspace 授权与文件库工具规则不同 | 拆分时保留现有 Web 行为，不能把两个授权范围合并 |
 | [Sandbox](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/sandbox/client.py)、[Terminal](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/terminal/contracts.py)、[MCP stdio](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/agent/mcp/stdio_client.py) | 当前执行连接依赖 sandboxd、Unix socket 和容器环境 | Shell、PTY、MCP stdio 共用平台执行入口，避免旁路 |
 | [文件监听桥](https://github.com/Coffeiz/gugu-workspace/blob/e7914555cb7c20f980bc2989827f1edf6cf976c6/backend/app/services/filesync/ts_sidecar.py) | Linux 使用 Python watcher，其他平台当前分支走 Node 制品 | 桌面发布必须显式处理 watcher，不能只打包 Python 就宣称可用 |
-| [数据迁移 PRD](../../../prds/PRD-DATA-1-用户数据可移植导出与桌面迁移.md) | Web 可移植归档已实现，桌面原生导入器未实现；长期记忆还包含对象文件 | 沿用归档契约，不以复制数据库代替完整数据迁移 |
+| [数据迁移 PRD](../../prds/PRD-DATA-1-用户数据可移植导出与桌面迁移.md) | Web 可移植归档已实现，桌面原生导入器未实现；长期记忆还包含对象文件 | 沿用归档契约，不以复制数据库代替完整数据迁移 |
 
 当前 `backend/app/core` 是历史目录名，不等于本方案的 Gugu Core。新边界按依赖和职责判断，不直接整体搬走该目录。
 
@@ -447,7 +447,7 @@ frontend/                     # 现有前端，本轮不抽取
 backend/                      # Web/NAS 兼容宿主，逐步收缩业务职责
 ```
 
-当前数据统一层以 `DataRuntimeConfig` 管理连接差异，`DataContext` 表达宿主解析后的所有者，统一事务门面装配项目与联系人用例；Web 借用已有请求事务。本地库显式初始化、验证及带备份升级。详见 [顶层 Core 与数据统一层实现](../../../refactor/_archive/gugu-2.0/Gugu-Core顶层包与数据统一层.md)。Host 注入平台 Port、时钟及运行策略；兼容入口单向调用 Core，禁止 Core 反向导入旧 `app.*`。
+当前数据统一层以 `DataRuntimeConfig` 管理连接差异，`DataContext` 表达宿主解析后的所有者，统一事务门面装配项目与联系人用例；Web 借用已有请求事务。本地库显式初始化、验证及带备份升级。详见 [顶层 Core 与数据统一层实现](../../refactor/_archive/gugu-2.0/Gugu-Core顶层包与数据统一层.md)。Host 注入平台 Port、时钟及运行策略；兼容入口单向调用 Core，禁止 Core 反向导入旧 `app.*`。
 
 依赖检查按层设置：领域不依赖 SQL/Host；Application、Agent 不直接拿 DB Session、Redis client 或宿主路径；数据及协调后端允许对应依赖；任何 Core 包均不得导入 Web/桌面 Host。高层边界可用静态检查，业务结果必须通过运行时测试验证。
 
@@ -474,7 +474,7 @@ P6 / P7 是目标产品阶段，不因本次边界调整就提前移除 SaaS 首
 
 ### 12.1 迁移原则
 
-沿用 [PRD-DATA-1](../../../prds/PRD-DATA-1-用户数据可移植导出与桌面迁移.md) 的版本化加密归档和字段白名单。Web 用户导出的业务数据映射到桌面本地所有者，重建实体 ID/引用；不导入站点身份、密码、凭据、确认授权、旧运行租约、Provider 私有推理状态或旧机器路径。
+沿用 [PRD-DATA-1](../../prds/PRD-DATA-1-用户数据可移植导出与桌面迁移.md) 的版本化加密归档和字段白名单。Web 用户导出的业务数据映射到桌面本地所有者，重建实体 ID/引用；不导入站点身份、密码、凭据、确认授权、旧运行租约、Provider 私有推理状态或旧机器路径。
 
 归档迁移是一次性数据转移，云同步是持续复制与冲突处理，二者共用领域映射但不混用协议。同步建议使用稳定实体标识、明确的版本 / 游标与删除标记；冲突规则按领域确定，不能对所有记录直接采用最后写入覆盖，也不能把本机授权随任务或 workspace 记录复制到云端。
 

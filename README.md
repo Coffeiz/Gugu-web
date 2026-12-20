@@ -12,7 +12,7 @@ Local-first by design. Organize projects, manage files, and work with an AI agen
 [![Self-host: Docker](https://img.shields.io/badge/Self--host-Docker-54728a?style=flat-square&logo=docker&logoColor=white)](docs/quick-deploy_en.md)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-55796b?style=flat-square)](LICENSE)
 
-[Website](https://www.gugugu.site) · [Download](https://github.com/Coffeiz/gugu-workspace/releases) · [Self-host](docs/quick-deploy_en.md) · [Documentation](docs/OVERVIEW.md) · [简体中文](README_zh.md)
+[Website](https://www.gugugu.site) · [Download](https://github.com/Coffeiz/gugu-workspace/releases) · [Self-host](docs/quick-deploy_en.md) · [Documentation](docs/OVERVIEW_en.md) · [简体中文](README_zh.md)
 
 </div>
 
@@ -120,10 +120,10 @@ The desktop app works without a cloud account or a server. You can manage projec
 
 ### Self-host with Docker or a NAS
 
-One container runs Web Host, the admin console, PostgreSQL, and Redis. For an existing installation, [check database compatibility and back up your data](docs/ops/deploy.md) before replacing the container.
+One container runs Web Host, the admin console, PostgreSQL, and Redis. For an existing installation, [check database compatibility and back up your data](docs/ops/deploy_en.md) before replacing the container.
 
-- **Docker** — Follow the [quick start](docs/quick-deploy_en.md) to set `ADMIN_PASSWORD`, build the image, and start the container. The example only accepts connections from the same computer.
-- **NAS** — Import the `linux-amd64.tar` image for x86-64 or `linux-arm64.tar` for ARM64. Map TCP port `9595` and mount separate writable folders at `/data` and `/config`. Keep both when upgrading. See the [NAS setup guide](docs/ops/deploy.md) for admin settings.
+- **Docker** — Follow the [quick start](docs/quick-deploy_en.md) to set `ADMIN_PASSWORD`, pull or build the image, and start the container. The example only accepts connections from the same computer.
+- **NAS** — Pull the image for your device, map TCP port `9595`, and mount separate writable folders at `/data` and `/config`. See the [NAS guide](docs/ops/deploy_en.md) for offline import and backups.
 
 Once `/health/ready` returns HTTP 200, open `/admin/login` on your server to configure it. Use the server root URL to open the workspace.
 
@@ -136,13 +136,13 @@ Once `/health/ready` returns HTTP 200, open `/admin/login` on your server to con
 
 | I want to… | Start here |
 | --- | --- |
-| Explore the workspace | [Product overview](docs/product/overview.md) · [CLI](packages/cli/README.md) |
-| Deploy or upgrade | [Docker](docs/quick-deploy_en.md) · [NAS, backups and migration](docs/ops/deploy.md) · [Shell sandbox](apps/web-host/deploy/bubblewrap/README.md) |
+| Explore the workspace | [Product overview](docs/product/overview_en.md) · [CLI](packages/cli/README.md) |
+| Deploy or upgrade | [Docker](docs/quick-deploy_en.md) · [NAS, backups and migration](docs/ops/deploy_en.md) · [Shell sandbox](apps/web-host/deploy/bubblewrap/README.md) |
 | Extend the Agent | [Agent guide](docs/agent/en/00-INDEX.md) · [Tools and skills](docs/agent/en/05-TOOLS-AND-SKILLS.md) · [Messaging](docs/agent/en/08-CHANNELS.md) |
 | Understand what the Agent remembers | [Context](docs/agent/en/04-CONTEXT-ENGINEERING.md) · [Knowledge retrieval](docs/agent/en/06-RAG-AND-KNOWLEDGE.md) · [Memory](docs/agent/en/07-MEMORY-AND-REFLECTION.md) |
-| Work on the code | [Architecture](docs/architecture/monorepo.md) · [Shared UI](docs/frontend/README.md) · [Core](packages/core/README.md) · [Desktop](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
+| Work on the code | [Architecture](docs/architecture/README.md) · [Shared UI](docs/frontend/README.md) · [Core](packages/core/README.md) · [Desktop](apps/desktop/README.md) · [Web Host](apps/web-host/README.md) |
 
-[All documentation](docs/OVERVIEW.md) · [Changelog](CHANGELOG.md) · [Privacy](docs/legal/en/privacy.md) · [Terms](docs/legal/en/terms.md) · [Apache 2.0](LICENSE)
+[All documentation](docs/OVERVIEW_en.md) · [Changelog](CHANGELOG.md) · [Privacy](docs/legal/en/privacy.md) · [Terms](docs/legal/en/terms.md) · [Apache 2.0](LICENSE)
 
 ## Contributing
 

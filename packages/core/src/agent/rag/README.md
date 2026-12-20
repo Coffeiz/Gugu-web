@@ -115,7 +115,7 @@ flowchart TD
 
 `selectionMode` 区分两类调用方：
 
-- `top_k`（主动检索，如 `search_memory`）：只按最终分截断，不做二次相关性筛选。
+- `top_k`（主动检索，如 `search_memory`）：按置信度截取候选，不做分数带过滤。交付仍受去重和字符预算限制。
 - `confidence`（被动注入，如自动 RAG 上下文）：在分数之外叠加来源配额、父文档配额与相似度去重，避免自动注入被同源内容占满。
 
 ## 检索算法
@@ -177,7 +177,7 @@ $$
 $$
 \mathrm{fusedNorm}(d)=
 \begin{cases}
-0.45\cdot\mathrm{lexicalNorm}(d)+0.55\cdot\mathrm{semanticNorm}(d) & \text{池内存在语义候选}\\
+0.45\cdot\mathrm{lexicalNorm}(d)+0.55\cdot\mathrm{semanticNorm}(d) & \text{当前候选的语义分为正}\\
 \mathrm{lexicalNorm}(d) & \text{否则（退纯词法）}
 \end{cases}
 $$
@@ -200,7 +200,7 @@ $$
 - **无命中硬保护**：`queryMatch ≤ 0` 的候选，其 confidence 被压到 `0.35 - 0.01`，不允许仅凭来源质量进入首选集。
 - 乘法公式天然有界，上界即来源质量上限（knowledge 为 1.0），无需额外硬截断。
 
-最终排序的并列决胜顺序：`confidence → rank_score → fused_score → 来源优先级 → updated_at → document_version → id`。来源优先级为 `memory 0 < project 10 < calendar/journal 30 < scheduled_task 35 < canvas 40 < conversation 50`。
+入选阶段的排序与并列决胜顺序：`confidence → rank_score → fused_score → 来源优先级 → updated_at → document_version → id`。来源优先级为 `memory 0 < project 10 < calendar/journal 30 < scheduled_task 35 < canvas 40 < conversation 50`。
 
 ### 向量融合（RRF）
 
@@ -214,7 +214,7 @@ $$
 
 ### 预算裁剪与引用合并
 
-`ranking/select-recall.ts` 在排序之后做最后一道收口：
+`ranking/select-recall.ts` 按 `rank_score` 降序、同分按 ID 升序处理入选集合。这里的顺序决定预算分配，可能与置信度顺序不同。详见[排序算例](../../../../../docs/agent/06-RAG-AND-KNOWLEDGE.md)。
 
 - 上限：`limit ≤ 50`（默认 5）、`maxChars` 默认 3000、`maxPerSource` 默认 3、`maxPerParent` 默认 3。
 - 去重：正文去空白后取 SHA-256，命中即跳过。
@@ -287,7 +287,7 @@ $$
 | knowledge | `knowledge-source.ts` | Host 注入的 owner 授权 FS 读取 Markdown 主数据；DB 只存索引投影 | 复用 `AgentKnowledgeReadStore`，保留 summary / keywords / scope / metadata |
 | memory | `memory-loader.ts`、`memory-source.ts`、`memory-scope-state.ts` | Host 以 owner 限定枚举 `memory_reflection_cursors`；Core 从 owner-bound FS 读索引 / legacy / group / member 文件 | 完整 owner/scope 状态与 tombstone 由 SQL reader 复核 |
 
-`journal` 只存在于 ranker 的来源质量常量里，是保留的历史排序类别，1.7.7 没有对应来源生产者。**不要因为 ranker 认识某个类型就认为来源已接入。**
+`journal` 只存在于 ranker 的来源质量常量里，是保留的历史排序类别，当前没有独立的 journal 来源生产者。**不要因为 ranker 认识某个类型就认为来源已接入。**
 
 ### 分块与版本
 

@@ -11,11 +11,11 @@ macOS 仅构建 Apple Silicon（arm64）版本。请使用原生 arm64 Node.js �
 使用 Node 26.13+ 的 26 LTS 和 pnpm 10.15.0，从仓库根执行：
 
 ```bash
-pnpm --filter gugu-desktop... --filter gugu-web install --frozen-lockfile
+pnpm --filter '{./apps/desktop}...' --filter ./apps/ui install --frozen-lockfile
 node apps/desktop/node_modules/electron/install.js
 pnpm --dir apps/desktop dev
-pnpm --filter gugu-desktop typecheck
-pnpm --filter gugu-desktop test
+pnpm --filter ./apps/desktop typecheck
+pnpm --filter ./apps/desktop test
 pnpm --dir apps/desktop build
 # 本地快速生成目录包，按输入指纹复用未变化的构建阶段
 pnpm --dir apps/desktop build:fast

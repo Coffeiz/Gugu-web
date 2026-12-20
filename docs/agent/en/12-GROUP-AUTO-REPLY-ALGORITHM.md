@@ -1,6 +1,8 @@
 # Group Auto-Reply Algorithm
 
-> This overview explains when Gugu starts an Agent Run and when it replies. For detailed rules, see [PRD-IM-17: Group Attention Gate](../../prds/PRD-IM-17-群聊注意力门控.md) and [PRD-IM-16: Group Reply Selection Gate](../../prds/PRD-IM-16-群聊自动回复选择门.md). The attention vocabulary and sentence rules are currently optimized mainly for Chinese.
+[Index](00-INDEX.md) · [简体中文](../12-GROUP-AUTO-REPLY-ALGORITHM.md)
+
+> This overview explains when Gugu starts an Agent Run and when it replies. For detailed rules, see [PRD-IM-17: Group Attention Gate](../../prds/【已完成】PRD-IM-17-群聊注意力门控.md) and [PRD-IM-16: Group Reply Selection Gate](../../prds/PRD-IM-16-群聊自动回复选择门.md). The attention vocabulary and sentence rules are currently optimized mainly for Chinese.
 
 ## Two decisions
 
@@ -49,10 +51,10 @@ CAP(m)=V_{action}(m)\land O_{capability}(m)\land K_{request}(m)
 $$
 
 $$
-MEMBER\_ACTIVE(m)=\mathbf{1}\left[\exists r:\;r.scope=m.scope\land r.sender=m.sender\land r.status=ACCEPTED\land 0<m.received\_at-r.accepted\_at<180000\;\mathrm{ms}\right]
+\mathrm{MEMBER\_ACTIVE}(m)=\mathbf{1}\left[\exists r\in R_m:\;0<t_m-t_r<180\,000\;\mathrm{ms}\right]
 $$
 
-Here, `scope` means the same platform, bot, and group. `ACCEPTED` means the platform accepted the final reply. These admission paths do not change tool permissions.
+Here, `R_m` contains eligible final replies accepted by the platform for the same sender in the same platform, bot and group scope. Times are in milliseconds. Subtract the reply’s send time (`sentAtMs`) from the incoming event’s receipt time (`eventReceivedMs`). Neither endpoint qualifies. Admission does not change tool permissions.
 
 ### 2. Ordinary scoring: COLD and TOPIC
 
@@ -158,6 +160,16 @@ At wake-up, score again using the latest group context. Expired or cancelled que
 After a Run starts, the Agent can answer directly or use tools it is allowed to use before deciding. If no reply is needed, `choose_no_reply` ends the turn silently: no reply or tool-progress message is sent, and other tools returned in the same batch are not executed. A turn with no reply text also stays silent. Tool permissions and confirmation rules remain separate from attention admission.
 
 Only a final reply accepted by the platform updates the topic anchor and that member's 180-second continuation window. Tool notices, failed sends, and silent turns do not update them.
+
+## Example: one score across modes
+
+Assume a message reaches the ordinary score comparison with default thresholds. A score of 65 falls short in quiet mode (85) but qualifies in natural (65) and active (55) modes. At 64 it no longer qualifies in natural mode. An open question can still be delayed and rescored after reaching the threshold. Reply selection controls speech once a Run starts. Native mentions, verified direct continuations and autonomous mode follow separate branches.
+
+## Test admission and delivery separately
+
+Hold the synthetic group, sender and clock constant. In mention-only mode compare a native mention with plain text containing the same name. Then enable automatic replies and record admission, Run creation, silence selection and platform receipt separately.
+
+Replay the same event to check deduplication. Use distinct events on the same topic to compare successful delivery, failed delivery and silence. Only accepted replies should refresh the follow-up window.
 
 ## Code entry points
 

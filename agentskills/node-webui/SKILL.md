@@ -9,10 +9,10 @@ description: Node.js/Fastify Web Host 与共享后端开发约定，涵盖 Core�
 
 ## 开发监听
 
-日常开发使用 `corepack pnpm --filter @gugu/webui dev`。开发监听首次启动和依赖声明变更时按锁文件安装，按依赖顺序增量编译共享包，随后检查 Web Host 类型及模块导入。检查通过后才正常停止旧 Host 并启动新进程。检查失败时保留已运行的 Host，等待下一次源码变更。不要另启 Node 或 TypeScript 的独立监听绕开上述顺序。
+日常开发使用 `corepack pnpm --filter ./apps/web-host dev`。开发监听首次启动和依赖声明变更时按锁文件安装，按依赖顺序增量编译共享包，随后检查 Web Host 类型及模块导入。检查通过后才正常停止旧 Host 并启动新进程。检查失败时保留已运行的 Host，等待下一次源码变更。不要另启 Node 或 TypeScript 的独立监听绕开上述顺序。
 
 
-数据库结构变更集中在 `packages/database/`。Web Host 用 `pnpm --filter @gugu/webui migrate check|apply`，Desktop SQLite 用 `pnpm --filter @gugu/core migrate check|apply --database "<数据库文件>"`。编号和数据库要求见该目录 README。
+数据库结构变更集中在 `packages/database/`。Web Host 用 `pnpm --filter ./apps/web-host migrate check|apply`，Desktop SQLite 用 `pnpm --filter @gugu/core migrate check|apply --database "<数据库文件>"`。编号和数据库要求见该目录 README。
 
 ## 路由与业务边界
 

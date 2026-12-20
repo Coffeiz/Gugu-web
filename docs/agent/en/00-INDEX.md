@@ -1,6 +1,10 @@
 # Agent Documentation Index
 
-This directory documents the current Gugu Agent architecture, execution paths, and engineering conventions. The Chinese documents remain the primary detailed references; this directory contains their English companions.
+[Documentation](../../OVERVIEW_en.md) · [简体中文](../00-INDEX.md)
+
+Start with the [Run lifecycle](03-AGENT-LOOP.md). Use [cross-session tools](05-TOOLS-AND-SKILLS.md#cross-session-tools) to hand off a message to another conversation, or [subagents](13-SUBAGENT.md) to delegate a task.
+
+For a first read, follow [one request](01-OVERVIEW.md) through [host boundaries](02-ARCHITECTURE.md) and the [model loop](03-AGENT-LOOP.md). For worked examples, see [compaction](04-CONTEXT-ENGINEERING.md), [ranking](06-RAG-AND-KNOWLEDGE.md), [memory merging](07-MEMORY-AND-REFLECTION.md) and [group admission](12-GROUP-AUTO-REPLY-ALGORITHM.md).
 
 ## Reading Order
 
@@ -16,6 +20,18 @@ This directory documents the current Gugu Agent architecture, execution paths, a
 10. [10-RELIABILITY.md](10-RELIABILITY.md) — retry, cancellation, concurrency, shutdown, and recovery.
 11. [11-LOOPSCOPE.md](11-LOOPSCOPE.md) — development observability and trace diagnosis.
 12. [12-GROUP-AUTO-REPLY-ALGORITHM.md](12-GROUP-AUTO-REPLY-ALGORITHM.md) — group attention admission, delayed open questions, and in-Run reply selection.
+13. [13-SUBAGENT.md](13-SUBAGENT.md) — delegation, permissions, waits and report retention.
 13. [COMMANDS.md](COMMANDS.md) — slash commands and session controls.
 
 The English files are kept in sync with the current implementation. Historical proposals under ../_archive are excluded from the active documentation set.
+
+[Host deployment](../../ops/deploy_en.md) · [Shared runtime](../../../packages/core/src/agent/README.md) · [Architecture decisions](../../adr/) · [Historical designs](../_archive/)
+
+## Troubleshooting by symptom
+
+| Symptom | Start with | Then check |
+| --- | --- | --- |
+| Run appears stuck | [Phase and wait target](03-AGENT-LOOP.md) | [Lease and recovery](10-RELIABILITY.md) |
+| Missing evidence | [Retrieval hits](06-RAG-AND-KNOWLEDGE.md) | [Budget](04-CONTEXT-ENGINEERING.md) and [actual request](11-LOOPSCOPE.md) |
+| Reply visible only in the UI | [Delivery receipts](08-CHANNELS.md) | [Group silence policy](12-GROUP-AUTO-REPLY-ALGORITHM.md) |
+| Duplicate display after switching sessions | [Event cursor](09-MESSAGE-PROTOCOL.md) | [Tool calls and receipts](05-TOOLS-AND-SKILLS.md) |

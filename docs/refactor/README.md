@@ -2,7 +2,7 @@
 
 ## 当前开发入口
 
-参见[仓库结构](../architecture/monorepo.md)、[共享 Core](../../packages/core/README.md)、[Web Host](../../apps/web-host/README.md)、[桌面](../../apps/desktop/README.md)和[测试说明](../testing/README.md)。
+参见[仓库结构](../architecture/README.md)、[共享 Core](../../packages/core/README.md)、[Web Host](../../apps/web-host/README.md)、[桌面](../../apps/desktop/README.md)和[测试说明](../testing/README.md)。
 
 ## Gugu 2.0 迁移档案
 

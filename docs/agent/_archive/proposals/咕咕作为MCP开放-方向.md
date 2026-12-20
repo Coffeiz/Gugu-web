@@ -33,7 +33,7 @@
 
 1. **身份/鉴权**（核心设计点）:咕咕工具全是 per-user（`get_owned` 按 user_id 隔离）。MCP server 必须知道「替哪个用户操作」→ 发一个**每用户的 MCP token**，把所有调用 scope 到那个 Gugu 用户。与咕咕已有 token 体系（user/stream token）一脉。
 2. **挑安全子集**（不是整个注册表抛出去）:① 有些工具绑咕咕对话上下文（`attach_id`、聊天暂存），给外部 agent 未必顺;② **destructive 工具的确认门**绑在咕咕对话流里，外部 MCP 没有「对话」可确认 → 要么只暴露非破坏性工具，要么要求调用方显式传 `confirm=true`。
-3. **安全面**:对外开后端 = 新攻击面 → scope + 限频 + 审计（同[安全审计报告](../../../security/_archive/安全审计报告-2026-07-03.md)的口径:require_admin 之外还要 per-token 授权、越权告警、ownership 隔离照旧）。
+3. **安全面**:对外开后端 = 新攻击面 → scope + 限频 + 审计（同[安全审计报告](../../../reports/security/安全审计报告-2026-07-03.md)的口径:require_admin 之外还要 per-token 授权、越权告警、ownership 隔离照旧）。
 
 **价值**:另一个 agent（如用户自己的编码 agent）能读项目状态、加日历提醒、查文件——把咕咕当「个人数据 + 日程中枢」。合理、可做。
 

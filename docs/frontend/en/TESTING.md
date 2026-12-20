@@ -9,13 +9,13 @@
 ## Common Commands
 
 ```bash
-corepack pnpm --filter gugu-web run typecheck
-corepack pnpm --filter gugu-web run typecheck:strict
-corepack pnpm --filter gugu-web run test:run
-corepack pnpm --filter gugu-web run test:css-glass
-corepack pnpm --filter gugu-web run test:ui-dialogs
-corepack pnpm --filter gugu-web run build
-corepack pnpm --filter gugu-web run test:e2e:stable
+corepack pnpm --filter ./apps/ui run typecheck
+corepack pnpm --filter ./apps/ui run typecheck:strict
+corepack pnpm --filter ./apps/ui run test:run
+corepack pnpm --filter ./apps/ui run test:css-glass
+corepack pnpm --filter ./apps/ui run test:ui-dialogs
+corepack pnpm --filter ./apps/ui run build
+corepack pnpm --filter ./apps/ui run test:e2e:stable
 ```
 
 Run the smallest set for the changed area, but always run typecheck before commit. Shared component, theme, and sync changes require the relevant regression tests.

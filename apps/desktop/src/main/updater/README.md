@@ -20,7 +20,7 @@ macOS 需要正式签名和公证，Windows 的更新构建强制签名并要求
 GHCR 是更新制品的发布源，HTTPS 静态目录是客户端读取的更新源。每个系统和架构单独使用一个稳定渠道，macOS 仅发布到 `stable-darwin-arm64`。GHCR 的 OCI 标签由发布脚本更新，HTTPS 镜像由同步脚本更新。客户端使用 Electron Builder 生成的清单和平台签名校验。
 
 1. 在对应平台设置 `GUGU_DESKTOP_UPDATE_URL` 为 HTTPS 静态站点的更新根地址。macOS 设置 `GUGU_DESKTOP_MAC_SIGN_IDENTITY`，并配置 Apple 公证凭据。Windows 设置 `GUGU_DESKTOP_WIN_PUBLISHER`，并配置签名证书。签名及公证凭据按发布环境的安全配置注入。
-2. 从仓库根目录执行 `pnpm --filter gugu-desktop build --mac --arm64`，或使用 `--win --x64`。启用更新源时，产物写到 `apps/desktop/release/<平台>-<架构>`。构建包含应用内 `app-update.yml` 及发布端的 `latest-mac.yml` 或 `latest.yml`。
+2. 从仓库根目录执行 `pnpm --filter ./apps/desktop build --mac --arm64`，或使用 `--win --x64`。启用更新源时，产物写到 `apps/desktop/release/<平台>-<架构>`。构建包含应用内 `app-update.yml` 及发布端的 `latest-mac.yml` 或 `latest.yml`。
 3. 使用 ORAS 安全登录 GHCR 后发布。现有安装包和同版本的更新制品应保持不可变。
 4. 在静态服务的部署环境运行同步。服务需要支持 HEAD 和 HTTP Range。清单文件应配置短缓存或重新验证，版本化文件可以配置长缓存。把同步设为发布流程的部署步骤，同一目标目录的同步任务应串行执行。
 

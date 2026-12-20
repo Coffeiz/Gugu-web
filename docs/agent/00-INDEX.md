@@ -1,6 +1,10 @@
 # Agent 文档索引
 
-本目录记录 Gugu Agent 当前实际采用的架构、运行链路和工程约定。文档以代码实现和线上验证结果为准；已经失效的设计、历史排查记录和阶段性方案统一放在 `_archive/`，不作为当前行为依据。
+[文档导航](../OVERVIEW.md) · [English](en/00-INDEX.md)
+
+从[一次运行](03-AGENT-LOOP.md)了解请求如何执行。要给其他会话发消息，先查[跨会话工具](05-TOOLS-AND-SKILLS.md#跨会话工具)。要把子任务交给独立执行者，参阅[子 Agent](13-SUBAGENT.md)。
+
+第一次阅读，按[一次请求](01-OVERVIEW.md) → [宿主边界](02-ARCHITECTURE.md) → [模型循环](03-AGENT-LOOP.md)建立全貌。想复算结果，可直接查看[预压缩阈值](04-CONTEXT-ENGINEERING.md)、[检索评分](06-RAG-AND-KNOWLEDGE.md)、[记忆合并](07-MEMORY-AND-REFLECTION.md)与[群聊准入](12-GROUP-AUTO-REPLY-ALGORITHM.md)。
 
 ## 阅读顺序
 
@@ -16,32 +20,13 @@
 10. [10-RELIABILITY.md](./10-RELIABILITY.md)：重试、取消、压缩失败、并发、关闭和恢复。
 11. [11-LOOPSCOPE.md](./11-LOOPSCOPE.md)：开发观测、Context Provenance、Prefix Diff 和 cache 排障。
 12. [12-GROUP-AUTO-REPLY-ALGORITHM.md](./12-GROUP-AUTO-REPLY-ALGORITHM.md)：群聊自动回复的注意力准入、延迟 ASK 与 Run 内静默选择总流程。
+13. [13-SUBAGENT.md](13-SUBAGENT.md) — 子任务委派、权限、等待与报告保留。
 
 ## 参考文档
 
 - [COMMANDS.md](./COMMANDS.md)：统一斜杠命令、会话控制和目标命令。
 
-## English Documentation
-
-English companions for the current documents are kept in `en/` with the same filenames:
-
-- [Agent overview](./en/01-OVERVIEW.md)
-- [Architecture](./en/02-ARCHITECTURE.md)
-- [Agent loop](./en/03-AGENT-LOOP.md)
-- [Context engineering](./en/04-CONTEXT-ENGINEERING.md)
-- [Tools and skills](./en/05-TOOLS-AND-SKILLS.md)
-- [RAG and Knowledge](./en/06-RAG-AND-KNOWLEDGE.md)
-- [Memory and reflection](./en/07-MEMORY-AND-REFLECTION.md)
-- [Channels](./en/08-CHANNELS.md)
-- [Message protocol](./en/09-MESSAGE-PROTOCOL.md)
-- [Reliability](./en/10-RELIABILITY.md)
-- [LoopScope](./en/11-LOOPSCOPE.md)
-- [Group auto-reply](./en/12-GROUP-AUTO-REPLY-ALGORITHM.md)
-- [Commands](./en/COMMANDS.md)
-
 ## 领域文档
-
-按具体业务域补充实现细节（当前目录中的专题仍以代码为准）：
 
 - 画布、文件、Shell 沙盒和定时任务：见 [Core 工具](../../packages/core/src/agent/tools/README.md)、[沙箱](../../packages/sandbox/) 及对应测试。
 - Mermaid 跨端渲染：见[统一 Mermaid 渲染与跨端 PNG 输出](../prds/%5B已完成%5DPRD-MERMAID-1-统一Mermaid渲染与跨端PNG输出.md)。
@@ -50,10 +35,15 @@ English companions for the current documents are kept in `en/` with the same fil
 
 部署、服务状态、性能测试和故障排查：见 [Web Host 启动说明](../../apps/web-host/README.md)、[部署说明](../ops/deploy.md)和[测试指南](../testing/README.md)。
 
-## 架构决策
+## 决策与历史
 
-已经确认、会影响后续实现的决策放在 `docs/prds/`，每份文档只记录一个主题，并注明状态、适用范围和替代过的方案。
+[架构决策](../adr/)记录取舍，[需求与验收](../prds/)记录范围与实施进度。旧版 Agent 方案保存在 [历史目录](_archive/)。
 
-## 历史资料
+## 按问题查实现
 
-`_archive/` 保存旧版 Agent 文档、提案、架构草稿和参考资料。除非明确进行历史对比，否则不要将归档内容当作当前实现说明。
+| 现象 | 先查 | 再查 |
+| --- | --- | --- |
+| 一直显示执行中 | [循环阶段和等待对象](03-AGENT-LOOP.md) | [租约和恢复](10-RELIABILITY.md) |
+| 模型遗漏资料 | [检索命中](06-RAG-AND-KNOWLEDGE.md) | [请求预算](04-CONTEXT-ENGINEERING.md)与[实际请求](11-LOOPSCOPE.md) |
+| 页面有回复，群里没有 | [渠道回执](08-CHANNELS.md) | [群聊静默条件](12-GROUP-AUTO-REPLY-ALGORITHM.md) |
+| 切换会话后重复显示 | [事件游标](09-MESSAGE-PROTOCOL.md) | [工具调用与业务回执](05-TOOLS-AND-SKILLS.md) |

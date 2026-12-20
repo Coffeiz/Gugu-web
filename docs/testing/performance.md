@@ -20,7 +20,7 @@
 | 对话 | 消息准入、排队、模型首段输出、工具、最终提交和投递 | [运行循环](../agent/03-AGENT-LOOP.md)、[LoopScope](../agent/11-LOOPSCOPE.md) |
 | 检索与记忆 | 来源读取、索引更新、冷/热查询、过滤、排序、注入 | [共享检索层](../../packages/core/src/agent/rag/README.md) |
 | IM | 平台入站、去重、注意力等待、运行、平台确认、重连 | [渠道](../agent/08-CHANNELS.md) |
-| Shell | 环境可用性、授权、启动、命令、输出回收和清理 | [沙箱](sandbox-path-privacy.md) |
+| Shell | 环境可用性、授权、启动、命令、输出回收和清理 | [沙箱](../ops/sandbox-path-privacy.md) |
 
 ### 数据库和任务
 
@@ -32,4 +32,4 @@ Web 使用 PostgreSQL，桌面使用 SQLite。分别记录查询计划、扫描�
 
 ### 历史数据
 
-[历史测试报告](../reports/)和[此前的性能记录](https://github.com/Coffeiz/gugu-workspace/blob/068c5424956cd110ec71b5bbc524df04ea4aad65/docs/ops/performance.md)可供对照。当时的服务拓扑、缓存设置、端口和测量结果只适用于对应版本。当前部署以[部署说明](deploy.md)为准。
+[历史测试报告](../reports/)和[此前的性能记录](https://github.com/Coffeiz/gugu-workspace/blob/068c5424956cd110ec71b5bbc524df04ea4aad65/docs/ops/performance.md)可供对照。当时的服务拓扑、缓存设置、端口和测量结果只适用于对应版本。当前部署以[部署说明](../ops/deploy.md)为准。

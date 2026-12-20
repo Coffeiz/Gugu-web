@@ -1,5 +1,7 @@
 # 前端架构规则
 
+[English](en/ARCHITECTURE.md) · [系统架构](../architecture/README.md) · [桌面窗口层级](DESKTOP-UI.md)
+
 ## 启动与路由
 
 Web、Admin 与桌面入口分别位于 `apps/ui/src/web/main.ts`、`apps/ui/src/web/admin.ts` 和 `apps/ui/src/desktop/main.ts`。共用组件、领域交互和请求契约位于 `apps/ui/src/shared/`，宿主入口只组合平台专属能力。

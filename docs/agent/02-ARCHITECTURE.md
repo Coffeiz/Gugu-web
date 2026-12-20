@@ -2,24 +2,41 @@
 
 [目录](00-INDEX.md) · [English](en/02-ARCHITECTURE.md)
 
-## 依赖方向
+同一条消息从网页或桌面发出时，宿主负责核验身份和保存数据，Core 负责组织模型与工具调用。沿这条边界可以定位两端行为差异。
 
-```text
-apps/ui ── Web 请求 ── apps/web-host ───┐
-        └─ 桌面桥 ── apps/desktop ─────┤
-          IM / 定时触发 ── 宿主适配 ───┘
-                                      ↓
-                  @gugu/core/agent → 场景、上下文、模型循环、工具
-                                      ↓ 通过注入的端口
-                       身份、存储、文件、网络、事件投递
+## 一条请求经过哪些边界
+
+```mermaid
+flowchart TD
+  W[浏览器] --> H[Web Host]
+  D[桌面渲染进程] --> E[桌面主进程与本地宿主]
+  G[IM 适配器] --> H
+  G --> E
+  H --> R[Core Chat Service 与 Runtime]
+  E --> R
+  R --> S[场景与上下文准备]
+  S --> L[Canonical Runner]
+  L --> P[模型适配器]
+  L --> T[受授权的工具端口]
+  L --> C[检查点与事件存储端口]
+  C --> A[Web PostgreSQL]
+  C --> B[Desktop SQLite]
 ```
+
+图中的两个存储实现由宿主二选一。Web 的队列唤醒、桌面的本地扫描和客户端的事件订阅分别解决何时执行、何时恢复和何时显示的问题。追踪一次运行时，先用账号、会话和 Run 定位检查点，再按事件序号对照客户端。
+
+## 依赖方向
 
 | 层 | 实现与职责 |
 | --- | --- |
 | [Web Host](../../apps/web-host/src/) | Fastify 路由、会话认证、PostgreSQL 事务、Redis 协调和服务启停。`modules/agent/` 连接聊天用例，`modules/im/` 连接网关。 |
 | [Desktop](../../apps/desktop/src/main/) | Electron 主进程与本地 Core 宿主负责可信账号、SQLite、本机文件和平台权限。渲染层通过受限接口调用。 |
-| [Core](../../packages/core/src/agent/) | `runtime.ts` 装配运行依赖，`chat-service.ts` 编排聊天，`runner.ts` 准备本轮执行，`core.ts` 推进模型循环，`run/` 管理事件、租约、检查点与恢复。 |
+| [Core](../../packages/core/src/agent/) | `runtime.ts` 装配运行依赖，`chat-service.ts` 编排聊天，`runner.ts` 准备本轮执行，`runner/loop.ts` 推进模型循环，`run/` 管理事件、租约、检查点与恢复。 |
 | [Gateway](../../packages/gateway/) | 适配平台消息与投递，结合宿主核验过的身份和 [IM 场景](../../packages/core/src/agent/scenes/) 参与运行。 |
+
+## 例子：同一项目在两端都可见，文件却打不开
+
+先比对项目归属和当前账号，再按宿主解析工作区。桌面读取本机获准目录，Web Host 读取实例可访问的目录。项目记录同步后，服务器仍可能没有对应文件。先验证文件在目标宿主上存在，再查授权和工具端口，避免将本机绝对路径传给服务端作为授权依据。
 
 ## 改动放在哪里
 
@@ -28,4 +45,14 @@ apps/ui ── Web 请求 ── apps/web-host ───┐
 - 新场景从[场景说明](../../packages/core/src/agent/scenes/README.md)开始。场景可以缩小本轮可用范围，不能从模型文本、渠道昵称或客户端提交的 owner ID 提升权限。
 - 可选观测通过 `AgentObservationPort` 发出。Collector 不可用时仍需完成运行和投递。
 
-参见[仓库架构](../architecture/monorepo.md)、[存储](../backend/storage.md)。
+参见[仓库架构](../architecture/README.md)、[存储](../backend/storage.md)。
+
+## 跨会话投递的事务边界
+
+[共享工具](../../packages/core/src/agent/tools/conversations/sessions.ts)校验输入，[会话读取器](../../packages/core/src/agent/sessions/session-tools.ts)限定归属。Web 在[同一事务](../../apps/web-host/src/modules/agent/tools/session-delivery.ts)写入消息、登记运行、入队并保存回执，提交后通知。桌面先[落库](../../apps/desktop/src/main/agent/runtime/session-delivery.ts)，再由[本地调度](../../apps/desktop/src/main/agent/runtime/session-runs.ts)检查目标空闲状态并启动运行。恢复时先检查回执和目标运行。
+
+## 源码入口
+
+核对聊天用例与宿主注入的端口。
+
+[`chat-service.ts`](../../packages/core/src/agent/chat-service.ts) → [`runtime.ts`](../../packages/core/src/agent/runtime.ts) → [`run/tool-ports.ts`](../../packages/core/src/agent/run/tool-ports.ts)

@@ -39,7 +39,7 @@
 
 ## 测试脚本
 
-正式入口见 [根测试命令](../../package.json)、[Core 套件](../../packages/core/scripts/run-tests.mjs)、[WebHost 测试](../../apps/web-host/package.json) 和 [前端测试](../../apps/ui/package.json)。主要命令：
+正式入口见 [根测试命令](../../package.json)、[Core 套件](../../packages/core/scripts/run-tests.ts)、[WebHost 测试](../../apps/web-host/package.json) 和 [前端测试](../../apps/ui/package.json)。主要命令：
 
 ```sh
 pnpm --filter @gugu/core test

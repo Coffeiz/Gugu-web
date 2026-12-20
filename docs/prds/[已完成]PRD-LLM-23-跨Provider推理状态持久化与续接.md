@@ -381,7 +381,7 @@ LoopScope 重点观察 `continuation_reused`、状态 digest、round-trip 一致
 
 Phase 3 的本地契约验收覆盖状态诊断、脱敏边界、默认关闭、未命中、无稳定会话不可用和 Provider
 拒绝；服务重启、真实 Provider、压缩、切换和回滚使用发布前的
-[`LLM-23 Provider 状态验收清单`](../ops/llm23-provider-state-validation.md)执行。无凭据或未启用
+[`LLM-23 Provider 状态验收清单`](../testing/llm23-provider-state-validation.md)执行。无凭据或未启用
 对应 Provider 时不得用 mock 结果替代真实 Provider 结论。
 
 ## 5. 风险与待确认问题

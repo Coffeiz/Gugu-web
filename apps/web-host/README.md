@@ -1,6 +1,6 @@
 # Web Host
 
-`@gugu/webui` 是基于 Node.js 26 和 Fastify 的 Web 宿主，负责 HTTP/SSE、账号、管理后台、共享业务装配、后台任务和 IM 消费。静态资源来自 `apps/ui/dist`。Web 使用 PostgreSQL，部署时应配套独立 Redis。详细边界见[后端概览](../../docs/backend/OVERVIEW.md)。
+`@gugu/web-host` 是基于 Node.js 26 和 Fastify 的 Web 宿主，负责 HTTP/SSE、账号、管理后台、共享业务装配、后台任务和 IM 消费。静态资源来自 `apps/ui/dist`。Web 使用 PostgreSQL，部署时应配套独立 Redis。详细边界见[后端概览](../../docs/backend/OVERVIEW.md)。
 
 Web、Admin 和 Desktop 共用仓库根 `package.json` 的产品版本。Web Host 可单独发布镜像。刷新页面后查看 DevTools 的 GUGU 横幅，或访问 `/version.json` 核对当前静态构建。详见[发布规范](../../docs/ops/release.md#3-版本号与-changelog)。
 
@@ -29,7 +29,7 @@ WebHost 在管理员启用注册邮箱验证且系统 SMTP 可用时声明 `emai
 
 ## 浏览器后台提醒
 
-Web 和日历提醒仍会进入站内通知中心。要让关闭网页的用户也能收到通知，请通过 HTTPS 提供 Web 站点，应用数据库迁移，并为同一部署的所有实例配置同一组 VAPID 密钥。用 `corepack pnpm --filter @gugu/webui exec web-push generate-vapid-keys` 生成一次密钥，然后通过部署的密钥管理配置：
+Web 和日历提醒仍会进入站内通知中心。要让关闭网页的用户也能收到通知，请通过 HTTPS 提供 Web 站点，应用数据库迁移，并为同一部署的所有实例配置同一组 VAPID 密钥。用 `corepack pnpm --filter ./apps/web-host exec web-push generate-vapid-keys` 生成一次密钥，然后通过部署的密钥管理配置：
 
 - `GUGU_WEB_PUSH_PUBLIC_KEY` 和 `GUGU_WEB_PUSH_PRIVATE_KEY` 使用生成的公私钥。更换密钥后，浏览器需要重新订阅。
 - `GUGU_WEB_PUSH_SUBJECT` 使用运维联系邮箱（`mailto:`）或 HTTPS 联系地址。
@@ -38,13 +38,15 @@ Web Host 需要能访问浏览器提供的公网推送服务。iOS 和 iPadOS �
 
 ## Linux 沙盒
 
-桌面与 WebUI 的授权职责和审批策略见 [Agent 权限与审批设计](../../docs/architecture/permissions.md)。
+站内主会话由管理员设置和账号归属决定文件访问范围。会话工作区决定默认目录，未选择时使用 `/personal`。普通模式在持久写入前确认，自动模式仍校验目录归属。聊天无需额外授予长期权限。IM 和定时任务单独核验授权。
+
+桌面与 WebUI 的授权职责和审批策略见 [Agent 权限与审批设计](../../docs/architecture/PERMISSIONS.md)。
 
 Web 及 IM 的沙盒命令、交互终端和 MCP stdio 共用 [Bubblewrap 实现](../../packages/sandbox/README.md)。MCP stdio 仅挂载所属账号的默认工作区，始终断网。
 
-一体化镜像内置断网沙盒。启用 AppArmor 的宿主请先[加载容器策略并验证](deploy/bubblewrap/README.md)。
+一体化镜像内含独立 Debian 根，Web 服务、数据库、缓存和沙盒在同一容器运行。按[首次部署](../../docs/quick-deploy.md)检查资源限制和专用策略，启动后在管理后台核实沙盒状态。
 
-原生 Linux 部署使用专用服务账号。管理员运行一次 [Bubblewrap 安装器](deploy/bubblewrap/README.md) 后，Web Host 自动探测标准运行根。已有 v1 运行根必须停服并运行安装器的 `--upgrade`，未升级时沙盒不可用。默认断网，用户终端策略为「自动」。
+原生 Linux 部署使用专用服务账号。管理员运行一次 [Bubblewrap 安装器](deploy/bubblewrap/README.md) 构建同一套工具环境。Web Host 自动检查只读运行根、目录授权和隔离能力。默认断网，用户终端策略为「自动」。
 
 咕咕聊天和命令式终端执行单条 `rm` 时，使用现有危险命令权限和一次性确认，将授权路径移入磁盘回收站。支持字面量文件路径、`--` 与短选项 `-r`、`-R`、`-f`，回收项可恢复并沿用 30 天保留期。请用文件库回收站执行永久删除。
 
@@ -69,14 +71,14 @@ Web 及 IM 的沙盒命令、交互终端和 MCP stdio 共用 [Bubblewrap 实现
 使用 Node 26.13 或更新的 26.x 与 pnpm 10.15.0。在安全环境中按 [.env.example](.env.example) 向进程提供 `SECRET_KEY`、`GUGU_WEBUI_DATABASE_URL`、`GUGU_WEBUI_REDIS_URL` 和独立存储目录。需要管理员登录时设置 `ADMIN_PASSWORD`。默认从 `/admin` 进入，可用 `ADMIN_SECURITY_PATH` 配置[自定义入口](../../docs/ops/deploy.md#后台安全入口)。优先使用专用开发数据库。首次准备在仓库根目录执行以下命令。
 
 ```sh
-corepack pnpm install --filter '@gugu/webui...' --filter 'gugu-web...' --frozen-lockfile
-corepack pnpm --filter @gugu/webui build
-corepack pnpm --filter @gugu/webui migrate apply
-corepack pnpm --filter @gugu/webui migrate check
-corepack pnpm --filter @gugu/webui dev
+corepack pnpm install --filter '{./apps/web-host}...' --filter '{./apps/ui}...' --frozen-lockfile
+corepack pnpm --filter ./apps/web-host build
+corepack pnpm --filter ./apps/web-host migrate apply
+corepack pnpm --filter ./apps/web-host migrate check
+corepack pnpm --filter ./apps/web-host dev
 ```
 
-另开终端运行 `corepack pnpm dev:web`。要验证生产静态资源，先 `corepack pnpm build:web`，再用 `corepack pnpm --filter @gugu/webui start` 启动已编译的宿主。
+另开终端运行 `corepack pnpm dev:web`。要验证生产静态资源，先 `corepack pnpm build:web`，再用 `corepack pnpm --filter ./apps/web-host start` 启动已编译的宿主。
 
 ### 服务端目录
 
@@ -88,7 +90,7 @@ corepack pnpm --filter @gugu/webui dev
 
 ### 开发监听
 
-日常开发执行 `corepack pnpm --filter @gugu/webui dev`。该命令监听 Web Host 源码，以及 Core、Database、FS、Sandbox 的增量编译产物，并在变化后重启 Host；重启会中断正在执行的请求。首次缺少依赖制品时按命令提示初始化。启动时沿用进程已有环境变量，运行配置由开发者通过既有安全方式提供，不会改写配置文件。
+日常开发执行 `corepack pnpm --filter ./apps/web-host dev`。该命令监听 Web Host 源码，以及 Core、Database、FS、Sandbox 的增量编译产物，并在变化后重启 Host；重启会中断正在执行的请求。首次缺少依赖制品时按命令提示初始化。启动时沿用进程已有环境变量，运行配置由开发者通过既有安全方式提供，不会改写配置文件。
 
 共享包编译失败时先修复错误，旧制品不代表新代码；内置技能 Markdown 资源修改后需运行 Core 的资源构建脚本。部署和生产验收仍使用完整构建。
 
@@ -97,12 +99,12 @@ corepack pnpm --filter @gugu/webui dev
 使用 PostgreSQL 15 或更新版本。构建 Web Host 后，将 `GUGU_WEBUI_DATABASE_URL` 指向新数据库或新 schema。启动 Host 时使用同一个目标库和 schema。
 
 ```sh
-corepack pnpm --filter @gugu/webui migrate apply
-corepack pnpm --filter @gugu/webui migrate check
+corepack pnpm --filter ./apps/web-host migrate apply
+corepack pnpm --filter ./apps/web-host migrate check
 ```
 
 `check` 只读，待迁移时输出 `pending` 并退出 2。`apply` 按编号在同一事务执行，重复执行返回 `unchanged`。缺少登记的业务表、迁移记录异常或结构漂移会报错。已有开发库需要保留时，给 2.0 使用新的数据库或 schema。完整目录和扩展约定见 [数据库迁移](../../packages/database/README.md)。
 
 ## 回归测试
 
-快速检查用 `corepack pnpm --filter @gugu/webui test:fast`。包含 PostgreSQL、Redis、FFmpeg 和主进程的完整集成测试需要隔离环境，具体变量与运行条件见 [测试手册](../../docs/testing/README.md)。禁止复用用户数据库、运行配置或业务 Redis。
+快速检查用 `corepack pnpm --filter ./apps/web-host test:fast`。包含 PostgreSQL、Redis、FFmpeg 和主进程的完整集成测试需要隔离环境，具体变量与运行条件见 [测试手册](../../docs/testing/README.md)。禁止复用用户数据库、运行配置或业务 Redis。

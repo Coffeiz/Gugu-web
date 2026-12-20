@@ -77,9 +77,9 @@ description: Node.js 后端开发约定。涵盖 Host/API、持久化、安全�
 
 ## Node 后端开发与验证入口
 
-- Web Host 日常开发使用 `corepack pnpm --filter @gugu/webui dev`。按 `node-webui` 中的共享包监听和迁移规则操作。
-- Web Host 快速回归使用 `corepack pnpm --filter @gugu/webui test:fast`。完整套件需临时 PostgreSQL 和 Redis，见 `docs/testing/README.md`。Core 回归按 `agentskills/testing/SKILL.md` 选择套件。
-- 数据库迁移集中在 `packages/database/`，Web Host 使用 `corepack pnpm --filter @gugu/webui migrate check|apply`；Desktop SQLite 使用 Core 的迁移入口。任何数据变更先审阅迁移和备份要求，不在 Skill 中写入特定机器的 路径或凭据。
+- Web Host 日常开发使用 `corepack pnpm --filter ./apps/web-host dev`。按 `node-webui` 中的共享包监听和迁移规则操作。
+- Web Host 快速回归使用 `corepack pnpm --filter ./apps/web-host test:fast`。完整套件需临时 PostgreSQL 和 Redis，见 `docs/testing/README.md`。Core 回归按 `agentskills/testing/SKILL.md` 选择套件。
+- 数据库迁移集中在 `packages/database/`，Web Host 使用 `corepack pnpm --filter ./apps/web-host migrate check|apply`；Desktop SQLite 使用 Core 的迁移入口。任何数据变更先审阅迁移和备份要求，不在 Skill 中写入特定机器的 路径或凭据。
 - 个人环境的部署、连接、代理和服务重启命令只查被 Git 忽略的 `agentskills/local/SKILL.md` 及 release skill，不复制到本文件。
 
 ## 共享契约

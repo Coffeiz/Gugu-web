@@ -93,7 +93,7 @@ Runtime 管理的元素，其业务或主题 CSS 不得使用 `!important` 强�
 ## 验证
 
 - 修改完成后按风险运行 typecheck、测试，并在可运行的应用中验证 UI。
-- 完成功能或提交前运行完整 `corepack pnpm --filter gugu-web run typecheck`；涉及 strict 白名单文件用 `corepack pnpm --filter gugu-web run typecheck:strict`。
+- 完成功能或提交前运行完整 `corepack pnpm --filter ./apps/ui run typecheck`；涉及 strict 白名单文件用 `corepack pnpm --filter ./apps/ui run typecheck:strict`。
 
 ## PR 前本地 CI（GitHub Actions 已禁用）
 
@@ -101,10 +101,10 @@ Runtime 管理的元素，其业务或主题 CSS 不得使用 `!important` 强�
 
 ```bash
 cd frontend
-corepack pnpm --filter gugu-web run typecheck          # TypeScript 类型检查
-corepack pnpm --filter gugu-web run typecheck:strict   # strict 模式（涉及 strict 白名单文件时）
-corepack pnpm --filter gugu-web run test:run           # 单元测试（vitest 单次运行）
-corepack pnpm --filter gugu-web run build              # 构建验证
+corepack pnpm --filter ./apps/ui run typecheck          # TypeScript 类型检查
+corepack pnpm --filter ./apps/ui run typecheck:strict   # strict 模式（涉及 strict 白名单文件时）
+corepack pnpm --filter ./apps/ui run test:run           # 单元测试（vitest 单次运行）
+corepack pnpm --filter ./apps/ui run build              # 构建验证
 ```
 
 全部通过后再提交 PR。不需要等待 GitHub CI——本地通过即可。

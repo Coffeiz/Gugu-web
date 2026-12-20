@@ -1,6 +1,6 @@
 # Gugu 2.0 架构说明
 
-> 本文保留迁移期间的目标设计和目录草案。当前实现见[工作区架构](../architecture/monorepo.md)、[后端总览](../backend/OVERVIEW.md)及[桌面说明](../../apps/desktop/README.md)。
+> 本文保留迁移期间的目标设计和目录草案。当前实现见[工作区架构](../architecture/README.md)、[后端总览](../backend/OVERVIEW.md)及[桌面说明](../../apps/desktop/README.md)。
 
 > 2026-12-13 更新。旧服务与兼容包已移除，API、Agent、IM 和后台任务由 Node.js 宿主与共享包提供。实施状态与待验收范围见[迁移任务清单](Gugu-2.0-迁移任务清单.md)。
 > 下文保留的旧版模块名称、对照路径和候选架构用于追溯当时的决策。请按[部署手册](../ops/deploy.md)选择运行方式。

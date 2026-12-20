@@ -2,9 +2,11 @@
 
 每个需要发布的 PR 用 `pnpm exec changeset` 选择包和升版幅度，编辑生成的 `.changeset/*.md` 后一起提交。也可直接新建唯一文件名的 Markdown。兼容修复选 `patch`，兼容新增选 `minor`，不兼容变更选 `major`。同一发布单元取最高级别。纯维护改动可在 PR 说明免写原因。
 
+示例采用统一命名后的桌面包名。请使用当前分支对应应用的 `package.json` 中的 `name`，并核对 `.changeset/config.json` 的固定版本组。
+
 ```md
 ---
-"gugu-desktop": patch
+"@gugu/desktop": patch
 ---
 
 - Fixes | Restore the selected language after login. | 登录后恢复已选语言。

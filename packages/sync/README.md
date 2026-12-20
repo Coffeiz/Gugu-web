@@ -23,7 +23,7 @@
 
 ## 桌面账号隔离
 
-桌面按服务器地址与远程 UID 选择独立的本机工作区。远程账号的文件位于 `Gugu-data/<UID>/`，同步队列、游标和业务记录位于该 UID 的 `core.db`。退出登录切回 `Gugu-data/local/` 和本地 SQLite，可确认归属的旧本地数据库沿用原有 UID。首次登录创建空工作区并拉取当前账号可同步的对象，本地原有数据通过主动导入加入同步。旧版单库保留原件，混合归属的旧库留待确认。详见[桌面数据架构](../../docs/architecture/desktop/data.md)。
+桌面按服务器地址与远程 UID 选择独立的本机工作区。远程账号的文件位于 `Gugu-data/<UID>/`，同步队列、游标和业务记录位于该 UID 的 `core.db`。退出登录切回 `Gugu-data/local/` 和本地 SQLite，可确认归属的旧本地数据库沿用原有 UID。首次登录创建空工作区并拉取当前账号可同步的对象，本地原有数据通过主动导入加入同步。旧版单库保留原件，混合归属的旧库留待确认。详见[桌面数据架构](../../docs/architecture/desktop/DATA.md)。
 
 ## 同步范围
 
@@ -88,7 +88,7 @@ WebHost 启动时在已初始化的 PostgreSQL 上安装同步对象。部署角
 
 ## 记忆同步
 
-桌面和 Linux 上的自部署 WebHost 支持同一账号双向增量同步个人记忆。WebHost 通过 `memory: 1` 声明能力，旧版桌面会话需重新登录以获取新能力。桌面在「隐私与同步」独立开启记忆同步，默认关闭。项目、日历、笔记、画布和定时任务通知沿用各自的同步授权。本机记忆绑定已授权的服务器地址与账号，关闭同步只暂停该设备的交换。
+桌面和自部署 Web Host（Linux 容器或原生 Linux） 支持同一账号双向增量同步个人记忆。WebHost 通过 `memory: 1` 声明能力，旧版桌面会话需重新登录以获取新能力。桌面在「隐私与同步」独立开启记忆同步，默认关闭。项目、日历、笔记、画布和定时任务通知沿用各自的同步授权。本机记忆绑定已授权的服务器地址与账号，关闭同步只暂停该设备的交换。
 
 | 内容 | 同步时机 |
 | --- | --- |
@@ -115,6 +115,6 @@ IM 记忆留在各端，待确认平台、机器人、群聊和成员身份的�
 Web Host 使用 `public` 时，在数据库迁移完成后安装同步。项目、工作区和通知写入所需的触发器与迁移校验共用[数据库契约](../database/src/postgres/sync-triggers.ts)。调整触发器时，在独立测试库验证首次安装、重启、重复执行 `check` 与 `apply`，并保留对定义漂移的拒绝测试。见[集成用例](../../apps/web-host/tests/database/enterprise-sync.postgres.test.ts)。
 
 - 兼容变更保留已有客户端的字段、回执和冲突语义。新增能力用独立版本字段声明。
-- WebHost 验证时，先构建 WebHost 和 Core，在隔离 PostgreSQL 上运行 WebHost 迁移，再启动连接临时 Redis 的 WebHost。设置 `GUGU_ENTERPRISE_SYNC_TEST_ORIGIN` 和 `GUGU_WEBUI_DATABASE_URL`，运行 `corepack pnpm --filter gugu-desktop exec vitest run tests/enterprise-project-sync.e2e.test.ts`。测试仅接受回环地址及 `/tmp/gugu-enterprise-db.*` 下的临时 PostgreSQL socket，并自行创建临时桌面 SQLite。
+- WebHost 验证时，先构建 WebHost 和 Core，在隔离 PostgreSQL 上运行 WebHost 迁移，再启动连接临时 Redis 的 WebHost。设置 `GUGU_ENTERPRISE_SYNC_TEST_ORIGIN` 和 `GUGU_WEBUI_DATABASE_URL`，运行 `corepack pnpm --filter ./apps/desktop exec vitest run tests/enterprise-project-sync.e2e.test.ts`。测试仅接受回环地址及 `/tmp/gugu-enterprise-db.*` 下的临时 PostgreSQL socket，并自行创建临时桌面 SQLite。
 - WebHost 端到端测试验证网页登录、桌面登录、项目和工作区双向提交、画布卡片、通知完整文本和已读回传、两端 SSE、通用设置双向更新、匿名请求拒绝及设备会话撤销。
-- 记忆同步回归可用 `corepack pnpm --filter @gugu/webui exec tsx --test tests/sync/memory-compaction.postgres.test.ts`。用例自行启动临时 PostgreSQL 和 SQLite，覆盖授权、两端会话、模型降级以及迟到或重复压缩结果。
+- 记忆同步回归可用 `corepack pnpm --filter ./apps/web-host exec tsx --test tests/sync/memory-compaction.postgres.test.ts`。用例自行启动临时 PostgreSQL 和 SQLite，覆盖授权、两端会话、模型降级以及迟到或重复压缩结果。

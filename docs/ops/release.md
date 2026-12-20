@@ -1,5 +1,7 @@
 # 发版与 PR 规范
 
+发版前从两版 README 分别打开对应语言的概览、快速部署和升级手册。检查相对链接、图片与章节锚点，并在干净的发布目录验证安装命令，避免依赖未入库的脚本或配置。用实际发布标签核对镜像架构和安装包名称。
+
 本文规定主线 PR 与 Web Host 发版流程。部署方式见[部署手册](deploy.md)，桌面安装包的构建与验收见[桌面文档](../../apps/desktop/README.md)。
 
 ## 1. PR 规范（dev → main）
@@ -72,7 +74,7 @@ Desktop、Web Host 和 UI 使用 Changesets 的 `fixed` 组统一升版，发布
 
 ```md
 ---
-"gugu-desktop": patch
+"@gugu/desktop": patch
 ---
 
 - Fixes | Restore the selected language after login. | 登录后恢复已选语言。
@@ -82,7 +84,7 @@ Desktop、Web Host 和 UI 使用 Changesets 的 `fixed` 组统一升版，发布
 
 使用仓库的 `pnpm release:version` 预览，确认后追加 `--write`。直接执行 `changeset version` 会绕过根日志和仓库校验。私有应用不执行 `changeset publish`。
 
-包名为 `gugu-desktop`、`@gugu/webui`、`gugu-web`。共享界面改动可选 `gugu-web`。专属平台标记放在两种语言的句首。归档使用北京时间，标题为 `## [版本] - YYYY-MM-DD`。1.x 维护分支的发布记录保留原格式，不计入 2.0 最新版本。
+以目标分支各应用的 `package.json` 与 Changesets 固定组为准。统一命名后的包名为 `@gugu/desktop`、`@gugu/web-host`、`@gugu/ui`。共享界面改动可选 `@gugu/ui`。专属平台标记放在两种语言的句首。归档使用北京时间，标题为 `## [版本] - YYYY-MM-DD`。1.x 维护分支的发布记录保留原格式，不计入 2.0 最新版本。
 
 ```sh
 pnpm release:check
@@ -134,12 +136,12 @@ pnpm --silent release:notes
 
 ## 5. 生产部署
 
-按[部署手册](deploy.md)选择与已有数据目录、卷和外部服务匹配的配置。上线前保存当前摘要、环境配置、数据库备份、用户文件和主密钥，验证恢复可行。切换前暂停写流量、IM 和后台任务。在目标库执行 `migrate apply` 与 `migrate check` 后再启动新服务。
+按[部署手册](deploy.md)选择与已有数据目录、卷和外部服务匹配的配置。上线前保存当前摘要、环境配置、数据库备份、用户文件和主密钥，验证恢复可行。切换前暂停写流量、IM 和后台任务。一体化镜像启动时自动迁移，先在隔离副本上验证升级和恢复，切换后检查迁移状态。
 
 逐项检查 `/health`、`/health/ready`、主站与 Admin 静态资源、登录、流式会话和附件读取。反向代理须保留 Host，关闭事件流缓冲，对入口 HTML 重新验证缓存。只在指定实例开启 IM。出现异常先停止新版本写入，再依据迁移兼容性恢复镜像或整套备份，保留旧镜像和卷直到验收结束。
 
 
-## 7. Tag 自动构建与发布
+## 6. Tag 自动构建与发布
 
 推送与产品版本一致的 vX.Y.Z、vX.Y.Z-beta.N 或 vX.Y.Z-rc.N 附注标签后，Product release 校验 main 历史、产品版本、releaseTarget 和双语归档，然后调用 Gugu CI 的 package 模式。校验、跨平台测试、安装包冒烟、Docker 迁移与页面冒烟、镜像扫描全部通过后才可发布。工作流不自动升号、创建标签或部署。CI 失败会阻止对应 Release，不能用旧提交的成功记录代替。
 

@@ -1,6 +1,8 @@
+> 已完成的实施记录。现行规范见 [Database](../../../packages/database/README.md)。
+
 # 数据库基础层实施计划
 
-目标架构见 [Monorepo 架构](monorepo.md#数据库目标架构)。现行入口见 [Database README](../../packages/database/README.md)。本页的复选框记录实施状态。
+[数据库与迁移](../README.md#数据库与迁移)说明两端的职责分工。现行入口见 [Database README](../../../packages/database/README.md)。本页的复选框记录实施状态。
 
 ## 交付顺序
 
@@ -19,7 +21,7 @@
 - [x] 统一 `check` / `apply` 的结果和退出语义，保留每个数据库各自的部署配置。提供一条开发验收命令，在隔离环境分别执行 PostgreSQL 和 SQLite 的检查及迁移。
 - [x] 用下一项真实共享结构变更验证一份迁移跑两端。覆盖空库、旧库升级、重复执行、事务失败后的回滚和重试，以及引擎专属步骤只在指定引擎执行。
 
-首条逻辑迁移是 `0049_conversation_role_sequence`。Web 通过现有迁移命令应用，Desktop 新库、已有库的迁移命令和 Core Host 打开文件路径均接入。验收命令见 [Database README](../../packages/database/README.md)。
+首条逻辑迁移是 `0049_conversation_role_sequence`。Web 通过现有迁移命令应用，Desktop 新库、已有库的迁移命令和 Core Host 打开文件路径均接入。验收命令见 [Database README](../../../packages/database/README.md)。
 
 ### 3. 把 IM 仓储归回领域
 
@@ -33,9 +35,3 @@
 - [x] 会话消息页由 Core 共用正序投影和边界游标，Web 与 Desktop 保留各自的数据库排序和游标协议。两端正常消息入口已验收。
 - [x] 两端使用 Core 的同一份 Kysely 准入回执仓储，并由共享迁移 `0050_agent_chat_receipts` 管理表。回执在消息、Run 和必要调度状态的事务内写入。验收覆盖重放返回原消息与 Run、同键不同请求冲突、失败回滚和 SQLite 重开后恢复。
 - [x] 更新 Database 与 Core Agent 的入口说明，验证 Web Host PostgreSQL 准入和历史读取，以及 Desktop 独立 Core Host 的历史分页。
-
-## 表结构约定
-
-领域定义字段与生命周期的意义。Database 维护类型化表定义和强制约束。统一 ID、时间、JSON、可空性和序号在代码中的表示。物理列类型、加锁方式和索引可按引擎选择。owner、唯一标识、序号和并发控制字段保持显式，版本化消息载荷和引擎外的扩展数据可用 JSON。
-
-每个部署独立应用自己的数据库迁移。跨两库的同一版本验收在隔离环境执行，两端分别记录迁移结果。发布前用上一已发布版本的库验证升级，检查消息归属、幂等键、Run 和待处理任务均可读取恢复。

@@ -52,7 +52,7 @@ description: Node.js 后端、Vitest 与 Playwright 测试约定，涵盖测试�
 
 ## Node 后端回归
 
-- Web Host 测试位于 `apps/web-host/tests/`，由 `@gugu/webui` 的 Node test runner 执行：`corepack pnpm --filter @gugu/webui test`。变更涉及 Core、Gateway 等工作区依赖时按需构建依赖包；Host 测试脚本会执行自身的前置构建。
+- Web Host 测试位于 `apps/web-host/tests/`，由 `@gugu/web-host` 的 Node test runner 执行：`corepack pnpm --filter ./apps/web-host test`。变更涉及 Core、Gateway 等工作区依赖时按需构建依赖包；Host 测试脚本会执行自身的前置构建。
 - Core 测试位于 `packages/core/tests/`，使用 Vitest 与 `tests/suites.json` 分类。常用入口为 `corepack pnpm --filter @gugu/core test:unit`；集成、IPC、PostgreSQL 和 parity 套件按任务所需显式选择。完整分类见 [Node Core 回归对照清单](../../docs/testing/node-core-parity.md)。
 - Desktop Host 回归位于 `apps/desktop/tests/`；前端逻辑回归见下节；跨系统关键路径才使用少量 E2E。
 - Desktop Host 用例从 `apps/desktop/.tools/agent/runtime.mjs` 取运行时装配，该产物由 `apps/desktop/scripts/build/build-agent-runtime.ts` 从 `src/` 打包生成。改动 `apps/desktop/src/main/` 或 `packages/core/src/` 后必须先重建该产物再跑用例；否则测的是上一版代码，会出现与源码无关的假回归或假通过。
@@ -65,7 +65,7 @@ description: Node.js 后端、Vitest 与 Playwright 测试约定，涵盖测试�
 
 Node Core 以 `tests/suites.json` 显式分类，提供 unit/integration/ipc/postgres/parity/all；涉及进程或外部服务的用例应归入慢速层。快速层不启动 Worker、进程或服务；显式选择的 PostgreSQL 集成缺少依赖时应失败，不静默跳过。移动和新增时保留行为断言，同步分类、元数据、清单与 CI；不能把局部切片描述为全量后端功能覆盖。真实制品 smoke 使用新建临时目录。
 
-- 跑法：`corepack pnpm --filter gugu-web run test:run`（一次性）或 `corepack pnpm --filter gugu-web run test`（watch）。
+- 跑法：`corepack pnpm --filter ./apps/ui run test:run`（一次性）或 `corepack pnpm --filter ./apps/ui run test`（watch）。
 - 所有前端 Vitest 测试统一放在 `apps/ui/tests/<功能域>/`，按产品功能或跨模块领域归档；需要细分时在功能域下建立子目录。`apps/ui/src/` 只放生产代码，禁止在源码旁新建 `*.test.*` / `*.spec.*`；旧的 `apps/ui/test/` 扁平目录不再使用。Vitest 与 `test:fast` 只发现 `apps/ui/tests/`。
 - 新测试优先使用 `@/` alias 引用 `src/` 生产模块，避免测试搬迁后相对路径失效；同一测试域的辅助夹具放在 `apps/ui/tests/<功能域>/` 内，不与生产代码混放。文件名使用被保护行为或模块名加 `.test.ts`；浏览器端交互验收仍归 `apps/ui/e2e/`，不混入 Vitest。
 - 移动既有测试时保持行为断言不变，只改必要的导入、测试数据路径和质量工具映射；更新 `docs/testing/metadata/` 分片 中对应测试路径，不将纯搬迁误登记为新增测试。
@@ -101,7 +101,7 @@ Gugu CI 的 ci-e2e.yml 执行 `test:e2e:stable`；当前稳定列表包含 `smok
 - 不接真实模型；mock LLM 服务位置以对应 workflow 和当前 Node 测试配置为准。断言只验证"收到了 AI 回复"，不抠固定文字。
 - 不需要真实设备权限或第三方账号绑定。
 
-新增 CI 用例需同时改 `.spec.ts` 文件、`apps/ui/package.json` 的稳定 E2E 列表，并确认 workflow 调用 `pnpm --filter gugu-web run test:e2e:stable`。
+新增 CI 用例需同时改 `.spec.ts` 文件、`apps/ui/package.json` 的稳定 E2E 列表，并确认 workflow 调用 `pnpm --filter ./apps/ui run test:e2e:stable`。
 
 ### 选择器约定
 

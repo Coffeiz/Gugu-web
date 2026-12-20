@@ -39,8 +39,8 @@ IM 收件、去重、领取和投递恢复由 IM 领域处理。Web 的 PostgreS
 
 ```sh
 # Web Host，先构建并在进程环境中提供 GUGU_WEBUI_DATABASE_URL
-pnpm --filter @gugu/webui migrate apply
-pnpm --filter @gugu/webui migrate check
+pnpm --filter ./apps/web-host migrate apply
+pnpm --filter ./apps/web-host migrate check
 
 # Desktop，先构建 Core 后指定本地文件
 pnpm --filter @gugu/core migrate apply --database "<数据库文件>"
@@ -69,10 +69,16 @@ pnpm --filter @gugu/core migrate check --database "<数据库文件>"
 ```sh
 : "${GUGU_WEBUI_TEST_DATABASE_URL:?请配置隔离 PostgreSQL 测试库}"
 pnpm --filter @gugu/database build
-pnpm --filter @gugu/webui exec node --import tsx --test tests/migrations/logical.test.ts
+pnpm --filter ./apps/web-host exec node --import tsx --test tests/migrations/logical.test.ts
 ```
 
-见 [数据库基础层实施计划](../../docs/architecture/database-implementation.md)。
+### 表结构与升级验收
+
+领域定义字段与生命周期的意义。Database 维护类型化表定义和强制约束。统一 ID、时间、JSON、可空性和序号在代码中的表示。物理列类型、加锁方式和索引可按引擎选择。owner、唯一标识、序号和并发控制字段保持显式，版本化消息载荷和引擎外的扩展数据可用 JSON。
+
+每个部署独立应用自己的数据库迁移。跨两库的同一版本验收在隔离环境执行，两端分别记录迁移结果。发布前用上一已发布版本的库验证升级，检查消息归属、幂等键、Run 和待处理任务均可读取恢复。
+
+历史记录见[数据库基础层实施计划](../../docs/architecture/_archive/database-implementation.md)。
 
 ## 定时任务数据适配
 

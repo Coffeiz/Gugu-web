@@ -424,7 +424,7 @@
 
 ### 安全
 
-- **全项目安全审计 + 一批修复**（`app/core/ratelimit.py` 新增 + `agent/tools/{files,base}.py` + `app/api/v1/{auth,admin_auth,config}.py` + `app/main.py`；报告 [docs/security/安全审计报告-2026-07-03.md](docs/security/_archive/安全审计报告-2026-07-03.md)）：对认证授权/注入·SSRF·文件/密钥·配置·日志三个攻击面做了一轮完整审计，核心结论是应用层内核扎实，修复了 SSRF 重定向绕过、全站无限流、邀请码注册竞态等 9 项真实问题。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-04 条目。
+- **全项目安全审计 + 一批修复**（`app/core/ratelimit.py` 新增 + `agent/tools/{files,base}.py` + `app/api/v1/{auth,admin_auth,config}.py` + `app/main.py`；报告 [docs/security/安全审计报告-2026-07-03.md](docs/reports/security/安全审计报告-2026-07-03.md)）：对认证授权/注入·SSRF·文件/密钥·配置·日志三个攻击面做了一轮完整审计，核心结论是应用层内核扎实，修复了 SSRF 重定向绕过、全站无限流、邀请码注册竞态等 9 项真实问题。详见 [DEVLOG.md](docs/devlog/README.md) 2026-07-04 条目。
 - **IM Bot 凭据补上静态加密**（`app/core/crypto.py` 新增 + 迁移 `20260702000002`）：`UserBot.app_secret`（飞书/QQ/微信机器人密钥）实际是明文落库，跟隐私政策承诺的“AES-256-GCM 加密存储”不符。新增 `EncryptedString` 类型让读写对业务代码透明加解密，迁移原地加密历史明文行，`app_id`（公开标识符）保持明文不影响绑定流程查询。
 - **IM 收发日志脱敏**（新增 `agent/logsafe.py` + `agent/adapters/{qq,feishu,wechat}.py` + `worker.py`）：网关/worker 此前打印聊天原文（收到消息前 40 字符、回复全文不截断），跟项目已有的脱敏红线不一致。新增 `logsafe.fingerprint()`（md5 前 8 位，不可逆）替代原文打印，5 处日志点覆盖“收到没/是否重复处理”等排查场景。
 
@@ -454,7 +454,7 @@
 
 ## [0.15.2] - 2026-07-02 · 商用就绪安全加固（多用户隔离/删除确认门/全链路可观测/隐私合规）+ 窗口系统 + 后台运维面板
 
-> 对照一份外部商用就绪评审逐条核实（[docs/security/商用就绪评审-核实版.md](docs/security/_archive/商用就绪评审-核实版.md)）后，把放量前四项必须项（P0-2 多用户隔离、P0-3 删除确认门、P0-4 可观测、P0-5 隐私合规）主体落地，并搭起后端首套自动化测试基础设施（此前是 0）；成本防护（原 P0-1）经产品阶段判断降级为 P2、量起来再做。另有窗口层级系统重构、附件回查、图片搜索、微信语音、后台数据面板拆页等功能更新。
+> 对照一份外部商用就绪评审逐条核实（[docs/security/商用就绪评审-核实版.md](docs/reports/security/商用就绪评审-核实版.md)）后，把放量前四项必须项（P0-2 多用户隔离、P0-3 删除确认门、P0-4 可观测、P0-5 隐私合规）主体落地，并搭起后端首套自动化测试基础设施（此前是 0）；成本防护（原 P0-1）经产品阶段判断降级为 P2、量起来再做。另有窗口层级系统重构、附件回查、图片搜索、微信语音、后台数据面板拆页等功能更新。
 
 ### 新增
 
@@ -512,7 +512,7 @@
 - **默认问候接入感知：从“催人门卫”变“热络老友”**（`agent/greeting.py`）：原 prompt 明写“优先挑最近在推进的项目提”，一开口就催。系统性重做——项目/日程从必提清单降为可选话头且只问体验角度、读 per-user stance 定口吻、已完成项目和过去事件从上下文剔除不再查岗、结尾主动递一个轻话头。
 - **咕咕相处方式重构：persona 纯人格 + 反思驱动 stance 选行为模块**（`prompts/persona.md` + `prompts/behaviors/*.md` + `agent/behaviors.py` + `memory/{store,reflection}.py` + `context/builder.py`）：解决“总爱把对话往推进项目上带、想闲聊时没闲聊感”。persona 瘦身为纯人格，相处行为抽成独立模块（`baseline`/`companion`/`execution`/`record`/`query`/`reflect` 等），模块选择从“正则猜本句”改为反思（异步 LLM）产出的 stance 驱动。详见 [docs/agent/10-感知系统.md](docs/agent/_archive/10-感知系统.md) §2.6。
 - **错读需求案例收集器 + companion 松绑（感知系统续）**（`memory/reflection.py` + `prompts/reflection.md` + `behaviors/companion.md`）：反思检测到感知误读纠正时，吐脱敏的结构化诊断 `miss{read_as, actual, pattern}`（固定枚举、零泄漏），持久化进全局 md + admin 下载端点，后台 Perception 面板加“错读案例”预览栏，给后续“需求发现闭环”攒燃料。`companion` 松绑，区分真上心帮忙与生产力式硬推。详见 [docs/agent/10-感知系统.md](docs/agent/_archive/10-感知系统.md) §11。
-- **前端引入 TypeScript 工具链 + api 层迁移（JS→TS 阶段 0+1，纯内部、无用户可见变化）**（`frontend/tsconfig.json` + `vite.config.js` + `services/api.ts` + `types/api.ts` + `package.json`）：为渐进式 JS→TS 迁移搭好地基——`tsconfig` 以 `strict:false` 起步只查新写的 TS，`npm run typecheck` 作类型门禁；`npm run gen:types` 用 `openapi-typescript` 从后端 OpenAPI 生成入库的类型文件，`services/api.js → api.ts` 泛型化。约定：新代码一律 TS，改到的 JS 顺带转、不主动批量重写。详见 [docs/product/前端-JS转TS迁移指南.md](docs/product/_archibe/%5B已完成%5D前端-JS转TS迁移指南.md)。
+- **前端引入 TypeScript 工具链 + api 层迁移（JS→TS 阶段 0+1，纯内部、无用户可见变化）**（`frontend/tsconfig.json` + `vite.config.js` + `services/api.ts` + `types/api.ts` + `package.json`）：为渐进式 JS→TS 迁移搭好地基——`tsconfig` 以 `strict:false` 起步只查新写的 TS，`npm run typecheck` 作类型门禁；`npm run gen:types` 用 `openapi-typescript` 从后端 OpenAPI 生成入库的类型文件，`services/api.js → api.ts` 泛型化。约定：新代码一律 TS，改到的 JS 顺带转、不主动批量重写。详见 [docs/product/前端-JS转TS迁移指南.md](docs/product/_archive/%5B已完成%5D前端-JS转TS迁移指南.md)。
 - **导航栏文字对比度提升**（`components/common/NavItem.vue` + `AppSidebar.vue`）：导航项默认文字 `rgba(30,32,40,.62)→.8`、hover `.82→.92`，分组标题 `#8a8fa8→#6e7289`，可读性更清晰（“即将上线”占位项仍保持淡、表示禁用）。
 - **Calendar 视图迁移到 TypeScript**（`views/Calendar/index.vue` → `<script setup lang="ts">`）：JS→TS 迁移延续，vue-tsc 0 错。
 
@@ -534,7 +534,7 @@
 
 ### 安全
 
-- **工具错误信息脱敏（防原始异常透传泄露）**（`agent/tools/base.py`）：在工具执行唯一咽喉 `registry.dispatch` 加 `sanitize_error()` 兜底，抹掉路径/UUID/DB 连接串/API key/traceback，一处覆盖全部工具。原始异常仍进服务端日志，排查不丢。详见 [docs/security/安全-工具错误信息脱敏.md](docs/security/_archive/安全-工具错误信息脱敏.md)。
+- **工具错误信息脱敏（防原始异常透传泄露）**（`agent/tools/base.py`）：在工具执行唯一咽喉 `registry.dispatch` 加 `sanitize_error()` 兜底，抹掉路径/UUID/DB 连接串/API key/traceback，一处覆盖全部工具。原始异常仍进服务端日志，排查不丢。详见 [docs/security/安全-工具错误信息脱敏.md](docs/reports/security/安全-工具错误信息脱敏.md)。
 
 ### 改进
 

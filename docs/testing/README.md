@@ -1,5 +1,7 @@
 # 测试维护配置
 
+[性能对照](performance.md) · [跨请求推理状态验收](llm23-provider-state-validation.md) · [CI 模式](../ops/ci.md)
+
 ## 回归测试与主动验证脚本
 
 在仓库根目录安装锁定的 Node 和 pnpm 依赖后选择对应回归层。路径与必需服务见 [Gugu CI](../ops/ci.md)。回归使用合成数据，真实模型调用、诊断和性能实验单独授权。
@@ -7,10 +9,10 @@
 | 测试位置 | 运行命令（前缀 `corepack pnpm`） | 范围 |
 | --- | --- | --- |
 | `packages/core/tests/` | `--filter @gugu/core test:unit`、`test:ipc`、`test:parity`、`test:all` | [套件清单](../../packages/core/tests/suites.json)、业务契约、跨进程与双库 |
-| `apps/web-host/tests/` | `--filter @gugu/webui test:fast`、`--filter @gugu/webui test` | Fastify 路由、服务装配、数据库、Redis 与 IM 交付 |
-| `apps/desktop/tests/` | `--filter gugu-desktop test` | Electron 宿主、preload、来源和生命周期。完整包另做[冒烟](../../apps/desktop/README.md) |
-| `apps/ui/tests/` | `--filter gugu-web test:run` | Vitest 组件与共享逻辑 |
-| `apps/ui/e2e/` | `--filter gugu-web test:e2e:stable` | 真实浏览器、Vite 与 Web Host 的稳定路径 |
+| `apps/web-host/tests/` | `--filter ./apps/web-host test:fast`、`--filter ./apps/web-host test` | Fastify 路由、服务装配、数据库、Redis 与 IM 交付 |
+| `apps/desktop/tests/` | `--filter ./apps/desktop test` | Electron 宿主、preload、来源和生命周期。完整包另做[冒烟](../../apps/desktop/README.md) |
+| `apps/ui/tests/` | `--filter ./apps/ui test:run` | Vitest 组件与共享逻辑 |
+| `apps/ui/e2e/` | `--filter ./apps/ui test:e2e:stable` | 真实浏览器、Vite 与 Web Host 的稳定路径 |
 | `scripts/`、`loopscope/` 和各领域包 | 见各包脚本及 [Docker 验证](../../.github/workflows/ci-docker.yml) | 构建、发布、依赖、观测和独立领域回归 |
 
 根入口 `test:unit`、`test:integration`、`test:e2e` 和 `test:all` 按 [run-test-tier.ts](../../scripts/tests/run-test-tier.ts) 编排。`test:fast` 用于快速反馈，`test:affected` 按变更选取检查。没有准备浏览器服务时可用 `test:all --skip-e2e`，报告时单独列出未覆盖项。
@@ -36,7 +38,7 @@ GITHUB_BASE_SHA=v2.0 corepack pnpm test:affected
 | --- | --- |
 | 定时任务互斥和列表读取 | `GUGU_TEST_REDIS_SOCKET` 指向独立 Redis 实例的 Unix 套接字，测试进程能调用 `redis-cli`。生产命令适配器另用 `GUGU_TEST_REDIS_URL` 验证。 |
 | 反馈邮件投递 | `GUGU_TEST_SMTP_CERT_DIR` 指向含 `cert.pem` 和 `key.pem` 的临时测试目录。证书应使用专属主题（如 `CN=gugu-synthetic-smtp.test`）和 `subjectAltName=IP:127.0.0.1`，避免和定时任务测试的 `CN=localhost` 证书冲突。仅在这些测试进程中通过 `NODE_EXTRA_CA_CERTS` 指定测试 CA。邮件由测试内的本地收件器接收。 |
-| 真实 Shell、子任务与交互终端 | 在隔离 Linux 测试机按 [Bubblewrap 安装说明](../../apps/web-host/deploy/bubblewrap/README.md) 准备独立运行根和 PTY 启动器。以非 root 账号运行，确保用户会话总线可用（可用 `systemd-run --user --wait --pipe /usr/bin/true` 验证系统命令执行环境），设置 `GUGU_BUBBLEWRAP_TEST_ROOTFS`。 |
+| 真实 Shell、子任务与交互终端 | 在隔离 Linux 测试机按 [Bubblewrap 安装说明](../../apps/web-host/deploy/bubblewrap/README.md) 准备独立 Debian 根和 PTY 启动器。以非 root 账号运行，确保用户会话总线可用（可用 `systemd-run --user --wait --pipe /usr/bin/true` 验证系统命令执行环境），设置 `GUGU_BUBBLEWRAP_TEST_ROOTFS=/var/lib/gugu-sandbox/rootfs`。 |
 
 新增行为测试使用 `*.test.ts`、`*.test.ts` 或 `*.spec.ts`，放入所属目录。人工诊断和实验脚本单独命名，说明访问范围、成本与回收方式。确认的缺陷用稳定断言覆盖，禁止把一次性探针、网络凭据或用户数据纳入回归。
 

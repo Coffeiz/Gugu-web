@@ -1,6 +1,53 @@
 # Web Host 一体化部署
 
-2.0 使用单个容器运行 Web Host、管理后台、PostgreSQL 19 和 Redis。启动程序准备挂载，以独立账号运行各服务，迁移成功后启动应用。仅发布 TCP 9595。源码构建见[快速部署](../quick-deploy.md)，终端需要额外配置[沙盒限制](../../apps/web-host/deploy/bubblewrap/README.md)。
+> 脚本安装适用于同时包含 `compose.yaml` 和 `apps/web-host/deploy/install.sh` 的版本。缺少任一文件时，请使用同版本镜像，按下方 NAS 说明手动创建单个容器。
+
+2.0 使用单个容器运行 Web Host、管理后台、PostgreSQL 19 和 Redis。启动程序准备挂载，以独立账号运行各服务，迁移成功后启动应用。仅发布 TCP 9595。镜像包含独立的 Debian 工具环境。[首次安装器](../quick-deploy.md)会检查并配置[沙盒限制](../../apps/web-host/deploy/bubblewrap/README.md)。手动创建容器时需自行设置这些限制。
+
+[文档导航](../OVERVIEW.md) · [首次安装](../quick-deploy.md) · [English](deploy_en.md)
+
+## 镜像与平台
+
+从[发布记录](https://github.com/Coffeiz/gugu-workspace/releases)选择包含 Web Host 的版本。将下面的 `vX.Y.Z` 换成实际标签，保留开头的 `v`。[发布流程](../../.github/workflows/docker-release.yml)向 GHCR 和 `docker.io/coffeiz/gugu-web` 推送同一多架构索引。仅发布桌面端时没有对应镜像。部署前核对镜像摘要与 Cosign 签名。
+
+```sh
+export GUGU_IMAGE='ghcr.io/coffeiz/gugu-web:vX.Y.Z'
+docker pull "$GUGU_IMAGE"
+```
+
+Docker 自动选择 Linux amd64 或 arm64。Windows 和 macOS 使用 Linux 容器。离线 NAS 可先在联网设备执行 `docker pull --platform linux/arm64 "$GUGU_IMAGE"`，x86-64 设备改用 `linux/amd64`。再执行 `docker image save -o gugu-web.tar "$GUGU_IMAGE"`，传输后校验并导入 NAS。这个归档由操作者导出，无需从桌面版附件中查找。
+
+Compose 配置 `compose.yaml`默认只向本机发布端口，使用命名卷 `gugu-data` 和 `gugu-config`。NAS 手动创建时选择可信的监听地址。若网页正常而终端不可用，先在后台核对用户命名空间、cgroup v2 限额、seccomp 和 AppArmor。不要通过特权模式或挂载 Docker 套接字绕过隔离。
+
+## Docker 环境变量
+
+**新装并使用管理后台，只需设置 `ADMIN_PASSWORD`。** 飞牛等 NAS 在「高级设置 → 环境变量」逐项填写。命令行部署按[环境变量模板](../../.env.example)准备 `.env`，每行写一项 `名称=值`，可自行追加模板中未列出的可选项。内置 PostgreSQL 和 Redis 由容器管理，无需填写数据库地址或端口。
+
+| 容器变量 | 镜像默认值 | 什么时候需要改 |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | 空 | 为管理员设置独立强密码。全新安装留空无法登录后台，旧实例可能沿用历史密码。 |
+| `ADMIN_USERNAME` | `admin` | 要更换后台登录名时填写。 |
+| `ADMIN_SECURITY_PATH` | `admin` | 需要自定义后台入口时填写，格式见[后台安全入口](#后台安全入口)。 |
+| `ADMIN_ALLOWED_HOSTS` | 空 | 留空不限制后台请求的主机名。限制时填 `admin.example.org,admin.example.net`，不带协议和路径。其他主机名返回 404。此项检查请求的 Host，不能限制访客 IP。 |
+| `GUGU_SITE_PUBLIC_URL` | 空 | 通过反代访问或需要从 IM 打开网页表单时，填用户实际访问的地址，如 `https://gugu.example.org`，可带非默认端口，不带路径。配置文件中的 `public_app_url` 优先。 |
+| `SECRET_KEY` | 空 | 建议留空。首次启动自动生成并保存到 `/config/.secret-key`，重建时复用。若自行指定，迁移和恢复时保持原值。 |
+| `IM__RUNTIME_OWNER` | `disabled` | 需要本实例接收 IM 消息时设为 `node`，并配置对应平台。同一机器人只在一个实例启用消费。 |
+| `AGENT__SHELL_ENABLED` | `true` | 设为 `false` 可关闭 Shell。开启后仍需沙盒就绪和相应授权。 |
+| `AGENT__SHELL_SYSTEM_ENABLED` | `false` | 系统范围 Shell，常规部署保持关闭。 |
+| `SANDBOX__NETWORK_PROFILE` | `none` | 沙盒默认断网。联网依赖宿主能力，见[沙盒部署说明](../../apps/web-host/deploy/bubblewrap/README.md)。 |
+
+**修改后保留原挂载并重建容器**，单纯重启不会重新读取宿主机的环境变量文件。不要将含密码的文件提交到仓库。镜像内的监听地址、存储、日志和密钥路径通常保持默认。对外换端口时修改宿主机映射，容器端仍用 `9595`。
+
+### Compose 启动参数
+
+使用仓库配置 `compose.yaml`和安装脚本时，在运行脚本的终端用 `export` 设置下列参数。飞牛直接从镜像创建容器时，在界面选择镜像、端口和挂载即可。
+
+| 参数 | 默认值 | 作用 |
+| --- | --- | --- |
+| `GUGU_IMAGE` | `gugu-web:local` | 不指定时安装脚本从源码构建，指定时使用对应镜像。 |
+| `GUGU_ENV_FILE` | `.env` | 传给容器的变量文件路径。 |
+| `GUGU_PORT` | `9595` | 映射到宿主机回环地址的端口。 |
+| `GUGU_DATA_VOLUME` / `GUGU_CONFIG_VOLUME` | `gugu-data` / `gugu-config` | 分别挂载到 `/data` 和 `/config`。换卷名会切换数据来源，不会自动迁移数据。 |
 
 ## 在飞牛 fnOS 中从镜像创建容器
 
@@ -25,9 +72,11 @@
 - `GET /health` 检查进程，`GET /health/ready` 检查运行就绪。数据库不可用时管理配置入口可能仍可访问，不能据此判断业务已就绪。
 - 检查 `/projects`、`/admin/login` 和 `/api/v1/auth/capabilities`。用合成测试账号验证登录、项目、历史聊天附件、文件读写和 SSE 更新。重建 Web 容器后再次验证。
 - IM 先用单个测试账号检查一条消息只产生一次处理，再检查进程重启、重复入站去重与附件。若归属锁冲突，检查既有运行实例，不能绕过锁。
-- 常规排查从 `docker ps` 与 `docker logs --tail=100 gugu-web` 开始。受限诊断日志只供有权限的维护者使用。
+- 常规排查从 `docker ps` 与 `docker logs --tail=100 <容器名>` 开始。受限诊断日志只供有权限的维护者使用。
 
 ## 升级、备份与恢复
+
+首次安装脚本会拒绝已有容器或命名卷。升级时沿用原部署方式、卷名、端口与沙盒策略，不要重新运行首次安装脚本。
 
 管理后台的「版本更新」通过 `GET /api/v1/admin/update/status` 读取部署方式。部署管理员保留两个挂载并用新镜像重建容器。后台没有启动更新或回滚的写入接口。
 
@@ -39,6 +88,6 @@
 
 ## 后台安全入口
 
-WebHost 与咕咕 SaaS 共用 `@gugu/auth` 入口校验。默认 `ADMIN_SECURITY_PATH=admin`，留空等效，允许原有登录页和 API。自定义时，用 `openssl rand -hex 24` 生成随机串，在 WebHost 环境变量中只填随机串，不加斜杠（16–128 位字母、数字、短横线或下划线），重新创建容器。不要将实际路径写进客户端配置、日志或工单。
+Web Host 使用 `@gugu/auth` 校验管理入口。默认 `ADMIN_SECURITY_PATH=admin`，留空等效，允许原有登录页和 API。自定义时，用 `openssl rand -hex 24` 生成随机串，在 WebHost 环境变量中只填随机串，不加斜杠（16–128 位字母、数字、短横线或下划线），重新创建容器。不要将实际路径写进客户端配置、日志或工单。
 
 通过后台允许的域名访问根目录下的自定义路径，15 分钟内完成密码登录。登录后可刷新页面，退出、超时或轮换入口后需重新打开入口。直接访问受保护的页面和管理 API 返回 404。管理脚本须先请求入口并保留 Cookie 再登录。临时凭证仅在签发的进程中有效，多副本需保持会话亲和。保留 HTTPS 和 `ADMIN_ALLOWED_HOSTS` 限制，反代需转发自定义路径和 Cookie，避免记录入口或缓存后台页面。遗失入口时从部署环境重新配置。

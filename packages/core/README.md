@@ -29,7 +29,7 @@ IPC 仅暴露明确声明的业务命令，不允许渲染进程指定任意 own
 
 Agent 业务工具注册通过 `@gugu/core/tools/owner` 共用。宿主传入可信授权与领域端口，按实际能力注册 Schema、发现和派发。Web 配置白名单和 PostgreSQL 会话的幂等键生成由 Web Host 装配，Desktop 可提供自己的会话键与本地执行端口。
 
-新增跨端能力遵循以上边界。各层实际入口见[架构说明](../../docs/architecture/monorepo.md)，测试范围见[测试手册](../../docs/testing/README.md)。
+新增跨端能力遵循以上边界。各层实际入口见[架构说明](../../docs/architecture/README.md)，测试范围见[测试手册](../../docs/testing/README.md)。
 
 ## 开发与验证
 

@@ -110,7 +110,7 @@ packages/
 
 ## 4. 验证与上线
 
-以当前工作区可复现结果作对照。候选路径上验证 `corepack pnpm --filter gugu-web build:verify`、`build:desktop`、`test:fast` 及相关 Playwright 切片。Admin 额外验收独立入口和静态资源。渲染回归以实际浏览器和原生 Electron 窗口为准。
+以当前工作区可复现结果作对照。候选路径上验证 `corepack pnpm --filter ./apps/ui build:verify`、`build:desktop`、`test:fast` 及相关 Playwright 切片。Admin 额外验收独立入口和静态资源。渲染回归以实际浏览器和原生 Electron 窗口为准。
 
 | 场景 | 验收信号 |
 |---|---|

@@ -2,7 +2,7 @@
 
 本文档是 Gugu 前端视觉实现的执行规范。设计稿、页面样式和公共组件发生冲突时，优先遵守 token 分层、组件 owner 和可访问性规则；不要通过增加一层临时 CSS 来掩盖冲突。
 
-桌面端 Electron 的 L0–L5 表面层级、L1/L2 间距、窗口拖动区域和未来浮动面板边界见[桌面端视觉与层级规范](../architecture/desktop/ui.md)。
+桌面端 Electron 的 L0–L5 表面层级、L1/L2 间距、窗口拖动区域和未来浮动面板边界见[桌面端视觉与层级规范](DESKTOP-UI.md)。
 
 ## 设计目标
 
@@ -93,7 +93,7 @@ Token 必须沿着“基础值 -> 主题/色板 -> 语义角色 -> 组件契约�
 4. 建立完整状态组，并在组件 owner 中消费；删除旧别名和重复 CSS，不能通过选择器优先级压住旧规则。
 5. 在 `apps/ui/src/shared/views/Design/data/tokenCatalog.ts` 登记名称、变量、类别、类型和用途。目录只保存元数据，不复制 CSS 实际值。
 6. 在 `/design` 增加真实样板或索引入口，展示默认态与关键交互态，并确认页面使用的是实际 token。
-7. 更新受影响的组件测试、CSS 回归测试和必要的浏览器验证；运行 `corepack pnpm --filter gugu-web run typecheck`、相关测试和构建检查。
+7. 更新受影响的组件测试、CSS 回归测试和必要的浏览器验证；运行 `corepack pnpm --filter ./apps/ui run typecheck`、相关测试和构建检查。
 
 ## `/design` 设计系统页面
 

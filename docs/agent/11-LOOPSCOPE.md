@@ -1,5 +1,7 @@
 # LoopScope 开发观测与排障
 
+[目录](00-INDEX.md) · [English](en/11-LOOPSCOPE.md)
+
 LoopScope 是 Gugu 的 AgentLoop 开发观测工具。它不参与业务决策、不改变 Agent 请求，也不承担生产业务数据的事实来源；它把一次 Run 的执行过程、上下文来源、Provider 用量和代码位置整理成可比较的诊断记录，帮助开发者回答：
 
 - 这次请求实际经过了哪些 Round、Tool、Guard 和 Context Source？
@@ -7,6 +9,17 @@ LoopScope 是 Gugu 的 AgentLoop 开发观测工具。它不参与业务决策�
 - cache read 下降是 Provider 没命中，还是本地输入前缀已经发生变化？
 - 某个 Prompt、Memory、RAG、Schema 或历史包装来自哪里，改动后是否进入了本轮？
 - 一个问题是在 Agent 内部发生，还是在渠道、事件、数据库或外部 Provider 边界发生？
+
+## 一次工具调用的观测路径
+
+```mermaid
+flowchart TD
+  A["Core 观测端口"] --> B["Trace bridge"] --> C["Collector"] --> D["SQLite"] --> E["LoopScope 界面"]
+```
+
+在隔离环境用合成数据复现。先选同一 Run，按 Round 对齐模型输出与工具 Span，再用调用 ID 对照下一轮的结果。若输入变化，比较上下文来源和前缀首个差异。若缺少 Span，先检查采集链路，再用持久事件验证是否实际执行。
+
+Trace 可能包含完整正文、文件名和工具参数。对外报告只摘录必要的非敏感状态，避免复制原始快照。
 
 ## 1. 定位与边界
 
@@ -32,6 +45,12 @@ LoopScope Collector 不在 Agent 主链路上。Collector 不可达、写入失�
 - 不把 LoopScope 登录 Token、Cookie 或 Provider API Key 写入 trace；开发 trace 可以保留正文和工具参数，但不能混入普通诊断日志；
 - 不通过 trace 重新执行工具，不通过 UI 修改 Agent 运行状态；
 - 不把 Provider 返回的 cache read 当成“缓存一定命中”的业务事实；它只是观测值。
+
+## 算例：读缓存比例为什么不同
+
+同一轮请求的统一输入量为 10,000 tokens，缓存读取 6,000，命中率为 60%。如果厂商报告的输入已经包含缓存读取量，分母仍是 10,000。若分别报告 4,000 新输入和 6,000 缓存读取，且无其他输入项，则先合并再计算。缺失用量时保留未知状态。
+
+比较两轮时先固定模型和请求格式，再找首个发生变化的系统片段、工具定义或历史消息。前缀相同但命中率下降时，还需检查服务端缓存有效期。
 
 ## 2. 一次 Run 的观测模型
 
@@ -374,3 +393,9 @@ Prefix Diff 相关回归至少覆盖：
 - Trace snapshot 是开发诊断副本，不保证覆盖进程崩溃前最后一个微秒级事件；业务最终状态仍以 Gugu canonical history 和数据库为准。
 - Provider usage 字段可能缺失或只提供估算；UI 必须显示数据来源，不能把估算当精确计费数据。
 - 需要继续补充跨渠道 Run 关联、Context Source 可筛选视图、任意 Run A/B diff、cache 变化自动归因和受控导出检查。
+
+## 源码入口
+
+先查观测端口和运行侧采集位置。
+
+[`observation.ts`](../../packages/core/src/agent/observation.ts) → [`runner/observation.ts`](../../packages/core/src/agent/runner/observation.ts)

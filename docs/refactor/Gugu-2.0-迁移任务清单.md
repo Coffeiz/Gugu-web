@@ -1,6 +1,6 @@
 # Gugu 2.0 迁移任务清单
 
-> 运行入口和存储约定见[工作区架构](../architecture/monorepo.md)、[Web Host](../../apps/web-host/README.md)和[迁移规范](../../packages/database/README.md)。
+> 运行入口和存储约定见[工作区架构](../architecture/README.md)、[Web Host](../../apps/web-host/README.md)和[迁移规范](../../packages/database/README.md)。
 
 2026-12-13 核对了源码、构建和测试入口。部署与发布状态以实际制品和各环境的验收记录为准。
 
