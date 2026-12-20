@@ -20,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "optionalDependencies": {
-    "@microsoft/mxc-sdk": "1.1.0"
+    "@microsoft/mxc-sdk": "1.3.0"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

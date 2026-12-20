@@ -62,3 +62,18 @@ corepack pnpm --filter @gugu/sandbox build
 GUGU_BUBBLEWRAP_TEST_ROOTFS=/var/lib/gugu-sandbox/rootfs \
   node --test packages/sandbox/tests/linux/isolated-execution.test.ts
 ```
+
+### MXC 代理隔离探测
+
+在原生 Linux 上，离线执行可用不代表 MXC 支持仅经代理出站。请在与 Web Host 相同的服务账号和安全上下文中检查。先构建共享沙箱包，然后运行以下命令。
+
+```sh
+cd packages/sandbox
+node -e 'import("./dist/mxc/platform.js").then(async m => console.log(await m.mxcDiagnostics()))'
+/usr/bin/unshare --user --map-current-user --keep-caps --net -- /usr/bin/sh -c ':'
+```
+
+- 如果直接运行 `bwrap --version` 正常，SDK 却报 5 秒超时，检查 Node 启动参数。MXC 1.3.0 的探测 Worker 使用 CommonJS 引导代码，继承 `--input-type=module` 后会在上报结果前失败。使用普通脚本或上面的动态导入命令。
+- 如果 `supported` 为真但 `proxyEnforcement` 为假，并且写入 `/proc/self/uid_map` 被拒绝，请管理员检查内核审计记录和服务的 AppArmor 策略。仅为 `/usr/bin/bwrap` 授权不会覆盖 SDK 单独调用的 `/usr/bin/unshare`。普通的 `unshare --user --net true` 没有测试用户映射。
+- 确认是 AppArmor 限制后，由管理员在 Web Host 专用服务策略中允许 `userns,`，确保启动的 unshare 继承该策略，重新加载策略并重启对应服务。不要为系统通用 Node 或 unshare 授予全局例外，也不要关闭宿主机的用户命名空间保护。
+- 复测时要求用户映射成功、`proxyEnforcement` 为真，并验证只允许配置的代理、拒绝直接联网。在此之前保持代理执行请求被拒绝。

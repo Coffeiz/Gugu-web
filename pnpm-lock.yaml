@@ -98,8 +98,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sync
       '@microsoft/mxc-sdk':
-        specifier: 1.1.0
-        version: 1.1.0
+        specifier: 1.3.0
+        version: 1.3.0
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -950,8 +950,8 @@ importers:
         version: 6.0.3
     optionalDependencies:
       '@microsoft/mxc-sdk':
-        specifier: 1.1.0
-        version: 1.1.0
+        specifier: 1.3.0
+        version: 1.3.0
 
   packages/scheduler:
     devDependencies:
@@ -2278,11 +2278,11 @@ packages:
     resolution: {integrity: sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA==}
     engines: {node: '>=22.12.0'}
 
-  '@microsoft/mxc-sdk@1.1.0':
-    resolution: {integrity: sha512-tSOPZ14ddCiXHc4hVNQp5Yi22HSQEfXh58Z4O/tLzERi+23rfRmMrJoxVK5jZYhlll68u4eF/UlQSaXWyUMj4w==}
+  '@microsoft/mxc-sdk@1.3.0':
+    resolution: {integrity: sha512-E8JQKWf3D5E82lvrNF6UiCyR5NDjK7jXOokg7zZWWGmDhLTHZJ1K67Xr7XKgpfWimKEn82UJDPPHqca2WWzQ2Q==}
     engines: {node: '>=24.0.0'}
     peerDependencies:
-      '@microsoft/mxc-sdk-nvx-runtime-win32-x64': 1.1.0
+      '@microsoft/mxc-sdk-nvx-runtime-win32-x64': 1.3.0
     peerDependenciesMeta:
       '@microsoft/mxc-sdk-nvx-runtime-win32-x64':
         optional: true
@@ -7796,7 +7796,7 @@ snapshots:
     dependencies:
       '@chevrotain/types': 13.2.0
 
-  '@microsoft/mxc-sdk@1.1.0':
+  '@microsoft/mxc-sdk@1.3.0':
     dependencies:
       koffi: 3.3.8
       node-pty: 1.1.0

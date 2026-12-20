@@ -545,7 +545,7 @@
 | @mathjax/mathjax-newcm-font | 4.1.3 | Apache-2.0 | git+https://github.com/mathjax/MathJax-fonts.git |
 | @mermaid-js/mermaid-zenuml | 1.0.1 | MIT | https://github.com/mermaid-js/mermaid |
 | @mermaid-js/parser | 2.0.1 | MIT | https://github.com/mermaid-js/mermaid/tree/develop/packages/mermaid/parser/#readme · https://github.com/mermaid-js/mermaid.git |
-| @microsoft/mxc-sdk | 1.1.0 | MIT |  |
+| @microsoft/mxc-sdk | 1.3.0 | MIT |  |
 | @modelcontextprotocol/client | 2.4.0 | Apache-2.0 | https://modelcontextprotocol.io · git+https://github.com/modelcontextprotocol/typescript-sdk.git |
 | @modelcontextprotocol/core | 2.4.0 | Apache-2.0 | https://modelcontextprotocol.io · git+https://github.com/modelcontextprotocol/typescript-sdk.git |
 | @napi-rs/canvas | 0.1.100 | MIT | git+https://github.com/Brooooooklyn/canvas.git |
