@@ -25,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('路径 Markdown 能进入编辑，保存到原工作区和相对路径后渲染新正文', async () => {
+it.each(['button', 'ctrlKey', 'metaKey'] as const)('路径 Markdown 通过 %s 保存到原工作区并返回预览', async (method) => {
   const file = { directoryId: 7, relativePath: '笔记/计划.md' }
   vi.stubGlobal('fetch', vi.fn(async () => new Response('# 原始内容')))
   const save = vi.spyOn(pathFilesApi, 'saveText').mockResolvedValue({ ok: true })
@@ -42,7 +42,14 @@ it('路径 Markdown 能进入编辑，保存到原工作区和相对路径后渲
     const editor = host.querySelector('textarea')!
     editor.value = '# 修改后的内容'
     editor.dispatchEvent(new Event('input', { bubbles: true }))
-    host.querySelector<HTMLButtonElement>('.tv-edit-save')!.click()
+    if (method === 'button') host.querySelector<HTMLButtonElement>('.tv-edit-save')!.click()
+    else {
+      const pressSave = () => editor.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 's', [method]: true, bubbles: true, cancelable: true,
+      }))
+      expect(pressSave()).toBe(false)
+      expect(pressSave()).toBe(false)
+    }
     await vi.waitFor(() => expect(host.querySelector('.tv-md')?.textContent).toContain('修改后的内容'))
     expect(save).toHaveBeenCalledExactlyOnceWith(file, '# 修改后的内容')
   } finally {
@@ -399,7 +406,7 @@ it('HTML 图片按路径总层级分批，过长路径、无扩展名和非图�
 
 it('README 的相对 SVG 能作为图片显示，连续徽标横排且保留显式换行', async () => {
   const path = 'apps/ui/public/brand/logo-colored.svg'
-  vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
+  const resolve = vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
     { path, file: { relativePath: path, name: 'logo-colored.svg' }, folder: null },
   ])
   vi.stubGlobal('fetch', vi.fn(async () => new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', {
@@ -411,7 +418,7 @@ it('README 的相对 SVG 能作为图片显示，连续徽标横排且保留显�
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ render: () => h(TextViewer, {
-    ext: 'md', sourceText, fileContext: { workspaceFile: { directoryId: 7, relativePath: 'README.md' } },
+    ext: 'md', sourceText, saveSource: vi.fn(), fileContext: { workspaceFile: { directoryId: 7, relativePath: 'README.md' } },
   }) })
   app.use(createPinia()).use(i18n).mount(host)
   try {
@@ -420,5 +427,42 @@ it('README 的相对 SVG 能作为图片显示，连续徽标横排且保留显�
     expect(rows[0]?.querySelectorAll('br')).toHaveLength(0)
     expect(rows[1]?.querySelectorAll('br')).toHaveLength(1)
     await vi.waitFor(() => expect(host.querySelector('img')?.src).toMatch(/^data:image\/svg\+xml;base64,/))
+    const src = host.querySelector('img')!.src
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.global.t('viewerUi.edit')}"]`)!.click()
+    await vi.waitFor(() => expect(host.querySelector('textarea')).not.toBeNull())
+    const editor = host.querySelector('textarea')!
+    editor.value = sourceText + '\n\n新增正文'
+    editor.dispatchEvent(new Event('input', { bubbles: true }))
+    host.querySelector<HTMLButtonElement>('.tv-edit-save')!.click()
+    await vi.waitFor(() => expect(host.textContent).toContain('新增正文'))
+    expect(host.querySelector('img')?.src).toBe(src)
+    expect(resolve).toHaveBeenCalledTimes(1)
+  } finally { app.unmount(); host.remove() }
+})
+
+it('勾选后收到相同正文的文件刷新时保留原复选框，外部修改仍更新', async () => {
+  const file = { directoryId: 7, relativePath: '计划.md' }
+  const url = ref('blob:first')
+  const save = vi.spyOn(pathFilesApi, 'saveText').mockResolvedValue({ ok: true })
+  vi.stubGlobal('fetch', vi.fn(async (src: string) =>
+    new Response(src === 'blob:first' ? '- [ ] 测试' : src === 'blob:echo' ? '- [x] 测试' : '# 新内容')))
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp({ render: () => h(TextViewer, {
+    ext: 'md', blobUrl: url.value, fileKey: file.relativePath, fileContext: { workspaceFile: file },
+  }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    const checkbox = () => host.querySelector<HTMLInputElement>('input[type=checkbox]')
+    await vi.waitFor(() => expect(checkbox()).toBeTruthy())
+    const original = checkbox()!
+    original.click()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith(file, '- [x] 测试'))
+    url.value = 'blob:echo'
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(checkbox()).toBe(original)
+    expect(original.checked).toBe(true)
+    url.value = 'blob:external'
+    await vi.waitFor(() => expect(host.textContent).toContain('新内容'))
   } finally { app.unmount(); host.remove() }
 })

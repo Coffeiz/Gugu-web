@@ -3,6 +3,8 @@
        内的消息 DOM，其余用下面这段按测量/估算高度撑出来的占位空间代替，滚动条始终代表
        整个会话的真实长度。messagesEl 是真实可滚动容器，虚拟列表只管它内部挂多少 DOM。 -->
   <div class="chat-message-viewport" data-markdown-table-overlay-host>
+  <DocumentFindBar v-if="findOpen" ref="findBar" v-model="findQuery" keyboard-only open
+    :placeholder="t('viewerUi.findInChat')" :current="findCurrent" :total="findTotal" @step="stepFind" @close="closeFind" />
   <div class="chat-messages" :class="{ 'is-session-settling': sessionSettling, 'is-switch-buffered': switchBuffered }" :inert="switchBuffered" ref="messagesEl" @scroll.passive="updateScrollPosition" @pointerdown.capture="onSelectionPointerDown" @contextmenu="openChatFileMenu">
     <div v-if="historyState?.hasMore && nearHistoryTop && !sessionSettling" class="chat-history-status">
       <button type="button" :disabled="historyState.loading" @click="onLoadHistory?.()">
@@ -106,6 +108,8 @@ import { imageGenerationCallKey, needsSubagentDetails, projectChatRows } from '.
 import GuguChatMessageRow from './GuguChatMessageRow.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 import type { ChatMessage, ChatFile, ChatReference, InteractionAnswerMode } from '../chatTypes'
+import DocumentFindBar from '../../viewers/DocumentFindBar.vue'
+import { useChatFind } from './useChatFind'
 import { renderMd } from './markdown'
 import FileBrowserContextMenu from '@/components/common/file-browser/FileBrowserContextMenu.vue'
 import { useOpenContainingFolder } from '@/composables/files/useOpenContainingFolder'
@@ -356,6 +360,10 @@ watchEffect(() => {
   virtualizer.value.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
     !props.resizing && item.end <= (instance.scrollOffset ?? instance.scrollElement?.scrollTop ?? 0)
 })
+const { findBar, findOpen, findQuery, findCurrent, findTotal, stepFind, closeFind } = useChatFind(
+  messagesEl, () => props.sessionId, () => projection.value.rows,
+  index => virtualizer.value.scrollToIndex(index, { align: 'center', behavior: 'auto' }),
+)
 const virtualRows = computed(() => virtualizer.value.getVirtualItems())
 const nearHistoryTop = computed(() => (virtualRows.value[0]?.index ?? 0) <= 10)
 // 绝对定位的子元素不会跟着祖先的 padding 走（top:0/left:0 是相对祖先的边框盒，不是内容盒），

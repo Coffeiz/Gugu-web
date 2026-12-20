@@ -5,7 +5,7 @@ import GuguChatMessageList from '@/components/common/gugu-chat/messages/GuguChat
 
 vi.mock('vue-i18n', async (original) => ({
   ...await original<typeof import('vue-i18n')>(),
-  useI18n: () => ({ t: (key: string) => key }),
+  useI18n: () => ({ t: (key: string, args?: { current: number; total: number }) => key === 'viewerUi.findCount' && args ? args.current + ' / ' + args.total : key }),
 }))
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }))
@@ -33,4 +33,59 @@ it('消息列表可以滚到底并取消旧会话滚动', async () => {
     app.unmount()
     host.remove()
   }
+})
+
+it.each(['ctrlKey', 'metaKey'])('%s+F 在聊天内查找未挂载消息并循环跳转，退出恢复焦点', async modifier => {
+  const host = document.createElement('div')
+  host.className = 'chat-window'
+  document.body.append(host)
+  const composer = document.createElement('textarea')
+  host.append(composer)
+  const mount = document.createElement('div')
+  host.append(mount)
+  const session = ref(1)
+  const app = createApp({ render: () => h(GuguChatMessageList, {
+    messages: [{ id: 1, role: 'user', text: '目标 目标', time: '12:00' },
+      { id: 2, role: 'ai', text: '目**标**', time: '12:01' }],
+    sessionId: session.value, isGroupSession: false, interactionAnswerMode: 'composer', copiedId: null,
+    voicePlayingId: null, voiceBars: [], expanded: true, resizing: false, streaming: false,
+    statusKind: 'hide', statusTyped: '', sessionSettling: false,
+  }) })
+  app.mount(mount)
+  const key = async (target: HTMLElement, key: string, options: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...options })
+    target.dispatchEvent(event)
+    await nextTick()
+    await nextTick()
+    return event.defaultPrevented
+  }
+  try {
+    const viewport = host.querySelector<HTMLElement>('.chat-messages')!
+    viewport.scrollTo = vi.fn()
+    expect(host.querySelector('.document-find-bar')).toBeNull()
+    composer.focus()
+    expect(await key(composer, 'f', { [modifier]: true })).toBe(true)
+    const input = host.querySelector<HTMLInputElement>('[role=search] input')!
+    expect(document.activeElement).toBe(input)
+    input.value = '目标'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    const count = () => host.querySelector('.document-find-count')?.textContent?.trim()
+    await vi.waitFor(() => expect(count()).toBe('1 / 3'))
+    await key(input, 'Enter', { shiftKey: true })
+    expect(count()).toBe('3 / 3')
+    expect(viewport.scrollTo).toHaveBeenCalled()
+    await key(input, 'Enter')
+    expect(count()).toBe('1 / 3')
+    if (modifier === 'ctrlKey') await key(input, 'Escape')
+    else {
+      host.querySelector<HTMLButtonElement>('[role=search] button[aria-label="sharedUi.close"]')!.click()
+      await nextTick()
+    }
+    expect(document.activeElement).toBe(composer)
+    expect(host.querySelector('[role=search]')).toBeNull()
+    await key(composer, 'f', { [modifier]: true })
+    session.value++
+    await nextTick()
+    expect(host.querySelector('[role=search]')).toBeNull()
+  } finally { app.unmount(); host.remove() }
 })

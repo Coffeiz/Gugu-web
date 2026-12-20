@@ -1,6 +1,6 @@
 <template>
   <div class="document-find-bar">
-    <div class="document-find-actions">
+    <div v-if="!keyboardOnly" class="document-find-actions">
       <ActionButton ref="toggle" class="document-find-action" fit variant="secondary" :aria-expanded="open"
         :aria-controls="open ? panelId : undefined"
         :title="t(open ? 'sharedUi.close' : 'viewerUi.findInDocument')"
@@ -13,8 +13,8 @@
       </ActionButton>
     </div>
     <div v-if="open" :id="panelId" ref="panel" class="document-find-popover"
-      role="search" :aria-label="t('viewerUi.findInDocument')">
-      <SearchInput ref="input" :model-value="query" :placeholder="t('viewerUi.findInDocument')"
+      role="search" :aria-label="placeholder || t('viewerUi.findInDocument')">
+      <SearchInput ref="input" :model-value="query" :placeholder="placeholder || t('viewerUi.findInDocument')"
         @update:model-value="updateQuery" @compositionstart="composing = true"
         @compositionend="finishComposition" @keydown="onInputKey" />
       <span v-if="query" class="document-find-count" role="status">
@@ -23,6 +23,10 @@
       <ActionButton v-for="step in steps" :key="step.direction" class="document-find-action" fit variant="secondary" :disabled="!total"
         :title="t(step.label)" :aria-label="t(step.label)" @click="$emit('step', step.direction)">
         <Icon :name="step.icon" :size="14" />
+      </ActionButton>
+      <ActionButton v-if="keyboardOnly" class="document-find-action" fit variant="secondary"
+        :title="t('sharedUi.close')" :aria-label="t('sharedUi.close')" @click="$emit('close')">
+        <Icon name="action.close" :size="14" />
       </ActionButton>
     </div>
   </div>
@@ -35,7 +39,7 @@ import SearchInput from '@/components/common/controls/SearchInput.vue'
 import ActionButton from '@/components/common/controls/ActionButton.vue'
 import Icon from '@/components/common/icons/Icon.vue'
 
-defineProps<{ open: boolean; current: number; total: number; canEdit?: boolean }>()
+defineProps<{ open: boolean; current: number; total: number; canEdit?: boolean; keyboardOnly?: boolean; placeholder?: string }>()
 const query = defineModel<string>({ required: true })
 const emit = defineEmits<{ open: []; close: []; step: [direction: 1 | -1]; edit: [] }>()
 const { t } = useI18n()
@@ -87,7 +91,7 @@ defineExpose({
 }
 .document-find-popover {
   box-sizing: border-box;
-  width: min(100%, 24rem);
+  width: min(100%, 20rem);
   flex-wrap: wrap;
   justify-content: flex-end;
   padding: var(--popup-surface-padding);
@@ -98,15 +102,19 @@ defineExpose({
   backdrop-filter: var(--popup-surface-blur);
 }
 .document-find-popover :deep(.search-input) {
-  flex: 1 1 8rem;
+  flex: 1 1 6rem;
   min-width: 0;
 }
 .document-find-action.app-action-button.is-fit {
   flex: 0 0 var(--control-height-sm);
   width: var(--control-height-sm);
+  padding: 0;
+}
+.document-find-popover :deep(.search-input),
+.document-find-action.app-action-button.is-fit {
+  box-sizing: border-box;
   height: var(--control-height-sm);
   min-height: var(--control-height-sm);
-  padding: 0;
 }
 .document-find-count {
   color: var(--content-secondary);

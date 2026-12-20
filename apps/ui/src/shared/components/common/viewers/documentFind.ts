@@ -8,8 +8,7 @@ export function findDocumentMatches(text: string, query: string): DocumentMatch[
   }))
 }
 
-export function findRenderedDocumentMatches(root: HTMLElement, query: string): Range[] {
-  if (!query) return []
+export function renderedDocumentText(root: HTMLElement | DocumentFragment) {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const nodes: Array<{ node: Text; start: number; end: number }> = []
   const chunks: string[] = []
@@ -24,8 +23,14 @@ export function findRenderedDocumentMatches(root: HTMLElement, query: string): R
     nodes.push({ node, start: offset, end: offset + node.length })
     offset += node.length
   }
+  return { text: chunks.join(''), nodes }
+}
+
+export function findRenderedDocumentMatches(root: HTMLElement, query: string): Range[] {
+  if (!query) return []
+  const { text, nodes } = renderedDocumentText(root)
   let index = 0
-  return findDocumentMatches(chunks.join(''), query).flatMap(({ from, to }) => {
+  return findDocumentMatches(text, query).flatMap(({ from, to }) => {
     while (nodes[index] && nodes[index]!.end <= from) index++
     const first = nodes[index]
     if (!first || first.start > from) return []

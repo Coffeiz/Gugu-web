@@ -19,10 +19,12 @@
   text-decoration-thickness: 2px;
 }
 
-::highlight(document-find-match) {
+::highlight(document-find-match),
+::highlight(chat-find-match) {
   background-color: color-mix(in srgb, var(--status-warning) 34%, transparent);
 }
-::highlight(document-find-current) {
+::highlight(document-find-current),
+::highlight(chat-find-current) {
   background-color: color-mix(in srgb, var(--status-warning) 64%, transparent);
 }
 .cm-content .document-find-match {

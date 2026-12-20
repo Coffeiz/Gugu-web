@@ -89,10 +89,10 @@
     </template>
     <!-- Markdown 编辑复用 CodeMirror 的语法高亮。 -->
     <template v-else-if="editing && isMarkdownFile">
-      <div class="tv-edit-cm-wrap">
+      <div class="tv-edit-cm-wrap" @keydown.capture="onMarkdownSaveKey">
         <Codemirror
           v-if="mdEditorReady"
-          v-model="editText" :extensions="cmExtensions" :disabled="!canEditContent"
+          v-model="editText" :extensions="cmExtensions" :disabled="!canEditContent || saving"
           @ready="onCmReady"
         />
         <div v-else class="tv-editor-loading">{{ t('viewerUi.markdownHighlighting') }}</div>
@@ -650,7 +650,15 @@ function cancelEdit() {
     applyScroll(tvScroll.value)
   })
 }
+function onMarkdownSaveKey(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 's') return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat && !event.isComposing) void saveEdit()
+}
+
 async function saveEdit() {
+  if (saving.value || !canEditContent.value) return
   saving.value = true
   saveError.value = ''
   try {
@@ -958,7 +966,10 @@ async function processText(text: string, ext: string, current = () => true) {
     if (!current()) return
     markdownBodyStartLine = bodyStartLine
     rawText.value = text
-    mdHtml.value = makeTasksInteractive(`${sanitizeHtml(frontmatterHtml)}${html}`)
+    const nextHtml = makeTasksInteractive(`${sanitizeHtml(frontmatterHtml)}${html}`)
+    // 外部更新确实替换预览时才释放旧图片，编辑返回则复用相同路径。
+    if (mdRoot.value && mdHtml.value !== nextHtml) releaseMdImages()
+    mdHtml.value = nextHtml
     await renderMermaidBlocks()
   } else if (current()) {
     rawText.value = text
@@ -972,16 +983,21 @@ async function processText(text: string, ext: string, current = () => true) {
 // （/files/docs/assets/...），必然裂图。这里复用授权路径解析
 // 把相对 src 定位到同库兄弟文件，换成 download 端点的 blob URL。
 // 外链（http/https）、协议链接和绝对路径不碰，交给浏览器原行为。
-const mdObjectUrls = new Set<string>()
+// 编辑往返时保留当前文档仍引用的图片，避免重新挂载后先出现裂图再撑开正文。
+const mdImageSources = new Map<string, string>()
+let imageEpoch = getAccountBoundaryEpoch()
 
-function releaseMdObjectUrls() {
-  for (const url of mdObjectUrls) URL.revokeObjectURL(url)
-  mdObjectUrls.clear()
+function releaseMdImages(keep?: Map<string, HTMLImageElement[]>) {
+  for (const [path, url] of mdImageSources) {
+    if (keep?.has(path)) continue
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    mdImageSources.delete(path)
+  }
 }
 
 async function loadRelativeImages(
   images: Map<string, HTMLImageElement[]>, signal: AbortSignal,
-  apply: (images: HTMLImageElement[], blob: Blob) => void | Promise<void>,
+  apply: (images: HTMLImageElement[], blob: Blob, path: string) => void | Promise<void>,
 ) {
   const context = props.fileContext
   if (!images.size || !context || !pathFilesApi.resolveRelative) return
@@ -1004,7 +1020,7 @@ async function loadRelativeImages(
       })
       if (!response.ok || !current()) return
       const blob = await response.blob()
-      if (current() && blob.type.startsWith('image/')) await apply(targets, blob)
+      if (current() && blob.type.startsWith('image/')) await apply(targets, blob, path)
     }))
   }
 }
@@ -1013,16 +1029,19 @@ function resolveMdRelativeImages(signal: AbortSignal) {
   const root = mdRoot.value
   if (!root) return
   const images = groupRelativeImages(root.querySelectorAll<HTMLImageElement>('img[src]'))
-  return loadRelativeImages(images, signal, async (targets, blob) => {
-    if (blob.type.split(';')[0] === 'image/svg+xml') {
-      const src = await previewImageData(blob)
-      if (!signal.aborted && root === mdRoot.value)
-        for (const img of targets) if (root.contains(img)) img.src = src
-      return
-    }
-    if (root !== mdRoot.value) return
-    const url = URL.createObjectURL(blob)
-    mdObjectUrls.add(url)
+  const epoch = getAccountBoundaryEpoch()
+  releaseMdImages(epoch === imageEpoch ? images : undefined)
+  imageEpoch = epoch
+  for (const [path, url] of mdImageSources) {
+    for (const img of images.get(path) ?? []) img.src = url
+    images.delete(path)
+  }
+  return loadRelativeImages(images, signal, async (targets, blob, path) => {
+    const svg = blob.type.split(';')[0] === 'image/svg+xml'
+    const data = svg ? await previewImageData(blob) : null
+    if (signal.aborted || root !== mdRoot.value || epoch !== getAccountBoundaryEpoch()) return
+    const url = data ?? URL.createObjectURL(blob)
+    mdImageSources.set(path, url)
     for (const img of targets) if (root.contains(img)) img.src = url
   })
 }
@@ -1045,17 +1064,14 @@ watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const
       if (top > 0) pendingScroll = { top, left: 0 }
     } catch {}
   }
-  loading.value   = true
+  const refreshMarkdown = sameFile && isMarkdownFile.value && mdHtml.value !== null
+    && imageEpoch === getAccountBoundaryEpoch()
+  if (!refreshMarkdown) {
+    releaseMdImages()
+    loading.value = true
+  }
   htmlPreviewLoaded.value = false
   error.value     = null
-  editing.value   = false   // 切换文件/重新加载时退出编辑态，别把上一份文件的编辑框留着
-  if (!sameFile) htmlMode.value = 'preview'
-  taskCheckboxStates = null
-  cmLoadSeq++
-  mdEditorReady.value = false
-  cmView.value    = null
-  saveError.value = ''
-
   try {
     let text: string
     if (sourceText !== null) {
@@ -1066,6 +1082,21 @@ watch(() => [props.blobUrl, props.ext, props.sourceText, props.fileKey] as const
       text = new TextDecoder('utf-8', { fatal: false }).decode(buf)
     }
     if (!current()) return
+    // 文件监听也会回送自己的写入。相同正文保留原节点、滚动位置和勾选状态。
+    if (refreshMarkdown) {
+      if (text === rawText.value || (saving.value && text === editText.value)) {
+        pendingScroll = undefined
+        return
+      }
+    }
+    editing.value   = false   // 切换文件/重新加载时退出编辑态，别把上一份文件的编辑框留着
+    if (!sameFile) htmlMode.value = 'preview'
+    taskCheckboxStates = null
+    cmLoadSeq++
+    mdEditorReady.value = false
+    cmView.value    = null
+    saveError.value = ''
+
     await processText(text, ext, current)
     if (!current()) return
     if (isCodeExt.value || isHtmlFile.value) {
@@ -1178,7 +1209,7 @@ watch([mdHtml, loading, mdRoot], ([html, isLoading], _, onCleanup) => {
     renderMarkdownMath(mdRoot.value, createMathLabels())
     renderMermaidBlocks()
     const controller = new AbortController()
-    onCleanup(() => { controller.abort(); releaseMdObjectUrls() })
+    onCleanup(() => controller.abort())
     void resolveMdRelativeImages(controller.signal)
     nextTick(refreshTableControls)
   } else {
@@ -1195,7 +1226,7 @@ onBeforeUnmount(() => {
   themeObserver = null
   tableControls?.dispose()
   cleanupMarkdownMermaid(mdRoot.value)
-  releaseMdObjectUrls()
+  releaseMdImages()
 })
 </script>
 
