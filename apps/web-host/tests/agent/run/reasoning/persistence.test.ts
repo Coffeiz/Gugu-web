@@ -22,7 +22,7 @@ async function context(id=identity):Promise<CanonicalRunContext>{
  const prepared=await prepareContext({...id,fixedPrefix:[{role:'system',content:'合成规则'}],history:[{...id,id:'old-user',conversationSeq:1,role:'user',content:'旧问题'},
   {...id,id:'old-assistant',conversationSeq:2,role:'assistant',content:'旧回答'}],currentUser:{persistedMessageId:'current-user',message:{role:'user',content:'合成当前问题'}}},
  {digest,nextId:randomUUID,buildRag:async()=>({tail:[]})})
- return{identity:id,modelIdentity:'selection',accessScopeHash:'scope',contextWindow:4096,capabilities:null,replyContext:{userRequest:'合成当前问题',locale:'zh-CN',decisionGuardEnabled:false},
+ return{identity:id,modelIdentity:'selection',accessScopeHash:'scope',contextWindow:4096,capabilities:null,replyContext:{locale:'zh-CN'},
   prepared:await savePreparedContext(prepared,id,refs),compactions:[],continuationRef:null,pendingRound:null,failedCompactionInput:null,sourceEffects:null,providerCacheAnchor:null,currentProviderInput:null}
 }
 function checkpoint(version:number,ctx:CanonicalRunContext|null):RunCheckpoint<CanonicalRunContext>{

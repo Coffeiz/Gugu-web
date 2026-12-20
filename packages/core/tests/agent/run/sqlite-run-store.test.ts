@@ -571,7 +571,7 @@ it('共享聊天服务通过 SQLite 原子登记，重复发送只重放同一�
           })
           const context: CanonicalRunContext = {
             identity, modelIdentity: 'synthetic', accessScopeHash: 'synthetic', capabilities: null,
-            replyContext: { userRequest: input.message, locale: 'zh-CN', decisionGuardEnabled: false }, contextWindow: 8000,
+            replyContext: { locale: 'zh-CN' }, contextWindow: 8000,
             continuationRef: null, pendingRound: null, failedCompactionInput: null, currentProviderInput: null, providerCacheAnchor: null, compactions: [],
             prepared: await savePreparedContext({ ...prepared, area }, identity, { dehydrate: async entry => entry.message, hydrate: async entry => entry.message }), historyBaseline: history.baselineIdentity,
             sourceEffects: { sessionSnapshot: {

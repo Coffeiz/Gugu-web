@@ -11,7 +11,7 @@ import type { DesktopAgentPreference, DesktopAgentPreferenceKind, DesktopAgentPr
 
 const AUTOMATIC_MODE_SYNC_KEY = 'gugu-automatic-mode-sync'
 const DESKTOP_PROJECT_PREFS = 'gugu.desktop.project.'
-const desktopPreferenceKeys = new Set(['decisionGuardEnabled', 'toolInjectionMode', 'locale', 'defaultView', 'calendarWeekStart', 'calendarDoneMode', 'projectSort'])
+const desktopPreferenceKeys = new Set(['toolInjectionMode', 'locale', 'defaultView', 'calendarWeekStart', 'calendarDoneMode', 'projectSort'])
 
 function readDesktopProjectArray(key: 'lastStages' | 'stageTemplates'): unknown[] {
   try {
@@ -36,7 +36,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
   const shellSystemEnabled = ref(false)
   const shellDangerousEnabled = ref(true)
   const automaticModeEnabled = ref(false)
-  const decisionGuardEnabled = ref(false)
   const imToolDisplayMode = ref<'off' | 'all' | 'slow_only'>('all')
   const showIntermediateReplies = ref(false)
   const toolInjectionMode = ref<'description' | 'full'>('description')
@@ -89,7 +88,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
   }
 
   function applyDesktopPreferences(data: DesktopAppearancePreferences) {
-    decisionGuardEnabled.value = data.decisionGuardEnabled === true
     toolInjectionMode.value = data.toolInjectionMode === 'full' ? 'full' : 'description'
     defaultView.value = data.defaultView ?? 'projects'
     calendarWeekStart.value = data.calendarWeekStart ?? 'monday'
@@ -142,7 +140,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
       shellSystemEnabled.value = (data as any).shellSystemEnabled ?? false
       shellDangerousEnabled.value = (data as any).shellDangerousEnabled ?? true
       automaticModeEnabled.value = (data as any).automaticModeEnabled === true
-      decisionGuardEnabled.value = (data as any).decisionGuardEnabled === true
       const displayMode = (data as any).imToolDisplayMode
       imToolDisplayMode.value = ['off', 'all', 'slow_only'].includes(displayMode) ? displayMode : 'all'
       showIntermediateReplies.value = (data as any).showIntermediateReplies ?? false
@@ -263,10 +260,6 @@ export const usePreferencesStore = defineStore('preferences', () => {
       // 跨窗口刷新失败时保留上次已知状态，下一次变更会再次触发同步。
       return false
     }
-  }
-
-  async function saveDecisionGuardEnabled(v: boolean) {
-    await savePreferenceValue('decisionGuardEnabled', decisionGuardEnabled, v)
   }
 
   async function saveShowIntermediateReplies(v: boolean) {
@@ -423,7 +416,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
   }
 
   return {
-    lastStages, stageTemplates, pmStagesExpanded, calendarWeekStart, calendarDoneMode, defaultView, projectSort, shellEnabled, shellSystemEnabled, shellDangerousEnabled, automaticModeEnabled, decisionGuardEnabled, imToolDisplayMode, showIntermediateReplies, toolInjectionMode, customReplyStyle, customReplyStyleEnabled, personalityPreference, personalityPreferenceEnabled, groupPersonalityPreference, groupPersonalityPreferenceEnabled, personalityPreferenceAvailable, personalityPreferenceRevision, emailChangeEnabled, locale,
-    loaded, fetch, fetchSyncedGeneral, fetchAgentPreferences, applyDesktopPreferences, refreshAutomaticModeEnabled, notifyAutomaticModeChanged, refreshEmailChangeEnabled, saveLocale, saveLastStages, saveTemplates, savePmStagesExpanded, saveCalendarWeekStart, saveCalendarDoneMode, saveDefaultView, saveProjectSort, saveShellEnabled, saveShellSystemEnabled, saveShellDangerousEnabled, saveAutomaticModeEnabled, saveDecisionGuardEnabled, saveImToolDisplayMode, saveShowIntermediateReplies, saveToolInjectionMode, saveCustomReplyStyle, saveCustomReplyStyleEnabled, uploadCustomReplyStyle, savePersonalityPreference, uploadPersonalityFile, saveGroupPersonalityPreference, uploadGroupPersonalityFile,
+    lastStages, stageTemplates, pmStagesExpanded, calendarWeekStart, calendarDoneMode, defaultView, projectSort, shellEnabled, shellSystemEnabled, shellDangerousEnabled, automaticModeEnabled, imToolDisplayMode, showIntermediateReplies, toolInjectionMode, customReplyStyle, customReplyStyleEnabled, personalityPreference, personalityPreferenceEnabled, groupPersonalityPreference, groupPersonalityPreferenceEnabled, personalityPreferenceAvailable, personalityPreferenceRevision, emailChangeEnabled, locale,
+    loaded, fetch, fetchSyncedGeneral, fetchAgentPreferences, applyDesktopPreferences, refreshAutomaticModeEnabled, notifyAutomaticModeChanged, refreshEmailChangeEnabled, saveLocale, saveLastStages, saveTemplates, savePmStagesExpanded, saveCalendarWeekStart, saveCalendarDoneMode, saveDefaultView, saveProjectSort, saveShellEnabled, saveShellSystemEnabled, saveShellDangerousEnabled, saveAutomaticModeEnabled, saveImToolDisplayMode, saveShowIntermediateReplies, saveToolInjectionMode, saveCustomReplyStyle, saveCustomReplyStyleEnabled, uploadCustomReplyStyle, savePersonalityPreference, uploadPersonalityFile, saveGroupPersonalityPreference, uploadGroupPersonalityFile,
   }
 })

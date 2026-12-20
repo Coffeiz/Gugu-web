@@ -56,7 +56,6 @@ export async function readSqliteOwnerStylePreferences(db: Kysely<Database>, owne
     ? { group_personality_preference_enabled: true, group_personality_preference: text }
     : {}
   return {
-    ...(normalized.decisionGuardEnabled ? { decision_guard_enabled: true } : {}),
     ...(normalized.customReplyStyleEnabled ? { custom_reply_style_enabled: true } : {}),
     ...(reply ? { custom_reply_style: reply } : {}),
     ...(typeof normalized.locale === 'string' ? { locale: normalized.locale } : {}),

@@ -3,7 +3,7 @@ import { formatAgentHistoryMessageTime } from '../../../src/agent/context/histor
 import { createHash } from 'node:crypto'
 import { describe,expect,it,vi } from 'vitest'
 import { Executor } from "../../../src/agent/executor/executor.js"
-import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,CurrentUser,AgentRunnerPorts,RunCheckpoint,RunEvent,RunStore } from "../../../src/agent/index.js"
+import type { CanonicalContextPorts,CanonicalRunContext,CanonicalMessage,AgentRunnerPorts,RunCheckpoint,RunEvent,RunStore } from "../../../src/agent/index.js"
 import { createCanonicalContextPort,createCanonicalRunner,createCanonicalSourceLoader,isEarlyExit,restorePreparedContext,stableJson } from "../../../src/agent/index.js"
 import { loadedSkills } from '../../../src/agent/context/loaded-skills.js'
 
@@ -262,25 +262,8 @@ describe('Canonical上下文与Run运行时组合', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('回复守卫固定最后真实current用户正文，忽略同批较早请求及尾部内部说明和工具结果', async () => {
-    const { context, ports } = fixture()
-    const load = ports.load
-    ports.load = async (owner, abort) => {
-      const loaded = await load(owner, abort)
-      if (isEarlyExit(loaded)) throw new Error('普通夹具不应早退')
-      const currentUsers: CurrentUser[] = [
-        { message: { role: 'user', content: '请把旧文件删除' } },
-        { message: { role: 'user', content: [{ type: 'text', text: '解释一下图片内容' }, { type: 'attachment_ref', attach_id: 'image-1' }] } },
-        { message: { role: 'user', content: '[system-reminder]\n内部状态\n[/system-reminder]' }, rawText: '不能把辅助消息变真实用户' },
-        { message: { role: 'system', content: '可信系统辅助说明' } },
-      ]
-      return {
-        ...loaded, replyContext: { decisionGuardEnabled: true }, input: {
-          ...loaded.input,
-          currentUser: undefined, currentUsers, extraReminder: 'RAG与控制说明也不是本轮真实用户正文',
-        }
-      }
-    }
+  it('工具续轮只传递模型结果，回复分类上下文只保留语言', async () => {
+    const { context } = fixture()
     let state = await context.prepare(identity, signal())
     if (isEarlyExit(state)) throw new Error('此场景不应提前退出')
     state = await context.afterRound(state, { text: '工具前说明', calls: [call] }, 1)
@@ -288,7 +271,7 @@ describe('Canonical上下文与Run运行时组合', () => {
     expect(stableJson(state.prepared.area)).toContain('modelOnly')
     expect(stableJson(state.prepared.area)).not.toContain('displayOnly')
     expect(JSON.parse(String(state.pendingRound?.dispatched[0]?.content))).toEqual({ modelOnly: 'model' })
-    expect(state.replyContext).toEqual({ userRequest: '解释一下图片内容', locale: 'zh-CN', decisionGuardEnabled: true })
+    expect(state.replyContext).toEqual({ locale: 'zh-CN' })
   })
 
   it('图片工具结果保持原生块，检查点固化引用后可恢复图片', async () => {

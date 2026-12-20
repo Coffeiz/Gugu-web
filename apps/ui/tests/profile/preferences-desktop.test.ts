@@ -23,23 +23,6 @@ function createLocalPreferencesStore() {
 }
 
 
-it('桌面决策守卫读取本机偏好，切换走本地桥接并在保存失败时回滚', async () => {
-  const preferences = createLocalPreferencesStore()
-  ports.appearance.mockResolvedValue({ decisionGuardEnabled: true })
-  ports.updateAppearance.mockResolvedValueOnce({ decisionGuardEnabled: false })
-    .mockRejectedValueOnce(new Error('合成保存失败'))
-
-  await preferences.fetch()
-  expect(preferences.decisionGuardEnabled).toBe(true)
-  await preferences.saveDecisionGuardEnabled(false)
-  expect(ports.updateAppearance).toHaveBeenCalledWith({ decisionGuardEnabled: false })
-  expect(preferences.decisionGuardEnabled).toBe(false)
-  await preferences.saveDecisionGuardEnabled(true)
-  expect(ports.updateAppearance).toHaveBeenCalledWith({ decisionGuardEnabled: true })
-  expect(preferences.decisionGuardEnabled).toBe(false)
-  expect(ports.updateWeb).not.toHaveBeenCalled()
-})
-
 it('桌面工具注入偏好读取和保存使用本机设置', async () => {
   const preferences = createLocalPreferencesStore()
   ports.appearance.mockResolvedValue({ toolInjectionMode: 'full' })

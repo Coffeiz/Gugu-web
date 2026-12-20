@@ -4,8 +4,8 @@ import { decideReply,goalCompleted,initialReplyState,stripGoalMarker,toolReplyPr
 
 const facts: ReplyFacts = {
   empty: false, narration: false, announcesIntent: false, endsWithColon: false, toolProgressOnly: false,
-  requiresTools: false, decisionDodge: false, decisionGuardEnabled: true,
-  prompts: { narration: '合成叙述提醒', intent: '合成行动提醒', colon: '合成冒号提醒', tools: '合成工具提醒', decision: '合成决策提醒' },
+  requiresTools: false,
+  prompts: { narration: '合成叙述提醒', intent: '合成行动提醒', colon: '合成冒号提醒', tools: '合成工具提醒' },
   emptyFallback: '合成空回复文案',
 }
 
@@ -24,7 +24,7 @@ describe('回复守卫跨轮编排', () => {
   })
 
   it.each([
-    ['narration', '合成叙述提醒'], ['announcesIntent', '合成行动提醒'], ['endsWithColon', '合成冒号提醒'], ['requiresTools', '合成工具提醒'], ['decisionDodge', '合成决策提醒'],
+    ['narration', '合成叙述提醒'], ['announcesIntent', '合成行动提醒'], ['endsWithColon', '合成冒号提醒'], ['requiresTools', '合成工具提醒'],
   ] as const)('首次%s只加一轮提醒，后续守卫轮不能被重复触发或输出未交付正文', (kind, prompt) => {
     const retry = decideReply(initialReplyState, { ...facts, [kind]: true })
     expect(retry).toMatchObject({ action: 'retry', retryKind: 'guard', prompt })

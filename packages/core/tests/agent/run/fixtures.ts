@@ -19,7 +19,7 @@ export const usage = { input: 3, output: 2, cacheRead: 5, cacheWrite: 1, context
 
 export const toolCall = { id: 'call-synthetic', name: 'lookup', input: { query: '合成输入' } }
 
-export const replyFacts: ReplyFacts = { empty: false, narration: false, announcesIntent: false, endsWithColon: false, toolProgressOnly: false, requiresTools: false, decisionDodge: false, decisionGuardEnabled: true, prompts: { narration: '合成叙述提醒', intent: '合成意图提醒', colon: '合成冒号提醒', tools: '合成工具提醒', decision: '合成决策提醒' }, emptyFallback: '合成空回复文案' }
+export const replyFacts: ReplyFacts = { empty: false, narration: false, announcesIntent: false, endsWithColon: false, toolProgressOnly: false, requiresTools: false, prompts: { narration: '合成叙述提醒', intent: '合成意图提醒', colon: '合成冒号提醒', tools: '合成工具提醒' }, emptyFallback: '合成空回复文案' }
 
 export function deferred<T>() {
   let resolve!: (value: T) => void

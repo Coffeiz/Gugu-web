@@ -74,9 +74,7 @@ export interface CanonicalContextPorts extends ContextServices {
     sourceEffects?: CanonicalSourceEffects
     accessScopeHash?: string
     replyContext?: {
-      userRequest?: string
       locale?: string
-      decisionGuardEnabled?: boolean
     }
     capabilities?: RunCapabilities
   } | EarlyExit>

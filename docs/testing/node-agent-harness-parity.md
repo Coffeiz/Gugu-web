@@ -16,7 +16,7 @@
 | models.ts / ports.ts | Run/Canonical/事件领域契约；Data、Provider、Tools、时钟及发布依赖 |
 | runtime.ts / chat-service.ts | 平台注入的模型与 Harness 运行组合，受信任身份的启动、恢复和取消 |
 | run/reconstruct.ts / run/dispatch-worker.ts | 持久 Run 重建、检查点与 Provider 版本校验、租约驱动执行。来源验证、owner 锚点和持久存储由 Host 提供 |
-| run/lifecycle.ts | loop.runner、reply/tool-intent/decision guard；test_run_lifecycle、core_loop_characterization |
+| run/lifecycle.ts | loop.runner、reply/tool-intent guard；test_run_lifecycle、core_loop_characterization |
 | run/cancellation.ts | run.cancellation、llm.genstream；test_run_cancellation、test_genstream_cancel |
 | run/finalization.ts | context.run_finalize；成功/失败/取消事务、摘要水位、已完成结果保护 |
 | context/history/canonical-history.ts | context.assembly/canonical_tool_history；MessageArea、批次副本、工具原子单元 |

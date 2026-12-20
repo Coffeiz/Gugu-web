@@ -749,7 +749,6 @@ export interface DesktopAppearancePreferences {
   customReplyStyle?: string | null
   customReplyStyleEnabled?: boolean
   toolInjectionMode?: 'description' | 'full'
-  decisionGuardEnabled?: boolean
   timezone?: string | null
   imToolDisplayMode?: 'off' | 'all' | 'slow_only'
   showIntermediateReplies?: boolean

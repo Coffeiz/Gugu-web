@@ -12,21 +12,6 @@
       />
     </div>
     <div class="pm-sep"></div>
-    <div class="pm-section">
-      <div class="pm-section-label">{{ t('profileGuguUi.decisionGuard') }}</div>
-      <div class="pm-field-row">
-        <div class="pm-field-desc">
-          <span class="pm-field-name">{{ t('profileGuguUi.decisionGuard') }}</span>
-          <span class="pm-field-hint">{{ t('profileGuguUi.decisionGuardHint') }}</span>
-        </div>
-        <ToggleSwitch
-          :model-value="prefsStore.decisionGuardEnabled"
-          :aria-label="t('profileGuguUi.toggleDecisionGuard')"
-          @update:model-value="prefsStore.saveDecisionGuardEnabled($event)"
-        />
-      </div>
-    </div>
-    <div class="pm-sep"></div>
     <ProfilePersonalityPane />
     <div class="pm-sep"></div>
     <div v-if="!desktop" class="pm-section"><div class="pm-section-label">{{ t('profileGuguUi.conversation') }}</div><div class="pm-field-row"><div class="pm-field-desc"><span class="pm-field-name">{{ t('profileGuguUi.reopen') }}</span><span class="pm-field-hint">{{ t('profileGuguUi.reopenHint') }}</span></div><div class="pm-style-group"><button class="pm-style-chip" :class="{ active: reopenResume }" @click="setReopenResume(true)">{{ t('profileGuguUi.resume') }}</button><button class="pm-style-chip" :class="{ active: !reopenResume }" @click="setReopenResume(false)">{{ t('profileGuguUi.newConversation') }}</button></div></div></div>
@@ -48,18 +33,15 @@ import { useI18n } from 'vue-i18n'
 import { useLocalPreferencesAccess } from '@/services/localPreferencesAccess'
 import { agentApi } from '@/services/api'
 import { authApi } from '@/api/auth'
-import { usePreferencesStore } from '@/stores/preferences'
 import { useProfileUsageStore } from '@/stores/profileUsage'
 import { showAppError } from '@/composables/core/useAppToast'
 import { confirmDialog } from '@/composables/core/useConfirmDialog'
 import ProfilePersonalityPane from './ProfilePersonalityPane.vue'
 import TokenTrendChart from './TokenTrendChart.vue'
-import ToggleSwitch from '@/components/common/controls/ToggleSwitch.vue'
 
 const { t } = useI18n()
 const desktop = useLocalPreferencesAccess()
 
-const prefsStore = usePreferencesStore()
 const reopenResume = ref(localStorage.getItem('gugu_reopen_resume') !== '0')
 function setReopenResume(value: boolean) { reopenResume.value = value; localStorage.setItem('gugu_reopen_resume', value ? '1' : '0') }
 

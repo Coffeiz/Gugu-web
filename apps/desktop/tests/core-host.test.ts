@@ -786,7 +786,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
     let preview: Server | undefined
     const hostRequests: string[] = []
     const providerBodies: string[] = []
-    let searchScenario: 'none' | 'research' | 'image' | 'local-image' | 'question' | 'skill-delete' | 'client-delete' | 'canvas-delete' | 'decision-guard' | 'tool-brief' | 'http-get' | 'web-download' = 'none'
+    let searchScenario: 'none' | 'research' | 'image' | 'local-image' | 'question' | 'skill-delete' | 'client-delete' | 'canvas-delete' | 'reply-style' | 'tool-brief' | 'http-get' | 'web-download' = 'none'
     let researchRound = 0
     let questionRound = 0
     let webReadRound = 0
@@ -930,8 +930,9 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
                 ...(tool === 'web_download' && downloadProxy !== undefined ? { use_proxy: downloadProxy } : {}) }),
             } }] } : { content: '已处理网页读取结果' }
             response.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: first ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`)
-          } else if (searchScenario === 'decision-guard') {
-            const content = questionRound++ === 0 ? '这个不需要重新排序，已经挺合理的了。' : '建议将有截止日期的任务排在前面。'
+          } else if (searchScenario === 'reply-style') {
+            questionRound++
+            const content = '建议将有截止日期的任务排在前面。'
             response.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`)
           } else if (searchScenario === 'skill-delete' || searchScenario === 'client-delete' || searchScenario === 'canvas-delete') {
             const asking = questionRound++ === 0
@@ -1349,24 +1350,24 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         expect.objectContaining({ role: 'assistant', text: '已收到称呼并继续' }),
       ]))
 
-      searchScenario = 'decision-guard'
-      const guardSession = await host.request<{ id: number }>('agent.sessions.create', { title: '合成决策守卫' })
+      searchScenario = 'reply-style'
+      const styleSession = await host.request<{ id: number }>('agent.sessions.create', { title: '合成回复风格' })
       const replyStyle = '合成风格偏好：回答先写一行摘要。'
       await host.request('preferences.desktop.update', { patch: { customReplyStyle: replyStyle } })
       for (const [index, enabled] of [false, true, false].entries()) {
-        await expect(host.request('preferences.desktop.update', { patch: { decisionGuardEnabled: enabled, customReplyStyleEnabled: enabled } }))
-          .resolves.toMatchObject({ decisionGuardEnabled: enabled })
+        await expect(host.request('preferences.desktop.update', { patch: { customReplyStyleEnabled: enabled } }))
+          .resolves.toMatchObject({ customReplyStyleEnabled: enabled })
         questionRound = 0
-        const guardRequestIndex = providerBodies.length
-        const { run_id: guardRunId } = await host.request<{ run_id: string }>('agent.sessions.startRun', {
-          id: guardSession.id, text: '帮我把这些任务重新排序一下', clientId: `desktop-guard-${index}`, model: questionModel,
+        const styleRequestIndex = providerBodies.length
+        const { run_id: styleRunId } = await host.request<{ run_id: string }>('agent.sessions.startRun', {
+          id: styleSession.id, text: '帮我把这些任务重新排序一下', clientId: `desktop-style-${index}`, model: questionModel,
         })
         await vi.waitFor(async () => {
-          await expect(host.request('agent.sessions.events', { id: guardSession.id, runId: guardRunId, stateOnly: true }))
+          await expect(host.request('agent.sessions.events', { id: styleSession.id, runId: styleRunId, stateOnly: true }))
             .resolves.toMatchObject({ status: 'completed' })
         }, { timeout: 5_000 })
-        expect(questionRound).toBe(enabled ? 2 : 1)
-        expect(providerBodies[guardRequestIndex]?.includes(replyStyle)).toBe(enabled)
+        expect(questionRound).toBe(1)
+        expect(providerBodies[styleRequestIndex]?.includes(replyStyle)).toBe(enabled)
       }
 
       searchScenario = 'tool-brief'
@@ -1375,10 +1376,10 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       await expect(host.request('preferences.desktop.update', { patch: { toolInjectionMode: 'description' } }))
         .resolves.toMatchObject({ toolInjectionMode: 'description' })
       const { run_id: briefRunId } = await host.request<{ run_id: string }>('agent.sessions.startRun', {
-        id: guardSession.id, text: '', references: fileReferences, clientId: 'desktop-brief', model: questionModel,
+        id: styleSession.id, text: '', references: fileReferences, clientId: 'desktop-brief', model: questionModel,
       })
       await vi.waitFor(async () => {
-        await expect(host.request('agent.sessions.events', { id: guardSession.id, runId: briefRunId, after: 0 }))
+        await expect(host.request('agent.sessions.events', { id: styleSession.id, runId: briefRunId, after: 0 }))
           .resolves.toMatchObject({ status: 'completed', events: expect.arrayContaining([
             expect.objectContaining({ type: 'tool_done', name: 'search_tools', status: 'success' }),
             expect.objectContaining({ type: 'tool_done', name: 'get_current_time', status: 'success' }),
@@ -1398,7 +1399,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(providerBodies[briefRequestIndex]).toContain(pathInProviderBody(realpathSync(externalPath)))
       expect(providerBodies[briefRequestIndex]).toContain(officeText)
       expect(providerBodies[briefRequestIndex]).toContain(pathInProviderBody(realpathSync(officePath)))
-      await expect(host.request('agent.sessions.messages', { id: guardSession.id })).resolves.toEqual(expect.arrayContaining([
+      await expect(host.request('agent.sessions.messages', { id: styleSession.id })).resolves.toEqual(expect.arrayContaining([
         expect.objectContaining({ role: 'user', references: fileReferences }),
       ]))
       const replacement = externalPath + '.replace'
@@ -2134,7 +2135,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         theme: 'system', themeFamily: 'glass', palette: 'neutral', useSystemProxy: false, keepGatewayOnline: true,
         shareUsageStatistics: false,
         timezone: null, locale: null, defaultView: 'projects', calendarWeekStart: 'monday', calendarDoneMode: 'done', projectSort: 'default',
-        imToolDisplayMode: 'all', showIntermediateReplies: false, decisionGuardEnabled: false, toolInjectionMode: 'description', customReplyStyle: null, customReplyStyleEnabled: false,
+        imToolDisplayMode: 'all', showIntermediateReplies: false, toolInjectionMode: 'description', customReplyStyle: null, customReplyStyleEnabled: false,
       })
     } finally { await host.close() }
     const databaseView = new DatabaseSync(database)
@@ -2162,7 +2163,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(await handlers['gugu:preferences:appearance:update']!({ theme: 'dark', themeFamily: 'mono', palette: 'cafe' })).toEqual({
         theme: 'dark', themeFamily: 'mono', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
         timezone: 'Pacific/Kiritimati', ...workbench,
-        imToolDisplayMode: 'all', showIntermediateReplies: false, decisionGuardEnabled: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
+        imToolDisplayMode: 'all', showIntermediateReplies: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
       })
       await expect(handlers['gugu:preferences:appearance:update']!({ smtpPassword: '不允许' })).rejects.toMatchObject({ code: 'invalid_request' })
     } finally { await host.close() }
@@ -2176,7 +2177,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
       expect(await workspaceHandlers(host, async () => null)['gugu:preferences:appearance:get']!()).toEqual({
         theme: 'dark', themeFamily: 'mono', palette: 'cafe', shareUsageStatistics: false, useSystemProxy: true, automaticModeEnabled: true, keepGatewayOnline: false,
         timezone: 'Pacific/Kiritimati', ...workbench,
-        imToolDisplayMode: 'all', showIntermediateReplies: false, decisionGuardEnabled: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
+        imToolDisplayMode: 'all', showIntermediateReplies: false, toolInjectionMode: 'description', customReplyStyle: '保留的旧文本偏好', customReplyStyleEnabled: false,
       })
       const patch = workspaceHandlers(host, async () => null)['gugu:preferences:appearance:update']!
       const maxStyle = '🌕'.repeat(10_000)
@@ -2470,7 +2471,7 @@ describe('Electron 与独立 Node Core 的真实边界', () => {
         const codec = { dehydrate: (entry: typeof area.entries[number]) => entry.message, hydrate: (entry: typeof area.entries[number]) => entry.message }
         const prepared = await savePreparedContext({ area, rag: { tail: [] }, stanceToPersist: null, protectedHistoryStart: null }, identity, codec)
         const context = { identity, modelIdentity, accessScopeHash: 'synthetic-scope', capabilities: null,
-          replyContext: { userRequest: '合成问题', locale: 'zh-CN', decisionGuardEnabled: false },
+          replyContext: { locale: 'zh-CN' },
           contextWindow: 256_000, providerCacheAnchor: null, continuationRef: null, compactions: [],
           failedCompactionInput: null, currentProviderInput: null, prepared,
           sourceEffects: { sessionSnapshot: { state: { ownerId, sessionId: identity.sessionId, baselineMessageSeq: 0, context: { access_scope_hash: 'synthetic-scope' } } } },

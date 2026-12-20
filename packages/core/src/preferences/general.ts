@@ -24,7 +24,6 @@ const supportedFields: readonly PreferenceField[] = [
   { camel: 'shellSystemEnabled', snake: 'shell_system_enabled', kind: 'boolean' },
   { camel: 'shellDangerousEnabled', snake: 'shell_dangerous_enabled', kind: 'boolean' },
   { camel: 'automaticModeEnabled', snake: 'automatic_mode_enabled', kind: 'boolean' },
-  { camel: 'decisionGuardEnabled', snake: 'decision_guard_enabled', kind: 'boolean' },
   { camel: 'imToolDisplayMode', snake: 'im_tool_display_mode', kind: 'enum', values: ['off', 'all', 'slow_only'] },
   { camel: 'showIntermediateReplies', snake: 'show_intermediate_replies', kind: 'boolean' },
   { camel: 'toolInjectionMode', snake: 'tool_injection_mode', kind: 'string', persistUnknown: true },
@@ -83,10 +82,6 @@ function normalizeToolInjectionMode(value: unknown): string {
   return typeof value === 'string' ? (legacyToolInjectionModes[value] ?? 'full') : 'full'
 }
 
-export function readDecisionGuardPreference(data: Record<string, unknown>): boolean {
-  return isNonEmptyValue(readField(data, 'decisionGuardEnabled', 'decision_guard_enabled') ?? false)
-}
-
 function normalizePreferences(
   data: Record<string, unknown>,
   text: { replyStyle: string | null; personality: string | null; groupPersonality: string | null },
@@ -119,7 +114,6 @@ function normalizePreferences(
     shellSystemEnabled: isNonEmptyValue(readField(data, 'shellSystemEnabled', 'shell_system_enabled') ?? false),
     shellDangerousEnabled: isNonEmptyValue(readField(data, 'shellDangerousEnabled', 'shell_dangerous_enabled') ?? true),
     automaticModeEnabled: isNonEmptyValue(readField(data, 'automaticModeEnabled', 'automatic_mode_enabled') ?? false),
-    decisionGuardEnabled: readDecisionGuardPreference(data),
     imToolDisplayMode: oneOf(imToolMode, ['off', 'all', 'slow_only']) ? imToolMode : 'all',
     showIntermediateReplies: isNonEmptyValue(readField(data, 'showIntermediateReplies', 'show_intermediate_replies') ?? false),
     toolInjectionMode: normalizeToolInjectionMode(readField(data, 'toolInjectionMode', 'tool_injection_mode')),

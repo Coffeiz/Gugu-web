@@ -4,7 +4,7 @@
       <span>{{ t('profileByokUi.thinkingIntensity') }}</span>
       <strong>{{ efforts[preview]?.label }}</strong>
     </div>
-    <div class="effort-scale" :class="{ pressed: pending !== null, 'is-default': position <= 0 }"
+    <div class="effort-scale" :class="{ pressed: pending !== null }"
       :style="{ '--fraction': position / (efforts.length - 1) }"
       @pointerdown="start" @pointermove="move" @pointerup="finish"
       @pointercancel="cancel" @lostpointercapture="cancel">
@@ -108,16 +108,20 @@ onBeforeUnmount(() => { if (frame) cancelAnimationFrame(frame) })
   touch-action: none; cursor: grab; user-select: none;
   position: relative; margin: var(--space-sm) calc(50% / var(--steps) - var(--thumb) / 2) var(--space-xs); height: var(--thumb);
 }
-.effort-scale::before {
-  content: ''; position: absolute; inset: 50% 0 auto; height: var(--track-height);
-  --fill-end: clamp(0px, calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fraction)), 100%);
+.effort-scale::before, .effort-track::before {
+  content: ''; position: absolute; top: 50%; height: var(--track-height);
   transform: translateY(-50%); border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--action-primary-bg) var(--fill-end), var(--switch-track-bg) var(--fill-end));
 }
-.effort-scale.is-default::before { background: var(--switch-track-bg); }
+.effort-scale::before { inset-inline: 0; background: var(--switch-track-bg); }
 .effort-track {
   position: absolute; inset: 0 calc(var(--thumb) / 2); display: flex;
   justify-content: space-between; align-items: center;
+}
+/* 填充右端跟随球心，接近默认档时左端同步缩进，避免露出深色月牙。 */
+.effort-track::before {
+  left: max(calc(var(--thumb) / -2), calc(-100% * var(--fraction)));
+  right: calc(100% * (1 - var(--fraction)));
+  background: var(--action-primary-bg);
 }
 .effort-track i {
   position: relative; width: .35em; height: .35em; margin: 0 -.175em; border-radius: 50%;

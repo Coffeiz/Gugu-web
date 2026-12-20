@@ -255,9 +255,7 @@ export interface CanonicalRunContext {
   /** 标准准备链冻结的公开能力；低层自定义load自行承担同等准备契约。 */
   readonly capabilities: RunCapabilities | null
   readonly replyContext: {
-    readonly userRequest: string
     readonly locale: string
-    readonly decisionGuardEnabled: boolean
   }
   readonly contextWindow: number
   readonly prepared: PreparedContextCheckpoint
@@ -549,7 +547,6 @@ export interface ReplyState {
   readonly emptyRetries: number
   readonly anyToolCalled: boolean
   readonly narrationRetries: number
-  readonly decisionRetries: number
   readonly intentRetries: number
   readonly colonRetries: number
   readonly toolIntentRetries: number
@@ -564,14 +561,11 @@ export interface ReplyFacts {
   readonly endsWithColon: boolean
   readonly toolProgressOnly: boolean
   readonly requiresTools: boolean
-  readonly decisionDodge: boolean
-  readonly decisionGuardEnabled: boolean
   readonly prompts: {
     readonly narration: string
     readonly intent: string
     readonly colon: string
     readonly tools: string
-    readonly decision: string
   }
   readonly emptyFallback: string
 }
@@ -593,27 +587,21 @@ export type ReplyGateCall = 'decline' | 'business' | 'invalid'
 export interface GuardLocale {
   readonly locale: 'zh-CN' | 'en-US' | 'ja-JP'
   readonly narration: RegExp
-  readonly actionRequest: RegExp
-  readonly refusal: RegExp
   readonly intent: RegExp
   readonly question: RegExp
   readonly toolProgressPrefixes: readonly string[]
   readonly prompts: {
     readonly narration: string
     readonly intent: string
-    readonly decision: string
     readonly tools: string
     readonly colon: string
   }
 }
 
 export interface ReplyClassificationContext {
-  readonly userRequest: string
   readonly locale?: string | null
   /** 只接收Provider adapter归一化的运行时事实，不能写入Canonical正文。 */
   readonly requiresTools?: boolean
-  /** 只接收用户明确选择的偏好；默认关闭，不能从文本反推。 */
-  readonly decisionGuardEnabled?: boolean
 }
 
 export interface AgentRunner<C> {

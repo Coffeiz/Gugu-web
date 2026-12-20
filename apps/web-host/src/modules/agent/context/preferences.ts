@@ -2,7 +2,7 @@ import { isValidTimezone } from '@gugu/core/date-time'
 import type { Pool } from 'pg'
 import type { ContextDataPorts, HistoryIdentity, Json } from '@gugu/core/agent'
 import { agentContextSubject } from './subject.js'
-import { readDecisionGuardPreference, type PreferenceTextFiles } from '@gugu/core'
+import type { PreferenceTextFiles } from '@gugu/core'
 
 const truthy = (value: unknown): boolean => value != null && value !== false && value !== 0 && value !== '' && (!Array.isArray(value) || value.length > 0) && (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 0)
 function normalized(value: string | null): string | null {
@@ -37,7 +37,6 @@ export function createAgentPreferenceContextSources(pool: Pick<Pool, 'query'>, f
     signal?.throwIfAborted(); const row = await owned(identity); signal?.throwIfAborted()
     if (row.data_json === null) return {}
     const data = parseData(row.data_json), output: Record<string, Json> = {}
-    if (readDecisionGuardPreference(data)) output.decision_guard_enabled = true
     if (truthy(data.custom_reply_style_enabled)) output.custom_reply_style_enabled = data.custom_reply_style_enabled as Json
     const reply = normalized(await files.read(identity.ownerId, 'reply-style')) ?? (typeof data.custom_reply_style === 'string' ? data.custom_reply_style : null)
     if (reply) output.custom_reply_style = reply

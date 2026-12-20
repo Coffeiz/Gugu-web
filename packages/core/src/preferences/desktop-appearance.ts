@@ -9,7 +9,7 @@ import {
 } from './general.js'
 import type { PreferenceDocumentStore } from './service.js'
 
-const DESKTOP_APPEARANCE_FIELDS = new Set(['theme', 'themeFamily', 'palette', 'useSystemProxy', 'keepGatewayOnline', 'shareUsageStatistics', 'fileOpenPreference', 'automaticModeEnabled', 'imToolDisplayMode', 'showIntermediateReplies', 'decisionGuardEnabled', 'toolInjectionMode', 'customReplyStyle', 'customReplyStyleEnabled', 'timezone', 'locale', 'defaultView', 'calendarWeekStart', 'calendarDoneMode', 'projectSort'])
+const DESKTOP_APPEARANCE_FIELDS = new Set(['theme', 'themeFamily', 'palette', 'useSystemProxy', 'keepGatewayOnline', 'shareUsageStatistics', 'fileOpenPreference', 'automaticModeEnabled', 'imToolDisplayMode', 'showIntermediateReplies', 'toolInjectionMode', 'customReplyStyle', 'customReplyStyleEnabled', 'timezone', 'locale', 'defaultView', 'calendarWeekStart', 'calendarDoneMode', 'projectSort'])
 
 /** 桌面读取本机偏好，避免触发旧文本文件迁移。 */
 export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
@@ -33,7 +33,6 @@ export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
       toolInjectionMode: normalized.toolInjectionMode === 'full' ? 'full' as const : 'description' as const,
       customReplyStyle: typeof normalized.customReplyStyle === 'string' ? normalized.customReplyStyle : null,
       customReplyStyleEnabled: normalized.customReplyStyleEnabled === true,
-      decisionGuardEnabled: normalized.decisionGuardEnabled === true,
       imToolDisplayMode: normalized.imToolDisplayMode,
       showIntermediateReplies: normalized.showIntermediateReplies,
       useSystemProxy: data.useSystemProxy === true,
@@ -77,7 +76,7 @@ export function createDesktopAppearanceService(store: PreferenceDocumentStore) {
       if (customReplyStyle !== undefined) patch.custom_reply_style = normalizePreferenceText(customReplyStyle, '回复风格')
       const current = readPreferenceDocument(await store.read(ownerId))
       await store.write(ownerId, { ...current, ...patch, ...(timezone === undefined ? {} : { timezone }), ...(useSystemProxy === undefined ? {} : { useSystemProxy }), ...(fileOpenPreference === undefined ? {} : { fileOpenPreference }) })
-      if (['decisionGuardEnabled', 'customReplyStyle', 'customReplyStyleEnabled', 'locale', 'timezone'].some(key => key in body))
+      if (['customReplyStyle', 'customReplyStyleEnabled', 'locale', 'timezone'].some(key => key in body))
         await store.invalidatePersonalitySnapshots?.(ownerId)
       return get(ownerId)
     },

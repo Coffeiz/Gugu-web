@@ -519,12 +519,12 @@
     "keyBehavior": "桌面复用现有时区选择器，保存后以本机偏好格式化时间",
     "ci": "frontend"
   },
-  "apps/ui/tests/profile/preferences-decision-guard.test.ts": {
+  "apps/ui/tests/profile/preferences-desktop.test.ts": {
     "domain": "profile",
     "layer": "L0",
     "owner": "apps/ui",
     "productionEntry": "apps/ui/src/web/main.ts",
-    "keyBehavior": "桌面决策守卫读取本机偏好，切换走本地桥接并在保存失败时回滚；桌面工具注入偏好读取和保存使用本机设置；桌面回复风格支持编辑、上传和停用，使用本机偏好接口",
+    "keyBehavior": "桌面工具注入偏好读取和保存使用本机设置；桌面回复风格支持编辑、上传和停用，使用本机偏好接口",
     "ci": "frontend"
   },
   "apps/ui/tests/projects/composables/useProjectColumnViews.test.ts": {

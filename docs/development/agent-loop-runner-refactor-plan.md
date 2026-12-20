@@ -19,7 +19,7 @@
 
 - 初次调查时 HEAD `machine.py` 为 1624 行、工作区为 1270 行；这些不是当前实施快照，且不作为验收指标。
 - `EventSequencer`、`RunState`、`ContextRuntime`、`ProviderRoundRuntime` 和 `ParallelToolBatchRuntime` 已接入主循环；并行 runtime 的终态结果协议已闭合。
-- `InteractionRuntime` 已接管工具返回后的等待、取消、确认 replay 与 MCP 凭据二阶段恢复。`ReplyRuntime` 已接管空回复及 narration、intent、colon、tool-required、decision guard 的跨轮状态与决策；仍需继续验证完成/取消出口和职责边界。
+- `InteractionRuntime` 已接管工具返回后的等待、取消、确认 replay 与 MCP 凭据二阶段恢复。`ReplyRuntime` 已接管空回复及 narration、intent、colon、tool-required 的跨轮状态与决策；仍需继续验证完成/取消出口和职责边界。
 - 并行 runtime 会发出 `complete` emission，主循环也会消费它并回填 `dispatched` 与取消状态；完整源码及并行顺序/取消行为用例均确认结果协议已闭合。此前只查看了文件截断输出，已撤回“缺少 complete emission”的判断。
 - 对当前并行路径相关用例定向验证：6 项通过；其中包含并行模型顺序、canonical tool history、取消保留已完成结果等行为。后续继续保留这些高层断言，不增加只检查 emission 名称的低信号测试。
 - 工作区同时包含 MCP、前端、锁文件、测试、报告等其他修改。本计划的范围只涵盖 Agent Loop；执行时不得格式化、重排或清理这些无关文件。当前 characterization 测试也有工作区增量，先按实际代码确认现状，不用旧计划中的测试通过数量冒充当前基线。
@@ -167,7 +167,7 @@ LLMRunner._run_loop (稳定 hook/API)
 
 ### Phase 5：抽取回复与完成决策（已完成）
 
-- 将核验轮、goal marker、空回复、narration/intent/colon/tool-required/decision guard 的“是否继续下一轮”决策与最终正文输出分开。
+- 将核验轮、goal marker、空回复、narration/intent/colon/tool-required 的“是否继续下一轮”决策与最终正文输出分开。
 - `guards.py` 保持规则或纯状态决策，不复制 `security.core_guards` 的文本判定。
 - reflection snapshot、usage 终态和 reasoning completed 在明确的成功/失败/取消出口收敛，但不得把失败也当成功捕获。
 

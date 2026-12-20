@@ -75,7 +75,7 @@ Span 是 Run 内一个可定位的步骤。常见类型包括：
 | `context` | Prompt、Memory、DB loader、RAG、snapshot、最终 Provider 输入布局 |
 | `llm` | 每个 Round 的输入、输出、工具调用和 Provider usage |
 | `tool` | 工具调用参数形状、结果摘要、耗时和父子关系 |
-| `guard` | Schema、意图、确认和决策守卫 |
+| `guard` | Schema、意图和确认守卫 |
 | `database` / `memory` / `file` | 数据读取来源和写入边界 |
 | `history` / `cache` / `state` | 历史包装、缓存断点和运行状态 |
 | `output` | 渠道或 Web 输出阶段 |

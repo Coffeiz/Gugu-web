@@ -127,7 +127,7 @@ describe('Harness Run生命周期与持久化边界', () => {
       [{ type: 'complete', text: '', calls: [] }],
       [{ type: 'token', text: '项目查询完成' }, { type: 'complete', text: '项目查询完成', calls: [] }],
     ])
-    f.ports.reply = createPortableReplyPolicy({ context: () => ({ userRequest: '查一下项目', locale: 'zh-CN' }) })
+    f.ports.reply = createPortableReplyPolicy({ context: () => ({ locale: 'zh-CN' }) })
     const stream = f.ports.provider.stream
     f.ports.provider.stream = vi.fn<AgentRunnerPorts<Context>['provider']['stream']>(request => {
       const reminders = request.context.filter(text => text.startsWith('reminder:'))
@@ -148,7 +148,7 @@ describe('Harness Run生命周期与持久化边界', () => {
       [{ type: 'token', text: '正在为你查询最新信息。' }, { type: 'complete', text: '正在为你查询最新信息。', calls: [] }],
       [{ type: 'token', text: '查完了，结果如下。' }, { type: 'complete', text: '查完了，结果如下。', calls: [] }],
     ])
-    f.ports.reply = createPortableReplyPolicy({ context: () => ({ userRequest: '查一下最新信息', locale: 'zh-CN' }) })
+    f.ports.reply = createPortableReplyPolicy({ context: () => ({ locale: 'zh-CN' }) })
     const result = await collect(f.harness.start(identity))
     expect(result.state.status).toBe('completed')
     expect(result.events.filter(event => event.type === 'token').map(event => event.payload.text).join('')).toBe('正在为你查询最新信息。')

@@ -92,7 +92,6 @@ export type PreferencesResponse = {
   shellSystemEnabled: boolean
   shellDangerousEnabled: boolean
   automaticModeEnabled: boolean
-  decisionGuardEnabled: boolean
   imToolDisplayMode: 'off' | 'all' | 'slow_only'
   showIntermediateReplies: boolean
   toolInjectionMode: string
@@ -123,7 +122,6 @@ export type PreferencesUpdate = {
   shellSystemEnabled?: boolean | null
   shellDangerousEnabled?: boolean | null
   automaticModeEnabled?: boolean | null
-  decisionGuardEnabled?: boolean | null
   imToolDisplayMode?: ('off' | 'all' | 'slow_only') | null
   showIntermediateReplies?: boolean | null
   toolInjectionMode?: string | null

@@ -68,7 +68,7 @@ export { formatAttachmentReferences,formatGroupMessage,formatHistoricalText,form
 
 export type { BranchPorts,BranchProviderPort,CancellationPort,CanonicalContextPorts,CanonicalFinalizationPort,CanonicalRunPreparationPorts,CapabilityPreparationPorts,CompactionPort,ContextDataPorts,ContextPort,ContextReferenceCodec,ContextServices,ContextSourcePorts,ExecutionPort,AgentRunnerPorts,HistoryImageReaderPort,HistoryReaderPort,InteractionPort,LeasePort,PreparationPorts,ProviderPort,ProviderProjectionPort,ReplyPolicy,RunStore,SessionSnapshotPorts,StreamSanitizer,SummaryGenerationPorts,ToolPort } from './ports.js'
 export { cancellable } from './run/cancellation.js'
-export { EMPTY_REPLY_FALLBACK,GOAL_DONE_MARKER,announcesIntent,classifyReply,couldBeToolProgress,createPortableReplyPolicy,decideReply,decideReplyGate,endsWithColon,getGuardLocale,goalCompleted,initialReplyState,isDecisionDodge,isToolProgressOnly,isVerifyPlaceholder,looksLikeNarration,stripGoalMarker,toolReplyProgress } from './run/lifecycle.js'
+export { EMPTY_REPLY_FALLBACK,GOAL_DONE_MARKER,announcesIntent,classifyReply,couldBeToolProgress,createPortableReplyPolicy,decideReply,decideReplyGate,endsWithColon,getGuardLocale,goalCompleted,initialReplyState,isToolProgressOnly,isVerifyPlaceholder,looksLikeNarration,stripGoalMarker,toolReplyProgress } from './run/lifecycle.js'
 export { ParallelDispatchCancelled,runParallelDispatches } from './run/streaming.js'
 export { projectPersistentToolResult,projectProviderDiagnostic,redactToolError,sameRecoveryBoundary,sanitizerCheckpoint,sealDisplayTimeline,snapshotCursor,updateDisplayItem } from './core.js'
 export { createCapabilityCatalog } from './capabilities/catalog.js'

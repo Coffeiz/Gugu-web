@@ -5,7 +5,7 @@ import { AgentRunError,isEarlyExit } from '../models.js'
 import { collapseConsumedImage,createToolResultCheckpoint,hasInitialInlineImage,restorePreparedContext,savePreparedContext } from './history/attachment-refs.js'
 import { appendCanonicalEvents,blocks,canonicalizeMessage,canonicalToolRound,copy,isRunQuestionAnswer,mediaTypes,MessageArea,portableSnapshot,redactToolRequestHeaders,refreshCanonicalToolSchemas } from './history/canonical-history.js'
 import { resolveCallTool } from '../tools/meta/call-adapter.js'
-import { hasOnlyLegacyTimeContext,isInternalUserMessage,lastUserIndex,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
+import { hasOnlyLegacyTimeContext,isInternalUserMessage,protectedMessageIds,restoreHistoryForRequest,userTextFromMessage,validateHistoryRows,wrapMessageTime } from './history/ordering.js'
 import type { CanonicalContextPorts,ContextPort,ContextServices,PreparationPorts } from '../ports.js'
 import { enforceProviderOverflow,shouldCompact } from './budget.js'
 import { applyCompaction,compactContext } from './compaction.js'
@@ -449,16 +449,8 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
         || !loaded.modelIdentity || !Number.isSafeInteger(loaded.contextWindow) || loaded.contextWindow < 1)
         throw new Error('准备上下文的身份或模型预算不匹配')
       // 在任何RAG/reminder/工具轮追加前固定真实current输入；之后不能盲取最后一条user消息。
-      const current = loaded.input.currentUsers?.length ? loaded.input.currentUsers : loaded.input.currentUser ? [loaded.input.currentUser] : []
-      const last = lastUserIndex(current.map((item) => item.message))
-      const userRequest = loaded.replyContext?.userRequest ?? (last === null ? '' : current[last]!.rawText ?? userTextFromMessage(current[last]!.message))
-      const sessionInfo = loaded.sourceEffects?.sessionSnapshot.state.context?.session_info
-      const style = sessionInfo && typeof sessionInfo === 'object' && !Array.isArray(sessionInfo)
-        ? sessionInfo.stylePreferences : null
-      const snapshotGuardEnabled = Boolean(!loaded.input.groupChat && style && typeof style === 'object'
-        && !Array.isArray(style) && style.decision_guard_enabled === true)
       const locale = loaded.replyContext?.locale ?? loaded.sourceEffects?.sessionSnapshot.state.context?.locale ?? 'zh-CN'
-      if (typeof userRequest !== 'string' || typeof locale !== 'string')
+      if (typeof locale !== 'string')
         throw new Error('回复策略来源必须是明确的当前用户正文与语言')
       mark('copy_and_validate')
       const prepared = await prepareContext(loaded.input, { ...ports.preparation, digest: ports.digest, nextId: ports.nextId }, signal,
@@ -475,7 +467,7 @@ export function createCanonicalContextPort(ports: CanonicalContextPorts): Contex
         identity: copy(identity), modelIdentity: loaded.modelIdentity, accessScopeHash, contextWindow: loaded.contextWindow,
         ...(loaded.input.systemPrompt === undefined ? {} : { providerSystemPrompt: loaded.input.systemPrompt }),
         capabilities: loaded.capabilities ? copy(loaded.capabilities) : null,
-        replyContext: { userRequest, locale, decisionGuardEnabled: loaded.replyContext?.decisionGuardEnabled ?? snapshotGuardEnabled },
+        replyContext: { locale },
         prepared: saved, compactions: [], continuationRef: null,
         ...(loaded.input.historyBaseline ? { historyBaseline: copy(loaded.input.historyBaseline) } : {}),
         pendingRound: null, failedCompactionInput: null, sourceEffects: loaded.sourceEffects ? copy(loaded.sourceEffects) : null,
