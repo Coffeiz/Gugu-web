@@ -1,3 +1,7 @@
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createDesktopFileService } from '../src/main/files/service.js'
 import { desktopPreviewBounds } from '../src/main/preview-window-bounds.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -367,4 +371,33 @@ it('会话预览按序号切换附件与文件库图片，拒绝列表外路径'
   await expect(read(event, 2)).resolves.toMatchObject({ ok: false })
   await expect(read(event, '其他.png')).resolves.toMatchObject({ ok: false })
   await expect(read(event, 0)).resolves.toMatchObject({ ok: true, result: { canReveal: false } })
+})
+
+it('独立 README 窗口通过桌面文件服务解析并读取多层目录中的 SVG', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'preview-svg-'))
+  try {
+    const path = 'apps/ui/public/brand/logo-colored.svg'
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>'
+    await mkdir(join(root, 'personal/apps/ui/public/brand'), { recursive: true })
+    await writeFile(join(root, 'personal/README.md'), `<img src="${path}" width="180">`)
+    await writeFile(join(root, 'personal', path), svg)
+    const files = createDesktopFileService(root)
+    const preview = registerPreviewWindows({
+      mainWindow: () => undefined, uiUrl: 'gugu-desktop://app/desktop.html',
+      preload: '/synthetic/preload.cjs', trustsProject: async () => false, reveal: async () => {},
+      reference: command => files.execute(command),
+      listDirectory: (directoryId, path) => files.execute({ action: 'list', directoryId, path }) as
+        ReturnType<NonNullable<Parameters<typeof registerPreviewWindows>[0]['listDirectory']>>,
+    })
+    await preview.open({ workspaceFile: { directoryId: 'personal', relativePath: 'README.md' },
+      displayName: 'README.md', ext: 'md' })
+    const resolveImages = state.handlers.get(previewWindowChannels.resolveImages)!
+    await state.handlers.get(previewWindowChannels.read)!({ sender: state.windows[0]!.sender })
+    await expect(resolveImages({ sender: state.windows[0]!.sender }, [path, 'README.md'])).resolves.toEqual({
+      ok: true, result: [{ path, name: 'logo-colored.svg', relativePath: path }],
+    })
+    const response = await files.content(new URL(`gugu-desktop://app/__local-files/content?directoryId=personal&path=${path}`), null)
+    expect(response.headers.get('Content-Type')).toBe('image/svg+xml')
+    expect(await response.text()).toBe(svg)
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

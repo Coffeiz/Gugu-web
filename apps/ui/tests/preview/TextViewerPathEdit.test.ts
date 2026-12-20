@@ -396,3 +396,29 @@ it('HTML 图片按路径总层级分批，过长路径、无扩展名和非图�
     expect(read).toHaveBeenCalledTimes(paths.length + 1)
   } finally { app.unmount() }
 })
+
+it('README 的相对 SVG 能作为图片显示，连续徽标横排且保留显式换行', async () => {
+  const path = 'apps/ui/public/brand/logo-colored.svg'
+  vi.spyOn(pathFilesApi, 'resolveRelative').mockResolvedValue([
+    { path, file: { relativePath: path, name: 'logo-colored.svg' }, folder: null },
+  ])
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+    headers: { 'Content-Type': 'image/svg+xml' },
+  })))
+  const badge = '[![状态](https://example.test/status)](LICENSE)'
+  const sourceText = ['<div align="center">', '', `<img src="${path}" width="180">`, '',
+    badge, badge, badge, badge, '', badge + '  ', badge, '', '</div>'].join('\n')
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ render: () => h(TextViewer, {
+    ext: 'md', sourceText, fileContext: { workspaceFile: { directoryId: 7, relativePath: 'README.md' } },
+  }) })
+  app.use(createPinia()).use(i18n).mount(host)
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll('a img')).toHaveLength(6))
+    const rows = host.querySelectorAll('p:has(a img)')
+    expect(rows[0]?.querySelectorAll('br')).toHaveLength(0)
+    expect(rows[1]?.querySelectorAll('br')).toHaveLength(1)
+    await vi.waitFor(() => expect(host.querySelector('img')?.src).toMatch(/^data:image\/svg\+xml;base64,/))
+  } finally { app.unmount(); host.remove() }
+})

@@ -736,6 +736,15 @@ async function renderMarkdown(text: string) {
     const { Marked, Renderer } = await import('marked')
     renderer = new Marked({
       renderer: {
+        paragraph(token) {
+          // 徽标间的单换行视为空格，保留正文和 Markdown 显式换行。
+          const badge = (item: import('marked').Token | undefined) =>
+            item?.type === 'link' && item.tokens?.length === 1 && item.tokens[0].type === 'image'
+          const tokens = token.tokens.map((item, i, row) =>
+            item.type === 'br' && item.raw === '\n' && badge(row[i - 1]) && badge(row[i + 1])
+              ? { type: 'text' as const, raw: ' ', text: ' ' } : item)
+          return Renderer.prototype.paragraph.call(this, { ...token, tokens })
+        },
         table(token) {
           const tableHtml = Renderer.prototype.table.call(this, token)
           return `<div class="md-table-wrap">${tableHtml}</div>`
@@ -1004,7 +1013,13 @@ function resolveMdRelativeImages(signal: AbortSignal) {
   const root = mdRoot.value
   if (!root) return
   const images = groupRelativeImages(root.querySelectorAll<HTMLImageElement>('img[src]'))
-  return loadRelativeImages(images, signal, (targets, blob) => {
+  return loadRelativeImages(images, signal, async (targets, blob) => {
+    if (blob.type.split(';')[0] === 'image/svg+xml') {
+      const src = await previewImageData(blob)
+      if (!signal.aborted && root === mdRoot.value)
+        for (const img of targets) if (root.contains(img)) img.src = src
+      return
+    }
     if (root !== mdRoot.value) return
     const url = URL.createObjectURL(blob)
     mdObjectUrls.add(url)

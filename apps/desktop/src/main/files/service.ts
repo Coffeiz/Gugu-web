@@ -35,7 +35,7 @@ const maxUpload = ATTACHMENT_MAX_BYTES
 const mimeTypes: Record<string, string> = {
   '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.json': 'application/json',
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.mp4': 'video/mp4',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.mp4': 'video/mp4',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
 }
 const mime = (name: string) => mimeTypes[extname(name).toLowerCase()] ?? null
